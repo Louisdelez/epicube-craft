@@ -1028,11 +1028,11 @@ impl Server {
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
             }
         }
-        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu> : devant le plus proche ouvrage de ce genre.
+        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu|Ryugu> : devant le plus proche ouvrage de ce genre.
         if let Some(v) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("ouvrage:").map(str::to_string)) {
             use shared::structures::{self as st, Kind};
             let seed = srv.world.graine();
-            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu].into_iter().find(|k| format!("{k:?}") == v);
+            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu, Kind::Ryugu].into_iter().find(|k| format!("{k:?}") == v);
             if let Some(s) = kind.and_then(|k| st::find(seed, k, 0, 0, 12000)) {
                 let back = match s.kind {
                     Kind::Yagura => 30,
@@ -1061,6 +1061,13 @@ impl Server {
                     let at = p.world([a * 8 + 5, 3, b * 8 + 5]);
                     srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
                     eprintln!("chika-jingu en {:?}, portail en {:?}, porte vers {:?}", p.origin, p.world([a * 8 + 8, 3, b * 8 + 8]), (fx, fz));
+                }
+                // Le Ryūgū-jō : dans la cour, devant la porte, face au donjon (il est tourne de `rot`).
+                if s.kind == Kind::Ryugu {
+                    let p = st::layout_of(seed, &s).unwrap().pieces[0];
+                    let at = p.world([28 - 29, 4, 52 - 29]);
+                    srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
+                    eprintln!("ryugu-jo en {:?}, rotation {}, donjon en {:?}", p.origin, p.rot, p.world([0, 4, 0]));
                 }
             }
         }

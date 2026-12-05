@@ -31,14 +31,14 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 4. Biomes de la surface | 52 | 0 | 27 | 25 |
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
-| 7a. Placement des structures | 9 | 7 | 2 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 4 | 12 | 8 |
+| 7a. Placement des structures | 9 | 8 | 1 | 0 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 4 | 13 | 7 |
 | 7c. Petits ouvrages de décoration | 6 | 1 | 2 | 3 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 2 | 9 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **232** | **54** | **95** | **83** |
+| **Total** | **232** | **55** | **95** | **82** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -191,7 +191,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `snowy_beach` | plage enneigée | rivage de sable même en zone froide | `différent` : pas de neige sur la plage | — |
 | `stony_shore` | côte rocheuse | pays « Falaises de Tōjinbō » (E2a) : pierre nue, aucun animal (E2f) | `identique` au thème près | « Falaises de Tōjinbō » : orgues de basalte en bord de mer |
 | `ocean` | mer, épaves, ruines | pays « Mer intérieure de Seto » : gravier, kelp (1 colonne sur 5), amamo (1 sur 3, grand 3 fois sur 10), saba, sake et ika (E2f) — `gen::sea_plants` | `proche` : nos densités, pas les comptes de Minecraft ; épaves et ruines viennent avec les structures (E6, E7) | « Mer intérieure de Seto » |
-| `deep_ocean` | mer profonde, monuments | pays « Fosse du Japon » : kelp, amamo souvent grand (8 fois sur 10) (E2f) — `gen::sea_plants` | `proche` : les temples des profondeurs viennent avec les structures (E7) | « Fosse du Japon » |
+| `deep_ocean` | mer profonde, monuments | pays « Fosse du Japon » : kelp, amamo souvent grand (8 fois sur 10) (E2f) — `gen::sea_plants` | `proche` : le Ryūgū-jō s'y dresse (E7b) | « Fosse du Japon » |
 | `warm_ocean` | coraux, poissons tropicaux | pays « Récifs d'Okinawa » : sable, récifs de sango (E2a), amamo dru (1 sur 2), umi-hotaru, pas de kelp, poissons tropicaux (E2f) — `gen::sea_plants` | `proche` : nos densités | « Récifs d'Okinawa » |
 | `lukewarm_ocean` | mer tiède | pays « Mer du Kuroshio » : sable, kelp (1 sur 6), amamo dru, umi-hotaru (E2f) — `gen::sea_plants` | `proche` : nos densités | « Mer du Kuroshio » |
 | `deep_lukewarm_ocean` | mer tiède profonde | pays « Fosse du Kuroshio » : kelp, amamo dru et souvent grand, umi-hotaru (E2f) — `gen::sea_plants` | `proche` : nos densités | « Fosse du Kuroshio » |
@@ -266,7 +266,7 @@ aléatoire, timidité).
 | Vérification du terrain (hauteur projetée, `start_height`) | pas de structure en l'air | génération 2 : au plus bas des quatre coins pour les ouvrages d'une pièce (`getLowestY`), au sol pour le village ; aucune pente refusée, le terrain épouse | `identique` | — |
 | Assemblage jigsaw (pools, taille 2 à 20, rayon 80 ou 116) | villages et donjons variés | `haichi::assemble` : connecteurs face à face, quatre quarts de tour, réservoirs pondérés et repli, profondeur 6 et rayon 80 pour le village, pièces rigides au sol sous leur connecteur ; le village : place du puits, rues (droite, courte, coudes, carrefour, T), culs-de-sac et torii, maisons, champs, lanternes — `structures::VILLAGE_PLAN` | `identique` : la mécanique ; les pièces sont les nôtres | — |
 | Le terrain qui épouse les pièces (`Beardifier`, `beard_thin`) | pas de maison sur pilotis ni dans la pente | `structures::beard` : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs ; avant la végétation, et les arbres évitent les ouvrages | `différent` : la colonne est remontée ou creusée après le relief, pas la densité | — |
-| Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | la forteresse de Yomi, dans ses pièces (`shared::toride::inside`, `yomi_monsters` de `server/src/naissance.rs`, D12a, D12h) ; la cabane de la yamauba (`structures::in_hut`, E6c) ; la yagura des rōnin, dans toute sa boîte, le nobushi seul, à 8 au plus de lumière des blocs (`structures::in_outpost`, E6d) | `différent` : pas encore de monument | zones où n'apparaissent que les gardiens du lieu |
+| Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | la forteresse de Yomi, dans ses pièces (`shared::toride::inside`, `yomi_monsters` de `server/src/naissance.rs`, D12a, D12h) ; la cabane de la yamauba (`structures::in_hut`, E6c) ; la yagura des rōnin, dans toute sa boîte, le nobushi seul, à 8 au plus de lumière des blocs (`structures::in_outpost`, E6d) | `identique` : et le Ryūgū-jō, sous l'eau, le shachihoko seul (`structures::in_monument`, E7b) | zones où n'apparaissent que les gardiens du lieu |
 | Structure identique quel que soit l'ordre des chunks | cohérence multijoueur | chaque chunk relit les structures qui le touchent (`structures::near_chunk`), assemblées d'après la seule graine | `identique` | — |
 
 ### 7b. Ouvrages de la surface (Overworld)
@@ -293,7 +293,7 @@ aléatoire, timidité).
 | `trial_chambers` (34/12, Y ≤ −20, taille 20) | épreuves de combat, clés, coffres-forts | — | `absent` | « Dōjō des épreuves » : sceaux d'épreuve qui libèrent des vagues d'adversaires |
 | `trail_ruins` (taïga, jungle ; enfouies Y −15) | archéologie, poteries | — | `absent` | « Relais de poste enseveli » (shukuba) : tessons, pinceau d'archéologue |
 | `abandoned_camp` (nouveau 26.x, 18 variantes forestières, 37/8) | petit campement à piller | « Campement de rōnin abandonné » (génération 2, ensemble 37/8, forêts et taïgas) : irori éteint sur la terre battue, deux troncs couchés, tente de toile brune et son coffre (`LOOT_CAMP` : pain, charbon, fil, flèches, torches, silex, koban, casque de cuir, katana de fer, makimono), tonneau, botte de paille — `structures::camp` | `différent` : le contenu de Minecraft n'est connu que par les noms de ses pools ; un seul campement, sans arbres propres | — |
-| `monument` (mer profonde ; gardiens, éponges, or) | donjon marin | — | `absent` | « Ryūgū-jō » : palais englouti du roi dragon, gardé par des umibōzu |
+| `monument` (mer profonde ; gardiens, éponges, or) | donjon marin | « Ryūgū-jō » (E7b, génération 2, ensemble des monuments 32/5 en mer profonde, tout le pourtour en eau) : plancher 24 blocs sous la mer, enceinte crénelée de pierre de Ryūgū et sa porte, deux ailes aux éponges gorgées d'eau, donjon de trois étages de briques, toits et chambre murée de pierre sombre autour de huit blocs d'or, lanternes de Ryūgū ; trois o-shachihoko ; seul le shachihoko y naît — `structures::ryugu`, `in_monument` | `différent` : un palais d'un seul tenant à nous, et non les pièces du monument | — | « Ryūgū-jō » : palais englouti du roi dragon, gardé par des umibōzu |
 | `ocean_ruin_cold` / `ocean_ruin_warm` | ruines sous-marines | — | `absent` | « Torii engloutis » (pierre froide / corail) |
 | `shipwreck` / `shipwreck_beached` | épaves, cartes au trésor | — | `absent` | « Épave de kitamaebune » échouée ou coulée |
 | `buried_treasure` (fréquence 0,01, plages) | trésor des cartes | — | `absent` | « Coffre des wakō » enterré sur une plage |

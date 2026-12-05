@@ -604,6 +604,11 @@ impl Server {
         let bandit = [Entry { kind: mk::NOBUSHI, weight: 1, min: 1, max: 1 }];
         let outpost = self.dim == 0 && monster && shared::structures::in_outpost(seed, x, y, z);
         let list = if outpost { &bandit[..] } else { list };
+        // Dans la boite d'un Ryūgū-jō, seul le shachihoko nait, par deux a quatre, dans l'eau (spawn_overrides du
+        // monument).
+        let guard = [Entry { kind: mk::SHACHIHOKO, weight: 1, min: 2, max: 4 }];
+        let monument = self.dim == 0 && monster && shared::structures::in_monument(seed, x, y, z);
+        let list = if monument { &guard[..] } else { list };
         if list.is_empty() {
             return 0;
         }
@@ -645,6 +650,22 @@ impl Server {
                 };
                 let kind = list[e].kind;
                 if outpost && !shared::structures::in_outpost(seed, px, y, pz) {
+                    continue;
+                }
+                // Le shachihoko du Ryūgū-jō : dans l'eau sur de l'eau, une fois sur vingt sous le ciel
+                // (Guardian.checkGuardianSpawnRules).
+                if monument {
+                    if *budget == 0 || !shared::structures::in_monument(seed, px, y, pz) || !self.shachi_spawn_rule([px, y, pz]) {
+                        continue;
+                    }
+                    *budget -= 1;
+                    let id = self.next_drop;
+                    self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
+                    self.monster_finalize(id);
+                    born += 1;
+                    if born >= CLUSTER {
+                        return born;
+                    }
                     continue;
                 }
                 // Le funayurei nait dans l'eau profonde et noire, une fois sur quarante (voir `mobs::funayurei`).
@@ -995,6 +1016,37 @@ mod tests {
         let inside = |m: &&&mobs::Mob| st::in_outpost(seed, m.pos.x.floor() as i32, m.pos.y as i32, m.pos.z.floor() as i32);
         assert!(hostile.iter().filter(inside).count() >= 2, "des nobushi naissent a la yagura : {:?}", hostile.iter().map(|m| m.kind).collect::<Vec<_>>());
         assert!(hostile.iter().filter(inside).all(|m| m.kind == mk::NOBUSHI));
+    }
+
+    /// E7b : au Ryūgū-jō, les trois o-shachihoko sont la des que le palais existe ; seul le shachihoko y nait, dans
+    /// l'eau, par petits groupes.
+    #[test]
+    fn only_shachihoko_are_born_at_the_ryugu_jo() {
+        use shared::structures as st;
+        let seed = shared::gen::Seed::current(20251);
+        let l = st::sites_in(seed, &[shared::haichi::MONUMENTS], 0, 0, 16000).into_iter().next().expect("un Ryūgū-jō");
+        let mut srv = Server::new(seed.n, None);
+        let (lo, hi) = l.bounds();
+        for cz in (lo[1] - 40).div_euclid(16)..=(hi[1] + 40).div_euclid(16) {
+            for cx in (lo[0] - 40).div_euclid(16)..=(hi[0] + 40).div_euclid(16) {
+                srv.world.ensure((cx, cz));
+            }
+        }
+        srv.settle_guards();
+        assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::O_SHACHIHOKO).count(), 3, "les trois o-shachihoko");
+        srv.mobs.clear();
+        let (px, pz) = (hi[0] + 30, l.site.z);
+        let _rx = join(&mut srv, [px as f64 + 0.5, (seed.sea() + 1) as f64, pz as f64 + 0.5]);
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.time = 0.25;
+        for t in 0..1500 {
+            srv.tick = t;
+            srv.natural_spawn();
+        }
+        let inside = |m: &&mobs::Mob| st::in_monument(seed, m.pos.x.floor() as i32, m.pos.y as i32, m.pos.z.floor() as i32);
+        let born: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| mk::hostile(m.kind)).filter(inside).collect();
+        assert!(born.len() >= 2, "des shachihoko naissent au palais : {:?}", born.iter().map(|m| m.kind).collect::<Vec<_>>());
+        assert!(born.iter().all(|m| m.kind == mk::SHACHIHOKO));
     }
 
     /// Une grande salle de pierre close, dans le noir, en altitude.

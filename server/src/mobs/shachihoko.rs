@@ -99,6 +99,22 @@ pub(crate) fn loot(kind: u8, by_player: bool, burning: bool, looting: i32, rng: 
 }
 
 impl Server {
+    /// Un shachihoko peut naitre ici : dans l'eau, de l'eau dessous, sa place libre, et une fois sur vingt s'il voit
+    /// le ciel a travers l'eau (Guardian.checkGuardianSpawnRules).
+    pub(crate) fn shachi_spawn_rule(&mut self, p: [i32; 3]) -> bool {
+        let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
+        if !wet(p) || !wet([p[0], p[1] - 1, p[2]]) {
+            return false;
+        }
+        let (hw, h) = mk::size(mk::SHACHIHOKO);
+        let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+        if overlaps(&self.world, pos, hw, h) {
+            return false;
+        }
+        let sky = self.top_solid(p[0], p[2]).is_none_or(|top| top < p[1]);
+        !sky || self.rng.range(0, 20) == 0
+    }
+
     /// Un tick de shachihoko : l'aura de l'aine, la cible, le rayon, la nage ou le bond hors de l'eau.
     pub(super) fn shachi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
         let elder = m.kind == mk::O_SHACHIHOKO;

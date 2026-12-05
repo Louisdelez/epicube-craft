@@ -37,6 +37,8 @@ pub enum Kind {
     Yashiki,
     /// Chika-jingū, le sanctuaire souterrain du portail de lune (le fort).
     Jingu,
+    /// Ryūgū-jō, le palais englouti du roi dragon (le monument des oceans).
+    Ryugu,
 }
 
 impl Kind {
@@ -53,6 +55,7 @@ impl Kind {
             Kind::Camp => "Campement de rōnin abandonné",
             Kind::Yashiki => "Yashiki hanté",
             Kind::Jingu => "Chika-jingū",
+            Kind::Ryugu => "Ryūgū-jō",
         }
     }
 }
@@ -506,6 +509,12 @@ pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)
                         }
                     }
                 }
+                // Les trois o-shachihoko du Ryūgū-jō : un dans chaque aile, un dans le pavillon du sommet.
+                P_RYUGU => {
+                    for (a, y, b) in RYUGU_ELDERS {
+                        put([a - 29, y, b - 29], crate::mobs::O_SHACHIHOKO);
+                    }
+                }
                 // Le Nio en cage et les kesaran en cage de l'avant-poste (feature_cage, feature_cage_with_allays).
                 P_ORI => put([0, 1, 0], crate::mobs::NIO),
                 P_KAGO => {
@@ -928,6 +937,124 @@ fn desert_well(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i
 }
 
 /// Les pays des campements abandonnes : les forets et les taigas.
+/// Le Ryūgū-jō se dresse en mer profonde, la ou tout est mer ou riviere a 29 blocs alentour (le monument des
+/// oceans : deep_ocean, required_biomes_around 29).
+fn ryugu_land(seed: crate::gen::Seed, p: crate::pays::Pays, x: i32, z: i32) -> bool {
+    use crate::pays::Pays::*;
+    let wet = |p: crate::pays::Pays| p.is_ocean() || matches!(p, River | FrozenRiver);
+    matches!(p, DeepOcean | DeepLukewarmOcean | DeepColdOcean | DeepFrozenOcean)
+        && (-29..=29).step_by(29).all(|a| (-29..=29).step_by(29).all(|b| wet(crate::gen::pays_at(seed, x + a, z + b))))
+}
+
+/// La ou se tiennent les o-shachihoko du Ryūgū-jō (coordonnees du palais, de 0 a 57).
+pub const RYUGU_ELDERS: [(i32, i32, i32); 3] = [(10, 3, 23), (47, 3, 23), (28, 17, 22)];
+
+/// La case (x, y, z) est-elle dans un Ryūgū-jō (sa boite) ? Seul le shachihoko y nait (spawn_overrides du monument).
+pub fn in_monument(seed: crate::gen::Seed, x: i32, y: i32, z: i32) -> bool {
+    seed.deep()
+        && near_area(seed, x, z, x, z)
+            .iter()
+            .any(|l| l.pieces.iter().any(|p| p.t == P_RYUGU && p.covers(x, z) && (p.origin[1]..=p.origin[1] + 22).contains(&y)))
+}
+
+/// Une case du Ryūgū-jō, le palais englouti du roi dragon (le monument des oceans) : coordonnees de 0 a 57, y de 0 a
+/// 22 au-dessus de son plancher ; tout ce qui n'est pas le palais est de l'eau. Une enceinte de pierre de Ryūgū
+/// crenelee et ses lanternes, la porte au sud ; dans la cour, deux ailes aux toits en gradins (une o-shachihoko dans
+/// chacune, des kaimen gorges d'eau aux plafonds) ; au milieu, le donjon a trois etages : en bas, la chambre du tresor
+/// muree de pierre sombre, huit blocs d'or ; au sommet, le pavillon de la troisieme o-shachihoko.
+fn ryugu(x: i32, y: i32, z: i32, seed: u32) -> Cell {
+    use crate::ishi::{block, RYUGU, RYUGU_BRIQUES, RYUGU_SOMBRE};
+    if !(0..=57).contains(&x) || !(0..=57).contains(&z) || !(0..=22).contains(&y) {
+        return None;
+    }
+    let (stone, bricks, dark) = (some(block(RYUGU)), some(block(RYUGU_BRIQUES)), some(block(RYUGU_SOMBRE)));
+    let lantern = some(crate::ryugu::TORO);
+    let water = some(WATER);
+    let r = hash(x, y, z, seed);
+    if y == 0 {
+        return if x == 0 || z == 0 || x == 57 || z == 57 { dark } else { bricks };
+    }
+    // Un batiment : sa boite [x0, x1] x [z0, z1], ses murs de y 1 a h, son toit en gradins au-dessus.
+    let hall = |x0: i32, x1: i32, z0: i32, z1: i32, y0: i32, h: i32, roof: i32| -> Option<Cell> {
+        let inset = (y - h - 1).max(0);
+        if y < y0 || y > h + roof || x < x0 + inset || x > x1 - inset || z < z0 + inset || z > z1 - inset {
+            return None;
+        }
+        if y > h {
+            return Some(dark);
+        }
+        let edge = x == x0 || x == x1 || z == z0 || z == z1;
+        if !edge {
+            return Some(if y == h && (x + z) % 6 == 0 { lantern } else { water });
+        }
+        let along = if x == x0 || x == x1 { z } else { x };
+        Some(if (y - y0 == 2 || y - y0 == 3) && along % 4 == 2 { water } else { bricks })
+    };
+    // L'enceinte.
+    let ring = x == 0 || z == 0 || x == 57 || z == 57;
+    if ring {
+        let gate = z == 57 && (25..=32).contains(&x) && y <= 5;
+        return match y {
+            _ if gate => water,
+            1..=6 if y == 4 && (x + z) % 8 == 4 => lantern,
+            1..=6 => stone,
+            7 => dark,
+            8 if (x + z) % 2 == 0 => dark,
+            _ => water,
+        };
+    }
+    // La chambre du tresor, muree, ses huit blocs d'or.
+    if (26..=31).contains(&x) && (18..=23).contains(&z) && y <= 5 {
+        if (28..=29).contains(&x) && (20..=21).contains(&z) && (2..=3).contains(&y) {
+            return some(GOLD_BLOCK);
+        }
+        let shell = x == 26 || x == 31 || z == 18 || z == 23 || y == 1 || y == 5;
+        return if shell { dark } else { water };
+    }
+    // Le donjon et ses deux etages ; les portes du bas au sud.
+    let door = |x0: i32, x1: i32, z1: i32| z == z1 && x >= (x0 + x1) / 2 - 1 && x <= (x0 + x1) / 2 + 2 && y <= 4;
+    if (20..=37).contains(&x) && (8..=38).contains(&z) && y <= 9 {
+        // La porte du bas, et le puits qui monte d'etage en etage.
+        if door(20, 37, 38) || (y == 9 && (28..=29).contains(&x) && (30..=31).contains(&z)) {
+            return water;
+        }
+        return hall(20, 37, 8, 38, 1, 8, 1).unwrap_or(water);
+    }
+    if (23..=34).contains(&x) && (12..=34).contains(&z) && (10..=15).contains(&y) {
+        if y == 15 && (28..=29).contains(&x) && (26..=27).contains(&z) {
+            return water;
+        }
+        return hall(23, 34, 12, 34, 10, 14, 1).unwrap_or(water);
+    }
+    if (25..=32).contains(&x) && (15..=29).contains(&z) && y >= 16 {
+        return hall(25, 32, 15, 29, 16, 20, 2).unwrap_or(water);
+    }
+    // Les deux ailes, leur porte vers la cour ; des kaimen gorges d'eau a leur plafond.
+    for (x0, x1, inner) in [(4, 16, 16), (41, 53, 41)] {
+        if (x0..=x1).contains(&x) && (6..=40).contains(&z) {
+            if x == inner && (22..=24).contains(&z) && y <= 4 {
+                return water;
+            }
+            let c = hall(x0, x1, 6, 40, 1, 9, 3);
+            if c == Some(water) && y == 9 && r % 7 == 0 && hash(x0, 0, 0, seed) % 2 == 0 {
+                return some(crate::kaimen::NURE);
+            }
+            if let Some(c) = c {
+                return c;
+            }
+        }
+    }
+    // Les lanternes de la cour.
+    if [(8, 48), (49, 48), (8, 50), (49, 50)].contains(&(x, z)) {
+        return match y {
+            1..=2 => stone,
+            3 => lantern,
+            _ => water,
+        };
+    }
+    water
+}
+
 fn camp_land(p: crate::pays::Pays) -> bool {
     use crate::pays::Pays::*;
     matches!(p, Forest | FlowerForest | BirchForest | OldGrowthBirchForest | DarkForest | DappledForest | Taiga | SnowyTaiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | CherryGrove | WindsweptForest | Grove)
@@ -1371,7 +1498,7 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                     }
                 }
                 // La generation 1 n'en a pas.
-                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki | Kind::Jingu => {}
+                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki | Kind::Jingu | Kind::Ryugu => {}
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
                         put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
@@ -1442,11 +1569,12 @@ pub const P_TAKIGI: u16 = 23;
 pub const P_CAMP: u16 = 24;
 pub const P_YASHIKI: u16 = 25;
 pub const P_JINGU: u16 = 26;
+pub const P_RYUGU: u16 = 27;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 27] = [
+pub static PIECES: [Template; 28] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -1474,6 +1602,7 @@ pub static PIECES: [Template; 27] = [
     piece([-6, 0, -6], [6, 4, 6], &[], true),
     Template { lo: [-1, -12, -1], hi: [YASHIKI_MAX * 8 + 1, 24, YASHIKI_MAX * 8 + 1], conns: &[], rigid: true, beard: false },
     Template { lo: [0, 0, 0], hi: [crate::jingu::G * crate::jingu::S, 11, crate::jingu::G * crate::jingu::S], conns: &[], rigid: true, beard: false },
+    Template { lo: [-29, 0, -29], hi: [28, 22, 28], conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -1634,7 +1763,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 11] = [(JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 12] = [(haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -1718,6 +1847,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         haichi::IGLOOS if matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
         haichi::OUTPOSTS if outpost_land(pays) => (Kind::Yagura, P_YAGURA),
         JINGU_SET => (Kind::Jingu, P_JINGU),
+        haichi::MONUMENTS if ryugu_land(seed, pays, x, z) => (Kind::Ryugu, P_RYUGU),
         haichi::SHRINES => match shrine_land(pays) {
             Some(open) if open && rng.f() < 0.4 => (Kind::Kofun, P_KOFUN),
             Some(_) => (Kind::Shrine, P_SHRINE),
@@ -1746,6 +1876,13 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         let half = crate::jingu::G * crate::jingu::S / 2;
         let p = haichi::place(&VILLAGE_PLAN, P_JINGU, [x - half, y0, z - half], 0, 0, seed_p);
         let site = Site { kind, x, z, y: y0, seed: own };
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
+    // Le Ryūgū-jō : son plancher 24 blocs sous la mer (le monument a Y 39), tourne au hasard.
+    if kind == Kind::Ryugu {
+        let rot = rng.range(0, 4) as u8;
+        let p = haichi::place(&VILLAGE_PLAN, P_RYUGU, [x, sea - 24, z], rot, 0, rng.next());
+        let site = Site { kind, x, z, y: sea - 24, seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
     if y <= sea + 1 || y > H as i32 - 40 {
@@ -1840,6 +1977,7 @@ fn sets_for(kind: Kind) -> &'static [usize] {
         Kind::Camp => &[haichi::CAMPS],
         Kind::Yashiki => &[haichi::MANSIONS],
         Kind::Jingu => &[JINGU_SET],
+        Kind::Ryugu => &[haichi::MONUMENTS],
     }
 }
 
@@ -2001,6 +2139,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
         P_CAMP => camp(dx, dy, dz),
         P_YASHIKI => yashiki(&yashiki_plan(p.seed), dx, dy, dz, r),
         P_JINGU => crate::jingu::block(&crate::jingu::plan(p.seed), dx, dy, dz, p.seed),
+        P_RYUGU => ryugu(dx + 29, dy, dz + 29, p.seed),
         P_HUT => hut(dx, dy, dz),
         P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
         P_YAGURA => yagura(dx, dy, dz),
@@ -2059,6 +2198,21 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
                             c.b[i] = b;
                             // Les coffres gardent leur table de butin ; le reste tourne avec la piece.
                             c.m[i] = if b == CHEST { m } else { crate::hinagata::turn_meta(b, m, 0, p.rot) };
+                        }
+                    }
+                    // Sous le Ryūgū-jō, son mur d'enceinte et ses piliers descendent jusqu'au fond.
+                    if p.t == P_RYUGU {
+                        let d = p.local([x, base, z]);
+                        let (a, b) = (d[0] + 29, d[2] + 29);
+                        if a == 0 || b == 0 || a == 57 || b == 57 || (a % 8 == 4 && b % 8 == 4) {
+                            for y in (2..base).rev() {
+                                let i = idx(lx, y as usize, lz);
+                                if solid(c.b[i], c.m[i]) {
+                                    break;
+                                }
+                                c.b[i] = crate::ishi::block(crate::ishi::RYUGU);
+                                c.m[i] = 0;
+                            }
                         }
                     }
                     // Sous le yashiki, un soubassement de pierre jusqu'au sol (le manoir pose sur ses fondations).
@@ -2310,6 +2464,47 @@ mod tests {
     /// Le plus haut bloc plein sous `y` de la colonne.
     fn ground_at(cache: &mut HashMap<(i32, i32), Chunk>, x: i32, y: i32, z: i32) -> i32 {
         (0..=y).rev().find(|yy| natural(block_at(cache, [x, *yy, z]).0) || block_at(cache, [x, *yy, z]).0 == PLANKS).unwrap()
+    }
+
+    /// E7b : le Ryūgū-jō se dresse en mer profonde, son plancher 24 blocs sous la mer : l'enceinte et sa porte, la
+    /// chambre du tresor muree aux huit blocs d'or, le pavillon du sommet sous la surface, de l'eau partout ailleurs ;
+    /// ses trois o-shachihoko ; seule sa boite est a lui.
+    #[test]
+    fn the_ryugu_jo() {
+        let all = sites_in(DEEP, &[haichi::MONUMENTS], 0, 0, 16000);
+        assert!(all.len() >= 2, "{} palais", all.len());
+        for l in &all {
+            assert!(matches!(crate::gen::pays_at(DEEP, l.site.x, l.site.z), crate::pays::Pays::DeepOcean | crate::pays::Pays::DeepLukewarmOcean | crate::pays::Pays::DeepColdOcean | crate::pays::Pays::DeepFrozenOcean));
+            assert_eq!(l.site.y, DEEP.sea() - 24);
+        }
+        let p = all[0].pieces[0];
+        let mut cache = HashMap::new();
+        let at = |c: &mut HashMap<(i32, i32), Chunk>, a: i32, y: i32, b: i32| block_at(c, p.world([a - 29, y, b - 29])).0;
+        let mut gold = 0;
+        for a in 26..=31 {
+            for b in 18..=23 {
+                for y in 1..=5 {
+                    gold += (at(&mut cache, a, y, b) == GOLD_BLOCK) as u32;
+                }
+            }
+        }
+        assert_eq!(gold, 8, "huit blocs d'or");
+        let dark = crate::ishi::block(crate::ishi::RYUGU_SOMBRE);
+        assert_eq!(at(&mut cache, 26, 3, 20), dark, "la chambre muree");
+        assert_eq!(at(&mut cache, 0, 3, 10), crate::ishi::block(crate::ishi::RYUGU), "l'enceinte");
+        assert_eq!(at(&mut cache, 28, 2, 57), WATER, "la porte");
+        assert_eq!(at(&mut cache, 10, 5, 50), WATER, "la cour");
+        assert_eq!(at(&mut cache, 28, 22, 22), dark, "le toit du pavillon");
+        assert_eq!(block_at(&mut cache, p.world([0, 24, 0])).0, WATER, "sous la surface");
+        let folk: Vec<_> = (p.lo[2].div_euclid(16)..=p.hi[2].div_euclid(16)).flat_map(|cz| (p.lo[0].div_euclid(16)..=p.hi[0].div_euclid(16)).flat_map(move |cx| residents(DEEP, cx, cz))).collect();
+        assert_eq!(folk.iter().filter(|f| f.1 == crate::mobs::O_SHACHIHOKO).count(), 3);
+        for (pos, _) in &folk {
+            assert_eq!(block_at(&mut cache, [pos[0].floor() as i32, pos[1] as i32, pos[2].floor() as i32]).0, WATER, "dans l'eau");
+        }
+        let inside = p.world([10, 3, 10]);
+        assert!(in_monument(DEEP, inside[0], inside[1], inside[2]));
+        assert!(!in_monument(DEEP, inside[0], inside[1] + 30, inside[2]));
+        assert!(!in_monument(DEEP, inside[0] + 100, inside[1], inside[2]));
     }
 
     /// E5 : le village de la generation 2 est assemble par pieces autour de son puits : des rues, des maisons tournees
