@@ -182,7 +182,8 @@ impl World {
     }
 
     /// Premier bloc touche par le rayon : (bloc, case juste avant).
-    /// `fluids` : 0 traverse les fluides, 1 vise les sources, 2 vise toute eau ou lave.
+    /// `fluids` : 0 traverse les fluides, 1 vise les sources, 2 vise toute eau ou lave ; plus 4, on vise aussi les
+    /// akari (on en tient un).
     fn raycast(&self, o: Vec3, d: Vec3, max: f32, fluids: u8) -> Option<(IVec3, IVec3)> {
         let mut p = o.floor().as_ivec3();
         let step = IVec3::new(d.x.signum() as i32, d.y.signum() as i32, d.z.signum() as i32);
@@ -202,7 +203,8 @@ impl World {
         loop {
             let (b, m) = self.block(p.x, p.y, p.z);
             // Avec un seau vide, on vise aussi les sources de fluide ; le kombu se vise dans son eau.
-            if b != AIR && (shape(b) != Shape::Fluid || (fluids == 1 && m == 0) || fluids == 2 || blocks::sea_plant(b, m)) {
+            let (fl, akari) = (fluids & 3, fluids & 4 != 0);
+            if b != AIR && shared::kekkai::aimed(b, akari) && (shape(b) != Shape::Fluid || (fl == 1 && m == 0) || fl == 2 || blocks::sea_plant(b, m)) {
                 return Some((p, prev));
             }
             prev = p;
@@ -1175,6 +1177,11 @@ pub struct App {
     beams: HashMap<u32, (shared::proto::Tether, f32)>,
     me: u32,
     particles: Vec<Particle>,
+    /// Les reperes des kekkai et des akari vus en en tenant un : la case, son bloc et sa meta, les secondes qui
+    /// restent ; le tirage des cases et le temps a rattraper.
+    markers: HashMap<IVec3, (B, u8, f32)>,
+    marker_rng: u64,
+    marker_due: f32,
     /// Lumiere calculee avec les maillages, pour eclairer les entites.
     light: HashMap<(i32, i32), Vec<u8>>,
     air: f32,
@@ -1443,6 +1450,9 @@ impl App {
             beams: HashMap::new(),
             me: 0,
             particles: Vec::new(),
+            markers: HashMap::new(),
+            marker_rng: 0x9E37_79B9_7F4A_7C15,
+            marker_due: 0.0,
             light: HashMap::new(),
             air: 10.0,
             hit_cd: 0.0,
@@ -2900,6 +2910,38 @@ impl App {
         pause
     }
 
+    /// Les reperes du kekkai et de l'akari : en creatif, l'un d'eux en main, a chaque tick 667 cases tirees a 16
+    /// blocs et 667 a 32 ; chaque kekkai ou akari trouve se montre 80 ticks.
+    fn marker_tick(&mut self, dt: f32, held: Option<u16>, eye: Vec3) {
+        use shared::kekkai as kk;
+        for m in self.markers.values_mut() {
+            m.2 -= dt;
+        }
+        self.markers.retain(|_, m| m.2 > 0.0);
+        let Some(_) = held.and_then(kk::marker_of).filter(|_| self.mode == shared::rules::CREATIVE) else {
+            self.marker_due = 0.0;
+            return;
+        };
+        self.marker_due += dt * 20.0;
+        let center = eye.floor().as_ivec3();
+        while self.marker_due >= 1.0 {
+            self.marker_due -= 1.0;
+            for _ in 0..kk::SAMPLES {
+                for radius in [kk::NEAR, kk::FAR] {
+                    let r: [i32; 6] = std::array::from_fn(|_| {
+                        self.marker_rng = self.marker_rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        ((self.marker_rng >> 33) % radius as u64) as i32
+                    });
+                    let p = center + IVec3::from(kk::offset(r));
+                    let (b, m) = self.world.block(p.x, p.y, p.z);
+                    if kk::is(b) {
+                        self.markers.insert(p, (b, m, kk::MARKER_TICKS as f32 / 20.0));
+                    }
+                }
+            }
+        }
+    }
+
     /// Viser, casser, frapper, poser et utiliser.
     fn interact(&mut self, dt: f32, inp: &Input, eye: Vec3, dir: Vec3) {
         // Un spectateur ne vise rien et ne touche a rien.
@@ -2917,8 +2959,10 @@ impl App {
             // La fune se pose sur toute eau.
             Some(id) if items::fune_of(id).is_some() => 2,
             _ => 0,
-        };
+        } | if held == Some(shared::kekkai::AKARI as u16) { 4 } else { 0 };
         self.target = self.world.raycast(eye, dir, REACH, fluids);
+        // Un kekkai ou un akari en main, en creatif : leurs reperes (ClientLevel.animateTick et BLOCK_MARKER).
+        self.marker_tick(dt, held, eye);
         self.hit = self.target.map_or([128; 3], |(p, _)| entry_point(eye, dir, p));
         self.dig_cd -= dt;
         self.use_cd -= dt;
@@ -5366,6 +5410,11 @@ impl App {
             };
             let size = 0.1 * (1.0 - t * 0.5);
             push_box(&mut ents, sp.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(size), [c[0], c[1], c[2], 255], Tex::Flat, [0, 0, 255, 0]);
+        }
+        // Les reperes : l'icone du kekkai ou de l'akari, face a la camera, au milieu de la case.
+        for (p, (b, _, _)) in &self.markers {
+            let tile = if *b == shared::kekkai::KEKKAI { t::KEKKAI_ICON } else { t::AKARI_ICON };
+            push_box(&mut ents, p.as_vec3() + Vec3::splat(0.5), yaw_basis(self.yaw), Vec3::ZERO, Vec3::new(0.5, 0.5, 0.002), [255; 4], Tex::Tile(tile), [255, 255, 0, 0]);
         }
         for p in &self.particles {
             let l = self.light_at(p.pos);

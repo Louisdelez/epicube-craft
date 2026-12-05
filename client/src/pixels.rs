@@ -9391,6 +9391,46 @@ pub fn paint(img: &mut Img) {
         })
         .blit(img, t::MAKIE_ICON + k as u16, 255);
     }
+    // L'icone du kekkai (D17a) : l'anneau vermillon barre du sceau qui interdit le passage, ses deux shide de papier.
+    let seal = |x: f32, y: f32| -> Option<u32> {
+        let (dx, dy) = (x - 16.0, y - 16.0);
+        let r = dx.hypot(dy);
+        let bar = (dx + dy).abs() < 2.6 && r < 11.0;
+        if (8.0..12.0).contains(&r) || bar {
+            Some(if r > 10.6 || (dx + dy).abs() > 2.0 && bar && r < 8.0 { 0x8E1E1A } else { 0xD8352B })
+        } else if ((5.0..8.0).contains(&x) || (24.0..27.0).contains(&x)) && (3.0..9.0).contains(&y) && ((y as i32 + x as i32) % 4 != 0) {
+            Some(0xF4EEE0)
+        } else {
+            None
+        }
+    };
+    drawn(false, move |x, y| match seal(x, y) {
+        Some(c) => 0xFF00_0000 | c,
+        None if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| seal(x + dx, y + dy).is_some()) => 0xFF1E_1C28,
+        None => 0,
+    })
+    .blit(img, t::KEKKAI_ICON, 255);
+    // L'icone de l'akari : une petite lanterne de papier qui luit, son anse et son pied laques.
+    let lamp = |x: f32, y: f32| -> Option<u32> {
+        let body = ((x - 16.0) / 8.0).powi(2) + ((y - 17.0) / 9.0).powi(2) < 1.0;
+        if (13.0..19.0).contains(&x) && ((5.0..8.0).contains(&y) || (25.5..28.5).contains(&y)) {
+            Some(0x2A2228)
+        } else if (15.0..17.0).contains(&x) && (2.0..5.0).contains(&y) {
+            Some(0x2A2228)
+        } else if body {
+            let rib = (y as i32 - 10) % 4 == 0;
+            let glow = 1.15 - (x - 15.0).hypot(y - 16.0) * 0.035;
+            Some(if rib { tone(0xD89A30, 1.0) } else { tone(0xFFE27A, glow) })
+        } else {
+            None
+        }
+    };
+    drawn(false, move |x, y| match lamp(x, y) {
+        Some(c) => 0xFF00_0000 | c,
+        None if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| lamp(x + dx, y + dy).is_some()) => 0xFF1E_1C28,
+        None => 0,
+    })
+    .blit(img, t::AKARI_ICON, 255);
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

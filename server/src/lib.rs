@@ -49,6 +49,7 @@ mod hakkutsu;
 mod haniwa;
 mod kagami;
 mod makie;
+mod kekkai;
 mod ashiba;
 mod kubi;
 mod tokonoma;
@@ -1056,6 +1057,7 @@ impl Server {
             Ok("kagami") => srv.demo_kagami(),
             Ok("yoroi-kake") => srv.demo_yoroi_kake(),
             Ok("makie") => srv.demo_makie(),
+            Ok("kekkai") => srv.demo_kekkai(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -2303,6 +2305,11 @@ impl Server {
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "creatif") {
             c.mode = shared::rules::CREATIVE;
         }
+        // EPICUBE_DEMO=kekkai : en creatif, un akari en main (ses reperes et ceux des kekkai se voient).
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "kekkai") {
+            c.mode = shared::rules::CREATIVE;
+            c.inv[c.sel] = Some(Stack::new(shared::kekkai::AKARI as items::Id, 1));
+        }
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim });
         c.send(ServerMsg::Rules { mode: c.mode, rules });
         c.send(ServerMsg::Time { time, day: self.day });
@@ -3217,6 +3224,8 @@ impl Server {
                 shared::haniwa::HANIWA if self.haniwa_use(id, pos) => return true,
                 // Un kagami-mochi : une part mangee, une bougie piquee, mouchee (voir `kagami`).
                 _ if shared::kagami::is(b) && self.kagami_use(id, pos, b, bm) => return true,
+                // Un akari, un akari en main, en creatif : un cran de lumiere de plus (voir `kekkai`).
+                shared::kekkai::AKARI if self.akari_use(id, pos, bm) => return true,
                 // Le bonsho sonne, frappe la ou il le faut (BellBlock.isProperHit) ; ailleurs, rien.
                 blocks::BONSHO if place != pos => {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
@@ -3763,6 +3772,8 @@ impl Server {
         };
         let nb = banner.or(sign).map_or(nb, |s| s.0);
         let meta = match nb {
+            // L'akari pose eclaire de 15.
+            shared::kekkai::AKARI => shared::kekkai::PLACED,
             _ if banner.is_some() => banner.map_or(0, |s| s.1),
             _ if sign.is_some() => sign.map_or(0, |s| s.1),
             // Le tana tourne sa facade vers qui le pose.

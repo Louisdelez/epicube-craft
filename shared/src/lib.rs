@@ -54,6 +54,7 @@ pub mod haniwa;
 pub mod kagami;
 pub mod yoroikake;
 pub mod makie;
+pub mod kekkai;
 pub mod kakejiku;
 pub mod shinbitsu;
 pub mod hotaru;
