@@ -3515,7 +3515,7 @@ impl Server {
             let foot = blocks::is_bed(b) && bm & (blocks::BED_PAIR | blocks::BED_HEAD) == blocks::BED_PAIR;
             // Une pierre a ishi-mushi soufflee libere toujours son ver (elle ne rend rien d'autre).
             // Le jūbako tombe toujours entier.
-            let keep = foot || shared::mushi::is(b) || shared::jubako::is(b) || !decay || self.rng.chance(1.0 / r.max(1.0));
+            let keep = foot || shared::mushi::is(b) || shared::jubako::is(b) || shared::tokonoma::is(b) || b == shared::kakejiku::KAKEJIKU || !decay || self.rng.chance(1.0 / r.max(1.0));
             self.break_block(*p, keep);
         }
         if fire {

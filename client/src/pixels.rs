@@ -3466,6 +3466,30 @@ fn ishi_tiles(img: &mut Img) {
     ashiba(0).blit(img, at(234), 255);
     ashiba(1).blit(img, at(235), 255);
     ashiba(2).blit(img, at(236), 255);
+    // Les kakejiku : le dos de papier fort et sa tranche ; puis chaque peinture, case par case (voir `kakejiku`).
+    drawn(true, |x, y| {
+        let g = (shared::util::hash(x as i32, y as i32, 0, 453) & 15) as f32;
+        0xFF00_0000 | tone(0x8A6A48, 0.9 + g * 0.012 + if (y as i32) % 8 == 0 { -0.1 } else { 0.0 })
+    })
+    .blit(img, t::KAKEJIKU, 255);
+    // Quatre cases par tuile, seize pixels par bloc ; chaque pixel moyenne quatre points de la peinture.
+    for q in 0..shared::kakejiku::tiles().div_ceil(4) {
+        let canvas = drawn(false, move |x, y| {
+            let (qx, qy) = ((x >= 16.0) as u16, (y >= 16.0) as u16);
+            let Some((k, col, row)) = shared::kakejiku::cell_at(4 * q + 2 * qy + qx) else { return 0 };
+            let (px, py) = (x - 16.0 * qx as f32, y - 16.0 * qy as f32);
+            let mut sum = [0u32; 3];
+            for (sx, sy) in [(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] {
+                let c = crate::kakejiku::paint(k, col as f32 + (px + sx) / 16.0, row as f32 + (py + sy) / 16.0);
+                for (a, s) in sum.iter_mut().enumerate() {
+                    *s += (c >> (16 - 8 * a)) & 255;
+                }
+            }
+            0xFF00_0000 | (sum[0] / 4) << 16 | (sum[1] / 4) << 8 | sum[2] / 4
+        });
+        let (k, col, row) = shared::kakejiku::cell_at(4 * q).unwrap_or((0, 0, 0));
+        canvas.blit(img, shared::kakejiku::cell(k, col, row).0, 255);
+    }
     // La tokonoma : un fond de soie tissee et un cadre de laque ; la hotaru-tokonoma : un fond de nuit pique de
     // lueurs et un cadre d'un bleu-vert luisant.
     for (k, (back, wood, glow)) in [(0xC8A878u32, 0x3A2418u32, false), (0x1A2E48, 0x2A8A8A, true)].into_iter().enumerate() {

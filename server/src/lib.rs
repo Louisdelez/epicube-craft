@@ -48,6 +48,7 @@ mod hachi;
 mod ashiba;
 mod kubi;
 mod tokonoma;
+mod kakejiku;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1045,6 +1046,7 @@ impl Server {
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
+            Ok("kakejiku") => srv.demo_kakejiku(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2900,6 +2902,10 @@ impl Server {
         if shared::jubako::is(b) {
             return self.break_jubako(pos, b, harvest);
         }
+        // Le kakejiku se decroche tout entier (voir `kakejiku`).
+        if b == shared::kakejiku::KAKEJIKU {
+            return self.break_kakejiku(pos, m, harvest);
+        }
         let mut loot: Vec<Stack> = Vec::new();
         // Un four casse rend l'experience de ce qu'il a cuit.
         if let Some(xp) = self.world.furnace_xp.remove(&pos) {
@@ -3675,6 +3681,10 @@ impl Server {
         let Some((cur, _)) = self.world.get(cell) else { return false };
         // Orientation : la face visee pour ce qui s'accroche, le regard du joueur pour le reste.
         let normal = if cell == pos { [0, 1, 0] } else { [cell[0] - pos[0], cell[1] - pos[1], cell[2] - pos[2]] };
+        // Le kakejiku s'accroche a sa facon (voir `kakejiku`).
+        if nb == shared::kakejiku::KAKEJIKU {
+            return cell != pos && self.kakejiku_place(id, st, cell, normal);
+        }
         let look = self.clients.get(&id).map(|c| [c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()]).unwrap_or([0.0, 0.0, 1.0]);
         let back = [-look[0], -look[1], -look[2]];
         let attach = shared::signal::attach_index(shared::signal::neg(normal));

@@ -876,6 +876,10 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     square(v, STALACTITE as Id, crate::shonyu::SHONYU as Id, 1);
     // L'ashiba (D16b) : six tiges de bambou et une ficelle, six.
     add(v, &["BSB", "B B", "B B"], &[('B', BAMBOO as Id), ('S', STRING)], crate::ashiba::ASHIBA as Id, 6);
+    // Le kakejiku (D16e) : huit baguettes autour d'une fourrure de toute couleur.
+    for c in 0..16 {
+        add(v, &["SSS", "SWS", "SSS"], &[('S', STICK), ('W', crate::dyes::wool(c) as Id)], crate::kakejiku::KAKEJIKU as Id, 1);
+    }
     // La tokonoma (D16d) : huit baguettes autour d'un cuir ; avec une encre de hotaru-ika, la hotaru-tokonoma.
     add(v, &["SSS", "SLS", "SSS"], &[('S', STICK), ('L', LEATHER)], crate::tokonoma::TOKONOMA as Id, 1);
     add_any(v, &[crate::tokonoma::TOKONOMA as Id, crate::items::GLOW_INK], crate::tokonoma::HOTARU as Id, 1);

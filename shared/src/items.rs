@@ -1264,6 +1264,7 @@ pub fn needs_support(b: B) -> bool {
         || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO | SARU | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE | crate::umihotaru::UMIHOTARU)
         || crate::suisho::is_crystal(b)
         || crate::tokonoma::is(b)
+        || b == crate::kakejiku::KAKEJIKU
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -1284,6 +1285,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if crate::suisho::is_crystal(b) => crate::suisho::support(m),
         // La tokonoma, a la face qu'elle a dans le dos.
         _ if crate::tokonoma::is(b) => crate::tokonoma::support(m),
+        crate::kakejiku::KAKEJIKU => crate::signal::neg(crate::kakejiku::face(m)),
         crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE | HIRUGI_TSURI => [0, 1, 0],
         // La cabosse tient au tronc qu'elle touche.
         KAKAO => crate::signal::DIRS4[crate::kakao::dir(m) as usize],
@@ -1402,7 +1404,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
         return opaque(below);
     }
     // La tokonoma, contre un bloc plein (HangingEntity.survives).
-    if crate::tokonoma::is(b) {
+    if crate::tokonoma::is(b) || b == crate::kakejiku::KAKEJIKU {
         return opaque(below);
     }
     // Les umi-hotaru, sur un dessus qui les porte (SeaPickleBlock.mayPlaceOn).
@@ -2288,6 +2290,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::dokuro::INOSHISHI as Id => "Tête d'inoshishi-bito",
             _ if id == crate::tokonoma::TOKONOMA as Id => "Tokonoma",
             _ if id == crate::tokonoma::HOTARU as Id => "Hotaru-tokonoma",
+            _ if id == crate::kakejiku::KAKEJIKU as Id => "Kakejiku",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

@@ -48,6 +48,7 @@ pub mod kanketsu;
 pub mod hachi;
 pub mod ashiba;
 pub mod tokonoma;
+pub mod kakejiku;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;

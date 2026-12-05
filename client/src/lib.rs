@@ -19,6 +19,7 @@ mod gfx;
 mod hud;
 mod itemdefs;
 mod items3d;
+mod kakejiku;
 mod kanban;
 mod livre;
 mod library;
@@ -437,7 +438,7 @@ enum Tex<'a> {
 /// Il est direct, comme celui de Blockbench : un modele s'affiche tel qu'on l'y voit, sans effet miroir.
 /// Ce qui montre des objets a chaque image : les tanas, les tokonoma.
 fn shows_items(b: B) -> bool {
-    shared::woods::is_shelf(b) || shared::tokonoma::is(b)
+    shared::woods::is_shelf(b) || shared::tokonoma::is(b) || b == shared::kakejiku::KAKEJIKU
 }
 
 fn yaw_basis(yaw: f32) -> [Vec3; 3] {
@@ -4339,6 +4340,29 @@ impl App {
                 let (b, m) = (c.b[i], c.m[i]);
                 // La tokonoma : son objet a plat contre le fond, tourne de son huitieme ; celui de la
                 // hotaru-tokonoma luit.
+                // Une case de kakejiku : sa part de la peinture devant, le dos et la tranche ailleurs.
+                if b == shared::kakejiku::KAKEJIKU {
+                    let Some((k, col, row)) = shared::kakejiku::read(c.art_at(lx, ly, lz)) else { continue };
+                    let d = shared::kakejiku::face(m);
+                    let r = shared::kakejiku::right(m);
+                    let (fwd, right) = (Vec3::new(d[0] as f32, 0.0, d[2] as f32), Vec3::new(r[0] as f32, 0.0, r[2] as f32));
+                    let (tile, quarter) = shared::kakejiku::cell(k, col, row);
+                    let rect = |tile: u16, q: Option<u8>| {
+                        let (u, v) = atlas::tile_uv(tile);
+                        match q {
+                            Some(q) => {
+                                let (u, v) = (u + (q % 2) as f32 * 0.5 / 32.0, v + (q / 2) as f32 * 0.5 / 32.0);
+                                [u + 0.01 / 32.0, v + 0.01 / 32.0, u + 0.49 / 32.0, v + 0.49 / 32.0]
+                            }
+                            None => [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0],
+                        }
+                    };
+                    let faces: [[f32; 4]; 6] = std::array::from_fn(|f| if f == 4 { rect(tile, Some(quarter)) } else { rect(t::KAKEJIKU, None) });
+                    let at = corner + Vec3::splat(0.5) - fwd * (0.5 - 1.0 / 32.0);
+                    let l = self.light_at(corner + Vec3::splat(0.5));
+                    push_box(&mut ents, at, [right, Vec3::Y, fwd], Vec3::ZERO, Vec3::new(0.5, 0.5, 1.0 / 32.0), [255; 4], Tex::Faces(&faces), l);
+                    continue;
+                }
                 if shared::tokonoma::is(b) {
                     let id = c.art_at(lx, ly, lz) as u16;
                     if id == 0 {

@@ -708,6 +708,10 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## Les kakejiku
+
+Huit baguettes autour d'une fourrure (de toute couleur) font un **kakejiku**, un rouleau peint. Il s'accroche contre le flanc d'un bloc, jamais au sol ni au plafond : parmi les cinquante et une peintures (des estampes originales — le Fuji, la grande vague, le cerisier, le gashadokuro, le Ryūjin, Orochi, la pagode, les lucioles…), il prend au hasard l'une des plus grandes qui tiennent là, de un bloc sur un à quatre sur quatre ; chacune de ses cases doit être libre, devant un bloc plein. Une peinture paire s'étend vers la droite de qui la regarde ou vers le haut. Frappé, il se décroche tout entier et rend un kakejiku (rien en créatif) ; il se décroche aussi s'il perd un seul appui, ou dans une explosion. Les quatre éléments (Chi, Kaze, Mizu, Hi) ne s'accrochent pas au hasard. Vitrine : `EPICUBE_DEMO=kakejiku` (`KAKEJIKU_RANG=1` pour les grandes).
+
 ## La tokonoma
 
 Huit baguettes autour d'un cuir font une **tokonoma**, la niche où l'on expose un objet ; avec une encre de hotaru-ika, une **hotaru-tokonoma**, dont l'objet luit dans le noir. Elle s'accroche contre une face pleine, dans les six sens (au mur, au sol, au plafond), ne retient pas les corps et tombe si on lui retire son appui. Vide, un clic droit y pose un exemplaire de l'objet tenu (en créatif, il reste en main) ; garnie, un clic droit le tourne d'un huitième de tour. Frappée garnie, elle laisse tomber son objet (en créatif, il disparaît) ; frappée vide, elle se décroche. Une balance onmyō dont l'entrée est un bloc plein lit la tokonoma accrochée de l'autre côté de ce bloc : 0 vide, sinon 1 à 8 selon le tour de l'objet. Vitrine : `EPICUBE_DEMO=tokonoma`.
@@ -1189,6 +1193,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Les kakejiku (D16e) : chaque case est un bloc (on ne le pose pas sur une case déjà prise, l'eau ne le traverse pas) ; on ne choisit pas la peinture (pas de kakejiku « peint d'avance » au créatif, et les quatre éléments ne s'obtiennent pas) ; les flèches le traversent.
 - La tokonoma (D16d) : c'est un bloc et non une entité (on ne la pose pas là où il y a déjà un bloc, et elle ne se met pas dans la même case qu'une autre) ; les blocs exposés sont dessinés à plat ; un ezu exposé ne montre pas sa carte, et ne marque pas la tokonoma sur la carte ; les flèches la traversent ; pas de tokonoma invisible.
 - Les têtes (D16c) : la tête de joueur n'a pas de visage propre (pas de peau) ; les têtes de Ryūjin et d'inoshishi-bito ne bougent pas sous un signal ; une tête sur un taiko ne joue pas le cri de sa créature ; la tête de Ryūjin viendra avec le navire de la Fin ; les katagami du crâne et du chōchin attendent encore.
 - L'ashiba (D16b) : il n'est jamais gorgé d'eau ; une créature ne se baisse pas pour descendre ; un ashiba posé à sept qui tombe ne se repose pas en tombant sur un autre.

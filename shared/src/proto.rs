@@ -265,7 +265,8 @@ pub mod sound {
     pub const GOKE: u8 = 116;
     /// Une funki-ishi jaillit (0) ; le jet sans fin gronde (1).
     pub const KANKETSU: u8 = 117;
-    /// Un objet se pose dans une tokonoma (0), y tourne (1), en tombe (2).
+    /// Un objet se pose dans une tokonoma (0), y tourne (1), en tombe (2) ; un kakejiku s'accroche (3), se
+    /// decroche (4).
     pub const TOKONOMA: u8 = 118;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
