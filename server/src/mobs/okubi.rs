@@ -171,14 +171,14 @@ impl Server {
         self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
     }
 
-    /// Un coup dans le vide : la boule de feu d'un okubi a portee du bras, sous le regard, repart ou il regarde a un
-    /// bloc par tick (ProjectileDeflection.AIM_DEFLECT) et devient la sienne.
+    /// Un coup dans le vide : la boule de feu d'un okubi (ou la rafale d'un kamaitachi) a portee du bras, sous le
+    /// regard, repart ou il regarde a un bloc par tick (ProjectileDeflection.AIM_DEFLECT) et devient la sienne.
     pub(crate) fn deflect_fireball(&mut self, player: u32) -> bool {
         let Some(c) = self.clients.get(&player).filter(|c| !c.dead) else { return false };
         let eye = c.eye();
         let look = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let mut best: Option<(usize, f64)> = None;
-        for (i, p) in self.projs.iter().enumerate().filter(|(_, p)| p.kind == FIREBALL) {
+        for (i, p) in self.projs.iter().enumerate().filter(|(_, p)| matches!(p.kind, FIREBALL | super::kamaitachi::GUST)) {
             let t = (p.pos - eye).dot(look);
             if !(0.0..=REACH + 0.5).contains(&t) || (eye + look * t).distance(p.pos) > 0.8 {
                 continue;
@@ -193,7 +193,7 @@ impl Server {
         p.owner = Some(player);
         p.by = None;
         p.age = 0.0;
-        let msg = ServerMsg::ProjSpawn { id: p.id, pos: p.pos.to_array(), vel: p.vel.to_array(), kind: FIREBALL };
+        let msg = ServerMsg::ProjSpawn { id: p.id, pos: p.pos.to_array(), vel: p.vel.to_array(), kind: p.kind };
         self.broadcast(msg, None);
         true
     }

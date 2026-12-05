@@ -288,6 +288,27 @@ impl Server {
                     }
                 }
             }
+            // L'oeil dans la tōmegane : la creature dans l'axe du regard (UsingItemTrigger, a 256 blocs au plus).
+            let held = |c: &crate::Client| c.inv[c.sel].is_some_and(|s| s.id == shared::items::TOMEGANE) || c.offhand.is_some_and(|s| s.id == shared::items::TOMEGANE);
+            if c.scoping && held(c) {
+                let eye = glam::DVec3::new(c.pos[0], c.pos[1] + 1.62, c.pos[2]);
+                let look = glam::DVec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
+                let seen = self.mobs.iter().filter_map(|m| {
+                    let (w, h) = shared::mobs::size(m.kind);
+                    let to = glam::DVec3::new(m.pos[0], m.pos[1] + h / 2.0, m.pos[2]) - eye;
+                    let along = to.dot(look);
+                    (along > 0.0 && along < 256.0 && (to - look * along).length() < w.max(h) / 2.0 + 0.3).then_some((along, m.kind))
+                });
+                if let Some((_, kind)) = seen.min_by(|a, b| a.0.total_cmp(&b.0)) {
+                    use shared::mobs as k;
+                    match kind {
+                        k::MEJIRO | k::MEJIRO_FLYING => evs.push(em::ev::SPYGLASS_PARROT),
+                        k::OKUBI | k::OKUBI_FIRE => evs.push(em::ev::SPYGLASS_GHAST),
+                        k::WYRM => evs.push(em::ev::SPYGLASS_DRAGON),
+                        _ => {}
+                    }
+                }
+            }
             for e in evs {
                 self.emaki_event(id, e);
             }
@@ -328,6 +349,42 @@ mod tests {
         c.account = [5; 16];
         srv.clients.insert(id, c);
         rx
+    }
+
+    /// Les derniers exploits a declencheur : la tōmegane sur un mejiro, l'envol au kazedama, le pas accroupi pres de
+    /// Kuraoni.
+    #[test]
+    fn the_last_exploits_trigger() {
+        let mut srv = Server::new(7, None);
+        let _rx = player(&mut srv, 1);
+        // Un mejiro a dix blocs droit devant (lacet 0 : vers +z), dans la tōmegane.
+        srv.spawn_mob(shared::mobs::MEJIRO, glam::DVec3::new(0.5, 301.4, 10.5), 0.0, 6.0);
+        {
+            let c = srv.clients.get_mut(&1).unwrap();
+            c.inv[c.sel] = Some(Stack::new(items::TOMEGANE, 1));
+            c.scoping = false;
+        }
+        srv.emaki_second(0);
+        assert!(!srv.clients[&1].emaki.has("adventure/spyglass_at_parrot"), "sans l'oeil dans la lentille, rien");
+        srv.on_msg(1, shared::proto::ClientMsg::Scope(true));
+        srv.emaki_second(0);
+        assert!(srv.clients[&1].emaki.has("adventure/spyglass_at_parrot"));
+        // Envole par une rafale a 291 : il retombe depuis 300, neuf blocs plus haut.
+        srv.clients.get_mut(&1).unwrap().wind_floor = Some(291.0);
+        srv.on_pos(1, [0.5, 299.9, 0.5], 0.0, 0.0, false);
+        assert!(srv.clients[&1].emaki.has("adventure/who_needs_rockets"));
+        // Accroupi, a pas de loup, a dix blocs de Kuraoni.
+        srv.spawn_mob(shared::mobs::KURAONI, glam::DVec3::new(10.5, 300.0, 0.5), 0.0, 500.0);
+        {
+            let c = srv.clients.get_mut(&1).unwrap();
+            c.sneaking = true;
+            c.on_ground = true;
+            c.wind_floor = None;
+        }
+        for k in 1..=8 {
+            srv.on_pos(1, [0.5, 300.0, 0.5 + k as f64 * 0.4], 0.0, 0.0, true);
+        }
+        assert!(srv.clients[&1].emaki.has("adventure/avoid_vibration"));
     }
 
     /// F5b : les exploits tombent (avoir, tuer toutes les sortes, manger de tout, un evenement), s'annoncent, paient

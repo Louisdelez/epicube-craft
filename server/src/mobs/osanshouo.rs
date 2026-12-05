@@ -276,6 +276,10 @@ impl Server {
     /// I (2 400 au plus), et lui ote sa fatigue (Axolotl.applySupportingEffects).
     pub(super) fn osanshouo_support(&mut self, victim: u32, who: u32) {
         let n = self.mobs.iter().filter(|m| m.kind == mk::OSANSHOUO && m.osanshouo.prey == Some(victim)).count();
+        // L'osanshouo soigne qui a gagne le combat avec lui : exploit (EffectsChangedTrigger, source osanshouo).
+        if n > 0 {
+            self.emaki_due.push((who, shared::emaki::ev::KILL_AXOLOTL_TARGET));
+        }
         for _ in 0..n {
             let Some(c) = self.clients.get(&who) else { return };
             let had = c.effects.get(shared::effects::REGENERATION).map(|e| (e.ticks, e.amp));

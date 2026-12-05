@@ -18,53 +18,59 @@ Conventions :
 
 ## Résumé chiffré
 
+**Recompté le 5 décembre 2026**, ligne par ligne, sur le code d'aujourd'hui (après les phases A à F de
+[parite-minecraft.md](../parite-minecraft.md)). Le repère entre parenthèses dans la colonne Epicube (C3, D16g,
+F6…) renvoie au lot du Suivi qui a fait la chose.
+
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
-| A — Logique des blocs | 214 | 77 (36 %) | 52 (24 %) | 85 (40 %) |
-| B — Interface et contrôle | 231 | 64 (28 %) | 49 (21 %) | 118 (51 %) |
-| **Total** | **445** | **141 (32 %)** | **101 (23 %)** | **203 (46 %)** |
+| A — Logique des blocs | 216 | 194 (90 %) | 18 (8 %) | 4 (2 %) |
+| B — Interface et contrôle | 236 | 144 (61 %) | 45 (19 %) | 47 (20 %) |
+| **Total** | **452** | **338 (75 %)** | **63 (14 %)** | **51 (11 %)** |
 
-Lecture rapide : le **cœur des circuits** (force 0–15, charges fortes/faibles, délais de lanterne, relais,
-balance, daruma, lampe, grillage, sceau, limite de 12 blocs) est déjà calqué sur Minecraft au tick près.
-Les gros trous sont ailleurs : **pas de feu du tout**, des **fluides simplifiés**, des **explosions** sans
-résistance des blocs, une **agriculture** à 4 stades sans plantes « verticales » (canne, cactus qui pousse),
-pas d'**abeilles**, et côté interface pas de **sous-titres**, d'**accessibilité**, de **particules** courantes
-ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des joueurs, capture d'écran).
+(Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445.)
 
-## Les 15 manques les plus importants (classés)
+Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
+(fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
+en entités, feu de FireBlock, explosions par rayons, glace et neige, agriculture à 8 stades et à la lumière,
+élevage, abeilles, rails en pente et chariots dérivés : tout y est. Il reste surtout le **mouvement des
+poussoirs** (saut instantané, entités téléportées, pas de « crachat »), les **rails alimentés** à leurs
+chiffres, les **blocs gorgés d'eau** et l'**explosif amorcé**, qui n'est pas une entité. Côté **interface**,
+les lots F1 à F6 ont apporté les icônes d'effets, les titres, la liste des joueurs, l'écran de mort, les
+options et l'accessibilité de base, les sous-titres, les sons par catégorie, les particules, les exploits, la
+pipette, F1, F2 et F11. Ce qui manque est plus éparpillé : les **combinaisons de F3**, le **narrateur**, le
+**contraste élevé** et les **langues**, les **options du chat**, une partie des **options vidéo**, le **livre de
+recettes** et les **onglets du créatif**, et quelques touches de l'écran de jeu.
 
-1. **Le feu** (bloc de feu, âge 0–15, tick toutes les 30–39, table d'inflammabilité, lave et briquet qui
-   allument, pluie qui éteint) — totalement absent ; il manque aussi pour les explosions, la lave, les flèches.
-2. **Écoulement fidèle des fluides** : recherche du trou le plus proche (4 blocs eau, 2 lave), règle des
-   3 sources, eau qui **casse** torches/fils/cultures, lave à 30 ticks (10 et portée 7 à Yomi), pierre et
-   basalte.
-3. **Explosions par rayons** avec **résistance aux explosions** par bloc, dégâts quadratiques avec exposition,
-   explosif devenu entité (qui tombe, est poussé), mèche courte 10–29 ticks en chaîne, rien sous l'eau.
-4. **Fidélité des poussoirs** : quasi-connectivité, blocs collants (slime/miel), poussoir collant qui
-   « crache » sur impulsion courte, mouvement en 2 ticks avec entités poussées progressivement.
-5. **Distributeur (dispenser) distinct du lâcheur (dropper)** avec ses actions (seaux, poudre d'os, explosif,
-   armure…), et tailles d'inventaire 9 / 5 au lieu de 27 pour distributeur et trémie.
-6. **Plantes qui manquent ou ne poussent pas** : canne à sucre, cactus (présent mais inerte), champignons,
-   varech, pastèque, pomme de terre/betterave, lianes, cacao, verrues — la base des fermes automatiques.
-7. **Cultures fidèles** : 8 stades (Epicube 4), seuil de lumière ≥ 9, humidité 0–7 de la terre labourée,
-   pousse d'arbre en 2 étapes de 1/7, herbe qui s'étend sous conditions de lumière.
-8. **Rails en pente, rail activateur et wagonnets spéciaux** (coffre, trémie, explosif, fourneau) ;
-   accélération et freinage des rails alimentés aux bons chiffres.
-9. **Glace, neige et blocs qui tombent** : fonte à lumière > 11, glace cassée → eau, gel des biomes froids,
-   chute en entité (délai 2 ticks, gravité 0,04), poudre de béton, enclume et concrétion qui tombent.
-10. **Élevage aux bons chiffres** : recharge 300 s (Epicube 120), croissance 1 200 s (Epicube 180), recherche
-    du partenaire à 8 blocs, ponte 300–600 s, lait, selle, teintures, repousse de la laine en broutant.
-11. **Abeilles et ruches** (miel 0–5, pollinisation, fumée, lecture au comparateur) — absent.
-12. **Composants modernes** : capteur de vibrations (sculk), cuivre et ampoules, crafter, cloche, lutrin,
-    coffre piégé, plaques lestées, bouton en bois (30 ticks, flèches), minerai qui luit.
-13. **Touches de base** : accroupi/courir **inversés** (Epicube Maj = courir, Ctrl = accroupi), main
-    secondaire (`F`), choisir le bloc (clic molette), liste des joueurs (`Tab`), masquer l'interface (`F1`),
-    capture (`F2`), plein écran (`F11`), modes « basculer » pour accroupi/courir.
-14. **Sous-titres, accessibilité et sons par catégorie** : 11 catégories de volume dans Minecraft contre 5,
-    pas de sous-titres, pas de narrateur, pas de contraste élevé, pas de luminosité (gamma).
-15. **Particules courantes** : fumée et flamme des lanternes, éclaboussures et bulles, poussière de
-    redstone, cœurs d'élevage, poudre d'os, explosion, notes, gouttes — seuls les éclats de bloc et les
-    étincelles de coup critique existent.
+## Les 12 manques les plus importants (classés)
+
+1. **Blocs gorgés d'eau** (escaliers, demi-blocs, lanternes, barrières, coraux… dans une source) : ni sources
+   cachées, ni décor sous l'eau ; C1 l'a laissé de côté.
+2. **Poussoirs en mouvement** : bloc en mouvement pendant 2 ticks, entités poussées progressivement, poussoir
+   collant qui « crache » son bloc sur une impulsion d'un tick. C'est la base des portes rapides et des
+   machines volantes.
+3. **Explosif amorcé en entité** (il tombe, l'eau et les explosions le poussent : canons), mèche de 80 ticks
+   partout (briquet et hidama 2,5 s, feu 0,5 à 1,5 s aujourd'hui), objets au sol détruits par l'explosion.
+4. **Rails alimentés** aux chiffres de Minecraft : +0,06 bloc par tick à chaque tick, frein ×0,5 par tick, départ
+   dos au mur.
+5. **Courant qui emporte les créatures** (fermes et tris à l'eau) et **générateur de basalte** (lave, sable des
+   âmes, aogori).
+6. **Combinaisons de F3** (B, G, H, D, A, N, C, I, P, L, Q, F6, F4 sélecteur de mode), graphiques F3 + 1/2/3,
+   règle et option des infos réduites.
+7. **Accessibilité restante** : narrateur, contraste élevé, flou des menus, lueur d'enchantement, durée des
+   notifications, tourner avec le wagonnet, **langues** (français seulement).
+8. **Établi et inventaires** : livre de recettes qui remplit la grille, créatif à onglets et recherche,
+   renommage à l'enclume, clic hors de la fenêtre pour jeter.
+9. **Chat** : options (visibilité, couleurs, échelle, largeur, hauteur, délai), liens cliquables, brouillon
+   gardé, masquage des noms.
+10. **Options vidéo** : distance de simulation, distance des entités, ombres, mipmaps et filtrage, nuages à
+    trois crans, limite à l'inactivité ; défauts à recaler (12 chunks, musique et ambiance à 100 %, annonce
+    du morceau « jamais »).
+11. **Écran de jeu** : vague et clignotement des cœurs, faim qui tremble sans satiété, voile de portail,
+    indicateur de sauvegarde, barre de localisation, nom de l'objet 2 s, notifications des recettes.
+12. **Touches restantes** : interactions sociales (P), actions rapides (G), caméra cinématique, barres de
+    créatif (C / X), spectateur (contours, barre, F4), bascules attaquer/utiliser, fenêtre du double appui
+    réglable, inversion X, molette.
 
 ---
 
@@ -80,12 +86,12 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Blocs conducteurs | bloc opaque plein conduit, sauf exceptions | `conductor` `shared/src/signal.rs:73` | `identique` | — |
 | Fil qui monte/descend une marche, coupé par un bloc au-dessus | relier des étages | `links`, `wire_neighbors` `shared/src/signal.rs:78-135` | `identique` | — |
 | Fil seul en croix, en ligne avec un voisin | n'alimente que ce vers quoi il pointe | `pointed` `shared/src/signal.rs:102` | `identique` | — |
-| Clic sur un fil isolé : point ↔ croix | fil qui n'alimente pas ses côtés | — | `absent` | Clic sur la poudre : « tache de ki » (point) ou « croix de ki » |
-| Fil instantané (même tick) | les fils ne retardent rien | fils recalculés au battement suivant l'action d'un joueur (jusqu'à 2 ticks) `signal.rs:72-75` | `différent` | Recalculer dès la pose/le levier, sans attendre le battement |
-| Évaluation globale du réseau (évaluateur expérimental) | ordre indépendant des coordonnées | tout le réseau de la dimension recalculé `signal.rs:304` | `différent` (même esprit, mais tout le monde, à chaque changement) | Ne recalculer que le réseau connexe touché |
-| Ticks planifiés avec priorités (−3 à +3) | ordre exact des chaînes de répéteurs | file `pending` sans priorité `signal.rs:197` | `différent` | Ajouter la priorité (relais vers relais d'abord, extinction ensuite) |
+| Clic sur un fil isolé : point ↔ croix | fil qui n'alimente pas ses côtés | clic sur la poudre seule : point ↔ croix, `WIRE_DOT` (`server/src/lib.rs`, C12a) | `identique` | — |
+| Fil instantané (même tick) | les fils ne retardent rien | ce qui change entre deux battements est propagé dans les fils au tick même (`tick_realm`, C12a) | `identique` | — |
+| Évaluation globale du réseau (évaluateur expérimental) | ordre indépendant des coordonnées | tous les fils de la dimension recalculés d'un coup (`evaluate`, `server/src/signal.rs`) | `différent` (même esprit, mais tout le monde, à chaque changement) | Ne recalculer que le réseau connexe touché |
+| Ticks planifiés avec priorités (−3 à +3) | ordre exact des chaînes de répéteurs | priorités de TickPriority : relais vers diode −3, relais qui s'éteint −2, relais −1, balance vers diode −1 (`Server::priority`, `server/src/signal.rs`, C12a) | `identique` | — |
 | Un seul changement en attente par composant | allonge les impulsions trop courtes | `busy` `signal.rs:350` | `identique` | — |
-| Ordre fixe des voisins (O, E, B, H, N, S) + pile anti-récursion | réactions de voisins dans le même tick | `world.updates` traité toutes les 5 ticks `server/src/sim.rs:53` | `différent` (jusqu'à 250 ms de retard, ordre de hachage) | File de voisins immédiate, ordre fixe |
+| Ordre fixe des voisins (O, E, B, H, N, S) + pile anti-récursion | réactions de voisins dans le même tick | ordre ouest, est, bas, haut, nord, sud, en cascade dans le même tick (`drain_updates`, `ORDER`, `server/src/sim.rs`, A2) | `identique` | — |
 
 ## A2. Sources de signal
 
@@ -93,26 +99,26 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 |---|---|---|---|---|
 | Levier | source 15 permanente, charge forte le support | levier de bambou `shared/src/signal.rs:140,157` ; bascule `server/src/lib.rs:2131` | `identique` | — |
 | Bouton de pierre (20 ticks) | impulsion | sceau hanko, 10 bat. = 20 ticks `server/src/signal.rs:29` | `identique` | — |
-| Bouton de bois (30 ticks, activé par flèches) | impulsion longue, déclenchable à distance | — | `absent` | « Sceau de bois de kiri » : 30 ticks, une flèche le presse |
+| Bouton de bois (30 ticks, activé par flèches) | impulsion longue, déclenchable à distance | sceau de bois de chaque essence : 15 bat. = 30 ticks, enfoncé par une flèche (`button_beats`, `hit_target`, C12b, D6d) | `identique` | — |
 | Plaque de bois (toutes entités, objets compris) | détecteur de passage | plancher rossignol (joueurs, créatures, objets) `signal.rs:213` | `identique` | — |
 | Relâchement 20 ticks après le départ | durée d'appui | `PLATE_BEATS` = 10 bat. `signal.rs:31` | `identique` | — |
-| Plaque de pierre (joueurs et créatures seulement) | ignore les objets jetés | — | `absent` | « Dalle de sanctuaire » : ne sent que les êtres vivants |
-| Plaque lestée légère (1 à 15 selon le nombre d'entités, max 15) | signal analogique par comptage | — | `absent` | « Plateau de balance à riz léger » : ⌈n/15 × 15⌉ |
-| Plaque lestée lourde (max 150 entités) | idem, pente douce | — | `absent` | « Plateau de balance à riz lourd » : ⌈n/150 × 15⌉ |
+| Plaque de pierre (joueurs et créatures seulement) | ignore les objets jetés | dalle de sanctuaire : êtres vivants seulement (`press_plates`, C12b) | `identique` | — |
+| Plaque lestée légère (1 à 15 selon le nombre d'entités, max 15) | signal analogique par comptage | plateau léger : min(n, 15), objets et orbes compris (`press_plates`, C12b) | `différent` : relâché/re-testé 20 ticks après le dernier passage au lieu de 10 (`getPressedTime` = 10 pour les plaques lestées) | « Plateau de balance à riz léger » : ⌈n/15 × 15⌉ |
+| Plaque lestée lourde (max 150 entités) | idem, pente douce | plateau lourd : ⌈n/10⌉, 15 au plus (`press_plates`, C12b) | `différent` : même écart : 20 ticks au lieu de 10 | « Plateau de balance à riz lourd » : ⌈n/150 × 15⌉ |
 | Crochet + fil-piège (portée 40, re-test 10 ticks) | barrière invisible | piquet + corde shimenawa, 40 cases `signal.rs:450-469` | `identique` | — |
-| Cisailles qui désarment le fil | couper sans déclencher | — | `absent` | Couper la shimenawa aux ciseaux sans la faire sonner |
+| Cisailles qui désarment le fil | couper sans déclencher | corde coupée aux ciseaux sans bruit ; sans ciseaux, les piquets sonnent un instant (C12b) | `identique` | — |
 | Capteur de lumière du jour (toutes les 20 ticks, mode inversé) | horloge jour/nuit | cadran solaire, chaque seconde, mode nuit `signal.rs:709-728` | `différent` : sinus de l'heure × 15, sans la lumière du ciel au bloc ni l'arrondi `round(ciel × cos(angle))` | Lire la lumière du ciel au bloc comme Minecraft |
-| Cible (flèche : ⌈15 × (0,5 − d)/0,5⌉, 20 ticks ; autre projectile 8 ticks) | tir de précision | cible de kyudo `signal.rs:84-106` : `round(15 − 28·d)`, 20 ticks pour tout | `différent` (coefficient 28 au lieu de 30, arrondi, pas de 8 ticks) | Reprendre le calcul exact |
+| Cible (flèche : ⌈15 × (0,5 − d)/0,5⌉, 20 ticks ; autre projectile 8 ticks) | tir de précision | cible de kyudo : ⌈15 × (0,5 − e)/0,5⌉, 20 ticks (`hit_target`, C12a) | `différent` : seules les flèches la touchent : pas d'impulsion de 8 ticks pour la boule de neige, l'œuf, le trident… | Tirer la cible aux autres projectiles (8 ticks) |
 | Bloc de redstone | source 15 non conductrice | bloc de reiseki `signal.rs:144` | `identique` | — |
 | Rail détecteur (15, charge le dessous) | détecter un wagonnet | rail guetteur `signal.rs:141,159,232` | `identique` | — |
-| Rail détecteur lu par le comparateur (contenu du wagonnet) | tri de wagonnets | — | `absent` | Balance onmyo derrière un rail guetteur : remplissage du chariot |
-| Coffre piégé (signal = nombre d'ouvreurs) | piège, détection d'ouverture | — | `absent` | « Tansu à clochette » : signal quand on l'ouvre |
-| Minerai de redstone qui luit au toucher | indice, décor | minerai de reiseki inerte | `absent` | Le minerai de reiseki s'illumine quand on le frappe ou marche dessus |
-| Lutrin (impulsion 2 ticks au changement de page, comparateur = page) | sélection par livre | — | `absent` | « Kendai » (pupitre) : impulsion à chaque page tournée |
-| Capteur sculk (vibrations, 15 fréquences, 8 blocs, actif 30 ticks, repos 10) | détecter les bruits | Mimi-goke (D13i) | `fait` | « Oreille de kodama » : bloc de mousse vivante qui entend les pas |
-| Capteur sculk calibré | filtrer une fréquence | Mimi-goke accordé (D13i) | `différent` (pas de recette avant D15) | Kodama accordé par une balance onmyo |
-| Paratonnerre (8 ticks à l'impact de foudre) | détecter la foudre | — (pas de météo) | `absent` | « Pointe de Raijin » sur les toits de pagode |
-| Juke-box lu par comparateur | signal = disque | — | `absent` | Gramophone « chikuonki » : force selon le disque |
+| Rail détecteur lu par le comparateur (contenu du wagonnet) | tri de wagonnets | remplissage du chariot à coffre ou à entonnoir sur le rail guetteur enfoncé (`comparator_inputs`, D3b) | `identique` | — |
+| Coffre piégé (signal = nombre d'ouvreurs) | piège, détection d'ouverture | tansu à clochette : un cran par joueur qui l'ouvre, fort vers le bas (C12b), aussi en double (D8a) | `identique` | — |
+| Minerai de redstone qui luit au toucher | indice, décor | minerai de reiseki allumé au toucher et aux pas (lumière 9), éteint au tick aléatoire (`light_ore`, C12b) | `identique` | — |
+| Lutrin (impulsion 2 ticks au changement de page, comparateur = page) | sélection par livre | kendai : impulsion de 2 ticks à chaque page, fort vers le bas, balance = page (`kendai_signal`, D8g) | `identique` | — |
+| Capteur sculk (vibrations, 15 fréquences, 8 blocs, actif 30 ticks, repos 10) | détecter les bruits | mimi-goke : fréquences 1–15, 8 blocs, 30 ticks éveillé, 10 de repos (`server/src/sasayaki.rs`, D13i) | `identique` | — |
+| Capteur sculk calibré | filtrer une fréquence | mimi-goke accordé : 16 blocs, filtre par le ki de derrière ; recette suishō + mimi-goke (`shared/src/craft.rs`, D13i) | `identique` | — |
+| Paratonnerre (8 ticks à l'impact de foudre) | détecter la foudre | hiraishin : 15 pendant 8 ticks (`ROD_BEATS`), fort vers son support (D4d) — voir A4 | `identique` | — |
+| Juke-box lu par comparateur | signal = disque | chikuonki : la balance lit la force de la rekōdo ; 15 tout autour pendant le morceau (D16g) | `identique` | — |
 
 ## A3. Composants de transmission
 
@@ -127,9 +133,9 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Répéteur verrouillé par un répéteur/comparateur de côté | mémoire | `signal.rs:373-378` | `identique` | — |
 | Comparateur : 2 ticks, comparer / soustraire | logique analogique | balance onmyo `signal.rs:387-398` | `identique` | — |
 | Comparateur : lecture d'un conteneur ⌊1 + moyenne × 14⌋ | mesurer un stock | `fullness` `shared/src/signal.rs:260` | `identique` | — |
-| Comparateur : entrées latérales = toute source forte (levier, torche…) | comparer à n'importe quoi | seulement fil, relais, balance, bloc de reiseki `signal.rs:283-292` | `différent` | Accepter levier, lanterne, daruma sur les côtés |
-| Comparateur : lecture à travers un bloc plein | lire un coffre derrière un mur | — | `absent` | Lire le conteneur situé derrière le bloc plein |
-| Comparateur : blocs lus (gâteau, chaudron, cadre, ruche, lutrin, bibliothèque sculptée…) | nombreuses horloges et serrures | coffre, distributeur, trémie, fourneau, gril, compost `signal.rs:272-279` | `différent` (6 blocs lus sur ~20) | Ajouter cadre kakejiku, ruche, pupitre… |
+| Comparateur : entrées latérales = toute source forte (levier, torche…) | comparer à n'importe quoi | de côté, tout ce qui émet : fil, relais, balance, levier, lanterne, sceau… (`comparator_inputs`, C12a) | `identique` | — |
+| Comparateur : lecture à travers un bloc plein | lire un coffre derrière un mur | conteneur ou tokonoma lus derrière un bloc plein (`comparator_inputs`, C12a) | `identique` | — |
+| Comparateur : blocs lus (gâteau, chaudron, cadre, ruche, lutrin, bibliothèque sculptée…) | nombreuses horloges et serrures | coffres, distributeurs, trémie, alambic, shodana, kendai, chikuonki, haniwa, kagami-mochi, artisan, tana, fours, compost, ampoule, karakuri, mimi-goke, kama, ruches, rail guetteur, tokonoma (`comparator_inputs`) | `différent` : manquent le daiza (cadre de portail avec œil : 15) et le cœur de kodama ; l'ancre de réapparition n'existe pas | Ajouter cadre kakejiku, ruche, pupitre… |
 | Observateur : 2 ticks puis impulsion 2 ticks | détecter un changement de bloc | daruma guetteur `signal.rs:250-265,545-551` | `identique` | — |
 | Observateur déplacé par un piston : impulsion | machines volantes | `signal.rs:627-632` | `identique` | — |
 
@@ -144,33 +150,33 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Portillon | clôture commandée | kido de chaque essence (D6c, `Server::toggle_gate`) : main et ki, ouvert à la pose s'il est alimenté | `identique` | — |
 | TNT allumée par signal (80 ticks) | explosif commandé | feux d'artifice, 4 s `signal.rs:415,521` | `identique` | — |
 | Bloc musical : 25 notes, front montant | musique | tambour taiko, 25 notes `signal.rs:434-442`, `lib.rs:2105` | `identique` | — |
-| Bloc musical : 16 timbres selon le bloc dessous (+ têtes) | orchestre | un seul timbre (taiko) | `différent` | Shamisen (bois), koto (laine), shakuhachi (sable), kane (fer), suzu (verre)… |
-| Bloc musical muet si un bloc est au-dessus | règle de pose | (à vérifier : non trouvé) | `absent` | — |
+| Bloc musical : 16 timbres selon le bloc dessous (+ têtes) | orchestre | 20 timbres selon le bloc qui porte le tambour, dont les 4 rappa de l'akagane (`instrument`, C12b, D4c) | `différent` : pas de tête posée dessus qui imite sa créature (les têtes existent, D16c) | Shamisen (bois), koto (laine), shakuhachi (sable), kane (fer), suzu (verre)… |
+| Bloc musical muet si un bloc est au-dessus | règle de pose | muet si un bloc le couvre (`Server::drum`, C12b) | `identique` | — |
 | Piston : 5 faces sauf l'avant | pousser | poussoir karakuri `signal.rs:297-301` | `identique` | — |
-| Piston : quasi-connectivité (alimenté via la case au-dessus) | machines compactes copiées de Minecraft | — | `absent` | Le karakuri sent aussi le ki autour de la case du dessus |
+| Piston : quasi-connectivité (alimenté via la case au-dessus) | machines compactes copiées de Minecraft | le ki de la case du dessus compte aussi, pour les poussoirs et les distributeurs (`piston_powered`, `powered_above`, C12a) | `identique` | — |
 | Piston : 12 blocs au plus | limite de poussée | `PUSH_LIMIT` `signal.rs:33` | `identique` | — |
 | Piston : blocs immobiles (obsidienne, roche-mère, blocs à inventaire) | protection | `push_kind` `shared/src/signal.rs:246` | `identique` | — |
 | Piston : blocs cassés (plantes, torches…) | nettoyage | `Push::Break` `shared/src/signal.rs:252-253` | `identique` | — |
 | Piston : blocs poussés mais jamais tirés (réaction `PUSH` : terre cuite émaillée) | portes et sols à motifs | `push_only` `shared/src/signal.rs` (D5f) : le carreau d'Arita | `identique` (poussé devant une file ; ni ramené par un poussoir collant, ni entraîné par le mochi ou le mizuame) | — |
-| Piston : départ immédiat, mouvement de 2 ticks (bloc en mouvement) | rythme et animation | attente 1 bat. puis saut instantané `signal.rs:416-421,575` | `différent` (même durée totale, pas d'état intermédiaire ni d'animation) | Bloc en glissement côté client sur 2 ticks |
-| Piston : pousse les entités en douceur | ascenseurs, lanceurs | téléportation d'un bloc `signal.rs:641-669` | `différent` | Poussée progressive sur 2 ticks |
+| Piston : départ immédiat, mouvement de 2 ticks (bloc en mouvement) | rythme et animation | attente 1 bat. puis saut instantané (`move_piston`) | `différent` : même durée totale, pas de bloc en mouvement ni d'animation | Bloc en glissement côté client sur 2 ticks |
+| Piston : pousse les entités en douceur | ascenseurs, lanceurs | téléportation d'un bloc (`shove`) | `différent` : poussée progressive sur 2 ticks | Poussée progressive sur 2 ticks |
 | Piston collant : tire le bloc | portes cachées | glu de riz `signal.rs:586-596` | `identique` | — |
 | Piston collant : « crache » le bloc sur impulsion d'1 tick | portes rapides, machines | — | `absent` | Le karakuri gluant lâche son bloc sur une impulsion trop courte |
-| Bloc de slime / de miel (entraînent les voisins, ne collent pas entre eux) | machines volantes, lanceurs | — | `absent` | « Bloc de mochi » (rebondit, entraîne) et « bloc de mizuame » (colle, ralentit) |
-| Distributeur (dispenser) : actions selon l'objet | automatisation (seaux, poudre d'os, armure, explosif…) | seule la flèche est tirée `signal.rs:700` | `absent` | « Lanceur karakuri » distinct, avec ses actions |
+| Bloc de slime / de miel (entraînent les voisins, ne collent pas entre eux) | machines volantes, lanceurs | blocs de mochi (rebond, chute amortie) et de mizuame (colle, saut ÷ 2) : entraînent leurs voisins, ne collent pas entre eux (`sg::resolve`, C12a) | `identique` | — |
+| Distributeur (dispenser) : actions selon l'objet | automatisation (seaux, poudre d'os, armure, explosif…) | lanceur karakuri : flèches, fioles, seaux, engrais, cisailles, briquet, explosif, armure, chariot, œufs… (`server/src/lanceur.rs`, C15a) | `identique` | — |
 | Dropper : lâche 1 objet, insère dans un conteneur | convoyage | distributeur karakuri `signal.rs:672-706` | `identique` | — |
 | Dropper/distributeur : délai 4 ticks au front montant | cadence | 2 bat. `signal.rs:422-433` | `identique` | — |
-| Dropper/distributeur : 9 cases | capacité | 27 cases `lib.rs:2113` | `différent` | 9 cases |
+| Dropper/distributeur : 9 cases | capacité | 9 cases, case tirée au hasard équitablement (C15a) | `identique` | — |
 | Trémie : 1 objet / 8 ticks | convoyage | tremie masu, 4 bat. `signal.rs:26` | `identique` | — |
-| Trémie : 5 cases | capacité, horloges à trémies | 27 cases `signal.rs:121` | `différent` | 5 cases |
+| Trémie : 5 cases | capacité, horloges à trémies | 5 cases (C15a) | `identique` | — |
 | Trémie bloquée par un signal | interrupteur de convoyeur | `signal.rs:444-449` | `identique` | — |
 | Trémie : aspire les objets au sol, tire du conteneur du dessus, jamais vers le haut | ramassage | `signal.rs:136-166`, `lib.rs:2396` | `identique` | — |
 | Trémie ↔ four (dessus = cuisson, côté = combustible, tire la sortie) | four automatique | `signal.rs:171-195,139-141` | `identique` | — |
-| Trémie ↔ composteur, wagonnets | ferme automatique | — | `absent` | Tremie masu qui nourrit et vide le bac à compost |
-| Cloche (signal la fait sonner, révèle les raiders) | alarme | bonshō (D11c) ; il résonne et fait luire les assaillants à 48 blocs (D11k) | `différent` | « Bonshō » de temple |
+| Trémie ↔ composteur, wagonnets | ferme automatique | remplit le composteur et l'alambic, tire l'engrais d'un composteur mûr (C15a) ; daihachi-entonnoir et chariots vidés/remplis (D3b) | `identique` | — |
+| Cloche (signal la fait sonner, révèle les raiders) | alarme | bonshō : quatre accroches, sonne au clic, à la flèche et au signal, réveille les villageois ; résonne et fait luire les assaillants à 48 blocs (`server/src/village.rs`, D11c, D11k, D16f) | `identique` | — |
 | Ampoule de cuivre (bascule au front montant, lumière 15/12/8/4) | mémoire T, éclairage | Ampoule d'akagane (D4c) : `server/src/signal.rs` (`evaluate`), balance 15, ne conduit pas | `identique` | — |
 | Paratonnerre : 15 pendant 8 ticks quand la foudre le frappe, fort vers son support | détecteur d'orage | Hiraishin (D4d) : `shared/src/signal.rs` (`emit_to`, `strong_to`), `server/src/akagane.rs` (`strike_rod`) ; le fil s'y relie | `identique` | — |
-| Crafter (fabrique au signal, 4 ticks) | artisanat automatique | — | `absent` | « Artisan karakuri » : établi automatique |
+| Crafter (fabrique au signal, 4 ticks) | artisanat automatique | artisan karakuri : grille 3 × 3, front montant, 4 ticks, cases condamnées (`server/src/lanceur.rs`, C15b) | `identique` | — |
 
 ## A5. Rails et wagonnets
 
@@ -178,19 +184,19 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 |---|---|---|---|---|
 | Rail : raccord automatique, virages | voies | `rail_shape` `shared/src/signal.rs:290` | `identique` | — |
 | Rails alimentés/détecteurs ne tournent pas | règle de pose | `shared/src/signal.rs:289` | `identique` | — |
-| Rail en pente (montée d'un bloc) | relief | — (rails à plat seulement `server/src/rails.rs:88-97`) | `absent` | Rampes de bois façon funiculaire |
+| Rail en pente (montée d'un bloc) | relief | rails en pente, gravité 0,0078125 b/tick² (`rail_rise`, `server/src/rails.rs`, C15c) | `identique` | — |
 | Rail alimenté : portée 8 depuis la source | lignes longues | rail de reiseki `signal.rs:486-516` | `identique` | — |
-| Rail alimenté : +0,06 bloc/tick à chaque tick (≈ 24 b/s²) | accélération | +8 b/s² `rails.rs:47` | `différent` | 24 b/s² |
-| Rail alimenté éteint : vitesse × 0,5 par tick, arrêt sous 0,03 | frein | −12 b/s² `rails.rs:49` | `différent` | Frein multiplicatif |
-| Démarrage : poussé à l'opposé d'un bloc plein | gare de départ | part vers le regard ou le premier bras `rails.rs:43-46` | `différent` | Départ dos au mur |
+| Rail alimenté : +0,06 bloc/tick à chaque tick (≈ 24 b/s²) | accélération | +8 b/s² (`cart_step`, `server/src/rails.rs`) | `différent` : 24 b/s² (0,06 b/tick par tick) | 24 b/s² |
+| Rail alimenté éteint : vitesse × 0,5 par tick, arrêt sous 0,03 | frein | −12 b/s² (`cart_step`) | `différent` : frein multiplicatif ×0,5 par tick, arrêt sous 0,03 | Frein multiplicatif |
+| Démarrage : poussé à l'opposé d'un bloc plein | gare de départ | part vers le regard ou le premier bras (`cart_step`) | `différent` : départ dos au mur | Départ dos au mur |
 | Wagonnet : vitesse max 0,4 b/tick (8 b/s) | plafond | `TOP_SPEED` `rails.rs:11` | `identique` | — |
-| Wagonnet : frottement 0,997 avec passager, 0,96 vide | roue libre | 0,997 toujours `rails.rs:57` | `différent` (à vérifier pour 26.3) | Distinguer chariot vide |
+| Wagonnet : frottement 0,997 avec passager, 0,96 vide | roue libre | ×0,997 monté, ×0,96 vide, ×0,98 + (15 − remplissage) × 0,001 pour les conteneurs (`Roll`, `server/src/wagons.rs`, D3b) | `identique` | — |
 | Wagonnet : se pose, se monte, se casse en objet | transport | chariot daihachi `rails.rs:124`, `mobs.rs:791-800` | `identique` | — |
-| Rail activateur (éjecte, amorce l'explosif, active la trémie) | fin de ligne | — | `absent` | « Rail d'exorcisme » à ofuda |
-| Wagonnet à coffre | transport de marchandises | — | `absent` | « Daihachi à tansu » |
-| Wagonnet à entonnoir | ramassage mobile | — | `absent` | « Daihachi à masu » |
-| Wagonnet explosif | minage, piège | — | `absent` | « Daihachi à hanabi » |
-| Wagonnet à fourneau | locomotive | — | `absent` | « Kikansha » : chariot à vapeur nourri au charbon |
+| Rail activateur (éjecte, amorce l'explosif, active la trémie) | fin de ligne | rail d'éveil : fait descendre le passager, amorce le daihachi à poudre, bloque le daihachi-entonnoir (C15c, D3b) | `identique` | — |
+| Wagonnet à coffre | transport de marchandises | daihachi à malle, 27 cases (D3b) | `identique` | — |
+| Wagonnet à entonnoir | ramassage mobile | daihachi-entonnoir, 5 cases (D3b) | `identique` | — |
+| Wagonnet explosif | minage, piège | daihachi à poudre : mèche 80 ticks, puissance 4 + hasard × 1,5 × min(vitesse, 5) (D3b) | `identique` | — |
+| Wagonnet à fourneau | locomotive | kikansha : 3 600 ticks par charbon, 32 000 au plus (D3b) | `identique` | — |
 
 ## A6. Fluides
 
@@ -198,74 +204,74 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 |---|---|---|---|---|
 | Eau : un pas toutes les 5 ticks | vitesse d'écoulement | `tick_updates` tous les 5 ticks `server/src/lib.rs:2903-2905` | `identique` | — |
 | Eau : portée 7 | taille des nappes | `sim.rs:116` | `identique` | — |
-| Lave : un pas toutes les 30 ticks (10 à la dimension « lave rapide ») | lenteur de la lave | 20 ticks partout `sim.rs:77` | `différent` | 30, et 10 à Yomi |
-| Lave : portée 3 (7 à la dimension rapide) | danger | 3 partout `sim.rs:116` | `différent` (Yomi devrait couler sur 7) | Portée 7 à Yomi |
-| Lave qui monte de niveau : délai × 4 trois fois sur quatre | lave hésitante | — | `absent` | — |
+| Lave : un pas toutes les 30 ticks (10 à la dimension « lave rapide ») | lenteur de la lave | 30 ticks, 10 à Yomi (`react`, `fluid`, `server/src/sim.rs`, A2) | `identique` | — |
+| Lave : portée 3 (7 à la dimension rapide) | danger | 3, et 7 à Yomi (`fluid`, A2) | `identique` | — |
+| Lave qui monte de niveau : délai × 4 trois fois sur quatre | lave hésitante | trois fois sur quatre, quatre fois plus longtemps (`fluid`, C1) | `identique` | — |
 | Source infinie d'eau (≥ 2 sources, sol solide ou source dessous) | puits | `sim.rs:146-149` | `identique` | — |
 | Pas de source infinie de lave | rareté | `sim.rs:147` | `identique` | — |
-| Recherche du trou le plus proche (4 blocs eau, 2 lave) | cascades naturelles, canaux | — : s'étale dans les 4 sens `sim.rs:178-184` | `absent` | — (mécanique) |
-| Sur fluide : coule sur les côtés seulement avec ≥ 3 sources voisines | chutes d'eau | ne s'étale jamais sur du fluide `sim.rs:171-173` | `différent` | — |
+| Recherche du trou le plus proche (4 blocs eau, 2 lave) | cascades naturelles, canaux | 4 blocs pour l'eau, 2 pour la lave hors de Yomi (`slope`, `spread_sides`, C1) | `identique` | — |
+| Sur fluide : coule sur les côtés seulement avec ≥ 3 sources voisines | chutes d'eau | ≥ 3 sources voisines (`fluid`, C1) | `identique` | — |
 | Chute verticale d'abord | cascades | `sim.rs:166-170` | `identique` | — |
-| L'eau casse torches, fils, rails, cultures, leviers… | pièges, récolte à l'eau | seuls air, herbes et fleurs sont remplacés `sim.rs:15-17` | `différent` | Récolte de rizière à l'eau (lâcher l'eau d'un barrage) |
+| L'eau casse torches, fils, rails, cultures, leviers… | pièges, récolte à l'eau | liste `washed_away` : l'eau casse en laissant les objets, la lave brûle (`flow_into`, C1) | `identique` | Récolte de rizière à l'eau (lâcher l'eau d'un barrage) |
 | Lave + eau : obsidienne (source) / pierre taillée (coulante) | générateurs de pierre | `sim.rs:119-133` | `identique` | — |
-| Contact vérifié par la lave seulement (haut et côtés, pas dessous) | forme des générateurs | 6 faces, des deux fluides | `différent` | — |
-| Lave qui tombe dans l'eau → pierre lisse | générateur de pierre | — | `absent` | — |
-| Lave sur sable des âmes + glace bleue → basalte | générateur de basalte | — (basalte et sable des âmes existent, pas de glace bleue) | `absent` | « Glace de Yuki-onna » + sable des âmes → basalte |
-| Lave qui allume des feux (tick aléatoire) | danger | — | `absent` | — (dépend du feu) |
-| Blocs « gorgés d'eau » (escaliers, dalles, lanternes dans l'eau) | décor, sources cachées | — | `absent` | Engawa et marches gorgées d'eau |
-| Courant qui pousse joueurs, créatures, objets | ascenseurs, canaux de tri | — | `absent` | Canaux d'irrigation qui charrient |
-| Colonnes de bulles (sable des âmes monte, magma descend) | ascenseurs d'eau | — | `absent` | Sable des âmes → bulles montantes ; bloc de braise → tourbillon |
+| Contact vérifié par la lave seulement (haut et côtés, pas dessous) | forme des générateurs | la lave fige dès que l'eau la touche dessus ou sur un côté (`react`, `fluid`, C1) | `identique` | — |
+| Lave qui tombe dans l'eau → pierre lisse | générateur de pierre | pierre lisse (`fluid`, C1) | `identique` | — |
+| Lave sur sable des âmes + glace bleue → basalte | générateur de basalte | — (la glace bleue aogori existe depuis E2d, mais la règle n'est pas codée) | `absent` | Aogori + sable des âmes → basalte |
+| Lave qui allume des feux (tick aléatoire) | danger | `lava_ignites` (`server/src/feu.rs`, C3) | `identique` | — |
+| Blocs « gorgés d'eau » (escaliers, dalles, lanternes dans l'eau) | décor, sources cachées | — (C1 : « sans l'eau dans les demi-blocs ») | `absent` | Engawa et marches gorgées d'eau |
+| Courant qui pousse joueurs, créatures, objets | ascenseurs, canaux de tri | joueurs, objets au sol et barques (`fluid_flow`, C1) | `différent` : les créatures ne sont pas emportées | Canaux d'irrigation qui charrient |
+| Colonnes de bulles (sable des âmes monte, magma descend) | ascenseurs d'eau | colonnes de bulles : sable des âmes monte, roche ardente descend (`server/src/awa.rs`, D15e) | `identique` | Sable des âmes → bulles montantes ; bloc de braise → tourbillon |
 | Seau : prendre / poser une source | transport | `server/src/lib.rs:2298-2330` | `identique` | — |
 
 ## A7. Physique des blocs
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Sable et gravier tombent | pièges, nivellement | `sim.rs:69-74` | `différent` : un bloc par cycle de 5 ticks (4 b/s constant) au lieu d'une entité (délai 2 ticks, gravité 0,04, frein 0,98) | Entité qui tombe |
-| Bloc tombant sur une torche/plante → objet | récolte de sable | ne traverse que air, herbes, fleurs, fluides `sim.rs:70` | `différent` | — |
-| Bloc tombant écrase/blesse (enclume) | piège | — | `absent` | — |
+| Sable et gravier tombent | pièges, nivellement | entité de chute : 2 ticks d'attente, 0,04/tick², frein 0,98 (`server/src/chute.rs`, C2) | `identique` | — |
+| Bloc tombant sur une torche/plante → objet | récolte de sable | objet à l'atterrissage sur une torche, une plante… (C2) | `identique` | — |
+| Bloc tombant écrase/blesse (enclume) | piège | enclume : 2 par bloc au-delà du premier, 40 au plus ; pointe de shōnyū qui blesse (`server/src/chute.rs`, C2, D15f) | `identique` | — |
 | Poudre de béton → béton au contact de l'eau | construction colorée | Poudre de shikkui (D5f) : `react` de `server/src/sim.rs`, `tick_falling` de `server/src/chute.rs` | `identique` (dessus et côtés, jamais dessous ; à la pose dans l'eau ; dans la première eau rencontrée en tombant) | — |
-| Enclume qui tombe et s'abîme | piège, usure | enclume immobile | `absent` | — |
-| Stalactite pointue qui tombe | piège de grotte | concrétion cassée si elle perd son support `sim.rs:103-109` | `différent` | Elle tombe et blesse |
-| Échafaudage (portée 6, tombe sans appui) | construction en hauteur | — | `absent` | « Ashiba » : échafaudage de bambou |
-| Bloc sans support (torche, levier, fil…) cassé au même tick | réactions | jusqu'à 250 ms de retard `sim.rs:103-109` | `différent` | — |
+| Enclume qui tombe et s'abîme | piège, usure | 5 % + 5 % par bloc de chute au-delà du premier (`server/src/chute.rs`) | `identique` | — |
+| Stalactite pointue qui tombe | piège de grotte | shōnyū qui pend : tombe tout entière, la pointe blesse (`server/src/shonyu.rs`, D15f) | `identique` | — |
+| Échafaudage (portée 6, tombe sans appui) | construction en hauteur | ashiba : portée 6, tombe sans appui, grimpable (`server/src/ashiba.rs`, D16b) | `identique` | — |
+| Bloc sans support (torche, levier, fil…) cassé au même tick | réactions | cassé dans le même tick (`react`, A2) | `identique` | — |
 | Tête/corps de piston orphelins nettoyés | cohérence | `sim.rs:90-102` | `identique` | — |
 
 ## A8. Feu
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Bloc de feu (âge 0–15, tick toutes les 30–39) | danger, lumière | — | `absent` | « Hi » : flammes orangées stylisées manga |
-| Propagation (3×3, de −1 à +4 en hauteur, selon difficulté et âge) | incendies | — | `absent` | « Kaji » : incendie de quartier, garde-fou à 128 blocs d'un joueur |
-| Table d'inflammabilité (planches 5/20, feuilles 30/60, laine 30/60…) | ce qui brûle | — | `absent` | Shoji et tatami très inflammables, kawara ininflammable |
-| Pluie qui éteint (0,2 + âge × 0,03) | météo | — | `absent` | — |
-| Briquet / silex qui allume | outil | briquet : seulement explosif et torii `server/src/lib.rs:2309-2315` | `différent` | Le briquet pose du feu |
-| Feu éternel (netherrack) | décor, cheminées | — | `absent` | Roche de Yomi qui brûle sans fin |
-| Feu des âmes (bleu, plus de dégâts) | variante | onibi décoratif `shared/src/blocks.rs:127` | `différent` (ne brûle pas, ne se propage pas) | L'onibi brûle comme le feu des âmes |
-| Entité en feu (dégâts, eau qui éteint) | combat | (à vérifier côté créatures, hors domaine) | `absent` | — |
+| Bloc de feu (âge 0–15, tick toutes les 30–39) | danger, lumière | bloc 111, âge 0–15, passage toutes les 30–39 ticks (`fire_tick`, `server/src/feu.rs`, C3) | `identique` | Hi : flammes orangées stylisées manga |
+| Propagation (3×3, de −1 à +4 en hauteur, selon difficulté et âge) | incendies | 3 × 3 de −1 à +4, chances de la fiche selon difficulté et âge, 128 blocs autour d'un joueur (`fire_tick`, C3) | `différent` : pas de brûlage accru des contrées humides (−50, chances ÷ 2) ; la pluie n'empêche pas d'embraser les cases voisines | « Kaji » : incendie de quartier, garde-fou à 128 blocs d'un joueur |
+| Table d'inflammabilité (planches 5/20, feuilles 30/60, laine 30/60…) | ce qui brûle | colonne `flame` de la fiche des blocs (`shared/src/props.rs`, A1b) : planches 5/20… | `identique` | Shoji et tatami très inflammables, kawara ininflammable |
+| Pluie qui éteint (0,2 + âge × 0,03) | météo | 0,2 + âge × 0,03 (`fire_tick`, C3, C5) | `identique` | — |
+| Briquet / silex qui allume | outil | le briquet et le hidama posent du feu, allument bougies et torii (`server/src/lib.rs`, C3) | `identique` | — |
+| Feu éternel (netherrack) | décor, cheminées | sur la roche de Yomi (`fire_tick`, C3) | `identique` | Roche de Yomi qui brûle sans fin |
+| Feu des âmes (bleu, plus de dégâts) | variante | onibi : 2 points au lieu de 1 (C3) | `identique` | L'onibi brûle comme le feu des âmes |
+| Entité en feu (dégâts, eau qui éteint) | combat | état « en feu » : 1 point par seconde, l'eau et la pluie éteignent, 8 s dans le feu, 15 s dans la lave (A3, C3, C5) | `identique` | — |
 
 ## A9. Glace et neige
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Glace qui fond (lumière de bloc > 11) | ferme de glace, piège | — | `absent` | — |
-| Glace cassée au-dessus d'un bloc → eau | source d'eau | — | `absent` | — |
-| Eau qui gèle (biome froid, lumière < 10) | lacs gelés | — | `absent` | Lacs gelés du Pays de neige |
-| Neige qui s'accumule (pluie, biome froid, 1 couche par défaut) | paysage | — | `absent` | — (dépend de la météo) |
-| Couches de neige 1–8 qui fondent (lumière > 11) | décor | bloc de neige plein seulement | `absent` | — |
-| Glace glissante | déplacement | `docs/jouer.md:37` | `identique` (à vérifier : coefficient 0,98) | — |
-| Glace compactée / bleue (ne fond pas, plus glissante) | routes de glace | — | `absent` | « Glace de Yuki-onna » |
+| Glace qui fond (lumière de bloc > 11) | ferme de glace, piège | au-dessus de 10 de lumière des blocs, eau ou rien à Yomi (C13b) | `identique` | — |
+| Glace cassée au-dessus d'un bloc → eau | source d'eau | laisse de l'eau (C13b) | `identique` | — |
+| Eau qui gèle (biome froid, lumière < 10) | lacs gelés | gel par les bords dans le froid, loin des lanternes (C5, C13b) | `identique` | Lacs gelés du Pays de neige |
+| Neige qui s'accumule (pluie, biome froid, 1 couche par défaut) | paysage | couches posées pendant les averses de neige, règle `hauteur_max_neige` (C13b) | `identique` | — |
+| Couches de neige 1–8 qui fondent (lumière > 11) | décor | couches 1 à 8, fonte au-dessus de 11, pelle (C13b) | `identique` | — |
+| Glace glissante | déplacement | 0,98 (`shared/src/blocks.rs`) | `identique` | — |
+| Glace compactée / bleue (ne fond pas, plus glissante) | routes de glace | glace tassée et aogori (0,989), qui ne fondent pas (`shared/src/kori.rs`, E2d) | `identique` | « Glace de Yuki-onna » |
 
 ## A10. Agriculture et pousse
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Ticks aléatoires : 3 par section 16³ (≈ 1/1 365 par bloc et par tick) | rythme de pousse | 48 tirages par colonne (≈ 1/2 040) `sim.rs:188-212` | `différent` | Tirer par section non vide |
+| Ticks aléatoires : 3 par section 16³ (≈ 1/1 365 par bloc et par tick) | rythme de pousse | 3 par section et par tick, règle `vitesse_des_ticks_au_hasard` (`random_ticks`, A2) | `identique` | — |
 | Formule de pousse (1 + terre, rangs alternés, 1/(⌊25/p⌋+1)) | rendement | `growth_chance` `sim.rs:226-249` | `identique` | — |
-| Cultures à 8 stades | temps de pousse | 4 stades `sim.rs:258` | `différent` (récolte ≈ 1,6 × plus rapide) | 8 stades |
-| Lumière ≥ 9 pour pousser | fermes souterraines | ciel ouvert ou lampe proche `sim.rs:219` | `différent` | Seuil 9 |
-| Terre labourée : humidité 0–7, eau à 4 blocs sur y et y+1 | irrigation | eau à 4 blocs au même niveau, sans humidité `sim.rs:214` | `différent` | — |
-| Terre sèche : humidité −1 par tick, puis terre | entretien | 30 % de chance de redevenir terre `sim.rs:316-320` | `différent` | — |
+| Cultures à 8 stades | temps de pousse | 8 stades (riz, daikon, soja, tige de kabocha) (B3) | `identique` | — |
+| Lumière ≥ 9 pour pousser | fermes souterraines | 9 de lumière brute ; les cultures tombent sous 8 (C13a) | `identique` | — |
+| Terre labourée : humidité 0–7, eau à 4 blocs sur y et y+1 | irrigation | humidité 0–7, eau à 4 blocs, pluie (C13a) | `identique` | — |
+| Terre sèche : humidité −1 par tick, puis terre | entretien | sèche peu à peu puis redevient terre (C13a) | `identique` | — |
 | Piétinement (chance = chute − 0,5) | entretien | `server/src/lib.rs:1555` | `identique` | — |
 | Blé | culture de base | riz `sim.rs` | `identique` (8 stades) | — |
 | Carotte | culture | daikon | `identique` (8 stades) | — |
@@ -273,62 +279,62 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Betterave (4 stades) | culture | kabu `KABU` (D6g : pousse 2 fois sur 3, engrais +1 trois fois sur quatre) | `identique` | — |
 | Citrouille sur tige (case voisine sur terre, une à la fois) | culture | tige de kabocha (D6g : accrochée à son fruit, redressée quand on le cueille) | `identique` | — |
 | Pastèque sur tige | culture | tige de suika (D6g) | `identique` | — |
-| Poudre d'os sur culture (+2 à 5 stades sur 7) | accélérer | engrais +1 à 2 sur 3 `server/src/farm.rs:139-143` | `identique` (même proportion) | — |
+| Poudre d'os sur culture (+2 à 5 stades sur 7) | accélérer | engrais : 2 à 5 stades (B3) | `identique` | — |
 | Pousse d'arbre : 2 étapes à 1/7, lumière ≥ 9 | reboisement | deux étapes à 1/7, lumière ≥ 9 au-dessus de la pousse, une pousse par essence ; l'arbre vient de `shared/src/trees.rs`, le même que celui du monde, et la pousse attend s'il n'a pas la place (`grow_tree` de `server/src/arbres.rs`, D6a) | `identique` | — |
 | Poudre d'os sur pousse : 45 % par étape | accélérer | 45 % par dose, une étape à la fois (`server/src/farm.rs`, `advance_tree`) | `identique` | — |
 | Chêne : tronc 4–6 | forme | hinoki : 4 + 0..2, et le grand hinoki une fois sur dix (`heights` et `grown` de `shared/src/trees.rs`, D6a) | `identique` | — |
 | Arbres 2×2 (épicéa géant, chêne noir…) | gros arbres | quatre pousses pareilles en carré : sugi géant (élancé une fois sur deux), kusu géant, keyaki et yanagi (qui ne poussent qu'ainsi) ; le carré se cherche dans l'ordre de `TreeGrower` (D6a) | `identique` | — |
-| Herbe qui s'étend (lumière ≥ 9, cible lumière ≥ 4, y −3..+1, 4 essais) | verdir | 1 essai, ±1 partout, sans lumière `sim.rs:304-315` | `différent` | — |
+| Herbe qui s'étend (lumière ≥ 9, cible lumière ≥ 4, y −3..+1, 4 essais) | verdir | à 9 de lumière, 4 essais (C13a) | `identique` | — |
 | Herbe qui meurt sous un bloc opaque | entretien | `sim.rs:305-306` | `identique` | — |
-| Poudre d'os sur herbe (jusqu'à 128 essais en marche aléatoire) | fleurs | 10 essais dans ±3 `farm.rs:167` | `différent` | — |
-| Bambou : 1/3, hauteur max 16, lumière ≥ 9, pose sur sable | ferme de bambou | 1/3, max 12, sans lumière, pas sur sable `sim.rs:288-298` | `différent` | — |
+| Poudre d'os sur herbe (jusqu'à 128 essais en marche aléatoire) | fleurs | 128 marches au hasard (C13a) | `identique` | — |
+| Bambou : 1/3, hauteur max 16, lumière ≥ 9, pose sur sable | ferme de bambou | 16 au plus, arrêt dès 11, lumière ≥ 9, étiquette `bamboo_plantable_on` (sable compris) (C13a, D6e) | `identique` | — |
 | Bambou + poudre d'os : +1 à 2 | accélérer | `farm.rs:153-165` | `identique` | — |
-| Canne à sucre (âge 0–15, hauteur 3, eau voisine) | sucre, papier | — | `absent` | Satōkibi au bord des rizières |
-| Cactus qui pousse (âge 0–15, hauteur 3) et blesse | ferme, défense | cactus inerte, inoffensif | `différent` | Faire pousser et piquer |
-| Champignons (étalement 1/25, max 5 en 9×3×9, géants à la poudre d'os) | nourriture, sombre | — | `absent` | Shiitake et matsutake |
+| Canne à sucre (âge 0–15, hauteur 3, eau voisine) | sucre, papier | satokibi : au bord de l'eau, trois de haut (C13a) | `identique` | Satōkibi au bord des rizières |
+| Cactus qui pousse (âge 0–15, hauteur 3) et blesse | ferme, défense | âge 0–15, trois de haut, pique 1 point, détruit les objets (C13a) | `identique` | Faire pousser et piquer |
+| Champignons (étalement 1/25, max 5 en 9×3×9, géants à la poudre d'os) | nourriture, sombre | shiitake et beni-tengu-take (1/25, cinq par voisinage), géants à l'engrais (C13a, D6) | `identique` | Shiitake et matsutake |
 | Baies sucrées (âge 0–3, 1/5, 2–3 baies, retour à 1) | cueillette | buisson de kokemomo (D6g : cueilli à 2 ou 3, épines) ; le théier en plus | `identique` | — |
 | Varech (âge 0–25, 14 % par tick) | ferme sous-marine | kombu (âge 0–25, pousse dans sa source d'eau) | `identique` | — |
-| Cornichon de mer / herbes marines | décor, lumière | lotus (décor) | `absent` | Umibotaru (lucioles de mer) |
-| Fèves de cacao | culture sur tronc | — | `absent` | Kaki séchés sur le tronc (hoshigaki) |
-| Verrues du Nether | culture de l'autre monde | — | `absent` | Bulbes de higanbana de Yomi |
-| Lianes / baies lumineuses | escalade, lumière | — | `absent` | Tsuta (lierre), hōzuki lumineux |
+| Cornichon de mer / herbes marines | décor, lumière | umi-hotaru (D15e) | `identique` | Umibotaru (lucioles de mer) |
+| Fèves de cacao | culture sur tronc | cabosse de kakao sur le tronc (D6) | `identique` | Kaki séchés sur le tronc (hoshigaki) |
+| Verrues du Nether | culture de l'autre monde | reishi de Yomi : pousse une fois sur dix sur le sable des âmes (`server/src/sim.rs`) | `identique` | Bulbes de higanbana de Yomi |
+| Lianes / baies lumineuses | escalade, lumière | tsuta (propagation, escalade, ciseaux) et hozuki des grottes (D6) | `identique` | Tsuta (lierre), hōzuki lumineux |
 | Composteur : 7 crans, le premier objet réussit toujours, 8 = poudre d'os | recyclage | bac à compost `farm.rs:79-96` | `identique` | — |
-| Composteur : 7 → 8 après 20 ticks | rythme | immédiat `farm.rs:93` | `différent` | — |
+| Composteur : 7 → 8 après 20 ticks | rythme | immédiat (`server/src/farm.rs`, `insert_into`) | `différent` : 20 ticks d'attente avant le compost mûr | — |
 
 ## A11. Animaux de ferme et élevage
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Animaux tentés par la nourriture tenue (10 blocs) | rassembler | 8 blocs `server/src/mobs.rs:416` | `différent` | 10 blocs |
+| Animaux tentés par la nourriture tenue (10 blocs) | rassembler | 10 blocs, l'une ou l'autre main (C14b) | `identique` | — |
 | Aliments : blé (vache, mouton), carotte/patate/betterave (cochon), graines (poule) | élevage | riz, daikon/soja/kabu (sanglier), graines dont celles du kabu (grue) `shared/src/mobs.rs` | `identique` | — |
 | Mode amour 30 s | accoupler | `mobs.rs:916` | `identique` | — |
-| Recherche du partenaire à 8 blocs, accouplement à < 3 blocs après 3 s | élevage pratique | doivent déjà être à < 3,5 blocs `mobs.rs:931` | `différent` | Faire marcher l'un vers l'autre |
-| Recharge des parents : 6 000 ticks (300 s) | rythme | 120 s `mobs.rs:935` | `différent` | 300 s |
-| Petit : −24 000 ticks (1 200 s) avant l'âge adulte | croissance | −180 s `mobs.rs:942` | `différent` | 1 200 s |
+| Recherche du partenaire à 8 blocs, accouplement à < 3 blocs après 3 s | élevage pratique | 8 blocs, puis 3 s à moins de 3 blocs (C14b) | `identique` | — |
+| Recharge des parents : 6 000 ticks (300 s) | rythme | 5 min (C14b) | `identique` | — |
+| Petit : −24 000 ticks (1 200 s) avant l'âge adulte | croissance | 20 min (C14b) | `identique` | — |
 | Nourrir un petit : −10 % du temps restant | accélérer | `mobs.rs:908` | `identique` | — |
-| Expérience à la naissance (1–7) | récompense | (à vérifier : non trouvée) | `absent` | — |
-| Œuf pondu toutes les 6 000–12 000 ticks | ressource | 120–300 s puis 180–360 s `mobs.rs:154,495` | `différent` | 300–600 s |
+| Expérience à la naissance (1–7) | récompense | 1 à 7 en orbes (C7) | `identique` | — |
+| Œuf pondu toutes les 6 000–12 000 ticks | ressource | 6 000 à 12 000 ticks (C14b) | `identique` | — |
 | Œuf lancé : 1/8 poussin | élevage | `farm.rs:125-131` | `identique` | — |
-| … et 1/32 de ces fois, 4 poussins | rareté | — | `absent` | — |
+| … et 1/32 de ces fois, 4 poussins | rareté | quatre petits une fois sur 32 (C14b, D2) | `identique` | — |
 | Tonte : 1–3 laines | ressource | `mobs.rs:893-899` | `identique` | — |
-| Repousse de la laine en broutant (1/1 000 par tick, 1/50 petit) | entretien | minuterie 60–120 s `mobs.rs:897` | `différent` | Le mouton broute l'herbe |
-| Teinture des moutons, laine colorée | décor | — | `absent` | Teintures aizome (indigo), beni (rouge) |
-| Seau sur vache → lait | soin des effets | — | `absent` | Lait de vache, qui chasse les maux |
-| Selle sur cochon + carotte au bâton | monture | — | `absent` | — (ou sanglier monté) |
-| Laisse | déplacer les animaux | — | `absent` | Corde de chanvre |
+| Repousse de la laine en broutant (1/1 000 par tick, 1/50 petit) | entretien | le tanuki broute : 1/1 000 par tick, 1/50 petit (C14b) | `identique` | — |
+| Teinture des moutons, laine colorée | décor | tanuki coloré, fourrure en seize couleurs (D5a) | `identique` | Teintures aizome (indigo), beni (rouge) |
+| Seau sur vache → lait | soin des effets | cerf et yagi : seau de lait qui chasse les effets (`milk_interact`) | `identique` | Lait de vache, qui chasse les maux |
+| Selle sur cochon + carotte au bâton | monture | sanglier sellé, daikon au bout d'un bâton (D3d) | `identique` | — |
+| Laisse | déplacer les animaux | tsuna (D3h) | `identique` | Corde de chanvre |
 
 ## A12. Abeilles et ruches
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Abeille (vol, retour au nid la nuit et sous la pluie) | faune utile | — | `absent` | Mitsubachi (abeille japonaise) |
-| Nid / ruche (3 abeilles) | habitat | — | `absent` | « Subako » : ruche en boîte de cèdre |
-| Miel 0 à 5 | production | — | `absent` | Mitsu |
-| Récolte : flacon (miel) ou cisailles (rayons) | ressources | — | `absent` | Pot de miel, cire mitsurō |
-| Fumée de feu de camp sous la ruche | récolte sans piqûre | — | `absent` | Fumée de l'irori sous la subako |
-| Pollinisation : fait pousser les cultures | bonus de ferme | — | `absent` | — |
-| Piqûre (poison), abeille qui meurt | danger | — | `absent` | — |
-| Comparateur lit le miel | automatisation | — | `absent` | — |
+| Abeille (vol, retour au nid la nuit et sous la pluie) | faune utile | mitsubachi : 10 PV, sortie le jour sans pluie, retour la nuit et sous la pluie (C14c) | `identique` | Mitsubachi (abeille japonaise) |
+| Nid / ruche (3 abeilles) | habitat | nid de cerisier, su-bako : trois abeilles (C14c) | `identique` | « Subako » : ruche en boîte de cèdre |
+| Miel 0 à 5 | production | miel déposé en sortant, 5 au plus (C14c) | `identique` | Mitsu |
+| Récolte : flacon (miel) ou cisailles (rayons) | ressources | cisailles (trois mitsuro) ou tokkuri (hachimitsu) (C14c) | `identique` | Pot de miel, cire mitsurō |
+| Fumée de feu de camp sous la ruche | récolte sans piqûre | irori à 5 blocs dessous (C14c) | `identique` | Fumée de l'irori sous la subako |
+| Pollinisation : fait pousser les cultures | bonus de ferme | 1 chance sur 30 par tick, dix cultures au plus (C14c) | `identique` | — |
+| Piqûre (poison), abeille qui meurt | danger | 2 points, poison 10 s (18 s en difficile), mort dans la minute (C14c) | `identique` | — |
+| Comparateur lit le miel | automatisation | 0 à 5 (`comparator_inputs`, C14c) | `identique` | — |
 
 ## A13. Explosions
 
@@ -336,20 +342,20 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 |---|---|---|---|---|
 | Puissance TNT 4 | minage, piège | feux d'artifice 4 `sim.rs:47` | `identique` | — |
 | Puissance creeper 3, mèche 1,5 s | danger | bombyx 3, 1,5 s `mobs.rs:376-381,550` | `identique` | — |
-| Lit hors de l'Overworld : puissance 5 | piège de dimension | futon `server/src/lib.rs:2264-2268` | `identique` (sans le feu) | — |
-| Autres puissances (cristal 6, wither 7, ancre 5, boule de feu 1 avec feu) | contenus | (hors de ce domaine pour la plupart) | `absent` | — |
-| Rayons 16×16×16, puissance × (0,7–1,3), pas de 0,3, perte (résistance + 0,3) × 0,3 | forme du cratère | sphère de rayon r − 0..0,8 `mobs.rs:736-757` | `différent` | — |
-| Résistance aux explosions par bloc (pierre 6, obsidienne 1 200, eau 100) | abris, murs | seuil : dureté < 20 cassée `mobs.rs:750` | `différent` (la pierre résiste beaucoup moins) | — |
-| Pas de dégâts aux blocs dans l'eau | canons, minage sous l'eau | — | `absent` | — |
-| Blocs récupérés : 100 % (TNT), 1/puissance (créatures) | butin | 30 % `mobs.rs:751` | `différent` | — |
-| Dégâts : ((p² + p)/2) × 7 × 2r + 1, p = (1 − d/2r) × exposition | danger | (1 − d/2r) × 5r, sans exposition `mobs.rs:758` | `différent` (57 au centre d'une TNT contre 20) | — |
-| Exposition (les murs protègent) | se cacher | — | `absent` | — |
-| Recul proportionnel (1 − d) × exposition | canons à TNT | 9 + 4 fixes `mobs.rs:764` | `différent` | — |
-| Mèche 80 ticks (redstone ou briquet) | délai | 4 s au signal, 2,5 s au briquet `lib.rs:2311` | `différent` (briquet) | 4 s partout |
-| Réaction en chaîne : mèche 10–29 ticks | chaînes de TNT | 0,2–0,7 s (4–14 ticks) `mobs.rs:748` | `différent` | 10–29 ticks |
-| TNT amorcée = entité (tombe, poussée par l'eau et les explosions) | canons | reste un bloc `sim.rs:25-30` | `absent` | Hanabi amorcé qui roule et tombe |
-| Explosion qui détruit les objets au sol | nettoyage | — | `absent` | — |
-| Feu allumé par certaines explosions | danger | — | `absent` | — (dépend du feu) |
+| Lit hors de l'Overworld : puissance 5 | piège de dimension | futon hors de la surface : 5, avec le feu (`server/src/lib.rs`, C4) | `identique` | — |
+| Autres puissances (cristal 6, wither 7, ancre 5, boule de feu 1 avec feu) | contenus | cristal du Ryūjin 6, Orochi 7, boule de l'ōkubi 1 avec feu (`explode_with`) | `différent` : pas d'ancre de réapparition (5) | — |
+| Rayons 16×16×16, puissance × (0,7–1,3), pas de 0,3, perte (résistance + 0,3) × 0,3 | forme du cratère | 1 352 rayons, force r × (0,7–1,3), perte (résistance + 0,3) × 0,3 + 0,225 par pas de 0,3 (`explode_with`, `server/src/mobs.rs`, C4) | `identique` | — |
+| Résistance aux explosions par bloc (pierre 6, obsidienne 1 200, eau 100) | abris, murs | résistance de la fiche de chaque bloc (`shared/src/props.rs`, C4) | `identique` | — |
+| Pas de dégâts aux blocs dans l'eau | canons, minage sous l'eau | rien sous l'eau (C4) | `identique` | — |
+| Blocs récupérés : 100 % (TNT), 1/puissance (créatures) | butin | 1 fois sur r ; l'explosif rend tout, selon les règles de perte (C4, C11) | `identique` | — |
+| Dégâts : ((p² + p)/2) × 7 × 2r + 1, p = (1 − d/2r) × exposition | danger | ((i² + i)/2) × 7 × 2r + 1 avec la part à découvert (`explode_with`, C4) | `identique` | — |
+| Exposition (les murs protègent) | se cacher | part à découvert (`exposure`, C4) | `identique` | — |
+| Recul proportionnel (1 − d) × exposition | canons à TNT | (1 − d) × exposition, −15 % par niveau de Protection contre les explosions (C4) | `identique` | — |
+| Mèche 80 ticks (redstone ou briquet) | délai | 4 s au signal et au lanceur ; 2,5 s au briquet et au hidama ; 0,5–1,5 s par le feu (`prime`) | `différent` : 4 s partout (le feu amorce aussi à 80 ticks) | 4 s partout |
+| Réaction en chaîne : mèche 10–29 ticks | chaînes de TNT | 0,5–1,5 s (`explode_with`, C4) | `identique` | — |
+| TNT amorcée = entité (tombe, poussée par l'eau et les explosions) | canons | l'explosif amorcé reste un bloc qui luit (`prime`, `server/src/sim.rs`) | `différent` : pas d'entité, ni chute ni poussée par l'eau ou les explosions | Hanabi amorcé qui roule et tombe |
+| Explosion qui détruit les objets au sol | nettoyage | — (les objets au sol restent) | `absent` | — |
+| Feu allumé par certaines explosions | danger | futon hors de la surface, boule de l'ōkubi (`explode_with(.., true)`, C4) | `identique` | — |
 
 ---
 
@@ -361,11 +367,11 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 |---|---|---|---|---|
 | Avancer / reculer / gauche / droite (W S A D, par position) | déplacement | `client/src/controls.rs:35-38` | `identique` | — |
 | Sauter (Espace) | saut, nage | `controls.rs:39` | `identique` | — |
-| S'accroupir (Maj gauche) | bords, discrétion | Ctrl gauche `controls.rs:41` | `différent` (inversé) | Maj gauche |
-| Courir (Ctrl gauche) | sprint | Maj gauche `controls.rs:40` | `différent` (inversé) | Ctrl gauche |
-| Double appui sur avancer pour courir (fenêtre 7 ticks, réglable 0–10) | sprint | 0,3 s fixes `client/src/lib.rs:1957-1965` | `différent` (6 ticks, non réglable) | 7 ticks, réglable |
+| S'accroupir (Maj gauche) | bords, discrétion | Maj gauche (`client/src/controls.rs`, B2) | `identique` | — |
+| Courir (Ctrl gauche) | sprint | Ctrl gauche (`client/src/controls.rs`, B2) | `identique` | — |
+| Double appui sur avancer pour courir (fenêtre 7 ticks, réglable 0–10) | sprint | 0,3 s fixes (`tap_t`, `client/src/lib.rs`) | `différent` : 6 ticks, non réglable ; Minecraft : 7 ticks, réglable 0–10 | 7 ticks, réglable |
 | Inventaire (E) | ouvrir le sac | `controls.rs:42` | `identique` | — |
-| Échanger main / main secondaire (F) | double maniement | — | `absent` | « Main gauche » (bouclier, lanterne, kunai) |
+| Échanger main / main secondaire (F) | double maniement | touche F, main gauche complète (C6) | `identique` | « Main gauche » (bouclier, lanterne, kunai) |
 | Jeter (Q), toute la pile (Ctrl + Q) | lâcher | `lib.rs:1712` | `identique` | — |
 | Attaquer / casser (clic gauche) | action | `lib.rs:4040` | `identique` | — |
 | Utiliser / poser (clic droit) | action | `lib.rs:4044` | `identique` | — |
@@ -382,14 +388,14 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Progrès (L) | objectifs | touche L (réglable) : l'emaki des exploits, onglets, arbre qu'on fait glisser, bulle de l'exploit survolé et son avancement (F5b) | `identique` | Emaki des exploits |
 | Actions rapides (G) — nouveauté 26.x | raccourcis de serveur | — | `absent` | — |
 | Masquer l'interface (F1) | captures propres | plus de barre, viseur, pseudos, chat, main, contour du bloc ni bouton des amis ; les fenêtres restent (F6) | `identique` | « Mode estampe » (F1) |
-| Effets de spectateur (F4) | vue des créatures | F4 = changer de mode de jeu `lib.rs:1692` | `différent` | Laisser F4 au spectateur, mode via F3 + F4 |
+| Effets de spectateur (F4) | vue des créatures | F4 = changer de mode de jeu (`Act::Mode`, `cycle_mode`) | `différent` | Laisser F4 au spectateur, mode via F3 + F4 |
 | Barre rapide 1 à 9 | choisir une case | `controls.rs:51-59` | `identique` | — |
 | Molette sur la barre rapide | choisir une case | `lib.rs:1732` | `identique` | — |
 | Sauver / charger une barre (C / X, créatif) | boîtes à outils | — | `absent` | « Boîtes bentō » de barres |
 | Contours des joueurs (spectateur) | repérer | — | `absent` | — |
 | Barre du spectateur (clic molette) | se téléporter | — | `absent` | — |
 | Réaffectation des touches, conflits signalés, réinitialiser | confort | `controls.rs:165-190`, `client/src/menu.rs:731-734` | `identique` | — |
-| Bascule ou maintien (accroupi, course, attaque, utiliser) | confort, accessibilité | — | `absent` | — |
+| Bascule ou maintien (accroupi, course, attaque, utiliser) | confort, accessibilité | bascules pour accroupi et course, page Accessibilité (F2) | `différent` : pas de bascule pour attaquer et utiliser | — |
 
 ## B2. F3 et outils de débogage
 
@@ -399,18 +405,18 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Graphiques F3 + 1/2/3 (profil, images, réseau) | performance | durée des dernières images en bas `hud.rs:472-473` | `différent` (un seul graphique, permanent) | — |
 | Options F3 + F6 (choisir les lignes affichées) | personnaliser | — | `absent` | — |
 | F3 + B : boîtes de collision | débogage | — | `absent` | — |
-| F3 + G : bordures de chunks | repérage | F6 `controls.rs:48` | `différent` (touche) | F3 + G (garder F6 en plus) |
+| F3 + G : bordures de chunks | repérage | F6 (`Act::Borders`, `client/src/controls.rs`) | `différent` (touche) | F3 + G (garder F6 en plus) |
 | F3 + H : infobulles avancées | identifiants | — | `absent` | — |
 | F3 + D : effacer le chat | ménage | — | `absent` | — |
 | F3 + A : recharger les chunks | rendu | — | `absent` | — |
 | F3 + T : recharger les ressources | packs | bouton dans les paramètres (`menu.rs`, « Recharger les ressources ») | `différent` | F3 + T aussi |
-| F3 + F4 : sélecteur de mode de jeu | changer de mode | F4 cycle direct `lib.rs:1692` | `différent` | Roue des modes |
+| F3 + F4 : sélecteur de mode de jeu | changer de mode | F4 seule fait tourner les modes (`cycle_mode`) | `différent` | Roue des modes |
 | F3 + N : spectateur ↔ créatif | débogage | — | `absent` | — |
 | F3 + C / I : copier position / données | partage | — | `absent` | — |
 | F3 + P : pause à la perte de focus | confort | — | `absent` | — |
 | F3 + L : profilage 10 s | performance | — | `absent` | — |
 | F3 + Q : aide des raccourcis | aide | — | `absent` | — |
-| Infos de débogage réduites (règle/option) | anti-triche | — | `absent` | — |
+| Infos de débogage réduites (règle/option) | anti-triche | règle `informations_reduites` gardée (C11) | `différent` : la règle n'a pas d'effet, et pas d'option | — |
 
 ## B3. HUD (en jeu)
 
@@ -419,41 +425,41 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Réticule | viser | croix cernée `hud.rs:634-639` | `identique` | — |
 | Indicateur d'attaque sous le réticule | timing des coups | jauge (arme, arc, bouclier) `hud.rs:640-657` | `identique` | — |
 | Barre rapide (9 cases) | objets en main | `hud.rs:665-705` | `identique` | — |
-| Case de main secondaire | double maniement | — | `absent` | — |
+| Case de main secondaire | double maniement | case à gauche de la barre quand elle tient quelque chose (`draw_ui`, C6) | `identique` | — |
 | Barre d'usure des objets | entretien | `client/src/ui.rs:184-192` | `identique` | — |
 | Cœurs (10 × 2 PV) | vie | `hud.rs:706-737` | `identique` | — |
 | Cœurs qui tremblent à ≤ 4 PV | alerte | ≤ 4 PV — `hud.rs` (F1) | `identique` | — |
 | Vague des cœurs à la régénération, clignotement aux dégâts | lisibilité | — | `absent` | — |
-| Cœurs d'absorption (dorés) | bonus | — | `absent` | — |
+| Cœurs d'absorption (dorés) | bonus | cœurs dorés au-dessus de la vie (`draw_ui`) | `identique` | — |
 | Cœurs empoisonnés / extrêmes | état | `hud.rs:728-736` | `identique` | — |
-| Cœurs flétris / gelés | état | — | `absent` | — |
+| Cœurs flétris / gelés | état | cœurs noirs du tatari, cœurs de givre quand on est gelé (`draw_ui`) | `identique` | — |
 | Faim (10 icônes) | nourriture | onigiris `hud.rs:738-750` | `identique` | — |
 | Faim qui tremble sans saturation | alerte | — | `absent` | Onigiris qui tremblent |
 | Armure (10 icônes au-dessus des cœurs) | défense | `hud.rs:709-719` | `identique` | — |
 | Bulles d'air (10) | apnée | `hud.rs:752-757` | `identique` | — |
 | Barre et niveau d'expérience | progression | `hud.rs:683-693` | `identique` | — |
-| Nom de l'objet choisi (≈ 2 s puis fondu) | savoir ce qu'on tient | `hud.rs:759-765` | `identique` (à vérifier : durée de `name_t`) | — |
+| Nom de l'objet choisi (≈ 2 s puis fondu) | savoir ce qu'on tient | 2,5 s, fondu sur la dernière seconde (`name_t`) | `différent` : 2 s (40 ticks), fondu sur les 10 derniers ticks | — |
 | Barre de boss | combat | `hud.rs:767-774` | `identique` | — |
 | Icônes d'effets (haut droite) | durée des effets | un ofuda par effet en haut à droite, bienfaits sur une rangée, maux sur l'autre, mon de la couleur de l'effet, niveau, qui palit les dix dernières secondes ; la liste écrite (nom, niveau, temps) avec l'inventaire ouvert — `draw_effects` (F1) | `identique` | ofuda |
 | Titre / sous-titre au centre | annonces | `/titre <joueurs> titre|soustitre|barre <texte>`, `effacer`, `reinitialiser`, `delais <apparition> <maintien> <depart>` ; titre ×4, sous-titre ×2, durées 10/70/20 ticks par défaut — `ServerMsg::Titles` (F1) | `identique` | — |
 | Message au-dessus de la barre rapide (action bar) | infos brèves | `/titre … barre` : au-dessus de la barre rapide, trois secondes, la dernière en s'effaçant (F1) | `identique` | — |
-| Sous-titres des sons | accessibilité | — | `absent` | Onomatopées manga (« goro goro », « shaa ») |
+| Sous-titres des sons | accessibilité | « Sous-titres » : en bas à droite, flèche du côté du son, trois secondes (F3) | `identique` | Onomatopées manga (« goro goro », « shaa ») |
 | Chat (10 s affiché, 100 lignes) | discussion | `client/src/chatbox.rs:13-15` | `identique` | — |
 | Liste des joueurs (Tab) | qui est là | voir plus haut (F1) | `identique` | — |
-| Tableau des scores latéral | mini-jeux | — | `absent` | Bannière nobori |
-| Notifications (toasts) | progrès, recettes | rouleau qui glisse en haut à droite, 5 s chacun, l'un après l'autre, son de koto (rin pour une épreuve) (F5b) | `différent` | les recettes débloquées n'en ont pas encore |
-| Voile du sommeil | dormir | — | `absent` | — |
+| Tableau des scores latéral | mini-jeux | `/tableau` : objectifs, scores, affichage sur le côté (C11, `draw_end`) | `identique` | Bannière nobori |
+| Notifications (toasts) | progrès, recettes | rouleau qui glisse en haut à droite, 5 s chacun, l'un après l'autre, son de koto (rin pour une épreuve) (F5b) | `différent` : pas de notification des recettes débloquées ni des conseils (tutoriel) | les recettes débloquées n'en ont pas encore |
+| Voile du sommeil | dormir | fondu au noir couché dans le futon (C10) | `identique` | — |
 | Voile de portail | téléportation | — | `absent` | Voile de torii qui ondule |
-| Nausée (distorsion) | effet | — | `absent` | — |
-| Longue-vue | zoom | — | `absent` | Lunette de bambou |
-| Citrouille portée | masque | — | `absent` | Masque de kitsune |
-| Givre (neige poudreuse) | froid | — | `absent` | — |
+| Nausée (distorsion) | effet | image tordue et tournante à 7° par tick, montée en 7,5 s (C16) | `identique` | — |
+| Longue-vue | zoom | tōmegane : zoom ×10, cercle noir (D14a) | `identique` | Lunette de bambou |
+| Citrouille portée | masque | kabocha sculptée sur la tête (`draw_overlays`, D4f) | `identique` | Masque de kitsune |
+| Givre (neige poudreuse) | froid | givre aux bords à mesure qu'on gèle dans la konayuki (`draw_overlays`, E2e) | `identique` | — |
 | Vignette (selon la lumière) | ambiance | d'autant plus sombre que la lumière du ciel (selon l'heure) ou des blocs est faible — `draw_overlays` (F1) | `identique` | — |
 | Voile sous l'eau / dans la lave | immersion | `hud.rs:601-606` | `identique` | — |
 | Inclinaison à la blessure (sans voile rouge) | retour de coup | la tête penche, sans voile (F1) | `identique` | — |
 | Indicateur de sauvegarde | confiance | — | `absent` | Petit éventail qui tourne |
 | Barre de localisation (26.x) | repérer les joueurs | — | `absent` | — |
-| Vie de la monture / barre de saut | équitation | — | `absent` | — |
+| Vie de la monture / barre de saut | équitation | cœurs de la monture à la place de la faim, barre de saut à la place de l'expérience (D3d) | `identique` | — |
 | Écran de mort (Réapparaître, Écran titre, score) | mort | « Vous êtes mort ! » (« Partie terminée ! » en extrême) sur un voile rouge qui monte, la cause, le score (l'expérience ramassée depuis l'apparition), « Réapparaître » (« Mode spectateur » en extrême) et « Écran titre » (à confirmer, sauf en extrême), actifs au bout d'une seconde ; Entrée réapparaît toujours — `ServerMsg::Died`, `draw_death` (F1) | `identique` | — |
 | Contour du bloc visé | viser | `client/src/lib.rs:680-687` | `identique` | — |
 | Fissures du minage | progression | `lib.rs:2689-2692` | `identique` | — |
@@ -464,31 +470,31 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Inventaire (sac 27 + barre 9 + armure + personnage) | gérer | `hud.rs:220-269` (poupée), `shared/src/proto.rs:118` | `identique` | — |
-| Grille d'artisanat 2×2 de l'inventaire | fabriquer vite | (à vérifier : recettes en liste) | `différent` | — |
-| Établi 3×3 + livre de recettes | fabriquer | liste de recettes cliquables `hud.rs:17-27,194-196` | `différent` | — |
-| Inventaire créatif (onglets, recherche) | créatif | palette défilante `lib.rs:2329-2331` | `différent` (pas d'onglets ni de recherche, à vérifier) | — |
+| Grille d'artisanat 2×2 de l'inventaire | fabriquer vite | grille 2 × 2 à côté de la poupée, et la liste des recettes 2 × 2 (`hud.rs`, `layout`) | `identique` | — |
+| Établi 3×3 + livre de recettes | fabriquer | grille 3 × 3 et liste des recettes cliquables (`recipe_list`) | `différent` : un clic fabrique directement au lieu de remplir la grille ; pas d'onglets ni de filtre « fabricable » | — |
+| Inventaire créatif (onglets, recherche) | créatif | palette défilante de tous les objets (`App::palette`) | `différent` : pas d'onglets ni de recherche | — |
 | Four | cuire | fourneau kamado `proto.rs:120` | `identique` | — |
 | Fumoir (2 × plus rapide) | cuire les aliments | gril shichirin `shared/src/blocks.rs:101` | `identique` | — |
-| Haut fourneau | fondre les minerais | — | `absent` | « Tatara » (four à tamahagane) |
+| Haut fourneau | fondre les minerais | tatara (D8b) | `identique` | « Tatara » (four à tamahagane) |
 | Coffre (27) | stocker | coffre tansu `lib.rs:2123` | `identique` | — |
-| Grand coffre (54) | stocker | — (à vérifier) | `absent` | Tansu double |
-| Distributeur / dropper (écran 3×3) | régler | écran de coffre 27 `lib.rs:2112-2114` | `différent` | — |
-| Trémie (écran 5 cases) | régler | écran de coffre 27 | `différent` | — |
-| Enclume (réparer, combiner, renommer) | entretien | `hud.rs:163-183` | `différent` (pas de renommage) | — |
+| Grand coffre (54) | stocker | tansu double, 54 cases (D8a) | `identique` | Tansu double |
+| Distributeur / dropper (écran 3×3) | régler | fenêtre de 3 × 3 (`WindowKind::Dispenser`, C15a) | `identique` | — |
+| Trémie (écran 5 cases) | régler | fenêtre de 5 cases (`WindowKind::Hopper`, C15a) | `identique` | — |
+| Enclume (réparer, combiner, renommer) | entretien | réparer, combiner (`hud.rs`, C8) | `différent` : pas de renommage | — |
 | Table d'enchantement (3 offres) | enchanter | autel `hud.rs:157-178` | `identique` | — |
 | Marchand | commerce | `proto.rs:123` | `identique` | — |
-| Alambic | potions | — | `absent` | (hors domaine) |
+| Alambic | potions | yakuen (`WindowKind::Brewing`, C9) | `identique` | — |
 | Meule, métier à tisser, tailleur de pierre, cartographie, table de forgeron | ateliers | fenêtres de la meule toishi (C8) et du métier hataori (D5h : trois cases, les motifs proposés, l'aperçu de la bannière, `client/src/hud.rs`) ; ishikiri-dai (D8c : la pierre, ses coupes sur six colonnes avec leur nombre, la recette dorée, Maj-clic qui taille tout) ; kajiba (D8d : gabarit, pièce, métal, silhouettes des cases vides, flèche barrée sans recette) ; ezu-dai (D14c : l'ezu, le washi, l'ezu vierge ou la cloison shoji, ce qu'il fera écrit au-dessus de la flèche) | `différent` : pas d'aperçu dessiné de la carte obtenue | tailleur de pierre, table de cartographe |
-| Balise | effets de zone | — | `absent` | — |
-| Lutrin, livre et plume, panneau | écrire, lire | le panneau s'écrit sur ses deux faces, quatre lignes chacune (`client/src/kanban.rs`, `Editor` ; D6e) ; ni lutrin ni livre et plume | `différent` | Makimono (rouleau) à écrire et son lutrin |
-| Crafter (écran 3×3 + cases bloquées) | automatisation | — | `absent` | — |
-| Monture (selle, armure) | équitation | — | `absent` | — |
+| Balise | effets de zone | phare tōrō et sa fenêtre de pouvoirs (`WindowKind::Beacon`, D13h) | `identique` | — |
+| Lutrin, livre et plume, panneau | écrire, lire | panneau sur ses deux faces (D6e), cahier et fude, soshi (D8f), kendai (D8g) | `identique` | — |
+| Crafter (écran 3×3 + cases bloquées) | automatisation | fenêtre de l'artisan karakuri, cases condamnées, aperçu (C15b) | `identique` | — |
+| Monture (selle, armure) | équitation | fenêtres des montures, du lama et du rakuda (D3d, D3e) | `identique` | — |
 | Clic gauche / droit / Maj + clic | déplacer des piles | `hud.rs:186-190`, `docs/jouer.md:135-136` | `identique` | — |
-| Glisser pour répartir (gauche : parts égales, droit : 1 par case) | répartir | — | `absent` | — |
-| Double clic : rassembler une pile | ranger | — | `absent` | — |
-| Touches 1–9 sur une case survolée : échange avec la barre | ranger vite | — | `absent` | — |
-| Q / Ctrl + Q sur une case survolée | jeter | — | `absent` | — |
-| Clic hors de la fenêtre : jeter le curseur | jeter | (à vérifier) | `absent` | — |
+| Glisser pour répartir (gauche : parts égales, droit : 1 par case) | répartir | égal, un par case, pile pleine en créatif (C6) | `identique` | — |
+| Double clic : rassembler une pile | ranger | rassemble, piles entamées d'abord (C6) | `identique` | — |
+| Touches 1–9 sur une case survolée : échange avec la barre | ranger vite | 1 à 9 et F sur une case (C6) | `identique` | — |
+| Q / Ctrl + Q sur une case survolée | jeter | `ThrowSlot` (C6) | `identique` | — |
+| Clic hors de la fenêtre : jeter le curseur | jeter | — (seul le créatif jette sur la palette) | `absent` | — |
 | Infobulles (nom, enchantements) | information | `hud.rs:300-301`, `docs/jouer.md:131` | `identique` | — |
 
 ## B5. Menus
@@ -497,7 +503,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 |---|---|---|---|---|
 | Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | Jouer, Paramètres, Quitter `menu.rs:178-189` | `différent` (Solo et en ligne réunis dans « Jouer ») | — |
 | Panorama animé + texte jaune aléatoire | ambiance | motif seigaiha `blocks.rs:245` | `différent` | Panorama de pagode au coucher de soleil |
-| Boutons Langue et Accessibilité | réglages | — | `absent` | — |
+| Boutons Langue et Accessibilité | réglages | Accessibilité dans Paramètres (F2) | `différent` : pas de choix de la langue, rien sur l'écran titre | — |
 | Liste des mondes (créer, supprimer, reprendre) | solo | `menu.rs:201-219` | `identique` | — |
 | Liste de serveurs, connexion directe | multijoueur | parties en ligne `menu.rs:238-299` | `différent` (annuaire Epicube, pas de liste locale) | — |
 | Menu pause : Reprendre | reprendre | `menu.rs:855` | `identique` | — |
@@ -512,7 +518,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Distance d'affichage 2–32 (12 par défaut) | portée | 2–32 (8) `settings.rs`, menu et page Performances | `identique` (8 par défaut) | — |
+| Distance d'affichage 2–32 (12 par défaut) | portée | 2–32 (8) `settings.rs`, menu et page Performances | `différent` : 8 par défaut au lieu de 12 | — |
 | Distance de simulation 5–32 (12) | portée de la logique | — | `absent` | — |
 | Champ de vision 30–110 (70) | confort | 30–110 (70) `settings.rs` | `identique` | — |
 | Échelle de l'interface (auto, 1–n) | lisibilité | `settings.rs:95,169-180` | `identique` | — |
@@ -522,8 +528,8 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Luminosité (gamma) | voir la nuit | curseur « Luminosité » 0–100 % (50 %), courbe claire de Minecraft au-dessus de 50 % `shader.wgsl` `gamma` | `identique` | — |
 | Nuages (rapides / détaillés / non) + distance | décor | oui / non `menu.rs:812` | `différent` | — |
 | Particules (toutes / réduites / minimales) | performance | page Performances, trois crans `settings.rs` `particles` | `identique` | — |
-| Lissage de la lumière (AO) | rendu | (à vérifier : toujours actif) | `absent` | — |
-| Mélange des biomes | rendu | — | `absent` | — |
+| Lissage de la lumière (AO) | rendu | lumière lissée aux coins des faces, toujours active (`client/src/mesh.rs`) | `différent` : pas d'option pour l'éteindre | — |
+| Mélange des biomes | rendu | teintes adoucies sur huit blocs (`client/src/mesh.rs`) | `différent` : rayon fixe, pas de réglage | — |
 | Ombres des entités | rendu | — | `absent` | — |
 | Distance des entités | performance | — | `absent` | — |
 | Niveaux de mipmap, filtrage, anisotropie | rendu | — | `absent` | — |
@@ -540,20 +546,20 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Volume général | réglage | `menu.rs:637` | `identique` | — |
-| Musique | réglage | `menu.rs:638` | `identique` | — |
+| Musique | réglage | `menu.rs:638` | `différent` : 60 % par défaut au lieu de 100 % | — |
 | Disques (juke-box) | réglage | « Rekōdo et taiko » : chikuonki, taiko et blocs à notes `audio.rs` `Cat::Records` | `identique` | — |
 | Météo | réglage | pluie et tonnerre `Cat::Weather` | `identique` | — |
 | Blocs | réglage | casse, pose, coups, mécanismes `Cat::Blocks` | `identique` | — |
 | Créatures hostiles | réglage | cris des créatures hostiles (`mobs::hostile`) | `identique` | — |
 | Créatures amicales | réglage | cris des autres créatures | `identique` | — |
 | Joueurs | réglage | pas, coups, blessures, repas, ramassage `Cat::Players` | `identique` | — |
-| Ambiance | réglage | `menu.rs:640` | `identique` | — |
+| Ambiance | réglage | `menu.rs:640` | `différent` : 70 % par défaut au lieu de 100 % | — |
 | Voix | réglage | voix des joueurs `menu.rs:649` | `identique` | — |
 | Interface (UI) — 26.x | réglage | clics des boutons et des cases `Cat::Ui` | `identique` | — |
 | Périphérique de sortie | réglage | — | `absent` | — |
 | Afficher les sous-titres | accessibilité | « Sous-titres » : en bas à droite, flèche du côté du son, trois secondes ; chaque bruitage et chaque cri a le sien | `identique` | — |
 | Audio directionnel (HRTF) | immersion | stéréo gauche/droite `client/src/audio.rs:289` | `différent` | — |
-| Fréquence de la musique, annonce du morceau | confort | ordinaire / fréquente / continue ; « ♪ titre — auteur » jamais, au menu de pause, ou aussi en jeu (cartouche en haut à gauche) | `identique` | — |
+| Fréquence de la musique, annonce du morceau | confort | ordinaire / fréquente / continue ; « ♪ titre — auteur » jamais, au menu de pause, ou aussi en jeu (cartouche en haut à gauche) | `différent` : l'annonce est montrée en jeu par défaut (« jamais » dans Minecraft) | — |
 | Atténuation des sons (en ligne droite sur 16 blocs) | où est le bruit | `audio::spatial`, portée 16 par défaut, plus pour les sons forts | `identique` | — |
 | Humeur des grottes (`ambient.cave`) | inquiétude dans le noir | 20 fois par seconde un bloc d'air à 8 blocs ; monte de (1 − lumière)/6000 dans le noir, baisse au ciel ; pleine : « Bruits inquiétants » au-delà du bloc — `lib.rs` `cave_sounds` | `identique` (règles) ; sons fabriqués par le programme | — |
 | Musiques par biome, sous l'eau, en créatif | ambiance des lieux | `musique/<contrée>_<n>` d'abord, `sous_eau` dans une mer ou une rivière, `creatif` ; à défaut la musique de la surface | `différent` : le mécanisme y est, les morceaux propres aux contrées restent à composer | — |
@@ -563,11 +569,11 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Sensibilité 0–200 % | visée | 0–200 % `settings.rs` | `identique` | — |
-| Inverser la souris (X / Y) | confort | souris inversée (Y), page Accessibilité | `différent` (pas d'inversion X, comme Minecraft Java) | — |
+| Inverser la souris (X / Y) | confort | souris inversée (Y), page Accessibilité (F2) | `différent` : pas d'inversion X (`invertMouseX` de Minecraft 26.3) | — |
 | Sensibilité et défilement discret de la molette | confort | — | `absent` | — |
 | Saut automatique | confort | page Accessibilité, monte une marche d'un bloc en marchant | `identique` | — |
 | Bascule accroupi / course | accessibilité | deux bascules, page Accessibilité | `identique` | — |
-| Fenêtre du double appui (0–10 ticks) | confort | fixe `lib.rs:1961` | `différent` | — |
+| Fenêtre du double appui (0–10 ticks) | confort | 0,3 s fixes (`tap_t`, `client/src/lib.rs`) | `différent` : 6 ticks, non réglable (voir B1) | — |
 | Ctrl + clic = clic droit (Mac) | portables | — | `absent` | — |
 | Onglet « objets d'opérateur » | créatif | — | `absent` | — |
 
@@ -599,7 +605,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Erreur de commande en rouge | aide | `docs/jouer.md:171` | `identique` | — |
 | Liens cliquables (avec confirmation) | partage | — | `absent` | — |
 | Options du chat (visibilité, couleurs, opacité, échelle, largeur, hauteur, interligne, délai) | confort | — | `absent` | — |
-| Brouillon conservé à la fermeture (26.x) | confort | (à vérifier) | `absent` | — |
+| Brouillon conservé à la fermeture (26.x) | confort | — (le texte tapé s'efface à la fermeture, `Chat::close`) | `absent` | — |
 | Masquer les messages correspondants, chat sécurisé | modération | — | `absent` | — |
 | Chuchotement | privé | type WHISPER `shared/src/proto.rs:49` | `identique` | — |
 | Chat vocal (non présent dans Minecraft) | — | V pour parler | `différent` (ajout Epicube, gardé) | — |
@@ -613,7 +619,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Balancement en marchant | immersion | `lib.rs:2441` | `identique` | — |
 | Bras en 1re personne | immersion | `docs/jouer.md:39` | `identique` | — |
 | Caméra cinématique lissée | vidéos | — | `absent` | — |
-| Capture d'écran (dossier screenshots) | souvenirs | — | `absent` | — |
+| Capture d'écran (dossier screenshots) | souvenirs | PNG dans `captures/`, date et heure, jamais écrasée (`capture_path`, F6) | `identique` | — |
 | Capture panoramique (commande de débogage) | fonds d'écran | — | `absent` | — |
 
 ## B12. Son
@@ -621,15 +627,15 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Sons de blocs par matériau (poser, casser, frapper, pas, chute) | retour sonore | casse_*, coup_*, pas_* (`audio/sfx`) | `identique` | — |
-| Sons positionnés dans l'espace (atténuation linéaire, 16 blocs) | repérage | portée 24, stéréo `audio.rs:27,289` | `différent` | 16 blocs |
-| Sons d'ambiance des grottes (au hasard, selon l'obscurité) | tension | boucle « grotte » continue `lib.rs:1604` | `différent` | — |
+| Sons positionnés dans l'espace (atténuation linéaire, 16 blocs) | repérage | en ligne droite sur 16 blocs, plus pour les sons forts (`audio::spatial`, F3) | `identique` | — |
+| Sons d'ambiance des grottes (au hasard, selon l'obscurité) | tension | humeur des grottes et bruits inquiétants (`cave_sounds`, F3) | `identique` | — |
 | Boucles d'ambiance de biome (nouveautés 26.x : oiseaux, insectes…) | décor | jour, nuit, vent, sous l'eau, Yomi, feu, eau, lave `lib.rs:1602-1610` | `identique` | — |
-| Musique selon la situation (menu, jeu, créatif, sous l'eau, Nether par biome, End, boss, crédits) | ambiance | menu, jour, ciel, Yomi, boss, mort `audio.rs:31-53` | `différent` (pas de créatif, sous l'eau, par biome) | Morceaux par contrée (bambouseraie, montagne…) |
+| Musique selon la situation (menu, jeu, créatif, sous l'eau, Nether par biome, End, boss, crédits) | ambiance | menu, jour, ciel, Yomi, boss, mort, sous l'eau, créatif, par contrée à défaut la surface (`audio.rs`, F3) | `différent` : morceaux propres aux contrées à composer ; pas de crédits | Morceaux par contrée (bambouseraie, montagne…) |
 | Silence aléatoire entre les morceaux | respiration | `audio.rs:55-58` | `identique` | — |
-| Disques de musique et juke-box | collection | — | `absent` | Disques de shellac et gramophone chikuonki |
-| Sons de pluie et de tonnerre | météo | — | `absent` | — |
+| Disques de musique et juke-box | collection | chikuonki et 22 rekōdo (D16g) | `identique` | Disques de shellac et gramophone chikuonki |
+| Sons de pluie et de tonnerre | météo | fabriqués par le programme (C5) | `identique` | — |
 | Timbres du bloc musical | musique | 20 timbres selon le bloc dessous (`server/src/signal.rs`, `instrument`), dont les 4 rappa de l'akagane (D4c) | `différent` : pas de têtes de créatures sur le tambour | — |
-| Sous-titres des sons | accessibilité | — | `absent` | Onomatopées en katakana stylisé |
+| Sous-titres des sons | accessibilité | voir B7 (F3) | `identique` | Onomatopées en katakana stylisé |
 
 ## B13. Particules principales
 
@@ -658,24 +664,20 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 
 ---
 
-## Ordre de travail proposé (lots, dépendances d'abord)
+## Phase G proposée (lots, après le recomptage du 5 décembre 2026)
 
-| # | Lot | Contenu | Dépend de | Effort |
-|---|---|---|---|---|
-| 1 | **Fondation des ticks** | File unique de ticks planifiés (échéance, priorité, ordre d'arrivée, anti-doublon) ; mises à jour de voisins immédiates dans un ordre fixe ; ticks aléatoires par section (3 par section). Remplace le cycle de 5 ticks et la file `pending`. | — | moyen |
-| 2 | **Fluides fidèles** | Recherche de pente (4/2), règle des 3 sources, lave 30/10 ticks et portée 7 à Yomi, délai ×4, contact vérifié par la lave, pierre lisse, eau qui casse les petits blocs, courant qui pousse. | 1 | moyen |
-| 3 | **Blocs qui tombent** | Entité de chute (délai 2, gravité 0,04, frein 0,98), casse en objet sur torche, enclume et concrétion qui tombent et blessent, poudre de shikkui → enduit, échafaudage ashiba. | 1 | moyen |
-| 4 | **Feu** | Bloc de feu (âge, tick 30–39), table d'inflammabilité, propagation bornée près des joueurs, briquet, lave qui allume, roche de Yomi éternelle, onibi = feu des âmes, entité en feu. | 1, 2 | gros |
-| 5 | **Explosions** | Rayons 16³ et résistance par bloc, exposition, dégâts et recul exacts, explosif-entité, mèche courte en chaîne, rien sous l'eau, butin 100 %/1/p, feu d'explosion. | 3, 4 | moyen |
-| 6 | **Circuits : fidélité** | Fil recalculé tout de suite, priorités des diodes, quasi-connectivité, mouvement de poussoir en 2 ticks avec entités, « crachat », entrées latérales de la balance, lecture à travers un bloc, cadran et cible aux formules exactes, timbres du taiko. | 1 | moyen |
-| 7 | **Circuits : nouveaux blocs simples** | Sceau de bois (30 ticks, flèches), dalle de sanctuaire, plateaux lestés, porte de kura, trappe, kido, tansu à clochette, minerai de reiseki qui luit, mochi/mizuame (blocs collants). | 6 | moyen |
-| 8 | **Automatisation** | Lanceur karakuri (actions du dispenser) séparé du distributeur, inventaires 9 / 5, trémie ↔ compost, artisan karakuri (crafter), rails en pente, rail d'exorcisme, chariots à tansu / masu / hanabi / vapeur, frottements et accélérations exacts. | 6, 7 | gros |
-| 9 | **Agriculture** | 8 stades, lumière ≥ 9, humidité 0–7, herbe et arbres fidèles, bambou 16, canne satōkibi, cactus qui pousse et pique, shiitake, kombu, suika, satsumaimo, daikon, tsuta. | 1 | moyen |
-| 10 | **Glace et neige** | Fonte (> 11), glace → eau, gel des lacs du Pays de neige, couches de neige ; accumulation quand la météo existera. | 1 (+ météo pour la neige) | petit |
-| 11 | **Élevage et abeilles** | Chiffres d'élevage (300 s, 1 200 s, 8 blocs, ponte 300–600 s, 1/32), lait, broutage, teintures ; puis mitsubachi, subako, miel 0–5, pollinisation, fumée. | 9 (pollinisation) | moyen (élevage) + gros (abeilles) |
-| 12 | **Composants modernes** | Oreille de kodama (vibrations), lanterne d'akagane (cuivre, oxydation rokushō), bonshō, kendai, gramophone + disques, pointe de Raijin (si météo). | 6, 8 | gros |
-| 13 | **Touches et contrôles** | Inverser accroupi/courir, main gauche (F), pipette (molette), Tab présences, F1, F2, F11, F3 + combinaisons, bascules, fenêtre du double appui, inversion de la souris, molette. | — | petit |
-| 14 | **HUD** | Icônes d'effets, titre/sous-titre et action bar distincts, absorption, vague de régénération, tremblement ≤ 4 PV et faim sans saturation, toasts emaki, liste des joueurs, indicateur de sauvegarde, écran de mort à boutons, voiles (portail, nausée, sommeil). | 13 (main gauche) | moyen |
-| 15 | **Options et accessibilité** | Luminosité, particules, distances (2–32, simulation), champ 30–110, catégories de son (11), périphérique, sous-titres en onomatopées, narrateur, contrastes, options du chat, langues. | 16 (catégories de son) | moyen |
-| 16 | **Son** | Catégories par source, atténuation 16 blocs, sons de grotte aléatoires, musiques par contrée/sous l'eau/créatif, disques, timbres du taiko. | — | petit à moyen |
-| 17 | **Particules** | Système générique (vitesse, gravité, durée, texture), puis fumée/flamme, lucioles de ki, eau, explosion hanabi, cœurs, kira-kira, notes, portail, kanji d'enchantement. | 4, 5 (feu, explosions) pour certaines | moyen |
+Les lots de l'ancien ordre de travail sont faits (phases A à F). Restent 63 lignes `différent` et 51 `absent`.
+Quelques écarts sont voulus et ne demandent rien : écran titre « Jouer », annuaire des parties, réseau local,
+résolution de rendu, barre de minage, chat vocal, police pixel.
+
+| # | Lot | Lignes | Ampleur |
+|---|---|---|---|
+| G1 | **Poussoirs et circuits, la fin** | bloc en mouvement 2 ticks et entités poussées en douceur, crachat du collant ; cadran solaire à la lumière du ciel ; cible des autres projectiles (8 ticks) ; plateaux lestés à 10 ticks ; balance sur le daiza et le cœur de kodama ; têtes sur le tambour ; recalcul du seul réseau touché ; compost mûr après 20 ticks | moyenne |
+| G2 | **Rails alimentés** | +0,06 bloc/tick à chaque tick, frein ×0,5 et arrêt sous 0,03, départ dos au mur | petite |
+| G3 | **Blocs gorgés d'eau** | escaliers, demi-blocs, lanternes, barrières… tenant une source, l'eau qui en coule | grosse |
+| G4 | **Fluides, feu, explosions : les restes** | courant qui emporte les créatures ; basalte ; brûlage accru des contrées humides et pluie qui bloque l'embrasement ; explosif amorcé en entité ; mèche de 80 ticks partout ; objets au sol détruits ; ancre de réapparition (puissance 5) | moyenne |
+| G5 | **Touches et F3** | P, G, C / X, caméra cinématique, spectateur (contours, barre, F4 aux effets), bascules attaquer/utiliser, double appui réglable, inversion X, molette, Ctrl + clic, onglet d'opérateur ; F3 + B, G, H, D, A, T, N, C, I, P, L, Q, F4, F6, graphiques, infos réduites ; capture panoramique | moyenne |
+| G6 | **Écran de jeu et inventaires** | vague/clignotement des cœurs, faim qui tremble, nom de l'objet 2 s, notifications des recettes, voile de portail, indicateur de sauvegarde, barre de localisation ; livre de recettes, créatif à onglets et recherche, renommage, clic hors de la fenêtre, aperçu de la carte à l'ezu-dai | moyenne |
+| G7 | **Menus et options vidéo/son** | panorama, langue et accessibilité sur l'écran titre, difficulté dans les options, crédits ; défauts (12 chunks, volumes 100 %, annonce « jamais ») ; distance de simulation, entités, ombres, mipmaps, nuages, AO et mélange réglables, fondu des chunks, inactivité, résolution plein écran ; périphérique de sortie, HRTF | moyenne |
+| G8 | **Accessibilité, langues et chat** | narrateur, contraste élevé, flou des menus, lueur d'enchantement, durée des notifications, panorama/logo, tourner avec le wagonnet, police et glyphes ; langues (japonais, anglais) ; options du chat, liens, brouillon, masquage | grosse |
+| G9 | **Musiques et particules** | morceaux par contrée et crédits ; étincelles du coup enchanté, étoiles de l'engrais, miettes à la couleur de l'aliment, cendres propres à chaque contrée de Yomi, tourbillons colorés et vus des autres, genres de `/particule` | petite à moyenne |

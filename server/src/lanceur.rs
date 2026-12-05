@@ -423,6 +423,14 @@ impl Server {
             self.sound(pos, shared::proto::sound::BUTTON, 0);
             return;
         };
+        // Un artisan qui fait un artisan, sous les yeux des joueurs du cube de 17 blocs autour (CrafterBlock.dispenseFrom).
+        if out.id == ARTISAN as u16 {
+            let c = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5);
+            let near: Vec<u32> = self.clients.iter().filter(|(_, p)| p.ready && p.dim == self.dim && (0..3).all(|a| (p.pos[a] - c[a]).abs() <= 8.5)).map(|(id, _)| *id).collect();
+            for id in near {
+                self.emaki_event(id, shared::emaki::ev::CRAFTER_CRAFTER);
+            }
+        }
         // Ce que laissent les ingredients (les seaux vides) sort avec l'objet (CrafterBlock.dispenseFrom).
         let mut rests = Vec::new();
         if let Some(slots) = self.world.chests.get_mut(&pos) {

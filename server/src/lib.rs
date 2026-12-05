@@ -618,6 +618,8 @@ struct Client {
     veil_t: f64,
     /// Robe de plumes deployee.
     gliding: bool,
+    /// L'oeil dans la tōmegane (`ClientMsg::Scope`).
+    scoping: bool,
     /// Les mejiro poses sur ses epaules (gauche, droite), refaits a chaque tick des creatures.
     shoulders: [Option<u32>; 2],
     glide_acc: f64,
@@ -1480,6 +1482,7 @@ impl Client {
                         last_dmg: 0.0,
                         veil_t: 0.0,
                         gliding: false,
+                        scoping: false,
                         shoulders: [None; 2],
                         glide_acc: 0.0,
                         hanabi_known: 0,
@@ -2256,6 +2259,11 @@ impl Server {
             ClientMsg::AskStats => self.send_kiroku(id),
             ClientMsg::AskEmaki => self.send_emaki(id),
             ClientMsg::PickItem { id: item } => self.pick_item(id, item),
+            ClientMsg::Scope(on) => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.scoping = on;
+                }
+            }
             ClientMsg::Pong { n } => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     if let Some((sent, at)) = c.ping_sent.filter(|(k, _)| *k == n) {
@@ -2701,6 +2709,10 @@ impl Server {
                     feats.push(shared::emaki::ev::HONEY_SLIDE);
                 }
             }
+            // Envole par un kazedama a sept blocs au-dessus de la rafale, il commence a retomber (who_needs_rockets).
+            if c.wind_floor.is_some_and(|floor| pos[1] < c.pos[1] && c.pos[1] - floor >= 7.0) {
+                feats.push(shared::emaki::ev::WHO_NEEDS_ROCKETS);
+            }
             if on_ground && under_block == shared::kori::KONAYUKI && c.armor[3].is_some_and(|st| st.id == items::armor_id(items::FEET, 0)) {
                 feats.push(shared::emaki::ev::POWDER_SNOW_BOOTS);
             }
@@ -2755,7 +2767,9 @@ impl Server {
         // `ignore_vibrations_sneaking`).
         let ghost = c.mode == shared::rules::SPECTATOR;
         let quiet = c.sneaking || c.fly || ghost || c.riding.is_some();
-        if (on_ground || in_water) && !quiet {
+        // Accroupi, le pas compte encore : il ne fait pas vibrer, mais ce qui ecoute l'aurait entendu (avoid_vibration).
+        let careful = c.sneaking && !c.fly && !ghost && c.riding.is_none();
+        if (on_ground || in_water) && (!quiet || careful) {
             c.stride += ((pos[0] - c.pos[0]).powi(2) + (pos[2] - c.pos[2]).powi(2)).sqrt();
         }
         let step = c.stride >= 1.0 / 0.6;
@@ -2819,7 +2833,11 @@ impl Server {
         let who = Some(sasayaki::Who::Player(id));
         let soft = shared::sasayaki::dampens(under_block);
         if step && !soft {
-            self.vibrate(Vec3::from(pos), shared::sasayaki::STEP, who);
+            if careful {
+                self.careful_step(id, Vec3::from(pos));
+            } else {
+                self.vibrate(Vec3::from(pos), shared::sasayaki::STEP, who);
+            }
         }
         if fall.is_some() && !quiet && !soft {
             self.vibrate(Vec3::from(pos), shared::sasayaki::LAND, who);
@@ -4934,6 +4952,9 @@ impl Server {
                     }
                 }
                 c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
+                if out.id == shared::haniwa::HANIWA as u16 && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
+                    self.emaki_due.push((id, shared::emaki::ev::DECORATED_POT_SHERDS));
+                }
                 // La banniere a motifs que l'on copie reste dans sa case.
                 let kept = craft::kept(&c.craft);
                 for (k, s) in c.craft.iter_mut().enumerate() {

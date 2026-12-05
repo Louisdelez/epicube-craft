@@ -57,6 +57,15 @@ impl Server {
         self.vibes.push(Vibe { at, freq, who });
     }
 
+    /// Un pas accroupi, a portee d'un mimi-goke (8 blocs) ou de Kuraoni (16) : il ne l'a pas entendu, et c'est un
+    /// exploit (VibrationSystem.isValidVibration, AVOID_VIBRATION).
+    pub(crate) fn careful_step(&mut self, id: u32, at: Vec3) {
+        let sensor = !self.sasayaki_near(at, 8.0, sk::is_sensor).is_empty();
+        if sensor || self.mobs.iter().any(|m| m.kind == shared::mobs::KURAONI && m.pos.distance(at) <= 16.0) {
+            self.emaki_event(id, shared::emaki::ev::AVOID_VIBRATION);
+        }
+    }
+
     /// Une vibration au milieu d'une case.
     pub(crate) fn vibrate_at(&mut self, p: [i32; 3], freq: u8, who: Option<Who>) {
         self.vibrate(center(p), freq, who);

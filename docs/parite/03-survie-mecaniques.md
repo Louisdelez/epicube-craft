@@ -1,17 +1,20 @@
 # 03 — Survie et mécaniques du joueur : Minecraft 26.3 face à Epicube Craft
 
-Inventaire fait le 1er décembre 2026, en relisant les deux codes : Minecraft Java 26.3 décompilé
-(`sources/client-26.3`, chemins `net/minecraft/…` et `data/minecraft/…`) et Epicube Craft
-(ce dépôt, chemins relatifs à sa racine). Aucun code n'est recopié : seules les règles et les
-chiffres sont repris. Les notes `notes/04-physique-et-combat.md` (déplacements, combat, faim) et
-`notes/08-contenu-par-donnees.md` (recettes, échanges, progrès) sont la base ; ce qui y est déjà détaillé n'est que rappelé.
+**Recompté le 5 décembre 2026**, ligne par ligne, d'après le code issu des phases A à F (voir le Suivi de
+`docs/parite-minecraft.md`). Inventaire d'origine fait le 1er décembre 2026, en relisant les deux codes : Minecraft Java
+26.3 décompilé (`sources/client-26.3`, chemins `net/minecraft/…` et `data/minecraft/…`) et Epicube Craft (ce dépôt, chemins
+relatifs à sa racine). Aucun code n'est recopié : seules les règles et les chiffres sont repris. Les notes
+`notes/04-physique-et-combat.md` (déplacements, combat, faim) et `notes/08-contenu-par-donnees.md` (recettes, échanges,
+progrès) sont la base ; ce qui y est déjà détaillé n'est que rappelé.
 
 **Légende de la colonne « État »**
 - `identique` : même rôle et mêmes chiffres (à l'arrondi près), même si le nom ou le thème diffèrent.
 - `différent` : la chose existe mais la règle ou les chiffres changent (l'écart est donné). Pour les règles de jeu :
-  le comportement par défaut existe mais ne se règle pas.
+  la règle se règle mais n'agit pas, ou seulement en partie.
 - `absent` : rien qui joue ce rôle dans Epicube.
-- « à vérifier » : je n'ai pas pu trancher en lisant le code.
+
+La colonne « Équivalent Epicube » nomme le fichier et la fonction (plus de numéros de ligne, qui périment) et, entre
+parenthèses, le lot du Suivi qui l'a apporté.
 
 Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
@@ -19,159 +22,173 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **127 identiques (25 %)**, **107 différents (21 %)**,
-**267 absents (53 %)**.
+**501 éléments** passés en revue dans 23 tableaux : **354 identiques (71 %)**, **92 différents (18 %)**,
+**55 absents (11 %)**. (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
-| Catégorie | Éléments | Identiques | Différents | Absents |
-|---|---|---|---|---|
-| 1. Vie, faim, saturation, régénération | 21 | 11 | 8 | 2 |
-| 2. Blessures de l'environnement | 9 | 1 | 4 | 4 |
-| 3. Mort et réapparition | 11 | 7 | 2 | 2 |
-| 4. Expérience | 15 | 6 | 4 | 5 |
-| 5. Lit et sommeil | 9 | 8 | 0 | 1 |
-| 6. Combat (reste après la note 04) | 28 | 11 | 10 | 7 |
-| 7.1 Enchantements (les 43) | 43 | 14 | 1 | 28 |
-| 7.2 Table, livres, enclume, meule | 18 | 9 | 4 | 5 |
-| 8. Effets de statut (40 effets + socle) | 43 | 0 | 5 | 38 |
-| 9. Alambic et potions | 28 | 0 | 0 | 28 |
-| 10. Nourriture | 33 | 12 | 5 | 16 |
-| 11. Inventaire | 20 | 10 | 1 | 9 |
-| 12. Fabrication et livre de recettes | 10 | 4 | 4 | 2 |
-| 13. Fours et combustibles | 11 | 5 | 3 | 3 |
-| 14. Postes de travail | 8 | 1 | 1 | 6 |
-| 15. Cartes, boussoles, horloges | 9 | 1 | 0 | 8 |
-| 16. Progrès et statistiques | 6 | 4 | 1 | 1 |
-| 17. Modes de jeu | 8 | 5 | 3 | 0 |
-| 18. Difficultés | 6 | 3 | 1 | 2 |
-| 19. Règles de jeu (59) | 59 | 3 | 23 | 33 |
-| 20. Commandes (≈ 90, regroupées) | 73 | 8 | 17 | 48 |
-| 21. Villageois et commerce | 24 | 3 | 8 | 13 |
-| 22. Raids et présages | 9 | 7 | 2 | 0 |
-| **Total** | **501** | **129** | **106** | **266** |
+| Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
+|---|---|---|---|---|---|
+| 1. Vie, faim, saturation, régénération | 21 | 19 | 1 | 1 | fatigue des blessures reçues ; barre de faim qui tremble |
+| 2. Blessures de l'environnement | 9 | 5 | 3 | 1 | suffocation ; vide 10 fois trop rapide ; irori qui ne brûle pas ; messages de mort sans l'arme |
+| 3. Mort et réapparition | 11 | 10 | 0 | 1 | ancre de réapparition |
+| 4. Expérience | 15 | 14 | 1 | 0 | son de palier tous les 5 niveaux |
+| 5. Lit et sommeil | 9 | 9 | 0 | 0 | — |
+| 6. Combat (reste après la note 04) | 28 | 25 | 1 | 2 | contrecoup du coup en sprint ; recul additif ; flèche spectrale |
+| 7.1 Enchantements (les 43) | 43 | 39 | 4 | 0 | Empalement sans effet ; Fléau (durée), Vitesse des âmes, Rafale de vent approchés |
+| 7.2 Table, livres, enclume, meule | 18 | 16 | 1 | 1 | air entre autel et étagères ; renommage à l'enclume |
+| 8. Effets de statut (40 effets + socle) | 43 | 35 | 8 | 0 | cadence d'attaque (Célérité, Fatigue) ; Malchance ; Chute lente et chute ; effets à la mort ; effets sur les créatures |
+| 9. Alambic et potions | 28 | 24 | 4 | 0 | potions sur les créatures (4 effets seulement) ; effets à la mort |
+| 10. Nourriture | 33 | 29 | 0 | 4 | mouton, œil d'araignée, ragoût suspect, carotte dorée |
+| 11. Inventaire | 20 | 16 | 2 | 2 | sac ; fusion des objets au sol ; délai de ramassage ; onglets du créatif |
+| 12. Fabrication et livre de recettes | 10 | 6 | 3 | 1 | livre de recettes à débloquer ; fabrication limitée ; teinture du cuir ; nombre de recettes |
+| 13. Fours et combustibles | 11 | 7 | 3 | 1 | feu de camp complet et des âmes ; combustible à 120 s ; recettes de cuisson |
+| 14. Postes de travail | 8 | 8 | 0 | 0 | — |
+| 15. Cartes, boussoles, horloges | 9 | 6 | 2 | 1 | ezu exposé ; cartes d'exploration ; barre de repérage |
+| 16. Progrès et statistiques | 6 | 5 | 0 | 1 | déblocage des recettes |
+| 17. Modes de jeu | 8 | 5 | 3 | 0 | créatif qui consomme ; aventure sans `can_break` ; spectateur limité |
+| 18. Difficultés | 6 | 3 | 3 | 0 | verrou ; difficulté régionale ; araignées à effets |
+| 19. Règles de jeu (59) | 59 | 40 | 19 | 0 | 16 règles sans effet, 3 partielles |
+| 20. Commandes (≈ 90, regroupées) | 73 | 12 | 22 | 39 | 39 commandes absentes, 22 incomplètes |
+| 21. Villageois et commerce | 24 | 14 | 10 | 0 | écarts d'offres et de prix ; portée 8 au lieu de 7 |
+| 22. Raids et présages | 9 | 7 | 2 | 0 | yamauba qui ne soignent pas ; cloche non sonnée |
+| **Total** | **501** | **354** | **92** | **55** | |
 
-Ce qui est déjà très proche de Minecraft : la faim et la saturation, la courbe d'expérience, la table d'enchantement
-(prix des offres, poids, niveaux max, incompatibilités des 15 enchantements présents), la charge d'attaque, le
-bouclier, les combustibles, les modes de jeu et les difficultés. Les chiffres d'Epicube ont visiblement été calés sur
-Minecraft (le paysan achète 20 blés pour un koban comme le fermier pour une émeraude, la soupe miso vaut le ragoût de
-champignons, le nabe le ragoût de lapin). Ce qui manque est surtout **ce qui repose sur un système absent** : effets de
-statut, main secondaire, livres, orbes, progrès.
+Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
+lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
+et massue ; les 43 enchantements, la table, l'enclume et la meule ; les 40 effets ; l'alambic et les potions ; la
+nourriture ; la main secondaire et l'inventaire ; les postes de travail ; l'orientation ; progrès et statistiques ;
+raids. Ce qui manque est surtout **en bordure** : commandes d'administration et de cartes d'aventure, règles inertes,
+effets sur les créatures, et une série de petits écarts chiffrés.
 
-## Les 15 manques les plus importants, classés
+## Les manques les plus importants, classés
 
-1. **Un vrai système d'effets de statut** (durée, niveau, icône, cumul, lait) : Epicube n'a que trois minuteurs codés
-   en dur (nausée, poison, thé, `server/src/lib.rs:276-279`). Tout le reste en dépend : potions, pommes d'or, balises,
-   totem, Aura de feu, flèches à effet, commande `/effet`. 33 effets sur 40 manquent.
-2. **Alambic et potions** (20 familles, versions longues/fortes, jetables, persistantes, flèches à effet) : rien.
-3. **Main secondaire** : pas de deuxième main, donc ni bouclier + arme, ni torche à gauche, ni totem, ni carte en main.
-4. **Livres enchantés et enclume complète** : pas de livre, l'enclume ne fusionne que deux objets identiques, coût
-   simplifié, ni renommage, ni réparation par matériau, ni pénalité de travail, ni limite « trop cher » ; pas de meule.
-5. **28 enchantements sur 43 manquent** (Châtiment, Fléau des arthropodes, Aura de feu, Flamme, Frappe, les trois
-   protections spécialisées, Agilité aquatique, Semelles givrantes, malédictions…).
-6. **État « en feu » et dégâts de l'environnement** : pas de brûlure (lave sans feu, pas de feu, cactus, suffocation,
-   magma) ; l'invulnérabilité et la Protection ne s'appliquent qu'à une partie des blessures.
-7. **Expérience complète** : pas d'orbes, pas d'XP de cuisson, d'élevage, de pêche ni de commerce ; à la mort tout est
-   perdu au lieu de lâcher 7 × niveau (100 au plus).
-8. **Règles de jeu et commandes** : 3 règles réglables sur 59 (et seulement par script de mode), 17 commandes sur
-   environ 90 ; manquent surtout `/gamerule`, `/effect`, `/weather`, `/execute`, `/title`, `/scoreboard`, sélecteurs `@p`.
-9. **Commerce villageois** : 5 métiers sur 13, 6 offres fixes, ni niveaux, ni stock, ni réassort, ni prix variables,
-   ni réputation, ni marchand ambulant.
-10. **Sommeil multijoueur** : un seul dormeur fait passer la nuit à l'instant ; ni attente de 5 s, ni pourcentage,
-    ni monstres qui empêchent de dormir ; le makura-gaeshi (le fantôme) vient après 3 nuits blanches depuis D10k.
-11. **Objets de survie à effet** : pomme d'or, pomme dorée enchantée, totem d'immortalité, lait, miel, gâteau.
-12. **Postes de travail** : tailleur de pierre, table de forge (l'amélioration tamahagane perd enchantements et usure),
-    haut fourneau, métier à tisser, table de cartographie.
-13. **Orientation** : cartes, boussoles, magnétite, boussole de récupération, horloge, longue-vue, barre de repérage.
-14. **Progrès et statistiques** : aucun des 121 progrès, aucun compteur.
-15. **Raids et présages** : faits depuis D11k (fiole du mauvais présage, présage de raid, vagues, bonshō, Héros du village) ; le présage d'épreuve aussi (E7d).
+1. **Commandes** : 39 absentes (`/execute`, `/data`, `/item`, `/loot`, `/team`, `/tag`, `/bossbar`, `/tellraw`,
+   `/playsound`, `/locate`, `/place`, `/forceload`, `/spreadplayers`, `/tick`, `/random`, `/kick`, `/ban`, `/op`,
+   `/stop`…) et 22 incomplètes (sélecteurs sans arguments entre crochets, `@e` limité aux joueurs, `/heure` sans
+   `ajouter`/`lire`, `/donner` sans composants, `/vider` sans filtre, `/enchanter` sans contrôle des incompatibilités,
+   `/tuer` et `/invoquer` limités, durées de `/meteo` et `/bordure` en secondes au lieu de ticks).
+2. **Règles de jeu inertes** : 16 règles se règlent sans rien changer (`limited_crafting`, `locator_bar`,
+   `max_entity_cramming`, `projectiles_can_break_blocks`, `max_minecart_speed`, `reduced_debug_info`, `universal_anger`,
+   `ender_pearls_vanish_on_death`, `log_admin_commands`…) ; `raids`, `forgive_dead_players` et `spawner_blocks_work`
+   n'agissent qu'en partie.
+3. **Effets sur les créatures** : potions jetables, persistantes et flèches à effet n'y appliquent que soin, dégâts,
+   lenteur et faiblesse ; Infesté ne vise que les joueurs ; Chargé de vent, Tissage et Suintement ne font rien à la mort.
+4. **Effets incomplets** : Célérité et Fatigue de minage ne changent pas la cadence d'attaque ; Malchance n'agit nulle
+   part ; Chute lente n'annule pas les dégâts de chute.
+5. **Blessures** : le vide frappe à chaque tick (le genre passe outre la pause de 0,5 s, ce que Minecraft ne fait pas) ;
+   pas de suffocation dans un bloc ; pas de fatigue quand on est blessé ; l'irori allumé ne brûle pas ; messages de mort
+   sans l'arme.
+6. **Villageois** : écarts dans les tables d'offres (18 kukki au lieu de 3, lanterne par 4, bannière du cartographe à 3,
+   multiplicateurs des objets enchantés, usages du katana, offres manquantes du boucher, du maçon, du berger…), cartes
+   d'exploration non vendues, échange coupé à 8 blocs au lieu de 7.
+7. **Livre de recettes et fabrication** : recettes toutes connues d'emblée, clic qui fabrique au lieu de remplir la
+   grille, règle `fabrication_limitee` inerte, pas de teinture du cuir ; 38 recettes de cuisson sur 73.
+8. **Inventaire** : pas de sac (bundle), pas de fusion des objets au sol, délai de ramassage de 1,5 s au lieu de 2 s,
+   inventaire créatif sans onglets ni recherche.
+9. **Modes et difficultés** : le créatif consomme encore engrais, composteur et irori ; l'aventure ignore `can_break` et
+   `can_place_on` ; le spectateur ne possède pas de créature et n'ouvre pas les coffres ; pas de verrou de difficulté ;
+   la difficulté régionale ne compte pas le temps passé dans le chunk.
+10. **Combat** : ni ralentissement ×0,6 ni course coupée après un coup en sprint, recul qui remplace la vitesse au lieu
+    de s'y ajouter, pas de flèche spectrale ; Empalement sans effet.
+11. **Feu de camp** : l'irori ne s'éteint pas, ne brûle pas, ne fume pas ; pas d'irori des âmes ; pas de combustible à
+    120 s (bâton de blaze).
+12. **Petits chiffres** : Fléau des arthropodes (1 s au lieu de 1,5 s), Vitesse des âmes (un niveau de trop), Rafale de
+    vent approchée, air entre l'autel et les étagères non testé, son de palier tous les 5 niveaux, barre de faim qui
+    tremble.
+13. **Contenu isolé** : ancre de réapparition, renommage à l'enclume, mouton, ragoût suspect, carotte dorée comestible,
+    œil d'araignée comestible, barre de repérage, ezu exposé dans le tokonoma.
 
 ---
 
 ## 1. Vie, faim, saturation, épuisement, régénération
 
 Sources Minecraft : `world/food/FoodData.java`, `FoodConstants.java`, `Foods.java`, `server/level/ServerPlayer.java`
-(`tickRegeneration`), `world/entity/player/Player.java`. Sources Epicube : `server/src/lib.rs` (`tick_survival`, ligne
-2667), `server/src/farm.rs` (`eat`, ligne 258), `shared/src/items.rs` (`meal`, ligne 349).
+(`tickRegeneration`), `world/entity/player/Player.java`. Sources Epicube : `server/src/lib.rs` (`tick_survival`, le
+`Client` et `respawn`), `server/src/farm.rs` (`eat`), `shared/src/items.rs` (`meal`, `eat_time`, `always_edible`),
+`shared/src/rules.rs` (`starve_floor`) ; fatigue, soin, Paisible et souffle recalés au lot B1, repas au lot B2.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Vie de 20 PV | réserve de vie | `hp: 20.0` (`server/src/lib.rs:644`) | `identique` | — |
-| Faim de 0 à 20 | jauge de nourriture | `hunger` (`server/src/lib.rs:645`) | `identique` | — |
-| Saturation : départ 5, jamais au-dessus de la faim | réserve cachée qui se vide d'abord | `saturation: 5.0` (`server/src/lib.rs:666`), plafond (`server/src/farm.rs:270`) | `identique` | — |
-| Saturation d'un aliment = nutrition × facteur × 2 | valeur réelle d'un repas | table `meal` (`shared/src/items.rs:349`) | `identique` | — |
-| Épuisement : à 4, −1 saturation sinon −1 faim | consommation | `server/src/lib.rs:2713-2722` | `identique` | — (Minecraft plafonne l'épuisement à 40, sans effet en pratique) |
-| Marcher : 0 d'épuisement ; s'accroupir : 0 | marcher ne coûte rien | 0,01 par bloc (`server/src/lib.rs:2682`) | `différent` | passer à 0 |
-| Sprinter : 0,1 par bloc | courir coûte | déduit d'une vitesse > 5 blocs/s (`server/src/lib.rs:2682`) : un recul ou une glissade comptent comme sprint | `différent` | compter d'après l'état « sprint » |
-| Nager : 0,01 par bloc (3 axes) | nager coûte un peu | compté comme la marche, à l'horizontale seulement | `différent` | tarif propre, vertical compris |
-| Saut 0,05 ; saut en sprint 0,2 | sauter coûte | rien | `absent` | même règle |
-| Coup porté 0,1 | se battre coûte | `server/src/lib.rs:1035`, `server/src/mobs.rs:826` | `identique` | — |
-| Bloc cassé 0,005 | miner coûte | `server/src/lib.rs:1954` | `identique` | — |
-| Dégât reçu : épuisement du type de dégât (0,1 pour presque tous, 0 chute/faim) | encaisser fatigue | rien (`server/src/mobs.rs:679` `strike`) | `absent` | même règle |
-| Soin rapide : faim 20 et saturation > 0, toutes les 10 ticks, soigne min(saturation, 6)/6 PV | bien nourri on guérit vite | +1 PV toutes les 0,5 s pour 6 d'épuisement, même si la saturation est < 6 (`server/src/lib.rs:2726-2732`) | `différent` | soin fractionnaire comme Minecraft |
-| Soin lent : faim ≥ 18, +1 PV toutes les 80 ticks, +6 d'épuisement | régénération normale | `server/src/lib.rs:2733-2738` | `identique` | — |
-| Famine : faim 0, 1 dégât toutes les 80 ticks, plancher 10 PV (Facile) / 1 PV (Normal) / mort (Difficile) | punir le jeûne | `server/src/lib.rs:2739-2742`, `shared/src/rules.rs:63` | `identique` | — |
-| Courir interdit si faim ≤ 6 | faim et mobilité | `client/src/lib.rs:1966-1970` | `identique` | — |
-| Paisible : +1 PV et +1 saturation par seconde, +1 faim toutes les 10 ticks | Paisible sans souci | +1 PV et +1 faim par seconde, épuisement remis à 0 (`server/src/lib.rs:2744-2751`) | `différent` | faim +1 toutes les 0,5 s, saturation +1/s |
-| Manger dure 1,6 s (0,8 s pour l'algue séchée), en avançant à 20 % de vitesse | manger expose | instantané, puis 0,9 s d'attente (`server/src/farm.rs:266`, `:285`) | `différent` | geste de 1,6 s (baguettes portées à la bouche), interrompu si on lâche |
-| On ne mange pas le ventre plein, sauf aliments « toujours comestibles » | gérer ses vivres | thé seul accepté le ventre plein (`server/src/farm.rs:264-267`) | `identique` | — |
-| Interface : barre de faim qui tremble à saturation 0, cœurs verts (poison), noirs (wither), gelés, dorés (absorption) | lire son état | cœurs verts au poison (`client/src/hud.rs:728`) ; pas de tremblement ni autres cœurs | `différent` | cœurs teintés par effet, ventre qui gargouille |
-| Souffle : 300 ticks (15 s), puis 2 dégâts par seconde ; recharge 4 fois plus vite | noyade | 10 s, puis 2 dégâts/s ; recharge ×4 (`server/src/lib.rs:2753-2767`) | `différent` | passer à 15 s |
+| Vie de 20 PV | réserve de vie | `hp` du `Client` (20 à la naissance et dans `respawn`, `server/src/lib.rs`), plafond `Effects::max_hp` (`shared/src/effects.rs`) | `identique` | — |
+| Faim de 0 à 20 | jauge de nourriture | `hunger` du `Client` (`server/src/lib.rs`) | `identique` | — |
+| Saturation : départ 5, jamais au-dessus de la faim | réserve cachée qui se vide d'abord | `saturation: 5.0` (`PlayerSave`, `respawn`, `server/src/lib.rs`), plafonnée à la faim dans `eat` (`server/src/farm.rs`) | `identique` | — |
+| Saturation d'un aliment = nutrition × facteur × 2 | valeur réelle d'un repas | table `meal` (`shared/src/items.rs`), saturation déjà calculée (pomme 4 / 2,4) | `identique` | — |
+| Épuisement : à 4, −1 saturation sinon −1 faim | consommation | `tick_survival` (`server/src/lib.rs`) : au-delà de 4, −1 saturation, sinon −1 faim (sauf en Paisible) ; borné à 40 au chargement (B1) | `identique` | — |
+| Marcher : 0 d'épuisement ; s'accroupir : 0 | marcher ne coûte rien | `tick_survival` : marcher et s'accroupir ne coûtent rien (B1) | `identique` | — |
+| Sprinter : 0,1 par bloc | courir coûte | `tick_survival` : 0,1 × distance à plat, au sol avec l'état `sprinting` (B1) | `identique` | — |
+| Nager : 0,01 par bloc (3 axes) | nager coûte un peu | `tick_survival` : 0,01 par bloc en trois axes la tête sous l'eau, à plat les pieds dans l'eau (B1) | `identique` | — |
+| Saut 0,05 ; saut en sprint 0,2 | sauter coûte | `ClientMsg::Jump` dans `on_msg` (`server/src/lib.rs`) : 0,05, 0,2 en courant (B1) | `identique` | — |
+| Coup porté 0,1 | se battre coûte | `hit_player` (`server/src/lib.rs`), `attack_with` (`server/src/mobs.rs`), estoc du hoko (`server/src/mobs/hoko.rs`) | `identique` | — |
+| Bloc cassé 0,005 | miner coûte | `dig` (`server/src/lib.rs`) | `identique` | — |
+| Dégât reçu : épuisement du type de dégât (0,1 pour presque tous, 0 chute/faim) | encaisser fatigue | rien : `hurt` (`server/src/blessure.rs`) n'ajoute aucune fatigue | `absent` | 0,1 par blessure dans `hurt`, 0 pour chute, faim, noyade, magie, malédiction, feu sur soi, gel, vide, bordure, mur |
+| Soin rapide : faim 20 et saturation > 0, toutes les 10 ticks, soigne min(saturation, 6)/6 PV | bien nourri on guérit vite | `tick_survival` : toutes les 0,5 s, min(saturation, 6)/6 PV pour autant de fatigue (B1) | `identique` | — |
+| Soin lent : faim ≥ 18, +1 PV toutes les 80 ticks, +6 d'épuisement | régénération normale | `tick_survival` : +1 PV toutes les 4 s, +6 de fatigue | `identique` | — |
+| Famine : faim 0, 1 dégât toutes les 80 ticks, plancher 10 PV (Facile) / 1 PV (Normal) / mort (Difficile) | punir le jeûne | `tick_survival`, genre `Dmg::Starve`, plancher `starve_floor` (`shared/src/rules.rs`) : 10 / 1 / 0 | `identique` | — |
+| Courir interdit si faim ≤ 6 | faim et mobilité | client (`hunger > 6.0` pour courir, `client/src/lib.rs`) et serveur (`ClientMsg::Sprint`, B1) | `identique` | — |
+| Paisible : +1 PV et +1 saturation par seconde, +1 faim toutes les 10 ticks | Paisible sans souci | `tick_survival` : +1 PV et +1 saturation par seconde, +1 faim par demi-seconde (B1) | `identique` | — |
+| Manger dure 1,6 s (0,8 s pour l'algue séchée), en avançant à 20 % de vitesse | manger expose | clic droit tenu `eat_t` (`client/src/lib.rs`), au ralenti ; `items::eat_time` : 1,6 s, nori 0,8 s ; le serveur refuse plus vite (`next_eat`, `eat`) (B2) | `identique` | — |
+| On ne mange pas le ventre plein, sauf aliments « toujours comestibles » | gérer ses vivres | `eat` (`server/src/farm.rs`) et `items::always_edible` : thé, pêche céleste, lait, kin-ringo, fiole du mauvais présage ; tout en créatif | `identique` | — |
+| Interface : barre de faim qui tremble à saturation 0, cœurs verts (poison), noirs (wither), gelés, dorés (absorption) | lire son état | `client/src/hud.rs` : cœurs verts (poison), noirs (malédiction), de givre, dorés, sombres en extrême, tremblants sous 4 PV ; la barre de faim ne tremble pas (le client ignore la saturation) | `différent` | envoyer la saturation ; onigiri qui tremblent quand elle est vide |
+| Souffle : 300 ticks (15 s), puis 2 dégâts par seconde ; recharge 4 fois plus vite | noyade | `tick_survival` : `AIR_PER_SECOND` (10 bulles en 15 s), puis 2 points par seconde (`Dmg::Drown`) ; recharge ×4 (B1) | `identique` | — |
 
 ## 2. Blessures de l'environnement
 
 Sources Minecraft : `data/minecraft/damage_type/*.json` (51 types), `Entity.java` (`lavaHurt`, `lavaIgnite`),
-`LivingEntity.java`. La chute est détaillée dans la note 04 (§ 2.8 et § 5).
+`LivingEntity.java`. La chute est détaillée dans la note 04 (§ 2.8 et § 5). Sources Epicube : `Server::hurt` et le
+genre `Dmg` (`server/src/blessure.rs`, chemin unique du lot A3), `tick_survival` (`server/src/lib.rs`), `on_pos` (chute),
+`server/src/feu.rs` (C3), `shared/src/kori.rs` (neige poudreuse, E2e), `death_message` (`server/src/sommeil.rs`, C10).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Chute : distance cumulée, 3 blocs sûrs, Protection et Chute amortie, blocs amortisseurs (foin ×0,2, slime 0) | danger du relief | `fall_hurt` (`server/src/lib.rs:1610`) : sommet − sol, Protection + 3 × Chute amortie, aucun bloc amortisseur | `différent` | natte de paille / bloc de mochi qui amortit |
-| Lave : 4 dégâts (armure comprise) et feu 15 s | danger majeur | 4 dégâts toutes les 0,5 s, armure comprise, **pas de feu ensuite** (`server/src/lib.rs:2771-2777`) | `différent` | brûler encore 15 s après |
-| État « en feu » : 1 dégât/s, éteint par l'eau, Résistance au feu | brûlure | rien | `absent` | « Moyasu » : flammes sur le corps, 1 dégât/s |
-| Bloc de feu, feu de camp, magma (1 dégât), baies sucrées, cactus (1 dégât) | blocs qui blessent | feu et onibi (1 et 2), cactus (1), buisson de kokemomo (1 à qui y bouge, D6g) | `différent` (feu de camp et magma : voir leurs lots) | — |
-| Suffocation dans un bloc : 1 dégât / 0,5 s | ne pas rester dans un mur | rien | `absent` | « Oshitsubushi » (écrasé) |
-| Vide : 4 dégâts toutes les 10 ticks sous le monde | sortie du monde | 4 dégâts / 0,5 s sous y = −20, sans armure (`server/src/lib.rs:2772-2776`) | `identique` | — (seul le seuil d'altitude diffère) |
-| Gel (poudreuse) : dégâts après 7 s | danger du froid | rien | `absent` | « Yuki-onna no iki » (souffle glacé) |
-| Toutes les blessures passent par le même chemin (invulnérabilité 0,5 s, Protection, « genre » de dégât) | cohérence | seuls les coups et la chute ; lave, noyade, faim, vide retirent la vie directement | `différent` | un seul `blesser(genre)` (idée 3 de la note 04) |
-| Messages de mort selon la cause (51 genres, « tué par X avec Y ») | récit de la mort | « X est mort » (`server/src/lib.rs:2810`) | `différent` | messages façon haïku (« X a rejoint ses ancêtres sous la lave ») |
+| Chute : distance cumulée, 3 blocs sûrs, Protection et Chute amortie, blocs amortisseurs (foin ×0,2, slime 0) | danger du relief | `on_pos` et `fall_hurt` (`server/src/lib.rs`) : point le plus haut − sol, 3 blocs sûrs, arrondi par défaut ; Protection et 3 × Chute amortie (`hurt`) ; botte de wara et mizuame ×0,2, mochi 0 (sauf accroupi), futon moitié | `identique` | — |
+| Lave : 4 dégâts (armure comprise) et feu 15 s | danger majeur | `tick_survival` : 4 points (`Dmg::Lava`, armure comprise) et `set_fire(300)` (A3) | `identique` | — |
+| État « en feu » : 1 dégât/s, éteint par l'eau, Résistance au feu | brûlure | `fire` du `Client`, `tick_survival` : 1 point toutes les 20 ticks (`Dmg::OnFire`), éteint par l'eau, la pluie et la neige poudreuse ; Résistance au feu dans `hurt` (A3, C3) | `identique` | — |
+| Bloc de feu, feu de camp, magma (1 dégât), baies sucrées, cactus (1 dégât) | blocs qui blessent | `tick_survival` : feu 1 et onibi 2 (et 8 s en feu, C3), roche ardente 1 (`Dmg::HotFloor`), cactus 1, kokemomo 1 à qui y bouge (D6g) ; l'irori allumé (feu de camp) ne blesse pas | `différent` | irori allumé : 1 point (2 pour celui des âmes) à qui s'y tient |
+| Suffocation dans un bloc : 1 dégât / 0,5 s | ne pas rester dans un mur | rien (aucun genre `in_wall` dans `Dmg`) | `absent` | « Oshitsubushi » (écrasé) |
+| Vide : 4 dégâts toutes les 10 ticks sous le monde | sortie du monde | `tick_survival` : 4 points sous y = −64 (64 blocs sous le fond), sans armure, même en créatif ; mais `Dmg::Void` passe outre l'invulnérabilité de 0,5 s, donc 4 points à chaque tick, 10 fois trop vite | `différent` | soumettre le vide au délai de 10 ticks (seule l'immunité du créatif saute) |
+| Gel (poudreuse) : dégâts après 7 s | danger du froid | `shared::kori` (konayuki) : gelé après 140 ticks, 1 point toutes les 40 ticks (`Dmg::Freeze`), le cuir protège (E2e) | `identique` | — |
+| Toutes les blessures passent par le même chemin (invulnérabilité 0,5 s, Protection, « genre » de dégât) | cohérence | `Server::hurt` (`server/src/blessure.rs`) avec le genre `Dmg` : invulnérabilité, bouclier, armure, résistance, Protection, absorption (A3) | `identique` | — |
+| Messages de mort selon la cause (51 genres, « tué par X avec Y ») | récit de la mort | `death_message` (`server/src/sommeil.rs`) : une trentaine de tournures selon le genre et l'auteur du dernier coup (C10), sans l'arme (« avec Y ») | `différent` | ajouter l'arme nommée ; messages façon haïku (« X a rejoint ses ancêtres sous la lave ») |
 
 ## 3. Mort et réapparition
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| L'inventaire et l'armure tombent, dispersés | prix de la mort | `kill` (`server/src/lib.rs:2803-2809`) | `identique` | — |
-| L'expérience : min(7 × niveau, 100) points lâchés en orbes, le reste perdu | récupérer une partie | tout est mis à 0, rien n'est lâché (`server/src/lib.rs:2801`) | `différent` | lâcher des « hitodama » d'expérience |
-| Objets au sol : disparaissent après 5 min | course pour récupérer | 300 s (`server/src/lib.rs:1838`) | `identique` | — |
-| Réapparition : 20 PV, faim 20, saturation 5, effets effacés | repartir neuf | `respawn` (`server/src/lib.rs:2838-2845`) | `identique` | — |
+| L'inventaire et l'armure tombent, dispersés | prix de la mort | `kill` (`server/src/lib.rs`) : sac, armure et main gauche, sauf Malédiction de disparition et règle `garder_inventaire` | `identique` | — |
+| L'expérience : min(7 × niveau, 100) points lâchés en orbes, le reste perdu | récupérer une partie | `kill` : min(7 × niveau, 100) points en orbes hitodama (`xp_due`, `server/src/orbes.rs`), le reste perdu (C7) | `identique` | — |
+| Objets au sol : disparaissent après 5 min | course pour récupérer | 300 s (`age` des objets au sol, `server/src/lib.rs`) | `identique` | — |
+| Réapparition : 20 PV, faim 20, saturation 5, effets effacés | repartir neuf | `respawn` (`server/src/lib.rs`) : 20 / 20 / 5, effets, feu et absorption effacés | `identique` | — |
 | Lit = point de réapparition ; lit détruit ou bouché → point du monde (avec message) | base sûre | `respawn_point` (`server/src/sommeil.rs`) : on se relève à côté du futon s'il a encore ses deux moitiés et de la place autour ; sinon le point est perdu, avec son message (C10, D5g) | `identique` | — |
 | Rayon de réapparition autour du point du monde (règle, 10 blocs) | éparpiller les nouveaux | `spawn_spot` (`server/src/sommeil.rs`), règle `rayon_apparition` (C10) | `identique` | — |
-| Ancre de réapparition (Nether, chargée à la pierre lumineuse, explose ailleurs) | réapparaître hors surface | rien : mourir dans l'Abîme ramène à la surface (`server/src/lib.rs:2851-2857`) | `absent` | « Tōrō de rappel » : lanterne de pierre de l'Abîme chargée de cristal de braise |
-| Mort dans une autre dimension : retour au point de réapparition | — | `server/src/lib.rs:2851-2857` | `identique` | — |
-| Écran de mort : « Réapparaître » / « Écran titre » et score (XP totale) | — | `Entrée` pour réapparaître (`docs/jouer.md:35`) ; score : à vérifier | `différent` | afficher le score sur un ema |
-| Extrême : spectateur après la mort | une seule vie | `server/src/lib.rs:2829-2836` | `identique` | — |
+| Ancre de réapparition (Nether, chargée à la pierre lumineuse, explose ailleurs) | réapparaître hors surface | rien : mourir dans l'Abîme ramène à la surface (`respawn`, `server/src/lib.rs`) | `absent` | « Tōrō de rappel » : lanterne de pierre de l'Abîme chargée de cristal de braise |
+| Mort dans une autre dimension : retour au point de réapparition | — | `respawn` (`server/src/lib.rs`) : `move_to_dim` vers la surface, au `respawn_point` | `identique` | — |
+| Écran de mort : « Réapparaître » / « Écran titre » et score (XP totale) | — | `ServerMsg::Died { message, score }` (`kill`) et écran de `client/src/hud.rs` : cause, « Score », « Réapparaître » et « Écran titre » à confirmer (C10) | `identique` | — |
+| Extrême : spectateur après la mort | une seule vie | `respawn` (`server/src/lib.rs`) : `set_mode` spectateur là où l'on est tombé | `identique` | — |
 | Totem d'immortalité (en main : survit à 1 PV, Régénération II 45 s, Absorption II 5 s, Résistance au feu 40 s) | seconde chance | `items::OMAMORI`, `Server::omamori_saves` (D11i) | `identique` | « Migawari » : poupée de paille qui meurt à ta place (omamori de substitution) |
 
 ## 4. Expérience
 
 Sources Minecraft : `Player.java` (`getXpNeededForNextLevel`, `giveExperiencePoints`, `getBaseExperienceReward`),
 `ExperienceOrb.java`, recettes de cuisson (`experience`), `Villager.java` (`rewardTradeXp`).
-Epicube : `shared/src/ench.rs:163-184`, `server/src/lib.rs:1659-1686`.
+Epicube : `to_next`, `level_of`, `points_for` (`shared/src/ench.rs`), `give_xp` et `pay_levels` (`server/src/lib.rs`),
+orbes hitodama `server/src/orbes.rs` et `shared/src/orb.rs` (C7).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Points pour le niveau suivant : 2n+7 (n < 16), 5n−38 (16-30), 9n−158 (> 30) | courbe de progression | `to_next` (`shared/src/ench.rs:163`) | `identique` | — |
-| Barre verte et niveau au-dessus de la barre rapide | lire son XP | `client/src/hud.rs:683-693` | `identique` | — |
-| Orbes d'expérience (entités, attirées à 8 blocs, fusionnent, ramassées une par tick) | aller chercher son XP | remise directe au joueur (`give_xp`, `server/src/lib.rs:1659`) | `différent` | orbes « hitodama » vertes qui volent vers le joueur |
-| Monstre : 5 points (+1 à 3 par pièce d'équipement) ; animal : 1 à 3 | récompense du combat | 5 / 1-3 (`server/src/mobs.rs:506-509`) ; les monstres d'Epicube n'ont pas d'équipement | `identique` | — |
-| Boss : dragon 12 000 points la 1re fois, 500 ensuite ; wither 50 | récompense du boss | le ryūjin donne 5 points comme un monstre (`server/src/mobs.rs:508`) | `différent` | ryūjin : 12 000 puis 500 |
-| Minerais : charbon 0-2, diamant/émeraude 3-7, lapis 2-5, redstone 1-5, quartz 2-5, or du Nether 0-1 ; générateur 15-43 | récompense du minage | charbon 0-2, reiseki 1-5, diamant 3-7, gunjō (lapis) 2-5, or de Yomi 0-1, générateur 15-43 (`shared/src/items.rs`, `block_xp`) | `identique` (D5d ; ni émeraude ni quartz) | — |
-| Toucher de soie : pas d'XP de minerai | choix soie / XP | `server/src/lib.rs:1970` | `identique` | — |
-| Élevage : 1 à 7 points | récompense de l'éleveur | rien (l'élevage existe) | `absent` | même règle |
-| Pêche : 1 à 6 points | récompense du pêcheur | rien (`server/src/farm.rs:184`) | `absent` | même règle |
-| Commerce : 3 à 6 points (+5 si le villageois monte de niveau) | récompense du marchand | rien | `absent` | même règle |
-| Cuisson : XP par recette (fer 0,7 ; or 1 ; nourriture 0,35 ; verre 0,1…), rendue en sortant le résultat | récompense du four | rien | `absent` | même règle |
-| Fiole d'expérience : 3 à 11 points | XP en réserve | rien | `absent` | « Fiole de ki » |
-| Raccommodage : 2 points d'usure réparés par point d'XP, sur un objet équipé au hasard | réparer en jouant | objet en main puis armure, dans l'ordre (`server/src/lib.rs:1662-1671`) | `identique` | — (Minecraft tire l'objet au hasard, main secondaire comprise) |
-| Payer des niveaux (table, enclume) : on garde la part du niveau en cours | coût en niveaux | `pay_levels` (`server/src/lib.rs:1679`) | `identique` | — |
-| Son de montée tous les 5 niveaux | fêter le palier | un son à chaque gain (`server/src/lib.rs:1675`) | `différent` | gong de temple tous les 5 niveaux |
+| Points pour le niveau suivant : 2n+7 (n < 16), 5n−38 (16-30), 9n−158 (> 30) | courbe de progression | `to_next` (`shared/src/ench.rs`) | `identique` | — |
+| Barre verte et niveau au-dessus de la barre rapide | lire son XP | `xp_level`, `xp_progress` (`client/src/hud.rs`) | `identique` | — |
+| Orbes d'expérience (entités, attirées à 8 blocs, fusionnent, ramassées une par tick) | aller chercher son XP | `spawn_xp`, `tick_orbs` (`server/src/orbes.rs`) : tailles 2477 à 1, attirées à 8 blocs, fusion, une orbe tous les 2 ticks, 6 000 ticks de vie (C7) | `identique` | « hitodama » vertes |
+| Monstre : 5 points (+1 à 3 par pièce d'équipement) ; animal : 1 à 3 | récompense du combat | table de la mort des créatures (`server/src/mobs.rs`) : 5, +1 à 3 par pièce d'équipement de naissance ; animal 1 à 3, petit 0 | `identique` | — |
+| Boss : dragon 12 000 points la 1re fois, 500 ensuite ; wither 50 | récompense du boss | `wyrm_dying` (`server/src/mobs/ryujin.rs`) : 12 000 puis 500 (B2) ; Orochi (le wither) 50 | `identique` | — |
+| Minerais : charbon 0-2, diamant/émeraude 3-7, lapis 2-5, redstone 1-5, quartz 2-5, or du Nether 0-1 ; générateur 15-43 | récompense du minage | `block_xp` (`shared/src/items.rs`) : charbon 0-2, maizōkin (émeraude) et diamant 3-7, gunjō 2-5 (D5d), reiseki 1-5, sekiei (quartz) 2-5, or de Yomi 0-1, générateur 15-43 | `identique` | — |
+| Toucher de soie : pas d'XP de minerai | choix soie / XP | `dig` (`server/src/lib.rs`) : pas de `block_xp` avec Toucher de soie | `identique` | — |
+| Élevage : 1 à 7 points | récompense de l'éleveur | naissances (`server/src/mobs.rs`) : 1 à 7 points, aussi pour les œufs et le frai (C7) | `identique` | — |
+| Pêche : 1 à 6 points | récompense du pêcheur | `server/src/peche.rs` : 1 à 6 points à chaque prise (C7) | `identique` | — |
+| Commerce : 3 à 6 points (+5 si le villageois monte de niveau) | récompense du marchand | `server/src/village.rs` : 3 à 6, +5 à la montée de niveau (C7) | `identique` | — |
+| Cuisson : XP par recette (fer 0,7 ; or 1 ; nourriture 0,35 ; verre 0,1…), rendue en sortant le résultat | récompense du four | `pop_furnace_xp` (`server/src/orbes.rs`) : valeurs des recettes, rendues en retirant la sortie ou en cassant le four (C7) | `identique` | — |
+| Fiole d'expérience : 3 à 11 points | XP en réserve | projectile 9 dans `tick_projs` (`server/src/mobs.rs`) : 3 + 0..4 + 0..4 points ; fiole chez le prêtre (D2) | `identique` | — |
+| Raccommodage : 2 points d'usure réparés par point d'XP, sur un objet équipé au hasard | réparer en jouant | `mend` (`server/src/orbes.rs`) : 2 par point, tiré au hasard parmi les objets abîmés tenus, en main gauche ou portés (C7) | `identique` | — |
+| Payer des niveaux (table, enclume) : on garde la part du niveau en cours | coût en niveaux | `pay_levels` (`server/src/lib.rs`) | `identique` | — |
+| Son de montée tous les 5 niveaux | fêter le palier | seul le son `sound::XP` de chaque orbe prise (`take_orb`, `give_xp`) ; aucun son de palier | `différent` | gong de temple tous les 5 niveaux |
 
 ## 5. Lit et sommeil
 
@@ -193,347 +210,355 @@ Epicube : `server/src/sommeil.rs` (C10, D5g), futons `dyes::futon` et natte goza
 
 ## 6. Combat : ce qui reste après la note 04
 
-Le détail (formules, lignes) est dans `notes/04-physique-et-combat.md` § 2.11-2.12 et § 5. Lignes actuelles d'Epicube :
-`hit_player` (`server/src/lib.rs:999`), `strike` (`server/src/mobs.rs:679`), bouclier (`server/src/combat.rs:66`), arc
-(`server/src/combat.rs:13`).
+Le détail (formules, lignes) est dans `notes/04-physique-et-combat.md` § 2.11-2.12 et § 5. Sources Epicube :
+`hit_player`, `smash`, `sharp`, `swept` (`server/src/lib.rs`), `attack_with` et `strike` (`server/src/mobs.rs`), `hurt`
+(`server/src/blessure.rs`, A3), `shoot`, `throw_held` et `shield_blocks` (`server/src/combat.rs`), dégâts des flèches
+dans `tick_projs` (`server/src/mobs.rs`) ; recalés aux lots B1 (bouclier, difficulté) et B2 (flèches, yari, tetsubō).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Charge d'attaque : dégâts × (0,2 + 0,8 t²) | rythme du combat | `charge` (`shared/src/items.rs:323`) | `identique` | — |
-| Bonus d'enchantement × t (linéaire) | Tranchant et charge | bonus multiplié par 0,2 + 0,8 t² comme la base (`server/src/lib.rs:1027`) | `différent` | — |
-| Critique ×1,5 en retombant, sans sprint | coup sauté | `server/src/lib.rs:1023-1025` | `identique` | — |
-| Balayage : 1 + dégâts × n/(n+1) aux voisins | Fauchage | `swept` (`server/src/lib.rs:777`) | `identique` | — |
-| Coup de recul en sprint | repousser | `server/src/lib.rs:1042` | `identique` | — |
-| Après un coup en sprint : attaquant ralenti ×0,6 et sprint coupé | contrepartie | rien | `absent` | même règle |
-| Recul additif côté client (½ vitesse + recul) | enchaînements | la vitesse est remplacée (`client/src/lib.rs:1366`, note 04) | `différent` | — |
-| Résistance au recul (netherite 0,1 par pièce) | armure lourde | tamahagane 0,1 par pièce (`shared/src/items.rs:208`) | `identique` | — |
-| La difficulté ne change que les dégâts des créatures | JcJ égal | elle s'applique aussi aux coups entre joueurs (`server/src/mobs.rs:682`) | `différent` | n'appliquer qu'aux créatures |
-| Invulnérabilité 0,5 s, un coup plus fort passe pour la différence | rythme | `server/src/mobs.rs:686-696` | `identique` | — |
-| Bouclier : actif après 0,25 s | timing de parade | `server/src/combat.rs:68` | `identique` | — |
-| Bouclier : pare tout ce qui vient dans ±90° | angle | ±78° environ (`server/src/combat.rs:74`) | `différent` | — |
-| Bouclier : une hache le baisse 5 s | contre-jeu | `server/src/combat.rs:87-93` | `identique` | — |
-| Bouclier : usure 1 + ⌊dégâts⌋ si le coup fait ≥ 3, rien sinon | durée du bouclier | ⌈dégâts⌉, au moins 1 (`server/src/combat.rs:78`) | `différent` | — |
+| Charge d'attaque : dégâts × (0,2 + 0,8 t²) | rythme du combat | `charge` (`shared/src/items.rs`) | `identique` | — |
+| Bonus d'enchantement × t (linéaire) | Tranchant et charge | `hit_player` : `sharp(ench) × t`, t = racine de la part de charge, donc linéaire (A3) | `identique` | — |
+| Critique ×1,5 en retombant, sans sprint | coup sauté | `hit_player` : `crit` (en l'air, en descente, charge > 0,85, sans sprint) | `identique` | — |
+| Balayage : 1 + dégâts × n/(n+1) aux voisins | Fauchage | `swept` (`server/src/lib.rs`) | `identique` | — |
+| Coup de recul en sprint | repousser | `hit_player` : recul 12,5 au lieu de 7 en courant, + 6 par niveau de Recul | `identique` | — |
+| Après un coup en sprint : attaquant ralenti ×0,6 et sprint coupé | contrepartie | rien : ni le client (`ClientMsg::Hit`, `ClientMsg::Attack`) ni le serveur ne coupent la course | `absent` | même règle |
+| Recul additif côté client (½ vitesse + recul) | enchaînements | `ServerMsg::Knock` (`client/src/lib.rs`) remplace la vitesse | `différent` | vitesse ÷ 2 + recul |
+| Résistance au recul (netherite 0,1 par pièce) | armure lourde | `armor_steady` (`shared/src/items.rs`) : tamahagane 0,1 par pièce, appliquée dans `hurt` | `identique` | — |
+| La difficulté ne change que les dégâts des créatures | JcJ égal | `scale_damage` (`shared/src/rules.rs`) appelée pour les créatures, leurs tirs et explosions (`hurt_player_as`), pas dans `hit_player` (B1) | `identique` | — |
+| Invulnérabilité 0,5 s, un coup plus fort passe pour la différence | rythme | `hurt` (`server/src/blessure.rs`) : `inv_t` 0,5 s, `last_dmg` (A3) | `identique` | — |
+| Bouclier : actif après 0,25 s | timing de parade | `shield_blocks` (`server/src/combat.rs`) : `block_since` ≥ 0,25 s | `identique` | — |
+| Bouclier : pare tout ce qui vient dans ±90° | angle | `shield_blocks` : tout ce qui pousse à moins de 90° du regard (B1) | `identique` | — |
+| Bouclier : une hache le baisse 5 s | contre-jeu | `shield_blocks` : `shield_off` 5 s, `ServerMsg::ShieldDown` | `identique` | — |
+| Bouclier : usure 1 + ⌊dégâts⌋ si le coup fait ≥ 3, rien sinon | durée du bouclier | `shield_blocks` : ⌊1 + dégâts⌋ dès 3, rien sous 3 (B1) | `identique` | — |
 | Bouclier décoré d'une bannière | se distinguer | `shared::nobori::decorate` (D5i) : un bouclier tate sans motifs et une bannière ; il prend le fond et les motifs, garde usure et enchantements, se nomme d'après sa couleur ; l'étoffe se voit sur le pavois | `identique` | — |
-| Arc : tension (t² + 2t)/3, tir refusé sous 0,1 | maîtrise de l'arc | `draw_power` (`shared/src/items.rs:329`), `server/src/combat.rs:28` | `identique` | — |
-| Arc : flèche à 3 blocs/tick (60 blocs/s) | portée | 42 blocs/s (`server/src/combat.rs:9`) | `différent` | 60 blocs/s |
-| Arc : dégâts ⌈vitesse × 2⌉ (6 à fond) + critique aléatoire jusqu'à +5 à pleine tension | puissance | 2 + 7 × tension, +2 une fois sur 4 à fond (`server/src/combat.rs:40-41`) | `différent` | — |
-| Flèche spectrale (Surbrillance 10 s) | repérer | rien | `absent` | « Ya de hotaru » : flèche-luciole |
-| Arbalète (9 dégâts, charge 1,25 s, Tir multiple, Perforation, fusées) | arme lourde à distance | rien | `absent` | « Dōkyū » (arbalète à répétition) |
-| Trident : lancer 8, mêlée 9, 250 d'usure | arme marine | yari : lancer 8, mêlée 7, 250 (`shared/src/items.rs:144`, `server/src/combat.rs:44-48`, `:315`) | `différent` | mêlée 9 |
-| Lances de 26.3 (7 matières, estoc chargé, enchantement Élan) | allonge | un seul yari | `différent` | yari en bois, pierre, fer… |
-| Masse : +4/bloc jusqu'à 3, +2 jusqu'à 8, +1 au-delà, dès 1,5 bloc ; annule la chute | coup plongeant | tetsubo : +3/bloc au-delà de 1,5, plafond +18 (`server/src/lib.rs:1028-1031`) | `différent` | courbe 4/2/1 sans plafond |
-| Perle de l'Ender lancée (téléporte, 5 dégâts) | déplacement | la perle sert à fabriquer ; seule la pêche céleste téléporte (`server/src/realms.rs:212`) | `absent` | lancer la perle de yūrei |
-| Boule de neige, œuf (lancés) | gêner, faire naître des poussins | rien ; le kunai (4 dégâts) est l'arme de jet maison | `absent` | œuf de grue lancé |
-| Charge de vent (rafale, saut propulsé) | mobilité | rien | `absent` | « Fūjin-dama » |
-| Élytres : 432 d'usure, 1 par seconde de vol | planer | robe hagoromo (`server/src/hagoromo.rs`, D13m : portée sur le torse, Solidité, un cran restant, choc contre les murs `fly_into_wall`) | `identique` | — |
-| Fusée d'artifice pour accélérer en vol | propulsion | rien | `absent` | « Hanabi » de propulsion |
+| Arc : tension (t² + 2t)/3, tir refusé sous 0,1 | maîtrise de l'arc | `draw_power` (`shared/src/items.rs`), `shoot` (`server/src/combat.rs`) | `identique` | — |
+| Arc : flèche à 3 blocs/tick (60 blocs/s) | portée | `ARROW_SPEED` = 60 blocs/s × tension (`server/src/combat.rs`, B2) | `identique` | — |
+| Arc : dégâts ⌈vitesse × 2⌉ (6 à fond) + critique aléatoire jusqu'à +5 à pleine tension | puissance | `tick_projs` (`server/src/mobs.rs`) : ⌈vitesse en blocs/tick × 2⌉, critique à pleine tension 0 à ⌊d/2⌋ + 1 en plus comme `nextInt(d/2 + 2)` ; Puissance +0,5/niveau + 0,5 (B2) | `identique` | — |
+| Flèche spectrale (Surbrillance 10 s) | repérer | rien (l'effet de surbrillance existe, pas la flèche) | `absent` | « Ya de hotaru » : flèche-luciole |
+| Arbalète (9 dégâts, charge 1,25 s, Tir multiple, Perforation, fusées) | arme lourde à distance | dōkyū `items::DOKYU`, `shoot` (`server/src/combat.rs`) : 25 ticks à bander, trait à 3,15 blocs/tick toujours critique, Tir multiple, Perforation (D11h), fusées hanabi (D13o) | `identique` | « Dōkyū » |
+| Trident : lancer 8, mêlée 9, 250 d'usure | arme marine | yari : mêlée 9 (`items::weapon`), lancer 8 (`shoot`), 250 d'usure (B2) | `identique` | — |
+| Lances de 26.3 (7 matières, estoc chargé, enchantement Élan) | allonge | hoko `HOKO_BASE` à `HOKO_GOLD` (`shared/src/items.rs`) : bois, pierre, akagane, fer, or, diamant, tamahagane ; estoc, charge (`server/src/mobs/hoko.rs`), Élan `ench::LUNGE` (D3f) | `identique` | — |
+| Masse : +4/bloc jusqu'à 3, +2 jusqu'à 8, +1 au-delà, dès 1,5 bloc ; annule la chute | coup plongeant | tetsubō : `smash_bonus` (`shared/src/items.rs`) 4/2/1 dès 1,5 bloc, sans plafond, Densité (`smash`) ; `hit_player` remet la chute à zéro (B2) | `identique` | — |
+| Perle de l'Ender lancée (téléporte, 5 dégâts) | déplacement | `throw_held` (`server/src/combat.rs`) : perle à 1,5 bloc/tick, téléportation et 5 points de choc, 1 s entre deux (D2) | `identique` | — |
+| Boule de neige, œuf (lancés) | gêner, faire naître des poussins | `throw_held` : boule de neige et œuf à 1,5 bloc/tick, recul sans dégâts (3 au wanyūdō), un petit sur 8, quatre une fois sur 32 (D2) | `identique` | — |
+| Charge de vent (rafale, saut propulsé) | mobilité | kazedama `items::KAZEDAMA` (`throw_held`), rafale `wind_burst`, chute comptée sous la rafale (`wind_floor`) (D10p) | `identique` | « Fūjin-dama » |
+| Élytres : 432 d'usure, 1 par seconde de vol | planer | robe hagoromo (`server/src/hagoromo.rs`, 432 d'usure, D13m : portée sur le torse, Solidité, un cran restant, choc contre les murs `fly_into_wall`) | `identique` | — |
+| Fusée d'artifice pour accélérer en vol | propulsion | hanabi tenue en vol (`server/src/hanabi.rs`) : s'attache à la robe et la pousse (D13n) | `identique` | « Hanabi » |
 
 ## 7. Enchantements
 
 Sources Minecraft : `data/minecraft/enchantment/*.json` (43 fichiers), `tags/enchantment/*`, `EnchantmentHelper`,
-`EnchantmentMenu`, `AnvilMenu`, `GrindstoneMenu`. Epicube : `shared/src/ench.rs` (table `DEFS` ligne 56),
-`server/src/lib.rs:1688-1766`. Les poids de tirage, niveaux max et incompatibilités des 15 enchantements présents sont
-**identiques** à Minecraft (vérifiés un par un).
+`EnchantmentMenu`, `AnvilMenu`, `GrindstoneMenu`. Epicube : `shared/src/ench.rs` (les 43 dans `DEFS`, tirage `select` et
+`offers`, `anvil`, `grind`), l'autel et l'enclume dans `server/src/lib.rs` (`shelves`, `altar_offers`, `forge`), les effets
+dans `server/src/blessure.rs`, `server/src/combat.rs`, `server/src/mobs.rs` (C8a, C8b ; arbalète en D11h). Les poids de
+tirage, niveaux max, prix et incompatibilités des 43 enchantements sont ceux de Minecraft.
 
 ### 7.1 La liste
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Tranchant I-V (+0,5 × niv + 0,5) | dégâts | `SHARPNESS`, `sharp` (`server/src/lib.rs:769`) | `identique` | — |
-| Châtiment I-V (+2,5/niv contre morts-vivants) | anti-morts-vivants | rien | `absent` | « Harai » (purification) : contre oni, squelettes, yūrei |
-| Fléau des arthropodes I-V (+2,5/niv, Lenteur IV) | anti-insectes | rien | `absent` | « Mushi-barai » : contre araignées et lanternes bombyx |
-| Recul I-II | repousser | `KNOCKBACK` (`server/src/lib.rs:1042`) | `identique` | — |
-| Aura de feu I-II (enflamme 4 s/niv) | brûler la cible | rien | `absent` | « Kagutsuchi » (dieu du feu) |
-| Butin I-III (+1 objet max/niv) | butin des créatures | `LOOTING` (`server/src/mobs.rs:521`) | `identique` | — (le +1 % d'objet rare par niveau manque) |
-| Fauchage I-III (ratio n/(n+1)) | balayage | `SWEEPING` (`server/src/lib.rs:777`) | `identique` | — |
-| Efficacité I-V (+niv² + 1 de vitesse) | miner vite | `break_time_with` (`shared/src/items.rs:599-601`) | `identique` | — |
-| Fortune I-III | plus de minerai | `drops_with` (`shared/src/items.rs:622`) | `identique` | — |
-| Toucher de soie | bloc intact | `shared/src/items.rs:616-618` | `identique` | — |
-| Solidité I-III (outils 1/(n+1) ; armure 60 % + 40 %/(n+1)) | durer | `Client::wear`, `absorb` (`server/src/lib.rs:307`, `:329`) | `identique` | — |
-| Raccommodage (trésor) | réparer par l'XP | `MENDING` (`server/src/lib.rs:1659`) | `identique` | — |
-| Protection I-IV (1 point/niv, 80 % max) | défense | `absorb` (`server/src/lib.rs:318`) | `identique` | — |
-| Protection contre le feu I-IV (2/niv, brûlure raccourcie) | défense feu | rien | `absent` | « Hi-yoke » (charme anti-feu) |
-| Protection contre les explosions I-IV (2/niv, recul réduit) | défense explosions | rien | `absent` | « Baku-yoke » |
-| Protection contre les projectiles I-IV (2/niv) | défense flèches | rien | `absent` | « Ya-yoke » (vrai omamori contre les flèches) |
-| Chute amortie I-IV (3 points/niv) | défense chute | `fall_hurt` (`server/src/lib.rs:1616`) | `identique` | — |
-| Épines I-III (15 %/niv par pièce, 1 à 5 dégâts, +2 d'usure) | renvoyer | 15 % × somme des niveaux portés, 1 à 4 dégâts, pas d'usure (`server/src/lib.rs:1060-1065`) ; cuirasse seule | `différent` | tirage par pièce, 1-5, usure +2 |
-| Apnée I-III | souffle | `server/src/lib.rs:2759` | `identique` | — |
-| Agilité aquatique (minage ×5 sous l'eau) | miner sous l'eau | rien (il n'y a d'ailleurs pas de malus sous l'eau) | `absent` | « Kappa no te » |
-| Agilité aquatique « Depth Strider » I-III | nager vite | rien | `absent` | « Mizugumo » (chaussures ninja pour marcher sur l'eau) |
-| Semelles givrantes I-II (trésor) | marcher sur l'eau gelée | rien | `absent` | « Yuki-onna no ashi » |
-| Vitesse des âmes I-III (trésor) | vite sur sable des âmes | rien | `absent` | « Tamashii-bashiri » |
-| Furtivité I-III (trésor, accroupi plus rapide) | discrétion | rien | `absent` | « Shinobi-ashi » |
-| Puissance I-V | flèches fortes | `POWER` (`server/src/combat.rs:34-37`) | `identique` | — |
-| Frappe I-II (recul des flèches) | repousser à distance | rien | `absent` | « Oshi-ya » |
-| Flamme (flèches en feu 5 s) | brûler à distance | rien | `absent` | « Hi-ya » |
-| Infinité | flèches gratuites | `INFINITY` (`server/src/combat.rs:30-33`) | `identique` | — |
-| Chance de la mer I-III | pêche | rien | `absent` | « Ebisu no megumi » (dieu des pêcheurs) |
-| Appât I-III | pêche plus rapide | rien | `absent` | « Esa » |
-| Loyauté I-III | trident qui revient | rien | `absent` | « Chūgi » : le yari revient à la main |
-| Impulsion I-III | se propulser dans l'eau | rien | `absent` | « Uzushio » (tourbillon) |
-| Canalisation | foudre | rien | `absent` | « Raijin » |
-| Empalement I-V (+2,5/niv contre créatures aquatiques) | arme marine | rien | `absent` | « Mori » (harpon) |
-| Tir multiple | 3 carreaux | rien | `absent` | « Sanbon-ya » (les trois flèches) |
-| Perforation I-IV | traverser | rien | `absent` | « Tsuranuki » |
-| Charge rapide I-III | recharger vite | rien | `absent` | « Hayagake » |
-| Densité I-V (masse) | coup plongeant plus fort | rien | `absent` | « Omoshi » (poids) pour le tetsubo |
-| Brèche I-IV (masse, ignore 15 %/niv d'armure) | percer l'armure | rien | `absent` | « Kudaki » pour le tetsubo |
-| Rafale de vent I-III (trésor, masse) | rebondir après le coup | rien | `absent` | « Fūjin no ibuki » |
-| Élan I-III (lances, 26.3) | bond en avant | rien | `absent` | « Tsuki » (estoc) pour le yari |
-| Malédiction du lien | on ne peut plus l'ôter | rien | `absent` | « Noroi no kizuna » |
-| Malédiction de disparition | disparaît à la mort | rien | `absent` | « Kamikakushi » (enlevé par les dieux) |
+| Tranchant I-V (+0,5 × niv + 0,5) | dégâts | `SHARPNESS`, `sharp` (`server/src/lib.rs`) | `identique` | — |
+| Châtiment I-V (+2,5/niv contre morts-vivants) | anti-morts-vivants | `SMITE`, `bonus_vs` avec `undead` (`server/src/lib.rs`), 2,5 par niveau (C8b) | `identique` | « Harai » (purification) |
+| Fléau des arthropodes I-V (+2,5/niv, Lenteur IV) | anti-insectes | `BANE_OF_ARTHROPODS`, `bonus_vs` et `arthropod` (`server/src/lib.rs`), lenteur IV dans `server/src/mobs.rs` (C8b) ; la lenteur dure 1 à 1 + 0,5 × niv s au lieu de 1,5 à 1 + 0,5 × niv s | `différent` | « Mushi-barai » ; minimum de lenteur à 1,5 s |
+| Recul I-II | repousser | `KNOCKBACK`, +6 blocs/s par niveau (`server/src/lib.rs`, `server/src/mobs.rs`) | `identique` | — |
+| Aura de feu I-II (enflamme 4 s/niv) | brûler la cible | `FIRE_ASPECT`, `set_fire(80 × niv)` pour les joueurs, `m.fire` pour les créatures (C8b) | `identique` | « Kagutsuchi » (dieu du feu) |
+| Butin I-III (+1 objet max/niv) | butin des créatures | `LOOTING` via `m.slayer` (`server/src/mobs.rs`), +0 à niv par objet et +1 % de rare par niveau (ex. `gaki::loot`) | `identique` | — |
+| Fauchage I-III (ratio n/(n+1)) | balayage | `SWEEPING`, `swept` (`server/src/lib.rs`) | `identique` | — |
+| Efficacité I-V (+niv² + 1 de vitesse) | miner vite | `break_time_at` (`shared/src/items.rs`) | `identique` | — |
+| Fortune I-III | plus de minerai | `drops_with` (`shared/src/items.rs`) | `identique` | — |
+| Toucher de soie | bloc intact | `drops_with`, liste `silky` (`shared/src/items.rs`) | `identique` | — |
+| Solidité I-III (outils 1/(n+1) ; armure 60 % + 40 %/(n+1)) | durer | `Client::wear` (`server/src/lib.rs`), usure d'armure dans `server/src/blessure.rs` | `identique` | — |
+| Raccommodage (trésor) | réparer par l'XP | `MENDING` (`server/src/orbes.rs`) | `identique` | — |
+| Protection I-IV (1 point/niv, 80 % max) | défense | `hurt` (`server/src/blessure.rs`), 4 % par point, 20 points au plus | `identique` | — |
+| Protection contre le feu I-IV (2/niv, brûlure raccourcie) | défense feu | `FIRE_PROTECTION` : 2 points/niv (`server/src/blessure.rs`), brûlure −15 %/niv (`Client::set_fire`) (C8b) | `identique` | « Hi-yoke » |
+| Protection contre les explosions I-IV (2/niv, recul réduit) | défense explosions | `BLAST_PROTECTION` : 2 points/niv, recul d'explosion −15 %/niv (`server/src/mobs.rs`) (C8b) | `identique` | « Baku-yoke » |
+| Protection contre les projectiles I-IV (2/niv) | défense flèches | `PROJECTILE_PROTECTION` : 2 points/niv contre `Dmg::Projectile` (`server/src/blessure.rs`) (C8b) | `identique` | « Ya-yoke » |
+| Chute amortie I-IV (3 points/niv) | défense chute | `FEATHER_FALLING`, 3 points/niv (`server/src/blessure.rs`) | `identique` | — |
+| Épines I-III (15 %/niv par pièce, 1 à 5 dégâts, +2 d'usure) | renvoyer | `thorns_reply` (`server/src/blessure.rs`) : tirage par pièce, 1 à 5, usure +2 | `identique` | — |
+| Apnée I-III | souffle | `RESPIRATION`, souffle usé ÷ (1 + niv) (`server/src/lib.rs`) | `identique` | — |
+| Agilité aquatique (minage ×5 sous l'eau) | miner sous l'eau | `AQUA_AFFINITY` annule le ×0,2 de `dig_factor` (`shared/src/items.rs`, `server/src/lib.rs`) (C8b) | `identique` | « Kappa no te » |
+| Agilité aquatique « Depth Strider » I-III | nager vite | `DEPTH_STRIDER` : frottement et poussée vers ceux du sol, ⅓ par niveau, moitié hors du fond (`client/src/lib.rs`) (C8b) | `identique` | « Mizugumo » |
+| Semelles givrantes I-II (trésor) | marcher sur l'eau gelée | `frost_walk` (`server/src/meteo.rs`), rayon 2 + niv, glace givrée ; pas de dégâts de roche ardente (C8b) | `identique` | « Yuki-onna no ashi » |
+| Vitesse des âmes I-III (trésor) | vite sur sable des âmes | `SOUL_SPEED` (`client/src/lib.rs`), usure 4 %/tick (`server/src/lib.rs`) (C8b) ; vitesse × (1,405 + 0,105 × niv) soit un cran de trop (×1,51 au niv I au lieu de ×1,405) | `différent` | « Tamashii-bashiri » ; × (1,3 + 0,105 × niv) |
+| Furtivité I-III (trésor, accroupi plus rapide) | discrétion | `SWIFT_SNEAK`, 0,3 + 0,15 × niv (`client/src/lib.rs`) (C8b) | `identique` | « Shinobi-ashi » |
+| Puissance I-V | flèches fortes | `POWER`, 2 + 0,5 × niv + 0,5 (`server/src/combat.rs`) | `identique` | — |
+| Frappe I-II (recul des flèches) | repousser à distance | `PUNCH`, 0,6 bloc/tick par niveau (`server/src/mobs.rs`) (C8b) | `identique` | « Oshi-ya » |
+| Flamme (flèches en feu 5 s) | brûler à distance | `FLAME`, 100 ticks de feu, allume le bloc touché (`server/src/mobs.rs`) (C8b) | `identique` | « Hi-ya » |
+| Infinité | flèches gratuites | `INFINITY` (`server/src/combat.rs`) | `identique` | — |
+| Chance de la mer I-III | pêche | `LUCK_OF_THE_SEA` (`server/src/peche.rs`) : poissons 85 − n, objets 10 − 2n, trésors 5 + 2n (C8b) | `identique` | « Ebisu no megumi » |
+| Appât I-III | pêche plus rapide | `LURE`, −100 ticks par niveau sur l'attente (`server/src/peche.rs`) (C8b) | `identique` | « Esa » |
+| Loyauté I-III | trident qui revient | `LOYALTY` : le yari revient à son lanceur (`server/src/mobs.rs`) (C8b) | `identique` | « Chūgi » |
+| Impulsion I-III | se propulser dans l'eau | `RIPTIDE`, 3 × (1 + niv) / 4 blocs/tick, mouillé ou sous la pluie (`server/src/combat.rs`) (C8b) | `identique` | « Uzushio » |
+| Canalisation | foudre | `CHANNELING`, foudre sur la cible pendant l'orage (`server/src/mobs.rs`) (C8b) | `identique` | « Raijin » |
+| Empalement I-V (+2,5/niv contre créatures aquatiques) | arme marine | `IMPALING` se pose sur le yari mais n'ajoute aucun dégât (`bonus_vs` dit « il n'y en a pas encore », alors qu'ika, saba, fugu, umigame, iruka existent) | `différent` | « Mori » (harpon) : +2,5/niv contre les créatures marines |
+| Tir multiple | 3 carreaux | `MULTISHOT`, trois traits à ±10°, trois d'usure (`server/src/combat.rs`) (D11h) | `identique` | « Sanbon-ya » |
+| Perforation I-IV | traverser | `PIERCING`, `Proj::pierce` (`server/src/combat.rs`, `server/src/mobs.rs`) (D11h) | `identique` | « Tsuranuki » |
+| Charge rapide I-III | recharger vite | `dokyu_charge` : 25 − 5 × niv ticks (`shared/src/items.rs`) (D11h) | `identique` | « Hayagake » |
+| Densité I-V (masse) | coup plongeant plus fort | `smash` : +0,5 × niv par bloc de chute (`server/src/lib.rs`) (C8b) | `identique` | « Omoshi » |
+| Brèche I-IV (masse, ignore 15 %/niv d'armure) | percer l'armure | `breach`, l'armure retient 15 %/niv de moins (`server/src/blessure.rs`) (C8b) | `identique` | « Kudaki » |
+| Rafale de vent I-III (trésor, masse) | rebondir après le coup | `after_blow` (`server/src/mains.rs`) : vitesse verticale fixe 23/30/36 blocs/s (environ 7, 12, 17 blocs), pas d'explosion de vent (rayon 3,5, recul 1,2/1,75/2,2) (C8b, chiffres approchés) | `différent` | « Fūjin no ibuki » : explosion de vent de Minecraft |
+| Élan I-III (lances, 26.3) | bond en avant | `lunge` (`server/src/mobs/hoko.rs`) : 0,458 × niv bloc/tick, 4 × niv d'épuisement, faim ≥ 7, 1 d'usure | `identique` | « Tsuki » (estoc) |
+| Malédiction du lien | on ne peut plus l'ôter | `BINDING_CURSE`, `bound` (`server/src/mains.rs`) et `slot_key` (`server/src/lib.rs`), sauf en créatif | `identique` | « Noroi no kizuna » |
+| Malédiction de disparition | disparaît à la mort | `VANISHING_CURSE`, filtré du butin de mort (`server/src/lib.rs`) | `identique` | « Kamikakushi » |
 
 ### 7.2 Table d'enchantement, livres, enclume, meule
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Table d'enchantement (livre, 2 diamants, 4 obsidiennes) | poste d'enchantement | autel, avec le livre depuis D5d (`shared/src/craft.rs`) | `identique` | — |
-| Bibliothèques : 15 au plus, anneau à 2 blocs, 2 hauteurs, **air entre la table et l'étagère** | puissance de la table | `shelves` (`server/src/lib.rs:1688-1702`) sans test de l'espace libre | `différent` | — |
-| Prix des 3 offres : base = 1-8 + ⌊b/2⌋ + 0..b ; max(base/3, 1), base×2/3+1, max(base, 2b) | coût affiché | `offers` (`shared/src/ench.rs:208-209`) | `identique` | — |
+| Bibliothèques : 15 au plus, anneau à 2 blocs, 2 hauteurs, **air entre la table et l'étagère** | puissance de la table | `shelves` (`server/src/lib.rs`) compte l'anneau sur 2 hauteurs (15 au plus) sans tester l'espace libre entre l'autel et l'étagère | `différent` | exiger l'air entre les deux |
+| Prix des 3 offres : base = 1-8 + ⌊b/2⌋ + 0..b ; max(base/3, 1), base×2/3+1, max(base, 2b) | coût affiché | `offers` (`shared/src/ench.rs`) | `identique` | — |
 | Paiement : 1/2/3 lapis et 1/2/3 niveaux, niveau requis = prix affiché | payer | gunjō (D5d), dans une case qui ne prend que lui ; un seul objet à enchanter (`server/src/lib.rs`, `enchant` et `click`) | `identique` | — |
-| Un enchantement montré par offre | indice | `shown` (`shared/src/ench.rs:240`) | `identique` | — |
-| Choix : enchantabilité de la matière (bois 15, pierre 5, fer 14, or 22, diamant 10, netherite 15, cuir 15…), ±15 %, fenêtres coût min/max par niveau, bonus (niv + 1)/50 puis ÷2 | qualité des tirages | même tirage en chaîne (chance (coût+1)/50 puis ÷2) mais niveau proportionnel au prix, sans enchantabilité (`shared/src/ench.rs:218-246`) | `différent` | reprendre enchantabilité et fenêtres |
-| Graine d'enchantement changée après chaque enchantement | pas de relance gratuite | `xp_seed` (`server/src/lib.rs:1733`) | `identique` | — |
-| Livre et livre enchanté (table, coffres, bibliothécaire) | stocker un enchantement | rien | `absent` | « Makimono » : rouleau enchanté |
-| Brillance des objets enchantés, infobulle | reconnaître | `docs/jouer.md:131`, `client/src/hud.rs:306` | `identique` | — |
-| Enclume : objet + objet identique **ou** objet + livre | combiner | deux objets identiques seulement (`shared/src/ench.rs:259-267`) | `différent` | accepter les makimono |
-| Enclume : coût = Σ (coût d'enclume × niveau) + pénalité 2ⁿ−1 + réparation (+1 par incompatible) | prix croissant | 1 + somme des niveaux obtenus (`shared/src/ench.rs:254`) | `différent` | reprendre la formule |
-| Enclume : « Trop cher ! » à 40 niveaux (survie) | plafond | rien | `absent` | « Trop cher ! » |
-| Enclume : renommer (1 niveau, 50 caractères) | nommer son arme | rien | `absent` | « Nom calligraphié au pinceau » |
-| Enclume : réparer avec le matériau (25 % par unité) | réparer sans sacrifier | rien | `absent` | même règle (lingot, tamahagane, bambou…) |
-| Enclume : réparer par sacrifice (+12 % de bonus) | réparer | `forged` (`shared/src/ench.rs:265`) | `identique` | — |
-| Enclume abîmée : 12 % de chance par usage (3 états puis casse) | coût caché | rien | `absent` | même règle |
-| Meule : retire les enchantements (sauf malédictions), rend de l'XP, répare deux objets (+5 %) | désenchanter | meule toishi `TOISHI` (C8) : ôte tout sauf les malédictions, rend l'expérience en hitodama, réunit deux objets pareils (+5 %), efface les passages à l'enclume ; un makimono vidé redevient un livre | `identique` | — |
-| Réparation à l'établi : deux objets usés, +5 %, enchantements perdus | réparer simple | `result` (`shared/src/craft.rs:222-229`) | `identique` | — |
+| Un enchantement montré par offre | indice | `Offer::shown` (`shared/src/ench.rs`) | `identique` | — |
+| Choix : enchantabilité de la matière (bois 15, pierre 5, fer 14, or 22, diamant 10, netherite 15, cuir 15…), ±15 %, fenêtres coût min/max par niveau, bonus (niv + 1)/50 puis ÷2 | qualité des tirages | `select` et `enchantability` (`shared/src/ench.rs`) : enchantabilité, ±15 %, fenêtres `min_cost`/`max_cost`, suivants tant que 50 tire sous le niveau, ÷2 ; un de moins sur un livre (C8a) | `identique` | — |
+| Graine d'enchantement changée après chaque enchantement | pas de relance gratuite | `xp_seed` (`server/src/lib.rs`) | `identique` | — |
+| Livre et livre enchanté (table, coffres, bibliothécaire) | stocker un enchantement | livre (`BOOK`) à l'autel, makimono (`MAKIMONO`) ; `random_any` (coffres), `with_levels` (pêche), `tradeable_book` (shoshi) (`shared/src/ench.rs`) (C8a) | `identique` | « Makimono » : rouleau enchanté |
+| Brillance des objets enchantés, infobulle | reconnaître | reflet des cases et liste des enchantements dans l'infobulle (`client/src/hud.rs`) | `identique` | — |
+| Enclume : objet + objet identique **ou** objet + livre | combiner | `anvil` (`shared/src/ench.rs`) : objet pareil ou makimono (C8a) | `identique` | — |
+| Enclume : coût = Σ (coût d'enclume × niveau) + pénalité 2ⁿ−1 + réparation (+1 par incompatible) | prix croissant | `anvil` : `DEFS[..].anvil` × niveau (÷2 depuis un makimono), `repair_cost` 2ⁿ−1 des deux côtés, +2 de réparation, +1 par incompatible (C8a) | `identique` | — |
+| Enclume : « Trop cher ! » à 40 niveaux (survie) | plafond | `anvil` refuse à 40 et plus hors créatif ; « Trop cher ! » affiché (`client/src/hud.rs`) (C8a) | `identique` | — |
+| Enclume : renommer (1 niveau, 50 caractères) | nommer son arme | rien : `Stack` n'a pas de nom propre (C8 « sans le renommage ») | `absent` | « Nom calligraphié au pinceau » |
+| Enclume : réparer avec le matériau (25 % par unité) | réparer sans sacrifier | `anvil` : un quart de l'usure max par unité, 1 niveau par unité (`repair_item`) (C8a) | `identique` | même règle (lingot, tamahagane, bambou…) |
+| Enclume : réparer par sacrifice (+12 % de bonus) | réparer | `anvil` (`shared/src/ench.rs`), usures additionnées + 12 % | `identique` | — |
+| Enclume abîmée : 12 % de chance par usage (3 états puis casse) | coût caché | `forge` (`server/src/lib.rs`) : 12 %, meta 0 → 1 → 2 puis casse (C8a) | `identique` | — |
+| Meule : retire les enchantements (sauf malédictions), rend de l'XP, répare deux objets (+5 %) | désenchanter | meule toishi `grind`, `grind_xp` (`shared/src/ench.rs`) : ôte tout sauf les malédictions, rend l'expérience en hitodama, réunit deux objets pareils (+5 %), efface les passages à l'enclume ; un makimono vidé redevient un livre (C8) | `identique` | — |
+| Réparation à l'établi : deux objets usés, +5 %, enchantements perdus | réparer simple | `result` (`shared/src/craft.rs`) | `identique` | — |
 
 ## 8. Effets de statut
 
-Sources Minecraft : `world/effect/MobEffects.java` (40 effets), `*MobEffect.java`. Epicube n'a pas de système d'effets :
-trois minuteurs dans `Client` (`queasy_t`, `poison_t`, `tea_t`, `server/src/lib.rs:276-279`) battent toutes les 1,25 s
-(`server/src/lib.rs:2684-2712`) ; le client reçoit un octet de drapeaux (`shared/src/proto.rs:232`).
+Sources Minecraft : `world/effect/MobEffects.java` (40 effets), `*MobEffect.java`. Epicube : `shared/src/effects.rs` (les 40
+effets avec niveau, durée et effet caché dessous, `Effects::add` selon la règle de Minecraft ; facteurs `speed_factor`,
+`dig_factor`, `melee_bonus`, `resistance_keep`, `max_hp`…), leur action par tick dans `server/src/lib.rs`, `give_effect`
+et `clear_effects` dans `server/src/blessure.rs`, les remèdes dans `server/src/remedes.rs` (A3, C9, C16). Les créatures
+ne portent pas encore d'effets durables (soin, dégâts instantanés, lenteur et faiblesse seulement).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Système d'effets (durée, niveau, icône, particules, « le plus fort l'emporte ») | socle | 3 minuteurs sans niveau | `différent` | `effets: Vec<(genre, niveau, secondes)>` |
-| Lait : efface tous les effets | remède | seau de lait (D9e) : tous les effets ; le thé vert reste un soin doux | `identique` | — |
-| Vitesse (+20 %/niv) | courir | rien | `absent` | « Kaze no ashi » (pieds du vent) |
-| Lenteur (−15 %/niv) | entraver | rien | `absent` | « Namari » (plomb) |
-| Célérité (+10 %/niv d'attaque, +20 %/niv de minage) | travailler vite | rien | `absent` | « Kiai » |
-| Fatigue de minage (×0,3^niv) | gêner le minage | rien | `absent` | « Darui » (lassitude) |
-| Force (+3 dégâts/niv) | frapper fort | rien | `absent` | « Oni-chikara » |
-| Soin instantané (4 × 2^niv PV) | soigner | rien | `absent` | « Iyashi » |
-| Dégâts instantanés (6 × 2^niv) | blesser | rien | `absent` | « Tatari » (malédiction) |
-| Saut amélioré (+0,1 saut, +1 bloc de chute sûre /niv) | sauter haut | rien | `absent` | « Tengu no hane » |
-| Nausée (écran qui ondule) | désorienter | le mot « nausée » d'Epicube désigne en fait l'effet Faim ; pas d'ondulation | `absent` | « Memai » (vertige) |
-| Régénération (1 PV toutes les 50 >> niv ticks) | se soigner | thé vert : 0,5 PV / 1,25 s pendant 10 s, soit 1 PV / 2,5 s = Régénération I (`server/src/lib.rs:2704-2710`) | `différent` | — (pas de niveaux, durée fixe) |
-| Résistance (−20 %/niv) | encaisser | rien | `absent` | « Kongō » (adamantin) |
-| Résistance au feu | lave, feu | rien | `absent` | « Hi-yoke » |
-| Respiration aquatique | souffle illimité | rien (Apnée seulement) | `absent` | « Kappa no kokyū » |
-| Invisibilité | se cacher | rien (spectateur seulement) | `absent` | « Kakure-mino » (manteau d'invisibilité du folklore) |
-| Cécité | aveugler | rien | `absent` | « Yami-me » |
-| Vision nocturne | voir la nuit | rien | `absent` | « Neko-me » (yeux de chat) |
-| Faim (+0,005 × (niv+1) d'épuisement par tick = 0,1/s au niv I) | affamer | « nausée » : +0,3/s (`server/src/lib.rs:2692-2695`) | `différent` | 0,1/s par niveau |
-| Faiblesse (−4 dégâts) | affaiblir | rien | `absent` | « Nukegara » (mue vide) |
-| Poison (1 PV / 25 >> niv ticks, ne tue pas) | empoisonner | 1 PV / 1,25 s sans tuer (`server/src/lib.rs:2698-2703`) = Poison I ; pas de niveaux | `différent` | niveaux (le fugu donne Poison II) |
-| Wither (1 PV / 40 >> niv ticks, peut tuer) | dessécher | rien | `absent` | « Kare » (flétrissure) |
-| Bonus de vie (+4 PV max/niv) | vie en plus | rien | `absent` | « Inochi no tama » |
-| Absorption (+4 PV dorés/niv) | bouclier de vie | rien | `absent` | « Kintsugi » : cœurs dorés |
-| Saturation (+niv+1 faim et saturation par tick) | rassasier | rien | `absent` | « Hara-hachi » |
-| Surbrillance | voir à travers les murs | rien | `absent` | « Hotaru » (luciole) |
-| Lévitation (monte de 0,05 × (niv+1)) | soulever | rien | `absent` | « Fuyū » (flotter) |
-| Chance (+1) / Malchance (−1) | qualité du butin | rien | `absent` | « Maneki » / « Butsumetsu » (jour néfaste) |
-| Chute lente (gravité plafonnée à 0,01, pas de dégâts de chute) | planer | rien | `absent` | « Hane-ochi » (chute de plume) |
-| Force du conduit | respirer, voir et miner sous l'eau | rien | `absent` | « Ryūgū no kago » (faveur du palais du dragon) |
-| Grâce du dauphin | nager vite | `shared::effects::DOLPHINS_GRACE`, frottement de l'eau 0,96 (`client/src/lib.rs`) | fait (D9r) | « Iruka no megumi » |
-| Mauvais présage | déclenche un raid | `shared::effects::BAD_OMEN` → Présage de raid au village (`server/src/mobs/raid.rs`) | fait (D11k) | « Daikyō » (grande malchance de l'omikuji) |
-| Héros du village (−30 % −6,25 %/niv sur les prix) | récompense du raid | `HERO_OF_THE_VILLAGE` 48 000 ticks à la victoire, prix (`trade::Offer::price`), présents | fait (D11k) | « Eiyū no mamori » |
-| Obscurité (pulsations) | angoisse | rien | `absent` | « Kurayami » |
-| Présage d'épreuve | chambres d'épreuve plus dures | rien | `absent` | « Shiren no kizashi » |
-| Présage de raid (30 s avant le raid) | compte à rebours | `RAID_OMEN` 600 ticks, le raid à son terme | fait (D11k) | « Ikusa no kizashi » |
-| Chargé de vent (rafale à la mort) | effet de potion | rien | `absent` | « Fūjin no ibuki » |
-| Tissage (toiles à la mort) | effet de potion | rien | `absent` | « Jorōgumo no ito » (fil de l'araignée-yōkai) |
-| Suintement (2 slimes à la mort) | effet de potion | rien | `absent` | « Nuppeppō » (blob yōkai) |
-| Infesté (poissons d'argent 10 %) | effet de potion | Mushi-tsuki : 1 ou 2 ishi-mushi, une blessure sur dix (D10j) ; joueurs seulement | `proche` | « Mushi-tsuki » |
-| Souffle du nautile (26.3) | respirer en montant un nautile | effet `BREATH` « Souffle de l'ōmugai » donné au cavalier de l'ōmugai (D9t) | `identique` | « Umigame no iki » (souffle de tortue de mer) |
-| Balise : 6 effets autour d'une pyramide (Vitesse, Célérité, Résistance, Saut, Force, Régénération) | effets de base | rien | `absent` | « Ishidōrō des kami » sur pyramide de métal |
-| Conduit (Force du conduit en mer) | base sous-marine | rien | `absent` | « Perle de Ryūgū » |
-
+| Système d'effets (durée, niveau, icône, particules, « le plus fort l'emporte ») | socle | `Effects`, `Effect::update` avec l'effet caché dessous (`shared/src/effects.rs`), icônes et noms (`client/src/hud.rs`) (A3) | `identique` | — |
+| Lait : efface tous les effets | remède | seau de lait (D9e), `clear_effects(id, None)` (`server/src/blessure.rs`) | `identique` | — |
+| Vitesse (+20 %/niv) | courir | `speed_factor` (`shared/src/effects.rs`), appliqué au pas (`client/src/lib.rs`) | `identique` | « Kaze no ashi » |
+| Lenteur (−15 %/niv) | entraver | `speed_factor` | `identique` | « Namari » |
+| Célérité (+10 %/niv d'attaque, +20 %/niv de minage) | travailler vite | `dig_factor` : minage +20 %/niv ; la cadence d'attaque (`items::charge`) ignore l'effet | `différent` | ajouter +10 %/niv à la cadence |
+| Fatigue de minage (×0,3^niv) | gêner le minage | `dig_factor` : ×0,3^(niv) ; la cadence d'attaque (−10 %/niv) n'est pas réduite | `différent` | ralentir la cadence de 10 %/niv |
+| Force (+3 dégâts/niv) | frapper fort | `melee_bonus` (`shared/src/effects.rs`) | `identique` | « Oni-chikara » |
+| Soin instantané (4 × 2^niv PV) | soigner | `give_effect`, `apply_effect` (`server/src/blessure.rs`, `server/src/remedes.rs`), inversé pour les morts-vivants | `identique` | « Iyashi » |
+| Dégâts instantanés (6 × 2^niv) | blesser | `give_effect`, `apply_effect`, `mob_effect` | `identique` | « Tatari » |
+| Saut amélioré (+0,1 saut, +1 bloc de chute sûre /niv) | sauter haut | `jump_bonus` (`client/src/lib.rs`), `safe_fall_bonus` (`server/src/lib.rs`) | `identique` | « Tengu no hane » |
+| Nausée (écran qui ondule) | désorienter | `NAUSEA` : image tordue et tournante, montée en 7,5 s (`client/src/lib.rs`) ; fugu, kanketsu (C16) | `identique` | « Memai » |
+| Régénération (1 PV toutes les 50 >> niv ticks) | se soigner | `acts_now` 50 >> niv (`shared/src/effects.rs`), +1 PV (`server/src/lib.rs`) | `identique` | — |
+| Résistance (−20 %/niv) | encaisser | `resistance_keep` (`server/src/blessure.rs`) | `identique` | « Kongō » |
+| Résistance au feu | lave, feu | `FIRE_RESISTANCE` : aucune blessure de feu (`server/src/blessure.rs`) | `identique` | « Hi-yoke » |
+| Respiration aquatique | souffle illimité | `breathes_water` (`shared/src/effects.rs`) ; carapace de kappa | `identique` | « Kappa no kokyū » |
+| Invisibilité | se cacher | `INVISIBILITY` annoncée aux autres (`act::VEIL`), repérage à 0,7 × armure (`server/src/mobs.rs`) (C16) | `identique` | « Kakure-mino » |
+| Cécité | aveugler | `BLINDNESS`, brouillard (`client/src/lib.rs`, `client/src/hud.rs`) | `identique` | « Yami-me » |
+| Vision nocturne | voir la nuit | `NIGHT_VISION` (`client/src/lib.rs`) | `identique` | « Neko-me » |
+| Faim (+0,005 × (niv+1) d'épuisement par tick = 0,1/s au niv I) | affamer | `HUNGER`, 0,005 × (niv + 1) par tick (`server/src/lib.rs`) | `identique` | — |
+| Faiblesse (−4 dégâts) | affaiblir | `melee_bonus` | `identique` | « Nukegara » |
+| Poison (1 PV / 25 >> niv ticks, ne tue pas) | empoisonner | `acts_now` 25 >> niv, s'arrête à 1 PV (`server/src/lib.rs`) ; fugu Poison II | `identique` | — |
+| Wither (1 PV / 40 >> niv ticks, peut tuer) | dessécher | `WITHER` 40 >> niv, `Dmg::Wither` (`server/src/lib.rs`) | `identique` | « Kare » |
+| Bonus de vie (+4 PV max/niv) | vie en plus | `max_hp`, retour au plafond à la fin (`server/src/lib.rs`) (C16) | `identique` | « Inochi no tama » |
+| Absorption (+4 PV dorés/niv) | bouclier de vie | `give_effect` : `absorb` = 4 × (niv + 1) (`server/src/blessure.rs`) | `identique` | « Kintsugi » |
+| Saturation (+niv+1 faim et saturation par tick) | rassasier | `SATURATION` : +n faim, +2n saturation par tick (`server/src/lib.rs`) | `identique` | « Hara-hachi » |
+| Surbrillance | voir à travers les murs | `GLOWING`, silhouette à travers les murs (`act::GLOW`) (C16) | `identique` | « Hotaru » |
+| Lévitation (monte de 0,05 × (niv+1)) | soulever | `LEVITATION`, 1 bloc/s par niveau, approche ×0,8 (`client/src/lib.rs`) ; empêche le vol à la robe | `identique` | « Fuyū » |
+| Chance (+1) / Malchance (−1) | qualité du butin | `LUCK` compte à la pêche (`server/src/peche.rs`) ; `UNLUCK` existe mais n'agit nulle part | `différent` | Malchance −1 à la pêche |
+| Chute lente (gravité plafonnée à 0,01, pas de dégâts de chute) | planer | `SLOW_FALLING` : pesanteur 0,01 en descente (`client/src/lib.rs`), mais le serveur compte la chute (`fall_peak`) : les dégâts de chute ne sont pas annulés | `différent` | remettre `fall_peak` sous l'effet |
+| Force du conduit | respirer, voir et miner sous l'eau | `CONDUIT_POWER` : souffle (`breathes_water`), minage comme la célérité (`dig_factor`), vision claire (`client/src/lib.rs`), donné par le kanju (D15d) | `identique` | « Ryūgū no kago » |
+| Grâce du dauphin | nager vite | `DOLPHINS_GRACE`, frottement de l'eau 0,96 (`client/src/lib.rs`) (D9r) | `identique` | « Iruka no megumi » |
+| Mauvais présage | déclenche un raid | `BAD_OMEN` → Présage de raid au village (`server/src/mobs/raid.rs`) (D11k) | `identique` | « Daikyō » |
+| Héros du village (−30 % −6,25 %/niv sur les prix) | récompense du raid | `HERO_OF_THE_VILLAGE` 48 000 ticks à la victoire, prix (`trade::Offer::price`), présents (D11k) | `identique` | « Eiyū no mamori » |
+| Obscurité (pulsations) | angoisse | `DARKNESS` 260 ticks, `darkness_around` (`server/src/sasayaki.rs`), assombrissement pulsé (`client/src/lib.rs`) | `identique` | « Kurayami » |
+| Présage d'épreuve | chambres d'épreuve plus dures | `TRIAL_OMEN` (`server/src/shiren.rs`) | `identique` | « Shiren no kizashi » |
+| Présage de raid (30 s avant le raid) | compte à rebours | `RAID_OMEN` 600 ticks, le raid à son terme (D11k) | `identique` | « Ikusa no kizashi » |
+| Chargé de vent (rafale à la mort) | effet de potion | `WIND_CHARGED` donné par le remède « Souffle de Fujin » (C9), mais rien ne se passe à la mort | `différent` | « Fūjin no ibuki » : rafale à la mort |
+| Tissage (toiles à la mort) | effet de potion | `WEAVING` par le remède « Fil de jorogumo » (C9), sans toiles à la mort | `différent` | « Jorōgumo no ito » |
+| Suintement (2 slimes à la mort) | effet de potion | `OOZING` par le remède nuppeppō (C9), sans créatures à la mort | `différent` | « Nuppeppō » |
+| Infesté (poissons d'argent 10 %) | effet de potion | Mushi-tsuki : 1 ou 2 ishi-mushi, une blessure sur dix (`server/src/mobs/mushi.rs`) (D10j) ; joueurs seulement, les créatures ne portent pas l'effet | `différent` | « Mushi-tsuki » aussi sur les créatures |
+| Souffle du nautile (26.3) | respirer en montant un nautile | effet `BREATH` « Souffle de l'ōmugai » donné au cavalier de l'ōmugai (D9t) | `identique` | « Umigame no iki » |
+| Balise : 6 effets autour d'une pyramide (Vitesse, Célérité, Résistance, Saut, Force, Régénération) | effets de base | phare tōrō (`shared/src/toro.rs`, `server/src/toro.rs`) : pyramide de 4 étages, portée 10 × niv + 10, toutes les 80 ticks pour 9 + 2 × niv s, second pouvoir au niveau 4, paiement fer, or, koban, diamant, tamahagane | `identique` | « Tōrō » |
+| Conduit (Force du conduit en mer) | base sous-marine | kanju (`shared/src/kanju.rs`, `server/src/kanju.rs`) : cadre de 42 places, 16 blocs par 7 pierres, 260 ticks, 4 dégâts au monstre mouillé à 8 blocs (D15d) | `identique` | « Kanju » |
 ## 9. Alambic et potions
 
 Sources Minecraft : `world/item/alchemy/Potions.java` (48 entrées), `data/minecraft/recipe/brewing/` (279 recettes),
-`BrewingStandBlockEntity` (20 s, poudre de blaze = 20 usages). Rien dans Epicube (`docs/monde.md:156` le dit encore).
+`BrewingStandBlockEntity` (20 s, poudre de blaze = 20 usages). Epicube (C9) : les 46 remèdes et leurs recettes
+dans `shared/src/potion.rs` (`DEFS`, `mix`, `brew`, `splashed`, `divided`), l'alambic yakuen, les fioles
+éclatantes, la brume et les ya enduites dans `server/src/remedes.rs` (`tick_brewers`, `tick_clouds`). Limite commune :
+une créature ne reçoit d'un remède que le soin, les dégâts, la lenteur et la faiblesse (`mob_effect`).
 Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Alambic : 3 fioles, 20 s par infusion, carburant poudre de blaze (20 infusions) | fabriquer les potions | rien | `absent` | « Yakuen » (fourneau d'apothicaire) chauffé au cristal de braise (`shared/src/items.rs:89`) |
-| Fiole d'eau (remplie à l'eau, au chaudron) | base | rien | `absent` | « Tokkuri » (flacon à saké) |
-| Base « maladroite » (verrue du Nether) | point de départ | rien | `absent` | « Infusion de reishi » (champignon d'immortalité) |
-| Potions banale / épaisse (ratées) | impasse | rien | `absent` | « Eau trouble » |
-| Prolonger (poudre de redstone, ×8/3) | durée | rien | `absent` | poudre de reiseki (`shared/src/items.rs:74`) |
-| Renforcer (pierre lumineuse, niveau II, durée ÷2) | puissance | rien | `absent` | « poudre de hitodama » |
-| Inverser (œil d'araignée fermenté) | corrompre | rien | `absent` | « œil de tsuchigumo fermenté » |
-| Potion jetable (poudre à canon) | toucher les autres | rien | `absent` | « Fiole éclatante » aux spores (`shared/src/items.rs:87`) |
-| Potion persistante (souffle du dragon, nuage) | zone | rien | `absent` | « Souffle de Ryūjin » (lâché par le wyrm) |
-| Flèches à effet (potion persistante + 8 flèches, durée ÷8) | tir à effet | rien | `absent` | « Ya enduites » |
-| Vision nocturne (carotte dorée) 3/8 min | voir la nuit | rien | `absent` | « Neko-me » à la carotte dorée |
-| Invisibilité (vision nocturne + œil fermenté) 3/8 min | se cacher | rien | `absent` | « Kakure-mino » |
-| Saut (patte de lapin) 3/8 min, II 1 min 30 | sauter | remède de saut, patte d'usagi (C9, D9d) | `identique` | — |
-| Résistance au feu (crème de magma) 3/8 min | lave | rien | `absent` | « crème de braise » |
-| Rapidité (sucre) 3/8 min, II 1 min 30 | vitesse | rien | `absent` | sucre noir « kuromitsu » |
-| Lenteur (saut/rapidité + œil fermenté) 1 min 30/4 min, IV 20 s | entraver | rien | `absent` | — (inversion) |
-| Maître tortue (carapace) Lenteur IV + Résistance III 20 s | forteresse | rien | `absent` | « Kappa » à la carapace de kappa |
-| Respiration aquatique (poisson-globe) 3/8 min | sous l'eau | rien | `absent` | fugu (`shared/src/items.rs:114`) |
-| Soin (pastèque scintillante) 4 PV, II 8 PV | soigner | rien | `absent` | « Iyashi » à la kabocha dorée |
-| Dégâts (soin/poison + œil fermenté) 6, II 12 | blesser | rien | `absent` | « Tatari » |
-| Poison (œil d'araignée) 45 s/1 min 30, II 21,6 s | empoisonner | rien | `absent` | œil d'araignée |
-| Régénération (larme de ghast) 45 s/1 min 30, II 22,5 s | soin lent | rien | `absent` | larme d'ōkubi |
-| Force (poudre de blaze) 3/8 min, II 1 min 30 | frapper | rien | `absent` | « Oni-chikara » à la poudre de braise |
-| Faiblesse (œil fermenté seul) 1 min 30/4 min | affaiblir | rien | `absent` | — |
-| Chance (créatif seulement) 5 min | butin | rien | `absent` | « Maneki » |
-| Chute lente (membrane de fantôme) 1 min 30/4 min | planer | remède du voile (voile de makura-gaeshi) | `identique` | membrane d'ittan-momen |
-| Chargé de vent, Tissage, Suintement, Infesté (tige de breeze, toile, bloc de slime, pierre) 3 min | effets à la mort | rien | `absent` | tige de Fūjin, toile (`COBWEB`), mochi, pierre |
+| Alambic : 3 fioles, 20 s par infusion, carburant poudre de blaze (20 infusions) | fabriquer les potions | alambic yakuen, `tick_brewers` (`server/src/remedes.rs`) : 3 fioles, `BREW_TICKS` 400, cristal de braise = `FUEL_USES` 20, l'infusion ne part que si elle change une fiole (C9) | `identique` | « Yakuen » |
+| Fiole d'eau (remplie à l'eau, au chaudron) | base | tokkuri rempli à l'eau (`fill_tokkuri`) et au chaudron (`server/src/chaudron.rs`) (C9) | `identique` | « Tokkuri » |
+| Base « maladroite » (verrue du Nether) | point de départ | infusion de reishi, `mix(REISHI, WATER)` (`shared/src/potion.rs`) (C9) | `identique` | « Infusion de reishi » |
+| Potions banale / épaisse (ratées) | impasse | eau trouble et eau trouble épaisse (`MUNDANE`, `THICK`) | `identique` | « Eau trouble » |
+| Prolonger (poudre de redstone, ×8/3) | durée | poudre volt (`ing::EXTEND`), 3 600 → 9 600 ticks | `identique` | poudre de reiseki |
+| Renforcer (pierre lumineuse, niveau II, durée ÷2) | puissance | mousse lumineuse (`ing::AMPLIFY`), niveau II, 1 800 ticks | `identique` | — |
+| Inverser (œil d'araignée fermenté) | corrompre | œil de tsuchigumo fermenté (`ing::CORRUPT`), mêmes inversions | `identique` | « œil de tsuchigumo fermenté » |
+| Potion jetable (poudre à canon) | toucher les autres | fiole éclatante aux spores (`ing::SPLASH`, `splashed`) : 0,5 bloc/tick, 4 blocs, intensité 1 − d/4, l'eau éteint ; les créatures ne prennent que soin, dégâts, lenteur, faiblesse (`mob_effect`) | `différent` | effets durables sur les créatures |
+| Potion persistante (souffle du dragon, nuage) | zone | fiole de brume au souffle de Ryūjin (`ing::LINGER`, `tick_clouds`) : rayon 3, 30 s, ¼ de la durée, −0,5 par usage ; même limite pour les créatures | `différent` | effets durables sur les créatures |
+| Flèches à effet (potion persistante + 8 flèches, durée ÷8) | tir à effet | ya enduites (8 ya autour d'une fiole de brume, `divided(…, 8)`) ; même limite pour les créatures | `différent` | effets durables sur les créatures |
+| Vision nocturne (carotte dorée) 3/8 min | voir la nuit | remède neko-me au daikon doré, 3 600 / 9 600 ticks | `identique` | « Neko-me » |
+| Invisibilité (vision nocturne + œil fermenté) 3/8 min | se cacher | remède kakure-mino, 3 600 / 9 600 ticks | `identique` | « Kakure-mino » |
+| Saut (patte de lapin) 3/8 min, II 1 min 30 | sauter | remède du tanuki, patte d'usagi (C9, D9d) | `identique` | — |
+| Résistance au feu (crème de magma) 3/8 min | lave | remède de braise à la crème de braise, 3 600 / 9 600 ticks | `identique` | « crème de braise » |
+| Rapidité (sucre) 3/8 min, II 1 min 30 | vitesse | remède kuromitsu, 3 600 / 9 600, II 1 800 ticks | `identique` | sucre noir « kuromitsu » |
+| Lenteur (saut/rapidité + œil fermenté) 1 min 30/4 min, IV 20 s | entraver | remède de lenteur, 1 800 / 4 800, IV 400 ticks | `identique` | — (inversion) |
+| Maître tortue (carapace) Lenteur IV + Résistance III 20 s | forteresse | remède du kappa à la carapace de kappa : Lenteur IV + Résistance III 400 ticks, long 800, fort VI + IV | `identique` | « Kappa » |
+| Respiration aquatique (poisson-globe) 3/8 min | sous l'eau | remède du fugu, 3 600 / 9 600 ticks | `identique` | — |
+| Soin (pastèque scintillante) 4 PV, II 8 PV | soigner | remède iyashi à la kabocha dorée (`INSTANT_HEALTH`, 4 × 2^niveau) | `identique` | « Iyashi » |
+| Dégâts (soin/poison + œil fermenté) 6, II 12 | blesser | remède tatari (`INSTANT_DAMAGE`, 6 × 2^niveau) | `identique` | « Tatari » |
+| Poison (œil d'araignée) 45 s/1 min 30, II 21,6 s | empoisonner | poison de tsuchigumo, 900 / 1 800, II 432 ticks | `identique` | — |
+| Régénération (larme de ghast) 45 s/1 min 30, II 22,5 s | soin lent | remède des larmes (larme de yūrei), 900 / 1 800, II 450 ticks | `identique` | — |
+| Force (poudre de blaze) 3/8 min, II 1 min 30 | frapper | remède oni-chikara au cristal de braise, 3 600 / 9 600, II 1 800 ticks | `identique` | « Oni-chikara » |
+| Faiblesse (œil fermenté seul) 1 min 30/4 min | affaiblir | remède de faiblesse, 1 800 / 4 800 ticks | `identique` | — |
+| Chance (créatif seulement) 5 min | butin | remède maneki, 6 000 ticks, hors des recettes | `identique` | « Maneki » |
+| Chute lente (membrane de fantôme) 1 min 30/4 min | planer | remède du voile (voile de makura-gaeshi, D10k), 1 800 / 4 800 ticks | `identique` | — |
+| Chargé de vent, Tissage, Suintement, Infesté (tige de breeze, toile, bloc de slime, pierre) 3 min | effets à la mort | les quatre remèdes (3 600 ticks) ; chargé de vent à la plume (pas au manche de kama `KAMA_E`), suintement au mochi ; seul Infesté agit (`server/src/mobs/mushi.rs`), les trois autres ne font rien à la mort | `différent` | rafale, toiles et nuppeppō à la mort ; manche de kama |
 | Bouteille sinistre (Mauvais présage I-V, 100 min) | lancer un raid | fiole du mauvais présage (`items::OMINOUS_BOTTLE`, force dans `art`), laissée par le chef hors raid | `identique` | tokkuri laqué au masque d'oni |
 
 ## 10. Nourriture
 
-Sources Minecraft : `world/food/Foods.java`, `world/item/component/Consumables.java`. Epicube : `meal` et `risk`
-(`shared/src/items.rs:349-400`). Les aliments propres à Epicube (edamame 5/6, tofu 4/4,8, sushi 5/6, tamagoyaki
+Sources Minecraft : `world/food/Foods.java`, `world/item/component/Consumables.java`. Epicube : `meal`,
+`food_effects`, `always_edible`, `eat_time` et `leftover` (`shared/src/items.rs`), `eat` (`server/src/farm.rs`). Les aliments propres à Epicube (edamame 5/6, tofu 4/4,8, sushi 5/6, tamagoyaki
 4/4,8, bento 12/14,4, kabocha rôtie 5/6, riz cuit 3/3,6, thé vert 1/1,2) tiennent les rôles d'aliments Minecraft
 absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Pomme 4 / 2,4 | nourriture de départ | pomme (`shared/src/items.rs:354`) | `identique` | — |
+| Pomme 4 / 2,4 | nourriture de départ | pomme, `meal` (`shared/src/items.rs`) | `identique` | — |
 | Pain 5 / 6 | aliment de base | onigiri (`BREAD`) | `identique` | — |
 | Carotte 3 / 3,6 | légume | carotte | `identique` | — |
 | Bœuf cru 3 / 1,8 ; cuit 8 / 12,8 | viande | viande crue / cuite (`RAW_MEAT`, `COOKED_MEAT`) | `identique` | — |
 | Côtelette crue 3 / 1,8 ; cuite 8 / 12,8 | viande | même viande (sanglier) | `identique` | — |
-| Poulet cru 2 / 1,2 (Faim 30 s, 30 %) ; cuit 6 / 7,2 | volaille | grue crue (nausée 30 s, 30 %) / yakitori | `identique` | — |
+| Poulet cru 2 / 1,2 (Faim 30 s, 30 %) ; cuit 6 / 7,2 | volaille | grue crue 2 / 1,2 (Faim 30 s, 30 %, `food_effects`) / yakitori 6 / 7,2 | `identique` | — |
 | Mouton cru 2 / 1,2 ; cuit 6 / 9,6 | viande | rien | `absent` | venaison de cerf |
 | Lapin cru 3 / 1,8 ; cuit 5 / 6 | viande | Usagi cru 3 / 1,8, grillé 5 / 6 (D9d) | `identique` | — |
 | Morue crue 2 / 0,4 ; cuite 5 / 6 | poisson | saba cru 2 / 0,4 ; saba grillé 5 / 6 (D9b) | `identique` | — |
 | Saumon cru 2 / 0,4 ; cuit 6 / 9,6 | poisson | sake cru / sake grillé (D9b) | `identique` | — |
 | Poisson tropical 1 / 0,2 | pêche | Nettaigyo `NETTAIGYO` 1 / 0,2 (D9c) | `identique` | — |
-| Poisson-globe 1 / 0,2 : Poison II 60 s, Faim III 15 s, Nausée 15 s | piège | fugu : poison 60 s sans niveau + « nausée » 15 s (`shared/src/items.rs:393-399`, `server/src/farm.rs:273-275`) | `différent` | niveaux d'effet |
-| Chair putréfiée 4 / 0,8 (Faim 30 s, 80 %) | dernier recours | chair putréfiée, même chance et durée (`shared/src/items.rs:395`) | `identique` | — (la force de l'effet diffère, § 8) |
-| Œil d'araignée 2 / 3,2 (Poison 5 s) | ingrédient | rien | `absent` | œil d'araignée |
-| Ragoût de champignons 6 / 7,2 (bol rendu) | soupe | soupe miso 6 / 7,2, bol rendu (`shared/src/items.rs:402`) | `identique` | — |
+| Poisson-globe 1 / 0,2 : Poison II 60 s, Faim III 15 s, Nausée 15 s | piège | fugu 1 / 0,2 : Poison II 60 s, Faim III 15 s, Nausée 15 s à coup sûr (`food_effects`) | `identique` | — |
+| Chair putréfiée 4 / 0,8 (Faim 30 s, 80 %) | dernier recours | chair putréfiée 4 / 0,8, Faim I 30 s à 80 % (`food_effects`) | `identique` | — |
+| Œil d'araignée 2 / 3,2 (Poison 5 s) | ingrédient | œil de tsuchigumo (`SPIDER_EYE`) : ingrédient du poison, ne se mange pas (absent de `meal`) | `absent` | œil de tsuchigumo comestible |
+| Ragoût de champignons 6 / 7,2 (bol rendu) | soupe | soupe miso et kinoko-jiru 6 / 7,2, bol rendu (`leftover`) | `identique` | — |
 | Ragoût de lapin 10 / 12 | gros repas | nabe 10 / 12 | `identique` | — |
 | Soupe de betterave 6 / 7,2 | soupe | kabu-jiru 6 / 7,2, bol rendu (D6g) | `identique` | — |
 | Ragoût suspect (effet selon la fleur) | effet choisi | rien | `absent` | « Yakuzen » (soupe médicinale selon la fleur) |
 | Betterave 1 / 1,2 | légume | kabu 1 / 1,2 (D6g) | `identique` | — |
 | Pomme de terre 1 / 0,6 ; cuite 5 / 6 ; empoisonnée 2 / 1,2 (Poison 60 %) | légume | soja 1 / 0,6, edamame 5 / 6, soja noirci 2 / 1,2 (Poison I 5 s, 60 %, D6g) | `identique` | — |
-| Carotte dorée 6 / 14,4 | meilleure saturation | rien | `absent` | carotte dorée |
+| Carotte dorée 6 / 14,4 | meilleure saturation | daikon doré (`GOLDEN_DAIKON`) : ingrédient de la vision nocturne, ne se mange pas (absent de `meal`) | `absent` | daikon doré comestible 6 / 14,4 |
 | Tranche de pastèque 2 / 1,2 | fruit | tranche de suika 2 / 1,2 (D6g) | `identique` | — |
 | Tarte à la citrouille 8 / 4,8 | gâteau | tarte au kabocha 8 / 4,8 (D6g) | `identique` | — |
-| Gâteau (bloc, 7 parts de 2 / 0,4) | repas partagé | rien | `absent` | « Kagami-mochi » à 7 parts |
-| Cookie 2 / 0,4 | en-cas | rien | `absent` | « Senbei » |
-| Algue séchée 1 / 0,6 (mangée en 0,8 s) | en-cas rapide | nori (ingrédient, ne se mange pas) | `absent` | nori grignotée |
+| Gâteau (bloc, 7 parts de 2 / 0,4) | repas partagé | kagami-mochi (`shared/src/kagami.rs`, D16k) : bloc de 7 parts de 2 / 0,4, bougie, seaux vides rendus | `identique` | « Kagami-mochi » |
+| Cookie 2 / 0,4 | en-cas | biscuit au kakao `KUKKI` 2 / 0,4 (`meal`) | `identique` | — |
+| Algue séchée 1 / 0,6 (mangée en 0,8 s) | en-cas rapide | nori 1 / 0,6, mangée en 0,8 s (`meal`, `eat_time`) | `identique` | — |
 | Baies sucrées 2 / 0,4 ; baies lumineuses 2 / 0,4 | cueillette | baies de kokemomo 2 / 0,4 (D6g), fruit de hozuki 2 / 0,4 (D6f) | `identique` | — |
 | Fruit de chorus 4 / 2,4, toujours comestible, téléporte (8 blocs, 16 essais) | fuite | pêche céleste 4 / 2,4, mangeable le ventre plein (`items::always_edible`), `blink` 16 essais ±8 (`server/src/realms.rs`) | `identique` | — |
-| Pomme dorée 4 / 9,6 : Régénération II 5 s, Absorption I 2 min | soin de combat | rien | `identique` (D10l : kin-ringo `KIN_RINGO`) | « Kinmomo » (pêche d'or) |
-| Pomme dorée enchantée : Régénération II 20 s, Absorption IV 2 min, Résistance et Résistance au feu 5 min | trésor | rien | `identique` (D10l : kin-ringo bénie `KIN_RINGO_KAMI`, tombeaux et temples) | « Pêche de Seiōbo » (immortalité) |
-| Fiole de miel 6 / 1,2, retire le Poison | soin du poison | thé vert 1 / 1,2 retire le poison (`server/src/farm.rs:279-284`) | `différent` | « Mizuame » 6 / 1,2 |
+| Pomme dorée 4 / 9,6 : Régénération II 5 s, Absorption I 2 min | soin de combat | kin-ringo `KIN_RINGO` 4 / 9,6 : Régénération II 5 s, Absorption I 2 min, mangeable le ventre plein (`food_effects`, D10l) | `identique` | — |
+| Pomme dorée enchantée : Régénération II 20 s, Absorption IV 2 min, Résistance et Résistance au feu 5 min | trésor | kin-ringo bénie `KIN_RINGO_KAMI` : Régénération II 20 s, Absorption IV 2 min, Résistance et Résistance au feu 5 min (`food_effects`, D10l), tombeaux et temples | `identique` | — |
+| Fiole de miel 6 / 1,2, retire le Poison | soin du poison | hachimitsu 6 / 1,2, bu en 2 s, retire le Poison, rend le tokkuri, pile de 16 (`eat` dans `server/src/farm.rs`, `leftover`) | `identique` | — |
 | Seau de lait (efface les effets) | remède | seau de lait (D9e) | `identique` | — |
-| Aliments des animaux (blé, graines, carottes…) pour l'élevage | élever | élevage présent (`server/src/lib.rs:3652`) | `identique` | — (détail dans la note créatures) |
+| Aliments des animaux (blé, graines, carottes…) pour l'élevage | élever | aliments par espèce `mobs::food` et `tempts` (`shared/src/mobs.rs`), `breed_cycle` (`server/src/mobs.rs`) | `identique` | — (détail dans la note créatures) |
 
 ## 11. Inventaire
 
 Sources Minecraft : `world/entity/player/Inventory.java`, `world/inventory/AbstractContainerMenu.java` (clics,
-glisser, double-clic). Epicube : `Client.inv`/`armor` (`server/src/lib.rs:630-631`), `click` (`server/src/lib.rs:2485`),
-`slot_click` (`server/src/lib.rs:840`), `client/src/hud.rs`.
+glisser, double-clic). Epicube : `Client.inv`/`armor`/`offhand`, `click`, `slot_click`, `drop_selected`, `tick_drops`
+(`server/src/lib.rs`), messages `SlotKey`, `Collect`, `Spread`, `CloneSlot`, `PickItem` (`shared/src/proto.rs`),
+`client/src/hud.rs` (C6, F6).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | 36 cases : 27 de sac + 9 de barre rapide | porter | `inv: [None; 36]` | `identique` | — |
-| 4 cases d'armure + personnage affiché | s'équiper | `armor: [None; 4]`, `draw_doll` (`client/src/hud.rs:220`) | `identique` | — |
-| Main secondaire (bouclier, torche, totem, carte, nourriture) | deux objets en main | rien | `absent` | « Hidari-te » (main gauche) |
-| Échanger les mains (touche F) | jongler | rien | `absent` | même touche |
-| Piles de 64 | stockage | `max_stack` (`shared/src/items.rs:334`) | `identique` | — |
+| 4 cases d'armure + personnage affiché | s'équiper | `armor: [None; 4]`, `draw_doll` (`client/src/hud.rs`) | `identique` | — |
+| Main secondaire (bouclier, torche, totem, carte, nourriture) | deux objets en main | main gauche `Client.offhand` (`server/src/lib.rs`) : sauvegardée, perdue à la mort, vue des autres ; clic droit de la droite puis de la gauche (pose, repas, bouclier, arc, armure), flèches de la gauche d'abord (C6) | `identique` | « Hidari-te » |
+| Échanger les mains (touche F) | jongler | `ClientMsg::SwapHands` à la touche `F` (C6) | `identique` | — |
+| Piles de 64 | stockage | `max_stack` (`shared/src/items.rs`) | `identique` | — |
 | Piles de 16 (œufs, perles, boules de neige, seau vide, panneaux, bannières, miel) | objets encombrants | kunai, œuf, perle, boule de neige, seau vide, miel hachimitsu, natte goza, bannières nobori, kanban et ema à 16 (`shared/src/items.rs`, `max_stack`) | `identique` | — |
-| Piles de 1 (outils, armes, armures, soupes, seaux pleins, lit) | — | `shared/src/items.rs:340-341` | `identique` | — |
+| Piles de 1 (outils, armes, armures, soupes, seaux pleins, lit) | — | `max_stack` (`shared/src/items.rs`) : outils, armes, armures (usure), soupes, seaux pleins, futons, fioles | `identique` | — |
 | Clic gauche/droit, moitié de pile, poser un seul objet | manipuler | `slot_click` | `identique` | — |
-| Maj + clic : vers l'autre zone (et vers four/coffre) | ranger vite | `server/src/lib.rs:2560-2577` | `identique` | — |
-| Glisser en maintenant (répartir également / un par case) | répartir | rien | `absent` | même geste |
-| Double-clic : regrouper toutes les piles semblables | regrouper | rien | `absent` | même geste |
-| Touches 1-9 sur une case : échange avec la barre rapide | ranger vite | non trouvé dans `client/src/hud.rs` | `absent` | même geste |
-| Clic molette : choisir le bloc visé (créatif / survie) | construire vite | rien | `absent` | même geste |
-| Jeter (Q, Ctrl+Q pour la pile) | jeter | `A`, `Ctrl+A` (`docs/jouer.md:27`, `server/src/lib.rs:1817`) | `identique` | — |
-| Ramassage automatique, délai de 2 s pour ce qu'on jette | récolter | `tick_drops` (`server/src/lib.rs:1831`) ; délai de 1,5 s à la mort | `identique` | — |
-| Fusion des objets au sol proches | moins d'entités | non trouvé dans `tick_drops` | `absent` | même règle |
+| Maj + clic : vers l'autre zone (et vers four/coffre) | ranger vite | `click` avec `shift` (`server/src/lib.rs`), vers les fours, coffres et ateliers | `identique` | — |
+| Glisser en maintenant (répartir également / un par case) | répartir | `ClientMsg::Spread` (partage égal, un par case, pile pleine en créatif), `ui_drag` (`client/src/hud.rs`) (C6) | `identique` | — |
+| Double-clic : regrouper toutes les piles semblables | regrouper | `ClientMsg::Collect`, piles entamées d'abord (C6) | `identique` | — |
+| Touches 1-9 sur une case : échange avec la barre rapide | ranger vite | `ClientMsg::SlotKey` (1 à 9, et `F` pour la main gauche) (C6) | `identique` | — |
+| Clic molette : choisir le bloc visé (créatif / survie) | construire vite | pipette `items::pick`, `pick_item` (`server/src/lib.rs`), `ClientMsg::PickItem` ; `CloneSlot` en créatif dans les fenêtres (C6, F6) | `identique` | — |
+| Jeter (Q, Ctrl+Q pour la pile) | jeter | touche `jeter` (Q physique, réglable, `client/src/controls.rs`), Ctrl pour la pile, `drop_selected` ; `ThrowSlot` dans les fenêtres (C6) | `identique` | — |
+| Ramassage automatique, délai de 2 s pour ce qu'on jette | récolter | `tick_drops` (`server/src/lib.rs`) ; mais l'objet jeté (`drop_selected`) n'attend que 1,5 s au lieu de 2 s | `différent` | délai de 2 s (40 ticks) |
+| Fusion des objets au sol proches | moins d'entités | rien dans `tick_drops` | `absent` | même règle |
 | Sac (bundle, 64 « poids ») | trier en voyage | rien | `absent` | « Furoshiki » (baluchon de tissu) |
-| Coffre de l'Ender (27 cases personnelles partagées) | stockage portable | rien | `absent` | « Kura des esprits » |
-| Inventaire créatif (onglets, recherche, barres sauvegardées) | créer | palette de tous les objets (`client/src/hud.rs:61`) ; onglets et recherche : à vérifier | `différent` | — |
-| Infobulles (nom, enchantements, armure) | lire | `client/src/hud.rs:306` | `identique` | — |
+| Coffre de l'Ender (27 cases personnelles partagées) | stockage portable | shinbitsu (`shared/src/shinbitsu.rs`) : 27 cases à chaque joueur, les mêmes dans tous les shinbitsu et tous les mondes, huit obsidiennes autour d'une perle | `identique` | « Shinbitsu » |
+| Inventaire créatif (onglets, recherche, barres sauvegardées) | créer | palette défilante de tous les objets (`App::palette`, `client/src/hud.rs`) ; ni onglets, ni recherche, ni barres sauvegardées | `différent` | onglets, recherche, barres sauvegardées |
+| Infobulles (nom, enchantements, armure) | lire | `draw_window` (`client/src/hud.rs`) : nom, enchantements, maki-e, motifs, armure et robustesse | `identique` | — |
 
 Remarque : Minecraft n'a **pas** de tri automatique de l'inventaire ; il n'y a rien à reproduire.
 
 ## 12. Fabrication et livre de recettes
 
 Sources Minecraft : `data/minecraft/recipe/*.json` (1 764 recettes : 827 avec forme, 375 sans forme, 33
-transmutations, 18 spéciales…), `RecipeBookMenu`. Epicube : `shared/src/craft.rs` (environ 137 recettes avec forme).
+transmutations, 18 spéciales…), `RecipeBookMenu`. Epicube : `shared/src/craft.rs` (`builtin`, `match_grid`, `result`,
+familles d'ingrédients `ANY_*`/`LOGS_OF`), liste des recettes `recipe_list` (`client/src/hud.rs`).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Grille 2×2 dans l'inventaire | fabriquer partout | `server/src/lib.rs:2592`, `client/src/hud.rs:52` | `identique` | — |
+| Grille 2×2 dans l'inventaire | fabriquer partout | cases 0, 1, 3, 4 de la grille en `Win::Inventory` (`server/src/lib.rs`), `client/src/hud.rs` | `identique` | — |
 | Grille 3×3 à l'établi | fabriquer tout | `Win::Table` | `identique` | — |
-| Recettes avec forme, n'importe où dans la grille, miroir | logique de fabrication | `match_grid` (`shared/src/craft.rs:189`) | `identique` | — |
-| Recettes sans forme (375 : teintures, livres, soupes…) | ingrédients en vrac | rien (les recettes à une case jouent ce rôle) | `différent` | type « sans forme » |
-| Ingrédients par groupe (« n'importe quelle planche ») | souplesse | un numéro précis par case | `absent` | groupes `#bois`, `#laine` |
-| Recettes spéciales (teinture d'armure, feux d'artifice, copie de livre et de carte, bannières, bouclier décoré, flèches à effet) | personnaliser | la réparation, la copie d'une bannière à motifs sur une bannière nue (`shared::nobori::duplicate`, D5h) et le bouclier paré d'une bannière (`shared::nobori::decorate`, D5i) ; pas les autres | `différent` | teinture « aizome » du cuir |
-| Maj + clic sur le résultat : fabriquer le plus possible | série | `server/src/lib.rs:2500-2523` | `identique` | — |
-| Livre de recettes : recettes débloquées par progrès, filtre « fabricable », clic qui **remplit la grille** | apprendre | liste de toutes les recettes, vertes si fabricables ; un clic fabrique directement depuis l'inventaire (`client/src/hud.rs:46`, `server/src/lib.rs:2589`) | `différent` | « Recueil de recettes » qui se remplit à la découverte |
-| Règle « fabrication limitée » (seulement les recettes connues) | progression | rien | `absent` | règle `fabrication_limitee` |
-| Nombre de recettes : 1 764 | richesse | environ 137 | `différent` | (contenu : voir la note sur le contenu) |
+| Recettes avec forme, n'importe où dans la grille, miroir | logique de fabrication | `match_grid` (`shared/src/craft.rs`) : cadrage sur les cases pleines, essai en miroir | `identique` | — |
+| Recettes sans forme (375 : teintures, livres, soupes…) | ingrédients en vrac | `Recipe.shapeless`, `add_any` et `add_variant`, comparées par `same_set` (`shared/src/craft.rs`) | `identique` | — |
+| Ingrédients par groupe (« n'importe quelle planche ») | souplesse | 16 familles (`ANY_PLANKS`, `ANY_LOG`, `ANY_WOOD_SLAB`, `ANY_STONE`, `LOGS_OF` + essence), mêlables, par `fits` | `identique` | — |
+| Recettes spéciales (teinture d'armure, feux d'artifice, copie de livre et de carte, bannières, bouclier décoré, flèches à effet) | personnaliser | `result` : réparation, copie de bannière (D5h), bouclier paré (D5i), copie du soshi (D8f), copie et agrandissement de l'ezu (D14b), jarre haniwa, hanabi, ya enduites, jūbako reteint ; pas de teinture d'armure de cuir | `différent` | teinture « aizome » du cuir |
+| Maj + clic sur le résultat : fabriquer le plus possible | série | `click` avec `shift` sur `SlotRef::CraftOut` (`server/src/lib.rs`) | `identique` | — |
+| Livre de recettes : recettes débloquées par progrès, filtre « fabricable », clic qui **remplit la grille** | apprendre | `recipe_list` (`client/src/hud.rs`) : toutes les recettes d'emblée, une variante par groupe, vertes si fabricables ; un clic fabrique directement depuis l'inventaire (`ClientMsg::Craft`) au lieu de remplir la grille | `différent` | « Recueil de recettes » qui se remplit à la découverte |
+| Règle « fabrication limitée » (seulement les recettes connues) | progression | règle `artisanat_limite` déclarée (`LIMITED_CRAFTING`, `shared/src/gamerules.rs`, C11) mais sans effet : nulle recette n'est « connue » | `absent` | faire jouer la règle avec le recueil |
+| Nombre de recettes : 1 764 | richesse | quelques centaines (295 appels dans `builtin`, dont beaucoup en boucle sur les essences, teintures et pierres) | `différent` | (contenu : voir la note sur le contenu) |
 
 ## 13. Fours et combustibles
 
 Sources Minecraft : `AbstractFurnaceBlockEntity` (200 ticks), recettes `smelting` (73), `blasting` (25), `smoking` (9),
 `campfire_cooking` (9), `data/minecraft/context_int_provider/cooking/*.json` (durées des combustibles, divisées par 2
-dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs:2606`), `smelt`/`fuel`/`COOK_TIME`
-(`shared/src/craft.rs:251-295`), irori (`server/src/farm.rs:228`).
+dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs`), `smelt`/`fuel`/`COOK_TIME`
+(`shared/src/craft.rs`), kamado, shichirin et tatara (`shared/src/ro.rs`, B1, D8b), irori (`tick_irori`, `server/src/farm.rs`).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Four : 10 s par objet | cuire, fondre | 8 s (`shared/src/craft.rs:295`) | `différent` | 10 s |
-| Combustibles courants : charbon/charbon de bois 80 s, seau de lave 1 000 s, bois et planches 15 s, bâton/pousse/bol 5 s, bambou 2,5 s | durée de chauffe | `fuel` (`shared/src/craft.rs:280-292`) | `identique` | — |
-| Autres combustibles : bloc de charbon 800 s, bâton de blaze 120 s, bateau 60 s, dalles en bois 7,5 s, laine 5 s, tapis 3,35 s, racines 15 s, bloc d'algues 200 s | variété | bloc de charbon 800 s, barque 60 s, bloc de nori 200 s, fourrure 5 s et mōsen 3,35 s (D5e) ; ni bâton de blaze, ni dalles, ni racines (`shared/src/craft.rs`, `fuel`) | `différent` | cristal de braise 120 s |
-| Seau de lave : rend un seau vide | — | `server/src/lib.rs:2627-2628` | `identique` | — |
+| Four : 10 s par objet | cuire, fondre | kamado, `COOK_TIME` 10 s (`shared/src/craft.rs`) (B1) | `identique` | — |
+| Combustibles courants : charbon/charbon de bois 80 s, seau de lave 1 000 s, bois et planches 15 s, bâton/pousse/bol 5 s, bambou 2,5 s | durée de chauffe | `fuel` (`shared/src/craft.rs`) : charbon 80, seau de lave 1 000, troncs et planches 15, bâton, bol et pousses 5, bambou 2,5 | `identique` | — |
+| Autres combustibles : bloc de charbon 800 s, bâton de blaze 120 s, bateau 60 s, dalles en bois 7,5 s, laine 5 s, tapis 3,35 s, racines 15 s, bloc d'algues 200 s | variété | `fuel` : bloc de charbon 800, barque 60, demi-planchers 7,5, fourrure 5, mōsen 3,35 (D5e), racines du hirugi 15, bloc de nori 200,05 ; pas d'équivalent du bâton de blaze | `différent` | un « bâton de braise » à 120 s |
+| Seau de lave : rend un seau vide | — | `tick_furnaces` (`server/src/lib.rs`) | `identique` | — |
 | Bois → charbon de bois | combustible renouvelable | tronc ou bois des dix essences, écorcé ou non (`#logs_that_burn`) → charbon de bois, 0,15 d'expérience (`smelt` de `shared/src/craft.rs`, D6b) | `identique` | — |
-| Recettes de cuisson : 73 | — | 15 (`shared/src/craft.rs:255-271`) | `différent` | (contenu) |
-| Fumoir : nourriture seulement, 2× plus vite, combustible brûlé 2× plus vite | cuisine rapide | gril shichirin (`server/src/lib.rs:2608-2612`) : même règle, donc 4 s au lieu de 5 s | `identique` | — (suit le four) |
-| Haut fourneau : minerais et objets en métal, 2× plus vite | métallurgie rapide | rien | `absent` | « Tatara » (four à sable de fer, va avec le satetsu) |
-| Feu de camp : 4 aliments, 30 s, sans combustible ; s'allume et s'éteint (eau, pelle), brûle (1 dégât), fumée signal | cuisine de camp | irori : 4 aliments, 30 s, sans combustible (`server/src/farm.rs:14`, `:103-108`) ; ni extinction, ni brûlure, ni fumée | `différent` | braises qui brûlent, s'éteignent à l'eau |
+| Recettes de cuisson : 73 | — | 38 règles dans `smelt` (`shared/src/craft.rs`), dont certaines par famille (16 carreaux d'Arita, pépites des objets de métal, troncs, maçonnerie de `ishi::smelt`) | `différent` | (contenu) |
+| Fumoir : nourriture seulement, 2× plus vite, combustible brûlé 2× plus vite | cuisine rapide | gril shichirin : cuisine seulement, `ro::speed` 2 (5 s, combustible brûlé d'autant) | `identique` | — |
+| Haut fourneau : minerais et objets en métal, 2× plus vite | métallurgie rapide | tatara (`ro::blasts`, `ro::speed` 2) : minerais, métaux bruts, objets de fer, d'or et d'akagane (D8b) | `identique` | « Tatara » |
+| Feu de camp : 4 aliments, 30 s, sans combustible ; s'allume et s'éteint (eau, pelle), brûle (1 dégât), fumée signal | cuisine de camp | irori : 4 aliments, 30 s, sans combustible (`tick_irori`, `IRORI_TIME`) ; allumé seulement pendant la cuisson ; à 5 blocs sous une ruche il l'enfume (`smoked`, `server/src/mobs/abeilles.rs`) ; ni extinction, ni brûlure, ni fumée signal | `différent` | braises qui brûlent, s'éteignent à l'eau |
 | Feu de camp des âmes | lumière bleue | rien | `absent` | irori à « onibi » bleu |
-| Barre de flamme et flèche de progression | lire la cuisson | `progress` (`shared/src/proto.rs:228-229`) | `identique` | — |
+| Barre de flamme et flèche de progression | lire la cuisson | `ServerMsg::Container.progress` (flamme, cuisson) (`shared/src/proto.rs`) | `identique` | — |
 
 ## 14. Postes de travail
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Tailleur de pierre (351 recettes, un bloc → une variante, sans perte) | tailler la pierre | ishikiri-dai (D8c, `shared::ishikiri`) : toutes les familles de pierre de la maçonnerie et l'akagane ouvragé, sans perte | `identique` (pour les pierres qui existent) | ishikiri-dai |
-| Table de forge : amélioration netherite (gabarit + lingot), **garde enchantements et usure** | dernier palier | tamahagane posé sur l'objet de diamant à l'établi (`shared/src/craft.rs:79-81`, `:122-124`) : l'objet sort neuf et **sans enchantement** (`shared/src/items.rs:23-24`) | `différent` | « Kajiba » (forge) qui garde tout |
-| Gabarit d'amélioration (trouvé, copié avec 7 diamants) | rareté du palier | rien | `absent` | « Kata » (gabarit) des Abîmes |
-| Garnitures d'armure (18 motifs × 10 matières) | personnaliser l'armure | rien | `absent` | « Kamon » gravés |
+| Tailleur de pierre (351 recettes, un bloc → une variante, sans perte) | tailler la pierre | ishikiri-dai (`shared/src/ishikiri.rs`, D8c) : une case, toutes les coupes sans perte de chaque famille de pierre de la maçonnerie et de celles qui en descendent, akagane ouvragé ; choix gardé, Maj-clic qui taille tout (pour les pierres qui existent) | `identique` | ishikiri-dai |
+| Table de forge : amélioration netherite (gabarit + lingot), **garde enchantements et usure** | dernier palier | kajiba (`shared/src/kajiba.rs`, `upgrade`, `result`, D8d) : gabarit + pièce de diamant + lingot de tamahagane ; la pièce garde enchantements, parure et usure ; l'établi ne forge plus le tamahagane | `identique` | « Kajiba » |
+| Gabarit d'amélioration (trouvé, copié avec 7 diamants) | rareté du palier | gabarit du tamahagane `TAMA_GABARIT` : coffres des forteresses de Yomi, recopié avec 7 diamants et de la roche de Yomi (D8d) | `identique` | — |
+| Garnitures d'armure (18 motifs × 11 matières) | personnaliser l'armure | garnitures maki-e (`shared/src/makie.rs`, `makie::smith` à la kajiba) : 18 motifs (`PATTERNS`), 11 matières de 26.3 (`MATERIALS`), gabarits recopiés avec 7 diamants, trouvés dans les coffres | `identique` | « Maki-e » |
 | Métier à tisser (bannières, motifs) | blasons | métier hataori `LOOM` (D5h, `server/src/banniere.rs`, `shared/src/nobori.rs`) : bannière, teinture, pochoir facultatif ; 32 motifs libres et 10 à pochoir ; six motifs au plus ; une bannière et une teinture par tissage, le pochoir reste | `identique` | — |
 | Table de cartographie (agrandir, copier, verrouiller une carte) | cartes | ezu-dai : agrandir, copier, figer — `shared/src/ezu.rs` (`table`), `server/src/lib.rs` (D14c) | `identique` | « Ezu-dai » |
-| Table d'archerie (sans interface : poste du flécheur) | poste de métier | rien | `absent` | « Établi du yumishi » |
-| Pupitre (lire un livre à plusieurs, poste du bibliothécaire) | poste de métier | rien | `absent` | « Kendai » (lutrin) |
+| Table d'archerie (sans interface : poste du flécheur) | poste de métier | table du yumi-shi `YUMISHI` (sans fenêtre, D8e), dans les maisons des villages (`shared/src/structures.rs`) | `identique` | « Yumishi » |
+| Pupitre (lire un livre à plusieurs, poste du bibliothécaire) | poste de métier | kendai (`shared/src/kendai.rs`, `server/src/kendai.rs`, D8g) : livre posé, lu par tous, page gardée, balance sur la page | `identique` | « Kendai » |
 
 ## 15. Cartes, boussoles, horloges
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Carte (5 échelles, s'agrandit, marqueurs de bannière, cadre) | s'orienter | ezu vierge et dessiné, 5 échelles, copie, agrandissement, marques des porteurs et des bannières — `shared/src/ezu.rs`, `server/src/ezu.rs` (D14b, D14c) | `partiel` : le cadre viendra avec la décoration (D16) | « Ezu » (carte peinte) |
-| Cartes d'exploration (vendues par le cartographe) | chasse au trésor | rien | `absent` | « Ezu du trésor » |
-| Boussole (vers le point du monde) | retrouver le départ | rien | `absent` | « Hōi-ban » (cadran des directions) |
-| Magnétite (la boussole pointe vers elle) | balise personnelle | rien | `absent` | « Jiseki » |
-| Boussole de récupération (lieu de la dernière mort) | retrouver ses affaires | rien | `absent` | « Hōi-ban des âmes » |
-| Horloge (heure du jour, utile sous terre) | savoir l'heure | rien (le cadran solaire est un capteur de lumière, `shared/src/blocks.rs:72`) | `absent` | « Wadokei » (horloge japonaise) |
-| Longue-vue | voir loin | rien | `absent` | « Tōmegane » |
-| Barre de repérage des joueurs et points de passage (`/waypoint`) | trouver ses amis | rien | `absent` | lanternes de couleur dans la barre |
-| Coordonnées (F3) | se repérer | `F3` (`docs/jouer.md:31`) | `identique` | — |
+| Carte (5 échelles, s'agrandit, marqueurs de bannière, cadre) | s'orienter | ezu vierge et dessiné, 5 échelles, copie, agrandissement, marques des porteurs et des bannières — `shared/src/ezu.rs`, `server/src/ezu.rs` (D14b, D14c) ; la tokonoma (le cadre, D16d) ne garde que le numéro d'objet (`set_art` dans `server/src/tokonoma.rs`) : l'ezu exposé ne montre pas son dessin, sans marque verte de cadre | `différent` | ezu peint dans la tokonoma |
+| Cartes d'exploration (vendues par le cartographe) | chasse au trésor | carte au trésor des épaves seulement (`ezu::TREASURE`, `draw_treasure_maps` dans `server/src/ezu.rs`) vers le coffre des wako ; l'ezushi ne vend aucune carte d'exploration (`shared/src/trade.rs`) | `différent` | ezu des sanctuaires et des manoirs chez l'ezushi |
+| Boussole (vers le point du monde) | retrouver le départ | hōi-ban (`shared/src/hoiban.rs`, `server/src/hoiban.rs`, D14a) : point d'apparition, à la surface seulement, folle ailleurs | `identique` | « Hōi-ban » |
+| Magnétite (la boussole pointe vers elle) | balise personnelle | jishaku-ishi `hoiban::JISHAKU` : le hōi-ban s'y aimante (un seul d'une pile), affolé si la pierre disparaît (D14a) | `identique` | « Jishaku-ishi » |
+| Boussole de récupération (lieu de la dernière mort) | retrouver ses affaires | boussole des âmes : lieu de la dernière mort, dans le monde de la mort, sauvegardé (D14a) | `identique` | « Hōi-ban des âmes » |
+| Horloge (heure du jour, utile sous terre) | savoir l'heure | wadokei : une aiguille, midi en haut, à la surface seulement, folle ailleurs (D14a) | `identique` | « Wadokei » |
+| Longue-vue | voir loin | tōmegane `TOMEGANE` : ×10, voile noir, regard ×0,125, pas à 20 % (D14a) | `identique` | « Tōmegane » |
+| Barre de repérage des joueurs et points de passage (`/waypoint`) | trouver ses amis | rien ; seule la règle `barre_de_reperage` est déclarée (`LOCATOR_BAR`, `shared/src/gamerules.rs`), sans effet | `absent` | lanternes de couleur dans la barre |
+| Coordonnées (F3) | se repérer | touche `informations` `F3` (`client/src/controls.rs`) | `identique` | — |
 
 ## 16. Progrès et statistiques
 
@@ -543,110 +568,112 @@ End 8, élevage 30 ; 1 740 déblocages de recettes), `advancements/triggers/Crit
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Progrès : arbre en 5 onglets, objectifs et défis | guider le joueur | emaki des exploits (F5b, `shared/src/emaki.rs`, `shared/src/emaki/list.rs`, `server/src/emaki.rs`) : 120 exploits aux clés de Minecraft en 5 rouleaux (histoire 16, Yomi 22, Takamagahara 9, aventure 45, élevage 28), ouvrage / but / épreuve, critères « un de » et « tous » (créatures, nourritures, contrées, effets, robes, maki-e) ; `emaki/<compte>.json` | `identique` | « Emaki des exploits » ; manquent les 5 qui portent sur ce que le jeu n'a pas (obsidienne pleureuse, ancre, lumières de grenouille, ghast séché) ; 11 attendent encore leur déclencheur (tōmegane ×3, kesaran ×2, foudre ×2, kazedama ×2, karakuri, haniwa de tessons, mimi-goke, osanshōuo) |
-| Récompenses de progrès (XP, recettes, butin) | motiver | l'expérience des épreuves (50 à 1 000) | `différent` | le butin et les recettes ne sont pas donnés |
-| Annonce des progrès dans le chat | partage | « X a accompli l'exploit [..] », « a atteint le but », « a relevé l'épreuve » ; rouleau qui glisse et son de koto | `identique` | — |
-| Déblocage des recettes par progrès | apprendre | rien | `absent` | voir § 12 |
+| Progrès : arbre en 5 onglets, objectifs et défis | guider le joueur | emaki des exploits (F5b, `shared/src/emaki.rs`, `shared/src/emaki/list.rs`, `server/src/emaki.rs`) : 120 exploits aux clés de Minecraft en 5 rouleaux (histoire 16, Yomi 22, Takamagahara 9, aventure 45, élevage 28), ouvrage / but / épreuve, critères « un de » et « tous » (créatures, nourritures, contrées, effets, robes, maki-e) ; `emaki/<compte>.json` | `identique` | « Emaki des exploits » ; manquent les 5 qui portent sur ce que le jeu n'a pas (obsidienne pleureuse, ancre, lumières de grenouille, ghast séché) ; tous les autres ont leur déclencheur, dont les derniers branchés le 5 décembre : tōmegane (mejiro, ōkubi, Ryūjin), kesaran (objet rapporté, kagami-mochi au taiko), foudre (hiraishin sans feu, villageois au yari), kazedama (envol de 7 blocs, rafale renvoyée), artisan qui fait un artisan, haniwa de quatre tessons, pas accroupi près d'un mimi-goke ou de Kuraoni, victoire avec l'ōsanshōuo |
+| Récompenses de progrès (XP, recettes, butin) | motiver | `Exploit.xp` (`shared/src/emaki.rs`), donnée par `server/src/emaki.rs` : l'expérience des 23 épreuves (50 à 1 000), comme les `rewards` des progrès visibles de Minecraft, qui ne donnent ni butin ni recette (F5b) | `identique` | — |
+| Annonce des progrès dans le chat | partage | « X a accompli l'exploit [..] », « a atteint le but », « a relevé l'épreuve », selon la règle `messages_de_progres` ; rouleau qui glisse et son de koto (`server/src/emaki.rs`, F5b) | `identique` | — |
+| Déblocage des recettes par progrès | apprendre | rien : toutes les recettes sont connues d'emblée (`recipe_list`, `client/src/hud.rs`) | `absent` | voir § 12 |
 | Statistiques (distances, blocs minés, objets fabriqués, créatures tuées, morts, temps de jeu…) | mémoire du joueur | carnet du pèlerin (F5a, `shared/src/kiroku.rs`, `server/src/kiroku.rs`) : 50 compteurs généraux (temps, 15 façons d'avancer en cm, sauts, coups donnés, reçus et parés, morts, coffres, 10 ateliers, échanges, nuits, pêche, élevage, taiko, rekōdo, bonshō), 6 colonnes par objet, tuées et « nous ont tués » par créature ; `kiroku/<compte>.json` ; écran à 3 onglets depuis la pause | `identique` | « Carnet du pèlerin » |
-| Statistique « temps depuis le repos » (fantômes) | nuits blanches | `Client.rest`, sauvegardé (D10k) | `identique` | voir § 5 |
+| Statistique « temps depuis le repos » (fantômes) | nuits blanches | `Client.rest` (`server/src/lib.rs`), remis à zéro au sommeil (`server/src/sommeil.rs`), sauvegardé (D10k) | `identique` | voir § 5 |
 
 ## 17. Modes de jeu
 
-Sources Minecraft : `world/level/GameType.java`, `Abilities`. Epicube : `shared/src/rules.rs:8-49`, `docs/jouer.md:140-150`.
+Sources Minecraft : `world/level/GameType.java`, `Abilities`. Epicube : `shared/src/rules.rs` (modes, `builds`, `touches`, `invulnerable`, `flies`, `Rules`), `set_mode` (`server/src/lib.rs`).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Survie | jeu normal | `SURVIVAL` | `identique` | — |
-| Créatif : tout à volonté, casse instantanée, vol, invulnérable, **rien ne se consomme** | construire | `CREATIVE` ; nourriture, seaux et graines se consomment encore (`docs/jouer.md:226`) | `différent` | rien ne se consomme |
-| Aventure : casse/pose seulement avec les outils autorisés (`can_break`, `can_place_on`) | cartes d'aventure | `ADVENTURE` : rien ne se casse ni ne se pose (`shared/src/rules.rs:32-34`) | `différent` | outils « autorisés » par les modes |
-| Spectateur : traverse, invisible, voit par les yeux d'une créature, regarde les coffres | observer | `SPECTATOR` ; pas de vue « dans » une créature | `différent` | « Yūrei » qui possède une créature |
-| Extrême : Difficile verrouillé, une vie, cœurs spéciaux | défi | `hardcore` (`shared/src/rules.rs:79`, `:100-104`) | `identique` | — |
-| Mode par défaut des nouveaux joueurs | serveur | `Rules.mode` (`shared/src/rules.rs:76`) | `identique` | — |
-| Changement rapide de mode (F3 + F4) | confort | `F4` (`docs/jouer.md:32`) | `identique` | — |
-| « Autoriser la triche » | commandes | `cheats` (`shared/src/rules.rs:81`) | `identique` | — |
+| Créatif : tout à volonté, casse instantanée, vol, invulnérable, **rien ne se consomme** | construire | `CREATIVE` : repas, blocs posés, fioles ne se consomment pas (B2) ; mais l'engrais, ce qu'on verse au composteur et ce qu'on pose sur l'irori partent encore (`consume_held`, `server/src/farm.rs`, sans test du mode) | `différent` | rien ne se consomme |
+| Aventure : casse/pose seulement avec les outils autorisés (`can_break`, `can_place_on`) | cartes d'aventure | `ADVENTURE` : rien ne se casse ni ne se pose (`builds`, `shared/src/rules.rs`) ; pas de `can_break` / `can_place_on` | `différent` | outils « autorisés » par les modes |
+| Spectateur : traverse, invisible, voit par les yeux d'une créature, regarde les coffres | observer | `SPECTATOR` : vol à travers les murs, invisible aux autres, rien ne touche au monde (`touches`) ; ni vue « dans » une créature, ni regard dans les coffres | `différent` | « Yūrei » qui possède une créature |
+| Extrême : Difficile verrouillé, une vie, cœurs spéciaux | défi | `Rules.hardcore` (`shared/src/rules.rs`) : difficulté forcée à Difficile par `checked`, spectateur après la mort (`server/src/lib.rs`) | `identique` | — |
+| Mode par défaut des nouveaux joueurs | serveur | `Rules.mode` (`shared/src/rules.rs`) | `identique` | — |
+| Changement rapide de mode (F3 + F4) | confort | touche `mode` `F4` (`client/src/controls.rs`) | `identique` | — |
+| « Autoriser la triche » | commandes | `Rules.cheats` (`shared/src/rules.rs`) | `identique` | — |
 
 ## 18. Difficultés
 
 Sources Minecraft : `Player.java:688-698`, `FoodData.java`, `DifficultyInstance` (difficulté régionale), créatures.
-Epicube : `shared/src/rules.rs:17-70`.
+Epicube : `shared/src/rules.rs` (`scale_damage`, `starve_floor`), `local_difficulty` (`server/src/meteo.rs`), créatures (D10).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Paisible / Facile / Normal / Difficile | niveau de défi | `shared/src/rules.rs:18-21` | `identique` | — |
-| Dégâts des créatures : 0 / min(d/2+1, d) / d / ×1,5 | danger | `scale_damage` (`shared/src/rules.rs:53-60`) | `identique` | — (appliqué aussi au JcJ, § 6) |
-| Paisible : aucun monstre (les présents disparaissent) | calme | pas d'apparition de monstres (`server/src/mobs.rs:130`) | `identique` | — |
-| Verrouiller la difficulté | engagement | seulement en extrême | `différent` | bouton « sceller » |
-| Difficulté régionale (temps passé dans la zone, phase de lune) : équipement et enchantements des monstres | danger qui monte | rien | `absent` | « Kegare » (souillure) qui s'accumule là où l'on vit |
-| Effets propres au Difficile (zombies qui cassent les portes, renforts, araignées à effets, durées d'effets plus longues) | défi | rien (seul Paisible change les créatures) | `absent` | oni qui enfoncent les shōji |
+| Paisible / Facile / Normal / Difficile | niveau de défi | `PEACEFUL`, `EASY`, `NORMAL`, `HARD` (`shared/src/rules.rs`) ; faim qui tue jusqu'à 10 / 1 / 0 PV (`starve_floor`) | `identique` | — |
+| Dégâts des créatures : 0 / min(d/2+1, d) / d / ×1,5 | danger | `scale_damage` (`shared/src/rules.rs`), appliqué aux coups et tirs des créatures seulement (B1) | `identique` | — |
+| Paisible : aucun monstre (les présents disparaissent) | calme | aucune naissance de créature hostile (`spawn_skin`, `server/src/mobs.rs`), les monstres présents disparaissent | `identique` | — |
+| Verrouiller la difficulté | engagement | seulement en extrême (`Rules.checked`) ; aucun verrou de difficulté | `différent` | bouton « sceller » |
+| Difficulté régionale (temps passé dans la zone, phase de lune) : équipement et enchantements des monstres | danger qui monte | `local_difficulty` (`server/src/meteo.rs`) : difficulté × (0,75 + âge du monde + lune), moitié en facile ; règle l'équipement, les enchantements et le ramassage des monstres (D10a), les renforts ; sans le temps passé dans le chunk | `différent` | « Kegare » : compter le temps passé dans le chunk |
+| Effets propres au Difficile (zombies qui cassent les portes, renforts, araignées à effets, durées d'effets plus longues) | défi | oni qui enfoncent les portes et renforts en difficile (D10b, D10c), poison du jorōgumo 15 s (D10g), tsukimono à coup sûr (D10l), raids à 7 vagues ; pas d'araignées nées avec un effet (`SpiderEffectsGroupData`) | `différent` | araignées nées avec un effet |
 
 ## 19. Règles de jeu (les 59 règles de 26.3)
 
-Source : `world/level/gamerules/GameRules.java:24-92`. Epicube n'a pas de commande `/gamerule` : trois règles se règlent
-par script de mode (`rules.set`, `server/src/mods.rs:534`, `:1468-1474`) et quatre réglages de monde vivent dans
-`regles.txt` (`shared/src/rules.rs:109-128`). Ici `différent` = comportement par défaut présent mais non réglable. La
-proposition est le nom français de la règle.
+Source : `world/level/gamerules/GameRules.java:24-92`. Epicube a la commande `/regle` (`/gamerule`, `cmd_rule` dans
+`server/src/commandes.rs`) et la table `DEFS` (`shared/src/gamerules.rs`) : les 59 règles de 26.3 avec leur nom français,
+leur nom anglais (et l'ancien nom en chameau) et leur valeur d'origine, plus `spawn_chunk_radius` (retirée de 26.3, sans
+effet) ; elles se gardent dans `regles_du_jeu.txt` (C11). On les lit sans triche, on ne les change qu'avec la triche. Les
+scripts de mode gardent `rules.set("pvp"|"regen"|"mobs")` (`server/src/mods.rs`). Ici `différent` = la règle se règle mais
+n'agit pas (ou seulement en partie). La proposition est le nom français de la règle.
 
 | Élément Minecraft (défaut) | Rôle de jeu | Équivalent Epicube | État | Proposition |
 |---|---|---|---|---|
-| `advance_time` (oui) | le temps passe | toujours (`server/src/lib.rs:2864`) | `différent` | `cycle_du_jour` |
-| `advance_weather` (oui) | la météo change | pas de météo | `absent` | `cycle_meteo` |
-| `allow_entering_nether_using_portals` (oui) | autoriser le Nether | portails toujours actifs | `différent` | `portails_abime` |
-| `block_drops` (oui) | blocs lâchent leur objet | toujours | `différent` | `butin_blocs` |
-| `block_explosion_drop_decay` (oui) | explosions détruisent une part du butin | à vérifier | `absent` | `perte_explosion_blocs` |
-| `command_blocks_work` (oui) | blocs de commande | pas de bloc de commande | `absent` | `blocs_commande` |
-| `command_block_output` (oui) | messages des blocs de commande | — | `absent` | `sortie_blocs_commande` |
-| `drowning_damage` (oui) | noyade | toujours | `différent` | `degats_noyade` |
-| `elytra_movement_check` (oui) | anti-triche en vol | pas de contrôle | `absent` | `controle_vol` |
-| `ender_pearls_vanish_on_death` (oui) | perles lancées disparaissent | pas de perle lancée | `absent` | `perles_perdues_a_la_mort` |
-| `entity_drops` (oui) | butin des entités non vivantes | toujours | `différent` | `butin_entites` |
-| `fall_damage` (oui) | dégâts de chute | toujours | `différent` | `degats_chute` |
-| `fire_damage` (oui) | dégâts du feu | pas de feu | `absent` | `degats_feu` |
-| `fire_spread_radius_around_player` (128) | portée de propagation du feu | pas de propagation | `absent` | `rayon_feu` |
-| `forgive_dead_players` (oui) | créatures neutres pardonnent | — | `absent` | `pardon_des_morts` |
-| `freeze_damage` (oui) | gel | pas de gel | `absent` | `degats_gel` |
-| `global_sound_events` (oui) | sons de boss entendus partout | à vérifier | `absent` | `sons_globaux` |
-| `immediate_respawn` (non) | sauter l'écran de mort | écran toujours | `différent` | `reapparition_immediate` |
-| `keep_inventory` (non) | garder ses objets | jamais | `différent` | `garder_inventaire` |
-| `lava_source_conversion` (non) | lave infinie | non (comme le défaut) | `différent` | `lave_infinie` |
-| `limited_crafting` (non) | seulement les recettes connues | — | `absent` | `fabrication_limitee` |
-| `locator_bar` (oui) | barre de repérage | pas de barre | `absent` | `barre_reperage` |
-| `log_admin_commands` (oui) | journaliser les commandes | à vérifier | `absent` | `journal_commandes` |
-| `max_block_modifications` (32 768) | limite de `/fill`, `/clone` | pas de commande | `absent` | `max_blocs_modifies` |
-| `max_command_forks` (65 536) | limite de `/execute` | pas de commande | `absent` | `max_branches` |
-| `max_command_sequence_length` (65 536) | limite des fonctions | pas de fonction | `absent` | `max_sequence` |
-| `max_entity_cramming` (24) | étouffement par entassement | pas d'entassement | `absent` | `max_entassement` |
-| `max_minecart_speed` (8, expérimental) | vitesse des chariots | vitesse fixe (`server/src/rails.rs`) | `différent` | `vitesse_daihachi` |
-| `max_snow_accumulation_height` (1) | neige qui s'empile | pas de météo | `absent` | `hauteur_neige` |
-| `mob_drops` (oui) | butin des créatures | toujours | `différent` | `butin_creatures` |
-| `mob_explosion_drop_decay` (oui) | butin des explosions de créatures | à vérifier | `absent` | `perte_explosion_creatures` |
-| `mob_griefing` (oui) | créatures modifient le monde | à vérifier | `absent` | `degats_creatures_monde` |
-| `natural_health_regeneration` (oui) | vie qui remonte | `regen` par script de mode (`server/src/mods.rs:1472`) | `identique` | — |
-| `player_movement_check` (oui) | anti-triche du mouvement | presque rien (note 04 § 5) | `absent` | `controle_mouvement` |
-| `players_nether_portal_creative_delay` (0) | délai du portail en créatif | portail au clic | `différent` | `delai_portail_creatif` |
-| `players_nether_portal_default_delay` (80 ticks) | délai du portail | portail au clic | `différent` | `delai_portail` |
-| `players_sleeping_percentage` (100) | dormeurs nécessaires | un seul suffit | `différent` | `pourcentage_sommeil` |
-| `projectiles_can_break_blocks` (oui) | projectiles cassent (pots, citrouilles) | non | `absent` | `projectiles_cassent` |
-| `pvp` (oui) | combat entre joueurs | `pvp` par script (`server/src/mods.rs:1471`) | `identique` | — |
-| `raids` (oui) | raids | `shared::gamerules::RAIDS` (`raid_omen_ends`) | `identique` | `raids` |
-| `random_tick_speed` (3) | vitesse de pousse | cycle fixe (`server/src/lib.rs:385`) | `différent` | `vitesse_pousse` |
-| `reduced_debug_info` (non) | cacher F3 | toujours complet | `différent` | `infos_reduites` |
-| `respawn_radius` (10) | dispersion à l'apparition | 0 | `différent` | `rayon_apparition` |
-| `send_command_feedback` (oui) | retour des commandes | toujours | `différent` | `retour_commandes` |
-| `show_advancement_messages` (oui) | annonces de progrès | `messages_de_progres` annonce les exploits (F5b) | `identique` | — |
-| `show_death_messages` (oui) | messages de mort | toujours (`server/src/lib.rs:2810`) | `différent` | `messages_mort` |
-| `spawner_blocks_work` (oui) | générateurs actifs | toujours | `différent` | `generateurs_actifs` |
-| `spawn_mobs` (oui) | apparition des créatures | règle « mobs » par script (`server/src/mods.rs:1473`) | `identique` | — |
-| `spawn_monsters` (oui) | apparition des monstres seuls | confondue avec la précédente | `différent` | `apparition_monstres` |
-| `spawn_patrols` (oui) | patrouilles de pillards | `apparition_des_patrouilles` : les bandes de nobushi (D11h) | identique | `apparition_des_patrouilles` |
-| `spawn_phantoms` (oui) | fantômes | `apparition_des_fantomes` : le makura-gaeshi (D10k) | `identique` | `ittan_momen` |
-| `spawn_wandering_traders` (oui) | marchand ambulant | `apparition_des_marchands` : le gyōshōnin vient (D11g) | identique | `apparition_des_marchands` |
-| `spawn_wardens` (oui) | gardien des profondeurs | la règle coupe l'appel de Kuraoni par le sakebi-goke (D13j) | `fait` | `gardien_profondeurs` |
-| `spectators_generate_chunks` (oui) | spectateurs chargent le monde | à vérifier | `absent` | `spectateurs_generent` |
-| `spread_vines` (oui) | lianes qui poussent | la liane tsuta s'étend au tick aléatoire tant que la règle est vraie (`server/src/croissance.rs`, D6f) | `identique` | `pousse_lianes` |
-| `tnt_explodes` (oui) | TNT active | explosif toujours actif | `différent` | `explosifs_actifs` |
-| `tnt_explosion_drop_decay` (non) | butin des explosions de TNT | à vérifier | `absent` | `perte_explosion_explosifs` |
-| `universal_anger` (non) | colère contre tous | — | `absent` | `colere_universelle` |
-| `water_source_conversion` (oui) | eau infinie | oui (`server/src/lib.rs:3579`) | `différent` | `eau_infinie` |
+| `advance_time` (oui) | le temps passe | `cycle_du_jour` arrête le soleil dans `tick` (`server/src/lib.rs`) (C11) | `identique` | — |
+| `advance_weather` (oui) | la météo change | `cycle_meteo` dans `rules_weather_cycle` (`server/src/meteo.rs`) (C5, C11) | `identique` | — |
+| `allow_entering_nether_using_portals` (oui) | autoriser le Nether | `entree_dans_yomi` ferme les torii vers Yomi (`travel`, `server/src/lib.rs`) (C11) | `identique` | — |
+| `block_drops` (oui) | blocs lâchent leur objet | `butin_des_blocs` : casse (`server/src/lib.rs`), cultures (`croissance.rs`), jubako, kaimen, kagami (C11) | `identique` | — |
+| `block_explosion_drop_decay` (oui) | explosions détruisent une part du butin | `perte_explosion_blocs` selon le genre de l'explosion (`self.blast`, `server/src/mobs.rs`) (C4, C11) | `identique` | — |
+| `command_blocks_work` (oui) | blocs de commande | `blocs_de_commande_actifs` : réglable mais sans effet, pas de bloc de commande | `différent` | `blocs_commande` |
+| `command_block_output` (oui) | messages des blocs de commande | `sortie_blocs_de_commande` : réglable mais sans effet | `différent` | `sortie_blocs_commande` |
+| `drowning_damage` (oui) | noyade | `degats_de_noyade` dans la blessure du joueur (`server/src/blessure.rs`) (A3, C11) | `identique` | — |
+| `elytra_movement_check` (oui) | anti-triche en vol | `controle_du_vol_plane` : réglable mais sans effet ; la garde (`server/src/garde.rs`) traite le vol de la hagoromo sous `controle_des_deplacements` | `différent` | brancher sur la garde du vol plané |
+| `ender_pearls_vanish_on_death` (oui) | perles lancées disparaissent | `perles_perdues_a_la_mort` : réglable mais sans effet (les perles d'esprit se lancent, `server/src/combat.rs`) | `différent` | `perles_perdues_a_la_mort` |
+| `entity_drops` (oui) | butin des entités non vivantes | `butin_des_entites` : fune, chariots, kakejiku, tokonoma, laisse (`server/src/bateau.rs`, `mobs/laisse.rs`…) (C11) | `identique` | — |
+| `fall_damage` (oui) | dégâts de chute | `degats_de_chute` (chute et stalagmite, `server/src/blessure.rs`) (C11) | `identique` | — |
+| `fire_damage` (oui) | dégâts du feu | `degats_du_feu` (feu, lave, sol brûlant, `server/src/blessure.rs`) (C3, C11) | `identique` | — |
+| `fire_spread_radius_around_player` (128) | portée de propagation du feu | `rayon_du_feu` (128, −1 partout) dans `server/src/feu.rs` (C3, C11) | `identique` | — |
+| `forgive_dead_players` (oui) | créatures neutres pardonnent | `pardon_des_morts` : n'agit que sur le gaki (`gaki_step`, `server/src/mobs/gaki.rs`) ; mitsubachi, higuma et autres neutres l'ignorent | `différent` | l'étendre à tous les neutres |
+| `freeze_damage` (oui) | gel | `degats_du_gel` (`server/src/blessure.rs`) (C11) | `identique` | — |
+| `global_sound_events` (oui) | sons de boss entendus partout | `sons_pour_tous` : réglable mais sans effet (le cri de l'orochi s'entend toujours de partout) | `différent` | `sons_globaux` |
+| `immediate_respawn` (non) | sauter l'écran de mort | `reapparition_immediate` à la mort (`server/src/lib.rs`) (C10, C11) | `identique` | — |
+| `keep_inventory` (non) | garder ses objets | `garder_inventaire` : objets et expérience gardés (`server/src/lib.rs`) (C11) | `identique` | — |
+| `lava_source_conversion` (non) | lave infinie | `sources_de_lave` (`server/src/sim.rs`) (C11) | `identique` | — |
+| `limited_crafting` (non) | seulement les recettes connues | `artisanat_limite` : réglable mais sans effet, pas de recettes à débloquer | `différent` | `fabrication_limitee` |
+| `locator_bar` (oui) | barre de repérage | `barre_de_reperage` : réglable mais sans effet, pas de barre | `différent` | `barre_reperage` |
+| `log_admin_commands` (oui) | journaliser les commandes | `journal_des_commandes` : réglable mais sans effet, les commandes ne sont pas journalisées | `différent` | `journal_commandes` |
+| `max_block_modifications` (32 768) | limite de `/fill`, `/clone` | `blocs_par_commande` borne `/remplir` et `/cloner` (`cmd_fill`, `cmd_clone`, `server/src/commandes.rs`) (C11) | `identique` | — |
+| `max_command_forks` (65 536) | limite de `/execute` | `embranchements_max` : réglable mais sans effet, pas de `/execute` | `différent` | `max_branches` |
+| `max_command_sequence_length` (65 536) | limite des fonctions | `longueur_max_commandes` : réglable mais sans effet, pas de fonction | `différent` | `max_sequence` |
+| `max_entity_cramming` (24) | étouffement par entassement | `entassement_max` : réglable mais sans effet, pas d'étouffement par entassement | `différent` | `max_entassement` |
+| `max_minecart_speed` (8, expérimental) | vitesse des chariots | `vitesse_max_chariot` : réglable mais sans effet, `TOP_SPEED` 8 fixe (`server/src/rails.rs`) | `différent` | `vitesse_daihachi` |
+| `max_snow_accumulation_height` (1) | neige qui s'empile | `hauteur_max_neige` dans la neige qui tombe (`server/src/chaudron.rs`) (C5) | `identique` | — |
+| `mob_drops` (oui) | butin des créatures | `butin_des_creatures` (`server/src/mobs.rs`, ryujin, tsukimono) (C11) | `identique` | — |
+| `mob_explosion_drop_decay` (oui) | butin des explosions de créatures | `perte_explosion_creatures` (`server/src/mobs.rs`) (C4, C11) | `identique` | — |
+| `mob_griefing` (oui) | créatures modifient le monde | `degats_des_creatures` : explosions, ramassage des villageois (`server/src/nouka.rs`), yuki-daruma, ushi-oni… (C11, D11) | `identique` | — |
+| `natural_health_regeneration` (oui) | vie qui remonte | `regeneration_naturelle` (`server/src/lib.rs`), et `regen` des scripts de mode (C11) | `identique` | — |
+| `player_movement_check` (oui) | anti-triche du mouvement | `controle_des_deplacements` coupe la garde (`garde`, `server/src/garde.rs`) (C11) | `identique` | — |
+| `players_nether_portal_creative_delay` (0) | délai du portail en créatif | `delai_torii_creatif` (`server/src/realms.rs`) (C11) | `identique` | — |
+| `players_nether_portal_default_delay` (80 ticks) | délai du portail | `delai_torii` 80 ticks (`server/src/realms.rs`) (C11) | `identique` | — |
+| `players_sleeping_percentage` (100) | dormeurs nécessaires | `pourcentage_dormeurs`, au moins un (`server/src/sommeil.rs`) (C10) | `identique` | — |
+| `projectiles_can_break_blocks` (oui) | projectiles cassent (pots, citrouilles) | `projectiles_casseurs` : réglable mais sans effet ; la flèche brise toujours la jarre haniwa et le bouton de glycine (`server/src/mobs.rs`) | `différent` | `projectiles_cassent` |
+| `pvp` (oui) | combat entre joueurs | `combat_entre_joueurs` et `pvp` des scripts (`server/src/lib.rs`, `mobs/hoko.rs`, `mobs/compagnons.rs`) (C11) | `identique` | — |
+| `raids` (oui) | raids | `raids` empêche le raid dans `raid_omen_ends` (`server/src/mobs/raid.rs`) (D11k), mais n'arrête pas un raid en cours | `différent` | arrêter les raids en cours (Raids.tick) |
+| `random_tick_speed` (3) | vitesse de pousse | `vitesse_des_ticks_au_hasard`, blocs par section et par tick (`server/src/sim.rs`) (C11) | `identique` | — |
+| `reduced_debug_info` (non) | cacher F3 | `informations_reduites` : réglable mais sans effet, F3 toujours complet | `différent` | `infos_reduites` |
+| `respawn_radius` (10) | dispersion à l'apparition | `rayon_apparition` dans `spawn_spot` (`server/src/sommeil.rs`) (C10) | `identique` | — |
+| `send_command_feedback` (oui) | retour des commandes | `retour_des_commandes` tait les réponses, pas les erreurs (`chat`, `server/src/chat.rs`) (C11) | `identique` | — |
+| `show_advancement_messages` (oui) | annonces de progrès | `messages_de_progres` (`emaki_grant`, `server/src/emaki.rs`) (F5b) | `identique` | — |
+| `show_death_messages` (oui) | messages de mort | `messages_de_mort` (`server/src/lib.rs`) (C10, C11) | `identique` | — |
+| `spawner_blocks_work` (oui) | générateurs actifs | `steles_actives` coupe les stèles (`spawn_from_steles`, `server/src/mobs.rs`), pas l'autel des épreuves (`tick_spawner`, `server/src/shiren.rs`) | `différent` | l'appliquer aussi à l'autel des épreuves |
+| `spawn_mobs` (oui) | apparition des créatures | `apparition_des_creatures` (`server/src/naissance.rs`, `mobs.rs`, gaki, tamamushi…) (C11) | `identique` | — |
+| `spawn_monsters` (oui) | apparition des monstres seuls | `apparition_des_monstres` (`server/src/naissance.rs`, kodama) (C11) | `identique` | — |
+| `spawn_patrols` (oui) | patrouilles de pillards | `apparition_des_patrouilles` : les bandes de nobushi (`server/src/mobs/nobushi.rs`) (D11h) | `identique` | — |
+| `spawn_phantoms` (oui) | fantômes | `apparition_des_fantomes` : le makura-gaeshi (`server/src/mobs/makura.rs`) (D10k) | `identique` | — |
+| `spawn_wandering_traders` (oui) | marchand ambulant | `apparition_des_marchands` : le gyōshōnin (`server/src/mobs/gyoshonin.rs`) (D11g) | `identique` | — |
+| `spawn_wardens` (oui) | gardien des profondeurs | `apparition_des_gardiens` coupe l'appel de Kuraoni par le sakebi-goke (`server/src/sasayaki.rs`) (D13j) | `identique` | — |
+| `spectators_generate_chunks` (oui) | spectateurs chargent le monde | `spectateurs_explorent` : réglable mais sans effet | `différent` | `spectateurs_generent` |
+| `spread_vines` (oui) | lianes qui poussent | `pousse_lianes` : la liane tsuta s'étend au tick aléatoire (`server/src/croissance.rs`) (D6f) | `identique` | — |
+| `tnt_explodes` (oui) | TNT active | `explosifs_actifs` dans `prime` (`server/src/sim.rs`) (C11) | `identique` | — |
+| `tnt_explosion_drop_decay` (non) | butin des explosions de TNT | `perte_explosion_explosifs` (`server/src/mobs.rs`) (C11) | `identique` | — |
+| `universal_anger` (non) | colère contre tous | `colere_universelle` : réglable mais sans effet | `différent` | `colere_universelle` |
+| `water_source_conversion` (oui) | eau infinie | `sources_d_eau` (`server/src/sim.rs`) (C11) | `identique` | — |
 
 Les règles d'Epicube qui n'existent pas dans Minecraft (`triche`, `extreme`, `mode`, `difficulte` dans `regles.txt`) sont
 des réglages de monde que Minecraft range dans `level.dat` : rien à changer.
@@ -655,36 +682,37 @@ des réglages de monde que Minecraft range dans `level.dat` : rien à changer.
 
 Source : `commands/Commands.java:152-306` et `server/commands/*.java`. Les commandes de développement
 (`raid`, `debugpath`, `debugmobspawning`, `warden_spawn_tracker`, `spawn_armor_trims`, `serverpack`, `debugconfig`,
-`chase`) ne sont pas comptées. Epicube : table `COMMANDS` (`shared/src/commands.rs:38-56`), exécution `chat`
-(`server/src/chat.rs:63`). Les noms anglais sont déjà acceptés comme alias.
+`chase`) ne sont pas comptées. Epicube : table `COMMANDS` (`shared/src/commands.rs`, 29 commandes, la plupart réservées
+aux mondes avec triche), exécution `command` (`server/src/chat.rs`) et, pour celles de C11, `server/src/commandes.rs` ;
+une commande inconnue peut être celle d'un mod (`mod_command`). Les noms anglais sont acceptés comme alias.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition |
 |---|---|---|---|---|
-| Sélecteurs `@p @a @r @s @e` et arguments | viser | rien (`docs/jouer.md:227`) | `absent` | `@proche`, `@tous`… |
+| Sélecteurs `@p @a @r @s @e` et arguments | viser | `targets` (`server/src/commandes.rs`) : `@p @a @r @s`, mais `@e` ne vise que les joueurs et pas d'arguments entre crochets (C11) | `différent` | `@e` sur les créatures, arguments `[distance=…]` |
 | `/help` | aide | `/aide` | `identique` | — |
-| `/gamemode` | mode | `/mode` | `identique` | — |
+| `/gamemode` | mode | `/mode <mode> [joueur]` | `identique` | — |
 | `/defaultgamemode` | mode des nouveaux | seulement à la création du monde | `différent` | `/mode_defaut` |
 | `/difficulty` | difficulté | `/difficulte` | `identique` | — |
-| `/time set/add/query` (ticks, day/night/noon/midnight) | heure | `/heure` : régler seulement (`server/src/chat.rs:143`) | `différent` | `/heure ajouter`, `/heure lire` |
-| `/weather` | météo | pas de météo | `absent` | `/meteo` |
-| `/teleport`, `/tp` (rotation, entité vers entité, `facing`) | déplacer | `/tp` coordonnées ou joueur (`server/src/chat.rs:151`) | `différent` | — |
-| `/give <cible> <objet>[composants] [n]` | donner | `/donner <objet> [n] [joueur]` (`server/src/chat.rs:181`) | `différent` | — |
-| `/clear [cible] [objet] [n]` | vider | `/vider [joueur]` sans filtre (`server/src/chat.rs:224`) | `différent` | filtre par objet |
-| `/enchant <cible> <ench> [niv]` (respecte max et incompatibilités) | enchanter | `/enchanter` sur l'objet tenu (`server/src/chat.rs:198`) | `différent` | vérifier les incompatibilités |
-| `/experience`, `/xp` add/set/query, points ou niveaux | expérience | `/xp <niveaux> [joueur]`, ajout de 1 à 100 niveaux (`server/src/chat.rs:216`) | `différent` | points, retrait, lecture |
+| `/time set/add/query` (ticks, day/night/noon/midnight) | heure | `/heure` : régler seulement, un moment ou une heure de 0 à 24 (`hour_from`, `shared/src/commands.rs`) | `différent` | `/heure ajouter`, `/heure lire`, ticks |
+| `/weather` | météo | `/meteo clair/pluie/orage [durée]`, durées tirées comme Minecraft (C5) ; la durée est en secondes (Minecraft : ticks) | `différent` | durée en ticks |
+| `/teleport`, `/tp` (rotation, entité vers entité, `facing`) | déplacer | `/tp` coordonnées (`~`), joueur, cibles vers lieu ou joueur (C11) ; ni rotation, ni créatures, ni autre dimension | `différent` | rotation, `facing` |
+| `/give <cible> <objet>[composants] [n]` | donner | `/donner <objet> [n] [joueur]` (1 à 2 304), sans composants | `différent` | — |
+| `/clear [cible] [objet] [n]` | vider | `/vider [joueur]` sans filtre ni nombre | `différent` | filtre par objet |
+| `/enchant <cible> <ench> [niv]` (respecte max et incompatibilités) | enchanter | `/enchanter <ench> [niv]` sur l'objet tenu : objet et niveau max vérifiés, pas les incompatibilités, pas de cible | `différent` | vérifier les incompatibilités |
+| `/experience`, `/xp` add/set/query, points ou niveaux | expérience | `/xp ajouter/fixer/voir <cibles> <n> [points/niveaux]`, et `/xp <n>` (C11) | `identique` | — |
 | `/kill [cibles]` | tuer | `/tuer [joueur]` (joueurs seulement) | `différent` | créatures aussi |
-| `/summon <entité> [pos] [nbt]` | invoquer | `/invoquer` : 12 créatures devant soi (`shared/src/commands.rs:63-76`) | `différent` | position |
-| `/spawnpoint [cibles] [pos]` | point de réapparition | `/apparition` (ici, soi) (`server/src/chat.rs:247`) | `différent` | — |
-| `/setworldspawn` | point du monde | rien | `absent` | `/apparition_monde` |
+| `/summon <entité> [pos] [nbt]` | invoquer | `/invoquer` : 96 créatures, deux blocs devant soi (`MOBS`, `shared/src/commands.rs`) ; ni position ni données | `différent` | position |
+| `/spawnpoint [cibles] [pos]` | point de réapparition | `/apparition` : ici, soi, à la surface seulement | `différent` | cibles et position |
+| `/setworldspawn` | point du monde | `/pointmonde [x y z]` (`cmd_world_spawn`, `server/src/commandes.rs`) (C11), sans l'orientation | `différent` | orientation |
 | `/seed` | graine | `/graine` | `identique` | — |
 | `/list` | joueurs | `/liste` | `identique` | — |
 | `/say` | annoncer | `/dire` | `identique` | — |
 | `/me` | action | `/moi` | `identique` | — |
 | `/msg`, `/tell`, `/w` | message privé | `/msg` (`/tell`) | `identique` | — |
 | `/teammsg`, `/tm` | message d'équipe | rien (les modes ont leurs équipes) | `absent` | `/equipe_msg` |
-| `/effect give/clear` | effets | rien | `absent` | `/effet` |
-| `/gamerule` | règles | rien (script de mode seulement) | `absent` | `/regle` |
-| `/advancement` | progrès | `/exploit donner|retirer <cible> tout|<rouleau>|<clé>` (F5b) | `identique` | `from`/`through`/`until` remplacés par le rouleau entier |
+| `/effect give/clear` | effets | `/effet <effet> [s] [niveau] [joueur]`, `/effet retirer [effet] [joueur]` (A3) ; ni `infinite` ni particules cachées, joueurs seulement | `différent` | `infini`, créatures |
+| `/gamerule` | règles | `/regle [nom] [valeur]` (`cmd_rule`, `server/src/commandes.rs`) (C11) | `identique` | — |
+| `/advancement` | progrès | `/exploit donner/retirer <cible> tout/<rouleau>/<clé>` (F5b) | `identique` | `from`/`through`/`until` remplacés par le rouleau entier |
 | `/recipe give/take` | recettes | rien | `absent` | `/recette` |
 | `/attribute` | attributs | pas d'attributs | `absent` | `/attribut` |
 | `/damage` | blesser | rien | `absent` | `/blesser` |
@@ -693,21 +721,21 @@ Source : `commands/Commands.java:152-306` et `server/commands/*.java`. Les comma
 | `/data` | lire/écrire les données | rien | `absent` | `/donnees` |
 | `/execute` | composer des commandes | rien | `absent` | `/executer` |
 | `/function`, `/schedule`, `/return` | fonctions | les modes ont des scripts Lua à la place | `différent` | — |
-| `/scoreboard`, `/trigger` | scores | rien (les modes gèrent leurs scores) | `absent` | `/tableau` |
+| `/scoreboard`, `/trigger` | scores | `/tableau` : objectifs, scores fixer/ajouter/retirer, affichage sur le côté (`cmd_scoreboard`, `server/src/commandes.rs`) (C11) ; ni critères, ni `/trigger`, ni autres emplacements | `différent` | critères, `/declencher` |
 | `/team` | équipes | rien | `absent` | `/equipe` |
 | `/tag` | étiquettes d'entités | rien | `absent` | `/etiquette` |
-| `/bossbar` | barre de boss | barre du ryūjin seulement (`client/src/hud.rs:771`) | `différent` | `/barre` |
-| `/title` | gros titres | rien | `absent` | `/titre` |
+| `/bossbar` | barre de boss | pas de commande ; seules les barres du ryūjin et du raid (`RaidBar`) existent | `absent` | `/barre` |
+| `/title` | gros titres | `/titre` : titre, sous-titre, barre d'action, effacer, réinitialiser, délais (`cmd_title`) (F1, C11) | `identique` | — |
 | `/tellraw` | texte riche | rien | `absent` | `/texte` |
 | `/dialog` (26.3) | boîtes de dialogue | rien | `absent` | `/dialogue` |
-| `/particle` | particules | `/particule` : nom, lieu, écart, vitesse, nombre, `force` (512 blocs) (F4) | `différent` : 23 genres | `/particule` |
+| `/particle` | particules | `/particule` : nom, lieu, écart, vitesse, nombre, `force` (512 blocs) (`cmd_particle`) (F4), 23 genres seulement | `différent` | `/particule` |
 | `/playsound`, `/stopsound` | sons | rien | `absent` | `/son` |
 | `/posteffect` | effet d'écran | rien | `absent` | `/filtre` |
-| `/fill`, `/fillbiome`, `/setblock`, `/clone` | construire en masse | rien | `absent` | `/remplir`, `/poser`, `/cloner` |
+| `/fill`, `/fillbiome`, `/setblock`, `/clone` | construire en masse | `/remplir` (creux, contour, garder, détruire), `/poser`, `/cloner` (masque), bornés par `blocs_par_commande` (C11) ; pas de `/fillbiome`, ni états de bloc, ni filtre ou déplacement au clonage | `différent` | `/remplir_biome` |
 | `/place` (structure, arbre, gabarit) | poser une structure | rien | `absent` | `/batir` |
 | `/locate` (structure, biome) | trouver | rien | `absent` | `/sagasu` (chercher) |
 | `/forceload` | garder des chunks chargés | rien | `absent` | `/garder_charge` |
-| `/worldborder` | bordure du monde | bordure fixe | `différent` | `/bordure` |
+| `/worldborder` | bordure du monde | `/bordure voir/fixer/ajouter/centre/degats/marge/alerte` (`cmd_border`, `server/src/kyokai.rs`) (E10) ; durées en secondes (Minecraft : ticks) | `différent` | durées en ticks |
 | `/spreadplayers` | disperser | rien (les modes le font) | `absent` | `/disperser` |
 | `/spectate` | voir par les yeux | rien | `absent` | `/posseder` |
 | `/ride` | monter / descendre | rien (chariot au clic) | `absent` | `/monter` |
@@ -727,8 +755,8 @@ Source : `commands/Commands.java:152-306` et `server/commands/*.java`. Les comma
 | `/kick` | expulser | rien en commande (les scripts peuvent) | `absent` | `/expulser` |
 | `/ban`, `/ban-ip`, `/banlist`, `/pardon`, `/pardon-ip` | bannir | rien | `absent` | `/bannir`, `/gracier` |
 | `/op`, `/deop` | droits | « triche » par monde seulement | `absent` | `/op` |
-| `/whitelist` | liste blanche | parties privées « amis » (`server/src/lib.rs:402`) | `différent` | — |
-| `/save-all`, `/save-on`, `/save-off` | sauvegarde | automatique toutes les 30 s (`server/src/lib.rs:2889`) | `différent` | `/sauver` |
+| `/whitelist` | liste blanche | parties privées « amis » (`server/src/lib.rs`) | `différent` | — |
+| `/save-all`, `/save-on`, `/save-off` | sauvegarde | automatique toutes les 30 s (`tick`, `server/src/lib.rs`), pas de commande | `différent` | `/sauver` |
 | `/stop` | arrêter le serveur | rien en commande | `absent` | `/arreter` |
 | `/setidletimeout` | expulser les inactifs | rien | `absent` | `/inactivite` |
 | `/transfer` | envoyer vers un autre serveur | rien | `absent` | `/transferer` |
@@ -738,57 +766,64 @@ Source : `commands/Commands.java:152-306` et `server/commands/*.java`. Les comma
 
 Sources Minecraft : `world/entity/npc/villager/` (`VillagerData`: niveaux 1-5, seuils 0/10/70/150/250),
 `Villager.java` (réassort, Héros, XP), `data/minecraft/villager_trade/` et `trade_set/` (2 offres tirées par niveau).
-Epicube : `shared/src/trade.rs`, `server/src/village.rs`.
+Epicube : `shared/src/trade.rs` (13 métiers, mushoku et bonkura, postes, niveaux, tables `deals` reprises de
+`villager_trade`, prix `Offer::price`, D11a), `server/src/village.rs` (`Folk`, prise de poste, réassort, ragots,
+emploi du temps, D11a-c), `server/src/mobs/gyoshonin.rs` (marchand ambulant, D11g). Les articles qui n'existent pas
+(carte, horloge, gâteau, quartz, tableau, cadre…) sont laissés de côté.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Monnaie : l'émeraude | économie | koban (`shared/src/items.rs:164`) | `identique` | — |
-| Fenêtre d'échange (offres, flèche, prix barré) | commercer | `Trades` (`server/src/village.rs:25-31`) | `identique` | — |
-| Fermier (blé 20, carotte 22, citrouille 6 → 1 ; 1 → 6 pains…) | métier | paysan : les mêmes prix pour ces offres (`shared/src/trade.rs:33-40`) | `différent` | — (6 offres fixes, pas de niveaux) |
-| Pêcheur | métier | pêcheur (`shared/src/trade.rs:41-48`) | `différent` | — (idem) |
-| Clerc | métier | prêtre kannushi (`shared/src/trade.rs:57-64`) | `différent` | — (idem) |
-| Flécheur (bâtons 32, plumes 24 → 1 ; flèches, arc) | métier | marchand : mêmes quantités (`shared/src/trade.rs:65-72`) | `différent` | renommer « Yumishi » (fabricant d'arcs) |
-| Armurier | métier | fondu dans le forgeron (`shared/src/trade.rs:49-56`) | `différent` | « Katchūshi » (armurier) |
-| Forgeron d'armes | métier | fondu dans le forgeron | `différent` | « Tōshō » (forgeron de sabres) |
-| Forgeron d'outils | métier | forgeron (pioche, katana, bouclier) | `différent` | « Kajiya » |
-| Boucher | métier | rien | `absent` | « Nikuya » (viandes, yakitori) |
-| Cartographe | métier | rien | `absent` | « Ezu-shi » vendeur d'ezu au trésor |
-| Tanneur | métier | rien | `absent` | « Kawaya » (cuir, armures teintes) |
-| Bibliothécaire (livres enchantés) | métier | rien | `absent` | « Shoshi » vendeur de makimono |
-| Maçon | métier | rien | `absent` | « Ishiku » (tuiles, pierre taillée) |
-| Berger (laine, teintures, bannières) | métier | rien | `absent` | « Aizome-ya » (teinturier à l'indigo) |
-| Sans emploi / idiot du village | villageois sans offre | rien | `absent` | « Rōnin » sans emploi, « Namakemono » |
-| Poste de travail : le bloc pris donne le métier (13 blocs) | choisir ses marchands | métier tiré du hasard de la maison (`server/src/village.rs:19`) | `différent` | composteur → paysan, irori → nikuya, enclume → kajiya… |
-| Niveaux novice → maître (10/70/150/250 XP), 2 offres de plus par niveau, tirées au hasard | progression du marchand | 6 offres fixes (`shared/src/trade.rs:30`) | `absent` | rangs « minarai → shokunin → meijin » |
-| Utilisations max par offre (16, 12, 3…) et réassort 2 fois par jour au poste | rareté | échanges illimités | `absent` | même règle |
-| Prix variables (demande, multiplicateur 0,05 ou 0,2) | économie vivante | prix fixes | `absent` | même règle |
-| Réputation (ragots), rabais après guérison d'un zombie | relation | rien | `absent` | guérir un oni-villageois au thé |
+| Monnaie : l'émeraude | économie | koban (`items::KOBAN`) | `identique` | — |
+| Fenêtre d'échange (offres, flèche, prix barré) | commercer | fenêtre à dix offres, second article, prix barré, offre épuisée, barre d'expérience (`open_trade`, `send_trades`, `server/src/village.rs`) (D11a) | `identique` | — |
+| Fermier (blé 20, carotte 22, citrouille 6 → 1 ; 1 → 6 pains…) | métier | hyakushō (`deals`, `shared/src/trade.rs`) : mêmes prix, sauf 18 kukki pour 1 koban (Minecraft : 3 émeraudes) ; ni gâteau ni tranche de pastèque scintillante | `différent` | kukki à 3 koban |
+| Pêcheur | métier | ryōshi : mêmes prix, usages et XP ; un seul genre de fune au niveau 5 | `identique` | — |
+| Clerc | métier | kannushi : mêmes prix, usages et XP (poussière volt, gunjō, onibi, perle d'esprit…) | `identique` | — |
+| Flécheur (bâtons 32, plumes 24 → 1 ; flèches, arc) | métier | yumishi : mêmes prix (dōkyū compris, D11h), mais arc et dōkyū enchantés au multiplicateur 0,2 (Minecraft : 0,05) | `différent` | multiplicateur 0,05 |
+| Armurier | métier | katchūshi : armures de fer 5/9/7/4, kusari, bouclier 5, diamant enchanté 14/8/8/16, bonshō 36 | `identique` | — |
+| Forgeron d'armes | métier | tōshō : mêmes prix, mais le katana de fer enchanté n'a que 3 usages (Minecraft : 12) | `différent` | 12 usages |
+| Forgeron d'outils | métier | kajiya : outils de pierre 1, fer enchanté 1/2/3, houe de diamant 4, diamant enchanté 12/5/13 | `identique` | — |
+| Boucher | métier | hōchōnin : poulet 14, lapin 4, porc 7, charbon 15, viandes cuites 5 et 8, nori 10, kokemomo 10 ; ni ragoût de lapin ni mouton | `différent` | — |
+| Cartographe | métier | ezushi : papier 24, ezu vierge 7, vitre 11, hoiban 1 ; bannière à 3 koban (Minecraft : 2), ni cartes d'exploration, ni cadre, ni motif | `différent` | ezu au trésor |
+| Tanneur | métier | kawashi : mêmes prix, mais pièces vendues nues (pas teintes) et au multiplicateur 0,05 (Minecraft : 0,2) | `différent` | teinture au hasard, 0,2 |
+| Bibliothécaire (livres enchantés) | métier | shoshi : makimono enchantés (`Book`), papier 24, étagère 9, livre 4, encre 5, verre 4 ; lanterne vendue par 4 (Minecraft : 1) ; ni boussole, horloge ni bougies | `différent` | lanterne à l'unité |
+| Maçon | métier | ishiku : argile 10, tuiles 10, pierre 20, pierres 16, polies 4, terres cuites ; ni pierre de goutte ni quartz (niveau 5 vide) | `différent` | — |
+| Berger (laine, teintures, bannières) | métier | hitsujikai : laine 18, cisailles 2, teintures 12, laine et tapis, futon 3, bannière 3 ; pas de tableau au niveau 5 | `différent` | — |
+| Sans emploi / idiot du village | villageois sans offre | mushoku (prend un poste) et bonkura (une maison sur douze, ne travaille jamais) (`settle_villagers`) (D11a) | `identique` | — |
+| Poste de travail : le bloc pris donne le métier (13 blocs) | choisir ses marchands | `job_site`, `profession_of_site` (tatara, fumoir, yakuen, composteur, taru, yumishi, kama, kendai, ishikiri, métier à tisser, kajiba, toishi, ezudai) ; poste libre à 48 blocs, perte du métier (D11a) | `identique` | — |
+| Niveaux novice → maître (10/70/150/250 XP), 2 offres de plus par niveau, tirées au hasard | progression du marchand | `LEVEL_XP`, minarai → oyakata, deux offres tirées par niveau, montée 40 ticks après (D11a) | `identique` | — |
+| Utilisations max par offre (16, 12, 3…) et réassort 2 fois par jour au poste | rareté | usages par offre, réassort au poste deux fois par jour au plus et rattrapage de la demande (`Offer::restock`) (D11a) | `identique` | — |
+| Prix variables (demande, multiplicateur 0,05 ou 0,2) | économie vivante | `Offer::price` : base + demande − réputation − Héros (D11a) | `identique` | — |
+| Réputation (ragots), rabais après guérison d'un zombie | relation | ragots (GossipContainer) à cinq sortes, bavardage, oubli (D11b) ; guérison du tsukimono (`tsuki_cure`, `server/src/mobs/tsukimono.rs`) +20/+25 | `identique` | — |
 | Héros du village : −30 % puis −6,25 %/niveau | récompense du raid | `trade::Offer::price(rep, hero)` | `identique` | voir § 22 |
-| Marchand ambulant (+ 2 lamas, 40-60 min) | offres rares | rien | `absent` | « Gyōshōnin » (colporteur) et ses chevaux de bât |
-| Échange interrompu si l'on s'éloigne | — | 8 blocs (`server/src/village.rs:11`) | `identique` | — (seuil Minecraft à vérifier) |
+| Marchand ambulant (+ 2 lamas, 40-60 min) | offres rares | gyōshōnin et deux kamoshika (`server/src/mobs/gyoshonin.rs`) : 24 000 ticks, chance 25/50/75 %, séjour 48 000 ticks, 9 offres (`trader_offers`) (D11g) | `identique` | — |
+| Échange interrompu si l'on s'éloigne | — | `TRADE_REACH` 8 blocs, de pied à centre (`trade_partner`, `server/src/village.rs`) ; Minecraft : portée d'interaction 3 + 4 = 7 blocs des yeux à la boîte | `différent` | 7 blocs |
 
 ## 22. Raids et présages
 
 Sources Minecraft : `world/entity/raid/Raid.java` (vagues 3/5/7, 48 000 ticks max, Héros 48 000 ticks),
-`effect/BadOmenMobEffect.java`, `RaidOmenMobEffect.java`, `Consumables.OMINOUS_BOTTLE`.
+`effect/BadOmenMobEffect.java`, `RaidOmenMobEffect.java`, `Consumables.OMINOUS_BOTTLE`. Epicube :
+`server/src/mobs/raid.rs` (D11k), les assaillants dans `server/src/mobs/` (D11h-j), le bonshō dans
+`server/src/village.rs` et `server/src/bonsho.rs` (D11c, D16f).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Mauvais présage (bouteille sinistre, niveaux I-V, 100 min) | provoquer un raid | fiole du mauvais présage, `BAD_OMEN` 120 000 ticks (D11k) | `identique` | fiole du mauvais présage |
-| Présage de raid : 30 s en entrant au village, puis le raid | compte à rebours | `raid_omens` : village = lieu tenu à une section près ; centre = moyenne des lieux à 64 blocs ; absorption à 96 | `identique` | présage de raid |
-| Raid : 3 / 5 / 7 vagues (Facile / Normal / Difficile), +1 vague bonus si présage > I | défendre le village | `tick_raid`, `spawn_wave` (tables de Minecraft, répit 300, conque, barre `RaidBar`, victoire, défaite, fête 600) | `identique` | « Raid des nobushi » |
-| Pillards (pillard, vindicateur, évocateur, ravageur, sorcière, vex) | assaillants | nobushi, sanzoku, onmyōji, ushi-oni (et ses cavaliers), yamauba, shikigami ; les yamauba ne soignent pas les leurs | `différent` | nobushi, sanzoku, onmyōji, ushi-oni |
-| Patrouilles de pillards (capitaine porteur de bannière) | menace errante | bandes de nobushi et leur chef à la hata (D11h) | `identique` | bandes de nobushi |
-| Cloche du village (alerte, fait luire les pillards) | défense | bonshō : résonne, `MobGlow` 60 ticks à 48 blocs ; les villageois ne courent pas la sonner entre deux vagues | `différent` | bonshō |
-| Héros du village (40 min, rabais, cadeaux des villageois) | récompense | `HERO_OF_THE_VILLAGE`, prix, `gift_to_hero` (sans carte : il n'y en a pas) | `identique` | Héros du village |
-| Fin du raid après 40 min sans victoire | limite | `MAX_TICKS` 48 000 | `identique` | même règle |
+| Mauvais présage (bouteille sinistre, niveaux I-V, 100 min) | provoquer un raid | fiole du mauvais présage, `BAD_OMEN` niveaux I-V, `BOTTLE_TICKS` 120 000 (`server/src/farm.rs`, `mobs/raid.rs`) (D11k) | `identique` | fiole du mauvais présage |
+| Présage de raid : 30 s en entrant au village, puis le raid | compte à rebours | `raid_omens`, `OMEN_TICKS` 600 : village = lieu tenu à une section près ; centre = moyenne des lieux à 64 blocs ; absorption à 96 (D11k) | `identique` | présage de raid |
+| Raid : 3 / 5 / 7 vagues (Facile / Normal / Difficile), +1 vague bonus si présage > I | défendre le village | `tick_raid`, `spawn_wave` (tables `PER_WAVE` de Minecraft, répit 300, conque, barre `RaidBar`, victoire, défaite, fête 600) (D11k) | `identique` | « Raid des nobushi » |
+| Pillards (pillard, vindicateur, évocateur, ravageur, sorcière, vex) | assaillants | nobushi, sanzoku, onmyōji, ushi-oni (et ses cavaliers), yamauba, shikigami (D11h-j) ; les yamauba ne soignent pas les assaillants (`server/src/mobs/yamauba.rs`) | `différent` | soin des assaillants par la yamauba |
+| Patrouilles de pillards (capitaine porteur de bannière) | menace errante | bandes de nobushi et leur chef à la hata (`patrol_spawner`, `server/src/mobs/nobushi.rs`) (D11h) | `identique` | bandes de nobushi |
+| Cloche du village (alerte, fait luire les pillards) | défense | bonshō à quatre accroches (D16f) : résonne 45 ticks après le coup si des assaillants sont à 32 blocs, `MobGlow` 60 ticks à 48 blocs (`bell_rung`, `ring_out`) ; les villageois ne courent pas le sonner avant le raid (RingBell) | `différent` | villageois qui sonnent le bonshō |
+| Héros du village (40 min, rabais, cadeaux des villageois) | récompense | `HERO_OF_THE_VILLAGE`, `HERO_TICKS` 48 000, prix, `gift_to_hero` (sans carte : il n'y en a pas) (D11k) | `identique` | Héros du village |
+| Fin du raid après 40 min sans victoire | limite | `MAX_TICKS` 48 000 (`server/src/mobs/raid.rs`) | `identique` | même règle |
 | Présage d'épreuve (chambres d'épreuve) | défi optionnel | `TRIAL_OMEN` (E7d, `server/src/shiren.rs`) : un autel des épreuves qui voit un joueur au mauvais présage le change en présage de l'épreuve, 15 minutes par niveau (sans raccourcir un présage plus long) ; l'autel qui voit ce présage devient maudit | `identique` | « Shiren no kizashi » |
 
 ---
 
 ## Ordre de travail proposé
 
-Les lots sont rangés pour que chacun s'appuie sur les précédents.
+Ordre proposé le 1er décembre 2026, rangé pour que chaque lot s'appuie sur les précédents. Ces quinze lots ont été
+réalisés par les phases A à F (voir le Suivi de `docs/parite-minecraft.md`) ; ce qui reste est listé plus haut,
+dans « Les manques les plus importants ».
 
 | Lot | Contenu | Dépend de | Effort |
 |---|---|---|---|

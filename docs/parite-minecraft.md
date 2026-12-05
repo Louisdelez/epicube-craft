@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Inventaire du 1er décembre 2026 : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui.
+Recompte du 5 décembre 2026, nom par nom, après les phases A à F : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
-| Blocs et objets | 1 815 | 88 | 156 | 1 571 | [01-blocs-objets](parite/01-blocs-objets.md) |
-| Créatures et entités | 160 | 0 | 23 | 137 | [02-creatures](parite/02-creatures.md) |
-| Survie et mécaniques | 501 | 111 | 111 | 279 | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 231 | 26 | 86 | 119 | [04-monde-generation](parite/04-monde-generation.md) |
-| Logique des blocs et interface | 445 | 136 | 101 | 208 | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 152** | **361 (11 %)** | **477 (15 %)** | **2 314 (73 %)** | |
+| Blocs et objets | 1 815 | 1 407 (88) | 292 (156) | 116 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
+| Créatures et entités | 160 | 92 (0) | 55 (23) | 13 (137) | [02-creatures](parite/02-creatures.md) |
+| Survie et mécaniques | 501 | 354 (111) | 92 (111) | 55 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
+| Monde et génération | 231 | 134 (26) | 90 (86) | 7 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Logique des blocs et interface | 452 | 338 (136) | 63 (101) | 51 (208) | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 159** | **2 325 (74 %)** | **592 (19 %)** | **242 (8 %)** | |
 
 « Identique » veut dire même rôle et mêmes chiffres, au thème près. « Différent » : l'élément existe mais au moins une règle ou un chiffre s'écarte (l'écart est donné dans le détail). « Absent » : rien ne joue ce rôle ; le détail propose un équivalent japonais.
 
@@ -118,6 +118,30 @@ Sans elles, chaque ajout coûterait trois fois plus cher ou devrait être refait
 | F5 | Progrès (emaki des exploits) et statistiques (carnet du pèlerin) | fait |
 | F6 | Touches restantes : clic molette (pipette), `F1`, `F2`, `F11` | fait |
 
+### Phase G : les restes du recompte
+
+Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches proposent chacune leurs lots ; les voici regroupés, dans l'ordre où ils se font (d'abord ce qui protège les parties, puis ce qui se voit en survie, puis le monde, l'interface, et enfin le technique).
+
+| Lot | Contenu | Fiches | État |
+|---|---|---|---|
+| G1 | Créatures gardées avec leur chunk (gardiens du Ryūgū-jō, gardes des bastions, monstres qui ont ramassé un objet, boss) ; un seul barème des vitesses | 02 | à faire |
+| G2 | Blessures et effets fins : vide toutes les 10 ticks, suffocation, fatigue, arme dans les messages de mort ; cadence d'attaque de Célérité et Fatigue, Malchance, Chute lente ; potions jetables, persistantes et flèches à effet sur les créatures ; Infesté, Chargé de vent, Tissage, Suintement | 03 | à faire |
+| G3 | Combat, projectiles, entités-objets : contrecoup du coup en course, recul additif, Empalement, Fléau, Vitesse des âmes, Rafale exacte ; flèches qui restent plantées, flèche spectrale (hotaru-ya), yari à 50 b/s ; objets au sol qui fusionnent et brûlent ; explosif amorcé en entité (mèche de 4 s) ; crânes d'Orochi et balles de la sazae-oni sur les créatures | 02, 03, 05 | à faire |
+| G4 | Lumières murales et feux des âmes, réapparition à Yomi : torches au mur, torche, lanterne et irori des âmes, irori qui blesse, s'éteint et fume ; obsidienne en larmes, ancre de réapparition ; torii qui s'ouvre au briquet, recherche du torii d'arrivée à 128 blocs | 01, 03, 04, 05 | à faire |
+| G5 | L'eau dans les blocs : l'état gorgé d'eau des marches, demi-blocs, grilles, chaînes, lanternes, racines, bougies, ashiba, tana… | 01, 05 | à faire |
+| G6 | Fluides, feu et circuits, la fin : courant qui emporte les créatures, basalte, feu selon l'humidité et la pluie ; poussoir à bloc en mouvement, collant qui crache, cadran solaire, cible touchée par tous les projectiles, plaques lestées à 10 ticks, balance sur le daiza, compost mûr à 20 ticks ; rails alimentés exacts | 05 | à faire |
+| G7 | Objets qui manquent : 17 bourses, 15 cartes d'explorateur, étiquette de nom et renommage à l'enclume ; laine de 26.3 (marches, demi-blocs, coussins), lumières de grenouille, chemin de terre, bouton et plaque de sumi-ishi ; soupe suspecte, daikon doré et œil de tsuchigumo qui se mangent, cuir teint, œufs bleus et bruns | 01, 02, 03 | à faire |
+| G8 | Recalage des écarts chiffrés des blocs et objets : Fortune du gravier, de la pierre lumineuse et du shu ; basalte orienté, magma qui brûle les créatures, toile qui ralentit ; recettes à recaler ; prix des marchands (kukki, lanterne, bannière du cartographe), échange coupé à 7 blocs | 01, 03 | à faire |
+| G9 | Créatures : inimitiés et cibles, variantes (cerf, sanglier et grue en trois climats, neuf robes d'ōkami, tenues des villageois par contrée), finitions de comportement, boss (Ryūjin blessé au quart hors de la tête, sazae-oni aux murs), raids (yamauba qui soignent, bonshō) | 02, 03 | à faire |
+| G10 | L'ittan-momen (le ghast heureux) : rouleau desséché, éclosion dans l'eau, harnais, vol à quatre | 01, 02 | à faire |
+| G11 | Règles et modes : brancher les 16 règles sans effet, `raids` qui arrête un raid en cours ; créatif qui ne consomme rien, `can_break` et `can_place_on` en aventure, spectateur qui possède une créature, verrou de difficulté | 03 | à faire |
+| G12 | Commandes : sélecteurs à arguments, `@e` complet, `/heure ajouter`, composants de `/donner`… ; puis `/execute`, `/data`, `/item`, `/loot`, `/team`, `/tag`, `/bossbar`, `/tellraw`, `/playsound`, `/locate`, `/place`, `/forceload`, `/tick`, administration | 03 | à faire |
+| G13 | Livre de recettes (débloqué par les exploits, qui remplit la grille), `fabrication_limitee`, recettes de cuisson manquantes ; créatif à onglets et recherche | 03, 05 | à faire |
+| G14 | Génération : bruits et climat de Minecraft (graine 64 bits), biomes en 3D mélangés aux frontières ; règles de surface (pentes, strates, nappes) ; décor des biomes aux chiffres de Minecraft | 04 | à faire |
+| G15 | Structures par gabarits et terrain qui épouse ; grottes (salles, tunnels, piliers) et vie des contrées ; types de monde manquants (un seul pays, grotte, nuages, débogage) | 04 | à faire |
+| G16 | Interface : touches et F3 (P, G, C / X, caméra cinématique, spectateur, bascules, inversion X, combinaisons F3) ; écran de jeu (cœurs, faim, notifications de recettes, sauvegarde) ; menus et options (panorama, crédits, distances, ombres, nuages, valeurs par défaut) ; accessibilité, langues, chat ; musiques par contrée et particules restantes | 05 | à faire |
+| G17 | Technique et créatif : entités de commande et d'affichage, marqueur, zone d'interaction, wagonnets à commande, air de grotte et du vide, bâton de débogage | 01, 02 | à faire |
+
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
 
 ## Suivi
@@ -160,6 +184,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-05 | F5a | Statistiques (le carnet du pèlerin, `shared/src/kiroku.rs`) : 50 compteurs généraux comme Stats.CUSTOM — temps de jeu, dans le monde, depuis la mort, depuis le repos, accroupi ; distances en centimètres selon la façon d'avancer (à pied, en courant, accroupi, à la nage, dans et sous l'eau, chute, escalade, vol, hagoromo, barque, wagonnet, cheval, sanglier, autres montures) ; sauts ; coups donnés, reçus et parés ; morts, créatures et joueurs tués ; objets jetés ; coffres, shinbitsu et dix ateliers ouverts ; enchantements, échanges, conversations, nuits, poissons, élevage, taiko, rekōdo, bonshō — et par objet : minés, fabriqués, utilisés, usés jusqu'à casser, ramassés, jetés ; par créature : tuées et « nous ont tués » ; gardé dans `kiroku/<compte>.json` ; écran Statistiques à trois onglets depuis la pause ; vitrines `stats`, `stats-objets`, `stats-creatures` |
 | 2026-12-05 | F5b | Progrès (l'emaki des exploits, `shared/src/emaki.rs`) : 120 exploits aux clés et à l'arbre de Minecraft en cinq rouleaux (histoire, aventure, Yomi, Takamagahara, élevage), titres à nous ; ouvrages, buts et épreuves (expérience de 50 à 1 000) ; critères tenus en bits (toutes les créatures hostiles, tous les élevages, toutes les nourritures, toutes les contrées de la surface et des grottes, les cinq de Yomi, tous les effets, les robes des neko, okami et gama, les maki-e rares) ; déclencheurs dans le sac, les combats, les tirs (carreaux perçants, duel à 50 blocs, cible à 30), les repas, l'élevage, l'apprivoisement, les portails, les lieux (forteresses, Onigashima, cité céleste, dōjō, Chika-jingū), le cuivre, les seaux, les coffres scellés, la kajiba, l'alambic, le tōrō… ; annonce dans le chat (`messages_de_progres`), rouleau qui glisse et son de koto ; écran à la touche L et depuis la pause ; `/exploit` ; `emaki/<compte>.json` ; vitrines `emaki`, `emaki-aventure`, `exploit-annonce` |
 | 2026-12-05 | F6 | Pipette au clic molette comme Minecraft (`items::pick`, `pick_slot`, `ClientMsg::PickItem`) : l'objet qui pose le bloc visé (graines du blé, poudre volt du fil, kanban d'un kanban au mur, bannière debout d'une bannière pendue) ; déjà dans la barre rapide, on prend sa case ; dans le sac, il vient dans la première case vide depuis celle qu'on tient, sinon une case sans enchantement ; en créatif, une pièce neuve, ce que la case tenait part dans le sac ; `F1` masque toute l'interface, la main, le contour du bloc et le bouton des amis ; `F2` enregistre une capture dans `captures/` (date et heure, jamais de capture écrasée), annoncée dans le chat ; `F11` bascule le plein écran ; les trois touches sont réglables, la page des contrôles se resserre pour tenir ; vitrines `controles`, `sans-interface` |
+| 2026-12-05 | Recompte | Les cinq fiches revues nom par nom contre le code : 2 325 identiques (74 %), 592 différents, 242 absents sur 3 159 (contre 361, 477 et 2 314 au départ) ; phase G ouverte ; les onze derniers exploits ont leur déclencheur (tōmegane sur le mejiro, l'ōkubi et Ryūjin ; kesaran qui rapporte, kagami-mochi au taiko ; hiraishin sans feu près d'un villageois, villageois foudroyé au yari ; envol de 7 blocs au kazedama, rafale de kamaitachi renvoyée qui l'abat ; artisan qui fait un artisan ; haniwa de quatre tessons ; pas accroupi près d'un mimi-goke ou de Kuraoni ; victoire avec l'ōsanshōuo) |
 | 2026-12-05 | E6f | génération 2 : le yashiki hanté d'Aokigahara (le manoir des bois sombres, ensemble 80/20, forêt sombre et jardin pâle) : plan tiré de sa graine (`structures::yashiki_plan`), cases de huit blocs, deux ou trois étages reliés par une échelle de corde, shikkui, poteaux de keyaki, shoji, toits de tuiles en pyramide, fondations ; neuf sortes de salles dont la geôle aux kesaran, l'oratoire de l'onmyoji, le dojo des sanzoku et une salle secrète murée ; coffres `LOOT_MANSION` ; démo `ouvrage:Yashiki` (`EPICUBE_DEHORS` pour la façade) |
 | 2026-12-05 | E6e | génération 2 : le torii en ruine dans tous les pays, de sept sortes selon le pays (`RuinKind` : surface, souterrain, ensablé, envahi, à demi noyé, montagne, englouti), un sur vingt géant ; sol de roche de Yomi, roche ardente, lave (éteinte au froid et sous l'eau), pierre moussue, lianes, blocs d'or, coffre au butin de l'or de la génération 2 ; le puits du désert (un chunk sur mille, sable à fouiller) ; le campement de rōnin abandonné (ensemble 37/8, forêts) ; les lianes tournent avec les modèles ; démos `torii:<sorte>`, `ouvrage:Camp` |
 | 2026-12-05 | E6d | génération 2 : la yagura des rōnin (l'avant-poste des pillards) dans ses pays, à plus de dix chunks des villages : tour de guet (socle de pierre, étages de shirakaba, poteaux de keyaki, échelle de corde, plate-forme en encorbellement, toit de tuiles, coffre `LOOT_OUTPOST` au horagai), deux à quatre abords sans chevauchement (cages du Nio, cage de deux kesaran, jinmaku, makiwara, tas de bois) ; le Nio et les kesaran naissent avec leurs cages ; seul le nobushi naît dans sa boîte (`structures::in_outpost`), à 8 au plus de lumière des blocs ; démo `ouvrage:Yagura` |

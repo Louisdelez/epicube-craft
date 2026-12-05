@@ -3447,6 +3447,7 @@ impl App {
         if scope != self.scope {
             audio::play_tuned(if scope > 0.0 { "ouvre" } else { "ferme" }, None, 0.4, 1.5, audio::RANGE);
             self.scope = scope;
+            self.net.send(ClientMsg::Scope(scope > 0.0));
         }
         match use_id {
             Some(items::YUMI) => {

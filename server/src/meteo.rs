@@ -234,13 +234,23 @@ impl Server {
         // Le villageois frappe devient yamauba (voir `mobs::yamauba`).
         self.villager_struck(&villagers);
         // Le bloc frappe, sous l'eclair : un hiraishin donne son ki ; l'akagane y redevient neuf, et autour de lui.
+        let rod = self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|(b, _)| shared::copper::is_rod(b));
         self.strike_rod([p[0], p[1] - 1, p[2]]);
         self.lightning_cleans_copper([p[0], p[1] - 1, p[2]]);
-        self.ignite(p);
+        let mut fires = self.ignite(p) as u32;
         if self.rules.difficulty >= shared::rules::NORMAL {
             for _ in 0..4 {
                 let q = [p[0] + self.rng.range(-1, 2), p[1] + self.rng.range(-1, 2), p[2] + self.rng.range(-1, 2)];
-                self.ignite(q);
+                fires += self.ignite(q) as u32;
+            }
+        }
+        // Exploit : un hiraishin a pris la foudre sans rien enflammer, un villageois a 30 blocs, le joueur aussi
+        // (LightningStrikeTrigger : blocks_set_on_fire 0, un villageois parmi les temoins).
+        let witness = self.mobs.iter().any(|m| m.kind == shared::mobs::VILLAGER && m.hp > 0.0 && (m.pos - at).length() <= 30.0);
+        if rod && fires == 0 && witness {
+            let near: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && (Vec3::from(c.pos) - at).length() <= 30.0).map(|(id, _)| *id).collect();
+            for id in near {
+                self.emaki_event(id, shared::emaki::ev::LIGHTNING_ROD);
             }
         }
     }

@@ -3092,6 +3092,12 @@ impl Server {
                                 let d = taken(m, 1.0);
                                 m.hp -= d;
                                 m.hurt_cd = 0.35;
+                                // Sa propre rafale, renvoyee par un joueur, l'abat : exploit « blowback ».
+                                if m.hp <= 0.0 && p.kind == kamaitachi::GUST && m.kind == mk::KAMAITACHI {
+                                    if let Some(o) = p.owner.filter(|o| self.clients.contains_key(o)) {
+                                        self.emaki_due.push((o, shared::emaki::ev::BLOWBACK));
+                                    }
+                                }
                                 hurt.push(m.id);
                                 bursts.push((p.pos, p.kind == kamaitachi::GUST));
                                 done = true;
@@ -3178,6 +3184,12 @@ impl Server {
                             }
                             if p.ench.level(shared::ench::CHANNELING) > 0 && storm {
                                 bolts.push(m.pos);
+                                // Le villageois foudroye par son yari : exploit (ChanneledLightningTrigger).
+                                if m.kind == mk::VILLAGER {
+                                    if let Some(o) = p.owner.filter(|o| self.clients.contains_key(o)) {
+                                        self.emaki_due.push((o, shared::emaki::ev::VERY_FRIGHTENING));
+                                    }
+                                }
                             }
                             hurt.push(m.id);
                             if p.pierce > 0 && p.kind == 0 {

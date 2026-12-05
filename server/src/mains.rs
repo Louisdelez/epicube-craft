@@ -228,6 +228,9 @@ impl Server {
         }
         let out = craft::result_in(&c.craft, self.world.graine().deep())?;
         c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
+        if out.id == shared::haniwa::HANIWA as u16 && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
+            self.emaki_due.push((id, shared::emaki::ev::DECORATED_POT_SHERDS));
+        }
         // La banniere a motifs que l'on copie reste dans sa case.
         let kept = craft::kept(&c.craft);
         // Ce qu'un ingredient laisse (le seau vide du lait) reprend sa case, ou va dans le sac (Item.getCraftingRemainder).
