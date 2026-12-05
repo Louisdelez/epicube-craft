@@ -812,6 +812,12 @@ impl World {
                     _ => {}
                 }
             }
+            // Les habitants des structures de la generation 2 : la yamauba et son neko, les captifs de la kamakura.
+            if fresh && dim == 0 {
+                let folk = shared::structures::residents(seed, key.0, key.1);
+                settled |= !folk.is_empty();
+                self.new_guards.extend(folk);
+            }
             // Les gardes des bastions de Yomi.
             if fresh && dim == 1 {
                 let guards = shared::onigashima::guards(seed, key.0, key.1);

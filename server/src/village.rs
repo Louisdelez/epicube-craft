@@ -1221,6 +1221,20 @@ mod tests {
         assert!(told.reputation_of(&key) >= -125 + 50, "affaibli par la redite");
     }
 
+    /// E6c : la cabane du marais nait avec sa yamauba et son neko tout noir, qui ne s'en vont pas.
+    #[test]
+    fn the_hut_is_born_with_its_yamauba_and_black_neko() {
+        let s = find(Kind::Hut);
+        let mut srv = around(&s, 24);
+        srv.settle_guards();
+        let near = |m: &&mobs::Mob| (m.pos.x - s.x as f64).abs() < 8.0 && (m.pos.z - s.z as f64).abs() < 8.0;
+        let witch: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| m.kind == mk::YAMAUBA).filter(near).collect();
+        let cat: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| m.kind == mk::NEKO).filter(near).collect();
+        assert_eq!((witch.len(), cat.len()), (1, 1));
+        assert!(witch[0].pet.kept && cat[0].pet.kept);
+        assert_eq!(cat[0].pet.variant, mk::NEKO_VARIANTS - 1, "tout noir");
+    }
+
     /// E6b : la cache du temple : le dernier levier ne fait rien ; celui du milieu ne l'ouvre que si le premier est
     /// leve ; le poussoir rentre alors et tire le bloc de la niche ; derriere, le second coffre, garni.
     #[test]

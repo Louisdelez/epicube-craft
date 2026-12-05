@@ -32,13 +32,13 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
 | 7a. Placement des structures | 9 | 7 | 2 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 1 | 8 | 15 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 2 | 9 | 13 |
 | 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **232** | **49** | **92** | **91** |
+| **Total** | **232** | **50** | **93** | **89** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -266,7 +266,7 @@ aléatoire, timidité).
 | Vérification du terrain (hauteur projetée, `start_height`) | pas de structure en l'air | génération 2 : au plus bas des quatre coins pour les ouvrages d'une pièce (`getLowestY`), au sol pour le village ; aucune pente refusée, le terrain épouse | `identique` | — |
 | Assemblage jigsaw (pools, taille 2 à 20, rayon 80 ou 116) | villages et donjons variés | `haichi::assemble` : connecteurs face à face, quatre quarts de tour, réservoirs pondérés et repli, profondeur 6 et rayon 80 pour le village, pièces rigides au sol sous leur connecteur ; le village : place du puits, rues (droite, courte, coudes, carrefour, T), culs-de-sac et torii, maisons, champs, lanternes — `structures::VILLAGE_PLAN` | `identique` : la mécanique ; les pièces sont les nôtres | — |
 | Le terrain qui épouse les pièces (`Beardifier`, `beard_thin`) | pas de maison sur pilotis ni dans la pente | `structures::beard` : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs ; avant la végétation, et les arbres évitent les ouvrages | `différent` : la colonne est remontée ou creusée après le relief, pas la densité | — |
-| Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | la forteresse de Yomi, dans ses pièces (`shared::toride::inside`, `yomi_monsters` de `server/src/naissance.rs`, D12a, D12h) | `différent` : la forteresse seule ; ni monument, ni cabane, ni avant-poste | zones où n'apparaissent que les gardiens du lieu |
+| Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | la forteresse de Yomi, dans ses pièces (`shared::toride::inside`, `yomi_monsters` de `server/src/naissance.rs`, D12a, D12h) ; la cabane de la yamauba (`structures::in_hut`, E6c) | `différent` : ni monument ni avant-poste encore | zones où n'apparaissent que les gardiens du lieu |
 | Structure identique quel que soit l'ordre des chunks | cohérence multijoueur | chaque chunk relit les structures qui le touchent (`structures::near_chunk`), assemblées d'après la seule graine | `identique` | — |
 
 ### 7b. Ouvrages de la surface (Overworld)
@@ -280,8 +280,8 @@ aléatoire, timidité).
 | `village_taiga` | village de taïga | « Village de bûcherons de Kiso » : sugi, toits lestés de pierres moussues — `Style::Taiga` | `différent` : une seule forme de maison | « Village de bûcherons de Kiso » |
 | `desert_pyramid` (désert ; 4 coffres, 9 TNT sous une plaque) | trésor piégé | Tombe kofun du désert (génération 2, ensemble des tombes du désert 32/8) : tertre de sable, couloir, 4 coffres autour d'une dalle, 9 charges en carré dessous, sable à fouiller dans le tertre — `structures::kofun` | `identique` : le tertre kofun remplace la pyramide | — |
 | `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu (génération 2, jungle et bambouseraie) : corde tendue et 2 distributeurs de flèches, coffre au fond ; une cache derrière une niche : 3 leviers, le levier du milieu l'ouvre si le premier reste levé (lanterne hitodama, poussoir gluant) ; second coffre — `structures::temple`, `temple_cache` | `différent` : un seul piège à fil (Minecraft en a deux), énigme à notre façon | — |
-| `swamp_hut` (marais ; sorcière, chat noir) | sorcière, chaudron | — | `absent` | « Cabane de la yamauba » sur pilotis, avec un bakeneko |
-| `igloo` (neige ; sous-sol secret, villageois zombie) | abri, secret de guérison | — | `absent` | « Kamakura » : hutte de neige à cave secrète |
+| `swamp_hut` (marais ; sorcière, chat noir) | sorcière, chaudron | « Cabane de la yamauba » (ensemble des cabanes 32/8, marais) : planches de sugi sur quatre pilotis, porche, toit de chaume, établi et chaudron ; la yamauba et un neko tout noir y naissent avec elle et restent ; dans la cabane, seule la yamauba naît (`structures::hut`, `residents`, `in_hut`) | `identique` | « Cabane de la yamauba » sur pilotis, avec un bakeneko |
+| `igloo` (neige ; sous-sol secret, villageois zombie) | abri, secret de guérison | « Kamakura » (ensemble des kamakura 32/8 ; plaines enneigées, taïga enneigée, pentes enneigées) : dôme de neige, tunnel, fenêtres de glace, futon, établi, four ; une sur deux a sa cave : trappe, puits à échelle de 12 à 33 cases, salle de pierre moussue (alambic, chaudron, coffre à la pomme dorée), deux geôles à barreaux avec un villageois et un tsukimono (`structures::kamakura`) | `différent` : l'alambic est vide (pas de fiole de faiblesse), pas de panneaux | « Kamakura » : hutte de neige à cave secrète |
 | `mansion` (forêt sombre, jardin pâle ; espacement 80/20) | gros donjon de surface | — | `absent` | « Yashiki hanté d'Aokigahara » : manoir de samouraï aux salles piégées |
 | `pillager_outpost` (fréquence 0,2, hors des villages) | pillards, raids | — | `absent` | « Yagura des rōnin » : tour de guet de bandits, bannière déclenchant un raid |
 | `ruined_portal` (standard) | obsidienne, or, accès rapide au Nether | Torii en ruine : cadre d'obsidienne incomplet, coffre — `shared/src/structures.rs:308-322` | `différent` : un seul modèle, pas d'or ni d'obsidienne pleureuse, densité de la grille commune | — |

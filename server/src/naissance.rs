@@ -597,6 +597,9 @@ impl Server {
         let seed = self.world.graine();
         let cave = (self.dim == 0 && monster && seed.deep()).then(|| cave_monsters(seed, [x, y, z], top)).flatten();
         let list = cave.as_deref().unwrap_or(list);
+        // Dans la cabane de la yamauba, seule la yamauba nait (spawn_overrides de la cabane de la sorciere).
+        let witch = [Entry { kind: mk::YAMAUBA, weight: 1, min: 1, max: 1 }];
+        let list = if self.dim == 0 && monster && shared::structures::in_hut(seed, x, y, z) { &witch[..] } else { list };
         if list.is_empty() {
             return 0;
         }

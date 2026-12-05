@@ -1949,6 +1949,17 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::EMBER_CRYSTAL, 1, 3, 0.3),
         (items::KOBAN, 1, 3, 0.3),
     ];
+    // La cave de la kamakura (igloo_chest) : la pomme doree a coup sur, de quoi guerir le tsukimono des geoles.
+    let igloo: [(u16, i32, i32, f32); 8] = [
+        (items::KIN_RINGO, 1, 1, 1.0),
+        (items::APPLE, 1, 3, 0.6),
+        (items::COAL, 1, 4, 0.6),
+        (items::KOBAN, 1, 3, 0.5),
+        (items::WHEAT_ITEM, 2, 3, 0.4),
+        (items::ROTTEN, 1, 1, 0.3),
+        (items::tool_id(items::AXE, 1), 1, 1, 0.15),
+        (items::IRON_INGOT, 1, 2, 0.15),
+    ];
     let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
         (ZENITH, _) => Some(&sky),
@@ -1957,6 +1968,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (_, st::LOOT_TOMB) => Some(&tomb),
         (_, st::LOOT_TEMPLE) => Some(&temple),
         (_, st::LOOT_RUIN) => Some(&ruin),
+        (_, st::LOOT_IGLOO) => Some(&igloo),
         _ => None,
     };
     if let Some(table) = special {

@@ -25,6 +25,10 @@ pub enum Kind {
     Temple,
     /// Torii d'obsidienne effondre.
     Ruin,
+    /// Cabane de la yamauba, sur pilotis dans le marais (la cabane de la sorciere).
+    Hut,
+    /// Kamakura, la hutte de neige (l'igloo), et parfois sa cave.
+    Kamakura,
 }
 
 impl Kind {
@@ -35,6 +39,8 @@ impl Kind {
             Kind::Kofun => "Tombe kofun",
             Kind::Temple => "Temple moussu",
             Kind::Ruin => "Torii en ruine",
+            Kind::Hut => "Cabane de la yamauba",
+            Kind::Kamakura => "Kamakura",
         }
     }
 }
@@ -46,6 +52,7 @@ pub const LOOT_SHRINE: u8 = 2;
 pub const LOOT_TOMB: u8 = 3;
 pub const LOOT_TEMPLE: u8 = 4;
 pub const LOOT_RUIN: u8 = 5;
+pub const LOOT_IGLOO: u8 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Site {
@@ -329,6 +336,153 @@ fn temple(dx: i32, dy: i32, dz: i32, r: u32, deep: bool) -> Cell {
     }
 }
 
+/// La cabane de la yamauba (swamp_hut) : une piece de planches de sugi sur quatre pilotis, un porche, un toit de
+/// chaume ; dedans, un etabli et un chaudron.
+fn hut(dx: i32, dy: i32, dz: i32) -> Cell {
+    use crate::woods::{self as w, id};
+    let (ax, az) = (dx.abs(), dz);
+    let (log, planks, fence) = (id(w::LOG, w::SUGI), id(w::PLANKS, w::SUGI), id(w::FENCE, w::SUGI));
+    if !(-3..=3).contains(&dx) || !(-4..=4).contains(&dz) {
+        return None;
+    }
+    match dy {
+        // Les pilotis, jusqu'au fond du marais.
+        -6..=-1 if ax == 2 && (az == -2 || az == 3) => some(log),
+        -6..=-1 => None,
+        0 if ax <= 2 && (-3..=3).contains(&az) => some(planks),
+        1..=3 if ax == 2 && (az == -2 || az == 3) => some(log),
+        // Les fenetres a barreaux de bois, la porte ouverte.
+        2 if ax == 2 && az == 1 => some(fence),
+        1 | 2 if dx == 0 && az == -2 => some(AIR),
+        1..=3 if (ax == 2 && (-2..=3).contains(&az)) || ((az == -2 || az == 3) && ax <= 2) => some(planks),
+        // La rambarde du porche.
+        1 if az == -3 && ax == 2 => some(fence),
+        1..=3 if ax <= 2 && (-3..=3).contains(&az) => match (dx, dy, az) {
+            (-1, 1, 2) => some(CRAFT),
+            (1, 1, 2) => some(KAMA),
+            _ => some(AIR),
+        },
+        4 if ax <= 3 => some(WARA),
+        5 if ax <= 1 => some(WARA),
+        _ => None,
+    }
+}
+
+/// La kamakura (igloo) : un dome de neige tassee, son tunnel au sud, deux fenetres de glace ; dedans, un futon, un
+/// etabli, un four et une lanterne. Une sur deux a sa cave : une trappe, un puits a echelle de 12 a 33 cases, une
+/// salle de pierre moussue (alambic, chaudron, coffre) et deux geoles a barreaux (un villageois, un tsukimono).
+/// `depth` : la profondeur du puits, 0 sans cave.
+fn kamakura(dx: i32, dy: i32, dz: i32, depth: i32, r: u32) -> Cell {
+    let ax = dx.abs();
+    if dy >= 0 {
+        let flat = (dx * dx + dz * dz) as f32;
+        let d = (flat + ((dy - 1).max(0) as f32 * 1.3).powi(2)).sqrt();
+        // Le tunnel d'entree.
+        if dx == 0 && (-4..=-2).contains(&dz) && (1..=2).contains(&dy) {
+            return some(AIR);
+        }
+        if dz == -4 && ((ax == 1 && (1..=2).contains(&dy)) || (dx == 0 && dy == 3) || (ax <= 1 && dy == 0)) {
+            return some(SNOW_BLOCK);
+        }
+        return match dy {
+            0 if flat <= 13.0 => Some(if depth > 0 && (dx, dz) == (0, 1) { (TRAPDOOR, 0) } else { (SNOW_BLOCK, 0) }),
+            0 => None,
+            _ if d <= 2.5 => match (dx, dy, dz) {
+                (1, 1, 1) => Some((BED, bed_meta(2, false))),
+                (1, 1, 2) => Some((BED, bed_meta(2, true))),
+                (-1, 1, 2) => some(CRAFT),
+                (-2, 1, 0) => some(FURNACE),
+                (2, 1, -1) => some(TORCH),
+                _ => some(AIR),
+            },
+            2 if ax == 3 && dz == 0 => some(ICE),
+            _ if d <= 3.7 => some(SNOW_BLOCK),
+            _ => None,
+        };
+    }
+    if depth == 0 {
+        return None;
+    }
+    let stone = if r % 3 == 0 { MOSS } else { COBBLE };
+    // Le puits : l'echelle accrochee au mur nord.
+    if dy >= -depth {
+        return match (dx, dz) {
+            (0, 1) => Some((ROPE_LADDER, crate::signal::attach_index([0, 0, 1]) << 1)),
+            (0, 0) | (0, 2) | (1, 1) | (-1, 1) => some(stone),
+            _ => None,
+        };
+    }
+    // La salle : plancher, plafond et murs de pierre, trois cases de haut.
+    let f = -depth - 4;
+    if dy < f || !(-4..=4).contains(&dx) || !(-3..=7).contains(&dz) {
+        return None;
+    }
+    if dy == f || dy == -depth || ax == 4 || dz == -3 || dz == 7 {
+        return some(if dy == -depth && (dx, dz) == (0, 1) { AIR } else { stone });
+    }
+    let h = dy - f;
+    match (dx, h, dz) {
+        (-2, 1, 0) => some(YAKUEN),
+        (-2, 1, 1) => some(KAMA),
+        (2, 1, 0) => Some((CHEST, LOOT_IGLOO)),
+        (-3 | 3, 1, 2) => some(TORCH),
+        // Les geoles : un mur au milieu, des barreaux devant.
+        (-1..=1, _, 4..=6) => some(stone),
+        (_, 1 | 2, 4) => some(IRON_BARS),
+        (_, 3, 4) => some(stone),
+        _ => some(AIR),
+    }
+}
+
+/// La profondeur du puits d'une kamakura (de 12 a 33 cases, 0 sans cave, une fois sur deux), assez haut au-dessus de la
+/// roche-mere.
+pub fn kamakura_depth(p: &Placed) -> i32 {
+    if (p.seed >> 8) % 2 == 1 {
+        return 0;
+    }
+    (3 * (4 + (p.seed % 8) as i32)).min(p.origin[1] - 16).max(0)
+}
+
+/// Les habitants qu'une structure de la generation 2 pose dans le chunk (cx, cz) quand il nait : la yamauba et son
+/// neko tout noir dans la cabane, le villageois et le tsukimono dans les geoles de la kamakura.
+pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+    let mut out = Vec::new();
+    if !seed.deep() {
+        return out;
+    }
+    for l in near_chunk(seed, cx, cz) {
+        for p in &l.pieces {
+            let mut put = |d: [i32; 3], kind: u8| {
+                let w = p.world(d);
+                if w[0].div_euclid(16) == cx && w[2].div_euclid(16) == cz {
+                    out.push(([w[0] as f64 + 0.5, w[1] as f64, w[2] as f64 + 0.5], kind));
+                }
+            };
+            match p.t {
+                P_HUT => {
+                    put([0, 1, 0], crate::mobs::YAMAUBA);
+                    put([0, 1, 1], crate::mobs::NEKO);
+                }
+                P_KAMAKURA => {
+                    let depth = kamakura_depth(p);
+                    if depth > 0 {
+                        put([-3, -depth - 3, 5], crate::mobs::VILLAGER);
+                        put([3, -depth - 3, 5], crate::mobs::TSUKIMONO);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// La case (x, y, z) est-elle dans une cabane de la yamauba ? Comme dans Minecraft, seule la yamauba y nait
+/// (spawn_overrides).
+pub fn in_hut(seed: crate::gen::Seed, x: i32, y: i32, z: i32) -> bool {
+    seed.deep() && near_area(seed, x, z, x, z).iter().any(|l| l.pieces.iter().any(|p| p.t == P_HUT && p.covers(x, z) && (p.lo[1]..=p.hi[1]).contains(&y)))
+}
+
 /// La cache du temple de la generation 2 (l'enigme des leviers du temple de la jungle de Minecraft) : trois leviers
 /// dans le mur est ; une lanterne hitodama allumee, accrochee au support du levier du milieu, tient deploye un poussoir
 /// gluant dont la tete retient le bloc qui ferme une niche. Baisser le levier du milieu eteint la lanterne ; mais le
@@ -477,6 +631,8 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                         put(c, s.y, 0, 5, true, &|dy| temple(dx, dy, dz, hash(x, dy, z, s.seed), false));
                     }
                 }
+                // La generation 1 n'en a pas.
+                Kind::Hut | Kind::Kamakura => {}
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
                         put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
@@ -536,11 +692,13 @@ pub const P_SHRINE: u16 = 12;
 pub const P_KOFUN: u16 = 13;
 pub const P_TEMPLE: u16 = 14;
 pub const P_RUIN: u16 = 15;
+pub const P_HUT: u16 = 16;
+pub const P_KAMAKURA: u16 = 17;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 16] = [
+pub static PIECES: [Template; 18] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -557,6 +715,8 @@ pub static PIECES: [Template; 16] = [
     piece([-7, -2, -7], [7, 5, 7], &[], true),
     piece([-3, 0, -8], [6, 5, 8], &[], true),
     Template { lo: [-3, -2, -2], hi: [4, 4, 2], conns: &[], rigid: false, beard: false },
+    Template { lo: [-3, -6, -4], hi: [3, 5, 4], conns: &[], rigid: true, beard: false },
+    piece([-4, -38, -5], [4, 5, 7], &[], true),
 ];
 
 static POOLS: [Pool; 5] = [
@@ -715,7 +875,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 5] = [(haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2)];
+const BUILT: [(usize, i32); 7] = [(haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// Les pays ou se dresse un village (ceux des villages de Minecraft).
 pub fn village_land(p: crate::pays::Pays) -> bool {
@@ -776,6 +936,8 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         haichi::PYRAMIDS if pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
         haichi::JUNGLE_TEMPLES if matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, P_TEMPLE),
         haichi::RUINED_PORTALS if haichi::ring_land(pays) => (Kind::Ruin, P_RUIN),
+        haichi::SWAMP_HUTS if pays == crate::pays::Pays::Swamp => (Kind::Hut, P_HUT),
+        haichi::IGLOOS if matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
         haichi::SHRINES => match shrine_land(pays) {
             Some(open) if open && rng.f() < 0.4 => (Kind::Kofun, P_KOFUN),
             Some(_) => (Kind::Shrine, P_SHRINE),
@@ -784,6 +946,13 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         _ => return None,
     };
     let y = ground(x, z);
+    // La cabane se dresse sur ses pilotis, trois cases au-dessus du sol ou de l'eau du marais.
+    if kind == Kind::Hut {
+        let rot = rng.range(0, 4) as u8;
+        let p = haichi::place(&VILLAGE_PLAN, t, [x, y.max(sea) + 3, z], rot, 0, rng.next());
+        let site = Site { kind, x, z, y: p.origin[1], seed: own };
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays) });
+    }
     if y <= sea + 1 || y > H as i32 - 40 {
         return None;
     }
@@ -853,6 +1022,8 @@ fn sets_for(kind: Kind) -> &'static [usize] {
         Kind::Temple => &[haichi::JUNGLE_TEMPLES],
         Kind::Ruin => &[haichi::RUINED_PORTALS],
         Kind::Shrine => &[haichi::SHRINES],
+        Kind::Hut => &[haichi::SWAMP_HUTS],
+        Kind::Kamakura => &[haichi::IGLOOS],
     }
 }
 
@@ -1011,6 +1182,8 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
         P_KOFUN => kofun(dx, dy, dz, l.sandy, l.site.seed, true),
         P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed), true),
         P_RUIN => ruin(dx, dy, dz, hash(dx, dy, dz, p.seed)),
+        P_HUT => hut(dx, dy, dz),
+        P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
         _ => None,
     }
 }
@@ -1200,6 +1373,60 @@ mod tests {
             assert_eq!(block_at(&mut cache, c.world([3, 0, 3])).0, pal.path);
         }
         assert_eq!(seen.len(), 5, "{seen:?}");
+    }
+
+    /// E6c : la cabane de la yamauba sur ses pilotis au marais, avec sa yamauba et son neko ; la kamakura dans la neige,
+    /// et sa cave : trappe, puits a echelle, salle, coffre a la pomme doree, geoles a barreaux et leurs captifs.
+    #[test]
+    fn hut_and_kamakura() {
+        use crate::woods::{self as w, id};
+        let mut cache = HashMap::new();
+        let s = super::find(DEEP, Kind::Hut, 0, 0, 12000).expect("une cabane");
+        assert_eq!(crate::gen::pays_at(DEEP, s.x, s.z), crate::pays::Pays::Swamp);
+        let p = layout_of(DEEP, &s).unwrap().pieces[0];
+        assert!(p.origin[1] >= DEEP.sea() + 3);
+        assert_eq!(block_at(&mut cache, p.world([0, 0, 0])).0, id(w::PLANKS, w::SUGI));
+        assert_eq!(block_at(&mut cache, p.world([2, -1, -2])).0, id(w::LOG, w::SUGI), "les pilotis");
+        assert_eq!(block_at(&mut cache, p.world([1, 1, 2])).0, KAMA);
+        assert_eq!(block_at(&mut cache, p.world([0, 4, 0])).0, WARA);
+        let folk = residents(DEEP, p.origin[0].div_euclid(16), p.origin[2].div_euclid(16));
+        assert!(folk.iter().any(|(_, k)| *k == crate::mobs::YAMAUBA) || folk.iter().any(|(_, k)| *k == crate::mobs::NEKO));
+        let inside = p.world([0, 1, 0]);
+        assert!(in_hut(DEEP, inside[0], inside[1], inside[2]) && !in_hut(DEEP, inside[0] + 40, inside[1], inside[2]));
+
+        let k = sites_in(DEEP, &[haichi::IGLOOS], 0, 0, 12000).into_iter().find(|l| kamakura_depth(&l.pieces[0]) > 0).expect("une kamakura a cave");
+        assert!(matches!(crate::gen::pays_at(DEEP, k.site.x, k.site.z), crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes));
+        let p = k.pieces[0];
+        let depth = kamakura_depth(&p);
+        assert!((12..=33).contains(&depth));
+        let at = |c: &mut HashMap<(i32, i32), Chunk>, d: [i32; 3]| block_at(c, p.world(d));
+        assert_eq!(at(&mut cache, [0, 3, 0]).0, SNOW_BLOCK, "la voute");
+        assert_eq!(at(&mut cache, [0, 1, 0]).0, AIR);
+        assert_eq!(at(&mut cache, [1, 1, 2]).0, BED);
+        assert_eq!(at(&mut cache, [0, 0, 1]).0, TRAPDOOR);
+        for dy in -depth..0 {
+            assert_eq!(at(&mut cache, [0, dy, 1]).0, ROPE_LADDER, "l'echelle a {dy}");
+        }
+        let f = -depth - 4;
+        assert_eq!(at(&mut cache, [2, f + 1, 0]), (CHEST, LOOT_IGLOO));
+        assert_eq!(at(&mut cache, [-2, f + 1, 0]).0, YAKUEN);
+        assert_eq!(at(&mut cache, [-3, f + 1, 4]).0, IRON_BARS);
+        let chest = p.world([2, f + 1, 0]);
+        assert!(crate::gen::chest_loot(0, DEEP, chest, LOOT_IGLOO).iter().flatten().any(|st| st.id == crate::items::KIN_RINGO));
+        // Les captifs, chacun dans sa geole, debout sur la pierre.
+        let mut captives = Vec::new();
+        for cz in (p.lo[2] - 16).div_euclid(16)..=(p.hi[2] + 16).div_euclid(16) {
+            for cx in (p.lo[0] - 16).div_euclid(16)..=(p.hi[0] + 16).div_euclid(16) {
+                captives.extend(residents(DEEP, cx, cz).into_iter().filter(|(q, _)| (q[1] as i32) < p.origin[1]));
+            }
+        }
+        captives.sort_by_key(|c| c.1);
+        assert_eq!(captives.iter().map(|c| c.1).collect::<Vec<_>>(), vec![crate::mobs::VILLAGER, crate::mobs::TSUKIMONO]);
+        for (q, _) in captives {
+            let q = [q[0].floor() as i32, q[1] as i32, q[2].floor() as i32];
+            assert_eq!(block_at(&mut cache, q).0, AIR);
+            assert!(natural(block_at(&mut cache, [q[0], q[1] - 1, q[2]]).0));
+        }
     }
 
     /// E5 : les autres ouvrages de la generation 2 sortent de leurs ensembles, dans leurs pays, tournes avec leurs
