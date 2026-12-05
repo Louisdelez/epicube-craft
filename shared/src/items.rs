@@ -1479,7 +1479,7 @@ pub fn hardness_at(b: B, m: u8) -> f64 {
 
 /// Un minerai pris dans l'ardoise.
 fn deep_ore(b: B, m: u8) -> bool {
-    matches!(b, COAL_ORE | IRON_ORE | GOLD_ORE | DIAMOND_ORE | VOLT_ORE | COPPER_ORE | GUNJO_ORE) && m & 1 == 1
+    matches!(b, COAL_ORE | IRON_ORE | GOLD_ORE | DIAMOND_ORE | VOLT_ORE | COPPER_ORE | GUNJO_ORE | crate::maizokin::MAIZOKIN) && m & 1 == 1
 }
 
 /// Genre d'outil qui accelere le minage du bloc.
@@ -1585,7 +1585,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || crate::kori::is_ice(b) || matches!(b, STONE | SLATE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || crate::kori::is_ice(b) || matches!(b, STONE | SLATE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | crate::maizokin::MAIZOKIN | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
         || crate::mods::with(b, |_| ()).is_some();
     // Les oeufs d'umigame ne se prennent qu'au Toucher de soie, tous ensemble.
     if b == UMIGAME_TAMAGO {
@@ -1763,6 +1763,8 @@ pub fn block_xp(b: B, m: u8, rng: &mut Rng) -> u32 {
         DIAMOND_ORE => rng.range(3, 8) as u32,
         // Le gunjo, comme le lapis-lazuli : 2 a 5.
         GUNJO_ORE => rng.range(2, 6) as u32,
+        // Le maizōkin, comme le minerai d'emeraude : 3 a 7.
+        crate::maizokin::MAIZOKIN => rng.range(3, 8) as u32,
         SPAWNER => rng.range(15, 44) as u32,
         // La sasayaki-goke : 1 ; ses mimi-goke, son sakebi-goke, sa haha-goke : 5.
         crate::sasayaki::GOKE => 1,
@@ -1875,6 +1877,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         COPPER_ORE => one(RAW_COPPER, rng.range(2, 6)),
         // Le gunjo, comme le lapis-lazuli : 4 a 9.
         GUNJO_ORE => one(GUNJO, rng.range(4, 10)),
+        crate::maizokin::MAIZOKIN => one(KOBAN, 1),
         // L'argile nendo rend ses quatre boules.
         NENDO => one(NENDO_BALL, 4),
         VOLT_ORE | VOLT_ORE_LIT => one(VOLT_DUST, rng.range(4, 6)),
@@ -2351,6 +2354,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::kori::ASSHUKU as Id => "Glace tassée",
             _ if id == crate::kori::AOGORI as Id => "Glace bleue aogōri",
             _ if id == crate::kori::KONAYUKI as Id => "Neige poudreuse konayuki",
+            _ if id == crate::maizokin::MAIZOKIN as Id => "Maizōkin",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

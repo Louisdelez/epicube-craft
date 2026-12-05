@@ -30,7 +30,7 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 3. Mécanique des biomes | 7 | 0 | 3 | 4 |
 | 4. Biomes de la surface | 52 | 0 | 27 | 25 |
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
-| 6. Minerais | 21 | 2 | 9 | 10 |
+| 6. Minerais | 21 | 15 | 3 | 3 |
 | 7a. Placement des structures | 8 | 2 | 4 | 2 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 0 | 5 | 19 |
 | 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
@@ -38,7 +38,7 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **231** | **30** | **97** | **104** |
+| **Total** | **231** | **43** | **91** | **97** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -122,9 +122,9 @@ monde).
 | Décoration qui déborde sur les voisins (rayon 1 chunk) | arbres sans couture | arbres des colonnes voisines relus sur 11 blocs (`FAR`, le plus large des houppiers), chacun reconstruit tout pareil sur le relief de `column` — `surface` de `shared/src/gen.rs` | `identique` | — |
 | `Beardifier` : le terrain épouse la structure | pas de bâtiments sur pilotis | comble de pierre taillée sous les pièces — `shared/src/structures.rs:342-346` | `différent` : colonnes de pierre au lieu d'un talus de terre | — |
 | Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `absent` | (technique) |
-| Sources `spring_water` (25/chunk, Y ≤ 192) et `spring_lava` (20/chunk, biaisé vers le bas) | cascades, coulées dans les parois | — | `absent` | « Wakimizu » : sources jaillissant des falaises ; « coulées de magma » |
-| Lacs de lave `lake_lava_surface` (1 chunk sur 200) et `lake_lava_underground` (1 sur 9) | obsidienne, danger | bassins de lave/eau des seules terres volcaniques — `shared/src/gen.rs:980-984` | `différent` : limités à un biome, pas de lacs souterrains | — |
-| Disques `disk_sand` (3/chunk), `disk_clay`, `disk_gravel` sous l'eau ; rochers moussus `forest_rock` | argile, décor | Disques d'argile nendo (D5f, `surface` de `shared/src/gen.rs`) : un essai par chunk, sous l'eau, rayon 2 ou 3, demi-hauteur 1 ; le sable et le gravier viennent encore de la profondeur seule | `différent` : le disque d'argile suit Minecraft, mais change le lit de sable (de terre dans les marais) faute de lit de terre ; pas de disques de sable ni de gravier, pas de rochers moussus | « pierres moussues » des forêts de cèdres |
+| Sources `spring_water` (25/chunk, Y ≤ 192) et `spring_lava` (20/chunk, biaisé vers le bas) | cascades, coulées dans les parois | génération 2 : 25 et 20 essais, quatre roches et un trou, la source coule au chargement du chunk — `gen::springs` | `différent` : pas de source au bord du chunk | « Wakimizu » : sources jaillissant des falaises ; « coulées de magma » |
+| Lacs de lave `lake_lava_surface` (1 chunk sur 200) et `lake_lava_underground` (1 sur 9) | obsidienne, danger | génération 2 : les deux, forme et bords de LakeFeature — `gen::lava_lakes`, `gen::lake` ; bassins des terres volcaniques en plus | `différent` : la boîte du lac est celle du chunk | — |
+| Disques `disk_sand` (3/chunk), `disk_clay`, `disk_gravel` sous l'eau ; rochers moussus `forest_rock` | argile, décor | Disques d'argile nendo (D5f) ; génération 2 : disques de sable (3, rayon 2 à 6, sagan sur le vide) et de gravier (1, rayon 2 à 5) sur la terre du fond — `gen::disks` ; deux rochers moussus par chunk dans les vieilles forêts de sugi (BlockBlobFeature) — `gen::forest_rocks` | `différent` : le disque d'argile change aussi le lit de sable | « pierres moussues » des forêts de cèdres |
 
 ## 3. Mécanique des biomes
 
@@ -231,18 +231,18 @@ aléatoire, timidité).
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Charbon `ore_coal_lower` (20, trapèze Y 0..192, taille 17, timide 0,5) + `ore_coal_upper` (30, uniforme Y 136..320, taille 17) | combustible, torches | 60 tirages, Y 64..256 (MC 0..192), milieu, taille 12 — `shared/src/gen.rs:1139` | `différent` : rien au-dessus de MC 192 (les sommets n'ont pas de charbon), pas de timidité | — |
-| Fer `ore_iron_middle` (10, trapèze Y −24..56, taille 9) + `ore_iron_small` (10, uniforme −64..72, taille 4) + `ore_iron_upper` (90, trapèze Y 80..384, taille 9) | outils, armures | 24 tirages Y 40..120 (MC −24..56) taille 6 + 14 tirages Y 144..300 (MC 80..236) taille 5 — `shared/src/gen.rs:1140-1141` | `différent` : petits filons profonds absents, montagnes 6 fois moins riches | — |
-| Cuivre `ore_copper` (16, trapèze Y −16..112, taille 10 ; 20 en grottes à concrétions) | cuivre, paratonnerre | akagane : 16 filons de 10, Y 48..176 (`shared/src/gen.rs`, `vein`) | `différent` : répartition en triangle comme les autres filons d'Epicube, pas de surplus dans les grottes à concrétions (E4) | « Akagane » (cuivre rouge) : toitures vert-de-gris des temples |
-| Or `ore_gold` (4, trapèze Y −64..32, taille 9, timide 0,5) + `ore_gold_lower` (0–1, Y −64..−48) | or, objets dorés | 8 tirages, Y 2..96 (MC −62..32), milieu, taille 5 — `shared/src/gen.rs:1142` | `différent` : 2× plus de tirages, filons plus petits, pas de timidité | — |
-| Or des badlands `ore_gold_extra` (50, uniforme Y 32..256) | or abondant en surface | — | `absent` | (vient avec le Canyon de Shigaraki) |
-| Redstone `ore_redstone` (4, uniforme Y −64..15, taille 8) + `ore_redstone_lower` (8, trapèze −96..−32, taille 8) | circuits | reiseki : 14 tirages, Y 2..80 (MC −62..16), biaisé vers le bas, taille 5 — `shared/src/gen.rs:1143` | `différent` : 14 petits filons contre 12 de taille 8 | — |
+| Charbon `ore_coal_lower` (20, trapèze Y 0..192, taille 17, timide 0,5) + `ore_coal_upper` (30, uniforme Y 136..320, taille 17) | combustible, torches | génération 2 : les deux placements, Y 64..256 et 200..383 — `gen::ORES` ; génération 1 : 60 filons en marche au hasard | `identique` (placements, forme d'amas, timidité) | — |
+| Fer `ore_iron_middle` (10, trapèze Y −24..56, taille 9) + `ore_iron_small` (10, uniforme −64..72, taille 4) + `ore_iron_upper` (90, trapèze Y 80..384, taille 9) | outils, armures | génération 2 : les trois placements — `gen::ORES` | `identique` | — |
+| Cuivre `ore_copper` (16, trapèze Y −16..112, taille 10 ; 20 en grottes à concrétions) | cuivre, paratonnerre | génération 2 : akagane, 16 amas de 10, de 20 dans les grottes à concrétions — `gen::ORES` ; veines géantes d'akagane — `gen::ore_vein` | `identique` | « Akagane » (cuivre rouge) : toitures vert-de-gris des temples |
+| Or `ore_gold` (4, trapèze Y −64..32, taille 9, timide 0,5) + `ore_gold_lower` (0–1, Y −64..−48) | or, objets dorés | génération 2 : les deux placements — `gen::ORES` | `identique` | — |
+| Or des badlands `ore_gold_extra` (50, uniforme Y 32..256) | or abondant en surface | génération 2 : 50 amas de 9 de 96 à 320 dans les trois canyons de Shigaraki — `gen::ORES` | `identique` | (vient avec le Canyon de Shigaraki) |
+| Redstone `ore_redstone` (4, uniforme Y −64..15, taille 8) + `ore_redstone_lower` (8, trapèze −96..−32, taille 8) | circuits | génération 2 : reiseki, les deux placements — `gen::ORES` | `identique` | — |
 | Lapis `ore_lapis` (2, trapèze Y −32..32, taille 7) + `ore_lapis_buried` (4, uniforme −64..64, timide 1,0) | teinture bleue, enchantement | Gunjō : 2 filons de 7 en trapèze de 32 à 96, 4 de 7 uniformes de 0 à 128 qui ne touchent pas l'air (`shared/src/gen.rs`, D5d) | `identique` (aux filons en marche au hasard près, comme les autres minerais) | « Gunjō » : pigment bleu des peintures de temple |
-| Diamant `ore_diamond` (7, trapèze −144..16, taille 4, timide 0,5) + `_medium` (2, Y −64..−4, taille 8) + `_large` (1 chunk sur 9, taille 12, timide 0,7) + `_buried` (4, taille 8, timide 1,0) | matériau le plus fort | 2 tirages, Y 2..80 (MC −62..16), biaisé vers le bas, taille 4, timide 0,5 — `shared/src/gen.rs:1144` | `différent` : ≈ 2 filons contre ≈ 13 : environ 6 fois plus rare | — |
-| Émeraude `ore_emerald` (100 tirages, taille 3, trapèze −16..480, montagnes seulement) | monnaie des villageois | — (la monnaie koban s'obtient par le commerce) | `absent` | « Hisui » (jade d'Itoigawa) : minerai rare des Alpes, monnaie de prestige |
-| Gravier `ore_gravel` (14, toute la hauteur, taille 33) | gravier, silex | 12 tirages Y 8..150 (MC −56..86), taille 14 — `shared/src/gen.rs:1137` | `différent` : poches 2 fois plus petites, absentes en altitude | — |
-| Terre `ore_dirt` (7, Y 0..160, taille 33) | terre | 6 tirages Y 90..160 (MC 26..96), taille 14 — `shared/src/gen.rs:1138` | `différent` : plage et taille réduites | — |
-| Argile `ore_clay` (46 dans les grottes moussues, taille 33) | argile, briques | — | `absent` | « Argile de Bizen » (poterie) |
+| Diamant `ore_diamond` (7, trapèze −144..16, taille 4, timide 0,5) + `_medium` (2, Y −64..−4, taille 8) + `_large` (1 chunk sur 9, taille 12, timide 0,7) + `_buried` (4, taille 8, timide 1,0) | matériau le plus fort | génération 2 : les quatre placements — `gen::ORES` ; génération 1 : 2 filons | `identique` | — |
+| Émeraude `ore_emerald` (100 tirages, taille 3, trapèze −16..480, montagnes seulement) | monnaie des villageois | génération 2 : **maizōkin** (koban enfouis, rend un koban), 100 amas de 3 de 48 à 544 dans les monts, l'alpage, le bosquet, les pentes, les pics, le bois de sakura — `shared/src/maizokin.rs`, `gen::ORES` | `identique` | « Maizōkin » : l'or caché des seigneurs dans la roche des monts |
+| Gravier `ore_gravel` (14, toute la hauteur, taille 33) | gravier, silex | génération 2 : 14 amas de 33 de 0 à 383 — `gen::ORES` | `identique` | — |
+| Terre `ore_dirt` (7, Y 0..160, taille 33) | terre | génération 2 : 7 amas de 33 de 64 à 224 — `gen::ORES` | `identique` | — |
+| Argile `ore_clay` (46 dans les grottes moussues, taille 33) | argile, briques | génération 2 : 46 amas de 33 dans les grottes moussues — `gen::ORES` | `identique` | « Argile de Bizen » (poterie) |
 | Pierre infestée `ore_infested` (14, Y −64..63, montagnes) | piège à poissons d'argent | 14 filons de 9 dans la pierre et l'ardoise des Alpes, de 0 à 128 (D10j) | `identique` | « Pierre à mukade » : un mille-pattes en surgit quand on la casse |
 | Minerais de la roche sombre (`deepslate_*_ore`) | variante profonde, plus dure | le minerai garde la roche sombre — `shared/src/gen.rs:257-258` | `identique` | — |
 | Timidité à l'air (`discard_chance_on_air_exposure`) | minerais rares cachés des grottes | `shy` (diamant 0,5) — `shared/src/gen.rs:237-256` | `identique` | — |

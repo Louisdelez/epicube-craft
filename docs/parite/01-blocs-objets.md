@@ -180,7 +180,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:redstone_ore` | pioche fer ; 4–5 poudres ; 1–5 XP ; s'allume (9) quand on le touche | Minerai de reiseki `VOLT_ORE` blocks.rs:25 | différent : 3–5 poudres (items.rs:681), ne s'allume pas | — |
 | `minecraft:copper_ore` `minecraft:deepslate_copper_ore` (×2) | pioche pierre ; 2–5 cuivre brut | Minerai d'akagane `COPPER_ORE` (méta 1 : dans l'ardoise, 4,5) | identique (D4a) | minerai d'akagane |
 | `minecraft:lapis_ore` `minecraft:deepslate_lapis_ore` (×2) | pioche pierre ; 4–9 lapis ; 2–5 XP | Minerai de gunjō `GUNJO_ORE` (méta 1 : dans l'ardoise, 4,5) | identique (D5d) | « Pierre d'ultramarine (gunjō) » |
-| `minecraft:emerald_ore` `minecraft:deepslate_emerald_ore` (×2) | montagnes ; 1 émeraude ; 3–7 XP | — | absent | filon d'or à koban (mines de Sado) |
+| `minecraft:emerald_ore` `minecraft:deepslate_emerald_ore` (×2) | montagnes ; 1 émeraude ; 3–7 XP | Maizōkin `maizokin::MAIZOKIN` (meta 1 : dans l'ardoise), E4 | identique : 1 koban (Fortune), 3 à 7 points, pioche de fer, 3 ou 4,5 de dureté, Toucher de soie, four | koban enfouis des montagnes (maizōkin) |
 | `minecraft:nether_quartz_ore` | 1 quartz ; 2–5 XP | — | absent | filon de cristal de braise dans la roche de Yomi |
 | `minecraft:ancient_debris` | 30/1 200 ; pioche diamant ; cuit en fragment | Sable de fer `SATETSU` blocks.rs:130 | identique (items.rs:539, 576 ; cuisson craft.rs:261 ; survit aux explosions) | — |
 | `minecraft:iron_block` | 5/6 ; pioche pierre ; 9 lingots | Bloc de fer `IRON_BLOCK` blocks.rs:52 | identique (craft.rs:128-129) | — |
@@ -515,7 +515,7 @@ et le bois laqué vermillon reste propre à Epicube.
 | `minecraft:iron_nugget` `minecraft:gold_nugget` `minecraft:copper_nugget` (×3) | pépites (9 → 1 lingot) ; outils fondus au four | Pépites de fer, d'or et d'akagane (D4a) | identique (les outils d'akagane et d'or viennent en D4b) | — |
 | `minecraft:copper_ingot` | lingot de cuivre | Lingot d'akagane (D4a) | identique | — |
 | `minecraft:redstone` | poudre : fil, recettes | Poudre de reiseki `VOLT_DUST` items.rs:74 | identique (se pose en fil, items.rs:463) | — |
-| `minecraft:emerald` | monnaie des villageois | Koban `KOBAN` items.rs:164 | différent : aucun minerai ne le donne, seulement le commerce | — |
+| `minecraft:emerald` | monnaie des villageois | Koban `KOBAN` items.rs:164 | identique : le maizōkin des montagnes le donne (E4) | — |
 | `minecraft:lapis_lazuli` | coût des enchantements, teinture bleue | Gunjō `items::GUNJO` (D5d) | différent : paie l'autel, teinture bleue, bloc, four, coffres des mines comme Minecraft ; pas encore vendu par le prêtre ni dans les autres coffres ; ni étoile de feu d'artifice ni bannière | pigment « gunjō » |
 | `minecraft:quartz` | comparateur, observateur, capteur de jour | — (rôle tenu par le cristal de braise `EMBER_CRYSTAL` dans ces recettes, craft.rs:137, 143, 146) | différent : fusionné | — |
 | `minecraft:glowstone_dust` | 4 → bloc ; potions | Cristal de braise `EMBER_CRYSTAL` items.rs:89 | différent : sert aussi de quartz et de poudre de blaze (fusion) | — |

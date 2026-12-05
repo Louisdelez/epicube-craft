@@ -490,6 +490,26 @@ const ORE: Map = [
 const COAL_PAL: &Pal = &[('o', 0x2A2C33), ('h', 0x4C505B), ('k', 0x1C1D22)];
 const IRON_PAL: &Pal = &[('o', 0xD9A27A), ('h', 0xF2CBA8), ('k', 0x9C6B4C)];
 const GOLD_PAL: &Pal = &[('o', 0xE8B93A), ('h', 0xFFE38A), ('k', 0xA87A1E)];
+/// Le maizōkin : des koban ovales, frappes d'un trait, pris dans la roche.
+const KOBAN_ORE: Map = [
+    "................",
+    "..kkkk..........",
+    ".kohhok.........",
+    ".koccok....kkkk.",
+    ".kohhok...kohhok",
+    "..kkkk....koccok",
+    "..........kohhok",
+    "...........kkkk.",
+    "................",
+    "....kkkk........",
+    "...kohhok.......",
+    "...koccok.......",
+    "...kohhok.......",
+    "....kkkk........",
+    "................",
+    "................",
+];
+const KOBAN_ORE_PAL: &Pal = &[('o', 0xF0C24A), ('h', 0xFFF0A0), ('c', 0xB8861E), ('k', 0x6E5210)];
 const DIAMOND_PAL: &Pal = &[('o', 0x4FD6CF), ('h', 0xB8F5EE), ('k', 0x2B8E8A)];
 const VOLT_PAL: &Pal = &[('o', 0x9A6AE8), ('h', 0xD9C8FF), ('k', 0x5A3AA0)];
 
@@ -9915,6 +9935,9 @@ pub fn paint(img: &mut Img) {
     // Le gunjo : le minerai dans la pierre et dans l'ardoise, et son bloc aux veines plus sombres.
     stone.clone().over(&Canvas::cutout(&ORE, GUNJO_PAL)).blit(img, t::GUNJO_ORE, 255);
     slate.clone().over(&Canvas::cutout(&ORE, GUNJO_PAL)).blit(img, t::SLATE_GUNJO_ORE, 255);
+    // Le maizōkin : des koban dans la pierre et dans l'ardoise.
+    stone.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::MAIZOKIN, 255);
+    slate.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::SLATE_MAIZOKIN, 255);
     Canvas::tiled(&STEEL, GUNJO_BLOCK_PAL).lock(GUNJO_BLOCK_PAL, "as").sprinkle(&["d"], GUNJO_BLOCK_PAL, 30, 177).sprinkle(&["c"], GUNJO_BLOCK_PAL, 12, 178).blit(img, t::GUNJO_BLOCK, 255);
     // L'argile nendo, grise et bleutee, petrie en mottes ; la terre cuite suyaki, cuite sans email.
     plain(0xA1A6B3, 0.06, 22, 181).sprinkle(&[".cc.", "cbbc", ".aa."], &[('a', 0x8D93A2), ('b', 0xA1A6B3), ('c', 0xB4B8C3)], 6, 182).blit(img, t::NENDO, 255);
@@ -10154,7 +10177,7 @@ mod tests {
             let i = ((page * at + oy + tl / 2) * at + ox + tl / 2) * 4;
             [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
         };
-        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON] {
+        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON, t::MAIZOKIN, t::SLATE_MAIZOKIN] {
             assert!(px(tile)[3] > 0, "tuile {tile} vide");
         }
         // La neige poudreuse est presque blanche.

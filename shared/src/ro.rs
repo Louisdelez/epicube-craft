@@ -33,7 +33,7 @@ pub fn front(m: u8) -> usize {
 pub fn blasts(id: Id) -> bool {
     use crate::blocks::{COAL_ORE, COPPER_ORE, DIAMOND_ORE, GOLD_ORE, GUNJO_ORE, IRON_ORE, SATETSU, VOLT_ORE};
     use crate::items::{RAW_COPPER, RAW_GOLD, RAW_IRON};
-    let ores = [IRON_ORE, GOLD_ORE, COPPER_ORE, COAL_ORE, DIAMOND_ORE, VOLT_ORE, GUNJO_ORE, SATETSU];
+    let ores = [IRON_ORE, GOLD_ORE, COPPER_ORE, COAL_ORE, DIAMOND_ORE, VOLT_ORE, GUNJO_ORE, SATETSU, crate::maizokin::MAIZOKIN];
     ores.iter().any(|o| *o as Id == id) || matches!(id, RAW_IRON | RAW_GOLD | RAW_COPPER) || crate::craft::nugget_of(id).is_some()
 }
 

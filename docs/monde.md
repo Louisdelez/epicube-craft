@@ -586,6 +586,23 @@ L'**uma** (le cheval de Minecraft), la **roba** (l'âne) et le **raba** (le mule
 | Diamant | sous 80 | pioche de fer | 1 diamant (3 à 7 points) |
 | Reiseki | sous 80 | pioche de fer | 4 ou 5 poudres (1 à 5 points) |
 | Gunjō (lapis-lazuli) | filons de 7 : deux de 32 à 96 (surtout vers 64), quatre de 0 à 128 qui ne touchent jamais une grotte | pioche de pierre | 4 à 9 gunjō (2 à 5 points) |
+| Maizōkin (koban enfouis) | montagnes seulement (génération 2) : cent petits amas de 3 par chunk, de 48 vers le haut | pioche de fer | 1 koban (3 à 7 points) |
+
+Dans un monde de la **génération 2**, les minerais suivent les placements de Minecraft (hauteurs décalées de 64) et
+prennent sa forme d'amas, chaque placement de chaque chunk avec son propre tirage : charbon (30 amas de 17 de 200 au
+sommet, 20 de 17 entre 64 et 256, à moitié timides), fer (90 amas de 9 en montagne entre 144 et le sommet, 10 entre
+40 et 120, 10 petits de 4 de 0 à 136), or (4 amas de 9 sous 96, un de plus parfois tout au fond ; 50 de plus entre 96
+et 320 dans les canyons), reiseki (4 amas de 8 sous 80, 8 autour de 0), diamant (7 petits amas sous 80, 2 de 8 sous
+60, un gros de 12 un chunk sur 9, 4 enfouis qui ne touchent jamais l'air), gunjō (2 et 4), akagane (16 amas de 10,
+de 20 dans les grottes à concrétions), terre (7 amas de 33) et gravier (14 amas de 33), argile (46 amas de 33 dans
+les grottes moussues), maizōkin dans les montagnes. Un minerai timide renonce souvent à une case qui touche une
+grotte. Les **veines géantes** serpentent : d'akagane dans le mikage-ishi entre 64 et 114, de fer dans l'oya-ishi
+entre 4 et 56, avec de loin en loin un bloc d'akagane brut ou de fer brut. Les **sources** jaillissent des parois
+(25 essais d'eau par chunk jusqu'à 256, 20 de lave surtout tout en bas) : une case de roche fermée sur trois côtés et
+ouverte sur le quatrième devient une source qui coule dès que le chunk est chargé. Les **lacs de lave** (un chunk sur
+9 sous terre, un sur 200 en surface) remplissent un creux de lave, bordé de pierre. Sous l'eau, des disques de sable
+(trois par chunk) et de gravier changent la terre du fond ; les vieilles forêts de sugi portent des **rochers
+moussus** de pierre de muraille moussue.
 
 La **Fortune** multiplie ce que rendent ces minerais (jusqu'à 2,2 fois en moyenne au niveau III) ; le **Toucher de soie** rend le minerai lui-même. Sous 64, dans l'ardoise, un minerai est plus dur à miner (4,5 au lieu de 3).
 
@@ -1340,6 +1357,8 @@ Le bambou ne fait pas une fune mais un **ikada**, un radeau de tiges liées de c
 La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu en avant, et une malle de 27 cases à l'arrière ; un clic droit y fait monter (ou ouvre la malle quand elle est pleine de passagers), `Maj` + clic droit ouvre la malle. Brisée, elle laisse la fune à malle et répand sa malle. La lave use les chariots et les barques de 40 points par tick, le feu de 10.
 
 ## Limites connues
+
+- Les minerais et la décoration (E4) : les tirages sont les nôtres (mêmes placements, pas les mêmes nombres au hasard) ; une case timide ne voit pas l'air du chunk voisin ; les bruits des veines géantes sont les nôtres ; un lac reste dans la boîte de son chunk ; une source ne regarde pas les cases du chunk voisin (pas de source au bord) ; la génération 1 garde ses filons d'avant ; l'or des canyons et le maizōkin se lisent au pays de surface, l'argile et l'akagane des grottes au paysage souterrain du point de départ ; pas de magma sous l'eau (le bloc n'existe pas encore) ; Roblox ne génère pas encore ces minerais.
 
 - Les grottes (E3) : les bruits des nouilles, des salles, des étages et des piliers sont les nôtres (même rôle, pas les mêmes valeurs) ; les vers et les ravins suivent les règles des carvers de Minecraft, mais un ravin ne fait pas de lave au fond ; le paysage souterrain lit la profondeur sous le sol réel (Minecraft la lit sous un sol moyen), et la profondeur ne dépend pas de la bizarrerie ; les grandes concrétions restent dans leur chunk (rayon de 6 au plus) et ne s'émoussent pas ; la sasayaki-goke est posée par plaques, pas répandue par charges comme dans Minecraft ; les grottes d'iō n'ont pas leur brume verte ni leur eau verte, ni la source enracinée (`rooted_sulfur_spring`) ; le kumo des cavernes ne naît pas dans les grottes d'iō (il n'existe pas encore) ; Roblox ne génère pas encore ces grottes.
 

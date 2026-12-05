@@ -1100,6 +1100,383 @@ fn big_dripstones(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 
     }
 }
 
+/// Un placement de minerai de la generation 2 (les `placed_feature` ore_* de Minecraft 26.3, hauteurs decalees de
+/// 64) : le bloc, les tirages par chunk (de `count.0` a `count.1`, un chunk sur `rarity`), la tranche de hauteur et
+/// sa loi (en trapeze ou uniforme), la taille de l'amas et sa timidite a l'air.
+struct OrePlace {
+    ore: B,
+    count: (i32, i32),
+    rarity: i32,
+    lo: i32,
+    hi: i32,
+    tri: bool,
+    size: i32,
+    shy: f32,
+    /// Ou il pousse : partout, dans les montagnes, les canyons, les grottes moussues ; le cuivre devient plus gros
+    /// dans les grottes a concretions.
+    only: Where,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Where {
+    All,
+    Mountains,
+    Badlands,
+    Mossy,
+    Copper,
+}
+
+const fn ore(ore: B, n: i32, lo: i32, hi: i32, tri: bool, size: i32, shy: f32) -> OrePlace {
+    OrePlace { ore, count: (n, n), rarity: 1, lo, hi, tri, size, shy, only: Where::All }
+}
+
+/// Les minerais de la generation 2, dans l'ordre de Minecraft (terre, gravier, charbon, fer, or, reiseki, diamant,
+/// gunjō, akagane, puis ceux des pays : l'or des canyons, le maizōkin des montagnes, l'argile des grottes moussues).
+const ORES: &[OrePlace] = &[
+    ore(DIRT, 7, 64, 224, false, 33, 0.0),
+    ore(GRAVEL, 14, 0, 383, false, 33, 0.0),
+    ore(COAL_ORE, 30, 200, 383, false, 17, 0.0),
+    ore(COAL_ORE, 20, 64, 256, true, 17, 0.5),
+    ore(IRON_ORE, 90, 144, 448, true, 9, 0.0),
+    ore(IRON_ORE, 10, 40, 120, true, 9, 0.0),
+    ore(IRON_ORE, 10, 0, 136, false, 4, 0.0),
+    ore(GOLD_ORE, 4, 0, 96, true, 9, 0.5),
+    OrePlace { count: (0, 1), ..ore(GOLD_ORE, 0, 0, 16, false, 9, 0.5) },
+    ore(VOLT_ORE, 4, 0, 79, false, 8, 0.0),
+    ore(VOLT_ORE, 8, -32, 32, true, 8, 0.0),
+    ore(DIAMOND_ORE, 7, -80, 80, true, 4, 0.5),
+    ore(DIAMOND_ORE, 2, 0, 60, false, 8, 0.5),
+    OrePlace { rarity: 9, ..ore(DIAMOND_ORE, 1, -80, 80, true, 12, 0.7) },
+    ore(DIAMOND_ORE, 4, -80, 80, true, 8, 1.0),
+    ore(GUNJO_ORE, 2, 32, 96, true, 7, 0.0),
+    ore(GUNJO_ORE, 4, 0, 128, false, 7, 1.0),
+    OrePlace { only: Where::Copper, ..ore(COPPER_ORE, 16, 48, 176, true, 10, 0.0) },
+    OrePlace { only: Where::Badlands, ..ore(GOLD_ORE, 50, 96, 320, false, 9, 0.0) },
+    OrePlace { only: Where::Mountains, ..ore(crate::maizokin::MAIZOKIN, 100, 48, 544, true, 3, 0.0) },
+    OrePlace { only: Where::Mossy, ..ore(NENDO, 46, 0, 320, false, 33, 0.0) },
+];
+
+/// Les pays a maizōkin (ceux de `ore_emerald`) : les monts battus des vents, l'alpage, le bosquet, les pentes, les pics,
+/// le bois de sakura, et nos terres volcaniques (la moitie des pics de pierre).
+fn mountain(p: Pays) -> bool {
+    matches!(p, Pays::WindsweptHills | Pays::WindsweptGravellyHills | Pays::WindsweptForest | Pays::Meadow | Pays::Grove | Pays::SnowySlopes | Pays::JaggedPeaks | Pays::FrozenPeaks | Pays::StonyPeaks | Pays::CherryGrove | Pays::Volcano)
+}
+
+/// La hauteur d'un placement : en trapeze (deux tirages ajoutes) ou uniforme, bornes comprises.
+fn ore_height(rng: &mut Rng, lo: i32, hi: i32, tri: bool) -> i32 {
+    if tri {
+        let k = hi - lo;
+        let half = k / 2;
+        lo + rng.range(0, k - half + 1) + rng.range(0, half + 1)
+    } else {
+        lo + rng.range(0, hi - lo + 1)
+    }
+}
+
+/// Les minerais de la generation 2 (OreFeature de Minecraft) : chaque placement de chaque chunk a son propre tirage ;
+/// un amas a la forme de Minecraft (`rock_blob`), ne prend que la pierre, l'ardoise et les roches (dans l'ardoise et
+/// l'oya-ishi, le minerai garde la roche sombre) ; une case qui toucherait l'air y renonce selon sa timidite. On
+/// rejoue les amas des huit chunks voisins qui debordent sur celui-ci.
+fn ores_deep(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    let here = |p: [i32; 3]| (0..16).contains(&(p[0] - x0)) && (0..16).contains(&(p[2] - z0)) && (1..H as i32 - 1).contains(&p[1]);
+    let airy = |c: &Chunk, p: [i32; 3]| {
+        [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| {
+            let q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
+            here(q) && c.get((q[0] - x0) as usize, q[1] as usize, (q[2] - z0) as usize) == AIR
+        })
+    };
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let lands = |x: i32, z: i32| pays_at(seed, x, z);
+            for (k, place) in ORES.iter().enumerate() {
+                let mut rng = Rng::new((hash(ncx, 500 + k as i32, ncz, seed.wrapping_add(500)) as u64) << 32 | hash(ncz, 700 + k as i32, ncx, seed.n) as u64);
+                if place.rarity > 1 && rng.range(0, place.rarity) != 0 {
+                    continue;
+                }
+                let n = place.count.0 + rng.range(0, place.count.1 - place.count.0 + 1);
+                for _ in 0..n {
+                    let at = [ncx * 16 + rng.range(0, 16), ore_height(&mut rng, place.lo, place.hi, place.tri), ncz * 16 + rng.range(0, 16)];
+                    let sub = (rng.next() as u64) << 32 | rng.next() as u64;
+                    // Trop loin de ce chunk pour y deborder, ou hors du monde : rien a faire ici.
+                    let reach = place.size / 8 + place.size / 16 + 3;
+                    if at[0] < x0 - reach || at[0] >= x0 + 16 + reach || at[2] < z0 - reach || at[2] >= z0 + 16 + reach || at[1] < -reach || at[1] >= H as i32 + reach {
+                        continue;
+                    }
+                    let ground = || if (ncx, ncz) == (cx, cz) { hs[(at[2] - z0) as usize][(at[0] - x0) as usize] } else { column_pays(seed, at[0], at[2]).0 };
+                    let mut size = place.size;
+                    match place.only {
+                        Where::All => {}
+                        Where::Mountains if !mountain(lands(at[0], at[2])) => continue,
+                        Where::Badlands if !matches!(lands(at[0], at[2]), Pays::Badlands | Pays::ErodedBadlands | Pays::WoodedBadlands) => continue,
+                        Where::Mossy if cavern_at(seed, at[0], at[1], at[2], ground()) != Cavern::Mossy => continue,
+                        Where::Copper if cavern_at(seed, at[0], at[1], at[2], ground()) == Cavern::Dripstone => size = 20,
+                        _ => {}
+                    }
+                    let mut sub = Rng::new(sub);
+                    for d in rock_blob(&mut sub, size) {
+                        let p = [at[0] + d[0], at[1] + d[1], at[2] + d[2]];
+                        if !here(p) {
+                            continue;
+                        }
+                        let (lx, y, lz) = ((p[0] - x0) as usize, p[1] as usize, (p[2] - z0) as usize);
+                        let cur = c.get(lx, y, lz);
+                        if !(cur == STONE || cur == SLATE || crate::ishi::natural(cur)) {
+                            continue;
+                        }
+                        if place.shy > 0.0 && airy(c, p) && (place.shy >= 1.0 || (hash(p[0], p[1], p[2], seed.wrapping_add(510 + k as u32)) % 1000) as f32 / 1000.0 < place.shy) {
+                            continue;
+                        }
+                        let dark = (cur == SLATE || cur == crate::ishi::block(crate::ishi::OYA)) && !matches!(place.ore, DIRT | GRAVEL | NENDO);
+                        set_m(c, lx, y, lz, place.ore, dark as u8);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Une veine geante (OreVeinifier de Minecraft 26.3) en (`x`, `y`, `z`), dans la pierre : un bruit lent choisit
+/// l'akagane (de 64 a 114, de 0 a 50 dans Minecraft) ou le fer (de 4 a 56, de −60 a −8) ; la veine suit les
+/// crêtes de deux bruits, plus pleine au coeur ; on y trouve le minerai (et une fois sur cinquante son bloc brut) ou
+/// la roche qui l'accompagne : le mikage-ishi avec l'akagane, l'oya-ishi avec le fer.
+fn ore_vein(seed: Seed, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
+    let copper = (64..=114).contains(&y);
+    if !copper && !(4..=56).contains(&y) {
+        return None;
+    }
+    let (fx, fy, fz) = (x as f64, y as f64, z as f64);
+    let toggle = noise3(fx * 0.006, fy * 0.006, fz * 0.006, seed.wrapping_add(120)) * 1.6;
+    if (copper && toggle <= 0.0) || (!copper && toggle >= 0.0) {
+        return None;
+    }
+    let (lo, hi) = if copper { (64, 114) } else { (4, 56) };
+    let edge = (y - lo).min(hi - y) as f32;
+    let strength = toggle.abs();
+    if strength + (-0.2 + 0.2 * (edge / 20.0).min(1.0)) < 0.4 {
+        return None;
+    }
+    let r = hash(x, y, z, seed.wrapping_add(121));
+    if (r % 1000) as f32 / 1000.0 > 0.7 {
+        return None;
+    }
+    let ridge = noise3(fx * 0.031, fy * 0.031, fz * 0.031, seed.wrapping_add(122)).abs().max(noise3(fx * 0.031, fy * 0.031, fz * 0.031, seed.wrapping_add(123)).abs());
+    if ridge >= 0.08 {
+        return None;
+    }
+    let fill = 0.1 + 0.2 * ((strength - 0.4) / 0.2).clamp(0.0, 1.0);
+    let roll = ((r >> 10) % 1000) as f32 / 1000.0;
+    if roll < fill && noise3(fx * 0.031, fy * 0.031, fz * 0.031, seed.wrapping_add(124)) > -0.3 {
+        let raw = (r >> 20) % 50 == 0;
+        return Some(match (copper, raw) {
+            (true, true) => (RAW_COPPER_BLOCK, 0),
+            (true, false) => (COPPER_ORE, 0),
+            (false, true) => (RAW_IRON_BLOCK, 0),
+            (false, false) => (IRON_ORE, 1),
+        });
+    }
+    Some((crate::ishi::block(if copper { crate::ishi::MIKAGE } else { crate::ishi::OYA }), 0))
+}
+
+/// Les lacs de lave (`lake_lava_underground`, un chunk sur 9, et `lake_lava_surface`, un sur 200) : sous terre, de
+/// 64 a 383, on descend (32 cases au plus) jusqu'a un sol, a cinq cases au moins sous la surface ; en surface, au
+/// sol du milieu du chunk. Le lac (LakeFeature) : quatre a sept ellipsoides dans une boite de 16 x 8 x 16 (ici celle
+/// du chunk), la lave dans la moitie basse, l'air au-dessus ; il renonce si son bord touche un liquide en haut ou du
+/// vide en bas ; ses bords bas (et la moitie des hauts) deviennent pierre.
+fn lava_lakes(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 83, cz, seed.wrapping_add(83)) as u64) << 32 | hash(cz, 84, cx, seed.n) as u64);
+    for surface in [false, true] {
+        let rarity = if surface { 200 } else { 9 };
+        let roll = rng.range(0, rarity);
+        let y = rng.range(64, 384);
+        if roll != 0 {
+            continue;
+        }
+        let base = if surface {
+            hs[8][8] + 1
+        } else {
+            let Some(floor) = (0..32).map(|k| y - k).take_while(|q| *q > 1).find(|q| c.get(8, *q as usize - 1, 8) != AIR) else { continue };
+            if floor > hs[8][8] - 5 {
+                continue;
+            }
+            floor
+        };
+        lake(c, &mut rng, base, LAVA);
+    }
+}
+
+fn lake(c: &mut Chunk, rng: &mut Rng, base: i32, fluid: B) {
+    let oy = base - 4;
+    if oy <= 4 || oy + 8 >= H as i32 {
+        return;
+    }
+    let mut shape = vec![false; 16 * 8 * 16];
+    let at = |x: usize, y: usize, z: usize| (x * 16 + z) * 8 + y;
+    for _ in 0..rng.range(4, 8) {
+        let (d, e, f) = (rng.d() * 6.0 + 3.0, rng.d() * 4.0 + 2.0, rng.d() * 6.0 + 3.0);
+        let (g, h, k) = (rng.d() * (16.0 - d - 2.0) + 1.0 + d / 2.0, rng.d() * (8.0 - e - 4.0) + 2.0 + e / 2.0, rng.d() * (16.0 - f - 2.0) + 1.0 + f / 2.0);
+        for x in 1..15 {
+            for z in 1..15 {
+                for y in 1..7 {
+                    let (a, b, q) = ((x as f64 - g) / (d / 2.0), (y as f64 - h) / (e / 2.0), (z as f64 - k) / (f / 2.0));
+                    if a * a + b * b + q * q < 1.0 {
+                        shape[at(x, y, z)] = true;
+                    }
+                }
+            }
+        }
+    }
+    let rim = |x: usize, y: usize, z: usize| {
+        !shape[at(x, y, z)] && ((x < 15 && shape[at(x + 1, y, z)]) || (x > 0 && shape[at(x - 1, y, z)]) || (z < 15 && shape[at(x, y, z + 1)]) || (z > 0 && shape[at(x, y, z - 1)]) || (y < 7 && shape[at(x, y + 1, z)]) || (y > 0 && shape[at(x, y - 1, z)]))
+    };
+    for x in 0..16 {
+        for z in 0..16 {
+            for y in 0..8 {
+                if !rim(x, y, z) {
+                    continue;
+                }
+                let b = c.get(x, oy as usize + y, z);
+                let liquid = matches!(b, WATER | LAVA);
+                if (y >= 4 && liquid) || (y < 4 && !solid(b, 0) && b != fluid) {
+                    return;
+                }
+            }
+        }
+    }
+    for x in 0..16 {
+        for z in 0..16 {
+            for y in 0..8 {
+                if shape[at(x, y, z)] && c.get(x, oy as usize + y, z) != BEDROCK {
+                    set_m(c, x, oy as usize + y, z, if y >= 4 { AIR } else { fluid }, 0);
+                }
+            }
+        }
+    }
+    for x in 0..16 {
+        for z in 0..16 {
+            for y in 0..8 {
+                if rim(x, y, z) && (y < 4 || rng.range(0, 2) != 0) && solid(c.get(x, oy as usize + y, z), 0) && c.get(x, oy as usize + y, z) != BEDROCK {
+                    set_m(c, x, oy as usize + y, z, STONE, 0);
+                }
+            }
+        }
+    }
+}
+
+/// Les rochers moussus des vieilles forets de sugi (`forest_rock`, BlockBlobFeature) : deux par chunk ; du sol, on
+/// descend tant que le dessous n'est ni terre ni roche, puis trois boules de pierre de muraille moussue, chacune un
+/// peu a cote et plus bas que la precedente.
+fn forest_rocks(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], lands: &[[Pays; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 85, cz, seed.wrapping_add(85)) as u64) << 32 | hash(cz, 86, cx, seed.n) as u64);
+    let rock = crate::ishi::block(crate::ishi::MURAILLE_MOUSSUE);
+    for _ in 0..2 {
+        let (lx, lz) = (rng.range(3, 13), rng.range(3, 13));
+        if !matches!(lands[lz as usize][lx as usize], Pays::OldGrowthPineTaiga | Pays::OldGrowthSpruceTaiga) {
+            continue;
+        }
+        let mut p = [lx, hs[lz as usize][lx as usize] + 1, lz];
+        while p[1] > 3 {
+            let below = c.get(p[0] as usize, p[1] as usize - 1, p[2] as usize);
+            if below != AIR && (matches!(below, DIRT | GRASS | ARETSUCHI | STONE) || crate::ishi::natural(below)) {
+                break;
+            }
+            p[1] -= 1;
+        }
+        for _ in 0..3 {
+            let (i, j, k) = (rng.range(0, 2), rng.range(0, 2), rng.range(0, 2));
+            let f = (i + j + k) as f32 * 0.333 + 0.5;
+            for dx in -i..=i {
+                for dy in -j..=j {
+                    for dz in -k..=k {
+                        let q = [p[0] + dx, p[1] + dy, p[2] + dz];
+                        if (dx * dx + dy * dy + dz * dz) as f32 <= f * f && (0..16).contains(&q[0]) && (0..16).contains(&q[2]) && (1..H as i32 - 1).contains(&q[1]) {
+                            set_m(c, q[0] as usize, q[1] as usize, q[2] as usize, rock, 0);
+                        }
+                    }
+                }
+            }
+            p = [p[0] - 1 + rng.range(0, 2), p[1] - rng.range(0, 2), p[2] - 1 + rng.range(0, 2)];
+        }
+    }
+}
+
+/// Les disques de sable (trois par chunk, rayon 2 a 6) et de gravier (un, rayon 2 a 5) sous l'eau (`disk_sand`,
+/// `disk_gravel`) : au fond, si l'eau couvre le point, la terre et l'herbe d'un disque (deux cases au-dessus et au-
+/// dessous du fond) changent ; le sable sur du vide devient sagan.
+fn disks(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    let sagan = crate::ishi::block(crate::ishi::SAGAN);
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let mut rng = Rng::new((hash(ncx, 87, ncz, seed.wrapping_add(87)) as u64) << 32 | hash(ncz, 88, ncx, seed.n) as u64);
+            for (what, n, rmax) in [(SAND, 3, 6), (GRAVEL, 1, 5)] {
+                for _ in 0..n {
+                    let (px, pz) = (ncx * 16 + rng.range(0, 16), ncz * 16 + rng.range(0, 16));
+                    let radius = rng.range(2, rmax + 1);
+                    let ph = if (ncx, ncz) == (cx, cz) { hs[(pz - z0) as usize][(px - x0) as usize] } else { column_pays(seed, px, pz).0 };
+                    if ph >= seed.sea() {
+                        continue;
+                    }
+                    for dz in -radius..=radius {
+                        for dx in -radius..=radius {
+                            let (lx, lz) = (px + dx - x0, pz + dz - z0);
+                            if dx * dx + dz * dz > radius * radius || !(0..16).contains(&lx) || !(0..16).contains(&lz) {
+                                continue;
+                            }
+                            for y in (ph - 2).max(1)..=(ph + 2).min(H as i32 - 2) {
+                                let (ux, uy, uz) = (lx as usize, y as usize, lz as usize);
+                                if matches!(c.get(ux, uy, uz), DIRT | GRASS) {
+                                    let b = if what == SAND && c.get(ux, uy - 1, uz) == AIR { sagan } else { what };
+                                    set_m(c, ux, uy, uz, b, 0);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Meta d'une source posee par la generation : le serveur la fait couler des qu'il charge le chunk neuf.
+pub const SPRING: u8 = 0x40;
+
+/// Les sources des parois (`spring_water`, 25 par chunk de 0 a 256, et `spring_lava`, 20, tres basses) : une case
+/// de roche (ou d'air) sous une roche et sur une roche, entouree de roche sur trois cotes et ouverte sur le
+/// quatrieme, devient une source qui s'ecoule (SpringFeature : quatre roches, un trou).
+fn springs(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 89, cz, seed.wrapping_add(89)) as u64) << 32 | hash(cz, 90, cx, seed.n) as u64);
+    let rock = |b: B| matches!(b, STONE | SLATE | DIRT | SNOW | crate::kori::KONAYUKI | crate::kori::ASSHUKU) || crate::ishi::natural(b) || b == crate::ishi::block(crate::ishi::HOKAI);
+    for (fluid, n) in [(WATER, 25), (LAVA, 20)] {
+        for _ in 0..n {
+            let (lx, lz) = (rng.range(0, 16), rng.range(0, 16));
+            let y = if fluid == WATER {
+                rng.range(0, 257)
+            } else {
+                // Tres biaisee vers le bas (VeryBiasedToBottomHeight, de 0 a 8 sous le haut, 8 de marge).
+                let top = H as i32 - 8;
+                let k = rng.range(8, top + 1);
+                let l = rng.range(0, k);
+                rng.range(0, l - 1 + 8 + 1)
+            };
+            if !(1..15).contains(&lx) || !(1..15).contains(&lz) || !(2..H as i32 - 2).contains(&y) || y > hs[lz as usize][lx as usize] + 8 {
+                continue;
+            }
+            let (ux, uy, uz) = (lx as usize, y as usize, lz as usize);
+            let at = |dx: i32, dy: i32, dz: i32| c.get((lx + dx) as usize, (y + dy) as usize, (lz + dz) as usize);
+            if !rock(at(0, 1, 0)) || !rock(at(0, -1, 0)) || !(at(0, 0, 0) == AIR || rock(at(0, 0, 0))) {
+                continue;
+            }
+            let around = [at(1, 0, 0), at(-1, 0, 0), at(0, 0, 1), at(0, 0, -1), at(0, -1, 0)];
+            let rocks = around.iter().filter(|b| rock(**b)).count();
+            let holes = around.iter().filter(|b| **b == AIR).count();
+            if rocks == 4 && holes == 1 {
+                set_m(c, ux, uy, uz, fluid, SPRING);
+            }
+        }
+    }
+}
+
 /// Les tapis d'argile des grottes moussues : positif la ou le sol est d'argile, au-dessus de 0,4 au coeur des mares.
 fn clay_patch(seed: Seed, x: i32, z: i32) -> f32 {
     noise2(x as f64 * 0.08, z as f64 * 0.08, seed.wrapping_add(79)) - 0.35
@@ -2267,6 +2644,14 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 if seed.deep() && pays == Pays::StonyPeaks && b == STONE && y > h - 10 && calcite_vein(seed, x, y, z) {
                     b = crate::ishi::block(crate::ishi::HOKAI);
                 }
+                // Les veines geantes (E4) : d'akagane dans le mikage-ishi, de fer dans l'oya-ishi.
+                let mut vein_meta = 0;
+                if seed.deep() && matches!(b, STONE | SLATE) {
+                    if let Some((vb, vm)) = ore_vein(seed, x, y, z) {
+                        b = vb;
+                        vein_meta = vm;
+                    }
+                }
                 // Le canyon : les strates sous son sol et dans ses reliefs, jusqu'un peu sous la mer.
                 if mesa && solid && !bedrock && (b == SUYAKI || ((b == STONE || b == SLATE) && y >= sea - 8)) {
                     b = band(seed, x, y, z);
@@ -2299,6 +2684,9 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     }
                 }
                 c.set(lx, y as usize, lz, b);
+                if vein_meta != 0 && b == IRON_ORE {
+                    c.m[idx(lx, y as usize, lz)] = vein_meta;
+                }
             }
             // Les cheminees de fee du canyon erode, en strates.
             if seed.deep() && pays == Pays::ErodedBadlands && h > seed.sea() {
@@ -2560,13 +2948,25 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         c.set(9, floor, 7 - (den >> 4) as usize % 2 * 2 + 1, CHEST);
     }
 
+    // Generation 2 (E4) : les lacs de lave et les rochers moussus, avant les minerais (les etapes de Minecraft).
+    if seed.deep() {
+        lava_lakes(&mut c, seed, cx, cz, &hs);
+        forest_rocks(&mut c, seed, cx, cz, &hs, &lands);
+    }
+
     // Les amas de roche, avant les minerais (qui s'y logent comme dans la pierre).
     rock_blobs(&mut c, seed, cx, cz);
 
+    // Generation 2 (E4) : les minerais aux placements de Minecraft (voir `ores_deep`) ; la generation 1 garde les
+    // siens, ci-dessous.
+    if seed.deep() {
+        ores_deep(&mut c, seed, cx, cz, &hs);
+    }
     // Minerais : chacun a son etage. Le charbon partout, le fer au milieu, l'or et le reiseki en bas,
     // le diamant tout au fond, et plus rare encore s'il affleure dans une grotte.
     let mut rng = Rng::new(hash(cx, 0, cz, seed.wrapping_add(77)) as u64);
     // Etages de Minecraft, decales de 64 : notre niveau 0 est son niveau -64.
+    if !seed.deep() {
     vein(&mut c, &mut rng, GRAVEL, 12, 8, 150, false, 14, 0.0);
     vein(&mut c, &mut rng, DIRT, 6, 90, 160, false, 14, 0.0);
     vein(&mut c, &mut rng, COAL_ORE, 60, 64, 256, false, 12, 0.0);
@@ -2582,11 +2982,18 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     // dans Minecraft), et 4 filons de 7 partout de 0 a 128 (de -64 a 64), qui ne touchent jamais l'air.
     vein(&mut c, &mut rng, GUNJO_ORE, 2, 32, 96, false, 7, 0.0);
     veins(&mut c, &mut rng, GUNJO_ORE, 4, 0, 128, Lay::Flat, 7, 1.0);
+    }
     // Les pierres a ishi-mushi des Alpes (ore_infested des montagnes) : 14 filons de 9, partout de 0 a 128 (de -64 a
     // 64 dans Minecraft) ; la pierre et l'ardoise seules y deviennent leurs pierres a ishi-mushi.
     if biomes[8][8] == Biome::Mountain {
         let mut rng = Rng::new(hash(cx, 74, cz, seed.wrapping_add(74)) as u64);
         infested_veins(&mut c, &mut rng);
+    }
+
+    // Generation 2 (E4) : les disques de sable et de gravier sous l'eau, puis les sources dans les parois.
+    if seed.deep() {
+        disks(&mut c, seed, cx, cz, &hs);
+        springs(&mut c, seed, cx, cz, &hs);
     }
 
     // Disques d'argile nendo (le `disk_clay` de Minecraft) : un essai par chunk, en un point tire au hasard ; s'il
@@ -3297,6 +3704,57 @@ mod tests {
         assert!(count(Pays::WarmOcean, &amamo) > count(Pays::ColdOcean, &amamo) / 2 && count(Pays::FrozenOcean, &amamo) == 0);
         assert_eq!(sea_plants(Pays::Plains), (0, 0, 0));
         assert!(count(Pays::WindsweptSavanna, &|b, _| b == ARETSUCHI) > 50);
+    }
+
+    /// E4 : en generation 2, les minerais aux placements de Minecraft (chacun dans sa tranche), les veines geantes
+    /// et leurs blocs bruts, les sources des parois ; le maizōkin des montagnes, l'or des canyons, les rochers
+    /// moussus des vieilles forets de sugi, les lacs de lave.
+    #[test]
+    fn ores_and_decoration_follow_minecraft() {
+        let seed = Seed::current(7);
+        let mut n = std::collections::HashMap::new();
+        let mut springs = 0;
+        let mut lakes = 0;
+        for k in 0..60 {
+            let c = generate(SURFACE, seed, k * 7 - 200, (k % 5) * 9 - 20);
+            lakes += (0..16 * 16 * H).any(|i| c.b[i] == LAVA && i / 256 > 70 && c.m[i] == 0) as usize;
+            for i in 0..16 * 16 * H {
+                let (b, y) = (c.b[i], (i / 256) as i32);
+                *n.entry(b).or_insert(0) += 1;
+                springs += (c.m[i] == SPRING && matches!(b, WATER | LAVA)) as usize;
+                match b {
+                    DIAMOND_ORE => assert!(y <= 86, "diamant a {y}"),
+                    COAL_ORE => assert!(y >= 56, "charbon a {y}"),
+                    GUNJO_ORE => assert!(y <= 134, "gunjō a {y}"),
+                    COPPER_ORE => assert!((40..=184).contains(&y), "akagane a {y}"),
+                    _ => {}
+                }
+            }
+        }
+        let get = |b: B| n.get(&b).copied().unwrap_or(0);
+        assert!(get(DIAMOND_ORE) > 60 * 8 && get(COAL_ORE) > 60 * 20 && get(IRON_ORE) > 60 * 20 && get(GOLD_ORE) > 60 * 5, "{n:?}");
+        assert!(get(RAW_COPPER_BLOCK) + get(RAW_IRON_BLOCK) > 0, "des veines geantes");
+        assert!(springs > 10, "sources {springs}, lacs {lakes}");
+        // Un lac de lave dans la roche : la lave en bas, l'air en haut, le tout dans sa boite.
+        let mut c = Chunk::new();
+        for i in 0..16 * 16 * H {
+            c.b[i] = if i / 256 < 200 { STONE } else { AIR };
+        }
+        lake(&mut c, &mut Rng::new(5), 100, LAVA);
+        let at = |b: B, ys: std::ops::Range<usize>| (0..16 * 16 * H).filter(|&i| c.b[i] == b && ys.contains(&(i / 256))).count();
+        assert!(at(LAVA, 96..100) > 20 && at(AIR, 100..104) > 10 && at(LAVA, 0..96) + at(LAVA, 100..H) + at(AIR, 0..100) + at(AIR, 104..200) == 0);
+        // Les pays : on cherche un chunk de chacun.
+        let find = |want: &[Pays]| (0..400).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)])).find(|&(cx, cz)| want.contains(&pays_at(seed, cx * 16 + 8, cz * 16 + 8))).unwrap();
+        let count = |at: (i32, i32), what: &dyn Fn(B, usize) -> bool| (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))).map(|(i, j)| {
+            let c = generate(SURFACE, seed, at.0 + i, at.1 + j);
+            (0..16 * 16 * H).filter(|&q| what(c.b[q], q / 256)).count()
+        }).sum::<usize>();
+        let maizokin = crate::maizokin::MAIZOKIN;
+        assert!(count(find(&[Pays::JaggedPeaks, Pays::StonyPeaks, Pays::FrozenPeaks]), &|b, _| b == maizokin) > 0, "du maizōkin dans les pics");
+        assert_eq!(count(find(&[Pays::Plains]), &|b, _| b == maizokin), 0, "pas de maizōkin dans la plaine");
+        assert!(count(find(&[Pays::Badlands, Pays::WoodedBadlands]), &|b, y| b == GOLD_ORE && y > 110) > 0, "l'or des canyons");
+        let mossy = crate::ishi::block(crate::ishi::MURAILLE_MOUSSUE);
+        assert!(count(find(&[Pays::OldGrowthPineTaiga, Pays::OldGrowthSpruceTaiga]), &|b, _| b == mossy) > 0, "des rochers moussus");
     }
 
     /// E3 : les grottes de la generation 2 : autant de vides qu'avant, des piliers ; les paysages souterrains selon

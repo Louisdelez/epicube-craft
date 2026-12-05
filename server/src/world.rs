@@ -756,7 +756,13 @@ impl World {
             let (seed, dim) = (self.graine(), self.dim);
             let mut settled = false;
             let mut pois = Vec::new();
+            let mut springs = Vec::new();
             for (i, &b) in c.b.iter().enumerate() {
+                // Une source posee par la generation (E4) : elle coulera des le prochain tick.
+                if fresh && matches!(b, blocks::WATER | blocks::LAVA) && c.m[i] == gen::SPRING {
+                    springs.push(i);
+                    continue;
+                }
                 let poi = is_poi(b, c.m[i]);
                 if b == 0 || !(poi || blocks::is_signal(b) || (fresh && matches!(b, blocks::CHEST | blocks::BED))) {
                     continue;
@@ -823,6 +829,12 @@ impl World {
                 let sazae = shared::gen::pagoda_guards(key.0, key.1);
                 settled |= !sazae.is_empty();
                 self.new_guards.extend(sazae);
+            }
+            for i in springs {
+                c.m[i] = 0;
+                let p = [key.0 * 16 + (i % 16) as i32, (i / 256) as i32, key.1 * 16 + ((i / 16) % 16) as i32];
+                let b = c.b[i];
+                self.schedule(p, b, if b == blocks::WATER { 5 } else { 30 }, 0);
             }
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
             let top = top_of(&c);
@@ -1073,6 +1085,20 @@ mod tests {
         assert_eq!((w.gen, w.graine().sea()), (1, 120));
         assert_eq!(fs::read_to_string(d.join(GEN_MARK)).unwrap(), "1");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    /// E4 : les sources posees par la generation perdent leur marque au chargement et sont planifiees : elles coulent.
+    #[test]
+    fn springs_flow_when_their_chunk_loads() {
+        let mut w = World::open(7, None, 0);
+        let key = (0..40)
+            .map(|k| (k * 3 - 60, k % 7 - 3))
+            .find(|&(cx, cz)| shared::gen::generate(0, w.graine(), cx, cz).m.iter().zip(shared::gen::generate(0, w.graine(), cx, cz).b.iter()).any(|(m, b)| *m == shared::gen::SPRING && *b == blocks::WATER))
+            .expect("une source");
+        w.ensure(key);
+        let c = &w.chunks[&key].c;
+        assert!(!c.m.iter().any(|m| *m == shared::gen::SPRING));
+        assert!(w.ticks.values().any(|(p, b)| *b == blocks::WATER && (p[0] >> 4, p[2] >> 4) == key));
     }
 
     /// Un monde ecrit avant la version 0.14 porte l'en-tete VX64 : il se lit toujours.

@@ -971,6 +971,7 @@ pub fn smelt(id: Id) -> Option<Id> {
         x if x == DIAMOND_ORE as Id => DIAMOND,
         x if x == VOLT_ORE as Id => VOLT_DUST,
         x if x == GUNJO_ORE as Id => GUNJO,
+        x if x == crate::maizokin::MAIZOKIN as Id => crate::items::KOBAN,
         // L'argile nendo cuit en terre cuite suyaki ; un raku cuit en carreau d'Arita de sa couleur.
         x if x == NENDO as Id => SUYAKI as Id,
         NENDO_BALL => KAWARA_HEN,
@@ -1025,7 +1026,7 @@ pub fn smelt_xp(input: Id) -> f64 {
     match input {
         x if x == IRON_ORE as Id || x == SATETSU as Id || x == COPPER_ORE as Id || x == VOLT_ORE as Id => 0.7,
         RAW_IRON | RAW_COPPER => 0.7,
-        x if x == GOLD_ORE as Id || x == DIAMOND_ORE as Id || x == CACTUS as Id => 1.0,
+        x if x == GOLD_ORE as Id || x == DIAMOND_ORE as Id || x == CACTUS as Id || x == crate::maizokin::MAIZOKIN as Id => 1.0,
         RAW_GOLD => 1.0,
         x if x == GUNJO_ORE as Id => 0.2,
         // La terre cuite : 0,35 ; l'emaillage d'un raku : 0,1.

@@ -35,7 +35,7 @@ const HOPPER_BEATS: u64 = 4;
 pub(crate) fn instrument(below: B) -> u8 {
     match below {
         STONE | COBBLE | BRICK | OBSIDIAN | SLATE | ABYSS_ROCK | BEDROCK | COAL_ORE | IRON_ORE | GOLD_ORE | DIAMOND_ORE | VOLT_ORE | FURNACE | DROPPER | HOPPER | OBSERVER | PISTON | STICKY_PISTON => 1,
-        COPPER_ORE | GUNJO_ORE | RAW_IRON_BLOCK | RAW_GOLD_BLOCK | RAW_COPPER_BLOCK | COAL_BLOCK | SUYAKI => 1,
+        COPPER_ORE | GUNJO_ORE | shared::maizokin::MAIZOKIN | RAW_IRON_BLOCK | RAW_GOLD_BLOCK | RAW_COPPER_BLOCK | COAL_BLOCK | SUYAKI => 1,
         // Le raku, le carreau d'Arita et le shikkui (plein, en demi-bloc, en marches) sonnent comme la pierre.
         x if shared::dyes::terracotta_color(x).or(shared::dyes::glazed_color(x)).or(shared::dyes::concrete_any(x)).is_some() => 1,
         // La poudre de shikkui, comme le sable ; l'argile nendo, la flute (comme le bambou).
