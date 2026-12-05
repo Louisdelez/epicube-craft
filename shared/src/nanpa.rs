@@ -243,10 +243,11 @@ pub fn cell(x: i32, y: i32, z: i32, variant: u8, seed: u32) -> Option<(B, u8)> {
 }
 
 /// Une entrée de table : (objet, minimum, maximum, poids).
-type Entry = (items::Id, i32, i32, i32);
+pub(crate) type Entry = (items::Id, i32, i32, i32);
 
-/// `rolls` tirages au poids dans `pool` (un poids de 0 : un tirage pour rien), chacun dans une case libre au hasard.
-fn pool(slots: &mut [Slot], rng: &mut Rng, rolls: i32, pool: &[Entry]) {
+/// `rolls` tirages au poids dans `pool` (un objet 0 : un tirage pour rien), chacun dans une case libre au hasard ;
+/// les objets de `enchant` portent un enchantement au hasard (enchant_randomly).
+pub(crate) fn pool_with(slots: &mut [Slot], rng: &mut Rng, rolls: i32, pool: &[Entry], enchant: &[items::Id]) {
     let total: i32 = pool.iter().map(|e| e.3).sum();
     for _ in 0..rolls {
         let mut k = rng.range(0, total);
@@ -260,9 +261,8 @@ fn pool(slots: &mut [Slot], rng: &mut Rng, rolls: i32, pool: &[Entry]) {
             continue;
         }
         let mut st = Stack::new(id, rng.range(lo, hi + 1).min(items::max_stack(id) as i32) as u8);
-        // Les armures de cuir des vivres portent un enchantement au hasard (enchant_randomly).
-        if items::max_dur(id) > 0 {
-            st.ench = crate::ench::with_levels(id, rng.range(1, 31) as u32, rng.range(0, i32::MAX) as u64);
+        if enchant.contains(&id) {
+            st.ench = if id == items::MAKIMONO { crate::ench::random_any(rng.range(0, i32::MAX) as u64) } else { crate::ench::with_levels(id, rng.range(1, 31) as u32, rng.range(0, i32::MAX) as u64) };
         }
         if id == items::EZU_SHIRO && hi > 1 {
             // La carte au tresor : un ezu vierge marque, que le serveur trace a la premiere occasion.
@@ -273,6 +273,10 @@ fn pool(slots: &mut [Slot], rng: &mut Rng, rolls: i32, pool: &[Entry]) {
             slots[i] = Some(st);
         }
     }
+}
+
+fn pool(slots: &mut [Slot], rng: &mut Rng, rolls: i32, entries: &[Entry]) {
+    pool_with(slots, rng, rolls, entries, &[]);
 }
 
 /// La carte au tresor dans une table : un ezu vierge que `pool` marque (le maximum de 2 la distingue de l'ezu
@@ -298,7 +302,7 @@ pub fn loot(table: u8, rng: &mut Rng) -> Option<Vec<Slot>> {
         LOOT_SUPPLY => {
             let n = rng.range(3, 11);
             let leather = |part| items::armor_id(part, 0);
-            pool(
+            pool_with(
                 s,
                 rng,
                 n,
@@ -320,6 +324,7 @@ pub fn loot(table: u8, rng: &mut Rng) -> Option<Vec<Slot>> {
                     (leather(2), 1, 1, 3),
                     (leather(3), 1, 1, 3),
                 ],
+                &[leather(0), leather(1), leather(2), leather(3)],
             );
             coast(s, rng);
         }

@@ -80,6 +80,7 @@ pub mod kanban;
 pub mod mobs;
 pub mod mods;
 pub mod mushi;
+pub mod minasoko;
 pub mod nanpa;
 pub mod nobori;
 pub mod orb;

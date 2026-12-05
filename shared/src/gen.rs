@@ -1840,6 +1840,9 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         if let Some(s) = crate::nanpa::loot(table, &mut rng) {
             return s;
         }
+        if let Some(s) = crate::minasoko::loot(table, &mut rng) {
+            return s;
+        }
     }
     // (objet, minimum, maximum, chance)
     let yomi: [(u16, i32, i32, f32); 18] = [

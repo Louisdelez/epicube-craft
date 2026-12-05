@@ -32,13 +32,13 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 5 | 16 | 3 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 6 | 16 | 2 |
 | 7c. Petits ouvrages de décoration | 6 | 1 | 2 | 3 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 2 | 9 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **232** | **56** | **98** | **78** |
+| **Total** | **232** | **57** | **98** | **77** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -294,7 +294,7 @@ aléatoire, timidité).
 | `trail_ruins` (taïga, jungle ; enfouies Y −15) | archéologie, poteries | — | `absent` | « Relais de poste enseveli » (shukuba) : tessons, pinceau d'archéologue |
 | `abandoned_camp` (nouveau 26.x, 18 variantes forestières, 37/8) | petit campement à piller | « Campement de rōnin abandonné » (génération 2, ensemble 37/8, forêts et taïgas) : irori éteint sur la terre battue, deux troncs couchés, tente de toile brune et son coffre (`LOOT_CAMP` : pain, charbon, fil, flèches, torches, silex, koban, casque de cuir, katana de fer, makimono), tonneau, botte de paille — `structures::camp` | `différent` : le contenu de Minecraft n'est connu que par les noms de ses pools ; un seul campement, sans arbres propres | — |
 | `monument` (mer profonde ; gardiens, éponges, or) | donjon marin | « Ryūgū-jō » (E7b, génération 2, ensemble des monuments 32/5 en mer profonde, tout le pourtour en eau) : plancher 24 blocs sous la mer, enceinte crénelée de pierre de Ryūgū et sa porte, deux ailes aux éponges gorgées d'eau, donjon de trois étages de briques, toits et chambre murée de pierre sombre autour de huit blocs d'or, lanternes de Ryūgū ; trois o-shachihoko ; seul le shachihoko y naît — `structures::ryugu`, `in_monument` | `différent` : un palais d'un seul tenant à nous, et non les pièces du monument | — | « Ryūgū-jō » : palais englouti du roi dragon, gardé par des umibōzu |
-| `ocean_ruin_cold` / `ocean_ruin_warm` | ruines sous-marines | — | `absent` | « Torii engloutis » (pierre froide / corail) |
+| `ocean_ruin_cold` / `ocean_ruin_warm` | ruines sous-marines | « Torii engloutis » (E7f, génération 2, ensemble 20/8) : pierres d'ishigaki moussues et fendues dans les mers froides et tempérées, sagan dans les chaudes et tièdes ; trois fois sur dix le grand sanctuaire (estrade, piliers du haiden, mur du fond, bouts de toit, torii au pilier cassé, deux tōrō), entouré neuf fois sur dix de quatre à huit petites ruines sur les huit places voisines ; sinon une petite ruine seule (cinq à huit de côté, murs usés, torii, tōrō, piliers ou autel) ; chacune au plus bas du fond sous ses coins, à demi enfouie ; intégrité 0,9 et 0,8 ; gravier ou sable à fouiller (tables des ruines froides et chaudes) ; coffres underwater_ruin_small et _big (la carte au trésor une fois sur deux, canne et makimono enchantés) ; funayurei dans les ruines — `shared/src/minasoko.rs` | `identique` (formes propres au thème) | — |
 | `shipwreck` / `shipwreck_beached` | épaves, cartes au trésor | « Épave de kitamaebune » (E7e, génération 2, ensemble des épaves 24/4) : dans toutes les mers, posée à la hauteur moyenne du fond, ou échouée sur les plages, enfouie à mi-hauteur sous le plus bas du sable (moins 0 à 2) ; vingt façons au fond (droite, couchée ou retournée ; entière, proue ou poupe brisée en dents de scie ; avec son mât et sa voile de bandes de coton ; intacte ou rongée d'un bloc sur quatre), onze sur la plage ; coque en bois tiré parmi six essences, château de poupe, gouvernail, étrave, deux écoutilles, cale pleine d'eau sous la mer ; trois coffres aux tables de Minecraft : vivres à la proue (`nanpa::LOOT_SUPPLY`), carte et trésor à la poupe (`LOOT_MAP` : la carte au trésor, `LOOT_TREASURE`), et le gabarit maki-e de la côte — `shared/src/nanpa.rs` | `différent` : une seule coque dessinée (Minecraft a un gabarit par variante) ; ni pomme de terre empoisonnée ni ragoût suspect (le nabe tient la place du ragoût) | — |
 | `buried_treasure` (fréquence 0,01, plages) | trésor des cartes | « Coffre des wakō » (E7e, génération 2, un chunk sur cent, au bloc 9, 9 du chunk, sur les plages) : enterré au bas du sable, posé sur la pierre ou le grès, le vide autour bouché de sable (de grès s'il n'a rien dessous) ; butin de buried_treasure (cœur de la mer, fer, or, poudre, koban, diamant, perles de Ryūgū, armure de cuir ou katana de fer, poisson cuit) ; la carte au trésor de l'épave (`ezu::TREASURE`) se trace vers le plus proche à 50 chunks, à l'échelle 1:2, avec l'aperçu des eaux et la croix rouge — `shared/src/nanpa.rs`, `server/src/ezu.rs` | `identique` | — |
 
