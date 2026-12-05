@@ -17,9 +17,9 @@ aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la l
 | | éléments | part |
 |---|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **90** | 5 % |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **157** | 9 % |
-| **absent** | **1568** | 86 % |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **92** | 5 % |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **160** | 9 % |
+| **absent** | **1563** | 86 % |
 | dont éléments techniques ou créatifs (air de grotte, blocs de commande, œufs d'apparition…) | 104 | |
 | absents qui comptent en survie (hors techniques) | 1467 | |
 
@@ -37,7 +37,7 @@ aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la l
 | 10. Signal (redstone) | 31 | 8 | 13 | 10 |
 | 11. Rails et chariots | 9 | 1 | 3 | 5 |
 | 12. Lumière | 14 | 1 | 1 | 12 |
-| 13. Utilitaires, stockage et postes de métier | 47 | 3 | 10 | 34 |
+| 13. Utilitaires, stockage et postes de métier | 47 | 3 | 13 | 31 |
 | 14. Décoration et divers | 16 | 0 | 0 | 16 |
 | 15. Blocs techniques et créatif | 10 | 0 | 0 | 10 |
 | 16. Bois et menuiserie | 239 | 3 | 4 | 232 |
@@ -47,8 +47,8 @@ aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la l
 | 20. Armures | 42 | 12 | 12 | 18 |
 | 21. Nourriture | 37 | 16 | 6 | 15 |
 | 22. Transport | 23 | 0 | 0 | 23 |
-| 23. Objets de collection et créatif | 167 | 0 | 0 | 167 |
-| **Total** | **1815** | **89** | **156** | **1570** |
+| 23. Objets de collection et créatif | 167 | 2 | 0 | 165 |
+| **Total** | **1815** | **91** | **159** | **1565** |
 
 Epicube possède aujourd'hui **111 identifiants de blocs** (0 à 110, air compris, `blocks.rs:6-168`) et **116 objets**
 (`items.rs:69-169`, dont 25 outils, 7 armes et 24 pièces d'armure). La plupart de ce qui existe est fidèle : les dégâts et
@@ -431,7 +431,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:brewing_stand` `minecraft:cauldron` `minecraft:water_cauldron` `minecraft:lava_cauldron` `minecraft:powder_snow_cauldron` (×5) | alambic ; chaudron (eau, lave, neige, potion), lave les teintures | — | absent | alambic de l'herboriste, chaudron « kama » |
 | `minecraft:jukebox` | joue les disques ; signal selon le disque | Chikuonki `chikuonki::CHIKUONKI` (D16g : `shared/src/chikuonki.rs`, `server/src/chikuonki.rs`) | identique : 8 planches de toute essence et un diamant, 2 de dureté, 6 de résistance, hache ; la rekōdo posée joue (gardée en créatif), un clic la fait sauter par-dessus ; 15 tout autour pendant le morceau, la force du disque à la balance tant qu'il y est ; trémie et lance-objets y mettent une rekōdo s'il est vide, une trémie dessous la reprend ; « En écoute » à 64 blocs, une note par seconde ; casse, il la rend ; les mejiro et kesaran dansent près de lui (D16h) | gramophone de l'ère Meiji « chikuonki » |
 | `minecraft:spawner` | 5/5 ; 15–43 XP ; fait apparaître des monstres autour | Stèle maudite `SPAWNER` blocks.rs:121 | identique (items.rs:640) | — |
-| `minecraft:trial_spawner` `minecraft:vault` `minecraft:heavy_core` (×3) | générateur et coffre des salles d'épreuves ; cœur lourd (masse) | — | absent | « salle des épreuves du dōjō », coffre scellé, cœur de fer du tetsubō |
+| `minecraft:trial_spawner` `minecraft:vault` `minecraft:heavy_core` (×3) | générateur et coffre des salles d'épreuves ; cœur lourd (masse) | Autel des épreuves `shiren::SHIREN`, coffre scellé `shiren::HOKO`, cœur de fer `shiren::KAKU` (E7d) : l'autel s'éveille à 14 blocs à la vue d'un joueur, 6 créatures (+2 par joueur), 3 à la fois (+0,5), une par seconde à 4 blocs ; vaincues, un lot par joueur (clé une fois sur deux, sinon vivres), 30 minutes de sommeil ; maudit au présage de l'épreuve (double pour celles qui ne s'arment pas, une de plus à la fois, ofuda toutes les 8 s, clé maudite 3 fois sur 10) ; le coffre scellé s'éveille à 3 blocs, s'ouvre à la clé une fois par joueur (128 retenus), 2 à 5 lots à une seconde ; le cœur de fer 10/1 200, se rend toujours | différent : les créatures de l'autel maudit ne sont pas armées | « salle des épreuves du dōjō », coffre scellé, cœur de fer du tetsubō |
 | `minecraft:sculk` `minecraft:sculk_vein` `minecraft:sculk_catalyst` `minecraft:sculk_shrieker` (×4) | sculk qui se répand à la mort des créatures ; hurleur qui appelle le gardien | Sasayaki-goke `sasayaki::GOKE`, haha-goke `HAHA`, sakebi-goke `SAKEBI` (D13i) : avertissements, obscurité, appel de Kuraoni | identique : veines `goke::SUJI` et étalement à la mort par charges (D15h, `server/src/goke.rs`) ; charges non sauvegardées | « Encre des abysses » qui gagne les pierres ; gong qui réveille l'oni aveugle |
 | `minecraft:bee_nest` `minecraft:beehive` `minecraft:honeycomb_block` (×3) | nid et ruche (miel, rayons), bloc de rayons | Nid de mitsubachi `BEE_NEST`, su-bako `BEEHIVE`, bloc de cire `WAX_BLOCK` (`server/src/mobs/abeilles.rs`) | identique : 0,3 et 0,6 de dureté, trois abeilles, cinq miels, ciseaux (trois rayons) ou tokkuri, fumée de l'irori ; depuis D6a le nid pend sous le feuillage des sakura, des hinoki et des shirakaba comme le pose `BeehiveDecorator` (monde : 5 % des sakura des bois et des hinoki de la plaine, 0,2 % en forêt ; pousse entourée de fleurs : 5 %) | — |
 | `minecraft:scaffolding` | échafaudage : grimpe, se pose en porte-à-faux sur 6 | Ashiba `ashiba::ASHIBA` (D16b) | identique : recette, distance 0 à 6, plancher du bas, pose au bout de la colonne ou de la rangée, on tient dessus sauf accroupi, grimpable ; jamais gorgé d'eau | échafaudage de bambou « ashiba » |
@@ -581,7 +581,7 @@ le bon outil des feuillages et de la cible ; la pelle ne trace pas encore de che
 | `minecraft:spectral_arrow` `minecraft:tipped_arrow` (×2) | flèche lumineuse (silhouette 10 s), flèches à effet | — | absent | flèche sifflante « kaburaya », flèches trempées dans un remède |
 | `minecraft:crossbow` | 465 ; se charge, tir multiple, perforation | Dōkyū `items::DOKYU` (D11h, `server/src/combat.rs`) | identique : 465 d'usure, recette, 25 ticks à bander (Charge rapide), flèche gardée, 3,15 blocs par tick critique, Tir multiple, Perforation, deux mains, four 15 s, yumishi ; fusée de l'autre main avant les flèches, 1,6 bloc par tick, 3 d'usure (D13o) | arbalète « dōkyū » |
 | `minecraft:trident` | 9 dégâts, 1,1 coup/s, 250 ; se lance ; Loyauté, Impulsion ; non fabricable | Lance yari `YARI` items.rs:144 (items.rs:315, 267) | différent : 7 dégâts au lieu de 9 ; se fabrique (craft.rs:106) | — |
-| `minecraft:mace` | 6 dégâts, 0,6 coup/s, 500 ; frappe écrasante : bonus selon la chute | Massue tetsubō `TETSUBO` items.rs:150 (items.rs:314) | différent : 9 dégâts fixes, recul × 1,7, aucune frappe écrasante | — |
+| `minecraft:mace` | 6 dégâts, 0,6 coup/s, 500 ; frappe écrasante : bonus selon la chute | Massue tetsubō `TETSUBO` items.rs:150 (items.rs:314) ; dans la génération 2, cœur de fer sur manche de kama (E7d) | différent : 9 dégâts fixes, recul × 1,7 | — |
 | `minecraft:iron_spear` | lance (26.x) : attaque chargée selon la vitesse du porteur (désarçonne, repousse) | Naginata `NAGINATA` items.rs:146 (6 dégâts, 1,1 coup/s, allonge +1,5, 300) | différent : allonge et fauchage au lieu de la charge cinétique | — |
 | `minecraft:*_spear` (×6) | 6 autres lances (bois, pierre, cuivre, or, diamant, netherite) | Hoko de bois, pierre, akagane, or, diamant, tamahagane (D3f, D4b) | identique | — |
 | `minecraft:shield` | 336 ; 6 planches + 1 fer ; bloque, désarmé par la hache ; se pare d'une bannière | Bouclier tate `SHIELD` items.rs:154 | identique (craft.rs:112) ; paré d'une bannière à l'établi (`nobori::decorate`, D5i) | — |
@@ -661,7 +661,7 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items.rs:
 | `minecraft:*_smithing_template` (×19) | gabarits : amélioration en netherite et 18 garnitures d'armure | Gabarit du tamahagane `TAMA_GABARIT` (D8d, shared/src/kajiba.rs) | quasi identique : le gabarit du tamahagane (consommé, recopié avec 7 diamants et de la roche de Yomi), dans les coffres des forteresses de Yomi (1 sur 10) et des bastions (toujours au trésor, 1 sur 10 ailleurs) ; les 18 gabarits maki-e (`makie`, D16m), recopiés chacun sur son bloc, 10 trouvés dans les coffres et l'ō-shachihoko, 8 en attente de leurs structures (E) | patrons de laque « maki-e » (ornements d'armure) |
 | `minecraft:*_banner_pattern` (×10) | motifs de bannière | Katagami `items::KATAGAMI` (D5h, objets 493 à 502) | différent : les dix pochoirs, que le métier n'use pas ; trois recettes (washi et liane tsuta pour le yamagata, washi et tuiles kawara pour le champ ishigaki, washi et nojigiku pour le chrysanthème) ; les sept autres attendent les têtes, la pomme d'or enchantée, le cartographe, les bastions et les salles d'épreuves (créatif seulement) ; pas de rareté | pochoirs « katagami » |
 | `minecraft:painting` `minecraft:item_frame` `minecraft:glow_item_frame` (×3) | tableaux, cadres (lumineux) | Kakejiku `kakejiku::KAKEJIKU` (D16e), tokonoma `tokonoma::TOKONOMA`, hotaru-tokonoma `tokonoma::HOTARU` (D16d) | différent : des blocs et non des entités ; 51 peintures originales aux tailles de Minecraft, au hasard parmi les plus grandes ; cadres dans les six sens, un objet, huit tours, signal de 1 à 8, objet luisant | rouleau suspendu « kakejiku », présentoir « tokonoma » |
-| `minecraft:trial_key` `minecraft:ominous_trial_key` (×2) | clés des salles d'épreuves | — | absent | clés de dōjō |
+| `minecraft:trial_key` `minecraft:ominous_trial_key` (×2) | clés des salles d'épreuves | Clé du dōjō `shiren::KAGI` et clé maudite `shiren::KAGI_MAGA` (E7d) : consommées par le coffre scellé (ordinaire ou maudit) | identique | clés de dōjō |
 
 ---
 

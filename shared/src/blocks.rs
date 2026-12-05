@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::kurayami::END;
+pub const HIGH_END: B = crate::shiren::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1169,6 +1169,13 @@ pub mod t {
     pub const DAIZA: u16 = MAIZOKIN + 2;
     /// L'ardoise scellee de la Cite de Kurayami : son dessus (et dessous), son flanc.
     pub const FUIN: u16 = MAIZOKIN + 6;
+    /// L'autel des épreuves : ses flancs (en attente, en eveil, maudit, endormi), son dessus ; le coffre scellé : sa face
+    /// (fermee, ouverte, maudite fermee, maudite ouverte), ses flancs (ordinaire, maudit), son dessus ; le cœur de fer.
+    pub const SHIREN: u16 = MAIZOKIN + 8;
+    pub const HOKO: u16 = MAIZOKIN + 13;
+    pub const KAKU: u16 = MAIZOKIN + 20;
+    /// Les icones de la clé du dōjō et de la clé maudite, apres celle de l'Œil de Ryūjin.
+    pub const KAGI_ICON: u16 = ITEM_LATE7 + 28;
     /// L'icone de l'Œil de Ryūjin, apres celle du yoroi-kake.
     pub const RYUJIN_ME_ICON: u16 = ITEM_LATE7 + 27;
     pub const DESIGNS: u16 = PAGE4 + 704;
@@ -1299,7 +1306,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::umihotaru::UMIHOTARU | STALACTITE | crate::kanketsu::TOGE | CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => Shape::Model,
+        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::shiren::KAKU | crate::umihotaru::UMIHOTARU | STALACTITE | crate::kanketsu::TOGE | CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
@@ -1345,6 +1352,8 @@ pub fn is_signal(b: B) -> bool {
         || crate::sasayaki::is_sensor(b)
         || b == crate::hinagata::HINAGATA
         || b == crate::kensa::KENSA
+        || b == crate::shiren::SHIREN
+        || b == crate::shiren::HOKO
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -2073,6 +2082,7 @@ pub fn model_kind(b: B) -> u8 {
         WISTERIA => crate::copper::GLYCINE,
         crate::glycine::BUD => crate::copper::GLYCINE_BUD,
         crate::kanju::KANJU => crate::copper::KANJU,
+        crate::shiren::KAKU => crate::copper::CORE,
         crate::umihotaru::UMIHOTARU => crate::copper::PICKLE,
         STALACTITE | crate::kanketsu::TOGE => crate::copper::DRIPSTONE,
         CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => crate::copper::BUD + crate::suisho::stage(b).unwrap_or(0),
@@ -2207,6 +2217,8 @@ pub fn emit(b: B, m: u8) -> u8 {
         _ if crate::copper::is_bulb(b) && m & 1 == 0 => 0,
         // Les bougies : trois de lumiere chacune, allumees (CandleBlock.LIGHT_EMISSION).
         _ if is_candle(b) => if m & CANDLE_LIT != 0 { 3 * candle_count(m) } else { 0 },
+        // L'autel des épreuves : 4 en attente ou endormi, 8 en eveil (TrialSpawnerState.lightLevel).
+        crate::shiren::SHIREN if matches!(crate::shiren::look(m), crate::shiren::WAITING | crate::shiren::COOLDOWN) => 4,
         // Le kagami-mochi a la bougie, allumee (CandleCakeBlock).
         _ if crate::kagami::is(b) => crate::kagami::emit(b, m),
         // L'akari, de sa lumiere (LightBlock.LEVEL).
@@ -2517,6 +2529,20 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::kori::KONAYUKI => t::KONAYUKI,
         crate::maizokin::MAIZOKIN => t::MAIZOKIN + (m & 1) as u16,
         crate::kurayami::FUIN => t::FUIN + (f != 2 && f != 3) as u16,
+        crate::shiren::SHIREN if f == 2 || f == 3 => t::SHIREN + 4,
+        crate::shiren::SHIREN if crate::shiren::look(m) == crate::shiren::COOLDOWN => t::SHIREN + 3,
+        crate::shiren::SHIREN if crate::shiren::ominous(m) => t::SHIREN + 2,
+        crate::shiren::SHIREN => t::SHIREN + (crate::shiren::look(m) != crate::shiren::WAITING) as u16,
+        crate::shiren::HOKO if f == 2 || f == 3 => t::HOKO + 6,
+        crate::shiren::HOKO => {
+            let om = crate::shiren::vault_ominous(m);
+            if f == [0, 1, 4, 5][(m & 3) as usize] {
+                t::HOKO + 2 * om as u16 + (crate::shiren::vault_state(m) != crate::shiren::V_INACTIVE) as u16
+            } else {
+                t::HOKO + 4 + om as u16
+            }
+        }
+        crate::shiren::KAKU => t::KAKU,
         crate::jingu::DAIZA => t::DAIZA + match f {
             2 => 1 + crate::jingu::has_eye(m) as u16,
             3 => 3,

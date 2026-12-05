@@ -537,6 +537,10 @@ pub struct World {
     pub new_bells: Vec<[i32; 3]>,
     /// Les gardes des bastions que la generation vient de poser (voir `onigashima`) : (position, creature).
     pub new_guards: Vec<([f64; 3], u8)>,
+    /// Les autels des épreuves en eveil, les coffres scellés qui s'ouvrent, les ofuda maudits (non gardes).
+    pub trials: HashMap<[i32; 3], crate::shiren::Trial>,
+    pub vault_runs: HashMap<[i32; 3], crate::shiren::Run>,
+    pub omen_drops: Vec<crate::shiren::OmenDrop>,
     /// Les lieux que les villageois recherchent (postes de travail, futons), par chunk charge (le PoiManager de
     /// Minecraft) : recenses au chargement, tenus a jour a chaque bloc pose ou retire.
     pub pois: HashMap<(i32, i32), Vec<[i32; 3]>>,
@@ -614,6 +618,9 @@ impl World {
             new_homes: Vec::new(),
             new_bells: Vec::new(),
             new_guards: Vec::new(),
+            trials: HashMap::new(),
+            vault_runs: HashMap::new(),
+            omen_drops: Vec::new(),
             pois: HashMap::new(),
             new_chunks: Vec::new(),
             primed: Vec::new(),

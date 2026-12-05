@@ -2118,6 +2118,28 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::SNOWBALL, 2, 6, 0.6),
         (items::APPLE, 1, 4, 0.4),
     ];
+    // Le dōjō des épreuves (chests/trial_chambers/supply et entrance) : de quoi tenir, des ya, et parfois une clé.
+    let supply: [(u16, i32, i32, f32); 10] = [
+        (items::ARROW, 4, 14, 0.5),
+        (items::BREAD, 1, 3, 0.3),
+        (items::EDAMAME, 2, 4, 0.4),
+        (items::YAKITORI, 1, 3, 0.2),
+        (TORCH as u16, 1, 3, 0.4),
+        (crate::blocks::ROPE_LADDER as u16, 1, 5, 0.2),
+        (items::KAZEDAMA, 1, 3, 0.15),
+        (items::GREEN_TEA, 1, 2, 0.15),
+        (items::IRON_INGOT, 1, 2, 0.1),
+        (crate::shiren::KAGI, 1, 1, 0.03),
+    ];
+    let entrance: [(u16, i32, i32, f32); 7] = [
+        (crate::shiren::KAGI, 1, 1, 0.068),
+        (items::tool_id(items::AXE, 1), 1, 1, 0.2),
+        (items::tool_id(items::PICK, 1), 1, 1, 0.2),
+        (items::MITSURO, 1, 3, 0.3),
+        (crate::ishi::block(crate::ishi::OYA_BRIQUES) as u16, 2, 6, 0.4),
+        (TORCH as u16, 2, 5, 0.4),
+        (items::BREAD, 1, 3, 0.3),
+    ];
     let ancient = table == crate::kurayami::LOOT_CITY;
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
     let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
@@ -2138,6 +2160,8 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (_, crate::jingu::LOOT_LIBRARY) => Some(&jingu_library),
         (_, crate::kurayami::LOOT_CITY) => Some(&city),
         (_, crate::kurayami::LOOT_ICEBOX) => Some(&icebox),
+        (_, crate::shiren::LOOT_SUPPLY) => Some(&supply),
+        (_, crate::shiren::LOOT_ENTRANCE) => Some(&entrance),
         _ => None,
     };
     if let Some(table) = special {

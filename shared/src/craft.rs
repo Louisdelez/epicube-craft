@@ -401,6 +401,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I I", "III", " S "], &[('I', iron), ('S', s)], YARI, 1);
         add(&mut v, &[" II", " S ", "S  "], &[('I', iron), ('S', s)], NAGINATA, 1);
         add(&mut v, &[" I ", "III", " S "], &[('I', iron), ('S', s)], TETSUBO, 1);
+        // Le tetsubō de la generation 2 : le cœur de fer sur un manche de kama (mace).
+        add(&mut v, &["C", "R"], &[('C', crate::shiren::KAKU as Id), ('R', KAMA_E)], TETSUBO, 1);
         add(&mut v, &[" BT", "B T", " BT"], &[('B', BAMBOO as Id), ('T', STRING)], YUMI, 1);
         // Le dokyu : trois batons, un lingot de fer, deux fils et un crochet.
         add(&mut v, &["SIS", "THT", " S "], &[('S', STICK), ('I', IRON_INGOT), ('T', STRING), ('H', crate::blocks::HOOK as Id)], DOKYU, 1);
@@ -722,7 +724,9 @@ fn same_set(need: &[Id], laid: &[Id]) -> bool {
 /// Ce que donne la grille dans un monde de cette generation : dans la generation 2 (E7a), la porte de lune ne se
 /// fabrique plus, elle s'ouvre dans le Chika-jingū (voir `jingu`).
 pub fn result_in(grid: &[Slot], deep: bool) -> Option<Stack> {
-    result(grid).filter(|st| !(deep && st.id == ZENITH_PORTAL as Id))
+    // Dans la generation 2, la porte de lune ne se fabrique plus, et le tetsubō veut le cœur de fer (la masse).
+    let core = grid.iter().flatten().any(|s| s.id == crate::shiren::KAKU as Id);
+    result(grid).filter(|st| !(deep && (st.id == ZENITH_PORTAL as Id || (st.id == TETSUBO && !core))))
 }
 
 /// Ce que donne la grille : une recette, ou la reparation de deux outils identiques uses,

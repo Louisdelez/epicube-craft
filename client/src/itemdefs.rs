@@ -874,6 +874,23 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 4.4, 4.1], [1.0, 5.2, 0.8], INK);
             k.b([-1.8, 6.2, 3.6], [1.0, 1.0, 0.6], m(0xFFF4D0));
         }
+        // La clé du dōjō : une clé de laiton a l'anneau rond, deux dents, un gland rouge ; la clé maudite, de laque
+        // noire, ses dents d'or, son gland violet.
+        shared::shiren::KAGI | shared::shiren::KAGI_MAGA => {
+            let ominous = id == shared::shiren::KAGI_MAGA;
+            let metal = if ominous { mp(0x1E1A24, Pat::Speck) } else { mp(0xC89A3C, Pat::Speck) };
+            let teeth = if ominous { GOLD } else { metal };
+            let tassel = if ominous { m(0x6A2A8A) } else { m(0xC8302A) };
+            k.b([0.0, 12.4, 0.0], [5.0, 1.2, 1.2], metal);
+            k.b([0.0, 6.6, 0.0], [5.0, 1.2, 1.2], metal);
+            k.b([-2.0, 9.5, 0.0], [1.2, 5.0, 1.2], metal);
+            k.b([2.0, 9.5, 0.0], [1.2, 5.0, 1.2], metal);
+            k.b([0.0, 1.6, 0.0], [1.3, 9.0, 1.3], metal);
+            k.b([1.6, -1.2, 0.0], [2.0, 1.1, 1.0], teeth);
+            k.b([1.4, 0.8, 0.0], [1.6, 1.1, 1.0], teeth);
+            k.b([0.0, 14.0, 0.0], [0.8, 1.6, 0.8], tassel);
+            k.b([0.0, 15.4, 0.0], [2.2, 1.6, 2.2], tassel);
+        }
         BUCKET => pail(k, None),
         WATER_BUCKET => pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots))),
         LAVA_BUCKET => pail(k, Some(ma(0xF08A24, 0xFFE070, Pat::Dots))),

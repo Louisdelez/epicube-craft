@@ -54,6 +54,8 @@ pub const PICKLE: u8 = 27;
 pub const DRIPSTONE: u8 = 28;
 /// Les pousses de suishō et le cristal de roche, de 29 (petite) a 32 (le cristal) (voir `suisho`).
 pub const BUD: u8 = 29;
+/// Le cœur de fer (voir `shiren`).
+pub const CORE: u8 = 33;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
@@ -255,6 +257,8 @@ pub fn model_boxes(kind: u8, m: u8, collide: bool) -> Vec<Box6> {
         GLYCINE_BUD => crate::glycine::boxes(true, m),
         // Le kanju : un cube de six seiziemes au milieu de sa case (ConduitBlock.SHAPE).
         KANJU => vec![px([5.0, 5.0, 5.0, 11.0, 11.0, 11.0])],
+        // Le cœur de fer : un cube de huit seiziemes pose au milieu (HeavyCoreBlock.SHAPE).
+        CORE => vec![px([4.0, 0.0, 4.0, 12.0, 8.0, 12.0])],
         // Les umi-hotaru : une a quatre colonies ; pour les corps, le pave qui les tient (SeaPickleBlock.*_AABB).
         DRIPSTONE => crate::shonyu::boxes(m, collide),
         BUD..=32 => crate::suisho::boxes(crate::suisho::of_stage(kind - BUD), m, collide),

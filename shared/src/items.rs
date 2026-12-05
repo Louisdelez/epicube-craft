@@ -476,8 +476,8 @@ pub const EZU: Id = LATE_BASE + 74;
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
-/// Fin (exclue) : apres l'Œil de Ryūjin (`jingu::RYUJIN_ME`).
-pub const LATE_END: Id = LATE_BASE + 232;
+/// Fin (exclue) : apres la clé maudite (`shiren::KAGI_MAGA`).
+pub const LATE_END: Id = LATE_BASE + 234;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1218,6 +1218,8 @@ pub fn icon(id: Id) -> u16 {
             t::KONAYUKI_BUCKET_ICON
         } else if id == crate::jingu::RYUJIN_ME {
             t::RYUJIN_ME_ICON
+        } else if id == crate::shiren::KAGI || id == crate::shiren::KAGI_MAGA {
+            t::KAGI_ICON + (id - crate::shiren::KAGI)
         } else if id == crate::yoroikake::YOROI_KAKE {
             // Le yoroi-kake, apres l'icone du kagami-mochi.
             t::YOROI_KAKE_ICON
@@ -1840,7 +1842,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         return v;
     }
     match b {
-        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::HINAGATA | crate::hinagata::KUHAKU | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN | crate::kori::ASSHUKU | crate::kori::AOGORI | crate::kori::KONAYUKI | crate::kurayami::FUIN => vec![],
+        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::HINAGATA | crate::hinagata::KUHAKU | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN | crate::kori::ASSHUKU | crate::kori::AOGORI | crate::kori::KONAYUKI | crate::kurayami::FUIN | crate::shiren::SHIREN | crate::shiren::HOKO => vec![],
         // Les parois et les cloisons shoji, teintes ou non, se dechirent : il faut le Toucher de soie (le verre et
         // les vitres de Minecraft).
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
@@ -2228,6 +2230,8 @@ pub fn name(id: Id) -> String {
         IO_MOCHI_BUCKET => "Seau d'iō-mochi",
         crate::kori::KONAYUKI_BUCKET => "Seau de konayuki",
         crate::jingu::RYUJIN_ME => "Œil de Ryūjin",
+        crate::shiren::KAGI => "Clé du dōjō",
+        crate::shiren::KAGI_MAGA => "Clé du dōjō maudite",
         DOKYU => "Arbalète dōkyū",
         OMAMORI => "Omamori d'immortalité",
         OMINOUS_BOTTLE => "Fiole du mauvais présage",
@@ -2360,6 +2364,9 @@ pub fn name(id: Id) -> String {
             _ if id == crate::maizokin::MAIZOKIN as Id => "Maizōkin",
             _ if id == crate::jingu::DAIZA as Id => "Daiza du sanctuaire",
             _ if id == crate::kurayami::FUIN as Id => "Ardoise scellée",
+            _ if id == crate::shiren::SHIREN as Id => "Autel des épreuves",
+            _ if id == crate::shiren::HOKO as Id => "Coffre scellé",
+            _ if id == crate::shiren::KAKU as Id => "Cœur de fer",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

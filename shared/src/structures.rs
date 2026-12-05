@@ -41,6 +41,8 @@ pub enum Kind {
     Ryugu,
     /// Cite de Kurayami, la capitale oubliee du gouffre (la cite ancienne).
     Kurayami,
+    /// Dōjō des épreuves, sous terre (les chambres d'epreuves).
+    Dojo,
 }
 
 impl Kind {
@@ -59,6 +61,7 @@ impl Kind {
             Kind::Jingu => "Chika-jingū",
             Kind::Ryugu => "Ryūgū-jō",
             Kind::Kurayami => "Cité de Kurayami",
+            Kind::Dojo => "Dōjō des épreuves",
         }
     }
 }
@@ -1509,7 +1512,7 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                     }
                 }
                 // La generation 1 n'en a pas.
-                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki | Kind::Jingu | Kind::Ryugu | Kind::Kurayami => {}
+                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki | Kind::Jingu | Kind::Ryugu | Kind::Kurayami | Kind::Dojo => {}
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
                         put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
@@ -1582,11 +1585,12 @@ pub const P_YASHIKI: u16 = 25;
 pub const P_JINGU: u16 = 26;
 pub const P_RYUGU: u16 = 27;
 pub const P_KURAYAMI: u16 = 28;
+pub const P_DOJO: u16 = 29;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 29] = [
+pub static PIECES: [Template; 30] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -1616,6 +1620,7 @@ pub static PIECES: [Template; 29] = [
     Template { lo: [0, 0, 0], hi: [crate::jingu::G * crate::jingu::S, 11, crate::jingu::G * crate::jingu::S], conns: &[], rigid: true, beard: false },
     Template { lo: [-29, 0, -29], hi: [28, 22, 28], conns: &[], rigid: true, beard: false },
     Template { lo: [-40, 0, -40], hi: [39, crate::kurayami::HEIGHT, 39], conns: &[], rigid: true, beard: false },
+    Template { lo: [0, 0, 0], hi: [crate::shiren::SIZE - 1, crate::shiren::HEIGHT, crate::shiren::SIZE - 1], conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -1776,7 +1781,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 13] = [(haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 14] = [(haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -1862,6 +1867,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         JINGU_SET => (Kind::Jingu, P_JINGU),
         haichi::MONUMENTS if ryugu_land(seed, pays, x, z) => (Kind::Ryugu, P_RYUGU),
         haichi::ANCIENT_CITIES if crate::kurayami::land(seed, x, z) => (Kind::Kurayami, P_KURAYAMI),
+        haichi::TRIAL_CHAMBERS => (Kind::Dojo, P_DOJO),
         haichi::SHRINES => match shrine_land(pays) {
             Some(open) if open && rng.f() < 0.4 => (Kind::Kofun, P_KOFUN),
             Some(_) => (Kind::Shrine, P_SHRINE),
@@ -1897,6 +1903,18 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         let rot = rng.range(0, 4) as u8;
         let p = haichi::place(&VILLAGE_PLAN, P_RYUGU, [x, sea - 24, z], rot, 0, rng.next());
         let site = Site { kind, x, z, y: sea - 24, seed: own };
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
+    // Le dōjō des épreuves : son plancher entre les cotes 24 et 44 (Y −40 a −20), sans rotation (ses coffres scelles
+    // regardent leurs salles) ; pas dans le gouffre de Kurayami.
+    if kind == Kind::Dojo {
+        let y0 = rng.range(24, 45);
+        if !crate::shiren::dojo_land(seed, x, y0, z) {
+            return None;
+        }
+        let half = crate::shiren::SIZE / 2;
+        let p = haichi::place(&VILLAGE_PLAN, P_DOJO, [x - half, y0, z - half], 0, 0, rng.next());
+        let site = Site { kind, x, z, y: y0, seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
     // La Cite de Kurayami : son plancher a la cote 37 (Y −27), tournee au hasard.
@@ -1973,7 +1991,7 @@ pub fn near_area(seed: crate::gen::Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> 
 /// poussent pas : dans Minecraft, les structures se posent avant la vegetation.
 pub fn claimed(near: &[std::rc::Rc<Layout>], x: i32, z: i32) -> bool {
     near.iter().any(|l| {
-        l.parts().filter(|(p, _)| p.t != P_JINGU && p.t != P_KURAYAMI).any(|(p, t)| {
+        l.parts().filter(|(p, _)| p.t != P_JINGU && p.t != P_KURAYAMI && p.t != P_DOJO).any(|(p, t)| {
             let m = if t.rigid && t.beard { 6 } else { 1 };
             x >= p.lo[0] - m && x <= p.hi[0] + m && z >= p.lo[2] - m && z <= p.hi[2] + m
         })
@@ -2001,6 +2019,7 @@ fn sets_for(kind: Kind) -> &'static [usize] {
         Kind::Jingu => &[JINGU_SET],
         Kind::Ryugu => &[haichi::MONUMENTS],
         Kind::Kurayami => &[haichi::ANCIENT_CITIES],
+        Kind::Dojo => &[haichi::TRIAL_CHAMBERS],
     }
 }
 
@@ -2164,6 +2183,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
         P_JINGU => crate::jingu::block(&crate::jingu::plan(p.seed), dx, dy, dz, p.seed),
         P_RYUGU => ryugu(dx + 29, dy, dz + 29, p.seed),
         P_KURAYAMI => crate::kurayami::cell(dx + 40, dy, dz + 40, p.seed),
+        P_DOJO => crate::shiren::dojo(dx, dy, dz, p.seed),
         P_HUT => hut(dx, dy, dz),
         P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
         P_YAGURA => yagura(dx, dy, dz),
@@ -2488,6 +2508,35 @@ mod tests {
     /// Le plus haut bloc plein sous `y` de la colonne.
     fn ground_at(cache: &mut HashMap<(i32, i32), Chunk>, x: i32, y: i32, z: i32) -> i32 {
         (0..=y).rev().find(|yy| natural(block_at(cache, [x, *yy, z]).0) || block_at(cache, [x, *yy, z]).0 == PLANKS).unwrap()
+    }
+
+    /// E7d : le dōjō des épreuves se creuse sous terre, son plancher entre les cotes 24 et 44 : l'autel du kamaitachi
+    /// au milieu de la grande salle, huit autres dans les quatre salles, six coffres scelles et six maudits.
+    #[test]
+    fn the_dojo_of_trials() {
+        let all = sites_in(DEEP, &[haichi::TRIAL_CHAMBERS], 0, 0, 3000);
+        assert!(all.len() >= 3, "{} dōjō", all.len());
+        let l = &all[0];
+        assert!((24..=44).contains(&l.site.y));
+        let p = l.pieces[0];
+        let mut cache = HashMap::new();
+        let (mut spawners, mut vaults, mut ominous) = (0, 0, 0);
+        for a in 0..64 {
+            for b in 0..64 {
+                for y in 1..=2 {
+                    let (blk, m) = block_at(&mut cache, p.world([a, y, b]));
+                    spawners += (blk == crate::shiren::SHIREN) as u32;
+                    if blk == crate::shiren::HOKO {
+                        vaults += 1;
+                        ominous += crate::shiren::vault_ominous(m) as u32;
+                    }
+                }
+            }
+        }
+        assert_eq!((spawners, vaults, ominous), (9, 12, 6));
+        let breeze = block_at(&mut cache, p.world([31, 2, 31]));
+        assert_eq!(breeze, (crate::shiren::SHIREN, crate::shiren::spawner_meta(crate::shiren::BREEZE, false)));
+        assert_eq!(block_at(&mut cache, p.world([31, 3, 18])).0, AIR, "un couloir");
     }
 
     /// E7c : la Cite de Kurayami s'etend au fond du gouffre, son plancher a la cote 37 : l'ardoise scellee de l'Ōmon,

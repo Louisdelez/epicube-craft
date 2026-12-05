@@ -7820,6 +7820,102 @@ fn fuin_tiles(img: &mut Img) {
     .blit(img, t::FUIN + 1, 255);
 }
 
+/// Le dōjō des épreuves (E7d). L'autel des épreuves : une cage de bronze sombre a croisillons, une bande de papier
+/// ofuda, et dedans une flamme : braise en attente, flamme orangee en eveil, flamme violette maudit, rien endormi ;
+/// dessus, le treillis et son sceau. Le coffre scellé : une malle de laque rouge cerclee de laiton (noire et violette,
+/// maudite), sa serrure, eteinte ou qui luit. Le cœur de fer : du fer noir a rivets. Puis les deux clés.
+fn shiren_tiles(img: &mut Img) {
+    let bronze = |x: f32, y: f32, s: i32| tone(0x5A4A36, 0.85 + (hash(x as i32, y as i32, s, 911) & 7) as f32 * 0.03);
+    let lattice = |x: f32, y: f32| x < 2.0 || y < 2.0 || x > 30.0 || y > 30.0 || (x as i32 % 10 < 2) || (y as i32 % 10 < 2);
+    for (k, flame) in [(0u16, Some((0x8A3A18u32, 0.45f32))), (1, Some((0xF09030, 1.0))), (2, Some((0x8A5AE8, 1.0))), (3, None)] {
+        drawn(true, move |x, y| {
+            let paper = (13.0..19.0).contains(&x) && (3.0..11.0).contains(&y);
+            let fire = flame.and_then(|(c, a)| {
+                let d = ((x - 16.0) / (5.0 * a + 2.0)).powi(2) + ((y - 21.0) / (7.0 * a + 2.0)).powi(2);
+                (d < 1.0).then(|| if d < 0.3 { tone(c, 1.35) } else { c })
+            });
+            0xFF00_0000
+                | if paper {
+                    if (x - 16.0).abs() < 1.0 && (5.0..9.0).contains(&y) { 0xB82A22 } else { 0xEDE2C8 }
+                } else if lattice(x, y) {
+                    bronze(x, y, 0)
+                } else if let Some(c) = fire {
+                    c
+                } else {
+                    0x16120E
+                }
+        })
+        .blit(img, t::SHIREN + k, 255);
+    }
+    drawn(true, move |x, y| {
+        let r = (x - 16.0).hypot(y - 16.0);
+        0xFF00_0000 | if (5.0..6.5).contains(&r) { 0xC8A040 } else if lattice(x, y) { bronze(x, y, 1) } else { 0x16120E }
+    })
+    .blit(img, t::SHIREN + 4, 255);
+    let lacquer = |x: f32, y: f32, om: bool| {
+        let base = if om { 0x24182E } else { 0x8E2420 };
+        tone(base, 0.9 + (hash(x as i32 / 3, y as i32 / 3, 7, 913) & 7) as f32 * 0.025)
+    };
+    let brass = |om: bool| if om { 0x8A6AC8 } else { 0xD4A838 };
+    // Les faces : fermee, ouverte, maudite fermee, maudite ouverte.
+    for k in 0..4u16 {
+        let (om, lit) = (k >= 2, k % 2 == 1);
+        drawn(true, move |x, y| {
+            let band = x < 2.0 || x > 30.0 || y < 2.0 || y > 30.0 || (14.5..17.5).contains(&y);
+            let lock = (12.0..20.0).contains(&x) && (11.0..21.0).contains(&y);
+            let hole = (15.0..17.0).contains(&x) && (14.0..19.0).contains(&y);
+            0xFF00_0000
+                | if hole {
+                    if lit { if om { 0xC89AFF } else { 0xFFD870 } } else { 0x120C0A }
+                } else if lock {
+                    tone(brass(om), 1.1)
+                } else if band {
+                    brass(om)
+                } else {
+                    lacquer(x, y, om)
+                }
+        })
+        .blit(img, t::HOKO + k, 255);
+    }
+    for (k, om) in [(4u16, false), (5, true)] {
+        drawn(true, move |x, y| {
+            let band = x < 2.0 || x > 30.0 || y < 2.0 || y > 30.0 || (14.5..17.5).contains(&y);
+            0xFF00_0000 | if band { brass(om) } else { lacquer(x, y, om) }
+        })
+        .blit(img, t::HOKO + k, 255);
+    }
+    drawn(true, move |x, y| {
+        let band = x < 2.0 || x > 30.0 || y < 2.0 || y > 30.0 || (14.5..17.5).contains(&x);
+        0xFF00_0000 | if band { brass(false) } else { lacquer(x, y, false) }
+    })
+    .blit(img, t::HOKO + 6, 255);
+    drawn(true, move |x, y| {
+        let rivet = ((x - 6.0).abs() < 1.5 || (x - 26.0).abs() < 1.5) && ((y - 6.0).abs() < 1.5 || (y - 26.0).abs() < 1.5);
+        let g = (hash(x as i32 / 2, y as i32 / 2, 3, 917) & 7) as f32;
+        0xFF00_0000 | if rivet { 0x9A9EA6 } else if x < 2.0 || y < 2.0 || x > 30.0 || y > 30.0 { 0x18191C } else { tone(0x34363C, 0.85 + g * 0.03) }
+    })
+    .blit(img, t::KAKU, 255);
+    // Les clés : l'anneau, la tige, les dents, le gland.
+    for (k, metal, teeth, tassel) in [(0u16, 0xC89A3Cu32, 0xC89A3Cu32, 0xC8302Au32), (1, 0x2A2432, 0xD4A838, 0x7A3AA0)] {
+        drawn(false, move |x, y| {
+            let r = (x - 16.0).hypot(y - 8.0);
+            let c = if (3.0..5.5).contains(&r) {
+                Some(metal)
+            } else if (14.5..17.5).contains(&x) && (12.0..28.0).contains(&y) {
+                Some(metal)
+            } else if (17.5..22.0).contains(&x) && ((22.0..24.0).contains(&y) || (26.0..28.0).contains(&y)) {
+                Some(teeth)
+            } else if (14.0..18.0).contains(&x) && y < 3.0 {
+                Some(tassel)
+            } else {
+                None
+            };
+            c.map_or(0, |c| 0xFF00_0000 | c)
+        })
+        .blit(img, t::KAGI_ICON + k, 255);
+    }
+}
+
 fn daiza_tiles(img: &mut Img) {
     let jade = |x: f32, y: f32, s: i32| {
         let g = (hash(x as i32, y as i32, s, 733) & 15) as f32;
@@ -10049,6 +10145,7 @@ pub fn paint(img: &mut Img) {
     slate.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::SLATE_MAIZOKIN, 255);
     daiza_tiles(img);
     fuin_tiles(img);
+    shiren_tiles(img);
     Canvas::tiled(&STEEL, GUNJO_BLOCK_PAL).lock(GUNJO_BLOCK_PAL, "as").sprinkle(&["d"], GUNJO_BLOCK_PAL, 30, 177).sprinkle(&["c"], GUNJO_BLOCK_PAL, 12, 178).blit(img, t::GUNJO_BLOCK, 255);
     // L'argile nendo, grise et bleutee, petrie en mottes ; la terre cuite suyaki, cuite sans email.
     plain(0xA1A6B3, 0.06, 22, 181).sprinkle(&[".cc.", "cbbc", ".aa."], &[('a', 0x8D93A2), ('b', 0xA1A6B3), ('c', 0xB4B8C3)], 6, 182).blit(img, t::NENDO, 255);
@@ -10288,7 +10385,7 @@ mod tests {
             let i = ((page * at + oy + tl / 2) * at + ox + tl / 2) * 4;
             [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
         };
-        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON, t::MAIZOKIN, t::SLATE_MAIZOKIN, t::DAIZA, t::DAIZA + 1, t::DAIZA + 2, t::DAIZA + 3, t::RYUJIN_ME_ICON, t::FUIN, t::FUIN + 1] {
+        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON, t::MAIZOKIN, t::SLATE_MAIZOKIN, t::DAIZA, t::DAIZA + 1, t::DAIZA + 2, t::DAIZA + 3, t::RYUJIN_ME_ICON, t::FUIN, t::FUIN + 1, t::SHIREN, t::SHIREN + 4, t::HOKO, t::HOKO + 6, t::KAKU, t::KAGI_ICON, t::KAGI_ICON + 1] {
             assert!(px(tile)[3] > 0, "tuile {tile} vide");
         }
         // La neige poudreuse est presque blanche.

@@ -46,8 +46,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 19. Règles de jeu (59) | 59 | 3 | 23 | 33 |
 | 20. Commandes (≈ 90, regroupées) | 73 | 8 | 17 | 48 |
 | 21. Villageois et commerce | 24 | 3 | 8 | 13 |
-| 22. Raids et présages | 9 | 6 | 2 | 1 |
-| **Total** | **501** | **128** | **106** | **267** |
+| 22. Raids et présages | 9 | 7 | 2 | 0 |
+| **Total** | **501** | **129** | **106** | **266** |
 
 Ce qui est déjà très proche de Minecraft : la faim et la saturation, la courbe d'expérience, la table d'enchantement
 (prix des offres, poids, niveaux max, incompatibilités des 15 enchantements présents), la charge d'attaque, le
@@ -82,7 +82,7 @@ statut, main secondaire, livres, orbes, progrès.
     haut fourneau, métier à tisser, table de cartographie.
 13. **Orientation** : cartes, boussoles, magnétite, boussole de récupération, horloge, longue-vue, barre de repérage.
 14. **Progrès et statistiques** : aucun des 121 progrès, aucun compteur.
-15. **Raids et présages** : faits depuis D11k (fiole du mauvais présage, présage de raid, vagues, bonshō, Héros du village) ; reste le présage d'épreuve (chambres d'épreuve).
+15. **Raids et présages** : faits depuis D11k (fiole du mauvais présage, présage de raid, vagues, bonshō, Héros du village) ; le présage d'épreuve aussi (E7d).
 
 ---
 
@@ -782,7 +782,7 @@ Sources Minecraft : `world/entity/raid/Raid.java` (vagues 3/5/7, 48 000 ticks ma
 | Cloche du village (alerte, fait luire les pillards) | défense | bonshō : résonne, `MobGlow` 60 ticks à 48 blocs ; les villageois ne courent pas la sonner entre deux vagues | `différent` | bonshō |
 | Héros du village (40 min, rabais, cadeaux des villageois) | récompense | `HERO_OF_THE_VILLAGE`, prix, `gift_to_hero` (sans carte : il n'y en a pas) | `identique` | Héros du village |
 | Fin du raid après 40 min sans victoire | limite | `MAX_TICKS` 48 000 | `identique` | même règle |
-| Présage d'épreuve (chambres d'épreuve) | défi optionnel | rien | `absent` | « Shiren no kizashi » |
+| Présage d'épreuve (chambres d'épreuve) | défi optionnel | `TRIAL_OMEN` (E7d, `server/src/shiren.rs`) : un autel des épreuves qui voit un joueur au mauvais présage le change en présage de l'épreuve, 15 minutes par niveau (sans raccourcir un présage plus long) ; l'autel qui voit ce présage devient maudit | `identique` | « Shiren no kizashi » |
 
 ---
 

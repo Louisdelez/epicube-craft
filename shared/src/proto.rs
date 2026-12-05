@@ -281,6 +281,9 @@ pub mod sound {
     /// L'Œil de Ryūjin se loge dans un daiza (0) ; la porte de lune s'ouvre (1, entendu partout) ; un oeil s'envole (2),
     /// se brise (3), retombe (4).
     pub const JINGU: u8 = 124;
+    /// L'autel des épreuves et le coffre scellé : eveil (0), lot rendu (1), autel maudit (2), sommeil (3), naissance (4),
+    /// ofuda qui lache (5), clé tournee (6), lot du coffre (7), refus (8).
+    pub const SHIREN: u8 = 125;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

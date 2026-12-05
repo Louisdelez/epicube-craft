@@ -34,6 +34,7 @@ mod celeste;
 mod hagoromo;
 mod hanabi;
 mod ryujin_me;
+mod shiren;
 mod glycine;
 mod hoiban;
 mod ezu;
@@ -1028,11 +1029,11 @@ impl Server {
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
             }
         }
-        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu|Ryugu|Kurayami> : devant le plus proche ouvrage de ce genre.
+        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu|Ryugu|Kurayami|Dojo> : devant le plus proche ouvrage de ce genre.
         if let Some(v) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("ouvrage:").map(str::to_string)) {
             use shared::structures::{self as st, Kind};
             let seed = srv.world.graine();
-            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu, Kind::Ryugu, Kind::Kurayami].into_iter().find(|k| format!("{k:?}") == v);
+            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu, Kind::Ryugu, Kind::Kurayami, Kind::Dojo].into_iter().find(|k| format!("{k:?}") == v);
             if let Some(s) = kind.and_then(|k| st::find(seed, k, 0, 0, 12000)) {
                 let back = match s.kind {
                     Kind::Yagura => 30,
@@ -1068,6 +1069,13 @@ impl Server {
                     let at = p.world([28 - 29, 4, 52 - 29]);
                     srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
                     eprintln!("ryugu-jo en {:?}, rotation {}, donjon en {:?}", p.origin, p.rot, p.world([0, 4, 0]));
+                }
+                // Le dōjō des épreuves : dans la grande salle, au sud de l'estrade (regard 180 : l'autel du kamaitachi).
+                if s.kind == Kind::Dojo {
+                    let p = st::layout_of(seed, &s).unwrap().pieces[0];
+                    let at = p.world([31, 1, 39]);
+                    srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
+                    eprintln!("dojo en {:?}", p.origin);
                 }
                 // La Cite de Kurayami : sur l'avenue, devant l'Ōmon (regard vers lui selon `rot`).
                 if s.kind == Kind::Kurayami {
@@ -3416,6 +3424,7 @@ impl Server {
                 blocks::KENDAI if self.kendai_use(id, pos, bm) => return true,
                 // Un daiza vide : l'Œil de Ryūjin tenu s'y loge (voir `ryujin_me`).
                 shared::jingu::DAIZA if self.daiza_use(id, pos, bm) => return true,
+                shared::shiren::HOKO if self.vault_use(id, pos, bm) => return true,
                 // Un hachi : la plante tenue y va, ou la sienne revient (voir `hachi`).
                 shared::hachi::HACHI if self.hachi_use(id, pos, bm) => return true,
                 // Une tokonoma : l'objet tenu y va, ou le sien tourne (voir `tokonoma`).
@@ -4022,6 +4031,7 @@ impl Server {
             shared::haniwa::HANIWA => shared::signal::index4(back),
             // Le daiza regarde qui le pose (EndPortalFrameBlock : l'oppose du regard).
             shared::jingu::DAIZA => shared::jingu::meta(shared::signal::index4(back), false),
+            shared::shiren::HOKO => shared::shiren::vault_meta(shared::signal::index4(back), false, 0),
             // Le bonsho : sur un sol, sous un plafond, contre un ou entre deux murs (BellBlock.getStateForPlacement).
             blocks::BONSHO => {
                 let l = shared::signal::DIRS4[shared::signal::index4(look) as usize];
@@ -5561,6 +5571,7 @@ impl Server {
     fn tick_realm(&mut self) {
         self.tick_rockets();
         self.tick_eyes();
+        self.tick_dojo();
         if self.tick % TPS as u64 == 7 {
             self.check_lodestones();
         }
