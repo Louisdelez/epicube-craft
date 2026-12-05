@@ -925,7 +925,7 @@ impl Server {
         }
         // Aide au developpement : EPICUBE_DEMO=grotte fait apparaitre le joueur dans une grotte moussue.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "grotte") {
-            let seed = srv.world.seed;
+            let seed = srv.world.graine();
             'search: for i in 0..4000 {
                 let (x, z) = ((i % 63) * 9 - 280, (i / 63) * 9 - 280);
                 if gen::cavern(seed, x, z) != gen::Cavern::Mossy {
@@ -957,7 +957,7 @@ impl Server {
         }
         // Aide au developpement : EPICUBE_DEMO=village fait apparaitre le joueur a l'entree du village le plus proche.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "village") {
-            let seed = srv.world.seed;
+            let seed = srv.world.graine();
             let found = (0..40)
                 .flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)]))
                 .find_map(|(rx, rz)| shared::structures::site(seed, rx, rz).filter(|s| s.kind == shared::structures::Kind::Village));
@@ -969,12 +969,12 @@ impl Server {
         }
         // Aide au developpement : EPICUBE_DEMO=lointain fait apparaitre le joueur tout pres de la bordure du monde.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "lointain") {
-            let seed = srv.world.seed;
+            let seed = srv.world.graine();
             let start = shared::WORLD_BORDER as i32 - 10_000;
             let open = |x: i32| {
                 let h = gen::column(seed, x, 8).0;
                 let c = gen::generate(0, seed, x >> 4, 0);
-                (h > shared::chunk::SEA + 2 && h < 150 && c.top((x & 15) as usize, 8) == Some(h as usize)).then_some((x, h))
+                (h > seed.sea() + 2 && h < 150 && c.top((x & 15) as usize, 8) == Some(h as usize)).then_some((x, h))
             };
             if let Some((x, h)) = (0..2000).find_map(|i| open(start + i * 3)) {
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, 8.5];
@@ -1107,7 +1107,7 @@ impl Server {
             let snow = std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "neige");
             srv.set_weather(if snow { 1 } else { 2 }, 1_000_000);
             if snow {
-                let seed = srv.world.seed;
+                let seed = srv.world.graine();
                 let found = (0..200).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 16, -r * 16), (a * 16, r * 16), (-r * 16, a * 16), (r * 16, a * 16)])).find(|&(x, z)| {
                     let (h, b) = gen::column(seed, x, z);
                     gen::precipitation(b, h + 1) == 2
@@ -1117,6 +1117,18 @@ impl Server {
                     let y = srv.arrival_y(x, z);
                     srv.spawn = [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5];
                 }
+            }
+        }
+        // Aide au developpement : EPICUBE_DEMO=relief fait apparaitre le joueur pres du plus haut sommet des environs
+        // (a moins de 1 500 blocs), pour voir le relief.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "relief") {
+            let seed = srv.world.graine();
+            let spots = (-24..=24).flat_map(|i| (-24..=24).map(move |j| (i * 64, j * 64)));
+            if let Some((x, z)) = spots.max_by_key(|&(x, z)| gen::column(seed, x, z).0) {
+                let (x, z) = (x - 24, z - 24);
+                srv.world.ensure((x >> 4, z >> 4));
+                let y = srv.arrival_y(x, z);
+                srv.spawn = [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5];
             }
         }
         // Aide au developpement : EPICUBE_DEMO=feu met le feu a une cabane de planches devant le joueur.
@@ -2356,7 +2368,7 @@ impl Server {
             c.mode = shared::rules::CREATIVE;
             c.inv[c.sel] = Some(Stack::new(shared::kekkai::AKARI as items::Id, 1));
         }
-        c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim });
+        c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim, gen: self.world.gen });
         c.send(ServerMsg::Rules { mode: c.mode, rules });
         c.send(ServerMsg::Time { time, day: self.day });
         c.send(ServerMsg::Weather { rain: self.weather.rain, thunder: self.weather.thunder && self.weather.rain });
@@ -5766,10 +5778,10 @@ impl Server {
     fn find_spawn(&mut self) -> [f64; 3] {
         for i in 0..400 {
             let (x, z) = (8 + i * 13, 8 + (i * 7) % 31);
-            let (h, _) = gen::column(self.world.seed, x, z);
-            if h > shared::chunk::SEA + 1 && h < 160 {
+            let (h, _) = gen::column(self.world.graine(), x, z);
+            if h > self.world.graine().sea() + 1 && h < 160 {
                 // Sur le sol nu : ni au sommet d'un arbre, ni sur un toit, ni au bord d'une grotte.
-                let chunk = gen::generate(0, self.world.seed, x >> 4, z >> 4);
+                let chunk = gen::generate(0, self.world.graine(), x >> 4, z >> 4);
                 let (lx, lz, y) = ((x & 15) as usize, (z & 15) as usize, h as usize);
                 let ground = matches!(chunk.get(lx, y, lz), blocks::GRASS | blocks::SAND | blocks::SNOW | blocks::DIRT | blocks::STONE);
                 if ground && chunk.top(lx, lz) == Some(y) && y + 3 < H {
@@ -6798,8 +6810,8 @@ mod dim_tests {
 
     #[test]
     fn dens_hold_loot_and_summon_oni() {
-        const SEED: u32 = 20251;
-        let mut srv = Server::new(SEED, None);
+        const SEED: shared::gen::Seed = shared::gen::Seed::current(20251);
+        let mut srv = Server::new(SEED.n, None);
         let (cx, cz) = (0..40)
             .flat_map(|cx| (0..40).map(move |cz| (cx, cz)))
             .find(|(cx, cz)| shared::gen::generate(0, SEED, *cx, *cz).b.contains(&SPAWNER))
@@ -6833,8 +6845,8 @@ mod dim_tests {
     /// D12h : la stele du trone de la forteresse de Yomi fait surgir des wanyudo ; ses coffres sont garnis.
     #[test]
     fn the_fortress_throne_summons_wanyudo() {
-        const SEED: u32 = 12345;
-        let mut srv = Server::new(SEED, None);
+        const SEED: shared::gen::Seed = shared::gen::Seed::current(12345);
+        let mut srv = Server::new(SEED.n, None);
         srv.enter(1);
         let (throne, turn) = (-6..6)
             .flat_map(|i| (-6..6).map(move |j| (i, j)))
@@ -6869,8 +6881,8 @@ mod dim_tests {
     /// etables), et ses gardes restent ; ses coffres tirent leurs tables.
     #[test]
     fn bastions_are_guarded() {
-        const SEED: u32 = 12345;
-        let mut srv = Server::new(SEED, None);
+        const SEED: shared::gen::Seed = shared::gen::Seed::current(12345);
+        let mut srv = Server::new(SEED.n, None);
         srv.enter(1);
         let mut kinds = std::collections::HashSet::new();
         let bastions: Vec<_> = (-6..6).flat_map(|i| (-6..6).map(move |j| (i, j))).filter_map(|(i, j)| shared::onigashima::bastion(SEED, i, j)).collect();
@@ -6901,16 +6913,16 @@ mod dim_tests {
 
     #[test]
     fn dimensions_generate_differently() {
-        let abyss = shared::gen::generate(1, 7, 0, 0);
+        let abyss = shared::gen::generate(1, shared::gen::Seed::current(7), 0, 0);
         let count = |c: &shared::chunk::Chunk, b: blocks::B| c.b.iter().filter(|x| **x == b).count();
         assert!(count(&abyss, ABYSS_ROCK) > 5000 && count(&abyss, AIR) > 2000);
         assert_eq!(abyss.get(3, 127, 3), BEDROCK);
-        let zenith = shared::gen::generate(2, 7, 0, 0);
+        let zenith = shared::gen::generate(2, shared::gen::Seed::current(7), 0, 0);
         // L'autel du retour reste vide tant que le Ryujin vit ; deux de ses quatre torches sont dans ce chunk.
         assert_eq!(count(&zenith, ZENITH_PORTAL), 0);
         assert_eq!(count(&zenith, TORCH), 2);
         assert!(count(&zenith, ZENITH_STONE) > 1000);
         // Loin de l'ile centrale mais avant les ilots : le vide.
-        assert_eq!(count(&shared::gen::generate(2, 7, 7, 0), AIR), shared::chunk::VOL);
+        assert_eq!(count(&shared::gen::generate(2, shared::gen::Seed::current(7), 7, 0), AIR), shared::chunk::VOL);
     }
 }

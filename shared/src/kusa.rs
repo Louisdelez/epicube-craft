@@ -151,7 +151,7 @@ pub fn vegs(biome: Biome, wood: Option<&'static crate::gen::Wood>) -> &'static [
 
 /// Les touffes d'un chunk : combien d'essais, et la chance de chacun (un sur `rarity`). La plaine compte selon le
 /// bruit des fleurs (NoiseThresholdCountPlacement).
-pub fn tries(veg: Veg, seed: u32, x: i32, z: i32) -> (u32, u32) {
+pub fn tries(veg: Veg, seed: crate::gen::Seed, x: i32, z: i32) -> (u32, u32) {
     let noise = crate::util::noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(2345));
     match veg {
         Veg::GrassPlain => (if noise < -0.8 { 5 } else { 10 }, 1),
@@ -289,7 +289,7 @@ mod tests {
             fern += (pick(Veg::GrassTaiga, a) == WARABI) as u32;
         }
         assert_eq!(fern, 800);
-        assert_eq!((spread(Veg::Bush), tries(Veg::TallGrass, 1, 0, 0)), ((24, 5, 3), (1, 5)));
+        assert_eq!((spread(Veg::Bush), tries(Veg::TallGrass, crate::gen::Seed::v1(1), 0, 0)), ((24, 5, 3), (1, 5)));
     }
 
     #[test]

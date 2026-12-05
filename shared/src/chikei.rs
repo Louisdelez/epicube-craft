@@ -1,0 +1,307 @@
+//! Le chikei, le relief de la generation 2 (le routeur de bruit de Minecraft 26.3, en nos propres mots) :
+//! - six grandeurs climatiques lues dans des bruits lents : la continentalite (de la fosse oceane au coeur des
+//!   terres), l'erosion (des massifs aux plaines rabotees), la bizarrerie et ses crêtes (« pics et vallees »), la
+//!   temperature et l'humidite ;
+//! - trois courbes de relief en tirent la hauteur moyenne (le decalage), la raideur (le facteur) et le dentele des
+//!   pics ; la mer est a 127 (63 dans Minecraft), les plages au ras, les fleuves la ou les vallees se creusent ;
+//! - la densite en trois dimensions : le gradient de la hauteur, decale et raidi par les courbes, plus un bruit 3D ;
+//!   la pierre est la ou elle est positive, d'ou surplombs, arches et falaises. Elle se calcule aux coins de cellules
+//!   de 4 x 8 x 4 blocs, puis s'interpole ;
+//! - les nappes locales : chaque cellule de 16 x 12 x 16 blocs du sous-sol a son niveau d'eau (ou de lave tout au
+//!   fond), ou reste seche ;
+//! - la roche-mere en degrade : pleine au fond, puis 80, 60, 40 et 20 % sur les quatre blocs du dessus.
+use crate::chunk::H;
+use crate::util::{fbm2, hash, noise2, noise3};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// Le niveau de la mer de la generation 2 (63 dans Minecraft, decale de 64).
+pub const SEA: i32 = 127;
+/// Les cellules de la densite : 4 blocs de cote, 8 de haut.
+pub const CELL_W: i32 = 4;
+pub const CELL_H: i32 = 8;
+/// Les niveaux d'une colonne de coins (le haut compris).
+pub const LEVELS: usize = H / CELL_H as usize + 1;
+/// Sous ce niveau, une nappe est de lave (−54 dans Minecraft).
+pub const LAVA_LEVEL: i32 = 10;
+
+/// Le climat d'une colonne.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Climate {
+    /// Continentalite : fosse (−1,2) a coeur des terres (1).
+    pub c: f32,
+    /// Erosion : massifs (−1) a plaines (1).
+    pub e: f32,
+    /// Bizarrerie, et les pics et vallees qu'on en tire (vallee −1, pic 1).
+    pub w: f32,
+    pub pv: f32,
+    pub t: f32,
+    pub h: f32,
+}
+
+/// Une grandeur climatique : un bruit fractal lent, etire vers la repartition des bruits de Minecraft.
+fn field(seed: u32, k: u32, x: f64, z: f64, scale: f64, oct: u32) -> f32 {
+    (fbm2(x / scale, z / scale, seed.wrapping_add(k), oct) * 2.4).clamp(-1.2, 1.2)
+}
+
+/// Pics et vallees : 1 sur les crêtes (|w| = 2/3), −1 au fond des vallees (w = 0).
+pub fn peaks_valleys(w: f32) -> f32 {
+    -((w.abs() - 2.0 / 3.0).abs() - 1.0 / 3.0) * 3.0
+}
+
+pub fn climate(seed: u32, x: i32, z: i32) -> Climate {
+    let (fx, fz) = (x as f64, z as f64);
+    // Le decalage des bruits (shift) : un peu de houle sur les coordonnees, pour casser les lignes droites.
+    let sx = fx + noise2(fx / 260.0, fz / 260.0, seed.wrapping_add(400)) as f64 * 16.0;
+    let sz = fz + noise2(fx / 260.0, fz / 260.0, seed.wrapping_add(401)) as f64 * 16.0;
+    let c = (field(seed, 410, sx, sz, 900.0, 5) + 0.06).min(1.2);
+    let e = field(seed, 420, sx, sz, 700.0, 4);
+    let w = field(seed, 430, sx, sz, 300.0, 3).clamp(-1.0, 1.0);
+    let t = field(seed, 440, sx, sz, 1400.0, 3).clamp(-1.0, 1.0);
+    let h = field(seed, 450, sx, sz, 1000.0, 3).clamp(-1.0, 1.0);
+    Climate { c, e, w, pv: peaks_valleys(w), t, h }
+}
+
+fn lerp(a: f32, b: f32, k: f32) -> f32 {
+    a + (b - a) * k.clamp(0.0, 1.0)
+}
+
+/// Une courbe par morceaux : les points (x, y) dans l'ordre, lisse entre deux points.
+fn curve(points: &[(f32, f32)], x: f32) -> f32 {
+    if x <= points[0].0 {
+        return points[0].1;
+    }
+    for p in points.windows(2) {
+        if x <= p[1].0 {
+            let k = (x - p[0].0) / (p[1].0 - p[0].0);
+            let k = k * k * (3.0 - 2.0 * k);
+            return p[0].1 + (p[1].1 - p[0].1) * k;
+        }
+    }
+    points[points.len() - 1].1
+}
+
+/// La forme du relief : le decalage (0 au niveau de la mer, 1 vers 256 blocs plus haut), le facteur (la raideur :
+/// grand, le sol suit sa hauteur ; petit, le bruit 3D le sculpte) et le dentele des pics.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shape {
+    pub offset: f32,
+    pub factor: f32,
+    pub jagged: f32,
+}
+
+/// Les trois courbes de relief (les splines du TerrainProvider, refaites a la main).
+pub fn shape(cl: &Climate) -> Shape {
+    let (c, e, pv) = (cl.c, cl.e, cl.pv);
+    // L'interieur des terres : un fond qui monte quand l'erosion baisse, et des crêtes sur les pics.
+    let base = curve(&[(-1.0, 0.35), (-0.4, 0.22), (0.0, 0.1), (0.4, 0.04), (1.0, 0.02)], e);
+    let ridge = curve(&[(-1.0, 0.5), (-0.4, 0.34), (0.0, 0.18), (0.5, 0.05), (1.0, 0.02)], e);
+    let far = curve(&[(0.03, 0.7), (0.3, 1.0), (0.6, 1.3)], c);
+    let inland = base + pv.max(0.0) * ridge * far - (-pv).max(0.0) * 0.04;
+    let mut offset = curve(&[(-1.05, -0.26), (-0.455, -0.26), (-0.19, -0.15), (-0.11, 0.0), (0.03, 0.02)], c);
+    if c > -0.11 {
+        // Du rivage aux terres : la cote, puis les terres pleines.
+        let k = ((c + 0.11) / 0.25).clamp(0.0, 1.0);
+        offset = lerp(0.0 + 0.4 * inland.min(0.05), inland, k);
+    }
+    // Les fleuves : au fond des vallees, le sol plonge sous la mer, sauf au coeur des massifs.
+    if pv < -0.85 && (-0.11..0.55).contains(&c) && e > -0.5 {
+        let k = ((-0.85 - pv) / 0.15).clamp(0.0, 1.0);
+        offset = lerp(offset, offset.min(-0.04), k);
+    }
+    let factor = if c < -0.11 { 3.5 } else { curve(&[(-1.0, 3.0), (-0.2, 4.0), (0.4, 5.5), (1.0, 6.0)], e) };
+    let jagged = if c > 0.03 { 0.63 * ((pv - 0.2) / 0.8).clamp(0.0, 1.0) * ((-e - 0.3) / 0.7).clamp(0.0, 1.0) } else { 0.0 };
+    Shape { offset, factor, jagged }
+}
+
+/// La hauteur ou le relief se poserait sans le bruit 3D (la surface preliminaire).
+pub fn preliminary(s: &Shape) -> i32 {
+    ((1.5 - (0.50375 - s.offset)) * (H as f32 / 3.0)) as i32
+}
+
+fn quarter_negative(v: f32) -> f32 {
+    if v > 0.0 {
+        v
+    } else {
+        v * 0.25
+    }
+}
+
+/// Le bruit 3D qui sculpte le sol (le bruit melange de Minecraft) : trois octaves, serrees en hauteur.
+fn base3(seed: u32, x: i32, y: i32, z: i32) -> f32 {
+    let (fx, fy, fz) = (x as f64, y as f64, z as f64);
+    let mut sum = 0.0;
+    let mut amp = 0.3;
+    let mut f = 1.0 / 70.0;
+    for o in 0..3 {
+        sum += noise3(fx * f, fy * f * 4.0, fz * f, seed.wrapping_add(460 + o)) * amp;
+        amp *= 0.5;
+        f *= 2.0;
+    }
+    sum
+}
+
+/// La densite a un coin de cellule : positive, de la pierre.
+fn density(seed: u32, x: i32, y: i32, z: i32, s: &Shape, jag: f32) -> f32 {
+    let g = 1.5 - 3.0 * y as f32 / H as f32;
+    let depth = g + s.offset - 0.50375;
+    let half = if jag > 0.0 { jag } else { jag * 0.5 };
+    let v = (depth + s.jagged * half) * s.factor;
+    // Le bruit 3D compte d'autant plus que le relief est peu raide : les massifs se creusent de surplombs.
+    let mut d = 4.0 * quarter_negative(v) + base3(seed, x, y, z) * (4.0 / s.factor).clamp(0.6, 1.4);
+    // En haut, le relief s'efface ; tout au fond, il se remplit.
+    let top = H as i32 - 88;
+    if y > top {
+        d = lerp(d, -0.08, (y - top) as f32 / 24.0);
+    }
+    if y < 24 {
+        d = lerp(d, 0.12, (24 - y) as f32 / 24.0);
+    }
+    d
+}
+
+/// Les densites d'une colonne de coins, de 8 en 8 blocs.
+fn corner(seed: u32, ix: i32, iz: i32) -> Rc<[f32; LEVELS]> {
+    thread_local! {
+        static CACHE: RefCell<HashMap<(u32, i32, i32), Rc<[f32; LEVELS]>>> = RefCell::new(HashMap::new());
+    }
+    if let Some(c) = CACHE.with(|m| m.borrow().get(&(seed, ix, iz)).cloned()) {
+        return c;
+    }
+    let (x, z) = (ix * CELL_W, iz * CELL_W);
+    let s = shape(&climate(seed, x, z));
+    let jag = noise2(x as f64 / 9.0, z as f64 / 9.0, seed.wrapping_add(470));
+    let mut d = [0.0f32; LEVELS];
+    for (k, v) in d.iter_mut().enumerate() {
+        *v = density(seed, x, k as i32 * CELL_H, z, &s, jag);
+    }
+    let d = Rc::new(d);
+    CACHE.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 1 << 14 {
+            m.clear();
+        }
+        m.insert((seed, ix, iz), d.clone());
+    });
+    d
+}
+
+/// Les densites d'une colonne aux niveaux des coins, interpolees entre ses quatre coins.
+fn levels(seed: u32, x: i32, z: i32) -> [f32; LEVELS] {
+    let (ix, iz) = (x.div_euclid(CELL_W), z.div_euclid(CELL_W));
+    let (kx, kz) = (x.rem_euclid(CELL_W) as f32 / CELL_W as f32, z.rem_euclid(CELL_W) as f32 / CELL_W as f32);
+    let (a, b, c, d) = (corner(seed, ix, iz), corner(seed, ix + 1, iz), corner(seed, ix, iz + 1), corner(seed, ix + 1, iz + 1));
+    let mut col = [0.0f32; LEVELS];
+    for k in 0..LEVELS {
+        let top = a[k] + (b[k] - a[k]) * kx;
+        let bot = c[k] + (d[k] - c[k]) * kx;
+        col[k] = top + (bot - top) * kz;
+    }
+    col
+}
+
+/// La densite d'un bloc, entre deux niveaux.
+fn at(col: &[f32; LEVELS], y: usize) -> f32 {
+    let k = y / CELL_H as usize;
+    if k + 1 >= LEVELS {
+        return col[LEVELS - 1];
+    }
+    let t = (y % CELL_H as usize) as f32 / CELL_H as f32;
+    col[k] + (col[k + 1] - col[k]) * t
+}
+
+/// La densite interpolee de chaque bloc d'une colonne.
+pub fn column_density(seed: u32, x: i32, z: i32) -> Vec<f32> {
+    let col = levels(seed, x, z);
+    (0..H).map(|y| at(&col, y)).collect()
+}
+
+/// Le plus haut bloc plein d'une colonne (0 s'il n'y en a pas).
+pub fn top(dens: &[f32]) -> i32 {
+    dens.iter().rposition(|d| *d > 0.0).unwrap_or(0) as i32
+}
+
+/// Le plus haut bloc plein de la colonne en (x, z), sans calculer toute la colonne.
+pub fn top_at(seed: u32, x: i32, z: i32) -> i32 {
+    let col = levels(seed, x, z);
+    (0..H).rev().find(|y| at(&col, *y) > 0.0).unwrap_or(0) as i32
+}
+
+/// Roche-mere ? Pleine en 0, puis 80, 60, 40 et 20 % de chances en 1, 2, 3 et 4.
+pub fn bedrock(seed: u32, x: i32, y: i32, z: i32) -> bool {
+    y == 0 || ((1..=4).contains(&y) && (hash(x, y, z, seed.wrapping_add(30)) % 5) < (5 - y) as u32)
+}
+
+/// La nappe locale d'une case creusee (l'Aquifer de Minecraft, simplifie) : ce qui la remplit, eau, lave ou air.
+/// `surface` est le haut du sol de la colonne. Chaque cellule de 16 x 12 x 16 blocs a son niveau : sous la mer,
+/// celui de la mer ; pres de la surface, sec ; plus bas, une fois sur trois un niveau tire dans la cellule ; sous 10,
+/// de la lave.
+pub fn aquifer(seed: u32, x: i32, y: i32, z: i32, surface: i32) -> u8 {
+    const AIR: u8 = 0;
+    const WATER: u8 = 1;
+    const LAVA: u8 = 2;
+    if y < LAVA_LEVEL {
+        return LAVA;
+    }
+    let (cx, cy, cz) = (x.div_euclid(16), y.div_euclid(12), z.div_euclid(16));
+    let r = hash(cx, cy, cz, seed.wrapping_add(480));
+    let level = if surface < SEA && y > surface - 12 {
+        SEA
+    } else if cy * 12 + 12 > surface - 12 {
+        i32::MIN
+    } else if r % 3 == 0 {
+        cy * 12 + 2 + ((r >> 8) % 10) as i32
+    } else {
+        i32::MIN
+    };
+    if y > level {
+        AIR
+    } else if level < LAVA_LEVEL + 2 {
+        LAVA
+    } else {
+        WATER
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// E1 : la mer a 127, des fosses aux pics, la densite interpolee qui donne le sommet, la roche-mere en degrade,
+    /// les nappes.
+    #[test]
+    fn the_chikei_shapes_the_land() {
+        assert!(peaks_valleys(0.0) == -1.0 && (peaks_valleys(2.0 / 3.0) - 1.0).abs() < 1e-5 && peaks_valleys(1.0).abs() < 1e-5);
+        let flat = Shape { offset: 0.0, factor: 4.0, jagged: 0.0 };
+        assert_eq!(preliminary(&flat), 127);
+        let ocean = shape(&Climate { c: -0.8, ..Default::default() });
+        assert!(preliminary(&ocean) < 100, "fosse {}", preliminary(&ocean));
+        let peak = shape(&Climate { c: 0.8, e: -1.0, pv: 1.0, ..Default::default() });
+        assert!(preliminary(&peak) > 220 && peak.jagged > 0.6, "pic {:?}", peak);
+        let river = shape(&Climate { c: 0.2, e: 0.5, pv: -1.0, ..Default::default() });
+        assert!(preliminary(&river) < SEA, "fleuve {}", preliminary(&river));
+        // Sur une grande etendue : des mers, des terres, des sommets ; le sommet de la densite est continu.
+        let (mut wet, mut high, mut n) = (0, 0, 0);
+        for i in -20..20 {
+            for j in -20..20 {
+                let d = column_density(7, i * 97, j * 89);
+                let t = top(&d);
+                assert!(t > 40 && t < H as i32 - 60, "sommet {t}");
+                wet += (t < SEA) as i32;
+                high += (t > 200) as i32;
+                n += 1;
+            }
+        }
+        assert!(wet > n / 10 && wet < n * 7 / 10 && high > 0, "mers {wet}, sommets {high} sur {n}");
+        let (a, b) = (top(&column_density(7, 100, 100)), top(&column_density(7, 101, 100)));
+        assert!((a - b).abs() < 12 && top_at(7, 100, 100) == a);
+        // La roche-mere : 80 % en 1, 20 % en 4, rien en 5.
+        let count = |y| (0..1000).filter(|k| bedrock(7, *k, y, 0)).count();
+        assert!((720..880).contains(&count(1)) && (140..260).contains(&count(4)) && count(5) == 0);
+        // Les nappes : lave au fond, la mer sous la mer, sec pres de la surface.
+        assert_eq!(aquifer(7, 0, 5, 0, 150), 2);
+        assert_eq!(aquifer(7, 0, 120, 0, 110), 1);
+        assert_eq!(aquifer(7, 0, 140, 0, 150), 0);
+    }
+}

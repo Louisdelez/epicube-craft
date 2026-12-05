@@ -542,7 +542,8 @@ mod tests {
         fill(&mut srv, p, Stack { dur: items::max_dur(items::SHEARS), ..Stack::new(items::SHEARS, 1) });
         srv.spawn_mob(shared::mobs::SHEEP, Vec3::new(9.5, 301.0, 8.5), 0.0, 8.0);
         srv.dispense(p, 0);
-        assert!(srv.drops.iter().any(|d| d.stack.id == WOOL as u16));
+        // La laine de la couleur du tanuki (le plus souvent blanche).
+        assert!(srv.drops.iter().any(|d| (0..16).any(|c| d.stack.id == shared::dyes::wool(c) as u16)));
         assert_eq!(srv.world.chests[&p][4].map(|s| s.dur), Some(items::max_dur(items::SHEARS) - 1));
 
         // Le reste tombe devant.

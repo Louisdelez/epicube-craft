@@ -45,7 +45,7 @@ impl Server {
         if self.dim == 1 {
             return true;
         }
-        self.dim == 0 && matches!(shared::gen::column(self.world.seed, p.x.floor() as i32, p.z.floor() as i32).1, shared::gen::Biome::Desert | shared::gen::Biome::Volcano)
+        self.dim == 0 && matches!(shared::gen::column(self.world.graine(), p.x.floor() as i32, p.z.floor() as i32).1, shared::gen::Biome::Desert | shared::gen::Biome::Volcano)
     }
 
     /// Le yuki-daruma : fondre, semer sa neige, viser un monstre et lui lancer ses boules.

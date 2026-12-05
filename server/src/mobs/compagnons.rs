@@ -313,14 +313,14 @@ impl Server {
     pub(crate) fn pet_variant(&mut self, kind: u8, pos: Vec3) -> u8 {
         use shared::gen::Biome;
         match kind {
-            mk::OKAMI if self.dim == 0 => match shared::gen::column(self.world.seed, pos.x.floor() as i32, pos.z.floor() as i32).1 {
+            mk::OKAMI if self.dim == 0 => match shared::gen::column(self.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1 {
                 Biome::Forest | Biome::Maple => 1,
                 Biome::Snow => 2,
                 _ => 0,
             },
             // Le tanuki : sa couleur, selon le climat (voir `shared::dyes::tanuki_color`).
             mk::SHEEP => {
-                let climate = match (self.dim, shared::gen::column(self.world.seed, pos.x.floor() as i32, pos.z.floor() as i32).1) {
+                let climate = match (self.dim, shared::gen::column(self.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1) {
                     (0, Biome::Desert | Biome::Volcano | Biome::Bamboo) => shared::dyes::Climate::Warm,
                     (0, Biome::Snow | Biome::Mountain | Biome::Cedar) => shared::dyes::Climate::Cold,
                     _ => shared::dyes::Climate::Temperate,
@@ -329,7 +329,7 @@ impl Server {
                 shared::dyes::tanuki_color(climate, roll, pink)
             }
             // Le kitsune : blanc dans les neiges, roux ailleurs.
-            mk::KITSUNE if self.dim == 0 => (shared::gen::column(self.world.seed, pos.x.floor() as i32, pos.z.floor() as i32).1 == Biome::Snow) as u8,
+            mk::KITSUNE if self.dim == 0 => (shared::gen::column(self.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1 == Biome::Snow) as u8,
             // Le mejiro : l'une de ses cinq robes.
             mk::MEJIRO => self.rng.range(0, mk::mejiro::VARIANTS as i32) as u8,
             mk::OSANSHOUO => self.rng.range(0, mk::osanshouo::COMMON as i32) as u8,

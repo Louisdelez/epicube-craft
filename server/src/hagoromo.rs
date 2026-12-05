@@ -34,7 +34,7 @@ impl Server {
             }
             let Some(st) = c.armor[body].as_mut() else { continue };
             // La Solidite : un cran perdu une fois sur (niveau + 1).
-            let roll = (shared::util::hash(tick as i32, *id as i32, 0, 491) % 1000) as f64 / 1000.0;
+            let roll = (shared::util::hash(tick as i32, *id as i32, 0, 491u32) % 1000) as f64 / 1000.0;
             if roll < 1.0 / (st.ench.level(shared::ench::UNBREAKING) as f64 + 1.0) {
                 st.dur = st.dur.saturating_sub(1).max(1);
                 c.inv_dirty = true;

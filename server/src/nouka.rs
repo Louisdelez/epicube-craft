@@ -448,10 +448,10 @@ mod tests {
     use super::*;
     use shared::blocks::*;
 
-    const SEED: u32 = 20251;
+    const SEED: shared::gen::Seed = shared::gen::Seed::current(20251);
 
     fn meadow() -> (Server, i32) {
-        let mut srv = Server::new(SEED, None);
+        let mut srv = Server::new(SEED.n, None);
         srv.spawning = false;
         for dz in -1..=1 {
             for dx in -1..=1 {

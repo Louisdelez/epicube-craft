@@ -44,7 +44,7 @@ pub enum Complex {
 }
 
 /// L'ouvrage de la region (rx, rz) et son chunk de depart.
-pub fn complex(seed: u32, rx: i32, rz: i32) -> Option<(Complex, [i32; 2])> {
+pub fn complex(seed: crate::gen::Seed, rx: i32, rz: i32) -> Option<(Complex, [i32; 2])> {
     let mut rng = Rng::new(hash(rx, 30084, rz, seed.wrapping_add(232)) as u64);
     let cx = rx * REGION + rng.range(0, REGION - SEPARATION);
     let cz = rz * REGION + rng.range(0, REGION - SEPARATION);
@@ -329,7 +329,7 @@ impl Builder {
 }
 
 /// La forteresse dont le carrefour de depart est au chunk `chunk`.
-pub fn plan(seed: u32, chunk: [i32; 2]) -> Fort {
+pub fn plan(seed: crate::gen::Seed, chunk: [i32; 2]) -> Fort {
     let mut rng = Rng::new(hash(chunk[0], 64, chunk[1], seed.wrapping_add(61)) as u64);
     let (x, z) = (chunk[0] * 16 + 2, chunk[1] * 16 + 2);
     let dir = rng.range(0, 4) as u8;
@@ -359,11 +359,11 @@ pub fn plan(seed: u32, chunk: [i32; 2]) -> Fort {
 }
 
 thread_local! {
-    static PLANS: RefCell<HashMap<(u32, i32, i32), Option<Rc<Fort>>>> = RefCell::new(HashMap::new());
+    static PLANS: RefCell<HashMap<(crate::gen::Seed, i32, i32), Option<Rc<Fort>>>> = RefCell::new(HashMap::new());
 }
 
 /// La forteresse de la region (rx, rz), s'il y en a une (gardee en memoire).
-pub fn fortress(seed: u32, rx: i32, rz: i32) -> Option<Rc<Fort>> {
+pub fn fortress(seed: crate::gen::Seed, rx: i32, rz: i32) -> Option<Rc<Fort>> {
     PLANS.with(|m| {
         let mut m = m.borrow_mut();
         if let Some(f) = m.get(&(seed, rx, rz)) {
@@ -382,7 +382,7 @@ pub fn fortress(seed: u32, rx: i32, rz: i32) -> Option<Rc<Fort>> {
 }
 
 /// Les forteresses qui peuvent toucher ce bloc (celle de sa region et des huit autour).
-fn near(seed: u32, x: i32, z: i32) -> Vec<Rc<Fort>> {
+fn near(seed: crate::gen::Seed, x: i32, z: i32) -> Vec<Rc<Fort>> {
     let (rx, rz) = (x.div_euclid(16 * REGION), z.div_euclid(16 * REGION));
     let mut v = Vec::new();
     for dz in -1..=1 {
@@ -397,12 +397,12 @@ fn near(seed: u32, x: i32, z: i32) -> Vec<Rc<Fort>> {
 
 /// Ce bloc est-il dans une piece de forteresse ? La ou les monstres de la forteresse remplacent ceux de la contree
 /// (StructureSpawnOverride, PIECE).
-pub fn inside(seed: u32, p: [i32; 3]) -> bool {
+pub fn inside(seed: crate::gen::Seed, p: [i32; 3]) -> bool {
     near(seed, p[0], p[2]).iter().any(|f| f.bb.inside(p) && f.pieces.iter().any(|q| q.bb.inside(p)))
 }
 
 /// Pose les forteresses qui passent par ce chunk de Yomi.
-pub fn build(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) {
     for f in near(seed, cx * 16 + 8, cz * 16 + 8) {
         paint(c, &f, cx, cz);
     }
@@ -826,9 +826,9 @@ impl Painter<'_> {
 mod tests {
     use super::*;
 
-    const SEED: u32 = 12345;
+    const SEED: crate::gen::Seed = crate::gen::Seed::v1(12345);
 
-    fn first(seed: u32) -> Rc<Fort> {
+    fn first(seed: crate::gen::Seed) -> Rc<Fort> {
         (-8..8).flat_map(|rx| (-8..8).map(move |rz| (rx, rz))).find_map(|(rx, rz)| fortress(seed, rx, rz)).expect("une forteresse")
     }
 

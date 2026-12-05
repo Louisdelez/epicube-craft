@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn roundtrip() {
-        let c = crate::gen::generate(0, 42, 3, -2);
+        let c = crate::gen::generate(0, crate::gen::Seed::v1(42), 3, -2);
         let d = Chunk::decode(&c.encode()).expect("decode");
         assert_eq!(c.b, d.b);
         assert_eq!(c.m, d.m);
@@ -398,14 +398,14 @@ mod tests {
     /// Les blocs au-dela de 255 passent ; un chunk ecrit avant, a un octet par bloc, se relit tel quel.
     #[test]
     fn sixteen_bit_blocks_and_one_byte_chunks() {
-        let mut c = crate::gen::generate(0, 42, 3, -2);
+        let mut c = crate::gen::generate(0, crate::gen::Seed::v1(42), 3, -2);
         c.set(4, 200, 9, 3000);
         c.set(5, 200, 9, 65535);
         let d = Chunk::decode(&c.encode()).expect("format actuel");
         assert_eq!((d.get(4, 200, 9), d.get(5, 200, 9)), (3000, 65535));
         assert_eq!(c.b, d.b);
         // Le format d'avant : la meme chose, un octet par bloc (sans les blocs venus depuis, comme les fleurs).
-        let mut c = crate::gen::generate(0, 42, 3, -2);
+        let mut c = crate::gen::generate(0, crate::gen::Seed::v1(42), 3, -2);
         for i in 0..c.b.len() {
             if c.b[i] > 255 {
                 (c.b[i], c.m[i]) = (0, 0);
@@ -447,7 +447,7 @@ mod tests {
 
     #[test]
     fn art_travels_with_the_chunk() {
-        let mut c = crate::gen::generate(0, 42, 3, -2);
+        let mut c = crate::gen::generate(0, crate::gen::Seed::v1(42), 3, -2);
         let plain = c.encode();
         assert!(c.set_art(4, 200, 9, 123_456_789_012));
         assert!(c.set_art(15, 383, 15, u64::MAX >> 7));

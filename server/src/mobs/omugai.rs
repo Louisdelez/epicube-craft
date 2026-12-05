@@ -463,7 +463,7 @@ impl Server {
             return;
         }
         use shared::gen::Biome;
-        let warm = matches!(shared::gen::column(self.world.seed, at.x.floor() as i32, at.z.floor() as i32).1, Biome::Desert | Biome::Bamboo | Biome::Volcano);
+        let warm = matches!(shared::gen::column(self.world.graine(), at.x.floor() as i32, at.z.floor() as i32).1, Biome::Desert | Biome::Bamboo | Biome::Volcano);
         let kind = if warm { mk::SANGO_OMUGAI } else { mk::KUSARE_OMUGAI };
         let mount = self.next_drop;
         self.spawn_mob(kind, at, 0.0, mk::max_hp(kind));

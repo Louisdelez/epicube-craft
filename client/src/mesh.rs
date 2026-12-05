@@ -680,7 +680,7 @@ mod tests {
         let mut chunks = HashMap::new();
         for cz in -3..4 {
             for cx in -3..4 {
-                chunks.insert((cx, cz), shared::gen::generate(0, 5, cx, cz));
+                chunks.insert((cx, cz), shared::gen::generate(0, shared::gen::Seed::current(5), cx, cz));
             }
         }
         let t = web_time::Instant::now();

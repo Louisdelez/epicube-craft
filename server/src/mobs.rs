@@ -698,7 +698,7 @@ impl Server {
         // Le gama prend la robe du climat ou il nait.
         if kind == mk::GAMA {
             let c = cell(pos);
-            variant = gama::climate(self.world.seed, c[0], c[2]);
+            variant = gama::climate(self.world.graine(), c[0], c[2]);
         }
         // Un kitsune adulte sur cinq nait avec quelque chose en gueule.
         let fox_item = if kind == mk::KITSUNE && age >= 0.0 { kitsune::birth_item(&mut self.rng) } else { None };
@@ -4152,7 +4152,7 @@ impl Server {
         // Le Ryujin s'eveille au-dessus de l'autel (EndDragonFight.createNewDragon) ; ses cristaux le soignent (voir
         // `ryujin`).
         if (!self.world.boss_dead || self.world.recalled) && self.world.recall.is_none() && !self.mobs.iter().any(|m| m.kind == mk::WYRM) {
-            let pod = gen::podium(self.world.seed);
+            let pod = gen::podium(self.world.graine());
             self.spawn_mob(mk::WYRM, Vec3::new(0.5, pod[1] as f64 + 40.0, 0.5), 0.0, mk::WYRM_HP);
             if let Some(m) = self.mobs.iter_mut().find(|m| m.kind == mk::WYRM) {
                 m.ryu.last = mk::WYRM_HP;

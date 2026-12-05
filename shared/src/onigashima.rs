@@ -57,7 +57,7 @@ fn size(v: Variant) -> (i32, i32, i32) {
 }
 
 /// Le bastion de la region (rx, rz), s'il y en a un.
-pub fn bastion(seed: u32, rx: i32, rz: i32) -> Option<Bastion> {
+pub fn bastion(seed: crate::gen::Seed, rx: i32, rz: i32) -> Option<Bastion> {
     let (Complex::Bastion, chunk) = toride::complex(seed, rx, rz)? else { return None };
     let mut rng = Rng::new(hash(chunk[0], 33, chunk[1], seed.wrapping_add(77)) as u64);
     let variant = [Variant::Units, Variant::Stables, Variant::Treasure, Variant::Bridge][rng.range(0, 4) as usize];
@@ -68,19 +68,19 @@ pub fn bastion(seed: u32, rx: i32, rz: i32) -> Option<Bastion> {
 }
 
 /// Les bastions qui peuvent toucher ce bloc.
-fn near(seed: u32, x: i32, z: i32) -> Vec<Bastion> {
+fn near(seed: crate::gen::Seed, x: i32, z: i32) -> Vec<Bastion> {
     let r = 16 * toride::REGION;
     let (rx, rz) = (x.div_euclid(r), z.div_euclid(r));
     (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (rx + dx, rz + dz))).filter_map(|(a, b)| bastion(seed, a, b)).collect()
 }
 
 /// Ce bloc est-il dans un bastion ?
-pub fn inside(seed: u32, p: [i32; 3]) -> bool {
+pub fn inside(seed: crate::gen::Seed, p: [i32; 3]) -> bool {
     near(seed, p[0], p[2]).iter().any(|b| b.piece.bb.inside(p))
 }
 
 /// Pose les bastions qui passent par ce chunk de Yomi.
-pub fn build(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) {
     let (x0, z0) = (cx * 16, cz * 16);
     for b in near(seed, x0 + 8, z0 + 8) {
         let bb = b.piece.bb;
@@ -99,13 +99,13 @@ pub fn at(variant: Variant, x: i32, y: i32, z: i32, dir: u8, seed: u32) -> Basti
 }
 
 /// Dessine ce bastion dans ce chunk.
-pub fn paint(c: &mut Chunk, b: &Bastion, seed: u32, cx: i32, cz: i32) {
+pub fn paint(c: &mut Chunk, b: &Bastion, seed: crate::gen::Seed, cx: i32, cz: i32) {
     let mut p = Painter { c, p: &b.piece, x0: cx * 16, z0: cz * 16 };
     draw(&mut p, b.variant, seed);
 }
 
 /// Les gardes du bastion dont la place tombe dans ce chunk : (position, creature).
-pub fn guards(seed: u32, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+pub fn guards(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
     let (x0, z0) = (cx * 16, cz * 16);
     let mut out = Vec::new();
     for b in near(seed, x0 + 8, z0 + 8) {
@@ -152,7 +152,7 @@ fn posts(v: Variant) -> Vec<(i32, i32, i32, u8)> {
 }
 
 /// Une brique du bastion, usee : fendue, brute, ou doree, au hasard de sa place.
-fn brick(p: &Painter, seed: u32, x: i32, y: i32, z: i32) -> B {
+fn brick(p: &Painter, seed: crate::gen::Seed, x: i32, y: i32, z: i32) -> B {
     let w = p.world(x, y, z);
     match hash(w[0], w[1], w[2], seed.wrapping_add(33)) % 100 {
         0..=11 => ishi::block(ishi::SUMI_FENDU),
@@ -164,7 +164,7 @@ fn brick(p: &Painter, seed: u32, x: i32, y: i32, z: i32) -> B {
 
 /// Une boite de briques usees.
 #[allow(clippy::too_many_arguments)]
-fn bricks(p: &mut Painter, seed: u32, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {
+fn bricks(p: &mut Painter, seed: crate::gen::Seed, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {
     for y in y0..=y1 {
         for z in z0..=z1 {
             for x in x0..=x1 {
@@ -176,7 +176,7 @@ fn bricks(p: &mut Painter, seed: u32, x0: i32, y0: i32, z0: i32, x1: i32, y1: i3
 }
 
 /// Le rempart creneele et ses quatre tours d'angle, la porte au milieu de l'avant ; le sol poli, pose sur ses piles.
-fn rampart(p: &mut Painter, seed: u32, w: i32, h: i32, l: i32, wall: i32) {
+fn rampart(p: &mut Painter, seed: crate::gen::Seed, w: i32, h: i32, l: i32, wall: i32) {
     let poli = ishi::block(ishi::SUMI_POLI);
     let raw = ishi::block(ishi::SUMI);
     p.fill(0, 1, 0, w - 1, h - 1, l - 1, AIR);
@@ -223,7 +223,7 @@ fn chain(p: &mut Painter, x: i32, top: i32, bottom: i32, z: i32) {
     }
 }
 
-fn draw(p: &mut Painter, v: Variant, seed: u32) {
+fn draw(p: &mut Painter, v: Variant, seed: crate::gen::Seed) {
     let (w, h, l) = size(v);
     let poli = ishi::block(ishi::SUMI_POLI);
     let dore = ishi::block(ishi::SUMI_DORE);
@@ -621,7 +621,7 @@ pub fn loot(table: u8, rng: &mut Rng) -> Vec<Slot> {
 mod tests {
     use super::*;
 
-    const SEED: u32 = 12345;
+    const SEED: crate::gen::Seed = crate::gen::Seed::v1(12345);
 
     /// D12i : trois ouvrages sur cinq sont des bastions, de quatre formes, a 33 de hauteur, jamais dans les coulees
     /// de basalte ; ils se posent en sumi-ishi, avec leurs coffres et leurs gardes.

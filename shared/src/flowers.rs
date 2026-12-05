@@ -239,17 +239,17 @@ pub fn bonemeal(biome: Biome) -> Option<Patch> {
 }
 
 /// La plaine aux tournesols : les parties de la plaine ou un bruit lent depasse 0,45.
-fn sunflower_plains(seed: u32, x: i32, z: i32) -> bool {
+fn sunflower_plains(seed: crate::gen::Seed, x: i32, z: i32) -> bool {
     crate::util::noise2(x as f64 / 320.0, z as f64 / 320.0, seed.wrapping_add(4567)) > 0.45
 }
 
 /// Le bruit des fleurs de la plaine (seed 2345, a l'echelle 0,005) : sous -0,8, les tulipes.
-fn plains_noise(seed: u32, x: i32, z: i32) -> f32 {
+fn plains_noise(seed: crate::gen::Seed, x: i32, z: i32) -> f32 {
     crate::util::noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(2345))
 }
 
 /// Combien d'essais de touffe un chunk de ce biome fait, et la chance de chacun (un sur `rarity`).
-pub fn tries(patch: Patch, seed: u32, x: i32, z: i32) -> (u32, u32) {
+pub fn tries(patch: Patch, seed: crate::gen::Seed, x: i32, z: i32) -> (u32, u32) {
     match patch {
         Patch::Default | Patch::Swamp => (1, 32),
         Patch::Warm => (1, 16),
@@ -278,7 +278,7 @@ pub fn spread(patch: Patch) -> (u32, i32, i32) {
 
 /// La fleur qui pousse en (x, z) dans une touffe de ce genre, et son etat ; `whole` est tire une fois pour toute la
 /// touffe, `a` et `b` pour chaque fleur.
-pub fn pick(patch: Patch, seed: u32, x: i32, z: i32, whole: u32, a: u32, b: u32) -> (B, u8) {
+pub fn pick(patch: Patch, seed: crate::gen::Seed, x: i32, z: i32, whole: u32, a: u32, b: u32) -> (B, u8) {
     let flower = match patch {
         // Seize etats egalement probables : quatre nombres, quatre sens.
         Patch::Cherry => return (HANABIRA, (a % 16) as u8),
@@ -344,13 +344,13 @@ mod tests {
     #[test]
     fn patches_pick_the_flowers_of_their_biome() {
         // Le defaut : deux lycoris pour un tanpopo.
-        let reds = (0..300u32).filter(|a| pick(Patch::Default, 1, 0, 0, 0, *a, 0).0 == FLOWER).count();
+        let reds = (0..300u32).filter(|a| pick(Patch::Default, crate::gen::Seed::v1(1), 0, 0, 0, *a, 0).0 == FLOWER).count();
         assert_eq!(reds, 200);
-        assert_eq!(pick(Patch::Swamp, 1, 5, 5, 0, 7, 9), (KAKITSUBATA, 0));
+        assert_eq!(pick(Patch::Swamp, crate::gen::Seed::v1(1), 5, 5, 0, 7, 9), (KAKITSUBATA, 0));
         // Les petales : seize etats ; les grandes fleurs : une sorte par touffe.
-        let states: std::collections::HashSet<u8> = (0..64).map(|a| pick(Patch::Cherry, 1, 0, 0, 0, a, 0).1).collect();
+        let states: std::collections::HashSet<u8> = (0..64).map(|a| pick(Patch::Cherry, crate::gen::Seed::v1(1), 0, 0, 0, a, 0).1).collect();
         assert_eq!(states.len(), 16);
-        assert!((0..30).all(|a| pick(Patch::ForestFlowers, 1, 0, 0, 4, a, a).0 == pick(Patch::ForestFlowers, 1, 9, 9, 4, 0, 0).0));
+        assert!((0..30).all(|a| pick(Patch::ForestFlowers, crate::gen::Seed::v1(1), 0, 0, 4, a, a).0 == pick(Patch::ForestFlowers, crate::gen::Seed::v1(1), 9, 9, 4, 0, 0).0));
         assert_eq!(bonemeal(Biome::Maple), Some(Patch::FlowerForest));
         assert_eq!(bonemeal(Biome::Plains), Some(Patch::Plains));
         assert_eq!(bonemeal(Biome::Forest), Some(Patch::Cherry));
@@ -359,14 +359,14 @@ mod tests {
         assert_eq!(patches_at(Biome::Forest, Some(&crate::gen::SHIRAKABA_GROVE)), &[Patch::Cherry, Patch::Wildflowers]);
         assert_eq!(patches_at(Biome::Forest, Some(&crate::gen::YANAGI_GARDEN)), &[Patch::PaleGarden, Patch::PaleGardenOne]);
         assert_eq!(patches_at(Biome::Plains, None), patches(Biome::Plains));
-        assert_eq!((pick(Patch::Wildflowers, 1, 0, 0, 0, 7, 0), pick(Patch::PaleGarden, 1, 0, 0, 0, 7, 0)), ((NOBANA, 7), (GEKKA_TOJI, 0)));
+        assert_eq!((pick(Patch::Wildflowers, crate::gen::Seed::v1(1), 0, 0, 0, 7, 0), pick(Patch::PaleGarden, crate::gen::Seed::v1(1), 0, 0, 0, 7, 0)), ((NOBANA, 7), (GEKKA_TOJI, 0)));
         // La foret de fleurs : les onze, selon l'endroit.
-        let seen: std::collections::HashSet<B> = (0..400).flat_map(|x| (0..40).map(move |z| pick(Patch::FlowerForest, 3, x * 7, z * 7, 0, 0, 0).0)).collect();
+        let seen: std::collections::HashSet<B> = (0..400).flat_map(|x| (0..40).map(move |z| pick(Patch::FlowerForest, crate::gen::Seed::v1(3), x * 7, z * 7, 0, 0, 0).0)).collect();
         assert!(seen.len() >= 9, "{seen:?}");
         // La plaine : surtout des tanpopo ; des tulipes quelque part.
-        let plain: Vec<B> = (0..3000).map(|i| pick(Patch::Plains, 3, i * 13, i * 5, 0, i as u32 * 2654435761, i as u32 * 40503 << 8).0).collect();
+        let plain: Vec<B> = (0..3000).map(|i| pick(Patch::Plains, crate::gen::Seed::v1(3), i * 13, i * 5, 0, i as u32 * 2654435761, i as u32 * 40503 << 8).0).collect();
         assert!(plain.iter().filter(|b| **b == TANPOPO).count() > 1500);
-        assert!((0..2000).any(|i| plains_noise(3, i * 37, i * 11) < -0.8));
+        assert!((0..2000).any(|i| plains_noise(crate::gen::Seed::v1(3), i * 37, i * 11) < -0.8));
         for k in [2, 3, 6, 7] {
             let v: Vec<i32> = (0..64).flat_map(|a| (0..64).map(move |b| trapezoid(k, a, b))).collect();
             assert_eq!((v.iter().min(), v.iter().max()), (Some(&-k), Some(&k)));

@@ -41,7 +41,7 @@ pub(crate) struct Usagi {
 /// La robe d'un usagi qui nait en `pos` (selon son biome).
 pub(super) fn birth_robe(srv: &mut Server, pos: Vec3) -> u8 {
     use shared::gen::Biome;
-    let biome = (srv.dim == 0).then(|| shared::gen::column(srv.world.seed, pos.x.floor() as i32, pos.z.floor() as i32).1);
+    let biome = (srv.dim == 0).then(|| shared::gen::column(srv.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1);
     let roll = srv.rng.range(0, 100) as u32;
     mk::usagi_robe(matches!(biome, Some(Biome::Snow | Biome::Mountain)), biome == Some(Biome::Desert), roll)
 }

@@ -35,7 +35,7 @@ use shared::mobs as mk;
 /// quatre) ; dans le bois de higanbana, le gaki (1, par 2 a 4) ; dans les coulees de basalte, l'okubi (40, seul) ; dans
 /// la forteresse, le wanyudo (10, par 2 ou 3), le gaki (5, par quatre) et le samourai squelette
 /// (2, par cinq). Les creatures de Yomi qui manquent encore viendront avec elles.
-fn yomi_monsters(seed: u32, p: [i32; 3]) -> Vec<Entry> {
+fn yomi_monsters(seed: shared::gen::Seed, p: [i32; 3]) -> Vec<Entry> {
     use shared::gen::Yomi;
     let e = |kind: u8, weight: u32, min: u32, max: u32| Entry { kind, weight, min, max };
     if shared::gen::in_fortress(seed, p) {
@@ -159,7 +159,7 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
 }
 
 /// Les animaux du biome au centre de ce chunk.
-fn creatures_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
+fn creatures_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     creatures(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
 }
 
@@ -235,7 +235,7 @@ fn monsters(biome: shared::gen::Biome) -> Vec<Entry> {
     list
 }
 
-fn monsters_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
+fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     monsters(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
 }
 
@@ -255,7 +255,7 @@ const FISH_CAP: usize = 20;
 
 /// Les poissons des eaux de surface du chunk : ceux des mers froides, des mers tiedes, ou de la mer et des
 /// rivieres (cold_ocean, lukewarm_ocean, ocean et river).
-fn fish_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
+fn fish_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     use shared::gen::Biome;
     let e = |kind, weight, min, max| Entry { kind, weight, min, max };
     match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
@@ -267,7 +267,7 @@ fn fish_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
 }
 
 /// La vie des eaux de surface du chunk : aucune dans les marais (le marais de Minecraft n'a pas de calmars).
-fn water_life_of(seed: u32, key: (i32, i32)) -> &'static [Entry] {
+fn water_life_of(seed: shared::gen::Seed, key: (i32, i32)) -> &'static [Entry] {
     match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
         shared::gen::Biome::Swamp => &[],
         // L'iruka ne vient pas dans les mers froides.
@@ -364,19 +364,19 @@ impl Server {
         }
         for key in chunks {
             if hostile_on && monsters < monster_cap {
-                let list = monsters_of(self.world.seed, key);
+                let list = monsters_of(self.world.graine(), key);
                 monsters += self.spawn_in_chunk(key, &list, true, &players, &mut budget);
             }
             if friendly && creatures < creature_cap {
-                let list = creatures_of(self.world.seed, key);
+                let list = creatures_of(self.world.graine(), key);
                 creatures += self.spawn_in_chunk(key, &list, false, &players, &mut budget);
             }
             if swimmers < water_cap {
-                let list = water_life_of(self.world.seed, key);
+                let list = water_life_of(self.world.graine(), key);
                 swimmers += self.spawn_in_water(key, list, &players, &mut budget);
             }
             if fish < fish_cap {
-                let list = fish_of(self.world.seed, key);
+                let list = fish_of(self.world.graine(), key);
                 fish += self.spawn_in_water(key, &list, &players, &mut budget);
             }
             if deep < deep_cap {
@@ -422,7 +422,7 @@ impl Server {
     fn spawn_axolotls(&mut self, key: (i32, i32), players: &[Vec3], budget: &mut usize) -> usize {
         let x = key.0 * 16 + self.rng.range(0, 16);
         let z = key.1 * 16 + self.rng.range(0, 16);
-        if shared::gen::cavern(self.world.seed, x, z) != shared::gen::Cavern::Mossy {
+        if shared::gen::cavern(self.world.graine(), x, z) != shared::gen::Cavern::Mossy {
             return 0;
         }
         let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
@@ -483,7 +483,7 @@ impl Server {
             return 0;
         }
         // A Yomi, la liste est celle du point de depart : sa contree, ou la forteresse.
-        let yomi = if self.dim == 1 { yomi_monsters(self.world.seed, [x, y, z]) } else { Vec::new() };
+        let yomi = if self.dim == 1 { yomi_monsters(self.world.graine(), [x, y, z]) } else { Vec::new() };
         let list = if self.dim == 1 { &yomi[..] } else { list };
         if list.is_empty() {
             return 0;
@@ -565,7 +565,7 @@ impl Server {
                         *budget -= 1;
                         // Le nuppeppo ne demande pas le noir : les marais au clair de lune, ou les chunks a nuppeppo.
                         if kind == mk::NUPPEPPO {
-                            let swamp = shared::gen::column(self.world.seed, px, pz).1 == shared::gen::Biome::Swamp;
+                            let swamp = shared::gen::column(self.world.graine(), px, pz).1 == shared::gen::Biome::Swamp;
                             self.nuppe_spawn_rule([px, y, pz], swamp)
                         } else {
                             self.dark_enough([px, y, pz])
@@ -630,7 +630,7 @@ impl Server {
 
     /// La charge de la vallee des ames : vrai si `kind` peut naitre en `pos` (voir `SOUL_CHARGE`).
     pub(crate) fn soul_room(&self, kind: u8, pos: Vec3) -> bool {
-        let seed = self.world.seed;
+        let seed = self.world.graine();
         let souls = |p: Vec3| shared::gen::yomi_biome(seed, p.x.floor() as i32, p.z.floor() as i32) == shared::gen::Yomi::Souls;
         if self.dim != 1 || !soul_charged(kind) || !souls(pos) {
             return true;
@@ -649,7 +649,7 @@ impl Server {
 
     /// Une plage : du sable a trois blocs au plus au-dessus de la mer, la mer a huit blocs.
     fn beach(&self, floor: [i32; 3]) -> bool {
-        let sea = shared::chunk::SEA as i32;
+        let sea = self.world.graine().sea();
         if self.dim != 0 || floor[1] > sea + 2 || floor[1] < sea - 1 || self.world.get(floor).is_none_or(|(b, _)| !matches!(b, SAND | AKASUNA)) {
             return false;
         }
@@ -733,13 +733,14 @@ impl Server {
     /// niveau est 63) ; la hotaru-ika 32 blocs au moins sous la mer, ou ne vient aucune lumiere
     /// (GlowSquid.checkGlowSquidSpawnRules).
     fn water_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
+        let sea = self.world.graine().sea();
         let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
         match kind {
             // L'omugai, entre 5 et 25 blocs sous la surface (de 38 a 58 dans Minecraft).
-            mk::OMUGAI => (shared::chunk::SEA - 25..=shared::chunk::SEA - 5).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
-            k if k == mk::IKA || k == mk::IRUKA || mk::is_fish(k) => (shared::chunk::SEA - 12..=shared::chunk::SEA - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
+            mk::OMUGAI => (sea - 25..=sea - 5).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
+            k if k == mk::IKA || k == mk::IRUKA || mk::is_fish(k) => (sea - 12..=sea - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
             mk::HOTARU_IKA => {
-                if p[1] > shared::chunk::SEA - 32 || *budget == 0 {
+                if p[1] > sea - 32 || *budget == 0 {
                     return false;
                 }
                 *budget -= 1;
@@ -764,7 +765,7 @@ impl Server {
 
     /// Un troupeau a la naissance d'un chunk : un genre tire au sort, quatre betes sur l'herbe a ciel ouvert.
     fn herd_for_chunk(&mut self, key: (i32, i32)) {
-        let list = creatures_of(self.world.seed, key);
+        let list = creatures_of(self.world.graine(), key);
         let e = self.pick(&list);
         let kind = list[e].kind;
         let (x0, z0) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
@@ -956,7 +957,7 @@ mod tests {
     #[test]
     fn yomi_breeds_by_its_lands() {
         use shared::gen::{yomi_biome, Yomi};
-        const SEED: u32 = 7;
+        const SEED: shared::gen::Seed = shared::gen::Seed::current(7);
         let find = |want: Yomi| (0..400).flat_map(|i| (0..400).map(move |j| (i * 8, j * 8))).find(|&(x, z)| yomi_biome(SEED, x, z) == want).unwrap();
         let kinds = |l: Vec<Entry>| l.iter().map(|e| (e.kind, e.weight, e.min, e.max)).collect::<Vec<_>>();
         let w = find(Yomi::Wastes);
@@ -975,7 +976,7 @@ mod tests {
             assert_eq!(kinds(yomi_monsters(SEED, [b.0, 70, b.1])), vec![(mk::YOGAN_NUPPE, 100, 2, 5), (mk::OKUBI, 40, 1, 1)]);
         }
         // La vallee des ames : un samourai squelette a 3 blocs en empeche un second (0,7 x 0,7 / 3 > 0,15), pas a 4.
-        let mut srv = Server::new(SEED, None);
+        let mut srv = Server::new(SEED.n, None);
         srv.dim = 1;
         let s = find(Yomi::Souls);
         let at = |dx: f64| Vec3::new(s.0 as f64 + 0.5 + dx, 70.0, s.1 as f64 + 0.5);
@@ -987,7 +988,7 @@ mod tests {
             assert!(srv.soul_room(mk::GAKI, at(1.0)), "le gaki n'a pas de charge");
         }
         // Des naissances autour d'un joueur des landes : rien que des monstres de Yomi, jamais a moins de 24 blocs.
-        let mut srv = Server::new(SEED, None);
+        let mut srv = Server::new(SEED.n, None);
         srv.rules.difficulty = shared::rules::NORMAL;
         srv.enter(1);
         let _rx = join(&mut srv, [w.0 as f64 + 0.5, 70.0, w.1 as f64 + 0.5]);

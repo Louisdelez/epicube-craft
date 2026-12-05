@@ -105,7 +105,7 @@ fn immune(b: B) -> bool {
 impl Server {
     /// Un tick du Ryujin. `crystals` : les cristaux de ce monde.
     pub(super) fn wyrm_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], crystals: &[(u32, Vec3)], acts: &mut Vec<Act>) {
-        let pod = gen::podium(self.world.seed);
+        let pod = gen::podium(self.world.graine());
         let center = Vec3::new(0.5, pod[1] as f64, 0.5);
         m.ryu.clock += 1;
         let lost = (m.ryu.last - m.hp).max(0.0);
@@ -319,7 +319,7 @@ impl Server {
     pub(super) fn ryujin_slain(&mut self) {
         let first = !self.world.boss_dead;
         self.world.set_boss_dead();
-        let pod = gen::podium(self.world.seed);
+        let pod = gen::podium(self.world.graine());
         for z in -4..=4 {
             for x in -4..=4 {
                 for dy in -1..=3 {
@@ -335,7 +335,7 @@ impl Server {
             let top = (pod[1] + 4..pod[1] + 40).find(|y| self.world.get([0, *y, 0]).is_some_and(|(b, _)| b == AIR)).unwrap_or(pod[1] + 4);
             self.world.set([0, top, 0], RYU_TAMA, 0);
         }
-        for g in arena::gateways(self.world.seed) {
+        for g in arena::gateways(self.world.graine()) {
             self.world.ensure((g[0].div_euclid(16), g[2].div_euclid(16)));
             if self.world.get(g).is_some_and(|(b, _)| b == GATEWAY) {
                 continue;
@@ -437,7 +437,7 @@ impl Server {
 
     /// L'autel du retour, empli du voile (`active`) ou vide.
     fn paint_altar(&mut self, active: bool) {
-        let pod = gen::podium(self.world.seed);
+        let pod = gen::podium(self.world.graine());
         for z in -4..=4 {
             for x in -4..=4 {
                 self.world.ensure((i32::div_euclid(x, 16), i32::div_euclid(z, 16)));
@@ -464,7 +464,7 @@ impl Server {
         if self.dim != 2 || !self.world.boss_dead || self.world.recall.is_some() || self.mobs.iter().any(|m| m.kind == mk::WYRM) {
             return;
         }
-        let pod = gen::podium(self.world.seed);
+        let pod = gen::podium(self.world.graine());
         let mut crystals = Vec::new();
         for (dx, dz) in [(2, 0), (-2, 0), (0, 2), (0, -2)] {
             let c = Vec3::new(dx as f64 + 0.5, pod[1] as f64 + 1.5, dz as f64 + 0.5);
@@ -482,7 +482,7 @@ impl Server {
     /// quatre cristaux eclatent et le Ryujin renait au-dessus de l'autel.
     pub(crate) fn recall_tick(&mut self) {
         let Some(mut r) = self.world.recall.take() else { return };
-        let seed = self.world.seed;
+        let seed = self.world.graine();
         match r.stage {
             0 | 1 => {
                 if r.t >= 100 {
@@ -604,7 +604,7 @@ impl Server {
     /// Vitrine (EPICUBE_DEMO=ryujin) : l'arene du Zenith recopiee devant le point d'apparition, ses aiguilles, ses
     /// cristaux et son autel, vue du sud a trente blocs au-dessus de l'autel ; un cristal pose a portee de main.
     pub(crate) fn demo_ryujin(&mut self) {
-        let seed = self.world.seed;
+        let seed = self.world.graine();
         let pod = gen::podium(seed);
         let eye = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
         let (bx, bz) = (eye[0] >> 4, (eye[2] + 75) >> 4);
@@ -668,7 +668,7 @@ mod tests {
 
     fn arena(srv: &mut Server) -> [i32; 3] {
         srv.enter(2);
-        let pod = gen::podium(srv.world.seed);
+        let pod = gen::podium(srv.world.graine());
         for cz in -7..=6 {
             for cx in -7..=6 {
                 srv.world.ensure((cx, cz));
@@ -747,7 +747,7 @@ mod tests {
         let _ = y0;
         assert!(srv.world.boss_dead);
         assert_eq!(srv.world.get([1, pod[1], 1]).map(|x| x.0), Some(ZENITH_PORTAL));
-        let g = arena::gateways(srv.world.seed)[0];
+        let g = arena::gateways(srv.world.graine())[0];
         assert_eq!(srv.world.get(g).map(|x| x.0), Some(GATEWAY));
         assert_eq!(srv.world.get([0, pod[1] + 4, 0]).map(|x| x.0), Some(RYU_TAMA), "la tama sur le pilier");
         let xp: u32 = srv.world.orbs.iter().map(|o| o.value * o.count.max(1)).sum();
@@ -801,7 +801,7 @@ mod tests {
         let xp: u32 = srv.world.orbs.iter().map(|o| o.value * o.count.max(1)).sum();
         assert!((400..=600).contains(&xp), "{xp}");
         assert!(!srv.world.recalled);
-        let g = arena::gateways(srv.world.seed)[1];
+        let g = arena::gateways(srv.world.graine())[1];
         assert_eq!(srv.world.get(g).map(|x| x.0), Some(GATEWAY));
     }
 

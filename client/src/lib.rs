@@ -1244,7 +1244,7 @@ pub struct App {
     pub server_mspt: f32,
     born: Instant,
     /// Graine reduite a 32 bits : elle permet de retrouver le biome et la structure du lieu.
-    pub world_seed: u32,
+    pub world_seed: shared::gen::Seed,
     /// Lignes des frontieres de chunks (F6).
     chunk_borders: bool,
     send_acc: f32,
@@ -1499,7 +1499,7 @@ impl App {
             server_tps: TPS as f32,
             server_mspt: 0.0,
             born: Instant::now(),
-            world_seed: 0,
+            world_seed: shared::gen::Seed::default(),
             chunk_borders: false,
             send_acc: 0.0,
             clock: 0.0,
@@ -1707,12 +1707,12 @@ impl App {
                         self.hooks.remove(&id);
                     }
                 },
-                ServerMsg::Welcome { id: me, spawn, time, dim, seed, .. } => {
+                ServerMsg::Welcome { id: me, spawn, time, dim, seed, gen } => {
                     self.me = me;
                     if self.seed_label.is_none() {
                         self.seed_label = Some(seed.to_string());
                     }
-                    self.world_seed = seed;
+                    self.world_seed = shared::gen::Seed::new(seed, gen);
                     self.set_origin(spawn);
                     self.pos = self.loc(spawn);
                     self.dim = dim;

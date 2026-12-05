@@ -477,9 +477,9 @@ impl Server {
                     }
                     if self.world.get(q).is_some_and(|x| x.0 == AIR) {
                         let (plant, meta) = if self.rng.range(0, 8) == 0 {
-                            let kind = if self.dim == 0 { shared::flowers::bonemeal(shared::gen::column(self.world.seed, q[0], q[2]).1) } else { Some(shared::flowers::Patch::Default) };
+                            let kind = if self.dim == 0 { shared::flowers::bonemeal(shared::gen::column(self.world.graine(), q[0], q[2]).1) } else { Some(shared::flowers::Patch::Default) };
                             let Some(kind) = kind else { continue };
-                            shared::flowers::pick(kind, self.world.seed, q[0], q[2], 0, self.rng.next(), self.rng.next())
+                            shared::flowers::pick(kind, self.world.graine(), q[0], q[2], 0, self.rng.next(), self.rng.next())
                         } else {
                             (TALLGRASS, 0)
                         };
@@ -1869,7 +1869,7 @@ mod tests {
         use shared::flowers::*;
         use shared::gen::Biome;
         let mut srv = Server::new(7, None);
-        let seed = srv.world.seed;
+        let seed = srv.world.graine();
         let plains = [TANPOPO, FLOWER, NAZUNA, NOJIGIKU, KIKYO, TSUBAKI, ONIYURI, SHIRAYURI, NADESHIKO];
         for (biome, allowed) in [(Biome::Plains, &plains[..]), (Biome::Swamp, &[KAKITSUBATA][..]), (Biome::Desert, &[][..])] {
             let (x, z) = (-300..300)

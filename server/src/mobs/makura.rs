@@ -166,7 +166,7 @@ impl Server {
 
     /// Un ancrage a 20 a 39 blocs au-dessus de la proie, jamais sous la mer.
     fn makura_above(&mut self, at: Vec3) -> Vec3 {
-        let y = (at.y.floor() + 20.0 + self.rng.range(0, 20) as f64).max(shared::chunk::SEA as f64 + 1.0);
+        let y = (at.y.floor() + 20.0 + self.rng.range(0, 20) as f64).max(self.world.graine().sea() as f64 + 1.0);
         Vec3::new(at.x.floor(), y, at.z.floor())
     }
 
@@ -271,7 +271,7 @@ impl Server {
             .map(|c| ([c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32], c.rest))
             .collect();
         for (p, rest) in tired {
-            if p[1] < shared::chunk::SEA || self.top_solid(p[0], p[2]).is_some_and(|top| top >= p[1]) {
+            if p[1] < self.world.graine().sea() || self.top_solid(p[0], p[2]).is_some_and(|top| top >= p[1]) {
                 continue;
             }
             if self.local_difficulty() <= self.rng.d() * 3.0 {
@@ -327,7 +327,7 @@ mod world_tests {
                 srv.world.ensure((dx, dz));
             }
         }
-        let y = shared::chunk::SEA + 4;
+        let y = srv.world.graine().sea() + 4;
         for dz in -40..=40 {
             for dx in -40..=40 {
                 for dy in -2..=80 {

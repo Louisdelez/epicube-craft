@@ -159,7 +159,7 @@ impl Server {
         if self.rules.difficulty == shared::rules::PEACEFUL {
             return false;
         }
-        let sea = shared::chunk::SEA;
+        let sea = self.world.graine().sea();
         if swamp && p[1] > sea - 13 && p[1] < sea + 7 && self.rng.d() < 0.5 && self.rng.d() < self.moon_brightness() {
             let (sky, block) = self.light_levels(p, true, 0);
             if sky.saturating_sub(self.sky_darken()).max(block) <= self.rng.range(0, 8) as u8 {

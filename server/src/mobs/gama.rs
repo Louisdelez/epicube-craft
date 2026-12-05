@@ -35,7 +35,7 @@ pub(crate) struct Gama {
 }
 
 /// La robe d'un gama qui grandit en (x, z) : celle du climat (FrogVariant).
-pub(crate) fn climate(seed: u32, x: i32, z: i32) -> u8 {
+pub(crate) fn climate(seed: shared::gen::Seed, x: i32, z: i32) -> u8 {
     use shared::gen::Biome;
     match shared::gen::column(seed, x, z).1 {
         Biome::Desert | Biome::Bamboo | Biome::Volcano => gv::WARM,
@@ -176,7 +176,7 @@ impl Server {
     pub(super) fn otama_grows_up(&mut self, m: &mut Mob) {
         let c = cell(m.pos);
         m.kind = mk::GAMA;
-        m.pet.variant = climate(self.world.seed, c[0], c[2]);
+        m.pet.variant = climate(self.world.graine(), c[0], c[2]);
         m.pet.kept = true;
         m.hp = mk::max_hp(mk::GAMA);
         m.vel = Vec3::ZERO;
@@ -293,7 +293,7 @@ mod tests {
         for _ in 0..10 {
             srv.tick_mobs();
         }
-        let want = climate(srv.world.seed, c[0], c[2]);
+        let want = climate(srv.world.graine(), c[0], c[2]);
         for id in tads {
             let m = srv.mobs.iter().find(|m| m.id == id).expect("devenu gama");
             assert_eq!(m.kind, mk::GAMA);

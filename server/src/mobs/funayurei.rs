@@ -31,8 +31,8 @@ pub(crate) struct Funa {
 }
 
 /// Le niveau de la mer : il remonte jusqu'a 2 blocs dessous, va a la plage depuis 3 blocs dessous.
-fn sea() -> f64 {
-    shared::chunk::SEA as f64
+fn sea(w: &crate::world::World) -> f64 {
+    w.graine().sea() as f64
 }
 
 impl Server {
@@ -138,7 +138,7 @@ impl Server {
             return None;
         }
         // DrownedSwimUpGoal : plus de 2 blocs sous la mer, il remonte.
-        if m.pos.y < sea() - 2.0 {
+        if m.pos.y < sea(&self.world) - 2.0 {
             return Some((Vec3::Y * speed, None));
         }
         // DrownedGoToBeachGoal : depuis 3 blocs sous la mer, la terre la plus proche a 8 blocs (2 en hauteur), un sol
@@ -183,7 +183,7 @@ impl Server {
         if overlaps(&self.world, pos, hw, h) || !self.dark_enough(p) {
             return false;
         }
-        self.rng.range(0, 40) == 0 && (p[1] as f64) < sea() - 5.0
+        self.rng.range(0, 40) == 0 && (p[1] as f64) < sea(&self.world) - 5.0
     }
 }
 
@@ -210,12 +210,12 @@ mod tests {
                 srv.world.ensure((dx, dz));
             }
         }
-        let sea = shared::chunk::SEA;
-        // Un bassin de 12 blocs de fond, une rive de pierre a l'est.
+        let sea = srv.world.graine().sea();
+        // Un bassin de 12 blocs de fond, une rive de pierre a l'est, le ciel degage au-dessus.
         for dz in -12..=12 {
             for dx in -12..=20 {
                 let shore = dx > 8;
-                for y in sea - 14..=sea + 6 {
+                for y in sea - 14..=sea + 30 {
                     let b = if y < sea - 12 || (shore && y <= sea) {
                         STONE
                     } else if y <= sea && !shore {
@@ -236,7 +236,7 @@ mod tests {
         srv.spawning = false;
         srv.rules.difficulty = shared::rules::HARD;
         pool(&mut srv);
-        let sea = shared::chunk::SEA as f64;
+        let sea = srv.world.graine().sea() as f64;
         // L'equipement : 6,25 % de yari, 3,75 % de canne, jamais d'armure, 3 % de coquille.
         let (mut yari, mut rods, mut shells) = (0, 0, 0);
         for _ in 0..2000 {
@@ -315,7 +315,7 @@ mod tests {
         srv.oni_drown_step(&mut z, &mut acts);
         assert_eq!(z.kind, mk::FUNAYUREI);
         // La naissance : dans l'eau profonde seulement.
-        assert!(!(0..400).any(|_| srv.funa_spawn_rule([8, shared::chunk::SEA - 2, 8])), "trop pres de la surface");
-        assert!(!(0..400).any(|_| srv.funa_spawn_rule([18, shared::chunk::SEA + 1, 8])), "a sec");
+        assert!(!(0..400).any(|_| srv.funa_spawn_rule([8, sea as i32 - 2, 8])), "trop pres de la surface");
+        assert!(!(0..400).any(|_| srv.funa_spawn_rule([18, sea as i32 + 1, 8])), "a sec");
     }
 }

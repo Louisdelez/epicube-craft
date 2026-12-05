@@ -114,7 +114,7 @@ impl Tree {
     /// Le feuillage pose en `p`, la case du monde : celui de l'arbre, ou, pour l'arbre-satsuki, en fleurs une fois
     /// sur quatre (WeightedStateProvider 3 : 1), tire de la case.
     pub fn leaf_at(&self, p: [i32; 3]) -> B {
-        if self.kind == SATSUKI && crate::util::hash(p[0], p[1], p[2], 0x7575) % 4 == 0 {
+        if self.kind == SATSUKI && crate::util::hash(p[0], p[1], p[2], 0x7575u32) % 4 == 0 {
             woods::SATSUKI_HANA_LEAVES
         } else {
             self.leaf()

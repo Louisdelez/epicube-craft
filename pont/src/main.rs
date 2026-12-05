@@ -1101,7 +1101,7 @@ mod tests {
             c.encode()
         };
         for (t, id) in [("a", 1), ("b", 2)] {
-            s.hear(t, ServerMsg::Welcome { id, seed: 0, spawn: [3.5, 6.0, 3.5], time: 0.0, dim: 0 }, &own);
+            s.hear(t, ServerMsg::Welcome { id, seed: 0, spawn: [3.5, 6.0, 3.5], time: 0.0, dim: 0, gen: shared::gen::GEN }, &own);
             s.hear(t, ServerMsg::Chunk { cx: 0, cz: 0, data: chunk(1) }, &own);
         }
         let out = s.tell();

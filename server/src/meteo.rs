@@ -105,7 +105,7 @@ impl Server {
         if self.dim != 0 {
             return Precip::None;
         }
-        precip_of(shared::gen::column(self.world.seed, x, z).1, y)
+        precip_of(shared::gen::column(self.world.graine(), x, z).1, y)
     }
 
     /// Ce qui tombe sur le point `p` en ce moment : rien hors de la pluie, sous un toit ou dans un climat sec.
@@ -319,11 +319,12 @@ mod tests {
     use shared::blocks::STONE;
     use std::sync::mpsc;
 
-    /// Une colonne de la surface ou il tombe `want` (1 pluie, 2 neige) a la hauteur `y`.
-    fn find(seed: u32, want: u8, y: i32) -> (i32, i32) {
+    /// Une colonne de la surface ou il tombe `want` (1 pluie, 2 neige) a la hauteur `y`, et sur les 6 x 6 qui en partent.
+    fn find(seed: shared::gen::Seed, want: u8, y: i32) -> (i32, i32) {
         for r in 0..400 {
             for (x, z) in [(r * 16, 0), (0, r * 16), (-r * 16, 0), (0, -r * 16), (r * 16, r * 16), (-r * 16, r * 16)] {
-                if shared::gen::precipitation(shared::gen::column(seed, x, z).1, y) == want {
+                // Le carre de 6 x 6 qui part de la colonne, tout entier.
+                if [(0, 0), (2, 2), (5, 0), (0, 5), (5, 5)].iter().all(|(dx, dz)| shared::gen::precipitation(shared::gen::column(seed, x + dx, z + dz).1, y) == want) {
                     return (x, z);
                 }
             }
@@ -372,11 +373,11 @@ mod tests {
     #[test]
     fn rain_falls_on_open_ground_only() {
         let mut srv = Server::new(7, None);
-        let (x, z) = find(srv.world.seed, 1, 150);
+        let (x, z) = find(srv.world.graine(), 1, 150);
         srv.world.ensure((x >> 4, z >> 4));
         let top = srv.top_solid_any(x, z).unwrap();
         let p = [x, top + 1, z];
-        assert_eq!(precip_of(shared::gen::column(srv.world.seed, x, z).1, p[1]), Precip::Rain);
+        assert_eq!(precip_of(shared::gen::column(srv.world.graine(), x, z).1, p[1]), Precip::Rain);
         assert_eq!(srv.precip_at(p), Precip::None, "pas de pluie par beau temps");
         srv.set_weather(1, 1000);
         assert_eq!(srv.precip_at(p), Precip::Rain);
@@ -391,7 +392,7 @@ mod tests {
     #[test]
     fn cold_water_freezes_from_its_edges() {
         let mut srv = Server::new(7, None);
-        let (x, z) = find(srv.world.seed, 2, 340);
+        let (x, z) = find(srv.world.graine(), 2, 340);
         let (x, z) = (x & !15, z & !15);
         srv.world.ensure((x >> 4, z >> 4));
         // Un bassin de 4 x 4 tout en haut du monde, sur un socle de pierre.

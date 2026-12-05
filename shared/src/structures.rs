@@ -7,7 +7,7 @@
 //! Chaque batiment est decrit par une fonction (position relative) -> bloc, ce qui le rend
 //! insensible aux frontieres de chunks.
 use crate::blocks::*;
-use crate::chunk::{idx, Chunk, H, SEA};
+use crate::chunk::{idx, Chunk, H};
 use crate::gen::{column, Biome};
 use crate::util::{hash, Rng};
 
@@ -60,12 +60,12 @@ pub struct Site {
 
 /// Structure de la region (rx, rz), s'il y en a une : le biome du site decide de ce qui peut s'y dresser,
 /// et le terrain doit etre assez plat.
-pub fn site(seed: u32, rx: i32, rz: i32) -> Option<Site> {
+pub fn site(seed: crate::gen::Seed, rx: i32, rz: i32) -> Option<Site> {
     let own = hash(rx, 19, rz, seed.wrapping_add(96));
     let mut rng = Rng::new(own as u64);
     let (x, z) = (rx * REGION + rng.range(40, 121), rz * REGION + rng.range(40, 121));
     let (y, biome) = column(seed, x, z);
-    if y <= SEA + 2 || y > 170 {
+    if y <= seed.sea() + 2 || y > 170 {
         return None;
     }
     let roll = rng.f();
@@ -82,7 +82,7 @@ pub fn site(seed: u32, rx: i32, rz: i32) -> Option<Site> {
     let (reach, slope) = if kind == Kind::Village { (20, 5) } else { (7, 4) };
     for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
         let (h, _) = column(seed, x + dx * reach, z + dz * reach);
-        if (h - y).abs() > slope || h <= SEA + 1 {
+        if (h - y).abs() > slope || h <= seed.sea() + 1 {
             return None;
         }
     }
@@ -100,7 +100,7 @@ pub enum Lot {
 
 /// Parcelles d'un village : (parcelle, x, z, niveau du sol). Huit emplacements autour du puits ;
 /// les trois premiers portent toujours une maison.
-pub fn lots(seed: u32, s: &Site) -> Vec<(Lot, i32, i32, i32)> {
+pub fn lots(seed: crate::gen::Seed, s: &Site) -> Vec<(Lot, i32, i32, i32)> {
     let mut rng = Rng::new(s.seed.wrapping_add(1) as u64);
     let mut out = Vec::new();
     let mut k = 0;
@@ -122,7 +122,7 @@ pub fn lots(seed: u32, s: &Site) -> Vec<(Lot, i32, i32, i32)> {
                 continue;
             };
             k += 1;
-            if y > SEA + 1 {
+            if y > seed.sea() + 1 {
                 out.push((lot, x, z, y));
             }
         }
@@ -343,7 +343,7 @@ fn ruin(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
 
 /// Inscrit dans le chunk (cx, cz) la part qui lui revient de la structure de sa region.
 /// `hs` : hauteur du sol de chaque colonne du chunk.
-pub fn build(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     let (x0, z0) = (cx * 16, cz * 16);
     let Some(s) = site(seed, x0.div_euclid(REGION), z0.div_euclid(REGION)) else { return };
     // Rien a faire si la structure est trop loin de ce chunk.
@@ -396,7 +396,7 @@ pub fn build(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
                         }
                         built = true;
                     }
-                    if built || h <= SEA {
+                    if built || h <= seed.sea() {
                         continue;
                     }
                     // Chemins de gravier : une allee devant chaque rangee de maisons, une traverse, des lanternes.
@@ -450,7 +450,7 @@ mod tests {
     use crate::gen::generate;
     use std::collections::HashMap;
 
-    const SEED: u32 = 20251;
+    const SEED: crate::gen::Seed = crate::gen::Seed::v1(20251);
 
     /// Premiere region portant une structure du genre demande, en spirale autour de l'origine.
     fn find(kind: Kind) -> Site {

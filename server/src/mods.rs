@@ -1722,10 +1722,10 @@ mod tests {
         assert_eq!(craft::smelt(ore as u16), Some(gem));
         // La generation seme le minerai, toujours au meme endroit pour la meme graine.
         let count = |ch: &shared::chunk::Chunk| ch.b.iter().filter(|b| **b == ore).count();
-        let (a, b) = (gen::generate(0, 7, 3, 3), gen::generate(0, 7, 3, 3));
+        let (a, b) = (gen::generate(0, shared::gen::Seed::current(7), 3, 3), gen::generate(0, shared::gen::Seed::current(7), 3, 3));
         assert!(count(&a) > 20, "{} blocs de minerai", count(&a));
         assert_eq!(a.b, b.b);
-        assert_eq!(count(&gen::generate(1, 7, 3, 3)), 0);
+        assert_eq!(count(&gen::generate(1, shared::gen::Seed::current(7), 3, 3)), 0);
         // Evenements : objet utilise, bloc touche, creature morte.
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(item("tarte"), 1));
         srv.use_item(1, None);

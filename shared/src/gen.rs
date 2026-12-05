@@ -10,9 +10,69 @@
 //!   identiques quel que soit l'ordre dans lequel les chunks sont engendres.
 use crate::blocks::*;
 use crate::chunk::{idx, Chunk, H, SEA};
+
 use crate::items::{self, Slot, Stack};
 use crate::trees as tr;
 use crate::util::{fbm2, hash, noise2, noise3, Rng};
+
+/// La version de generation des mondes neufs : 1 le relief en carte de hauteurs, 2 le relief 3D du chikei.
+pub const GEN: u8 = 2;
+
+/// La graine de la generation, et la version de generation du monde (les mondes gardent la leur).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Seed {
+    pub n: u32,
+    pub v: u8,
+}
+
+impl Seed {
+    pub const fn new(n: u32, v: u8) -> Seed {
+        Seed { n, v }
+    }
+    /// Une graine de la premiere generation.
+    pub const fn v1(n: u32) -> Seed {
+        Seed { n, v: 1 }
+    }
+    /// Une graine de la generation des mondes neufs.
+    pub const fn current(n: u32) -> Seed {
+        Seed { n, v: GEN }
+    }
+    pub fn wrapping_add(self, k: u32) -> u32 {
+        self.n.wrapping_add(k)
+    }
+    /// Le relief 3D ?
+    pub fn deep(self) -> bool {
+        self.v >= 2
+    }
+    /// Le niveau de la mer : 120, puis 127 (63 dans Minecraft) depuis la generation 2.
+    pub fn sea(self) -> i32 {
+        if self.deep() {
+            crate::chikei::SEA
+        } else {
+            SEA
+        }
+    }
+}
+
+impl From<Seed> for u32 {
+    fn from(s: Seed) -> u32 {
+        s.n
+    }
+}
+
+impl std::ops::BitXor<u32> for Seed {
+    type Output = u32;
+    fn bitxor(self, k: u32) -> u32 {
+        self.n ^ k
+    }
+}
+
+impl std::ops::Add<u32> for Seed {
+    type Output = u32;
+    fn add(self, k: u32) -> u32 {
+        self.n.wrapping_add(k)
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Biome {
@@ -80,9 +140,13 @@ pub fn precipitation(biome: Biome, y: i32) -> u8 {
 }
 
 /// Hauteur du sol et biome d'une colonne de la surface.
-pub fn column(seed: u32, x: i32, z: i32) -> (i32, Biome) {
+pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
+    if seed.deep() {
+        let h = crate::chikei::top_at(seed.n, x, z);
+        return (h, biome3d(seed, x, z, h));
+    }
     let (fx, fz) = (x as f64, z as f64);
-    let cont = fbm2(fx * 0.004, fz * 0.004, seed, 4);
+    let cont = fbm2(fx * 0.004, fz * 0.004, seed.n, 4);
     let hills = fbm2(fx * 0.016, fz * 0.016, seed.wrapping_add(1), 4);
     let mn = fbm2(fx * 0.006, fz * 0.006, seed.wrapping_add(2), 3);
     let m = smoothstep((mn - 0.15) / 0.35);
@@ -94,15 +158,15 @@ pub fn column(seed: u32, x: i32, z: i32) -> (i32, Biome) {
     let high = m > 0.55 && h > 158;
     // Rivieres : la ou un bruit lent change de signe, le sol s'abaisse sous le niveau de l'eau.
     let river = noise2(fx * 0.0035, fz * 0.0035, seed.wrapping_add(6)).abs();
-    if river < 0.045 && h > SEA && h < 150 {
+    if river < 0.045 && h > seed.sea() && h < 150 {
         let k = smoothstep(1.0 - river / 0.045);
-        h = (h as f32 + ((SEA - 3) as f32 - h as f32) * k).round() as i32;
+        h = (h as f32 + ((seed.sea() - 3) as f32 - h as f32) * k).round() as i32;
     }
     let temperate = (-0.25..=0.22).contains(&temp);
     // Marais : basses terres humides, aplanies au ras de l'eau.
-    let swamp = temperate && moist > 0.16 && !high && h > SEA - 2 && h <= SEA + 5;
+    let swamp = temperate && moist > 0.16 && !high && h > seed.sea() - 2 && h <= seed.sea() + 5;
     if swamp {
-        h = SEA + (noise2(fx * 0.09, fz * 0.09, seed.wrapping_add(7)) * 1.7).round() as i32;
+        h = seed.sea() + (noise2(fx * 0.09, fz * 0.09, seed.wrapping_add(7)) * 1.7).round() as i32;
     }
     let biome = if high {
         if noise2(fx * 0.005, fz * 0.005, seed.wrapping_add(8)) > 0.25 {
@@ -132,8 +196,40 @@ pub fn column(seed: u32, x: i32, z: i32) -> (i32, Biome) {
     (h, biome)
 }
 
+/// Le biome d'une colonne de la generation 2, tire de son climat (en attendant le choix au plus proche climat) :
+/// les massifs erodes et hauts, les marais des basses terres humides et plates, puis la chaleur et l'humidite.
+fn biome3d(seed: Seed, x: i32, z: i32, h: i32) -> Biome {
+    let cl = crate::chikei::climate(seed.n, x, z);
+    let sea = seed.sea();
+    if h > sea + 45 && cl.e < -0.2 {
+        if noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(8)) > 0.25 {
+            Biome::Volcano
+        } else {
+            Biome::Mountain
+        }
+    } else if cl.e > 0.35 && cl.h > 0.25 && (-0.45..=0.45).contains(&cl.t) && (sea - 2..=sea + 4).contains(&h) {
+        Biome::Swamp
+    } else if cl.t > 0.45 {
+        if cl.h > 0.0 {
+            Biome::Bamboo
+        } else {
+            Biome::Desert
+        }
+    } else if cl.t < -0.45 {
+        Biome::Snow
+    } else if cl.h > 0.3 {
+        Biome::Cedar
+    } else if cl.h > 0.05 {
+        Biome::Forest
+    } else if cl.h < -0.3 {
+        Biome::Maple
+    } else {
+        Biome::Plains
+    }
+}
+
 /// Zones ou les grottes peuvent percer la surface.
-fn entrance(seed: u32, x: i32, z: i32) -> bool {
+fn entrance(seed: Seed, x: i32, z: i32) -> bool {
     noise2(x as f64 * 0.03, z as f64 * 0.03, seed.wrapping_add(9)) > 0.5
 }
 
@@ -207,7 +303,7 @@ impl Wood {
 
 /// Le bois d'une colonne : chaque biome boise se partage en bois, par grandes taches (deux bruits lents), comme
 /// les forets de Minecraft se partagent en biomes voisins.
-pub fn wood(seed: u32, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
+pub fn wood(seed: Seed, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
     let (fx, fz) = (x as f64, z as f64);
     let patch = |k: u32, scale: f64| noise2(fx * scale, fz * scale, seed.wrapping_add(k));
     let warm = || fbm2(fx * 0.0025, fz * 0.0025, seed.wrapping_add(3), 2);
@@ -275,7 +371,7 @@ pub fn wood(seed: u32, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
 
 /// Le sol des vieilles forets de sugi (surface des old_growth_*_taiga) : la terre aretsuchi la ou le bruit de
 /// surface est haut, l'humus fuyodo au milieu, l'herbe ailleurs. None hors de ces forets.
-fn old_growth_floor(seed: u32, x: i32, z: i32) -> Option<B> {
+fn old_growth_floor(seed: Seed, x: i32, z: i32) -> Option<B> {
     let old = wood(seed, x, z, Biome::Cedar).is_some_and(|w| std::ptr::eq(w, &OLD_SUGI_FOREST) || std::ptr::eq(w, &OLD_SLIM_FOREST));
     if !old {
         return None;
@@ -293,8 +389,8 @@ fn old_growth_floor(seed: u32, x: i32, z: i32) -> Option<B> {
 /// Les marais assez chauds pour la mangrove de hirugi (et sa boue).
 /// Le recif d'une colonne sous l'eau : dans les mers chaudes (les climats des savanes et des deserts), a moins de
 /// douze blocs de fond, par taches ; la couleur de sa tache.
-pub fn reef(seed: u32, x: i32, z: i32, h: i32, biome: Biome) -> Option<u8> {
-    if h + 3 > SEA || h + 12 < SEA || matches!(biome, Biome::Snow | Biome::Swamp | Biome::Volcano) {
+pub fn reef(seed: Seed, x: i32, z: i32, h: i32, biome: Biome) -> Option<u8> {
+    if h + 3 > seed.sea() || h + 12 < seed.sea() || matches!(biome, Biome::Snow | Biome::Swamp | Biome::Volcano) {
         return None;
     }
     let (fx, fz) = (x as f64, z as f64);
@@ -304,21 +400,21 @@ pub fn reef(seed: u32, x: i32, z: i32, h: i32, biome: Biome) -> Option<u8> {
     if noise2(fx * 0.09, fz * 0.09, seed.wrapping_add(92)) < 0.25 {
         return None;
     }
-    Some((hash(x.div_euclid(6), 92, z.div_euclid(6), seed) % 5) as u8)
+    Some((hash(x.div_euclid(6), 92, z.div_euclid(6), seed.n) % 5) as u8)
 }
 
-fn mangrove_warmth(seed: u32, x: i32, z: i32) -> bool {
+fn mangrove_warmth(seed: Seed, x: i32, z: i32) -> bool {
     fbm2(x as f64 * 0.0025, z as f64 * 0.0025, seed.wrapping_add(3), 2) > 0.06
 }
 
 /// Un essai d'arbre sur cette colonne : (hauteur du sol, forme, bois, tirage). Reste a voir s'il est a l'ombre
 /// d'un autre (`shaded`).
-fn sprout(seed: u32, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
+fn sprout(seed: Seed, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
     if let Some(h) = rooted_satsuki(seed, x, z) {
-        return Some((h, tr::SATSUKI, &SATSUKI_ROOTS, hash(x, 7, z, seed)));
+        return Some((h, tr::SATSUKI, &SATSUKI_ROOTS, hash(x, 7, z, seed.n)));
     }
     // Le tirage d'abord, qui ecarte quatre colonnes sur cinq sans rien calculer du terrain.
-    let r = hash(x, 7, z, seed);
+    let r = hash(x, 7, z, seed.n);
     if r % 10000 >= DENSEST {
         return None;
     }
@@ -329,7 +425,7 @@ fn sprout(seed: u32, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
     }
     let kind = wood.pick(r)?;
     // Le pied au sec (dans les marais, sous deux cases d'eau au plus), loin des entrees de grottes.
-    let dry = if biome == Biome::Swamp { h >= SEA - 2 } else { h > SEA + 1 };
+    let dry = if biome == Biome::Swamp { h >= seed.sea() - 2 } else { h > seed.sea() + 1 };
     (dry && !entrance(seed, x, z)).then_some((h, kind, wood, r))
 }
 
@@ -339,18 +435,18 @@ fn sprout(seed: u32, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
 static SATSUKI_ROOTS: Wood = Wood { name: "Satsuki des grottes moussues", tries: 0, bees: 0, mix: &[(tr::SATSUKI, 1)] };
 
 /// La hauteur du sol sous un arbre-satsuki des grottes moussues, s'il en pousse un sur cette colonne.
-fn rooted_satsuki(seed: u32, x: i32, z: i32) -> Option<i32> {
-    if hash(x, 23, z, seed) % 400 != 0 || cavern(seed, x, z) != Cavern::Mossy {
+fn rooted_satsuki(seed: Seed, x: i32, z: i32) -> Option<i32> {
+    if hash(x, 23, z, seed.n) % 400 != 0 || cavern(seed, x, z) != Cavern::Mossy {
         return None;
     }
     let (h, _) = column(seed, x, z);
-    (h > SEA + 1 && !entrance(seed, x, z) && cave_roof(seed, x, z, h).is_some()).then_some(h)
+    (h > seed.sea() + 1 && !entrance(seed, x, z) && cave_roof(seed, x, z, h).is_some()).then_some(h)
 }
 
 /// La plus haute case de grotte d'une colonne, a moins de cent cases sous le sol `h` (la ou la grotte se creuse :
 /// cinq cases sous le sol au moins, au-dessus de la lave et de la nappe ; on ne connait pas ici la nappe, l'eau
 /// arretera simplement les racines).
-fn cave_roof(seed: u32, x: i32, z: i32, h: i32) -> Option<i32> {
+fn cave_roof(seed: Seed, x: i32, z: i32, h: i32) -> Option<i32> {
     ((h - 100).max(12)..h - 5).rev().find(|y| cave(seed, x, *y, z))
 }
 
@@ -358,9 +454,9 @@ fn cave_roof(seed: u32, x: i32, z: i32, h: i32) -> Option<i32> {
 /// a chaque hauteur, vingt essais a deux cases au plus de son axe changent la pierre et la terre en terre nebari ;
 /// sous le plafond de la grotte, vingt essais posent des racines higene, la ou une face pleine les porte. Rend les
 /// cases (ecart a la colonne, hauteur dans le monde) et leur bloc.
-fn satsuki_roots(seed: u32, x: i32, z: i32, h: i32) -> Vec<([i32; 3], B)> {
+fn satsuki_roots(seed: Seed, x: i32, z: i32, h: i32) -> Vec<([i32; 3], B)> {
     let Some(roof) = cave_roof(seed, x, z, h) else { return vec![] };
-    let mut rng = Rng::new((hash(x, 29, z, seed) as u64) << 32 | hash(z, 31, x, seed) as u64);
+    let mut rng = Rng::new((hash(x, 29, z, seed.n) as u64) << 32 | hash(z, 31, x, seed.n) as u64);
     let mut out = Vec::new();
     let off = |rng: &mut Rng, r: i32| rng.range(0, r) - rng.range(0, r);
     for y in roof..h {
@@ -378,14 +474,14 @@ fn satsuki_roots(seed: u32, x: i32, z: i32, h: i32) -> Vec<([i32; 3], B)> {
 
 /// Un arbre ne pousse pas sous le houppier d'un autre, plante avant lui : les essais se font du plus petit tirage
 /// au plus grand, et l'on tient les voisins pour des arbres du meme bois (c'est vrai partout, sauf aux lisieres).
-fn shaded(seed: u32, x: i32, z: i32, wood: &Wood, r: u32) -> bool {
+fn shaded(seed: Seed, x: i32, z: i32, wood: &Wood, r: u32) -> bool {
     if std::ptr::eq(wood, &SATSUKI_ROOTS) {
         return false;
     }
     let far = tr::WIDEST_CROWN;
     for dz in -far..=far {
         for dx in -far..=far {
-            let o = hash(x + dx, 7, z + dz, seed);
+            let o = hash(x + dx, 7, z + dz, seed.n);
             if o % 10000 < wood.tries && (o, dx, dz) < (r, 0, 0) && wood.pick(o).is_some_and(|k| dx.abs().max(dz.abs()) <= tr::crown(k)) {
                 return true;
             }
@@ -395,7 +491,7 @@ fn shaded(seed: u32, x: i32, z: i32, wood: &Wood, r: u32) -> bool {
 }
 
 /// (hauteur du sol, forme, nid de mitsubachi) si un arbre debout pousse sur cette colonne.
-pub fn tree_at(seed: u32, x: i32, z: i32) -> Option<(i32, u8, bool)> {
+pub fn tree_at(seed: Seed, x: i32, z: i32) -> Option<(i32, u8, bool)> {
     let (h, kind, wood, r) = sprout(seed, x, z)?;
     (!shaded(seed, x, z, wood, r) && fallen_of(seed, x, z, kind).is_none()).then(|| (h, kind, nested(seed, x, z, kind, wood)))
 }
@@ -416,8 +512,8 @@ const FALLEN_REACH: i32 = 18;
 /// `fallen_*_tree` parmi les arbres de chaque biome) : le hinoki, le shirakaba (le grand shirakaba des vieux bois,
 /// de 5 a 15), le sugi et le kusu ; ni les geants, ni les arbres des marais, de la savane de matsu et des autres
 /// essences.
-fn fallen_of(seed: u32, x: i32, z: i32, kind: u8) -> Option<Fallen> {
-    if hash(x, 37, z, seed) % 80 != 0 {
+fn fallen_of(seed: Seed, x: i32, z: i32, kind: u8) -> Option<Fallen> {
+    if hash(x, 37, z, seed.n) % 80 != 0 {
         return None;
     }
     let w = |essence, length, vines, mushrooms| Some(Fallen { essence, length, vines, mushrooms });
@@ -436,7 +532,7 @@ fn fallen_of(seed: u32, x: i32, z: i32, kind: u8) -> Option<Fallen> {
 /// la souche seule). La souche du hinoki et du kusu porte des lianes, deux fois sur trois par cote ; sur le tronc,
 /// une buche sur dix porte un champignon (beni-tengu pour le sugi, beni-tengu ou shiitake pour le shirakaba). Le
 /// relief seul decide, pour que chaque chunk retrouve le meme arbre.
-fn fallen_trees(c: &mut Chunk, seed: u32, x0: i32, z0: i32, grounds: &Grounds) {
+fn fallen_trees(c: &mut Chunk, seed: Seed, x0: i32, z0: i32, grounds: &Grounds) {
     for z in z0 - FALLEN_REACH..z0 + 16 + FALLEN_REACH {
         for x in x0 - FALLEN_REACH..x0 + 16 + FALLEN_REACH {
             let Some((h, kind, wood, r)) = sprout(seed, x, z) else { continue };
@@ -444,7 +540,7 @@ fn fallen_trees(c: &mut Chunk, seed: u32, x0: i32, z0: i32, grounds: &Grounds) {
             if shaded(seed, x, z, wood, r) {
                 continue;
             }
-            let mut rng = Rng::new((hash(x, 43, z, seed) as u64) << 32 | hash(z, 47, x, seed) as u64);
+            let mut rng = Rng::new((hash(x, 43, z, seed.n) as u64) << 32 | hash(z, 47, x, seed.n) as u64);
             let length = rng.range(f.length.0, f.length.1 + 1);
             let d = crate::signal::DIRS4[rng.range(0, 4) as usize];
             let gap = 2 + rng.range(0, 2);
@@ -469,7 +565,7 @@ fn fallen_trees(c: &mut Chunk, seed: u32, x0: i32, z0: i32, grounds: &Grounds) {
                 }
             }
             let cells: Vec<[i32; 3]> = (0..length).map(|k| [x + d[0] * (gap + k), y, z + d[2] * (gap + k)]).collect();
-            if !cells.iter().all(|p| grounds.at(p[0], p[2]) == h && y > SEA) {
+            if !cells.iter().all(|p| grounds.at(p[0], p[2]) == h && y > seed.sea()) {
                 continue;
             }
             let axis = if d[0] != 0 { crate::woods::AXIS_X } else { crate::woods::AXIS_Z };
@@ -489,8 +585,8 @@ fn fallen_trees(c: &mut Chunk, seed: u32, x0: i32, z0: i32, grounds: &Grounds) {
     }
 }
 
-fn nested(seed: u32, x: i32, z: i32, kind: u8, wood: &Wood) -> bool {
-    tr::bees(kind) && hash(x, 11, z, seed) % 1000 < wood.bees
+fn nested(seed: Seed, x: i32, z: i32, kind: u8, wood: &Wood) -> bool {
+    tr::bees(kind) && hash(x, 11, z, seed.n) % 1000 < wood.bees
 }
 
 /// Jusqu'ou chercher les arbres qui debordent sur un chunk : le plus large (10 cases, 11 pour un tronc de quatre).
@@ -498,7 +594,7 @@ const FAR: i32 = 11;
 
 /// Les hauteurs du sol autour d'un chunk, calculees a la demande et retenues : les arbres voisins s'y reportent tous.
 struct Grounds {
-    seed: u32,
+    seed: Seed,
     /// Le coin de la fenetre, et son cote.
     corner: [i32; 2],
     side: i32,
@@ -506,7 +602,7 @@ struct Grounds {
 }
 
 impl Grounds {
-    fn new(seed: u32, x0: i32, z0: i32) -> Grounds {
+    fn new(seed: Seed, x0: i32, z0: i32) -> Grounds {
         let margin = 2 * FAR;
         let side = 16 + 2 * margin;
         Grounds { seed, corner: [x0 - margin, z0 - margin], side, known: std::cell::RefCell::new(vec![i32::MIN; (side * side) as usize]) }
@@ -530,8 +626,8 @@ impl Grounds {
 /// le relief tel que le dessine `column` (le sol, et l'eau jusqu'au niveau de la mer, que son tronc traverse),
 /// sans rien d'autre autour de lui : chaque chunk le retrouve ainsi tout pareil, et n'en garde que ce qui tombe
 /// chez lui, dans l'air. Comme dans Minecraft, il ne pousse pas la ou le terrain ne lui laisse pas sa place.
-fn grow(seed: u32, x: i32, z: i32, h: i32, kind: u8, grounds: &Grounds) -> Option<(tr::Tree, Rng)> {
-    let mut rng = Rng::new((hash(x, 13, z, seed) as u64) << 32 | hash(x, 17, z, seed) as u64);
+fn grow(seed: Seed, x: i32, z: i32, h: i32, kind: u8, grounds: &Grounds) -> Option<(tr::Tree, Rng)> {
+    let mut rng = Rng::new((hash(x, 13, z, seed.n) as u64) << 32 | hash(x, 17, z, seed.n) as u64);
     // Les racines du hirugi voient la boue de la mangrove, ses quatre cases sous le sol.
     let rooted = matches!(kind, tr::HIRUGI | tr::TALL_HIRUGI);
     let land = |p: [i32; 3]| {
@@ -541,7 +637,7 @@ fn grow(seed: u32, x: i32, z: i32, h: i32, kind: u8, grounds: &Grounds) -> Optio
             tr::Cell::Mud
         } else if y <= g {
             tr::Cell::Hard
-        } else if y <= SEA {
+        } else if y <= seed.sea() {
             tr::Cell::Water
         } else {
             tr::Cell::Air
@@ -553,7 +649,7 @@ fn grow(seed: u32, x: i32, z: i32, h: i32, kind: u8, grounds: &Grounds) -> Optio
 /// Grotte ? Trois familles, comme autant de bruits :
 /// tunnels sinueux (la ou deux bruits s'annulent ensemble), boyaux etroits (les memes, plus fins),
 /// et grandes cavernes en profondeur (la ou un bruit lent depasse un seuil, de plus en plus bas).
-fn cave(seed: u32, x: i32, y: i32, z: i32) -> bool {
+fn cave(seed: Seed, x: i32, y: i32, z: i32) -> bool {
     let (fx, fy, fz) = (x as f64, y as f64, z as f64);
     let n1 = noise3(fx * 0.035, fy * 0.05, fz * 0.035, seed.wrapping_add(20));
     if n1.abs() < 0.12 {
@@ -578,11 +674,11 @@ fn cave(seed: u32, x: i32, y: i32, z: i32) -> bool {
 /// Les lianes des jungles (VinesFeature) : 127 essais par chunk, entre 1 et 37 blocs au-dessus de la mer (64 a 100
 /// dans Minecraft, dont la mer est a 63) ; une case d'air y prend la premiere face qui la porte, le dessus d'abord,
 /// puis le nord, le sud, l'ouest et l'est. Les voisins hors du chunk ne comptent pas.
-fn jungle_vines(c: &mut Chunk, seed: u32, cx: i32, cz: i32, biomes: &[[Biome; 16]; 16]) {
-    let mut rng = Rng::new((hash(cx, 41, cz, seed) as u64) << 32 | hash(cz, 43, cx, seed) as u64);
+fn jungle_vines(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, biomes: &[[Biome; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 41, cz, seed.n) as u64) << 32 | hash(cz, 43, cx, seed.n) as u64);
     for _ in 0..127 {
         let (lx, lz) = (rng.range(0, 16), rng.range(0, 16));
-        let y = SEA + 1 + rng.range(0, 37);
+        let y = seed.sea() + 1 + rng.range(0, 37);
         if biomes[lz as usize][lx as usize] != Biome::Bamboo || y < 1 || y + 1 >= H as i32 {
             continue;
         }
@@ -624,7 +720,7 @@ fn mushroom_tries(wood: Option<&Wood>, red: bool) -> (u32, u32) {
 /// Les champignons de surface, par touffes, apres les arbres : chaque chunk (et ses huit voisins, pour ce qui
 /// deborde) tire les siennes ; une touffe fait 96 essais, a 7 cases au plus de cote et 3 de haut, sur un bloc plein,
 /// dans l'air, a l'ombre de ce qui la couvre (pas sous le ciel ouvert, comme le veut Minecraft 26.3).
-fn surface_mushrooms(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+fn surface_mushrooms(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
     let (x0, z0) = (cx * 16, cz * 16);
     for ncz in cz - 1..=cz + 1 {
         for ncx in cx - 1..=cx + 1 {
@@ -664,7 +760,7 @@ fn surface_mushrooms(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
 /// de 64 suika ; dans les forets de sugi (la taiga), un chunk sur 12 tire une touffe de 96 buissons de kokemomo, murs
 /// (patch_berry_bush). Chaque essai tombe a 7 cases au plus de cote et 3 de haut ; le fruit se pose dans l'air (la
 /// suika aussi a la place d'une herbe), sur l'herbe.
-fn fruit_patches(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+fn fruit_patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
     let (x0, z0) = (cx * 16, cz * 16);
     for ncz in cz - 1..=cz + 1 {
         for ncx in cx - 1..=cx + 1 {
@@ -710,8 +806,8 @@ fn fruit_patches(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
 /// la liane raccourcit.
 /// Le lichen hotaru des grottes (le `glow_lichen` de Minecraft) : de 104 a 156 essais par chunk, a toute hauteur
 /// jusqu'a 320, a 13 cases au moins sous le sol ; voir `hotaru::growth`. Les voisins hors du chunk ne comptent pas.
-fn hotaru_lichen(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
-    let mut rng = Rng::new((hash(cx, 59, cz, seed) as u64) << 32 | hash(cz, 61, cx, seed) as u64);
+fn hotaru_lichen(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 59, cz, seed.n) as u64) << 32 | hash(cz, 61, cx, seed.n) as u64);
     let stone = |b: B| matches!(b, STONE | SLATE);
     for _ in 0..rng.range(104, 157) {
         let (lx, lz) = (rng.range(0, 16), rng.range(0, 16));
@@ -737,8 +833,8 @@ fn hotaru_lichen(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16
     }
 }
 
-fn hozuki_columns(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
-    let mut rng = Rng::new((hash(cx, 47, cz, seed) as u64) << 32 | hash(cz, 53, cx, seed) as u64);
+fn hozuki_columns(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 47, cz, seed.n) as u64) << 32 | hash(cz, 53, cx, seed.n) as u64);
     for _ in 0..188 {
         let (lx, lz) = (rng.range(0, 16) as usize, rng.range(0, 16) as usize);
         let start = rng.range(5, 127);
@@ -780,7 +876,7 @@ fn hozuki_columns(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 1
 }
 
 /// Les tapis d'argile des grottes moussues : positif la ou le sol est d'argile, au-dessus de 0,4 au coeur des mares.
-fn clay_patch(seed: u32, x: i32, z: i32) -> f32 {
+fn clay_patch(seed: Seed, x: i32, z: i32) -> f32 {
     noise2(x as f64 * 0.08, z as f64 * 0.08, seed.wrapping_add(79)) - 0.35
 }
 
@@ -811,7 +907,7 @@ fn dripleaf(c: &mut Chunk, lx: usize, y: usize, lz: usize, r: u32) {
 }
 
 /// Ravin : longue entaille etroite, large en haut, qui se resserre vers le fond.
-fn ravine(seed: u32, x: i32, y: i32, z: i32, h: i32) -> bool {
+fn ravine(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> bool {
     let top = (h - 7).min(114);
     if y < 40 || y > top {
         return false;
@@ -825,7 +921,7 @@ fn ravine(seed: u32, x: i32, y: i32, z: i32, h: i32) -> bool {
 }
 
 /// Niveau de la nappe souterraine sous cette colonne (0 = terrain sec).
-fn water_table(seed: u32, x: i32, z: i32) -> i32 {
+fn water_table(seed: Seed, x: i32, z: i32) -> i32 {
     let (fx, fz) = (x as f64, z as f64);
     if noise2(fx * 0.01, fz * 0.01, seed.wrapping_add(25)) < 0.25 {
         return 0;
@@ -843,7 +939,7 @@ pub enum Cavern {
     Dripstone,
 }
 
-pub fn cavern(seed: u32, x: i32, z: i32) -> Cavern {
+pub fn cavern(seed: Seed, x: i32, z: i32) -> Cavern {
     let n = noise2(x as f64 * 0.006, z as f64 * 0.006, seed.wrapping_add(27));
     if n > 0.3 {
         Cavern::Mossy
@@ -979,7 +1075,7 @@ pub fn rock_blob(rng: &mut Rng, size: i32) -> Vec<[i32; 3]> {
 ///
 /// Ils prennent la place de la pierre, de l'ardoise et des autres amas. On rejoue les amas des huit chunks voisins :
 /// un amas deborde de son chunk.
-fn rock_blobs(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+fn rock_blobs(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
     use crate::ishi::{block, natural, ANZAN, MIKAGE, OYA, SENRYOKU};
     for ncz in cz - 1..=cz + 1 {
         for ncx in cx - 1..=cx + 1 {
@@ -1016,7 +1112,7 @@ pub struct Gallery {
 
 /// Galeries de mine abandonnees de la region (rx, rz) : un carrefour, quatre bras, des embranchements.
 /// Tout tient dans la region, si bien qu'un chunk n'a jamais a regarder que la sienne.
-pub fn mineshaft(seed: u32, rx: i32, rz: i32) -> Vec<Gallery> {
+pub fn mineshaft(seed: Seed, rx: i32, rz: i32) -> Vec<Gallery> {
     let mut rng = Rng::new(hash(rx, 11, rz, seed.wrapping_add(90)) as u64);
     let mut out = Vec::new();
     if !rng.chance(0.4) {
@@ -1045,7 +1141,7 @@ pub fn mineshaft(seed: u32, rx: i32, rz: i32) -> Vec<Gallery> {
 }
 
 /// Geode de cristal de la region (rx, rz) : (centre, rayon), s'il y en a une.
-pub fn geode(seed: u32, rx: i32, rz: i32) -> Option<([i32; 3], i32)> {
+pub fn geode(seed: Seed, rx: i32, rz: i32) -> Option<([i32; 3], i32)> {
     let mut rng = Rng::new(hash(rx, 13, rz, seed.wrapping_add(92)) as u64);
     if !rng.chance(0.3) {
         return None;
@@ -1056,7 +1152,7 @@ pub fn geode(seed: u32, rx: i32, rz: i32) -> Option<([i32; 3], i32)> {
 
 /// Contenu d'un coffre pose par la generation : toujours le meme pour un coffre donne.
 /// Chaque monde et chaque structure a son butin ; `table` est la metadonnee du coffre.
-pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
+pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     use crate::structures as st;
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
@@ -1280,7 +1376,7 @@ pub const ABYSS: u8 = 1;
 pub const ZENITH: u8 = 2;
 
 /// Genere un chunk de la dimension demandee.
-pub fn generate(dim: u8, seed: u32, cx: i32, cz: i32) -> Chunk {
+pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = match dim {
         ABYSS => abyss(seed, cx, cz),
         ZENITH => zenith(seed, cx, cz),
@@ -1294,7 +1390,7 @@ pub fn generate(dim: u8, seed: u32, cx: i32, cz: i32) -> Chunk {
 }
 
 /// Filons des mods : des amas semes dans le chunk, toujours les memes pour une meme graine.
-fn mod_ores(c: &mut Chunk, ores: &[crate::mods::OreDef], dim: u8, seed: u32, cx: i32, cz: i32) {
+fn mod_ores(c: &mut Chunk, ores: &[crate::mods::OreDef], dim: u8, seed: Seed, cx: i32, cz: i32) {
     for (k, ore) in ores.iter().enumerate().filter(|(_, o)| o.dim == dim) {
         let mut rng = crate::util::Rng::new(hash(cx, k as i32, cz, seed ^ 0x0E5_0E5) as u64 | 1 << 40);
         let top = (ore.max_y as i32).min(crate::chunk::H as i32 - 1);
@@ -1353,7 +1449,7 @@ impl Cavern {
     }
 }
 
-pub fn yomi_biome(seed: u32, x: i32, z: i32) -> Yomi {
+pub fn yomi_biome(seed: Seed, x: i32, z: i32) -> Yomi {
     let (fx, fz) = (x as f64, z as f64);
     let n = noise2(fx * 0.008, fz * 0.008, seed.wrapping_add(45));
     if n > 0.3 {
@@ -1369,11 +1465,11 @@ pub fn yomi_biome(seed: u32, x: i32, z: i32) -> Yomi {
 
 /// Ce bloc est-il dans une piece de forteresse ? La ou les monstres de la forteresse remplacent ceux de la contree
 /// (StructureSpawnOverride, PIECE ; voir `toride`).
-pub fn in_fortress(seed: u32, p: [i32; 3]) -> bool {
+pub fn in_fortress(seed: Seed, p: [i32; 3]) -> bool {
     crate::toride::inside(seed, p)
 }
 
-fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
+fn abyss(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = Chunk::new();
     let top = YOMI_TOP;
     let rockish = |b: B| b == ABYSS_ROCK || b == BASALT;
@@ -1403,7 +1499,7 @@ fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
                 c.set(lx, y as usize, lz, b);
             }
             for y in 32..top as usize {
-                let r = hash(x, y as i32, z, seed);
+                let r = hash(x, y as i32, z, seed.n);
                 // Blocs de braise accroches aux plafonds.
                 if rockish(c.get(lx, y, lz)) && c.get(lx, y - 1, lz) == AIR && r % 30 == 0 {
                     c.set(lx, y, lz, EMBER);
@@ -1512,7 +1608,7 @@ pub fn pagoda_guards(cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
 }
 
 /// Hauteur du sol d'une ile de Takamagahara et son epaisseur, ou None dans le vide.
-fn zenith_column(seed: u32, x: i32, z: i32) -> Option<(i32, i32)> {
+fn zenith_column(seed: Seed, x: i32, z: i32) -> Option<(i32, i32)> {
     let (fx, fz) = (x as f32, z as f32);
     let d = (fx * fx + fz * fz).sqrt();
     let dp = ((fx - PAGODA[0] as f32).powi(2) + (fz - PAGODA[1] as f32).powi(2)).sqrt();
@@ -1535,12 +1631,12 @@ fn zenith_column(seed: u32, x: i32, z: i32) -> Option<(i32, i32)> {
 }
 
 /// Ou se posent les cristaux reiseki, au sommet des dix aiguilles (voir `ryujin`).
-pub fn zenith_crystals(seed: u32) -> Vec<[i32; 3]> {
+pub fn zenith_crystals(seed: Seed) -> Vec<[i32; 3]> {
     crate::ryujin::crystal_spots(seed)
 }
 
 /// Le pied de l'autel du retour, au centre de l'ile du Ryujin (voir `ryujin`).
-pub fn podium(seed: u32) -> [i32; 3] {
+pub fn podium(seed: Seed) -> [i32; 3] {
     [0, crate::ryujin::podium_y(zenith_column(seed, 0, 0).map_or(64, |t| t.0)), 0]
 }
 
@@ -1603,7 +1699,7 @@ fn pagoda_block(dx: i32, dy: i32, dz: i32) -> Option<B> {
     })
 }
 
-fn zenith(seed: u32, cx: i32, cz: i32) -> Chunk {
+fn zenith(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = Chunk::new();
     for lz in 0..16usize {
         for lx in 0..16usize {
@@ -1628,13 +1724,13 @@ fn zenith(seed: u32, cx: i32, cz: i32) -> Chunk {
     }
     // Glycine celeste : sur les ilots lointains, un arbre de liane par chunk (une fois sur deux), pousse d'un coup du
     // milieu du chunk (generatePlant, ecart de 8 : il ne deborde pas du chunk).
-    let h = hash(cx, 9, cz, seed);
+    let h = hash(cx, 9, cz, seed.n);
     let (rx, rz) = (7 + (h & 1) as usize, 7 + ((h >> 1) & 1) as usize);
     let (x, z) = (cx * 16 + rx as i32, cz * 16 + rz as i32);
     if (h >> 2) % 2 == 0 && (x as f32).hypot(z as f32) > 150.0 {
         if let Some((top, _)) = zenith_column(seed, x, z).filter(|t| t.1 >= 4) {
             let root = [rx as i32, top + 1, rz as i32];
-            let mut s = hash(cx, 10, cz, seed) as u64 | 1;
+            let mut s = hash(cx, 10, cz, seed.n) as u64 | 1;
             let mut rng = |n: u32| {
                 s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 ((s >> 33) as u32) % n.max(1)
@@ -1656,7 +1752,7 @@ fn zenith(seed: u32, cx: i32, cz: i32) -> Chunk {
     c
 }
 
-fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
+fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = Chunk::new();
     let (x0, z0) = (cx * 16, cz * 16);
     let mut hs = [[0i32; 16]; 16];
@@ -1669,21 +1765,21 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             hs[lz][lx] = h;
             biomes[lz][lx] = biome;
             let ent = entrance(seed, x, z);
-            let shore = h <= SEA + 1;
+            let shore = h <= seed.sea() + 1;
             // La mangrove : de la boue jusqu'a quatre cases sous le sol, sous l'eau comme au sec.
             let mud = biome == Biome::Swamp && mangrove_warmth(seed, x, z);
             let top = match biome {
                 Biome::Swamp if mud => DORO,
                 Biome::Cedar if !shore => old_growth_floor(seed, x, z).unwrap_or(GRASS),
                 Biome::Swamp => {
-                    if h >= SEA {
+                    if h >= seed.sea() {
                         GRASS
                     } else {
                         DIRT
                     }
                 }
                 _ if shore => {
-                    if h > SEA - 4 {
+                    if h > seed.sea() - 4 {
                         SAND
                     } else {
                         GRAVEL
@@ -1720,29 +1816,58 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             let sandstone = ((noise2(x as f64 * 0.07, z as f64 * 0.07, seed.wrapping_add(61)) * 0.5 + 0.5).clamp(0.0, 1.0) * sandstone as f32) as i32;
             let sagan = crate::ishi::block(crate::ishi::SAGAN);
             let table = water_table(seed, x, z);
-            for y in 0..=h.max(SEA) {
-                // Roche-mere : un plancher plein, puis de plus en plus trouee sur trois blocs.
-                let bedrock = y == 0 || (y <= 3 && hash(x, y, z, seed.wrapping_add(30)) % (y as u32 + 1) == 0);
+            // La generation 2 lit sa densite : pierre la ou elle est positive, de haut en bas, chaque masse pleine avec son
+            // dessus ; la generation 1 remplit jusqu'a sa hauteur.
+            let sea = seed.sea();
+            let dens = seed.deep().then(|| crate::chikei::column_density(seed.n, x, z));
+            let mut run_top = h;
+            let mut was_solid = false;
+            for y in (0..=h.max(sea)).rev() {
+                // Roche-mere : un plancher plein, puis de plus en plus trouee (sur trois blocs, puis 80, 60, 40, 20 %).
+                let bedrock = if seed.deep() {
+                    crate::chikei::bedrock(seed.n, x, y, z)
+                } else {
+                    y == 0 || (y <= 3 && hash(x, y, z, seed.n.wrapping_add(30)) % (y as u32 + 1) == 0)
+                };
+                let solid = match &dens {
+                    Some(d) => d[y as usize] > 0.0,
+                    None => y <= h,
+                };
+                if solid && !was_solid {
+                    run_top = y;
+                }
+                was_solid = solid;
+                // La masse du sol, ou une autre juste sous un surplomb, porte le dessus et le remplissage de son biome.
+                let surfaced = run_top == h || run_top > h - 16;
+                let depth = run_top - y;
                 let mut b = if bedrock {
                     BEDROCK
-                } else if y > h {
-                    if y == SEA && biome == Biome::Snow {
+                } else if !solid && (y > h || dens.is_none()) {
+                    if y == sea && biome == Biome::Snow {
                         ICE
-                    } else {
+                    } else if y <= sea {
                         WATER
+                    } else {
+                        AIR
                     }
-                } else if y == h {
+                } else if !solid {
+                    match crate::chikei::aquifer(seed.n, x, y, z, h) {
+                        0 => AIR,
+                        1 => WATER,
+                        _ => LAVA,
+                    }
+                } else if surfaced && depth == 0 {
                     top
-                } else if y > h - 4 {
+                } else if surfaced && depth < 4 {
                     filler
                 } else if y < SLATE_Y + (hash(x, y, z, seed.wrapping_add(31)) % 8) as i32 {
                     SLATE
-                } else if y > h - 4 - sandstone {
+                } else if surfaced && depth < 4 + sandstone {
                     sagan
                 } else {
                     STONE
                 };
-                if !bedrock && y <= h {
+                if !bedrock && solid {
                     let limit = if shore {
                         h - 8
                     } else if ent {
@@ -1751,8 +1876,15 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                         h - 5
                     };
                     if y < limit && (cave(seed, x, y, z) || ravine(seed, x, y, z, h)) {
-                        // Lave au fond, nappe d'eau la ou le terrain est noye, air ailleurs.
-                        b = if y < 12 {
+                        // Lave au fond, nappe d'eau la ou le terrain est noye, air ailleurs ; en generation 2, la nappe
+                        // locale.
+                        b = if seed.deep() {
+                            match crate::chikei::aquifer(seed.n, x, y, z, h) {
+                                0 => AIR,
+                                1 => WATER,
+                                _ => LAVA,
+                            }
+                        } else if y < 12 {
                             LAVA
                         } else if y <= table {
                             WATER
@@ -1764,7 +1896,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 c.set(lx, y as usize, lz, b);
             }
             // Terres volcaniques : sources chaudes et flaques de lave dans les creux.
-            if biome == Biome::Volcano && h > SEA + 2 && c.get(lx, h as usize, lz) == BASALT {
+            if biome == Biome::Volcano && h > seed.sea() + 2 && c.get(lx, h as usize, lz) == BASALT {
                 let pool = noise2(x as f64 * 0.11, z as f64 * 0.11, seed.wrapping_add(32));
                 if pool > 0.5 && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dz)| column(seed, x + dx, z + dz).0 >= h) {
                     c.set(lx, h as usize, lz, if pool > 0.78 { LAVA } else { WATER });
@@ -1933,7 +2065,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 }
                 let (lx, lz) = (lx as usize, lz as usize);
                 // Trop pres de la surface, ou sous la mer : la galerie s'interrompt.
-                if g.from[1] + 8 > hs[lz][lx] || hs[lz][lx] <= SEA + 1 {
+                if g.from[1] + 8 > hs[lz][lx] || hs[lz][lx] <= seed.sea() + 1 {
                     continue;
                 }
                 let r = hash(x, g.from[1], z, seed.wrapping_add(94));
@@ -1977,7 +2109,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     // Taniere : salle de pierre moussue, une stele maudite au centre, deux coffres.
     let den = hash(cx, 5, cz, seed.wrapping_add(91));
     let dy0 = 16 + (den >> 8) as i32 % 84;
-    if den % 14 == 0 && hs[7][7] > SEA + 2 && (4..11).all(|i| hs[i][7] > dy0 + 11 && hs[7][i] > dy0 + 11) {
+    if den % 14 == 0 && hs[7][7] > seed.sea() + 2 && (4..11).all(|i| hs[i][7] > dy0 + 11 && hs[7][i] > dy0 + 11) {
         for lz in 4..11usize {
             for lx in 4..11usize {
                 for dy in 0..5usize {
@@ -2040,7 +2172,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             let radius = rng.range(2, 4);
             let (ph, biome) = column(seed, px, pz);
             // L'origine est la case au-dessus du fond : il y faut de l'eau (pas la glace des pays de neige).
-            if ph >= SEA || (biome == Biome::Snow && ph + 1 == SEA) {
+            if ph >= seed.sea() || (biome == Biome::Snow && ph + 1 == seed.sea()) {
                 continue;
             }
             for dz in -radius..=radius {
@@ -2052,7 +2184,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     let (lx, lz) = (lx as usize, lz as usize);
                     // Seul un fond noye change, et rien au-dessus de lui ; le gravier des eaux profondes reste tel quel
                     // (et le sable qu'il couvre aussi).
-                    if hs[lz][lx] >= SEA || !matches!(c.get(lx, hs[lz][lx] as usize, lz), SAND | DIRT | NENDO) {
+                    if hs[lz][lx] >= seed.sea() || !matches!(c.get(lx, hs[lz][lx] as usize, lz), SAND | DIRT | NENDO) {
                         continue;
                     }
                     for y in ph..=(ph + 2).min(hs[lz][lx]) {
@@ -2164,10 +2296,10 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
         for lx in 0..16usize {
             let (x, z) = (x0 + lx as i32, z0 + lz as i32);
             let (h, biome) = (hs[lz][lx], biomes[lz][lx]);
-            let r = hash(x, 3, z, seed);
+            let r = hash(x, 3, z, seed.n);
             // Lotus poses sur l'eau calme des marais.
-            if biome == Biome::Swamp && h < SEA && r % 6 == 0 && c.get(lx, SEA as usize, lz) == WATER {
-                c.set(lx, SEA as usize + 1, lz, LOTUS);
+            if biome == Biome::Swamp && h < seed.sea() && r % 6 == 0 && c.get(lx, seed.sea() as usize, lz) == WATER {
+                c.set(lx, seed.sea() as usize + 1, lz, LOTUS);
             }
             // Les recifs de corail sango des mers chaudes (les recifs de l'ocean tiede de Minecraft) : par taches, des
             // massifs d'un a trois blocs de corail d'une couleur, coiffes d'un corail ou d'un eventail, des eventails
@@ -2175,7 +2307,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             if let Some(color) = reef(seed, x, z, h, biome).filter(|_| opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER) {
                 let tall = 1 + ((r >> 5) % 3) as usize;
                 let base = h as usize + 1;
-                let top = (base + tall).min(SEA as usize - 1);
+                let top = (base + tall).min(seed.sea() as usize - 1);
                 for y in base..top {
                     c.set(lx, y, lz, crate::sango::block(crate::sango::Form::Block, color, false));
                     for (k, d) in crate::signal::DIRS4.iter().enumerate() {
@@ -2187,27 +2319,27 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                         }
                     }
                 }
-                if top < SEA as usize && (r >> 11) % 5 < 3 && c.get(lx, top, lz) == WATER {
+                if top < seed.sea() as usize && (r >> 11) % 5 < 3 && c.get(lx, top, lz) == WATER {
                     let form = if (r >> 14) % 2 == 0 { crate::sango::Form::Plant } else { crate::sango::Form::Fan };
                     let (b, m) = crate::sango::place(crate::sango::Coral { form, color: ((r >> 16) % 5) as u8, dead: false, wall: None, wet: true });
                     set_m(&mut c, lx, top, lz, b, m);
-                } else if top < SEA as usize && (r >> 19) % 4 == 0 && c.get(lx, top, lz) == WATER {
+                } else if top < seed.sea() as usize && (r >> 19) % 4 == 0 && c.get(lx, top, lz) == WATER {
                     // Des umi-hotaru sur le massif (sea_pickle) : une a quatre.
                     let (b, m) = crate::umihotaru::place(1 + ((r >> 21) % 4) as u8, true);
                     set_m(&mut c, lx, top, lz, b, m);
                 }
-            } else if h + 2 < SEA && r % 5 == 2 && !matches!(biome, Biome::Snow | Biome::Swamp) && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+            } else if h + 2 < seed.sea() && r % 5 == 2 && !matches!(biome, Biome::Snow | Biome::Swamp) && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
                 let tall = 1 + ((r >> 9) % 10) as usize;
                 let base = h as usize + 1;
-                let top = (base + tall - 1).min(SEA as usize - 1);
+                let top = (base + tall - 1).min(seed.sea() as usize - 1);
                 for y in base..=top {
                     let age = if y == top { 20 + ((r >> 4) % 4) as u8 } else { ((r >> (y % 8)) % 25) as u8 };
                     set_m(&mut c, lx, y, lz, WATER, KELP + age);
                 }
-            } else if h + 1 < SEA && (r >> 13) % 3 == 0 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+            } else if h + 1 < seed.sea() && (r >> 13) % 3 == 0 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
                 // L'amamo tapisse les fonds : grand trois fois sur dix, s'il a deux sources d'eau.
                 let y = h as usize + 1;
-                if (r >> 17) % 10 < 3 && h + 2 < SEA && c.get(lx, y + 1, lz) == WATER {
+                if (r >> 17) % 10 < 3 && h + 2 < seed.sea() && c.get(lx, y + 1, lz) == WATER {
                     set_m(&mut c, lx, y, lz, WATER, AMAMO_LOW);
                     set_m(&mut c, lx, y + 1, lz, WATER, AMAMO_HIGH);
                 } else {
@@ -2215,19 +2347,19 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 }
             }
             // Satokibi sur les rives, au ras de l'eau : deux a quatre de haut, plus souvent deux.
-            if h == SEA && r % 7 == 0 && matches!(c.get(lx, SEA as usize, lz), GRASS | SAND | DIRT) && c.get(lx, SEA as usize + 1, lz) == AIR {
+            if h == seed.sea() && r % 7 == 0 && matches!(c.get(lx, seed.sea() as usize, lz), GRASS | SAND | DIRT) && c.get(lx, seed.sea() as usize + 1, lz) == AIR {
                 let wet = [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
                     let (nx, nz) = (lx as i32 + dx, lz as i32 + dz);
-                    (0..16).contains(&nx) && (0..16).contains(&nz) && c.get(nx as usize, SEA as usize, nz as usize) == WATER
+                    (0..16).contains(&nx) && (0..16).contains(&nz) && c.get(nx as usize, seed.sea() as usize, nz as usize) == WATER
                 });
                 if wet {
                     let tall = 2 + ((r >> 10) % 3).min((r >> 13) % 3) as usize;
                     for k in 1..=tall {
-                        c.set(lx, SEA as usize + k, lz, SATOKIBI);
+                        c.set(lx, seed.sea() as usize + k, lz, SATOKIBI);
                     }
                 }
             }
-            if h <= SEA || h as usize + 10 >= H {
+            if h <= seed.sea() || h as usize + 10 >= H {
                 continue;
             }
             let hu = h as usize;
@@ -2369,12 +2501,12 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             // Ses lianes tsuta, la ou il n'y a que de l'air (ni le sol, ni l'eau).
             let air = |q: [i32; 3]| {
                 let y = h + 1 + q[1];
-                y > SEA && y > grounds.at(x + q[0], z + q[2])
+                y > seed.sea() && y > grounds.at(x + q[0], z + q[2])
             };
             // Les saru-no-koshikake des kaede de l'erabliere, a leur propre hasard (sans deranger celui de l'arbre).
             if std::ptr::eq(wood, &KAEDE_WOOD) {
                 let logs: Vec<[i32; 3]> = tree.logs.iter().map(|l| l.0).collect();
-                for (q, m) in crate::saru::shelves(kind, &logs, &mut Rng::new(hash(x, 41, z, seed) as u64), &air) {
+                for (q, m) in crate::saru::shelves(kind, &logs, &mut Rng::new(hash(x, 41, z, seed.n) as u64), &air) {
                     if let Some((ux, uy, uz)) = spot(q) {
                         if c.get(ux, uy, uz) == AIR {
                             set_m(&mut c, ux, uy, uz, SARU, m);
@@ -2403,7 +2535,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 let ground = |q: [i32; 3]| h + 1 + q[1] == grounds.at(x + q[0], z + q[2]);
                 let open = |q: [i32; 3]| {
                     let y = h + 1 + q[1];
-                    y > SEA && y > grounds.at(x + q[0], z + q[2])
+                    y > seed.sea() && y > grounds.at(x + q[0], z + q[2])
                 };
                 for q in tr::podzol(&tree, &mut rng, &ground, &open) {
                     if let Some((ux, uy, uz)) = spot(q) {
@@ -2462,7 +2594,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                         (STONE, 0)
                     } else if y <= g {
                         (if y == g { GRASS } else { DIRT }, 0)
-                    } else if y <= SEA {
+                    } else if y <= seed.sea() {
                         (WATER, 0)
                     } else {
                         (AIR, 0)
@@ -2564,9 +2696,47 @@ fn freeze_top(c: &mut Chunk, biomes: &[[Biome; 16]; 16], hs: &[[i32; 16]; 16]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// E1 : la generation 2 pose la mer a 127, la roche-mere au fond, son sol au sommet de la densite, avec des
+    /// surplombs ; la generation 1 garde sa mer.
+    #[test]
+    fn the_second_generation_rises_from_density() {
+        let seed = Seed::current(7);
+        assert_eq!((seed.sea(), Seed::v1(7).sea()), (127, 120));
+        let t = std::time::Instant::now();
+        let (mut sea, mut ground, mut cols, mut overhang) = (0, 0, 0, 0);
+        // Un massif et une mer, cherches dans les environs.
+        let spots: Vec<(i32, i32, i32)> = (-40..40).flat_map(|i| (-40..40).map(move |j| (i * 64, j * 64))).map(|(x, z)| (x, z, column(seed, x, z).0)).collect();
+        let high = spots.iter().max_by_key(|s| s.2).unwrap();
+        let low = spots.iter().min_by_key(|s| s.2).unwrap();
+        assert!(high.2 > 200 && low.2 < 110, "massif {high:?}, fosse {low:?}");
+        for (cx, cz) in (-2..2).flat_map(|i| (-2..2).map(move |j| (i, j))).flat_map(|(i, j)| [(high.0 / 16 + i, high.1 / 16 + j), (low.0 / 16 + i, low.1 / 16 + j)]) {
+            {
+                let c = generate(SURFACE, seed, cx, cz);
+                for lz in 0..16 {
+                    for lx in 0..16 {
+                        let (x, z) = (cx * 16 + lx as i32, cz * 16 + lz as i32);
+                        let (h, _) = column(seed, x, z);
+                        cols += 1;
+                        assert_eq!(c.get(lx, 0, lz), BEDROCK);
+                        ground += (c.get(lx, h as usize, lz) != AIR) as i32;
+                        if h < 127 {
+                            sea += (c.get(lx, 127, lz) == WATER || c.get(lx, 127, lz) == ICE) as i32;
+                            assert!(!matches!(c.get(lx, 128, lz), WATER | ICE), "eau au-dessus de la mer en {x}, {z}");
+                        }
+                        let d = crate::chikei::column_density(seed.n, x, z);
+                        overhang += (h - 20..h).any(|y| d[y as usize] <= 0.0 && d[y as usize + 1] > 0.0) as i32;
+                    }
+                }
+            }
+        }
+        println!("generation 2 : {:.1} ms par chunk, {sea} colonnes de mer, {overhang} surplombs sur {cols}", t.elapsed().as_secs_f64() * 1000.0 / 32.0);
+        assert!(ground * 10 >= cols * 9, "sol {ground} sur {cols}");
+        assert!(sea > cols / 4 && overhang > 0, "mer {sea}, surplombs {overhang}");
+    }
     use std::collections::HashSet;
 
-    const SEED: u32 = 20251;
+    const SEED: Seed = Seed::v1(20251);
 
     fn count(c: &Chunk, b: B) -> usize {
         c.b.iter().filter(|x| **x == b).count()
@@ -2582,7 +2752,7 @@ mod tests {
                 assert_eq!(a.get(x, 0, z), BEDROCK, "pas de trou dans la roche-mere");
             }
         }
-        assert_ne!(surface(SEED + 1, 3, -5).b, a.b);
+        assert_ne!(surface(Seed::v1(SEED.n + 1), 3, -5).b, a.b);
     }
 
     #[test]
@@ -2590,9 +2760,9 @@ mod tests {
         // A 30 millions de blocs, un flottant simple avance par pas de 2 blocs : le bruit lu en simple
         // precision donnerait la meme valeur a deux colonnes voisines. Lu en double, chaque colonne a la sienne.
         let far = crate::WORLD_BORDER as i32 - 1000;
-        let fine: Vec<f32> = (0..64).map(|i| fbm2((far + i) as f64 * 0.016, 0.5, SEED, 4)).collect();
+        let fine: Vec<f32> = (0..64).map(|i| fbm2((far + i) as f64 * 0.016, 0.5, SEED.n, 4)).collect();
         assert!(fine.windows(2).all(|w| w[0] != w[1]), "le relief ne se fige pas en marches");
-        let coarse: Vec<f32> = (0..64).map(|i| fbm2(((far + i) as f32 * 0.016) as f64, 0.5, SEED, 4)).collect();
+        let coarse: Vec<f32> = (0..64).map(|i| fbm2(((far + i) as f32 * 0.016) as f64, 0.5, SEED.n, 4)).collect();
         assert!(coarse.windows(2).filter(|w| w[0] == w[1]).count() > 10, "c'est bien ce que la simple precision aurait donne");
         // Le terrain y est aussi doux qu'ailleurs, et les chunks s'y engendrent normalement.
         for i in 0..200 {
@@ -3057,7 +3227,7 @@ mod tests {
             for cz in -4..=4 {
                 for cx in -4..=4 {
                     let one = std::time::Instant::now();
-                    std::hint::black_box(generate(dim, 7, cx, cz));
+                    std::hint::black_box(generate(dim, Seed::v1(7), cx, cz));
                     worst = worst.max(one.elapsed());
                 }
             }
@@ -3416,7 +3586,7 @@ mod tests {
         use std::collections::BTreeMap;
         let mut by: BTreeMap<&str, (u32, u32, u32)> = BTreeMap::new();
         for k in 0..6000 {
-            let (cx, cz) = ((hash(k, 1, 0, 99) % 600) as i32 - 300, (hash(k, 2, 0, 99) % 600) as i32 - 300);
+            let (cx, cz) = ((hash(k, 1, 0, 99u32) % 600) as i32 - 300, (hash(k, 2, 0, 99u32) % 600) as i32 - 300);
             let (h, biome) = column(SEED, cx * 16 + 8, cz * 16 + 8);
             let Some(w) = wood(SEED, cx * 16 + 8, cz * 16 + 8, biome) else { continue };
             let e = by.entry(w.name).or_default();
@@ -3508,7 +3678,7 @@ mod tests {
 
     #[test]
     fn oceans_grow_kombu() {
-        let seed = 7;
+        let seed = Seed::v1(7);
         let mut found = 0;
         'search: for r in 0..60 {
             for (cx, cz) in [(r, 0), (0, r), (-r, 0), (0, -r), (r, r), (-r, -r)] {
@@ -3528,7 +3698,7 @@ mod tests {
     /// chacun sur son appui.
     #[test]
     fn warm_seas_grow_sango_reefs() {
-        let seed = 7;
+        let seed = Seed::v1(7);
         let (mut blocks, mut wet) = (0, 0);
         'search: for cz in -40..40 {
             for cx in -40..40 {
@@ -3558,7 +3728,7 @@ mod tests {
     /// des mers ; un disque a cheval sur deux chunks se retrouve des deux cotes.
     #[test]
     fn clay_disks_lie_under_shallow_water() {
-        let seed = 7;
+        let seed = Seed::v1(7);
         let (mut clay, mut chunks, mut split) = (0usize, 0usize, 0usize);
         for cz in -14..14 {
             for cx in -14..14 {

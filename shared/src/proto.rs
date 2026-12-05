@@ -513,7 +513,8 @@ pub enum ClientMsg {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ServerMsg {
-    Welcome { id: u32, seed: u32, spawn: [f64; 3], time: f64, dim: u8 },
+    /// `gen` : la version de generation du monde (voir `gen::Seed`).
+    Welcome { id: u32, seed: u32, spawn: [f64; 3], time: f64, dim: u8, gen: u8 },
     Refused { reason: String },
     /// Defi lance a un joueur qui presente un compte : il doit le signer avec sa cle de session.
     Challenge { nonce: [u8; 32] },

@@ -845,7 +845,7 @@ mod tests {
     use shared::blocks::*;
     use shared::structures::{self as st, Kind};
 
-    const SEED: u32 = 20251;
+    const SEED: shared::gen::Seed = shared::gen::Seed::current(20251);
 
     fn find(kind: Kind) -> st::Site {
         (0..60)
@@ -856,7 +856,7 @@ mod tests {
 
     /// Serveur dont les chunks autour du site sont charges.
     fn around(s: &st::Site) -> Server {
-        let mut srv = Server::new(SEED, None);
+        let mut srv = Server::new(SEED.n, None);
         for cz in (s.z - 40).div_euclid(16)..=(s.z + 40).div_euclid(16) {
             for cx in (s.x - 40).div_euclid(16)..=(s.x + 40).div_euclid(16) {
                 srv.world.ensure((cx, cz));
@@ -901,7 +901,7 @@ mod tests {
     /// son poste, monte de niveau ; poste casse, le novice qui n'a jamais commerce perd son metier.
     #[test]
     fn a_villager_takes_a_job_trades_and_levels_up() {
-        let mut srv = Server::new(SEED, None);
+        let mut srv = Server::new(SEED.n, None);
         srv.spawning = false;
         for dz in -2..=2 {
             for dx in -2..=2 {
@@ -1026,7 +1026,7 @@ mod tests {
     /// Un monde enregistre garde le metier, le niveau et les offres ; le villageois d'un monde VX71 garde son metier.
     #[test]
     fn villagers_keep_their_trade_across_saves() {
-        let mut srv = Server::new(SEED, None);
+        let mut srv = Server::new(SEED.n, None);
         srv.world.ensure((0, 0));
         let v = srv.next_drop;
         srv.spawn_mob(mk::VILLAGER, Vec3::new(4.5, 200.0, 4.5), 0.0, 20.0);
@@ -1055,7 +1055,7 @@ mod tests {
     /// couche dans son futon releve le villageois.
     #[test]
     fn villagers_meet_at_the_bell_and_sleep_in_their_futon() {
-        let mut srv = Server::new(SEED, None);
+        let mut srv = Server::new(SEED.n, None);
         srv.spawning = false;
         for dz in -2..=2 {
             for dx in -2..=2 {
@@ -1155,7 +1155,7 @@ mod tests {
     /// villageois qui se croisent se repetent le ragot.
     #[test]
     fn villagers_remember_and_spread_the_word() {
-        let mut srv = Server::new(SEED, None);
+        let mut srv = Server::new(SEED.n, None);
         srv.spawning = false;
         for dz in -1..=1 {
             for dx in -1..=1 {

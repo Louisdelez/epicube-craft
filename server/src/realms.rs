@@ -22,7 +22,7 @@ impl Server {
     /// pieds, jetee au-dessus d'un lac de lave.
     pub(crate) fn demo_toride(&mut self) {
         let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
-        let mut f = shared::toride::plan(self.world.seed, [o[0].div_euclid(16), o[2].div_euclid(16)]);
+        let mut f = shared::toride::plan(self.world.graine(), [o[0].div_euclid(16), o[2].div_euclid(16)]);
         let s = f.pieces[0].bb;
         // Le carrefour seize blocs sous le joueur, qui la domine depuis une petite plate-forme.
         f.shift([o[0] - (s.x0 + 9), o[1] - 21 - s.y0, o[2] - (s.z0 + 9) + 12]);
@@ -70,7 +70,7 @@ impl Server {
                         }
                     }
                 }
-                shared::onigashima::paint(&mut sc.c, &b, self.world.seed, cx, cz);
+                shared::onigashima::paint(&mut sc.c, &b, shared::gen::Seed::new(self.world.seed, self.world.gen), cx, cz);
             }
         }
         for dz in -1..=1 {
@@ -450,7 +450,7 @@ mod tests {
         // Takamagahara : dix cristaux reiseki gardent les aiguilles (le combat est dans mobs::ryujin).
         srv.clients.get_mut(&1).unwrap().hp = 20.0;
         srv.travel(1, 2);
-        for p in &gen::zenith_crystals(srv.world.seed) {
+        for p in &gen::zenith_crystals(srv.world.graine()) {
             srv.world.ensure((p[0] >> 4, p[2] >> 4));
         }
         srv.spawn_cycle();
@@ -492,7 +492,7 @@ mod tests {
             let cl = srv.clients.get_mut(&1).unwrap();
             (cl.dead, cl.hp) = (false, 20.0);
         }
-        let gate = shared::ryujin::gateways(srv.world.seed)[0];
+        let gate = shared::ryujin::gateways(srv.world.graine())[0];
         assert_eq!(srv.world.get(gate).map(|x| x.0), Some(GATEWAY));
         srv.clients.get_mut(&1).unwrap().pos = [gate[0] as f64 + 0.5, gate[1] as f64, gate[2] as f64 + 0.5];
         srv.use_item(1, Some((gate, gate)));

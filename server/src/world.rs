@@ -12,6 +12,8 @@ use std::path::PathBuf;
 
 /// Fichier qui signale un monde deja au format de 384 blocs de haut.
 const FORMAT_MARK: &str = "format384";
+/// Le fichier qui garde la version de generation du monde (absent : un monde d'avant, de la premiere).
+const GEN_MARK: &str = "generation";
 
 pub struct SChunk {
     pub c: Chunk,
@@ -458,6 +460,8 @@ pub struct Pending {
 
 pub struct World {
     pub seed: u32,
+    /// La version de generation du monde (`shared::gen::GEN` pour un monde neuf).
+    pub gen: u8,
     pub time: f64,
     /// Dossier de sauvegarde ; None = monde en memoire seulement.
     pub dir: Option<PathBuf>,
@@ -568,6 +572,7 @@ impl World {
     pub fn open(seed: u32, dir: Option<PathBuf>, dim: u8) -> World {
         let mut w = World {
             seed,
+            gen: shared::gen::GEN,
             time: 0.05,
             dir,
             chunks: HashMap::new(),
@@ -657,8 +662,21 @@ impl World {
             if dim == 0 && w.dir.is_some() {
                 let _ = disque::ecrire(&d.join(FORMAT_MARK), b"384");
             }
+            // La version de generation : celle qu'il a gardee ; un monde d'avant est de la premiere ; un neuf, de
+            // la derniere.
+            let known = std::fs::read_to_string(d.join(GEN_MARK)).ok().and_then(|t| t.trim().parse::<u8>().ok());
+            let old = d.join(Self::meta_name(0)).exists();
+            w.gen = known.unwrap_or(if old { 1 } else { shared::gen::GEN });
+            if known.is_none() && w.dir.is_some() {
+                let _ = disque::ecrire(&d.join(GEN_MARK), w.gen.to_string().as_bytes());
+            }
         }
         w
+    }
+
+    /// La graine de la generation, avec sa version.
+    pub fn graine(&self) -> shared::gen::Seed {
+        shared::gen::Seed::new(self.seed, self.gen)
     }
 
     fn meta_name(dim: u8) -> String {
@@ -707,7 +725,7 @@ impl World {
         if missing.len() < 2 {
             return;
         }
-        let (dim, seed) = (self.dim, self.seed);
+        let (dim, seed) = (self.dim, self.graine());
         let made: Vec<((i32, i32), Chunk)> = std::thread::scope(|s| {
             let jobs: Vec<_> = missing.iter().map(|&k| s.spawn(move || (k, gen::generate(dim, seed, k.0, k.1)))).collect();
             jobs.into_iter().filter_map(|j| j.join().ok()).collect()
@@ -727,7 +745,7 @@ impl World {
             }
             // Le chunk a pu etre genere d'avance, en parallele, par `pregenerate`.
             let ahead = self.pregen.remove(&key);
-            let mut c = saved.or(ahead).unwrap_or_else(|| gen::generate(self.dim, self.seed, key.0, key.1));
+            let mut c = saved.or(ahead).unwrap_or_else(|| gen::generate(self.dim, self.graine(), key.0, key.1));
             // Les portes d'une ancienne sauvegarde prennent leurs deux moities.
             if !fresh {
                 c.mend_doors();
@@ -735,7 +753,7 @@ impl World {
             }
             // On recense les blocs de circuit, et sur un chunk neuf on garnit ce que la generation a pose :
             // coffres (leur metadonnee dit quel butin), distributeurs des pieges, maisons a peupler.
-            let (seed, dim) = (self.seed, self.dim);
+            let (seed, dim) = (self.graine(), self.dim);
             let mut settled = false;
             let mut pois = Vec::new();
             for (i, &b) in c.b.iter().enumerate() {
@@ -781,7 +799,7 @@ impl World {
                     // Un nid de la generation abrite deux ou trois mitsubachi.
                     blocks::BEE_NEST => {
                         self.hives.entry(p).or_insert_with(|| {
-                            let n = 2 + (shared::util::hash(p[0], p[1], p[2], seed) % 2) as usize;
+                            let n = 2 + (shared::util::hash(p[0], p[1], p[2], seed.n) % 2) as usize;
                             (0..n).map(|k| crate::mobs::abeilles::Occupant { nectar: false, ticks: 300 * k as u32, min: 600, hp: shared::mobs::max_hp(shared::mobs::BEE) }).collect()
                         });
                     }
@@ -1037,6 +1055,23 @@ mod tests {
         w.ensure((0, 0));
         assert_eq!(fs::read(d.join("c_0_0.bin.illisible")).unwrap(), b"abime", "le chunk abime doit etre garde");
         assert_eq!(fs::read(d.join("monde.bin.illisible")).unwrap(), b"abime");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// E1 : un monde neuf est de la generation 2 et la garde ; un monde d'avant (sans fichier de generation) reste de
+    /// la premiere.
+    #[test]
+    fn each_world_keeps_its_generation() {
+        let d = std::env::temp_dir().join(format!("epicube-monde-generation-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let mut w = World::open(55, Some(d.clone()), 0);
+        assert_eq!((w.gen, w.graine().sea()), (shared::gen::GEN, 127));
+        w.save(Vec::new());
+        assert_eq!(World::open(55, Some(d.clone()), 0).gen, shared::gen::GEN);
+        fs::remove_file(d.join(GEN_MARK)).unwrap();
+        let w = World::open(55, Some(d.clone()), 0);
+        assert_eq!((w.gen, w.graine().sea()), (1, 120));
+        assert_eq!(fs::read_to_string(d.join(GEN_MARK)).unwrap(), "1");
         let _ = fs::remove_dir_all(&d);
     }
 

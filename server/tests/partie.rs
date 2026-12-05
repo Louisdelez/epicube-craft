@@ -80,11 +80,18 @@ fn miner_ranger_poser_sauvegarder() {
     let (mut bot, spawn) = Bot::connect(srv.port, "Testeur");
 
     let under = [spawn[0].floor() as i32, spawn[1].floor() as i32 - 1, spawn[2].floor() as i32];
-    let side = [under[0] + 1, under[1], under[2]];
     bot.wait_chunk((under[0] >> 4, under[2] >> 4));
-    bot.wait_chunk((side[0] >> 4, side[2] >> 4));
     let original = bot.block(under);
     assert_ne!(original, 0, "le joueur apparait sur un bloc");
+    // Le second trou : un voisin du meme bloc (le relief peut mettre de la pierre ou un vide a cote).
+    let side = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
+        .iter()
+        .map(|d| [under[0] + d[0], under[1], under[2] + d[1]])
+        .find(|p| {
+            bot.wait_chunk((p[0] >> 4, p[2] >> 4));
+            bot.block(*p) == original
+        })
+        .expect("un voisin du meme bloc");
 
     // Trop tot : le serveur refuse un minage plus rapide que la durete du bloc.
     bot.send(ClientMsg::Dig { pos: under });

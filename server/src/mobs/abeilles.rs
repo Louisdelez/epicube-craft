@@ -478,14 +478,14 @@ mod tests {
     #[test]
     fn generated_nests_hold_bees() {
         let mut srv = Server::new(7, None);
-        let seed = srv.world.seed;
+        let seed = srv.world.graine();
         // Les chunks des bois de sakura, de proche en proche autour de l'origine (la graine peut ouvrir sur un
         // desert) ; chez eux, les arbres que le generateur dote d'un nid (un sakura sur vingt) : le premier dont le
         // nid tient dans le chunk de son tronc.
         let rings = |far: i32| (0..far).flat_map(|r| (-r..=r).flat_map(move |i| [(i, -r), (i, r), (-r, i), (r, i)]));
         let grove = |x: i32, z: i32| {
             let (h, biome) = shared::gen::column(seed, x, z);
-            h > shared::chunk::SEA + 1 && shared::gen::wood(seed, x, z, biome).is_some_and(|w| w.name == shared::gen::SAKURA_GROVE.name)
+            h > seed.sea() + 1 && shared::gen::wood(seed, x, z, biome).is_some_and(|w| w.name == shared::gen::SAKURA_GROVE.name)
         };
         let nested = rings(400)
             .filter(|&(cx, cz)| grove(cx * 16 + 8, cz * 16 + 8))

@@ -286,7 +286,7 @@ mod tests {
     use std::sync::mpsc;
 
     /// Une colonne ou il neige a la hauteur `y`.
-    fn snowy(seed: u32, y: i32) -> (i32, i32) {
+    fn snowy(seed: shared::gen::Seed, y: i32) -> (i32, i32) {
         for r in 0..400 {
             for (x, z) in [(r * 16, 0), (0, r * 16), (-r * 16, 0), (0, -r * 16), (r * 16, r * 16), (-r * 16, r * 16)] {
                 let (x, z) = (x + 8, z + 8);
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn snow_falls_piles_up_and_melts() {
-        let (x, z) = snowy(Server::new(7, None).world.seed, 301);
+        let (x, z) = snowy(Server::new(7, None).world.graine(), 301);
         let (mut srv, c) = lab_at(x, z);
         assert_eq!(srv.sky_kind(x, 301, z), crate::meteo::Precip::Snow);
         // Sans averse, rien ne tombe.

@@ -28,9 +28,9 @@ impl Spike {
 }
 
 /// Une permutation de 0..n tiree de la graine (Util.shuffle).
-fn shuffled(seed: u32, salt: u32, n: usize) -> Vec<i32> {
+fn shuffled(seed: crate::gen::Seed, salt: u32, n: usize) -> Vec<i32> {
     let mut v: Vec<i32> = (0..n as i32).collect();
-    let mut rng = Rng::new(((seed as u64) << 16) ^ salt as u64 ^ 0x5EED_0E1D);
+    let mut rng = Rng::new(((seed.n as u64) << 16) ^ salt as u64 ^ 0x5EED_0E1D);
     for k in (1..n).rev() {
         v.swap(k, rng.range(0, k as i32 + 1) as usize);
     }
@@ -38,7 +38,7 @@ fn shuffled(seed: u32, salt: u32, n: usize) -> Vec<i32> {
 }
 
 /// Les dix aiguilles (SpikeFeature.getSpikesForLevel).
-pub fn spikes(seed: u32) -> Vec<Spike> {
+pub fn spikes(seed: crate::gen::Seed) -> Vec<Spike> {
     let ks = shuffled(seed, 1, 10);
     (0..10)
         .map(|i| {
@@ -50,12 +50,12 @@ pub fn spikes(seed: u32) -> Vec<Spike> {
 }
 
 /// Ou se posent les cristaux des aiguilles.
-pub fn crystal_spots(seed: u32) -> Vec<[i32; 3]> {
+pub fn crystal_spots(seed: crate::gen::Seed) -> Vec<[i32; 3]> {
     spikes(seed).iter().map(Spike::crystal).collect()
 }
 
 /// Les vingt portes celestes, dans l'ordre ou elles s'ouvrent (EndDragonFight.gateways).
-pub fn gateways(seed: u32) -> Vec<[i32; 3]> {
+pub fn gateways(seed: crate::gen::Seed) -> Vec<[i32; 3]> {
     shuffled(seed, 2, 20)
         .into_iter()
         .map(|i| {
@@ -67,7 +67,7 @@ pub fn gateways(seed: u32) -> Vec<[i32; 3]> {
 
 /// Pose dans ce chunk les aiguilles qui y passent : elles descendent jusqu'au fond du monde, comme celles de
 /// Minecraft.
-pub fn paint_spikes(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+pub fn paint_spikes(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) {
     let (x0, z0) = (cx * 16, cz * 16);
     for s in spikes(seed) {
         if s.x + s.r + 2 < x0 || s.x - s.r - 2 > x0 + 15 || s.z + s.r + 2 < z0 || s.z - s.r - 2 > z0 + 15 {
@@ -186,7 +186,7 @@ mod tests {
     /// D13b : dix aiguilles de hauteurs 76 a 103, deux en cage, a 42 blocs du centre ; vingt portes a 96.
     #[test]
     fn the_arena_has_ten_spikes_and_twenty_gates() {
-        let s = spikes(7);
+        let s = spikes(crate::gen::Seed::v1(7));
         assert_eq!(s.len(), 10);
         let mut hs: Vec<i32> = s.iter().map(|s| s.h).collect();
         hs.sort();
@@ -197,8 +197,8 @@ mod tests {
             assert!((40.0..43.0).contains(&d), "{d}");
             assert_eq!(p.r, 2 + (p.h - 76) / 3 / 3);
         }
-        assert_ne!(spikes(7), spikes(8));
-        let g = gateways(7);
+        assert_ne!(spikes(crate::gen::Seed::v1(7)), spikes(crate::gen::Seed::v1(8)));
+        let g = gateways(crate::gen::Seed::v1(7));
         assert_eq!(g.len(), 20);
         let mut set = std::collections::HashSet::new();
         for p in &g {
