@@ -636,23 +636,25 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Éclats de bloc cassé | retour visuel | `lib.rs:289-295,1509-1520` | `identique` | — |
-| Éclats pendant le minage (frapper un bloc) | retour visuel | — | `absent` | — |
+| Éclats pendant le minage (frapper un bloc) | retour visuel | un éclat de la face frappée par tick `tsubu::crack` | `identique` | — |
 | Coup critique | combat | étincelles `lib.rs:1350-1357` | `identique` | — |
-| Coup enchanté, balayage, indicateur de dégâts | combat | son seulement pour le balayage `lib.rs:1358-1359` | `absent` | Trait de sabre (zan) en croissant |
-| Fumée et flamme des torches | lumière vivante | — | `absent` | Petite flamme qui danse dans la lanterne |
-| Poussière de redstone (fil alimenté) | lire un circuit | — | `absent` | Lucioles de ki sur la poudre de reiseki |
-| Éclaboussures, bulles, gouttes de pluie | eau | — | `absent` | — |
-| Gouttes (eau, lave) sous les plafonds | indices de grotte | — | `absent` | — |
-| Bulles de lave | danger | — | `absent` | — |
-| Explosion (nuage et éclair) | spectacle | — (son seulement) | `absent` | Hanabi qui s'épanouit |
-| Cœurs (élevage, apprivoisement) | retour d'action | message texte `mobs.rs:919` | `différent` | Petits cœurs manga |
-| Villageois content / fâché, poudre d'os (étoiles vertes) | retour d'action | — | `absent` | Étoiles kira-kira |
-| Notes du bloc musical | musique | — | `absent` | Notes de taiko |
-| Portail | magie | — | `absent` | Pétales qui tourbillonnent dans le voile de torii |
-| Enchantement (glyphes vers la table) | magie | — | `absent` | Kanji flottants vers l'autel |
-| Manger (morceaux d'objet) | retour d'action | — | `absent` | Grains de riz |
-| Fumée de feu de camp, cendres et âmes (Nether) | ambiance | — | `absent` | Cendres et feux follets à Yomi |
-| Effets de potion (tourbillons colorés) | état | — | `absent` | — |
+| Coup enchanté, balayage, indicateur de dégâts | combat | croissant du balayage, cœurs sombres sur la créature frappée `tsubu::sweep`, `tsubu::damage` | `différent` : pas d'étincelles bleues du coup enchanté | Trait de sabre (zan) en croissant |
+| Fumée et flamme des torches | lumière vivante | torches, bonbori (flamme verte), bougies, fourneaux allumés, stèle maudite `tsubu::animate` | `identique` | — |
+| Poussière de redstone (fil alimenté) | lire un circuit | points de ki selon la force, sur le fil et les torches de ki | `identique` | — |
+| Éclaboussures, bulles, gouttes de pluie | eau | bulles (colonnes, plongée), gouttelettes de pluie au sol autour de soi (10 × pluie² par tick à 10 blocs) | `identique` | — |
+| Gouttes (eau, lave) sous les plafonds | indices de grotte | une fois sur dix sous un bloc plein portant de l'eau ou de la lave, et des feuillages sous la pluie | `identique` | — |
+| Bulles de lave | danger | une fois sur cent à la surface, retombe | `identique` | — |
+| Explosion (nuage et éclair) | spectacle | nuage blanc et fumée `tsubu::explosion` | `identique` | Hanabi qui s'épanouit |
+| Cœurs (élevage, apprivoisement) | retour d'action | cœurs des naissances et des kesaran | `identique` | Petits cœurs manga |
+| Villageois content / fâché, poudre d'os (étoiles vertes) | retour d'action | éclats verts et nuages rouges des villageois ; tsubu « content » (/particule) | `différent` : pas d'étoiles à la poudre d'os | Étoiles kira-kira |
+| Notes du bloc musical | musique | notes onpu des chikuonki | `identique` | Notes de taiko |
+| Portail | magie | points violets du voile du torii, fumée du portail céleste | `identique` | Pétales qui tourbillonnent dans le voile de torii |
+| Enchantement (glyphes vers la table) | magie | glyphes des bibliothèques à deux pas vers l'autel (1/16) | `identique` | Kanji flottants vers l'autel |
+| Manger (morceaux d'objet) | retour d'action | miettes devant la bouche | `différent` : couleur unique, pas la texture de l'aliment | Grains de riz |
+| Fumée de feu de camp, cendres et âmes (Nether) | ambiance | colonne de fumée de l'irori allumé et ses braises ; cendres grises et blanches dans l'air de Yomi ; flammes bleues des onibi | `différent` : mêmes cendres dans toutes les contrées de Yomi | Cendres et feux follets à Yomi |
+| Effets de potion (tourbillons colorés) | état | tourbillons autour de soi (1/15 par tick) | `différent` : une seule couleur, pas autour des autres | — |
+| Feuilles qui tombent (26.x), pétales de sakura | saisons | une feuille sur cent tirages sous un feuillage, un pétale sur dix sous les sakura, rouge sous les érables | `identique` | — |
+| Commande `/particle` | cartes, spectacles | `/particule <nom> [x y z] [dx dy dz] [vitesse] [nombre] [force]`, 23 tsubu | `différent` : nos 23 genres, pas les ~110 de Minecraft | — |
 
 ---
 

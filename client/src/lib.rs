@@ -48,6 +48,7 @@ mod settings;
 mod touch;
 mod skin;
 mod skinlib;
+mod tsubu;
 mod ui;
 
 use gfx::{Gfx, Post, Uniforms, Vtx};
@@ -1122,6 +1123,8 @@ pub struct App {
     /// L'humeur des grottes (de 0 a 1) : pleine, un bruit inquietant sonne ; et le pas de son tick (1/20 s).
     cave_mood: f32,
     cave_tick: f32,
+    /// Le pas des tsubu des blocs (1/20 s).
+    anim_t: f32,
     /// Dans une mer ou une riviere (pour la musique sous l'eau).
     sea: bool,
     jump_cd: f32,
@@ -1459,6 +1462,7 @@ impl App {
             music_toast: 2,
             cave_mood: 0.0,
             cave_tick: 0.0,
+            anim_t: 0.0,
             sea: false,
             jump_cd: 0.0,
             vel_end: Vec3::ZERO,
@@ -2256,8 +2260,13 @@ impl App {
                 ServerMsg::MobHurt { id } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
                         m.hurt = 0.3;
-                        audio::play_at("frappe", m.shown + Vec3::Y * 0.6, 0.9);
+                        let at = m.shown + Vec3::Y * 0.6;
+                        audio::play_at("frappe", at, 0.9);
                         sounds::speak(m.kind, m.baby, m.shown, 1);
+                        // Les coeurs sombres des degats, quand c'est nous qui frappons (a portee de bras).
+                        if at.distance(self.pos) < 6.0 {
+                            self.tsubu_with(|r, out| tsubu::damage(at, 4.0, r, out));
+                        }
                     }
                 }
                 ServerMsg::Leash { id, to } => match to {
@@ -2337,6 +2346,7 @@ impl App {
                             }
                         } else if kind == blow::SWEEP {
                             audio::play_tuned("lame", Some(at), 0.8, 0.8, audio::RANGE);
+                            self.tsubu_with(|_, out| tsubu::sweep(at, out));
                         }
                     }
                 }
@@ -2455,6 +2465,9 @@ impl App {
                 ServerMsg::Sound { pos, kind, pitch } => {
                     let at = IVec3::from(self.loc_cell(pos)).as_vec3() + Vec3::splat(0.5);
                     sounds::server(kind, pitch, at);
+                    if kind == shared::proto::sound::EXPLOSION {
+                        self.tsubu_with(|r, out| tsubu::explosion(at, r, out));
+                    }
                     // Le bonsho frappe se balance (voir `shared::bonsho::swing`).
                     if kind == shared::proto::sound::BONSHO {
                         let n = (1..=4).contains(&pitch).then(|| shared::signal::DIRS4[pitch as usize - 1]);
@@ -2521,6 +2534,22 @@ impl App {
                             self.particles.push(Particle { pos: at + Vec3::Y * 1.2 + off * 0.9, vel: Vec3::new(off.x, 0.6, off.z), life: 0.8 + rnd(k, 3) * 0.5, tile, grav });
                         }
                     }
+                }
+                // Des tsubu de /particule : tirees dans l'ecart autour du lieu ; sans nombre, une seule, lancee selon l'ecart.
+                ServerMsg::Particles { kind, pos, delta, speed, count } => {
+                    let (tile, at, d) = (tsubu::BASE + kind as u16, self.loc(pos), Vec3::from(delta));
+                    let (life, grav) = tsubu::defaults(tile);
+                    self.tsubu_with(|r, out| {
+                        let mut gauss = || (r() + r() + r() - 1.5) * 1.15;
+                        if count == 0 {
+                            out.push(tsubu::Puff { pos: at, vel: d * speed * 20.0, life, tile, grav });
+                        }
+                        for _ in 0..count {
+                            let off = Vec3::new(gauss() * d.x, gauss() * d.y, gauss() * d.z);
+                            let vel = Vec3::new(gauss(), gauss(), gauss()) * speed * 20.0;
+                            out.push(tsubu::Puff { pos: at + off, vel, life, tile, grav });
+                        }
+                    });
                 }
                 ServerMsg::Play { name, pos, volume } => match pos {
                     Some(p) => audio::play_at(&name, self.loc(p), volume.clamp(0.0, 2.0)),
@@ -2913,6 +2942,72 @@ impl App {
         for f in fuses {
             let j = Vec3::new(self.spark_rand() as f32 - 0.5, self.spark_rand() as f32 - 0.5, self.spark_rand() as f32 - 0.5);
             self.sparks.push(Spark { pos: f, vel: j * 1.5, age: 0.0, life: 0.35, color: [255, 236, 190], fade: None, twinkle: false, trail: false });
+        }
+    }
+
+    /// Fait naitre des tsubu : `f` recoit un tirage de 0 a 1 et la liste a remplir.
+    fn tsubu_with(&mut self, f: impl FnOnce(&mut dyn FnMut() -> f32, &mut Vec<tsubu::Puff>)) {
+        let mut seed = (self.spark_rand() * 4_294_967_000.0) as u32 | 1;
+        let mut r = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            (seed >> 8) as f32 / (1u32 << 24) as f32
+        };
+        let mut out = Vec::new();
+        f(&mut r, &mut out);
+        self.particles.extend(out.into_iter().map(|p| Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav }));
+    }
+
+    /// Les tsubu des blocs (ClientLevel.animateTick) : vingt fois par seconde, 667 cases au hasard a 16 blocs et 667
+    /// a 32 ; la pluie qui eclabousse le sol autour de soi ; les tourbillons de nos effets.
+    fn animate_blocks(&mut self, dt: f32) {
+        if !self.joined {
+            return;
+        }
+        self.anim_t += dt.min(0.25);
+        while self.anim_t >= 0.05 {
+            self.anim_t -= 0.05;
+            let me = self.pos.floor().as_ivec3();
+            let raining = self.dim == 0 && self.rain > 0.2;
+            // Les colonnes de pluie : sous la pluie, la case au-dessus du plus haut bloc.
+            let mut splash = Vec::new();
+            if raining {
+                let n = (self.rain * self.rain * 10.0) as i32;
+                for _ in 0..n {
+                    let (x, z) = (me.x + (self.spark_rand() * 21.0) as i32 - 10, me.z + (self.spark_rand() * 21.0) as i32 - 10);
+                    let (top, kind) = self.sky_col(x, z);
+                    if kind == 1 && (top - self.pos.y).abs() < 16.0 {
+                        splash.push(Vec3::new(x as f32 + self.spark_rand() as f32, top + 0.05, z as f32 + self.spark_rand() as f32));
+                    }
+                }
+            }
+            for at in splash {
+                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, 1.2, 0.0), life: 0.25, tile: tsubu::SPLASH, grav: 9.0 });
+            }
+            let mut seed = (self.spark_rand() * 4_294_967_000.0) as u32 | 1;
+            let mut r = move || {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                (seed >> 8) as f32 / (1u32 << 24) as f32
+            };
+            let world = &self.world;
+            let get = |x: i32, y: i32, z: i32| world.block(x, y, z);
+            let rain_at = |x: i32, y: i32, z: i32| raining && y > world.column_top(x, z);
+            let around = tsubu::Around { get: &get, rain_at: &rain_at, dim: self.dim };
+            let mut out = Vec::new();
+            for reach in [16, 32] {
+                for _ in 0..667 {
+                    let d = IVec3::new((r() * (2 * reach + 1) as f32) as i32 - reach, (r() * (2 * reach + 1) as f32) as i32 - reach, (r() * (2 * reach + 1) as f32) as i32 - reach);
+                    tsubu::animate(me + d, &around, &mut r, &mut out);
+                }
+            }
+            // Nos effets tournent autour de nous (une fois sur quinze par tick).
+            if !self.effects.is_empty() && r() < 1.0 / 15.0 {
+                tsubu::swirl(self.pos, &mut r, &mut out);
+            }
+            self.particles.extend(out.into_iter().map(|p| Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav }));
         }
     }
 
@@ -3467,9 +3562,23 @@ impl App {
                             Some((dp, pr)) if dp == p => pr + dt,
                             _ => 0.0,
                         };
-                        // La main frappe en rythme tant qu'on mine.
+                        // La main frappe en rythme tant qu'on mine ; la face frappee perd des eclats (un par tick).
                         if self.swing <= 0.0 {
                             self.swing = SWING;
+                        }
+                        let mut seed = hash(p.x, p.y, p.z, (self.clock * 1000.0) as u32) | 1;
+                        let mut r = move || {
+                            seed ^= seed << 13;
+                            seed ^= seed >> 17;
+                            seed ^= seed << 5;
+                            (seed >> 8) as f32 / (1u32 << 24) as f32
+                        };
+                        if time > 0.0 && r() < dt * 20.0 {
+                            let face = self.target.map_or(IVec3::Y, |t| t.1);
+                            let fi = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z].iter().position(|f| *f == face).unwrap_or(2);
+                            let mut out = Vec::new();
+                            tsubu::crack(p, face, blocks::tile(b, meta, fi), &mut r, &mut out);
+                            self.particles.extend(out.into_iter().map(|q| Particle { pos: q.pos, vel: q.vel, life: q.life, tile: q.tile, grav: q.grav }));
                         }
                         self.dig_snd -= dt;
                         if self.dig_snd <= 0.0 {
@@ -3500,6 +3609,8 @@ impl App {
             self.eat_t += dt;
             if (before / 0.2).floor() != (self.eat_t / 0.2).floor() && self.eat_t > 0.3 {
                 audio::play("mange", 0.45);
+                let (eye, look) = (self.pos + Vec3::Y * 1.45, Vec3::new(self.yaw.sin() * self.pitch.cos(), self.pitch.sin(), self.yaw.cos() * self.pitch.cos()));
+                self.tsubu_with(|r, out| tsubu::crumbs(eye, look, r, out));
             }
             if self.eat_t >= food.map_or(items::EAT_TIME, items::eat_time) as f32 {
                 self.eat_t = 0.0;
@@ -4180,6 +4291,18 @@ impl App {
                 Some("marche") => self.auto_walk = 2.0,
                 // L'ecran de jeu garni sans le serveur : des ofuda d'effets, un titre et son sous-titre, la barre, la
                 // liste des joueurs ; ou l'ecran de mort.
+                // Une rangee de tsubu devant soi, entretenue a chaque image : fumees, flammes, ki, portail, petales...
+                Some("tsubu") => {
+                    let look = Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos());
+                    let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
+                    let kinds = [0u8, 1, 2, 3, 4, 5, 8, 9, 10, 13, 16, 17, 18, 21, 22];
+                    for (k, kind) in kinds.iter().enumerate() {
+                        let at = self.pos + Vec3::Y * 1.2 + look * 5.0 + right * (k as f32 - 7.0) * 0.7;
+                        let pos = self.abs(at);
+                        self.inbox.push_back(ServerMsg::Particles { kind: *kind, pos, delta: [0.12, 0.25, 0.12], speed: 0.0, count: 2 });
+                    }
+                    self.demo = Some("tsubu".into());
+                }
                 // Les sous-titres des sons (muets) : un bloc casse a gauche, un oni a droite, le tonnerre partout.
                 Some("sons") => {
                     let (eye, right) = (self.pos + Vec3::Y * 1.6, Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin()));
@@ -4677,6 +4800,7 @@ impl App {
                 self.fireflies.push(Firefly { pos: Vec3::from(at), vel: Vec3::ZERO, age: 0.0, life: lo + r(4) * (hi - lo) });
             }
         }
+        self.animate_blocks(dt);
         for (k, f) in self.fireflies.iter_mut().enumerate() {
             let r = |j: i32| (hash(k as i32, j, (f.age * 1000.0) as i32, seed ^ 0xF2) & 0xFFFF) as f32 / 65535.0;
             if f.age == 0.0 || r(0) < dt * 20.0 * 0.05 {
@@ -5947,6 +6071,17 @@ impl App {
             // Une bulle : une petite perle claire.
             if p.tile == t::BUBBLE {
                 push_box(&mut ents, p.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.05), [210, 240, 255, 255], Tex::Flat, [0, 255, 0, 0]);
+                continue;
+            }
+            // Une tsubu : sa couleur et sa taille ; celles qui luisent ignorent l'eclairage.
+            if let Some((col, half, glow)) = tsubu::look(p.tile, p.life) {
+                let turn = match p.tile {
+                    tsubu::SWEEP => self.yaw,
+                    tsubu::PETAL | tsubu::LEAF | tsubu::MAPLE => p.life * 2.5,
+                    tsubu::DRIP_WATER | tsubu::DRIP_LAVA | tsubu::GLYPH => 0.0,
+                    _ => p.life * 7.0,
+                };
+                push_box(&mut ents, p.pos, yaw_basis(turn), Vec3::ZERO, half, col, Tex::Flat, if glow { [0, 0, 255, 0] } else { l });
                 continue;
             }
             // Une gouttelette de geyser : une perle blanche, un peu plus grosse.

@@ -322,6 +322,7 @@ impl Server {
             }
             "regle" => self.cmd_rule(args),
             "titre" => self.cmd_title(id, args),
+            "particule" => self.cmd_particle(id, args),
             "poser" => self.cmd_setblock(id, args),
             "remplir" => self.cmd_fill(id, args),
             "cloner" => self.cmd_clone(id, args),
@@ -551,6 +552,7 @@ mod tests {
                 "enchanter" => " solidite 2",
                 "xp" => " 5",
                 "titre" => " @s Bonjour",
+                "particule" => " flamme ~ ~1 ~ 0.2 0.2 0.2 0.01 20",
                 "poser" => " ~ ~2 ~ pierre",
                 "remplir" => " ~ ~2 ~ ~1 ~3 ~1 pierre",
                 "cloner" => " ~ ~ ~ ~1 ~1 ~1 ~3 ~ ~",

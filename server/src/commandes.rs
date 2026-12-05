@@ -161,6 +161,40 @@ impl Server {
         Ok(String::new())
     }
 
+    /// /particule <nom> [x y z] [dx dy dz] [vitesse] [nombre] [force] : des tsubu, que voient les joueurs a 32 blocs
+    /// (a 512 avec « force »), comme /particle.
+    pub(crate) fn cmd_particle(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
+        let usage = || format!("/particule <nom> [x y z] [dx dy dz] [vitesse] [nombre] [force] ; noms : {}", shared::proto::particle::NAMES.join(", "));
+        let name = args.first().ok_or_else(usage)?;
+        let kind = shared::proto::particle::NAMES.iter().position(|n| *n == cmd::plain(name)).ok_or_else(|| format!("Particule inconnue : {name}. {}", usage()))? as u8;
+        let (here, dim) = self.clients.get(&id).map_or(([0.0; 3], 0), |c| (c.pos, c.dim));
+        let mut pos = [here[0], here[1] + 1.6, here[2]];
+        if args.len() >= 4 {
+            for k in 0..3 {
+                let w = args[k + 1];
+                pos[k] = match w.strip_prefix('~') {
+                    Some("") => here[k],
+                    Some(d) => here[k] + d.parse::<f64>().map_err(|_| format!("Nombre invalide : {w}"))?,
+                    None => w.parse::<f64>().map_err(|_| format!("Nombre invalide : {w}"))?,
+                };
+            }
+        }
+        let num = |k: usize, d: f64| -> Result<f64, String> { args.get(k).filter(|w| **w != "force").map_or(Ok(d), |w| w.parse::<f64>().map_err(|_| format!("Nombre invalide : {w}"))) };
+        let delta = [num(4, 0.0)? as f32, num(5, 0.0)? as f32, num(6, 0.0)? as f32];
+        let speed = num(7, 0.0)? as f32;
+        let count = num(8, 1.0)?.clamp(0.0, 1000.0) as u16;
+        let reach = if args.last() == Some(&"force") { 512.0 } else { 32.0 };
+        let mut seen = 0;
+        for c in self.clients.values().filter(|c| c.ready && c.dim == dim) {
+            let d = ((c.pos[0] - pos[0]).powi(2) + (c.pos[1] - pos[1]).powi(2) + (c.pos[2] - pos[2]).powi(2)).sqrt();
+            if d <= reach {
+                c.send(ServerMsg::Particles { kind, pos, delta, speed, count });
+                seen += 1;
+            }
+        }
+        Ok(format!("Particule « {} » montrée à {seen} joueur(s)", shared::proto::particle::NAMES[kind as usize]))
+    }
+
     /// Le pouls de chacun toutes les cinq secondes, et la liste des joueurs (`Tab`) toutes les deux.
     pub(crate) fn tab_tick(&mut self) {
         if self.tick % 100 == 0 {
@@ -437,6 +471,23 @@ mod tests {
         assert_eq!(died.1, 37);
         assert!(died.0.contains("Aiko"));
         assert_eq!(srv.clients[&1].score, 0);
+    }
+
+    /// F4 : /particule montre des tsubu aux joueurs a 32 blocs (a 512 avec « force »).
+    #[test]
+    fn the_particle_command() {
+        let mut srv = lab();
+        let a = player(&mut srv, 1, [2.5, 301.0, 2.5], "Aiko");
+        let b = player(&mut srv, 2, [102.5, 301.0, 2.5], "Ren");
+        srv.chat(1, "/particule flamme ~ ~1 ~ 0.2 0.2 0.2 0.01 20".into());
+        let got = a.try_iter().find_map(|m| if let ServerMsg::Particles { kind, pos, delta, speed, count } = m { Some((kind, pos, delta, speed, count)) } else { None });
+        assert_eq!(got, Some((2, [2.5, 302.0, 2.5], [0.2, 0.2, 0.2], 0.01, 20)));
+        assert!(!b.try_iter().any(|m| matches!(m, ServerMsg::Particles { .. })), "trop loin");
+        srv.chat(1, "/particule nuage 50 300 0 1 1 1 0 5 force".into());
+        assert!(b.try_iter().any(|m| matches!(m, ServerMsg::Particles { kind: 14, count: 5, .. })));
+        a.try_iter().for_each(drop);
+        srv.chat(1, "/particule licorne".into());
+        assert!(!a.try_iter().any(|m| matches!(m, ServerMsg::Particles { .. })));
     }
 
     #[test]

@@ -700,7 +700,7 @@ Source : `commands/Commands.java:152-306` et `server/commands/*.java`. Les comma
 | `/title` | gros titres | rien | `absent` | `/titre` |
 | `/tellraw` | texte riche | rien | `absent` | `/texte` |
 | `/dialog` (26.3) | boîtes de dialogue | rien | `absent` | `/dialogue` |
-| `/particle` | particules | rien | `absent` | `/particule` |
+| `/particle` | particules | `/particule` : nom, lieu, écart, vitesse, nombre, `force` (512 blocs) (F4) | `différent` : 23 genres | `/particule` |
 | `/playsound`, `/stopsound` | sons | rien | `absent` | `/son` |
 | `/posteffect` | effet d'écran | rien | `absent` | `/filtre` |
 | `/fill`, `/fillbiome`, `/setblock`, `/clone` | construire en masse | rien | `absent` | `/remplir`, `/poser`, `/cloner` |

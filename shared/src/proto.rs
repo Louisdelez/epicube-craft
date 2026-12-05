@@ -708,6 +708,18 @@ pub enum ServerMsg {
     Titles { kind: u8, text: String, times: [u16; 3] },
     /// La mort du joueur : ce qui l'a emporte et son score (les points d'experience ramasses depuis l'apparition).
     Died { message: String, score: u32 },
+    /// Des tsubu (/particule) : le genre (voir `particle::NAMES`), le lieu, l'ecart (le tirage se fait autour du lieu,
+    /// dans cet ecart), la vitesse, le nombre.
+    Particles { kind: u8, pos: [f64; 3], delta: [f32; 3], speed: f32, count: u16 },
+}
+
+/// Les genres de `ServerMsg::Particles` : les tsubu courantes du client, dans l'ordre.
+pub mod particle {
+    pub const NAMES: [&str; 23] = [
+        "fumee", "grande_fumee", "flamme", "flamme_bleue", "flamme_verte", "ki", "goutte_eau", "goutte_lave", "lave", "portail", "glyphe",
+        "cendre", "cendre_blanche", "petale", "nuage", "balayage", "degats", "content", "effet", "eclaboussure", "miette", "feuille",
+        "feuille_erable",
+    ];
 }
 
 /// Les genres de `ServerMsg::Titles` (les actions de /title).

@@ -73,6 +73,7 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "invoquer", alias: "summon", args: &[(Arg::Mob, true)], help: "Fait apparaître une créature devant soi", cheat: true },
     Spec { name: "apparition", alias: "spawnpoint", args: &[], help: "Fixe son point de réapparition ici", cheat: true },
     Spec { name: "regle", alias: "gamerule", args: &[(Arg::Rule, false), (Arg::Text, false)], help: "Montre ou change une règle de jeu : /regle garder_inventaire vrai", cheat: false },
+    Spec { name: "particule", alias: "particle", args: &[(Arg::Text, true)], help: "Fait naitre des particules : /particule flamme ~ ~1 ~ 0.2 0.2 0.2 0.01 20", cheat: true },
     Spec { name: "titre", alias: "title", args: &[(Arg::Player, true), (Arg::Text, true)], help: "Affiche un titre en grand : /titre @a Bienvenue", cheat: true },
     Spec {
         name: "poser",
