@@ -4429,7 +4429,9 @@ impl Server {
         if smash > 0.0 {
             c.fall_peak = c.pos[1];
         }
-        let dmg = (base * power + smash) * if falling && ready && !sprint { 1.5 } else { 1.0 } + (crate::sharp(ench) + crate::bonus_vs(ench, m.kind)) * t;
+        let crit = falling && ready && !sprint;
+        let magic = (crate::sharp(ench) + crate::bonus_vs(ench, m.kind)) * t > 0.0;
+        let dmg = (base * power + smash) * if crit { 1.5 } else { 1.0 } + (crate::sharp(ench) + crate::bonus_vs(ench, m.kind)) * t;
         let sweeping = ready && !sprint && c.on_ground && (matches!(held.and_then(items::tool), Some((items::SWORD, _))) || held == Some(items::NAGINATA));
         c.last_hit = now;
         c.exhaustion += 0.1;
@@ -4510,6 +4512,16 @@ impl Server {
         }
         for id in swept {
             self.broadcast(ServerMsg::MobHurt { id }, None);
+        }
+        // Comme Minecraft : les etincelles du coup critique, les bleues du coup enchante, autour de la cible
+        // (Player.crit, Player.magicCrit).
+        let mid = [hit_at.x, hit_at.y + h * 0.5, hit_at.z];
+        let spread = [(reach * 0.5).max(0.2) as f32, (h * 0.5) as f32, (reach * 0.5).max(0.2) as f32];
+        if crit {
+            self.puffs("critique", mid, spread, 0.2, 48);
+        }
+        if magic {
+            self.puffs("coup_enchante", mid, spread, 0.2, 48);
         }
         self.after_blow(id, held, ench, smash > 0.0, ready);
         if !self.mobs.iter().any(|m| m.id == mob_id) {

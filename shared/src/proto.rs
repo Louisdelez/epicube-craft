@@ -328,6 +328,9 @@ pub mod act {
     /// Abaisse son hoko pour charger, puis le releve.
     pub const CHARGE: u8 = 13;
     pub const UNCHARGE: u8 = 14;
+    /// G26 : mange ce qu'il tient, puis cesse.
+    pub const EAT: u8 = 15;
+    pub const UNEAT: u8 = 16;
 }
 
 /// Genres de coup recus par un joueur.
@@ -569,6 +572,8 @@ pub enum ClientMsg {
     QuickActions,
     /// G24 : inventaire creatif, onglet des barres gardees : la pile prise (curseur vide) ; curseur plein, il se vide.
     CreativeCursor { stack: Option<crate::items::Stack> },
+    /// G26 : on commence ou on cesse de manger (les autres voient les eclats de l'aliment).
+    Eating(bool),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -835,6 +840,9 @@ pub enum ServerMsg {
     /// G25 : des tsubu qui ont des options (/particule poussiere{...}, bloc{...}, vibration{...}...) : comme
     /// `Particles`, et ce qu'elles demandent en plus.
     ParticlesWith { kind: u8, pos: [f64; 3], delta: [f32; 3], speed: f32, count: u16, arg: particle::Arg },
+    /// G26 : les couleurs des effets d'un joueur (`mob` faux) ou d'une creature, pour les tourbillons qui l'entourent
+    /// (LivingEntity, DATA_EFFECT_PARTICLES) ; vide : plus rien.
+    Swirls { id: u32, mob: bool, colors: Vec<u32> },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

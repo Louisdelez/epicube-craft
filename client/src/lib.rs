@@ -328,6 +328,9 @@ struct Remote {
     /// Invisible (on ne voit que son armure et ce qu'il tient), et lumineux (vu a travers les murs).
     veiled: bool,
     glow: bool,
+    /// G26 : il mange ce qu'il tient, depuis tant de ticks.
+    eating: bool,
+    eat_t: u32,
     /// Postures lissees : accroupi (0 a 1), en l'air (0 a 1).
     sneak_k: f32,
     air_k: f32,
@@ -1588,6 +1591,10 @@ pub struct App {
     ryu_links: HashMap<u32, u32>,
     me: u32,
     particles: Vec<Particle>,
+    /// G26 : les autres savent que l'on mange.
+    eat_sent: bool,
+    /// G26 : les couleurs des effets des autres joueurs et des creatures (voir `ServerMsg::Swirls`).
+    swirls: HashMap<(bool, u32), Vec<u32>>,
     /// Les reperes des kekkai et des akari vus en en tenant un : la case, son bloc et sa meta, les secondes qui
     /// restent ; le tirage des cases et le temps a rattraper.
     markers: HashMap<IVec3, (B, u8, f32)>,
@@ -1996,6 +2003,8 @@ impl App {
             ryu_links: HashMap::new(),
             me: 0,
             particles: Vec::new(),
+            eat_sent: false,
+            swirls: HashMap::new(),
             markers: HashMap::new(),
             marker_rng: 0x9E37_79B9_7F4A_7C15,
             marker_due: 0.0,
@@ -2593,7 +2602,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], trims: [0; 4], tints: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], trims: [0; 4], tints: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0, eating: false, eat_t: 0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -2689,6 +2698,8 @@ impl App {
                             a::RELEASE => r.aim = false,
                             a::CHARGE => r.charge = true,
                             a::UNCHARGE => r.charge = false,
+                            a::EAT => r.eating = true,
+                            a::UNEAT => r.eating = false,
                             a::SNEAK => r.sneak = true,
                             a::STAND => r.sneak = false,
                             a::SLEEP => r.sleeping = true,
@@ -3315,6 +3326,13 @@ impl App {
                         }
                     }
                 }
+                ServerMsg::Swirls { id, mob, colors } => {
+                    if colors.is_empty() {
+                        self.swirls.remove(&(mob, id));
+                    } else {
+                        self.swirls.insert((mob, id), colors);
+                    }
+                }
                 ServerMsg::Play { name, pos, volume } => match pos {
                     Some(p) => audio::play_at(&name, self.loc(p), volume.clamp(0.0, 2.0)),
                     None => audio::play(&name, volume.clamp(0.0, 2.0)),
@@ -3782,11 +3800,57 @@ impl App {
                     tsubu::animate(me + d, &around, &mut r, &mut out);
                 }
             }
-            // Nos effets tournent autour de nous (une fois sur quinze par tick).
+            // Nos effets tournent autour de nous (une fois sur quinze par tick), de la couleur de l'un d'eux tire au
+            // hasard (LivingEntity.tickEffects, une tsubu entity_effect par effet).
+            let mut swirl = None;
             if !self.effects.is_empty() && r() < 1.0 / 15.0 {
+                let k = ((r() * self.effects.len() as f32) as usize).min(self.effects.len() - 1);
+                let c = shared::effects::DEFS.get(self.effects[k].0 as usize).map_or(0xFFFFFF, |d| d.color);
+                swirl = Some([(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]);
                 tsubu::swirl(self.pos, &mut r, &mut out);
             }
-            self.particles.extend(out.into_iter().map(|p| Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav, tint: None }));
+            // Les autres qui mangent : des eclats de leur aliment devant la bouche toutes les 4 ticks, passe le debut
+            // (LivingEntity.triggerItemUseEffects), et le bruit.
+            let mut munch = Vec::new();
+            for o in self.others.values_mut() {
+                if !o.eating {
+                    o.eat_t = 0;
+                    continue;
+                }
+                o.eat_t += 1;
+                if o.eat_t > 6 && o.eat_t % 4 == 0 {
+                    let look = Vec3::new(o.yaw.sin() * o.pitch.cos(), o.pitch.sin(), o.yaw.cos() * o.pitch.cos());
+                    let mouth = o.shown + Vec3::Y * 1.45;
+                    tsubu::crumbs(mouth, look, items::icon(o.held), &mut r, &mut out);
+                    munch.push(mouth);
+                }
+            }
+            for at in munch {
+                audio::play_at("mange", at, 0.45);
+            }
+            // Ceux des autres et des creatures : une chance sur quatre par tick, quinze s'ils sont invisibles.
+            let mut tinted: Vec<(usize, [u8; 4])> = swirl.map(|c| vec![(out.len() - 1, c)]).unwrap_or_default();
+            let others: Vec<(Vec3, bool, Vec<u32>)> = self
+                .swirls
+                .iter()
+                .filter_map(|((mob, id), cols)| {
+                    let (at, veiled) = if *mob { (self.mobs.get(id)?.shown, false) } else { self.others.get(id).map(|o| (o.shown, o.veiled))? };
+                    (at.distance(self.pos) < 48.0).then(|| (at, veiled, cols.clone()))
+                })
+                .collect();
+            for (at, veiled, cols) in others {
+                if r() * if veiled { 15.0 } else { 4.0 } < 1.0 && !cols.is_empty() {
+                    let c = cols[((r() * cols.len() as f32) as usize).min(cols.len() - 1)];
+                    tsubu::swirl(at, &mut r, &mut out);
+                    tinted.push((out.len() - 1, [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]));
+                }
+            }
+            let n = out.len();
+            let _ = n;
+            self.particles.extend(out.into_iter().enumerate().map(|(i, p)| {
+                let tint = tinted.iter().find(|t| t.0 == i).map(|t| Tint { from: t.1, to: t.1, size: 1.0, start: p.life, wait: 0.0 });
+                Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav, tint }
+            }));
         }
     }
 
@@ -4945,7 +5009,9 @@ impl App {
             if (before / 0.2).floor() != (self.eat_t / 0.2).floor() && self.eat_t > 0.3 {
                 audio::play("mange", 0.45);
                 let (eye, look) = (self.pos + Vec3::Y * 1.45, Vec3::new(self.yaw.sin() * self.pitch.cos(), self.pitch.sin(), self.yaw.cos() * self.pitch.cos()));
-                self.tsubu_with(|r, out| tsubu::crumbs(eye, look, r, out));
+                // G26 : des eclats de l'aliment lui-meme (ItemParticleOption de l'objet mange).
+                let tile = food.map_or(tsubu::CRUMB, items::icon);
+                self.tsubu_with(|r, out| tsubu::crumbs(eye, look, tile, r, out));
             }
             if self.eat_t >= food.map_or(items::EAT_TIME, items::eat_time) as f32 {
                 self.eat_t = 0.0;
@@ -4953,6 +5019,11 @@ impl App {
             }
         } else {
             self.eat_t = 0.0;
+        }
+        // G26 : les autres le savent, pour voir les eclats de l'aliment.
+        if (self.eat_t > 0.0) != self.eat_sent {
+            self.eat_sent = self.eat_t > 0.0;
+            self.net.send(ClientMsg::Eating(self.eat_sent));
         }
         // G7 : un kinchaku en main, clic droit tenu dans le vide : il se vide devant soi (le serveur en regle le pas).
         if use_id.is_some_and(shared::kinchaku::is) && inp.rmb && self.target.is_none() && self.mode != shared::rules::SPECTATOR {

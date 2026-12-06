@@ -171,6 +171,7 @@ impl Server {
             Some(items::FERTILIZER) if shared::umihotaru::of(b, m).is_some_and(|(_, wet)| shared::umihotaru::fertile(wet, self.world.get(add(pos, [0, -1, 0])).map_or(AIR, |x| x.0))) => {
                 self.umihotaru_bonemeal(pos);
                 self.consume_held(id);
+                self.fertilizer_puffs(pos);
                 true
             }
             Some(items::FERTILIZER) => {
@@ -182,6 +183,7 @@ impl Server {
                 };
                 if done {
                     self.consume_held(id);
+                    self.fertilizer_puffs(pos);
                     return true;
                 }
                 false
@@ -287,6 +289,11 @@ impl Server {
         }
         self.time = 0.3;
         self.world.updates.clear();
+    }
+
+    /// G26 : les etoiles vertes de l'engrais qui a pris (BoneMealItem, evenement 1505 : quinze dans la case).
+    pub(crate) fn fertilizer_puffs(&self, pos: [i32; 3]) {
+        self.puffs("content", [pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5], [0.3, 0.3, 0.3], 0.0, 15);
     }
 
     /// L'engrais fait pousser d'un coup ce qui prendrait des minutes.

@@ -230,6 +230,9 @@ impl Server {
             "pointmonde" => self.cmd_world_spawn(id, args),
             "bordure" => self.cmd_border(args),
             "tableau" => self.cmd_scoreboard(id, args),
+            "fonction" => self.cmd_function(id, args),
+            "retour" => self.cmd_return(id, args),
+            "planifier" => self.cmd_schedule(args),
             "executer" => self.cmd_execute(id, name, args),
             "equipe" => self.cmd_team(id, args),
             "equipe_msg" => self.cmd_team_msg(id, &rest(0)),
@@ -490,6 +493,9 @@ mod tests {
                 "remplir" => " ~ ~2 ~ ~1 ~3 ~1 pierre",
                 "cloner" => " ~ ~ ~ ~1 ~1 ~1 ~3 ~ ~",
                 "tableau" => " liste",
+                "fonction" => " essai",
+                "retour" => " 1",
+                "planifier" => " fonction essai 5s",
                 "effet" => " vitesse 30 2",
                 "meteo" => " pluie",
                 "invoquer" => " cerf",
@@ -554,6 +560,8 @@ mod tests {
                 "remplir_biome" | "monter" => continue,
                 _ => {}
             }
+            // Une fonction a lancer et a planifier.
+            srv.fonctions.insert("minecraft:essai".into(), vec!["dire bonjour".into()]);
             // On n'enchante que ce que l'on tient.
             if let Some(c) = srv.clients.get_mut(&1) {
                 c.inv[c.sel] = Some(Stack::new(items::tool_id(items::PICK, 2), 1));

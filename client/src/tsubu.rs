@@ -431,10 +431,10 @@ pub fn damage(at: Vec3, amount: f32, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
 }
 
 /// Les miettes d'un repas, devant la bouche.
-pub fn crumbs(mouth: Vec3, look: Vec3, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
+pub fn crumbs(mouth: Vec3, look: Vec3, tile: u16, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
     for _ in 0..5 {
         let d = look * 0.4 + Vec3::new(r() - 0.5, r() * 0.3, r() - 0.5) * 0.3;
-        out.push(Puff { pos: mouth + look * 0.35, vel: d * 2.0 + Vec3::Y * 1.2, life: 0.5, tile: CRUMB, grav: 12.0 });
+        out.push(Puff { pos: mouth + look * 0.35, vel: d * 2.0 + Vec3::Y * 1.2, life: 0.5, tile, grav: 12.0 });
     }
 }
 

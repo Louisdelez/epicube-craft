@@ -136,6 +136,9 @@ impl Server {
                     Some((b, fm)) => self.fertilize(front, b, fm),
                     None => false,
                 };
+                if grew {
+                    self.fertilizer_puffs(front);
+                }
                 (grew, None)
             }
             items::SHEARS => {

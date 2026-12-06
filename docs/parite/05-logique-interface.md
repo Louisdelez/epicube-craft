@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 214 (99 %) | 2 (1 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 195 (83 %) | 41 (17 %) | 0 (0 %) |
-| **Total** | **452** | **409 (90 %)** | **43 (10 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 199 (84 %) | 37 (16 %) | 0 (0 %) |
+| **Total** | **452** | **413 (91 %)** | **39 (9 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -640,7 +640,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Éclats de bloc cassé | retour visuel | `lib.rs:289-295,1509-1520` | `identique` | — |
 | Éclats pendant le minage (frapper un bloc) | retour visuel | un éclat de la face frappée par tick `tsubu::crack` | `identique` | — |
 | Coup critique | combat | étincelles `lib.rs:1350-1357` | `identique` | — |
-| Coup enchanté, balayage, indicateur de dégâts | combat | croissant du balayage, cœurs sombres sur la créature frappée `tsubu::sweep`, `tsubu::damage` | `différent` : pas d'étincelles bleues du coup enchanté | Trait de sabre (zan) en croissant |
+| Coup enchanté, balayage, indicateur de dégâts | combat | croissant du balayage, cœurs sombres sur la créature frappée `tsubu::sweep`, `tsubu::damage` ; G26 : le coup critique fait jaillir ses étincelles autour de la cible, le coup enchanté (Tranchant, Châtiment, Fléau) les siennes, bleues, vues de tous à 32 blocs (`Server::puffs`) | `identique` | Trait de sabre (zan) en croissant |
 | Fumée et flamme des torches | lumière vivante | torches, bonbori (flamme verte), bougies, fourneaux allumés, stèle maudite `tsubu::animate` | `identique` | — |
 | Poussière de redstone (fil alimenté) | lire un circuit | points de ki selon la force, sur le fil et les torches de ki | `identique` | — |
 | Éclaboussures, bulles, gouttes de pluie | eau | bulles (colonnes, plongée), gouttelettes de pluie au sol autour de soi (10 × pluie² par tick à 10 blocs) | `identique` | — |
@@ -648,13 +648,13 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Bulles de lave | danger | une fois sur cent à la surface, retombe | `identique` | — |
 | Explosion (nuage et éclair) | spectacle | nuage blanc et fumée `tsubu::explosion` | `identique` | Hanabi qui s'épanouit |
 | Cœurs (élevage, apprivoisement) | retour d'action | cœurs des naissances et des kesaran | `identique` | Petits cœurs manga |
-| Villageois content / fâché, poudre d'os (étoiles vertes) | retour d'action | éclats verts et nuages rouges des villageois ; tsubu « content » (/particule) | `différent` : pas d'étoiles à la poudre d'os | Étoiles kira-kira |
+| Villageois content / fâché, poudre d'os (étoiles vertes) | retour d'action | éclats verts et nuages rouges des villageois ; G26 : l'engrais qui prend (à la main ou par le lanceur) fait naître quinze étoiles vertes dans la case (`fertilizer_puffs`) | `identique` | Étoiles kira-kira |
 | Notes du bloc musical | musique | notes onpu des chikuonki | `identique` | Notes de taiko |
 | Portail | magie | points violets du voile du torii, fumée du portail céleste | `identique` | Pétales qui tourbillonnent dans le voile de torii |
 | Enchantement (glyphes vers la table) | magie | glyphes des bibliothèques à deux pas vers l'autel (1/16) | `identique` | Kanji flottants vers l'autel |
-| Manger (morceaux d'objet) | retour d'action | miettes devant la bouche | `différent` : couleur unique, pas la texture de l'aliment | Grains de riz |
+| Manger (morceaux d'objet) | retour d'action | G26 : des éclats de l'aliment lui-même devant la bouche, toutes les 4 ticks passé le début, les nôtres et ceux des autres qui mangent (`ClientMsg::Eating`, `act::EAT`), avec le bruit | `identique` | Grains de riz |
 | Fumée de feu de camp, cendres et âmes (Nether) | ambiance | colonne de fumée de l'irori allumé et ses braises ; cendres grises et blanches dans l'air de Yomi ; flammes bleues des onibi | `différent` : mêmes cendres dans toutes les contrées de Yomi | Cendres et feux follets à Yomi |
-| Effets de potion (tourbillons colorés) | état | tourbillons autour de soi (1/15 par tick) | `différent` : une seule couleur, pas autour des autres | — |
+| Effets de potion (tourbillons colorés) | état | tourbillons autour de soi (1/15 par tick) ; G26 : chacun de la couleur d'un de ses effets tiré au hasard, et autour des autres joueurs et des créatures (une chance sur 4 par tick, 15 s'ils sont invisibles ; `ServerMsg::Swirls`) | `identique` | — |
 | Feuilles qui tombent (26.x), pétales de sakura | saisons | une feuille sur cent tirages sous un feuillage, un pétale sur dix sous les sakura, rouge sous les érables | `identique` | — |
 | Commande `/particle` | cartes, spectacles | `/particule <nom>[{options}] [x y z] [dx dy dz] [vitesse] [nombre] [force|normal] [joueurs]` : les 128 genres de 26.3, par notre nom ou le sien, avec leurs options en SNBT (couleur, taille, bloc, objet, but, attente) (G25, `tsubu::MORE`) | `identique` | — |
 

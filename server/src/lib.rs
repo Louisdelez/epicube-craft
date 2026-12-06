@@ -101,6 +101,7 @@ mod tableau;
 mod equipes;
 mod donnees;
 mod outils;
+mod fonctions;
 mod admin;
 
 use glam::DVec3 as Vec3;
@@ -943,6 +944,17 @@ struct Server {
     blame_with: Option<String>,
     /// G24 : le message de mort du coup en cours, s'il n'est pas celui de son genre (trident, boule de feu...).
     blame_msg: Option<&'static str>,
+    /// G26 : les fonctions de commandes lues (nom complet -> lignes) et les etiquettes de fonctions ; la valeur que
+    /// /retour vient de rendre ; la profondeur des appels, ce qu'il reste de commandes a l'appel en cours, et si
+    /// `#minecraft:load` est parti.
+    fonctions: HashMap<String, Vec<String>>,
+    fonction_tags: HashMap<String, Vec<String>>,
+    fn_ret: Option<Result<i32, ()>>,
+    fn_depth: u32,
+    fn_budget: u32,
+    fn_loaded: bool,
+    /// G26 : les couleurs d'effets deja envoyees a chaque joueur, par (creature ?, numero).
+    swirls_sent: HashMap<u32, HashMap<(bool, u32), Vec<u32>>>,
     /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature, 3 rien ne casse.
     blast: u8,
     /// L'explosion en cours est celle d'un chōchin charge (voir `dokuro`).
@@ -1062,6 +1074,13 @@ impl Server {
             blame: None,
             blame_with: None,
             blame_msg: None,
+            fonctions: HashMap::new(),
+            fonction_tags: HashMap::new(),
+            fn_ret: None,
+            fn_depth: 0,
+            fn_budget: 0,
+            fn_loaded: false,
+            swirls_sent: HashMap::new(),
             blast: 0,
             charged: false,
             blast_skull: 0,
@@ -2129,6 +2148,17 @@ impl Server {
         self.blame_msg = (smash > 0.0).then_some("mace_smash");
         let struck = self.strike(target, dmg, knock, axe, kind);
         self.breach = 0;
+        // Comme Minecraft : un coup critique fait jaillir ses etincelles autour de la cible, un coup enchante les
+        // siennes, bleues (Player.crit, Player.magicCrit).
+        if struck == Struck::Hurt {
+            let mid = [victim.0.x, victim.0.y + 0.9, victim.0.z];
+            if crit {
+                self.puffs("critique", mid, [0.3, 0.45, 0.3], 0.2, 48);
+            }
+            if sharp(ench) * t > 0.0 {
+                self.puffs("coup_enchante", mid, [0.3, 0.45, 0.3], 0.2, 48);
+            }
+        }
         self.after_blow(id, held, ench, smash > 0.0, ready);
         if struck == Struck::Hurt {
             // Aura de feu : 4 secondes de feu par niveau.
@@ -2458,6 +2488,7 @@ impl Server {
                     self.strike_bullet(id);
                 }
             }
+            ClientMsg::Eating(on) => self.act(id, if on { act::EAT } else { act::UNEAT }),
             ClientMsg::Aim(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     // L'arc se tend dans la main droite, ou dans la gauche si la droite n'a pas d'arme de jet.
@@ -3357,6 +3388,67 @@ impl Server {
                 c.send(msg.clone());
             }
         }
+    }
+
+    /// G26 : des tsubu du genre `name` (voir `particle::NAMES`) en `pos`, pour les joueurs de la dimension active a 32
+    /// blocs (ServerLevel.sendParticles) : etincelles des coups, etoiles de l'engrais...
+    pub(crate) fn puffs(&self, name: &str, pos: [f64; 3], delta: [f32; 3], speed: f32, count: u16) {
+        let Some(kind) = shared::proto::particle::find(name) else { return };
+        for c in self.clients.values().filter(|c| c.ready && c.dim == self.dim) {
+            if (Vec3::from(c.pos) - Vec3::from(pos)).length() <= 32.0 {
+                c.send(ServerMsg::Particles { kind, pos, delta, speed, count });
+            }
+        }
+    }
+
+    /// G26 : les couleurs des effets de chacun (joueurs et creatures de la dimension active), envoyees a chaque joueur
+    /// quand elles changent (deux fois par seconde), pour qu'il voie tourner les tourbillons des autres.
+    fn swirl_tick(&mut self) {
+        if self.tick % 10 != 0 {
+            return;
+        }
+        let colors = |e: &shared::effects::Effects| {
+            let mut v: Vec<u32> = e.list.iter().filter_map(|x| shared::effects::DEFS.get(x.kind as usize).map(|d| d.color)).collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        };
+        let mut now: HashMap<(bool, u32), Vec<u32>> = HashMap::new();
+        for (id, c) in &self.clients {
+            if c.ready && c.dim == self.dim && !c.dead && !c.effects.list.is_empty() {
+                now.insert((false, *id), colors(&c.effects));
+            }
+        }
+        for m in &self.mobs {
+            if m.hp > 0.0 && !m.fx.list.is_empty() {
+                now.insert((true, m.id), colors(&m.fx));
+            }
+        }
+        let viewers: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && c.dim == self.dim).map(|(id, _)| *id).collect();
+        for cid in viewers {
+            let sent = self.swirls_sent.entry(cid).or_default();
+            let mut msgs = Vec::new();
+            for (k, v) in &now {
+                if *k != (false, cid) && sent.get(k) != Some(v) {
+                    sent.insert(*k, v.clone());
+                    msgs.push(ServerMsg::Swirls { id: k.1, mob: k.0, colors: v.clone() });
+                }
+            }
+            sent.retain(|k, _| {
+                let keep = now.contains_key(k);
+                if !keep {
+                    msgs.push(ServerMsg::Swirls { id: k.1, mob: k.0, colors: Vec::new() });
+                }
+                keep
+            });
+            if let Some(c) = self.clients.get(&cid) {
+                for m in msgs {
+                    c.send(m);
+                }
+            }
+        }
+        let clients = &self.clients;
+        self.swirls_sent.retain(|cid, _| clients.contains_key(cid));
     }
 
     /// Envoie aux joueurs de la dimension active.
@@ -6436,6 +6528,8 @@ impl Server {
             self.tick_weather();
         }
         self.border_tick();
+        self.functions_tick();
+        self.swirl_tick();
         self.tab_tick();
         self.spectate_tick();
         if self.tick % TPS as u64 == 5 {

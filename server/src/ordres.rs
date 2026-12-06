@@ -73,6 +73,9 @@ pub struct State {
     /// L'etat des suites de tirages de `/omikuji`, et le depart des chronos de `/chrono` (ms depuis 1970).
     #[serde(default)]
     pub sequences: BTreeMap<String, u64>,
+    /// G26 : les fonctions planifiees (`/planifier`) : nom (ou « #etiquette »), tick ou elles partent.
+    #[serde(default)]
+    pub planned: Vec<(String, u64)>,
     #[serde(default)]
     pub watches: BTreeMap<String, u64>,
     /// G12 : l'administration : bannis (nom -> raison), adresses bannies, operateurs, liste blanche, inactivite.

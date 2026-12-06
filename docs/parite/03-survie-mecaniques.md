@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **492 identiques (98 %)**, **9 différents (2 %)**,
-**0 absent** (bilan après G25, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **493 identiques (98 %)**, **8 différents (2 %)**,
+**0 absent** (bilan après G26, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -47,10 +47,10 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 6 | 0 | 0 | — (G24) |
 | 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 65 | 8 | 0 | taille du joueur (`/attribut`) ; fonctions d'objet ; `/batir structure` ; fonctions et planification |
+| 20. Commandes (≈ 90, regroupées) | 73 | 66 | 7 | 0 | taille du joueur (`/attribut`) ; fonctions d'objet ; `/batir structure` |
 | 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
 | 22. Raids et présages | 9 | 9 | 0 | 0 | — (G9) |
-| **Total** | **501** | **492** | **9** | **0** | |
+| **Total** | **501** | **493** | **8** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -713,7 +713,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/loot` | butin d'une table | `/butin donner|poser|inserer|remplacer … tuer|miner|peche|table` (`donnees.rs`) (G12) | `identique` | — |
 | `/data` | lire/écrire les données | `/donnees lire|fusionner|modifier|retirer` sur une entité, un bloc à contenu ou un stockage, chemins et SNBT (`snbt.rs`, `donnees.rs`) (G12) ; une créature n'expose que ses clés utiles | `identique` | — |
 | `/execute` | composer des commandes | `/executer` : as, at, positioned, rotated, facing, align, anchored, in, summon, on, if/unless (block, blocks, entity, score, dimension, loaded, biome, data, items), store (score, bossbar, storage, entity, block), run (`executer.rs`) (G12) | `identique` | — |
-| `/function`, `/schedule`, `/return` | fonctions | les modes ont des scripts Lua à la place | `différent` | — |
+| `/function`, `/schedule`, `/return` | fonctions | G26 (`server/src/fonctions.rs`) : `/fonction <nom|#étiquette> [{arguments}|avec bloc|entite|stockage …]` lance un fichier de commandes du monde (`fonctions/<espace>/<chemin>.mcfunction` : notes `#`, lignes continuées `\`, lignes à arguments `$` et `$(clé)`), « minecraft: » par défaut, étiquettes `tags/*.json` imbriquées ; la règle longueur_max_commandes borne l'appel ; rend la valeur de `/retour <valeur>|echec|run <commande>`, sinon le nombre de commandes ; `/planifier fonction <nom> <temps>[t|s|d] [ajouter|remplacer]` et `effacer`, gardés avec le monde ; `#minecraft:load` au chargement, `#minecraft:tick` à chaque tick (les modes gardent leurs scripts Lua en plus) | `identique` | — |
 | `/scoreboard`, `/trigger` | scores | `/tableau` : objectifs à critères (morts, victimes, statistiques, vie, faim, niveau…), nom affiché, côté, liste, sous le nom, opérations, effacer, permettre ; `/declencher` (`tableau.rs`) (C11, G12) | `identique` | — |
 | `/team` | équipes | `/equipe` : couleur, nom, préfixe, suffixe, tir ami, invisibles, noms, messages de mort, collisions (`equipes.rs`) (G12) | `identique` | — |
 | `/tag` | étiquettes d'entités | `/etiquette` (G12) | `identique` | — |
