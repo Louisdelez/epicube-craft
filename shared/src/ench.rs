@@ -567,13 +567,20 @@ pub struct Forged {
 }
 
 pub fn anvil(left: Option<items::Stack>, right: Option<items::Stack>, creative: bool) -> Option<Forged> {
+    anvil_named(left, right, creative, None)
+}
+
+/// L'enclume, avec le nom du champ (`rename` : la cle du nom a donner, 0 pour l'effacer, None s'il ne change pas ;
+/// voir `nafuda::rename`). Renommer coute un niveau de plus ; renommer seulement ne coute jamais plus de 39 niveaux
+/// et ne compte pas comme un passage (AnvilMenu.createResult).
+pub fn anvil_named(left: Option<items::Stack>, right: Option<items::Stack>, creative: bool, rename: Option<u64>) -> Option<Forged> {
     let left = left?;
-    let right = right?;
     let mut out = left;
     let max = items::max_dur(left.id);
     let mut cost: u32 = 0;
     let mut used = 1u8;
-    let base = left.ench.repair_cost() + right.ench.repair_cost();
+    let base = left.ench.repair_cost() + right.map_or(0, |r| r.ench.repair_cost());
+    if let Some(right) = right {
     let book = right.id == items::MAKIMONO && !right.ench.is_empty();
     if max > 0 && items::repair_item(left.id).is_some_and(|need| crate::craft::fits(need, right.id)) {
         // Reparer avec sa matiere : un quart de l'usure maximale par unite.
@@ -633,15 +640,32 @@ pub fn anvil(left: Option<items::Stack>, right: Option<items::Stack>, creative: 
             return None;
         }
     }
+    }
+    // Le nom : un niveau de plus s'il change.
+    let naming = match rename {
+        Some(k) if k != left.name => {
+            out.name = k;
+            1
+        }
+        _ => 0,
+    };
+    cost += naming;
     if cost == 0 {
         return None;
     }
-    let total = base + cost;
+    let only_naming = naming == cost;
+    let mut total = base + cost;
+    if only_naming {
+        total = total.min(39);
+        used = 0;
+    }
     if total >= 40 && !creative {
         return None;
     }
-    let work = left.ench.work().max(right.ench.work());
-    out.ench = out.ench.with_work(work + 1);
+    if !only_naming {
+        let work = left.ench.work().max(right.map_or(0, |r| r.ench.work()));
+        out.ench = out.ench.with_work(work + 1);
+    }
     Some(Forged { out, cost: total, used })
 }
 

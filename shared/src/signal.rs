@@ -155,7 +155,7 @@ pub fn wire_neighbors(get: Get, p: P3) -> Vec<P3> {
 pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
     let (b, m) = get(q);
     match b {
-        LEVER | HOOK | STONE_PLATE if m & 1 == 1 => 15,
+        LEVER | HOOK | STONE_PLATE | crate::tsuika::SUMI_PLATE if m & 1 == 1 => 15,
         _ if (is_button(b) || is_wood_plate(b)) && m & 1 == 1 => 15,
         LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST => m & 15,
         DETECTOR_RAIL if m & 8 != 0 => 15,

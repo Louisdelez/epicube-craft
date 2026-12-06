@@ -207,6 +207,10 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
         let m = [('M', dyes::concrete(c) as Id)];
         add(v, &["MMM"], &m, dyes::concrete_slab(c) as Id, 6);
         add(v, &["M  ", "MM ", "MMM"], &m, dyes::concrete_stairs(c) as Id, 4);
+        // G7 : la fourrure se taille de meme (woolen_slab, woolen_stairs).
+        let f = [('F', wool(c) as Id)];
+        add(v, &["FFF"], &f, dyes::wool_slab(c) as Id, 6);
+        add(v, &["F  ", "FF ", "FFF"], &f, dyes::wool_stairs(c) as Id, 4);
     }
     // Quatre boules d'argile refont un bloc d'argile nendo.
     add(v, &["BB", "BB"], &[('B', NENDO_BALL)], NENDO as Id, 1);
@@ -217,6 +221,30 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
         let target = crate::jubako::block(Some(c));
         for w in std::iter::once(None).chain((0..dyes::COUNT).filter(|w| *w != c).map(Some)) {
             add_variant(v, &[dye(c), crate::jubako::block(w) as Id], target as Id, 1, 49 + c as u16);
+        }
+    }
+    // G7 : le kinchaku, une ficelle sur un cuir ; une teinture et une bourse d'une autre couleur (ou nue), une bourse
+    // de sa couleur, qui garde son contenu (voir `result`).
+    add(v, &["S", "L"], &[('S', STRING), ('L', LEATHER)], crate::kinchaku::KINCHAKU, 1);
+    for c in 0..dyes::COUNT {
+        let target = crate::kinchaku::of_color(c);
+        for w in std::iter::once(crate::kinchaku::KINCHAKU).chain((0..dyes::COUNT).filter(|w| *w != c).map(crate::kinchaku::of_color)) {
+            add_variant(v, &[dye(c), w], target, 1, 65 + c as u16);
+        }
+    }
+    // G7 : une teinture et un demi-bloc (ou des marches) de fourrure d'une autre couleur (dye_*_wool_slab).
+    for c in 0..dyes::COUNT {
+        for w in (0..dyes::COUNT).filter(|w| *w != c) {
+            add_variant(v, &[dye(c), dyes::wool_slab(w) as Id], dyes::wool_slab(c) as Id, 1, 82 + c as u16);
+            add_variant(v, &[dye(c), dyes::wool_stairs(w) as Id], dyes::wool_stairs(c) as Id, 1, 98 + c as u16);
+        }
+    }
+    // G7 : le zabuton, trois demi-blocs de fourrure en ligne (cushion) ; une teinture et un zabuton d'une autre
+    // couleur, un zabuton de la sienne (dye_*_cushion).
+    for c in 0..dyes::COUNT {
+        add(v, &["FFF"], &[('F', dyes::wool_slab(c) as Id)], crate::zabuton::of_color(c), 1);
+        for w in (0..dyes::COUNT).filter(|w| *w != c) {
+            add_variant(v, &[dye(c), crate::zabuton::of_color(w)], crate::zabuton::of_color(c), 1, 114 + c as u16);
         }
     }
     // Une teinture et un futon d'une autre couleur : un futon de sa couleur (dye_*_bed).
@@ -343,6 +371,23 @@ fn builtin() -> &'static [Recipe] {
                     add_any(&mut v, &[BOWL, k[i], k[j]], KINOKO_JIRU, 1);
                 }
             }
+        }
+        // G7 : l'ayashii-jiru (suspicious_stew), sans forme : un bol, deux champignons et une petite fleur.
+        {
+            use crate::blocks::{BENITENGU, SARU, SHIITAKE};
+            let k = [SHIITAKE as Id, BENITENGU as Id, SARU as Id];
+            let flowers = std::iter::once(FLOWER).chain(crate::flowers::START..crate::flowers::START + crate::flowers::COUNT as B).filter(|b| crate::ayashi::flower_effect(*b).is_some());
+            for f in flowers {
+                for i in 0..3 {
+                    for j in i..3 {
+                        add_variant(&mut v, &[BOWL, k[i], k[j], f as Id], AYASHI_JIRU, 1, 81);
+                    }
+                }
+            }
+        }
+        // La nafuda (name_tag) : un washi et une pepite en biais.
+        for nugget in [IRON_NUGGET, GOLD_NUGGET, COPPER_NUGGET] {
+            add(&mut v, &[" N", "W "], &[('N', nugget), ('W', WASHI)], NAFUDA, 1);
         }
         // Le kabu-jiru, comme la soupe de betteraves : six kabu sur un bol.
         add(&mut v, &["KKK", "KKK", " B "], &[('K', KABU_ITEM), ('B', BOWL)], KABU_JIRU, 1);
@@ -753,7 +798,7 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
         let max = max_dur(a.id);
         if a.id == b.id && max > 0 && a.n == 1 && b.n == 1 {
             let dur = (a.dur as u32 + b.dur as u32 + max as u32 / 20).min(max as u32) as u16;
-            return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE, art: 0 });
+            return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE, art: 0, name: 0 });
         }
     }
     // Une banniere a motifs et une banniere nue de la meme couleur : la copie.
@@ -772,15 +817,28 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
     if let Some(map) = crate::ezu::craft(grid) {
         return Some(map);
     }
+    // Le cuir teint : une piece de cuir et des teintures (voir `somekawa`).
+    if let Some(dyed) = crate::somekawa::craft(grid) {
+        return Some(dyed);
+    }
     // La jarre haniwa : quatre tuiles ou tessons en croix, qui l'ornent.
     if let Some(pot) = crate::haniwa::craft(grid) {
         return Some(pot);
     }
     match_grid(grid).map(|r| {
         let mut st = Stack::new(r.out, r.n);
-        // Le jūbako teint garde son contenu (ShulkerBoxColoring).
+        // Le jūbako teint garde son contenu (ShulkerBoxColoring) ; la bourse teinte aussi, et son nom (BundleColoring).
         if crate::jubako::is_item(r.out) {
             st.art = used.iter().find(|s| crate::jubako::is_item(s.id)).map_or(0, |s| s.art);
+        }
+        if crate::kinchaku::is(r.out) {
+            if let Some(bag) = used.iter().find(|s| crate::kinchaku::is(s.id)) {
+                (st.art, st.name) = (bag.art, bag.name);
+            }
+        }
+        // L'ayashii-jiru prend l'effet de sa fleur.
+        if r.out == AYASHI_JIRU {
+            st.art = used.iter().find_map(|s| crate::ayashi::art_of(s.id as B)).unwrap_or(0);
         }
         // Les ya enduites prennent le remede de la fiole de brume.
         if r.out == TIPPED_ARROW {
@@ -911,6 +969,9 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // Le sumi-ishi : poli par quatre, en briques par quatre polis.
     square(v, b(SUMI), b(SUMI_POLI), 4);
     square(v, b(SUMI_POLI), b(SUMI_BRIQUES), 4);
+    // Le sceau et la dalle de sumi-ishi poli (polished_blackstone_button, _pressure_plate).
+    add(v, &["S"], &[('S', b(SUMI_POLI))], crate::tsuika::SUMI_BUTTON as Id, 1);
+    add(v, &["SS"], &[('S', b(SUMI_POLI))], crate::tsuika::SUMI_PLATE as Id, 1);
     // Les briques celestes : quatre pierres celestes ; le jade lilas : quatre peches grillees ; le shakujo celeste :
     // un cristal de braise sur une peche grillee, quatre.
     square(v, ZENITH_STONE as Id, b(CELESTE), 4);
@@ -1124,6 +1185,10 @@ pub fn fuel(id: Id) -> f64 {
         x if crate::woods::is_sapling(x as B) => 5.0,
         // La fourrure, comme la laine : 100 ticks ; le mosen, comme les tapis : 67 ticks.
         x if crate::dyes::wool_color(x as B).is_some() => 5.0,
+        // G7 : les marches de fourrure comme la fourrure, le demi-bloc moitie moins (COOKING_TIME_WOOL_SLABS).
+        x if crate::dyes::of(x as B).is_some_and(|(f, _)| f == crate::dyes::WOOL_STAIRS_FORM) => 5.0,
+        x if crate::dyes::of(x as B).is_some_and(|(f, _)| f == crate::dyes::WOOL_SLAB_FORM) => 2.5,
+        x if crate::zabuton::is(x) => 2.5,
         x if crate::dyes::carpet_color(x as B).is_some() => 3.35,
         // Le hoko de bois, comme les grands objets de bois : 200 ticks.
         HOKO_WOOD => 10.0,
@@ -1165,10 +1230,10 @@ mod tests {
         // Deux pioches usees se fondent en une, avec 5 % de bonus ; jamais au-dela du neuf.
         let pick = tool_id(PICK, 2);
         let mut g: Vec<Slot> = vec![None; 9];
-        g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE, art: 0 });
-        g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE, art: 0 });
-        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE, art: 0 }));
-        g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE, art: 0 });
+        g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE, art: 0, name: 0 });
+        g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE, art: 0, name: 0 });
+        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE, art: 0, name: 0 }));
+        g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE, art: 0, name: 0 });
         assert_eq!(result(&g).map(|s| s.dur), Some(250));
         // Le lingot de tamahagane : quatre eclats et quatre lingots d'or, sans forme.
         let g = grid([TAMA_SHARD, GOLD_INGOT, TAMA_SHARD, GOLD_INGOT, 0, GOLD_INGOT, TAMA_SHARD, GOLD_INGOT, TAMA_SHARD]);
@@ -1442,7 +1507,7 @@ mod tests {
         }
         // Une recette par couleur dans le livre : les variantes partagent leur groupe.
         let groups: std::collections::HashSet<u16> = recipes().iter().filter(|r| r.group != 0).map(|r| r.group).collect();
-        assert_eq!(groups.len(), 64, "seize fourrures, seize mosen, seize futons, seize jūbako");
+        assert_eq!(groups.len(), 129, "seize fourrures, seize mosen, seize futons, seize jūbako, seize kinchaku, l'ayashii-jiru, seize demi-blocs et seize marches de fourrure, seize zabuton");
         // D13e : le jūbako, et sa teinture qui garde son contenu.
         let jb = crate::jubako::START as Id;
         assert_eq!(out([0, SAZAE_GARA, 0, 0, CHEST as Id, 0, 0, SAZAE_GARA, 0]), Some((jb, 1)));

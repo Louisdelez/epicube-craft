@@ -309,7 +309,7 @@ pub fn turn_meta(b: B, m: u8, mirror: u8, rotation: u8) -> u8 {
         let k = m & 7;
         return if k >= 2 { (m & !7) | (turn4(k - 2, mirror, rotation) + 2) } else { m };
     }
-    if crate::woods::is_pillar(b) || b == DORO_NE || b == WARA || crate::ishi::is_pillar(b) || is_chain(b) {
+    if crate::woods::is_pillar(b) || b == DORO_NE || b == WARA || crate::ishi::is_pillar(b) || crate::tsuika::is_froglight(b) || is_chain(b) {
         return swap_axis(m);
     }
     if b == TATAMI {

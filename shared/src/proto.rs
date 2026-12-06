@@ -287,6 +287,10 @@ pub mod sound {
     /// Les blocs des âmes : un irori s'allume (0), s'eteint (1) ; le tōrō de rappel se charge (2), garde le point de
     /// reapparition (3), en perd une charge (4).
     pub const TAMASHII: u8 = 126;
+    /// La bourse kinchaku : un objet y entre (0), en sort (1), n'y entre pas (2), elle se vide au sol (3).
+    pub const KINCHAKU: u8 = 127;
+    /// Le zabuton : pose (0), on s'y assied (1), il se defait (2).
+    pub const ZABUTON: u8 = 128;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -529,6 +533,12 @@ pub enum ClientMsg {
     PickItem { id: u16 },
     /// Le joueur regarde dans sa tōmegane, ou cesse (les exploits « observer au tōmegane »).
     Scope(bool),
+    /// Le nom tape a l'enclume ouverte (G7, voir `nafuda`).
+    AnvilName { name: String },
+    /// Le kinchaku tenu, clic droit maintenu : il en sort un objet devant soi (voir `kinchaku`).
+    Unbag,
+    /// L'objet choisi (survole) dans l'infobulle de la bourse de cette case (-1 : aucun).
+    BagPick { slot: SlotRef, index: i16 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -731,6 +741,15 @@ pub enum ServerMsg {
     Exploit { key: String },
     /// Un poussoir vient de deplacer ce bloc d'une case dans le sens `d` : il glisse en deux ticks jusqu'a `pos`.
     Slide { pos: [i32; 3], d: [i32; 3], b: crate::blocks::B, m: u8 },
+    /// Le nom de cle `key` que portent des objets (voir `nafuda`).
+    ItemName { key: u64, name: String },
+    /// Le contenu d'une bourse de cle `key` (voir `kinchaku`).
+    Bag { key: u64, items: Vec<crate::items::Stack> },
+    /// Le nom donne a une creature par une nafuda (None : elle n'en a plus).
+    MobName { id: u32, name: Option<String> },
+    /// Les couleurs du cuir teint que porte un joueur ou une creature (`somekawa::code`, 0 : aucune) : tete, torse,
+    /// jambes, pieds ; l'armure d'okami ou le bajo dans la case du torse.
+    Tints { id: u32, mob: bool, tints: [u32; 4] },
 }
 
 /// Les genres de `ServerMsg::Particles` : les tsubu courantes du client, dans l'ordre.

@@ -22,6 +22,7 @@ pub(crate) mod koke;
 pub(crate) mod baku;
 pub(crate) mod senzanko;
 pub(crate) mod yoroikake;
+pub(crate) mod zabuton;
 pub(crate) mod kitsune;
 pub(crate) mod mejiro;
 pub(crate) mod yamaneko;
@@ -143,6 +144,8 @@ pub struct Mob {
     pub(crate) seat: Option<u32>,
     /// Ce qui fait d'un okami ou d'un neko un compagnon (voir `compagnons`).
     pub(crate) pet: compagnons::Pet,
+    /// Le nom que lui a donne une nafuda (voir `nafuda`) : il se lit au-dessus d'elle, et elle ne s'en va plus.
+    pub(crate) name: Option<String>,
     /// Le samourai squelette fuit un okami, la lanterne hantee un neko.
     afraid: bool,
     /// Ce qui fait d'un equide ou d'un sanglier une monture (voir `montures`).
@@ -228,6 +231,8 @@ pub struct Mob {
     shown_gear: (u16, u16, [u16; 3]),
     /// Les garnitures maki-e annoncees de ce qu'elle porte (`makie::code`).
     shown_trims: [u16; 4],
+    /// Les couleurs annoncees de son cuir teint, de son armure d'okami ou de son bajo (`somekawa::code`).
+    shown_tints: [u32; 4],
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
     pub(crate) spear: Option<hoko::SpearUse>,
@@ -571,6 +576,19 @@ fn trims_change(m: &mut Mob, acts: &mut Vec<Act>) {
     }
 }
 
+/// Les couleurs du cuir teint d'une creature, quand elles changent : son armure, et dans la case du torse son armure
+/// d'okami ou son bajo (`bajo`).
+fn tints_change(m: &mut Mob, bajo: Option<Stack>, acts: &mut Vec<Act>) {
+    let mut tints = [m.head, m.wear[0], m.wear[1], m.wear[2]].map(shared::somekawa::code);
+    if tints[1] == 0 {
+        tints[1] = shared::somekawa::code(m.pet.yoroi.or(bajo));
+    }
+    if tints != m.shown_tints {
+        m.shown_tints = tints;
+        acts.push(Act::Send(ServerMsg::Tints { id: m.id, mob: true, tints }));
+    }
+}
+
 fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
     let some = |id: u16, lo: i32, hi: i32, rng: &mut Rng| {
         let n = rng.range(lo, hi + 1);
@@ -757,10 +775,11 @@ impl Server {
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
                 let gear = (m.shown_gear != (0, 0, [0; 3])).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1, wear: m.shown_gear.2 });
-                let gear = gear.into_iter().chain((m.shown_trims != [0; 4]).then(|| ServerMsg::Trims { id: m.id, mob: true, trims: m.shown_trims }));
+                let gear = gear.into_iter().chain((m.shown_trims != [0; 4]).then(|| ServerMsg::Trims { id: m.id, mob: true, trims: m.shown_trims })).chain((m.shown_tints != [0; 4]).then(|| ServerMsg::Tints { id: m.id, mob: true, tints: m.shown_tints }));
                 let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
                 let beam = shachihoko::shown_beam(m);
-                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam)
+                let name = m.name.clone().map(|n| ServerMsg::MobName { id: m.id, name: Some(n) });
+                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name)
             })
             .collect()
     }
@@ -920,6 +939,7 @@ impl Server {
             raid: None,
             shown_gear: (0, 0, [0; 3]),
             shown_trims: [0; 4],
+            shown_tints: [0; 4],
             spear: None,
             stabbed: Vec::new(),
             shown_charge: false,
@@ -948,6 +968,7 @@ impl Server {
             yoroi_event: None,
             beheaded: false,
             record: 0,
+            name: None,
         };
         let mut m = m;
         if kind == mk::NOBUSHI {
@@ -986,6 +1007,11 @@ impl Server {
         }
         // La laisse se renoue au premier tick (voir `laisse::relink`).
         m.leash.saved = s.leash.clone();
+        // Son nom, s'il en porte un : il reste.
+        if let Some(n) = s.name.clone().filter(|n| !n.is_empty()) {
+            m.name = Some(n);
+            m.pet.kept = true;
+        }
         // Le metier d'un villageois, que garde le tsukimono.
         if let Some(f) = s.folk.clone() {
             m.folk = f;
@@ -1035,6 +1061,9 @@ impl Server {
         if s.kind == mk::GAMA {
             m.pet.variant = s.variant.min(2);
             m.gama.pregnant = s.fuel == 1;
+        }
+        if s.kind == mk::KOKE_SHIKA {
+            m.koke.stew = shared::ayashi::effect(s.fuel.max(0) as u64).map_or(0, |_| s.fuel as u64);
         }
         // Ce que porte le yoroi-kake : sa tete, son torse, ses jambes, ses pieds.
         if s.kind == mk::YOROI_KAKE {
@@ -1197,6 +1226,9 @@ impl Server {
                     m.umigame.egg as i32
                 } else if m.kind == mk::GAMA {
                     m.gama.pregnant as i32
+                } else if m.kind == mk::KOKE_SHIKA {
+                    // La fleur qu'il a mangee (la parure de sa soupe).
+                    m.koke.stew as i32
                 } else if m.kind == mk::YAMANEKO {
                     m.yamaneko.trusting as i32
                 } else if m.kind == mk::TSUKIMONO {
@@ -1242,6 +1274,7 @@ impl Server {
                 },
                 // Un monstre : ce qu'il a ramasse (5 bits), s'il ramasse (bit 8), s'il doit rester (bit 9).
                 temper: if mk::hostile(m.kind) { m.loot.picked as i32 | (m.loot.can_pick as i32) << 8 | (m.pet.kept as i32) << 9 } else { m.steed.temper },
+                name: m.name.clone(),
                 ..Default::default()
             })
             .map(|mut s| {
@@ -1400,6 +1433,8 @@ impl Server {
         } else {
             Vec::new()
         };
+        // Les gama chassent les petits nuppeppo (voir `gama`).
+        self.gama_hunt();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1431,6 +1466,11 @@ impl Server {
             // Le yoroi-kake ne fait que tomber et bruler (voir `yoroikake`).
             if m.kind == mk::YOROI_KAKE {
                 self.yoroi_step(m, &mut acts);
+                continue;
+            }
+            // Le zabuton ne bouge pas ; le feu, un coup ou un appui qui manque le defont (voir `zabuton`).
+            if m.kind == mk::ZABUTON {
+                self.zabuton_step(m, &mut acts);
                 continue;
             }
             if mk::is_cart(m.kind) {
@@ -1517,7 +1557,8 @@ impl Server {
             }
             // Une creature en laisse reste (requiresCustomPersistence).
             // Un assaillant du raid ne s'en va pas (Raider.removeWhenFarAway).
-            if m.leash.to.is_none() && m.raid.is_none() && ((monster && !m.pet.kept) || stray || passing) {
+            // Une creature nommee non plus (setPersistenceRequired).
+            if m.leash.to.is_none() && m.raid.is_none() && m.name.is_none() && ((monster && !m.pet.kept) || stray || passing) {
                 // Un poisson s'en va des 64 blocs (WATER_AMBIENT).
                 let gone = if mk::is_fish(m.kind) { 64.0 } else { 128.0 };
                 if let Some((_, d)) = near {
@@ -2386,6 +2427,8 @@ impl Server {
                 acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
             }
             trims_change(m, &mut acts);
+            let bajo = self.world.cargo.get(&m.id).and_then(|s| s.get(montures::ARMOR_SLOT)).copied().flatten();
+            tints_change(m, bajo, &mut acts);
             // Ses effets agissent et s'usent (voir `kusuri`).
             self.kusuri_step(m, &mut acts);
             if m.hp <= 0.0 && kodama::invulnerable(m) {
@@ -2500,6 +2543,8 @@ impl Server {
                     }).collect(),
                     None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
                     None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
+                    // La proie qu'un gama avale (voir `gama`).
+                    None if m.gama.eaten_by.is_some() => gama::eaten_loot(m.kind, m.gama.eaten_by.unwrap_or(0)),
                     None if m.kind == mk::NUPPEPPO => nuppe::loot(m.size.max(1), looting, &mut self.rng),
                     None if m.kind == mk::YOGAN_NUPPE => nuppe::magma_loot(m.size.max(1), looting, &mut self.rng),
                     None if m.kind == mk::YAMAUBA => yamauba::loot(looting, &mut self.rng),
@@ -2704,7 +2749,9 @@ impl Server {
         for act in acts {
             match act {
                 Act::Hurt(id, dmg, knock, mob) => {
-                    self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| crate::sommeil::mob_label(m.kind));
+                    // Une creature nommee se nomme ; son arme nommee aussi (death.attack.mob.item).
+                    self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| m.name.clone().unwrap_or_else(|| crate::sommeil::mob_label(m.kind)));
+                    self.blame_with = self.mobs.iter().find(|m| m.id == mob).and_then(|m| m.hand).and_then(|st| self.names.get(&st.name).cloned());
                     // Une hache tenue abat le bouclier qui la pare (Mob.doHurtTarget, canDisableShield).
                     // Kuraoni aussi (Warden.canDisableShield).
                     let axe = self.mobs.iter().find(|m| m.id == mob).is_some_and(|m| m.kind == mk::KURAONI || m.hand.is_some_and(|st| matches!(items::tool(st.id), Some((items::AXE, _)))));
@@ -3459,6 +3506,8 @@ impl Server {
         // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
         for (id, dmg, knock, by_mob, kind, owner) in hits {
             // Qui a tire : un joueur, un samourai squelette (fleche), un wanyudo (boule de feu).
+            // L'arc ou le dokyu nomme du tireur (death.attack.arrow.item).
+            self.blame_with = owner.and_then(|o| self.clients.get(&o)).and_then(|c| c.inv[c.sel]).and_then(|st| self.names.get(&st.name).cloned());
             self.blame = match owner {
                 Some(o) => self.clients.get(&o).map(|c| c.name.clone()),
                 None if kind == 1 => Some(crate::sommeil::mob_label(mk::BRAISIER)),
@@ -3985,6 +4034,10 @@ impl Server {
         if self.mobs.iter().any(|m| m.id == mob_id && m.kind == mk::YOROI_KAKE) {
             return self.yoroi_hit(id, mob_id);
         }
+        // Le zabuton se defait d'un coup (voir `zabuton`).
+        if self.mobs.iter().any(|m| m.id == mob_id && m.kind == mk::ZABUTON) {
+            return self.zabuton_hit(id, mob_id);
+        }
         // Un vehicule s'use sous les coups (dix fois leurs degats) et se brise au-dela de 40 : il redevient un objet.
         if let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && mk::vehicle(m.kind) && m.hp > 0.0) {
             if c.eye().distance(m.pos) > 6.5 {
@@ -4137,8 +4190,16 @@ impl Server {
         if self.leash_interact(id, mob_id) {
             return;
         }
+        // Puis la nafuda (Mob.checkAndHandleImportantInteractions).
+        if self.name_tag(id, mob_id) {
+            return;
+        }
         // Le yoroi-kake : la piece tenue s'y pose, la main vide la reprend (voir `yoroikake`).
         if self.yoroi_use(id, mob_id) {
+            return;
+        }
+        // Le zabuton : on s'y assied (voir `zabuton`).
+        if self.zabuton_use(id, mob_id) {
             return;
         }
         // Un ema de son genre : un petit parait (voir `ema`).

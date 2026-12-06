@@ -2614,6 +2614,11 @@ mod tests {
         assert_eq!(block_at(&mut cache, p.world([-4, 1, -5])), (CHEST, LOOT_CAMP));
         assert_eq!(block_at(&mut cache, p.world([-4, 2, -3])).0, crate::dyes::wool(crate::dyes::BROWN));
         assert!(crate::gen::chest_loot(0, DEEP, p.world([-4, 1, -5]), LOOT_CAMP).iter().flatten().count() >= 1);
+        // G7 : il garde la carte d'un autre campement, et parfois une carte plus lointaine.
+        let loot = crate::gen::chest_loot(0, DEEP, p.world([-4, 1, -5]), LOOT_CAMP);
+        assert!(loot.iter().flatten().any(|s| s.id == crate::items::EZU_SHIRO && crate::ezu::kind_of(s.art) == crate::ezu::CAMP));
+        let far = (0..200).filter(|k| crate::gen::chest_loot(0, DEEP, [*k, 70, 0], LOOT_CAMP).iter().flatten().filter(|s| s.id == crate::items::EZU_SHIRO).count() == 2).count();
+        assert!((25..80).contains(&far), "une fois sur quatre : {far}");
     }
 
     /// E6f : le yashiki hante se dresse dans les bois sombres : deux ou trois etages de salles, toutes reliees a

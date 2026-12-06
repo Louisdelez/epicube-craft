@@ -43,17 +43,19 @@ pub(crate) fn fishing_loot(rng: &mut Rng, luck: i32) -> Stack {
         }
     } else {
         // Un tresor (5 %), comme Minecraft : un arc ou une canne enchantes (niveau 30, tresors compris), un
-        // makimono, une selle, ou de l'or, une perle, un diamant.
+        // makimono, une selle, une nafuda, ou de l'or, une perle, un diamant.
         let seed = (rng.d() * 9.0e18) as u64;
         // Comme Minecraft, l'arc et la canne peches sont tres uses : 0 a 25 % de leur solidite.
         let enchanted = |id: items::Id| Stack { ench: shared::ench::with_levels(id, 30, seed), dur: ((rng_dur(seed) * 0.25 * items::max_dur(id) as f64) as u16).max(1), ..Stack::new(id, 1) };
-        return match (r * 7.0) as u32 {
+        return match (r * 8.0) as u32 {
             0 => enchanted(items::YUMI),
             1 => enchanted(items::FISHING_ROD),
             2 => Stack { ench: shared::ench::random_any(seed), ..Stack::new(items::MAKIMONO, 1) },
             3 => Stack::new(items::GOLD_INGOT, 1),
             4 => Stack::new(items::PEARL, 1),
             5 => Stack::new(items::SADDLE, 1),
+            // G7 : la nafuda, comme dans le tresor de peche.
+            6 => Stack::new(items::NAFUDA, 1),
             _ => Stack::new(items::DIAMOND, 1),
         };
     };
@@ -595,6 +597,10 @@ impl Server {
             for e in effects {
                 self.give_effect(id, e);
             }
+        }
+        // L'ayashii-jiru donne l'effet de sa fleur (SuspiciousStewEffects).
+        if let Some(e) = (st.id == items::AYASHI_JIRU).then(|| shared::ayashi::effect(st.art)).flatten() {
+            self.give_effect(id, e);
         }
         // Le lait chasse tous les effets.
         if st.id == items::MILK_BUCKET {

@@ -2,6 +2,7 @@
 // Les plages de blocs s'enchainent (chacune commence a la fin de la precedente) : le compilateur en remonte la chaine.
 #![recursion_limit = "512"]
 pub mod account;
+pub mod ayashi;
 pub mod blocks;
 pub mod nettaigyo;
 pub mod panda;
@@ -25,6 +26,9 @@ pub mod kura;
 pub mod ro;
 pub mod ishikiri;
 pub mod kendai;
+pub mod kinchaku;
+pub mod zabuton;
+pub mod somekawa;
 pub mod kajiba;
 pub mod shodana;
 pub mod soshi;
@@ -75,6 +79,7 @@ pub mod kurayami;
 pub mod shiren;
 pub mod yomi;
 pub mod tamashii;
+pub mod tsuika;
 pub mod mizu;
 pub mod meido;
 pub mod takama;
@@ -91,6 +96,7 @@ pub mod kinoko;
 pub mod kusa;
 pub mod kanban;
 pub mod mobs;
+pub mod nafuda;
 pub mod mods;
 pub mod mushi;
 pub mod minasoko;

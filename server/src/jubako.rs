@@ -89,6 +89,20 @@ impl Server {
         true
     }
 
+    /// Le kama plein d'eau lave le cuir teint tenu (CauldronInteraction.DYED_ITEM) et baisse d'un niveau.
+    pub(crate) fn leather_wash(&mut self, id: u32, p: [i32; 3], level: u8) -> bool {
+        let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
+        if shared::somekawa::color(&st).is_none() || level == 0 {
+            return false;
+        }
+        self.world.set(p, blocks::KAMA, crate::chaudron::kama_meta(crate::chaudron::KAMA_WATER, level - 1));
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.inv[c.sel] = Some(shared::somekawa::washed(st));
+            c.inv_dirty = true;
+        }
+        true
+    }
+
     /// Des jūbako pour la photo : nu et teints, fermes et ouverts, sur le sol, au mur, au plafond.
     pub(crate) fn demo_jubako(&mut self) {
         let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32 + 4];

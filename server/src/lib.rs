@@ -28,6 +28,8 @@ mod kendai;
 mod shodana;
 mod soshi;
 mod jubako;
+mod kinchaku;
+mod nafuda;
 mod toro;
 mod sasayaki;
 mod celeste;
@@ -554,6 +556,8 @@ struct Client {
     gear_sent: [u16; 4],
     /// Les garnitures maki-e annoncees de sa tenue (`makie::code`).
     trims_sent: [u16; 4],
+    /// Les couleurs annoncees de son cuir teint (`somekawa::code`).
+    tints_sent: [u32; 4],
     /// Points d'experience, et la graine des offres de l'autel (elle change a chaque enchantement pose).
     xp: u32,
     xp_dirty: bool,
@@ -655,6 +659,12 @@ struct Client {
     gliding: bool,
     /// L'oeil dans la tōmegane (`ClientMsg::Scope`).
     scoping: bool,
+    /// Le nom tape a l'enclume ouverte (None : le champ n'a pas ete touche ; voir `nafuda`).
+    anvil_name: Option<String>,
+    /// L'objet choisi dans l'infobulle d'une bourse : sa case et son rang (voir `kinchaku`).
+    bag_pick: Option<(SlotRef, usize)>,
+    /// La bourse tenue qui se vide : le tick de la derniere demande, du debut de la serie, du dernier objet sorti.
+    unbag: Option<(u64, u64, u64)>,
     /// Les mejiro poses sur ses epaules (gauche, droite), refaits a chaque tick des creatures.
     shoulders: [Option<u32>; 2],
     glide_acc: f64,
@@ -781,6 +791,10 @@ struct Server {
     books: HashMap<u64, shared::soshi::Book>,
     /// Le contenu des jūbako-objets, sous leur cle (voir `jubako`).
     jubako: HashMap<u64, Vec<Slot>>,
+    /// Les noms donnes aux objets, sous leur cle (voir `nafuda`).
+    names: HashMap<u64, String>,
+    /// Le contenu des bourses kinchaku, sous leur cle (voir `kinchaku`).
+    bags: HashMap<u64, Vec<Stack>>,
     /// Les fusees hanabi en vol (voir `hanabi`).
     rockets: Vec<hanabi::Rocket>,
     /// Les Yeux de Ryūjin en vol (voir `ryujin_me`).
@@ -828,6 +842,8 @@ struct Server {
     breach: u8,
     /// Qui porte le coup en cours (pour le message de mort).
     blame: Option<String>,
+    /// L'arme nommee du coup en cours (une nafuda ou l'enclume lui ont donne un nom) : le message de mort la cite.
+    blame_with: Option<String>,
     /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature, 3 rien ne casse.
     blast: u8,
     /// L'explosion en cours est celle d'un chōchin charge (voir `dokuro`).
@@ -942,6 +958,7 @@ impl Server {
             trials: Vec::new(),
             breach: 0,
             blame: None,
+            blame_with: None,
             blast: 0,
             charged: false,
             blast_skull: 0,
@@ -961,6 +978,8 @@ impl Server {
             pvp: true,
             books: soshi::load(&save_dir_for_rules),
             jubako: jubako::load(&save_dir_for_rules),
+            names: nafuda::load(&save_dir_for_rules),
+            bags: kinchaku::load(&save_dir_for_rules),
             rockets: {
                 hanabi::load(&save_dir_for_rules);
                 Vec::new()
@@ -1460,6 +1479,7 @@ impl Client {
                         emaki: Default::default(),
                         gear_sent: [0; 4],
                         trims_sent: [0; 4],
+                        tints_sent: [0; 4],
                         xp: 0,
                         xp_dirty: false,
                         xp_seed: 0,
@@ -1524,6 +1544,9 @@ impl Client {
                         veil_t: 0.0,
                         gliding: false,
                         scoping: false,
+                        anvil_name: None,
+                        bag_pick: None,
+                        unbag: None,
                         shoulders: [None; 2],
                         glide_acc: 0.0,
                         hanabi_known: 0,
@@ -1953,6 +1976,7 @@ impl Server {
         let knock = (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * lift) * w.knock;
         let kind = if crit { blow::CRIT } else if sprint { blow::SPRINT } else { blow::PLAIN };
         self.blame = self.clients.get(&id).map(|c| c.name.clone());
+        self.blame_with = self.clients.get(&id).and_then(|c| c.inv[c.sel]).and_then(|st| self.names.get(&st.name).cloned());
         let struck = self.strike(target, dmg, knock, axe, kind);
         self.breach = 0;
         self.after_blow(id, held, ench, smash > 0.0, ready);
@@ -2298,6 +2322,17 @@ impl Server {
                 }
             }
             ClientMsg::Interact { id: mob } => self.interact(id, mob),
+            ClientMsg::AnvilName { name } => {
+                if let Some(c) = self.clients.get_mut(&id).filter(|c| matches!(c.window, Win::Anvil(_))) {
+                    c.anvil_name = Some(shared::nafuda::clean(&name));
+                }
+            }
+            ClientMsg::Unbag => self.unbag(id),
+            ClientMsg::BagPick { slot, index } => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.bag_pick = (index >= 0).then_some((slot, index as usize));
+                }
+            }
             ClientMsg::RideJump { power } => self.ride_jump(id, power),
             ClientMsg::AskStats => self.send_kiroku(id),
             ClientMsg::AskEmaki => self.send_emaki(id),
@@ -2474,6 +2509,10 @@ impl Server {
                 let trims = c.armor.map(shared::makie::code);
                 if trims != [0; 4] {
                     msgs.push(ServerMsg::Trims { id: *oid, mob: false, trims });
+                }
+                let tints = c.armor.map(shared::somekawa::code);
+                if tints != [0; 4] {
+                    msgs.push(ServerMsg::Tints { id: *oid, mob: false, tints });
                 }
                 // Invisible ou lumineux : le nouveau venu le sait tout de suite.
                 if c.look & 1 != 0 {
@@ -3007,12 +3046,17 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Win::Anvil(at) = c.window else { return };
         let free = c.mode == shared::rules::CREATIVE;
-        let Some(f) = anvil(c.craft[0], c.craft[1], free) else { return };
+        let rename = self.anvil_rename(id);
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        let Some(f) = shared::ench::anvil_named(c.craft[0], c.craft[1], free, rename) else { return };
         if !free && shared::ench::level_of(c.xp).0 < f.cost {
             return;
         }
         let right = c.craft[1].filter(|st| st.n > f.used).map(|st| Stack { n: st.n - f.used, ..st });
         (c.craft[0], c.craft[1], c.inv_dirty) = (Some(f.out), right, true);
+        if f.out.name != 0 {
+            self.keep_anvil_name(id);
+        }
         if !free {
             self.pay_levels(id, f.cost);
         }
@@ -3114,6 +3158,7 @@ impl Server {
     fn tick_drops(&mut self) {
         let dim = self.dim;
         let mut removed = Vec::new();
+        let mut spilled: Vec<(Vec3, Stack)> = Vec::new();
         let mut drops = std::mem::take(&mut self.drops);
         for d in drops.iter_mut() {
             d.age += DT;
@@ -3132,7 +3177,12 @@ impl Server {
                     _ => {}
                 }
             }
-            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI) || d.pos.y < -10.0 || d.hp <= 0.0 || (in_lava_kama && !items::fireproof(d.stack.id)) || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25) {
+            let destroyed = d.hp <= 0.0 || (in_lava_kama && !items::fireproof(d.stack.id)) || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25);
+            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI) || d.pos.y < -10.0 || destroyed {
+                // Une bourse detruite repand son contenu (BundleItem.onDestroyed).
+                if destroyed && shared::kinchaku::is(d.stack.id) {
+                    spilled.push((d.pos, d.stack));
+                }
                 removed.push(d.id);
                 continue;
             }
@@ -3193,6 +3243,9 @@ impl Server {
         self.drops = drops;
         for id in removed {
             self.broadcast(ServerMsg::DropRemove { id }, None);
+        }
+        for (pos, st) in spilled {
+            self.spill_bag(pos, &st);
         }
     }
 
@@ -3617,6 +3670,9 @@ impl Server {
             if b == blocks::KAMA && chaudron::kama_kind(bm) == chaudron::KAMA_WATER && self.jubako_wash(id, pos, chaudron::kama_level(bm)) {
                 return true;
             }
+            if b == blocks::KAMA && chaudron::kama_kind(bm) == chaudron::KAMA_WATER && self.leather_wash(id, pos, chaudron::kama_level(bm)) {
+                return true;
+            }
             if matches!(b, blocks::BEE_NEST | blocks::BEEHIVE) && self.hive_use(id, pos, bm) {
                 return true;
             }
@@ -4038,6 +4094,13 @@ impl Server {
                 wear = true;
                 st.id
             }
+            // G7 : la pelle trace un chemin de terre battue sur l'herbe ou la terre, sous de l'air, par une autre face
+            // que le dessous (ShovelItem.useOn).
+            _ if matches!(items::tool(st.id), Some((items::SHOVEL, _))) && shared::tsuika::flattens(b) && place[1] >= pos[1] && self.world.get(up).is_some_and(|(a, _)| a == AIR) => {
+                self.world.set(pos, shared::tsuika::MICHI, 0);
+                wear = true;
+                st.id
+            }
             _ if matches!(items::tool(st.id), Some((items::HOE, _))) => {
                 // La terre nebari redevient terre et lache ses racines higene, sans demander d'air dessus
                 // (HoeItem.TILLABLES).
@@ -4046,7 +4109,7 @@ impl Server {
                     self.drop_at_block(place, Stack::new(blocks::HIGENE as items::Id, 1));
                 } else {
                     let free = self.world.get(up).is_some_and(|(a, _)| a == AIR);
-                    if !matches!(b, blocks::GRASS | blocks::DIRT | blocks::ARETSUCHI) || !free {
+                    if !matches!(b, blocks::GRASS | blocks::DIRT | blocks::ARETSUCHI | shared::tsuika::MICHI) || !free {
                         return false;
                     }
                     // La terre aretsuchi redevient de la terre ; l'herbe et la terre se labourent.
@@ -4059,6 +4122,7 @@ impl Server {
             items::REISEKI => return self.place_crystal(id, pos),
             // Le yoroi-kake se pose sur la face visee (voir `mobs::yoroikake`).
             shared::yoroikake::YOROI_KAKE => return self.place_yoroi(id, pos, place),
+            x if shared::zabuton::is(x) => return self.place_zabuton(id, pos, place),
             // Un ema d'invocation : sa creature parait (voir `ema`).
             _ if shared::ema::kind_of(st.id).is_some() => return self.ema_use(id, pos, place, shared::ema::kind_of(st.id).unwrap_or(0)),
             // Une fiole d'eau versee sur la terre, par-dessus ou par un cote, la change en boue et rend le tokkuri vide
@@ -4502,7 +4566,7 @@ impl Server {
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
             // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
             // (RotatedPillarBlock.getStateForPlacement).
-            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA || shared::ishi::is_pillar(b) => shared::woods::axis_meta(normal),
+            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA || shared::ishi::is_pillar(b) || shared::tsuika::is_froglight(b) => shared::woods::axis_meta(normal),
             // Le shakujo celeste pointe vers la face visee ; sur le bout d'un shakujo tourne de meme, a l'inverse.
             shared::shakujo::SHAKUJO => {
                 let behind = self.world.get(shared::signal::add(cell, shared::signal::neg(normal))).filter(|(b, _)| *b == shared::shakujo::SHAKUJO).map(|x| x.1);
@@ -4664,10 +4728,17 @@ impl Server {
             Some(c) if cur == WATER || self.powder_wet(cell) => shared::dyes::concrete(c),
             _ => nb,
         };
+        // Le chemin de terre battue se pose en terre sous un bloc plein (DirtPathBlock.getStateForPlacement).
+        let nb = if nb == shared::tsuika::MICHI && self.world.get([cell[0], cell[1] + 1, cell[2]]).is_some_and(|(a, am)| path_crushed_by(a, am)) { blocks::DIRT } else { nb };
         // Pose dans une source d'eau, un bloc qui peut la garder s'en gorge (voir `shared::mizu`).
         let source = self.world.get(cell) == Some((WATER, 0));
         if !self.world.set(cell, nb, meta) {
             return false;
+        }
+        // Un bloc plein pose sur le chemin le refait terre (DirtPathBlock.updateShape).
+        let under = [cell[0], cell[1] - 1, cell[2]];
+        if path_crushed_by(nb, meta) && self.world.get(under).is_some_and(|(u, _)| u == shared::tsuika::MICHI) {
+            self.world.set(under, blocks::DIRT, 0);
         }
         if source {
             self.world.set_wet(cell, true);
@@ -4761,6 +4832,7 @@ impl Server {
         }
         c.window = win;
         c.loom = None;
+        c.anvil_name = None;
         self.kiroku_window(id, win);
         // Un rangement ouvert sous les yeux des inoshishi-bito les fache (voir `mobs::inoshishibito`).
         let guarded = match win {
@@ -5353,10 +5425,20 @@ impl Server {
             }
         } else {
             let mut cur = c.cursor.take();
+            let pick = c.bag_pick.filter(|(s, _)| *s == slot).map(|(_, k)| k);
+            let mut heard = None;
             if let Some(t) = slot_mut(c, &mut self.world, slot) {
-                slot_click(t, &mut cur, right, take_only);
+                match kinchaku::click(&mut self.bags, t, &mut cur, right, take_only, pick) {
+                    Some(s) => heard = Some(s),
+                    None => slot_click(t, &mut cur, right, take_only),
+                }
             }
             c.cursor = cur;
+            if let Some(s) = heard {
+                c.bag_pick = None;
+                let at = [c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32];
+                c.send(ServerMsg::Sound { pos: at, kind: shared::proto::sound::KINCHAKU, pitch: s });
+            }
         }
     }
 
@@ -5370,7 +5452,7 @@ impl Server {
             _ => false,
         };
         // Les ya enduites se font dans la grille (elles prennent le remede de la fiole qu'on y pose).
-        if c.dead || !allowed || !craft::can_craft(r, &c.inv) || r.out == items::TIPPED_ARROW {
+        if c.dead || !allowed || !craft::can_craft(r, &c.inv) || r.out == items::TIPPED_ARROW || r.out == items::AYASHI_JIRU || (shared::kinchaku::is(r.out) && r.out != items::KINCHAKU) {
             return;
         }
         craft::take(r, &mut c.inv);
@@ -6223,6 +6305,11 @@ impl Server {
                 c.trims_sent = trims;
                 gear.push(ServerMsg::Trims { id: *id, mob: false, trims });
             }
+            let tints = c.armor.map(shared::somekawa::code);
+            if tints != c.tints_sent {
+                c.tints_sent = tints;
+                gear.push(ServerMsg::Tints { id: *id, mob: false, tints });
+            }
         }
         for msg in gear {
             self.broadcast_all(msg, None);
@@ -6251,7 +6338,7 @@ impl Server {
             if c.inv_dirty {
                 c.inv_dirty = false;
                 let stacks: Vec<Slot> = c.inv.iter().chain(&c.craft).chain([&c.cursor, &c.offhand]).copied().collect();
-                soshi::tell_titles(&self.books, c, stacks.iter());
+                nafuda::tell((&self.books, &self.names, &self.bags), c, stacks.iter());
                 c.send(ServerMsg::Inventory {
                     inv: c.inv.to_vec(),
                     armor: c.armor.to_vec(),
@@ -6271,7 +6358,7 @@ impl Server {
                 // Le shinbitsu ouvert : ses cases suivent l'inventaire.
                 if let Win::Shinbitsu(_) = c.window {
                     let slots = c.ender.clone();
-                    soshi::tell_titles(&self.books, c, slots.iter());
+                    nafuda::tell((&self.books, &self.names, &self.bags), c, slots.iter());
                     c.send(ServerMsg::Container { slots, progress: [0.0; 2] });
                 }
             }
@@ -6314,7 +6401,7 @@ impl Server {
                 Win::Chest(p) if rangement::chest_parts(&self.world, p).iter().any(|q| dirty.contains(q)) => {
                     if self.world.chests.contains_key(&p) {
                         let slots = rangement::all_slots(&self.world, p);
-                        soshi::tell_titles(&self.books, c, slots.iter());
+                        nafuda::tell((&self.books, &self.names, &self.bags), c, slots.iter());
                         c.send(ServerMsg::Container { slots, progress: [0.0; 2] });
                     }
                 }
@@ -6406,6 +6493,8 @@ impl Server {
         self.enter(back);
         self.save_books();
         self.save_jubako();
+        self.save_names();
+        self.save_bags();
         self.save_hanabi();
         self.save_ezu();
         if let (Some(host), Some(dir)) = (&self.mods, &self.save_dir) {
@@ -6507,6 +6596,13 @@ impl Server {
         // Le joueur arrive devant la vitrine, tourne vers elle.
         self.spawn = [o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 - 4.5];
     }
+}
+
+/// Ce qui, pose sur le chemin de terre battue, le refait terre : un bloc qui arrete les corps, hors des minces (dalles,
+/// sceaux, tapis, bougies).
+fn path_crushed_by(b: blocks::B, m: u8) -> bool {
+    use blocks::Shape;
+    blocks::solid(b, m) && !matches!(blocks::shape(b), Shape::Thin | Shape::Mat | Shape::Candle | Shape::Flat | Shape::Cross)
 }
 
 #[cfg(test)]
@@ -7305,6 +7401,34 @@ mod sim_tests {
         assert!((4..=8).contains(&trunk), "un tronc de {trunk} buches");
         let leaves = (-8..=8).flat_map(|dx| (-8..=8).flat_map(move |dz| (0..14).map(move |dy| [dx, dy, dz]))).filter(|d| srv.world.get([base[0] + d[0], base[1] + d[1], base[2] + d[2]]).is_some_and(|x| x.0 == LEAVES)).count();
         assert!(leaves > 40, "{leaves} feuilles");
+    }
+
+    /// La pelle trace le chemin sur l'herbe sous de l'air ; la houe le laboure ; un bloc plein pose dessus le refait
+    /// terre ; il se casse en terre.
+    #[test]
+    fn the_shovel_makes_a_path() {
+        use shared::tsuika::MICHI;
+        let (mut srv, c) = lab();
+        let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        let g = [c[0] + 1, c[1], c[2]];
+        srv.world.set(g, GRASS, 0);
+        srv.world.set([g[0], g[1] + 1, g[2]], AIR, 0);
+        srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(items::tool_id(items::SHOVEL, 0), 1));
+        srv.use_item(id, Some((g, [g[0], g[1] + 1, g[2]])));
+        assert_eq!(srv.world.get(g).unwrap().0, MICHI);
+        assert_eq!(blocks::boxes(MICHI, 0, true, |_, _| AIR)[0][4], shared::tsuika::PATH_HEIGHT);
+        // Sous un bloc, la pelle ne trace rien.
+        let h = [c[0] + 1, c[1], c[2] + 1];
+        srv.world.set(h, GRASS, 0);
+        srv.world.set([h[0], h[1] + 1, h[2]], STONE, 0);
+        srv.use_item(id, Some((h, [h[0], h[1] + 1, h[2]])));
+        assert_eq!(srv.world.get(h).unwrap().0, GRASS);
+        // La houe le laboure.
+        srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(items::tool_id(items::HOE, 0), 1));
+        srv.use_item(id, Some((g, [g[0], g[1] + 1, g[2]])));
+        assert_eq!(srv.world.get(g).unwrap().0, FARMLAND);
+        assert_eq!(shared::items::drops(MICHI, 0, &mut shared::util::Rng::new(1)).first().map(|s| s.id), Some(DIRT as items::Id));
+        assert!(super::path_crushed_by(STONE, 0) && !super::path_crushed_by(blocks::STONE_PLATE, 0) && !super::path_crushed_by(AIR, 0));
     }
 
     #[test]

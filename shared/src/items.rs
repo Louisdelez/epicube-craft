@@ -17,19 +17,21 @@ pub struct Stack {
     pub ench: Ench,
     /// La parure de l'objet : les motifs tisses sur une banniere nobori (voir `nobori`). 0 : aucune.
     pub art: u64,
+    /// Son nom donne a l'enclume ou porte par la nafuda (G7, voir `nafuda`) : la cle de ce nom. 0 : aucun.
+    pub name: u64,
 }
 
 pub type Slot = Option<Stack>;
 
 impl Stack {
     pub fn new(id: Id, n: u8) -> Stack {
-        Stack { id, n, dur: max_dur(id), ench: Ench::NONE, art: 0 }
+        Stack { id, n, dur: max_dur(id), ench: Ench::NONE, art: 0, name: 0 }
     }
 }
 
 /// Deux piles du meme objet, qui peuvent se reunir : meme usure, memes enchantements, meme parure.
 pub fn same(a: &Stack, b: &Stack) -> bool {
-    a.id == b.id && a.dur == b.dur && a.ench == b.ench && a.art == b.art
+    a.id == b.id && a.dur == b.dur && a.ench == b.ench && a.art == b.art && a.name == b.name
 }
 
 /// Un objet s'ecrit en trois champs (objet, nombre, usure), comme il l'a toujours fait : les anciennes
@@ -37,8 +39,10 @@ pub fn same(a: &Stack, b: &Stack) -> bool {
 /// quinze premiers enchantements suivent ; si le bit fort de ce nombre-la est mis, les autres (et les
 /// passages a l'enclume) suivent encore, en deux nombres. S'il porte une parure (les motifs d'une banniere), le
 /// bit suivant du nombre l'annonce, et elle vient en dernier ; une pile de 64, qui met ce bit a elle seule, n'en
-/// porte jamais (les bannieres vont par seize).
+/// porte jamais (les bannieres vont par seize). S'il porte un nom (G7), le bit fort de l'usure l'annonce (aucune usure
+/// n'y atteint) et la cle du nom vient tout a la fin.
 const ENCHANTED: u8 = 0x80;
+const NAMED: u16 = 0x8000;
 const ADORNED: u8 = 0x40;
 const MORE: u64 = 1 << 63;
 
@@ -54,10 +58,11 @@ impl Serialize for Stack {
         let more = self.ench.1 != 0;
         // Une parure ne s'ecrit que pour une pile de moins de 64 (voir `adorned`).
         let art = self.art != 0 && self.n & (ADORNED - 1) != 0 && self.n < ADORNED;
-        let mut t = s.serialize_tuple((if plain { 3 } else if more { 6 } else { 4 }) + art as usize)?;
+        let named = self.name != 0;
+        let mut t = s.serialize_tuple((if plain { 3 } else if more { 6 } else { 4 }) + art as usize + named as usize)?;
         t.serialize_element(&self.id)?;
         t.serialize_element(&(self.n | if plain { 0 } else { ENCHANTED } | if art { ADORNED } else { 0 }))?;
-        t.serialize_element(&self.dur)?;
+        t.serialize_element(&(self.dur | if named { NAMED } else { 0 }))?;
         if !plain {
             t.serialize_element(&(self.ench.0 | if more { MORE } else { 0 }))?;
             if more {
@@ -67,6 +72,9 @@ impl Serialize for Stack {
         }
         if art {
             t.serialize_element(&self.art)?;
+        }
+        if named {
+            t.serialize_element(&self.name)?;
         }
         t.end()
     }
@@ -100,10 +108,11 @@ impl<'de> Deserialize<'de> for Stack {
                 };
                 let count = n & !ENCHANTED;
                 let art: u64 = if adorned(count) { seq.next_element()?.ok_or_else(missing)? } else { 0 };
-                Ok(Stack { id, n: if adorned(count) { count & !ADORNED } else { count }, dur, ench, art })
+                let name: u64 = if dur & NAMED != 0 { seq.next_element()?.ok_or_else(missing)? } else { 0 };
+                Ok(Stack { id, n: if adorned(count) { count & !ADORNED } else { count }, dur: dur & !NAMED, ench, art, name })
             }
         }
-        d.deserialize_tuple(7, V)
+        d.deserialize_tuple(8, V)
     }
 }
 
@@ -476,11 +485,19 @@ pub const EZU: Id = LATE_BASE + 74;
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
-/// Fin (exclue) : apres l'eclat de sekiei (`yomi::SEKIEI`).
-pub const LATE_END: Id = LATE_BASE + 236;
+/// Fin (exclue) : apres les zabuton (G7).
+pub const LATE_END: Id = ZABUTON + 16;
 /// La hotaru-ya (la fleche spectrale) : une ya poudree de cristal de braise ; ce qu'elle touche luit dix secondes
 /// (SpectralArrow.doPostHurtEffects : 200 ticks de Lueur). Quatre cristaux et une ya en font deux.
 pub const HOTARU_YA: Id = crate::yomi::SEKIEI + 1;
+/// L'ayashii-jiru, la soupe suspecte (suspicious_stew, voir `ayashi`) : sa parure dit l'effet de sa fleur.
+pub const AYASHI_JIRU: Id = HOTARU_YA + 1;
+/// La nafuda, l'etiquette de nom (name_tag, voir `nafuda`).
+pub const NAFUDA: Id = HOTARU_YA + 2;
+/// Le kinchaku, la bourse (bundle), puis ses seize teintes (voir `kinchaku`).
+pub const KINCHAKU: Id = HOTARU_YA + 3;
+/// Les seize zabuton, les coussins (cushion, voir `zabuton`).
+pub const ZABUTON: Id = KINCHAKU + 17;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -951,10 +968,10 @@ pub fn max_stack(id: Id) -> u8 {
         return n;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
-    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK | crate::yoroikake::YOROI_KAKE) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
+    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK | crate::yoroikake::YOROI_KAKE) || crate::zabuton::is(id) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | crate::kori::KONAYUKI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::chikuonki::disc(id).is_some() || id == crate::haniwa::HANIWA as Id || id == crate::kagami::KAGAMI as Id {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | crate::kori::KONAYUKI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::kinchaku::is(id) || crate::chikuonki::disc(id).is_some() || id == crate::haniwa::HANIWA as Id || id == crate::kagami::KAGAMI as Id {
         1
     } else {
         64
@@ -988,6 +1005,11 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         KABOCHA_PAI => (8.0, 4.8),
         // Le miel, comme la fiole de miel : 6 points, 1,2 de satiete.
         HACHIMITSU => (6.0, 1.2),
+        // G7 : le daikon dore, comme la carotte doree (6 / 14,4) ; l'oeil de tsuchigumo, comme celui d'araignee
+        // (2 / 3,2) ; l'ayashii-jiru, comme la soupe suspecte (6 / 7,2).
+        GOLDEN_DAIKON => (6.0, 14.4),
+        SPIDER_EYE => (2.0, 3.2),
+        AYASHI_JIRU => (6.0, 7.2),
         BREAD => (5.0, 6.0),
         CARROT_ITEM => (3.0, 3.6),
         RAW_MEAT | RAW_USAGI => (3.0, 1.8),
@@ -1032,6 +1054,8 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
         FUGU => (vec![Effect::new(fx::POISON, 1, 1200), Effect::new(fx::HUNGER, 2, 300), Effect::new(fx::NAUSEA, 0, 300)], 1.0),
         // Le soja noirci : poison I pendant 5 secondes, six fois sur dix.
         SOJA_NOIRCI => (vec![Effect::new(fx::POISON, 0, 100)], 0.6),
+        // L'oeil de tsuchigumo : poison I pendant 5 secondes, a coup sur (Consumables.SPIDER_EYE).
+        SPIDER_EYE => (vec![Effect::new(fx::POISON, 0, 100)], 1.0),
         // La pomme doree : regeneration II 5 s, absorption I 2 min ; l'enchantee : regeneration II 20 s,
         // absorption IV 2 min, resistance et resistance au feu 5 min.
         KIN_RINGO => (vec![Effect::new(fx::REGENERATION, 1, 100), Effect::new(fx::ABSORPTION, 0, 2400)], 1.0),
@@ -1041,7 +1065,7 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
 }
 /// Ce qui se mange meme le ventre plein (le the, la peche celeste, comme le fruit de chorus de Minecraft).
 pub fn always_edible(id: Id) -> bool {
-    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET | KIN_RINGO | KIN_RINGO_KAMI | OMINOUS_BOTTLE)
+    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET | KIN_RINGO | KIN_RINGO_KAMI | OMINOUS_BOTTLE | AYASHI_JIRU)
 }
 /// Duree d'un repas, en secondes (32 ticks dans Minecraft).
 pub const EAT_TIME: f64 = 1.6;
@@ -1083,7 +1107,7 @@ pub fn smash_bonus(fall: f64) -> f64 {
 }
 /// Les soupes et le the se servent dans un bol, qu'on recupere.
 pub fn served_in_bowl(id: Id) -> bool {
-    matches!(id, MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU | KABU_JIRU)
+    matches!(id, MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU)
 }
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {
@@ -1230,6 +1254,12 @@ pub fn icon(id: Id) -> u16 {
             crate::yomi::SEKIEI_ICON
         } else if id == HOTARU_YA {
             t::HOTARU_YA_ICON
+        } else if let Some(c) = crate::zabuton::color(id) {
+            // G7 : les seize zabuton, sur la rangee 11 de la troisieme page.
+            t::ZABUTON_ICONS + c as u16
+        } else if id >= AYASHI_JIRU {
+            // G7 : la soupe suspecte, la nafuda et les bourses, sur la rangee 10 de la troisieme page.
+            t::G7_ICONS + (id - AYASHI_JIRU)
         } else if id == crate::shiren::KAGI || id == crate::shiren::KAGI_MAGA {
             t::KAGI_ICON + (id - crate::shiren::KAGI)
         } else if id == crate::yoroikake::YOROI_KAKE {
@@ -1530,7 +1560,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
+    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1967,7 +1997,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // L'ardoise rend son ardoise de muraille, sauf au Toucher de soie.
         SLATE => one(crate::ishi::block(crate::ishi::ARDOISE_MURAILLE) as Id, 1),
         // L'herbe, l'humus fuyodo et le kinshi rendent de la terre, sauf au Toucher de soie.
-        GRASS | FARMLAND | SNOW | FUYODO | KINSHI => one(DIRT as Id, 1),
+        GRASS | FARMLAND | SNOW | FUYODO | KINSHI | crate::tsuika::MICHI => one(DIRT as Id, 1),
         COAL_ORE => one(COAL, 1),
         DIAMOND_ORE => one(DIAMOND, 1),
         // Les minerais de metal rendent leur minerai brut ; l'akagane 2 a 5 morceaux, l'or de l'Abime 2 a 6
@@ -2094,6 +2124,17 @@ pub fn label(st: &Stack) -> String {
     if st.id == HOIBAN && crate::hoiban::lodestone_of(st.art).is_some() {
         return "Hōi-ban aimanté".to_string();
     }
+    // G7 : l'ezu d'explorateur, pas encore trace, dit deja ce qu'il cherche.
+    if st.id == EZU_SHIRO && st.art & crate::ezu::TREASURE != 0 {
+        return crate::ezu::explorer_name(crate::ezu::kind_of(st.art)).to_string();
+    }
+    // La bourse teinte dit sa couleur.
+    if let Some(c) = crate::kinchaku::color(st.id) {
+        return format!("Kinchaku {}", crate::dyes::MASC[c as usize]);
+    }
+    if let Some(c) = crate::zabuton::color(st.id) {
+        return format!("Zabuton {}", crate::dyes::MASC[c as usize]);
+    }
     // L'ezu dessine dit son numero (« Map #3 »).
     if st.id == EZU {
         return format!("Ezu n° {}", st.art as u32);
@@ -2127,6 +2168,12 @@ pub fn name(id: Id) -> String {
     }
     if let Some(n) = crate::blocks::is_block_item(id).then(|| crate::tamashii::name(id as B)).flatten() {
         return n.to_string();
+    }
+    if let Some(n) = crate::blocks::is_block_item(id).then(|| crate::tsuika::name(id as B)).flatten() {
+        return n.to_string();
+    }
+    if let Some(n) = crate::zabuton::name(id) {
+        return n;
     }
     if let Some(n) = crate::mushi::name(id as B) {
         return n.to_string();
@@ -2208,6 +2255,9 @@ pub fn name(id: Id) -> String {
         LINGERING_POTION => "Fiole de brume",
         TIPPED_ARROW => "Ya enduite",
         HOTARU_YA => "Hotaru-ya",
+        AYASHI_JIRU => "Ayashii-jiru",
+        NAFUDA => "Nafuda",
+        KINCHAKU => "Kinchaku",
         GOLDEN_DAIKON => "Daikon dore",
         USAGI_FOOT => "Patte d'usagi",
         EMBER_CREAM => "Creme de braise",

@@ -145,8 +145,9 @@ pub fn smith(template: Stack, base: Stack, addition: Stack) -> Option<Stack> {
     if !trimmable(base.id) {
         return None;
     }
+    // La couleur d'un cuir teint (au-dessus des seize bits de la garniture) reste.
     let art = pack(p, m);
-    (base.art != art).then_some(Stack { n: 1, art, ..base })
+    (base.art & 0xFFFF != art).then_some(Stack { n: 1, art: (base.art & !0xFFFF) | art, ..base })
 }
 
 /// Le dessin de chaque motif sur une face de piece : des traits [centre x, centre y, demi-largeur, demi-hauteur], la

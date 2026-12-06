@@ -20,6 +20,14 @@ pub const S_LAY: u8 = 0;
 pub const S_HATCH: u8 = 1;
 pub const S_GROW: u8 = 2;
 pub const S_JUMP: u8 = 3;
+pub const S_TONGUE: u8 = 4;
+pub const S_EAT: u8 = 5;
+
+/// La langue : portee (ShootTongue, 1,75 bloc), ticks avant d'avaler, repos apres un repas, portee de la chasse.
+const TONGUE_REACH: f64 = 1.75;
+const TONGUE_TICKS: i32 = 6;
+const HUNT_REST: i32 = 40;
+const HUNT_RANGE: f64 = 10.0;
 
 /// Ce qui fait d'un gama un gama.
 #[derive(Clone, Debug, Default)]
@@ -32,6 +40,26 @@ pub(crate) struct Gama {
     jump_cd: i32,
     leaping: bool,
     pub(crate) shown: i16,
+    /// La proie visee (un petit nuppeppo ou yogan-nuppeppo), ou elle est, la langue en route, le repos.
+    prey: Option<(u32, Vec3)>,
+    tongue: i32,
+    hunt_cd: i32,
+    /// Sur la proie : la robe du gama qui l'avale (son butin en depend).
+    pub(crate) eaten_by: Option<u8>,
+}
+
+/// Ce que mange le gama (Frog.canEat, l'etiquette `frog_food`) : un nuppeppo ou un yogan-nuppeppo de la plus petite
+/// taille.
+fn edible(m: &Mob) -> bool {
+    mk::nuppe_kind(m.kind) && m.size <= 1 && m.hp > 0.0
+}
+
+/// Ce que laisse une proie avalee : le nuppeppo une boule de mochi, le yogan-nuppeppo le gama-tōrō de la robe du gama.
+pub(crate) fn eaten_loot(kind: u8, variant: u8) -> Vec<Stack> {
+    match kind {
+        mk::YOGAN_NUPPE => vec![Stack::new(shared::tsuika::froglight_of(variant) as items::Id, 1)],
+        _ => vec![Stack::new(items::MOCHI, 1)],
+    }
 }
 
 /// La robe d'un gama qui grandit en (x, z) : celle du climat (FrogVariant).
@@ -126,7 +154,18 @@ impl Server {
                 return Some((steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), Some(dir)));
             }
         }
-        if busy || wet {
+        if busy {
+            return None;
+        }
+        // Il va vers sa proie, jusqu'a portee de langue.
+        if let Some((_, at)) = m.gama.prey {
+            let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
+            if m.gama.tongue > 0 || m.pos.distance(at) < TONGUE_REACH {
+                return Some((Vec3::ZERO, Some(flat.normalize_or_zero())));
+            }
+            return Some((steer(&self.world, m, at, speed, self.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())));
+        }
+        if wet {
             return None;
         }
         // A terre, il saute : vers un lotus s'il en voit un, sinon vers un sol libre.
@@ -170,6 +209,56 @@ impl Server {
         m.gama.leaping = true;
         self.sound(c, shared::proto::sound::GAMA, S_JUMP);
         Some((Vec3::new(vh.x, 0.0, vh.z), Some(flat.normalize_or_zero())))
+    }
+
+    /// La chasse des gama (FrogAttackablesSensor, ShootTongue) : chacun vise le petit nuppeppo le plus proche a dix
+    /// blocs, s'en approche, et a portee lui lance sa langue ; la proie est tiree vers lui, et six ticks plus tard il
+    /// l'avale. Le yogan-nuppeppo avale laisse un gama-tōrō de la robe du gama (voir `eaten_loot`).
+    pub(super) fn gama_hunt(&mut self) {
+        let food: Vec<(u32, Vec3)> = self.mobs.iter().filter(|m| edible(m)).map(|m| (m.id, m.pos)).collect();
+        let mut gulps: Vec<(u32, u32, u8)> = Vec::new();
+        let mut pulls: Vec<(u32, Vec3)> = Vec::new();
+        let mut sounds: Vec<([i32; 3], u8)> = Vec::new();
+        for g in self.mobs.iter_mut().filter(|m| m.kind == mk::GAMA && m.hp > 0.0 && m.age >= 0.0) {
+            g.gama.hunt_cd = (g.gama.hunt_cd - 1).max(0);
+            // La proie suivie : ou elle est maintenant ; disparue ou trop loin, il l'oublie.
+            g.gama.prey = g.gama.prey.and_then(|(id, _)| food.iter().find(|f| f.0 == id).copied()).filter(|f| f.1.distance(g.pos) <= HUNT_RANGE * 1.5);
+            if g.gama.prey.is_none() {
+                g.gama.tongue = 0;
+                if g.gama.hunt_cd == 0 && !g.gama.pregnant && !g.gama.leaping {
+                    g.gama.prey = food.iter().filter(|f| f.1.distance(g.pos) <= HUNT_RANGE).min_by(|a, b| a.1.distance(g.pos).total_cmp(&b.1.distance(g.pos))).copied();
+                }
+                continue;
+            }
+            let (id, at) = g.gama.prey.unwrap();
+            if g.gama.tongue > 0 {
+                g.gama.tongue -= 1;
+                pulls.push((id, (g.pos - at).normalize_or_zero() * 15.0));
+                if g.gama.tongue == 0 {
+                    gulps.push((id, g.id, g.pet.variant));
+                    sounds.push((cell(g.pos), S_EAT));
+                    g.gama.prey = None;
+                    g.gama.hunt_cd = HUNT_REST;
+                }
+            } else if g.pos.distance(at) < TONGUE_REACH {
+                g.gama.tongue = TONGUE_TICKS;
+                sounds.push((cell(g.pos), S_TONGUE));
+            }
+        }
+        for (id, v) in pulls {
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.vel = v;
+            }
+        }
+        for (id, _, variant) in gulps {
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.hp > 0.0) {
+                m.gama.eaten_by = Some(variant);
+                m.hp = 0.0;
+            }
+        }
+        for (at, s) in sounds {
+            self.sound(at, shared::proto::sound::GAMA, s);
+        }
     }
 
     /// L'otamajakushi devient gama, a la robe du climat ou il a grandi (Tadpole.ageUp).
@@ -323,6 +412,35 @@ mod tests {
         let mut rng = Rng::new(1);
         let silk = shared::ench::Ench::NONE.with(shared::ench::SILK_TOUCH, 1);
         assert!(shared::items::drops_with(GAMA_TAMAGO, 0, &mut rng, silk).is_empty(), "jamais au Toucher de soie");
+    }
+
+    /// G7 : le gama va au petit yogan-nuppeppo, lui lance sa langue et l'avale ; il en reste un gama-tōrō de sa robe.
+    #[test]
+    fn a_frog_eats_a_small_magma_cube() {
+        let (mut srv, c) = pond();
+        let frog = srv.next_drop;
+        srv.spawn_mob(mk::GAMA, Vec3::new(c[0] as f64 - 6.5, 300.0, c[2] as f64 + 0.5), 0.0, 10.0);
+        srv.mobs.iter_mut().find(|m| m.id == frog).unwrap().pet.variant = gv::COLD;
+        let prey = srv.next_drop;
+        srv.spawn_mob(mk::YOGAN_NUPPE, Vec3::new(c[0] as f64 - 10.5, 300.0, c[2] as f64 + 4.5), 0.0, 1.0);
+        let p = srv.mobs.iter_mut().find(|m| m.id == prey).unwrap();
+        p.size = 1;
+        p.hp = 1.0;
+        for _ in 0..400 {
+            if let Some(p) = srv.mobs.iter_mut().find(|m| m.id == prey) {
+                // Il ne saute pas, pour l'attendre.
+                p.vel.x = 0.0;
+                p.vel.z = 0.0;
+            }
+            srv.tick_mobs();
+            if !srv.mobs.iter().any(|m| m.id == prey && m.hp > 0.0) {
+                break;
+            }
+        }
+        assert!(!srv.mobs.iter().any(|m| m.id == prey && m.hp > 0.0), "avale");
+        assert!(srv.drops.iter().any(|d| d.stack.id == shared::tsuika::GAMA_TORO as items::Id + 1), "un gama-tōrō vert");
+        assert!(!srv.drops.iter().any(|d| d.stack.id == items::EMBER_CREAM));
+        assert_eq!(eaten_loot(mk::NUPPEPPO, gv::WARM).first().map(|s| s.id), Some(items::MOCHI));
     }
 
     /// D9i : a terre, il saute vers le lotus ; il amortit 8 blocs de chute.

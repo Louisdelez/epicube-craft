@@ -161,18 +161,30 @@ impl Server {
             }).collect();
             for k in slots {
                 let (x, z) = (pos[0].floor() as i32, pos[2].floor() as i32);
-                let target = (dim == 0 && seed.deep()).then(|| shared::structures::sites_in(seed, &[shared::haichi::BURIED_TREASURES], x, z, 800).first().map(|l| l.site)).flatten();
+                // G7 : le genre de la carte (le coffre des wako, ou l'ouvrage d'une carte d'explorateur), cherche a 50
+                // chunks pour le coffre, a 100 pour les autres (search_radius) ; un village, de son style.
+                let Some(c) = self.clients.get(&id) else { break };
+                let art = if k < c.inv.len() { c.inv[k] } else { c.offhand }.map_or(0, |s| s.art);
+                let kind = ezu::kind_of(art);
+                let (set, style) = ezu::explorer_set(kind);
+                let reach = if kind == ezu::BURIED { 800 } else { 1600 };
+                let target = (dim == 0 && seed.deep()).then(|| shared::structures::sites_in(seed, &[set], x, z, reach).into_iter().find(|l| style.is_none_or(|s| l.style == s)).map(|l| l.site)).flatten();
                 let st = match target {
                     Some(t) => {
-                        let mut data = MapData::fresh(t.x, t.z, 1, dim);
+                        let mut data = MapData::fresh(t.x, t.z, ezu::explorer_scale(kind), dim);
                         data.preview(|x, z| {
                             use shared::pays::Pays::*;
                             let p = shared::gen::pays_at(seed, x, z);
                             p.is_ocean() || matches!(p, River | FrozenRiver | Swamp | MangroveSwamp)
                         });
-                        data.banners.push(ezu::Banner { pos: [t.x, t.y, t.z], color: ezu::FIXED + ezu::TARGET_X });
+                        let mark = if kind == ezu::BURIED { ezu::TARGET_X } else { ezu::STRUCTURE + kind };
+                        data.banners.push(ezu::Banner { pos: [t.x, t.y, t.z], color: ezu::FIXED + mark });
                         let map = self.new_map(data);
-                        Stack { art: map as u64, ..Stack::new(items::EZU, 1) }
+                        // Elle porte le nom de ce qu'elle montre (son item_name), comme un nom donne.
+                        let label = ezu::explorer_name(kind).to_string();
+                        let key = shared::nafuda::key(&label);
+                        self.names.entry(key).or_insert(label);
+                        Stack { art: map as u64, name: key, ..Stack::new(items::EZU, 1) }
                     }
                     None => Stack::new(items::EZU_SHIRO, 1),
                 };
@@ -395,6 +407,35 @@ mod tests {
         let marks = m.banner_marks();
         assert_eq!(marks.len(), 1);
         assert_eq!(marks[0][0], ezu::TARGET_X);
+    }
+
+    /// G7 : la carte d'explorateur du cartographe se trace vers le plus proche ouvrage de son genre (un village de
+    /// son style), a l'echelle 1:4, marquee de son embleme, et porte son nom.
+    #[test]
+    fn the_explorer_maps_find_their_structures() {
+        let mut srv = Server::new(7, None);
+        let seed = srv.world.graine();
+        let mut drawn = 0;
+        for kind in [ezu::MONUMENT, ezu::VILLAGE_PLAINS, ezu::CAMP] {
+            let (set, style) = ezu::explorer_set(kind);
+            let near = shared::structures::sites_in(seed, &[set], 0, 0, 1500);
+            let Some(t) = near.iter().find(|l| style.is_none_or(|s| l.style == s)).map(|l| l.site) else { continue };
+            let (tx, _) = std::sync::mpsc::channel();
+            let mut c = Client::new(tx, [t.x as f64 + 40.5, 150.0, t.z as f64 + 0.5]);
+            c.ready = true;
+            c.inv[3] = Some(ezu::explorer(kind));
+            srv.clients.insert(1, c);
+            srv.draw_treasure_maps();
+            let st = srv.clients[&1].inv[3].unwrap();
+            assert_eq!(st.id, items::EZU, "{kind}");
+            assert_eq!(srv.names.get(&st.name).map(|n| n.as_str()), Some(ezu::explorer_name(kind)));
+            let m = &srv.maps.all[&(st.art as u32)].data;
+            assert_eq!(m.scale, 2);
+            assert!(m.covers(t.x, t.z));
+            assert_eq!(m.banner_marks().first().map(|k| k[0]), Some(ezu::STRUCTURE + kind));
+            drawn += 1;
+        }
+        assert!(drawn >= 2, "{drawn}");
     }
 
     /// D14c : l'ezu-dai fige une copie (au nouveau numero) et en donne deux d'un ezu vierge ; l'ezu marque une

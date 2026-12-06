@@ -102,6 +102,9 @@ pub(crate) struct Held {
     pub(crate) at: Vec<(u32, Vec3)>,
 }
 
+/// G7 : la cle de son type dans `Folk::more`.
+const K_TYPE: u8 = 11;
+
 /// La vie d'un villageois d'avant les ragots (VX72).
 #[derive(Deserialize)]
 pub(crate) struct FolkV72 {
@@ -258,9 +261,23 @@ impl Folk {
     fn ensure_offers(&mut self) {
         if self.offers.is_empty() && self.works() {
             for level in 1..=self.level.max(1) {
-                self.offers.extend(trade::new_offers(self.prof, level, self.seed));
+                self.offers.extend(trade::new_offers_of(self.prof, level, self.seed, self.vtype()));
             }
         }
+    }
+
+    /// G7 : son type (`trade::villager_type`), garde sous la cle `K_TYPE` (plus un ; rien : pas encore vu).
+    pub(crate) fn vtype(&self) -> u8 {
+        self.more.iter().find(|x| x.0 == K_TYPE).map_or(trade::VT_PLAINS, |x| (x.1 - 1).max(0) as u8)
+    }
+
+    fn typed(&self) -> bool {
+        self.more.iter().any(|x| x.0 == K_TYPE)
+    }
+
+    pub(crate) fn set_vtype(&mut self, t: u8) {
+        self.more.retain(|x| x.0 != K_TYPE);
+        self.more.push((K_TYPE, t as i64 + 1));
     }
 }
 
@@ -310,12 +327,17 @@ impl Server {
             m.folk.restocks = 0;
         }
 
+        // G7 : son type vient du pays ou on le voit la premiere fois (celui de sa naissance, VillagerType.byBiome).
+        if !m.folk.typed() {
+            let p = shared::gen::pays_at(self.world.graine(), m.pos.x.floor() as i32, m.pos.z.floor() as i32);
+            m.folk.set_vtype(trade::villager_type(p));
+        }
         // La montee de niveau, deux secondes apres l'echange qui l'a value.
         if m.folk.level_up > 0 {
             m.folk.level_up -= 1;
             if m.folk.level_up == 0 && m.folk.level < trade::MAX_LEVEL {
                 m.folk.level += 1;
-                let more = trade::new_offers(m.folk.prof, m.folk.level, m.folk.seed);
+                let more = trade::new_offers_of(m.folk.prof, m.folk.level, m.folk.seed, m.folk.vtype());
                 m.folk.ensure_offers();
                 m.folk.offers.extend(more);
                 m.hp = (m.hp + 4.0).min(m.max_hp());

@@ -1,0 +1,82 @@
+//! G7 cote client : les noms donnes (a l'enclume, la nafuda) et les contenus des kinchaku, que le serveur nous dit
+//! sous leur cle (`ServerMsg::ItemName`, `ServerMsg::Bag`). Les cases de l'interface y lisent le nom d'un objet et
+//! la barre d'une bourse.
+use shared::items::{self, Stack};
+use shared::kinchaku as kc;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+#[derive(Default)]
+struct Store {
+    names: HashMap<u64, String>,
+    bags: HashMap<u64, Vec<Stack>>,
+}
+
+thread_local! {
+    static STORE: RefCell<Store> = RefCell::new(Store::default());
+}
+
+pub fn set_name(key: u64, name: String) {
+    STORE.with(|s| s.borrow_mut().names.insert(key, name));
+}
+
+pub fn set_bag(key: u64, list: Vec<Stack>) {
+    STORE.with(|s| s.borrow_mut().bags.insert(key, list));
+}
+
+/// Le nom donne a un objet, s'il en a un que l'on connait.
+pub fn given(st: &Stack) -> Option<String> {
+    (st.name != 0).then(|| STORE.with(|s| s.borrow().names.get(&st.name).cloned())).flatten()
+}
+
+/// Le nom qu'on lit sur un objet : son nom donne, sinon celui de son genre.
+pub fn label(st: &Stack) -> String {
+    given(st).unwrap_or_else(|| items::label(st))
+}
+
+/// Le contenu d'une bourse (vide s'il n'est pas encore venu).
+pub fn bag(st: &Stack) -> Vec<Stack> {
+    if !kc::is(st.id) || st.art == 0 {
+        return Vec::new();
+    }
+    STORE.with(|s| s.borrow().bags.get(&st.art).cloned().unwrap_or_default())
+}
+
+fn inner_weight(key: u64, depth: u32) -> u32 {
+    if key == 0 || depth > 8 {
+        return 0;
+    }
+    let list = STORE.with(|s| s.borrow().bags.get(&key).cloned().unwrap_or_default());
+    kc::load(&list, &|k| inner_weight(k, depth + 1))
+}
+
+/// Le poids que porte une bourse, en parts.
+pub fn weight(st: &Stack) -> u32 {
+    if kc::is(st.id) {
+        inner_weight(st.art, 0)
+    } else {
+        0
+    }
+}
+
+/// Les lignes de l'infobulle d'une bourse : ce qu'elle tient (douze au plus, `chosen` marque) et son remplissage.
+pub fn lines(st: &Stack, chosen: Option<usize>) -> Vec<String> {
+    if !kc::is(st.id) {
+        return Vec::new();
+    }
+    let list = bag(st);
+    let mut out = Vec::new();
+    if list.is_empty() {
+        out.push("  Vide".to_string());
+    }
+    let n = kc::shown(list.len());
+    for (k, s) in list.iter().take(n).enumerate() {
+        let mark = if chosen == Some(k) { "> " } else { "  " };
+        out.push(format!("{mark}{} ×{}", label(s), s.n));
+    }
+    if list.len() > n {
+        out.push(format!("  et {} de plus…", list[n..].iter().map(|s| s.n as u32).sum::<u32>()));
+    }
+    out.push(format!("  {}/{}", weight(st), kc::CAPACITY));
+    out
+}

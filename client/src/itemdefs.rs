@@ -1067,6 +1067,67 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 3.4, 0.0], [2.6, 3.6, 0.3], f);
             k.b([0.0, 3.4, 0.0], [0.3, 3.6, 2.6], f);
         }
+        AYASHI_JIRU => {
+            // L'ayashii-jiru : le bol laque, un bouillon trouble, des lamelles de champignon et une fleur qui y flotte.
+            let y = bowl(k, m(0x5E3A26), m(0x2C2A36));
+            k.disc([0.0, y, 0.0], 8.8, 0.6, ma(0x6E5A48, 0x8A6A7A, Pat::Dots));
+            k.b([-1.6, y + 0.5, -0.8], [2.0, 0.7, 1.4], m(0x9A6238));
+            k.b([1.6, y + 0.5, 1.4], [1.8, 0.6, 1.2], m(0xD8322A));
+            for (x, z) in [(0.6, -1.4), (-0.4, -0.4), (1.4, -0.6), (0.2, -2.2)] {
+                k.b([x, y + 0.6, z], [1.0, 0.5, 1.0], m(0xE8B8E0));
+            }
+            k.b([0.7, y + 0.8, -1.2], [0.6, 0.5, 0.6], m(0xF4E05A));
+        }
+        NAFUDA => {
+            // La nafuda : une plaquette de washi bordee de bois, percee d'un oeillet ou passe sa cordelette.
+            k.b([0.0, 6.0, 0.0], [7.0, 9.0, 0.8], ma(0xF2E8D2, 0xD8CCB0, Pat::Bands));
+            k.b([0.0, 1.2, 0.0], [7.0, 0.8, 1.0], m(0x8A5A34));
+            k.b([-3.3, 6.0, 0.0], [0.6, 9.4, 1.0], m(0x8A5A34));
+            k.b([3.3, 6.0, 0.0], [0.6, 9.4, 1.0], m(0x8A5A34));
+            k.b([0.0, 10.8, 0.0], [5.0, 1.0, 1.0], m(0x8A5A34));
+            k.b([0.0, 12.2, 0.0], [1.6, 1.6, 1.0], m(0xC8A24A));
+            k.b([-1.2, 14.0, 0.0], [0.6, 2.6, 0.6], m(0xC83A3A));
+            k.b([1.2, 14.0, 0.0], [0.6, 2.6, 0.6], m(0xC83A3A));
+            k.b([0.0, 15.2, 0.0], [3.0, 0.6, 0.6], m(0xC83A3A));
+            for y in [4.4, 6.2, 8.0] {
+                k.b([0.0, y, 0.45], [4.0, 0.4, 0.1], m(0x3A3440));
+            }
+        }
+        id if shared::zabuton::is(id) => {
+            // Le zabuton : un coussin carre et rebondi de sa couleur, pique au milieu, quatre glands aux coins.
+            let base = shared::zabuton::color(id).map_or(0xF4F2EC, |c| shared::dyes::RGB[c as usize]);
+            let shade = {
+                let f = |v: u32| ((v as f32) * 0.78) as u32;
+                (f(base >> 16 & 255) << 16) | (f(base >> 8 & 255) << 8) | f(base & 255)
+            };
+            k.b([0.0, 3.0, 0.0], [14.0, 4.0, 14.0], ma(base, shade, Pat::Dots));
+            k.b([0.0, 5.4, 0.0], [12.0, 1.0, 12.0], m(base));
+            k.b([0.0, 3.0, 0.0], [14.4, 0.4, 14.4], m(shade));
+            k.b([0.0, 6.0, 0.0], [1.6, 0.6, 1.6], m(0xE8D8A8));
+            for (x, z) in [(7.0, 7.0), (-7.0, 7.0), (7.0, -7.0), (-7.0, -7.0)] {
+                k.b([x, 2.6, z], [1.0, 2.0, 1.0], m(0xE8D8A8));
+            }
+        }
+        id if shared::kinchaku::is(id) => {
+            // Le kinchaku : une bourse d'etoffe ventrue, froncee au col, son cordon noue en boucle.
+            let base = shared::kinchaku::color(id).map_or(0xB07A48, |c| shared::dyes::RGB[c as usize]);
+            let shade = {
+                let f = |v: u32| ((v as f32) * 0.72) as u32;
+                (f(base >> 16 & 255) << 16) | (f(base >> 8 & 255) << 8) | f(base & 255)
+            };
+            let cloth = ma(base, shade, Pat::Dots);
+            k.b([0.0, 4.4, 0.0], [9.0, 7.0, 6.0], cloth);
+            k.b([0.0, 1.0, 0.0], [7.0, 1.0, 4.6], mp(shade, Pat::Speck));
+            k.b([0.0, 8.8, 0.0], [7.0, 2.0, 5.0], cloth);
+            k.b([0.0, 10.4, 0.0], [4.0, 1.4, 3.4], mp(shade, Pat::Bands));
+            k.b([0.0, 12.0, 0.0], [5.6, 1.8, 4.0], cloth);
+            let cord = m(0xE8D8A8);
+            k.b([0.0, 10.4, 1.8], [4.6, 0.6, 0.4], cord);
+            k.b([-1.6, 13.8, 0.0], [0.6, 2.6, 0.6], cord);
+            k.b([1.6, 13.8, 0.0], [0.6, 2.6, 0.6], cord);
+            k.b([0.0, 15.0, 0.0], [3.6, 0.6, 0.6], cord);
+            k.b([2.4, 8.6, 2.2], [0.8, 2.4, 0.6], m(0xD84A3A));
+        }
         TIPPED_ARROW => {
             k.b([0.0, 7.4, 0.0], [0.7, 12.4, 0.7], ma(0xD8C48A, 0x8A7A44, Pat::Bands));
             k.b([0.0, 14.2, 0.0], [1.6, 1.6, 0.5], m(0xB060C0));

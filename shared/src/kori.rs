@@ -196,7 +196,7 @@ mod tests {
         let silk = crate::ench::Ench::NONE.with(crate::ench::SILK_TOUCH, 1);
         assert!(it::drops(KONAYUKI, 0, &mut rng).is_empty() && it::drops_with(KONAYUKI, 0, &mut rng, silk).is_empty());
         assert_eq!((it::name(KONAYUKI as it::Id), it::name(KONAYUKI_BUCKET)), ("Neige poudreuse konayuki".to_string(), "Seau de konayuki".to_string()));
-        assert_eq!((it::icon(KONAYUKI_BUCKET), it::max_stack(KONAYUKI_BUCKET), KONAYUKI_BUCKET), (blocks::t::KONAYUKI_BUCKET_ICON, 1, it::LATE_END - 6));
+        assert_eq!((it::icon(KONAYUKI_BUCKET), it::max_stack(KONAYUKI_BUCKET), KONAYUKI_BUCKET), (blocks::t::KONAYUKI_BUCKET_ICON, 1, it::LATE_BASE + 230));
         assert_eq!(crate::props::props(KONAYUKI).map(|p| (p.hardness, p.tool)), Some((0.25, crate::props::T_PELLE)));
     }
 }

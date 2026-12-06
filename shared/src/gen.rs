@@ -1937,7 +1937,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::PEARL, 1, 1, 0.2),
         (items::MAKIMONO, 1, 1, 0.15),
     ];
-    let tomb: [(u16, i32, i32, f32); 16] = [
+    let tomb: [(u16, i32, i32, f32); 17] = [
         (items::GOLD_INGOT, 2, 6, 0.7),
         (items::KOBAN, 3, 8, 0.7),
         (items::BONE, 2, 6, 0.6),
@@ -1957,6 +1957,8 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::KIN_RINGO_KAMI, 1, 1, 0.03),
         // Le gabarit maki-e de la dune, comme dans la pyramide (deux tirages d'un septieme).
         (crate::makie::template(crate::makie::DUNE), 1, 1, 0.265),
+        // G7 : la nafuda, comme dans le donjon (20 sur 144, un a trois tirages).
+        (items::NAFUDA, 1, 1, 0.26),
     ];
     let temple: [(u16, i32, i32, f32); 17] = [
         (items::GOLD_INGOT, 2, 5, 0.6),
@@ -2179,6 +2181,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::BREAD, 1, 3, 0.3),
     ];
     let ancient = table == crate::kurayami::LOOT_CITY;
+    let camp_chest = table == st::LOOT_CAMP && dim == SURFACE;
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
     let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
@@ -2221,6 +2224,21 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
                     }
                 }
                 slots[rng.range(0, 27) as usize] = Some(st);
+            }
+        }
+        // G7 : le campement abandonne garde la carte d'un autre campement (abandoned_camp_common_chest) ; son coffre
+        // tient aussi lieu du coffre secret, qui garde une fois sur quatre une carte plus lointaine
+        // (abandoned_camp_secret_chest : Kurayami, le dojo, les galeries, le kofun, le temple, les torii, le yashiki).
+        if camp_chest {
+            use crate::ezu as z;
+            let free = |slots: &Vec<Slot>, k: usize| (0..27).filter(|i| slots[*i].is_none()).nth(k).unwrap_or(26);
+            let at = free(&slots, rng.range(0, 6) as usize);
+            slots[at] = Some(z::explorer(z::CAMP));
+            if rng.chance(0.25) {
+                let far = [z::ANCIENT_CITY, z::TRIAL, z::MINESHAFT, z::DESERT_PYRAMID, z::JUNGLE, z::WARM_RUINS, z::MANSION];
+                let kind = far[rng.range(0, far.len() as i32) as usize];
+                let at = free(&slots, rng.range(0, 6) as usize);
+                slots[at] = Some(z::explorer(kind));
             }
         }
         // Le horagai de la yagura sonne l'un des quatre airs du yagi calme (regular_goat_horns).

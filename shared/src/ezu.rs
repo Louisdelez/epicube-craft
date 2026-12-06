@@ -33,6 +33,95 @@ pub const LOCK: u64 = 1 << 33;
 /// serveur trace vers le plus proche coffre des wako (ExplorationMapFunction), ou un ezu vierge s'il n'y en a pas.
 pub const TREASURE: u64 = 1 << 34;
 
+/// G7 : le genre d'une carte d'explorateur, dans la parure d'un ezu vierge `TREASURE` (bits 40 et suivants ;
+/// 0 : le coffre des wako). Chacun trace vers le plus proche ouvrage de son genre (ExplorationMapFunction,
+/// les cartes du cartographe et des campements abandonnes) et le marque de son embleme.
+pub const KIND_SHIFT: u32 = 40;
+pub const BURIED: u8 = 0;
+pub const VILLAGE_PLAINS: u8 = 1;
+pub const VILLAGE_DESERT: u8 = 2;
+pub const VILLAGE_SAVANNA: u8 = 3;
+pub const VILLAGE_SNOWY: u8 = 4;
+pub const VILLAGE_TAIGA: u8 = 5;
+pub const JUNGLE: u8 = 6;
+pub const SWAMP: u8 = 7;
+pub const MONUMENT: u8 = 8;
+pub const TRIAL: u8 = 9;
+pub const MANSION: u8 = 10;
+pub const CAMP: u8 = 11;
+pub const ANCIENT_CITY: u8 = 12;
+pub const MINESHAFT: u8 = 13;
+pub const DESERT_PYRAMID: u8 = 14;
+pub const WARM_RUINS: u8 = 15;
+pub const KINDS: u8 = 16;
+/// Les emblemes des ouvrages sur la carte : `STRUCTURE + genre` (MapDecorationTypes).
+pub const STRUCTURE: u8 = 40;
+
+/// Un ezu vierge d'explorateur de ce genre, a tracer.
+pub fn explorer(kind: u8) -> crate::items::Stack {
+    crate::items::Stack { art: TREASURE | (kind as u64) << KIND_SHIFT, ..crate::items::Stack::new(crate::items::EZU_SHIRO, 1) }
+}
+
+/// Le genre d'un ezu vierge d'explorateur (sa parure).
+pub fn kind_of(art: u64) -> u8 {
+    ((art >> KIND_SHIFT) as u8).min(KINDS - 1)
+}
+
+/// Ce que cherche chaque genre : l'ensemble de placement (`haichi`), et pour les villages leur style.
+pub fn explorer_set(kind: u8) -> (usize, Option<crate::structures::Style>) {
+    use crate::haichi as h;
+    use crate::structures::Style;
+    match kind {
+        VILLAGE_PLAINS => (h::VILLAGES, Some(Style::Plains)),
+        VILLAGE_DESERT => (h::VILLAGES, Some(Style::Desert)),
+        VILLAGE_SAVANNA => (h::VILLAGES, Some(Style::Savanna)),
+        VILLAGE_SNOWY => (h::VILLAGES, Some(Style::Snowy)),
+        VILLAGE_TAIGA => (h::VILLAGES, Some(Style::Taiga)),
+        JUNGLE => (h::JUNGLE_TEMPLES, None),
+        SWAMP => (h::SWAMP_HUTS, None),
+        MONUMENT => (h::MONUMENTS, None),
+        TRIAL => (h::TRIAL_CHAMBERS, None),
+        MANSION => (h::MANSIONS, None),
+        CAMP => (h::CAMPS, None),
+        ANCIENT_CITY => (h::ANCIENT_CITIES, None),
+        MINESHAFT => (h::MINESHAFTS, None),
+        DESERT_PYRAMID => (h::PYRAMIDS, None),
+        WARM_RUINS => (h::OCEAN_RUINS, None),
+        _ => (h::BURIED_TREASURES, None),
+    }
+}
+
+/// Le nom d'une carte d'explorateur, une fois tracee.
+pub fn explorer_name(kind: u8) -> &'static str {
+    match kind {
+        VILLAGE_PLAINS => "Ezu du village des plaines",
+        VILLAGE_DESERT => "Ezu du village des dunes",
+        VILLAGE_SAVANNA => "Ezu du village d'Aso",
+        VILLAGE_SNOWY => "Ezu du village des neiges",
+        VILLAGE_TAIGA => "Ezu du village de Kiso",
+        JUNGLE => "Ezu du temple de la bambouseraie",
+        SWAMP => "Ezu de la cabane de la yamauba",
+        MONUMENT => "Ezu du Ryūgū-jō",
+        TRIAL => "Ezu du dōjō des épreuves",
+        MANSION => "Ezu du yashiki hanté",
+        CAMP => "Ezu du campement de rōnin",
+        ANCIENT_CITY => "Ezu de Kurayami",
+        MINESHAFT => "Ezu des galeries de mine",
+        DESERT_PYRAMID => "Ezu du kofun des dunes",
+        WARM_RUINS => "Ezu des torii engloutis",
+        _ => "Ezu au trésor",
+    }
+}
+
+/// L'echelle de la carte tracee : 1:2 pour le coffre des wako, 1:4 pour les autres (ExplorationMapFunction.zoom).
+pub fn explorer_scale(kind: u8) -> u8 {
+    if kind == BURIED {
+        1
+    } else {
+        2
+    }
+}
+
 /// L'ezu-dai, la table de cartographie, apres la jishaku-ishi.
 pub const EZUDAI: B = crate::hoiban::END;
 /// Fin (exclue).

@@ -175,12 +175,61 @@ pub enum Gen {
     Book,
     /// Des ya enduites : `price` koban et `n` ya, contre `n` ya enduites d'un remede au hasard.
     Tipped(u8, u8),
-    /// Une piece de cuir teinte (DyedArmorForEmeralds) : le cuir ne se teint pas encore, elle est vendue nue.
+    /// Une piece de cuir teinte (DyedArmorForEmeralds) : d'une a trois teintures au hasard.
     Dyed(u8, Id),
     /// `n` d'un article contre `price` koban (ce que rachete le gyoshonin).
     Pay(Id, u8, u8),
     /// Un remede pour `price` koban.
     Brew(u8, u16),
+    /// G7 : un ezu d'explorateur de ce genre, pour `price` koban et un hōi-ban (le cartographe).
+    Map(u8, u8),
+}
+
+/// Le type d'un villageois, selon le pays ou il nait (VillagerType.byBiome) : il decide des cartes que vend le
+/// cartographe.
+pub const VT_PLAINS: u8 = 0;
+pub const VT_DESERT: u8 = 1;
+pub const VT_JUNGLE: u8 = 2;
+pub const VT_SAVANNA: u8 = 3;
+pub const VT_SNOW: u8 = 4;
+pub const VT_SWAMP: u8 = 5;
+pub const VT_TAIGA: u8 = 6;
+
+pub fn villager_type(p: crate::pays::Pays) -> u8 {
+    use crate::pays::Pays::*;
+    match p {
+        Desert | Badlands | ErodedBadlands | WoodedBadlands => VT_DESERT,
+        Jungle | SparseJungle | BambooJungle => VT_JUNGLE,
+        Savanna | SavannaPlateau | WindsweptSavanna => VT_SAVANNA,
+        SnowyPlains | IceSpikes | SnowyTaiga | Grove | SnowySlopes | FrozenPeaks | JaggedPeaks | FrozenRiver | SnowyBeach | FrozenOcean | DeepFrozenOcean => VT_SNOW,
+        Swamp | MangroveSwamp => VT_SWAMP,
+        Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | WindsweptHills | WindsweptGravellyHills | WindsweptForest => VT_TAIGA,
+        _ => VT_PLAINS,
+    }
+}
+
+/// Les cartes d'explorateur du cartographe a ce niveau, selon son type (les `merchant_predicate` de Minecraft).
+fn cartographer_maps(level: u8, vtype: u8) -> Vec<Deal> {
+    use crate::ezu as z;
+    let map = |kind: u8, price: u8, xp: u8| g(Gen::Map(price, kind), 12, xp);
+    match level {
+        2 => [
+            (z::JUNGLE, &[VT_SWAMP, VT_SAVANNA, VT_DESERT][..]),
+            (z::SWAMP, &[VT_TAIGA, VT_SNOW, VT_JUNGLE][..]),
+            (z::VILLAGE_DESERT, &[VT_SAVANNA, VT_JUNGLE][..]),
+            (z::VILLAGE_PLAINS, &[VT_TAIGA, VT_SNOW, VT_SAVANNA, VT_DESERT][..]),
+            (z::VILLAGE_SAVANNA, &[VT_PLAINS, VT_JUNGLE, VT_DESERT][..]),
+            (z::VILLAGE_SNOWY, &[VT_TAIGA, VT_SWAMP][..]),
+            (z::VILLAGE_TAIGA, &[VT_SWAMP, VT_SNOW, VT_PLAINS][..]),
+        ]
+        .into_iter()
+        .filter(|(_, types)| types.contains(&vtype))
+        .map(|(kind, _)| map(kind, 8, 5))
+        .collect(),
+        3 => vec![map(z::TRIAL, 12, 10), map(z::MONUMENT, 13, 10)],
+        5 => vec![map(z::MANSION, 14, 30)],
+        _ => Vec::new(),
+    }
 }
 
 /// Une ligne de la table : ce qu'elle donne, ses usages, son experience, son multiplicateur.
@@ -384,9 +433,15 @@ pub fn roll(deal: &Deal, seed: u64) -> Offer {
             let potion = pool[dice.below(pool.len() as u32) as usize];
             (koban(price), Some(Stack::new(ARROW, n)), Stack { n, ..crate::potion::stack(TIPPED_ARROW, potion) })
         }
-        Dyed(price, id) => (koban(price), None, st(id, 1)),
+        Dyed(price, id) => {
+            // Une a trois teintures au hasard (set_random_dyes : 1 + binomiale(2 ; 0,75)).
+            let n = 1 + (dice.below(4) < 3) as usize + (dice.below(4) < 3) as usize;
+            let dyes: Vec<u8> = (0..n).map(|_| dice.below(16) as u8).collect();
+            (koban(price), None, crate::somekawa::with_color(st(id, 1), crate::somekawa::mix(None, &dyes)))
+        }
         Pay(id, n, price) => (st(id, n), None, koban(price)),
         Brew(price, potion) => (koban(price), None, crate::potion::stack(POTION, potion)),
+        Map(price, kind) => (koban(price), Some(Stack::new(HOIBAN, 1)), crate::ezu::explorer(kind)),
     };
     let out = if max_dur(out.id) > 0 && out.dur == 0 { Stack { dur: max_dur(out.id), ..out } } else { out };
     Offer { cost, cost2, out, uses: 0, max_uses: deal.uses, xp: deal.xp, mult: deal.mult, demand: 0 }
@@ -395,7 +450,15 @@ pub fn roll(deal: &Deal, seed: u64) -> Offer {
 /// Les deux offres qu'un villageois de ce metier gagne en atteignant `level` (VillagerTrades : deux au hasard
 /// parmi celles du niveau, toutes s'il n'y en a pas plus).
 pub fn new_offers(p: u8, level: u8, seed: u64) -> Vec<Offer> {
+    new_offers_of(p, level, seed, VT_PLAINS)
+}
+
+/// De meme, pour un villageois de ce type (`villager_type`).
+pub fn new_offers_of(p: u8, level: u8, seed: u64, vtype: u8) -> Vec<Offer> {
     let mut pool = deals(p, level);
+    if p == CARTOGRAPHER {
+        pool.extend(cartographer_maps(level, vtype));
+    }
     let mut dice = Dice(seed.wrapping_add(level as u64 * 0x5851_F42D_4C95_7F2D));
     let mut out = Vec::new();
     while out.len() < 2 && !pool.is_empty() {
@@ -457,6 +520,8 @@ pub fn trader_pools() -> [Vec<Deal>; 3] {
         t(Sell(3, FUGU_BUCKET, 1), 4),
     ]);
     common.extend((0..woods::COUNT).map(|e| t(Sell(5, woods::id(woods::SAPLING, e) as Id, 1), 8)));
+    // G7 : la nafuda, une pour un koban, cinq fois (emerald_name_tag).
+    common.push(t(Sell(1, NAFUDA, 1), 5));
     [buys, rare, common]
 }
 
@@ -494,6 +559,33 @@ mod tests {
                 assert!(x.cost.n >= 1 && x.out.n >= 1 && x.max_uses >= 1, "{x:?}");
             }
         }
+    }
+
+    /// G7 : le cartographe vend les cartes d'explorateur que permet son type, contre des koban et un hōi-ban.
+    #[test]
+    fn the_cartographer_sells_explorer_maps() {
+        use crate::ezu as z;
+        let kinds = |vt: u8| cartographer_maps(2, vt).iter().map(|d| match d.gen { Gen::Map(_, k) => k, _ => 99 }).collect::<Vec<_>>();
+        assert_eq!(kinds(VT_PLAINS), vec![z::VILLAGE_SAVANNA, z::VILLAGE_TAIGA]);
+        assert_eq!(kinds(VT_DESERT), vec![z::JUNGLE, z::VILLAGE_PLAINS, z::VILLAGE_SAVANNA]);
+        assert_eq!(villager_type(crate::pays::Pays::SnowyTaiga), VT_SNOW);
+        let o = roll(&cartographer_maps(3, VT_PLAINS)[1], 4);
+        assert_eq!((o.cost, o.cost2.map(|c| c.id)), (Stack::new(KOBAN, 13), Some(HOIBAN)));
+        assert_eq!((o.out.id, z::kind_of(o.out.art)), (EZU_SHIRO, z::MONUMENT));
+        assert_eq!(label(&o.out), "Ezu du Ryūgū-jō");
+        let all: Vec<Offer> = (1..=5).flat_map(|l| new_offers_of(CARTOGRAPHER, l, 9, VT_SNOW)).collect();
+        assert!(all.len() >= 8);
+    }
+
+    /// G7 : le kawashi vend son cuir teint d'une a trois teintures.
+    #[test]
+    fn the_leatherworker_sells_dyed_leather() {
+        for seed in 0..20 {
+            let o = roll(&deals(LEATHERWORKER, 1)[1], seed);
+            assert!(crate::somekawa::color(&o.out).is_some(), "{o:?}");
+        }
+        let bajo = roll(&deals(LEATHERWORKER, 4)[1], 3);
+        assert!(crate::somekawa::color(&bajo.out).is_some());
     }
 
     #[test]

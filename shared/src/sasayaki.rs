@@ -120,9 +120,9 @@ pub fn occludes(b: B) -> bool {
     b == blocks::WOOL || crate::dyes::wool_color(b).is_some()
 }
 
-/// Une vibration faite sur de la fourrure ou un mosen ne s'entend pas (`dampens_vibrations`).
+/// Une vibration faite sur de la fourrure (pleine ou taillee, G7) ou un mosen ne s'entend pas (`dampens_vibrations`).
 pub fn dampens(b: B) -> bool {
-    occludes(b) || crate::dyes::carpet_color(b).is_some()
+    occludes(b) || crate::dyes::carpet_color(b).is_some() || crate::dyes::wool_cut(b).is_some()
 }
 
 /// De la fourrure entre la case de `from` et celle de `to` (sans compter ces deux cases) ?

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 115] = [
+pub const NAMES: [&str; 116] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -129,6 +129,7 @@ pub const NAMES: [&str; 115] = [
     "orochi",
     "kuraoni",
     "yoroi_kake",
+    "zabuton",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1716,7 +1717,7 @@ pub fn markings(marks: u8) -> Vec<([f32; 3], [f32; 3], bool)> {
 /// Le harnachement d'une monture, en boites (centre, demi-tailles, couleur) dans le repere du modele : la selle
 /// (sur le sanglier, sur l'equide), le bajo (couvre-chanfrein, flancs et poitrail, a la couleur de sa matiere), la
 /// malle de la roba et du raba (deux coffres sur les flancs).
-pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool, dyed: Option<[u8; 3]>) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     let mut v = Vec::new();
     let k = match kind {
         ROBA => 0.87,
@@ -1784,7 +1785,8 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
     }
     if armor > 0 && wears_bajo(kind) {
         let col = match armor {
-            1 => [150, 92, 52],
+            // Le bajo de cuir teint prend sa couleur.
+            1 => dyed.unwrap_or([150, 92, 52]),
             2 => [206, 210, 214],
             3 => [246, 204, 72],
             4 => [96, 220, 214],
@@ -3490,6 +3492,19 @@ fn yoroi_kake(v: &mut Vec<Raw>) {
     b(v, [0.0, 1.88, 0.0], [0.075, 0.07, 0.075], lacquer);
 }
 
+/// Le zabuton : un coussin carre et rebondi, d'etoffe claire (sa couleur le teinte tout entier), pique au milieu
+/// d'un bouton de fil, quatre glands aux coins.
+fn zabuton(v: &mut Vec<Raw>) {
+    let (cloth, seam, tuft) = ([246, 244, 238], [222, 218, 208], [200, 194, 182]);
+    b(v, [0.0, 0.09, 0.0], [0.46, 0.09, 0.46], cloth);
+    b(v, [0.0, 0.19, 0.0], [0.42, 0.03, 0.42], cloth);
+    b(v, [0.0, 0.09, 0.0], [0.47, 0.012, 0.47], seam);
+    b(v, [0.0, 0.225, 0.0], [0.05, 0.012, 0.05], tuft);
+    for (x, z) in [(0.45, 0.45), (-0.45, 0.45), (0.45, -0.45), (-0.45, -0.45)] {
+        b(v, [x, 0.08, z], [0.035, 0.05, 0.035], tuft);
+    }
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -3603,6 +3618,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         OROCHI => orochi(&mut v),
         KURAONI => kuraoni(&mut v),
         YOROI_KAKE => yoroi_kake(&mut v),
+        ZABUTON => zabuton(&mut v),
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),

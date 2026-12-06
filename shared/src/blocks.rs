@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::tamashii::END;
+pub const HIGH_END: B = crate::tsuika::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1186,6 +1186,13 @@ pub mod t {
     pub const KAGI_ICON: u16 = ITEM_LATE7 + 28;
     /// L'icone de la hotaru-ya, dans une tuile restee libre de la troisieme page (rangee 9, colonne 8).
     pub const HOTARU_YA_ICON: u16 = PAGE3 + 296;
+    /// G7 : l'ayashii-jiru, la nafuda et les dix-sept bourses kinchaku (rangee 10, colonnes 0 a 18).
+    pub const G7_ICONS: u16 = PAGE3 + 320;
+    /// G7 : le dōdan rouge, le dessus et le flanc du chemin de terre battue, les bouts des trois gama-tōrō, puis
+    /// leurs flancs (rangee 10, colonnes 28 a 36).
+    pub const G7_TILES: u16 = PAGE3 + 348;
+    /// G7 : les icones des seize zabuton (rangee 11, colonnes 5 a 20).
+    pub const ZABUTON_ICONS: u16 = PAGE3 + 357;
     /// Les blocs des âmes : la lanterne d'onibi, le tsuri-dōrō d'onibi, l'obsidienne en larmes (rangee 9, colonnes
     /// 9 a 11) ; l'irori d'onibi allume, le flanc du tōrō de rappel, son dessus a chaque charge et son dessous
     /// (rangee 9, colonnes 16 a 23).
@@ -1275,7 +1282,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT | crate::tamashii::TORCH => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT | crate::tamashii::TORCH | crate::tsuika::DODAN => Shape::Cross,
         b if crate::sango::is(b) && b >= crate::sango::START + 10 => Shape::Cross,
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::yomi::is_floor_plant(b) || crate::yomi::is_vine(b) => Shape::Cross,
@@ -1303,7 +1310,7 @@ pub fn shape(b: B) -> Shape {
         crate::flowers::HANABIRA | crate::flowers::NOBANA | OCHIBA => Shape::Flat,
         crate::flowers::KUSUDAMA => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS | GAMA_TAMAGO => Shape::Flat,
-        REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
+        REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | crate::tsuika::SUMI_BUTTON | crate::tsuika::SUMI_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
         PLANK_STAIRS..=VERMILION_STAIRS => Shape::Stairs,
         CUT_COPPER_SLAB..CUT_COPPER_STAIRS => Shape::Slab,
@@ -1312,8 +1319,8 @@ pub fn shape(b: B) -> Shape {
         SHOJI | IRON_BARS => Shape::Pane,
         _ if crate::dyes::pane_color(b).is_some() => Shape::Pane,
         _ if crate::dyes::carpet_color(b).is_some() => Shape::Mat,
-        _ if crate::dyes::of(b).is_some_and(|(f, _)| f == crate::dyes::CONCRETE_SLAB_FORM) => Shape::Slab,
-        _ if crate::dyes::of(b).is_some_and(|(f, _)| f == crate::dyes::CONCRETE_STAIRS_FORM) => Shape::Stairs,
+        _ if crate::dyes::of(b).is_some_and(|(f, _)| f == crate::dyes::CONCRETE_SLAB_FORM || f == crate::dyes::WOOL_SLAB_FORM) => Shape::Slab,
+        _ if crate::dyes::of(b).is_some_and(|(f, _)| f == crate::dyes::CONCRETE_STAIRS_FORM || f == crate::dyes::WOOL_STAIRS_FORM) => Shape::Stairs,
         // Les familles de pierre : demi-blocs, marches, murets.
         _ if crate::ishi::form(b) == Some(crate::ishi::SLAB) => Shape::Slab,
         _ if crate::ishi::form(b) == Some(crate::ishi::STAIRS) => Shape::Stairs,
@@ -1339,7 +1346,7 @@ pub fn shape(b: B) -> Shape {
 
 /// Un sceau (le bouton) : le hanko de pierre, ou le sceau de bois de n'importe quelle essence.
 pub fn is_button(b: B) -> bool {
-    b == BUTTON || crate::woods::is_button(b)
+    b == BUTTON || b == crate::tsuika::SUMI_BUTTON || crate::woods::is_button(b)
 }
 
 /// Un plancher rossignol, la dalle de pression de bois de n'importe quelle essence : tout ce qui la touche
@@ -1350,7 +1357,7 @@ pub fn is_wood_plate(b: B) -> bool {
 
 /// Une dalle de pression, de bois, de pierre ou de metal.
 pub fn is_plate(b: B) -> bool {
-    is_wood_plate(b) || matches!(b, STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE)
+    is_wood_plate(b) || matches!(b, STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | crate::tsuika::SUMI_PLATE)
 }
 
 /// Blocs qui participent aux circuits.
@@ -1420,6 +1427,8 @@ pub fn material(b: B) -> B {
         _ if crate::ishi::of(b).is_some_and(|x| x.1 != crate::ishi::BLOCK) => crate::ishi::block(crate::ishi::of(b).unwrap().0),
         // Le demi-bloc et les marches de shikkui : le shikkui de la meme couleur.
         _ if crate::dyes::concrete_any(b).is_some() => crate::dyes::concrete(crate::dyes::concrete_any(b).unwrap_or(0)),
+        // G7 : le demi-bloc et les marches de fourrure : la fourrure de la meme couleur.
+        _ if crate::dyes::wool_cut(b).is_some() => crate::dyes::wool(crate::dyes::wool_cut(b).unwrap_or(0)),
         // La menuiserie d'une essence (demi-plancher, marches, kakine, kido) : ses planches.
         _ => match crate::woods::of(b) {
             Some((crate::woods::SLAB | crate::woods::STAIRS | crate::woods::FENCE | crate::woods::GATE, e)) => crate::woods::planks(e),
@@ -1636,6 +1645,10 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
     // La boue : on s'y enfonce de deux seiziemes (MudBlock.SHAPE), mais elle se voit et se vise pleine.
     if b == DORO && collide {
         return vec![[0.0, 0.0, 0.0, 1.0, 0.875, 1.0]];
+    }
+    // Le chemin de terre battue : quinze seiziemes (DirtPathBlock.SHAPE).
+    if b == crate::tsuika::MICHI && collide {
+        return vec![[0.0, 0.0, 0.0, 1.0, crate::tsuika::PATH_HEIGHT, 1.0]];
     }
     // Kama : un fond et quatre parois de deux seiziemes ; on peut y entrer.
     if b == KAMA {
@@ -2188,7 +2201,7 @@ pub fn is_dirt(b: B) -> bool {
 pub fn washed_away(b: B) -> bool {
     matches!(
         b,
-        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | TEA | LOTUS | TORCH | COPPER_TORCH | crate::tamashii::TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
+        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | TEA | LOTUS | TORCH | COPPER_TORCH | crate::tamashii::TORCH | crate::tsuika::DODAN | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | SARU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE
             | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
@@ -2291,6 +2304,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     }
     // Les blocs des âmes.
     if let Some(tile) = crate::tamashii::tile(b, m, f) {
+        return tile;
+    }
+    // Les blocs de G7.
+    if let Some(tile) = crate::tsuika::tile(b, m, f) {
         return tile;
     }
     // Une pierre a ishi-mushi a l'air de sa pierre hote.
@@ -2847,6 +2864,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         _ if crate::dyes::candle_color(b).is_some() => t::CANDLES + crate::dyes::candle_color(b).unwrap_or(0) as u16,
         WOOL => t::DYED_WOOL,
         _ if crate::dyes::wool_color(b).is_some() => t::DYED_WOOL + crate::dyes::wool_color(b).unwrap_or(0) as u16,
+        _ if crate::dyes::wool_cut(b).is_some() => t::DYED_WOOL + crate::dyes::wool_cut(b).unwrap_or(0) as u16,
         // Le mosen a le dessin de la fourrure de sa couleur ; la paroi et la cloison teintes, le meme papier.
         _ if crate::dyes::carpet_color(b).is_some() => t::DYED_WOOL + crate::dyes::carpet_color(b).unwrap_or(0) as u16,
         _ if crate::dyes::glass_color(b).or(crate::dyes::pane_color(b)).is_some() => t::DYED_GLASS + crate::dyes::glass_color(b).or(crate::dyes::pane_color(b)).unwrap_or(0) as u16,

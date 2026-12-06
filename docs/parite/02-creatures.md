@@ -65,7 +65,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
    kitsune et yamaneko) ne chasse les petits umigame.
 8. **Boss** : le Ryūjin prend ses dégâts pleins partout (Minecraft : un quart hors de la tête) ; la sazae-oni ne
    tient pas aux murs.
-9. **Gama** : la langue ne mange ni nuppeppō ni yōgan-nuppeppō, donc pas de lumière-grenouille.
+9. ~~**Gama** : la langue ne mange ni nuppeppō ni yōgan-nuppeppō, donc pas de lumière-grenouille.~~ Fait en G7.
 10. **Entités techniques** : marqueur, zone d'interaction, affichages de bloc, d'objet et de texte (utiles aux mods),
     wagonnets à stèle et à bloc de commande.
 11. **Mannequin** et **coussin** (zabuton) de la 26.3, **illusionniste** et **géant** (commandes).
@@ -127,7 +127,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 |---|---|---|---|---|
 | `minecraft:panda` | 20 PV, 6, bambou, 7 caractères, éternue la boule de slime | Panda `mk::PANDA` (`server/src/mobs/panda.rs`, `shared/src/panda.rs`, D9g) | `identique` | mochi pour la boule de slime ; pas de roulade visible ni de visage par caractère (dessin) |
 | `minecraft:polar_bear` | 30 PV, 6, neutre, défend ses petits ; plaines enneigées, pics de glace, mers gelées | Higuma `mk::HIGUMA` (`server/src/mobs/higuma.rs`, D9h) | `différent` | ne naît pas dans les mers gelées (les mers n'ont pas d'animaux, `pays_creatures`) |
-| `minecraft:frog` | 10 PV, langue : mange les petits slimes et cubes de magma → lumière-grenouille ; 3 robes | Gama `mk::GAMA` (`server/src/mobs/gama.rs`, D9i) | `différent` | pas de langue : il ne mange ni nuppeppō ni yōgan-nuppeppō, pas de lumière-grenouille. Sauts, frai, robes identiques |
+| `minecraft:frog` | 10 PV, langue : mange les petits slimes et cubes de magma → lumière-grenouille ; 3 robes | Gama `mk::GAMA` (`server/src/mobs/gama.rs`, D9i) | `identique` | langue (G7) : il avale les petits nuppeppō (une boule de mochi) et yōgan-nuppeppō (un gama-tōrō de sa robe). Sauts, frai, robes identiques |
 | `minecraft:tadpole` | 6 PV, grandit en grenouille, seau | Otamajakushi `mk::OTAMA` (D9i) | `identique` | — |
 | `minecraft:bat` | 6 PV, ambiance des grottes | Kōmori `mk::KOMORI` (`server/src/mobs/komori.rs`, D9j) | `identique` | ailes figées, Roblox sans suspension (dessin) |
 
@@ -298,7 +298,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | `minecraft:armor_stand` | armure complète, poses, bras, petit | Yoroi-kake `mk::YOROI_KAKE` (`server/src/mobs/yoroikake.rs`, D16l) | `différent` | ni bras, ni poses, ni petite taille |
 | `minecraft:leash_knot` | nœud de laisse sur une clôture | Nœud de tsuna (`server/src/mobs/laisse.rs`, D3h) | `identique` | — |
 | `minecraft:mannequin` | personnage figé à l'apparence d'un joueur | — | `absent` | **Wara-ningyō** (poupée de paille) à l'apparence d'un joueur |
-| `minecraft:cushion` | coussin posé, 16 couleurs, on s'y assoit | — | `absent` | **Zabuton** coloré |
+| `minecraft:cushion` | coussin posé, 16 couleurs, on s'y assoit | Zabuton `mk::ZABUTON` (G7, `server/src/mobs/zabuton.rs`) | `identique` | — |
 
 ## 15. Objets-entités et entités techniques
 

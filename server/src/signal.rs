@@ -58,7 +58,7 @@ pub(crate) fn instrument(below: B) -> u8 {
         BAMBOO | PALISADE => 5,
         CRYSTAL => 6,
         WOOL => 7,
-        x if shared::dyes::wool_color(x).is_some() => 7,
+        x if shared::dyes::wool_any(x).is_some() => 7,
         ICE | shared::kori::ASSHUKU | shared::kori::AOGORI => 8,
         BONE_BLOCK => 9,
         IRON_BLOCK => 10,
@@ -529,7 +529,7 @@ impl Server {
                 // Le plancher rossignol, de n'importe quelle essence : tout ce qui le touche l'enfonce.
                 _ if is_wood_plate(b) => 1,
                 // La dalle de sanctuaire ne sent que les etres vivants.
-                STONE_PLATE if living => 1,
+                STONE_PLATE | shared::tsuika::SUMI_PLATE if living => 1,
                 LIGHT_PLATE | HEAVY_PLATE => {
                     *weighed.entry(c).or_default() += 1;
                     continue;
@@ -561,7 +561,7 @@ impl Server {
             self.world.plates.remove(&p);
             match self.world.get(p) {
                 Some((b, m)) if is_wood_plate(b) => self.world.set(p, b, m & !1),
-                Some((b @ (TRIPWIRE | STONE_PLATE | HOOK), m)) => self.world.set(p, b, m & !1),
+                Some((b @ (TRIPWIRE | STONE_PLATE | shared::tsuika::SUMI_PLATE | HOOK), m)) => self.world.set(p, b, m & !1),
                 Some((b @ (LIGHT_PLATE | HEAVY_PLATE), m)) => self.world.set(p, b, m & !15),
                 Some((DETECTOR_RAIL, m)) => self.world.set(p, DETECTOR_RAIL, m & !8),
                 _ => false,
@@ -964,7 +964,7 @@ impl Server {
                     TARGET if m & 15 != 0 && free => plan.push(Pending { due: rt + 10, pos: p, kind: K_TARGET_OFF, val: 0 }),
                     x if shared::sasayaki::is_sensor(x) && shared::sasayaki::phase(m) != shared::sasayaki::IDLE && free => plan.push(Pending { due: rt + 1, pos: p, kind: K_SENSOR, val: 0 }),
                     // Etats restes actifs dans une sauvegarde : on leur redonne une echeance.
-                    TRIPWIRE | STONE_PLATE if m & 1 == 1 => held.push(p),
+                    TRIPWIRE | STONE_PLATE | shared::tsuika::SUMI_PLATE if m & 1 == 1 => held.push(p),
                     _ if is_wood_plate(b) && m & 1 == 1 => held.push(p),
                     DETECTOR_RAIL if m & 8 != 0 => held.push(p),
                     _ if is_button(b) && m & 1 == 1 && free => plan.push(Pending { due: rt + button_beats(b), pos: p, kind: K_BUTTON_OFF, val: 0 }),

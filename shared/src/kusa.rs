@@ -10,6 +10,7 @@
 //! | buisson (bush) | buisson sasa |
 //! | herbe seche, haute herbe seche | herbe seche kareshiba, haute herbe seche (kare-susuki) |
 //! | buisson a lucioles (firefly_bush, lumiere 2) | buisson hotarubukuro |
+//! | buisson rouge (red_shrub, l'erabliere) | dōdan rouge (`tsuika::DODAN`) |
 //!
 //! L'engrais fait grandir les herbes et la fougere (deux blocs), l'herbe seche (en haute herbe seche), et etend le
 //! sasa, le hotarubukuro et la haute herbe seche a cote d'eux. Elles naissent par touffes selon le biome (les
@@ -27,7 +28,7 @@ pub fn double(b: B) -> bool {
 
 /// Les herbes de ce module (pas les susuki).
 pub fn any(b: B) -> bool {
-    matches!(b, WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO)
+    matches!(b, WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | crate::tsuika::DODAN)
 }
 
 /// Le sol (l'etiquette `dirt` de Minecraft, et la terre labouree) : ce qui porte les herbes, la fougere et les
@@ -65,7 +66,7 @@ pub fn grown(b: B) -> Option<B> {
 /// eux-memes, la haute herbe seche de l'herbe seche.
 pub fn spreads(b: B) -> Option<B> {
     match b {
-        SASA | HOTARUBUKURO => Some(b),
+        SASA | HOTARUBUKURO | crate::tsuika::DODAN => Some(b),
         KARE_SUSUKI => Some(KARESHIBA),
         _ => None,
     }
@@ -103,9 +104,11 @@ pub enum Veg {
     FireflyNearWater,
     FireflyNearWaterSwamp,
     FireflySwamp,
+    /// Le dōdan rouge de l'erabliere (`patch_red_shrub`).
+    RedShrub,
 }
 
-pub const VEGS: [Veg; 18] = [
+pub const VEGS: [Veg; 19] = [
     Veg::GrassPlain,
     Veg::GrassForest,
     Veg::GrassNormal,
@@ -124,6 +127,7 @@ pub const VEGS: [Veg; 18] = [
     Veg::FireflyNearWater,
     Veg::FireflyNearWaterSwamp,
     Veg::FireflySwamp,
+    Veg::RedShrub,
 ];
 
 /// Les touffes d'un endroit, selon son biome et son bois : la plaine (et sa savane de matsu), les bois de la foret
@@ -138,7 +142,8 @@ pub fn vegs_of(p: crate::pays::Pays) -> &'static [Veg] {
         Meadow => &[Veg::TallGrass, Veg::GrassForest],
         Savanna | SavannaPlateau | WindsweptSavanna => &[Veg::TallGrass, Veg::GrassSavanna, Veg::FireflyNearWater],
         DarkForest | PaleGarden => &[Veg::GrassForest, Veg::FireflyNearWater],
-        Forest | FlowerForest | BirchForest | OldGrowthBirchForest | DappledForest | CherryGrove => &[Veg::Bush, Veg::GrassForest, Veg::FireflyNearWater],
+        DappledForest => &[Veg::Bush, Veg::GrassForest, Veg::FireflyNearWater, Veg::RedShrub],
+        Forest | FlowerForest | BirchForest | OldGrowthBirchForest | CherryGrove => &[Veg::Bush, Veg::GrassForest, Veg::FireflyNearWater],
         OldGrowthPineTaiga | OldGrowthSpruceTaiga => &[Veg::LargeFern, Veg::GrassTaiga, Veg::DeadBush, Veg::FireflyNearWater],
         Taiga | SnowyTaiga | Grove | WindsweptForest => &[Veg::LargeFern, Veg::GrassTaiga2, Veg::FireflyNearWater],
         SnowyPlains | IceSpikes => &[Veg::GrassBadlands],
@@ -168,7 +173,8 @@ pub fn vegs(biome: Biome, wood: Option<&'static crate::gen::Wood>) -> &'static [
         Biome::Plains if is(&MATSU_SAVANNA) => &[Veg::TallGrass, Veg::GrassSavanna, Veg::FireflyNearWater],
         Biome::Plains => &[Veg::TallGrass2, Veg::Bush, Veg::GrassPlain, Veg::FireflyNearWater],
         Biome::Forest if is(&KEYAKI_WOOD) => &[Veg::GrassForest, Veg::FireflyNearWater],
-        Biome::Forest | Biome::Maple => &[Veg::Bush, Veg::GrassForest, Veg::FireflyNearWater],
+        Biome::Maple => &[Veg::Bush, Veg::GrassForest, Veg::FireflyNearWater, Veg::RedShrub],
+        Biome::Forest => &[Veg::Bush, Veg::GrassForest, Veg::FireflyNearWater],
         Biome::Cedar if is(&OLD_SUGI_FOREST) || is(&OLD_SLIM_FOREST) => &[Veg::LargeFern, Veg::GrassTaiga, Veg::DeadBush, Veg::FireflyNearWater],
         Biome::Snow if is(&SNOW_FIELD) => &[Veg::GrassBadlands],
         Biome::Cedar | Biome::Snow => &[Veg::LargeFern, Veg::GrassTaiga2, Veg::FireflyNearWater],
@@ -199,6 +205,7 @@ pub fn tries(veg: Veg, seed: crate::gen::Seed, x: i32, z: i32) -> (u32, u32) {
         Veg::DryGrassDesert => (1, 3),
         Veg::FireflyNearWaterSwamp => (3, 1),
         Veg::FireflySwamp => (1, 8),
+        Veg::RedShrub => (1, 1),
     }
 }
 
@@ -207,6 +214,7 @@ pub fn spread(veg: Veg) -> (u32, i32, i32) {
     match veg {
         Veg::TallGrass | Veg::TallGrass2 | Veg::LargeFern => (96, 7, 3),
         Veg::Bush => (24, 5, 3),
+        Veg::RedShrub => (8, 7, 3),
         Veg::DeadBush | Veg::DeadBush2 => (4, 7, 3),
         Veg::DryGrassDesert => (64, 7, 3),
         Veg::FireflyNearWater | Veg::FireflyNearWaterSwamp | Veg::FireflySwamp => (20, 4, 3),
@@ -235,6 +243,7 @@ pub fn pick(veg: Veg, a: u32) -> B {
         Veg::TallGrass | Veg::TallGrass2 => KAYA,
         Veg::LargeFern => ZENMAI,
         Veg::Bush => SASA,
+        Veg::RedShrub => crate::tsuika::DODAN,
         Veg::DeadBush | Veg::DeadBush2 => KAREKI,
         Veg::DryGrassDesert => {
             if a % 2 == 0 {
@@ -302,6 +311,9 @@ mod tests {
         assert!(holds(KAYA, KAYA) && !holds(KAYA, STONE));
         assert_eq!((grown(TALLGRASS), grown(WARABI), grown(KARESHIBA), grown(KAYA)), (Some(KAYA), Some(ZENMAI), Some(KARE_SUSUKI), None));
         assert_eq!((spreads(SASA), spreads(KARE_SUSUKI), spreads(KAREKI)), (Some(SASA), Some(KARESHIBA), None));
+        assert_eq!(spreads(crate::tsuika::DODAN), Some(crate::tsuika::DODAN));
+        assert!(holds(crate::tsuika::DODAN, GRASS) && !holds(crate::tsuika::DODAN, STONE));
+        assert!(vegs_of(crate::pays::Pays::DappledForest).contains(&Veg::RedShrub) && !vegs_of(crate::pays::Pays::Forest).contains(&Veg::RedShrub));
         assert!(double(KAYA) && double(crate::flowers::HIMAWARI) && !double(WARABI));
         // Un seul voisin libre sur de la terre : on le trouve, quel que soit le tirage.
         let get = |q: P3| if q[1] < 0 { if q == [0, -1, 1] { DIRT } else { STONE } } else { AIR };

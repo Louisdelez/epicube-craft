@@ -28,6 +28,7 @@ mod livre;
 mod hinagata;
 mod kumiki;
 mod kensa;
+mod kinchaku;
 mod library;
 mod menu;
 mod mesh;
@@ -286,6 +287,8 @@ struct Remote {
     gear: [u16; 4],
     /// Leurs garnitures maki-e (`makie::code`).
     trims: [u16; 4],
+    /// Les couleurs de son cuir teint (`somekawa::code`).
+    tints: [u32; 4],
     /// Secondes pendant lesquelles on le considere encore en train de parler.
     talk: f32,
     /// Temps restant du flash rouge apres un coup.
@@ -350,6 +353,8 @@ struct MobView {
     gear: (u16, u16, [u16; 3]),
     /// Les garnitures maki-e de ce qu'elle porte (`makie::code`).
     trims: [u16; 4],
+    /// Les couleurs de son cuir teint (`somekawa::code`).
+    tints: [u32; 4],
     /// Secondes pendant lesquelles elle luit a travers les murs (le bonsho qui resonne).
     glow: f32,
     /// L'ouverture de la sazae-oni, de 0 a 1, qui suit son etat de 0,05 par tick (Shulker.clientPeekAmount).
@@ -665,6 +670,8 @@ struct Person {
     gear: [u16; 4],
     /// Les garnitures maki-e de sa tenue (`makie::code`).
     trims: [u16; 4],
+    /// Les couleurs de son cuir teint (`somekawa::code`).
+    tints: [u32; 4],
     hurt: bool,
     breath: f32,
     /// Invisible : seuls son armure et ce qu'il tient se dessinent.
@@ -777,7 +784,7 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
     if !p.veiled {
         push_player(out, model, feet, p.body_yaw, &st, if p.hurt { [255, 110, 110, 255] } else { [255; 4] }, light);
     }
-    push_gear(out, feet, p.body_yaw, &st, p.gear, p.trims, light);
+    push_gear(out, feet, p.body_yaw, &st, p.gear, p.trims, p.tints, light);
     // L'objet tenu, dans la main droite : un outil se tient par le manche, pointe en avant.
     if let Some(parts) = shapes.get(&p.held).filter(|_| p.held != 0) {
         let (hand, q) = st.hand();
@@ -849,12 +856,12 @@ fn push_player(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, st: &Stanc
 }
 
 /// Armure portee par un joueur : des plaques posees sur son modele, qui suivent sa posture.
-fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16; 4], trims: [u16; 4], light: [u8; 4]) {
+fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     // `gear_boxes` balance les jambes de 0,6 x sin(walk) : on lui donne le pas qui rend notre angle.
     let walk = (st.swing / 0.6).clamp(-1.0, 1.0).asin();
-    gear_boxes(walk, st.sit, gear, trims, &mut |center, q, h, col| {
+    gear_boxes(walk, st.sit, gear, trims, tints, &mut |center, q, h, col| {
         let (center, q) = st.upper(center, q, center.y > 1.5);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(center), axes, Vec3::ZERO, h, [col[0], col[1], col[2], 255], Tex::Flat, light);
@@ -862,7 +869,7 @@ fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16
 }
 
 /// Les plaques d'une tenue, dans le repere du modele du joueur : centre, orientation, demi-tailles, couleur.
-pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
+pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
     // (plaques, lacage, garniture) de chaque matiere.
     const LOOK: [[[u8; 3]; 3]; 9] = [
         [[160, 106, 62], [228, 216, 180], [110, 70, 48]],
@@ -886,6 +893,16 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
         emit(center, q, h, col);
     };
     let look = |id: u16| items::armor(id).filter(|a| a.1 != items::KAPPA_TIER).map(|(_, tier)| LOOK[tier as usize]);
+    // Le cuir teint : ses plaques a sa couleur, sa garniture un peu plus sombre (`somekawa`).
+    let look_at = |slot: usize| {
+        look(gear[slot]).map(|mut l| {
+            if let Some(rgb) = shared::somekawa::rgb_of(tints[slot]).filter(|_| items::armor(gear[slot]).is_some_and(|a| a.1 == 0)) {
+                l[0] = rgb;
+                l[2] = rgb.map(|v| (v as u16 * 7 / 10) as u8);
+            }
+            l
+        })
+    };
     if gear[0] == items::KAPPA_SHELL {
         // La carapace de kappa : un dome vert d'ecailles, son rebord clair, et le bec du kappa sur le front.
         let (shell, rim, scute) = ([62, 132, 70], [196, 206, 150], [40, 96, 52]);
@@ -922,7 +939,7 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
         bx([0.0, 1.69, 0.292], [0.035, 0.02, 0.006], hole, 0);
         bx([0.0, 1.6, 0.292], [0.17, 0.02, 0.006], [106, 100, 96], 0);
     }
-    if let Some([plate, lace, trim]) = look(gear[0]) {
+    if let Some([plate, lace, trim]) = look_at(0) {
         if items::armor(gear[0]).is_some_and(|a| a.1 == 0) {
             // Chapeau kasa : un large cone de paille.
             let straw = [222, 196, 130];
@@ -949,7 +966,7 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
         bx([0.0, 1.04, 0.0], [0.28, 0.42, 0.17], [246, 238, 248], 0);
         bx([0.0, 0.84, 0.0], [0.29, 0.05, 0.18], [208, 112, 160], 0);
         bx([0.0, 0.64, 0.0], [0.3, 0.04, 0.19], [200, 226, 255], 0);
-    } else if let Some([plate, lace, trim]) = look(gear[1]) {
+    } else if let Some([plate, lace, trim]) = look_at(1) {
         // Cuirasse do : plastron lace, epaulieres et jupe de plaques.
         bx([0.0, 1.1, 0.0], [0.275, 0.33, 0.165], plate, 0);
         for y in [0.94, 1.1, 1.26] {
@@ -961,14 +978,14 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
             bx([sx * 0.37, 1.3, 0.0], [0.125, 0.018, 0.135], lace, 0);
         }
     }
-    if let Some([plate, lace, _]) = look(gear[2]) {
+    if let Some([plate, lace, _]) = look_at(2) {
         // Cuissards haidate.
         for (sx, leg) in [(1.0, 1i8), (-1.0, -1)] {
             bx([sx * 0.12, 0.5, 0.0], [0.125, 0.22, 0.135], plate, leg);
             bx([sx * 0.12, 0.5, 0.0], [0.13, 0.018, 0.14], lace, leg);
         }
     }
-    if let Some([plate, lace, trim]) = look(gear[3]) {
+    if let Some([plate, lace, trim]) = look_at(3) {
         // Jambieres suneate et sandales.
         for (sx, leg) in [(1.0, 1i8), (-1.0, -1)] {
             bx([sx * 0.12, 0.17, 0.0], [0.13, 0.12, 0.14], plate, leg);
@@ -1397,6 +1414,16 @@ pub struct App {
     kensa: Option<kensa::KensaScreen>,
     shiken: Option<kensa::ShikenScreen>,
     book_titles: HashMap<u64, (String, String)>,
+    /// G7 : les noms donnes aux creatures (la nafuda).
+    mob_names: HashMap<u32, String>,
+    /// G7 : le champ du nom de l'enclume, et l'objet (genre, nom) pour lequel on l'a rempli.
+    anvil_field: String,
+    anvil_for: Option<(u16, u64)>,
+    unbag_t: f32,
+    /// G7 : l'objet choisi a la molette dans la bourse survolee.
+    bag_sel: Option<(shared::proto::SlotRef, usize)>,
+    /// La creature sous le viseur (son nom s'y lit).
+    aimed_mob: Option<u32>,
     cont: Vec<Slot>,
     cont_prog: [f32; 2],
     hp: f32,
@@ -1647,6 +1674,12 @@ impl App {
             kensa: None,
             shiken: None,
             book_titles: HashMap::new(),
+            mob_names: HashMap::new(),
+            anvil_field: String::new(),
+            anvil_for: None,
+            unbag_t: 0.0,
+            bag_sel: None,
+            aimed_mob: None,
             cont: Vec::new(),
             cont_prog: [0.0; 2],
             hp: 20.0,
@@ -2025,6 +2058,16 @@ impl App {
                 ServerMsg::BookTitle { key, title, author } => {
                     self.book_titles.insert(key, (title, author));
                 }
+                ServerMsg::ItemName { key, name } => kinchaku::set_name(key, name),
+                ServerMsg::Bag { key, items } => kinchaku::set_bag(key, items),
+                ServerMsg::MobName { id, name } => match name {
+                    Some(n) => {
+                        self.mob_names.insert(id, n);
+                    }
+                    None => {
+                        self.mob_names.remove(&id);
+                    }
+                },
                 ServerMsg::PlayerJoin { id, name, platform, .. } => {
                     self.info = Some((format!("{name} est dans la partie"), 4.0));
                     // Une case de skin libre pour lui ; a defaut, il porte le skin de depart.
@@ -2033,7 +2076,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], trims: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], trims: [0; 4], tints: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -2291,11 +2334,12 @@ impl App {
                     let state = old.as_ref().map_or(-1.0, |m| m.state);
                     let gear = old.as_ref().map_or((0, 0, [0; 3]), |m| m.gear);
                     let trims = old.as_ref().map_or([0; 4], |m| m.trims);
+                    let tints = old.as_ref().map_or([0; 4], |m| m.tints);
                     // Le lissage part de sa place : une creature immobile (un cristal reiseki) ne recevra jamais
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, glow: 0.0, peek: 0.0 });
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, peek: 0.0 });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -2325,6 +2369,15 @@ impl App {
                         }
                     } else if let Some(r) = self.others.get_mut(&id) {
                         r.trims = trims;
+                    }
+                }
+                ServerMsg::Tints { id, mob, tints } => {
+                    if mob {
+                        if let Some(m) = self.mobs.get_mut(&id) {
+                            m.tints = tints;
+                        }
+                    } else if let Some(r) = self.others.get_mut(&id) {
+                        r.tints = tints;
                     }
                 }
                 ServerMsg::MobHurt { id } => {
@@ -2357,6 +2410,7 @@ impl App {
                 },
                 ServerMsg::MobRemove { id } => {
                     self.leashes.remove(&id);
+                    self.mob_names.remove(&id);
                     self.beams.remove(&id);
                     // Disparue juste apres un coup : c'etait son dernier cri.
                     if let Some(m) = self.mobs.remove(&id).filter(|m| m.hurt > 0.0) {
@@ -3292,6 +3346,39 @@ impl App {
         all
     }
 
+    /// G7 : le champ du nom de l'enclume. Il reprend le nom de l'objet pose a gauche quand celui-ci change
+    /// (AnvilScreen.slotChanged), et dit au serveur chaque changement. Vrai s'il prend le clavier.
+    fn anvil_keys(&mut self, inp: &Input) -> bool {
+        if self.window != WindowKind::Anvil {
+            self.anvil_for = None;
+            return false;
+        }
+        let left = self.craft.first().copied().flatten();
+        let now = left.map(|st| (st.id, st.name));
+        if now != self.anvil_for {
+            self.anvil_for = now;
+            self.anvil_field = left.map_or(String::new(), |st| kinchaku::label(&st));
+            self.net.send(ClientMsg::AnvilName { name: self.anvil_field.clone() });
+        }
+        if left.is_none() {
+            return false;
+        }
+        let mut changed = false;
+        for _ in 0..inp.backspace {
+            changed |= self.anvil_field.pop().is_some();
+        }
+        for ch in inp.text.chars() {
+            if !ch.is_control() && self.anvil_field.chars().count() < shared::nafuda::MAX_LEN {
+                self.anvil_field.push(ch);
+                changed = true;
+            }
+        }
+        if changed {
+            self.net.send(ClientMsg::AnvilName { name: self.anvil_field.clone() });
+        }
+        true
+    }
+
     fn close_window(&mut self) {
         if self.window != WindowKind::None {
             audio::play("ferme", 0.6);
@@ -3368,6 +3455,13 @@ impl App {
                 livre::page_sound();
             }
             self.book_outcome(out);
+            return false;
+        }
+        // L'enclume : le clavier ecrit le nom a donner ; Echap la ferme.
+        if self.anvil_keys(inp) {
+            if inp.pressed.contains(&KeyCode::Escape) {
+                self.close_window();
+            }
             return false;
         }
         // T ouvre le chat ; « / » l'ouvre sur une commande (quelle que soit la disposition du clavier).
@@ -3606,6 +3700,7 @@ impl App {
                 ray_box(eye, dir, min, max).filter(|t| *t < block_t.min(4.0 + weapon.reach as f32)).map(|t| (t, *id))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
+        self.aimed_mob = mob.map(|(_, id)| id);
         // Un autre joueur devant le bloc ou la creature ? Le coup est pour lui (si la partie le permet).
         let rival = self
             .others
@@ -3759,6 +3854,16 @@ impl App {
         } else {
             self.eat_t = 0.0;
         }
+        // G7 : un kinchaku en main, clic droit tenu dans le vide : il se vide devant soi (le serveur en regle le pas).
+        if use_id.is_some_and(shared::kinchaku::is) && inp.rmb && self.target.is_none() && self.mode != shared::rules::SPECTATOR {
+            self.unbag_t -= dt;
+            if self.unbag_t <= 0.0 {
+                self.unbag_t = 0.05;
+                self.net.send(ClientMsg::Unbag);
+            }
+            return;
+        }
+        self.unbag_t = 0.0;
         // Avec un hoko, le clic droit ne sert un bloc qu'au premier appui (ouvrir, actionner) : tenu, il charge.
         if (inp.rmb_click || inp.rmb) && self.use_cd <= 0.0 && !ranged && !(lance && (!inp.rmb_click || self.target.is_none())) {
             self.use_cd = 0.25;
@@ -4700,8 +4805,27 @@ impl App {
                     self.ui_keys(inp, w, h, s);
                 }
             }
+            // G7 : la molette sur un kinchaku choisit l'objet que l'on en reprendra (BundleMouseActions) ; la souris
+            // ailleurs, le choix s'oublie.
+            let over_bag = if !grabbed && self.window != WindowKind::None {
+                self.hovered_slot(inp, w, h, s).filter(|r| self.slot_stack(*r).is_some_and(|st| shared::kinchaku::is(st.id) && st.art != 0))
+            } else {
+                None
+            };
+            if let Some((r, _)) = self.bag_sel.filter(|(r, _)| Some(*r) != over_bag) {
+                self.bag_sel = None;
+                self.net.send(ClientMsg::BagPick { slot: r, index: -1 });
+            }
+            if let (Some(r), true) = (over_bag, inp.scroll != 0.0) {
+                let len = self.slot_stack(r).map_or(0, |st| shared::kinchaku::shown(kinchaku::bag(&st).len()));
+                if len > 0 {
+                    let cur = self.bag_sel.map(|(_, k)| k as i64).unwrap_or(-1);
+                    let next = if inp.scroll > 0.0 { cur - 1 } else { cur + 1 }.rem_euclid(len as i64) as usize;
+                    self.bag_sel = Some((r, next));
+                    self.net.send(ClientMsg::BagPick { slot: r, index: next as i16 });
+                }
+            } else if !grabbed && self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE && inp.scroll != 0.0 {
             // Inventaire creatif : la molette fait defiler les objets.
-            if !grabbed && self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE && inp.scroll != 0.0 {
                 let rows = App::palette().len().div_ceil(7);
                 self.palette_row = if inp.scroll > 0.0 { self.palette_row.saturating_sub(1) } else { (self.palette_row + 1).min(rows.saturating_sub(4)) };
             }
@@ -5243,7 +5367,7 @@ impl App {
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
-            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             if r.glow {
                 push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
@@ -5433,6 +5557,7 @@ impl App {
                 art: [hand.map_or(0, |st| st.art), self.offhand.map_or(0, |st| st.art)],
                 gear,
                 trims: [0, 1, 2, 3].map(|i| shared::makie::code(self.armor.get(i).copied().flatten())),
+                tints: [0, 1, 2, 3].map(|i| shared::somekawa::code(self.armor.get(i).copied().flatten())),
                 hurt: self.hurt_t > 0.0,
                 breath: self.clock,
                 veiled: false,
@@ -5535,7 +5660,7 @@ impl App {
                 push_box(&mut ents, *tr, yaw_basis(m.yaw), Vec3::Y, Vec3::splat(half), col, Tex::Flat, l);
             }
             // Flash rouge quand la creature vient d'etre touchee (pas le yoroi-kake, de bois, qui tressaille).
-            let mut col = if m.hurt > 0.0 && m.kind != mk::YOROI_KAKE { [255, 110, 110, 255] } else { [255; 4] };
+            let mut col = if m.hurt > 0.0 && m.kind != mk::YOROI_KAKE && m.kind != mk::ZABUTON { [255, 110, 110, 255] } else { [255; 4] };
             if let Some((_, tint)) = look {
                 for i in 0..3 {
                     col[i] = (col[i] as u16 * tint[i] as u16 / 255) as u8;
@@ -5692,6 +5817,13 @@ impl App {
                 let tint = models::boat_tint(m.state.max(0.0) as u8);
                 for i in 0..3 {
                     col[i] = (col[i] as u32 * tint[i] as u32 / 255) as u8;
+                }
+            }
+            // Le zabuton : l'etoffe a sa couleur (son etat).
+            if m.kind == mk::ZABUTON && own.is_none() {
+                let rgb = shared::dyes::RGB[(m.state.max(0.0) as usize).min(15)];
+                for (i, s) in [16, 8, 0].into_iter().enumerate() {
+                    col[i] = (col[i] as u32 * ((rgb >> s) & 255) / 255) as u8;
                 }
             }
             // Le nettaigyo : son corps a sa couleur de fond, ses yeux tels quels, son seul motif a sa couleur.
@@ -5924,7 +6056,7 @@ impl App {
                 let pieces = [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]];
                 // L'oni est plus large que le joueur et a le torse plus haut : ses plaques suivent sa carrure.
                 let oni = mk::oni_kind(m.kind);
-                gear_boxes(walk, false, pieces, m.trims, &mut |center, q, h, col| {
+                gear_boxes(walk, false, pieces, m.trims, m.tints, &mut |center, q, h, col| {
                     let (center, h) = match (oni, center.y > 1.6) {
                         (true, true) => (Vec3::new(center.x * 1.05, center.y + 0.06, center.z * 1.05), h * 1.05),
                         (true, false) => (center * Vec3::new(1.18, 1.1, 1.12), h * Vec3::new(1.18, 1.1, 1.12)),
@@ -5950,7 +6082,7 @@ impl App {
                         push_box(&mut ents, at(c), basis, Vec3::ZERO, Vec3::from(h) * k, shade, Tex::Flat, l);
                     }
                 }
-                for (c, h, rgb) in models::gear_boxes(m.kind, s & mk::steed::SADDLE != 0, mk::steed::armor(s), s & mk::steed::CHEST != 0) {
+                for (c, h, rgb) in models::gear_boxes(m.kind, s & mk::steed::SADDLE != 0, mk::steed::armor(s), s & mk::steed::CHEST != 0, shared::somekawa::rgb_of(m.tints[1])) {
                     push_box(&mut ents, at(c), basis, Vec3::ZERO, Vec3::from(h) * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, l);
                 }
             }
@@ -5964,6 +6096,14 @@ impl App {
                 // Son armure d'okami, plus sombre a mesure qu'elle se fend.
                 if m.kind == mk::OKAMI && mk::pet::armor(s) > 0 {
                     for (c, h, rgb) in models::yoroi_boxes(mk::pet::armor(s)) {
+                        // Teinte, l'armure prend sa couleur sur ses plaques (les fentes restent sombres).
+                        let rgb = match shared::somekawa::rgb_of(m.tints[1]) {
+                            Some(t) if rgb[0] > 100 || rgb[1] > 70 => {
+                                let k = (rgb[0] as u16 + rgb[1] as u16 + rgb[2] as u16) as f32 / (206.0 + 160.0 + 108.0);
+                                t.map(|v| (v as f32 * k).min(255.0) as u8)
+                            }
+                            _ => rgb,
+                        };
                         let at = origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
                         push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, l);
                     }
@@ -6425,6 +6565,16 @@ impl App {
                                 push_box(&mut ents, c - mn * 0.001, b, Vec3::ZERO, Vec3::new(3.0 * s, 0.001, 1.1 * s), [44, 32, 30, 255], Tex::Flat, l);
                                 push_box(&mut ents, c, b, Vec3::ZERO, Vec3::new(2.5 * s, 0.001, 0.6 * s), [196, 40, 32, 255], Tex::Flat, l);
                             }
+                        } else if (shared::ezu::STRUCTURE..shared::ezu::STRUCTURE + shared::ezu::KINDS).contains(&kind) {
+                            // G7 : l'embleme de l'ouvrage que cherche une carte d'explorateur : un toit sur un mur,
+                            // de la couleur de son genre, cerne de sombre.
+                            const COLORS: [u32; 16] = [0xC43A30, 0xC8A060, 0xE0C080, 0xB07040, 0xE8F0F8, 0x7A5A3A, 0x4A8A3A, 0x5A6A3A, 0x3A8AB8, 0xC87A3A, 0x5A3A2A, 0x9A7A5A, 0x2A4A5A, 0x9A9A9A, 0xD8B868, 0x40C0B0];
+                            let rgb = COLORS[(kind - shared::ezu::STRUCTURE) as usize];
+                            let col = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
+                            push_box(&mut ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(2.6 * s, 0.001, 2.8 * s), [44, 32, 30, 255], Tex::Flat, l);
+                            push_box(&mut ents, c + md * (1.0 * s), basis, Vec3::ZERO, Vec3::new(1.6 * s, 0.001, 1.4 * s), col, Tex::Flat, l);
+                            push_box(&mut ents, c - md * (0.8 * s), basis, Vec3::ZERO, Vec3::new(2.0 * s, 0.001, 0.6 * s), col, Tex::Flat, l);
+                            push_box(&mut ents, c - md * (1.8 * s), basis, Vec3::ZERO, Vec3::new(1.0 * s, 0.001, 0.5 * s), col, Tex::Flat, l);
                         } else if kind >= shared::ezu::BANNER {
                             // Une banniere marquee : sa hampe et son etoffe, de sa couleur.
                             let rgb = shared::dyes::WOOL_RGB[(kind - shared::ezu::BANNER) as usize & 15];
@@ -6544,6 +6694,15 @@ impl App {
             if clip.w > 0.1 {
                 let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
                 self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h, r.name.clone(), r.platform));
+            }
+        }
+        // G7 : la creature nommee que l'on vise montre son nom au-dessus d'elle (shouldShowName).
+        if let Some((m, name)) = self.aimed_mob.and_then(|id| Some((self.mobs.get(&id)?, self.mob_names.get(&id)?))) {
+            let tall = mk::size(m.kind).1 as f32 * if m.baby { 0.55 } else { 1.0 };
+            let clip = vp * (m.shown + Vec3::Y * (tall + 0.5)).extend(1.0);
+            if clip.w > 0.1 {
+                let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
+                self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h, name.clone(), u8::MAX));
             }
         }
 

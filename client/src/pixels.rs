@@ -893,6 +893,59 @@ fn woods(img: &mut Img) {
     bamboo_tiles(img);
     yomi_tiles(img);
     tamashii_tiles(img);
+    g7_tiles(img);
+}
+
+/// Les blocs de G7 : le dōdan rouge (un buisson de petites feuilles vermillon), le chemin de terre battue (une terre
+/// tassee plus claire, ses flancs de terre coiffes d'une bande tassee), puis les gama-tōrō (ocre, vert, nacre) : leurs
+/// bouts, une lueur ronde dans un cadre, et leurs flancs, des bandes de lumiere debout.
+fn g7_tiles(img: &mut Img) {
+    // Le dōdan : des grappes de feuilles en losange, d'un rouge plus sombre vers le bas, ajourees.
+    let shrub = drawn(false, |x, y| {
+        let (cx, cy) = ((x / 4.0).floor() as i32, (y / 4.0).floor() as i32);
+        let h = hash(cx, cy, 0, 2207);
+        let (lx, ly) = (x % 4.0 - 2.0, y % 4.0 - 2.0);
+        let round = ((x - 16.0) / 15.0).powi(2) + ((y - 19.0) / 13.0).powi(2);
+        if round > 1.0 || h % 5 == 0 || lx.abs() + ly.abs() > 2.2 {
+            return 0;
+        }
+        let dark = y / 32.0 + (h >> 4) as f32 % 3.0 * 0.08;
+        0xFF00_0000 | if lx.abs() + ly.abs() < 0.8 { 0xF0_5A3A } else if dark > 0.75 { 0x7A_1A1A } else if dark > 0.5 { 0xB0_2A22 } else { 0xD8_3E2A }
+    });
+    shrub.blit(img, t::G7_TILES, 255);
+    const PATH_PAL: &Pal = &[('a', 0x7A5A3A), ('b', 0x957048), ('c', 0xA8845A), ('d', 0xBC9A6E)];
+    let path = || Canvas::tiled(&DIRT, PATH_PAL).sprinkle(&["dd"], PATH_PAL, 22, 2211).sprinkle(&["a"], PATH_PAL, 20, 2212);
+    path().blit(img, t::G7_TILES + 1, 255);
+    let dirt = Canvas::tiled(&DIRT, DIRT_PAL).sprinkle(&["a"], DIRT_PAL, 30, 2213).sprinkle(&["c"], DIRT_PAL, 20, 2214);
+    let band = drawn(true, |x, y| {
+        let edge = 3.0 + (hash(x as i32 / 2, 0, 0, 2215) % 2) as f32;
+        if y < 2.0 {
+            0
+        } else if y < edge {
+            0xFF00_0000 | if hash(x as i32, y as i32, 0, 2216) % 3 == 0 { 0xBC9A6E } else { 0xA8845A }
+        } else {
+            0
+        }
+    });
+    let gap = drawn(true, |_, y| if y < 2.0 { 0xFF00_0000 | 0x957048 } else { 0 });
+    dirt.over(&band).over(&gap).blit(img, t::G7_TILES + 2, 255);
+    // Les gama-tōrō : (clair, moyen, sombre) de chaque robe.
+    let looks: [(u32, u32, u32); 3] = [(0xFFF4C8, 0xF2CE6E, 0xC8902E), (0xEEFFD8, 0xB6E6A0, 0x6EA866), (0xFFEEFA, 0xEAC2EE, 0xB07AC0)];
+    for (k, (lit, mid, deep)) in looks.into_iter().enumerate() {
+        let end = drawn(true, move |x, y| {
+            let edge = x.min(y).min(32.0 - x).min(32.0 - y);
+            let r = ((x - 16.0).powi(2) + (y - 16.0).powi(2)).sqrt();
+            0xFF00_0000 | if edge < 2.0 { deep } else if r < 6.0 { 0xFFFFFF } else if r < 10.0 { lit } else if edge < 4.0 { mid } else { lit }
+        });
+        end.blit(img, t::G7_TILES + 3 + k as u16, 255);
+        let side = drawn(true, move |x, y| {
+            let col = (x / 4.0).floor() as i32;
+            let wave = ((y / 32.0 * std::f32::consts::TAU + col as f32 * 1.3).sin() * 0.5 + 0.5) * 3.0;
+            let seam = x % 4.0 < 1.0;
+            0xFF00_0000 | if seam { mid } else if (x % 4.0 - 2.5).abs() < 0.6 && wave > 1.5 { 0xFFFFFF } else if wave > 2.2 { lit } else if wave < 0.6 { deep } else { mid }
+        });
+        side.blit(img, t::G7_TILES + 6 + k as u16, 255);
+    }
 }
 
 /// Les blocs des âmes (G4) : la lanterne et le tsuri-dōrō d'onibi a flamme bleue, l'obsidienne en larmes et ses

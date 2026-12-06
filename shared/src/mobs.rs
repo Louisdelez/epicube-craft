@@ -271,6 +271,8 @@ pub const OROCHI_ARMORED: i16 = 300;
 pub const KURAONI: u8 = 113;
 /// Le yoroi-kake, le porte-armure (l'armor stand) : immobile, il porte ce qu'on lui donne (voir `yoroikake`).
 pub const YOROI_KAKE: u8 = 114;
+/// Le zabuton pose, le coussin ou l'on s'assied (voir `zabuton`) ; son etat est sa couleur.
+pub const ZABUTON: u8 = 115;
 /// Les postures visibles de Kuraoni : l'etat vaut la posture plus les ticks ecoules (sortir de terre, y rentrer,
 /// rugir, flairer, charger son cri).
 pub const KURAONI_EMERGE: i16 = 1000;
@@ -456,6 +458,8 @@ pub fn sheet(kind: u8) -> Sheet {
         KURAONI => sh(500.0, 3.1, 30.0, 0.0, 24.0, (0.45, 2.9)),
         // Le porte-armure : 20 PV, immobile, 0,5 x 1,975.
         YOROI_KAKE => sh(crate::yoroikake::HP, 0.0, 0.0, 0.0, 0.0, (crate::yoroikake::HALF, crate::yoroikake::HEIGHT)),
+        // Le coussin : 1 x 0,25, immobile ; un coup le defait.
+        ZABUTON => sh(1.0, 0.0, 0.0, 0.0, 0.0, (crate::zabuton::HALF, crate::zabuton::HEIGHT)),
         // Le fantome : 20 PV, 6 de morsure, 0,9 x 0,5 ; il vole (voir le serveur, `makura`).
         MAKURA => sh(20.0, 0.0, 6.0, 0.0, 64.0, (0.45, 0.5)),
         // Le creaking : 1 PV, vitesse 0,4, 3 de coup, 32 blocs, 0,9 x 2,7.
@@ -664,6 +668,7 @@ pub fn label(kind: u8) -> String {
         mk::SUNA_ONI => "un suna-oni",
         mk::FUNAYUREI => "un funayūrei",
         mk::YOROI_KAKE => "un yoroi-kake",
+        mk::ZABUTON => "un zabuton",
         _ => "une créature",
     }
     .to_string()
@@ -1106,7 +1111,7 @@ pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
         RAKUDA | MIIRA_RAKUDA => 2,
-        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | YOGAN_GANI | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
+        CART | CHEST_BOAT | ZABUTON | UMA | ROBA | RABA | KAMOSHIKA | PIG | YOGAN_GANI | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
         _ => 0,
     }
 }
@@ -1209,6 +1214,8 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
             [yaw.sin() * f, 1.4, yaw.cos() * f]
         }
         PIG => [0.0, 0.32, 0.0],
+        // Sur le zabuton : a son dessus (0,25), moins les 0,6 du joueur assis.
+        ZABUTON => [0.0, -0.35, 0.0],
         // Sur le yōgan-gani : a 1,7 - 0,19, moins les 0,6 du cavalier.
         YOGAN_GANI => [0.0, 0.91, 0.0],
         // Le cavalier de l'ushi-oni : sa selle a 2,1375, moins les 0,6 dont il s'y enfonce.

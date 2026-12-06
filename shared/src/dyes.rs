@@ -56,8 +56,11 @@ pub const BANNER_FORM: u8 = 12;
 /// La banniere nobori pendue a un mur (les bannieres murales) : la face qu'elle regarde (indice dans
 /// `signal::DIRS4`) dans la meta. Ce n'est pas un objet : cassee, elle rend la banniere debout.
 pub const WALL_BANNER_FORM: u8 = 13;
+/// G7 : le demi-bloc et les marches de fourrure (wool_slab, wool_stairs de la 26.3) : la fourrure taillee.
+pub const WOOL_SLAB_FORM: u8 = 14;
+pub const WOOL_STAIRS_FORM: u8 = 15;
 /// Nombre de formes qui existent.
-pub const MADE: u8 = 14;
+pub const MADE: u8 = 16;
 pub const FORMS: u8 = 16;
 
 /// Premier numero des blocs teints, et fin (exclue) de leur plage.
@@ -168,6 +171,25 @@ pub fn of(b: B) -> Option<(u8, u8)> {
 /// La fourrure de cette couleur.
 pub fn wool(color: u8) -> B {
     id(WOOL_FORM, color)
+}
+
+/// G7 : le demi-bloc et les marches de fourrure de cette couleur.
+pub fn wool_slab(color: u8) -> B {
+    id(WOOL_SLAB_FORM, color)
+}
+
+pub fn wool_stairs(color: u8) -> B {
+    id(WOOL_STAIRS_FORM, color)
+}
+
+/// La couleur d'un demi-bloc ou de marches de fourrure.
+pub fn wool_cut(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| matches!(*f, WOOL_SLAB_FORM | WOOL_STAIRS_FORM)).map(|(_, c)| c)
+}
+
+/// La couleur d'une fourrure, pleine ou taillee.
+pub fn wool_any(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| matches!(*f, WOOL_FORM | WOOL_SLAB_FORM | WOOL_STAIRS_FORM)).map(|(_, c)| c)
 }
 
 /// La couleur d'une fourrure.
@@ -318,6 +340,8 @@ pub fn name(b: B) -> Option<String> {
         CONCRETE_FORM => format!("Shikkui {}", MASC[c as usize]),
         CONCRETE_SLAB_FORM => format!("Demi-bloc de shikkui {}", MASC[c as usize]),
         CONCRETE_STAIRS_FORM => format!("Marches de shikkui {}", MASC[c as usize]),
+        WOOL_SLAB_FORM => format!("Demi-bloc de fourrure {}", FEM[c as usize]),
+        WOOL_STAIRS_FORM => format!("Marches de fourrure {}", FEM[c as usize]),
         FUTON_FORM => format!("Futon {}", MASC[c as usize]),
         CANDLE_FORM => format!("Bougie rōsoku {}", FEM[c as usize]),
         BANNER_FORM | WALL_BANNER_FORM => format!("Nobori {}", MASC[c as usize]),

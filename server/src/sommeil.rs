@@ -24,6 +24,8 @@ pub const SLEEP_TICKS: u32 = 100;
 pub struct Cause {
     pub kind: blessure::Dmg,
     pub who: Option<String>,
+    /// L'arme nommee de qui a porte le coup.
+    pub with: Option<String>,
     pub fall: f64,
 }
 
@@ -37,6 +39,14 @@ pub fn death_message(name: &str, cause: Option<&Cause>) -> String {
     use blessure::Dmg;
     let Some(c) = cause else { return format!("{name} meurt") };
     let who = c.who.as_deref();
+    // L'arme nommee : « Aiko terrasse Ren avec [Kusanagi] » (death.attack.player.item, mob.item, arrow.item).
+    if let (Some(w), Some(item)) = (who, c.with.as_deref()) {
+        match c.kind {
+            blessure::Dmg::Attack => return format!("{w} terrasse {name} avec [{item}]"),
+            blessure::Dmg::Projectile => return format!("{w} abat {name} d'un tir de [{item}]"),
+            _ => {}
+        }
+    }
     match (c.kind, who) {
         (Dmg::Attack, Some(w)) => format!("{w} terrasse {name}"),
         (Dmg::Projectile, Some(w)) => format!("{w} abat {name} d'un tir"),
@@ -639,8 +649,13 @@ mod tests {
         srv.kill(1);
         let said: Vec<String> = rx.try_iter().filter_map(|m| if let ServerMsg::Chat { text, .. } = m { Some(text) } else { None }).collect();
         assert!(said.iter().any(|t| t == "un oni terrasse Joueur1"), "{said:?}");
-        assert_eq!(death_message("Aiko", Some(&Cause { kind: blessure::Dmg::Fall, who: None, fall: 12.0 })), "Aiko tombe de trop haut");
-        assert_eq!(death_message("Aiko", Some(&Cause { kind: blessure::Dmg::Lava, who: None, fall: 0.0 })), "Aiko a voulu nager dans la lave");
+        assert_eq!(death_message("Aiko", Some(&Cause { kind: blessure::Dmg::Fall, who: None, with: None, fall: 12.0 })), "Aiko tombe de trop haut");
+        assert_eq!(death_message("Aiko", Some(&Cause { kind: blessure::Dmg::Lava, who: None, with: None, fall: 0.0 })), "Aiko a voulu nager dans la lave");
+        // G7 : l'arme nommee se cite.
+        let named = Cause { kind: blessure::Dmg::Attack, who: Some("Ren".into()), with: Some("Kusanagi".into()), fall: 0.0 };
+        assert_eq!(death_message("Aiko", Some(&named)), "Ren terrasse Aiko avec [Kusanagi]");
+        let shot = Cause { kind: blessure::Dmg::Projectile, ..named };
+        assert_eq!(death_message("Aiko", Some(&shot)), "Ren abat Aiko d'un tir de [Kusanagi]");
         // A cote de son futon s'il est la (du cote ou l'on ne regarde pas) ; sinon pres du point d'apparition, a
         // 10 blocs au plus.
         let foot = [c[0] + 3, c[1], c[2] + 3];

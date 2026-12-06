@@ -435,7 +435,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                                 let skin = match b {
                                     HOOK => t::HOOK,
                                     // Le sceau de bois, dans les planches de son essence.
-                                    _ if shared::woods::is_button(b) => tile(b, m, 0),
+                                    _ if shared::woods::is_button(b) || b == shared::tsuika::SUMI_BUTTON => tile(b, m, 0),
                                     _ => t::BUTTON,
                                 };
                                 cuboid(&mut out.ov, &mut out.oi, o, mn, mx, [skin; 6], 0, own);

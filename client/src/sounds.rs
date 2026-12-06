@@ -34,7 +34,9 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         | HAIGOKE | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE | HAIGOKE_TARE | URUSHI_KAI | URUSHI | HIRUGI_TSURI => ("herbe", "terre"),
         // La boue, la boue tassee et les racines boueuses : de la terre mouillee.
         DORO | DORO_KATAME | DORO_NE => ("sable", "terre"),
-        ARETSUCHI | FUYODO | KINSHI => ("herbe", "terre"),
+        ARETSUCHI | FUYODO | KINSHI | shared::tsuika::MICHI | shared::tsuika::DODAN => ("herbe", "terre"),
+        // Les gama-tōrō sonnent comme une lumiere de grenouille, un peu de verre mou.
+        _ if shared::tsuika::is_froglight(b) => ("pierre", "verre"),
         HIRUGI_NE => ("bois", "bois"),
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
         SAND | AKASUNA | GRAVEL | SOUL_SAND | shared::hakkutsu::HORI_SUNA | shared::hakkutsu::HORI_JARI => ("sable", "terre"),
@@ -57,7 +59,7 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         // La banniere nobori (sa hampe) et le metier hataori sonnent le bois.
         LOOM => ("bois", "bois"),
         _ if is_banner(b) => ("bois", "bois"),
-        _ if shared::dyes::wool_color(b).or(shared::dyes::carpet_color(b)).is_some() => ("sable", "tissu"),
+        _ if shared::dyes::wool_any(b).or(shared::dyes::carpet_color(b)).is_some() => ("sable", "tissu"),
         _ if shared::dyes::is_glass(b) || shared::dyes::is_pane(b) => ("pierre", "verre"),
         // L'argile nendo et la poudre de shikkui crissent comme le gravier et le sable.
         NENDO => ("sable", "terre"),
@@ -400,6 +402,9 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             0 => audio::play_tuned("plouf", Some(at), 0.4, 1.4, audio::RANGE),
             1 => audio::play_tuned("plouf", Some(at), 0.6, 1.8, audio::RANGE),
             2 => audio::play_tuned("grue", Some(at), 0.3, 0.9, audio::RANGE),
+            // La langue qui part, la proie avalee.
+            4 => audio::play_tuned("grincement", Some(at), 0.3, 2.2, audio::RANGE),
+            5 => audio::play_tuned("mange", Some(at), 0.5, 1.4, audio::RANGE),
             _ => audio::play_tuned("pas_herbe", Some(at), 0.3, 1.3, audio::RANGE),
         },
         // Le baku : il renifle, il fouille, il deterre une graine, il se releve content, il mange, il pond ; son
@@ -836,7 +841,23 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         kind::KOKE => match pitch {
             0 => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.2, audio::RANGE),
             1 => audio::play_tuned("plouf", Some(at), 0.5, 1.6, audio::RANGE),
+            // G7 : il mange une fleur ; il en a deja une, il fume.
+            3 => audio::play_tuned("mange", Some(at), 0.6, 0.9, audio::RANGE),
+            4 => audio::play_tuned("grincement", Some(at), 0.3, 1.9, audio::RANGE),
             _ => audio::play_tuned("explosion", Some(at), 0.3, 1.8, audio::RANGE),
+        },
+        // G7 : le kinchaku : un objet y entre, en sort, n'y tient plus ; il se vide devant soi.
+        kind::KINCHAKU => match pitch {
+            0 => audio::play_tuned("coup_tissu", Some(at), 0.6, 1.3, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.6, 0.9, audio::RANGE),
+            2 => audio::play_tuned("clic", Some(at), 0.4, 0.6, audio::RANGE),
+            _ => audio::play_tuned("coup_tissu", Some(at), 0.5, 1.6, audio::RANGE),
+        },
+        // G7 : le zabuton se pose, on s'y assied (un souffle d'etoffe), il se defait.
+        kind::ZABUTON => match pitch {
+            0 => audio::play_tuned("coup_tissu", Some(at), 0.6, 0.8, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.5, 0.6, audio::RANGE),
+            _ => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.1, audio::RANGE),
         },
         // La komori s'envole : un battement d'ailes.
         kind::KOMORI => audio::play_tuned("coup_tissu", Some(at), 0.3, 1.6, audio::RANGE),

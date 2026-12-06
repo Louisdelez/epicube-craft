@@ -15,10 +15,15 @@ use shared::mobs::koke as kv;
 pub const S_SHEAR: u8 = 0;
 pub const S_STEW: u8 = 1;
 pub const S_CONVERT: u8 = 2;
+/// G7 : il mange une fleur (3), il fume deja (4).
+pub const S_EAT: u8 = 3;
+pub const S_SMOKE: u8 = 4;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Koke {
     pub(crate) shown: i16,
+    /// L'effet de la fleur qu'a mangee le koke-shika brun (la parure de l'ayashii-jiru a venir ; 0 : aucune).
+    pub(crate) stew: u64,
 }
 
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
@@ -72,12 +77,34 @@ impl Server {
         if c.dead || c.eye().distance(pos) > 6.0 {
             return false;
         }
+        // Le koke-shika brun mange une petite fleur : son prochain bol sera une ayashii-jiru ; s'il en a deja une, il
+        // fume, et la fleur reste.
+        let flower = shared::ayashi::art_of(st.id as B).filter(|_| shared::blocks::is_block_item(st.id));
+        if let (true, Some(art)) = (variant == kv::BROWN, flower) {
+            let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return false };
+            if m.koke.stew != 0 {
+                self.sound(cell(pos), shared::proto::sound::KOKE, S_SMOKE);
+                return true;
+            }
+            m.koke.stew = art;
+            if let Some(c) = self.clients.get_mut(&id) {
+                if c.mode != shared::rules::CREATIVE {
+                    c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+                    c.inv_dirty = true;
+                }
+            }
+            self.sound(cell(pos), shared::proto::sound::KOKE, S_EAT);
+            return true;
+        }
         match st.id {
-            // Le bol s'emplit d'un kinoko-jiru ; en creatif, le bol reste et la soupe vient en plus.
+            // Le bol s'emplit d'un kinoko-jiru (ou de l'ayashii-jiru de la fleur mangee) ; en creatif, le bol reste et
+            // la soupe vient en plus.
             items::BOWL => {
-                let stew = Stack::new(items::KINOKO_JIRU, 1);
+                let stew_art = self.mobs.iter_mut().find(|m| m.id == mob_id).map_or(0, |m| std::mem::take(&mut m.koke.stew));
+                let Some(c) = self.clients.get_mut(&id) else { return false };
+                let stew = if stew_art != 0 { Stack { art: stew_art, ..Stack::new(items::AYASHI_JIRU, 1) } } else { Stack::new(items::KINOKO_JIRU, 1) };
                 if c.mode == shared::rules::CREATIVE {
-                    if !c.inv.iter().flatten().any(|s| s.id == items::KINOKO_JIRU) {
+                    if !c.inv.iter().flatten().any(|s| items::same(s, &stew)) {
                         let _ = items::add_to(&mut c.inv, stew);
                     }
                 } else if st.n == 1 {
@@ -193,6 +220,36 @@ mod tests {
         assert_eq!(m.kind, mk::COW, "un cerf ordinaire");
         assert!(srv.drops.iter().any(|d| d.stack == Stack::new(SHIITAKE as u16, 5)), "cinq shiitake");
         assert_eq!(srv.clients[&1].inv[2].map(|s| s.dur), Some(items::max_dur(items::SHEARS) - 1), "les ciseaux s'usent");
+    }
+
+    /// G7 : le koke-shika brun mange une fleur ; le bol suivant est une ayashii-jiru qui en porte l'effet ; une
+    /// seconde fleur avant le bol est refusee.
+    #[test]
+    fn brown_koke_makes_suspicious_stew() {
+        let (mut srv, at) = meadow();
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::KOKE_SHIKA, at, 0.0, 10.0);
+        srv.mobs.iter_mut().find(|m| m.id == id).unwrap().pet.variant = kv::BROWN;
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [at.x + 1.5, at.y, at.z]);
+        cl.ready = true;
+        let flower = shared::flowers::SUZURAN as items::Id;
+        cl.inv[0] = Some(Stack::new(flower, 2));
+        cl.inv[1] = Some(Stack::new(items::BOWL, 1));
+        srv.clients.insert(1, cl);
+        srv.interact(1, id);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1), "il mange la fleur");
+        srv.interact(1, id);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1), "il fume, la fleur reste");
+        srv.clients.get_mut(&1).unwrap().sel = 1;
+        srv.interact(1, id);
+        let stew = srv.clients[&1].inv[1].unwrap();
+        assert_eq!(stew.id, items::AYASHI_JIRU);
+        let e = shared::ayashi::effect(stew.art).unwrap();
+        assert_eq!(e.kind, shared::effects::POISON);
+        srv.clients.get_mut(&1).unwrap().inv[1] = Some(Stack::new(items::BOWL, 1));
+        srv.interact(1, id);
+        assert_eq!(srv.clients[&1].inv[1].map(|s| s.id), Some(items::KINOKO_JIRU), "puis de nouveau un kinoko-jiru");
     }
 
     /// D9k : la foudre change sa couleur ; le petit prend celle d'un parent.

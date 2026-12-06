@@ -263,7 +263,14 @@ impl Ui {
     pub fn item(&mut self, x: f32, y: f32, size: f32, st: &Stack) {
         match self.dials.and_then(|d| d.needle(st)) {
             Some(a) => self.dial(x, y, size, st.id, a),
-            None => self.icon(x, y, size, st.id, [1.0; 4]),
+            // Le cuir teint : l'icone a sa couleur (`somekawa`), eclaircie pour que le cuir brun ne l'assombrisse pas.
+            None => {
+                let tint = shared::somekawa::color(st).map_or([1.0; 4], |c| {
+                    let ch = |k: u32| ((c >> k & 255) as f32 / 255.0 * 1.6).min(1.0);
+                    [ch(16), ch(8), ch(0), 1.0]
+                });
+                self.icon(x, y, size, st.id, tint)
+            }
         }
         let s = size / 16.0;
         // Une banniere a motifs : son etoffe, sur celle de l'icone.
@@ -302,6 +309,12 @@ impl Ui {
             let k = st.dur as f32 / max as f32;
             self.rect(x + s, y + size - 3.0 * s, size - 2.0 * s, 2.0 * s, INK);
             self.rect(x + s, y + size - 3.0 * s, ((size - 2.0 * s) * k / s).ceil() * s, s, [1.0 - k, 0.3 + 0.6 * k, 0.2, 1.0]);
+        }
+        // G7 : une bourse qui tient quelque chose montre son remplissage (bleu ; rouge, pleine).
+        if let Some((width, full)) = shared::kinchaku::bar(crate::kinchaku::weight(st)) {
+            let col = if full { [1.0, 0.33, 0.33, 1.0] } else { [0.44, 0.44, 1.0, 1.0] };
+            self.rect(x + s, y + size - 3.0 * s, size - 2.0 * s, 2.0 * s, INK);
+            self.rect(x + s, y + size - 3.0 * s, ((size - 2.0 * s) * width as f32 / 13.0 / s).ceil() * s, s, col);
         }
     }
 

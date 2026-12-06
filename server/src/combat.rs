@@ -1346,7 +1346,7 @@ mod tests {
             let mut rng = shared::util::Rng::new(9);
             (0..20_000).filter(|_| {
                 let st = crate::farm::fishing_loot(&mut rng, luck);
-                matches!(st.id, items::GOLD_INGOT | items::PEARL | items::DIAMOND | items::MAKIMONO) || !st.ench.is_empty()
+                matches!(st.id, items::GOLD_INGOT | items::PEARL | items::DIAMOND | items::MAKIMONO | items::SADDLE | items::NAFUDA) || !st.ench.is_empty()
             }).count() as f64 / 20_000.0
         };
         let (none, three) = (treasures(0), treasures(3));

@@ -54,6 +54,10 @@ const PAGE6_CELLS: usize = PER_ROW * 2;
 const SPARE_X: usize = 20 * TILE;
 const SPARE_Y: usize = 2 * AT + 17 * TILE;
 const SPARE_CELLS: usize = 4;
+/// G7 : puis les trois dernieres rangees de tuiles de la cinquieme page (29 a 31, tuiles 5024 a 5119), restees
+/// libres : deux rangees de cases.
+const SPARE2_Y: usize = 4 * AT + 29 * TILE;
+const SPARE2_CELLS: usize = PER_ROW * 2;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -458,7 +462,12 @@ pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
                         Some(((j % PER_ROW) * ICELL, PAGE6_Y + (j / PER_ROW) * ICELL, ICELL))
                     } else {
                         let s = j - PAGE6_CELLS;
-                        (s < SPARE_CELLS).then_some((SPARE_X + s * ICELL, SPARE_Y, ICELL))
+                        if s < SPARE_CELLS {
+                            Some((SPARE_X + s * ICELL, SPARE_Y, ICELL))
+                        } else {
+                            let s = s - SPARE_CELLS;
+                            (s < SPARE2_CELLS).then_some(((s % PER_ROW) * ICELL, SPARE2_Y + (s / PER_ROW) * ICELL, ICELL))
+                        }
                     }
                 }
             }
@@ -839,7 +848,7 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(cell_ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS + SPARE_CELLS, "plus d'objets que de cases de texture libres");
+        assert!(cell_ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS - 8 + SPARE_CELLS + SPARE2_CELLS, "plus d'objets que de cases de texture libres");
         assert!(PAGE6_Y + 2 * ICELL <= 5 * AT + (shared::blocks::t::HORI as usize - 5 * 1024) / 32 * TILE, "les cases de la sixieme page passent sous les tuiles de l'archeologie");
         let mut names = std::collections::HashSet::new();
         for id in ids() {

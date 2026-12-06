@@ -324,6 +324,40 @@ mod tests {
 
     /// A l'etabli, une banniere a motifs se copie sur une banniere nue de la meme couleur et reste dans sa case ; le
     /// kama plein d'eau lave le dernier motif et baisse d'un niveau.
+    /// G7 : une piece de cuir et des teintures a l'etabli, la piece teinte ; portee, les autres le voient ; le kama
+    /// la lave.
+    #[test]
+    fn leather_is_dyed_and_washed() {
+        let (mut srv, c) = lab();
+        let (tx2, rx2) = mpsc::channel();
+        let mut other = Client::new(tx2, [c[0] as f64 + 3.5, c[1] as f64 + 1.0, c[2] as f64 + 3.5]);
+        other.ready = true;
+        let _rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 1.5]);
+        srv.clients.insert(2, other);
+        let cap = shared::items::armor_id(shared::items::HEAD, 0);
+        srv.open_window(1, Win::Table);
+        let cl = srv.clients.get_mut(&1).unwrap();
+        cl.craft[0] = Some(Stack::new(cap, 1));
+        cl.craft[1] = Some(Stack::new(dyes::dye(dyes::BLUE), 1));
+        srv.click(1, SlotRef::CraftOut, false, false);
+        let dyed = srv.clients[&1].cursor.expect("le bonnet teint");
+        assert_eq!(shared::somekawa::color(&dyed), Some(dyes::RGB[dyes::BLUE as usize]));
+        srv.clients.get_mut(&1).unwrap().cursor = None;
+        srv.close_window(1);
+        // Porte, il est annonce aux autres.
+        srv.clients.get_mut(&1).unwrap().armor[0] = Some(dyed);
+        srv.flush();
+        assert!(rx2.try_iter().any(|m| matches!(m, ServerMsg::Tints { id: 1, mob: false, tints } if shared::somekawa::rgb_of(tints[0]).is_some())));
+        // Le kama le lave.
+        srv.clients.get_mut(&1).unwrap().armor[0] = None;
+        let kama = [c[0], c[1] + 1, c[2]];
+        srv.world.set(kama, KAMA, chaudron::kama_meta(chaudron::KAMA_WATER, 3));
+        hold(&mut srv, Some(dyed));
+        assert!(srv.leather_wash(1, kama, 3));
+        assert_eq!(srv.world.get(kama), Some((KAMA, chaudron::kama_meta(chaudron::KAMA_WATER, 2))));
+        assert_eq!(srv.clients[&1].inv[0].and_then(|s| shared::somekawa::color(&s)), None);
+    }
+
     #[test]
     fn banners_are_copied_and_washed() {
         let (mut srv, c) = lab();

@@ -41,7 +41,7 @@ pub fn result(template: Option<Stack>, base: Option<Stack>, addition: Option<Sta
     let out = upgrade(b.id)?;
     // La meme perte de points (SmithingTransformRecipe copie les composants, l'usure comprise).
     let lost = items::max_dur(b.id).saturating_sub(b.dur);
-    Some(Stack { id: out, n: 1, dur: items::max_dur(out).saturating_sub(lost).max(1), ench: b.ench, art: b.art })
+    Some(Stack { id: out, n: 1, dur: items::max_dur(out).saturating_sub(lost).max(1), ench: b.ench, art: b.art, name: b.name })
 }
 
 /// La case `k` de la kajiba (0 le gabarit, 1 la piece, 2 le metal) accepte-t-elle cet objet ?

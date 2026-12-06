@@ -247,7 +247,7 @@ impl App {
         Layout { palette, cell, panel: [px, py, pw, ph], slots, rpanel: [rx, py, rw - 4.0 * s, ph], recipes, top: (x0, yt), trades }
     }
 
-    fn slot_stack(&self, r: SlotRef) -> Slot {
+    pub(crate) fn slot_stack(&self, r: SlotRef) -> Slot {
         match r {
             SlotRef::Inv(i) => self.inv.get(i as usize).copied().flatten(),
             SlotRef::Armor(i) => self.armor.get(i as usize).copied().flatten(),
@@ -365,7 +365,17 @@ impl App {
 
     /// Ce que donnerait l'enclume (l'objet et son prix en niveaux), comme le serveur le calcule.
     fn forge(&self) -> Option<shared::ench::Forged> {
-        shared::ench::anvil(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten(), self.mode == shared::rules::CREATIVE)
+        let left = self.craft.first().copied().flatten();
+        // G7 : le nom du champ (voir `nafuda::rename`).
+        let rename = left.and_then(|l| shared::nafuda::rename(&self.anvil_field, l.name, &crate::kinchaku::label(&l)));
+        shared::ench::anvil_named(left, self.craft.get(1).copied().flatten(), self.mode == shared::rules::CREATIVE, rename)
+    }
+
+    /// Le champ du nom, en haut de l'enclume : x, y, largeur, hauteur.
+    fn anvil_field_box(l: &Layout, s: f32) -> [f32; 4] {
+        let [px, py, pw, _] = l.panel;
+        let x = px + 8.0 * s + 2.6 * l.cell;
+        [x, py + 3.0 * s, px + pw - 8.0 * s - x, 12.0 * s]
     }
 
     fn forge_cost(&self) -> Option<u32> {
@@ -373,7 +383,7 @@ impl App {
     }
 
     /// La case sous la souris, dans la fenetre ouverte.
-    fn hovered_slot(&self, inp: &Input, w: f32, h: f32, s: f32) -> Option<SlotRef> {
+    pub(crate) fn hovered_slot(&self, inp: &Input, w: f32, h: f32, s: f32) -> Option<SlotRef> {
         let l = self.layout(w, h, s);
         l.slots.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)).map(|(r, _, _)| *r)
     }
@@ -552,7 +562,8 @@ impl App {
             add(p.pivot + q * (p.c - p.pivot), q, p.h, Some(&p.uv), [1.0; 3]);
         }
         let trims = [0, 1, 2, 3].map(|i| shared::makie::code(self.armor.get(i).copied().flatten()));
-        crate::gear_boxes(walk, false, gear, trims, &mut |center, q, half, col| {
+        let tints = [0, 1, 2, 3].map(|i| shared::somekawa::code(self.armor.get(i).copied().flatten()));
+        crate::gear_boxes(walk, false, gear, trims, tints, &mut |center, q, half, col| {
             add(center, q, half, None, [col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0]);
         });
         faces.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -604,6 +615,7 @@ impl App {
                     ui.rect(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, [0.66, 0.36, 1.0, glow]);
                 }
                 if hover && self.cursor.is_none() {
+                    let first = tip.len();
                     match shared::potion::of(&st) {
                         // Une fiole : son remede, et chaque effet avec sa duree (un quart pour la brume, un
                         // huitieme pour une ya enduite).
@@ -662,9 +674,18 @@ impl App {
                         }
                         None => tip.push(items::label(&st)),
                     }
+                    // G7 : le nom donne a l'enclume prend la place du nom de son genre ; une bourse dit ce qu'elle tient.
+                    if let (Some(n), Some(line)) = (crate::kinchaku::given(&st), tip.get_mut(first)) {
+                        *line = n;
+                    }
+                    tip.extend(crate::kinchaku::lines(&st, self.bag_sel.filter(|(b, _)| b == r).map(|(_, k)| k)));
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
                     // Un gabarit maki-e, une piece garnie : a quoi il sert, son motif et sa matiere.
                     tip.extend(shared::makie::lines(&st).into_iter().map(|l| format!("  {l}")));
+                    // Le cuir teint le dit (DyedItemColor : « Dyed »).
+                    if shared::somekawa::color(&st).is_some() {
+                        tip.push("  Teint".to_string());
+                    }
                     // Une fusee ou une etoile de hanabi : sa duree de vol, ses etoiles.
                     tip.extend(shared::hanabi::lines(&st).into_iter().map(|l| format!("  {l}")));
                     // Un dokyu bande : son trait.
@@ -799,6 +820,18 @@ impl App {
             }
             WindowKind::Anvil => {
                 ui.text(x0 + 2.2 * cell, yt + 0.2 * cell + 5.0 * s, s, "+", WHITE);
+                // Le nom a donner : on l'ecrit des qu'un objet est pose a gauche (AnvilScreen.name).
+                let [fx, fy, fw, fh] = Self::anvil_field_box(&l, s);
+                let on = self.craft.first().copied().flatten().is_some();
+                ui.bevel(fx, fy, fw, fh, s, if on { [0.05, 0.05, 0.08, 1.0] } else { [0.16, 0.15, 0.2, 1.0] }, PANEL_DARK, PANEL_LIGHT);
+                if on {
+                    let caret = if (self.clock * 2.0).fract() < 0.5 { "_" } else { "" };
+                    let mut shown = format!("{}{caret}", self.anvil_field);
+                    while Ui::text_width(&shown, s) > fw - 6.0 * s && !shown.is_empty() {
+                        shown.remove(0);
+                    }
+                    ui.text(fx + 3.0 * s, fy + 2.0 * s, s, &shown, WHITE);
+                }
                 let [x, y, bw, bh] = Self::forge_box(&l, s);
                 match self.forge_cost() {
                     Some(cost) => {
@@ -1361,6 +1394,14 @@ impl App {
 
         // Pseudos des autres joueurs, precedes du logo de leur plateforme.
         for (x, y, name, platform) in self.labels.iter().filter(|_| !bare) {
+            // Le nom d'une creature (G7) : sans logo.
+            if *platform == u8::MAX {
+                let tw = Ui::text_width(name, s);
+                let left = (x - tw / 2.0).floor();
+                ui.rect(left - 2.0 * s, y - 5.0 * s, tw + 4.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.25]);
+                ui.text(left, y - 4.0 * s, s, name, WHITE);
+                continue;
+            }
             let tw = Ui::text_width(name, s) + 11.0 * s;
             let left = (x - tw / 2.0).floor();
             ui.rect(left - 2.0 * s, y - 5.0 * s, tw + 4.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.4]);
@@ -1591,7 +1632,7 @@ impl App {
         }
         if self.name_t > 0.0 {
             if let Some(st) = self.inv.get(self.sel).copied().flatten() {
-                let name = items::label(&st);
+                let name = crate::kinchaku::label(&st);
                 let a = self.name_t.min(1.0);
                 ui.text((w - Ui::text_width(&name, s)) / 2.0, iy - 14.0 * s, s, &name, [1.0, 1.0, 1.0, a]);
             }
