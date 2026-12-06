@@ -383,8 +383,8 @@ impl Server {
                     _ if shared::kaseki::MOVING_WORDS.contains(&word) => moving,
                     "cave_air" | "air_de_grotte" => here.is_some_and(|x| x.0 == AIR) && p.is_some_and(|p| self.sky_straight(p) < 15),
                     _ => {
-                        let want = crate::commandes::block_word(w[4])?;
-                        here.map_or(AIR, |x| x.0) == want
+                        let want = crate::commandes::block_arg(w[4])?;
+                        want.matches(here.unwrap_or((AIR, 0)))
                     }
                 } as i64)
             }

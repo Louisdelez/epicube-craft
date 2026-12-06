@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 214 (99 %) | 2 (1 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 194 (82 %) | 42 (18 %) | 0 (0 %) |
-| **Total** | **452** | **408 (90 %)** | **44 (10 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 195 (83 %) | 41 (17 %) | 0 (0 %) |
+| **Total** | **452** | **409 (90 %)** | **43 (10 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -656,7 +656,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Fumée de feu de camp, cendres et âmes (Nether) | ambiance | colonne de fumée de l'irori allumé et ses braises ; cendres grises et blanches dans l'air de Yomi ; flammes bleues des onibi | `différent` : mêmes cendres dans toutes les contrées de Yomi | Cendres et feux follets à Yomi |
 | Effets de potion (tourbillons colorés) | état | tourbillons autour de soi (1/15 par tick) | `différent` : une seule couleur, pas autour des autres | — |
 | Feuilles qui tombent (26.x), pétales de sakura | saisons | une feuille sur cent tirages sous un feuillage, un pétale sur dix sous les sakura, rouge sous les érables | `identique` | — |
-| Commande `/particle` | cartes, spectacles | `/particule <nom> [x y z] [dx dy dz] [vitesse] [nombre] [force]`, 23 tsubu | `différent` : nos 23 genres, pas les ~110 de Minecraft | — |
+| Commande `/particle` | cartes, spectacles | `/particule <nom>[{options}] [x y z] [dx dy dz] [vitesse] [nombre] [force|normal] [joueurs]` : les 128 genres de 26.3, par notre nom ou le sien, avec leurs options en SNBT (couleur, taille, bloc, objet, but, attente) (G25, `tsubu::MORE`) | `identique` | — |
 
 ---
 

@@ -80,6 +80,42 @@ impl Server {
         }
     }
 
+    /// EPICUBE_DEMO=tsubu : une rangee de blocs de commande en repetition, chacun lance une tsubu de /particule (G25) :
+    /// coeurs, notes, poussiere bleue, eclats de pierre, effet dore, ames, cire, etincelles, omamori, poussiere qui
+    /// passe du rouge au jaune.
+    pub(crate) fn demo_tsubu(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for dx in -11..=11 {
+            for dz in -2..=8 {
+                self.world.ensure(((o[0] + dx) >> 4, (o[2] + dz) >> 4));
+                self.world.set([o[0] + dx, o[1] - 1, o[2] + dz], blocks::PLANKS, 0);
+                for y in 0..6 {
+                    self.world.set([o[0] + dx, o[1] + y, o[2] + dz], AIR, 0);
+                }
+            }
+        }
+        let lines = [
+            "coeur",
+            "note",
+            "poussiere{color:[0.1,0.6,1.0],scale:3}",
+            "bloc pierre",
+            "effet_colore{color:[1.0,0.8,0.1,1.0]}",
+            "ame",
+            "cire",
+            "etincelle_electrique",
+            "omamori",
+            "poussiere_changeante{from_color:[1,0,0],to_color:[1,1,0],scale:3}",
+        ];
+        for (k, l) in lines.iter().enumerate() {
+            let (x, z) = (o[0] + 9 - k as i32 * 2, o[2] + 6);
+            let p = [x, o[1] - 2, z];
+            self.world.set(p, mr::MEIREI_KURI, mr::meta(1, false));
+            let d = Data { command: format!("/particule {l} {x}.5 {} {z}.5 0.3 0.4 0.3 0.02 2", o[1] + 1), auto: true, ..Default::default() };
+            self.meirei_store(p, &d);
+            self.world.schedule(p, mr::MEIREI_KURI, 1, 0);
+        }
+    }
+
     /// Le ki vient d'arriver (voir `signal`) : un bloc qui n'est pas une chaîne et qui attend le ki agit au tick
     /// suivant (CommandBlock.setPoweredAndUpdate).
     pub(crate) fn meirei_powered(&mut self, p: [i32; 3], on: bool) {

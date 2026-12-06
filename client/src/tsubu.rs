@@ -11,7 +11,7 @@
 use glam::{IVec3, Vec3};
 use shared::blocks::{self as bk, B};
 
-pub const BASE: u16 = u16::MAX - 64;
+pub const BASE: u16 = u16::MAX - 256;
 pub const SMOKE: u16 = BASE;
 pub const BIG_SMOKE: u16 = BASE + 1;
 pub const FLAME: u16 = BASE + 2;
@@ -35,10 +35,125 @@ pub const SPLASH: u16 = BASE + 19;
 pub const CRUMB: u16 = BASE + 20;
 pub const LEAF: u16 = BASE + 21;
 pub const MAPLE: u16 = BASE + 22;
-pub const COUNT: u16 = 23;
+pub const COUNT: u16 = shared::proto::particle::COUNT as u16;
+/// Le premier des genres venus en G25 (tous ceux de Minecraft 26.3), decrits par `MORE`.
+pub const FIRST_MORE: u16 = BASE + 23;
 
 /// Les noms des tsubu pour la commande /particule (dans l'ordre des numeros).
 pub const NAMES: [&str; COUNT as usize] = shared::proto::particle::NAMES;
+
+/// Les genres venus en G25, a partir de `FIRST_MORE` : leur couleur, leur demi-taille, s'ils luisent, leur duree et
+/// leur pesanteur (negative : ils montent).
+pub const MORE: [([u8; 3], [f32; 3], bool, f32, f32); (COUNT - 23) as usize] = [
+    ([70, 70, 74], [0.06, 0.06, 0.02], false, 1.0, 0.0), // colere
+    ([255, 255, 255], [0.045, 0.045, 0.045], false, 0.8, 12.0), // bloc
+    ([255, 255, 255], [0.25, 0.25, 0.25], false, 4.0, 0.0), // marque_bloc
+    ([210, 240, 255], [0.03, 0.03, 0.03], false, 1.0, -2.0), // bulle
+    ([235, 220, 90], [0.03, 0.03, 0.03], false, 1.0, -2.0), // bulle_soufre
+    ([170, 190, 70], [0.06, 0.06, 0.06], false, 2.0, -0.2), // gaz_nocif
+    ([160, 180, 60], [0.2, 0.2, 0.2], false, 2.5, -0.1), // nuage_nocif
+    ([225, 240, 255], [0.05, 0.05, 0.05], false, 1.2, 9.0), // geyser
+    ([235, 245, 255], [0.08, 0.08, 0.08], false, 0.8, -0.5), // geyser_base
+    ([240, 245, 250], [0.12, 0.12, 0.12], false, 0.6, -0.5), // geyser_bouffee
+    ([225, 240, 255], [0.1, 0.1, 0.1], false, 1.5, -1.0), // geyser_panache
+    ([250, 245, 210], [0.03, 0.03, 0.03], true, 0.5, 2.0), // critique
+    ([255, 120, 24], [0.02, 0.03, 0.02], true, 1.5, 10.0), // lave_qui_tombe
+    ([255, 110, 20], [0.03, 0.008, 0.03], true, 1.0, 0.0), // lave_au_sol
+    ([70, 120, 255], [0.02, 0.03, 0.02], false, 1.5, 10.0), // eau_qui_tombe
+    ([255, 0, 0], [0.03, 0.03, 0.03], false, 0.8, 0.0), // poussiere
+    ([255, 0, 0], [0.03, 0.03, 0.03], false, 0.8, 0.0), // poussiere_changeante
+    ([200, 90, 220], [0.04, 0.04, 0.04], true, 1.5, 0.0), // souffle_orochi
+    ([110, 140, 130], [0.5, 0.5, 0.02], false, 1.5, 0.0), // visage_ancien
+    ([110, 220, 255], [0.03, 0.03, 0.03], true, 0.5, 2.0), // coup_enchante
+    ([255, 255, 240], [0.025, 0.025, 0.025], true, 2.0, 0.0), // baton_lumineux
+    ([255, 255, 255], [0.03, 0.03, 0.03], false, 1.0, -0.5), // effet_colore
+    ([235, 232, 226], [0.5, 0.5, 0.5], false, 0.6, 0.0), // grande_explosion
+    ([235, 232, 226], [0.25, 0.25, 0.25], false, 0.5, 0.0), // explosion
+    ([235, 245, 255], [0.3, 0.3, 0.3], false, 0.4, 0.0), // rafale
+    ([235, 245, 255], [0.15, 0.15, 0.15], false, 0.3, 0.0), // petite_rafale
+    ([235, 245, 255], [0.4, 0.4, 0.4], false, 0.5, 0.0), // rafales
+    ([235, 245, 255], [0.25, 0.25, 0.25], false, 0.4, 0.0), // petites_rafales
+    ([90, 200, 210], [0.5, 0.5, 0.02], true, 0.4, 0.0), // onde
+    ([255, 255, 255], [0.03, 0.03, 0.03], false, 2.0, 2.0), // poussiere_qui_tombe
+    ([255, 250, 230], [0.025, 0.025, 0.025], true, 1.0, 1.0), // etincelle
+    ([230, 240, 255], [0.02, 0.02, 0.02], false, 0.8, 0.0), // sillage
+    ([130, 130, 130], [0.03, 0.03, 0.03], false, 0.8, -0.5), // infeste
+    ([225, 225, 215], [0.045, 0.008, 0.035], false, 4.0, 0.04), // feuille_pale
+    ([230, 140, 40], [0.045, 0.008, 0.035], false, 4.0, 0.04), // feuille_orange
+    ([235, 200, 60], [0.045, 0.008, 0.035], false, 4.0, 0.04), // feuille_jaune
+    ([86, 150, 64], [0.045, 0.008, 0.035], false, 4.0, 0.04), // feuille_teintee
+    ([60, 200, 210], [0.03, 0.03, 0.03], true, 1.5, -0.5), // ame_bleue
+    ([60, 210, 220], [0.04, 0.005, 0.04], true, 0.8, 0.0), // charge
+    ([80, 220, 230], [0.03, 0.03, 0.03], true, 0.4, 0.0), // charge_eclate
+    ([120, 220, 240], [0.04, 0.04, 0.04], true, 1.5, -0.6), // ame
+    ([255, 255, 255], [0.5, 0.5, 0.5], true, 0.15, 0.0), // eclair
+    ([110, 170, 60], [0.025, 0.025, 0.025], false, 0.8, 0.0), // compost
+    ([235, 50, 70], [0.05, 0.05, 0.015], false, 1.2, -0.6), // coeur
+    ([255, 255, 255], [0.03, 0.03, 0.03], false, 0.8, -0.5), // effet_instantane
+    ([255, 255, 255], [0.045, 0.045, 0.045], false, 0.8, 12.0), // objet
+    ([255, 255, 255], [0.025, 0.025, 0.025], true, 1.0, 0.0), // trainee
+    ([100, 130, 255], [0.03, 0.03, 0.03], false, 1.0, -0.5), // pause_croissance
+    ([255, 230, 120], [0.03, 0.03, 0.03], false, 1.0, -0.5), // reprise_croissance
+    ([110, 200, 90], [0.04, 0.04, 0.04], false, 0.8, 12.0), // boule_gluante
+    ([235, 235, 235], [0.04, 0.04, 0.04], false, 0.8, 12.0), // toile
+    ([245, 250, 255], [0.04, 0.04, 0.04], false, 0.8, 12.0), // boule_de_neige
+    ([150, 120, 150], [0.015, 0.015, 0.015], false, 1.0, 0.0), // spore_mycelium
+    ([80, 220, 80], [0.05, 0.06, 0.015], true, 1.0, -0.3), // note
+    ([240, 240, 240], [0.08, 0.08, 0.08], false, 0.6, -0.4), // bouffee
+    ([120, 150, 255], [0.012, 0.025, 0.012], false, 0.5, 12.0), // pluie
+    ([235, 235, 235], [0.06, 0.06, 0.06], false, 1.0, -0.4), // fumee_blanche
+    ([120, 200, 80], [0.04, 0.04, 0.04], false, 0.8, 0.0), // eternuement
+    ([245, 245, 240], [0.05, 0.05, 0.05], false, 0.6, 6.0), // crachat
+    ([20, 20, 28], [0.06, 0.06, 0.06], false, 1.2, 0.0), // encre
+    ([190, 230, 80], [0.03, 0.03, 0.03], true, 2.0, 1.2), // omamori
+    ([160, 180, 190], [0.008, 0.008, 0.008], false, 2.0, 0.0), // sous_eau
+    ([140, 60, 160], [0.03, 0.03, 0.03], false, 1.0, -0.4), // sorciere
+    ([210, 240, 255], [0.04, 0.04, 0.04], false, 0.2, 0.0), // bulle_eclate
+    ([200, 230, 255], [0.02, 0.02, 0.02], false, 0.8, 4.0), // courant_bas
+    ([210, 240, 255], [0.03, 0.03, 0.03], false, 1.0, -6.0), // colonne_bulles
+    ([120, 220, 240], [0.035, 0.035, 0.01], true, 1.5, 0.0), // nautile
+    ([80, 140, 220], [0.015, 0.015, 0.015], false, 0.6, 0.0), // iruka
+    ([160, 160, 164], [0.25, 0.25, 0.25], false, 8.0, -0.8), // fumee_irori
+    ([170, 170, 174], [0.3, 0.3, 0.3], false, 14.0, -1.2), // fumee_signal
+    ([230, 160, 30], [0.02, 0.03, 0.02], false, 1.5, 1.0), // goutte_miel
+    ([230, 160, 30], [0.02, 0.03, 0.02], false, 1.5, 6.0), // miel_qui_tombe
+    ([230, 160, 30], [0.03, 0.008, 0.03], false, 3.0, 0.0), // miel_au_sol
+    ([240, 200, 60], [0.015, 0.015, 0.015], false, 1.5, 2.0), // nectar
+    ([100, 170, 70], [0.015, 0.015, 0.015], false, 2.0, 1.0), // spore_qui_tombe
+    ([200, 40, 40], [0.012, 0.012, 0.012], false, 3.0, 0.0), // spore_rouge
+    ([40, 170, 170], [0.012, 0.012, 0.012], false, 3.0, 0.0), // spore_bleue
+    ([110, 180, 80], [0.012, 0.012, 0.012], false, 4.0, 0.0), // spore_dans_l_air
+    ([130, 40, 220], [0.02, 0.03, 0.02], true, 1.5, 1.0), // goutte_larme
+    ([130, 40, 220], [0.02, 0.03, 0.02], true, 1.5, 10.0), // larme_qui_tombe
+    ([130, 40, 220], [0.03, 0.008, 0.03], true, 1.5, 0.0), // larme_au_sol
+    ([196, 96, 255], [0.03, 0.03, 0.03], true, 1.0, 0.0), // portail_inverse
+    ([255, 176, 64], [0.02, 0.02, 0.02], true, 0.5, -0.05), // petite_flamme
+    ([240, 248, 255], [0.015, 0.015, 0.015], false, 2.0, 1.0), // flocon
+    ([255, 120, 24], [0.02, 0.03, 0.02], true, 1.5, 1.0), // goutte_stalactite_lave
+    ([255, 120, 24], [0.02, 0.03, 0.02], true, 1.5, 10.0), // lave_stalactite
+    ([70, 120, 255], [0.02, 0.03, 0.02], false, 1.5, 1.0), // goutte_stalactite
+    ([70, 120, 255], [0.02, 0.03, 0.02], false, 1.5, 10.0), // eau_stalactite
+    ([70, 230, 220], [0.06, 0.06, 0.06], true, 1.2, 0.0), // encre_luisante
+    ([120, 255, 230], [0.02, 0.02, 0.02], true, 1.5, 0.0), // lueur
+    ([255, 190, 60], [0.025, 0.025, 0.025], true, 0.8, 0.0), // cire
+    ([250, 250, 250], [0.025, 0.025, 0.025], true, 0.8, 0.0), // cire_otee
+    ([255, 255, 200], [0.02, 0.02, 0.02], true, 0.4, 0.0), // etincelle_electrique
+    ([100, 210, 200], [0.025, 0.025, 0.025], true, 0.8, 0.0), // grattage
+    ([80, 200, 210], [0.3, 0.005, 0.3], true, 1.0, -2.0), // cri
+    ([245, 240, 220], [0.02, 0.02, 0.02], false, 0.6, 6.0), // coquille
+    ([200, 190, 160], [0.05, 0.05, 0.05], false, 0.8, -0.3), // panache_poussiere
+    ([255, 160, 40], [0.03, 0.03, 0.03], true, 0.8, -0.5), // detection_epreuve
+    ([80, 200, 230], [0.03, 0.03, 0.03], true, 0.8, -0.5), // detection_sinistre
+    ([255, 200, 80], [0.025, 0.025, 0.025], true, 1.0, 0.0), // lien_coffre
+    ([255, 255, 255], [0.05, 0.05, 0.05], false, 1.0, -2.0), // pilier_poussiere
+    ([80, 200, 230], [0.03, 0.03, 0.03], true, 1.0, 0.0), // apparition_sinistre
+    ([200, 40, 40], [0.03, 0.03, 0.03], true, 1.0, 0.0), // presage_raid
+    ([80, 200, 230], [0.03, 0.03, 0.03], true, 1.0, 0.0), // presage_epreuve
+    ([255, 255, 255], [0.05, 0.05, 0.05], false, 0.6, 8.0), // bloc_effrite
+    ([200, 255, 90], [0.02, 0.02, 0.02], true, 2.0, 0.0), // luciole
+    ([230, 210, 80], [0.04, 0.04, 0.04], false, 1.0, 8.0), // glu_soufre
+    ([90, 210, 220], [0.03, 0.03, 0.03], true, 1.0, 0.0), // visee
+];
 
 /// La duree et la pesanteur d'une tsubu lancee par /particule.
 pub fn defaults(tile: u16) -> (f32, f32) {
@@ -53,6 +168,10 @@ pub fn defaults(tile: u16) -> (f32, f32) {
         PETAL | LEAF | MAPLE => (4.0, 0.04),
         SWEEP => (0.3, 0.0),
         DAMAGE => (0.6, 4.0),
+        t if t >= FIRST_MORE && t < BASE + COUNT => {
+            let m = &MORE[(t - FIRST_MORE) as usize];
+            (m.3, m.4)
+        }
         _ => (1.0, 0.0),
     }
 }
@@ -96,6 +215,10 @@ pub fn look(tile: u16, life: f32) -> Option<([u8; 4], Vec3, bool)> {
         CRUMB => ([214, 170, 106, 255], Vec3::splat(0.035), false),
         LEAF => ([86, 150, 64, 255], Vec3::new(0.045, 0.008, 0.035), false),
         MAPLE => ([214, 70, 40, 255], Vec3::new(0.045, 0.008, 0.035), false),
+        t if t >= FIRST_MORE => {
+            let m = &MORE[(t - FIRST_MORE) as usize];
+            ([m.0[0], m.0[1], m.0[2], 255], Vec3::from(m.1), m.2)
+        }
         _ => return None,
     })
 }

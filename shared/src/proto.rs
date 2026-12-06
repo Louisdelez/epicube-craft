@@ -832,6 +832,9 @@ pub enum ServerMsg {
     /// G23 : l'allure d'un yoroi-kake (voir `yoroikake::Look`) : ses drapeaux (bras, petit, sans socle, invisible),
     /// sa pose (six membres, en degres) et ce que tient sa main gauche.
     Yoroi { id: u32, flags: u8, pose: [[i16; 3]; 6], off: u16 },
+    /// G25 : des tsubu qui ont des options (/particule poussiere{...}, bloc{...}, vibration{...}...) : comme
+    /// `Particles`, et ce qu'elles demandent en plus.
+    ParticlesWith { kind: u8, pos: [f64; 3], delta: [f32; 3], speed: f32, count: u16, arg: particle::Arg },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.
@@ -853,11 +856,94 @@ pub const SOUND_CATS: [(&str, &str); 10] = [
 
 /// Les genres de `ServerMsg::Particles` : les tsubu courantes du client, dans l'ordre.
 pub mod particle {
-    pub const NAMES: [&str; 23] = [
-        "fumee", "grande_fumee", "flamme", "flamme_bleue", "flamme_verte", "ki", "goutte_eau", "goutte_lave", "lave", "portail", "glyphe",
-        "cendre", "cendre_blanche", "petale", "nuage", "balayage", "degats", "content", "effet", "eclaboussure", "miette", "feuille",
-        "feuille_erable",
+    use serde::{Deserialize, Serialize};
+
+    /// Le nombre de genres de tsubu.
+    pub const COUNT: usize = 131;
+
+    /// Les genres de tsubu, dans l'ordre de leurs numeros (`ServerMsg::Particles`).
+    pub const NAMES: [&str; COUNT] = [
+        "fumee", "grande_fumee", "flamme", "flamme_bleue", "flamme_verte", "ki", "goutte_eau", "goutte_lave", "lave", "portail",
+        "glyphe", "cendre", "cendre_blanche", "petale", "nuage", "balayage", "degats", "content", "effet", "eclaboussure",
+        "miette", "feuille", "feuille_erable", "colere", "bloc", "marque_bloc", "bulle", "bulle_soufre", "gaz_nocif", "nuage_nocif",
+        "geyser", "geyser_base", "geyser_bouffee", "geyser_panache", "critique", "lave_qui_tombe", "lave_au_sol", "eau_qui_tombe", "poussiere", "poussiere_changeante",
+        "souffle_orochi", "visage_ancien", "coup_enchante", "baton_lumineux", "effet_colore", "grande_explosion", "explosion", "rafale", "petite_rafale", "rafales",
+        "petites_rafales", "onde", "poussiere_qui_tombe", "etincelle", "sillage", "infeste", "feuille_pale", "feuille_orange", "feuille_jaune", "feuille_teintee",
+        "ame_bleue", "charge", "charge_eclate", "ame", "eclair", "compost", "coeur", "effet_instantane", "objet", "trainee",
+        "pause_croissance", "reprise_croissance", "boule_gluante", "toile", "boule_de_neige", "spore_mycelium", "note", "bouffee", "pluie", "fumee_blanche",
+        "eternuement", "crachat", "encre", "omamori", "sous_eau", "sorciere", "bulle_eclate", "courant_bas", "colonne_bulles", "nautile",
+        "iruka", "fumee_irori", "fumee_signal", "goutte_miel", "miel_qui_tombe", "miel_au_sol", "nectar", "spore_qui_tombe", "spore_rouge", "spore_bleue",
+        "spore_dans_l_air", "goutte_larme", "larme_qui_tombe", "larme_au_sol", "portail_inverse", "petite_flamme", "flocon", "goutte_stalactite_lave", "lave_stalactite", "goutte_stalactite",
+        "eau_stalactite", "encre_luisante", "lueur", "cire", "cire_otee", "etincelle_electrique", "grattage", "cri", "coquille", "panache_poussiere",
+        "detection_epreuve", "detection_sinistre", "lien_coffre", "pilier_poussiere", "apparition_sinistre", "presage_raid", "presage_epreuve", "bloc_effrite", "luciole", "glu_soufre",
+        "visee",
     ];
+
+    /// Le genre de Minecraft 26.3 de chacun (ParticleTypes), vide pour ceux qui sont a Epicube seulement : /particule
+    /// comprend l'un et l'autre nom.
+    pub const MC: [&str; COUNT] = [
+        "smoke", "large_smoke", "flame", "soul_fire_flame", "copper_fire_flame", "", "dripping_water", "dripping_lava", "lava", "portal",
+        "enchant", "ash", "white_ash", "cherry_leaves", "cloud", "sweep_attack", "damage_indicator", "happy_villager", "effect", "splash",
+        "", "", "red_poplar_leaves", "angry_villager", "block", "block_marker", "bubble", "sulfur_bubbles", "noxious_gas", "noxious_gas_cloud",
+        "geyser", "geyser_base", "geyser_poof", "geyser_plume", "crit", "falling_lava", "landing_lava", "falling_water", "dust", "dust_color_transition",
+        "dragon_breath", "elder_guardian", "enchanted_hit", "end_rod", "entity_effect", "explosion_emitter", "explosion", "gust", "small_gust", "gust_emitter_large",
+        "gust_emitter_small", "sonic_boom", "falling_dust", "firework", "fishing", "infested", "pale_oak_leaves", "orange_poplar_leaves", "yellow_poplar_leaves", "tinted_leaves",
+        "sculk_soul", "sculk_charge", "sculk_charge_pop", "soul", "flash", "composter", "heart", "instant_effect", "item", "trail",
+        "pause_mob_growth", "reset_mob_growth", "item_slime", "item_cobweb", "item_snowball", "mycelium", "note", "poof", "rain", "white_smoke",
+        "sneeze", "spit", "squid_ink", "totem_of_undying", "underwater", "witch", "bubble_pop", "current_down", "bubble_column_up", "nautilus",
+        "dolphin", "campfire_cosy_smoke", "campfire_signal_smoke", "dripping_honey", "falling_honey", "landing_honey", "falling_nectar", "falling_spore_blossom", "crimson_spore", "warped_spore",
+        "spore_blossom_air", "dripping_obsidian_tear", "falling_obsidian_tear", "landing_obsidian_tear", "reverse_portal", "small_flame", "snowflake", "dripping_dripstone_lava", "falling_dripstone_lava", "dripping_dripstone_water",
+        "falling_dripstone_water", "glow_squid_ink", "glow", "wax_on", "wax_off", "electric_spark", "scrape", "shriek", "egg_crack", "dust_plume",
+        "trial_spawner_detection", "trial_spawner_detection_ominous", "vault_connection", "dust_pillar", "ominous_spawning", "raid_omen", "trial_omen", "block_crumble", "firefly", "sulfur_cube_goo",
+        "vibration",
+    ];
+
+    /// Ce qu'un genre demande en plus de son nom (ParticleOptions).
+    pub const PLAIN: u8 = 0;
+    pub const COLOR: u8 = 1;
+    pub const FADE: u8 = 2;
+    pub const BLOCK: u8 = 3;
+    pub const ITEM: u8 = 4;
+    pub const TOWARD: u8 = 5;
+    pub const TRAIL: u8 = 6;
+    pub const DELAY: u8 = 7;
+
+    /// Ce que demande le genre `kind`.
+    pub fn takes(kind: u8) -> u8 {
+        match MC.get(kind as usize).copied().unwrap_or("") {
+            "dust" | "entity_effect" | "tinted_leaves" | "instant_effect" => COLOR,
+            "dust_color_transition" => FADE,
+            "block" | "block_marker" | "falling_dust" | "dust_pillar" | "block_crumble" => BLOCK,
+            "item" => ITEM,
+            "vibration" => TOWARD,
+            "trail" => TRAIL,
+            "shriek" => DELAY,
+            _ => PLAIN,
+        }
+    }
+
+    /// Le genre nomme `word` (notre nom ou celui de Minecraft, avec ou sans « minecraft: »).
+    pub fn find(word: &str) -> Option<u8> {
+        let w = word.trim_start_matches("minecraft:");
+        NAMES.iter().position(|n| *n == w).or_else(|| MC.iter().position(|n| !n.is_empty() && *n == w)).map(|i| i as u8)
+    }
+
+    /// Les options d'une tsubu (`ServerMsg::ParticlesWith`).
+    #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+    pub enum Arg {
+        /// Une couleur (rgba) et une taille (poussiere, effet colore, feuille teintee, effet instantane).
+        Color([u8; 4], f32),
+        /// D'une couleur vers l'autre, et la taille (poussiere changeante).
+        Fade([u8; 4], [u8; 4], f32),
+        /// Un bloc et sa meta, dont la tsubu prend l'image (bloc, marque, poussiere qui tombe, pilier, effritement).
+        Block(u16, u8),
+        /// Un objet, dont elle prend l'image.
+        Item(u16),
+        /// Vers un point, en tant de secondes, de cette couleur (vibration, trainee).
+        Toward([f64; 3], f32, [u8; 4]),
+        /// Une attente avant de paraitre, en secondes (cri).
+        Delay(f32),
+    }
 }
 
 /// Les genres de `ServerMsg::Titles` (les actions de /title).

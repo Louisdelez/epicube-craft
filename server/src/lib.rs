@@ -1419,6 +1419,7 @@ impl Server {
             Ok("kagami") => srv.demo_kagami(),
             Ok("yoroi-kake") => srv.demo_yoroi_kake(),
             Ok("kazari") => srv.demo_kazari(),
+            Ok("tsubu") => srv.demo_tsubu(),
             Ok("makie") => srv.demo_makie(),
             Ok("kekkai") => srv.demo_kekkai(),
             Ok("ema") => srv.demo_ema(),

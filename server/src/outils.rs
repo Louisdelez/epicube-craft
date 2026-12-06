@@ -366,27 +366,71 @@ impl Server {
         Ok(format!("{name} le plus proche : {fx} {y} {fz} (à {d} blocs)"))
     }
 
-    /// /batir arbre <genre> [x y z] (PlaceCommand feature) ; les structures entieres se batissent avec la
-    /// generation par gabarits (G15).
+    /// /batir arbre <genre> [x y z] | gabarit <nom> [x y z] [rotation] [miroir] [integrite] [graine] | kumiki
+    /// <reserve> <cible> <niveaux> [x y z] (PlaceCommand : feature, template, jigsaw). Les structures du monde
+    /// naissent avec lui, a leur place (`/sagasu structure`).
     pub(crate) fn cmd_place(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
-        let usage = "/batir arbre <genre> [x y z]";
-        if !matches!(cmd::plain(args.first().ok_or(usage)?).as_str(), "arbre" | "feature") {
-            return Err(format!("{usage} (les structures entières viendront avec les gabarits)"));
-        }
-        let w = cmd::plain(shared::selecteur::bare(args.get(1).ok_or(usage)?));
-        let kind = TREES.iter().find(|t| t.0 == w).map(|t| t.1).ok_or_else(|| format!("Genre d'arbre inconnu : {w}. Choix : {}", TREES.map(|t| t.0).join(", ")))?;
-        let p = if args.len() >= 5 { self.coords(id, &args[2..5])? } else {
-            let p = self.source(id).pos;
-            [p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32]
-        };
+        let usage = "/batir arbre <genre> [x y z] | gabarit <nom> [x y z] [rotation] [miroir] [intégrité] [graine] | kumiki <réserve> <cible> <niveaux> [x y z]";
+        let what = cmd::plain(args.first().ok_or(usage)?);
         let src = self.source(id);
+        let here = [src.pos[0].floor() as i32, src.pos[1].floor() as i32, src.pos[2].floor() as i32];
+        let at = |srv: &Server, k: usize| -> Result<[i32; 3], String> { if args.len() >= k + 3 { srv.coords(id, &args[k..k + 3]) } else { Ok(here) } };
         if self.dim != src.dim {
             self.enter(src.dim);
         }
-        if !self.plant_tree(p, kind, &[], false) {
-            return Err("Pas la place pour cet arbre ici".into());
+        match what.as_str() {
+            "arbre" | "feature" => {
+                let w = cmd::plain(shared::selecteur::bare(args.get(1).ok_or(usage)?));
+                let kind = TREES.iter().find(|t| t.0 == w).map(|t| t.1).ok_or_else(|| format!("Genre d'arbre inconnu : {w}. Choix : {}", TREES.map(|t| t.0).join(", ")))?;
+                let p = at(self, 2)?;
+                if !self.plant_tree(p, kind, &[], false) {
+                    return Err("Pas la place pour cet arbre ici".into());
+                }
+                Ok(format!("Arbre {w} planté en {} {} {}", p[0], p[1], p[2]))
+            }
+            // Un modele garde par un hinagata (StructureTemplate) : tourne, en miroir, a l'integrite et a la graine
+            // voulues, avec ses creatures.
+            "gabarit" | "template" => {
+                let name = *args.get(1).ok_or(usage)?;
+                if !shared::hinagata::valid_name(name) {
+                    return Err(format!("Nom de modèle invalide : « {name} »"));
+                }
+                let model = self.hinagata_model(name).ok_or_else(|| format!("Le modèle « {name} » n'existe pas"))?;
+                let p = at(self, 2)?;
+                let rotation = match args.get(5).map(|w| cmd::plain(w)).as_deref() {
+                    None | Some("none" | "aucune" | "0") => 0,
+                    Some("clockwise_90" | "horaire" | "90") => 1,
+                    Some("180") => 2,
+                    Some("counterclockwise_90" | "antihoraire" | "270") => 3,
+                    Some(w) => return Err(format!("Rotation inconnue : {w} (0, 90, 180, 270)")),
+                };
+                let mirror = match args.get(6).map(|w| cmd::plain(w)).as_deref() {
+                    None | Some("none" | "aucun") => 0,
+                    Some("left_right" | "gauche_droite") => 1,
+                    Some("front_back" | "avant_arriere") => 2,
+                    Some(w) => return Err(format!("Miroir inconnu : {w} (aucun, gauche_droite, avant_arriere)")),
+                };
+                let integrity = args.get(7).map(|w| w.parse::<f32>().map_err(|_| format!("Nombre invalide : {w}"))).transpose()?.unwrap_or(1.0);
+                if !(0.0..=1.0).contains(&integrity) {
+                    return Err("L'intégrité va de 0 à 1".into());
+                }
+                let seed = args.get(8).map(|w| w.parse::<i64>().map_err(|_| format!("Nombre invalide : {w}"))).transpose()?.unwrap_or(0);
+                let mut rng = if seed == 0 { Rng::new(self.rng.next() as u64) } else { Rng::new(seed as u64) };
+                self.model_place(&model, p, mirror, rotation, integrity, &mut rng, true);
+                Ok(format!("Modèle « {name} » posé en {} {} {}", p[0], p[1], p[2]))
+            }
+            // Un assemblage de kumiki qui pousse depuis ce point (JigsawPlacement.generateJigsaw), les kumiki changes
+            // en ce qu'ils deviennent.
+            "kumiki" | "jigsaw" => {
+                let (pool, target) = (*args.get(1).ok_or(usage)?, *args.get(2).ok_or(usage)?);
+                let w = args.get(3).ok_or(usage)?;
+                let levels = w.parse::<u8>().ok().filter(|l| (1..=shared::kumiki::MAX_LEVELS).contains(l)).ok_or_else(|| format!("Niveaux : de 1 à {}, pas {w}", shared::kumiki::MAX_LEVELS))?;
+                let p = at(self, 4)?;
+                self.kumiki_grow(pool, target, p, levels, false)
+            }
+            "structure" => Err("Les structures du monde naissent avec lui, à leur place : « /sagasu structure <nom> » trouve la plus proche".into()),
+            _ => Err(usage.into()),
         }
-        Ok(format!("Arbre {w} planté en {} {} {}", p[0], p[1], p[2]))
     }
 
     /// /garder_charge ajouter <x z> [x z] | retirer <x z> [x z] | retirer tout | lire [x z] (ForceLoadCommand, 256

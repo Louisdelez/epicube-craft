@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **490 identiques (98 %)**, **11 différents (2 %)**,
-**0 absent** (bilan après G24, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **492 identiques (98 %)**, **9 différents (2 %)**,
+**0 absent** (bilan après G25, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -47,10 +47,10 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 6 | 0 | 0 | — (G24) |
 | 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 63 | 10 | 0 | taille du joueur (`/attribut`) ; écarts de `/particule`, `/batir`, états de bloc |
+| 20. Commandes (≈ 90, regroupées) | 73 | 65 | 8 | 0 | taille du joueur (`/attribut`) ; fonctions d'objet ; `/batir structure` ; fonctions et planification |
 | 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
 | 22. Raids et présages | 9 | 9 | 0 | 0 | — (G9) |
-| **Total** | **501** | **490** | **11** | **0** | |
+| **Total** | **501** | **492** | **9** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -721,11 +721,11 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/title` | gros titres | `/titre` : titre, sous-titre, barre d'action, effacer, réinitialiser, délais (`cmd_title`) (F1, C11) | `identique` | — |
 | `/tellraw` | texte riche | `/texte` : composants JSON, couleurs, sélecteurs, scores (`texte.rs`) (G12) | `identique` | — |
 | `/dialog` (26.3) | boîtes de dialogue | `/dialogue montrer|effacer` : titre, lignes, boutons qui lancent une commande (G12) | `identique` | — |
-| `/particle` | particules | `/particule` : nom, lieu, écart, vitesse, nombre, `force` (512 blocs) (`cmd_particle`) (F4), 23 genres seulement | `différent` | les genres restants (G16) |
+| `/particle` | particules | `/particule` : nom, lieu, écart, vitesse, nombre, `force` (512 blocs) ou `normal`, joueurs qui la voient ; échoue si personne ne la voit (`cmd_particle`) (F4) ; G25 : les 128 genres de 26.3 (`particle::MC`), par notre nom ou le sien, et leurs options en SNBT comme Minecraft : couleur et taille (poussière, effet coloré, feuille teintée, effet instantané), d'une couleur à l'autre, bloc et état (bloc, marque, poussière qui tombe, pilier, effritement), objet, vibration et traînée qui filent vers leur but, attente du cri (`ServerMsg::ParticlesWith`, `tsubu::MORE`) | `identique` | — |
 | `/playsound`, `/stopsound` | sons | `/son` (catégorie, volume, hauteur, volume minimal, portée) et `/arreter_son` (G12) | `identique` | — |
 | `/posteffect` | effet d'écran | `/filtre` : inverser, kappa, jorogumo, flou (passe finale du rendu) (G12) | `identique` | — |
-| `/fill`, `/fillbiome`, `/setblock`, `/clone` | construire en masse | `/remplir`, `/poser`, `/cloner` (C11) et `/remplir_biome` par cases de 4 x 4 colonnes, gardé avec le monde et envoyé aux clients (G12) ; ni états de bloc, ni filtre ou déplacement au clonage | `différent` | états de bloc (G17) |
-| `/place` (structure, arbre, gabarit) | poser une structure | `/batir arbre <genre>` (G12) ; pas encore les structures entières | `différent` | structures et gabarits (G15) |
+| `/fill`, `/fillbiome`, `/setblock`, `/clone` | construire en masse | `/remplir`, `/poser`, `/cloner` (C11) et `/remplir_biome` par cases de 4 x 4 colonnes, gardé avec le monde et envoyé aux clients (G12) ; G25 : les états de bloc (`block_arg` : `bloc[sens=nord,moitie=haut]`, ouvert, alimenté, charnière, âge, type, et la méta brute `etat=N` de l'écran F3), aussi dans `/executer si bloc` où seuls les états donnés comptent ; `/remplir … remplacer <filtre>` et `strict`, ne comptant que les blocs qui changent ; `/poser` refuse un bloc déjà là ; `/cloner [depuis <monde>] … [vers <monde>] … [remplacer|masque|filtre <bloc>] [normal|force|deplacer]`, avec le contenu des coffres, refusé si les deux zones se chevauchent sans `force` | `identique` | — |
+| `/place` (structure, arbre, gabarit) | poser une structure | `/batir arbre <genre>` (G12) ; G25 : `/batir gabarit <nom> [x y z] [rotation] [miroir] [intégrité] [graine]` pose un modèle de hinagata avec ses créatures, `/batir kumiki <réserve> <cible> <niveaux> [x y z]` fait pousser un assemblage (`kumiki_grow`) ; pas encore les structures du monde hors de leur place | `différent` | `/batir structure` |
 | `/locate` (structure, biome) | trouver | `/sagasu structure|biome`, dans les trois mondes, avec la distance (G12) | `identique` | — |
 | `/forceload` | garder des chunks chargés | `/garder_charge ajouter|retirer|lire` : chargés et vivants sans joueur, gardés avec le monde (G12) | `identique` | — |
 | `/worldborder` | bordure du monde | `/bordure voir/fixer/ajouter/centre/degats/marge/alerte` (`cmd_border`, `server/src/kyokai.rs`) (E10), durées en ticks (G12) | `identique` | — |

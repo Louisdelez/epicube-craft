@@ -85,15 +85,20 @@ impl Server {
     pub(crate) fn kumiki_generate(&mut self, pos: [i32; 3], levels: u8, keep: bool) -> Result<String, String> {
         let Some((kk::KUMIKI, m)) = self.world.get(pos) else { return Err(String::new()) };
         let me = Joint::decode(self.world.text(pos).unwrap_or(""));
-        let start_at = kk::ahead(pos, m);
+        self.kumiki_grow(&me.pool, &me.target, kk::ahead(pos, m), levels, keep)
+    }
+
+    /// Fait pousser un assemblage depuis `start_at` (le kumiki, ou /batir kumiki) : une piece de `pool` dont un kumiki
+    /// nomme `target` s'y pose, puis ses voisines, niveau par niveau.
+    pub(crate) fn kumiki_grow(&mut self, pool: &str, target: &str, start_at: [i32; 3], levels: u8, keep: bool) -> Result<String, String> {
         // La piece de depart : une seule tiree de la reserve, tournee au hasard ; son kumiki nomme comme la cible se
-        // pose devant nous ; si elle n'en a pas, rien (JigsawPlacement.addPieces).
-        let names = self.hinagata_pool(&me.pool);
-        let fail = || format!("Aucune pièce de « {} » ne s'accroche à « {} »", me.pool, me.target);
+        // pose au point de depart ; si elle n'en a pas, rien (JigsawPlacement.addPieces).
+        let names = self.hinagata_pool(pool);
+        let fail = || format!("Aucune pièce de « {pool} » ne s'accroche à « {target} »");
         let Some(name) = (!names.is_empty()).then(|| names[self.rng.range(0, names.len() as i32) as usize].clone()) else { return Err(fail()) };
         let Some(model) = self.hinagata_model(&name) else { return Err(fail()) };
         let rot = self.rng.range(0, 4) as u8;
-        let named: Vec<[i32; 3]> = joints(&model).into_iter().filter(|j| j.2.name == me.target).map(|j| j.0).collect();
+        let named: Vec<[i32; 3]> = joints(&model).into_iter().filter(|j| j.2.name == target).map(|j| j.0).collect();
         let Some(rel) = (!named.is_empty()).then(|| named[self.rng.range(0, named.len() as i32) as usize]) else { return Err(fail()) };
         let t = hg::transform(rel, 0, rot);
         let origin = [start_at[0] - t[0], start_at[1] - t[1], start_at[2] - t[2]];
@@ -263,6 +268,33 @@ mod tests {
         srv.world.set_text(at2, &j.encode());
         assert!(srv.kumiki_generate(at2, 0, true).is_ok());
         assert!(srv.world.get([8, 200, 141]).is_some_and(|x| x.0 == kk::KUMIKI));
+        // G25 : /batir kumiki fait pousser le meme assemblage depuis un point ; /batir gabarit pose une piece.
+        for cx in -1..=3 {
+            for cz in 3..=9 {
+                srv.world.ensure((cx, cz));
+            }
+        }
+        let near = |srv: &Server, b: blocks::B, c: [i32; 3]| {
+            let mut n = 0;
+            for x in c[0] - 30..c[0] + 30 {
+                for z in c[2] - 30..c[2] + 30 {
+                    for y in 199..206 {
+                        n += (srv.world.get([x, y, z]).map(|q| q.0) == Some(b)) as usize;
+                    }
+                }
+            }
+            n
+        };
+        assert!(srv.cmd_place(1, &["kumiki", "demo/salles", "inconnu", "1", "8", "200", "80"]).is_err());
+        let said = srv.cmd_place(1, &["kumiki", "demo/salles", "entree", "1", "8", "200", "80"]).unwrap();
+        assert!(said.contains("pièces posées"), "{said}");
+        assert!(near(&srv, blocks::PLANKS, [8, 200, 80]) >= 50, "une salle");
+        assert!(near(&srv, blocks::STONE, [8, 200, 80]) >= 10, "un couloir");
+        assert!(srv.cmd_place(1, &["gabarit", "rien"]).is_err());
+        let stones = near(&srv, blocks::STONE, [40, 200, 130]);
+        srv.cmd_place(1, &["gabarit", "demo/couloirs/couloir", "40", "200", "130", "90", "gauche_droite", "1", "7"]).unwrap();
+        assert!(near(&srv, blocks::STONE, [40, 200, 130]) > stones);
+        assert!(srv.cmd_place(1, &["gabarit", "demo/couloirs/couloir", "40", "200", "130", "45"]).is_err(), "rotation inconnue");
         // Hors creatif : l'ecran ne s'ouvre pas, les champs ne changent pas.
         srv.clients.get_mut(&1).unwrap().mode = shared::rules::SURVIVAL;
         assert!(!srv.kumiki_use(1, at));
