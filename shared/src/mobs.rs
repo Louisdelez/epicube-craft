@@ -1404,7 +1404,7 @@ pub fn food(kind: u8, id: Id) -> bool {
         // Le mejiro : toutes les graines (PARROT_FOOD : ble, melon, citrouille, betterave, torche-fleur, sarracenie).
         MEJIRO => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SUIKA_SEEDS | items::KABU_SEEDS | items::KAGARI_TANE | items::UTSUBO_SAYA),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
-        OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU | items::NETTAIGYO),
+        OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::RAW_MUTTON | items::COOKED_MUTTON | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU | items::NETTAIGYO),
         NEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),
         // Les equides (HORSE_FOOD) : le riz, le kuromitsu (le sucre), la botte de wara, la pomme, le daikon et le
         // daikon dore ; la kamoshika, le riz et la wara ; le rakuda, le cactus.

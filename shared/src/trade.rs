@@ -304,7 +304,7 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
     match (p, level) {
         (FARMER, 1) => vec![d(Buy(WHEAT_ITEM, 20), 16, 2), d(Buy(SOY_BEANS, 26), 16, 2), d(Buy(CARROT_ITEM, 22), 16, 2), d(Buy(KABU_ITEM, 15), 16, 2), d(Sell(1, BREAD, 6), 16, 1)],
         (FARMER, 2) => vec![d(Buy(KABOCHA as Id, 6), 12, 10), d(Sell(1, KABOCHA_PAI, 4), 12, 5), d(Sell(1, APPLE, 4), 16, 5)],
-        (FARMER, 3) => vec![d(Sell(1, KUKKI, 18), 12, 10), d(Buy(SUIKA as Id, 4), 12, 20)],
+        (FARMER, 3) => vec![d(Sell(3, KUKKI, 18), 12, 10), d(Buy(SUIKA as Id, 4), 12, 20)],
         (FARMER, 4) => vec![d(Sell(1, KINOKO_JIRU, 1), 12, 15)],
         (FARMER, 5) => vec![d(Sell(3, GOLDEN_DAIKON, 3), 12, 30)],
 
@@ -327,7 +327,7 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (FLETCHER, 5) => vec![d(Buy(HOOK as Id, 8), 12, 30), g(Enchanted(3, DOKYU), 3, 15), d(Tipped(2, 5), 12, 30)],
 
         (LIBRARIAN, 1) => vec![d(Buy(WASHI, 24), 16, 2), g(Book, 12, 1), d(Sell(9, BOOKSHELF as Id, 1), 12, 1)],
-        (LIBRARIAN, 2) => vec![d(Buy(BOOK, 4), 12, 10), g(Book, 12, 5), d(Sell(1, LANTERN as Id, 4), 12, 5)],
+        (LIBRARIAN, 2) => vec![d(Buy(BOOK, 4), 12, 10), g(Book, 12, 5), d(Sell(1, LANTERN as Id, 1), 12, 5)],
         (LIBRARIAN, 3) => vec![d(Buy(INK_SAC, 5), 12, 20), g(Book, 12, 10), d(Sell(1, GLASS as Id, 4), 12, 10)],
         (LIBRARIAN, 4) => vec![d(Buy(WRITABLE_BOOK, 2), 12, 30), g(Book, 12, 15)],
         (LIBRARIAN, 5) => vec![],
@@ -335,8 +335,8 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (CARTOGRAPHER, 1) => vec![d(Buy(WASHI, 24), 16, 2), d(Sell(7, EZU_SHIRO, 1), 12, 1)],
         (CARTOGRAPHER, 2) => vec![d(Buy(SHOJI as Id, 11), 16, 10)],
         (CARTOGRAPHER, 3) => vec![d(Buy(HOIBAN, 1), 12, 20)],
-        (CARTOGRAPHER, 4) => vec![d(SellOne(3, ANY_BANNER, 1), 12, 15)],
-        (CARTOGRAPHER, 5) => vec![],
+        (CARTOGRAPHER, 4) => vec![d(Sell(7, crate::tokonoma::TOKONOMA as Id, 1), 12, 15), d(SellOne(2, ANY_BANNER, 1), 12, 15)],
+        (CARTOGRAPHER, 5) => crate::nobori::katagami_of(crate::nobori::GLOBE).map(|k| d(Sell(8, k, 1), 12, 30)).into_iter().collect(),
 
         (CLERIC, 1) => vec![d(Buy(ROTTEN, 32), 16, 2), d(Sell(1, VOLT_DUST, 2), 12, 1)],
         (CLERIC, 2) => vec![d(Buy(GOLD_INGOT, 3), 12, 10), d(Sell(1, GUNJO, 1), 12, 5)],
@@ -352,7 +352,7 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
 
         (BUTCHER, 1) => vec![d(Buy(RAW_BIRD, 14), 16, 2), d(Buy(RAW_USAGI, 4), 16, 2), d(Buy(RAW_MEAT, 7), 16, 2)],
         (BUTCHER, 2) => vec![d(Buy(COAL, 15), 16, 2), d(Sell(1, COOKED_MEAT, 5), 16, 5), d(Sell(1, YAKITORI, 8), 16, 5)],
-        (BUTCHER, 3) => vec![d(Buy(RAW_MEAT, 10), 16, 20)],
+        (BUTCHER, 3) => vec![d(Buy(RAW_MUTTON, 7), 16, 20), d(Buy(RAW_MEAT, 10), 16, 20)],
         (BUTCHER, 4) => vec![d(Buy(NORI_BLOCK as Id, 10), 12, 30)],
         (BUTCHER, 5) => vec![d(Buy(KOKEMOMO_MI, 10), 12, 30)],
 

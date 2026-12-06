@@ -894,6 +894,57 @@ fn woods(img: &mut Img) {
     yomi_tiles(img);
     tamashii_tiles(img);
     g7_tiles(img);
+    g8_tiles(img);
+}
+
+/// Les tuiles de G8 : le bout du basalte (des anneaux de colonnes serrees) et son flanc refait en stries debout ; la
+/// face du coeur de l'himawari (des petales autour d'un disque de graines) et son dos vert ; les icones du mouton
+/// cru et grille et du charbon de bois.
+fn g8_tiles(img: &mut Img) {
+    const BASALT: [u32; 4] = [0x26222C, 0x34303A, 0x46414C, 0x5A5560];
+    let end = drawn(true, |x, y| {
+        let (u, v) = (x - 15.5, y - 15.5);
+        let ring = (u.abs().max(v.abs()) * 0.7 + (u.abs() + v.abs()) * 0.3) / 3.2;
+        let k = hash(x as i32, y as i32, 0, 2301) % 7;
+        let shade = if ring as i32 % 2 == 0 { 2 } else { 1 } + (k == 0) as usize;
+        0xFF00_0000 | BASALT[if ring > 4.6 { 0 } else { shade.min(3) }]
+    });
+    end.blit(img, t::G8_TILES, 255);
+    let side = drawn(true, |x, y| {
+        let col = (x / 5.0).floor() as i32;
+        let seam = (x % 5.0) < 1.0;
+        let k = hash(col, (y / 3.0).floor() as i32, 0, 2302) % 5;
+        0xFF00_0000 | BASALT[if seam { 0 } else if k == 0 { 3 } else if k < 3 { 2 } else { 1 }]
+    });
+    side.blit(img, t::BASALT, 255);
+    let face = drawn(false, |x, y| {
+        let r = ((x - 16.0).powi(2) + (y - 16.0).powi(2)).sqrt();
+        let a = (y - 16.0).atan2(x - 16.0);
+        let petal = r < 11.0 + 4.0 * (a * 8.0).cos().abs();
+        if r < 7.0 {
+            0xFF00_0000 | if hash(x as i32, y as i32, 0, 2303) % 3 == 0 { 0x8A5A2A } else { 0x5A3218 }
+        } else if petal {
+            0xFF00_0000 | if r < 9.0 { 0xE8A820 } else if (a * 8.0).cos().abs() > 0.7 { 0xF8DA5A } else { 0xF2C230 }
+        } else {
+            0
+        }
+    });
+    face.blit(img, t::G8_TILES + 1, 255);
+    let back = drawn(false, |x, y| {
+        let r = ((x - 16.0).powi(2) + (y - 16.0).powi(2)).sqrt();
+        let a = (y - 16.0).atan2(x - 16.0);
+        if r < 9.0 {
+            0xFF00_0000 | if r < 4.0 { 0x3E7A2E } else { 0x4E8A3A }
+        } else if r < 11.0 + 4.0 * (a * 8.0).cos().abs() {
+            0xFF00_0000 | 0xD8A828
+        } else {
+            0
+        }
+    });
+    back.blit(img, t::G8_TILES + 2, 255);
+    Canvas::item(&MEAT, &item_pal(0xE07A86, 0xF8C4CA, 0xA84858, 0)).blit(img, items::icon(items::RAW_MUTTON), 255);
+    Canvas::item(&MEAT, &item_pal(0x9A5A34, 0xC88C5C, 0x5E3420, 0)).blit(img, items::icon(items::COOKED_MUTTON), 255);
+    Canvas::item(&LUMP, &item_pal(0x3A2E2A, 0x6A5648, 0x1E1814, 0)).blit(img, items::icon(items::CHARCOAL), 255);
 }
 
 /// Les blocs de G7 : le dōdan rouge (un buisson de petites feuilles vermillon), le chemin de terre battue (une terre

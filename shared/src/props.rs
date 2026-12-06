@@ -95,7 +95,7 @@ const ROWS: &[Row] = &[
     (WOOL, "fourrure", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
     (ABYSS_ROCK, "roche_yomi", 0.4, 0.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (EMBER, "bloc_braise", 0.3, 0.3, 15, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
-    (ABYSS_PORTAL, "voile_torii", 5.0, 0.0, 11, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
+    (ABYSS_PORTAL, "voile_torii", -1.0, 0.0, 11, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (ZENITH_STONE, "pierre_celeste", 3.0, 9.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (ZENITH_PORTAL, "porte_lune", 5.0, 3600000.0, 15, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (BRICK, "tuile_kawara", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),

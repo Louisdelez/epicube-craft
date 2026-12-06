@@ -84,7 +84,7 @@ pub fn pose(id: Id) -> Pose {
         _ if shared::chikuonki::disc(id).is_some() || id == shared::chikuonki::KAKERA => Pose::Flat,
         _ if shared::hakkutsu::motif(id).is_some() => Pose::Flat,
         shared::hakkutsu::HAKE => Pose::Roll(-24.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | EZU | EZU_SHIRO | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | RAW_MUTTON | COOKED_MUTTON | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | EZU | EZU_SHIRO | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -692,8 +692,8 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 15.2, 0.0], [1.2, 0.6, 1.2], m(0xE0C090));
             k.b([0.0, 4.6, 0.0], [1.7, 0.6, 1.7], DARKWOOD);
         }
-        COAL => {
-            let c = ma(0x33363E, 0x70788A, Pat::Dots);
+        COAL | CHARCOAL => {
+            let c = if id == CHARCOAL { ma(0x2E2620, 0x5E4A3A, Pat::Bands) } else { ma(0x33363E, 0x70788A, Pat::Dots) };
             k.r([0.0, 3.0, 0.0], [7.0, 5.0, 6.0], c, [0.0, 20.0, 8.0]);
             k.r([-2.5, 5.6, 1.0], [4.0, 3.6, 4.0], c, [10.0, -15.0, -12.0]);
             k.r([2.6, 5.2, -0.6], [3.6, 3.0, 3.4], c, [0.0, 30.0, 15.0]);
@@ -769,6 +769,8 @@ pub fn design(id: Id) -> Kit {
         }
         RAW_MEAT => meat(k, ma(0xD85A66, 0xF6C0C4, Pat::Dots), m(0xF6E8DC)),
         COOKED_MEAT => meat(k, ma(0xA8643A, 0x5E3420, Pat::Bands), m(0xE0B880)),
+        RAW_MUTTON => meat(k, ma(0xE07A80, 0xF8D8D6, Pat::Dots), m(0xFBF1E6)),
+        COOKED_MUTTON => meat(k, ma(0x9A5A34, 0x6A3A22, Pat::Bands), m(0xD8B07A)),
         ROTTEN => meat(k, ma(0x8E2A4A, 0x7AB84A, Pat::Dots), m(0xB89AC0)),
         RAW_USAGI => haunch(k, ma(0xE07A80, 0xF8C8CC, Pat::Dots), m(0xF6E8DC)),
         COOKED_USAGI => haunch(k, ma(0xB8743E, 0x6E3E1E, Pat::Bands), m(0xE8C088)),

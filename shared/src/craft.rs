@@ -29,11 +29,14 @@ pub const ANY_WOOD_SLAB: Id = 60002;
 /// Les pierres des outils et du four (`#stone_tool_materials`, `#stone_crafting_materials`) : la pierre de
 /// muraille, l'ardoise de muraille, le sumi-ishi.
 pub const ANY_STONE: Id = 60003;
+/// G8 : le charbon et le charbon de bois (`#coals`).
+pub const ANY_COAL: Id = 60004;
 /// Le tronc d'une essence sous l'une de ses quatre formes, ecorce ou non, tronc ou bois (`#oak_logs` et les
 /// autres) : `LOGS_OF` + l'essence.
 pub const LOGS_OF: Id = 60016;
-const FAMILIES: [Id; 16] = {
-    let mut all = [ANY_PLANKS; 16];
+const FAMILIES: [Id; 17] = {
+    let mut all = [ANY_PLANKS; 17];
+    all[16] = ANY_COAL;
     all[1] = ANY_LOG;
     all[2] = ANY_WOOD_SLAB;
     all[13] = ANY_STONE;
@@ -78,6 +81,7 @@ pub fn members(need: Id) -> Vec<Id> {
         ANY_LOG => (0..4).flat_map(|form| (0..woods::COUNT).chain([woods::KURENAI, woods::ASAGI]).map(move |e| woods::log_forms(e)[form] as Id)).collect(),
         ANY_WOOD_SLAB => (0..woods::EVERY).map(|e| woods::slab(e) as Id).collect(),
         ANY_STONE => stones().to_vec(),
+        ANY_COAL => vec![COAL, CHARCOAL],
         _ => match logs_essence(need) {
             Some(e) => woods::log_forms(e).iter().map(|b| *b as Id).collect(),
             None => vec![need],
@@ -93,6 +97,7 @@ pub fn fits(need: Id, have: Id) -> bool {
             ANY_LOG => crate::woods::is_log(have as B) || crate::woods::is_stem(have as B),
             ANY_WOOD_SLAB => crate::woods::is_slab(have as B),
             ANY_STONE => stones().contains(&have),
+            ANY_COAL => matches!(have, COAL | CHARCOAL),
             _ => logs_essence(need).is_some_and(|e| crate::woods::log_of(have as B) == Some(e) || (crate::woods::is_stem(have as B) && crate::woods::of(have as B).map(|x| x.1) == Some(e))),
         }
 }
@@ -104,6 +109,7 @@ pub fn need_name(need: Id) -> String {
         ANY_LOG => "Tronc ou bois (toutes essences)".to_string(),
         ANY_WOOD_SLAB => "Demi-bloc de bois".to_string(),
         ANY_STONE => "Pierre de muraille (ou ardoise de muraille, sumi-ishi)".to_string(),
+        ANY_COAL => "Charbon ou charbon de bois".to_string(),
         _ => match logs_essence(need) {
             Some(e) if crate::woods::is_yomi(e) => format!("Tige ou hyphes de {}", crate::woods::essence_name(e)),
             Some(e) => format!("Tronc ou bois de {}", crate::woods::NAMES[e as usize]),
@@ -273,6 +279,11 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     add_any(v, &[WASHI, crate::blocks::TSUTA as Id], crate::nobori::katagami_of(crate::nobori::YAMAGATA).unwrap_or(KATAGAMI), 1);
     add_any(v, &[WASHI, BRICK as Id], crate::nobori::katagami_of(crate::nobori::ISHIGAKI).unwrap_or(KATAGAMI), 1);
     add_any(v, &[WASHI, crate::flowers::NOJIGIKU as Id], crate::nobori::katagami_of(crate::nobori::KIKU).unwrap_or(KATAGAMI), 1);
+    // G8 : la lanterne hantee (la tete de chochin-obake), le crane dokuro (le crane de gashadokuro), le mitsudomoe
+    // (la kin-ringo enchantee) ; le globe se vend chez l'ezushi.
+    add_any(v, &[WASHI, crate::dokuro::CHOCHIN as Id], crate::nobori::katagami_of(crate::nobori::CHOCHIN).unwrap_or(KATAGAMI), 1);
+    add_any(v, &[WASHI, crate::dokuro::GASHA as Id], crate::nobori::katagami_of(crate::nobori::DOKURO).unwrap_or(KATAGAMI), 1);
+    add_any(v, &[WASHI, KIN_RINGO_KAMI], crate::nobori::katagami_of(crate::nobori::TOMOE).unwrap_or(KATAGAMI), 1);
 }
 
 /// Recettes du jeu suivies de celles des mods de la partie. Remplacees a chaque changement de mods ;
@@ -325,8 +336,8 @@ fn builtin() -> &'static [Recipe] {
         }
         add(&mut v, &["P", "P"], &[('P', p)], STICK, 4);
         add(&mut v, &["PP", "PP"], &[('P', p)], CRAFT as Id, 1);
-        add(&mut v, &["C", "S"], &[('C', COAL), ('S', s)], TORCH as Id, 4);
-        add(&mut v, &["N", "C", "S"], &[('N', COPPER_NUGGET), ('C', COAL), ('S', s)], COPPER_TORCH as Id, 4);
+        add(&mut v, &["C", "S"], &[('C', ANY_COAL), ('S', s)], TORCH as Id, 4);
+        add(&mut v, &["N", "C", "S"], &[('N', COPPER_NUGGET), ('C', ANY_COAL), ('S', s)], COPPER_TORCH as Id, 4);
         add(&mut v, &["CCC", "C C", "CCC"], &[('C', stone)], FURNACE as Id, 1);
         add(&mut v, &["PPP", "P P", "PPP"], &[('P', p)], CHEST as Id, 1);
         // Le taru : six planches et deux demi-blocs de bois.
@@ -356,7 +367,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["R ", " D"], &[('R', FISHING_ROD), ('D', CARROT_ITEM)], DAIKON_STICK, 1);
         add(&mut v, &["R ", " D"], &[('R', FISHING_ROD), ('D', crate::blocks::REISHI as Id)], REISHI_STICK, 1);
         // Cuisine : le riz se cuit d'abord, puis se faconne.
-        add(&mut v, &["RRR"], &[('R', COOKED_RICE)], BREAD, 1);
+        // L'onigiri, de trois gerbes comme le pain de trois bles (G8).
+        add(&mut v, &["RRR"], &[('R', WHEAT_ITEM)], BREAD, 1);
         add(&mut v, &["F", "R"], &[('F', RAW_FISH), ('R', COOKED_RICE)], SUSHI, 2);
         add(&mut v, &["SSS"], &[('S', SOY_BEANS)], TOFU, 1);
         add(&mut v, &["P P", " P "], &[('P', p)], BOWL, 4);
@@ -434,7 +446,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" I ", "SSS"], &[('I', IRON_INGOT), ('S', STONE as Id)], crate::blocks::ISHIKIRI as Id, 1);
         // Le tatara : cinq lingots de fer, un kamado, trois pierres lisses.
         add(&mut v, &["III", "IFI", "SSS"], &[('I', IRON_INGOT), ('F', FURNACE as Id), ('S', crate::ishi::block(crate::ishi::LISSE) as Id)], crate::blocks::TATARA as Id, 1);
-        add(&mut v, &[" S ", "SCS", "LLL"], &[('S', s), ('C', COAL), ('L', ANY_LOG)], IRORI as Id, 1);
+        add(&mut v, &[" S ", "SCS", "LLL"], &[('S', s), ('C', ANY_COAL), ('L', ANY_LOG)], IRORI as Id, 1);
         add(&mut v, &[" I", "I "], &[('I', IRON_INGOT)], SHEARS, 1);
         add(&mut v, &["  S", " ST", "S T"], &[('S', s), ('T', STRING)], FISHING_ROD, 1);
         add(&mut v, &["B", "B"], &[('B', BAMBOO as Id)], STICK, 1);
@@ -447,9 +459,7 @@ fn builtin() -> &'static [Recipe] {
         // Armes.
         let iron = IRON_INGOT;
         add(&mut v, &["I", "S"], &[('I', iron), ('S', s)], TANTO, 1);
-        // Le yari (le trident) ne vient dans Minecraft que des noyes : en attendant les leurs, il se forge ici a
-        // trois pointes, la forme du hoko de fer lui revenant.
-        add(&mut v, &["I I", "III", " S "], &[('I', iron), ('S', s)], YARI, 1);
+        // Le yari (le trident) ne se forge pas : il vient des funayurei et des coffres scelles (G8).
         add(&mut v, &[" II", " S ", "S  "], &[('I', iron), ('S', s)], NAGINATA, 1);
         add(&mut v, &[" I ", "III", " S "], &[('I', iron), ('S', s)], TETSUBO, 1);
         // Le tetsubō de la generation 2 : le cœur de fer sur un manche de kama (mace).
@@ -537,7 +547,7 @@ fn builtin() -> &'static [Recipe] {
         // Le phare tōrō : trois verres, l'etoile d'Orochi entre deux, trois obsidiennes dessous.
         add(&mut v, &["GGG", "GSG", "OOO"], &[('G', crate::blocks::GLASS as Id), ('S', OROCHI_HOSHI), ('O', crate::blocks::OBSIDIAN as Id)], crate::toro::TORO as Id, 1);
         // Le shinbitsu : huit obsidiennes autour d'une perle d'esprit (l'oeil de Ryujin viendra avec E7).
-        add(&mut v, &["OOO", "OPO", "OOO"], &[('O', crate::blocks::OBSIDIAN as Id), ('P', PEARL)], crate::shinbitsu::SHINBITSU as Id, 1);
+        add(&mut v, &["OOO", "OPO", "OOO"], &[('O', crate::blocks::OBSIDIAN as Id), ('P', crate::jingu::RYUJIN_ME)], crate::shinbitsu::SHINBITSU as Id, 1);
         add(&mut v, &["B"], &[('B', IRON_BLOCK as Id)], IRON_INGOT, 9);
         // Les autres blocs de stockage, et les pepites : neuf pour un, un pour neuf.
         for (small, big) in [
@@ -596,7 +606,7 @@ fn builtin() -> &'static [Recipe] {
         // Les blocs des âmes (G4) : la lanterne d'onibi (le charbon et le baton sur le sable ou la terre des âmes), son
         // tsuri-dōrō, l'irori d'onibi ; le tōrō de rappel (six obsidiennes en larmes autour de trois blocs de braise).
         for soul in [SOUL_SAND as Id, crate::yomi::TAMA_TSUCHI as Id] {
-            add(&mut v, &["C", "S", "A"], &[('C', COAL), ('S', s), ('A', soul)], crate::tamashii::TORCH as Id, 4);
+            add(&mut v, &["C", "S", "A"], &[('C', ANY_COAL), ('S', s), ('A', soul)], crate::tamashii::TORCH as Id, 4);
             add(&mut v, &[" S ", "SAS", "LLL"], &[('S', s), ('A', soul), ('L', ANY_LOG)], crate::tamashii::IRORI as Id, 1);
         }
         add(&mut v, &["NNN", "NTN", "NNN"], &[('N', IRON_NUGGET), ('T', crate::tamashii::TORCH as Id)], crate::tamashii::TORO as Id, 1);
@@ -613,7 +623,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["K", "T"], &[('K', CARVED_KABOCHA as Id), ('T', TORCH as Id)], KABOCHA_LANTERN as Id, 1);
         add(&mut v, &["S", "C"], &[('S', s), ('C', c)], LEVER as Id, 1);
         add(&mut v, &["V", "S"], &[('V', VOLT_DUST), ('S', s)], SIGTORCH as Id, 1);
-        add(&mut v, &[" G ", "GVG", " G "], &[('G', GLASS as Id), ('V', VOLT_DUST)], LAMP as Id, 1);
+        // La lanterne andon : quatre poudres de reiseki autour d'un bloc de braise (redstone_lamp, G8).
+        add(&mut v, &[" V ", "VEV", " V "], &[('V', VOLT_DUST), ('E', EMBER as Id)], LAMP as Id, 1);
         add(&mut v, &["XSX", "SXS", "XSX"], &[('X', SPORE), ('S', SAND as Id)], EXPLOSIVE as Id, 1);
         // Circuits de reiseki.
         let (st, d, torch) = (STONE as Id, VOLT_DUST, SIGTORCH as Id);
@@ -647,7 +658,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["III", "ITI", "VDV"], &[('I', IRON_INGOT), ('T', CRAFT as Id), ('V', d), ('D', DROPPER as Id)], ARTISAN as Id, 1);
         let (iron, gold) = (IRON_INGOT, GOLD_INGOT);
         add(&mut v, &["I I", "IKI", " I "], &[('I', iron), ('K', CHEST as Id)], HOPPER as Id, 1);
-        add(&mut v, &["LLL", "PVP", "PPP"], &[('L', LEATHER), ('P', p), ('V', d)], NOTE as Id, 1);
+        // Le taiko : huit planches autour d'une poudre de reiseki (note_block, G8).
+        add(&mut v, &["PPP", "PVP", "PPP"], &[('P', p), ('V', d)], NOTE as Id, 1);
         // Menuiserie et maconnerie : trois blocs en ligne font six demi-blocs, six en escalier quatre marches.
         // Tuiles kawara : quatre tuiles cuites (des boules d'argile passees au four).
         add(&mut v, &["KK", "KK"], &[('K', KAWARA_HEN)], BRICK as Id, 1);
@@ -693,7 +705,8 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["LLL", "   ", "LLL"], &[('L', w::stripped_log(e) as Id)], w::shelf(e) as Id, 6);
         }
         add(&mut v, &["GGG", "GGG"], &[('G', GLASS as Id)], SHOJI as Id, 16);
-        add(&mut v, &["TST", "TST"], &[('T', STRING), ('S', s)], ROPE_LADDER as Id, 3);
+        // L'echelle : sept batons (ladder, G8).
+        add(&mut v, &["S S", "SSS", "S S"], &[('S', s)], ROPE_LADDER as Id, 3);
         add(&mut v, &["WWW", "WWW"], &[('W', WHEAT_ITEM)], TATAMI as Id, 2);
         add(&mut v, &["I I", "ISI", "I I"], &[('I', iron), ('S', s)], RAIL as Id, 16);
         add(&mut v, &["G G", "GSG", "GVG"], &[('G', gold), ('S', s), ('V', d)], POWERED_RAIL as Id, 6);
@@ -702,7 +715,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["ISI", "ILI", "ISI"], &[('I', iron), ('S', s), ('L', SIGTORCH as Id)], ACTIVATOR_RAIL as Id, 6);
         add(&mut v, &["I", "S", "P"], &[('I', iron), ('S', s), ('P', p)], HOOK as Id, 2);
         add_any(&mut v, &[CHEST as Id, HOOK as Id], TRAPPED_CHEST as Id, 1);
-        add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WHEAT_ITEM)], TARGET as Id, 1);
+        // La cible : quatre poudres de reiseki autour d'une botte de paille (target, G8).
+        add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WARA as Id)], TARGET as Id, 1);
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
         // La fune : cinq planches d'une essence en creux, comme la barque de Minecraft ; avec une malle, n'importe
         // ou, la fune a malle de la meme essence.
@@ -1030,7 +1044,7 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // L'ezu vierge : huit washi autour d'un hōi-ban.
     add(v, &["PPP", "PCP", "PPP"], &[('P', WASHI), ('C', HOIBAN)], EZU_SHIRO, 1);
     // Le hidama : un cristal de braise, un charbon, une poudre de lanterne ; trois.
-    add_any(v, &[EMBER_CRYSTAL, COAL, SPORE], HIDAMA, 3);
+    add_any(v, &[EMBER_CRYSTAL, ANY_COAL, SPORE], HIDAMA, 3);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.
     for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE), (KURO, KURO_SCULPTE), (SUMI_POLI, SUMI_SCULPTE), (JADE, JADE_PILIER)] {
         if let Some(s) = ishi::id(from, SLAB) {
@@ -1086,10 +1100,11 @@ pub fn smelt(id: Id) -> Option<Id> {
         x if x == COBBLE as Id => STONE as Id,
         x if x == SATETSU as Id => TAMA_SHARD,
         // Un tronc de n'importe quelle essence donne du charbon de bois (`#logs_that_burn`).
-        x if crate::woods::is_log(x as B) => COAL,
+        x if crate::woods::is_log(x as B) => CHARCOAL,
         // La peche celeste eclate au four (popped_chorus_fruit).
         PEACH => YAKI_MOMO,
         RAW_MEAT => COOKED_MEAT,
+        RAW_MUTTON => COOKED_MUTTON,
         WHEAT_ITEM => COOKED_RICE,
         SOY_BEANS => EDAMAME,
         RAW_BIRD => YAKITORI,
@@ -1154,7 +1169,7 @@ pub fn fuel(id: Id) -> f64 {
     match id {
         // Le bois des tiges de Yomi ne brule pas.
         x if crate::woods::of(x as B).is_some_and(|(_, e)| crate::woods::is_yomi(e)) => 0.0,
-        COAL => 80.0,
+        COAL | CHARCOAL => 80.0,
         LAVA_BUCKET => 1000.0,
         STICK | BOWL => 5.0,
         x if x == BAMBOO as Id || x == crate::ashiba::ASHIBA as Id => 2.5,
@@ -1216,6 +1231,29 @@ mod tests {
 
     fn grid(cells: [Id; 9]) -> Vec<Slot> {
         cells.iter().map(|&id| if id == 0 { None } else { Some(Stack::new(id, 1)) }).collect()
+    }
+
+    /// G8 : les recettes recalees sur Minecraft, le charbon de bois et le mouton a part.
+    #[test]
+    fn g8_recipes_like_minecraft() {
+        let out = |cells: [Id; 9]| match_grid(&grid(cells)).map(|r| (r.out, r.n));
+        let (d, s, p) = (VOLT_DUST, STICK, PLANKS as Id);
+        assert_eq!(out([0, d, 0, d, EMBER as Id, d, 0, d, 0]), Some((LAMP as Id, 1)));
+        assert_eq!(out([p, p, p, p, d, p, p, p, p]), Some((NOTE as Id, 1)));
+        assert_eq!(out([s, 0, s, s, s, s, s, 0, s]), Some((ROPE_LADDER as Id, 3)));
+        assert_eq!(out([0, d, 0, d, WARA as Id, d, 0, d, 0]), Some((TARGET as Id, 1)));
+        assert_eq!(out([WHEAT_ITEM, WHEAT_ITEM, WHEAT_ITEM, 0, 0, 0, 0, 0, 0]), Some((BREAD, 1)));
+        let o = crate::blocks::OBSIDIAN as Id;
+        assert_eq!(out([o, o, o, o, crate::jingu::RYUJIN_ME, o, o, o, o]), Some((crate::shinbitsu::SHINBITSU as Id, 1)));
+        assert!(!recipes().iter().any(|r| r.out == YARI), "le yari ne se forge pas");
+        // Le charbon de bois : d'un tronc cuit, il brule et eclaire comme le charbon.
+        assert_eq!((smelt(LOG as Id), fuel(CHARCOAL), smelt(RAW_MUTTON)), (Some(CHARCOAL), 80.0, Some(COOKED_MUTTON)));
+        assert_eq!(out([CHARCOAL, 0, 0, s, 0, 0, 0, 0, 0]), Some((TORCH as Id, 4)));
+        assert_eq!(out([COAL, 0, 0, s, 0, 0, 0, 0, 0]), Some((TORCH as Id, 4)));
+        assert_eq!((meal(RAW_MUTTON), meal(COOKED_MUTTON)), (Some((2.0, 1.2)), Some((6.0, 9.6))));
+        // Les katagami : la lanterne hantee, le crane, le mitsudomoe.
+        assert_eq!(out([WASHI, crate::dokuro::CHOCHIN as Id, 0, 0, 0, 0, 0, 0, 0]), crate::nobori::katagami_of(crate::nobori::CHOCHIN).map(|k| (k, 1)));
+        assert_eq!(out([WASHI, KIN_RINGO_KAMI, 0, 0, 0, 0, 0, 0, 0]), crate::nobori::katagami_of(crate::nobori::TOMOE).map(|k| (k, 1)));
     }
 
     #[test]
@@ -1587,7 +1625,7 @@ mod tests {
         use crate::nobori;
         assert_eq!(out([0, 0, 0, 0, WASHI, BRICK as Id, 0, 0, 0]), nobori::katagami_of(nobori::ISHIGAKI).map(|k| (k, 1)));
         assert_eq!(out([crate::flowers::NOJIGIKU as Id, 0, 0, 0, 0, 0, 0, 0, WASHI]), nobori::katagami_of(nobori::KIKU).map(|k| (k, 1)));
-        assert!((KATAGAMI..EXTRA_END).filter(|k| recipes().iter().any(|r| r.out == *k)).eq([KATAGAMI, KATAGAMI + 1, KATAGAMI + 4]), "les autres katagami attendent leur ingredient");
+        assert!((KATAGAMI..EXTRA_END).filter(|k| recipes().iter().any(|r| r.out == *k)).eq([KATAGAMI, KATAGAMI + 1, KATAGAMI + 2, KATAGAMI + 3, KATAGAMI + 4, KATAGAMI + 5]), "le globe se vend, les trois derniers se trouvent");
         assert_eq!(out([0, crate::blocks::TSUTA as Id, 0, 0, WASHI, 0, 0, 0, 0]), nobori::katagami_of(nobori::YAMAGATA).map(|k| (k, 1)));
         // Le kinoko-jiru : un bol et les deux champignons, ou qu'ils soient.
         assert_eq!(out([0, crate::blocks::BENITENGU as Id, 0, 0, 0, BOWL, crate::blocks::SHIITAKE as Id, 0, 0]), Some((KINOKO_JIRU, 1)));
@@ -1635,7 +1673,7 @@ mod tests {
             let (own, other) = (LOGS_OF + e as Id, LOGS_OF + ((e + 1) % w::COUNT) as Id);
             for form in forms {
                 assert_eq!(out([0, 0, 0, 0, form, 0, 0, 0, 0]), Some((w::planks(e) as Id, 4)), "{}", name(form));
-                assert_eq!((fuel(form), smelt(form), smelt_xp(form)), (15.0, Some(COAL), 0.15), "{}", name(form));
+                assert_eq!((fuel(form), smelt(form), smelt_xp(form)), (15.0, Some(CHARCOAL), 0.15), "{}", name(form));
                 assert!(fits(ANY_LOG, form) && fits(own, form) && !fits(other, form) && !fits(ANY_PLANKS, form), "{}", name(form));
             }
             assert_eq!(out([log, log, 0, log, log, 0, 0, 0, 0]), Some((wood, 3)));
@@ -1646,7 +1684,7 @@ mod tests {
             assert_eq!((members(own), need_name(own)), (forms.to_vec(), format!("Tronc ou bois de {}", w::NAMES[e as usize])));
         }
         // Seize familles (avec les tiges de Yomi) ; celle des troncs a quarante-huit membres, le tronc de hinoki en tete.
-        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (16, 48, LOG as Id, 13));
+        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (17, 48, LOG as Id, 13));
         // Le four et la pioche de pierre se font de sumi-ishi comme de pierre de muraille.
         let su = crate::ishi::block(crate::ishi::SUMI) as Id;
         assert_eq!(out([su, su, su, su, 0, su, su, su, su]), Some((FURNACE as Id, 1)));

@@ -19,6 +19,9 @@ pub fn plants() -> Vec<B> {
     v.push(FLOWER);
     v.extend((0..crate::flowers::COUNT).map(|k| crate::flowers::START + k as B));
     v.extend([SHIITAKE, BENITENGU, ONIBI, REISHI, WARABI, KAREKI, CACTUS, BAMBOO, SATSUKI, SATSUKI_HANA]);
+    // G8 : les champignons et les racines de Yomi (crimson_fungus, warped_fungus, crimson_roots, warped_roots).
+    use crate::yomi;
+    v.extend([yomi::KURENAI_TAKE, yomi::ASAGI_TAKE, yomi::KURENAI_NE, yomi::ASAGI_NE]);
     v
 }
 

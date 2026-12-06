@@ -604,7 +604,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::HONE_UMA => vec![some(items::BONE, 0, 2, rng)],
         mk::KUSARE_UMA | mk::MIIRA_RAKUDA => vec![some(items::ROTTEN, 2, 3, rng)],
         // Le tanuki : sa fourrure (une, a sa couleur : voir la mort des creatures), sa viande, et parfois sa patte.
-        mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng)],
+        mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MUTTON, 1, 2, rng)],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::MEJIRO => vec![some(items::FEATHER, 1, 2, rng)],
         mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI | mk::TSUKIMONO => vec![some(items::ROTTEN, 0, 2, rng)],
@@ -2218,6 +2218,16 @@ impl Server {
                     m.vel.y = kusuri::fall(m, m.vel.y);
                 }
             }
+            // Les colonnes de bulles portent les creatures comme les joueurs (Entity.onInsideBubbleColumn : 0,06 par
+            // tick vers le haut, 0,03 vers le bas ; au sommet, sous l'air, onAboveBubbleColumn qui jette hors de l'eau).
+            if reins.is_none() && m.seat.is_none() {
+                let at = [c[0], (m.pos.y + 0.1).floor() as i32, c[2]];
+                if let Some(up) = self.world.get(at).and_then(|(b, bm)| shared::awa::column(b, bm)) {
+                    let top = self.world.get([at[0], at[1] + 1, at[2]]).is_some_and(|(b, _)| b == AIR);
+                    let goal = shared::awa::push(up, top) as f64;
+                    m.vel.y = if up { (m.vel.y + 2.0).min(goal) } else { (m.vel.y - 0.6).max(goal) };
+                }
+            }
             // Le wanyudo et le gaki ne craignent pas la lave.
             if body == LAVA && !kusuri::fireproof(m) {
                 m.burn_t += DT * 4.0;
@@ -2253,6 +2263,12 @@ impl Server {
                     self.shade_blink(m);
                 }
             }
+            // La roche ardente brule qui y marche (MagmaBlock.stepOn) : un point par demi-seconde, sauf aux creatures du
+            // feu et a qui porte des bottes de Semelle de givre.
+            let floor = self.world.get([c[0], (m.pos.y - 0.5).floor() as i32, c[2]]).map_or(AIR, |x| x.0);
+            if floor == shared::awa::ARDENT && m.on_ground && !kusuri::fireproof(m) && m.wear[2].is_none_or(|st| st.ench.level(shared::ench::FROST_WALKER) == 0) {
+                m.hp -= 2.0 * DT;
+            }
             // En feu (Aura de feu, Flamme) : un point par seconde ; l'eau et la pluie l'eteignent.
             if m.fire > 0 {
                 m.fire -= 1;
@@ -2276,6 +2292,13 @@ impl Server {
                 let keep = if m.on_ground { 0.42 } else { 0.08 };
                 (m.vel.x, m.vel.z) = (m.vel.x * keep, m.vel.z * keep);
                 m.vel.y = -2.35;
+            }
+            // La toile retient (CobwebBlock.entityInside, makeStuckInBlock 0,25 et 0,05) : sans elan, chaque pas ne
+            // vaut que le quart de la poussee, et l'on y tombe a 0,08 bloc par seconde ; les tsuchigumo y courent.
+            if !mk::spider_kind(m.kind) && reins.is_none() && m.seat.is_none() && self.touches_block(m.pos, hw, h, COBWEB) {
+                let keep = if m.on_ground { 0.25 * 0.454 } else { 0.25 * 0.09 };
+                (m.vel.x, m.vel.z) = (m.vel.x * keep, m.vel.z * keep);
+                m.vel.y = if m.vel.y > 0.0 { m.vel.y * 0.05 } else { -0.08 };
             }
             let before = m.pos;
             // La grue retombe doucement en battant des ailes, le wanyudo en flottant (sa chute ralentit de 40 % par tick).
@@ -2596,6 +2619,14 @@ impl Server {
                     None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
+                        // En feu, la viande tombe cuite (furnace_smelt des tables de butin, is_on_fire).
+                        if m.fire > 0 {
+                            for st in list.iter_mut() {
+                                if let Some(cooked) = shared::craft::smelt(st.id).filter(|r| items::meal(*r).is_some() && items::meal(st.id).is_some()) {
+                                    st.id = cooked;
+                                }
+                            }
+                        }
                         // L'oni abattu par un joueur : 2,5 % (plus 1 % par niveau de Butin) de laisser un lingot de fer,
                         // un daikon ou des graines de soja (des edamame s'il brulait).
                         // Elle tombe seule : le Butin n'en ajoute pas.

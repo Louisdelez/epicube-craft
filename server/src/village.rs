@@ -29,8 +29,9 @@ fn cell(p: Vec3) -> [i32; 3] {
     [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
 }
 
-/// Distance au-dela de laquelle l'echange s'interrompt.
-const TRADE_REACH: f64 = 8.0;
+/// Distance au-dela de laquelle l'echange s'interrompt : la portee d'interaction (3) et 4 de marge, des yeux du
+/// joueur a la boite du marchand (AbstractVillager.stillValid, canInteractWithEntity).
+const TRADE_REACH: f64 = 7.0;
 /// La recherche d'un poste (AcquirePoi : 48 blocs).
 const JOB_RANGE: f64 = 48.0;
 /// A cette distance du poste, il y est (WorkAtPoi : 1,73 bloc).
@@ -742,7 +743,10 @@ impl Server {
     pub(crate) fn trade_partner(&self, c: &Client) -> Option<u32> {
         let Win::Trade(mob) = c.window else { return None };
         let m = self.mobs.iter().find(|m| m.id == mob && matches!(m.kind, mk::VILLAGER | mk::GYOSHONIN) && m.hp > 0.0)?;
-        (c.dim == self.dim && Vec3::from(c.pos).distance(m.pos) <= TRADE_REACH).then_some(mob)
+        let (hw, h) = m.dims();
+        let e = c.eye();
+        let near = Vec3::new(e.x.clamp(m.pos.x - hw, m.pos.x + hw), e.y.clamp(m.pos.y, m.pos.y + h), e.z.clamp(m.pos.z - hw, m.pos.z + hw));
+        (c.dim == self.dim && e.distance(near) <= TRADE_REACH).then_some(mob)
     }
 
     /// Conclut l'offre numero `index` si le joueur a de quoi payer et qu'elle n'est pas epuisee.
@@ -972,6 +976,13 @@ mod tests {
         srv.clients.get_mut(&1).unwrap().mode = shared::rules::SURVIVAL;
         srv.interact(1, v);
         assert_eq!(srv.clients[&1].window, Win::Trade(v));
+        // G8 : l'echange tient a 7 blocs des yeux a la boite du marchand (8 des pieds au centre, avant).
+        let back = srv.clients[&1].pos;
+        srv.clients.get_mut(&1).unwrap().pos = [at.x + 7.8, at.y, at.z];
+        assert_eq!(srv.trade_partner(&srv.clients[&1]), None);
+        srv.clients.get_mut(&1).unwrap().pos = [at.x + 6.5, at.y, at.z];
+        assert_eq!(srv.trade_partner(&srv.clients[&1]), Some(v));
+        srv.clients.get_mut(&1).unwrap().pos = back;
         let shown = rx.try_iter().find_map(|m| match m {
             ServerMsg::Trades { offers, level, .. } => Some((offers, level)),
             _ => None,

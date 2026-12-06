@@ -769,7 +769,7 @@ emploi du temps, D11a-c), `server/src/mobs/gyoshonin.rs` (marchand ambulant, D11
 |---|---|---|---|---|
 | Monnaie : l'émeraude | économie | koban (`items::KOBAN`) | `identique` | — |
 | Fenêtre d'échange (offres, flèche, prix barré) | commercer | fenêtre à dix offres, second article, prix barré, offre épuisée, barre d'expérience (`open_trade`, `send_trades`, `server/src/village.rs`) (D11a) | `identique` | — |
-| Fermier (blé 20, carotte 22, citrouille 6 → 1 ; 1 → 6 pains…) | métier | hyakushō (`deals`, `shared/src/trade.rs`) : mêmes prix, sauf 18 kukki pour 1 koban (Minecraft : 3 émeraudes) ; ni gâteau ni tranche de pastèque scintillante | `différent` | kukki à 3 koban |
+| Fermier (blé 20, carotte 22, citrouille 6 → 1 ; 1 → 6 pains…) | métier | hyakushō (`deals`, `shared/src/trade.rs`) : mêmes prix, 18 kukki pour 3 koban (G8) ; ni gâteau ni tranche de pastèque scintillante | `différent` | kukki à 3 koban |
 | Pêcheur | métier | ryōshi : mêmes prix, usages et XP ; un seul genre de fune au niveau 5 | `identique` | — |
 | Clerc | métier | kannushi : mêmes prix, usages et XP (poussière volt, gunjō, onibi, perle d'esprit…) | `identique` | — |
 | Flécheur (bâtons 32, plumes 24 → 1 ; flèches, arc) | métier | yumishi : mêmes prix (dōkyū compris, D11h), mais arc et dōkyū enchantés au multiplicateur 0,2 (Minecraft : 0,05) | `différent` | multiplicateur 0,05 |
@@ -777,9 +777,9 @@ emploi du temps, D11a-c), `server/src/mobs/gyoshonin.rs` (marchand ambulant, D11
 | Forgeron d'armes | métier | tōshō : mêmes prix, mais le katana de fer enchanté n'a que 3 usages (Minecraft : 12) | `différent` | 12 usages |
 | Forgeron d'outils | métier | kajiya : outils de pierre 1, fer enchanté 1/2/3, houe de diamant 4, diamant enchanté 12/5/13 | `identique` | — |
 | Boucher | métier | hōchōnin : poulet 14, lapin 4, porc 7, charbon 15, viandes cuites 5 et 8, nori 10, kokemomo 10 ; ni ragoût de lapin ni mouton | `différent` | — |
-| Cartographe | métier | ezushi : papier 24, ezu vierge 7, vitre 11, hoiban 1 ; bannière à 3 koban (Minecraft : 2), ni cartes d'exploration, ni cadre, ni motif | `différent` | ezu au trésor |
+| Cartographe | métier | ezushi : papier 24, ezu vierge 7, vitre 11, hoiban 1, ezu d'explorateur (G7) ; tokonoma 7 et bannière 2 koban, katagami du globe 8 (G8) ; les couleurs de bannière ne suivent pas encore le pays du marchand | `différent` | ezu au trésor |
 | Tanneur | métier | kawashi : mêmes prix, mais pièces vendues nues (pas teintes) et au multiplicateur 0,05 (Minecraft : 0,2) | `différent` | teinture au hasard, 0,2 |
-| Bibliothécaire (livres enchantés) | métier | shoshi : makimono enchantés (`Book`), papier 24, étagère 9, livre 4, encre 5, verre 4 ; lanterne vendue par 4 (Minecraft : 1) ; ni boussole, horloge ni bougies | `différent` | lanterne à l'unité |
+| Bibliothécaire (livres enchantés) | métier | shoshi : makimono enchantés (`Book`), papier 24, étagère 9, livre 4, encre 5, verre 4 ; lanterne à l'unité (G8) ; ni boussole, horloge ni bougies | `différent` | lanterne à l'unité |
 | Maçon | métier | ishiku : argile 10, tuiles 10, pierre 20, pierres 16, polies 4, terres cuites ; ni pierre de goutte ni quartz (niveau 5 vide) | `différent` | — |
 | Berger (laine, teintures, bannières) | métier | hitsujikai : laine 18, cisailles 2, teintures 12, laine et tapis, futon 3, bannière 3 ; pas de tableau au niveau 5 | `différent` | — |
 | Sans emploi / idiot du village | villageois sans offre | mushoku (prend un poste) et bonkura (une maison sur douze, ne travaille jamais) (`settle_villagers`) (D11a) | `identique` | — |
@@ -790,7 +790,7 @@ emploi du temps, D11a-c), `server/src/mobs/gyoshonin.rs` (marchand ambulant, D11
 | Réputation (ragots), rabais après guérison d'un zombie | relation | ragots (GossipContainer) à cinq sortes, bavardage, oubli (D11b) ; guérison du tsukimono (`tsuki_cure`, `server/src/mobs/tsukimono.rs`) +20/+25 | `identique` | — |
 | Héros du village : −30 % puis −6,25 %/niveau | récompense du raid | `trade::Offer::price(rep, hero)` | `identique` | voir § 22 |
 | Marchand ambulant (+ 2 lamas, 40-60 min) | offres rares | gyōshōnin et deux kamoshika (`server/src/mobs/gyoshonin.rs`) : 24 000 ticks, chance 25/50/75 %, séjour 48 000 ticks, 9 offres (`trader_offers`) (D11g) | `identique` | — |
-| Échange interrompu si l'on s'éloigne | — | `TRADE_REACH` 8 blocs, de pied à centre (`trade_partner`, `server/src/village.rs`) ; Minecraft : portée d'interaction 3 + 4 = 7 blocs des yeux à la boîte | `différent` | 7 blocs |
+| Échange interrompu si l'on s'éloigne | — | `TRADE_REACH` 7 blocs des yeux à la boîte du marchand (G8, `trade_partner`, `server/src/village.rs`) | `identique` | 7 blocs |
 
 ## 22. Raids et présages
 

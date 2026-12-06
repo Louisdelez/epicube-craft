@@ -87,4 +87,42 @@ mod tests {
         assert_eq!(crate::blocks::emit(GAMA_TORO + 1, 0), 15);
         assert!(crate::blocks::is_button(SUMI_BUTTON) && crate::blocks::is_plate(SUMI_PLATE) && !crate::blocks::is_wood_plate(SUMI_PLATE));
     }
+
+    /// G8 : la Fortune du gravier, du bloc de braise et du reiseki ; le chemin, le daiza et la meule a leurs mesures ;
+    /// le kido abaisse entre deux murets ; le basalte selon son axe.
+    #[test]
+    fn g8_numbers_like_minecraft() {
+        use crate::blocks::*;
+        use crate::ench::{Ench, FORTUNE, SILK_TOUCH};
+        use crate::items::{drops_with, FLINT};
+        let mut rng = crate::util::Rng::new(5);
+        let flint = |rng: &mut crate::util::Rng, lv: u8| (0..20_000).filter(|_| drops_with(GRAVEL, 0, rng, Ench::NONE.with(FORTUNE, lv))[0].id == FLINT).count() as f64 / 20_000.0;
+        let (f0, f1, f2, f3) = (flint(&mut rng, 0), flint(&mut rng, 1), flint(&mut rng, 2), flint(&mut rng, 3));
+        assert!((f0 - 0.1).abs() < 0.01 && (f1 - 1.0 / 7.0).abs() < 0.012 && (f2 - 0.25).abs() < 0.012 && f3 == 1.0, "{f0} {f1} {f2} {f3}");
+        for _ in 0..500 {
+            let n = drops_with(EMBER, 0, &mut rng, Ench::NONE.with(FORTUNE, 3))[0].n;
+            assert!((2..=4).contains(&n), "braise : {n}");
+            let v = drops_with(VOLT_ORE, 0, &mut rng, Ench::NONE.with(FORTUNE, 3))[0].n;
+            assert!((4..=8).contains(&v), "reiseki : {v}");
+        }
+        assert_eq!(drops_with(VOLT_ORE_LIT, 0, &mut rng, Ench::NONE.with(SILK_TOUCH, 1))[0].id, VOLT_ORE as crate::items::Id);
+        assert_eq!(drops_with(EMBER, 0, &mut rng, Ench::NONE.with(SILK_TOUCH, 1))[0].id, EMBER as crate::items::Id);
+        let none = |_: i32, _: i32| (AIR, 0);
+        assert_eq!(boxes_in(MICHI, 0, true, none), vec![[0.0, 0.0, 0.0, 1.0, PATH_HEIGHT, 1.0]]);
+        assert_eq!(boxes_in(crate::jingu::DAIZA, 0, true, none), vec![[0.0, 0.0, 0.0, 1.0, 13.0 / 16.0, 1.0]]);
+        assert_eq!(boxes_in(crate::jingu::DAIZA, crate::jingu::EYE, false, none).len(), 2);
+        assert!(!opaque(MICHI) && crate::props::props(ABYSS_PORTAL).is_some_and(|p| p.hardness < 0.0));
+        // La meule : au sol la roue en haut, au plafond en bas, au mur loin du mur.
+        let wheel = |m: u8| boxes_in(TOISHI, m, true, none)[4];
+        assert_eq!((wheel(0)[1], wheel(0)[4]), (0.25, 1.0));
+        assert_eq!((wheel(2 << 2)[1], wheel(2 << 2)[4]), (0.0, 0.75));
+        let w = wheel(1 << 2 | 2);
+        assert_eq!((w[2], w[5]), (0.25, 1.0), "au mur, la roue s'ecarte vers +z");
+        // Le kido entre deux murets.
+        let gate = crate::woods::gate(0);
+        let walled = |dx: i32, _dz: i32| if dx != 0 { (crate::ishi::id(crate::ishi::ISHIGAKI, crate::ishi::WALL).unwrap_or(AIR), 0) } else { (AIR, 0) };
+        let (free, low) = (boxes_in(gate, 2 << DOOR_FACING, false, none), boxes_in(gate, 2 << DOOR_FACING, false, walled));
+        assert!((free[0][1] - low[0][1] - 3.0 / 16.0).abs() < 1e-6, "abaisse de trois seiziemes");
+        assert_eq!((tile(BASALT, 0, 2), tile(BASALT, crate::woods::AXIS_X, 2)), (t::G8_TILES, t::BASALT));
+    }
 }

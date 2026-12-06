@@ -853,6 +853,8 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("clic", Some(at), 0.4, 0.6, audio::RANGE),
             _ => audio::play_tuned("coup_tissu", Some(at), 0.5, 1.6, audio::RANGE),
         },
+        // G8 : la tete posee sur le taiko lui prete la voix de sa creature.
+        kind::HEAD_VOICE => speak(pitch, false, at, 0),
         // G7 : le zabuton se pose, on s'y assied (un souffle d'etoffe), il se defait.
         kind::ZABUTON => match pitch {
             0 => audio::play_tuned("coup_tissu", Some(at), 0.6, 0.8, audio::RANGE),

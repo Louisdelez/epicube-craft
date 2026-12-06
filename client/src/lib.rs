@@ -4104,6 +4104,13 @@ impl App {
             if bush {
                 speed *= 0.8 * (1.0 - 0.546);
             }
+            // La toile retient davantage (CobwebBlock.entityInside, makeStuckInBlock 0,25 et 0,05 ; sous Tissage, 0,5 et
+            // 0,25) : le quart du pas, et l'on n'y tombe presque plus.
+            let web = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::blocks::COBWEB);
+            let web_k: (f32, f32) = if self.fx(shared::effects::WEAVING).is_some() { (0.5, 0.25) } else { (0.25, 0.05) };
+            if web {
+                speed *= web_k.0 * (1.0 - 0.546);
+            }
             // Le froid de la neige poudreuse ralentit, jusqu'a moitie (voir `shared::kori`).
             speed *= shared::kori::chill_speed(self.frozen) as f32;
             // Le sable des ames retient les pas ; l'Agilite des ames y fait au contraire filer : 40,5 % plus vite,
@@ -4263,6 +4270,11 @@ impl App {
             }
             if bush && !in_fluid {
                 (self.vel.y, self.vel_end.y) = (self.vel.y.max(-1.2), self.vel_end.y.max(-1.2));
+            }
+            // Dans la toile : on tombe a 1,57 x le facteur bloc par seconde, on ne saute qu'a son facteur.
+            if web {
+                let (lo, hi) = (-1.57 * web_k.1, 9.25 * web_k.1);
+                (self.vel.y, self.vel_end.y) = (self.vel.y.clamp(lo, hi), self.vel_end.y.clamp(lo, hi));
             }
             // Dans la neige poudreuse (PowderSnowBlock.entityInside, makeStuckInBlock 0,9 et 1,5) : aucun elan d'un tick a
             // l'autre ; chaque pas ne vaut que 0,9 de la poussee (1,8 bloc par seconde au fond, 0,36 en s'enfoncant) ; on

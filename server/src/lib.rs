@@ -87,6 +87,8 @@ mod sommeil;
 mod sim;
 mod village;
 mod yomi;
+#[cfg(test)]
+mod recale;
 mod wagons;
 mod world;
 
@@ -3165,6 +3167,20 @@ impl Server {
             // Le courant emporte les objets (0,014 bloc par tick a chaque tick, comme Minecraft).
             let flow = shared::physics::fluid_flow(&self.world, d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32);
             d.vel += flow * 5.6 * DT;
+            // Les colonnes de bulles portent les objets (Entity.onInsideBubbleColumn : +0,1 par tick jusqu'a 1,8 vers le
+            // haut, -0,03 jusqu'a -0,9 vers le bas ; au sommet, sous l'air, onAboveBubbleColumn : +0,06 jusqu'a 0,7, -0,03
+            // jusqu'a -0,3) ; la pesanteur d'un objet de Minecraft (0,04 par tick) est un peu plus faible que celle-ci.
+            let at = [d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32];
+            if let Some(up) = self.world.get(at).and_then(|(b, bm)| shared::awa::column(b, bm)) {
+                let top = self.world.get([at[0], at[1] + 1, at[2]]).is_some_and(|(b, _)| b == AIR);
+                let v = d.vel.y;
+                d.vel.y = match (up, top) {
+                    (true, false) => (v + 2.0).min(36.0),
+                    (true, true) => (v + 1.2).min(14.0),
+                    (false, false) => (v - 0.6).max(-18.0),
+                    (false, true) => (v - 0.6).max(-6.0),
+                } + (22.0 - 16.0) * DT;
+            }
             step_drop(&self.world, &mut d.pos, &mut d.vel, DT);
             // Un objet qui touche un cactus est detruit, comme dans Minecraft.
             let in_lava_kama = self.in_kama(d.pos).is_some_and(|(_, km)| chaudron::kama_kind(km) == chaudron::KAMA_LAVA);
@@ -4399,6 +4415,12 @@ impl Server {
             blocks::TORCH | blocks::COPPER_TORCH | shared::tamashii::TORCH if attach == 5 => return false,
             blocks::TORCH | blocks::COPPER_TORCH | shared::tamashii::TORCH => attach << 1,
             blocks::LEVER => attach << 1,
+            // La meule : au sol ou au plafond tournee comme le joueur, au mur la roue loin du mur (GrindstoneBlock).
+            blocks::TOISHI => match attach {
+                0 => shared::signal::index4(look),
+                5 => 2 << 2 | shared::signal::index4(look),
+                _ => 1 << 2 | shared::signal::index4([normal[0] as f64, 0.0, normal[2] as f64]),
+            },
             // Un sceau, de pierre ou de bois, se colle au sol, au mur ou au plafond.
             _ if blocks::is_button(nb) => attach << 1,
             // Un piquet de shimenawa ne se plante que dans un mur.
@@ -4566,7 +4588,7 @@ impl Server {
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
             // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
             // (RotatedPillarBlock.getStateForPlacement).
-            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA || shared::ishi::is_pillar(b) || shared::tsuika::is_froglight(b) => shared::woods::axis_meta(normal),
+            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA || shared::ishi::is_pillar(b) || shared::tsuika::is_froglight(b) || b == blocks::BASALT => shared::woods::axis_meta(normal),
             // Le shakujo celeste pointe vers la face visee ; sur le bout d'un shakujo tourne de meme, a l'inverse.
             shared::shakujo::SHAKUJO => {
                 let behind = self.world.get(shared::signal::add(cell, shared::signal::neg(normal))).filter(|(b, _)| *b == shared::shakujo::SHAKUJO).map(|x| x.1);

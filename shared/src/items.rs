@@ -485,8 +485,8 @@ pub const EZU: Id = LATE_BASE + 74;
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
-/// Fin (exclue) : apres les zabuton (G7).
-pub const LATE_END: Id = ZABUTON + 16;
+/// Fin (exclue) : apres le mouton et le charbon de bois (G8).
+pub const LATE_END: Id = CHARCOAL + 1;
 /// La hotaru-ya (la fleche spectrale) : une ya poudree de cristal de braise ; ce qu'elle touche luit dix secondes
 /// (SpectralArrow.doPostHurtEffects : 200 ticks de Lueur). Quatre cristaux et une ya en font deux.
 pub const HOTARU_YA: Id = crate::yomi::SEKIEI + 1;
@@ -498,6 +498,12 @@ pub const NAFUDA: Id = HOTARU_YA + 2;
 pub const KINCHAKU: Id = HOTARU_YA + 3;
 /// Les seize zabuton, les coussins (cushion, voir `zabuton`).
 pub const ZABUTON: Id = KINCHAKU + 17;
+/// G8 : le mouton cru et grille (mutton, cooked_mutton : 2 / 1,2 et 6 / 9,6), a part de la viande commune.
+pub const RAW_MUTTON: Id = ZABUTON + 16;
+pub const COOKED_MUTTON: Id = ZABUTON + 17;
+/// G8 : le charbon de bois (charcoal), d'un tronc cuit, a part du charbon : il brule autant et vaut le charbon dans
+/// les recettes de l'etiquette `#coals` (torches, irori, hidama).
+pub const CHARCOAL: Id = ZABUTON + 18;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1013,6 +1019,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         BREAD => (5.0, 6.0),
         CARROT_ITEM => (3.0, 3.6),
         RAW_MEAT | RAW_USAGI => (3.0, 1.8),
+        RAW_MUTTON => (2.0, 1.2),
+        COOKED_MUTTON => (6.0, 9.6),
         COOKED_USAGI => (5.0, 6.0),
         COOKED_MEAT => (8.0, 12.8),
         ROTTEN => (4.0, 0.8),
@@ -1257,6 +1265,9 @@ pub fn icon(id: Id) -> u16 {
         } else if let Some(c) = crate::zabuton::color(id) {
             // G7 : les seize zabuton, sur la rangee 11 de la troisieme page.
             t::ZABUTON_ICONS + c as u16
+        } else if (RAW_MUTTON..=CHARCOAL).contains(&id) {
+            // G8 : le mouton cru, le mouton grille, le charbon de bois.
+            t::G8_TILES + 3 + (id - RAW_MUTTON)
         } else if id >= AYASHI_JIRU {
             // G7 : la soupe suspecte, la nafuda et les bourses, sur la rangee 10 de la troisieme page.
             t::G7_ICONS + (id - AYASHI_JIRU)
@@ -1735,6 +1746,24 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
         let chance = [0.1, 0.142_857_15, 0.25, 1.0][fortune.clamp(0, 3) as usize];
         return if rng.chance(chance) { vec![Stack::new(GOLD_NUGGET, rng.range(2, 6) as u8)] } else { vec![Stack::new(b as Id, 1)] };
     }
+    // G8 : le gravier, un silex une fois sur dix (1/7, 1/4, toujours, selon la Fortune : table_bonus) ; le bloc de
+    // braise (2 a 4 cristaux) et le reiseki (4 ou 5 poudres) gagnent 0 a niveau de plus (uniform_bonus_count), la
+    // braise plafonnee a 4 ; au Toucher de soie, eux-memes (le reiseki allume rend le minerai).
+    if matches!(b, GRAVEL | EMBER | VOLT_ORE_LIT) && ench.level(e::SILK_TOUCH) > 0 {
+        return vec![Stack::new(if b == VOLT_ORE_LIT { VOLT_ORE } else { b } as Id, 1)];
+    }
+    if b == GRAVEL {
+        let chance = [0.1, 0.142_857_15, 0.25, 1.0][fortune.clamp(0, 3) as usize];
+        return vec![if rng.chance(chance) { Stack::new(FLINT, 1) } else { Stack::new(GRAVEL as Id, 1) }];
+    }
+    if matches!(b, EMBER | VOLT_ORE | VOLT_ORE_LIT) {
+        let mut out = drops(b, m, rng);
+        for st in out.iter_mut() {
+            let n = st.n as i32 + rng.range(0, fortune.max(0) + 1);
+            st.n = if b == EMBER { n.clamp(1, 4) } else { n } as u8;
+        }
+        return out;
+    }
     // Le coeur de kodama : 1 a 3 amas d'urushi, un de plus au plus par niveau de Fortune.
     if b == KODAMA {
         return vec![Stack::new(URUSHI_KAI as Id, crate::kodama::resin(rng, fortune))];
@@ -2061,7 +2090,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             v
         }
         GRAVEL => {
-            if rng.chance(0.125) {
+            if rng.chance(0.1) {
                 one(FLINT, 1)
             } else {
                 one(GRAVEL as Id, 1)
@@ -2223,6 +2252,9 @@ pub fn name(id: Id) -> String {
         CARROT_ITEM => "Daikon",
         RAW_MEAT => "Viande crue",
         COOKED_MEAT => "Viande cuite",
+        RAW_MUTTON => "Mouton cru",
+        COOKED_MUTTON => "Mouton grillé",
+        CHARCOAL => "Charbon de bois sumi",
         LEATHER => "Cuir",
         FEATHER => "Plume",
         EGG => "Oeuf",

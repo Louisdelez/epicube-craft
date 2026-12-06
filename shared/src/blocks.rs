@@ -1193,6 +1193,9 @@ pub mod t {
     pub const G7_TILES: u16 = PAGE3 + 348;
     /// G7 : les icones des seize zabuton (rangee 11, colonnes 5 a 20).
     pub const ZABUTON_ICONS: u16 = PAGE3 + 357;
+    /// G8 : le bout du basalte, la face et le dos du coeur de l'himawari, puis les icones du mouton cru et cuit et du
+    /// charbon de bois (rangee 11, colonnes 37 a 42).
+    pub const G8_TILES: u16 = PAGE3 + 373;
     /// Les blocs des âmes : la lanterne d'onibi, le tsuri-dōrō d'onibi, l'obsidienne en larmes (rangee 9, colonnes
     /// 9 a 11) ; l'irori d'onibi allume, le flanc du tōrō de rappel, son dessus a chaque charge et son dessous
     /// (rangee 9, colonnes 16 a 23).
@@ -1329,6 +1332,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
+        crate::tsuika::MICHI | crate::jingu::DAIZA | TOISHI => Shape::Model,
         IRON_CHAIN | LANTERN | crate::tamashii::TORO | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::shiren::KAKU | crate::umihotaru::UMIHOTARU | STALACTITE | crate::kanketsu::TOGE | CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
@@ -1689,7 +1693,13 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         // (FenceGateBlock). Son dessin : ses montants et ses battants.
         Shape::Gate if collide && m & DOOR_OPEN != 0 => vec![],
         Shape::Gate if collide => vec![crate::copper::facing([0.0, 0.0, 0.375, 1.0, 1.5, 0.625], (m >> DOOR_FACING) & 3)],
-        Shape::Gate => gate_parts(m),
+        // Entre deux murets (ou contre un), le kido se dessine trois seiziemes plus bas (FenceGateBlock.IN_WALL).
+        Shape::Gate => {
+            let (dx, dz) = if (m >> DOOR_FACING) & 3 < 2 { (0, 1) } else { (1, 0) };
+            let wall = |x: i32, z: i32| shape(near(x, z).0) == Shape::Wall;
+            let low = if wall(dx, dz) || wall(-dx, -dz) { 3.0 / 16.0 } else { 0.0 };
+            gate_parts(m).into_iter().map(|[x0, y0, z0, x1, y1, z1]| [x0, y0 - low, z0, x1, y1 - low, z1]).collect()
+        }
         Shape::Pane => arms(0.0625, 1.0),
         Shape::Mat => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::Model => crate::copper::model_boxes(model_kind(b), m, collide),
@@ -2112,6 +2122,9 @@ pub fn model_kind(b: B) -> u8 {
         crate::glycine::BUD => crate::copper::GLYCINE_BUD,
         crate::kanju::KANJU => crate::copper::KANJU,
         crate::shiren::KAKU => crate::copper::CORE,
+        crate::tsuika::MICHI => crate::copper::PATH,
+        crate::jingu::DAIZA => crate::copper::DAIZA,
+        TOISHI => crate::copper::GRINDSTONE,
         crate::umihotaru::UMIHOTARU => crate::copper::PICKLE,
         STALACTITE | crate::kanketsu::TOGE => crate::copper::DRIPSTONE,
         CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => crate::copper::BUD + crate::suisho::stage(b).unwrap_or(0),
@@ -2664,6 +2677,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::hachi::HACHI => t::HACHI,
         crate::ashiba::ASHIBA if f == 2 || f == 3 => t::ASHIBA,
         crate::ashiba::ASHIBA => t::ASHIBA + 1,
+        // Le basalte se pose selon un axe, comme un tronc (G8).
+        BASALT if crate::woods::log_end(m, f) => t::G8_TILES,
         BASALT => t::BASALT,
         COBWEB => t::COBWEB,
         LOTUS => t::LOTUS,

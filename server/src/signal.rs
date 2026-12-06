@@ -157,8 +157,15 @@ impl Server {
 
     /// Fait sonner un tambour taiko.
     pub(crate) fn drum(&mut self, pos: [i32; 3], m: u8) {
-        // Comme le bloc musical : muet si un bloc le couvre ; l'instrument depend du bloc qui le porte.
-        if self.world.get(add(pos, [0, 1, 0])).is_some_and(|(b, _)| b != AIR) {
+        // Comme le bloc musical : une tete posee dessus lui prete la voix de sa creature (sans hauteur) ; un autre bloc
+        // le rend muet ; sinon l'instrument depend du bloc qui le porte.
+        let above = self.world.get(add(pos, [0, 1, 0]));
+        if let Some(kind) = above.and_then(|(b, _)| shared::dokuro::voice(b)) {
+            self.sound(pos, shared::proto::sound::HEAD_VOICE, kind);
+            self.kesaran_hear(pos);
+            return;
+        }
+        if above.is_some_and(|(b, _)| b != AIR) {
             return;
         }
         let below = self.world.get(add(pos, [0, -1, 0])).map_or(AIR, |x| x.0);

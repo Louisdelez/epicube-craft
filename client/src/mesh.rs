@@ -592,7 +592,22 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                         }
                     }
                     Shape::Cross => {
-                        let tl = tile(b, m, 0);
+                        // Le haut de l'himawari : sa tige en croix, et son coeur a part, tourne vers l'est (G8).
+                        let sunflower = b == shared::flowers::HIMAWARI && m & shared::flowers::UPPER != 0;
+                        let tl = if sunflower { t::TALL_FLOWERS } else { tile(b, m, 0) };
+                        if sunflower {
+                            // Le plan du coeur (sunflower_top) : x = 9,6 seiziemes, de -1 a 15 en hauteur, penche de 22,5
+                            // degres autour de z ; sa face regarde l'est, son dos l'ouest.
+                            let (c, s) = (0.923_88f32, 0.382_68f32);
+                            let pt = |dy: f32, z: f32, off: f32| {
+                                let dx = 1.6 + off;
+                                [wx + (8.0 + dx * c - dy * s) / 16.0, wy + (8.0 + dx * s + dy * c) / 16.0, wz + z / 16.0]
+                            };
+                            let front = [pt(-9.0, 15.0, 0.08), pt(-9.0, 1.0, 0.08), pt(7.0, 1.0, 0.08), pt(7.0, 15.0, 0.08)];
+                            let back = [pt(-9.0, 1.0, -0.08), pt(-9.0, 15.0, -0.08), pt(7.0, 15.0, -0.08), pt(7.0, 1.0, -0.08)];
+                            quad(&mut out.ov, &mut out.oi2, front, t::G8_TILES + 1, [[255; 4]; 4], [own; 4]);
+                            quad(&mut out.ov, &mut out.oi2, back, t::G8_TILES + 2, [[255; 4]; 4], [own; 4]);
+                        }
                         // Levier et lanterne hitodama s'accrochent aussi aux murs (et le levier au plafond).
                         let a = if matches!(b, LEVER | SIGTORCH | TORCH | COPPER_TORCH | shared::tamashii::TORCH) { shared::signal::attach_of(m) } else { [0, -1, 0] };
                         let (ox, oz) = (a[0] as f32 * 0.3, a[2] as f32 * 0.3);

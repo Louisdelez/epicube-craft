@@ -54,6 +54,21 @@ pub fn head_of(kind: u8) -> Option<B> {
 }
 
 /// La creature que trompe la tete portee : elle voit deux fois moins loin qui la porte.
+/// La creature dont une tete prete la voix au taiko pose dessous (NoteBlockInstrument des tetes) : la tete de
+/// joueur n'en a pas.
+pub fn voice(head: B) -> Option<u8> {
+    use crate::mobs as mk;
+    Some(match head {
+        GASHA => mk::GASHADOKURO,
+        HONE => mk::SKELETON,
+        ONI => mk::ZOMBIE,
+        CHOCHIN => mk::BOMBYX,
+        RYUJIN => mk::WYRM,
+        INOSHISHI => mk::INOSHISHI_BITO,
+        _ => return None,
+    })
+}
+
 pub fn fools(head: B, kind: u8) -> bool {
     use crate::mobs as mk;
     match head {

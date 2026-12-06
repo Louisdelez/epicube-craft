@@ -56,6 +56,11 @@ pub const DRIPSTONE: u8 = 28;
 pub const BUD: u8 = 29;
 /// Le cœur de fer (voir `shiren`).
 pub const CORE: u8 = 33;
+/// G8 : le chemin de terre battue (15/16), le daiza du sanctuaire (13/16, et son oeil), la meule toishi (au sol, au
+/// mur, au plafond).
+pub const PATH: u8 = 34;
+pub const DAIZA: u8 = 35;
+pub const GRINDSTONE: u8 = 36;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
@@ -261,6 +266,12 @@ pub fn model_boxes(kind: u8, m: u8, collide: bool) -> Vec<Box6> {
         CORE => vec![px([4.0, 0.0, 4.0, 12.0, 8.0, 12.0])],
         // Les umi-hotaru : une a quatre colonies ; pour les corps, le pave qui les tient (SeaPickleBlock.*_AABB).
         DRIPSTONE => crate::shonyu::boxes(m, collide),
+        // Le chemin de terre battue : quinze seiziemes (DirtPathBlock.SHAPE).
+        PATH => vec![[0.0, 0.0, 0.0, 1.0, crate::tsuika::PATH_HEIGHT, 1.0]],
+        // Le daiza : treize seiziemes (EndPortalFrameBlock.BASE_SHAPE), l'oeil pose dessus (EYE_SHAPE).
+        DAIZA if crate::jingu::has_eye(m) => vec![px([0.0, 0.0, 0.0, 16.0, 13.0, 16.0]), px([4.0, 13.0, 4.0, 12.0, 16.0, 12.0])],
+        DAIZA => vec![px([0.0, 0.0, 0.0, 16.0, 13.0, 16.0])],
+        GRINDSTONE => grindstone_boxes(m),
         BUD..=32 => crate::suisho::boxes(crate::suisho::of_stage(kind - BUD), m, collide),
         PICKLE if collide => vec![px([[6.0, 0.0, 6.0, 10.0, 6.0, 10.0], [3.0, 0.0, 3.0, 13.0, 6.0, 13.0], [2.0, 0.0, 2.0, 14.0, 6.0, 14.0], [2.0, 0.0, 2.0, 14.0, 7.0, 14.0]][(m & 3) as usize])],
         PICKLE => match m & 3 {
@@ -326,6 +337,35 @@ fn statue_boxes(m: u8) -> Vec<Box6> {
     };
     v.extend(head(if statue_pose(m) == 1 { 5.0 } else { 8.0 }));
     v
+}
+
+/// La meule toishi (GrindstoneBlock) : deux pieds, deux pivots et la roue ; au sol, au mur (la roue loin du mur) ou
+/// au plafond (renversee) selon `grindstone_face`, tournee selon `grindstone_dir`.
+pub fn grindstone_boxes(m: u8) -> Vec<Box6> {
+    const PARTS: [[f32; 6]; 5] = [[12.0, 0.0, 6.0, 14.0, 7.0, 10.0], [2.0, 0.0, 6.0, 4.0, 7.0, 10.0], [12.0, 7.0, 5.0, 14.0, 13.0, 11.0], [2.0, 7.0, 5.0, 4.0, 13.0, 11.0], [4.0, 4.0, 2.0, 12.0, 16.0, 14.0]];
+    PARTS
+        .iter()
+        .map(|p| {
+            let [x0, y0, z0, x1, y1, z1] = p.map(|v| v / 16.0);
+            let b = match grindstone_face(m) {
+                // Au mur : le haut de la meule pointe vers +z, ses pieds contre le mur (-z).
+                1 => [x0, z0, y0, x1, z1, y1],
+                2 => [x0, 1.0 - y1, z0, x1, 1.0 - y0, z1],
+                _ => [x0, y0, z0, x1, y1, z1],
+            };
+            facing(b, grindstone_dir(m))
+        })
+        .collect()
+}
+
+/// La face d'attache d'une meule : 0 au sol, 1 au mur, 2 au plafond (bits 2 et 3).
+pub fn grindstone_face(m: u8) -> u8 {
+    ((m >> 2) & 3).min(2)
+}
+
+/// Le sens d'une meule (indice dans `signal::DIRS4`, bits 0 et 1) : au mur, loin du mur.
+pub fn grindstone_dir(m: u8) -> u8 {
+    m & 3
 }
 
 /// Une boite dessinee face a +z, tournee pour faire face a `DIRS4[dir]` (0 +x, 1 -x, 2 +z, 3 -z).

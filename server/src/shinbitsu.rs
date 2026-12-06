@@ -47,7 +47,7 @@ mod tests {
         join(&mut srv, 1, [0.5, y as f64, -2.5]);
         join(&mut srv, 2, [4.5, y as f64, -2.5]);
         let o = Some(Stack::new(blocks::OBSIDIAN as u16, 1));
-        let grid = [o, o, o, o, Some(Stack::new(items::PEARL, 1)), o, o, o, o];
+        let grid = [o, o, o, o, Some(Stack::new(shared::jingu::RYUJIN_ME, 1)), o, o, o, o];
         assert_eq!(shared::craft::result(&grid).map(|st| st.id), Some(SHINBITSU as u16));
         let floor = [0, y - 1, 0];
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(SHINBITSU as u16, 2));

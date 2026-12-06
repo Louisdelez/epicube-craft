@@ -291,6 +291,8 @@ pub mod sound {
     pub const KINCHAKU: u8 = 127;
     /// Le zabuton : pose (0), on s'y assied (1), il se defait (2).
     pub const ZABUTON: u8 = 128;
+    /// G8 : un taiko coiffe d'une tete joue la voix de sa creature ; `pitch` : la sorte de creature.
+    pub const HEAD_VOICE: u8 = 129;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
