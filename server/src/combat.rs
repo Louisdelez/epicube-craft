@@ -41,7 +41,7 @@ impl Server {
         c.inv_dirty = true;
         let (kind, speed, lift) = match item {
             items::SNOWBALL => (6, 30.0, 0.0),
-            items::EGG => (7, 30.0, 0.0),
+            items::EGG | items::AO_TAMAGO | items::CHA_TAMAGO => (7, 30.0, 0.0),
             items::PEARL => (8, 30.0, 0.0),
             // Le kazedama : 1,5 bloc par tick, tout droit (WindCharge).
             items::KAZEDAMA => (crate::mobs::kamaitachi::KAZEDAMA, 30.0, 0.0),

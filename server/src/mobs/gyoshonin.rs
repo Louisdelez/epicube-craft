@@ -282,6 +282,8 @@ impl Server {
             mk::NOBUSHI => 15.0,
             mk::ONMYOJI => 12.0,
             mk::SANZOKU | mk::SHIKIGAMI => 8.0,
+            // G9 : le tatari-gami (le zoglin) a 10.
+            mk::TATARIGAMI => 10.0,
             _ => 0.0,
         };
         let oni = scene.bodies.iter().filter(|b| b.pos.distance(m.pos) < dread(b.kind)).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));

@@ -246,8 +246,13 @@ impl Server {
                     let id = self.next_drop;
                     self.spawn_mob(mk::VILLAGER, at, -mk::BABY_TIME, mk::max_hp(mk::VILLAGER));
                     let seed = shared::util::hash(at.x as i32, at.z as i32, now as i32, self.world.seed) as u64;
+                    // G9 : sa tenue, celle du pays ou il nait une fois sur deux, sinon celle de l'un de ses parents.
+                    let here = shared::trade::villager_type(self.pays_here(at));
+                    let parent = self.mobs[if self.rng.chance(0.5) { i } else { j }].folk.vtype();
+                    let vtype = if self.rng.chance(0.5) { here } else { parent };
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                         m.folk = crate::village::Folk { seed, bed: Some(bed), ..Default::default() };
+                        m.folk.set_vtype(vtype);
                     }
                     self.sound(cell_of(at), shared::proto::sound::FOLK, 6);
                 }

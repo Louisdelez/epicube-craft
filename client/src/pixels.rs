@@ -945,6 +945,9 @@ fn g8_tiles(img: &mut Img) {
     Canvas::item(&MEAT, &item_pal(0xE07A86, 0xF8C4CA, 0xA84858, 0)).blit(img, items::icon(items::RAW_MUTTON), 255);
     Canvas::item(&MEAT, &item_pal(0x9A5A34, 0xC88C5C, 0x5E3420, 0)).blit(img, items::icon(items::COOKED_MUTTON), 255);
     Canvas::item(&LUMP, &item_pal(0x3A2E2A, 0x6A5648, 0x1E1814, 0)).blit(img, items::icon(items::CHARCOAL), 255);
+    // G9 : l'oeuf bleu des grues du froid, l'oeuf brun de celles du chaud.
+    Canvas::item(&ORB, &item_pal(0x9CC8E0, 0xDDF0FA, 0x5E8EAE, 0)).blit(img, items::icon(items::AO_TAMAGO), 255);
+    Canvas::item(&ORB, &item_pal(0xC08A5A, 0xE6BE92, 0x845432, 0)).blit(img, items::icon(items::CHA_TAMAGO), 255);
 }
 
 /// Les blocs de G7 : le dōdan rouge (un buisson de petites feuilles vermillon), le chemin de terre battue (une terre

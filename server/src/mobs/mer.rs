@@ -268,7 +268,7 @@ impl Server {
 
     /// Un tick de poisson : sa nage, son banc, sa fuite ; dehors, il fretille et etouffe ; le fugu se gonfle et pique.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn fish_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], shoal: &Shoal, bodies: &[(u8, Vec3)], acts: &mut Vec<Act>) {
+    pub(super) fn fish_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], shoal: &Shoal, bodies: &[(u8, Vec3)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
         let state = fish_state(m).unwrap_or(0);
         let k = mk::fish_scale(m.kind, state);
         let (hw, h) = m.dims();
@@ -277,7 +277,7 @@ impl Server {
         let wet = water(&self.world, center);
         let mut v = m.vel / 20.0;
         if m.kind == mk::FUGU {
-            self.puff_step(m, players, bodies, hw, h, acts);
+            self.puff_step(m, players, bodies, scene, hw, h, acts);
         }
         if wet {
             m.swim.air = MAX_AIR;
@@ -390,7 +390,8 @@ impl Server {
 
     /// Le fugu (Pufferfish.tick, PufferfishPuffGoal, Pufferfish.aiStep) : il se gonfle a l'approche, se degonfle
     /// seul, et pique ce qui le touche.
-    fn puff_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], bodies: &[(u8, Vec3)], hw: f64, h: f64, acts: &mut Vec<Act>) {
+    #[allow(clippy::too_many_arguments)]
+    fn puff_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], bodies: &[(u8, Vec3)], scene: &compagnons::Scene, hw: f64, h: f64, acts: &mut Vec<Act>) {
         let reach = |p: Vec3, r: f64| {
             let d = p - m.pos;
             d.x.abs() <= hw + r + 0.3 && d.z.abs() <= hw + r + 0.3 && d.y >= -1.8 - r && d.y <= h + r
@@ -425,11 +426,15 @@ impl Server {
             let pitch = if s.puff > before { PUFF_UP } else { PUFF_DOWN };
             acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FISH, pitch }));
         }
-        // Gonfle, il pique les joueurs qui le touchent (sa boite grandie de 0,3).
+        // Gonfle, il pique les joueurs qui le touchent (sa boite grandie de 0,3), et les creatures aussi, sauf celles
+        // de l'eau qui ne le craignent pas (EntityTypeTags.NOT_SCARY_FOR_PUFFERFISH).
         if s.puff > 0 {
             let puff = s.puff;
             for p in players.iter().filter(|p| !p.3 && reach(p.1, 0.0)) {
                 acts.push(Act::Puff(p.0, 1.0 + puff as f64, 60 * puff as i32));
+            }
+            for b in scene.bodies.iter().filter(|b| b.id != m.id && (!mk::aquatic(b.kind) || b.kind == mk::OSANSHOUO) && reach(b.pos, 0.0)) {
+                acts.push(Act::PuffMob(b.id, 1.0 + puff as f64, 60 * puff as i32, m.id));
             }
         }
     }

@@ -116,6 +116,8 @@ pub(crate) struct Body {
     pub tame: bool,
     /// Un petit (l'ourson que le higuma defend).
     pub baby: bool,
+    /// Hors de l'eau (le petit umigame qu'on chasse sur la plage, Turtle.BABY_ON_LAND_SELECTOR).
+    pub land: bool,
 }
 
 /// L'etat du monde au debut du tick des creatures, pour les compagnons (les creatures sont alors sorties du
@@ -300,7 +302,7 @@ impl Server {
             .map(|m| {
                 let (hw, h) = m.dims();
                 let on_bed = m.pet.relax.then(|| m.pet.owner.as_ref().and_then(|k| scene.owners.get(k)).and_then(|o| o.bed)).flatten();
-                Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some(), baby: m.age < 0.0 }
+                Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some(), baby: m.age < 0.0, land: self.world.get(cell(m.pos)).is_none_or(|(b, _)| b != WATER) }
             })
             .collect();
         scene.blue = self.mobs.iter().filter(|m| m.kind == mk::SHEEP && m.hp > 0.0 && m.pet.variant & 15 == shared::dyes::BLUE).map(|m| (m.id, m.pos)).collect();
@@ -313,11 +315,8 @@ impl Server {
     pub(crate) fn pet_variant(&mut self, kind: u8, pos: Vec3) -> u8 {
         use shared::gen::Biome;
         match kind {
-            mk::OKAMI if self.dim == 0 => match shared::gen::column(self.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1 {
-                Biome::Forest | Biome::Maple => 1,
-                Biome::Snow => 2,
-                _ => 0,
-            },
+            // G9 : l'une des neuf robes, selon son pays (voir `climat`).
+            mk::OKAMI if self.dim == 0 => super::climat::okami_robe(self.pays_here(pos)),
             // Le tanuki : sa couleur, selon le climat (voir `shared::dyes::tanuki_color`).
             mk::SHEEP => {
                 let climate = match (self.dim, shared::gen::column(self.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1) {
@@ -405,11 +404,15 @@ impl Server {
         // okami ; l'usagi pour le neko sauvage (NonTameRandomTargetGoal).
         if m.pet.prey.is_none() && self.rng.range(0, 10) == 0 {
             let wild = m.pet.owner.is_none();
-            let hunts = |k: u8| if okami { (wild && matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE)) || mk::bone_kind(k) } else { wild && k == mk::USAGI };
+            // L'okami sauvage chasse aussi le petit umigame sur la plage (Wolf : NonTameRandomTargetGoal, Turtle).
+            let hunts = |b: &Body| {
+                let k = b.kind;
+                if okami { (wild && (matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE) || (k == mk::UMIGAME && b.baby && b.land))) || mk::bone_kind(k) } else { wild && k == mk::USAGI }
+            };
             let prey = scene
                 .bodies
                 .iter()
-                .filter(|b| b.id != m.id && hunts(b.kind) && b.pos.distance(m.pos) <= range)
+                .filter(|b| b.id != m.id && hunts(b) && b.pos.distance(m.pos) <= range)
                 .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
                 .map(|b| b.id);
             if let Some(prey) = prey {

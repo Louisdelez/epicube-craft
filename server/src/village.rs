@@ -187,10 +187,12 @@ impl Folk {
         Folk { prof, level: 1, seed, ..Default::default() }
     }
 
-    /// Ce qu'en voient les joueurs : le metier (4 bits), le niveau (3 bits).
+    /// Ce qu'en voient les joueurs : le metier (4 bits), le niveau (3 bits), le sommeil, la tenue de son pays (bits 8
+    /// a 10).
     pub(crate) fn state(&self) -> i16 {
-        (self.prof as i16 & 15) | ((self.level.max(1) as i16) << 4) | if self.asleep { ASLEEP } else { 0 }
+        (self.prof as i16 & 15) | ((self.level.max(1) as i16) << 4) | if self.asleep { ASLEEP } else { 0 } | ((self.vtype() as i16 & 7) << 8)
     }
+
 
     /// Un metier qui commerce.
     pub(crate) fn works(&self) -> bool {
@@ -272,7 +274,7 @@ impl Folk {
         self.more.iter().find(|x| x.0 == K_TYPE).map_or(trade::VT_PLAINS, |x| (x.1 - 1).max(0) as u8)
     }
 
-    fn typed(&self) -> bool {
+    pub(crate) fn typed(&self) -> bool {
         self.more.iter().any(|x| x.0 == K_TYPE)
     }
 
@@ -408,6 +410,23 @@ impl Server {
         // Le bonsho a sonne : il court a son futon et y reste.
         if m.folk.hide > self.tick {
             return self.go_to_bed(m, speed, paths, false);
+        }
+        // G9 : avant chaque vague d'un raid sur son village, il court au bonsho de son rassemblement et le sonne
+        // (l'activite PRE_RAID : RingBell, une chance sur vingt par tick a moins de 3 blocs).
+        if adult {
+            let raid_near = self.raids.list.iter().any(|r| r.between_waves() && r.center.distance(m.pos) <= 96.0);
+            if let Some(bell) = m.folk.meet.filter(|_| raid_near) {
+                let at = Vec3::new(bell[0] as f64 + 0.5, bell[1] as f64, bell[2] as f64 + 0.5);
+                if Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length() <= 3.0 {
+                    if self.rng.d() > 0.95 {
+                        self.ring_bell(bell);
+                        // Il l'a entendu lui aussi : il va se cacher.
+                        m.folk.hide = self.tick + HIDE;
+                    }
+                    return Some((Vec3::ZERO, None));
+                }
+                return Some((mobs::steer(&self.world, m, at, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), None));
+            }
         }
         // Le heros du village en vue : il lui fait un present (voir `mobs::raid`).
         if let Some(go) = self.gift_to_hero(m, speed, paths) {

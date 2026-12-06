@@ -206,6 +206,8 @@ fn pays_creatures(p: shared::gen::Pays) -> Option<Vec<Entry>> {
         StonyPeaks | River | FrozenRiver | SnowyBeach | StonyShore => vec![],
         Beach => BEACH.to_vec(),
         MushroomFields => vec![e(mk::KOKE_SHIKA, 8, 4, 8)],
+        // G9 : le higuma sur la glace des mers gelees (frozen_ocean : polar_bear 1, par 1 ou 2).
+        FrozenOcean | DeepFrozenOcean => vec![e(mk::HIGUMA, 1, 1, 2)],
         p if p.is_ocean() => vec![],
         _ => return None,
     })
@@ -318,10 +320,18 @@ fn cave_monsters(seed: shared::gen::Seed, p: [i32; 3], ground: i32) -> Option<Ve
 
 fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     // L'ile des shiitake : aucun monstre (MushroomFields n'en a pas).
-    if seed.deep() && shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8) == shared::gen::Pays::MushroomFields {
+    let pays = shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8);
+    if seed.deep() && pays == shared::gen::Pays::MushroomFields {
         return vec![];
     }
-    monsters(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
+    let mut list = monsters(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1);
+    // G9 : les rivieres ont leurs funayurei, au poids 100 (river : drowned 100).
+    if matches!(pays, shared::gen::Pays::River | shared::gen::Pays::FrozenRiver) {
+        for x in list.iter_mut().filter(|x| x.kind == mk::FUNAYUREI) {
+            x.weight = 100;
+        }
+    }
+    list
 }
 
 /// Les creatures de l'eau de surface (WATER_CREATURE) et des eaux souterraines (UNDERGROUND_WATER_CREATURE), et

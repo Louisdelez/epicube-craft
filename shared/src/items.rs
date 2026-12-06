@@ -486,7 +486,7 @@ pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
 /// Fin (exclue) : apres le mouton et le charbon de bois (G8).
-pub const LATE_END: Id = CHARCOAL + 1;
+pub const LATE_END: Id = CHA_TAMAGO + 1;
 /// La hotaru-ya (la fleche spectrale) : une ya poudree de cristal de braise ; ce qu'elle touche luit dix secondes
 /// (SpectralArrow.doPostHurtEffects : 200 ticks de Lueur). Quatre cristaux et une ya en font deux.
 pub const HOTARU_YA: Id = crate::yomi::SEKIEI + 1;
@@ -504,6 +504,15 @@ pub const COOKED_MUTTON: Id = ZABUTON + 17;
 /// G8 : le charbon de bois (charcoal), d'un tronc cuit, a part du charbon : il brule autant et vaut le charbon dans
 /// les recettes de l'etiquette `#coals` (torches, irori, hidama).
 pub const CHARCOAL: Id = ZABUTON + 18;
+/// G9 : l'oeuf bleu et l'oeuf brun (blue_egg, brown_egg) que pondent les grues des climats froid et chaud ; lances,
+/// ils font eclore une grue de leur climat ; ils valent l'oeuf dans les recettes (`#eggs`).
+pub const AO_TAMAGO: Id = ZABUTON + 19;
+pub const CHA_TAMAGO: Id = ZABUTON + 20;
+
+/// Les trois oeufs de grue (`#eggs`).
+pub fn is_egg(id: Id) -> bool {
+    matches!(id, EGG | AO_TAMAGO | CHA_TAMAGO)
+}
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -683,7 +692,7 @@ pub fn bajo_defense(tier: u8) -> (f64, f64, f64) {
 /// Ce qui se lance au clic droit : fioles eclatantes et de brume, boules de neige, oeufs, perles d'esprit,
 /// fioles d'experience.
 pub fn throwable(id: Id) -> bool {
-    matches!(id, SPLASH_POTION | LINGERING_POTION | SNOWBALL | EGG | PEARL | XP_BOTTLE | KAZEDAMA)
+    matches!(id, SPLASH_POTION | LINGERING_POTION | SNOWBALL | EGG | AO_TAMAGO | CHA_TAMAGO | PEARL | XP_BOTTLE | KAZEDAMA)
 }
 
 /// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
@@ -974,7 +983,7 @@ pub fn max_stack(id: Id) -> u8 {
         return n;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
-    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK | crate::yoroikake::YOROI_KAKE) || crate::zabuton::is(id) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
+    if matches!(id, KUNAI | EGG | AO_TAMAGO | CHA_TAMAGO | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK | crate::yoroikake::YOROI_KAKE) || crate::zabuton::is(id) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
     } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | crate::kori::KONAYUKI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::kinchaku::is(id) || crate::chikuonki::disc(id).is_some() || id == crate::haniwa::HANIWA as Id || id == crate::kagami::KAGAMI as Id {
@@ -1268,6 +1277,9 @@ pub fn icon(id: Id) -> u16 {
         } else if (RAW_MUTTON..=CHARCOAL).contains(&id) {
             // G8 : le mouton cru, le mouton grille, le charbon de bois.
             t::G8_TILES + 3 + (id - RAW_MUTTON)
+        } else if (AO_TAMAGO..=CHA_TAMAGO).contains(&id) {
+            // G9 : l'oeuf bleu et l'oeuf brun.
+            t::G9_ICONS + (id - AO_TAMAGO)
         } else if id >= AYASHI_JIRU {
             // G7 : la soupe suspecte, la nafuda et les bourses, sur la rangee 10 de la troisieme page.
             t::G7_ICONS + (id - AYASHI_JIRU)
@@ -2255,6 +2267,8 @@ pub fn name(id: Id) -> String {
         RAW_MUTTON => "Mouton cru",
         COOKED_MUTTON => "Mouton grillé",
         CHARCOAL => "Charbon de bois sumi",
+        AO_TAMAGO => "Œuf bleu",
+        CHA_TAMAGO => "Œuf brun",
         LEATHER => "Cuir",
         FEATHER => "Plume",
         EGG => "Oeuf",

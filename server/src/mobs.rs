@@ -69,6 +69,9 @@ pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
 pub(crate) mod konayuki;
+pub(crate) mod climat;
+#[cfg(test)]
+mod creatures9;
 
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
@@ -402,6 +405,8 @@ enum Act {
     School(u32, u32),
     /// Le fugu gonfle pique un joueur : (joueur, degats, ticks de poison).
     Puff(u32, f64, i32),
+    /// G9 : la piqure du fugu gonfle sur une creature : (victime, degats, ticks de poison, fugu).
+    PuffMob(u32, f64, i32, u32),
     /// Le vehicule fait descendre ses passagers.
     Eject(u32),
     /// Les passagers de la barque encaissent une chute : (barque, degats).
@@ -557,6 +562,8 @@ pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
         m.kuraoni.struck = true;
     }
     m.shaken |= d > 0.0;
+    // Le Ryujin ne prend que le quart hors de la tete (voir `ryujin::share`).
+    let d = ryujin::share(m, d);
     // La resistance retient 20 % par niveau.
     let d = d * m.fx.resistance_keep();
     let d = senzanko::shell(m, d);
@@ -757,6 +764,8 @@ impl Server {
                     .or_else(|| panda::shown_state(m, self.panda_scared(m)))
                     .or_else(|| higuma::shown_state(m))
                     .or_else(|| gama::shown_state(m))
+                    .or_else(|| climat::shown_state(m))
+                    .or_else(|| kumo::shown_state(m))
                     .or_else(|| komori::shown_state(m))
                     .or_else(|| koke::shown_state(m))
                     .or_else(|| baku::shown_state(m))
@@ -818,6 +827,10 @@ impl Server {
         }
         // Le nettaigyo nait d'une robe commune ou tiree au hasard (son banc la lui donne ensuite).
         let fish_robe = if kind == mk::NETTAIGYO { shared::nettaigyo::spawn_robe(|n| self.rng.range(0, n as i32) as u32) } else { 0 };
+        // G9 : le cerf, le sanglier et la grue naissent du climat de leur pays (voir `climat`).
+        if climat::farm(kind) {
+            variant = self.farm_climate(pos);
+        }
         // L'usagi nait de la robe de son pays (son groupe la lui donne ensuite).
         if kind == mk::USAGI {
             variant = usagi::birth_robe(self, pos);
@@ -1426,6 +1439,8 @@ impl Server {
         let buyers: HashMap<u32, Vec3> = self.clients.values().filter_map(|c| self.trade_partner(c).map(|m| (m, Vec3::from(c.pos)))).collect();
         let peddlers: HashMap<u32, i64> = self.mobs.iter().filter(|m| m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| (m.id, m.peddle.left)).collect();
         // La cible de chaque onmyoji, que prennent ses shikigami.
+        // G9 : les assaillants blesses d'un raid, que soignent les yamauba (voir `yamauba`).
+        let hurt_raiders: Vec<(u32, Vec3, f64)> = self.mobs.iter().filter(|m| m.raid.is_some() && m.kind != mk::YAMAUBA && m.hp > 0.0 && m.hp < m.max_hp()).map(|m| (m.id, m.pos, m.hp)).collect();
         let ill_foes: HashMap<u32, compagnons::Foe> = self.mobs.iter().filter(|m| mk::raider(m.kind) && m.hp > 0.0).filter_map(|m| m.nob.foe.map(|f| (m.id, f))).collect();
         // Ce que vise Orochi : ce qui vit et n'est pas un mort-vivant (WitherBoss.LIVING_ENTITY_SELECTOR).
         let quarry: Vec<(u32, Vec3, f64)> = if self.mobs.iter().any(|m| m.kind == mk::OROCHI) {
@@ -1448,6 +1463,10 @@ impl Server {
             // La patine du karakuri passe avec le temps du monde, meme loin des joueurs.
             if m.kind == mk::KARAKURI {
                 self.karakuri_weather(m);
+            }
+            // G9 : le tsukimono ne naturellement prend le type du pays ou il se trouve (le villageois, voir `village`).
+            if m.kind == mk::TSUKIMONO && !m.folk.typed() {
+                m.folk.set_vtype(shared::trade::villager_type(self.pays_here(m.pos)));
             }
             // Hors des chunks charges, tout est fige, sauf le Wyrm qui vole au-dessus du vide.
             if m.kind != mk::WYRM && !self.world.chunks.contains_key(&(c[0] >> 4, c[2] >> 4)) {
@@ -1616,7 +1635,7 @@ impl Server {
             } else if m.kind == mk::KESARAN {
                 self.kesaran_step(m, &scene);
             } else if mk::is_fish(m.kind) {
-                self.fish_step(m, &players, &shoal, &bodies, &mut acts);
+                self.fish_step(m, &players, &shoal, &bodies, &scene, &mut acts);
                 self.aquatic_growth(m, &mut acts);
             } else if m.kind == mk::IRUKA {
                 self.iruka_step(m, &players, &mut acts);
@@ -1649,6 +1668,9 @@ impl Server {
             // Le tsukimono qu'on exorcise (voir `tsukimono`).
             self.tsuki_step(m, &mut acts);
             // Le yamauba boit, plus lente en buvant, plus vive sous la rapidite (voir `yamauba`).
+            if m.kind == mk::YAMAUBA {
+                self.yama_heal(m, &hurt_raiders, &mut acts);
+            }
             let speed = if m.kind == mk::YAMAUBA {
                 let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
                 speed * self.yama_step(m, prey)
@@ -2429,7 +2451,8 @@ impl Server {
                     m.egg -= DT;
                     if m.egg <= 0.0 {
                         m.egg = 300.0 + self.rng.d() * 300.0;
-                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.3, Stack::new(items::EGG, 1)));
+                        // G9 : l'oeuf de son climat (ChickenVariant : blanc, brun, bleu).
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.3, Stack::new(climat::egg_of(m.pet.variant), 1)));
                     }
                 }
             }
@@ -2441,7 +2464,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or_else(|| orochi::state_change(m)).or_else(|| kuraoni::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| climat::state_change(m)).or_else(|| kumo::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or_else(|| orochi::state_change(m)).or_else(|| kuraoni::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
@@ -2978,6 +3001,21 @@ impl Server {
                         self.give_effect(id, shared::effects::Effect::new(shared::effects::POISON, 0, ticks));
                     }
                 }
+                // G9 : la piqure du fugu sur une creature (Pufferfish.touch) : ses degats, et le poison s'ils portent.
+                Act::PuffMob(victim, dmg, ticks, fugu) => {
+                    let Some(m) = self.mobs.iter_mut().find(|m| m.id == victim && m.hp > 0.0 && m.hurt_cd <= 0.0) else { continue };
+                    let d = taken(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+                    m.hp -= d;
+                    m.hurt_cd = 0.5;
+                    if !mk::hostile(m.kind) {
+                        m.panic = 4.0;
+                    }
+                    let _ = fugu;
+                    self.broadcast(ServerMsg::MobHurt { id: victim }, None);
+                    if d > 0.0 {
+                        self.mob_take_effect(victim, shared::effects::Effect::new(shared::effects::POISON, 0, ticks));
+                    }
+                }
                 // La piqure : 2 points, et le poison 10 s en normal, 18 s en difficile.
                 Act::Sting(id, mob) => {
                     self.blame = Some(crate::sommeil::mob_label(mk::BEE));
@@ -3011,6 +3049,8 @@ impl Server {
         // Fioles qui eclatent (ou, quoi, ce qu'elles ont touche de plein fouet) ; ya enduites qui touchent.
         let mut shattered: Vec<(Vec3, Stack, Option<(bool, u32)>)> = Vec::new();
         let mut tipped: Vec<(u16, Option<u32>, Option<u32>)> = Vec::new();
+        // Les gaki blesses par une creature, et qui les a blesses.
+        let mut gaki_calls: Vec<(u32, u32)> = Vec::new();
         // Yurei qui esquivent un tir : (yurei, tireur).
         let mut blinks: Vec<(u32, Option<u32>)> = Vec::new();
         // Kodama touches par le tir d'un joueur.
@@ -3025,7 +3065,7 @@ impl Server {
         // Les yoroi-kake qu'une fleche ou un yari brise (voir `yoroikake`).
         let mut stands: Vec<u32> = Vec::new();
         // Lancers qui retombent (boule de neige, oeuf, perle, fiole d'experience) : (genre, point, lanceur).
-        let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
+        let mut landed: Vec<(u8, Vec3, Option<u32>, Option<u16>)> = Vec::new();
         let mut gone = Vec::new();
         // Blocs touches par une fleche : (case, point d'impact).
         let mut struck: Vec<([i32; 3], Vec3, Option<u32>, bool)> = Vec::new();
@@ -3159,7 +3199,7 @@ impl Server {
                         fires.push(cell(before));
                     }
                     if (6..=9).contains(&p.kind) {
-                        landed.push((p.kind, before, p.owner));
+                        landed.push((p.kind, before, p.owner, p.stack.map(|st| st.id)));
                     }
                     // La rafale eclate contre le bloc ; la boule de l'okubi y explose.
                     if matches!(p.kind, kamaitachi::KAZEDAMA | kamaitachi::GUST) {
@@ -3229,7 +3269,7 @@ impl Server {
                         }
                         // Un lancer touche sans blesser (il repousse un peu) et retombe la.
                         if (6..=9).contains(&p.kind) {
-                            landed.push((p.kind, p.pos, p.owner));
+                            landed.push((p.kind, p.pos, p.owner, p.stack.map(|st| st.id)));
                             if p.kind != 9 {
                                 hits.push((*id, 0.0, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0, p.owner.is_none(), p.kind, p.owner));
                             }
@@ -3319,14 +3359,18 @@ impl Server {
                             }
                             // Un lancer touche sans blesser (sauf la boule de neige, 3 points au wanyudo, esprit de feu).
                             if (6..=9).contains(&p.kind) {
-                                landed.push((p.kind, p.pos, p.owner));
+                                landed.push((p.kind, p.pos, p.owner, p.stack.map(|st| st.id)));
                                 if p.kind == 6 && m.kind == mk::BRAISIER {
                                     m.hp -= 3.0;
                                     hurt.push(m.id);
                                 }
-                                // L'oni bombarde par un yuki-daruma s'en prend a lui (HurtByTargetGoal).
-                                if let Some(by) = p.by.filter(|_| p.kind == 6 && mk::oni_kind(m.kind) && m.target.is_none()) {
+                                // Le monstre bombarde par un yuki-daruma s'en prend a lui (HurtByTargetGoal) ; le gaki
+                                // appelle ses freres.
+                                if let Some(by) = p.by.filter(|_| p.kind == 6 && tsukimono::hunter(m.kind) && m.target.is_none()) {
                                     m.hunt = Some(by);
+                                    if m.kind == mk::GAKI {
+                                        gaki_calls.push((m.id, by));
+                                    }
                                 }
                                 // Le nobushi aussi.
                                 if let Some(by) = p.by.filter(|_| p.kind == 6 && mk::raider(m.kind) && m.nob.foe.is_none()) {
@@ -3391,9 +3435,14 @@ impl Server {
                             let raw = if p.kind == okubi::FIREBALL && m.kind == mk::OKUBI && p.owner.is_some() { okubi::RETURNED } else { impact(p, &mut crits) };
                             // Le yari lance porte son Empalement.
                             let raw = raw + if p.kind == 2 { crate::bonus_vs(p.ench, m.kind) } else { 0.0 };
+                            ryujin::aim_head(m, p.pos - p.vel * DT, p.vel);
                             let d = taken(m, items::mitigate(raw, armor, tough));
                             m.hp -= d;
                             m.hurt_cd = 0.35;
+                            // G9 : le gaki que blesse le tir d'une creature s'en prend a elle (voir `gaki`).
+                            if let Some(by) = p.by.filter(|_| m.kind == mk::GAKI && p.owner.is_none()) {
+                                gaki_calls.push((m.id, by));
+                            }
                             // Le coup qui tue decide de la rekōdo (voir `chikuonki`).
                             if m.hp <= 0.0 && m.kind == mk::BOMBYX && p.kind == 0 && p.by.is_some_and(|b| archers.contains(&b)) {
                                 m.record = 1;
@@ -3638,14 +3687,17 @@ impl Server {
         for (pos, st) in left {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
         }
-        for (kind, at, owner) in landed {
+        for (g, by) in gaki_calls {
+            self.gaki_mob_struck(g, by);
+        }
+        for (kind, at, owner, item) in landed {
             self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Shot));
             match kind {
-                // L'oeuf : un petit une fois sur huit, quatre une fois sur 32 de ces fois-la.
+                // L'oeuf : un petit une fois sur huit, quatre une fois sur 32 de ces fois-la, du climat de l'oeuf.
                 7 if self.rng.range(0, 8) == 0 => {
                     let n = if self.rng.range(0, 32) == 0 { 4 } else { 1 };
                     for _ in 0..n {
-                        self.spawn_mob(mk::CHICKEN, at, -mk::BABY_TIME, mk::max_hp(mk::CHICKEN));
+                        self.hatch(at, item.unwrap_or(items::EGG));
                     }
                 }
                 // La perle : son lanceur y est transporte, et le choc lui coute 5 points.
@@ -4136,6 +4188,7 @@ impl Server {
         }
         // L'armure de la creature (l'oni en a 2, l'uma celle de son bajo), comme celle des joueurs.
         let (armor, tough) = montures::defense(&self.world, m);
+        ryujin::aim_head(m, eye, Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()));
         let d = taken(m, items::mitigate(dmg, armor, tough));
         m.hp -= d;
         c.kiroku.add(shared::kiroku::DAMAGE_DEALT, (d.max(0.0) * 10.0).round() as u64);
@@ -4508,6 +4561,13 @@ impl Server {
                     m.hp = m.max_hp();
                 }
             }
+            // G9 : le petit cerf, sanglier ou grue prend le climat de l'un de ses parents.
+            if climat::farm(kind) {
+                let robe = if self.rng.chance(0.5) { self.mobs[i].pet.variant } else { self.mobs[j].pet.variant };
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    m.pet.variant = robe;
+                }
+            }
             // Le petit usagi prend la robe de l'un de ses parents, une fois sur vingt celle de son pays.
             if kind == mk::USAGI && self.rng.range(0, 20) != 0 {
                 let robe = if self.rng.chance(0.5) { self.mobs[i].pet.variant } else { self.mobs[j].pet.variant };
@@ -4660,6 +4720,8 @@ mod elevage_tests {
         assert_eq!(srv.mobs.len(), 3, "les deux se sont trouves");
         // Le petit suit un parent.
         let baby = srv.mobs.iter().find(|m| m.age < 0.0).unwrap().id;
+        // (Un parent ramene au centre : le petit ne cherche les siens qu'a 8 blocs.)
+        srv.mobs.iter_mut().find(|m| m.age >= 0.0).unwrap().pos = c;
         srv.mobs.iter_mut().find(|m| m.id == baby).unwrap().pos = c + Vec3::new(0.0, 0.0, 7.0);
         let start = srv.mobs.iter().filter(|m| m.age >= 0.0).map(|m| m.pos.distance(c + Vec3::Z * 7.0)).fold(f64::MAX, f64::min);
         for _ in 0..60 {

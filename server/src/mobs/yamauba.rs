@@ -30,7 +30,12 @@ pub(crate) struct Yama {
     /// Depuis combien de ticks elle voit sa cible, et le compte avant son prochain jet.
     see: i32,
     throw: Option<i32>,
+    /// G9 : les ticks avant de pouvoir soigner un autre assaillant (NearestHealableRaiderTargetGoal : 200).
+    heal_cd: i32,
 }
+
+/// La portee de ses soins : sa portee de suivi (16 blocs).
+const HEAL_RANGE: f64 = 16.0;
 
 /// La fiole qu'elle jette, selon sa cible (distance a plat, PV, effets deja portes).
 pub(crate) fn pick_throw(dist: f64, hp: f64, slowed: bool, poisoned: bool, weak: bool, rng: &mut Rng) -> pot::Potion {
@@ -68,6 +73,32 @@ pub(crate) fn loot(looting: i32, rng: &mut Rng) -> Vec<Stack> {
 }
 
 impl Server {
+    /// G9 : pendant un raid, sans joueur a viser, elle soigne l'assaillant blesse le plus proche qu'elle voit
+    /// (NearestHealableRaiderTargetGoal, puis Witch.performRangedAttack : soin s'il n'a plus que 4 PV, sinon
+    /// regeneration), puis attend 200 ticks.
+    pub(super) fn yama_heal(&mut self, m: &mut Mob, hurt: &[(u32, Vec3, f64)], acts: &mut Vec<Act>) {
+        m.yama.heal_cd = (m.yama.heal_cd - 1).max(0);
+        if m.raid.is_none() || m.target.is_some() || m.yama.heal_cd > 0 || m.yama.drink.is_some() {
+            return;
+        }
+        let eye = m.pos + Vec3::Y * (m.dims().1 - 0.1);
+        let Some(&(_, at, hp)) = hurt
+            .iter()
+            .filter(|(id, p, _)| *id != m.id && p.distance(m.pos) <= HEAL_RANGE && shared::path::sees(&self.world, eye, *p + Vec3::Y))
+            .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+        else {
+            return;
+        };
+        m.yama.heal_cd = 200;
+        let potion = if hp <= 4.0 { pot::HEALING } else { pot::REGENERATION };
+        let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length();
+        let mut aim = Vec3::new(at.x - m.pos.x, at.y + 1.62 - 1.1 - m.pos.y, at.z - m.pos.z);
+        aim.y += flat * 0.2;
+        m.yaw = aim.x.atan2(aim.z);
+        acts.push(Act::Brew(eye, aim.normalize_or_zero() * 15.0, potion, m.id));
+        self.sound(cell(m.pos), shared::proto::sound::YAMAUBA, 1);
+    }
+
     /// Witch.aiStep : elle choisit une fiole a boire, ou finit celle qu'elle boit. Renvoie le facteur de sa vitesse.
     pub(super) fn yama_step(&mut self, m: &mut Mob, target: Option<Vec3>) -> f64 {
         let y = &mut m.yama;

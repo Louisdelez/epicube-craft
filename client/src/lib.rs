@@ -477,6 +477,26 @@ fn shows_items(b: B) -> bool {
     shared::woods::is_shelf(b) || shared::tokonoma::is(b) || b == shared::kakejiku::KAKEJIKU || b == blocks::BONSHO || b == shared::haniwa::HANIWA
 }
 
+/// La face ou s'accroche la sazae-oni (bit 7 et bits 13 a 14 de son etat : 0 au sol, 1 au plafond, puis nord, sud,
+/// ouest, est).
+fn sazae_face(state: f32) -> u8 {
+    let s = state.max(0.0) as i16;
+    (((s >> 7) & 1) | (((s >> 13) & 3) << 1)) as u8
+}
+
+/// Le quart de tour qui porte le bas de la sazae-oni vers sa face d'accroche.
+fn sazae_turn(face: u8) -> Quat {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    match face {
+        1 => Quat::from_rotation_x(PI),
+        2 => Quat::from_rotation_x(FRAC_PI_2),
+        3 => Quat::from_rotation_x(-FRAC_PI_2),
+        4 => Quat::from_rotation_z(-FRAC_PI_2),
+        5 => Quat::from_rotation_z(FRAC_PI_2),
+        _ => Quat::IDENTITY,
+    }
+}
+
 fn yaw_basis(yaw: f32) -> [Vec3; 3] {
     [Vec3::new(yaw.cos(), 0.0, -yaw.sin()), Vec3::Y, Vec3::new(yaw.sin(), 0.0, yaw.cos())]
 }
@@ -3697,7 +3717,13 @@ impl App {
                 let (hw, h) = (hw as f32, h as f32);
                 let k = if m.baby { 0.55 } else { 1.0 } * if mk::nuppe_kind(m.kind) { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 };
                 let (min, max) = (m.shown - Vec3::new(hw, 0.0, hw) * k, m.shown + Vec3::new(hw, h, hw) * k);
-                ray_box(eye, dir, min, max).filter(|t| *t < block_t.min(4.0 + weapon.reach as f32)).map(|t| (t, *id))
+                // La tete du Ryujin, a 3,5 blocs devant son corps, se vise a part (elle prend les coups pleins).
+                let head = (m.kind == mk::WYRM).then(|| {
+                    let c = m.shown + Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos()) * 3.5 + Vec3::Y;
+                    ray_box(eye, dir, c - Vec3::splat(1.0), c + Vec3::splat(1.0))
+                }).flatten();
+                let body = ray_box(eye, dir, min, max);
+                head.into_iter().chain(body).min_by(f32::total_cmp).filter(|t| *t < block_t.min(4.0 + weapon.reach as f32)).map(|t| (t, *id))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         self.aimed_mob = mob.map(|(_, id)| id);
@@ -5005,7 +5031,7 @@ impl App {
             m.hurt = (m.hurt - dt).max(0.0);
             m.glow = (m.glow - dt).max(0.0);
             if m.kind == mk::SAZAE_ONI {
-                let goal = ((m.state.max(0.0) as i16) & 0xFF) as f32 / 100.0;
+                let goal = ((m.state.max(0.0) as i16) & 0x7F) as f32 / 100.0;
                 m.peek = if m.peek < goal { (m.peek + dt).min(goal) } else { (m.peek - dt).max(goal) };
             }
             // La meche du chariot a poudre se consume entre deux nouvelles du serveur (20 ticks par seconde).
@@ -5636,6 +5662,10 @@ impl App {
             if m.kind == mk::GYOSHONIN && m.state > 0.0 && (m.state as i16) & 1 != 0 {
                 continue;
             }
+            // G9 : l'araignee nee invisible non plus (son etat).
+            if mk::spider_kind(m.kind) && m.state > 0.0 && (m.state as i16) & 1 != 0 {
+                continue;
+            }
             let first = ents.len();
             // Le Braisier brille de lui-meme.
             let mut l = if m.kind == mk::BRAISIER { [0, 255, 0, 0] } else { self.light_at(m.shown + Vec3::Y * 0.5) };
@@ -5722,6 +5752,18 @@ impl App {
                 if s & (mk::pet::SITTING | mk::pet::LYING) != 0 {
                     walk = 0.0;
                     origin -= Vec3::Y * k * if s & mk::pet::LYING != 0 { 0.24 } else { 0.12 };
+                }
+            }
+            // G9 : le cerf, le sanglier et la grue prennent la teinte de leur climat (tempere, chaud, froid).
+            let climate = match m.kind {
+                mk::COW | mk::CHICKEN => Some((m.state.max(0.0) as i16 & 3) as u8),
+                mk::PIG => Some(mk::steed::robe(m.state.max(0.0) as i16)),
+                _ => None,
+            };
+            if let Some(c) = climate.filter(|c| *c > 0 && own.is_none()) {
+                let tint = models::climate_tint(m.kind, c);
+                for i in 0..3 {
+                    col[i] = (col[i] as u32 * tint[i] as u32 / 255) as u8;
                 }
             }
             // Le tsukimono qu'on exorcise tremble (son etat).
@@ -5967,8 +6009,9 @@ impl App {
                 } else if shorn {
                     model.parts.len().saturating_sub(models::DORO_MUSHROOM_PARTS)
                 } else if m.kind == mk::SAZAE_ONI && own.is_none() {
-                    // La sazae-oni : sa tete seule ; sa coquille suit, a sa teinte et a son ouverture.
-                    models::sazae_head_parts().min(model.parts.len())
+                    // La sazae-oni : sa tete seule ; sa coquille suit, a sa teinte et a son ouverture. Accrochee a un
+                    // mur ou au plafond, sa tete reste dans la coquille.
+                    if sazae_face(m.state) == 0 { models::sazae_head_parts().min(model.parts.len()) } else { 0 }
                 } else {
                     model.parts.len()
                 };
@@ -5983,10 +6026,13 @@ impl App {
                 let p = m.peek;
                 let lift = 0.5 - 0.5 * (p * pi).cos() + if p > 0.5 { (self.clock * 2.0).sin() * 0.7 / 16.0 } else { 0.0 };
                 let twist = if p > 0.3 { (-1.0 + (p * pi).cos()).powi(4) * pi * 0.125 } else { 0.0 };
+                // Accrochee a un mur ou au plafond, toute la coquille tourne autour du centre de sa case.
+                let turn = sazae_turn(sazae_face(m.state));
+                let pivot = origin + Vec3::Y * 0.5 * k;
                 for (c, h, shade, lid) in models::sazae_shell() {
-                    let basis = yaw_basis(if lid { twist } else { 0.0 });
+                    let basis = yaw_basis(if lid { twist } else { 0.0 }).map(|a| turn * a);
                     let c = Vec3::from(c) + if lid { Vec3::Y * lift } else { Vec3::ZERO };
-                    let at = origin + (basis[0] * c.x + basis[1] * c.y + basis[2] * c.z) * k;
+                    let at = pivot + turn * (yaw_basis(if lid { twist } else { 0.0 }).iter().zip([c.x, c.y, c.z]).map(|(a, x)| *a * x).sum::<Vec3>() - Vec3::Y * 0.5) * k;
                     let ch = |i: usize| ((tint[i] as f32 * shade).min(255.0) * col[i] as f32 / 255.0) as u8;
                     push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [ch(0), ch(1), ch(2), 255], Tex::Flat, l);
                 }

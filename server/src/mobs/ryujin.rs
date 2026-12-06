@@ -73,6 +73,39 @@ pub(crate) struct Ryu {
     pub(crate) bite: i32,
     /// Un cristal reiseki que rien ne brise, le temps du rappel (SpikeFeature, `crystalInvulnerable`).
     pub(crate) shield: bool,
+    /// Le coup qui vient touche sa tete (sinon le corps n'en prend que le quart, plus un).
+    pub(crate) head_hit: bool,
+}
+
+/// Sa tete, a 3,5 blocs devant lui (la partie `head` de l'EnderDragon).
+pub(crate) fn head_of(m: &Mob) -> Vec3 {
+    m.pos + Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos()) * 3.5 + Vec3::Y
+}
+
+/// Le coup parti de `from` dans la direction `dir` touche-t-il la tete du Ryujin (sa boite de deux blocs) ?
+/// On le note pour `share`.
+pub(crate) fn aim_head(m: &mut Mob, from: Vec3, dir: Vec3) {
+    if m.kind != mk::WYRM {
+        return;
+    }
+    let h = head_of(m);
+    let dir = dir.normalize_or_zero();
+    let t = (h - from).dot(dir).max(0.0);
+    m.ryu.head_hit = (from + dir * t).distance(h) <= 1.2;
+}
+
+/// La part que prend le Ryujin : pleine a la tete, le quart plus un point (au plus le coup) ailleurs
+/// (EnderDragon.hurt : `damage / 4 + min(damage, 1)` hors de la tete).
+pub(crate) fn share(m: &mut Mob, d: f64) -> f64 {
+    if m.kind != mk::WYRM {
+        return d;
+    }
+    let head = std::mem::take(&mut m.ryu.head_hit);
+    if head || d <= 0.0 {
+        d
+    } else {
+        d / 4.0 + d.min(1.0)
+    }
 }
 
 /// Est-il pose sur l'autel ?

@@ -172,6 +172,20 @@ impl Server {
             for m in self.mobs.iter_mut().filter(|m| mobs.iter().any(|(i, _)| *i == m.id)) {
                 m.fire = 0;
             }
+            // G9 : elle blesse d'un point ceux que l'eau blesse (ThrownSplashPotion.onHitAsWater, isSensitiveToWater) :
+            // le yurei (qui s'eclipse), le wanyudo, le yogan-gani, le yuki-daruma.
+            for (id, _) in &mobs {
+                let Some(i) = self.mobs.iter().position(|m| m.id == *id && matches!(m.kind, shared::mobs::SHADE | shared::mobs::BRAISIER | shared::mobs::YOGAN_GANI | shared::mobs::YUKI_DARUMA)) else { continue };
+                let mut m = self.mobs.remove(i);
+                let d = crate::mobs::taken(&mut m, 1.0);
+                m.hp -= d;
+                m.hurt_cd = 0.5;
+                if m.kind == shared::mobs::SHADE && m.hp > 0.0 {
+                    self.shade_blink(&mut m);
+                }
+                self.mobs.insert(i, m);
+                self.broadcast(ServerMsg::MobHurt { id: *id }, None);
+            }
             let c = [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32];
             for d in [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]] {
                 let q = [c[0] + d[0], c[1] + d[1], c[2] + d[2]];

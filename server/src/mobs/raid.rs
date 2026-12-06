@@ -132,6 +132,11 @@ impl Raid {
     pub(crate) fn over(&self) -> bool {
         matches!(self.status, Status::Victory | Status::Loss)
     }
+
+    /// Entre deux vagues (Raid.isBetweenWaves) : en cours, plus personne de vivant, une vague encore a venir.
+    pub(crate) fn between_waves(&self) -> bool {
+        self.status == Status::Ongoing && self.members.is_empty() && self.more_waves()
+    }
 }
 
 /// Les raids d'un monde, et ce qu'il en faut savoir.

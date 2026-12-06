@@ -14,7 +14,7 @@
 use super::*;
 
 /// Sa colere : 20 a 39 secondes (TimeUtil.rangeOfSeconds(20, 39)).
-const ANGER: (i32, i32) = (400, 780);
+pub(crate) const ANGER: (i32, i32) = (400, 780);
 /// Entre deux rappels de la bande : 4 a 6 secondes.
 const ALERT: (i32, i32) = (80, 120);
 
@@ -119,6 +119,22 @@ impl Server {
         (m.target, m.unseen, m.path_cd) = (Some(player), 0, 0);
         let (at, range) = (m.pos, m.follow_range());
         self.gaki_alert(mob, at, range, player);
+    }
+
+    /// G9 : une creature blesse un gaki : lui et ses freres sans cible a portee s'en prennent a elle (ZombifiedPiglin :
+    /// HurtByTargetGoal et alertOthers, pour toute creature, pas seulement les joueurs).
+    pub(crate) fn gaki_mob_struck(&mut self, mob: u32, by: u32) {
+        let Some((at, range)) = self.mobs.iter().find(|m| m.id == mob && m.kind == mk::GAKI && m.hp > 0.0).map(|m| (m.pos, m.follow_range())) else { return };
+        if !self.mobs.iter().any(|m| m.id == by && m.hp > 0.0) {
+            return;
+        }
+        let anger = self.rng.range(ANGER.0, ANGER.1 + 1);
+        for o in self.mobs.iter_mut().filter(|o| o.kind == mk::GAKI && o.hp > 0.0 && (o.id == mob || (o.target.is_none() && o.hunt.is_none()))) {
+            if (o.pos.x - at.x).abs() <= range && (o.pos.z - at.z).abs() <= range && (o.pos.y - at.y).abs() <= 10.0 {
+                (o.hunt, o.path_cd) = (Some(by), 0);
+                o.gaki.anger = o.gaki.anger.max(anger);
+            }
+        }
     }
 
     /// Un nouveau gaki : son tachi d'or (ZombifiedPiglin.populateDefaultEquipmentSlots).

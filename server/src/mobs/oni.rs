@@ -217,6 +217,10 @@ impl Server {
         if kind == mk::TSUKIMONO {
             self.tsuki_finalize(id);
         }
+        // G9 : l'araignee nee en difficile sous un effet (voir `kumo`).
+        if mk::spider_kind(kind) {
+            self.spider_effect(id);
+        }
         // La tsuchigumo : son jockey (voir `kumo`).
         if kind == mk::SPIDER {
             return self.spider_finalize(id);

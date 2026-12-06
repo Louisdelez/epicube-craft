@@ -7,7 +7,47 @@
 //!   Butin).
 use super::*;
 
+/// G9 : l'effet sans fin d'une araignee nee en difficile (Spider.SpiderEffectsGroupData.setRandomEffect : sur cinq
+/// tirages, deux de vitesse, un de force, un de regeneration, un d'invisibilite).
+pub(crate) fn birth_effect(roll: i32) -> shared::effects::Kind {
+    use shared::effects as fx;
+    match roll {
+        0 | 1 => fx::SPEED,
+        2 => fx::STRENGTH,
+        3 => fx::REGENERATION,
+        _ => fx::INVISIBILITY,
+    }
+}
+
+/// Ce que les joueurs en voient : nee invisible.
+pub(super) fn shown_state(m: &Mob) -> Option<i16> {
+    mk::spider_kind(m.kind).then(|| m.fx.has(shared::effects::INVISIBILITY) as i16)
+}
+
+pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
+    let s = shown_state(m)?;
+    (s != m.gama.shown).then(|| {
+        m.gama.shown = s;
+        s
+    })
+}
+
 impl Server {
+    /// G9 : en difficile, une araignee sur dix (fois le multiplicateur de la contree) nait sous un effet sans fin.
+    pub(crate) fn spider_effect(&mut self, id: u32) {
+        if self.rules.difficulty != shared::rules::HARD {
+            return;
+        }
+        let special = self.special_multiplier();
+        if self.rng.d() >= 0.1 * special {
+            return;
+        }
+        let kind = birth_effect(self.rng.range(0, 5));
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && mk::spider_kind(m.kind)) {
+            m.fx.add(shared::effects::Effect::new(kind, 0, -1));
+        }
+    }
+
     /// La naissance d'une tsuchigumo : une sur cent porte un samourai squelette.
     pub(crate) fn spider_finalize(&mut self, id: u32) {
         let Some(at) = self.mobs.iter().find(|m| m.id == id && m.kind == mk::SPIDER && m.seat.is_none() && m.ride.seats.is_empty()).map(|m| m.pos) else { return };

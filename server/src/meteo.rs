@@ -217,8 +217,14 @@ impl Server {
         } else {
             self.mobs.iter().filter(|m| near(m.pos) && m.kind == shared::mobs::PIG && m.hp > 0.0).map(|m| m.id).collect()
         };
+        let mut bowls = Vec::new();
         for m in self.mobs.iter_mut().filter(|m| near(m.pos) && !pigs.contains(&m.id)) {
             m.hp -= 5.0;
+            // G9 : l'umigame frappe meurt sur le coup et laisse un bol (Turtle.thunderHit, sa table de butin).
+            if m.kind == shared::mobs::UMIGAME && m.hp > -5.0 {
+                m.hp = 0.0;
+                bowls.push(m.pos);
+            }
             // Le karakuri frappe perd une patine ; le koke-shika change de couleur.
             crate::mobs::karakuri::struck(m);
             // La lanterne hantee se charge.
@@ -228,6 +234,11 @@ impl Server {
             }
         }
         self.pigs_struck(&pigs);
+        if self.game.on(shared::gamerules::MOB_DROPS) {
+            for at in bowls {
+                self.spawn_drop(at + Vec3::Y * 0.3, Vec3::Y * 2.0, Stack::new(items::BOWL, 1), 0.4);
+            }
+        }
         for at in turned {
             self.sound([at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32], shared::proto::sound::KOKE, crate::mobs::koke::S_CONVERT);
         }

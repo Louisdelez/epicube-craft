@@ -1196,6 +1196,8 @@ pub mod t {
     /// G8 : le bout du basalte, la face et le dos du coeur de l'himawari, puis les icones du mouton cru et cuit et du
     /// charbon de bois (rangee 11, colonnes 37 a 42).
     pub const G8_TILES: u16 = PAGE3 + 373;
+    /// G9 : l'oeuf bleu et l'oeuf brun.
+    pub const G9_ICONS: u16 = PAGE3 + 379;
     /// Les blocs des âmes : la lanterne d'onibi, le tsuri-dōrō d'onibi, l'obsidienne en larmes (rangee 9, colonnes
     /// 9 a 11) ; l'irori d'onibi allume, le flanc du tōrō de rappel, son dessus a chaque charge et son dessous
     /// (rangee 9, colonnes 16 a 23).

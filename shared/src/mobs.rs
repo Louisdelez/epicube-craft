@@ -818,7 +818,21 @@ pub fn usagi_robe(snowy: bool, desert: bool, roll: u32) -> u8 {
 
 /// Les robes : celle de l'okami depend de son biome (gris des cedres, roux des cerisiers et des erables,
 /// blanc des neiges) ; le neko en a onze.
-pub const OKAMI_VARIANTS: u8 = 3;
+pub const OKAMI_VARIANTS: u8 = 9;
+
+/// G9 : les neuf robes de l'okami (WolfVariant), chacune de son pays (voir `server::mobs::climat`) ; les trois
+/// premieres gardent leur numero d'avant.
+pub mod okami_robe {
+    pub const PALE: u8 = 0;
+    pub const WOODS: u8 = 1;
+    pub const SNOWY: u8 = 2;
+    pub const ASHEN: u8 = 3;
+    pub const BLACK: u8 = 4;
+    pub const CHESTNUT: u8 = 5;
+    pub const RUSTY: u8 = 6;
+    pub const SPOTTED: u8 = 7;
+    pub const STRIPED: u8 = 8;
+}
 pub const NEKO_VARIANTS: u8 = 11;
 
 /// L'etat visible d'un compagnon (`MobState`) : assis, apprivoise, en colere, couche ; puis la couleur du collier

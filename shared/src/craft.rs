@@ -31,12 +31,15 @@ pub const ANY_WOOD_SLAB: Id = 60002;
 pub const ANY_STONE: Id = 60003;
 /// G8 : le charbon et le charbon de bois (`#coals`).
 pub const ANY_COAL: Id = 60004;
+/// G9 : les trois oeufs de grue (`#eggs`).
+pub const ANY_EGG: Id = 60005;
 /// Le tronc d'une essence sous l'une de ses quatre formes, ecorce ou non, tronc ou bois (`#oak_logs` et les
 /// autres) : `LOGS_OF` + l'essence.
 pub const LOGS_OF: Id = 60016;
-const FAMILIES: [Id; 17] = {
-    let mut all = [ANY_PLANKS; 17];
+const FAMILIES: [Id; 18] = {
+    let mut all = [ANY_PLANKS; 18];
     all[16] = ANY_COAL;
+    all[17] = ANY_EGG;
     all[1] = ANY_LOG;
     all[2] = ANY_WOOD_SLAB;
     all[13] = ANY_STONE;
@@ -82,6 +85,7 @@ pub fn members(need: Id) -> Vec<Id> {
         ANY_WOOD_SLAB => (0..woods::EVERY).map(|e| woods::slab(e) as Id).collect(),
         ANY_STONE => stones().to_vec(),
         ANY_COAL => vec![COAL, CHARCOAL],
+        ANY_EGG => vec![crate::items::EGG, crate::items::AO_TAMAGO, crate::items::CHA_TAMAGO],
         _ => match logs_essence(need) {
             Some(e) => woods::log_forms(e).iter().map(|b| *b as Id).collect(),
             None => vec![need],
@@ -98,6 +102,7 @@ pub fn fits(need: Id, have: Id) -> bool {
             ANY_WOOD_SLAB => crate::woods::is_slab(have as B),
             ANY_STONE => stones().contains(&have),
             ANY_COAL => matches!(have, COAL | CHARCOAL),
+            ANY_EGG => crate::items::is_egg(have),
             _ => logs_essence(need).is_some_and(|e| crate::woods::log_of(have as B) == Some(e) || (crate::woods::is_stem(have as B) && crate::woods::of(have as B).map(|x| x.1) == Some(e))),
         }
 }
@@ -110,6 +115,7 @@ pub fn need_name(need: Id) -> String {
         ANY_WOOD_SLAB => "Demi-bloc de bois".to_string(),
         ANY_STONE => "Pierre de muraille (ou ardoise de muraille, sumi-ishi)".to_string(),
         ANY_COAL => "Charbon ou charbon de bois".to_string(),
+        ANY_EGG => "Oeuf (blanc, bleu ou brun)".to_string(),
         _ => match logs_essence(need) {
             Some(e) if crate::woods::is_yomi(e) => format!("Tige ou hyphes de {}", crate::woods::essence_name(e)),
             Some(e) => format!("Tronc ou bois de {}", crate::woods::NAMES[e as usize]),
@@ -1023,7 +1029,7 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["SSS", " S ", "SLS"], &[('S', STICK), ('L', crate::ishi::id(crate::ishi::LISSE, crate::ishi::SLAB).unwrap_or(0) as Id)], crate::yoroikake::YOROI_KAKE, 1);
     // Le kagami-mochi (D16k) : trois seaux de lait, deux de kuromitsu autour d'un oeuf, trois de ble (les seaux vides
     // restent, voir `remainder`).
-    add(v, &["MMM", "SES", "WWW"], &[('M', crate::items::MILK_BUCKET), ('S', crate::items::KUROMITSU), ('E', crate::items::EGG), ('W', crate::items::WHEAT_ITEM)], crate::kagami::KAGAMI as Id, 1);
+    add(v, &["MMM", "SES", "WWW"], &[('M', crate::items::MILK_BUCKET), ('S', crate::items::KUROMITSU), ('E', ANY_EGG), ('W', crate::items::WHEAT_ITEM)], crate::kagami::KAGAMI as Id, 1);
     // Le hake (D16i) : une plume, un lingot d'akagane, un baton, l'un sur l'autre.
     add(v, &["F", "C", "S"], &[('F', crate::items::FEATHER), ('C', crate::items::COPPER_INGOT), ('S', crate::items::STICK)], crate::hakkutsu::HAKE, 1);
     // La tokonoma (D16d) : huit baguettes autour d'un cuir ; avec une encre de hotaru-ika, la hotaru-tokonoma.
@@ -1120,7 +1126,7 @@ pub fn smelt(id: Id) -> Option<Id> {
         // Le saboten cuit donne la teinture verte.
         x if x == CACTUS as Id => crate::dyes::dye(crate::dyes::GREEN),
         KABOCHA_SLICE => ROAST_KABOCHA,
-        EGG => TAMAGOYAKI,
+        EGG | AO_TAMAGO | CHA_TAMAGO => TAMAGOYAKI,
         _ => return None,
     })
 }
@@ -1684,7 +1690,7 @@ mod tests {
             assert_eq!((members(own), need_name(own)), (forms.to_vec(), format!("Tronc ou bois de {}", w::NAMES[e as usize])));
         }
         // Seize familles (avec les tiges de Yomi) ; celle des troncs a quarante-huit membres, le tronc de hinoki en tete.
-        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (17, 48, LOG as Id, 13));
+        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (18, 48, LOG as Id, 13));
         // Le four et la pioche de pierre se font de sumi-ishi comme de pierre de muraille.
         let su = crate::ishi::block(crate::ishi::SUMI) as Id;
         assert_eq!(out([su, su, su, su, 0, su, su, su, su]), Some((FURNACE as Id, 1)));

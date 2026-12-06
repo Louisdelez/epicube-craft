@@ -51,6 +51,17 @@ pub(crate) struct Sazae {
     pub(crate) struck: bool,
     /// L'etat que les joueurs en voient.
     shown: i16,
+    /// La face ou elle s'accroche (voir `FACES` : 0 au sol, 1 au plafond, puis les murs).
+    pub(crate) face: u8,
+}
+
+/// Ou elle peut s'accrocher, dans l'ordre ou elle les essaie (Direction.values : bas, haut, nord, sud, ouest, est) :
+/// la direction du bloc qui la porte.
+pub(crate) const FACES: [[i32; 3]; 6] = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
+
+/// La premiere face pleine autour de la case `c` (Shulker.findAttachableSurface).
+fn attach(world: &World, c: [i32; 3]) -> Option<u8> {
+    FACES.iter().position(|d| world.get([c[0] + d[0], c[1] + d[1], c[2] + d[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm))).map(|f| f as u8)
 }
 
 /// La course d'une balle : sa proie, l'axe qu'elle suit, les ticks avant d'en changer, la vitesse vers laquelle elle
@@ -71,9 +82,11 @@ pub(crate) fn shut(m: &Mob) -> bool {
     m.kind == mk::SAZAE_ONI && m.sazae.peek == 0
 }
 
-/// Ce que les joueurs en voient : son ouverture, et sa teinture (bits 8 a 12, 0 pour sa couleur naturelle).
+/// Ce que les joueurs en voient : son ouverture (bits 0 a 6), sa teinture (bits 8 a 12, 0 pour sa couleur
+/// naturelle), sa face d'accroche (bit 7 et bits 13 a 14).
 pub(crate) fn shown_state(m: &Mob) -> Option<i16> {
-    (m.kind == mk::SAZAE_ONI).then(|| m.sazae.peek as i16 | ((m.pet.variant as i16 & 31) << 8))
+    let f = m.sazae.face as i16;
+    (m.kind == mk::SAZAE_ONI).then(|| m.sazae.peek.min(100) as i16 | ((f & 1) << 7) | ((m.pet.variant as i16 & 31) << 8) | ((f >> 1) << 13))
 }
 
 pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
@@ -93,12 +106,12 @@ pub(crate) fn loot(looting: i32, rng: &mut Rng) -> Vec<Stack> {
     }
 }
 
-/// Une case ou se poser : de l'air, un sol plein dessous, personne.
-fn free_spot(world: &World, c: [i32; 3], busy: &[Vec3]) -> bool {
-    c[1] > 0
-        && world.get(c).is_some_and(|(b, _)| b == AIR)
-        && world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm))
-        && !busy.iter().any(|p| cell(*p) == c)
+/// Une case ou se poser : de l'air, personne, et une face pleine ou s'accrocher (sol, plafond ou mur) : laquelle.
+fn free_spot(world: &World, c: [i32; 3], busy: &[Vec3]) -> Option<u8> {
+    if c[1] <= 0 || !world.get(c).is_some_and(|(b, _)| b == AIR) || busy.iter().any(|p| cell(*p) == c) {
+        return None;
+    }
+    attach(world, c)
 }
 
 impl Server {
@@ -109,10 +122,17 @@ impl Server {
             m.dead = true;
             return;
         }
-        // Son appui disparu, elle va ailleurs (Shulker.findNewAttachment).
+        // Son appui disparu, elle s'accroche a une autre face de sa case, sinon elle va ailleurs
+        // (Shulker.findNewAttachment).
         let c = cell(m.pos);
-        if m.hp > 0.0 && !self.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm)) {
-            self.sazae_blink(m, busy);
+        let d = FACES[m.sazae.face.min(5) as usize];
+        if m.hp > 0.0 && !self.world.get([c[0] + d[0], c[1] + d[1], c[2] + d[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm)) {
+            match attach(&self.world, c) {
+                Some(f) => m.sazae.face = f,
+                None => {
+                    self.sazae_blink(m, busy);
+                }
+            }
         }
         // Blessee : la teleportation, sinon le dedoublement ; et sa riposte.
         let struck = std::mem::take(&mut m.sazae.struck);
@@ -202,9 +222,8 @@ impl Server {
         let c = cell(m.pos);
         for _ in 0..5 {
             let t = [c[0] + self.rng.range(-8, 9), c[1] + self.rng.range(-8, 9), c[2] + self.rng.range(-8, 9)];
-            if t == c || !free_spot(&self.world, t, busy) {
-                continue;
-            }
+            let Some(face) = free_spot(&self.world, t, busy).filter(|_| t != c) else { continue };
+            m.sazae.face = face;
             m.pos = Vec3::new(t[0] as f64 + 0.5, t[1] as f64, t[2] as f64 + 0.5);
             m.sazae.peek = 0;
             m.sazae.peek_t = 0;
@@ -552,19 +571,23 @@ mod tests {
             }
         }
         assert!(budded, "une soeur est nee");
-        // Son appui ote, elle s'en va (elle essaie a chaque tick).
+        // Son appui ote, elle s'accroche a une autre face de sa case (un mur, le plafond), sinon elle s'en va (elle
+        // essaie a chaque tick) : elle tient toujours a un bloc plein.
         let c = cell(find(&srv, id).pos);
-        srv.world.set([c[0], c[1] - 1, c[2]], AIR, 0);
+        let d = FACES[find(&srv, id).sazae.face as usize];
+        srv.world.set([c[0] + d[0], c[1] + d[1], c[2] + d[2]], AIR, 0);
         for _ in 0..100 {
             srv.tick += 1;
             srv.tick_mobs();
-            if cell(find(&srv, id).pos) != c {
+            let m = find(&srv, id);
+            let (now, d) = (cell(m.pos), FACES[m.sazae.face as usize]);
+            if srv.world.get([now[0] + d[0], now[1] + d[1], now[2] + d[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm)) {
                 break;
             }
         }
-        let now = cell(find(&srv, id).pos);
-        assert_ne!(now, c);
-        assert!(srv.world.get([now[0], now[1] - 1, now[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm)));
+        let m = find(&srv, id);
+        let (now, d) = (cell(m.pos), FACES[m.sazae.face as usize]);
+        assert!(srv.world.get([now[0] + d[0], now[1] + d[1], now[2] + d[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm)));
         // Sa coquille, une fois sur deux.
         let mut rng = Rng::new(3);
         let n: usize = (0..1000).map(|_| loot(0, &mut rng).len()).sum();

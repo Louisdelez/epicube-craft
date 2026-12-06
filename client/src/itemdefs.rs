@@ -826,8 +826,8 @@ pub fn design(id: Id) -> Kit {
             k.seg([0.0, 2.6], [0.0, 4.8], 2.4, 0.3, mp(0xC4CDE2, Pat::Grain));
             k.b([0.0, 14.6, 0.05], [1.2, 1.4, 0.35], m(0x56607A));
         }
-        EGG => {
-            let e = mp(0xF2EAD8, Pat::Speck);
+        EGG | AO_TAMAGO | CHA_TAMAGO => {
+            let e = mp(match id { AO_TAMAGO => 0xA8D0E6, CHA_TAMAGO => 0xC4905E, _ => 0xF2EAD8 }, Pat::Speck);
             for (y, h, w) in [(0.6, 1.2, 3.0), (2.2, 2.2, 4.8), (4.3, 2.2, 5.2), (6.2, 1.8, 4.4), (7.6, 1.2, 2.8)] {
                 k.disc([0.0, y, 0.0], w * 1.15, h, e);
             }

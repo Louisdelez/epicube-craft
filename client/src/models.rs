@@ -1814,12 +1814,25 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool, dyed: Option<[
     v
 }
 
+/// G9 : la teinte du climat d'un animal de ferme (1 chaud, 2 froid) : le cerf roux ou gris de neige, le sanglier
+/// fauve ou sombre a l'epais pelage, la grue doree ou bleutee.
+pub fn climate_tint(kind: u8, climate: u8) -> [u8; 3] {
+    let warm = climate == 1;
+    match kind {
+        COW => if warm { [236, 168, 124] } else { [206, 214, 230] },
+        PIG => if warm { [244, 184, 140] } else { [156, 146, 158] },
+        _ => if warm { [252, 216, 168] } else { [200, 216, 242] },
+    }
+}
+
 /// La robe d'un compagnon : la teinte qui multiplie son pelage. L'okami : gris des cedres, roux shiba des
 /// cerisiers et des erables, blanc des neiges ; le neko : tora (tigre brun), hachiware (noir et blanc), chatora
 /// (roux), shamu (siamois), hai (bleu), mike (trois couleurs), perse, ragdoll, shiro (blanc), gris, kuro (noir).
 pub fn pet_tint(kind: u8, variant: u8) -> [u8; 3] {
     match kind {
-        OKAMI => [[176, 176, 182], [240, 170, 112], [255, 255, 255]][(variant % 3) as usize],
+        // G9 : les neuf robes (voir `shared::mobs::okami_robe`) : pale, des bois, neigeuse, cendree, noire,
+        // chataigne, rousse, tachetee, rayee.
+        OKAMI => [[176, 176, 182], [240, 170, 112], [255, 255, 255], [138, 138, 150], [72, 66, 76], [150, 96, 64], [236, 132, 72], [226, 198, 146], [192, 150, 108]][(variant % 9) as usize],
         NEKO => [
             [204, 158, 112],
             [104, 104, 112],
@@ -1989,6 +2002,36 @@ pub fn folk_boxes(state: i16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
             out.push(([-0.095, 1.71, 0.218], [0.055, 0.05, 0.004], [20, 20, 22]));
         }
         t::NITWIT => out.push(([0.0, 1.08, 0.0], [0.27, 0.345, 0.16], [80, 140, 70])),
+        _ => {}
+    }
+    // G9 : la tenue de son pays (VillagerType) : foulard de sable au desert, couronne de feuilles en jungle, chale
+    // ocre en savane, toque de fourrure et echarpe dans les neiges, chapeau de roseaux au marais, mante de fourrure en
+    // taiga ; rien dans les plaines.
+    match ((state >> 8) & 7) as u8 {
+        t::VT_DESERT => {
+            out.push(([0.0, 1.98, 0.0], [0.255, 0.06, 0.255], [236, 220, 180]));
+            out.push(([0.0, 1.76, -0.225], [0.245, 0.2, 0.02], [226, 208, 166]));
+        }
+        t::VT_JUNGLE => {
+            out.push(([0.0, 2.04, 0.0], [0.26, 0.03, 0.26], [70, 150, 60]));
+            out.push(([0.15, 2.09, 0.2], [0.045, 0.04, 0.045], [220, 60, 80]));
+        }
+        t::VT_SAVANNA => {
+            out.push(([0.0, 1.4, 0.0], [0.29, 0.06, 0.18], [204, 122, 52]));
+            out.push(([0.0, 1.05, 0.168], [0.08, 0.3, 0.006], [150, 70, 40]));
+        }
+        t::VT_SNOW => {
+            out.push(([0.0, 2.06, 0.0], [0.262, 0.08, 0.262], [242, 242, 248]));
+            out.push(([0.0, 1.45, 0.0], [0.28, 0.05, 0.18], [180, 50, 60]));
+        }
+        t::VT_SWAMP => {
+            out.push(([0.0, 2.0, 0.0], [0.34, 0.02, 0.34], [96, 114, 62]));
+            out.push(([0.0, 2.06, 0.0], [0.2, 0.04, 0.2], [70, 96, 50]));
+        }
+        t::VT_TAIGA => {
+            out.push(([0.0, 1.38, 0.0], [0.29, 0.08, 0.18], [120, 84, 56]));
+            out.push(([0.0, 1.985, 0.0], [0.25, 0.03, 0.25], [150, 110, 70]));
+        }
         _ => {}
     }
     if (t::ARMORER..=t::WEAPONSMITH).contains(&prof) {

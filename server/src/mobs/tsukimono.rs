@@ -30,11 +30,37 @@ pub(crate) fn job(m: &Mob) -> u8 {
     m.pet.variant.min(4)
 }
 
+/// Ce que chaque monstre chasse hors des joueurs (les NearestAttackableTargetGoal de Minecraft 26.3) :
+/// - les oni : villageois, marchands, Nio, et les petits umigame sur la plage ; le funayurei aussi l'osanshouo ;
+/// - les samourais squelettes (AbstractSkeleton) : le Nio et les petits umigame sur la plage ;
+/// - le gashadokuro (WitherSkeleton) : de meme, et les inoshishi-bito ;
+/// - les tsuchigumo (SpiderTargetGoal) : le Nio, dans le noir seulement.
+pub(crate) fn quarry(hunter: u8, b: &compagnons::Body) -> bool {
+    let turtle = b.kind == mk::UMIGAME && b.baby && b.land;
+    if mk::oni_kind(hunter) {
+        return matches!(b.kind, mk::VILLAGER | mk::NIO | mk::GYOSHONIN) || turtle || (hunter == mk::FUNAYUREI && b.kind == mk::OSANSHOUO);
+    }
+    if mk::bone_kind(hunter) {
+        return b.kind == mk::NIO || turtle;
+    }
+    if hunter == mk::GASHADOKURO {
+        return matches!(b.kind, mk::NIO | mk::INOSHISHI_BITO) || turtle;
+    }
+    mk::spider_kind(hunter) && b.kind == mk::NIO
+}
+
+/// Ceux qui chassent d'autres creatures que les joueurs (voir `quarry`).
+pub(crate) fn hunter(kind: u8) -> bool {
+    mk::oni_kind(kind) || mk::bone_kind(kind) || mk::spider_kind(kind) || matches!(kind, mk::GASHADOKURO | mk::GAKI)
+}
+
 impl Server {
     /// Un oni sans joueur en vue cherche un villageois : il garde celui qu'il chasse tant qu'il est a sa portee de
     /// traque, sinon une fois sur dix ticks il prend le plus proche qu'il voit.
     pub(super) fn oni_hunt(&mut self, m: &mut Mob, scene: &compagnons::Scene, day: bool) -> Option<(u32, Vec3)> {
-        if !mk::oni_kind(m.kind) || m.target.is_some() || self.rules.difficulty == shared::rules::PEACEFUL {
+        // La tsuchigumo ne chasse le Nio que dans le noir (SpiderTargetGoal : luminosite sous 0,5).
+        let dark_ok = !mk::spider_kind(m.kind) || !self.bright_now(cell(m.pos), 12);
+        if !hunter(m.kind) || !dark_ok || m.target.is_some() || self.rules.difficulty == shared::rules::PEACEFUL {
             m.hunt = None;
             return None;
         }
@@ -42,20 +68,23 @@ impl Server {
         let (_, h) = m.dims();
         let eye = m.pos + Vec3::Y * h * 0.85;
         let funa = m.kind == mk::FUNAYUREI;
-        // Ses proies : les villageois et leur Nio (Zombie : NearestAttackableTargetGoal sur AbstractVillager et IronGolem).
-        let prey = |k: u8| matches!(k, mk::VILLAGER | mk::NIO | mk::GYOSHONIN);
+        // Ses proies (voir `quarry`).
+        let kind = m.kind;
+        let prey = |b: &compagnons::Body| b.id != m.id && quarry(kind, b);
         // Le yuki-daruma qui l'a bombarde, il le poursuit aussi.
-        if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| (prey(b.kind) || b.kind == mk::YUKI_DARUMA) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
+        // Le gaki fache garde celle qui l'a blesse (voir `gaki`).
+        let revenge = m.kind == mk::GAKI && m.gaki.anger > 0;
+        if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| (prey(b) || b.kind == mk::YUKI_DARUMA || revenge) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
             return Some((v.id, v.pos));
         }
         m.hunt = None;
-        if !scene.bodies.iter().any(|b| prey(b.kind)) || self.rng.range(0, 10) != 0 {
+        if !scene.bodies.iter().any(prey) || self.rng.range(0, 10) != 0 {
             return None;
         }
         let v = scene
             .bodies
             .iter()
-            .filter(|b| prey(b.kind) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos)))
+            .filter(|b| prey(b) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos)))
             .filter(|b| shared::path::sees(&self.world, eye, b.pos + Vec3::Y * 1.62))
             .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))?;
         m.hunt = Some(v.id);
@@ -69,6 +98,24 @@ impl Server {
         let (hw, _) = m.dims();
         let to = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
         let (flat, dir) = (to.length(), to.normalize_or_zero());
+        // Le samourai squelette tire a l'arc a 15 blocs, comme sur un joueur (RangedBowAttackGoal).
+        if mk::bone_kind(m.kind) {
+            let seen = shared::path::sees(&self.world, m.pos + Vec3::Y * 1.5, at + Vec3::Y * 0.5);
+            let want = if flat > 15.0 || !seen { steer(&self.world, m, at, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+            if seen && flat <= 15.0 {
+                m.fuse += DT;
+                if m.fuse >= 1.0 && m.atk_cd <= 0.0 {
+                    m.fuse = 0.0;
+                    m.atk_cd = bushi::interval(m.kind, difficulty >= shared::rules::HARD);
+                    let from = m.pos + Vec3::Y * 1.5;
+                    let mut aim = at + Vec3::Y * 0.4 - from;
+                    aim.y += flat * 0.2;
+                    let base = bushi::arrow_base(&mut self.rng, difficulty);
+                    acts.push(Act::Arrow(from, aim.normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id));
+                }
+            }
+            return (want, dir);
+        }
         let want = if flat > 0.8 { steer(&self.world, m, at, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if (at.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0 && m.atk_cd <= 0.0 {
             m.atk_cd = 1.0;

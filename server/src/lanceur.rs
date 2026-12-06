@@ -244,12 +244,12 @@ impl Server {
                 }
                 (true, None)
             }
-            items::EGG => {
+            items::EGG | items::AO_TAMAGO | items::CHA_TAMAGO => {
                 if self.rng.range(0, 8) == 0 {
                     let n = if self.rng.range(0, 32) == 0 { 4 } else { 1 };
                     let at = Vec3::new(front[0] as f64 + 0.5, front[1] as f64 + 0.1, front[2] as f64 + 0.5);
                     for _ in 0..n {
-                        self.spawn_mob(shared::mobs::CHICKEN, at, -shared::mobs::BABY_TIME, shared::mobs::max_hp(shared::mobs::CHICKEN));
+                        self.hatch(at, st.id);
                     }
                 }
                 (true, None)
@@ -291,7 +291,7 @@ impl Server {
     }
 
     /// Cisailles du lanceur : un tanuki devant, ou une ruche pleine. Vrai si elles ont servi.
-    fn shear_in_front(&mut self, front: [i32; 3]) -> bool {
+    pub(crate) fn shear_in_front(&mut self, front: [i32; 3]) -> bool {
         if let Some((b @ (BEE_NEST | BEEHIVE), hm)) = self.world.get(front) {
             if honey(hm) >= 5 {
                 self.world.set(front, b, hive_meta(hm, 0));
@@ -312,6 +312,25 @@ impl Server {
         }
         if let Some((at, wool)) = cut {
             self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(wool as u16, roll), 0.5);
+            return true;
+        }
+        // G9 : le yuki-daruma y perd sa kabocha sculptee, le doro-bushi ses champignons (Shearable : SnowGolem,
+        // Bogged).
+        let inside = |m: &crate::mobs::Mob| m.pos.x >= box_min.x - 0.3 && m.pos.x <= box_min.x + 1.3 && m.pos.z >= box_min.z - 0.3 && m.pos.z <= box_min.z + 1.3 && (m.pos.y - box_min.y).abs() < 1.5;
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.kind == shared::mobs::YUKI_DARUMA && m.hp > 0.0 && !m.daruma.bare && inside(m)) {
+            m.daruma.bare = true;
+            m.pet.variant = 1;
+            let at = m.pos + Vec3::Y * 1.7;
+            self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(blocks::CARVED_KABOCHA as u16, 1), 0.5);
+            self.sound(front, shared::proto::sound::YUKI_DARUMA, 1);
+            return true;
+        }
+        if let Some(m) = self.mobs.iter_mut().filter(|m| m.kind == shared::mobs::DORO_BUSHI && m.hp > 0.0).find_map(|m| (inside(m) && m.shear_doro()).then_some(m)) {
+            let at = m.pos + Vec3::Y * 1.7;
+            for _ in 0..2 {
+                let b = if self.rng.range(0, 2) == 0 { blocks::SHIITAKE } else { blocks::BENITENGU };
+                self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(b as u16, 1), 0.5);
+            }
             return true;
         }
         false

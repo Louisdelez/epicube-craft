@@ -30,6 +30,7 @@ pub const WEAPONSMITH: u8 = 13;
 pub const NITWIT: u8 = 14;
 pub const PROFESSIONS: u8 = 15;
 
+
 /// Le nom d'un metier.
 pub fn profession_name(p: u8) -> &'static str {
     match p {
@@ -482,8 +483,14 @@ pub fn trader_pools() -> [Vec<Deal>; 3] {
         t(Pay(MILK_BUCKET, 1, 2), 2),
         t(Pay(WATER_BUCKET, 1, 2), 2),
         t(Pay(FERMENTED_EYE, 1, 3), 2),
+        // G9 : la fiole d'eau, un koban, deux fois (water_bottle_emerald).
+        t(Pay(POTION, 1, 1), 2),
     ];
-    let mut rare = vec![t(Sell(1, ICE as Id, 1), 6), t(Sell(1, SPORE, 4), 2), t(Brew(5, crate::potion::INVISIBILITY), 1), t(Enchanted(1, tool(PICK, 2)), 1)];
+    // G9 : la glace tassee (un koban) et la glace bleue (six), six fois ; trois humus fuyodo pour trois koban.
+    let mut rare = vec![
+        t(Sell(1, crate::kori::ASSHUKU as Id, 1), 6),
+        t(Sell(6, crate::kori::AOGORI as Id, 1), 6),
+        t(Sell(3, crate::blocks::FUYODO as Id, 3), 6), t(Sell(1, SPORE, 4), 2), t(Brew(5, crate::potion::INVISIBILITY), 1), t(Enchanted(1, tool(PICK, 2)), 1)];
     rare.extend((0..woods::COUNT).map(|e| t(Sell(1, woods::id(woods::LOG, e) as Id, 8), 4)));
     let mut common = vec![
         t(Sell(1, WARABI as Id, 1), 12),
@@ -522,6 +529,9 @@ pub fn trader_pools() -> [Vec<Deal>; 3] {
     common.extend((0..woods::COUNT).map(|e| t(Sell(5, woods::id(woods::SAPLING, e) as Id, 1), 8)));
     // G7 : la nafuda, une pour un koban, cinq fois (emerald_name_tag).
     common.push(t(Sell(1, NAFUDA, 1), 5));
+    // G9 : les cinq blocs de corail (trois koban, huit fois) et l'umihotaru (deux koban, cinq fois).
+    common.extend((0..crate::sango::COLORS).map(|c| t(Sell(3, crate::sango::block(crate::sango::Form::Block, c, false) as Id, 1), 8)));
+    common.push(t(Sell(2, crate::umihotaru::UMIHOTARU as Id, 1), 5));
     [buys, rare, common]
 }
 

@@ -61,7 +61,12 @@ impl Default for Osanshouo {
 
 /// Ce qu'il chasse (axolotl_hunt_targets).
 pub(crate) fn hunted(kind: u8) -> bool {
-    matches!(kind, mk::IKA | mk::HOTARU_IKA) || mk::is_fish(kind)
+    matches!(kind, mk::IKA | mk::HOTARU_IKA) || mk::is_fish(kind) || always(kind)
+}
+
+/// Ceux qu'il attaque toujours, meme repu (axolotl_always_hostiles : le noye et les gardiens).
+pub(crate) fn always(kind: u8) -> bool {
+    matches!(kind, mk::FUNAYUREI | mk::SHACHIHOKO | mk::O_SHACHIHOKO)
 }
 
 fn water(world: &World, p: Vec3) -> bool {
@@ -162,11 +167,12 @@ impl Server {
             }
             m.osanshouo.prey = None;
         }
-        if m.osanshouo.prey.is_none() && m.osanshouo.hunt_cd <= 0 && self.rng.range(0, 10) == 0 {
+        if m.osanshouo.prey.is_none() && self.rng.range(0, 10) == 0 {
+            let rested = m.osanshouo.hunt_cd <= 0;
             m.osanshouo.prey = scene
                 .bodies
                 .iter()
-                .filter(|b| hunted(b.kind) && b.pos.distance(m.pos) <= HUNT_RANGE && water(&self.world, b.pos + Vec3::Y * 0.1))
+                .filter(|b| (always(b.kind) || (rested && hunted(b.kind))) && b.pos.distance(m.pos) <= HUNT_RANGE && water(&self.world, b.pos + Vec3::Y * 0.1))
                 .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
                 .map(|b| b.id);
         }
