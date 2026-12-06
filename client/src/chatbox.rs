@@ -27,6 +27,42 @@ pub struct Chat {
     pick: usize,
     /// Joueurs connectes, proposes comme arguments.
     pub roster: Vec<String>,
+    /// G21 : le brouillon garde a la fermeture (l'option « brouillon du chat »), et si l'option est active.
+    pub draft: String,
+    pub drafts: bool,
+}
+
+/// G21 : une boite propre au client, par-dessus le jeu : un lien du chat a confirmer (ConfirmLinkScreen), les
+/// interactions sociales (P, SocialInteractionsScreen).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Boite {
+    Lien(String),
+    Social,
+    /// G21 : F3 + F6 : les lignes de l'ecran F3, page par page.
+    Debug(u8),
+}
+
+/// G21 : le premier lien d'une ligne (http ou https) : sa place (en octets) et son texte.
+pub fn find_link(line: &str) -> Option<(usize, &str)> {
+    let start = line.find("https://").or_else(|| line.find("http://"))?;
+    let end = line[start..].find(|c: char| c.is_whitespace() || c == '§').map_or(line.len(), |e| start + e);
+    let url = line[start..end].trim_end_matches(['.', ',', ';', ')', '!', '?']);
+    (url.len() > "https://".len()).then_some((start, url))
+}
+
+/// G21 : de qui vient une ligne du chat, quand c'est un joueur : « <Ren> … », « * Ren … », « Ren vous chuchote : … ».
+pub fn sender(text: &str, kind: u8) -> Option<&str> {
+    match kind {
+        chat::SAY => {
+            if let Some(rest) = text.strip_prefix('<') {
+                rest.split_once('>').map(|(n, _)| n)
+            } else {
+                text.strip_prefix("* ").and_then(|r| r.split(' ').next())
+            }
+        }
+        chat::WHISPER => text.split_once(" vous chuchote : ").map(|(n, _)| n),
+        _ => None,
+    }
 }
 
 impl Chat {
@@ -46,6 +82,10 @@ impl Chat {
     pub fn show(&mut self, text: &str) {
         self.open = true;
         self.text = text.to_string();
+        // G21 : le brouillon revient a la reouverture (sur une commande, s'il en etait une).
+        if self.drafts && !self.draft.is_empty() && (text.is_empty() || (text == "/" && self.draft.starts_with('/'))) {
+            self.text = std::mem::take(&mut self.draft);
+        }
         (self.recall, self.pick) = (None, 0);
     }
 
@@ -65,9 +105,15 @@ impl Chat {
         for k in &inp.pressed {
             let sug = self.suggestions(cheats);
             match k {
-                KeyCode::Escape => self.close(),
+                KeyCode::Escape => {
+                    if self.drafts {
+                        self.draft = self.text.clone();
+                    }
+                    self.close();
+                }
                 KeyCode::Enter | KeyCode::NumpadEnter => {
                     let line = self.text.trim().to_string();
+                    self.draft.clear();
                     if !line.is_empty() {
                         // On ne garde pas deux fois de suite la meme ligne.
                         if self.sent.last() != Some(&line) {
@@ -154,6 +200,21 @@ fn last_code(line: &str) -> String {
 impl App {
     /// Clavier du chat ; a appeler quand la saisie est ouverte.
     pub fn chat_keys(&mut self, inp: &Input) {
+        // G21 : un lien du chat cliqué : à confirmer, ou ouvert tout de suite.
+        if inp.lmb_click && self.opts.chat_links {
+            let m = inp.mouse;
+            let hit = self.links.borrow().iter().find(|(r, _)| m.0 >= r[0] && m.0 < r[0] + r[2] && m.1 >= r[1] && m.1 < r[1] + r[3]).map(|(_, u)| u.clone());
+            if let Some(url) = hit {
+                crate::audio::play("clic", 0.6);
+                if self.opts.chat_link_prompt {
+                    self.chat.open = false;
+                    self.boite = Some(Boite::Lien(url));
+                } else {
+                    crate::plat::open_url(&url);
+                }
+                return;
+            }
+        }
         if let Some(line) = self.chat.keys(inp, self.rules.cheats) {
             self.net.send(ClientMsg::Chat { text: line });
         }
@@ -161,36 +222,54 @@ impl App {
 
     pub fn draw_chat(&self, ui: &mut Ui, s: f32) {
         let c = &self.chat;
+        let o = &self.opts;
         let h = ui.h;
-        let (x, width) = (4.0 * s, (ui.w * 0.45).min(330.0 * s));
-        let line_h = 10.0 * s;
-        // Le bas du chat : juste au-dessus de la barre rapide et de la vie.
-        let mut y = h - 50.0 * s;
-        if c.open {
-            // Ouvert, les lignes se rangent au-dessus de la saisie.
-            y = h - 62.0 * s - line_h - 2.0 * s;
-        }
-        // Lignes, de la plus recente (en bas) a la plus ancienne.
-        let limit = if c.open { 14 } else { 8 };
+        // G21 : les options du chat (ChatComponent) : taille, largeur (40 a 320 points), hauteur ouverte ou fermee
+        // (20 a 180 points), interligne (9 points, jusqu'au double), opacite du texte (10 a 100 %), visibilite.
+        let k = s * o.chat_scale;
+        let x = 4.0 * s;
+        let width = ((o.chat_width * 280.0 + 40.0).floor() * k).min(ui.w - 8.0 * s);
+        let lh = (9.0 * (o.chat_spacing + 1.0)).floor();
+        let height = ((if c.open { o.chat_focused } else { o.chat_unfocused }) * 160.0 + 20.0).floor();
+        let limit = (height / lh) as usize;
+        let line_h = lh * k;
+        // Le bas du chat : juste au-dessus de la barre rapide et de la vie ; ouvert, au-dessus de la saisie.
+        let mut y = if c.open { h - 62.0 * s - line_h - 2.0 * s } else { h - 50.0 * s };
+        self.links.borrow_mut().clear();
         let mut drawn = 0;
-        for (text, kind, age) in c.log.iter().rev() {
+        // Lignes, de la plus recente (en bas) a la plus ancienne ; cache, le chat ne montre rien.
+        let lines = c.log.iter().rev().filter(|l| o.chat_shown == 0 || (o.chat_shown == 1 && !matches!(l.1, chat::SAY | chat::WHISPER)));
+        for (text, kind, age) in lines.take_while(|_| o.chat_shown < 2 && k > 0.0) {
             if !c.open && *age > SHOWN {
                 break;
             }
-            // Fermee, une ligne s'efface pendant sa derniere seconde.
-            let a = if c.open { 1.0 } else { (SHOWN - age).clamp(0.0, 1.0) };
+            // Fermee, une ligne s'efface pendant sa derniere seconde : (10 × (1 − age / 10 s))², borne a 1.
+            let a = if c.open { 1.0 } else { ((1.0 - age / SHOWN) * 10.0).clamp(0.0, 1.0).powi(2) };
+            let ta = a * (o.chat_opacity * 0.9 + 0.1);
             let color = match *kind {
-                chat::INFO => [1.0, 0.9, 0.5, a],
-                chat::ERROR => [1.0, 0.45, 0.4, a],
-                chat::WHISPER => [0.78, 0.74, 1.0, a],
-                _ => [1.0, 1.0, 1.0, a],
+                chat::INFO => [1.0, 0.9, 0.5, ta],
+                chat::ERROR => [1.0, 0.45, 0.4, ta],
+                chat::WHISPER => [0.78, 0.74, 1.0, ta],
+                _ => [1.0, 1.0, 1.0, ta],
             };
-            for line in wrap(text, s, width - 6.0 * s).iter().rev() {
+            let text = if o.chat_colors { text.clone() } else { shared::texte::strip(text) };
+            for line in wrap(&text, k, width - 6.0 * k).iter().rev() {
                 if drawn >= limit {
                     break;
                 }
-                ui.rect(x, y, width, line_h, [0.0, 0.0, 0.02, 0.9 * self.text_bg * a]);
-                ui.text(x + 3.0 * s, y + 1.0 * s, s, line, color);
+                ui.rect(x, y, width, line_h, [0.0, 0.0, 0.02, self.text_bg * a]);
+                ui.text(x + 3.0 * k, y + (line_h - 8.0 * k) / 2.0, k, line, color);
+                // G21 : les liens, soulignes ; le chat ouvert, un clic les ouvre (apres confirmation).
+                if o.chat_links {
+                    if let Some((at, url)) = find_link(line) {
+                        let lx = x + 3.0 * k + Ui::text_width(&line[..at], k);
+                        let lw = Ui::text_width(url, k);
+                        ui.rect(lx, y + (line_h + 8.0 * k) / 2.0, lw, k.max(1.0), color);
+                        if c.open {
+                            self.links.borrow_mut().push(([lx, y, lw, line_h], url.to_string()));
+                        }
+                    }
+                }
                 y -= line_h;
                 drawn += 1;
             }
@@ -200,6 +279,11 @@ impl App {
         }
         if !c.open {
             return;
+        }
+        if o.chat_shown == 2 {
+            let note = "Le chat est caché (Paramètres > Options du chat)";
+            ui.rect(x, y, Ui::text_width(note, s) + 6.0 * s, 10.0 * s, [0.0, 0.0, 0.02, 0.6]);
+            ui.text(x + 3.0 * s, y + s, s, note, [0.7, 0.72, 0.8, 1.0]);
         }
         // Saisie : la ligne tapee, son curseur clignotant, et en gris la fin de la suggestion.
         crate::osk::want(&c.text);
@@ -295,7 +379,7 @@ mod tests {
         // Echap ferme sans rien envoyer ; une ligne vide ne s'envoie pas.
         press(&mut c, &[], "salut");
         assert_eq!(press(&mut c, &[KeyCode::Escape], ""), None);
-        assert!(!c.open);
+        assert!(!c.open && c.draft.is_empty());
         c.show("");
         assert_eq!(press(&mut c, &[KeyCode::Enter], ""), None);
         // Retour arriere et longueur maximale.
@@ -306,6 +390,32 @@ mod tests {
         assert_eq!(c.text, "a");
         press(&mut c, &[], &"x".repeat(500));
         assert_eq!(c.text.chars().count(), cmd::MAX_LEN);
+    }
+
+    #[test]
+    fn drafts_links_and_senders() {
+        // G21 : avec l'option, Echap garde le brouillon, qui revient a la reouverture ; Entree l'oublie.
+        let mut c = Chat { drafts: true, ..Default::default() };
+        c.show("");
+        press(&mut c, &[], "a demain");
+        press(&mut c, &[KeyCode::Escape], "");
+        assert!(!c.open && c.text.is_empty());
+        c.show("");
+        assert_eq!(c.text, "a demain");
+        assert_eq!(press(&mut c, &[KeyCode::Enter], ""), Some("a demain".to_string()));
+        c.show("");
+        assert!(c.text.is_empty());
+        // Un brouillon de commande ne revient que sur « / ».
+        press(&mut c, &[], "/heure");
+        press(&mut c, &[KeyCode::Escape], "");
+        c.show("/");
+        assert_eq!(c.text, "/heure");
+        assert_eq!(find_link("voir https://epicube.ch/craft. merci"), Some((5, "https://epicube.ch/craft")));
+        assert_eq!(find_link("http:// rien"), None);
+        assert_eq!(sender("<Ren> bonjour", chat::SAY), Some("Ren"));
+        assert_eq!(sender("* Ren salue", chat::SAY), Some("Ren"));
+        assert_eq!(sender("Ren vous chuchote : la", chat::WHISPER), Some("Ren"));
+        assert_eq!(sender("Ren a rejoint la partie", chat::INFO), None);
     }
 
     #[test]

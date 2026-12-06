@@ -429,14 +429,41 @@ pub fn add_clip(name: &str, bytes: Vec<u8>) -> bool {
     with(|a| a.clips.entry(name.to_string()).or_default().push(Clip { rate, data })).is_some()
 }
 
+/// G21 : la sortie du son choisie (son nom), sinon celle du systeme.
+fn open_output(device: &str) -> Option<(OutputStream, OutputStreamHandle)> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if !device.is_empty() {
+        use rodio::cpal::traits::{DeviceTrait, HostTrait};
+        let found = rodio::cpal::default_host().output_devices().ok().and_then(|mut all| all.find(|d| d.name().is_ok_and(|n| n == device)));
+        if let Some(stream) = found.and_then(|d| OutputStream::try_from_device(&d).ok()) {
+            return Some(stream);
+        }
+    }
+    let _ = device;
+    OutputStream::try_default().ok()
+}
+
+/// G21 : les sorties du son de la machine, par leur nom.
+pub fn devices() -> Vec<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use rodio::cpal::traits::{DeviceTrait, HostTrait};
+        rodio::cpal::default_host().output_devices().map(|all| all.filter_map(|d| d.name().ok()).collect()).unwrap_or_default()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Vec::new()
+    }
+}
+
 /// Retire les bruitages des mods (leur nom contient « : »).
 pub fn drop_mod_clips() {
     with(|a| a.clips.retain(|name, _| !name.contains(':')));
 }
 
 /// Ouvre la sortie audio et charge le dossier `dir`. Renvoie un compte rendu, ou None si la machine est muette.
-pub fn init(dir: &Path, vol: Volumes) -> Option<String> {
-    let (stream, handle) = OutputStream::try_default().ok()?;
+pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
+    let (stream, handle) = open_output(device)?;
     let mut clips: HashMap<String, Vec<Clip>> = HashMap::new();
     #[cfg(not(target_arch = "wasm32"))]
     for p in audio_files(&dir.join("sfx")) {
@@ -811,7 +838,7 @@ mod web {
         if STARTED.with(|s| s.replace(true)) {
             return;
         }
-        if init(Path::new(DIR), vol).is_none() {
+        if init(Path::new(DIR), vol, "").is_none() {
             return;
         }
         crate::plat::spawn(async {

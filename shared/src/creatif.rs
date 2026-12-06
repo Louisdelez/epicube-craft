@@ -5,7 +5,7 @@
 use crate::blocks::{self, B};
 use crate::items::{self, Id};
 
-pub const TABS: [&str; 10] = ["Construction", "Blocs colorés", "Nature", "Blocs utiles", "Karakuri", "Outils", "Combat", "Cuisine et remèdes", "Ingrédients", "Recherche"];
+pub const TABS: [&str; 11] = ["Construction", "Blocs colorés", "Nature", "Blocs utiles", "Karakuri", "Outils", "Combat", "Cuisine et remèdes", "Ingrédients", "Recherche", "Objets d'opérateur"];
 pub const BUILDING: u8 = 0;
 pub const COLORED: u8 = 1;
 pub const NATURAL: u8 = 2;
@@ -16,6 +16,17 @@ pub const COMBAT: u8 = 6;
 pub const FOOD: u8 = 7;
 pub const INGREDIENTS: u8 = 8;
 pub const SEARCH: u8 = 9;
+/// G21 : les objets d'operateur (blocs de commande, gabarits, assembleurs, tests, barriere, lumiere, baton de
+/// debogage, wagonnet de commande) : un onglet que l'on ne voit qu'avec le droit aux commandes et l'option.
+pub const OPERATOR: u8 = 10;
+
+/// Les objets de l'onglet des operateurs.
+pub fn operator(id: Id) -> bool {
+    use crate::{hinagata, kekkai, kensa, kumiki, meirei};
+    id == meirei::SHIRABE_BO
+        || id == meirei::GURUMA
+        || [meirei::MEIREI, meirei::MEIREI_KURI, meirei::MEIREI_RENSA, hinagata::HINAGATA, hinagata::KUHAKU, kumiki::KUMIKI, kensa::KENSA, kensa::SHIKEN, kekkai::KEKKAI, kekkai::AKARI].iter().any(|b| *b as Id == id)
+}
 
 /// L'icone d'un onglet (les briques, la laine, l'herbe, l'etabli, la poudre de reiseki, la pioche, l'epee, le
 /// pomme, le lingot, la nafuda).
@@ -31,6 +42,7 @@ pub fn icon(tab: u8) -> Id {
         COMBAT => items::tool_id(items::SWORD, 3),
         FOOD => items::APPLE,
         INGREDIENTS => items::IRON_INGOT,
+        OPERATOR => crate::meirei::MEIREI as Id,
         _ => items::NAFUDA,
     }
 }
@@ -38,6 +50,9 @@ pub fn icon(tab: u8) -> Id {
 /// L'onglet d'un objet.
 pub fn tab_of(id: Id) -> u8 {
     use blocks::*;
+    if operator(id) {
+        return OPERATOR;
+    }
     let sword = items::tool(id).is_some_and(|t| t.0 == items::SWORD);
     if sword || items::armor(id).is_some() || items::hoko(id).is_some() || matches!(id, items::YUMI | items::ARROW | items::TIPPED_ARROW | items::SHIELD | items::SNOWBALL | items::KAZEDAMA) {
         return COMBAT;

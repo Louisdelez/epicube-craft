@@ -40,6 +40,9 @@ pub struct Uniforms {
     pub fog: [f32; 4],
     pub params: [f32; 4],
     pub sun: [f32; 4],
+    /// G21 : le filtrage (0 aucun, 1 RGSS, 2 anisotrope), l'anisotropie (2, 4 ou 8 prises), le dernier niveau de
+    /// mipmap (0 a 4), les feuilles decoupees (1) ou pleines (0).
+    pub opts: [f32; 4],
 }
 
 /// Reglages de la passe finale.
@@ -51,6 +54,8 @@ pub struct Post {
     pub ink: f32,
     /// G12 : l'effet d'ecran de `/filtre` (0 aucun).
     pub filter: f32,
+    /// G21 : le flou du fond des menus ouverts en partie (0 a 10, menuBackgroundBlurriness).
+    pub blur: f32,
 }
 
 #[repr(C)]
@@ -91,7 +96,12 @@ pub struct ChunkMesh {
     /// Hauteurs entre lesquelles le maillage tient : elles bornent la boite testee contre le champ de vision.
     lo: f32,
     hi: f32,
+    /// G21 : quand le chunk est apparu (secondes depuis le lancement du rendu), pour son fondu.
+    born: f32,
 }
+
+/// G21 : la grille des fondus, un octet par chunk, repliee sur 128 × 128 chunks.
+const FADE_GRID: u32 = 128;
 
 /// Tampon de sommets garde d'une image a l'autre ; il ne grandit que lorsqu'il le faut.
 struct Dyn {
@@ -176,6 +186,13 @@ pub struct Gfx {
     res: f32,
     win: (u32, u32),
     bind: wgpu::BindGroup,
+    /// G21 : la grille des fondus des chunks, sa duree (s ; 0 sans fondu), l'heure zero, et la transparence
+    /// amelioree (particules et meteo dessinees avant les blocs translucides, en ecrivant la profondeur).
+    fade_tex: wgpu::Texture,
+    pub fade_secs: f32,
+    t0: web_time::Instant,
+    pub improved: bool,
+    pipe_trans_depth: wgpu::RenderPipeline,
     post_layout: wgpu::BindGroupLayout,
     nearest: wgpu::Sampler,
     ubuf: wgpu::Buffer,
@@ -192,6 +209,8 @@ pub struct Gfx {
     pub asleep: bool,
     /// F2 : l'image a enregistrer apres la prochaine trame, et ce qu'il en est advenu.
     pub capture: Option<std::path::PathBuf>,
+    /// G21 : la prochaine capture est recadree en carre, au milieu (les vues d'un panorama).
+    pub capture_square: bool,
     pub captured: Option<(std::path::PathBuf, bool)>,
     /// Premiere erreur signalee par le moteur graphique depuis la derniere lecture.
     fault: Arc<Mutex<Option<String>>>,
@@ -509,8 +528,20 @@ impl Gfx {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                texture_entry(4, wgpu::TextureSampleType::Float { filterable: false }),
             ],
         });
+        let fade_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("fondu des chunks"),
+            size: wgpu::Extent3d { width: FADE_GRID, height: FADE_GRID, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let fade_view = fade_tex.create_view(&Default::default());
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &layout,
@@ -519,6 +550,7 @@ impl Gfx {
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&tex_view) },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&sampler) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&ui_sampler) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&fade_view) },
             ],
         });
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -606,6 +638,7 @@ impl Gfx {
         let pipe_opaque = make("opaque", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), None);
         let pipe_solid = make("blocs pleins", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), Some(wgpu::Face::Back));
         let pipe_trans = make("transparent", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(false), None);
+        let pipe_trans_depth = make("transparent, profondeur ecrite", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None);
         let pipe_ui = make("interface", &shader, &pl, "vs_ui", "fs_ui", &[ui_layout], alpha, None, None);
         // Lueur : sans tenir compte de la profondeur, pour se voir a travers les murs.
         let pipe_glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -662,6 +695,11 @@ impl Gfx {
             res: 1.0,
             win: (w, h),
             bind,
+            fade_tex,
+            fade_secs: 0.75,
+            t0: web_time::Instant::now(),
+            improved: false,
+            pipe_trans_depth,
             post_layout,
             ubuf,
             pbuf,
@@ -673,6 +711,7 @@ impl Gfx {
             window,
             asleep: false,
             capture: None,
+            capture_square: false,
             captured: None,
         }
     }
@@ -872,7 +911,9 @@ impl Gfx {
             lo = lo.min(v.pos[1]);
             hi = hi.max(v.pos[1]);
         }
-        let mesh = ChunkMesh { opaque: self.gpu_mesh(&m.ov, &m.oi, &m.oi2), trans: self.gpu_mesh(&m.tv, &m.ti, &[]), lo, hi };
+        // Un chunk remaille (un bloc qui change) ne refait pas son fondu.
+        let born = self.meshes.get(&key).map_or(self.t0.elapsed().as_secs_f32(), |m| m.born);
+        let mesh = ChunkMesh { opaque: self.gpu_mesh(&m.ov, &m.oi, &m.oi2), trans: self.gpu_mesh(&m.tv, &m.ti, &[]), lo, hi, born };
         self.meshes.insert(key, mesh);
     }
 
@@ -913,7 +954,8 @@ impl Gfx {
             a: [NEAR, FAR, post.tan_half, w / h],
             // Trait plus epais sur les ecrans a haute densite.
             b: [1.0 / sw, 1.0 / sh, post.ink, (sh / 800.0).round().max(1.0)],
-            c: [sw / w, sh / h, post.filter, 0.0],
+            // Le rayon du flou suit la hauteur de la scene : le meme a l'oeil sur tous les ecrans.
+            c: [sw / w, sh / h, post.filter, post.blur * sh / 540.0],
         };
         self.queue.write_buffer(&self.pbuf, 0, bytemuck::bytes_of(&pu));
 
@@ -934,6 +976,26 @@ impl Gfx {
             })
             .collect();
         visible.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        // G21 : le fondu des chunks qui apparaissent (ChunkSectionFadeInTime) : de la couleur du brouillard a la leur.
+        {
+            let now = self.t0.elapsed().as_secs_f32();
+            let mut grid = vec![255u8; (FADE_GRID * FADE_GRID) as usize];
+            if self.fade_secs > 0.0 {
+                for (&(cx, cz), m) in self.meshes.iter() {
+                    let k = ((now - m.born) / self.fade_secs).clamp(0.0, 1.0);
+                    if k < 1.0 {
+                        let (x, z) = (cx.rem_euclid(FADE_GRID as i32) as u32, cz.rem_euclid(FADE_GRID as i32) as u32);
+                        grid[(z * FADE_GRID + x) as usize] = (k * 255.0) as u8;
+                    }
+                }
+            }
+            self.queue.write_texture(
+                wgpu::ImageCopyTexture { texture: &self.fade_tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                &grid,
+                wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(FADE_GRID), rows_per_image: Some(FADE_GRID) },
+                wgpu::Extent3d { width: FADE_GRID, height: FADE_GRID, depth_or_array_layers: 1 },
+            );
+        }
         self.drawn = (visible.len(), visible.iter().map(|(_, m)| m.opaque.as_ref().map_or(0, |g| g.n + g.n2) + m.trans.as_ref().map_or(0, |g| g.n)).sum::<u32>() / 3);
 
         // Geometrie de l'image (ciel, creatures, effets, interface) : des tampons gardes d'une image a l'autre.
@@ -996,6 +1058,13 @@ impl Gfx {
                 pass.draw(0..ent_n, 0..1);
             }
 
+            // G21 : transparence amelioree : particules et meteo avant les blocs translucides, en ecrivant la
+            // profondeur : l'eau passe devant ce qui est derriere elle, et derriere ce qui est devant.
+            if self.improved && over_n > 0 {
+                pass.set_pipeline(&self.pipe_trans_depth);
+                pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
+                pass.draw(0..over_n, 0..1);
+            }
             // Transparents du plus loin au plus proche.
             pass.set_pipeline(&self.pipe_trans);
             for (_, m) in visible.iter().rev() {
@@ -1005,7 +1074,7 @@ impl Gfx {
                     pass.draw_indexed(0..g.n, 0, 0..1);
                 }
             }
-            if over_n > 0 {
+            if over_n > 0 && !self.improved {
                 pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
                 pass.draw(0..over_n, 0..1);
             }
@@ -1088,6 +1157,7 @@ impl Gfx {
                 std::process::exit(0);
             }
             if let Some(path) = asked {
+                let (rgba, bw, bh) = if std::mem::take(&mut self.capture_square) { crop_square(&rgba, bw, bh) } else { (rgba, bw, bh) };
                 let ok = path.parent().is_none_or(|d| std::fs::create_dir_all(d).is_ok()) && save_png(&path, &rgba, bw, bh);
                 self.captured = Some((path, ok));
             }
@@ -1124,6 +1194,18 @@ fn to_rgba(data: &[u8], w: u32, h: u32, row: u32, format: wgpu::TextureFormat) -
     rgba
 }
 
+/// G21 : le carre du milieu d'une image RGBA.
+fn crop_square(rgba: &[u8], w: u32, h: u32) -> (Vec<u8>, u32, u32) {
+    let side = w.min(h);
+    let (x0, y0) = ((w - side) / 2, (h - side) / 2);
+    let mut out = Vec::with_capacity((side * side * 4) as usize);
+    for y in y0..y0 + side {
+        let start = ((y * w + x0) * 4) as usize;
+        out.extend_from_slice(&rgba[start..start + side as usize * 4]);
+    }
+    (out, side, side)
+}
+
 pub fn save_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) -> bool {
     std::fs::File::create(path)
         .ok()
@@ -1134,4 +1216,29 @@ pub fn save_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) -> bool {
             e.write_header().ok()?.write_image_data(rgba).ok()
         })
         .is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    /// G21 : le carre du milieu d'une image (les vues d'un panorama).
+    #[test]
+    fn panorama_views_are_cropped_square() {
+        let (w, h) = (6u32, 4u32);
+        let rgba: Vec<u8> = (0..w * h).flat_map(|i| [i as u8, 0, 0, 255]).collect();
+        let (out, cw, ch) = super::crop_square(&rgba, w, h);
+        assert_eq!((cw, ch, out.len()), (4, 4, 64));
+        assert_eq!(out[0], 1, "la premiere colonne gardee est la deuxieme");
+        assert_eq!(out[4 * 4], 7, "la ligne suivante");
+    }
+
+    /// Les shaders se lisent et se valident (wgpu le fait au lancement : une erreur y arreterait le jeu).
+    #[test]
+    fn the_shaders_validate() {
+        for (name, src) in [("shader.wgsl", include_str!("shader.wgsl")), ("post.wgsl", include_str!("post.wgsl"))] {
+            let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{name} : {}", e.emit_to_string(src)));
+            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
+                .validate(&module)
+                .unwrap_or_else(|e| panic!("{name} : {e:?}"));
+        }
+    }
 }

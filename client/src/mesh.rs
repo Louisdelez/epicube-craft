@@ -722,6 +722,12 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                         }
                     }
                 }
+                // G21 : le feuillage se marque (teinte opaque a 254) : sans « feuilles decoupees », il devient plein.
+                if shared::woods::is_leaves(b) {
+                    for q in &mut out.ov[o0..] {
+                        q.tint[3] = 254;
+                    }
+                }
                 if let (Some(tn), Some(kind)) = (tint, tint_kind(b)) {
                     let col = tn.at(kind, x, z);
                     let v = if kind == Tint::Water { &mut out.tv[t0..] } else { &mut out.ov[o0..] };

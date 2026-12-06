@@ -6,7 +6,7 @@
 use winit::keyboard::KeyCode;
 
 /// Nombre d'actions.
-pub const COUNT: usize = 33;
+pub const COUNT: usize = 36;
 
 /// Les actions, dans l'ordre de la page des controles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -36,8 +36,16 @@ pub enum Act {
     SaveBar,
     LoadBar,
     Cinematic,
+    /// G21 : les interactions sociales (P), les actions rapides du serveur (G), les contours des joueurs pour un
+    /// spectateur (sans touche, comme dans Minecraft).
+    Social,
+    QuickActions,
+    Outlines,
     Slot1,
 }
+
+/// G21 : une action sans touche (F24, absente des claviers) ; on l'affiche « aucune ».
+pub const UNBOUND: KeyCode = KeyCode::F24;
 
 /// (nom dans le fichier de reglages, nom affiche, touche d'origine)
 const TABLE: [(&str, &str, KeyCode); COUNT] = [
@@ -66,6 +74,9 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("barre_garder", "Garder la barre (créatif)", KeyCode::KeyC),
     ("barre_charger", "Charger une barre (créatif)", KeyCode::KeyX),
     ("cinematique", "Caméra cinématique", KeyCode::F8),
+    ("interactions", "Interactions sociales", KeyCode::KeyP),
+    ("actions_rapides", "Actions rapides", KeyCode::KeyG),
+    ("contours_joueurs", "Contours des joueurs (spectateur)", UNBOUND),
     ("case1", "Barre rapide : case 1", KeyCode::Digit1),
     ("case2", "Barre rapide : case 2", KeyCode::Digit2),
     ("case3", "Barre rapide : case 3", KeyCode::Digit3),
@@ -113,6 +124,7 @@ pub fn bindable(key: KeyCode) -> bool {
 fn place_name(key: KeyCode) -> String {
     use KeyCode::*;
     let fixed = match key {
+        UNBOUND => "aucune",
         Space => "Espace",
         Tab => "Tab",
         CapsLock => "Verr. maj",
@@ -196,7 +208,7 @@ impl Controls {
 
     /// Deux actions partagent-elles cette touche ?
     pub fn clash(&self, index: usize) -> bool {
-        (0..COUNT).any(|i| i != index && self.keys[i] == self.keys[index])
+        self.keys[index] != UNBOUND && (0..COUNT).any(|i| i != index && self.keys[i] == self.keys[index])
     }
 
     pub fn is_default(&self) -> bool {

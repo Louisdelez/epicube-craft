@@ -21,6 +21,15 @@ pub fn start() {
     PROF.with(|p| p.borrow_mut().on = true);
 }
 
+/// G21 : une mesure neuve (F3 + L) : les etapes repartent de zero.
+pub fn restart() {
+    PROF.with(|p| *p.borrow_mut() = Prof { on: true, ..Default::default() });
+}
+
+pub fn stop() {
+    PROF.with(|p| *p.borrow_mut() = Prof::default());
+}
+
 pub fn mark(name: &'static str) {
     PROF.with(|p| {
         let mut p = p.borrow_mut();

@@ -1063,8 +1063,18 @@ impl Server {
     /// "boutons": [{"texte": …, "commande": "/…"}]}` (les mots anglais `title`, `body`, `actions`, `label`, `command`
     /// valent aussi) ; un simple texte fait une boite a un seul titre.
     pub(crate) fn cmd_dialog(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
-        let usage = "/dialogue montrer <cibles> <JSON> | effacer <cibles>";
+        let usage = "/dialogue montrer <cibles> <JSON> | effacer <cibles> | actions_rapides <JSON>|effacer";
         let op = cmd::plain(args.first().ok_or(usage)?);
+        if matches!(op.as_str(), "actions_rapides" | "quick_actions") {
+            // G21 : la boite des actions rapides (le tag de dialogues quick_actions) : la touche G l'ouvre.
+            let raw = args.get(1..).map(|v| v.join(" ")).unwrap_or_default();
+            if raw.trim().is_empty() || matches!(cmd::plain(raw.trim()).as_str(), "effacer" | "clear") {
+                self.ordres.quick_actions = None;
+                return Ok("Actions rapides retirées".into());
+            }
+            self.ordres.quick_actions = Some(raw);
+            return Ok("Actions rapides choisies (touche G)".into());
+        }
         let who = self.targets(id, args.get(1))?;
         match op.as_str() {
             "effacer" | "clear" => {
@@ -1116,6 +1126,18 @@ impl Server {
                 Ok(format!("Boîte montrée à {} joueur(s)", who.len()))
             }
             _ => Err(usage.into()),
+        }
+    }
+
+    /// G21 : la touche des actions rapides : la boite choisie par `/dialogue actions_rapides`, sinon un mot.
+    pub(crate) fn quick_actions(&mut self, id: u32) {
+        match self.ordres.quick_actions.clone() {
+            Some(raw) => {
+                if let Err(e) = self.cmd_dialog(id, &["montrer", "@s", &raw]) {
+                    self.tell(id, &e, shared::proto::chat::ERROR);
+                }
+            }
+            None => self.tell(id, "Aucune action rapide sur ce serveur", shared::proto::chat::INFO),
         }
     }
 

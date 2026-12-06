@@ -63,3 +63,7 @@ android_logger = "0.14"
 # Apple TV : le rendu passe par Metal, dont naga doit ecrire les shaders.
 [target.'cfg(target_os = "tvos")'.dependencies]
 naga = { version = "22", features = ["msl-out"] }
+
+# G21 : les tests valident les shaders (WGSL) comme le fera wgpu au lancement.
+[dev-dependencies]
+naga = { version = "22", features = ["wgsl-in"] }

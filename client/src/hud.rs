@@ -47,6 +47,87 @@ fn inside(m: (f32, f32), x: f32, y: f32, size: f32) -> bool {
 }
 
 /// Case en creux : bord sombre en haut a gauche.
+/// G21 : les lignes de l'ecran F3 que l'on peut regler (F3 + F6) : leur nom et le debut de leur texte.
+pub(crate) const DEBUG_ENTRIES: [(&str, &str); 21] = [
+    ("Images par seconde", "Epicube Craft"),
+    ("Rendu", "Rendu :"),
+    ("Chunks affichés", "Chunks :"),
+    ("Partie", "Partie :"),
+    ("Entités", "Entités :"),
+    ("Position", "XYZ :"),
+    ("Bloc", "Bloc :"),
+    ("Chunk", "Chunk :"),
+    ("Regard", "Regard :"),
+    ("Lumière", "Lumière :"),
+    ("Biome", "Biome :"),
+    ("Sous-sol", "Sous-sol :"),
+    ("Structure proche", "Structure proche :"),
+    ("Heure", "Heure :"),
+    ("Graine", "Graine :"),
+    ("Ping", "Ping :"),
+    ("Serveur", "Serveur :"),
+    ("Autres joueurs", "Autres joueurs :"),
+    ("Objet tenu", "Tenu :"),
+    ("Effets", "Effets :"),
+    ("Bloc visé", "Bloc visé :"),
+];
+/// Chaque ligne : 0 avec F3, 1 toujours, 2 jamais.
+pub(crate) const DEBUG_STATES: [&str; 3] = ["avec F3", "toujours", "jamais"];
+pub(crate) const DEBUG_PAGE: usize = 5;
+const DEBUG_FILE: &str = "debug.cfg";
+
+pub(crate) fn load_debug_rules() -> Vec<u8> {
+    let text = crate::plat::load(DEBUG_FILE).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let mut v: Vec<u8> = text.trim().split(',').map(|w| w.trim().parse::<u8>().unwrap_or(0).min(2)).collect();
+    v.resize(DEBUG_ENTRIES.len(), 0);
+    v
+}
+
+pub(crate) fn save_debug_rules(v: &[u8]) {
+    let text: Vec<String> = v.iter().map(|k| k.to_string()).collect();
+    let _ = crate::plat::store(DEBUG_FILE, text.join(",").as_bytes());
+}
+
+/// G21 : le generique de fin, a nous : un court poeme du voyage, puis les remerciements.
+const CREDITS: [&str; 34] = [
+    "§6EPICUBE CRAFT",
+    "",
+    "Au-delà du torii céleste, le voyage s'achève.",
+    "Le dragon de Takamagahara dort enfin,",
+    "et le vent du ciel porte ton nom.",
+    "",
+    "Tu as creusé la terre et bâti des maisons,",
+    "allumé des lanternes dans la nuit,",
+    "traversé Yomi sans t'y perdre.",
+    "",
+    "Le monde est fait de blocs,",
+    "mais ce que tu y as construit est à toi.",
+    "",
+    "Le voyage continue : il reste toujours",
+    "une colline à gravir, un cerisier à planter.",
+    "",
+    "",
+    "§6Générique",
+    "",
+    "§eConception et développement",
+    "L'équipe Epicube",
+    "",
+    "§eDécors, musiques et bruitages",
+    "L'équipe Epicube",
+    "",
+    "§eAvec l'aide de",
+    "Claude (Anthropic)",
+    "",
+    "§eInspiré par",
+    "les jeux de blocs et les contes du Japon",
+    "",
+    "Merci à toutes celles et à tous ceux qui jouent.",
+    "",
+    "§6Merci d'avoir joué !",
+];
+/// La duree du generique : il defile de 14 points par seconde, puis sort par le haut.
+pub(crate) const CREDITS_SECS: f32 = (CREDITS.len() as f32 * 12.0 + 420.0) / 14.0;
+
 fn slot(ui: &mut Ui, x: f32, y: f32, size: f32, s: f32, hot: bool) {
     ui.bevel(x, y, size, size, s, if hot { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
 }
@@ -99,16 +180,31 @@ impl App {
 
     /// G13 : les objets de l'onglet choisi du creatif (ou ceux que trouve la recherche), gardes d'une image a
     /// l'autre tant que rien ne change.
+    /// G21 : l'onglet des objets d'operateur : l'option, et le droit aux commandes.
+    pub(crate) fn op_tab(&self) -> bool {
+        self.opts.op_tab && self.rules.cheats
+    }
+
+    /// G21 : la lueur d'un objet enchante, a la vitesse et a la force que reglent les options d'accessibilite.
+    pub(crate) fn glint(&self, phase: f32) -> f32 {
+        (0.16 + 0.08 * (self.clock * 6.0 * self.opts.glint_speed + phase).sin()) * self.opts.glint_strength / 0.75
+    }
+
     pub(crate) fn creative_items(&self) -> Vec<u16> {
         let all = App::palette();
         let mut cache = self.creative_cache.borrow_mut();
-        if cache.0 != self.creative_tab || cache.1 != self.creative_search || cache.2 != all.len() {
+        // G21 : les objets d'operateur ne se montrent (ni dans leur onglet, ni a la recherche) qu'avec l'option.
+        let op = self.op_tab();
+        let key = all.len() * 2 + op as usize;
+        if cache.0 != self.creative_tab || cache.1 != self.creative_search || cache.2 != key {
             let list: Vec<u16> = if self.creative_tab == shared::creatif::SEARCH {
-                all.iter().copied().filter(|id| self.creative_search.trim().is_empty() || shared::creatif::found(*id, &self.creative_search)).collect()
+                all.iter().copied().filter(|id| (op || !shared::creatif::operator(*id)) && (self.creative_search.trim().is_empty() || shared::creatif::found(*id, &self.creative_search))).collect()
+            } else if self.creative_tab == shared::creatif::OPERATOR && !op {
+                Vec::new()
             } else {
                 all.iter().copied().filter(|id| shared::creatif::tab_of(*id) == self.creative_tab).collect()
             };
-            *cache = (self.creative_tab, self.creative_search.clone(), all.len(), list);
+            *cache = (self.creative_tab, self.creative_search.clone(), key, list);
         }
         cache.3.clone()
     }
@@ -289,11 +385,12 @@ impl App {
             top += cell + 4.0 * s;
         }
         if creative {
-            for t in 0..shared::creatif::TABS.len() as u8 {
+            let count = if self.op_tab() { shared::creatif::TABS.len() } else { shared::creatif::OPERATOR as usize };
+            for t in 0..count as u8 {
                 let k = t as usize;
                 tabs.push((t, rx + 6.0 * s + (k % RCOLS) as f32 * cell, top + (k / RCOLS) as f32 * cell));
             }
-            top += shared::creatif::TABS.len().div_ceil(RCOLS) as f32 * cell + 3.0 * s;
+            top += count.div_ceil(RCOLS) as f32 * cell + 3.0 * s;
             if self.creative_tab == shared::creatif::SEARCH {
                 search = Some([rx + 6.0 * s, top, RCOLS as f32 * cell, 12.0 * s]);
                 top += 15.0 * s;
@@ -726,7 +823,7 @@ impl App {
                 ui.item(x + s, y + s, cell - 2.0 * s, &st);
                 if !st.ench.is_empty() {
                     // Un objet enchante luit.
-                    let glow = 0.16 + 0.08 * (self.clock * 3.0 + x * 0.05).sin();
+                    let glow = self.glint(x * 0.05);
                     ui.rect(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, [0.66, 0.36, 1.0, glow]);
                 }
                 if hover && self.cursor.is_none() {
@@ -1332,7 +1429,7 @@ impl App {
 
     /// Ecran d'informations (F3), a la maniere de celui de Minecraft : a gauche le jeu et le lieu,
     /// a droite le reseau et ce que l'on vise, en bas la duree des dernieres images.
-    fn draw_debug(&self, ui: &mut Ui, backend: &str, meshes: usize, s: f32) {
+    fn draw_debug(&self, ui: &mut Ui, backend: &str, meshes: usize, s: f32, all: bool) {
         use shared::gen;
         let (w, h) = (ui.w, ui.h);
         let p = self.abs(self.pos);
@@ -1432,6 +1529,11 @@ impl App {
             right.push("Vol activé".to_string());
         }
 
+        // G21 : F3 + F6 : chaque ligne se montre avec F3 (0), toujours (1) ou jamais (2).
+        let rule = |l: &String| DEBUG_ENTRIES.iter().position(|(_, p)| l.starts_with(p)).map_or(0, |k| self.debug_rules.get(k).copied().unwrap_or(0));
+        let keep = |l: &String| if all { l.is_empty() || rule(l) != 2 } else { !l.is_empty() && rule(l) == 1 };
+        left.retain(keep);
+        right.retain(keep);
         // Chaque ligne sur son bandeau sombre, pour rester lisible sur tous les fonds.
         let back = [0.07, 0.06, 0.13, 0.62];
         for (i, l) in left.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
@@ -1445,6 +1547,9 @@ impl App {
             ui.text(w - tw - 4.0 * s, y + s, s, l, WHITE);
         }
 
+        if !all {
+            return;
+        }
         // Graphique des images : une barre par image, verte sous 16,7 ms (60 images/s), rouge au-dela de 33 ms.
         let (gx, gh) = (4.0 * s, 30.0 * s);
         let gy = h - 6.0 * s - gh;
@@ -1508,8 +1613,53 @@ impl App {
     }
 
     /// Voiles plein ecran : vignette, eau, coup recu.
+    /// G21 : la barre du spectateur (SpectatorGui) : neuf cases a la place de la barre rapide ; d'abord son menu
+    /// (1 : se teleporter a un joueur, 9 : fermer), puis les joueurs.
+    fn draw_spec_bar(&self, ui: &mut Ui, s: f32) {
+        let Some(page) = self.spec_menu else { return };
+        let (w, h) = (ui.w, ui.h);
+        let cell = 20.0 * s;
+        let (bx, by) = (((w - 9.0 * cell) / 2.0).floor(), h - cell - 3.0 * s);
+        ui.bevel(bx - 2.0 * s, by - 2.0 * s, 9.0 * cell + 4.0 * s, cell + 4.0 * s, s, [0.1, 0.1, 0.13, 0.75], PANEL_LIGHT, PANEL_DARK);
+        let players = self.spec_players();
+        let mut cells: Vec<String> = vec![String::new(); 9];
+        let help = if page == 0 {
+            cells[0] = "»".into();
+            "1 : se téléporter à un joueur - 9 : fermer".to_string()
+        } else {
+            for (k, (_, name)) in players.iter().enumerate() {
+                cells[k] = name.chars().take(2).collect();
+            }
+            if players.is_empty() {
+                "Personne à rejoindre - 9 : fermer".to_string()
+            } else {
+                let names: Vec<String> = players.iter().enumerate().map(|(k, (_, n))| format!("{} {n}", k + 1)).collect();
+                format!("{} - 9 : fermer", names.join("  "))
+            }
+        };
+        cells[8] = "x".into();
+        for (i, label) in cells.iter().enumerate() {
+            let x = bx + i as f32 * cell;
+            slot(ui, x + s, by + s, cell - 2.0 * s, s, false);
+            if !label.is_empty() {
+                ui.text((x + (cell - Ui::text_width(label, s)) / 2.0).floor(), by + 6.0 * s, s, label, WHITE);
+            }
+        }
+        let tw = Ui::text_width(&help, s);
+        ui.text(((w - tw) / 2.0).floor(), by - 14.0 * s, s, &help, [1.0, 1.0, 1.0, 1.0]);
+    }
+
     fn draw_overlays(&self, ui: &mut Ui) {
         let (w, h) = (ui.w, ui.h);
+        // G21 : le voile du torii (Gui.renderPortalOverlay) : son etoffe sur tout l'ecran, d'autant plus opaque que l'on
+        // y reste.
+        if self.portal_k > 0.0 {
+            let mut a = self.portal_k;
+            if a < 1.0 {
+                a = a * a * a * a * 0.8 + 0.2;
+            }
+            ui.sprite(0.0, 0.0, w, h, t::ABYSS_PORTAL, [1.0, 1.0, 1.0, a]);
+        }
         if self.underwater {
             ui.rect(0.0, 0.0, w, h, [0.05, 0.2, 0.55, 0.28]);
         }
@@ -1723,7 +1873,8 @@ impl App {
         }
 
         // G12 : la boite de `/dialogue` : voile sombre, titre, lignes, boutons (« Fermer » s'il n'y en a pas).
-        if let Some((title, lines, buttons)) = &self.dialog {
+        let shown = self.dialog.clone().or_else(|| self.boite_view());
+        if let Some((title, lines, buttons)) = &shown {
             ui.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.0, 0.55]);
             let big = s * 1.5;
             let mut y = (h / 2.0 - 40.0 * s - lines.len() as f32 * 10.0 * s).max(10.0 * s).floor();
@@ -1742,6 +1893,7 @@ impl App {
         }
         // Un spectateur n'a ni barre rapide, ni vie, ni faim.
         if self.mode == shared::rules::SPECTATOR {
+            self.draw_spec_bar(ui, s);
             self.draw_messages(ui, s);
             return self.draw_end(ui, inp, grabbed, backend, meshes, models, s);
         }
@@ -1778,13 +1930,13 @@ impl App {
             slot(ui, ox + s, by + s, cell - 2.0 * s, s, false);
             ui.item(ox + 2.0 * s, by + 2.0 * s, 16.0 * s, &st);
             if !st.ench.is_empty() {
-                let glow = 0.16 + 0.08 * (self.clock * 3.0 + 11.0).sin();
+                let glow = self.glint(11.0);
                 ui.rect(ox + 2.0 * s, by + 2.0 * s, 16.0 * s, 16.0 * s, [0.66, 0.36, 1.0, glow]);
             }
         }
         for i in 0..9 {
             if self.inv.get(i).copied().flatten().is_some_and(|st| !st.ench.is_empty()) {
-                let glow = 0.16 + 0.08 * (self.clock * 3.0 + i as f32).sin();
+                let glow = self.glint(i as f32);
                 ui.rect(bx + i as f32 * cell + 2.0 * s, by + 2.0 * s, 16.0 * s, 16.0 * s, [0.66, 0.36, 1.0, glow]);
             }
         }
@@ -2064,11 +2216,25 @@ impl App {
             ui.text(tx, ty, s, &line, if name == "Vous" { [0.6, 1.0, 0.6, 1.0] } else { [1.0, 0.9, 0.5, 1.0] });
         }
         if self.debug {
-            self.draw_debug(ui, backend, meshes, s);
+            self.draw_debug(ui, backend, meshes, s, true);
+        } else if self.debug_rules.contains(&1) && !self.hide_hud {
+            // G21 : les lignes « toujours » se montrent sans F3.
+            self.draw_debug(ui, backend, meshes, s, false);
         }
 
         if self.window != WindowKind::None {
             self.draw_window(ui, inp, models, s);
+        }
+        // G21 : le generique de fin, par-dessus tout : il monte du bas de l'ecran, Echap le passe.
+        if let Some(t) = self.credits {
+            ui.rect(0.0, 0.0, w, h, [0.02, 0.01, 0.05, 1.0]);
+            let mut y = h - t * 14.0 * s;
+            for line in CREDITS {
+                if y > -12.0 * s && y < h {
+                    ui.text(((w - Ui::text_width(line, s)) / 2.0).floor(), y.floor(), s, line, WHITE);
+                }
+                y += 12.0 * s;
+            }
         }
 
         // Le titre (/titre) et son sous-titre : ils apparaissent, restent et partent selon leurs trois durees (10, 70 et

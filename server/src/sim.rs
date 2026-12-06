@@ -643,10 +643,12 @@ impl Server {
     /// Quelques blocs tires au hasard dans chaque chunk proche d'un joueur.
     pub(crate) fn random_ticks(&mut self) {
         let mut keys: HashSet<(i32, i32)> = HashSet::new();
+        // G21 : autour de chaque joueur, sa distance de simulation (sans depasser ce qu'il voit charge).
         for c in self.clients.values().filter(|c| c.ready && c.dim == self.dim) {
             let (cx, cz) = c.chunk();
-            for dz in -5..=5 {
-                for dx in -5..=5 {
+            let r = c.sim.min(c.view.max(5));
+            for dz in -r..=r {
+                for dx in -r..=r {
                     keys.insert((cx + dx, cz + dz));
                 }
             }

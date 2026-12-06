@@ -10,6 +10,8 @@ mod atlas;
 mod audio;
 mod browser;
 mod chatbox;
+mod langue;
+mod narrateur;
 mod ezu;
 mod controls;
 mod font;
@@ -119,6 +121,8 @@ pub struct Input {
     rmb: bool,
     pub lmb_click: bool,
     rmb_click: bool,
+    /// G21 : le clic gauche en cours est un Ctrl + clic, donc un clic droit.
+    ctrl_right: bool,
     /// Bouton du milieu (la molette qu'on enfonce).
     mmb: bool,
     mmb_click: bool,
@@ -508,6 +512,20 @@ fn yaw_basis(yaw: f32) -> [Vec3; 3] {
 
 /// Boite orientee, en triangles non indexes.
 #[allow(clippy::too_many_arguments)]
+/// G21 : une ombre ronde, posee a plat : un disque sombre, plus clair au bord.
+fn push_shadow(out: &mut Vec<Vtx>, center: Vec3, radius: f32, alpha: f32) {
+    let (wu, wv) = atlas::tile_uv(t::WHITE);
+    let uv = [wu + 0.5 / 32.0, wv + 0.5 / 32.0];
+    let a = (alpha * 255.0) as u8;
+    let mid = Vtx { pos: center.into(), uv, color: [0, 0, 0, a], light: [0, 0, 255, 0], tint: crate::gfx::NO_TINT };
+    const N: usize = 16;
+    for k in 0..N {
+        let (a0, a1) = (k as f32 / N as f32 * std::f32::consts::TAU, (k + 1) as f32 / N as f32 * std::f32::consts::TAU);
+        let rim = |t: f32| Vtx { pos: (center + Vec3::new(t.cos() * radius, 0.0, t.sin() * radius)).into(), uv, color: [0, 0, 0, 0], light: [0, 0, 255, 0], tint: crate::gfx::NO_TINT };
+        out.extend_from_slice(&[mid, rim(a1), rim(a0)]);
+    }
+}
+
 fn push_box(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], center: Vec3, half: Vec3, color: [u8; 4], tex: Tex, light: [u8; 4]) {
     let (wu, wv) = atlas::tile_uv(t::WHITE);
     for (f, (_, corners)) in mesh::FACES.iter().enumerate() {
@@ -1194,6 +1212,17 @@ pub struct App {
     /// Reglages qu'on lit en dessinant l'interface : l'indicateur d'attaque, l'opacite du fond des textes.
     pub attack_indicator: u8,
     pub text_bg: f32,
+    /// G21 : les reglages du joueur au dernier tour (options du chat, narrateur, rendu) ; les joueurs masques
+    /// (interactions sociales) ; les lignes du chat retenues par son delai, et l'heure de la derniere sortie ; les
+    /// liens du chat ouvert (rectangle, adresse) ; la boite locale ouverte.
+    pub opts: Settings,
+    hidden: HashSet<String>,
+    /// G21 : la distance de simulation annoncee au serveur.
+    sim: i32,
+    held: std::collections::VecDeque<(String, u8)>,
+    held_t: f32,
+    links: std::cell::RefCell<Vec<([f32; 4], String)>>,
+    boite: Option<chatbox::Boite>,
     /// L'annonce du morceau (0 jamais, 1 au menu de pause, 2 aussi en jeu).
     pub music_toast: u8,
     /// L'humeur des grottes (de 0 a 1) : pleine, un bruit inquietant sonne ; et le pas de son tick (1/20 s).
@@ -1398,6 +1427,18 @@ pub struct App {
     pub(crate) toast_time: f32,
     /// G16 : F3 + T demande de recharger les ressources (c'est la coquille qui les tient).
     reload_asked: bool,
+    /// G21 : la touche des contours tenue (spectateur : les joueurs luisent) ; la barre du spectateur (0 : son
+    /// menu, 1 : les joueurs) ; le voile du torii (portalEffectIntensity) ; le generique de fin (secondes) ; la
+    /// capture panoramique (vue, dossier, interface masquee avant) et l'image a prendre ; le profilage de F3 + L ;
+    /// ce que montre chaque ligne de F3 (F3 + F6).
+    outlines: bool,
+    spec_menu: Option<u8>,
+    portal_k: f32,
+    credits: Option<f32>,
+    panorama: Option<(usize, String, bool)>,
+    pano_shot: Option<std::path::PathBuf>,
+    profiling: Option<(f32, Vec<f32>)>,
+    debug_rules: Vec<u8>,
     /// G16 : le mode d'avant le spectateur (F3 + N y revient).
     prev_mode: u8,
     /// G16 : la camera cinematique (le regard glisse) et le mouvement de souris qu'il lui reste a faire.
@@ -1622,6 +1663,13 @@ impl App {
             part_mark: 0,
             attack_indicator: 0,
             text_bg: 0.5,
+            opts: Settings::default(),
+            hidden: HashSet::new(),
+            sim: 0,
+            held: Default::default(),
+            held_t: 0.0,
+            links: Default::default(),
+            boite: None,
             music_toast: 2,
             cave_mood: 0.0,
             cave_tick: 0.0,
@@ -1752,6 +1800,14 @@ impl App {
             reduced_local: false,
             toast_time: 1.0,
             reload_asked: false,
+            outlines: false,
+            spec_menu: None,
+            portal_k: 0.0,
+            credits: None,
+            panorama: None,
+            pano_shot: None,
+            profiling: None,
+            debug_rules: hud::load_debug_rules(),
             prev_mode: shared::rules::CREATIVE,
             cinematic: false,
             cine: (0.0, 0.0),
@@ -1877,7 +1933,7 @@ impl App {
 
     /// La souris doit-elle etre capturee (mode jeu) ?
     fn want_grab(&self) -> bool {
-        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && self.dialog.is_none()
+        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && self.dialog.is_none() && self.boite.is_none()
     }
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
@@ -2268,6 +2324,7 @@ impl App {
                     }
                 }
                 ServerMsg::Waypoints { list } => self.waypoints = list,
+                ServerMsg::Credits => self.credits = Some(0.0),
                 ServerMsg::MobName { id, name } => match name {
                     Some(n) => {
                         self.mob_names.insert(id, n);
@@ -2299,8 +2356,9 @@ impl App {
                     }
                 }
                 ServerMsg::Voice { id, data } => {
-                    // La voix d'un joueur proche : on la joue la ou il se trouve.
-                    if data.len() <= shared::voice::MAX_PACKET {
+                    // La voix d'un joueur proche : on la joue la ou il se trouve (sauf s'il est masque, G21).
+                    let hidden = self.others.get(&id).is_some_and(|r| self.hidden.contains(&r.name));
+                    if data.len() <= shared::voice::MAX_PACKET && !hidden {
                         audio::voice_feed(id, &shared::voice::decode(&data));
                         if let Some(r) = self.others.get_mut(&id) {
                             r.talk = 0.4;
@@ -2353,12 +2411,7 @@ impl App {
                         self.net.send(ClientMsg::SetFly(fly));
                     }
                 }
-                ServerMsg::Chat { text, kind } => {
-                    if kind == shared::proto::chat::SAY || kind == shared::proto::chat::WHISPER {
-                        audio::play("clic", 0.4);
-                    }
-                    self.chat.push(text, kind);
-                }
+                ServerMsg::Chat { text, kind } => self.receive_chat(text, kind),
                 ServerMsg::Roster { name, here } => {
                     self.chat.roster.retain(|n| *n != name);
                     if here {
@@ -3705,6 +3758,131 @@ impl App {
         self.reduced_debug || self.reduced_local
     }
 
+    /// G21 : une ligne du chat recue : celles d'un joueur masque (ou qui le nomment, avec « noms masques ») sont
+    /// jetees ; celles des joueurs attendent le delai du chat ; le narrateur les lit.
+    fn receive_chat(&mut self, text: String, kind: u8) {
+        let from = chatbox::sender(&text, kind).map(str::to_string);
+        if from.as_ref().is_some_and(|n| self.hidden.contains(n)) {
+            return;
+        }
+        if self.opts.hide_matched && self.hidden.iter().any(|n| text.contains(&format!("<{n}>"))) {
+            return;
+        }
+        if from.is_some() && self.opts.chat_delay > 0.0 {
+            self.held.push_back((text, kind));
+            return;
+        }
+        self.show_chat(text, kind);
+    }
+
+    fn show_chat(&mut self, text: String, kind: u8) {
+        use shared::proto::chat;
+        let player = matches!(kind, chat::SAY | chat::WHISPER);
+        if player {
+            audio::play("clic", 0.4);
+        }
+        if self.opts.chat_shown == 0 || (self.opts.chat_shown == 1 && !player) {
+            narrateur::chat(&text);
+        }
+        self.chat.push(text, kind);
+    }
+
+    /// G21 : les lignes retenues sortent une a une, au rythme du delai du chat.
+    fn release_chat(&mut self) {
+        if self.held.is_empty() || self.clock - self.held_t < self.opts.chat_delay {
+            return;
+        }
+        if let Some((text, kind)) = self.held.pop_front() {
+            self.held_t = self.clock;
+            self.show_chat(text, kind);
+        }
+    }
+
+    /// G21 : les joueurs que montrent les interactions sociales (au plus huit, par ordre alphabetique).
+    fn social_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.others.values().map(|r| r.name.clone()).filter(|n| !n.is_empty()).collect();
+        names.sort();
+        names.dedup();
+        names.truncate(8);
+        names
+    }
+
+    /// G21 : le titre, les lignes et les boutons de la boite locale.
+    pub(crate) fn boite_view(&self) -> Option<(String, Vec<String>, Vec<String>)> {
+        Some(match self.boite.as_ref()? {
+            chatbox::Boite::Lien(url) => ("Ouvrir ce lien ?".into(), vec![url.clone(), "N'ouvrez jamais un lien d'une personne en qui vous n'avez pas confiance.".into()], self.boite_labels()),
+            chatbox::Boite::Debug(page) => {
+                let pages = hud::DEBUG_ENTRIES.len().div_ceil(hud::DEBUG_PAGE);
+                let line = format!("Page {} sur {pages}. « Toujours » : même sans F3 ; « avec F3 » ; « jamais ».", page + 1);
+                ("Options de débogage".into(), vec![line], self.boite_labels())
+            }
+            chatbox::Boite::Social => {
+                let lines = if self.social_names().is_empty() { vec!["Personne d'autre ici.".to_string()] } else { vec!["Un joueur masqué : ni son chat ni sa voix.".to_string()] };
+                ("Interactions sociales".into(), lines, self.boite_labels())
+            }
+        })
+    }
+
+    fn boite_labels(&self) -> Vec<String> {
+        match &self.boite {
+            Some(chatbox::Boite::Lien(_)) => vec!["Ouvrir".into(), "Copier dans le presse-papiers".into(), "Annuler".into()],
+            Some(chatbox::Boite::Debug(page)) => {
+                let from = *page as usize * hud::DEBUG_PAGE;
+                let mut v: Vec<String> = hud::DEBUG_ENTRIES.iter().enumerate().skip(from).take(hud::DEBUG_PAGE).map(|(k, (label, _))| format!("{label} : {}", hud::DEBUG_STATES[self.debug_rules.get(k).copied().unwrap_or(0).min(2) as usize])).collect();
+                v.push("Page suivante".into());
+                v.push("Fermer".into());
+                v
+            }
+            Some(chatbox::Boite::Social) => {
+                let mut v: Vec<String> = self.social_names().into_iter().map(|n| if self.hidden.contains(&n) { format!("Montrer {n}") } else { format!("Masquer {n}") }).collect();
+                v.push("Fermer".into());
+                v
+            }
+            None => Vec::new(),
+        }
+    }
+
+    fn boite_choice(&mut self, k: usize) {
+        match self.boite.clone() {
+            Some(chatbox::Boite::Lien(url)) => {
+                match k {
+                    0 => {
+                        plat::open_url(&url);
+                    }
+                    1 => {
+                        plat::copy(&url);
+                    }
+                    _ => {}
+                }
+                self.boite = None;
+            }
+            Some(chatbox::Boite::Debug(page)) => {
+                let from = page as usize * hud::DEBUG_PAGE;
+                let n = hud::DEBUG_ENTRIES.len().saturating_sub(from).min(hud::DEBUG_PAGE);
+                if k < n {
+                    self.debug_rules.resize(hud::DEBUG_ENTRIES.len(), 0);
+                    self.debug_rules[from + k] = (self.debug_rules[from + k] + 1) % 3;
+                    hud::save_debug_rules(&self.debug_rules);
+                } else if k == n {
+                    let pages = hud::DEBUG_ENTRIES.len().div_ceil(hud::DEBUG_PAGE) as u8;
+                    self.boite = Some(chatbox::Boite::Debug((page + 1) % pages));
+                } else {
+                    self.boite = None;
+                }
+            }
+            Some(chatbox::Boite::Social) => match self.social_names().get(k) {
+                Some(n) if self.hidden.contains(n) => {
+                    self.hidden.remove(n);
+                }
+                Some(n) => {
+                    self.hidden.insert(n.clone());
+                }
+                None => self.boite = None,
+            },
+            None => {}
+        }
+    }
+
     /// G16 : une ligne « [Débogage] » dans le chat.
     fn debug_say(&mut self, text: &str) {
         self.chat.push(format!("[Débogage] : {text}"), shared::proto::chat::INFO);
@@ -3772,10 +3950,13 @@ impl App {
                     "F3 + B = boîtes de collision",
                     "F3 + C = copier la position (commande /tp)",
                     "F3 + D = effacer le chat",
+                    "F3 + F2 = capture panoramique",
                     "F3 + F4 = changer de mode de jeu",
+                    "F3 + F6 = options de l'écran F3",
                     "F3 + G = bordures des chunks",
                     "F3 + H = infobulles avancées",
                     "F3 + I = copier le bloc visé (commande /poser)",
+                    "F3 + L = profilage de 10 secondes",
                     "F3 + N = spectateur, ou retour au mode d'avant",
                     "F3 + P = pause quand la fenêtre perd le focus",
                     "F3 + Q = cette aide",
@@ -3789,9 +3970,55 @@ impl App {
                 self.debug_say("ressources rechargées");
             }
             KeyCode::F4 => self.cycle_mode(),
+            // G21 : les options de l'ecran F3 (DebugOptionsScreen).
+            KeyCode::F6 => self.boite = Some(chatbox::Boite::Debug(0)),
+            // G21 : dix secondes de profilage, puis le compte rendu dans un fichier (F3 + L).
+            KeyCode::KeyL => {
+                if self.profiling.is_none() {
+                    prof::restart();
+                    self.profiling = Some((0.0, Vec::with_capacity(1200)));
+                    self.debug_say("profilage lancé pour 10 secondes");
+                }
+            }
+            // G21 : la capture panoramique : six vues a 90 degres, interface masquee (grabPanoramixScreenshot).
+            KeyCode::F2 => {
+                if self.panorama.is_none() {
+                    let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                    self.panorama = Some((0, format!("captures/panorama-{secs}"), self.hide_hud));
+                    self.hide_hud = true;
+                }
+            }
             _ => return false,
         }
         true
+    }
+
+    /// G21 : un chiffre en spectateur : le premier ouvre la barre, les suivants choisissent (SpectatorGui).
+    fn spectator_slot(&mut self, i: usize) {
+        match self.spec_menu {
+            None => self.spec_menu = Some(0),
+            Some(0) => match i {
+                0 => self.spec_menu = Some(1),
+                8 => self.spec_menu = None,
+                _ => {}
+            },
+            Some(_) => {
+                if i == 8 {
+                    self.spec_menu = None;
+                } else if let Some((id, _)) = self.spec_players().get(i) {
+                    self.net.send(ClientMsg::SpectatorTp(*id));
+                    self.spec_menu = None;
+                }
+            }
+        }
+    }
+
+    /// G21 : les joueurs que la barre du spectateur propose, par ordre alphabetique (huit au plus).
+    pub(crate) fn spec_players(&self) -> Vec<(u32, String)> {
+        let mut v: Vec<(u32, String)> = self.others.iter().filter(|(_, r)| !r.name.is_empty()).map(|(id, r)| (*id, r.name.clone())).collect();
+        v.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+        v.truncate(8);
+        v
     }
 
     /// G16 : les barres sauvegardees du creatif (`barres.json`).
@@ -3836,6 +4063,24 @@ impl App {
 
     /// Renvoie vrai si le joueur demande le menu de pause.
     fn handle_keys(&mut self, inp: &Input, grabbed: bool) -> bool {
+        // G21 : le generique de fin : Echap le passe.
+        if self.credits.is_some() {
+            if inp.pressed.contains(&KeyCode::Escape) {
+                self.credits = None;
+            }
+            return false;
+        }
+        self.outlines = inp.down(self.keys.key(controls::Act::Outlines));
+        if self.mode != shared::rules::SPECTATOR {
+            self.spec_menu = None;
+        }
+        // G21 : une boite locale (lien a confirmer, interactions sociales) : Echap la ferme.
+        if self.boite.is_some() {
+            if inp.pressed.contains(&KeyCode::Escape) {
+                self.boite = None;
+            }
+            return false;
+        }
         // Saisie du chat ouverte : le clavier lui appartient tout entier.
         if self.chat.open {
             self.chat_keys(inp);
@@ -3929,6 +4174,8 @@ impl App {
             match k {
                 k if *k == f3 => self.f3 = Some(false),
                 k if *k == keys.key(Act::Cinematic) => self.cinematic = !self.cinematic,
+                k if *k == keys.key(Act::Social) && !self.others.is_empty() => self.boite = Some(chatbox::Boite::Social),
+                k if *k == keys.key(Act::QuickActions) && grabbed => self.net.send(ClientMsg::QuickActions),
                 k if *k == keys.key(Act::HideHud) => self.hide_hud = !self.hide_hud,
                 k if *k == keys.key(Act::Borders) => self.chunk_borders = !self.chunk_borders,
                 k if *k == keys.key(Act::Camera) => self.cam = (self.cam + 1) % 3,
@@ -3959,7 +4206,9 @@ impl App {
                 k if *k == keys.key(Act::SwapHands) && grabbed && self.mode != shared::rules::SPECTATOR => self.net.send(ClientMsg::SwapHands),
                 KeyCode::Enter | KeyCode::NumpadEnter if self.dead() => self.net.send(ClientMsg::Respawn),
                 k if grabbed => {
-                    if let Some(i) = keys.slot_of(*k) {
+                    if let Some(i) = keys.slot_of(*k).filter(|_| self.mode == shared::rules::SPECTATOR) {
+                        self.spectator_slot(i);
+                    } else if let Some(i) = keys.slot_of(*k) {
                         // G16 : en creatif, C + chiffre garde la barre rapide, X + chiffre la recharge (HotbarManager).
                         let creative = self.mode == shared::rules::CREATIVE;
                         if creative && inp.down(keys.key(Act::SaveBar)) {
@@ -4510,6 +4759,14 @@ impl App {
                         }
                         self.ride_yaw = Some(heading);
                         self.yaw = heading + wrap(self.yaw - heading).clamp(-1.8326, 1.8326);
+                    } else if self.opts.rotate_cart && mk::is_cart(kind) {
+                        // G21 : « Tourner avec le wagonnet » : le regard suit les virages du wagonnet.
+                        if let Some(last) = self.ride_yaw {
+                            self.yaw += wrap(heading - last);
+                        }
+                        self.ride_yaw = Some(heading);
+                    } else {
+                        self.ride_yaw = None;
                     }
                     let off = shared::mobs::seat_offset(kind, heading as f64, self.seat.0 as usize, self.seat.1 as usize, true, false);
                     let drop = shared::mobs::seat_drop(kind, state) as f32;
@@ -5312,6 +5569,16 @@ impl App {
             }
         }
         (self.attack_indicator, self.text_bg, self.music_toast) = (st.attack_indicator, st.text_bg, st.music_toast);
+        if self.opts != *st {
+            self.opts = st.clone();
+            self.chat.drafts = st.chat_drafts;
+        }
+        self.release_chat();
+        (gfx.fade_secs, gfx.improved) = (st.chunk_fade, st.improved_transparency);
+        if st.sim_distance != self.sim {
+            self.sim = st.sim_distance;
+            self.net.send(ClientMsg::SimDistance(st.sim_distance as u8));
+        }
         (self.reduced_local, self.toast_time) = (st.reduced_info, st.toast_time);
         if !self.opts_loaded {
             (self.adv_tips, self.pause_focus, self.opts_loaded) = (st.adv_tips, st.pause_focus, true);
@@ -5396,6 +5663,16 @@ impl App {
                     self.kensa_outcome(out);
                 }
             }
+            // G21 : les boutons de la boite locale.
+            if inp.lmb_click && self.boite.is_some() {
+                let labels = self.boite_labels();
+                let rects = hud::dialog_buttons(w, h, s, labels.len());
+                let hit = |b: &(f32, f32, f32, f32)| inp.mouse.0 >= b.0 && inp.mouse.0 < b.0 + b.2 && inp.mouse.1 >= b.1 && inp.mouse.1 < b.1 + b.3;
+                if let Some(k) = rects.iter().position(hit) {
+                    audio::play("clic", 0.6);
+                    self.boite_choice(k);
+                }
+            }
             // G12 : les boutons de la boite de `/dialogue`.
             if inp.lmb_click && self.dialog.is_some() {
                 let n = self.dialog.as_ref().map_or(0, |d| d.2.len().max(1));
@@ -5439,8 +5716,12 @@ impl App {
                 let before = self.swing;
                 self.swing_told = false;
                 self.interact(dt, inp, self.pos + Vec3::Y * self.eye_h(), look);
-                // Clic molette : la pipette prend l'objet du bloc vise.
-                if inp.mmb_click {
+                // Clic molette : la pipette prend l'objet du bloc vise ; en spectateur, il ouvre sa barre.
+                if inp.mmb_click && self.mode == shared::rules::SPECTATOR {
+                    if self.spec_menu.is_none() {
+                        self.spec_menu = Some(0);
+                    }
+                } else if inp.mmb_click {
                     if let Some((p, _)) = self.target {
                         let b = self.world.block(p.x, p.y, p.z).0;
                         self.pick_block(b);
@@ -5509,6 +5790,37 @@ impl App {
         self.frames.push(dt * 1000.0);
         if self.frames.len() > 120 {
             self.frames.remove(0);
+        }
+        // G21 : le voile du torii monte de 0,0125 par tick dans un torii allume, retombe de 0,05 dehors.
+        let in_veil = [0.1, 1.2].into_iter().any(|dy| {
+            let p = (self.pos + Vec3::Y * dy).floor();
+            let (b, m) = self.world.block(p.x as i32, p.y as i32, p.z as i32);
+            b == shared::blocks::ABYSS_PORTAL && m & 2 != 0
+        });
+        self.portal_k = (self.portal_k + (if in_veil { 0.0125 } else { -0.05 }) * dt * 20.0).clamp(0.0, 1.0);
+        if let Some(t) = self.credits.as_mut() {
+            *t += dt;
+            if *t > hud::CREDITS_SECS {
+                self.credits = None;
+            }
+        }
+        // G21 : F3 + L : dix secondes mesurees, puis le compte rendu ecrit dans `debug/`.
+        if let Some((t, list)) = self.profiling.as_mut() {
+            *t += dt;
+            list.push(dt);
+            if *t >= 10.0 {
+                let mut list = std::mem::take(list);
+                self.profiling = None;
+                let text = prof::report(&mut list);
+                prof::stop();
+                let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let path = format!("debug/profilage-{secs}.txt");
+                let said = match plat::store(&path, text.as_bytes()) {
+                    Ok(()) => format!("profilage enregistré : {path}"),
+                    Err(e) => format!("profilage impossible à enregistrer : {e}"),
+                };
+                self.debug_say(&said);
+            }
         }
         // Un ping par seconde.
         self.ping_acc += dt;
@@ -5818,8 +6130,19 @@ impl App {
         self.part_mark = self.particles.len();
         self.tick_sparks(dt);
 
+        // G21 : la capture panoramique : quatre vues de cote, puis le ciel et le sol (comme Minecraft).
+        let pano = self.panorama.as_ref().map(|p| p.0);
+        let (look, cam_yaw) = match pano {
+            Some(k) if k < 4 => {
+                let yaw = self.yaw - k as f32 * std::f32::consts::FRAC_PI_2;
+                (Vec3::new(yaw.sin(), 0.0, yaw.cos()), yaw)
+            }
+            Some(4) => (Vec3::Y, self.yaw),
+            Some(_) => (-Vec3::Y, self.yaw),
+            None => (look, self.yaw),
+        };
         // Camera : balancement en marchant, champ elargi en courant.
-        let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
+        let right = Vec3::new(-cam_yaw.cos(), 0.0, cam_yaw.sin());
         let up = right.cross(look).normalize_or(Vec3::Y);
         let mut eye = self.pos + Vec3::Y * self.eye_h();
         // Couche, on voit depuis l'oreiller : la tete est au chevet, les pieds au bout du futon.
@@ -5827,7 +6150,7 @@ impl App {
             eye += Vec3::new(yaw.sin(), 0.0, yaw.cos()) * 1.45;
         }
         let moving = Vec3::new(self.vel.x, 0.0, self.vel.z).length().min(4.5) / 4.5;
-        let sway = if st.bobbing && self.on_ground && !self.fly { moving } else { 0.0 };
+        let sway = if st.bobbing && self.on_ground && !self.fly && pano.is_none() { moving } else { 0.0 };
         eye += right * (self.bob.sin() * 0.035 * sway) + Vec3::Y * ((self.bob * 2.0).sin().abs() * 0.045 * sway);
         // Le champ de vision s'elargit de 15 % en courant, de 10 % en vol.
         let wide = if sprinting { 1.15 } else if self.fly { 1.1 } else { 1.0 };
@@ -5836,6 +6159,8 @@ impl App {
         let dir = look;
         // La tōmegane grossit dix fois (le champ de vision multiplie par 0,1).
         let fov = if self.scope > 0.0 { self.fov * shared::hoiban::ZOOM as f32 } else { self.fov };
+        // Une vue panoramique couvre 90 degres sur le cote le plus court de l'ecran (recadree en carre).
+        let fov = if pano.is_some() { if w >= h { 90.0 } else { 2.0 * (h / w).atan().to_degrees() } } else { fov };
         let mut proj = Mat4::perspective_rh(fov.to_radians(), w / h, gfx::NEAR, gfx::FAR);
         // Nausee : l'image se tord en tournant, comme GameRenderer (intensite au carre, 7 degres par tick).
         if self.spin > 0.0 {
@@ -5848,7 +6173,7 @@ impl App {
         }
         // Vue exterieure : la camera recule derriere le joueur (ou passe devant lui), sans traverser les murs.
         let head = eye;
-        let (eye, dir, right, up) = if self.cam == 0 {
+        let (eye, dir, right, up) = if self.cam == 0 || pano.is_some() {
             (eye, dir, right, up)
         } else {
             let away = if self.cam == 1 { -dir } else { dir };
@@ -5863,7 +6188,13 @@ impl App {
         // Un coup recu fait pencher la tete un instant.
         let jolt = (self.hurt_t / 0.4).clamp(0.0, 1.0);
         let roll = ((1.0 - jolt).powi(2) * std::f32::consts::PI).sin() * 0.12 * st.damage_tilt * if jolt > 0.0 { 1.0 } else { 0.0 };
-        let view = Mat4::look_to_rh(eye, dir, Quat::from_axis_angle(dir, roll) * Vec3::Y);
+        let pano_fwd = Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos());
+        let up_hint = match pano {
+            Some(4) => -pano_fwd,
+            Some(5) => pano_fwd,
+            _ => Vec3::Y,
+        };
+        let view = Mat4::look_to_rh(eye, dir, Quat::from_axis_angle(dir, roll) * up_hint);
 
         // Ciel : 0 = lever du soleil, 0.25 = midi, 0.5 = coucher, 0.75 = minuit.
         let ang = self.time * std::f32::consts::TAU;
@@ -5977,6 +6308,7 @@ impl App {
             fog,
             params: [daylight, fog_end, st.brightness, ambient],
             sun: [sun_tint[0], sun_tint[1], sun_tint[2], 0.0],
+            opts: [st.filtering as f32, (1u32 << st.aniso) as f32, st.mipmaps as f32, st.cutout_leaves as u8 as f32],
         };
 
         let mut sky_v = Vec::new();
@@ -6010,10 +6342,18 @@ impl App {
 
         let mut ents = Vec::new();
         let mut glow = Vec::new();
+        // G21 : les ombres des joueurs (rayon 0,5), et leur distance d'affichage (64 blocs fois le reglage).
+        let mut player_shadows: Vec<(Vec3, f32, f32)> = Vec::new();
         for r in self.others.values() {
             // Position inconnue : le joueur est dans une autre dimension. Trop pres : on serait dans sa tete.
             if r.target == Vec3::ZERO || r.shown.distance(self.pos) < 0.7 {
                 continue;
+            }
+            if r.shown.distance(self.pos) > 64.0 * st.entity_distance {
+                continue;
+            }
+            if st.entity_shadows {
+                player_shadows.push((r.shown, 0.5, 1.0));
             }
             let l = self.light_at(r.shown + Vec3::Y);
             let hit = match frozen_swing() {
@@ -6030,7 +6370,8 @@ impl App {
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
             let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
-            if r.glow {
+            // G21 : en spectateur, la touche des contours fait luire tous les joueurs.
+            if r.glow || (self.outlines && self.mode == shared::rules::SPECTATOR) {
                 push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
             }
         }
@@ -6331,9 +6672,19 @@ impl App {
         }
         // G20 : la taille des creatures dont l'attribut s'ecarte.
         let scales: HashMap<*const MobView, f32> = self.mobs.iter().filter_map(|(id, m)| self.attrs.get(&(true, *id)).map(|_| (m as *const MobView, self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32))).collect();
+        // G21 : les ombres a poser sous les entites (centre, rayon, opacite).
+        let mut shadows: Vec<(Vec3, f32, f32)> = Vec::new();
         for m in self.mobs.values().filter(|m| !veiled(m)).chain(doubles.iter()) {
-            if m.shown.distance_squared(eye) > 96.0 * 96.0 {
+            // G21 : la distance des entites (Entity.shouldRenderAtSqrDistance) : 64 blocs fois la taille moyenne de
+            // sa boite, fois le reglage (50 a 500 %).
+            let (sw, sh) = mk::size(m.kind);
+            let reach = ((2.0 * sw + sh) / 3.0) as f32 * if m.baby { mk::baby_k(m.kind) } else { 1.0 } * 64.0 * st.entity_distance;
+            if m.shown.distance_squared(eye) > reach * reach {
                 continue;
+            }
+            if st.entity_shadows && !shared::kazari::is(m.kind) {
+                let r = (sw as f32 * 0.75).clamp(0.25, 3.0) * if m.baby { 0.5 } else { 1.0 };
+                shadows.push((m.shown, r, 1.0));
             }
             // G17 : les entites techniques n'ont pas de modele (les kazari sont dessines plus haut), le wara-ningyo
             // est dessine en joueur (plus haut aussi).
@@ -7225,6 +7576,32 @@ impl App {
         }
 
         let mut overlay = Vec::new();
+        // G21 : les ombres (EntityRenderer.renderShadow) : sous 16 blocs de la camera, plus pales avec la distance ;
+        // elles s'effacent quand l'entite s'eleve (deux blocs a pleine force).
+        if st.entity_shadows {
+            if self.cam != 0 && !self.dead() && self.mode != shared::rules::SPECTATOR {
+                player_shadows.push((self.pos, 0.5, 1.0));
+            }
+            for (at, radius, strength) in shadows.into_iter().chain(player_shadows) {
+                let d2 = at.distance_squared(eye);
+                if d2 >= 256.0 {
+                    continue;
+                }
+                let power = (1.0 - d2 / 256.0) * strength;
+                let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+                let Some(top) = (0..3).map(|k| at.y.floor() as i32 - k).find(|y| {
+                    let (b, bm) = self.world.block(x, *y, z);
+                    blocks::solid(b, bm)
+                }) else {
+                    continue;
+                };
+                let ground = top as f32 + 1.0;
+                let alpha = ((power - (at.y - ground) / 2.0) * 0.5).clamp(0.0, 1.0);
+                if alpha > 0.01 {
+                    push_shadow(&mut overlay, Vec3::new(at.x, ground + 0.015, at.z), radius, alpha);
+                }
+            }
+        }
         if self.chunk_borders {
             // Frontieres du chunk ou l'on se trouve : quatre aretes jaunes, et un cadre bleu tous les 16 blocs de haut.
             let (cx, cz) = (self.pos.x.div_euclid(16.0) * 16.0, self.pos.z.div_euclid(16.0) * 16.0);
@@ -7573,6 +7950,16 @@ impl App {
                 }
             }
         }
+        // G21 : la vue panoramique de cette image sera photographiee ; apres la sixieme, l'interface revient.
+        if let Some((k, folder, hud)) = self.panorama.take() {
+            self.pano_shot = Some(std::path::PathBuf::from(format!("{folder}/panorama_{k}.png")));
+            if k < 5 {
+                self.panorama = Some((k + 1, folder, hud));
+            } else {
+                self.hide_hud = hud;
+                self.debug_say(&format!("panorama enregistré dans {folder}"));
+            }
+        }
         FrameOut { u, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, ui, tan_half: (self.fov.to_radians() / 2.0).tan(), pause }
     }
 }
@@ -7621,6 +8008,10 @@ pub struct Shell {
     pub perf_page: bool,
     /// La page Accessibilite des parametres.
     pub access_page: bool,
+    /// G21 : la suite de l'accessibilite (« Plus d'options »).
+    pub access_more: bool,
+    /// G21 : la page des options du chat.
+    pub chat_page: bool,
     /// Page des controles, et l'action dont on attend la nouvelle touche.
     pub keys_page: bool,
     pub rebinding: Option<usize>,
@@ -8050,6 +8441,11 @@ impl Shell {
             if self.settings.fullscreen != self.applied.fullscreen {
                 window.set_fullscreen(self.settings.fullscreen.then_some(Fullscreen::Borderless(None)));
             }
+            // G21 : une autre sortie du son : on la rouvre.
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.settings.sound_device != self.applied.sound_device {
+                audio::init(Path::new(audio::DIR), self.settings.volumes(), &self.settings.sound_device);
+            }
             self.settings.save();
             self.applied = self.settings.clone();
         }
@@ -8131,6 +8527,25 @@ impl Shell {
             }
             self.error = Some(reason);
         }
+        // G21 : la langue et le narrateur suivent les reglages ; Ctrl + B fait tourner le narrateur ; il annonce
+        // l'ecran qui s'ouvre.
+        langue::set(self.settings.lang);
+        ui::set_contrast(self.settings.high_contrast);
+        narrateur::set_mode(self.settings.narrator);
+        if self.settings.narrator_hotkey && inp.ctrl() && inp.pressed.contains(&KeyCode::KeyB) {
+            self.settings.narrator = narrateur::cycle(self.settings.narrator);
+            self.settings.save();
+        }
+        narrateur::screen(match self.screen {
+            Screen::Title => "Epicube Craft",
+            Screen::Multi => "Jouer",
+            Screen::Settings | Screen::PauseSettings => "Paramètres",
+            Screen::Pause => "Pause",
+            Screen::Stats => "Statistiques",
+            Screen::Emaki => "Emaki des exploits",
+            Screen::Game => "",
+        });
+        narrateur::tick();
         let (w, h) = gfx.size();
         let s = self.settings.fit(w, h);
         let mut out = match &mut self.game {
@@ -8183,15 +8598,21 @@ impl Shell {
         let playing = self.screen == Screen::Game && self.game.as_ref().is_some_and(|g| g.joined && !g.typing());
         let friends_key = self.settings.controls.key(controls::Act::Friends);
         // F2 : capture d'ecran dans le dossier « captures ». F11 : plein ecran, partout.
-        if raw.pressed.contains(&self.settings.controls.key(controls::Act::Screenshot)) {
+        let f3_held = self.game.as_ref().is_some_and(|g| g.f3.is_some());
+        if raw.pressed.contains(&self.settings.controls.key(controls::Act::Screenshot)) && !f3_held {
             gfx.capture = Some(capture_path(std::path::Path::new("captures"), std::time::SystemTime::now()));
+        }
+        // G21 : une vue de la capture panoramique (F3 + F2), recadree en carre.
+        if let Some(p) = self.game.as_mut().and_then(|g| g.pano_shot.take()) {
+            gfx.capture = Some(p);
+            gfx.capture_square = true;
         }
         if raw.pressed.contains(&self.settings.controls.key(controls::Act::Fullscreen)) {
             self.settings.fullscreen = !self.settings.fullscreen;
         }
         // La touche de l'emaki l'ouvre en partie, et le referme.
         let emaki_key = self.settings.controls.key(controls::Act::Emaki);
-        if raw.pressed.contains(&emaki_key) && !closing {
+        if raw.pressed.contains(&emaki_key) && !closing && !self.game.as_ref().is_some_and(|g| g.f3.is_some()) {
             if playing && self.game.as_ref().is_some_and(|g| g.free_for_screen()) {
                 if let Some(g) = self.game.as_mut() {
                     g.ask_emaki();
@@ -8218,7 +8639,10 @@ impl Shell {
             Some(o) => {
                 let ink = self.settings.ink && std::env::var("EPICUBE_INK").map_or(true, |v| v != "0");
                 let filter = self.game.as_ref().map_or(0.0, |g| g.filter as f32);
-                let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter };
+                // G21 : un menu ouvert en partie (la pause, les parametres, le carnet, l'emaki) floute la scene ;
+                // les inventaires, eux, la laissent nette (isInGameUi).
+                let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };
+                let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur };
                 gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &o.glow, &ui.v)
             }
             None => {
@@ -8227,15 +8651,17 @@ impl Shell {
                     cam: [0.0; 4],
                     fog: [0.0, 0.0, 0.0, 1.0],
                     params: [1.0, 2.0, 0.5, 1.0],
+                    opts: [0.0, 4.0, 4.0, 1.0],
                     sun: [1.0; 4],
                 };
-                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0, filter: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &ui.v);
+                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0, filter: 0.0, blur: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &ui.v);
             }
         }
         if let Some((path, ok)) = gfx.captured.take() {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let line = if ok { format!("Capture d'écran enregistrée : {name}") } else { "La capture d'écran a échoué.".to_string() };
-            if let Some(g) = self.game.as_mut() {
+            // Les six vues d'un panorama s'annoncent ensemble, a la fin.
+            if let Some(g) = self.game.as_mut().filter(|_| !(ok && name.starts_with("panorama_"))) {
                 g.chat.push(line, shared::proto::chat::INFO);
             }
             audio::play("clic", 0.6);
@@ -8620,7 +9046,7 @@ pub fn run() {
     let mut settings = Settings::load();
     // Dans un navigateur, la sortie audio ne s'ouvre qu'au premier geste du joueur (voir plus bas).
     #[cfg(not(target_arch = "wasm32"))]
-    match audio::init(Path::new(audio::DIR), settings.volumes()) {
+    match audio::init(Path::new(audio::DIR), settings.volumes(), &settings.sound_device) {
         Some(report) => println!("{report}"),
         None => println!("Son : aucune sortie audio, le jeu sera muet"),
     }
@@ -8696,6 +9122,8 @@ pub fn run() {
         emaki_drag: None,
         perf_page: false,
         access_page: false,
+        access_more: false,
+        chat_page: false,
         keys_page: false,
         rebinding: None,
         mic: None,
@@ -8954,10 +9382,14 @@ pub fn run() {
                         }
                     }
                     WindowEvent::MouseWheel { delta, .. } => {
-                        input.scroll += match delta {
+                        let y = match delta {
                             MouseScrollDelta::LineDelta(_, y) => y,
                             MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                         };
+                        // G21 : la molette (MouseHandler.onScroll) : un cran par evenement en defilement discret, fois
+                        // la sensibilite.
+                        let y = if shell.settings.discrete_scroll { y.signum() } else { y };
+                        input.scroll += y * shell.settings.wheel_sens;
                     }
                     WindowEvent::MouseInput { state, button: MouseButton::Left, .. } if mouse_finger => {
                         let (w, h) = gfx.size();
@@ -8974,6 +9406,14 @@ pub fn run() {
                         audio::web_start(shell.settings.volumes());
                         let down = state == ElementState::Pressed;
                         shell.pad.on = false;
+                        // G21 : sur Mac, Ctrl + clic fait un clic droit (reglage « Ctrl + clic »), jusqu'au relachement.
+                        let ctrl = input.down(KeyCode::ControlLeft) || input.down(KeyCode::ControlRight);
+                        let button = if button == MouseButton::Left && cfg!(target_os = "macos") && shell.settings.ctrl_click && ((down && ctrl) || (!down && input.ctrl_right)) {
+                            input.ctrl_right = down;
+                            MouseButton::Right
+                        } else {
+                            button
+                        };
                         match button {
                             MouseButton::Left => {
                                 input.lmb = down;

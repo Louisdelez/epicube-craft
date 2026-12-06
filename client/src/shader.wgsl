@@ -4,12 +4,17 @@ struct U {
     fog: vec4<f32>,    // rgb = couleur du brouillard, a = debut
     params: vec4<f32>, // x = lumiere du jour, y = fin du brouillard, z = luminosite reglee, w = lumiere minimale
     sun: vec4<f32>,    // rgb = teinte de la lumiere du ciel
+    opts: vec4<f32>,   // G21 : x = filtrage (0, 1 RGSS, 2 anisotrope), y = prises, z = dernier mipmap, w = feuilles decoupees
 };
 
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var atlas: texture_2d_array<f32>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var samp_ui: sampler;
+// G21 : le fondu de chaque chunk (128 × 128, replie), de 0 (il apparait) a 1.
+@group(0) @binding(4) var fades: texture_2d<f32>;
+
+const ATLAS: f32 = 2048.0;
 
 struct VO {
     @builtin(position) pos: vec4<f32>,
@@ -17,7 +22,8 @@ struct VO {
     @location(1) color: vec4<f32>,
     @location(2) light: vec3<f32>,
     @location(3) dist: f32,
-    @location(4) tint: vec3<f32>,
+    @location(4) tint: vec4<f32>,
+    @location(5) wpos: vec3<f32>,
 };
 
 // light.w : 1 = surface d'eau (vagues), 0.5 = vegetation (balancement).
@@ -44,7 +50,8 @@ fn vs_main(
     o.light = light.xyz;
     o.dist = distance(p, u.cam.xyz);
     // La teinte du pays : 128/255 laisse la couleur telle quelle.
-    o.tint = tint.rgb * (255.0 / 128.0);
+    o.tint = vec4<f32>(tint.rgb * (255.0 / 128.0), tint.a);
+    o.wpos = p;
     return o;
 }
 
@@ -52,9 +59,52 @@ fn vs_main(
 // pages empilees : v de 0 a 1 pour le jeu, de 1 a 2 pour les mods, de 2 a 3 pour la suite du jeu, etc. Le niveau
 // de detail se calcule sur ces coordonnees continues : au bord d'une page, le saut d'une couche a l'autre ne le
 // fausse pas.
+//
+// G21 : le niveau de detail se calcule ici, borne au dernier mipmap choisi ; le filtrage RGSS prend quatre points
+// sur une grille tournee dans le pixel ; l'anisotrope, jusqu'a 2, 4 ou 8 points le long du grand axe du pixel,
+// chacun au niveau de detail de son petit axe.
 fn tex(uv: vec2<f32>) -> vec4<f32> {
     let page = floor(uv.y);
-    return textureSampleGrad(atlas, samp, vec2<f32>(uv.x, uv.y - page), i32(page), dpdx(uv), dpdy(uv));
+    let p = vec2<f32>(uv.x, uv.y - page);
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let lx = length(dx) * ATLAS;
+    let ly = length(dy) * ATLAS;
+    let top = u.opts.z;
+    if (u.opts.x > 1.5) {
+        let major = select(dy, dx, lx >= ly);
+        let big = max(lx, ly);
+        let small = max(min(lx, ly), 1e-6);
+        let n = clamp(ceil(big / small), 1.0, u.opts.y);
+        let lod = clamp(log2(max(big / n, 1e-6)), 0.0, top);
+        var acc = vec4<f32>(0.0);
+        for (var k = 0; k < 8; k++) {
+            if (f32(k) >= n) {
+                break;
+            }
+            let o = (f32(k) + 0.5) / n - 0.5;
+            acc += textureSampleLevel(atlas, samp, p + major * o, i32(page), lod);
+        }
+        return acc / n;
+    }
+    let lod = clamp(log2(max(max(lx, ly), 1e-6)), 0.0, top);
+    if (u.opts.x > 0.5) {
+        var acc = textureSampleLevel(atlas, samp, p + dx * 0.125 + dy * 0.375, i32(page), lod);
+        acc += textureSampleLevel(atlas, samp, p - dx * 0.375 + dy * 0.125, i32(page), lod);
+        acc += textureSampleLevel(atlas, samp, p + dx * 0.375 - dy * 0.125, i32(page), lod);
+        acc += textureSampleLevel(atlas, samp, p - dx * 0.125 - dy * 0.375, i32(page), lod);
+        return acc * 0.25;
+    }
+    return textureSampleLevel(atlas, samp, p, i32(page), lod);
+}
+
+// G21 : le fondu du chunk ou tombe ce point (1 hors des chunks : le ciel, les entites sans eclairage).
+fn fade(i: VO) -> f32 {
+    if (i.light.z > 0.5) {
+        return 1.0;
+    }
+    let c = vec2<i32>(floor(i.wpos.xz / 16.0)) & vec2<i32>(127);
+    return textureLoad(fades, c, 0).r;
 }
 
 // La luminosite reglee (params.z, 0,5 par defaut) : au-dessus, la courbe claire de Minecraft (1 - (1 - v)^4) ;
@@ -69,7 +119,7 @@ fn gamma(v: f32) -> f32 {
 
 // light.x = lumiere du ciel, light.y = lumiere des blocs, light.z = 1 pour ignorer eclairage et brouillard.
 fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
-    let base = t.rgb * i.color.rgb * i.tint;
+    let base = t.rgb * i.color.rgb * i.tint.rgb;
     if (i.light.z > 0.5) {
         return base;
     }
@@ -84,12 +134,18 @@ fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
     lit = mix(lit, lit * (floor(peak * 6.0 + 0.5) / 6.0 / peak), 0.75);
     lit = max(lit, vec3<f32>(u.params.w));
     let f = clamp((i.dist - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
-    return mix(base * lit, u.fog.rgb, f * f * (3.0 - 2.0 * f));
+    return mix(u.fog.rgb, mix(base * lit, u.fog.rgb, f * f * (3.0 - 2.0 * f)), fade(i));
 }
 
 @fragment
 fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
-    let t = tex(i.uv);
+    var t = tex(i.uv);
+    // G21 : feuilles pleines (tint.a < 1 marque le feuillage) : les trous prennent la couleur sombre du feuillage.
+    if (u.opts.w < 0.5 && i.tint.a < 0.995 && t.a < 0.3) {
+        let page = floor(i.uv.y);
+        let avg = textureSampleLevel(atlas, samp, vec2<f32>(i.uv.x, i.uv.y - page), i32(page), 4.0);
+        t = vec4<f32>(avg.rgb * 0.45, 1.0);
+    }
     if (t.a < 0.3) {
         discard;
     }

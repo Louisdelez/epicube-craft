@@ -48,8 +48,21 @@ impl W<'_> {
         } else {
             ([0.72, 0.2, 0.165, 1.0], [0.91, 0.42, 0.29, 1.0])
         };
+        let (fill, light) = if crate::ui::contrast() {
+            // G21 : le contraste eleve : noir, liseré blanc, survol jaune.
+            if hot {
+                ([0.95, 0.85, 0.1, 1.0], [1.0, 1.0, 1.0, 1.0])
+            } else {
+                ([0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0, 1.0])
+            }
+        } else {
+            (fill, light)
+        };
         self.ui.bevel(x, y, w, h, self.s, fill, light, [0.3, 0.07, 0.07, 1.0]);
-        self.label(x, y, w, h, text, WHITE);
+        self.label(x, y, w, h, text, if crate::ui::contrast() && hot { [0.0, 0.0, 0.0, 1.0] } else { WHITE });
+        if hot {
+            crate::narrateur::hover(text);
+        }
         if hot && self.click {
             crate::audio::play("clic", 0.6);
         }
@@ -93,6 +106,9 @@ impl W<'_> {
         let kx = x + 4.0 * s + (w - 8.0 * s) * *v - 1.5 * s;
         self.ui.rect(kx, y + s, 3.0 * s, h - 2.0 * s, [0.62, 0.74, 0.95, 1.0]);
         self.label(x, y, w, h, text, WHITE);
+        if self.over(x, y, w, h) {
+            crate::narrateur::hover(text);
+        }
     }
 
     /// Champ de saisie ; renvoie vrai si on vient de cliquer dedans.
@@ -136,6 +152,86 @@ fn seed_char(c: char) -> bool {
     !c.is_control()
 }
 
+/// G21 : les phrases du titre, a nous (theme japonais), dont une est tiree a chaque lancement ; certains jours ont
+/// la leur.
+const SPLASHES: [&str; 32] = [
+    "Itadakimasu !",
+    "Cent pour cent cubique !",
+    "Ganbatte !",
+    "Les kitsune ont neuf queues !",
+    "Fait de blocs et de thé vert !",
+    "Sakura en pleine floraison !",
+    "Attention aux oni !",
+    "Un bento par jour !",
+    "Le torii vous attend !",
+    "Plus de mochi !",
+    "Kawaii et carré !",
+    "Écrit à l'encre de sumi !",
+    "Le kappa veut un concombre !",
+    "Takamagahara est là-haut !",
+    "Nouveau : des daruma !",
+    "Shinkansen en blocs !",
+    "Chaque bloc a son kami !",
+    "Hanami entre amis !",
+    "Ne réveillez pas le tengu !",
+    "Ramen à la lanterne !",
+    "Origami en trois dimensions !",
+    "Les yōkai sortent la nuit !",
+    "Sugoi !",
+    "Pierre, bois et bambou !",
+    "Le chat porte-bonheur salue !",
+    "Haïku en pixels !",
+    "Tatami sous les pieds !",
+    "Le soleil se lève à l'est !",
+    "Le shamisen joue au loin !",
+    "Un onsen derrière la colline !",
+    "Plus mignon qu'un tanuki !",
+    "Konnichiwa !",
+];
+
+fn splash() -> &'static str {
+    use std::sync::OnceLock;
+    static PICK: OnceLock<&'static str> = OnceLock::new();
+    PICK.get_or_init(|| {
+        let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default();
+        let (_, month, day) = civil(now.as_secs() as i64 / 86400);
+        match (month, day) {
+            (1, 1) => "Bonne année ! Akemashite omedetō !",
+            (12, 24) | (12, 25) => "Joyeux Noël !",
+            (10, 31) => "Gare aux yōkai cette nuit !",
+            (3, 3) => "Hina matsuri !",
+            (5, 5) => "Kodomo no hi : les carpes volent !",
+            (7, 7) => "Tanabata : faites un vœu !",
+            _ => SPLASHES[(now.subsec_nanos() as usize ^ now.as_secs() as usize) % SPLASHES.len()],
+        }
+    })
+}
+
+/// La date (annee, mois, jour) du jour `days` compte depuis le 1er janvier 1970.
+fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + (m <= 2) as i64, m, d)
+}
+
+#[cfg(test)]
+mod tests {
+    /// G21 : la date des phrases du titre (les jours qui ont la leur).
+    #[test]
+    fn splash_dates() {
+        assert_eq!(super::civil(0), (1970, 1, 1));
+        assert_eq!(super::civil(20_446), (2025, 12, 24));
+        assert_eq!(super::civil(11_017), (2000, 3, 1));
+        assert!(!super::splash().is_empty());
+    }
+}
+
 /// Dessine le menu courant et renvoie l'action demandee.
 pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
     let (w, h) = (ui.w, ui.h);
@@ -144,19 +240,24 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         ui.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.02, 0.62]);
     } else {
         // Fond : vagues seigaiha, grand soleil rouge et petales de cerisier qui tombent.
+        // G21 : la vitesse du decor (celle du panorama de Minecraft) : les vagues glissent, les petales tombent.
+        let pt = sh.t * sh.settings.panorama_speed;
         let size = 32.0 * s;
-        let (nx, ny) = ((w / size).ceil() as i32, (h / size).ceil() as i32);
+        let (nx, ny) = ((w / size).ceil() as i32 + 1, (h / size).ceil() as i32);
+        let drift = ((pt * 3.0 * s).rem_euclid(size) / s).floor() * s;
         for j in 0..ny {
             for i in 0..nx {
-                ui.tile(i as f32 * size, j as f32 * size, size, t::SEIGAIHA, 1.0, WHITE);
+                ui.tile(i as f32 * size - drift, j as f32 * size, size, t::SEIGAIHA, 1.0, WHITE);
             }
         }
-        ui.disc((w / 2.0).floor(), (h * 0.27).floor(), 62.0 * s, 2.0 * s, [0.784, 0.22, 0.165, 1.0]);
+        let sun = if sh.settings.mono_logo { [0.92, 0.92, 0.94, 1.0] } else { [0.784, 0.22, 0.165, 1.0] };
+        ui.disc((w / 2.0).floor(), (h * 0.27).floor(), 62.0 * s, 2.0 * s, sun);
+        let t = pt;
         for i in 0..30 {
             let rnd = |k: i32| (hash(i, k, 0, 808) & 0xFFFF) as f32 / 65535.0;
             let fall = 10.0 + rnd(2) * 14.0;
-            let x = ((rnd(0) * w + sh.t * (6.0 + rnd(3) * 8.0) * s + (sh.t * 1.3 + rnd(4) * 6.0).sin() * 6.0 * s).rem_euclid(w) / s).floor() * s;
-            let y = ((rnd(1) * h + sh.t * fall * s).rem_euclid(h) / s).floor() * s;
+            let x = ((rnd(0) * w + t * (6.0 + rnd(3) * 8.0) * s + (t * 1.3 + rnd(4) * 6.0).sin() * 6.0 * s).rem_euclid(w) / s).floor() * s;
+            let y = ((rnd(1) * h + t * fall * s).rem_euclid(h) / s).floor() * s;
             ui.rect(x, y, 2.0 * s, 2.0 * s, [0.957, 0.714, 0.784, 1.0]);
             ui.rect(x + 2.0 * s, y + s, s, s, [0.984, 0.851, 0.89, 1.0]);
         }
@@ -167,15 +268,29 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
     let x = ((w - bw) / 2.0).floor();
     let mut action = Action::None;
 
+    // G21 : le logo monochrome (blanc) des options d'accessibilite.
+    let gold = if sh.settings.mono_logo { [1.0, 1.0, 1.0, 1.0] } else { [1.0, 0.86, 0.36, 1.0] };
     let title = |wd: &mut W, text: &str, y: f32, scale: f32| {
         let tw = Ui::text_width(text, scale);
         // Une ombre fine : a cette taille, l'ombre d'un point entier empaterait le titre.
-        wd.ui.title(((w - tw) / 2.0).floor(), y, scale, scale / 3.0, text, [1.0, 0.86, 0.36, 1.0]);
+        wd.ui.title(((w - tw) / 2.0).floor(), y, scale, scale / 3.0, text, gold);
     };
 
     match sh.screen {
         Screen::Title => {
             title(&mut wd, "EPICUBE CRAFT", (h * 0.16).floor(), 5.0 * s);
+            // G21 : la phrase du titre (le splash de Minecraft) : jaune, penchee, qui bat doucement.
+            if !sh.settings.hide_splash {
+                let text = splash();
+                let tw = Ui::text_width("EPICUBE CRAFT", 5.0 * s);
+                let (cx, cy) = ((w / 2.0 + tw / 2.0 - 10.0 * s).floor(), (h * 0.16).floor() + 38.0 * s);
+                let pulse = 1.8 - ((sh.t * std::f32::consts::TAU).sin().abs()) * 0.1;
+                let fit = (100.0 / (Ui::text_width(text, 1.0) + 32.0)).min(1.0);
+                let mark = wd.ui.v.len();
+                let sw = Ui::text_width(text, s);
+                wd.ui.text(cx - sw / 2.0, cy - 4.0 * s, s, text, [1.0, 1.0, 0.0, 1.0]);
+                wd.ui.transform_since(mark, cx, cy, -20f32.to_radians(), pulse * fit);
+            }
             let mut y = (h * 0.44).floor();
             if wd.button(x, y, bw, bh, "Jouer") {
                 sh.open_multi();
@@ -705,7 +820,15 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 } else {
                     sh.mic_echo = false;
                 }
-                if wd.button(x, row(9.0) + 12.0 * s, bw, bh, "Retour") {
+                // G21 : la sortie du son (SoundDevice) : celle du systeme, ou l'une des sorties de la machine.
+                let out = if st.sound_device.is_empty() { "par défaut".to_string() } else { st.sound_device.clone() };
+                if !crate::plat::WEB && wd.button(x1, row(9.0), cw * 2.0 + 6.0 * s, bh, &format!("Sortie du son : {out}")) {
+                    let mut all = vec![String::new()];
+                    all.extend(crate::audio::devices());
+                    let at = all.iter().position(|d| *d == st.sound_device).unwrap_or(0);
+                    st.sound_device = all[(at + 1) % all.len()].clone();
+                }
+                if wd.button(x, row(10.0) + 8.0 * s, bw, bh, "Retour") {
                     sh.sound_page = false;
                 }
                 return action;
@@ -769,6 +892,90 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 return action;
             }
+            if sh.chat_page {
+                // G21 : les options du chat de Minecraft (ChatOptionsScreen), deux colonnes.
+                let pct = |v: f32| format!("{:.0} %", v * 100.0);
+                let shown = ["montré", "commandes seulement", "caché"][st.chat_shown.min(2) as usize];
+                if wd.button(x1, row(0.0), cw, bh, &format!("Chat : {shown}")) {
+                    st.chat_shown = (st.chat_shown + 1) % 3;
+                }
+                wd.toggle(x1, row(1.0), cw, bh, "Couleurs du chat", &mut st.chat_colors);
+                wd.toggle(x1, row(2.0), cw, bh, "Liens", &mut st.chat_links);
+                wd.toggle(x1, row(3.0), cw, bh, "Confirmer les liens", &mut st.chat_link_prompt);
+                let mut v = st.chat_opacity;
+                wd.slider(30, x1, row(4.0), cw, bh, &format!("Opacité du chat : {}", pct(v * 0.9 + 0.1)), &mut v, &mut sh.drag);
+                st.chat_opacity = (v * 20.0).round() / 20.0;
+                let mut v = st.text_bg;
+                wd.slider(31, x1, row(5.0), cw, bh, &format!("Fond des lignes : {}", pct(v)), &mut v, &mut sh.drag);
+                st.text_bg = (v * 20.0).round() / 20.0;
+                wd.toggle(x1, row(6.0), cw, bh, "Masquer les noms correspondants", &mut st.hide_matched);
+                wd.toggle(x1, row(7.0), cw, bh, "Seulement le chat signé", &mut st.secure_only);
+                wd.toggle(x1, row(8.0), cw, bh, "Brouillon du chat", &mut st.chat_drafts);
+                let mut v = st.chat_scale;
+                let size = if v <= 0.0 { "non".to_string() } else { pct(v) };
+                wd.slider(32, x2, row(0.0), cw, bh, &format!("Taille du texte : {size}"), &mut v, &mut sh.drag);
+                st.chat_scale = (v * 20.0).round() / 20.0;
+                let mut v = st.chat_width;
+                wd.slider(33, x2, row(1.0), cw, bh, &format!("Largeur : {} px", (v * 280.0 + 40.0).floor()), &mut v, &mut sh.drag);
+                st.chat_width = v;
+                let mut v = st.chat_focused;
+                wd.slider(34, x2, row(2.0), cw, bh, &format!("Hauteur (ouvert) : {} px", (v * 160.0 + 20.0).floor()), &mut v, &mut sh.drag);
+                st.chat_focused = v;
+                let mut v = st.chat_unfocused;
+                wd.slider(35, x2, row(3.0), cw, bh, &format!("Hauteur (fermé) : {} px", (v * 160.0 + 20.0).floor()), &mut v, &mut sh.drag);
+                st.chat_unfocused = v;
+                let mut v = st.chat_spacing;
+                wd.slider(36, x2, row(4.0), cw, bh, &format!("Interligne : {}", pct(v)), &mut v, &mut sh.drag);
+                st.chat_spacing = (v * 20.0).round() / 20.0;
+                let mut v = st.chat_delay / 6.0;
+                let delay = if st.chat_delay <= 0.0 { "aucun".to_string() } else { format!("{:.1} s", st.chat_delay) };
+                wd.slider(37, x2, row(5.0), cw, bh, &format!("Délai du chat : {delay}"), &mut v, &mut sh.drag);
+                st.chat_delay = (v * 60.0).round() / 10.0;
+                let narr = crate::narrateur::MODES[st.narrator.min(3) as usize];
+                if wd.button(x2, row(6.0), cw, bh, &format!("Narrateur : {narr}")) {
+                    st.narrator = (st.narrator + 1) % crate::narrateur::MODES.len() as u8;
+                }
+                if wd.button(x, row(9.0) + 12.0 * s, bw, bh, "Retour") {
+                    sh.chat_page = false;
+                }
+                return action;
+            }
+            if sh.access_more {
+                // G21 : la suite de l'accessibilite et des commandes de Minecraft : raccourci du narrateur, contraste
+                // eleve, flou des menus, lueur des enchantements, decor du titre, logo, phrases, wagonnet, onglet des
+                // operateurs, Ctrl + clic, molette.
+                let pct = |v: f32| format!("{:.0} %", v * 100.0);
+                wd.toggle(x1, row(0.0), cw, bh, "Raccourci du narrateur (Ctrl + B)", &mut st.narrator_hotkey);
+                wd.toggle(x1, row(1.0), cw, bh, "Contraste élevé", &mut st.high_contrast);
+                let mut v = st.menu_blur as f32 / 10.0;
+                wd.slider(40, x1, row(2.0), cw, bh, &format!("Flou des menus : {}", st.menu_blur), &mut v, &mut sh.drag);
+                st.menu_blur = (v * 10.0).round() as u8;
+                let mut v = st.glint_speed;
+                wd.slider(41, x1, row(3.0), cw, bh, &format!("Vitesse de la lueur : {}", pct(v)), &mut v, &mut sh.drag);
+                st.glint_speed = (v * 20.0).round() / 20.0;
+                let mut v = st.glint_strength;
+                wd.slider(42, x1, row(4.0), cw, bh, &format!("Force de la lueur : {}", pct(v)), &mut v, &mut sh.drag);
+                st.glint_strength = (v * 20.0).round() / 20.0;
+                let mut v = st.panorama_speed;
+                wd.slider(43, x1, row(5.0), cw, bh, &format!("Vitesse du décor du titre : {}", pct(v)), &mut v, &mut sh.drag);
+                st.panorama_speed = (v * 20.0).round() / 20.0;
+                // La molette : de 0,01 a 10, sur une echelle logarithmique.
+                let mut v = (st.wheel_sens.max(0.01).log10() + 2.0) / 3.0;
+                wd.slider(44, x1, row(6.0), cw, bh, &format!("Sensibilité de la molette : {:.2}", st.wheel_sens), &mut v, &mut sh.drag);
+                st.wheel_sens = 10f32.powf((v * 300.0).round() / 100.0 - 2.0);
+                wd.toggle(x2, row(0.0), cw, bh, "Logo monochrome", &mut st.mono_logo);
+                wd.toggle(x2, row(1.0), cw, bh, "Masquer les phrases du titre", &mut st.hide_splash);
+                wd.toggle(x2, row(2.0), cw, bh, "Tourner avec le wagonnet", &mut st.rotate_cart);
+                wd.toggle(x2, row(3.0), cw, bh, "Onglet des objets d'opérateur", &mut st.op_tab);
+                if cfg!(target_os = "macos") {
+                    wd.toggle(x2, row(4.0), cw, bh, "Ctrl + clic = clic droit", &mut st.ctrl_click);
+                }
+                wd.toggle(x2, row(5.0), cw, bh, "Défilement par crans", &mut st.discrete_scroll);
+                if wd.button(x, row(9.0) + 12.0 * s, bw, bh, "Retour") {
+                    sh.access_more = false;
+                }
+                return action;
+            }
             if sh.access_page {
                 // Page de l'accessibilite (et des commandes de confort) : deux colonnes de reglages.
                 let pct = |v: f32| format!("{:.0} %", v * 100.0);
@@ -810,14 +1017,43 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 wd.toggle(x2, row(6.0), cw, bh, "Souris inversée (gauche-droite)", &mut st.invert_x);
                 wd.toggle(x2, row(7.0), cw, bh, "Attaquer : bascule", &mut st.toggle_attack);
                 wd.toggle(x2, row(8.0), cw, bh, "Utiliser : bascule", &mut st.toggle_use);
-                if wd.button(x, row(9.0) + 12.0 * s, bw, bh, "Retour") {
+                let half = (cw / 2.0 - 2.0 * s).floor();
+                if wd.button(x1 + cw - half, row(9.0) + 12.0 * s, half, bh, "Retour") {
                     sh.access_page = false;
+                }
+                if wd.button(x2, row(9.0) + 12.0 * s, half, bh, "Plus d'options") {
+                    sh.access_page = false;
+                    sh.access_more = true;
                 }
                 return action;
             }
             if sh.perf_page {
-                // Page des performances : resolution, limite d'images, synchro.
-                let xm = (w / 2.0 - cw / 2.0).floor();
+                // Page des performances : resolution, limite d'images, synchro ; G21 : a droite, la qualite (distance
+                // de simulation et des entites, ombres, mipmaps, filtrage, fondu des chunks, feuilles, transparence).
+                let xm = x1;
+                let mut v = (st.sim_distance - 5) as f32 / 27.0;
+                wd.slider(45, x2, row(0.0), cw, bh, &format!("Distance de simulation : {} chunks", st.sim_distance), &mut v, &mut sh.drag);
+                st.sim_distance = 5 + (v * 27.0).round() as i32;
+                let mut v = (st.entity_distance - 0.5) / 4.5;
+                wd.slider(46, x2, row(1.0), cw, bh, &format!("Distance des entités : {:.0} %", st.entity_distance * 100.0), &mut v, &mut sh.drag);
+                st.entity_distance = 0.5 + (v * 18.0).round() / 4.0;
+                wd.toggle(x2, row(2.0), cw, bh, "Ombres des créatures", &mut st.entity_shadows);
+                if wd.button(x2, row(3.0), cw, bh, &format!("Niveaux de mipmap : {}", st.mipmaps)) {
+                    st.mipmaps = (st.mipmaps + 1) % 5;
+                }
+                let filt = ["aucun", "RGSS", "anisotrope"][st.filtering.min(2) as usize];
+                if wd.button(x2, row(4.0), cw, bh, &format!("Filtrage des textures : {filt}")) {
+                    st.filtering = (st.filtering + 1) % 3;
+                }
+                if st.filtering == 2 && wd.button(x2, row(5.0), cw, bh, &format!("Anisotropie : {}x", 1u32 << st.aniso)) {
+                    st.aniso = st.aniso % 3 + 1;
+                }
+                let mut v = st.chunk_fade / 1.5;
+                let fade = if st.chunk_fade <= 0.0 { "aucun".to_string() } else { format!("{:.2} s", st.chunk_fade) };
+                wd.slider(47, x2, row(6.0), cw, bh, &format!("Fondu des chunks : {fade}"), &mut v, &mut sh.drag);
+                st.chunk_fade = (v * 6.0).round() / 4.0;
+                wd.toggle(x2, row(7.0), cw, bh, "Feuilles découpées", &mut st.cutout_leaves);
+                wd.toggle(x2, row(8.0), cw, bh, "Transparence améliorée", &mut st.improved_transparency);
                 let res = match st.res {
                     0 => "auto".to_string(),
                     r => format!("{r} %"),
@@ -860,15 +1096,18 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 if wd.button(xm, row(lines_at), cw, bh, &format!("Images à l'inactivité : {idle}")) {
                     st.idle_afk = !st.idle_afk;
                 }
-                let lines_at = lines_at + 1.0;
+                let lines_at = (lines_at + 1.0).max(9.0);
                 if wd.button(x, row(lines_at) + 12.0 * s, bw, bh, "Retour") {
                     sh.perf_page = false;
                 }
                 return action;
             }
             let half = (cw / 2.0 - 2.0 * s).floor();
-            if wd.button(x1, row(4.0), cw, bh, "Accessibilité") {
+            if wd.button(x1, row(4.0), half, bh, "Accessibilité") {
                 sh.access_page = true;
+            }
+            if wd.button(x1 + cw - half, row(4.0), half, bh, "Options du chat") {
+                sh.chat_page = true;
             }
             if wd.button(x2, row(6.0) + 12.0 * s, half, bh, "Son") {
                 sh.sound_page = true;
@@ -923,8 +1162,13 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if wd.button(x1, row(7.0) + 12.0 * s, cw, bh, "Skin") {
                 sh.skin = Some(crate::skin::Editor::open());
             }
-            if !in_game && !crate::plat::WEB && wd.button(x2, row(7.0) + 12.0 * s, cw, bh, "Mods") {
+            if !in_game && !crate::plat::WEB && wd.button(x2, row(7.0) + 12.0 * s, half, bh, "Mods") {
                 sh.library = Some(crate::library::Library::open());
+            }
+            // G21 : la langue de l'interface.
+            let lang = crate::langue::LANGS[st.lang.min(1) as usize].1;
+            if wd.button(x2 + cw - half, row(7.0) + 12.0 * s, half, bh, &format!("Langue : {lang}")) {
+                st.lang = (st.lang + 1) % crate::langue::LANGS.len() as u8;
             }
             // Ressources modifiables.
             let ry = row(8.0) + 14.0 * s;

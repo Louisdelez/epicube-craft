@@ -2,7 +2,7 @@
 struct P {
     a: vec4<f32>, // x = plan proche, y = plan lointain, z = tan(champ / 2), w = rapport largeur / hauteur
     b: vec4<f32>, // x = 1 / largeur, y = 1 / hauteur (de la scene), z = force de l'encre, w = epaisseur en pixels
-    c: vec4<f32>, // x, y = pixels de la scene par pixel d'ecran
+    c: vec4<f32>, // x, y = pixels de la scene par pixel d'ecran, z = effet de `/filtre`, w = rayon du flou des menus
 };
 
 @group(0) @binding(0) var<uniform> p: P;
@@ -89,6 +89,21 @@ fn fs_post(i: PO) -> @location(0) vec4<f32> {
         // Les traits s'effacent au loin pour ne pas noircir l'horizon.
         let fade = 1.0 - smoothstep(28.0, 85.0, z);
         col = mix(col, vec3<f32>(0.07, 0.05, 0.13), e * fade * p.b.z);
+    }
+    // G21 : le flou du fond des menus : une moyenne gaussienne sur un disque du rayon voulu.
+    if (p.c.w >= 1.0) {
+        let step = p.c.w / 3.0;
+        var acc = vec3<f32>(0.0);
+        var sum = 0.0;
+        for (var y = -3; y <= 3; y++) {
+            for (var x = -3; x <= 3; x++) {
+                let o = vec2<f32>(f32(x), f32(y));
+                let k = exp(-dot(o, o) / 4.5);
+                acc += textureLoad(scene, clampc(c + vec2<i32>(round(o * step))), 0).rgb * k;
+                sum += k;
+            }
+        }
+        col = acc / sum;
     }
     let grey = dot(col, vec3<f32>(0.299, 0.587, 0.114));
     col = mix(vec3<f32>(grey), col, 1.08);

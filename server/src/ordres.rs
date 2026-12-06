@@ -88,6 +88,9 @@ pub struct State {
     pub whitelist_on: bool,
     #[serde(default)]
     pub idle_minutes: u32,
+    /// G21 : la boite des actions rapides (touche G), en JSON comme `/dialogue montrer`.
+    #[serde(default)]
+    pub quick_actions: Option<String>,
     /// Le rythme du serveur (`/rythme`), les possessions (`/posseder`), les commandes des boutons des boites
     /// ouvertes (`/dialogue`), les adresses des joueurs, la derniere activite de chacun.
     #[serde(skip)]
@@ -1418,6 +1421,16 @@ mod tests {
         srv.dialog_choice(1, 0);
         assert!(srv.scores.objectives.contains_key("dlg"));
         srv.dialog_choice(1, 0);
+        // G21 : les actions rapides (touche G) : rien d'abord, puis la boite choisie par /dialogue actions_rapides.
+        srv.quick_actions(1);
+        assert!(!drain(&ra).iter().any(|m| matches!(m, ServerMsg::Dialog { .. })));
+        assert!(run(&mut srv, r#"/dialogue actions_rapides {titre:"Raccourcis",boutons:[{texte:"Base",commande:"/tableau objectif ajouter qa"}]}"#).is_ok());
+        srv.quick_actions(1);
+        assert!(drain(&ra).iter().any(|m| matches!(m, ServerMsg::Dialog { title, .. } if title == "Raccourcis")));
+        srv.dialog_choice(1, 0);
+        assert!(srv.scores.objectives.contains_key("qa"));
+        assert!(run(&mut srv, "/dialogue actions_rapides effacer").is_ok());
+        assert!(srv.ordres.quick_actions.is_none());
         assert!(run(&mut srv, "/filtre @s kappa").is_ok());
         assert!(drain(&ra).iter().any(|m| matches!(m, ServerMsg::PostEffect { kind: 2 })));
         assert!(run(&mut srv, "/filtre @s nimporte").is_err());

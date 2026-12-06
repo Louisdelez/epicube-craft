@@ -43,6 +43,19 @@ fn mixc(a: [f32; 4], b: [f32; 4], k: f32) -> [f32; 4] {
     [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3]]
 }
 
+thread_local! {
+    /// G21 : le contraste eleve des menus (reglage « contraste eleve »).
+    static CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn set_contrast(on: bool) {
+    CONTRAST.with(|c| c.set(on));
+}
+
+pub fn contrast() -> bool {
+    CONTRAST.with(|c| c.get())
+}
+
 impl Ui {
     pub fn new(w: f32, h: f32) -> Ui {
         Ui { v: Vec::new(), w, h, dials: None }
@@ -65,6 +78,24 @@ impl Ui {
             [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]],
             [color; 4],
         );
+    }
+
+    /// G21 : tourne de `angle` et agrandit de `k`, autour de (`cx`, `cy`), tout ce qui a ete dessine depuis `mark`.
+    pub fn transform_since(&mut self, mark: usize, cx: f32, cy: f32, angle: f32, k: f32) {
+        let (sin, cos) = angle.sin_cos();
+        let (w, h) = (self.w, self.h);
+        for v in &mut self.v[mark..] {
+            let (x, y) = ((v.pos[0] + 1.0) / 2.0 * w - cx, (1.0 - v.pos[1]) / 2.0 * h - cy);
+            let (rx, ry) = ((x * cos - y * sin) * k + cx, (x * sin + y * cos) * k + cy);
+            v.pos = [rx / w * 2.0 - 1.0, 1.0 - ry / h * 2.0];
+        }
+    }
+
+    /// G21 : une case de l'atlas etiree sur un rectangle (le voile du torii, plein ecran).
+    pub fn sprite(&mut self, x: f32, y: f32, w: f32, h: f32, tile: u16, color: [f32; 4]) {
+        let (u, v) = tile_uv(tile);
+        let e = 1.0 / 32.0;
+        self.quad(x, y, w, h, [u, v, u + e, v + e], color);
     }
 
     pub fn white() -> [f32; 2] {
@@ -325,6 +356,8 @@ impl Ui {
     }
 
     pub fn text_width(s: &str, scale: f32) -> f32 {
+        // G21 : la largeur du texte tel qu'il s'ecrit dans la langue choisie.
+        let s = &*crate::langue::tr(s);
         // G12 : les codes de couleur (`§`) ne prennent pas de place.
         if s.contains('§') {
             return Self::text_width(&shared::texte::strip(s), scale);
@@ -374,6 +407,7 @@ impl Ui {
     }
 
     fn text_shadowed(&mut self, x: f32, y: f32, scale: f32, s: &str, color: [f32; 4], shade: f32) {
+        let s = &*crate::langue::tr(s);
         let k = Self::font_k(scale);
         // La ligne de 16 points est centree sur la hauteur prevue par les appelants (8 x echelle).
         let (x, y) = (x.floor(), (y + (8.0 * scale - FONT_PX * k) / 2.0).floor());

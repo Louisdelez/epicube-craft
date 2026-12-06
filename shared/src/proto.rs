@@ -561,6 +561,12 @@ pub enum ClientMsg {
     /// G17 : l'ecran d'un bloc de commande (`pos`) ou d'un meirei-guruma (`cart`) : le mode, conditionnel, toujours
     /// actif, suivre la reponse, la commande.
     Meirei { pos: Option<[i32; 3]>, cart: Option<u32>, mode: u8, cond: bool, auto: bool, track: bool, command: String },
+    /// G21 : la distance de simulation du joueur (5 a 32 chunks) : autour de lui, les chunks vivent.
+    SimDistance(u8),
+    /// G21 : la barre du spectateur : rejoindre ce joueur.
+    SpectatorTp(u32),
+    /// G21 : la touche des actions rapides (G).
+    QuickActions,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -816,6 +822,8 @@ pub enum ServerMsg {
     Attributes { id: u32, mob: bool, list: Vec<(u8, f64)> },
     /// G20 : les points de passage de la barre de repérage.
     Waypoints { list: Vec<crate::repere::Waypoint> },
+    /// G21 : le generique de fin, la premiere fois que l'on quitte Takamagahara par son torii (WinScreen).
+    Credits,
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

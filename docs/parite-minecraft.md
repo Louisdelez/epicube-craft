@@ -8,7 +8,7 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 6 décembre 2026, après les phases A à G (G1 à G20) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 6 décembre 2026, après les phases A à G (G1 à G21) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
@@ -16,8 +16,8 @@ Bilan du 6 décembre 2026, après les phases A à G (G1 à G20) : chaque éléme
 | Créatures et entités | 160 | 135 (0) | 25 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 473 (111) | 28 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 168 (26) | 64 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
-| Logique des blocs et interface | 452 | 387 (136) | 35 (101) | 30 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **2 800 (89 %)** | **330 (10 %)** | **30 (1 %)** | |
+| Logique des blocs et interface | 452 | 408 (136) | 44 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 160** | **2 821 (89 %)** | **339 (11 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -32,8 +32,10 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
 - **Survie (0 absent)** : la barre de repérage, `/repere` et `/attribut` sont venus en G20 ; 28 écarts, surtout
   dans les commandes (10, dont 23 attributs encore sans effet) et le commerce des villageois (9).
 - **Monde (0 absent)** : le vide céleste est venu en G18 ; 64 écarts de génération fine (décor, gabarits).
-- **Interface (31 absents)** : narrateur, langues, options du chat, ombres, mipmaps, distance des entités, liens
-  cliquables, graphiques F3 ; les règles des blocs sont presque toutes identiques (214 sur 216).
+- **Interface (0 absent)** : narrateur, contraste élevé, anglais, options et liens du chat, ombres, mipmaps et
+  filtrage, distance des entités et de simulation, fondu des chunks, flou des menus, barre du spectateur, F3 + F6,
+  F3 + L, panorama et générique sont venus en G21 ; 44 écarts (pas encore de japonais, chat signé sans objet, décor
+  du titre dessiné) ; les règles des blocs sont presque toutes identiques (214 sur 216).
 
 « Identique » veut dire même rôle et mêmes chiffres, au thème près. « Différent » : l'élément existe mais au moins une règle ou un chiffre s'écarte (l'écart est donné dans le détail). « Absent » : rien ne joue ce rôle ; le détail propose un équivalent japonais.
 
@@ -160,7 +162,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G18 | Les derniers blocs techniques (piston en mouvement, ancienne dalle, livre des savoirs) et le biome vide | 01, 04 | fait (2026-12-06) |
 | G19 | Les créatures de commande : géant, illusionniste, wagonnet à stèle, mannequin | 02 | fait (2026-12-06) |
 | G20 | Barre de repérage et `/repere` (points de passage), `/attribut` | 03, 05 | fait (2026-12-06) ; restent 23 attributs sans effet en jeu (G22) |
-| G21 | Les absents de l'interface : options vidéo, chat, accessibilité, langues, spectateur, F3 | 05 | à faire |
+| G21 | Les absents de l'interface : options vidéo, chat, accessibilité, langues, spectateur, F3 | 05 | fait (2026-12-06) ; restent le japonais (police), le signalement, les créatures hors de la distance de simulation (G22) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
 
@@ -223,6 +225,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-06 | G12 | commandes : sélecteurs à arguments sur joueurs, créatures et objets (`shared/src/selecteur.rs`), `/executer` complet (`server/src/executer.rs`), `/donnees`, `/objet`, `/butin` et le SNBT (`donnees.rs`, `shared/src/snbt.rs`), tableau à critères et `/declencher` (`tableau.rs`), `/equipe`, `/etiquette`, `/barre`, `/texte` riche (`shared/src/texte.rs`), `/son`, `/arreter_son` (`equipes.rs`) ; `/sagasu`, `/batir arbre`, `/garder_charge`, `/rythme`, `/remplir_biome`, `/disperser`, `/monter`, `/tourner`, `/blesser`, `/posseder`, `/omikuji`, `/chrono`, `/calcul`, `/geste`, `/dialogue`, `/filtre` (`outils.rs`) ; administration : bannis, opérateurs, liste blanche, sauvegarde, arrêt, inactivité, transfert, version, rechargement, mesures (`admin.rs`) ; `/heure`, `/tp`, `/donner`, `/vider`, `/enchanter`, `/tuer`, `/invoquer`, `/effet`, `/apparition`, `/pointmonde`, `/meteo` et `/bordure` complétés ; 61 commandes sur 73 identiques |
 | 2026-12-06 | G16 | interface : combinaisons F3 (A, B, C, D, F4, G, H, I, N, P, Q, T) avec F3 qui n'ouvre l'écran qu'au relâcher sans combinaison ; boîtes de collision ; infobulles avancées ; presse-papiers du système (`plat::copy`) ; option des infos réduites ; barres sauvegardées du créatif (C / X, `ClientMsg::CreativeSlot`) ; caméra cinématique ; bascules d'attaque et d'utilisation ; souris inversée gauche-droite ; fenêtre du double appui (0–10 ticks, 7) ; distance 12, musique et ambiance à 100 % par défaut ; cœurs qui ondulent et clignotent, onigiris qui tremblent sans saturation (`ServerMsg::Starving`), nom de l'objet 40 ticks, indicateur de sauvegarde (`ServerMsg::Saving`), durée des notifications ; clic hors de la fenêtre qui jette le curseur (`ClientMsg::ThrowCursor`) ; limite d'images à l'inactivité ; doc 05 : 386 identiques sur 452 ; test `creative_bars_thrown_cursor_and_saturation` |
 | 2026-12-06 | G17 | technique et créatif : meirei-ban d'impulsion, de répétition et de chaîne (`shared/src/meirei.rs`, `server/src/meirei.rs`) : six regards, conditionnel, toujours actif, réponse gardée, comparateur, une commande par tick, chaîne bornée par `longueur_max_commandes`, `blocs_de_commande_actifs` et `sortie_blocs_de_commande` branchées, écran (`client/src/meirei.rs`) en créatif ; meirei-guruma (wagonnet à commande, tous les 4 ticks sur rail activateur) ; shirabe-bō (bâton de débogage) ; `air_de_grotte` et `air_du_vide` pour `/executer si bloc` ; entités techniques (`shared/src/kazari.rs`, `server/src/kazari.rs`) : shirushi (marqueur), sawari (interaction : boîte, `attack`, `interaction`, `response`), kazari de bloc, d'objet et de texte (`transformation` avec rotations, `billboard`, `line_width`, fond) ; noms de Minecraft acceptés par `/invoquer` ; restent le texte des kazari toujours tourné vers soi, le wagonnet à stèle, le piston en mouvement, l'ancienne dalle et le livre de recettes |
+| 2026-12-06 | G21 | les absents de l'interface : narrateur (`narrateur.rs` : désactivé, tout, chat, système ; Ctrl + B ; la voix de la machine) ; langue anglaise des menus (`langue.rs`) ; contraste élevé ; options du chat (visibilité, couleurs, liens et leur confirmation, opacité, taille, largeur, hauteurs, interligne, délai, brouillon, masqués) aux formules de ChatComponent ; interactions sociales (P : masquer un joueur) ; distance de simulation envoyée au serveur (`ClientMsg::SimDistance`, ticks aléatoires) ; ombres et distance des entités ; mipmaps, filtrage RGSS et anisotrope, fondu des chunks, transparence améliorée, feuilles découpées (shader) ; sortie du son ; molette (sensibilité, crans) ; Ctrl + clic ; onglet des objets d'opérateur ; flou du fond des menus (passe finale) ; lueur des enchantements ; décor, logo et phrases du titre ; tourner avec le wagonnet ; contours des joueurs et barre du spectateur (`ClientMsg::SpectatorTp`) ; F3 + F6 (`debug.cfg`), F3 + L (`debug/profilage-….txt`), F3 + F2 (panorama) ; voile du torii ; générique de fin à la première sortie de Takamagahara (`ServerMsg::Credits`, joueurs VX73) ; actions rapides (G, `/dialogue actions_rapides`) ; doc 05 : 408 identiques, 44 différents, 0 absent |
 | 2026-12-06 | G20 | barre de repérage à la place de l'expérience (points de passage des joueurs de la dimension, à leur angle sur ±60°, couleur de `/repere`, de l'équipe ou du nom, rond en quatre tailles ou nœud, flèche haut et bas ; accroupi, invisible ou masqué, on disparaît) ; `/repere liste|modifier` ; les 40 attributs de 26.3 et `/attribut` (base, modificateurs à trois opérations, formule et bornes de Minecraft), gardés dans les sauvegardes (joueurs VX72, monde VX76) ; 17 attributs agissent déjà (vie, armure, dégâts, vitesse, saut, pesanteur, marche, portées, chute, suivi, taille des créatures) |
 | 2026-12-06 | G19 | les créatures de commande : le daidarabotchi (géant : 100 PV, 50 de coup, 3,6 × 12, sans IA, l'oni ×6), le kitsune-tsuki (illusionniste : 32 PV, 18 blocs, miroir qui le rend invisible 60 s avec quatre doubles, cécité 20 s en difficulté locale > 2, arc à 15 blocs), le noroi-guruma (daihachi à stèle maudite qui fait naître là où il roule, `SpawnData`) et le wara-ningyō (mannequin : aspect d'un joueur, cinq poses, immobile, description) ; `/invoquer giant|illusioner|spawner_minecart|mannequin` ; créatures 135/25/0 |
 | 2026-12-06 | G18 | kaseki-ita, l'ancienne dalle pétrifiée (`shared/src/kaseki.rs` : demi-plancher de hinoki de pierre, pioche, 2 / 6) ; densho, le livre des savoirs (composant `recettes=` de `/donner`, appris au recueil et consumé hors créatif) ; bloc en mouvement (`World::moving` : la case d'un bloc poussé et la tête du poussoir, deux ticks, vus par `/executer si bloc … piston_en_mouvement`) ; vide céleste `Pays::Void` (sans pluie, sans créature ni monstre, hors du tour des contrées) pour le monde tatami du même nom ; fiches 01 et 03 recomptées ligne par ligne |

@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 214 (99 %) | 2 (1 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 173 (73 %) | 33 (14 %) | 30 (13 %) |
-| **Total** | **452** | **387 (86 %)** | **35 (8 %)** | **30 (7 %)** |
+| B — Interface et contrôle | 236 | 194 (82 %) | 42 (18 %) | 0 (0 %) |
+| **Total** | **452** | **408 (90 %)** | **44 (10 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -376,20 +376,20 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Commande (/) | chat sur commande | `lib.rs:1675` | `identique` | — |
 | Liste des joueurs (Tab, maintenue) | qui est là | « Registre des présences » tant qu'on tient Tab : vingt noms par colonne, logo de plateforme, latence en cinq barres (pouls toutes les 5 s, lissée 3/4–1/4), spectateurs en gris à la fin — `ServerMsg::Tab`, `tab_tick`, `draw_tab` (F1) | `identique` | « Registre des présences » |
 | Amis (O) — nouveauté 26.x | liste d'amis | barre des amis `controls.rs:49` | `identique` | — |
-| Interactions sociales (P) | masquer, signaler | — | `absent` | — |
+| Interactions sociales (P) | masquer, signaler | touche P : un bouton par joueur présent, « Masquer » coupe son chat et sa voix (G21) | `différent` : pas de signalement (rien à qui l'envoyer) | — |
 | Capture d'écran (F2) | photo | PNG dans `captures/` nommé par la date et l'heure, numéroté s'il existe déjà, annoncé dans le chat — `capture_path`, `Gfx::capture` (F6) | `identique` | — |
 | Changer de vue (F5, 3 vues) | 1re / 3e personne | `controls.rs:50`, `lib.rs:1691` | `identique` | — |
 | Caméra cinématique (sans touche par défaut) | vidéos | le regard rattrape la souris en douceur, bascule par une touche (F8, réglable) (`cinematic`, G16) | `différent` : F8 par défaut, Minecraft n'en donne pas | — |
 | Plein écran (F11) | fenêtre | touche F11 (réglable), même réglage que l'option « Plein écran » (F6) | `identique` | — |
 | Progrès (L) | objectifs | touche L (réglable) : l'emaki des exploits, onglets, arbre qu'on fait glisser, bulle de l'exploit survolé et son avancement (F5b) | `identique` | Emaki des exploits |
-| Actions rapides (G) — nouveauté 26.x | raccourcis de serveur | — | `absent` | — |
+| Actions rapides (G) — nouveauté 26.x | raccourcis de serveur | touche G : la boîte que le serveur a choisie par `/dialogue actions_rapides {…}` ; ses boutons lancent leurs commandes (G21) | `identique` | — |
 | Masquer l'interface (F1) | captures propres | plus de barre, viseur, pseudos, chat, main, contour du bloc ni bouton des amis ; les fenêtres restent (F6) | `identique` | « Mode estampe » (F1) |
 | Effets de spectateur (F4) | vue des créatures | F4 = changer de mode de jeu (`Act::Mode`, `cycle_mode`) | `différent` | Laisser F4 au spectateur, mode via F3 + F4 |
 | Barre rapide 1 à 9 | choisir une case | `controls.rs:51-59` | `identique` | — |
 | Molette sur la barre rapide | choisir une case | `lib.rs:1732` | `identique` | — |
 | Sauver / charger une barre (C / X, créatif) | boîtes à outils | C + chiffre garde la barre rapide, X + chiffre la recharge, neuf barres dans `barres.json` (`save_bar`, `load_bar`, `CreativeSlot`, G16) | `identique` | « Boîtes bentō » de barres |
-| Contours des joueurs (spectateur) | repérer | — | `absent` | — |
-| Barre du spectateur (clic molette) | se téléporter | — | `absent` | — |
+| Contours des joueurs (spectateur) | repérer | touche « Contours des joueurs » (sans touche par défaut) : tenue en spectateur, tous les joueurs luisent à travers les murs (G21) | `identique` | — |
+| Barre du spectateur (clic molette) | se téléporter | clic molette ou chiffre : neuf cases à la place de la barre rapide ; 1 « se téléporter à un joueur », puis un chiffre par joueur, 9 ferme ; le serveur l'y emmène, lieu et regard (`SpectatorTp`, G21) | `différent` : pas de page des équipes, initiales au lieu des têtes, pas de molette | — |
 | Réaffectation des touches, conflits signalés, réinitialiser | confort | `controls.rs:165-190`, `client/src/menu.rs:731-734` | `identique` | — |
 | Bascule ou maintien (accroupi, course, attaque, utiliser) | confort, accessibilité | bascules pour accroupi, course, attaque et utiliser, page Accessibilité (G16) | `identique` | — |
 
@@ -399,7 +399,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 |---|---|---|---|---|
 | Écran F3 (images/s, XYZ, bloc, chunk, regard, biome, lumière, cible) | informations | `client/src/hud.rs:474-597` | `identique` (contenu proche, mise en page propre) | — |
 | Graphiques F3 + 1/2/3 (profil, images, réseau) | performance | durée des dernières images en bas `hud.rs:472-473` | `différent` (un seul graphique, permanent) | — |
-| Options F3 + F6 (choisir les lignes affichées) | personnaliser | — | `absent` | — |
+| Options F3 + F6 (choisir les lignes affichées) | personnaliser | F3 + F6 : chaque ligne de F3 « avec F3 », « toujours » (même sans F3) ou « jamais », gardé dans `debug.cfg` (G21) | `identique` | — |
 | F3 + B : boîtes de collision | débogage | boîte blanche, hauteur des yeux en rouge, regard en bleu ; coupé par les infos réduites (`hitboxes`, G16) | `identique` | — |
 | F3 + G : bordures de chunks | repérage | F3 + G (et F6 en plus) ; coupé par les infos réduites (`f3_combo`, G16) | `identique` | F3 + G (garder F6 en plus) |
 | F3 + H : infobulles avancées | identifiants | durabilité et identifiant `epicube:…` dans l'infobulle, gardé dans les réglages (`adv_tips`, G16) | `identique` | — |
@@ -410,7 +410,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | F3 + N : spectateur ↔ créatif | débogage | spectateur, puis retour au mode d'avant ; refusé sans triche (`prev_mode`, G16) | `identique` | — |
 | F3 + C / I : copier position / données | partage | commande `/tp` de la position et du regard, ou `/poser` du bloc visé, dans le presse-papiers du système ; écrites dans le chat quand il n'y en a pas (navigateur) (`plat::copy`, G16) | `identique` | — |
 | F3 + P : pause à la perte de focus | confort | bascule gardée dans les réglages (`pause_focus`, G16) | `identique` | — |
-| F3 + L : profilage 10 s | performance | — | `absent` | — |
+| F3 + L : profilage 10 s | performance | F3 + L : dix secondes mesurées, puis le compte rendu (cadence, pires images, temps par étape) dans `debug/profilage-….txt` (G21) | `différent` : un compte rendu texte, pas un enregistrement JFR | — |
 | F3 + Q : aide des raccourcis | aide | la liste des combinaisons dans le chat (G16) | `identique` | — |
 | Infos de débogage réduites (règle/option) | anti-triche | règle `informations_reduites` et option « Infos de débogage réduites » : ni lieu, ni contrée, ni graine, ni F3 + B / G / C / I (G16) | `identique` | — |
 
@@ -445,7 +445,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Tableau des scores latéral | mini-jeux | `/tableau` : objectifs, scores, affichage sur le côté (C11, `draw_end`) | `identique` | Bannière nobori |
 | Notifications (toasts) | progrès, recettes | rouleau qui glisse en haut à droite, 5 s chacun, l'un après l'autre, son de koto (rin pour une épreuve) (F5b) ; bannière « Nouvelles recettes » sous celle des exploits, qui montre tour à tour les objets appris et s'allonge des suivants (G13) | `différent` : pas des conseils (tutoriel) | — |
 | Voile du sommeil | dormir | fondu au noir couché dans le futon (C10) | `identique` | — |
-| Voile de portail | téléportation | — | `absent` | Voile de torii qui ondule |
+| Voile de portail | téléportation | dans le voile d'un torii : +0,0125 par tick, −0,05 dehors ; l'étoffe du torii sur tout l'écran, opacité a⁴ × 0,8 + 0,2 (G21) | `différent` : l'image ne tournoie pas | Voile de torii |
 | Nausée (distorsion) | effet | image tordue et tournante à 7° par tick, montée en 7,5 s (C16) | `identique` | — |
 | Longue-vue | zoom | tōmegane : zoom ×10, cercle noir (D14a) | `identique` | Lunette de bambou |
 | Citrouille portée | masque | kabocha sculptée sur la tête (`draw_overlays`, D4f) | `identique` | Masque de kitsune |
@@ -508,14 +508,14 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Menu pause : Options | réglages | `menu.rs:849-860` | `identique` | — |
 | Menu pause : Sauvegarder et quitter | sortir | `menu.rs:878` | `identique` | — |
 | Difficulté (dans Options) | réglage | dans le menu pause `menu.rs:870` | `différent` (emplacement) | — |
-| Crédits / fin | récompense | — | `absent` | — |
+| Crédits / fin | récompense | la première sortie de Takamagahara par son torii : un poème du voyage puis le générique, qui défilent ; Échap les passe ; « déjà vu » gardé dans la sauvegarde du joueur (VX73, G21) | `identique` | Poème du voyage, à nous |
 
 ## B6. Options vidéo
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Distance d'affichage 2–32 (12 par défaut) | portée | 2–32, 12 par défaut (`settings.rs`, G16) | `identique` | — |
-| Distance de simulation 5–32 (12) | portée de la logique | — | `absent` | — |
+| Distance de simulation 5–32 (12) | portée de la logique | page Performances, 5–32 (12), envoyée au serveur : les ticks aléatoires (cultures, feuilles, neige) vivent dans ce rayon, sans dépasser la vue (G21) | `différent` : les créatures ne la suivent pas encore | — |
 | Champ de vision 30–110 (70) | confort | 30–110 (70) `settings.rs` | `identique` | — |
 | Échelle de l'interface (auto, 1–n) | lisibilité | `settings.rs:95,169-180` | `identique` | — |
 | Synchro verticale | fluidité | `menu.rs:810` | `identique` | — |
@@ -526,13 +526,13 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Particules (toutes / réduites / minimales) | performance | page Performances, trois crans `settings.rs` `particles` | `identique` | — |
 | Lissage de la lumière (AO) | rendu | lumière lissée aux coins des faces, toujours active (`client/src/mesh.rs`) | `différent` : pas d'option pour l'éteindre | — |
 | Mélange des biomes | rendu | teintes adoucies sur huit blocs (`client/src/mesh.rs`) | `différent` : rayon fixe, pas de réglage | — |
-| Ombres des entités | rendu | — | `absent` | — |
-| Distance des entités | performance | — | `absent` | — |
-| Niveaux de mipmap, filtrage, anisotropie | rendu | — | `absent` | — |
+| Ombres des entités | rendu | rond sombre sous chaque créature et joueur, rayon selon sa taille (moitié pour un petit), à 16 blocs au plus, qui pâlit avec la hauteur ; option « Ombres des créatures » (G21) | `identique` | — |
+| Distance des entités | performance | curseur 50–500 % : 64 blocs × la taille moyenne de la créature × le facteur (G21) | `identique` | — |
+| Niveaux de mipmap, filtrage, anisotropie | rendu | mipmaps 0–4, filtrage aucun / RGSS / anisotrope (2×, 4×, 8×), dans le shader des blocs (G21) | `identique` | — |
 | Balancement de la vue | confort | `menu.rs:813` | `identique` | — |
 | Effets de distorsion, effets de champ de vision | accessibilité | page Accessibilité, curseurs 0–100 % (nausée, vitesse, sprint) | `identique` | — |
 | Indicateur d'attaque (réticule / barre / non) | réglage | sous le viseur / dans la barre / non, page Accessibilité | `identique` | — |
-| Fondu des chunks, transparence améliorée, feuilles découpées | rendu | — | `absent` | — |
+| Fondu des chunks, transparence améliorée, feuilles découpées | rendu | fondu de 0 à 1,5 s (0,75) depuis la couleur du brouillard, transparence triée avant l'eau, feuilles pleines quand l'option est coupée (G21) | `identique` | — |
 | Préréglages graphiques | simplicité | page Performances `menu.rs:789` | `différent` | — |
 | Limite d'images à l'inactivité | économie | fenêtre cachée : 10 images ; sans rien toucher : 30 après une minute, 10 après dix (option « absent » / « réduite »), page Performances (G16) | `identique` | — |
 | Résolution de rendu (50/75/100 %) | performance | `settings.rs:26-27` | `différent` (propre à Epicube) | — |
@@ -552,7 +552,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Ambiance | réglage | `menu.rs:640` | `identique` : 100 % par défaut (G16) | — |
 | Voix | réglage | voix des joueurs `menu.rs:649` | `identique` | — |
 | Interface (UI) — 26.x | réglage | clics des boutons et des cases `Cat::Ui` | `identique` | — |
-| Périphérique de sortie | réglage | — | `absent` | — |
+| Périphérique de sortie | réglage | « Sortie du son » : celle du système ou l'une des sorties de la machine, page Son (G21) | `identique` | — |
 | Afficher les sous-titres | accessibilité | « Sous-titres » : en bas à droite, flèche du côté du son, trois secondes ; chaque bruitage et chaque cri a le sien | `identique` | — |
 | Audio directionnel (HRTF) | immersion | stéréo gauche/droite `client/src/audio.rs:289` | `différent` | — |
 | Fréquence de la musique, annonce du morceau | confort | ordinaire / fréquente / continue ; « ♪ titre — auteur » jamais, au menu de pause, ou aussi en jeu (cartouche en haut à gauche) | `différent` : l'annonce est montrée en jeu par défaut (« jamais » dans Minecraft) | — |
@@ -566,30 +566,30 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 |---|---|---|---|---|
 | Sensibilité 0–200 % | visée | 0–200 % `settings.rs` | `identique` | — |
 | Inverser la souris (X / Y) | confort | haut-bas et gauche-droite, page Accessibilité (`invert_x`, G16) | `identique` | — |
-| Sensibilité et défilement discret de la molette | confort | — | `absent` | — |
+| Sensibilité et défilement discret de la molette | confort | 0,01 à 10 sur une échelle logarithmique, « Défilement par crans » (G21) | `identique` | — |
 | Saut automatique | confort | page Accessibilité, monte une marche d'un bloc en marchant | `identique` | — |
 | Bascule accroupi / course | accessibilité | deux bascules, page Accessibilité | `identique` | — |
 | Fenêtre du double appui (0–10 ticks) | confort | 0 à 10 ticks, 7 par défaut (`sprint_window`, G16) | `identique` | — |
-| Ctrl + clic = clic droit (Mac) | portables | — | `absent` | — |
-| Onglet « objets d'opérateur » | créatif | — | `absent` | — |
+| Ctrl + clic = clic droit (Mac) | portables | option, active par défaut sur Mac (G21) | `identique` | — |
+| Onglet « objets d'opérateur » | créatif | « Objets d'opérateur » : blocs de commande, gabarits, assembleurs, tests, barrière, lumière, bâton de débogage, wagonnet de commande ; visible avec l'option et le droit aux commandes, sinon caché aussi de la recherche (G21) | `identique` | — |
 
 ## B9. Accessibilité
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Narrateur (et raccourci Ctrl + B) | lecture d'écran | — | `absent` | — |
-| Contraste élevé (menus) | lisibilité | — | `absent` | — |
+| Narrateur (et raccourci Ctrl + B) | lecture d'écran | désactivé / tout / chat / système, Ctrl + B (option) ; la voix de la machine lit le chat, le titre des écrans et ce que la souris survole (`narrateur.rs`, G21) | `identique` | — |
+| Contraste élevé (menus) | lisibilité | boutons noirs bordés de blanc, jaunes au survol (G21) | `identique` | — |
 | Contour de bloc à fort contraste | lisibilité | « Contour du bloc contrasté » : contour d'encre épais et clair | `identique` | — |
 | Opacité du fond de texte (chat / partout) | lisibilité | curseur « Fond des textes » 0–100 % `chatbox.rs` | `identique` | — |
-| Flou du fond des menus | confort | — | `absent` | — |
+| Flou du fond des menus | confort | 0–10 (5) : la pause et les paramètres floutent la scène, les inventaires non (G21) | `identique` | — |
 | Pulsation de l'obscurité, inclinaison aux dégâts (échelles) | confort | deux curseurs 0–100 %, page Accessibilité | `identique` | — |
 | Masquer les éclairs | photosensibilité | « Masquer l'éclat des éclairs » : plus de flash du ciel | `identique` | — |
-| Vitesse et force de la lueur d'enchantement | confort | — | `absent` | — |
+| Vitesse et force de la lueur d'enchantement | confort | deux curseurs (50 % et 75 %) sur la lueur des objets enchantés (G21) | `identique` | — |
 | Durée des notifications | lisibilité | facteur de 0,5 à 10 sur les rouleaux d'exploits, la bannière des recettes et le nom de l'objet (`toast_time`, G16) | `identique` | — |
-| Vitesse du panorama, logo monochrome, textes aléatoires masqués | confort | — | `absent` | — |
-| Tourner avec le wagonnet | confort | — | `absent` | — |
+| Vitesse du panorama, logo monochrome, textes aléatoires masqués | confort | vitesse des vagues et des pétales du titre, titre et soleil en blanc, phrases jaunes penchées qui battent (les nôtres, et celles de certains jours) que l'on peut masquer (G21) | `différent` : décor dessiné au lieu d'un panorama du monde | Phrases à nous (« Itadakimasu ! ») |
+| Tourner avec le wagonnet | confort | option : le regard suit les virages du wagonnet (G21) | `identique` | — |
 | Police Unicode forcée, variantes de glyphes japonais | lisibilité | police pixel propre `client/src/font.rs` | `différent` | — |
-| Langue | traduction | français seulement | `absent` | Ajouter japonais et anglais |
+| Langue | traduction | français ou anglais (menus, boutons, réglages : `langue.rs`, G21) | `différent` : les noms des objets restent en français, pas de japonais (la police n'a que l'alphabet latin) | Japonais à venir |
 
 ## B10. Chat et commandes côté client
 
@@ -599,10 +599,10 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Tab pour compléter | saisie | `docs/jouer.md:169` | `identique` | — |
 | Flèches : historique des messages envoyés | saisie | `chatbox.rs:23` | `identique` | — |
 | Erreur de commande en rouge | aide | `docs/jouer.md:171` | `identique` | — |
-| Liens cliquables (avec confirmation) | partage | — | `absent` | — |
-| Options du chat (visibilité, couleurs, opacité, échelle, largeur, hauteur, interligne, délai) | confort | — | `absent` | — |
-| Brouillon conservé à la fermeture (26.x) | confort | — (le texte tapé s'efface à la fermeture, `Chat::close`) | `absent` | — |
-| Masquer les messages correspondants, chat sécurisé | modération | — | `absent` | — |
+| Liens cliquables (avec confirmation) | partage | liens http(s) soulignés ; un clic demande « Ouvrir ce lien ? » (ouvrir, copier, annuler), selon les options (G21) | `identique` | — |
+| Options du chat (visibilité, couleurs, opacité, échelle, largeur, hauteur, interligne, délai) | confort | page « Options du chat », mêmes bornes et mêmes formules que ChatComponent (G21) | `identique` | — |
+| Brouillon conservé à la fermeture (26.x) | confort | option « Brouillon du chat » : Échap garde le texte, Entrée l'envoie et l'efface (G21) | `identique` | — |
+| Masquer les messages correspondants, chat sécurisé | modération | les joueurs masqués ne s'entendent plus (chat et voix) (G21) | `différent` : « Seulement le chat signé » sans effet, rien n'est signé | — |
 | Chuchotement | privé | type WHISPER `shared/src/proto.rs:49` | `identique` | — |
 | Chat vocal (non présent dans Minecraft) | — | V pour parler | `différent` (ajout Epicube, gardé) | — |
 
@@ -614,9 +614,9 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Champ de vision élargi en courant (≈ +15 %) et en vol (+10 %) | sensation de vitesse | `lib.rs:2448` | `identique` | — |
 | Balancement en marchant | immersion | `lib.rs:2441` | `identique` | — |
 | Bras en 1re personne | immersion | `docs/jouer.md:39` | `identique` | — |
-| Caméra cinématique lissée | vidéos | — | `absent` | — |
+| Caméra cinématique lissée | vidéos | le regard rattrape la souris en douceur (`cinematic`, G16) | `identique` | — |
 | Capture d'écran (dossier screenshots) | souvenirs | PNG dans `captures/`, date et heure, jamais écrasée (`capture_path`, F6) | `identique` | — |
-| Capture panoramique (commande de débogage) | fonds d'écran | — | `absent` | — |
+| Capture panoramique (commande de débogage) | fonds d'écran | F3 + F2 : six vues à 90°, interface masquée, recadrées en carré dans `captures/panorama-…/` (G21) | `différent` : une touche, et des vues de la taille de l'écran | — |
 
 ## B12. Son
 

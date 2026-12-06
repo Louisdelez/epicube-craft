@@ -134,7 +134,7 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "chrono", alias: "stopwatch", args: &[(Arg::Text, true)], help: "Chronomètre : /chrono creer|interroger|redemarrer|retirer <id> [échelle]", cheat: true },
     Spec { name: "calcul", alias: "compute", args: &[(Arg::Text, true)], help: "Calcul : /calcul (2 + 3) * $Aiko:pts, abs, min, max, racine, plancher, plafond, arrondi", cheat: false },
     Spec { name: "geste", alias: "swing", args: &[(Arg::Text, false)], help: "Geste du bras : /geste [cibles] [main|main_gauche]", cheat: true },
-    Spec { name: "dialogue", alias: "dialog", args: &[(Arg::Text, true)], help: "Boîte de dialogue : /dialogue montrer @a {titre:\"…\",texte:[\"…\"],boutons:[{texte:\"Oui\",commande:\"dire oui\"}]}, /dialogue effacer @a", cheat: true },
+    Spec { name: "dialogue", alias: "dialog", args: &[(Arg::Text, true)], help: "Boîte de dialogue : /dialogue montrer @a {titre:\"…\",texte:[\"…\"],boutons:[{texte:\"Oui\",commande:\"dire oui\"}]}, /dialogue effacer @a, /dialogue actions_rapides {…} (la boîte de la touche G)", cheat: true },
     Spec { name: "repere", alias: "waypoint", args: &[(Arg::Text, true)], help: "Points de passage : /repere liste, /repere modifier <cible> couleur <nom>|hex <RRGGBB>|reinit, /repere modifier <cible> style definir <rond|noeud>|reinit", cheat: true },
     Spec { name: "attribut", alias: "attribute", args: &[(Arg::Text, true)], help: "Attributs : /attribut <cible> <attribut> lire|base lire|base definir <v>|base reinit|modificateur ajouter <nom> <v> <operation>|modificateur retirer <nom>|modificateur valeur lire <nom>", cheat: true },
     Spec { name: "filtre", alias: "posteffect", args: &[(Arg::Text, true)], help: "Effet d'écran : /filtre @s inverser|kappa|jorogumo|flou|aucun", cheat: true },

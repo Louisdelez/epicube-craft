@@ -184,6 +184,33 @@ pub async fn sleep(secs: u32) {
     let _ = wasm_bindgen_futures::JsFuture::from(wait).await;
 }
 
+/// G21 : ouvre un lien du chat dans le navigateur du systeme (seulement http et https ; le lien passe en argument,
+/// jamais dans une ligne de commande interpretee).
+pub fn open_url(url: &str) -> bool {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return false;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window().is_some_and(|w| w.open_with_url_and_target(url, "_blank").is_ok())
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+    {
+        let (cmd, args): (&str, &[&str]) = if cfg!(target_os = "macos") {
+            ("open", &[])
+        } else if cfg!(target_os = "windows") {
+            ("rundll32", &["url.dll,FileProtocolHandler"])
+        } else {
+            ("xdg-open", &[])
+        };
+        std::process::Command::new(cmd).args(args).arg(url).spawn().is_ok()
+    }
+    #[cfg(not(any(target_arch = "wasm32", target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        false
+    }
+}
+
 /// G16 : met un texte dans le presse-papiers du systeme (F3 + C, F3 + I). Faux quand il n'y en a pas.
 pub fn copy(text: &str) -> bool {
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]

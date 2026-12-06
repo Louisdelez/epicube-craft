@@ -237,6 +237,32 @@ struct PlayerSave {
     home_dim: u8,
     /// Ses attributs et son point de passage (`zokusei::Traits` en JSON, vide sans ecart), depuis VX72.
     traits: String,
+    /// G21 : le generique de fin deja vu (seenCredits), depuis VX73.
+    credits: bool,
+}
+
+/// Format d'avant le generique de fin (en-tete VX72).
+#[derive(Deserialize)]
+struct PlayerSaveV12 {
+    pos: [f64; 3],
+    hp: f64,
+    hunger: f64,
+    inv: Vec<Slot>,
+    home: Option<[f64; 3]>,
+    dim: u8,
+    xp: u32,
+    saturation: f64,
+    exhaustion: f64,
+    air: f64,
+    effects: shared::effects::Effects,
+    fire: i32,
+    absorb: f64,
+    rest: u32,
+    warning: shared::sasayaki::Warning,
+    ender: Vec<Slot>,
+    death: Option<[i32; 4]>,
+    home_dim: u8,
+    traits: String,
 }
 
 /// Format d'avant les attributs (en-tete VX71).
@@ -377,7 +403,7 @@ struct PlayerSaveV5 {
 impl PlayerSave {
     /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
     fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
-        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new(), death: None, home_dim: 0, traits: String::new() }
+        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new(), death: None, home_dim: 0, traits: String::new(), credits: false }
     }
 }
 
@@ -397,7 +423,8 @@ pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
 /// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67, l'avertissement depuis VX68,
 /// le shinbitsu depuis VX69, le lieu de la mort depuis VX70, le monde du point de reapparition depuis VX71. Les
 /// fichiers sans en-tete sont les anciens.
-const PLAYER_MAGIC: &[u8; 4] = b"VX72";
+const PLAYER_MAGIC: &[u8; 4] = b"VX73";
+const PLAYER_MAGIC_V12: &[u8; 4] = b"VX72";
 const PLAYER_MAGIC_V11: &[u8; 4] = b"VX71";
 const PLAYER_MAGIC_V10: &[u8; 4] = b"VX70";
 const PLAYER_MAGIC_V9: &[u8; 4] = b"VX69";
@@ -484,6 +511,11 @@ fn lift_players(world: &World) {
 fn read_player(data: &[u8]) -> Option<PlayerSave> {
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V12) {
+        let v: PlayerSaveV12 = bincode::deserialize(body).ok()?;
+        let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
+        return Some(PlayerSave { saturation: v.saturation, exhaustion: v.exhaustion, air: v.air, effects: v.effects, fire: v.fire, absorb: v.absorb, rest: v.rest, warning: v.warning, ender: v.ender, death: v.death, home_dim: v.home_dim, traits: v.traits, ..base });
     }
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V11) {
         let v: PlayerSaveV11 = bincode::deserialize(body).ok()?;
@@ -579,6 +611,8 @@ struct Client {
     /// Le point vise dans le bloc au dernier clic droit (0 a 1 sur chaque axe).
     hit: [f64; 3],
     view: i32,
+    /// G21 : sa distance de simulation (chunks), 12 par defaut comme le reglage de Minecraft.
+    sim: i32,
     ready: bool,
     moved: bool,
     sent: HashSet<(i32, i32)>,
@@ -676,6 +710,8 @@ struct Client {
     attrs: shared::zokusei::Attrs,
     icon: shared::repere::Icon,
     waypoints_shown: bool,
+    /// G21 : il a deja vu le generique de fin.
+    credits: bool,
     /// Ses touches de deplacement pendant qu'il y est assis (voir `shared::proto::steer`).
     steer: u8,
     /// La vie de la monture vivante qu'il mene, telle qu'il l'a vue (voir `ServerMsg::Steed`).
@@ -1529,6 +1565,7 @@ impl Client {
                         pitch: 0.0,
                         hit: [0.5; 3],
                         view: 8,
+                        sim: 12,
                         ready: false,
                         moved: false,
                         sent: HashSet::new(),
@@ -1594,6 +1631,7 @@ impl Client {
                         attrs: Default::default(),
                         icon: Default::default(),
                         waypoints_shown: false,
+                        credits: false,
                         steer: 0,
                         steed_hp: None,
                         saturation: 5.0,
@@ -2299,6 +2337,22 @@ impl Server {
                     c.view = (v as i32).clamp(2, MAX_VIEW);
                 }
             }
+            ClientMsg::SimDistance(v) => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.sim = (v as i32).clamp(5, 32);
+                }
+            }
+            ClientMsg::SpectatorTp(target) => {
+                // G21 : la barre du spectateur : il rejoint le joueur choisi, son lieu et son regard (TeleportToPlayer).
+                if target != id && self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::SPECTATOR) {
+                    let dest = ordres::Ent::Player(target);
+                    if let Some(to) = self.ent_pos(dest) {
+                        let (dim, rot) = (self.ent_dim(dest), self.ent_rot(dest));
+                        self.move_ent(ordres::Ent::Player(id), to, dim, Some(rot));
+                    }
+                }
+            }
+            ClientMsg::QuickActions => self.quick_actions(id),
             ClientMsg::Dig { pos } => self.dig(id, pos),
             ClientMsg::Use { target, hit } => {
                 if let Some(c) = self.clients.get_mut(&id) {
@@ -2670,6 +2724,7 @@ impl Server {
         if let Some(s) = save {
             c.home = s.home;
             c.home_dim = s.home_dim;
+            c.credits = s.credits;
             // G20 : ses attributs et son point de passage ; il apprend ceux qui s'ecartent de l'espece.
             let traits = shared::zokusei::Traits::decode(&s.traits);
             (c.attrs, c.icon) = (traits.attrs, traits.icon);
@@ -4088,6 +4143,13 @@ impl Server {
                     return true;
                 }
                 blocks::ZENITH_PORTAL => {
+                    // G21 : la premiere sortie de Takamagahara deroule le generique de fin.
+                    if self.dim == 2 {
+                        if let Some(c) = self.clients.get_mut(&id).filter(|c| !c.credits) {
+                            c.credits = true;
+                            c.send(ServerMsg::Credits);
+                        }
+                    }
                     self.travel(id, if self.dim == 2 { 0 } else { 2 });
                     return true;
                 }
@@ -6768,7 +6830,7 @@ impl Server {
             let dim = if c.home.is_some() { c.home_dim } else { 0 };
             // Mort, il garde les bases de ses attributs, pas leurs modificateurs (ServerPlayer.restoreFrom).
             let traits = shared::zokusei::Traits { attrs: shared::zokusei::Attrs { base: c.attrs.base.clone(), mods: Default::default() }, icon: c.icon.clone() }.encode();
-            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, traits, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, dim | (c.mode + 1) << 4, 0) }
+            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, traits, credits: c.credits, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, dim | (c.mode + 1) << 4, 0) }
         } else {
             PlayerSave {
                 pos: c.pos,
@@ -6790,6 +6852,7 @@ impl Server {
                 death: c.death,
                 home_dim: c.home_dim,
                 traits: shared::zokusei::Traits { attrs: c.attrs.clone(), icon: c.icon.clone() }.encode(),
+                credits: c.credits,
             }
         };
         match encode_player(&save) {
@@ -7141,6 +7204,14 @@ mod tests {
         assert_eq!((p6.xp, p6.saturation, p6.air, p6.absorb, p6.rest), (7, 3.0, 9.0, 2.0, 0));
         // Un fichier illisible n'est pas pris pour un joueur.
         assert!(read_player(&[1, 2, 3]).is_none());
+        // G21 : le generique deja vu se garde ; le format d'avant (VX72) se relit sans lui, ses attributs compris.
+        let seen = PlayerSave { credits: true, traits: "x".into(), ..read_player(&data).unwrap() };
+        assert_eq!(read_player(&encode_player(&seen).unwrap()).map(|p| p.credits), Some(true));
+        let body = bincode::serialize(&PlayerSave { credits: false, ..read_player(&data).unwrap() }).unwrap();
+        // Le corps d'un VX73 sans son dernier octet (le booleen) est exactement un VX72.
+        let p12 = read_player(&[PLAYER_MAGIC_V12.to_vec(), body[..body.len() - 1].to_vec()].concat()).expect("format VX72");
+        assert!(!p12.credits);
+        assert_eq!(p12.pos, [29_999_900.125, 140.0, -29_999_900.875]);
     }
 
     #[test]
