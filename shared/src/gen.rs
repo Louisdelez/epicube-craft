@@ -3255,6 +3255,12 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
         MushroomFields if !under => (KINSHI, DIRT),
         // Le canyon : sable rouge au bas, terre cuite en strates sur les reliefs (le marqueur SUYAKI se change en
         // strate a sa hauteur) ; le plateau boise porte de l'herbe et de la terre aretsuchi.
+        // G58 : en generation 4, les seuils de Minecraft : le plateau boise au-dessus de la cote 161 (MC 97) plus deux
+        // fois l'epaisseur du sol, sa terre aretsuchi dans les bandes du bruit de surface ; la terre cuite du canyon
+        // au-dessus de la cote 138 (MC 74) plus l'epaisseur du sol, le sable rouge dessous.
+        WoodedBadlands if seed.gen() >= 4 && h >= 161 + 2 * surface_depth(seed, x, z) => (if surface_patch(seed, x, z) { ARETSUCHI } else { GRASS }, DIRT),
+        Badlands | ErodedBadlands | WoodedBadlands if seed.gen() >= 4 && h >= 138 + surface_depth(seed, x, z) => (SUYAKI, SUYAKI),
+        Badlands | ErodedBadlands | WoodedBadlands if seed.gen() >= 4 => (AKASUNA, AKASUNA),
         WoodedBadlands if h > seed.sea() + 30 => (if n() > 0.0 { GRASS } else { ARETSUCHI }, DIRT),
         Badlands | ErodedBadlands | WoodedBadlands if h <= seed.sea() + 22 + (n() * 6.0) as i32 => (AKASUNA, AKASUNA),
         Badlands | ErodedBadlands | WoodedBadlands => (SUYAKI, SUYAKI),
@@ -3327,6 +3333,15 @@ pub fn powder_band(seed: Seed, x: i32, z: i32, slopes: bool) -> bool {
 /// couches, de la terre cuite nue ou orange, coupees de fines couches jaunes, brunes, rouges, blanches ou gris clair ;
 /// les strates ondulent un peu d'une colonne a l'autre.
 pub fn band(seed: Seed, x: i32, y: i32, z: i32) -> B {
+    // G58 : en generation 4, les 192 strates de Minecraft (decalees de quatre blocs au plus par `clay_bands_offset`).
+    if seed.gen() >= 4 {
+        let n = seed.noises();
+        let k = (y - 64 + (n.bands.value(x as f64, 0.0, z as f64) * 4.0).round() as i32).rem_euclid(192);
+        return match n.clay[k as usize] {
+            crate::bruit::PLAIN => SUYAKI,
+            color => crate::dyes::id(crate::dyes::TERRACOTTA_FORM, color),
+        };
+    }
     // G14 : le decalage des strates suit le bruit `clay_bands_offset` (quatre blocs au plus) ; avant, un bruit lent.
     let k = if seed.mc() {
         y + (seed.noises().bands.value(x as f64, 0.0, z as f64) * 4.0).round() as i32
@@ -3344,8 +3359,34 @@ pub fn band(seed: Seed, x: i32, y: i32, z: i32) -> B {
     crate::dyes::id(crate::dyes::TERRACOTTA_FORM, color)
 }
 
-/// Les cheminees de fee du canyon erode (eroded_badlands) : la hauteur de la colonne de terre cuite qui se dresse ici.
-fn hoodoo(seed: Seed, x: i32, z: i32) -> i32 {
+/// L'epaisseur du sol d'une colonne (la profondeur des regles de surface de Minecraft, de 0 a 6 environ).
+fn surface_depth(seed: Seed, x: i32, z: i32) -> i32 {
+    seed.noises().surface_depth(x, z, (hash(x, 0, z, seed.n.wrapping_add(62)) % 1000) as f64 / 1000.0)
+}
+
+/// Le bruit de surface tombe-t-il dans l'une des trois bandes ou le canyon garde sa terre cuite nue (ou le plateau
+/// boise sa terre aretsuchi) : de −0,909 a −0,5454, de −0,1818 a 0,1818, de 0,5454 a 0,909 ?
+fn surface_patch(seed: Seed, x: i32, z: i32) -> bool {
+    let v = seed.noises().surface.value(x as f64, 0.0, z as f64);
+    (-0.909..=-0.5454).contains(&v) || (-0.1818..=0.1818).contains(&v) || (0.5454..=0.909).contains(&v)
+}
+
+/// Les cheminees de fee du canyon erode (eroded_badlands) : la hauteur de la colonne de terre cuite qui se dresse ici,
+/// au-dessus du sol `h`. G58 : en generation 4, celles de Minecraft (SurfaceSystem.erodedBadlandsExtension) : la
+/// plus petite de |surface × 8,25| et pilier × 15, si elle est positive, au carre fois 2,5, plafonnee par le toit
+/// (|toit × 1,5| × 50 arrondi au-dessus, plus 24), au-dessus de la cote 128 (MC 64) ; rien sous l'eau.
+fn hoodoo(seed: Seed, x: i32, z: i32, h: i32) -> i32 {
+    if seed.gen() >= 4 {
+        let n = seed.noises();
+        let (fx, fz) = (x as f64, z as f64);
+        let d1 = (n.badlands_surface.value(fx, 0.0, fz) * 8.25).abs().min(n.pillar.value(fx * 0.2, 0.0, fz * 0.2) * 15.0);
+        if d1 <= 0.0 || h < seed.sea() {
+            return 0;
+        }
+        let roof = (n.pillar_roof.value(fx * 0.75, 0.0, fz * 0.75) * 1.5).abs();
+        let top = 64 + (64.0 + (d1 * d1 * 2.5).min((roof * 50.0).ceil() + 24.0)).floor() as i32;
+        return (top - h).max(0);
+    }
     let a = noise2(x as f64 / 14.0, z as f64 / 14.0, seed.wrapping_add(75));
     let b = noise2(x as f64 / 5.0, z as f64 / 5.0, seed.wrapping_add(76));
     if a < 0.45 {
@@ -3399,6 +3440,8 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 own = Some(if pays == Pays::FrozenPeaks { (crate::kori::ASSHUKU, crate::kori::ASSHUKU) } else { (STONE, STONE) });
             }
             let mesa = seed.deep() && matches!(pays, Pays::Badlands | Pays::ErodedBadlands | Pays::WoodedBadlands);
+            // G58 : les regles de surface ne descendent que huit blocs sous la surface preliminaire.
+            let prelim = if mesa && seed.gen() >= 4 { crate::chikei::preliminary(&crate::chikei::shape_of(seed, &crate::chikei::climate(seed, x, z))) } else { 0 };
             let top = match biome {
                 _ if own.is_some() => own.unwrap().0,
                 Biome::Swamp if mud => DORO,
@@ -3527,7 +3570,15 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     }
                 }
                 // Le canyon : les strates sous son sol et dans ses reliefs, jusqu'un peu sous la mer.
-                if mesa && solid && !bedrock && (b == SUYAKI || ((b == STONE || b == SLATE) && y >= sea - 8)) {
+                // G58 : en generation 4, comme Minecraft : la roche d'une masse dont le dessus atteint la cote 127 (MC 63)
+                // moins l'epaisseur du sol se change en strates, jusqu'a huit blocs sous la surface preliminaire ; le
+                // dessus garde sa terre cuite nue dans les bandes du bruit de surface.
+                let (bands_from, plain_top) = if seed.gen() >= 4 {
+                    (y + depth >= sea - (fill - 1) && y >= prelim - 8, b == SUYAKI && depth == 0 && surface_patch(seed, x, z))
+                } else {
+                    (y >= sea - 8, false)
+                };
+                if mesa && solid && !bedrock && !plain_top && (b == SUYAKI || ((b == STONE || b == SLATE) && bands_from)) {
                     b = band(seed, x, y, z);
                 }
                 if !bedrock && solid {
@@ -3571,7 +3622,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             }
             // Les cheminees de fee du canyon erode, en strates.
             if seed.deep() && pays == Pays::ErodedBadlands && h > seed.sea() {
-                for y in h + 1..=(h + hoodoo(seed, x, z)).min(H as i32 - 2) {
+                for y in h + 1..=(h + hoodoo(seed, x, z, h)).min(H as i32 - 2) {
                     c.set(lx, y as usize, lz, band(seed, x, y, z));
                 }
             }
@@ -4571,7 +4622,7 @@ mod tests {
         assert!(count(Pays::Badlands, &|b| b == AKASUNA) + count(Pays::WoodedBadlands, &|b| b == AKASUNA || b == ARETSUCHI) > 0);
         // Les cheminees : de la terre cuite au-dessus du sol de la colonne.
         let (x, z) = find(Pays::ErodedBadlands);
-        let spires = (-64..64).flat_map(|i| (-64..64).map(move |j| (x + i, z + j))).filter(|&(x, z)| hoodoo(seed, x, z) > 4).count();
+        let spires = (-64..64).flat_map(|i| (-64..64).map(move |j| (x + i, z + j))).filter(|&(x, z)| hoodoo(seed, x, z, column(seed, x, z).0) > 4).count();
         assert!(spires > 0);
         // Au sec sur l'ile.
         let (mx, mz) = (0..1500).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 8, -r * 8), (a * 8, r * 8), (-r * 8, a * 8), (r * 8, a * 8)])).find(|&(x, z)| pays_at(seed, x, z) == Pays::MushroomFields && column(seed, x, z).0 > seed.sea() + 1).expect("une ile");
@@ -5076,6 +5127,31 @@ mod tests {
         let per = grass as f64 / oceans.len() as f64;
         assert!((12.0..48.0).contains(&per), "amamo par chunk : {per}");
         assert!(kelp > 0, "du kelp");
+    }
+
+    /// G58 : en generation 4, les 192 strates de Minecraft : surtout de la terre cuite nue et orange, des bandes de
+    /// chaque couleur, neuf a quinze couches blanches ; des cheminees dans le canyon erode.
+    #[test]
+    fn badlands_bands_follow_minecraft() {
+        let seed = Seed::new(20251, 4);
+        let clay = seed.noises().clay;
+        let count = |c: u8| clay.iter().filter(|&&k| k == c).count();
+        let whites = count(crate::dyes::WHITE);
+        assert!((9..=15).contains(&whites), "{whites} blanches");
+        assert!(count(crate::bruit::PLAIN) > 20 && count(crate::dyes::ORANGE) > 20);
+        for c in [crate::dyes::YELLOW, crate::dyes::BROWN, crate::dyes::RED, crate::dyes::LIGHT_GRAY] {
+            assert!(count(c) > 0, "couleur {c}");
+        }
+        let mut spires = 0;
+        for x in (-2000..2000).step_by(7) {
+            for z in (-2000..2000).step_by(7) {
+                let t = hoodoo(seed, x, z, 130);
+                // Au-dessus de la cote 128 + 24 au plus pour le toit le plus bas, jamais plus de 128 + 64 + 99 environ.
+                assert!(130 + t <= 128 + 180, "{t}");
+                spires += (t > 0) as usize;
+            }
+        }
+        assert!(spires > 0);
     }
 
     /// G57 : le point vise par l'apparition est sur la terre hors des vallees, le meme pour une meme graine.

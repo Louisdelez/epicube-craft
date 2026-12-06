@@ -325,6 +325,55 @@ impl Blended {
     }
 }
 
+/// La couleur de la terre cuite nue dans `Overworld::clay`.
+pub const PLAIN: u8 = 255;
+
+/// G58 : les strates du canyon (SurfaceSystem.generateBands) : de la terre cuite nue, une couche orange tous les un a
+/// cinq blocs, des bandes jaunes, brunes (deux de large au moins) et rouges, six a quinze de chaque ; puis neuf a
+/// quinze couches blanches, tous les quatre a dix-neuf blocs, bordees de gris clair une fois sur deux de chaque cote.
+fn clay_bands(rng: &mut Xoro) -> [u8; 192] {
+    use crate::dyes::{BROWN, LIGHT_GRAY, ORANGE, RED, WHITE, YELLOW};
+    let mut out = [PLAIN; 192];
+    let mut i = 0usize;
+    while i < 192 {
+        i += rng.next_below(5) as usize + 1;
+        if i < 192 {
+            out[i] = ORANGE;
+        }
+        i += 1;
+    }
+    let bands = |rng: &mut Xoro, out: &mut [u8; 192], width: usize, color: u8| {
+        let n = 6 + rng.next_below(10);
+        for _ in 0..n {
+            let k = width + rng.next_below(3) as usize;
+            let l = rng.next_below(192) as usize;
+            for j in 0..k {
+                if l + j >= 192 {
+                    break;
+                }
+                out[l + j] = color;
+            }
+        }
+    };
+    bands(rng, &mut out, 1, YELLOW);
+    bands(rng, &mut out, 2, BROWN);
+    bands(rng, &mut out, 1, RED);
+    let whites = 9 + rng.next_below(7);
+    let (mut j, mut k) = (0, 0usize);
+    while j < whites && k < 192 {
+        out[k] = WHITE;
+        if k > 1 && rng.next_u64() & 1 == 1 {
+            out[k - 1] = LIGHT_GRAY;
+        }
+        if k + 1 < 192 && rng.next_u64() & 1 == 1 {
+            out[k + 1] = LIGHT_GRAY;
+        }
+        j += 1;
+        k += rng.next_below(16) as usize + 4;
+    }
+    out
+}
+
 /// Les bruits de la surface d'une graine : le climat, le decalage, le dentele, le relief et la surface.
 pub struct Overworld {
     pub temperature: Normal,
@@ -339,6 +388,13 @@ pub struct Overworld {
     pub surface: Normal,
     /// Le decalage des strates du canyon (`clay_bands_offset`).
     pub bands: Normal,
+    /// G58 : les 192 strates du canyon (SurfaceSystem.generateBands) : la couleur de chacune, `PLAIN` pour la terre
+    /// cuite nue.
+    pub clay: [u8; 192],
+    /// G58 : les cheminees du canyon erode (`badlands_pillar`, `badlands_pillar_roof`, `badlands_surface`).
+    pub pillar: Normal,
+    pub pillar_roof: Normal,
+    pub badlands_surface: Normal,
     /// La limite de la neige en altitude (le bruit de temperature des biomes).
     pub frost: Improved,
     /// G15 : les bruits des grottes.
@@ -525,6 +581,10 @@ impl Overworld {
             terrain: Blended::overworld(&rng),
             surface: Normal::new(&rng, "surface", -6, &[1.0, 1.0, 1.0]),
             bands: Normal::new(&rng, "clay_bands_offset", -8, &[1.0]),
+            clay: clay_bands(&mut rng.named("clay_bands")),
+            pillar: Normal::new(&rng, "badlands_pillar", -2, &[1.0, 1.0, 1.0, 1.0]),
+            pillar_roof: Normal::new(&rng, "badlands_pillar_roof", -8, &[1.0]),
+            badlands_surface: Normal::new(&rng, "badlands_surface", -6, &[1.0, 1.0, 1.0]),
             frost: Improved::new(&mut rng.named("frost")),
             caves: Caves::new(&rng),
             hollow: Blended::new(&rng, "terrain_caves", 0.25, 0.375, 80.0, 60.0, 8.0),
