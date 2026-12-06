@@ -22,35 +22,35 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **458 identiques (91 %)**, **34 différents (7 %)**,
-**9 absents (2 %)** (après G13). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **470 identiques (94 %)**, **28 différents (6 %)**,
+**3 absents (1 %)** (bilan après G17, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
-| 1. Vie, faim, saturation, régénération | 21 | 20 | 1 | 0 | barre de faim qui tremble |
+| 1. Vie, faim, saturation, régénération | 21 | 20 | 1 | 0 | voir la ligne |
 | 2. Blessures de l'environnement | 9 | 8 | 1 | 0 | messages de mort sans l'arme |
 | 3. Mort et réapparition | 11 | 11 | 0 | 0 | — |
 | 4. Expérience | 15 | 14 | 1 | 0 | son de palier tous les 5 niveaux |
 | 5. Lit et sommeil | 9 | 9 | 0 | 0 | — |
 | 6. Combat (reste après la note 04) | 28 | 28 | 0 | 0 | — |
 | 7.1 Enchantements (les 43) | 43 | 43 | 0 | 0 | — |
-| 7.2 Table, livres, enclume, meule | 18 | 16 | 1 | 1 | air entre autel et étagères ; renommage à l'enclume |
+| 7.2 Table, livres, enclume, meule | 18 | 17 | 1 | 0 | air entre autel et étagères |
 | 8. Effets de statut (40 effets + socle) | 43 | 43 | 0 | 0 | — |
 | 9. Alambic et potions | 28 | 28 | 0 | 0 | — |
-| 10. Nourriture | 33 | 29 | 0 | 4 | mouton, œil d'araignée, ragoût suspect, carotte dorée |
-| 11. Inventaire | 20 | 18 | 1 | 1 | sac ; barres sauvegardées du créatif (G16) |
+| 10. Nourriture | 33 | 33 | 0 | 0 | — |
+| 11. Inventaire | 20 | 19 | 1 | 0 | voir la ligne |
 | 12. Fabrication et livre de recettes | 10 | 9 | 1 | 0 | nombre de recettes (contenu) |
 | 13. Fours et combustibles | 11 | 11 | 0 | 0 | — (G13) |
 | 14. Postes de travail | 8 | 8 | 0 | 0 | — |
-| 15. Cartes, boussoles, horloges | 9 | 6 | 2 | 1 | ezu exposé ; cartes d'exploration ; barre de repérage |
+| 15. Cartes, boussoles, horloges | 9 | 7 | 1 | 1 | barre de repérage |
 | 16. Progrès et statistiques | 6 | 6 | 0 | 0 | — (G13) |
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
-| 18. Difficultés | 6 | 4 | 2 | 0 | difficulté régionale ; araignées à effets |
-| 19. Règles de jeu (59) | 59 | 56 | 3 | 0 | 3 règles qui attendent leur lot : blocs de commande (G17), barre de repérage (G16) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 62 | 9 | 2 | `/attribut` (G17), `/repere` et genres de `/particule` (G16), structures de `/batir` et fonctions d'objet (G15), états de bloc (G17) |
-| 21. Villageois et commerce | 24 | 14 | 10 | 0 | écarts d'offres et de prix ; portée 8 au lieu de 7 |
-| 22. Raids et présages | 9 | 7 | 2 | 0 | yamauba qui ne soignent pas ; cloche non sonnée |
-| **Total** | **501** | **458** | **34** | **9** | |
+| 18. Difficultés | 6 | 5 | 1 | 0 | voir la ligne |
+| 19. Règles de jeu (59) | 59 | 58 | 1 | 0 | barre de repérage |
+| 20. Commandes (≈ 90, regroupées) | 73 | 62 | 9 | 2 | `/attribut`, `/repere` ; écarts de `/particule`, `/batir`, états de bloc |
+| 21. Villageois et commerce | 24 | 15 | 9 | 0 | écarts d'offres et de prix |
+| 22. Raids et présages | 9 | 8 | 1 | 0 | voir la ligne |
+| **Total** | **501** | **470** | **28** | **3** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -424,18 +424,18 @@ absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 | Bœuf cru 3 / 1,8 ; cuit 8 / 12,8 | viande | viande crue / cuite (`RAW_MEAT`, `COOKED_MEAT`) | `identique` | — |
 | Côtelette crue 3 / 1,8 ; cuite 8 / 12,8 | viande | même viande (sanglier) | `identique` | — |
 | Poulet cru 2 / 1,2 (Faim 30 s, 30 %) ; cuit 6 / 7,2 | volaille | grue crue 2 / 1,2 (Faim 30 s, 30 %, `food_effects`) / yakitori 6 / 7,2 | `identique` | — |
-| Mouton cru 2 / 1,2 ; cuit 6 / 9,6 | viande | rien | `absent` | venaison de cerf |
+| Mouton cru 2 / 1,2 ; cuit 6 / 9,6 | viande | mouton cru et grillé du tanuki (`RAW_MUTTON`, `COOKED_MUTTON`, G8) | `identique` | — |
 | Lapin cru 3 / 1,8 ; cuit 5 / 6 | viande | Usagi cru 3 / 1,8, grillé 5 / 6 (D9d) | `identique` | — |
 | Morue crue 2 / 0,4 ; cuite 5 / 6 | poisson | saba cru 2 / 0,4 ; saba grillé 5 / 6 (D9b) | `identique` | — |
 | Saumon cru 2 / 0,4 ; cuit 6 / 9,6 | poisson | sake cru / sake grillé (D9b) | `identique` | — |
 | Poisson tropical 1 / 0,2 | pêche | Nettaigyo `NETTAIGYO` 1 / 0,2 (D9c) | `identique` | — |
 | Poisson-globe 1 / 0,2 : Poison II 60 s, Faim III 15 s, Nausée 15 s | piège | fugu 1 / 0,2 : Poison II 60 s, Faim III 15 s, Nausée 15 s à coup sûr (`food_effects`) | `identique` | — |
 | Chair putréfiée 4 / 0,8 (Faim 30 s, 80 %) | dernier recours | chair putréfiée 4 / 0,8, Faim I 30 s à 80 % (`food_effects`) | `identique` | — |
-| Œil d'araignée 2 / 3,2 (Poison 5 s) | ingrédient | œil de tsuchigumo (`SPIDER_EYE`) : ingrédient du poison, ne se mange pas (absent de `meal`) | `absent` | œil de tsuchigumo comestible |
+| Œil d'araignée 2 / 3,2 (Poison 5 s) | ingrédient | œil de tsuchigumo (`SPIDER_EYE`) : se mange, 2 / 3,2 et Poison 5 s (G7) | `identique` | — |
 | Ragoût de champignons 6 / 7,2 (bol rendu) | soupe | soupe miso et kinoko-jiru 6 / 7,2, bol rendu (`leftover`) | `identique` | — |
 | Ragoût de lapin 10 / 12 | gros repas | nabe 10 / 12 | `identique` | — |
 | Soupe de betterave 6 / 7,2 | soupe | kabu-jiru 6 / 7,2, bol rendu (D6g) | `identique` | — |
-| Ragoût suspect (effet selon la fleur) | effet choisi | rien | `absent` | « Yakuzen » (soupe médicinale selon la fleur) |
+| Ragoût suspect (effet selon la fleur) | effet choisi | ayashii-jiru (`shared/src/ayashi.rs`, G7) : l'effet de sa fleur | `identique` | — |
 | Betterave 1 / 1,2 | légume | kabu 1 / 1,2 (D6g) | `identique` | — |
 | Pomme de terre 1 / 0,6 ; cuite 5 / 6 ; empoisonnée 2 / 1,2 (Poison 60 %) | légume | soja 1 / 0,6, edamame 5 / 6, soja noirci 2 / 1,2 (Poison I 5 s, 60 %, D6g) | `identique` | — |
 | Carotte dorée 6 / 14,4 | meilleure saturation | daikon doré (`GOLDEN_DAIKON`) : se mange 6 / 14,4 (G7), et sert à la vision nocturne | `identique` | daikon doré comestible 6 / 14,4 |
@@ -477,7 +477,7 @@ glisser, double-clic). Epicube : `Client.inv`/`armor`/`offhand`, `click`, `slot_
 | Jeter (Q, Ctrl+Q pour la pile) | jeter | touche `jeter` (Q physique, réglable, `client/src/controls.rs`), Ctrl pour la pile, `drop_selected` ; `ThrowSlot` dans les fenêtres (C6) | `identique` | — |
 | Ramassage automatique, délai de 2 s pour ce qu'on jette | récolter | `tick_drops` (`server/src/lib.rs`) : pris quand la boîte du joueur, élargie d'un bloc (½ en hauteur), touche l'objet ; l'objet jeté (`drop_selected`) attend 2 s, celui d'un bloc cassé ½ s (G3) | `identique` | — |
 | Fusion des objets au sol proches | moins d'entités | `tick_drops` (`server/src/lib.rs`) : tous les 2 ticks, deux piles pareilles à moins d'un demi-bloc de côté se réunissent, la petite dans la grande, âge le plus jeune et délai le plus long ; le feu (1 par tick) et la lave (4) consument un objet de 5 PV, sauf le tamahagane (G3) | `identique` | — |
-| Sac (bundle, 64 « poids ») | trier en voyage | rien | `absent` | « Furoshiki » (baluchon de tissu) |
+| Sac (bundle, 64 « poids ») | trier en voyage | kinchaku et ses 16 couleurs (`shared/src/kinchaku.rs`, 64 parts de poids, G7) | `identique` | — |
 | Coffre de l'Ender (27 cases personnelles partagées) | stockage portable | shinbitsu (`shared/src/shinbitsu.rs`) : 27 cases à chaque joueur, les mêmes dans tous les shinbitsu et tous les mondes, huit obsidiennes autour d'une perle | `identique` | « Shinbitsu » |
 | Inventaire créatif (onglets, recherche, barres sauvegardées) | créer | palette (`App::palette`, `client/src/hud.rs`) en dix onglets (G13, `shared/src/creatif.rs` : construction, blocs colorés, nature, blocs utiles, karakuri, outils, combat, cuisine et remèdes, ingrédients, recherche), classés d'après ce qu'est l'objet ; recherche par mots dans le nom, sans accents ; pas de barres sauvegardées | `différent` | barres sauvegardées (touches C / X, G16) |
 | Infobulles (nom, enchantements, armure) | lire | `draw_window` (`client/src/hud.rs`) : nom, enchantements, maki-e, motifs, armure et robustesse | `identique` | — |
@@ -611,8 +611,8 @@ n'agit pas (ou seulement en partie). La proposition est le nom français de la r
 | `allow_entering_nether_using_portals` (oui) | autoriser le Nether | `entree_dans_yomi` ferme les torii vers Yomi (`travel`, `server/src/lib.rs`) (C11) | `identique` | — |
 | `block_drops` (oui) | blocs lâchent leur objet | `butin_des_blocs` : casse (`server/src/lib.rs`), cultures (`croissance.rs`), jubako, kaimen, kagami (C11) | `identique` | — |
 | `block_explosion_drop_decay` (oui) | explosions détruisent une part du butin | `perte_explosion_blocs` selon le genre de l'explosion (`self.blast`, `server/src/mobs.rs`) (C4, C11) | `identique` | — |
-| `command_blocks_work` (oui) | blocs de commande | `blocs_de_commande_actifs` : réglable mais sans effet, pas de bloc de commande | `différent` | `blocs_commande` |
-| `command_block_output` (oui) | messages des blocs de commande | `sortie_blocs_de_commande` : réglable mais sans effet | `différent` | `sortie_blocs_commande` |
+| `command_blocks_work` (oui) | blocs de commande | `blocs_de_commande_actifs` arrête les meirei-ban et le meirei-guruma (`server/src/meirei.rs`, G17) | `identique` | — |
+| `command_block_output` (oui) | messages des blocs de commande | `sortie_blocs_de_commande` : les opérateurs voient « [@ : …] » (`meirei_feedback`, G17) | `identique` | — |
 | `drowning_damage` (oui) | noyade | `degats_de_noyade` dans la blessure du joueur (`server/src/blessure.rs`) (A3, C11) | `identique` | — |
 | `elytra_movement_check` (oui) | anti-triche en vol | `controle_du_vol_plane` : coupée, la garde (`server/src/garde.rs`) ne limite plus la vitesse en vol plané (G11) | `identique` | — |
 | `ender_pearls_vanish_on_death` (oui) | perles lancées disparaissent | `perles_perdues_a_la_mort` : les perles d'esprit lancées par un joueur disparaissent à sa mort (`neutrals_see_death`, `server/src/mobs/neutres.rs`, G11) | `identique` | — |

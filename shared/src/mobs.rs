@@ -311,7 +311,7 @@ pub fn raider_friend(kind: u8) -> bool {
 
 /// Ce qui n'est qu'un effet, pas une creature : ni frappe, ni visee, ni sauvee.
 pub fn spectral(kind: u8) -> bool {
-    kind == KIBA
+    kind == KIBA || crate::kazari::is(kind)
 }
 
 /// Le shachihoko et son aine (Guardian, ElderGuardian).
@@ -345,6 +345,14 @@ pub const TNT_CART: u8 = 202;
 pub const FURNACE_CART: u8 = 203;
 /// Fune a malle : la barque, un coffre de 27 cases a l'arriere, une seule place.
 pub const CHEST_BOAT: u8 = 204;
+/// G17 : le meirei-guruma, le daihachi qui porte un bloc de commande (MinecartCommandBlock).
+pub const GURUMA: u8 = 205;
+/// G17 : les entites techniques (voir `kazari`).
+pub const SHIRUSHI: u8 = crate::kazari::SHIRUSHI;
+pub const SAWARI: u8 = crate::kazari::SAWARI;
+pub const KAZARI_BAN: u8 = crate::kazari::KAZARI_BAN;
+pub const KAZARI_MONO: u8 = crate::kazari::KAZARI_MONO;
+pub const KAZARI_MOJI: u8 = crate::kazari::KAZARI_MOJI;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
@@ -572,7 +580,9 @@ pub fn sheet(kind: u8) -> Sheet {
         KUSARE_OMUGAI | SANGO_OMUGAI => sh(15.0, 6.6, 3.0, 0.0, 16.0, (0.4375, 0.95)),
         // L'allay : 20 PV, 0,35 x 0,6.
         KESARAN => sh(20.0, 1.6, 0.0, 0.0, 16.0, (0.175, 0.6)),
-        CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
+        CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
+        // Les entites techniques n'ont pas de corps (la boite du sawari est dans ses donnees).
+        SHIRUSHI..=KAZARI_MOJI => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.0, 0.0)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
         _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
@@ -674,6 +684,9 @@ pub fn label(kind: u8) -> String {
         mk::FUNAYUREI => "un funayūrei",
         mk::YOROI_KAKE => "un yoroi-kake",
         mk::ZABUTON => "un zabuton",
+        mk::SHIRUSHI => "un shirushi",
+        mk::SAWARI => "un sawari",
+        mk::KAZARI_BAN | mk::KAZARI_MONO | mk::KAZARI_MOJI => "un kazari",
         mk::ITTAN_MOMEN => "un ittan-momen",
         _ => "une créature",
     }
@@ -1112,7 +1125,7 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
 
 /// Un chariot : il roule sur les rails.
 pub fn is_cart(kind: u8) -> bool {
-    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART)
+    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA)
 }
 
 /// Une barque : elle flotte.
@@ -1154,6 +1167,7 @@ pub fn cargo_block(kind: u8) -> Option<crate::blocks::B> {
         HOPPER_CART => Some(HOPPER),
         TNT_CART => Some(EXPLOSIVE),
         FURNACE_CART => Some(FURNACE),
+        GURUMA => Some(crate::meirei::MEIREI),
         _ => None,
     }
 }
@@ -1187,6 +1201,7 @@ pub fn vehicle_item(kind: u8) -> Option<Id> {
         HOPPER_CART => items::HOPPER_CART,
         TNT_CART => items::TNT_CART,
         FURNACE_CART => items::FURNACE_CART,
+        GURUMA => crate::meirei::GURUMA,
         BOAT => items::FUNE,
         CHEST_BOAT => items::CHEST_FUNE,
         _ => return None,
@@ -1199,7 +1214,7 @@ pub fn vehicle_of_item(id: Id) -> Option<u8> {
     if let Some((_, chest)) = items::fune_of(id) {
         return Some(if chest { CHEST_BOAT } else { BOAT });
     }
-    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, BOAT, CHEST_BOAT].into_iter().find(|k| vehicle_item(*k) == Some(id))
+    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, GURUMA, BOAT, CHEST_BOAT].into_iter().find(|k| vehicle_item(*k) == Some(id))
 }
 
 /// Ou s'assied le passager numero `k` (sur `n`) d'un vehicule tourne vers `yaw`, par rapport au vehicule (ses

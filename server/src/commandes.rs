@@ -46,7 +46,8 @@ impl Server {
     }
 
     fn block_from(word: &str) -> Result<blocks::B, String> {
-        if cmd::plain(word) == "air" {
+        // L'air, et l'air des grottes et du vide qui en sont (G17).
+        if matches!(cmd::plain(word).trim_start_matches("minecraft:"), "air" | "cave_air" | "air_de_grotte" | "void_air" | "air_du_vide") {
             return Ok(AIR);
         }
         // Un objet qui se pose, ou un bloc par son nom (l'eau et la lave, qui ne sont pas des objets, comme dans

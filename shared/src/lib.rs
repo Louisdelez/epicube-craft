@@ -81,6 +81,8 @@ pub mod yomi;
 pub mod tamashii;
 pub mod tsuika;
 pub mod momen;
+pub mod meirei;
+pub mod kazari;
 pub mod aventure;
 pub mod selecteur;
 pub mod composants;

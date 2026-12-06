@@ -37,6 +37,9 @@ pub struct State {
     /// La source qu'impose `/executer` a la commande en cours.
     #[serde(skip)]
     pub src: Option<Source>,
+    /// G17 : la commande en cours vient d'un bloc de commande ou d'un meirei-guruma (elle passe sans triche).
+    #[serde(skip)]
+    pub trusted: bool,
     /// La valeur rendue par la derniere commande (pour `/executer stocker resultat`).
     #[serde(skip)]
     pub value: Option<i32>,
@@ -1056,6 +1059,11 @@ mod tests {
         assert!(run(&mut srv, "/executer unless entity @e[type=cerf]").is_err());
         assert!(run(&mut srv, "/executer if block 2 300 2 pierre").is_ok());
         assert!(run(&mut srv, "/executer unless block 2 300 2 pierre run tuer").is_err());
+        // G17 : l'air du vide hors du monde ; l'air des grottes, sous un toit.
+        assert!(run(&mut srv, "/executer if block 2 -80 2 void_air").is_ok());
+        assert!(run(&mut srv, "/executer if block 2 301 2 void_air").is_err());
+        assert!(run(&mut srv, "/executer if block 2 299 2 air_de_grotte").is_ok());
+        assert!(run(&mut srv, "/executer if block 2 320 2 cave_air").is_err());
         assert!(!srv.clients[&1].dead);
         // A la place de la creature : un bloc deux crans au-dessus d'elle.
         assert!(run(&mut srv, "/executer at @e[type=tanuki] run poser ~ ~2 ~ pierre").is_ok());

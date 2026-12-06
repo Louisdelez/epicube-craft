@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 126 (79 %).** **Différents : 24 (15 %).** **Absents : 10 (6 %).** (Après G10, le 6 décembre.)
+- **Identiques : 131 (82 %).** **Différents : 25 (16 %).** **Absents : 4 (2 %).** (Après G17, le 6 décembre.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 116 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -44,10 +44,10 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 10. Boss | 3 | 0 | 3 | 0 |
 | 11. PNJ et golems | 5 | 3 | 2 | 0 |
 | 12. Projectiles | 21 | 21 | 0 | 0 |
-| 13. Véhicules | 29 | 26 | 1 | 2 |
+| 13. Véhicules | 29 | 27 | 1 | 1 |
 | 14. Décorations-entités | 7 | 5 | 1 | 1 |
-| 15. Objets-entités et entités techniques | 13 | 7 | 1 | 5 |
-| **Total** | **160** | **126** | **24** | **10** |
+| 15. Objets-entités et entités techniques | 13 | 11 | 2 | 0 |
+| **Total** | **160** | **131** | **25** | **4** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -63,8 +63,8 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
    créature) ; reste Kuraoni, qui ne s'en prend qu'aux joueurs.
 8. ~~**Boss**~~ : fait en G9 (le Ryūjin au quart hors de la tête, la sazae-oni aux murs et aux plafonds).
 9. ~~**Gama** : la langue ne mange ni nuppeppō ni yōgan-nuppeppō, donc pas de lumière-grenouille.~~ Fait en G7.
-10. **Entités techniques** : marqueur, zone d'interaction, affichages de bloc, d'objet et de texte (utiles aux mods),
-    wagonnets à stèle et à bloc de commande.
+10. ~~**Entités techniques**~~ : faites en G17 (shirushi, sawari, kazari de bloc, d'objet et de texte, meirei-guruma) ;
+    reste le wagonnet à stèle, et le texte des kazari qui reste tourné vers soi.
 11. **Mannequin** et **coussin** (zabuton) de la 26.3, **illusionniste** et **géant** (commandes).
 12. **Tirs renvoyés** : une flèche ne renvoie pas la boule de feu de l'ōkubi.
 13. **Chariot** : ni poussé par les créatures ni par les autres chariots, ni freiné dans l'eau.
@@ -283,7 +283,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | `minecraft:hopper_minecart` | aspire les objets | Daihachi-entonnoir `mk::HOPPER_CART` (D3b) | `identique` | — |
 | `minecraft:tnt_minecart` | explose | Daihachi à poudre `mk::TNT_CART` (D3b) | `identique` | — |
 | `minecraft:spawner_minecart` | générateur roulant (commandes) | — | `absent` | Stèle maudite roulante (commande) |
-| `minecraft:command_block_minecart` | bloc de commande roulant | — | `absent` | Daihachi d'ema de commande (technique) |
+| `minecraft:command_block_minecart` | bloc de commande roulant | Meirei-guruma `mk::GURUMA` (`server/src/meirei.rs`, G17) | `identique` | une commande au plus tous les 4 ticks sur un rail activateur alimenté ; écran en créatif ; la commande se garde avec le monde |
 
 ## 14. Décorations-entités
 
@@ -309,11 +309,11 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | `minecraft:lightning_bolt` | 5 dégâts, feu, transformations, piège, paratonnerre | Foudre (`Server::lightning`, `server/src/meteo.rs`, C5, D4d) | `identique` | — |
 | `minecraft:area_effect_cloud` | nuage d'effet (fiole de brume, souffle) | Nuage (`server/src/remedes.rs`, `world.clouds`, C9) | `identique` | — |
 | `minecraft:ominous_item_spawner` | objet qui flotte puis tombe (épreuves maudites) | Ofuda maudits (`Server::tick_omen_drops`, `server/src/shiren.rs`, E7d) | `différent` | l'objet n'est pas montré pendant ses 60 à 120 ticks d'attente (aucun message au client) |
-| `minecraft:marker` | point invisible (commandes) | — | `absent` | technique |
-| `minecraft:interaction` | zone cliquable invisible | — | `absent` | technique (utile aux mods) |
-| `minecraft:block_display` | affichage d'un bloc | — | `absent` | technique |
-| `minecraft:item_display` | affichage d'un objet | — | `absent` | technique |
-| `minecraft:text_display` | texte flottant | — | `absent` | technique (utile aux mods) |
+| `minecraft:marker` | point invisible (commandes) | Shirushi `mk::SHIRUSHI` (`shared/src/kazari.rs`, `server/src/kazari.rs`, G17) | `identique` | jamais envoyé aux joueurs, ne bouge pas, garde ses `data` ; aussi `/invoquer marker` |
+| `minecraft:interaction` | zone cliquable invisible | Sawari `mk::SAWARI` (G17) | `identique` | boîte `width` × `height` visée par le joueur ; retient `attack` et `interaction` (joueur, tick), balance le bras si `response`, sans dégâts |
+| `minecraft:block_display` | affichage d'un bloc | Kazari de bloc `mk::KAZARI_BAN` (G17) | `identique` | `block_state`, `transformation` (translation, rotations gauche et droite, échelle ; ou matrice), `billboard` |
+| `minecraft:item_display` | affichage d'un objet | Kazari d'objet `mk::KAZARI_MONO` (G17) | `identique` | `item`, même transformation, centré sur l'entité |
+| `minecraft:text_display` | texte flottant | Kazari de texte `mk::KAZARI_MOJI` (G17) | `différent` | texte (composants lus en clair), `line_width`, retours, fond ; dessiné en étiquette toujours tournée vers soi et à taille fixe à l'écran (ni `fixed`, ni échelle, ni ombre) |
 | `minecraft:player` | le joueur | présent | hors compte | — |
 
 ---

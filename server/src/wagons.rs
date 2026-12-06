@@ -39,6 +39,8 @@ pub(crate) fn cargo_key(v: u32) -> [i32; 3] {
 pub(crate) struct CartEvents {
     /// Un rail d'eveil alimente fait descendre son passager.
     pub eject: bool,
+    /// G17 : le meirei-guruma sur un rail d'eveil alimente lance sa commande.
+    pub command: bool,
     /// La meche vient de s'allumer.
     pub primed: bool,
     /// Le daihachi a poudre saute, de cette puissance.
@@ -90,6 +92,7 @@ pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Ve
         let powered = bm & 8 != 0;
         match m.kind {
             mk::CART if powered => ev.eject = true,
+            mk::GURUMA if powered => ev.command = true,
             mk::HOPPER_CART => m.ride.off = powered,
             mk::TNT_CART if powered && m.ride.fuse.is_none() => {
                 m.ride.fuse = Some(FUSE);
@@ -164,6 +167,15 @@ impl Server {
             mk::CHEST_CART | mk::HOPPER_CART => self.open_cargo(id, v),
             mk::FURNACE_CART => self.feed_engine(id, v),
             mk::TNT_CART => {}
+            // G17 : le meirei-guruma ouvre son ecran au createur.
+            mk::GURUMA => {
+                if self.meirei_allowed(id) {
+                    let data = m.meirei.as_deref().cloned().unwrap_or_default().encode();
+                    if let Some(c) = self.clients.get(&id) {
+                        c.send(ServerMsg::EditMeirei { pos: None, cart: Some(v), data, mode: shared::meirei::IMPULSE, cond: false });
+                    }
+                }
+            }
             // La fune a malle : on y prend place s'il en reste une, sans etre accroupi ; sinon on ouvre sa malle.
             mk::CHEST_BOAT => {
                 if c.sneaking || !crate::bateau::room(m) {

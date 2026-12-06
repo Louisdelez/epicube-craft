@@ -26,6 +26,7 @@ mod hakkutsu;
 mod kanban;
 mod livre;
 mod hinagata;
+mod meirei;
 mod kumiki;
 mod kensa;
 mod kinchaku;
@@ -53,7 +54,7 @@ mod tsubu;
 mod ui;
 
 use gfx::{Gfx, Post, Uniforms, Vtx};
-use glam::{EulerRot, IVec3, Mat4, Quat, Vec3};
+use glam::{EulerRot, IVec3, Mat3, Mat4, Quat, Vec3};
 use menu::Action;
 use models::Model;
 use net::Net;
@@ -1505,6 +1506,8 @@ pub struct App {
     book: Option<livre::BookScreen>,
     /// L'ecran d'un hinagata ouvert.
     hinagata: Option<hinagata::Screen>,
+    /// G17 : l'ecran d'un bloc de commande ou d'un meirei-guruma.
+    meirei: Option<meirei::Screen>,
     /// L'ecran d'un kumiki ouvert.
     kumiki: Option<kumiki::Screen>,
     /// L'ecran d'un kensa ou d'un shiken ouvert.
@@ -1513,6 +1516,8 @@ pub struct App {
     book_titles: HashMap<u64, (String, String)>,
     /// G7 : les noms donnes aux creatures (la nafuda).
     mob_names: HashMap<u32, String>,
+    /// G17 : ce que montrent les kazari et la boite des sawari (voir `shared::kazari`).
+    kazari: HashMap<u32, shared::kazari::Data>,
     /// G7 : le champ du nom de l'enclume, et l'objet (genre, nom) pour lequel on l'a rempli.
     anvil_field: String,
     anvil_for: Option<(u16, u64)>,
@@ -1805,11 +1810,13 @@ impl App {
             sign_edit: None,
             book: None,
             hinagata: None,
+            meirei: None,
             kumiki: None,
             kensa: None,
             shiken: None,
             book_titles: HashMap::new(),
             mob_names: HashMap::new(),
+            kazari: HashMap::new(),
             anvil_field: String::new(),
             anvil_for: None,
             unbag_t: 0.0,
@@ -1866,7 +1873,7 @@ impl App {
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
     fn typing(&self) -> bool {
-        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some()
+        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.meirei.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some()
     }
 
     /// Ce que demande l'ecran du livre : le fermer, envoyer les pages ou la signature.
@@ -1894,6 +1901,21 @@ impl App {
             hinagata::Outcome::Send(action) => {
                 if let Some(sc) = self.hinagata.take() {
                     self.net.send(ClientMsg::Hinagata { pos: self.abs_cell(sc.pos), mode: sc.mode, data: sc.collect().encode(), action });
+                }
+            }
+        }
+    }
+
+    /// G17 : ce que demande l'ecran d'un bloc de commande : le fermer, ou envoyer ses champs.
+    fn meirei_outcome(&mut self, out: meirei::Outcome) {
+        match out {
+            meirei::Outcome::Stay => {}
+            meirei::Outcome::Close => self.meirei = None,
+            meirei::Outcome::Send => {
+                if let Some(sc) = self.meirei.take() {
+                    let pos = sc.pos.map(|p| self.abs_cell(p));
+                    let d = sc.data;
+                    self.net.send(ClientMsg::Meirei { pos, cart: sc.cart, mode: sc.mode, cond: sc.cond, auto: d.auto, track: d.track, command: d.command });
                 }
             }
         }
@@ -2151,6 +2173,14 @@ impl App {
                         self.chat.open = false;
                     }
                 }
+                ServerMsg::EditMeirei { pos, cart, data, mode, cond } => {
+                    // G17 : le serveur nous ouvre l'ecran d'un bloc de commande ou d'un meirei-guruma.
+                    if self.window == WindowKind::None && !self.dead() {
+                        let pos = pos.map(|p| self.loc_cell(p));
+                        self.meirei = Some(meirei::Screen::open(pos, cart, shared::meirei::Data::decode(&data), mode, cond));
+                        self.chat.open = false;
+                    }
+                }
                 ServerMsg::EditHinagata { pos } => {
                     // Le serveur nous ouvre l'ecran d'un hinagata : ses champs sont l'ecrit de sa case.
                     let p = self.loc_cell(pos);
@@ -2218,6 +2248,9 @@ impl App {
                 }
                 ServerMsg::ItemName { key, name } => kinchaku::set_name(key, name),
                 ServerMsg::Bag { key, items } => kinchaku::set_bag(key, items),
+                ServerMsg::Kazari { id, data } => {
+                    self.kazari.insert(id, shared::kazari::Data::decode(&data));
+                }
                 ServerMsg::MobName { id, name } => match name {
                     Some(n) => {
                         self.mob_names.insert(id, n);
@@ -2634,6 +2667,7 @@ impl App {
                 ServerMsg::MobRemove { id } => {
                     self.leashes.remove(&id);
                     self.mob_names.remove(&id);
+                    self.kazari.remove(&id);
                     self.beams.remove(&id);
                     // Disparue juste apres un coup : c'etait son dernier cri.
                     if let Some(m) = self.mobs.remove(&id).filter(|m| m.hurt > 0.0) {
@@ -3448,7 +3482,7 @@ impl App {
             audio::voice_place(*id, Some(r.shown + Vec3::Y * 1.6));
         }
         // Creatures : chacune pousse son cri de temps en temps.
-        for (id, m) in self.mobs.iter_mut() {
+        for (id, m) in self.mobs.iter_mut().filter(|(_, m)| !shared::kazari::is(m.kind)) {
             m.voice -= dt;
             if m.voice <= 0.0 {
                 m.voice = 7.0 + ((*id as f32 * 7.31 + self.clock * 3.7).sin().abs()) * 16.0;
@@ -3794,6 +3828,12 @@ impl App {
             }
             return false;
         }
+        // G17 : l'ecran d'un bloc de commande.
+        if let Some(sc) = self.meirei.as_mut() {
+            let out = sc.keys(inp);
+            self.meirei_outcome(out);
+            return false;
+        }
         // L'ecran d'un hinagata : le clavier va a ses champs.
         if let Some(sc) = self.hinagata.as_mut() {
             let out = sc.keys(inp);
@@ -4120,7 +4160,13 @@ impl App {
             .iter()
             .filter(|(_, m)| !(m.kind == mk::MEJIRO && m.state.max(0.0) as i16 & mk::mejiro::PERCHED != 0))
             .filter_map(|(id, m)| {
-                let (hw, h) = mk::size(m.kind);
+                // G17 : des entites techniques, seul le sawari se vise, a la taille de sa boite.
+                let (hw, h) = if shared::kazari::is(m.kind) {
+                    let (a, b) = self.kazari.get(id).and_then(|d| d.hitbox(m.kind))?;
+                    (a as f64, b as f64)
+                } else {
+                    mk::size(m.kind)
+                };
                 let (hw, h) = (hw as f32, h as f32);
                 let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 } * if mk::nuppe_kind(m.kind) { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 };
                 let (min, max) = (m.shown - Vec3::new(hw, 0.0, hw) * k, m.shown + Vec3::new(hw, h, hw) * k);
@@ -5286,6 +5332,10 @@ impl App {
                     let out = sc.click(inp.mouse, w, h, s);
                     self.hinagata_outcome(out);
                 }
+                if let Some(sc) = self.meirei.as_mut() {
+                    let out = sc.click(inp.mouse, w, h, s);
+                    self.meirei_outcome(out);
+                }
                 if let Some(sc) = self.kumiki.as_mut() {
                     let out = sc.click(inp.mouse, w, h, s);
                     self.kumiki_outcome(out);
@@ -6180,9 +6230,42 @@ impl App {
                 None => push_box(&mut ents, d.pos, yaw_basis(d.age * 1.5), Vec3::Y * bob, Vec3::splat(0.14), [255; 4], Tex::Tile(items::icon(d.item)), l),
             }
         }
+        // G17 : les kazari, un bloc ou un objet poses dans le monde (le texte est une etiquette, plus bas).
+        for (id, m) in self.mobs.iter().filter(|(_, m)| matches!(m.kind, mk::KAZARI_BAN | mk::KAZARI_MONO)) {
+            let Some(d) = self.kazari.get(id) else { continue };
+            if m.shown.distance_squared(eye) > 96.0 * 96.0 {
+                continue;
+            }
+            // Translation x gauche x echelle x droite (Transformation), dans le repere de l'entite ou tourne vers soi.
+            let to_eye = eye - m.shown;
+            let turn = if d.billboard == shared::kazari::FIXED { yaw_basis(m.yaw) } else { yaw_basis(to_eye.x.atan2(to_eye.z)) };
+            let q = |r: [f32; 4]| Mat3::from_quat(Quat::from_xyzw(r[0], r[1], r[2], r[3]).normalize());
+            let mat = Mat3::from_cols(turn[0], turn[1], turn[2]) * q(d.left_rotation) * Mat3::from_diagonal(Vec3::from(d.scale)) * q(d.right_rotation);
+            let basis = [mat.x_axis, mat.y_axis, mat.z_axis];
+            let origin = m.shown + Mat3::from_cols(turn[0], turn[1], turn[2]) * Vec3::from(d.translation);
+            let l = self.light_at(origin + mat * Vec3::splat(0.5));
+            if m.kind == mk::KAZARI_BAN && d.block != blocks::AIR {
+                let faces: [[f32; 4]; 6] = std::array::from_fn(|f| {
+                    let (u, v) = atlas::tile_uv(blocks::tile(d.block, d.meta, f));
+                    [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
+                });
+                // Le bloc va de l'entite (son coin) a un bloc plus loin, comme le dessine Minecraft.
+                push_box(&mut ents, origin, basis, Vec3::splat(0.5), Vec3::splat(0.5), [255; 4], Tex::Faces(&faces), l);
+            } else if m.kind == mk::KAZARI_MONO && d.item != 0 {
+                // L'objet, centre sur l'entite, large d'un bloc a l'echelle 1.
+                match shapes.get(&d.item) {
+                    Some(parts) => push_item(&mut ents, parts, origin, basis, 1.0, l),
+                    None => push_box(&mut ents, origin, basis, Vec3::ZERO, Vec3::new(0.5, 0.5, 0.02), [255; 4], Tex::Tile(items::icon(d.item)), l),
+                }
+            }
+        }
         let inside = self.possess.and_then(|id| self.mobs.get(&id)).map(|m| m as *const MobView);
         for m in self.mobs.values() {
             if m.shown.distance_squared(eye) > 96.0 * 96.0 {
+                continue;
+            }
+            // G17 : les entites techniques n'ont pas de modele (les kazari sont dessines plus haut).
+            if shared::kazari::is(m.kind) {
                 continue;
             }
             // Le spectateur ne voit pas la creature dans laquelle il est (G11).
@@ -7331,6 +7414,23 @@ impl App {
                 }
             }
         }
+        // G17 : le texte des kazari, ligne par ligne au-dessus de leur pied, toujours tourne vers soi.
+        for (id, m) in self.mobs.iter().filter(|(_, m)| m.kind == mk::KAZARI_MOJI) {
+            let Some(d) = self.kazari.get(id).filter(|d| !d.text.is_empty()) else { continue };
+            if m.shown.distance_squared(self.pos) > 64.0 * 64.0 {
+                continue;
+            }
+            let clip = vp * (m.shown + Vec3::from(d.translation)).extend(1.0);
+            if clip.w > 0.1 {
+                let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
+                let step = 10.0 * (h / 360.0).max(1.0).floor();
+                let lines = d.lines(|t| Ui::text_width(t, 1.0));
+                let n = lines.len();
+                for (k, line) in lines.into_iter().enumerate() {
+                    self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h - (n - k) as f32 * step, line, u8::MAX));
+                }
+            }
+        }
         // G7 : la creature nommee que l'on vise montre son nom au-dessus d'elle (shouldShowName).
         if let Some((m, name)) = self.aimed_mob.and_then(|id| Some((self.mobs.get(&id)?, self.mob_names.get(&id)?))) {
             let tall = mk::size(m.kind).1 as f32 * if m.baby { mk::baby_k(m.kind) } else { 1.0 };
@@ -7356,7 +7456,7 @@ impl App {
             }
             if m.ready && self.joined {
                 let screen = m.screen_open();
-                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && self.kumiki.is_none() && self.kensa.is_none() && self.shiken.is_none() && (grabbed || screen) {
+                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && self.meirei.is_none() && self.kumiki.is_none() && self.kensa.is_none() && self.shiken.is_none() && (grabbed || screen) {
                     for k in inp.pressed.iter().filter(|k| **k != KeyCode::Escape) {
                         m.key(&format!("{k:?}"));
                     }

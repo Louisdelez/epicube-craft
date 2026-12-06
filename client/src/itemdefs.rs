@@ -78,7 +78,8 @@ pub fn pose(id: Id) -> Pose {
         _ if hoko(id).is_some() => Pose::Tool,
         FISHING_ROD | DAIKON_STICK | REISHI_STICK => Pose::Roll(-24.0),
         BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE | BAJO_COPPER => Pose::Flat,
-        STICK | FEATHER | BONE => Pose::Roll(-38.0),
+        STICK | FEATHER | BONE | shared::meirei::SHIRABE_BO => Pose::Roll(-38.0),
+        shared::meirei::GURUMA => Pose::Flat,
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
         _ if shared::chikuonki::disc(id).is_some() || id == shared::chikuonki::KAKERA => Pose::Flat,
@@ -1012,6 +1013,20 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 1.2, 0.0], [0.9, 0.6, 0.9], RED);
         }
         CART => daihachi(k),
+        shared::meirei::GURUMA => {
+            // G17 : le meirei-guruma, le daihachi et son meirei-ban laque orange, sceau dore et fleche noire.
+            daihachi(k);
+            k.b([-3.0, 11.8, 0.0], [6.2, 5.8, 5.6], mp(0xD8742C, Pat::Metal));
+            k.b([-3.0, 11.8, 2.85], [3.4, 3.4, 0.3], GOLD);
+            k.b([-3.0, 11.8, 3.0], [1.6, 1.6, 0.2], INK);
+        }
+        shared::meirei::SHIRABE_BO => {
+            // G17 : le shirabe-bo, une baguette laquee sombre, sa pointe de jade et son cordon vermillon.
+            k.seg([0.0, 0.0], [0.0, 14.0], 1.4, 1.2, DARKWOOD);
+            k.b([0.0, 14.8, 0.0], [2.2, 2.2, 2.2], mp(0x5CC8A0, Pat::Metal));
+            k.b([0.0, 13.4, 0.0], [1.7, 0.6, 1.7], GOLD);
+            k.b([0.0, 3.6, 0.0], [1.7, 1.2, 1.7], RED);
+        }
         CHEST_CART => {
             // Le daihachi et sa malle laquee a ferrure doree.
             daihachi(k);

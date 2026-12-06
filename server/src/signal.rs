@@ -607,6 +607,8 @@ impl Server {
                 SHODANA => self.world.art(q).min(6) as u8,
                 // Kendai : la page ouverte de son livre.
                 KENDAI => self.kendai_signal(q),
+                // G17 : un bloc de commande, ses reussites.
+                x if shared::meirei::is(x) => self.meirei_data(q).signal(),
                 // Chikuonki : la force de sa rekōdo.
                 shared::chikuonki::CHIKUONKI => shared::chikuonki::comparator(self.chikuonki_disc(q).map(|s| s.id)),
                 // Jarre haniwa : sa pile.
@@ -803,6 +805,7 @@ impl Server {
         let mut drums: Vec<([i32; 3], u8)> = Vec::new();
         let mut bells: Vec<[i32; 3]> = Vec::new();
         let mut models: Vec<[i32; 3]> = Vec::new();
+        let mut commands: Vec<([i32; 3], bool)> = Vec::new();
         let mut judged: Vec<[i32; 3]> = Vec::new();
         let mut bulbs: Vec<([i32; 3], u8)> = Vec::new();
         let mut shelves: Vec<([i32; 3], bool)> = Vec::new();
@@ -913,6 +916,14 @@ impl Server {
                             if on {
                                 judged.push(p);
                             }
+                        }
+                    }
+                    x if shared::meirei::is(x) => {
+                        // G17 : le bloc de commande retient le ki (bit 4) ; quand il arrive, il agit au tick suivant.
+                        let on = sg::powered(&get, p) > 0;
+                        if on != (m & shared::meirei::POWERED != 0) {
+                            sets.push((p, b, m ^ shared::meirei::POWERED));
+                            commands.push((p, on));
                         }
                     }
                     shared::hinagata::HINAGATA => {
@@ -1042,6 +1053,9 @@ impl Server {
         }
         for p in models {
             self.hinagata_trigger(p);
+        }
+        for (p, on) in commands {
+            self.meirei_powered(p, on);
         }
         for p in judged {
             self.kensa_trigger(p);

@@ -303,6 +303,10 @@ pub struct Mob {
     /// La rekōdo qu'elle laissera, selon le coup qui l'a tuee : 1, celles d'un chōchin tue par la fleche d'un
     /// samourai squelette ; 2, « Namida », l'okubi tue par sa boule renvoyee (voir `chikuonki`).
     pub(crate) record: u8,
+    /// G17 : la commande du meirei-guruma, sa reponse, ses reussites.
+    pub(crate) meirei: Option<Box<shared::meirei::Data>>,
+    /// G17 : ce que montre une entite technique (voir `kazari`).
+    pub(crate) kazari: Option<Box<shared::kazari::Data>>,
 }
 
 impl Mob {
@@ -420,6 +424,8 @@ enum Act {
     PuffMob(u32, f64, i32, u32),
     /// Le vehicule fait descendre ses passagers.
     Eject(u32),
+    /// G17 : le meirei-guruma lance sa commande.
+    Guruma(u32),
     /// Les passagers de la barque encaissent une chute : (barque, degats).
     RiderFall(u32, f64),
     /// Le vehicule disparu lache son contenu, la ou il etait.
@@ -800,7 +806,8 @@ impl Server {
                 let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
                 let beam = shachihoko::shown_beam(m);
                 let name = m.name.clone().map(|n| ServerMsg::MobName { id: m.id, name: Some(n) });
-                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name)
+                let kazari = Self::kazari_msg(m);
+                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name).chain(kazari)
             })
             .collect()
     }
@@ -998,6 +1005,8 @@ impl Server {
             yoroi_event: None,
             beheaded: false,
             record: 0,
+            meirei: None,
+            kazari: None,
             name: None,
         };
         let mut m = m;
@@ -1106,6 +1115,14 @@ impl Server {
         if s.kind == mk::PANDA {
             m.pet.variant = s.variant & 63;
             m.hand = s.gear.first().copied().flatten();
+        }
+        // G17 : la commande du meirei-guruma.
+        if s.kind == mk::GURUMA {
+            m.meirei = Some(Box::new(shared::meirei::Data::decode(s.owner.as_deref().unwrap_or(""))));
+        }
+        // G17 : ce que montre une entite technique.
+        if shared::kazari::is(s.kind) {
+            m.kazari = s.owner.as_deref().map(|o| Box::new(shared::kazari::Data::decode(o)));
         }
         // La robe d'un kitsune, ce qu'il tient en gueule, et ceux en qui il a confiance.
         if s.kind == mk::KITSUNE {
@@ -1361,7 +1378,7 @@ impl Server {
     /// Une creature qui se garde avec le monde (voir `mob_saves`).
     fn kept_on_save(m: &Mob) -> bool {
         let reborn = |k: u8| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI);
-        !mk::spectral(m.kind) && !reborn(m.kind) && m.raid.is_none() && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
+        (!mk::spectral(m.kind) || shared::kazari::is(m.kind)) && !reborn(m.kind) && m.raid.is_none() && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
     }
 
     /// G12 : les etiquettes et l'equipe des creatures gardees, par leur rang dans `mob_saves`.
@@ -1427,6 +1444,10 @@ impl Server {
                     (!m.kitsune.trusted.is_empty()).then(|| m.kitsune.trusted.join("\n"))
                 } else if m.kind == mk::KESARAN {
                     m.kesaran.liked.clone()
+                } else if m.kind == mk::GURUMA {
+                    m.meirei.as_ref().map(|d| d.encode())
+                } else if shared::kazari::is(m.kind) {
+                    m.kazari.as_ref().map(|d| d.encode())
                 } else {
                     m.pet.owner.clone()
                 },
@@ -1641,6 +1662,14 @@ impl Server {
             if m.kind == mk::TSUKIMONO && !m.folk.typed() {
                 m.folk.set_vtype(shared::trade::villager_type(self.pays_here(m.pos)));
             }
+            // G17 : les entites techniques ne vivent pas ; seul /tuer les defait (voir `kazari`).
+            if shared::kazari::is(m.kind) {
+                if m.hp <= 0.0 {
+                    m.dead = true;
+                }
+                m.vel = Vec3::ZERO;
+                continue;
+            }
             // Hors des chunks charges, tout est fige, sauf le Wyrm qui vole au-dessus du vide.
             if m.kind != mk::WYRM && !self.world.chunks.contains_key(&(c[0] >> 4, c[2] >> 4)) {
                 continue;
@@ -1682,6 +1711,9 @@ impl Server {
                 let ev = crate::wagons::cart_tick(&self.world, m, push.filter(|p| p.length_squared() > 0.01), ridden, self.game.get(shared::gamerules::MAX_MINECART_SPEED) as f64, &mut self.rng);
                 if ev.eject {
                     acts.push(Act::Eject(m.id));
+                }
+                if ev.command {
+                    acts.push(Act::Guruma(m.id));
                 }
                 if ev.primed {
                     acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FUSE, pitch: 0 }));
@@ -3010,6 +3042,7 @@ impl Server {
                 }
                 Act::Send(msg) => self.broadcast(msg, None),
                 Act::Eject(v) => self.unseat_all(v),
+                Act::Guruma(v) => self.guruma_fire(v),
                 Act::Spill(v, at) => self.spill_cargo(v, at),
                 Act::Lead(v, pace, face) => {
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == v) {
@@ -4036,6 +4069,9 @@ impl Server {
             if dist > 1.0 {
                 continue;
             }
+            if shared::kazari::is(kind) {
+                continue;
+            }
             // Un cristal souffle disparait sans eclater a son tour (voir `ryujin`).
             if kind == mk::REISEKI {
                 if self.mobs[i].hp > 0.0 {
@@ -4167,6 +4203,10 @@ impl Server {
 
     /// Coup porte par un joueur a une creature. `sprint` : porte en courant.
     pub(crate) fn attack_with(&mut self, id: u32, mob_id: u32, sprint: bool) {
+        // G17 : le sawari retient le coup, sans en souffrir ; les autres entites techniques ne se frappent pas.
+        if self.kazari_touch(id, mob_id, true) {
+            return;
+        }
         let now = Instant::now();
         let Some(c) = self.clients.get_mut(&id) else { return };
         // Temps ecoule depuis le coup precedent : il fixe la force de celui-ci.
@@ -4350,6 +4390,9 @@ impl Server {
 
     /// Clic droit sur une creature : nourrir un animal adulte le met en mode reproduction.
     pub(crate) fn interact(&mut self, id: u32, mob_id: u32) {
+        if self.kazari_touch(id, mob_id, false) {
+            return;
+        }
         // La tsuna passe avant tout le reste (Mob.interact appelle Entity.interact d'abord).
         if self.leash_interact(id, mob_id) {
             return;

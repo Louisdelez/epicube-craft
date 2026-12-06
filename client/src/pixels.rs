@@ -896,6 +896,7 @@ fn woods(img: &mut Img) {
     g7_tiles(img);
     g8_tiles(img);
     g10_tiles(img);
+    g17_tiles(img);
 }
 
 /// Les tuiles de G10 : le hoshi-momen a ses quatre degres, du rouleau gris et fripe, seche comme un vieux chiffon, au
@@ -981,6 +982,104 @@ const FUROSHIKI: Map = [
     ".kxxxxxxxxxxddk.",
     "..kxxxxxxxxddk..",
     "...kkkkkkkkkk...",
+    "................",
+];
+
+/// Les tuiles de G17 : les meirei-ban, des coffrets laqués cerclés de fer — orange pour l'impulsion, violet pour la
+/// répétition, vert pour la chaîne — dont le devant porte un sceau (le hanko de l'ordre), le dos une grille d'aération,
+/// les flancs une flèche qui va du dos au devant (doublée d'un chevron quand le bloc est conditionnel) ; l'icône du
+/// shirabe-bō (une baguette de bois au bout de jade) et celle du meirei-guruma.
+fn g17_tiles(img: &mut Img) {
+    const LACQUER: [[u32; 3]; 3] = [[0x8A4A1C, 0xC8742C, 0xE89A4C], [0x3E2A5E, 0x6A4A96, 0x9274C0], [0x2A5236, 0x4C8A58, 0x76B282]];
+    for (k, c) in LACQUER.iter().enumerate() {
+        let frame = |x: f32, y: f32| x < 2.0 || y < 2.0 || x >= 30.0 || y >= 30.0;
+        let rivet = |x: f32, y: f32| (x as i32 % 30 == 3 || x as i32 == 28) && (y as i32 % 30 == 3 || y as i32 == 28);
+        let grain = |x: f32, y: f32| c[if hash(x as i32, y as i32 / 3, 0, 4701 + k as u32) % 7 == 0 { 0 } else { 1 }];
+        let front = drawn(true, move |x, y| {
+            if frame(x, y) {
+                return 0xFF00_0000 | 0x4A4650;
+            }
+            if rivet(x, y) {
+                return 0xFF00_0000 | 0xB8B4C0;
+            }
+            // Le sceau : un carre clair, son trait rouge en forme d'ordre.
+            let (u, v) = (x - 15.5, y - 15.5);
+            if u.abs() < 9.0 && v.abs() < 9.0 {
+                let edge = u.abs() > 7.0 || v.abs() > 7.0;
+                let glyph = (u.abs() < 1.0 && v.abs() < 5.0) || (v.abs() < 1.0 && u.abs() < 5.0) || ((u - v).abs() < 1.0 && u.abs() < 4.0);
+                return 0xFF00_0000 | if edge || glyph { 0xC0302A } else { 0xF2E6CC };
+            }
+            0xFF00_0000 | grain(x, y)
+        });
+        front.blit(img, t::g17(k as u16 * 4), 255);
+        let back = drawn(true, move |x, y| {
+            if frame(x, y) {
+                return 0xFF00_0000 | 0x4A4650;
+            }
+            // La grille d'aeration du dos.
+            if (6.0..26.0).contains(&x) && (6.0..26.0).contains(&y) && (y as i32 % 4 < 2) {
+                return 0xFF00_0000 | 0x2A2630;
+            }
+            0xFF00_0000 | grain(x, y)
+        });
+        back.blit(img, t::g17(k as u16 * 4 + 1), 255);
+        for cond in 0..2u16 {
+            let side = drawn(true, move |x, y| {
+                if frame(x, y) {
+                    return 0xFF00_0000 | 0x4A4650;
+                }
+                // La fleche du dos (en bas) vers le devant (en haut), et le chevron du conditionnel.
+                let (u, v) = (x - 15.5, y - 15.5);
+                let shaft = u.abs() < 1.5 && (-6.0..10.0).contains(&v);
+                let head = v < -4.0 && v > -12.0 && (u.abs() - (v + 12.0)).abs() < 1.5;
+                let chevron = cond == 1 && v > 2.0 && v < 10.0 && (u.abs() - (v - 2.0)).abs() < 1.5 && u.abs() > 2.0;
+                if shaft || head || chevron {
+                    return 0xFF00_0000 | c[2];
+                }
+                0xFF00_0000 | grain(x, y)
+            });
+            side.blit(img, t::g17(k as u16 * 4 + 2 + cond), 255);
+        }
+    }
+    Canvas::item(&SHIRABE_BO, &item_pal(0x9A6A3A, 0xC08A52, 0x6A4424, 0x5CC8A0)).blit(img, t::g17(12), 255);
+    Canvas::item(&GURUMA, &item_pal(0x8A5A30, 0xB07A44, 0x5A3A1E, 0xC8742C)).blit(img, t::g17(13), 255);
+}
+
+const SHIRABE_BO: Map = [
+    "................",
+    "............kk..",
+    "...........kcck.",
+    "..........kcXck.",
+    "..........kccck.",
+    ".........kxkkk..",
+    "........kxdk....",
+    ".......kxdk.....",
+    "......kxdk......",
+    ".....kxdk.......",
+    "....kxdk........",
+    "...kxdk.........",
+    "..kxdk..........",
+    "..kdk...........",
+    "...k............",
+    "................",
+];
+
+const GURUMA: Map = [
+    "................",
+    "................",
+    ".....kkkkkk.....",
+    ".....kcccck.....",
+    ".....kcwwck.....",
+    ".....kcccck.....",
+    "..kkkkkkkkkkkk..",
+    "..kXxxxxxxxxxk..",
+    "..kxxxxxxxxxdk..",
+    "..kxxxxxxxxxdk..",
+    "..kddddddddddk..",
+    "...kkkkkkkkkk...",
+    "...kik....kik...",
+    "....k......k....",
+    "................",
     "................",
 ];
 

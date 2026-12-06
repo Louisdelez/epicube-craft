@@ -20,7 +20,7 @@ impl Server {
 
     /// Ce joueur peut-il lancer cette commande de triche ?
     pub(crate) fn may_run(&self, id: u32, name: &str) -> bool {
-        self.rules.cheats || self.is_op(id) || (ADMIN.contains(&name) && self.is_host(id))
+        self.rules.cheats || self.ordres.trusted || self.is_op(id) || (ADMIN.contains(&name) && self.is_host(id))
     }
 
     /// A l'entree : banni, adresse bannie, ou absent de la liste blanche ?

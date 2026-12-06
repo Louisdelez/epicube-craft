@@ -20,40 +20,40 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1441** | 79 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **278** | 15 % | 160 |
-| **absent** | **96** | 5 % | 1563 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1634** | 90 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **178** | 10 % | 160 |
+| **absent** | **3** | 0 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
-| — identiques | 95 | | |
-| — absents | 10 | | |
-| absents qui comptent en survie (hors techniques) | **86** | | 1467 |
+| — identiques | 102 | | |
+| — absents | 3 | | |
+| absents qui comptent en survie (hors techniques) | **0** | | 1467 |
 
 | Catégorie | éléments | identique | différent | absent |
 |---|---:|---:|---:|---:|
-| 1. Terrains et roches naturelles | 169 | 146 | 20 | 3 |
-| 2. Minerais et blocs de matière | 30 | 29 | 1 | 0 |
+| 1. Terrains et roches naturelles | 169 | 169 | 0 | 0 |
+| 2. Minerais et blocs de matière | 30 | 30 | 0 | 0 |
 | 3. Cuivre | 120 | 120 | 0 | 0 |
-| 4. Végétation, arbres et cultures | 168 | 95 | 73 | 0 |
+| 4. Végétation, arbres et cultures | 168 | 143 | 25 | 0 |
 | 5. Eau, lave et océan | 67 | 66 | 1 | 0 |
 | 6. Maçonnerie | 68 | 67 | 0 | 1 |
-| 7. Couleurs | 357 | 211 | 81 | 65 |
-| 8. Yomi (équivalent du Nether) | 20 | 18 | 2 | 0 |
-| 9. Zénith (équivalent de l'End) | 7 | 2 | 5 | 0 |
-| 10. Signal (redstone) | 31 | 27 | 3 | 1 |
+| 7. Couleurs | 357 | 276 | 81 | 0 |
+| 8. Yomi (équivalent du Nether) | 20 | 20 | 0 | 0 |
+| 9. Zénith (équivalent de l'End) | 7 | 3 | 4 | 0 |
+| 10. Signal (redstone) | 31 | 30 | 0 | 1 |
 | 11. Rails et chariots | 9 | 9 | 0 | 0 |
-| 12. Lumière | 14 | 11 | 0 | 3 |
-| 13. Utilitaires, stockage et postes de métier | 47 | 40 | 7 | 0 |
+| 12. Lumière | 14 | 14 | 0 | 0 |
+| 13. Utilitaires, stockage et postes de métier | 47 | 44 | 3 | 0 |
 | 14. Décoration et divers | 16 | 2 | 14 | 0 |
-| 15. Blocs techniques et créatif | 10 | 7 | 0 | 3 |
+| 15. Blocs techniques et créatif | 10 | 10 | 0 | 0 |
 | 16. Bois et menuiserie | 239 | 226 | 13 | 0 |
-| 17. Matériaux | 67 | 55 | 11 | 1 |
-| 18. Outils | 73 | 51 | 5 | 17 |
-| 19. Armes | 33 | 26 | 7 | 0 |
-| 20. Armures | 42 | 26 | 16 | 0 |
-| 21. Nourriture | 37 | 30 | 6 | 1 |
-| 22. Transport | 23 | 22 | 0 | 1 |
+| 17. Matériaux | 67 | 56 | 10 | 1 |
+| 18. Outils | 73 | 73 | 0 | 0 |
+| 19. Armes | 33 | 31 | 2 | 0 |
+| 20. Armures | 42 | 30 | 12 | 0 |
+| 21. Nourriture | 37 | 37 | 0 | 0 |
+| 22. Transport | 23 | 23 | 0 | 0 |
 | 23. Objets de collection et créatif | 168 | 155 | 13 | 0 |
-| **Total** | **1815** | **1441** | **278** | **96** |
+| **Total** | **1815** | **1634** | **178** | **3** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -65,7 +65,7 @@ armures, nourriture, teintures, fioles, rekōdo, tessons, gabarits, ema…). Les
 largeur qui manquait : couleurs, dix essences et les deux bois de Yomi, cuivre, pierres, océan, Yomi, Takamagahara,
 remèdes, circuits, rangement, postes de métier, décoration et collection.
 
-Les **86 absents de survie** tiennent en peu de familles : les nouveautés de 26.3 en laine (32 marches et demi-blocs,
+Les **86 absents de survie** du recompte du 5 décembre tenaient en peu de familles : les nouveautés de 26.3 en laine (32 marches et demi-blocs,
 16 coussins), les 17 bourses, les 16 harnais, les 16 cartes d'explorateur, et cinq blocs isolés (chemin de terre,
 trois lumières de grenouille, soupe suspecte). Les lumières murales, les blocs des âmes et le tōrō de rappel sont venus
 avec le lot G4 (`shared/src/tamashii.rs`, `server/src/tamashii.rs`), l'eau dans les blocs avec G5 (`shared/src/mizu.rs`). Le lot G7 a comblé la laine de 26.3 (marches, demi-blocs, zabuton), les bourses, les cartes d'explorateur, la nafuda, le chemin de terre, les gama-tōrō, le dōdan rouge, la soupe suspecte, le sceau et la dalle de sumi-ishi ; le lot G10 a apporté les 16 furoshiki (les harnais) et le hoshi-momen (le ghast desséché, `shared/src/momen.rs`). Les **278 « différent »** sont pour moitié des familles où un seul membre manque ou s'écarte (pots garnis,
@@ -125,7 +125,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:air` | vide | `AIR` blocks.rs:254 | identique | — |
-| `minecraft:cave_air` `minecraft:void_air` (×2) | air technique des grottes et hors du monde | — | absent (technique, sans effet visible) | — |
+| `minecraft:cave_air` `minecraft:void_air` (×2) | air technique des grottes et hors du monde | air ; `/executer si bloc … air_de_grotte` (air sous un plafond) et `air_du_vide` (hors de la hauteur du monde) (G17) | identique | — |
 | `minecraft:stone` | 1,5/6 ; pioche bois ; donne la pierre taillée | Pierre `STONE` blocks.rs:255 | identique | — |
 | `minecraft:grass_block` | 0,6 ; pelle ; donne de la terre ; s'étend sur la terre éclairée | Herbe `GRASS` blocks.rs:256 (propagation `server/src/sim.rs`) | identique | — |
 | `minecraft:dirt` | 0,5 ; pelle | Terre `DIRT` blocks.rs:257 | identique | — |
@@ -464,7 +464,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:command_block` `minecraft:repeating_command_block` `minecraft:chain_command_block` (×3) | blocs de commande (créatif) | — | absent (technique, les modes Epicube ont leurs scripts) | — |
+| `minecraft:command_block` `minecraft:repeating_command_block` `minecraft:chain_command_block` (×3) | blocs de commande (créatif) | Meirei-ban d'impulsion, de répétition et de chaîne (`shared/src/meirei.rs`, `server/src/meirei.rs`, G17) | identique | six regards, conditionnel, toujours actif, réponse gardée, comparateur, une commande par tick, chaîne bornée par `longueur_max_commandes`, incassables hors créatif |
 | `minecraft:structure_block` `minecraft:structure_void` `minecraft:jigsaw` `minecraft:test_block` `minecraft:test_instance_block` (×5) | outils de structures et de tests (créatif) | Hinagata, kūhaku, kumiki, kensa, shiken (`hinagata`, `kumiki`, `kensa`, D17c à D17e) | identique (créatif) | hinagata, kūhaku, kumiki, kensa, shiken |
 | `minecraft:barrier` `minecraft:light` (×2) | bloc invisible et lumière invisible (créatif) | Kekkai `kekkai::KEKKAI`, akari `kekkai::AKARI` (D17a : `shared/src/kekkai.rs`, `server/src/kekkai.rs`) | identique (créatif) : -1 / 3 600 000,8, rien laissé ; kekkai plein et invisible, fixe au poussoir ; akari 0 à 15, traversé, un cran au clic droit en créatif | barrière « kekkai », lumière « akari » |
 
@@ -574,7 +574,7 @@ netherite 2 031 ; vitesse 2 / 4 / 5 / 6 / 8 / 12 / 9. Epicube : `items::max_dur`
 | `minecraft:*_map` (×16) | 16 cartes d'explorateur (trésor, monument, manoir, villages…) | les seize ezu d'explorateur (E7e puis G7, `ezu::explorer`, `ezu::KINDS`) : trésor des wakō, cinq villages, jungle, marais, monument, épreuves, yashiki, campement, cité, mine, tombe, ruines chaudes | identique : tracés vers l'ouvrage le plus proche de leur genre et marqués de son emblème, vendus par l'ezushi et trouvés dans les coffres | cartes au trésor des pirates « wakō » |
 | `minecraft:lead` `minecraft:name_tag` `minecraft:saddle` `minecraft:carrot_on_a_stick` `minecraft:warped_fungus_on_a_stick` (×5) | laisse, étiquette, selle, cannes à carotte et à champignon | Tsuna `TSUNA` (D3h), selle `SADDLE` (D3d), daikon au bout d'un bâton `DAIKON_STICK` (D3d), reishi au bout d'un bâton `REISHI_STICK` (D12g) | identique : laisse, selle, les deux bâtons, et la nafuda (G7, `shared/src/nafuda.rs`) nommée à l'enclume qui nomme une créature et la garde | longe « tazuna », plaque de nom « nafuda », selle « kura », daikon sur un bâton, reishi sur un bâton (D12g) |
 | `minecraft:goat_horn` | 8 sons de corne | Horagai `HORAGAI` (D9e) : 8 airs, 256 blocs, 7 s de repos | identique (sans le repos montré sur la barre) | conque des yamabushi |
-| `minecraft:debug_stick` | bâton de débogage (créatif) | — | absent (technique) | — |
+| `minecraft:debug_stick` | bâton de débogage (créatif) | Shirabe-bō `meirei::SHIRABE_BO` (G17) | identique | clic gauche : propriété suivante ; clic droit : valeur suivante (Maj : à rebours) ; message au-dessus de la barre |
 
 Comportements d'outils (non comptés à part) : la hache d'Epicube écorce les troncs et les bois (D6b,
 `Server::strip_log`), gratte la cire et la patine de l'akagane (D4d) et abat le bouclier cinq secondes ; la houe est
@@ -658,7 +658,7 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items::me
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:*_boat` `minecraft:*_raft` (×22) | 11 bateaux et 11 avec coffre (radeaux de bambou compris) ; flottent, 2 passagers | Fune et fune à malle de chaque essence (`items::fune`, `chest_fune`, `fune_of` ; `server/src/bateau.rs`) | identique : les dix essences ont leur fune (5 planches) et leur fune à malle, rendues à la casse (D6e) ; le bambou fait le radeau ikada et l'ikada à malle (D6f) | radeau « ikada » de bambou |
-| `minecraft:command_block_minecart` | wagonnet à commande (créatif) | — | absent (technique) | — |
+| `minecraft:command_block_minecart` | wagonnet à commande (créatif) | Meirei-guruma `meirei::GURUMA` (G17) | identique | — |
 
 ### 23. Objets de collection et créatif
 
@@ -701,4 +701,4 @@ Les manques et les écarts qui restent, regroupés en lots ; « survie » : ce q
 | G6. Laine de 26.3 et petits blocs | 32 marches et demi-blocs de laine, 16 coussins, arbuste rouge, trois lumières de grenouille, chemin de terre, bouton et plaque de sumi-ishi | survie (construction) | moyenne |
 | G7. Herboriste et archer | soupe suspecte (effets des fleurs), flèche lumineuse, daikon doré et œil de tsuchigumo qui se mangent, cuir et armure d'okami teignables, œufs bleus et bruns | survie | petite |
 | G8. Recalage des écarts chiffrés | Fortune du gravier, du bloc de braise et du reiseki ; axe du basalte ; roche ardente qui brûle les créatures ; toile qui ralentit ; voile de torii incassable ; daiza de 13/16 ; explosif amorcé en entité ; yari non fabricable ; recettes de la lanterne andon, du taiko, de la cible, de l'échelle, de l'onigiri et du shinbitsu ; mouton et charbon de bois à part ; himawari tourné vers l'est ; plantes de Yomi et propagule au hachi ; meule au mur et au plafond ; kido abaissé entre murets ; bulles qui portent objets et créatures ; sept katagami ; têtes sur le taiko | survie | moyenne |
-| G9. Technique et créatif | air de grotte et du vide, piston en mouvement, ancienne dalle de chêne, blocs et chariot de commande, bâton de débogage, livre de recettes | technique | petite |
+| G9. Technique et créatif | fait en partie (lot G17 du plan) : air de grotte et du vide, blocs et chariot de commande, bâton de débogage ; restent piston en mouvement, ancienne dalle de chêne, livre de recettes | technique | petite |

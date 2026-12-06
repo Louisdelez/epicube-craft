@@ -170,6 +170,7 @@ impl Server {
                     }
                     v["HandItems"] = list_json(&[m.hand, None]);
                     v["ArmorItems"] = list_json(&[m.wear[2], m.wear[1], m.wear[0], m.head]);
+                    Self::kazari_read(m, &mut v);
                 }
             }
             Ent::Drop(id) => {
@@ -225,7 +226,7 @@ impl Server {
                 }
                 let (pos, yaw) = (m.pos.to_array(), m.yaw);
                 self.broadcast(ServerMsg::MobPos { id, pos, yaw }, None);
-                Ok(())
+                self.kazari_write(id, v)
             }
             Ent::Drop(id) => {
                 let item = v.get("Item").map(stack_of).transpose()?;

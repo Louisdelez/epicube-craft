@@ -1,0 +1,126 @@
+//! G17 : les entités techniques sur le serveur (les règles dans `shared::kazari`) :
+//! - elles ne vivent pas : pas de pas, de chute, de coup, d'explosion ni de départ (voir `mobs`, la boucle des
+//!   créatures) ; seuls /tuer et /donnees les changent ;
+//! - le sawari retient qui le frappe et qui le touche (Interaction.skipAttackInteraction, interact), sans dégâts ;
+//! - ce qu'un kazari montre part vers les clients à leur arrivée et à chaque changement ; le shirushi ne part pas.
+use crate::Server;
+use shared::kazari::{self as kz, Data};
+use shared::proto::ServerMsg;
+
+impl Server {
+    /// Le message de ce qu'une entité technique montre (rien pour le shirushi, que les joueurs ne voient pas).
+    pub(crate) fn kazari_msg(m: &crate::mobs::Mob) -> Option<ServerMsg> {
+        (kz::is(m.kind) && m.kind != kz::SHIRUSHI).then(|| ServerMsg::Kazari { id: m.id, data: m.kazari.as_deref().cloned().unwrap_or_default().encode() })
+    }
+
+    /// Envoie à tous ce que montre cette entité.
+    pub(crate) fn kazari_send(&self, mob: u32) {
+        if let Some(msg) = self.mobs.iter().find(|m| m.id == mob).and_then(Self::kazari_msg) {
+            self.broadcast(msg, None);
+        }
+    }
+
+    /// Un coup (`attack`) ou un clic droit sur une entité technique : le sawari le retient, les autres l'ignorent.
+    /// Vrai si l'entité est technique (le coup s'arrête là).
+    pub(crate) fn kazari_touch(&mut self, id: u32, mob: u32, attack: bool) -> bool {
+        let Some(name) = self.clients.get(&id).map(|c| c.name.clone()) else { return false };
+        let tick = self.tick;
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && kz::is(m.kind)) else { return false };
+        if m.kind == kz::SAWARI {
+            let d = m.kazari.get_or_insert_with(Default::default);
+            let at = Some((name, tick));
+            if attack {
+                d.attack = at;
+            } else {
+                d.interaction = at;
+                if d.response {
+                    self.act(id, shared::proto::act::SWING);
+                }
+            }
+        }
+        true
+    }
+
+    /// Les données d'une entité technique, pour /donnees.
+    pub(crate) fn kazari_read(m: &crate::mobs::Mob, v: &mut serde_json::Value) {
+        if kz::is(m.kind) {
+            m.kazari.as_deref().cloned().unwrap_or_default().write(m.kind, v);
+        }
+    }
+
+    /// Écrit des données sur une entité technique, puis dit aux clients ce qu'elle montre.
+    pub(crate) fn kazari_write(&mut self, mob: u32, v: &serde_json::Value) -> Result<(), String> {
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && kz::is(m.kind)) else { return Ok(()) };
+        let mut d: Data = m.kazari.as_deref().cloned().unwrap_or_default();
+        d.apply(v)?;
+        m.kazari = Some(Box::new(d));
+        self.kazari_send(mob);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Client;
+    use shared::blocks::{AIR, STONE};
+    use shared::proto::ClientMsg;
+    use std::sync::mpsc;
+
+    #[test]
+    fn technical_entities_stay_still_and_remember_who_touched_them() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        for dz in -4..=4 {
+            for dx in -4..=4 {
+                srv.world.set([8 + dx, 300, 8 + dz], STONE, 0);
+                for dy in 1..6 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        srv.world.updates.clear();
+        srv.rules.cheats = true;
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [8.5, 301.0, 8.5]);
+        cl.ready = true;
+        cl.name = "Hana".into();
+        cl.mode = shared::rules::CREATIVE;
+        srv.clients.insert(1, cl);
+        let run = |srv: &mut Server, line: &str| srv.command(1, "Hana", line);
+        run(&mut srv, "invoquer sawari 10.5 301 8.5 {width:2f,height:3f,response:1b}").unwrap();
+        let saw = srv.mobs.iter().find(|m| m.kind == kz::SAWARI).map(|m| (m.id, m.pos)).expect("le sawari apparaît");
+        run(&mut srv, r#"invoquer text_display 8.5 303 8.5 {text:'{"text":"Edo"}',billboard:"center"}"#).unwrap();
+        run(&mut srv, "invoquer marker 8.5 330 8.5 {data:{tour:1}}").unwrap();
+        let moji = srv.mobs.iter().find(|m| m.kind == kz::KAZARI_MOJI).expect("le texte apparaît");
+        assert_eq!(moji.kazari.as_ref().unwrap().text, "Edo");
+        let marker = srv.mobs.iter().find(|m| m.kind == kz::SHIRUSHI).map(|m| m.pos).expect("le repère apparaît");
+        // Ils ne tombent pas, même en l'air, et rien ne les blesse.
+        for _ in 0..40 {
+            srv.tick_mobs();
+        }
+        assert_eq!(srv.mobs.iter().find(|m| m.kind == kz::SHIRUSHI).unwrap().pos, marker);
+        srv.explode(saw.1, 4.0);
+        srv.clients.get_mut(&1).unwrap().last_hit = std::time::Instant::now() - std::time::Duration::from_secs(2);
+        srv.on_msg(1, ClientMsg::Attack { id: saw.0, sprint: false });
+        srv.on_msg(1, ClientMsg::Interact { id: saw.0 });
+        srv.tick_mobs();
+        let m = srv.mobs.iter().find(|m| m.id == saw.0).expect("le sawari reste");
+        assert_eq!(m.pos, saw.1);
+        let d = m.kazari.as_ref().unwrap();
+        assert_eq!((d.width, d.height, d.response), (2.0, 3.0, true));
+        assert_eq!(d.attack.as_ref().map(|a| a.0.as_str()), Some("Hana"));
+        assert_eq!(d.interaction.as_ref().map(|a| a.0.as_str()), Some("Hana"));
+        // /donnees les lit et les change ; les nouveaux venus reçoivent ce qu'ils montrent, pas le repère.
+        run(&mut srv, r#"donnees fusionner entite @e[type=text_display,limit=1] {text:"Kyo"}"#).unwrap();
+        assert_eq!(srv.mobs.iter().find(|m| m.kind == kz::KAZARI_MOJI).unwrap().kazari.as_ref().unwrap().text, "Kyo");
+        let got = run(&mut srv, "donnees lire entite @e[type=sawari,limit=1] attack.player").unwrap();
+        assert!(got.contains("Hana"), "{got}");
+        let msgs = srv.mob_msgs();
+        assert!(msgs.iter().any(|m| matches!(m, ServerMsg::Kazari { data, .. } if data.contains("Kyo"))));
+        assert_eq!(msgs.iter().filter(|m| matches!(m, ServerMsg::Kazari { .. })).count(), 2);
+        // Ils se gardent avec le monde.
+        let saves = srv.mob_saves();
+        assert!(saves.iter().any(|s| s.kind == kz::SHIRUSHI && s.owner.as_deref().is_some_and(|o| o.contains("tour"))));
+    }
+}

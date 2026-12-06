@@ -60,7 +60,8 @@ const SPARE2_Y: usize = 4 * AT + 29 * TILE;
 const SPARE2_CELLS: usize = PER_ROW * 2;
 /// Une troisieme reserve, au bas de la sixieme page (rangees de tuiles 30 et 31) : une rangee de cases.
 const SPARE3_Y: usize = 5 * AT + 30 * TILE;
-const SPARE3_CELLS: usize = PER_ROW;
+/// (G17 : les cases 16 a 20 laissent la place aux tuiles des blocs de commande, `t::G17_TILES`.)
+const SPARE3_CELLS: usize = 16;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 

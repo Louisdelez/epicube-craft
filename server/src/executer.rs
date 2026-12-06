@@ -37,7 +37,7 @@ enum StoreTo {
 
 impl Server {
     /// Lance une fonction avec cette source imposee, puis remet l'ancienne.
-    fn with_src<T>(&mut self, s: &Source, f: impl FnOnce(&mut Self) -> T) -> T {
+    pub(crate) fn with_src<T>(&mut self, s: &Source, f: impl FnOnce(&mut Self) -> T) -> T {
         let saved = self.ordres.src.replace(s.clone());
         let out = f(self);
         self.ordres.src = saved;
@@ -363,12 +363,27 @@ impl Server {
         let src = self.source(id);
         match cmd::plain(w[0]).as_str() {
             "block" | "bloc" => {
-                let p = self.coords(id, &w[1..4])?;
-                let want = crate::commandes::block_word(w[4])?;
+                // G17 : l'air du vide hors du monde, l'air des grottes sous un toit (cave_air, void_air).
+                let word = cmd::plain(w[4]);
+                let word = word.trim_start_matches("minecraft:");
+                let void = matches!(word, "void_air" | "air_du_vide");
+                let p = match self.coords(id, &w[1..4]) {
+                    Ok(p) => Some(p),
+                    Err(_) if void => None,
+                    Err(e) => return Err(e),
+                };
                 if self.dim != src.dim {
                     self.enter(src.dim);
                 }
-                Ok((self.world.get(p).map_or(AIR, |x| x.0) == want) as i64)
+                let here = p.and_then(|p| self.world.get(p));
+                Ok(match word {
+                    _ if void => here.is_none(),
+                    "cave_air" | "air_de_grotte" => here.is_some_and(|x| x.0 == AIR) && p.is_some_and(|p| self.sky_straight(p) < 15),
+                    _ => {
+                        let want = crate::commandes::block_word(w[4])?;
+                        here.map_or(AIR, |x| x.0) == want
+                    }
+                } as i64)
             }
             "blocks" | "blocs" => {
                 let (a, b, d) = (self.coords(id, &w[1..4])?, self.coords(id, &w[4..7])?, self.coords(id, &w[7..10])?);

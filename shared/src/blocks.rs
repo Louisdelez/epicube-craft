@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::momen::END;
+pub const HIGH_END: B = crate::meirei::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1202,6 +1202,17 @@ pub mod t {
     /// 6 a 17), puis l'icone du furoshiki (colonne 18).
     pub const G10_TILES: u16 = PAGE5 + 1024 + 29 * 32 + 6;
     pub const FUROSHIKI_ICON: u16 = G10_TILES + 12;
+    /// G17 : les blocs de commande (quatre faces par mode), le shirabe-bō et le meirei-guruma, au bout des deux
+    /// dernieres rangees de la sixieme page (colonnes 24 a 31, a droite des cases d'objets) : voir `g17`.
+    pub const G17_TILES: u16 = PAGE5 + 1024 + 30 * 32 + 24;
+    /// La tuile G17 numero `k` : huit sur la rangee 30, les suivantes sur la rangee 31.
+    pub const fn g17(k: u16) -> u16 {
+        if k < 8 {
+            G17_TILES + k
+        } else {
+            G17_TILES + 24 + k
+        }
+    }
     /// Les blocs des âmes : la lanterne d'onibi, le tsuri-dōrō d'onibi, l'obsidienne en larmes (rangee 9, colonnes
     /// 9 a 11) ; l'irori d'onibi allume, le flanc du tōrō de rappel, son dessus a chaque charge et son dessous
     /// (rangee 9, colonnes 16 a 23).
@@ -1384,6 +1395,7 @@ pub fn is_signal(b: B) -> bool {
         || is_plate(b)
         || crate::sasayaki::is_sensor(b)
         || b == crate::hinagata::HINAGATA
+        || crate::meirei::is(b)
         || b == crate::kensa::KENSA
         || b == crate::shiren::SHIREN
         || b == crate::shiren::HOKO
@@ -2337,6 +2349,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     }
     // Le hoshi-momen (G10).
     if let Some(tile) = crate::momen::tile(b, m, f) {
+        return tile;
+    }
+    // Les blocs de commande (G17).
+    if let Some(tile) = crate::meirei::tile(b, m, f) {
         return tile;
     }
     // Une pierre a ishi-mushi a l'air de sa pierre hote.

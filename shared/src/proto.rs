@@ -558,6 +558,9 @@ pub enum ClientMsg {
     CreativeSlot { slot: u8, stack: Option<crate::items::Stack> },
     /// G16 : un clic hors de la fenetre jette la pile du curseur (`all` : toute, clic gauche ; sinon une, clic droit).
     ThrowCursor { all: bool },
+    /// G17 : l'ecran d'un bloc de commande (`pos`) ou d'un meirei-guruma (`cart`) : le mode, conditionnel, toujours
+    /// actif, suivre la reponse, la commande.
+    Meirei { pos: Option<[i32; 3]>, cart: Option<u32>, mode: u8, cond: bool, auto: bool, track: bool, command: String },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -805,6 +808,10 @@ pub enum ServerMsg {
     Starving { empty: bool },
     /// G16 : le serveur enregistre le monde (l'indicateur de sauvegarde tourne un instant).
     Saving,
+    /// G17 : ouvrir l'ecran d'un bloc de commande ou d'un meirei-guruma (`data` : `meirei::Data` encodee).
+    EditMeirei { pos: Option<[i32; 3]>, cart: Option<u32>, data: String, mode: u8, cond: bool },
+    /// G17 : ce que montre un kazari ou la boite d'un sawari (`kazari::Data` encodee).
+    Kazari { id: u32, data: String },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

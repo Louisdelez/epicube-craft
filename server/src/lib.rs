@@ -60,6 +60,8 @@ mod recueil;
 mod kyokai;
 mod ema;
 mod hinagata;
+mod meirei;
+mod kazari;
 mod kumiki;
 mod kensa;
 mod ashiba;
@@ -622,6 +624,8 @@ struct Client {
     stats_dirty: bool,
     /// G16 : ce qu'on a dit au client de sa saturation (vide ou non).
     sat_empty: bool,
+    /// G17 : la propriete choisie au shirabe-bo, par bloc.
+    shirabe: HashMap<blocks::B, u8>,
     /// Dimension ou se trouve le joueur.
     dim: u8,
     /// Secondes de souffle restantes sous l'eau.
@@ -1542,6 +1546,7 @@ impl Client {
                         inv_dirty: false,
                         stats_dirty: false,
                         sat_empty: false,
+                        shirabe: HashMap::new(),
                         dim: 0,
                         air: 10.0,
                         frozen: 0,
@@ -2420,6 +2425,7 @@ impl Server {
                 }
             }
             ClientMsg::ThrowCursor { all } => self.throw_cursor(id, all),
+            ClientMsg::Meirei { pos, cart, mode, cond, auto, track, command } => self.meirei_msg(id, pos, cart, mode, cond, auto, track, &command),
             ClientMsg::Scope(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     c.scoping = on;
@@ -3426,6 +3432,10 @@ impl Server {
         if !self.in_reach(id, pos) {
             return;
         }
+        // G17 : le shirabe-bo ne casse pas, il choisit la propriete suivante.
+        if self.shirabe(id, pos, false) {
+            return;
+        }
         let Some((b, m)) = self.world.get(pos) else { return };
         // Dans l'eau, c'est le kombu qu'on coupe.
         let b = if blocks::is_kelp(b, m) {
@@ -3679,6 +3689,12 @@ impl Server {
     /// Clic droit, comme dans Minecraft : la main principale d'abord ; si elle ne fait rien, la main
     /// secondaire essaie a son tour (une lanterne a gauche se pose quand on tient une pioche).
     fn use_item(&mut self, id: u32, target: Option<([i32; 3], [i32; 3])>) {
+        // G17 : le shirabe-bo change la valeur de la propriete choisie.
+        if let Some((pos, _)) = target {
+            if self.in_reach(id, pos) && self.shirabe(id, pos, true) {
+                return;
+            }
+        }
         if self.use_hand(id, target) {
             return;
         }
@@ -3890,6 +3906,8 @@ impl Server {
                 shared::kekkai::AKARI if self.akari_use(id, pos, bm) => return true,
                 // Un hinagata, en creatif : son ecran (voir `hinagata`).
                 shared::hinagata::HINAGATA if self.hinagata_use(id, pos) => return true,
+                // G17 : un bloc de commande, en createur : son ecran.
+                x if shared::meirei::is(x) && self.meirei_use(id, pos) => return true,
                 // Un kumiki, en creatif : son ecran (voir `kumiki`).
                 shared::kumiki::KUMIKI if self.kumiki_use(id, pos) => return true,
                 // Un kensa ou un shiken, en creatif : son ecran (voir `kensa`).
@@ -4515,6 +4533,9 @@ impl Server {
             // Le hinagata ne se pose qu'en creatif (GameMasterBlockItem), en mode Charger.
             shared::hinagata::HINAGATA if !self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::CREATIVE) => return false,
             shared::hinagata::HINAGATA => shared::hinagata::LOAD,
+            // G17 : les blocs de commande, en createur ; tournes vers qui les pose (CommandBlock.getStateForPlacement).
+            x if shared::meirei::is(x) && !self.meirei_allowed(id) => return false,
+            x if shared::meirei::is(x) => shared::meirei::meta(shared::signal::index6(back), false),
             // Le kumiki aussi, tourne vers la face cliquee, son haut vers le joueur.
             shared::kumiki::KUMIKI if !self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::CREATIVE) => return false,
             shared::kumiki::KUMIKI => shared::kumiki::placed(normal, look),

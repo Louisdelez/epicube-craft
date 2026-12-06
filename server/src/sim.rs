@@ -419,6 +419,7 @@ impl Server {
             blocks::GAMA_TAMAGO => self.hatch_frogspawn(p),
             blocks::BAKU_TAMAGO => self.crack_baku_egg(p),
             shared::momen::HOSHI_MOMEN => self.swell_roll(p),
+            _ if shared::meirei::is(b) => self.meirei_tick(p, b, m),
             _ if shared::sango::is(b) => self.sango_tick(p, b, m),
             _ => {}
         }

@@ -1978,6 +1978,9 @@ impl App {
         if let Some(sc) = &self.hinagata {
             sc.draw(ui, s, self.clock, inp.mouse);
         }
+        if let Some(sc) = &self.meirei {
+            sc.draw(ui, s, self.clock, inp.mouse);
+        }
         if let Some(sc) = &self.kumiki {
             sc.draw(ui, s, self.clock, inp.mouse);
         }

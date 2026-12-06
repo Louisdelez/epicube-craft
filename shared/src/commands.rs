@@ -166,7 +166,7 @@ pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile
 /// Moments de la journee et l'heure correspondante.
 pub const TIMES: [(&str, f64); 6] = [("aube", 6.0), ("jour", 8.0), ("midi", 12.0), ("crepuscule", 18.0), ("nuit", 20.0), ("minuit", 0.0)];
 /// Creatures que l'on peut invoquer.
-pub const MOBS: [(&str, u8); 98] = [
+pub const MOBS: [(&str, u8); 104] = [
     ("cerf", mk::COW),
     ("sanglier", mk::PIG),
     ("tanuki", mk::SHEEP),
@@ -186,6 +186,12 @@ pub const MOBS: [(&str, u8); 98] = [
     ("chariot_entonnoir", mk::HOPPER_CART),
     ("chariot_poudre", mk::TNT_CART),
     ("kikansha", mk::FURNACE_CART),
+    ("meirei_guruma", mk::GURUMA),
+    ("shirushi", mk::SHIRUSHI),
+    ("sawari", mk::SAWARI),
+    ("kazari_bloc", mk::KAZARI_BAN),
+    ("kazari_objet", mk::KAZARI_MONO),
+    ("kazari_texte", mk::KAZARI_MOJI),
     ("fune_malle", mk::CHEST_BOAT),
     ("okami", mk::OKAMI),
     ("neko", mk::NEKO),
@@ -444,7 +450,15 @@ pub fn mob_word(kind: u8) -> &'static str {
 
 pub fn mob_from(word: &str) -> Option<u8> {
     let word = plain(word);
-    MOBS.iter().find(|m| m.0 == word).map(|m| m.1)
+    MOBS.iter().find(|m| m.0 == word).map(|m| m.1).or(match word.as_str() {
+        // G17 : les entites techniques gardent aussi leur nom de Minecraft, que les cartes ecrivent partout.
+        "marker" => Some(mk::SHIRUSHI),
+        "interaction" => Some(mk::SAWARI),
+        "block_display" => Some(mk::KAZARI_BAN),
+        "item_display" => Some(mk::KAZARI_MONO),
+        "text_display" => Some(mk::KAZARI_MOJI),
+        _ => None,
+    })
 }
 
 /// Valeurs possibles d'un argument.
