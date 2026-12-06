@@ -101,6 +101,10 @@ impl Server {
     }
 
     fn tick_spawner(&mut self, p: [i32; 3], mut m: u8, now: u64) {
+        // La regle `steles_actives` arrete aussi l'autel des epreuves (spawnerBlocksWork).
+        if !self.game.on(shared::gamerules::SPAWNER_BLOCKS_WORK) {
+            return;
+        }
         let seen = self.trial_watchers(p);
         // Le mauvais présage devient présage de l'épreuve : 15 minutes par niveau, sans raccourcir un présage plus long.
         for id in &seen {

@@ -79,6 +79,10 @@ impl Server {
     /// Retire un objet de la pile tenue.
     pub(crate) fn consume_held(&mut self, id: u32) {
         if let Some(c) = self.clients.get_mut(&id) {
+            // Le creatif ne depense rien (ItemStack.consume, hasInfiniteMaterials) : engrais, dechets du composteur...
+            if c.mode == shared::rules::CREATIVE {
+                return;
+            }
             if let Some(st) = c.inv[c.sel] {
                 c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                 c.kiroku.item(st.id, shared::kiroku::USED, 1);

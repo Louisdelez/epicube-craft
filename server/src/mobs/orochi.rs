@@ -338,10 +338,8 @@ impl Server {
         self.blast = 2;
         self.blast_skull = 1;
         self.explode_with(at, 7.0, false);
-        let near: Vec<[i32; 3]> = self.clients.values().filter(|c| c.ready && c.dim == self.dim).map(|c| cell(Vec3::from(c.pos))).collect();
-        for p in near {
-            self.sound(p, shared::proto::sound::OROCHI, 4);
-        }
+        // Son cri, de partout sous la regle `sons_pour_tous` (WITHER_SPAWNED, global).
+        self.global_sound(cell(at), shared::proto::sound::OROCHI, 4);
     }
 
     /// Il brise les blocs sur 3 x 4 x 3 autour de lui.

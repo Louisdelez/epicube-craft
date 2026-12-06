@@ -90,8 +90,8 @@ impl Server {
             for p in jingu::portal_cells(center) {
                 self.world.set(p, blocks::ZENITH_PORTAL, 0);
             }
-            // Le bruit de la porte qui s'ouvre s'entend partout (END_PORTAL_SPAWN, global).
-            self.broadcast(ServerMsg::Sound { pos: center, kind: shared::proto::sound::JINGU, pitch: 1 }, None);
+            // Le bruit de la porte qui s'ouvre s'entend partout (END_PORTAL_SPAWN, global ; regle `sons_pour_tous`).
+            self.global_sound(center, shared::proto::sound::JINGU, 1);
         }
         true
     }

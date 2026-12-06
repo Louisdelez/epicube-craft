@@ -447,7 +447,7 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                         // La parure n'a de sens que sur une banniere.
                         let art = rest.get(1).map_or(Some(0), |x| x.parse::<u64>().ok())?;
                         let art = if shared::nobori::banner(id).is_some() { shared::nobori::pack(&shared::nobori::unpack(art)) } else { 0 };
-                        Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, more), art, name: 0 })
+                        Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, more), art, name: 0, rights: 0 })
                     }),
                     _ => None,
                 };

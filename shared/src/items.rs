@@ -19,19 +19,22 @@ pub struct Stack {
     pub art: u64,
     /// Son nom donne a l'enclume ou porte par la nafuda (G7, voir `nafuda`) : la cle de ce nom. 0 : aucun.
     pub name: u64,
+    /// G11 : ce qu'il permet de casser et ce sur quoi il se pose en aventure (`can_break`, `can_place_on`, voir
+    /// `aventure`) : la cle de leur liste. 0 : rien.
+    pub rights: u64,
 }
 
 pub type Slot = Option<Stack>;
 
 impl Stack {
     pub fn new(id: Id, n: u8) -> Stack {
-        Stack { id, n, dur: max_dur(id), ench: Ench::NONE, art: 0, name: 0 }
+        Stack { id, n, dur: max_dur(id), ench: Ench::NONE, art: 0, name: 0, rights: 0 }
     }
 }
 
 /// Deux piles du meme objet, qui peuvent se reunir : meme usure, memes enchantements, meme parure.
 pub fn same(a: &Stack, b: &Stack) -> bool {
-    a.id == b.id && a.dur == b.dur && a.ench == b.ench && a.art == b.art && a.name == b.name
+    a.id == b.id && a.dur == b.dur && a.ench == b.ench && a.art == b.art && a.name == b.name && a.rights == b.rights
 }
 
 /// Un objet s'ecrit en trois champs (objet, nombre, usure), comme il l'a toujours fait : les anciennes
@@ -40,9 +43,11 @@ pub fn same(a: &Stack, b: &Stack) -> bool {
 /// passages a l'enclume) suivent encore, en deux nombres. S'il porte une parure (les motifs d'une banniere), le
 /// bit suivant du nombre l'annonce, et elle vient en dernier ; une pile de 64, qui met ce bit a elle seule, n'en
 /// porte jamais (les bannieres vont par seize). S'il porte un nom (G7), le bit fort de l'usure l'annonce (aucune usure
-/// n'y atteint) et la cle du nom vient tout a la fin.
+/// n'y atteint) et la cle du nom vient tout a la fin. S'il porte des droits d'aventure (G11), le bit suivant de
+/// l'usure l'annonce, et leur cle vient apres celle du nom.
 const ENCHANTED: u8 = 0x80;
 const NAMED: u16 = 0x8000;
+const RIGHTS: u16 = 0x4000;
 const ADORNED: u8 = 0x40;
 const MORE: u64 = 1 << 63;
 
@@ -59,10 +64,11 @@ impl Serialize for Stack {
         // Une parure ne s'ecrit que pour une pile de moins de 64 (voir `adorned`).
         let art = self.art != 0 && self.n & (ADORNED - 1) != 0 && self.n < ADORNED;
         let named = self.name != 0;
-        let mut t = s.serialize_tuple((if plain { 3 } else if more { 6 } else { 4 }) + art as usize + named as usize)?;
+        let ruled = self.rights != 0;
+        let mut t = s.serialize_tuple((if plain { 3 } else if more { 6 } else { 4 }) + art as usize + named as usize + ruled as usize)?;
         t.serialize_element(&self.id)?;
         t.serialize_element(&(self.n | if plain { 0 } else { ENCHANTED } | if art { ADORNED } else { 0 }))?;
-        t.serialize_element(&(self.dur | if named { NAMED } else { 0 }))?;
+        t.serialize_element(&(self.dur | if named { NAMED } else { 0 } | if ruled { RIGHTS } else { 0 }))?;
         if !plain {
             t.serialize_element(&(self.ench.0 | if more { MORE } else { 0 }))?;
             if more {
@@ -75,6 +81,9 @@ impl Serialize for Stack {
         }
         if named {
             t.serialize_element(&self.name)?;
+        }
+        if ruled {
+            t.serialize_element(&self.rights)?;
         }
         t.end()
     }
@@ -109,10 +118,11 @@ impl<'de> Deserialize<'de> for Stack {
                 let count = n & !ENCHANTED;
                 let art: u64 = if adorned(count) { seq.next_element()?.ok_or_else(missing)? } else { 0 };
                 let name: u64 = if dur & NAMED != 0 { seq.next_element()?.ok_or_else(missing)? } else { 0 };
-                Ok(Stack { id, n: if adorned(count) { count & !ADORNED } else { count }, dur: dur & !NAMED, ench, art, name })
+                let rights: u64 = if dur & RIGHTS != 0 { seq.next_element()?.ok_or_else(missing)? } else { 0 };
+                Ok(Stack { id, n: if adorned(count) { count & !ADORNED } else { count }, dur: dur & !(NAMED | RIGHTS), ench, art, name, rights })
             }
         }
-        d.deserialize_tuple(8, V)
+        d.deserialize_tuple(9, V)
     }
 }
 

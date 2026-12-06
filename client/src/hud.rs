@@ -1184,6 +1184,10 @@ impl App {
         left.push(format!("Heure : {:02}:{:02}", hours as u32, (hours.fract() * 60.0) as u32));
         left.push(format!("Graine : {}", self.seed_label.as_deref().unwrap_or("?")));
         left.push(format!("Origine d'affichage : {} {}", self.origin[0], self.origin[1]));
+        // La regle `informations_reduites` : ni lieu, ni contree, ni graine (DebugScreenOverlay, reducedDebugInfo).
+        if self.reduced_debug {
+            left.retain(|l| !["XYZ", "Bloc", "Chunk", "Regard", "Lumière", "Biome", "Sous-sol", "Structure", "Contrée", "Graine", "Origine"].iter().any(|k| l.starts_with(k)));
+        }
 
         let names: Vec<&str> = self.others.values().map(|r| r.name.as_str()).collect();
         let held = self.inv.get(self.sel).copied().flatten();
@@ -1206,7 +1210,7 @@ impl App {
             let max = items::max_dur(st.id);
             right.push(if max > 0 { format!("Tenu : {} ({} / {max})", items::label(&st), st.dur) } else { format!("Tenu : {} x{}", items::label(&st), st.n) });
         }
-        if let Some((t, _)) = self.target {
+        if let Some((t, _)) = self.target.filter(|_| !self.reduced_debug) {
             let (b, m) = self.world.block(t.x, t.y, t.z);
             right.push(String::new());
             right.push(format!("Bloc visé : {} ({b}:{m})", items::name(b as u16)));
@@ -1635,6 +1639,20 @@ impl App {
                 let name = crate::kinchaku::label(&st);
                 let a = self.name_t.min(1.0);
                 ui.text((w - Ui::text_width(&name, s)) / 2.0, iy - 14.0 * s, s, &name, [1.0, 1.0, 1.0, a]);
+                // G11 : ce que l'objet permet de casser et ce sur quoi il se pose en aventure (can_break, can_place_on).
+                if let Some(r) = crate::kinchaku::rights(&st) {
+                    let list = |v: &[u16]| v.iter().map(|b| items::name(*b)).collect::<Vec<_>>().join(", ");
+                    let mut lines = Vec::new();
+                    if !r.can_break.is_empty() {
+                        lines.push(format!("Peut casser : {}", list(&r.can_break)));
+                    }
+                    if !r.can_place_on.is_empty() {
+                        lines.push(format!("Se pose sur : {}", list(&r.can_place_on)));
+                    }
+                    for (k, line) in lines.iter().enumerate() {
+                        ui.text((w - Ui::text_width(line, s)) / 2.0, iy - (26.0 + 11.0 * k as f32) * s, s, line, [0.7, 0.7, 0.75, a]);
+                    }
+                }
             }
         }
         self.draw_messages(ui, s);

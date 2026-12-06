@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **382 identiques (76 %)**, **71 différents (14 %)**,
-**48 absents (10 %)** (après G4). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **399 identiques (80 %)**, **54 différents (11 %)**,
+**48 absents (10 %)** (après G11 ; les tableaux de détail font foi pour les lots G5 à G10). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -44,13 +44,13 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 14. Postes de travail | 8 | 8 | 0 | 0 | — |
 | 15. Cartes, boussoles, horloges | 9 | 6 | 2 | 1 | ezu exposé ; cartes d'exploration ; barre de repérage |
 | 16. Progrès et statistiques | 6 | 5 | 0 | 1 | déblocage des recettes |
-| 17. Modes de jeu | 8 | 5 | 3 | 0 | créatif qui consomme engrais et compost ; aventure sans `can_break` ; spectateur limité |
-| 18. Difficultés | 6 | 3 | 3 | 0 | verrou ; difficulté régionale ; araignées à effets |
-| 19. Règles de jeu (59) | 59 | 40 | 19 | 0 | 16 règles sans effet, 3 partielles |
+| 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
+| 18. Difficultés | 6 | 4 | 2 | 0 | difficulté régionale ; araignées à effets |
+| 19. Règles de jeu (59) | 59 | 53 | 6 | 0 | 6 règles qui attendent leur lot : blocs de commande (G17), `/execute` et fonctions (G12), fabrication limitée (G13), barre de repérage (G16) |
 | 20. Commandes (≈ 90, regroupées) | 73 | 12 | 22 | 39 | 39 commandes absentes, 22 incomplètes |
 | 21. Villageois et commerce | 24 | 14 | 10 | 0 | écarts d'offres et de prix ; portée 8 au lieu de 7 |
 | 22. Raids et présages | 9 | 7 | 2 | 0 | yamauba qui ne soignent pas ; cloche non sonnée |
-| **Total** | **501** | **382** | **71** | **48** | |
+| **Total** | **501** | **399** | **54** | **48** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -66,10 +66,8 @@ et une série de petits écarts chiffrés.
    `/stop`…) et 22 incomplètes (sélecteurs sans arguments entre crochets, `@e` limité aux joueurs, `/heure` sans
    `ajouter`/`lire`, `/donner` sans composants, `/vider` sans filtre, `/enchanter` sans contrôle des incompatibilités,
    `/tuer` et `/invoquer` limités, durées de `/meteo` et `/bordure` en secondes au lieu de ticks).
-2. **Règles de jeu inertes** : 16 règles se règlent sans rien changer (`limited_crafting`, `locator_bar`,
-   `max_entity_cramming`, `projectiles_can_break_blocks`, `max_minecart_speed`, `reduced_debug_info`, `universal_anger`,
-   `ender_pearls_vanish_on_death`, `log_admin_commands`…) ; `raids`, `forgive_dead_players` et `spawner_blocks_work`
-   n'agissent qu'en partie.
+2. ~~**Règles de jeu inertes**~~ : branchées en G11 ; restent les six qui attendent ce qu'elles règlent (blocs de
+   commande, `/execute` et fonctions, fabrication limitée, barre de repérage).
 3. **Blessures** : messages de mort sans l'arme (l'irori allumé brûle depuis G4). (Effets sur les créatures, effets à la
    mort, cadence sous Célérité et Fatigue, Malchance, Chute lente, vide, suffocation et fatigue des blessures : faits en
    G2.)
@@ -80,9 +78,9 @@ et une série de petits écarts chiffrés.
    grille, règle `fabrication_limitee` inerte, pas de teinture du cuir ; 38 recettes de cuisson sur 73.
 6. **Inventaire** : pas de sac (bundle),
    inventaire créatif sans onglets ni recherche.
-7. **Modes et difficultés** : le créatif consomme encore engrais et composteur ; l'aventure ignore `can_break` et
-   `can_place_on` ; le spectateur ne possède pas de créature et n'ouvre pas les coffres ; pas de verrou de difficulté ;
-   la difficulté régionale ne compte pas le temps passé dans le chunk.
+7. **Modes et difficultés** : faits en G11 (créatif qui ne dépense rien, droits d'aventure, spectateur qui entre dans
+   une créature et regarde dans les coffres, verrou de difficulté) ; reste la difficulté régionale, qui ne compte pas
+   le temps passé dans le chunk.
 8. ~~**Combat**~~ : fait en G3 (contrecoup du coup en course, recul additif, hotaru-ya, Empalement).
 9. **Combustible** : pas de combustible à 120 s (bâton de blaze) ; l'irori brûle, s'éteint et fume, et celui d'onibi
    existe, depuis G4.
@@ -576,9 +574,9 @@ Sources Minecraft : `world/level/GameType.java`, `Abilities`. Epicube : `shared/
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Survie | jeu normal | `SURVIVAL` | `identique` | — |
-| Créatif : tout à volonté, casse instantanée, vol, invulnérable, **rien ne se consomme** | construire | `CREATIVE` : repas, blocs posés, fioles ne se consomment pas (B2) ; mais l'engrais et ce qu'on verse au composteur partent encore (`consume_held`, `server/src/farm.rs`, sans test du mode) ; l'irori ne prend plus rien en créatif (G4) | `différent` | rien ne se consomme |
-| Aventure : casse/pose seulement avec les outils autorisés (`can_break`, `can_place_on`) | cartes d'aventure | `ADVENTURE` : rien ne se casse ni ne se pose (`builds`, `shared/src/rules.rs`) ; pas de `can_break` / `can_place_on` | `différent` | outils « autorisés » par les modes |
-| Spectateur : traverse, invisible, voit par les yeux d'une créature, regarde les coffres | observer | `SPECTATOR` : vol à travers les murs, invisible aux autres, rien ne touche au monde (`touches`) ; ni vue « dans » une créature, ni regard dans les coffres | `différent` | « Yūrei » qui possède une créature |
+| Créatif : tout à volonté, casse instantanée, vol, invulnérable, **rien ne se consomme** | construire | `CREATIVE` : repas, blocs posés, fioles ne se consomment pas (B2) ; l'irori ne prend plus rien (G4) ; l'engrais, les déchets du composteur et la braise de l'ancre non plus (`consume_held`, `server/src/farm.rs`, G11) | `identique` | — |
+| Aventure : casse/pose seulement avec les outils autorisés (`can_break`, `can_place_on`) | cartes d'aventure | `ADVENTURE` : rien ne se casse ni ne se pose, sauf ce que permettent les droits de l'objet tenu (`Stack::rights`, `shared/src/aventure.rs`, G11) : `/donner pioche_de_fer[casser=pierre;poser_sur=herbe]` ; le client creuse au même rythme qu'en survie et l'objet tenu dit ses droits | `identique` | — |
+| Spectateur : traverse, invisible, voit par les yeux d'une créature, regarde les coffres | observer | `SPECTATOR` : vol à travers les murs, invisible aux autres, rien ne touche au monde (`touches`) ; d'un clic gauche il entre dans une créature et voit par ses yeux (Maj pour sortir) ; d'un clic droit il regarde dans les rangements, fours et alambics sans rien y prendre, sans bruit ni couvercle (`spectator_peek`, G11) | `identique` | — |
 | Extrême : Difficile verrouillé, une vie, cœurs spéciaux | défi | `Rules.hardcore` (`shared/src/rules.rs`) : difficulté forcée à Difficile par `checked`, spectateur après la mort (`server/src/lib.rs`) | `identique` | — |
 | Mode par défaut des nouveaux joueurs | serveur | `Rules.mode` (`shared/src/rules.rs`) | `identique` | — |
 | Changement rapide de mode (F3 + F4) | confort | touche `mode` `F4` (`client/src/controls.rs`) | `identique` | — |
@@ -594,7 +592,7 @@ Epicube : `shared/src/rules.rs` (`scale_damage`, `starve_floor`), `local_difficu
 | Paisible / Facile / Normal / Difficile | niveau de défi | `PEACEFUL`, `EASY`, `NORMAL`, `HARD` (`shared/src/rules.rs`) ; faim qui tue jusqu'à 10 / 1 / 0 PV (`starve_floor`) | `identique` | — |
 | Dégâts des créatures : 0 / min(d/2+1, d) / d / ×1,5 | danger | `scale_damage` (`shared/src/rules.rs`), appliqué aux coups et tirs des créatures seulement (B1) | `identique` | — |
 | Paisible : aucun monstre (les présents disparaissent) | calme | aucune naissance de créature hostile (`spawn_skin`, `server/src/mobs.rs`), les monstres présents disparaissent | `identique` | — |
-| Verrouiller la difficulté | engagement | seulement en extrême (`Rules.checked`) ; aucun verrou de difficulté | `différent` | bouton « sceller » |
+| Verrouiller la difficulté | engagement | `/difficulte verrouiller` : le cadenas se garde dans `regles.txt` (`Rules.locked`), plus rien ne change la difficulté, ni le menu ni la commande (G11) ; l'extrême la verrouille d'office | `identique` | — |
 | Difficulté régionale (temps passé dans la zone, phase de lune) : équipement et enchantements des monstres | danger qui monte | `local_difficulty` (`server/src/meteo.rs`) : difficulté × (0,75 + âge du monde + lune), moitié en facile ; règle l'équipement, les enchantements et le ramassage des monstres (D10a), les renforts ; sans le temps passé dans le chunk | `différent` | « Kegare » : compter le temps passé dans le chunk |
 | Effets propres au Difficile (zombies qui cassent les portes, renforts, araignées à effets, durées d'effets plus longues) | défi | oni qui enfoncent les portes et renforts en difficile (D10b, D10c), poison du jorōgumo 15 s (D10g), tsukimono à coup sûr (D10l), raids à 7 vagues ; G9 : araignées nées sous un effet sans fin (vitesse, force, régénération, invisibilité ; `kumo::spider_effect`) | `identique` | — |
 
@@ -617,26 +615,26 @@ n'agit pas (ou seulement en partie). La proposition est le nom français de la r
 | `command_blocks_work` (oui) | blocs de commande | `blocs_de_commande_actifs` : réglable mais sans effet, pas de bloc de commande | `différent` | `blocs_commande` |
 | `command_block_output` (oui) | messages des blocs de commande | `sortie_blocs_de_commande` : réglable mais sans effet | `différent` | `sortie_blocs_commande` |
 | `drowning_damage` (oui) | noyade | `degats_de_noyade` dans la blessure du joueur (`server/src/blessure.rs`) (A3, C11) | `identique` | — |
-| `elytra_movement_check` (oui) | anti-triche en vol | `controle_du_vol_plane` : réglable mais sans effet ; la garde (`server/src/garde.rs`) traite le vol de la hagoromo sous `controle_des_deplacements` | `différent` | brancher sur la garde du vol plané |
-| `ender_pearls_vanish_on_death` (oui) | perles lancées disparaissent | `perles_perdues_a_la_mort` : réglable mais sans effet (les perles d'esprit se lancent, `server/src/combat.rs`) | `différent` | `perles_perdues_a_la_mort` |
+| `elytra_movement_check` (oui) | anti-triche en vol | `controle_du_vol_plane` : coupée, la garde (`server/src/garde.rs`) ne limite plus la vitesse en vol plané (G11) | `identique` | — |
+| `ender_pearls_vanish_on_death` (oui) | perles lancées disparaissent | `perles_perdues_a_la_mort` : les perles d'esprit lancées par un joueur disparaissent à sa mort (`neutrals_see_death`, `server/src/mobs/neutres.rs`, G11) | `identique` | — |
 | `entity_drops` (oui) | butin des entités non vivantes | `butin_des_entites` : fune, chariots, kakejiku, tokonoma, laisse (`server/src/bateau.rs`, `mobs/laisse.rs`…) (C11) | `identique` | — |
 | `fall_damage` (oui) | dégâts de chute | `degats_de_chute` (chute et stalagmite, `server/src/blessure.rs`) (C11) | `identique` | — |
 | `fire_damage` (oui) | dégâts du feu | `degats_du_feu` (feu, lave, sol brûlant, `server/src/blessure.rs`) (C3, C11) | `identique` | — |
 | `fire_spread_radius_around_player` (128) | portée de propagation du feu | `rayon_du_feu` (128, −1 partout) dans `server/src/feu.rs` (C3, C11) | `identique` | — |
-| `forgive_dead_players` (oui) | créatures neutres pardonnent | `pardon_des_morts` : n'agit que sur le gaki (`gaki_step`, `server/src/mobs/gaki.rs`) ; mitsubachi, higuma et autres neutres l'ignorent | `différent` | l'étendre à tous les neutres |
+| `forgive_dead_players` (oui) | créatures neutres pardonnent | `pardon_des_morts` : un mort est pardonné de toutes les neutres (mitsubachi, okami, higuma, niō, yūrei, gaki) ; coupée, elles gardent leur rancune et le reprennent à son retour (`server/src/mobs/neutres.rs`, G11) | `identique` | — |
 | `freeze_damage` (oui) | gel | `degats_du_gel` (`server/src/blessure.rs`) (C11) | `identique` | — |
-| `global_sound_events` (oui) | sons de boss entendus partout | `sons_pour_tous` : réglable mais sans effet (le cri de l'orochi s'entend toujours de partout) | `différent` | `sons_globaux` |
+| `global_sound_events` (oui) | sons de boss entendus partout | `sons_pour_tous` : le cri de l'éveil d'Orochi et l'ouverture de la porte de lune s'entendent de partout, venus de leur direction (`global_sound`, G11) ; coupée, ce sont des sons ordinaires | `identique` | — |
 | `immediate_respawn` (non) | sauter l'écran de mort | `reapparition_immediate` à la mort (`server/src/lib.rs`) (C10, C11) | `identique` | — |
 | `keep_inventory` (non) | garder ses objets | `garder_inventaire` : objets et expérience gardés (`server/src/lib.rs`) (C11) | `identique` | — |
 | `lava_source_conversion` (non) | lave infinie | `sources_de_lave` (`server/src/sim.rs`) (C11) | `identique` | — |
 | `limited_crafting` (non) | seulement les recettes connues | `artisanat_limite` : réglable mais sans effet, pas de recettes à débloquer | `différent` | `fabrication_limitee` |
 | `locator_bar` (oui) | barre de repérage | `barre_de_reperage` : réglable mais sans effet, pas de barre | `différent` | `barre_reperage` |
-| `log_admin_commands` (oui) | journaliser les commandes | `journal_des_commandes` : réglable mais sans effet, les commandes ne sont pas journalisées | `différent` | `journal_commandes` |
+| `log_admin_commands` (oui) | journaliser les commandes | `journal_des_commandes` : ce qu'une commande de triche a fait s'écrit au journal du serveur entre crochets ; les autres joueurs le lisent si `retour_des_commandes` est vraie (`chat`, G11) | `identique` | — |
 | `max_block_modifications` (32 768) | limite de `/fill`, `/clone` | `blocs_par_commande` borne `/remplir` et `/cloner` (`cmd_fill`, `cmd_clone`, `server/src/commandes.rs`) (C11) | `identique` | — |
 | `max_command_forks` (65 536) | limite de `/execute` | `embranchements_max` : réglable mais sans effet, pas de `/execute` | `différent` | `max_branches` |
 | `max_command_sequence_length` (65 536) | limite des fonctions | `longueur_max_commandes` : réglable mais sans effet, pas de fonction | `différent` | `max_sequence` |
-| `max_entity_cramming` (24) | étouffement par entassement | `entassement_max` : réglable mais sans effet, pas d'étouffement par entassement | `différent` | `max_entassement` |
-| `max_minecart_speed` (8, expérimental) | vitesse des chariots | `vitesse_max_chariot` : réglable mais sans effet, `TOP_SPEED` 8 fixe (`server/src/rails.rs`) | `différent` | `vitesse_daihachi` |
+| `max_entity_cramming` (24) | étouffement par entassement | `entassement_max` : un corps que chevauchent au moins autant d'autres prend 6 points une fois sur quatre par tick, passagers mis à part, 0 l'arrête (`cram`, `server/src/mobs/neutres.rs`, G11) | `identique` | — |
+| `max_minecart_speed` (8, expérimental) | vitesse des chariots | `vitesse_max_chariot` : la vitesse de pointe des daihachi sur rail (`cart_tick`, `server/src/wagons.rs`, G11) | `identique` | — |
 | `max_snow_accumulation_height` (1) | neige qui s'empile | `hauteur_max_neige` dans la neige qui tombe (`server/src/chaudron.rs`) (C5) | `identique` | — |
 | `mob_drops` (oui) | butin des créatures | `butin_des_creatures` (`server/src/mobs.rs`, ryujin, tsukimono) (C11) | `identique` | — |
 | `mob_explosion_drop_decay` (oui) | butin des explosions de créatures | `perte_explosion_creatures` (`server/src/mobs.rs`) (C4, C11) | `identique` | — |
@@ -646,27 +644,27 @@ n'agit pas (ou seulement en partie). La proposition est le nom français de la r
 | `players_nether_portal_creative_delay` (0) | délai du portail en créatif | `delai_torii_creatif` (`server/src/realms.rs`) (C11) | `identique` | — |
 | `players_nether_portal_default_delay` (80 ticks) | délai du portail | `delai_torii` 80 ticks (`server/src/realms.rs`) (C11) | `identique` | — |
 | `players_sleeping_percentage` (100) | dormeurs nécessaires | `pourcentage_dormeurs`, au moins un (`server/src/sommeil.rs`) (C10) | `identique` | — |
-| `projectiles_can_break_blocks` (oui) | projectiles cassent (pots, citrouilles) | `projectiles_casseurs` : réglable mais sans effet ; la flèche brise toujours la jarre haniwa et le bouton de glycine (`server/src/mobs.rs`) | `différent` | `projectiles_cassent` |
+| `projectiles_can_break_blocks` (oui) | projectiles cassent (pots, citrouilles) | `projectiles_casseurs` : coupée, la flèche ne brise plus la jarre haniwa ni le bouton de glycine (Projectile.mayBreak, G11) | `identique` | — |
 | `pvp` (oui) | combat entre joueurs | `combat_entre_joueurs` et `pvp` des scripts (`server/src/lib.rs`, `mobs/hoko.rs`, `mobs/compagnons.rs`) (C11) | `identique` | — |
-| `raids` (oui) | raids | `raids` empêche le raid dans `raid_omen_ends` (`server/src/mobs/raid.rs`) (D11k), mais n'arrête pas un raid en cours | `différent` | arrêter les raids en cours (Raids.tick) |
+| `raids` (oui) | raids | `raids` empêche le raid dans `raid_omen_ends` et arrête les raids en cours (`tick_raids`, `server/src/mobs/raid.rs`, G11) | `identique` | — |
 | `random_tick_speed` (3) | vitesse de pousse | `vitesse_des_ticks_au_hasard`, blocs par section et par tick (`server/src/sim.rs`) (C11) | `identique` | — |
-| `reduced_debug_info` (non) | cacher F3 | `informations_reduites` : réglable mais sans effet, F3 toujours complet | `différent` | `infos_reduites` |
+| `reduced_debug_info` (non) | cacher F3 | `informations_reduites` : l'écran F3 cache le lieu, la contrée, la graine et le bloc visé (`ServerMsg::DebugInfo`, `client/src/hud.rs`, G11) | `identique` | — |
 | `respawn_radius` (10) | dispersion à l'apparition | `rayon_apparition` dans `spawn_spot` (`server/src/sommeil.rs`) (C10) | `identique` | — |
 | `send_command_feedback` (oui) | retour des commandes | `retour_des_commandes` tait les réponses, pas les erreurs (`chat`, `server/src/chat.rs`) (C11) | `identique` | — |
 | `show_advancement_messages` (oui) | annonces de progrès | `messages_de_progres` (`emaki_grant`, `server/src/emaki.rs`) (F5b) | `identique` | — |
 | `show_death_messages` (oui) | messages de mort | `messages_de_mort` (`server/src/lib.rs`) (C10, C11) | `identique` | — |
-| `spawner_blocks_work` (oui) | générateurs actifs | `steles_actives` coupe les stèles (`spawn_from_steles`, `server/src/mobs.rs`), pas l'autel des épreuves (`tick_spawner`, `server/src/shiren.rs`) | `différent` | l'appliquer aussi à l'autel des épreuves |
+| `spawner_blocks_work` (oui) | générateurs actifs | `steles_actives` coupe les stèles (`spawn_from_steles`) et l'autel des épreuves (`tick_spawner`, `server/src/shiren.rs`, G11) | `identique` | — |
 | `spawn_mobs` (oui) | apparition des créatures | `apparition_des_creatures` (`server/src/naissance.rs`, `mobs.rs`, gaki, tamamushi…) (C11) | `identique` | — |
 | `spawn_monsters` (oui) | apparition des monstres seuls | `apparition_des_monstres` (`server/src/naissance.rs`, kodama) (C11) | `identique` | — |
 | `spawn_patrols` (oui) | patrouilles de pillards | `apparition_des_patrouilles` : les bandes de nobushi (`server/src/mobs/nobushi.rs`) (D11h) | `identique` | — |
 | `spawn_phantoms` (oui) | fantômes | `apparition_des_fantomes` : le makura-gaeshi (`server/src/mobs/makura.rs`) (D10k) | `identique` | — |
 | `spawn_wandering_traders` (oui) | marchand ambulant | `apparition_des_marchands` : le gyōshōnin (`server/src/mobs/gyoshonin.rs`) (D11g) | `identique` | — |
 | `spawn_wardens` (oui) | gardien des profondeurs | `apparition_des_gardiens` coupe l'appel de Kuraoni par le sakebi-goke (`server/src/sasayaki.rs`) (D13j) | `identique` | — |
-| `spectators_generate_chunks` (oui) | spectateurs chargent le monde | `spectateurs_explorent` : réglable mais sans effet | `différent` | `spectateurs_generent` |
+| `spectators_generate_chunks` (oui) | spectateurs chargent le monde | `spectateurs_explorent` : coupée, un spectateur ne reçoit que les chunks déjà en mémoire, sans en charger ni en créer (G11) | `identique` | — |
 | `spread_vines` (oui) | lianes qui poussent | `pousse_lianes` : la liane tsuta s'étend au tick aléatoire (`server/src/croissance.rs`) (D6f) | `identique` | — |
 | `tnt_explodes` (oui) | TNT active | `explosifs_actifs` dans `prime` (`server/src/sim.rs`) (C11) | `identique` | — |
 | `tnt_explosion_drop_decay` (non) | butin des explosions de TNT | `perte_explosion_explosifs` (`server/src/mobs.rs`) (C11) | `identique` | — |
-| `universal_anger` (non) | colère contre tous | `colere_universelle` : réglable mais sans effet | `différent` | `colere_universelle` |
+| `universal_anger` (non) | colère contre tous | `colere_universelle` : une neutre provoquée s'en prend au joueur le plus proche, tant que dure sa colère (20 à 39 s sans cible) (`server/src/mobs/neutres.rs`, G11) | `identique` | — |
 | `water_source_conversion` (oui) | eau infinie | `sources_d_eau` (`server/src/sim.rs`) (C11) | `identique` | — |
 
 Les règles d'Epicube qui n'existent pas dans Minecraft (`triche`, `extreme`, `mode`, `difficulte` dans `regles.txt`) sont

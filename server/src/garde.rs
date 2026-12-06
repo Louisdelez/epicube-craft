@@ -57,6 +57,8 @@ impl Server {
     /// Juge le deplacement du joueur `id` vers `to`, qui dit toucher le sol ou non.
     pub(crate) fn garde(&mut self, id: u32, to: [f64; 3], sol_annonce: bool) -> Verdict {
         let now = Instant::now();
+        // La regle `controle_du_vol_plane` coupee : le vol plane n'est plus limite en vitesse (elytraMovementCheck).
+        let check_glide = self.game.on(shared::gamerules::ELYTRA_MOVEMENT_CHECK);
         let world = &self.world;
         let Some(c) = self.clients.get_mut(&id) else { return Verdict::Accepte { sol: sol_annonce } };
         let premier = c.garde.t.is_none();
@@ -94,7 +96,9 @@ impl Server {
             c.garde.reserve = (c.garde.reserve + max * dt).min(plafond);
         }
         let a_plat = ((dest.x - from.x).powi(2) + (dest.z - from.z).powi(2)).sqrt();
-        c.garde.reserve -= a_plat;
+        if !(c.gliding && !check_glide) {
+            c.garde.reserve -= a_plat;
+        }
         if c.garde.reserve < 0.0 {
             c.garde.reserve = 0.0;
             return refuse(c, "trop vite", ici);
@@ -243,6 +247,25 @@ mod tests {
             va(&mut srv, [x, 301.0, 4.5], true, 0.05);
         }
         assert!(renvoye(&rx));
+    }
+
+    /// G11 : en vol plane, 150 blocs par seconde sont refuses ; la regle `controle_du_vol_plane` coupee les laisse
+    /// passer.
+    #[test]
+    fn le_vol_plane_suit_sa_regle() {
+        for (check, sent_back) in [(true, true), (false, false)] {
+            let (mut srv, rx) = terrain();
+            srv.game.set(shared::gamerules::ELYTRA_MOVEMENT_CHECK, if check { "true" } else { "false" }).unwrap();
+            srv.on_pos(1, [4.5, 305.0, 4.5], 0.0, 0.0, false);
+            srv.clients.get_mut(&1).unwrap().gliding = true;
+            let mut x = 4.5;
+            for _ in 0..10 {
+                x = if x > 11.0 { 4.5 } else { x + 7.5 };
+                va(&mut srv, [x, 305.0, 4.5], false, 0.05);
+                srv.clients.get_mut(&1).unwrap().gliding = true;
+            }
+            assert_eq!(renvoye(&rx), sent_back, "controle {check}");
+        }
     }
 
     #[test]

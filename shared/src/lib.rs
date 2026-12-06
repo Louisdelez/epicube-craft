@@ -81,6 +81,7 @@ pub mod yomi;
 pub mod tamashii;
 pub mod tsuika;
 pub mod momen;
+pub mod aventure;
 pub mod mizu;
 pub mod meido;
 pub mod takama;

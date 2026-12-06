@@ -62,17 +62,19 @@ pub(crate) enum Dmg {
     Generic,
     /// Etouffe dans un bloc plein (in_wall).
     InWall,
+    /// Ecrase par trop de corps (cramming) : l'armure ne le retient pas.
+    Cramming,
 }
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::InWall)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::InWall | Dmg::Cramming)
     }
 
     /// La fatigue que coute la blessure (`exhaustion` des damage_type) : 0,1, sauf ce qui vient de soi ou du monde
     /// sans coup porte.
     fn exhaustion(self) -> f64 {
-        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::InWall) {
+        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::InWall | Dmg::Cramming) {
             0.0
         } else {
             0.1

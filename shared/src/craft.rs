@@ -828,7 +828,7 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
         let max = max_dur(a.id);
         if a.id == b.id && max > 0 && a.n == 1 && b.n == 1 {
             let dur = (a.dur as u32 + b.dur as u32 + max as u32 / 20).min(max as u32) as u16;
-            return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE, art: 0, name: 0 });
+            return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 });
         }
     }
     // Une banniere a motifs et une banniere nue de la meme couleur : la copie.
@@ -1284,10 +1284,10 @@ mod tests {
         // Deux pioches usees se fondent en une, avec 5 % de bonus ; jamais au-dela du neuf.
         let pick = tool_id(PICK, 2);
         let mut g: Vec<Slot> = vec![None; 9];
-        g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE, art: 0, name: 0 });
-        g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE, art: 0, name: 0 });
-        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE, art: 0, name: 0 }));
-        g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE, art: 0, name: 0 });
+        g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 });
+        g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 });
+        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 }));
+        g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 });
         assert_eq!(result(&g).map(|s| s.dur), Some(250));
         // Le lingot de tamahagane : quatre eclats et quatre lingots d'or, sans forme.
         let g = grid([TAMA_SHARD, GOLD_INGOT, TAMA_SHARD, GOLD_INGOT, 0, GOLD_INGOT, TAMA_SHARD, GOLD_INGOT, TAMA_SHARD]);

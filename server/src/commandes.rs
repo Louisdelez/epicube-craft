@@ -129,6 +129,8 @@ impl Server {
         if let Some(dir) = &self.save_dir {
             let _ = disque::ecrire(&dir.join("regles_du_jeu.txt"), self.game.to_text().as_bytes());
         }
+        // L'ecran F3 de chacun suit la regle `informations_reduites`.
+        self.broadcast_all(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) }, None);
     }
 
     /// /titre <joueurs> <texte>

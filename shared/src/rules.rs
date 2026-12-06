@@ -79,11 +79,15 @@ pub struct Rules {
     pub hardcore: bool,
     /// Autorise a changer de mode de jeu en cours de partie.
     pub cheats: bool,
+    /// G11 : la difficulte est verrouillee (le cadenas de Minecraft) : plus personne ne la change. Le serveur seul le
+    /// sait (il ne voyage pas dans `ServerMsg::Rules`).
+    #[serde(skip)]
+    pub locked: bool,
 }
 
 impl Default for Rules {
     fn default() -> Self {
-        Rules { mode: SURVIVAL, difficulty: NORMAL, hardcore: false, cheats: false }
+        Rules { mode: SURVIVAL, difficulty: NORMAL, hardcore: false, cheats: false, locked: false }
     }
 }
 
@@ -91,6 +95,11 @@ impl Rules {
     /// Regles d'un monde cree avant leur existence : la survie normale, ou l'on pouvait deja s'envoler librement.
     pub fn legacy() -> Rules {
         Rules { cheats: true, ..Rules::default() }
+    }
+
+    /// La difficulte peut-elle changer : ni en extreme, ni verrouillee.
+    pub fn difficulty_free(&self) -> bool {
+        !self.hardcore && !self.locked
     }
 
     /// Remet d'aplomb des regles lues ou recues : valeurs dans leurs bornes, mode extreme toujours difficile.
@@ -117,6 +126,7 @@ impl Rules {
                 "difficulte" => r.difficulty = v.parse().unwrap_or(r.difficulty),
                 "extreme" => r.hardcore = flag,
                 "triche" => r.cheats = flag,
+                "verrou" => r.locked = flag,
                 _ => {}
             }
         }
@@ -124,7 +134,7 @@ impl Rules {
     }
 
     pub fn to_text(&self) -> String {
-        format!("mode={}\ndifficulte={}\nextreme={}\ntriche={}\n", self.mode, self.difficulty, self.hardcore as u8, self.cheats as u8)
+        format!("mode={}\ndifficulte={}\nextreme={}\ntriche={}\nverrou={}\n", self.mode, self.difficulty, self.hardcore as u8, self.cheats as u8, self.locked as u8)
     }
 }
 
@@ -148,12 +158,12 @@ mod tests {
 
     #[test]
     fn rules_file_roundtrip() {
-        let r = Rules { mode: CREATIVE, difficulty: EASY, hardcore: false, cheats: true };
+        let r = Rules { mode: CREATIVE, difficulty: EASY, hardcore: false, cheats: true, locked: true };
         assert_eq!(Rules::parse(&r.to_text()), r);
         assert_eq!(Rules::parse(""), Rules::default());
         // Le mode extreme impose la survie en difficile, sans triche.
         let h = Rules::parse("mode=1\ndifficulte=0\nextreme=1\ntriche=1\n");
-        assert_eq!(h, Rules { mode: SURVIVAL, difficulty: HARD, hardcore: true, cheats: false });
+        assert_eq!(h, Rules { mode: SURVIVAL, difficulty: HARD, hardcore: true, cheats: false, locked: false });
         assert_eq!(Rules::parse("difficulte=9\nautre=3").difficulty, NORMAL.max(HARD));
     }
 }

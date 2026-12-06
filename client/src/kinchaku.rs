@@ -29,6 +29,11 @@ pub fn given(st: &Stack) -> Option<String> {
     (st.name != 0).then(|| STORE.with(|s| s.borrow().names.get(&st.name).cloned())).flatten()
 }
 
+/// G11 : les droits d'aventure d'un objet, s'il en porte que l'on connait (leur texte vient avec les noms).
+pub fn rights(st: &Stack) -> Option<shared::aventure::Rights> {
+    (st.rights != 0).then(|| STORE.with(|s| s.borrow().names.get(&st.rights).and_then(|t| shared::aventure::parse(t).ok()))).flatten()
+}
+
 /// Le nom qu'on lit sur un objet : son nom donne, sinon celui de son genre.
 pub fn label(st: &Stack) -> String {
     given(st).unwrap_or_else(|| items::label(st))

@@ -45,19 +45,20 @@ pub(crate) struct CartEvents {
     pub blast: Option<f64>,
 }
 
-/// Le frein et la vitesse de pointe d'un chariot (getSlowdownFactor, getMaxSpeed, MinecartFurnace).
-fn roll_of(world: &World, m: &crate::mobs::Mob, ridden: bool) -> crate::rails::Roll {
-    use crate::rails::{Roll, TOP_SPEED};
+/// Le frein et la vitesse de pointe d'un chariot (getSlowdownFactor, getMaxSpeed, MinecartFurnace) ; `top` : la
+/// vitesse de pointe de la regle `vitesse_max_chariot` (8 blocs par seconde d'origine).
+fn roll_of(world: &World, m: &crate::mobs::Mob, ridden: bool, top: f64) -> crate::rails::Roll {
+    use crate::rails::Roll;
     match m.kind {
         mk::CHEST_CART | mk::HOPPER_CART => {
             let full = world.cargo.get(&m.id).map_or(0, |s| shared::signal::fullness(s)).min(15);
-            Roll { drag: 0.98 + (15 - full) as f64 * 0.001, top: TOP_SPEED, engine: false }
+            Roll { drag: 0.98 + (15 - full) as f64 * 0.001, top, engine: false }
         }
         mk::FURNACE_CART => {
             let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
             Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: ENGINE_TOP, engine }
         }
-        _ => Roll { drag: if ridden { 0.997 } else { 0.96 }, top: TOP_SPEED, engine: false },
+        _ => Roll { drag: if ridden { 0.997 } else { 0.96 }, top, engine: false },
     }
 }
 
@@ -69,10 +70,10 @@ pub(crate) fn tnt_power(speed_sq: f64, rng: &mut Rng) -> f64 {
 
 /// Un tick de chariot : les rails (ou la chute), le rail d'eveil, la meche, le charbon. `look` : la poussee du
 /// passager ; `ridden` : il a un passager.
-pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Vec3>, ridden: bool, rng: &mut Rng) -> CartEvents {
+pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Vec3>, ridden: bool, top: f64, rng: &mut Rng) -> CartEvents {
     let mut ev = CartEvents::default();
     let ridden = ridden || !m.ride.seats.is_empty();
-    let roll = roll_of(world, m, ridden);
+    let roll = roll_of(world, m, ridden, top);
     let steer = if roll.engine { Some(m.ride.push.normalize()) } else { look };
     let mut loose = m.ride.loose;
     let moved = crate::rails::cart_step(world, &mut m.pos, &mut m.vel, &mut m.yaw, steer, roll, &mut loose);
@@ -414,7 +415,7 @@ mod tests {
         let mut srv = track();
         let v = cart(&mut srv, mk::CHEST_CART, 2.5);
         let _rx = player(&mut srv, 1, [2.5, 301.0, 10.0]);
-        let empty = roll_of(&srv.world, mob(&srv, v), false).drag;
+        let empty = roll_of(&srv.world, mob(&srv, v), false, crate::rails::TOP_SPEED).drag;
         srv.vehicle_use(1, v);
         assert_eq!(srv.clients[&1].window, Win::Cart(v));
         // On y range une pile depuis l'inventaire, d'un clic avec Maj.
@@ -423,7 +424,7 @@ mod tests {
         assert_eq!(srv.world.cargo[&v][0], Some(Stack::new(items::DIAMOND, 64)));
         assert!(srv.cont_dirty.contains(&cargo_key(v)));
         // Vide ou charge : le frein n'est pas le meme.
-        let loaded = roll_of(&srv.world, mob(&srv, v), false).drag;
+        let loaded = roll_of(&srv.world, mob(&srv, v), false, crate::rails::TOP_SPEED).drag;
         assert!((empty - 0.995).abs() < 1e-9 && loaded < empty, "{empty} {loaded}");
         // Il ne prend personne.
         srv.close_window(1);

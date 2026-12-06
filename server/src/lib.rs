@@ -2107,8 +2107,26 @@ impl Server {
                 | ClientMsg::BookEdit { .. }
                 | ClientMsg::LecternPage { .. }
                 | ClientMsg::LecternTake
+                // Le spectateur regarde dans les rangements sans rien deplacer (G11).
+                | ClientMsg::SlotKey { .. }
+                | ClientMsg::Collect { .. }
+                | ClientMsg::ThrowSlot { .. }
+                | ClientMsg::Spread { .. }
+                | ClientMsg::CloneSlot { .. }
+                | ClientMsg::BagPick { .. }
         );
-        if (acts && !shared::rules::touches(mode)) || (matches!(msg, ClientMsg::Dig { .. }) && !shared::rules::builds(mode)) {
+        // En aventure, on ne creuse que ce que l'objet tenu permet de casser (can_break, G11).
+        let may_dig = |srv: &Server, pos: [i32; 3]| {
+            shared::rules::builds(mode) || (mode == shared::rules::ADVENTURE && srv.clients.get(&id).and_then(|c| c.inv[c.sel]).and_then(|st| srv.rights_of(&st)).is_some_and(|r| srv.world.get(pos).is_some_and(|(b, _)| r.breaks(b))))
+        };
+        // Le spectateur regarde dans les coffres, fours et alambics sans rien y toucher (ServerPlayerGameMode.useItemOn :
+        // getMenuProvider) ; ses clics dans la fenetre s'arretent ici avec le reste (G11).
+        if mode == shared::rules::SPECTATOR {
+            if let ClientMsg::Use { target: Some((pos, _)), .. } = &msg {
+                self.spectator_peek(id, *pos);
+            }
+        }
+        if (acts && !shared::rules::touches(mode)) || matches!(msg, ClientMsg::Dig { pos } if !may_dig(self, pos)) {
             return;
         }
         if let Some(dim) = self.clients.get(&id).map(|c| c.dim) {
@@ -2161,7 +2179,7 @@ impl Server {
                 }
             }
             ClientMsg::SetDifficulty(d) => {
-                if !self.rules.hardcore && d <= shared::rules::HARD {
+                if self.rules.difficulty_free() && d <= shared::rules::HARD {
                     self.rules.difficulty = d;
                     self.rules_changed();
                 }
@@ -2700,6 +2718,7 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim, gen: self.world.gen });
         c.send(ServerMsg::Rules { mode: c.mode, rules });
+        c.send(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) });
         c.send(ServerMsg::Time { time, day: self.day });
         c.send(ServerMsg::Weather { rain: self.weather.rain, thunder: self.weather.thunder && self.weather.rain });
         if !border.untouched() {
@@ -2959,6 +2978,22 @@ impl Server {
     /// Fait entendre un son a tous ceux qui sont dans ce monde (voir `shared::proto::sound`).
     pub(crate) fn sound(&self, pos: [i32; 3], kind: u8, pitch: u8) {
         self.broadcast(ServerMsg::Sound { pos, kind, pitch }, None);
+    }
+
+    /// Un son de boss ou de porte (ServerLevel.globalLevelEvent) : sous la regle `sons_pour_tous`, chaque joueur du
+    /// monde l'entend, venu de sa direction a deux blocs de lui quand il est loin ; sinon, un son ordinaire.
+    pub(crate) fn global_sound(&self, pos: [i32; 3], kind: u8, pitch: u8) {
+        if !self.game.on(shared::gamerules::GLOBAL_SOUND_EVENTS) {
+            self.sound(pos, kind, pitch);
+            return;
+        }
+        let src = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5);
+        for c in self.clients.values().filter(|c| c.ready && c.dim == self.dim) {
+            let eye = Vec3::from(c.pos) + Vec3::Y * 1.62;
+            let d = src - eye;
+            let at = if d.length() > 32.0 { eye + d.normalize() * 2.0 } else { src };
+            c.send(ServerMsg::Sound { pos: [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32], kind, pitch });
+        }
     }
 
     /// Donne de l'experience a un joueur (le Raccommodage ne joue que sur les orbes, voir `orbes`).
@@ -3580,6 +3615,31 @@ impl Server {
     }
 
     /// Le clic droit avec l'objet de la case tenue. Renvoie faux si rien ne s'est passe.
+    /// Le spectateur ouvre la fenetre d'un bloc qui en a une (rangements, distributeurs, entonnoirs, fours, alambic).
+    fn spectator_peek(&mut self, id: u32, pos: [i32; 3]) {
+        if self.clients.get(&id).is_none_or(|c| c.window != Win::None) {
+            return;
+        }
+        let Some((b, _)) = self.world.get(pos) else { return };
+        match b {
+            _ if blocks::is_store(b) => self.open_store(id, pos),
+            blocks::DROPPER | blocks::DISPENSER | blocks::HOPPER | blocks::ARTISAN => {
+                self.fit_container(pos, b);
+                self.open_window(id, Win::Chest(pos));
+            }
+            FURNACE | blocks::TATARA | blocks::SMOKER => {
+                self.world.furnaces.entry(pos).or_default();
+                self.open_window(id, Win::Furnace(pos));
+            }
+            blocks::YAKUEN => {
+                self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
+                self.world.brewers.entry(pos).or_insert((0, 0));
+                self.open_window(id, Win::Brewing(pos));
+            }
+            _ => {}
+        }
+    }
+
     fn use_hand(&mut self, id: u32, target: Option<([i32; 3], [i32; 3])>) -> bool {
         if self.clients.get(&id).is_none_or(|c| c.dead || c.window != Win::None) {
             return true;
@@ -4261,7 +4321,9 @@ impl Server {
 
     /// Pose le bloc tenu. Renvoie vrai si un bloc a ete pose.
     fn place(&mut self, id: u32, pos: [i32; 3], place: [i32; 3]) -> bool {
-        if !self.clients.get(&id).is_some_and(|c| shared::rules::builds(c.mode)) {
+        // En aventure, on ne pose que contre un bloc que l'objet tenu nomme (can_place_on, G11).
+        let adventure_ok = self.clients.get(&id).filter(|c| c.mode == shared::rules::ADVENTURE).and_then(|c| c.inv[c.sel]).and_then(|st| self.rights_of(&st)).is_some_and(|r| self.world.get(pos).is_some_and(|(b, _)| r.places_on(b)));
+        if !self.clients.get(&id).is_some_and(|c| shared::rules::builds(c.mode)) && !adventure_ok {
             return false;
         }
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
@@ -4892,8 +4954,13 @@ impl Server {
         };
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.send(ServerMsg::Window { kind });
+        // Le spectateur regarde sans bruit : ni couvercle, ni son, ni vibration (G11).
+        let ghost = c.mode == shared::rules::SPECTATOR;
         if let Some(p) = win.dirty_key() {
             self.cont_dirty.insert(p);
+        }
+        if ghost {
+            return;
         }
         if let Some(p) = win.pos() {
             self.trapped_viewers(p);
@@ -4959,15 +5026,18 @@ impl Server {
             return;
         }
         let win = c.window;
+        let ghost = c.mode == shared::rules::SPECTATOR;
         let chest = if let Win::Chest(p) = win { Some(p) } else { None };
         c.window = Win::None;
-        if let Some(p) = chest {
+        if let Some(p) = chest.filter(|_| !ghost) {
             self.trapped_viewers(p);
         }
         if let Win::Chest(p) | Win::Shinbitsu(p) = win {
-            self.vibrate_at(p, shared::sasayaki::CLOSE, Some(sasayaki::Who::Player(id)));
+            if !ghost {
+                self.vibrate_at(p, shared::sasayaki::CLOSE, Some(sasayaki::Who::Player(id)));
+            }
         }
-        let heard = self.chest_sound_at(win);
+        let heard = self.chest_sound_at(win).filter(|_| !ghost);
         let Some(c) = self.clients.get_mut(&id) else { return };
         let back: Vec<Stack> = c.craft.iter_mut().chain(std::iter::once(&mut c.cursor)).filter_map(|s| s.take()).collect();
         c.send(ServerMsg::Window { kind: WindowKind::None });
@@ -5928,6 +5998,12 @@ impl Server {
         c.stats_dirty = true;
         c.death = Some([c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32, c.dim as i32]);
         c.inv_dirty = true;
+        let dim = c.dim;
+        // Les neutres pardonnent (ou non) ; ses perles disparaissent (G11).
+        if dim == self.dim {
+            self.neutrals_see_death(id);
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return };
         // Comme Minecraft : 7 points par niveau, 100 au plus, en orbes la ou l'on tombe ; le reste est perdu.
         // La regle garder_inventaire garde tout : objets et experience.
         let keep = self.game.on(shared::gamerules::KEEP_INVENTORY);
@@ -6115,6 +6191,7 @@ impl Server {
         self.tick_survival();
         self.tick_leashes();
         self.tick_mobs();
+        self.cram();
         self.orochi_bar();
         self.tick_toro();
         self.tick_kanju();
@@ -6220,11 +6297,13 @@ impl Server {
             self.broadcast(msg, Some(id));
         }
 
-        // Chunks : les plus proches d'abord.
+        // Chunks : les plus proches d'abord. Sous la regle `spectateurs_explorent` coupee, un spectateur ne charge ni
+        // ne cree rien : il ne recoit que les chunks deja en memoire (ChunkMap.skipPlayer).
         let ids: Vec<u32> = self.clients.keys().copied().collect();
+        let ghosts_explore = self.game.on(shared::gamerules::SPECTATORS_GENERATE_CHUNKS);
         for id in ids {
-            let (center, view) = match self.clients.get(&id) {
-                Some(c) if c.ready && c.dim == dim => (c.chunk(), c.view),
+            let (center, view, ghost) = match self.clients.get(&id) {
+                Some(c) if c.ready && c.dim == dim => (c.chunk(), c.view, c.mode == shared::rules::SPECTATOR && !ghosts_explore),
                 _ => continue,
             };
             let mut wanted: Vec<(i32, (i32, i32))> = Vec::new();
@@ -6234,7 +6313,7 @@ impl Server {
                     for dx in -view..=view {
                         let d = dx * dx + dz * dz;
                         let key = (center.0 + dx, center.1 + dz);
-                        if d <= view * view && !c.sent.contains(&key) {
+                        if d <= view * view && !c.sent.contains(&key) && (!ghost || self.world.chunks.contains_key(&key)) {
                             wanted.push((d, key));
                         }
                     }
@@ -7077,6 +7156,25 @@ mod sim_tests {
         assert_eq!(srv.world.get(stone).map(|x| x.0), Some(STONE));
         give(&mut srv, Stack::new(DIRT as u16, 4));
         assert!(!srv.place(id, stone, [stone[0], stone[1] + 1, stone[2]]));
+        // Avec des droits (G11, can_break et can_place_on) : la pioche qui peut casser la pierre la casse, pas la
+        // terre ; la terre qui se pose sur la pierre s'y pose, pas sur la terre.
+        let (rock, soil) = ([c[0] - 2, c[1], c[2]], [c[0] - 3, c[1], c[2]]);
+        srv.world.set(rock, STONE, 0);
+        srv.world.set(soil, DIRT, 0);
+        let pick = srv.with_rights(Stack::new(items::tool_id(items::PICK, 2), 1), &shared::aventure::parse("casser=pierre").unwrap());
+        give(&mut srv, pick);
+        for p in [soil, rock] {
+            srv.clients.get_mut(&id).unwrap().last_dig = Instant::now() - Duration::from_secs(60);
+            srv.on_msg(id, ClientMsg::Dig { pos: p });
+        }
+        assert_eq!((srv.world.get(rock).map(|x| x.0), srv.world.get(soil).map(|x| x.0)), (Some(AIR), Some(DIRT)));
+        let dirt = srv.with_rights(Stack::new(DIRT as u16, 4), &shared::aventure::parse("poser_sur=pierre").unwrap());
+        give(&mut srv, dirt);
+        assert!(!srv.place(id, soil, [soil[0], soil[1] + 1, soil[2]]));
+        srv.world.set(rock, STONE, 0);
+        assert!(srv.place(id, rock, [rock[0], rock[1] + 1, rock[2]]));
+        assert_eq!(srv.world.get([rock[0], rock[1] + 1, rock[2]]).map(|x| x.0), Some(DIRT));
+        give(&mut srv, Stack::new(DIRT as u16, 4));
 
         // Creatif : la pierre casse d'un coup et ne laisse rien ; poser ne coute rien ; on vole ; on ne craint rien.
         srv.on_msg(id, ClientMsg::SetMode(CREATIVE));
@@ -7103,6 +7201,19 @@ mod sim_tests {
         srv.on_msg(id, ClientMsg::SetMode(SPECTATOR));
         srv.on_msg(id, ClientMsg::OpenInventory);
         assert_eq!(srv.clients[&id].window, Win::None);
+        // Il regarde dans un taru sans rien y prendre (G11).
+        let barrel = [c[0] + 4, c[1] + 1, c[2]];
+        srv.world.set(barrel, blocks::TARU, 0);
+        let mut inside = vec![None; 27];
+        inside[0] = Some(Stack::new(items::DIAMOND, 1));
+        srv.world.chests.insert(barrel, inside);
+        srv.on_msg(id, ClientMsg::Use { target: Some((barrel, [barrel[0], barrel[1] + 1, barrel[2]])), hit: [128; 3] });
+        assert_eq!(srv.clients[&id].window, Win::Chest(barrel));
+        srv.on_msg(id, ClientMsg::Click { slot: SlotRef::Cont(0), right: false, shift: true });
+        srv.on_msg(id, ClientMsg::SlotKey { slot: SlotRef::Cont(0), key: 0 });
+        assert_eq!(srv.world.chests[&barrel][0].map(|s| s.id), Some(items::DIAMOND));
+        assert_eq!(srv.store_viewers(barrel), 0, "le spectateur n'ouvre pas le couvercle");
+        srv.on_msg(id, ClientMsg::CloseWindow);
         srv.hurt_player(id, 8.0, Vec3::ZERO);
         assert_eq!(srv.clients[&id].hp, 20.0);
         srv.on_msg(id, ClientMsg::SetMode(SURVIVAL));
@@ -7125,6 +7236,18 @@ mod sim_tests {
         assert_eq!(srv.mobs.len(), n);
         srv.spawn_mob(mk::COW, at, 0.0, 10.0);
         assert_eq!(srv.mobs.len(), n + 1);
+
+        // Le cadenas (G11) : verrouillee, la difficulte ne change plus, ni par le menu ni par la commande.
+        srv.chat(id, "/difficulte verrouiller".into());
+        assert!(srv.rules.locked);
+        let d = srv.rules.difficulty;
+        let other = if d == EASY { HARD } else { EASY };
+        srv.on_msg(id, ClientMsg::SetDifficulty(other));
+        srv.chat(id, "/difficulte difficile".into());
+        srv.chat(id, "/difficulte facile".into());
+        assert_eq!(srv.rules.difficulty, d);
+        assert!(shared::rules::Rules::parse(&srv.rules.to_text()).locked, "le verrou se garde");
+        srv.rules.locked = false;
 
         // Mode extreme : difficile impose, plus de triche ; apres la mort on reste spectateur.
         srv.rules.hardcore = true;

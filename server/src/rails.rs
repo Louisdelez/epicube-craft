@@ -7,7 +7,9 @@ use super::*;
 use shared::blocks::*;
 use shared::signal::{self as sg, add, DIRS4};
 
-/// Vitesse maximale sur rail de reiseki, en blocs par seconde.
+/// Vitesse maximale d'origine sur rail de reiseki, en blocs par seconde (la regle `vitesse_max_chariot` la regle en
+/// jeu).
+#[cfg(test)]
 pub(crate) const TOP_SPEED: f64 = 8.0;
 
 /// Demi-largeur et hauteur d'un chariot (0,98 x 0,7 bloc).

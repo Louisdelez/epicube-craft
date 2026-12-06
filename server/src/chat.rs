@@ -78,7 +78,24 @@ impl Server {
                 };
             }
         }
-        match self.command(id, &name, line) {
+        let result = self.command(id, &name, line);
+        // Ce qu'une commande de triche a fait, les autres joueurs qui peuvent tricher le lisent entre crochets (si les
+        // commandes font leur retour), et le journal du serveur le garde sous la regle `journal_des_commandes`
+        // (CommandSourceStack.broadcastToAdmins).
+        if let Some(reply) = result.as_ref().ok().filter(|r| !r.is_empty() && cmd::find(first).is_some_and(|s| s.cheat)) {
+            let note = format!("[{name} : {reply}]");
+            if self.game.on(shared::gamerules::SEND_COMMAND_FEEDBACK) {
+                for (oid, o) in &self.clients {
+                    if *oid != id && o.ready {
+                        o.send(ServerMsg::Chat { text: note.clone(), kind: chat::INFO });
+                    }
+                }
+            }
+            if self.game.on(shared::gamerules::LOG_ADMIN_COMMANDS) {
+                println!("{note}");
+            }
+        }
+        match result {
             Ok(reply) if reply.is_empty() => {}
             // La regle retour_des_commandes tait ce que les commandes ont fait (pas leurs erreurs).
             Ok(_) if !self.game.on(shared::gamerules::SEND_COMMAND_FEEDBACK) => {}
@@ -128,10 +145,20 @@ impl Server {
                 Ok(if whom.is_empty() { String::new() } else { format!("{} passe en mode {}", whom.join(", "), rules::mode_name(mode).to_lowercase()) })
             }
             "difficulte" => {
-                let d = cmd::index_of(&cmd::DIFFICULTIES, args[0]).ok_or_else(|| format!("Difficulté inconnue : {}. Choix : {}", args[0], cmd::DIFFICULTIES.join(", ")))?;
                 if self.rules.hardcore {
                     return Err("Mode extrême : la difficulté est verrouillée".into());
                 }
+                if self.rules.locked {
+                    return Err("La difficulté est verrouillée".into());
+                }
+                // Le cadenas (G11) : une fois verrouillee, la difficulte ne change plus.
+                if matches!(cmd::plain(args[0]).as_str(), "verrouiller" | "lock") {
+                    self.rules.locked = true;
+                    self.rules_changed();
+                    self.announce(&format!("Difficulté verrouillée : {}", rules::difficulty_name(self.rules.difficulty).to_lowercase()), chat::INFO);
+                    return Ok(String::new());
+                }
+                let d = cmd::index_of(&cmd::DIFFICULTIES, args[0]).ok_or_else(|| format!("Difficulté inconnue : {}. Choix : {}, verrouiller", args[0], cmd::DIFFICULTIES.join(", ")))?;
                 self.rules.difficulty = d;
                 self.rules_changed();
                 self.announce(&format!("Difficulté : {}", rules::difficulty_name(d).to_lowercase()), chat::INFO);
@@ -191,7 +218,10 @@ impl Server {
                 Ok(format!("Téléporté en {:.1} {:.1} {:.1}", to[0], to[1], to[2]))
             }
             "donner" => {
-                let item = cmd::item_from(args[0]).ok_or_else(|| format!("Objet inconnu : {}", args[0]))?;
+                // L'objet, et ses droits d'aventure entre crochets (G11) : pioche_de_fer[casser=pierre|terre].
+                let (word, rights) = shared::aventure::split(args[0]);
+                let item = cmd::item_from(word).ok_or_else(|| format!("Objet inconnu : {word}"))?;
+                let rights = rights.map(shared::aventure::parse).transpose()?.unwrap_or_default();
                 let n = match args.get(1) {
                     Some(w) => w.parse::<u32>().ok().filter(|n| (1..=2304).contains(n)).ok_or_else(|| format!("Quantité invalide : {w} (de 1 à 2304)"))?,
                     None => 1,
@@ -202,7 +232,8 @@ impl Server {
                     let mut left = n;
                     while left > 0 {
                         let take = left.min(per);
-                        self.give(*w, Stack::new(item, take as u8));
+                        let st = self.with_rights(Stack::new(item, take as u8), &rights);
+                        self.give(*w, st);
                         left -= take;
                     }
                 }

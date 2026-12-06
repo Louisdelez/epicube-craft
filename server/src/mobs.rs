@@ -71,6 +71,7 @@ pub(crate) mod panda;
 pub(crate) mod konayuki;
 pub(crate) mod climat;
 pub(crate) mod ittan;
+pub(crate) mod neutres;
 #[cfg(test)]
 mod creatures9;
 
@@ -284,6 +285,10 @@ pub struct Mob {
     pub(crate) kesaran: kesaran::Kesaran,
     /// Ce qui fait d'un ittan-momen un ittan-momen (voir `ittan`).
     pub(crate) ittan: ittan::Ittan,
+    /// G11 : le joueur mort a qui elle en veut encore (sans `pardon_des_morts`), et sa colere contre tous les joueurs
+    /// (`colere_universelle`), en ticks.
+    pub(crate) grudge: Option<u32>,
+    pub(crate) anger_all: u32,
     /// La vie d'un villageois, que garde le tsukimono (voir `village`).
     pub(crate) folk: crate::village::Folk,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
@@ -981,6 +986,8 @@ impl Server {
             omugai: omugai::Omugai::default(),
             kesaran: kesaran::Kesaran::default(),
             ittan: ittan::Ittan::default(),
+            grudge: None,
+            anger_all: 0,
             folk: crate::village::Folk::default(),
             love_by: None,
             yoroi_event: None,
@@ -1517,7 +1524,7 @@ impl Server {
                     look * axis(FORWARD, BACK) + Vec3::new(look.z, 0.0, -look.x) * axis(LEFT, RIGHT)
                 });
                 let ridden = drivers.contains_key(&m.id);
-                let ev = crate::wagons::cart_tick(&self.world, m, push.filter(|p| p.length_squared() > 0.01), ridden, &mut self.rng);
+                let ev = crate::wagons::cart_tick(&self.world, m, push.filter(|p| p.length_squared() > 0.01), ridden, self.game.get(shared::gamerules::MAX_MINECART_SPEED) as f64, &mut self.rng);
                 if ev.eject {
                     acts.push(Act::Eject(m.id));
                 }
@@ -1625,6 +1632,7 @@ impl Server {
             m.hurt_cd -= DT;
             m.tp_cd -= DT;
             let (hw, h) = m.dims();
+            self.neutral_rules(m, &players);
             if m.kind == mk::WYRM {
                 self.wyrm_step(m, &players, &crystals, &mut acts);
             } else if m.kind == mk::MAKURA {
@@ -3650,12 +3658,14 @@ impl Server {
             if self.world.get(c).is_some_and(|(b, _)| matches!(b, shared::suisho::SUISHO_BLOCK | shared::suisho::BUDDING)) {
                 self.sound(c, shared::proto::sound::SUISHO, 0);
             }
-            // Une fleche brise la jarre haniwa qu'elle touche (DecoratedPotBlock.onProjectileHit).
-            if self.world.get(c).is_some_and(|(b, _)| b == shared::haniwa::HANIWA) {
+            // Une fleche brise la jarre haniwa qu'elle touche (DecoratedPotBlock.onProjectileHit), si la regle
+            // `projectiles_casseurs` le permet (Projectile.mayBreak).
+            let may_break = self.game.on(shared::gamerules::PROJECTILES_BREAK_BLOCKS);
+            if may_break && self.world.get(c).is_some_and(|(b, _)| b == shared::haniwa::HANIWA) {
                 self.haniwa_shatter(c);
             }
             // Une fleche casse le bouton de glycine celeste qu'elle touche (ChorusFlowerBlock.onProjectileHit).
-            if self.world.get(c).is_some_and(|(b, _)| b == shared::glycine::BUD) {
+            if may_break && self.world.get(c).is_some_and(|(b, _)| b == shared::glycine::BUD) {
                 self.break_block(c, true);
             }
         }
@@ -4226,6 +4236,10 @@ impl Server {
         if m.kind != mk::OKAMI && m.kind != mk::PANDA && !(m.kind == mk::HIGUMA && m.age >= 0.0) && !mk::hostile(m.kind) {
             m.panic = 4.0;
             m.flee_from = from;
+        }
+        // Une neutre frappee, sous la colere universelle, en veut a tous (G11).
+        if neutres::neutral(m.kind) && self.game.on(shared::gamerules::UNIVERSAL_ANGER) {
+            m.anger_all = neutres::anger_all_ticks(m.id);
         }
         // Une abeille frappee se venge ; le yurei aussi.
         if m.kind == mk::BEE {

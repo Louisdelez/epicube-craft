@@ -1234,6 +1234,8 @@ pub struct App {
     /// Monture qui saute (equide apprivoise et selle) : la barre de saut remplace l'experience ; le saut se prepare
     /// tant que la touche est tenue (secondes).
     pub(crate) steed_jumper: bool,
+    /// G11 : la creature dans laquelle le spectateur est entre (il voit par ses yeux ; Maj pour en sortir).
+    possess: Option<u32>,
     /// G10 : l'ittan-momen adulte sur lequel on se tient, et ou il etait : on se deplace avec lui.
     deck: Option<(u32, Vec3)>,
     pub(crate) ride_charge: Option<f32>,
@@ -1241,6 +1243,8 @@ pub struct App {
     pub(crate) steed_hp: Option<[f32; 2]>,
     /// Graine du monde, telle qu'elle a ete choisie (partie solo) ou recue du serveur.
     pub seed_label: Option<String>,
+    /// G11 : la regle `informations_reduites` : l'ecran F3 cache le lieu, la graine et ce que l'on vise.
+    pub(crate) reduced_debug: bool,
     /// Origine d'affichage, en blocs (X, Z), multiple de 1024. Le monde fait 60 millions de blocs de large,
     /// bien plus que ce qu'un flottant simple sait placer au bloc pres : le client travaille donc en
     /// coordonnees locales, proches de zero, et ne convertit qu'en parlant au serveur.
@@ -1576,10 +1580,12 @@ impl App {
             ride_yaw: None,
             steer_sent: 0,
             steed_jumper: false,
+            possess: None,
             deck: None,
             ride_charge: None,
             steed_hp: None,
             seed_label: None,
+            reduced_debug: false,
             origin: [0, 0],
             rebasing: false,
             step_n: 0,
@@ -2394,6 +2400,7 @@ impl App {
                         r.trims = trims;
                     }
                 }
+                ServerMsg::DebugInfo { reduced } => self.reduced_debug = reduced,
                 ServerMsg::Tints { id, mob, tints } => {
                     if mob {
                         if let Some(m) = self.mobs.get_mut(&id) {
@@ -3578,9 +3585,31 @@ impl App {
 
     /// Viser, casser, frapper, poser et utiliser.
     fn interact(&mut self, dt: f32, inp: &Input, eye: Vec3, dir: Vec3) {
-        // Un spectateur ne vise rien et ne touche a rien.
+        // Un spectateur ne touche a rien : il regarde dans un rangement d'un clic droit, et entre dans une creature d'un
+        // clic gauche pour voir par ses yeux (G11, Minecraft : useItemOn et setCamera du spectateur).
         if !shared::rules::touches(self.mode) {
             (self.target, self.dig, self.dig_frac) = (None, None, None);
+            if self.possess.is_none() && inp.lmb_click {
+                let pick = self
+                    .mobs
+                    .iter()
+                    .filter_map(|(id, m)| {
+                        let (hw, h) = mk::size(m.kind);
+                        let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 };
+                        ray_box(eye, dir, m.shown - Vec3::new(hw as f32, 0.0, hw as f32) * k, m.shown + Vec3::new(hw as f32, h as f32, hw as f32) * k).filter(|t| *t < REACH).map(|t| (t, *id))
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                if let Some((_, id)) = pick {
+                    self.possess = Some(id);
+                }
+            }
+            if inp.rmb_click && self.possess.is_none() {
+                if let Some((p, prev)) = self.world.raycast(eye, dir, REACH, 0) {
+                    let hit = entry_point(eye, dir, p);
+                    let target = Some((self.abs_cell(p.to_array()), self.abs_cell(prev.to_array())));
+                    self.net.send(ClientMsg::Use { target, hit });
+                }
+            }
             return;
         }
         if inp.scroll != 0.0 {
@@ -3805,9 +3834,17 @@ impl App {
                 } else {
                     b
                 };
-                // Creatif : tout casse d'un coup. Aventure : rien ne se casse.
+                // Creatif : tout casse d'un coup. Aventure : rien ne se casse, sauf ce que l'objet tenu permet de casser
+                // (can_break, G11).
+                let allowed = self.inv.get(self.sel).copied().flatten().as_ref().and_then(kinchaku::rights).is_some_and(|r| r.breaks(b));
                 let time = match self.mode {
                     shared::rules::CREATIVE => Some(0.0),
+                    shared::rules::ADVENTURE if allowed => {
+                        let efficiency = self.inv.get(self.sel).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::EFFICIENCY));
+                        let aqua = self.armor.first().copied().flatten().is_some_and(|st| st.ench.level(shared::ench::AQUA_AFFINITY) > 0);
+                        let factor = items::dig_factor(self.fx_all().dig_factor(), self.on_ground, self.underwater && !aqua);
+                        items::break_time_at(b, meta, held, efficiency).map(|t| (t / factor.max(1e-6)) as f32)
+                    }
                     m if !shared::rules::builds(m) => None,
                     // La tama du Ryujin saute des qu'on la frappe.
                     _ if b == blocks::RYU_TAMA => Some(0.0),
@@ -3936,6 +3973,27 @@ impl App {
             self.yaw -= inp.dx * 0.0025 * sens;
             let dy = if st.invert_y { -inp.dy } else { inp.dy };
             self.pitch = (self.pitch - dy * 0.0025 * sens).clamp(-1.55, 1.55);
+        }
+        // Le spectateur dans une creature : a ses yeux, de son regard, jusqu'a Maj (ou qu'elle disparaisse, ou qu'il
+        // quitte le mode spectateur).
+        if let Some(id) = self.possess {
+            let leave = self.mode != shared::rules::SPECTATOR || inp.pressed.contains(&self.keys.key(controls::Act::Down));
+            match self.mobs.get(&id).filter(|_| !leave) {
+                Some(m) => {
+                    let (_, h) = mk::size(m.kind);
+                    let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 };
+                    self.pos = m.shown + Vec3::Y * (h as f32 * k * 0.85 - 1.62);
+                    self.yaw = m.yaw;
+                    self.vel = Vec3::ZERO;
+                    self.send_acc += dt;
+                    if self.send_acc >= 1.0 / TPS as f32 {
+                        self.send_acc = 0.0;
+                        self.net.send(ClientMsg::Pos { pos: self.abs(self.pos), yaw: self.yaw as f64, pitch: self.pitch as f64, on_ground: false });
+                    }
+                    return false;
+                }
+                None => self.possess = None,
+            }
         }
         // Couche dans le futon : on ne bouge plus, on regarde seulement ; Maj fait se relever.
         if let Some(bed) = self.sleep_at {
@@ -5677,8 +5735,13 @@ impl App {
                 None => push_box(&mut ents, d.pos, yaw_basis(d.age * 1.5), Vec3::Y * bob, Vec3::splat(0.14), [255; 4], Tex::Tile(items::icon(d.item)), l),
             }
         }
+        let inside = self.possess.and_then(|id| self.mobs.get(&id)).map(|m| m as *const MobView);
         for m in self.mobs.values() {
             if m.shown.distance_squared(eye) > 96.0 * 96.0 {
+                continue;
+            }
+            // Le spectateur ne voit pas la creature dans laquelle il est (G11).
+            if inside == Some(m as *const MobView) {
                 continue;
             }
             // Le gyoshonin qui a bu son remede d'invisibilite ne se voit pas (son etat).
@@ -7083,7 +7146,7 @@ impl Shell {
             let _ = std::fs::create_dir_all(&dir);
             let _ = std::fs::write(&note, n.to_string());
             // Les regles choisies a la creation accompagnent le monde.
-            let rules = shared::rules::Rules { mode: self.new_mode.min(3), difficulty: self.new_difficulty, hardcore: self.new_mode == 4, cheats: self.new_cheats }.checked();
+            let rules = shared::rules::Rules { mode: self.new_mode.min(3), difficulty: self.new_difficulty, hardcore: self.new_mode == 4, cheats: self.new_cheats, locked: false }.checked();
             let _ = std::fs::write(dir.join("regles.txt"), rules.to_text());
             Some(n.to_string())
         };

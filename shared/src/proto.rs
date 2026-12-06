@@ -757,6 +757,8 @@ pub enum ServerMsg {
     /// Les couleurs du cuir teint que porte un joueur ou une creature (`somekawa::code`, 0 : aucune) : tete, torse,
     /// jambes, pieds ; l'armure d'okami ou le bajo dans la case du torse.
     Tints { id: u32, mob: bool, tints: [u32; 4] },
+    /// G11 : la regle `informations_reduites` (reducedDebugInfo) : l'ecran F3 cache le lieu.
+    DebugInfo { reduced: bool },
 }
 
 /// Les genres de `ServerMsg::Particles` : les tsubu courantes du client, dans l'ordre.

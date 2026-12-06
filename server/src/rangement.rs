@@ -110,7 +110,7 @@ impl Server {
     /// Ceux qui regardent le rangement en `p` (l'une ou l'autre moitie d'un tansu double).
     pub(crate) fn store_viewers(&self, p: [i32; 3]) -> usize {
         let parts = chest_parts(&self.world, p);
-        self.clients.values().filter(|c| matches!(c.window, Win::Chest(q) if parts.contains(&q))).count()
+        self.clients.values().filter(|c| c.mode != shared::rules::SPECTATOR && matches!(c.window, Win::Chest(q) if parts.contains(&q))).count()
     }
 
     /// Le couvercle du taru : ouvert tant que quelqu'un y regarde (BarrelBlockEntity.updateBlockState).

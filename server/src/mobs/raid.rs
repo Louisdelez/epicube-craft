@@ -185,7 +185,12 @@ impl Server {
         self.raid_omens();
         self.ring_out();
         let mut list = std::mem::take(&mut self.raids.list);
+        // Raids.tick : la regle `raids` coupee arrete les raids en cours.
+        let allowed = self.game.on(shared::gamerules::RAIDS);
         for r in list.iter_mut() {
+            if !allowed {
+                r.status = Status::Stopped;
+            }
             self.tick_raid(r);
         }
         for r in list.iter().filter(|r| r.status == Status::Stopped) {
@@ -758,6 +763,11 @@ mod tests {
         let id = srv.raids.list[0].id;
         assert_eq!(srv.raid_omen_ends(1, Vec3::new(2.0, y, 2.0), 4), Some(id));
         assert_eq!((srv.raids.list.len(), srv.raids.list[0].level), (1, 5));
+        // La regle `raids` coupee arrete le raid en cours (G11).
+        srv.game.set(shared::gamerules::RAIDS, "false").unwrap();
+        srv.tick_raids();
+        assert!(srv.raids.list.is_empty());
+        srv.game.set(shared::gamerules::RAIDS, "true").unwrap();
         // Hors du village (et sans la regle raids) : rien.
         let mut far = Server::new(31, None);
         far.spawning = false;

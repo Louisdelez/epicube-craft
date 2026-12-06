@@ -25,9 +25,12 @@ pub(crate) fn tell<'a>(srv: (&HashMap<u64, shared::soshi::Book>, &HashMap<u64, S
         if guard > 4096 {
             break;
         }
-        if st.name != 0 && c.titles.insert(st.name) {
-            if let Some(n) = names.get(&st.name) {
-                c.send(ServerMsg::ItemName { key: st.name, name: n.clone() });
+        // Le nom, et les droits d'aventure (G11), gardes avec les noms.
+        for key in [st.name, st.rights] {
+            if key != 0 && c.titles.insert(key) {
+                if let Some(n) = names.get(&key) {
+                    c.send(ServerMsg::ItemName { key, name: n.clone() });
+                }
             }
         }
         if shared::kinchaku::is(st.id) && st.art != 0 && c.titles.insert(st.art) {
@@ -49,6 +52,23 @@ impl Server {
                 eprintln!("Echec de la sauvegarde des noms : {e}");
             }
         }
+    }
+
+    /// G11 : les droits d'aventure d'un objet (can_break, can_place_on), s'il en porte.
+    pub(crate) fn rights_of(&self, st: &Stack) -> Option<shared::aventure::Rights> {
+        (st.rights != 0).then(|| self.names.get(&st.rights).and_then(|t| shared::aventure::parse(t).ok())).flatten()
+    }
+
+    /// Donne des droits d'aventure a un objet : leur texte se garde avec les noms.
+    pub(crate) fn with_rights(&mut self, st: Stack, r: &shared::aventure::Rights) -> Stack {
+        if r.is_empty() {
+            return Stack { rights: 0, ..st };
+        }
+        let key = shared::aventure::key(r);
+        if self.names.insert(key, r.text()).is_none() {
+            self.save_names();
+        }
+        Stack { rights: key, ..st }
     }
 
     /// Le nom que montre un objet : le sien, ou celui de son genre.

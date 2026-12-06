@@ -73,6 +73,7 @@ pub fn death_message(name: &str, cause: Option<&Cause>) -> String {
         (Dmg::Cactus, None) => format!("Un saboten pique {name} a mort"),
         (Dmg::FlyIntoWall, _) => format!("{name} se fracasse contre un mur en plein vol"),
         (Dmg::InWall, _) => format!("{name} étouffe dans un mur"),
+        (Dmg::Cramming, _) => format!("{name} meurt écrasé dans la foule"),
         (Dmg::Kokemomo, _) => format!("{name} se pique a mort dans un buisson de kokemomo"),
         (Dmg::Stalactite, _) => format!("Une concretion qui tombe transperce {name}"),
         (Dmg::Stalagmite, _) => format!("{name} s'empale sur une concretion"),
