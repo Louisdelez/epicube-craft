@@ -42,15 +42,15 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 12. Fabrication et livre de recettes | 10 | 9 | 1 | 0 | nombre de recettes (contenu) |
 | 13. Fours et combustibles | 11 | 11 | 0 | 0 | — (G13) |
 | 14. Postes de travail | 8 | 8 | 0 | 0 | — |
-| 15. Cartes, boussoles, horloges | 9 | 7 | 1 | 1 | barre de repérage |
+| 15. Cartes, boussoles, horloges | 9 | 8 | 1 | 0 | voir la ligne |
 | 16. Progrès et statistiques | 6 | 6 | 0 | 0 | — (G13) |
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 5 | 1 | 0 | voir la ligne |
-| 19. Règles de jeu (59) | 59 | 58 | 1 | 0 | barre de repérage |
-| 20. Commandes (≈ 90, regroupées) | 73 | 62 | 9 | 2 | `/attribut`, `/repere` ; écarts de `/particule`, `/batir`, états de bloc |
+| 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
+| 20. Commandes (≈ 90, regroupées) | 73 | 63 | 10 | 0 | attributs sans effet en jeu (`/attribut`) ; écarts de `/particule`, `/batir`, états de bloc |
 | 21. Villageois et commerce | 24 | 15 | 9 | 0 | écarts d'offres et de prix |
 | 22. Raids et présages | 9 | 8 | 1 | 0 | voir la ligne |
-| **Total** | **501** | **470** | **28** | **3** | |
+| **Total** | **501** | **473** | **28** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -548,7 +548,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs`), `smelt
 | Boussole de récupération (lieu de la dernière mort) | retrouver ses affaires | boussole des âmes : lieu de la dernière mort, dans le monde de la mort, sauvegardé (D14a) | `identique` | « Hōi-ban des âmes » |
 | Horloge (heure du jour, utile sous terre) | savoir l'heure | wadokei : une aiguille, midi en haut, à la surface seulement, folle ailleurs (D14a) | `identique` | « Wadokei » |
 | Longue-vue | voir loin | tōmegane `TOMEGANE` : ×10, voile noir, regard ×0,125, pas à 20 % (D14a) | `identique` | « Tōmegane » |
-| Barre de repérage des joueurs et points de passage (`/waypoint`) | trouver ses amis | rien ; seule la règle `barre_de_reperage` est déclarée (`LOCATOR_BAR`, `shared/src/gamerules.rs`), sans effet | `absent` | lanternes de couleur dans la barre |
+| Barre de repérage des joueurs et points de passage (`/waypoint`) | trouver ses amis | la barre de repérage prend la place de l'expérience (sauf 5 s après un gain) : chaque joueur de la dimension, à moins de min(émission, réception), à angle × 173 / 120 pixels du milieu sur ±60° ; couleur de `/repere`, sinon de l'équipe, sinon tirée du nom à 90 % de clarté ; rond en quatre tailles (128 à 332 blocs) ou nœud ; flèche au-dessus ou au-dessous ; accroupi, invisible ou masqué, on n'émet plus ; le spectateur reçoit tout (`shared/src/repere.rs`, `server/src/repere.rs`, G20) | `identique` | points ronds ou en ruban de fête |
 | Coordonnées (F3) | se repérer | touche `informations` `F3` (`client/src/controls.rs`) | `identique` | — |
 
 ## 16. Progrès et statistiques
@@ -627,7 +627,7 @@ n'agit pas (ou seulement en partie). La proposition est le nom français de la r
 | `keep_inventory` (non) | garder ses objets | `garder_inventaire` : objets et expérience gardés (`server/src/lib.rs`) (C11) | `identique` | — |
 | `lava_source_conversion` (non) | lave infinie | `sources_de_lave` (`server/src/sim.rs`) (C11) | `identique` | — |
 | `limited_crafting` (non) | seulement les recettes connues | `fabrication_limitee` : la grille refuse les recettes absentes du recueil (G13) | `identique` | `fabrication_limitee` |
-| `locator_bar` (oui) | barre de repérage | `barre_de_reperage` : réglable mais sans effet, pas de barre | `différent` | `barre_reperage` |
+| `locator_bar` (oui) | barre de repérage | `barre_de_reperage` : fausse, plus aucun point de passage n'est envoyé et l'expérience reprend sa place (G20) | `identique` | `barre_de_reperage` |
 | `log_admin_commands` (oui) | journaliser les commandes | `journal_des_commandes` : ce qu'une commande de triche a fait s'écrit au journal du serveur entre crochets ; les autres joueurs le lisent si `retour_des_commandes` est vraie (`chat`, G11) | `identique` | — |
 | `max_block_modifications` (32 768) | limite de `/fill`, `/clone` | `blocs_par_commande` borne `/remplir` et `/cloner` (`cmd_fill`, `cmd_clone`, `server/src/commandes.rs`) (C11) | `identique` | — |
 | `max_command_forks` (65 536) | limite de `/execute` | `embranchements_max` : borne les sources de `/executer` (`cmd_execute`, `server/src/executer.rs`) (G12) | `identique` | — |
@@ -707,7 +707,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/gamerule` | règles | `/regle [nom] [valeur]` (`cmd_rule`, `server/src/commandes.rs`) (C11) | `identique` | — |
 | `/advancement` | progrès | `/exploit donner/retirer <cible> tout/<rouleau>/<clé>` (F5b) | `identique` | `from`/`through`/`until` remplacés par le rouleau entier |
 | `/recipe give/take` | recettes | `/recette donner|retirer <cibles> <*|objet>` (G13, `cmd_recipe`) | `identique` | `/recette` |
-| `/attribute` | attributs | pas d'attributs | `absent` | `/attribut`, avec les attributs des entités (G17) |
+| `/attribute` | attributs | `/attribut <cible> <attribut> lire [échelle] | base lire|definir|reinit | modificateur ajouter|retirer|valeur lire` : les 40 attributs de 26.3 (noms de Minecraft ou français), trois opérations, la formule et les bornes de Minecraft ; gardés dans les sauvegardes (joueur mort : les bases seulement) (`shared/src/zokusei.rs`, G20). Prennent effet : vie max, armure, robustesse, dégâts, vitesse, accroupi, saut, pesanteur, marche, portées d'interaction, chute sans mal et multiplicateur, portée de suivi, taille des créatures, portées des points de passage. | `différent` | Écart : 23 attributs n'ont pas encore d'effet en jeu (chance, durée du feu, oxygène, recul, vitesse d'attaque, minage, nage, vol, frottement, rebond, distance de caméra, taille du joueur…) |
 | `/damage` | blesser | `/blesser <cible> <dégâts> [genre] [by <entité>]` (`outils.rs`) (G12) | `identique` | — |
 | `/item` (modifier un emplacement) | objets | `/objet remplacer … avec|depuis`, `/objet modifier` avec `set_count`, `set_damage`, `set_name`, `set_enchantments` (`donnees.rs`) (G12) ; les autres fonctions d'objet manquent | `différent` | fonctions d'objet restantes avec les tables (G15) |
 | `/loot` | butin d'une table | `/butin donner|poser|inserer|remplacer … tuer|miner|peche|table` (`donnees.rs`) (G12) | `identique` | — |
@@ -737,7 +737,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/random` | tirage | `/omikuji valeur|lancer|reinit`, suites de tirages gardées avec le monde (G12) | `identique` | — |
 | `/stopwatch` (26.3) | chronomètre | `/chrono creer|interroger|redemarrer|retirer` (G12) | `identique` | — |
 | `/tick` (geler, accélérer) | contrôle du temps serveur | `/rythme lire|rythme|geler|reprendre|pas|sprint` : le monde gèle, les joueurs bougent encore (G12) | `identique` | — |
-| `/waypoint` | points de passage | rien | `absent` | `/repere`, avec la barre de repérage (G16) |
+| `/waypoint` | points de passage | `/repere liste` (les points visibles par dimension), `/repere modifier <cible> couleur <nom>|hex <RRGGBB>|reinit` et `style definir <rond|noeud>|reinit` (G20) | `identique` | `/repere` |
 | `/compute` (26.3) | calcul | `/calcul` : opérations, parenthèses, fonctions, scores ; le résultat se stocke (G12) | `identique` | — |
 | `/fetchprofile` (26.3) | profil d'un joueur | les comptes Epicube n'ont pas de profil public | `différent` | — |
 | `/reload` | recharger les données | `/recharger` : équipes, barres, stockage, bannis, liste blanche, tableau (G12) | `identique` | — |

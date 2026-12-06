@@ -382,8 +382,8 @@ impl Server {
                         let dir = Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).normalize_or_zero();
                         let knock = dir * 7.0 + Vec3::Y * 4.5;
                         acts.push(match f {
-                            Foe::Player(id) => Act::Hurt(id, mk::melee(m.kind), knock, m.id),
-                            Foe::Mob(v) => Act::Hack(v, mk::melee(m.kind), knock, m.id),
+                            Foe::Player(id) => Act::Hurt(id, m.melee(), knock, m.id),
+                            Foe::Mob(v) => Act::Hack(v, m.melee(), knock, m.id),
                         });
                         m.ill.charging = false;
                     } else if m.pos.distance_squared(p) < 9.0 {

@@ -85,6 +85,8 @@ pub mod meirei;
 pub mod kazari;
 pub mod kaseki;
 pub mod kyojin;
+pub mod repere;
+pub mod zokusei;
 pub mod aventure;
 pub mod selecteur;
 pub mod composants;

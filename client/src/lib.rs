@@ -1519,6 +1519,11 @@ pub struct App {
     mob_names: HashMap<u32, String>,
     /// G17 : ce que montrent les kazari et la boite des sawari (voir `shared::kazari`).
     kazari: HashMap<u32, shared::kazari::Data>,
+    /// G20 : les attributs qui s'ecartent de l'espece ((creature ?, numero) → (attribut, valeur)), les points de
+    /// passage de la barre de reperage, et l'heure du dernier gain d'experience (la barre d'experience revient 5 s).
+    attrs: HashMap<(bool, u32), Vec<(u8, f64)>>,
+    waypoints: Vec<shared::repere::Waypoint>,
+    xp_seen: f32,
     /// G7 : le champ du nom de l'enclume, et l'objet (genre, nom) pour lequel on l'a rempli.
     anvil_field: String,
     anvil_for: Option<(u16, u64)>,
@@ -1818,6 +1823,9 @@ impl App {
             book_titles: HashMap::new(),
             mob_names: HashMap::new(),
             kazari: HashMap::new(),
+            attrs: HashMap::new(),
+            waypoints: Vec::new(),
+            xp_seen: -100.0,
             anvil_field: String::new(),
             anvil_for: None,
             unbag_t: 0.0,
@@ -2252,6 +2260,14 @@ impl App {
                 ServerMsg::Kazari { id, data } => {
                     self.kazari.insert(id, shared::kazari::Data::decode(&data));
                 }
+                ServerMsg::Attributes { id, mob, list } => {
+                    if list.is_empty() {
+                        self.attrs.remove(&(mob, id));
+                    } else {
+                        self.attrs.insert((mob, id), list);
+                    }
+                }
+                ServerMsg::Waypoints { list } => self.waypoints = list,
                 ServerMsg::MobName { id, name } => match name {
                     Some(n) => {
                         self.mob_names.insert(id, n);
@@ -2842,6 +2858,9 @@ impl App {
                     }
                 }
                 ServerMsg::Xp { level, progress } => {
+                    if (level, progress) != (self.xp_level, self.xp_progress) {
+                        self.xp_seen = self.clock;
+                    }
                     (self.xp_level, self.xp_progress) = (level, progress);
                 }
                 ServerMsg::Offers { offers, shelves } => {
@@ -3999,8 +4018,31 @@ impl App {
         }
     }
 
+    /// G20 : la valeur d'un attribut, la sienne (`mob` faux, `id` = soi) ou celle d'une creature, `base` sans ecart.
+    fn attr(&self, mob: bool, id: u32, a: usize, base: f64) -> f64 {
+        self.attrs.get(&(mob, id)).and_then(|l| l.iter().find(|(k, _)| *k as usize == a)).map_or(base, |(_, v)| *v)
+    }
+
+    /// Ce que son attribut change a une valeur du jeu : le rapport a la valeur de base de Minecraft.
+    fn my_attr_k(&self, a: usize) -> f32 {
+        let base = shared::zokusei::player_base(a);
+        if base == 0.0 {
+            return 1.0;
+        }
+        (self.attr(false, self.me, a, base) / base) as f32
+    }
+
+    /// Ce que son attribut ajoute a la valeur de base de Minecraft.
+    fn my_attr_delta(&self, a: usize) -> f32 {
+        let base = shared::zokusei::player_base(a);
+        (self.attr(false, self.me, a, base) - base) as f32
+    }
+
     /// Viser, casser, frapper, poser et utiliser.
     fn interact(&mut self, dt: f32, inp: &Input, eye: Vec3, dir: Vec3) {
+        // G20 : ses portees d'interaction (blocs, entites) suivent ses attributs.
+        let block_reach = (REACH + self.my_attr_delta(shared::zokusei::BLOCK_INTERACTION_RANGE)).max(0.0);
+        let mob_reach = (REACH + self.my_attr_delta(shared::zokusei::ENTITY_INTERACTION_RANGE)).max(0.0);
         // Un spectateur ne touche a rien : il regarde dans un rangement d'un clic droit, et entre dans une creature d'un
         // clic gauche pour voir par ses yeux (G11, Minecraft : useItemOn et setCamera du spectateur).
         if !shared::rules::touches(self.mode) {
@@ -4012,7 +4054,7 @@ impl App {
                     .filter_map(|(id, m)| {
                         let (hw, h) = mk::size(m.kind);
                         let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 };
-                        ray_box(eye, dir, m.shown - Vec3::new(hw as f32, 0.0, hw as f32) * k, m.shown + Vec3::new(hw as f32, h as f32, hw as f32) * k).filter(|t| *t < REACH).map(|t| (t, *id))
+                        ray_box(eye, dir, m.shown - Vec3::new(hw as f32, 0.0, hw as f32) * k, m.shown + Vec3::new(hw as f32, h as f32, hw as f32) * k).filter(|t| *t < mob_reach).map(|t| (t, *id))
                     })
                     .min_by(|a, b| a.0.total_cmp(&b.0));
                 if let Some((_, id)) = pick {
@@ -4020,7 +4062,7 @@ impl App {
                 }
             }
             if inp.rmb_click && self.possess.is_none() {
-                if let Some((p, prev)) = self.world.raycast(eye, dir, REACH, 0) {
+                if let Some((p, prev)) = self.world.raycast(eye, dir, block_reach, 0) {
                     let hit = entry_point(eye, dir, p);
                     let target = Some((self.abs_cell(p.to_array()), self.abs_cell(prev.to_array())));
                     self.net.send(ClientMsg::Use { target, hit });
@@ -4039,7 +4081,7 @@ impl App {
             Some(id) if items::fune_of(id).is_some() => 2,
             _ => 0,
         } | if held == Some(shared::kekkai::AKARI as u16) { 4 } else { 0 };
-        self.target = self.world.raycast(eye, dir, REACH, fluids);
+        self.target = self.world.raycast(eye, dir, block_reach, fluids);
         // Un kekkai ou un akari en main, en creatif : leurs reperes (ClientLevel.animateTick et BLOCK_MARKER).
         self.marker_tick(dt, held, eye);
         self.hit = self.target.map_or([128; 3], |(p, _)| entry_point(eye, dir, p));
@@ -4154,7 +4196,7 @@ impl App {
         let block_t = self
             .target
             .and_then(|(p, _)| ray_box(eye, dir, p.as_vec3(), p.as_vec3() + Vec3::ONE))
-            .unwrap_or(REACH);
+            .unwrap_or(mob_reach);
         // Le mejiro pose sur une epaule ne se vise pas.
         let mob = self
             .mobs
@@ -4637,6 +4679,8 @@ impl App {
             let ticks = dt * 20.0;
             // Vitesse et lenteur : +20 % et -15 % par niveau, comme dans Minecraft.
             let mut speed = if sprint { 5.612 } else { 4.317 } * self.fx_all().speed_factor() as f32;
+            // G20 : l'attribut de vitesse (0,1 sans ecart).
+            speed *= self.my_attr_k(shared::zokusei::MOVEMENT_SPEED);
             // Le buisson de kokemomo retient (makeStuckInBlock 0,8 et 0,75) : sans elan d'un tick a l'autre, chaque
             // pas n'avance que de 0,8 de la poussee, soit un gros tiers de la marche ; on y tombe a 1,2 bloc par seconde.
             let bush = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::blocks::KOKEMOMO);
@@ -4681,7 +4725,8 @@ impl App {
             // Accroupi : 30 % de la vitesse, 15 % de plus par niveau de Furtivite.
             if self.sneaking {
                 let swift = self.armor.get(2).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::SWIFT_SNEAK));
-                speed *= (0.3 + 0.15 * swift as f32).min(1.0);
+                let sneak = self.attr(false, self.me, shared::zokusei::SNEAKING_SPEED, 0.3) as f32;
+                speed *= (sneak + 0.15 * swift as f32).min(1.0);
             }
             // Frottement par tick, et vitesse limite : au sol on s'arrete net, en l'air on garde son elan,
             // sur la glace on glisse, dans l'eau tout est freine, et dans la lave encore bien plus : comme
@@ -4762,7 +4807,8 @@ impl App {
                 }
                 if jump && self.on_ground && self.jump_cd <= 0.0 {
                     // Saut du lievre : 0,1 bloc par tick d'elan en plus par niveau (le saut de base vaut 0,42).
-                    self.vel.y = 9.2474 * (0.42 + self.fx_all().jump_bonus() as f32) / 0.42;
+                    let jump = self.attr(false, self.me, shared::zokusei::JUMP_STRENGTH, 0.42) as f32;
+                    self.vel.y = 9.2474 * (jump + self.fx_all().jump_bonus() as f32) / 0.42;
                     // Le mizuame colle aux pieds : on saute moitie moins haut.
                     if self.world.block_at(self.pos - Vec3::Y * 0.1) == shared::blocks::MIZUAME_BLOCK {
                         self.vel.y *= 0.5;
@@ -4782,7 +4828,7 @@ impl App {
                 } else if self.fx(shared::effects::SLOW_FALLING).is_some() && self.vel.y <= 0.0 {
                     ease(self.vel.y, -9.8, 0.98f32.powf(ticks))
                 } else {
-                    ease(self.vel.y, -78.4, 0.98f32.powf(ticks))
+                    ease(self.vel.y, -78.4 * self.my_attr_k(shared::zokusei::GRAVITY), 0.98f32.powf(ticks))
                 };
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
                 // Le jet d'une funki-ishi porte jusqu'a son sommet, cinq fois la hauteur de l'eau.
@@ -4845,7 +4891,7 @@ impl App {
             let walking = !self.fly && !self.gliding;
             let before = self.pos;
             let falling = self.vel.y;
-            let step = if walking { shared::physics::STEP as f32 } else { 0.0 };
+            let step = if walking { self.attr(false, self.me, shared::zokusei::STEP_HEIGHT, shared::physics::STEP) as f32 } else { 0.0 };
             // Debout sur un ittan-momen, on suit ses deplacements.
             if let Some((id, last)) = self.deck.take() {
                 if let Some(m) = self.mobs.get(&id) {
@@ -6283,6 +6329,8 @@ impl App {
                 doubles.push(MobView { shown: m.shown + Vec3::from(o), ..m.clone() });
             }
         }
+        // G20 : la taille des creatures dont l'attribut s'ecarte.
+        let scales: HashMap<*const MobView, f32> = self.mobs.iter().filter_map(|(id, m)| self.attrs.get(&(true, *id)).map(|_| (m as *const MobView, self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32))).collect();
         for m in self.mobs.values().filter(|m| !veiled(m)).chain(doubles.iter()) {
             if m.shown.distance_squared(eye) > 96.0 * 96.0 {
                 continue;
@@ -6328,6 +6376,8 @@ impl App {
             if m.kind == mk::DAIDARABOTCHI {
                 k *= 6.0;
             }
+            // G20 : l'attribut de taille.
+            k *= scales.get(&(m as *const MobView)).copied().unwrap_or(1.0);
             // Une creature de mod : la silhouette de sa creature de base, a sa taille et a sa teinte.
             let look = shared::mods::with_mob(m.skin, |d| (d.scale, d.color));
             if let Some((scale, _)) = look {

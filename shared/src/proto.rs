@@ -812,6 +812,10 @@ pub enum ServerMsg {
     EditMeirei { pos: Option<[i32; 3]>, cart: Option<u32>, data: String, mode: u8, cond: bool },
     /// G17 : ce que montre un kazari ou la boite d'un sawari (`kazari::Data` encodee).
     Kazari { id: u32, data: String },
+    /// G20 : les attributs d'un joueur ou d'une créature qui s'écartent de son espèce (numéro, valeur).
+    Attributes { id: u32, mob: bool, list: Vec<(u8, f64)> },
+    /// G20 : les points de passage de la barre de repérage.
+    Waypoints { list: Vec<crate::repere::Waypoint> },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

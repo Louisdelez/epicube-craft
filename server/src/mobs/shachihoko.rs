@@ -174,7 +174,7 @@ impl Server {
             }
             if m.shachi.t >= beam_ticks(m.kind) {
                 let magic = 1.0 + if self.rules.difficulty == shared::rules::HARD { 2.0 } else { 0.0 } + if elder { 2.0 } else { 0.0 };
-                let attack = mk::melee(m.kind);
+                let attack = m.melee();
                 match t {
                     Tether::Player(p) => {
                         self.blame = Some(crate::sommeil::mob_label(m.kind));

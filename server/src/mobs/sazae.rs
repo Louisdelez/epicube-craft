@@ -138,7 +138,7 @@ impl Server {
         let struck = std::mem::take(&mut m.sazae.struck);
         if m.sazae.last_hp > 0.0 && m.hp < m.sazae.last_hp && m.hp > 0.0 {
             let from = m.pos;
-            if m.hp < mk::max_hp(m.kind) * 0.5 && self.rng.range(0, 4) == 0 {
+            if m.hp < m.max_hp() * 0.5 && self.rng.range(0, 4) == 0 {
                 self.sazae_blink(m, busy);
             } else if struck && m.sazae.peek > 0 && self.sazae_blink(m, busy) {
                 acts.push(Act::SazaeBud(from, m.pet.variant));

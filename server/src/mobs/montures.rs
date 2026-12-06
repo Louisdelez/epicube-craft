@@ -194,7 +194,7 @@ pub(crate) fn defense(world: &World, m: &Mob) -> (f64, f64) {
     let magma = if m.kind == mk::YOGAN_NUPPE { mk::nuppe::magma_armor(m.size.max(1)) } else { 0.0 };
     // La sazae-oni fermee : 20 de plus (voir `sazae`).
     let shell = if super::sazae::shut(m) { super::sazae::COVERED_ARMOR } else { 0.0 };
-    (mk::armor(m.kind) + magma + shell + a + points, t + tough)
+    (m.armor_pts() + magma + shell + a + points, t + tough)
 }
 
 /// La marche d'une monture, en blocs par seconde : celle de son attribut de vitesse (voir `mk::ground`).

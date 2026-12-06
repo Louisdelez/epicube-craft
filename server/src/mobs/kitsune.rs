@@ -213,7 +213,7 @@ impl Server {
             let d = b.pos - m.pos;
             if d.x.abs() < reach && d.z.abs() < reach && d.y < h && d.y > -b.h && m.atk_cd <= 0.0 {
                 m.atk_cd = 1.0;
-                let bite = if self.rules.difficulty >= shared::rules::HARD { 3.0 } else { mk::melee(m.kind) };
+                let bite = if self.rules.difficulty >= shared::rules::HARD { 3.0 } else { m.melee() };
                 acts.push(Act::Bite(b.id, bite, dir, m.id));
             }
             // FoxMeleeAttackGoal : 1,2.

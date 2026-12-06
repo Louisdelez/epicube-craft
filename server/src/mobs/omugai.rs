@@ -151,13 +151,13 @@ impl Server {
             let hit: Vec<u32> = players.iter().filter(|p| !p.3 && rider.is_none_or(|r| r.id != p.0) && !m.omugai.struck.contains(&p.0) && (p.1 + Vec3::Y * 0.9).distance(center) < reach + 0.5).map(|p| p.0).collect();
             for p in hit {
                 m.omugai.struck.push(p);
-                acts.push(Act::Hurt(p, mk::melee(m.kind), dir * 6.0 + Vec3::Y * 2.0, m.id));
+                acts.push(Act::Hurt(p, m.melee(), dir * 6.0 + Vec3::Y * 2.0, m.id));
             }
             let bodies: Vec<u32> = scene.bodies.iter().filter(|b| b.id != m.id && (b.pos + Vec3::Y * b.h * 0.5).distance(center) < reach + b.hw).map(|b| b.id).collect();
             for b in bodies {
                 if !m.omugai.struck.contains(&(b | 1 << 31)) {
                     m.omugai.struck.push(b | 1 << 31);
-                    acts.push(Act::Bite(b, mk::melee(m.kind), dir, m.id));
+                    acts.push(Act::Bite(b, m.melee(), dir, m.id));
                 }
             }
         }

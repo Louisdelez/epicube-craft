@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 214 (99 %) | 2 (1 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 172 (73 %) | 33 (14 %) | 31 (13 %) |
-| **Total** | **452** | **386 (85 %)** | **35 (8 %)** | **31 (7 %)** |
+| B — Interface et contrôle | 236 | 173 (73 %) | 33 (14 %) | 30 (13 %) |
+| **Total** | **452** | **387 (86 %)** | **35 (8 %)** | **30 (7 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -454,7 +454,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Voile sous l'eau / dans la lave | immersion | `hud.rs:601-606` | `identique` | — |
 | Inclinaison à la blessure (sans voile rouge) | retour de coup | la tête penche, sans voile (F1) | `identique` | — |
 | Indicateur de sauvegarde | confiance | petit éventail qui tourne en bas à droite, « Sauvegarde », à chaque enregistrement du monde (`Saving`, G16) | `identique` | Petit éventail qui tourne |
-| Barre de localisation (26.x) | repérer les joueurs | — | `absent` | — |
+| Barre de localisation (26.x) | repérer les joueurs | la barre de repérage à la place de l'expérience, points de couleur à l'angle de leur direction (voir la fiche 03, G20) | `identique` | points ronds ou en ruban de fête |
 | Vie de la monture / barre de saut | équitation | cœurs de la monture à la place de la faim, barre de saut à la place de l'expérience (D3d) | `identique` | — |
 | Écran de mort (Réapparaître, Écran titre, score) | mort | « Vous êtes mort ! » (« Partie terminée ! » en extrême) sur un voile rouge qui monte, la cause, le score (l'expérience ramassée depuis l'apparition), « Réapparaître » (« Mode spectateur » en extrême) et « Écran titre » (à confirmer, sauf en extrême), actifs au bout d'une seconde ; Entrée réapparaît toujours — `ServerMsg::Died`, `draw_death` (F1) | `identique` | — |
 | Contour du bloc visé | viser | `client/src/lib.rs:680-687` | `identique` | — |

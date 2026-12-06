@@ -132,7 +132,7 @@ impl Server {
                 let touch = (m.pos.x - at.x).abs() < hw + 0.2 + 0.3 && (m.pos.z - at.z).abs() < hw + 0.2 + 0.3 && m.pos.y - 0.2 < at.y + 1.8 && m.pos.y + h + 0.2 > at.y;
                 if touch {
                     let dir = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).normalize_or_zero();
-                    acts.push(Act::Hurt(pid, mk::melee(m.kind), dir * 7.0 + Vec3::Y * 4.5, m.id));
+                    acts.push(Act::Hurt(pid, m.melee(), dir * 7.0 + Vec3::Y * 4.5, m.id));
                     self.sound(cell(m.pos), shared::proto::sound::MAKURA, 2);
                     m.makura.swoop = false;
                 } else if m.makura.bumped || m.hurt_cd > 0.0 {

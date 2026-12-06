@@ -134,7 +134,7 @@ impl Server {
             let d = to - m.pos;
             if d.length() < hw + 1.2 && m.atk_cd <= 0.0 {
                 m.atk_cd = 1.0;
-                acts.push(Act::Hurt(p.0, mk::melee(m.kind), d.normalize_or_zero() * 6.0 + Vec3::Y * 3.0, m.id));
+                acts.push(Act::Hurt(p.0, m.melee(), d.normalize_or_zero() * 6.0 + Vec3::Y * 3.0, m.id));
                 self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_BITE);
             }
             goal = Some((to, CHASE));

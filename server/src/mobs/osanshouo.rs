@@ -109,6 +109,7 @@ impl Server {
         let k = if m.age < 0.0 { 0.5 } else { 1.0 };
         let (hw, h) = (hw * k, h * k);
         let wet = water(&self.world, m.pos + Vec3::Y * (h * 0.5));
+        let top = m.max_hp();
         let o = &mut m.osanshouo;
         o.hunt_cd -= 1;
         m.love -= DT;
@@ -118,7 +119,7 @@ impl Server {
             o.seen_hp = m.hp;
         }
         let dmg = o.seen_hp - m.hp;
-        if dmg > 0.0 && m.hp > 0.0 && wet && o.dead_t <= 0 && self.rng.range(0, 3) == 0 && ((self.rng.range(0, 3) as f64) < dmg || o.seen_hp / mk::max_hp(m.kind) < 0.5) {
+        if dmg > 0.0 && m.hp > 0.0 && wet && o.dead_t <= 0 && self.rng.range(0, 3) == 0 && ((self.rng.range(0, 3) as f64) < dmg || o.seen_hp / top < 0.5) {
             o.dead_t = PLAY_DEAD;
             o.regen_t = 0;
             o.prey = None;
@@ -141,7 +142,7 @@ impl Server {
             o.dead_t -= 1;
             o.regen_t += 1;
             if o.regen_t % 50 == 0 {
-                m.hp = (m.hp + 1.0).min(mk::max_hp(m.kind));
+                m.hp = (m.hp + 1.0).min(top);
             }
             o.seen_hp = m.hp;
             m.vel.x *= 0.8;
@@ -181,7 +182,7 @@ impl Server {
             let d = to - (m.pos + Vec3::Y * h * 0.5);
             if d.length() < hw * 2.0 + b.hw + 0.4 && m.atk_cd <= 0.0 {
                 m.atk_cd = 1.0;
-                acts.push(Act::Bite(b.id, mk::melee(m.kind), d.normalize_or_zero(), m.id));
+                acts.push(Act::Bite(b.id, m.melee(), d.normalize_or_zero(), m.id));
                 self.sound(cell(m.pos), shared::proto::sound::OSANSHOUO, S_BITE);
             }
             goal = Some((to, CHASE));

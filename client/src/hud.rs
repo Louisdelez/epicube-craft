@@ -1458,6 +1458,55 @@ impl App {
         ui.text(gx + 124.0 * s, gy + gh / 2.0 - 4.0 * s, s, "16,7 ms", WHITE);
     }
 
+    /// G20 : la barre de reperage (LocatorBarRenderer) : un fond sombre, et chaque point de passage a l'angle de sa
+    /// direction avec le regard (±60°), de sa couleur, plus petit au loin ; une fleche s'il est au-dessus ou au-dessous
+    /// de l'ecran.
+    fn locator_bar(&self, ui: &mut Ui, x: f32, y: f32, w: f32, s: f32) {
+        use shared::repere as rp;
+        ui.rect(x, y, w, 5.0 * s, [0.06, 0.05, 0.08, 0.75]);
+        ui.rect(x, y + 2.0 * s, w, s, [0.32, 0.26, 0.36, 0.8]);
+        let eye = self.pos + Vec3::Y * self.eye_h();
+        let fwd = Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos());
+        let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
+        let mid = x + w / 2.0;
+        let mut list: Vec<&rp::Waypoint> = self.waypoints.iter().collect();
+        // Les plus lointains d'abord : les proches passent par-dessus.
+        list.sort_by(|a, b| Vec3::from(b.pos).distance(eye).total_cmp(&Vec3::from(a.pos).distance(eye)));
+        for wp in list {
+            let to = Vec3::from(wp.pos) - eye;
+            let angle = to.dot(right).atan2(to.dot(fwd)).to_degrees();
+            let Some(dx) = rp::bar_x(angle) else { continue };
+            let dist = to.length();
+            let c = wp.color;
+            let rgba = [(c >> 16 & 255) as f32 / 255.0, (c >> 8 & 255) as f32 / 255.0, (c & 255) as f32 / 255.0, 1.0];
+            let cx = mid + dx * w / rp::BAR_W;
+            let cy = y + 2.5 * s;
+            if wp.style == 0 {
+                // Le rond : 9, 7, 5 puis 3 pixels selon la distance.
+                let d = (rp::DOT - 2.0 * rp::sprite(0, dist) as f32) * s;
+                ui.rect(cx - d / 2.0, cy - d / 2.0, d, d, [0.0, 0.0, 0.0, 0.7]);
+                ui.rect(cx - d / 2.0 + s, cy - d / 2.0 + s, d - 2.0 * s, d - 2.0 * s, rgba);
+            } else {
+                // Le noeud (un ruban de fete) : deux ailes et un coeur.
+                for k in 0..4 {
+                    let h = (7.0 - 2.0 * k as f32) * s;
+                    for side in [-1.0, 1.0] {
+                        ui.rect(cx + side * (k as f32 + 1.0) * s - s / 2.0, cy - h / 2.0, s, h, rgba);
+                    }
+                }
+                ui.rect(cx - s, cy - s, 2.0 * s, 2.0 * s, [1.0, 1.0, 1.0, 1.0]);
+            }
+            // Au-dessus ou au-dessous du champ de vision : une petite fleche.
+            let pitch = to.y.atan2((to.x * to.x + to.z * to.z).sqrt());
+            let fov = 0.6;
+            if pitch - self.pitch > fov {
+                ui.rect(cx - s, y - 3.0 * s, 2.0 * s, 2.0 * s, rgba);
+            } else if self.pitch - pitch > fov {
+                ui.rect(cx - s, y + 6.0 * s, 2.0 * s, 2.0 * s, rgba);
+            }
+        }
+    }
+
     /// Voiles plein ecran : vignette, eau, coup recu.
     fn draw_overlays(&self, ui: &mut Ui) {
         let (w, h) = (ui.w, ui.h);
@@ -1746,6 +1795,16 @@ impl App {
             let charge = self.ride_charge.map_or(0.0, |t| shared::proto::ride_jump((t * shared::TPS as f32).ceil() as u32));
             ui.rect(bx, xy, xw, 2.0 * s, [0.08, 0.05, 0.04, 0.8]);
             ui.rect(bx, xy, (xw * charge.clamp(0.0, 1.0)).floor(), 2.0 * s, [1.0, 0.62, 0.2, 1.0]);
+        } else if !self.waypoints.is_empty() && self.clock - self.xp_seen > shared::repere::XP_TICKS as f32 / shared::TPS as f32 {
+            // G20 : la barre de reperage prend la place de l'experience (son niveau reste ecrit au-dessus).
+            self.locator_bar(ui, bx, by - 5.0 * s, 9.0 * cell, s);
+            if self.xp_level > 0 && !shared::rules::invulnerable(self.mode) {
+                let text = self.xp_level.to_string();
+                let tx = (bx + (9.0 * cell - Ui::text_width(&text, s)) / 2.0).floor();
+                let xy = by - 5.0 * s;
+                ui.text(tx + s, xy - 8.0 * s + s, s, &text, [0.0, 0.0, 0.0, 0.8]);
+                ui.text(tx, xy - 8.0 * s, s, &text, [0.5, 1.0, 0.3, 1.0]);
+            }
         } else if !shared::rules::invulnerable(self.mode) && (self.xp_level > 0 || self.xp_progress > 0.0) {
             let (xw, xy) = (9.0 * cell, by - 5.0 * s);
             ui.rect(bx, xy, xw, 2.0 * s, [0.05, 0.08, 0.05, 0.8]);
@@ -1775,7 +1834,9 @@ impl App {
         let points = items::defense(&self.armor).0 as f32;
         // La vie renforcee ajoute des coeurs, par rangees de dix empilees (plus serrees quand il y en a beaucoup).
         let boost = self.fx(shared::effects::HEALTH_BOOST).map_or(0.0, |a| 4.0 * (a as f32 + 1.0));
-        let hearts = ((20.0 + boost) / 2.0).ceil() as usize;
+        // G20 : la vie maximale de ses attributs.
+        let top = self.attr(false, self.me, shared::zokusei::MAX_HEALTH, 20.0) as f32;
+        let hearts = ((top + boost) / 2.0).ceil().max(1.0) as usize;
         let rows = hearts.div_ceil(10);
         let spacing = (10.0 - (rows as f32 - 2.0).max(0.0)).max(3.0) * s;
         let lift = (rows - 1) as f32 * spacing;

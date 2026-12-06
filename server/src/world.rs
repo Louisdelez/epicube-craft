@@ -233,6 +233,25 @@ struct WorldSave {
     extra: Vec<(u8, i64)>,
     /// Les etiquettes et l'equipe des creatures, par rang dans `mobs` (depuis VX75, G12).
     marks: Vec<(u32, Vec<String>, Option<String>)>,
+    /// Les attributs et le point de passage des creatures, par rang dans `mobs` (depuis VX76, G20).
+    traits: Vec<(u32, String)>,
+}
+
+/// Le monde d'avant les attributs des creatures (en-tete VX75).
+#[derive(Deserialize)]
+struct WorldSaveV15 {
+    seed: u32,
+    time: f64,
+    furnaces: Vec<([i32; 3], Furnace)>,
+    chests: Vec<([i32; 3], Vec<Slot>)>,
+    mobs: Vec<MobSave>,
+    weather: crate::meteo::Weather,
+    day: u64,
+    brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
+    furnace_xp: Vec<([i32; 3], f64)>,
+    hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
+    extra: Vec<(u8, i64)>,
+    marks: Vec<(u32, Vec<String>, Option<String>)>,
 }
 
 /// Le monde d'avant les etiquettes des creatures (en-tete VX74).
@@ -364,7 +383,8 @@ struct WorldSaveV5 {
 
 /// En-tete des mondes : avec l'etat par cle depuis VX74, les ragots des villageois depuis VX73, les metiers des villageois depuis VX72, la laisse depuis VX71, les vehicules a coffre depuis VX70, les ruches depuis VX69, les alambics depuis VX68,
 /// la meteo depuis VX67 (VX65 : double precision, voir `SAVE_MAGIC` du serveur).
-const MAGIC: &[u8; 4] = b"VX75";
+const MAGIC: &[u8; 4] = b"VX76";
+const MAGIC_V15: &[u8; 4] = b"VX75";
 const MAGIC_V14: &[u8; 4] = b"VX74";
 const MAGIC_V13: &[u8; 4] = b"VX73";
 const MAGIC_V12: &[u8; 4] = b"VX72";
@@ -420,32 +440,36 @@ fn read_save(data: &[u8]) -> Option<WorldSave> {
     if let Some(body) = data.strip_prefix(MAGIC) {
         return bincode::deserialize::<WorldSave>(body).ok();
     }
+    if let Some(body) = data.strip_prefix(MAGIC_V15) {
+        let v: WorldSaveV15 = bincode::deserialize(body).ok()?;
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: v.extra, marks: v.marks, traits: Vec::new() });
+    }
     if let Some(body) = data.strip_prefix(MAGIC_V14) {
         let v: WorldSaveV14 = bincode::deserialize(body).ok()?;
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: v.extra, marks: Vec::new() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: v.extra, marks: Vec::new(), traits: Vec::new() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V13) {
         let v: WorldSaveV13 = bincode::deserialize(body).ok()?;
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new(), traits: Vec::new() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V12) {
         let v: WorldSaveV12 = bincode::deserialize(body).ok()?;
         let mobs = v.mobs.into_iter().map(MobSave::from).collect();
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new(), traits: Vec::new() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V11) {
         let v: WorldSaveV11 = bincode::deserialize(body).ok()?;
         let mobs = v.mobs.into_iter().map(MobSave::from).collect();
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new(), traits: Vec::new() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V10) {
         let v: WorldSaveV10 = bincode::deserialize(body).ok()?;
         let mobs = v.mobs.into_iter().map(MobSave::from).collect();
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new(), traits: Vec::new() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V9) {
         let v: WorldSaveV9 = bincode::deserialize(body).ok()?;
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: up(v.mobs), weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: up(v.mobs), weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives, extra: Vec::new(), marks: Vec::new(), traits: Vec::new() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V8) {
         let v: WorldSaveV8 = bincode::deserialize(body).ok()?;
@@ -550,6 +574,8 @@ pub struct World {
     /// Les etiquettes et l'equipe des creatures (rang dans la sauvegarde, etiquettes, equipe) : lues au demarrage,
     /// ou a ecrire avec elles (G12).
     pub mob_marks: Vec<(u32, Vec<String>, Option<String>)>,
+    /// G20 : les attributs et le point de passage des creatures (rang, `zokusei::Traits` en JSON).
+    pub mob_traits: Vec<(u32, String)>,
     /// 0 surface, 1 Abime, 2 Zenith.
     pub dim: u8,
     /// Blocs de circuit charges, et drapeau "a recalculer".
@@ -650,6 +676,7 @@ impl World {
             saved_mobs: Vec::new(),
             restored: Vec::new(),
             mob_marks: Vec::new(),
+            mob_traits: Vec::new(),
             dim,
             signal: HashSet::new(),
             signal_dirty: false,
@@ -700,6 +727,7 @@ impl World {
                 w.hives = s.hives.into_iter().collect();
                 w.extra = s.extra;
                 w.mob_marks = s.marks;
+                w.mob_traits = s.traits;
                 w.furnace_xp = s.furnace_xp.into_iter().collect();
                 // Monde d'avant les 384 blocs de haut : tout ce qui est a la surface remonte de 64 blocs,
                 // comme les chunks eux-memes au moment ou ils sont relus.
@@ -1139,6 +1167,7 @@ impl World {
             furnace_xp: self.furnace_xp.iter().map(|(k, v)| (*k, *v)).collect(),
             extra: self.extra.clone(),
             marks: std::mem::take(&mut self.mob_marks),
+            traits: std::mem::take(&mut self.mob_traits),
         };
         match bincode::serialize(&save) {
             Ok(body) => {

@@ -62,6 +62,7 @@ mod ema;
 mod hinagata;
 mod meirei;
 mod kazari;
+mod repere;
 mod kumiki;
 mod kensa;
 mod ashiba;
@@ -234,6 +235,31 @@ struct PlayerSave {
     death: Option<[i32; 4]>,
     /// Le monde du point de reapparition (0 : un futon a la surface ; 1 : un tōrō de rappel a Yomi), depuis VX71.
     home_dim: u8,
+    /// Ses attributs et son point de passage (`zokusei::Traits` en JSON, vide sans ecart), depuis VX72.
+    traits: String,
+}
+
+/// Format d'avant les attributs (en-tete VX71).
+#[derive(Deserialize)]
+struct PlayerSaveV11 {
+    pos: [f64; 3],
+    hp: f64,
+    hunger: f64,
+    inv: Vec<Slot>,
+    home: Option<[f64; 3]>,
+    dim: u8,
+    xp: u32,
+    saturation: f64,
+    exhaustion: f64,
+    air: f64,
+    effects: shared::effects::Effects,
+    fire: i32,
+    absorb: f64,
+    rest: u32,
+    warning: shared::sasayaki::Warning,
+    ender: Vec<Slot>,
+    death: Option<[i32; 4]>,
+    home_dim: u8,
 }
 
 /// Format d'avant le monde du point de reapparition (en-tete VX70).
@@ -351,7 +377,7 @@ struct PlayerSaveV5 {
 impl PlayerSave {
     /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
     fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
-        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new(), death: None, home_dim: 0 }
+        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new(), death: None, home_dim: 0, traits: String::new() }
     }
 }
 
@@ -371,7 +397,8 @@ pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
 /// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67, l'avertissement depuis VX68,
 /// le shinbitsu depuis VX69, le lieu de la mort depuis VX70, le monde du point de reapparition depuis VX71. Les
 /// fichiers sans en-tete sont les anciens.
-const PLAYER_MAGIC: &[u8; 4] = b"VX71";
+const PLAYER_MAGIC: &[u8; 4] = b"VX72";
+const PLAYER_MAGIC_V11: &[u8; 4] = b"VX71";
 const PLAYER_MAGIC_V10: &[u8; 4] = b"VX70";
 const PLAYER_MAGIC_V9: &[u8; 4] = b"VX69";
 const PLAYER_MAGIC_V8: &[u8; 4] = b"VX68";
@@ -457,6 +484,11 @@ fn lift_players(world: &World) {
 fn read_player(data: &[u8]) -> Option<PlayerSave> {
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V11) {
+        let v: PlayerSaveV11 = bincode::deserialize(body).ok()?;
+        let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
+        return Some(PlayerSave { saturation: v.saturation, exhaustion: v.exhaustion, air: v.air, effects: v.effects, fire: v.fire, absorb: v.absorb, rest: v.rest, warning: v.warning, ender: v.ender, death: v.death, home_dim: v.home_dim, ..base });
     }
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V10) {
         let v: PlayerSaveV10 = bincode::deserialize(body).ok()?;
@@ -640,6 +672,10 @@ struct Client {
     last_hit: Instant,
     /// Vehicule (chariot, barque) dans lequel le joueur est assis.
     riding: Option<u32>,
+    /// G20 : ses attributs, l'aspect de son point de passage, et si sa barre de reperage montre quelque chose.
+    attrs: shared::zokusei::Attrs,
+    icon: shared::repere::Icon,
+    waypoints_shown: bool,
     /// Ses touches de deplacement pendant qu'il y est assis (voir `shared::proto::steer`).
     steer: u8,
     /// La vie de la monture vivante qu'il mene, telle qu'il l'a vue (voir `ServerMsg::Steed`).
@@ -1555,6 +1591,9 @@ impl Client {
                         home_dim: 0,
                         last_hit: now,
                         riding: None,
+                        attrs: Default::default(),
+                        icon: Default::default(),
+                        waypoints_shown: false,
                         steer: 0,
                         steed_hp: None,
                         saturation: 5.0,
@@ -2011,7 +2050,7 @@ impl Server {
         // Comme Minecraft : l'arme (plus la force, moins la faiblesse) suit la charge au carre et le critique ;
         // l'enchantement suit la charge tout court.
         let t = ((power - 0.2) / 0.8).max(0.0).sqrt();
-        let base = (w.dmg + c.effects.melee_bonus()).max(0.0);
+        let base = (w.dmg + c.effects.melee_bonus() + c.attrs.delta(shared::zokusei::ATTACK_DAMAGE, 1.0)).max(0.0);
         // La massue en tombant : le coup plongeant s'ajoute a l'arme avant le critique (et amortit la chute).
         let smash = if held == Some(items::TETSUBO) && falling { crate::smash(drop, ench) } else { 0.0 };
         if smash > 0.0 {
@@ -2624,13 +2663,20 @@ impl Server {
             .iter()
             .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art })
             .collect();
-        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.seat_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
+        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.attrs_msgs()).chain(self.seat_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
         let (seed, time, rules) = (self.world.seed, self.time, self.rules);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.dim = dim;
         if let Some(s) = save {
             c.home = s.home;
             c.home_dim = s.home_dim;
+            // G20 : ses attributs et son point de passage ; il apprend ceux qui s'ecartent de l'espece.
+            let traits = shared::zokusei::Traits::decode(&s.traits);
+            (c.attrs, c.icon) = (traits.attrs, traits.icon);
+            let list: Vec<(u8, f64)> = (0..shared::zokusei::DEFS.len()).filter(|a| c.attrs.touches(*a)).map(|a| (a as u8, c.attrs.value(a, shared::zokusei::player_base(a)))).collect();
+            if !list.is_empty() {
+                c.send(ServerMsg::Attributes { id, mob: false, list });
+            }
             if s.pos.iter().all(|v| v.is_finite()) {
                 c.pos = s.pos;
             }
@@ -2987,17 +3033,20 @@ impl Server {
                 // niveau de saut du lievre). Le mochi amortit tout (sauf accroupi) ; le mizuame et la botte de wara
                 // (HayBlock.fallOn), 80 % ; le futon, la moitie de la hauteur ; arrondi par defaut, comme
                 // calculateFallDamage.
-                let raw = c.fall_peak - pos[1] - 3.0 - c.effects.safe_fall_bonus();
+                // G20 : la chute sans mal et le multiplicateur des degats de chute de ses attributs.
+                let safe = c.attrs.value(shared::zokusei::SAFE_FALL_DISTANCE, 3.0);
+                let raw = c.fall_peak - pos[1] - safe - c.effects.safe_fall_bonus();
                 landed = match under_block {
                     _ if spike => shared::shonyu::spike(c.fall_peak - pos[1], c.effects.safe_fall_bonus()),
                     blocks::MOCHI_BLOCK if !c.sneaking => 0.0,
                     // Le futon retient la moitie de la hauteur de chute, avant les trois blocs sans mal (la natte goza,
                     // elle, ne retient rien).
                     // Le saru-no-koshikake aussi (comme un lit, dans Minecraft).
-                    b if shared::dyes::futon_color(b).is_some() || b == blocks::SARU => ((c.fall_peak - pos[1]) * 0.5 - 3.0 - c.effects.safe_fall_bonus() + 1e-6).floor().max(0.0),
+                    b if shared::dyes::futon_color(b).is_some() || b == blocks::SARU => ((c.fall_peak - pos[1]) * 0.5 - safe - c.effects.safe_fall_bonus() + 1e-6).floor().max(0.0),
                     blocks::MIZUAME_BLOCK | blocks::WARA => ((raw + 1e-6) * 0.2).floor().max(0.0),
                     _ => (raw + 1e-6).floor().max(0.0),
                 };
+                landed = (landed * c.attrs.value(shared::zokusei::FALL_DAMAGE_MULTIPLIER, 1.0) + 1e-6).floor();
             }
             c.fall_peak = pos[1];
         } else {
@@ -5871,7 +5920,7 @@ impl Server {
                 //   - faim 18 ou plus : un point toutes les 4 s, pour 6 de fatigue ;
                 //   - le ventre vide : un point perdu toutes les 4 s, sans descendre sous le plancher de la
                 //     difficulte.
-                let top = c.effects.max_hp();
+                let top = c.max_hp();
                 let hurt = c.hp < top;
                 if regen && c.saturation > 0.0 && hurt && c.hunger >= 20.0 {
                     c.regen_t += DT;
@@ -5958,8 +6007,8 @@ impl Server {
                 if e.acts_now() {
                     let n = e.amp as f64 + 1.0;
                     match e.kind {
-                        fx::REGENERATION if c.hp < c.effects.max_hp() => {
-                            c.hp = (c.hp + 1.0).min(c.effects.max_hp());
+                        fx::REGENERATION if c.hp < c.max_hp() => {
+                            c.hp = (c.hp + 1.0).min(c.max_hp());
                             c.stats_dirty = true;
                         }
                         fx::POISON if c.hp > 1.0 => hurts.push((*id, 1.0, blessure::Dmg::Magic)),
@@ -6372,6 +6421,7 @@ impl Server {
         if self.tick % TPS as u64 == 0 {
             self.tick_sundials();
             self.spawn_cycle();
+            self.send_waypoints();
             self.breed_cycle();
         }
     }
@@ -6644,8 +6694,8 @@ impl Server {
                 c.effects_dirty = false;
                 c.send(ServerMsg::Effects { list: c.effects.shown() });
                 // La vie renforcee finie, la vie redescend au plafond.
-                if c.hp > c.effects.max_hp() {
-                    c.hp = c.effects.max_hp();
+                if c.hp > c.max_hp() {
+                    c.hp = c.max_hp();
                     c.stats_dirty = true;
                 }
                 let look = (c.effects.has(shared::effects::INVISIBILITY) as u8) | ((c.effects.has(shared::effects::GLOWING) as u8) << 1);
@@ -6716,7 +6766,9 @@ impl Server {
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
             let dim = if c.home.is_some() { c.home_dim } else { 0 };
-            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, dim | (c.mode + 1) << 4, 0) }
+            // Mort, il garde les bases de ses attributs, pas leurs modificateurs (ServerPlayer.restoreFrom).
+            let traits = shared::zokusei::Traits { attrs: shared::zokusei::Attrs { base: c.attrs.base.clone(), mods: Default::default() }, icon: c.icon.clone() }.encode();
+            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, traits, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, dim | (c.mode + 1) << 4, 0) }
         } else {
             PlayerSave {
                 pos: c.pos,
@@ -6737,6 +6789,7 @@ impl Server {
                 ender: c.ender.clone(),
                 death: c.death,
                 home_dim: c.home_dim,
+                traits: shared::zokusei::Traits { attrs: c.attrs.clone(), icon: c.icon.clone() }.encode(),
             }
         };
         match encode_player(&save) {
@@ -6768,6 +6821,7 @@ impl Server {
             }
             let mobs = self.mob_saves();
             self.world.mob_marks = self.mob_marks();
+            self.world.mob_traits = self.mob_traits();
             self.world.save(mobs);
         }
         self.enter(back);

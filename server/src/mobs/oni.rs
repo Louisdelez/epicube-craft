@@ -83,7 +83,8 @@ pub(crate) const RANGE_SPREAD: f64 = 0.11485;
 impl Mob {
     /// Sa portee de traque, en blocs (Attributes.FOLLOW_RANGE avec les bonus de naissance).
     pub(crate) fn follow_range(&self) -> f64 {
-        mk::follow_range(self.kind) * (1.0 + self.horde.range) * (1.0 + self.horde.range_x)
+        let own = self.attrs.value(shared::zokusei::FOLLOW_RANGE, mk::follow_range(self.kind));
+        own * (1.0 + self.horde.range) * (1.0 + self.horde.range_x)
     }
 }
 

@@ -460,7 +460,7 @@ impl Server {
         let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if reach && m.hito.hit_cd <= 0 && sees {
             m.hito.hit_cd = HIT_CD;
-            let dmg = mk::melee(m.kind) + m.hand.as_ref().map_or(0.0, oni::weapon_bonus);
+            let dmg = m.melee() + m.hand.as_ref().map_or(0.0, oni::weapon_bonus);
             let knock = dir * 4.0 + Vec3::Y * 2.0;
             acts.push(match foe {
                 Foe::Player(p) => Act::Hurt(p, dmg, knock, m.id),

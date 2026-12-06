@@ -49,7 +49,7 @@ impl Server {
         let want = if flat.length() > hw + prey.hw + 0.3 { steer(&self.world, m, prey.pos, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if flat.length() < hw + prey.hw + 0.8 && (prey.pos.y - m.pos.y).abs() < 2.0 && m.tama.hit_cd <= 0 {
             m.tama.hit_cd = HIT_CD;
-            acts.push(Act::Hack(prey.id, mk::melee(m.kind), dir * 4.0 + Vec3::Y * 2.0, m.id));
+            acts.push(Act::Hack(prey.id, m.melee(), dir * 4.0 + Vec3::Y * 2.0, m.id));
         }
         Some((want, Some(dir)))
     }

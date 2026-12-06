@@ -246,7 +246,7 @@ impl Server {
         }
         let power = items::charge(elapsed, w.speed);
         let ench = c.inv[c.sel].map_or(Ench::NONE, |st| st.ench);
-        let base = (w.dmg + c.effects.melee_bonus()).max(0.0) * power;
+        let base = (w.dmg + c.effects.melee_bonus() + c.attrs.delta(shared::zokusei::ATTACK_DAMAGE, 1.0)).max(0.0) * power;
         c.last_hit = now;
         for t in self.hoko_line(id) {
             self.stab_one(id, t, base, true, true, false, ench);

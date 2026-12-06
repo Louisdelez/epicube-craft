@@ -76,7 +76,7 @@ impl Server {
         let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if reach && m.ill.hit_cd <= 0 && shared::path::sees(&self.world, m.pos + Vec3::Y * mh * 0.85, goal + Vec3::Y * h * 0.85) {
             m.ill.hit_cd = SWING;
-            let dmg = mk::melee(m.kind) + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st));
+            let dmg = m.melee() + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st));
             let knock = dir * 7.0 + Vec3::Y * 4.5;
             acts.push(match foe {
                 Foe::Player(p) => Act::Hurt(p, dmg, knock, m.id),
@@ -95,7 +95,7 @@ impl Server {
         if m.hurt_cd > 0.0 {
             return;
         }
-        let d = taken(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+        let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
         m.vel += knock * higuma::knock_taken(m.kind);

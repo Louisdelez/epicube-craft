@@ -62,7 +62,7 @@ impl Server {
             let reach = m.dims().0 * 2.0 + b.hw;
             if flat < reach && (b.pos.y - m.pos.y).abs() < 1.5 && m.atk_cd <= 0.0 {
                 m.atk_cd = 1.0;
-                acts.push(Act::Bite(b.id, mk::melee(m.kind), dir, m.id));
+                acts.push(Act::Bite(b.id, m.melee(), dir, m.id));
                 self.sound(cell(m.pos), shared::proto::sound::YAMANEKO, S_HISS);
             }
             // OcelotAttackGoal : il bondit (1,33) a moins de 4 blocs, hors de portee de griffe ; a pas de loup (0,6)

@@ -126,6 +126,9 @@ pub struct Mob {
     pub(crate) fire: i32,
     /// Ses effets durables (voir `kusuri`).
     pub(crate) fx: shared::effects::Effects,
+    /// G20 : ses attributs et l'aspect de son point de passage.
+    pub(crate) attrs: shared::zokusei::Attrs,
+    pub(crate) icon: shared::repere::Icon,
     tp_cd: f64,
     sent: Vec3,
     sent_yaw: f64,
@@ -913,6 +916,8 @@ impl Server {
             burn_t: 0.0,
             fire: 0,
             fx: Default::default(),
+            attrs: Default::default(),
+            icon: Default::default(),
             tp_cd: 3.0,
             sent: pos,
             sent_yaw: 0.0,
@@ -1392,12 +1397,30 @@ impl Server {
         self.mobs.iter().filter(|m| Self::kept_on_save(m)).enumerate().filter(|(_, m)| !m.tags.is_empty() || m.team.is_some()).map(|(k, m)| (k as u32, m.tags.clone(), m.team.clone())).collect()
     }
 
+    /// G20 : les attributs et le point de passage des creatures gardees, par leur rang dans `mob_saves`.
+    pub(crate) fn mob_traits(&self) -> Vec<(u32, String)> {
+        self.mobs
+            .iter()
+            .filter(|m| Self::kept_on_save(m))
+            .enumerate()
+            .map(|(k, m)| (k as u32, shared::zokusei::Traits { attrs: m.attrs.clone(), icon: m.icon.clone() }.encode()))
+            .filter(|(_, t)| !t.is_empty())
+            .collect()
+    }
+
     /// Rend leurs etiquettes et leur equipe aux creatures relues.
     pub(crate) fn restore_marks(&mut self) {
         for (rank, tags, team) in std::mem::take(&mut self.world.mob_marks) {
             let Some(id) = self.world.restored.get(rank as usize).copied() else { continue };
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                 (m.tags, m.team) = (tags, team);
+            }
+        }
+        for (rank, traits) in std::mem::take(&mut self.world.mob_traits) {
+            let Some(id) = self.world.restored.get(rank as usize).copied() else { continue };
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                let t = shared::zokusei::Traits::decode(&traits);
+                (m.attrs, m.icon) = (t.attrs, t.icon);
             }
         }
     }
@@ -1876,6 +1899,8 @@ impl Server {
             // vitesse et lenteur (+20 % et -15 % par niveau, voir `kusuri`), le petit oni (+50 %), le petit
             // inoshishi-bito (+20 %), le yōgan-gani qui grelotte (-34 %).
             let attr_k = m.fx.speed_factor() * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 } * if m.kind == mk::YOGAN_GANI && m.gani.cold { 0.66 } else { 1.0 };
+            // G20 : l'attribut de vitesse change le pas comme un effet (au carre, voir `mk::pace`).
+            let attr_k = attr_k * m.attrs.factor(shared::zokusei::MOVEMENT_SPEED, shared::zokusei::mob_base(m.kind, shared::zokusei::MOVEMENT_SPEED));
             let speed = mk::speed(m.kind) * mk::pace(attr_k);
             let goals = mk::goals(m.kind);
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
@@ -2171,7 +2196,7 @@ impl Server {
                                 m.atk_cd = 0.9;
                                 m.kuraoni.sonic_rest = kuraoni::SONIC_REST;
                             }
-                            let dmg = shared::mods::with_mob(m.skin, |d| d.damage as f64).filter(|d| *d > 0.0).unwrap_or_else(|| mk::melee(m.kind));
+                            let dmg = shared::mods::with_mob(m.skin, |d| d.damage as f64).filter(|d| *d > 0.0).unwrap_or_else(|| m.melee());
                             // L'arme tenue s'ajoute a son poing, et son tranchant.
                             let dmg = dmg + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st));
                             // Le tsukimono qu'on exorcise frappe plus fort (force I).
@@ -2699,7 +2724,7 @@ impl Server {
             // Ses effets agissent et s'usent (voir `kusuri`).
             self.kusuri_step(m, &mut acts);
             if m.hp <= 0.0 && kodama::invulnerable(m) {
-                m.hp = mk::max_hp(m.kind);
+                m.hp = m.max_hp();
             }
             // Un coup recu fait vibrer (ENTITY_DAMAGE), au nom de qui l'a porte s'il est connu.
             if std::mem::take(&mut m.shaken) {
@@ -3120,7 +3145,7 @@ impl Server {
                 // G9 : la piqure du fugu sur une creature (Pufferfish.touch) : ses degats, et le poison s'ils portent.
                 Act::PuffMob(victim, dmg, ticks, fugu) => {
                     let Some(m) = self.mobs.iter_mut().find(|m| m.id == victim && m.hp > 0.0 && m.hurt_cd <= 0.0) else { continue };
-                    let d = taken(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+                    let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
                     m.hp -= d;
                     m.hurt_cd = 0.5;
                     if !mk::hostile(m.kind) {
@@ -4258,7 +4283,7 @@ impl Server {
             let w = items::weapon(c.held());
             let power = items::charge(elapsed, c.effects.attack_speed(w.speed));
             let falling = !c.on_ground && !c.fly && c.fall_peak - c.pos[1] > 0.05;
-            let amount = (w.dmg + c.effects.melee_bonus()).max(0.0) * power * if falling && power > 0.85 { 1.5 } else { 1.0 };
+            let amount = (w.dmg + c.effects.melee_bonus() + c.attrs.delta(shared::zokusei::ATTACK_DAMAGE, 1.0)).max(0.0) * power * if falling && power > 0.85 { 1.5 } else { 1.0 };
             let creative = c.mode == shared::rules::CREATIVE;
             c.last_hit = now;
             return self.hurt_vehicle(mob_id, amount, creative, false);
@@ -4295,7 +4320,7 @@ impl Server {
         let falling = !c.on_ground && !c.fly && drop > 0.05;
         let ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
         let t = ((power - 0.2) / 0.8).max(0.0).sqrt();
-        let base = (w.dmg + c.effects.melee_bonus()).max(0.0);
+        let base = (w.dmg + c.effects.melee_bonus() + c.attrs.delta(shared::zokusei::ATTACK_DAMAGE, 1.0)).max(0.0);
         // La massue en tombant : le coup plongeant s'ajoute a l'arme avant le critique, et le coup amortit la chute.
         // La Densite y ajoute un demi-point par bloc de chute et par niveau.
         let smash = if held == Some(items::TETSUBO) && falling { crate::smash(drop, ench) } else { 0.0 };

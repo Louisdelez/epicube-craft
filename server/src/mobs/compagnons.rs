@@ -152,8 +152,22 @@ impl Scene {
 }
 
 impl Mob {
-    /// Les PV maximum : 40 pour un okami apprivoise.
+    /// Les PV maximum : 40 pour un okami apprivoise ; l'attribut de vie (G20) part de cette base.
     pub(crate) fn max_hp(&self) -> f64 {
+        let base = self.species_hp();
+        self.attrs.value(shared::zokusei::MAX_HEALTH, base)
+    }
+
+    /// G20 : son coup et son armure, ceux de son espece corriges par ses attributs.
+    pub(crate) fn melee(&self) -> f64 {
+        self.attrs.value(shared::zokusei::ATTACK_DAMAGE, mk::melee(self.kind))
+    }
+
+    pub(crate) fn armor_pts(&self) -> f64 {
+        self.attrs.value(shared::zokusei::ARMOR, mk::armor(self.kind))
+    }
+
+    pub(crate) fn species_hp(&self) -> f64 {
         if mk::nuppe_kind(self.kind) {
             // Le nuppeppo : le carre de sa taille.
             mk::nuppe::hp(self.size.max(1))
@@ -437,7 +451,7 @@ impl Server {
             let d = b.pos - m.pos;
             if d.x.abs() < reach && d.z.abs() < reach && d.y < h && d.y > -b.h && m.atk_cd <= 0.0 {
                 m.atk_cd = 1.0;
-                acts.push(Act::Bite(b.id, mk::melee(m.kind), dir, m.id));
+                acts.push(Act::Bite(b.id, m.melee(), dir, m.id));
             }
             return Some((want, Some(dir)));
         }
@@ -948,7 +962,7 @@ impl Server {
         if m.hurt_cd > 0.0 {
             return;
         }
-        let d = super::taken(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+        let d = super::taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
         m.vel += dir * 7.0 + Vec3::Y * 4.5;

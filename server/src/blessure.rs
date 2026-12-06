@@ -268,7 +268,7 @@ impl Server {
         let amp = e.amp as f64;
         match e.kind {
             fx::INSTANT_HEALTH => {
-                c.hp = (c.hp + 4.0 * 2f64.powf(amp)).min(c.effects.max_hp());
+                c.hp = (c.hp + 4.0 * 2f64.powf(amp)).min(c.max_hp());
                 c.stats_dirty = true;
             }
             fx::INSTANT_DAMAGE => {
@@ -329,6 +329,11 @@ impl Server {
 }
 
 impl Client {
+    /// G20 : sa vie maximale, son attribut plus 4 par niveau de vie renforcee.
+    pub(crate) fn max_hp(&self) -> f64 {
+        self.attrs.value(shared::zokusei::MAX_HEALTH, 20.0) + self.effects.max_hp() - 20.0
+    }
+
     /// Met le joueur en feu pour `ticks` (s'il ne brule pas deja plus longtemps) ; la Protection contre le
     /// feu raccourcit la brulure de 15 % par niveau porte.
     pub(crate) fn set_fire(&mut self, ticks: i32) {
@@ -352,6 +357,8 @@ impl Client {
     pub(crate) fn armor_reduce(&mut self, dmg: f64, roll: f64) -> f64 {
         use shared::ench as e;
         let (points, toughness, _) = items::defense(&self.armor);
+        // G20 : l'armure et la robustesse de ses attributs s'ajoutent a celles de ce qu'il porte.
+        let (points, toughness) = (points + self.attrs.value(shared::zokusei::ARMOR, 0.0), toughness + self.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0));
         let wear = items::armor_wear(dmg);
         for (k, s) in self.armor.iter_mut().enumerate() {
             if let Some(st) = s.as_mut().filter(|st| items::armor(st.id).is_some()) {

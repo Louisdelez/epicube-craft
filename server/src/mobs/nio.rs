@@ -158,7 +158,7 @@ impl Server {
         if m.hurt_cd > 0.0 {
             return;
         }
-        let d = taken(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+        let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
         m.vel += knock * higuma::knock_taken(m.kind);

@@ -112,8 +112,8 @@ impl Server {
             m.ushi.attack = AFTER_HIT;
             let knock = (dir * 7.0 + Vec3::Y * 4.5) * 1.5;
             acts.push(match foe {
-                Foe::Player(p) => Act::Hurt(p, mk::melee(m.kind), knock, m.id),
-                Foe::Mob(v) => Act::Hack(v, mk::melee(m.kind), knock, m.id),
+                Foe::Player(p) => Act::Hurt(p, m.melee(), knock, m.id),
+                Foe::Mob(v) => Act::Hack(v, m.melee(), knock, m.id),
             });
             self.sound(cell(m.pos), shared::proto::sound::USHI_ONI, 1);
         }

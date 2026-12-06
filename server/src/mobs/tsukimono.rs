@@ -119,7 +119,7 @@ impl Server {
         let want = if flat > 0.8 { steer(&self.world, m, at, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if (at.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0 && m.atk_cd <= 0.0 {
             m.atk_cd = 1.0;
-            let dmg = mk::melee(m.kind) + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st)) + if m.tsuki.cure > 0 { CURE_STRENGTH } else { 0.0 };
+            let dmg = m.melee() + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st)) + if m.tsuki.cure > 0 { CURE_STRENGTH } else { 0.0 };
             acts.push(Act::Strike(victim, dmg, dir, m.id));
         }
         (want, dir)
@@ -132,7 +132,7 @@ impl Server {
         if m.hurt_cd > 0.0 {
             return;
         }
-        let d = taken(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+        let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
         m.vel += (dir * 7.0 + Vec3::Y * 4.5) * super::higuma::knock_taken(m.kind);
