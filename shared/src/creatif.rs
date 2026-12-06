@@ -5,7 +5,7 @@
 use crate::blocks::{self, B};
 use crate::items::{self, Id};
 
-pub const TABS: [&str; 11] = ["Construction", "Blocs colorés", "Nature", "Blocs utiles", "Karakuri", "Outils", "Combat", "Cuisine et remèdes", "Ingrédients", "Recherche", "Objets d'opérateur"];
+pub const TABS: [&str; 13] = ["Construction", "Blocs colorés", "Nature", "Blocs utiles", "Karakuri", "Outils", "Combat", "Cuisine et remèdes", "Ingrédients", "Recherche", "Ema d'invocation", "Barres sauvegardées", "Objets d'opérateur"];
 pub const BUILDING: u8 = 0;
 pub const COLORED: u8 = 1;
 pub const NATURAL: u8 = 2;
@@ -18,7 +18,11 @@ pub const INGREDIENTS: u8 = 8;
 pub const SEARCH: u8 = 9;
 /// G21 : les objets d'operateur (blocs de commande, gabarits, assembleurs, tests, barriere, lumiere, baton de
 /// debogage, wagonnet de commande) : un onglet que l'on ne voit qu'avec le droit aux commandes et l'option.
-pub const OPERATOR: u8 = 10;
+pub const OPERATOR: u8 = 12;
+/// G24 : les ema d'invocation (l'onglet des oeufs d'apparition, spawn_eggs).
+pub const EMA: u8 = 10;
+/// G24 : les neuf barres gardees (C + chiffre), ligne apres ligne (l'onglet hotbar) ; un clic en prend la pile.
+pub const BARS: u8 = 11;
 
 /// Les objets de l'onglet des operateurs.
 pub fn operator(id: Id) -> bool {
@@ -43,6 +47,8 @@ pub fn icon(tab: u8) -> Id {
         FOOD => items::APPLE,
         INGREDIENTS => items::IRON_INGOT,
         OPERATOR => crate::meirei::MEIREI as Id,
+        EMA => crate::ema::FIRST,
+        BARS => BOOKSHELF as Id,
         _ => items::NAFUDA,
     }
 }
@@ -52,6 +58,9 @@ pub fn tab_of(id: Id) -> u8 {
     use blocks::*;
     if operator(id) {
         return OPERATOR;
+    }
+    if (crate::ema::FIRST..crate::ema::END).contains(&id) {
+        return EMA;
     }
     let sword = items::tool(id).is_some_and(|t| t.0 == items::SWORD);
     if sword || items::armor(id).is_some() || items::hoko(id).is_some() || matches!(id, items::YUMI | items::ARROW | items::TIPPED_ARROW | items::SHIELD | items::SNOWBALL | items::KAZEDAMA) {
@@ -134,6 +143,7 @@ mod tests {
         assert_eq!(tab_of(BRICK as Id), BUILDING);
         assert_eq!(tab_of(CRAFT as Id), FUNCTIONAL);
         assert_eq!(tab_of(items::IRON_INGOT), INGREDIENTS);
+        assert_eq!(tab_of(crate::ema::FIRST + 3), EMA);
         assert!(found(CRAFT as Id, &items::name(CRAFT as Id).to_uppercase()));
         assert!(fold("Épée Ōkami") == "epee okami");
     }

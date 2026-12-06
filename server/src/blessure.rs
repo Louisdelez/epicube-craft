@@ -16,7 +16,7 @@ use super::*;
 use shared::effects as fx;
 
 /// Genre d'un degat (les `damage_type` de Minecraft qu'Epicube connait).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum Dmg {
     /// Coup au corps a corps (creature ou joueur).
     Attack,
@@ -59,6 +59,7 @@ pub(crate) enum Dmg {
     /// Hors de la bordure, au-dela de sa marge (`outside_border`) : l'armure ne le retient pas.
     Border,
     /// Degat sans genre (scripts des modes).
+    #[default]
     Generic,
     /// Etouffe dans un bloc plein (in_wall).
     InWall,
@@ -114,6 +115,11 @@ impl Server {
         let breach = std::mem::take(&mut self.breach);
         let blame = self.blame.take();
         let with = self.blame_with.take();
+        let msg = self.blame_msg.take();
+        // G24 : ce que retiendra le suivi des combats : qui (un joueur ?), et dans l'eau ou non.
+        let now = self.tick;
+        let by_player = blame.as_ref().is_some_and(|w| self.clients.values().any(|o| &o.name == w));
+        let wet = self.clients.get(&id).and_then(|c| self.world.get([c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32])).is_some_and(|(b, _)| b == WATER);
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
         if c.dead || !(amount > 0.0) || (shared::rules::invulnerable(c.mode) && !kind.bypasses_invulnerability()) {
             return Struck::Missed;
@@ -197,7 +203,12 @@ impl Server {
         c.stats_dirty = true;
         c.kiroku.add(shared::kiroku::DAMAGE_TAKEN, ((d - soak) * 10.0).round() as u64);
         // Ce qui a blesse en dernier dira la mort ; un coup reveille qui dort.
-        c.cause = Some(crate::sommeil::Cause { kind, who: blame, with, fall: if kind == Dmg::Fall { amount + 3.0 } else { 0.0 } });
+        // G24 : le suivi des combats la retient, avec la hauteur de chute d'alors et la prise d'ou l'on tombait.
+        let place = c.combat.climb.or(wet.then_some(crate::sommeil::fell::WATER));
+        let fall = if kind == Dmg::Fall { amount + 3.0 } else if c.on_ground { 0.0 } else { (c.fall_peak - c.pos[1]).max(0.0) };
+        let cause = crate::sommeil::Cause { kind, who: blame, with, fall, msg, place, dmg: d };
+        c.combat.record(cause.clone(), by_player, now);
+        c.cause = Some(cause);
         let woke = c.sleeping.is_some();
         if woke {
             self.wake(id);

@@ -167,6 +167,7 @@ impl Server {
         }
         let n = stars.len();
         if let Some(who) = r.attached {
+            self.blame_msg = Some("fireworks");
             self.hurt_player_as(who, hanabi::blast(n, None), Vec3::ZERO, crate::blessure::Dmg::Explosion);
         }
         // Ce qui est a moins de 5 blocs et que l'eclat voit (a ses pieds ou a mi-hauteur).
@@ -184,6 +185,7 @@ impl Server {
         for (id, d) in players {
             let dmg = hanabi::blast(n, Some(d));
             if dmg > 0.0 {
+                self.blame_msg = Some("fireworks");
                 self.hurt_player_as(id, dmg, Vec3::ZERO, crate::blessure::Dmg::Explosion);
             }
         }

@@ -143,6 +143,8 @@ pub const PLAYER_OFF_MAP: u8 = 1;
 pub const PLAYER_OFF_LIMITS: u8 = 2;
 /// La croix rouge des cartes au tresor (MapDecorationTypes.RED_X).
 pub const TARGET_X: u8 = 3;
+/// G24 : la tokonoma ou la carte est exposee (MapDecorationTypes.FRAME), une pointe verte.
+pub const FRAME: u8 = 4;
 /// Une marque fixe se range parmi les bannieres, sa couleur a `FIXED` + son genre : la serveur ne l'efface pas.
 pub const FIXED: u8 = 64;
 

@@ -1828,11 +1828,20 @@ mod tests {
         let (mut srv, _rx) = meadow();
         srv.rules.difficulty = shared::rules::NORMAL;
         (srv.day, srv.time) = (0, 0.0);
-        assert!((srv.local_difficulty() - 1.5).abs() < 1e-9);
+        let here = Vec3::new(0.5, 70.0, 0.5);
+        assert!((srv.local_difficulty_at(here) - 1.5).abs() < 1e-9);
         srv.rules.difficulty = shared::rules::HARD;
         srv.day = 100;
-        assert!((srv.local_difficulty() - 3.0).abs() < 1e-9, "nouvelle lune");
+        assert!((srv.local_difficulty_at(here) - 3.0).abs() < 1e-9, "nouvelle lune");
         srv.day = 96;
-        assert!((srv.local_difficulty() - 3.75).abs() < 1e-9, "pleine lune");
+        assert!((srv.local_difficulty_at(here) - 3.75).abs() < 1e-9, "pleine lune");
+        // G24 : 50 heures passees dans ce chunk : la kegare pleine (+1 en difficile, +0,75 sinon).
+        srv.world.inhabited.insert((0, 0), crate::world::INHABITED_MAX);
+        assert!((srv.local_difficulty_at(here) - 6.75).abs() < 1e-9, "kegare {}", srv.local_difficulty_at(here));
+        srv.rules.difficulty = shared::rules::NORMAL;
+        assert!((srv.local_difficulty_at(here) - 2.0 * (0.75 + 0.25 + 0.75 + 0.25)).abs() < 1e-9);
+        // Elle se garde avec le monde.
+        let v = crate::world::pack_inhabited((-5, 1_000), 1234);
+        assert_eq!(crate::world::unpack_inhabited(v), ((-5, 1_000), 1234));
     }
 }

@@ -274,7 +274,7 @@ impl Server {
             if p[1] < self.world.graine().sea() || self.top_solid(p[0], p[2]).is_some_and(|top| top >= p[1]) {
                 continue;
             }
-            if self.local_difficulty() <= self.rng.d() * 3.0 {
+            if self.local_difficulty_at(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) <= self.rng.d() * 3.0 {
                 continue;
             }
             let rest = rest.max(1);

@@ -658,6 +658,11 @@ impl Server {
         keys.extend(self.ordres.forced.iter().filter(|f| f.0 == dim).map(|f| (f.1, f.2)));
         let loaded: Vec<(i32, i32)> = keys.iter().copied().filter(|k| self.world.chunks.contains_key(k)).collect();
         self.tick_sky(&loaded);
+        // G24 : chaque chunk qui vit compte le temps qu'on y passe (ServerChunkCache.tickChunks, InhabitedTime).
+        for key in &loaded {
+            let t = self.world.inhabited.entry(*key).or_insert(0);
+            *t = (*t + 1).min(crate::world::INHABITED_MAX);
+        }
         for key in keys {
             if !self.world.chunks.contains_key(&key) {
                 continue;

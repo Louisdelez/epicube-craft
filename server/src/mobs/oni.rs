@@ -196,8 +196,13 @@ impl Mob {
 
 impl Server {
     /// Le multiplicateur special de la difficulte locale.
-    pub(crate) fn special_multiplier(&self) -> f64 {
-        special(self.local_difficulty())
+    pub(crate) fn special_multiplier(&self, p: Vec3) -> f64 {
+        special(self.local_difficulty_at(p))
+    }
+
+    /// G24 : la ou se tient la creature `id`.
+    pub(crate) fn mob_at(&self, id: u32) -> Vec3 {
+        self.mobs.iter().find(|m| m.id == id).map_or(Vec3::ZERO, |m| m.pos)
     }
 
     fn seed64(&mut self) -> u64 {
@@ -249,7 +254,7 @@ impl Server {
         if !mk::oni_kind(kind) && !mk::bone_kind(kind) && !gaki && !gasha {
             return;
         }
-        let special = self.special_multiplier();
+        let special = self.special_multiplier(self.mob_at(id));
         let hard = self.rules.difficulty == shared::rules::HARD;
         let mut gear: [Option<Stack>; 5] = [None; 5];
         // L'armure : le casque d'abord, puis chaque piece suivante, toutes d'une matiere.
@@ -372,7 +377,7 @@ impl Server {
             m.horde.convert = Some(t - 1);
             if t - 1 < 0 {
                 m.kind = into;
-                let special = self.special_multiplier();
+                let special = self.special_multiplier(m.pos);
                 let mut horde = Horde { doors: m.horde.doors, range: m.horde.range, ..Horde::default() };
                 self.roll_horde(&mut horde, into, special);
                 m.horde = horde;
@@ -693,7 +698,7 @@ impl Server {
         if self.clients.get(&player).is_none_or(|c| c.blocking || c.dead) {
             return;
         }
-        let local = self.local_difficulty();
+        let local = self.local_difficulty_at(self.mob_at(mob_id));
         if burning && self.rng.d() < 0.3 * local {
             if let Some(c) = self.clients.get_mut(&player) {
                 c.set_fire(40 * local.floor() as i32);
@@ -905,7 +910,7 @@ mod tests {
         // Un monde de cent jours sous la pleine lune : la difficulte locale est au plus haut.
         srv.day = 96;
         srv.time = 0.75;
-        assert!(srv.special_multiplier() > 0.8, "multiplicateur {}", srv.special_multiplier());
+        assert!(srv.special_multiplier(Vec3::ZERO) > 0.8, "multiplicateur {}", srv.special_multiplier(Vec3::ZERO));
         for dz in -1..=1 {
             for dx in -1..=1 {
                 srv.world.ensure((dx, dz));

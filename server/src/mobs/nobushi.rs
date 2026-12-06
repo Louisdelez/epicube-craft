@@ -313,7 +313,7 @@ impl Server {
         if !loaded(self, x, z) {
             return 0;
         }
-        let size = self.local_difficulty().ceil() as usize + 1;
+        let size = self.local_difficulty_at(p).ceil() as usize + 1;
         let mut count = 0;
         let mut band: Vec<u32> = Vec::new();
         for i in 0..size {
@@ -484,7 +484,7 @@ mod tests {
         }
         let band: Vec<&Mob> = srv.mobs.iter().filter(|m| m.kind == mk::NOBUSHI).collect();
         assert!(!band.is_empty(), "{n}");
-        assert_eq!(n, srv.local_difficulty().ceil() as usize + 1);
+        assert_eq!(n, srv.local_difficulty_at(Vec3::new(0.5, y, 0.5)).ceil() as usize + 1);
         assert_eq!(band.iter().filter(|m| m.nob.leader && m.nob.captain).count(), 1);
         assert!(band.iter().all(|m| m.nob.patrolling));
         for m in &band {

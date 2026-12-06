@@ -22,13 +22,13 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **484 identiques (97 %)**, **17 différents (3 %)**,
-**0 absent** (bilan après G22, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **490 identiques (98 %)**, **11 différents (2 %)**,
+**0 absent** (bilan après G24, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
-| 1. Vie, faim, saturation, régénération | 21 | 20 | 1 | 0 | voir la ligne |
-| 2. Blessures de l'environnement | 9 | 8 | 1 | 0 | messages de mort sans l'arme |
+| 1. Vie, faim, saturation, régénération | 21 | 21 | 0 | 0 | — (G16) |
+| 2. Blessures de l'environnement | 9 | 9 | 0 | 0 | — (G24) |
 | 3. Mort et réapparition | 11 | 11 | 0 | 0 | — |
 | 4. Expérience | 15 | 15 | 0 | 0 | — (G22) |
 | 5. Lit et sommeil | 9 | 9 | 0 | 0 | — |
@@ -38,19 +38,19 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 8. Effets de statut (40 effets + socle) | 43 | 43 | 0 | 0 | — |
 | 9. Alambic et potions | 28 | 28 | 0 | 0 | — |
 | 10. Nourriture | 33 | 33 | 0 | 0 | — |
-| 11. Inventaire | 20 | 19 | 1 | 0 | voir la ligne |
+| 11. Inventaire | 20 | 20 | 0 | 0 | — (G24) |
 | 12. Fabrication et livre de recettes | 10 | 9 | 1 | 0 | nombre de recettes (contenu) |
 | 13. Fours et combustibles | 11 | 11 | 0 | 0 | — (G13) |
 | 14. Postes de travail | 8 | 8 | 0 | 0 | — |
-| 15. Cartes, boussoles, horloges | 9 | 8 | 1 | 0 | voir la ligne |
+| 15. Cartes, boussoles, horloges | 9 | 9 | 0 | 0 | — (G24) |
 | 16. Progrès et statistiques | 6 | 6 | 0 | 0 | — (G13) |
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
-| 18. Difficultés | 6 | 5 | 1 | 0 | voir la ligne |
+| 18. Difficultés | 6 | 6 | 0 | 0 | — (G24) |
 | 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
 | 20. Commandes (≈ 90, regroupées) | 73 | 63 | 10 | 0 | taille du joueur (`/attribut`) ; écarts de `/particule`, `/batir`, états de bloc |
 | 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
-| 22. Raids et présages | 9 | 8 | 1 | 0 | voir la ligne |
-| **Total** | **501** | **484** | **17** | **0** | |
+| 22. Raids et présages | 9 | 9 | 0 | 0 | — (G9) |
+| **Total** | **501** | **490** | **11** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -118,7 +118,7 @@ Sources Minecraft : `world/food/FoodData.java`, `FoodConstants.java`, `Foods.jav
 | Paisible : +1 PV et +1 saturation par seconde, +1 faim toutes les 10 ticks | Paisible sans souci | `tick_survival` : +1 PV et +1 saturation par seconde, +1 faim par demi-seconde (B1) | `identique` | — |
 | Manger dure 1,6 s (0,8 s pour l'algue séchée), en avançant à 20 % de vitesse | manger expose | clic droit tenu `eat_t` (`client/src/lib.rs`), au ralenti ; `items::eat_time` : 1,6 s, nori 0,8 s ; le serveur refuse plus vite (`next_eat`, `eat`) (B2) | `identique` | — |
 | On ne mange pas le ventre plein, sauf aliments « toujours comestibles » | gérer ses vivres | `eat` (`server/src/farm.rs`) et `items::always_edible` : thé, pêche céleste, lait, kin-ringo, fiole du mauvais présage ; tout en créatif | `identique` | — |
-| Interface : barre de faim qui tremble à saturation 0, cœurs verts (poison), noirs (wither), gelés, dorés (absorption) | lire son état | `client/src/hud.rs` : cœurs verts (poison), noirs (malédiction), de givre, dorés, sombres en extrême, tremblants sous 4 PV ; la barre de faim ne tremble pas (le client ignore la saturation) | `différent` | envoyer la saturation ; onigiri qui tremblent quand elle est vide |
+| Interface : barre de faim qui tremble à saturation 0, cœurs verts (poison), noirs (wither), gelés, dorés (absorption) | lire son état | `client/src/hud.rs` : cœurs verts (poison), noirs (malédiction), de givre, dorés, sombres en extrême, tremblants sous 4 PV ; sans saturation, les onigiris tremblent (G16, `sat_empty`, tickCount % (faim × 3 + 1)) | `identique` | — |
 | Souffle : 300 ticks (15 s), puis 2 dégâts par seconde ; recharge 4 fois plus vite | noyade | `tick_survival` : `AIR_PER_SECOND` (10 bulles en 15 s), puis 2 points par seconde (`Dmg::Drown`) ; recharge ×4 (B1) | `identique` | — |
 
 ## 2. Blessures de l'environnement
@@ -138,7 +138,7 @@ genre `Dmg` (`server/src/blessure.rs`, chemin unique du lot A3), `tick_survival`
 | Vide : 4 dégâts toutes les 10 ticks sous le monde | sortie du monde | `tick_survival` : 4 points sous y = −64 (64 blocs sous le fond), sans armure, même en créatif, au rythme de l'invulnérabilité de 0,5 s (G2) | `identique` | — |
 | Gel (poudreuse) : dégâts après 7 s | danger du froid | `shared::kori` (konayuki) : gelé après 140 ticks, 1 point toutes les 40 ticks (`Dmg::Freeze`), le cuir protège (E2e) | `identique` | — |
 | Toutes les blessures passent par le même chemin (invulnérabilité 0,5 s, Protection, « genre » de dégât) | cohérence | `Server::hurt` (`server/src/blessure.rs`) avec le genre `Dmg` : invulnérabilité, bouclier, armure, résistance, Protection, absorption (A3) | `identique` | — |
-| Messages de mort selon la cause (51 genres, « tué par X avec Y ») | récit de la mort | `death_message` (`server/src/sommeil.rs`) : une trentaine de tournures selon le genre et l'auteur du dernier coup (C10), sans l'arme (« avec Y ») | `différent` | ajouter l'arme nommée ; messages façon haïku (« X a rejoint ses ancêtres sous la lave ») |
+| Messages de mort selon la cause (51 genres, « tué par X avec Y ») | récit de la mort | G24 : le suivi des combats (`sommeil::Combat`, CombatTracker) : blessures oubliées après 5 s (15 en combat), qui a droit à la mort (un joueur avant une créature, 5 s) ; les 106 messages de Minecraft (`death_line`) : chaque genre et sa variante « en fuyant / en combattant X », l'arme nommée « avec [Y] », trident, boule de feu, dard, tetsubo, hanabi, enclume, futon (« Conception volontaire du jeu »), /tuer ; les chutes : d'une échelle, de lianes, d'un échafaudage, en grimpant, condamné à la chute par X, achevé par X | `identique` | — |
 
 ## 3. Mort et réapparition
 
@@ -479,7 +479,7 @@ glisser, double-clic). Epicube : `Client.inv`/`armor`/`offhand`, `click`, `slot_
 | Fusion des objets au sol proches | moins d'entités | `tick_drops` (`server/src/lib.rs`) : tous les 2 ticks, deux piles pareilles à moins d'un demi-bloc de côté se réunissent, la petite dans la grande, âge le plus jeune et délai le plus long ; le feu (1 par tick) et la lave (4) consument un objet de 5 PV, sauf le tamahagane (G3) | `identique` | — |
 | Sac (bundle, 64 « poids ») | trier en voyage | kinchaku et ses 16 couleurs (`shared/src/kinchaku.rs`, 64 parts de poids, G7) | `identique` | — |
 | Coffre de l'Ender (27 cases personnelles partagées) | stockage portable | shinbitsu (`shared/src/shinbitsu.rs`) : 27 cases à chaque joueur, les mêmes dans tous les shinbitsu et tous les mondes, huit obsidiennes autour d'une perle | `identique` | « Shinbitsu » |
-| Inventaire créatif (onglets, recherche, barres sauvegardées) | créer | palette (`App::palette`, `client/src/hud.rs`) en dix onglets (G13, `shared/src/creatif.rs` : construction, blocs colorés, nature, blocs utiles, karakuri, outils, combat, cuisine et remèdes, ingrédients, recherche), classés d'après ce qu'est l'objet ; recherche par mots dans le nom, sans accents ; pas de barres sauvegardées | `différent` | barres sauvegardées (touches C / X, G16) |
+| Inventaire créatif (onglets, recherche, barres sauvegardées) | créer | palette (`App::palette`, `client/src/hud.rs`) en treize onglets (G13, G24, `shared/src/creatif.rs` : construction, blocs colorés, nature, blocs utiles, karakuri, outils, combat, cuisine et remèdes, ingrédients, recherche, ema d'invocation, barres sauvegardées, objets d'opérateur), l'inventaire toujours à côté ; recherche par mots dans le nom, sans accents ; barres gardées (C / X + chiffre, G16) et leur onglet, d'où l'on prend la pile telle quelle (`CreativeCursor`) | `identique` | — |
 | Infobulles (nom, enchantements, armure) | lire | `draw_window` (`client/src/hud.rs`) : nom, enchantements, maki-e, motifs, armure et robustesse | `identique` | — |
 
 Remarque : Minecraft n'a **pas** de tri automatique de l'inventaire ; il n'y a rien à reproduire.
@@ -541,7 +541,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs`), `smelt
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Carte (5 échelles, s'agrandit, marqueurs de bannière, cadre) | s'orienter | ezu vierge et dessiné, 5 échelles, copie, agrandissement, marques des porteurs et des bannières — `shared/src/ezu.rs`, `server/src/ezu.rs` (D14b, D14c) ; la tokonoma (le cadre, D16d) ne garde que le numéro d'objet (`set_art` dans `server/src/tokonoma.rs`) : l'ezu exposé ne montre pas son dessin, sans marque verte de cadre | `différent` | ezu peint dans la tokonoma |
+| Carte (5 échelles, s'agrandit, marqueurs de bannière, cadre) | s'orienter | ezu vierge et dessiné, 5 échelles, copie, agrandissement, marques des porteurs et des bannières — `shared/src/ezu.rs`, `server/src/ezu.rs` (D14b, D14c) ; G24 : l'ezu exposé dans la tokonoma montre sa carte de tout le cadre, tournée par quarts, avec ses marques de bannière ; ceux qui sont autour la reçoivent sans la porter (`framed_maps`), et la carte marque la tokonoma d'une pointe verte (`ezu::FRAME`) | `identique` | — |
 | Cartes d'exploration (vendues par le cartographe) | chasse au trésor | seize ezu d'explorateur (G7, `ezu::explorer`, `draw_treasure_maps` dans `server/src/ezu.rs`), chacun vers l'ouvrage de son genre, vendus par l'ezushi et trouvés dans les coffres | `identique` | ezu des sanctuaires et des manoirs chez l'ezushi |
 | Boussole (vers le point du monde) | retrouver le départ | hōi-ban (`shared/src/hoiban.rs`, `server/src/hoiban.rs`, D14a) : point d'apparition, à la surface seulement, folle ailleurs | `identique` | « Hōi-ban » |
 | Magnétite (la boussole pointe vers elle) | balise personnelle | jishaku-ishi `hoiban::JISHAKU` : le hōi-ban s'y aimante (un seul d'une pile), affolé si la pierre disparaît (D14a) | `identique` | « Jishaku-ishi » |
@@ -592,7 +592,7 @@ Epicube : `shared/src/rules.rs` (`scale_damage`, `starve_floor`), `local_difficu
 | Dégâts des créatures : 0 / min(d/2+1, d) / d / ×1,5 | danger | `scale_damage` (`shared/src/rules.rs`), appliqué aux coups et tirs des créatures seulement (B1) | `identique` | — |
 | Paisible : aucun monstre (les présents disparaissent) | calme | aucune naissance de créature hostile (`spawn_skin`, `server/src/mobs.rs`), les monstres présents disparaissent | `identique` | — |
 | Verrouiller la difficulté | engagement | `/difficulte verrouiller` : le cadenas se garde dans `regles.txt` (`Rules.locked`), plus rien ne change la difficulté, ni le menu ni la commande (G11) ; l'extrême la verrouille d'office | `identique` | — |
-| Difficulté régionale (temps passé dans la zone, phase de lune) : équipement et enchantements des monstres | danger qui monte | `local_difficulty` (`server/src/meteo.rs`) : difficulté × (0,75 + âge du monde + lune), moitié en facile ; règle l'équipement, les enchantements et le ramassage des monstres (D10a), les renforts ; sans le temps passé dans le chunk | `différent` | « Kegare » : compter le temps passé dans le chunk |
+| Difficulté régionale (temps passé dans la zone, phase de lune) : équipement et enchantements des monstres | danger qui monte | `local_difficulty_at` (`server/src/meteo.rs`) : difficulté × (0,75 + âge du monde + kegare du lieu + lune), moitié en facile ; G24 : la kegare compte le temps passé dans chaque chunk qui vit (`World::inhabited`, jusqu'à 50 heures, gardé avec le monde), entière en difficile, aux trois quarts sinon ; règle l'équipement, les enchantements et le ramassage des monstres (D10a), les renforts, à la place de chaque créature | `identique` | — |
 | Effets propres au Difficile (zombies qui cassent les portes, renforts, araignées à effets, durées d'effets plus longues) | défi | oni qui enfoncent les portes et renforts en difficile (D10b, D10c), poison du jorōgumo 15 s (D10g), tsukimono à coup sûr (D10l), raids à 7 vagues ; G9 : araignées nées sous un effet sans fin (vitesse, force, régénération, invisibilité ; `kumo::spider_effect`) | `identique` | — |
 
 ## 19. Règles de jeu (les 59 règles de 26.3)
@@ -803,7 +803,7 @@ Sources Minecraft : `world/entity/raid/Raid.java` (vagues 3/5/7, 48 000 ticks ma
 | Mauvais présage (bouteille sinistre, niveaux I-V, 100 min) | provoquer un raid | fiole du mauvais présage, `BAD_OMEN` niveaux I-V, `BOTTLE_TICKS` 120 000 (`server/src/farm.rs`, `mobs/raid.rs`) (D11k) | `identique` | fiole du mauvais présage |
 | Présage de raid : 30 s en entrant au village, puis le raid | compte à rebours | `raid_omens`, `OMEN_TICKS` 600 : village = lieu tenu à une section près ; centre = moyenne des lieux à 64 blocs ; absorption à 96 (D11k) | `identique` | présage de raid |
 | Raid : 3 / 5 / 7 vagues (Facile / Normal / Difficile), +1 vague bonus si présage > I | défendre le village | `tick_raid`, `spawn_wave` (tables `PER_WAVE` de Minecraft, répit 300, conque, barre `RaidBar`, victoire, défaite, fête 600) (D11k) | `identique` | « Raid des nobushi » |
-| Pillards (pillard, vindicateur, évocateur, ravageur, sorcière, vex) | assaillants | nobushi, sanzoku, onmyōji, ushi-oni (et ses cavaliers), yamauba, shikigami (D11h-j) ; les yamauba ne soignent pas les assaillants (`server/src/mobs/yamauba.rs`) | `différent` | soin des assaillants par la yamauba |
+| Pillards (pillard, vindicateur, évocateur, ravageur, sorcière, vex) | assaillants | nobushi, sanzoku, onmyōji, ushi-oni (et ses cavaliers), yamauba, shikigami (D11h-j) ; la yamauba soigne l'assaillant blessé le plus proche pendant le raid (G9, `yama_heal`) | `identique` | — |
 | Patrouilles de pillards (capitaine porteur de bannière) | menace errante | bandes de nobushi et leur chef à la hata (`patrol_spawner`, `server/src/mobs/nobushi.rs`) (D11h) | `identique` | bandes de nobushi |
 | Cloche du village (alerte, fait luire les pillards) | défense | bonshō à quatre accroches (D16f) : résonne 45 ticks après le coup si des assaillants sont à 32 blocs, `MobGlow` 60 ticks à 48 blocs (`bell_rung`, `ring_out`) ; G9 : entre deux vagues, les villageois courent au bonshō de leur rassemblement et le sonnent (RingBell, une chance sur vingt par tick à 3 blocs) | `identique` | — |
 | Héros du village (40 min, rabais, cadeaux des villageois) | récompense | `HERO_OF_THE_VILLAGE`, `HERO_TICKS` 48 000, prix, `gift_to_hero` (sans carte : il n'y en a pas) (D11k) | `identique` | Héros du village |

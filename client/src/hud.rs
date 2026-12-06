@@ -196,6 +196,10 @@ impl App {
         // G21 : les objets d'operateur ne se montrent (ni dans leur onglet, ni a la recherche) qu'avec l'option.
         let op = self.op_tab();
         let key = all.len() * 2 + op as usize;
+        // G24 : les barres gardees, a lire telles qu'elles sont (une case vide : 0).
+        if self.creative_tab == shared::creatif::BARS {
+            return self.saved_bars().iter().flatten().map(|s| s.map_or(0, |s| s.id)).collect();
+        }
         if cache.0 != self.creative_tab || cache.1 != self.creative_search || cache.2 != key {
             let list: Vec<u16> = if self.creative_tab == shared::creatif::SEARCH {
                 all.iter().copied().filter(|id| (op || !shared::creatif::operator(*id)) && (self.creative_search.trim().is_empty() || shared::creatif::found(*id, &self.creative_search))).collect()
@@ -618,16 +622,26 @@ impl App {
             crate::audio::play("case", 0.5);
             if self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE {
                 (self.creative_tab, self.palette_row) = (*t, 0);
+                // G24 : les barres gardees se lisent une fois, puis restent en memoire.
+                if *t == shared::creatif::BARS {
+                    let _ = self.bars();
+                }
             } else {
                 (self.book_tab, self.book_row) = (*t, 0);
             }
         } else if l.toggle.is_some_and(|(x, y)| inside(inp.mouse, x, y, l.cell)) {
             crate::audio::play("case", 0.5);
             (self.book_craftable, self.book_row) = (!self.book_craftable, 0);
-        } else if let Some((id, _, _)) = l.palette.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
+        } else if let Some((k, (id, _, _))) = l.palette.iter().enumerate().find(|(_, (_, x, y))| inside(inp.mouse, *x, *y, l.cell)) {
             // Curseur vide : on prend une pile de l'objet. Curseur plein : on le jette.
             crate::audio::play("case", 0.5);
-            self.net.send(ClientMsg::Pick { id: if self.cursor.is_some() { 0 } else { *id } });
+            if self.creative_tab == shared::creatif::BARS {
+                // G24 : la pile gardee telle quelle (nombre, nom, enchantements).
+                let stack = self.saved_bars().iter().flatten().nth(self.palette_row * RCOLS + k).copied().flatten();
+                self.net.send(ClientMsg::CreativeCursor { stack: if self.cursor.is_some() { None } else { stack } });
+            } else {
+                self.net.send(ClientMsg::Pick { id: if self.cursor.is_some() { 0 } else { *id } });
+            }
         } else if let Some((id, _, _)) = l.smelts.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
             crate::audio::play("case", 0.5);
             self.net.send(ClientMsg::FillFurnace { input: *id, all: inp.shift() });
@@ -1305,11 +1319,18 @@ impl App {
             }
         }
         if !l.palette.is_empty() {
-            for (id, x, y) in &l.palette {
+            let bars = self.creative_tab == shared::creatif::BARS;
+            for (k, (id, x, y)) in l.palette.iter().enumerate() {
                 let hover = inside(inp.mouse, *x, *y, cell);
                 slot(ui, x + s, y + s, cell - 2.0 * s, s, hover);
-                ui.icon(x + s, y + s, cell - 2.0 * s, *id, WHITE);
-                if hover {
+                if *id != 0 {
+                    ui.icon(x + s, y + s, cell - 2.0 * s, *id, WHITE);
+                }
+                if hover && bars {
+                    // G24 : la barre gardee et la place dans la barre.
+                    let n = self.palette_row * RCOLS + k;
+                    tip.push(format!("Barre {} — case {}{}", n / 9 + 1, n % 9 + 1, if *id != 0 { format!(" : {}", items::name(*id)) } else { String::new() }));
+                } else if hover && *id != 0 {
                     tip.push(items::name(*id));
                 }
             }

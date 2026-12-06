@@ -15,7 +15,7 @@ impl Server {
         match self.world.chests.get(&pos) {
             Some(s) => s.first().copied().flatten(),
             // Une tokonoma garnie par la generation (la robe du navire celeste) : son objet n'est que dans la parure.
-            None => match self.world.art(pos) {
+            None => match self.world.art(pos) & 0xFFFF {
                 0 => None,
                 a => Some(Stack::new(a as shared::items::Id, 1)),
             },
@@ -24,7 +24,9 @@ impl Server {
 
     fn tokonoma_set(&mut self, pos: [i32; 3], st: Option<Stack>) {
         self.world.chests.insert(pos, vec![st]);
-        self.world.set_art(pos, st.map_or(0, |s| s.id as u64));
+        // G24 : un ezu dessine garde aussi le numero de sa carte, plus un (au-dessus des 16 bits de l'objet) : on la
+        // voit.
+        self.world.set_art(pos, st.map_or(0, |s| s.id as u64 | if s.id == shared::items::EZU { ((s.art & 0xFFFF_FFFF) + 1) << 16 } else { 0 }));
         self.cont_dirty.insert(pos);
     }
 

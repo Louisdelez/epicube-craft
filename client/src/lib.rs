@@ -696,6 +696,67 @@ fn push_yoroi(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, m: &M
     }
 }
 
+/// Les marques d'une carte posee en `at` (axes `right`, `mn` sa normale, `md` vers le bas de la carte), de
+/// demi-cote `half` : tenue en main, ou exposee dans une tokonoma (`framed`).
+#[allow(clippy::too_many_arguments)]
+fn push_map_marks(ents: &mut Vec<Vtx>, mid: u32, at: Vec3, right: Vec3, mn: Vec3, md: Vec3, half: f32, l: [u8; 4], framed: bool) {
+    let basis = [right, mn, md];
+    let s = half / 64.0;
+    for [kind, x, z, rot] in ezu::marks(mid) {
+        // Dans la tokonoma, ni les porteurs ni les cadres ne se montrent (MapDecorationType.showOnItemFrame).
+        if framed && (kind <= shared::ezu::PLAYER_OFF_LIMITS || kind == shared::ezu::FRAME) {
+            continue;
+        }
+        let c = at + right * (x as i8 as f32 / 128.0 * half) + md * (z as i8 as f32 / 128.0 * half) + mn * 0.003;
+        let th = rot as f32 * std::f32::consts::TAU / 16.0;
+        let (along, across) = (right * th.sin() + md * th.cos(), right * th.cos() - md * th.sin());
+        let b = [across, mn, along];
+        if kind == shared::ezu::FRAME {
+            // G24 : le cadre ou la carte est exposee : une pointe verte, cernee de sombre.
+            for (k, w) in [(-1.0f32, 2.2f32), (0.0, 1.5), (1.0, 0.8)] {
+                let q = c + along * (k * 1.6 * s);
+                push_box(ents, q - mn * 0.001, b, Vec3::ZERO, Vec3::new((w + 0.7) * s, 0.001, 1.5 * s), [24, 60, 24, 255], Tex::Flat, l);
+                push_box(ents, q, b, Vec3::ZERO, Vec3::new(w * s, 0.001, 0.8 * s), [60, 200, 60, 255], Tex::Flat, l);
+            }
+        } else if kind == shared::ezu::PLAYER {
+            // Une pointe de trois marches qui s'etrecissent, cernee de sombre.
+            for (k, w) in [(-1.0f32, 2.2f32), (0.0, 1.5), (1.0, 0.8)] {
+                let q = c + along * (k * 1.6 * s);
+                push_box(ents, q - mn * 0.001, b, Vec3::ZERO, Vec3::new((w + 0.7) * s, 0.001, 1.5 * s), [44, 32, 30, 255], Tex::Flat, l);
+                push_box(ents, q, b, Vec3::ZERO, Vec3::new(w * s, 0.001, 0.8 * s), [250, 248, 240, 255], Tex::Flat, l);
+            }
+        } else if kind == shared::ezu::TARGET_X {
+            // La croix rouge de la carte au tresor : deux traits croises, cernes de sombre.
+            let (d1, d2) = ((right + md) * std::f32::consts::FRAC_1_SQRT_2, (right - md) * std::f32::consts::FRAC_1_SQRT_2);
+            for b in [[d1, mn, d2], [d2, mn, -d1]] {
+                push_box(ents, c - mn * 0.001, b, Vec3::ZERO, Vec3::new(3.0 * s, 0.001, 1.1 * s), [44, 32, 30, 255], Tex::Flat, l);
+                push_box(ents, c, b, Vec3::ZERO, Vec3::new(2.5 * s, 0.001, 0.6 * s), [196, 40, 32, 255], Tex::Flat, l);
+            }
+        } else if (shared::ezu::STRUCTURE..shared::ezu::STRUCTURE + shared::ezu::KINDS).contains(&kind) {
+            // G7 : l'embleme de l'ouvrage que cherche une carte d'explorateur : un toit sur un mur,
+            // de la couleur de son genre, cerne de sombre.
+            const COLORS: [u32; 16] = [0xC43A30, 0xC8A060, 0xE0C080, 0xB07040, 0xE8F0F8, 0x7A5A3A, 0x4A8A3A, 0x5A6A3A, 0x3A8AB8, 0xC87A3A, 0x5A3A2A, 0x9A7A5A, 0x2A4A5A, 0x9A9A9A, 0xD8B868, 0x40C0B0];
+            let rgb = COLORS[(kind - shared::ezu::STRUCTURE) as usize];
+            let col = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
+            push_box(ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(2.6 * s, 0.001, 2.8 * s), [44, 32, 30, 255], Tex::Flat, l);
+            push_box(ents, c + md * (1.0 * s), basis, Vec3::ZERO, Vec3::new(1.6 * s, 0.001, 1.4 * s), col, Tex::Flat, l);
+            push_box(ents, c - md * (0.8 * s), basis, Vec3::ZERO, Vec3::new(2.0 * s, 0.001, 0.6 * s), col, Tex::Flat, l);
+            push_box(ents, c - md * (1.8 * s), basis, Vec3::ZERO, Vec3::new(1.0 * s, 0.001, 0.5 * s), col, Tex::Flat, l);
+        } else if kind >= shared::ezu::BANNER {
+            // Une banniere marquee : sa hampe et son etoffe, de sa couleur.
+            let rgb = shared::dyes::WOOL_RGB[(kind - shared::ezu::BANNER) as usize & 15];
+            let col = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
+            push_box(ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(2.0 * s, 0.001, 3.0 * s), [44, 32, 30, 255], Tex::Flat, l);
+            push_box(ents, c + md * (0.4 * s), basis, Vec3::ZERO, Vec3::new(1.4 * s, 0.001, 2.0 * s), col, Tex::Flat, l);
+            push_box(ents, c - md * (2.2 * s), basis, Vec3::ZERO, Vec3::new(1.8 * s, 0.001, 0.4 * s), [120, 84, 50, 255], Tex::Flat, l);
+        } else {
+            let r = if kind == shared::ezu::PLAYER_OFF_MAP { 1.6 * s } else { 1.0 * s };
+            push_box(ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(r + 0.6 * s, 0.001, r + 0.6 * s), [44, 32, 30, 255], Tex::Flat, l);
+            push_box(ents, c, basis, Vec3::ZERO, Vec3::new(r, 0.001, r), [250, 248, 240, 255], Tex::Flat, l);
+        }
+    }
+}
+
 /// G23 : comment se tourne un kazari (Display.BillboardConstraints) : comme l'entite (`fixed`), face a la camera
 /// autour de l'axe vertical (`vertical`), autour de son axe de cote (`horizontal`), ou tout a fait (`center`).
 fn kazari_turn(billboard: u8, yaw: f32, look: Vec3) -> [Vec3; 3] {
@@ -4212,6 +4273,16 @@ impl App {
         })
     }
 
+    /// G24 : les barres gardees, sans les retenir en memoire si elles n'y sont pas encore.
+    fn saved_bars(&self) -> Vec<[Slot; 9]> {
+        self.hotbars.clone().unwrap_or_else(|| {
+            plat::load(BARS_FILE)
+                .and_then(|b| serde_json::from_slice::<Vec<[Slot; 9]>>(&b).ok())
+                .filter(|v| v.len() == 9)
+                .unwrap_or_else(|| vec![[None; 9]; 9])
+        })
+    }
+
     /// G16 : C + chiffre : la barre rapide est gardee dans la barre sauvegardee n.
     fn save_bar(&mut self, n: usize) {
         let now: [Slot; 9] = std::array::from_fn(|k| self.inv.get(k).copied().flatten());
@@ -6731,7 +6802,7 @@ impl App {
                     continue;
                 }
                 if shared::tokonoma::is(b) {
-                    let id = c.art_at(lx, ly, lz) as u16;
+                    let id = (c.art_at(lx, ly, lz) & 0xFFFF) as u16;
                     if id == 0 {
                         continue;
                     }
@@ -6745,6 +6816,20 @@ impl App {
                     let at = corner + Vec3::from(shared::tokonoma::item_center(m));
                     let l = self.light_at(corner + Vec3::splat(0.5));
                     let l = if b == shared::tokonoma::HOTARU { [l[0], 255, l[2], l[3]] } else { l };
+                    // G24 : l'ezu dessine expose montre sa carte, de tout le cadre, tournee par quarts (ItemFrameRenderer).
+                    let map = (c.art_at(lx, ly, lz) >> 16).wrapping_sub(1);
+                    if id == items::EZU && map < u32::MAX as u64 {
+                        let q = (shared::tokonoma::turn(m) % 4) as f32 * std::f32::consts::FRAC_PI_2;
+                        let (sq, cq) = q.sin_cos();
+                        let (right, up) = (right0 * cq - up0 * sq, up0 * cq + right0 * sq);
+                        if let Some(rect) = ezu::rect(map as u32) {
+                            let at = at + fwd * 0.003;
+                            let faces = [rect; 6];
+                            push_box(&mut ents, at, [right, fwd, up], Vec3::ZERO, Vec3::new(0.5, 0.001, 0.5), [255; 4], Tex::Faces(&faces), l);
+                            push_map_marks(&mut ents, map as u32, at + fwd * 0.001, right, fwd, up, 0.5, l, true);
+                            continue;
+                        }
+                    }
                     let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
                     let (at, size) = if solid { (at + fwd * 0.13, 0.3) } else { (at + fwd * 0.02, 0.5) };
                     match shapes.get(&id) {
@@ -8074,49 +8159,7 @@ impl App {
                     push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::new(half, 0.001, half), [255; 4], Tex::Faces(&faces), l);
                     // Les marques : la fleche de chacun de ceux qui portent la carte, un rond au bord pour qui en
                     // sort.
-                    let s = half / 64.0;
-                    for [kind, x, z, rot] in ezu::marks(mid) {
-                        let c = at + right * (x as i8 as f32 / 128.0 * half) + md * (z as i8 as f32 / 128.0 * half) + mn * 0.003;
-                        let th = rot as f32 * std::f32::consts::TAU / 16.0;
-                        let (along, across) = (right * th.sin() + md * th.cos(), right * th.cos() - md * th.sin());
-                        let b = [across, mn, along];
-                        if kind == shared::ezu::PLAYER {
-                            // Une pointe de trois marches qui s'etrecissent, cernee de sombre.
-                            for (k, w) in [(-1.0f32, 2.2f32), (0.0, 1.5), (1.0, 0.8)] {
-                                let q = c + along * (k * 1.6 * s);
-                                push_box(&mut ents, q - mn * 0.001, b, Vec3::ZERO, Vec3::new((w + 0.7) * s, 0.001, 1.5 * s), [44, 32, 30, 255], Tex::Flat, l);
-                                push_box(&mut ents, q, b, Vec3::ZERO, Vec3::new(w * s, 0.001, 0.8 * s), [250, 248, 240, 255], Tex::Flat, l);
-                            }
-                        } else if kind == shared::ezu::TARGET_X {
-                            // La croix rouge de la carte au tresor : deux traits croises, cernes de sombre.
-                            let (d1, d2) = ((right + md) * std::f32::consts::FRAC_1_SQRT_2, (right - md) * std::f32::consts::FRAC_1_SQRT_2);
-                            for b in [[d1, mn, d2], [d2, mn, -d1]] {
-                                push_box(&mut ents, c - mn * 0.001, b, Vec3::ZERO, Vec3::new(3.0 * s, 0.001, 1.1 * s), [44, 32, 30, 255], Tex::Flat, l);
-                                push_box(&mut ents, c, b, Vec3::ZERO, Vec3::new(2.5 * s, 0.001, 0.6 * s), [196, 40, 32, 255], Tex::Flat, l);
-                            }
-                        } else if (shared::ezu::STRUCTURE..shared::ezu::STRUCTURE + shared::ezu::KINDS).contains(&kind) {
-                            // G7 : l'embleme de l'ouvrage que cherche une carte d'explorateur : un toit sur un mur,
-                            // de la couleur de son genre, cerne de sombre.
-                            const COLORS: [u32; 16] = [0xC43A30, 0xC8A060, 0xE0C080, 0xB07040, 0xE8F0F8, 0x7A5A3A, 0x4A8A3A, 0x5A6A3A, 0x3A8AB8, 0xC87A3A, 0x5A3A2A, 0x9A7A5A, 0x2A4A5A, 0x9A9A9A, 0xD8B868, 0x40C0B0];
-                            let rgb = COLORS[(kind - shared::ezu::STRUCTURE) as usize];
-                            let col = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
-                            push_box(&mut ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(2.6 * s, 0.001, 2.8 * s), [44, 32, 30, 255], Tex::Flat, l);
-                            push_box(&mut ents, c + md * (1.0 * s), basis, Vec3::ZERO, Vec3::new(1.6 * s, 0.001, 1.4 * s), col, Tex::Flat, l);
-                            push_box(&mut ents, c - md * (0.8 * s), basis, Vec3::ZERO, Vec3::new(2.0 * s, 0.001, 0.6 * s), col, Tex::Flat, l);
-                            push_box(&mut ents, c - md * (1.8 * s), basis, Vec3::ZERO, Vec3::new(1.0 * s, 0.001, 0.5 * s), col, Tex::Flat, l);
-                        } else if kind >= shared::ezu::BANNER {
-                            // Une banniere marquee : sa hampe et son etoffe, de sa couleur.
-                            let rgb = shared::dyes::WOOL_RGB[(kind - shared::ezu::BANNER) as usize & 15];
-                            let col = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
-                            push_box(&mut ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(2.0 * s, 0.001, 3.0 * s), [44, 32, 30, 255], Tex::Flat, l);
-                            push_box(&mut ents, c + md * (0.4 * s), basis, Vec3::ZERO, Vec3::new(1.4 * s, 0.001, 2.0 * s), col, Tex::Flat, l);
-                            push_box(&mut ents, c - md * (2.2 * s), basis, Vec3::ZERO, Vec3::new(1.8 * s, 0.001, 0.4 * s), [120, 84, 50, 255], Tex::Flat, l);
-                        } else {
-                            let r = if kind == shared::ezu::PLAYER_OFF_MAP { 1.6 * s } else { 1.0 * s };
-                            push_box(&mut ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(r + 0.6 * s, 0.001, r + 0.6 * s), [44, 32, 30, 255], Tex::Flat, l);
-                            push_box(&mut ents, c, basis, Vec3::ZERO, Vec3::new(r, 0.001, r), [250, 248, 240, 255], Tex::Flat, l);
-                        }
-                    }
+                    push_map_marks(&mut ents, mid, at, right, mn, md, half, l, false);
                 }
                 Some(id) => match shapes.get(&id) {
                     Some(parts) => {

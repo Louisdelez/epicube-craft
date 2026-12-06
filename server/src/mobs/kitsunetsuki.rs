@@ -67,7 +67,7 @@ impl Server {
         let spell = if now >= m.ill.next[0] && !m.fx.has(shared::effects::INVISIBILITY) {
             m.ill.next[0] = now + kj::MIRROR.1;
             Some((onmyoji::Spell::Mirror, kj::MIRROR.0))
-        } else if now >= m.ill.next[1] && m.ill.wololo != Some(key) && self.local_difficulty() > 2.0 {
+        } else if now >= m.ill.next[1] && m.ill.wololo != Some(key) && self.local_difficulty_at(m.pos) > 2.0 {
             m.ill.next[1] = now + kj::BLIND.1;
             m.ill.wololo = Some(key);
             Some((onmyoji::Spell::Blind, kj::BLIND.0))

@@ -214,6 +214,20 @@ fn up(mobs: Vec<MobSaveV1>) -> Vec<MobSave> {
     mobs.into_iter().map(MobSave::from).collect()
 }
 
+/// G24 : la cle de `extra` du temps passe dans un chunk : x et z sur 21 bits chacun, les ticks sur 22.
+pub const INHABITED: u8 = 200;
+pub const INHABITED_MAX: u32 = 3_600_000;
+
+pub fn pack_inhabited(key: (i32, i32), t: u32) -> i64 {
+    let m = (1i64 << 21) - 1;
+    ((key.0 as i64 & m) << 43) | ((key.1 as i64 & m) << 22) | (t.min(INHABITED_MAX) as i64)
+}
+
+pub fn unpack_inhabited(v: i64) -> ((i32, i32), u32) {
+    let side = |x: i64| ((x << 43) >> 43) as i32;
+    ((side((v >> 43) & ((1 << 21) - 1)), side((v >> 22) & ((1 << 21) - 1))), (v & ((1 << 22) - 1)) as u32)
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct WorldSave {
     seed: u32,
@@ -566,6 +580,9 @@ pub struct World {
     pub weather: crate::meteo::Weather,
     /// Le reste de l'etat du monde, par cle : 1 les ticks avant le prochain gyoshonin, 2 sa chance (en %).
     pub extra: Vec<(u8, i64)>,
+    /// G24 : le temps passe dans chaque chunk (InhabitedTime), en ticks, jusqu'a 50 heures (au-dela, rien ne
+    /// change) ; garde dans `extra` sous la cle `INHABITED`.
+    pub inhabited: HashMap<(i32, i32), u32>,
     pub day: u64,
     /// Animaux lus dans la sauvegarde, a faire reapparaitre au demarrage ; les numeros qu'ils ont pris, dans l'ordre
     /// (pour renouer les laisses d'une creature a l'autre).
@@ -670,6 +687,7 @@ impl World {
             brewers: HashMap::new(),
             hives: HashMap::new(),
             extra: Vec::new(),
+            inhabited: HashMap::new(),
             cargo: HashMap::new(),
             weather: Default::default(),
             day: 0,
@@ -726,6 +744,12 @@ impl World {
                 w.brewers = s.brewers.into_iter().collect();
                 w.hives = s.hives.into_iter().collect();
                 w.extra = s.extra;
+                // G24 : le temps passe dans les chunks, range dans `extra`.
+                for (_, v) in w.extra.iter().filter(|x| x.0 == INHABITED) {
+                    let (key, t) = unpack_inhabited(*v);
+                    w.inhabited.insert(key, t);
+                }
+                w.extra.retain(|x| x.0 != INHABITED);
                 w.mob_marks = s.marks;
                 w.mob_traits = s.traits;
                 w.furnace_xp = s.furnace_xp.into_iter().collect();
@@ -1165,7 +1189,7 @@ impl World {
             brewers: self.brewers.iter().map(|(k, v)| (*k, *v)).collect(),
             hives: self.hives.iter().map(|(k, v)| (*k, v.clone())).collect(),
             furnace_xp: self.furnace_xp.iter().map(|(k, v)| (*k, *v)).collect(),
-            extra: self.extra.clone(),
+            extra: self.extra.iter().copied().chain(self.inhabited.iter().filter(|(_, t)| **t > 0).map(|(k, t)| (INHABITED, pack_inhabited(*k, *t)))).collect(),
             marks: std::mem::take(&mut self.mob_marks),
             traits: std::mem::take(&mut self.mob_traits),
         };

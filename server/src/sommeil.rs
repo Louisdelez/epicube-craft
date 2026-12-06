@@ -19,14 +19,123 @@ use super::*;
 /// Cinq secondes couche avant que la nuit puisse passer.
 pub const SLEEP_TICKS: u32 = 100;
 
-/// Ce qui a blesse un joueur en dernier : le genre du degat, et qui (creature ou joueur), s'il y a quelqu'un.
-#[derive(Clone)]
+/// Une blessure, telle que la retient le suivi des combats (CombatEntry) : le genre du degat, qui (creature ou
+/// joueur) s'il y a quelqu'un, son arme nommee, la hauteur de chute d'alors, d'ou l'on tombait, les points, et le
+/// nom de Minecraft du message s'il n'est pas celui du genre (`msg` : trident, fireball, sting, mace_smash...).
+#[derive(Clone, Debug, Default)]
 pub struct Cause {
     pub kind: blessure::Dmg,
     pub who: Option<String>,
     /// L'arme nommee de qui a porte le coup.
     pub with: Option<String>,
     pub fall: f64,
+    pub msg: Option<&'static str>,
+    /// G24 : d'ou l'on tombait (`fell::*`), s'il y a lieu.
+    pub place: Option<u8>,
+    pub dmg: f64,
+}
+
+/// G24 : d'ou l'on tombe (FallLocation).
+pub mod fell {
+    pub const GENERIC: u8 = 0;
+    pub const LADDER: u8 = 1;
+    pub const VINES: u8 = 2;
+    pub const WEEPING: u8 = 3;
+    pub const TWISTING: u8 = 4;
+    pub const SCAFFOLDING: u8 = 5;
+    pub const OTHER: u8 = 6;
+    pub const WATER: u8 = 7;
+
+    /// Le genre de prise d'un bloc ou l'on grimpe (FallLocation.blockToFallLocation).
+    pub fn of(b: shared::blocks::B) -> u8 {
+        use shared::{blocks, yomi};
+        match b {
+            blocks::ROPE_LADDER => LADDER,
+            blocks::TSUTA => VINES,
+            yomi::SHIDARE | yomi::SHIDARE_PLANT => WEEPING,
+            yomi::NEJIRE | yomi::NEJIRE_PLANT => TWISTING,
+            shared::ashiba::ASHIBA => SCAFFOLDING,
+            _ => OTHER,
+        }
+    }
+}
+
+/// G24 : le suivi des combats d'un joueur (CombatTracker) : ses blessures recentes, effacees apres 5 secondes
+/// sans blessure (15 en combat, c'est-a-dire blesse par quelqu'un) ; qui l'a blesse en dernier (getKillCredit :
+/// un joueur avant une creature, 5 secondes durant) ; et la prise ou il grimpait en dernier (lastClimbablePos),
+/// oubliee quand il touche le sol.
+#[derive(Clone, Debug, Default)]
+pub struct Combat {
+    pub entries: Vec<Cause>,
+    pub last: u64,
+    pub fight: bool,
+    pub by_player: Option<(String, u64)>,
+    pub by_mob: Option<(String, u64)>,
+    pub climb: Option<u8>,
+}
+
+impl Combat {
+    /// Oublie le combat passe s'il s'est tu assez longtemps (recheckStatus).
+    pub fn recheck(&mut self, now: u64) {
+        let reset = if self.fight { 300 } else { 100 };
+        if !self.entries.is_empty() && now.saturating_sub(self.last) > reset {
+            self.entries.clear();
+            self.fight = false;
+        }
+    }
+
+    /// Retient une blessure (recordDamage) ; `player` : elle vient d'un joueur.
+    pub fn record(&mut self, cause: Cause, player: bool, now: u64) {
+        self.recheck(now);
+        if let Some(w) = cause.who.clone() {
+            self.fight = true;
+            if player {
+                self.by_player = Some((w, now));
+            } else {
+                self.by_mob = Some((w, now));
+            }
+        }
+        self.entries.push(cause);
+        self.last = now;
+    }
+
+    /// Qui a droit a la mort (getKillCredit).
+    pub fn credit(&self, now: u64) -> Option<&str> {
+        fn fresh(c: &Option<(String, u64)>, now: u64) -> Option<&str> {
+            c.as_ref().filter(|(_, at)| now.saturating_sub(*at) <= 100).map(|(w, _)| w.as_str())
+        }
+        fresh(&self.by_player, now).or_else(|| fresh(&self.by_mob, now))
+    }
+
+    /// La chute qui compte (getMostSignificantFall) : ce qui a fait tomber de plus haut (la blessure d'avant la
+    /// chute, s'il y en a une), au-dela de 5 blocs ; sinon la plus forte blessure prise en grimpant, au-dela de 5
+    /// points.
+    fn worst_fall(&self) -> Option<&Cause> {
+        let (mut best, mut alt) = (None, None);
+        let (mut height, mut alt_dmg) = (0.0f64, 0.0f64);
+        for (i, e) in self.entries.iter().enumerate() {
+            let fake = e.kind == blessure::Dmg::Void;
+            let dist = if fake { f64::MAX } else { e.fall };
+            if (is_fall(e.kind) || fake) && dist > 0.0 && (best.is_none() || dist > height) {
+                best = Some(if i > 0 { &self.entries[i - 1] } else { e });
+                height = dist;
+            }
+            if e.place.is_some() && (alt.is_none() || e.dmg > alt_dmg) {
+                alt = Some(e);
+                alt_dmg = e.dmg;
+            }
+        }
+        if height > 5.0 && best.is_some() {
+            best
+        } else {
+            alt.filter(|_| alt_dmg > 5.0)
+        }
+    }
+}
+
+/// Les degats de chute (l'etiquette `is_fall` : chute, perle, pointe de concretion).
+fn is_fall(kind: blessure::Dmg) -> bool {
+    matches!(kind, blessure::Dmg::Fall | blessure::Dmg::Stalagmite)
 }
 
 /// Le nom d'une creature dans les messages de mort (voir `shared::mobs::label`).
@@ -34,54 +143,191 @@ pub fn mob_label(kind: u8) -> String {
     shared::mobs::label(kind)
 }
 
-/// Le message de mort (les « death messages » de Minecraft), tourne sans accord : « l'oni terrasse Aiko ».
-pub fn death_message(name: &str, cause: Option<&Cause>) -> String {
+/// Le nom de Minecraft du message d'un degat (`message_id` des damage_type).
+fn msg_id(c: &Cause) -> &'static str {
     use blessure::Dmg;
-    let Some(c) = cause else { return format!("{name} meurt") };
-    let who = c.who.as_deref();
-    // L'arme nommee : « Aiko terrasse Ren avec [Kusanagi] » (death.attack.player.item, mob.item, arrow.item).
-    if let (Some(w), Some(item)) = (who, c.with.as_deref()) {
-        match c.kind {
-            blessure::Dmg::Attack => return format!("{w} terrasse {name} avec [{item}]"),
-            blessure::Dmg::Projectile => return format!("{w} abat {name} d'un tir de [{item}]"),
-            _ => {}
+    if let Some(m) = c.msg {
+        return m;
+    }
+    match c.kind {
+        Dmg::Attack => "mob",
+        Dmg::Projectile => "arrow",
+        Dmg::Explosion => "explosion",
+        Dmg::Fall => "fall",
+        Dmg::Lava => "lava",
+        Dmg::InFire => "inFire",
+        Dmg::OnFire => "onFire",
+        Dmg::Drown => "drown",
+        Dmg::Starve => "starve",
+        Dmg::Magic if c.who.is_some() => "indirectMagic",
+        Dmg::Magic => "magic",
+        Dmg::Wither => "wither",
+        Dmg::Void => "outOfWorld",
+        Dmg::Thorns => "thorns",
+        Dmg::FallingBlock => "fallingBlock",
+        Dmg::Lightning => "lightningBolt",
+        Dmg::Cactus => "cactus",
+        Dmg::Kokemomo => "sweetBerryBush",
+        Dmg::Stalactite => "fallingStalactite",
+        Dmg::Stalagmite => "stalagmite",
+        Dmg::HotFloor => "hotFloor",
+        Dmg::Sonic => "sonic_boom",
+        Dmg::FlyIntoWall => "flyIntoWall",
+        Dmg::Freeze => "freeze",
+        Dmg::Border => "outsideBorder",
+        Dmg::Generic => "generic",
+        Dmg::InWall => "inWall",
+        Dmg::Cramming => "cramming",
+    }
+}
+
+/// Les messages de mort de Minecraft (`death.attack.*`), dits a notre facon. `form` : 0 le message seul (`n`,
+/// et `w` pour qui a porte le coup), 1 la variante `.player` (`w` : qui a droit a la mort, la cause n'ayant pas
+/// d'auteur), 2 la variante `.item` (`i` : l'arme nommee de `w`). None : ce message n'a pas cette variante.
+fn say(id: &str, form: u8, n: &str, w: &str, i: &str) -> Option<String> {
+    Some(match (id, form) {
+        ("mob" | "player", 0) => format!("{w} terrasse {n}"),
+        ("mob" | "player", 2) => format!("{w} terrasse {n} avec [{i}]"),
+        ("arrow", 0) => format!("{w} abat {n} d'un tir"),
+        ("arrow", 2) => format!("{w} abat {n} d'un tir de [{i}]"),
+        ("trident", 0) => format!("{w} empale {n}"),
+        ("trident", 2) => format!("{w} empale {n} avec [{i}]"),
+        ("thrown", 0) => format!("{w} roue {n} de coups"),
+        ("thrown", 2) => format!("{w} roue {n} de coups avec [{i}]"),
+        ("fireball", 0) => format!("{w} grille {n} d'une boule de feu"),
+        ("fireball", 2) => format!("{w} grille {n} d'une boule de feu lancée avec [{i}]"),
+        ("witherSkull", 0) => format!("Un crâne de {w} abat {n}"),
+        ("witherSkull", 2) => format!("Un crâne tiré par {w} avec [{i}] abat {n}"),
+        ("sting", 0) => format!("{n} meurt piqué"),
+        ("sting", 1) => format!("{w} pique {n} à mort"),
+        ("sting", 2) => format!("{w} pique {n} à mort avec [{i}]"),
+        ("mace_smash", 0) => format!("{w} écrase {n}"),
+        ("mace_smash", 2) => format!("{w} écrase {n} avec [{i}]"),
+        ("spear", 0) => format!("{w} transperce {n}"),
+        ("spear", 2) => format!("{w} transperce {n} avec [{i}]"),
+        ("sonic_boom", 0) => format!("Un cri chargé d'onde pulvérise {n}"),
+        ("sonic_boom", 1) => format!("Un cri chargé d'onde pulvérise {n} qui fuyait {w}"),
+        ("sonic_boom", 2) => format!("Un cri chargé d'onde pulvérise {n} qui fuyait {w}, armé de [{i}]"),
+        ("dragonBreath", 0) => format!("{n} rôtit dans le souffle du dragon"),
+        ("dragonBreath", 1) => format!("{n} rôtit dans le souffle du dragon de {w}"),
+        ("fireworks", 0) => format!("{n} part avec le hanabi"),
+        ("fireworks", 1) => format!("{n} part avec le hanabi en combattant {w}"),
+        ("fireworks", 2) => format!("{n} part avec un hanabi tiré de [{i}] par {w}"),
+        ("explosion", 0) => format!("{n} explose"),
+        ("explosion", 1) => format!("{w} fait sauter {n}"),
+        ("explosion", 2) => format!("{w} fait sauter {n} avec [{i}]"),
+        ("magic", 0) => format!("La magie emporte {n}"),
+        ("magic", 1) => format!("La magie emporte {n} qui fuyait {w}"),
+        ("indirectMagic", 0) => format!("{w} tue {n} par magie"),
+        ("indirectMagic", 2) => format!("{w} tue {n} avec [{i}]"),
+        ("thorns", 0) => format!("{n} meurt en voulant blesser {w}"),
+        ("thorns", 2) => format!("[{i}] tue {n} qui voulait blesser {w}"),
+        ("anvil", 0) => format!("Une enclume écrase {n}"),
+        ("anvil", 1) => format!("Une enclume écrase {n} pendant son combat contre {w}"),
+        ("fallingBlock", 0) => format!("Un bloc qui tombe écrase {n}"),
+        ("fallingBlock", 1) => format!("Un bloc qui tombe écrase {n} pendant son combat contre {w}"),
+        ("fallingStalactite", 0) => format!("Une concrétion qui tombe transperce {n}"),
+        ("fallingStalactite", 1) => format!("Une concrétion qui tombe transperce {n} pendant son combat contre {w}"),
+        ("stalagmite", 0) => format!("{n} s'empale sur une concrétion"),
+        ("stalagmite", 1) => format!("{n} s'empale sur une concrétion en combattant {w}"),
+        ("cactus", 0) => format!("Un saboten pique {n} à mort"),
+        ("cactus", 1) => format!("{n} se jette contre un saboten en fuyant {w}"),
+        ("sweetBerryBush", 0) => format!("{n} se pique à mort dans un buisson de kokemomo"),
+        ("sweetBerryBush", 1) => format!("{n} se pique à mort dans un buisson de kokemomo en fuyant {w}"),
+        ("cramming", 0) => format!("{n} meurt écrasé dans la foule"),
+        ("cramming", 1) => format!("{w} écrase {n} dans la foule"),
+        ("drown", 0) => format!("{n} se noie"),
+        ("drown", 1) => format!("{n} se noie en fuyant {w}"),
+        ("fall", 0) => format!("{n} heurte le sol trop fort"),
+        ("fall", 1) => format!("{n} heurte le sol trop fort en fuyant {w}"),
+        ("flyIntoWall", 0) => format!("{n} se fracasse contre un mur en plein vol"),
+        ("flyIntoWall", 1) => format!("{n} se fracasse contre un mur en plein vol en fuyant {w}"),
+        ("freeze", 0) => format!("{n} meurt de froid"),
+        ("freeze", 1) => format!("{w} gèle {n} à mort"),
+        ("generic", 0) => format!("{n} meurt"),
+        ("generic", 1) => format!("{n} meurt à cause de {w}"),
+        ("genericKill", 0) => format!("{n} est tué"),
+        ("genericKill", 1) => format!("{n} est tué en combattant {w}"),
+        ("hotFloor", 0) => format!("{n} découvre que le sol est de la roche ardente"),
+        ("hotFloor", 1) => format!("{n} marche sur la roche ardente à cause de {w}"),
+        ("sulfurCubeHot", 0) => format!("{n} découvre que le sol n'est pas seul à brûler"),
+        ("sulfurCubeHot", 1) => format!("{w} montre à {n} que le sol n'est pas seul à brûler"),
+        ("sulfurCubeHot", 2) => format!("{w} montre à {n} avec [{i}] que le sol n'est pas seul à brûler"),
+        ("inFire", 0) => format!("{n} part en fumée"),
+        ("inFire", 1) => format!("{n} marche dans le feu en combattant {w}"),
+        ("inWall", 0) => format!("{n} étouffe dans un mur"),
+        ("inWall", 1) => format!("{n} étouffe dans un mur en combattant {w}"),
+        ("lava", 0) => format!("{n} a voulu nager dans la lave"),
+        ("lava", 1) => format!("{n} a voulu nager dans la lave pour fuir {w}"),
+        ("lightningBolt", 0) => format!("La foudre de Raijin frappe {n}"),
+        ("lightningBolt", 1) => format!("La foudre de Raijin frappe {n} pendant son combat contre {w}"),
+        ("onFire", 0) => format!("Les flammes emportent {n}"),
+        ("onFire", 1) => format!("{n} brûle vif en combattant {w}"),
+        ("outOfWorld", 0) => format!("{n} tombe hors du monde"),
+        ("outOfWorld", 1) => format!("{n} ne voulait pas vivre dans le même monde que {w}"),
+        ("outsideBorder", 0) => format!("{n} a quitté les limites de ce monde"),
+        ("outsideBorder", 1) => format!("{n} a quitté les limites de ce monde en combattant {w}"),
+        ("starve", 0) => format!("{n} meurt de faim"),
+        ("starve", 1) => format!("{n} meurt de faim en combattant {w}"),
+        ("wither", 0) => format!("La malédiction emporte {n}"),
+        ("wither", 1) => format!("La malédiction emporte {n} pendant son combat contre {w}"),
+        ("badRespawnPoint", _) => format!("{n} est tué par [Conception volontaire du jeu]"),
+        _ => return None,
+    })
+}
+
+/// G24 : la chute (death.fell.*) : d'ou l'on est tombe seul, ou qui a fait tomber (assist), ou qui a acheve
+/// apres la chute (finish).
+fn fall_line(n: &str, knock: &Cause, killer: Option<&str>, killer_with: Option<&str>) -> String {
+    if !is_fall(knock.kind) && knock.kind != blessure::Dmg::Void {
+        if let Some(w) = knock.who.as_deref().filter(|w| Some(*w) != killer) {
+            return match knock.with.as_deref() {
+                Some(i) => format!("{w} condamne {n} à la chute avec [{i}]"),
+                None => format!("{w} condamne {n} à la chute"),
+            };
+        }
+        return match (killer, killer_with) {
+            (Some(k), Some(i)) => format!("{n} tombe trop loin et {k} l'achève avec [{i}]"),
+            (Some(k), None) => format!("{n} tombe trop loin et {k} l'achève"),
+            _ => format!("{n} est condamné à la chute"),
+        };
+    }
+    match knock.place.unwrap_or(fell::GENERIC) {
+        fell::LADDER => format!("{n} tombe d'une échelle"),
+        fell::VINES => format!("{n} tombe de lianes"),
+        fell::WEEPING => format!("{n} tombe de lianes shidare"),
+        fell::TWISTING => format!("{n} tombe de lianes nejire"),
+        fell::SCAFFOLDING => format!("{n} tombe d'un échafaudage"),
+        fell::OTHER => format!("{n} tombe en grimpant"),
+        _ => format!("{n} tombe de haut"),
+    }
+}
+
+/// G24 : le message de mort (CombatTracker.getDeathMessage) : rien de retenu, « meurt » ; un coup de chute avec
+/// une chute qui compte, le message de chute ; sinon celui du dernier coup (DamageSource.getLocalizedDeathMessage) :
+/// avec son auteur et son arme nommee s'il en a, ou, sans auteur, avec qui a droit a la mort (`.player`).
+pub fn death_line(n: &str, combat: &Combat, now: u64) -> String {
+    let Some(last) = combat.entries.last() else { return format!("{n} meurt") };
+    if last.kind == blessure::Dmg::Fall {
+        if let Some(knock) = combat.worst_fall() {
+            return fall_line(n, knock, last.who.as_deref(), last.with.as_deref());
         }
     }
-    match (c.kind, who) {
-        (Dmg::Attack, Some(w)) => format!("{w} terrasse {name}"),
-        (Dmg::Projectile, Some(w)) => format!("{w} abat {name} d'un tir"),
-        (Dmg::Projectile, None) => format!("Un tir abat {name}"),
-        (Dmg::Explosion, Some(w)) => format!("{w} fait sauter {name}"),
-        (Dmg::Explosion, None) => format!("Une explosion emporte {name}"),
-        (Dmg::Fall, _) if c.fall > 5.0 => format!("{name} tombe de trop haut"),
-        (Dmg::Fall, _) => format!("{name} heurte le sol trop fort"),
-        (Dmg::Lava, _) => format!("{name} a voulu nager dans la lave"),
-        (Dmg::InFire, _) => format!("{name} part en fumée"),
-        (Dmg::OnFire, _) => format!("Les flammes emportent {name}"),
-        (Dmg::Drown, _) => format!("{name} se noie"),
-        (Dmg::Freeze, _) => format!("{name} meurt de froid"),
-        (Dmg::Border, _) => format!("{name} a quitté les limites de ce monde"),
-        (Dmg::Starve, _) => format!("{name} meurt de faim"),
-        (Dmg::Magic, Some(w)) => format!("La magie de {w} emporte {name}"),
-        (Dmg::Magic, None) => format!("La magie emporte {name}"),
-        (Dmg::Wither, _) => format!("La malédiction emporte {name}"),
-        (Dmg::Void, _) => format!("{name} tombe hors du monde"),
-        (Dmg::Thorns, Some(w)) => format!("Les épines de {w} emportent {name}"),
-        (Dmg::FallingBlock, _) => format!("Une enclume écrase {name}"),
-        (Dmg::Lightning, _) => format!("La foudre de Raijin frappe {name}"),
-        (Dmg::Cactus, Some(w)) => format!("{name} se jette contre un saboten en fuyant {w}"),
-        (Dmg::Cactus, None) => format!("Un saboten pique {name} a mort"),
-        (Dmg::FlyIntoWall, _) => format!("{name} se fracasse contre un mur en plein vol"),
-        (Dmg::InWall, _) => format!("{name} étouffe dans un mur"),
-        (Dmg::Cramming, _) => format!("{name} meurt écrasé dans la foule"),
-        (Dmg::Kokemomo, _) => format!("{name} se pique a mort dans un buisson de kokemomo"),
-        (Dmg::Stalactite, _) => format!("Une concretion qui tombe transperce {name}"),
-        (Dmg::Stalagmite, _) => format!("{name} s'empale sur une concretion"),
-        (Dmg::HotFloor, Some(w)) => format!("{name} marche sur la roche ardente en fuyant {w}"),
-        (Dmg::HotFloor, None) => format!("{name} decouvre que le sol est de la roche ardente"),
-        (_, Some(w)) => format!("{w} terrasse {name}"),
-        _ => format!("{name} meurt"),
+    let id = msg_id(last);
+    let base = || say(id, 0, n, last.who.as_deref().unwrap_or(""), "").unwrap_or_else(|| format!("{n} meurt"));
+    match last.who.as_deref() {
+        // L'explosion d'un auteur a son propre message (explosion.player).
+        Some(w) if id == "explosion" => say(id, if last.with.is_some() { 2 } else { 1 }, n, w, last.with.as_deref().unwrap_or("")).unwrap_or_else(base),
+        Some(w) => last.with.as_deref().and_then(|i| say(id, 2, n, w, i)).unwrap_or_else(base),
+        None => combat.credit(now).and_then(|k| say(id, 1, n, k, "")).unwrap_or_else(base),
     }
+}
+
+/// Le message de mort d'une seule blessure (sans combat retenu autour).
+#[cfg(test)]
+pub fn death_message(name: &str, cause: Option<&Cause>) -> String {
+    let combat = Combat { entries: cause.into_iter().cloned().collect(), ..Combat::default() };
+    death_line(name, &combat, 0)
 }
 
 impl Server {
@@ -644,6 +890,67 @@ mod tests {
     }
 
     #[test]
+    fn death_messages_follow_the_fight() {
+        let (mut srv, c) = lab();
+        let rx = player(&mut srv, 1, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5]);
+        let said = |rx: &std::sync::mpsc::Receiver<ServerMsg>| rx.try_iter().filter_map(|m| if let ServerMsg::Chat { text, .. } = m { Some(text) } else { None }).collect::<Vec<_>>();
+        let oni = mob_label(shared::mobs::ZOMBIE);
+        // Tombe seul d'une echelle de corde : la prise compte.
+        srv.tick = 1000;
+        srv.clients.get_mut(&1).unwrap().combat.climb = Some(fell::LADDER);
+        srv.hurt(1, 40.0, blessure::Dmg::Fall, Vec3::ZERO, false, 0);
+        srv.kill(1);
+        assert!(said(&rx).iter().any(|t| t == "Joueur1 tombe d'une échelle"));
+        srv.respawn(1);
+        // Un oni le frappe, puis il tombe de 12 blocs : l'oni l'a condamne a la chute.
+        srv.tick = 2000;
+        srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
+        srv.blame = Some(oni.clone());
+        srv.hurt(1, 1.0, blessure::Dmg::Attack, Vec3::ZERO, false, 0);
+        srv.tick = 2030;
+        srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
+        srv.hurt(1, 40.0, blessure::Dmg::Fall, Vec3::ZERO, false, 0);
+        srv.kill(1);
+        let got = said(&rx);
+        assert!(got.iter().any(|t| *t == format!("{oni} condamne Joueur1 à la chute")), "chute aidee {got:?}");
+        srv.respawn(1);
+        // Dans la lave, peu apres le coup d'un oni : il fuyait l'oni ; bien plus tard, il nageait seul.
+        srv.tick = 3000;
+        srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
+        srv.blame = Some(oni.clone());
+        srv.hurt(1, 1.0, blessure::Dmg::Attack, Vec3::ZERO, false, 0);
+        srv.tick = 3050;
+        srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
+        srv.hurt(1, 40.0, blessure::Dmg::Lava, Vec3::ZERO, false, 0);
+        srv.kill(1);
+        assert!(said(&rx).iter().any(|t| *t == format!("Joueur1 a voulu nager dans la lave pour fuir {oni}")), "lave en fuyant");
+        srv.respawn(1);
+        srv.tick = 4000;
+        srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
+        srv.blame = Some(oni.clone());
+        srv.hurt(1, 1.0, blessure::Dmg::Attack, Vec3::ZERO, false, 0);
+        srv.tick = 4400;
+        srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
+        srv.hurt(1, 40.0, blessure::Dmg::Lava, Vec3::ZERO, false, 0);
+        srv.kill(1);
+        assert!(said(&rx).iter().any(|t| t == "Joueur1 a voulu nager dans la lave"), "le combat s'est tu");
+        srv.respawn(1);
+        // Le message du projectile : la boule de feu, le trident ; le dard ; /tuer.
+        let one = |kind, who: Option<&str>, msg| death_message("Aiko", Some(&Cause { kind, who: who.map(str::to_string), msg, ..Default::default() }));
+        assert_eq!(one(blessure::Dmg::Projectile, Some("Ren"), Some("trident")), "Ren empale Aiko");
+        assert_eq!(one(blessure::Dmg::Projectile, Some("un okubi"), Some("fireball")), "un okubi grille Aiko d'une boule de feu");
+        assert_eq!(one(blessure::Dmg::Attack, Some("une abeille"), Some("sting")), "Aiko meurt piqué");
+        assert_eq!(one(blessure::Dmg::Explosion, None, Some("badRespawnPoint")), "Aiko est tué par [Conception volontaire du jeu]");
+        assert_eq!(one(blessure::Dmg::Explosion, Some("Ren"), None), "Ren fait sauter Aiko");
+        assert_eq!(one(blessure::Dmg::Explosion, None, None), "Aiko explose");
+        srv.tick = 5000;
+        srv.rules.cheats = true;
+        let r = srv.command(1, "Joueur1", "tuer @s");
+        let got = said(&rx);
+        assert!(got.iter().any(|t| t == "Joueur1 est tué"), "/tuer {r:?} {got:?}");
+    }
+
+    #[test]
     fn death_messages_and_respawn() {
         let (mut srv, c) = lab();
         let rx = player(&mut srv, 1, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5]);
@@ -652,10 +959,10 @@ mod tests {
         srv.kill(1);
         let said: Vec<String> = rx.try_iter().filter_map(|m| if let ServerMsg::Chat { text, .. } = m { Some(text) } else { None }).collect();
         assert!(said.iter().any(|t| t == "un oni terrasse Joueur1"), "{said:?}");
-        assert_eq!(death_message("Aiko", Some(&Cause { kind: blessure::Dmg::Fall, who: None, with: None, fall: 12.0 })), "Aiko tombe de trop haut");
-        assert_eq!(death_message("Aiko", Some(&Cause { kind: blessure::Dmg::Lava, who: None, with: None, fall: 0.0 })), "Aiko a voulu nager dans la lave");
+        assert_eq!(death_message("Aiko", Some(&Cause { kind: blessure::Dmg::Fall, fall: 12.0, ..Default::default() })), "Aiko tombe de haut");
+        assert_eq!(death_message("Aiko", Some(&Cause { kind: blessure::Dmg::Lava, ..Default::default() })), "Aiko a voulu nager dans la lave");
         // G7 : l'arme nommee se cite.
-        let named = Cause { kind: blessure::Dmg::Attack, who: Some("Ren".into()), with: Some("Kusanagi".into()), fall: 0.0 };
+        let named = Cause { kind: blessure::Dmg::Attack, who: Some("Ren".into()), with: Some("Kusanagi".into()), ..Default::default() };
         assert_eq!(death_message("Aiko", Some(&named)), "Ren terrasse Aiko avec [Kusanagi]");
         let shot = Cause { kind: blessure::Dmg::Projectile, ..named };
         assert_eq!(death_message("Aiko", Some(&shot)), "Ren abat Aiko d'un tir de [Kusanagi]");

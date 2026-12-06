@@ -80,7 +80,7 @@ pub(super) fn shown_state(m: &Mob) -> Option<i16> {
 impl Server {
     /// La taille de naissance : 1, 2 ou 4 ; une fois sur deux x le multiplicateur, la petite taille tiree grossit.
     pub(crate) fn nuppe_finalize(&mut self, id: u32) {
-        let special = self.special_multiplier();
+        let special = self.special_multiplier(self.mob_at(id));
         let mut i = self.rng.range(0, 3);
         if i < 2 && self.rng.d() < 0.5 * special {
             i += 1;

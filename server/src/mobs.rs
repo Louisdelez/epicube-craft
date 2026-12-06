@@ -3038,6 +3038,7 @@ impl Server {
                         self.blame = self.mobs.iter().find(|m| m.id == by).map(|m| m.name.clone().unwrap_or_else(|| crate::sommeil::mob_label(m.kind)));
                         let dmg = shared::rules::scale_damage(1.0, self.rules.difficulty);
                         if dmg > 0.0 {
+                            self.blame_msg = Some("sulfurCubeHot");
                             self.hurt(id, dmg, crate::blessure::Dmg::HotFloor, Vec3::ZERO, false, shared::proto::blow::PLAIN);
                         }
                     }
@@ -3234,6 +3235,7 @@ impl Server {
                 // La piqure : 2 points, et le poison 10 s en normal, 18 s en difficile.
                 Act::Sting(id, mob) => {
                     self.blame = Some(crate::sommeil::mob_label(mk::BEE));
+                    self.blame_msg = Some("sting");
                     let _ = mob;
                     self.hurt_player(id, 2.0, Vec3::ZERO);
                     let secs = match self.rules.difficulty {
@@ -3816,6 +3818,14 @@ impl Server {
                 None if kind == 2 => Some(crate::sommeil::mob_label(mk::FUNAYUREI)),
                 None => Some(crate::sommeil::mob_label(mk::SKELETON)),
             };
+            // G24 : le message du projectile (arrow, fireball, trident ; le crachat et la rafale sont des coups).
+            self.blame_msg = match kind {
+                1 => Some("fireball"),
+                k if k == okubi::FIREBALL => Some("fireball"),
+                2 => Some("trident"),
+                k if k == montures::SPIT || k == kamaitachi::GUST => Some("mob"),
+                _ => None,
+            };
             // La boule de feu met le feu cinq secondes.
             if kind == 1 {
                 if let Some(c) = self.clients.get_mut(&id) {
@@ -4169,6 +4179,10 @@ impl Server {
             let dir = (p + Vec3::Y * 1.62 - at).normalize_or_zero();
             // La Protection contre les explosions retient 15 % du recul par niveau porte.
             let steady = self.clients.get(&id).map_or(0.0, |c| 0.15 * c.worn(shared::ench::BLAST_PROTECTION) as f64 + c.attrs.value(shared::zokusei::EXPLOSION_KNOCKBACK_RESISTANCE, 0.0));
+            // G24 : le futon qui saute hors de la surface (bad_respawn_point).
+            if self.blast == 0 {
+                self.blame_msg = Some("badRespawnPoint");
+            }
             self.hurt_player_as(id, dmg, dir * impact * 20.0 * (1.0 - steady).max(0.0), crate::blessure::Dmg::Explosion);
             // G22 : tue par le souffle d'un crane d'Orochi, il laisse un kuro-higanbana (LivingEntity.createWitherRose).
             if skull > 0 && self.clients.get(&id).is_some_and(|c| c.dead) {

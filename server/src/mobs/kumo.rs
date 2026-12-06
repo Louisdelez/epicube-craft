@@ -38,7 +38,7 @@ impl Server {
         if self.rules.difficulty != shared::rules::HARD {
             return;
         }
-        let special = self.special_multiplier();
+        let special = self.special_multiplier(self.mob_at(id));
         if self.rng.d() >= 0.1 * special {
             return;
         }

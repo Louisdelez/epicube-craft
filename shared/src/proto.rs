@@ -567,6 +567,8 @@ pub enum ClientMsg {
     SpectatorTp(u32),
     /// G21 : la touche des actions rapides (G).
     QuickActions,
+    /// G24 : inventaire creatif, onglet des barres gardees : la pile prise (curseur vide) ; curseur plein, il se vide.
+    CreativeCursor { stack: Option<crate::items::Stack> },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -221,10 +221,52 @@ impl Server {
         }
     }
 
-    /// Les colonnes nouvelles des cartes que chacun porte (toutes, la premiere fois).
+    /// G24 : les ezu exposes dans les tokonoma des chunks a `r` chunks de `p` : leur place, leur carte, leur meta.
+    pub(crate) fn framed_maps(&self, p: [f64; 3], r: i32) -> Vec<([i32; 3], u32, u8)> {
+        let (cx, cz) = ((p[0].floor() as i32) >> 4, (p[2].floor() as i32) >> 4);
+        let mut out = Vec::new();
+        for dz in -r..=r {
+            for dx in -r..=r {
+                let key = (cx + dx, cz + dz);
+                let Some(ch) = self.world.chunks.get(&key) else { continue };
+                for (i, a) in ch.c.art.iter().filter(|(_, a)| (**a & 0xFFFF) as shared::items::Id == items::EZU && **a >> 16 != 0) {
+                    let i = *i as usize;
+                    if i < ch.c.b.len() && shared::tokonoma::is(ch.c.b[i]) {
+                        out.push(([key.0 * 16 + (i % 16) as i32, (i / 256) as i32, key.1 * 16 + ((i / 16) % 16) as i32], ((*a >> 16) - 1) as u32, ch.c.m[i]));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// G24 : ce que chacun regarde : les cartes qu'il porte et celles exposees autour de lui (dans la portee des
+    /// cadres, ItemFrame : 10 chunks, sans depasser ce qu'il voit) ; et toutes les cartes exposees vues.
+    fn watched_maps(&self) -> (HashMap<u32, Vec<u32>>, Vec<([i32; 3], u32, u8)>) {
+        let mut all: Vec<([i32; 3], u32, u8)> = Vec::new();
+        let mut each = HashMap::new();
+        for (id, c) in self.clients.iter().filter(|(_, c)| c.ready) {
+            let mut ids = carried(c);
+            if c.dim == self.dim {
+                for f in self.framed_maps(c.pos, c.view.clamp(1, 10)) {
+                    ids.push(f.1);
+                    if !all.iter().any(|g| g.0 == f.0) {
+                        all.push(f);
+                    }
+                }
+            }
+            ids.sort_unstable();
+            ids.dedup();
+            each.insert(*id, ids);
+        }
+        (each, all)
+    }
+
+    /// Les colonnes nouvelles des cartes que chacun porte ou voit exposees (toutes, la premiere fois).
     fn send_maps(&mut self) {
-        for c in self.clients.values_mut().filter(|c| c.ready) {
-            for id in carried(c) {
+        let (mut watched, _) = self.watched_maps();
+        for (cid, c) in self.clients.iter_mut().filter(|(_, c)| c.ready) {
+            for id in watched.remove(cid).unwrap_or_default() {
                 let Some(m) = self.maps.all.get(&id) else { continue };
                 let seen = c.ezu_seen.get(&id).copied();
                 if seen == Some(m.rev) {
@@ -245,12 +287,23 @@ impl Server {
     fn send_marks(&mut self) {
         let carriers: Vec<(Vec<u32>, u8, [f64; 3], f64)> = self.clients.values().filter(|c| c.ready && !c.dead).map(|c| (carried(c), c.dim, c.pos, c.yaw)).collect();
         let tick = self.tick;
-        for c in self.clients.values_mut().filter(|c| c.ready) {
-            for id in carried(c) {
+        let dim = self.dim;
+        let (mut watched, frames) = self.watched_maps();
+        for (cid, c) in self.clients.iter_mut().filter(|(_, c)| c.ready) {
+            for id in watched.remove(cid).unwrap_or_default() {
                 let Some(m) = self.maps.all.get(&id) else { continue };
                 let spin = (m.data.dim == 1).then_some(tick);
                 let mut marks = m.data.banner_marks();
                 marks.extend(carriers.iter().filter(|k| k.1 == m.data.dim && k.0.contains(&id)).filter_map(|k| ezu::mark(&m.data, k.2[0], k.2[2], k.3, spin)));
+                // G24 : les tokonoma ou elle est exposee, tournees comme elles regardent (MapItemSavedData,
+                // frameMarkers) ; dans la carte seulement.
+                for (pos, _, meta) in frames.iter().filter(|f| f.1 == id && m.data.dim == dim) {
+                    let d = shared::tokonoma::face(*meta);
+                    let yaw = if d[1] != 0 { std::f64::consts::FRAC_PI_2 } else { (d[0] as f64).atan2(d[2] as f64) };
+                    if let Some([ezu::PLAYER, x, z, rot]) = ezu::mark(&m.data, pos[0] as f64 + 0.5, pos[2] as f64 + 0.5, yaw, None) {
+                        marks.push([ezu::FRAME, x, z, rot]);
+                    }
+                }
                 if c.ezu_marks.get(&id) != Some(&marks) {
                     c.ezu_marks.insert(id, marks.clone());
                     c.send(ServerMsg::EzuMarks { id, marks });
@@ -301,6 +354,17 @@ impl Server {
             }
             m.data.toggle_banner(ezu::Banner { pos: flag, color: shared::dyes::RED });
         }
+        // G24 : la meme carte exposee dans deux tokonoma sur un mur, l'une droite, l'autre tournee d'un quart.
+        for (dx, turn) in [(-1, 0u8), (1, 2)] {
+            for dy in 0..3 {
+                self.world.set([o[0] + dx, o[1] + dy, o[2] + 5], blocks::STONE, 0);
+            }
+            let pos = [o[0] + dx, o[1] + 1, o[2] + 4];
+            let st = Stack { art: id as u64, ..Stack::new(items::EZU, 1) };
+            self.world.set(pos, shared::tokonoma::TOKONOMA, shared::tokonoma::meta([0, 0, -1], turn));
+            self.world.chests.insert(pos, vec![Some(st)]);
+            self.world.set_art(pos, items::EZU as u64 | (id as u64 + 1) << 16);
+        }
         self.time = 5000.0 / 24000.0;
     }
 }
@@ -308,6 +372,40 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G24 : l'ezu dessine pose dans une tokonoma garde sa carte ; ceux qui sont autour la recoivent sans la porter,
+    /// et la carte marque la tokonoma d'une pointe verte.
+    #[test]
+    fn the_framed_ezu_shows_its_map() {
+        let mut srv = Server::new(7, None);
+        for cx in -2..2 {
+            for cz in -2..2 {
+                srv.world.ensure((cx, cz));
+            }
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [8.5, 200.0, 8.5]);
+        c.ready = true;
+        c.inv[0] = Some(Stack::new(items::EZU_SHIRO, 1));
+        srv.clients.insert(1, c);
+        assert!(srv.ezu_use(1));
+        let k = srv.clients[&1].inv.iter().position(|s| s.is_some_and(|s| s.id == items::EZU)).unwrap();
+        let mid = srv.clients[&1].inv[k].unwrap().art as u32;
+        srv.clients.get_mut(&1).unwrap().sel = k;
+        let pos = [10, 150, 8];
+        let meta = shared::tokonoma::meta([0, 0, 1], 0);
+        srv.world.set(pos, shared::tokonoma::TOKONOMA, meta);
+        assert!(srv.tokonoma_use(1, pos, shared::tokonoma::TOKONOMA, meta));
+        assert_eq!((srv.world.art(pos) & 0xFFFF, srv.world.art(pos) >> 16), (items::EZU as u64, mid as u64 + 1));
+        assert_eq!(srv.tokonoma_item(pos).map(|s| (s.id, s.art)), Some((items::EZU, mid as u64)));
+        assert!(carried(&srv.clients[&1]).is_empty(), "il ne la porte plus");
+        assert_eq!(srv.framed_maps([8.5, 200.0, 8.5], 2), vec![(pos, mid, meta)]);
+        srv.send_maps();
+        srv.send_marks();
+        let msgs: Vec<ServerMsg> = rx.try_iter().collect();
+        assert!(msgs.iter().any(|m| matches!(m, ServerMsg::Ezu { id, .. } if *id == mid)), "la carte exposee part");
+        assert!(msgs.iter().any(|m| matches!(m, ServerMsg::EzuMarks { id, marks } if *id == mid && marks.iter().any(|k| k[0] == ezu::FRAME))), "la pointe verte");
+    }
 
     /// D14b : l'ezu vierge devient une carte autour de soi ; elle se dessine en main et part au client par colonnes ;
     /// les marques ; la copie garde le numero ; l'agrandissement donne une nouvelle carte ; la sauvegarde.

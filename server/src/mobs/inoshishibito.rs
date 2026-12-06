@@ -261,7 +261,7 @@ impl Server {
     /// d'or, et chaque piece d'armure d'or une fois sur dix. Le musha a sa hache d'or.
     pub(crate) fn hito_finalize(&mut self, id: u32) {
         let Some(kind) = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind) else { return };
-        let special = self.special_multiplier();
+        let special = self.special_multiplier(self.mob_at(id));
         let mut gear: [Option<Stack>; 5] = [None; 5];
         let mut baby = false;
         if kind == mk::INOSHISHI_MUSHA {

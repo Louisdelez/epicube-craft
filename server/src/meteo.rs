@@ -145,7 +145,7 @@ impl Server {
                         // Une fois sur cent par point de difficulte locale, elle laisse un hone-uma piege et ne
                         // blesse rien ; jamais sur un hiraishin.
                         let on_rod = self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|(b, _)| shared::copper::is_rod(b));
-                        let trap = !on_rod && self.game.on(shared::gamerules::SPAWN_MOBS) && self.rng.d() < self.local_difficulty() * 0.01;
+                        let trap = !on_rod && self.game.on(shared::gamerules::SPAWN_MOBS) && self.rng.d() < self.local_difficulty_at(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) * 0.01;
                         if trap {
                             self.trap_horse(Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5));
                         } else {
@@ -181,14 +181,17 @@ impl Server {
         MOON_BRIGHTNESS[(self.day % 8) as usize]
     }
 
-    pub(crate) fn local_difficulty(&self) -> f64 {
+    pub(crate) fn local_difficulty_at(&self, p: Vec3) -> f64 {
         let base = self.rules.difficulty as f64;
         if base <= 0.0 {
             return 0.0;
         }
         let total = (self.day as f64 + self.time) * 24_000.0;
         let global = ((total - 72_000.0) / 1_440_000.0).clamp(0.0, 1.0) * 0.25;
-        let mut local = (MOON_BRIGHTNESS[(self.day % 8) as usize] * 0.25).clamp(0.0, global);
+        // G24 : la kegare du lieu, le temps passe dans son chunk (jusqu'a 50 heures), trois quarts hors difficile.
+        let here = self.world.inhabited.get(&((p.x.floor() as i32) >> 4, (p.z.floor() as i32) >> 4)).copied().unwrap_or(0) as f64;
+        let mut local = (here / 3_600_000.0).clamp(0.0, 1.0) * if self.rules.difficulty == shared::rules::HARD { 1.0 } else { 0.75 };
+        local += (MOON_BRIGHTNESS[(self.day % 8) as usize] * 0.25).clamp(0.0, global);
         if self.rules.difficulty == shared::rules::EASY {
             local *= 0.5;
         }

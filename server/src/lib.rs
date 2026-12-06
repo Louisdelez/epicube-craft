@@ -623,6 +623,8 @@ struct Client {
     sleeping: Option<([i32; 3], u32)>,
     /// Ce qui l'a blesse en dernier (pour le message de mort).
     cause: Option<sommeil::Cause>,
+    /// G24 : ses combats recents, pour dire sa mort.
+    combat: sommeil::Combat,
     /// Le carnet du pelerin (ses statistiques, voir `kiroku`).
     kiroku: shared::kiroku::Stats,
     /// Son emaki des exploits (voir `emaki`).
@@ -939,6 +941,8 @@ struct Server {
     blame: Option<String>,
     /// L'arme nommee du coup en cours (une nafuda ou l'enclume lui ont donne un nom) : le message de mort la cite.
     blame_with: Option<String>,
+    /// G24 : le message de mort du coup en cours, s'il n'est pas celui de son genre (trident, boule de feu...).
+    blame_msg: Option<&'static str>,
     /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature, 3 rien ne casse.
     blast: u8,
     /// L'explosion en cours est celle d'un chōchin charge (voir `dokuro`).
@@ -1057,6 +1061,7 @@ impl Server {
             breach: 0,
             blame: None,
             blame_with: None,
+            blame_msg: None,
             blast: 0,
             charged: false,
             blast_skull: 0,
@@ -1578,6 +1583,7 @@ impl Client {
                         off_sent: 0,
                         sleeping: None,
                         cause: None,
+                        combat: Default::default(),
                         kiroku: Default::default(),
                         emaki: Default::default(),
                         recueil: HashSet::new(),
@@ -2118,6 +2124,8 @@ impl Server {
         let kind = if crit { blow::CRIT } else if sprint { blow::SPRINT } else { blow::PLAIN };
         self.blame = self.clients.get(&id).map(|c| c.name.clone());
         self.blame_with = self.clients.get(&id).and_then(|c| c.inv[c.sel]).and_then(|st| self.names.get(&st.name).cloned());
+        // G24 : le coup ecrasant du tetsubo a son message (mace_smash).
+        self.blame_msg = (smash > 0.0).then_some("mace_smash");
         let struck = self.strike(target, dmg, knock, axe, kind);
         self.breach = 0;
         self.after_blow(id, held, ench, smash > 0.0, ready);
@@ -2519,6 +2527,12 @@ impl Server {
             ClientMsg::AskStats => self.send_kiroku(id),
             ClientMsg::AskEmaki => self.send_emaki(id),
             ClientMsg::PickItem { id: item } => self.pick_item(id, item),
+            ClientMsg::CreativeCursor { stack } => {
+                if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode == shared::rules::CREATIVE && c.window == Win::Inventory) {
+                    c.cursor = if c.cursor.is_some() { None } else { stack.filter(|s| s.n > 0 && s.id != 0) };
+                    c.inv_dirty = true;
+                }
+            }
             ClientMsg::CreativeSlot { slot, stack } => {
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode == shared::rules::CREATIVE && (slot as usize) < 9) {
                     c.inv[slot as usize] = stack.filter(|s| s.n > 0 && s.id != 0);
@@ -2966,6 +2980,15 @@ impl Server {
         let in_water = self.world.get(feet).is_some_and(|(b, _)| matches!(b, WATER | LAVA));
         // Une echelle retient : on n'y prend pas de vitesse de chute.
         let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| blocks::climbable(b)));
+        // G24 : la derniere prise ou il grimpait, oubliee au sol (lastClimbablePos).
+        let grip = self.world.get(feet).map(|x| x.0).filter(|b| blocks::climbable(*b));
+        if let Some(c) = self.clients.get_mut(&id) {
+            if let Some(b) = grip {
+                c.combat.climb = Some(sommeil::fell::of(b));
+            } else if on_ground {
+                c.combat.climb = None;
+            }
+        }
         // La neige poudreuse efface la chute (PowderSnowBlock.fallOn ne blesse pas).
         let in_powder = shared::kori::in_powder(|q| self.world.get(q).map_or(AIR, |x| x.0), pos, 0.3, 1.8);
         // Retomber sur une terre labouree la pietine : chance = hauteur de chute - 0,5.
@@ -6292,8 +6315,8 @@ impl Server {
         if let Some(d) = death_fx {
             self.death_fx(d);
         }
-        let cause = self.clients.get(&id).and_then(|c| c.cause.clone());
-        let message = sommeil::death_message(&name, cause.as_ref());
+        let now = self.tick;
+        let message = self.clients.get(&id).map_or_else(|| format!("{name} meurt"), |c| sommeil::death_line(&name, &c.combat, now));
         if self.game.on(shared::gamerules::SHOW_DEATH_MESSAGES) {
             // Selon son equipe, tous, les siens, les autres ou personne ne le lisent (G12).
             self.announce_death(id, &message);
@@ -6367,6 +6390,7 @@ impl Server {
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.cause = None;
+        c.combat = Default::default();
         c.air = 10.0;
         c.dead = false;
         c.hp = 20.0;
@@ -7503,6 +7527,14 @@ mod sim_tests {
         assert_ne!(srv.clients[&id].inv[9], Some(st), "hors de la barre rapide");
         srv.on_msg(id, ClientMsg::CreativeSlot { slot: 2, stack: None });
         assert_eq!(srv.clients[&id].inv[2], None, "une case vide se recharge aussi");
+        // G24 : l'onglet des barres gardees met la pile telle quelle au curseur, inventaire ouvert ; un second clic
+        // vide le curseur.
+        srv.clients.get_mut(&id).unwrap().window = Win::Inventory;
+        srv.on_msg(id, ClientMsg::CreativeCursor { stack: Some(st) });
+        assert_eq!(srv.clients[&id].cursor, Some(st));
+        srv.on_msg(id, ClientMsg::CreativeCursor { stack: Some(st) });
+        assert_eq!(srv.clients[&id].cursor, None);
+        srv.clients.get_mut(&id).unwrap().window = Win::None;
 
         // Un clic hors de la fenetre : le clic droit jette une unite du curseur, le gauche tout le reste.
         srv.clients.get_mut(&id).unwrap().mode = SURVIVAL;

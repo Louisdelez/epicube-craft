@@ -513,7 +513,14 @@ impl Server {
         let names = self.ent_names(&who);
         for e in &who {
             match *e {
-                Ent::Player(p) => self.kill(p),
+                Ent::Player(p) => {
+                    // G24 : /tuer est un degat (generic_kill) que retient le suivi des combats.
+                    let now = self.tick;
+                    if let Some(c) = self.clients.get_mut(&p) {
+                        c.combat.record(crate::sommeil::Cause { msg: Some("genericKill"), ..Default::default() }, false, now);
+                    }
+                    self.kill(p)
+                }
                 Ent::Mob(m) => {
                     if let Some(m) = self.mobs.iter_mut().find(|x| x.id == m) {
                         (m.hp, m.shaken) = (0.0, true);
