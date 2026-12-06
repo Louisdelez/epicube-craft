@@ -88,6 +88,9 @@ impl Seed {
         // G15 : le monde des nuages n'a pas de mer.
         if self.kind() == crate::sekai::NUAGES {
             0
+        } else if let Some(f) = crate::sekai::flat(self.kind()).filter(|_| self.gen() >= 4) {
+            // G70 : la mer d'un monde tatami de la generation 4, celle de Minecraft (Y −63, ou le dessus de son eau).
+            crate::sekai::flat_sea(f)
         } else if self.deep() {
             crate::chikei::SEA
         } else {
@@ -3499,6 +3502,8 @@ pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = match dim {
         ABYSS => abyss(seed, cx, cz),
         ZENITH => zenith(seed, cx, cz),
+        // G70 : un monde tatami a decor (generation 4) passe par la surface, ses couches au lieu du relief.
+        _ if seed.flat() && seed.gen() >= 4 && crate::sekai::flat(seed.kind()).is_some_and(|f| f.decor && !f.layers.is_empty()) => surface(seed, cx, cz),
         _ if seed.flat() => {
             let mut c = crate::sekai::flat_chunk(seed.kind(), cx, cz);
             // G69 : en generation 4, les structures que le prereglage garde.
@@ -4106,8 +4111,25 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         let (w, e) = (cols[lz][lx.saturating_sub(1)].0, cols[lz][(lx + 1).min(15)].0);
         s >= n + 4 || w >= e + 4
     };
+    // G70 : un monde tatami a decor : ses couches au lieu du relief, sans barbe, ni galeries, ni decor des grottes (son
+    // pays unique n'a pas de grottes), et ses lacs seulement si son prereglage en a.
+    let flat_world = crate::sekai::flat(seed.kind());
+    if flat_world.is_some() {
+        c = crate::sekai::flat_chunk(seed.kind(), cx, cz);
+        for lz in 0..16usize {
+            for lx in 0..16usize {
+                let (h, pays) = cols[lz][lx];
+                hs[lz][lx] = h;
+                biomes[lz][lx] = pays.family();
+                lands[lz][lx] = pays;
+            }
+        }
+    }
     // Terrain, eau et grottes.
     for lz in 0..16usize {
+        if flat_world.is_some() {
+            break;
+        }
         for lx in 0..16usize {
             let (x, z) = (x0 + lx as i32, z0 + lz as i32);
             let (h, pays) = cols[lz][lx];
@@ -4339,7 +4361,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
 
     // Generation 2 : le terrain epouse les structures (la barbe, E5), puis les galeries creusees apres le relief (vers
     // et ravins, voir `anagura`).
-    if seed.deep() {
+    if seed.deep() && flat_world.is_none() {
         crate::structures::beard(&mut c, seed, cx, cz, &mut hs);
         // G15 : ni le monde-grotte ni celui des nuages n'ont de galeries creusees (pas de carvers dans leurs reglages).
         if !matches!(seed.kind(), crate::sekai::GROTTE | crate::sekai::NUAGES) {
@@ -4349,6 +4371,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
 
     // Decor des grottes : mousse et mousse lumineuse, ou stalactites et stalagmites ; en generation 2, selon le
     // paysage souterrain de chaque case (voir `cave_kind`), avec Kurayami et les grottes d'iō.
+    if flat_world.is_none() {
     for lz in 0..16usize {
         for lx in 0..16usize {
             let (x, z) = (x0 + lx as i32, z0 + lz as i32);
@@ -4478,6 +4501,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         large_dripstones(&mut c, seed, cx, cz);
     } else if seed.deep() {
         big_dripstones(&mut c, seed, cx, cz, &hs);
+    }
     }
 
     // Geode : coquille de basalte, couche de hokai-seki (la calcite), paroi de cristal, coeur vide ; G50 : en
@@ -4616,7 +4640,9 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
 
     // Generation 2 (E4) : les lacs de lave et les rochers moussus, avant les minerais (les etapes de Minecraft).
     if seed.gen() >= 4 {
-        lava_lakes_mc(&mut c, seed, cx, cz);
+        if flat_world.is_none_or(|f| f.lakes) {
+            lava_lakes_mc(&mut c, seed, cx, cz);
+        }
         forest_rocks(&mut c, seed, cx, cz, &hs, &lands);
     } else if seed.deep() {
         lava_lakes(&mut c, seed, cx, cz, &hs);

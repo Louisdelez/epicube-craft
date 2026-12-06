@@ -347,6 +347,11 @@ fn at(col: &Levels, y: usize) -> f32 {
 
 /// La densite interpolee de chaque bloc d'une colonne.
 pub fn column_density(seed: Seed, x: i32, z: i32) -> Vec<f32> {
+    // G70 : un monde tatami : plein jusqu'au dessus de ses couches (sous l'eau et la neige).
+    if let Some(f) = crate::sekai::flat(seed.kind()) {
+        let g = if f.layers.is_empty() { -1 } else { crate::sekai::flat_ground(f) };
+        return (0..H).map(|y| if y as i32 <= g { 1.0 } else { -1.0 }).collect();
+    }
     let col = levels(seed, x, z);
     (0..H).map(|y| at(&col, y)).collect()
 }
@@ -358,6 +363,9 @@ pub fn top(dens: &[f32]) -> i32 {
 
 /// Le plus haut bloc plein de la colonne en (x, z), sans calculer toute la colonne.
 pub fn top_at(seed: Seed, x: i32, z: i32) -> i32 {
+    if let Some(f) = crate::sekai::flat(seed.kind()) {
+        return crate::sekai::flat_ground(f);
+    }
     let col = levels(seed, x, z);
     (0..H).rev().find(|y| at(&col, *y) > 0.0).unwrap_or(0) as i32
 }
@@ -598,10 +606,14 @@ fn pressure(world: Seed, p: [i32; 3], barrier: &mut Option<f64>, a: Fluid, b: Fl
 /// prend la nappe du plus proche des points voisins ; pres de la frontiere de deux nappes de niveaux differents, la
 /// pression et le bruit de barriere y dressent un mur de roche.
 pub fn aquifer_mc(world: Seed, x: i32, y: i32, z: i32, density: f64) -> u8 {
-    let y = y - 64;
     if density > 0.0 {
         return 3;
     }
+    // G70 : un monde tatami : son eau s'il en a, de l'air sinon.
+    if let Some(f) = crate::sekai::flat(world.kind()) {
+        return (f.layers.iter().any(|l| l.0 == crate::blocks::WATER) && y <= crate::sekai::flat_sea(f)) as u8;
+    }
+    let y = y - 64;
     // Le monde des nuages n'a ni nappes ni lave.
     if world.kind() == crate::sekai::NUAGES {
         return 0;

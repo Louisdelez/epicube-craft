@@ -41,6 +41,8 @@ pub struct Flat {
     pub pays: Pays,
     pub sets: &'static [usize],
     pub decor: bool,
+    /// G70 : les lacs (lacs de lave), seulement au tatami de la surface.
+    pub lakes: bool,
 }
 
 /// Le sagan (gres) n'a pas de numero constant : on le marque, et on le resout en posant.
@@ -50,15 +52,15 @@ use crate::haichi::{IGLOOS, MINESHAFTS, MONUMENTS, OCEAN_RUINS, OUTPOSTS, PYRAMI
 use crate::structures::JINGU_SET;
 
 const PRESETS: [Flat; 9] = [
-    Flat { name: "Tatami classique", layers: &[(BEDROCK, 1), (DIRT, 2), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES], decor: false },
-    Flat { name: "Rêve du mineur", layers: &[(BEDROCK, 1), (STONE, 230), (DIRT, 5), (GRASS, 1)], pays: Pays::WindsweptHills, sets: &[MINESHAFTS, JINGU_SET], decor: true },
-    Flat { name: "Monde des eaux", layers: &[(BEDROCK, 1), (SLATE, 64), (STONE, 5), (DIRT, 5), (SAND, 5), (WATER, 90)], pays: Pays::DeepOcean, sets: &[OCEAN_RUINS, SHIPWRECKS, MONUMENTS], decor: false },
-    Flat { name: "Tatami de la surface", layers: &[(BEDROCK, 1), (STONE, 59), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES, MINESHAFTS, OUTPOSTS, RUINED_PORTALS, JINGU_SET], decor: true },
-    Flat { name: "Royaume de neige", layers: &[(BEDROCK, 1), (STONE, 59), (DIRT, 3), (GRASS, 1), (SNOW_LAYER, 1)], pays: Pays::SnowyPlains, sets: &[VILLAGES, IGLOOS], decor: false },
-    Flat { name: "Puits sans fond", layers: &[(COBBLE, 2), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES], decor: false },
-    Flat { name: "Dunes", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 52), (SAND, 8)], pays: Pays::Desert, sets: &[VILLAGES, PYRAMIDS, MINESHAFTS, JINGU_SET], decor: true },
-    Flat { name: "Prêt pour les shikake", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 116)], pays: Pays::Desert, sets: &[], decor: false },
-    Flat { name: "Vide céleste", layers: &[], pays: Pays::Void, sets: &[], decor: true },
+    Flat { name: "Tatami classique", layers: &[(BEDROCK, 1), (DIRT, 2), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES], decor: false, lakes: false },
+    Flat { name: "Rêve du mineur", layers: &[(BEDROCK, 1), (STONE, 230), (DIRT, 5), (GRASS, 1)], pays: Pays::WindsweptHills, sets: &[MINESHAFTS, JINGU_SET], decor: true, lakes: false },
+    Flat { name: "Monde des eaux", layers: &[(BEDROCK, 1), (SLATE, 64), (STONE, 5), (DIRT, 5), (SAND, 5), (WATER, 90)], pays: Pays::DeepOcean, sets: &[OCEAN_RUINS, SHIPWRECKS, MONUMENTS], decor: false, lakes: false },
+    Flat { name: "Tatami de la surface", layers: &[(BEDROCK, 1), (STONE, 59), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES, MINESHAFTS, OUTPOSTS, RUINED_PORTALS, JINGU_SET], decor: true, lakes: true },
+    Flat { name: "Royaume de neige", layers: &[(BEDROCK, 1), (STONE, 59), (DIRT, 3), (GRASS, 1), (SNOW_LAYER, 1)], pays: Pays::SnowyPlains, sets: &[VILLAGES, IGLOOS], decor: false, lakes: false },
+    Flat { name: "Puits sans fond", layers: &[(COBBLE, 2), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES], decor: false, lakes: false },
+    Flat { name: "Dunes", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 52), (SAND, 8)], pays: Pays::Desert, sets: &[VILLAGES, PYRAMIDS, MINESHAFTS, JINGU_SET], decor: true, lakes: false },
+    Flat { name: "Prêt pour les shikake", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 116)], pays: Pays::Desert, sets: &[], decor: false, lakes: false },
+    Flat { name: "Vide céleste", layers: &[], pays: Pays::Void, sets: &[], decor: true, lakes: false },
 ];
 
 /// Le prereglage tatami de ce type de monde, s'il en est un.
@@ -250,6 +252,36 @@ mod tests {
         let m = find(dunes, Kind::Kozan, 0, 0, 4000).expect("des galeries dans les dunes");
         assert!(m.y < 63, "les galeries sous le sable : {}", m.y);
         assert!(find(base.with_kind(TATAMI + 7), Kind::Village, 0, 0, 3000).is_none());
+    }
+
+    /// G70 : le decor des prereglages qui en ont (rêve du mineur, surface, dunes) : minerais dans la roche, herbes et
+    /// arbres sur l'herbe, rien au prêt pour les shikake ; la mer de Minecraft (Y −63) sous les couches.
+    #[test]
+    fn flat_presets_keep_their_decor() {
+        use crate::gen::{generate, Seed, SURFACE};
+        let base = Seed::new(4242, 4);
+        let surface = base.with_kind(TATAMI + 3);
+        assert_eq!((surface.sea(), base.with_kind(TATAMI + 2).sea(), Seed::new(4242, 3).with_kind(TATAMI).sea()), (1, 169, 127));
+        let (mut ores, mut plants, mut logs, mut layers) = (0, 0, 0, 0);
+        for i in 0..6 {
+            for j in 0..6 {
+                let c = generate(SURFACE, surface, i, j);
+                for (k, b) in c.b.iter().enumerate() {
+                    let y = k / 256;
+                    match *b {
+                        COAL_ORE | IRON_ORE | COPPER_ORE => ores += 1,
+                        b if crate::woods::is_log(b) => logs += 1,
+                        b if y == 64 && b != AIR => plants += 1,
+                        _ => {}
+                    }
+                    layers += (y == 63 && *b == GRASS) as usize;
+                }
+            }
+        }
+        assert!(ores > 50 && plants > 50 && layers > 8000, "minerais {ores}, plantes {plants}, herbe {layers}, bois {logs}");
+        let miner = generate(SURFACE, base.with_kind(TATAMI + 1), 3, 3);
+        assert!(miner.b.iter().filter(|b| **b == COAL_ORE).count() > 10);
+        assert_eq!(generate(SURFACE, base.with_kind(TATAMI + 7), 3, 3).b, flat_chunk(TATAMI + 7, 3, 3).b, "rien au prêt pour les shikake");
     }
 
     /// G15 : le monde d'un seul pays, le monde-grotte sous son toit, le monde des nuages sans mer ni roche-mere, la
