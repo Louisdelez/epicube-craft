@@ -88,7 +88,7 @@ impl Server {
         self.sound(pos, shared::proto::sound::JINGU, 0);
         if let Some(center) = jingu::portal_center(|p| self.world.get(p), pos) {
             for p in jingu::portal_cells(center) {
-                self.world.set(p, blocks::ZENITH_PORTAL, 0);
+                self.world.set(p, blocks::ZENITH_PORTAL, shared::ryujin::OPENED);
             }
             // Le bruit de la porte qui s'ouvre s'entend partout (END_PORTAL_SPAWN, global ; regle `sons_pour_tous`).
             self.global_sound(center, shared::proto::sound::JINGU, 1);
@@ -214,7 +214,7 @@ mod tests {
         srv.world.set(p0, DAIZA, jingu::meta(f0, false));
         assert!(srv.daiza_use(id, p0, srv.world.get(p0).unwrap().1));
         for p in jingu::portal_cells(c0) {
-            assert_eq!(srv.world.get(p).map(|b| b.0), Some(blocks::ZENITH_PORTAL), "{p:?}");
+            assert_eq!(srv.world.get(p), Some((blocks::ZENITH_PORTAL, shared::ryujin::OPENED)), "{p:?}");
         }
         assert_eq!(srv.world.get([c0[0] + 2, y, c0[2] + 2]).map(|b| b.0), Some(AIR), "les coins restent vides");
     }

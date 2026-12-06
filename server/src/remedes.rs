@@ -506,7 +506,7 @@ mod tests {
                 slots[k] = Some(pot::stack(items::POTION, pot::WATER));
             }
             slots[3] = Some(Stack::new(pot::ing::REISHI, 2));
-            slots[4] = Some(Stack::new(items::EMBER_CRYSTAL, 1));
+            slots[4] = Some(Stack::new(items::HONOO_KONA, 1));
         }
         for _ in 0..pot::BREW_TICKS + 2 {
             srv.tick_brewers();

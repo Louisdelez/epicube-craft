@@ -78,7 +78,7 @@ pub fn pose(id: Id) -> Pose {
         _ if hoko(id).is_some() => Pose::Tool,
         FISHING_ROD | DAIKON_STICK | REISHI_STICK => Pose::Roll(-24.0),
         BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE | BAJO_COPPER => Pose::Flat,
-        STICK | FEATHER | BONE | shared::meirei::SHIRABE_BO => Pose::Roll(-38.0),
+        STICK | FEATHER | BONE | HONOO_BO | shared::meirei::SHIRABE_BO => Pose::Roll(-38.0),
         shared::meirei::GURUMA => Pose::Flat,
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
@@ -891,6 +891,13 @@ pub fn design(id: Id) -> Kit {
             }
         }
         EMBER_CRYSTAL => crystals(k, mp(0xF08A24, Pat::Glow), mp(0x4A2E2E, Pat::Speck)),
+        HONOO_BO => {
+            // G47 : le baton de braise, rougeoyant, sa pointe plus claire.
+            k.seg([0.0, 0.0], [0.0, 15.0], 1.6, 1.6, mp(0xE8701E, Pat::Glow));
+            k.b([0.0, 15.2, 0.0], [1.4, 0.6, 1.4], mp(0xFFD95A, Pat::Glow));
+            k.b([0.0, 5.0, 0.0], [1.9, 0.6, 1.9], m(0xB8320E));
+        }
+        HONOO_KONA => powder(k, ma(0xF0A02A, 0xFFE07A, Pat::Dots)),
         // L'eclat de sekiei : un cristal laiteux sur un caillou de roche de Yomi.
         shared::yomi::SEKIEI => crystals(k, mp(0xEEE8E2, Pat::Speck), mp(0x5A2A2E, Pat::Speck)),
         // L'Œil de Ryūjin : une bille d'ambre qui luit, sa pupille fendue d'encre, un reflet clair.

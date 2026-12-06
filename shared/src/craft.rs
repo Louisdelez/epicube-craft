@@ -508,10 +508,11 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["SSS", " B ", " S "], &[('S', ANY_WOOD_SLAB), ('B', BOOKSHELF as Id)], crate::blocks::KENDAI as Id, 1);
         add(&mut v, &["PPP", "LLL", "PPP"], &[('P', p), ('L', BOOK)], BOOKSHELF as Id, 1);
         add(&mut v, &["BBB", " I ", "III"], &[('B', IRON_BLOCK as Id), ('I', IRON_INGOT)], ANVIL as Id, 1);
-        // Remedes : le tokkuri (trois verres font trois fioles), l'alambic yakuen (un cristal de braise sur
-        // trois pierres), et les ingredients.
+        // Remedes : le tokkuri (trois verres font trois fioles), l'alambic yakuen (un baton de braise sur
+        // trois pierres), et les ingredients ; G47 : le baton de braise donne deux poudres.
         add(&mut v, &["G G", " G "], &[('G', GLASS as Id)], TOKKURI, 3);
-        add(&mut v, &[" E ", "CCC"], &[('E', EMBER_CRYSTAL), ('C', COBBLE as Id)], YAKUEN as Id, 1);
+        add(&mut v, &[" E ", "CCC"], &[('E', HONOO_BO), ('C', COBBLE as Id)], YAKUEN as Id, 1);
+        add(&mut v, &["B"], &[('B', HONOO_BO)], HONOO_KONA, 2);
         // Huit pepites d'or autour d'un daikon ou d'une tranche de kabocha (la carotte et la pasteque dorees).
         add(&mut v, &["GGG", "GDG", "GGG"], &[('G', GOLD_NUGGET), ('D', CARROT_ITEM)], GOLDEN_DAIKON, 1);
         // La kin-ringo : huit lingots d'or autour d'une pomme.
@@ -534,7 +535,7 @@ fn builtin() -> &'static [Recipe] {
         // La neige : quatre boules font un bloc, trois blocs six couches.
         add(&mut v, &["SS", "SS"], &[('S', SNOWBALL)], SNOW_BLOCK as Id, 1);
         add(&mut v, &["BBB"], &[('B', SNOW_BLOCK as Id)], SNOW_LAYER as Id, 6);
-        add(&mut v, &["E", "M"], &[('E', EMBER_CRYSTAL), ('M', MOCHI)], EMBER_CREAM, 1);
+        add_any(&mut v, &[HONOO_KONA, MOCHI], EMBER_CREAM, 1);
         add(&mut v, &["SKR"], &[('S', SPIDER_EYE), ('K', KUROMITSU), ('R', SHIITAKE as Id)], FERMENTED_EYE, 1);
         // Huit fleches autour d'une fiole de brume : huit ya enduites de son remede.
         add(&mut v, &["AAA", "ALA", "AAA"], &[('A', ARROW), ('L', LINGERING_POTION)], TIPPED_ARROW, 8);
@@ -600,7 +601,7 @@ fn builtin() -> &'static [Recipe] {
                     add(&mut v, &["M  ", "MM ", "MMM"], &[('M', k(cu::CUT))], k(cu::STAIRS), 4);
                     add(&mut v, &["H", "H"], &[('H', k(cu::SLAB))], k(cu::CHISELED), 1);
                     add(&mut v, &[" M ", "M M", " M "], &[('M', k(cu::BLOCK))], k(cu::GRATE), 4);
-                    add(&mut v, &[" C ", "CBC", " R "], &[('C', k(cu::BLOCK)), ('B', EMBER_CRYSTAL), ('R', VOLT_DUST)], k(cu::BULB), 4);
+                    add(&mut v, &[" C ", "CBC", " R "], &[('C', k(cu::BLOCK)), ('B', HONOO_BO), ('R', VOLT_DUST)], k(cu::BULB), 4);
                 }
             }
             for form in 0..cu::FORMS {
@@ -745,12 +746,12 @@ fn builtin() -> &'static [Recipe] {
         add_any(&mut v, &[HOPPER as Id, CART], HOPPER_CART, 1);
         add_any(&mut v, &[EXPLOSIVE as Id, CART], TNT_CART, 1);
         add_any(&mut v, &[FURNACE as Id, CART], FURNACE_CART, 1);
-        // L'Œil de Ryūjin : une perle et un cristal de braise, n'importe ou.
-        add_any(&mut v, &[PEARL, EMBER_CRYSTAL], crate::jingu::RYUJIN_ME, 1);
+        // L'Œil de Ryūjin : une perle et une poudre de braise, n'importe ou.
+        add_any(&mut v, &[PEARL, HONOO_KONA], crate::jingu::RYUJIN_ME, 1);
         add(
             &mut v,
             &["PEP", "EDE", "PEP"],
-            &[('P', PEARL), ('E', EMBER_CRYSTAL), ('D', DIAMOND)],
+            &[('P', PEARL), ('E', HONOO_KONA), ('D', DIAMOND)],
             ZENITH_PORTAL as Id,
             1,
         );
@@ -1003,10 +1004,10 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["S"], &[('S', b(SUMI_POLI))], crate::tsuika::SUMI_BUTTON as Id, 1);
     add(v, &["SS"], &[('S', b(SUMI_POLI))], crate::tsuika::SUMI_PLATE as Id, 1);
     // Les briques celestes : quatre pierres celestes ; le jade lilas : quatre peches grillees ; le shakujo celeste :
-    // un cristal de braise sur une peche grillee, quatre.
+    // un baton de braise sur une peche grillee, quatre.
     square(v, ZENITH_STONE as Id, b(CELESTE), 4);
     square(v, YAKI_MOMO, b(JADE), 4);
-    add(v, &["B", "P"], &[('B', EMBER_CRYSTAL), ('P', YAKI_MOMO)], crate::shakujo::SHAKUJO as Id, 4);
+    add(v, &["B", "P"], &[('B', HONOO_BO), ('P', YAKI_MOMO)], crate::shakujo::SHAKUJO as Id, 4);
     // L'orientation (D14a) : le hōi-ban et le wadokei (quatre lingots autour d'une poudre de volt), la tōmegane
     // (un eclat de suishō sur deux lingots d'akagane), la boussole des ames (huit eclats de hibiki autour d'un
     // hōi-ban), la jishaku-ishi (huit pierres d'ishigaki sculptees autour d'un lingot de fer).
@@ -1059,8 +1060,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["SSS", "SHS", "SSS"], &[('S', OMUGAI_KARA), ('H', UMI_KOKORO)], crate::kanju::KANJU as Id, 1);
     // L'ezu vierge : huit washi autour d'un hōi-ban.
     add(v, &["PPP", "PCP", "PPP"], &[('P', WASHI), ('C', HOIBAN)], EZU_SHIRO, 1);
-    // Le hidama : un cristal de braise, un charbon, une poudre de lanterne ; trois.
-    add_any(v, &[EMBER_CRYSTAL, ANY_COAL, SPORE], HIDAMA, 3);
+    // Le hidama : une poudre de braise, un charbon, une poudre de lanterne ; trois.
+    add_any(v, &[HONOO_KONA, ANY_COAL, SPORE], HIDAMA, 3);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.
     for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE), (KURO, KURO_SCULPTE), (SUMI_POLI, SUMI_SCULPTE), (JADE, JADE_PILIER)] {
         if let Some(s) = ishi::id(from, SLAB) {
@@ -1188,8 +1189,8 @@ pub fn fuel(id: Id) -> f64 {
         // Le bois des tiges de Yomi ne brule pas.
         x if crate::woods::of(x as B).is_some_and(|(_, e)| crate::woods::is_yomi(e)) => 0.0,
         COAL | CHARCOAL => 80.0,
-        // Le cristal de braise du wanyudo tient lieu du baton de blaze : 2 400 ticks.
-        EMBER_CRYSTAL => 120.0,
+        // G47 : le baton de braise du wanyūdō, comme le baton de blaze : 2 400 ticks.
+        HONOO_BO => 120.0,
         LAVA_BUCKET => 1000.0,
         STICK | BOWL => 5.0,
         x if x == BAMBOO as Id || x == crate::ashiba::ASHIBA as Id => 2.5,
@@ -1487,7 +1488,8 @@ mod tests {
                 assert_eq!(match_grid(&grid([c, 0, 0, c, c, 0, c, c, c])).map(|r| (r.out, r.n)), Some((k(cu::STAIRS), 4)));
                 assert_eq!(match_grid(&grid([h, 0, 0, h, 0, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((k(cu::CHISELED), 1)));
                 assert_eq!(match_grid(&grid([0, b, 0, b, 0, b, 0, b, 0])).map(|r| (r.out, r.n)), Some((k(cu::GRATE), 4)));
-                assert_eq!(match_grid(&grid([0, b, 0, b, EMBER_CRYSTAL, b, 0, VOLT_DUST, 0])).map(|r| (r.out, r.n)), Some((k(cu::BULB), 4)));
+                assert_eq!(match_grid(&grid([0, b, 0, b, HONOO_BO, b, 0, VOLT_DUST, 0])).map(|r| (r.out, r.n)), Some((k(cu::BULB), 4)));
+                assert!(match_grid(&grid([0, b, 0, b, EMBER_CRYSTAL, b, 0, VOLT_DUST, 0])).is_none());
                 let e = EMBER_CRYSTAL;
                 assert_eq!(match_grid(&grid([0, e, 0, e, ARROW, e, 0, e, 0])).map(|r| (r.out, r.n)), Some((HOTARU_YA, 2)));
             }

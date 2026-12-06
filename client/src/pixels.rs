@@ -10832,7 +10832,7 @@ pub fn paint(img: &mut Img) {
     }
 
     // ---- Autres objets : (objet, forme, teinte, reflet, ombre, contenu).
-    let list: [(u16, &Map, u32, u32, u32, u32); 30] = [
+    let list: [(u16, &Map, u32, u32, u32, u32); 32] = [
         (items::STICK, &STICK, 0x86583F, 0xB07A56, 0x5A3A28, 0),
         (items::COAL, &LUMP, 0x33363E, 0x5A5E6A, 0x1C1D22, 0),
         (items::IRON_INGOT, &INGOT, 0xC8CED8, 0xF2F4F8, 0x8E96A4, 0),
@@ -10854,6 +10854,8 @@ pub fn paint(img: &mut Img) {
         (items::SPORE, &DUST, 0xF7E3A6, 0xFFF6D0, 0xC8A85A, 0),
         (items::PEARL, &ORB, 0x8FA3D8, 0xE4ECFF, 0x4A5C9A, 0),
         (items::EMBER_CRYSTAL, &GEM, 0xF08A24, 0xFFD95A, 0xB8320E, 0),
+        (items::HONOO_BO, &STICK, 0xE8701E, 0xFFD95A, 0xB8320E, 0),
+        (items::HONOO_KONA, &DUST, 0xF0A02A, 0xFFE07A, 0xB8620E, 0),
         (items::BUCKET, &PAIL, 0xB07A56, 0xD0A070, 0x7A5038, 0x5A3A28),
         (items::WATER_BUCKET, &PAIL, 0xB07A56, 0xD0A070, 0x7A5038, 0x3F86D6),
         (items::LAVA_BUCKET, &PAIL, 0xB07A56, 0xD0A070, 0x7A5038, 0xF08A24),

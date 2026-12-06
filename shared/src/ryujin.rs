@@ -106,6 +106,9 @@ pub fn podium_y(top: i32) -> i32 {
     top + 1
 }
 
+/// G48 : la meta de la porte de lune ouverte (par les douze yeux, ou sur l'autel apres le Ryūjin) : incassable.
+pub const OPENED: u8 = 1;
+
 /// Pose l'autel du retour (EndPodiumFeature) dont le pied est en (0, `y`, 0) ; `active` : empli du voile.
 pub fn paint_podium(c: &mut Chunk, cx: i32, cz: i32, y: i32, active: bool) {
     let (x0, z0) = (cx * 16, cz * 16);
@@ -115,6 +118,9 @@ pub fn paint_podium(c: &mut Chunk, cx: i32, cz: i32, y: i32, active: bool) {
             for dy in -1..=3 {
                 if let Some(b) = podium_block(x, dy, z, active) {
                     c.set(lx, (y + dy) as usize, lz, b);
+                    if b == ZENITH_PORTAL {
+                        c.m[crate::chunk::idx(lx, (y + dy) as usize, lz)] = OPENED;
+                    }
                 }
             }
         }

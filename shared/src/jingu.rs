@@ -720,9 +720,10 @@ mod tests {
         assert_eq!(get([l.site.x + 2, l.site.y + 2, l.site.z]).0, AIR);
         // L'oeil et la porte de lune.
         let grid = |a: u16, b: u16| [Some(crate::items::Stack::new(a, 1)), Some(crate::items::Stack::new(b, 1)), None, None, None, None, None, None, None];
-        assert_eq!(crate::craft::result(&grid(crate::items::PEARL, crate::items::EMBER_CRYSTAL)).map(|s| s.id), Some(RYUJIN_ME));
+        assert_eq!(crate::craft::result(&grid(crate::items::PEARL, crate::items::HONOO_KONA)).map(|s| s.id), Some(RYUJIN_ME));
+        assert_eq!(crate::craft::result(&grid(crate::items::PEARL, crate::items::EMBER_CRYSTAL)), None);
         let pe = Some(crate::items::Stack::new(crate::items::PEARL, 1));
-        let em = Some(crate::items::Stack::new(crate::items::EMBER_CRYSTAL, 1));
+        let em = Some(crate::items::Stack::new(crate::items::HONOO_KONA, 1));
         let di = Some(crate::items::Stack::new(crate::items::DIAMOND, 1));
         let gate = [pe, em, pe, em, di, em, pe, em, pe];
         assert_eq!(crate::craft::result_in(&gate, false).map(|s| s.id), Some(ZENITH_PORTAL as Id));

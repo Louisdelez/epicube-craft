@@ -195,8 +195,8 @@ pub mod ing {
     pub const SPLASH: Id = items::SPORE;
     /// Le souffle de Ryujin : la fiole laisse une brume.
     pub const LINGER: Id = items::RYUJIN_BREATH;
-    /// Le cristal de braise (la poudre de blaze) : la force, et le combustible de l'alambic.
-    pub const FUEL: Id = items::EMBER_CRYSTAL;
+    /// G47 : la poudre de braise (la poudre de blaze) : la force, et le combustible de l'alambic.
+    pub const FUEL: Id = items::HONOO_KONA;
 }
 
 /// Ce que donne `ingredient` verse sur `potion` (PotionBrewing.mix), s'il fait quelque chose.
@@ -258,7 +258,7 @@ fn base_ingredient(i: Id) -> Option<Potion> {
         items::GOLDEN_KABOCHA => HEALING,
         items::SPIDER_EYE => POISON,
         items::YUREI_TEAR => REGENERATION,
-        items::EMBER_CRYSTAL => STRENGTH,
+        items::HONOO_KONA => STRENGTH,
         items::YUREI_VEIL => SLOW_FALLING,
         items::KAMA_E => WIND_CHARGED,
         x if x == crate::blocks::COBWEB as Id => WEAVING,

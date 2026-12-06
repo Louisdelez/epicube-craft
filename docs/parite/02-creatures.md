@@ -185,7 +185,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
-| `minecraft:blaze` | 20 PV, 6, salve de 3 boules, craint l'eau ; forteresses et générateurs | Wanyūdō `mk::BRAISIER` (`server/src/mobs/wanyudo.rs`, D12d, D12h) | `identique` | cristal de braise pour le bâton ; stèle de la forteresse (`shared/src/toride.rs`) |
+| `minecraft:blaze` | 20 PV, 6, salve de 3 boules, craint l'eau ; forteresses et générateurs | Wanyūdō `mk::BRAISIER` (`server/src/mobs/wanyudo.rs`, D12d, D12h) | `identique` | bâton de braise (G47) ; stèle de la forteresse (`shared/src/toride.rs`) |
 | `minecraft:ghast` | 10 PV, boule explosive renvoyable | Ōkubi `mk::OKUBI` (`server/src/mobs/okubi.rs`, D12b) | `identique` | G3 : une flèche qui croise la boule la renvoie dans sa direction et la fait sienne (`okubi.rs`, test `an_arrow_returns_the_fireball_and_breaks_the_bullet`) |
 | `minecraft:magma_cube` | se divise, armure 3 × taille, crème | Yōgan-nuppeppō `mk::YOGAN_NUPPE` (D12c) | `identique` | — |
 | `minecraft:piglin` | 16 PV, troc, colère collective, danse, petits montés sur hoglin | Inoshishi-bito `mk::INOSHISHI_BITO` (`server/src/mobs/inoshishibito.rs`, D12f) | `identique` | G23 : tout l'or qu'il aime (`inoshishibito::loved`), admiré puis revêtu ou rangé dans sa besace ; la table de troc sans substituts (sekiei, hidama, hotaru-ya) ; il fête la chute de sa cible et danse parfois sur un yama-inoshishi abattu ; les petits chevauchent les marcassins, trois étages au plus |

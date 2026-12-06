@@ -76,7 +76,7 @@ mod tests {
         assert_eq!(result(&[ym, ym, None, ym, ym, None, None, None, None]), s(ishi::block(JADE) as u16, 4));
         let slab = s(ishi::id(JADE, SLAB).unwrap() as u16, 1);
         assert_eq!(result(&[slab, None, None, slab, None, None, None, None, None]), s(ishi::block(JADE_PILIER) as u16, 1));
-        assert_eq!(result(&[s(items::EMBER_CRYSTAL, 1), None, None, ym, None, None, None, None, None]), s(SHAKUJO as u16, 4));
+        assert_eq!(result(&[s(items::HONOO_BO, 1), None, None, ym, None, None, None, None, None]), s(SHAKUJO as u16, 4));
         assert_eq!(ishi::id(JADE, WALL), None, "le jade lilas n'a pas de muret");
         let cuts = shared::ishikiri::cuts(blocks::ZENITH_STONE as u16);
         assert_eq!(cuts, vec![(ishi::block(CELESTE) as u16, 1), (ishi::id(CELESTE, SLAB).unwrap() as u16, 2), (ishi::id(CELESTE, STAIRS).unwrap() as u16, 1), (ishi::id(CELESTE, WALL).unwrap() as u16, 1)]);

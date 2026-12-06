@@ -9,6 +9,16 @@ use shared::items::{self, Slot};
 use shared::proto::{ClientMsg, SlotRef, WindowKind};
 
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
+
+/// G46 : la couleur du nom d'un objet selon sa rarete (Rarity : blanc, jaune, turquoise, mauve).
+fn rarity_color(r: u8) -> [f32; 4] {
+    match r {
+        1 => [1.0, 1.0, 0.333, 1.0],
+        2 => [0.333, 1.0, 1.0, 1.0],
+        3 => [1.0, 0.333, 1.0, 1.0],
+        _ => WHITE,
+    }
+}
 const PANEL: [f32; 4] = [0.137, 0.184, 0.333, 0.97];
 const PANEL_LIGHT: [f32; 4] = [0.36, 0.44, 0.68, 1.0];
 const PANEL_DARK: [f32; 4] = [0.06, 0.08, 0.17, 1.0];
@@ -830,6 +840,8 @@ impl App {
         ui.text(px + 8.0 * s, py + 6.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
 
         let mut tip: Vec<String> = Vec::new();
+        // G46 : la couleur de la premiere ligne, celle du nom (sa rarete).
+        let mut tip_col = WHITE;
         for (r, x, y) in &l.slots {
             let hover = inside(inp.mouse, *x, *y, cell);
             slot(ui, x + s, y + s, cell - 2.0 * s, s, hover);
@@ -842,6 +854,7 @@ impl App {
                 }
                 if hover && self.cursor.is_none() {
                     let first = tip.len();
+                    tip_col = rarity_color(items::rarity_of(&st));
                     match shared::potion::of(&st) {
                         // Une fiole : son remede, et chaque effet avec sa duree (un quart pour la brume, un
                         // huitieme pour une ya enduite).
@@ -1301,6 +1314,7 @@ impl App {
                     ui.item(bx + s, by + s, bw - 2.0 * s, &items::Stack::new(id, n));
                     if hover == Some(k as u8) {
                         tip.push(items::name(id));
+                        tip_col = rarity_color(items::rarity(id));
                     }
                 }
                 if self.cuts().is_empty() {
@@ -1374,6 +1388,7 @@ impl App {
                     tip.push(format!("Barre {} — case {}{}", n / 9 + 1, n % 9 + 1, if *id != 0 { format!(" : {}", items::name(*id)) } else { String::new() }));
                 } else if hover && *id != 0 {
                     tip.push(items::name(*id));
+                    tip_col = rarity_color(items::rarity(*id));
                 }
             }
         }
@@ -1406,6 +1421,7 @@ impl App {
                 ui.icon(x + s, y + s, cell - 2.0 * s, out, [a, a, a, 1.0]);
                 if hover {
                     tip.push(items::name(out));
+                    tip_col = rarity_color(items::rarity(out));
                     tip.push(format!("  {} ({})", items::name(*id), craft::have(&self.inv, *id)));
                     tip.push("  Clic : en mettre un au four ; Maj : la pile".to_string());
                 }
@@ -1484,7 +1500,7 @@ impl App {
             let ty = (inp.mouse.1 - 4.0 * s).min(h - th).max(0.0);
             ui.bevel(tx, ty, tw, th, s, [0.06, 0.03, 0.12, 0.96], [0.36, 0.2, 0.62, 1.0], [0.16, 0.08, 0.3, 1.0]);
             for (i, line) in tip.iter().enumerate() {
-                let col = if i == 0 { WHITE } else { [0.75, 0.75, 0.8, 1.0] };
+                let col = if i == 0 { tip_col } else { [0.75, 0.75, 0.8, 1.0] };
                 ui.text(tx + 4.0 * s, ty + 4.0 * s + i as f32 * 10.0 * s, s, line, col);
             }
         }

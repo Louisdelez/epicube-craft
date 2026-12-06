@@ -50,13 +50,13 @@ pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
     })
 }
 
-/// Ce qu'il laisse, tue par un joueur : 0 a 1 cristal de braise, plus 0 a 1 par niveau de Butin.
+/// Ce qu'il laisse, tue par un joueur : 0 a 1 baton de braise, plus 0 a 1 par niveau de Butin.
 pub(crate) fn loot(by_player: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
     if !by_player {
         return Vec::new();
     }
     let n = rng.range(0, 2) + (0..looting).map(|_| rng.range(0, 2)).sum::<i32>();
-    (n > 0).then(|| Stack::new(items::EMBER_CRYSTAL, n as u8)).into_iter().collect()
+    (n > 0).then(|| Stack::new(items::HONOO_BO, n as u8)).into_iter().collect()
 }
 
 /// Une gaussienne (Box-Muller).
@@ -246,6 +246,6 @@ mod tests {
         // Butin : rien sans joueur ; au plus un cristal, plus le Butin.
         let mut rng = Rng::new(9);
         assert!(loot(false, 3, &mut rng).is_empty());
-        assert!((0..200).all(|_| loot(true, 0, &mut rng).iter().all(|s| s.id == items::EMBER_CRYSTAL && s.n <= 1)));
+        assert!((0..200).all(|_| loot(true, 0, &mut rng).iter().all(|s| s.id == items::HONOO_BO && s.n <= 1)));
     }
 }

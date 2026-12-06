@@ -93,7 +93,7 @@ pub static ALL: &[Exploit] = &[
     x("nether/charge_respawn_anchor", Some("nether/obtain_crying_obsidian"), crate::tamashii::ANCHOR as Id, T, 0, Crit::Event(ev::CHARGE_ANCHOR), "Pas tout à fait neuf vies", "Charger un tōrō de rappel au plus haut"),
     x("nether/netherite_armor", Some("nether/obtain_ancient_debris"), i::armor_id(1, 5), C, 100, Crit::HaveAll(&TAMA_ARMOR), "Couvert de tamahagane", "Réunir une armure complète de tamahagane"),
     x("nether/get_wither_skull", Some("nether/find_fortress"), crate::dokuro::GASHA as Id, T, 0, Crit::Have(&[crate::dokuro::GASHA as Id]), "Crâne de géant", "Obtenir un crâne de gashadokuro"),
-    x("nether/obtain_blaze_rod", Some("nether/find_fortress"), i::EMBER_CRYSTAL, T, 0, Crit::Have(&[i::EMBER_CRYSTAL]), "Cristal de braise", "Arracher un cristal à un braisier"),
+    x("nether/obtain_blaze_rod", Some("nether/find_fortress"), i::HONOO_BO, T, 0, Crit::Have(&[i::HONOO_BO]), "Bâton de braise", "Arracher son bâton à un wanyūdō"),
     x("nether/ride_strider_in_overworld_lava", Some("nether/ride_strider"), i::REISHI_STICK, T, 0, Crit::Event(ev::STRIDER_OVERWORLD), "Comme chez soi", "Promener un yōgan-gani dans une lave de la surface"),
     x("nether/explore_nether", Some("nether/ride_strider_in_overworld_lava"), i::armor_id(3, 5), C, 500, Crit::Biomes(1), "Les cinq contrées", "Parcourir chaque contrée de Yomi"),
     x("nether/summon_wither", Some("nether/get_wither_skull"), crate::dokuro::GASHA as Id, G, 0, Crit::Event(ev::SUMMON_WITHER), "Le réveil d'Orochi", "Appeler Orochi"),

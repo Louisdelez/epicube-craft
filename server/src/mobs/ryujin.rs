@@ -363,7 +363,7 @@ impl Server {
                 for dy in -1..=3 {
                     if let Some(b) = arena::podium_block(x, dy, z, true) {
                         self.world.ensure(((x).div_euclid(16), (z).div_euclid(16)));
-                        self.world.set([x, pod[1] + dy, z], b, 0);
+                        self.world.set([x, pod[1] + dy, z], b, if b == ZENITH_PORTAL { arena::OPENED } else { 0 });
                     }
                 }
             }
@@ -485,7 +485,7 @@ impl Server {
                 for dy in -1..=3 {
                     if let Some(b) = arena::podium_block(x, dy, z, active) {
                         if self.world.get([x, pod[1] + dy, z]).is_some_and(|(o, _)| o != b) {
-                            self.world.set([x, pod[1] + dy, z], b, 0);
+                            self.world.set([x, pod[1] + dy, z], b, if b == ZENITH_PORTAL { arena::OPENED } else { 0 });
                         }
                     }
                 }
@@ -787,7 +787,8 @@ mod tests {
         assert!(!srv.mobs.iter().any(|m| m.kind == mk::WYRM));
         let _ = y0;
         assert!(srv.world.boss_dead);
-        assert_eq!(srv.world.get([1, pod[1], 1]).map(|x| x.0), Some(ZENITH_PORTAL));
+        assert_eq!(srv.world.get([1, pod[1], 1]), Some((ZENITH_PORTAL, arena::OPENED)));
+        assert!(shared::items::break_time_at(ZENITH_PORTAL, arena::OPENED, None, 0).is_none());
         let g = arena::gateways(srv.world.graine())[0];
         assert_eq!(srv.world.get(g).map(|x| x.0), Some(GATEWAY));
         assert_eq!(srv.world.get([0, pod[1] + 4, 0]).map(|x| x.0), Some(RYU_TAMA), "la tama sur le pilier");

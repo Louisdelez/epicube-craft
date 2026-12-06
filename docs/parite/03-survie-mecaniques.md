@@ -81,7 +81,7 @@ et une série de petits écarts chiffrés.
    une créature et regarde dans les coffres, verrou de difficulté) ; reste la difficulté régionale, qui ne compte pas
    le temps passé dans le chunk.
 8. ~~**Combat**~~ : fait en G3 (contrecoup du coup en course, recul additif, hotaru-ya, Empalement).
-9. **Combustible** : pas de combustible à 120 s (bâton de blaze) ; l'irori brûle, s'éteint et fume, et celui d'onibi
+9. **Combustible** : le bâton de braise brûle 120 s (G47) ; l'irori brûle, s'éteint et fume, et celui d'onibi
    existe, depuis G4.
 10. **Petits chiffres** : air entre l'autel et les étagères non testé, son de palier tous les 5 niveaux, barre de faim qui
     tremble.
@@ -380,7 +380,7 @@ Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Alambic : 3 fioles, 20 s par infusion, carburant poudre de blaze (20 infusions) | fabriquer les potions | alambic yakuen, `tick_brewers` (`server/src/remedes.rs`) : 3 fioles, `BREW_TICKS` 400, cristal de braise = `FUEL_USES` 20, l'infusion ne part que si elle change une fiole (C9) | `identique` | « Yakuen » |
+| Alambic : 3 fioles, 20 s par infusion, carburant poudre de blaze (20 infusions) | fabriquer les potions | alambic yakuen, `tick_brewers` (`server/src/remedes.rs`) : 3 fioles, `BREW_TICKS` 400, poudre de braise = `FUEL_USES` 20 (G47), l'infusion ne part que si elle change une fiole (C9) | `identique` | « Yakuen » |
 | Fiole d'eau (remplie à l'eau, au chaudron) | base | tokkuri rempli à l'eau (`fill_tokkuri`) et au chaudron (`server/src/chaudron.rs`) (C9) | `identique` | « Tokkuri » |
 | Base « maladroite » (verrue du Nether) | point de départ | infusion de reishi, `mix(REISHI, WATER)` (`shared/src/potion.rs`) (C9) | `identique` | « Infusion de reishi » |
 | Potions banale / épaisse (ratées) | impasse | eau trouble et eau trouble épaisse (`MUNDANE`, `THICK`) | `identique` | « Eau trouble » |
@@ -402,7 +402,7 @@ Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 | Dégâts (soin/poison + œil fermenté) 6, II 12 | blesser | remède tatari (`INSTANT_DAMAGE`, 6 × 2^niveau) | `identique` | « Tatari » |
 | Poison (œil d'araignée) 45 s/1 min 30, II 21,6 s | empoisonner | poison de tsuchigumo, 900 / 1 800, II 432 ticks | `identique` | — |
 | Régénération (larme de ghast) 45 s/1 min 30, II 22,5 s | soin lent | remède des larmes (larme de yūrei), 900 / 1 800, II 450 ticks | `identique` | — |
-| Force (poudre de blaze) 3/8 min, II 1 min 30 | frapper | remède oni-chikara au cristal de braise, 3 600 / 9 600, II 1 800 ticks | `identique` | « Oni-chikara » |
+| Force (poudre de blaze) 3/8 min, II 1 min 30 | frapper | remède oni-chikara à la poudre de braise (G47), 3 600 / 9 600, II 1 800 ticks | `identique` | « Oni-chikara » |
 | Faiblesse (œil fermenté seul) 1 min 30/4 min | affaiblir | remède de faiblesse, 1 800 / 4 800 ticks | `identique` | — |
 | Chance (créatif seulement) 5 min | butin | remède maneki, 6 000 ticks, hors des recettes | `identique` | « Maneki » |
 | Chute lente (membrane de fantôme) 1 min 30/4 min | planer | remède du voile (voile de makura-gaeshi, D10k), 1 800 / 4 800 ticks | `identique` | — |
@@ -514,7 +514,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs`), `smelt
 |---|---|---|---|---|
 | Four : 10 s par objet | cuire, fondre | kamado, `COOK_TIME` 10 s (`shared/src/craft.rs`) (B1) | `identique` | — |
 | Combustibles courants : charbon/charbon de bois 80 s, seau de lave 1 000 s, bois et planches 15 s, bâton/pousse/bol 5 s, bambou 2,5 s | durée de chauffe | `fuel` (`shared/src/craft.rs`) : charbon 80, seau de lave 1 000, troncs et planches 15, bâton, bol et pousses 5, bambou 2,5 | `identique` | — |
-| Autres combustibles : bloc de charbon 800 s, bâton de blaze 120 s, bateau 60 s, dalles en bois 7,5 s, laine 5 s, tapis 3,35 s, racines 15 s, bloc d'algues 200 s | variété | `fuel` : bloc de charbon 800, barque 60, demi-planchers 7,5, fourrure 5, mōsen 3,35 (D5e), racines du hirugi 15, bloc de nori 200,05 ; le cristal de braise du wanyudo, qui tient lieu du bâton et de la poudre de blaze, 120 (G13) | `identique` | cristal de braise |
+| Autres combustibles : bloc de charbon 800 s, bâton de blaze 120 s, bateau 60 s, dalles en bois 7,5 s, laine 5 s, tapis 3,35 s, racines 15 s, bloc d'algues 200 s | variété | `fuel` : bloc de charbon 800, barque 60, demi-planchers 7,5, fourrure 5, mōsen 3,35 (D5e), racines du hirugi 15, bloc de nori 200,05 ; le bâton de braise du wanyūdō, 120 (G13, G47) | `identique` | bâton de braise |
 | Seau de lave : rend un seau vide | — | `tick_furnaces` (`server/src/lib.rs`) | `identique` | — |
 | Bois → charbon de bois | combustible renouvelable | tronc ou bois des dix essences, écorcé ou non (`#logs_that_burn`) → charbon de bois, 0,15 d'expérience (`smelt` de `shared/src/craft.rs`, D6b) | `identique` | — |
 | Recettes de cuisson : 73 | — | `smelt` (`shared/src/craft.rs`) : chacune des 73 a son équivalent, souvent par famille (minerais et leurs formes d'ardoise, métaux bruts, pépites des objets de métal, 16 carreaux d'Arita, troncs, maçonnerie fendue ou lissée de `ishi::smelt`, cuisine, éponge, varech, chorus, cactus) ; l'umi-hotaru → teinture vert clair depuis G13 | `identique` | — |

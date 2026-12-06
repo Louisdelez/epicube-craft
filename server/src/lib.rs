@@ -2856,6 +2856,12 @@ impl Server {
             c.inv[0] = Some(Stack::new(items::tool_id(items::SWORD, 2), 1));
             c.inv[1] = Some(Stack::new(items::HAGOROMO, 1));
         }
+        // G47 : EPICUBE_DEMO=braise : le baton et la poudre de braise, le cristal de braise, dans la barre.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "braise") {
+            for (k, id) in [items::HONOO_BO, items::HONOO_KONA, items::EMBER_CRYSTAL, items::STICK, items::SPORE].into_iter().enumerate() {
+                c.inv[k] = Some(Stack::new(id, 8));
+            }
+        }
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "armes" || v == "main") {
             let kit = [
                 items::tool_id(items::SWORD, 2), items::YUMI, items::YARI, items::NAGINATA, items::TANTO, items::TETSUBO, items::SHIELD,

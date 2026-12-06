@@ -497,6 +497,7 @@ pub const UMI_KOKORO: Id = LATE_BASE + 75;
 pub const IO: Id = LATE_BASE + 76;
 /// Fin (exclue) : apres le mouton et le charbon de bois (G8).
 pub const LATE_END: Id = crate::kaseki::ITEMS_END;
+pub use crate::kaseki::{HONOO_BO, HONOO_KONA};
 /// La hotaru-ya (la fleche spectrale) : une ya poudree de cristal de braise ; ce qu'elle touche luit dix secondes
 /// (SpectralArrow.doPostHurtEffects : 200 ticks de Lueur). Quatre cristaux et une ya en font deux.
 pub const HOTARU_YA: Id = crate::yomi::SEKIEI + 1;
@@ -1618,6 +1619,10 @@ pub fn hardness(b: B) -> f64 {
 pub fn hardness_at(b: B, m: u8) -> f64 {
     if deep_ore(b, m) {
         4.5
+    } else if b == ZENITH_PORTAL && m & crate::ryujin::OPENED != 0 {
+        // G48 : la porte de lune ouverte par les yeux ou par la mort du Ryūjin est incassable, comme le portail de
+        // l'End ; seule celle que la generation 1 fabrique a l'etabli garde sa durete.
+        -1.0
     } else {
         hardness(b)
     }
@@ -1839,6 +1844,64 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
         }
     }
     out
+}
+
+/// G46 : la rarete d'un objet (Item.Properties.rarity) : 0 commun, 1 peu commun, 2 rare, 3 epique ; la couleur de
+/// son nom en depend.
+pub fn rarity(id: Id) -> u8 {
+    use crate::{chikuonki, dokuro, hakkutsu, kekkai, kensa, makie, meirei};
+    let b = id as B;
+    // Les blocs et objets des maitres du monde, l'œuf du dragon, le cœur de fer, l'hagoromo, le tetsubō, la tete de
+    // Ryūjin : epiques.
+    if meirei::is(b) || kekkai::is(b) || crate::hinagata::is(b) || kensa::is(b) || b == crate::kumiki::KUMIKI || b == RYU_TAMA || b == crate::shiren::KAKU || b == dokuro::RYUJIN {
+        return 3;
+    }
+    if matches!(id, HAGOROMO | TETSUBO | meirei::GURUMA | meirei::SHIRABE_BO | crate::kaseki::DENSHO) || id == makie::template(makie::SILENCE) {
+        return 3;
+    }
+    // Le phare tōrō, la kin-ringo benie, le crane de gashadokuro, l'etoile d'Orochi, le makimono, la lance yari : rares.
+    if b == crate::toro::TORO || b == dokuro::GASHA || matches!(id, KIN_RINGO_KAMI | OROCHI_HOSHI | MAKIMONO | YARI) {
+        return 2;
+    }
+    if [makie::WARD, makie::EYE, makie::VEX, makie::SPIRE].iter().any(|k| id == makie::template(*k)) {
+        return 2;
+    }
+    // Les rekōdo : Pigstep, otherside, Creator et Lava Chicken sont rares, les autres peu communes.
+    if let Some(k) = chikuonki::disc(id) {
+        return if matches!(k, 12 | 13 | 17 | 20) { 2 } else { 1 };
+    }
+    // Les katagami : crane, mitsudomoe, uzumaki et kaze rares ; lanterne hantee et sanglier peu communs.
+    if (KATAGAMI..KATAGAMI + 10).contains(&id) {
+        return match id - KATAGAMI {
+            3 | 5 | 8 | 9 => 2,
+            2 | 7 => 1,
+            _ => 0,
+        };
+    }
+    // Les autres tetes, l'œuf de baku, le kanju, les mailles kusari, la boussole des ames, la fiole d'experience, le
+    // souffle de Ryūjin, l'omamori, l'eclat de rekōdo, la coquille d'ōmugai, l'umi-no-kokoro, le horagai, l'eclat de
+    // hibiki, les gabarits, les tessons, la fiole du mauvais presage : peu communs.
+    if dokuro::is(b) || b == BAKU_TAMAGO || b == crate::kanju::KANJU || makie::pattern_of(id).is_some() || hakkutsu::motif(id).is_some() {
+        return 1;
+    }
+    if (KUSARI_BASE..KUSARI_BASE + 4).contains(&id)
+        || matches!(id, TAMASHII_HOIBAN | XP_BOTTLE | RYUJIN_BREATH | OMAMORI | chikuonki::KAKERA | OMUGAI_KARA | UMI_KOKORO | HORAGAI | HIBIKI | TAMA_GABARIT | OMINOUS_BOTTLE)
+    {
+        return 1;
+    }
+    0
+}
+
+/// G46 : la rarete d'une pile : enchantee, elle monte d'un cran (commune ou peu commune : rare ; rare : epique) ; pas
+/// le makimono, dont les enchantements sont gardes pour l'enclume (ItemStack.getRarity).
+pub fn rarity_of(st: &Stack) -> u8 {
+    let r = rarity(st.id);
+    if st.ench.is_empty() || st.id == MAKIMONO {
+        r
+    } else {
+        r.max(1) + 1
+    }
+    .min(3)
 }
 
 /// Ce que laisse le bloc casse avec l'objet `held` : la cisaille rend les feuillages tels quels (les tables de
@@ -3097,6 +3160,23 @@ mod tests {
         assert!((draw_power(1.0) - 1.0).abs() < 1e-6 && draw_power(0.2) < 0.2);
         assert_eq!(max_stack(KUNAI), 16);
         assert_eq!(max_stack(YUMI), 1);
+    }
+
+    /// G46 : la rarete de Minecraft : communs, peu communs, rares, epiques ; l'enchantement monte d'un cran.
+    #[test]
+    fn rarities() {
+        use crate::{chikuonki, dokuro, makie};
+        assert_eq!([rarity(STONE as Id), rarity(dokuro::ONI as Id), rarity(dokuro::GASHA as Id), rarity(dokuro::RYUJIN as Id)], [0, 1, 2, 3]);
+        assert_eq!([rarity(chikuonki::id(0)), rarity(chikuonki::id(12)), rarity(makie::template(makie::SILENCE)), rarity(makie::template(makie::SENTRY))], [1, 2, 3, 1]);
+        assert_eq!([rarity(KATAGAMI), rarity(KATAGAMI + 3), rarity(KATAGAMI + 7)], [0, 2, 1]);
+        assert_eq!(crate::nobori::KATAGAMI_NAMES.len(), 10);
+        let sword = Stack::new(tool_id(SWORD, 2), 1);
+        let shiny = Stack { ench: crate::ench::Ench::NONE.with(crate::ench::SHARPNESS, 1), ..sword };
+        assert_eq!((rarity_of(&sword), rarity_of(&shiny)), (0, 2));
+        let yari = Stack { ench: crate::ench::Ench::NONE.with(crate::ench::SHARPNESS, 1), ..Stack::new(YARI, 1) };
+        assert_eq!(rarity_of(&yari), 3);
+        let book = Stack { ench: crate::ench::Ench::NONE.with(crate::ench::SHARPNESS, 1), ..Stack::new(MAKIMONO, 1) };
+        assert_eq!(rarity_of(&book), 2);
     }
 
     /// G45 : les herbes ne cachent que des graines de riz, une fois sur huit, la Fortune en ajoutant jusqu'a deux par

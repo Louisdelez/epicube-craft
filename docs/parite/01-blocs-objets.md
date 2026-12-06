@@ -20,8 +20,8 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1773** | 98 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **42** | 2 % | 160 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1796** | 99 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **19** | 1 % | 160 |
 | **absent** | **0** | 0 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
 | — identiques | 105 | | |
@@ -38,7 +38,7 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 6. Maçonnerie | 68 | 68 | 0 | 0 |
 | 7. Couleurs | 357 | 357 | 0 | 0 |
 | 8. Yomi (équivalent du Nether) | 20 | 20 | 0 | 0 |
-| 9. Zénith (équivalent de l'End) | 7 | 4 | 3 | 0 |
+| 9. Zénith (équivalent de l'End) | 7 | 7 | 0 | 0 |
 | 10. Signal (redstone) | 31 | 31 | 0 | 0 |
 | 11. Rails et chariots | 9 | 9 | 0 | 0 |
 | 12. Lumière | 14 | 14 | 0 | 0 |
@@ -46,14 +46,14 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 14. Décoration et divers | 16 | 2 | 14 | 0 |
 | 15. Blocs techniques et créatif | 10 | 10 | 0 | 0 |
 | 16. Bois et menuiserie | 239 | 239 | 0 | 0 |
-| 17. Matériaux | 67 | 57 | 10 | 0 |
+| 17. Matériaux | 67 | 67 | 0 | 0 |
 | 18. Outils | 73 | 73 | 0 | 0 |
 | 19. Armes | 33 | 31 | 2 | 0 |
 | 20. Armures | 42 | 42 | 0 | 0 |
 | 21. Nourriture | 37 | 37 | 0 | 0 |
 | 22. Transport | 23 | 23 | 0 | 0 |
-| 23. Objets de collection et créatif | 168 | 155 | 13 | 0 |
-| **Total** | **1815** | **1773** | **42** | **0** |
+| 23. Objets de collection et créatif | 168 | 165 | 3 | 0 |
+| **Total** | **1815** | **1796** | **19** | **0** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -353,11 +353,11 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:end_portal` | incassable ; lumière 15 ; s'ouvre quand les 12 cadres ont un œil | Porte de lune `ZENITH_PORTAL` | différent : dans la génération 2 (E7a), elle s'ouvre quand les douze daiza ont leur œil et ne se fabrique plus ; la génération 1 la fabrique encore à l'établi ; dureté 5 | — |
+| `minecraft:end_portal` | incassable ; lumière 15 ; s'ouvre quand les 12 cadres ont un œil | Porte de lune `ZENITH_PORTAL` | identique (génération 2) : elle s'ouvre quand les douze daiza ont leur œil (E7a) et sur l'autel après le Ryūjin, incassable une fois ouverte (G48) ; la génération 1, sans sanctuaire, la fabrique encore à l'établi pour ses anciens mondes (dureté 5) | — |
 | `minecraft:end_portal_frame` | cadre du sanctuaire (incassable), reçoit un œil | Daiza du sanctuaire `jingu::DAIZA` (E7a) : incassable, lumière 1, tourné vers qui le pose, reçoit l'Œil de Ryūjin | identique : 13/16 de haut, l'œil posé dessus (G8) | — |
 | `minecraft:end_gateway` | passage vers les îles extérieures, lumière 15 | Porte céleste `GATEWAY` blocks.rs:382 | identique : lumière 15 (fiche `porte_celeste`) | — |
 | `minecraft:dragon_egg` | trophée ; se téléporte quand on le frappe | Tama du Ryūjin `RYU_TAMA` (`shared/src/blocks.rs`, saut `server/src/mobs/ryujin.rs`) | identique (D13c) : posée sur le pilier à la première victoire, saute à la frappe et au clic (1 000 essais, ±15/±7), tombe, détruite par un poussoir, lumière 1 | — |
-| `minecraft:chorus_plant` `minecraft:chorus_flower` (×2) | plante qui pousse en arbre ; donne le fruit qui téléporte | Glycine céleste : tige `glycine::STEM` (l'ancien `WISTERIA`) et bouton `glycine::BUD` (D13p, `shared/src/glycine.rs`, `server/src/glycine.rs`) | différent : liens aux six voisines, tenue, effondrement, pousse du bouton, 0,4 à la hache, pêche une fois sur deux, flèche qui casse le bouton comme Minecraft ; mais un arbre au plus par chunk dans la génération | — |
+| `minecraft:chorus_plant` `minecraft:chorus_flower` (×2) | plante qui pousse en arbre ; donne le fruit qui téléporte | Glycine céleste : tige `glycine::STEM` (l'ancien `WISTERIA`) et bouton `glycine::BUD` (D13p, `shared/src/glycine.rs`, `server/src/glycine.rs`) | identique (génération 2) : liens aux six voisines, tenue, effondrement, pousse du bouton, 0,4 à la hache, pêche une fois sur deux, flèche qui casse le bouton comme Minecraft ; 0 à 3 arbres par chunk des hautes terres (E9a) ; la génération 1 n'en met qu'un au plus par chunk | — |
 | `minecraft:end_rod` | baguette : lumière 14, orientable | Shakujō céleste `shakujo::SHAKUJO` (D13l) | identique : lumière 14, orientable ; une fois sur cinq, une lueur flotte le long de la tige, trois secondes (G35) | — |
 
 ### 10. Signal (redstone)
@@ -527,8 +527,8 @@ vermillon reste propre à Epicube.
 | `minecraft:emerald` | monnaie des villageois | Koban `KOBAN` | identique : le maizōkin des montagnes le donne (E4) | — |
 | `minecraft:lapis_lazuli` | coût des enchantements, teinture bleue | Gunjō `items::GUNJO` (D5d) | identique : paie l'autel, teinture bleue, bloc, four, coffres, vendu par le prêtre (`trade.rs`), garniture maki-e | pigment « gunjō » |
 | `minecraft:quartz` | comparateur, observateur, capteur de jour ; bloc de quartz ; diorite et granite | Éclat de sekiei `yomi::SEKIEI` (E8a) | identique : comparateur, observateur, capteur de jour, bloc, senryoku-gan, mikage-ishi | éclat de sekiei |
-| `minecraft:glowstone_dust` | 4 → bloc ; potions | Cristal de braise `EMBER_CRYSTAL` | différent : tient aussi le rôle de la poudre de blaze (combustible de l'alambic, `potion::FUEL`) : fusion | — |
-| `minecraft:blaze_rod` | 120 s de combustible ; alambic ; œil de l'Ender | même cristal de braise (lâché par le wanyūdō, 0-1 tué par un joueur : `server/src/mobs/wanyudo.rs`, D12d) | différent : fusionné, n'est pas un combustible | — |
+| `minecraft:glowstone_dust` | 4 → bloc ; potions | Cristal de braise `EMBER_CRYSTAL` | identique : quatre font la pierre lumineuse ; la poudre de blaze est la poudre de braise depuis G47 | — |
+| `minecraft:blaze_rod` | 120 s de combustible ; alambic ; œil de l'Ender | même cristal de braise (lâché par le wanyūdō, 0-1 tué par un joueur : `server/src/mobs/wanyudo.rs`, D12d) | identique : le bâton de braise `HONOO_BO` (G47), lâché par le wanyūdō (0-1 tué par un joueur, plus le Butin : `server/src/mobs/wanyudo.rs`, D12d), 120 s de combustible, donne deux poudres de braise, fait l'alambic, le shakujō et l'ampoule d'akagane | bâton de braise |
 | `minecraft:amethyst_shard` | longue-vue, verre teinté, cloche ; garnitures | Éclat de suishō `SUISHO` (D14a) | identique : tōmegane, bloc de suishō, kage-shōji, mimi-goke accordé, garnitures maki-e (D16m) | éclat de cristal « suishō » |
 | `minecraft:netherite_scrap` | fragment (ancien débris cuit) | Éclat de tamahagane `TAMA_SHARD` | identique | — |
 | `minecraft:netherite_ingot` | 4 fragments + 4 lingots d'or | Lingot de tamahagane `TAMAHAGANE` | identique (sans forme depuis D8d) | — |
@@ -543,7 +543,7 @@ vermillon reste propre à Epicube.
 | `minecraft:paper` `minecraft:book` `minecraft:enchanted_book` (×3) | papier (canne), livre (trois papiers et un cuir), livre enchanté (porte un enchantement) | Papier washi `WASHI`, livre `BOOK`, makimono `MAKIMONO` (`items.rs`, C8) | identique : washi de satokibi, livre sans forme (D8e), makimono à l'enclume et chez le shoshi | papier washi, rouleau « makimono » |
 | `minecraft:knowledge_book` | livre de recettes (créatif) | Densho `kaseki::DENSHO` (G18) | identique | composant `recettes=…` ; l'ouvrir apprend ses recettes au recueil et le consume (pas en créatif) ; vide, il ne fait rien |
 | `minecraft:sugar` `minecraft:clay_ball` `minecraft:brick` `minecraft:nether_brick` `minecraft:resin_brick` `minecraft:honeycomb` `minecraft:ink_sac` `minecraft:glow_ink_sac` (×8) | sucre, argile, briques, rayon (cire), encres | Kuromitsu `KUROMITSU` (C9), boule d'argile `NENDO_BALL` (D5f), tuile kawara `KAWARA_HEN` (D7b), kuro-renga `KURO_HEN` (D12h), brique d'urushi `URUSHI_RENGA` (D6f), rayon `MITSURO` (C14c), poche d'encre sumi `INK_SAC` et encre de hotaru-ika `GLOW_INK` (D6e) | identique : le kuromitsu est le sucre (alambic, tarte, kagami-mochi), la boule d'argile (quatre par bloc), les briques au four, le rayon cire l'akagane et les panneaux, les encres teignent, font luire et éteignent le texte (l'ika et la hotaru-ika les laissent, D9a) | sucre noir « kuromitsu », tuile crue, cire « rō », encre de seiche « sumi » |
-| `minecraft:ghast_tear` `minecraft:magma_cream` `minecraft:blaze_powder` `minecraft:fermented_spider_eye` `minecraft:spider_eye` `minecraft:phantom_membrane` `minecraft:rabbit_foot` `minecraft:glistering_melon_slice` (×8) | ingrédients de potions (œil d'araignée : 2 / 3,2, poison) | Larme d'ōkubi `YUREI_TEAR`, crème de braise `EMBER_CREAM`, cristal de braise (poudre de blaze), œil de tsuchigumo `SPIDER_EYE` et œil fermenté `FERMENTED_EYE`, voile de makura-gaeshi `YUREI_VEIL`, patte d'usagi `USAGI_FOOT`, kabocha dorée `GOLDEN_KABOCHA` (C9) | différent : les huit rôles à l'alambic comme Minecraft ; mais la poudre de blaze est le cristal de braise, et l'œil de tsuchigumo se mange (2 / 3,2, poison, G7) | larme d'ōkubi (`YUREI_TEAR`, que laisse l'ōkubi depuis D12b), crème de braise (`EMBER_CREAM`, que laisse le yōgan-nuppeppō depuis D12c), œil de tsuchigumo, voile de « kasa-obake », patte d'usagi `USAGI_FOOT` (que laisse l'usagi depuis D9d) |
+| `minecraft:ghast_tear` `minecraft:magma_cream` `minecraft:blaze_powder` `minecraft:fermented_spider_eye` `minecraft:spider_eye` `minecraft:phantom_membrane` `minecraft:rabbit_foot` `minecraft:glistering_melon_slice` (×8) | ingrédients de potions (œil d'araignée : 2 / 3,2, poison) | Larme d'ōkubi `YUREI_TEAR`, crème de braise `EMBER_CREAM`, cristal de braise (poudre de blaze), œil de tsuchigumo `SPIDER_EYE` et œil fermenté `FERMENTED_EYE`, voile de makura-gaeshi `YUREI_VEIL`, patte d'usagi `USAGI_FOOT`, kabocha dorée `GOLDEN_KABOCHA` (C9) | identique : les huit rôles à l'alambic comme Minecraft ; la poudre de blaze est la poudre de braise `HONOO_KONA` (G47), combustible de l'alambic et force, qui fait l'Œil de Ryūjin, la crème de braise et le hidama ; l'œil de tsuchigumo se mange (2 / 3,2, poison, G7) comme l'œil d'araignée | larme d'ōkubi (`YUREI_TEAR`, que laisse l'ōkubi depuis D12b), crème de braise (`EMBER_CREAM`, que laisse le yōgan-nuppeppō depuis D12c), œil de tsuchigumo, voile de « kasa-obake », patte d'usagi `USAGI_FOOT` (que laisse l'usagi depuis D9d) |
 | `minecraft:rabbit_hide` | peau ; quatre font un cuir ; cadeau du chat | Peau d'usagi `USAGI_HIDE` (D9d) | identique | — |
 | `minecraft:turtle_scute` `minecraft:armadillo_scute` `minecraft:nautilus_shell` `minecraft:heart_of_the_sea` `minecraft:prismarine_shard` `minecraft:prismarine_crystals` `minecraft:shulker_shell` `minecraft:echo_shard` `minecraft:breeze_rod` `minecraft:nether_star` `minecraft:dragon_breath` `minecraft:popped_chorus_fruit` (×12) | écailles, coquilles, cœur de la mer, éclats et cristaux de prismarine, éclat d'écho, bâton de brise, étoile du Nether, souffle de dragon, fruit éclaté | Écaille d'umigame `UMIGAME_UROKO` (D9f), de senzankō `SENZANKO_UROKO` (D9m), coquille d'ōmugai `OMUGAI_KARA` (D9t), umi-no-kokoro `UMI_KOKORO` (D15d), éclat et perle de Ryūgū `RYUGU_KAKERA` `RYUGU_TAMA` (D10s), coquille de sazae `SAZAE_GARA` (D13d), éclat de hibiki `HIBIKI` (D14a), manche de kama `KAMA_E` (D10p), étoile d'Orochi `OROCHI_HOSHI` (D13g), souffle de Ryūjin `RYUJIN_BREATH` (C9), pêche grillée `YAKI_MOMO` (D13l) | identique : mêmes sources (créatures, trésors, cités de Kurayami) et mêmes usages (carapace, armure d'okami, kanju, coffres de jūbako, boussole des âmes, kazedama, phare, fioles persistantes, jade lilas) | — |
 
@@ -668,7 +668,7 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items::me
 | `minecraft:music_disc_*` `minecraft:disc_fragment_5` (×23) | disques (signal du tourne-disque selon le disque), éclat du disque 5 | Rekōdo `chikuonki::id(k)` et éclat `chikuonki::KAKERA` (D16g) | identique : les 22 aux forces et durées de Minecraft, nos titres et des airs composés par le programme ; butins de créatures, « Go » de neuf éclats, coffres des structures et des ruines | disques de shamisen, de biwa, de koto |
 | `minecraft:*_pottery_sherd` (×23) | tessons de poterie (archéologie) | Tessons `hakkutsu::tesson` (D16i) | identique : vingt-trois, aux motifs à nous ; fouille et salles d'épreuves ; ils ornent la jarre haniwa (D16j) | tessons de haniwa |
 | `minecraft:*_smithing_template` (×19) | gabarits : amélioration en netherite et 18 garnitures d'armure | Gabarit du tamahagane `TAMA_GABARIT` (D8d) et 18 gabarits maki-e (`makie`, D16m) | identique : gabarit du tamahagane (consommé, recopié avec 7 diamants), forteresses et bastions ; les 18 maki-e recopiés chacun sur son bloc, tous trouvables (coffres, fouilles, ō-shachihoko, dōjō des épreuves) | patrons de laque « maki-e » (ornements d'armure) |
-| `minecraft:*_banner_pattern` (×10) | motifs de bannière | Katagami `items::KATAGAMI` (D5h, objets 493 à 502) | différent : les dix pochoirs, que le métier n'use pas ; six recettes (yamagata, ishigaki, chrysanthème, lanterne hantée, crâne, mitsudomoe), le globe chez l'ezushi (8 koban), le sanglier dans les coffres d'Onigashima, l'uzumaki et le kaze dans les coffres scellés (G8) ; pas de rareté | pochoirs « katagami » |
+| `minecraft:*_banner_pattern` (×10) | motifs de bannière | Katagami `items::KATAGAMI` (D5h, objets 493 à 502) | identique : les dix pochoirs, que le métier n'use pas ; six recettes (yamagata, ishigaki, chrysanthème, lanterne hantée, crâne, mitsudomoe), le globe chez l'ezushi (8 koban), le sanglier dans les coffres d'Onigashima, l'uzumaki et le kaze dans les coffres scellés (G8) ; leur rareté colore leur nom comme dans Minecraft (G46) | pochoirs « katagami » |
 | `minecraft:painting` `minecraft:item_frame` `minecraft:glow_item_frame` (×3) | tableaux, cadres (lumineux) | Kakejiku `kakejiku::KAKEJIKU` (D16e), tokonoma `tokonoma::TOKONOMA`, hotaru-tokonoma `tokonoma::HOTARU` (D16d) | différent : des blocs et non des entités ; 51 peintures originales aux tailles de Minecraft ; cadres dans les six sens, un objet, huit tours, signal de 1 à 8, objet luisant | rouleau suspendu « kakejiku », présentoir « tokonoma » |
 | `minecraft:trial_key` `minecraft:ominous_trial_key` (×2) | clés des salles d'épreuves | Clé du dōjō `shiren::KAGI` et clé maudite `shiren::KAGI_MAGA` (E7d) : consommées par le coffre scellé (ordinaire ou maudit) | identique | clés de dōjō |
 
