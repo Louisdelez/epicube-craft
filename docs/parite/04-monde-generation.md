@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **191 identiques** (82 %), **41 différents** (18 %), **0 absent** (après G59).
+**232 éléments Minecraft** comparés : **192 identiques** (83 %), **40 différents** (17 %), **0 absent** (après G60).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -36,7 +36,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 |---|---|---|---|---|
 | 1. Hauteur, graine, types de monde, bordure | 20 | 19 | 1 | 0 |
 | 2. Générateur de terrain | 21 | 15 | 6 | 0 |
-| 3. Mécanique des biomes | 7 | 3 | 4 | 0 |
+| 3. Mécanique des biomes | 7 | 4 | 3 | 0 |
 | 4. Biomes de la surface | 52 | 49 | 3 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 8 | 5 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **191** | **41** | **0** |
+| **Total** | **232** | **192** | **40** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -141,7 +141,7 @@ des gabarits.
 | Température du biome, refroidie avec l'altitude (−0,05/40 par bloc au-dessus de la mer + 17) | neige en altitude, gel | génération 2 (E2a) : température de base par pays, refroidie de 0,00125 par bloc au-dessus de 144 (la cote 80) — `Pays::temperature_at` | `identique` (génération 3, G14) : la limite varie avec le bruit `frost` (± 8 blocs) — `gen::temperature_at` | — (vient avec la météo, cat. 9) |
 | Précipitation par biome (`has_precipitation`, neige si T < 0,15) | désert sec, montagnes enneigées | génération 2 (E2a) : pluie par pays (`Pays::rains`), neige sous 0,15 — `gen::precip_at` ; glace et neige du dessus à la génération | `identique` | — (cat. 9) |
 | Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | génération 2 (E2f) : les animaux de chaque pays comme ceux de son biome (`pays_creatures`), poissons par mer (`fish_of`), rien dans le gouffre de Kurayami, iō-mochi des grottes d'iō (`cave_monsters`) ; à Yomi, les listes et les coûts du Nether par contrée (`yomi_monsters`, `soul_room`, D12a) — `server/src/naissance.rs` | `différent` : en génération 3, le funayurei prend la place de l'oni dans les mers et le yuki-bushi ne court que les champs de neige et la forêt de juhyō (G15) ; les autres listes se lisent encore par famille de pays | ex. kamoshika des pentes, grues des marais, singes des onsen |
-| Ambiance par biome (ciel, brouillard, sons, musique, particules) | atmosphère | musique par contrée de la surface et de Yomi, sous l'eau des mers et rivières (F3, `audio::music_region`) ; couleur de l'eau par pays (E2b) | `différent` : ni ciel, ni brouillard, ni particules d'ambiance par contrée | chants de cigales en été, brume des cèdres, lucioles des rizières |
+| Ambiance par biome (ciel, brouillard, sons, musique, particules) | atmosphère | musique par contrée de la surface et de Yomi, sous l'eau des mers et rivières (F3, `audio::music_region`) ; couleur de l'eau par pays (E2b) | `identique` (G60) : le ciel de jour de chaque contrée suit sa température comme Minecraft (`Pays::sky_color`, plaine 0x78A7FF), lissé sur les contrées voisines, sous le brouillard de jour 0xC0D8FF ; le brouillard sous l'eau est celui de la contrée (`Pays::water_fog` : mers chaudes et tièdes, marais, mangrove, cerisiers, jardin pâle) ; chaque contrée de Yomi a le brouillard de son biome du Nether ; les particules d'ambiance de Yomi (spores, cendres) tombent à leurs taux (`client/src/tsubu.rs`) | chants de cigales en été, brume des cèdres, lucioles des rizières |
 
 ## 4. Biomes de la surface
 

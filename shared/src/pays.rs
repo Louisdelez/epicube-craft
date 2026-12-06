@@ -227,6 +227,29 @@ impl Pays {
         }
     }
 
+    /// G60 : la couleur du ciel de jour (OverworldBiomes.calculateSkyColor) : teinte 0,622 moins un vingtieme du
+    /// tiers de la temperature, saturation 0,5 plus un dixieme, pleine valeur ; plus mauve dans le froid, plus
+    /// turquoise dans le chaud.
+    pub fn sky_color(self) -> [f32; 3] {
+        let f = (self.temperature() / 3.0).clamp(-1.0, 1.0);
+        hsv(0.622_222_24 - f * 0.05, 0.5 + f * 0.1, 1.0)
+    }
+
+    /// G60 : la couleur du brouillard sous l'eau (water_fog_color des biomes de Minecraft) : bleu nuit presque partout,
+    /// plus vert dans les mers chaudes et tiedes, brun au marais, vert d'eau a la mangrove, azur au cerisier, gris
+    /// bleute au jardin pale.
+    pub fn water_fog(self) -> u32 {
+        match self {
+            WarmOcean => 0x041F33,
+            LukewarmOcean | DeepLukewarmOcean => 0x041633,
+            Swamp => 0x232317,
+            MangroveSwamp => 0x4D7A60,
+            CherryGrove => 0x5DB7EF,
+            PaleGarden => 0x556980,
+            _ => 0x050533,
+        }
+    }
+
     /// La temperature de base.
     pub fn temperature(self) -> f32 {
         match self {
@@ -618,9 +641,36 @@ pub fn pick(c: f32, e: f32, w: f32, t: f32, h: f32) -> Pays {
     }
 }
 
+/// La couleur du brouillard de jour a la surface (fog_color des biomes de Minecraft, 0xC0D8FF).
+pub const FOG: [f32; 3] = [192.0 / 255.0, 216.0 / 255.0, 1.0];
+
+/// Une couleur teinte-saturation-valeur en rouge-vert-bleu (Mth.hsvToRgb).
+pub fn hsv(h: f32, s: f32, v: f32) -> [f32; 3] {
+    let i = ((h * 6.0) as i32).rem_euclid(6);
+    let f = h * 6.0 - (h * 6.0).floor();
+    let (p, q, t) = (v * (1.0 - s), v * (1.0 - f * s), v * (1.0 - (1.0 - f) * s));
+    match i {
+        0 => [v, t, p],
+        1 => [q, v, p],
+        2 => [p, v, t],
+        3 => [p, q, v],
+        4 => [t, p, v],
+        _ => [v, p, q],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G60 : les ciels de Minecraft : la plaine 0x78A7FF, le desert 0x6EB1FF, les champs de neige 0x7FA1FF.
+    #[test]
+    fn sky_follows_temperature() {
+        let rgb = |c: [f32; 3]| c.map(|x| (x * 255.0) as u32);
+        assert_eq!(rgb(Plains.sky_color()), [0x78, 0xA7, 0xFF]);
+        assert_eq!(rgb(Desert.sky_color()), [0x6E, 0xB1, 0xFF]);
+        assert_eq!(rgb(SnowyPlains.sky_color()), [0x7F, 0xA1, 0xFF]);
+    }
 
     /// E2a : le constructeur des pays, case par case.
     #[test]

@@ -1968,6 +1968,8 @@ pub struct App {
     /// Haut de chaque colonne autour du joueur (la pluie s'arrete aux toits), et ce qui y tombe (0 rien,
     /// 1 pluie, 2 neige), recalcules de temps en temps.
     sky_cols: HashMap<(i32, i32), (f32, u8)>,
+    /// G60 : le ciel de jour de la contree, et la case de quatre blocs ou on l'a lu.
+    sky_day: ((i32, i32), [f32; 3]),
     sky_cols_t: f32,
     /// Le joueur brule.
     burning: bool,
@@ -2299,6 +2301,7 @@ impl App {
             thunder: 0.0,
             flash: 0.0,
             sky_cols: HashMap::new(),
+            sky_day: ((i32::MIN, 0), [0.0; 3]),
             sky_cols_t: 0.0,
             burning: false,
             frozen: 0,
@@ -7077,8 +7080,29 @@ impl App {
         let sn = ang.sin();
         let day = (sn * 3.0 + 0.5).clamp(0.0, 1.0);
         let dusk = 1.0 - (sn.abs() * 4.0).min(1.0);
-        let mut zenith = mix3([0.01, 0.015, 0.05], [0.26, 0.50, 0.92], day);
-        let mut horizon = mix3([0.03, 0.05, 0.11], [0.66, 0.82, 0.97], day);
+        // G60 : a la surface, le ciel de jour de la contree (sa temperature, comme Minecraft), lisse sur les contrees
+        // voisines, et le brouillard de jour de Minecraft.
+        let cell = (eye.x.floor() as i32 >> 2, eye.z.floor() as i32 >> 2);
+        let (sky_day, fog_day) = if self.dim == 0 && self.sky_day.0 == cell {
+            (self.sky_day.1, shared::pays::FOG)
+        } else if self.dim == 0 {
+            let mut acc = [0.0f32; 3];
+            for i in -1..=1 {
+                for j in -1..=1 {
+                    let p = shared::gen::pays_at(self.world_seed, eye.x.floor() as i32 + i * 4, eye.z.floor() as i32 + j * 4);
+                    let c = p.sky_color();
+                    for k in 0..3 {
+                        acc[k] += c[k] / 9.0;
+                    }
+                }
+            }
+            self.sky_day = (cell, acc);
+            (acc, shared::pays::FOG)
+        } else {
+            ([0.26, 0.50, 0.92], [0.66, 0.82, 0.97])
+        };
+        let mut zenith = mix3([0.01, 0.015, 0.05], sky_day, day);
+        let mut horizon = mix3([0.03, 0.05, 0.11], fog_day, day);
         horizon = mix3(horizon, [0.98, 0.56, 0.28], dusk * 0.6);
         zenith = mix3(zenith, [0.5, 0.36, 0.5], dusk * 0.25);
         let mut sun_tint = mix3([0.62, 0.72, 1.0], [1.0, 0.98, 0.93], day);
@@ -7087,9 +7111,18 @@ impl App {
         let mut ambient: f32 = 0.04;
         match self.dim {
             // Abime : ni ciel ni jour, une lueur rouge permanente.
+            // G60 : le brouillard de chaque contree de Yomi (le fog_color des biomes du Nether).
             1 => {
-                zenith = [0.14, 0.03, 0.02];
-                horizon = [0.24, 0.06, 0.03];
+                use shared::gen::Yomi;
+                let fog: u32 = match shared::gen::yomi_biome(self.world_seed, eye.x.floor() as i32, eye.z.floor() as i32) {
+                    Yomi::Wastes => 0x330808,
+                    Yomi::Crimson => 0x330303,
+                    Yomi::Warped => 0x1A051A,
+                    Yomi::Souls => 0x1B4745,
+                    Yomi::Basalt => 0x685F70,
+                };
+                horizon = [(fog >> 16) as f32 / 255.0, ((fog >> 8) & 255) as f32 / 255.0, (fog & 255) as f32 / 255.0];
+                zenith = horizon;
                 daylight = 0.0;
                 ambient = 0.16;
             }
@@ -7153,9 +7186,15 @@ impl App {
         self.underwater = self.world.water_at(eye);
         self.sound_frame(dt, eye, right);
         if self.underwater {
-            horizon = [0.06, 0.2, 0.5];
+            // G60 : le brouillard sous l'eau de la contree (water_fog_color), assombri la nuit comme le ciel.
+            horizon = if self.dim == 0 {
+                let c = shared::gen::pays_at(self.world_seed, eye.x.floor() as i32, eye.z.floor() as i32).water_fog();
+                [(c >> 16) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0].map(|v| v * (0.25 + 0.75 * day))
+            } else {
+                [0.06, 0.2, 0.5]
+            };
             zenith = horizon;
-            fog = [0.06, 0.2, 0.5, 1.0];
+            fog = [horizon[0], horizon[1], horizon[2], 1.0];
             fog_end = 24.0;
             // Le pouvoir des marees : on voit clair et loin sous l'eau (LightTexture, la vision sous l'eau).
             if self.fx(shared::effects::CONDUIT_POWER).is_some() {
