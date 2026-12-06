@@ -25,8 +25,8 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 214 (99 %) | 2 (1 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 144 (61 %) | 45 (19 %) | 47 (20 %) |
-| **Total** | **452** | **358 (79 %)** | **47 (10 %)** | **47 (10 %)** |
+| B — Interface et contrôle | 236 | 146 (62 %) | 43 (18 %) | 47 (20 %) |
+| **Total** | **452** | **360 (80 %)** | **45 (10 %)** | **47 (10 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445.)
 
@@ -54,7 +54,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
    règle et option des infos réduites.
 7. **Accessibilité restante** : narrateur, contraste élevé, flou des menus, lueur d'enchantement, durée des
    notifications, tourner avec le wagonnet, **langues** (français seulement).
-8. **Établi et inventaires** : livre de recettes qui remplit la grille, créatif à onglets et recherche,
+8. **Établi et inventaires** : ~~livre de recettes qui remplit la grille, créatif à onglets et recherche~~ (G13),
    renommage à l'enclume, clic hors de la fenêtre pour jeter.
 9. **Chat** : options (visibilité, couleurs, échelle, largeur, hauteur, délai), liens cliquables, brouillon
    gardé, masquage des noms.
@@ -442,7 +442,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Chat (10 s affiché, 100 lignes) | discussion | `client/src/chatbox.rs:13-15` | `identique` | — |
 | Liste des joueurs (Tab) | qui est là | voir plus haut (F1) | `identique` | — |
 | Tableau des scores latéral | mini-jeux | `/tableau` : objectifs, scores, affichage sur le côté (C11, `draw_end`) | `identique` | Bannière nobori |
-| Notifications (toasts) | progrès, recettes | rouleau qui glisse en haut à droite, 5 s chacun, l'un après l'autre, son de koto (rin pour une épreuve) (F5b) | `différent` : pas de notification des recettes débloquées ni des conseils (tutoriel) | les recettes débloquées n'en ont pas encore |
+| Notifications (toasts) | progrès, recettes | rouleau qui glisse en haut à droite, 5 s chacun, l'un après l'autre, son de koto (rin pour une épreuve) (F5b) ; bannière « Nouvelles recettes » sous celle des exploits, qui montre tour à tour les objets appris et s'allonge des suivants (G13) | `différent` : pas des conseils (tutoriel) | — |
 | Voile du sommeil | dormir | fondu au noir couché dans le futon (C10) | `identique` | — |
 | Voile de portail | téléportation | — | `absent` | Voile de torii qui ondule |
 | Nausée (distorsion) | effet | image tordue et tournante à 7° par tick, montée en 7,5 s (C16) | `identique` | — |
@@ -466,8 +466,8 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 |---|---|---|---|---|
 | Inventaire (sac 27 + barre 9 + armure + personnage) | gérer | `hud.rs:220-269` (poupée), `shared/src/proto.rs:118` | `identique` | — |
 | Grille d'artisanat 2×2 de l'inventaire | fabriquer vite | grille 2 × 2 à côté de la poupée, et la liste des recettes 2 × 2 (`hud.rs`, `layout`) | `identique` | — |
-| Établi 3×3 + livre de recettes | fabriquer | grille 3 × 3 et liste des recettes cliquables (`recipe_list`) | `différent` : un clic fabrique directement au lieu de remplir la grille ; pas d'onglets ni de filtre « fabricable » | — |
-| Inventaire créatif (onglets, recherche) | créatif | palette défilante de tous les objets (`App::palette`) | `différent` : pas d'onglets ni de recherche | — |
+| Établi 3×3 + livre de recettes | fabriquer | grille 3 × 3 et recueil de recettes (G13) : recettes apprises seulement, cinq onglets, filtre « fabricables », molette ; un clic remplit la grille (Maj : autant que possible), recette fantôme en filigrane s'il manque de quoi | `identique` | Recueil de recettes |
+| Inventaire créatif (onglets, recherche) | créatif | dix onglets à icône au-dessus de la palette, dont la recherche (le clavier y écrit, sans accents, par mots) (G13, `shared/src/creatif.rs`) | `identique` | — |
 | Four | cuire | fourneau kamado `proto.rs:120` | `identique` | — |
 | Fumoir (2 × plus rapide) | cuire les aliments | gril shichirin `shared/src/blocks.rs:101` | `identique` | — |
 | Haut fourneau | fondre les minerais | tatara (D8b) | `identique` | « Tatara » (four à tamahagane) |

@@ -111,7 +111,7 @@ pub const DEFS: [Def; COUNT] = [
     b("reapparition_immediate", "immediate_respawn", false, "On reapparait sans attendre"),
     b("garder_inventaire", "keep_inventory", false, "On garde ses objets et son experience a la mort"),
     b("sources_de_lave", "lava_source_conversion", false, "Deux sources de lave en font une troisieme"),
-    b("artisanat_limite", "limited_crafting", false, "On ne fabrique que les recettes connues"),
+    b("fabrication_limitee", "limited_crafting", false, "On ne fabrique que les recettes connues"),
     b("barre_de_reperage", "locator_bar", true, "La barre de reperage montre les autres joueurs"),
     b("journal_des_commandes", "log_admin_commands", true, "Les commandes des administrateurs sont notees"),
     n("blocs_par_commande", "max_block_modifications", 32768, 1, 1_000_000, "Blocs qu'une commande (/remplir, /cloner) change au plus"),

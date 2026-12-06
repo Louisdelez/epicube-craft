@@ -16,6 +16,8 @@ const SLOT: [f32; 4] = [0.086, 0.114, 0.227, 1.0];
 const SLOT_HOT: [f32; 4] = [0.24, 0.31, 0.53, 1.0];
 /// Colonnes de la liste des recettes.
 const RCOLS: usize = 7;
+/// L'icone du filtre « fabricables » du recueil : l'etabli.
+const CRAFT_ICON: u16 = shared::blocks::CRAFT as u16;
 
 pub struct Layout {
     /// Inventaire creatif : (objet, x, y) des cases affichees.
@@ -30,6 +32,14 @@ pub struct Layout {
     pub top: (f32, f32),
     /// Offres d'un villageois : (indice, x, y), chacune large de quatre cases.
     pub trades: Vec<(usize, f32, f32)>,
+    /// G13 : les onglets du recueil ou du creatif : (onglet, x, y).
+    pub tabs: Vec<(u8, f32, f32)>,
+    /// G13 : le bouton « fabricables seulement » du recueil.
+    pub toggle: Option<(f32, f32)>,
+    /// G13 : le champ de recherche du creatif : x, y, largeur, hauteur.
+    pub search: Option<[f32; 4]>,
+    /// G13 : les cuissons du recueil d'un four : (objet a cuire, x, y).
+    pub smelts: Vec<(u16, f32, f32)>,
 }
 
 fn inside(m: (f32, f32), x: f32, y: f32, size: f32) -> bool {
@@ -43,26 +53,64 @@ fn slot(ui: &mut Ui, x: f32, y: f32, size: f32, s: f32, hot: bool) {
 
 impl App {
     /// Recettes proposees dans la fenetre ouverte.
+    /// G13 : le recueil n'en montre que les recettes apprises, de l'onglet choisi, et seulement celles que l'on
+    /// peut faire si le filtre est mis (l'inventaire et la grille comptent).
     fn recipe_list(&self) -> Vec<(usize, &'static Recipe)> {
+        let pool = self.craft_pool();
         let all: Vec<(usize, &'static Recipe)> = craft::recipes()
             .iter()
             .enumerate()
-            .filter(|(_, r)| r.out != items::TIPPED_ARROW)
+            .filter(|(i, r)| shared::recueil::shown(r) && self.recipes_known.contains(&(*i as u16)))
             .filter(|(_, r)| match self.window {
                 WindowKind::Table => true,
                 WindowKind::Inventory => r.w <= 2 && r.h <= 2,
                 _ => false,
             })
+            .filter(|(_, r)| self.book_tab == shared::recueil::ALL || shared::recueil::tab(r.out) == self.book_tab)
+            .filter(|(_, r)| !self.book_craftable || craft::can_craft(r, &pool))
             .collect();
         // Une seule variante par groupe : la premiere que l'inventaire permet, sinon la premiere.
         let mut shown = std::collections::HashMap::new();
         for (i, r) in &all {
             if r.group != 0 {
-                let ok = craft::can_craft(r, &self.inv);
+                let ok = craft::can_craft(r, &pool);
                 shown.entry(r.group).and_modify(|e: &mut (usize, bool)| if ok && !e.1 { *e = (*i, true) }).or_insert((*i, ok));
             }
         }
         all.into_iter().filter(|(i, r)| r.group == 0 || shown.get(&r.group).is_some_and(|e| e.0 == *i)).collect()
+    }
+
+    /// G13 : les cuissons du recueil du four ouvert : celles que l'on sait, de l'onglet choisi, et seulement celles
+    /// dont on porte l'objet si le filtre est mis.
+    fn smelt_list(&self) -> Vec<u16> {
+        self.smelt_list
+            .iter()
+            .copied()
+            .filter(|i| self.smelts_known.contains(i))
+            .filter(|i| self.book_tab == 0 || shared::recueil::oven_tab(*i) == self.book_tab)
+            .filter(|i| !self.book_craftable || items::find_slot(&self.inv, *i).is_some())
+            .collect()
+    }
+
+    /// Ce que l'on a pour fabriquer : l'inventaire et ce que porte deja la grille.
+    pub(crate) fn craft_pool(&self) -> Vec<Slot> {
+        self.inv.iter().chain(self.craft.iter()).copied().collect()
+    }
+
+    /// G13 : les objets de l'onglet choisi du creatif (ou ceux que trouve la recherche), gardes d'une image a
+    /// l'autre tant que rien ne change.
+    pub(crate) fn creative_items(&self) -> Vec<u16> {
+        let all = App::palette();
+        let mut cache = self.creative_cache.borrow_mut();
+        if cache.0 != self.creative_tab || cache.1 != self.creative_search || cache.2 != all.len() {
+            let list: Vec<u16> = if self.creative_tab == shared::creatif::SEARCH {
+                all.iter().copied().filter(|id| self.creative_search.trim().is_empty() || shared::creatif::found(*id, &self.creative_search)).collect()
+            } else {
+                all.iter().copied().filter(|id| shared::creatif::tab_of(*id) == self.creative_tab).collect()
+            };
+            *cache = (self.creative_tab, self.creative_search.clone(), all.len(), list);
+        }
+        cache.3.clone()
     }
 
     pub fn layout(&self, w: f32, h: f32, s: f32) -> Layout {
@@ -80,7 +128,7 @@ impl App {
             _ => 3.0,
         };
         let (pw, ph) = (9.0 * cell + 16.0 * s, (4.0 + rows) * cell + 38.0 * s);
-        let rw = if recipes.is_empty() && !creative { 0.0 } else { RCOLS as f32 * cell + 12.0 * s + 4.0 * s };
+        let rw = if !creative && !matches!(self.window, WindowKind::Table | WindowKind::Inventory | WindowKind::Furnace) { 0.0 } else { RCOLS as f32 * cell + 12.0 * s + 4.0 * s };
         let (px, py) = (((w - pw - rw) / 2.0).floor(), ((h - ph) / 2.0).floor());
         let x0 = px + 8.0 * s;
         let yt = py + 18.0 * s;
@@ -225,26 +273,65 @@ impl App {
             slots.push((SlotRef::Inv(i), x0 + i as f32 * cell, yi + 3.0 * cell + 4.0 * s));
         }
         let rx = px + pw + 4.0 * s;
+        // G13 : le recueil a l'etabli et dans l'inventaire, meme vide (ses onglets et son filtre restent la).
+        let book = !creative && matches!(self.window, WindowKind::Table | WindowKind::Inventory | WindowKind::Furnace);
+        let oven = self.window == WindowKind::Furnace;
+        let mut tabs = Vec::new();
+        let mut toggle = None;
+        let mut search = None;
+        let mut top = py + 18.0 * s;
+        if book {
+            let n = if oven { shared::recueil::OVEN_TABS.len() } else { shared::recueil::TABS.len() };
+            for t in 0..n as u8 {
+                tabs.push((t, rx + 6.0 * s + t as f32 * cell, top));
+            }
+            toggle = Some((rx + 6.0 * s + (RCOLS - 1) as f32 * cell, top));
+            top += cell + 4.0 * s;
+        }
+        if creative {
+            for t in 0..shared::creatif::TABS.len() as u8 {
+                let k = t as usize;
+                tabs.push((t, rx + 6.0 * s + (k % RCOLS) as f32 * cell, top + (k / RCOLS) as f32 * cell));
+            }
+            top += shared::creatif::TABS.len().div_ceil(RCOLS) as f32 * cell + 3.0 * s;
+            if self.creative_tab == shared::creatif::SEARCH {
+                search = Some([rx + 6.0 * s, top, RCOLS as f32 * cell, 12.0 * s]);
+                top += 15.0 * s;
+            }
+        }
+        let rows = ((py + ph - 6.0 * s - top) / cell).floor().max(1.0) as usize;
         let recipes = recipes
             .iter()
+            .skip(self.book_row * RCOLS)
+            .take(rows * RCOLS)
             .enumerate()
             .map(|(k, (idx, _))| {
-                (*idx, rx + 6.0 * s + (k % RCOLS) as f32 * cell, py + 18.0 * s + (k / RCOLS) as f32 * cell)
+                (*idx, rx + 6.0 * s + (k % RCOLS) as f32 * cell, top + (k / RCOLS) as f32 * cell)
             })
             .collect();
         let palette = if creative {
-            let rows = ((ph - 30.0 * s) / cell).floor().max(1.0) as usize;
-            App::palette()
+            self.creative_items()
                 .into_iter()
                 .skip(self.palette_row * RCOLS)
                 .take(rows * RCOLS)
                 .enumerate()
-                .map(|(k, id)| (id, rx + 6.0 * s + (k % RCOLS) as f32 * cell, py + 18.0 * s + (k / RCOLS) as f32 * cell))
+                .map(|(k, id)| (id, rx + 6.0 * s + (k % RCOLS) as f32 * cell, top + (k / RCOLS) as f32 * cell))
                 .collect()
         } else {
             Vec::new()
         };
-        Layout { palette, cell, panel: [px, py, pw, ph], slots, rpanel: [rx, py, rw - 4.0 * s, ph], recipes, top: (x0, yt), trades }
+        let smelts = if oven {
+            self.smelt_list()
+                .into_iter()
+                .skip(self.book_row * RCOLS)
+                .take(rows * RCOLS)
+                .enumerate()
+                .map(|(k, id)| (id, rx + 6.0 * s + (k % RCOLS) as f32 * cell, top + (k / RCOLS) as f32 * cell))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Layout { palette, cell, panel: [px, py, pw, ph], slots, rpanel: [rx, py, rw - 4.0 * s, ph], recipes, top: (x0, yt), trades, tabs, toggle, search, smelts }
     }
 
     pub(crate) fn slot_stack(&self, r: SlotRef) -> Slot {
@@ -419,13 +506,30 @@ impl App {
             }
             crate::audio::play("case", 0.5);
             self.net.send(ClientMsg::Click { slot, right, shift: inp.shift() });
+        } else if let Some((t, _, _)) = l.tabs.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
+            crate::audio::play("case", 0.5);
+            if self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE {
+                (self.creative_tab, self.palette_row) = (*t, 0);
+            } else {
+                (self.book_tab, self.book_row) = (*t, 0);
+            }
+        } else if l.toggle.is_some_and(|(x, y)| inside(inp.mouse, x, y, l.cell)) {
+            crate::audio::play("case", 0.5);
+            (self.book_craftable, self.book_row) = (!self.book_craftable, 0);
         } else if let Some((id, _, _)) = l.palette.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
             // Curseur vide : on prend une pile de l'objet. Curseur plein : on le jette.
             crate::audio::play("case", 0.5);
             self.net.send(ClientMsg::Pick { id: if self.cursor.is_some() { 0 } else { *id } });
+        } else if let Some((id, _, _)) = l.smelts.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
+            crate::audio::play("case", 0.5);
+            self.net.send(ClientMsg::FillFurnace { input: *id, all: inp.shift() });
         } else if let Some((idx, _, _)) = l.recipes.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
-            crate::audio::play("fabrique", 0.5);
-            self.net.send(ClientMsg::Craft { recipe: *idx as u16 });
+            // G13 : la grille se remplit (Maj : autant que possible) ; s'il manque de quoi, la recette se dessine en
+            // filigrane dans la grille vide.
+            crate::audio::play("case", 0.5);
+            let ok = craft::recipes().get(*idx).is_some_and(|r| craft::can_craft(r, &self.craft_pool()));
+            self.ghost = (!ok).then_some(*idx);
+            self.net.send(ClientMsg::FillGrid { recipe: *idx as u16, all: inp.shift() });
         } else if let Some((idx, _, _)) = l.trades.iter().find(|(_, x, y)| inp.mouse.0 >= *x && inp.mouse.0 < x + 4.0 * l.cell && inp.mouse.1 >= *y && inp.mouse.1 < y + l.cell) {
             crate::audio::play("pieces", 0.7);
             self.net.send(ClientMsg::Trade { index: *idx as u8 });
@@ -1061,10 +1165,29 @@ impl App {
             _ => {}
         }
 
-        if !l.palette.is_empty() {
+        let creative_open = self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE;
+        if creative_open {
             let [rx, ry, rw, rh] = l.rpanel;
             ui.bevel(rx, ry, rw, rh, s, PANEL, PANEL_LIGHT, PANEL_DARK);
-            ui.text(rx + 6.0 * s, ry + 6.0 * s, s, "Tous les objets", [1.0, 0.9, 0.6, 1.0]);
+            ui.text(rx + 6.0 * s, ry + 6.0 * s, s, shared::creatif::TABS[self.creative_tab as usize % shared::creatif::TABS.len()], [1.0, 0.9, 0.6, 1.0]);
+            for (t, x, y) in &l.tabs {
+                let hover = inside(inp.mouse, *x, *y, cell);
+                let on = *t == self.creative_tab;
+                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, if on { [0.55, 0.42, 0.2, 1.0] } else if hover { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
+                ui.icon(x + 2.0 * s, y + 2.0 * s, cell - 4.0 * s, shared::creatif::icon(*t), WHITE);
+                if hover {
+                    tip.push(shared::creatif::TABS[*t as usize].to_string());
+                }
+            }
+            if let Some([bx, by, bw, bh]) = l.search {
+                ui.bevel(bx, by, bw, bh, s, [0.02, 0.02, 0.05, 1.0], PANEL_DARK, PANEL_LIGHT);
+                let caret = if (self.clock * 2.0) as i64 % 2 == 0 { "_" } else { "" };
+                let text = if self.creative_search.is_empty() { "Chercher…".to_string() } else { format!("{}{caret}", self.creative_search) };
+                let col = if self.creative_search.is_empty() { [0.55, 0.55, 0.6, 1.0] } else { WHITE };
+                ui.text(bx + 3.0 * s, by + 2.0 * s, s, &text, col);
+            }
+        }
+        if !l.palette.is_empty() {
             for (id, x, y) in &l.palette {
                 let hover = inside(inp.mouse, *x, *y, cell);
                 slot(ui, x + s, y + s, cell - 2.0 * s, s, hover);
@@ -1074,14 +1197,79 @@ impl App {
                 }
             }
         }
-        if !l.recipes.is_empty() {
+        let oven = self.window == WindowKind::Furnace;
+        if !creative_open && matches!(self.window, WindowKind::Table | WindowKind::Inventory | WindowKind::Furnace) {
             let [rx, ry, rw, rh] = l.rpanel;
             ui.bevel(rx, ry, rw, rh, s, PANEL, PANEL_LIGHT, PANEL_DARK);
-            ui.text(rx + 6.0 * s, ry + 6.0 * s, s, "Recettes", [1.0, 0.9, 0.6, 1.0]);
+            ui.text(rx + 6.0 * s, ry + 6.0 * s, s, if oven { "Recueil des cuissons" } else { "Recueil de recettes" }, [1.0, 0.9, 0.6, 1.0]);
+            for (t, x, y) in &l.tabs {
+                let hover = inside(inp.mouse, *x, *y, cell);
+                let on = *t == self.book_tab;
+                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, if on { [0.55, 0.42, 0.2, 1.0] } else if hover { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
+                ui.icon(x + 2.0 * s, y + 2.0 * s, cell - 4.0 * s, if oven { shared::recueil::oven_icon(*t) } else { shared::recueil::tab_icon(*t) }, WHITE);
+                if hover {
+                    tip.push(if oven { shared::recueil::OVEN_TABS[*t as usize % 4] } else { shared::recueil::TABS[*t as usize % 5] }.to_string());
+                }
+            }
+            for (id, x, y) in &l.smelts {
+                let ok = items::find_slot(&self.inv, *id).is_some();
+                let hover = inside(inp.mouse, *x, *y, cell);
+                let bg = match (ok, hover) {
+                    (true, true) => [0.30, 0.66, 0.38, 1.0],
+                    (true, false) => [0.20, 0.44, 0.26, 1.0],
+                    (false, true) => SLOT_HOT,
+                    (false, false) => SLOT,
+                };
+                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, bg, PANEL_DARK, PANEL_LIGHT);
+                let out = craft::smelt(*id).unwrap_or(*id);
+                let a = if ok { 1.0 } else { 0.4 };
+                ui.icon(x + s, y + s, cell - 2.0 * s, out, [a, a, a, 1.0]);
+                if hover {
+                    tip.push(items::name(out));
+                    tip.push(format!("  {} ({})", items::name(*id), craft::have(&self.inv, *id)));
+                    tip.push("  Clic : en mettre un au four ; Maj : la pile".to_string());
+                }
+            }
+            if let Some((x, y)) = l.toggle {
+                let hover = inside(inp.mouse, x, y, cell);
+                let bg = if self.book_craftable { [0.30, 0.66, 0.38, 1.0] } else if hover { SLOT_HOT } else { SLOT };
+                ui.bevel(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, s, bg, PANEL_DARK, PANEL_LIGHT);
+                ui.icon(x + 2.0 * s, y + 2.0 * s, cell - 4.0 * s, CRAFT_ICON, WHITE);
+                if hover {
+                    tip.push(if self.book_craftable { "Fabricables seulement".to_string() } else { "Toutes les recettes".to_string() });
+                }
+            }
+            if l.recipes.is_empty() && l.smelts.is_empty() {
+                let msg = if self.recipes_known.is_empty() { "Ramassez des objets pour" } else { "Aucune recette ici" };
+                ui.text(rx + 6.0 * s, ry + 18.0 * s + 2.0 * cell, s, msg, [0.7, 0.7, 0.75, 1.0]);
+                if self.recipes_known.is_empty() {
+                    ui.text(rx + 6.0 * s, ry + 28.0 * s + 2.0 * cell, s, "apprendre des recettes", [0.7, 0.7, 0.75, 1.0]);
+                }
+            }
+        }
+        // G13 : la recette fantome, en filigrane dans la grille vide.
+        if let Some(r) = self.ghost.and_then(|i| craft::recipes().get(i)).filter(|_| self.craft.iter().all(|c| c.is_none())) {
+            let table = self.window == WindowKind::Table;
+            if let Some(spots) = shared::recueil::layout(r, table) {
+                for (cell_k, need) in spots {
+                    if let Some((_, x, y)) = l.slots.iter().find(|(sr, _, _)| *sr == SlotRef::Craft(cell_k as u8)) {
+                        let members = craft::members(need);
+                        let id = members[(self.clock as usize) % members.len().max(1)];
+                        ui.rect(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, [0.6, 0.15, 0.15, 0.45]);
+                        ui.icon(x + s, y + s, cell - 2.0 * s, id, [1.0, 1.0, 1.0, 0.45]);
+                    }
+                }
+                if let Some((_, x, y)) = l.slots.iter().find(|(sr, _, _)| *sr == SlotRef::CraftOut) {
+                    ui.icon(x + s, y + s, cell - 2.0 * s, r.out, [1.0, 1.0, 1.0, 0.45]);
+                }
+            }
+        }
+        if !l.recipes.is_empty() {
             let all = craft::recipes();
+            let pool = self.craft_pool();
             for (idx, x, y) in &l.recipes {
                 let r = &all[*idx];
-                let ok = craft::can_craft(r, &self.inv);
+                let ok = craft::can_craft(r, &pool);
                 let hover = inside(inp.mouse, *x, *y, cell);
                 let bg = match (ok, hover) {
                     (true, true) => [0.30, 0.66, 0.38, 1.0],
@@ -1096,8 +1284,9 @@ impl App {
                     let n = if r.n > 1 { format!(" x{}", r.n) } else { String::new() };
                     tip.push(format!("{}{n}", items::name(r.out)));
                     for (id, need) in craft::ingredients(r) {
-                        tip.push(format!("  {need} {} ({})", craft::need_name(id), craft::have(&self.inv, id)));
+                        tip.push(format!("  {need} {} ({})", craft::need_name(id), craft::have(&pool, id)));
                     }
+                    tip.push("  Clic : poser dans la grille ; Maj : autant que possible".to_string());
                     if r.w > 2 || r.h > 2 {
                         tip.push("  (établi)".to_string());
                     }
@@ -1981,6 +2170,20 @@ impl App {
             ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, e.icon, WHITE);
             ui.text(x + 30.0 * s, y + 6.0 * s, s, head, col);
             ui.text(x + 30.0 * s, y + 18.0 * s, s, e.title, WHITE);
+        }
+        // G13 : la banniere des recettes apprises (RecipeToast), sous celle des exploits, ses icones a tour de role.
+        if let Some((icons, t)) = &self.recipe_toast {
+            let age = now - t;
+            if (0.0..5.0).contains(&age) && !icons.is_empty() {
+                let slide = (age / 0.3).min(1.0).min((5.0 - age) / 0.3).clamp(0.0, 1.0);
+                let x = (ui.w - 4.0 * s - tw * slide).floor();
+                let y = 26.0 * s + if free_at > now { th + 4.0 * s } else { 0.0 };
+                ui.bevel(x, y, tw, th, s, [0.07, 0.09, 0.14, 0.95], [0.3, 0.45, 0.6, 1.0], [0.12, 0.18, 0.26, 1.0]);
+                let icon = icons[((age / 5.0) * icons.len() as f32) as usize % icons.len()];
+                ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, icon, WHITE);
+                ui.text(x + 30.0 * s, y + 6.0 * s, s, "Nouvelles recettes !", [0.6, 0.85, 1.0, 1.0]);
+                ui.text(x + 30.0 * s, y + 18.0 * s, s, "Voyez votre recueil", WHITE);
+            }
         }
     }
 

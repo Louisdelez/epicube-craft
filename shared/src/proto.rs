@@ -550,6 +550,10 @@ pub enum ClientMsg {
     BagPick { slot: SlotRef, index: i16 },
     /// G12 : le bouton choisi dans la boite de `/dialogue` (255 : fermee sans choisir).
     DialogChoice { button: u8 },
+    /// G13 : une recette du recueil cliquee : la grille se remplit de ses ingredients (Maj : autant que possible).
+    FillGrid { recipe: u16, all: bool },
+    /// G13 : une cuisson cliquee au recueil du four : l'objet passe dans sa case (Maj : une pile).
+    FillFurnace { input: u16, all: bool },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -786,6 +790,9 @@ pub enum ServerMsg {
     PostEffect { kind: u8 },
     /// G12 : `/transferer` : aller jouer sur un autre serveur.
     Transfer { host: String, port: u16 },
+    /// G13 : le recueil de recettes (rangs dans `craft::recipes`, et objets que l'on sait cuire) : toute la liste
+    /// (`reset`) ou ce qui s'ajoute ; `toast` : la bannière « Nouvelles recettes ».
+    Recipes { list: Vec<u16>, smelts: Vec<u16>, reset: bool, toast: bool },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **399 identiques (80 %)**, **54 différents (11 %)**,
-**48 absents (10 %)** (après G11 ; les tableaux de détail font foi pour les lots G5 à G10). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **458 identiques (91 %)**, **34 différents (7 %)**,
+**9 absents (2 %)** (après G13). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -38,19 +38,19 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 8. Effets de statut (40 effets + socle) | 43 | 43 | 0 | 0 | — |
 | 9. Alambic et potions | 28 | 28 | 0 | 0 | — |
 | 10. Nourriture | 33 | 29 | 0 | 4 | mouton, œil d'araignée, ragoût suspect, carotte dorée |
-| 11. Inventaire | 20 | 18 | 1 | 1 | sac ; onglets du créatif |
-| 12. Fabrication et livre de recettes | 10 | 6 | 3 | 1 | livre de recettes à débloquer ; fabrication limitée ; teinture du cuir ; nombre de recettes |
-| 13. Fours et combustibles | 11 | 9 | 2 | 0 | combustible à 120 s ; recettes de cuisson |
+| 11. Inventaire | 20 | 18 | 1 | 1 | sac ; barres sauvegardées du créatif (G16) |
+| 12. Fabrication et livre de recettes | 10 | 9 | 1 | 0 | nombre de recettes (contenu) |
+| 13. Fours et combustibles | 11 | 11 | 0 | 0 | — (G13) |
 | 14. Postes de travail | 8 | 8 | 0 | 0 | — |
 | 15. Cartes, boussoles, horloges | 9 | 6 | 2 | 1 | ezu exposé ; cartes d'exploration ; barre de repérage |
-| 16. Progrès et statistiques | 6 | 5 | 0 | 1 | déblocage des recettes |
+| 16. Progrès et statistiques | 6 | 6 | 0 | 0 | — (G13) |
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 4 | 2 | 0 | difficulté régionale ; araignées à effets |
-| 19. Règles de jeu (59) | 59 | 55 | 4 | 0 | 4 règles qui attendent leur lot : blocs de commande (G17), fabrication limitée (G13), barre de repérage (G16) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 61 | 9 | 3 | `/recette` (G13), `/attribut` (G17), `/repere` et genres de `/particule` (G16), structures de `/batir` et fonctions d'objet (G15), états de bloc (G17) |
+| 19. Règles de jeu (59) | 59 | 56 | 3 | 0 | 3 règles qui attendent leur lot : blocs de commande (G17), barre de repérage (G16) |
+| 20. Commandes (≈ 90, regroupées) | 73 | 62 | 9 | 2 | `/attribut` (G17), `/repere` et genres de `/particule` (G16), structures de `/batir` et fonctions d'objet (G15), états de bloc (G17) |
 | 21. Villageois et commerce | 24 | 14 | 10 | 0 | écarts d'offres et de prix ; portée 8 au lieu de 7 |
 | 22. Raids et présages | 9 | 7 | 2 | 0 | yamauba qui ne soignent pas ; cloche non sonnée |
-| **Total** | **501** | **450** | **39** | **12** | |
+| **Total** | **501** | **458** | **34** | **9** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -74,10 +74,9 @@ et une série de petits écarts chiffrés.
 4. **Villageois** : écarts dans les tables d'offres (18 kukki au lieu de 3, lanterne par 4, bannière du cartographe à 3,
    multiplicateurs des objets enchantés, usages du katana, offres manquantes du boucher, du maçon, du berger…), cartes
    d'exploration non vendues, échange coupé à 8 blocs au lieu de 7.
-5. **Livre de recettes et fabrication** : recettes toutes connues d'emblée, clic qui fabrique au lieu de remplir la
-   grille, règle `fabrication_limitee` inerte, pas de teinture du cuir ; 38 recettes de cuisson sur 73.
-6. **Inventaire** : pas de sac (bundle),
-   inventaire créatif sans onglets ni recherche.
+5. ~~**Livre de recettes et fabrication**~~ : faits en G13 (recueil qui s'apprend, grille qui se remplit, recette
+   fantôme, `fabrication_limitee`, `/recette`, les 73 recettes de cuisson) ; reste le nombre de recettes (contenu).
+6. **Inventaire** : pas de sac (bundle) ; le créatif a ses onglets et sa recherche (G13), pas ses barres sauvegardées.
 7. **Modes et difficultés** : faits en G11 (créatif qui ne dépense rien, droits d'aventure, spectateur qui entre dans
    une créature et regarde dans les coffres, verrou de difficulté) ; reste la difficulté régionale, qui ne compte pas
    le temps passé dans le chunk.
@@ -480,7 +479,7 @@ glisser, double-clic). Epicube : `Client.inv`/`armor`/`offhand`, `click`, `slot_
 | Fusion des objets au sol proches | moins d'entités | `tick_drops` (`server/src/lib.rs`) : tous les 2 ticks, deux piles pareilles à moins d'un demi-bloc de côté se réunissent, la petite dans la grande, âge le plus jeune et délai le plus long ; le feu (1 par tick) et la lave (4) consument un objet de 5 PV, sauf le tamahagane (G3) | `identique` | — |
 | Sac (bundle, 64 « poids ») | trier en voyage | rien | `absent` | « Furoshiki » (baluchon de tissu) |
 | Coffre de l'Ender (27 cases personnelles partagées) | stockage portable | shinbitsu (`shared/src/shinbitsu.rs`) : 27 cases à chaque joueur, les mêmes dans tous les shinbitsu et tous les mondes, huit obsidiennes autour d'une perle | `identique` | « Shinbitsu » |
-| Inventaire créatif (onglets, recherche, barres sauvegardées) | créer | palette défilante de tous les objets (`App::palette`, `client/src/hud.rs`) ; ni onglets, ni recherche, ni barres sauvegardées | `différent` | onglets, recherche, barres sauvegardées |
+| Inventaire créatif (onglets, recherche, barres sauvegardées) | créer | palette (`App::palette`, `client/src/hud.rs`) en dix onglets (G13, `shared/src/creatif.rs` : construction, blocs colorés, nature, blocs utiles, karakuri, outils, combat, cuisine et remèdes, ingrédients, recherche), classés d'après ce qu'est l'objet ; recherche par mots dans le nom, sans accents ; pas de barres sauvegardées | `différent` | barres sauvegardées (touches C / X, G16) |
 | Infobulles (nom, enchantements, armure) | lire | `draw_window` (`client/src/hud.rs`) : nom, enchantements, maki-e, motifs, armure et robustesse | `identique` | — |
 
 Remarque : Minecraft n'a **pas** de tri automatique de l'inventaire ; il n'y a rien à reproduire.
@@ -500,8 +499,8 @@ familles d'ingrédients `ANY_*`/`LOGS_OF`), liste des recettes `recipe_list` (`c
 | Ingrédients par groupe (« n'importe quelle planche ») | souplesse | 16 familles (`ANY_PLANKS`, `ANY_LOG`, `ANY_WOOD_SLAB`, `ANY_STONE`, `LOGS_OF` + essence), mêlables, par `fits` | `identique` | — |
 | Recettes spéciales (teinture d'armure, feux d'artifice, copie de livre et de carte, bannières, bouclier décoré, flèches à effet) | personnaliser | `result` : réparation, copie de bannière (D5h), bouclier paré (D5i), copie du soshi (D8f), copie et agrandissement de l'ezu (D14b), jarre haniwa, hanabi, ya enduites, jūbako reteint, teinture du cuir et de l'armure d'ōkami au mélange des teintures (G7, `somekawa::craft`) | `identique` | teinture « aizome » du cuir |
 | Maj + clic sur le résultat : fabriquer le plus possible | série | `click` avec `shift` sur `SlotRef::CraftOut` (`server/src/lib.rs`) | `identique` | — |
-| Livre de recettes : recettes débloquées par progrès, filtre « fabricable », clic qui **remplit la grille** | apprendre | `recipe_list` (`client/src/hud.rs`) : toutes les recettes d'emblée, une variante par groupe, vertes si fabricables ; un clic fabrique directement depuis l'inventaire (`ClientMsg::Craft`) au lieu de remplir la grille | `différent` | « Recueil de recettes » qui se remplit à la découverte |
-| Règle « fabrication limitée » (seulement les recettes connues) | progression | règle `artisanat_limite` déclarée (`LIMITED_CRAFTING`, `shared/src/gamerules.rs`, C11) mais sans effet : nulle recette n'est « connue » | `absent` | faire jouer la règle avec le recueil |
+| Livre de recettes : recettes débloquées par progrès, filtre « fabricable », clic qui **remplit la grille** | apprendre | recueil de recettes (G13, `shared/src/recueil.rs`, `server/src/recueil.rs`) : on apprend une recette en tenant l'un de ses ingrédients ou en la fabriquant, `recueil/<compte>.json` ; cinq onglets (toutes, équipement, construction, divers, karakuri), filtre « fabricables », molette ; un clic rend la grille à l'inventaire puis la remplit d'un jeu de plus, Maj d'autant de jeux que possible (`ClientMsg::FillGrid`) ; sans de quoi la faire, la recette se dessine en filigrane dans la grille vide ; bannière « Nouvelles recettes » | `identique` | « Recueil de recettes » |
+| Règle « fabrication limitée » (seulement les recettes connues) | progression | règle `fabrication_limitee` (`LIMITED_CRAFTING`) : la grille ne donne rien d'une recette absente du recueil (les recettes spéciales, réparer ou copier, restent permises, comme dans Minecraft) (G13) | `identique` | — |
 | Nombre de recettes : 1 764 | richesse | quelques centaines (295 appels dans `builtin`, dont beaucoup en boucle sur les essences, teintures et pierres) | `différent` | (contenu : voir la note sur le contenu) |
 
 ## 13. Fours et combustibles
@@ -515,10 +514,10 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs`), `smelt
 |---|---|---|---|---|
 | Four : 10 s par objet | cuire, fondre | kamado, `COOK_TIME` 10 s (`shared/src/craft.rs`) (B1) | `identique` | — |
 | Combustibles courants : charbon/charbon de bois 80 s, seau de lave 1 000 s, bois et planches 15 s, bâton/pousse/bol 5 s, bambou 2,5 s | durée de chauffe | `fuel` (`shared/src/craft.rs`) : charbon 80, seau de lave 1 000, troncs et planches 15, bâton, bol et pousses 5, bambou 2,5 | `identique` | — |
-| Autres combustibles : bloc de charbon 800 s, bâton de blaze 120 s, bateau 60 s, dalles en bois 7,5 s, laine 5 s, tapis 3,35 s, racines 15 s, bloc d'algues 200 s | variété | `fuel` : bloc de charbon 800, barque 60, demi-planchers 7,5, fourrure 5, mōsen 3,35 (D5e), racines du hirugi 15, bloc de nori 200,05 ; pas d'équivalent du bâton de blaze | `différent` | un « bâton de braise » à 120 s |
+| Autres combustibles : bloc de charbon 800 s, bâton de blaze 120 s, bateau 60 s, dalles en bois 7,5 s, laine 5 s, tapis 3,35 s, racines 15 s, bloc d'algues 200 s | variété | `fuel` : bloc de charbon 800, barque 60, demi-planchers 7,5, fourrure 5, mōsen 3,35 (D5e), racines du hirugi 15, bloc de nori 200,05 ; le cristal de braise du wanyudo, qui tient lieu du bâton et de la poudre de blaze, 120 (G13) | `identique` | cristal de braise |
 | Seau de lave : rend un seau vide | — | `tick_furnaces` (`server/src/lib.rs`) | `identique` | — |
 | Bois → charbon de bois | combustible renouvelable | tronc ou bois des dix essences, écorcé ou non (`#logs_that_burn`) → charbon de bois, 0,15 d'expérience (`smelt` de `shared/src/craft.rs`, D6b) | `identique` | — |
-| Recettes de cuisson : 73 | — | 38 règles dans `smelt` (`shared/src/craft.rs`), dont certaines par famille (16 carreaux d'Arita, pépites des objets de métal, troncs, maçonnerie de `ishi::smelt`) | `différent` | (contenu) |
+| Recettes de cuisson : 73 | — | `smelt` (`shared/src/craft.rs`) : chacune des 73 a son équivalent, souvent par famille (minerais et leurs formes d'ardoise, métaux bruts, pépites des objets de métal, 16 carreaux d'Arita, troncs, maçonnerie fendue ou lissée de `ishi::smelt`, cuisine, éponge, varech, chorus, cactus) ; l'umi-hotaru → teinture vert clair depuis G13 | `identique` | — |
 | Fumoir : nourriture seulement, 2× plus vite, combustible brûlé 2× plus vite | cuisine rapide | gril shichirin : cuisine seulement, `ro::speed` 2 (5 s, combustible brûlé d'autant) | `identique` | — |
 | Haut fourneau : minerais et objets en métal, 2× plus vite | métallurgie rapide | tatara (`ro::blasts`, `ro::speed` 2) : minerais, métaux bruts, objets de fer, d'or et d'akagane (D8b) | `identique` | « Tatara » |
 | Feu de camp : 4 aliments, 30 s, sans combustible ; s'allume et s'éteint (eau, pelle), brûle (1 dégât), fumée signal | cuisine de camp | irori : 4 aliments, 30 s, sans combustible (`tick_irori`, `IRORI_TIME`) ; posé allumé, il cuit tant qu'il brûle ; la pelle ou l'eau jetée l'éteignent (les aliments tombent), le briquet, le hidama ou une flèche enflammée le rallument (`server/src/tamashii.rs`) ; 1 point à qui s'y tient ; fumée-signal sur une botte de wara ; allumé à 5 blocs sous une ruche il l'enfume (`smoked`, `server/src/mobs/abeilles.rs`) (G4) | `identique` | braises qui brûlent, s'éteignent à l'eau |
@@ -563,7 +562,7 @@ End 8, élevage 30 ; 1 740 déblocages de recettes), `advancements/triggers/Crit
 | Progrès : arbre en 5 onglets, objectifs et défis | guider le joueur | emaki des exploits (F5b, `shared/src/emaki.rs`, `shared/src/emaki/list.rs`, `server/src/emaki.rs`) : 124 exploits aux clés de Minecraft en 5 rouleaux (histoire 16, Yomi 24, Takamagahara 9, aventure 45, élevage 30), ouvrage / but / épreuve, critères « un de » et « tous » (créatures, nourritures, contrées, effets, robes, maki-e) ; `emaki/<compte>.json` | `identique` | « Emaki des exploits » ; les lumières de grenouille (`husbandry/froglights`) et le ghast séché mis à l'eau (`husbandry/place_dried_ghast_in_water`) ont les leurs depuis G10 ; reste celui du petit ghast heureux ; l'obsidienne en larmes et le tōrō de rappel chargé ont les leurs depuis G4 ; tous les autres ont leur déclencheur, dont les derniers branchés le 5 décembre : tōmegane (mejiro, ōkubi, Ryūjin), kesaran (objet rapporté, kagami-mochi au taiko), foudre (hiraishin sans feu, villageois au yari), kazedama (envol de 7 blocs, rafale renvoyée), artisan qui fait un artisan, haniwa de quatre tessons, pas accroupi près d'un mimi-goke ou de Kuraoni, victoire avec l'ōsanshōuo |
 | Récompenses de progrès (XP, recettes, butin) | motiver | `Exploit.xp` (`shared/src/emaki.rs`), donnée par `server/src/emaki.rs` : l'expérience des 23 épreuves (50 à 1 000), comme les `rewards` des progrès visibles de Minecraft, qui ne donnent ni butin ni recette (F5b) | `identique` | — |
 | Annonce des progrès dans le chat | partage | « X a accompli l'exploit [..] », « a atteint le but », « a relevé l'épreuve », selon la règle `messages_de_progres` ; rouleau qui glisse et son de koto (`server/src/emaki.rs`, F5b) | `identique` | — |
-| Déblocage des recettes par progrès | apprendre | rien : toutes les recettes sont connues d'emblée (`recipe_list`, `client/src/hud.rs`) | `absent` | voir § 12 |
+| Déblocage des recettes par progrès | apprendre | recueil de recettes (G13) : tenir un ingrédient ou fabriquer inscrit la recette, comme les progrès `recipes/*` ; `/recette` | `identique` | voir § 12 |
 | Statistiques (distances, blocs minés, objets fabriqués, créatures tuées, morts, temps de jeu…) | mémoire du joueur | carnet du pèlerin (F5a, `shared/src/kiroku.rs`, `server/src/kiroku.rs`) : 50 compteurs généraux (temps, 15 façons d'avancer en cm, sauts, coups donnés, reçus et parés, morts, coffres, 10 ateliers, échanges, nuits, pêche, élevage, taiko, rekōdo, bonshō), 6 colonnes par objet, tuées et « nous ont tués » par créature ; `kiroku/<compte>.json` ; écran à 3 onglets depuis la pause | `identique` | « Carnet du pèlerin » |
 | Statistique « temps depuis le repos » (fantômes) | nuits blanches | `Client.rest` (`server/src/lib.rs`), remis à zéro au sommeil (`server/src/sommeil.rs`), sauvegardé (D10k) | `identique` | voir § 5 |
 
@@ -627,7 +626,7 @@ n'agit pas (ou seulement en partie). La proposition est le nom français de la r
 | `immediate_respawn` (non) | sauter l'écran de mort | `reapparition_immediate` à la mort (`server/src/lib.rs`) (C10, C11) | `identique` | — |
 | `keep_inventory` (non) | garder ses objets | `garder_inventaire` : objets et expérience gardés (`server/src/lib.rs`) (C11) | `identique` | — |
 | `lava_source_conversion` (non) | lave infinie | `sources_de_lave` (`server/src/sim.rs`) (C11) | `identique` | — |
-| `limited_crafting` (non) | seulement les recettes connues | `artisanat_limite` : réglable mais sans effet, pas de recettes à débloquer | `différent` | `fabrication_limitee` |
+| `limited_crafting` (non) | seulement les recettes connues | `fabrication_limitee` : la grille refuse les recettes absentes du recueil (G13) | `identique` | `fabrication_limitee` |
 | `locator_bar` (oui) | barre de repérage | `barre_de_reperage` : réglable mais sans effet, pas de barre | `différent` | `barre_reperage` |
 | `log_admin_commands` (oui) | journaliser les commandes | `journal_des_commandes` : ce qu'une commande de triche a fait s'écrit au journal du serveur entre crochets ; les autres joueurs le lisent si `retour_des_commandes` est vraie (`chat`, G11) | `identique` | — |
 | `max_block_modifications` (32 768) | limite de `/fill`, `/clone` | `blocs_par_commande` borne `/remplir` et `/cloner` (`cmd_fill`, `cmd_clone`, `server/src/commandes.rs`) (C11) | `identique` | — |
@@ -707,7 +706,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/effect give/clear` | effets | `/effet donner <cibles> <effet> [s|infini] [niveau] [cacher]`, `/effet retirer`, aussi sur les créatures (A3, G12) | `identique` | — |
 | `/gamerule` | règles | `/regle [nom] [valeur]` (`cmd_rule`, `server/src/commandes.rs`) (C11) | `identique` | — |
 | `/advancement` | progrès | `/exploit donner/retirer <cible> tout/<rouleau>/<clé>` (F5b) | `identique` | `from`/`through`/`until` remplacés par le rouleau entier |
-| `/recipe give/take` | recettes | rien : toutes les recettes sont connues | `absent` | `/recette`, avec le livre de recettes (G13) |
+| `/recipe give/take` | recettes | `/recette donner|retirer <cibles> <*|objet>` (G13, `cmd_recipe`) | `identique` | `/recette` |
 | `/attribute` | attributs | pas d'attributs | `absent` | `/attribut`, avec les attributs des entités (G17) |
 | `/damage` | blesser | `/blesser <cible> <dégâts> [genre] [by <entité>]` (`outils.rs`) (G12) | `identique` | — |
 | `/item` (modifier un emplacement) | objets | `/objet remplacer … avec|depuis`, `/objet modifier` avec `set_count`, `set_damage`, `set_name`, `set_enchantments` (`donnees.rs`) (G12) ; les autres fonctions d'objet manquent | `différent` | fonctions d'objet restantes avec les tables (G15) |

@@ -1,0 +1,125 @@
+//! Les onglets de l'inventaire creatif (CreativeModeTabs de Minecraft : blocs de construction, blocs colores,
+//! blocs naturels, blocs fonctionnels, redstone, outils, combat, nourriture et boissons, ingredients, et la
+//! recherche par le nom). Minecraft range chaque objet a la main ; ici le classement se deduit de ce que l'objet
+//! est : sa forme de bloc, sa teinte, son usage.
+use crate::blocks::{self, B};
+use crate::items::{self, Id};
+
+pub const TABS: [&str; 10] = ["Construction", "Blocs colorés", "Nature", "Blocs utiles", "Karakuri", "Outils", "Combat", "Cuisine et remèdes", "Ingrédients", "Recherche"];
+pub const BUILDING: u8 = 0;
+pub const COLORED: u8 = 1;
+pub const NATURAL: u8 = 2;
+pub const FUNCTIONAL: u8 = 3;
+pub const KARAKURI: u8 = 4;
+pub const TOOLS: u8 = 5;
+pub const COMBAT: u8 = 6;
+pub const FOOD: u8 = 7;
+pub const INGREDIENTS: u8 = 8;
+pub const SEARCH: u8 = 9;
+
+/// L'icone d'un onglet (les briques, la laine, l'herbe, l'etabli, la poudre de reiseki, la pioche, l'epee, le
+/// pomme, le lingot, la nafuda).
+pub fn icon(tab: u8) -> Id {
+    use blocks::*;
+    match tab {
+        BUILDING => BRICK as Id,
+        COLORED => crate::dyes::wool(crate::dyes::RED) as Id,
+        NATURAL => GRASS as Id,
+        FUNCTIONAL => CRAFT as Id,
+        KARAKURI => items::VOLT_DUST,
+        TOOLS => items::tool_id(items::PICK, 2),
+        COMBAT => items::tool_id(items::SWORD, 3),
+        FOOD => items::APPLE,
+        INGREDIENTS => items::IRON_INGOT,
+        _ => items::NAFUDA,
+    }
+}
+
+/// L'onglet d'un objet.
+pub fn tab_of(id: Id) -> u8 {
+    use blocks::*;
+    let sword = items::tool(id).is_some_and(|t| t.0 == items::SWORD);
+    if sword || items::armor(id).is_some() || items::hoko(id).is_some() || matches!(id, items::YUMI | items::ARROW | items::TIPPED_ARROW | items::SHIELD | items::SNOWBALL | items::KAZEDAMA) {
+        return COMBAT;
+    }
+    if items::tool(id).is_some() || items::fune_of(id).is_some() || matches!(id, items::SHEARS | items::FISHING_ROD | items::BUCKET | items::WATER_BUCKET | items::LAVA_BUCKET | items::MILK_BUCKET | items::CART | items::CHEST_CART | items::HOPPER_CART | items::TNT_CART | items::FURNACE_CART | items::SADDLE) {
+        return TOOLS;
+    }
+    if items::meal(id).is_some() || matches!(id, items::POTION | items::SPLASH_POTION | items::LINGERING_POTION) {
+        return FOOD;
+    }
+    match items::place_block(id) {
+        Some(b) if b as Id == id => {
+            if is_signal(b) || matches!(b, RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL) {
+                KARAKURI
+            } else if crate::dyes::of(b).is_some() {
+                COLORED
+            } else if natural(b) {
+                NATURAL
+            } else if matches!(shape(b), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Wall) && !crate::ro::is_oven(b) && !matches!(b, CRAFT | CHEST | TRAPPED_CHEST | TARU | BOOKSHELF | COMPOSTER | NOTE) {
+                BUILDING
+            } else {
+                FUNCTIONAL
+            }
+        }
+        // Les graines et ce qui se plante.
+        Some(b) if matches!(shape(b), Shape::Cross | Shape::Flat) => NATURAL,
+        Some(WIRE) => KARAKURI,
+        _ => INGREDIENTS,
+    }
+}
+
+/// Les blocs que l'on trouve tels quels dans la nature : terre, roches, minerais, bois, feuillages, plantes.
+fn natural(b: B) -> bool {
+    use blocks::*;
+    crate::woods::is_log(b)
+        || crate::woods::is_leaves(b)
+        || crate::woods::is_sapling(b)
+        || crate::woods::is_stem(b)
+        || matches!(shape(b), Shape::Cross | Shape::Flat)
+        || matches!(b, STONE | GRASS | DIRT | SAND | GRAVEL | SNOW | ICE | CACTUS | OBSIDIAN | BEDROCK | ABYSS_ROCK | ZENITH_STONE | crate::blocks::AKASUNA | crate::blocks::NENDO)
+        || items::name(b as Id).starts_with("Minerai")
+}
+
+/// Le nom replie pour la recherche : en minuscules, sans accents.
+pub fn fold(s: &str) -> String {
+    s.chars()
+        .flat_map(|c| c.to_lowercase())
+        .map(|c| match c {
+            'à' | 'â' | 'ä' | 'ā' => 'a',
+            'é' | 'è' | 'ê' | 'ë' | 'ē' => 'e',
+            'î' | 'ï' | 'ī' => 'i',
+            'ô' | 'ö' | 'ō' => 'o',
+            'ù' | 'û' | 'ü' | 'ū' => 'u',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
+/// L'objet repond-il a la recherche ? Chaque mot doit se trouver dans son nom.
+pub fn found(id: Id, query: &str) -> bool {
+    let name = fold(&items::name(id));
+    fold(query).split_whitespace().all(|w| name.contains(w))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn items_land_in_their_tabs() {
+        use blocks::*;
+        assert_eq!(tab_of(items::tool_id(items::SWORD, 2)), COMBAT);
+        assert_eq!(tab_of(items::tool_id(items::PICK, 2)), TOOLS);
+        assert_eq!(tab_of(items::APPLE), FOOD);
+        assert_eq!(tab_of(LEVER as Id), KARAKURI);
+        assert_eq!(tab_of(crate::dyes::wool(3) as Id), COLORED);
+        assert_eq!(tab_of(GRASS as Id), NATURAL);
+        assert_eq!(tab_of(BRICK as Id), BUILDING);
+        assert_eq!(tab_of(CRAFT as Id), FUNCTIONAL);
+        assert_eq!(tab_of(items::IRON_INGOT), INGREDIENTS);
+        assert!(found(CRAFT as Id, &items::name(CRAFT as Id).to_uppercase()));
+        assert!(fold("Épée Ōkami") == "epee okami");
+    }
+}

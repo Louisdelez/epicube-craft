@@ -1197,6 +1197,21 @@ pub struct App {
     walk: f32,
     /// Premiere rangee affichee de l'inventaire creatif.
     pub palette_row: usize,
+    /// G13 : le recueil de recettes (rangs dans `craft::recipes`), son onglet, son filtre « fabricables », sa
+    /// rangee de defilement, la recette fantome cliquee sans de quoi la faire, la banniere des recettes apprises.
+    pub recipes_known: HashSet<u16>,
+    /// G13 : les objets que l'on sait cuire, et tout ce qui se cuit (relu a l'ouverture d'un four).
+    pub smelts_known: HashSet<u16>,
+    pub smelt_list: Vec<u16>,
+    pub book_tab: u8,
+    pub book_craftable: bool,
+    pub book_row: usize,
+    pub ghost: Option<usize>,
+    pub recipe_toast: Option<(Vec<u16>, f32)>,
+    /// G13 : l'onglet du creatif, la recherche, et la liste qu'ils donnent (gardee d'une image a l'autre).
+    pub creative_tab: u8,
+    pub creative_search: String,
+    pub creative_cache: std::cell::RefCell<(u8, String, usize, Vec<u16>)>,
     /// Messages du serveur recus mais pas encore traites.
     inbox: std::collections::VecDeque<ServerMsg>,
     epoch: u32,
@@ -1564,6 +1579,17 @@ impl App {
             body_yaw: 0.0,
             walk: 0.0,
             palette_row: 0,
+            recipes_known: HashSet::new(),
+            smelts_known: HashSet::new(),
+            smelt_list: Vec::new(),
+            book_tab: 0,
+            book_craftable: false,
+            book_row: 0,
+            ghost: None,
+            recipe_toast: None,
+            creative_tab: shared::creatif::SEARCH,
+            creative_search: String::new(),
+            creative_cache: std::cell::RefCell::new((u8::MAX, String::new(), 0, Vec::new())),
             inbox: std::collections::VecDeque::new(),
             epoch: 0,
             joined: false,
@@ -1874,6 +1900,29 @@ impl App {
             }
             match msg {
                 ServerMsg::Kiroku { stats } => self.kiroku = Some(stats),
+                ServerMsg::Recipes { list, smelts, reset, toast } => {
+                    if reset {
+                        self.recipes_known.clear();
+                        self.smelts_known.clear();
+                    }
+                    let fresh: Vec<u16> = list.into_iter().filter(|i| self.recipes_known.insert(*i)).collect();
+                    let cooked: Vec<u16> = smelts.into_iter().filter(|i| self.smelts_known.insert(*i)).collect();
+                    if toast && (!fresh.is_empty() || !cooked.is_empty()) {
+                        let now = self.now();
+                        let icons: Vec<u16> = fresh.iter().filter_map(|i| shared::craft::recipes().get(*i as usize)).map(|r| r.out).chain(cooked.iter().filter_map(|i| shared::craft::smelt(*i))).collect();
+                        // Une banniere encore visible s'allonge des nouvelles recettes et repart pour cinq secondes.
+                        match self.recipe_toast.as_mut().filter(|(_, t)| now - *t < 5.0) {
+                            Some((all, t)) => {
+                                all.extend(icons);
+                                *t = now - 0.3;
+                            }
+                            None => {
+                                self.recipe_toast = Some((icons, now));
+                                audio::play("exploit", 0.5);
+                            }
+                        }
+                    }
+                }
                 ServerMsg::Emaki { progress } => self.emaki = Some(progress),
                 ServerMsg::Exploit { key } => {
                     if let Some(e) = shared::emaki::find(&key) {
@@ -2253,6 +2302,12 @@ impl App {
                         audio::play(if kind == WindowKind::None { "ferme" } else { "ouvre" }, 0.6);
                     }
                     self.window = kind;
+                    self.ghost = None;
+                    self.book_row = 0;
+                    if kind == WindowKind::Furnace {
+                        self.smelt_list = shared::recueil::smelt_inputs();
+                        self.book_tab = self.book_tab.min(shared::recueil::OVEN_TABS.len() as u8 - 1);
+                    }
                     self.loom_sel = None;
                     self.cut_sel = None;
                     self.cont.clear();
@@ -3460,11 +3515,32 @@ impl App {
         true
     }
 
+    /// G13 : la recherche de l'inventaire creatif, quand son onglet est ouvert : le clavier y ecrit.
+    fn creative_keys(&mut self, inp: &Input) -> bool {
+        if self.window != WindowKind::Inventory || self.mode != shared::rules::CREATIVE || self.creative_tab != shared::creatif::SEARCH {
+            return false;
+        }
+        let before = self.creative_search.len();
+        for _ in 0..inp.backspace {
+            self.creative_search.pop();
+        }
+        for ch in inp.text.chars() {
+            if !ch.is_control() && self.creative_search.chars().count() < 50 {
+                self.creative_search.push(ch);
+            }
+        }
+        if self.creative_search.len() != before {
+            self.palette_row = 0;
+        }
+        true
+    }
+
     fn close_window(&mut self) {
         if self.window != WindowKind::None {
             audio::play("ferme", 0.6);
         }
         self.window = WindowKind::None;
+        self.ghost = None;
         self.net.send(ClientMsg::CloseWindow);
     }
 
@@ -3536,6 +3612,13 @@ impl App {
                 livre::page_sound();
             }
             self.book_outcome(out);
+            return false;
+        }
+        // G13 : la recherche du creatif prend le clavier ; Echap ferme l'inventaire.
+        if self.creative_keys(inp) {
+            if inp.pressed.contains(&KeyCode::Escape) {
+                self.close_window();
+            }
             return false;
         }
         // L'enclume : le clavier ecrit le nom a donner ; Echap la ferme.
@@ -5025,8 +5108,12 @@ impl App {
                 }
             } else if !grabbed && self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE && inp.scroll != 0.0 {
             // Inventaire creatif : la molette fait defiler les objets.
-                let rows = App::palette().len().div_ceil(7);
+                let rows = self.creative_items().len().div_ceil(7);
                 self.palette_row = if inp.scroll > 0.0 { self.palette_row.saturating_sub(1) } else { (self.palette_row + 1).min(rows.saturating_sub(4)) };
+            } else if !grabbed && matches!(self.window, WindowKind::Inventory | WindowKind::Table | WindowKind::Furnace) && inp.scroll != 0.0 {
+                // G13 : la molette fait defiler le recueil.
+                let rows = if self.window == WindowKind::Furnace { self.smelts_known.len() } else { self.recipes_known.len() }.div_ceil(7);
+                self.book_row = if inp.scroll > 0.0 { self.book_row.saturating_sub(1) } else { (self.book_row + 1).min(rows.saturating_sub(4)) };
             }
         }
         if !grabbed || !active {

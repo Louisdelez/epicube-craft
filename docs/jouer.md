@@ -352,7 +352,7 @@ Les 59 règles de jeu de Minecraft, avec leurs valeurs d'origine. `/regle` les l
 | `reapparition_immediate` | `immediate_respawn` | faux | On reapparait sans attendre |
 | `garder_inventaire` | `keep_inventory` | faux | On garde ses objets et son experience a la mort |
 | `sources_de_lave` | `lava_source_conversion` | faux | Deux sources de lave en font une troisieme |
-| `artisanat_limite` | `limited_crafting` | faux | On ne fabrique que les recettes connues |
+| `fabrication_limitee` | `limited_crafting` | faux | On ne fabrique que les recettes connues |
 | `barre_de_reperage` | `locator_bar` | vrai | La barre de reperage montre les autres joueurs |
 | `journal_des_commandes` | `log_admin_commands` | vrai | Les commandes des administrateurs sont notees |
 | `blocs_par_commande` | `max_block_modifications` | 32768 | Blocs qu'une commande (/remplir, /cloner) change au plus |

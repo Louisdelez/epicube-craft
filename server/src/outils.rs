@@ -458,11 +458,6 @@ impl Server {
         }
     }
 
-    /// Les chunks gardes charges du monde actif.
-    pub(crate) fn forced_here(&self, key: &(i32, i32)) -> bool {
-        self.ordres.forced.contains(&(self.dim, key.0, key.1))
-    }
-
     /// /rythme lire | rythme <1..10000> | geler | reprendre | pas [n|stop] | sprint <duree|stop> (TickCommand).
     pub(crate) fn cmd_tick(&mut self, args: &[&str]) -> Result<String, String> {
         let usage = "/rythme lire | rythme <ticks par seconde> | geler | reprendre | pas [n|stop] | sprint <durée|stop>";

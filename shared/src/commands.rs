@@ -130,6 +130,7 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "blesser", alias: "damage", args: &[(Arg::Text, true)], help: "Blesser : /blesser @e[type=oni,limit=1] 5 [genre] [by <entité>]", cheat: true },
     Spec { name: "posseder", alias: "spectate", args: &[(Arg::Text, false)], help: "Voir par les yeux (spectateur) : /posseder <cible> [joueur] ; /posseder seul pour revenir", cheat: true },
     Spec { name: "omikuji", alias: "random", args: &[(Arg::Text, true)], help: "Tirage : /omikuji valeur 1..6, /omikuji lancer 1..100 [suite], /omikuji reinit <suite|*>", cheat: false },
+    Spec { name: "recette", alias: "recipe", args: &[(Arg::Text, true)], help: "Recueil de recettes : /recette donner|retirer <cibles> <*|objet>", cheat: true },
     Spec { name: "chrono", alias: "stopwatch", args: &[(Arg::Text, true)], help: "Chronomètre : /chrono creer|interroger|redemarrer|retirer <id> [échelle]", cheat: true },
     Spec { name: "calcul", alias: "compute", args: &[(Arg::Text, true)], help: "Calcul : /calcul (2 + 3) * $Aiko:pts, abs, min, max, racine, plancher, plafond, arrondi", cheat: false },
     Spec { name: "geste", alias: "swing", args: &[(Arg::Text, false)], help: "Geste du bras : /geste [cibles] [main|main_gauche]", cheat: true },

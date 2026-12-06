@@ -128,6 +128,8 @@ pub mod toride;
 pub mod onigashima;
 pub mod ryujin;
 pub mod tsuta;
+pub mod recueil;
+pub mod creatif;
 pub mod umigame;
 pub mod util;
 pub mod voice;

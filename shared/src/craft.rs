@@ -1135,6 +1135,8 @@ pub fn smelt(id: Id) -> Option<Id> {
         x if x == KOMBU as Id => NORI,
         // Le saboten cuit donne la teinture verte.
         x if x == CACTUS as Id => crate::dyes::dye(crate::dyes::GREEN),
+        // L'umi-hotaru cuit donne la teinture vert clair (lime_dye_from_smelting).
+        x if x == crate::umihotaru::UMIHOTARU as Id => crate::dyes::dye(crate::dyes::LIME),
         KABOCHA_SLICE => ROAST_KABOCHA,
         EGG | AO_TAMAGO | CHA_TAMAGO => TAMAGOYAKI,
         _ => return None,
@@ -1186,6 +1188,8 @@ pub fn fuel(id: Id) -> f64 {
         // Le bois des tiges de Yomi ne brule pas.
         x if crate::woods::of(x as B).is_some_and(|(_, e)| crate::woods::is_yomi(e)) => 0.0,
         COAL | CHARCOAL => 80.0,
+        // Le cristal de braise du wanyudo tient lieu du baton de blaze : 2 400 ticks.
+        EMBER_CRYSTAL => 120.0,
         LAVA_BUCKET => 1000.0,
         STICK | BOWL => 5.0,
         x if x == BAMBOO as Id || x == crate::ashiba::ASHIBA as Id => 2.5,

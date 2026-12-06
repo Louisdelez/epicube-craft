@@ -56,6 +56,7 @@ mod makie;
 mod kekkai;
 mod emaki;
 mod kiroku;
+mod recueil;
 mod kyokai;
 mod ema;
 mod hinagata;
@@ -558,6 +559,9 @@ struct Client {
     kiroku: shared::kiroku::Stats,
     /// Son emaki des exploits (voir `emaki`).
     emaki: shared::emaki::Progress,
+    /// G13 : son recueil de recettes (les cles de `shared::recueil`), et les objets deja vus dans ses mains.
+    recueil: HashSet<u64>,
+    recueil_seen: HashSet<u16>,
     /// La main secondaire (la gauche), et ce que les autres en ont vu.
     offhand: Slot,
     off_sent: u16,
@@ -1494,6 +1498,8 @@ impl Client {
                         cause: None,
                         kiroku: Default::default(),
                         emaki: Default::default(),
+                        recueil: HashSet::new(),
+                        recueil_seen: HashSet::new(),
                         gear_sent: [0; 4],
                         trims_sent: [0; 4],
                         tints_sent: [0; 4],
@@ -2128,6 +2134,8 @@ impl Server {
                 | ClientMsg::Interact { .. }
                 | ClientMsg::Click { .. }
                 | ClientMsg::Craft { .. }
+                | ClientMsg::FillGrid { .. }
+                | ClientMsg::FillFurnace { .. }
                 | ClientMsg::DropItem { .. }
                 | ClientMsg::Shoot { .. }
                 | ClientMsg::Block(_)
@@ -2308,6 +2316,8 @@ impl Server {
             ClientMsg::LeaveBed => self.wake(id),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
             ClientMsg::Craft { recipe } => self.craft_recipe(id, recipe as usize),
+            ClientMsg::FillGrid { recipe, all } => self.fill_grid(id, recipe as usize, all),
+            ClientMsg::FillFurnace { input, all } => self.fill_furnace(id, input, all),
             ClientMsg::DropItem { all } => self.drop_selected(id, all),
             ClientMsg::Attack { id: mob, sprint } => {
                 self.act(id, act::SWING);
@@ -2639,6 +2649,7 @@ impl Server {
         c.xp_dirty = true;
         self.load_kiroku(id);
         self.load_emaki(id);
+        self.load_recueil(id);
         let Some(c) = self.clients.get_mut(&id) else { return };
         // Aide au developpement : EPICUBE_DEMO=effets donne quelques effets a l'arrivee, et met le feu.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "effets") {
@@ -5111,6 +5122,12 @@ impl Server {
                 return;
             }
         }
+        // G13 : la recette de la grille, que l'on apprend en la fabriquant ; la regle `fabrication_limitee`
+        // refuse celles que l'on ne connait pas.
+        let (blocked, made_from) = match self.clients.get(&id).filter(|_| slot == SlotRef::CraftOut) {
+            Some(c) => (self.game.on(shared::gamerules::LIMITED_CRAFTING) && !recueil::may_craft(c), craft::match_grid(&c.craft).and_then(shared::recueil::index)),
+            None => (false, None),
+        };
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead || c.window == Win::None {
             return;
@@ -5262,8 +5279,9 @@ impl Server {
                 return;
             }
             // Clic simple : une fabrication. Maj : autant que possible, vers l'inventaire.
+            let mut made = false;
             loop {
-                let Some(out) = craft::result_in(&c.craft, self.world.graine().deep()) else { break };
+                let Some(out) = craft::result_in(&c.craft, self.world.graine().deep()).filter(|_| !blocked) else { break };
                 if shift {
                     let mut test = c.inv;
                     if add_to(&mut test, out).is_some() {
@@ -5280,6 +5298,7 @@ impl Server {
                     }
                 }
                 c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
+                made = true;
                 if out.id == shared::haniwa::HANIWA as u16 && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
                     self.emaki_due.push((id, shared::emaki::ev::DECORATED_POT_SHERDS));
                 }
@@ -5296,6 +5315,9 @@ impl Server {
                 if !shift {
                     break;
                 }
+            }
+            if let (true, Some(i)) = (made, made_from) {
+                self.recueil_learn(id, vec![i], Vec::new(), true);
             }
             return;
         }
@@ -5598,7 +5620,8 @@ impl Server {
             _ => false,
         };
         // Les ya enduites se font dans la grille (elles prennent le remede de la fiole qu'on y pose).
-        if c.dead || !allowed || !craft::can_craft(r, &c.inv) || r.out == items::TIPPED_ARROW || r.out == items::AYASHI_JIRU || (shared::kinchaku::is(r.out) && r.out != items::KINCHAKU) {
+        let unknown = self.game.on(shared::gamerules::LIMITED_CRAFTING) && !c.recueil.contains(&shared::recueil::key(r));
+        if c.dead || !allowed || unknown || !craft::can_craft(r, &c.inv) || r.out == items::TIPPED_ARROW || r.out == items::AYASHI_JIRU || (shared::kinchaku::is(r.out) && r.out != items::KINCHAKU) {
             return;
         }
         craft::take(r, &mut c.inv);
@@ -6529,10 +6552,17 @@ impl Server {
             self.emaki_inventory(id);
         }
         let mut looks: Vec<(u32, u8, u8)> = Vec::new();
+        // G13 : les objets nouveaux dans les mains de chacun, qui lui apprennent des recettes.
+        let mut taught: Vec<(u32, Vec<u16>)> = Vec::new();
+        let limited = self.game.on(shared::gamerules::LIMITED_CRAFTING);
         for (id, c) in self.clients.iter_mut() {
             if c.inv_dirty {
                 c.inv_dirty = false;
                 let stacks: Vec<Slot> = c.inv.iter().chain(&c.craft).chain([&c.cursor, &c.offhand]).copied().collect();
+                let fresh: Vec<u16> = stacks.iter().chain(c.armor.iter()).flatten().map(|s| s.id).filter(|i| c.recueil_seen.insert(*i)).collect();
+                if !fresh.is_empty() {
+                    taught.push((*id, fresh));
+                }
                 nafuda::tell((&self.books, &self.names, &self.bags), c, stacks.iter());
                 c.send(ServerMsg::Inventory {
                     inv: c.inv.to_vec(),
@@ -6546,7 +6576,7 @@ impl Server {
                         Win::Ishikiri(_) => shared::ishikiri::result(c.craft[0], c.cut),
                         Win::Kajiba(_) => shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]),
                         Win::Ezudai(_) => shared::ezu::table(c.craft[0], c.craft[1], c.craft[0].and_then(|m| self.maps.all.get(&(m.art as u32))).map(|m| (m.data.scale, m.data.locked))),
-                        _ => craft::result_in(&c.craft, self.world.graine().deep()),
+                        _ => craft::result_in(&c.craft, self.world.graine().deep()).filter(|_| !limited || recueil::may_craft(c)),
                     },
                     offhand: c.offhand,
                 });
@@ -6617,6 +6647,11 @@ impl Server {
             }
         }
         // Invisible, visible, lumineux ou non : les autres le voient.
+        for (id, fresh) in taught {
+            let cooks: Vec<u16> = fresh.iter().copied().filter(|i| craft::smelt(*i).is_some()).collect();
+            let lessons: Vec<usize> = fresh.into_iter().flat_map(shared::recueil::taught_by).collect();
+            self.recueil_learn(id, lessons, cooks, true);
+        }
         for (id, changed, look) in looks {
             if changed & 1 != 0 {
                 self.act(id, if look & 1 != 0 { act::VEIL } else { act::UNVEIL });
@@ -6630,6 +6665,7 @@ impl Server {
     fn save_player(&self, id: u32) {
         self.save_kiroku(id);
         self.save_emaki(id);
+        self.save_recueil(id);
         let Some(c) = self.clients.get(&id).filter(|c| c.ready) else { return };
         let Some(path) = self.world.player_file(&c.account) else { return };
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
