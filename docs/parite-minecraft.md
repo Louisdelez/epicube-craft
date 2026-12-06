@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 6 décembre 2026, après les phases A à G (G1 à G56) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 6 décembre 2026, après les phases A à G (G1 à G57) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
 | Blocs et objets | 1 815 | 1 810 (88) | 5 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 494 (111) | 7 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 232 | 185 (26) | 47 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Monde et génération | 232 | 186 (26) | 46 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 436 (136) | 16 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 085 (98 %)** | **75 (2 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 086 (98 %)** | **74 (2 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -41,8 +41,8 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
   les 128 genres de `/particule` avec leurs options, `/batir gabarit` et `kumiki` ; en G26, les fonctions de
   commandes (`/fonction`, `/planifier`, `/retour`) ; 7 écarts, surtout dans les commandes (6).
 - **Monde (0 absent)** : le vide céleste est venu en G18 ; la génération 4 (G50 à G53) pose les géodes, les saboten
-  et les lotus par touffes, les herbiers, le kelp et les récifs comme Minecraft, puis (G54 à G56) les tanières,
-  les pics de glace, l'argile et les champignons de l'île des shiitake ; 47 écarts de génération fine (gabarits des
+  et les lotus par touffes, les herbiers, le kelp et les récifs comme Minecraft, puis (G54 à G57) les tanières,
+  les pics de glace, l'argile, les champignons de l'île des shiitake et le point d'apparition ; 46 écarts de génération fine (gabarits des
   structures, icebergs, surface des canyons).
 - **Interface (0 absent)** : narrateur, contraste élevé, anglais, options et liens du chat, ombres, mipmaps et
   filtrage, distance des entités et de simulation, fondu des chunks, flou des menus, barre du spectateur, F3 + F6,
@@ -211,6 +211,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G54 | Tanières de Minecraft : 14 essais, ouvertes sur une grotte, coffres contre un mur (génération 4) | 04 | fait (2026-12-06) |
 | G55 | Pics de glace et plaques de glace tassée de Minecraft (génération 4) | 04 | fait (2026-12-06) |
 | G56 | Disque d'argile sur la terre seule, champignons de l'île des shiitake (génération 4) | 04 | fait (2026-12-06) |
+| G57 | Point d'apparition de Minecraft : cible climatique, spirale de chunks, dispersion dès l'arrivée (génération 4) | 04 | fait (2026-12-06) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -262,6 +263,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-05 | G3 | contrecoup du coup en course (× 0,6, course coupée) ; recul additif (vitesse ÷ 2 + recul) ; Empalement +2,5/niv contre les créatures de l'eau, au yari lancé aussi ; Vitesse des âmes × (1,3 + 0,105 n) ; Rafale de vent en vraie explosion de vent ; yari lancé à 50 b/s ; flèches et yari qui se plantent, se ramassent après 7 ticks, retombent si le bloc s'en va, disparaissent au bout d'une minute ; hotaru-ya (4 cristaux de braise + 1 ya → 2, Lueur 10 s) ; un trait renvoie la boule de l'ōkubi et brise la balle de la sazae-oni ; balle qui fait léviter les créatures, crânes d'Orochi qui les flétrissent ; objets au sol qui fusionnent, brûlent (feu 1, lave 4 sur 5 PV, sauf le tamahagane), sautent dans les explosions, se ramassent à la boîte du joueur élargie, 2 s de délai pour ce qu'on jette ; explosif amorcé en entité (bond, chute, rebond, courant, souffle, clignote), mèche de 80 ticks partout |
 | 2026-12-05 | G4 | lanterne de papier, bonbori d'akagane et lanterne d'onibi au mur (penchés, flamme décalée) ; blocs des âmes (`shared/src/tamashii.rs`) : lanterne d'onibi (10, charbon/bâton/sable ou terre des âmes → 4), tsuri-dōrō d'onibi (10), irori d'onibi (10, 2 points, braises bleues, rend sa terre des âmes), obsidienne en larmes (50/1 200, 10, larmes ; troc des inoshishi-bito, cadres des torii en ruine) ; irori posé allumé, qui ne cuit qu'allumé, brûle qui s'y tient (1 point), s'éteint à la pelle ou à l'eau jetée (les aliments tombent), se rallume au briquet, au hidama ou d'une flèche enflammée, fume en signal sur la wara, rend deux charbons, ne prend rien en créatif, enfume les ruches s'il brûle ; tōrō de rappel (`server/src/tamashii.rs`) : une braise par charge (4), lumière et balance 0/3/7/11/15, point de réapparition à Yomi (`home_dim`, joueurs VX71), retour à côté de lui une charge par mort, oubli s'il est vide, explosion de puissance 5 ailleurs (sans dégâts aux blocs près de l'eau) ; deux exploits (obsidienne en larmes, tōrō chargé) ; tout feu né dans un torii l'ouvre ; torii d'arrivée cherché à 128 blocs côté surface parmi les voiles recensés ; le yama-inoshishi fuit l'asagi et le tōrō |
 | 2026-12-05 | G5 | l'eau dans les blocs (`shared/src/mizu.rs`, `server/src/mizu.rs`) : marches, demi-blocs simples, clôtures, murets, grilles et vitres, échelles, trappes, kanban et ema, tana, bougies, irori, ashiba, rails, feuillages, racines et propagule du hirugi, higene, fuki et akita-buki, lichens, tansu, chaînes, tsuri-dōrō, hiraishin, jūbako, statue, concrétions, pousses de suishō, cœur de fer, grille d'akagane ; gorgés d'eau posés dans une source (jamais par l'eau qui coule), au seau d'eau (évaporée à Yomi), vidés au seau vide ou par le kaimen ; une source qui coule de tous côtés sauf par les faces que leur forme ferme (dessous du demi-bloc bas, dos de la marche), que ses voisines comptent comme source ; on y nage, on s'y noie, la lave qui la touche fige ; cassés ou détruits ils laissent leur source, complétés en bloc plein ou poussés par le karakuri ils la perdent ; l'irori et les bougies s'y éteignent et ne s'y rallument pas ; un bloc qui tombe dans une source s'en gorge ; les ouvrages sous la mer (épaves, ruines, Ryūgū-jō) et les hinagata gardent l'eau de leurs blocs ; rangée dans un bit de la parure du chunk, dessinée par le client |
+| 2026-12-06 | G57 | en génération 4, le point d'apparition se cherche comme dans Minecraft : la terre hors des vallées au plus près de l'origine, deux recherches en spirale sur le climat, puis la première colonne où l'on tient dans une spirale de chunks ; le nouveau venu est dispersé à `rayon_apparition` blocs comme à la réapparition ; fiche 04 : point d'apparition identique |
 | 2026-12-06 | G56 | en génération 4, le disque d'argile ne change que la terre, comme Minecraft, et l'île des shiitake pousse ses petits champignons à la règle de la taïga (un chunk sur quatre, un sur 256) ; fiche 04 : disques et `mushroom_fields` identiques |
 | 2026-12-06 | G55 | en génération 4, la forêt de juhyō a les pics de glace de Minecraft (étages en disques effrités, reflet vers le bas, racine, grande flèche une fois sur soixante) et ses plaques de glace tassée (`shared/src/hyochu.rs`) ; fiche 04 : `ice_spikes` et `ice_spike` identiques |
 | 2026-12-06 | G54 | en génération 4, les tanières de Minecraft : 14 essais par chunk, salle de 5 ou 7 de côté qui doit s'ouvrir d'une à cinq cases sur une grotte, sol moussu, deux coffres là où un seul mur touche, stèle de zombie, de squelette ou d'araignée (`gen::dungeons`) ; fiche 04 : `monster_room` identique |

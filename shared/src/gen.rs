@@ -2061,6 +2061,57 @@ fn triangle(rng: &mut Rng, n: i32) -> i32 {
     rng.range(0, n + 1) + rng.range(0, n + 1) - n
 }
 
+/// G57 : le point vise par l'apparition des mondes de la generation 4 (Climate.SpawnFinder, `spawn_target` de
+/// Minecraft) : la terre (continentalite d'au moins −0,11) hors des vallees (bizarrerie au-dela de ±0,16), au plus pres
+/// de l'origine. Chaque point coute l'ecart du climat, au carre en dix-milliemes, fois 2 048 au carre, plus le carre
+/// de sa distance a l'origine ; on part de l'origine, puis deux recherches en spirale autour du meilleur point
+/// (jusqu'a 2 048 blocs par pas de 512, puis jusqu'a 512 par pas de 32).
+pub fn spawn_target(seed: Seed) -> (i32, i32) {
+    let fit = |x: i32, z: i32| -> i64 {
+        let cl = crate::chikei::climate(seed, x >> 2 << 2, z >> 2 << 2);
+        let q = |v: f32| (v * 10000.0) as i64;
+        let gap = |v: i64, lo: i64, hi: i64| if v > hi { v - hi } else { (lo - v).max(0) };
+        let c = gap(q(cl.c), -1100, 10000);
+        let w = gap(q(cl.w), -10000, -1600).min(gap(q(cl.w), 1600, 10000));
+        (c * c + w * w) * 2048 * 2048 + x as i64 * x as i64 + z as i64 * z as i64
+    };
+    let mut best = (0, 0, fit(0, 0));
+    for (max, step) in [(2048.0f32, 512.0f32), (512.0, 32.0)] {
+        let (bx, bz) = (best.0, best.1);
+        let (mut a, mut r) = (0.0f32, 0.5f32);
+        while r <= max {
+            let x = bx + ((a as f64).sin() * r as f64) as i32;
+            let z = bz + ((a as f64).cos() * r as f64) as i32;
+            let f = fit(x, z);
+            if f < best.2 {
+                best = (x, z, f);
+            }
+            a += step / r;
+            if a > std::f64::consts::TAU as f32 {
+                a = 0.0;
+                r += step;
+            }
+        }
+    }
+    (best.0, best.1)
+}
+
+/// La hauteur ou l'on apparait sur une colonne (PlayerRespawnLogic.getOverworldRespawnPos) : de son plus haut bloc
+/// vers le bas, au-dessus du premier dont le dessus est plein ; rien si l'on tombe d'abord sur de l'eau ou de la lave.
+pub fn respawn_y(get: impl Fn(usize) -> (B, u8)) -> Option<usize> {
+    let top = (1..H).rev().find(|&y| get(y).0 != AIR)?;
+    for y in (1..=top).rev() {
+        let (b, m) = get(y);
+        if matches!(b, WATER | LAVA) {
+            return None;
+        }
+        if b != AIR && crate::tsuta::full_face(b, m, [0, 1, 0]) {
+            return (y + 1 < H).then_some(y + 1);
+        }
+    }
+    None
+}
+
 /// G54 : les tanieres de la generation 4, comme Minecraft (MonsterRoomFeature, `monster_room` et `monster_room_deep`) :
 /// dix essais par chunk entre la cote 64 et le haut du monde (MC 0 et le haut), quatre entre 6 et 63 (MC −58 et −1).
 /// La salle fait 5 ou 7 de cote dans chaque sens (interieur 3 ou 5) sur 4 de haut ; son sol et son plafond doivent
@@ -5025,6 +5076,22 @@ mod tests {
         let per = grass as f64 / oceans.len() as f64;
         assert!((12.0..48.0).contains(&per), "amamo par chunk : {per}");
         assert!(kelp > 0, "du kelp");
+    }
+
+    /// G57 : le point vise par l'apparition est sur la terre hors des vallees, le meme pour une meme graine.
+    #[test]
+    fn spawn_targets_land_like_minecraft() {
+        for n in [1u32, 20251, 777] {
+            let seed = Seed::new(n, 4);
+            let (x, z) = spawn_target(seed);
+            assert_eq!((x, z), spawn_target(seed));
+            let cl = crate::chikei::climate(seed, x >> 2 << 2, z >> 2 << 2);
+            assert!(cl.c >= -0.11 && cl.w.abs() >= 0.16, "graine {n} : {x}, {z} : {} {}", cl.c, cl.w);
+        }
+        // Le sol : au-dessus du premier dessus plein, rien sur l'eau.
+        assert_eq!(respawn_y(|y| if y <= 70 { (STONE, 0) } else { (AIR, 0) }), Some(71));
+        assert_eq!(respawn_y(|y| if y <= 60 { (STONE, 0) } else if y <= 64 { (WATER, 0) } else { (AIR, 0) }), None);
+        assert_eq!(respawn_y(|y| if y <= 70 { (GRASS, 0) } else if y == 71 { (TALLGRASS, 0) } else { (AIR, 0) }), Some(71));
     }
 
     /// G54 : en generation 4, les tanieres de Minecraft : une stele de zombie, de squelette ou d'araignee sur un sol

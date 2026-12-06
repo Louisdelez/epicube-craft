@@ -28,13 +28,13 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **185 identiques** (80 %), **47 différents** (20 %), **0 absent** (après G56).
+**232 éléments Minecraft** comparés : **186 identiques** (80 %), **46 différents** (20 %), **0 absent** (après G57).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
-| 1. Hauteur, graine, types de monde, bordure | 20 | 18 | 2 | 0 |
+| 1. Hauteur, graine, types de monde, bordure | 20 | 19 | 1 | 0 |
 | 2. Générateur de terrain | 21 | 15 | 6 | 0 |
 | 3. Mécanique des biomes | 7 | 3 | 4 | 0 |
 | 4. Biomes de la surface | 52 | 44 | 8 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **185** | **47** | **0** |
+| **Total** | **232** | **186** | **46** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -76,7 +76,7 @@ des gabarits.
 8. ~~**Yomi**~~ : fait en G4 (tōrō de rappel, torii ouvert par tout feu né dans le cadre, torii d'arrivée cherché à
    128 blocs côté surface).
 9. **Types de monde** : les quatre manquants faits en G15 (un seul pays, grotte, nuages, débogage) ; restent le monde
-   tatami sans structures ni décor et la première apparition sans recherche climatique.
+   tatami sans structures ni décor (apparition climatique faite en G57).
 
 ---
 
@@ -94,7 +94,7 @@ des gabarits.
 | Graine utilisée en entier par la génération (64 bits) | nombre de mondes possibles | `seed::fold` réduit la graine à 32 bits pour la génération (E1 l'a laissé ainsi) | `identique` (génération 3, G14) : la graine entière, gardée dans `graine.txt`, nourrit les bruits (`Seed::new64`, `bruit::Overworld`) ; la génération 2 garde sa réduction à 32 bits | — |
 | Commande `/seed` | lire la graine | `/graine` — `server/src/chat.rs` | `identique` | — |
 | Génération déterministe, indépendante de l'ordre des chunks | même monde pour tous | `gen::generate` fonction pure — `shared/src/gen.rs` | `identique` | — |
-| Point d'apparition (`spawn_target` + rayon aléatoire `spawn_radius` 10) | lieu de départ | `find_spawn` de `server/src/lib.rs` : première colonne sèche sur une ligne fixe ; la règle `rayon_apparition` (10) ne sert qu'à la réapparition (`server/src/sommeil.rs`) | `différent` : pas de recherche climatique, la première apparition ne se disperse pas | — |
+| Point d'apparition (`spawn_target` + rayon aléatoire `spawn_radius` 10) | lieu de départ | `find_spawn` de `server/src/lib.rs` : première colonne sèche sur une ligne fixe ; la règle `rayon_apparition` (10) ne sert qu'à la réapparition (`server/src/sommeil.rs`) | `identique` (génération 4, G57) : `gen::spawn_target` cherche comme Minecraft la terre (continentalité ≥ −0,11) hors des vallées (bizarrerie au-delà de ±0,16) au plus près de l'origine (coût du climat × 2 048² plus la distance au carré, recherches en spirale jusqu'à 2 048 puis 512 blocs), puis `find_spawn` parcourt en spirale onze chunks de côté et prend la première colonne où l'on tient (`gen::respawn_y`) ; le nouveau venu, comme celui qui réapparaît, est dispersé à `rayon_apparition` blocs (toutes les colonnes du carré d'un pas premier, borné par le mur du monde) — `server/src/sommeil.rs` ; les générations 1 à 3 gardent la ligne fixe | — |
 | Préréglage `normal` | monde standard | « Ordinaire », le type par défaut de l'écran de création — `shared/src/sekai.rs` (E10) | `identique` | — |
 | Préréglage `flat` + 9 préréglages plats (`classic_flat`, `tunnelers_dream`, `water_world`, `overworld`, `snowy_kingdom`, `bottomless_pit`, `desert`, `redstone_ready`, `the_void`) | construire, tester | monde tatami et ses neuf préréglages aux couches de Minecraft : tatami classique, rêve du mineur, monde des eaux, tatami de la surface, royaume de neige, puits sans fond, dunes, prêt pour les shikake, vide céleste (plate-forme de pierre de 33 × 33 sous l'apparition) ; un seul pays chacun ; apparition au milieu du premier chunk — `sekai::flat_chunk`, `find_spawn` (E10) | `différent` : ni structures (villages…) ni décor (lacs, arbres du préréglage de la surface), pas d'éditeur de couches | « Monde tatami » |
 | Préréglage `large_biomes` (biomes × 4) | grands espaces | grand archipel : continentalité, érosion, température et humidité quatre fois plus lentes (la bizarrerie non) — `chikei::climate` (E10) | `identique` | « Grand archipel » |

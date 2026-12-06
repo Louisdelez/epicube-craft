@@ -2827,6 +2827,16 @@ impl Server {
                 *dst = src;
             }
         }
+        // G57 : un nouveau venu apparait, comme a la reapparition, a `rayon_apparition` blocs au plus du point
+        // d'apparition du monde (ServerPlayer.adjustSpawnLocation).
+        let first = c.pos == self.spawn && std::env::var("EPICUBE_DEMO").is_err();
+        if first && self.world.gen >= 4 {
+            let spot = self.spawn_spot();
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.pos = spot;
+            }
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return };
         c.prev = c.pos;
         c.fall_peak = c.pos[1];
         c.name = name.clone();
@@ -7123,6 +7133,31 @@ impl Server {
             }
         }
         let clouds = seed.kind() == shared::sekai::NUAGES;
+        // G57 : en generation 4, comme Minecraft (ServerLevel.setInitialSpawn) : le chunk du point vise
+        // (`gen::spawn_target`), puis en spirale ses voisins a cinq chunks au plus ; dans chacun, colonne par colonne
+        // (x puis z), la premiere ou l'on tient (`gen::respawn_y`).
+        if seed.gen() >= 4 && !clouds {
+            let (tx, tz) = gen::spawn_target(seed);
+            let (ccx, ccz) = (tx >> 4, tz >> 4);
+            let (mut j, mut k, mut l, mut i1) = (0i32, 0i32, 0i32, -1i32);
+            for _ in 0..121 {
+                if (-5..=5).contains(&j) && (-5..=5).contains(&k) {
+                    let chunk = gen::generate(0, seed, ccx + j, ccz + k);
+                    for lx in 0..16usize {
+                        for lz in 0..16usize {
+                            if let Some(y) = gen::respawn_y(|y| (chunk.get(lx, y, lz), chunk.m[shared::chunk::idx(lx, y, lz)])) {
+                                return [((ccx + j) * 16 + lx as i32) as f64 + 0.5, y as f64 + 0.05, ((ccz + k) * 16 + lz as i32) as f64 + 0.5];
+                            }
+                        }
+                    }
+                }
+                if j == k || (j < 0 && j == -k) || (j > 0 && j == 1 - k) {
+                    (l, i1) = (-i1, l);
+                }
+                j += l;
+                k += i1;
+            }
+        }
         for i in 0..400 {
             let (x, z) = (8 + i * 13, 8 + (i * 7) % 31);
             let (h, _) = gen::column(self.world.graine(), x, z);

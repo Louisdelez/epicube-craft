@@ -597,7 +597,9 @@ impl Server {
     }
 
     /// Un point sur pres du point d'apparition du monde, a `rayon_apparition` blocs au plus (10 par defaut) :
-    /// une colonne au hasard dont le sol est solide et sec.
+    /// une colonne au hasard dont le sol est solide et sec. G57 : en generation 4, comme Minecraft
+    /// (ServerPlayer.adjustSpawnLocation) : le rayon borne par la distance au mur du monde, toutes les colonnes du
+    /// carre visitees d'un pas premier avec leur nombre a partir d'une au hasard, la premiere ou l'on tient.
     pub(crate) fn spawn_spot(&mut self) -> [f64; 3] {
         let base = self.spawn;
         let r = self.game.get(shared::gamerules::RESPAWN_RADIUS);
@@ -605,6 +607,24 @@ impl Server {
             return base;
         }
         self.enter(0);
+        if self.world.gen >= 4 {
+            let wall = self.border.distance(base[0], base[2]).floor() as i32;
+            let r = if wall <= 1 { 1 } else { r.min(wall) };
+            let side = 2 * r + 1;
+            let n = side * side;
+            let step = if n <= 16 { n - 1 } else { 17 };
+            let start = self.rng.range(0, n);
+            for l in 0..n {
+                let i = (start + step * l) % n;
+                let (x, z) = (base[0].floor() as i32 + i % side - r, base[2].floor() as i32 + i / side - r);
+                self.world.ensure((x >> 4, z >> 4));
+                let world = &self.world;
+                if let Some(y) = shared::gen::respawn_y(|y| world.get([x, y as i32, z]).unwrap_or((AIR, 0))) {
+                    return [x as f64 + 0.5, y as f64, z as f64 + 0.5];
+                }
+            }
+            return base;
+        }
         for _ in 0..20 {
             let (x, z) = (base[0].floor() as i32 + self.rng.range(-r, r + 1), base[2].floor() as i32 + self.rng.range(-r, r + 1));
             self.world.ensure((x >> 4, z >> 4));
