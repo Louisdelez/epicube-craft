@@ -16,8 +16,9 @@ use crate::trees as tr;
 pub use crate::pays::Pays;
 use crate::util::{fbm2, hash, noise2, noise3, Rng};
 
-/// La version de generation des mondes neufs : 1 le relief en carte de hauteurs, 2 le relief 3D du chikei.
-pub const GEN: u8 = 3;
+/// La version de generation des mondes neufs : 1 le relief en carte de hauteurs, 2 le relief 3D du chikei, 3 les
+/// bruits de Minecraft (G14) ; 4 (G50 et suivants) les reglages fins du decor de Minecraft : la geode (`geode`).
+pub const GEN: u8 = 4;
 
 /// La graine de la generation, et la version de generation du monde (les mondes gardent la leur).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -2052,6 +2053,171 @@ pub fn geode(seed: Seed, rx: i32, rz: i32) -> Option<([i32; 3], i32)> {
     Some(([rx * GEODE_REGION + rng.range(8, 56), rng.range(12, 96), rz * GEODE_REGION + rng.range(8, 56)], r))
 }
 
+/// G51 : un tirage triangulaire de -`n` a `n` (TrapezoidInt.triangle).
+fn triangle(rng: &mut Rng, n: i32) -> i32 {
+    rng.range(0, n + 1) + rng.range(0, n + 1) - n
+}
+
+/// G51 : les touffes de la generation 4, comme Minecraft (patch_cactus_desert, patch_waterlily) : dans un chunk de
+/// desert sur six, dix essais de saboten autour d'un point du sol (decales de -7 a 7, et de -3 a 3 en hauteur), une
+/// colonne de 1 a 3 (plus souvent basse) sur le sable, la ou rien ne la touche, une fois sur quatre fleurie ; dans un
+/// chunk de marais, quatre touffes de dix essais de lotus sur l'eau. Chaque chunk refait les touffes des voisins qui
+/// le touchent et ne pose que ses blocs.
+fn patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    let inside = |p: [i32; 3]| (0..16).contains(&(p[0] - x0)) && (0..16).contains(&(p[2] - z0)) && (1..H as i32 - 1).contains(&p[1]);
+    let at = |c: &Chunk, p: [i32; 3]| c.get((p[0] - x0) as usize, p[1] as usize, (p[2] - z0) as usize);
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            // Les saboten : un chunk de desert sur six (patch_cactus_desert), un chunk de badlands sur treize
+            // (patch_cactus_decorated), chacun son tirage.
+            for (salt, odds) in [(0x51ca, 6), (0x51cb, 13)] {
+                let mut rng = Rng::new(hash(ncx, salt, ncz, seed.n.wrapping_add(salt as u32)) as u64 | 1);
+                if rng.range(0, odds) != 0 {
+                    continue;
+                }
+                let o = [ncx * 16 + rng.range(0, 16), 0, ncz * 16 + rng.range(0, 16)];
+                let (h, pays) = column_pays(seed, o[0], o[2]);
+                let here = if odds == 6 { pays == Pays::Desert } else { matches!(pays, Pays::Badlands | Pays::ErodedBadlands | Pays::WoodedBadlands) };
+                if here {
+                    for _ in 0..10 {
+                        let p = [o[0] + triangle(&mut rng, 7), h + 1 + triangle(&mut rng, 3), o[2] + triangle(&mut rng, 7)];
+                        let up = rng.range(0, 3) + 1;
+                        let tall = 1 + rng.range(0, up);
+                        let flower = rng.range(0, 4) == 0;
+                        if !inside(p) || at(c, p) != AIR || !matches!(at(c, [p[0], p[1] - 1, p[2]]), SAND | AKASUNA) {
+                            continue;
+                        }
+                        // CactusBlock.canSurvive : rien de plein a cote.
+                        let touched = |c: &Chunk, y: i32| {
+                            crate::signal::DIRS4.iter().any(|d| {
+                                let q = [p[0] + d[0], y, p[2] + d[2]];
+                                inside(q) && (crate::blocks::solid(at(c, q), 0) || at(c, q) == CACTUS)
+                            })
+                        };
+                        let mut top = 0;
+                        for k in 0..tall {
+                            let y = p[1] + k;
+                            if !inside([p[0], y, p[2]]) || at(c, [p[0], y, p[2]]) != AIR || touched(c, y) {
+                                break;
+                            }
+                            c.set((p[0] - x0) as usize, y as usize, (p[2] - z0) as usize, CACTUS);
+                            top = k + 1;
+                        }
+                        let y = p[1] + top;
+                        if top > 0 && flower && inside([p[0], y, p[2]]) && at(c, [p[0], y, p[2]]) == AIR {
+                            c.set((p[0] - x0) as usize, y as usize, (p[2] - z0) as usize, CACTUS_FLOWER);
+                        }
+                    }
+                }
+            }
+            // Les lotus : quatre touffes par chunk de marais ou de mangrove (patch_waterlily).
+            let mut rng = Rng::new(hash(ncx, 0x10a5, ncz, seed.n.wrapping_add(0x10a5)) as u64 | 1);
+            for _ in 0..4 {
+                let o = [ncx * 16 + rng.range(0, 16), 0, ncz * 16 + rng.range(0, 16)];
+                let (h, pays) = column_pays(seed, o[0], o[2]);
+                let top = h.max(seed.sea()) + 1;
+                let tries: Vec<[i32; 3]> = (0..10).map(|_| [o[0] + triangle(&mut rng, 7), top + triangle(&mut rng, 3), o[2] + triangle(&mut rng, 7)]).collect();
+                if !matches!(pays, Pays::Swamp | Pays::MangroveSwamp) {
+                    continue;
+                }
+                for p in tries {
+                    if inside(p) && at(c, p) == AIR && at(c, [p[0], p[1] - 1, p[2]]) == WATER {
+                        c.set((p[0] - x0) as usize, p[1] as usize, (p[2] - z0) as usize, LOTUS);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// G52 : l'amamo de chaque mer (seagrass_* : essais par chunk, part de grand amamo en pour cent) et le kelp (kelp_cold,
+/// kelp_warm : jusqu'a tant d'essais selon un bruit lent), comme Minecraft.
+pub fn sea_counts(p: Pays) -> (i32, u32, i32) {
+    use Pays::*;
+    match p {
+        Ocean => (48, 30, 120),
+        DeepOcean => (48, 80, 120),
+        ColdOcean => (32, 30, 120),
+        DeepColdOcean => (40, 80, 120),
+        LukewarmOcean => (80, 30, 80),
+        DeepLukewarmOcean => (80, 80, 80),
+        WarmOcean => (80, 30, 0),
+        River => (48, 40, 0),
+        Swamp => (64, 60, 0),
+        _ => (0, 0, 0),
+    }
+}
+
+/// G52 : l'amamo et le kelp de la generation 4. L'amamo : pour chaque sorte, autant d'essais que sa mer en veut, a
+/// une case du chunk decalee de -7 a 7, sur le fond, dans l'eau, s'il tombe dans une mer de cette sorte ; grand (s'il
+/// a de l'eau au-dessus) tant de fois sur cent. Le kelp : ceil(bruit x 120 ou 80) essais dans le chunk, une colonne
+/// de 1 a 10 dans l'eau, sur un fond plein.
+fn sea_patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], lands: &[[Pays; 16]; 16]) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    let sorts = [(48, 30), (48, 80), (32, 30), (40, 80), (80, 30), (80, 80), (48, 40), (64, 60)];
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            for (k, &(count, tall_pc)) in sorts.iter().enumerate() {
+                let mut rng = Rng::new(hash(ncx, 0x5ea0 + k as i32, ncz, seed.n.wrapping_add(0x5ea0)) as u64 | 1);
+                for _ in 0..count {
+                    let x = ncx * 16 + rng.range(0, 16) + triangle(&mut rng, 7);
+                    let z = ncz * 16 + rng.range(0, 16) + triangle(&mut rng, 7);
+                    let roll = rng.range(0, 100) as u32;
+                    let (lx, lz) = (x - x0, z - z0);
+                    if !(0..16).contains(&lx) || !(0..16).contains(&lz) {
+                        continue;
+                    }
+                    let (lx, lz) = (lx as usize, lz as usize);
+                    let (n, pc, _) = sea_counts(lands[lz][lx]);
+                    if (n, pc) != (count, tall_pc) {
+                        continue;
+                    }
+                    let y = hs[lz][lx] as usize + 1;
+                    if y + 1 >= H || c.get(lx, y, lz) != WATER || c.m[idx(lx, y, lz)] != 0 || !opaque(c.get(lx, y - 1, lz)) {
+                        continue;
+                    }
+                    if roll < tall_pc {
+                        if c.get(lx, y + 1, lz) == WATER && c.m[idx(lx, y + 1, lz)] == 0 {
+                            set_m(c, lx, y, lz, WATER, AMAMO_LOW);
+                            set_m(c, lx, y + 1, lz, WATER, AMAMO_HIGH);
+                        }
+                    } else {
+                        set_m(c, lx, y, lz, WATER, AMAMO_SHORT);
+                    }
+                }
+            }
+        }
+    }
+    // Le kelp, dans le chunk meme : le bruit lent des fleurs (BIOME_INFO_NOISE, sur 80 blocs) donne le nombre d'essais.
+    let noise = noise2(x0 as f64 / 80.0, z0 as f64 / 80.0, 2345) as f64;
+    let mut rng = Rng::new(hash(cx, 0x6e1f, cz, seed.n.wrapping_add(0x6e1f)) as u64 | 1);
+    for ratio in [120, 80] {
+        let n = (noise * ratio as f64).ceil().max(0.0) as i32;
+        for _ in 0..n {
+            let (lx, lz) = (rng.range(0, 16) as usize, rng.range(0, 16) as usize);
+            let tall = rng.range(0, 10) as usize + 1;
+            let age = 20 + rng.range(0, 4) as u8;
+            if sea_counts(lands[lz][lx]).2 != ratio {
+                continue;
+            }
+            let base = hs[lz][lx] as usize + 1;
+            if base + 1 >= H || !opaque(c.get(lx, base - 1, lz)) || c.get(lx, base, lz) != WATER || c.m[idx(lx, base, lz)] != 0 || c.get(lx, base + 1, lz) != WATER {
+                continue;
+            }
+            // La colonne s'arrete sous la surface (il faut de l'eau au-dessus de chaque bout de kelp).
+            let mut top = base;
+            while top + 1 < base + tall && top + 2 < H && c.get(lx, top + 2, lz) == WATER && c.m[idx(lx, top + 1, lz)] == 0 {
+                top += 1;
+            }
+            for y in base..=top {
+                let m = if y == top { age } else { 25 };
+                set_m(c, lx, y, lz, WATER, KELP + m);
+            }
+        }
+    }
+}
+
 /// Contenu d'un coffre pose par la generation : toujours le meme pour un coffre donne.
 /// Chaque monde et chaque structure a son butin ; `table` est la metadonnee du coffre.
 pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
@@ -3413,8 +3579,11 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         big_dripstones(&mut c, seed, cx, cz, &hs);
     }
 
-    // Geode : coquille de basalte, couche de hokai-seki (la calcite), paroi de cristal, coeur vide.
-    if let Some((g, radius)) = geode(seed, x0.div_euclid(GEODE_REGION), z0.div_euclid(GEODE_REGION)) {
+    // Geode : coquille de basalte, couche de hokai-seki (la calcite), paroi de cristal, coeur vide ; G50 : en
+    // generation 4, celle de Minecraft (`geode`).
+    if seed.gen() >= 4 {
+        crate::geode::paint(&mut c, seed, cx, cz);
+    } else if let Some((g, radius)) = geode(seed, x0.div_euclid(GEODE_REGION), z0.div_euclid(GEODE_REGION)) {
         for lz in 0..16usize {
             for lx in 0..16usize {
                 let (dx, dz) = (x0 + lx as i32 - g[0], z0 + lz as i32 - g[2]);
@@ -3727,19 +3896,22 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             let r = hash(x, 3, z, seed.n);
             // Les fonds : le kelp (un essai sur `kelp`), l'amamo (un sur `grass`, grand `tall` fois sur dix) ; en
             // generation 2, selon la mer (voir `sea_plants`).
-            let (kelp, grass, tall) = if seed.deep() {
+            let (kelp, grass, tall) = if seed.gen() >= 4 {
+                // G52 : en generation 4, l'amamo et le kelp aux comptes de Minecraft (`sea_patches`).
+                (0, 0, 0)
+            } else if seed.deep() {
                 sea_plants(lands[lz][lx])
             } else {
                 (if matches!(biome, Biome::Snow | Biome::Swamp) { 0 } else { 5 }, 3, 3)
             };
-            // Lotus poses sur l'eau calme des marais.
-            if biome == Biome::Swamp && h < seed.sea() && r % 6 == 0 && c.get(lx, seed.sea() as usize, lz) == WATER {
+            // Lotus poses sur l'eau calme des marais (G51 : en generation 4, par touffes, voir `patches`).
+            if biome == Biome::Swamp && seed.gen() < 4 && h < seed.sea() && r % 6 == 0 && c.get(lx, seed.sea() as usize, lz) == WATER {
                 c.set(lx, seed.sea() as usize + 1, lz, LOTUS);
             }
             // Les recifs de corail sango des mers chaudes (les recifs de l'ocean tiede de Minecraft) : par taches, des
             // massifs d'un a trois blocs de corail d'une couleur, coiffes d'un corail ou d'un eventail, des eventails
             // accroches a leurs flancs ; l'eau y garde ses sources.
-            if let Some(color) = reef(seed, x, z, h, biome).filter(|_| opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER) {
+            if let Some(color) = reef(seed, x, z, h, biome).filter(|_| seed.gen() < 4 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER) {
                 let tall = 1 + ((r >> 5) % 3) as usize;
                 let base = h as usize + 1;
                 let top = (base + tall).min(seed.sea() as usize - 1);
@@ -3763,7 +3935,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     let (b, m) = crate::umihotaru::place(1 + ((r >> 21) % 4) as u8, true);
                     set_m(&mut c, lx, top, lz, b, m);
                 }
-            } else if seed.deep() && matches!(lands[lz][lx], Pays::WarmOcean | Pays::LukewarmOcean | Pays::DeepLukewarmOcean) && h + 1 < seed.sea() && (r >> 23) % 40 == 0 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+            } else if seed.deep() && seed.gen() < 4 && matches!(lands[lz][lx], Pays::WarmOcean | Pays::LukewarmOcean | Pays::DeepLukewarmOcean) && h + 1 < seed.sea() && (r >> 23) % 40 == 0 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
                 // Des umi-hotaru sur le fond des mers chaudes et tiedes (sea_pickle) : une a quatre.
                 let (b, m) = crate::umihotaru::place(1 + ((r >> 25) % 4) as u8, true);
                 set_m(&mut c, lx, h as usize + 1, lz, b, m);
@@ -3850,7 +4022,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                         }
                     }
                 },
-                SAND | AKASUNA if biome == Biome::Desert && r % 160 == 0 => {
+                SAND | AKASUNA if biome == Biome::Desert && seed.gen() < 4 && r % 160 == 0 => {
                     let tall = (2 + (r >> 9) % 2) as usize;
                     for k in 1..=tall {
                         c.set(lx, hu + k, lz, CACTUS);
@@ -3863,6 +4035,15 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 _ => {}
             }
         }
+    }
+
+    // G51 : les touffes de saboten et de lotus de la generation 4.
+    if seed.gen() >= 4 {
+        patches(&mut c, seed, cx, cz);
+        // G53 : les recifs, les herbiers puis les umi-hotaru, dans l'ordre de Minecraft.
+        crate::sangosho::paint(&mut c, seed, cx, cz);
+        sea_patches(&mut c, seed, cx, cz, &hs, &lands);
+        crate::sangosho::pickles(&mut c, seed, cx, cz);
     }
 
     // Arbres : on parcourt aussi les colonnes voisines, aussi loin que le plus large des arbres peut s'etendre.
@@ -4354,7 +4535,9 @@ mod tests {
     /// sauf sous la banquise) ; les hautes terres battues des vents d'Aso sont de terre aretsuchi.
     #[test]
     fn each_sea_has_its_floor() {
-        let seed = Seed::current(12345);
+        // Les densites de la generation 3 (la generation 4 suit les comptes de Minecraft, voir
+        // `seagrass_and_kelp_follow_minecraft_counts`).
+        let seed = Seed::new(12345, 3);
         let find = |want: Pays| (0..400).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 16, -r * 16), (a * 16, r * 16), (-r * 16, a * 16), (r * 16, a * 16)])).find(|&(x, z)| (-1..=1).all(|i| (-1..=1).all(|j| pays_at(seed, x + 16 * i, z + 16 * j) == want))).unwrap_or_else(|| panic!("pas de {want:?}"));
         let count = |want: Pays, test: &dyn Fn(B, u8) -> bool| {
             let (x, z) = find(want);
@@ -4712,6 +4895,79 @@ mod tests {
         let (gx, gz) = (-20..20).flat_map(|rx| (-20..20).map(move |rz| (rx, rz))).find(|(rx, rz)| geode(SEED, *rx, *rz).is_some_and(|(g, r)| column(SEED, g[0], g[2]).0 > g[1] + r + 14)).unwrap();
         let (g, _) = geode(SEED, gx, gz).unwrap();
         assert!(count(&surface(SEED, g[0].div_euclid(16), g[2].div_euclid(16)), block(HOKAI)) > 10);
+    }
+
+    /// G52 : en generation 4, l'amamo d'une mer ordinaire, environ 48 essais par chunk (moins ceux qui tombent mal), et
+    /// du kelp la ou le bruit le veut.
+    #[test]
+    fn seagrass_and_kelp_follow_minecraft_counts() {
+        let seed = Seed::new(20251, 4);
+        let oceans: Vec<(i32, i32)> = (-80..80)
+            .flat_map(|cx| (-80..80).map(move |cz| (cx, cz)))
+            .filter(|&(cx, cz)| (0..4).all(|k| pays_at(seed, cx * 16 + 4 + (k & 1) * 8, cz * 16 + 4 + (k >> 1) * 8) == Pays::Ocean))
+            .take(12)
+            .collect();
+        assert!(oceans.len() >= 6, "{}", oceans.len());
+        let (mut grass, mut kelp) = (0, 0);
+        for &(cx, cz) in &oceans {
+            let c = surface(seed, cx, cz);
+            for i in 0..c.b.len() {
+                if c.b[i] == WATER && matches!(c.m[i], AMAMO_SHORT | AMAMO_LOW) {
+                    grass += 1;
+                }
+                if c.b[i] == WATER && (KELP + 20..=KELP + 23).contains(&c.m[i]) {
+                    kelp += 1;
+                }
+            }
+        }
+        let per = grass as f64 / oceans.len() as f64;
+        assert!((12.0..48.0).contains(&per), "amamo par chunk : {per}");
+        assert!(kelp > 0, "du kelp");
+    }
+
+    /// G51 : en generation 4, les saboten du desert par touffes (un chunk sur six), jamais l'un contre l'autre, sur le
+    /// sable ; les lotus du marais sur l'eau.
+    #[test]
+    fn cactus_and_lotus_come_in_patches() {
+        let seed = Seed::new(20251, 4);
+        let find = |b: Pays| (-300..300).step_by(5).flat_map(|cx| (-300..300).step_by(5).map(move |cz| (cx, cz))).filter(move |&(cx, cz)| column_pays(seed, cx * 16 + 8, cz * 16 + 8).1 == b);
+        let (mut cacti, mut chunks) = (0, 0);
+        for (cx, cz) in find(Pays::Desert).take(48) {
+            let c = surface(seed, cx, cz);
+            chunks += 1;
+            for z in 0..16 {
+                for x in 0..16 {
+                    for y in 1..H - 1 {
+                        if c.get(x, y, z) == CACTUS {
+                            cacti += 1;
+                            assert!(matches!(c.get(x, y - 1, z), SAND | AKASUNA | CACTUS));
+                            for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+                                let (nx, nz) = (x as i32 + dx, z as i32 + dz);
+                                if (0..16).contains(&nx) && (0..16).contains(&nz) {
+                                    assert_ne!(c.get(nx as usize, y, nz as usize), CACTUS, "deux saboten l'un contre l'autre");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(chunks > 10 && cacti > 5, "{cacti} saboten dans {chunks} chunks");
+        let mut lotus = 0;
+        for (cx, cz) in find(Pays::Swamp).take(24) {
+            let c = surface(seed, cx, cz);
+            for z in 0..16 {
+                for x in 0..16 {
+                    for y in 1..H - 1 {
+                        if c.get(x, y, z) == LOTUS {
+                            lotus += 1;
+                            assert_eq!(c.get(x, y - 1, z), WATER);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(lotus > 0, "des lotus");
     }
 
     /// D10j : les pierres a ishi-mushi ne naissent que dans les Alpes, dans la pierre et l'ardoise, sous 137.

@@ -15,6 +15,8 @@ pub mod flowers;
 pub mod effects;
 pub mod gamerules;
 pub mod gen;
+pub mod geode;
+pub mod sangosho;
 pub mod fuki;
 pub mod haigoke;
 pub mod hirugi;
