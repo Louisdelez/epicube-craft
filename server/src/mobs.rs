@@ -70,6 +70,7 @@ pub(crate) mod komori;
 pub(crate) mod panda;
 pub(crate) mod konayuki;
 pub(crate) mod climat;
+pub(crate) mod ittan;
 #[cfg(test)]
 mod creatures9;
 
@@ -281,6 +282,8 @@ pub struct Mob {
     pub(crate) omugai: omugai::Omugai,
     /// Ce qui fait d'un kesaran un kesaran (voir `kesaran`).
     pub(crate) kesaran: kesaran::Kesaran,
+    /// Ce qui fait d'un ittan-momen un ittan-momen (voir `ittan`).
+    pub(crate) ittan: ittan::Ittan,
     /// La vie d'un villageois, que garde le tsukimono (voir `village`).
     pub(crate) folk: crate::village::Folk,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
@@ -765,6 +768,7 @@ impl Server {
                     .or_else(|| higuma::shown_state(m))
                     .or_else(|| gama::shown_state(m))
                     .or_else(|| climat::shown_state(m))
+                    .or_else(|| ittan::shown_state(m))
                     .or_else(|| kumo::shown_state(m))
                     .or_else(|| komori::shown_state(m))
                     .or_else(|| koke::shown_state(m))
@@ -976,6 +980,7 @@ impl Server {
             osanshouo: osanshouo::Osanshouo::default(),
             omugai: omugai::Omugai::default(),
             kesaran: kesaran::Kesaran::default(),
+            ittan: ittan::Ittan::default(),
             folk: crate::village::Folk::default(),
             love_by: None,
             yoroi_event: None,
@@ -1129,6 +1134,10 @@ impl Server {
         if s.kind == mk::OKAMI {
             m.pet.yoroi = s.gear.first().copied().flatten().filter(|st| st.id == items::OKAMI_YOROI);
         }
+        // Le furoshiki d'un ittan-momen.
+        if s.kind == mk::ITTAN_MOMEN {
+            m.ittan.harness = s.gear.first().copied().flatten().filter(|st| shared::momen::is_harness(st.id));
+        }
         // Le Nio, oeuvre d'un joueur ou gardien du village.
         if s.kind == mk::NIO {
             m.pet.variant = s.variant.min(1);
@@ -1280,6 +1289,8 @@ impl Server {
                     vec![m.head, m.wear[0], m.wear[1], m.wear[2]]
                 } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
                     vec![m.pet.yoroi]
+                } else if m.kind == mk::ITTAN_MOMEN && m.ittan.harness.is_some() {
+                    vec![m.ittan.harness]
                 } else if mk::hostile(m.kind) {
                     (0..5).map(|k| m.gear(k)).collect()
                 } else {
@@ -1557,7 +1568,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI | mk::OROCHI) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
+            let flying = matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI | mk::OROCHI | mk::ITTAN_MOMEN) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1634,6 +1645,8 @@ impl Server {
                 self.mejiro_step(m, &scene);
             } else if m.kind == mk::KESARAN {
                 self.kesaran_step(m, &scene);
+            } else if m.kind == mk::ITTAN_MOMEN {
+                self.ittan_step(m, &scene, riders.get(&m.id), &mut acts);
             } else if mk::is_fish(m.kind) {
                 self.fish_step(m, &players, &shoal, &bodies, &scene, &mut acts);
                 self.aquatic_growth(m, &mut acts);
@@ -2464,7 +2477,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| climat::state_change(m)).or_else(|| kumo::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or_else(|| orochi::state_change(m)).or_else(|| kuraoni::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| climat::state_change(m)).or_else(|| ittan::state_change(m)).or_else(|| kumo::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or_else(|| orochi::state_change(m)).or_else(|| kuraoni::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
@@ -2626,6 +2639,8 @@ impl Server {
                     None if m.kind == mk::GAKI => gaki::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::OKUBI => okubi::loot(looting, &mut self.rng),
                     None if m.kind == mk::SAZAE_ONI => sazae::loot(looting, &mut self.rng),
+                    // L'ittan-momen : son furoshiki.
+                    None if m.kind == mk::ITTAN_MOMEN => m.ittan.harness.take().into_iter().collect(),
                     // Orochi : son etoile, toujours.
                     None if m.kind == mk::OROCHI => vec![Stack::new(items::OROCHI_HOSHI, 1)],
                     // Kuraoni : une haha-goke.
@@ -4288,6 +4303,10 @@ impl Server {
         }
         // Un ema de son genre : un petit parait (voir `ema`).
         if self.ema_on_mob(id, mob_id) {
+            return;
+        }
+        // L'ittan-momen : la boule de neige, le furoshiki, les cisailles, y monter, en descendre (voir `ittan`).
+        if self.ittan_interact(id, mob_id) {
             return;
         }
         // Un vehicule : on y monte, ou l'on en descend.

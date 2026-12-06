@@ -193,6 +193,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::KUSARE_OMUGAI | mk::SANGO_OMUGAI => ("coup_bois", 1.1),
         // Le kesaran-pasaran : un tintement, la voix de la grue tres aigue.
         mk::KESARAN => ("grue", 3.2),
+        // L'ittan-momen : un roucoulement doux et flute, la voix du yurei tres aigue.
+        mk::ITTAN_MOMEN => ("yurei", 1.9),
         // Le suna-oni : la voix de l'oni, plus sourde et plus seche.
         mk::SUNA_ONI => ("oni", 0.65),
         // Le funayurei : un gargouillis, la voix de l'oni noyee.
@@ -429,6 +431,18 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // Le kesaran-pasaran : il chante (un objet en main, ou les mains vides), prend un objet, on le lui reprend, il
         // lance son sac.
+        // G10 : le hoshi-momen pose (a sec, dans l'eau), il se regonfle, il eclot ; l'ittan-momen prend son
+        // furoshiki, baisse et releve ses lunettes, mange une boule de neige.
+        kind::ITTAN => match pitch {
+            0 => audio::play_tuned("coup_tissu", Some(at), 0.7, 0.8, audio::RANGE),
+            1 => audio::play_tuned("plouf", Some(at), 0.6, 1.2, audio::RANGE),
+            2 => audio::play_tuned("coup_tissu", Some(at), 0.6, 1.4, audio::RANGE),
+            3 => audio::play_tuned("yurei", Some(at), 0.8, 2.2, audio::RANGE),
+            4 => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.0, audio::RANGE),
+            5 => audio::play_tuned("clic", Some(at), 0.6, 0.8, audio::RANGE),
+            6 => audio::play_tuned("clic", Some(at), 0.6, 1.1, audio::RANGE),
+            _ => audio::play_tuned("mange", Some(at), 0.6, 1.3, audio::RANGE),
+        },
         kind::KESARAN => match pitch {
             0 => audio::play_tuned("grue", Some(at), 0.3, 3.4, audio::RANGE),
             1 => audio::play_tuned("grue", Some(at), 0.3, 3.0, audio::RANGE),

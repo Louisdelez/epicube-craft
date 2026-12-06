@@ -24,9 +24,9 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 126 (79 %).** **Différents : 23 (14 %).** **Absents : 11 (7 %).** (Après G9, le 6 décembre.)
+- **Identiques : 126 (79 %).** **Différents : 24 (15 %).** **Absents : 10 (6 %).** (Après G10, le 6 décembre.)
   (Le 1er décembre : 0 / 23 / 137.)
-- Epicube numérote aujourd'hui ses créatures de 0 à 114 (`shared/src/mobs.rs` ; certains numéros ne sont que des
+- Epicube numérote aujourd'hui ses créatures de 0 à 116 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
   projectiles.
 
@@ -34,7 +34,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 |---|---:|---:|---:|---:|
 | 1. Animaux de ferme et d'élevage | 11 | 7 | 4 | 0 |
 | 2. Compagnons apprivoisables | 6 | 5 | 1 | 0 |
-| 3. Montures | 11 | 10 | 0 | 1 |
+| 3. Montures | 11 | 10 | 1 | 0 |
 | 4. Faune sauvage et d'ambiance | 5 | 5 | 0 | 0 |
 | 5. Créatures aquatiques | 13 | 9 | 4 | 0 |
 | 6. Monstres de la Surface et des grottes | 19 | 15 | 3 | 1 |
@@ -47,7 +47,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 13. Véhicules | 29 | 26 | 1 | 2 |
 | 14. Décorations-entités | 7 | 5 | 1 | 1 |
 | 15. Objets-entités et entités techniques | 13 | 7 | 1 | 5 |
-| **Total** | **160** | **126** | **23** | **11** |
+| **Total** | **160** | **126** | **24** | **10** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -116,7 +116,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:skeleton_horse` | 15 PV, piège d'orage (4 cavaliers), nage | Hone-uma `mk::HONE_UMA` (D3g, `server/src/meteo.rs`) | `identique` | — |
 | `minecraft:zombie_horse` | 25 PV, cavalier zombie à lance (plaines) | Kusare-uma `mk::KUSARE_UMA` (D3g, D3f) | `identique` | — |
 | `minecraft:strider` | 20 PV, marche sur la lave, champignon tordu au bâton, grelotte | Yōgan-gani `mk::YOGAN_GANI` (`server/src/mobs/yogangani.rs`, D12g) | `identique` | reishi au bout d'un bâton |
-| `minecraft:happy_ghast` | 20 PV, monture volante à 4 places, harnais ; né d'une larme séchée mouillée | — | `absent` | **Ittan-momen** (rouleau de tissu volant) à quatre places, harnais de **furoshiki** ; né d'un « rouleau desséché » mouillé |
+| `minecraft:happy_ghast` | 20 PV, monture volante à 4 places, harnais ; né d'une larme séchée mouillée | Ittan-momen `mk::ITTAN_MOMEN` (`server/src/mobs/ittan.rs`, G10) | `différent` : 20 PV, 4 × 4 × 4 (le petit 0,2375 fois), vol à 0,05 × 5/3 par tick et frein 0,91 ; le petit suit à 16 blocs (3 au plus près), grandit à la boule de neige (10 % du reste) ; l'adulte suit le furoshiki à 7 blocs, le prend d'un clic droit, porte quatre passagers aux quatre côtés, le premier joueur le mène (saut pour monter, recul à moitié, virage de 8 %), lunettes baissées en vol ; immobile 10 ticks après qu'on le quitte et tant qu'un joueur se tient dessus ; domaine de 64 blocs (32 harnaché) ; soin d'un point toutes les 600 ticks (20 sous la pluie et dans les nuages) ; cisailles ; écarts : pas d'attache de laisse aux quatre coins, l'adulte ne se noie pas | **Ittan-momen** (rouleau de tissu volant) à quatre places, harnais de **furoshiki** ; né d'un « rouleau desséché » mouillé |
 
 ## 4. Faune sauvage et d'ambiance
 

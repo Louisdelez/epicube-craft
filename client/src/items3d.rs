@@ -58,6 +58,9 @@ const SPARE_CELLS: usize = 4;
 /// libres : deux rangees de cases.
 const SPARE2_Y: usize = 4 * AT + 29 * TILE;
 const SPARE2_CELLS: usize = PER_ROW * 2;
+/// Une troisieme reserve, au bas de la sixieme page (rangees de tuiles 30 et 31) : une rangee de cases.
+const SPARE3_Y: usize = 5 * AT + 30 * TILE;
+const SPARE3_CELLS: usize = PER_ROW;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -466,7 +469,12 @@ pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
                             Some((SPARE_X + s * ICELL, SPARE_Y, ICELL))
                         } else {
                             let s = s - SPARE_CELLS;
-                            (s < SPARE2_CELLS).then_some(((s % PER_ROW) * ICELL, SPARE2_Y + (s / PER_ROW) * ICELL, ICELL))
+                            if s < SPARE2_CELLS {
+                                Some(((s % PER_ROW) * ICELL, SPARE2_Y + (s / PER_ROW) * ICELL, ICELL))
+                            } else {
+                                let s = s - SPARE2_CELLS;
+                                (s < SPARE3_CELLS).then_some((s * ICELL, SPARE3_Y, ICELL))
+                            }
                         }
                     }
                 }
@@ -848,7 +856,7 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(cell_ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS - 8 + SPARE_CELLS + SPARE2_CELLS, "plus d'objets que de cases de texture libres");
+        assert!(cell_ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS - 8 + SPARE_CELLS + SPARE2_CELLS + SPARE3_CELLS, "plus d'objets que de cases de texture libres");
         assert!(PAGE6_Y + 2 * ICELL <= 5 * AT + (shared::blocks::t::HORI as usize - 5 * 1024) / 32 * TILE, "les cases de la sixieme page passent sous les tuiles de l'archeologie");
         let mut names = std::collections::HashSet::new();
         for id in ids() {

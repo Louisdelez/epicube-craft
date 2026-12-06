@@ -1234,6 +1234,8 @@ pub struct App {
     /// Monture qui saute (equide apprivoise et selle) : la barre de saut remplace l'experience ; le saut se prepare
     /// tant que la touche est tenue (secondes).
     pub(crate) steed_jumper: bool,
+    /// G10 : l'ittan-momen adulte sur lequel on se tient, et ou il etait : on se deplace avec lui.
+    deck: Option<(u32, Vec3)>,
     pub(crate) ride_charge: Option<f32>,
     /// La vie de la monture vivante que l'on mene (vie, maximum) : ses coeurs remplacent la faim.
     pub(crate) steed_hp: Option<[f32; 2]>,
@@ -1574,6 +1576,7 @@ impl App {
             ride_yaw: None,
             steer_sent: 0,
             steed_jumper: false,
+            deck: None,
             ride_charge: None,
             steed_hp: None,
             seed_label: None,
@@ -3715,7 +3718,7 @@ impl App {
             .filter_map(|(id, m)| {
                 let (hw, h) = mk::size(m.kind);
                 let (hw, h) = (hw as f32, h as f32);
-                let k = if m.baby { 0.55 } else { 1.0 } * if mk::nuppe_kind(m.kind) { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 };
+                let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 } * if mk::nuppe_kind(m.kind) { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 };
                 let (min, max) = (m.shown - Vec3::new(hw, 0.0, hw) * k, m.shown + Vec3::new(hw, h, hw) * k);
                 // La tete du Ryujin, a 3,5 blocs devant son corps, se vise a part (elle prend les coups pleins).
                 let head = (m.kind == mk::WYRM).then(|| {
@@ -3976,7 +3979,7 @@ impl App {
                             (fwd, side) = (sy, sx);
                         }
                         let run = inp.down(k.key(controls::Act::Sprint)) || self.sprint_latch;
-                        for (on, bit) in [(fwd > 0.3, FORWARD), (fwd < -0.3, BACK), (side < -0.3, LEFT), (side > 0.3, RIGHT), (run && fwd > 0.3, SPRINT)] {
+                        for (on, bit) in [(fwd > 0.3, FORWARD), (fwd < -0.3, BACK), (side < -0.3, LEFT), (side > 0.3, RIGHT), (run && fwd > 0.3, SPRINT), (kind == mk::ITTAN_MOMEN && inp.down(k.key(controls::Act::Jump)), UP)] {
                             if on {
                                 keys |= bit;
                             }
@@ -4333,6 +4336,12 @@ impl App {
             let before = self.pos;
             let falling = self.vel.y;
             let step = if walking { shared::physics::STEP as f32 } else { 0.0 };
+            // Debout sur un ittan-momen, on suit ses deplacements.
+            if let Some((id, last)) = self.deck.take() {
+                if let Some(m) = self.mobs.get(&id) {
+                    self.pos += m.shown - last;
+                }
+            }
             // Accroupi, l'ashiba ne porte pas : on descend au travers ; debout, des bottes de cuir tiennent sur la neige
             // poudreuse.
             let r = if self.sneaking {
@@ -4344,6 +4353,20 @@ impl App {
             };
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
+            // Le dos d'un ittan-momen adulte porte comme un bloc (sa boite de 4 x 4 x 4) : on s'y pose en tombant.
+            if walking && self.vel.y <= 0.0 {
+                let reach = 2.0 + HALF_W;
+                let deck = self.mobs.iter().filter(|(_, m)| m.kind == mk::ITTAN_MOMEN && !m.baby).find(|(_, m)| {
+                    let top = m.shown.y + 4.0;
+                    (self.pos.x - m.shown.x).abs() < reach && (self.pos.z - m.shown.z).abs() < reach && self.pos.y <= top + 0.02 && before.y.max(self.pos.y) >= top - 0.6
+                });
+                if let Some((&id, m)) = deck {
+                    self.pos.y = m.shown.y + 4.0;
+                    self.vel.y = 0.0;
+                    self.on_ground = true;
+                    self.deck = Some((id, m.shown));
+                }
+            }
             // La bordure reglable : qui etait dedans n'en sort pas (le mur arrete comme un bloc).
             if !self.border.untouched() {
                 let (a, b) = (self.abs(before), self.abs(self.pos));
@@ -5677,7 +5700,7 @@ impl App {
             if m.kind == mk::HOTARU_IKA && m.state <= 0.0 {
                 l[1] = 255;
             }
-            let mut k = if m.baby { 0.55 } else { 1.0 };
+            let mut k = if m.baby { mk::baby_k(m.kind) } else { 1.0 };
             // La taille du sake, le gonflement du fugu.
             if mk::is_fish(m.kind) {
                 k *= mk::fish_scale(m.kind, m.state.max(0.0) as i16) as f32;
@@ -6142,6 +6165,19 @@ impl App {
                 }
                 for (c, h, rgb) in models::gear_boxes(m.kind, s & mk::steed::SADDLE != 0, mk::steed::armor(s), s & mk::steed::CHEST != 0, shared::somekawa::rgb_of(m.tints[1])) {
                     push_box(&mut ents, at(c), basis, Vec3::ZERO, Vec3::from(h) * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, l);
+                }
+            }
+            // Le furoshiki de l'ittan-momen, a sa couleur, et ses lunettes de vol.
+            if m.kind == mk::ITTAN_MOMEN {
+                let st = m.state.max(0.0) as i16;
+                if let Some(c) = mk::ittan::harness(st) {
+                    let basis = yaw_basis(m.yaw);
+                    let d = models::DYES[c as usize & 15];
+                    let dye = [d[0], d[1], d[2]];
+                    for (c, h, rgb) in models::furoshiki_boxes(dye, st & mk::ittan::RIDDEN != 0) {
+                        let at = origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
+                        push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, l);
+                    }
                 }
             }
             // Le collier d'un compagnon apprivoise, a la couleur de sa teinture.
@@ -6756,7 +6792,7 @@ impl App {
         }
         // G7 : la creature nommee que l'on vise montre son nom au-dessus d'elle (shouldShowName).
         if let Some((m, name)) = self.aimed_mob.and_then(|id| Some((self.mobs.get(&id)?, self.mob_names.get(&id)?))) {
-            let tall = mk::size(m.kind).1 as f32 * if m.baby { 0.55 } else { 1.0 };
+            let tall = mk::size(m.kind).1 as f32 * if m.baby { mk::baby_k(m.kind) } else { 1.0 };
             let clip = vp * (m.shown + Vec3::Y * (tall + 0.5)).extend(1.0);
             if clip.w > 0.1 {
                 let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);

@@ -20,13 +20,13 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1421** | 78 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **282** | 16 % | 160 |
-| **absent** | **112** | 6 % | 1563 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1441** | 79 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **278** | 15 % | 160 |
+| **absent** | **96** | 5 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
 | — identiques | 95 | | |
 | — absents | 10 | | |
-| absents qui comptent en survie (hors techniques) | **102** | | 1467 |
+| absents qui comptent en survie (hors techniques) | **86** | | 1467 |
 
 | Catégorie | éléments | identique | différent | absent |
 |---|---:|---:|---:|---:|
@@ -34,9 +34,9 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 2. Minerais et blocs de matière | 30 | 29 | 1 | 0 |
 | 3. Cuivre | 120 | 120 | 0 | 0 |
 | 4. Végétation, arbres et cultures | 168 | 95 | 73 | 0 |
-| 5. Eau, lave et océan | 67 | 62 | 5 | 0 |
+| 5. Eau, lave et océan | 67 | 66 | 1 | 0 |
 | 6. Maçonnerie | 68 | 67 | 0 | 1 |
-| 7. Couleurs | 357 | 195 | 81 | 81 |
+| 7. Couleurs | 357 | 211 | 81 | 65 |
 | 8. Yomi (équivalent du Nether) | 20 | 18 | 2 | 0 |
 | 9. Zénith (équivalent de l'End) | 7 | 2 | 5 | 0 |
 | 10. Signal (redstone) | 31 | 27 | 3 | 1 |
@@ -53,7 +53,7 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 21. Nourriture | 37 | 30 | 6 | 1 |
 | 22. Transport | 23 | 22 | 0 | 1 |
 | 23. Objets de collection et créatif | 168 | 155 | 13 | 0 |
-| **Total** | **1815** | **1421** | **282** | **112** |
+| **Total** | **1815** | **1441** | **278** | **96** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -65,10 +65,10 @@ armures, nourriture, teintures, fioles, rekōdo, tessons, gabarits, ema…). Les
 largeur qui manquait : couleurs, dix essences et les deux bois de Yomi, cuivre, pierres, océan, Yomi, Takamagahara,
 remèdes, circuits, rangement, postes de métier, décoration et collection.
 
-Les **102 absents de survie** tiennent en peu de familles : les nouveautés de 26.3 en laine (32 marches et demi-blocs,
+Les **86 absents de survie** tiennent en peu de familles : les nouveautés de 26.3 en laine (32 marches et demi-blocs,
 16 coussins), les 17 bourses, les 16 harnais, les 16 cartes d'explorateur, et cinq blocs isolés (chemin de terre,
 trois lumières de grenouille, soupe suspecte). Les lumières murales, les blocs des âmes et le tōrō de rappel sont venus
-avec le lot G4 (`shared/src/tamashii.rs`, `server/src/tamashii.rs`), l'eau dans les blocs avec G5 (`shared/src/mizu.rs`). Le lot G7 a comblé la laine de 26.3 (marches, demi-blocs, zabuton), les bourses, les cartes d'explorateur, la nafuda, le chemin de terre, les gama-tōrō, le dōdan rouge, la soupe suspecte, le sceau et la dalle de sumi-ishi : restent les 16 harnais (G10). Les **282 « différent »** sont pour moitié des familles où un seul membre manque ou s'écarte (pots garnis,
+avec le lot G4 (`shared/src/tamashii.rs`, `server/src/tamashii.rs`), l'eau dans les blocs avec G5 (`shared/src/mizu.rs`). Le lot G7 a comblé la laine de 26.3 (marches, demi-blocs, zabuton), les bourses, les cartes d'explorateur, la nafuda, le chemin de terre, les gama-tōrō, le dōdan rouge, la soupe suspecte, le sceau et la dalle de sumi-ishi ; le lot G10 a apporté les 16 furoshiki (les harnais) et le hoshi-momen (le ghast desséché, `shared/src/momen.rs`). Les **278 « différent »** sont pour moitié des familles où un seul membre manque ou s'écarte (pots garnis,
 fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, carreaux d'Arita à quatre motifs).
 
 ### Écarts transversaux (valables pour tous les blocs)
@@ -102,7 +102,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | 1 | ~~**Eau dans les blocs**~~ (fait, G5) | état `waterlogged` (écart transversal 1) | ferme des dizaines de petits écarts d'un coup (lanternes, grilles, racines, bougies, échafaudages sous l'eau) | — |
 | 2 | **Bourses** | `bundle` et ses 16 couleurs | rangement de poche, très utilisé en survie | bourse « kinchaku » |
 | 3 | **Cartes d'explorateur et étiquette de nom** | 15 `*_map`, `name_tag` | commerce du cartographe, nommer et garder ses bêtes | cartes de l'ezushi, plaque « nafuda » |
-| 4 | **Ghast heureux** | `dried_ghast`, 16 `*_harness`, son ema | monture volante de 26.x (la créature est dans la fiche 02) | « ittan-momen » desséché, harnais de nuage |
+| 4 | ~~**Ghast heureux**~~ (fait, G10) | `dried_ghast`, 16 `*_harness`, son ema | monture volante de 26.x (la créature est dans la fiche 02) | « ittan-momen » desséché, harnais de nuage |
 | 5 | **Nouveautés de laine de 26.3** | 32 `*_wool_stairs` / `*_wool_slab`, 16 `*_cushion`, `red_shrub` | familles mécaniques, déjà prévues par la table des couleurs | coussins « zabuton », arbuste rouge |
 | 6 | **Petits manques de l'herboriste** | `suspicious_stew`, `spectral_arrow`, `dirt_path`, trois `*_froglight` | effets de fleurs, silhouette des cibles, sentiers des villages | soupe de l'herboriste, flèche « kaburaya », sentier « sandō », lanternes de luciole |
 
@@ -286,7 +286,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:sea_lantern` | 0,3 ; lumière 15 | Lanterne de Ryūgū `ryugu::TORO` (D15b) | identique | — |
 | `minecraft:sponge` `minecraft:wet_sponge` (×2) | absorbe l'eau (rayon 7, 65 blocs) ; sèche au four | Kaimen `kaimen::KAIMEN`, kaimen gorgé d'eau `kaimen::NURE` (D15c) | identique (sans les gouttes qui tombent du kaimen gorgé d'eau) | — |
 | `minecraft:conduit` | conduit : respiration et vision sous l'eau, attaque les monstres | Kanju `kanju::KANJU` (D15d) | identique (sans la cage qui tourne ni l'œil qui suit ; l'eau ne se voit pas dans sa case) | — |
-| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | Œufs d'umigame `UMIGAME_TAMAGO` (D9f), frai de gama `GAMA_TAMAGO` (D9i), œuf de baku `BAKU_TAMAGO` (D9l) | différent : œufs d'umigame, frai de gama, œuf de baku ; pas de ghast desséché (ni d'ittan-momen à faire naître) | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
+| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | Œufs d'umigame `UMIGAME_TAMAGO` (D9f), frai de gama `GAMA_TAMAGO` (D9i), œuf de baku `BAKU_TAMAGO` (D9l) | identique : œufs d'umigame, frai de gama, œuf de baku ; hoshi-momen `momen::HOSHI_MOMEN` (G10) : tourné vers qui le pose, gorgé d'eau dans une source ou au seau, un degré toutes les 5 000 ticks (trois degrés) puis un petit ittan-momen ; à sec il perd un degré ; boîte de 10 × 10 × 10 ; huit larmes d'okubi autour d'un sable des âmes ; troc des inoshishi-bito (poids 10) | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
 
 ### 6. Maçonnerie
 
@@ -332,7 +332,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:shulker_box` `minecraft:*_shulker_box` (×17) | boîte qui garde son contenu une fois cassée (27 cases), 17 couleurs | Jūbako, la boîte laquée à couvercle, nue ou teinte (`jubako::START..END`, D13e) | différent : garde ses 27 cases une fois cassée, 17 couleurs ; mais le couvercle saute sans tourner, collision d'un bloc entier ouvert ou non, pas de pose par distributeur, pas d'infobulle du contenu | **jūbako**, la boîte laquée à couvercle, nue mauve nacré ou teinte (`jubako::START..END`) |
 | `minecraft:*_bundle` `minecraft:bundle` (×17) | sac à 64 places de poids (1 + 16 couleurs) | kinchaku et ses seize teintes (G7, `shared/src/kinchaku.rs`, `server/src/kinchaku.rs`) | identique : 64 parts de poids, bourse dans la bourse, clics de fenêtre, vidage à la main, contenu répandu | bourse « kinchaku » |
 | `minecraft:*_cushion` (×16) | **26.3** : coussin posable (pile de 16), 16 couleurs | zabuton des seize couleurs (G7, `shared/src/zabuton.rs`, `server/src/mobs/zabuton.rs`) | identique : 1 × 0,25, posé sur le dessus, on s'y assoit, cassé d'un coup ou par le feu, se décroche sans appui | coussin « zabuton » |
-| `minecraft:*_harness` (×16) | harnais du ghast heureux (16 couleurs) | — | absent | harnais de nuage pour un « kumo » apprivoisé |
+| `minecraft:*_harness` (×16) | harnais du ghast heureux (16 couleurs) | Furoshiki `momen::FUROSHIKI` (G10) | identique : trois cuirs sur deux verres et une laine de sa couleur, reteint par une teinture, ne s'empile pas, posé d'un clic droit sur l'ittan-momen adulte, repris aux cisailles | harnais de nuage pour un « kumo » apprivoisé |
 
 ### 8. Yomi (équivalent du Nether)
 
@@ -664,7 +664,7 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items::me
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:*_spawn_egg` (×88) | œufs d'apparition (créatif, et changent une stèle) | Ema `ema::FIRST..END` (D17b) | identique (créatif) : 87 ema sur 88 (l'ittan-momen manque), créature, petit, stèle en créatif, lanceur | plaques votives « ema » d'invocation |
+| `minecraft:*_spawn_egg` (×88) | œufs d'apparition (créatif, et changent une stèle) | Ema `ema::FIRST..END` (D17b) | identique (créatif) : les 88 ema (celui de l'ittan-momen depuis G10), créature, petit, stèle en créatif, lanceur | plaques votives « ema » d'invocation |
 | `minecraft:music_disc_*` `minecraft:disc_fragment_5` (×23) | disques (signal du tourne-disque selon le disque), éclat du disque 5 | Rekōdo `chikuonki::id(k)` et éclat `chikuonki::KAKERA` (D16g) | identique : les 22 aux forces et durées de Minecraft, nos titres et des airs composés par le programme ; butins de créatures, « Go » de neuf éclats, coffres des structures et des ruines | disques de shamisen, de biwa, de koto |
 | `minecraft:*_pottery_sherd` (×23) | tessons de poterie (archéologie) | Tessons `hakkutsu::tesson` (D16i) | identique : vingt-trois, aux motifs à nous ; fouille et salles d'épreuves ; ils ornent la jarre haniwa (D16j) | tessons de haniwa |
 | `minecraft:*_smithing_template` (×19) | gabarits : amélioration en netherite et 18 garnitures d'armure | Gabarit du tamahagane `TAMA_GABARIT` (D8d) et 18 gabarits maki-e (`makie`, D16m) | identique : gabarit du tamahagane (consommé, recopié avec 7 diamants), forteresses et bastions ; les 18 maki-e recopiés chacun sur son bloc, tous trouvables (coffres, fouilles, ō-shachihoko, dōjō des épreuves) | patrons de laque « maki-e » (ornements d'armure) |

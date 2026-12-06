@@ -477,7 +477,7 @@ impl Server {
     pub(crate) fn steed_riders(&self) -> HashMap<u32, Rider> {
         self.mobs
             .iter()
-            .filter(|m| (mk::equine(m.kind) || mk::stick_steed(m.kind) || mk::omugai_kind(m.kind)) && m.hp > 0.0)
+            .filter(|m| (mk::equine(m.kind) || mk::stick_steed(m.kind) || mk::omugai_kind(m.kind) || m.kind == mk::ITTAN_MOMEN) && m.hp > 0.0)
             .filter_map(|m| match m.ride.seats.first() {
                 Some(crate::bateau::Seat::Player(p)) => self.clients.get(p).filter(|c| c.ready && !c.dead && c.dim == self.dim && c.riding == Some(m.id)).map(|c| {
                     let want = stick_of(m.kind);

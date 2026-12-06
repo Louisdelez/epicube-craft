@@ -80,6 +80,7 @@ pub mod shiren;
 pub mod yomi;
 pub mod tamashii;
 pub mod tsuika;
+pub mod momen;
 pub mod mizu;
 pub mod meido;
 pub mod takama;

@@ -418,6 +418,7 @@ impl Server {
             }
             blocks::GAMA_TAMAGO => self.hatch_frogspawn(p),
             blocks::BAKU_TAMAGO => self.crack_baku_egg(p),
+            shared::momen::HOSHI_MOMEN => self.swell_roll(p),
             _ if shared::sango::is(b) => self.sango_tick(p, b, m),
             _ => {}
         }
@@ -716,6 +717,10 @@ impl Server {
         // L'oeuf de baku se planifie son prochain degre.
         if b == blocks::BAKU_TAMAGO {
             return self.tick_baku_egg(p);
+        }
+        // Le hoshi-momen aussi, s'il est gorge d'eau ou pas encore sec.
+        if b == shared::momen::HOSHI_MOMEN {
+            return self.tick_roll(p, m);
         }
         // Le bouton de glycine celeste monte, se ramifie ou fane.
         if b == shared::glycine::BUD {

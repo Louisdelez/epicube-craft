@@ -57,6 +57,8 @@ pub mod steer {
     pub const RIGHT: u8 = 8;
     /// Le cavalier court (le rakuda prend alors 0,1 de vitesse).
     pub const SPRINT: u8 = 16;
+    /// G10 : la touche de saut tenue : l'ittan-momen monte.
+    pub const UP: u8 = 32;
 }
 
 /// Sons que le serveur fait jouer (`ServerMsg::Sound`, champ `kind`).
@@ -293,6 +295,9 @@ pub mod sound {
     pub const ZABUTON: u8 = 128;
     /// G8 : un taiko coiffe d'une tete joue la voix de sa creature ; `pitch` : la sorte de creature.
     pub const HEAD_VOICE: u8 = 129;
+    /// G10 : le hoshi-momen se pose (0), se pose dans l'eau (1), se regonfle d'un degre (2), eclot (3) ; l'ittan-momen
+    /// prend son furoshiki (4), baisse ses lunettes (5), les releve (6), mange une boule de neige (7).
+    pub const ITTAN: u8 = 130;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

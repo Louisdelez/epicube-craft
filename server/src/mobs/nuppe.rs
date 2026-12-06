@@ -27,6 +27,10 @@ impl Mob {
     pub(crate) fn dims(&self) -> (f64, f64) {
         if mk::nuppe_kind(self.kind) {
             nuppe::dims(self.size.max(1))
+        } else if self.kind == mk::ITTAN_MOMEN && self.age < 0.0 {
+            // Le petit ittan-momen, a 0,2375 fois l'adulte.
+            let (hw, h) = mk::size(self.kind);
+            (hw * shared::momen::BABY_SCALE, h * shared::momen::BABY_SCALE)
         } else {
             mk::size(self.kind)
         }

@@ -28,13 +28,25 @@ pub const KINDS: [u8; 87] = [
 /// Fin (exclue).
 pub const END: Id = FIRST + KINDS.len() as Id;
 
+/// Toutes les creatures qui ont un ema : celles de `KINDS`, puis l'ittan-momen (G10).
+pub fn all_kinds() -> impl Iterator<Item = u8> {
+    KINDS.iter().copied().chain([ITTAN_MOMEN])
+}
+
 /// La creature d'un ema.
 pub fn kind_of(id: Id) -> Option<u8> {
+    // G10 : celui de l'ittan-momen vient apres les autres objets (`momen::EMA`).
+    if id == crate::momen::EMA {
+        return Some(ITTAN_MOMEN);
+    }
     (FIRST..END).contains(&id).then(|| KINDS[(id - FIRST) as usize])
 }
 
 /// L'ema d'une creature, s'il en est un.
 pub fn ema(kind: u8) -> Option<Id> {
+    if kind == ITTAN_MOMEN {
+        return Some(crate::momen::EMA);
+    }
     KINDS.iter().position(|k| *k == kind).map(|i| FIRST + i as Id)
 }
 
@@ -47,7 +59,7 @@ pub fn name(id: Id) -> Option<String> {
 
 /// Une creature qui peut etre petite (AgeableMob, et les morts-vivants et le peuple sanglier qui le peuvent aussi).
 pub fn can_be_baby(kind: u8) -> bool {
-    mk::age_lockable(kind) || matches!(kind, VILLAGER | HONE_UMA | KUSARE_UMA | ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO | INOSHISHI_BITO | YAMA_INOSHISHI)
+    mk::age_lockable(kind) || matches!(kind, ITTAN_MOMEN | VILLAGER | HONE_UMA | KUSARE_UMA | ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO | INOSHISHI_BITO | YAMA_INOSHISHI)
 }
 
 /// La case ou parait la creature : la case visee si on la traverse, sinon celle de devant la face visee.
@@ -84,6 +96,8 @@ mod tests {
             assert!(!mk::vehicle(*k));
         }
         assert_eq!((ema(CART), ema(YOROI_KAKE), ema(REISEKI)), (None, None, None));
+        assert_eq!((ema(ITTAN_MOMEN), kind_of(crate::momen::EMA)), (Some(crate::momen::EMA), Some(ITTAN_MOMEN)));
+        assert_eq!(it::name(crate::momen::EMA), "Ema d'invocation : ittan-momen");
         assert_eq!(it::name(ema(COW).unwrap()), "Ema d'invocation : cerf");
         assert_eq!(it::max_stack(ema(ZOMBIE).unwrap()), 64);
         assert!(crate::craft::recipes().iter().all(|r| kind_of(r.out).is_none()));

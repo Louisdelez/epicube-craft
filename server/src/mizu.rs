@@ -14,6 +14,11 @@ impl Server {
         self.douse_irori(p);
         self.snuff_candle(p);
         self.sound(p, sound::SPLASH, 0);
+        // Le hoshi-momen rempli au seau se regonfle (DriedGhastBlock.placeLiquid).
+        if self.world.get(p).is_some_and(|(b, _)| b == shared::momen::HOSHI_MOMEN) {
+            self.sound(p, sound::ITTAN, crate::mobs::ittan::S_PLACE_WET);
+            self.world.schedule(p, shared::momen::HOSHI_MOMEN, shared::momen::HYDRATION_DELAY, 0);
+        }
         true
     }
 }

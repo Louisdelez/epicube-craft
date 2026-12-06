@@ -150,6 +150,8 @@ pub mod ev {
     pub const UNEASY_ALLIANCE: u16 = 88;
     /// Un animal apprivoise, quand on ne sait plus lequel (une monture qui accepte son cavalier).
     pub const TAMED: u16 = 89;
+    /// G10 : un hoshi-momen pose dans l'eau (place_dried_ghast_in_water).
+    pub const DRIED_GHAST_WET: u16 = 90;
 }
 
 /// Les ensembles de `Crit::Set` : leur numero, et combien d'elements.

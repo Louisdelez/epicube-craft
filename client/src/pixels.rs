@@ -895,7 +895,94 @@ fn woods(img: &mut Img) {
     tamashii_tiles(img);
     g7_tiles(img);
     g8_tiles(img);
+    g10_tiles(img);
 }
+
+/// Les tuiles de G10 : le hoshi-momen a ses quatre degres, du rouleau gris et fripe, seche comme un vieux chiffon, au
+/// ballot presque blanc et rebondi pret a eclore : un flanc d'etoffe aux plis couches, un dessus en spirale de rouleau,
+/// et le flanc de devant avec son visage (yeux clos et sourcils tristes a sec, puis entrouverts, puis grands ouverts,
+/// joues roses) ; et l'icone du furoshiki.
+fn g10_tiles(img: &mut Img) {
+    const STAGES: [[u32; 4]; 4] = [
+        [0x4A443E, 0x6A625A, 0x847A70, 0x9A9086],
+        [0x5E5A54, 0x8A847A, 0xA49C90, 0xBCB4A8],
+        [0x76726C, 0xB2AEA4, 0xCAC6BA, 0xDEDACE],
+        [0x8C8A86, 0xD6D4CC, 0xE8E6DE, 0xF8F6F0],
+    ];
+    for (k, c) in STAGES.iter().enumerate() {
+        let wrinkle = 3 - k as i32;
+        let side = drawn(true, |x, y| {
+            // Les plis couches de l'etoffe, plus serres et plus sombres a sec.
+            let fold = ((y + (x * 0.35).sin() * (1.0 + wrinkle as f32)) / (4.0 + k as f32)).floor() as i32;
+            let seam = ((y + (x * 0.35).sin() * (1.0 + wrinkle as f32)) % (4.0 + k as f32)) < 1.0;
+            let n = hash(x as i32, fold, 0, 2401 + k as u32) % 9;
+            0xFF00_0000 | c[if seam { 1 } else if (n as i32) < wrinkle { 1 } else if n == 8 { 3 } else { 2 }]
+        });
+        side.blit(img, t::G10_TILES + k as u16, 255);
+        let top = drawn(true, |x, y| {
+            let (u, v) = (x - 15.5, y - 15.5);
+            let r = (u * u + v * v).sqrt();
+            let a = v.atan2(u);
+            // La spirale du rouleau.
+            let turn = ((r - a * 0.9).rem_euclid(3.6)) < 1.0;
+            0xFF00_0000 | c[if turn { 1 } else if r > 13.5 { 2 } else { 3 }]
+        });
+        top.blit(img, t::G10_TILES + 4 + k as u16, 255);
+        let face = drawn(true, |x, y| {
+            let (xi, yi) = (x as i32, y as i32);
+            // Le visage, dans la partie du flanc que montre le rouleau (x de 6 a 26, y de 12 a 32).
+            for cx in [11, 20] {
+                let dx = xi - cx;
+                let eye = match k {
+                    0 => yi == 21 && dx.abs() <= 2 || yi == 20 && dx.abs() == 2,
+                    1 => yi == 21 && dx.abs() <= 2 || yi == 22 && dx.abs() <= 1,
+                    2 => (20..=22).contains(&yi) && dx.abs() <= 1,
+                    _ => (19..=23).contains(&yi) && dx.abs() <= 1 || (20..=22).contains(&yi) && dx.abs() == 2,
+                };
+                if eye {
+                    let shine = k >= 2 && dx == 0 && yi == 20;
+                    return 0xFF00_0000 | if shine { 0xFFFFFF } else { 0x2A2430 };
+                }
+                // Les sourcils tristes a sec.
+                let out = if cx < 16 { -dx } else { dx };
+                if k == 0 && (yi == 17 && (0..=1).contains(&out) || yi == 18 && out == -1) {
+                    return 0xFF00_0000 | c[0];
+                }
+                // Les joues roses, en dehors des yeux, des qu'il reprend vie.
+                if k >= 2 && yi == 24 && (2..=3).contains(&out) {
+                    return 0xFF00_0000 | 0xF0A6B4;
+                }
+            }
+            if yi == 25 && (15..=16).contains(&xi) {
+                return 0xFF00_0000 | if k >= 2 { 0xA85464 } else { c[0] };
+            }
+            let fold = ((y + (x * 0.35).sin() * (1.0 + wrinkle as f32)) % (4.0 + k as f32)) < 1.0;
+            0xFF00_0000 | c[if fold && !(13..=28).contains(&yi) { 1 } else { 2 }]
+        });
+        face.blit(img, t::G10_TILES + 8 + k as u16, 255);
+    }
+    Canvas::item(&FUROSHIKI, &item_pal(0xE8E4DA, 0xFAF8F2, 0xB4AEA2, 0x78482A)).blit(img, t::FUROSHIKI_ICON, 255);
+}
+
+/// Le furoshiki : un ballot d'etoffe noue en deux oreilles, une sangle de cuir devant.
+const FUROSHIKI: Map = [
+    "................",
+    "....kk....kk....",
+    "...kXXk..kXxk...",
+    "...kXxxkkxxdk...",
+    "....kxxXXxdk....",
+    "...kkkxxxxkkk...",
+    "..kXXxxxxxxxxk..",
+    ".kXXxxxxxxxxxdk.",
+    ".kXxxxxxxxxxxdk.",
+    ".kxcccccccccccdk",
+    ".kxccccccccccck.",
+    ".kxxxxxxxxxxxdk.",
+    ".kxxxxxxxxxxddk.",
+    "..kxxxxxxxxddk..",
+    "...kkkkkkkkkk...",
+    "................",
+];
 
 /// Les tuiles de G8 : le bout du basalte (des anneaux de colonnes serrees) et son flanc refait en stries debout ; la
 /// face du coeur de l'himawari (des petales autour d'un disque de graines) et son dos vert ; les icones du mouton

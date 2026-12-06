@@ -1878,7 +1878,7 @@ mod palette_pont {
         // Les ema d'invocation : leurs deux couleurs, tirees du modele de leur creature (crate::ema).
         let models = crate::models::build(&mut img);
         out += "}\n\n-- Les ema d'invocation : { couleur de la plaque, couleur des motifs }.\nObjets.ema = {\n";
-        for kind in shared::ema::KINDS {
+        for kind in shared::ema::all_kinds() {
             let (Some(id), Some(m)) = (shared::ema::ema(kind), models.get(crate::models::model_index(kind, 0))) else { continue };
             let [a, b] = crate::ema::colors_of(&img, m);
             out += &format!("\t[{id}] = {{ Color3.fromRGB({}, {}, {}), Color3.fromRGB({}, {}, {}) }},\n", a[0], a[1], a[2], b[0], b[1], b[2]);

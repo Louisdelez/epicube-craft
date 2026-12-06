@@ -39,7 +39,7 @@ pub fn holds(b: B, m: u8) -> bool {
         _ => {
             matches!(
                 b,
-                blocks::HOTARU | blocks::URUSHI_KAI | crate::goke::SUJI | blocks::HIGENE | blocks::FUKI | blocks::AKITABUKI | blocks::AKITABUKI_E | blocks::HIRUGI_NE | blocks::HIRUGI_TSURI | crate::ashiba::ASHIBA
+                blocks::HOTARU | blocks::URUSHI_KAI | crate::goke::SUJI | blocks::HIGENE | blocks::FUKI | blocks::AKITABUKI | blocks::AKITABUKI_E | blocks::HIRUGI_NE | blocks::HIRUGI_TSURI | crate::ashiba::ASHIBA | crate::momen::HOSHI_MOMEN
             ) || crate::tamashii::is_irori(b)
                 || blocks::is_chest(b)
                 || crate::signal::is_rail(b)

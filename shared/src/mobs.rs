@@ -273,6 +273,9 @@ pub const KURAONI: u8 = 113;
 pub const YOROI_KAKE: u8 = 114;
 /// Le zabuton pose, le coussin ou l'on s'assied (voir `zabuton`) ; son etat est sa couleur.
 pub const ZABUTON: u8 = 115;
+/// G10 : l'ittan-momen, le rouleau d'etoffe volant (le ghast heureux) : il nait d'un hoshi-momen regonfle, grandit a
+/// la boule de neige, prend un furoshiki et porte quatre passagers (voir `momen` et le serveur, `ittan`).
+pub const ITTAN_MOMEN: u8 = 116;
 /// Les postures visibles de Kuraoni : l'etat vaut la posture plus les ticks ecoules (sortir de terre, y rentrer,
 /// rugir, flairer, charger son cri).
 pub const KURAONI_EMERGE: i16 = 1000;
@@ -460,6 +463,8 @@ pub fn sheet(kind: u8) -> Sheet {
         YOROI_KAKE => sh(crate::yoroikake::HP, 0.0, 0.0, 0.0, 0.0, (crate::yoroikake::HALF, crate::yoroikake::HEIGHT)),
         // Le coussin : 1 x 0,25, immobile ; un coup le defait.
         ZABUTON => sh(1.0, 0.0, 0.0, 0.0, 0.0, (crate::zabuton::HALF, crate::zabuton::HEIGHT)),
+        // Le ghast heureux : 20 PV, 4 x 4 x 4 ; il vole (vitesse de vol 0,05 : voir le serveur, `ittan`).
+        ITTAN_MOMEN => sh(20.0, 0.0, 0.0, 0.0, 16.0, (2.0, 4.0)),
         // Le fantome : 20 PV, 6 de morsure, 0,9 x 0,5 ; il vole (voir le serveur, `makura`).
         MAKURA => sh(20.0, 0.0, 6.0, 0.0, 64.0, (0.45, 0.5)),
         // Le creaking : 1 PV, vitesse 0,4, 3 de coup, 32 blocs, 0,9 x 2,7.
@@ -669,6 +674,7 @@ pub fn label(kind: u8) -> String {
         mk::FUNAYUREI => "un funayūrei",
         mk::YOROI_KAKE => "un yoroi-kake",
         mk::ZABUTON => "un zabuton",
+        mk::ITTAN_MOMEN => "un ittan-momen",
         _ => "une créature",
     }
     .to_string()
@@ -677,7 +683,7 @@ pub fn label(kind: u8) -> String {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | IO_MOCHI | YOGAN_GANI)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | IO_MOCHI | YOGAN_GANI | ITTAN_MOMEN)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -934,7 +940,7 @@ pub fn max_temper(kind: u8) -> i32 {
 
 /// Ce qui se monte : les vehicules, les equides et le sanglier sous sa selle.
 pub fn rideable(kind: u8) -> bool {
-    vehicle(kind) || equine(kind) || stick_steed(kind) || omugai_kind(kind)
+    vehicle(kind) || equine(kind) || stick_steed(kind) || omugai_kind(kind) || kind == ITTAN_MOMEN
 }
 
 /// Les qualites d'un equide : (vie, vitesse, saut), en attributs de Minecraft (la vitesse en blocs par tick).
@@ -1125,6 +1131,7 @@ pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
         RAKUDA | MIIRA_RAKUDA => 2,
+        ITTAN_MOMEN => crate::momen::SEATS,
         CART | CHEST_BOAT | ZABUTON | UMA | ROBA | RABA | KAMOSHIKA | PIG | YOGAN_GANI | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
         _ => 0,
     }
@@ -1240,7 +1247,39 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
         SPIDER => [0.0, 0.68, 0.0],
         // Sur l'omugai : a cheval sur sa coquille.
         OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => [-yaw.sin() * 0.1, 0.45, -yaw.cos() * 0.1],
+        // Sur l'ittan-momen : sur son dessus (4 blocs), devant, a gauche, derriere, a droite, a 1,7 du milieu ; le
+        // joueur s'y enfonce de 0,6 (passengerAttachments).
+        ITTAN_MOMEN => {
+            let (side, fwd) = [(0.0, 1.7), (-1.7, 0.0), (0.0, -1.7), (1.7, 0.0)][k % 4];
+            let (fx, fz) = (yaw.sin(), yaw.cos());
+            let (rx, rz) = (-yaw.cos(), yaw.sin());
+            [fx * fwd + rx * side, if player { 3.4 } else { 4.0 }, fz * fwd + rz * side]
+        }
         _ => [0.0, 0.3, 0.0],
+    }
+}
+
+/// La taille d'un petit par rapport a l'adulte, a l'ecran : 0,55 pour tous, sauf le petit ittan-momen, a peine plus
+/// grand qu'un bloc (HappyGhast.BABY_SCALE).
+pub fn baby_k(kind: u8) -> f32 {
+    if kind == ITTAN_MOMEN {
+        crate::momen::BABY_SCALE as f32
+    } else {
+        0.55
+    }
+}
+
+/// L'etat visible d'un ittan-momen (`MobState`) : la couleur de son furoshiki plus un (bits 0-4, 0 sans furoshiki),
+/// immobile (bit 5 : un joueur se tient dessus), mene (bit 6 : il baisse ses lunettes).
+pub mod ittan {
+    pub const HARNESS: i16 = 31;
+    pub const STILL: i16 = 32;
+    pub const RIDDEN: i16 = 64;
+
+    /// La couleur de son furoshiki, s'il en porte un.
+    pub fn harness(state: i16) -> Option<u8> {
+        let c = state & HARNESS;
+        (c > 0).then(|| (c - 1) as u8)
     }
 }
 
@@ -1396,6 +1435,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         BEE => crate::flowers::bee_food(id),
         // La tortue : l'amamo.
         UMIGAME => id == crate::blocks::AMAMO as Id,
+        // L'ittan-momen : la boule de neige (happy_ghast_food).
+        ITTAN_MOMEN => id == items::SNOWBALL,
         // Le panda : le bambou.
         PANDA => id == crate::blocks::BAMBOO as Id,
         // Le gama et l'otamajakushi : le mochi (la boule de slime).
@@ -1447,7 +1488,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
         // Le kitsune ne suit pas la nourriture tenue : il faut l'approcher accroupi.
         KITSUNE => false,
         // Le mejiro ne suit pas les graines tenues ; le yamaneko approche a sa facon (voir `yamaneko`).
-        MEJIRO | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | KESARAN => false,
+        MEJIRO | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | KESARAN | ITTAN_MOMEN => false,
         _ => food(kind, id),
     }
 }

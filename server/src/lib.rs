@@ -4395,6 +4395,8 @@ impl Server {
             blocks::KENDAI => shared::kendai::meta(shared::signal::index4(back) as usize, false, false),
             // La jarre haniwa tourne sa face vers qui la pose.
             shared::haniwa::HANIWA => shared::signal::index4(back),
+            // Le hoshi-momen aussi (DriedGhastBlock.getStateForPlacement).
+            shared::momen::HOSHI_MOMEN => shared::momen::meta(shared::signal::index4(back), 0),
             // Le daiza regarde qui le pose (EndPortalFrameBlock : l'oppose du regard).
             shared::jingu::DAIZA => shared::jingu::meta(shared::signal::index4(back), false),
             shared::shiren::HOKO => shared::shiren::vault_meta(shared::signal::index4(back), false, 0),
@@ -4777,6 +4779,9 @@ impl Server {
         }
         if nb == shared::hinagata::HINAGATA {
             self.hinagata_placed(id, cell);
+        }
+        if nb == shared::momen::HOSHI_MOMEN {
+            self.roll_placed(id, cell);
         }
         if nb == shared::kumiki::KUMIKI {
             self.kumiki_placed(cell);

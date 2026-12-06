@@ -1243,6 +1243,8 @@ const ROWS: &[Row] = &[
     (crate::tsuika::GAMA_TORO, "gama_toro_ocre", 0.3, 0.3, 15, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     (crate::tsuika::GAMA_TORO + 1, "gama_toro_vert", 0.3, 0.3, 15, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     (crate::tsuika::GAMA_TORO + 2, "gama_toro_nacre", 0.3, 0.3, 15, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    // G10 : le rouleau desseche se casse d'un coup (instabreak) ; un poussoir le detruit (comme l'oeuf de baku).
+    (crate::momen::HOSHI_MOMEN, "hoshi_momen", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (crate::ishi::START7 + 0, "sekiei", 0.8, 0.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START7 + 1, "demi_sekiei", 0.8, 0.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START7 + 2, "marches_sekiei", 0.8, 0.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),

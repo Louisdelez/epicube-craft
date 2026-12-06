@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::tsuika::END;
+pub const HIGH_END: B = crate::momen::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1198,6 +1198,10 @@ pub mod t {
     pub const G8_TILES: u16 = PAGE3 + 373;
     /// G9 : l'oeuf bleu et l'oeuf brun.
     pub const G9_ICONS: u16 = PAGE3 + 379;
+    /// G10 : le hoshi-momen, ses flancs, ses dessus et son visage a chaque degre (sixieme page, rangee 29, colonnes
+    /// 6 a 17), puis l'icone du furoshiki (colonne 18).
+    pub const G10_TILES: u16 = PAGE5 + 1024 + 29 * 32 + 6;
+    pub const FUROSHIKI_ICON: u16 = G10_TILES + 12;
     /// Les blocs des âmes : la lanterne d'onibi, le tsuri-dōrō d'onibi, l'obsidienne en larmes (rangee 9, colonnes
     /// 9 a 11) ; l'irori d'onibi allume, le flanc du tōrō de rappel, son dessus a chaque charge et son dessous
     /// (rangee 9, colonnes 16 a 23).
@@ -1296,7 +1300,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI | crate::goke::SUJI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU | crate::haniwa::HANIWA | crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::KUHAKU => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU | crate::haniwa::HANIWA | crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::KUHAKU | crate::momen::HOSHI_MOMEN => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1723,6 +1727,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
         Shape::Pod if b == UMIGAME_TAMAGO => vec![crate::umigame::collision(m).map(|v| v / 16.0)],
         Shape::Pod if b == BAKU_TAMAGO => vec![BAKU_EGG_BOX.map(|v| v / 16.0)],
+        Shape::Pod if b == crate::momen::HOSHI_MOMEN => vec![crate::momen::BOX.map(|v| v / 16.0)],
         Shape::Pod if b == crate::haniwa::HANIWA => vec![crate::haniwa::HULL.map(|v| v / 16.0)],
         Shape::Pod if crate::kagami::is(b) => crate::kagami::hull(b, m),
         // Le kekkai, plein ; l'akari, rien (on ne le vise qu'en le tenant : voir le client).
@@ -1940,6 +1945,11 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
             v.push(([6.0 / 16.0, 0.5, 6.0 / 16.0, 10.0 / 16.0, 14.0 / 16.0, 10.0 / 16.0], [t::SASAYAKI + 5; 6], false));
         }
         return v;
+    }
+    // Le hoshi-momen : son pave, plus gonfle a chaque degre.
+    if b == crate::momen::HOSHI_MOMEN {
+        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        return vec![(crate::momen::BOX.map(|v| v / 16.0), tiles, false)];
     }
     // L'oeuf de baku : son pave, plus fendu a chaque degre.
     if b == BAKU_TAMAGO {
@@ -2323,6 +2333,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     }
     // Les blocs de G7.
     if let Some(tile) = crate::tsuika::tile(b, m, f) {
+        return tile;
+    }
+    // Le hoshi-momen (G10).
+    if let Some(tile) = crate::momen::tile(b, m, f) {
         return tile;
     }
     // Une pierre a ishi-mushi a l'air de sa pierre hote.

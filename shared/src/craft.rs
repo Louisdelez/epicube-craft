@@ -259,6 +259,16 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
             add_variant(v, &[dye(c), crate::zabuton::of_color(w)], crate::zabuton::of_color(c), 1, 114 + c as u16);
         }
     }
+    // G10 : le furoshiki, trois cuirs sur une fourrure entre deux parois shoji (*_harness) ; une teinture et un
+    // furoshiki d'une autre couleur, un furoshiki de la sienne (dye_*_harness) ; le hoshi-momen, huit larmes d'okubi
+    // autour d'un sable des ames (dried_ghast).
+    for c in 0..dyes::COUNT {
+        add(v, &["LLL", "GWG"], &[('L', LEATHER), ('G', GLASS as Id), ('W', dyes::wool(c) as Id)], crate::momen::harness(c), 1);
+        for w in (0..dyes::COUNT).filter(|w| *w != c) {
+            add_variant(v, &[dye(c), crate::momen::harness(w)], crate::momen::harness(c), 1, 130 + c as u16);
+        }
+    }
+    add(v, &["TTT", "TST", "TTT"], &[('T', YUREI_TEAR), ('S', SOUL_SAND as Id)], crate::momen::HOSHI_MOMEN as Id, 1);
     // Une teinture et un futon d'une autre couleur : un futon de sa couleur (dye_*_bed).
     for c in 0..dyes::COUNT {
         let first = if c == dyes::WHITE { dyes::LIGHT_GRAY } else { dyes::WHITE };
@@ -1551,7 +1561,11 @@ mod tests {
         }
         // Une recette par couleur dans le livre : les variantes partagent leur groupe.
         let groups: std::collections::HashSet<u16> = recipes().iter().filter(|r| r.group != 0).map(|r| r.group).collect();
-        assert_eq!(groups.len(), 129, "seize fourrures, seize mosen, seize futons, seize jūbako, seize kinchaku, l'ayashii-jiru, seize demi-blocs et seize marches de fourrure, seize zabuton");
+        assert_eq!(groups.len(), 145, "seize fourrures, seize mosen, seize futons, seize jūbako, seize kinchaku, l'ayashii-jiru, seize demi-blocs et seize marches de fourrure, seize zabuton, seize furoshiki");
+        // G10 : le furoshiki et le hoshi-momen.
+        assert_eq!(out([LEATHER, LEATHER, LEATHER, GLASS as Id, wool(dyes::RED) as Id, GLASS as Id, 0, 0, 0]), Some((crate::momen::harness(dyes::RED), 1)));
+        let t = YUREI_TEAR;
+        assert_eq!(out([t, t, t, t, SOUL_SAND as Id, t, t, t, t]), Some((crate::momen::HOSHI_MOMEN as Id, 1)));
         // D13e : le jūbako, et sa teinture qui garde son contenu.
         let jb = crate::jubako::START as Id;
         assert_eq!(out([0, SAZAE_GARA, 0, 0, CHEST as Id, 0, 0, SAZAE_GARA, 0]), Some((jb, 1)));

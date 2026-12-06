@@ -1,6 +1,5 @@
 //! La liste des exploits, rouleau par rouleau, dans l'ordre de l'arbre : les cles et l'arbre de Minecraft 26.3, nos
-//! titres et nos objets. Manquent les trois qui portent sur ce que le jeu n'a pas (lumieres de grenouille, ghast
-//! seche, et son petit).
+//! titres et nos objets.
 use super::{ev, set, Crit, Exploit, Frame};
 use crate::blocks as b;
 use crate::effects as fx;
@@ -171,6 +170,7 @@ pub static ALL: &[Exploit] = &[
     x("husbandry/silk_touch_nest", Some("husbandry/root"), b::BEE_NEST as Id, T, 0, Crit::Event(ev::SILK_NEST), "Déménagement en douceur", "Emporter un nid habité, au Toucher de soie"),
     x("husbandry/tadpole_in_a_bucket", Some("husbandry/root"), i::OTAMA_BUCKET, T, 0, Crit::Event(ev::TADPOLE_BUCKET), "Têtard au seau", "Mettre un otama dans un seau"),
     x("husbandry/obtain_sniffer_egg", Some("husbandry/root"), b::BAKU_TAMAGO as Id, T, 0, Crit::Have(&[b::BAKU_TAMAGO as Id]), "Un œuf du fond des âges", "Obtenir un œuf de baku"),
+    x("husbandry/place_dried_ghast_in_water", Some("husbandry/root"), crate::momen::HOSHI_MOMEN as Id, T, 0, Crit::Event(ev::DRIED_GHAST_WET), "Bien hydraté !", "Poser un hoshi-momen dans l'eau"),
     x("husbandry/plant_seed", Some("husbandry/root"), i::SEEDS, T, 0, Crit::Place(&[b::WHEAT, b::STEM, b::SUIKA_STEM, b::KABU, b::KAGARI_NAE, b::UTSUBO_NAE]), "Semailles", "Planter une graine et la voir pousser"),
     x("husbandry/wax_on", Some("husbandry/safely_harvest_honey"), i::MITSURO, T, 0, Crit::Event(ev::WAX_ON), "Cire posée", "Cirer un bloc de cuivre"),
     x("husbandry/bred_all_animals", Some("husbandry/breed_an_animal"), i::BREAD, C, 100, Crit::BreedAll(&BREEDS), "Deux de chaque", "Faire naître un petit de chaque espèce"),
@@ -178,6 +178,7 @@ pub static ALL: &[Exploit] = &[
     x("husbandry/complete_catalogue", Some("husbandry/tame_an_animal"), i::RAW_FISH, C, 50, Crit::Set(set::NEKO), "Tous les chats du monde", "Apprivoiser un neko de chaque robe"),
     x("husbandry/tactical_fishing", Some("husbandry/fishy_business"), i::SABA_BUCKET, T, 0, Crit::Event(ev::BUCKET_FISH), "Pêche au seau", "Attraper un poisson... sans canne"),
     x("husbandry/leash_all_frog_variants", Some("husbandry/tadpole_in_a_bucket"), i::TSUNA, T, 0, Crit::Set(set::GAMA), "La chorale des gama", "Tenir en laisse un gama de chaque robe"),
+    x("husbandry/froglights", Some("husbandry/leash_all_frog_variants"), crate::tsuika::GAMA_TORO as Id, C, 0, Crit::HaveAll(&[crate::tsuika::GAMA_TORO as Id, crate::tsuika::GAMA_TORO as Id + 1, crate::tsuika::GAMA_TORO as Id + 2]), "Les trois lanternes", "Avoir un gama-tōrō de chaque robe"),
     x("husbandry/feed_snifflet", Some("husbandry/obtain_sniffer_egg"), i::KAGARI_TANE, T, 0, Crit::Event(ev::FEED_SNIFFLET), "Petit baku", "Nourrir un petit baku"),
     x("husbandry/balanced_diet", Some("husbandry/plant_seed"), i::APPLE, C, 100, Crit::Diet, "Le grand festin", "Manger de tout, même ce qui ne se mange pas"),
     x("husbandry/obtain_netherite_hoe", Some("husbandry/plant_seed"), i::tool_id(i::HOE, 4), C, 100, Crit::Have(&[i::tool_id(i::HOE, 4)]), "La houe de légende", "Façonner une houe de tamahagane... vraiment ?"),

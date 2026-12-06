@@ -88,13 +88,13 @@ pub(crate) fn golden(id: u16) -> bool {
     items::armor(id).is_some_and(|(_, tier)| tier == 3)
 }
 
-/// La table de troc (barter.json) : le poids de chaque lot, sur 459. Ce qui n'existe pas encore chez nous est
+/// La table de troc (barter.json) : le poids de chaque lot, sur 469 (le hoshi-momen depuis G10). Ce qui n'existe pas encore chez nous est
 /// remplace : le quartz et la charge de feu par le cristal de braise, la
 /// fleche spectrale par la fleche, la pierre noire par la roche de Yomi. La brique du Nether est le kuro-renga.
 pub(crate) fn barter(rng: &mut Rng) -> Stack {
     let soul = |rng: &mut Rng| shared::ench::Ench::NONE.with(shared::ench::SOUL_SPEED, rng.range(1, 4) as u8);
-    let mut roll = rng.range(0, 459);
-    let lots: [(i32, u8); 18] = [(5, 0), (8, 1), (8, 2), (8, 3), (10, 4), (10, 5), (10, 6), (20, 7), (20, 8), (40, 9), (40, 10), (40, 11), (40, 12), (40, 13), (40, 14), (40, 15), (40, 16), (40, 17)];
+    let mut roll = rng.range(0, 469);
+    let lots: [(i32, u8); 19] = [(5, 0), (8, 1), (8, 2), (8, 3), (10, 4), (10, 5), (10, 6), (10, 18), (20, 7), (20, 8), (40, 9), (40, 10), (40, 11), (40, 12), (40, 13), (40, 14), (40, 15), (40, 16), (40, 17)];
     let lot = lots
         .iter()
         .find(|(w, _)| {
@@ -124,6 +124,7 @@ pub(crate) fn barter(rng: &mut Rng) -> Stack {
         14 => Stack::new(items::KURO_HEN, n(rng, 2, 8)),
         15 => Stack::new(items::ARROW, n(rng, 6, 12)),
         16 => Stack::new(GRAVEL as u16, n(rng, 8, 16)),
+        18 => Stack::new(shared::momen::HOSHI_MOMEN as u16, 1),
         _ => Stack::new(shared::ishi::block(shared::ishi::SUMI) as u16, n(rng, 8, 16)),
     }
 }

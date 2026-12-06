@@ -660,6 +660,26 @@ pub fn design(id: Id) -> Kit {
         hoko_model(k, tier);
         return kit;
     }
+    if let Some(c) = shared::momen::harness_color(id) {
+        // Un furoshiki : une etoffe carree de sa couleur, pliee en ballot, ses deux coins noues en oreilles sur le
+        // dessus, une poignee de cuir et une paire de lunettes de vol posees devant.
+        let base = shared::dyes::RGB[c as usize];
+        let shade = {
+            let f = |v: u32| ((v as f32) * 0.76) as u32;
+            (f(base >> 16 & 255) << 16) | (f(base >> 8 & 255) << 8) | f(base & 255)
+        };
+        k.b([0.0, 3.6, 0.0], [13.0, 6.4, 11.0], ma(base, shade, Pat::Dots));
+        k.b([0.0, 6.9, 0.0], [11.0, 0.6, 9.0], m(shade));
+        k.r([-2.2, 8.4, 0.0], [3.2, 2.6, 2.4], m(base), [0.0, 0.0, 30.0]);
+        k.r([2.2, 8.4, 0.0], [3.2, 2.6, 2.4], m(base), [0.0, 0.0, -30.0]);
+        k.b([0.0, 7.6, 0.0], [2.2, 1.8, 2.2], m(shade));
+        k.b([0.0, 3.0, 5.6], [12.0, 0.8, 0.4], m(0x5C3620));
+        for x in [-3.0, 3.0] {
+            k.b([x, 3.0, 5.8], [4.0, 3.4, 0.6], m(0x78482A));
+            k.b([x, 3.0, 6.1], [2.8, 2.4, 0.3], m(0xC4E2EE));
+        }
+        return kit;
+    }
     if shared::ema::kind_of(id).is_some() {
         // Un ema d'invocation : une plaque de bois clair a toit pointu, sa cordelette vermillon, ses motifs peints.
         let (wood, roof, cord, paint) = (ma(0xE8D8B8, 0xD8C4A0, Pat::Grain), m(0xB89868), m(0xC0392B), m(0x5A4A3A));

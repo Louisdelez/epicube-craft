@@ -486,7 +486,7 @@ pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
 /// Fin (exclue) : apres le mouton et le charbon de bois (G8).
-pub const LATE_END: Id = CHA_TAMAGO + 1;
+pub const LATE_END: Id = crate::momen::ITEMS_END;
 /// La hotaru-ya (la fleche spectrale) : une ya poudree de cristal de braise ; ce qu'elle touche luit dix secondes
 /// (SpectralArrow.doPostHurtEffects : 200 ticks de Lueur). Quatre cristaux et une ya en font deux.
 pub const HOTARU_YA: Id = crate::yomi::SEKIEI + 1;
@@ -986,7 +986,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | AO_TAMAGO | CHA_TAMAGO | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK | crate::yoroikake::YOROI_KAKE) || crate::zabuton::is(id) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | crate::kori::KONAYUKI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::kinchaku::is(id) || crate::chikuonki::disc(id).is_some() || id == crate::haniwa::HANIWA as Id || id == crate::kagami::KAGAMI as Id {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | crate::kori::KONAYUKI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::kinchaku::is(id) || crate::chikuonki::disc(id).is_some() || crate::momen::is_harness(id) || id == crate::haniwa::HANIWA as Id || id == crate::kagami::KAGAMI as Id {
         1
     } else {
         64
@@ -1280,6 +1280,11 @@ pub fn icon(id: Id) -> u16 {
         } else if (AO_TAMAGO..=CHA_TAMAGO).contains(&id) {
             // G9 : l'oeuf bleu et l'oeuf brun.
             t::G9_ICONS + (id - AO_TAMAGO)
+        } else if crate::momen::is_harness(id) {
+            // G10 : les furoshiki, une icone que le client teint de leur couleur.
+            t::FUROSHIKI_ICON
+        } else if id == crate::momen::EMA {
+            t::EMA_ICON
         } else if id >= AYASHI_JIRU {
             // G7 : la soupe suspecte, la nafuda et les bourses, sur la rangee 10 de la troisieme page.
             t::G7_ICONS + (id - AYASHI_JIRU)
@@ -2214,6 +2219,9 @@ pub fn name(id: Id) -> String {
         return n.to_string();
     }
     if let Some(n) = crate::zabuton::name(id) {
+        return n;
+    }
+    if let Some(n) = crate::momen::name(id) {
         return n;
     }
     if let Some(n) = crate::mushi::name(id as B) {

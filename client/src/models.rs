@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 116] = [
+pub const NAMES: [&str; 117] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -130,6 +130,7 @@ pub const NAMES: [&str; 116] = [
     "kuraoni",
     "yoroi_kake",
     "zabuton",
+    "ittan_momen",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1717,6 +1718,32 @@ pub fn markings(marks: u8) -> Vec<([f32; 3], [f32; 3], bool)> {
 /// Le harnachement d'une monture, en boites (centre, demi-tailles, couleur) dans le repere du modele : la selle
 /// (sur le sanglier, sur l'equide), le bajo (couvre-chanfrein, flancs et poitrail, a la couleur de sa matiere), la
 /// malle de la roba et du raba (deux coffres sur les flancs).
+/// Le furoshiki de l'ittan-momen : une grande etoffe de sa couleur posee sur le dessus, nouee aux quatre coins, deux
+/// poignees de cuir et, quand on le mene, ses lunettes de vol (cerclage de cuir, verres clairs) baissees sur ses yeux.
+pub fn furoshiki_boxes(dye: [u8; 3], goggles: bool) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+    let shade = dye.map(|v| (v as u16 * 4 / 5) as u8);
+    let (leather, strap, glass) = ([120, 72, 42], [92, 54, 32], [196, 226, 238]);
+    let mut v = vec![([0.0, 4.06, 0.0], [1.94, 0.05, 1.94], dye), ([0.0, 4.12, 0.0], [1.2, 0.03, 1.2], shade)];
+    for (x, z) in [(1.92, 1.92), (-1.92, 1.92), (1.92, -1.92), (-1.92, -1.92)] {
+        v.push(([x, 3.9, z], [0.16, 0.2, 0.16], shade));
+        v.push(([x, 3.64, z], [0.07, 0.14, 0.07], dye));
+    }
+    // Les bandes qui descendent sur les flancs et les deux poignees.
+    for x in [0.9, -0.9] {
+        v.push(([x, 3.5, 1.95], [0.14, 0.55, 0.02], dye));
+        v.push(([x, 3.5, -1.95], [0.14, 0.55, 0.02], dye));
+        v.push(([x, 4.24, 0.0], [0.05, 0.08, 0.5], leather));
+    }
+    // Les lunettes : relevees sur le front au repos, baissees sur les yeux en vol.
+    let y = if goggles { 2.6 } else { 3.42 };
+    v.push(([0.0, y, 1.93], [1.92, 0.07, 0.02], strap));
+    for x in [0.62, -0.62] {
+        v.push(([x, y, 1.95], [0.36, 0.34, 0.03], leather));
+        v.push(([x, y, 1.97], [0.27, 0.25, 0.02], glass));
+    }
+    v
+}
+
 pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool, dyed: Option<[u8; 3]>) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     let mut v = Vec::new();
     let k = match kind {
@@ -3548,6 +3575,41 @@ fn zabuton(v: &mut Vec<Raw>) {
     }
 }
 
+/// L'ittan-momen : un grand ballot d'etoffe de coton blanc, rebondi et doux, ceint d'un obi rose noue derriere,
+/// un visage d'anime sur le devant (grands yeux brillants, joues roses, petite bouche), des coins qui rebiquent en
+/// touffes, et neuf bandes d'etoffe qui flottent dessous et ondulent quand il avance.
+fn ittan_momen(v: &mut Vec<Raw>) {
+    let (cloth, shade, fold, obi, knot, cheek, mouth) =
+        ([250, 248, 240], [228, 226, 218], [238, 234, 222], [236, 150, 168], [214, 116, 140], [248, 168, 184], [170, 84, 100]);
+    // Le ballot, un peu plus large que haut, et le pli du dessus.
+    b(v, [0.0, 2.1, 0.0], [1.9, 1.85, 1.9], cloth);
+    b(v, [0.0, 3.98, 0.0], [1.7, 0.06, 1.7], fold);
+    b(v, [0.0, 0.22, 0.0], [1.75, 0.04, 1.75], shade);
+    // Les coins qui rebiquent.
+    for (x, z) in [(1.8, 1.8), (-1.8, 1.8), (1.8, -1.8), (-1.8, -1.8)] {
+        r(v, [x, 3.92, z], [0.22, 0.14, 0.22], fold, [0.0, 45.0, 0.0]);
+    }
+    // L'obi, tout autour, et son noeud derriere.
+    b(v, [0.0, 1.3, 0.0], [1.93, 0.22, 1.93], obi);
+    b(v, [0.0, 1.3, -2.0], [0.3, 0.26, 0.08], knot);
+    pair_r(v, [0.42, 1.32, -2.02], [0.26, 0.18, 0.05], obi, [0.0, 0.0, 18.0]);
+    pair_r(v, [0.22, 0.9, -2.0], [0.09, 0.3, 0.03], knot, [0.0, 0.0, 12.0]);
+    // Le visage, sur le devant.
+    pair(v, [0.62, 2.55, 1.905], [0.26, 0.4, 0.01], BLACK);
+    pair(v, [0.7, 2.7, 1.912], [0.1, 0.12, 0.01], WHITE);
+    pair(v, [0.54, 2.38, 1.912], [0.05, 0.05, 0.01], WHITE);
+    pair(v, [1.12, 2.0, 1.905], [0.24, 0.1, 0.01], cheek);
+    b(v, [0.0, 2.02, 1.905], [0.12, 0.05, 0.01], mouth);
+    pair(v, [0.62, 3.08, 1.905], [0.2, 0.03, 0.01], shade);
+    // Les neuf bandes d'etoffe qui flottent dessous.
+    let strip = [0.17, 0.55, 0.06];
+    legs(v, [1.2, -0.3, 1.2], strip, cloth, 1);
+    legs(v, [1.2, -0.42, -1.2], strip, fold, -1);
+    legs(v, [0.0001, -0.5, 1.25], strip, cloth, -1);
+    legs(v, [1.25, -0.36, 0.0], strip, fold, 1);
+    b(v, [0.0, -0.3, 0.0], [0.17, 0.5, 0.06], cloth);
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -3668,6 +3730,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KAMAITACHI => kamaitachi(&mut v),
         KUSARE_OMUGAI => kusare_omugai(&mut v, false),
         SANGO_OMUGAI => kusare_omugai(&mut v, true),
+        ITTAN_MOMEN => ittan_momen(&mut v),
         _ => player(&mut v),
     }
     v
@@ -3684,6 +3747,9 @@ pub const PAGE5_MODEL_Y: usize = crate::items3d::PAGE5_Y + 6 * crate::atlas::TIL
 pub fn cell_origin(index: usize) -> (usize, usize) {
     let page3 = |k: usize| ((k % 8) * CELL, PAGE3_MODEL_Y + (k / 8) * CELL);
     match index {
+        // Plus de case libre de quatre sur quatre : l'ittan-momen prend trois rangees de tuiles libres de la
+        // troisieme page (`cell_height`).
+        116 => (0, 2 * AT + 25 * crate::atlas::TILE),
         8 => page3(0),
         13 => page3(1),
         // La rangee sous les six premieres est prise par des icones : le raba et les suivants vont deux rangees
@@ -3696,6 +3762,14 @@ pub fn cell_origin(index: usize) -> (usize, usize) {
         i if i >= 20 => page3(i - 4),
         i if i >= 14 => page3(i - 12),
         i => ((i % 8) * CELL, MODEL_Y + (i / 8) * CELL),
+    }
+}
+
+/// La hauteur de la case d'un modele : toute la case, sauf l'ittan-momen, qui n'a que trois rangees.
+pub fn cell_height(index: usize) -> usize {
+    match index {
+        116 => 3 * crate::atlas::TILE,
+        _ => CELL,
     }
 }
 
@@ -3714,7 +3788,7 @@ fn face_size(h: Vec3, f: usize) -> (f32, f32) {
 }
 
 /// Range les faces d'un modele dans sa case, en rangees ; None si elles n'y tiennent pas a cette densite.
-fn pack(parts: &[Raw], density: f32) -> Option<Vec<[[usize; 4]; 6]>> {
+fn pack(parts: &[Raw], density: f32, tall: usize) -> Option<Vec<[[usize; 4]; 6]>> {
     let (mut x, mut y, mut row) = (0usize, 0usize, 0usize);
     let mut out = Vec::new();
     for p in parts {
@@ -3730,7 +3804,7 @@ fn pack(parts: &[Raw], density: f32) -> Option<Vec<[[usize; 4]; 6]>> {
                 y += row;
                 row = 0;
             }
-            if y + h > CELL {
+            if y + h > tall {
                 return None;
             }
             *rect = [x, y, w, h];
@@ -3748,10 +3822,10 @@ pub fn bake(img: &mut Img, index: usize, parts: &[Raw]) -> Model {
     // Meme finesse que les blocs (32 pixels par bloc) si le modele tient dans sa case, sinon moins.
     let rects = [32.0, 24.0, 16.0, 12.0, 8.0, 6.0, 4.0]
         .into_iter()
-        .find_map(|d| pack(parts, d))
+        .find_map(|d| pack(parts, d, cell_height(index)))
         .unwrap_or_else(|| vec![[[0, 0, 1, 1]; 6]; parts.len()]);
     // Seul le haut de la case, celui que le modele peint, est efface : les tuiles du bas restent.
-    let bottom = rects.iter().flatten().map(|r| r[1] + r[3]).max().unwrap_or(0).min(CELL);
+    let bottom = rects.iter().flatten().map(|r| r[1] + r[3]).max().unwrap_or(0).min(cell_height(index));
     for y in 0..bottom {
         for x in 0..CELL {
             img.set_px(ox + x, oy + y, [0, 0, 0, 0]);
@@ -3835,7 +3909,7 @@ mod tests {
         for i in 0..NAMES.len() {
             let (ox, oy) = cell_origin(i);
             let mut tiles = std::collections::BTreeSet::new();
-            for y in oy..oy + CELL {
+            for y in oy..oy + cell_height(i) {
                 for x in ox..ox + CELL {
                     let k = (y * AT + x) * 4 + 3;
                     if only.0[k] > 0 && base.0[k] > 0 {
