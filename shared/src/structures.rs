@@ -1916,7 +1916,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
     let mut rng = Rng::new(own as u64 | (set as u64) << 40);
     let pays = crate::gen::pays_at(seed, x, z);
     // G69 : un monde tatami ne garde que les ensembles de son prereglage, poses sur ses couches.
-    let flat = crate::sekai::flat(seed.kind());
+    let flat = crate::sekai::flat_of(seed);
     if flat.is_some_and(|f| !f.sets.contains(&set)) {
         return None;
     }
@@ -2380,7 +2380,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
 fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     let sea = crate::sekai::structure_sea(seed);
     // G69 : le puits et les os de dragon sont du decor : pas dans un monde tatami qui n'en a pas.
-    if crate::sekai::flat(seed.kind()).is_none_or(|f| f.decor) {
+    if crate::sekai::flat_of(seed).is_none_or(|f| f.decor) {
         desert_well(c, seed, cx, cz, hs);
         crate::shukuba::fossil(c, seed.n, cx, cz, hs);
     }

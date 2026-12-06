@@ -68,6 +68,101 @@ pub fn flat(kind: u8) -> Option<&'static Flat> {
     kind.checked_sub(TATAMI).and_then(|k| PRESETS.get(k as usize))
 }
 
+/// G71 : les prereglages personnalises (l'ecran « Personnaliser » de Minecraft) : (graine, type) -> le prereglage
+/// tire de son texte, qui garde les structures, le decor et les lacs de celui qu'il personnalise.
+type Customs = std::sync::RwLock<std::collections::HashMap<(u32, u8), &'static Flat>>;
+static CUSTOM: std::sync::OnceLock<Customs> = std::sync::OnceLock::new();
+static CUSTOM_ANY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// G71 : le prereglage tatami d'une graine : le personnalise s'il y en a un, sinon celui de son type.
+pub fn flat_of(seed: crate::gen::Seed) -> Option<&'static Flat> {
+    let base = flat(seed.kind())?;
+    if CUSTOM_ANY.load(std::sync::atomic::Ordering::Relaxed) {
+        let m = CUSTOM.get_or_init(Default::default).read().unwrap_or_else(|e| e.into_inner());
+        if let Some(f) = m.get(&(seed.n, seed.kind())) {
+            return Some(*f);
+        }
+    }
+    Some(base)
+}
+
+/// G71 : personnalise le monde tatami de cette graine d'apres son texte (voir `parse_layers`).
+pub fn set_custom(seed: crate::gen::Seed, text: &str) -> Result<(), String> {
+    let base = flat(seed.kind()).ok_or("Ce n'est pas un monde tatami")?;
+    let (layers, pays) = parse_layers(text)?;
+    let f: &'static Flat = Box::leak(Box::new(Flat { name: base.name, layers: Box::leak(layers.into_boxed_slice()), pays, sets: base.sets, decor: base.decor, lakes: base.lakes }));
+    CUSTOM.get_or_init(Default::default).write().unwrap_or_else(|e| e.into_inner()).insert((seed.n, seed.kind()), f);
+    CUSTOM_ANY.store(true, std::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+
+/// Le mot d'un pays dans le texte des couches : son nom, en minuscules, sans accents ni espaces.
+fn pays_key(s: &str) -> String {
+    crate::commands::plain(s).replace([' ', '\'', '-'], "_")
+}
+
+/// G71 : le texte d'un prereglage, comme ceux de Minecraft : les couches du bas vers le haut, separees par des
+/// virgules, « n*bloc » pour n couches d'un meme bloc, puis un point-virgule et le pays.
+pub fn flat_text(f: &Flat) -> String {
+    let word = |b: B| {
+        let b = if b == SAGAN { crate::ishi::block(crate::ishi::SAGAN) } else { b };
+        if b == AIR {
+            "air".to_string()
+        } else {
+            crate::props::key(b).map_or_else(|| b.to_string(), str::to_string)
+        }
+    };
+    let layers: Vec<String> = f.layers.iter().map(|&(b, n)| if n > 1 { format!("{n}*{}", word(b)) } else { word(b) }).collect();
+    format!("{};{}", layers.join(","), pays_key(f.pays.name()))
+}
+
+/// G71 : lit le texte d'un prereglage (voir `flat_text`) : ses couches et son pays (les plaines s'il manque ou
+/// s'il est inconnu, comme Minecraft). Un bloc inconnu, un nombre faux ou plus de couches que le monde n'a de
+/// hauteur font une erreur.
+pub fn parse_layers(text: &str) -> Result<(Vec<(B, u16)>, Pays), String> {
+    let (layers_txt, pays_txt) = match text.split_once(';') {
+        Some((a, b)) => (a, Some(b)),
+        None => (text, None),
+    };
+    let mut layers = Vec::new();
+    let mut total = 0usize;
+    for part in layers_txt.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let (n, word) = match part.split_once('*') {
+            Some((n, w)) => (n.trim().parse::<u16>().map_err(|_| format!("Nombre invalide : {part}"))?, w.trim()),
+            None => (1, part),
+        };
+        if n == 0 {
+            return Err(format!("Couche vide : {part}"));
+        }
+        let word = word.trim_start_matches("minecraft:");
+        let b = if crate::commands::plain(word) == "air" {
+            Some(AIR)
+        } else {
+            crate::commands::block_from(word)
+                .or_else(|| crate::props::by_key(&crate::commands::plain(word)))
+                .or_else(|| word.parse::<B>().ok().filter(|b| crate::props::key(*b).is_some()))
+        };
+        let b = b.ok_or_else(|| format!("Bloc inconnu : {word}"))?;
+        total += n as usize;
+        layers.push((b, n));
+    }
+    if total > H {
+        return Err(format!("Trop haut : {total} couches (au plus {H})"));
+    }
+    let snake = |d: &str| {
+        let mut out = String::new();
+        for (k, c) in d.chars().enumerate() {
+            if c.is_uppercase() && k > 0 {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        }
+        out
+    };
+    let pays = pays_txt.map(|w| pays_key(w.trim().trim_start_matches("minecraft:"))).filter(|w| !w.is_empty()).and_then(|w| crate::pays::ALL.iter().copied().find(|p| pays_key(p.name()) == w || snake(&format!("{p:?}")) == w)).unwrap_or(Pays::Plains);
+    Ok((layers, pays))
+}
+
 /// Le vide celeste (the_void) ?
 pub fn void(kind: u8) -> bool {
     kind == TATAMI + 8
@@ -117,13 +212,13 @@ pub fn flat_sea(f: &Flat) -> i32 {
 
 /// G69 : la mer que voient les structures : celle du monde tatami, sinon celle de la graine.
 pub fn structure_sea(seed: crate::gen::Seed) -> i32 {
-    flat(seed.kind()).map_or(seed.sea(), flat_sea)
+    flat_of(seed).map_or(seed.sea(), flat_sea)
 }
 
 /// G69 : les structures d'un chunk du monde tatami (generation 4), celles que garde son prereglage, posees sur ses
 /// couches.
 pub fn flat_structures(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) {
-    let Some(f) = flat(seed.kind()) else { return };
+    let Some(f) = flat_of(seed) else { return };
     if f.sets.is_empty() {
         return;
     }
@@ -133,8 +228,23 @@ pub fn flat_structures(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) 
 
 /// Un chunk du monde tatami : ses couches ; au vide celeste, la plate-forme de 33 sur 33 sous l'apparition.
 pub fn flat_chunk(kind: u8, cx: i32, cz: i32) -> Chunk {
+    match flat(kind) {
+        Some(f) => layers_chunk(f, void(kind), cx, cz),
+        None => Chunk::new(),
+    }
+}
+
+/// G71 : le chunk du monde tatami d'une graine, personnalise ou non (la plate-forme du vide n'est que sous un vide
+/// sans couches).
+pub fn flat_chunk_of(seed: crate::gen::Seed, cx: i32, cz: i32) -> Chunk {
+    match flat_of(seed) {
+        Some(f) => layers_chunk(f, void(seed.kind()) && f.layers.is_empty(), cx, cz),
+        None => Chunk::new(),
+    }
+}
+
+fn layers_chunk(f: &Flat, void: bool, cx: i32, cz: i32) -> Chunk {
     let mut c = Chunk::new();
-    let Some(f) = flat(kind) else { return c };
     let mut y = 0usize;
     for &(b, n) in f.layers {
         let b = if b == SAGAN { crate::ishi::block(crate::ishi::SAGAN) } else { b };
@@ -150,7 +260,7 @@ pub fn flat_chunk(kind: u8, cx: i32, cz: i32) -> Chunk {
             y += 1;
         }
     }
-    if void(kind) {
+    if void {
         for z in 0..16 {
             for x in 0..16 {
                 let (wx, wz) = (cx * 16 + x as i32, cz * 16 + z as i32);
@@ -198,6 +308,15 @@ pub fn debug_chunk(cx: i32, cz: i32) -> Chunk {
         }
     }
     c
+}
+
+/// G71 : le sol ou l'on apparait dans le monde tatami d'une graine, personnalise ou non.
+pub fn flat_spawn_of(seed: crate::gen::Seed) -> Option<i32> {
+    if seed.kind() == DEBOGAGE {
+        return Some(DEBUG_FLOOR);
+    }
+    let f = flat_of(seed)?;
+    Some(if void(seed.kind()) && f.layers.is_empty() { VOID_FLOOR } else { flat_top(f) })
 }
 
 /// Le sol ou l'on apparait dans un monde tatami (ou sur le plancher de la grille de debogage).
@@ -252,6 +371,29 @@ mod tests {
         let m = find(dunes, Kind::Kozan, 0, 0, 4000).expect("des galeries dans les dunes");
         assert!(m.y < 63, "les galeries sous le sable : {}", m.y);
         assert!(find(base.with_kind(TATAMI + 7), Kind::Village, 0, 0, 3000).is_none());
+    }
+
+    /// G71 : le texte des prereglages (aller et retour), un monde personnalise (ses couches, son pays, son
+    /// apparition), les erreurs, et les autres graines qui gardent le leur.
+    #[test]
+    fn custom_flat_presets() {
+        use crate::gen::{generate, pays_at, Seed, SURFACE};
+        for k in 0..9u8 {
+            let f = flat(TATAMI + k).unwrap();
+            let want: Vec<(B, u16)> = f.layers.iter().map(|&(b, n)| (if b == SAGAN { crate::ishi::block(crate::ishi::SAGAN) } else { b }, n)).collect();
+            assert_eq!(parse_layers(&flat_text(f)), Ok((want, f.pays)), "{} : {}", f.name, flat_text(f));
+        }
+        let mine = Flat { name: "", layers: &[(BEDROCK, 1), (STONE, 3), (SAND, 1)], pays: Pays::Desert, sets: &[], decor: false, lakes: false };
+        let seed = Seed::new(777, 4).with_kind(TATAMI);
+        set_custom(seed, &flat_text(&mine)).unwrap();
+        let c = generate(SURFACE, seed, 40, 40);
+        assert_eq!((c.get(3, 0, 3), c.get(3, 1, 3), c.get(3, 3, 3)), (BEDROCK, STONE, STONE));
+        assert_eq!((pays_at(seed, 5, 5), flat_spawn_of(seed), seed.sea()), (Pays::Desert, Some(4), 1));
+        assert_eq!(flat_of(Seed::new(778, 4).with_kind(TATAMI)).unwrap().layers.len(), 3, "les autres graines gardent le classique");
+        assert_eq!(flat_of(seed).unwrap().sets, flat(TATAMI).unwrap().sets, "les structures du prereglage de depart");
+        assert!(parse_layers("2*pas_un_bloc_du_tout").is_err() && parse_layers("0*air").is_err());
+        assert!(parse_layers(&format!("400*{}", crate::props::key(STONE).unwrap())).is_err());
+        assert_eq!(parse_layers("air;pays_inconnu").unwrap().1, Pays::Plains);
     }
 
     /// G70 : le decor des prereglages qui en ont (rêve du mineur, surface, dunes) : minerais dans la roche, herbes et

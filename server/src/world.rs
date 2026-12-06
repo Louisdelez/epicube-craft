@@ -525,6 +525,8 @@ pub struct World {
     pub full: i64,
     /// G15 : le pays du monde d'un seul pays (`pays_unique`, rang dans `pays::ALL`).
     pub pays: u8,
+    /// G71 : le texte du monde tatami personnalise (`couches_tatami`).
+    pub flat: Option<String>,
     /// La version de generation du monde (`shared::gen::GEN` pour un monde neuf).
     pub gen: u8,
     pub time: f64,
@@ -662,6 +664,7 @@ impl World {
             seed,
             full: seed as i64,
             pays: 0,
+            flat: None,
             gen: shared::gen::GEN,
             time: 0.05,
             dir,
@@ -787,6 +790,12 @@ impl World {
             if let Some(full) = std::fs::read_to_string(d.join("graine.txt")).ok().and_then(|t| t.trim().parse::<i64>().ok()) {
                 if shared::seed::fold(full) == w.seed {
                     w.full = full;
+                }
+            }
+            // G71 : les couches d'un monde tatami personnalise.
+            if let Ok(t) = std::fs::read_to_string(d.join("couches_tatami")) {
+                if shared::sekai::set_custom(w.graine(), t.trim()).is_ok() {
+                    w.flat = Some(t.trim().to_string());
                 }
             }
         }

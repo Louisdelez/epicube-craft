@@ -399,6 +399,25 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 let name = shared::sekai::name(sh.host.kind);
                 if wd.button(ix, ty + 10.0 * s, iw, bh, name) {
                     sh.host.kind = (sh.host.kind + 1) % shared::sekai::COUNT;
+                    sh.host.flat.clear();
+                }
+                // G71 : un monde tatami se personnalise en texte, comme l'ecran « Personnaliser » de Minecraft : ses
+                // couches du bas vers le haut (« n*bloc »), un point-virgule, son pays ; on voit la fin du texte.
+                if let Some(f) = shared::sekai::flat(sh.host.kind) {
+                    let text = if sh.host.flat.is_empty() && sh.field != 3 { shared::sekai::flat_text(f) } else { sh.host.flat.clone() };
+                    let bad = !sh.host.flat.is_empty() && shared::sekai::parse_layers(&sh.host.flat).is_err();
+                    let mut shown = text.as_str();
+                    while Ui::text_width(shown, s) > iw - 14.0 * s && !shown.is_empty() {
+                        let cut = shown.char_indices().nth(1).map_or(shown.len(), |(k, _)| k);
+                        shown = &shown[cut..];
+                    }
+                    let title = if bad { "Couches ; pays (illisible)" } else { "Couches ; pays" };
+                    if wd.field(ix, ty - bh - 14.0 * s, iw, bh, title, shown, sh.field == 3, blink) {
+                        if sh.host.flat.is_empty() {
+                            sh.host.flat = shared::sekai::flat_text(f);
+                        }
+                        sh.field = 3;
+                    }
                 }
                 // G15 : le monde d'un seul pays : un second bouton choisit le pays.
                 if sh.host.kind == shared::sekai::SEUL_PAYS {
@@ -521,6 +540,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 match sh.field {
                     1 => type_into(&mut b.mode_query, inp, 16, seed_char),
+                    3 => type_into(&mut sh.host.flat, inp, 400, seed_char),
                     _ => type_into(&mut b.query, inp, 20, seed_char),
                 }
                 return action;
@@ -597,6 +617,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             }
             match sh.field {
                 1 => type_into(&mut b.mode_query, inp, 16, seed_char),
+                3 => type_into(&mut sh.host.flat, inp, 400, seed_char),
                 _ => {
                     let before = b.query.clone();
                     type_into(&mut b.query, inp, 20, seed_char);

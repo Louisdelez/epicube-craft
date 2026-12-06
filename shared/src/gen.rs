@@ -81,14 +81,14 @@ impl Seed {
     }
     /// Un monde tatami (plat) ?
     pub fn flat(self) -> bool {
-        crate::sekai::flat(self.kind()).is_some()
+        crate::sekai::flat_of(self).is_some()
     }
     /// Le niveau de la mer : 120, puis 127 (63 dans Minecraft) depuis la generation 2.
     pub fn sea(self) -> i32 {
         // G15 : le monde des nuages n'a pas de mer.
         if self.kind() == crate::sekai::NUAGES {
             0
-        } else if let Some(f) = crate::sekai::flat(self.kind()).filter(|_| self.gen() >= 4) {
+        } else if let Some(f) = crate::sekai::flat_of(self).filter(|_| self.gen() >= 4) {
             // G70 : la mer d'un monde tatami de la generation 4, celle de Minecraft (Y −63, ou le dessus de son eau).
             crate::sekai::flat_sea(f)
         } else if self.deep() {
@@ -186,7 +186,7 @@ pub fn precipitation(biome: Biome, y: i32) -> u8 {
 
 /// Hauteur du sol et biome d'une colonne de la surface.
 pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
-    if let Some(f) = crate::sekai::flat(seed.kind()) {
+    if let Some(f) = crate::sekai::flat_of(seed) {
         return (crate::sekai::flat_top(f), f.pays.family());
     }
     if seed.deep() {
@@ -246,7 +246,7 @@ pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
 
 /// Hauteur du sol et pays d'une colonne de la surface.
 pub fn column_pays(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
-    if let Some(f) = crate::sekai::flat(seed.kind()) {
+    if let Some(f) = crate::sekai::flat_of(seed) {
         return (crate::sekai::flat_top(f), f.pays);
     }
     if seed.deep() {
@@ -311,7 +311,7 @@ pub fn pays_at(seed: Seed, x: i32, z: i32) -> Pays {
 
 /// Le pays que la graine donne a une colonne.
 pub fn natural_pays(seed: Seed, x: i32, z: i32) -> Pays {
-    if let Some(f) = crate::sekai::flat(seed.kind()) {
+    if let Some(f) = crate::sekai::flat_of(seed) {
         return f.pays;
     }
     if seed.kind() == crate::sekai::SEUL_PAYS {
@@ -3503,9 +3503,9 @@ pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
         ABYSS => abyss(seed, cx, cz),
         ZENITH => zenith(seed, cx, cz),
         // G70 : un monde tatami a decor (generation 4) passe par la surface, ses couches au lieu du relief.
-        _ if seed.flat() && seed.gen() >= 4 && crate::sekai::flat(seed.kind()).is_some_and(|f| f.decor && !f.layers.is_empty()) => surface(seed, cx, cz),
+        _ if seed.flat() && seed.gen() >= 4 && crate::sekai::flat_of(seed).is_some_and(|f| f.decor && !f.layers.is_empty()) => surface(seed, cx, cz),
         _ if seed.flat() => {
-            let mut c = crate::sekai::flat_chunk(seed.kind(), cx, cz);
+            let mut c = crate::sekai::flat_chunk_of(seed, cx, cz);
             // G69 : en generation 4, les structures que le prereglage garde.
             if seed.gen() >= 4 {
                 crate::sekai::flat_structures(&mut c, seed, cx, cz);
@@ -4113,9 +4113,9 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     };
     // G70 : un monde tatami a decor : ses couches au lieu du relief, sans barbe, ni galeries, ni decor des grottes (son
     // pays unique n'a pas de grottes), et ses lacs seulement si son prereglage en a.
-    let flat_world = crate::sekai::flat(seed.kind());
+    let flat_world = crate::sekai::flat_of(seed);
     if flat_world.is_some() {
-        c = crate::sekai::flat_chunk(seed.kind(), cx, cz);
+        c = crate::sekai::flat_chunk_of(seed, cx, cz);
         for lz in 0..16usize {
             for lx in 0..16usize {
                 let (h, pays) = cols[lz][lx];

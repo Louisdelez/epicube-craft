@@ -2984,6 +2984,9 @@ impl Server {
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim, gen: self.world.gen });
         c.send(ServerMsg::Seed64 { full: self.world.full as u64 });
         c.send(ServerMsg::WorldPays { pays: self.world.pays });
+        if let Some(text) = &self.world.flat {
+            c.send(ServerMsg::WorldFlat { text: text.clone() });
+        }
         c.send(ServerMsg::Rules { mode: c.mode, rules });
         c.send(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) });
         c.send(ServerMsg::Time { time, day: self.day });
@@ -7114,7 +7117,7 @@ impl Server {
     /// Cherche un point d'apparition sur la terre ferme pres de l'origine.
     fn find_spawn(&mut self) -> [f64; 3] {
         // Un monde tatami : au milieu du premier chunk, sur ses couches (ou sur la plate-forme du vide).
-        if let Some(y) = shared::sekai::flat_spawn(self.world.graine().kind()) {
+        if let Some(y) = shared::sekai::flat_spawn_of(self.world.graine()) {
             return [8.5, y as f64 + 1.05, 8.5];
         }
         // G15 : le monde-grotte : sur un sol de pierre, sous trois blocs d'air, sous son toit.

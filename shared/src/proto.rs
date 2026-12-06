@@ -853,6 +853,8 @@ pub enum ServerMsg {
     /// G34 : les equipes qui ont des joueurs en ligne (nom, nom affiche, membres en ligne), pour la barre du
     /// spectateur (TeleportToTeamMenu).
     Teams { list: Vec<(String, String, Vec<String>)> },
+    /// G71 : le texte du monde tatami personnalise (voir `sekai::flat_text`).
+    WorldFlat { text: String },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

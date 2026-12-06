@@ -348,7 +348,7 @@ fn at(col: &Levels, y: usize) -> f32 {
 /// La densite interpolee de chaque bloc d'une colonne.
 pub fn column_density(seed: Seed, x: i32, z: i32) -> Vec<f32> {
     // G70 : un monde tatami : plein jusqu'au dessus de ses couches (sous l'eau et la neige).
-    if let Some(f) = crate::sekai::flat(seed.kind()) {
+    if let Some(f) = crate::sekai::flat_of(seed) {
         let g = if f.layers.is_empty() { -1 } else { crate::sekai::flat_ground(f) };
         return (0..H).map(|y| if y as i32 <= g { 1.0 } else { -1.0 }).collect();
     }
@@ -363,7 +363,7 @@ pub fn top(dens: &[f32]) -> i32 {
 
 /// Le plus haut bloc plein de la colonne en (x, z), sans calculer toute la colonne.
 pub fn top_at(seed: Seed, x: i32, z: i32) -> i32 {
-    if let Some(f) = crate::sekai::flat(seed.kind()) {
+    if let Some(f) = crate::sekai::flat_of(seed) {
         return crate::sekai::flat_ground(f);
     }
     let col = levels(seed, x, z);
@@ -610,7 +610,7 @@ pub fn aquifer_mc(world: Seed, x: i32, y: i32, z: i32, density: f64) -> u8 {
         return 3;
     }
     // G70 : un monde tatami : son eau s'il en a, de l'air sinon.
-    if let Some(f) = crate::sekai::flat(world.kind()) {
+    if let Some(f) = crate::sekai::flat_of(world) {
         return (f.layers.iter().any(|l| l.0 == crate::blocks::WATER) && y <= crate::sekai::flat_sea(f)) as u8;
     }
     let y = y - 64;

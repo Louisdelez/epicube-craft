@@ -3114,6 +3114,9 @@ impl App {
                 ServerMsg::PostEffect { kind } => self.filter = kind,
                 ServerMsg::Transfer { host, port } => self.transfer = Some(format!("{host}:{port}")),
                 ServerMsg::WorldPays { pays } => self.world_seed = self.world_seed.with_pays(pays),
+                ServerMsg::WorldFlat { text } => {
+                    let _ = shared::sekai::set_custom(self.world_seed, &text);
+                }
                 ServerMsg::Seed64 { full } => {
                     // La graine entiere : celle des bruits, et celle que l'on affiche.
                     if shared::seed::fold(full as i64) == self.world_seed.n {
@@ -9171,6 +9174,8 @@ pub struct HostForm {
     pub kind: u8,
     /// G15 : le pays du monde d'un seul pays (rang dans `shared::pays::ALL`).
     pub pays: u8,
+    /// G71 : le texte des couches d'un monde tatami personnalise (vide : le prereglage tel quel).
+    pub flat: String,
 }
 
 /// Construit textures et modeles, puis applique le dossier de ressources s'il existe.
@@ -9390,6 +9395,11 @@ impl Shell {
                 let _ = std::fs::write(dir.join("generation"), shared::gen::Seed::current(0).with_kind(self.host.kind).v.to_string());
                 if self.host.kind == shared::sekai::SEUL_PAYS {
                     let _ = std::fs::write(dir.join("pays_unique"), self.host.pays.to_string());
+                }
+                // G71 : les couches personnalisees d'un monde tatami, si leur texte se lit.
+                let flat = self.host.flat.trim();
+                if shared::sekai::flat(self.host.kind).is_some() && !flat.is_empty() && shared::sekai::parse_layers(flat).is_ok() {
+                    let _ = std::fs::write(dir.join("couches_tatami"), flat);
                 }
             }
         }
@@ -10254,7 +10264,7 @@ pub fn run() {
         browser: None,
         modes: Vec::new(),
         friends: friends::Friends::new(None),
-        host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new(), kind: 0, pays: 0 },
+        host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new(), kind: 0, pays: 0, flat: String::new() },
         party: None,
         party_dir: None,
     };
