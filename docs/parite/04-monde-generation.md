@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **189 identiques** (81 %), **43 différents** (19 %), **0 absent** (après G58).
+**232 éléments Minecraft** comparés : **191 identiques** (82 %), **41 différents** (18 %), **0 absent** (après G59).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -37,7 +37,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 1. Hauteur, graine, types de monde, bordure | 20 | 19 | 1 | 0 |
 | 2. Générateur de terrain | 21 | 15 | 6 | 0 |
 | 3. Mécanique des biomes | 7 | 3 | 4 | 0 |
-| 4. Biomes de la surface | 52 | 47 | 5 | 0 |
+| 4. Biomes de la surface | 52 | 49 | 3 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 8 | 5 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **189** | **43** | **0** |
+| **Total** | **232** | **191** | **41** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -176,9 +176,9 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `old_growth_spruce_taiga` | grands épicéas 2 × 2 | pays « Futaie de Yakusugi », bois `OLD_SUGI_FOREST` : 10,1 essais par chunk, un sugi géant sur trois ; même sol et mêmes rochers | `identique` | « Futaie de Yakusugi » (variante plus dense) |
 | `savanna` | herbes sèches, acacias, chevaux, lamas | pays « Prairies d'Aso », bois `MATSU_SAVANNA` : 1,1 essai par chunk, matsu (quatre sur cinq) et hinoki ; uma, roba, senzankō (E2f) | `identique` | « Prairies d'Aso » : herbes hautes, pins parasols, chevaux sauvages |
 | `savanna_plateau` | plateau de savane | pays « Caldera d'Aso » (E2a) : bois et herbes de la savane ; uma, roba, senzankō, kamoshika par 4 (le lama) | `identique` | « Caldera d'Aso » |
-| `windswept_savanna` | savane fracassée | pays « Hautes terres d'Aso » (E2a) : terre aretsuchi, bancs de pierre et d'herbe (`pays_ground`) | `différent` : seuils du sol refaits à la main ; en génération 3, 2,1 essais d'arbres par chunk (`WINDSWEPT_SAVANNA`, G14) | « Hautes terres d'Aso battues des vents » |
-| `windswept_hills` | collines rocheuses, émeraudes, lamas | pays « Monts battus des vents » (E2a) : bancs de pierre dans l'herbe, maizōkin (E4), kamoshika par 4 à 6 | `identique` (génération 3, G14) : 0,1 essai de sugi ou de hinoki par chunk (`WINDSWEPT_HILLS`) | — |
-| `windswept_gravelly_hills` | collines de gravier | pays « Éboulis de Kamikōchi » (E2a) : gravier, pierre et herbe par taches, kamoshika par 4 à 6 | `différent` : seuils de bruit refaits à la main ; en génération 3, les 0,1 essai d'arbres des collines (G14) | « Éboulis de Kamikōchi » |
+| `windswept_savanna` | savane fracassée | pays « Hautes terres d'Aso » (E2a) : terre aretsuchi, bancs de pierre et d'herbe (`pays_ground`) | `identique` (génération 4, G59) : seuils de Minecraft sur le bruit de surface × 8,25 : pierre au-dessus de 1,75, terre aretsuchi au-dessus de −0,5, herbe dessous ; 2,1 essais d'arbres par chunk (`WINDSWEPT_SAVANNA`, G14) ; les générations 2 et 3 gardent nos seuils | « Hautes terres d'Aso battues des vents » |
+| `windswept_hills` | collines rocheuses, émeraudes, lamas | pays « Monts battus des vents » (E2a) : bancs de pierre dans l'herbe, maizōkin (E4), kamoshika par 4 à 6 | `identique` (génération 3, G14) : 0,1 essai de sugi ou de hinoki par chunk (`WINDSWEPT_HILLS`) ; en génération 4 (G59), la pierre au-dessus de 1 sur le bruit de surface × 8,25, comme Minecraft | — |
+| `windswept_gravelly_hills` | collines de gravier | pays « Éboulis de Kamikōchi » (E2a) : gravier, pierre et herbe par taches, kamoshika par 4 à 6 | `identique` (génération 4, G59) : seuils de Minecraft sur le bruit de surface × 8,25 : gravier au-dessus de 2 et jusqu'à −1, pierre au-dessus de 1, herbe entre ; 0,1 essai d'arbres des collines (G14) ; les générations 2 et 3 gardent nos seuils | « Éboulis de Kamikōchi » |
 | `windswept_forest` | collines boisées | pays « Crêtes de pins tordus » (E2a) : herbe et bancs de pierre, kamoshika par 4 à 6 | `identique` (génération 3, G14) : 3,1 essais de sugi et de hinoki par chunk (`WINDSWEPT_FOREST`) | « Crêtes de pins tordus » (matsu battus par le vent) |
 | `jungle` | jungle dense (50 arbres/chunk), ocelots, perroquets, temples | pays « Forêt de Yanbaru », bois `KUSU_JUNGLE` : 50,1 essais par chunk, kusu 30 %, buisson de kusu 45 %, kusu géant 15 %, grand hinoki 10 % ; lianes et cabosses de kakao ; temple moussu ; mejiro, panda, yamaneko (E2f) | `identique` (génération 3, G14) : une touffe de bambou un chunk sur quatre ; la génération 2 garde une colonne sur 40 | « Forêt de Yanbaru » : banians gajumaru, chat d'Iriomote, perroquets → ibis |
 | `sparse_jungle` | lisière de jungle | pays « Lisière de Yanbaru » (E2a) : bois `BAMBOO_GROVE` (2,1 essais : kusu, buisson de kusu, grand hinoki), okami par 2 à 4 | `identique` (génération 3, G14) : suika un chunk sur 64 à la lisière | « Lisière de Yanbaru » |

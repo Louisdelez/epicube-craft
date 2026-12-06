@@ -3264,6 +3264,23 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
         WoodedBadlands if h > seed.sea() + 30 => (if n() > 0.0 { GRASS } else { ARETSUCHI }, DIRT),
         Badlands | ErodedBadlands | WoodedBadlands if h <= seed.sea() + 22 + (n() * 6.0) as i32 => (AKASUNA, AKASUNA),
         Badlands | ErodedBadlands | WoodedBadlands => (SUYAKI, SUYAKI),
+        // G59 : en generation 4, les seuils de Minecraft sur le bruit de surface (en huitiemes un quart, 8,25) : les
+        // eboulis en gravier au-dessus de 2 et au-dessous de −1, en pierre au-dessus de 1, en herbe entre les deux ;
+        // les hautes terres d'Aso en pierre au-dessus de 1,75, en terre aretsuchi au-dessus de −0,5 ; les monts
+        // battus des vents en pierre au-dessus de 1.
+        WindsweptGravellyHills | WindsweptSavanna | WindsweptHills if seed.gen() >= 4 => {
+            let v = seed.noises().surface.value(x as f64, 0.0, z as f64) * 8.25;
+            match pays {
+                WindsweptGravellyHills if v > 2.0 => (GRAVEL, GRAVEL),
+                WindsweptGravellyHills if v > 1.0 => (STONE, STONE),
+                WindsweptGravellyHills if v > -1.0 => (GRASS, DIRT),
+                WindsweptGravellyHills => (GRAVEL, GRAVEL),
+                WindsweptSavanna if v > 1.75 => (STONE, STONE),
+                WindsweptSavanna if v > -0.5 => (ARETSUCHI, DIRT),
+                WindsweptHills if v > 1.0 => (STONE, STONE),
+                _ => (GRASS, DIRT),
+            }
+        }
         WindsweptGravellyHills => {
             let k = n();
             if k.abs() > 0.25 {
@@ -5127,6 +5144,26 @@ mod tests {
         let per = grass as f64 / oceans.len() as f64;
         assert!((12.0..48.0).contains(&per), "amamo par chunk : {per}");
         assert!(kelp > 0, "du kelp");
+    }
+
+    /// G59 : en generation 4, les terres battues des vents suivent les seuils de Minecraft sur le bruit de surface.
+    #[test]
+    fn windswept_grounds_follow_minecraft() {
+        let seed = Seed::new(20251, 4);
+        let mut seen = std::collections::HashSet::new();
+        for x in (-3000..3000).step_by(11) {
+            for z in (-300..300).step_by(13) {
+                let v = seed.noises().surface.value(x as f64, 0.0, z as f64) * 8.25;
+                let g = pays_ground(seed, Pays::WindsweptGravellyHills, x, z, 200).unwrap().0;
+                let want = if v > 2.0 || v <= -1.0 { GRAVEL } else if v > 1.0 { STONE } else { GRASS };
+                assert_eq!(g, want, "{v}");
+                let s = pays_ground(seed, Pays::WindsweptSavanna, x, z, 200).unwrap().0;
+                assert_eq!(s, if v > 1.75 { STONE } else if v > -0.5 { ARETSUCHI } else { GRASS });
+                seen.insert(g);
+                seen.insert(s);
+            }
+        }
+        assert_eq!(seen.len(), 4, "{seen:?}");
     }
 
     /// G58 : en generation 4, les 192 strates de Minecraft : surtout de la terre cuite nue et orange, des bandes de
