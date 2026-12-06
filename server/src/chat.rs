@@ -278,7 +278,7 @@ impl Server {
             "invoquer" => self.cmd_summon(id, args),
             "apparition" => self.cmd_spawnpoint(id, args),
             "mode_defaut" => self.cmd_default_mode(args),
-            "graine" => Ok(format!("Graine du monde : {}", self.world.seed)),
+            "graine" => Ok(format!("Graine du monde : {}", self.world.full)),
             "liste" => {
                 let mut names: Vec<&str> = self.clients.values().filter(|c| c.ready).map(|c| c.name.as_str()).collect();
                 names.sort_unstable();

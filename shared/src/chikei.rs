@@ -17,6 +17,18 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+pub mod splines;
+
+/// La forme du relief d'un climat : les splines de Minecraft en generation 3, nos courbes avant.
+pub fn shape_of(world: Seed, cl: &Climate) -> Shape {
+    let s = if world.mc() { splines::shape(cl) } else { shape(cl) };
+    if world.kind() == crate::sekai::KAMI {
+        amplify(s)
+    } else {
+        s
+    }
+}
+
 /// Le niveau de la mer de la generation 2 (63 dans Minecraft, decale de 64).
 pub const SEA: i32 = 127;
 /// Les cellules de la densite : 4 blocs de cote, 8 de haut.
@@ -39,6 +51,8 @@ pub struct Climate {
     pub pv: f32,
     pub t: f32,
     pub h: f32,
+    /// G14 : lu sur les bruits de Minecraft (generation 3).
+    pub mc: bool,
 }
 
 /// Une grandeur climatique : un bruit fractal lent, etire vers la repartition des bruits de Minecraft.
@@ -52,6 +66,11 @@ pub fn peaks_valleys(w: f32) -> f32 {
 }
 
 pub fn climate(world: Seed, x: i32, z: i32) -> Climate {
+    // G14 : la generation 3 lit les bruits normalises de Minecraft, sur la graine de 64 bits.
+    if world.mc() {
+        let [c, e, w, t, h] = world.noises().climate(x as f64, z as f64).map(|v| v as f32);
+        return Climate { c, e, w, pv: peaks_valleys(w), t, h, mc: true };
+    }
     let seed = world.n;
     // Le grand archipel (large_biomes) : les bruits du climat, sauf la bizarrerie, quatre fois plus lents.
     let big = if world.kind() == crate::sekai::ARCHIPEL { 4.0 } else { 1.0 };
@@ -69,7 +88,7 @@ pub fn climate(world: Seed, x: i32, z: i32) -> Climate {
     let w = field(seed, 430, sx, sz, 300.0, 3).clamp(-1.0, 1.0);
     let t = field(seed, 440, sx, sz, 1400.0 * big, 3).clamp(-1.0, 1.0);
     let h = field(seed, 450, sx, sz, 1000.0 * big, 3).clamp(-1.0, 1.0);
-    Climate { c, e, w, pv: peaks_valleys(w), t, h }
+    Climate { c, e, w, pv: peaks_valleys(w), t, h, mc: false }
 }
 
 fn lerp(a: f32, b: f32, k: f32) -> f32 {
@@ -157,6 +176,21 @@ fn base3(seed: u32, x: i32, y: i32, z: i32) -> f32 {
     sum
 }
 
+/// G14 : la densite de la generation 3, celle de Minecraft (`sloped_cheese` puis `slide`) : 4 × quart du negatif de
+/// ((profondeur + dentele × demi du negatif du bruit dentele) × facteur), plus le bruit melange ; elle glisse vers
+/// −0,078125 de 304 a 320 (MC 240 a 256) et vers 0,1171875 de 24 a 0 (MC −40 a −64).
+fn density_mc(n: &crate::bruit::Overworld, x: i32, y: i32, z: i32, s: &Shape, jag: f32) -> f32 {
+    let g = 1.5 - 3.0 * y as f32 / H as f32;
+    let depth = g + s.offset - 0.50375;
+    let half = if jag > 0.0 { jag } else { jag * 0.5 };
+    let v = (depth + s.jagged * half) * s.factor;
+    let mut d = 4.0 * quarter_negative(v) + n.terrain.value(x as f64, (y - 64) as f64, z as f64) as f32;
+    let top = ((y - 304) as f32 / 16.0).clamp(0.0, 1.0);
+    d = lerp(d, -0.078125, top);
+    let bottom = ((24 - y) as f32 / 24.0).clamp(0.0, 1.0);
+    lerp(d, 0.1171875, bottom)
+}
+
 /// La densite a un coin de cellule : positive, de la pierre.
 fn density(seed: u32, x: i32, y: i32, z: i32, s: &Shape, jag: f32) -> f32 {
     let g = 1.5 - 3.0 * y as f32 / H as f32;
@@ -186,14 +220,19 @@ fn corner(world: Seed, ix: i32, iz: i32) -> Rc<[f32; LEVELS]> {
     }
     let seed = world.n;
     let (x, z) = (ix * CELL_W, iz * CELL_W);
-    let mut s = shape(&climate(world, x, z));
-    if world.kind() == crate::sekai::KAMI {
-        s = amplify(s);
-    }
-    let jag = noise2(x as f64 / 9.0, z as f64 / 9.0, seed.wrapping_add(470));
+    let s = shape_of(world, &climate(world, x, z));
     let mut d = [0.0f32; LEVELS];
-    for (k, v) in d.iter_mut().enumerate() {
-        *v = density(seed, x, k as i32 * CELL_H, z, &s, jag);
+    if world.mc() {
+        let n = world.noises();
+        let jag = n.jag(x as f64, z as f64) as f32;
+        for (k, v) in d.iter_mut().enumerate() {
+            *v = density_mc(&n, x, k as i32 * CELL_H, z, &s, jag);
+        }
+    } else {
+        let jag = noise2(x as f64 / 9.0, z as f64 / 9.0, seed.wrapping_add(470));
+        for (k, v) in d.iter_mut().enumerate() {
+            *v = density(seed, x, k as i32 * CELL_H, z, &s, jag);
+        }
     }
     let d = Rc::new(d);
     CACHE.with(|m| {
@@ -304,7 +343,7 @@ mod tests {
         let (mut wet, mut high, mut n) = (0, 0, 0);
         for i in -20..20 {
             for j in -20..20 {
-                let d = column_density(Seed::current(7), i * 97, j * 89);
+                let d = column_density(Seed::current(12345), i * 401, j * 397);
                 let t = top(&d);
                 assert!(t > 40 && t < H as i32 - 60, "sommet {t}");
                 wet += (t < SEA) as i32;
@@ -324,3 +363,4 @@ mod tests {
         assert_eq!(aquifer(7, 0, 140, 0, 150), 0);
     }
 }
+

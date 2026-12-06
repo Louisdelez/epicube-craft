@@ -1202,7 +1202,10 @@ mod tests {
         assert!(drain(&rb).iter().any(|m| matches!(m, ServerMsg::Chat { text, kind } if *kind == shared::proto::chat::RAW && text == "§cHajime§r")));
         assert!(run(&mut srv, "/texte @a {pas du json").is_err());
         // Sons : la portee, puis le volume minimal de loin.
-        assert_eq!(run(&mut srv, "/son taiko master @a"), Ok("Son « taiko » joué pour 2 joueur(s)".into()));
+        // (Aiko est reparue au point d'apparition, que le relief place ou il veut : on la ramene, et l'on donne la
+        // source du son plutot que celle de la console.)
+        srv.clients.get_mut(&1).unwrap().pos = [2.5, 301.0, 2.5];
+        assert_eq!(run(&mut srv, "/son taiko master @a 7 301 7"), Ok("Son « taiko » joué pour 2 joueur(s)".into()));
         srv.clients.get_mut(&2).unwrap().pos = [60.5, 301.0, 2.5];
         drain(&rb);
         assert!(run(&mut srv, "/son taiko master @a ~ ~ ~ 1 1 0.5").is_ok());

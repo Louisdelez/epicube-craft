@@ -1908,10 +1908,13 @@ mod tests {
         let mut srv = Server::new(7, None);
         let seed = srv.world.graine();
         let plains = [TANPOPO, FLOWER, NAZUNA, NOJIGIKU, KIKYO, TSUBAKI, ONIYURI, SHIRAYURI, NADESHIKO];
-        for (biome, allowed) in [(Biome::Plains, &plains[..]), (Biome::Swamp, &[KAKITSUBATA][..]), (Biome::Desert, &[][..])] {
+        use shared::pays::Pays;
+        for (biome, pays, allowed) in [(Biome::Plains, Pays::Plains, &plains[..]), (Biome::Swamp, Pays::Swamp, &[KAKITSUBATA][..]), (Biome::Desert, Pays::Desert, &[][..])] {
+            // Le pays meme (la famille de la plaine compte aussi la prairie et la savane, qui ont leurs fleurs).
+            let here = |x: i32, z: i32| shared::gen::column(seed, x, z).1 == biome && (!seed.deep() || shared::gen::pays_at(seed, x, z) == pays);
             let (x, z) = (-300..300)
                 .flat_map(|i| (-300..300).map(move |j| (i * 16 + 8, j * 16 + 8)))
-                .find(|(x, z)| (-7..=7).all(|d| shared::gen::column(seed, x + d, z + d).1 == biome && shared::gen::column(seed, x + d, z - d).1 == biome))
+                .find(|(x, z)| (-7..=7).all(|d| here(x + d, z + d) && here(x + d, z - d)))
                 .expect("un biome");
             for dz in -1..=1 {
                 for dx in -1..=1 {

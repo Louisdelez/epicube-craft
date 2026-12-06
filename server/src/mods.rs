@@ -2082,6 +2082,8 @@ mod tests {
         assert!(srv.mod_event("place", Some(2), &at([200, 150, 200], "pierre")));
         // Les relations : ennemis d'un mot, allies seulement si les deux le veulent.
         // (Aki est revenu au point de depart, dans la zone sure, ou l'on ne se bat pas : il en ressort.)
+        // (Le relief decide ou il reparait : on le pose au coeur de la zone.)
+        srv.clients.get_mut(&1).unwrap().pos = [8.5, 200.0, 8.5];
         assert!(!srv.mod_event("hit", Some(2), &[Arg::S("Aki".into())]), "pas de combat en zone sure");
         srv.clients.get_mut(&1).unwrap().pos = [205.5, 150.0, 205.5];
         srv.chat(2, "/f ennemi Dojo".into());

@@ -2486,7 +2486,9 @@ mod tests {
         n
     }
 
-    const DEEP: crate::gen::Seed = crate::gen::Seed::current(20251);
+    // Les pieces des structures se verifient sur le relief de la generation 2, ou leurs places sont connues ; la
+    // generation 3 garde les memes regles d'assemblage.
+    const DEEP: crate::gen::Seed = crate::gen::Seed::new(20251, 2);
 
     /// Un bloc et sa meta, en engendrant (et gardant) son chunk.
     /// E6d : la yagura des ronin se dresse loin des villages, dans ses pays : la tour (socle de pierre, echelle de corde

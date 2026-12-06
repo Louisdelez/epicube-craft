@@ -2774,6 +2774,7 @@ impl Server {
         let border = self.border_in(dim);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim, gen: self.world.gen });
+        c.send(ServerMsg::Seed64 { full: self.world.full as u64 });
         c.send(ServerMsg::Rules { mode: c.mode, rules });
         c.send(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) });
         c.send(ServerMsg::Time { time, day: self.day });

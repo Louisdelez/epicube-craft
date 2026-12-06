@@ -411,11 +411,12 @@ mod tests {
         assert!(water(&srv.world, m.pos + Vec3::Y * 0.3), "toujours dans l'eau ({})", m.pos);
         // A terre, loin de l'eau : il seche, puis perd des points.
         let m = srv.mobs.iter_mut().find(|m| m.id == id).unwrap();
-        m.pos = Vec3::new(40.5, 101.0, 40.5);
+        // Haut dans le ciel, sur une dalle : ni mer ni riviere a portee, quelle que soit la generation.
+        m.pos = Vec3::new(40.5, 301.0, 40.5);
         m.iruka.moist = 5;
         for dz in -10..=10 {
             for dx in -10..=10 {
-                srv.world.set([40 + dx, 100, 40 + dz], STONE, 0);
+                srv.world.set([40 + dx, 300, 40 + dz], STONE, 0);
             }
         }
         for _ in 0..40 {

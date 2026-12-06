@@ -1221,6 +1221,9 @@ mod tests {
         assert!(burnt, "l'oni brule");
         srv.mobs.retain(|m| m.id == suna);
         srv.mobs[0].pos = Vec3::new(10.5, 300.0, 8.5);
+        // S'il est tombe de la dalle dans la mer, il en sort : son compte repart.
+        srv.mobs[0].horde.wet = -1;
+        srv.mobs[0].horde.convert = None;
         // Son coup aux mains vides : la faim, sept secondes par cran entier de difficulte locale (3,75 : 21 s).
         let (tx, _rx) = std::sync::mpsc::channel();
         let mut c = crate::Client::new(tx, [8.5, 300.0, 4.5]);

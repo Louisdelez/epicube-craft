@@ -2502,6 +2502,15 @@ impl App {
                 ServerMsg::Dialog { title, lines, buttons } => self.dialog = (!title.is_empty()).then_some((title, lines, buttons)),
                 ServerMsg::PostEffect { kind } => self.filter = kind,
                 ServerMsg::Transfer { host, port } => self.transfer = Some(format!("{host}:{port}")),
+                ServerMsg::Seed64 { full } => {
+                    // La graine entiere : celle des bruits, et celle que l'on affiche.
+                    if shared::seed::fold(full as i64) == self.world_seed.n {
+                        if self.seed_label.as_deref() == Some(&self.world_seed.n.to_string()) {
+                            self.seed_label = Some((full as i64).to_string());
+                        }
+                        self.world_seed = shared::gen::Seed::new64(full as i64, self.world_seed.v);
+                    }
+                }
                 ServerMsg::PlaySound { name, pos, volume, pitch, cat, range } => {
                     let at = self.loc(pos);
                     audio::play_as(&name, at, volume, pitch, range, sound_cat(cat), String::new());

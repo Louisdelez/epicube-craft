@@ -483,6 +483,8 @@ pub struct Pending {
 
 pub struct World {
     pub seed: u32,
+    /// G14 : la graine entiere de 64 bits (`graine.txt`), dont `seed` est la reduction.
+    pub full: i64,
     /// La version de generation du monde (`shared::gen::GEN` pour un monde neuf).
     pub gen: u8,
     pub time: f64,
@@ -609,6 +611,7 @@ impl World {
     pub fn open(seed: u32, dir: Option<PathBuf>, dim: u8) -> World {
         let mut w = World {
             seed,
+            full: seed as i64,
             gen: shared::gen::GEN,
             time: 0.05,
             dir,
@@ -715,13 +718,23 @@ impl World {
             if known.is_none() && w.dir.is_some() {
                 let _ = disque::ecrire(&d.join(GEN_MARK), w.gen.to_string().as_bytes());
             }
+            // G14 : la graine saisie, entiere ; on ne la garde que si elle se reduit bien a celle du monde.
+            if let Some(full) = std::fs::read_to_string(d.join("graine.txt")).ok().and_then(|t| t.trim().parse::<i64>().ok()) {
+                if shared::seed::fold(full) == w.seed {
+                    w.full = full;
+                }
+            }
         }
         w
     }
 
     /// La graine de la generation, avec sa version.
     pub fn graine(&self) -> shared::gen::Seed {
-        shared::gen::Seed::new(self.seed, self.gen)
+        if self.gen >= 3 {
+            shared::gen::Seed::new64(self.full, self.gen)
+        } else {
+            shared::gen::Seed::new(self.seed, self.gen)
+        }
     }
 
     fn meta_name(dim: u8) -> String {
@@ -1197,6 +1210,23 @@ mod tests {
         let w = World::open(55, Some(d.clone()), 0);
         assert_eq!((w.gen, w.graine().sea()), (1, 120));
         assert_eq!(fs::read_to_string(d.join(GEN_MARK)).unwrap(), "1");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// G14 : la graine saisie entiere (`graine.txt`, 64 bits) nourrit la generation 3 ; celle d'un autre monde (qui ne
+    /// se reduit pas a la sienne) est ignoree.
+    #[test]
+    fn the_world_reads_its_whole_seed() {
+        let d = std::env::temp_dir().join(format!("epicube-monde-graine-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let full: i64 = -4_172_144_997_891_541_234;
+        let n = shared::seed::fold(full);
+        fs::write(d.join("graine.txt"), full.to_string()).unwrap();
+        let w = World::open(n, Some(d.clone()), 0);
+        assert_eq!((w.full, w.graine().full, w.graine().n), (full, full as u64, n));
+        let w = World::open(n.wrapping_add(1), Some(d.clone()), 0);
+        assert_eq!(w.full, n.wrapping_add(1) as i64);
         let _ = fs::remove_dir_all(&d);
     }
 

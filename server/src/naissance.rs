@@ -979,13 +979,25 @@ mod tests {
         // E3 : sous terre, les monstres du paysage souterrain : aucun a Kurayami, l'iō-mochi dans les grottes d'iō.
         use shared::gen::{cave_kind, Cavern};
         let under = |want: Cavern, depth: f32| (0..20000).map(|k: i32| ((k % 141) * 40, (k / 141) * 40)).find(|&(x, z)| cave_kind(&shared::chikei::climate(seed, x, z), depth) == want).unwrap();
-        let (x, z) = under(Cavern::Kurayami, 1.2);
+        // Kurayami : en generation 3, la ou le fond est assez loin sous la surface preliminaire.
+        let (x, z) = (0..20000).map(|k: i32| ((k % 141) * 40, (k / 141) * 40)).find(|&(x, z)| shared::gen::cavern_at(seed, x, 20, z, 20 + 154) == Cavern::Kurayami).unwrap();
         assert_eq!(cave_monsters(seed, [x, 20, z], 20 + 154).map(|l| l.len()), Some(0));
+        // En generation 3, la profondeur se lit sous la surface preliminaire : on cherche le paysage a la cote 60, et
+        // la surface est celle du climat.
+        let under = |want: Cavern, depth: f32| {
+            if seed.mc() {
+                (0..20000).map(|k: i32| ((k % 141) * 40, (k / 141) * 40)).find(|&(x, z)| shared::gen::cavern_at(seed, x, 60, z, 60 + 64) == want).unwrap()
+            } else {
+                under(want, depth)
+            }
+        };
+        let surface = |x: i32, z: i32| if seed.mc() { shared::chikei::preliminary(&shared::chikei::shape_of(seed, &shared::chikei::climate(seed, x, z))) } else { 62 };
         let (x, z) = under(Cavern::Io, 0.5);
         assert!(cave_monsters(seed, [x, 60, z], 60 + 64).is_some_and(|l| l[0].kind == mk::IO_MOCHI && l[0].min == 2));
         let (x, z) = under(Cavern::Dripstone, 0.5);
         assert!(cave_monsters(seed, [x, 60, z], 60 + 64).is_some_and(|l| l.iter().any(|e| e.kind == mk::FUNAYUREI && e.weight == 95)));
-        assert!(cave_monsters(seed, [x, 60, z], 62).is_none(), "pres du sol, la liste de la surface");
+        let top = surface(x, z);
+        assert!(cave_monsters(seed, [x, top - 2, z], top).is_none(), "pres du sol, la liste de la surface");
     }
 
     use super::*;
