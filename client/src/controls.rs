@@ -23,7 +23,9 @@ pub enum Act {
     Chat,
     Voice,
     Info,
-    Mode,
+    /// G30 : les effets de spectateur (vue verte du bombyx, yeux de l'araignee, couleurs inversees de l'ombre),
+    /// sur = comme Minecraft 26.3 ; le mode de jeu se change par F3 + F4.
+    SpectatorFx,
     Borders,
     Friends,
     Camera,
@@ -62,7 +64,7 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("chat", "Ouvrir le chat", KeyCode::KeyT),
     ("parler", "Parler au micro", KeyCode::KeyV),
     ("informations", "Informations à l'écran", KeyCode::F3),
-    ("mode", "Changer de mode de jeu", KeyCode::F4),
+    ("effets_spectateur", "Effets de spectateur", KeyCode::Equal),
     ("bordures", "Bordures des chunks", KeyCode::F6),
     ("amis", "Barre des amis", KeyCode::KeyO),
     ("vue", "Changer de vue", KeyCode::F5),
@@ -73,7 +75,7 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("plein_ecran", "Plein écran", KeyCode::F11),
     ("barre_garder", "Garder la barre (créatif)", KeyCode::KeyC),
     ("barre_charger", "Charger une barre (créatif)", KeyCode::KeyX),
-    ("cinematique", "Caméra cinématique", KeyCode::F8),
+    ("cinematique", "Caméra cinématique", UNBOUND),
     ("interactions", "Interactions sociales", KeyCode::KeyP),
     ("actions_rapides", "Actions rapides", KeyCode::KeyG),
     ("contours_joueurs", "Contours des joueurs (spectateur)", UNBOUND),
@@ -237,12 +239,18 @@ impl Controls {
     /// Lignes a ecrire dans le fichier de reglages (avec la version des touches par defaut).
     pub fn to_text(&self) -> String {
         let keys: String = (0..COUNT).map(|i| format!("touche_{}={:?}|{}\n", TABLE[i].0, self.keys[i], self.labels[i])).collect();
-        format!("touches_version=2\n{keys}")
+        format!("touches_version=3\n{keys}")
     }
 
     /// Un fichier de reglages d'avant la version 2 qui garde les anciennes touches par defaut (Maj pour
     /// courir, Ctrl pour s'accroupir) passe a celles de Minecraft (Ctrl pour courir, Maj pour s'accroupir).
     pub fn upgrade(&mut self, version: u32) {
+        // G30 : la camera cinematique n'a plus de touche par defaut (comme Minecraft) ; l'ancienne F8 s'en va.
+        let cine = Act::Cinematic as usize;
+        if version < 3 && self.keys[cine] == KeyCode::F8 {
+            self.keys[cine] = UNBOUND;
+            self.labels[cine].clear();
+        }
         let (run, down) = (Act::Sprint as usize, Act::Down as usize);
         if version < 2 && self.keys[run] == KeyCode::ShiftLeft && self.keys[down] == KeyCode::ControlLeft {
             self.keys.swap(run, down);

@@ -1571,17 +1571,49 @@ impl App {
         if !all {
             return;
         }
-        // Graphique des images : une barre par image, verte sous 16,7 ms (60 images/s), rouge au-dela de 33 ms.
-        let (gx, gh) = (4.0 * s, 30.0 * s);
-        let gy = h - 6.0 * s - gh;
-        ui.rect(gx - 2.0 * s, gy - 2.0 * s, 124.0 * s, gh + 4.0 * s, back);
-        for (i, ms) in self.frames.iter().enumerate() {
-            let bar = ((ms / 33.4).min(1.0) * gh / s).ceil() * s;
-            let col = if *ms <= 16.8 { [0.35, 0.85, 0.4, 1.0] } else if *ms <= 33.4 { [0.95, 0.8, 0.25, 1.0] } else { [0.9, 0.25, 0.2, 1.0] };
-            ui.rect(gx + i as f32 * s, gy + gh - bar, s, bar, col);
+        // G31 : les graphiques ne viennent qu'a la demande (F3 + 1, 2, 3), comme dans Minecraft.
+        // Une barre par mesure, verte sous `good`, jaune sous `bad`, rouge au-dela ; la ligne de `good`.
+        let chart = |ui: &mut Ui, gx: f32, title: &str, vals: &[f32], good: f32, bad: f32, unit: &str| {
+            let gh = 30.0 * s;
+            let gy = h - 6.0 * s - gh;
+            ui.rect(gx - 2.0 * s, gy - 12.0 * s, 124.0 * s, gh + 14.0 * s, back);
+            ui.text(gx, gy - 10.0 * s, s, title, WHITE);
+            for (i, v) in vals.iter().enumerate() {
+                let bar = ((v / bad).min(1.0) * gh / s).ceil() * s;
+                let col = if *v <= good { [0.35, 0.85, 0.4, 1.0] } else if *v <= bad { [0.95, 0.8, 0.25, 1.0] } else { [0.9, 0.25, 0.2, 1.0] };
+                ui.rect(gx + i as f32 * s, gy + gh - bar, s, bar, col);
+            }
+            let line = gy + gh - (good / bad * gh).round();
+            ui.rect(gx, line, 120.0 * s, 1.0, [1.0, 1.0, 1.0, 0.5]);
+            ui.text(gx + 2.0 * s, line - 9.0 * s, s, unit, [1.0, 1.0, 1.0, 0.8]);
+        };
+        if self.graphs[1] {
+            chart(ui, 4.0 * s, "Images", &self.frames, 16.8, 33.4, "16,7 ms");
+            chart(ui, w - 124.0 * s, "Ticks du serveur", &self.tick_hist, 50.0, 100.0, "50 ms");
         }
-        ui.rect(gx, gy + gh / 2.0, 120.0 * s, 1.0, [1.0, 1.0, 1.0, 0.5]);
-        ui.text(gx + 124.0 * s, gy + gh / 2.0 - 4.0 * s, s, "16,7 ms", WHITE);
+        if self.graphs[2] {
+            let x = if self.graphs[1] { 134.0 * s } else { 4.0 * s };
+            chart(ui, x, "Ping", &self.ping_hist, 75.0, 300.0, "75 ms");
+        }
+        // Le profil : la part de chaque etape de l'image, en barres de couleurs, la plus grosse d'abord.
+        if self.graphs[0] {
+            let mut shares = self.prof_shares.clone();
+            shares.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let (pw, x) = (150.0 * s, w - 156.0 * s);
+            let y0 = h * 0.42;
+            ui.rect(x - 2.0 * s, y0 - 12.0 * s, pw + 4.0 * s, (shares.len().max(1) as f32 * 10.0 + 14.0) * s, back);
+            ui.text(x, y0 - 10.0 * s, s, "Profil (une seconde)", WHITE);
+            const COLS: [[f32; 4]; 6] = [[0.9, 0.35, 0.3, 1.0], [0.95, 0.75, 0.3, 1.0], [0.45, 0.85, 0.4, 1.0], [0.35, 0.65, 0.95, 1.0], [0.75, 0.45, 0.9, 1.0], [0.7, 0.7, 0.7, 1.0]];
+            if shares.is_empty() {
+                ui.text(x, y0 + s, s, "mesure en cours...", [0.8, 0.8, 0.8, 1.0]);
+            }
+            for (i, (name, part)) in shares.iter().enumerate() {
+                let y = y0 + i as f32 * 10.0 * s;
+                let col = COLS[i.min(5)];
+                ui.rect(x, y + 2.0 * s, (pw * 0.4 * part).max(s), 6.0 * s, col);
+                ui.text(x + pw * 0.42, y + s, s, &format!("{name} {:.1} %", part * 100.0), col);
+            }
+        }
     }
 
     /// G20 : la barre de reperage (LocatorBarRenderer) : un fond sombre, et chaque point de passage a l'angle de sa
@@ -1670,6 +1702,33 @@ impl App {
         ui.text(((w - tw) / 2.0).floor(), by - 14.0 * s, s, &help, [1.0, 1.0, 1.0, 1.0]);
     }
 
+    /// G30 : le selecteur de mode (GameModeSwitcherScreen) : quatre cases, creatif (herbe), survie (sabre de fer),
+    /// aventure (ezu), spectateur (oeil du Ryujin) ; le mode choisi en haut, « F4 : suivant » en bas.
+    fn draw_mode_pick(&self, ui: &mut Ui, s: f32) {
+        use shared::rules as r;
+        let Some(pick) = self.mode_pick else { return };
+        let icons: [(u8, u16); 4] = [
+            (r::CREATIVE, shared::blocks::GRASS as u16),
+            (r::SURVIVAL, items::TOOL_BASE + 4 * items::SWORD as u16 + 2),
+            (r::ADVENTURE, items::EZU),
+            (r::SPECTATOR, shared::jingu::RYUJIN_ME),
+        ];
+        let (w, h) = (ui.w, ui.h);
+        let (cell, gap) = (26.0 * s, 5.0 * s);
+        let total = 4.0 * cell + 3.0 * gap;
+        let (bx, by) = (((w - total) / 2.0).floor(), (h * 0.5 - 31.0 * s).floor());
+        ui.bevel(bx - 10.0 * s, by - 22.0 * s, total + 20.0 * s, cell + 46.0 * s, s, [0.1, 0.1, 0.13, 0.8], PANEL_LIGHT, PANEL_DARK);
+        let name = r::mode_name(pick);
+        ui.text(((w - Ui::text_width(name, s)) / 2.0).floor(), by - 14.0 * s, s, name, WHITE);
+        for (k, (mode, icon)) in icons.iter().enumerate() {
+            let x = bx + k as f32 * (cell + gap);
+            slot(ui, x, by, cell, s, *mode == pick);
+            ui.icon(x + 5.0 * s, by + 5.0 * s, cell - 10.0 * s, *icon, [1.0; 4]);
+        }
+        let help = "[ F4 ] Suivant";
+        ui.text(((w - Ui::text_width(help, s)) / 2.0).floor(), by + cell + 8.0 * s, s, help, [0.75, 0.75, 0.8, 1.0]);
+    }
+
     fn draw_overlays(&self, ui: &mut Ui) {
         let (w, h) = (ui.w, ui.h);
         // G21 : le voile du torii (Gui.renderPortalOverlay) : son etoffe sur tout l'ecran, d'autant plus opaque que l'on
@@ -1679,7 +1738,14 @@ impl App {
             if a < 1.0 {
                 a = a * a * a * a * 0.8 + 0.2;
             }
-            ui.sprite(0.0, 0.0, w, h, t::ABYSS_PORTAL, [1.0, 1.0, 1.0, a]);
+            // G31 : l'etoffe tournoie (comme la texture animee du portail) : un voile qui tourne lentement, et un second,
+            // plus pale, en sens contraire.
+            let d = (w * w + h * h).sqrt() * 1.1;
+            for (speed, k) in [(0.35f32, 1.0f32), (-0.23, 0.45)] {
+                let mark = ui.v.len();
+                ui.sprite((w - d) / 2.0, (h - d) / 2.0, d, d, t::ABYSS_PORTAL, [1.0, 1.0, 1.0, a * k]);
+                ui.transform_since(mark, w / 2.0, h / 2.0, self.clock * speed, 1.0 + 0.05 * (self.clock * 1.3 + k).sin());
+            }
         }
         if self.underwater {
             ui.rect(0.0, 0.0, w, h, [0.05, 0.2, 0.55, 0.28]);
@@ -1915,6 +1981,7 @@ impl App {
         // Un spectateur n'a ni barre rapide, ni vie, ni faim.
         if self.mode == shared::rules::SPECTATOR {
             self.draw_spec_bar(ui, s);
+            self.draw_mode_pick(ui, s);
             self.draw_messages(ui, s);
             return self.draw_end(ui, inp, grabbed, backend, meshes, models, s);
         }
@@ -2174,11 +2241,7 @@ impl App {
             }
             by += 20.0 * s;
         }
-        // Avancement du minage.
-        if let Some(frac) = self.dig_frac {
-            ui.rect(w / 2.0 - 12.0 * s, h / 2.0 + 9.0 * s, 24.0 * s, 3.0 * s, [0.0, 0.0, 0.0, 0.6]);
-            ui.rect(w / 2.0 - 12.0 * s, h / 2.0 + 9.0 * s, 24.0 * s * frac, 3.0 * s, WHITE);
-        }
+        // G31 : l'avancement du minage ne se voit plus qu'aux fissures du bloc, comme dans Minecraft.
 
         self.draw_end(ui, inp, grabbed, backend, meshes, models, s);
     }
@@ -2472,6 +2535,29 @@ impl App {
             ui.text(x + 30.0 * s, y + 6.0 * s, s, head, col);
             ui.text(x + 30.0 * s, y + 18.0 * s, s, e.title, WHITE);
         }
+        // G32 : le conseil du tutoriel (TutorialToast), tant que l'etape n'est pas faite, sous les autres notifications.
+        if self.tutorial < 5 && self.joined && self.mode == shared::rules::SURVIVAL && !self.dead() {
+            use crate::controls::Act;
+            let k = |a: Act| self.keys.shown_for(a);
+            let log = shared::woods::log(shared::woods::SUGI) as u16;
+            let (icon, head, line) = match self.tutorial {
+                0 => (items::TOOL_BASE + 4 * items::SWORD as u16, "Se déplacer".to_string(), format!("{} {} {} {} et la souris", k(Act::Forward), k(Act::Left), k(Act::Back), k(Act::Right))),
+                1 => (log, "Trouver un arbre".to_string(), "Ses troncs donnent du bois".to_string()),
+                2 => (log, "Abattre l'arbre".to_string(), "Tenez le clic gauche".to_string()),
+                3 => (shared::blocks::CHEST as u16, "Ouvrir l'inventaire".to_string(), format!("Appuyez sur {}", k(Act::Inventory))),
+                _ => (shared::woods::planks(shared::woods::SUGI) as u16, "Fabriquer des planches".to_string(), "Avec un tronc, dans l'inventaire".to_string()),
+            };
+            let x = (ui.w - 4.0 * s - tw).floor();
+            let y = 26.0 * s + if free_at > now { th + 4.0 * s } else { 0.0 } + if self.recipe_toast.as_ref().is_some_and(|(_, t)| (0.0..life).contains(&(now - t))) { th + 4.0 * s } else { 0.0 };
+            ui.bevel(x, y, tw, th, s, [0.95, 0.93, 0.86, 0.96], [1.0, 1.0, 1.0, 1.0], [0.6, 0.55, 0.45, 1.0]);
+            ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, icon, WHITE);
+            ui.text(x + 30.0 * s, y + 6.0 * s, s, &head, [0.35, 0.12, 0.45, 1.0]);
+            ui.text(x + 30.0 * s, y + 18.0 * s, s, &line, [0.15, 0.12, 0.1, 1.0]);
+            if self.tutorial == 0 {
+                let done = (self.tut_move.min(2.0) + self.tut_look.min(2.0)) / 4.0;
+                ui.rect(x + 3.0 * s, y + th - 3.0 * s, (tw - 6.0 * s) * done, s, [0.35, 0.12, 0.45, 1.0]);
+            }
+        }
         // G13 : la banniere des recettes apprises (RecipeToast), sous celle des exploits, ses icones a tour de role.
         if let Some((icons, t)) = &self.recipe_toast {
             let age = now - t;
@@ -2537,7 +2623,7 @@ impl App {
 pub fn platform_logo(ui: &mut Ui, x: f32, y: f32, s: f32, platform: u8) {
     use shared::proto::platform as p;
     let ink = [1.0, 1.0, 1.0, 0.95];
-    let mut px = |ui: &mut Ui, ax: f32, ay: f32, w: f32, h: f32| ui.rect(x + ax * s, y + ay * s, w * s, h * s, ink);
+    let px = |ui: &mut Ui, ax: f32, ay: f32, w: f32, h: f32| ui.rect(x + ax * s, y + ay * s, w * s, h * s, ink);
     match platform {
         p::MOBILE => {
             // Un telephone debout, et son bouton.

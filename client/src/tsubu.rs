@@ -233,6 +233,8 @@ pub struct Around<'a> {
     pub rain_at: &'a dyn Fn(i32, i32, i32) -> bool,
     /// La dimension (1 : Yomi, ou flottent les cendres).
     pub dim: u8,
+    /// G29 : la contree de Yomi d'une colonne (`gen::Yomi` en nombre), pour ses cendres ou ses spores.
+    pub yomi: &'a dyn Fn(i32, i32) -> u8,
 }
 
 fn solid(b: B) -> bool {
@@ -255,10 +257,24 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
     let mut puff = |pos: Vec3, vel: Vec3, life: f32, tile: u16, grav: f32| out.push(Puff { pos, vel, life, tile, grav });
     match b {
         bk::AIR => {
-            // Les cendres de Yomi, dans l'air (les ambiances des contrees du Nether).
-            if a.dim == 1 && r() < 0.012 {
-                let pos = p.as_vec3() + Vec3::new(r(), r(), r());
-                puff(pos, Vec3::new(r() - 0.5, -0.1, r() - 0.5) * 0.3, 4.0 + r() * 3.0, if r() < 0.3 { WHITE_ASH } else { ASH }, 0.0);
+            // G29 : l'air de chaque contree de Yomi, aux chances de Minecraft (AmbientParticleSettings) : rien dans les
+            // landes de braise, des spores rouges chez les higanbana (0,025), des cendres dans la vallee des ames
+            // (0,00625), des cendres blanches sur les coulees de basalte (0,118), des spores bleues chez les asagi (0,0143).
+            let roll = if a.dim == 1 { r() } else { 1.0 };
+            if roll < 0.12 {
+                let spore = |w: &str| BASE + shared::proto::particle::find(w).unwrap_or(11) as u16;
+                let (tile, chance) = match (a.yomi)(p.x, p.z) {
+                    1 => (spore("crimson_spore"), 0.025),
+                    2 => (ASH, 0.00625),
+                    3 => (WHITE_ASH, 0.118093334),
+                    4 => (spore("warped_spore"), 0.01428),
+                    _ => (ASH, 0.0),
+                };
+                if roll < chance {
+                    let pos = p.as_vec3() + Vec3::new(r(), r(), r());
+                    let vel = if tile == ASH || tile == WHITE_ASH { Vec3::new(r() - 0.5, -0.1, r() - 0.5) * 0.3 } else { Vec3::new(r() - 0.5, -0.4, r() - 0.5) * 0.1 };
+                    puff(pos, vel, 4.0 + r() * 3.0, tile, 0.0);
+                }
             }
         }
         bk::TORCH | bk::COPPER_TORCH | shared::tamashii::TORCH => {
@@ -483,7 +499,7 @@ mod tests {
                 _ => (bk::AIR, 0),
             }
         };
-        let a = Around { get: &world, rain_at: &|_, _, _| false, dim: 0 };
+        let a = Around { get: &world, rain_at: &|_, _, _| false, dim: 0, yomi: &|_, _| 0 };
         let mut r = rng();
         let mut out = Vec::new();
         animate(IVec3::new(0, 70, 0), &a, &mut r, &mut out);

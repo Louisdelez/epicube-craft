@@ -64,6 +64,12 @@ fn flood(light: &mut [u8], bl: &[B], q: &mut Vec<u32>) {
     }
 }
 
+/// G29 : le lissage de la lumiere (Options > Lissage de la lumiere) ; sans lui, chaque face prend la lumiere de la
+/// case devant elle, sans ombre aux coins.
+pub static SMOOTH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// G29 : le rayon du melange des biomes, de 0 (aucun) a 7 (Options > Melange des biomes) ; 2 par defaut.
+pub static BLEND: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+
 /// Lumiere lissee d'un coin de face : moyenne des 4 cellules autour, les blocs pleins comptant pour 0.
 #[allow(clippy::too_many_arguments)]
 fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3], c: [f32; 3]) -> (u8, u8) {
@@ -76,6 +82,16 @@ fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3],
         }
     }
     let base = [x + n[0], y + n[1], z + n[2]];
+    if !SMOOTH.load(std::sync::atomic::Ordering::Relaxed) {
+        if base[1] < 0 {
+            return (0, 0);
+        }
+        if base[1] >= H as i32 {
+            return (255, 0);
+        }
+        let i = (base[1] as usize * P + base[2] as usize) * P + base[0] as usize;
+        return (sky[i].min(15) * 17, blk[i].min(15) * 17);
+    }
     let o1 = if c[t[0]] > 0.5 { 1 } else { -1 };
     let o2 = if c[t[1]] > 0.5 { 1 } else { -1 };
     let (mut s, mut b) = (0u32, 0u32);
@@ -791,6 +807,25 @@ impl Tints {
         }
         let refs = [Pays::Plains.grass_color(), Pays::Plains.foliage_color(), Pays::Plains.water_color()];
         let mut cols = [[[[128u8; 4]; 16]; 16]; 3];
+        // G29 : sans melange, la couleur de la contree de chaque colonne ; sinon un chapeau de 4 + 2 x rayon blocs (8 pour
+        // le rayon 2 de Minecraft).
+        let blend = BLEND.load(std::sync::atomic::Ordering::Relaxed).min(7);
+        if blend == 0 {
+            for z in 0..16 {
+                for x in 0..16 {
+                    let p = shared::gen::pays_at(seed, wcx * 16 + x as i32, wcz * 16 + z as i32);
+                    for (k, c) in [p.grass_color(), p.foliage_color(), p.water_color()].iter().enumerate() {
+                        let mut t = [128u8, 128, 128, 255];
+                        for j in 0..3 {
+                            t[j] = (c[j] as f32 / refs[k][j].max(1) as f32 * 128.0).round().clamp(0.0, 255.0) as u8;
+                        }
+                        cols[k][z][x] = t;
+                    }
+                }
+            }
+            return Tints { cols };
+        }
+        let half = 4.0 + 2.0 * blend as f32;
         for (k, cols) in cols.iter_mut().enumerate() {
             for z in 0..16 {
                 for x in 0..16 {
@@ -800,7 +835,7 @@ impl Tints {
                     for j in 0..N {
                         for i in 0..N {
                             let (dx, dz) = ((4 * i) as f32 - fx, (4 * j) as f32 - fz);
-                            let w = (1.0 - dx.abs() / 8.0).max(0.0) * (1.0 - dz.abs() / 8.0).max(0.0);
+                            let w = (1.0 - dx.abs() / half).max(0.0) * (1.0 - dz.abs() / half).max(0.0);
                             if w > 0.0 {
                                 for c in 0..3 {
                                     acc[c] += grid[k][j][i][c] * w;

@@ -11,6 +11,25 @@ struct Prof {
     phase: Option<(&'static str, Instant)>,
     /// (etape, secondes cumulees), dans l'ordre de premiere apparition.
     total: Vec<(&'static str, f64)>,
+    /// G31 : la mesure du graphique F3 + 1, a part de celle de F3 + L : (etape, secondes) depuis le dernier releve.
+    live_on: bool,
+    live: Vec<(&'static str, f64)>,
+}
+
+/// G31 : le graphique du profil (F3 + 1) mesure en continu ou s'arrete.
+pub fn live(on: bool) {
+    PROF.with(|p| {
+        let mut p = p.borrow_mut();
+        p.live_on = on;
+        if !on {
+            p.live.clear();
+        }
+    });
+}
+
+/// G31 : le temps passe dans chaque etape depuis le dernier releve (qui repart de zero).
+pub fn take_live() -> Vec<(&'static str, f64)> {
+    PROF.with(|p| std::mem::take(&mut p.borrow_mut().live))
 }
 
 thread_local! {
@@ -27,21 +46,33 @@ pub fn restart() {
 }
 
 pub fn stop() {
-    PROF.with(|p| *p.borrow_mut() = Prof::default());
+    PROF.with(|p| {
+        let mut p = p.borrow_mut();
+        let live = p.live_on;
+        *p = Prof { live_on: live, ..Prof::default() };
+    });
 }
 
 pub fn mark(name: &'static str) {
     PROF.with(|p| {
         let mut p = p.borrow_mut();
-        if !p.on {
+        if !p.on && !p.live_on {
             return;
         }
         let now = Instant::now();
         if let Some((prev, since)) = p.phase.replace((name, now)) {
             let dt = (now - since).as_secs_f64();
-            match p.total.iter_mut().find(|(n, _)| *n == prev) {
-                Some(slot) => slot.1 += dt,
-                None => p.total.push((prev, dt)),
+            if p.on {
+                match p.total.iter_mut().find(|(n, _)| *n == prev) {
+                    Some(slot) => slot.1 += dt,
+                    None => p.total.push((prev, dt)),
+                }
+            }
+            if p.live_on {
+                match p.live.iter_mut().find(|(n, _)| *n == prev) {
+                    Some(slot) => slot.1 += dt,
+                    None => p.live.push((prev, dt)),
+                }
             }
         }
     });

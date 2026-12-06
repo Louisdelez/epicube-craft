@@ -24,12 +24,12 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
-| A — Logique des blocs | 216 | 214 (99 %) | 2 (1 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 199 (84 %) | 37 (16 %) | 0 (0 %) |
-| **Total** | **452** | **413 (91 %)** | **39 (9 %)** | **0 (0 %)** |
+| A — Logique des blocs | 216 | 215 (100 %) | 1 (0 %) | 0 (0 %) |
+| B — Interface et contrôle | 236 | 217 (92 %) | 19 (8 %) | 0 (0 %) |
+| **Total** | **452** | **432 (96 %)** | **20 (4 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -146,7 +146,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Portillon | clôture commandée | kido de chaque essence (D6c, `Server::toggle_gate`) : main et ki, ouvert à la pose s'il est alimenté | `identique` | — |
 | TNT allumée par signal (80 ticks) | explosif commandé | feux d'artifice, 4 s `signal.rs:415,521` | `identique` | — |
 | Bloc musical : 25 notes, front montant | musique | tambour taiko, 25 notes `signal.rs:434-442`, `lib.rs:2105` | `identique` | — |
-| Bloc musical : 16 timbres selon le bloc dessous (+ têtes) | orchestre | 20 timbres selon le bloc qui porte le tambour, dont les 4 rappa de l'akagane (`instrument`, C12b, D4c) | `différent` : pas de tête posée dessus qui imite sa créature (les têtes existent, D16c) | Shamisen (bois), koto (laine), shakuhachi (sable), kane (fer), suzu (verre)… |
+| Bloc musical : 16 timbres selon le bloc dessous (+ têtes) | orchestre | 20 timbres selon le bloc qui porte le tambour, dont les 4 rappa de l'akagane (`instrument`, C12b, D4c) ; une tête posée dessus lui prête la voix de sa créature (`dokuro::voice`, D16c) | `identique` | Shamisen (bois), koto (laine), shakuhachi (sable), kane (fer), suzu (verre)… |
 | Bloc musical muet si un bloc est au-dessus | règle de pose | muet si un bloc le couvre (`Server::drum`, C12b) | `identique` | — |
 | Piston : 5 faces sauf l'avant | pousser | poussoir karakuri `signal.rs:297-301` | `identique` | — |
 | Piston : quasi-connectivité (alimenté via la case au-dessus) | machines compactes copiées de Minecraft | le ki de la case du dessus compte aussi, pour les poussoirs et les distributeurs (`piston_powered`, `powered_above`, C12a) | `identique` | — |
@@ -379,12 +379,12 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Interactions sociales (P) | masquer, signaler | touche P : un bouton par joueur présent, « Masquer » coupe son chat et sa voix (G21) | `différent` : pas de signalement (rien à qui l'envoyer) | — |
 | Capture d'écran (F2) | photo | PNG dans `captures/` nommé par la date et l'heure, numéroté s'il existe déjà, annoncé dans le chat — `capture_path`, `Gfx::capture` (F6) | `identique` | — |
 | Changer de vue (F5, 3 vues) | 1re / 3e personne | `controls.rs:50`, `lib.rs:1691` | `identique` | — |
-| Caméra cinématique (sans touche par défaut) | vidéos | le regard rattrape la souris en douceur, bascule par une touche (F8, réglable) (`cinematic`, G16) | `différent` : F8 par défaut, Minecraft n'en donne pas | — |
+| Caméra cinématique (sans touche par défaut) | vidéos | le regard rattrape la souris en douceur, bascule par une touche à choisir, aucune par défaut depuis G30 (`cinematic`, G16) | `identique` | — |
 | Plein écran (F11) | fenêtre | touche F11 (réglable), même réglage que l'option « Plein écran » (F6) | `identique` | — |
 | Progrès (L) | objectifs | touche L (réglable) : l'emaki des exploits, onglets, arbre qu'on fait glisser, bulle de l'exploit survolé et son avancement (F5b) | `identique` | Emaki des exploits |
 | Actions rapides (G) — nouveauté 26.x | raccourcis de serveur | touche G : la boîte que le serveur a choisie par `/dialogue actions_rapides {…}` ; ses boutons lancent leurs commandes (G21) | `identique` | — |
 | Masquer l'interface (F1) | captures propres | plus de barre, viseur, pseudos, chat, main, contour du bloc ni bouton des amis ; les fenêtres restent (F6) | `identique` | « Mode estampe » (F1) |
-| Effets de spectateur (F4) | vue des créatures | F4 = changer de mode de jeu (`Act::Mode`, `cycle_mode`) | `différent` | Laisser F4 au spectateur, mode via F3 + F4 |
+| Effets de spectateur (F4) | vue des créatures | G30 : touche = (`Act::SpectatorFx`, réglable) : par les yeux d'un bombyx tout est vert, d'une araignée ou d'une jorōgumo l'image se démultiplie, d'une ombre les couleurs s'inversent (`screen_filter`) ; F4 ne change plus le mode | `identique` | Effets de spectateur sur =, comme Minecraft 26.3 |
 | Barre rapide 1 à 9 | choisir une case | `controls.rs:51-59` | `identique` | — |
 | Molette sur la barre rapide | choisir une case | `lib.rs:1732` | `identique` | — |
 | Sauver / charger une barre (C / X, créatif) | boîtes à outils | C + chiffre garde la barre rapide, X + chiffre la recharge, neuf barres dans `barres.json` (`save_bar`, `load_bar`, `CreativeSlot`, G16) | `identique` | « Boîtes bentō » de barres |
@@ -398,7 +398,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Écran F3 (images/s, XYZ, bloc, chunk, regard, biome, lumière, cible) | informations | `client/src/hud.rs:474-597` | `identique` (contenu proche, mise en page propre) | — |
-| Graphiques F3 + 1/2/3 (profil, images, réseau) | performance | durée des dernières images en bas `hud.rs:472-473` | `différent` (un seul graphique, permanent) | — |
+| Graphiques F3 + 1/2/3 (profil, images, réseau) | performance | G31 : cachés par défaut ; F3 + 1 le profil (part de chaque étape de l'image, relevée chaque seconde), F3 + 2 les images et les ticks du serveur, F3 + 3 le ping (`hud.rs`, `prof::live`) | `identique` | — |
 | Options F3 + F6 (choisir les lignes affichées) | personnaliser | F3 + F6 : chaque ligne de F3 « avec F3 », « toujours » (même sans F3) ou « jamais », gardé dans `debug.cfg` (G21) | `identique` | — |
 | F3 + B : boîtes de collision | débogage | boîte blanche, hauteur des yeux en rouge, regard en bleu ; coupé par les infos réduites (`hitboxes`, G16) | `identique` | — |
 | F3 + G : bordures de chunks | repérage | F3 + G (et F6 en plus) ; coupé par les infos réduites (`f3_combo`, G16) | `identique` | F3 + G (garder F6 en plus) |
@@ -406,7 +406,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | F3 + D : effacer le chat | ménage | vide l'historique du chat (G16) | `identique` | — |
 | F3 + A : recharger les chunks | rendu | remaille tous les chunks chargés (G16) | `identique` | — |
 | F3 + T : recharger les ressources | packs | F3 + T, et le bouton des paramètres (`reload_asked`, G16) | `identique` | F3 + T aussi |
-| F3 + F4 : sélecteur de mode de jeu | changer de mode | F3 + F4 (comme F4) fait tourner les modes (G16) | `différent` : pas de roue des modes | Roue des modes |
+| F3 + F4 : sélecteur de mode de jeu | changer de mode | G30 : F3 + F4 ouvre le sélecteur (`mode_pick`) : quatre cases (créatif : herbe, survie : sabre de fer, aventure : ezu, spectateur : œil du Ryūjin), d'abord le mode d'avant, F4 passe au suivant, F3 lâchée le prend (`draw_mode_pick`) | `identique` | Sélecteur aux icônes d'Epicube |
 | F3 + N : spectateur ↔ créatif | débogage | spectateur, puis retour au mode d'avant ; refusé sans triche (`prev_mode`, G16) | `identique` | — |
 | F3 + C / I : copier position / données | partage | commande `/tp` de la position et du regard, ou `/poser` du bloc visé, dans le presse-papiers du système ; écrites dans le chat quand il n'y en a pas (navigateur) (`plat::copy`, G16) | `identique` | — |
 | F3 + P : pause à la perte de focus | confort | bascule gardée dans les réglages (`pause_focus`, G16) | `identique` | — |
@@ -443,9 +443,9 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Chat (10 s affiché, 100 lignes) | discussion | `client/src/chatbox.rs:13-15` | `identique` | — |
 | Liste des joueurs (Tab) | qui est là | voir plus haut (F1) | `identique` | — |
 | Tableau des scores latéral | mini-jeux | `/tableau` : objectifs, scores, affichage sur le côté (C11, `draw_end`) | `identique` | Bannière nobori |
-| Notifications (toasts) | progrès, recettes | rouleau qui glisse en haut à droite, 5 s chacun, l'un après l'autre, son de koto (rin pour une épreuve) (F5b) ; bannière « Nouvelles recettes » sous celle des exploits, qui montre tour à tour les objets appris et s'allonge des suivants (G13) | `différent` : pas des conseils (tutoriel) | — |
+| Notifications (toasts) | progrès, recettes | rouleau qui glisse en haut à droite, 5 s chacun, l'un après l'autre, son de koto (rin pour une épreuve) (F5b) ; bannière « Nouvelles recettes » sous celle des exploits, qui montre tour à tour les objets appris et s'allonge des suivants (G13) ; G32 : les conseils du tutoriel en survie (se déplacer et regarder, trouver un arbre, l'abattre, ouvrir l'inventaire, fabriquer des planches), gardés dans les réglages | `identique` | — |
 | Voile du sommeil | dormir | fondu au noir couché dans le futon (C10) | `identique` | — |
-| Voile de portail | téléportation | dans le voile d'un torii : +0,0125 par tick, −0,05 dehors ; l'étoffe du torii sur tout l'écran, opacité a⁴ × 0,8 + 0,2 (G21) | `différent` : l'image ne tournoie pas | Voile de torii |
+| Voile de portail | téléportation | dans le voile d'un torii : +0,0125 par tick, −0,05 dehors ; l'étoffe du torii sur tout l'écran, opacité a⁴ × 0,8 + 0,2 (G21), qui tournoie (deux voiles en sens contraires, G31) | `identique` | Voile de torii |
 | Nausée (distorsion) | effet | image tordue et tournante à 7° par tick, montée en 7,5 s (C16) | `identique` | — |
 | Longue-vue | zoom | tōmegane : zoom ×10, cercle noir (D14a) | `identique` | Lunette de bambou |
 | Citrouille portée | masque | kabocha sculptée sur la tête (`draw_overlays`, D4f) | `identique` | Masque de kitsune |
@@ -459,7 +459,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Écran de mort (Réapparaître, Écran titre, score) | mort | « Vous êtes mort ! » (« Partie terminée ! » en extrême) sur un voile rouge qui monte, la cause, le score (l'expérience ramassée depuis l'apparition), « Réapparaître » (« Mode spectateur » en extrême) et « Écran titre » (à confirmer, sauf en extrême), actifs au bout d'une seconde ; Entrée réapparaît toujours — `ServerMsg::Died`, `draw_death` (F1) | `identique` | — |
 | Contour du bloc visé | viser | `client/src/lib.rs:680-687` | `identique` | — |
 | Fissures du minage | progression | `lib.rs:2689-2692` | `identique` | — |
-| Barre de minage sous le réticule | progression | `hud.rs:776-780` | `différent` (ajout propre à Epicube) | — |
+| Barre de minage sous le réticule | progression | G31 : retirée ; l'avancement ne se voit qu'aux fissures du bloc, comme dans Minecraft | `identique` | — |
 
 ## B4. Écrans de conteneurs et d'inventaire
 
@@ -476,7 +476,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Grand coffre (54) | stocker | tansu double, 54 cases (D8a) | `identique` | Tansu double |
 | Distributeur / dropper (écran 3×3) | régler | fenêtre de 3 × 3 (`WindowKind::Dispenser`, C15a) | `identique` | — |
 | Trémie (écran 5 cases) | régler | fenêtre de 5 cases (`WindowKind::Hopper`, C15a) | `identique` | — |
-| Enclume (réparer, combiner, renommer) | entretien | réparer, combiner (`hud.rs`, C8) | `différent` : pas de renommage | — |
+| Enclume (réparer, combiner, renommer) | entretien | réparer, combiner (`hud.rs`, C8), renommer dans le champ du nom (G7, `nafuda::rename`, `ench::anvil_named`) | `identique` | — |
 | Table d'enchantement (3 offres) | enchanter | autel `hud.rs:157-178` | `identique` | — |
 | Marchand | commerce | `proto.rs:123` | `identique` | — |
 | Alambic | potions | yakuen (`WindowKind::Brewing`, C9) | `identique` | — |
@@ -499,7 +499,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 |---|---|---|---|---|
 | Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | Jouer, Paramètres, Quitter `menu.rs:178-189` | `différent` (Solo et en ligne réunis dans « Jouer ») | — |
 | Panorama animé + texte jaune aléatoire | ambiance | motif seigaiha `blocks.rs:245` | `différent` | Panorama de pagode au coucher de soleil |
-| Boutons Langue et Accessibilité | réglages | Accessibilité dans Paramètres (F2) | `différent` : pas de choix de la langue, rien sur l'écran titre | — |
+| Boutons Langue et Accessibilité | réglages | G31 : sur l'écran titre, « Langue » (français, anglais) et « Accessibilité » ; aussi dans les paramètres | `identique` | — |
 | Liste des mondes (créer, supprimer, reprendre) | solo | `menu.rs:201-219` | `identique` | — |
 | Liste de serveurs, connexion directe | multijoueur | parties en ligne `menu.rs:238-299` | `différent` (annuaire Epicube, pas de liste locale) | — |
 | Menu pause : Reprendre | reprendre | `menu.rs:855` | `identique` | — |
@@ -507,7 +507,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Menu pause : Ouvrir en LAN | réseau local | option « Réseau local » `settings.rs:24-25` | `différent` | — |
 | Menu pause : Options | réglages | `menu.rs:849-860` | `identique` | — |
 | Menu pause : Sauvegarder et quitter | sortir | `menu.rs:878` | `identique` | — |
-| Difficulté (dans Options) | réglage | dans le menu pause `menu.rs:870` | `différent` (emplacement) | — |
+| Difficulté (dans Options) | réglage | dans le menu pause et, en jeu, sur la page des paramètres (G29) | `identique` | — |
 | Crédits / fin | récompense | la première sortie de Takamagahara par son torii : un poème du voyage puis le générique, qui défilent ; Échap les passe ; « déjà vu » gardé dans la sauvegarde du joueur (VX73, G21) | `identique` | Poème du voyage, à nous |
 
 ## B6. Options vidéo
@@ -515,17 +515,17 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Distance d'affichage 2–32 (12 par défaut) | portée | 2–32, 12 par défaut (`settings.rs`, G16) | `identique` | — |
-| Distance de simulation 5–32 (12) | portée de la logique | page Performances, 5–32 (12), envoyée au serveur : les ticks aléatoires (cultures, feuilles, neige) vivent dans ce rayon, sans dépasser la vue (G21) | `différent` : les créatures ne la suivent pas encore | — |
+| Distance de simulation 5–32 (12) | portée de la logique | page Performances, 5–32 (12), envoyée au serveur : les ticks aléatoires (cultures, feuilles, neige) vivent dans ce rayon, sans dépasser la vue (G21) ; G29 : les créatures aussi, hors de ce rayon (et des chunks gardés) elles sont figées | `identique` | — |
 | Champ de vision 30–110 (70) | confort | 30–110 (70) `settings.rs` | `identique` | — |
 | Échelle de l'interface (auto, 1–n) | lisibilité | `settings.rs:95,169-180` | `identique` | — |
 | Synchro verticale | fluidité | `menu.rs:810` | `identique` | — |
 | Images par seconde max (10–260, illimité) | performance | `menu.rs:760` | `identique` | — |
 | Plein écran / résolution plein écran | fenêtre | plein écran `menu.rs:811` | `différent` (pas de choix de résolution) | — |
 | Luminosité (gamma) | voir la nuit | curseur « Luminosité » 0–100 % (50 %), courbe claire de Minecraft au-dessus de 50 % `shader.wgsl` `gamma` | `identique` | — |
-| Nuages (rapides / détaillés / non) + distance | décor | oui / non `menu.rs:812` | `différent` | — |
+| Nuages (rapides / détaillés / non) + distance | décor | détaillés (boules face à la caméra), rapides (galettes à plat) ou non, distance de 2 à 128 chunks, arrêtée au brouillard (G29, `menu.rs`, `push_clouds`) | `identique` | nuages d'anime |
 | Particules (toutes / réduites / minimales) | performance | page Performances, trois crans `settings.rs` `particles` | `identique` | — |
-| Lissage de la lumière (AO) | rendu | lumière lissée aux coins des faces, toujours active (`client/src/mesh.rs`) | `différent` : pas d'option pour l'éteindre | — |
-| Mélange des biomes | rendu | teintes adoucies sur huit blocs (`client/src/mesh.rs`) | `différent` : rayon fixe, pas de réglage | — |
+| Lissage de la lumière (AO) | rendu | lumière lissée aux coins des faces (`client/src/mesh.rs`) ; G29 : se coupe dans les performances, chaque face prend alors la lumière de la case devant elle (`mesh::SMOOTH`) | `identique` | — |
+| Mélange des biomes | rendu | teintes adoucies (`client/src/mesh.rs`) ; G29 : rayon de 0 (aucun) à 7, 2 par défaut comme Minecraft (`mesh::BLEND`) | `identique` | — |
 | Ombres des entités | rendu | rond sombre sous chaque créature et joueur, rayon selon sa taille (moitié pour un petit), à 16 blocs au plus, qui pâlit avec la hauteur ; option « Ombres des créatures » (G21) | `identique` | — |
 | Distance des entités | performance | curseur 50–500 % : 64 blocs × la taille moyenne de la créature × le facteur (G21) | `identique` | — |
 | Niveaux de mipmap, filtrage, anisotropie | rendu | mipmaps 0–4, filtrage aucun / RGSS / anisotrope (2×, 4×, 8×), dans le shader des blocs (G21) | `identique` | — |
@@ -533,7 +533,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Effets de distorsion, effets de champ de vision | accessibilité | page Accessibilité, curseurs 0–100 % (nausée, vitesse, sprint) | `identique` | — |
 | Indicateur d'attaque (réticule / barre / non) | réglage | sous le viseur / dans la barre / non, page Accessibilité | `identique` | — |
 | Fondu des chunks, transparence améliorée, feuilles découpées | rendu | fondu de 0 à 1,5 s (0,75) depuis la couleur du brouillard, transparence triée avant l'eau, feuilles pleines quand l'option est coupée (G21) | `identique` | — |
-| Préréglages graphiques | simplicité | page Performances `menu.rs:789` | `différent` | — |
+| Préréglages graphiques | simplicité | G33 : page Performances, « Préréglage graphique » rapide / détaillé / fabuleux (les valeurs de GraphicsPreset : mélange des biomes, vue, simulation, lissage, nuages et leur distance, particules, mipmaps, ombres, distance des entités, flou des menus, feuilles, transparence, filtrage), « personnalisé » dès qu'un réglage s'en écarte (`Settings::apply_preset`) | `identique` | sans priorité des mises à jour de chunks ni rayon de la météo, qu'Epicube ne règle pas |
 | Limite d'images à l'inactivité | économie | fenêtre cachée : 10 images ; sans rien toucher : 30 après une minute, 10 après dix (option « absent » / « réduite »), page Performances (G16) | `identique` | — |
 | Résolution de rendu (50/75/100 %) | performance | `settings.rs:26-27` | `différent` (propre à Epicube) | — |
 
@@ -555,7 +555,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Périphérique de sortie | réglage | « Sortie du son » : celle du système ou l'une des sorties de la machine, page Son (G21) | `identique` | — |
 | Afficher les sous-titres | accessibilité | « Sous-titres » : en bas à droite, flèche du côté du son, trois secondes ; chaque bruitage et chaque cri a le sien | `identique` | — |
 | Audio directionnel (HRTF) | immersion | stéréo gauche/droite `client/src/audio.rs:289` | `différent` | — |
-| Fréquence de la musique, annonce du morceau | confort | ordinaire / fréquente / continue ; « ♪ titre — auteur » jamais, au menu de pause, ou aussi en jeu (cartouche en haut à gauche) | `différent` : l'annonce est montrée en jeu par défaut (« jamais » dans Minecraft) | — |
+| Fréquence de la musique, annonce du morceau | confort | ordinaire / fréquente / continue ; « ♪ titre — auteur » jamais (par défaut depuis G29), au menu de pause, ou aussi en jeu (cartouche en haut à gauche) | `identique` | — |
 | Atténuation des sons (en ligne droite sur 16 blocs) | où est le bruit | `audio::spatial`, portée 16 par défaut, plus pour les sons forts | `identique` | — |
 | Humeur des grottes (`ambient.cave`) | inquiétude dans le noir | 20 fois par seconde un bloc d'air à 8 blocs ; monte de (1 − lumière)/6000 dans le noir, baisse au ciel ; pleine : « Bruits inquiétants » au-delà du bloc — `lib.rs` `cave_sounds` | `identique` (règles) ; sons fabriqués par le programme | — |
 | Musiques par biome, sous l'eau, en créatif | ambiance des lieux | `musique/<contrée>_<n>` d'abord, `sous_eau` dans une mer ou une rivière, `creatif` ; à défaut la musique de la surface | `différent` : le mécanisme y est, les morceaux propres aux contrées restent à composer | — |
@@ -630,7 +630,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Silence aléatoire entre les morceaux | respiration | `audio.rs:55-58` | `identique` | — |
 | Disques de musique et juke-box | collection | chikuonki et 22 rekōdo (D16g) | `identique` | Disques de shellac et gramophone chikuonki |
 | Sons de pluie et de tonnerre | météo | fabriqués par le programme (C5) | `identique` | — |
-| Timbres du bloc musical | musique | 20 timbres selon le bloc dessous (`server/src/signal.rs`, `instrument`), dont les 4 rappa de l'akagane (D4c) | `différent` : pas de têtes de créatures sur le tambour | — |
+| Timbres du bloc musical | musique | 20 timbres selon le bloc dessous (`server/src/signal.rs`, `instrument`), dont les 4 rappa de l'akagane (D4c) ; les têtes de créatures sur le tambour prêtent leur voix (D16c) | `identique` | — |
 | Sous-titres des sons | accessibilité | voir B7 (F3) | `identique` | Onomatopées en katakana stylisé |
 
 ## B13. Particules principales
@@ -653,7 +653,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Portail | magie | points violets du voile du torii, fumée du portail céleste | `identique` | Pétales qui tourbillonnent dans le voile de torii |
 | Enchantement (glyphes vers la table) | magie | glyphes des bibliothèques à deux pas vers l'autel (1/16) | `identique` | Kanji flottants vers l'autel |
 | Manger (morceaux d'objet) | retour d'action | G26 : des éclats de l'aliment lui-même devant la bouche, toutes les 4 ticks passé le début, les nôtres et ceux des autres qui mangent (`ClientMsg::Eating`, `act::EAT`), avec le bruit | `identique` | Grains de riz |
-| Fumée de feu de camp, cendres et âmes (Nether) | ambiance | colonne de fumée de l'irori allumé et ses braises ; cendres grises et blanches dans l'air de Yomi ; flammes bleues des onibi | `différent` : mêmes cendres dans toutes les contrées de Yomi | Cendres et feux follets à Yomi |
+| Fumée de feu de camp, cendres et âmes (Nether) | ambiance | colonne de fumée de l'irori allumé et ses braises ; flammes bleues des onibi ; G29 : l'air de chaque contrée de Yomi aux chances de Minecraft : spores rouges chez les higanbana, cendres dans la vallée des âmes, cendres blanches sur les coulées de basalte, spores bleues chez les asagi, rien dans les landes de braise (`tsubu::animate`) | `identique` | Cendres et feux follets à Yomi |
 | Effets de potion (tourbillons colorés) | état | tourbillons autour de soi (1/15 par tick) ; G26 : chacun de la couleur d'un de ses effets tiré au hasard, et autour des autres joueurs et des créatures (une chance sur 4 par tick, 15 s'ils sont invisibles ; `ServerMsg::Swirls`) | `identique` | — |
 | Feuilles qui tombent (26.x), pétales de sakura | saisons | une feuille sur cent tirages sous un feuillage, un pétale sur dix sous les sakura, rouge sous les érables | `identique` | — |
 | Commande `/particle` | cartes, spectacles | `/particule <nom>[{options}] [x y z] [dx dy dz] [vitesse] [nombre] [force|normal] [joueurs]` : les 128 genres de 26.3, par notre nom ou le sien, avec leurs options en SNBT (couleur, taille, bloc, objet, but, attente) (G25, `tsubu::MORE`) | `identique` | — |

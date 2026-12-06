@@ -17,6 +17,12 @@ pub struct Settings {
     pub vsync: bool,
     pub fullscreen: bool,
     pub clouds: bool,
+    /// G29 : nuages rapides (a plat) plutot que detailles ; et leur distance, en chunks (2 a 128).
+    pub cloud_fast: bool,
+    pub cloud_dist: i32,
+    /// G29 : le lissage de la lumiere, et le rayon du melange des biomes (0 a 7).
+    pub smooth_light: bool,
+    pub biome_blend: u8,
     /// Balancement de la camera en marchant.
     pub bobbing: bool,
     /// Contours a l'encre autour des formes.
@@ -45,6 +51,9 @@ pub struct Settings {
     pub subtitles: bool,
     pub music_freq: u8,
     pub music_toast: u8,
+    /// G32 : l'etape du tutoriel des premiers pas (0 se deplacer, 1 trouver un arbre, 2 l'abattre, 3 ouvrir
+    /// l'inventaire, 4 fabriquer des planches, 5 fini), gardee comme `tutorialStep` dans Minecraft.
+    pub tutorial: u8,
     pub name: String,
     pub address: String,
     /// Touches du jeu.
@@ -143,6 +152,10 @@ impl Default for Settings {
             vsync: true,
             fullscreen: false,
             clouds: true,
+            cloud_fast: false,
+            cloud_dist: 128,
+            smooth_light: true,
+            biome_blend: 2,
             bobbing: true,
             ink: true,
             lan: false,
@@ -157,7 +170,8 @@ impl Default for Settings {
             vol_cats: [1.0; 7],
             subtitles: false,
             music_freq: 0,
-            music_toast: 2,
+            music_toast: 0,
+            tutorial: 0,
             vol_ambience: 1.0,
             name: "Joueur".to_string(),
             address: "127.0.0.1".to_string(),
@@ -228,7 +242,44 @@ impl Default for Settings {
     }
 }
 
+/// G33 : les preregages graphiques de Minecraft 26.3 (GraphicsPreset) : rapide, detaille, fabuleux.
+pub const PRESETS: [&str; 4] = ["rapide", "détaillé", "fabuleux", "personnalisé"];
+
 impl Settings {
+    /// G33 : les reglages d'un prereglage (0 rapide, 1 detaille, 2 fabuleux), comme GraphicsPreset.apply.
+    pub fn apply_preset(&mut self, p: u8) {
+        let (blend, view, sim, ao, fast, parts, mips, shadows, ent, blur, cloud, cutout, transp, aniso, filt) = match p {
+            0 => (1, 8, 6, false, true, 1, 2, false, 0.75, 2, 32, false, false, 1, 0),
+            1 => (2, 16, 12, true, false, 0, 4, true, 1.0, 5, 64, true, false, 1, 1),
+            _ => (2, 32, 12, true, false, 0, 4, true, 1.25, 5, 128, true, true, 2, 2),
+        };
+        self.biome_blend = blend;
+        self.view = view;
+        self.sim_distance = sim;
+        self.smooth_light = ao;
+        self.clouds = true;
+        self.cloud_fast = fast;
+        self.particles = parts;
+        self.mipmaps = mips;
+        self.entity_shadows = shadows;
+        self.entity_distance = ent;
+        self.menu_blur = blur;
+        self.cloud_dist = cloud;
+        self.cutout_leaves = cutout;
+        self.improved_transparency = transp;
+        self.aniso = aniso;
+        self.filtering = filt;
+    }
+
+    /// G33 : le prereglage que suivent les reglages, 3 (personnalise) si aucun.
+    pub fn preset(&self) -> u8 {
+        (0..3).find(|p| {
+            let mut s = self.clone();
+            s.apply_preset(*p);
+            s == *self
+        }).unwrap_or(3)
+    }
+
     pub fn load() -> Settings {
         let mut s = Settings::default();
         // Le fichier portait l'ancien nom du jeu : on le reprend tel quel.
@@ -330,7 +381,12 @@ impl Settings {
                 }
                 "sous_titres" => s.subtitles = flag,
                 "frequence_musique" => s.music_freq = v.parse().unwrap_or(0).min(2),
-                "annonce_musique" => s.music_toast = v.parse().unwrap_or(2).min(2),
+                "annonce_musique" => s.music_toast = v.parse().unwrap_or(0).min(2),
+                "nuages_rapides" => s.cloud_fast = flag,
+                "tutoriel" => s.tutorial = v.parse().unwrap_or(5u8).min(5),
+                "distance_nuages" => s.cloud_dist = v.parse().unwrap_or(128i32).clamp(2, 128),
+                "lumiere_lissee" => s.smooth_light = flag,
+                "melange_biomes" => s.biome_blend = v.parse().unwrap_or(2u8).min(7),
                 "ambiance" => s.vol_ambience = v.parse().unwrap_or(s.vol_ambience).clamp(0.0, 1.0),
                 "pseudo" if !v.is_empty() => s.name = v.chars().take(16).collect(),
                 "adresse" if !v.is_empty() => s.address = v.chars().take(40).collect(),
@@ -388,6 +444,7 @@ impl Settings {
                 self.outline as u8
             )
             + &format!("sous_titres={}\nfrequence_musique={}\nannonce_musique={}\n", self.subtitles as u8, self.music_freq, self.music_toast)
+            + &format!("nuages_rapides={}\ndistance_nuages={}\nlumiere_lissee={}\nmelange_biomes={}\ntutoriel={}\n", self.cloud_fast as u8, self.cloud_dist, self.smooth_light as u8, self.biome_blend, self.tutorial)
             + &format!(
                 "pause_focus={}\ninfobulles_avancees={}\nsouris_inversee_x={}\nfenetre_course={}\ninfos_reduites={}\nattaque_bascule={}\nutiliser_bascule={}\nimages_inactivite={}\nduree_notifications={}\n",
                 self.pause_focus as u8,

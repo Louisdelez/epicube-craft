@@ -42,6 +42,7 @@ const EN: &[(&str, &str)] = &[
     ("Carnet du pèlerin", "Pilgrim's notebook"),
     ("Champ de vision", "FOV"),
     ("Changer de mode de jeu", "Switch game mode"),
+    ("Effets de spectateur", "Toggle spectator shader effects"),
     ("Changer de vue", "Toggle perspective"),
     ("Chargement...", "Loading..."),
     ("Charger une barre (créatif)", "Load hotbar (creative)"),

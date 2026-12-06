@@ -1664,6 +1664,13 @@ pub struct App {
     fps: f32,
     /// Durees des dernieres images, en millisecondes (les plus recentes a la fin).
     pub frames: Vec<f32>,
+    /// G31 : les graphiques de F3 (F3 + 1 profil, F3 + 2 images et ticks, F3 + 3 reseau), caches par defaut ; les
+    /// dernieres durees de tick du serveur et les derniers pings ; le dernier releve du profil (etape, part).
+    graphs: [bool; 3],
+    tick_hist: Vec<f32>,
+    ping_hist: Vec<f32>,
+    prof_shares: Vec<(&'static str, f32)>,
+    prof_t: f32,
     /// Delai aller-retour avec le serveur, en millisecondes, et cadence qu'il annonce.
     pub ping_ms: f32,
     ping_acc: f32,
@@ -1682,6 +1689,10 @@ pub struct App {
     pub(crate) adv_tips: bool,
     pause_focus: bool,
     opts_loaded: bool,
+    /// G32 : l'etape du tutoriel (voir `Settings::tutorial`), et le temps passe a marcher et a regarder autour.
+    pub tutorial: u8,
+    tut_move: f32,
+    tut_look: f32,
     pub(crate) reduced_local: bool,
     /// G16 : facteur de duree des notifications (et du nom de l'objet choisi).
     pub(crate) toast_time: f32,
@@ -1701,6 +1712,10 @@ pub struct App {
     debug_rules: Vec<u8>,
     /// G16 : le mode d'avant le spectateur (F3 + N y revient).
     prev_mode: u8,
+    /// G30 : le selecteur de mode ouvert par F3 + F4 (GameModeSwitcherScreen) : le mode choisi, pris en lachant F3 ;
+    /// et les effets de spectateur (vue d'une creature), qu'une touche coupe.
+    mode_pick: Option<u8>,
+    spec_fx: bool,
     /// G16 : la camera cinematique (le regard glisse) et le mouvement de souris qu'il lui reste a faire.
     cinematic: bool,
     cine: (f32, f32),
@@ -2049,6 +2064,11 @@ impl App {
             hide_hud: false,
             fps: 60.0,
             frames: Vec::with_capacity(121),
+            graphs: [false; 3],
+            tick_hist: Vec::new(),
+            ping_hist: Vec::new(),
+            prof_shares: Vec::new(),
+            prof_t: 0.0,
             ping_ms: 0.0,
             ping_acc: 0.0,
             server_tps: TPS as f32,
@@ -2061,6 +2081,9 @@ impl App {
             adv_tips: false,
             pause_focus: true,
             opts_loaded: false,
+            tutorial: 5,
+            tut_move: 0.0,
+            tut_look: 0.0,
             reduced_local: false,
             toast_time: 1.0,
             reload_asked: false,
@@ -2073,6 +2096,8 @@ impl App {
             profiling: None,
             debug_rules: hud::load_debug_rules(),
             prev_mode: shared::rules::CREATIVE,
+            mode_pick: None,
+            spec_fx: true,
             cinematic: false,
             cine: (0.0, 0.0),
             attack_on: false,
@@ -3177,6 +3202,12 @@ impl App {
                     self.ping_ms = if self.ping_ms == 0.0 { ms } else { self.ping_ms + (ms - self.ping_ms) * 0.3 };
                     self.server_tps = tps as f32;
                     self.server_mspt = mspt as f32;
+                    for (hist, v) in [(&mut self.tick_hist, mspt as f32), (&mut self.ping_hist, ms)] {
+                        hist.push(v);
+                        if hist.len() > 120 {
+                            hist.remove(0);
+                        }
+                    }
                 }
                 ServerMsg::PlayerSkin { id, data } => {
                     if let Some(r) = self.others.get(&id).filter(|r| r.slot != skin::DEFAULT) {
@@ -3800,7 +3831,9 @@ impl App {
             let world = &self.world;
             let get = |x: i32, y: i32, z: i32| world.block(x, y, z);
             let rain_at = |x: i32, y: i32, z: i32| raining && y > world.column_top(x, z);
-            let around = tsubu::Around { get: &get, rain_at: &rain_at, dim: self.dim };
+            let seed = self.world_seed;
+            let yomi = |x: i32, z: i32| shared::gen::yomi_biome(seed, x, z) as u8;
+            let around = tsubu::Around { get: &get, rain_at: &rain_at, dim: self.dim, yomi: &yomi };
             let mut out = Vec::new();
             for reach in [16, 32] {
                 for _ in 0..667 {
@@ -4006,6 +4039,21 @@ impl App {
                 d => [audio::Mood::Day, audio::Mood::Yomi, audio::Mood::Sky][d.min(2) as usize],
             }
         });
+    }
+
+    /// L'effet d'ecran : celui de `/filtre`, sinon (G30) celui de la creature par les yeux de laquelle voit le
+    /// spectateur (GameRenderer.checkEntityPostEffect) : le bombyx en vert, l'araignee et la jorogumo aux yeux
+    /// multiples, l'ombre aux couleurs inversees ; la touche des effets de spectateur les coupe.
+    fn screen_filter(&self) -> u8 {
+        if self.filter != 0 || !self.spec_fx {
+            return self.filter;
+        }
+        match self.possess.and_then(|id| self.mobs.get(&id)).map(|m| m.kind) {
+            Some(mk::BOMBYX) => 2,
+            Some(mk::SPIDER | mk::JOROGUMO) => 3,
+            Some(mk::SHADE) => 1,
+            _ => 0,
+        }
     }
 
     /// Passe au mode de jeu suivant, si le monde le permet.
@@ -4327,12 +4375,13 @@ impl App {
             KeyCode::KeyQ => {
                 self.debug_say("combinaisons de touches :");
                 for line in [
+                    "F3 + 1 / 2 / 3 = graphiques : profil, images et ticks, réseau",
                     "F3 + A = recharger les chunks",
                     "F3 + B = boîtes de collision",
                     "F3 + C = copier la position (commande /tp)",
                     "F3 + D = effacer le chat",
                     "F3 + F2 = capture panoramique",
-                    "F3 + F4 = changer de mode de jeu",
+                    "F3 + F4 = sélecteur de mode de jeu",
                     "F3 + F6 = options de l'écran F3",
                     "F3 + G = bordures des chunks",
                     "F3 + H = infobulles avancées",
@@ -4350,9 +4399,36 @@ impl App {
                 self.reload_asked = true;
                 self.debug_say("ressources rechargées");
             }
-            KeyCode::F4 => self.cycle_mode(),
+            // G30 : le selecteur de mode : F4 passe au suivant (creatif, survie, aventure, spectateur), F3 lachee le prend.
+            KeyCode::F4 => {
+                use shared::rules as r;
+                if !self.rules.cheats || self.rules.hardcore {
+                    self.debug_say("impossible de changer de mode de jeu : pas la permission");
+                } else {
+                    const ORDER: [u8; 4] = [r::CREATIVE, r::SURVIVAL, r::ADVENTURE, r::SPECTATOR];
+                    self.mode_pick = Some(match self.mode_pick {
+                        None if self.prev_mode != self.mode => self.prev_mode,
+                        None => if self.mode == r::CREATIVE { r::SURVIVAL } else { r::CREATIVE },
+                        Some(p) => ORDER[(ORDER.iter().position(|m| *m == p).unwrap_or(0) + 1) % 4],
+                    });
+                }
+            }
             // G21 : les options de l'ecran F3 (DebugOptionsScreen).
             KeyCode::F6 => self.boite = Some(chatbox::Boite::Debug(0)),
+            // G31 : les graphiques de l'ecran F3 (profil, images et ticks, reseau), qui l'ouvrent s'il est ferme.
+            KeyCode::Digit1 | KeyCode::Digit2 | KeyCode::Digit3 => {
+                let i = match k {
+                    KeyCode::Digit1 => 0,
+                    KeyCode::Digit2 => 1,
+                    _ => 2,
+                };
+                self.graphs[i] = !self.graphs[i];
+                self.debug = true;
+                if i == 0 {
+                    prof::live(self.graphs[0]);
+                    self.prof_shares.clear();
+                }
+            }
             // G21 : dix secondes de profilage, puis le compte rendu dans un fichier (F3 + L).
             KeyCode::KeyL => {
                 if self.profiling.is_none() {
@@ -4570,7 +4646,7 @@ impl App {
                 k if *k == keys.key(Act::HideHud) => self.hide_hud = !self.hide_hud,
                 k if *k == keys.key(Act::Borders) => self.chunk_borders = !self.chunk_borders,
                 k if *k == keys.key(Act::Camera) => self.cam = (self.cam + 1) % 3,
-                k if *k == keys.key(Act::Mode) => self.cycle_mode(),
+                k if *k == keys.key(Act::SpectatorFx) => self.spec_fx = !self.spec_fx,
                 // Couche : Echap fait se relever plutot qu'ouvrir le menu.
                 KeyCode::Escape if self.sleep_at.is_some() => self.net.send(ClientMsg::LeaveBed),
                 KeyCode::Escape => {
@@ -4621,6 +4697,13 @@ impl App {
                     self.debug = !self.debug;
                 }
                 self.f3 = None;
+                // G30 : le mode choisi dans le selecteur s'applique quand F3 est lachee.
+                if let Some(m) = self.mode_pick.take() {
+                    if m != self.mode {
+                        self.prev_mode = self.mode;
+                        self.net.send(ClientMsg::SetMode(m));
+                    }
+                }
             }
         }
         pause
@@ -5755,7 +5838,7 @@ impl App {
     }
 
     /// Nuages d'anime : grappes de boules blanches face a la camera, qui derivent lentement.
-    fn push_clouds(&self, out: &mut Vec<Vtx>, eye: Vec3, right: Vec3, up: Vec3, range: f32) {
+    fn push_clouds(&self, out: &mut Vec<Vtx>, eye: Vec3, right: Vec3, up: Vec3, range: f32, fast: bool) {
         let drift = self.clock * 0.9;
         let n = (range / CLOUD_CELL).ceil() as i32 + 1;
         let (ci, cj) = (((eye.x + drift) / CLOUD_CELL).floor() as i32, (eye.z / CLOUD_CELL).floor() as i32);
@@ -5775,6 +5858,8 @@ impl App {
                     (j as f32 + rnd(2)) * CLOUD_CELL,
                 );
                 let r = 7.0 + rnd(3) * 7.0;
+                // G29 : rapides, les nuages sont des galettes a plat a hauteur fixe ; detailles, des boules face a nous.
+                let (c, right, up) = if fast { (Vec3::new(c.x, CLOUD_Y, c.z), Vec3::X, Vec3::Z) } else { (c, right, up) };
                 let p = [c - right * r - up * r, c + right * r - up * r, c + right * r + up * r, c - right * r + up * r];
                 for k in [0, 1, 2, 0, 2, 3] {
                     out.push(Vtx { pos: p[k].to_array(), uv: uvs[k], color: [255, 255, 255, 240], light: [255, 0, 0, 0], tint: crate::gfx::NO_TINT });
@@ -6017,6 +6102,17 @@ impl App {
         }
         self.release_chat();
         (gfx.fade_secs, gfx.improved) = (st.chunk_fade, st.improved_transparency);
+        // G29 : lissage de la lumiere et melange des biomes : un changement remaille tout (comme Minecraft).
+        {
+            use std::sync::atomic::Ordering::Relaxed;
+            let blend = st.biome_blend.min(7);
+            if mesh::SMOOTH.load(Relaxed) != st.smooth_light || mesh::BLEND.load(Relaxed) != blend {
+                mesh::SMOOTH.store(st.smooth_light, Relaxed);
+                mesh::BLEND.store(blend, Relaxed);
+                let all: Vec<(i32, i32)> = self.world.chunks.keys().copied().collect();
+                self.dirty.extend(all);
+            }
+        }
         if st.sim_distance != self.sim {
             self.sim = st.sim_distance;
             self.net.send(ClientMsg::SimDistance(st.sim_distance as u8));
@@ -6024,6 +6120,7 @@ impl App {
         (self.reduced_local, self.toast_time) = (st.reduced_info, st.toast_time);
         if !self.opts_loaded {
             (self.adv_tips, self.pause_focus, self.opts_loaded) = (st.adv_tips, st.pause_focus, true);
+            self.tutorial = st.tutorial;
         }
         if st.view != self.view {
             self.view = st.view;
@@ -6232,6 +6329,41 @@ impl App {
         self.frames.push(dt * 1000.0);
         if self.frames.len() > 120 {
             self.frames.remove(0);
+        }
+        // G32 : le tutoriel des premiers pas, en survie (TutorialSteps) : se deplacer et regarder autour (deux secondes
+        // chacun), trouver un arbre (le viser ou avoir un tronc), l'abattre (un tronc en poche), ouvrir l'inventaire,
+        // fabriquer des planches.
+        if self.tutorial < 5 && self.joined && self.mode == shared::rules::SURVIVAL && !self.dead() {
+            use shared::woods;
+            let has = |inv: &[Slot], f: fn(B) -> bool| inv.iter().flatten().any(|st| f(st.id as B));
+            let aimed = self.target.map(|(p, _)| self.world.block(p.x, p.y, p.z).0);
+            self.tutorial = match self.tutorial {
+                0 => {
+                    if Vec3::new(self.vel.x, 0.0, self.vel.z).length() > 0.5 {
+                        self.tut_move += dt;
+                    }
+                    if grabbed && (inp.dx != 0.0 || inp.dy != 0.0) {
+                        self.tut_look += dt;
+                    }
+                    if self.tut_move >= 2.0 && self.tut_look >= 2.0 { 1 } else { 0 }
+                }
+                1 if has(&self.inv, woods::is_log) => 3,
+                1 if aimed.is_some_and(|b| woods::is_log(b) || woods::is_leaves(b)) => 2,
+                2 if has(&self.inv, woods::is_log) => 3,
+                3 if self.window == WindowKind::Inventory => 4,
+                4 if has(&self.inv, woods::is_planks) => 5,
+                t => t,
+            };
+        }
+        // G31 : le profil de F3 + 1 se releve chaque seconde (la part de chaque etape dans l'image).
+        if self.graphs[0] && self.debug {
+            self.prof_t += dt;
+            if self.prof_t >= 1.0 {
+                self.prof_t = 0.0;
+                let live = prof::take_live();
+                let sum: f64 = live.iter().map(|(_, t)| *t).sum::<f64>().max(1e-9);
+                self.prof_shares = live.into_iter().map(|(n, t)| (n, (t / sum) as f32)).collect();
+            }
         }
         // G21 : le voile du torii monte de 0,0125 par tick dans un torii allume, retombe de 0,05 dehors.
         let in_veil = [0.1, 1.2].into_iter().any(|dy| {
@@ -8254,7 +8386,7 @@ impl App {
             }
         }
         if st.clouds && self.dim == 0 && !self.underwater {
-            self.push_clouds(&mut overlay, eye, right, up, fog_end);
+            self.push_clouds(&mut overlay, eye, right, up, fog_end.min(st.cloud_dist as f32 * 16.0), st.cloud_fast);
         }
         if !self.border.untouched() {
             self.push_border(&mut overlay, fog_end);
@@ -9112,6 +9244,10 @@ impl Shell {
         // G16 : F3 + H et F3 + P sont gardes dans les reglages ; F3 + T recharge les ressources.
         if let Some(g) = self.game.as_mut() {
             let reload = std::mem::take(&mut g.reload_asked);
+            if g.opts_loaded && g.tutorial != self.settings.tutorial {
+                self.settings.tutorial = g.tutorial;
+                self.settings.save();
+            }
             if g.opts_loaded && (g.adv_tips, g.pause_focus) != (self.settings.adv_tips, self.settings.pause_focus) {
                 (self.settings.adv_tips, self.settings.pause_focus) = (g.adv_tips, g.pause_focus);
                 self.settings.save();
@@ -9195,7 +9331,7 @@ impl Shell {
         match &out {
             Some(o) => {
                 let ink = self.settings.ink && std::env::var("EPICUBE_INK").map_or(true, |v| v != "0");
-                let filter = self.game.as_ref().map_or(0.0, |g| g.filter as f32);
+                let filter = self.game.as_ref().map_or(0.0, |g| g.screen_filter() as f32);
                 // G21 : un menu ouvert en partie (la pause, les parametres, le carnet, l'emaki) floute la scene ;
                 // les inventaires, eux, la laissent nette (isInGameUi).
                 let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };

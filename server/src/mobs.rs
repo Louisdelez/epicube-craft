@@ -1714,6 +1714,24 @@ impl Server {
         let hens: Vec<u32> = mobs.iter().filter(|m| m.kind == mk::CHICKEN && m.jockey && m.hp > 0.0).map(|m| m.id).collect();
         // Les cristaux reiseki, que le Ryujin voit (voir `ryujin`).
         let crystals: Vec<(u32, Vec3)> = mobs.iter().filter(|m| m.kind == mk::REISEKI && m.hp > 0.0).map(|m| (m.id, m.pos)).collect();
+        // G29 : les creatures ne vivent que dans la distance de simulation d'un joueur (ou dans un chunk garde charge),
+        // comme les entites de Minecraft ; sans joueur dans la dimension, tout ce qui est charge vit.
+        let sim: Option<HashSet<(i32, i32)>> = {
+            let near: Vec<((i32, i32), i32)> = self.clients.values().filter(|c| c.ready && c.dim == self.dim).map(|c| (c.chunk(), c.sim.min(c.view.max(5)))).collect();
+            (!near.is_empty()).then(|| {
+                let mut keys = HashSet::new();
+                for ((cx, cz), r) in near {
+                    for dz in -r..=r {
+                        for dx in -r..=r {
+                            keys.insert((cx + dx, cz + dz));
+                        }
+                    }
+                }
+                let dim = self.dim;
+                keys.extend(self.ordres.forced.iter().filter(|f| f.0 == dim).map(|f| (f.1, f.2)));
+                keys
+            })
+        };
 
         for m in mobs.iter_mut() {
             let c = cell(m.pos);
@@ -1735,6 +1753,28 @@ impl Server {
             }
             // Hors des chunks charges, tout est fige, sauf le Wyrm qui vole au-dessus du vide.
             if m.kind != mk::WYRM && !self.world.chunks.contains_key(&(c[0] >> 4, c[2] >> 4)) {
+                continue;
+            }
+            // Hors de la distance de simulation, la creature ne vit pas, mais elle peut encore s'en aller
+            // (ServerLevel.tick : checkDespawn passe pour toute entite chargee).
+            if m.kind != mk::WYRM && sim.as_ref().is_some_and(|k| !k.contains(&(c[0] >> 4, c[2] >> 4))) {
+                let monster = crate::naissance::despawns(m.kind);
+                let hostile = mk::hostile(m.kind) && !shared::kyojin::mindless(m.kind);
+                // Orochi aussi s'en va en paisible (WitherBoss.checkDespawn).
+                if ((monster && hostile) || m.kind == mk::OROCHI) && difficulty == shared::rules::PEACEFUL {
+                    m.dead = true;
+                } else if m.leash.to.is_none() && m.raid.is_none() && m.name.is_none() && monster && !m.pet.kept && !m.jockey && m.steed.trap.is_none() {
+                    let gone = if mk::is_fish(m.kind) { 64.0 } else { 128.0 };
+                    let d = players.iter().map(|p| p.1.distance(m.pos)).fold(f64::INFINITY, f64::min);
+                    if d.is_finite() && d > gone {
+                        m.dead = true;
+                    } else if d.is_finite() && d > 32.0 && !(m.kind == mk::NOBUSHI && m.nob.patrolling) {
+                        m.quiet += 1;
+                        if m.quiet > 600 && self.rng.range(0, 800) == 0 {
+                            m.dead = true;
+                        }
+                    }
+                }
                 continue;
             }
             // Le cristal reiseki ne bouge pas (voir `ryujin`).

@@ -300,6 +300,18 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::Settings;
             }
             y += bh + gap;
+            // G31 : la langue et l'accessibilite, des l'ecran titre (comme les deux petits boutons de Minecraft).
+            let half = ((bw - gap) / 2.0).floor();
+            let lang = crate::langue::LANGS[sh.settings.lang.min(1) as usize].1;
+            if wd.button(x, y, half, bh, &format!("Langue : {lang}")) {
+                sh.settings.lang = (sh.settings.lang + 1) % crate::langue::LANGS.len() as u8;
+                sh.settings.save();
+            }
+            if wd.button(x + bw - half, y, half, bh, "Accessibilité") {
+                sh.access_page = true;
+                sh.screen = Screen::Settings;
+            }
+            y += bh + gap;
             // Dans un navigateur, on ferme l'onglet ; sur iPhone et iPad, on quitte par le systeme.
             if !crate::plat::WEB && !cfg!(any(target_os = "ios", target_os = "tvos")) && wd.button(x, y, bw, bh, "Quitter") {
                 action = Action::Quit;
@@ -1096,7 +1108,18 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 if wd.button(xm, row(lines_at), cw, bh, &format!("Images à l'inactivité : {idle}")) {
                     st.idle_afk = !st.idle_afk;
                 }
-                let lines_at = (lines_at + 1.0).max(9.0);
+                // G29 : le lissage de la lumiere et le melange des biomes (remaillent les chunks).
+                wd.toggle(xm, row(7.0), cw, bh, "Lissage de la lumière", &mut st.smooth_light);
+                let mut v = st.biome_blend as f32 / 7.0;
+                let blend = if st.biome_blend == 0 { "non".to_string() } else { format!("{0} x {0}", 2 * st.biome_blend as u32 + 1) };
+                wd.slider(61, xm, row(8.0), cw, bh, &format!("Mélange des biomes : {blend}"), &mut v, &mut sh.drag);
+                st.biome_blend = (v * 7.0).round() as u8;
+                // G33 : le prereglage graphique (rapide, detaille, fabuleux) ; « personnalise » des qu'un reglage s'en ecarte.
+                let preset = st.preset();
+                if wd.button(xm, row(9.0), cw, bh, &format!("Préréglage graphique : {}", crate::settings::PRESETS[preset as usize])) {
+                    st.apply_preset((preset + 1) % 3);
+                }
+                let lines_at = (lines_at + 1.0).max(10.0);
                 if wd.button(x, row(lines_at) + 12.0 * s, bw, bh, "Retour") {
                     sh.perf_page = false;
                 }
@@ -1139,12 +1162,31 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             wd.slider(4, x1, row(3.0), cw, bh, &format!("Taille de l'interface : {size}"), &mut v, &mut sh.drag);
             st.gui = (v * 4.0).round() as u32;
 
+            let half_w = (cw / 2.0 - 2.0 * s).floor();
             wd.toggle(x2, row(0.0), cw, bh, "Synchro verticale", &mut st.vsync);
             wd.toggle(x2, row(1.0), cw, bh, "Plein écran", &mut st.fullscreen);
-            wd.toggle(x2, row(2.0), cw, bh, "Nuages", &mut st.clouds);
+            // G29 : les nuages detailles, rapides (a plat) ou absents, et leur distance.
+            let clouds = if !st.clouds { "non" } else if st.cloud_fast { "rapides" } else { "détaillés" };
+            if wd.button(x2, row(2.0), half_w, bh, &format!("Nuages : {clouds}")) {
+                (st.clouds, st.cloud_fast) = match (st.clouds, st.cloud_fast) {
+                    (true, false) => (true, true),
+                    (true, true) => (false, false),
+                    _ => (true, false),
+                };
+            }
+            let mut v = (st.cloud_dist - 2) as f32 / 126.0;
+            wd.slider(60, x2 + cw - half_w, row(2.0), half_w, bh, &format!("Distance : {}", st.cloud_dist), &mut v, &mut sh.drag);
+            st.cloud_dist = 2 + (v * 126.0).round() as i32;
             wd.toggle(x2, row(3.0), cw, bh, "Balancement de la caméra", &mut st.bobbing);
 
             wd.toggle(x2, row(4.0), cw, bh, "Contours à l'encre", &mut st.ink);
+            // G29 : la difficulte se regle aussi dans les options, en jeu (OptionsScreen).
+            if let Some(g) = sh.game.as_mut() {
+                let diff = shared::rules::difficulty_name(g.rules.difficulty);
+                if wd.button(x1, row(5.0) + 12.0 * s, cw, bh, &format!("Difficulté : {diff}")) {
+                    g.cycle_difficulty();
+                }
+            }
             if !in_game {
                 if let Some(a) = &sh.account {
                     wd.field(x1, row(5.0) + 12.0 * s, cw, bh, "Compte", &a.name, false, false);
