@@ -446,4 +446,33 @@ mod tests {
         srv.flush();
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::DropSpawn { item, art: a, .. } if item == items::SHIELD && a == adorned.art)));
     }
+
+    /// G49 : la tete de joueur a profil (`/donner @s player_head[profile="Kuro"]`) porte le nom de son joueur, le
+    /// garde posee et cassee, et le client l'apprend.
+    #[test]
+    fn player_heads_keep_their_profile() {
+        let (mut srv, c) = lab();
+        let rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 2.5]);
+        srv.cmd_give(1, &["tete_de_joueur[profile={name:\"Kuro\"}]"]).unwrap();
+        let head = srv.clients[&1].inv.iter().flatten().find(|s| s.id == shared::dokuro::HITO as u16).copied().unwrap();
+        assert_eq!(head.art, shared::dokuro::profile_key("Kuro"));
+        assert_eq!(srv.names.get(&head.art).and_then(|t| shared::dokuro::profile_label(t)).as_deref(), Some("Tête de Kuro"));
+        srv.clients.get_mut(&1).unwrap().inv_dirty = true;
+        srv.flush();
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::ItemName { key, ref name } if key == head.art && name == "profil:Kuro")));
+        // Portee, les autres l'apprennent avec la tenue.
+        srv.clients.get_mut(&1).unwrap().armor[0] = Some(head);
+        srv.flush();
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Gear { head: h, .. } if h == head.art)));
+        let up = [c[0], c[1] + 1, c[2]];
+        look(&mut srv, 0.0, -0.3);
+        hold(&mut srv, Some(head));
+        assert!(srv.place(1, c, up));
+        assert_eq!((srv.world.get(up).map(|b| b.0), srv.world.art(up)), (Some(shared::dokuro::HITO), head.art));
+        srv.break_block(up, true);
+        assert_eq!(srv.drops.iter().map(|d| (d.stack.id, d.stack.art)).collect::<Vec<_>>(), vec![(head.id, head.art)]);
+        // Sans profil, rien a garder ; le composant ne vaut que pour la tete de joueur.
+        srv.cmd_give(1, &["crane_de_samourai_squelette[profile=\"Kuro\"]"]).unwrap();
+        assert!(srv.clients[&1].inv.iter().flatten().all(|s| s.id == shared::dokuro::HITO as u16 || s.art == 0));
+    }
 }

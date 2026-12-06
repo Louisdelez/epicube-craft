@@ -40,6 +40,12 @@ pub(crate) fn tell<'a>(srv: (&HashMap<u64, shared::soshi::Book>, &HashMap<u64, S
                 todo.extend(list.iter().copied());
             }
         }
+        // G49 : le joueur d'une tete de joueur.
+        if st.id == shared::dokuro::HITO as items::Id && st.art != 0 && c.titles.insert(st.art) {
+            if let Some(n) = names.get(&st.art) {
+                c.send(ServerMsg::ItemName { key: st.art, name: n.clone() });
+            }
+        }
         if shared::jubako::is_item(st.id) && st.art != 0 && c.titles.insert(st.art) {
             if let Some(list) = boxes.get(&st.art) {
                 let items: Vec<Stack> = list.iter().flatten().copied().collect();

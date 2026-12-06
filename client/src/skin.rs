@@ -156,6 +156,32 @@ pub fn default_skin() -> Vec<u8> {
     s
 }
 
+thread_local! {
+    /// G49 : la case de peau de chaque profil connu (le notre, ceux des joueurs presents), pour l'icone des tetes.
+    static PROFILES: std::cell::RefCell<std::collections::HashMap<u64, usize>> = Default::default();
+}
+
+pub fn set_profiles(map: std::collections::HashMap<u64, usize>) {
+    PROFILES.with(|p| *p.borrow_mut() = map);
+}
+
+/// La case de peau d'un profil : celle de son joueur s'il est la, sinon celle par defaut.
+pub fn profile_slot(art: u64) -> usize {
+    PROFILES.with(|p| p.borrow().get(&art).copied().unwrap_or(DEFAULT))
+}
+
+/// G49 : les faces de la tete d'un skin (premiere couche ou chapeau), dans l'ordre des faces d'une boite (+X, -X,
+/// dessus, dessous, devant, derriere), pour une tete de joueur posee.
+pub fn head_rects(slot: usize, over: bool) -> [[f32; 4]; 6] {
+    let (sx, sy) = origin(slot);
+    let uv = |face: usize| -> [f32; 4] {
+        let (x, y, w, h) = face_rect(0, face, over);
+        let (e, at) = (0.02, AT as f32);
+        [(sx + x) as f32 + e, (sy + y) as f32 + e, (sx + x + w) as f32 - e, (sy + y + h) as f32 - e].map(|v| v / at).pipe(|r| [r[0], 1.0 + r[1], r[2], 1.0 + r[3]])
+    };
+    [uv(3), uv(2), uv(4), uv(5), uv(0), uv(1)]
+}
+
 /// Le modele d'un joueur dont le skin occupe la case `slot` : six boites, et six autres a peine plus
 /// grandes pour la seconde couche. Memes proportions que le joueur a toujours eues : les armures tombent juste.
 pub fn model(slot: usize) -> Model {

@@ -822,6 +822,14 @@ impl Server {
             }
             proto.name = key;
         }
+        // G49 : le joueur d'une tete de joueur, garde avec les noms sous sa cle.
+        if let Some(who) = comps.profile.as_ref().filter(|_| item == shared::dokuro::HITO as items::Id) {
+            let (text, key) = (shared::dokuro::profile_text(who), shared::dokuro::profile_key(who));
+            if self.names.insert(key, text).is_none() {
+                self.save_names();
+            }
+            proto.art = key;
+        }
         // G18 : les recettes d'un densho, gardees avec les noms sous leur cle.
         if !comps.recipes.is_empty() {
             let text = format!("densho:{}", comps.recipes.join("|"));

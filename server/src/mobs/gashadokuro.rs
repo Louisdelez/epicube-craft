@@ -104,6 +104,13 @@ impl Server {
         }
         self.world.set([o[0] - 3, o[1] + 1, o[2] + 2], RYUJIN, shared::dokuro::wall_meta(3));
         self.world.set([o[0] + 3, o[1] + 1, o[2] + 2], INOSHISHI, shared::dokuro::wall_meta(3));
+        // G49 : des tetes de joueur a profil (un joueur absent : la peau par defaut), au mur et au sol ; une sans.
+        let kuro = shared::dokuro::profile_key("Kuro");
+        for (p, m) in [([o[0] - 1, o[1] + 1, o[2] + 2], shared::dokuro::wall_meta(3)), ([o[0] + 8, o[1], o[2] - 1], 8)] {
+            self.world.set(p, shared::dokuro::HITO, m);
+            self.world.set_art(p, kuro);
+        }
+        self.world.set([o[0] + 1, o[1] + 1, o[2] + 2], shared::dokuro::HITO, shared::dokuro::wall_meta(3));
         self.world.updates.clear();
         self.time = 6000.0 / 24000.0;
     }

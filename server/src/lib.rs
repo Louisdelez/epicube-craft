@@ -651,6 +651,7 @@ struct Client {
     held_sent: u16,
     /// Les motifs (des bannieres tenues) annonces avec la tenue.
     art_sent: [u64; 2],
+    head_sent: u64,
     /// Ticks avant de pouvoir prendre l'orbe suivante (takeXpDelay).
     xp_delay: u32,
     /// Son skin (une image PNG), tel qu'il l'a envoye : les autres le recoivent.
@@ -835,6 +836,10 @@ impl Client {
     /// Les motifs de ce que tiennent la main droite puis la gauche (des bannieres) ; 0 sans.
     fn held_art(&self) -> [u64; 2] {
         [self.inv[self.sel].map_or(0, |s| s.art), self.offhand.map_or(0, |s| s.art)]
+    }
+    /// G49 : le profil de la tete de joueur qu'il porte.
+    fn head_art(&self) -> u64 {
+        self.armor[0].filter(|s| s.id == shared::dokuro::HITO as u16).map_or(0, |s| s.art)
     }
     fn send(&self, msg: ServerMsg) {
         let _ = self.tx.send(msg);
@@ -1628,6 +1633,7 @@ impl Client {
                         xp_seed: 0,
                         held_sent: 0,
                         art_sent: [0; 2],
+                        head_sent: 0,
                         xp_delay: 0,
                         skin: None,
                         aiming: false,
@@ -2756,7 +2762,7 @@ impl Server {
             .iter()
             .filter(|(oid, c)| **oid != id && c.ready)
             .flat_map(|(oid, c)| {
-                let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0), off: c.offhand.map_or(0, |st| st.id), art: c.held_art() }];
+                let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0), off: c.offhand.map_or(0, |st| st.id), art: c.held_art(), head: c.head_art() }];
                 let trims = c.armor.map(shared::makie::code);
                 if trims != [0; 4] {
                     msgs.push(ServerMsg::Trims { id: *oid, mob: false, trims });
@@ -2861,6 +2867,9 @@ impl Server {
             for (k, id) in [items::HONOO_BO, items::HONOO_KONA, items::EMBER_CRYSTAL, items::STICK, items::SPORE].into_iter().enumerate() {
                 c.inv[k] = Some(Stack::new(id, 8));
             }
+            // G49 : une tete de joueur a profil, une sans.
+            c.inv[5] = Some(Stack { art: shared::dokuro::profile_key("Kuro"), ..Stack::new(shared::dokuro::HITO as items::Id, 1) });
+            c.inv[6] = Some(Stack::new(shared::dokuro::HITO as items::Id, 1));
         }
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "armes" || v == "main") {
             let kit = [
@@ -3920,6 +3929,10 @@ impl Server {
             // G23 : la ruche emportee au Toucher de soie garde son miel et ses abeilles.
             for st in won.iter_mut().filter(|st| hive_art != 0 && st.id == b as u16) {
                 st.art = hive_art;
+            }
+            // G49 : la tete de joueur garde son profil.
+            for st in won.iter_mut().filter(|st| b == shared::dokuro::HITO && st.id == b as u16) {
+                st.art = art;
             }
             // La jarre haniwa eclate sous ce qui la brise, ou tombe entiere avec ses ornements.
             if b == shared::haniwa::HANIWA {
@@ -5208,8 +5221,8 @@ impl Server {
         if shared::jubako::is(nb) {
             self.jubako_placed(cell, st.art);
         }
-        // La jarre haniwa garde les ornements de son objet.
-        if nb == shared::haniwa::HANIWA {
+        // La jarre haniwa garde les ornements de son objet ; G49 : la tete de joueur, son profil.
+        if nb == shared::haniwa::HANIWA || (nb == shared::dokuro::HITO && st.art != 0) {
             self.world.set_art(cell, st.art);
         }
         // G23 : la ruche gardee au Toucher de soie rend son miel et ses abeilles.
@@ -6852,10 +6865,10 @@ impl Server {
         // Tenues qui ont change : tout le monde doit voir la nouvelle.
         let mut gear = Vec::new();
         for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready) {
-            let (worn, held, off, art) = (c.armor.map(|s| s.map_or(0, |st| st.id)), c.held().unwrap_or(0), c.offhand.map_or(0, |st| st.id), c.held_art());
-            if worn != c.gear_sent || held != c.held_sent || off != c.off_sent || art != c.art_sent {
-                (c.gear_sent, c.held_sent, c.off_sent, c.art_sent) = (worn, held, off, art);
-                gear.push(ServerMsg::Gear { id: *id, armor: worn, held, off, art });
+            let (worn, held, off, art, head) = (c.armor.map(|s| s.map_or(0, |st| st.id)), c.held().unwrap_or(0), c.offhand.map_or(0, |st| st.id), c.held_art(), c.head_art());
+            if worn != c.gear_sent || held != c.held_sent || off != c.off_sent || art != c.art_sent || head != c.head_sent {
+                (c.gear_sent, c.held_sent, c.off_sent, c.art_sent, c.head_sent) = (worn, held, off, art, head);
+                gear.push(ServerMsg::Gear { id: *id, armor: worn, held, off, art, head });
             }
             let trims = c.armor.map(shared::makie::code);
             if trims != c.trims_sent {

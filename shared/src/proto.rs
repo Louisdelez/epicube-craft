@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 48;
+pub const PROTOCOL_VERSION: u32 = 49;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -611,7 +611,8 @@ pub enum ServerMsg {
     /// Tenue d'un joueur, pour que les autres le voient en armure, et l'objet qu'il tient (0 = rien).
     /// `off` : ce que tient la main secondaire. `art` : les motifs de ce que tiennent la main droite puis la
     /// gauche (une banniere), 0 sans.
-    Gear { id: u32, armor: [u16; 4], held: u16, off: u16, art: [u64; 2] },
+    /// G49 : `head`, le profil de la tete de joueur portee (`dokuro::profile_key`), 0 sans.
+    Gear { id: u32, armor: [u16; 4], held: u16, off: u16, art: [u64; 2], head: u64 },
     Window { kind: WindowKind },
     /// Contenu du conteneur ouvert ; `progress` = (flamme, cuisson) du four, de 0 a 1.
     Container { slots: Vec<Slot>, progress: [f64; 2] },

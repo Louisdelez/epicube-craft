@@ -308,6 +308,15 @@ impl Ui {
                 self.icon(x, y, size, st.id, tint)
             }
         }
+        // G49 : la tete de joueur a profil montre le visage de son joueur, et son chapeau.
+        if st.id == shared::dokuro::HITO as u16 && st.art != 0 {
+            let slot = crate::skin::profile_slot(st.art);
+            for (over, k) in [(false, 0.62), (true, 0.68)] {
+                let r = crate::skin::head_rects(slot, over)[4];
+                let d = size * (1.0 - k) / 2.0;
+                self.image(x + d, y + d, size * k, size * k, r, [1.0; 4]);
+            }
+        }
         let s = size / 16.0;
         // Une banniere a motifs : son etoffe, sur celle de l'icone.
         if st.art != 0 {

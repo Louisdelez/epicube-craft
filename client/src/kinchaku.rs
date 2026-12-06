@@ -36,7 +36,12 @@ pub fn rights(st: &Stack) -> Option<shared::aventure::Rights> {
 
 /// Le nom qu'on lit sur un objet : son nom donne, sinon celui de son genre.
 pub fn label(st: &Stack) -> String {
-    given(st).unwrap_or_else(|| items::label(st))
+    given(st).or_else(|| profile(st).and_then(|t| shared::dokuro::profile_label(&t))).unwrap_or_else(|| items::label(st))
+}
+
+/// G49 : le texte de profil d'une tete de joueur, s'il est venu.
+pub fn profile(st: &Stack) -> Option<String> {
+    (st.id == shared::dokuro::HITO as items::Id && st.art != 0).then(|| STORE.with(|s| s.borrow().names.get(&st.art).cloned())).flatten()
 }
 
 /// G42 : ce que dit l'info-bulle d'un jūbako-objet : ses cinq premiers objets et leur nombre, puis combien d'autres

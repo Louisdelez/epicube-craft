@@ -20,8 +20,8 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1796** | 99 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **19** | 1 % | 160 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1810** | 100 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **5** | 0 % | 160 |
 | **absent** | **0** | 0 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
 | — identiques | 105 | | |
@@ -43,7 +43,7 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 11. Rails et chariots | 9 | 9 | 0 | 0 |
 | 12. Lumière | 14 | 14 | 0 | 0 |
 | 13. Utilitaires, stockage et postes de métier | 47 | 47 | 0 | 0 |
-| 14. Décoration et divers | 16 | 2 | 14 | 0 |
+| 14. Décoration et divers | 16 | 16 | 0 | 0 |
 | 15. Blocs techniques et créatif | 10 | 10 | 0 | 0 |
 | 16. Bois et menuiserie | 239 | 239 | 0 | 0 |
 | 17. Matériaux | 67 | 67 | 0 | 0 |
@@ -53,7 +53,7 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 21. Nourriture | 37 | 37 | 0 | 0 |
 | 22. Transport | 23 | 23 | 0 | 0 |
 | 23. Objets de collection et créatif | 168 | 165 | 3 | 0 |
-| **Total** | **1815** | **1796** | **19** | **0** |
+| **Total** | **1815** | **1810** | **5** | **0** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -456,7 +456,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:*_skull` `minecraft:*_head` `minecraft:*_wall_skull` `minecraft:*_wall_head` (×14) | 7 têtes (squelette, wither, zombie, joueur, creeper, dragon, piglin), au sol et au mur ; se portent, réduisent la détection | crâne de gashadokuro `dokuro::GASHA` (D13f), crâne de samourai squelette, têtes d'oni, de joueur, de chōchin-obake, de Ryūjin, d'inoshishi-bito `dokuro::HONE`..`INOSHISHI` (D16c) | différent : les sept (au sol en seize directions, dessinées à part depuis G43, mur, portées, vue des leurs divisée par deux, tombent du souffle d'une chōchin-obake chargée) ; voix sur le taiko (G8) ; le lanceur coiffe joueurs, yoroi-kake et créatures qui ramassent, et pose le crâne de gashadokuro qui achève le T d'Orochi (G36) ; sous le ki ou portées, la tête de Ryūjin claque des mâchoires et celle d'inoshishi-bito agite les oreilles (G44) ; mais la tête de joueur n'a pas de profil : elle garde son visage, jamais la peau d'un joueur | masques de nō et têtes de yōkai |
+| `minecraft:*_skull` `minecraft:*_head` `minecraft:*_wall_skull` `minecraft:*_wall_head` (×14) | 7 têtes (squelette, wither, zombie, joueur, creeper, dragon, piglin), au sol et au mur ; se portent, réduisent la détection | crâne de gashadokuro `dokuro::GASHA` (D13f), crâne de samourai squelette, têtes d'oni, de joueur, de chōchin-obake, de Ryūjin, d'inoshishi-bito `dokuro::HONE`..`INOSHISHI` (D16c) | identique : les sept (au sol en seize directions, dessinées à part depuis G43, mur, portées, vue des leurs divisée par deux, tombent du souffle d'une chōchin-obake chargée) ; voix sur le taiko (G8) ; le lanceur coiffe joueurs, yoroi-kake et créatures qui ramassent, et pose le crâne de gashadokuro qui achève le T d'Orochi (G36) ; sous le ki ou portées, la tête de Ryūjin claque des mâchoires et celle d'inoshishi-bito agite les oreilles (G44) ; la tête de joueur à profil (`/donner @s tete_de_joueur[profile="Nom"]`, « Tête de Nom ») montre la peau de son joueur, posée, portée et en icône, celle par défaut s'il n'est pas là, et garde son profil posée puis cassée (G49) ; sans profil, elle garde le visage du jeu | masques de nō et têtes de yōkai |
 | `minecraft:decorated_pot` | jarre décorée de 4 tessons ; se brise | Jarre haniwa `haniwa::HANIWA` (D16j : `shared/src/haniwa.rs`, `server/src/haniwa.rs`) | identique : 4 tuiles ou tessons en croix, face vers qui la pose, 0 de dureté ; une pile d'un objet (clic, trémie, lance-objets, balance) ; éclate sous un outil ou une arme sans Toucher de soie et sous une flèche, entière sinon avec ses ornements ; ne tressaille pas ; on ne la trouve pas encore toute faite dans les ruines des pistes | jarre « haniwa » ornée |
 | `minecraft:cake` | 7 parts de 2 / 0,4 | Kagami-mochi `kagami::KAGAMI` (D16k : `shared/src/kagami.rs`, `server/src/kagami.rs`) | identique : lait, kuromitsu, œuf, blé (seaux vides rendus), pile de 1, 0,5, sur un bloc massif, sept parts de 2 / 0,4 si l'on a faim (toujours en créatif), mangées de l'ouest, ne rend rien, balance 2 par part ; pas de miettes | gâteau de mochi « kagami-mochi » |
 

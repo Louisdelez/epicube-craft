@@ -18,6 +18,8 @@ pub struct Components {
     pub rights: Rights,
     /// G18 : les recettes d'un densho (voir `kaseki`).
     pub recipes: Vec<String>,
+    /// G49 : le joueur d'une tete de joueur (`profile`).
+    pub profile: Option<String>,
 }
 
 /// Les mots d'une liste de blocs, quelle que soit sa forme (`a|b`, `{blocks:"a"}`, `[{blocks:["a","b"]}]`).
@@ -70,7 +72,16 @@ pub fn parse(text: &str) -> Result<Components, String> {
             "casser" | "can_break" | "peut_casser" => c.rights.can_break.extend(block_list(v)?),
             "poser_sur" | "can_place_on" | "peut_poser_sur" => c.rights.can_place_on.extend(block_list(v)?),
             "recettes" | "recipes" => c.recipes.extend(crate::kaseki::parse_list(v)?),
-            other => return Err(format!("Composant inconnu : {other} (nom, enchantements, usure, casser, poser_sur, recettes)")),
+            "profil" | "profile" => {
+                let t = v.trim().trim_start_matches('{').trim_end_matches('}').trim();
+                let t = t.strip_prefix("name:").or_else(|| t.strip_prefix("nom:")).unwrap_or(t);
+                let n = unquote(t.trim());
+                if n.is_empty() {
+                    return Err("Profil sans nom".into());
+                }
+                c.profile = Some(n);
+            }
+            other => return Err(format!("Composant inconnu : {other} (nom, enchantements, usure, casser, poser_sur, recettes, profil)")),
         }
     }
     Ok(c)
@@ -102,5 +113,8 @@ mod tests {
         assert_eq!(parse("casser=pierre;poser_sur=herbe").unwrap().rights.can_place_on, vec![GRASS]);
         assert!(parse("voler=1").is_err() && parse("enchantements={rien:1}").is_err());
         assert_eq!(split("sabre[nom=\"a b\"]"), ("sabre", Some("nom=\"a b\"")));
+        assert_eq!(parse("profile=\"Shiro\"").unwrap().profile.as_deref(), Some("Shiro"));
+        assert_eq!(parse("minecraft:profile={name:\"Kuro\"}").unwrap().profile.as_deref(), Some("Kuro"));
+        assert_eq!(crate::dokuro::profile_label(&crate::dokuro::profile_text("Kuro")).as_deref(), Some("Tête de Kuro"));
     }
 }

@@ -29,6 +29,27 @@ pub const INOSHISHI: B = HONE + 5;
 /// Fin (exclue) des tetes.
 pub const HEADS_END: B = HONE + 6;
 
+/// G49 : le profil d'une tete de joueur (le composant `profile`) : sa parure est la cle du texte « profil:Nom »,
+/// garde avec les noms ; posee ou portee, elle montre la peau du joueur de ce nom (SkullBlockEntity, ResolvableProfile).
+pub fn profile_text(name: &str) -> String {
+    format!("profil:{name}")
+}
+
+/// Sa cle, sur 63 bits : le monde garde le bit du haut de la parure d'un bloc pour l'eau (`shared::mizu`).
+pub fn profile_key(name: &str) -> u64 {
+    crate::nafuda::key(&profile_text(name)) >> 1
+}
+
+/// Le joueur d'un texte de profil.
+pub fn profile_name(text: &str) -> Option<&str> {
+    text.strip_prefix("profil:").filter(|n| !n.is_empty())
+}
+
+/// Le nom d'une tete de joueur a profil : « Tête de Nom » (PlayerHeadItem.getName).
+pub fn profile_label(text: &str) -> Option<String> {
+    profile_name(text).map(|n| format!("Tête de {n}"))
+}
+
 /// Un crane ou une tete.
 pub fn is(b: B) -> bool {
     (GASHA..END).contains(&b) || (HONE..HEADS_END).contains(&b)

@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 6 décembre 2026, après les phases A à G (G1 à G48) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 6 décembre 2026, après les phases A à G (G1 à G49) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
-| Blocs et objets | 1 815 | 1 796 (88) | 19 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
+| Blocs et objets | 1 815 | 1 810 (88) | 5 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 494 (111) | 7 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 170 (26) | 62 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 436 (136) | 16 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 056 (97 %)** | **104 (3 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 070 (97 %)** | **90 (3 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -25,7 +25,7 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
 
 ### Ce qui reste, domaine par domaine
 
-- **Blocs et objets (0 absent)** : les trois derniers éléments techniques sont venus en G18. Les 19 écarts sont les têtes (14, la peau des têtes de joueur), les kakejiku (3, des blocs) et les hanabi (2, couleurs en ensemble) :
+- **Blocs et objets (0 absent)** : les trois derniers éléments techniques sont venus en G18. Les 5 écarts sont les kakejiku (3, des blocs et non des entités) et les hanabi (2, couleurs en ensemble) :
   chiffres de dessin, de butin ou de recette donnés ligne par ligne.
 - **Créatures (0 absent)** : le géant, l'illusionniste, le wagonnet à stèle et le mannequin sont venus en G19 ; en
   G22, dix écarts sont tombés (Kuraoni chasse toute créature, portes des villageois, fleur du nio au karakuri, nuage
@@ -200,6 +200,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G46 | Rareté des objets : couleur du nom, enchantement qui la monte | 01 | fait (2026-12-06) |
 | G47 | Bâton et poudre de braise, distincts du cristal de braise | 01 | fait (2026-12-06) |
 | G48 | Porte de lune ouverte incassable ; porte et glycine comptées à la génération 2 | 01 | fait (2026-12-06) |
+| G49 | Tête de joueur à profil : la peau de son joueur, posée, portée et en icône | 01 | fait (2026-12-06) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -251,6 +252,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-05 | G3 | contrecoup du coup en course (× 0,6, course coupée) ; recul additif (vitesse ÷ 2 + recul) ; Empalement +2,5/niv contre les créatures de l'eau, au yari lancé aussi ; Vitesse des âmes × (1,3 + 0,105 n) ; Rafale de vent en vraie explosion de vent ; yari lancé à 50 b/s ; flèches et yari qui se plantent, se ramassent après 7 ticks, retombent si le bloc s'en va, disparaissent au bout d'une minute ; hotaru-ya (4 cristaux de braise + 1 ya → 2, Lueur 10 s) ; un trait renvoie la boule de l'ōkubi et brise la balle de la sazae-oni ; balle qui fait léviter les créatures, crânes d'Orochi qui les flétrissent ; objets au sol qui fusionnent, brûlent (feu 1, lave 4 sur 5 PV, sauf le tamahagane), sautent dans les explosions, se ramassent à la boîte du joueur élargie, 2 s de délai pour ce qu'on jette ; explosif amorcé en entité (bond, chute, rebond, courant, souffle, clignote), mèche de 80 ticks partout |
 | 2026-12-05 | G4 | lanterne de papier, bonbori d'akagane et lanterne d'onibi au mur (penchés, flamme décalée) ; blocs des âmes (`shared/src/tamashii.rs`) : lanterne d'onibi (10, charbon/bâton/sable ou terre des âmes → 4), tsuri-dōrō d'onibi (10), irori d'onibi (10, 2 points, braises bleues, rend sa terre des âmes), obsidienne en larmes (50/1 200, 10, larmes ; troc des inoshishi-bito, cadres des torii en ruine) ; irori posé allumé, qui ne cuit qu'allumé, brûle qui s'y tient (1 point), s'éteint à la pelle ou à l'eau jetée (les aliments tombent), se rallume au briquet, au hidama ou d'une flèche enflammée, fume en signal sur la wara, rend deux charbons, ne prend rien en créatif, enfume les ruches s'il brûle ; tōrō de rappel (`server/src/tamashii.rs`) : une braise par charge (4), lumière et balance 0/3/7/11/15, point de réapparition à Yomi (`home_dim`, joueurs VX71), retour à côté de lui une charge par mort, oubli s'il est vide, explosion de puissance 5 ailleurs (sans dégâts aux blocs près de l'eau) ; deux exploits (obsidienne en larmes, tōrō chargé) ; tout feu né dans un torii l'ouvre ; torii d'arrivée cherché à 128 blocs côté surface parmi les voiles recensés ; le yama-inoshishi fuit l'asagi et le tōrō |
 | 2026-12-05 | G5 | l'eau dans les blocs (`shared/src/mizu.rs`, `server/src/mizu.rs`) : marches, demi-blocs simples, clôtures, murets, grilles et vitres, échelles, trappes, kanban et ema, tana, bougies, irori, ashiba, rails, feuillages, racines et propagule du hirugi, higene, fuki et akita-buki, lichens, tansu, chaînes, tsuri-dōrō, hiraishin, jūbako, statue, concrétions, pousses de suishō, cœur de fer, grille d'akagane ; gorgés d'eau posés dans une source (jamais par l'eau qui coule), au seau d'eau (évaporée à Yomi), vidés au seau vide ou par le kaimen ; une source qui coule de tous côtés sauf par les faces que leur forme ferme (dessous du demi-bloc bas, dos de la marche), que ses voisines comptent comme source ; on y nage, on s'y noie, la lave qui la touche fige ; cassés ou détruits ils laissent leur source, complétés en bloc plein ou poussés par le karakuri ils la perdent ; l'irori et les bougies s'y éteignent et ne s'y rallument pas ; un bloc qui tombe dans une source s'en gorge ; les ouvrages sous la mer (épaves, ruines, Ryūgū-jō) et les hinagata gardent l'eau de leurs blocs ; rangée dans un bit de la parure du chunk, dessinée par le client |
+| 2026-12-06 | G49 | la tête de joueur prend un profil (`profile="Nom"` dans `/donner`) : elle s'appelle « Tête de Nom », garde son profil posée puis cassée, et montre la peau de ce joueur (la sienne, celle d'un joueur présent, sinon celle par défaut) posée au sol ou au mur, portée sur la tête et dans son icône |
 | 2026-12-06 | G48 | la porte de lune qu'ouvrent les douze yeux ou la mort du Ryūjin est incassable comme le portail de l'End (seule celle que la génération 1 fabrique garde sa dureté) ; la porte de lune et la glycine céleste sont comptées identiques à la génération 2, celle des nouveaux mondes |
 | 2026-12-06 | G47 | le wanyūdō laisse un bâton de braise (le bâton de blaze : 120 s de combustible, alambic, shakujō, ampoule d'akagane) qui donne deux poudres de braise (la poudre de blaze : combustible et force à l'alambic, Œil de Ryūjin, crème de braise, hidama) ; le cristal de braise n'est plus que la poudre de pierre lumineuse |
 | 2026-12-06 | G46 | la rareté de Minecraft colore le nom des objets dans l'info-bulle (jaune peu commun, turquoise rare, mauve épique), l'enchantement la montant d'un cran (sauf le makimono) |

@@ -345,6 +345,8 @@ struct Remote {
     off: u16,
     /// Les motifs de ce que tiennent sa main droite puis sa gauche (une banniere), 0 sans.
     art: [u64; 2],
+    /// G49 : le profil de la tete de joueur qu'il porte, 0 sans.
+    head: u64,
     swing: f32,
     guard: bool,
     aim: bool,
@@ -995,6 +997,8 @@ struct Person {
     veiled: bool,
     /// G27 : sa taille (attribut `scale`), autour des pieds.
     scale: f32,
+    /// G49 : la case de la peau que montre la tete de joueur a profil qu'il porte.
+    head_skin: Option<usize>,
 }
 
 /// Le mouvement d'une entite dont le serveur donne la position vingt fois par seconde, a intervalles
@@ -1137,7 +1141,7 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
     if !p.veiled {
         push_player(out, model, feet, p.body_yaw, &st, if p.hurt { [255, 110, 110, 255] } else { [255; 4] }, light);
     }
-    push_gear(out, feet, p.body_yaw, &st, p.gear, p.trims, p.tints, light);
+    push_gear(out, feet, p.body_yaw, &st, p.gear, p.trims, p.tints, p.head_skin, light);
     // L'objet tenu, dans la main droite : un outil se tient par le manche, pointe en avant.
     if let Some(parts) = shapes.get(&p.held).filter(|_| p.held != 0) {
         let (hand, q) = st.hand();
@@ -1209,9 +1213,19 @@ fn push_player(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, st: &Stanc
 }
 
 /// Armure portee par un joueur : des plaques posees sur son modele, qui suivent sa posture.
-fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], light: [u8; 4]) {
+fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, mut gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], head_skin: Option<usize>, light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+    // G49 : la tete de joueur a profil portee : la tete de ce joueur, sa peau et son chapeau, a la place de la sienne.
+    if let Some(slot) = head_skin.filter(|_| gear[0] == shared::dokuro::HITO as u16) {
+        gear[0] = 0;
+        let (center, q) = st.upper(Vec3::new(0.0, 1.74, 0.0), Quat::IDENTITY, true);
+        let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
+        for (over, half) in [(false, 0.29), (true, 0.31)] {
+            let rects = skin::head_rects(slot, over);
+            push_box(out, origin + world(center), axes, Vec3::ZERO, Vec3::splat(half), [255; 4], Tex::Faces(&rects), light);
+        }
+    }
     // `gear_boxes` balance les jambes de 0,6 x sin(walk) : on lui donne le pas qui rend notre angle.
     let walk = (st.swing / 0.6).clamp(-1.0, 1.0).asin();
     gear_boxes(walk, st.sit, gear, trims, tints, &mut |center, q, h, col| {
@@ -1601,6 +1615,8 @@ pub struct App {
     fly: bool,
     time: f32,
     others: HashMap<u32, Remote>,
+    /// G49 : notre nom, pour reconnaitre notre peau sur une tete de joueur.
+    my_name: String,
     drops: HashMap<u32, DropView>,
     orbs: HashMap<u32, OrbView>,
     /// Blocs en chute libre : position, vitesse, bloc et metadonnee.
@@ -2071,6 +2087,7 @@ impl App {
             fly: false,
             time: 0.0,
             others: HashMap::new(),
+            my_name: String::new(),
             drops: HashMap::new(),
             orbs: HashMap::new(),
             falling: HashMap::new(),
@@ -2745,7 +2762,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], trims: [0; 4], tints: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0, eating: false, eat_t: 0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], trims: [0; 4], tints: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], head: 0, swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0, eating: false, eat_t: 0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -2822,8 +2839,9 @@ impl App {
                         self.chat.roster.push(name);
                     }
                 }
-                ServerMsg::Gear { id, armor, held, off, art } => {
+                ServerMsg::Gear { id, armor, held, off, art, head } => {
                     if let Some(r) = self.others.get_mut(&id) {
+                        r.head = head;
                         r.gear = armor;
                         r.held = held;
                         r.off = off;
@@ -4934,6 +4952,13 @@ impl App {
     }
 
     /// G27 : la taille d'un joueur (attribut `scale`) : son corps, ses yeux, sa boite et son ombre grandissent avec.
+    /// G49 : la case de la peau d'une tete de joueur a profil (`art`) : la notre, celle d'un joueur present de ce
+    /// nom, sinon celle par defaut ; None sans profil.
+    fn head_slot(&self, art: u64) -> Option<usize> {
+        use shared::dokuro::profile_key;
+        (art != 0).then(|| if profile_key(&self.my_name) == art { skin::OWN } else { self.others.values().find(|r| profile_key(&r.name) == art).map_or(skin::DEFAULT, |r| r.slot) })
+    }
+
     fn scale_of(&self, id: u32) -> f32 {
         (self.attr(false, id, shared::zokusei::SCALE, 1.0) as f32).clamp(0.0625, 16.0)
     }
@@ -7220,7 +7245,7 @@ impl App {
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
-            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled, scale: self.scale_of(*rid) };
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled, scale: self.scale_of(*rid), head_skin: self.head_slot(r.head) };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             // G21 : en spectateur, la touche des contours fait luire tous les joueurs.
             if r.glow || (self.outlines && self.mode == shared::rules::SPECTATOR) {
@@ -7237,7 +7262,7 @@ impl App {
             let pose = d.map_or(shared::kyojin::STANDING, |d| d.pose);
             let l = self.light_at(m.shown + Vec3::Y);
             let lying = matches!(pose, shared::kyojin::SLEEPING | shared::kyojin::SWIMMING | shared::kyojin::FALL_FLYING);
-            let who = Person { feet: m.shown, yaw: m.yaw, body_yaw: m.yaw, pitch: 0.0, walk: 0.0, speed: 0.0, air: 0.0, sneak: if pose == shared::kyojin::CROUCHING { 1.0 } else { 0.0 }, hit: 0.0, guard: false, aim: false, charge: false, lying, sit: false, held: m.gear.0, off: 0, art: [0; 2], gear: [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]], trims: m.trims, tints: m.tints, hurt: m.hurt > 0.0, breath: self.clock, veiled: false, scale: self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32 };
+            let who = Person { feet: m.shown, yaw: m.yaw, body_yaw: m.yaw, pitch: 0.0, walk: 0.0, speed: 0.0, air: 0.0, sneak: if pose == shared::kyojin::CROUCHING { 1.0 } else { 0.0 }, hit: 0.0, guard: false, aim: false, charge: false, lying, sit: false, held: m.gear.0, off: 0, art: [0; 2], gear: [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]], trims: m.trims, tints: m.tints, hurt: m.hurt > 0.0, breath: self.clock, veiled: false, scale: self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32, head_skin: None };
             push_person(&mut ents, &self.skin_models[slot], shapes, &who, l);
         }
         // Les bannieres nobori des alentours : la hampe, la traverse et l'etoffe, qui se balance en cinq secondes,
@@ -7443,6 +7468,7 @@ impl App {
                 breath: self.clock,
                 veiled: false,
                 scale: self.scale_of(self.me),
+                head_skin: self.head_slot(self.armor.first().copied().flatten().filter(|s| s.id == shared::dokuro::HITO as u16).map_or(0, |s| s.art)),
             };
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
         }
@@ -7481,6 +7507,20 @@ impl App {
                 (m & 15) as f32 * std::f32::consts::TAU / 16.0
             };
             let l = self.light_at(o + Vec3::Y * 0.25);
+            // G49 : la tete de joueur a profil montre la peau de ce joueur (la notre, celle d'un present, sinon celle
+            // par defaut), chapeau compris, par-dessus la tete du maillage.
+            if b == shared::dokuro::HITO {
+                let art = self.world.chunks.get(&(p[0] >> 4, p[2] >> 4)).map_or(0, |c| c.art_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize));
+                if let Some(slot) = self.head_slot(art) {
+                    let bx = shared::dokuro::boxes(m)[0];
+                    let at = Vec3::new(p[0] as f32 + (bx[0] + bx[3]) / 2.0, p[1] as f32 + (bx[1] + bx[4]) / 2.0, p[2] as f32 + (bx[2] + bx[5]) / 2.0);
+                    for (over, half) in [(false, 0.2525), (true, 0.27)] {
+                        let rects = skin::head_rects(slot, over);
+                        push_box(&mut ents, at, yaw_basis(yaw), Vec3::ZERO, Vec3::splat(half), [255; 4], Tex::Faces(&rects), l);
+                    }
+                    continue;
+                }
+            }
             if !wall {
                 let tiles: [u16; 6] = std::array::from_fn(|f| blocks::tile(b, 0, f));
                 let rects = mesh::face_rects(tiles, [0.25, 0.0, 0.25], [0.75, 0.5, 0.75]);
@@ -8927,6 +8967,10 @@ impl App {
 
         let mut ui = Ui::new(w, h);
         ui.dials = Some(self.dials());
+        // G49 : les peaux que montrent les icones des tetes de joueur a profil.
+        let mut profiles: HashMap<u64, usize> = self.others.values().map(|r| (shared::dokuro::profile_key(&r.name), r.slot)).collect();
+        profiles.insert(shared::dokuro::profile_key(&self.my_name), skin::OWN);
+        skin::set_profiles(profiles);
         self.draw_ui(&mut ui, inp, grabbed && active, &gfx.backend, gfx.meshes.len(), models, s);
         let here = self.abs(self.pos);
         if let Some(m) = self.mods.as_mut() {
@@ -9138,8 +9182,9 @@ impl Shell {
                 let st = &self.settings;
                 let name = self.account.as_ref().map_or(st.name.clone(), |a| a.name.clone());
                 let token = self.account.as_ref().map(|a| a.token.clone());
-                net.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name, view: st.view as u8, account: token, platform: shared::proto::platform::here() });
+                net.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.clone(), view: st.view as u8, account: token, platform: shared::proto::platform::here() });
                 let mut game = App::new(net, st);
+                game.my_name = name;
                 game.session = self.account.as_ref().map(|a| a.secret);
                 game.address = shared::account::normal_address(addr);
                 self.game = Some(game);
