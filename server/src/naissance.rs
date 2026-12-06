@@ -206,6 +206,8 @@ fn pays_creatures(p: shared::gen::Pays) -> Option<Vec<Entry>> {
         StonyPeaks | River | FrozenRiver | SnowyBeach | StonyShore => vec![],
         Beach => BEACH.to_vec(),
         MushroomFields => vec![e(mk::KOKE_SHIKA, 8, 4, 8)],
+        // G18 : le vide celeste n'a aucune creature.
+        Void => vec![],
         // G9 : le higuma sur la glace des mers gelees (frozen_ocean : polar_bear 1, par 1 ou 2).
         FrozenOcean | DeepFrozenOcean => vec![e(mk::HIGUMA, 1, 1, 2)],
         p if p.is_ocean() => vec![],
@@ -322,6 +324,10 @@ fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     // L'ile des shiitake : aucun monstre (MushroomFields n'en a pas).
     let pays = shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8);
     if seed.deep() && pays == shared::gen::Pays::MushroomFields {
+        return vec![];
+    }
+    // G18 : le vide celeste non plus.
+    if pays == shared::gen::Pays::Void {
         return vec![];
     }
     use shared::gen::{Biome, Pays};

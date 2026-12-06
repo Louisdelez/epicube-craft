@@ -1249,6 +1249,8 @@ const ROWS: &[Row] = &[
     (crate::meirei::MEIREI, "meirei_ban", -1.0, 3600000.0, 0, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (crate::meirei::MEIREI_KURI, "meirei_ban_kuri", -1.0, 3600000.0, 0, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (crate::meirei::MEIREI_RENSA, "meirei_ban_rensa", -1.0, 3600000.0, 0, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
+    // G18 : l'ancienne dalle petrifiee, comme une dalle de pierre (petrified_oak_slab : 2 / 6, pioche, ne brule pas).
+    (crate::kaseki::KASEKI_ITA, "kaseki_ita", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START7 + 0, "sekiei", 0.8, 0.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START7 + 1, "demi_sekiei", 0.8, 0.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START7 + 2, "marches_sekiei", 0.8, 0.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),

@@ -376,8 +376,11 @@ impl Server {
                     self.enter(src.dim);
                 }
                 let here = p.and_then(|p| self.world.get(p));
+                let moving = p.and_then(|p| self.world.moving.get(&p)).is_some_and(|t| *t >= self.tick);
                 Ok(match word {
                     _ if void => here.is_none(),
+                    // G18 : la case ou glisse un bloc pousse (moving_piston).
+                    _ if shared::kaseki::MOVING_WORDS.contains(&word) => moving,
                     "cave_air" | "air_de_grotte" => here.is_some_and(|x| x.0 == AIR) && p.is_some_and(|p| self.sky_straight(p) < 15),
                     _ => {
                         let want = crate::commandes::block_word(w[4])?;

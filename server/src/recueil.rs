@@ -163,18 +163,7 @@ impl Server {
         };
         let who = self.targets(id, args.get(1))?;
         let what = args.get(2).copied().ok_or("Il manque la recette (* pour toutes)")?;
-        let all = craft::recipes();
-        let (pick, cook): (Vec<usize>, Vec<u16>) = if what == "*" {
-            ((0..all.len()).filter(|&i| rc::shown(&all[i])).collect(), rc::smelt_inputs())
-        } else {
-            let item = shared::commands::item_from(shared::selecteur::bare(what)).ok_or_else(|| format!("Recette inconnue : {what}"))?;
-            let v: Vec<usize> = (0..all.len()).filter(|&i| all[i].out == item && rc::shown(&all[i])).collect();
-            let c: Vec<u16> = rc::smelt_inputs().into_iter().filter(|i| craft::smelt(*i) == Some(item)).collect();
-            if v.is_empty() && c.is_empty() {
-                return Err(format!("Aucune recette ne donne {}", shared::items::name(item)));
-            }
-            (v, c)
-        };
+        let (pick, cook) = recipes_of(what)?;
         let mut total = 0;
         for w in &who {
             total += if give { self.recueil_learn(*w, pick.clone(), cook.clone(), true) } else { self.recueil_forget(*w, pick.clone(), cook.clone()) };
@@ -187,6 +176,44 @@ impl Server {
     }
 }
 
+/// Les recettes et les cuissons qui donnent cet objet (`*` : toutes).
+fn recipes_of(what: &str) -> Result<(Vec<usize>, Vec<u16>), String> {
+    let all = craft::recipes();
+    if what == "*" {
+        return Ok(((0..all.len()).filter(|&i| rc::shown(&all[i])).collect(), rc::smelt_inputs()));
+    }
+    let item = shared::commands::item_from(shared::selecteur::bare(what)).ok_or_else(|| format!("Recette inconnue : {what}"))?;
+    let v: Vec<usize> = (0..all.len()).filter(|&i| all[i].out == item && rc::shown(&all[i])).collect();
+    let c: Vec<u16> = rc::smelt_inputs().into_iter().filter(|i| craft::smelt(*i) == Some(item)).collect();
+    if v.is_empty() && c.is_empty() {
+        return Err(format!("Aucune recette ne donne {}", shared::items::name(item)));
+    }
+    Ok((v, c))
+}
+
+impl Server {
+    /// G18 : un clic droit avec un densho : ses recettes vont au recueil, et il se consume (pas en creatif ; vide,
+    /// il ne fait rien) (KnowledgeBookItem.use). Vrai si l'objet tenu est un densho.
+    pub(crate) fn densho_use(&mut self, id: u32) -> bool {
+        let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]).filter(|st| st.id == shared::kaseki::DENSHO) else { return false };
+        let words: Vec<String> = self.names.get(&st.art).and_then(|t| t.strip_prefix("densho:")).map(|t| t.split('|').filter(|w| !w.is_empty()).map(str::to_string).collect()).unwrap_or_default();
+        if words.is_empty() {
+            return true;
+        }
+        let (mut pick, mut cook) = (Vec::new(), Vec::new());
+        for w in &words {
+            if let Ok((p, c)) = recipes_of(w) {
+                pick.extend(p);
+                cook.extend(c);
+            }
+        }
+        self.recueil_learn(id, pick, cook, true);
+        self.consume_held(id);
+        self.act(id, shared::proto::act::SWING);
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::*;
@@ -195,6 +222,33 @@ mod tests {
 
     fn run(srv: &mut Server, line: &str) -> Result<String, String> {
         srv.command(1, "Ren", line.trim_start_matches('/'))
+    }
+
+    /// G18 : le densho apprend ses recettes et se consume ; vide, il ne fait rien.
+    #[test]
+    fn the_knowledge_book_teaches_and_is_used_up() {
+        let mut srv = Server::new(7, None);
+        srv.rules.cheats = true;
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [0.5, 300.0, 0.5]);
+        cl.ready = true;
+        cl.name = "Ren".into();
+        srv.clients.insert(1, cl);
+        let all = craft::recipes();
+        let bench = all.iter().position(|r| r.out == CRAFT as u16).unwrap();
+        let key = shared::recueil::key(&all[bench]);
+        let word = shared::commands::item_word(CRAFT as u16);
+        assert!(run(&mut srv, &format!("/donner @s densho[recettes=[\"minecraft:{word}\"]]")).is_ok());
+        let slot = srv.clients[&1].inv.iter().position(|s| s.is_some_and(|s| s.id == shared::kaseki::DENSHO)).unwrap();
+        srv.clients.get_mut(&1).unwrap().sel = slot;
+        assert!(srv.densho_use(1));
+        assert!(srv.clients[&1].recueil.contains(&key), "la recette est apprise");
+        assert!(srv.clients[&1].inv[slot].is_none(), "le livre se consume");
+        // Vide, il reste dans la main.
+        srv.clients.get_mut(&1).unwrap().inv[slot] = Some(Stack::new(shared::kaseki::DENSHO, 1));
+        assert!(srv.densho_use(1));
+        assert!(srv.clients[&1].inv[slot].is_some());
+        assert!(run(&mut srv, "/donner @s densho[recettes=rien_du_tout]").is_err());
     }
 
     #[test]

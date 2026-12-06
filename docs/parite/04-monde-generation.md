@@ -26,7 +26,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **167 identiques** (72 %), **64 différents** (28 %), **1 absent** (0 %) (après G15).
+**232 éléments Minecraft** comparés : **168 identiques** (72 %), **64 différents** (28 %), **0 absent** (après G18).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -42,10 +42,10 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 7b. Ouvrages de la surface et souterrains | 24 | 8 | 16 | 0 |
 | 7c. Petits ouvrages de décoration | 6 | 1 | 5 | 0 |
 | 8a. Nether ↔ Yomi | 27 | 24 | 3 | 0 |
-| 8b. End ↔ Takamagahara | 16 | 15 | 0 | 1 |
+| 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **167** | **64** | **1** |
+| **Total** | **232** | **168** | **64** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -364,7 +364,7 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 | Hauteur de l'End (0..256) | volume | génération 2 : les hauteurs de Minecraft (île centrale vers 60, dessous vers 12) — `shared/src/takama.rs` | `identique` (génération 2) | — |
 | `the_end` (île centrale) | arène | génération 2 : à moins de 64 chunks, l'île de la densité de Minecraft (≈ 100 blocs de rayon) — `shared/src/takama.rs` | `identique` (génération 2) | — |
 | `end_highlands` / `end_midlands` / `end_barrens` / `small_end_islands` | biomes des îles extérieures | génération 2 : hautes terres célestes, terres célestes, terres célestes nues, îlots célestes selon la hauteur des îles au milieu de la case de 16 (0,25 / −0,0625 / −0,21875) ; glycines (0 à 3 par chunk) et portes du retour (1 sur 700) des hautes terres, îlots flottants (1 sur 14, de 55 à 70) — `takama::biome`, `takama::generate` (E9a) | `identique` (génération 2) | « Hautes terres célestes »… |
-| `the_void` | biome vide | — | `absent` | « Vide céleste » (pour le monde plat du même nom) |
+| `the_void` | biome vide | Vide céleste `Pays::Void` (`shared/src/pays.rs`, G18) | `identique` | pays du monde tatami du même nom : ni pluie, ni créature, ni monstre ; 0,5 / 0,5 ; hors du tour des contrées |
 
 ## 9. Météo
 

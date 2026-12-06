@@ -83,6 +83,7 @@ pub mod tsuika;
 pub mod momen;
 pub mod meirei;
 pub mod kazari;
+pub mod kaseki;
 pub mod aventure;
 pub mod selecteur;
 pub mod composants;

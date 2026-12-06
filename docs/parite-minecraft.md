@@ -12,12 +12,12 @@ Bilan du 6 décembre 2026, après les phases A à G (G1 à G17) : chaque éléme
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
-| Blocs et objets | 1 815 | 1 634 (88) | 178 (156) | 3 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
+| Blocs et objets | 1 815 | 1 637 (88) | 178 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 131 (0) | 25 (23) | 4 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 470 (111) | 28 (111) | 3 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 232 | 167 (26) | 64 (86) | 1 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Monde et génération | 232 | 168 (26) | 64 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 386 (136) | 35 (101) | 31 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **2 788 (88 %)** | **330 (10 %)** | **42 (1 %)** | |
+| **Total** | **3 160** | **2 792 (88 %)** | **330 (10 %)** | **38 (1 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -25,14 +25,13 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
 
 ### Ce qui reste, domaine par domaine
 
-- **Blocs et objets (3 absents)** : trois éléments techniques seulement (piston en mouvement, ancienne dalle de
-  chêne, livre de recettes du créatif). Les 178 écarts sont surtout des couleurs (81) et de la végétation (25) :
+- **Blocs et objets (0 absent)** : les trois derniers éléments techniques sont venus en G18. Les 178 écarts sont surtout des couleurs (81) et de la végétation (25) :
   chiffres de dessin, de butin ou de recette donnés ligne par ligne.
 - **Créatures (4 absents)** : le géant et l'illusionniste (créatures de commande seulement), le wagonnet à stèle,
   le mannequin de 26.3. Le texte des kazari reste une étiquette tournée vers soi.
 - **Survie (3 absents)** : la barre de repérage et ses points de passage (`/repere`), et `/attribut` ; 28 écarts,
   surtout dans les commandes (9) et le commerce des villageois (9).
-- **Monde (1 absent)** : le biome vide du monde plat du même nom ; 64 écarts de génération fine (décor, gabarits).
+- **Monde (0 absent)** : le vide céleste est venu en G18 ; 64 écarts de génération fine (décor, gabarits).
 - **Interface (31 absents)** : narrateur, langues, options du chat, ombres, mipmaps, distance des entités, liens
   cliquables, graphiques F3 ; les règles des blocs sont presque toutes identiques (214 sur 216).
 
@@ -158,6 +157,10 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G15 | Structures par gabarits et terrain qui épouse ; grottes (salles, tunnels, piliers) et vie des contrées ; types de monde manquants (un seul pays, grotte, nuages, débogage) | 04 | fait (2026-12-06) ; restent les structures assemblées par gabarits et la barbe dans la densité (les ouvrages dessinés d'un tenant restent jouables), les plafonds de mousse et la brume des grottes |
 | G16 | Interface : touches et F3 (P, G, C / X, caméra cinématique, spectateur, bascules, inversion X, combinaisons F3) ; écran de jeu (cœurs, faim, notifications de recettes, sauvegarde) ; menus et options (panorama, crédits, distances, ombres, nuages, valeurs par défaut) ; accessibilité, langues, chat ; musiques par contrée et particules restantes | 05 | fait (2026-12-06) ; restent la roue des modes (F3 + F4), F4 aux effets de spectateur, contours et barre du spectateur, F3 + L, interactions sociales et actions rapides, menus (panorama, crédits, langues, distance de simulation, ombres, nuages détaillés, mipmaps), narrateur et contraste élevé, musiques propres aux contrées |
 | G17 | Technique et créatif : entités de commande et d'affichage, marqueur, zone d'interaction, wagonnets à commande, air de grotte et du vide, bâton de débogage | 01, 02 | fait (2026-12-06) |
+| G18 | Les derniers blocs techniques (piston en mouvement, ancienne dalle, livre des savoirs) et le biome vide | 01, 04 | fait (2026-12-06) |
+| G19 | Les créatures de commande : géant, illusionniste, wagonnet à stèle, mannequin | 02 | à faire |
+| G20 | Barre de repérage et `/repere` (points de passage), `/attribut` | 03, 05 | à faire |
+| G21 | Les absents de l'interface : options vidéo, chat, accessibilité, langues, spectateur, F3 | 05 | à faire |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
 
@@ -220,6 +223,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-06 | G12 | commandes : sélecteurs à arguments sur joueurs, créatures et objets (`shared/src/selecteur.rs`), `/executer` complet (`server/src/executer.rs`), `/donnees`, `/objet`, `/butin` et le SNBT (`donnees.rs`, `shared/src/snbt.rs`), tableau à critères et `/declencher` (`tableau.rs`), `/equipe`, `/etiquette`, `/barre`, `/texte` riche (`shared/src/texte.rs`), `/son`, `/arreter_son` (`equipes.rs`) ; `/sagasu`, `/batir arbre`, `/garder_charge`, `/rythme`, `/remplir_biome`, `/disperser`, `/monter`, `/tourner`, `/blesser`, `/posseder`, `/omikuji`, `/chrono`, `/calcul`, `/geste`, `/dialogue`, `/filtre` (`outils.rs`) ; administration : bannis, opérateurs, liste blanche, sauvegarde, arrêt, inactivité, transfert, version, rechargement, mesures (`admin.rs`) ; `/heure`, `/tp`, `/donner`, `/vider`, `/enchanter`, `/tuer`, `/invoquer`, `/effet`, `/apparition`, `/pointmonde`, `/meteo` et `/bordure` complétés ; 61 commandes sur 73 identiques |
 | 2026-12-06 | G16 | interface : combinaisons F3 (A, B, C, D, F4, G, H, I, N, P, Q, T) avec F3 qui n'ouvre l'écran qu'au relâcher sans combinaison ; boîtes de collision ; infobulles avancées ; presse-papiers du système (`plat::copy`) ; option des infos réduites ; barres sauvegardées du créatif (C / X, `ClientMsg::CreativeSlot`) ; caméra cinématique ; bascules d'attaque et d'utilisation ; souris inversée gauche-droite ; fenêtre du double appui (0–10 ticks, 7) ; distance 12, musique et ambiance à 100 % par défaut ; cœurs qui ondulent et clignotent, onigiris qui tremblent sans saturation (`ServerMsg::Starving`), nom de l'objet 40 ticks, indicateur de sauvegarde (`ServerMsg::Saving`), durée des notifications ; clic hors de la fenêtre qui jette le curseur (`ClientMsg::ThrowCursor`) ; limite d'images à l'inactivité ; doc 05 : 386 identiques sur 452 ; test `creative_bars_thrown_cursor_and_saturation` |
 | 2026-12-06 | G17 | technique et créatif : meirei-ban d'impulsion, de répétition et de chaîne (`shared/src/meirei.rs`, `server/src/meirei.rs`) : six regards, conditionnel, toujours actif, réponse gardée, comparateur, une commande par tick, chaîne bornée par `longueur_max_commandes`, `blocs_de_commande_actifs` et `sortie_blocs_de_commande` branchées, écran (`client/src/meirei.rs`) en créatif ; meirei-guruma (wagonnet à commande, tous les 4 ticks sur rail activateur) ; shirabe-bō (bâton de débogage) ; `air_de_grotte` et `air_du_vide` pour `/executer si bloc` ; entités techniques (`shared/src/kazari.rs`, `server/src/kazari.rs`) : shirushi (marqueur), sawari (interaction : boîte, `attack`, `interaction`, `response`), kazari de bloc, d'objet et de texte (`transformation` avec rotations, `billboard`, `line_width`, fond) ; noms de Minecraft acceptés par `/invoquer` ; restent le texte des kazari toujours tourné vers soi, le wagonnet à stèle, le piston en mouvement, l'ancienne dalle et le livre de recettes |
+| 2026-12-06 | G18 | kaseki-ita, l'ancienne dalle pétrifiée (`shared/src/kaseki.rs` : demi-plancher de hinoki de pierre, pioche, 2 / 6) ; densho, le livre des savoirs (composant `recettes=` de `/donner`, appris au recueil et consumé hors créatif) ; bloc en mouvement (`World::moving` : la case d'un bloc poussé et la tête du poussoir, deux ticks, vus par `/executer si bloc … piston_en_mouvement`) ; vide céleste `Pays::Void` (sans pluie, sans créature ni monstre, hors du tour des contrées) pour le monde tatami du même nom ; fiches 01 et 03 recomptées ligne par ligne |
 | 2026-12-05 | E6f | génération 2 : le yashiki hanté d'Aokigahara (le manoir des bois sombres, ensemble 80/20, forêt sombre et jardin pâle) : plan tiré de sa graine (`structures::yashiki_plan`), cases de huit blocs, deux ou trois étages reliés par une échelle de corde, shikkui, poteaux de keyaki, shoji, toits de tuiles en pyramide, fondations ; neuf sortes de salles dont la geôle aux kesaran, l'oratoire de l'onmyoji, le dojo des sanzoku et une salle secrète murée ; coffres `LOOT_MANSION` ; démo `ouvrage:Yashiki` (`EPICUBE_DEHORS` pour la façade) |
 | 2026-12-05 | E6e | génération 2 : le torii en ruine dans tous les pays, de sept sortes selon le pays (`RuinKind` : surface, souterrain, ensablé, envahi, à demi noyé, montagne, englouti), un sur vingt géant ; sol de roche de Yomi, roche ardente, lave (éteinte au froid et sous l'eau), pierre moussue, lianes, blocs d'or, coffre au butin de l'or de la génération 2 ; le puits du désert (un chunk sur mille, sable à fouiller) ; le campement de rōnin abandonné (ensemble 37/8, forêts) ; les lianes tournent avec les modèles ; démos `torii:<sorte>`, `ouvrage:Camp` |
 | 2026-12-05 | E6d | génération 2 : la yagura des rōnin (l'avant-poste des pillards) dans ses pays, à plus de dix chunks des villages : tour de guet (socle de pierre, étages de shirakaba, poteaux de keyaki, échelle de corde, plate-forme en encorbellement, toit de tuiles, coffre `LOOT_OUTPOST` au horagai), deux à quatre abords sans chevauchement (cages du Nio, cage de deux kesaran, jinmaku, makiwara, tas de bois) ; le Nio et les kesaran naissent avec leurs cages ; seul le nobushi naît dans sa boîte (`structures::in_outpost`), à 8 au plus de lumière des blocs ; démo `ouvrage:Yagura` |

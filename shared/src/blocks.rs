@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::meirei::END;
+pub const HIGH_END: B = crate::kaseki::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1332,6 +1332,7 @@ pub fn shape(b: B) -> Shape {
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS | GAMA_TAMAGO => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | crate::tsuika::SUMI_BUTTON | crate::tsuika::SUMI_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
+        crate::kaseki::KASEKI_ITA => Shape::Slab,
         PLANK_STAIRS..=VERMILION_STAIRS => Shape::Stairs,
         CUT_COPPER_SLAB..CUT_COPPER_STAIRS => Shape::Slab,
         CUT_COPPER_STAIRS..COPPER_BULB => Shape::Stairs,
@@ -1433,7 +1434,7 @@ pub fn solid(b: B, m: u8) -> bool {
 /// Matiere d'un demi-bloc ou d'une marche : le bloc plein dont il prend l'aspect, la durete et l'outil.
 pub fn material(b: B) -> B {
     match b {
-        PLANK_SLAB | PLANK_STAIRS => PLANKS,
+        PLANK_SLAB | PLANK_STAIRS | crate::kaseki::KASEKI_ITA => PLANKS,
         STONE_SLAB | STONE_STAIRS => STONE,
         COBBLE_SLAB | COBBLE_STAIRS => COBBLE,
         KAWARA_SLAB | KAWARA_STAIRS => BRICK,
@@ -2788,6 +2789,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             _ => t::TOISHI,
         },
         PLANK_SLAB..=VERMILION_STAIRS => tile(material(b), 0, f),
+        crate::kaseki::KASEKI_ITA => tile(PLANKS, 0, f),
         COPPER_BLOCK..crate::copper::END => crate::copper::tile(b, m, f),
         IRON_BARS => t::IRON_BARS,
         IRON_CHAIN => crate::copper::chain_tile(m, f, t::IRON_CHAIN, t::IRON_CHAIN_SIDE, t::IRON_BLOCK),

@@ -165,14 +165,15 @@ pub mod set {
     pub const RARE_TRIMS: [usize; 8] = [crate::makie::SPIRE, crate::makie::SNOUT, crate::makie::RIB, crate::makie::WARD, crate::makie::SILENCE, crate::makie::VEX, crate::makie::TIDE, crate::makie::WAYFINDER];
 }
 
-/// Les contrees de la surface a visiter : tous les pays (sauf les terres volcaniques, a nous) puis trois grottes.
+/// Les contrees de la surface a visiter : tous les pays (sauf les terres volcaniques, a nous, et le vide celeste)
+/// puis trois grottes.
 pub fn surface_regions() -> usize {
-    crate::pays::ALL.iter().filter(|p| **p != crate::pays::Pays::Volcano).count() + 3
+    crate::pays::ALL.iter().filter(|p| !matches!(p, crate::pays::Pays::Volcano | crate::pays::Pays::Void)).count() + 3
 }
 
 /// Le rang d'une contree de la surface dans `Crit::Biomes(0)`.
 pub fn surface_bit(p: crate::pays::Pays) -> Option<usize> {
-    crate::pays::ALL.iter().filter(|p| **p != crate::pays::Pays::Volcano).position(|q| *q == p)
+    crate::pays::ALL.iter().filter(|p| !matches!(p, crate::pays::Pays::Volcano | crate::pays::Pays::Void)).position(|q| *q == p)
 }
 
 /// Le rang d'une grotte dans `Crit::Biomes(0)` (moussue, a concretions, Kurayami).

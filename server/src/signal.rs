@@ -1188,6 +1188,9 @@ impl Server {
         let Some(mv) = moved else { return };
         let mut cells = self.move_blocks(&mv, d);
         cells.push(head);
+        let tick = self.tick;
+        self.world.moving.retain(|_, t| *t >= tick);
+        self.world.moving.insert(head, tick + shared::kaseki::MOVING_TICKS);
         self.world.set(head, PISTON_HEAD, (m & 7) | if b == STICKY_PISTON { 8 } else { 0 });
         self.world.set(pos, b, m | 8);
         self.world.piston_out.insert(pos, self.world.rt);
@@ -1212,6 +1215,7 @@ impl Server {
             let to = add(p, d);
             self.world.set(to, b, m);
             self.world.slides.push((to, d, b, m));
+            self.world.moving.insert(to, self.tick + shared::kaseki::MOVING_TICKS);
             cells.push(to);
             if b == OBSERVER {
                 // Un daruma deplace sursaute.
@@ -2058,6 +2062,8 @@ mod tests {
         assert_eq!(srv.world.get(up(1)), Some((AIR, 0)));
         assert_eq!(srv.world.get(up(2)), Some((PLANKS, 0)), "le bloc crache reste pousse");
         assert!(srv.world.slides.contains(&(up(2), [0, 1, 0], PLANKS, 0)), "il a glisse");
+        // G18 : sa case est « en mouvement » deux ticks (moving_piston).
+        assert!(srv.world.moving.get(&up(2)).is_some_and(|t| *t >= srv.tick && *t <= srv.tick + shared::kaseki::MOVING_TICKS + 4));
 
         let t = at(c, 3, 3);
         srv.world.set(t, TARGET, 0);

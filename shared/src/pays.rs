@@ -67,11 +67,13 @@ pub enum Pays {
     MushroomFields,
     /// Les terres volcaniques, a nous : la moitie des pics de pierre.
     Volcano,
+    /// G18 : le vide celeste (the_void) : ni pluie, ni creature, ni decor ; le pays du monde tatami du meme nom.
+    Void,
 }
 
 use Pays::*;
 
-pub const ALL: [Pays; 53] = [
+pub const ALL: [Pays; 54] = [
     Plains,
     SunflowerPlains,
     SnowyPlains,
@@ -125,6 +127,7 @@ pub const ALL: [Pays; 53] = [
     DeepFrozenOcean,
     MushroomFields,
     Volcano,
+    Void,
 ];
 
 /// La hauteur au-dessus de laquelle l'air se refroidit (la cote 80 de Minecraft, decalee de 64).
@@ -188,13 +191,14 @@ impl Pays {
             DeepFrozenOcean => "Fosse d'Okhotsk",
             MushroomFields => "Île des shiitake",
             Volcano => "Terres volcaniques",
+            Void => "Vide céleste",
         }
     }
 
     /// La famille qui porte encore le sol, les plantes et les creatures.
     pub fn family(self) -> Biome {
         match self {
-            Plains | SunflowerPlains | Meadow | Savanna | SavannaPlateau | WindsweptSavanna | River | Beach | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | MushroomFields => Biome::Plains,
+            Plains | SunflowerPlains | Meadow | Savanna | SavannaPlateau | WindsweptSavanna | River | Beach | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | MushroomFields | Void => Biome::Plains,
             Forest | FlowerForest | BirchForest | OldGrowthBirchForest | DarkForest | PaleGarden | CherryGrove => Biome::Forest,
             DappledForest => Biome::Maple,
             Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | WindsweptForest => Biome::Cedar,
@@ -233,7 +237,7 @@ impl Pays {
             Plains | SunflowerPlains | Swamp | MangroveSwamp | Beach => 0.8,
             Forest | FlowerForest | DarkForest | PaleGarden => 0.7,
             BirchForest | OldGrowthBirchForest | DappledForest => 0.6,
-            CherryGrove | Meadow | River | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean => 0.5,
+            CherryGrove | Meadow | River | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | Void => 0.5,
             OldGrowthPineTaiga => 0.3,
             Taiga | OldGrowthSpruceTaiga => 0.25,
             WindsweptHills | WindsweptGravellyHills | WindsweptForest | StonyShore => 0.2,
@@ -254,7 +258,7 @@ impl Pays {
             Swamp | MangroveSwamp | Jungle | SnowySlopes | FrozenPeaks | JaggedPeaks => 0.9,
             Forest | FlowerForest | DarkForest | PaleGarden | DappledForest | Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | SparseJungle | BambooJungle | Meadow | Grove | CherryGrove => 0.8,
             BirchForest | OldGrowthBirchForest => 0.6,
-            SnowyPlains | IceSpikes | River | FrozenRiver | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | FrozenOcean | DeepFrozenOcean => 0.5,
+            SnowyPlains | IceSpikes | River | FrozenRiver | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | FrozenOcean | DeepFrozenOcean | Void => 0.5,
             Plains | SunflowerPlains | Beach | SnowyTaiga => 0.4,
             StonyPeaks | WindsweptHills | WindsweptGravellyHills | WindsweptForest | SnowyBeach | StonyShore => 0.3,
         }
@@ -262,7 +266,7 @@ impl Pays {
 
     /// Il pleut (ou neige) dans ce pays.
     pub fn rains(self) -> bool {
-        !matches!(self, Desert | Savanna | SavannaPlateau | WindsweptSavanna | Badlands | ErodedBadlands | WoodedBadlands | Volcano)
+        !matches!(self, Desert | Savanna | SavannaPlateau | WindsweptSavanna | Badlands | ErodedBadlands | WoodedBadlands | Volcano | Void)
     }
 
     /// La temperature a la hauteur `y` : l'air se refroidit au-dessus de 144.

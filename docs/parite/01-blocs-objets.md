@@ -20,12 +20,12 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1634** | 90 % | 92 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1637** | 90 % | 92 |
 | **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **178** | 10 % | 160 |
-| **absent** | **3** | 0 % | 1563 |
+| **absent** | **0** | 0 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
-| — identiques | 102 | | |
-| — absents | 3 | | |
+| — identiques | 105 | | |
+| — absents | 0 | | |
 | absents qui comptent en survie (hors techniques) | **0** | | 1467 |
 
 | Catégorie | éléments | identique | différent | absent |
@@ -35,25 +35,25 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 3. Cuivre | 120 | 120 | 0 | 0 |
 | 4. Végétation, arbres et cultures | 168 | 143 | 25 | 0 |
 | 5. Eau, lave et océan | 67 | 66 | 1 | 0 |
-| 6. Maçonnerie | 68 | 67 | 0 | 1 |
+| 6. Maçonnerie | 68 | 68 | 0 | 0 |
 | 7. Couleurs | 357 | 276 | 81 | 0 |
 | 8. Yomi (équivalent du Nether) | 20 | 20 | 0 | 0 |
 | 9. Zénith (équivalent de l'End) | 7 | 3 | 4 | 0 |
-| 10. Signal (redstone) | 31 | 30 | 0 | 1 |
+| 10. Signal (redstone) | 31 | 31 | 0 | 0 |
 | 11. Rails et chariots | 9 | 9 | 0 | 0 |
 | 12. Lumière | 14 | 14 | 0 | 0 |
 | 13. Utilitaires, stockage et postes de métier | 47 | 44 | 3 | 0 |
 | 14. Décoration et divers | 16 | 2 | 14 | 0 |
 | 15. Blocs techniques et créatif | 10 | 10 | 0 | 0 |
 | 16. Bois et menuiserie | 239 | 226 | 13 | 0 |
-| 17. Matériaux | 67 | 56 | 10 | 1 |
+| 17. Matériaux | 67 | 57 | 10 | 0 |
 | 18. Outils | 73 | 73 | 0 | 0 |
 | 19. Armes | 33 | 31 | 2 | 0 |
 | 20. Armures | 42 | 30 | 12 | 0 |
 | 21. Nourriture | 37 | 37 | 0 | 0 |
 | 22. Transport | 23 | 23 | 0 | 0 |
 | 23. Objets de collection et créatif | 168 | 155 | 13 | 0 |
-| **Total** | **1815** | **1634** | **178** | **3** |
+| **Total** | **1815** | **1637** | **178** | **0** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -306,7 +306,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:quartz_*` `minecraft:*_quartz*` (×9) | quartz (bloc, pilier, briques, sculpté, lisse, dérivés) ; le minerai est déjà rangé | Sekiei, ses demi-blocs et marches, sekiei sculpté, pilier de sekiei, briques de sekiei, sekiei lisse et ses formes (`ishi::SEKIEI`…`SEKIEI_LISSE`, E8a) | identique : 0,8 (lisse 2,0/6,0), 4 éclats → bloc, pilier ×2 orientable, sculpté de deux demi-blocs, briques ×4, lisse au four, tailleuse | quartz blanc « sekiei » |
 | `minecraft:nether_bricks` `minecraft:nether_brick_*` `minecraft:*_nether_brick*` (×9) | briques du Nether (rouges, fendues, sculptées) et barrière | `shared/src/ishi.rs` (`KURO`, `KURO_FENDU`, `KURO_SCULPTE`, `BENI`), `KURO_FENCE` | identique (D12h) : bloc, demi-bloc, marches, muret des kuro-renga et des beni-renga ; fendues au four, sculptées de deux demi-blocs ; palissade (4 blocs + 2 briques → 6) qui ne se relie qu'à ses pareilles ; 2/6 | **kuro-renga** (briques noires des forteresses de Yomi), **beni-renga** (rouges) |
 | `minecraft:terracotta` | terre cuite : 1,25/4,2 | Terre cuite suyaki `SUYAKI` (D5f) | identique : argile cuite (0,35), 1,25/4,2, pioche ; badlands (E2) | — |
-| `minecraft:petrified_oak_slab` | ancienne dalle de chêne (technique) | — | absent (technique) | — |
+| `minecraft:petrified_oak_slab` | ancienne dalle de chêne (technique) | Kaseki-ita `kaseki::KASEKI_ITA` (`shared/src/kaseki.rs`, G18) | identique | l'air du demi-plancher de hinoki, de pierre : pioche, 2 / 6, ne brûle pas |
 
 ### 7. Couleurs
 
@@ -373,7 +373,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:stone_pressure_plate` | plaque de pierre : joueurs et créatures seulement | Dalle de sanctuaire `STONE_PLATE` | identique : 0,5, ne sent que les êtres vivants | — |
 | `minecraft:light_weighted_pressure_plate` `minecraft:heavy_weighted_pressure_plate` (×2) | plaques pondérées : signal selon le nombre d'entités | Plateaux de balance léger et lourd `LIGHT_PLATE`, `HEAVY_PLATE` | identique : un cran par entité, un cran par dix | — |
 | `minecraft:piston` `minecraft:sticky_piston` `minecraft:piston_head` (×3) | poussoir (12 blocs), gluant ; tête 1,5 | Poussoirs karakuri `PISTON` `STICKY_PISTON` `PISTON_HEAD` | identique (recette gluante : un mochi, la boule de slime, sur le poussoir — D10h ; quasi-connectivité, C12) | — |
-| `minecraft:moving_piston` | bloc technique du piston en mouvement (animation) | — | absent (technique) | — |
+| `minecraft:moving_piston` | bloc technique du piston en mouvement (animation) | la case où glisse un bloc poussé, et la tête qui sort, restent « en mouvement » deux ticks (`World::moving`, G18) | identique | `/executer si bloc … piston_en_mouvement` les voit ; pas de numéro de bloc |
 | `minecraft:observer` | 3/3 ; pioche requise ; impulsion au changement | Daruma guetteur `OBSERVER` | identique : 3/3, pioche requise (`props.rs`) | — |
 | `minecraft:redstone_lamp` | 0,3 ; lumière 15 alimentée ; 4 poudres + 1 pierre lumineuse | Lanterne andon `LAMP` | identique : 4 poudres de reiseki + 1 bloc de braise (G8) ; 0,3, lumière 15 alimentée | — |
 | `minecraft:tnt` | 0 ; amorce 80 ticks (4 s) ; devient une entité qui tombe ; puissance 4 ; en chaîne 10–30 ticks | Feux d'artifice `EXPLOSIVE` (`server/src/sim.rs`, `server/src/chute.rs`) | identique : explosion par rayons, puissance 4, réactions en chaîne (C4) ; amorcé, il devient une charge qui tombe et se laisse pousser, 80 ticks partout (G3) | — |
@@ -541,7 +541,7 @@ vermillon reste propre à Epicube.
 | `minecraft:slime_ball` | piston gluant, laisse, cream | Mochi `MOCHI` (riz cuit ×2 ; neuf font le bloc de mochi) | identique : poussoir collant, tsuna, crème de braise | boule de mochi |
 | `minecraft:writable_book` `minecraft:written_book` (×2) | livre et plume (écrit, 100 pages de 1024 lettres), signé (titre de 32 lettres, auteur, génération), copie à l'établi | Cahier et fude `WRITABLE_BOOK`, soshi `WRITTEN_BOOK` (shared/src/soshi.rs, server/src/soshi.rs, client/src/livre.rs) | identique (D8f) : livre + encre + plume, 100 pages de 14 lignes et 1 024 lettres, titre de 1 à 32 lettres, auteur, quatre générations, copie sur des cahiers ; pas d'écran du livre dans Roblox | cahier et fude, soshi |
 | `minecraft:paper` `minecraft:book` `minecraft:enchanted_book` (×3) | papier (canne), livre (trois papiers et un cuir), livre enchanté (porte un enchantement) | Papier washi `WASHI`, livre `BOOK`, makimono `MAKIMONO` (`items.rs`, C8) | identique : washi de satokibi, livre sans forme (D8e), makimono à l'enclume et chez le shoshi | papier washi, rouleau « makimono » |
-| `minecraft:knowledge_book` | livre de recettes (créatif) | — | absent (créatif) | — |
+| `minecraft:knowledge_book` | livre de recettes (créatif) | Densho `kaseki::DENSHO` (G18) | identique | composant `recettes=…` ; l'ouvrir apprend ses recettes au recueil et le consume (pas en créatif) ; vide, il ne fait rien |
 | `minecraft:sugar` `minecraft:clay_ball` `minecraft:brick` `minecraft:nether_brick` `minecraft:resin_brick` `minecraft:honeycomb` `minecraft:ink_sac` `minecraft:glow_ink_sac` (×8) | sucre, argile, briques, rayon (cire), encres | Kuromitsu `KUROMITSU` (C9), boule d'argile `NENDO_BALL` (D5f), tuile kawara `KAWARA_HEN` (D7b), kuro-renga `KURO_HEN` (D12h), brique d'urushi `URUSHI_RENGA` (D6f), rayon `MITSURO` (C14c), poche d'encre sumi `INK_SAC` et encre de hotaru-ika `GLOW_INK` (D6e) | identique : le kuromitsu est le sucre (alambic, tarte, kagami-mochi), la boule d'argile (quatre par bloc), les briques au four, le rayon cire l'akagane et les panneaux, les encres teignent, font luire et éteignent le texte (l'ika et la hotaru-ika les laissent, D9a) | sucre noir « kuromitsu », tuile crue, cire « rō », encre de seiche « sumi » |
 | `minecraft:ghast_tear` `minecraft:magma_cream` `minecraft:blaze_powder` `minecraft:fermented_spider_eye` `minecraft:spider_eye` `minecraft:phantom_membrane` `minecraft:rabbit_foot` `minecraft:glistering_melon_slice` (×8) | ingrédients de potions (œil d'araignée : 2 / 3,2, poison) | Larme d'ōkubi `YUREI_TEAR`, crème de braise `EMBER_CREAM`, cristal de braise (poudre de blaze), œil de tsuchigumo `SPIDER_EYE` et œil fermenté `FERMENTED_EYE`, voile de makura-gaeshi `YUREI_VEIL`, patte d'usagi `USAGI_FOOT`, kabocha dorée `GOLDEN_KABOCHA` (C9) | différent : les huit rôles à l'alambic comme Minecraft ; mais la poudre de blaze est le cristal de braise, et l'œil de tsuchigumo se mange (2 / 3,2, poison, G7) | larme d'ōkubi (`YUREI_TEAR`, que laisse l'ōkubi depuis D12b), crème de braise (`EMBER_CREAM`, que laisse le yōgan-nuppeppō depuis D12c), œil de tsuchigumo, voile de « kasa-obake », patte d'usagi `USAGI_FOOT` (que laisse l'usagi depuis D9d) |
 | `minecraft:rabbit_hide` | peau ; quatre font un cuir ; cadeau du chat | Peau d'usagi `USAGI_HIDE` (D9d) | identique | — |
@@ -701,4 +701,4 @@ Les manques et les écarts qui restent, regroupés en lots ; « survie » : ce q
 | G6. Laine de 26.3 et petits blocs | 32 marches et demi-blocs de laine, 16 coussins, arbuste rouge, trois lumières de grenouille, chemin de terre, bouton et plaque de sumi-ishi | survie (construction) | moyenne |
 | G7. Herboriste et archer | soupe suspecte (effets des fleurs), flèche lumineuse, daikon doré et œil de tsuchigumo qui se mangent, cuir et armure d'okami teignables, œufs bleus et bruns | survie | petite |
 | G8. Recalage des écarts chiffrés | Fortune du gravier, du bloc de braise et du reiseki ; axe du basalte ; roche ardente qui brûle les créatures ; toile qui ralentit ; voile de torii incassable ; daiza de 13/16 ; explosif amorcé en entité ; yari non fabricable ; recettes de la lanterne andon, du taiko, de la cible, de l'échelle, de l'onigiri et du shinbitsu ; mouton et charbon de bois à part ; himawari tourné vers l'est ; plantes de Yomi et propagule au hachi ; meule au mur et au plafond ; kido abaissé entre murets ; bulles qui portent objets et créatures ; sept katagami ; têtes sur le taiko | survie | moyenne |
-| G9. Technique et créatif | fait en partie (lot G17 du plan) : air de grotte et du vide, blocs et chariot de commande, bâton de débogage ; restent piston en mouvement, ancienne dalle de chêne, livre de recettes | technique | petite |
+| G9. Technique et créatif | fait (lots G17 et G18 du plan) : air de grotte et du vide, blocs et chariot de commande, bâton de débogage, piston en mouvement, ancienne dalle de chêne, livre de recettes | technique | petite |

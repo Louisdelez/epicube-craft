@@ -806,6 +806,15 @@ impl Server {
             }
             proto.name = key;
         }
+        // G18 : les recettes d'un densho, gardees avec les noms sous leur cle.
+        if !comps.recipes.is_empty() {
+            let text = format!("densho:{}", comps.recipes.join("|"));
+            let key = shared::nafuda::key(&text);
+            if self.names.insert(key, text).is_none() {
+                self.save_names();
+            }
+            proto.art = key;
+        }
         let per = items::max_stack(item) as u32;
         for w in &who {
             let mut left = n;

@@ -3695,6 +3695,10 @@ impl Server {
                 return;
             }
         }
+        // G18 : le densho apprend ses recettes.
+        if self.densho_use(id) {
+            return;
+        }
         if self.use_hand(id, target) {
             return;
         }

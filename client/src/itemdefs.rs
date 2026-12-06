@@ -85,7 +85,7 @@ pub fn pose(id: Id) -> Pose {
         _ if shared::chikuonki::disc(id).is_some() || id == shared::chikuonki::KAKERA => Pose::Flat,
         _ if shared::hakkutsu::motif(id).is_some() => Pose::Flat,
         shared::hakkutsu::HAKE => Pose::Roll(-24.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | RAW_MUTTON | COOKED_MUTTON | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | EZU | EZU_SHIRO | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | RAW_MUTTON | COOKED_MUTTON | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | EZU | EZU_SHIRO | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | shared::kaseki::DENSHO => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -1302,6 +1302,15 @@ pub fn design(id: Id) -> Kit {
                 k.b([-4.3, y, 1.52], [1.8, 0.5, 0.1], m(0xE2B84A));
             }
             k.b([2.2, 10.4, 1.54], [2.6, 5.2, 0.1], m(0xF2EEE4));
+        }
+        shared::kaseki::DENSHO => {
+            // G18 : le densho, relie de jade, son sceau d'or au milieu du plat.
+            k.b([0.0, 8.0, 0.0], [10.0, 13.2, 2.2], m(0xF2EEE4));
+            for z in [-1.25f32, 1.25] {
+                k.b([-0.2, 8.0, z], [10.8, 13.6, 0.5], m(0x2E8A6A));
+            }
+            k.b([-5.3, 8.0, 0.0], [0.6, 13.6, 2.6], m(0x1E5A46));
+            k.b([0.4, 8.0, 1.54], [3.0, 3.0, 0.1], m(0xE2B84A));
         }
         WRITABLE_BOOK | WRITTEN_BOOK => {
             // Le cahier : la reliure ecrue a couture noire, un fude pose en travers, son manche de bambou, sa

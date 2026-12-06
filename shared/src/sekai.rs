@@ -52,7 +52,7 @@ const PRESETS: [Flat; 9] = [
     Flat { name: "Puits sans fond", layers: &[(COBBLE, 2), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains },
     Flat { name: "Dunes", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 52), (SAND, 8)], pays: Pays::Desert },
     Flat { name: "Prêt pour les shikake", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 116)], pays: Pays::Desert },
-    Flat { name: "Vide céleste", layers: &[], pays: Pays::Plains },
+    Flat { name: "Vide céleste", layers: &[], pays: Pays::Void },
 ];
 
 /// Le prereglage tatami de ce type de monde, s'il en est un.

@@ -522,6 +522,8 @@ pub struct World {
     /// Le battement ou chaque poussoir a fini de sortir : rentre au battement suivant, le poussoir gluant crache son
     /// bloc (voir `signal::move_piston`).
     pub piston_out: HashMap<[i32; 3], u64>,
+    /// G18 : les cases ou glisse un bloc pousse, jusqu'a quel tick elles sont « en mouvement » (moving_piston).
+    pub moving: HashMap<[i32; 3], u64>,
     /// Les blocs qu'un poussoir vient de deplacer (case d'arrivee, sens, bloc, meta), que les clients voient glisser.
     pub slides: Vec<([i32; 3], [i32; 3], blocks::B, u8)>,
     /// La seconde moitie des poussees de poussoir (tick, joueurs, creatures, sens).
@@ -633,6 +635,7 @@ impl World {
             now: 0,
             falling: Vec::new(),
             piston_out: HashMap::new(),
+            moving: HashMap::new(),
             slides: Vec::new(),
             shoves: Vec::new(),
             orbs: Vec::new(),

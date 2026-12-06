@@ -1043,7 +1043,28 @@ fn g17_tiles(img: &mut Img) {
     }
     Canvas::item(&SHIRABE_BO, &item_pal(0x9A6A3A, 0xC08A52, 0x6A4424, 0x5CC8A0)).blit(img, t::g17(12), 255);
     Canvas::item(&GURUMA, &item_pal(0x8A5A30, 0xB07A44, 0x5A3A1E, 0xC8742C)).blit(img, t::g17(13), 255);
+    // G18 : le densho, un livre relie de jade, son sceau d'or.
+    Canvas::item(&DENSHO, &item_pal(0x2E8A6A, 0x4CB890, 0x1E5A46, 0xE2B84A)).blit(img, t::g17(14), 255);
 }
+
+const DENSHO: Map = [
+    "................",
+    "................",
+    "...kkkkkkkkkk...",
+    "..kdxxxxxxxxxk..",
+    "..kdxxxxxxxxxk..",
+    "..kdxxxccxxxxk..",
+    "..kdxxcXXcxxxk..",
+    "..kdxxcXXcxxxk..",
+    "..kdxxxccxxxxk..",
+    "..kdxxxxxxxxxk..",
+    "..kdxxxxxxxxxk..",
+    "..kdwwwwwwwwwk..",
+    "..kdkkkkkkkkkk..",
+    "...k............",
+    "................",
+    "................",
+];
 
 const SHIRABE_BO: Map = [
     "................",

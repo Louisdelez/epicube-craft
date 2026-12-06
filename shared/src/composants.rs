@@ -16,6 +16,8 @@ pub struct Components {
     /// L'usure deja subie.
     pub damage: Option<u16>,
     pub rights: Rights,
+    /// G18 : les recettes d'un densho (voir `kaseki`).
+    pub recipes: Vec<String>,
 }
 
 /// Les mots d'une liste de blocs, quelle que soit sa forme (`a|b`, `{blocks:"a"}`, `[{blocks:["a","b"]}]`).
@@ -67,7 +69,8 @@ pub fn parse(text: &str) -> Result<Components, String> {
             "usure" | "damage" => c.damage = Some(v.parse::<u16>().map_err(|_| format!("Usure invalide : {v}"))?),
             "casser" | "can_break" | "peut_casser" => c.rights.can_break.extend(block_list(v)?),
             "poser_sur" | "can_place_on" | "peut_poser_sur" => c.rights.can_place_on.extend(block_list(v)?),
-            other => return Err(format!("Composant inconnu : {other} (nom, enchantements, usure, casser, poser_sur)")),
+            "recettes" | "recipes" => c.recipes.extend(crate::kaseki::parse_list(v)?),
+            other => return Err(format!("Composant inconnu : {other} (nom, enchantements, usure, casser, poser_sur, recettes)")),
         }
     }
     Ok(c)
