@@ -1072,6 +1072,8 @@ pub mod steed {
 /// tansu (bits 3-5 : rien, il prend, il ne trouve rien, il depose, il ne peut rien deposer ; CopperGolemState).
 pub mod karakuri {
     pub const WAXED: i16 = 4;
+    /// G22 : le lycoris que le Nio a pose sur son antenne (CopperGolem.EQUIPMENT_SLOT_ANTENNA).
+    pub const FLOWER: i16 = 64;
     pub const IDLE: u8 = 0;
     pub const GETTING: u8 = 1;
     pub const GETTING_NONE: u8 = 2;

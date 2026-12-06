@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 135 (84 %).** **Différents : 25 (16 %).** **Absents : 0.** (Après G19, le 6 décembre.)
+- **Identiques : 145 (91 %).** **Différents : 15 (9 %).** **Absents : 0.** (Après G22, le 6 décembre.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 116 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -32,22 +32,22 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---:|---:|---:|---:|
-| 1. Animaux de ferme et d'élevage | 11 | 7 | 4 | 0 |
-| 2. Compagnons apprivoisables | 6 | 5 | 1 | 0 |
+| 1. Animaux de ferme et d'élevage | 11 | 9 | 2 | 0 |
+| 2. Compagnons apprivoisables | 6 | 6 | 0 | 0 |
 | 3. Montures | 11 | 10 | 1 | 0 |
 | 4. Faune sauvage et d'ambiance | 5 | 5 | 0 | 0 |
 | 5. Créatures aquatiques | 13 | 9 | 4 | 0 |
-| 6. Monstres de la Surface et des grottes | 19 | 16 | 3 | 0 |
-| 7. Illageois et raids | 6 | 5 | 1 | 0 |
-| 8. Yomi (le Nether) | 9 | 7 | 2 | 0 |
+| 6. Monstres de la Surface et des grottes | 19 | 17 | 2 | 0 |
+| 7. Illageois et raids | 6 | 6 | 0 | 0 |
+| 8. Yomi (le Nether) | 9 | 8 | 1 | 0 |
 | 9. Takamagahara (l'End) | 2 | 2 | 0 | 0 |
-| 10. Boss | 3 | 0 | 3 | 0 |
-| 11. PNJ et golems | 5 | 3 | 2 | 0 |
+| 10. Boss | 3 | 2 | 1 | 0 |
+| 11. PNJ et golems | 5 | 4 | 1 | 0 |
 | 12. Projectiles | 21 | 21 | 0 | 0 |
-| 13. Véhicules | 29 | 28 | 1 | 0 |
+| 13. Véhicules | 29 | 29 | 0 | 0 |
 | 14. Décorations-entités | 7 | 6 | 1 | 0 |
 | 15. Objets-entités et entités techniques | 13 | 11 | 2 | 0 |
-| **Total** | **160** | **135** | **25** | **0** |
+| **Total** | **160** | **145** | **15** | **0** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -59,15 +59,15 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 4. **Ittan-momen** (le happy ghast) : la monture volante à quatre places, son harnais et la larme séchée.
 5. ~~**Entités-objets**~~ : fait en G3 (objets qui fusionnent et brûlent, explosif amorcé en entité).
 6. ~~**Flèches**~~ : fait en G3 (flèches et yari plantés, hotaru-ya, yari à 50 b/s).
-7. **Inimitiés** : faites en G9 (Niō, inoshishi-bito, funayūrei et shachihoko, petits umigame, gaki fâché par une
-   créature) ; reste Kuraoni, qui ne s'en prend qu'aux joueurs.
+7. ~~**Inimitiés**~~ : faites en G9 (Niō, inoshishi-bito, funayūrei et shachihoko, petits umigame, gaki fâché par une
+   créature) et G22 (Kuraoni s'en prend à toute créature, le sanzoku « Johnny » aussi).
 8. ~~**Boss**~~ : fait en G9 (le Ryūjin au quart hors de la tête, la sazae-oni aux murs et aux plafonds).
 9. ~~**Gama** : la langue ne mange ni nuppeppō ni yōgan-nuppeppō, donc pas de lumière-grenouille.~~ Fait en G7.
 10. ~~**Entités techniques**~~ : faites en G17 (shirushi, sawari, kazari de bloc, d'objet et de texte, meirei-guruma) ;
     reste le wagonnet à stèle, et le texte des kazari qui reste tourné vers soi.
 11. **Mannequin** et **coussin** (zabuton) de la 26.3, **illusionniste** et **géant** (commandes).
-12. **Tirs renvoyés** : une flèche ne renvoie pas la boule de feu de l'ōkubi.
-13. **Chariot** : ni poussé par les créatures ni par les autres chariots, ni freiné dans l'eau.
+12. ~~**Tirs renvoyés**~~ : fait en G3 (une flèche renvoie la boule de feu de l'ōkubi).
+13. ~~**Chariot**~~ : fait en G22 (poussé par les créatures, les joueurs et les autres chariots ; freiné dans l'eau).
 14. **Trésors des créatures** : l'iruka ne mène pas aux épaves (pourtant là depuis E7e), l'o-shachihoko ne lâche pas
     son gabarit, l'armure d'ōmugai n'est dans aucun coffre.
 15. **Robes et tenues** : faites en G9 pour l'ōkami (neuf robes) et les villageois (sept tenues) ; reste l'usagi,
@@ -80,12 +80,12 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
 | `minecraft:cow` | 10 PV, s 0,2, blé, bœuf 1-3 + cuir 0-2, se trait ; 3 variantes de climat | Cerf sika `mk::COW` (`server/src/mobs.rs`, élevage C14b) | `identique` | G9 : tempéré, chaud ou froid selon le pays (`server/src/mobs/climat.rs`), le petit prend la robe d'un parent ; teinte du climat au client. Marche à 1,76 b/s (G1b) ; butin, traite, élevage identiques |
-| `minecraft:mooshroom` | vache des champignons : bol → soupe, ciseaux → vache + 5 champignons, foudre, soupe suspecte | Koke-shika `mk::KOKE_SHIKA` (`server/src/mobs/koke.rs`) | `différent` | pas de soupe suspecte (brune + fleur). Île des shiitake 8 (4-8) identique |
+| `minecraft:mooshroom` | vache des champignons : bol → soupe, ciseaux → vache + 5 champignons, foudre, soupe suspecte | Koke-shika `mk::KOKE_SHIKA` (`server/src/mobs/koke.rs`) | `identique` | rien : la soupe suspecte se trait d'un koke-shika brun nourri d'une fleur (`koke.rs`, effet par fleur) ; île des shiitake 8 (4-8) identique |
 | `minecraft:pig` | 10 PV, s 0,25, carotte/patate/betterave, porc 1-3, selle et carotte au bâton, foudre → piglin zombifié | Sanglier `mk::PIG` (sellé D3d, `mk::stick_steed`) | `identique` | G9 : trois climats comme le cerf (la robe passe par l'état de monture). 2,75 b/s (G1b) ; selle, daikon au bâton, foudre → gaki identiques |
 | `minecraft:sheep` | 8 PV, s 0,23, tonte 1-3, repousse en broutant, 16 couleurs | Tanuki `mk::SHEEP` (`shared/src/dyes.rs`, D5a) | `identique` | 2,33 b/s (G1b). Tonte, couleurs, naissance par climat, teinture, repousse identiques |
 | `minecraft:chicken` | 4 PV, s 0,25, graines, œuf toutes les 300-600 s, chute lente, jockey ; 3 variantes de climat | Grue `mk::CHICKEN` | `identique` | G9 : trois climats ; œuf blanc, bleu (froid) ou brun (chaud), `items::AO_TAMAGO` et `CHA_TAMAGO` ; l'œuf lancé (ou distribué) fait éclore une grue de son climat ; les trois œufs valent dans les recettes (`craft::ANY_EGG`). Ponte 300-600 s, chute lente, jockey identiques |
 | `minecraft:rabbit` | 3 PV, bonds, fuite, grignote les carottes, 6 robes par biome, variante tueuse | Usagi `mk::USAGI` (`server/src/mobs/usagi.rs`, D9d) | `différent` | ni robe « Toast » (étiquette), ni usagi tueur. Bonds, fuites, butin, robes, naissances par pays (E2f), pied léger (E2e) identiques |
-| `minecraft:goat` | 10 PV, charge, corne, grand saut, criarde, traite ; évite la neige poudreuse | Yagi `mk::YAGI` (`server/src/mobs/yagi.rs`, D9e) | `différent` | ne contourne pas la neige poudreuse (malus de chemin −1). Le reste identique |
+| `minecraft:goat` | 10 PV, charge, corne, grand saut, criarde, traite ; évite la neige poudreuse | Yagi `mk::YAGI` (`server/src/mobs/yagi.rs`, D9e) | `identique` | G22 : la neige poudreuse lui est interdite dans ses chemins (`shared::path`, `powder_malus` : −1 pour tous, 8 pour Kuraoni et le kodama). Le reste identique |
 | `minecraft:turtle` | 30 PV, plage natale, œufs, écaille ; foudre → bol ; chassée petite par zombies, squelettes, loups, renards, chats | Umigame `mk::UMIGAME` (`server/src/mobs/umigame.rs`, D9f) | `identique` | G9 : la foudre la tue et laisse un bol ; les petits sur la plage sont chassés par les oni, les samouraïs squelettes, le gashadokuro, l'ōkami sauvage, le kitsune et le yamaneko. Plage, retour, ponte, éclosion, écaille identiques |
 | `minecraft:bee` | 10 PV, vole, pollinise, ruche, miel/cire, piqûre empoisonnée puis meurt | Mitsubachi `mk::BEE` (`server/src/mobs/abeilles.rs`, C14c) | `différent` | la ruche prise au Toucher de soie ne garde pas ses abeilles dans l'objet. Ruche, nectar, pousse, colère, piqûre identiques |
 | `minecraft:sniffer` | 14 PV, flaire et déterre des graines anciennes ; œuf trouvé dans les ruines chaudes | Baku `mk::BAKU` (`server/src/mobs/baku.rs`, D9l) | `identique` | œuf de baku dans la table des ruines chaudes (`shared/src/hakkutsu.rs`, `WARM_TABLE`) |
@@ -100,7 +100,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:ocelot` | 10 PV, s 0,3, jungle, confiance au poisson | Yamaneko `mk::YAMANEKO` (`server/src/mobs/yamaneko.rs`, D9q) | `identique` | 2,54 b/s au flâner, bond à 1,33 en chasse (G1b). Jungles par pays (E2f) |
 | `minecraft:parrot` | 6 PV, vole, épaule, imite les monstres, danse ; le cookie le tue | Mejiro `mk::MEJIRO` (`server/src/mobs/mejiro.rs`, D9p, D16h) | `identique` | jungles 40 par pays ; Roblox sans robe |
 | `minecraft:fox` | 10 PV, s 0,3, dort le jour, objet en gueule, chasse, confiance par l'élevage | Kitsune `mk::KITSUNE` (`server/src/mobs/kitsune.rs`, D9o) | `identique` | 3,96 b/s au flâner, 19,2 en panique (G1b). Sommeil, gueule, chasse, confiance, taïgas (E2f) identiques |
-| `minecraft:allay` | 20 PV, rapporte les objets pareils, aime un bloc musical, danse, se dédouble ; avant-postes et manoirs | Kesaran-pasaran `mk::KESARAN` (`server/src/mobs/kesaran.rs`, D9u, D16h) | `différent` | la laine entre lui et le taiko n'étouffe pas l'appel. Cages de la yagura (E6d) et geôle du yashiki (E6f) identiques |
+| `minecraft:allay` | 20 PV, rapporte les objets pareils, aime un bloc musical, danse, se dédouble ; avant-postes et manoirs | Kesaran-pasaran `mk::KESARAN` (`server/src/mobs/kesaran.rs`, D9u, D16h) | `identique` | G22 : la laine entre lui et le taiko étouffe l'appel (`kesaran_hear`, `sasayaki::occluded`). Cages de la yagura (E6d) et geôle du yashiki (E6f) identiques |
 
 ## 3. Montures
 
@@ -159,7 +159,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:parched` | 16 PV, désert, flèches de faiblesse ; monte le dromadaire mort-vivant | Kare-bushi `mk::KARE_BUSHI` (D10f, D10r) | `identique` | en croupe du miira-rakuda |
 | `minecraft:spider` | 16 PV, 2, grimpe, neutre à la lumière, bond, jockey ; effets de naissance en difficile | Tsuchigumo `mk::SPIDER` (`server/src/mobs/kumo.rs`, D10g) | `identique` | G9 : en difficile, une sur dix (× le multiplicateur de la contrée) naît sous un effet sans fin : vitesse, force, régénération ou invisibilité (`kumo::birth_effect`, l'invisible ne se dessine pas) ; vise le Niō dans le noir |
 | `minecraft:cave_spider` | 12 PV, poison, passe un bloc ; générateurs des mines | Jorōgumo `mk::JOROGUMO` (D10g, E7h) | `identique` | repaires des galeries de mine (E7h) |
-| `minecraft:creeper` | 20 PV, mèche 30, 3/7 blocs, rayon 3 (6 chargée), têtes, disque, brume de ses effets | Chōchin-obake (lanterne hantée) `mk::BOMBYX` (`server/src/mobs/chochin.rs`, D10m, D16c, D16g) | `différent` | n'en laisse pas la brume de ses effets en sautant |
+| `minecraft:creeper` | 20 PV, mèche 30, 3/7 blocs, rayon 3 (6 chargée), têtes, disque, brume de ses effets | Chōchin-obake (lanterne hantée) `mk::BOMBYX` (`server/src/mobs/chochin.rs`, D10m, D16c, D16g) | `identique` | G22 : en sautant avec des effets, elle laisse une brume de 2,5 blocs, 15 s, au quart de leur durée (`effect_cloud`, `remedes.rs`) |
 | `minecraft:slime` | tailles 1/2/4, division, chunks à slime et marais | Nuppeppō `mk::NUPPEPPO` (`server/src/mobs/nuppe.rs`, D10h) | `identique` | — |
 | `minecraft:witch` | 26 PV, fioles lancées, se soigne ; hutte des marais ; soigne les siens en raid | Yamauba `mk::YAMAUBA` (`server/src/mobs/yamauba.rs`, D10i, E6c) | `identique` | G9 : pendant un raid, elle lance régénération (soin sous 4 PV) à l'assaillant blessé le plus proche, toutes les 200 ticks (`yamauba::yama_heal`). Cabane du marais faite (E6c) |
 | `minecraft:enderman` | 40 PV, 7, regard, téléportation, eau, blocs portés, perle | Yūrei `mk::SHADE` (`server/src/mobs/yurei.rs`, D10n) | `identique` | G9 : la fiole d'eau jetée le blesse d'un point et il s'éclipse (de même le wanyūdō, le yōgan-gani, le yuki-daruma). Chasse de la tama-mushi faite (D13a) |
@@ -175,7 +175,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
 | `minecraft:pillager` | 24 PV, arbalète, avant-postes, patrouilles, présage | Nobushi `mk::NOBUSHI` (`server/src/mobs/nobushi.rs`, D11h, E6d) | `identique` | yagura des rōnin (E6d) |
-| `minecraft:vindicator` | 24 PV, hache, manoirs, raids ; « Johnny » | Sanzoku `mk::SANZOKU` (`server/src/mobs/sanzoku.rs`, D11i, E6f) | `différent` | pas de sanzoku « Johnny » (nommé, il frappe toute créature). Yashiki fait (E6f) |
+| `minecraft:vindicator` | 24 PV, hache, manoirs, raids ; « Johnny » | Sanzoku `mk::SANZOKU` (`server/src/mobs/sanzoku.rs`, D11i, E6f) | `identique` | G22 : nommé « Johnny », il frappe en dernier recours toute créature en vue (`sanzoku::johnny`, `raider_pick`). Yashiki fait (E6f) |
 | `minecraft:evoker` | 24 PV, mâchoires, vex, totem | Onmyōji `mk::ONMYOJI` (`server/src/mobs/onmyoji.rs`, D11i, E6f) | `identique` | pas de geste de sort (dessin) |
 | `minecraft:illusioner` | 32 PV, cécité et doubles ; commandes seulement | Kitsune-tsuki `mk::KITSUNE_TSUKI` (`server/src/mobs/kitsunetsuki.rs`, G19) : 32 PV, 18 blocs, vise joueurs, villageois, gyoshonin, Nio ; miroir (1 s, 17 s de repos) : invisible 60 s et quatre doubles ; cécité (1 s, 9 s, difficulté locale > 2, jamais deux fois la même cible) 20 s ; arc à 15 blocs, une flèche par seconde, tourne autour de sa cible ; assaillant | `identique` | — |
 | `minecraft:ravager` | 100 PV, 12, charge, rugissement, raids | Ushi-oni `mk::USHI_ONI` (`server/src/mobs/ushioni.rs`, D11j) | `identique` | le cavalier le mène |
@@ -186,7 +186,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
 | `minecraft:blaze` | 20 PV, 6, salve de 3 boules, craint l'eau ; forteresses et générateurs | Wanyūdō `mk::BRAISIER` (`server/src/mobs/wanyudo.rs`, D12d, D12h) | `identique` | cristal de braise pour le bâton ; stèle de la forteresse (`shared/src/toride.rs`) |
-| `minecraft:ghast` | 10 PV, boule explosive renvoyable | Ōkubi `mk::OKUBI` (`server/src/mobs/okubi.rs`, D12b) | `différent` | la boule ne se renvoie qu'au coup, pas par un projectile |
+| `minecraft:ghast` | 10 PV, boule explosive renvoyable | Ōkubi `mk::OKUBI` (`server/src/mobs/okubi.rs`, D12b) | `identique` | G3 : une flèche qui croise la boule la renvoie dans sa direction et la fait sienne (`okubi.rs`, test `an_arrow_returns_the_fireball_and_breaks_the_bullet`) |
 | `minecraft:magma_cube` | se divise, armure 3 × taille, crème | Yōgan-nuppeppō `mk::YOGAN_NUPPE` (D12c) | `identique` | — |
 | `minecraft:piglin` | 16 PV, troc, colère collective, danse, petits montés sur hoglin | Inoshishi-bito `mk::INOSHISHI_BITO` (`server/src/mobs/inoshishibito.rs`, D12f) | `différent` | ne s'intéresse qu'au lingot ; table de troc avec substitutions ; ni danse, ni petits en jockey |
 | `minecraft:piglin_brute` | 50 PV, hache d'or, gardes des bastions | Inoshishi-musha `mk::INOSHISHI_MUSHA` (D12f, D12i) | `identique` | non sauvegardé (voir notes) |
@@ -207,8 +207,8 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
 | `minecraft:ender_dragon` | 200 PV, phases, souffle, cristaux ; corps : dégâts ÷ 4 hors de la tête | Ryūjin `mk::WYRM` (`server/src/mobs/ryujin.rs`, D13b, D13c) | `différent` | pas de rayon visible des cristaux (dessin). G9 : un quart des coups plus un hors de la tête (`ryujin::share`), la tête se vise à part au client |
-| `minecraft:wither` | 300 PV, 3 têtes, crânes, bouclier, casse les blocs ; rose du wither | Orochi `mk::OROCHI` (`server/src/mobs/orochi.rs`, D13g, G3) | `différent` | le kuro-higanbana ne pousse que pour un tué de plein fouet |
-| `minecraft:warden` | 500 PV, 30, vibrations, colère contre toute créature, cri sonique | Kuraoni `mk::KURAONI` (`server/src/mobs/kuraoni.rs`, D13j, E7c) | `différent` | ne s'en prend qu'aux joueurs. Cité de Kurayami faite (E7c) |
+| `minecraft:wither` | 300 PV, 3 têtes, crânes, bouclier, casse les blocs ; rose du wither | Orochi `mk::OROCHI` (`server/src/mobs/orochi.rs`, D13g, G3) | `identique` | G22 : le kuro-higanbana pousse aussi pour qui meurt du souffle d'un crâne (`explode_with`, `kuro_higanbana`) |
+| `minecraft:warden` | 500 PV, 30, vibrations, colère contre toute créature, cri sonique | Kuraoni `mk::KURAONI` (`server/src/mobs/kuraoni.rs`, D13j, E7c) | `identique` | G22 : sa colère vise aussi toute créature (bruit, flair, coup de 30, cri ; `kuraoni::MOB`, `prey_kind`). Cité de Kurayami faite (E7c) |
 
 ## 11. PNJ et golems
 
@@ -218,7 +218,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:wandering_trader` | 20 PV, 2 lamas, offres, fuit les zombies et les illageois | Gyōshōnin `mk::GYOSHONIN` (`server/src/mobs/gyoshonin.rs`, `shared/src/trade.rs`, D11g) | `différent` | articles sans équivalent encore (boule de slime, pierre lumineuse, coquille de nautile, petite feuille-goutte, épi d'iō). G9 : fuit aussi le tatari-gami (10) ; glace tassée et bleue, humus fuyodo, cinq coraux, umihotaru, et il rachète la fiole d'eau |
 | `minecraft:iron_golem` | 100 PV, 15, défend le village ; visé par squelettes et araignées | Niō `mk::NIO` (`server/src/mobs/nio.rs`, D11e) | `identique` | G9 : les samouraïs squelettes, les tsuchigumo (dans le noir), le gashadokuro et les oni le visent (`tsukimono::quarry`) ; les bras levés ne sont qu'un dessin |
 | `minecraft:snow_golem` | 4 PV, boules de neige, traînée, fond au chaud ; tondu au distributeur | Yuki-daruma `mk::YUKI_DARUMA` (`server/src/mobs/yukidaruma.rs`, D11f) | `identique` | G9 : le lanceur karakuri le tond (et le doro-bushi) ; tout monstre chasseur riposte à ses boules |
-| `minecraft:copper_golem` | 12 PV, trie les coffres de cuivre, s'oxyde, statue | Karakuri `mk::KARAKURI` (`server/src/mobs/karakuri.rs`, D4g) | `différent` | n'ouvre pas les portes ; pas de fleur sur l'antenne |
+| `minecraft:copper_golem` | 12 PV, trie les coffres de cuivre, s'oxyde, statue | Karakuri `mk::KARAKURI` (`server/src/mobs/karakuri.rs`, D4g) | `identique` | G22 : il pousse les portes de bois et d'akagane et les referme derrière lui (`mobs/tobira.rs`, comme le villageois et le peuple sanglier) ; le Niō lui pose son lycoris sur l'antenne, les cisailles le reprennent, il le garde au redémarrage |
 
 ## 12. Projectiles
 
@@ -277,7 +277,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | `minecraft:poplar_chest_boat` | idem | Fune à malle de kaede | `identique` | — |
 | `minecraft:bamboo_raft` | radeau de bambou | Ikada (barque de bambou, `woods::TAKE`, modèle 29) | `identique` | — |
 | `minecraft:bamboo_chest_raft` | radeau à coffre | Ikada à malle | `identique` | — |
-| `minecraft:minecart` | rails, 8 b/s, rails alimentés, poussé par les entités, freiné dans l'eau | Daihachi `mk::CART` (`server/src/rails.rs`) | `différent` | ni poussé par les créatures ni par les autres chariots ; pas de frein dans l'eau. Vitesse, freins, chute, ramassage identiques |
+| `minecraft:minecart` | rails, 8 b/s, rails alimentés, poussé par les entités, freiné dans l'eau | Daihachi `mk::CART` (`server/src/rails.rs`) | `identique` | G22 : poussé par les créatures, les joueurs et les autres chariots (`cart_push`) ; dans l'eau, pointe de moitié, frein de 5 %, pente au cinquième (`Roll::wet`). Vitesse, freins, chute, ramassage identiques |
 | `minecraft:chest_minecart` | coffre roulant 27 | Daihachi à malle `mk::CHEST_CART` (D3b) | `identique` | aussi dans les galeries de mine (E7h) |
 | `minecraft:furnace_minecart` | locomotive à charbon | Kikansha `mk::FURNACE_CART` (D3b) | `identique` | — |
 | `minecraft:hopper_minecart` | aspire les objets | Daihachi-entonnoir `mk::HOPPER_CART` (D3b) | `identique` | — |

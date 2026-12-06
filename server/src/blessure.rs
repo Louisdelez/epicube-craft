@@ -218,8 +218,9 @@ impl Server {
             return Struck::Hurt;
         }
         if kind.knocks() && knock != Vec3::ZERO {
-            // L'armure (sa robustesse au recul) amortit la poussee.
-            let steady = items::defense(&c.armor).2;
+            // L'armure (sa robustesse au recul) et l'attribut de resistance au recul amortissent la poussee ; pas
+            // celle d'une explosion, que retient la resistance au souffle (G22).
+            let steady = if kind == Dmg::Explosion { 0.0 } else { (items::defense(&c.armor).2 + c.attrs.value(shared::zokusei::KNOCKBACK_RESISTANCE, 0.0)).min(1.0) };
             let push = knock * (1.0 - steady).max(0.0);
             // Le recul s'ajoute a l'elan (LivingEntity.knockback) : la moitie de l'elan au sol reste, plus la poussee ;
             // en l'air, l'elan vertical ne change pas. Le souffle d'une explosion, lui, s'ajoute tout entier.
@@ -276,7 +277,9 @@ impl Server {
             }
             kind => {
                 if kind == fx::ABSORPTION {
-                    c.absorb = c.absorb.max(4.0 * (amp + 1.0));
+                    // G22 : le plafond est l'absorption max (attribut, 0 sans ecart) plus ce que l'effet y ajoute.
+                    let cap = 4.0 * (amp + 1.0) + c.attrs.value(shared::zokusei::MAX_ABSORPTION, 0.0);
+                    c.absorb = c.absorb.max(4.0 * (amp + 1.0)).min(cap);
                     c.stats_dirty = true;
                 }
                 if c.effects.add(e) {
@@ -321,7 +324,8 @@ impl Server {
             None => c.effects.clear(),
         };
         if had_absorb && !c.effects.has(fx::ABSORPTION) {
-            c.absorb = 0.0;
+            // L'effet parti, il ne reste que ce que l'absorption max (attribut) garde.
+            c.absorb = c.absorb.min(c.attrs.value(shared::zokusei::MAX_ABSORPTION, 0.0));
             c.stats_dirty = true;
         }
         c.effects_dirty |= changed;
@@ -340,7 +344,8 @@ impl Client {
         if shared::rules::invulnerable(self.mode) {
             return;
         }
-        let keep = (1.0 - 0.15 * self.worn(shared::ench::FIRE_PROTECTION) as f64).max(0.0);
+        // G22 : la duree du feu de l'attribut (BURNING_TIME), que la Protection contre le feu reduit.
+        let keep = (self.attrs.value(shared::zokusei::BURNING_TIME, 1.0) - 0.15 * self.worn(shared::ench::FIRE_PROTECTION) as f64).max(0.0);
         let t = (ticks as f64 * keep).floor() as i32;
         if self.fire < t {
             self.stats_dirty |= self.fire == 0;

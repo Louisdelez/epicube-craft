@@ -40,6 +40,14 @@ const SONIC_RANGE: (f64, f64) = (15.0, 20.0);
 const SONIC_DAMAGE: f64 = 10.0;
 /// Jusqu'ou il entend.
 const HEAR: f64 = 16.0;
+/// G22 : sa colere vise aussi les creatures (Warden.canTargetEntity) ; leur numero porte ce bit, pour ne pas les
+/// confondre avec les joueurs.
+pub(crate) const MOB: u32 = 1 << 31;
+
+/// Les creatures qu'il peut prendre pour proie : toutes, sauf lui-meme, le yoroi-kake et le cristal.
+pub(crate) fn prey_kind(kind: u8) -> bool {
+    !matches!(kind, mk::KURAONI | mk::YOROI_KAKE | mk::REISEKI)
+}
 
 /// L'etat de Kuraoni.
 #[derive(Clone, Default)]
@@ -172,10 +180,12 @@ impl Server {
 
     /// Un tick de Kuraoni, avant sa marche : sous terre, ses oreilles, son flair, sa colere, son rugissement, son cri,
     /// l'obscurite. Il choisit sa proie lui-meme (`m.target`).
-    pub(super) fn kuraoni_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+    pub(super) fn kuraoni_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], scene: &super::compagnons::Scene, acts: &mut Vec<Act>) {
         let tick = self.tick;
         let at = cell(m.pos);
         m.unseen = 0;
+        m.hunt = None;
+        let me = m.id;
         if self.rules.difficulty == shared::rules::PEACEFUL {
             m.dead = true;
             return;
@@ -204,8 +214,14 @@ impl Server {
         k.sonic_rest = (k.sonic_rest - 1).max(0);
         k.shot_recent = (k.shot_recent - 1).max(0);
         k.calm += 1;
-        // Qui peut-il viser : un joueur la, en survie.
-        let valid = |id: u32| players.iter().find(|p| p.0 == id && !p.3).map(|p| p.1);
+        // Qui peut-il viser : un joueur la, en survie, ou une creature vivante (le bit `MOB`).
+        let valid = |id: u32| {
+            if id & MOB != 0 {
+                scene.bodies.iter().find(|b| b.id == id & !MOB && b.id != me && prey_kind(b.kind)).map(|b| b.pos)
+            } else {
+                players.iter().find(|p| p.0 == id && !p.3).map(|p| p.1)
+            }
+        };
         // Blesse : 100 de colere contre qui l'a frappe.
         if std::mem::take(&mut k.struck) {
             if let Some((p, _)) = m.slayer.filter(|(p, _)| valid(*p).is_some()) {
@@ -231,6 +247,7 @@ impl Server {
                     k.shot_recent = 100;
                 }
                 Some(Who::Player(id)) if valid(id).is_some() => k.rage(id, NOISE),
+                Some(Who::Mob(id)) if valid(id | MOB).is_some() => k.rage(id | MOB, NOISE),
                 _ => {}
             }
             if k.top().is_none_or(|t| t.1 < ANGRY) {
@@ -260,10 +277,14 @@ impl Server {
         if k.sniff > 0 {
             k.sniff -= 1;
             if k.sniff == 0 {
+                let pos = m.pos;
                 let near = players
                     .iter()
-                    .filter(|p| !p.3 && Vec3::new(p.1.x - m.pos.x, 0.0, p.1.z - m.pos.z).length() <= 6.0 && (p.1.y - m.pos.y).abs() <= 20.0)
-                    .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+                    .filter(|p| !p.3)
+                    .map(|p| (p.0, p.1))
+                    .chain(scene.bodies.iter().filter(|b| b.id != me && prey_kind(b.kind)).map(|b| (b.id | MOB, b.pos)))
+                    .filter(|p| Vec3::new(p.1.x - pos.x, 0.0, p.1.z - pos.z).length() <= 6.0 && (p.1.y - pos.y).abs() <= 20.0)
+                    .min_by(|a, b| a.1.distance(pos).total_cmp(&b.1.distance(pos)))
                     .map(|p| p.0);
                 if let Some(id) = near {
                     k.rage(id, NOISE);
@@ -293,8 +314,10 @@ impl Server {
             Some(_) => {}
             None => k.prey = None,
         }
-        m.target = k.prey;
-        if m.target.is_some() {
+        // Un joueur se vise (`m.target`), une creature se chasse (`m.hunt`).
+        m.target = k.prey.filter(|p| p & MOB == 0);
+        m.hunt = k.prey.filter(|p| p & MOB != 0).map(|p| p & !MOB);
+        if k.prey.is_some() {
             k.calm = 0;
             k.disturbance = None;
         }
@@ -302,8 +325,8 @@ impl Server {
         if k.sonic > 0 {
             k.sonic += 1;
             if k.sonic == SONIC_HIT + 1 {
-                if let Some(p) = m.target.and_then(valid).filter(|p| in_sonic_range(m.pos, *p)) {
-                    acts.push(Act::KuraoniSonic(m.target.unwrap(), m.pos + Vec3::Y * 1.6, p + Vec3::Y * 0.9, m.id));
+                if let Some((who, p)) = k.prey.and_then(|t| valid(t).map(|p| (t, p))).filter(|(_, p)| in_sonic_range(m.pos, *p)) {
+                    acts.push(Act::KuraoniSonic(who, m.pos + Vec3::Y * 1.6, p + Vec3::Y * 0.9, m.id));
                 }
             }
             if k.sonic > SONIC {
@@ -312,7 +335,7 @@ impl Server {
             }
             return;
         }
-        if let Some(p) = m.target.and_then(valid) {
+        if let Some(p) = k.prey.and_then(valid) {
             if k.sonic_rest == 0 && in_sonic_range(m.pos, p) {
                 k.sonic = 1;
                 m.yaw = (p.x - m.pos.x).atan2(p.z - m.pos.z);
@@ -321,7 +344,7 @@ impl Server {
             }
         }
         // Sans proie : il flaire de temps en temps ; une minute de calme, et il rentre sous terre.
-        if m.target.is_none() {
+        if k.prey.is_none() {
             k.sniff_rest -= 1;
             if k.sniff_rest <= 0 {
                 k.sniff_rest = 100 + self.rng.range(0, 101);
@@ -357,9 +380,19 @@ impl Server {
     pub(super) fn kuraoni_sonic(&mut self, id: u32, from: Vec3, to: Vec3, by: u32) {
         let dir = (to - from).normalize_or_zero();
         self.sound(cell(from), shared::proto::sound::KURAONI, 5);
+        let knock = Vec3::new(dir.x * 2.5, dir.y * 0.5, dir.z * 2.5) * 20.0;
+        // G22 : une creature prend les 10 points, sans armure, et le recul selon sa resistance.
+        if id & MOB != 0 {
+            if let Some(v) = self.mobs.iter_mut().find(|v| v.id == id & !MOB && v.hp > 0.0) {
+                let d = taken(v, SONIC_DAMAGE);
+                v.hp -= d;
+                v.vel += knock * v.knock_k();
+                self.broadcast(ServerMsg::MobHurt { id: id & !MOB }, None);
+            }
+            return;
+        }
         self.blame = Some(crate::sommeil::mob_label(mk::KURAONI));
         let dmg = shared::rules::scale_damage(SONIC_DAMAGE, self.rules.difficulty);
-        let knock = Vec3::new(dir.x * 2.5, dir.y * 0.5, dir.z * 2.5) * 20.0;
         if dmg > 0.0 {
             self.hurt(id, dmg, crate::blessure::Dmg::Sonic, knock, false, shared::proto::blow::PLAIN);
         }
@@ -497,6 +530,47 @@ mod tests {
         assert!(hit, "il frappe");
         assert!((40.0 - srv.clients[&1].hp - 30.0).abs() < 0.01, "{}", srv.clients[&1].hp);
         assert_eq!(kuraoni(&srv).kuraoni.sonic_rest, SONIC_REST, "le coup repousse son cri");
+    }
+
+    /// G22 : le bruit d'une creature le fache aussi (Warden.canTargetEntity) : il rugit, la chasse et la frappe de 30 ;
+    /// son cri l'atteint aussi.
+    #[test]
+    fn kuraoni_hunts_any_creature() {
+        let mut srv = Server::new(31, None);
+        srv.spawning = false;
+        srv.rules.difficulty = shared::rules::NORMAL;
+        let y = ground(&mut srv);
+        assert!(srv.kuraoni_summon([0, y as i32, 0]));
+        let id = kuraoni(&srv).id;
+        run(&mut srv, EMERGE as u64 + 1);
+        let m = srv.mobs.iter_mut().find(|m| m.id == id).unwrap();
+        m.pos = Vec3::new(0.5, y, 0.5);
+        m.kuraoni.sniff_rest = 10_000;
+        m.kuraoni.sonic_rest = 10_000;
+        let cow = srv.next_drop;
+        srv.spawn_mob(mk::COW, Vec3::new(0.5, y, 8.5), 0.0, 10.0);
+        let mut noises = 0;
+        while anger_at(kuraoni(&srv), cow | MOB) < ANGRY {
+            let at = srv.mobs.iter().find(|m| m.id == cow).unwrap().pos;
+            srv.vibrate(at + Vec3::Y * 0.5, shared::sasayaki::PLACE, Some(Who::Mob(cow)));
+            run(&mut srv, 60);
+            noises += 1;
+            assert!(noises < 6, "trois bruits suffisent");
+        }
+        let mut hit = false;
+        for _ in 0..ROAR + 400 {
+            run(&mut srv, 1);
+            if srv.mobs.iter().find(|m| m.id == cow).is_none_or(|m| m.hp < 10.0) {
+                hit = true;
+                break;
+            }
+        }
+        assert!(hit, "il frappe la vache");
+        // Son cri atteint une creature, a travers tout.
+        let pig = srv.next_drop;
+        srv.spawn_mob(mk::PIG, Vec3::new(5.5, y, 0.5), 0.0, 10.0);
+        srv.kuraoni_sonic(pig | MOB, Vec3::new(0.5, y + 1.6, 0.5), Vec3::new(5.5, y + 0.9, 0.5), id);
+        assert_eq!(srv.mobs.iter().find(|m| m.id == pig).unwrap().hp, 0.0);
     }
 
     /// D13j : son cri traverse les murs (10, sans armure) ; l'obscurite ; calme une minute, il rentre sous terre ; il

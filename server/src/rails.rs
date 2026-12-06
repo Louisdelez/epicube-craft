@@ -24,12 +24,15 @@ pub(crate) struct Roll {
     pub drag: f64,
     pub top: f64,
     pub engine: bool,
+    /// G22 : dans l'eau, la pente tire cinq fois moins, il freine de 5 % de plus par tick et tombe a 0,005 bloc par
+    /// tick (AbstractMinecart.applyNaturalSlowdown, getDefaultGravity, OldMinecartBehavior).
+    pub wet: bool,
 }
 
 #[cfg(test)]
 impl Roll {
     /// Un chariot avec un passager : 0,3 % de frein par tick.
-    pub(crate) const RIDDEN: Roll = Roll { drag: 0.997, top: TOP_SPEED, engine: false };
+    pub(crate) const RIDDEN: Roll = Roll { drag: 0.997, top: TOP_SPEED, engine: false, wet: false };
 }
 
 /// Un chariot hors des rails : pose au sol (il y frotte de moitie par tick), et la hauteur de sa chute en cours.
@@ -85,7 +88,7 @@ fn off_rail(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, roll: 
     let mut moved = Moved { off: true, ..Default::default() };
     let top = roll.top * DT;
     let mut v = *vel * DT;
-    v.y -= 0.04;
+    v.y -= if roll.wet { 0.005 } else { 0.04 };
     v.x = v.x.clamp(-top, top);
     v.z = v.z.clamp(-top, top);
     if loose.grounded {
@@ -129,6 +132,13 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     // Seule compte la vitesse a plat (celle d'une chute se perd sur le rail).
     let mut speed = Vec3::new(vel.x, 0.0, vel.z).length();
     let mut dir = (speed > 0.01).then(|| cardinal(Vec3::new(vel.x, 0.0, vel.z)));
+    // G22 : une poussee de travers (une creature, un autre chariot) se range le long du rail, dans le sens ou elle
+    // penche (OldMinecartBehavior.moveAlongTrack).
+    if let Some(d) = dir.filter(|d| !arms.contains(d) && !arms.contains(&-*d)) {
+        let axis = arms[1] - arms[0];
+        let _ = d;
+        dir = Some(if Vec3::new(vel.x, 0.0, vel.z).dot(axis) < 0.0 { arms[0] } else { arms[1] });
+    }
     // Bras du rail vers lequel le passager regarde.
     let want = look.and_then(|l| arms.into_iter().map(|a| (a.dot(l), a)).filter(|(k, _)| *k > 0.3).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1));
     // Le rail de reiseki (PoweredRailBlock, OldMinecartBehavior) : alimente, il ajoute 0,06 bloc par tick a chaque
@@ -174,7 +184,7 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     if let Some(r) = rise {
         let d = *dir.get_or_insert(-r);
         let along = d.dot(r);
-        speed -= along * SLOPE_PULL * DT;
+        speed -= along * SLOPE_PULL * DT * if roll.wet { 0.2 } else { 1.0 };
         if speed < 0.0 {
             dir = Some(-d);
             speed = -speed;
@@ -184,7 +194,7 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             speed = roll.top;
         }
     }
-    speed *= roll.drag;
+    speed *= roll.drag * if roll.wet { 0.95 } else { 1.0 };
     let Some(mut d) = dir.filter(|_| speed >= 0.02 || rise.is_some()) else {
         *vel = Vec3::ZERO;
         return moved;

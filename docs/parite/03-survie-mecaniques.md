@@ -22,19 +22,19 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **470 identiques (94 %)**, **28 différents (6 %)**,
-**3 absents (1 %)** (bilan après G17, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **484 identiques (97 %)**, **17 différents (3 %)**,
+**0 absent** (bilan après G22, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
 | 1. Vie, faim, saturation, régénération | 21 | 20 | 1 | 0 | voir la ligne |
 | 2. Blessures de l'environnement | 9 | 8 | 1 | 0 | messages de mort sans l'arme |
 | 3. Mort et réapparition | 11 | 11 | 0 | 0 | — |
-| 4. Expérience | 15 | 14 | 1 | 0 | son de palier tous les 5 niveaux |
+| 4. Expérience | 15 | 15 | 0 | 0 | — (G22) |
 | 5. Lit et sommeil | 9 | 9 | 0 | 0 | — |
 | 6. Combat (reste après la note 04) | 28 | 28 | 0 | 0 | — |
 | 7.1 Enchantements (les 43) | 43 | 43 | 0 | 0 | — |
-| 7.2 Table, livres, enclume, meule | 18 | 17 | 1 | 0 | air entre autel et étagères |
+| 7.2 Table, livres, enclume, meule | 18 | 18 | 0 | 0 | — (G22) |
 | 8. Effets de statut (40 effets + socle) | 43 | 43 | 0 | 0 | — |
 | 9. Alambic et potions | 28 | 28 | 0 | 0 | — |
 | 10. Nourriture | 33 | 33 | 0 | 0 | — |
@@ -47,10 +47,10 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 5 | 1 | 0 | voir la ligne |
 | 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 63 | 10 | 0 | attributs sans effet en jeu (`/attribut`) ; écarts de `/particule`, `/batir`, états de bloc |
-| 21. Villageois et commerce | 24 | 15 | 9 | 0 | écarts d'offres et de prix |
+| 20. Commandes (≈ 90, regroupées) | 73 | 63 | 10 | 0 | taille du joueur (`/attribut`) ; écarts de `/particule`, `/batir`, états de bloc |
+| 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
 | 22. Raids et présages | 9 | 8 | 1 | 0 | voir la ligne |
-| **Total** | **501** | **473** | **28** | **0** | |
+| **Total** | **501** | **484** | **17** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -179,7 +179,7 @@ orbes hitodama `server/src/orbes.rs` et `shared/src/orb.rs` (C7).
 | Fiole d'expérience : 3 à 11 points | XP en réserve | projectile 9 dans `tick_projs` (`server/src/mobs.rs`) : 3 + 0..4 + 0..4 points ; fiole chez le prêtre (D2) | `identique` | — |
 | Raccommodage : 2 points d'usure réparés par point d'XP, sur un objet équipé au hasard | réparer en jouant | `mend` (`server/src/orbes.rs`) : 2 par point, tiré au hasard parmi les objets abîmés tenus, en main gauche ou portés (C7) | `identique` | — |
 | Payer des niveaux (table, enclume) : on garde la part du niveau en cours | coût en niveaux | `pay_levels` (`server/src/lib.rs`) | `identique` | — |
-| Son de montée tous les 5 niveaux | fêter le palier | seul le son `sound::XP` de chaque orbe prise (`take_orb`, `give_xp`) ; aucun son de palier | `différent` | gong de temple tous les 5 niveaux |
+| Son de montée tous les 5 niveaux | fêter le palier | `give_xp` (`server/src/lib.rs`) : au passage d'un niveau multiple de 5, un gong de temple dont le volume monte jusqu'au niveau 30 (×0,75), pas plus d'une fois par 5 secondes (G22) | `identique` | — |
 
 ## 5. Lit et sommeil
 
@@ -298,7 +298,7 @@ tirage, niveaux max, prix et incompatibilités des 43 enchantements sont ceux de
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Table d'enchantement (livre, 2 diamants, 4 obsidiennes) | poste d'enchantement | autel, avec le livre depuis D5d (`shared/src/craft.rs`) | `identique` | — |
-| Bibliothèques : 15 au plus, anneau à 2 blocs, 2 hauteurs, **air entre la table et l'étagère** | puissance de la table | `shelves` (`server/src/lib.rs`) compte l'anneau sur 2 hauteurs (15 au plus) sans tester l'espace libre entre l'autel et l'étagère | `différent` | exiger l'air entre les deux |
+| Bibliothèques : 15 au plus, anneau à 2 blocs, 2 hauteurs, **air entre la table et l'étagère** | puissance de la table | `shelves` (`server/src/lib.rs`) compte l'anneau sur 2 hauteurs (15 au plus) et exige un bloc remplaçable (air, herbe…) entre l'autel et l'étagère (G22) | `identique` | — |
 | Prix des 3 offres : base = 1-8 + ⌊b/2⌋ + 0..b ; max(base/3, 1), base×2/3+1, max(base, 2b) | coût affiché | `offers` (`shared/src/ench.rs`) | `identique` | — |
 | Paiement : 1/2/3 lapis et 1/2/3 niveaux, niveau requis = prix affiché | payer | gunjō (D5d), dans une case qui ne prend que lui ; un seul objet à enchanter (`server/src/lib.rs`, `enchant` et `click`) | `identique` | — |
 | Un enchantement montré par offre | indice | `Offer::shown` (`shared/src/ench.rs`) | `identique` | — |
@@ -707,7 +707,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/gamerule` | règles | `/regle [nom] [valeur]` (`cmd_rule`, `server/src/commandes.rs`) (C11) | `identique` | — |
 | `/advancement` | progrès | `/exploit donner/retirer <cible> tout/<rouleau>/<clé>` (F5b) | `identique` | `from`/`through`/`until` remplacés par le rouleau entier |
 | `/recipe give/take` | recettes | `/recette donner|retirer <cibles> <*|objet>` (G13, `cmd_recipe`) | `identique` | `/recette` |
-| `/attribute` | attributs | `/attribut <cible> <attribut> lire [échelle] | base lire|definir|reinit | modificateur ajouter|retirer|valeur lire` : les 40 attributs de 26.3 (noms de Minecraft ou français), trois opérations, la formule et les bornes de Minecraft ; gardés dans les sauvegardes (joueur mort : les bases seulement) (`shared/src/zokusei.rs`, G20). Prennent effet : vie max, armure, robustesse, dégâts, vitesse, accroupi, saut, pesanteur, marche, portées d'interaction, chute sans mal et multiplicateur, portée de suivi, taille des créatures, portées des points de passage. | `différent` | Écart : 23 attributs n'ont pas encore d'effet en jeu (chance, durée du feu, oxygène, recul, vitesse d'attaque, minage, nage, vol, frottement, rebond, distance de caméra, taille du joueur…) |
+| `/attribute` | attributs | `/attribut <cible> <attribut> lire [échelle] | base lire|definir|reinit | modificateur ajouter|retirer|valeur lire` : les 40 attributs de 26.3 (noms de Minecraft ou français), trois opérations, la formule et les bornes de Minecraft ; gardés dans les sauvegardes (joueur mort : les bases seulement) (`shared/src/zokusei.rs`, G20). Prennent effet : vie max, armure, robustesse, dégâts, vitesse, accroupi, saut, pesanteur, marche, portées d'interaction, chute sans mal et multiplicateur, portée de suivi, taille des créatures, portées des points de passage ; et depuis G22 : recul des coups et résistance au recul et au souffle, vitesse d'attaque, balayage, vitesse et efficacité de minage, minage sous l'eau, durée du feu, souffle, chance (pêche), portée d'appât, renforts, vitesse de vol, aisance de marche et dans l'eau, frottement, frein de l'air, rebond, distance de caméra, distances du nom et sous le nom, absorption max. | `différent` | Écart : la taille (`scale`) ne change que les créatures ; le corps, les yeux et la portée du joueur restent à leur taille |
 | `/damage` | blesser | `/blesser <cible> <dégâts> [genre] [by <entité>]` (`outils.rs`) (G12) | `identique` | — |
 | `/item` (modifier un emplacement) | objets | `/objet remplacer … avec|depuis`, `/objet modifier` avec `set_count`, `set_damage`, `set_name`, `set_enchantments` (`donnees.rs`) (G12) ; les autres fonctions d'objet manquent | `différent` | fonctions d'objet restantes avec les tables (G15) |
 | `/loot` | butin d'une table | `/butin donner|poser|inserer|remplacer … tuer|miner|peche|table` (`donnees.rs`) (G12) | `identique` | — |
@@ -768,19 +768,19 @@ emploi du temps, D11a-c), `server/src/mobs/gyoshonin.rs` (marchand ambulant, D11
 |---|---|---|---|---|
 | Monnaie : l'émeraude | économie | koban (`items::KOBAN`) | `identique` | — |
 | Fenêtre d'échange (offres, flèche, prix barré) | commercer | fenêtre à dix offres, second article, prix barré, offre épuisée, barre d'expérience (`open_trade`, `send_trades`, `server/src/village.rs`) (D11a) | `identique` | — |
-| Fermier (blé 20, carotte 22, citrouille 6 → 1 ; 1 → 6 pains…) | métier | hyakushō (`deals`, `shared/src/trade.rs`) : mêmes prix, 18 kukki pour 3 koban (G8) ; ni gâteau ni tranche de pastèque scintillante | `différent` | kukki à 3 koban |
+| Fermier (blé 20, carotte 22, citrouille 6 → 1 ; 1 → 6 pains…) | métier | hyakushō (`deals`, `shared/src/trade.rs`) : mêmes prix, usages et XP ; kukki 18 pour 3 koban, kagami-mochi 3 koban (gâteau), ayashi-jiru à effet tiré parmi 6 (ragoût suspect), kabocha dorée 4 → 3 (G22) | `identique` | — |
 | Pêcheur | métier | ryōshi : mêmes prix, usages et XP ; un seul genre de fune au niveau 5 | `identique` | — |
 | Clerc | métier | kannushi : mêmes prix, usages et XP (poussière volt, gunjō, onibi, perle d'esprit…) | `identique` | — |
-| Flécheur (bâtons 32, plumes 24 → 1 ; flèches, arc) | métier | yumishi : mêmes prix (dōkyū compris, D11h), mais arc et dōkyū enchantés au multiplicateur 0,2 (Minecraft : 0,05) | `différent` | multiplicateur 0,05 |
+| Flécheur (bâtons 32, plumes 24 → 1 ; flèches, arc) | métier | yumishi : mêmes prix (dōkyū compris, D11h), arc et dōkyū enchantés au multiplicateur 0,05 (G22) | `identique` | — |
 | Armurier | métier | katchūshi : armures de fer 5/9/7/4, kusari, bouclier 5, diamant enchanté 14/8/8/16, bonshō 36 | `identique` | — |
-| Forgeron d'armes | métier | tōshō : mêmes prix, mais le katana de fer enchanté n'a que 3 usages (Minecraft : 12) | `différent` | 12 usages |
+| Forgeron d'armes | métier | tōshō : mêmes prix, katana de fer enchanté à 12 usages (G22) | `identique` | — |
 | Forgeron d'outils | métier | kajiya : outils de pierre 1, fer enchanté 1/2/3, houe de diamant 4, diamant enchanté 12/5/13 | `identique` | — |
-| Boucher | métier | hōchōnin : poulet 14, lapin 4, porc 7, charbon 15, viandes cuites 5 et 8, nori 10, kokemomo 10 ; ni ragoût de lapin ni mouton | `différent` | — |
-| Cartographe | métier | ezushi : papier 24, ezu vierge 7, vitre 11, hoiban 1, ezu d'explorateur (G7) ; tokonoma 7 et bannière 2 koban, katagami du globe 8 (G8) ; les couleurs de bannière ne suivent pas encore le pays du marchand | `différent` | ezu au trésor |
-| Tanneur | métier | kawashi : mêmes prix, mais pièces vendues nues (pas teintes) et au multiplicateur 0,05 (Minecraft : 0,2) | `différent` | teinture au hasard, 0,2 |
-| Bibliothécaire (livres enchantés) | métier | shoshi : makimono enchantés (`Book`), papier 24, étagère 9, livre 4, encre 5, verre 4 ; lanterne à l'unité (G8) ; ni boussole, horloge ni bougies | `différent` | lanterne à l'unité |
-| Maçon | métier | ishiku : argile 10, tuiles 10, pierre 20, pierres 16, polies 4, terres cuites ; ni pierre de goutte ni quartz (niveau 5 vide) | `différent` | — |
-| Berger (laine, teintures, bannières) | métier | hitsujikai : laine 18, cisailles 2, teintures 12, laine et tapis, futon 3, bannière 3 ; pas de tableau au niveau 5 | `différent` | — |
+| Boucher | métier | hōchōnin : poulet 14, lapin 4, porc 7, nabe 1 (ragoût de lapin), charbon 15, viandes cuites 5 et 8, mouton 7, bœuf 10, nori 10, kokemomo 10 (G22) | `identique` | — |
+| Cartographe | métier | ezushi : papier 24, ezu vierge 7, vitre 11, hoiban 1, ezu d'explorateur (G7) ; tokonoma 7, katagami du globe 8 (G8) ; bannières à 2 koban dans les couleurs du pays du marchand (G22) | `identique` | — |
+| Tanneur | métier | kawashi : mêmes prix, pièces teintes au hasard comme Minecraft, multiplicateur 0,2 (G22) | `identique` | — |
+| Bibliothécaire (livres enchantés) | métier | shoshi : makimono enchantés (`Book`), papier 24, étagère 9, livre 4, encre 5, verre 4, lanterne à l'unité ; wadokei 5 (horloge), hoiban 4 (boussole), bougies jaune et rouge 3 (G22) | `identique` | — |
+| Maçon | métier | ishiku : argile 10, tuiles 10, pierre 20, pierres 16, polies 4, shōnyū ×4 (pierre de goutte), sekiei 12 → 1 (quartz), terres cuites ; niveau 5 : pilier et bloc de sekiei (G22) | `identique` | — |
+| Berger (laine, teintures, bannières) | métier | hitsujikai : laine 18, cisailles 2, teintures 12, laine et tapis, futon 3, bannière 3, kakejiku 2 → 3 au niveau 5 (tableau) (G22) | `identique` | — |
 | Sans emploi / idiot du village | villageois sans offre | mushoku (prend un poste) et bonkura (une maison sur douze, ne travaille jamais) (`settle_villagers`) (D11a) | `identique` | — |
 | Poste de travail : le bloc pris donne le métier (13 blocs) | choisir ses marchands | `job_site`, `profession_of_site` (tatara, fumoir, yakuen, composteur, taru, yumishi, kama, kendai, ishikiri, métier à tisser, kajiba, toishi, ezudai) ; poste libre à 48 blocs, perte du métier (D11a) | `identique` | — |
 | Niveaux novice → maître (10/70/150/250 XP), 2 offres de plus par niveau, tirées au hasard | progression du marchand | `LEVEL_XP`, minarai → oyakata, deux offres tirées par niveau, montée 40 ticks après (D11a) | `identique` | — |

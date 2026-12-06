@@ -133,7 +133,7 @@ impl Server {
             }
         } else if let Some(other) = (m.love > 0.0 && m.age >= 0.0).then(|| lovers.iter().find(|(id, kind, pos)| *kind == mk::BEE && *id != m.id && pos.distance(m.pos) < mk::MATE_RANGE).map(|l| l.2)).flatten() {
             want = (other - m.pos).clamp_length_max(1.0) * speed;
-        } else if let Some(&(_, ppos, _, _)) = players.iter().find(|p| p.1.distance(m.pos) < mk::TEMPT_RANGE && p.2.is_some_and(|h| mk::food(m.kind, h))) {
+        } else if let Some(&(_, ppos, _, _)) = players.iter().find(|p| p.1.distance(m.pos) < m.tempt_range() && p.2.is_some_and(|h| mk::food(m.kind, h))) {
             // Une fleur dans la main l'attire.
             let to = ppos + Vec3::Y * 1.2;
             if to.distance(m.pos) > 2.5 {

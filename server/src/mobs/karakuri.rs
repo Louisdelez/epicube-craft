@@ -76,6 +76,8 @@ pub(crate) struct Karakuri {
     look_cd: i32,
     /// Le tour de tete qu'il fait au repos (son animation), toutes les 10 a 12 secondes.
     spin_cd: i32,
+    /// G22 : le lycoris sur son antenne, don du Nio (OfferFlowerGoal) ; les cisailles le reprennent.
+    pub(crate) flower: bool,
 }
 
 impl Karakuri {
@@ -88,7 +90,7 @@ impl Karakuri {
     }
 
     fn state(&self) -> i16 {
-        kk::pack(self.age, self.waxed(), self.action)
+        kk::pack(self.age, self.waxed(), self.action) | if self.flower { kk::FLOWER } else { 0 }
     }
 }
 
@@ -523,6 +525,14 @@ impl Server {
                 self.spawn_drop(from, vel, st, 0.5);
                 true
             }
+            // G22 : les cisailles reprennent le lycoris de son antenne (CopperGolem.shear), lache a 1,5 bloc.
+            Some(st) if st.id == items::SHEARS && m.karakuri.flower => {
+                m.karakuri.flower = false;
+                let from = m.pos + Vec3::Y * 1.5;
+                self.spawn_drop(from, Vec3::ZERO, Stack::new(blocks::FLOWER as u16, 1), 0.5);
+                self.wear_held(id);
+                true
+            }
             Some(st) if st.id == items::MITSURO && !m.karakuri.waxed() => {
                 m.karakuri.weather = WAXED;
                 if !creative {
@@ -842,5 +852,42 @@ mod tests {
         assert_eq!(golem(&srv).karakuri.age, 0);
         // A sa mort : 1 a 3 lingots d'akagane.
         assert!(loot(mk::KARAKURI, &mut srv.rng).iter().all(|s| s.id == items::COPPER_INGOT && (1..=3).contains(&s.n)));
+    }
+
+    /// G22 : le Nio qui lui tend son lycoris 400 ticks le lui pose sur l'antenne ; il passe les redemarrages ; les
+    /// cisailles le reprennent. Le Nio laisse bien des lycoris.
+    #[test]
+    fn the_nio_gives_the_karakuri_a_flower() {
+        let (mut srv, c) = yard();
+        srv.spawning = false;
+        srv.time = 0.3;
+        let _rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 3.5]);
+        srv.spawn_mob(mk::KARAKURI, Vec3::new(c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5), 0.0, 12.0);
+        let nio = srv.next_drop;
+        srv.spawn_mob(mk::NIO, Vec3::new(c[0] as f64 + 3.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5), 0.0, 100.0);
+        let g = golem(&srv).id;
+        let n = srv.mobs.iter_mut().find(|m| m.id == nio).unwrap();
+        n.nio.flower = 3;
+        n.nio.gift = Some(g);
+        for _ in 0..4 {
+            srv.tick_mobs();
+        }
+        assert!(golem(&srv).karakuri.flower, "le lycoris est sur son antenne");
+        assert!(golem(&srv).karakuri.state() & kk::FLOWER != 0);
+        let saves = srv.mob_saves();
+        let (mut other, _) = yard();
+        for s in saves {
+            other.restore_mob(s);
+        }
+        assert!(golem(&other).karakuri.flower, "garde au redemarrage");
+        let cl = srv.clients.get_mut(&1).unwrap();
+        cl.inv[0] = Some(Stack::new(items::SHEARS, 1));
+        cl.sel = 0;
+        let before = srv.drops.len();
+        assert!(srv.karakuri_interact(1, g));
+        assert!(!golem(&srv).karakuri.flower);
+        assert!(srv.drops[before..].iter().any(|d| d.stack.id == blocks::FLOWER as u16));
+        let mut rng = Rng::new(3);
+        assert!((0..30).flat_map(|_| crate::mobs::nio::loot(&mut rng)).any(|s| s.id == blocks::FLOWER as u16));
     }
 }

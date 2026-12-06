@@ -510,7 +510,7 @@ impl Server {
                     .iter()
                     .filter(|(_, (a, b))| a.is_some_and(|h| mk::food(mk::NEKO, h)) || b.is_some_and(|h| mk::food(mk::NEKO, h)))
                     .filter_map(|(id, _)| scene.poses.get(id).map(|p| (*id, *p)))
-                    .filter(|(id, p)| p.0.distance(m.pos) < mk::TEMPT_RANGE && scene.owners.values().any(|o| o.id == *id))
+                    .filter(|(id, p)| p.0.distance(m.pos) < m.tempt_range() && scene.owners.values().any(|o| o.id == *id))
                     .min_by(|a, b| a.1 .0.distance(m.pos).total_cmp(&b.1 .0.distance(m.pos)));
                 if let Some((_, (at, yaw, pitch))) = lure {
                     let five = 5f64.to_radians();

@@ -1688,6 +1688,12 @@ pub fn dig_factor(effects: f64, on_ground: bool, eye_in_water: bool) -> f64 {
     effects * if on_ground { 1.0 } else { 0.2 } * if eye_in_water { 0.2 } else { 1.0 }
 }
 
+/// G22 : `dig_factor` avec les attributs du joueur : `submerged` (minage sous l'eau, 0,2 ; cinq fois plus avec
+/// l'Affinite aquatique) la tete sous l'eau, et `speed` (vitesse de minage) sur le tout.
+pub fn dig_factor_attr(effects: f64, on_ground: bool, eye_in_water: bool, aqua: bool, submerged: f64, speed: f64) -> f64 {
+    effects * if on_ground { 1.0 } else { 0.2 } * if eye_in_water { submerged * if aqua { 5.0 } else { 1.0 } } else { 1.0 } * speed
+}
+
 /// Les feuillages, que la cisaille coupe net et que le sabre tranche un peu plus vite.
 fn foliage(b: B) -> bool {
     crate::blocks::foliage(b)
@@ -1702,6 +1708,12 @@ pub fn break_time_with(b: B, held: Option<Id>, efficiency: u8) -> Option<f64> {
 
 /// `break_time_with` pour le bloc dans l'etat `m` (minerais de l'ardoise, or de l'Abime).
 pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f64> {
+    break_time_attr(b, m, held, efficiency, 0.0)
+}
+
+/// G22 : `break_time_at` avec l'attribut d'efficacite de minage du joueur (`bonus`), ajoute comme l'Efficacite a
+/// toute vitesse d'outil superieure a 1 (Player.getDestroySpeed, MINING_EFFICIENCY).
+pub fn break_time_attr(b: B, m: u8, held: Option<Id>, efficiency: u8, bonus: f64) -> Option<f64> {
     let h = hardness_at(b, m);
     if h < 0.0 {
         return None;
@@ -1722,8 +1734,9 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
         (Some((SWORD, _)), _) if foliage(b) || matches!(b, KABOCHA | SUIKA) => 1.5,
         _ => 1.0,
     };
-    let right = speed > 1.0 && matches!((kind, best_tool(b)), (Some(k), Some(best)) if k == best);
-    let speed = speed + if right && efficiency > 0 { (efficiency as f64).powi(2) + 1.0 } else { 0.0 };
+    let right = speed > 1.0;
+    let _ = kind;
+    let speed = speed + if right && efficiency > 0 { (efficiency as f64).powi(2) + 1.0 } else { 0.0 } + if right { bonus } else { 0.0 };
     Some(if can_harvest_at(b, m, held) { h * 1.5 / speed } else { h * 5.0 / speed })
 }
 

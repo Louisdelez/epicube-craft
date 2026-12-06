@@ -3118,6 +3118,8 @@ impl App {
     /// La cadence d'attaque sous Celerite et Fatigue de minage (voir `Effects::attack_speed`).
     fn attack_speed(&self, speed: f64) -> f64 {
         let lvl = |k| self.fx(k).map_or(0.0, |a| a as f64 + 1.0);
+        // G22 : l'attribut de vitesse d'attaque s'ajoute a celle de l'arme.
+        let speed = speed + self.my_attr_delta(shared::zokusei::ATTACK_SPEED) as f64;
         (speed * (1.0 + 0.1 * lvl(shared::effects::HASTE) - 0.1 * lvl(shared::effects::MINING_FATIGUE))).max(0.0)
     }
 
@@ -4555,8 +4557,9 @@ impl App {
                     shared::rules::ADVENTURE if allowed => {
                         let efficiency = self.inv.get(self.sel).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::EFFICIENCY));
                         let aqua = self.armor.first().copied().flatten().is_some_and(|st| st.ench.level(shared::ench::AQUA_AFFINITY) > 0);
-                        let factor = items::dig_factor(self.fx_all().dig_factor(), self.on_ground, self.underwater && !aqua);
-                        items::break_time_at(b, meta, held, efficiency).map(|t| (t / factor.max(1e-6)) as f32)
+                        let zk = |a: usize, base: f64| self.attr(false, self.me, a, base);
+                        let factor = items::dig_factor_attr(self.fx_all().dig_factor(), self.on_ground, self.underwater, aqua, zk(shared::zokusei::SUBMERGED_MINING_SPEED, 0.2), zk(shared::zokusei::BLOCK_BREAK_SPEED, 1.0));
+                        items::break_time_attr(b, meta, held, efficiency, zk(shared::zokusei::MINING_EFFICIENCY, 0.0)).map(|t| (t / factor.max(1e-6)) as f32)
                     }
                     m if !shared::rules::builds(m) => None,
                     // La tama du Ryujin saute des qu'on la frappe.
@@ -4566,8 +4569,9 @@ impl App {
                         // Hate, fatigue, et cinq fois plus lent en l'air ou la tete sous l'eau.
                         // Affinite aquatique : la tete sous l'eau ne ralentit plus.
                         let aqua = self.armor.first().copied().flatten().is_some_and(|st| st.ench.level(shared::ench::AQUA_AFFINITY) > 0);
-                        let factor = items::dig_factor(self.fx_all().dig_factor(), self.on_ground, self.underwater && !aqua);
-                        items::break_time_at(b, meta, held, efficiency).map(|t| (t / factor.max(1e-6)) as f32)
+                        let zk = |a: usize, base: f64| self.attr(false, self.me, a, base);
+                        let factor = items::dig_factor_attr(self.fx_all().dig_factor(), self.on_ground, self.underwater, aqua, zk(shared::zokusei::SUBMERGED_MINING_SPEED, 0.2), zk(shared::zokusei::BLOCK_BREAK_SPEED, 1.0));
+                        items::break_time_attr(b, meta, held, efficiency, zk(shared::zokusei::MINING_EFFICIENCY, 0.0)).map(|t| (t / factor.max(1e-6)) as f32)
                     }
                 };
                 match time {
@@ -4957,16 +4961,19 @@ impl App {
             // et 10,5 % de plus par niveau.
             let boots = self.armor.get(3).copied().flatten().map_or(shared::ench::Ench::NONE, |st| st.ench);
             let under = self.world.block_at(self.pos - Vec3::Y * 0.1);
+            // G22 : l'aisance de marche (attribut, 0 sans ecart) rapproche de 1 ce que le sol retient (getBlockSpeedFactor).
+            let ease_k = self.attr(false, self.me, shared::zokusei::MOVEMENT_EFFICIENCY, 0.0).clamp(0.0, 1.0) as f32;
+            let held = |f: f32| f + (1.0 - f) * ease_k;
             // Le mizuame retient comme le sable des ames ; le mochi, plus encore (sauf accroupi, comme le slime).
             if under == shared::blocks::MIZUAME_BLOCK {
-                speed *= 0.58;
+                speed *= held(0.58);
             }
             if under == shared::blocks::MOCHI_BLOCK && !self.sneaking && self.on_ground {
-                speed *= 0.4;
+                speed *= held(0.4);
             }
             if under == shared::blocks::SOUL_SAND {
                 match boots.level(shared::ench::SOUL_SPEED) {
-                    0 => speed *= 0.58,
+                    0 => speed *= held(0.58),
                     // +0,0405 d'attribut, +0,0105 par niveau au-dela du premier, sur 0,1 ; la lenteur du sable tombe.
                     l => speed *= 1.3 + 0.105 * l as f32,
                 }
@@ -4988,12 +4995,19 @@ impl App {
             // Frottement par tick, et vitesse limite : au sol on s'arrete net, en l'air on garde son elan,
             // sur la glace on glisse, dans l'eau tout est freine, et dans la lave encore bien plus : comme
             // dans Minecraft, la vitesse y est divisee par deux a chaque tick (moins d'un bloc par seconde).
+            let eased = |f: f32, k: f32| (1.0 - (1.0 - f) * k).clamp(0.0, 1.0);
+            let fric_k = self.attr(false, self.me, shared::zokusei::FRICTION_MODIFIER, 1.0) as f32;
+            let drag_k = self.attr(false, self.me, shared::zokusei::AIR_DRAG_MODIFIER, 1.0) as f32;
+            let air_k = eased(0.91, drag_k);
+            let fall_keep = eased(0.98, drag_k).max(1e-4);
             let (friction, limit) = if in_lava {
                 (0.5f32, speed * 0.19)
             } else if in_water {
                 // Agilite aquatique : le frottement de l'eau et la poussee se rapprochent de ceux du sol, d'un
                 // tiers par niveau (de moitie moins hors du fond).
-                let strider = (boots.level(shared::ench::DEPTH_STRIDER).min(3) as f32 / 3.0) * if self.on_ground { 1.0 } else { 0.5 };
+                // G22 : l'aisance dans l'eau (attribut) s'ajoute a l'Agilite aquatique (un tiers par niveau), jusqu'a 1.
+                let wet = self.attr(false, self.me, shared::zokusei::WATER_MOVEMENT_EFFICIENCY, 0.0) as f32;
+                let strider = (boots.level(shared::ench::DEPTH_STRIDER).min(3) as f32 / 3.0 + wet).clamp(0.0, 1.0) * if self.on_ground { 1.0 } else { 0.5 };
                 if self.fx(shared::effects::DOLPHINS_GRACE).is_some() {
                     // La grace de l'iruka : l'eau ne freine presque plus (0,96 au lieu de 0,8), la vitesse
                     // limite en est quintuplee.
@@ -5004,13 +5018,14 @@ impl App {
             } else if self.on_ground {
                 (
                     // La glissance du sol, freinee par l'air (x 0,91) : 0,546 d'ordinaire, 0,8918 sur la glace.
-                    shared::blocks::friction(under) * 0.91,
+                    // G22 : le frottement et le frein de l'air (attributs, 1 sans ecart) la modulent (computeModifiedFriction).
+                    eased(shared::blocks::friction(under), fric_k) * air_k,
                     speed,
                 )
             } else {
-                (0.91, speed * 1.03)
+                (air_k, speed * 1.03)
             };
-            let keep = friction.powf(ticks);
+            let keep = friction.max(1e-4).powf(ticks);
             // La vitesse en fin d'image, et la vitesse moyenne pendant l'image : c'est elle qui deplace le
             // corps, pour que le chemin parcouru ne depende pas de la cadence d'affichage.
             let ease = |v: f32, to: f32, keep: f32| -> (f32, f32) {
@@ -5083,9 +5098,9 @@ impl App {
                 let (end_y, mid_y) = if let Some(a) = self.fx(shared::effects::LEVITATION) {
                     ease(self.vel.y, (a as f32 + 1.0) * 1.0, 0.8f32.powf(ticks))
                 } else if self.fx(shared::effects::SLOW_FALLING).is_some() && self.vel.y <= 0.0 {
-                    ease(self.vel.y, -9.8, 0.98f32.powf(ticks))
+                    ease(self.vel.y, -9.8, fall_keep.powf(ticks))
                 } else {
-                    ease(self.vel.y, -78.4 * self.my_attr_k(shared::zokusei::GRAVITY), 0.98f32.powf(ticks))
+                    ease(self.vel.y, -78.4 * self.my_attr_k(shared::zokusei::GRAVITY), fall_keep.powf(ticks))
                 };
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
                 // Le jet d'une funki-ishi porte jusqu'a son sommet, cinq fois la hauteur de l'eau.
@@ -5148,6 +5163,7 @@ impl App {
             let walking = !self.fly && !self.gliding;
             let before = self.pos;
             let falling = self.vel.y;
+            let pushed = self.vel;
             let step = if walking { self.attr(false, self.me, shared::zokusei::STEP_HEIGHT, shared::physics::STEP) as f32 } else { 0.0 };
             // Debout sur un ittan-momen, on suit ses deplacements.
             if let Some((id, last)) = self.deck.take() {
@@ -5194,6 +5210,24 @@ impl App {
                     }
                     (self.pos.x, self.pos.z) = (back.x, back.z);
                     self.hit_wall = true;
+                }
+            }
+            // G22 : le rebond (attribut, 0 sans ecart) renvoie ce qui heurte un mur ou le sol, a sa part (sauf accroupi),
+            // comme restituteMovementAfterCollisions.
+            let spring = self.attr(false, self.me, shared::zokusei::BOUNCINESS, 0.0) as f32;
+            if spring > 0.0 && !self.sneaking {
+                if r.hit_wall && pushed.x.abs() > 0.05 && self.vel.x.abs() < 1e-4 {
+                    self.vel.x = -pushed.x * spring;
+                    self.vel_end.x = self.vel.x;
+                }
+                if r.hit_wall && pushed.z.abs() > 0.05 && self.vel.z.abs() < 1e-4 {
+                    self.vel.z = -pushed.z * spring;
+                    self.vel_end.z = self.vel.z;
+                }
+                if r.on_ground && falling < -1.6 {
+                    self.vel.y = -falling * (1.0 - (1.0 - 0.98) * self.attr(false, self.me, shared::zokusei::AIR_DRAG_MODIFIER, 1.0) as f32).clamp(0.0, 1.0) * spring;
+                    self.vel_end.y = self.vel.y;
+                    self.on_ground = false;
                 }
             }
             // Sur le mochi, on rebondit d'autant qu'on tombait (sauf accroupi), comme sur le slime de Minecraft.
@@ -6177,8 +6211,10 @@ impl App {
             (eye, dir, right, up)
         } else {
             let away = if self.cam == 1 { -dir } else { dir };
+            // G22 : son recul suit son attribut de distance de camera (4 sans ecart), a sa taille.
+            let reach = (self.attr(false, self.me, shared::zokusei::CAMERA_DISTANCE, 4.0) * self.attr(false, self.me, shared::zokusei::SCALE, 1.0)) as f32;
             let mut dist = 0.0;
-            while dist < 4.0 && !shared::blocks::solid(self.world.block_at(head + away * (dist + 0.4)), 0) {
+            while dist < reach && !shared::blocks::solid(self.world.block_at(head + away * (dist + 0.4)), 0) {
                 dist += 0.2;
             }
             let look = if self.cam == 1 { dir } else { -dir };
@@ -7157,6 +7193,17 @@ impl App {
                 let center = (hand + grip * Vec3::Y * size * 0.25) * k;
                 push_item(&mut ents, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size * k, l);
             }
+            // G22 : le lycoris que le Nio a pose sur l'antenne du karakuri.
+            if m.kind == mk::KARAKURI && (m.state as i16) & mk::karakuri::FLOWER != 0 {
+                let basis = yaw_basis(m.yaw);
+                let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+                let id = shared::blocks::FLOWER as u16;
+                let at = origin + world(Vec3::new(0.0, 1.06, 0.0) * k);
+                match shapes.get(&id) {
+                    Some(parts) => push_item(&mut ents, parts, at, [world(Vec3::X), world(Vec3::Y), world(Vec3::Z)], 0.24 * k, l),
+                    None => push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::new(0.12 * k, 0.12 * k, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
+                }
+            }
             // Ce qu'elle porte sur la tete : le kabuto de fer des cavaliers du piege.
             // L'oni et le samourai squelette portent une armure entiere, comme un joueur.
             let suited = (mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || mk::piglin_kind(m.kind) || m.kind == mk::YOROI_KAKE) && own.is_none();
@@ -7859,11 +7906,15 @@ impl App {
         // Pseudos : la tete de chaque joueur projetee a l'ecran.
         self.labels.clear();
         let vp = proj * view;
-        for r in self.others.values() {
+        for (rid, r) in self.others.iter() {
             let head = r.shown + Vec3::Y * 2.25;
-            if r.target == Vec3::ZERO || r.shown.distance(self.pos) < 0.7 || head.distance(eye) > 48.0 {
+            // G22 : son nom se lit jusqu'a sa distance de nom (64 blocs sans ecart), la ligne du dessous jusqu'a 10.
+            let tag = self.attr(false, *rid, shared::zokusei::NAME_TAG_DISTANCE, 64.0) as f32;
+            let below_k = self.attr(false, *rid, shared::zokusei::BELOW_NAME_DISTANCE, 10.0) as f32;
+            if r.target == Vec3::ZERO || r.shown.distance(self.pos) < 0.7 || head.distance(eye) > tag {
                 continue;
             }
+            let near = head.distance(eye) < below_k;
             let clip = vp * head.extend(1.0);
             if clip.w > 0.1 {
                 let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
@@ -7872,7 +7923,7 @@ impl App {
                 let (x, y) = ((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h);
                 if !shown.is_empty() {
                     self.labels.push((x, y, shown, r.platform));
-                    if !below.is_empty() {
+                    if !below.is_empty() && near {
                         self.labels.push((x, y + 11.0 * (h / 360.0).max(1.0).floor(), below, u8::MAX));
                     }
                 }
@@ -7912,7 +7963,8 @@ impl App {
         if let Some((m, name)) = self.aimed_mob.and_then(|id| Some((self.mobs.get(&id)?, self.mob_names.get(&id)?))) {
             let tall = mk::size(m.kind).1 as f32 * if m.baby { mk::baby_k(m.kind) } else { 1.0 };
             let clip = vp * (m.shown + Vec3::Y * (tall + 0.5)).extend(1.0);
-            if clip.w > 0.1 {
+            let tag = self.attr(true, self.aimed_mob.unwrap_or(0), shared::zokusei::NAME_TAG_DISTANCE, 64.0) as f32;
+            if clip.w > 0.1 && m.shown.distance(eye) < tag {
                 let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
                 self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h, name.clone(), u8::MAX));
             }

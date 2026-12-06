@@ -36,6 +36,8 @@ pub(crate) struct Nio {
     pub(crate) swing: i32,
     pub(crate) flower: i32,
     pub(crate) shown: i16,
+    /// G22 : a qui il tend son lycoris (un villageois ou un karakuri).
+    pub(crate) gift: Option<u32>,
 }
 
 /// Ses fissures, de 0 (aucune) a 3, selon sa vie.
@@ -62,6 +64,15 @@ impl Server {
         // Il ne fuit jamais.
         m.panic = 0.0;
         m.nio.swing -= 1;
+        // G22 : au bout des 400 ticks, le karakuri qu'il regardait, tout pres, garde le lycoris sur son antenne
+        // (OfferFlowerGoal.stop : ACCEPTS_IRON_GOLEM_GIFT, la boite du Nio grandie de 6, 2, 6).
+        if m.nio.flower == 1 {
+            let (nhw, nh) = m.dims();
+            let close = |b: &compagnons::Body| (b.pos.x - m.pos.x).abs() < nhw + 6.0 + b.hw && (b.pos.z - m.pos.z).abs() < nhw + 6.0 + b.hw && b.pos.y < m.pos.y + nh + 2.0 && b.pos.y + b.h > m.pos.y - 2.0;
+            if let Some(g) = m.nio.gift.and_then(|g| scene.body(g)).filter(|b| b.kind == mk::KARAKURI && close(b)) {
+                acts.push(Act::Gift(g.id));
+            }
+        }
         m.nio.flower -= 1;
         let s = shown_state(m).unwrap_or(0);
         if s != m.nio.shown {
@@ -110,9 +121,9 @@ impl Server {
             }
             return Some((steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), Some(dir)));
         }
-        // Le lycoris tendu : il se tient face au villageois.
+        // Le lycoris tendu : il se tient face a celui a qui il le tend.
         if m.nio.flower > 0 {
-            let child = scene.bodies.iter().filter(|b| b.kind == mk::VILLAGER && b.pos.distance(m.pos) < 6.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
+            let child = m.nio.gift.and_then(|g| scene.body(g)).filter(|b| b.pos.distance(m.pos) < 8.0);
             return match child {
                 Some(c) => Some((Vec3::ZERO, Some(Vec3::new(c.pos.x - m.pos.x, 0.0, c.pos.z - m.pos.z).normalize_or_zero()))),
                 None => {
@@ -123,8 +134,13 @@ impl Server {
         }
         // OfferFlowerGoal : le jour, une chance sur 8 000 par tick, un villageois a 6 blocs.
         let t = (self.time * 24000.0).rem_euclid(24000.0);
-        if t < 12000.0 && self.rng.range(0, 8000) == 0 && scene.bodies.iter().any(|b| b.kind == mk::VILLAGER && b.pos.distance(m.pos) < 6.0) {
-            m.nio.flower = FLOWER;
+        // G22 : le plus proche des villageois et des karakuri (CANDIDATE_FOR_IRON_GOLEM_GIFT).
+        if t < 12000.0 && self.rng.range(0, 8000) == 0 {
+            let near = scene.bodies.iter().filter(|b| matches!(b.kind, mk::VILLAGER | mk::KARAKURI) && b.pos.distance(m.pos) < 6.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
+            if let Some(b) = near {
+                m.nio.flower = FLOWER;
+                m.nio.gift = Some(b.id);
+            }
         }
         // Trop loin du village : il y revient.
         if m.pos.distance(m.home) > LEASH {
@@ -161,7 +177,7 @@ impl Server {
         let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
-        m.vel += knock * higuma::knock_taken(m.kind);
+        m.vel += knock * m.knock_k();
         self.broadcast(ServerMsg::MobHurt { id: victim }, None);
         self.nobushi_struck(victim, Foe::Mob(nio));
     }
@@ -348,7 +364,7 @@ impl crate::village::Folk {
 pub(crate) fn loot(rng: &mut Rng) -> Vec<Stack> {
     let iron = rng.range(3, 6) as u8;
     let flowers = rng.range(0, 3) as u8;
-    [Some(Stack::new(items::IRON_INGOT, iron)), (flowers > 0).then(|| Stack::new(FLOWER as u16, flowers))].into_iter().flatten().collect()
+    [Some(Stack::new(items::IRON_INGOT, iron)), (flowers > 0).then(|| Stack::new(blocks::FLOWER as u16, flowers))].into_iter().flatten().collect()
 }
 
 fn cell(p: Vec3) -> [i32; 3] {

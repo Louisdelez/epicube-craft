@@ -899,7 +899,9 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         }
         kind::ENCHANT => audio::play_tuned("pieces", Some(at), 1.0, 0.7, audio::RANGE),
         kind::ANVIL => audio::play_tuned("parade", Some(at), 1.0, 0.8, audio::RANGE),
-        kind::XP => audio::play_tuned("pieces", Some(at), 0.35, 1.6, audio::RANGE),
+        kind::XP if pitch == 0 => audio::play_tuned("pieces", Some(at), 0.35, 1.6, audio::RANGE),
+        // G22 : le gong du palier de cinq niveaux (son volume en centiemes).
+        kind::XP => audio::play_tuned("gong", Some(at), pitch as f32 / 100.0, 1.2, audio::RANGE),
         kind::SPLASH => audio::play_at("plouf", at, 0.6),
         kind::FUSE => audio::play_tuned("grincement", Some(at), 0.8, 1.8, audio::RANGE),
         // La tsuna : nouee, detachee, cassee, coupee.

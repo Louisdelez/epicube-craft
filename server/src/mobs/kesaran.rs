@@ -84,11 +84,14 @@ pub(crate) fn room(bag: &Option<Stack>, st: &Stack) -> u8 {
 }
 
 impl Server {
-    /// Un taiko vient de sonner : les kesaran qui tiennent un objet a 16 blocs en font leur taiko prefere.
+    /// Un taiko vient de sonner : les kesaran qui tiennent un objet a 16 blocs en font leur taiko prefere, sauf si de
+    /// la laine etouffe le son entre eux (G22 : VibrationSystem, OCCLUDES_VIBRATION_SIGNALS).
     pub(crate) fn kesaran_hear(&mut self, pos: [i32; 3]) {
         let at = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5);
+        let world = &self.world;
         for m in self.mobs.iter_mut().filter(|m| m.kind == mk::KESARAN && m.hp > 0.0 && m.hand.is_some()) {
-            if m.pos.distance(at) <= NOTE_RANGE {
+            let ear = m.pos + Vec3::Y * 0.3;
+            if m.pos.distance(at) <= NOTE_RANGE && !shared::sasayaki::occluded(|q| world.get(q).map_or(AIR, |x| x.0), at.to_array(), ear.to_array()) {
                 m.kesaran.note = Some((pos, NOTE_MEMORY));
             }
         }
@@ -467,6 +470,20 @@ mod tests {
         srv.world.set(drum, blocks::NOTE, 0);
         srv.kesaran_hear(drum);
         assert_eq!(spirit(&srv, id).kesaran.note.map(|n| n.0), Some(drum));
+        // G22 : un mur de laine entre eux etouffe le taiko.
+        let other = [drum[0] - 12, 300, drum[2]];
+        srv.world.set(other, blocks::NOTE, 0);
+        let p = cell(spirit(&srv, id).pos);
+        let (sx, sz) = if (other[0] - p[0]).abs() >= (other[2] - p[2]).abs() { (1, 0) } else { (0, 1) };
+        let mid = [(other[0] + p[0]) / 2, 300, (other[2] + p[2]) / 2];
+        for a in -6..=6 {
+            for dy in 0..=6 {
+                srv.world.set([mid[0] + a * sz, 297 + dy + p[1] - 300, mid[2] + a * sx], WOOL, 0);
+            }
+        }
+        assert!(spirit(&srv, id).pos.distance(Vec3::new(other[0] as f64 + 0.5, 300.5, other[2] as f64 + 0.5)) <= NOTE_RANGE, "a portee");
+        srv.kesaran_hear(other);
+        assert_eq!(spirit(&srv, id).kesaran.note.map(|n| n.0), Some(drum), "la laine etouffe le second taiko");
         srv.mobs.iter_mut().find(|m| m.id == id).unwrap().kesaran.bag = Some(Stack::new(items::APPLE, 2));
         srv.clients.get_mut(&1).unwrap().pos = [at.x - 12.0, at.y, at.z + 12.0];
         let mut thrown = None;

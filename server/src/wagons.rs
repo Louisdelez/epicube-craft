@@ -49,18 +49,113 @@ pub(crate) struct CartEvents {
 
 /// Le frein et la vitesse de pointe d'un chariot (getSlowdownFactor, getMaxSpeed, MinecartFurnace) ; `top` : la
 /// vitesse de pointe de la regle `vitesse_max_chariot` (8 blocs par seconde d'origine).
+/// G22 : dans l'eau, la vitesse de pointe tombe de moitie (OldMinecartBehavior.getMaxSpeed : 0,2 au lieu de 0,4) ;
+/// celle du kikansha passe de 0,5 a 0,75 fois la pointe mouillee.
 fn roll_of(world: &World, m: &crate::mobs::Mob, ridden: bool, top: f64) -> crate::rails::Roll {
     use crate::rails::Roll;
+    let wet = world.get([m.pos.x.floor() as i32, (m.pos.y + 0.1).floor() as i32, m.pos.z.floor() as i32]).is_some_and(|(b, _)| b == WATER);
+    let top = if wet { top / 2.0 } else { top };
     match m.kind {
         mk::CHEST_CART | mk::HOPPER_CART => {
             let full = world.cargo.get(&m.id).map_or(0, |s| shared::signal::fullness(s)).min(15);
-            Roll { drag: 0.98 + (15 - full) as f64 * 0.001, top, engine: false }
+            Roll { drag: 0.98 + (15 - full) as f64 * 0.001, top, engine: false, wet }
         }
         mk::FURNACE_CART => {
             let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
-            Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: ENGINE_TOP, engine }
+            Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: if wet { ENGINE_TOP * 0.75 } else { ENGINE_TOP }, engine, wet }
         }
-        _ => Roll { drag: if ridden { 0.997 } else { 0.96 }, top, engine: false },
+        _ => Roll { drag: if ridden { 0.997 } else { 0.96 }, top, engine: false, wet },
+    }
+}
+
+/// La poussee d'un corps sur un chariot (AbstractMinecart.push) : de `cart` vers `body`, 0,05 bloc par tick au plus.
+fn shove(cart: Vec3, body: Vec3) -> Option<Vec3> {
+    let (mut xa, mut za) = (body.x - cart.x, body.z - cart.z);
+    let dd = xa * xa + za * za;
+    if dd < 1.0e-4 {
+        return None;
+    }
+    let dd = dd.sqrt();
+    let pow = (1.0 / dd).min(1.0);
+    xa = xa / dd * pow * 0.05;
+    za = za / dd * pow * 0.05;
+    Some(Vec3::new(xa, 0.0, za))
+}
+
+impl Server {
+    /// G22 : les corps qui touchent un chariot le poussent (LivingEntity.pushEntities, AbstractMinecart.push) : lui
+    /// recule de la poussee, une creature d'un quart ; deux chariots qui se touchent dans l'axe de la voie mettent
+    /// leur vitesse en commun (pushOtherMinecart : le kikansha entraine l'autre).
+    pub(crate) fn cart_push(&mut self) {
+        let carts: Vec<usize> = (0..self.mobs.len()).filter(|&i| mk::is_cart(self.mobs[i].kind) && self.mobs[i].hp > 0.0 && !self.mobs[i].dead).collect();
+        if carts.is_empty() {
+            return;
+        }
+        const HW: f64 = 0.49;
+        const H: f64 = 0.7;
+        let touch = |a: Vec3, ahw: f64, ah: f64, b: Vec3, bhw: f64, bh: f64| (a.x - b.x).abs() < ahw + bhw && (a.z - b.z).abs() < ahw + bhw && a.y < b.y + bh && b.y < a.y + ah;
+        let dim = self.dim;
+        let walkers: Vec<(Vec3, Option<u32>)> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == dim && c.mode != shared::rules::SPECTATOR).map(|c| (Vec3::from(c.pos), c.riding)).collect();
+        for &ci in &carts {
+            let (cid, cp) = (self.mobs[ci].id, self.mobs[ci].pos);
+            // Les joueurs : seul le chariot bouge (le joueur se pousse lui-meme, chez lui).
+            for (p, riding) in &walkers {
+                if *riding != Some(cid) && touch(cp, HW, H, *p, 0.3, 1.8) {
+                    if let Some(s) = shove(cp, *p) {
+                        self.mobs[ci].vel -= s / DT;
+                    }
+                }
+            }
+            // Les creatures vivantes : chacun sa part.
+            for j in 0..self.mobs.len() {
+                let o = &self.mobs[j];
+                if j == ci || o.hp <= 0.0 || o.dead || mk::vehicle(o.kind) || mk::spectral(o.kind) || o.seat.is_some() || o.kind == mk::REISEKI {
+                    continue;
+                }
+                let (hw, h) = o.dims();
+                if !touch(cp, HW, H, o.pos, hw, h) {
+                    continue;
+                }
+                if let Some(s) = shove(cp, o.pos) {
+                    self.mobs[ci].vel -= s / DT;
+                    let k = self.mobs[j].knock_k();
+                    self.mobs[j].vel += s / 4.0 / DT * if k > 0.0 { 1.0 } else { 0.0 };
+                }
+            }
+        }
+        // Chariot contre chariot, a 0,2 bloc pres (OldMinecartBehavior.pushAndPickupEntities).
+        for &a in &carts {
+            for &b in &carts {
+                if a == b {
+                    continue;
+                }
+                let (pa, pb) = (self.mobs[a].pos, self.mobs[b].pos);
+                if !touch(pa, HW + 0.2, H, pb, HW, H) {
+                    continue;
+                }
+                // b.push(a) : b recule, a avance (pushOtherMinecart, vu de b).
+                let Some(x) = shove(pb, pa) else { continue };
+                let dir = Vec3::new(pa.x - pb.x, 0.0, pa.z - pb.z).normalize_or_zero();
+                let yaw = self.mobs[b].yaw;
+                let facing = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+                if dir.dot(facing).abs() < 0.8 {
+                    continue;
+                }
+                let (vb, va) = (self.mobs[b].vel * DT, self.mobs[a].vel * DT);
+                let flat = |v: Vec3| Vec3::new(v.x, 0.0, v.z);
+                let (fa, fb) = (self.mobs[a].kind == mk::FURNACE_CART, self.mobs[b].kind == mk::FURNACE_CART);
+                let (nb, na) = if fa && !fb {
+                    (Vec3::new(vb.x * 0.2, vb.y, vb.z * 0.2) + flat(va) - x, Vec3::new(va.x * 0.95, va.y, va.z * 0.95))
+                } else if fb && !fa {
+                    (Vec3::new(vb.x * 0.95, vb.y, vb.z * 0.95), Vec3::new(va.x * 0.2, va.y, va.z * 0.2) + flat(vb) + x)
+                } else {
+                    let avg = flat(va + vb) / 2.0;
+                    (Vec3::new(vb.x * 0.2, vb.y, vb.z * 0.2) + avg - x, Vec3::new(va.x * 0.2, va.y, va.z * 0.2) + avg + x)
+                };
+                self.mobs[b].vel = nb / DT;
+                self.mobs[a].vel = na / DT;
+            }
+        }
     }
 }
 
@@ -382,6 +477,38 @@ mod tests {
         c.ready = true;
         srv.clients.insert(id, c);
         rx
+    }
+
+    /// G22 : un cochon contre le chariot le pousse le long de la voie ; deux chariots se passent leur elan ; dans
+    /// l'eau, la pointe tombe de moitie.
+    #[test]
+    fn carts_are_pushed_and_slowed_by_water() {
+        let mut srv = track();
+        srv.spawning = false;
+        let v = cart(&mut srv, mk::CART, 4.5);
+        let pig = srv.next_drop;
+        srv.spawn_mob(mk::PIG, Vec3::new(4.0, 301.0, 8.9), 0.0, 10.0);
+        for _ in 0..20 {
+            srv.mobs.iter_mut().find(|m| m.id == pig).unwrap().pos = mob(&srv, v).pos + Vec3::new(-0.5, 0.0, 0.4);
+            srv.cart_push();
+            srv.tick_mobs();
+        }
+        assert!(mob(&srv, v).pos.x > 4.6, "pousse vers +x : {}", mob(&srv, v).pos.x);
+        assert!((mob(&srv, v).pos.z - 8.5).abs() < 0.01, "il reste sur la voie");
+        // Un chariot lance rattrape l'autre : ils partagent leur elan.
+        srv.mobs.retain(|m| m.id != pig);
+        let w = cart(&mut srv, mk::CART, 9.5);
+        srv.mobs.iter_mut().find(|m| m.id == v).unwrap().pos = Vec3::new(8.6, 301.0, 8.5);
+        srv.mobs.iter_mut().find(|m| m.id == v).unwrap().vel = Vec3::new(6.0, 0.0, 0.0);
+        srv.mobs.iter_mut().find(|m| m.id == w).unwrap().vel = Vec3::ZERO;
+        srv.cart_push();
+        assert!(mob(&srv, w).vel.x > 1.0, "l'autre part : {}", mob(&srv, w).vel);
+        // Dans l'eau : la pointe de moitie.
+        srv.world.set([12, 301, 8], WATER, 0);
+        let m = srv.mobs.iter_mut().find(|m| m.id == w).unwrap();
+        m.pos = Vec3::new(12.5, 301.0, 8.5);
+        let roll = roll_of(&srv.world, mob(&srv, w), false, 8.0);
+        assert!(roll.wet && roll.top == 4.0);
     }
 
     fn cart(srv: &mut Server, kind: u8, x: f64) -> u32 {

@@ -902,6 +902,15 @@ mod tests {
         srv.give_effect(1, Effect::new(fx::ABSORPTION, 0, 2400));
         srv.hurt(1, 6.0, Dmg::Magic, Vec3::ZERO, false, 0);
         assert_eq!((srv.clients[&1].hp, srv.clients[&1].absorb), (18.0, 0.0));
+        // G22 : l'absorption max (attribut) garde ses coeurs dores une fois l'effet parti, jusqu'a elle.
+        reset(&mut srv);
+        let more = shared::zokusei::Modifier { id: "epicube:essai".into(), amount: 2.0, op: shared::zokusei::ADD_VALUE };
+        srv.clients.get_mut(&1).unwrap().attrs.put(shared::zokusei::MAX_ABSORPTION, more);
+        srv.give_effect(1, Effect::new(fx::ABSORPTION, 0, 2400));
+        assert_eq!(srv.clients[&1].absorb, 4.0);
+        srv.clear_effects(1, Some(fx::ABSORPTION));
+        assert_eq!(srv.clients[&1].absorb, 2.0);
+        srv.clients.get_mut(&1).unwrap().attrs = Default::default();
         // Dans la lave : 4 points par demi-seconde et le feu pour 15 s ; dans l'eau, il s'eteint.
         reset(&mut srv);
         let feet = [c[0], c[1], c[2]];
@@ -1064,6 +1073,18 @@ mod tests {
             }
         }
         assert_eq!(srv.shelves(altar), 15);
+        // G22 : un bloc plein entre l'autel et ses etageres les fait taire (il faut de l'air entre eux).
+        srv.world.set([altar[0] + 1, altar[1], altar[2]], STONE, 0);
+        assert_eq!(srv.shelves(altar), 12);
+        srv.world.set([altar[0] + 1, altar[1], altar[2]], AIR, 0);
+        assert_eq!(srv.shelves(altar), 15);
+        // Le gong d'un palier de cinq niveaux, pas plus d'une fois en cinq secondes.
+        srv.tick = 1000;
+        while rx.try_recv().is_ok() {}
+        srv.give_xp(1, 1);
+        srv.give_xp(1, 1);
+        let gongs = std::iter::from_fn(|| rx.try_recv().ok()).filter(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::XP, pitch, .. } if *pitch > 0)).count();
+        assert_eq!(gongs, 1);
         srv.open_window(1, Win::Enchant(altar));
         {
             let cl = srv.clients.get_mut(&1).unwrap();

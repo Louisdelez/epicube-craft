@@ -116,6 +116,18 @@ impl Server {
             }
             return (want, dir);
         }
+        // G22 : Kuraoni court a 1,2 sur la creature qui l'a fache et la frappe de 30 toutes les 18 ticks ; son coup
+        // repousse son cri (Warden.doHurtTarget).
+        if m.kind == mk::KURAONI {
+            let busy = super::kuraoni::busy(m);
+            let want = if flat > 0.8 && !busy { steer(&self.world, m, at, speed * mk::pace(1.2), difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+            if !busy && (at.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0 && m.atk_cd <= 0.0 {
+                m.atk_cd = 0.9;
+                m.kuraoni.sonic_rest = super::kuraoni::SONIC_REST;
+                acts.push(Act::Bite(victim, m.melee(), dir, m.id));
+            }
+            return (want, dir);
+        }
         let want = if flat > 0.8 { steer(&self.world, m, at, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if (at.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0 && m.atk_cd <= 0.0 {
             m.atk_cd = 1.0;
@@ -135,7 +147,7 @@ impl Server {
         let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
-        m.vel += (dir * 7.0 + Vec3::Y * 4.5) * super::higuma::knock_taken(m.kind);
+        m.vel += (dir * 7.0 + Vec3::Y * 4.5) * m.knock_k();
         (m.panic, m.flee_from) = (4.0, from);
         let (dead, kind) = (m.hp <= 0.0, m.kind);
         self.broadcast(ServerMsg::MobHurt { id: victim }, None);

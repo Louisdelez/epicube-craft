@@ -93,6 +93,19 @@ pub const STEP_HEIGHT: usize = 33;
 pub const SUBMERGED_MINING_SPEED: usize = 34;
 pub const WAYPOINT_TRANSMIT_RANGE: usize = 38;
 pub const WAYPOINT_RECEIVE_RANGE: usize = 39;
+/// G22 : les autres attributs que le jeu suit desormais.
+pub const AIR_DRAG_MODIFIER: usize = 0;
+pub const BELOW_NAME_DISTANCE: usize = 6;
+pub const BOUNCINESS: usize = 9;
+pub const CAMERA_DISTANCE: usize = 11;
+pub const FLYING_SPEED: usize = 15;
+pub const FRICTION_MODIFIER: usize = 17;
+pub const MOVEMENT_EFFICIENCY: usize = 25;
+pub const NAME_TAG_DISTANCE: usize = 27;
+pub const SPAWN_REINFORCEMENTS: usize = 32;
+pub const SWEEPING_DAMAGE_RATIO: usize = 35;
+pub const TEMPT_RANGE: usize = 36;
+pub const WATER_MOVEMENT_EFFICIENCY: usize = 37;
 
 /// Les trois opérations d'un modificateur, et leurs noms de Minecraft.
 pub const ADD_VALUE: u8 = 0;

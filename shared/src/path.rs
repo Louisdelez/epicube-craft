@@ -36,6 +36,16 @@ pub struct Query {
     pub reach: i32,
     /// Elle passe les portes en bois fermees (l'oni qui les enfonce : GroundPathNavigation.setCanOpenDoors).
     pub doors: bool,
+    /// G22 : le cout d'une case de neige poudreuse (PathType.POWDER_SNOW) : negatif, elle n'y entre pas (toutes les
+    /// creatures) ; Kuraoni et le kodama y passent pour 8.
+    pub powder: f64,
+    /// G22 : elle pousse les portes de bois et d'akagane (le villageois, le karakuri : setCanOpenDoors).
+    pub opens: bool,
+}
+
+/// Le cout de la neige poudreuse pour une creature (Mob.setPathfindingMalus, PathType.POWDER_SNOW).
+pub fn powder_malus(kind: u8) -> f64 {
+    if matches!(kind, crate::mobs::KURAONI | crate::mobs::KODAMA_MOB) { 8.0 } else { -1.0 }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -80,9 +90,14 @@ impl Memo {
         *self.stand.entry((x, y, z)).or_insert_with(|| stand(w, q, x, y, z))
     }
 
-    fn malus(&mut self, w: &impl BlockSource, x: i32, y: i32, z: i32) -> f64 {
-        *self.malus.entry((x, y, z)).or_insert_with(|| malus(w, x, y, z))
+    fn malus(&mut self, w: &impl BlockSource, q: &Query, x: i32, y: i32, z: i32) -> f64 {
+        *self.malus.entry((x, y, z)).or_insert_with(|| malus(w, x, y, z) + if powdered(w, q, x, y, z) { q.powder.max(0.0) } else { 0.0 })
     }
+}
+
+/// La creature, debout en (x, y, z), aurait-elle de la neige poudreuse autour du corps ?
+fn powdered(w: &impl BlockSource, q: &Query, x: i32, y: i32, z: i32) -> bool {
+    (0..q.h.ceil().max(1.0) as i32).any(|dy| cell_of(w, x, y + dy, z) == crate::kori::KONAYUKI)
 }
 
 /// Hauteur ou une creature tient debout dans la colonne (x, z), a partir de la case y : sur ce qui est
@@ -95,8 +110,12 @@ fn stand(w: &impl BlockSource, q: &Query, x: i32, y: i32, z: i32) -> Option<f64>
     }
     // Une porte fermee barre le passage, meme si son panneau laisse de la place dans la case.
     // L'oni qui enfonce les portes compte passer celles en bois.
-    let closed = |y: i32| w.cell(x, y, z).is_some_and(|(b, m)| blocks::closed_door(b, m) && !(q.doors && b == blocks::DOOR));
+    let closed = |y: i32| w.cell(x, y, z).is_some_and(|(b, m)| blocks::closed_door(b, m) && !(q.doors && b == blocks::DOOR) && !(q.opens && blocks::shape(b) == blocks::Shape::Door && b != blocks::IRON_DOOR));
     if closed(y) || closed(y + 1) {
+        return None;
+    }
+    // G22 : la neige poudreuse lui est interdite (cout negatif).
+    if q.powder < 0.0 && powdered(w, q, x, y, z) {
         return None;
     }
     // Dans l'eau, on nage : pas besoin d'appui.
@@ -227,7 +246,7 @@ pub fn find(w: &impl BlockSource, q: &Query, from: DVec3, to: DVec3) -> Option<V
         }
         for (nk, nfeet) in neighbors(w, q, &mut memo, key, feet) {
             let step = DVec3::new((nk.0 - key.0) as f64, nfeet - feet, (nk.2 - key.2) as f64).length();
-            let ng = g + step + memo.malus(w, nk.0, nk.1, nk.2);
+            let ng = g + step + memo.malus(w, q, nk.0, nk.1, nk.2);
             let nwalked = walked + step;
             let better = nodes.get(&nk).is_none_or(|n| !n.closed && ng < n.g);
             if nwalked < q.max_len && better {
@@ -314,7 +333,26 @@ mod tests {
     }
 
     fn zombie() -> Query {
-        Query { hw: 0.3, h: 1.95, max_nodes: 560, max_fall: 3, max_len: 64.0, reach: 0, doors: false }
+        Query { hw: 0.3, h: 1.95, max_nodes: 560, max_fall: 3, max_len: 64.0, reach: 0, doors: false, powder: -1.0, opens: false }
+    }
+
+    /// G22 : une creature contourne la neige poudreuse ; Kuraoni la traverse (cout 8).
+    #[test]
+    fn powder_snow_is_avoided() {
+        let mut m = HashMap::new();
+        for z in -3..=3 {
+            for x in 3..=5 {
+                m.insert((x, 1, z), crate::kori::KONAYUKI);
+            }
+        }
+        let w = Map(m);
+        let path = find(&w, &zombie(), DVec3::new(0.5, 1.0, 0.5), DVec3::new(8.5, 1.0, 0.5)).unwrap();
+        assert!(path.iter().all(|p| w.cell(p.x.floor() as i32, 1, p.z.floor() as i32).unwrap().0 != crate::kori::KONAYUKI), "{path:?}");
+        assert!(path.last().unwrap().distance(DVec3::new(8.5, 1.0, 0.5)) < 1.0);
+        let oni = Query { powder: powder_malus(crate::mobs::KURAONI), ..zombie() };
+        let path = find(&w, &oni, DVec3::new(0.5, 1.0, 0.5), DVec3::new(8.5, 1.0, 0.5)).unwrap();
+        assert!(path.last().unwrap().distance(DVec3::new(8.5, 1.0, 0.5)) < 1.0);
+        assert_eq!(powder_malus(crate::mobs::YAGI), -1.0);
     }
 
     #[test]

@@ -1352,6 +1352,8 @@ mod tests {
         assert!(((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() >= 2.0);
         assert!((a[0] - 8.0).abs() <= 6.5 && (b[2] - 8.0).abs() <= 6.5);
         // Monter, tourner, blesser.
+        // Les ticks plus haut ont pu faire naitre des betes : seules celles de l'essai restent, pour que `limit=1` les trouve.
+        srv.mobs.retain(|m| m.kind != mk::UMA && m.kind != mk::COW);
         let horse = mob(&mut srv, mk::UMA, [6.5, 301.0, 6.5]);
         let cow = mob(&mut srv, mk::COW, [3.5, 301.0, 6.5]);
         assert!(run(&mut srv, "/monter @s monter @e[type=uma,limit=1]").is_ok());

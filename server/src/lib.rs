@@ -642,6 +642,8 @@ struct Client {
     /// Points d'experience, et la graine des offres de l'autel (elle change a chaque enchantement pose).
     xp: u32,
     xp_dirty: bool,
+    /// G22 : le tick du dernier gong de palier (lastLevelUpTime).
+    level_up_at: u64,
     xp_seed: u64,
     held_sent: u16,
     /// Les motifs (des bannieres tenues) annonces avec la tenue.
@@ -1584,6 +1586,7 @@ impl Client {
                         tints_sent: [0; 4],
                         xp: 0,
                         xp_dirty: false,
+                        level_up_at: 0,
                         xp_seed: 0,
                         held_sent: 0,
                         art_sent: [0; 2],
@@ -1800,9 +1803,10 @@ pub(crate) fn sharp(ench: shared::ench::Ench) -> f64 {
 }
 
 /// Degats du fauchage d'une lame sur les voisins de la cible : 1, plus une part du coup selon le Fauchage.
-pub(crate) fn swept(ench: shared::ench::Ench, dmg: f64) -> f64 {
+/// G22 : `ratio`, l'attribut de balayage du joueur, s'ajoute a la part du Fauchage (SWEEPING_DAMAGE_RATIO).
+pub(crate) fn swept(ench: shared::ench::Ench, dmg: f64, ratio: f64) -> f64 {
     let l = ench.level(shared::ench::SWEEPING) as f64;
-    1.0 + dmg * l / (l + 1.0)
+    1.0 + dmg * (l / (l + 1.0) + ratio)
 }
 
 /// Ce qu'il advient d'un coup porte a un joueur.
@@ -2077,7 +2081,7 @@ impl Server {
             return;
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
-        let power = items::charge(elapsed, c.effects.attack_speed(w.speed));
+        let power = items::charge(elapsed, c.effects.attack_speed(w.speed + c.attrs.delta(shared::zokusei::ATTACK_SPEED, 4.0)));
         let ready = power > 0.85;
         // En courant, l'arme en garde : le coup repousse loin, mais n'est ni critique ni fauchant.
         let sprint = sprint && ready;
@@ -2107,7 +2111,9 @@ impl Server {
         let away = Vec3::new(victim.0.x - from.x, 0.0, victim.0.z - from.z).normalize_or_zero();
         // Le recul souleve qui a les pieds au sol ; en l'air, il ne fait que pousser : c'est ce qui permet d'enchainer.
         let lift = if victim.3 { 4.5 } else { 1.2 };
-        let knock = (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * lift) * w.knock;
+        // G22 : le recul des coups de l'attribut (ATTACK_KNOCKBACK) compte comme des niveaux de Recul.
+        let kb = ench.level(shared::ench::KNOCKBACK) as f64 + self.clients.get(&id).map_or(0.0, |c| c.attrs.value(shared::zokusei::ATTACK_KNOCKBACK, 0.0));
+        let knock = (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * kb) + Vec3::Y * lift) * w.knock;
         let kind = if crit { blow::CRIT } else if sprint { blow::SPRINT } else { blow::PLAIN };
         self.blame = self.clients.get(&id).map(|c| c.name.clone());
         self.blame_with = self.clients.get(&id).and_then(|c| c.inv[c.sel]).and_then(|st| self.names.get(&st.name).cloned());
@@ -2149,7 +2155,8 @@ impl Server {
             return;
         }
         // Fauchage : la lame effleure aussi les voisins de la cible, joueurs et creatures.
-        let (radius, side) = if held == Some(items::NAGINATA) { (2.6, dmg * 0.5) } else { (1.6, swept(ench, dmg)) };
+        let ratio = self.clients.get(&id).map_or(0.0, |c| c.attrs.value(shared::zokusei::SWEEPING_DAMAGE_RATIO, 0.0));
+        let (radius, side) = if held == Some(items::NAGINATA) { (2.6, dmg * 0.5) } else { (1.6, swept(ench, dmg, ratio)) };
         let dim = victim.1;
         let near: Vec<(u32, Vec3)> = self
             .clients
@@ -3181,6 +3188,7 @@ impl Server {
 
     /// Donne de l'experience a un joueur (le Raccommodage ne joue que sur les orbes, voir `orbes`).
     pub(crate) fn give_xp(&mut self, id: u32, points: u32) {
+        let tick = self.tick;
         let Some(c) = self.clients.get_mut(&id).filter(|c| points > 0 && !c.dead) else { return };
         let left = points;
         c.xp = c.xp.saturating_add(left);
@@ -3188,6 +3196,14 @@ impl Server {
         c.xp_dirty = true;
         let at = [c.pos[0].floor() as i32, c.pos[1].floor() as i32 + 1, c.pos[2].floor() as i32];
         c.send(ServerMsg::Sound { pos: at, kind: shared::proto::sound::XP, pitch: 0 });
+        // G22 : un gong quand on gagne de l'experience a un niveau multiple de cinq, au plus toutes les cinq secondes, d'autant plus fort que le
+        // niveau est haut (Player.giveExperiencePoints : niveau / 30, 1 au-dela, x 0,75).
+        let level = shared::ench::level_of(c.xp).0;
+        if level % 5 == 0 && level > 0 && tick > c.level_up_at + 100 {
+            c.level_up_at = tick;
+            let vol = if level > 30 { 1.0 } else { level as f32 / 30.0 } * 0.75;
+            c.send(ServerMsg::Sound { pos: at, kind: shared::proto::sound::XP, pitch: (vol * 100.0).round().max(1.0) as u8 });
+        }
     }
 
     /// Retire `levels` niveaux a un joueur, en gardant sa part du niveau en cours.
@@ -3206,7 +3222,9 @@ impl Server {
             for dz in -2..=2i32 {
                 for dx in -2..=2i32 {
                     let ring = dx.abs() == 2 || dz.abs() == 2;
-                    if ring && self.world.get([at[0] + dx, at[1] + dy, at[2] + dz]).is_some_and(|(b, _)| b == blocks::BOOKSHELF) {
+                    // G22 : entre l'autel et l'etagere, de l'air (ou un bloc remplacable) : EnchantingTableBlock.
+                    let between = self.world.get([at[0] + dx / 2, at[1] + dy, at[2] + dz / 2]).is_none_or(|(b, _)| items::replaceable(b));
+                    if ring && between && self.world.get([at[0] + dx, at[1] + dy, at[2] + dz]).is_some_and(|(b, _)| b == blocks::BOOKSHELF) {
                         n += 1;
                     }
                 }
@@ -3581,12 +3599,13 @@ impl Server {
         }
         let held = c.held();
         let tool_ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
-        let Some(time) = items::break_time_at(b, m, held, tool_ench.level(shared::ench::EFFICIENCY)) else { return };
+        let zk = |a: usize, base: f64| c.attrs.value(a, base);
+        let Some(time) = items::break_time_attr(b, m, held, tool_ench.level(shared::ench::EFFICIENCY), zk(shared::zokusei::MINING_EFFICIENCY, 0.0)) else { return };
         let eye = [c.pos[0].floor() as i32, (c.pos[1] + 1.62).floor() as i32, c.pos[2].floor() as i32];
         let under = self.world.water(eye);
         // Un joueur suspendu (echelle) ou qui vient de sauter mine plus lentement : le client mesure de son
         // cote, la tolerance couvre l'ecart.
-        let factor = items::dig_factor(c.effects.dig_factor(), true, under && c.wearing(0, shared::ench::AQUA_AFFINITY) == 0);
+        let factor = items::dig_factor_attr(c.effects.dig_factor(), true, under, c.wearing(0, shared::ench::AQUA_AFFINITY) > 0, zk(shared::zokusei::SUBMERGED_MINING_SPEED, 0.2), zk(shared::zokusei::BLOCK_BREAK_SPEED, 1.0));
         let time = time / factor.max(1e-6);
         // Tolerance sur la duree : le client mesure le temps de son cote.
         let now = Instant::now();
@@ -6037,7 +6056,8 @@ impl Server {
                 let before = c.air;
                 // Sous l'eau sans souffle de kappa : le souffle s'use ; dans une colonne de bulles, il revient.
                 if self.world.liquid(head).is_some_and(|(b, m)| b == WATER && shared::awa::column(b, m).is_none()) && !c.effects.breathes_water() {
-                    c.air -= AIR_PER_SECOND * DT / (1.0 + c.worn(shared::ench::RESPIRATION) as f64);
+                    // G22 : le souffle de l'attribut (OXYGEN_BONUS, que la Respiration nourrit) espace la perte.
+                    c.air -= AIR_PER_SECOND * DT / (1.0 + c.worn(shared::ench::RESPIRATION) as f64 + c.attrs.value(shared::zokusei::OXYGEN_BONUS, 0.0));
                     if c.air <= -AIR_PER_SECOND {
                         c.air = 0.0;
                         hurts.push((*id, 2.0, blessure::Dmg::Drown));
@@ -6089,7 +6109,7 @@ impl Server {
                 if alive {
                     i += 1;
                 } else if c.effects.list.remove(i).kind == fx::ABSORPTION {
-                    c.absorb = 0.0;
+                    c.absorb = c.absorb.min(c.attrs.value(shared::zokusei::MAX_ABSORPTION, 0.0));
                     c.stats_dirty = true;
                 }
             }
@@ -6449,6 +6469,7 @@ impl Server {
         self.tick_leashes();
         self.tick_mobs();
         self.cram();
+        self.cart_push();
         self.orochi_bar();
         self.tick_toro();
         self.tick_kanju();

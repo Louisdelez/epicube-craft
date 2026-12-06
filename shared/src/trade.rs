@@ -184,7 +184,19 @@ pub enum Gen {
     Brew(u8, u16),
     /// G7 : un ezu d'explorateur de ce genre, pour `price` koban et un hōi-ban (le cartographe).
     Map(u8, u8),
+    /// G22 : une ayashii-jiru pour `price` koban, a l'effet tire parmi ceux du fermier (SetStewEffectFunction).
+    Stew(u8),
 }
+
+/// G22 : les effets de la soupe du fermier et leur duree en ticks (secondes x 20, la satiete instantanee).
+pub const STEW_EFFECTS: [(crate::effects::Kind, u32); 6] = [
+    (crate::effects::NIGHT_VISION, 100),
+    (crate::effects::JUMP_BOOST, 160),
+    (crate::effects::WEAKNESS, 140),
+    (crate::effects::BLINDNESS, 120),
+    (crate::effects::POISON, 280),
+    (crate::effects::SATURATION, 7),
+];
 
 /// Le type d'un villageois, selon le pays ou il nait (VillagerType.byBiome) : il decide des cartes que vend le
 /// cartographe.
@@ -228,6 +240,31 @@ fn cartographer_maps(level: u8, vtype: u8) -> Vec<Deal> {
         .map(|(kind, _)| map(kind, 8, 5))
         .collect(),
         3 => vec![map(z::TRIAL, 12, 10), map(z::MONUMENT, 13, 10)],
+        // G22 : les bannieres du cartographe, aux couleurs du pays du marchand (createCartographerBannerSell).
+        4 => {
+            use crate::dyes::*;
+            [
+                (WHITE, &[VT_SNOW, VT_PLAINS][..]),
+                (ORANGE, &[VT_SAVANNA, VT_DESERT][..]),
+                (MAGENTA, &[VT_SAVANNA][..]),
+                (BLUE, &[VT_SNOW, VT_TAIGA][..]),
+                (LIGHT_BLUE, &[VT_SNOW, VT_SWAMP][..]),
+                (YELLOW, &[VT_PLAINS, VT_JUNGLE][..]),
+                (LIME, &[VT_DESERT, VT_TAIGA][..]),
+                (PINK, &[VT_TAIGA, VT_PLAINS][..]),
+                (GRAY, &[VT_DESERT][..]),
+                (CYAN, &[VT_DESERT, VT_SNOW][..]),
+                (PURPLE, &[VT_TAIGA, VT_SWAMP][..]),
+                (BROWN, &[VT_PLAINS, VT_JUNGLE][..]),
+                (GREEN, &[VT_DESERT, VT_SAVANNA, VT_JUNGLE][..]),
+                (RED, &[VT_SNOW, VT_SAVANNA][..]),
+                (BLACK, &[VT_SWAMP][..]),
+            ]
+            .into_iter()
+            .filter(|(_, types)| types.contains(&vtype))
+            .map(|(c, _)| d(Gen::Sell(2, banner(c) as Id, 1), 12, 15))
+            .collect()
+        }
         5 => vec![map(z::MANSION, 14, 30)],
         _ => Vec::new(),
     }
@@ -306,8 +343,8 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (FARMER, 1) => vec![d(Buy(WHEAT_ITEM, 20), 16, 2), d(Buy(SOY_BEANS, 26), 16, 2), d(Buy(CARROT_ITEM, 22), 16, 2), d(Buy(KABU_ITEM, 15), 16, 2), d(Sell(1, BREAD, 6), 16, 1)],
         (FARMER, 2) => vec![d(Buy(KABOCHA as Id, 6), 12, 10), d(Sell(1, KABOCHA_PAI, 4), 12, 5), d(Sell(1, APPLE, 4), 16, 5)],
         (FARMER, 3) => vec![d(Sell(3, KUKKI, 18), 12, 10), d(Buy(SUIKA as Id, 4), 12, 20)],
-        (FARMER, 4) => vec![d(Sell(1, KINOKO_JIRU, 1), 12, 15)],
-        (FARMER, 5) => vec![d(Sell(3, GOLDEN_DAIKON, 3), 12, 30)],
+        (FARMER, 4) => vec![d(Sell(3, crate::kagami::KAGAMI as Id, 1), 12, 15), d(Stew(1), 12, 15)],
+        (FARMER, 5) => vec![d(Sell(3, GOLDEN_DAIKON, 3), 12, 30), d(Sell(4, GOLDEN_KABOCHA, 3), 12, 30)],
 
         (FISHERMAN, 1) => vec![d(Buy(STRING, 20), 16, 2), d(Buy(COAL, 10), 16, 2), d(Swap(1, RAW_FISH, 6, COOKED_SABA, 6), 16, 1), d(Sell(3, SABA_BUCKET, 1), 16, 1)],
         (FISHERMAN, 2) => vec![d(Buy(RAW_FISH, 15), 16, 10), d(Swap(1, RAW_SAKE, 6, COOKED_FISH, 6), 16, 5), d(Sell(2, IRORI as Id, 1), 12, 5)],
@@ -319,24 +356,24 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (SHEPHERD, 2) => vec![d(BuyOne(DYES_A, 12), 16, 10), d(SellOne(1, ANY_WOOL, 1), 16, 5), d(SellOne(1, ANY_CARPET, 4), 16, 5)],
         (SHEPHERD, 3) => vec![d(BuyOne(DYES_J, 12), 16, 20), d(SellOne(3, ANY_FUTON, 1), 12, 10)],
         (SHEPHERD, 4) => vec![d(BuyOne(DYES_E, 12), 16, 30), d(SellOne(3, ANY_BANNER, 1), 12, 15)],
-        (SHEPHERD, 5) => vec![],
+        (SHEPHERD, 5) => vec![d(Sell(2, crate::kakejiku::KAKEJIKU as Id, 3), 12, 30)],
 
         (FLETCHER, 1) => vec![d(Buy(STICK, 32), 16, 2), d(Sell(1, ARROW, 16), 12, 1), d(Swap(1, GRAVEL as Id, 10, FLINT, 10), 12, 1)],
         (FLETCHER, 2) => vec![d(Buy(FLINT, 26), 12, 10), d(Sell(2, YUMI, 1), 12, 5)],
         (FLETCHER, 3) => vec![d(Buy(STRING, 14), 16, 20), d(Sell(3, DOKYU, 1), 12, 10)],
-        (FLETCHER, 4) => vec![d(Buy(FEATHER, 24), 16, 30), g(Enchanted(2, YUMI), 3, 15)],
-        (FLETCHER, 5) => vec![d(Buy(HOOK as Id, 8), 12, 30), g(Enchanted(3, DOKYU), 3, 15), d(Tipped(2, 5), 12, 30)],
+        (FLETCHER, 4) => vec![d(Buy(FEATHER, 24), 16, 30), d(Enchanted(2, YUMI), 3, 15)],
+        (FLETCHER, 5) => vec![d(Buy(HOOK as Id, 8), 12, 30), d(Enchanted(3, DOKYU), 3, 15), d(Tipped(2, 5), 12, 30)],
 
         (LIBRARIAN, 1) => vec![d(Buy(WASHI, 24), 16, 2), g(Book, 12, 1), d(Sell(9, BOOKSHELF as Id, 1), 12, 1)],
         (LIBRARIAN, 2) => vec![d(Buy(BOOK, 4), 12, 10), g(Book, 12, 5), d(Sell(1, LANTERN as Id, 1), 12, 5)],
         (LIBRARIAN, 3) => vec![d(Buy(INK_SAC, 5), 12, 20), g(Book, 12, 10), d(Sell(1, GLASS as Id, 4), 12, 10)],
-        (LIBRARIAN, 4) => vec![d(Buy(WRITABLE_BOOK, 2), 12, 30), g(Book, 12, 15)],
-        (LIBRARIAN, 5) => vec![],
+        (LIBRARIAN, 4) => vec![d(Buy(WRITABLE_BOOK, 2), 12, 30), g(Book, 12, 15), d(Sell(5, WADOKEI, 1), 12, 15), d(Sell(4, HOIBAN, 1), 12, 15)],
+        (LIBRARIAN, 5) => vec![d(Sell(3, crate::dyes::candle(crate::dyes::YELLOW) as Id, 1), 12, 30), d(Sell(3, crate::dyes::candle(crate::dyes::RED) as Id, 1), 12, 30)],
 
         (CARTOGRAPHER, 1) => vec![d(Buy(WASHI, 24), 16, 2), d(Sell(7, EZU_SHIRO, 1), 12, 1)],
         (CARTOGRAPHER, 2) => vec![d(Buy(SHOJI as Id, 11), 16, 10)],
         (CARTOGRAPHER, 3) => vec![d(Buy(HOIBAN, 1), 12, 20)],
-        (CARTOGRAPHER, 4) => vec![d(Sell(7, crate::tokonoma::TOKONOMA as Id, 1), 12, 15), d(SellOne(2, ANY_BANNER, 1), 12, 15)],
+        (CARTOGRAPHER, 4) => vec![d(Sell(7, crate::tokonoma::TOKONOMA as Id, 1), 12, 15)],
         (CARTOGRAPHER, 5) => crate::nobori::katagami_of(crate::nobori::GLOBE).map(|k| d(Sell(8, k, 1), 12, 30)).into_iter().collect(),
 
         (CLERIC, 1) => vec![d(Buy(ROTTEN, 32), 16, 2), d(Sell(1, VOLT_DUST, 2), 12, 1)],
@@ -351,23 +388,23 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (ARMORER, 4) => vec![g(Enchanted(14, worn(LEGS, 4)), 3, 15), g(Enchanted(8, worn(FEET, 4)), 3, 15)],
         (ARMORER, 5) => vec![g(Enchanted(8, worn(HEAD, 4)), 3, 30), g(Enchanted(16, worn(BODY, 4)), 3, 30)],
 
-        (BUTCHER, 1) => vec![d(Buy(RAW_BIRD, 14), 16, 2), d(Buy(RAW_USAGI, 4), 16, 2), d(Buy(RAW_MEAT, 7), 16, 2)],
+        (BUTCHER, 1) => vec![d(Buy(RAW_BIRD, 14), 16, 2), d(Buy(RAW_USAGI, 4), 16, 2), d(Buy(RAW_MEAT, 7), 16, 2), d(Sell(1, NABE, 1), 12, 1)],
         (BUTCHER, 2) => vec![d(Buy(COAL, 15), 16, 2), d(Sell(1, COOKED_MEAT, 5), 16, 5), d(Sell(1, YAKITORI, 8), 16, 5)],
         (BUTCHER, 3) => vec![d(Buy(RAW_MUTTON, 7), 16, 20), d(Buy(RAW_MEAT, 10), 16, 20)],
         (BUTCHER, 4) => vec![d(Buy(NORI_BLOCK as Id, 10), 12, 30)],
         (BUTCHER, 5) => vec![d(Buy(KOKEMOMO_MI, 10), 12, 30)],
 
-        (LEATHERWORKER, 1) => vec![d(Buy(LEATHER, 6), 16, 2), d(Dyed(3, worn(LEGS, 0)), 12, 1), d(Dyed(7, worn(BODY, 0)), 12, 1)],
-        (LEATHERWORKER, 2) => vec![d(Buy(FLINT, 26), 12, 10), d(Dyed(5, worn(HEAD, 0)), 12, 5), d(Dyed(4, worn(FEET, 0)), 12, 5)],
-        (LEATHERWORKER, 3) => vec![d(Buy(USAGI_HIDE, 9), 12, 20), d(Dyed(7, worn(BODY, 0)), 12, 10)],
-        (LEATHERWORKER, 4) => vec![d(Buy(UMIGAME_UROKO, 4), 12, 30), d(Dyed(6, BAJO_LEATHER), 12, 15)],
-        (LEATHERWORKER, 5) => vec![d(Sell(6, SADDLE, 1), 12, 30), d(Dyed(5, worn(HEAD, 0)), 12, 30)],
+        (LEATHERWORKER, 1) => vec![d(Buy(LEATHER, 6), 16, 2), g(Dyed(3, worn(LEGS, 0)), 12, 1), g(Dyed(7, worn(BODY, 0)), 12, 1)],
+        (LEATHERWORKER, 2) => vec![d(Buy(FLINT, 26), 12, 10), g(Dyed(5, worn(HEAD, 0)), 12, 5), g(Dyed(4, worn(FEET, 0)), 12, 5)],
+        (LEATHERWORKER, 3) => vec![d(Buy(USAGI_HIDE, 9), 12, 20), g(Dyed(7, worn(BODY, 0)), 12, 10)],
+        (LEATHERWORKER, 4) => vec![d(Buy(UMIGAME_UROKO, 4), 12, 30), g(Dyed(6, BAJO_LEATHER), 12, 15)],
+        (LEATHERWORKER, 5) => vec![g(Sell(6, SADDLE, 1), 12, 30), g(Dyed(5, worn(HEAD, 0)), 12, 30)],
 
         (MASON, 1) => vec![d(Buy(NENDO_BALL, 10), 16, 2), d(Sell(1, KAWARA_HEN, 10), 16, 1)],
         (MASON, 2) => vec![d(Buy(STONE as Id, 20), 16, 10), d(SellOne(1, Pick::Stones(&[crate::ishi::ISHIGAKI_SCULPTE]), 4), 16, 5)],
-        (MASON, 3) => vec![d(BuyOne(STONES, 16), 16, 20), d(SellOne(1, POLISHED, 4), 16, 10)],
-        (MASON, 4) => vec![d(SellOne(1, ANY_TERRACOTTA, 1), 12, 15), d(SellOne(1, ANY_GLAZED, 1), 12, 15)],
-        (MASON, 5) => vec![],
+        (MASON, 3) => vec![d(BuyOne(STONES, 16), 16, 20), d(SellOne(1, POLISHED, 4), 16, 10), d(Sell(1, crate::shonyu::SHONYU as Id, 4), 16, 10)],
+        (MASON, 4) => vec![d(Buy(crate::yomi::SEKIEI, 12), 12, 30), d(SellOne(1, ANY_TERRACOTTA, 1), 12, 15), d(SellOne(1, ANY_GLAZED, 1), 12, 15)],
+        (MASON, 5) => vec![d(Sell(1, crate::ishi::block(crate::ishi::SEKIEI_PILIER) as Id, 1), 12, 30), d(Sell(1, crate::ishi::block(crate::ishi::SEKIEI) as Id, 1), 12, 30)],
 
         (TOOLSMITH, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(1, tool(AXE, 1), 1), 12, 1), g(Sell(1, tool(SHOVEL, 1), 1), 12, 1), g(Sell(1, tool(PICK, 1), 1), 12, 1), g(Sell(1, tool(HOE, 1), 1), 12, 1)],
         (TOOLSMITH, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10), g(Sell(36, BONSHO as Id, 1), 12, 5)],
@@ -375,7 +412,7 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (TOOLSMITH, 4) => vec![d(Buy(DIAMOND, 1), 12, 30), g(Enchanted(12, tool(AXE, 3)), 3, 15), g(Enchanted(5, tool(SHOVEL, 3)), 3, 15)],
         (TOOLSMITH, 5) => vec![g(Enchanted(13, tool(PICK, 3)), 3, 30)],
 
-        (WEAPONSMITH, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(3, tool(AXE, 2), 1), 12, 1), g(Enchanted(2, tool(SWORD, 2)), 3, 1)],
+        (WEAPONSMITH, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(3, tool(AXE, 2), 1), 12, 1), g(Enchanted(2, tool(SWORD, 2)), 12, 1)],
         (WEAPONSMITH, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10), g(Sell(36, BONSHO as Id, 1), 12, 5)],
         (WEAPONSMITH, 3) => vec![d(Buy(FLINT, 24), 12, 20)],
         (WEAPONSMITH, 4) => vec![d(Buy(DIAMOND, 1), 12, 30), g(Enchanted(12, tool(AXE, 3)), 3, 15)],
@@ -443,6 +480,10 @@ pub fn roll(deal: &Deal, seed: u64) -> Offer {
         Pay(id, n, price) => (st(id, n), None, koban(price)),
         Brew(price, potion) => (koban(price), None, crate::potion::stack(POTION, potion)),
         Map(price, kind) => (koban(price), Some(Stack::new(HOIBAN, 1)), crate::ezu::explorer(kind)),
+        Stew(price) => {
+            let (k, t) = STEW_EFFECTS[dice.below(STEW_EFFECTS.len() as u32) as usize];
+            (koban(price), None, Stack { art: (k as u64 + 1) | (t as u64) << 8, ..Stack::new(AYASHI_JIRU, 1) })
+        }
     };
     let out = if max_dur(out.id) > 0 && out.dur == 0 { Stack { dur: max_dur(out.id), ..out } } else { out };
     Offer { cost, cost2, out, uses: 0, max_uses: deal.uses, xp: deal.xp, mult: deal.mult, demand: 0 }
@@ -555,6 +596,30 @@ pub fn trader_offers(seed: u64) -> Vec<Offer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G22 : les offres de Minecraft qui manquaient : gateau, soupe suspecte, horloge, hoi-ban, bougies, tableau,
+    /// nabe, sekiei, et les bons multiplicateurs et usages.
+    #[test]
+    fn the_missing_minecraft_deals() {
+        for seed in 0..40u64 {
+            let o = roll(&d(Gen::Stew(1), 12, 15), seed);
+            assert_eq!(o.out.id, AYASHI_JIRU);
+            let e = crate::ayashi::effect(o.out.art).expect("un effet");
+            assert!(STEW_EFFECTS.iter().any(|(k, t)| *k == e.kind && *t as i32 == e.ticks));
+        }
+        let has = |p: u8, lv: u8, id: Id| deals(p, lv).iter().any(|x| matches!(x.gen, Gen::Sell(_, i, _) if i == id));
+        assert!(has(FARMER, 4, crate::kagami::KAGAMI as Id) && has(FARMER, 5, GOLDEN_KABOCHA));
+        assert!(has(LIBRARIAN, 4, WADOKEI) && has(LIBRARIAN, 4, HOIBAN) && deals(LIBRARIAN, 5).len() == 2);
+        assert!(has(SHEPHERD, 5, crate::kakejiku::KAKEJIKU as Id) && has(BUTCHER, 1, NABE));
+        assert!(deals(FLETCHER, 4).iter().all(|x| x.mult == 0.05));
+        assert!(deals(LEATHERWORKER, 1).iter().filter(|x| matches!(x.gen, Gen::Dyed(..))).all(|x| x.mult == 0.2));
+        assert!(deals(WEAPONSMITH, 1).iter().any(|x| matches!(x.gen, Gen::Enchanted(..)) && x.uses == 12));
+        assert_eq!(deals(MASON, 5).len(), 2);
+        // Les bannieres du cartographe suivent le pays : un marchand des marais n'a ni blanche ni rouge.
+        let swamp = cartographer_maps(4, VT_SWAMP);
+        assert_eq!(swamp.len(), 3);
+        assert!(swamp.iter().all(|x| !matches!(x.gen, Gen::Sell(_, i, _) if i == crate::dyes::banner(crate::dyes::WHITE) as Id)));
+    }
 
     /// Le gyoshonin : neuf offres, deux rachats d'abord ; toutes ses lignes se tirent.
     #[test]

@@ -59,7 +59,7 @@ impl Server {
         let rod = c.inv[c.sel].filter(|st| st.id == items::FISHING_ROD).or(c.offhand.filter(|st| st.id == items::FISHING_ROD)).map_or(shared::ench::Ench::NONE, |st| st.ench);
         // La Chance ajoute, la Malchance retire (l'attribut luck).
         let lvl = |k| c.effects.amp(k).map_or(0, |a| a as i32 + 1);
-        let luck = lvl(shared::effects::LUCK) - lvl(shared::effects::UNLUCK) + rod.level(shared::ench::LUCK_OF_THE_SEA) as i32;
+        let luck = lvl(shared::effects::LUCK) - lvl(shared::effects::UNLUCK) + rod.level(shared::ench::LUCK_OF_THE_SEA) as i32 + c.attrs.value(shared::zokusei::LUCK, 0.0).round() as i32;
         self.broadcast(ServerMsg::Hook { id, pos: None, bite: false }, None);
         let wear = match h.state {
             HookState::Water if h.nibble > 0 => {

@@ -158,7 +158,7 @@ impl Server {
                 o.hurt_cd = 0.5;
                 hurt.push(o.id);
             }
-            o.vel += strong_knock(at, o.pos) * higuma::knock_taken(o.kind);
+            o.vel += strong_knock(at, o.pos) * o.knock_k();
         }
         for id in hurt {
             self.broadcast(ServerMsg::MobHurt { id }, None);

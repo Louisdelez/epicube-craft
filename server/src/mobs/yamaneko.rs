@@ -75,7 +75,7 @@ impl Server {
         }
         // Le joueur qui le tente : du poisson cru en main, a 10 blocs, immobile a moins de 6.
         let holds = |pid: u32, held: Option<u16>| held.is_some_and(|h| mk::food(mk::YAMANEKO, h)) || offhands.get(&pid).is_some_and(|h| mk::food(mk::YAMANEKO, *h));
-        let tempter = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < mk::TEMPT_RANGE && holds(p.0, p.2)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
+        let tempter = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < m.tempt_range() && holds(p.0, p.2)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
         if let (Some(p), true) = (tempter, m.yamaneko.calm <= 0) {
             let (yaw, pitch) = scene.poses.get(&p.0).map_or((0.0, 0.0), |q| (q.1, q.2));
             let near = p.1.distance(m.pos) < 6.0;

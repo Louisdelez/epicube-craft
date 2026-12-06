@@ -473,7 +473,7 @@ impl Server {
 
     /// Un kuro-higanbana la ou Orochi a tue (LivingEntity.createWitherRose) : pose si les creatures touchent au monde
     /// et qu'il y tient, sinon en objet.
-    fn kuro_higanbana(&mut self, at: Vec3) {
+    pub(crate) fn kuro_higanbana(&mut self, at: Vec3) {
         let c = cell(at);
         let rose = shared::flowers::KURO_HIGANBANA;
         let below = self.world.get([c[0], c[1] - 1, c[2]]).map_or(AIR, |x| x.0);
@@ -730,5 +730,16 @@ mod tests {
             srv.tick_projs();
         }
         assert_eq!(srv.world.get(wall).map(|x| x.0), Some(AIR));
+        // G22 : une creature tuee par le seul souffle du crane laisse aussi sa fleur.
+        let pig = srv.next_drop;
+        srv.spawn_mob(mk::PIG, Vec3::new(-7.5, y, -7.5), 0.0, 1.0);
+        srv.world.set([-8, y as i32 - 1, -9], blocks::GRASS, 0);
+        srv.world.set([-9, y as i32 - 1, -8], blocks::GRASS, 0);
+        srv.world.set([-8, y as i32 - 1, -8], blocks::GRASS, 0);
+        srv.blast_skull = 1;
+        srv.explode_with(Vec3::new(-7.5, y + 0.2, -6.9), 1.0, false);
+        assert!(srv.mobs.iter().find(|m| m.id == pig).is_none_or(|m| m.hp <= 0.0));
+        let bloom = |s: &Server| s.world.get([-8, y as i32, -8]).is_some_and(|x| x.0 == shared::flowers::KURO_HIGANBANA) || s.drops.iter().any(|d| d.stack.id == shared::flowers::KURO_HIGANBANA as u16 && d.pos.x < -4.0);
+        assert!(bloom(&srv));
     }
 }

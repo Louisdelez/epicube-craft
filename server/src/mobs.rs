@@ -10,6 +10,7 @@ pub(crate) mod compagnons;
 pub(crate) mod hoko;
 pub(crate) mod kusuri;
 pub(crate) mod karakuri;
+pub(crate) mod tobira;
 pub(crate) mod laisse;
 pub(crate) mod mer;
 pub(crate) mod montures;
@@ -187,6 +188,8 @@ pub struct Mob {
     pub(crate) tsuki: tsukimono::Tsuki,
     /// Le villageois que chasse un oni (voir `tsukimono`).
     pub(crate) hunt: Option<u32>,
+    /// G22 : les portes qu'elle a ouvertes et refermera (voir `tobira`).
+    pub(crate) doors: Vec<[i32; 3]>,
     /// La meche de la lanterne hantee (voir `chochin`).
     pub(crate) chochin: chochin::Chochin,
     /// Ce que fait le yurei de sa proie (voir `yurei`).
@@ -314,6 +317,17 @@ pub struct Mob {
 }
 
 impl Mob {
+    /// G22 : la part du recul qu'elle encaisse, 1 - resistance au recul (l'attribut, sa base selon l'espece).
+    /// G22 : jusqu'ou l'appat la tente (TEMPT_RANGE, 10 blocs).
+    pub(crate) fn tempt_range(&self) -> f64 {
+        self.attrs.value(shared::zokusei::TEMPT_RANGE, mk::TEMPT_RANGE)
+    }
+
+    /// G22 : la part du recul qu'elle encaisse, 1 - resistance au recul (l'attribut, sa base selon l'espece).
+    pub(crate) fn knock_k(&self) -> f64 {
+        (1.0 - self.attrs.value(shared::zokusei::KNOCKBACK_RESISTANCE, 1.0 - higuma::knock_taken(self.kind))).max(0.0)
+    }
+
     /// Tond un tanuki adulte qui ne l'est pas deja : la fourrure de sa couleur, s'il en avait.
     pub(crate) fn shear_wool(&mut self) -> Option<B> {
         if self.kind == mk::SHEEP && self.age >= 0.0 && self.shorn <= 0.0 {
@@ -473,6 +487,8 @@ enum Act {
     Murdered(Vec3, u32),
     /// Le coup d'un Nio sur une creature : (victime, degats, recul, Nio), voir `nio`.
     Smash(u32, f64, Vec3, u32),
+    /// G22 : le Nio pose son lycoris sur l'antenne de ce karakuri.
+    Gift(u32),
     /// Le trait d'un nobushi : depart, vitesse, qui le tire (il blesse aussi les creatures).
     Bolt(Vec3, Vec3, u32),
     /// Le coup d'un sanzoku ou d'un shikigami sur une creature : (victime, degats, recul, qui frappe).
@@ -501,6 +517,8 @@ enum Act {
     Hunted(Vec3, u32),
     /// Le souffle du Ryujin : une brume (position, rayon, croissance par tick, duree).
     Breath(Vec3, f64, f64, u32),
+    /// G22 : la brume des effets d'une lanterne hantee qui eclate.
+    EffectCloud(Vec3, Vec<shared::effects::Effect>),
     /// Orochi : l'explosion de son eveil ; un crane (d'ou, vers ou, Orochi, bleu) ; les blocs qu'il brise autour de lui.
     OrochiWake(Vec3),
     /// L'obscurite de Kuraoni : (centre, rayon).
@@ -532,7 +550,7 @@ pub(crate) fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficul
         // La chute acceptee : 3 blocs, plus ce que la creature peut sacrifier de vie face a sa cible.
         let max = m.max_hp();
         let spare = (m.hp - max * 0.33 - (3.0 - difficulty as f64) * 4.0).max(0.0) as i32;
-        let q = shared::path::Query { hw, h, max_nodes: (range * 16.0) as usize, max_fall: 3 + spare, max_len: range, reach: 1, doors: m.horde.doors };
+        let q = shared::path::Query { hw, h, max_nodes: (range * 16.0) as usize, max_fall: 3 + spare, max_len: range, reach: 1, doors: m.horde.doors, powder: shared::path::powder_malus(m.kind), opens: tobira::opener(m.kind) };
         m.path = shared::path::find(world, &q, m.pos, goal).unwrap_or_default();
         m.path_goal = goal;
         m.stuck = 0.0;
@@ -951,6 +969,7 @@ impl Server {
             makura: makura::Makura::default(),
             tsuki: tsukimono::Tsuki::default(),
             hunt: None,
+            doors: Vec::new(),
             chochin: chochin::Chochin::default(),
             yurei: yurei::Yurei::default(),
             kodama: kodama::Kodama::default(),
@@ -1193,6 +1212,7 @@ impl Server {
             k.age = s.variant.min(3);
             let w = s.stats[0];
             k.weather = if !w.is_finite() || w < karakuri::WAXED as f64 || (w == 0.0 && k.age < 3) { karakuri::UNSET } else { w as i64 };
+            k.flower = s.stats[1] == 1.0;
             m.hand = s.gear.first().copied().flatten();
         }
         if s.yaw.is_finite() && mk::vehicle(s.kind) {
@@ -1487,7 +1507,7 @@ impl Server {
                 variant: if m.kind == mk::KARAKURI { m.karakuri.age } else { m.pet.variant },
                 // Le nettaigyo garde sa robe dans `stats`.
                 stats: match m.kind {
-                    mk::KARAKURI => [m.karakuri.weather as f64, 0.0, 0.0],
+                    mk::KARAKURI => [m.karakuri.weather as f64, m.karakuri.flower as u8 as f64, 0.0],
                     mk::NETTAIGYO => [m.swim.robe as f64, 0.0, 0.0],
                     // L'umigame garde sa plage natale dans `stats`.
                     mk::UMIGAME => m.umigame.home.to_array(),
@@ -1901,6 +1921,8 @@ impl Server {
             let attr_k = m.fx.speed_factor() * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 } * if m.kind == mk::YOGAN_GANI && m.gani.cold { 0.66 } else { 1.0 };
             // G20 : l'attribut de vitesse change le pas comme un effet (au carre, voir `mk::pace`).
             let attr_k = attr_k * m.attrs.factor(shared::zokusei::MOVEMENT_SPEED, shared::zokusei::mob_base(m.kind, shared::zokusei::MOVEMENT_SPEED));
+            // G22 : ceux qui volent suivent aussi leur vitesse de vol (FlyingMoveControl, FLYING_SPEED).
+            let attr_k = attr_k * if matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI | mk::OROCHI | mk::ITTAN_MOMEN) { m.attrs.factor(shared::zokusei::FLYING_SPEED, 0.4) } else { 1.0 };
             let speed = mk::speed(m.kind) * mk::pace(attr_k);
             let goals = mk::goals(m.kind);
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
@@ -1996,7 +2018,7 @@ impl Server {
                 }
                 // Kuraoni, aveugle, ne chasse que qui l'a fache (voir `kuraoni`).
                 if m.kind == mk::KURAONI {
-                    self.kuraoni_step(m, &players, &mut acts);
+                    self.kuraoni_step(m, &players, &scene, &mut acts);
                 }
                 // Le wanyudo monte vers les yeux de sa cible (voir `wanyudo`).
                 if m.kind == mk::BRAISIER {
@@ -2079,7 +2101,10 @@ impl Server {
             // Le kamaitachi souffle, bondit, glisse (voir `kamaitachi`).
             let kama = self.kama_step(m, target.map(|(p, d)| (p.1, d)), speed, difficulty, &mut paths, &mut acts);
             // Sans joueur a chasser, l'oni s'en prend aux villageois (voir `tsukimono`).
-            let hunt = if target.is_none() && fear.is_none() && m.seat.is_none() {
+            // G22 : Kuraoni chasse la creature qui l'a fache (voir `kuraoni`).
+            let hunt = if m.kind == mk::KURAONI {
+                m.hunt.and_then(|id| scene.body(id)).map(|b| (b.id, b.pos))
+            } else if target.is_none() && fear.is_none() && m.seat.is_none() {
                 self.oni_hunt(m, &scene, day)
             } else {
                 m.hunt = None;
@@ -2239,7 +2264,7 @@ impl Server {
                 let lured = near.filter(|((pid, _, held, _), d)| {
                     let eats = |h: Option<u16>| h.is_some_and(|h| mk::tempts(m.kind, h));
                     // Seul le neko sauvage se laisse tenter, et a sa facon (voir `compagnons`).
-                    tame_beast && *d < mk::TEMPT_RANGE && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
+                    tame_beast && *d < m.tempt_range() && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
                 });
                 let parent = if tame_beast && m.age < 0.0 && !mk::tamable(m.kind) {
                     adults
@@ -2388,6 +2413,10 @@ impl Server {
             }
             // Ceux qui ont le droit de ramasser prennent ce qu'ils touchent (voir `oni`).
             self.monster_pick_up(m, &mut acts);
+            // G22 : le villageois, le karakuri et le peuple sanglier poussent les portes (voir `tobira`).
+            if tobira::opener(m.kind) {
+                self.door_open_step(m);
+            }
             // L'oni qui en a le droit enfonce les portes en bois de son chemin (voir `oni`).
             if matches!(m.kind, mk::SANZOKU | mk::GAKI) {
                 self.oni_door_step(m);
@@ -2834,6 +2863,10 @@ impl Server {
                     if let Some(st) = m.hand.take() {
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
                     }
+                    // G22 : le lycoris de son antenne aussi (setGuaranteedDrop).
+                    if std::mem::take(&mut m.karakuri.flower) {
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.9, Stack::new(blocks::FLOWER as u16, 1)));
+                    }
                 }
                 // Le bloc qu'emportait le yurei tombe toujours.
                 if m.kind == mk::SHADE && drops {
@@ -2977,6 +3010,11 @@ impl Server {
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
                 Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
                 Act::Smash(victim, dmg, knock, by) => self.nio_smash(victim, dmg, knock, by),
+                Act::Gift(id) => {
+                    if let Some(k) = self.mobs.iter_mut().find(|k| k.id == id && k.kind == mk::KARAKURI && k.hp > 0.0) {
+                        k.karakuri.flower = true;
+                    }
+                }
                 Act::Hack(victim, dmg, knock, by) => self.raider_hack(victim, dmg, knock, by),
                 Act::Fang(foe, owner) => self.kiba_bite(foe, owner),
                 Act::Roar(mob) => self.ushi_roar(mob),
@@ -3020,6 +3058,7 @@ impl Server {
                 }
                 Act::Charged => self.charged = true,
                 Act::Breath(at, radius, grow, life) => self.breath_cloud(at, radius, grow, life),
+                Act::EffectCloud(at, list) => self.effect_cloud(at, list),
                 Act::Shoot(pos, vel, kind) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
@@ -4084,6 +4123,7 @@ impl Server {
             if total == 0 { 0.0 } else { hits as f64 / total as f64 }
         };
         let victims: Vec<(u32, Vec3)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).map(|(id, c)| (*id, Vec3::from(c.pos))).collect();
+        let mut roses = Vec::new();
         for (id, p) in victims {
             let dist = p.distance(at) / diameter;
             if dist > 1.0 {
@@ -4093,8 +4133,12 @@ impl Server {
             let dmg = (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0;
             let dir = (p + Vec3::Y * 1.62 - at).normalize_or_zero();
             // La Protection contre les explosions retient 15 % du recul par niveau porte.
-            let steady = self.clients.get(&id).map_or(0, |c| c.worn(shared::ench::BLAST_PROTECTION)) as f64;
-            self.hurt_player_as(id, dmg, dir * impact * 20.0 * (1.0 - 0.15 * steady).max(0.0), crate::blessure::Dmg::Explosion);
+            let steady = self.clients.get(&id).map_or(0.0, |c| 0.15 * c.worn(shared::ench::BLAST_PROTECTION) as f64 + c.attrs.value(shared::zokusei::EXPLOSION_KNOCKBACK_RESISTANCE, 0.0));
+            self.hurt_player_as(id, dmg, dir * impact * 20.0 * (1.0 - steady).max(0.0), crate::blessure::Dmg::Explosion);
+            // G22 : tue par le souffle d'un crane d'Orochi, il laisse un kuro-higanbana (LivingEntity.createWitherRose).
+            if skull > 0 && self.clients.get(&id).is_some_and(|c| c.dead) {
+                roses.push(p);
+            }
         }
         let mut hurt_mobs = Vec::new();
         let mut hurt_vehicles = Vec::new();
@@ -4139,14 +4183,23 @@ impl Server {
             }
             let m = &mut self.mobs[i];
             let d = taken(m, (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0);
+            let alive = m.hp > 0.0;
             m.hp -= d;
+            if skull > 0 && alive && m.hp <= 0.0 {
+                roses.push(pos);
+            }
             // Le chōchin charge decapite la premiere creature a tete qu'il tue.
             if charged && m.hp <= 0.0 && shared::dokuro::head_of(m.kind).is_some() {
                 m.beheaded = true;
                 charged = false;
             }
-            m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0;
+            // G22 : la resistance au souffle retient sa part (ServerExplosion : EXPLOSION_KNOCKBACK_RESISTANCE).
+            let brace = (1.0 - m.attrs.value(shared::zokusei::EXPLOSION_KNOCKBACK_RESISTANCE, 0.0)).max(0.0);
+            m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0 * brace;
             hurt_mobs.push(m.id);
+        }
+        for at in roses {
+            self.kuro_higanbana(at);
         }
         // Les charges amorcees sont soufflees, depuis leur base (ServerExplosion.hurtEntities : PrimedTnt).
         let pushes: Vec<(usize, Vec3)> = self
@@ -4281,7 +4334,7 @@ impl Server {
                 return;
             }
             let w = items::weapon(c.held());
-            let power = items::charge(elapsed, c.effects.attack_speed(w.speed));
+            let power = items::charge(elapsed, c.effects.attack_speed(w.speed + c.attrs.delta(shared::zokusei::ATTACK_SPEED, 4.0)));
             let falling = !c.on_ground && !c.fly && c.fall_peak - c.pos[1] > 0.05;
             let amount = (w.dmg + c.effects.melee_bonus() + c.attrs.delta(shared::zokusei::ATTACK_DAMAGE, 1.0)).max(0.0) * power * if falling && power > 0.85 { 1.5 } else { 1.0 };
             let creative = c.mode == shared::rules::CREATIVE;
@@ -4311,7 +4364,7 @@ impl Server {
             c.last_hit = now;
             return self.kodama_struck(mob_id);
         }
-        let power = items::charge(elapsed, c.effects.attack_speed(w.speed));
+        let power = items::charge(elapsed, c.effects.attack_speed(w.speed + c.attrs.delta(shared::zokusei::ATTACK_SPEED, 4.0)));
         let ready = power > 0.85;
         // En courant, l'arme en garde : le coup repousse loin, mais n'est ni critique ni fauchant.
         let sprint = sprint && ready;
@@ -4333,7 +4386,7 @@ impl Server {
         c.exhaustion += 0.1;
         // L'io-mochi plein ne prend rien : il part comme un ballon (voir `iomochi`).
         if iomochi::armored(m) {
-            let kb = ench.level(shared::ench::KNOCKBACK) as f64 + if sprint { 1.0 } else { 0.0 };
+            let kb = ench.level(shared::ench::KNOCKBACK) as f64 + c.attrs.value(shared::zokusei::ATTACK_KNOCKBACK, 0.0) + if sprint { 1.0 } else { 0.0 };
             iomochi::launch(m, Vec3::from(c.pos), dmg, kb);
             m.hurt_cd = 0.35;
             let at = cell(m.pos);
@@ -4358,7 +4411,9 @@ impl Server {
         m.hurt_cd = 0.35;
         let from = Vec3::from(c.pos);
         let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
-        m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * 5.0) * w.knock * higuma::knock_taken(m.kind) * (1.0 - m.horde.steady);
+        // G22 : le recul des coups de l'attribut (ATTACK_KNOCKBACK) compte comme des niveaux de Recul.
+        let kb = ench.level(shared::ench::KNOCKBACK) as f64 + c.attrs.value(shared::zokusei::ATTACK_KNOCKBACK, 0.0);
+        m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * kb) + Vec3::Y * 5.0) * w.knock * m.knock_k() * (1.0 - m.horde.steady);
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
         // L'okami ne fuit pas : il se fache (voir `compagnons`) ; le panda non plus : il riposte (voir `panda`).
         // Un monstre ne fuit pas non plus : il s'en prend a qui l'a frappe (voir `oni::monster_struck`).
@@ -4393,7 +4448,7 @@ impl Server {
         let mut swept = Vec::new();
         if sweeping {
             // Fauchage : le katana effleure les voisins de la cible, la naginata les frappe a mi-force sur un large arc.
-            let (radius, side) = if held == Some(items::NAGINATA) { (2.6, dmg * 0.5) } else { (1.6, crate::swept(ench, dmg)) };
+            let (radius, side) = if held == Some(items::NAGINATA) { (2.6, dmg * 0.5) } else { (1.6, crate::swept(ench, dmg, c.attrs.value(shared::zokusei::SWEEPING_DAMAGE_RATIO, 0.0))) };
             for o in self.mobs.iter_mut() {
                 if o.id != mob_id && !mk::vehicle(o.kind) && !mk::spectral(o.kind) && o.hurt_cd <= 0.0 && o.pos.distance(hit_at) < radius && o.pos.distance(from) < 6.0 {
                     let d = taken(o, side);

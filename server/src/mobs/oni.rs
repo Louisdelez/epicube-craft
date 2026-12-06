@@ -614,7 +614,7 @@ impl Server {
         }
         // L'oni appelle tous les oni (le suna-oni en est un) ; le suna-oni, les suna-oni seulement ; l'ishi-mushi, les
         // ishi-mushi.
-        let (kind, at, range, chance) = (m.kind, m.pos, m.follow_range(), m.horde.reinforce);
+        let (kind, at, range, chance) = (m.kind, m.pos, m.follow_range(), m.attrs.value(shared::zokusei::SPAWN_REINFORCEMENTS, m.horde.reinforce));
         let answers = |k: u8| if kind == mk::ZOMBIE { mk::oni_kind(k) } else { k == kind };
         if fair {
             for o in self.mobs.iter_mut().filter(|o| o.id != mob_id && answers(o.kind) && o.hp > 0.0 && o.target.is_none()) {
@@ -1100,7 +1100,7 @@ mod tests {
         srv.world.set([8, 301, 12], DOOR, DOOR_UPPER);
         srv.world.set([8, 302, 12], STONE, 0);
         // Le chemin : par la porte pour qui l'enfonce, nulle part sinon.
-        let mut q = shared::path::Query { hw: 0.3, h: 1.95, max_nodes: 560, max_fall: 3, max_len: 35.0, reach: 0, doors: true };
+        let mut q = shared::path::Query { hw: 0.3, h: 1.95, max_nodes: 560, max_fall: 3, max_len: 35.0, reach: 0, doors: true, powder: -1.0, opens: false };
         let (from, to) = (Vec3::new(8.5, 300.0, 9.5), Vec3::new(8.5, 300.0, 16.5));
         let through = shared::path::find(&srv.world, &q, from, to).unwrap_or_default();
         assert!(through.last().is_some_and(|p| p.z > 13.0), "par la porte");

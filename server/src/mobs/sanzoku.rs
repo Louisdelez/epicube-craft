@@ -4,7 +4,8 @@
 //! - ils s'en prennent a qui les frappe (et les sanzoku a portee avec eux), au joueur, aux villageois et au
 //!   gyoshonin, au Nio, tous en vue ;
 //! - ils courent sur leur cible et frappent une fois par seconde (MeleeAttackGoal, 20 ticks) a portee de bras ;
-//! - tues par un joueur, ils laissent 0 a 1 koban (plus 0 a 1 par niveau de Butin) ; leur hache, une fois sur douze.
+//! - tues par un joueur, ils laissent 0 a 1 koban (plus 0 a 1 par niveau de Butin) ; leur hache, une fois sur douze ;
+//! - nomme « Johnny », il s'en prend en dernier recours a toute creature en vue (VindicatorJohnnyAttackGoal, G22).
 use super::*;
 use compagnons::Foe;
 
@@ -12,6 +13,11 @@ use compagnons::Foe;
 const FOLLOW: f64 = 12.0;
 /// Une seconde entre deux coups.
 const SWING: i32 = 20;
+
+/// Le sanzoku nomme « Johnny » (Vindicator.setCustomName).
+pub(crate) fn johnny(m: &Mob) -> bool {
+    m.kind == mk::SANZOKU && m.name.as_deref() == Some("Johnny")
+}
 
 /// Un sanzoku qui nait : sa hache de fer.
 pub(crate) fn arm(m: &mut Mob) {
@@ -39,7 +45,16 @@ impl Server {
         let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
         let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= follow && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
         let mob = |kinds: &[u8]| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= follow && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
-        player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN])).or_else(|| mob(&[mk::NIO]))
+        let any = || {
+            // Johnny : toute creature qu'on peut frapper (LivingEntity.attackable : pas le yoroi-kake).
+            scene
+                .bodies
+                .iter()
+                .filter(|b| johnny(m) && b.id != m.id && !matches!(b.kind, mk::YOROI_KAKE | mk::REISEKI) && b.pos.distance(m.pos) <= follow && (!sight || sees(b.pos, b.h)))
+                .min_by(|a, b| near(&a.pos, &b.pos))
+                .map(|b| Foe::Mob(b.id))
+        };
+        player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN])).or_else(|| mob(&[mk::NIO])).or_else(any)
     }
 
     /// Le sanzoku : choisir sa cible, y courir, frapper.
@@ -98,7 +113,7 @@ impl Server {
         let d = taken(m, items::mitigate(dmg, m.armor_pts(), m.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0)));
         m.hp -= d;
         m.hurt_cd = 0.5;
-        m.vel += knock * higuma::knock_taken(m.kind);
+        m.vel += knock * m.knock_k();
         if !mk::hostile(m.kind) && m.kind != mk::NIO {
             (m.panic, m.flee_from) = (4.0, from);
         }
@@ -173,5 +188,33 @@ pub(crate) mod tests {
         for _ in 0..50 {
             assert!(loot(true, 0, &mut rng).iter().all(|s| s.id == items::KOBAN && s.n <= 1));
         }
+    }
+
+    /// G22 : nomme « Johnny », il frappe toute creature, meme un autre assaillant ; sans ce nom, il les laisse.
+    #[test]
+    fn johnny_cleaves_any_creature() {
+        let mut srv = Server::new(31, None);
+        srv.spawning = false;
+        srv.rules.difficulty = shared::rules::NORMAL;
+        let y = ground(&mut srv);
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::SANZOKU, Vec3::new(8.5, y, 6.5), 0.0, mk::max_hp(mk::SANZOKU));
+        let pig = srv.next_drop;
+        srv.spawn_mob(mk::PIG, Vec3::new(8.5, y, 9.5), 0.0, 10.0);
+        let run = |srv: &mut Server| {
+            for _ in 0..200 {
+                srv.tick += 1;
+                srv.tick_mobs();
+                if srv.mobs.iter().find(|m| m.id == pig).is_none_or(|m| m.hp < 10.0) {
+                    return true;
+                }
+            }
+            false
+        };
+        assert!(!run(&mut srv), "sans nom, il laisse le cochon");
+        srv.mobs.iter_mut().find(|m| m.id == id).unwrap().name = Some("Johnny".into());
+        let p = srv.mobs.iter().find(|m| m.id == id).unwrap().pos;
+        srv.mobs.iter_mut().find(|m| m.id == pig).unwrap().pos = p + Vec3::new(0.0, 0.0, 3.0);
+        assert!(run(&mut srv), "Johnny le frappe");
     }
 }

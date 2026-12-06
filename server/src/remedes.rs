@@ -33,6 +33,22 @@ pub struct Cloud {
     pub grow: f64,
     /// Sa duree en ticks, apres l'attente du debut.
     pub life: u32,
+    /// G22 : les effets d'une lanterne hantee qui a eclate (Creeper.spawnLingeringCloud), a la place du remede.
+    pub extra: Vec<fx::Effect>,
+}
+
+/// La couleur d'une brume d'effets : leurs couleurs melees, ponderees par leur niveau (PotionContents.getColor).
+fn mix(list: &[fx::Effect]) -> u32 {
+    let (mut r, mut g, mut b, mut n) = (0u32, 0u32, 0u32, 0u32);
+    for e in list {
+        let c = fx::DEFS[e.kind as usize].color;
+        let w = e.amp as u32 + 1;
+        r += ((c >> 16) & 255) * w;
+        g += ((c >> 8) & 255) * w;
+        b += (c & 255) * w;
+        n += w;
+    }
+    if n == 0 { 0x385DC6 } else { (r / n) << 16 | (g / n) << 8 | b / n }
 }
 
 const CLOUD_TICKS: u32 = 600;
@@ -66,7 +82,19 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::CloudSpawn { id, pos: at.to_array(), radius, color: crate::mobs::ryujin::BREATH_COLOR }, None);
-        self.world.clouds.push(Cloud { id, pos: at, radius, potion: pot::STRONG_HARMING, age: 0, next: HashMap::new(), breath: true, grow, life });
+        self.world.clouds.push(Cloud { id, pos: at, radius, potion: pot::STRONG_HARMING, age: 0, next: HashMap::new(), breath: true, grow, life, extra: Vec::new() });
+    }
+
+    /// G22 : la lanterne hantee qui eclate avec des effets laisse une brume de 2,5 blocs qui fond en 15 secondes,
+    /// rapetisse d'un demi-bloc a chaque fois qu'elle agit, et donne le quart de leur duree (Creeper.spawnLingeringCloud).
+    pub(crate) fn effect_cloud(&mut self, at: Vec3, list: Vec<fx::Effect>) {
+        if list.is_empty() {
+            return;
+        }
+        let id = self.next_drop;
+        self.next_drop += 1;
+        self.broadcast(ServerMsg::CloudSpawn { id, pos: at.to_array(), radius: 2.5, color: mix(&list) }, None);
+        self.world.clouds.push(Cloud { id, pos: at, radius: 2.5, potion: pot::WATER, age: 0, next: HashMap::new(), breath: false, grow: -2.5 / 300.0, life: 300, extra: list });
     }
 
     /// Le tokkuri vide tenu dans le souffle du Ryujin (a 2 blocs pres) : une fiole de souffle, et la brume perd un
@@ -142,7 +170,7 @@ impl Server {
             let id = self.next_drop;
             self.next_drop += 1;
             self.broadcast(ServerMsg::CloudSpawn { id, pos: at.to_array(), radius: 3.0, color: pot::color(potion) }, None);
-            self.world.clouds.push(Cloud { id, pos: at, radius: 3.0, potion, age: 0, next: HashMap::new(), breath: false, grow: -3.0 / CLOUD_TICKS as f64, life: CLOUD_TICKS });
+            self.world.clouds.push(Cloud { id, pos: at, radius: 3.0, potion, age: 0, next: HashMap::new(), breath: false, grow: -3.0 / CLOUD_TICKS as f64, life: CLOUD_TICKS, extra: Vec::new() });
             return;
         }
         let dim = self.dim;
@@ -270,7 +298,7 @@ impl Server {
             .map(|m| (m.id, m.pos, m.kind == shared::mobs::WYRM))
             .collect();
         let mut clouds = std::mem::take(&mut self.world.clouds);
-        let mut hits: Vec<(bool, u32, Potion)> = Vec::new();
+        let mut hits: Vec<(bool, u32, Vec<fx::Effect>)> = Vec::new();
         let mut msgs = Vec::new();
         for c in clouds.iter_mut() {
             c.age += 1;
@@ -288,7 +316,13 @@ impl Server {
                     continue;
                 }
                 c.next.insert(key, c.age + 20);
-                hits.push((player, id, c.potion));
+                // Le quart de la duree (potionDurationScale 0,25), sauf l'instantane.
+                let list = if c.extra.is_empty() {
+                    pot::divided(c.potion, 4)
+                } else {
+                    c.extra.iter().map(|e| if fx::DEFS[e.kind as usize].instant { e.clone() } else { fx::Effect { ticks: (e.ticks / 4).max(1), ..e.clone() } }).collect()
+                };
+                hits.push((player, id, list));
                 used = true;
             }
             // Chaque fois qu'elle agit, elle retrecit d'un demi-bloc.
@@ -307,8 +341,8 @@ impl Server {
         for m in msgs {
             self.broadcast(m, None);
         }
-        for (player, id, potion) in hits {
-            for e in pot::divided(potion, 4) {
+        for (player, id, list) in hits {
+            for e in list {
                 if player {
                     self.apply_effect(id, e, 0.5);
                 } else {
@@ -323,7 +357,7 @@ impl Server {
         self.world
             .clouds
             .iter()
-            .map(|c| ServerMsg::CloudSpawn { id: c.id, pos: c.pos.to_array(), radius: c.radius, color: if c.breath { crate::mobs::ryujin::BREATH_COLOR } else { pot::color(c.potion) } })
+            .map(|c| ServerMsg::CloudSpawn { id: c.id, pos: c.pos.to_array(), radius: c.radius, color: if c.breath { crate::mobs::ryujin::BREATH_COLOR } else if !c.extra.is_empty() { mix(&c.extra) } else { pot::color(c.potion) } })
             .collect()
     }
 

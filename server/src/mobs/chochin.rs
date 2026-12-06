@@ -81,6 +81,10 @@ impl Server {
                 acts.push(Act::Charged);
             }
             acts.push(Act::Explode(m.pos, RADIUS * if m.chochin.powered { 2.0 } else { 1.0 }));
+            // G22 : ses effets restent en brume la ou elle a eclate.
+            if !m.fx.list.is_empty() {
+                acts.push(Act::EffectCloud(m.pos, m.fx.list.clone()));
+            }
         }
         let state = m.chochin.state();
         if state != m.chochin.shown {
@@ -150,6 +154,7 @@ mod tests {
             srv.tick_mobs();
         }
         assert_eq!(srv.mobs.iter().find(|m| m.id == l).map(|m| m.chochin.swell), Some(0));
+        srv.mobs.iter_mut().find(|m| m.id == l).unwrap().fx.add(shared::effects::Effect::new(shared::effects::POISON, 0, 2000));
         assert!(srv.chochin_ignite(1, l));
         assert!(!srv.chochin_ignite(1, l), "deja allumee");
         for _ in 0..(MAX_SWELL - 1) {
@@ -158,6 +163,11 @@ mod tests {
         assert!(srv.mobs.iter().any(|m| m.id == l), "pas encore");
         srv.tick_mobs();
         assert!(srv.mobs.iter().all(|m| m.id != l), "elle a saute");
+        // G22 : son effet reste en brume (2,5 blocs, 15 s, le quart de sa duree).
+        let cloud = srv.world.clouds.last().expect("une brume");
+        assert_eq!((cloud.radius, cloud.life, cloud.extra.len()), (2.5, 300, 1));
+        assert_eq!(cloud.extra[0].kind, shared::effects::POISON);
+        srv.world.clouds.clear();
 
         // La foudre la charge ; une chute de 10 blocs allume sa meche a 15.
         let l = srv.next_drop;

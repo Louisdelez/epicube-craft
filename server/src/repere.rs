@@ -31,7 +31,7 @@ impl Server {
     /// La base de l'espèce d'une entité pour l'attribut `a`.
     pub(crate) fn native_attr(&self, e: Ent, a: usize) -> f64 {
         match e {
-            Ent::Mob(id) => self.mobs.iter().find(|m| m.id == id).map_or(zk::DEFS[a].default, |m| if a == zk::MAX_HEALTH { m.species_hp() } else { zk::mob_base(m.kind, a) }),
+            Ent::Mob(id) => self.mobs.iter().find(|m| m.id == id).map_or(zk::DEFS[a].default, |m| if a == zk::MAX_HEALTH { m.species_hp() } else if a == zk::KNOCKBACK_RESISTANCE { 1.0 - crate::mobs::higuma::knock_taken(m.kind) } else if a == zk::SPAWN_REINFORCEMENTS { m.horde.reinforce } else { zk::mob_base(m.kind, a) }),
             _ => zk::player_base(a),
         }
     }
