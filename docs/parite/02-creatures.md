@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 153 (96 %).** **Différents : 7 (4 %).** **Absents : 0.** (Après G23, le 6 décembre.)
+- **Identiques : 158 (99 %).** **Différents : 2 (1 %).** **Absents : 0.** (Après G23, le 6 décembre.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 116 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -32,22 +32,22 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---:|---:|---:|---:|
-| 1. Animaux de ferme et d'élevage | 11 | 10 | 1 | 0 |
+| 1. Animaux de ferme et d'élevage | 11 | 11 | 0 | 0 |
 | 2. Compagnons apprivoisables | 6 | 6 | 0 | 0 |
-| 3. Montures | 11 | 10 | 1 | 0 |
+| 3. Montures | 11 | 11 | 0 | 0 |
 | 4. Faune sauvage et d'ambiance | 5 | 5 | 0 | 0 |
-| 5. Créatures aquatiques | 13 | 12 | 1 | 0 |
+| 5. Créatures aquatiques | 13 | 13 | 0 | 0 |
 | 6. Monstres de la Surface et des grottes | 19 | 19 | 0 | 0 |
 | 7. Illageois et raids | 6 | 6 | 0 | 0 |
-| 8. Yomi (le Nether) | 9 | 8 | 1 | 0 |
+| 8. Yomi (le Nether) | 9 | 9 | 0 | 0 |
 | 9. Takamagahara (l'End) | 2 | 2 | 0 | 0 |
 | 10. Boss | 3 | 3 | 0 | 0 |
-| 11. PNJ et golems | 5 | 4 | 1 | 0 |
+| 11. PNJ et golems | 5 | 5 | 0 | 0 |
 | 12. Projectiles | 21 | 21 | 0 | 0 |
 | 13. Véhicules | 29 | 29 | 0 | 0 |
 | 14. Décorations-entités | 7 | 6 | 1 | 0 |
 | 15. Objets-entités et entités techniques | 13 | 12 | 1 | 0 |
-| **Total** | **160** | **153** | **7** | **0** |
+| **Total** | **160** | **158** | **2** | **0** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -87,7 +87,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:rabbit` | 3 PV, bonds, fuite, grignote les carottes, 6 robes par biome, variante tueuse | Usagi `mk::USAGI` (`server/src/mobs/usagi.rs`, D9d) | `identique` | G23 : l'usagi nommé « Toast » porte sa robe sombre marquée de blanc ; le kubikiri-usagi (robe 99, `RabbitType:99` ou `variant:"evil"` à `/invoquer` et `/donnees`) : nommé, 8 de coup, 8 d'armure, ne fuit rien, chasse joueurs et okami à 16 blocs, riposte, yeux rouges. Bonds, fuites, butin, robes, naissances par pays (E2f), pied léger (E2e) identiques |
 | `minecraft:goat` | 10 PV, charge, corne, grand saut, criarde, traite ; évite la neige poudreuse | Yagi `mk::YAGI` (`server/src/mobs/yagi.rs`, D9e) | `identique` | G22 : la neige poudreuse lui est interdite dans ses chemins (`shared::path`, `powder_malus` : −1 pour tous, 8 pour Kuraoni et le kodama). Le reste identique |
 | `minecraft:turtle` | 30 PV, plage natale, œufs, écaille ; foudre → bol ; chassée petite par zombies, squelettes, loups, renards, chats | Umigame `mk::UMIGAME` (`server/src/mobs/umigame.rs`, D9f) | `identique` | G9 : la foudre la tue et laisse un bol ; les petits sur la plage sont chassés par les oni, les samouraïs squelettes, le gashadokuro, l'ōkami sauvage, le kitsune et le yamaneko. Plage, retour, ponte, éclosion, écaille identiques |
-| `minecraft:bee` | 10 PV, vole, pollinise, ruche, miel/cire, piqûre empoisonnée puis meurt | Mitsubachi `mk::BEE` (`server/src/mobs/abeilles.rs`, C14c) | `différent` | la ruche prise au Toucher de soie ne garde pas ses abeilles dans l'objet. Ruche, nectar, pousse, colère, piqûre identiques |
+| `minecraft:bee` | 10 PV, vole, pollinise, ruche, miel/cire, piqûre empoisonnée puis meurt | Mitsubachi `mk::BEE` (`server/src/mobs/abeilles.rs`, C14c) | `identique` | G23 : la ruche prise au Toucher de soie garde son miel et ses abeilles dans l'objet, sans les fâcher, et les rend une fois reposée (`hive_pack`, `hive_unpack`). Ruche, nectar, pousse, colère, piqûre identiques |
 | `minecraft:sniffer` | 14 PV, flaire et déterre des graines anciennes ; œuf trouvé dans les ruines chaudes | Baku `mk::BAKU` (`server/src/mobs/baku.rs`, D9l) | `identique` | œuf de baku dans la table des ruines chaudes (`shared/src/hakkutsu.rs`, `WARM_TABLE`) |
 | `minecraft:armadillo` | 12 PV, se roule en boule, écailles (brosse) ; savanes et badlands | Senzankō `mk::SENZANKO` (`server/src/mobs/senzanko.rs`, D9m, D16i) | `identique` | savanes 10 (2-3), badlands 6 (1-2) par pays (E2f) |
 
@@ -116,7 +116,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:skeleton_horse` | 15 PV, piège d'orage (4 cavaliers), nage | Hone-uma `mk::HONE_UMA` (D3g, `server/src/meteo.rs`) | `identique` | — |
 | `minecraft:zombie_horse` | 25 PV, cavalier zombie à lance (plaines) | Kusare-uma `mk::KUSARE_UMA` (D3g, D3f) | `identique` | — |
 | `minecraft:strider` | 20 PV, marche sur la lave, champignon tordu au bâton, grelotte | Yōgan-gani `mk::YOGAN_GANI` (`server/src/mobs/yogangani.rs`, D12g) | `identique` | reishi au bout d'un bâton |
-| `minecraft:happy_ghast` | 20 PV, monture volante à 4 places, harnais ; né d'une larme séchée mouillée | Ittan-momen `mk::ITTAN_MOMEN` (`server/src/mobs/ittan.rs`, G10) | `différent` : 20 PV, 4 × 4 × 4 (le petit 0,2375 fois), vol à 0,05 × 5/3 par tick et frein 0,91 ; le petit suit à 16 blocs (3 au plus près), grandit à la boule de neige (10 % du reste) ; l'adulte suit le furoshiki à 7 blocs, le prend d'un clic droit, porte quatre passagers aux quatre côtés, le premier joueur le mène (saut pour monter, recul à moitié, virage de 8 %), lunettes baissées en vol ; immobile 10 ticks après qu'on le quitte et tant qu'un joueur se tient dessus ; domaine de 64 blocs (32 harnaché) ; soin d'un point toutes les 600 ticks (20 sous la pluie et dans les nuages) ; cisailles ; écarts : pas d'attache de laisse aux quatre coins, l'adulte ne se noie pas | **Ittan-momen** (rouleau de tissu volant) à quatre places, harnais de **furoshiki** ; né d'un « rouleau desséché » mouillé |
+| `minecraft:happy_ghast` | 20 PV, monture volante à 4 places, harnais ; né d'une larme séchée mouillée | Ittan-momen `mk::ITTAN_MOMEN` (`server/src/mobs/ittan.rs`, G10) | `identique` : 20 PV, 4 × 4 × 4 (le petit 0,2375 fois), vol à 0,05 × 5/3 par tick et frein 0,91 ; le petit suit à 16 blocs (3 au plus près), grandit à la boule de neige (10 % du reste) ; l'adulte suit le furoshiki à 7 blocs, le prend d'un clic droit, porte quatre passagers aux quatre côtés, le premier joueur le mène (saut pour monter, recul à moitié, virage de 8 %), lunettes baissées en vol ; immobile 10 ticks après qu'on le quitte et tant qu'un joueur se tient dessus ; domaine de 64 blocs (32 harnaché) ; soin d'un point toutes les 600 ticks (20 sous la pluie et dans les nuages) ; cisailles ; G23 : sa laisse tire au-delà de 10 blocs et casse à 16, il ne vient pas à qui la tient ; la barque, l'équidé ou le baku qu'il tient le sont par leurs quatre coins (`laisse::spring_quad`, quatre cordes à l'écran) ; l'adulte se noie, le petit respire sous l'eau | **Ittan-momen** (rouleau de tissu volant) à quatre places, harnais de **furoshiki** ; né d'un « rouleau desséché » mouillé |
 
 ## 4. Faune sauvage et d'ambiance
 
@@ -141,7 +141,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:dolphin` | 10 PV, 3, grâce, mène au trésor si nourri | Iruka `mk::IRUKA` (`server/src/mobs/iruka.rs`, D9r) | `identique` | G23 : nourri de poisson, il mène à l'épave ou aux torii engloutis les plus proches (50 chunks, `iruka::treasure_near`), tant qu'il a de l'air, et s'arrête à 4 blocs |
 | `minecraft:axolotl` | 14 PV, chasse les créatures aquatiques et les noyés/gardiens, fait le mort | Ōsanshōuo `mk::OSANSHOUO` (`server/src/mobs/osanshouo.rs`, D9s) | `identique` | G9 : attaque toujours le funayūrei, le shachihoko et l'o-shachihoko (`osanshouo::always`), même repu |
 | `minecraft:nautilus` | 15 PV, 3, monture sous-marine apprivoisable, armure, coquille | Ōmugai `mk::OMUGAI` (`server/src/mobs/omugai.rs`, D9t) | `identique` | G23 : l'armure d'ōmugai est tirée dans les coffres de l'épave, des wakō et des torii engloutis (1 sur 185 : akagane 20, fer 10, or 5, diamant 2, `nanpa::omugai_yoroi`). Roblox : pas monté (dessin) |
-| `minecraft:zombie_nautilus` | nautile mort-vivant monté par un noyé ; variante de corail | Kusare-ōmugai et sango-ōmugai (`mk::KUSARE_OMUGAI`, `mk::SANGO_OMUGAI`, D10q) | `différent` | la variante suit le climat (pas les rivières ni les mers chaudes) ; pas de ruée menée par le cavalier |
+| `minecraft:zombie_nautilus` | nautile mort-vivant monté par un noyé ; variante de corail | Kusare-ōmugai et sango-ōmugai (`mk::KUSARE_OMUGAI`, `mk::SANGO_OMUGAI`, D10q) | `identique` | G23 : le sango-ōmugai naît dans les récifs d'Okinawa (le `warm_ocean`), le kusare ailleurs ; monté, il garde sa propre ruée sur qui l'a frappé |
 | `minecraft:drowned` | zombie aquatique, trident 6,25 %, coquille ; rivières 100, mers 5 | Funayūrei `mk::FUNAYUREI` (`server/src/mobs/funayurei.rs`, D10e) | `identique` | G9 : poids 100 dans les rivières (`naissance::monsters_of`), 5 ailleurs, 95 dans les grottes à concrétions ; vise aussi l'ōsanshōuo et les petits umigame |
 | `minecraft:guardian` | 30 PV, 6, laser, épines ; monuments | Shachihoko `mk::SHACHIHOKO` (`server/src/mobs/shachihoko.rs`, D10s, E7b) | `identique` | — |
 | `minecraft:elder_guardian` | 80 PV, 8, fatigue de minage, gabarit de garniture 20 % | O-shachihoko `mk::O_SHACHIHOKO` (D10s, E7b) | `identique` | gabarit maki-e de la marée une fois sur cinq (`shachihoko::loot`) ; posé avec le Ryūgū-jō, il reste (`pet.kept`) et se sauvegarde |
@@ -188,7 +188,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:blaze` | 20 PV, 6, salve de 3 boules, craint l'eau ; forteresses et générateurs | Wanyūdō `mk::BRAISIER` (`server/src/mobs/wanyudo.rs`, D12d, D12h) | `identique` | cristal de braise pour le bâton ; stèle de la forteresse (`shared/src/toride.rs`) |
 | `minecraft:ghast` | 10 PV, boule explosive renvoyable | Ōkubi `mk::OKUBI` (`server/src/mobs/okubi.rs`, D12b) | `identique` | G3 : une flèche qui croise la boule la renvoie dans sa direction et la fait sienne (`okubi.rs`, test `an_arrow_returns_the_fireball_and_breaks_the_bullet`) |
 | `minecraft:magma_cube` | se divise, armure 3 × taille, crème | Yōgan-nuppeppō `mk::YOGAN_NUPPE` (D12c) | `identique` | — |
-| `minecraft:piglin` | 16 PV, troc, colère collective, danse, petits montés sur hoglin | Inoshishi-bito `mk::INOSHISHI_BITO` (`server/src/mobs/inoshishibito.rs`, D12f) | `différent` | ne s'intéresse qu'au lingot ; table de troc avec substitutions ; ni danse, ni petits en jockey |
+| `minecraft:piglin` | 16 PV, troc, colère collective, danse, petits montés sur hoglin | Inoshishi-bito `mk::INOSHISHI_BITO` (`server/src/mobs/inoshishibito.rs`, D12f) | `identique` | G23 : tout l'or qu'il aime (`inoshishibito::loved`), admiré puis revêtu ou rangé dans sa besace ; la table de troc sans substituts (sekiei, hidama, hotaru-ya) ; il fête la chute de sa cible et danse parfois sur un yama-inoshishi abattu ; les petits chevauchent les marcassins, trois étages au plus |
 | `minecraft:piglin_brute` | 50 PV, hache d'or, gardes des bastions | Inoshishi-musha `mk::INOSHISHI_MUSHA` (D12f, D12i) | `identique` | non sauvegardé (voir notes) |
 | `minecraft:zombified_piglin` | 20 PV, neutre, colère de groupe contre tout agresseur | Gaki `mk::GAKI` (`server/src/mobs/gaki.rs`, D12a) | `identique` | G9 : la créature qui le blesse (tir, boule de neige) le fâche, lui et ses frères à portée (`gaki::gaki_mob_struck`) ; il la poursuit et la frappe |
 | `minecraft:hoglin` | 40 PV, élevable, fuit les champignons tordus, portails, ancres | Yama-inoshishi `mk::YAMA_INOSHISHI` (`server/src/mobs/inoshishi.rs`, D12e) | `identique` | fuit le voile des portails, le champignon asagi et le tōrō de rappel (G4) |
@@ -215,7 +215,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
 | `minecraft:villager` | 13 métiers, 5 niveaux, réassort, réputation, emploi du temps, reproduction, golem ; 7 tenues de biome | Villageois `mk::VILLAGER` (`shared/src/trade.rs`, `server/src/village.rs`, D11a-d, D11k) | `identique` | G9 : les sept tenues de pays dans son état (bits 8 à 10 : foulard de sable, couronne de feuilles, châle ocre, toque de fourrure, chapeau de roseaux, mante de fourrure) ; son petit prend celle du pays une fois sur deux, sinon celle d'un parent ; avant chaque vague d'un raid, il court sonner le bonshō. Métiers, ragots, emploi du temps, Héros identiques |
-| `minecraft:wandering_trader` | 20 PV, 2 lamas, offres, fuit les zombies et les illageois | Gyōshōnin `mk::GYOSHONIN` (`server/src/mobs/gyoshonin.rs`, `shared/src/trade.rs`, D11g) | `différent` | articles sans équivalent encore (boule de slime, pierre lumineuse, coquille de nautile, petite feuille-goutte, épi d'iō). G9 : fuit aussi le tatari-gami (10) ; glace tassée et bleue, humus fuyodo, cinq coraux, umihotaru, et il rachète la fiole d'eau |
+| `minecraft:wandering_trader` | 20 PV, 2 lamas, offres, fuit les zombies et les illageois | Gyōshōnin `mk::GYOSHONIN` (`server/src/mobs/gyoshonin.rs`, `shared/src/trade.rs`, D11g) | `identique` | G23 : tous les articles de `wandering_trader` (mochi, bloc de braise, coquille d'ōmugai, fuki, iō-toge, haigoke, nobana, haute herbe sèche, hotarubukuro, saru-no-koshikake), kombu et cactus à trois koban, tanpopo dorée à deux, fiole d'invisibilité longue ; ni kuro-higanbana ni kagaribibana. G9 : fuit aussi le tatari-gami (10) ; glace tassée et bleue, humus fuyodo, cinq coraux, umihotaru, et il rachète la fiole d'eau |
 | `minecraft:iron_golem` | 100 PV, 15, défend le village ; visé par squelettes et araignées | Niō `mk::NIO` (`server/src/mobs/nio.rs`, D11e) | `identique` | G9 : les samouraïs squelettes, les tsuchigumo (dans le noir), le gashadokuro et les oni le visent (`tsukimono::quarry`) ; les bras levés ne sont qu'un dessin |
 | `minecraft:snow_golem` | 4 PV, boules de neige, traînée, fond au chaud ; tondu au distributeur | Yuki-daruma `mk::YUKI_DARUMA` (`server/src/mobs/yukidaruma.rs`, D11f) | `identique` | G9 : le lanceur karakuri le tond (et le doro-bushi) ; tout monstre chasseur riposte à ses boules |
 | `minecraft:copper_golem` | 12 PV, trie les coffres de cuivre, s'oxyde, statue | Karakuri `mk::KARAKURI` (`server/src/mobs/karakuri.rs`, D4g) | `identique` | G22 : il pousse les portes de bois et d'akagane et les referme derrière lui (`mobs/tobira.rs`, comme le villageois et le peuple sanglier) ; le Niō lui pose son lycoris sur l'antenne, les cisailles le reprennent, il le garde au redémarrage |

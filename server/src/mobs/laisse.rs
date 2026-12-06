@@ -104,22 +104,55 @@ fn body(m: &Mob) -> Body {
     Body { pos: m.pos, vel: m.vel, w: hw * 2.0, h }
 }
 
-/// La traction de la laisse (computeElasticInteraction, computeDampenedSpringInteraction) : la force (en blocs par
-/// tick) et le couple, ou rien quand le point d'attache est a moins de 6 blocs de celui de qui tient la laisse.
-pub(crate) fn spring(m: &Body, yaw: f64, holder: &Body) -> Option<(Vec3, f64)> {
-    let lever = Vec3::new(yaw.sin() * m.w * 0.5, m.h * 0.5, yaw.cos() * m.w * 0.5);
+/// G23 : la longueur lache et la longueur de rupture de la laisse d'une creature (leashElasticDistance,
+/// leashSnapDistance) : 6 et 12 blocs, 10 et 16 pour l'ittan-momen.
+pub(crate) fn reach(kind: u8) -> (f64, f64) {
+    if kind == mk::ITTAN_MOMEN { (10.0, 16.0) } else { (SLACK, SNAP) }
+}
+
+/// G23 : ce qui s'attache par ses quatre coins a un ittan-momen (supportQuadLeash) : la barque, les equides (pas la
+/// kamoshika), le baku.
+pub(crate) fn quad(kind: u8) -> bool {
+    mk::is_boat(kind) || (mk::equine(kind) && kind != mk::KAMOSHIKA) || kind == mk::BAKU
+}
+
+/// Un point d'attache, en fractions de la boite (x a gauche, z devant), dans le monde.
+fn attach(b: &Body, yaw: f64, p: Vec3) -> Vec3 {
+    let left = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+    let ahead = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+    left * (p.x * b.w) + Vec3::Y * (p.y * b.h) + ahead * (p.z * b.w)
+}
+
+/// Un ressort amorti entre un point d'attache et son pivot (computeDampenedSpringInteraction).
+fn wrench(m: &Body, lever: Vec3, pivot: Vec3, slack: f64) -> Option<(Vec3, f64)> {
     let at = m.pos + lever;
-    let pivot = holder.center();
     let d = at.distance(pivot);
-    if d < SLACK {
+    if d < slack {
         return None;
     }
-    let mut force = (pivot - at).normalize_or_zero() * (d - SLACK);
+    let mut force = (pivot - at).normalize_or_zero() * (d - slack);
     let torque = lever.z * force.x - lever.x * force.z;
     if m.vel.dot(force) >= 0.0 {
         force *= 0.3;
     }
     Some((force, torque))
+}
+
+/// La traction de la laisse (computeElasticInteraction, computeDampenedSpringInteraction) : la force (en blocs par
+/// tick) et le couple, ou rien quand le point d'attache est a moins de 6 blocs de celui de qui tient la laisse.
+pub(crate) fn spring(m: &Body, yaw: f64, holder: &Body) -> Option<(Vec3, f64)> {
+    wrench(m, attach(m, yaw, Vec3::new(0.0, 0.5, 0.5)), holder.center(), SLACK)
+}
+
+/// G23 : la traction a quatre cordes, coin a coin (SHARED_QUAD_ATTACHMENT_POINTS), la somme reduite au quart.
+pub(crate) fn spring_quad(m: &Body, yaw: f64, holder: &Body, holder_yaw: f64, slack: f64) -> Option<(Vec3, f64)> {
+    let corners = [Vec3::new(-0.5, 0.5, 0.5), Vec3::new(-0.5, 0.5, -0.5), Vec3::new(0.5, 0.5, -0.5), Vec3::new(0.5, 0.5, 0.5)];
+    let all: Vec<(Vec3, f64)> = corners.iter().filter_map(|&c| wrench(m, attach(m, yaw, c), holder.pos + attach(holder, holder_yaw, c), slack)).collect();
+    if all.is_empty() {
+        return None;
+    }
+    let (f, t) = all.iter().fold((Vec3::ZERO, 0.0), |(f, t), w| (f + w.0, t + w.1));
+    Some((f * 0.25, t * 0.25))
 }
 
 /// Deux boites (leurs centres) dans le cube de 32 blocs de cote ?
@@ -170,7 +203,7 @@ impl Server {
         if t == Tether::Mob(m.id) || !leashable(m) {
             return false;
         }
-        self.hold_center(t).is_some_and(|c| c.distance(body(m).center()) <= SNAP)
+        self.hold_center(t).is_some_and(|c| c.distance(body(m).center()) <= reach(m.kind).1)
     }
 
     /// Attache la creature `i` a `t` (setLeashedTo) ; assise dans un vehicule, elle en descend.
@@ -349,19 +382,34 @@ impl Server {
             };
             let me = body(&self.mobs[i]);
             let d = me.center().distance(b.center());
-            if d > SNAP {
+            let (slack, snap) = reach(self.mobs[i].kind);
+            if d > snap {
                 self.leash_sound(b.center(), 2);
                 self.untie(i, true);
                 continue;
             }
-            let pulled = if d > SLACK - b.w - me.w { spring(&me, self.mobs[i].yaw, &b) } else { None };
+            // G23 : tenue par un ittan-momen, la barque (l'equide, le baku) l'est par ses quatre coins.
+            let quad_yaw = match t {
+                Tether::Mob(h) if quad(self.mobs[i].kind) => self.mobs.iter().find(|o| o.id == h && o.kind == mk::ITTAN_MOMEN).map(|o| o.yaw),
+                _ => None,
+            };
+            let pulled = if d <= slack - b.w - me.w {
+                None
+            } else if let Some(hy) = quad_yaw {
+                spring_quad(&me, self.mobs[i].yaw, &b, hy, slack)
+            } else if slack != SLACK {
+                wrench(&me, attach(&me, self.mobs[i].yaw, Vec3::new(0.0, 0.5, 0.5)), b.center(), slack)
+            } else {
+                spring(&me, self.mobs[i].yaw, &b)
+            };
             let m = &mut self.mobs[i];
             if let Some((force, torque)) = pulled {
                 m.leash.spin += 10.0 * torque;
                 m.vel += Vec3::new(force.x * 0.8, force.y * 0.2, force.z * 0.8) * TPS as f64 + (b.vel - m.vel) * 0.11;
                 // Tire, l'equide cesse de brouter (AbstractHorse.onElasticLeashPull).
                 m.steed.eat = 0;
-            } else if !mk::vehicle(m.kind) && m.panic <= 0.0 {
+            } else if !mk::vehicle(m.kind) && m.panic <= 0.0 && m.kind != mk::ITTAN_MOMEN {
+                // L'ittan-momen ne vient pas a qui le tient (shouldStayCloseToLeashHolder).
                 let pace = if m.kind == mk::KAMOSHIKA { 2.0 } else { 1.0 };
                 m.leash.toward = Some((b.pos, pace));
             }

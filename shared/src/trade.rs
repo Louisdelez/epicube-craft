@@ -531,7 +531,7 @@ pub fn trader_pools() -> [Vec<Deal>; 3] {
     let mut rare = vec![
         t(Sell(1, crate::kori::ASSHUKU as Id, 1), 6),
         t(Sell(6, crate::kori::AOGORI as Id, 1), 6),
-        t(Sell(3, crate::blocks::FUYODO as Id, 3), 6), t(Sell(1, SPORE, 4), 2), t(Brew(5, crate::potion::INVISIBILITY), 1), t(Enchanted(1, tool(PICK, 2)), 1)];
+        t(Sell(3, crate::blocks::FUYODO as Id, 3), 6), t(Sell(1, SPORE, 4), 2), t(Brew(5, crate::potion::LONG_INVISIBILITY), 1), t(Enchanted(1, tool(PICK, 2)), 1)];
     rare.extend((0..woods::COUNT).map(|e| t(Sell(1, woods::id(woods::LOG, e) as Id, 8), 4)));
     let mut common = vec![
         t(Sell(1, WARABI as Id, 1), 12),
@@ -539,14 +539,16 @@ pub fn trader_pools() -> [Vec<Deal>; 3] {
         t(Sell(1, KABOCHA as Id, 1), 4),
         t(Sell(1, FLOWER as Id, 1), 12),
     ];
-    // Les fleurs de la plage (sans le gekka bijin ferme) : 7 pour le suzuran et le gekka bijin, 8 pour la kakitsubata.
-    for i in 0..flowers::COUNT - 1 {
+    // Les fleurs de la plage (sans le gekka bijin ferme, ni le kuro-higanbana, ni le kagaribibana, que Minecraft ne vend
+    // pas) : 7 pour le suzuran et le gekka bijin, 8 pour la kakitsubata ; la tanpopo doree coute deux koban (G23).
+    for i in (0..flowers::COUNT - 1).filter(|&i| flowers::START + i as B != flowers::KURO_HIGANBANA && flowers::START + i as B != flowers::KAGARIBIBANA) {
         let uses = match i {
             11 | 14 => 7,
             2 => 8,
             _ => 12,
         };
-        common.push(t(Sell(1, flowers::START + i as B, 1), uses));
+        let cost = if flowers::START + i as B == flowers::KIN_TANPOPO { 2 } else { 1 };
+        common.push(t(Sell(cost, flowers::START + i as B, 1), uses));
     }
     for seed in [SEEDS, KABU_SEEDS, KABOCHA_SEEDS, SUIKA_SEEDS] {
         common.push(t(Sell(1, seed, 1), 12));
@@ -562,8 +564,9 @@ pub fn trader_pools() -> [Vec<Deal>; 3] {
         t(Sell(1, STALACTITE as Id, 2), 5),
         t(Sell(1, NE_TSUCHI as Id, 2), 5),
         t(Sell(1, MOSS as Id, 2), 5),
-        t(Sell(1, KOMBU as Id, 3), 12),
-        t(Sell(1, CACTUS as Id, 3), 8),
+        // G23 : le kombu et le cactus coutent trois koban piece (emerald_kelp, emerald_cactus).
+        t(Sell(3, KOMBU as Id, 1), 12),
+        t(Sell(3, CACTUS as Id, 1), 8),
         t(Sell(3, NETTAIGYO_BUCKET, 1), 4),
         t(Sell(3, FUGU_BUCKET, 1), 4),
     ]);
@@ -573,6 +576,22 @@ pub fn trader_pools() -> [Vec<Deal>; 3] {
     // G9 : les cinq blocs de corail (trois koban, huit fois) et l'umihotaru (deux koban, cinq fois).
     common.extend((0..crate::sango::COLORS).map(|c| t(Sell(3, crate::sango::block(crate::sango::Form::Block, c, false) as Id, 1), 8)));
     common.push(t(Sell(2, crate::umihotaru::UMIHOTARU as Id, 1), 5));
+    // G23 : ce qui manquait encore (wandering_trader/common) : le mochi (boule de slime), le bloc de braise (pierre
+    // lumineuse), la coquille d'omugai, le fuki (petite feuille-goutte), l'io-toge, la haigoke et sa pendante, les
+    // nobana, la haute herbe seche, le hotarubukuro et le saru-no-koshikake.
+    common.extend([
+        t(Sell(4, MOCHI, 1), 5),
+        t(Sell(2, EMBER as Id, 1), 5),
+        t(Sell(5, OMUGAI_KARA, 1), 5),
+        t(Sell(1, FUKI as Id, 2), 5),
+        t(Sell(1, crate::kanketsu::TOGE as Id, 2), 5),
+        t(Sell(1, HAIGOKE as Id, 2), 5),
+        t(Sell(1, HAIGOKE_TARE as Id, 3), 4),
+        t(Sell(1, crate::flowers::NOBANA as Id, 1), 12),
+        t(Sell(1, KARE_SUSUKI as Id, 1), 12),
+        t(Sell(3, HOTARUBUKURO as Id, 1), 12),
+        t(Sell(1, SARU as Id, 3), 12),
+    ]);
     [buys, rare, common]
 }
 
@@ -619,6 +638,18 @@ mod tests {
         let swamp = cartographer_maps(4, VT_SWAMP);
         assert_eq!(swamp.len(), 3);
         assert!(swamp.iter().all(|x| !matches!(x.gen, Gen::Sell(_, i, _) if i == crate::dyes::banner(crate::dyes::WHITE) as Id)));
+    }
+
+    /// G23 : les articles du marchand ambulant de Minecraft, aux memes prix.
+    #[test]
+    fn the_trader_sells_what_minecraft_sells() {
+        let [_, rare, common] = trader_pools();
+        let sells = |pool: &[Deal], cost: u8, id: Id, n: u8| pool.iter().any(|x| matches!(x.gen, Gen::Sell(c, i, k) if c == cost && i == id && k == n));
+        assert!(sells(&common, 4, MOCHI, 1) && sells(&common, 2, EMBER as Id, 1) && sells(&common, 5, OMUGAI_KARA, 1));
+        assert!(sells(&common, 1, FUKI as Id, 2) && sells(&common, 1, crate::kanketsu::TOGE as Id, 2) && sells(&common, 3, HOTARUBUKURO as Id, 1));
+        assert!(sells(&common, 3, KOMBU as Id, 1) && sells(&common, 3, CACTUS as Id, 1) && sells(&common, 2, crate::flowers::KIN_TANPOPO as Id, 1));
+        assert!(!common.iter().any(|x| matches!(x.gen, Gen::Sell(_, i, _) if i == crate::flowers::KURO_HIGANBANA as Id || i == crate::flowers::KAGARIBIBANA as Id)));
+        assert!(rare.iter().any(|x| matches!(x.gen, Gen::Brew(5, p) if p == crate::potion::LONG_INVISIBILITY)));
     }
 
     /// Le gyoshonin : neuf offres, deux rachats d'abord ; toutes ses lignes se tirent.

@@ -299,6 +299,40 @@ impl Server {
         true
     }
 
+    /// G23 : une ruche emportee au Toucher de soie garde ses abeilles et son miel dans son objet (BeehiveBlock.playerDestroy,
+    /// composant `bees` et `honey_level`) : le miel sur 3 bits, le nombre d'abeilles sur 2, puis 16 bits par abeille
+    /// (nectar, demi-PV sur 5 bits, secondes passees dedans sur 10) ; le bit de poids fort marque la ruche gardee.
+    pub(crate) fn hive_pack(&mut self, p: [i32; 3], honey: u8) -> u64 {
+        let bees = self.world.hives.remove(&p).unwrap_or_default();
+        let mut art = 1u64 << 63 | (honey.min(5) as u64) | ((bees.len().min(3) as u64) << 3);
+        for (i, o) in bees.iter().take(3).enumerate() {
+            let hp = ((o.hp * 2.0).round().clamp(1.0, 31.0)) as u64;
+            let secs = (o.ticks / 20).min(1023) as u64;
+            art |= (o.nectar as u64 | hp << 1 | secs << 6) << (8 + 16 * i);
+        }
+        art
+    }
+
+    /// G23 : la ruche reposee rend son miel et ses abeilles (voir `hive_pack`).
+    pub(crate) fn hive_unpack(&mut self, p: [i32; 3], art: u64) {
+        if art >> 63 == 0 {
+            return;
+        }
+        let (b, m) = self.world.get(p).unwrap_or((BEEHIVE, 0));
+        self.world.set(p, b, blocks::hive_meta(m, (art & 7) as u8));
+        let n = ((art >> 3) & 3) as usize;
+        let bees: Vec<Occupant> = (0..n)
+            .map(|i| {
+                let w = (art >> (8 + 16 * i)) & 0xFFFF;
+                let nectar = w & 1 == 1;
+                Occupant { nectar, ticks: ((w >> 6) & 1023) as u32 * 20, min: if nectar { 2400 } else { 600 }, hp: ((w >> 1) & 31) as f64 / 2.0 }
+            })
+            .collect();
+        if !bees.is_empty() {
+            self.world.hives.insert(p, bees);
+        }
+    }
+
     /// Toutes les abeilles de la ruche sortent d'un coup (ruche cassee, recoltee sans fumee), furieuses contre
     /// `who`, comme celles qui volent a 8 blocs.
     pub(crate) fn rouse_hive(&mut self, p: [i32; 3], who: Option<u32>) {
@@ -366,6 +400,29 @@ impl Server {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    /// G23 : la ruche emportee au Toucher de soie garde son miel et ses abeilles, et les rend une fois reposee.
+    #[test]
+    fn the_silk_hive_keeps_its_bees() {
+        let (mut srv, hive) = meadow();
+        srv.world.set(hive, BEEHIVE, blocks::hive_meta(0, 4));
+        srv.world.hives.insert(hive, vec![Occupant { nectar: true, ticks: 400, min: 2400, hp: 10.0 }, Occupant { nectar: false, ticks: 0, min: 600, hp: 3.5 }]);
+        let art = srv.hive_pack(hive, 4);
+        assert!(srv.world.hives.get(&hive).is_none() && art != 0);
+        let other = [12, 302, 8];
+        srv.world.set(other, BEEHIVE, blocks::hive_meta(0, 0));
+        srv.hive_unpack(other, art);
+        assert_eq!(blocks::honey(srv.world.get(other).unwrap().1), 4);
+        let bees = &srv.world.hives[&other];
+        assert_eq!(bees.len(), 2);
+        assert!(bees[0].nectar && bees[0].ticks == 400 && bees[0].min == 2400 && bees[0].hp == 10.0);
+        assert!(!bees[1].nectar && bees[1].hp == 3.5 && bees[1].min == 600);
+        // Une ruche ordinaire (sans marque) ne rend rien.
+        let third = [14, 302, 8];
+        srv.world.set(third, BEEHIVE, blocks::hive_meta(0, 0));
+        srv.hive_unpack(third, 0);
+        assert!(srv.world.hives.get(&third).is_none());
+    }
 
     /// Une prairie a l'air libre, une su-bako au centre (entree vers l'est), en plein jour.
     fn meadow() -> (Server, [i32; 3]) {

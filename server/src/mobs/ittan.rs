@@ -48,6 +48,8 @@ const CLOSE: f64 = 3.0;
 const BABY_PACE: f64 = 1.2;
 /// Les nuages : entre ces deux altitudes (voir le client, CLOUD_Y).
 const CLOUDS: (f64, f64) = (250.0, 258.0);
+/// G23 : sa reserve d'air (getMaxAirSupply).
+const LUNGS: i32 = 300;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Ittan {
@@ -66,6 +68,8 @@ pub(crate) struct Ittan {
     panic: i32,
     /// Il portait quelqu'un au tick d'avant.
     carried: bool,
+    /// G23 : l'air que l'adulte a perdu sous l'eau (le petit respire sous l'eau, l'adulte non : canBreatheUnderwater).
+    pub(crate) spent: i32,
     pub(crate) shown: i16,
 }
 
@@ -142,6 +146,18 @@ impl Server {
         }
         m.ittan.seen_hp = m.hp;
         m.ittan.panic = (m.ittan.panic - 1).max(0);
+        // G23 : l'adulte la tete sous l'eau perd son air (300 ticks), puis 2 points par seconde ; a l'air, il le
+        // reprend, 4 par tick.
+        if !baby && self.world.water(cell(m.pos + Vec3::Y * (h * 0.65))) {
+            m.ittan.spent += 1;
+            if m.ittan.spent >= LUNGS + 20 {
+                m.ittan.spent = LUNGS;
+                m.hp -= 2.0;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        } else {
+            m.ittan.spent = (m.ittan.spent - 4).max(0);
+        }
         // Monte ou descendu : ses lunettes ; on s'y assied sans le bloquer, on en descend, il reste un peu immobile.
         let carried = !m.ride.seats.is_empty();
         if carried != m.ittan.carried {
@@ -660,5 +676,59 @@ mod tests {
         let s = saves.iter().find(|s| s.kind == mk::ITTAN_MOMEN).unwrap();
         assert_eq!(s.gear.first().copied().flatten().map(|st| st.id), Some(momen::harness(3)));
         let _ = STONE;
+    }
+
+    /// G23 : l'adulte tenu sous l'eau se noie (300 ticks d'air, puis 2 points par seconde) ; le petit respire.
+    #[test]
+    fn the_adult_drowns_the_baby_breathes() {
+        let mut srv = sky();
+        let _rx = join(&mut srv, 1, Vec3::new(0.5, 201.0, -20.5));
+        for x in -8i32..=8 {
+            for z in -8i32..=8 {
+                for y in 201..=214 {
+                    let edge = x.abs() == 8 || z.abs() == 8 || y == 214;
+                    srv.world.set([x, y, z], if edge { STONE } else { WATER }, 0);
+                }
+            }
+        }
+        let (a, b) = (srv.next_drop, srv.next_drop + 1);
+        srv.spawn_mob(mk::ITTAN_MOMEN, Vec3::new(-3.0, 202.0, 0.5), 0.0, 20.0);
+        srv.spawn_mob(mk::ITTAN_MOMEN, Vec3::new(4.0, 202.0, 0.5), 0.0, 20.0);
+        srv.mobs.iter_mut().find(|m| m.id == b).unwrap().age = -100_000.0;
+        for _ in 0..400 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        assert!(ittan(&srv, a).hp <= 18.0, "l'adulte se noie : {}", ittan(&srv, a).hp);
+        assert_eq!(ittan(&srv, b).hp, 20.0, "le petit respire");
+    }
+
+    /// G23 : sa laisse tient jusqu'a 16 blocs et ne tire qu'au-dela de 10 ; la barque qu'il tient l'est par ses quatre
+    /// coins : tiree droit, elle ne tourne pas ; de biais, elle se remet dans l'axe.
+    #[test]
+    fn its_leash_is_longer_and_four_cornered() {
+        use crate::mobs::laisse::{quad, reach, spring_quad, Body};
+        assert_eq!(reach(mk::ITTAN_MOMEN), (10.0, 16.0));
+        assert_eq!(reach(mk::UMA), (6.0, 12.0));
+        assert!(quad(mk::BOAT) && quad(mk::UMA) && quad(mk::BAKU) && !quad(mk::KAMOSHIKA) && !quad(mk::PIG));
+        let ghast = Body { pos: Vec3::new(0.0, 210.0, 14.0), vel: Vec3::ZERO, w: 4.0, h: 4.0 };
+        let boat = Body { pos: Vec3::new(0.0, 200.0, 0.0), vel: Vec3::ZERO, w: 1.375, h: 0.5625 };
+        let (f, t) = spring_quad(&boat, 0.0, &ghast, 0.0, 6.0).expect("tiree");
+        assert!(f.z > 0.0 && f.y > 0.0 && t.abs() < 1e-9, "{f:?} {t}");
+        let (_, t) = spring_quad(&boat, 0.6, &ghast, 0.0, 6.0).unwrap();
+        assert!(t < -1e-6, "elle se remet dans l'axe : {t}");
+        let (_, t) = spring_quad(&boat, -0.6, &ghast, 0.0, 6.0).unwrap();
+        assert!(t > 1e-6, "dans les deux sens : {t}");
+        let mut srv = sky();
+        let _rx = join(&mut srv, 1, Vec3::new(0.5, 201.0, 0.5));
+        let g = srv.next_drop;
+        srv.spawn_mob(mk::ITTAN_MOMEN, Vec3::new(0.5, 201.0, 13.0), 0.0, 20.0);
+        let i = srv.mobs.iter().position(|m| m.id == g).unwrap();
+        srv.tie(i, shared::proto::Tether::Player(1));
+        srv.tick_leashes();
+        assert!(srv.mobs[i].leash.to.is_some(), "a 13 blocs, la laisse tient");
+        srv.mobs[i].pos.z = 19.0;
+        srv.tick_leashes();
+        assert!(srv.mobs[i].leash.to.is_none(), "au-dela de 16, elle casse");
     }
 }

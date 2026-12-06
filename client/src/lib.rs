@@ -6929,6 +6929,11 @@ impl App {
                 let t = self.clock * if m.kind == mk::MEJIRO { 9.0 } else { 6.0 } + m.yaw;
                 origin += Vec3::new((t * 0.5).sin() * 0.07, t.sin().abs() * 0.12, (t * 0.5).cos() * 0.03);
             }
+            // G23 : l'inoshishi-bito qui fete la chute d'un yama-inoshishi danse : il sautille et se dandine (son etat).
+            if mk::piglin_kind(m.kind) && m.state >= 1.0 {
+                let t = self.clock * 7.0 + m.yaw;
+                origin += Vec3::new((t * 0.5).sin() * 0.1, t.sin().abs() * 0.15, (t * 0.5).cos() * 0.05);
+            }
             // Le kamaitachi flotte sur son tourbillon ; il se gonfle quand il inspire.
             if m.kind == mk::KAMAITACHI {
                 origin += Vec3::Y * ((self.clock as f32 * 3.0 + m.yaw).sin() * 0.04 + 0.04);
@@ -7512,18 +7517,51 @@ impl App {
                     at + Vec3::Y * (0.375 + 0.2)
                 }
             };
-            let d = end - start;
-            let l = self.light_at(start.lerp(end, 0.5));
-            let point = |s: f32| start + Vec3::new(d.x * s, if d.y > 0.0 { d.y * s * s } else { d.y - d.y * (1.0 - s) * (1.0 - s) }, d.z * s);
-            let steps = 24;
-            for k in 0..steps {
-                let (a, b) = (point(k as f32 / steps as f32), point((k + 1) as f32 / steps as f32));
-                let seg = b - a;
-                let len = seg.length().max(1e-4);
-                let fwd = seg / len;
-                let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
-                let upv = side.cross(fwd);
-                push_box(&mut ents, (a + b) * 0.5, [side, upv, fwd], Vec3::ZERO, Vec3::new(0.025, 0.025, len * 0.5 + 0.01), rope[k % 2], Tex::Flat, l);
+            // G23 : tenue par un ittan-momen, la barque (l'equide, le baku) l'est par quatre cordes, coin a coin
+            // (getQuadLeashOffsets, getQuadLeashHolderOffsets).
+            let holder = match *to {
+                shared::proto::Tether::Mob(o) => self.mobs.get(&o).filter(|o| o.kind == mk::ITTAN_MOMEN),
+                _ => None,
+            };
+            let quad_of = |kind: u8| -> Option<[f32; 4]> {
+                match kind {
+                    k if mk::is_boat(k) => Some([0.0, 0.64, 0.382, 0.88]),
+                    mk::KAMOSHIKA => None,
+                    k if mk::equine(k) => Some([0.04, 0.52, 0.23, 0.87]),
+                    mk::BAKU => Some([-0.01, 0.63, 0.38, 1.15]),
+                    _ => None,
+                }
+            };
+            let corners = |v: &MobView, o: [f32; 4]| -> [Vec3; 4] {
+                let (hw, h) = mk::size(v.kind);
+                let s = if v.baby { mk::baby_k(v.kind) } else { 1.0 };
+                let (w, h) = (hw as f32 * 2.0 * s, h as f32 * s);
+                let left = Vec3::new(v.yaw.cos(), 0.0, -v.yaw.sin());
+                let ahead = Vec3::new(v.yaw.sin(), 0.0, v.yaw.cos());
+                let (fo, fb, lr, y) = (o[0] * w, o[1] * w, o[2] * w, o[3] * h);
+                [(-lr, fb + fo), (-lr, -fb + fo), (lr, -fb + fo), (lr, fb + fo)].map(|(x, z)| v.shown + left * x + Vec3::Y * y + ahead * z)
+            };
+            let ropes: Vec<(Vec3, Vec3)> = match (holder, quad_of(m.kind)) {
+                (Some(g), Some(o)) => {
+                    let (a, b) = (corners(m, o), corners(g, [-0.03125, 0.4375, 0.46875, 0.03125]));
+                    (0..4).map(|i| (a[i], b[i])).collect()
+                }
+                _ => vec![(start, end)],
+            };
+            for (start, end) in ropes {
+                let d = end - start;
+                let l = self.light_at(start.lerp(end, 0.5));
+                let point = |s: f32| start + Vec3::new(d.x * s, if d.y > 0.0 { d.y * s * s } else { d.y - d.y * (1.0 - s) * (1.0 - s) }, d.z * s);
+                let steps = 24;
+                for k in 0..steps {
+                    let (a, b) = (point(k as f32 / steps as f32), point((k + 1) as f32 / steps as f32));
+                    let seg = b - a;
+                    let len = seg.length().max(1e-4);
+                    let fwd = seg / len;
+                    let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
+                    let upv = side.cross(fwd);
+                    push_box(&mut ents, (a + b) * 0.5, [side, upv, fwd], Vec3::ZERO, Vec3::new(0.025, 0.025, len * 0.5 + 0.01), rope[k % 2], Tex::Flat, l);
+                }
             }
         }
         // Les rayons des shachihoko (GuardianRenderer) : de l'oeil a la cible, un trait qui passe du violet a l'or a

@@ -173,6 +173,24 @@ impl Server {
         // Monte par un funayurei : il va ou le mene son cavalier.
         if matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Mob(_))) {
             let (w, f) = m.steed.led.take().unwrap_or((Vec3::ZERO, None));
+            // G23 : sa propre cervelle tourne toujours (ZombieNautilusAi) : dans l'eau, il se rue a 6 blocs sur qui l'a
+            // frappe, que son cavalier le mene ou non.
+            if m.omugai.foe.is_some() && (self.rules.difficulty == shared::rules::PEACEFUL || !players.iter().any(|p| Some(p.0) == m.omugai.foe && !p.3 && p.1.distance(m.pos) < 32.0)) {
+                m.omugai.foe = None;
+            }
+            if let Some(to) = m.omugai.foe.and_then(|fo| players.iter().find(|p| p.0 == fo)).map(|p| p.1 + Vec3::Y * 0.9).filter(|_| wet) {
+                let d = to - (m.pos + Vec3::Y * h * 0.5);
+                if d.length() < 6.0 && m.omugai.dash_cd <= 0 {
+                    self.omugai_rush(m, d.normalize_or_zero(), 0.7);
+                }
+            }
+            if m.omugai.dash_t > 0 {
+                m.vel *= 0.9;
+                self.omugai_turn(m);
+                let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
+                m.on_ground = r.on_ground;
+                return;
+            }
             let want = if wet { w * FOLLOW * 1.6 } else { Vec3::new(w.x, 0.0, w.z) * LAND_MAX * 1.1 };
             m.vel += (want - m.vel) * if wet { 0.25 } else { 0.5 };
             if !wet {
@@ -460,14 +478,17 @@ impl Server {
     }
 
     /// Le funayurei adulte ne arme d'un yari monte un kusare-omugai une fois sur deux (Drowned.finalizeSpawn) ; dans
-    /// les mers chaudes (sous les dunes, les bambous, les terres volcaniques), un sango-omugai.
+    /// les recifs chauds (le pays des recifs d'Okinawa, comme le `warm_ocean` de ZombieNautilusVariants), un sango-omugai.
+    /// Hors des pays (petits mondes), les mers chaudes sont celles sous les dunes, les bambous et les terres volcaniques.
     pub(crate) fn funa_jockey(&mut self, rider: u32) {
         let Some(at) = self.mobs.iter().find(|m| m.id == rider && m.kind == mk::FUNAYUREI && m.age >= 0.0 && m.hand.is_some_and(|st| st.id == items::YARI)).map(|m| m.pos) else { return };
         if self.rng.range(0, 2) != 0 {
             return;
         }
         use shared::gen::Biome;
-        let warm = matches!(shared::gen::column(self.world.graine(), at.x.floor() as i32, at.z.floor() as i32).1, Biome::Desert | Biome::Bamboo | Biome::Volcano);
+        let seed = self.world.graine();
+        let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+        let warm = if seed.deep() { shared::gen::pays_at(seed, x, z) == shared::pays::Pays::WarmOcean } else { matches!(shared::gen::column(seed, x, z).1, Biome::Desert | Biome::Bamboo | Biome::Volcano) };
         let kind = if warm { mk::SANGO_OMUGAI } else { mk::KUSARE_OMUGAI };
         let mount = self.next_drop;
         self.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
@@ -747,5 +768,27 @@ mod tests {
         let mut rng = Rng::new(5);
         assert!((0..30).all(|_| kusare_loot(true, 0, &mut rng).first().is_none_or(|st| st.id == items::ROTTEN && st.n <= 3)));
         assert!(kusare_loot(false, 3, &mut rng).is_empty());
+    }
+
+    /// G23 : monte par un funayurei, le kusare-omugai garde sa propre ruee sur qui l'a frappe (ZombieNautilusAi).
+    #[test]
+    fn the_ridden_zombie_nautilus_still_charges() {
+        let (mut srv, at) = sea();
+        srv.rules.difficulty = shared::rules::NORMAL;
+        join(&mut srv, at + Vec3::new(0.0, 0.0, 4.0));
+        let f = srv.next_drop;
+        srv.spawn_mob(mk::FUNAYUREI, at, 0.0, 20.0);
+        let n = srv.next_drop;
+        srv.spawn_mob(mk::KUSARE_OMUGAI, at, 0.0, 15.0);
+        srv.mobs.iter_mut().find(|m| m.id == n).unwrap().ride.seats.push(crate::bateau::Seat::Mob(f));
+        srv.mobs.iter_mut().find(|m| m.id == f).unwrap().seat = Some(n);
+        srv.mobs.iter_mut().find(|m| m.id == n).unwrap().omugai.foe = Some(1);
+        let mut rushed = false;
+        for _ in 0..40 {
+            ride(&mut srv, 1);
+            rushed |= fin(&srv, n).omugai.dash_t > 0;
+        }
+        assert!(rushed, "il se rue malgre son cavalier");
+        assert_eq!(fin(&srv, n).ride.seats.first(), Some(&crate::bateau::Seat::Mob(f)));
     }
 }

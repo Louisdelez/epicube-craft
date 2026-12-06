@@ -517,6 +517,8 @@ enum Act {
     Snowball(Vec3, Vec3, u32),
     /// Un inoshishi-bito lance une chasse : les siens alentour n'en lanceront plus de sitot (voir `inoshishibito`).
     Hunted(Vec3, u32),
+    /// G23 : un petit inoshishi-bito monte sur un marcassin (petit, monture).
+    HitoRide(u32, u32),
     /// Le souffle du Ryujin : une brume (position, rayon, croissance par tick, duree).
     Breath(Vec3, f64, f64, u32),
     /// G22 : la brume des effets d'une lanterne hantee qui eclate.
@@ -824,6 +826,7 @@ impl Server {
                     .or_else(|| m.fleece_state())
                     .or_else(|| nuppe::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
+                    .or_else(|| (mk::piglin_kind(m.kind) && m.hito.party > 0 && m.hito.dance).then_some(1))
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
                 let gear = (m.shown_gear != (0, 0, [0; 3])).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1, wear: m.shown_gear.2 });
@@ -2073,6 +2076,9 @@ impl Server {
             }
             // Le peuple sanglier : l'or, la colere, la chasse, la fuite (voir `inoshishibito`).
             let pet = if mk::piglin_kind(m.kind) && m.seat.is_none() { self.hito_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            if mk::piglin_kind(m.kind) && m.seat.is_some() {
+                self.hito_seated(m);
+            }
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || mk::stick_steed(m.kind) || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -3039,6 +3045,7 @@ impl Server {
                 Act::Roar(mob) => self.ushi_roar(mob),
                 Act::GakiAlert(by, at, range, p) => self.gaki_alert(by, at, range, p),
                 Act::Hunted(at, by) => self.hito_hunted(at, by),
+                Act::HitoRide(rider, base) => self.hito_mount(rider, base),
                 Act::Fireball(pos, vel, by) => self.okubi_fireball(pos, vel, by),
                 Act::SazaeShot(pos, by, target) => self.sazae_bullet(pos, by, target),
                 Act::SazaeBud(at, variant) => self.sazae_bud(at, variant),

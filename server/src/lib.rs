@@ -3708,6 +3708,7 @@ impl Server {
         }
         self.world.brewers.remove(&pos);
         // Une ruche cassee libere ses abeilles, furieuses contre qui l'a cassee.
+        let mut hive_art = 0;
         if matches!(b, blocks::BEE_NEST | blocks::BEEHIVE) {
             let who = self.digger;
             // L'emaki : un nid emporte au Toucher de soie (silk_touch_nest).
@@ -3715,7 +3716,12 @@ impl Server {
             if let Some(w) = who.filter(|_| silk && b == blocks::BEE_NEST) {
                 self.emaki_due.push((w, shared::emaki::ev::SILK_NEST));
             }
-            self.rouse_hive(pos, who);
+            // G23 : au Toucher de soie, les abeilles restent dedans, rien ne s'echappe ni ne se fache.
+            if silk && harvest {
+                hive_art = self.hive_pack(pos, blocks::honey(m));
+            } else {
+                self.rouse_hive(pos, who);
+            }
         }
         if let Some(grid) = self.world.irori.remove(&pos) {
             loot.extend(grid.into_iter().map(|x| x.0));
@@ -3775,6 +3781,10 @@ impl Server {
             let mut won = items::drops_by(b, m, &mut self.rng, self.dig_ench, self.dig_tool);
             for st in won.iter_mut().filter(|st| blocks::is_banner(b) && shared::nobori::banner(st.id).is_some()) {
                 st.art = art;
+            }
+            // G23 : la ruche emportee au Toucher de soie garde son miel et ses abeilles.
+            for st in won.iter_mut().filter(|st| hive_art != 0 && st.id == b as u16) {
+                st.art = hive_art;
             }
             // La jarre haniwa eclate sous ce qui la brise, ou tombe entiere avec ses ornements.
             if b == shared::haniwa::HANIWA {
@@ -5066,6 +5076,10 @@ impl Server {
         // La jarre haniwa garde les ornements de son objet.
         if nb == shared::haniwa::HANIWA {
             self.world.set_art(cell, st.art);
+        }
+        // G23 : la ruche gardee au Toucher de soie rend son miel et ses abeilles.
+        if matches!(nb, blocks::BEE_NEST | blocks::BEEHIVE) {
+            self.hive_unpack(cell, st.art);
         }
         if nb == shared::hinagata::HINAGATA {
             self.hinagata_placed(id, cell);

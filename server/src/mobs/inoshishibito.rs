@@ -7,7 +7,10 @@
 //!   se fache aussi contre qui ouvre un coffre sous ses yeux, ou casse de l'or (minerai, bloc) pres de lui ;
 //! - au katana, il frappe une fois par seconde ; au dokyu, il bande, attend, tire, et recule a moins de 5 blocs ;
 //! - le lingot d'or : tendu ou jete, il le prend (a 9 blocs), l'admire 6 s, puis jette ce qu'il troque (la table de
-//!   troc) ; le petit le garde ; frappe, il ne veut plus d'or pendant 20 s ;
+//!   troc) ; le petit le garde ; frappe, il ne veut plus d'or pendant 20 s ; ce qu'il aime d'autre (l'or sous
+//!   toutes ses formes), il l'admire aussi, puis le revet ou le range dans sa besace (G23) ;
+//! - sa cible abattue, il fete sur place ; un yama-inoshishi abattu, il danse une fois sur dix ; le petit chevauche
+//!   les marcassins, d'autres petits perches sur lui (G23) ;
 //! - il fuit le gaki et le tatari-gami a moins de 6 blocs, et les onibi (la flamme des ames) a 8 ; il chasse le
 //!   yama-inoshishi adulte, puis ni lui ni les siens ne chassent plus de 30 a 120 s ;
 //! - hors de Yomi, au bout de 15 s, il devient gaki (et garde ce qu'il porte) ;
@@ -66,6 +69,21 @@ pub(crate) struct Hito {
     from: Vec3,
     scan: i32,
     repel: Option<Vec3>,
+    /// G23 : ce qu'il garde dans sa besace (Piglin.inventory, 8 places), hors l'or de `pouch`.
+    pub(crate) bag: [Option<Stack>; 8],
+    /// G23 : il fete la chute de sa cible (CELEBRATE_LOCATION, 15 s) : ticks restants, le lieu, le point ou il va.
+    pub(crate) party: i32,
+    party_at: Vec3,
+    party_to: Option<Vec3>,
+    /// G23 : il danse en fetant (un yama-inoshishi abattu, une fois sur dix).
+    pub(crate) dance: bool,
+    shown_dance: bool,
+    /// G23 : sa cible, vue en dernier : ou, et si c'etait un yama-inoshishi.
+    last: Option<(Vec3, bool)>,
+    /// G23 : le petit chevauche (RIDE) : l'attente avant d'y songer, la monture qu'il vise, le temps de monte restant.
+    ride_cd: i32,
+    ride_to: Option<u32>,
+    pub(crate) ride_t: i32,
 }
 
 /// L'inoshishi-bito et l'inoshishi-musha.
@@ -88,9 +106,60 @@ pub(crate) fn golden(id: u16) -> bool {
     items::armor(id).is_some_and(|(_, tier)| tier == 3)
 }
 
-/// La table de troc (barter.json) : le poids de chaque lot, sur 469 (le hoshi-momen depuis G10). Ce qui n'existe pas encore chez nous est
-/// remplace : le quartz et la charge de feu par le cristal de braise, la
-/// fleche spectrale par la fleche, la pierre noire par la roche de Yomi. La brique du Nether est le kuro-renga.
+/// G23 : ce qu'il aime (le mot-cle `piglin_loved`) : les minerais d'or, le bloc d'or, la sumi doree, le plateau de
+/// balance leger, le lingot, le bonsho, le wadokei, le daikon dore, le kabocha dore, les kin-ringo, l'armure, les
+/// outils, le hoko et le bajo d'or, l'armure d'omugai d'or, l'or brut et son bloc, le kin-tanpopo.
+pub(crate) fn loved(id: u16) -> bool {
+    use shared::blocks as b;
+    golden(id)
+        || items::tool(id).is_some_and(|(_, tier)| tier == 6)
+        || matches!(
+            id,
+            items::GOLD_INGOT | items::RAW_GOLD | items::GOLDEN_DAIKON | items::GOLDEN_KABOCHA | items::KIN_RINGO | items::KIN_RINGO_KAMI | items::WADOKEI | items::BAJO_GOLD | items::HOKO_GOLD | items::OMUGAI_YOROI_GOLD
+        )
+        || [b::GOLD_ORE, b::GOLD_BLOCK, b::RAW_GOLD_BLOCK, b::LIGHT_PLATE, b::BONSHO, shared::flowers::KIN_TANPOPO, shared::ishi::block(shared::ishi::SUMI_DORE)].iter().any(|&k| k as u16 == id)
+}
+
+/// G23 : il range ce qu'il a admire (PiglinAi.stopHoldingOffHandItem) : il revet la piece d'or qui manque a son
+/// armure, prend l'arme d'or s'il n'en a pas, sinon le met dans sa besace ; ce qui n'y tient plus, il le rend.
+fn stow(m: &mut Mob, st: Stack) -> Option<Stack> {
+    if st.id == items::GOLD_INGOT {
+        m.hito.pouch = m.hito.pouch.saturating_add(1);
+        return None;
+    }
+    if let Some((slot, _)) = items::armor(st.id).filter(|_| golden(st.id)) {
+        if m.gear(1 + slot as usize).is_none() {
+            m.set_gear(1 + slot as usize, Some(st));
+            return None;
+        }
+    }
+    if m.hand.is_none() && items::tool(st.id).is_some_and(|(k, _)| k == items::SWORD || k == items::AXE) {
+        m.hand = Some(st);
+        return None;
+    }
+    match m.hito.bag.iter_mut().find(|s| s.is_none()) {
+        Some(s) => {
+            *s = Some(st);
+            None
+        }
+        None => Some(st),
+    }
+}
+
+/// Il cesse d'admirer (frappe, mort, change en gaki) : ce qu'il tenait va a sa besace, son arme reprend sa main.
+fn stop_admiring(m: &mut Mob) -> Option<Stack> {
+    if m.hito.admire <= 0 {
+        return None;
+    }
+    m.hito.admire = 0;
+    let held = m.hand.take();
+    m.hand = m.hito.weapon.take();
+    held.and_then(|st| stow(m, st))
+}
+
+/// La table de troc (piglin_bartering) : le poids de chaque lot, sur 469 (le hoshi-momen depuis G10). Le quartz est
+/// l'eclat de sekiei, la charge de feu le hidama, la fleche spectrale la hotaru-ya (G23), la pierre noire le sumi-ishi,
+/// la brique du Nether le kuro-renga.
 pub(crate) fn barter(rng: &mut Rng) -> Stack {
     let soul = |rng: &mut Rng| shared::ench::Ench::NONE.with(shared::ench::SOUL_SPEED, rng.range(1, 4) as u8);
     let mut roll = rng.range(0, 469);
@@ -115,14 +184,14 @@ pub(crate) fn barter(rng: &mut Rng) -> Stack {
         5 => Stack::new(items::IRON_NUGGET, n(rng, 10, 36)),
         6 => Stack::new(items::PEARL, n(rng, 2, 4)),
         7 => Stack::new(items::STRING, n(rng, 3, 9)),
-        8 => Stack::new(items::EMBER_CRYSTAL, n(rng, 5, 12)),
+        8 => Stack::new(shared::yomi::SEKIEI, n(rng, 5, 12)),
         9 => Stack::new(OBSIDIAN as u16, 1),
         10 => Stack::new(shared::tamashii::NAMIDA as u16, n(rng, 1, 3)),
-        11 => Stack::new(items::EMBER_CRYSTAL, 1),
+        11 => Stack::new(items::HIDAMA, 1),
         12 => Stack::new(items::LEATHER, n(rng, 2, 4)),
         13 => Stack::new(SOUL_SAND as u16, n(rng, 2, 8)),
         14 => Stack::new(items::KURO_HEN, n(rng, 2, 8)),
-        15 => Stack::new(items::ARROW, n(rng, 6, 12)),
+        15 => Stack::new(items::HOTARU_YA, n(rng, 6, 12)),
         16 => Stack::new(GRAVEL as u16, n(rng, 8, 16)),
         18 => Stack::new(shared::momen::HOSHI_MOMEN as u16, 1),
         _ => Stack::new(shared::ishi::block(shared::ishi::SUMI) as u16, n(rng, 8, 16)),
@@ -132,12 +201,9 @@ pub(crate) fn barter(rng: &mut Rng) -> Stack {
 /// Ce qu'il laisse en mourant, en plus de ce qu'il porte : l'or qu'il gardait, et le lingot qu'il admirait (son arme
 /// reprend sa main).
 pub(crate) fn death_drops(m: &mut Mob) -> Vec<Stack> {
-    let mut out = Vec::new();
-    if m.hito.admire > 0 {
-        m.hito.admire = 0;
-        m.hito.pouch = m.hito.pouch.saturating_add(1);
-        m.hand = m.hito.weapon.take();
-    }
+    let mut out: Vec<Stack> = stop_admiring(m).into_iter().collect();
+    // G23 : sa besace se vide (Piglin.dropCustomDeathLoot).
+    out.extend(m.hito.bag.iter_mut().filter_map(|s| s.take()));
     if m.hito.pouch > 0 {
         out.push(Stack::new(items::GOLD_INGOT, m.hito.pouch));
         m.hito.pouch = 0;
@@ -147,8 +213,13 @@ pub(crate) fn death_drops(m: &mut Mob) -> Vec<Stack> {
 
 /// Il prend le lingot en main pour l'admirer ; son arme attend.
 fn hold_gold(m: &mut Mob, giver: Option<u32>) {
+    hold_loved(m, Stack::new(items::GOLD_INGOT, 1), giver);
+}
+
+/// G23 : il prend en main ce qu'il aime pour l'admirer (PiglinAi.holdInOffhand, admireGoldItem) ; son arme attend.
+fn hold_loved(m: &mut Mob, st: Stack, giver: Option<u32>) {
     m.hito.weapon = m.hand.take();
-    m.hand = Some(Stack::new(items::GOLD_INGOT, 1));
+    m.hand = Some(st);
     (m.hito.admire, m.hito.giver, m.hito.seek) = (ADMIRE, giver, None);
     m.nob.bow = nobushi::Bow::Empty;
     m.pet.kept = true;
@@ -256,9 +327,15 @@ impl Server {
     /// Il a fini d'admirer : l'adulte jette ce qu'il troque vers qui lui a donne l'or (ou le joueur le plus proche qu'il
     /// voit), le petit garde le lingot ; son arme reprend sa main.
     fn hito_done(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
+        let held = m.hand.take();
         m.hand = m.hito.weapon.take();
-        if m.age < 0.0 {
-            m.hito.pouch = m.hito.pouch.saturating_add(1);
+        // G23 : ce qui n'est pas le lingot, il le garde (et rend ce qui ne tient plus) ; le petit garde aussi le lingot.
+        if m.age < 0.0 || held.is_some_and(|st| st.id != items::GOLD_INGOT) {
+            if let Some(st) = held.and_then(|st| stow(m, st)) {
+                let a = self.rng.d() * std::f64::consts::TAU;
+                self.spawn_drop(m.pos + Vec3::Y * 1.2, Vec3::new(a.sin(), 0.6, a.cos()) * 3.0, st, 0.5);
+            }
+            m.hito.giver = None;
             return;
         }
         let from = m.pos + Vec3::Y * (m.dims().1 * 0.85 - 0.3);
@@ -291,14 +368,20 @@ impl Server {
         m.hito.anger -= 1;
         m.hito.admire_off -= 1;
         m.hito.hunted -= 1;
+        m.hito.party -= 1;
+        m.hito.ride_cd -= 1;
+        // G23 : sa danse se voit (Piglin.DATA_IS_DANCING).
+        let dancing = m.hito.party > 0 && m.hito.dance;
+        if dancing != m.hito.shown_dance {
+            m.hito.shown_dance = dancing;
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: dancing as i16 }));
+        }
         // Hors de Yomi, il devient gaki, avec ce qu'il porte (AbstractPiglin.finishConversion).
         if self.dim != 1 {
             m.hito.away += 1;
             if m.hito.away > CONVERT {
-                if m.hito.admire > 0 {
-                    m.hito.admire = 0;
-                    m.hito.pouch = m.hito.pouch.saturating_add(1);
-                    m.hand = m.hito.weapon.take();
+                if let Some(st) = stop_admiring(m) {
+                    acts.push(Act::Drop(m.pos + Vec3::Y, st));
                 }
                 m.kind = mk::GAKI;
                 m.hp = m.max_hp();
@@ -329,18 +412,21 @@ impl Server {
             return Some((Vec3::ZERO, None));
         }
         if !brute && m.hito.admire_off <= 0 && self.game.on(shared::gamerules::MOB_GRIEFING) {
-            let gold = |d: &&crate::Drop| d.stack.id == items::GOLD_INGOT && d.age >= d.delay;
+            // G23 : tout ce qu'il aime, pas seulement le lingot (PiglinAi.wantsToPickup) ; il le prend un a un.
+            let gold = |d: &&crate::Drop| loved(d.stack.id) && d.age >= d.delay;
             // Le lingot qu'il touche : il le prend (sa boite elargie d'un bloc sur les cotes).
             let touched = self.drops.iter().filter(gold).find(|d| (d.pos.x - m.pos.x).abs() <= hw + 1.0 && (d.pos.z - m.pos.z).abs() <= hw + 1.0 && d.pos.y >= m.pos.y - 0.1 && d.pos.y <= m.pos.y + mh + 0.1).map(|d| d.id);
             if let Some(id) = touched {
+                let mut took = Stack::new(items::GOLD_INGOT, 1);
                 if let Some(d) = self.drops.iter_mut().find(|d| d.id == id) {
+                    took = Stack { n: 1, ..d.stack };
                     d.stack.n -= 1;
                 }
                 if self.drops.iter().any(|d| d.id == id && d.stack.n == 0) {
                     self.drops.retain(|d| d.id != id);
                     self.broadcast(ServerMsg::DropRemove { id }, None);
                 }
-                hold_gold(m, None);
+                hold_loved(m, took, None);
                 self.sound(cell(m.pos), shared::proto::sound::HITO, 0);
                 return Some((Vec3::ZERO, None));
             }
@@ -376,15 +462,36 @@ impl Server {
                 return Some((away * speed, Some(away)));
             }
         }
-        // Le petit ne se bat pas.
+        // Le petit ne se bat pas ; il fete, puis chevauche un marcassin (ou un autre petit) de temps en temps.
         if baby {
             m.nob.foe = None;
-            return None;
+            if let Some(w) = self.hito_party(m, speed, paths) {
+                return Some(w);
+            }
+            return self.hito_ride(m, scene, eye, speed, paths, acts);
         }
         let at = |f: Foe| match f {
             Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
             Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
         };
+        // G23 : sa cible tombee, il va feter sur place 15 s (StartCelebratingIfTargetDead) ; un yama-inoshishi abattu,
+        // il danse une fois sur dix (PiglinAi.wantsToDance).
+        if let Some(f) = m.nob.foe {
+            let fell = match f {
+                Foe::Player(p) => !players.iter().any(|x| x.0 == p),
+                Foe::Mob(id) => scene.body(id).is_none(),
+            };
+            if fell {
+                if let Some((p, boar)) = m.hito.last.take() {
+                    (m.hito.party, m.hito.party_at, m.hito.party_to) = (300, p, None);
+                    m.hito.dance = boar && self.rng.d() < 0.1;
+                    self.sound(cell(m.pos), shared::proto::sound::HITO, 4);
+                }
+                m.nob.foe = None;
+            } else if let Some((p, _, _)) = at(f) {
+                m.hito.last = Some((p, matches!(f, Foe::Mob(id) if scene.body(id).is_some_and(|b| b.kind == mk::YAMA_INOSHISHI))));
+            }
+        }
         let range = m.follow_range();
         if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > range * 2.0)) {
             m.nob.foe = None;
@@ -430,7 +537,8 @@ impl Server {
                 let away = Vec3::new(m.pos.x - r.x, 0.0, m.pos.z - r.z).normalize_or_zero();
                 return Some((away * speed, Some(away)));
             }
-            return None;
+            m.hito.last = None;
+            return self.hito_party(m, speed, paths);
         };
         let (goal, h, thw) = at(foe)?;
         let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
@@ -468,6 +576,90 @@ impl Server {
             });
         }
         Some((want, Some(dir)))
+    }
+
+    /// G23 : il fete (CELEBRATE) : il va au lieu de la chute, a 2 blocs pres ; s'il danse, il y tourne a 4 blocs pres,
+    /// plus lentement (0,6).
+    fn hito_party(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        if m.hito.party <= 0 {
+            m.hito.party_to = None;
+            return None;
+        }
+        let near = if m.hito.dance { 4.0 } else { 2.0 };
+        let flat = |a: Vec3, b: Vec3| Vec3::new(a.x - b.x, 0.0, a.z - b.z).length();
+        if m.hito.party_to.is_none_or(|t| flat(t, m.pos) < 0.8 && m.hito.dance) {
+            let (dx, dz) = ((self.rng.d() * 2.0 - 1.0) * near, (self.rng.d() * 2.0 - 1.0) * near);
+            m.hito.party_to = Some(m.hito.party_at + Vec3::new(dx, 0.0, dz));
+        }
+        let to = m.hito.party_to?;
+        if flat(m.hito.party_at, m.pos) <= near && !m.hito.dance {
+            return Some((Vec3::ZERO, None));
+        }
+        let pace = if m.hito.dance { 0.6 } else { 1.0 };
+        let want = steer(&self.world, m, to, speed * mk::pace(pace), self.rules.difficulty, &mut self.rng, paths);
+        let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
+        Some((want, Some(dir)))
+    }
+
+    /// G23 : le petit chevauche (PiglinAi RIDE) : toutes les 10 a 40 s, il va au marcassin (yama-inoshishi petit) qu'il
+    /// voit a 16 blocs, y monte (sur le plus haut des petits deja perches, trois au plus), et y reste 10 a 30 s.
+    fn hito_ride(&mut self, m: &mut Mob, scene: &compagnons::Scene, eye: Vec3, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        if m.hito.ride_to.is_some_and(|id| scene.body(id).is_none_or(|b| !b.baby || b.pos.distance(m.pos) > SIGHT)) {
+            m.hito.ride_to = None;
+        }
+        if m.hito.ride_to.is_none() && m.hito.ride_cd <= 0 {
+            m.hito.ride_cd = self.rng.range(200, 801);
+            m.hito.ride_to = scene
+                .bodies
+                .iter()
+                .filter(|b| b.kind == mk::YAMA_INOSHISHI && b.baby && b.pos.distance(m.pos) <= SIGHT)
+                .filter(|b| shared::path::sees(&self.world, eye, b.pos + Vec3::Y * b.h * 0.85))
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|b| b.id);
+        }
+        let b = scene.body(m.hito.ride_to?)?;
+        if Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z).length() < b.hw + m.dims().0 + 0.6 {
+            acts.push(Act::HitoRide(m.id, b.id));
+            m.hito.ride_to = None;
+            m.hito.ride_t = self.rng.range(200, 601);
+            return Some((Vec3::ZERO, None));
+        }
+        let want = steer(&self.world, m, b.pos, speed * mk::pace(0.8), self.rules.difficulty, &mut self.rng, paths);
+        let dir = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z).normalize_or_zero();
+        Some((want, Some(dir)))
+    }
+
+    /// G23 : le petit se hisse sur le marcassin, ou sur le plus haut des petits qui y sont deja (Piglin.startRiding,
+    /// trois etages au plus).
+    pub(super) fn hito_mount(&mut self, rider: u32, base: u32) {
+        let mut top = base;
+        for _ in 0..2 {
+            let up = self.mobs.iter().find(|v| v.id == top).and_then(|v| v.ride.seats.iter().find_map(|s| if let crate::bateau::Seat::Mob(x) = s { Some(*x) } else { None }));
+            match up {
+                Some(x) => top = x,
+                None => break,
+            }
+        }
+        let free = self.mobs.iter().find(|v| v.id == top).is_some_and(|v| v.hp > 0.0 && v.ride.seats.is_empty() && (v.kind == mk::YAMA_INOSHISHI || v.kind == mk::INOSHISHI_BITO) && v.age < 0.0);
+        if !free || top == rider || self.mobs.iter().any(|r| r.id == rider && (r.seat.is_some() || !r.ride.seats.is_empty())) {
+            return;
+        }
+        if let Some(v) = self.mobs.iter_mut().find(|v| v.id == top) {
+            v.jockey = true;
+            v.ride.seats.push(crate::bateau::Seat::Mob(rider));
+        }
+        if let Some(r) = self.mobs.iter_mut().find(|r| r.id == rider) {
+            r.seat = Some(top);
+        }
+        self.announce_seats(top);
+    }
+
+    /// G23 : le petit perche compte son temps de monte, puis descend.
+    pub(super) fn hito_seated(&mut self, m: &mut Mob) {
+        m.hito.ride_t -= 1;
+        if m.hito.ride_t <= 0 || m.age >= 0.0 {
+            m.seat = None;
+        }
     }
 
     /// Un inoshishi-bito a lance une chasse : les adultes des siens a 16 blocs ne chasseront plus de 30 a 120 s
@@ -509,11 +701,7 @@ impl Server {
         let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
         let Some(from) = self.clients.get(&player).map(|c| Vec3::from(c.pos)) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0 && piglin(m.kind)) else { return };
-        if m.hito.admire > 0 {
-            m.hito.admire = 0;
-            m.hito.pouch = m.hito.pouch.saturating_add(1);
-            m.hand = m.hito.weapon.take();
-        }
+        let spilled = stop_admiring(m).map(|st| (m.pos + Vec3::Y, st));
         m.hito.admire_off = NO_ADMIRE;
         m.hito.seek = None;
         let at = m.pos;
@@ -526,6 +714,9 @@ impl Server {
         if fair {
             self.sound(cell(at), shared::proto::sound::HITO, 2);
             self.hito_spread(at, mob_id, player);
+        }
+        if let Some((p, st)) = spilled {
+            self.spawn_drop(p, Vec3::ZERO, st, 0.5);
         }
     }
 
@@ -783,6 +974,15 @@ mod tests {
         let (mut gravel, mut nuggets, mut books) = (0, 0, 0);
         for _ in 0..n {
             let st = barter(&mut rng);
+            // G23 : le sekiei (5 a 12), le hidama (1) et la hotaru-ya (6 a 12) ont pris la place des substituts.
+            assert!(![items::EMBER_CRYSTAL, items::ARROW].contains(&st.id));
+            if st.id == shared::yomi::SEKIEI {
+                assert!((5..=12).contains(&st.n));
+            } else if st.id == items::HIDAMA {
+                assert_eq!(st.n, 1);
+            } else if st.id == items::HOTARU_YA {
+                assert!((6..=12).contains(&st.n));
+            }
             if st.id == GRAVEL as u16 {
                 gravel += 1;
                 assert!((8..=16).contains(&st.n));
@@ -852,5 +1052,107 @@ mod tests {
         assert_eq!(srv.mobs.iter().find(|m| m.id == id).unwrap().hand.map(|s| s.id), Some(axe().id));
         tick(&mut srv, 60);
         assert_eq!(srv.mobs.iter().find(|m| m.id == id).unwrap().nob.foe, Some(Foe::Player(1)));
+    }
+
+    /// G23 : ce qu'il aime, a terre, il va le prendre et l'admirer, puis le garde : le kabuto d'or qui lui manque, il
+    /// le coiffe ; le kin-ringo va dans sa besace, qu'il laisse en mourant.
+    #[test]
+    fn the_inoshishi_bito_keeps_what_it_loves() {
+        let mut srv = Server::new(31, None);
+        let (y, _rx) = yomi(&mut srv);
+        srv.clients.get_mut(&1).unwrap().armor[0] = Some(Stack::new(items::armor_id(0, 3), 1));
+        assert!(loved(items::armor_id(0, 3)) && loved(items::KIN_RINGO) && loved(GOLD_BLOCK as u16) && loved(sword().id) && !loved(items::IRON_INGOT));
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::INOSHISHI_BITO, Vec3::new(8.5, y, 6.5), 0.0, 16.0);
+        srv.mobs.iter_mut().find(|m| m.id == id).unwrap().hand = Some(sword());
+        srv.spawn_drop(Vec3::new(10.5, y + 0.1, 6.5), Vec3::ZERO, Stack::new(items::armor_id(0, 3), 1), 0.0);
+        srv.spawn_drop(Vec3::new(6.5, y + 0.1, 6.5), Vec3::ZERO, Stack::new(items::KIN_RINGO, 1), 0.0);
+        let mut admired = false;
+        for _ in 0..800 {
+            tick(&mut srv, 1);
+            let m = srv.mobs.iter().find(|m| m.id == id).unwrap();
+            admired |= m.hito.admire > 0 && m.hand.is_some_and(|st| st.id == items::KIN_RINGO);
+            if m.head.is_some() && m.hito.bag.iter().flatten().count() == 1 && m.hito.admire <= 0 {
+                break;
+            }
+        }
+        let m = srv.mobs.iter_mut().find(|m| m.id == id).unwrap();
+        assert!(admired, "il admire le kin-ringo");
+        assert_eq!(m.head.map(|st| st.id), Some(items::armor_id(0, 3)));
+        assert_eq!(m.hand.map(|st| st.id), Some(sword().id), "son katana reprend sa main");
+        assert_eq!(m.hito.bag.iter().flatten().map(|st| st.id).collect::<Vec<_>>(), vec![items::KIN_RINGO]);
+        assert!(srv.drops.is_empty());
+        assert_eq!(death_drops(m).iter().map(|st| st.id).collect::<Vec<_>>(), vec![items::KIN_RINGO]);
+    }
+
+    /// G23 : sa cible abattue, il va feter sur place (15 s) ; un yama-inoshishi abattu, il danse parfois, et sa danse
+    /// se voit.
+    #[test]
+    fn the_inoshishi_bito_celebrates_and_dances() {
+        let mut srv = Server::new(31, None);
+        let (y, rx) = yomi(&mut srv);
+        srv.clients.get_mut(&1).unwrap().armor[0] = Some(Stack::new(items::armor_id(0, 3), 1));
+        let mut danced = 0;
+        for round in 0..60 {
+            srv.mobs.clear();
+            let id = srv.next_drop;
+            srv.spawn_mob(mk::INOSHISHI_BITO, Vec3::new(8.5, y, 6.5), 0.0, 16.0);
+            let boar = srv.next_drop;
+            srv.spawn_mob(mk::YAMA_INOSHISHI, Vec3::new(8.5, y, 12.5), 0.0, 40.0);
+            srv.mobs.iter_mut().find(|m| m.id == id).unwrap().nob.foe = Some(Foe::Mob(boar));
+            tick(&mut srv, 1);
+            srv.mobs.retain(|m| m.id != boar);
+            tick(&mut srv, 1);
+            let m = srv.mobs.iter().find(|m| m.id == id).unwrap();
+            assert!(m.nob.foe.is_none() && m.hito.party > 250, "il fete");
+            danced += m.hito.dance as u32;
+            if m.hito.dance {
+                tick(&mut srv, 1);
+            }
+            if round == 0 {
+                tick(&mut srv, 100);
+                let m = srv.mobs.iter().find(|m| m.id == id).unwrap();
+                assert!(Vec3::new(m.pos.x - 8.5, 0.0, m.pos.z - 12.5).length() < 4.5, "il va au lieu de la chute : {:?}", m.pos);
+            }
+        }
+        assert!((1..20).contains(&danced), "une fois sur dix : {danced}");
+        let dance = rx.try_iter().any(|msg| matches!(msg, ServerMsg::MobState { state: 1, .. }));
+        assert!(dance, "sa danse se voit");
+    }
+
+    /// G23 : le petit monte sur le marcassin qu'il voit, un autre petit sur lui, puis ils redescendent.
+    #[test]
+    fn the_piglin_babies_ride_the_boarlet() {
+        let mut srv = Server::new(31, None);
+        let (y, _rx) = yomi(&mut srv);
+        let boar = srv.next_drop;
+        srv.spawn_mob(mk::YAMA_INOSHISHI, Vec3::new(8.5, y, 9.5), 0.0, 10.0);
+        let (a, b) = (srv.next_drop, srv.next_drop + 1);
+        srv.spawn_mob(mk::INOSHISHI_BITO, Vec3::new(5.5, y, 9.5), 0.0, 16.0);
+        srv.spawn_mob(mk::INOSHISHI_BITO, Vec3::new(11.5, y, 9.5), 0.0, 16.0);
+        for m in srv.mobs.iter_mut() {
+            m.age = -mk::BABY_TIME;
+        }
+        let mut stacked = false;
+        for _ in 0..1200 {
+            tick(&mut srv, 1);
+            srv.tick_seats();
+            let seat = |id: u32| srv.mobs.iter().find(|m| m.id == id).and_then(|m| m.seat);
+            if seat(a).is_some() && seat(b).is_some() {
+                stacked = true;
+                let (low, high) = if seat(a) == Some(boar) { (a, b) } else { (b, a) };
+                assert_eq!(seat(low), Some(boar));
+                assert_eq!(seat(high), Some(low), "le second perche sur le premier");
+                assert!(srv.mobs.iter().find(|m| m.id == boar).unwrap().jockey);
+                break;
+            }
+        }
+        assert!(stacked, "ils montent");
+        for _ in 0..700 {
+            tick(&mut srv, 1);
+            srv.tick_seats();
+        }
+        assert!(srv.mobs.iter().all(|m| m.seat.is_none()), "ils redescendent");
+        assert!(!srv.mobs.iter().find(|m| m.id == boar).unwrap().jockey);
     }
 }

@@ -531,6 +531,10 @@ impl Server {
             if kept.len() != before {
                 changed.push(v);
             }
+            // G23 : le marcassin (ou le petit) que plus personne ne chevauche redevient une bete comme les autres.
+            if kept.is_empty() && (self.mobs[i].kind == mk::YAMA_INOSHISHI || mk::piglin_kind(self.mobs[i].kind)) {
+                self.mobs[i].jockey = false;
+            }
             self.mobs[i].ride.seats = kept;
         }
         // Un joueur mort, ou dont le vehicule a disparu, descend.
@@ -603,12 +607,14 @@ impl Server {
         // Les creatures assises suivent leur vehicule.
         for &i in &vehicles {
             let (kind, pos, yaw) = (self.mobs[i].kind, self.mobs[i].pos, self.mobs[i].yaw);
+            // G23 : le petit inoshishi-bito perche sur le dos du marcassin ou sur la tete d'un autre petit.
+            let perch = (kind == mk::YAMA_INOSHISHI || mk::piglin_kind(kind)).then(|| self.mobs[i].dims().1 * if kind == mk::YAMA_INOSHISHI { 0.85 } else { 0.95 });
             let seats = self.mobs[i].ride.seats.clone();
             let n = seats.len();
             for (k, s) in seats.iter().enumerate() {
                 if let Seat::Mob(x) = s {
                     if let Some(o) = self.mobs.iter_mut().find(|o| o.id == *x) {
-                        o.pos = pos + Vec3::from(mk::seat_offset(kind, yaw, k, n, false, !mk::hostile(o.kind)));
+                        o.pos = pos + perch.map_or(Vec3::from(mk::seat_offset(kind, yaw, k, n, false, !mk::hostile(o.kind))), |y| Vec3::Y * y);
                         o.vel = Vec3::ZERO;
                     }
                 }

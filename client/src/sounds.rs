@@ -553,6 +553,8 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             0 => audio::play_tuned("sanglier", Some(at), 0.8, 1.3, audio::RANGE),
             1 => audio::play_tuned("sanglier", Some(at), 0.9, 1.1, audio::RANGE),
             2 => audio::play_tuned("sanglier", Some(at), 1.0, 0.8, audio::RANGE),
+            // G23 : il fete la chute de sa cible.
+            4 => audio::play_tuned("sanglier", Some(at), 1.0, 1.5, audio::RANGE),
             _ => audio::play_tuned("yurei", Some(at), 0.9, 0.7, audio::RANGE),
         },
         // Le Ryujin crache sa boule (0), rugit (1), souffle sa brume (2).
