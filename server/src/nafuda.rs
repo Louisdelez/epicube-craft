@@ -14,9 +14,10 @@ pub(crate) fn load(dir: &Option<PathBuf>) -> HashMap<u64, String> {
 }
 
 /// Ce que le client doit savoir des objets parmi `stacks` qu'il ne connait pas encore : le titre des soshi, le nom
-/// des objets renommes, le contenu des bourses (et de ce qu'elles contiennent).
-pub(crate) fn tell<'a>(srv: (&HashMap<u64, shared::soshi::Book>, &HashMap<u64, String>, &HashMap<u64, Vec<Stack>>), c: &mut Client, stacks: impl Iterator<Item = &'a Slot>) {
-    let (books, names, bags) = srv;
+/// des objets renommes, le contenu des bourses (et de ce qu'elles contiennent) ; G42 : celui des jūbako-objets,
+/// pour leur info-bulle, sous la meme forme.
+pub(crate) fn tell<'a>(srv: (&HashMap<u64, shared::soshi::Book>, &HashMap<u64, String>, &HashMap<u64, Vec<Stack>>, &HashMap<u64, Vec<Slot>>), c: &mut Client, stacks: impl Iterator<Item = &'a Slot>) {
+    let (books, names, bags, boxes) = srv;
     let mut todo: Vec<Stack> = stacks.flatten().copied().collect();
     soshi::tell_titles(books, c, todo.iter().map(|s| Some(*s)).collect::<Vec<Slot>>().iter());
     let mut guard = 0;
@@ -37,6 +38,13 @@ pub(crate) fn tell<'a>(srv: (&HashMap<u64, shared::soshi::Book>, &HashMap<u64, S
             if let Some(list) = bags.get(&st.art) {
                 c.send(ServerMsg::Bag { key: st.art, items: list.clone() });
                 todo.extend(list.iter().copied());
+            }
+        }
+        if shared::jubako::is_item(st.id) && st.art != 0 && c.titles.insert(st.art) {
+            if let Some(list) = boxes.get(&st.art) {
+                let items: Vec<Stack> = list.iter().flatten().copied().collect();
+                todo.extend(items.iter().copied());
+                c.send(ServerMsg::Bag { key: st.art, items });
             }
         }
     }

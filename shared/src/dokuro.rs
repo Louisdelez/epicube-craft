@@ -14,6 +14,9 @@ pub const GASHA: B = crate::jubako::END;
 pub const END: B = GASHA + 1;
 /// Adosse a un cote (bit 4 de la meta).
 pub const WALL: u8 = 16;
+/// G44 : il recoit le ki (bit 5 de la meta, SkullBlock.POWERED) : la tete de Ryūjin claque des machoires, celle
+/// d'inoshishi-bito agite les oreilles.
+pub const POWERED: u8 = 32;
 
 /// Les autres tetes (D16c : SkullBlock de Minecraft 26.3), apres l'ashiba : le crane de samourai squelette, la tete
 /// d'oni, la tete de joueur, la tete de chōchin-obake, la tete de Ryūjin, la tete d'inoshishi-bito.
@@ -79,6 +82,24 @@ pub fn fools(head: B, kind: u8) -> bool {
         INOSHISHI => mk::piglin_kind(kind),
         _ => false,
     }
+}
+
+/// G44 : les tetes qui s'animent (la tete de dragon et celle de piglin de Minecraft).
+pub fn animated(b: B) -> bool {
+    matches!(b, RYUJIN | INOSHISHI)
+}
+
+/// G44 : l'ouverture de la machoire de la tete de Ryūjin, en radians, au temps `t` de son animation (en ticks, ou
+/// le pas de qui la porte) : de 0 a 0,4 (DragonHeadModel).
+pub fn jaw(t: f32) -> f32 {
+    ((t * std::f32::consts::PI * 0.2).sin() + 1.0) * 0.2
+}
+
+/// G44 : l'ecart des oreilles de la tete d'inoshishi-bito (gauche, droite), en radians, au temps `t` : un peu
+/// decalees l'une de l'autre (PiglinHeadModel).
+pub fn ears(t: f32) -> (f32, f32) {
+    let pi = std::f32::consts::PI;
+    (((t * pi * 0.2 * 1.2).cos() + 2.5) * 0.2, ((t * pi * 0.2).cos() + 2.5) * 0.2)
 }
 
 /// La meta d'un crane pose au sol, tourne vers `toward` (le vecteur du crane vers celui qui le pose).

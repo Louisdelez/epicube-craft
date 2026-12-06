@@ -905,6 +905,7 @@ impl App {
                         *line = n;
                     }
                     tip.extend(crate::kinchaku::lines(&st, self.bag_sel.filter(|(b, _)| b == r).map(|(_, k)| k)));
+                    tip.extend(crate::kinchaku::box_lines(&st));
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
                     // Un gabarit maki-e, une piece garnie : a quoi il sert, son motif et sa matiere.
                     tip.extend(shared::makie::lines(&st).into_iter().map(|l| format!("  {l}")));

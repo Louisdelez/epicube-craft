@@ -39,6 +39,20 @@ pub fn label(st: &Stack) -> String {
     given(st).unwrap_or_else(|| items::label(st))
 }
 
+/// G42 : ce que dit l'info-bulle d'un jūbako-objet : ses cinq premiers objets et leur nombre, puis combien d'autres
+/// (ItemContainerContents.addToTooltip).
+pub fn box_lines(st: &Stack) -> Vec<String> {
+    if !shared::jubako::is_item(st.id) || st.art == 0 {
+        return Vec::new();
+    }
+    let list = STORE.with(|s| s.borrow().bags.get(&st.art).cloned().unwrap_or_default());
+    let mut out: Vec<String> = list.iter().take(5).map(|s| format!("  {} ×{}", label(s), s.n)).collect();
+    if list.len() > 5 {
+        out.push(format!("  Et {} de plus…", list.len() - 5));
+    }
+    out
+}
+
 /// Le contenu d'une bourse (vide s'il n'est pas encore venu).
 pub fn bag(st: &Stack) -> Vec<Stack> {
     if !kc::is(st.id) || st.art == 0 {

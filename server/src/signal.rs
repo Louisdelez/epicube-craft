@@ -998,6 +998,14 @@ impl Server {
                             sets.push((p, b, m ^ 8));
                         }
                     }
+                    // G44 : la tete retient le ki (SkullBlock.neighborChanged) : celles de Ryūjin et d'inoshishi-bito
+                    // s'animent tant qu'il dure.
+                    x if shared::dokuro::is(x) => {
+                        let on = sg::powered(&get, p) > 0;
+                        if on != (m & shared::dokuro::POWERED != 0) {
+                            sets.push((p, b, m ^ shared::dokuro::POWERED));
+                        }
+                    }
                     HOOK => {
                         // Actif si la corde tendue jusqu'au piquet d'en face est touchee quelque part.
                         let d = neg(sg::attach_of(m));
@@ -1545,6 +1553,22 @@ mod tests {
         beats(&mut srv, ROD_BEATS as usize + 4);
         assert_eq!((meta(&srv, rod), meta(&srv, wire)), (0, 0));
         assert_eq!(instrument(LIGHTNING_ROD), 0);
+    }
+
+    /// G44 : une tete posee recoit le ki et le perd (SkullBlock.POWERED).
+    #[test]
+    fn powered_heads() {
+        let (mut srv, c) = lab();
+        let head = at(c, 0, 0);
+        srv.world.set(head, shared::dokuro::RYUJIN, 4);
+        beats(&mut srv, 2);
+        assert_eq!(meta(&srv, head), 4);
+        srv.world.set(at(c, 1, 0), VOLT_BLOCK, 0);
+        beats(&mut srv, 2);
+        assert_eq!(meta(&srv, head), 4 | shared::dokuro::POWERED);
+        srv.world.set(at(c, 1, 0), AIR, 0);
+        beats(&mut srv, 2);
+        assert_eq!(meta(&srv, head), 4);
     }
 
     #[test]

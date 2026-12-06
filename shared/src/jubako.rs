@@ -66,16 +66,37 @@ pub fn shape() -> Shape {
 }
 
 /// Ses boites, en seiziemes : le corps, en retrait d'un pixel, et le couvercle qui le coiffe, souleve d'un
-/// demi-bloc quand il est ouvert ; tournes vers sa face. Pour les corps : le bloc entier.
+/// demi-bloc quand il est ouvert ; tournes vers sa face. Pour les corps : le bloc entier, et le demi-bloc du
+/// couvercle souleve quand il est ouvert (ShulkerBoxBlockEntity.getBoundingBox).
 pub fn boxes(m: u8, collide: bool) -> Vec<[f32; 6]> {
     let px = |b: [f32; 6]| b.map(|v| v / 16.0);
     if collide {
-        return vec![px([0.0, 0.0, 0.0, 16.0, 16.0, 16.0])];
+        return vec![open_box(m, if m & OPEN != 0 { 1.0 } else { 0.0 })];
     }
     let lift = if m & OPEN != 0 { 8.0 } else { 0.0 };
     let up = crate::signal::DIRS6[face(m)];
     [px([1.0, 0.0, 1.0, 15.0, 10.0, 15.0]), px([0.0, 4.0 + lift, 0.0, 16.0, 16.0 + lift, 16.0])].into_iter().map(|b| crate::copper::pointing(b, up)).collect()
 }
+
+/// G42 : sa boite pleine quand le couvercle est ouvert de `progress` (0 a 1) : le bloc, allonge vers sa face de
+/// la moitie de `progress`.
+pub fn open_box(m: u8, progress: f32) -> [f32; 6] {
+    let d = crate::signal::DIRS6[face(m)];
+    let mut b = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    for k in 0..3 {
+        if d[k] > 0 {
+            b[k + 3] += 0.5 * progress;
+        } else if d[k] < 0 {
+            b[k] -= 0.5 * progress;
+        }
+    }
+    b
+}
+
+/// G42 : le couvercle s'ouvre ou se ferme d'un dixieme par tick (ShulkerBoxBlockEntity.updateAnimation) ; en
+/// s'ouvrant, il monte d'un demi-bloc en tournant de trois quarts de tour (ShulkerBoxRenderer).
+pub const LID_STEP: f32 = 0.1;
+pub const LID_TURN: f32 = 270.0;
 
 /// La cle d'un contenu, a porter dans l'`art` de l'objet : 0 s'il est vide.
 pub fn key(slots: &[Slot]) -> u64 {
@@ -116,5 +137,8 @@ mod tests {
         let east = boxes(meta(0, true), false);
         assert!(east[1][3] > 1.0 && east[1][1] >= 0.0);
         assert_eq!(boxes(meta(3, false), true), vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]);
+        // G42 : ouvert, sa boite pleine s'allonge d'un demi-bloc vers sa face.
+        assert_eq!(boxes(meta(2, true), true), vec![[0.0, 0.0, 0.0, 1.0, 1.5, 1.0]]);
+        assert_eq!(boxes(meta(1, true), true), vec![[-0.5, 0.0, 0.0, 1.0, 1.0, 1.0]]);
     }
 }

@@ -1064,6 +1064,34 @@ fn bed_yaw(world: &World, feet: Vec3) -> Option<f32> {
     })
 }
 
+/// G44 : les pieces mobiles d'une tete animee, dans son repere (en pixels, le centre de sa boite a l'origine, le
+/// visage vers +z) : leur charniere, leur rotation, leur centre depuis la charniere et leurs demi-tailles. Le museau
+/// et la machoire de la tete de Ryūjin, les oreilles de celle d'inoshishi-bito, au temps `t` de leur animation.
+fn head_parts(b: shared::blocks::B, t: f32) -> Vec<(Vec3, Quat, Vec3, Vec3)> {
+    if b == shared::dokuro::RYUJIN {
+        vec![
+            (Vec3::new(0.0, -1.0, 4.0), Quat::IDENTITY, Vec3::new(0.0, 0.0, 2.0), Vec3::new(3.0, 1.5, 2.0)),
+            (Vec3::new(0.0, -2.5, 4.0), Quat::from_rotation_x(shared::dokuro::jaw(t)), Vec3::new(0.0, -0.75, 2.0), Vec3::new(2.5, 0.75, 2.0)),
+        ]
+    } else {
+        let (left, right) = shared::dokuro::ears(t);
+        vec![
+            (Vec3::new(4.0, 3.0, 0.0), Quat::from_rotation_z(left), Vec3::new(0.5, -2.5, 0.0), Vec3::new(0.5, 2.5, 2.0)),
+            (Vec3::new(-4.0, 3.0, 0.0), Quat::from_rotation_z(-right), Vec3::new(-0.5, -2.5, 0.0), Vec3::new(0.5, 2.5, 2.0)),
+        ]
+    }
+}
+
+/// G44 : les pieces mobiles d'une tete animee posee, autour du centre de sa boite (`at`), tournee de `turn`, `px`
+/// etant la taille d'un de ses pixels.
+fn push_head_parts(out: &mut Vec<Vtx>, at: Vec3, turn: Quat, px: f32, b: shared::blocks::B, t: f32, tile: u16, light: [u8; 4]) {
+    for (hinge, rot, c, h) in head_parts(b, t) {
+        let q = turn * rot;
+        let pos = at + turn * (hinge * px) + q * (c * px);
+        push_box(out, pos, [q * Vec3::X, q * Vec3::Y, q * Vec3::Z], Vec3::ZERO, h * px, [255; 4], Tex::Tile(tile), light);
+    }
+}
+
 /// Dessine un joueur entier : son corps dans sa posture, son armure, l'objet qu'il tient.
 fn push_person(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
     let start = out.len();
@@ -1341,6 +1369,16 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
                 let u = r[0] * side;
                 bx([c[0] + u * hu, c[1] + r[1] * hv, c[2] + side * 0.012], [r[2] * hu, r[3] * hv, 0.006], col, leg);
             }
+        }
+    }
+    // G44 : portee, la tete de Ryūjin claque des machoires et celle d'inoshishi-bito agite les oreilles au pas de qui
+    // la porte (l'animation des tetes portees suit la marche).
+    let head = gear[0] as shared::blocks::B;
+    if shared::dokuro::animated(head) {
+        let (px, at, t) = (0.29 / 4.0, Vec3::new(0.0, 1.74, 0.0), walk / 0.6662);
+        let col = if head == shared::dokuro::RYUJIN { [64, 176, 126] } else { [150, 92, 62] };
+        for (hinge, rot, c, h) in head_parts(head, t) {
+            emit(at + hinge * px + rot * (c * px), rot, h * px, col);
         }
     }
 }
@@ -1848,6 +1886,14 @@ pub struct App {
     fireflies: Vec<Firefly>,
     /// Les phares tōrō de chaque chunk : ceux qui sont allumes lancent leur faisceau.
     toros: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// G42 : les jūbako de chaque chunk, et l'ouverture de leur couvercle (0 a 1).
+    jubakos: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// G43 : les cranes et tetes de chaque chunk (ceux poses au sol sont dessines a part, en seize directions).
+    heads: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// G44 : le temps d'animation (en ticks) des tetes de Ryūjin et d'inoshishi-bito posees, qui n'avance que sous le
+    /// ki (SkullBlockEntity.animationTickCount).
+    head_anim: HashMap<[i32; 3], f32>,
+    lids: HashMap<[i32; 3], f32>,
     /// Les bonsho frappes : quand (`clock`), et la face frappee (rien : le signal).
     bells: HashMap<[i32; 3], (f32, Option<[i32; 3]>)>,
     /// Les chikuonki qui jouent (par case absolue) : l'air, quand il a commence, la prochaine croche.
@@ -2197,6 +2243,10 @@ impl App {
             awa_scan: 0.0,
             fireflies: Vec::new(),
             toros: HashMap::new(),
+            jubakos: HashMap::new(),
+            heads: HashMap::new(),
+            head_anim: HashMap::new(),
+            lids: HashMap::new(),
             bells: HashMap::new(),
             songs: HashMap::new(),
             toro: (0, 0),
@@ -2464,6 +2514,7 @@ impl App {
                         let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
                         let cell = |i: usize| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
                         let (mut list, mut signs, mut tanas, mut spores, mut bushes, mut toros) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+                        let (mut boxes, mut heads) = (Vec::new(), Vec::new());
                         for (i, b) in c.b.iter().enumerate() {
                             if (lo..=hi).contains(b) {
                                 list.push(cell(i));
@@ -2477,7 +2528,21 @@ impl App {
                                 bushes.push(cell(i));
                             } else if *b == shared::toro::TORO {
                                 toros.push(cell(i));
+                            } else if shared::jubako::is(*b) {
+                                boxes.push(cell(i));
+                            } else if shared::dokuro::is(*b) {
+                                heads.push(cell(i));
                             }
+                        }
+                        if heads.is_empty() {
+                            self.heads.remove(&(cx, cz));
+                        } else {
+                            self.heads.insert((cx, cz), heads);
+                        }
+                        if boxes.is_empty() {
+                            self.jubakos.remove(&(cx, cz));
+                        } else {
+                            self.jubakos.insert((cx, cz), boxes);
                         }
                         if toros.is_empty() {
                             self.toros.remove(&(cx, cz));
@@ -2527,6 +2592,8 @@ impl App {
                     self.spores.remove(&(cx, cz));
                     self.bushes.remove(&(cx, cz));
                     self.toros.remove(&(cx, cz));
+                    self.jubakos.remove(&(cx, cz));
+                    self.heads.remove(&(cx, cz));
                     gfx.meshes.remove(&(cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
@@ -3174,6 +3241,10 @@ impl App {
                     self.spores.clear();
                     self.bushes.clear();
                     self.toros.clear();
+                    self.jubakos.clear();
+                    self.heads.clear();
+                    self.head_anim.clear();
+                    self.lids.clear();
                     self.bells.clear();
                     self.songs.clear();
                     self.fireflies.clear();
@@ -3588,6 +3659,21 @@ impl App {
             let list = self.bushes.entry(key).or_default();
             list.retain(|p| *p != pos);
             if b == blocks::HOTARUBUKURO {
+                list.push(pos);
+            }
+        }
+        if shared::dokuro::is(old) || shared::dokuro::is(b) {
+            let list = self.heads.entry(key).or_default();
+            list.retain(|p| *p != pos);
+            if shared::dokuro::is(b) {
+                list.push(pos);
+            }
+        }
+        if shared::jubako::is(old) != shared::jubako::is(b) {
+            let list = self.jubakos.entry(key).or_default();
+            list.retain(|p| *p != pos);
+            self.lids.remove(&pos);
+            if shared::jubako::is(b) {
                 list.push(pos);
             }
         }
@@ -6664,6 +6750,49 @@ impl App {
             *vel *= 0.98f32.powf(dt * 20.0);
             move_body(&self.world, pos, vel, 0.49, 0.98, 0.0, dt);
         }
+        // G42 : les couvercles des jūbako proches s'ouvrent ou se ferment d'un dixieme par tick ; celui qui s'ouvre
+        // pousse le joueur hors de la boite, vers sa face (ShulkerBoxBlockEntity.moveCollidedEntities).
+        let near: Vec<[i32; 3]> = self.jubakos.values().flatten().copied().filter(|p| IVec3::from(*p).as_vec3().distance(self.pos) < 64.0).collect();
+        for p in near {
+            let (b, m) = self.world.block(p[0], p[1], p[2]);
+            if !shared::jubako::is(b) {
+                continue;
+            }
+            let goal = if m & shared::jubako::OPEN != 0 { 1.0 } else { 0.0 };
+            let lid = self.lids.entry(p).or_insert(goal);
+            let before = *lid;
+            let step = shared::jubako::LID_STEP * 20.0 * dt;
+            *lid = if *lid < goal { (*lid + step).min(goal) } else { (*lid - step).max(goal) };
+            if *lid > before && self.mode != shared::rules::SPECTATOR {
+                let bx = shared::jubako::open_box(m, *lid);
+                let o = IVec3::from(p).as_vec3();
+                let (lo, hi) = (o + Vec3::new(bx[0], bx[1], bx[2]), o + Vec3::new(bx[3], bx[4], bx[5]));
+                let (a, z) = (self.pos - Vec3::new(0.3, 0.0, 0.3), self.pos + Vec3::new(0.3, 1.8, 0.3));
+                if a.x < hi.x && z.x > lo.x && a.y < hi.y && z.y > lo.y && a.z < hi.z && z.z > lo.z {
+                    let d = shared::signal::DIRS6[shared::jubako::face(m)];
+                    let by = match d {
+                        [1, 0, 0] => hi.x - a.x,
+                        [-1, 0, 0] => z.x - lo.x,
+                        [0, 1, 0] => hi.y - a.y,
+                        [0, -1, 0] => z.y - lo.y,
+                        [0, 0, 1] => hi.z - a.z,
+                        _ => z.z - lo.z,
+                    };
+                    self.pos += IVec3::from(d).as_vec3() * (by + 0.01);
+                    if d[1] > 0 {
+                        self.vel.y = self.vel.y.max(0.0);
+                    }
+                }
+            }
+        }
+        // G44 : les tetes animees sous le ki avancent d'un tick par tick.
+        let powered: Vec<[i32; 3]> = self.heads.values().flatten().copied().filter(|p| {
+            let (b, m) = self.world.block(p[0], p[1], p[2]);
+            shared::dokuro::animated(b) && m & shared::dokuro::POWERED != 0
+        }).collect();
+        for p in powered {
+            *self.head_anim.entry(p).or_insert(0.0) += dt * 20.0;
+        }
         for m in self.mobs.values_mut() {
             let before = m.shown;
             m.shown = m.glide.step(dt, m.shown);
@@ -7316,6 +7445,54 @@ impl App {
                 scale: self.scale_of(self.me),
             };
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
+        }
+        // G42 : le couvercle des jūbako : il monte d'un demi-bloc en tournant de trois quarts de tour, tourne vers sa
+        // face (ShulkerBoxRenderer).
+        for (p, lid) in &self.lids {
+            let (b, m) = self.world.block(p[0], p[1], p[2]);
+            if !shared::jubako::is(b) {
+                continue;
+            }
+            let o = IVec3::from(*p).as_vec3() + Vec3::splat(0.5);
+            if o.distance_squared(eye) > 64.0 * 64.0 {
+                continue;
+            }
+            let d = IVec3::from(shared::signal::DIRS6[shared::jubako::face(m)]).as_vec3();
+            let q = Quat::from_rotation_arc(Vec3::Y, d) * Quat::from_rotation_y((shared::jubako::LID_TURN * lid).to_radians());
+            let basis = [q * Vec3::X, q * Vec3::Y, q * Vec3::Z];
+            let l = self.light_at(o + d * 0.6);
+            push_box(&mut ents, o, basis, Vec3::new(0.0, (2.0 + 8.0 * lid) / 16.0, 0.0), Vec3::new(0.5, 6.0 / 16.0, 0.5), [255; 4], Tex::Tile(blocks::tile(b, m, 2)), l);
+        }
+        // G43 : les cranes et tetes poses au sol regardent dans leurs seize directions (SkullBlockRenderer, 22,5 degres
+        // par cran) : la boite du crane tourne vers +z, tournee de son cran.
+        for p in self.heads.values().flatten() {
+            let (b, m) = self.world.block(p[0], p[1], p[2]);
+            if !shared::dokuro::is(b) {
+                continue;
+            }
+            let o = Vec3::new(p[0] as f32 + 0.5, p[1] as f32, p[2] as f32 + 0.5);
+            if o.distance_squared(eye) > 64.0 * 64.0 {
+                continue;
+            }
+            let wall = m & shared::dokuro::WALL != 0;
+            let yaw = if wall {
+                [std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2, 0.0, std::f32::consts::PI][(m & 3) as usize]
+            } else {
+                (m & 15) as f32 * std::f32::consts::TAU / 16.0
+            };
+            let l = self.light_at(o + Vec3::Y * 0.25);
+            if !wall {
+                let tiles: [u16; 6] = std::array::from_fn(|f| blocks::tile(b, 0, f));
+                let rects = mesh::face_rects(tiles, [0.25, 0.0, 0.25], [0.75, 0.5, 0.75]);
+                push_box(&mut ents, o, yaw_basis(yaw), Vec3::Y * 0.25, Vec3::splat(0.25), [255; 4], Tex::Faces(&rects), l);
+            }
+            // G44 : le museau et la machoire de la tete de Ryūjin, les oreilles de celle d'inoshishi-bito.
+            if shared::dokuro::animated(b) {
+                let bx = shared::dokuro::boxes(m)[0];
+                let center = Vec3::new(p[0] as f32 + (bx[0] + bx[3]) / 2.0, p[1] as f32 + (bx[1] + bx[4]) / 2.0, p[2] as f32 + (bx[2] + bx[5]) / 2.0);
+                let t = self.head_anim.get(p).copied().unwrap_or(0.0);
+                push_head_parts(&mut ents, center, Quat::from_rotation_y(yaw), 1.0 / 16.0, b, t, blocks::tile(b, m, 2), l);
+            }
         }
         // Un bloc pousse glisse de sa case de depart a sa case d'arrivee.
         for (p, &(d, b, m, t0)) in &self.slides {

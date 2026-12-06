@@ -67,6 +67,34 @@ impl Server {
         let n = jubako::meta(jubako::face(m) as u8, open);
         if n != m {
             self.world.set(p, b, n);
+            // G42 : le couvercle qui s'ouvre pousse les creatures devant lui (ShulkerBoxBlockEntity.moveCollidedEntities).
+            if open {
+                self.jubako_push(p, n);
+            }
+        }
+    }
+
+    /// G42 : les creatures que touche la boite du jūbako ouvert sont poussees hors d'elle, vers sa face.
+    fn jubako_push(&mut self, p: [i32; 3], m: u8) {
+        let bx = jubako::open_box(m, 1.0);
+        let d = shared::signal::DIRS6[jubako::face(m)];
+        let (lo, hi) = (Vec3::new(p[0] as f64 + bx[0] as f64, p[1] as f64 + bx[1] as f64, p[2] as f64 + bx[2] as f64), Vec3::new(p[0] as f64 + bx[3] as f64, p[1] as f64 + bx[4] as f64, p[2] as f64 + bx[5] as f64));
+        for mob in self.mobs.iter_mut().filter(|m| m.hp > 0.0 && m.seat.is_none()) {
+            let (hw, h) = mob.dims();
+            let (a, b) = (mob.pos - Vec3::new(hw, 0.0, hw), mob.pos + Vec3::new(hw, h, hw));
+            if a.x >= hi.x || b.x <= lo.x || a.y >= hi.y || b.y <= lo.y || a.z >= hi.z || b.z <= lo.z {
+                continue;
+            }
+            // Ce qu'il faut pour sortir de la boite, vers sa face, et un centieme de plus.
+            let by = match d {
+                [1, 0, 0] => hi.x - a.x,
+                [-1, 0, 0] => b.x - lo.x,
+                [0, 1, 0] => hi.y - a.y,
+                [0, -1, 0] => b.y - lo.y,
+                [0, 0, 1] => hi.z - a.z,
+                _ => b.z - lo.z,
+            };
+            mob.pos += Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64) * (by + 0.01);
         }
     }
 

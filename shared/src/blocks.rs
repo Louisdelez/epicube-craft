@@ -1400,6 +1400,7 @@ pub fn is_signal(b: B) -> bool {
         || b == crate::kensa::KENSA
         || b == crate::shiren::SHIREN
         || b == crate::shiren::HOKO
+        || crate::dokuro::is(b)
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades

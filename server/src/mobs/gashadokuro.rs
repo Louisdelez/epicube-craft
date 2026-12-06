@@ -97,6 +97,13 @@ impl Server {
         for x in [-2, 0, 2] {
             self.world.set([o[0] + x, o[1] + 1, o[2] + 2], shared::dokuro::GASHA, shared::dokuro::wall_meta(3));
         }
+        // G43 et G44 : les tetes de Ryūjin et d'inoshishi-bito, tournees d'un cran, au mur, et sous le ki.
+        use shared::dokuro::{INOSHISHI, POWERED, RYUJIN};
+        for (k, (b, m)) in [(RYUJIN, 8), (INOSHISHI, 6), (RYUJIN, 9 | POWERED), (INOSHISHI, 10 | POWERED)].into_iter().enumerate() {
+            self.world.set([o[0] - 4 + 3 * k as i32, o[1], o[2] - 1], b, m);
+        }
+        self.world.set([o[0] - 3, o[1] + 1, o[2] + 2], RYUJIN, shared::dokuro::wall_meta(3));
+        self.world.set([o[0] + 3, o[1] + 1, o[2] + 2], INOSHISHI, shared::dokuro::wall_meta(3));
         self.world.updates.clear();
         self.time = 6000.0 / 24000.0;
     }

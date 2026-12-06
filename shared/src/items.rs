@@ -1820,6 +1820,15 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
             return v;
         }
     }
+    // G45 : les graines des herbes et des fougeres gagnent de 0 a deux fois le niveau de Fortune
+    // (uniform_bonus_count, bonusMultiplier 2).
+    if matches!(b, TALLGRASS | KAYA | WARABI | ZENMAI) {
+        let mut out = drops(b, m, rng);
+        for st in out.iter_mut() {
+            st.n = (st.n as i32 + rng.range(0, 2 * fortune.max(0) + 1)) as u8;
+        }
+        return out;
+    }
     let mut out = drops(b, m, rng);
     if fortune > 0 {
         // Les boules de neige et d'argile gardent leur compte (leurs tables n'ont pas de prime de Fortune).
@@ -2110,17 +2119,10 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         SASA | KARESHIBA | KARE_SUSUKI => vec![],
         TALLGRASS => {
             // Les herbes folles cachent des graines de riz une fois sur huit, comme les graines de ble de
-            // Minecraft. Epicube y cache aussi soja, daikon et kabocha, qui n'ont pas encore les sources de
-            // Minecraft (fermes des villages, butin des monstres).
-            let r = rng.f();
-            if r < 0.125 {
+            // Minecraft ; G45 : rien d'autre, soja et daikon venant des champs des villages et du butin des oni,
+            // les graines de kabocha des kabocha sauvages et des coffres, comme dans Minecraft.
+            if rng.f() < 0.125 {
                 one(SEEDS, 1)
-            } else if r < 0.175 {
-                one(SOY_BEANS, 1)
-            } else if r < 0.21 {
-                one(CARROT_ITEM, 1)
-            } else if r < 0.24 {
-                one(KABOCHA_SEEDS, 1)
             } else {
                 vec![]
             }
@@ -3095,6 +3097,24 @@ mod tests {
         assert!((draw_power(1.0) - 1.0).abs() < 1e-6 && draw_power(0.2) < 0.2);
         assert_eq!(max_stack(KUNAI), 16);
         assert_eq!(max_stack(YUMI), 1);
+    }
+
+    /// G45 : les herbes ne cachent que des graines de riz, une fois sur huit, la Fortune en ajoutant jusqu'a deux par
+    /// niveau.
+    #[test]
+    fn grass_hides_only_rice_seeds() {
+        let mut rng = Rng::new(5);
+        let (mut found, mut most) = (0, 0);
+        for _ in 0..4000 {
+            for st in drops(TALLGRASS, 0, &mut rng) {
+                assert_eq!((st.id, st.n), (SEEDS, 1));
+                found += 1;
+            }
+            let lucky = drops_with(TALLGRASS, 0, &mut rng, Ench::NONE.with(crate::ench::FORTUNE, 3));
+            most = most.max(lucky.iter().map(|s| s.n).max().unwrap_or(0));
+        }
+        assert!((400..600).contains(&found), "une fois sur huit : {found}");
+        assert_eq!(most, 7, "Fortune III : jusqu'a 1 + 6");
     }
 
     #[test]

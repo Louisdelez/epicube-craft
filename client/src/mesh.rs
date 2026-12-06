@@ -208,6 +208,29 @@ pub const CORNER: f32 = 1.0 / 32.0;
 /// Boite alignee sur les axes, de `mn` a `mx` dans le bloc pose en `o`. Chaque face lit la partie
 /// de sa tuile qu'elle recouvre ; `rot` tourne la texture du dessus.
 #[allow(clippy::too_many_arguments)]
+/// G43 : les rectangles de l'atlas que `cuboid` donne aux six faces d'une boite (sans tour), pour la dessiner a
+/// part, tournee : le coin 3 de chaque face (en haut a gauche), puis le coin 1 (en bas a droite).
+pub fn face_rects(tiles: [u16; 6], mn: [f32; 3], mx: [f32; 3]) -> [[f32; 4]; 6] {
+    let s = 1.0 / 32.0 - 2.0 * INSET;
+    std::array::from_fn(|f| {
+        let (u0, v0) = tile_uv(tiles[f]);
+        let at = |c: [f32; 3]| {
+            let q = [mn[0] + c[0] * (mx[0] - mn[0]), mn[1] + c[1] * (mx[1] - mn[1]), mn[2] + c[2] * (mx[2] - mn[2])];
+            let (tu, tv): (f32, f32) = match f {
+                0 => (1.0 - q[2], 1.0 - q[1]),
+                1 => (q[2], 1.0 - q[1]),
+                2 => (q[0], q[2]),
+                3 => (q[0], 1.0 - q[2]),
+                4 => (q[0], 1.0 - q[1]),
+                _ => (1.0 - q[0], 1.0 - q[1]),
+            };
+            [u0 + INSET + tu.clamp(0.0, 1.0) * s, v0 + INSET + tv.clamp(0.0, 1.0) * s]
+        };
+        let (a, b) = (at(FACES[f].1[3]), at(FACES[f].1[1]));
+        [a[0], a[1], b[0], b[1]]
+    })
+}
+
 fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f32; 3], tiles: [u16; 6], rot: usize, light: [u8; 4]) {
     let s = 1.0 / 32.0 - 2.0 * INSET;
     for (f, (_, corners)) in FACES.iter().enumerate() {
@@ -483,7 +506,16 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                         let rot = if b == TATAMI { (m & 1) as usize } else { 0 };
                         // G39 : les cloisons shoji, translucides comme les parois.
                         let see = shared::dyes::is_pane(b);
-                        for bx in boxes_in(b, m, false, near) {
+                        // G42 : le couvercle du jūbako est dessine a part, pour s'ouvrir en tournant (voir `lids`).
+                        // G43 : la tete posee au sol aussi, pour regarder dans ses seize directions (voir `heads`).
+                        let shown = if shared::jubako::is(b) {
+                            1
+                        } else if shared::dokuro::is(b) && m & shared::dokuro::WALL == 0 {
+                            0
+                        } else {
+                            usize::MAX
+                        };
+                        for bx in boxes_in(b, m, false, near).into_iter().take(shown) {
                             let (v, ix) = if see { (&mut out.tv, &mut out.ti) } else { (&mut out.ov, &mut out.oi) };
                             cuboid(v, ix, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
                         }

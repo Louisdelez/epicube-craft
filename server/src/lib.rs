@@ -6896,7 +6896,7 @@ impl Server {
                 if !fresh.is_empty() {
                     taught.push((*id, fresh));
                 }
-                nafuda::tell((&self.books, &self.names, &self.bags), c, stacks.iter());
+                nafuda::tell((&self.books, &self.names, &self.bags, &self.jubako), c, stacks.iter());
                 c.send(ServerMsg::Inventory {
                     inv: c.inv.to_vec(),
                     armor: c.armor.to_vec(),
@@ -6916,7 +6916,7 @@ impl Server {
                 // Le shinbitsu ouvert : ses cases suivent l'inventaire.
                 if let Win::Shinbitsu(_) = c.window {
                     let slots = c.ender.clone();
-                    nafuda::tell((&self.books, &self.names, &self.bags), c, slots.iter());
+                    nafuda::tell((&self.books, &self.names, &self.bags, &self.jubako), c, slots.iter());
                     c.send(ServerMsg::Container { slots, progress: [0.0; 2] });
                 }
             }
@@ -6965,7 +6965,7 @@ impl Server {
                 Win::Chest(p) if rangement::chest_parts(&self.world, p).iter().any(|q| dirty.contains(q)) => {
                     if self.world.chests.contains_key(&p) {
                         let slots = rangement::all_slots(&self.world, p);
-                        nafuda::tell((&self.books, &self.names, &self.bags), c, slots.iter());
+                        nafuda::tell((&self.books, &self.names, &self.bags, &self.jubako), c, slots.iter());
                         c.send(ServerMsg::Container { slots, progress: [0.0; 2] });
                     }
                 }
