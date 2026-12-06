@@ -2775,6 +2775,7 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim, gen: self.world.gen });
         c.send(ServerMsg::Seed64 { full: self.world.full as u64 });
+        c.send(ServerMsg::WorldPays { pays: self.world.pays });
         c.send(ServerMsg::Rules { mode: c.mode, rules });
         c.send(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) });
         c.send(ServerMsg::Time { time, day: self.day });
@@ -6741,10 +6742,26 @@ impl Server {
         if let Some(y) = shared::sekai::flat_spawn(self.world.graine().kind()) {
             return [8.5, y as f64 + 1.05, 8.5];
         }
+        // G15 : le monde-grotte : sur un sol de pierre, sous trois blocs d'air, sous son toit.
+        let seed = self.world.graine();
+        if seed.kind() == shared::sekai::GROTTE {
+            for i in 0..400 {
+                let (x, z) = (8 + i * 13, 8 + (i * 7) % 31);
+                let d = shared::chikei::column_density(seed, x, z);
+                if let Some(y) = (40..shared::sekai::ROOF - 12).rev().find(|&y| d[y as usize] > 0.0 && (1..=3).all(|k| d[(y + k) as usize] <= 0.0)) {
+                    let chunk = gen::generate(0, seed, x >> 4, z >> 4);
+                    let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
+                    if chunk.get(lx, y as usize, lz) == blocks::STONE && (1..=3).all(|k| chunk.get(lx, y as usize + k, lz) == blocks::AIR) {
+                        return [x as f64 + 0.5, y as f64 + 1.05, z as f64 + 0.5];
+                    }
+                }
+            }
+        }
+        let clouds = seed.kind() == shared::sekai::NUAGES;
         for i in 0..400 {
             let (x, z) = (8 + i * 13, 8 + (i * 7) % 31);
             let (h, _) = gen::column(self.world.graine(), x, z);
-            if h > self.world.graine().sea() + 1 && h < 160 {
+            if h > self.world.graine().sea() + 1 && (h < 160 || clouds) {
                 // Sur le sol nu : ni au sommet d'un arbre, ni sur un toit, ni au bord d'une grotte.
                 let chunk = gen::generate(0, self.world.graine(), x >> 4, z >> 4);
                 let (lx, lz, y) = ((x & 15) as usize, (z & 15) as usize, h as usize);

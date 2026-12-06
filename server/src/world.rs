@@ -485,6 +485,8 @@ pub struct World {
     pub seed: u32,
     /// G14 : la graine entiere de 64 bits (`graine.txt`), dont `seed` est la reduction.
     pub full: i64,
+    /// G15 : le pays du monde d'un seul pays (`pays_unique`, rang dans `pays::ALL`).
+    pub pays: u8,
     /// La version de generation du monde (`shared::gen::GEN` pour un monde neuf).
     pub gen: u8,
     pub time: f64,
@@ -612,6 +614,7 @@ impl World {
         let mut w = World {
             seed,
             full: seed as i64,
+            pays: 0,
             gen: shared::gen::GEN,
             time: 0.05,
             dir,
@@ -718,6 +721,10 @@ impl World {
             if known.is_none() && w.dir.is_some() {
                 let _ = disque::ecrire(&d.join(GEN_MARK), w.gen.to_string().as_bytes());
             }
+            // G15 : le pays du monde d'un seul pays.
+            if let Some(p) = std::fs::read_to_string(d.join("pays_unique")).ok().and_then(|t| t.trim().parse::<u8>().ok()) {
+                w.pays = p.min(shared::pays::ALL.len() as u8 - 1);
+            }
             // G14 : la graine saisie, entiere ; on ne la garde que si elle se reduit bien a celle du monde.
             if let Some(full) = std::fs::read_to_string(d.join("graine.txt")).ok().and_then(|t| t.trim().parse::<i64>().ok()) {
                 if shared::seed::fold(full) == w.seed {
@@ -731,7 +738,7 @@ impl World {
     /// La graine de la generation, avec sa version.
     pub fn graine(&self) -> shared::gen::Seed {
         if self.gen >= 3 {
-            shared::gen::Seed::new64(self.full, self.gen)
+            shared::gen::Seed::new64(self.full, self.gen).with_pays(self.pays)
         } else {
             shared::gen::Seed::new(self.seed, self.gen)
         }

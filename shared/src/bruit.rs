@@ -267,19 +267,25 @@ pub struct Blended {
 impl Blended {
     /// Les reglages de la surface : echelle 0,25 et 0,125, facteurs 80 et 160, etalement 8.
     pub fn overworld(rng: &Xoro) -> Blended {
-        let base = rng.named("terrain");
+        Self::new(rng, "terrain", 0.25, 0.125, 80.0, 160.0, 8.0)
+    }
+
+    /// G15 : un bruit melange a d'autres reglages (celui de Yomi : 0,25, 0,375, 80, 60, 8 ; celui de l'End : 0,25,
+    /// 0,25, 80, 160, 4).
+    pub fn new(rng: &Xoro, name: &str, xz: f64, y: f64, xz_factor: f64, y_factor: f64, smear: f64) -> Blended {
+        let base = rng.named(name);
         let ones16 = [1.0; 16];
         let ones8 = [1.0; 8];
-        let (xz_scale, y_scale) = (684.412 * 0.25, 684.412 * 0.125);
+        let (xz_scale, y_scale) = (684.412 * xz, 684.412 * y);
         Blended {
             min: Perlin::new(&base.named("min"), -15, &ones16),
             max: Perlin::new(&base.named("max"), -15, &ones16),
             main: Perlin::new(&base.named("main"), -7, &ones8),
             xz_scale,
             y_scale,
-            xz_mul: xz_scale / 80.0,
-            y_mul: y_scale / 160.0,
-            smear: 8.0,
+            xz_mul: xz_scale / xz_factor,
+            y_mul: y_scale / y_factor,
+            smear,
         }
     }
 
@@ -335,6 +341,172 @@ pub struct Overworld {
     pub bands: Normal,
     /// La limite de la neige en altitude (le bruit de temperature des biomes).
     pub frost: Improved,
+    /// G15 : les bruits des grottes.
+    pub caves: Caves,
+    /// G15 : le relief du monde-grotte (celui de Yomi) et celui du monde des nuages (celui de l'End).
+    pub hollow: Blended,
+    pub islands: Blended,
+}
+
+/// G15 : les bruits des grottes du routeur de Minecraft (salles « fromage » et leurs couches, entrees, spaghetti en
+/// 2D et en 3D et leur rugosite, nouilles, piliers), aux octaves et amplitudes de Minecraft.
+pub struct Caves {
+    layer: Normal,
+    cheese: Normal,
+    entrance: Normal,
+    s3d_1: Normal,
+    s3d_2: Normal,
+    s3d_rarity: Normal,
+    s3d_thickness: Normal,
+    s2d: Normal,
+    s2d_modulator: Normal,
+    s2d_elevation: Normal,
+    s2d_thickness: Normal,
+    rough: Normal,
+    rough_modulator: Normal,
+    noodle: Normal,
+    noodle_thickness: Normal,
+    ridge_a: Normal,
+    ridge_b: Normal,
+    pillar: Normal,
+    pillar_rareness: Normal,
+    pillar_thickness: Normal,
+    lava: Normal,
+}
+
+/// La rarete des spaghetti en 3D (type 1 de `weird_scaled_sampler`) : 0,75, 1, 1,5 ou 2.
+fn rarity_3d(v: f64) -> f64 {
+    if v < -0.5 {
+        0.75
+    } else if v < 0.0 {
+        1.0
+    } else if v < 0.5 {
+        1.5
+    } else {
+        2.0
+    }
+}
+
+/// La rarete des spaghetti en 2D (type 2) : 0,5, 0,75, 1, 2 ou 3.
+fn rarity_2d(v: f64) -> f64 {
+    if v < -0.75 {
+        0.5
+    } else if v < -0.5 {
+        0.75
+    } else if v < 0.5 {
+        1.0
+    } else if v < 0.75 {
+        2.0
+    } else {
+        3.0
+    }
+}
+
+/// La pente lineaire bornee (`y_clamped_gradient`), en Y de Minecraft.
+fn gradient(y: f64, y0: f64, y1: f64, v0: f64, v1: f64) -> f64 {
+    v0 + (v1 - v0) * ((y - y0) / (y1 - y0)).clamp(0.0, 1.0)
+}
+
+impl Caves {
+    fn new(rng: &Xoro) -> Caves {
+        let n = |name: &str, first: i32, amps: &[f64]| Normal::new(rng, name, first, amps);
+        Caves {
+            layer: n("cave_layer", -8, &[1.0]),
+            cheese: n("cave_cheese", -8, &[0.5, 1.0, 2.0, 1.0, 2.0, 1.0, 0.0, 2.0, 0.0]),
+            entrance: n("cave_entrance", -7, &[0.4, 0.5, 1.0]),
+            s3d_1: n("spaghetti_3d_1", -7, &[1.0]),
+            s3d_2: n("spaghetti_3d_2", -7, &[1.0]),
+            s3d_rarity: n("spaghetti_3d_rarity", -11, &[1.0]),
+            s3d_thickness: n("spaghetti_3d_thickness", -8, &[1.0]),
+            s2d: n("spaghetti_2d", -7, &[1.0]),
+            s2d_modulator: n("spaghetti_2d_modulator", -11, &[1.0]),
+            s2d_elevation: n("spaghetti_2d_elevation", -8, &[1.0]),
+            s2d_thickness: n("spaghetti_2d_thickness", -11, &[1.0]),
+            rough: n("spaghetti_roughness", -5, &[1.0]),
+            rough_modulator: n("spaghetti_roughness_modulator", -8, &[1.0]),
+            noodle: n("noodle", -8, &[1.0]),
+            noodle_thickness: n("noodle_thickness", -8, &[1.0]),
+            ridge_a: n("noodle_ridge_a", -7, &[1.0]),
+            ridge_b: n("noodle_ridge_b", -7, &[1.0]),
+            pillar: n("pillar", -7, &[1.0, 1.0]),
+            pillar_rareness: n("pillar_rareness", -8, &[1.0]),
+            pillar_thickness: n("pillar_thickness", -8, &[1.0]),
+            lava: n("aquifer_lava", -1, &[1.0]),
+        }
+    }
+
+    /// Un bruit lu a l'echelle (xz, y).
+    fn at(n: &Normal, x: f64, y: f64, z: f64, xz: f64, ys: f64) -> f64 {
+        n.value(x * xz, y * ys, z * xz)
+    }
+
+    /// Un bruit ramene de [−1, 1] a [de, a] (`mapped_noise`).
+    fn mapped(n: &Normal, x: f64, y: f64, z: f64, xz: f64, ys: f64, from: f64, to: f64) -> f64 {
+        (from + to) * 0.5 + (to - from) * 0.5 * Self::at(n, x, y, z, xz, ys)
+    }
+
+    /// La rugosite des parois des spaghetti.
+    fn roughness(&self, x: f64, y: f64, z: f64) -> f64 {
+        Self::mapped(&self.rough_modulator, x, y, z, 1.0, 1.0, 0.0, -0.1) * (Self::at(&self.rough, x, y, z, 1.0, 1.0).abs() - 0.4)
+    }
+
+    /// Les entrees et les spaghetti en 3D (en Y de Minecraft) : negatif, du vide.
+    pub fn entrances(&self, x: f64, y: f64, z: f64) -> f64 {
+        let r = rarity_3d(Self::at(&self.s3d_rarity, x, y, z, 2.0, 1.0));
+        let s1 = r * self.s3d_1.value(x / r, y / r, z / r).abs();
+        let s2 = r * self.s3d_2.value(x / r, y / r, z / r).abs();
+        let thick = Self::mapped(&self.s3d_thickness, x, y, z, 1.0, 1.0, -0.065, -0.088);
+        let spaghetti = (s1.max(s2) + thick).clamp(-1.0, 1.0);
+        let mouth = Self::at(&self.entrance, x, y, z, 0.75, 0.5) + 0.37 + gradient(y, -10.0, 30.0, 0.3, 0.0);
+        mouth.min(self.roughness(x, y, z) + spaghetti)
+    }
+
+    /// Les spaghetti en 2D : des tunnels qui ondulent autour d'une hauteur.
+    fn spaghetti_2d(&self, x: f64, y: f64, z: f64) -> f64 {
+        let r = rarity_2d(Self::at(&self.s2d_modulator, x, y, z, 2.0, 1.0));
+        let wiggled = r * self.s2d.value(x / r, y / r, z / r).abs();
+        let elevation = Self::mapped(&self.s2d_elevation, x, y, z, 1.0, 0.0, -8.0, 8.0);
+        let thickness = Self::mapped(&self.s2d_thickness, x, y, z, 2.0, 1.0, -0.6, -1.3);
+        let around = (elevation + gradient(y, -64.0, 320.0, 8.0, -40.0)).abs();
+        let thick = (around + thickness).powi(3);
+        (wiggled + 0.083 * thickness).max(thick).clamp(-1.0, 1.0)
+    }
+
+    /// Les piliers des grandes salles.
+    fn pillars(&self, x: f64, y: f64, z: f64) -> f64 {
+        let p = Self::at(&self.pillar, x, y, z, 25.0, 0.3);
+        let rare = Self::mapped(&self.pillar_rareness, x, y, z, 1.0, 1.0, 0.0, -2.0);
+        let thick = Self::mapped(&self.pillar_thickness, x, y, z, 1.0, 1.0, 0.0, 1.1);
+        (p * 2.0 + rare) * thick.powi(3)
+    }
+
+    /// Le dessous (`underground`) : les salles « fromage » serrees par le bruit de couche, les entrees, les spaghetti
+    /// en 2D, et les piliers qui y restent ; `sloped` est la densite du relief.
+    pub fn underground(&self, x: f64, y: f64, z: f64, sloped: f64) -> f64 {
+        let layer = Self::at(&self.layer, x, y, z, 1.0, 8.0);
+        let cheese = (0.27 + Self::at(&self.cheese, x, y, z, 1.0, 0.666_666_666_666_666_6)).clamp(-1.0, 1.0) + (1.5 - 0.64 * sloped).clamp(0.0, 0.5);
+        let caves = 4.0 * layer * layer + cheese;
+        let open = caves.min(self.entrances(x, y, z)).min(self.spaghetti_2d(x, y, z) + self.roughness(x, y, z));
+        let p = self.pillars(x, y, z);
+        open.max(if p < 0.03 { -1.0e6 } else { p })
+    }
+
+    /// Une poche de lave dans les nappes profondes (en Y de Minecraft) : le bruit lu par cellules de 64 × 40 × 64.
+    pub fn lava_pocket(&self, x: i32, y: i32, z: i32) -> bool {
+        self.lava.value(x.div_euclid(64) as f64, y.div_euclid(40) as f64, z.div_euclid(64) as f64).abs() > 0.3
+    }
+
+    /// Les nouilles : (l'interrupteur, negatif hors des nouilles ; le tube, negatif dedans), de −60 a 320.
+    pub fn noodle(&self, x: f64, y: f64, z: f64) -> (f64, f64) {
+        if !(-60.0..=320.0).contains(&y) {
+            return (-1.0, 0.0);
+        }
+        let toggle = Self::at(&self.noodle, x, y, z, 1.0, 1.0);
+        let thick = Self::mapped(&self.noodle_thickness, x, y, z, 1.0, 1.0, -0.05, -0.1);
+        let k = 2.666_666_666_666_666_5;
+        let ridges = 1.5 * Self::at(&self.ridge_a, x, y, z, k, k).abs().max(Self::at(&self.ridge_b, x, y, z, k, k).abs());
+        (toggle, thick + ridges)
+    }
 }
 
 impl Overworld {
@@ -354,6 +526,9 @@ impl Overworld {
             surface: Normal::new(&rng, "surface", -6, &[1.0, 1.0, 1.0]),
             bands: Normal::new(&rng, "clay_bands_offset", -8, &[1.0]),
             frost: Improved::new(&mut rng.named("frost")),
+            caves: Caves::new(&rng),
+            hollow: Blended::new(&rng, "terrain_caves", 0.25, 0.375, 80.0, 60.0, 8.0),
+            islands: Blended::new(&rng, "terrain_islands", 0.25, 0.25, 80.0, 160.0, 4.0),
         }
     }
 

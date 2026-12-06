@@ -184,11 +184,50 @@ fn density_mc(n: &crate::bruit::Overworld, x: i32, y: i32, z: i32, s: &Shape, ja
     let depth = g + s.offset - 0.50375;
     let half = if jag > 0.0 { jag } else { jag * 0.5 };
     let v = (depth + s.jagged * half) * s.factor;
-    let mut d = 4.0 * quarter_negative(v) + n.terrain.value(x as f64, (y - 64) as f64, z as f64) as f32;
+    let sloped = 4.0 * quarter_negative(v) + n.terrain.value(x as f64, (y - 64) as f64, z as f64) as f32;
+    // G15 : les grottes du routeur : pres de la surface (relief sous 1,5625), seules les entrees y percent ; plus
+    // bas, le dessous entier. Au-dessus du sol, rien a creuser.
+    let (fx, fy, fz) = (x as f64, (y - 64) as f64, z as f64);
+    let mut d = if sloped <= 0.0 {
+        sloped
+    } else if sloped < 1.5625 {
+        sloped.min(5.0 * n.caves.entrances(fx, fy, fz) as f32)
+    } else {
+        n.caves.underground(fx, fy, fz, sloped as f64) as f32
+    };
     let top = ((y - 304) as f32 / 16.0).clamp(0.0, 1.0);
     d = lerp(d, -0.078125, top);
     let bottom = ((24 - y) as f32 / 24.0).clamp(0.0, 1.0);
     lerp(d, 0.1171875, bottom)
+}
+
+/// G15 : le monde-grotte (le relief `caves` de Minecraft, celui de Yomi) : le bruit melange de Yomi, qui glisse vers
+/// 0,9375 sous le toit (de 168 a 192) et vers 2,5 au fond (de 24 a 0) ; rien au-dessus du toit.
+fn density_hollow(n: &crate::bruit::Overworld, x: i32, y: i32, z: i32) -> f32 {
+    // Au-dessus du toit, le monde s'arrete net (tres negatif : l'interpolation coupe au toit meme).
+    if y > crate::sekai::ROOF {
+        return -100.0;
+    }
+    let d = n.hollow.value(x as f64, (y - 64) as f64, z as f64) as f32;
+    let top = ((y - (crate::sekai::ROOF - 24)) as f32 / 24.0).clamp(0.0, 1.0);
+    let d = lerp(d, 0.9375, top);
+    let bottom = ((24 - y) as f32 / 32.0).clamp(0.0, 1.0);
+    lerp(d, 2.5, bottom)
+}
+
+/// G15 : le monde des nuages (le relief `floating_islands`, celui de l'End) : le bruit melange de l'End sur 256 blocs
+/// (MC 0 a 256, ici 64 a 320), qui glisse vers −23,4375 en haut (de MC 184 a 440) et vers −0,234375 en bas (de MC 32
+/// a 4).
+fn density_islands(n: &crate::bruit::Overworld, x: i32, y: i32, z: i32) -> f32 {
+    let my = y - 64;
+    if !(0..256).contains(&my) {
+        return -1.0;
+    }
+    let d = n.islands.value(x as f64, my as f64, z as f64) as f32;
+    let top = ((440 - my) as f32 / 256.0).clamp(0.0, 1.0);
+    let d = lerp(-23.4375, d, top);
+    let bottom = ((my - 4) as f32 / 28.0).clamp(0.0, 1.0);
+    lerp(-0.234375, d, bottom)
 }
 
 /// La densite a un coin de cellule : positive, de la pierre.
@@ -211,9 +250,18 @@ fn density(seed: u32, x: i32, y: i32, z: i32, s: &Shape, jag: f32) -> f32 {
 }
 
 /// Les densites d'une colonne de coins, de 8 en 8 blocs.
-fn corner(world: Seed, ix: i32, iz: i32) -> Rc<[f32; LEVELS]> {
+/// Une colonne de niveaux : la densite, et (generation 3) l'interrupteur et le tube des nouilles, interpoles a part
+/// comme dans Minecraft.
+#[derive(Clone)]
+struct Levels {
+    d: [f32; LEVELS],
+    toggle: [f32; LEVELS],
+    tube: [f32; LEVELS],
+}
+
+fn corner(world: Seed, ix: i32, iz: i32) -> Rc<Levels> {
     thread_local! {
-        static CACHE: RefCell<HashMap<(Seed, i32, i32), Rc<[f32; LEVELS]>>> = RefCell::new(HashMap::new());
+        static CACHE: RefCell<HashMap<(Seed, i32, i32), Rc<Levels>>> = RefCell::new(HashMap::new());
     }
     if let Some(c) = CACHE.with(|m| m.borrow().get(&(world, ix, iz)).cloned()) {
         return c;
@@ -221,17 +269,31 @@ fn corner(world: Seed, ix: i32, iz: i32) -> Rc<[f32; LEVELS]> {
     let seed = world.n;
     let (x, z) = (ix * CELL_W, iz * CELL_W);
     let s = shape_of(world, &climate(world, x, z));
-    let mut d = [0.0f32; LEVELS];
+    let mut d = Levels { d: [0.0; LEVELS], toggle: [-1.0; LEVELS], tube: [0.0; LEVELS] };
     if world.mc() {
         let n = world.noises();
         let jag = n.jag(x as f64, z as f64) as f32;
-        for (k, v) in d.iter_mut().enumerate() {
-            *v = density_mc(&n, x, k as i32 * CELL_H, z, &s, jag);
+        let kind = world.kind();
+        for k in 0..LEVELS {
+            let y = k as i32 * CELL_H;
+            d.d[k] = match kind {
+                crate::sekai::GROTTE => density_hollow(&n, x, y, z),
+                crate::sekai::NUAGES => {
+                    d.d[k] = density_islands(&n, x, y, z);
+                    continue;
+                }
+                _ => density_mc(&n, x, y, z, &s, jag),
+            };
+            // Les nouilles ne comptent que dans la pierre.
+            if d.d[k] > 0.0 {
+                let (t, tube) = n.caves.noodle(x as f64, (y - 64) as f64, z as f64);
+                (d.toggle[k], d.tube[k]) = (t as f32, tube as f32);
+            }
         }
     } else {
         let jag = noise2(x as f64 / 9.0, z as f64 / 9.0, seed.wrapping_add(470));
-        for (k, v) in d.iter_mut().enumerate() {
-            *v = density(seed, x, k as i32 * CELL_H, z, &s, jag);
+        for k in 0..LEVELS {
+            d.d[k] = density(seed, x, k as i32 * CELL_H, z, &s, jag);
         }
     }
     let d = Rc::new(d);
@@ -246,27 +308,41 @@ fn corner(world: Seed, ix: i32, iz: i32) -> Rc<[f32; LEVELS]> {
 }
 
 /// Les densites d'une colonne aux niveaux des coins, interpolees entre ses quatre coins.
-fn levels(seed: Seed, x: i32, z: i32) -> [f32; LEVELS] {
+fn levels(seed: Seed, x: i32, z: i32) -> Levels {
     let (ix, iz) = (x.div_euclid(CELL_W), z.div_euclid(CELL_W));
     let (kx, kz) = (x.rem_euclid(CELL_W) as f32 / CELL_W as f32, z.rem_euclid(CELL_W) as f32 / CELL_W as f32);
     let (a, b, c, d) = (corner(seed, ix, iz), corner(seed, ix + 1, iz), corner(seed, ix, iz + 1), corner(seed, ix + 1, iz + 1));
-    let mut col = [0.0f32; LEVELS];
-    for k in 0..LEVELS {
-        let top = a[k] + (b[k] - a[k]) * kx;
-        let bot = c[k] + (d[k] - c[k]) * kx;
-        col[k] = top + (bot - top) * kz;
-    }
-    col
+    let mix = |f: fn(&Levels) -> &[f32; LEVELS]| {
+        let mut col = [0.0f32; LEVELS];
+        let (a, b, c, d) = (f(&a), f(&b), f(&c), f(&d));
+        for k in 0..LEVELS {
+            let top = a[k] + (b[k] - a[k]) * kx;
+            let bot = c[k] + (d[k] - c[k]) * kx;
+            col[k] = top + (bot - top) * kz;
+        }
+        col
+    };
+    Levels { d: mix(|l| &l.d), toggle: mix(|l| &l.toggle), tube: mix(|l| &l.tube) }
 }
 
-/// La densite d'un bloc, entre deux niveaux.
-fn at(col: &[f32; LEVELS], y: usize) -> f32 {
+/// Une grandeur d'un bloc, entre deux niveaux.
+fn lerp_level(col: &[f32; LEVELS], y: usize) -> f32 {
     let k = y / CELL_H as usize;
     if k + 1 >= LEVELS {
         return col[LEVELS - 1];
     }
     let t = (y % CELL_H as usize) as f32 / CELL_H as f32;
     col[k] + (col[k + 1] - col[k]) * t
+}
+
+/// La densite d'un bloc : celle du relief et des grottes, moins les nouilles la ou leur interrupteur est ouvert.
+fn at(col: &Levels, y: usize) -> f32 {
+    let d = lerp_level(&col.d, y);
+    if d > 0.0 && lerp_level(&col.toggle, y) >= 0.0 {
+        d.min(lerp_level(&col.tube, y))
+    } else {
+        d
+    }
 }
 
 /// La densite interpolee de chaque bloc d'une colonne.
@@ -296,15 +372,17 @@ pub fn bedrock(seed: u32, x: i32, y: i32, z: i32) -> bool {
 /// celui de la mer ; pres de la surface, sec ; plus bas, une fois sur trois un niveau tire dans la cellule ; sous 10,
 /// de la lave.
 pub fn aquifer(seed: u32, x: i32, y: i32, z: i32, surface: i32) -> u8 {
-    const AIR: u8 = 0;
-    const WATER: u8 = 1;
-    const LAVA: u8 = 2;
+    fill(y, aquifer_level(seed, x, y, z, surface), false)
+}
+
+/// Le niveau de la nappe de la cellule de (`x`, `y`, `z`) (`i32::MIN` : seche).
+fn aquifer_level(seed: u32, x: i32, y: i32, z: i32, surface: i32) -> i32 {
     if y < LAVA_LEVEL {
-        return LAVA;
+        return i32::MAX;
     }
     let (cx, cy, cz) = (x.div_euclid(16), y.div_euclid(12), z.div_euclid(16));
     let r = hash(cx, cy, cz, seed.wrapping_add(480));
-    let level = if surface < SEA && y > surface - 12 {
+    if surface < SEA && y > surface - 12 {
         SEA
     } else if cy * 12 + 12 > surface - 12 {
         i32::MIN
@@ -312,14 +390,34 @@ pub fn aquifer(seed: u32, x: i32, y: i32, z: i32, surface: i32) -> u8 {
         cy * 12 + 2 + ((r >> 8) % 10) as i32
     } else {
         i32::MIN
-    };
-    if y > level {
-        AIR
-    } else if level < LAVA_LEVEL + 2 {
-        LAVA
-    } else {
-        WATER
     }
+}
+
+/// Ce qui remplit une case sous un niveau : air au-dessus, lave sous la cote 12 (ou dans une poche de lave), eau
+/// ailleurs.
+fn fill(y: i32, level: i32, pocket: bool) -> u8 {
+    if level == i32::MAX {
+        2
+    } else if y > level {
+        0
+    } else if level < LAVA_LEVEL + 2 || pocket {
+        2
+    } else {
+        1
+    }
+}
+
+/// G15 : la nappe d'une case, avec en generation 3 les poches de lave de Minecraft : une nappe dont le niveau est
+/// sous la cote 54 (MC −10) devient de la lave la ou le bruit `aquifer_lava`, lu par cellules de 64 × 40 × 64, depasse
+/// 0,3 en valeur absolue.
+pub fn aquifer_of(world: Seed, x: i32, y: i32, z: i32, surface: i32) -> u8 {
+    // Le monde des nuages n'a ni nappes ni lave : du ciel entre les iles.
+    if world.kind() == crate::sekai::NUAGES {
+        return 0;
+    }
+    let level = aquifer_level(world.n, x, y, z, surface);
+    let pocket = world.mc() && level != i32::MIN && level != i32::MAX && level <= 54 && world.noises().caves.lava_pocket(x, y - 64, z);
+    fill(y, level, pocket)
 }
 
 #[cfg(test)]

@@ -795,6 +795,8 @@ pub enum ServerMsg {
     Recipes { list: Vec<u16>, smelts: Vec<u16>, reset: bool, toast: bool },
     /// G14 : la graine entiere de 64 bits (celle que l'on a saisie), dont se nourrissent les bruits de la generation 3.
     Seed64 { full: u64 },
+    /// G15 : le pays du monde d'un seul pays (rang dans `pays::ALL`).
+    WorldPays { pays: u8 },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

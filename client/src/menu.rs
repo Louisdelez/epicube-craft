@@ -273,6 +273,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 if wd.button(ix, ty + 10.0 * s, iw, bh, name) {
                     sh.host.kind = (sh.host.kind + 1) % shared::sekai::COUNT;
                 }
+                // G15 : le monde d'un seul pays : un second bouton choisit le pays.
+                if sh.host.kind == shared::sekai::SEUL_PAYS {
+                    let all = &shared::pays::ALL;
+                    let label = format!("Pays : {}", all[sh.host.pays as usize % all.len()].name());
+                    if wd.button(ix, ty - bh - 4.0 * s, iw, bh, &label) {
+                        sh.host.pays = ((sh.host.pays as usize + 1) % all.len()) as u8;
+                    }
+                }
             }
             if wd.button(ix, bottom - 26.0 * s, iw, bh, "Retour") {
                 sh.screen = Screen::Title;

@@ -26,17 +26,17 @@ Conventions :
 
 ## Résumé chiffré
 
-**231 éléments Minecraft** comparés : **158 identiques** (68 %), **67 différents** (29 %), **6 absents** (3 %) (après G14).
+**232 éléments Minecraft** comparés : **167 identiques** (72 %), **64 différents** (28 %), **1 absent** (0 %) (après G15).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
-| 1. Hauteur, graine, types de monde, bordure | 19 | 13 | 3 | 3 |
-| 2. Générateur de terrain | 21 | 8 | 11 | 2 |
-| 3. Mécanique des biomes | 7 | 1 | 6 | 0 |
-| 4. Biomes de la surface | 52 | 17 | 35 | 0 |
-| 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
+| 1. Hauteur, graine, types de monde, bordure | 20 | 18 | 2 | 0 |
+| 2. Générateur de terrain | 21 | 14 | 7 | 0 |
+| 3. Mécanique des biomes | 7 | 3 | 4 | 0 |
+| 4. Biomes de la surface | 52 | 31 | 21 | 0 |
+| 5. Grottes et biomes souterrains | 13 | 8 | 5 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 8 | 16 | 0 |
@@ -45,7 +45,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 15 | 0 | 1 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **231** | **137** | **88** | **6** |
+| **Total** | **232** | **167** | **64** | **1** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -55,26 +55,26 @@ des gabarits.
 
 ### Les manques restants (classés)
 
-1. **Bruits et courbes du relief** : bruit de valeur au lieu du bruit à gradient normalisé de Minecraft, courbes de
-   relief et bruits du climat refaits à la main, graine réduite à 32 bits, biomes lus par cases (pas au plus proche
-   voisin ni en 3D), frontières sans mélange, température sans bruit d'altitude.
-2. **Règles de surface** : épaisseur de terre fixe, pentes raides qui ne passent pas à la pierre ou à la glace (pics
-   dentelés et gelés, pentes enneigées), sol des champs de neige, strates et cheminées des canyons à nous.
+1. ~~**Bruits et courbes du relief**~~ : faits en G14 pour la génération 3 (bruits, splines, graine de 64 bits,
+   biomes au quart mêlés, température d'altitude) ; reste le choix des pays au plus proche voisin plutôt que par cases.
+2. **Règles de surface** : faites en G14 (épaisseur, pentes raides, champs de neige) ; restent les strates et les
+   cheminées des canyons à nous.
 3. **Structures assemblées par gabarits** : une seule maison par style de village et pas d'enclos, fort d'un seul
    niveau, cité, dōjō, palais de Ryūgū, relais, campement, épave, manoir, forteresse et bastion de Yomi dessinés à
    nous ; fossiles en deux ou six formes ; donjons posés loin des grottes ; géodes deux fois plus rares, sans fissure.
-4. **Densités de décor par biome** : herbiers et kelp des neuf mers, baies de la taïga, bambou et pastèques de la
-   jungle, nénuphars, cactus, arbres de la forêt fleurie, des terres battues des vents, de l'alpage, des berges.
-5. **Grottes** : bruits des salles, tunnels et piliers à nous ; plafonds de mousse et kusudama des grottes moussues ;
-   grandes concrétions sans vent ; sasayaki-goke par plaques et non par charges ; brume des grottes d'iō.
-6. **Nappes et décoration** : pas de parois entre deux nappes ni de poches de lave d'aquifère ; sources et lacs
-   bornés à leur chunk ; pas d'étapes de décoration nommées.
-7. **Vie et ambiance par contrée** : monstres de la surface par famille et non par pays, pas d'ours sur la banquise,
-   ni ciel, ni brouillard, ni particules par contrée.
+4. **Densités de décor par biome** : faites en G14 (baies, bambou, pastèques, arbres) ; restent les herbiers et le
+   kelp des neuf mers et les cactus en groupes.
+5. **Grottes** : le routeur de Minecraft en G15 (salles, spaghetti, nouilles, piliers, entrées) ; restent les
+   plafonds de mousse et kusudama des grottes moussues, les grandes concrétions sans vent, la sasayaki-goke par
+   plaques et non par charges, la brume des grottes d'iō.
+6. **Nappes et décoration** : poches de lave faites en G15 ; restent les parois entre deux nappes, les sources et
+   lacs bornés à leur chunk, les étapes de décoration nommées.
+7. **Vie et ambiance par contrée** : monstres des mers et des neiges par pays en G15 ; restent les autres listes par
+   famille, les ours sur la banquise, le ciel, le brouillard et les particules par contrée.
 8. ~~**Yomi**~~ : fait en G4 (tōrō de rappel, torii ouvert par tout feu né dans le cadre, torii d'arrivée cherché à
    128 blocs côté surface).
-9. **Types de monde** : monde d'un seul pays, monde-grotte et monde des nuages, grille de débogage ; le monde tatami
-   sans structures ni décor ; première apparition sans recherche climatique.
+9. **Types de monde** : les quatre manquants faits en G15 (un seul pays, grotte, nuages, débogage) ; restent le monde
+   tatami sans structures ni décor et la première apparition sans recherche climatique.
 
 ---
 
@@ -97,9 +97,9 @@ des gabarits.
 | Préréglage `flat` + 9 préréglages plats (`classic_flat`, `tunnelers_dream`, `water_world`, `overworld`, `snowy_kingdom`, `bottomless_pit`, `desert`, `redstone_ready`, `the_void`) | construire, tester | monde tatami et ses neuf préréglages aux couches de Minecraft : tatami classique, rêve du mineur, monde des eaux, tatami de la surface, royaume de neige, puits sans fond, dunes, prêt pour les shikake, vide céleste (plate-forme de pierre de 33 × 33 sous l'apparition) ; un seul pays chacun ; apparition au milieu du premier chunk — `sekai::flat_chunk`, `find_spawn` (E10) | `différent` : ni structures (villages…) ni décor (lacs, arbres du préréglage de la surface), pas d'éditeur de couches | « Monde tatami » |
 | Préréglage `large_biomes` (biomes × 4) | grands espaces | grand archipel : continentalité, érosion, température et humidité quatre fois plus lentes (la bizarrerie non) — `chikei::climate` (E10) | `identique` | « Grand archipel » |
 | Préréglage `amplified` (offset × 2, jaggedness × 2) | relief extrême | monde des kami : décalage positif doublé, facteur 1,25 − 6,25/(f + 5), dentelé doublé — `chikei::amplify` (E10) | `identique` | « Monde des kami » |
-| Préréglage `single_biome_surface` | un seul biome partout | — | `absent` | « Monde d'un seul pays » : choisir un biome |
-| Préréglage `debug_all_block_states` | outil de développement | — | `absent` | (faible priorité) grille de tous les blocs |
-| Préréglages de bruit `caves`, `floating_islands` (données seulement) | mondes spéciaux pour packs | — | `absent` | « Monde-grotte » et « Monde des nuages » pour les modes de jeu |
+| Préréglage `single_biome_surface` | un seul biome partout | — | `identique` (G15) : le monde d'un seul pays, son pays choisi à la création (`sekai::SEUL_PAYS`, `Seed::pays`, fichier `pays_unique`) | « Monde d'un seul pays » : choisir un biome |
+| Préréglage `debug_all_block_states` | outil de développement | — | `identique` (G15) : la grille de débogage, chaque bloc du jeu un sur deux à la cote 134 (MC 70) sur un plancher de verre à 124 (MC 60, la barrière) — `sekai::debug_chunk` | (faible priorité) grille de tous les blocs |
+| Préréglages de bruit `caves`, `floating_islands` (données seulement) | mondes spéciaux pour packs | — | `identique` (G15) : le monde-grotte (bruit mélangé de Yomi sous un toit de roche-mère à 192, glissements 0,9375 et 2,5) et le monde des nuages (bruit mélangé de l'End sur 256 blocs, glissements −23,4375 et −0,234375, ni mer ni roche-mère) — `chikei::density_hollow`, `density_islands` | « Monde-grotte » et « Monde des nuages » pour les modes de jeu |
 | Bordure fixe à ±29 999 984 (`absoluteMaxSize`) | fin du monde | `WORLD_BORDER` — `shared/src/lib.rs`, blocage dans `server/src/lib.rs` | `identique` | — |
 | Bordure réglable `/worldborder` (centre, taille, rétrécissement dans le temps, dégâts 0,2/bloc au-delà de 5 blocs de marge, alerte à 5 blocs / 15 s, mur visible) | jeu de survie en arène, UHC | kyōkai : `/bordure voir|fixer|ajouter [s]|centre|degats|marge|alerte distance|temps` ; carré de 1 à 59 999 968, mouvement linéaire, infranchissable de l'intérieur, rien ne se creuse ni ne se pose au-delà, 0,2 par bloc au-delà de la marge (au moins 1, l'armure n'y fait rien), alerte rouge à 5 blocs ou 15 s, mur de shimenawa bleu, rouge ou vert ; huit fois plus petit au Yomi ; noté dans `bordure.txt` — `shared/src/kyokai.rs`, `server/src/kyokai.rs`, `push_border` (E10) | `identique` | « Kyōkai » : voile de shimenawa |
 
@@ -118,13 +118,13 @@ des gabarits.
 | Règles de surface : couche de `bruit×2,75 + 3 + aléa×0,25` blocs (0 à 6) | épaisseur de terre/sable variable | génération 2 : un dessus et trois blocs de remplissage fixes sous chaque masse pleine ; seul le sagan sous le sable (0 à 6 sous les plages, 0 à 30 sous le désert) suit un bruit — `surface` de `shared/src/gen.rs` | `identique` (génération 3, G14) : épaisseur `bruit × 2,75 + 3 + aléa × 0,25`, pentes raides (quatre blocs dans le chunk) en pierre nue ou glace tassée, herbe enneigée des champs de neige, strates décalées par `clay_bands_offset` ; la génération 2 garde ses trois blocs | — |
 | Aquifères locaux (cellules 16 × 12 × 16, niveau par cellule, barrières de pierre) | lacs souterrains à hauteurs variées | génération 2 (E1) : cellules de 16 × 12 × 16 ; sous la mer, le niveau de la mer ; près de la surface, sèches ; plus bas, une sur trois noyée à un niveau tiré dans la cellule ; lave sous Y 10 (MC −54) — `chikei::aquifer` | `différent` : pas de barrières de pierre entre deux nappes, ni d'eau qui coule entre elles | — |
 | Lave globale sous Y −54 (`createFluidPicker`) | danger du fond | génération 2 : lave dans les vides sous Y 10 (MC −54) — `chikei::LAVA_LEVEL`, `chikei::aquifer` ; la génération 1 garde sa lave sous Y 12 | `identique` (génération 2) | — |
-| Lave d'aquifère (bruit `lava`, cellules 64 × 40 × 64, sous Y −10) | poches de lave éparses | — | `absent` | « Poches de magma » sous la cote MC −10 |
+| Lave d'aquifère (bruit `lava`, cellules 64 × 40 × 64, sous Y −10) | poches de lave éparses | — | `identique` (génération 3, G15) : une nappe sous la cote 54 (MC −10) est de lave là où le bruit `aquifer_lava`, lu par cellules de 64 × 40 × 64, dépasse 0,3 — `chikei::aquifer_of` | « Poches de magma » sous la cote MC −10 |
 | Veines géantes `OreVeinRule` (cuivre Y 0..50 + granite, fer Y −60..−8 + tuf, 70 % plein, richesse 10–30 %, 2 % de blocs bruts) | gros filons rentables | génération 2 (E4) : veines d'akagane de 64 à 114 dans le mikage-ishi, de fer de 4 à 56 dans l'ōya-ishi ; bascule, bord qui s'amincit sur 20 blocs, 70 %, crêtes sous 0,08, richesse 0,1 à 0,3, un bloc brut sur cinquante — `gen::ore_vein` | `identique` : nos bruits | « Filons de dragon » (ryūmyaku) : longs rubans de fer dans la roche sombre, de cuivre dans le granite |
 | Blobs de roche : granite, diorite, andésite (taille 64, 2/chunk sous Y 60 + 1/6 entre 64 et 128), tuf (taille 64, 2/chunk sous Y 0) | pierres décoratives | amas de 64 (segment de 16, boules qui gonflent au milieu), mêmes nombres et cotes décalées de 64 ; les minerais s'y logent — `shared/src/gen.rs` `rock_blobs` (D7b) | `identique` | « Pierres de jardin » : granit de Mikage, andésite d'Izu, tuf d'Ōya (Ōya-ishi) |
 | 11 étapes de décoration + graine par élément (`GenerationStep.Decoration`, `FeatureSorter`) | stabilité du monde quand on ajoute du contenu | génération 2 : chaque placement de minerai a sa graine par chunk et par rang (`ores_deep`), lacs de lave et rochers avant les minerais ; le reste dans un ordre codé à la main — `surface` de `shared/src/gen.rs` | `différent` : pas d'étapes nommées ni de graine par élément pour le décor | (technique) |
 | Décoration qui déborde sur les voisins (rayon 1 chunk) | arbres sans couture | arbres des colonnes voisines relus sur 11 blocs (`FAR`, le plus large des houppiers), chacun reconstruit tout pareil sur le relief de `column` — `surface` de `shared/src/gen.rs` | `identique` | — |
 | `Beardifier` : le terrain épouse la structure | pas de bâtiments sur pilotis | `structures::beard` (E5) : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs | `différent` : la colonne est remontée ou creusée après le relief, pas la densité (voir 7a) | — |
-| Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `absent` | (technique) |
+| Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `identique` (génération 3, G14) : le pays d'une colonne est celui du plus proche de quatre coins de cases décalés au hasard (`gen::zoomed_pays`, comme le « fiddle » de `BiomeManager`) | (technique) |
 | Sources `spring_water` (25/chunk, Y ≤ 192) et `spring_lava` (20/chunk, biaisé vers le bas) | cascades, coulées dans les parois | génération 2 : 25 et 20 essais, quatre roches et un trou, la source coule au chargement du chunk — `gen::springs` | `différent` : pas de source au bord du chunk | « Wakimizu » : sources jaillissant des falaises ; « coulées de magma » |
 | Lacs de lave `lake_lava_surface` (1 chunk sur 200) et `lake_lava_underground` (1 sur 9) | obsidienne, danger | génération 2 : les deux, forme et bords de LakeFeature — `gen::lava_lakes`, `gen::lake` ; bassins des terres volcaniques en plus | `différent` : la boîte du lac est celle du chunk | — |
 | Disques `disk_sand` (3/chunk), `disk_clay`, `disk_gravel` sous l'eau ; rochers moussus `forest_rock` | argile, décor | Disques d'argile nendo (D5f) ; génération 2 : disques de sable (3, rayon 2 à 6, sagan sur le vide) et de gravier (1, rayon 2 à 5) sur la terre du fond — `gen::disks` ; deux rochers moussus par chunk dans les vieilles forêts de sugi (BlockBlobFeature) — `gen::forest_rocks` | `différent` : le disque d'argile change aussi le lit de sable | « pierres moussues » des forêts de cèdres |
@@ -138,7 +138,7 @@ des gabarits.
 | Couleurs d'herbe, de feuillage et d'eau par biome (température, humidité, couleurs fixes ex. marais `#617b64`) | lire le paysage | teintes par pays (E2b) : herbe, feuillage et eau, d'un triangle de couleurs lu par la température et l'humidité, et les couleurs fixes (marais, mangrove, canyon, bois sombre, sakura, jardin pâle, érablière ; eaux des mers chaudes, froides, gelées, des marais) — `Pays::grass_color`, `foliage_color`, `water_color` ; mélangées sur huit blocs — `client/src/mesh.rs` (`Tints`) | `différent` : notre triangle plutôt que la palette de Minecraft ; le flanc du bloc d'herbe n'est pas teint | teintes propres : herbe dorée des susuki, eau émeraude des onsen, feuillage rouge des érables |
 | Température du biome, refroidie avec l'altitude (−0,05/40 par bloc au-dessus de la mer + 17) | neige en altitude, gel | génération 2 (E2a) : température de base par pays, refroidie de 0,00125 par bloc au-dessus de 144 (la cote 80) — `Pays::temperature_at` | `identique` (génération 3, G14) : la limite varie avec le bruit `frost` (± 8 blocs) — `gen::temperature_at` | — (vient avec la météo, cat. 9) |
 | Précipitation par biome (`has_precipitation`, neige si T < 0,15) | désert sec, montagnes enneigées | génération 2 (E2a) : pluie par pays (`Pays::rains`), neige sous 0,15 — `gen::precip_at` ; glace et neige du dessus à la génération | `identique` | — (cat. 9) |
-| Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | génération 2 (E2f) : les animaux de chaque pays comme ceux de son biome (`pays_creatures`), poissons par mer (`fish_of`), rien dans le gouffre de Kurayami, iō-mochi des grottes d'iō (`cave_monsters`) ; à Yomi, les listes et les coûts du Nether par contrée (`yomi_monsters`, `soul_room`, D12a) — `server/src/naissance.rs` | `différent` : les monstres de la surface se lisent encore par famille de pays (`monsters`), pas par pays (ex. noyés des mers et rivières, slimes des marais) | ex. kamoshika des pentes, grues des marais, singes des onsen |
+| Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | génération 2 (E2f) : les animaux de chaque pays comme ceux de son biome (`pays_creatures`), poissons par mer (`fish_of`), rien dans le gouffre de Kurayami, iō-mochi des grottes d'iō (`cave_monsters`) ; à Yomi, les listes et les coûts du Nether par contrée (`yomi_monsters`, `soul_room`, D12a) — `server/src/naissance.rs` | `différent` : en génération 3, le funayurei prend la place de l'oni dans les mers et le yuki-bushi ne court que les champs de neige et la forêt de juhyō (G15) ; les autres listes se lisent encore par famille de pays | ex. kamoshika des pentes, grues des marais, singes des onsen |
 | Ambiance par biome (ciel, brouillard, sons, musique, particules) | atmosphère | musique par contrée de la surface et de Yomi, sous l'eau des mers et rivières (F3, `audio::music_region`) ; couleur de l'eau par pays (E2b) | `différent` : ni ciel, ni brouillard, ni particules d'ambiance par contrée | chants de cigales en été, brume des cèdres, lucioles des rizières |
 
 ## 4. Biomes de la surface
@@ -213,10 +213,10 @@ des pics de pierre en génération 2 (`Pays::Volcano`, `gen::pays_at`).
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Grottes « fromage » (`cave_cheese`, grandes salles) | exploration, minage | génération 2 : grandes salles plus nombreuses en profondeur, en étages (bruit de couche), à plus de 8 blocs du sol — `gen::cave_deep` | `différent` : nos propres bruits et seuils | — |
-| Spaghetti 2D / 3D (tunnels où deux bruits valent ~0) | longues galeries | génération 2 : tunnels là où abs(n1) < 0,12 et abs(n2) < 0,12 — `gen::cave_deep` | `différent` : rareté non modulée (MC : 0,75/1/1,5/2), pas de rugosité des parois | — |
-| Nouilles (`noodle`, Y −60..320) | boyaux très fins | génération 2 : boyaux de 4 à 384 (MC −60 à 320) — `gen::cave_deep` | `identique` (hauteurs) ; bruit à nous | — |
-| Piliers (`pillars`) | colonnes dans les salles | génération 2 : bruit étiré en hauteur et bruit de rareté qui laissent la pierre dans les grandes salles — `gen::pillar` | `différent` : nos propres seuils | « Piliers de stalagmites » géants |
+| Grottes « fromage » (`cave_cheese`, grandes salles) | exploration, minage | génération 2 : grandes salles plus nombreuses en profondeur, en étages (bruit de couche), à plus de 8 blocs du sol — `gen::cave_deep` | `identique` (génération 3, G15) : le dessous du routeur de Minecraft dans la densité : salles `cave_cheese` serrées par `cave_layer` (×4 au carré), terme de relief borné à 0,5 — `bruit::Caves::underground` | — |
+| Spaghetti 2D / 3D (tunnels où deux bruits valent ~0) | longues galeries | génération 2 : tunnels là où abs(n1) < 0,12 et abs(n2) < 0,12 — `gen::cave_deep` | `identique` (génération 3, G15) : spaghetti 3D à rareté 0,75/1/1,5/2, spaghetti 2D à rareté 0,5 à 3 autour de leur hauteur, rugosité des parois — `bruit::Caves` | — |
+| Nouilles (`noodle`, Y −60..320) | boyaux très fins | génération 2 : boyaux de 4 à 384 (MC −60 à 320) — `gen::cave_deep` | `identique` (génération 3, G15) : interrupteur, épaisseur et deux crêtes de Minecraft, interpolés à part — `bruit::Caves::noodle` | — |
+| Piliers (`pillars`) | colonnes dans les salles | génération 2 : bruit étiré en hauteur et bruit de rareté qui laissent la pierre dans les grandes salles — `gen::pillar` | `identique` (génération 3, G15) : (pilier × 2 + rareté) × épaisseur³, gardés au-dessus de 0,03 — `bruit::Caves` | « Piliers de stalagmites » géants |
 | Entrées de grottes vers la surface (`cave_entrance`) | accès aux grottes | zones où un bruit 2D > 0,5 laissent percer — `gen::entrance` | `identique` | — |
 | Carver `cave` (vers, proba 0,15/chunk, jusqu'à 14 départs, Y ≤ 180) et `cave_extra_underground` (0,07, Y ≤ 47) | tunnels anciens | génération 2 : départs à 8 chunks à la ronde, salle ronde une fois sur 4, tunnels de 84 à 112 pas qui se fendent, plancher de −1 à −0,4 — `shared/src/anagura.rs` | `identique` (règles et chiffres) ; tirages à nous | « boyaux de taupe » |
 | Carver `canyon` / ravins (proba 0,01/chunk, épaisseur 0–6, ×3 en hauteur) | ravins à ciel ouvert | génération 2 : ravin d'un chunk sur cent, Y 74..131 (MC 10..67), parois en gradins (largeur qui change une hauteur sur trois) — `anagura::canyon` ; la génération 1 garde ses ravins de bruit | `identique` (règles et chiffres) | — |

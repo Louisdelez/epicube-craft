@@ -4,7 +4,10 @@
 //! - le grand archipel (large_biomes) : les bruits du climat quatre fois plus lents, des pays quatre fois plus grands ;
 //! - le monde des kami (amplified) : le relief positif double, les pics deux fois plus dentelés ;
 //! - le monde tatami (flat) et ses neuf prereglages : des couches, un seul pays ; le vide celeste n'a qu'une
-//!   plate-forme de pierre sous le point d'apparition.
+//!   plate-forme de pierre sous le point d'apparition ;
+//! - G15 : le monde d'un seul pays (single_biome_surface), le monde-grotte (caves : un relief a la Yomi sous un toit
+//!   de roche-mere), le monde des nuages (floating_islands : les iles du bruit de l'End) et la grille de debogage
+//!   (debug_all_block_states : chaque bloc du jeu, un sur deux, a la cote 134, sur un plancher de verre a 124).
 use crate::blocks::*;
 use crate::chunk::{Chunk, H};
 use crate::pays::Pays;
@@ -14,7 +17,21 @@ pub const ARCHIPEL: u8 = 1;
 pub const KAMI: u8 = 2;
 /// Les mondes tatami : de 3 a 11.
 pub const TATAMI: u8 = 3;
-pub const COUNT: u8 = 12;
+/// G15 : le monde d'un seul pays (le pays est dans `Seed::pays`).
+pub const SEUL_PAYS: u8 = 12;
+/// G15 : le monde-grotte.
+pub const GROTTE: u8 = 13;
+/// G15 : le monde des nuages.
+pub const NUAGES: u8 = 14;
+/// G15 : la grille de debogage.
+pub const DEBOGAGE: u8 = 15;
+pub const COUNT: u8 = 16;
+
+/// Le toit du monde-grotte : 192 blocs de haut (MC −64 a 128).
+pub const ROOF: i32 = 192;
+/// La grille de debogage : les blocs a la cote 134 (MC 70), le plancher a 124 (MC 60).
+pub const DEBUG_Y: i32 = 134;
+pub const DEBUG_FLOOR: i32 = 124;
 
 /// Un prereglage du monde tatami : son nom, ses couches (du bas vers le haut) et son pays.
 pub struct Flat {
@@ -53,6 +70,10 @@ pub fn name(kind: u8) -> &'static str {
     match kind {
         ARCHIPEL => "Grand archipel",
         KAMI => "Monde des kami",
+        SEUL_PAYS => "Un seul pays",
+        GROTTE => "Monde-grotte",
+        NUAGES => "Monde des nuages",
+        DEBOGAGE => "Grille de débogage",
         k => flat(k).map_or("Ordinaire", |f| f.name),
     }
 }
@@ -99,8 +120,45 @@ pub fn flat_chunk(kind: u8, cx: i32, cz: i32) -> Chunk {
 /// La hauteur de la plate-forme du vide celeste (3 dans Minecraft, decale de 64).
 pub const VOID_FLOOR: i32 = 67;
 
-/// Le sol ou l'on apparait dans un monde tatami.
+/// G15 : les blocs de la grille de debogage, dans l'ordre de leurs numeros.
+fn debug_blocks() -> &'static [B] {
+    static ALL: std::sync::OnceLock<Vec<B>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| base_ids().filter(|b| *b != AIR).collect())
+}
+
+/// Le bloc de la grille de debogage en (x, z), s'il y en a un : un bloc sur deux dans chaque sens, en un carre.
+pub fn debug_block(x: i32, z: i32) -> Option<B> {
+    let all = debug_blocks();
+    let side = (all.len() as f64).sqrt().ceil() as i32;
+    if x < 1 || z < 1 || x % 2 == 0 || z % 2 == 0 {
+        return None;
+    }
+    let (gx, gz) = ((x - 1) / 2, (z - 1) / 2);
+    if gx >= side {
+        return None;
+    }
+    all.get((gz * side + gx) as usize).copied()
+}
+
+/// Un chunk de la grille de debogage : le plancher de verre partout, les blocs au-dessus.
+pub fn debug_chunk(cx: i32, cz: i32) -> Chunk {
+    let mut c = Chunk::new();
+    for z in 0..16 {
+        for x in 0..16 {
+            c.set(x, DEBUG_FLOOR as usize, z, GLASS);
+            if let Some(b) = debug_block(cx * 16 + x as i32, cz * 16 + z as i32) {
+                c.set(x, DEBUG_Y as usize, z, b);
+            }
+        }
+    }
+    c
+}
+
+/// Le sol ou l'on apparait dans un monde tatami (ou sur le plancher de la grille de debogage).
 pub fn flat_spawn(kind: u8) -> Option<i32> {
+    if kind == DEBOGAGE {
+        return Some(DEBUG_FLOOR);
+    }
     let f = flat(kind)?;
     Some(if void(kind) { VOID_FLOOR } else { flat_top(f) })
 }
@@ -123,6 +181,53 @@ mod tests {
         assert_eq!((void.get(8, VOID_FLOOR as usize, 8), void.get(0, VOID_FLOOR as usize, 15)), (COBBLE, STONE));
         assert_eq!(flat_chunk(TATAMI + 8, 3, 0).b.iter().filter(|b| **b != AIR).count(), 0);
         assert_eq!(name(ARCHIPEL), "Grand archipel");
+    }
+
+    /// G15 : le monde d'un seul pays, le monde-grotte sous son toit, le monde des nuages sans mer ni roche-mere, la
+    /// grille de debogage.
+    #[test]
+    fn the_four_other_worlds() {
+        use crate::gen::{generate, pays_at, Seed};
+        use crate::pays::{Pays, ALL};
+        let base = Seed::current(12345);
+        let k = ALL.iter().position(|p| *p == Pays::CherryGrove).unwrap() as u8;
+        let one = base.with_kind(SEUL_PAYS).with_pays(k);
+        assert!((0..50).all(|i| pays_at(one, i * 397 - 9000, i * 211 - 5000) == Pays::CherryGrove));
+        // Le monde-grotte : un toit plein a 192, de l'air au-dessus, des vides dessous, de la roche-mere en haut.
+        let cave = base.with_kind(GROTTE);
+        let (mut hollow, mut cells) = (0, 0);
+        for i in 0..20 {
+            let d = crate::chikei::column_density(cave, i * 53, i * 31);
+            assert!(d[ROOF as usize] > 0.0 && d[ROOF as usize + 2] <= 0.0, "le toit");
+            cells += 140;
+            hollow += (40..180).filter(|y| d[*y] <= 0.0).count();
+        }
+        assert!(hollow * 10 > cells && hollow * 10 < cells * 8, "vides {hollow} sur {cells}");
+        let c = generate(0, cave, 3, 3);
+        assert_eq!(c.get(5, ROOF as usize, 5), BEDROCK);
+        assert_eq!(c.get(5, ROOF as usize + 1, 5), AIR);
+        // Le monde des nuages : des iles, ni mer ni roche-mere ni lave.
+        let sky = base.with_kind(NUAGES);
+        assert_eq!(sky.sea(), 0);
+        let mut solid = 0;
+        for cx in 0..4 {
+            let c = generate(0, sky, cx * 5, 2);
+            assert!(c.b.iter().all(|b| !matches!(*b, BEDROCK | WATER | LAVA)));
+            assert!((0..16).all(|x| (0..60).all(|y| c.get(x, y, 3) == AIR)));
+            solid += c.b.iter().filter(|b| **b != AIR).count();
+        }
+        assert!(solid > 1000, "des iles ({solid})");
+        // La grille de debogage : chaque bloc une fois, sur un plancher de verre.
+        let grid = base.with_kind(DEBOGAGE);
+        let c = generate(0, grid, 0, 0);
+        assert_eq!(c.get(1, DEBUG_Y as usize, 1), base_ids().find(|b| *b != AIR).unwrap());
+        assert_eq!((c.get(2, DEBUG_Y as usize, 1), c.get(0, DEBUG_FLOOR as usize, 0)), (AIR, GLASS));
+        let n = base_ids().filter(|b| *b != AIR).count();
+        let side = (n as f64).sqrt().ceil() as i32;
+        let placed: usize = (0..side).flat_map(|gz| (0..side).map(move |gx| (gx, gz))).filter(|&(gx, gz)| debug_block(2 * gx + 1, 2 * gz + 1).is_some()).count();
+        assert_eq!(placed, n);
+        assert_eq!(flat_spawn(DEBOGAGE), Some(DEBUG_FLOOR));
+        assert_eq!(name(NUAGES), "Monde des nuages");
     }
 
     /// E10 : le grand archipel a des pays quatre fois plus grands ; le monde des kami, des montagnes plus hautes.

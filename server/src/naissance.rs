@@ -324,7 +324,21 @@ fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     if seed.deep() && pays == shared::gen::Pays::MushroomFields {
         return vec![];
     }
-    let mut list = monsters(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1);
+    use shared::gen::{Biome, Pays};
+    let mut family = shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1;
+    // G15 : en generation 3, les monstres de chaque pays : le yuki-bushi ne court que les champs de neige et la foret
+    // de juhyo (snowy_plains, ice_spikes) ; les autres pays des neiges ont la liste commune.
+    if seed.mc() && family == Biome::Snow && !matches!(pays, Pays::SnowyPlains | Pays::IceSpikes) {
+        family = Biome::Cedar;
+    }
+    let mut list = monsters(family);
+    // G15 : dans les mers, le funayurei (95, seul) prend la place de l'oni (les oceans : drowned au poids du zombie).
+    if seed.mc() && pays.is_ocean() {
+        list.retain(|e| e.kind != mk::FUNAYUREI);
+        for e in list.iter_mut().filter(|e| e.kind == mk::ZOMBIE) {
+            *e = Entry { kind: mk::FUNAYUREI, weight: 95, min: 1, max: 1 };
+        }
+    }
     // G9 : les rivieres ont leurs funayurei, au poids 100 (river : drowned 100).
     if matches!(pays, shared::gen::Pays::River | shared::gen::Pays::FrozenRiver) {
         for x in list.iter_mut().filter(|x| x.kind == mk::FUNAYUREI) {
@@ -976,6 +990,13 @@ mod tests {
         assert!(creatures_of(seed, find(Pays::DeepOcean)).is_empty());
         assert!(fish_of(seed, find(Pays::WarmOcean)).iter().any(|e| e.kind == mk::NETTAIGYO));
         assert!(!monsters_of(seed, find(Pays::Plains)).is_empty());
+        // G15 : les monstres de chaque pays.
+        if seed.mc() {
+            let ocean = monsters_of(seed, find(Pays::Ocean));
+            assert!(ocean.iter().any(|e| e.kind == mk::FUNAYUREI && e.weight == 95) && ocean.iter().all(|e| e.kind != mk::ZOMBIE));
+            assert!(monsters_of(seed, find(Pays::SnowyPlains)).iter().any(|e| e.kind == mk::YUKI_BUSHI));
+            assert!(monsters_of(seed, find(Pays::SnowyTaiga)).iter().all(|e| e.kind != mk::YUKI_BUSHI));
+        }
         // E3 : sous terre, les monstres du paysage souterrain : aucun a Kurayami, l'iō-mochi dans les grottes d'iō.
         use shared::gen::{cave_kind, Cavern};
         let under = |want: Cavern, depth: f32| (0..20000).map(|k: i32| ((k % 141) * 40, (k / 141) * 40)).find(|&(x, z)| cave_kind(&shared::chikei::climate(seed, x, z), depth) == want).unwrap();

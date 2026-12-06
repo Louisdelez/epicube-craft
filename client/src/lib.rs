@@ -2502,13 +2502,14 @@ impl App {
                 ServerMsg::Dialog { title, lines, buttons } => self.dialog = (!title.is_empty()).then_some((title, lines, buttons)),
                 ServerMsg::PostEffect { kind } => self.filter = kind,
                 ServerMsg::Transfer { host, port } => self.transfer = Some(format!("{host}:{port}")),
+                ServerMsg::WorldPays { pays } => self.world_seed = self.world_seed.with_pays(pays),
                 ServerMsg::Seed64 { full } => {
                     // La graine entiere : celle des bruits, et celle que l'on affiche.
                     if shared::seed::fold(full as i64) == self.world_seed.n {
                         if self.seed_label.as_deref() == Some(&self.world_seed.n.to_string()) {
                             self.seed_label = Some((full as i64).to_string());
                         }
-                        self.world_seed = shared::gen::Seed::new64(full as i64, self.world_seed.v);
+                        self.world_seed = shared::gen::Seed::new64(full as i64, self.world_seed.v).with_pays(self.world_seed.pays);
                     }
                 }
                 ServerMsg::PlaySound { name, pos, volume, pitch, cat, range } => {
@@ -7194,6 +7195,8 @@ pub struct HostForm {
     pub seed: String,
     /// Le type d'un monde neuf (`shared::sekai`).
     pub kind: u8,
+    /// G15 : le pays du monde d'un seul pays (rang dans `shared::pays::ALL`).
+    pub pays: u8,
 }
 
 /// Construit textures et modeles, puis applique le dossier de ressources s'il existe.
@@ -7410,6 +7413,9 @@ impl Shell {
             // Le type de monde choisi accompagne la version de generation (les quatre bits du haut).
             if mode.keep_world && self.host.kind != 0 {
                 let _ = std::fs::write(dir.join("generation"), shared::gen::Seed::current(0).with_kind(self.host.kind).v.to_string());
+                if self.host.kind == shared::sekai::SEUL_PAYS {
+                    let _ = std::fs::write(dir.join("pays_unique"), self.host.pays.to_string());
+                }
             }
         }
         let label = std::fs::read_to_string(&note).ok().map(|t| t.trim().to_string());
@@ -8220,7 +8226,7 @@ pub fn run() {
         browser: None,
         modes: Vec::new(),
         friends: friends::Friends::new(None),
-        host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new(), kind: 0 },
+        host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new(), kind: 0, pays: 0 },
         party: None,
         party_dir: None,
     };

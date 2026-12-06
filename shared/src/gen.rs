@@ -27,23 +27,29 @@ pub struct Seed {
     /// G14 : la graine entiere, sur 64 bits, dont se nourrissent les bruits de la generation 3 (les autres tirages
     /// prennent `n`, ses 32 bits brasses).
     pub full: u64,
+    /// G15 : le pays du monde d'un seul pays (rang dans `pays::ALL`).
+    pub pays: u8,
 }
 
 impl Seed {
     pub const fn new(n: u32, v: u8) -> Seed {
-        Seed { n, v, full: n as u64 }
+        Seed { n, v, full: n as u64, pays: 0 }
     }
     /// G14 : une graine de 64 bits (celle que l'on a saisie), et sa version.
     pub fn new64(full: i64, v: u8) -> Seed {
-        Seed { n: crate::seed::fold(full), v, full: full as u64 }
+        Seed { n: crate::seed::fold(full), v, full: full as u64, pays: 0 }
     }
     /// Une graine de la premiere generation.
     pub const fn v1(n: u32) -> Seed {
-        Seed { n, v: 1, full: n as u64 }
+        Seed { n, v: 1, full: n as u64, pays: 0 }
     }
     /// Une graine de la generation des mondes neufs.
     pub const fn current(n: u32) -> Seed {
-        Seed { n, v: GEN, full: n as u64 }
+        Seed { n, v: GEN, full: n as u64, pays: 0 }
+    }
+    /// G15 : la meme graine, avec le pays du monde d'un seul pays.
+    pub const fn with_pays(self, pays: u8) -> Seed {
+        Seed { pays, ..self }
     }
     /// G14 : la generation 3 et ses bruits de Minecraft ?
     pub fn mc(self) -> bool {
@@ -66,7 +72,7 @@ impl Seed {
     }
     /// La meme graine, d'un autre type de monde.
     pub const fn with_kind(self, kind: u8) -> Seed {
-        Seed { n: self.n, v: (self.v & 15) | (kind << 4), full: self.full }
+        Seed { v: (self.v & 15) | (kind << 4), ..self }
     }
     /// Le relief 3D ?
     pub fn deep(self) -> bool {
@@ -78,7 +84,10 @@ impl Seed {
     }
     /// Le niveau de la mer : 120, puis 127 (63 dans Minecraft) depuis la generation 2.
     pub fn sea(self) -> i32 {
-        if self.deep() {
+        // G15 : le monde des nuages n'a pas de mer.
+        if self.kind() == crate::sekai::NUAGES {
+            0
+        } else if self.deep() {
             crate::chikei::SEA
         } else {
             SEA
@@ -300,6 +309,9 @@ pub fn pays_at(seed: Seed, x: i32, z: i32) -> Pays {
 pub fn natural_pays(seed: Seed, x: i32, z: i32) -> Pays {
     if let Some(f) = crate::sekai::flat(seed.kind()) {
         return f.pays;
+    }
+    if seed.kind() == crate::sekai::SEUL_PAYS {
+        return crate::pays::ALL.get(seed.pays as usize).copied().unwrap_or(Pays::Plains);
     }
     if !seed.deep() {
         return Pays::of_family(column(seed, x, z).1);
@@ -645,6 +657,10 @@ fn sprout(seed: Seed, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
     if let Some(h) = rooted_satsuki(seed, x, z) {
         return Some((h, tr::SATSUKI, &SATSUKI_ROOTS, hash(x, 7, z, seed.n)));
     }
+    // G15 : pas d'arbres sur le toit du monde-grotte.
+    if seed.kind() == crate::sekai::GROTTE {
+        return None;
+    }
     // Le tirage d'abord, qui ecarte quatre colonnes sur cinq sans rien calculer du terrain.
     let r = hash(x, 7, z, seed.n);
     if r % 10000 >= DENSEST {
@@ -684,7 +700,12 @@ fn rooted_satsuki(seed: Seed, x: i32, z: i32) -> Option<i32> {
 /// cinq cases sous le sol au moins, au-dessus de la lave et de la nappe ; on ne connait pas ici la nappe, l'eau
 /// arretera simplement les racines).
 fn cave_roof(seed: Seed, x: i32, z: i32, h: i32) -> Option<i32> {
-    ((h - 100).max(12)..h - 5).rev().find(|y| if seed.deep() { cave_deep(seed, x, *y, z, h) } else { cave(seed, x, *y, z) })
+    let dens = seed.mc().then(|| crate::chikei::column_density(seed, x, z));
+    ((h - 100).max(12)..h - 5).rev().find(|y| match &dens {
+        Some(d) => d[*y as usize] <= 0.0,
+        None if seed.deep() => cave_deep(seed, x, *y, z, h),
+        None => cave(seed, x, *y, z),
+    })
 }
 
 /// Les racines d'un arbre-satsuki des grottes moussues, depuis la grotte sous lui jusqu'a son sol (RootSystemFeature) :
@@ -2513,6 +2534,7 @@ pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
         ABYSS => abyss(seed, cx, cz),
         ZENITH => zenith(seed, cx, cz),
         _ if seed.flat() => crate::sekai::flat_chunk(seed.kind(), cx, cz),
+        _ if seed.kind() == crate::sekai::DEBOGAGE => crate::sekai::debug_chunk(cx, cz),
         _ => surface(seed, cx, cz),
     };
     let content = crate::mods::content();
@@ -3068,6 +3090,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             let mud = biome == Biome::Swamp && mangrove_warmth(seed, x, z);
             // Les sols propres aux pays de la generation 2 : (dessus, remplissage).
             let mut own = if seed.deep() { pays_ground(seed, pays, x, z, h) } else { None };
+            // G15 : le monde-grotte : de la pierre sous son toit.
+            if seed.kind() == crate::sekai::GROTTE {
+                own = Some((STONE, STONE));
+            }
             // G14 : les pentes raides des montagnes : de la glace tassee sous les sommets geles, la roche nue ailleurs.
             if seed.mc() && matches!(pays, Pays::FrozenPeaks | Pays::JaggedPeaks | Pays::SnowySlopes) && h >= seed.sea() && steep(lx, lz) {
                 own = Some(if pays == Pays::FrozenPeaks { (crate::kori::ASSHUKU, crate::kori::ASSHUKU) } else { (STONE, STONE) });
@@ -3136,7 +3162,12 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             let mut was_solid = false;
             for y in (0..=h.max(sea)).rev() {
                 // Roche-mere : un plancher plein, puis de plus en plus trouee (sur trois blocs, puis 80, 60, 40, 20 %).
-                let bedrock = if seed.deep() {
+                let bedrock = if seed.kind() == crate::sekai::NUAGES {
+                    false
+                } else if seed.kind() == crate::sekai::GROTTE && y > crate::sekai::ROOF - 5 {
+                    // Le toit du monde-grotte : cinq couches de roche-mere de plus en plus trouees vers le bas.
+                    y >= crate::sekai::ROOF || (hash(x, y, z, seed.n.wrapping_add(32)) % 5) as i32 <= y - (crate::sekai::ROOF - 5)
+                } else if seed.deep() {
                     crate::chikei::bedrock(seed.n, x, y, z)
                 } else {
                     y == 0 || (y <= 3 && hash(x, y, z, seed.n.wrapping_add(30)) % (y as u32 + 1) == 0)
@@ -3163,7 +3194,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                         AIR
                     }
                 } else if !solid {
-                    match crate::chikei::aquifer(seed.n, x, y, z, h) {
+                    match crate::chikei::aquifer_of(seed, x, y, z, h) {
                         0 => AIR,
                         1 => WATER,
                         _ => LAVA,
@@ -3207,12 +3238,19 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     } else {
                         h - 5
                     };
-                    let hollow = if seed.deep() { cave_deep(seed, x, y, z, h) } else { cave(seed, x, y, z) || ravine(seed, x, y, z, h) };
+                    // G15 : en generation 3, les grottes sont dans la densite (le routeur de Minecraft).
+                    let hollow = if seed.mc() {
+                        false
+                    } else if seed.deep() {
+                        cave_deep(seed, x, y, z, h)
+                    } else {
+                        cave(seed, x, y, z) || ravine(seed, x, y, z, h)
+                    };
                     if y < limit && hollow {
                         // Lave au fond, nappe d'eau la ou le terrain est noye, air ailleurs ; en generation 2, la nappe
                         // locale.
                         b = if seed.deep() {
-                            match crate::chikei::aquifer(seed.n, x, y, z, h) {
+                            match crate::chikei::aquifer_of(seed, x, y, z, h) {
                                 0 => AIR,
                                 1 => WATER,
                                 _ => LAVA,
@@ -3251,7 +3289,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     // et ravins, voir `anagura`).
     if seed.deep() {
         crate::structures::beard(&mut c, seed, cx, cz, &mut hs);
-        crate::anagura::carve(&mut c, seed.n, cx, cz, &hs);
+        // G15 : ni le monde-grotte ni celui des nuages n'ont de galeries creusees (pas de carvers dans leurs reglages).
+        if !matches!(seed.kind(), crate::sekai::GROTTE | crate::sekai::NUAGES) {
+            crate::anagura::carve(&mut c, seed.n, cx, cz, &hs);
+        }
     }
 
     // Decor des grottes : mousse et mousse lumineuse, ou stalactites et stalagmites ; en generation 2, selon le
@@ -4238,6 +4279,40 @@ mod tests {
         assert_eq!(Seed::new64(77, GEN), Seed::current(77));
     }
 
+    /// G15 : les grottes du routeur de Minecraft dans la densite de la generation 3 (salles, spaghetti, nouilles,
+    /// piliers, entrees) : environ un dixieme du sous-sol est vide ; les nappes profondes ont leurs poches de lave.
+    #[test]
+    fn the_router_digs_minecraft_caves() {
+        let seed = Seed::current(12345);
+        let (mut voids, mut cells) = (0, 0);
+        for i in 0..30 {
+            for j in 0..30 {
+                let (x, z) = (i * 37, j * 41);
+                let h = crate::chikei::top_at(seed, x, z);
+                let d = crate::chikei::column_density(seed, x, z);
+                for y in 10..h - 5 {
+                    cells += 1;
+                    voids += (d[y as usize] <= 0.0) as usize;
+                }
+            }
+        }
+        let share = voids as f32 / cells as f32;
+        assert!((0.03..0.2).contains(&share), "vides {share}");
+        // Les poches : sous la cote 54, une nappe sur plusieurs est de lave la ou l'ancienne regle mettait de l'eau.
+        let (mut pockets, mut wet) = (0, 0);
+        for i in 0..60 {
+            for j in 0..60 {
+                let (x, z, y) = (i * 70, j * 70, 30);
+                if crate::chikei::aquifer(seed.n, x, y, z, 250) == 1 {
+                    wet += 1;
+                    pockets += (crate::chikei::aquifer_of(seed, x, y, z, 250) == 2) as usize;
+                }
+            }
+        }
+        assert!(pockets > 0 && pockets < wet, "poches {pockets} sur {wet}");
+        assert_eq!(crate::chikei::aquifer_of(Seed::new(12345, 2), 0, 30, 0, 250), crate::chikei::aquifer(12345, 0, 30, 0, 250));
+    }
+
     /// E2d : les pics de glace tassee dans la plaine des pics, la glace tassee sur les pics geles, la calcite dans les
     /// pics pierreux, des icebergs dans les mers gelees.
     #[test]
@@ -4402,7 +4477,15 @@ mod tests {
         let (x, z) = find(Cavern::Kurayami, 1.3);
         use crate::sasayaki::{GOKE, SAKEBI, SUMMON};
         assert!(count(x, z, &|b, _| b == GOKE) > 50, "de la sasayaki-goke");
-        assert!(count(x, z, &|b, m| b == SAKEBI && m & SUMMON != 0) > 0, "un sakebi-goke qui appelle Kuraoni");
+        // Le sakebi-goke est rare (0,4 % des essais) : on le cherche sur 5 × 5 chunks.
+        let sakebi: usize = (-2..=2)
+            .flat_map(|i| (-2..=2).map(move |j| (i, j)))
+            .map(|(i, j)| {
+                let c = generate(SURFACE, seed, (x >> 4) + i, (z >> 4) + j);
+                (0..16 * 16 * H).filter(|&q| c.b[q] == SAKEBI && c.m[q] & SUMMON != 0).count()
+            })
+            .sum();
+        assert!(sakebi > 0, "un sakebi-goke qui appelle Kuraoni");
         let (x, z) = find(Cavern::Io, 0.4);
         let (io, shinsha) = (crate::ishi::block(crate::ishi::IO), crate::ishi::block(crate::ishi::SHINSHA));
         let (ni, ns) = (count(x, z, &|b, _| b == io), count(x, z, &|b, _| b == shinsha));
@@ -4428,8 +4511,11 @@ mod tests {
                 let c = generate(SURFACE, seed, (x >> 4) + i, (z >> 4) + j);
                 for lz in 0..16 {
                     for lx in 0..16 {
-                        let run = (0..H).filter(|y| c.get(lx, *y, lz) == KONAYUKI).count();
-                        assert!(run <= 2, "{run} blocs de neige poudreuse");
+                        // Chaque masse a son dessus (les bouches des grottes en font plusieurs) : on compte la plus
+                        // longue suite.
+                        let longest = (0..H).fold((0, 0), |(best, cur), y| if c.get(lx, y, lz) == KONAYUKI { (best.max(cur + 1), cur + 1) } else { (best, 0) }).0;
+                        assert!(longest <= 2, "{longest} blocs de neige poudreuse");
+                        let run = (0..H).skip_while(|y| c.get(lx, *y, lz) != KONAYUKI).take_while(|y| c.get(lx, *y, lz) == KONAYUKI).count();
                         if let Some(y) = (0..H - 1).find(|y| c.get(lx, *y, lz) == KONAYUKI) {
                             assert_ne!(c.get(lx, y + run, lz), SNOW_LAYER);
                         }
@@ -4464,7 +4550,8 @@ mod tests {
         let mean = |p: Pays| list.iter().find(|l| l.0 == p).map(|l| l.2 as i32);
         assert!(list.len() >= 38, "{} pays", list.len());
         assert!(mean(Pays::Ocean).unwrap() < seed.sea() - 5 && mean(Pays::DeepOcean).unwrap() < mean(Pays::Ocean).unwrap());
-        assert!((seed.sea() - 4..seed.sea() + 8).contains(&mean(Pays::Beach).unwrap()));
+        // (Les bouches des grottes de la generation 3 abaissent quelques plages.)
+        assert!((seed.sea() - 6..seed.sea() + 8).contains(&mean(Pays::Beach).unwrap()));
         assert!(mean(Pays::JaggedPeaks).unwrap() > seed.sea() + 60);
         assert_eq!(pays_at(Seed::v1(7), 0, 0), Pays::of_family(column(Seed::v1(7), 0, 0).1));
     }
