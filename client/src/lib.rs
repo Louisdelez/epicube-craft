@@ -368,6 +368,8 @@ struct MobView {
     glow: f32,
     /// L'ouverture de la sazae-oni, de 0 a 1, qui suit son etat de 0,05 par tick (Shulker.clientPeekAmount).
     peek: f32,
+    /// G23 : l'allure d'un yoroi-kake (drapeaux, pose en degres, main gauche), si elle n'est pas celle de depart.
+    stand: Option<Box<(u8, [[i16; 3]; 6], u16)>>,
 }
 
 struct ProjView {
@@ -602,6 +604,96 @@ fn push_item(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, basis: [Vec3; 3], size
 #[allow(clippy::too_many_arguments)]
 fn push_model(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
     push_parts(out, &m.parts, origin, yaw, k, walk, color, light);
+}
+
+/// G23 : le yoroi-kake est-il petit (Small) ?
+fn yoroi_small(m: &MobView) -> bool {
+    m.kind == mk::YOROI_KAKE && m.stand.as_ref().is_some_and(|s| s.0 & shared::yoroikake::SMALL != 0)
+}
+
+/// G23 : la rotation d'un membre pose (ArmorStand.Pose, en degres) dans le repere des modeles : x tel quel, y et z
+/// inverses (Minecraft pose ses modeles tete en bas, face vers -z).
+fn pose_quat(p: [i16; 3]) -> Quat {
+    let r = |a: i16| (a as f32).to_radians();
+    Quat::from_rotation_z(-r(p[2])) * Quat::from_rotation_y(-r(p[1])) * Quat::from_rotation_x(r(p[0]))
+}
+
+/// G23 : le membre d'un yoroi-kake auquel tient un point (tete 0, corps 1, bras gauche 2, bras droit 3, jambe
+/// gauche 4, jambe droite 5), et son attache.
+fn yoroi_limb(c: Vec3, arms: bool) -> (usize, Vec3) {
+    if c.y > 1.55 {
+        (0, Vec3::new(0.0, 1.5, 0.0))
+    } else if arms && c.x.abs() > 0.3 && c.y > 0.78 && c.y < 1.38 {
+        if c.x > 0.0 { (2, Vec3::new(0.3125, 1.375, 0.0)) } else { (3, Vec3::new(-0.3125, 1.375, 0.0)) }
+    } else if c.y < 0.76 {
+        if c.x > 0.0 { (4, Vec3::new(0.12, 0.75, 0.0)) } else { (5, Vec3::new(-0.12, 0.75, 0.0)) }
+    } else {
+        (1, Vec3::new(0.0, 1.5, 0.0))
+    }
+}
+
+/// G23 : le yoroi-kake a sa pose (ArmorStandModel) : son socle (sauf NoBasePlate), ses jambes, son corps, sa tete,
+/// ses bras (ShowArms) et ce qu'ils tiennent, son armure qui suit chaque membre ; invisible, seuls l'armure et ses
+/// objets se voient ; petit, moitie moins grand.
+#[allow(clippy::too_many_arguments)]
+fn push_yoroi(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, m: &MobView, origin: Vec3, k: f32, col: [u8; 4], light: [u8; 4]) {
+    use shared::yoroikake as yk;
+    let (flags, pose, off) = m.stand.as_deref().copied().unwrap_or((0, [[0, 0, 0], [0, 0, 0], [350, 0, 350], [345, 0, 10], [359, 0, 359], [1, 0, 1]], 0));
+    let k = k * if flags & yk::SMALL != 0 { 0.5 } else { 1.0 };
+    let arms = flags & yk::ARMS != 0;
+    let quats = pose.map(pose_quat);
+    let basis = yaw_basis(m.yaw);
+    let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+    let mut put = |out: &mut Vec<Vtx>, c: Vec3, q: Quat, h: Vec3, color: [u8; 4], tex: Tex| {
+        let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
+        push_box(out, origin + world(c * k), axes, Vec3::ZERO, h * k, color, tex, light);
+    };
+    if flags & yk::INVISIBLE == 0 {
+        for p in &model.parts {
+            // Le socle ne tourne pas avec les membres.
+            if p.c.y < 0.07 {
+                if flags & yk::NO_PLATE == 0 {
+                    put(out, p.c, Quat::IDENTITY, p.h, col, Tex::Faces(&p.uv));
+                }
+                continue;
+            }
+            let (limb, pivot) = yoroi_limb(p.c, false);
+            let q = quats[limb];
+            put(out, pivot + q * (p.c - pivot), q, p.h, col, Tex::Faces(&p.uv));
+        }
+        // Les bras : deux baguettes laquees pendues aux epaules.
+        if arms {
+            for (side, limb) in [(1.0f32, 2usize), (-1.0, 3)] {
+                let pivot = Vec3::new(0.3125 * side, 1.375, 0.0);
+                let c = Vec3::new(0.375 * side, 1.12, 0.0);
+                let q = quats[limb];
+                put(out, pivot + q * (c - pivot), q, Vec3::new(0.05, 0.36, 0.05), [150, 100, 58, 255], Tex::Flat);
+            }
+        }
+    }
+    // Ce que tiennent ses mains, au bout de ses bras.
+    if arms {
+        let pi = std::f32::consts::PI;
+        for (side, limb, id) in [(-1.0f32, 3usize, m.gear.0), (1.0, 2, off)] {
+            let Some(parts) = shapes.get(&id).filter(|_| id != 0) else { continue };
+            let pivot = Vec3::new(0.3125 * side, 1.375, 0.0);
+            let q = quats[limb];
+            let grip = q * Quat::from_rotation_x(0.9) * Quat::from_rotation_y(pi / 2.0);
+            let hand = pivot + q * (Vec3::new(0.375 * side, 0.82, 0.12) - pivot);
+            let center = (hand + grip * Vec3::Y * 0.6 * 0.25) * k;
+            push_item(out, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.6 * k, light);
+        }
+    }
+    // Son armure, plaque a plaque, sur le membre qui la porte.
+    let pieces = [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]];
+    if pieces != [0; 4] {
+        gear_boxes(0.0, false, pieces, m.trims, m.tints, &mut |c, q0, h, rgb| {
+            let (limb, pivot) = yoroi_limb(c, true);
+            let q = quats[limb];
+            let axes = [world(q * q0 * Vec3::X), world(q * q0 * Vec3::Y), world(q * q0 * Vec3::Z)];
+            push_box(out, origin + world((pivot + q * (c - pivot)) * k), axes, Vec3::ZERO, h * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, light);
+        });
+    }
 }
 
 /// Comme `push_model`, pour une partie des pieces d'un modele.
@@ -2319,6 +2411,11 @@ impl App {
                 }
                 ServerMsg::ItemName { key, name } => kinchaku::set_name(key, name),
                 ServerMsg::Bag { key, items } => kinchaku::set_bag(key, items),
+                ServerMsg::Yoroi { id, flags, pose, off } => {
+                    if let Some(m) = self.mobs.get_mut(&id) {
+                        m.stand = Some(Box::new((flags, pose, off)));
+                    }
+                }
                 ServerMsg::Kazari { id, data } => {
                     self.kazari.insert(id, shared::kazari::Data::decode(&data));
                 }
@@ -2622,11 +2719,12 @@ impl App {
                     let gear = old.as_ref().map_or((0, 0, [0; 3]), |m| m.gear);
                     let trims = old.as_ref().map_or([0; 4], |m| m.trims);
                     let tints = old.as_ref().map_or([0; 4], |m| m.tints);
+                    let stand = old.as_ref().and_then(|m| m.stand.clone());
                     // Le lissage part de sa place : une creature immobile (un cristal reiseki) ne recevra jamais
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, peek: 0.0 });
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, peek: 0.0, stand });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -4475,7 +4573,7 @@ impl App {
                     mk::size(m.kind)
                 };
                 let (hw, h) = (hw as f32, h as f32);
-                let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 } * if mk::nuppe_kind(m.kind) { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 };
+                let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 } * if mk::nuppe_kind(m.kind) { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 } * if yoroi_small(m) { 0.5 } else { 1.0 };
                 let (min, max) = (m.shown - Vec3::new(hw, 0.0, hw) * k, m.shown + Vec3::new(hw, h, hw) * k);
                 // La tete du Ryujin, a 3,5 blocs devant son corps, se vise a part (elle prend les coups pleins).
                 let head = (m.kind == mk::WYRM).then(|| {
@@ -7141,6 +7239,8 @@ impl App {
                 push_parts(&mut ents, &model.parts[white], origin, m.yaw, k, walk, tint(pale), l);
                 push_parts(&mut ents, &model.parts[black], origin, m.yaw, k, walk, tint(dark), l);
                 push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
+            } else if let Some(model) = models.get(mk::YOROI_KAKE as usize).filter(|_| m.kind == mk::YOROI_KAKE && own.is_none()) {
+                push_yoroi(&mut ents, model, shapes, m, origin, k, col, l);
             } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = mk::oni_kind(m.kind) && m.gear.0 != 0 && own.is_none();
@@ -7273,7 +7373,8 @@ impl App {
             }
             // Ce qu'elle porte sur la tete : le kabuto de fer des cavaliers du piege.
             // L'oni et le samourai squelette portent une armure entiere, comme un joueur.
-            let suited = (mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || mk::piglin_kind(m.kind) || m.kind == mk::YOROI_KAKE) && own.is_none();
+            // (Le yoroi-kake porte son armure a sa pose, voir `push_yoroi`.)
+            let suited = (mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || mk::piglin_kind(m.kind)) && own.is_none();
             if suited && (m.gear.1 != 0 || m.gear.2 != [0; 3]) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
@@ -7289,7 +7390,7 @@ impl App {
                     let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
                     push_box(&mut ents, origin + world(center * k), axes, Vec3::ZERO, h * k, [col[0], col[1], col[2], 255], Tex::Flat, l);
                 });
-            } else if m.gear.1 != 0 {
+            } else if m.gear.1 != 0 && m.kind != mk::YOROI_KAKE {
                 let basis = yaw_basis(m.yaw);
                 let at = |c: [f32; 3]| origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
                 for (c, h, rgb) in models::helmet_boxes(m.kind, m.gear.1) {

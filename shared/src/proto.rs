@@ -827,6 +827,9 @@ pub enum ServerMsg {
     /// G23 : l'objet qu'un dōjō maudit va laisser tomber, qui flotte la ou il tombera, `ticks` avant sa chute
     /// (ominous_item_spawner).
     Omen { pos: [f64; 3], item: u16, ticks: u16 },
+    /// G23 : l'allure d'un yoroi-kake (voir `yoroikake::Look`) : ses drapeaux (bras, petit, sans socle, invisible),
+    /// sa pose (six membres, en degres) et ce que tient sa main gauche.
+    Yoroi { id: u32, flags: u8, pose: [[i16; 3]; 6], off: u16 },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

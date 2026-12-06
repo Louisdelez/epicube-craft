@@ -9,12 +9,46 @@ pub const S_HIT: u8 = 1;
 pub const S_BREAK: u8 = 2;
 pub const S_EQUIP: u8 = 3;
 
-/// La piece qu'il porte a cette case d'armure.
+/// G23 : son allure (bras, petit, socle, invisible, cases bloquees, pose), sa main gauche, et ce qu'en savent les
+/// joueurs.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Stand {
+    pub(crate) look: yk::Look,
+    pub(crate) off: Option<Stack>,
+    pub(crate) shown: Option<(u8, [[i16; 3]; 6], u16)>,
+}
+
+/// Son allure, telle que la voient les joueurs.
+fn shown(m: &Mob) -> (u8, [[i16; 3]; 6], u16) {
+    let s = m.stand.as_deref().cloned().unwrap_or_default();
+    (s.look.flags, s.look.shown_pose(), s.off.map_or(0, |st| st.id))
+}
+
+/// Ce qu'un nouveau venu doit savoir de son allure, si elle n'est pas celle de depart.
+pub(crate) fn stand_msg(m: &Mob) -> Option<ServerMsg> {
+    let (flags, pose, off) = shown(m);
+    (m.kind == mk::YOROI_KAKE && (flags != 0 || off != 0 || pose != yk::Look::default().shown_pose())).then_some(ServerMsg::Yoroi { id: m.id, flags, pose, off })
+}
+
+/// Ses drapeaux.
+pub(crate) fn flags(m: &Mob) -> u8 {
+    m.stand.as_ref().map_or(0, |s| s.look.flags)
+}
+
+/// La piece qu'il porte a cette case d'armure, ou ce que tient cette main.
 fn piece(m: &mut Mob, slot: u8) -> &mut Option<Stack> {
     match slot {
         items::HEAD => &mut m.head,
+        yk::MAIN => &mut m.hand,
+        yk::OFF => &mut m.stand.get_or_insert_with(Default::default).off,
         s => &mut m.wear[(s as usize - 1).min(2)],
     }
+}
+
+/// Tout ce qu'il porte et tient.
+fn all_gear(m: &mut Mob) -> Vec<Stack> {
+    let off = m.stand.as_mut().and_then(|s| s.off.take());
+    [m.head.take(), m.wear[0].take(), m.wear[1].take(), m.wear[2].take(), m.hand.take(), off].into_iter().flatten().collect()
 }
 
 impl Server {
@@ -64,23 +98,36 @@ impl Server {
         }
         let held = c.inv[c.sel];
         let creative = c.mode == shared::rules::CREATIVE;
-        let worn = [m.head, m.wear[0], m.wear[1], m.wear[2]];
+        let look = m.stand.as_ref().map(|s| s.look).unwrap_or_default();
+        let worn = [m.head, m.wear[0], m.wear[1], m.wear[2], m.hand, m.stand.as_ref().and_then(|s| s.off)];
+        // G23 : une case bloquee (DisabledSlots), ou une main sans bras, ne se touche pas (ArmorStand.isDisabled).
+        let disabled = |s: u8| look.disabled & (1 << yk::filter_bit(s)) != 0 || (s >= yk::MAIN && look.flags & yk::ARMS == 0);
+        // Ce que tient le joueur va a sa case : une piece d'armure, sinon la main droite (s'il a des bras).
+        let own = held.map_or(yk::MAIN, |st| yk::slot_for(st.id).unwrap_or(yk::MAIN));
         let slot = match held {
-            Some(st) => match yk::slot_for(st.id) {
-                Some(s) => s,
-                None => return false,
-            },
+            Some(_) => {
+                if disabled(own) {
+                    return false;
+                }
+                own
+            }
             None => {
                 let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
-                let Some(y) = yk::hit_height(m.pos.to_array(), c.eye().to_array(), dir.to_array()) else { return false };
-                match yk::clicked_slot(y, worn.map(|s| s.is_some())) {
-                    Some(s) => s,
-                    None => return false,
+                let Some(y) = yk::hit_height_sized(m.pos.to_array(), c.eye().to_array(), dir.to_array(), m.dims()) else { return false };
+                let clicked = yk::clicked(y, look.flags & yk::SMALL != 0, worn.map(|s| s.is_some()));
+                let s = if disabled(clicked) { own } else { clicked };
+                if worn[s as usize].is_none() {
+                    return false;
                 }
+                s
             }
         };
-        let at = cell(m.pos);
+        // On n'y reprend rien (+ 8), on n'y pose rien (+ 16).
         let inside = worn[slot as usize];
+        if (inside.is_some() && look.disabled & (1 << (yk::filter_bit(slot) + 8)) != 0) || (inside.is_none() && look.disabled & (1 << (yk::filter_bit(slot) + 16)) != 0) {
+            return true;
+        }
+        let at = cell(m.pos);
         // ArmorStand.swapItem : le creatif pose une copie dans une case vide ; une pile ne s'y pose qu'a un exemplaire,
         // dans une case vide ; sinon la main et la case s'echangent.
         let (stand, hand) = match held {
@@ -113,7 +160,8 @@ impl Server {
         }
         let (eye, creative) = (c.eye(), c.mode == shared::rules::CREATIVE);
         let now = self.world.rt;
-        let Some((pos, last)) = self.mobs.iter().find(|m| m.id == mob_id && m.kind == mk::YOROI_KAKE && m.hp > 0.0).map(|m| (m.pos, m.timer)) else { return };
+        // G23 : l'invisible ne se brise pas (ArmorStand.hurtServer).
+        let Some((pos, last)) = self.mobs.iter().find(|m| m.id == mob_id && m.kind == mk::YOROI_KAKE && m.hp > 0.0 && flags(m) & yk::INVISIBLE == 0).map(|m| (m.pos, m.timer)) else { return };
         if eye.distance(pos + Vec3::Y) > 6.0 {
             return;
         }
@@ -141,7 +189,7 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.kind == mk::YOROI_KAKE && !m.dead) else { return };
         m.dead = true;
         m.hp = 0.0;
-        let worn: Vec<Stack> = [m.head.take(), m.wear[0].take(), m.wear[1].take(), m.wear[2].take()].into_iter().flatten().collect();
+        let worn = all_gear(m);
         let at = cell(m.pos);
         let drops = self.game.on(shared::gamerules::BLOCK_DROPS);
         if item && drops {
@@ -167,7 +215,8 @@ impl Server {
         m.vel.x *= 0.5;
         m.vel.z *= 0.5;
         m.vel.y = if wet { (m.vel.y - 4.0 * DT).max(-2.0) } else { (m.vel.y - 28.0 * DT).max(-50.0) };
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, yk::HALF, yk::HEIGHT, 0.0, DT);
+        let (hw, h) = m.dims();
+        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
         m.on_ground = r.on_ground;
         // Le feu et la lave l'allument, puis le blessent (ArmorStand.hurtServer : IGNITES, BURNS) ; l'eau et la pluie
         // l'eteignent.
@@ -189,17 +238,23 @@ impl Server {
         if m.hp <= yk::DIES_BELOW {
             // Il se consume : son armure tombe, pas l'objet.
             m.dead = true;
-            for st in [m.head.take(), m.wear[0].take(), m.wear[1].take(), m.wear[2].take()].into_iter().flatten() {
+            for st in all_gear(m) {
                 acts.push(Act::Drop(m.pos + Vec3::Y * 1.2, st));
             }
             acts.push(Act::Send(ServerMsg::Sound { pos: c, kind: shared::proto::sound::YOROI_KAKE, pitch: S_BREAK }));
             return;
         }
         // Ce qu'il porte, aux joueurs, quand cela change.
-        let gear = (0, m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
+        let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
         if gear != m.shown_gear {
             m.shown_gear = gear;
             acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
+        }
+        // G23 : son allure, quand elle change.
+        let look = shown(m);
+        if m.stand.as_ref().map_or(look != (0, yk::Look::default().shown_pose(), 0), |s| s.shown != Some(look)) {
+            m.stand.get_or_insert_with(Default::default).shown = Some(look);
+            acts.push(Act::Send(ServerMsg::Yoroi { id: m.id, flags: look.0, pose: look.1, off: look.2 }));
         }
         super::trims_change(m, acts);
         super::tints_change(m, None, acts);
@@ -240,6 +295,31 @@ impl Server {
                 m.sent_yaw = face;
                 for (slot, id) in suit.iter().enumerate() {
                     *piece(m, slot as u8) = id.map(|id| Stack::new(id, 1));
+                }
+                // G23 : bras, poses, petite taille et socle ote, pour voir l'allure.
+                let mut look = yk::Look::default();
+                match k {
+                    1 => {
+                        look.flags = yk::ARMS;
+                        look.pose[2] = [-110.0, 0.0, -10.0];
+                        look.pose[0] = [-15.0, 20.0, 0.0];
+                        *piece(m, yk::MAIN) = Some(Stack::new(items::tool_id(items::SWORD, 2), 1));
+                    }
+                    2 => look.flags = yk::SMALL | yk::ARMS,
+                    3 => {
+                        look.flags = yk::ARMS | yk::NO_PLATE;
+                        look.pose[3] = [-90.0, 30.0, 0.0];
+                        look.pose[4] = [-30.0, 0.0, 0.0];
+                        look.pose[5] = [20.0, 0.0, 0.0];
+                        look.pose[2] = [-60.0, 0.0, 0.0];
+                        *piece(m, yk::OFF) = Some(Stack::new(shared::blocks::TORCH as items::Id, 1));
+                    }
+                    _ => {}
+                }
+                if let Some(st) = m.stand.as_mut() {
+                    st.look = look;
+                } else {
+                    m.stand = Some(Box::new(Stand { look, off: None, shown: None }));
                 }
             }
         }
@@ -359,5 +439,73 @@ mod tests {
             srv.yoroi_step(&mut m, &mut acts);
         }
         assert!((m.pos.y - y as f64).abs() < 1e-6);
+    }
+
+    /// G23 : ses bras (ShowArms) prennent ce qu'on tient ; le petit est moitie moins grand ; les cases bloquees ne se
+    /// touchent pas ; l'invisible ne se brise pas ; sa pose et ses mains se lisent, s'ecrivent, se gardent.
+    #[test]
+    fn the_yoroi_kake_has_arms_poses_and_a_small_size() {
+        use crate::ordres::Ent;
+        use serde_json::json;
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let y = 200;
+        for x in 0..16 {
+            for z in 0..16 {
+                srv.world.set([x, y - 1, z], blocks::STONE, 0);
+                for dy in 0..4 {
+                    srv.world.set([x, y + dy, z], AIR, 0);
+                }
+            }
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut c = crate::Client::new(tx, [8.5, y as f64, 5.5]);
+        c.ready = true;
+        c.mode = shared::rules::SURVIVAL;
+        c.inv[0] = Some(Stack::new(items::STICK, 5));
+        srv.clients.insert(1, c);
+        let mob = srv.next_drop;
+        srv.spawn_mob(mk::YOROI_KAKE, Vec3::new(8.5, y as f64, 7.5), 0.0, yk::HP);
+        assert!(!srv.yoroi_use(1, mob), "sans bras, il ne tient rien");
+        srv.ent_write_pub(Ent::Mob(mob), &json!({"ShowArms": true, "Small": true, "Pose": {"RightArm": [-90.0, 0.0, 0.0], "Head": [0.0, 30.0, 0.0]}})).unwrap();
+        let m = srv.mobs.iter().find(|m| m.id == mob).unwrap();
+        assert_eq!(m.dims(), (yk::HALF * 0.5, yk::HEIGHT * 0.5));
+        let look = m.stand.as_ref().unwrap().look;
+        assert_eq!((look.flags, look.pose[3], look.pose[0], look.pose[2]), (yk::ARMS | yk::SMALL, [-90.0, 0.0, 0.0], [0.0, 30.0, 0.0], yk::DEFAULT_POSE[2]));
+        // Il prend le baton en main (un seul), et la main vide le reprend.
+        assert!(srv.yoroi_use(1, mob));
+        assert_eq!(srv.mobs.iter().find(|m| m.id == mob).unwrap().hand.map(|s| (s.id, s.n)), Some((items::STICK, 1)));
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(4));
+        srv.clients.get_mut(&1).unwrap().sel = 3;
+        srv.clients.get_mut(&1).unwrap().pitch = -0.6;
+        assert!(srv.yoroi_use(1, mob));
+        assert_eq!(srv.clients[&1].inv[3].map(|s| s.id), Some(items::STICK));
+        assert!(srv.mobs.iter().find(|m| m.id == mob).unwrap().hand.is_none());
+        // La main droite bloquee (bit 0) : rien n'y va.
+        srv.clients.get_mut(&1).unwrap().sel = 0;
+        srv.ent_write_pub(Ent::Mob(mob), &json!({"DisabledSlots": 1})).unwrap();
+        assert!(!srv.yoroi_use(1, mob));
+        // Ses mains, ecrites par donnees ; lues de meme.
+        let stick = shared::commands::item_word(items::STICK);
+        srv.ent_write_pub(Ent::Mob(mob), &json!({"DisabledSlots": 0, "HandItems": [{"id": stick, "count": 1}, {"id": stick, "count": 2}]})).unwrap();
+        let v = srv.ent_data(Ent::Mob(mob));
+        assert_eq!((v["ShowArms"].clone(), v["Small"].clone()), (json!(true), json!(true)));
+        assert_eq!(v["Pose"]["RightArm"], json!([-90.0, 0.0, 0.0]));
+        // Les joueurs voient son allure ; elle se garde.
+        srv.tick_mobs();
+        assert!(rx.try_iter().any(|msg| matches!(msg, ServerMsg::Yoroi { id, flags, off, .. } if id == mob && flags == yk::ARMS | yk::SMALL && off == items::STICK)));
+        let saved = srv.mob_saves().into_iter().find(|s| s.kind == mk::YOROI_KAKE).unwrap();
+        srv.mobs.clear();
+        srv.restore_mob(saved);
+        let m = srv.mobs.iter().find(|m| m.kind == mk::YOROI_KAKE).unwrap();
+        assert_eq!((m.hand.map(|s| s.id), m.stand.as_ref().and_then(|s| s.off).map(|s| s.n)), (Some(items::STICK), Some(2)));
+        assert_eq!(m.stand.as_ref().unwrap().look.pose[0], [0.0, 30.0, 0.0]);
+        // Invisible, il ne se brise pas.
+        let id = m.id;
+        srv.ent_write_pub(Ent::Mob(id), &json!({"Invisible": true})).unwrap();
+        srv.yoroi_hit(1, id);
+        srv.world.rt += 2;
+        srv.yoroi_hit(1, id);
+        assert!(!srv.mobs.iter().find(|m| m.id == id).unwrap().dead);
     }
 }

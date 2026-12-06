@@ -130,7 +130,7 @@ pub(crate) enum Target {
 
 impl Server {
     /// Les donnees d'une entite (lecture).
-    fn ent_data(&self, e: Ent) -> Value {
+    pub(crate) fn ent_data(&self, e: Ent) -> Value {
         let pos = self.ent_pos(e).unwrap_or_default();
         let rot = self.ent_rot(e);
         let tags: Vec<String> = self.ent_tags(e).into_iter().collect();
@@ -169,8 +169,20 @@ impl Server {
                     if let Some(n) = &m.name {
                         v["CustomName"] = json!(n);
                     }
-                    v["HandItems"] = list_json(&[m.hand, None]);
+                    v["HandItems"] = list_json(&[m.hand, m.stand.as_ref().and_then(|s| s.off)]);
                     v["ArmorItems"] = list_json(&[m.wear[2], m.wear[1], m.wear[0], m.head]);
+                    // G23 : l'allure du yoroi-kake.
+                    if m.kind == mk::YOROI_KAKE {
+                        use shared::yoroikake as yk;
+                        let l = m.stand.as_ref().map(|s| s.look).unwrap_or_default();
+                        v["ShowArms"] = json!(l.flags & yk::ARMS != 0);
+                        v["Small"] = json!(l.flags & yk::SMALL != 0);
+                        v["NoBasePlate"] = json!(l.flags & yk::NO_PLATE != 0);
+                        v["Invisible"] = json!(l.flags & yk::INVISIBLE != 0);
+                        v["DisabledSlots"] = json!(l.disabled);
+                        let pose: serde_json::Map<String, Value> = yk::POSE_KEYS.iter().zip(l.pose).map(|(k, p)| (k.to_string(), json!(p))).collect();
+                        v["Pose"] = Value::Object(pose);
+                    }
                     Self::kazari_read(m, &mut v);
                 }
             }
@@ -224,6 +236,36 @@ impl Server {
                 }
                 if let Some(t) = tags {
                     m.tags = t;
+                }
+                // G23 : l'allure du yoroi-kake (ShowArms, Small, NoBasePlate, Invisible, DisabledSlots, Pose) et ses
+                // mains (HandItems, ou equipment.mainhand / offhand).
+                if m.kind == mk::YOROI_KAKE {
+                    use shared::yoroikake as yk;
+                    let s = m.stand.get_or_insert_with(Default::default);
+                    for (key, bit) in [("ShowArms", yk::ARMS), ("Small", yk::SMALL), ("NoBasePlate", yk::NO_PLATE), ("Invisible", yk::INVISIBLE)] {
+                        if let Some(b) = v.get(key).and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
+                            s.look.flags = if b { s.look.flags | bit } else { s.look.flags & !bit };
+                        }
+                    }
+                    if let Some(d) = num("DisabledSlots") {
+                        s.look.disabled = d.max(0.0) as u32;
+                    }
+                    if let Some(p) = v.get("Pose") {
+                        for (k, key) in yk::POSE_KEYS.iter().enumerate() {
+                            if let Some(a) = p.get(*key).and_then(|a| a.as_array()) {
+                                for (j, x) in a.iter().take(3).enumerate() {
+                                    s.look.pose[k][j] = x.as_f64().unwrap_or(0.0) as f32;
+                                }
+                            }
+                        }
+                    }
+                    let hands = v.get("HandItems").and_then(|h| h.as_array()).map(|a| [a.first().cloned(), a.get(1).cloned()]).or_else(|| v.get("equipment").map(|e| [e.get("mainhand").cloned(), e.get("offhand").cloned()]));
+                    if let Some([main, off]) = hands {
+                        let read = |x: Option<Value>| x.filter(|x| x.get("id").is_some()).map(|x| stack_of(&x)).transpose();
+                        let (main, off) = (read(main)?, read(off)?);
+                        m.hand = main;
+                        m.stand.get_or_insert_with(Default::default).off = off;
+                    }
                 }
                 // G23 : la robe d'un usagi (RabbitType, ou `variant` : 0 a 5, et 99 ou "evil" pour le kubikiri-usagi).
                 let mut robe_state = None;

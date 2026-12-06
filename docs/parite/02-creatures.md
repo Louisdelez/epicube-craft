@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 158 (99 %).** **Différents : 2 (1 %).** **Absents : 0.** (Après G23, le 6 décembre.)
+- **Identiques : 159 (99 %).** **Différents : 1 (1 %).** **Absents : 0.** (Après G23, le 6 décembre.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 116 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -45,9 +45,9 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 11. PNJ et golems | 5 | 5 | 0 | 0 |
 | 12. Projectiles | 21 | 21 | 0 | 0 |
 | 13. Véhicules | 29 | 29 | 0 | 0 |
-| 14. Décorations-entités | 7 | 6 | 1 | 0 |
+| 14. Décorations-entités | 7 | 7 | 0 | 0 |
 | 15. Objets-entités et entités techniques | 13 | 12 | 1 | 0 |
-| **Total** | **160** | **158** | **2** | **0** |
+| **Total** | **160** | **159** | **1** | **0** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -292,7 +292,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | `minecraft:item_frame` | montre un objet, rotation → comparateur, carte | Tokonoma `tokonoma::TOKONOMA` (`server/src/tokonoma.rs`, D16d) | `identique` | un bloc et non une entité, même jeu |
 | `minecraft:glow_item_frame` | idem, lumineux | Tokonoma à hotaru `tokonoma::HOTARU` (D16d) | `identique` | idem |
 | `minecraft:painting` | motifs 1×1 à 4×4 | Kakejiku (`server/src/kakejiku.rs`, D16e) | `identique` | des blocs ; 51 peintures originales |
-| `minecraft:armor_stand` | armure complète, poses, bras, petit | Yoroi-kake `mk::YOROI_KAKE` (`server/src/mobs/yoroikake.rs`, D16l) | `différent` | ni bras, ni poses, ni petite taille |
+| `minecraft:armor_stand` | armure complète, poses, bras, petit | Yoroi-kake `mk::YOROI_KAKE` (`server/src/mobs/yoroikake.rs`, D16l, G23) : bras (`ShowArms`) et deux mains, poses des six membres (`Pose`), petite taille, socle ôté, invisible, cases bloquées (`DisabledSlots`, et +8/+16) ; le clic vise la case à sa hauteur | `identique` | — |
 | `minecraft:leash_knot` | nœud de laisse sur une clôture | Nœud de tsuna (`server/src/mobs/laisse.rs`, D3h) | `identique` | — |
 | `minecraft:mannequin` | personnage figé à l'apparence d'un joueur | Wara-ningyō `mk::WARA_NINGYO` (G19) : 20 PV, sans IA, aspect du joueur de son `profile`, cinq poses, `immovable`, description (« Wara-ningyō ») qu'on peut cacher | `identique` | — |
 | `minecraft:cushion` | coussin posé, 16 couleurs, on s'y assoit | Zabuton `mk::ZABUTON` (G7, `server/src/mobs/zabuton.rs`) | `identique` | — |

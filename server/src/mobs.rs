@@ -314,6 +314,8 @@ pub struct Mob {
     pub(crate) meirei: Option<Box<shared::meirei::Data>>,
     /// G17 : ce que montre une entite technique (voir `kazari`).
     pub(crate) kazari: Option<Box<shared::kazari::Data>>,
+    /// G23 : l'allure du yoroi-kake, sa main gauche (voir `yoroikake`).
+    pub(crate) stand: Option<Box<yoroikake::Stand>>,
 }
 
 impl Mob {
@@ -835,7 +837,8 @@ impl Server {
                 let beam = shachihoko::shown_beam(m);
                 let name = m.name.clone().map(|n| ServerMsg::MobName { id: m.id, name: Some(n) });
                 let kazari = Self::kazari_msg(m);
-                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name).chain(kazari)
+                let stand = yoroikake::stand_msg(m);
+                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name).chain(kazari).chain(stand)
             })
             .collect()
     }
@@ -1038,6 +1041,7 @@ impl Server {
             record: 0,
             meirei: None,
             kazari: None,
+            stand: None,
             name: None,
         };
         let mut m = m;
@@ -1135,12 +1139,15 @@ impl Server {
         if s.kind == mk::KOKE_SHIKA {
             m.koke.stew = shared::ayashi::effect(s.fuel.max(0) as u64).map_or(0, |_| s.fuel as u64);
         }
-        // Ce que porte le yoroi-kake : sa tete, son torse, ses jambes, ses pieds.
+        // Ce que porte le yoroi-kake : sa tete, son torse, ses jambes, ses pieds ; G23 : ce qu'il tient, et son allure.
         if s.kind == mk::YOROI_KAKE {
             m.head = s.gear.first().copied().flatten();
             for k in 0..3 {
                 m.wear[k] = s.gear.get(k + 1).copied().flatten();
             }
+            m.hand = s.gear.get(4).copied().flatten();
+            let look = s.owner.as_deref().map(shared::yoroikake::Look::decode).unwrap_or_default();
+            m.stand = Some(Box::new(yoroikake::Stand { look, off: s.gear.get(5).copied().flatten(), shown: None }));
         }
         // Les genes d'un panda, et ce qu'il tient en gueule.
         if s.kind == mk::PANDA {
@@ -1502,6 +1509,8 @@ impl Server {
                     m.meirei.as_ref().map(|d| d.encode())
                 } else if shared::kazari::carries(m.kind) {
                     m.kazari.as_ref().map(|d| d.encode())
+                } else if m.kind == mk::YOROI_KAKE {
+                    m.stand.as_ref().map(|s| s.look.encode())
                 } else {
                     m.pet.owner.clone()
                 },
@@ -1523,7 +1532,7 @@ impl Server {
                 } else if m.kind == mk::KESARAN {
                     vec![m.hand, m.kesaran.bag]
                 } else if m.kind == mk::YOROI_KAKE {
-                    vec![m.head, m.wear[0], m.wear[1], m.wear[2]]
+                    vec![m.head, m.wear[0], m.wear[1], m.wear[2], m.hand, m.stand.as_ref().and_then(|s| s.off)]
                 } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
                     vec![m.pet.yoroi]
                 } else if m.kind == mk::ITTAN_MOMEN && m.ittan.harness.is_some() {
