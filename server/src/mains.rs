@@ -336,6 +336,24 @@ impl Server {
     }
 
     /// Touche Q sur une case : jette un objet (ou toute la pile) devant soi.
+    /// G16 : un clic hors de la fenetre jette ce que tient le curseur, toute la pile ou une seule unite
+    /// (AbstractContainerScreen, clic en dehors : ClickType.THROW).
+    pub(crate) fn throw_cursor(&mut self, id: u32, all: bool) {
+        if !self.window_open(id) {
+            return;
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        let Some(st) = c.cursor else { return };
+        let n = if all { st.n } else { 1 };
+        c.cursor = (st.n > n).then_some(Stack { n: st.n - n, ..st });
+        c.inv_dirty = true;
+        let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
+        let pos = c.eye() - Vec3::Y * 0.3;
+        self.stat(id, shared::kiroku::DROP, 1);
+        self.stat_item(id, st.id, shared::kiroku::DROPPED, n as u32);
+        self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, Stack { n, ..st }, 1.5);
+    }
+
     pub(crate) fn throw_slot(&mut self, id: u32, slot: SlotRef, all: bool) {
         if !self.window_open(id) || self.clients.get(&id).is_some_and(|c| c.cursor.is_some()) {
             return;

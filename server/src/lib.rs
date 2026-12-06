@@ -620,6 +620,8 @@ struct Client {
     next_eat: Instant,
     inv_dirty: bool,
     stats_dirty: bool,
+    /// G16 : ce qu'on a dit au client de sa saturation (vide ou non).
+    sat_empty: bool,
     /// Dimension ou se trouve le joueur.
     dim: u8,
     /// Secondes de souffle restantes sous l'eau.
@@ -1539,6 +1541,7 @@ impl Client {
                         next_eat: now,
                         inv_dirty: false,
                         stats_dirty: false,
+                        sat_empty: false,
                         dim: 0,
                         air: 10.0,
                         frozen: 0,
@@ -2160,6 +2163,7 @@ impl Server {
                 | ClientMsg::SlotKey { .. }
                 | ClientMsg::Collect { .. }
                 | ClientMsg::ThrowSlot { .. }
+                | ClientMsg::ThrowCursor { .. }
                 | ClientMsg::Spread { .. }
                 | ClientMsg::CloneSlot { .. }
                 | ClientMsg::BagPick { .. }
@@ -2409,6 +2413,13 @@ impl Server {
             ClientMsg::AskStats => self.send_kiroku(id),
             ClientMsg::AskEmaki => self.send_emaki(id),
             ClientMsg::PickItem { id: item } => self.pick_item(id, item),
+            ClientMsg::CreativeSlot { slot, stack } => {
+                if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode == shared::rules::CREATIVE && (slot as usize) < 9) {
+                    c.inv[slot as usize] = stack.filter(|s| s.n > 0 && s.id != 0);
+                    c.inv_dirty = true;
+                }
+            }
+            ClientMsg::ThrowCursor { all } => self.throw_cursor(id, all),
             ClientMsg::Scope(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     c.scoping = on;
@@ -6594,6 +6605,12 @@ impl Server {
                 let (level, progress) = shared::ench::level_of(c.xp);
                 c.send(ServerMsg::Xp { level, progress });
             }
+            // G16 : sans saturation, les onigiris du client tremblent (Gui.renderFood).
+            let empty = c.saturation <= 0.0;
+            if empty != c.sat_empty {
+                c.sat_empty = empty;
+                c.send(ServerMsg::Starving { empty });
+            }
             if c.stats_dirty {
                 c.stats_dirty = false;
                 c.send(ServerMsg::Stats { hp: c.hp.max(0.0), hunger: c.hunger, air: c.air, absorb: c.absorb, fire: c.fire > 0, frozen: c.frozen });
@@ -6708,6 +6725,10 @@ impl Server {
     }
 
     fn save_all(&mut self) {
+        // G16 : l'indicateur de sauvegarde des joueurs.
+        for c in self.clients.values() {
+            c.send(ServerMsg::Saving);
+        }
         // Rien ne doit rester dans une grille ou un curseur au moment d'ecrire.
         let ids: Vec<u32> = self.clients.keys().copied().collect();
         for id in &ids {
@@ -7278,6 +7299,44 @@ mod sim_tests {
             }
         }
         assert!(count(&srv) > 3, "{}", count(&srv));
+    }
+
+    #[test]
+    fn creative_bars_thrown_cursor_and_saturation() {
+        use shared::rules::*;
+        let (mut srv, c) = lab();
+        let (id, rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        let st = Stack::new(items::TAMAHAGANE, 5);
+        // G16 : une barre sauvegardee ne se recharge qu'en creatif, et seulement dans la barre rapide.
+        srv.on_msg(id, ClientMsg::CreativeSlot { slot: 2, stack: Some(st) });
+        assert_ne!(srv.clients[&id].inv[2], Some(st), "pas en survie");
+        srv.clients.get_mut(&id).unwrap().mode = CREATIVE;
+        srv.on_msg(id, ClientMsg::CreativeSlot { slot: 2, stack: Some(st) });
+        assert_eq!(srv.clients[&id].inv[2], Some(st));
+        srv.on_msg(id, ClientMsg::CreativeSlot { slot: 9, stack: Some(st) });
+        assert_ne!(srv.clients[&id].inv[9], Some(st), "hors de la barre rapide");
+        srv.on_msg(id, ClientMsg::CreativeSlot { slot: 2, stack: None });
+        assert_eq!(srv.clients[&id].inv[2], None, "une case vide se recharge aussi");
+
+        // Un clic hors de la fenetre : le clic droit jette une unite du curseur, le gauche tout le reste.
+        srv.clients.get_mut(&id).unwrap().mode = SURVIVAL;
+        srv.on_msg(id, ClientMsg::OpenInventory);
+        srv.clients.get_mut(&id).unwrap().cursor = Some(st);
+        srv.drops.clear();
+        srv.on_msg(id, ClientMsg::ThrowCursor { all: false });
+        assert_eq!(srv.clients[&id].cursor.map(|s| s.n), Some(4));
+        srv.on_msg(id, ClientMsg::ThrowCursor { all: true });
+        assert_eq!(srv.clients[&id].cursor, None);
+        assert_eq!(srv.drops.iter().map(|d| d.stack.n).collect::<Vec<_>>(), vec![1, 4]);
+
+        // Plus de saturation : le client le sait (ses onigiris tremblent), puis de nouveau quand il mange.
+        let _ = rx.try_iter().count();
+        srv.clients.get_mut(&id).unwrap().saturation = 0.0;
+        srv.flush();
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Starving { empty: true })));
+        srv.clients.get_mut(&id).unwrap().saturation = 3.0;
+        srv.flush();
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Starving { empty: false })));
     }
 
     #[test]

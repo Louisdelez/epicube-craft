@@ -789,7 +789,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 st.text_bg = (v * 20.0).round() / 20.0;
                 wd.toggle(x1, row(5.0), cw, bh, "Masquer l'éclat des éclairs", &mut st.hide_lightning);
                 wd.toggle(x2, row(0.0), cw, bh, "Contour du bloc contrasté", &mut st.outline);
-                wd.toggle(x2, row(1.0), cw, bh, "Souris inversée", &mut st.invert_y);
+                wd.toggle(x2, row(1.0), cw, bh, "Souris inversée (haut-bas)", &mut st.invert_y);
                 wd.toggle(x2, row(2.0), cw, bh, "Saut automatique", &mut st.auto_jump);
                 wd.toggle(x2, row(3.0), cw, bh, "S'accroupir : bascule", &mut st.toggle_sneak);
                 wd.toggle(x2, row(4.0), cw, bh, "Courir : bascule", &mut st.toggle_sprint);
@@ -797,7 +797,20 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 if wd.button(x2, row(5.0), cw, bh, &format!("Indicateur d'attaque : {ind}")) {
                     st.attack_indicator = (st.attack_indicator + 1) % 3;
                 }
-                if wd.button(x, row(7.0) + 12.0 * s, bw, bh, "Retour") {
+                // G16 : la fenetre du double appui, la duree des notifications, les bascules d'attaque et d'utilisation,
+                // l'inversion de gauche a droite, les infos reduites.
+                let mut v = st.sprint_window as f32 / 10.0;
+                wd.slider(26, x1, row(6.0), cw, bh, &format!("Double appui pour courir : {} ticks", st.sprint_window), &mut v, &mut sh.drag);
+                st.sprint_window = (v * 10.0).round() as u8;
+                let mut v = (st.toast_time - 0.5) / 9.5;
+                wd.slider(27, x1, row(7.0), cw, bh, &format!("Durée des notifications : {:.1} s", 5.0 * st.toast_time), &mut v, &mut sh.drag);
+                st.toast_time = (0.5 + v * 9.5).clamp(0.5, 10.0);
+                st.toast_time = (st.toast_time * 10.0).round() / 10.0;
+                wd.toggle(x1, row(8.0), cw, bh, "Infos de débogage réduites", &mut st.reduced_info);
+                wd.toggle(x2, row(6.0), cw, bh, "Souris inversée (gauche-droite)", &mut st.invert_x);
+                wd.toggle(x2, row(7.0), cw, bh, "Attaquer : bascule", &mut st.toggle_attack);
+                wd.toggle(x2, row(8.0), cw, bh, "Utiliser : bascule", &mut st.toggle_use);
+                if wd.button(x, row(9.0) + 12.0 * s, bw, bh, "Retour") {
                     sh.access_page = false;
                 }
                 return action;
@@ -842,6 +855,12 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 } else {
                     5.0
                 };
+                // G16 : la limite d'images quand on ne joue plus (InactivityFpsLimit : reduite, ou absent).
+                let idle = if st.idle_afk { "absent (30 puis 10)" } else { "réduite seulement (10)" };
+                if wd.button(xm, row(lines_at), cw, bh, &format!("Images à l'inactivité : {idle}")) {
+                    st.idle_afk = !st.idle_afk;
+                }
+                let lines_at = lines_at + 1.0;
                 if wd.button(x, row(lines_at) + 12.0 * s, bw, bh, "Retour") {
                     sh.perf_page = false;
                 }

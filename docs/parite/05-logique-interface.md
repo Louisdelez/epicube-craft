@@ -25,10 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 214 (99 %) | 2 (1 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 146 (62 %) | 43 (18 %) | 47 (20 %) |
-| **Total** | **452** | **360 (80 %)** | **45 (10 %)** | **47 (10 %)** |
+| B — Interface et contrôle | 236 | 172 (73 %) | 33 (14 %) | 31 (13 %) |
+| **Total** | **452** | **386 (85 %)** | **35 (8 %)** | **31 (7 %)** |
 
-(Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445.)
+(Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
+identiques, 35 différents, 31 absents.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -364,7 +365,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Sauter (Espace) | saut, nage | `controls.rs:39` | `identique` | — |
 | S'accroupir (Maj gauche) | bords, discrétion | Maj gauche (`client/src/controls.rs`, B2) | `identique` | — |
 | Courir (Ctrl gauche) | sprint | Ctrl gauche (`client/src/controls.rs`, B2) | `identique` | — |
-| Double appui sur avancer pour courir (fenêtre 7 ticks, réglable 0–10) | sprint | 0,3 s fixes (`tap_t`, `client/src/lib.rs`) | `différent` : 6 ticks, non réglable ; Minecraft : 7 ticks, réglable 0–10 | 7 ticks, réglable |
+| Double appui sur avancer pour courir (fenêtre 7 ticks, réglable 0–10) | sprint | fenêtre réglable de 0 à 10 ticks, 7 par défaut, page Accessibilité (`sprint_window`, G16) | `identique` | 7 ticks, réglable |
 | Inventaire (E) | ouvrir le sac | `controls.rs:42` | `identique` | — |
 | Échanger main / main secondaire (F) | double maniement | touche F, main gauche complète (C6) | `identique` | « Main gauche » (bouclier, lanterne, kunai) |
 | Jeter (Q), toute la pile (Ctrl + Q) | lâcher | `lib.rs:1712` | `identique` | — |
@@ -378,7 +379,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Interactions sociales (P) | masquer, signaler | — | `absent` | — |
 | Capture d'écran (F2) | photo | PNG dans `captures/` nommé par la date et l'heure, numéroté s'il existe déjà, annoncé dans le chat — `capture_path`, `Gfx::capture` (F6) | `identique` | — |
 | Changer de vue (F5, 3 vues) | 1re / 3e personne | `controls.rs:50`, `lib.rs:1691` | `identique` | — |
-| Caméra cinématique (sans touche par défaut) | vidéos | — | `absent` | — |
+| Caméra cinématique (sans touche par défaut) | vidéos | le regard rattrape la souris en douceur, bascule par une touche (F8, réglable) (`cinematic`, G16) | `différent` : F8 par défaut, Minecraft n'en donne pas | — |
 | Plein écran (F11) | fenêtre | touche F11 (réglable), même réglage que l'option « Plein écran » (F6) | `identique` | — |
 | Progrès (L) | objectifs | touche L (réglable) : l'emaki des exploits, onglets, arbre qu'on fait glisser, bulle de l'exploit survolé et son avancement (F5b) | `identique` | Emaki des exploits |
 | Actions rapides (G) — nouveauté 26.x | raccourcis de serveur | — | `absent` | — |
@@ -386,11 +387,11 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Effets de spectateur (F4) | vue des créatures | F4 = changer de mode de jeu (`Act::Mode`, `cycle_mode`) | `différent` | Laisser F4 au spectateur, mode via F3 + F4 |
 | Barre rapide 1 à 9 | choisir une case | `controls.rs:51-59` | `identique` | — |
 | Molette sur la barre rapide | choisir une case | `lib.rs:1732` | `identique` | — |
-| Sauver / charger une barre (C / X, créatif) | boîtes à outils | — | `absent` | « Boîtes bentō » de barres |
+| Sauver / charger une barre (C / X, créatif) | boîtes à outils | C + chiffre garde la barre rapide, X + chiffre la recharge, neuf barres dans `barres.json` (`save_bar`, `load_bar`, `CreativeSlot`, G16) | `identique` | « Boîtes bentō » de barres |
 | Contours des joueurs (spectateur) | repérer | — | `absent` | — |
 | Barre du spectateur (clic molette) | se téléporter | — | `absent` | — |
 | Réaffectation des touches, conflits signalés, réinitialiser | confort | `controls.rs:165-190`, `client/src/menu.rs:731-734` | `identique` | — |
-| Bascule ou maintien (accroupi, course, attaque, utiliser) | confort, accessibilité | bascules pour accroupi et course, page Accessibilité (F2) | `différent` : pas de bascule pour attaquer et utiliser | — |
+| Bascule ou maintien (accroupi, course, attaque, utiliser) | confort, accessibilité | bascules pour accroupi, course, attaque et utiliser, page Accessibilité (G16) | `identique` | — |
 
 ## B2. F3 et outils de débogage
 
@@ -399,19 +400,19 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Écran F3 (images/s, XYZ, bloc, chunk, regard, biome, lumière, cible) | informations | `client/src/hud.rs:474-597` | `identique` (contenu proche, mise en page propre) | — |
 | Graphiques F3 + 1/2/3 (profil, images, réseau) | performance | durée des dernières images en bas `hud.rs:472-473` | `différent` (un seul graphique, permanent) | — |
 | Options F3 + F6 (choisir les lignes affichées) | personnaliser | — | `absent` | — |
-| F3 + B : boîtes de collision | débogage | — | `absent` | — |
-| F3 + G : bordures de chunks | repérage | F6 (`Act::Borders`, `client/src/controls.rs`) | `différent` (touche) | F3 + G (garder F6 en plus) |
-| F3 + H : infobulles avancées | identifiants | — | `absent` | — |
-| F3 + D : effacer le chat | ménage | — | `absent` | — |
-| F3 + A : recharger les chunks | rendu | — | `absent` | — |
-| F3 + T : recharger les ressources | packs | bouton dans les paramètres (`menu.rs`, « Recharger les ressources ») | `différent` | F3 + T aussi |
-| F3 + F4 : sélecteur de mode de jeu | changer de mode | F4 seule fait tourner les modes (`cycle_mode`) | `différent` | Roue des modes |
-| F3 + N : spectateur ↔ créatif | débogage | — | `absent` | — |
-| F3 + C / I : copier position / données | partage | — | `absent` | — |
-| F3 + P : pause à la perte de focus | confort | — | `absent` | — |
+| F3 + B : boîtes de collision | débogage | boîte blanche, hauteur des yeux en rouge, regard en bleu ; coupé par les infos réduites (`hitboxes`, G16) | `identique` | — |
+| F3 + G : bordures de chunks | repérage | F3 + G (et F6 en plus) ; coupé par les infos réduites (`f3_combo`, G16) | `identique` | F3 + G (garder F6 en plus) |
+| F3 + H : infobulles avancées | identifiants | durabilité et identifiant `epicube:…` dans l'infobulle, gardé dans les réglages (`adv_tips`, G16) | `identique` | — |
+| F3 + D : effacer le chat | ménage | vide l'historique du chat (G16) | `identique` | — |
+| F3 + A : recharger les chunks | rendu | remaille tous les chunks chargés (G16) | `identique` | — |
+| F3 + T : recharger les ressources | packs | F3 + T, et le bouton des paramètres (`reload_asked`, G16) | `identique` | F3 + T aussi |
+| F3 + F4 : sélecteur de mode de jeu | changer de mode | F3 + F4 (comme F4) fait tourner les modes (G16) | `différent` : pas de roue des modes | Roue des modes |
+| F3 + N : spectateur ↔ créatif | débogage | spectateur, puis retour au mode d'avant ; refusé sans triche (`prev_mode`, G16) | `identique` | — |
+| F3 + C / I : copier position / données | partage | commande `/tp` de la position et du regard, ou `/poser` du bloc visé, dans le presse-papiers du système ; écrites dans le chat quand il n'y en a pas (navigateur) (`plat::copy`, G16) | `identique` | — |
+| F3 + P : pause à la perte de focus | confort | bascule gardée dans les réglages (`pause_focus`, G16) | `identique` | — |
 | F3 + L : profilage 10 s | performance | — | `absent` | — |
-| F3 + Q : aide des raccourcis | aide | — | `absent` | — |
-| Infos de débogage réduites (règle/option) | anti-triche | règle `informations_reduites` gardée (C11) | `différent` : la règle n'a pas d'effet, et pas d'option | — |
+| F3 + Q : aide des raccourcis | aide | la liste des combinaisons dans le chat (G16) | `identique` | — |
+| Infos de débogage réduites (règle/option) | anti-triche | règle `informations_reduites` et option « Infos de débogage réduites » : ni lieu, ni contrée, ni graine, ni F3 + B / G / C / I (G16) | `identique` | — |
 
 ## B3. HUD (en jeu)
 
@@ -424,16 +425,16 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Barre d'usure des objets | entretien | `client/src/ui.rs:184-192` | `identique` | — |
 | Cœurs (10 × 2 PV) | vie | `hud.rs:706-737` | `identique` | — |
 | Cœurs qui tremblent à ≤ 4 PV | alerte | ≤ 4 PV — `hud.rs` (F1) | `identique` | — |
-| Vague des cœurs à la régénération, clignotement aux dégâts | lisibilité | — | `absent` | — |
+| Vague des cœurs à la régénération, clignotement aux dégâts | lisibilité | vague sous régénération (tick modulo vie max + 5), clignotement tous les 3 ticks pendant 20 ticks (blessure) ou 10 (soin), vie perdue en pâle (G16) | `identique` | — |
 | Cœurs d'absorption (dorés) | bonus | cœurs dorés au-dessus de la vie (`draw_ui`) | `identique` | — |
 | Cœurs empoisonnés / extrêmes | état | `hud.rs:728-736` | `identique` | — |
 | Cœurs flétris / gelés | état | cœurs noirs du tatari, cœurs de givre quand on est gelé (`draw_ui`) | `identique` | — |
 | Faim (10 icônes) | nourriture | onigiris `hud.rs:738-750` | `identique` | — |
-| Faim qui tremble sans saturation | alerte | — | `absent` | Onigiris qui tremblent |
+| Faim qui tremble sans saturation | alerte | le serveur dit quand la saturation est vide (`Starving`), les onigiris tremblent d'un point au tick modulo faim × 3 + 1 (G16) | `identique` | Onigiris qui tremblent |
 | Armure (10 icônes au-dessus des cœurs) | défense | `hud.rs:709-719` | `identique` | — |
 | Bulles d'air (10) | apnée | `hud.rs:752-757` | `identique` | — |
 | Barre et niveau d'expérience | progression | `hud.rs:683-693` | `identique` | — |
-| Nom de l'objet choisi (≈ 2 s puis fondu) | savoir ce qu'on tient | 2,5 s, fondu sur la dernière seconde (`name_t`) | `différent` : 2 s (40 ticks), fondu sur les 10 derniers ticks | — |
+| Nom de l'objet choisi (≈ 2 s puis fondu) | savoir ce qu'on tient | 40 ticks (fois la durée des notifications), fondu sur les 10 derniers (`name_t`, G16) | `identique` | — |
 | Barre de boss | combat | `hud.rs:767-774` | `identique` | — |
 | Icônes d'effets (haut droite) | durée des effets | un ofuda par effet en haut à droite, bienfaits sur une rangée, maux sur l'autre, mon de la couleur de l'effet, niveau, qui palit les dix dernières secondes ; la liste écrite (nom, niveau, temps) avec l'inventaire ouvert — `draw_effects` (F1) | `identique` | ofuda |
 | Titre / sous-titre au centre | annonces | `/titre <joueurs> titre|soustitre|barre <texte>`, `effacer`, `reinitialiser`, `delais <apparition> <maintien> <depart>` ; titre ×4, sous-titre ×2, durées 10/70/20 ticks par défaut — `ServerMsg::Titles` (F1) | `identique` | — |
@@ -452,7 +453,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Vignette (selon la lumière) | ambiance | d'autant plus sombre que la lumière du ciel (selon l'heure) ou des blocs est faible — `draw_overlays` (F1) | `identique` | — |
 | Voile sous l'eau / dans la lave | immersion | `hud.rs:601-606` | `identique` | — |
 | Inclinaison à la blessure (sans voile rouge) | retour de coup | la tête penche, sans voile (F1) | `identique` | — |
-| Indicateur de sauvegarde | confiance | — | `absent` | Petit éventail qui tourne |
+| Indicateur de sauvegarde | confiance | petit éventail qui tourne en bas à droite, « Sauvegarde », à chaque enregistrement du monde (`Saving`, G16) | `identique` | Petit éventail qui tourne |
 | Barre de localisation (26.x) | repérer les joueurs | — | `absent` | — |
 | Vie de la monture / barre de saut | équitation | cœurs de la monture à la place de la faim, barre de saut à la place de l'expérience (D3d) | `identique` | — |
 | Écran de mort (Réapparaître, Écran titre, score) | mort | « Vous êtes mort ! » (« Partie terminée ! » en extrême) sur un voile rouge qui monte, la cause, le score (l'expérience ramassée depuis l'apparition), « Réapparaître » (« Mode spectateur » en extrême) et « Écran titre » (à confirmer, sauf en extrême), actifs au bout d'une seconde ; Entrée réapparaît toujours — `ServerMsg::Died`, `draw_death` (F1) | `identique` | — |
@@ -489,7 +490,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Double clic : rassembler une pile | ranger | rassemble, piles entamées d'abord (C6) | `identique` | — |
 | Touches 1–9 sur une case survolée : échange avec la barre | ranger vite | 1 à 9 et F sur une case (C6) | `identique` | — |
 | Q / Ctrl + Q sur une case survolée | jeter | `ThrowSlot` (C6) | `identique` | — |
-| Clic hors de la fenêtre : jeter le curseur | jeter | — (seul le créatif jette sur la palette) | `absent` | — |
+| Clic hors de la fenêtre : jeter le curseur | jeter | clic gauche : toute la pile, clic droit : une (`ThrowCursor`, G16) ; les fenêtres à boutons hors des cases (phare, métier, tailleuse, autel, enclume, marchand) ne jettent rien | `identique` | — |
 | Infobulles (nom, enchantements) | information | `hud.rs:300-301`, `docs/jouer.md:131` | `identique` | — |
 
 ## B5. Menus
@@ -513,7 +514,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Distance d'affichage 2–32 (12 par défaut) | portée | 2–32 (8) `settings.rs`, menu et page Performances | `différent` : 8 par défaut au lieu de 12 | — |
+| Distance d'affichage 2–32 (12 par défaut) | portée | 2–32, 12 par défaut (`settings.rs`, G16) | `identique` | — |
 | Distance de simulation 5–32 (12) | portée de la logique | — | `absent` | — |
 | Champ de vision 30–110 (70) | confort | 30–110 (70) `settings.rs` | `identique` | — |
 | Échelle de l'interface (auto, 1–n) | lisibilité | `settings.rs:95,169-180` | `identique` | — |
@@ -533,7 +534,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Indicateur d'attaque (réticule / barre / non) | réglage | sous le viseur / dans la barre / non, page Accessibilité | `identique` | — |
 | Fondu des chunks, transparence améliorée, feuilles découpées | rendu | — | `absent` | — |
 | Préréglages graphiques | simplicité | page Performances `menu.rs:789` | `différent` | — |
-| Limite d'images à l'inactivité | économie | — | `absent` | — |
+| Limite d'images à l'inactivité | économie | fenêtre cachée : 10 images ; sans rien toucher : 30 après une minute, 10 après dix (option « absent » / « réduite »), page Performances (G16) | `identique` | — |
 | Résolution de rendu (50/75/100 %) | performance | `settings.rs:26-27` | `différent` (propre à Epicube) | — |
 
 ## B7. Options de son
@@ -541,14 +542,14 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Volume général | réglage | `menu.rs:637` | `identique` | — |
-| Musique | réglage | `menu.rs:638` | `différent` : 60 % par défaut au lieu de 100 % | — |
+| Musique | réglage | `menu.rs:638` | `identique` : 100 % par défaut (G16) | — |
 | Disques (juke-box) | réglage | « Rekōdo et taiko » : chikuonki, taiko et blocs à notes `audio.rs` `Cat::Records` | `identique` | — |
 | Météo | réglage | pluie et tonnerre `Cat::Weather` | `identique` | — |
 | Blocs | réglage | casse, pose, coups, mécanismes `Cat::Blocks` | `identique` | — |
 | Créatures hostiles | réglage | cris des créatures hostiles (`mobs::hostile`) | `identique` | — |
 | Créatures amicales | réglage | cris des autres créatures | `identique` | — |
 | Joueurs | réglage | pas, coups, blessures, repas, ramassage `Cat::Players` | `identique` | — |
-| Ambiance | réglage | `menu.rs:640` | `différent` : 70 % par défaut au lieu de 100 % | — |
+| Ambiance | réglage | `menu.rs:640` | `identique` : 100 % par défaut (G16) | — |
 | Voix | réglage | voix des joueurs `menu.rs:649` | `identique` | — |
 | Interface (UI) — 26.x | réglage | clics des boutons et des cases `Cat::Ui` | `identique` | — |
 | Périphérique de sortie | réglage | — | `absent` | — |
@@ -564,11 +565,11 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Sensibilité 0–200 % | visée | 0–200 % `settings.rs` | `identique` | — |
-| Inverser la souris (X / Y) | confort | souris inversée (Y), page Accessibilité (F2) | `différent` : pas d'inversion X (`invertMouseX` de Minecraft 26.3) | — |
+| Inverser la souris (X / Y) | confort | haut-bas et gauche-droite, page Accessibilité (`invert_x`, G16) | `identique` | — |
 | Sensibilité et défilement discret de la molette | confort | — | `absent` | — |
 | Saut automatique | confort | page Accessibilité, monte une marche d'un bloc en marchant | `identique` | — |
 | Bascule accroupi / course | accessibilité | deux bascules, page Accessibilité | `identique` | — |
-| Fenêtre du double appui (0–10 ticks) | confort | 0,3 s fixes (`tap_t`, `client/src/lib.rs`) | `différent` : 6 ticks, non réglable (voir B1) | — |
+| Fenêtre du double appui (0–10 ticks) | confort | 0 à 10 ticks, 7 par défaut (`sprint_window`, G16) | `identique` | — |
 | Ctrl + clic = clic droit (Mac) | portables | — | `absent` | — |
 | Onglet « objets d'opérateur » | créatif | — | `absent` | — |
 
@@ -584,7 +585,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Pulsation de l'obscurité, inclinaison aux dégâts (échelles) | confort | deux curseurs 0–100 %, page Accessibilité | `identique` | — |
 | Masquer les éclairs | photosensibilité | « Masquer l'éclat des éclairs » : plus de flash du ciel | `identique` | — |
 | Vitesse et force de la lueur d'enchantement | confort | — | `absent` | — |
-| Durée des notifications | lisibilité | — | `absent` | — |
+| Durée des notifications | lisibilité | facteur de 0,5 à 10 sur les rouleaux d'exploits, la bannière des recettes et le nom de l'objet (`toast_time`, G16) | `identique` | — |
 | Vitesse du panorama, logo monochrome, textes aléatoires masqués | confort | — | `absent` | — |
 | Tourner avec le wagonnet | confort | — | `absent` | — |
 | Police Unicode forcée, variantes de glyphes japonais | lisibilité | police pixel propre `client/src/font.rs` | `différent` | — |

@@ -184,6 +184,35 @@ pub async fn sleep(secs: u32) {
     let _ = wasm_bindgen_futures::JsFuture::from(wait).await;
 }
 
+/// G16 : met un texte dans le presse-papiers du systeme (F3 + C, F3 + I). Faux quand il n'y en a pas.
+pub fn copy(text: &str) -> bool {
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+    {
+        use std::io::Write;
+        let tries: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
+            &[("pbcopy", &[])]
+        } else if cfg!(target_os = "windows") {
+            &[("clip", &[])]
+        } else {
+            &[("wl-copy", &[]), ("xclip", &["-selection", "clipboard"]), ("xsel", &["--clipboard", "--input"])]
+        };
+        for (cmd, args) in tries {
+            if let Ok(mut child) = std::process::Command::new(cmd).args(*args).stdin(std::process::Stdio::piped()).spawn() {
+                if let Some(mut pipe) = child.stdin.take() {
+                    let _ = pipe.write_all(text.as_bytes());
+                }
+                return child.wait().is_ok_and(|s| s.success());
+            }
+        }
+        false
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        let _ = text;
+        false
+    }
+}
+
 /// Lit un fichier du joueur (reglages, skin). Dans un navigateur : la memoire du site.
 pub fn load(path: &str) -> Option<Vec<u8>> {
     #[cfg(not(target_arch = "wasm32"))]

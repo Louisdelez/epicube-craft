@@ -102,6 +102,9 @@ const REACH: f32 = 5.0;
 const CLOUD_Y: f32 = 250.0;
 const CLOUD_CELL: f32 = 12.0;
 
+/// G16 : le fichier des barres sauvegardees du creatif (hotbar.nbt).
+const BARS_FILE: &str = "barres.json";
+
 /// Les durees d'un titre par defaut (10, 70 et 20 ticks).
 const TITLE_TIMES: [f32; 3] = [0.5, 3.5, 1.0];
 
@@ -1053,6 +1056,20 @@ fn push_outline(out: &mut Vec<Vtx>, p: IVec3, strong: bool) {
     push_edges(out, c, 0.502, if strong { 0.01 } else { 0.006 }, [12, 12, 12, 255]);
 }
 
+/// G16 : les douze aretes d'une boite de demi-tailles `half`, d'epaisseur `th` (F3 + B).
+fn push_frame(out: &mut Vec<Vtx>, c: Vec3, half: Vec3, th: f32, col: [u8; 4]) {
+    for axis in 0..3 {
+        for (a, b) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let mut off = [0.0f32; 3];
+            let mut hs = [th; 3];
+            hs[axis] = half[axis].max(th);
+            off[(axis + 1) % 3] = a * half[(axis + 1) % 3];
+            off[(axis + 2) % 3] = b * half[(axis + 2) % 3];
+            push_box(out, c, yaw_basis(0.0), Vec3::from(off), Vec3::from(hs), col, Tex::Flat, [0, 0, 255, 0]);
+        }
+    }
+}
+
 fn push_edges(out: &mut Vec<Vtx>, c: Vec3, h: f32, th: f32, col: [u8; 4]) {
     for axis in 0..3 {
         for (a, b) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
@@ -1366,6 +1383,35 @@ pub struct App {
     pub world_seed: shared::gen::Seed,
     /// Lignes des frontieres de chunks (F6).
     chunk_borders: bool,
+    /// G16 : F3 tenue (Some), et si une combinaison a servi pendant qu'on la tenait (alors F3 n'ouvre pas l'ecran).
+    f3: Option<bool>,
+    /// G16 : les boites de collision (F3 + B), les infobulles avancees (F3 + H), la pause a la perte du focus (F3 + P),
+    /// reprises des reglages au debut de la partie ; les infos reduites choisies dans les reglages.
+    hitboxes: bool,
+    pub(crate) adv_tips: bool,
+    pause_focus: bool,
+    opts_loaded: bool,
+    pub(crate) reduced_local: bool,
+    /// G16 : facteur de duree des notifications (et du nom de l'objet choisi).
+    pub(crate) toast_time: f32,
+    /// G16 : F3 + T demande de recharger les ressources (c'est la coquille qui les tient).
+    reload_asked: bool,
+    /// G16 : le mode d'avant le spectateur (F3 + N y revient).
+    prev_mode: u8,
+    /// G16 : la camera cinematique (le regard glisse) et le mouvement de souris qu'il lui reste a faire.
+    cinematic: bool,
+    cine: (f32, f32),
+    /// G16 : attaquer et utiliser a bascule : enclenches d'un clic, defaits du suivant.
+    attack_on: bool,
+    use_on: bool,
+    /// G16 : les neuf barres sauvegardees du creatif (C + chiffre), lues au premier usage.
+    hotbars: Option<Vec<[Slot; 9]>>,
+    /// G16 : coeurs qui clignotent (secondes restantes) et la vie d'avant la blessure ; plus de saturation ; l'indicateur
+    /// de sauvegarde (secondes restantes).
+    pub(crate) hp_blink: f32,
+    pub(crate) hp_lost: f32,
+    pub(crate) sat_empty: bool,
+    pub(crate) saving_t: f32,
     /// La bordure reglable du monde (`/bordure`), a l'echelle de la dimension ; son mur avance de lui-meme.
     pub border: shared::kyokai::Border,
     send_acc: f32,
@@ -1687,6 +1733,24 @@ impl App {
             born: Instant::now(),
             world_seed: shared::gen::Seed::default(),
             chunk_borders: false,
+            f3: None,
+            hitboxes: false,
+            adv_tips: false,
+            pause_focus: true,
+            opts_loaded: false,
+            reduced_local: false,
+            toast_time: 1.0,
+            reload_asked: false,
+            prev_mode: shared::rules::CREATIVE,
+            cinematic: false,
+            cine: (0.0, 0.0),
+            attack_on: false,
+            use_on: false,
+            hotbars: None,
+            hp_blink: 0.0,
+            hp_lost: 0.0,
+            sat_empty: false,
+            saving_t: 0.0,
             border: Default::default(),
             send_acc: 0.0,
             clock: 0.0,
@@ -2327,6 +2391,17 @@ impl App {
                     if hunger > self.hunger + 0.4 && self.joined {
                         audio::play("mange", 0.8);
                     }
+                    // G16 : les coeurs clignotent une seconde a la blessure (la vie perdue reste dessinee), une demi-seconde
+                    // a la guerison (Gui.renderHearts : healthBlinkTime + 20 ou + 10).
+                    if self.joined && (hp - self.hp).abs() > 0.01 {
+                        if hp < self.hp {
+                            self.hp_lost = if self.hp_blink > 0.0 { self.hp_lost.max(self.hp) } else { self.hp };
+                            self.hp_blink = 1.0;
+                        } else {
+                            self.hp_lost = hp;
+                            self.hp_blink = 0.5;
+                        }
+                    }
                     self.hp = hp;
                     self.hunger = hunger;
                     self.air = air;
@@ -2472,6 +2547,8 @@ impl App {
                     }
                 }
                 ServerMsg::DebugInfo { reduced } => self.reduced_debug = reduced,
+                ServerMsg::Starving { empty } => self.sat_empty = empty,
+                ServerMsg::Saving => self.saving_t = 1.5,
                 ServerMsg::Look { yaw, pitch } => (self.yaw, self.pitch) = (yaw as f32, pitch as f32),
                 ServerMsg::Decor { names } => self.decor = names.into_iter().map(|(n, tab, head, below)| (n, (tab, head, below))).collect(),
                 ServerMsg::BossBars { bars } => self.bars = bars,
@@ -3569,12 +3646,136 @@ impl App {
         }
     }
 
+    /// G16 : les infos de debogage sont-elles reduites (par la regle du monde ou par le reglage) ?
+    pub(crate) fn reduced(&self) -> bool {
+        self.reduced_debug || self.reduced_local
+    }
+
+    /// G16 : une ligne « [Débogage] » dans le chat.
+    fn debug_say(&mut self, text: &str) {
+        self.chat.push(format!("[Débogage] : {text}"), shared::proto::chat::INFO);
+    }
+
+    /// G16 : une combinaison F3 + touche. Vrai si la touche en fait une.
+    fn f3_combo(&mut self, k: KeyCode) -> bool {
+        let onoff = |b: bool| if b { "oui" } else { "non" };
+        match k {
+            // Remaille tous les chunks charges (LevelRenderer.allChanged).
+            KeyCode::KeyA => {
+                let all: Vec<(i32, i32)> = self.world.chunks.keys().copied().collect();
+                self.dirty.extend(all);
+                self.debug_say("rechargement de tous les chunks");
+            }
+            KeyCode::KeyB | KeyCode::KeyG | KeyCode::KeyC if self.reduced() => return false,
+            KeyCode::KeyB => {
+                self.hitboxes = !self.hitboxes;
+                self.debug_say(&format!("boîtes de collision : {}", onoff(self.hitboxes)));
+            }
+            KeyCode::KeyG => {
+                self.chunk_borders = !self.chunk_borders;
+                self.debug_say(&format!("bordures des chunks : {}", onoff(self.chunk_borders)));
+            }
+            KeyCode::KeyC => {
+                // La position et le regard, sous forme de commande (F3 + C).
+                let (x, z) = (self.pos.x as f64 + self.origin[0] as f64, self.pos.z as f64 + self.origin[1] as f64);
+                let line = format!("/tp {x:.2} {:.2} {z:.2} {:.1} {:.1}", self.pos.y, (-self.yaw).to_degrees(), (-self.pitch).to_degrees());
+                let said = if plat::copy(&line) { "position copiée dans le presse-papiers".to_string() } else { format!("position : {line}") };
+                self.debug_say(&said);
+            }
+            KeyCode::KeyI => {
+                // Le bloc vise, sous forme de commande /poser (F3 + I).
+                let Some((t, _)) = self.target.filter(|_| !self.reduced()) else { return false };
+                let (b, _) = self.world.block(t.x, t.y, t.z);
+                let name = shared::props::key(b).map(str::to_string).unwrap_or_else(|| b.to_string());
+                let line = format!("/poser {} {} {} {name}", t.x + self.origin[0], t.y, t.z + self.origin[1]);
+                let said = if plat::copy(&line) { "données du bloc copiées dans le presse-papiers".to_string() } else { format!("bloc : {line}") };
+                self.debug_say(&said);
+            }
+            KeyCode::KeyD => self.chat.log.clear(),
+            KeyCode::KeyH => {
+                self.adv_tips = !self.adv_tips;
+                self.debug_say(&format!("infobulles avancées : {}", onoff(self.adv_tips)));
+            }
+            KeyCode::KeyN => {
+                // Spectateur, ou retour au mode d'avant (GameModeSwitcher).
+                if !self.rules.cheats || self.rules.hardcore {
+                    self.debug_say("impossible de changer de mode de jeu : pas la permission");
+                } else if self.mode == shared::rules::SPECTATOR {
+                    self.net.send(ClientMsg::SetMode(self.prev_mode));
+                } else {
+                    self.prev_mode = self.mode;
+                    self.net.send(ClientMsg::SetMode(shared::rules::SPECTATOR));
+                }
+            }
+            KeyCode::KeyP => {
+                self.pause_focus = !self.pause_focus;
+                self.debug_say(&format!("pause quand la fenêtre perd le focus : {}", onoff(self.pause_focus)));
+            }
+            KeyCode::KeyQ => {
+                self.debug_say("combinaisons de touches :");
+                for line in [
+                    "F3 + A = recharger les chunks",
+                    "F3 + B = boîtes de collision",
+                    "F3 + C = copier la position (commande /tp)",
+                    "F3 + D = effacer le chat",
+                    "F3 + F4 = changer de mode de jeu",
+                    "F3 + G = bordures des chunks",
+                    "F3 + H = infobulles avancées",
+                    "F3 + I = copier le bloc visé (commande /poser)",
+                    "F3 + N = spectateur, ou retour au mode d'avant",
+                    "F3 + P = pause quand la fenêtre perd le focus",
+                    "F3 + Q = cette aide",
+                    "F3 + T = recharger les ressources",
+                ] {
+                    self.chat.push(line.to_string(), shared::proto::chat::INFO);
+                }
+            }
+            KeyCode::KeyT => {
+                self.reload_asked = true;
+                self.debug_say("ressources rechargées");
+            }
+            KeyCode::F4 => self.cycle_mode(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// G16 : les barres sauvegardees du creatif (`barres.json`).
+    fn bars(&mut self) -> &mut Vec<[Slot; 9]> {
+        self.hotbars.get_or_insert_with(|| {
+            plat::load(BARS_FILE)
+                .and_then(|b| serde_json::from_slice::<Vec<[Slot; 9]>>(&b).ok())
+                .filter(|v| v.len() == 9)
+                .unwrap_or_else(|| vec![[None; 9]; 9])
+        })
+    }
+
+    /// G16 : C + chiffre : la barre rapide est gardee dans la barre sauvegardee n.
+    fn save_bar(&mut self, n: usize) {
+        let now: [Slot; 9] = std::array::from_fn(|k| self.inv.get(k).copied().flatten());
+        self.bars()[n] = now;
+        if let Ok(text) = serde_json::to_vec(self.bars()) {
+            let _ = plat::store(BARS_FILE, &text);
+        }
+        let load = self.keys.shown_for(controls::Act::LoadBar);
+        self.info = Some((format!("Barre gardée (la reprendre : {load} + {})", n + 1), 3.0));
+    }
+
+    /// G16 : X + chiffre : la barre sauvegardee n remplace la barre rapide.
+    fn load_bar(&mut self, n: usize) {
+        let bar = self.bars()[n];
+        for (k, stack) in bar.into_iter().enumerate() {
+            self.net.send(ClientMsg::CreativeSlot { slot: k as u8, stack });
+        }
+    }
+
     fn select(&mut self, sel: usize) {
         if sel != self.sel {
             self.sel = sel;
             // Changer d'arme la remet en garde.
             self.since_hit = 0.0;
-            self.name_t = 2.5;
+            // G16 : 40 ticks (fois la duree des notifications), fondu sur les 10 derniers.
+            self.name_t = 2.0 * self.toast_time;
             self.net.send(ClientMsg::Select(sel as u8));
         }
     }
@@ -3652,9 +3853,22 @@ impl App {
         let mut pause = false;
         use controls::Act;
         let keys = self.keys.clone();
-        for k in &inp.pressed {
+        // G16 : F3 tenue, une autre touche fait une combinaison (KeyboardHandler.handleDebugKeys) ; F3 relachee sans
+        // combinaison ouvre ou ferme l'ecran d'informations.
+        let f3 = keys.key(Act::Info);
+        let mut eaten = Vec::new();
+        if self.f3.is_some() {
+            for k in inp.pressed.iter().filter(|k| **k != f3) {
+                if self.f3_combo(*k) {
+                    eaten.push(*k);
+                    self.f3 = Some(true);
+                }
+            }
+        }
+        for k in inp.pressed.iter().filter(|k| !eaten.contains(k)) {
             match k {
-                k if *k == keys.key(Act::Info) => self.debug = !self.debug,
+                k if *k == f3 => self.f3 = Some(false),
+                k if *k == keys.key(Act::Cinematic) => self.cinematic = !self.cinematic,
                 k if *k == keys.key(Act::HideHud) => self.hide_hud = !self.hide_hud,
                 k if *k == keys.key(Act::Borders) => self.chunk_borders = !self.chunk_borders,
                 k if *k == keys.key(Act::Camera) => self.cam = (self.cam + 1) % 3,
@@ -3686,10 +3900,27 @@ impl App {
                 KeyCode::Enter | KeyCode::NumpadEnter if self.dead() => self.net.send(ClientMsg::Respawn),
                 k if grabbed => {
                     if let Some(i) = keys.slot_of(*k) {
-                        self.select(i);
+                        // G16 : en creatif, C + chiffre garde la barre rapide, X + chiffre la recharge (HotbarManager).
+                        let creative = self.mode == shared::rules::CREATIVE;
+                        if creative && inp.down(keys.key(Act::SaveBar)) {
+                            self.save_bar(i);
+                        } else if creative && inp.down(keys.key(Act::LoadBar)) {
+                            self.load_bar(i);
+                        } else {
+                            self.select(i);
+                        }
                     }
                 }
                 _ => {}
+            }
+        }
+        // F3 relachee : l'ecran d'informations s'ouvre ou se ferme, sauf si elle a servi a une combinaison.
+        if let Some(used) = self.f3 {
+            if !inp.down(f3) {
+                if !used {
+                    self.debug = !self.debug;
+                }
+                self.f3 = None;
             }
         }
         pause
@@ -4114,8 +4345,19 @@ impl App {
         if grabbed {
             // Dans la tōmegane, le regard se deplace huit fois moins vite (comme Minecraft).
             let sens = st.sens * if self.scope > 0.0 { 0.125 } else { 1.0 };
-            self.yaw -= inp.dx * 0.0025 * sens;
-            let dy = if st.invert_y { -inp.dy } else { inp.dy };
+            // G16 : la souris inversee de gauche a droite (invertMouseX).
+            let mut dx = if st.invert_x { -inp.dx } else { inp.dx };
+            let mut dy = if st.invert_y { -inp.dy } else { inp.dy };
+            // G16 : la camera cinematique : le regard rattrape la souris en douceur (SmoothDouble).
+            if self.cinematic {
+                self.cine.0 += dx;
+                self.cine.1 += dy;
+                let k = (dt * 5.0).min(1.0);
+                (dx, dy) = (self.cine.0 * k, self.cine.1 * k);
+                self.cine.0 -= dx;
+                self.cine.1 -= dy;
+            }
+            self.yaw -= dx * 0.0025 * sens;
             self.pitch = (self.pitch - dy * 0.0025 * sens).clamp(-1.55, 1.55);
         }
         // Le spectateur dans une creature : a ses yeux, de son regard, jusqu'a Maj (ou qu'elle disparaisse, ou qu'il
@@ -4258,7 +4500,8 @@ impl App {
             let forward = k.key(Act::Forward);
             self.tap_t += dt;
             if inp.pressed.contains(&forward) {
-                if self.tap_t < 0.3 {
+                // G16 : la fenetre du double appui, reglable de 0 a 10 ticks (sprintWindow, 7 par defaut).
+                if self.tap_t < st.sprint_window as f32 / 20.0 {
                     self.sprint_latch = true;
                 }
                 self.tap_t = 0.0;
@@ -4753,6 +4996,25 @@ impl App {
         if self.keys != st.controls {
             self.keys = st.controls.clone();
         }
+        // G16 : attaquer et utiliser a bascule (ToggleKeyMapping) : un clic les enclenche, le suivant les defait ; une
+        // fenetre ouverte ou la souris rendue les defont.
+        let toggled;
+        let inp = if (st.toggle_attack || st.toggle_use) && grabbed && self.window == WindowKind::None {
+            let mut t = inp.clone();
+            if st.toggle_attack {
+                self.attack_on ^= inp.lmb_click;
+                t.lmb = self.attack_on;
+            }
+            if st.toggle_use {
+                self.use_on ^= inp.rmb_click;
+                t.rmb = self.use_on;
+            }
+            toggled = t;
+            &toggled
+        } else {
+            (self.attack_on, self.use_on) = (false, false);
+            inp
+        };
         prof::mark("reseau");
         self.poll_net(gfx);
         prof::mark("jeu");
@@ -4957,6 +5219,10 @@ impl App {
             }
         }
         (self.attack_indicator, self.text_bg, self.music_toast) = (st.attack_indicator, st.text_bg, st.music_toast);
+        (self.reduced_local, self.toast_time) = (st.reduced_info, st.toast_time);
+        if !self.opts_loaded {
+            (self.adv_tips, self.pause_focus, self.opts_loaded) = (st.adv_tips, st.pause_focus, true);
+        }
         if st.view != self.view {
             self.view = st.view;
             self.net.send(ClientMsg::SetView(st.view as u8));
@@ -5155,6 +5421,8 @@ impl App {
         }
         self.chat.tick(dt);
         self.name_t = (self.name_t - dt).max(0.0);
+        self.hp_blink = (self.hp_blink - dt).max(0.0);
+        self.saving_t = (self.saving_t - dt).max(0.0);
         self.hurt_t = (self.hurt_t - dt).max(0.0);
         self.swing = (self.swing - dt).max(0.0);
         let ground_speed = Vec3::new(self.vel.x, 0.0, self.vel.z).length();
@@ -6802,6 +7070,31 @@ impl App {
                 }
             }
         }
+        if self.hitboxes && !self.reduced() {
+            // G16 : F3 + B : la boite de chaque entite en blanc, la hauteur de ses yeux en rouge, son regard en bleu
+            // (EntityRenderDispatcher.renderHitbox).
+            let mut boxes: Vec<(Vec3, f32, f32, f32)> = Vec::new();
+            for m in self.mobs.values() {
+                let (hw, hh) = mk::size(m.kind);
+                let k = if m.baby { 0.5 } else { 1.0 };
+                boxes.push((m.shown, hw as f32 * k, hh as f32 * k, m.yaw));
+            }
+            for r in self.others.values() {
+                boxes.push((r.shown, 0.3, if r.sneak { 1.5 } else { 1.8 }, r.yaw));
+            }
+            for d in self.drops.values() {
+                boxes.push((d.pos, 0.125, 0.25, f32::NAN));
+            }
+            for (p, hw, hh, yaw) in boxes {
+                push_frame(&mut overlay, p + Vec3::Y * (hh / 2.0), Vec3::new(hw, hh / 2.0, hw), 0.01, [255, 255, 255, 255]);
+                if yaw.is_finite() {
+                    let eye_at = p + Vec3::Y * (hh * 0.85);
+                    push_frame(&mut overlay, eye_at, Vec3::new(hw, 0.0, hw), 0.01, [255, 40, 40, 255]);
+                    let look = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+                    push_box(&mut overlay, eye_at + look, yaw_basis(yaw), Vec3::ZERO, Vec3::new(0.01, 0.01, 1.0), [60, 90, 255, 255], Tex::Flat, [0, 0, 255, 0]);
+                }
+            }
+        }
         if st.clouds && self.dim == 0 && !self.underwater {
             self.push_clouds(&mut overlay, eye, right, up, fog_end);
         }
@@ -7644,6 +7937,17 @@ impl Shell {
             Some(g) => Some(g.frame(dt, inp, gfx, grabbed || (self.showcase && active), active, &self.settings, &self.models, &self.shapes)),
             None => None,
         };
+        // G16 : F3 + H et F3 + P sont gardes dans les reglages ; F3 + T recharge les ressources.
+        if let Some(g) = self.game.as_mut() {
+            let reload = std::mem::take(&mut g.reload_asked);
+            if g.opts_loaded && (g.adv_tips, g.pause_focus) != (self.settings.adv_tips, self.settings.pause_focus) {
+                (self.settings.adv_tips, self.settings.pause_focus) = (g.adv_tips, g.pause_focus);
+                self.settings.save();
+            }
+            if reload {
+                self.act(Action::Reload, gfx);
+            }
+        }
         // Les mods viennent d'arriver : leurs textures entrent dans l'atlas.
         if let Some(img) = self.game.as_mut().and_then(|g| g.mods.as_mut()).and_then(|m| m.paint.take()) {
             gfx.set_mod_atlas(&img.0);
@@ -8376,6 +8680,9 @@ pub fn run() {
 
     }
     let mut grabbed = false;
+    // G16 : la limite d'images quand on ne joue plus : la derniere action du joueur, et la fenetre cachee.
+    let mut idle_since = Instant::now();
+    let mut hidden = false;
     // EPICUBE_TACTILE=1 : la souris tient lieu de doigt, pour essayer les commandes tactiles sur un ordinateur.
     let mouse_finger = std::env::var_os("EPICUBE_TACTILE").is_some();
     let mut pointer = (0.0f32, 0.0f32);
@@ -8402,12 +8709,14 @@ pub fn run() {
                         shell.stop_local();
                         elwt.exit();
                     }
+                    WindowEvent::Occluded(o) => hidden = o,
                     WindowEvent::Resized(s) => {
+                        hidden = s.width == 0 || s.height == 0;
                         gfx.resize(s.width, s.height);
                         crisp_scaling(&window);
                     }
                     WindowEvent::Focused(false) => {
-                        if shell.screen == Screen::Game && !shell.showcase {
+                        if shell.screen == Screen::Game && !shell.showcase && shell.settings.pause_focus {
                             shell.screen = Screen::Pause;
                         }
                         input.keys.clear();
@@ -8644,6 +8953,9 @@ pub fn run() {
                                 std::process::exit(0);
                             }
                         }
+                        if !input.pressed.is_empty() || !input.keys.is_empty() || input.dx != 0.0 || input.dy != 0.0 || input.lmb || input.rmb || input.scroll != 0.0 {
+                            idle_since = Instant::now();
+                        }
                         input.pressed.clear();
                         input.text.clear();
                         input.typed.clear();
@@ -8655,9 +8967,23 @@ pub fn run() {
                         input.rmb_click = false;
                         input.mmb_click = false;
                         // Limite d'images : on dort jusqu'a l'echeance, sans la depasser.
+                        // G16 : la fenetre cachee, 10 images ; sans rien toucher, 30 apres une minute, 10 apres dix (InactivityFpsLimiter).
+                        let idle = idle_since.elapsed().as_secs();
+                        let rest = if hidden || (shell.settings.idle_afk && idle >= 600) {
+                            10
+                        } else if shell.settings.idle_afk && idle >= 60 {
+                            30
+                        } else {
+                            0
+                        };
+                        let fps_cap = match (shell.settings.fps_max, rest) {
+                            (0, r) => r,
+                            (f, 0) => f,
+                            (f, r) => f.min(r),
+                        };
                         #[cfg(not(target_arch = "wasm32"))]
-                        if shell.settings.fps_max > 0 && bench.is_none() {
-                            let frame = Duration::from_secs_f64(1.0 / shell.settings.fps_max as f64);
+                        if fps_cap > 0 && bench.is_none() {
+                            let frame = Duration::from_secs_f64(1.0 / fps_cap as f64);
                             let spent = now.elapsed();
                             if spent + Duration::from_micros(300) < frame {
                                 std::thread::sleep(frame - spent - Duration::from_micros(300));

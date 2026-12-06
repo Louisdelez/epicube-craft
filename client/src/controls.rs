@@ -6,7 +6,7 @@
 use winit::keyboard::KeyCode;
 
 /// Nombre d'actions.
-pub const COUNT: usize = 30;
+pub const COUNT: usize = 33;
 
 /// Les actions, dans l'ordre de la page des controles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,6 +32,10 @@ pub enum Act {
     HideHud,
     Screenshot,
     Fullscreen,
+    /// G16 : garder la barre rapide (C + chiffre, en creatif), la recharger (X + chiffre), la camera cinematique.
+    SaveBar,
+    LoadBar,
+    Cinematic,
     Slot1,
 }
 
@@ -59,6 +63,9 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("interface", "Masquer l'interface", KeyCode::F1),
     ("capture", "Capture d'écran", KeyCode::F2),
     ("plein_ecran", "Plein écran", KeyCode::F11),
+    ("barre_garder", "Garder la barre (créatif)", KeyCode::KeyC),
+    ("barre_charger", "Charger une barre (créatif)", KeyCode::KeyX),
+    ("cinematique", "Caméra cinématique", KeyCode::F8),
     ("case1", "Barre rapide : case 1", KeyCode::Digit1),
     ("case2", "Barre rapide : case 2", KeyCode::Digit2),
     ("case3", "Barre rapide : case 3", KeyCode::Digit3),

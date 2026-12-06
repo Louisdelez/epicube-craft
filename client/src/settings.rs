@@ -70,12 +70,24 @@ pub struct Settings {
     pub attack_indicator: u8,
     /// Contour du bloc vise a fort contraste.
     pub outline: bool,
+    /// G16 : pause quand la fenetre perd le focus (F3 + P) ; infobulles avancees (F3 + H) ; souris inversee de gauche a
+    /// droite ; fenetre du double appui pour courir, en ticks (0 a 10, 7 par defaut) ; infos de debogage reduites ;
+    /// attaquer et utiliser a bascule ; limite d'images quand on ne joue plus ; duree des notifications (facteur).
+    pub pause_focus: bool,
+    pub adv_tips: bool,
+    pub invert_x: bool,
+    pub sprint_window: u8,
+    pub reduced_info: bool,
+    pub toggle_attack: bool,
+    pub toggle_use: bool,
+    pub idle_afk: bool,
+    pub toast_time: f32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            view: 8,
+            view: 12,
             fov: 70.0,
             sens: 1.0,
             gui: 0,
@@ -92,12 +104,12 @@ impl Default for Settings {
             mic_gate: 0.02,
             vol_voice: 1.0,
             vol_master: 1.0,
-            vol_music: 0.6,
+            vol_music: 1.0,
             vol_cats: [1.0; 7],
             subtitles: false,
             music_freq: 0,
             music_toast: 2,
-            vol_ambience: 0.7,
+            vol_ambience: 1.0,
             name: "Joueur".to_string(),
             address: "127.0.0.1".to_string(),
             controls: Default::default(),
@@ -115,6 +127,15 @@ impl Default for Settings {
             text_bg: 0.5,
             attack_indicator: 0,
             outline: false,
+            pause_focus: true,
+            adv_tips: false,
+            invert_x: false,
+            sprint_window: 7,
+            reduced_info: false,
+            toggle_attack: false,
+            toggle_use: false,
+            idle_afk: true,
+            toast_time: 1.0,
         }
     }
 }
@@ -150,6 +171,15 @@ impl Settings {
                 "fond_texte" => s.text_bg = v.parse().unwrap_or(0.5f32).clamp(0.0, 1.0),
                 "indicateur" => s.attack_indicator = v.parse().unwrap_or(0).min(2),
                 "contour_contraste" => s.outline = flag,
+                "pause_focus" => s.pause_focus = flag,
+                "infobulles_avancees" => s.adv_tips = flag,
+                "souris_inversee_x" => s.invert_x = flag,
+                "fenetre_course" => s.sprint_window = v.parse().unwrap_or(7u8).min(10),
+                "infos_reduites" => s.reduced_info = flag,
+                "attaque_bascule" => s.toggle_attack = flag,
+                "utiliser_bascule" => s.toggle_use = flag,
+                "images_inactivite" => s.idle_afk = flag,
+                "duree_notifications" => s.toast_time = v.parse().unwrap_or(1.0f32).clamp(0.5, 10.0),
                 "interface" => s.gui = v.parse().unwrap_or(0).min(4),
                 "vsync" => s.vsync = flag,
                 "plein_ecran" => s.fullscreen = flag,
@@ -231,6 +261,18 @@ impl Settings {
                 self.outline as u8
             )
             + &format!("sous_titres={}\nfrequence_musique={}\nannonce_musique={}\n", self.subtitles as u8, self.music_freq, self.music_toast)
+            + &format!(
+                "pause_focus={}\ninfobulles_avancees={}\nsouris_inversee_x={}\nfenetre_course={}\ninfos_reduites={}\nattaque_bascule={}\nutiliser_bascule={}\nimages_inactivite={}\nduree_notifications={}\n",
+                self.pause_focus as u8,
+                self.adv_tips as u8,
+                self.invert_x as u8,
+                self.sprint_window,
+                self.reduced_info as u8,
+                self.toggle_attack as u8,
+                self.toggle_use as u8,
+                self.idle_afk as u8,
+                self.toast_time
+            )
             + &crate::audio::CATS.iter().zip(self.vol_cats).map(|(c, v)| format!("{}={v}\n", c.1)).collect::<String>()
             + &self.controls.to_text();
         if let Err(e) = crate::plat::store(FILE, text.as_bytes()) {

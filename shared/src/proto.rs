@@ -554,6 +554,10 @@ pub enum ClientMsg {
     FillGrid { recipe: u16, all: bool },
     /// G13 : une cuisson cliquee au recueil du four : l'objet passe dans sa case (Maj : une pile).
     FillFurnace { input: u16, all: bool },
+    /// G16 : en creatif, une case de la barre rapide recoit cette pile (une barre sauvegardee qu'on recharge, X).
+    CreativeSlot { slot: u8, stack: Option<crate::items::Stack> },
+    /// G16 : un clic hors de la fenetre jette la pile du curseur (`all` : toute, clic gauche ; sinon une, clic droit).
+    ThrowCursor { all: bool },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -797,6 +801,10 @@ pub enum ServerMsg {
     Seed64 { full: u64 },
     /// G15 : le pays du monde d'un seul pays (rang dans `pays::ALL`).
     WorldPays { pays: u8 },
+    /// G16 : le joueur n'a plus de saturation (ses onigiris tremblent), ou en a de nouveau.
+    Starving { empty: bool },
+    /// G16 : le serveur enregistre le monde (l'indicateur de sauvegarde tourne un instant).
+    Saving,
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

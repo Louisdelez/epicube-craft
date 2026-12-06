@@ -469,6 +469,14 @@ impl App {
         self.forge().map(|f| f.cost)
     }
 
+    /// G16 : la souris est-elle hors de la fenetre (et du recueil ou de la palette a cote) ? Les fenetres qui dessinent
+    /// des boutons en dehors de leurs cases ne jettent rien.
+    pub(crate) fn outside(&self, l: &Layout, m: (f32, f32)) -> bool {
+        let inbox = |b: [f32; 4]| b[2] > 0.0 && m.0 >= b[0] && m.0 < b[0] + b[2] && m.1 >= b[1] && m.1 < b[1] + b[3];
+        let busy = matches!(self.window, WindowKind::None | WindowKind::Beacon | WindowKind::Loom | WindowKind::Stonecutter | WindowKind::Enchant | WindowKind::Anvil | WindowKind::Trade);
+        !busy && !inbox(l.panel) && !inbox(l.rpanel)
+    }
+
     /// La case sous la souris, dans la fenetre ouverte.
     pub(crate) fn hovered_slot(&self, inp: &Input, w: f32, h: f32, s: f32) -> Option<SlotRef> {
         let l = self.layout(w, h, s);
@@ -506,6 +514,9 @@ impl App {
             }
             crate::audio::play("case", 0.5);
             self.net.send(ClientMsg::Click { slot, right, shift: inp.shift() });
+        } else if self.cursor.is_some() && button != 2 && self.outside(&l, inp.mouse) {
+            // G16 : un clic hors de la fenetre jette la pile du curseur : toute au clic gauche, une au clic droit.
+            self.net.send(ClientMsg::ThrowCursor { all: button == 0 });
         } else if let Some((t, _, _)) = l.tabs.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
             crate::audio::play("case", 0.5);
             if self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE {
@@ -804,6 +815,15 @@ impl App {
                     if points > 0.0 {
                         let tough = items::armor_toughness(st.id);
                         tip.push(if tough > 0.0 { format!("Armure +{points}, robustesse +{tough}") } else { format!("Armure +{points}") });
+                    }
+                    // G16 : F3 + H : l'usure et l'identifiant de l'objet (advancedItemTooltips).
+                    if self.adv_tips {
+                        let max = items::max_dur(st.id);
+                        if max > 0 {
+                            tip.push(format!("Durabilité : {} / {max}", st.dur));
+                        }
+                        let key = items::place_block(st.id).and_then(shared::props::key).map(str::to_string).unwrap_or_else(|| shared::commands::plain(&items::name(st.id)).replace(' ', "_"));
+                        tip.push(format!("epicube:{key} (n° {})", st.id));
                     }
                 }
             } else if let SlotRef::Armor(i) = r {
@@ -1375,7 +1395,7 @@ impl App {
         left.push(format!("Graine : {}", self.seed_label.as_deref().unwrap_or("?")));
         left.push(format!("Origine d'affichage : {} {}", self.origin[0], self.origin[1]));
         // La regle `informations_reduites` : ni lieu, ni contree, ni graine (DebugScreenOverlay, reducedDebugInfo).
-        if self.reduced_debug {
+        if self.reduced() {
             left.retain(|l| !["XYZ", "Bloc", "Chunk", "Regard", "Lumière", "Biome", "Sous-sol", "Structure", "Contrée", "Graine", "Origine"].iter().any(|k| l.starts_with(k)));
         }
 
@@ -1400,14 +1420,14 @@ impl App {
             let max = items::max_dur(st.id);
             right.push(if max > 0 { format!("Tenu : {} ({} / {max})", items::label(&st), st.dur) } else { format!("Tenu : {} x{}", items::label(&st), st.n) });
         }
-        if let Some((t, _)) = self.target.filter(|_| !self.reduced_debug) {
+        if let Some((t, _)) = self.target.filter(|_| !self.reduced()) {
             let (b, m) = self.world.block(t.x, t.y, t.z);
             right.push(String::new());
             right.push(format!("Bloc visé : {} ({b}:{m})", items::name(b as u16)));
             right.push(format!("en {} {} {}", t.x + self.origin[0], t.y, t.z + self.origin[1]));
         }
         right.push(String::new());
-        right.push("F3 infos - F4 vol - F6 bordures de chunks".to_string());
+        right.push("F3 infos - F3 + Q aide des combinaisons - F4 mode - F6 bordures de chunks".to_string());
         if self.fly {
             right.push("Vol activé".to_string());
         }
@@ -1779,14 +1799,23 @@ impl App {
                 }
             }
         }
+        // G16 : sous regeneration, une vague souleve les coeurs l'un apres l'autre (tickCount % ceil(vie max + 5)) ;
+        // blesse ou soigne, ils clignotent tous les trois ticks, la vie perdue encore dessinee en pale.
+        let ticks = (self.clock * 20.0) as i64;
+        let regen_at = self.fx(shared::effects::REGENERATION).map(|_| (ticks % (20.0 + boost + 5.0).ceil() as i64) as usize);
+        let blink = self.hp_blink > 0.0 && ((self.hp_blink * 20.0) as i32 / 3) % 2 == 1;
         for k in (0..hearts).filter(|_| mortal) {
             let (i, row) = (k % 10, k / 10);
-            let y = iy - row as f32 * spacing;
+            let y = iy - row as f32 * spacing - if regen_at == Some(k) { 2.0 * s } else { 0.0 };
             // Les coeurs tremblent quand la vie est basse : 4 points au plus (Gui.renderHearts).
             let shake = if self.hp <= 4.0 { ((self.clock * 14.0 + k as f32 * 1.7).sin() * s).round() } else { 0.0 };
             let x = bx + i as f32 * 8.0 * s;
-            ui.hud(x, y + shake, s, t::HEART_EMPTY, 0, 9, WHITE);
+            ui.hud(x, y + shake, s, t::HEART_EMPTY, 0, 9, if blink { [1.0, 1.0, 1.0, 0.6] } else { WHITE });
             let fill = ((self.hp - k as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
+            let lost = ((self.hp_lost - k as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
+            if blink && lost > fill {
+                ui.hud(x, y + shake, s, t::HEART, 0, if lost < 1.0 { 5 } else { 9 }, [1.0, 0.85, 0.85, 0.55]);
+            }
             if fill > 0.0 {
                 // Empoisonne : les coeurs virent au vert.
                 // Mode extreme : des coeurs sombres, pour se rappeler qu'il n'y en aura pas d'autres.
@@ -1821,8 +1850,12 @@ impl App {
                 }
             }
         }
+        // G16 : sans saturation, les onigiris tremblent d'un point, d'autant plus souvent que la faim est basse
+        // (tickCount % (faim * 3 + 1) == 0, Gui.renderFood).
+        let jitter = self.sat_empty && ticks % (self.hunger.max(0.0) as i64 * 3 + 1) == 0;
         for i in (0..10).filter(|_| mortal && self.steed_hp.is_none()) {
             let fx = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
+            let iy = if jitter { iy + ((shared::util::hash(ticks as i32, i as i32, 77, 16) % 3) as f32 - 1.0) * s } else { iy };
             ui.hud(fx, iy, s, t::FOOD_EMPTY, 0, 9, WHITE);
             let fill = ((self.hunger - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
             if fill > 0.0 {
@@ -1845,7 +1878,7 @@ impl App {
         if self.name_t > 0.0 {
             if let Some(st) = self.inv.get(self.sel).copied().flatten() {
                 let name = crate::kinchaku::label(&st);
-                let a = self.name_t.min(1.0);
+                let a = (self.name_t / 0.5).min(1.0);
                 ui.text((w - Ui::text_width(&name, s)) / 2.0, iy - 14.0 * s, s, &name, [1.0, 1.0, 1.0, a]);
                 // G11 : ce que l'objet permet de casser et ce sur quoi il se pose en aventure (can_break, can_place_on).
                 if let Some(r) = crate::kinchaku::rights(&st) {
@@ -2036,6 +2069,21 @@ impl App {
         }
         // Les exploits tombes : un rouleau glisse en haut a droite, cinq secondes chacun, l'un apres l'autre.
         self.draw_exploit_toasts(ui, s);
+        // G16 : l'indicateur de sauvegarde, en bas a droite : un petit eventail qui tourne, puis s'efface
+        // (showAutosaveIndicator).
+        if self.saving_t > 0.0 && self.joined {
+            let a = self.saving_t.min(0.5) / 0.5;
+            let (cx, cy) = (w - 14.0 * s, h - 14.0 * s);
+            let turn = self.clock * 6.0;
+            for k in 0..5 {
+                let ang = turn + k as f32 * 0.5;
+                let (dx, dy) = (ang.cos() * 5.0 * s, ang.sin() * 5.0 * s);
+                ui.rect((cx + dx - s).floor(), (cy + dy - s).floor(), 2.0 * s, 2.0 * s, [0.95, 0.35 + 0.1 * k as f32, 0.3, a]);
+            }
+            ui.rect(cx - s, cy - s, 2.0 * s, 2.0 * s, [0.3, 0.2, 0.15, a]);
+            let label = "Sauvegarde";
+            ui.text((cx - 9.0 * s - Ui::text_width(label, s)).floor(), cy - 4.0 * s, s, label, [1.0, 1.0, 1.0, a]);
+        }
         // La liste des joueurs, tant qu'on tient Tab (le registre du temple) : vingt noms par colonne, le logo de la
         // plateforme, la latence en cinq barres ; les spectateurs en gris.
         if (inp.down(winit::keyboard::KeyCode::Tab) || self.show_tab) && !self.typing() && self.joined && !self.tab.is_empty() {
@@ -2147,14 +2195,16 @@ impl App {
         let now = self.now();
         let mut free_at = 0.0f32;
         let (tw, th) = (160.0 * s, 32.0 * s);
+        // G16 : la duree des notifications se regle (notificationDisplayTime).
+        let life = 5.0 * self.toast_time;
         for (e, t) in &self.exploit_toasts {
             let start = t.max(free_at);
-            free_at = start + 5.0;
+            free_at = start + life;
             let age = now - start;
-            if !(0.0..5.0).contains(&age) {
+            if !(0.0..life).contains(&age) {
                 continue;
             }
-            let slide = (age / 0.3).min(1.0).min((5.0 - age) / 0.3).clamp(0.0, 1.0);
+            let slide = (age / 0.3).min(1.0).min((life - age) / 0.3).clamp(0.0, 1.0);
             let x = (ui.w - 4.0 * s - tw * slide).floor();
             // Sous la languette des amis.
             let y = 26.0 * s;
@@ -2174,12 +2224,12 @@ impl App {
         // G13 : la banniere des recettes apprises (RecipeToast), sous celle des exploits, ses icones a tour de role.
         if let Some((icons, t)) = &self.recipe_toast {
             let age = now - t;
-            if (0.0..5.0).contains(&age) && !icons.is_empty() {
-                let slide = (age / 0.3).min(1.0).min((5.0 - age) / 0.3).clamp(0.0, 1.0);
+            if (0.0..life).contains(&age) && !icons.is_empty() {
+                let slide = (age / 0.3).min(1.0).min((life - age) / 0.3).clamp(0.0, 1.0);
                 let x = (ui.w - 4.0 * s - tw * slide).floor();
                 let y = 26.0 * s + if free_at > now { th + 4.0 * s } else { 0.0 };
                 ui.bevel(x, y, tw, th, s, [0.07, 0.09, 0.14, 0.95], [0.3, 0.45, 0.6, 1.0], [0.12, 0.18, 0.26, 1.0]);
-                let icon = icons[((age / 5.0) * icons.len() as f32) as usize % icons.len()];
+                let icon = icons[((age / life) * icons.len() as f32) as usize % icons.len()];
                 ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, icon, WHITE);
                 ui.text(x + 30.0 * s, y + 6.0 * s, s, "Nouvelles recettes !", [0.6, 0.85, 1.0, 1.0]);
                 ui.text(x + 30.0 * s, y + 18.0 * s, s, "Voyez votre recueil", WHITE);
