@@ -6,7 +6,7 @@ celui de la **génération 2** ; les mondes d'avant gardent leur génération 1.
 neufs sont de la **génération 3** : la génération 2 lue sur les bruits, les splines et les règles de surface de
 Minecraft, avec la graine entière de 64 bits ; les lignes qui le disent portent « génération 3 ». Depuis G50, ils sont
 de la **génération 4** : la génération 3 avec le décor posé comme Minecraft (géodes, touffes de saboten et de lotus,
-herbiers et kelp des mers, récifs de la mer chaude) ; les lignes qui le disent portent « génération 4 ».
+herbiers et kelp des mers, récifs de la mer chaude, tanières, pics de glace, argile) ; les lignes qui le disent portent « génération 4 ».
 
 Comparaison entre **Minecraft Java 26.3** (code décompilé, `sources/client-26.3`) et **Epicube Craft**
 (ce dépôt, chemins ci-dessous relatifs à sa racine). Domaine : dimensions,
@@ -28,26 +28,26 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **180 identiques** (78 %), **52 différents** (22 %), **0 absent** (après G53).
+**232 éléments Minecraft** comparés : **185 identiques** (80 %), **47 différents** (20 %), **0 absent** (après G56).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
 | 1. Hauteur, graine, types de monde, bordure | 20 | 18 | 2 | 0 |
-| 2. Générateur de terrain | 21 | 14 | 7 | 0 |
+| 2. Générateur de terrain | 21 | 15 | 6 | 0 |
 | 3. Mécanique des biomes | 7 | 3 | 4 | 0 |
-| 4. Biomes de la surface | 52 | 42 | 10 | 0 |
+| 4. Biomes de la surface | 52 | 44 | 8 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 8 | 5 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 8 | 16 | 0 |
-| 7c. Petits ouvrages de décoration | 6 | 2 | 4 | 0 |
+| 7c. Petits ouvrages de décoration | 6 | 4 | 2 | 0 |
 | 8a. Nether ↔ Yomi | 27 | 24 | 3 | 0 |
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **180** | **52** | **0** |
+| **Total** | **232** | **185** | **47** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -63,7 +63,7 @@ des gabarits.
    cheminées des canyons à nous.
 3. **Structures assemblées par gabarits** : une seule maison par style de village et pas d'enclos, fort d'un seul
    niveau, cité, dōjō, palais de Ryūgū, relais, campement, épave, manoir, forteresse et bastion de Yomi dessinés à
-   nous ; fossiles en deux ou six formes ; donjons posés loin des grottes (géodes faites en G50).
+   nous ; fossiles en deux ou six formes (géodes faites en G50, tanières en G54).
 4. ~~**Densités de décor par biome**~~ : faites en G14 (baies, bambou, pastèques, arbres), puis en génération 4
    (G51 à G53 : saboten et lotus par touffes, herbiers et kelp des mers, récifs de la mer chaude).
 5. **Grottes** : le routeur de Minecraft en G15 (salles, spaghetti, nouilles, piliers, entrées) ; restent les
@@ -129,7 +129,7 @@ des gabarits.
 | Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `identique` (génération 3, G14) : le pays d'une colonne est celui du plus proche de quatre coins de cases décalés au hasard (`gen::zoomed_pays`, comme le « fiddle » de `BiomeManager`) | (technique) |
 | Sources `spring_water` (25/chunk, Y ≤ 192) et `spring_lava` (20/chunk, biaisé vers le bas) | cascades, coulées dans les parois | génération 2 : 25 et 20 essais, quatre roches et un trou, la source coule au chargement du chunk — `gen::springs` | `différent` : pas de source au bord du chunk | « Wakimizu » : sources jaillissant des falaises ; « coulées de magma » |
 | Lacs de lave `lake_lava_surface` (1 chunk sur 200) et `lake_lava_underground` (1 sur 9) | obsidienne, danger | génération 2 : les deux, forme et bords de LakeFeature — `gen::lava_lakes`, `gen::lake` ; bassins des terres volcaniques en plus | `différent` : la boîte du lac est celle du chunk | — |
-| Disques `disk_sand` (3/chunk), `disk_clay`, `disk_gravel` sous l'eau ; rochers moussus `forest_rock` | argile, décor | Disques d'argile nendo (D5f) ; génération 2 : disques de sable (3, rayon 2 à 6, sagan sur le vide) et de gravier (1, rayon 2 à 5) sur la terre du fond — `gen::disks` ; deux rochers moussus par chunk dans les vieilles forêts de sugi (BlockBlobFeature) — `gen::forest_rocks` | `différent` : le disque d'argile change aussi le lit de sable | « pierres moussues » des forêts de cèdres |
+| Disques `disk_sand` (3/chunk), `disk_clay`, `disk_gravel` sous l'eau ; rochers moussus `forest_rock` | argile, décor | Disques d'argile nendo (D5f) ; génération 2 : disques de sable (3, rayon 2 à 6, sagan sur le vide) et de gravier (1, rayon 2 à 5) sur la terre du fond — `gen::disks` ; deux rochers moussus par chunk dans les vieilles forêts de sugi (BlockBlobFeature) — `gen::forest_rocks` | `identique` (génération 4, G56) : le disque d'argile ne change que la terre (et l'argile), du fond de l'origine à deux blocs au-dessus, comme Minecraft ; les générations 2 et 3 changent aussi le lit de sable | « pierres moussues » des forêts de cèdres |
 
 ## 3. Mécanique des biomes
 
@@ -158,7 +158,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `plains` | plaine ouverte, villages, chevaux | pays « Plaine de susuki », bois `OPEN_PLAIN` : 0,05 essai par chunk, hinoki et grand hinoki (un sur trois), un nid de mitsubachi sur vingt arbres ; uma (5, par 2 à 6) et roba (1, par 1 à 3) avec la ferme (E2f) ; villages | `identique` | — |
 | `sunflower_plains` | variante fleurie, tournesols | pays « Plaine de himawari » : les touffes de himawari (une sur trois par chunk) et les fleurs de la plaine (E2c) | `identique` | « Plaine de himawari » : champs de tournesols de Hokuryū |
 | `snowy_plains` | plaine gelée, igloos, villages enneigés | pays « Champs de neige », bois `SNOW_FIELD` : 0,1 essai de sugi par chunk ; couche de neige du dessus (`freeze_top`) ; usagi (10) et higuma (1, par 1 ou 2) ; kamakura et villages de gasshō-zukuri | `identique` (génération 3, G14) : herbe sous la couche de neige ; la génération 2 garde un sol de neige | — |
-| `ice_spikes` | pics de glace tassée | pays « Forêt de juhyō » (E2a) : neige, colonnes de glace tassée de 5 à 10 blocs (3 essais par tronçon) et flèches de 18 à 45 blocs (1 sur 60) — `gen::ice_features` (E2d) | `différent` : nos colonnes sont des disques qui s'amincissent, pas la forme de Minecraft | « Forêt de juhyō » : monstres de givre de Zaō, colonnes de glace |
+| `ice_spikes` | pics de glace tassée | pays « Forêt de juhyō » (E2a) : neige, colonnes de glace tassée de 5 à 10 blocs (3 essais par tronçon) et flèches de 18 à 45 blocs (1 sur 60) — `gen::ice_features` (E2d) | `identique` (génération 4, G55) : les pics de Minecraft (`shared/src/hyochu.rs`) : sept à dix étages en disques effrités, reflétés vers le bas quand ils sont larges, racine jusqu'à la roche, grande flèche une fois sur soixante, plaques de glace tassée ; les générations 2 et 3 gardent nos colonnes | « Forêt de juhyō » : monstres de givre de Zaō, colonnes de glace |
 | `desert` | sable, cactus, pyramides, villages, puits | pays « Dunes » : sable sur sagan (jusqu'à 30 blocs, D7b), herbes sèches et buissons morts (`kusa::vegs_of`), usagi et rakuda ; tombe kofun, village des dunes, puits | `identique` (génération 4, G51) : saboten par touffes de dix essais un chunk sur six (un sur treize dans les canyons), une à trois de haut, fleur une fois sur quatre, jamais contre un bloc plein — `gen::patches` ; les générations 2 et 3 gardent une colonne sur 160 | — |
 | `swamp` | eaux basses, nénuphars, sorcières, slimes | pays « Marais de lotus », bois `MARSH` : hinoki des marais à lianes, 2,1 essais par chunk ; eau `#617b64` (E2b), cabane de la yamauba (E6c), gama (10, par 2 à 5) | `identique` (génération 4, G51) : quatre touffes de dix lotus par chunk de marais ou de mangrove — `gen::patches` ; les générations 2 et 3 gardent une case d'eau sur six | — |
 | `mangrove_swamp` | mangrove, vase, racines | pays « Mangrove d'Iriomote », bois `HIRUGI_MANGROVE` : 25 essais par chunk, grand hirugi (85 %) et hirugi, racines, boue sur quatre cases, pousses pendues, lianes ; gama (10, par 2 à 5) | `identique` | « Mangrove d'Iriomote » : palétuviers hirugi, vase de lagune |
@@ -206,7 +206,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `deep_cold_ocean` | mer froide profonde | pays « Fosse du Japon nord » : kelp dense, amamo rare et souvent grand (E2f) | `identique` (génération 4, G52) : 40 essais d'amamo (grand 8 fois sur 10), kelp au bruit × 120 | « Fosse du Japon nord » |
 | `frozen_ocean` | banquise, icebergs, ours | pays « Mer d'Okhotsk » (E2a) : eau gelée en surface, gravier au fond, icebergs (E2d) | `identique` : le higuma (ours blanc) naît sur la glace, poids 1, par un ou deux (G9) | « Mer d'Okhotsk » : glaces dérivantes (ryūhyō) de Shiretoko |
 | `deep_frozen_ocean` | banquise profonde | pays « Fosse d'Okhotsk » : gravier sous la banquise, ni kelp ni amamo, icebergs (E2d) | `identique` : le higuma naît sur la glace, comme en surface (G9) | « Fosse d'Okhotsk » |
-| `mushroom_fields` | île sans monstres, vaches-champignons | pays « Île des shiitake » (continentalité sous −1,05) : kinshi, un champignon géant par chunk (`SHIITAKE_ISLAND`), aucun monstre, koke-shika seuls (E2c) | `différent` : petits champignons à la règle ordinaire (un sur 256 et 512) et non à celle de la taïga | « Île des shiitake » : champignons géants, ushi-kinoko (vache-champignon), aucun yōkai |
+| `mushroom_fields` | île sans monstres, vaches-champignons | pays « Île des shiitake » (continentalité sous −1,05) : kinshi, un champignon géant par chunk (`SHIITAKE_ISLAND`), aucun monstre, koke-shika seuls (E2c) | `identique` (génération 4, G56) : shiitake un chunk sur quatre et beni-tengu un sur 256, la règle de la taïga ; les générations 2 et 3 gardent la règle ordinaire | « Île des shiitake » : champignons géants, ushi-kinoko (vache-champignon), aucun yōkai |
 
 En plus chez Epicube (pas de modèle Minecraft) : **Terres volcaniques** (basalte, sources chaudes, lave), la moitié
 des pics de pierre en génération 2 (`Pays::Volcano`, `gen::pays_at`).
@@ -309,12 +309,12 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `monster_room` (10 essais/chunk + 4 profonds ; il faut 1 à 5 ouvertures sur une grotte ; 2 coffres max, stèle zombie/squelette/araignée) | donjon à stèle | Tanière : salle 7 × 7 × 5 de pierre moussue, stèle, 2 coffres, 1 chunk sur 14, Y 16..99 (MC −48..35) — `surface` de `shared/src/gen.rs` (les deux générations) | `différent` : posée même loin de toute grotte, toujours 2 coffres | — |
+| `monster_room` (10 essais/chunk + 4 profonds ; il faut 1 à 5 ouvertures sur une grotte ; 2 coffres max, stèle zombie/squelette/araignée) | donjon à stèle | Tanière : salle 7 × 7 × 5 de pierre moussue, stèle, 2 coffres, 1 chunk sur 14, Y 16..99 (MC −48..35) — `surface` de `shared/src/gen.rs` (les deux générations) | `identique` (génération 4, G54) : la tanière de Minecraft (`gen::dungeons`) : 10 essais par chunk de la cote 64 au haut du monde et 4 de 6 à 63, salle de 5 ou 7 de côté sur 4 de haut, sol et plafond pleins, une à cinq ouvertures sur l'air au pied des murs, sol moussu trois fois sur quatre, deux coffres en trois essais là où un seul mur touche, stèle de zombie (2 sur 4), de squelette ou d'araignée ; l'essai est ramené dans son chunk ; les générations 1 à 3 gardent la salle fixe | — |
 | `amethyst_geode` (1 chunk sur 24, Y −58..30, 4 couches dont 8,3 % d'améthyste bourgeonnante, fissure 95 %) | cristaux qui repoussent | Géode : basalte, hōkai-seki, suishō dont 8,3 % de roche-mère qui fait repousser les cristaux (D15g), vide ; rayon 5–7, 3 régions de 4 × 4 chunks sur 10 (≈ 1/53 chunks), Y 12..96 (MC −52..32) — `gen::geode` | `identique` (génération 4, G50) : la géode de Minecraft (`shared/src/geode.rs`) : un chunk sur 24, Y 6..94 (MC −58..30), trois ou quatre points à 4–6 blocs de l'origine, couches par la somme des inverses des distances (creux, suishō dont 8,3 % de roche-mère, hōkai-seki, basalte), fissure 95 fois sur 100, pousses sur 35 % des roches-mères à leur première face libre ; peinte chunk par chunk ; les générations 2 et 3 gardent `gen::geode` | — |
 | `fossil_upper` / `fossil_lower` (1 chunk sur 64) | os, décor, charbon/diamant | « Os de dragon » (E7g, génération 2, un chunk sur 64) : une échine et ses côtes ou un crâne de blocs d'ossements, tourné au hasard, un sur dix manquant ; en haut (cotes 64 à 127) un bloc voisin sur dix devient du charbon, en bas (0 à 56) du diamant ; jamais plus de quatre os à l'air — `shukuba::fossil` | `différent` : deux formes dessinées au lieu de huit gabarits ; tient dans son chunk | — |
 | `desert_well` (1 chunk sur 1 000 dans le désert) | eau en désert, archéologie | Puits du désert (génération 2, un chunk du désert sur mille, sur le sable) : bassin de grès, eau en croix, margelle, quatre piliers, toit de demi-dalles ; deux cases de sable à fouiller sous l'eau (table du puits) — `structures::desert_well` | `identique` | — |
 | `iceberg_packed` (1/16) / `iceberg_blue` (1/200), `blue_ice` | glace, navigation | icebergs de glace tassée au centre d'un tronçon sur 16 des mers d'Okhotsk, cœur de glace bleue 1 fois sur 12 (≈ 1/192) — `gen::ice_features` (E2d) | `différent` : forme refaite à la main, l'iceberg reste dans son tronçon | « Ryūhyō » (glaces dérivantes) |
-| `ice_spike` (3/chunk) | pics de glace | trois essais par chunk dans la forêt de juhyō : colonnes de 5 à 10 blocs, flèche de 18 à 45 une fois sur 60 — `gen::ice_features` (E2d) | `différent` : disques qui s'amincissent, pas la forme de Minecraft ; pas de plaques de glace (`ice_patch`) | (vient avec la Forêt de juhyō) |
+| `ice_spike` (3/chunk) | pics de glace | trois essais par chunk dans la forêt de juhyō : colonnes de 5 à 10 blocs, flèche de 18 à 45 une fois sur 60 — `gen::ice_features` (E2d) | `identique` (génération 4, G55) : IceSpikeFeature (trois essais par chunk sur un bloc de neige, départ 0 à 3 au-dessus, 7 à 10 de haut, large de haut / 4 plus 0 ou 1, flèche de 10 à 39 plus haut une fois sur 60, racine 3 × 3 jusqu'à la cote 114, MC 50) et `ice_patch` (deux essais, disque de rayon 2 ou 3 sur trois blocs) — `shared/src/hyochu.rs` | (vient avec la Forêt de juhyō) |
 
 ## 8. Dimensions
 

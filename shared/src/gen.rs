@@ -1025,7 +1025,10 @@ fn surface_mushrooms(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
             for red in [false, true] {
                 let (bx, bz) = (ncx * 16 + rng.range(0, 16), ncz * 16 + rng.range(0, 16));
                 let (ph, biome) = column(seed, bx, bz);
-                let (count, rarity) = mushroom_tries(wood(seed, bx, bz, biome), red);
+                let w = wood(seed, bx, bz, biome);
+                // G56 : en generation 4, l'ile des shiitake suit la regle de la taiga de Minecraft (shiitake un chunk sur
+                // quatre, beni-tengu un sur 256).
+                let (count, rarity) = if seed.gen() >= 4 && w.is_some_and(|x| std::ptr::eq(x, &SHIITAKE_ISLAND)) { (1, if red { 256 } else { 4 }) } else { mushroom_tries(w, red) };
                 for _ in 0..count {
                     let (roll, ox, oz) = (rng.next(), rng.range(0, 16), rng.range(0, 16));
                     if roll % rarity != 0 {
@@ -2056,6 +2059,86 @@ pub fn geode(seed: Seed, rx: i32, rz: i32) -> Option<([i32; 3], i32)> {
 /// G51 : un tirage triangulaire de -`n` a `n` (TrapezoidInt.triangle).
 fn triangle(rng: &mut Rng, n: i32) -> i32 {
     rng.range(0, n + 1) + rng.range(0, n + 1) - n
+}
+
+/// G54 : les tanieres de la generation 4, comme Minecraft (MonsterRoomFeature, `monster_room` et `monster_room_deep`) :
+/// dix essais par chunk entre la cote 64 et le haut du monde (MC 0 et le haut), quatre entre 6 et 63 (MC −58 et −1).
+/// La salle fait 5 ou 7 de cote dans chaque sens (interieur 3 ou 5) sur 4 de haut ; son sol et son plafond doivent
+/// etre pleins, et entre une et cinq cases de son pied de mur doivent donner sur l'air (une grotte) avec de l'air
+/// au-dessus. Le creux se vide, les murs et le sol pleins deviennent de la pierre (le sol moussu trois fois sur
+/// quatre), ce qui ne repose sur rien tombe en air ; deux coffres, chacun en trois essais, la ou un seul mur touche ;
+/// au centre, une stele de zombie (deux fois sur quatre), de squelette ou d'araignee. L'essai est ramene dans son
+/// chunk, pour que la salle n'en deborde pas.
+fn dungeons(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
+    let mut rng = Rng::new(hash(cx, 0xd0e1, cz, seed.n.wrapping_add(0xd0e1)) as u64 | 1);
+    let solid = |c: &Chunk, p: [i32; 3]| {
+        let i = idx(p[0] as usize, p[1] as usize, p[2] as usize);
+        crate::blocks::solid(c.b[i], c.m[i])
+    };
+    for k in 0..14 {
+        let (lo, hi) = if k < 10 { (64, H as i32 - 6) } else { (6, 63) };
+        let (ox, oz, oy) = (rng.range(0, 16), rng.range(0, 16), rng.range(lo, hi + 1));
+        let (xr, zr) = (rng.range(2, 4), rng.range(2, 4));
+        let (ox, oz) = (ox.clamp(xr + 1, 14 - xr), oz.clamp(zr + 1, 14 - zr));
+        let (xa, xb, za, zb) = (-xr - 1, xr + 1, -zr - 1, zr + 1);
+        let mut openings = 0;
+        let mut ok = true;
+        'scan: for x in xa..=xb {
+            for y in -1..=4 {
+                for z in za..=zb {
+                    let p = [ox + x, oy + y, oz + z];
+                    let s = solid(c, p);
+                    if (y == -1 || y == 4) && !s {
+                        ok = false;
+                        break 'scan;
+                    }
+                    let edge = x == xa || x == xb || z == za || z == zb;
+                    if edge && y == 0 && c.get(p[0] as usize, p[1] as usize, p[2] as usize) == AIR && c.get(p[0] as usize, p[1] as usize + 1, p[2] as usize) == AIR {
+                        openings += 1;
+                    }
+                }
+            }
+        }
+        if !ok || !(1..=5).contains(&openings) {
+            continue;
+        }
+        for x in xa..=xb {
+            for y in (-1..=3).rev() {
+                for z in za..=zb {
+                    let p = [ox + x, oy + y, oz + z];
+                    let (ux, uy, uz) = (p[0] as usize, p[1] as usize, p[2] as usize);
+                    let here = c.get(ux, uy, uz);
+                    if matches!(here, BEDROCK | CHEST | SPAWNER) {
+                        continue;
+                    }
+                    let edge = x == xa || x == xb || z == za || z == zb || y == -1;
+                    if !edge {
+                        set_m(c, ux, uy, uz, AIR, 0);
+                    } else if !solid(c, [p[0], p[1] - 1, p[2]]) {
+                        set_m(c, ux, uy, uz, AIR, 0);
+                    } else if solid(c, p) {
+                        let b = if y == -1 && rng.range(0, 4) != 0 { MOSS } else { COBBLE };
+                        set_m(c, ux, uy, uz, b, 0);
+                    }
+                }
+            }
+        }
+        for _ in 0..2 {
+            for _ in 0..3 {
+                let p = [ox + rng.range(0, xr * 2 + 1) - xr, oy, oz + rng.range(0, zr * 2 + 1) - zr];
+                if c.get(p[0] as usize, p[1] as usize, p[2] as usize) != AIR {
+                    continue;
+                }
+                let walls = crate::signal::DIRS4.iter().filter(|d| solid(c, [p[0] + d[0], p[1], p[2] + d[2]])).count();
+                if walls == 1 {
+                    set_m(c, p[0] as usize, p[1] as usize, p[2] as usize, CHEST, 0);
+                    break;
+                }
+            }
+        }
+        let mob = [crate::mobs::SKELETON, crate::mobs::ZOMBIE, crate::mobs::ZOMBIE, crate::mobs::SPIDER][rng.range(0, 4) as usize];
+        set_m(c, ox as usize, oy as usize, oz as usize, SPAWNER, mob);
+    }
 }
 
 /// G51 : les touffes de la generation 4, comme Minecraft (patch_cactus_desert, patch_waterlily) : dans un chunk de
@@ -3684,10 +3767,13 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         }
     }
 
-    // Taniere : salle de pierre moussue, une stele maudite au centre, deux coffres.
+    // Taniere : salle de pierre moussue, une stele maudite au centre, deux coffres ; en generation 4, celles de
+    // Minecraft (voir `dungeons`).
     let den = hash(cx, 5, cz, seed.wrapping_add(91));
     let dy0 = 16 + (den >> 8) as i32 % 84;
-    if den % 14 == 0 && hs[7][7] > seed.sea() + 2 && (4..11).all(|i| hs[i][7] > dy0 + 11 && hs[7][i] > dy0 + 11) {
+    if seed.gen() >= 4 {
+        dungeons(&mut c, seed, cx, cz);
+    } else if den % 14 == 0 && hs[7][7] > seed.sea() + 2 && (4..11).all(|i| hs[i][7] > dy0 + 11 && hs[7][i] > dy0 + 11) {
         for lz in 4..11usize {
             for lx in 4..11usize {
                 for dy in 0..5usize {
@@ -3768,8 +3854,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             let (px, pz) = (ncx * 16 + rng.range(0, 16), ncz * 16 + rng.range(0, 16));
             let radius = rng.range(2, 4);
             let (ph, biome) = column(seed, px, pz);
-            // L'origine est la case au-dessus du fond : il y faut de l'eau (pas la glace des pays de neige).
-            if ph >= seed.sea() || (biome == Biome::Snow && ph + 1 == seed.sea()) {
+            // L'origine est la case au-dessus du fond : il y faut de l'eau (pas la glace des pays de neige ; en
+            // generation 4, la glace de la surface selon la temperature).
+            let frozen = if seed.gen() >= 4 { ph + 1 == seed.sea() && temperature_at(seed, column_pays(seed, px, pz).1, px, seed.sea(), pz) < crate::pays::FREEZING } else { biome == Biome::Snow && ph + 1 == seed.sea() };
+            if ph >= seed.sea() || frozen {
                 continue;
             }
             for dz in -radius..=radius {
@@ -3779,6 +3867,16 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                         continue;
                     }
                     let (lx, lz) = (lx as usize, lz as usize);
+                    // G56 : en generation 4, comme Minecraft (cible : la terre et l'argile), la terre seule devient argile,
+                    // du fond de l'origine a deux blocs au-dessus, que la colonne soit noyee ou non.
+                    if seed.gen() >= 4 {
+                        for y in ph..=(ph + 2).min(H as i32 - 2) {
+                            if c.get(lx, y as usize, lz) == DIRT {
+                                c.set(lx, y as usize, lz, NENDO);
+                            }
+                        }
+                        continue;
+                    }
                     // Seul un fond noye change, et rien au-dessus de lui ; le gravier des eaux profondes reste tel quel
                     // (et le sable qu'il couvre aussi).
                     if hs[lz][lx] >= seed.sea() || !matches!(c.get(lx, hs[lz][lx] as usize, lz), SAND | DIRT | NENDO) {
@@ -4337,9 +4435,13 @@ fn ice_features(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, lands: &[[Pays; 16]
             }
         }
     };
+    // G55 : en generation 4, les pics et les plaques de Minecraft (voir `hyochu`).
+    if seed.gen() >= 4 {
+        crate::hyochu::paint(c, seed, cx, cz);
+    }
     for _ in 0..3 {
         let (lx, lz) = (rng.range(3, 13), rng.range(3, 13));
-        if lands[lz as usize][lx as usize] != Pays::IceSpikes {
+        if seed.gen() >= 4 || lands[lz as usize][lx as usize] != Pays::IceSpikes {
             continue;
         }
         let h = hs[lz as usize][lx as usize];
@@ -4923,6 +5025,37 @@ mod tests {
         let per = grass as f64 / oceans.len() as f64;
         assert!((12.0..48.0).contains(&per), "amamo par chunk : {per}");
         assert!(kelp > 0, "du kelp");
+    }
+
+    /// G54 : en generation 4, les tanieres de Minecraft : une stele de zombie, de squelette ou d'araignee sur un sol
+    /// de pierre, au plus deux coffres contre un mur, et une a cinq ouvertures sur l'air au pied des murs.
+    #[test]
+    fn dungeons_open_on_caves() {
+        let seed = Seed::new(20251, 4);
+        let mut rooms = 0;
+        let mut chests = 0;
+        for cx in -12..12 {
+            for cz in -12..12 {
+                let c = surface(seed, cx, cz);
+                for y in 2..H - 6 {
+                    for z in 3..13 {
+                        for x in 3..13 {
+                            // (Les steles des galeries de mine sont celles des jorogumo.)
+                            if c.get(x, y, z) != SPAWNER || !matches!(c.m[idx(x, y, z)], crate::mobs::ZOMBIE | crate::mobs::SKELETON | crate::mobs::SPIDER) {
+                                continue;
+                            }
+                            rooms += 1;
+                            assert!(matches!(c.get(x, y - 1, z), COBBLE | MOSS | AIR), "sol : {}", c.get(x, y - 1, z));
+                            let near = (x - 3..=x + 3).flat_map(|a| (z - 3..=z + 3).map(move |b| (a, b))).filter(|&(a, b)| c.get(a, y, b) == CHEST).count();
+                            assert!(near <= 2, "{near} coffres");
+                            chests += near;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(rooms >= 3, "{rooms} tanieres dans 576 chunks");
+        assert!(chests > 0, "des coffres");
     }
 
     /// G51 : en generation 4, les saboten du desert par touffes (un chunk sur six), jamais l'un contre l'autre, sur le
