@@ -428,6 +428,9 @@ pub struct Caves {
     pillar_rareness: Normal,
     pillar_thickness: Normal,
     lava: Normal,
+    barrier: Normal,
+    floodedness: Normal,
+    spread: Normal,
 }
 
 /// La rarete des spaghetti en 3D (type 1 de `weird_scaled_sampler`) : 0,75, 1, 1,5 ou 2.
@@ -488,6 +491,9 @@ impl Caves {
             pillar_rareness: n("pillar_rareness", -8, &[1.0]),
             pillar_thickness: n("pillar_thickness", -8, &[1.0]),
             lava: n("aquifer_lava", -1, &[1.0]),
+            barrier: n("aquifer_barrier", -3, &[1.0]),
+            floodedness: n("aquifer_fluid_level_floodedness", -7, &[1.0]),
+            spread: n("aquifer_fluid_level_spread", -5, &[1.0]),
         }
     }
 
@@ -545,6 +551,18 @@ impl Caves {
         let open = caves.min(self.entrances(x, y, z)).min(self.spaghetti_2d(x, y, z) + self.roughness(x, y, z));
         let p = self.pillars(x, y, z);
         open.max(if p < 0.03 { -1.0e6 } else { p })
+    }
+
+    /// G66 : les bruits de l'Aquifer de Minecraft (en Y de Minecraft) : la barriere entre deux nappes (aux echelles 1
+    /// et 0,5), l'inondation d'une nappe (1 et 0,67), l'ecart de son niveau, lu par cellules (1 et 0,714).
+    pub fn aquifer_barrier(&self, x: f64, y: f64, z: f64) -> f64 {
+        self.barrier.value(x, y * 0.5, z)
+    }
+    pub fn aquifer_floodedness(&self, x: f64, y: f64, z: f64) -> f64 {
+        self.floodedness.value(x, y * 0.67, z)
+    }
+    pub fn aquifer_spread(&self, x: f64, y: f64, z: f64) -> f64 {
+        self.spread.value(x, y * 0.714_285_714_285_714_3, z)
     }
 
     /// Une poche de lave dans les nappes profondes (en Y de Minecraft) : le bruit lu par cellules de 64 × 40 × 64.

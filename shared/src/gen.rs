@@ -1285,6 +1285,178 @@ fn io_decor(c: &mut Chunk, seed: Seed, p: [usize; 3], w: [i32; 2], r: u32) {
 /// plafond et un autre se dresse du sol, d'un rayon de 2 a 6 (un tiers de la hauteur au plus), d'une hauteur de 0,4
 /// a 2 fois leur rayon pour l'un, 0,4 a 1,5 pour l'autre ; quand ils se touchent, ils font une colonne. Le cone reste
 /// dans son chunk.
+/// G65 : le profil d'une grande concretion de Minecraft (DripstoneUtils.getDripstoneHeight) : sa hauteur a la
+/// distance `xz` de l'axe.
+fn drip_height(xz: f64, radius: f64, scale: f64, blunt: f64) -> f64 {
+    let r = xz.max(blunt) / radius * 0.384;
+    let h = scale * (0.75 * r.powf(4.0 / 3.0) - r.powf(2.0 / 3.0) - r.ln() / 3.0);
+    h.max(0.0) / 0.384 * radius
+}
+
+/// G65 : une grande concretion (LargeDripstone) : sa base, son sens, son rayon, son emoussement et son echelle.
+struct BigDrip {
+    root: [i32; 3],
+    up: bool,
+    radius: i32,
+    blunt: f64,
+    scale: f64,
+}
+
+impl BigDrip {
+    fn height_at(&self, d: f64) -> i32 {
+        drip_height(d, self.radius as f64, self.scale, self.blunt) as i32
+    }
+}
+
+/// Le vent d'une paire (WindOffsetter) : un decalage par etage depuis la cote du depart.
+fn drip_wind(wind: Option<(i32, [f64; 2])>, p: [i32; 3]) -> [i32; 3] {
+    match wind {
+        Some((oy, w)) => {
+            let dy = (oy - p[1]) as f64;
+            [p[0] + (w[0] * dy).floor() as i32, p[1], p[2] + (w[1] * dy).floor() as i32]
+        }
+        None => p,
+    }
+}
+
+/// G65 : les grandes concretions de Minecraft (LargeDripstoneFeature, large_dripstone) dans les grottes a concretions
+/// de la generation 4 : 10 a 48 essais par chunk, des cotes 0 a 320 ; depuis l'air ou l'eau, la colonne se cherche
+/// sur 30 cases jusqu'au plafond et au sol de roche ; haute de 4 au moins, elle porte une paire de rayon 3 a 19 (au
+/// plus le tiers de sa hauteur), emoussee de 0,3 a 0,9 en haut et de 0,4 a 1 en bas, a l'echelle 0,4 a 2 ; si les
+/// deux sont larges de 4 et emoussees de 0,6, le vent les penche (0 a 0,3 case par etage) ; chaque base recule de
+/// dix cases au plus jusqu'a s'ancrer dans la roche, en retrecissant de moitie a chaque echec. Les paires des chunks
+/// voisins debordent : le depart et l'ancrage se lisent sur le relief commun, les blocs se posent dans ce chunk.
+fn large_dripstones(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
+    use crate::shonyu::SHONYU;
+    let mut relief = Relief::new(seed);
+    let (x0, z0) = (cx * 16, cz * 16);
+    let empty = |b: B| matches!(b, AIR | WATER);
+    let open = |b: B| matches!(b, AIR | WATER | LAVA);
+    let stone = |b: B| matches!(b, STONE | SLATE) || crate::ishi::natural(b);
+    let edge = |b: B| stone(b) || b == SHONYU || b == LAVA;
+    for ncz in cz - 2..=cz + 2 {
+        for ncx in cx - 2..=cx + 2 {
+            // Les grottes a concretions veulent une continentalite de 0,3 au moins : un chunk bien en deca n'en a pas.
+            if crate::chikei::climate(seed, ncx * 16 + 8, ncz * 16 + 8).c < 0.2 {
+                continue;
+            }
+            let mut rng = Rng::new(hash(ncx, 0xd41, ncz, seed.n.wrapping_add(0xd41)) as u64 | 1);
+            for _ in 0..rng.range(10, 49) {
+                let p = [ncx * 16 + rng.range(0, 16), rng.range(0, 320), ncz * 16 + rng.range(0, 16)];
+                let sub = rng.next();
+                if p[0] < x0 - 30 || p[0] > x0 + 45 || p[2] < z0 - 30 || p[2] > z0 + 45 || cavern_at(seed, p[0], p[1], p[2], 0) != Cavern::Dripstone || !empty(relief.get(p[0], p[1], p[2])) {
+                    continue;
+                }
+                let mut scan = |dir: i32| {
+                    let mut y = p[1];
+                    for _ in 1..30 {
+                        if !empty(relief.get(p[0], y, p[2])) {
+                            break;
+                        }
+                        y += dir;
+                    }
+                    edge(relief.get(p[0], y, p[2])).then_some(y)
+                };
+                let (Some(ceil), Some(floor)) = (scan(1), scan(-1)) else { continue };
+                let height = ceil - floor - 1;
+                if height < 4 {
+                    continue;
+                }
+                let mut rng = Rng::new(sub as u64 | 1);
+                let most = ((height as f64 * 0.33) as i32).clamp(3, 19);
+                let radius = rng.range(3, most + 1);
+                let mut pair = [(ceil - 1, false, 0.3, 0.9), (floor + 1, true, 0.4, 1.0)].map(|(y, up, lo, hi)| {
+                    let blunt = lo + rng.f() as f64 * (hi - lo);
+                    let scale = 0.4 + rng.f() as f64 * 1.6;
+                    BigDrip { root: [p[0], y, p[2]], up, radius, blunt, scale }
+                });
+                let wind = if pair.iter().all(|d| d.radius >= 4 && d.blunt >= 0.6) {
+                    let speed = rng.f() as f64 * 0.3;
+                    let dir = rng.f() as f64 * std::f64::consts::PI;
+                    Some((p[1], [dir.cos() * speed, dir.sin() * speed]))
+                } else {
+                    None
+                };
+                // moveBackUntilBaseIsInsideStoneAndShrinkRadiusIfNecessary
+                let mut anchored = [false; 2];
+                for (k, d) in pair.iter_mut().enumerate() {
+                    'shrink: while d.radius > 1 {
+                        let mut m = d.root;
+                        for _ in 0..d.height_at(0.0).min(10) {
+                            if relief.get(m[0], m[1], m[2]) == LAVA {
+                                break 'shrink;
+                            }
+                            let q = drip_wind(wind, m);
+                            let embedded = !open(relief.get(q[0], q[1], q[2])) && {
+                                let arc = 6.0f32 / d.radius as f32;
+                                let mut a = 0.0f32;
+                                let mut ok = true;
+                                while a < std::f32::consts::TAU {
+                                    let (dx, dz) = ((a.cos() * d.radius as f32) as i32, (a.sin() * d.radius as f32) as i32);
+                                    if open(relief.get(q[0] + dx, q[1], q[2] + dz)) {
+                                        ok = false;
+                                        break;
+                                    }
+                                    a += arc;
+                                }
+                                ok
+                            };
+                            if embedded {
+                                d.root = m;
+                                anchored[k] = true;
+                                break 'shrink;
+                            }
+                            m[1] += if d.up { -1 } else { 1 };
+                        }
+                        d.radius /= 2;
+                    }
+                }
+                for (k, d) in pair.iter().enumerate() {
+                    if !anchored[k] {
+                        continue;
+                    }
+                    for dx in -d.radius..=d.radius {
+                        for dz in -d.radius..=d.radius {
+                            let dist = ((dx * dx + dz * dz) as f32).sqrt();
+                            if dist > d.radius as f32 {
+                                continue;
+                            }
+                            let mut h = d.height_at(dist as f64);
+                            if h <= 0 {
+                                continue;
+                            }
+                            if rng.f() < 0.2 {
+                                h = (h as f32 * (0.8 + rng.f() * 0.2)) as i32;
+                            }
+                            let mut q = [d.root[0] + dx, d.root[1], d.root[2] + dz];
+                            let top = if d.up { relief.top(q[0], q[2]) + 1 } else { i32::MAX };
+                            let mut out = false;
+                            for _ in 0..h {
+                                if q[1] >= top || !(1..H as i32 - 1).contains(&q[1]) {
+                                    break;
+                                }
+                                let w = drip_wind(wind, q);
+                                let (lx, lz) = (w[0] - x0, w[2] - z0);
+                                let inside = (0..16).contains(&lx) && (0..16).contains(&lz);
+                                let b = if inside { c.get(lx as usize, w[1] as usize, lz as usize) } else { relief.get(w[0], w[1], w[2]) };
+                                if open(b) {
+                                    out = true;
+                                    if inside {
+                                        set_m(c, lx as usize, w[1] as usize, lz as usize, SHONYU, 0);
+                                    }
+                                } else if out && stone(b) {
+                                    break;
+                                }
+                                q[1] += if d.up { 1 } else { -1 };
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn big_dripstones(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     use crate::shonyu::SHONYU;
     let mut rng = Rng::new((hash(cx, 67, cz, seed.n) as u64) << 32 | hash(cz, 71, cx, seed.n) as u64);
@@ -1515,6 +1687,181 @@ fn ore_vein(seed: Seed, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
 /// sol du milieu du chunk. Le lac (LakeFeature) : quatre a sept ellipsoides dans une boite de 16 x 8 x 16 (ici celle
 /// du chunk), la lave dans la moitie basse, l'air au-dessus ; il renonce si son bord touche un liquide en haut ou du
 /// vide en bas ; ses bords bas (et la moitie des hauts) deviennent pierre.
+/// G64 : le relief tel que le voient tous les chunks (la densite, la roche-mere, la mer et les nappes ; ni galeries
+/// ni structures), pour les ouvrages qui touchent les chunks voisins : chaque chunk en tire les memes decisions.
+struct Relief {
+    seed: Seed,
+    cols: std::collections::HashMap<(i32, i32), (Vec<f32>, i32)>,
+}
+
+impl Relief {
+    fn new(seed: Seed) -> Self {
+        Relief { seed, cols: std::collections::HashMap::new() }
+    }
+    fn col(&mut self, x: i32, z: i32) -> &(Vec<f32>, i32) {
+        let seed = self.seed;
+        self.cols.entry((x, z)).or_insert_with(|| {
+            let d = crate::chikei::column_density(seed, x, z);
+            let h = crate::chikei::top(&d);
+            (d, h)
+        })
+    }
+    /// Le plus haut bloc plein.
+    fn top(&mut self, x: i32, z: i32) -> i32 {
+        self.col(x, z).1
+    }
+    fn get(&mut self, x: i32, y: i32, z: i32) -> B {
+        if !(0..H as i32).contains(&y) {
+            return AIR;
+        }
+        let (seed, sea) = (self.seed, self.seed.sea());
+        if crate::chikei::bedrock(seed.n, x, y, z) {
+            return BEDROCK;
+        }
+        let (d, h) = self.col(x, z);
+        let h = *h;
+        if d[y as usize] > 0.0 {
+            if y == h {
+                GRASS
+            } else if y > h - 4 {
+                DIRT
+            } else {
+                STONE
+            }
+        } else if y > h {
+            if y <= sea {
+                WATER
+            } else {
+                AIR
+            }
+        } else {
+            match crate::chikei::aquifer_mc(seed, x, y, z, d[y as usize] as f64) {
+                0 => AIR,
+                1 => WATER,
+                2 => LAVA,
+                _ => STONE,
+            }
+        }
+    }
+}
+
+/// G64 : les lacs de lave de Minecraft (lake_lava_underground, un chunk sur 9 ; lake_lava_surface, un sur 200) en
+/// generation 4 : le depart tire n'importe ou dans le chunk ; sous terre, cherche sur 32 cases vers le bas une case
+/// qui n'est pas de l'air, a cinq cases au moins sous le sol ; en surface, sur le sol ou la mer. La boite du lac (16 ×
+/// 8 × 16) part de la et deborde sur les chunks voisins (vers +x et +z) : les chunks de l'ouest et du nord rejouent
+/// les leurs, et le bord se verifie sur le relief commun.
+fn lava_lakes_mc(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
+    let mut relief = Relief::new(seed);
+    for ncz in cz - 1..=cz {
+        for ncx in cx - 1..=cx {
+            let mut rng = Rng::new((hash(ncx, 83, ncz, seed.wrapping_add(83)) as u64) << 32 | hash(ncz, 84, ncx, seed.n) as u64);
+            for surface in [false, true] {
+                let roll = rng.range(0, if surface { 200 } else { 9 });
+                let (x, z) = (ncx * 16 + rng.range(0, 16), ncz * 16 + rng.range(0, 16));
+                let y = rng.range(64, 384);
+                let sub = rng.next();
+                if roll != 0 {
+                    continue;
+                }
+                let top = relief.top(x, z);
+                let p = if surface {
+                    top.max(seed.sea()) + 1
+                } else {
+                    let mut q = y;
+                    let mut found = None;
+                    for step in 0..=32 {
+                        if q - 5 >= 0 && relief.get(x, q, z) != AIR {
+                            found = Some(q);
+                            break;
+                        }
+                        if step == 32 || q <= 0 {
+                            break;
+                        }
+                        q -= 1;
+                    }
+                    match found {
+                        Some(q) if q <= top - 5 => q,
+                        _ => continue,
+                    }
+                };
+                if p - 4 <= 4 || p + 4 >= H as i32 {
+                    continue;
+                }
+                lake_mc(c, &mut relief, &mut Rng::new(sub as u64 | 1), [x, p - 4, z], LAVA, [cx * 16, cz * 16]);
+            }
+        }
+    }
+}
+
+/// LakeFeature depuis le coin `o` de sa boite : la forme de quatre a sept boules, le bord lu sur le relief commun
+/// (rien de liquide au-dessus de la ligne d'eau, du plein ou le meme liquide dessous), puis, dans ce chunk, l'air et
+/// le liquide, et la pierre du bord (toujours sous la ligne, une fois sur deux au-dessus).
+fn lake_mc(c: &mut Chunk, relief: &mut Relief, rng: &mut Rng, o: [i32; 3], fluid: B, w0: [i32; 2]) {
+    let mut shape = vec![false; 16 * 8 * 16];
+    let at = |x: usize, y: usize, z: usize| (x * 16 + z) * 8 + y;
+    for _ in 0..rng.range(4, 8) {
+        let (d, e, f) = (rng.d() * 6.0 + 3.0, rng.d() * 4.0 + 2.0, rng.d() * 6.0 + 3.0);
+        let (g, h, k) = (rng.d() * (16.0 - d - 2.0) + 1.0 + d / 2.0, rng.d() * (8.0 - e - 4.0) + 2.0 + e / 2.0, rng.d() * (16.0 - f - 2.0) + 1.0 + f / 2.0);
+        for x in 1..15 {
+            for z in 1..15 {
+                for y in 1..7 {
+                    let (a, b, q) = ((x as f64 - g) / (d / 2.0), (y as f64 - h) / (e / 2.0), (z as f64 - k) / (f / 2.0));
+                    if a * a + b * b + q * q < 1.0 {
+                        shape[at(x, y, z)] = true;
+                    }
+                }
+            }
+        }
+    }
+    let rim = |x: usize, y: usize, z: usize| {
+        !shape[at(x, y, z)] && ((x < 15 && shape[at(x + 1, y, z)]) || (x > 0 && shape[at(x - 1, y, z)]) || (z < 15 && shape[at(x, y, z + 1)]) || (z > 0 && shape[at(x, y, z - 1)]) || (y < 7 && shape[at(x, y + 1, z)]) || (y > 0 && shape[at(x, y - 1, z)]))
+    };
+    for x in 0..16 {
+        for z in 0..16 {
+            for y in 0..8 {
+                if !rim(x, y, z) {
+                    continue;
+                }
+                let b = relief.get(o[0] + x as i32, o[1] + y as i32, o[2] + z as i32);
+                if (y >= 4 && matches!(b, WATER | LAVA)) || (y < 4 && !solid(b, 0) && b != fluid) {
+                    return;
+                }
+            }
+        }
+    }
+    let local = |x: usize, z: usize| {
+        let (lx, lz) = (o[0] + x as i32 - w0[0], o[2] + z as i32 - w0[1]);
+        ((0..16).contains(&lx) && (0..16).contains(&lz)).then_some((lx as usize, lz as usize))
+    };
+    let keep = |b: B| matches!(b, BEDROCK | SPAWNER | CHEST);
+    for x in 0..16 {
+        for z in 0..16 {
+            let Some((lx, lz)) = local(x, z) else { continue };
+            for y in 0..8 {
+                let wy = o[1] as usize + y;
+                if shape[at(x, y, z)] && !keep(c.get(lx, wy, lz)) {
+                    set_m(c, lx, wy, lz, if y >= 4 { AIR } else { fluid }, 0);
+                }
+            }
+        }
+    }
+    for x in 0..16 {
+        for z in 0..16 {
+            for y in 0..8 {
+                if !rim(x, y, z) || !(y < 4 || rng.range(0, 2) != 0) {
+                    continue;
+                }
+                let Some((lx, lz)) = local(x, z) else { continue };
+                let wy = o[1] as usize + y;
+                let b = c.get(lx, wy, lz);
+                if solid(b, 0) && !keep(b) && !crate::woods::is_leaves(b) && !crate::woods::is_log(b) {
+                    set_m(c, lx, wy, lz, STONE, 0);
+                }
+            }
+        }
+    }
+}
+
 fn lava_lakes(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     let mut rng = Rng::new((hash(cx, 83, cz, seed.wrapping_add(83)) as u64) << 32 | hash(cz, 84, cx, seed.n) as u64);
     for surface in [false, true] {
@@ -1679,6 +2026,9 @@ pub const SPRING: u8 = 0x40;
 fn springs(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     let mut rng = Rng::new((hash(cx, 89, cz, seed.wrapping_add(89)) as u64) << 32 | hash(cz, 90, cx, seed.n) as u64);
     let rock = |b: B| matches!(b, STONE | SLATE | DIRT | SNOW | crate::kori::KONAYUKI | crate::kori::ASSHUKU) || crate::ishi::natural(b) || b == crate::ishi::block(crate::ishi::HOKAI);
+    // G64 : en generation 4, les sources du bord du chunk aussi ; leurs voisins hors du chunk se lisent sur le relief.
+    let edge = seed.gen() >= 4;
+    let mut relief = Relief::new(seed);
     for (fluid, n) in [(WATER, 25), (LAVA, 20)] {
         for _ in 0..n {
             let (lx, lz) = (rng.range(0, 16), rng.range(0, 16));
@@ -1691,11 +2041,18 @@ fn springs(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
                 let l = rng.range(0, k);
                 rng.range(0, l - 1 + 8 + 1)
             };
-            if !(1..15).contains(&lx) || !(1..15).contains(&lz) || !(2..H as i32 - 2).contains(&y) || y > hs[lz as usize][lx as usize] + 8 {
+            if (!edge && (!(1..15).contains(&lx) || !(1..15).contains(&lz))) || !(2..H as i32 - 2).contains(&y) || y > hs[lz as usize][lx as usize] + 8 {
                 continue;
             }
             let (ux, uy, uz) = (lx as usize, y as usize, lz as usize);
-            let at = |dx: i32, dy: i32, dz: i32| c.get((lx + dx) as usize, (y + dy) as usize, (lz + dz) as usize);
+            let mut at = |dx: i32, dy: i32, dz: i32| {
+                let (x, z) = (lx + dx, lz + dz);
+                if (0..16).contains(&x) && (0..16).contains(&z) {
+                    c.get(x as usize, (y + dy) as usize, z as usize)
+                } else {
+                    relief.get(cx * 16 + x, y + dy, cz * 16 + z)
+                }
+            };
             if !rock(at(0, 1, 0)) || !rock(at(0, -1, 0)) || !(at(0, 0, 0) == AIR || rock(at(0, 0, 0))) {
                 continue;
             }
@@ -1751,7 +2108,11 @@ fn lush_patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, ceiling: bool) {
         } else if y > *h {
             (y <= sea) as u8
         } else {
-            (crate::chikei::aquifer_of(seed, x, y, z, *h) != 0) as u8
+            match crate::chikei::aquifer_mc(seed, x, y, z, d[y as usize] as f64) {
+                0 => AIRY,
+                3 => SOLID,
+                _ => 1,
+            }
         }
     };
     // EnvironmentScanPlacement : depuis l'air, jusqu'a une case solide a douze pas au plus ; puis une case en deca.
@@ -3769,6 +4130,12 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     Some(d) => d[y as usize] > 0.0,
                     None => y <= h,
                 };
+                // G66 : en generation 4, la nappe de Minecraft, et ses barrieres de roche.
+                let aquifer = match &dens {
+                    Some(d) if seed.gen() >= 4 && !solid && y <= h => crate::chikei::aquifer_mc(seed, x, y, z, d[y as usize] as f64),
+                    _ => u8::MAX,
+                };
+                let solid = solid || aquifer == 3;
                 if solid && !was_solid {
                     run_top = y;
                 }
@@ -3787,7 +4154,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                         AIR
                     }
                 } else if !solid {
-                    match crate::chikei::aquifer_of(seed, x, y, z, h) {
+                    match if aquifer != u8::MAX { aquifer } else { crate::chikei::aquifer_of(seed, x, y, z, h) } {
                         0 => AIR,
                         1 => WATER,
                         _ => LAVA,
@@ -3892,7 +4259,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         crate::structures::beard(&mut c, seed, cx, cz, &mut hs);
         // G15 : ni le monde-grotte ni celui des nuages n'ont de galeries creusees (pas de carvers dans leurs reglages).
         if !matches!(seed.kind(), crate::sekai::GROTTE | crate::sekai::NUAGES) {
-            crate::anagura::carve(&mut c, seed.n, cx, cz, &hs);
+            crate::anagura::carve(&mut c, seed, cx, cz, &hs);
         }
     }
 
@@ -4022,7 +4389,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         lush_patches(&mut c, seed, cx, cz, false);
     }
     hotaru_lichen(&mut c, seed, cx, cz, &hs);
-    if seed.deep() {
+    // G65 : en generation 4, les grandes concretions de Minecraft (`large_dripstones`).
+    if seed.gen() >= 4 {
+        large_dripstones(&mut c, seed, cx, cz);
+    } else if seed.deep() {
         big_dripstones(&mut c, seed, cx, cz, &hs);
     }
 
@@ -4161,7 +4531,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     }
 
     // Generation 2 (E4) : les lacs de lave et les rochers moussus, avant les minerais (les etapes de Minecraft).
-    if seed.deep() {
+    if seed.gen() >= 4 {
+        lava_lakes_mc(&mut c, seed, cx, cz);
+        forest_rocks(&mut c, seed, cx, cz, &hs, &lands);
+    } else if seed.deep() {
         lava_lakes(&mut c, seed, cx, cz, &hs);
         forest_rocks(&mut c, seed, cx, cz, &hs, &lands);
     }
@@ -4820,7 +5193,10 @@ fn ice_features(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, lands: &[[Pays; 16]
         }
     }
     let (lx, lz) = (8, 8);
-    if matches!(lands[lz][lx], Pays::FrozenOcean | Pays::DeepFrozenOcean) && hs[lz][lx] < seed.sea() - 3 && rng.range(0, 16) == 0 {
+    // G63 : en generation 4, les icebergs et la glace bleue de Minecraft (voir `ryuhyo`).
+    if seed.gen() >= 4 {
+        crate::ryuhyo::paint(c, seed, cx, cz);
+    } else if matches!(lands[lz][lx], Pays::FrozenOcean | Pays::DeepFrozenOcean) && hs[lz][lx] < seed.sea() - 3 && rng.range(0, 16) == 0 {
         let blue = rng.range(0, 12) == 0;
         let (top, r0) = (rng.range(6, 16), 3.0 + rng.range(0, 3) as f32);
         let sea = seed.sea();
@@ -5428,6 +5804,62 @@ mod tests {
         }
         assert!(seen > 0, "des grottes moussues");
         assert!(roof > 100 && floor > 100 && clay > 100 && blossoms > 0, "plafond {roof}, sol {floor}, argile {clay}, kusudama {blossoms}");
+    }
+
+    /// G64 : en generation 4, les lacs de lave debordent de leur chunk et les sources jaillissent aussi au bord du
+    /// chunk, comme dans Minecraft.
+    #[test]
+    fn lava_lakes_and_springs_cross_chunks() {
+        let seed = Seed::new(20251, 4);
+        let (mut edge_lava, mut edge_springs, mut springs) = (0usize, 0usize, 0usize);
+        for cz in 0..12 {
+            for cx in 0..12 {
+                let c = generate(SURFACE, seed, cx, cz);
+                for y in 2..H - 2 {
+                    for z in 0..16 {
+                        for x in 0..16 {
+                            let b = c.get(x, y, z);
+                            if b != WATER && b != LAVA {
+                                continue;
+                            }
+                            let edge = x == 0 || x == 15 || z == 0 || z == 15;
+                            if c.m[idx(x, y, z)] == SPRING {
+                                springs += 1;
+                                edge_springs += edge as usize;
+                            } else if b == LAVA && edge && y > 90 {
+                                edge_lava += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(springs > 10 && edge_springs > 0 && edge_lava > 0, "sources {springs}, au bord {edge_springs}, lave au bord {edge_lava}");
+    }
+
+    /// G65 : le profil des grandes concretions de Minecraft, et des paires qui s'ancrent dans la roche des grottes a
+    /// concretions, parfois au-dela de leur chunk.
+    #[test]
+    fn large_dripstones_follow_minecraft() {
+        // Le profil : haut au centre, nul au bord ; plus emoussee, plus courte au centre.
+        let (center, mid, rim) = (drip_height(0.0, 10.0, 1.0, 0.5), drip_height(5.0, 10.0, 1.0, 0.5), drip_height(10.0, 10.0, 1.0, 0.5));
+        assert!(center > mid && mid > rim && rim < 0.5, "{center} {mid} {rim}");
+        assert!(drip_height(0.0, 10.0, 1.0, 2.0) < center);
+        let seed = Seed::new(20251, 4);
+        let mut found = 0;
+        'search: for cz in (-200..200).step_by(5) {
+            for cx in (-200..200).step_by(5) {
+                if crate::chikei::climate(seed, cx * 16 + 8, cz * 16 + 8).c < 0.8 {
+                    continue;
+                }
+                let c = generate(SURFACE, seed, cx, cz);
+                found += c.b.iter().filter(|&&b| b == crate::shonyu::SHONYU).count();
+                if found > 200 {
+                    break 'search;
+                }
+            }
+        }
+        assert!(found > 200, "{found}");
     }
 
     /// G59 : en generation 4, les terres battues des vents suivent les seuils de Minecraft sur le bruit de surface.

@@ -420,9 +420,279 @@ pub fn aquifer_of(world: Seed, x: i32, y: i32, z: i32, surface: i32) -> u8 {
     fill(y, level, pocket)
 }
 
+/// G66 : une nappe de l'Aquifer de Minecraft : son niveau (en Y de Minecraft) et son liquide (1 eau, 2 lave).
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Fluid {
+    level: i32,
+    kind: u8,
+}
+
+impl Fluid {
+    fn at(self, y: i32) -> u8 {
+        if y < self.level {
+            self.kind
+        } else {
+            0
+        }
+    }
+}
+
+/// Le niveau d'une nappe a sec.
+const WAY_BELOW: i32 = i32::MIN + 1;
+
+/// Le liquide de tout le monde : la lave sous −54, la mer jusqu'a 63.
+fn global_fluid(y: i32) -> Fluid {
+    if y < -54 {
+        Fluid { level: -54, kind: 2 }
+    } else {
+        Fluid { level: 63, kind: 1 }
+    }
+}
+
+/// Les points d'ou l'on lit la surface autour d'une nappe, en chunks.
+const SURFACE_SAMPLES: [[i32; 2]; 13] = [[0, 0], [-2, -1], [-1, -1], [0, -1], [1, -1], [-3, 0], [-2, 0], [-1, 0], [1, 0], [-2, 1], [-1, 1], [0, 1], [1, 1]];
+
+thread_local! {
+    static PRELIM: RefCell<HashMap<(Seed, i32, i32), i32>> = RefCell::new(HashMap::new());
+    static AQUIFERS: RefCell<HashMap<(Seed, i32, i32, i32), Fluid>> = RefCell::new(HashMap::new());
+}
+
+/// La surface preliminaire (en Y de Minecraft), lue par quarts de bloc comme le NoiseChunk.
+fn prelim_mc(world: Seed, x: i32, z: i32) -> i32 {
+    let key = (world, x >> 2, z >> 2);
+    if let Some(v) = PRELIM.with(|m| m.borrow().get(&key).copied()) {
+        return v;
+    }
+    let v = preliminary(&shape_of(world, &climate(world, (x >> 2) * 4, (z >> 2) * 4))) - 64;
+    PRELIM.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 1 << 16 {
+            m.clear();
+        }
+        m.insert(key, v);
+    });
+    v
+}
+
+/// Le point d'une cellule de 16 × 12 × 16 ou se lit sa nappe.
+fn aquifer_spot(world: Seed, c: [i32; 3]) -> [i32; 3] {
+    let r = hash(c[0], c[1], c[2], world.n.wrapping_add(0xa9f));
+    [c[0] * 16 + (r % 10) as i32, c[1] * 12 + ((r >> 8) % 9) as i32, c[2] * 16 + ((r >> 16) % 10) as i32]
+}
+
+/// La nappe d'une cellule (Aquifer.computeFluid).
+fn aquifer_status(world: Seed, c: [i32; 3]) -> Fluid {
+    let key = (world, c[0], c[1], c[2]);
+    if let Some(v) = AQUIFERS.with(|m| m.borrow().get(&key).copied()) {
+        return v;
+    }
+    let [x, y, z] = aquifer_spot(world, c);
+    let v = (|| {
+        let global = global_fluid(y);
+        let mut lowest = i32::MAX;
+        let (top, bottom) = (y + 12, y - 12);
+        let mut under = false;
+        for [ox, oz] in SURFACE_SAMPLES {
+            let (sx, sz) = (x + ox * 16, z + oz * 16);
+            let pre = prelim_mc(world, sx, sz);
+            let adjusted = pre + 8;
+            let start = ox == 0 && oz == 0;
+            if start && bottom > adjusted {
+                return global;
+            }
+            let pokes = top > adjusted;
+            if pokes || start {
+                let at_surface = global_fluid(adjusted);
+                if at_surface.at(adjusted) != 0 {
+                    if start {
+                        under = true;
+                    }
+                    if pokes {
+                        return at_surface;
+                    }
+                }
+            }
+            lowest = lowest.min(pre);
+        }
+        let noises = world.noises();
+        // Le gouffre de Kurayami reste sec.
+        let cl = climate(world, x, z);
+        let deep_dark = cl.e < -0.225 && (prelim_mc(world, x, z) - y) as f32 / 128.0 > 0.9;
+        let (full, part) = if deep_dark {
+            (-1.0, -1.0)
+        } else {
+            let below = (lowest + 8 - y) as f64;
+            let factor = if under { 1.0 - (below / 64.0).clamp(0.0, 1.0) } else { 0.0 };
+            let n = noises.caves.aquifer_floodedness(x as f64, y as f64, z as f64).clamp(-1.0, 1.0);
+            let full_at = -0.3 + (factor - 1.0) / -1.0 * 1.1;
+            let part_at = -0.8 + (factor - 1.0) / -1.0 * 1.2;
+            (n - full_at, n - part_at)
+        };
+        let level = if full > 0.0 {
+            global.level
+        } else if part > 0.0 {
+            let cy = y.div_euclid(40);
+            let spread = noises.caves.aquifer_spread(x.div_euclid(16) as f64, cy as f64, z.div_euclid(16) as f64) * 10.0;
+            let quantized = (spread / 3.0).floor() as i32 * 3;
+            lowest.min(cy * 40 + 20 + quantized)
+        } else {
+            WAY_BELOW
+        };
+        let mut kind = global.kind;
+        if level <= -10 && level != WAY_BELOW && global.kind != 2 && noises.caves.lava_pocket(x, y, z) {
+            kind = 2;
+        }
+        Fluid { level, kind }
+    })();
+    AQUIFERS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 1 << 16 {
+            m.clear();
+        }
+        m.insert(key, v);
+    });
+    v
+}
+
+/// La pression entre deux nappes voisines (Aquifer.calculatePressure) : la barriere de roche qui les separe.
+fn pressure(world: Seed, p: [i32; 3], barrier: &mut Option<f64>, a: Fluid, b: Fluid) -> f64 {
+    let y = p[1];
+    let (ta, tb) = (a.at(y), b.at(y));
+    if (ta == 2 && tb == 1) || (ta == 1 && tb == 2) {
+        return 2.0;
+    }
+    let diff = (a.level - b.level).abs();
+    if diff == 0 {
+        return 0.0;
+    }
+    let average = 0.5 * (a.level as f64 + b.level as f64);
+    let above = y as f64 + 0.5 - average;
+    let headroom = diff as f64 / 2.0 - above.abs();
+    let gradient = if above > 0.0 {
+        if headroom > 0.0 {
+            headroom / 1.5
+        } else {
+            headroom / 2.5
+        }
+    } else {
+        let center = 3.0 + headroom;
+        if center > 0.0 {
+            center / 3.0
+        } else {
+            center / 10.0
+        }
+    };
+    let noise = if (-2.0..=2.0).contains(&gradient) {
+        *barrier.get_or_insert_with(|| world.noises().caves.aquifer_barrier(p[0] as f64, p[1] as f64, p[2] as f64))
+    } else {
+        0.0
+    };
+    2.0 * (noise + gradient)
+}
+
+/// G66 : ce qui remplit une case de densite `density` (au plus 0) en generation 4, selon l'Aquifer de Minecraft 26.3
+/// (NoiseBasedAquifer) : 0 air, 1 eau, 2 lave, 3 roche (une barriere entre deux nappes). Chaque cellule de 16 × 12
+/// × 16 blocs a sa nappe, lue en un point tire dans la cellule : sous la lave du fond ou la mer, ou bien noyee selon le
+/// bruit d'inondation (a fond, au niveau de la mer ; a moitie, a un niveau tire par cellules de 40 de haut, jamais au-
+/// dessus de la surface) ; sinon seche ; une nappe profonde est de la lave la ou le bruit de lave le veut. Une case
+/// prend la nappe du plus proche des points voisins ; pres de la frontiere de deux nappes de niveaux differents, la
+/// pression et le bruit de barriere y dressent un mur de roche.
+pub fn aquifer_mc(world: Seed, x: i32, y: i32, z: i32, density: f64) -> u8 {
+    let y = y - 64;
+    if density > 0.0 {
+        return 3;
+    }
+    // Le monde des nuages n'a ni nappes ni lave.
+    if world.kind() == crate::sekai::NUAGES {
+        return 0;
+    }
+    if global_fluid(y).at(y) == 2 {
+        return 2;
+    }
+    let anchor = [(x - 5).div_euclid(16), (y + 1).div_euclid(12), (z - 5).div_euclid(16)];
+    let mut best = [(i32::MAX, [0; 3]); 3];
+    for dx in 0..=1 {
+        for dy in -1..=1 {
+            for dz in 0..=1 {
+                let c = [anchor[0] + dx, anchor[1] + dy, anchor[2] + dz];
+                let s = aquifer_spot(world, c);
+                let d = (s[0] - x).pow(2) + (s[1] - y).pow(2) + (s[2] - z).pow(2);
+                if best[0].0 >= d {
+                    best = [(d, c), best[0], best[1]];
+                } else if best[1].0 >= d {
+                    best = [best[0], (d, c), best[1]];
+                } else if best[2].0 >= d {
+                    best[2] = (d, c);
+                }
+            }
+        }
+    }
+    let similarity = |a: i32, b: i32| 1.0 - (b - a).abs() as f64 / 25.0;
+    let s1 = aquifer_status(world, best[0].1);
+    let sim12 = similarity(best[0].0, best[1].0);
+    let fluid = s1.at(y);
+    if sim12 <= 0.0 {
+        return fluid;
+    }
+    if fluid == 1 && global_fluid(y - 1).at(y - 1) == 2 {
+        return fluid;
+    }
+    let p = [x, y, z];
+    let mut barrier = None;
+    let s2 = aquifer_status(world, best[1].1);
+    if density + sim12 * pressure(world, p, &mut barrier, s1, s2) > 0.0 {
+        return 3;
+    }
+    let s3 = aquifer_status(world, best[2].1);
+    let sim13 = similarity(best[0].0, best[2].0);
+    if sim13 > 0.0 && density + sim12 * sim13 * pressure(world, p, &mut barrier, s1, s3) > 0.0 {
+        return 3;
+    }
+    let sim23 = similarity(best[1].0, best[2].0);
+    if sim23 > 0.0 && density + sim12 * sim23 * pressure(world, p, &mut barrier, s2, s3) > 0.0 {
+        return 3;
+    }
+    fluid
+}
+
+/// La densite d'un bloc (celle de `column_density`).
+pub fn density_at(seed: Seed, x: i32, y: i32, z: i32) -> f32 {
+    if !(0..H as i32).contains(&y) {
+        return if y < 0 { 1.0 } else { -1.0 };
+    }
+    at(&levels(seed, x, z), y as usize)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G66 : les nappes de Minecraft : la lave sous −54, la mer au-dessus du fond, des nappes noyees et seches sous
+    /// terre, et des barrieres de roche entre elles.
+    #[test]
+    fn aquifers_follow_minecraft() {
+        let seed = Seed::new(20251, 4);
+        assert_eq!(aquifer_mc(seed, 0, 5, 0, -1.0), 2, "la lave du fond");
+        let (mut air, mut water, mut lava, mut wall) = (0, 0, 0, 0);
+        for x in (-400..400).step_by(7) {
+            for z in (-400..400).step_by(7) {
+                let d = column_density(seed, x, z);
+                let h = top(&d);
+                for y in (4..h - 4).step_by(3) {
+                    if d[y as usize] > 0.0 {
+                        continue;
+                    }
+                    match aquifer_mc(seed, x, y, z, d[y as usize] as f64) {
+                        0 => air += 1,
+                        1 => water += 1,
+                        2 => lava += 1,
+                        _ => wall += 1,
+                    }
+                }
+            }
+        }
+        assert!(air > water && water > 0 && lava > 0 && wall > 0, "air {air}, eau {water}, lave {lava}, murs {wall}");
+    }
 
     /// E1 : la mer a 127, des fosses aux pics, la densite interpolee qui donne le sommet, la roche-mere en degrade,
     /// les nappes.

@@ -44,6 +44,8 @@ impl Kind {
 struct Site<'a> {
     c: &'a mut Chunk,
     seed: u32,
+    /// G66 : la graine du monde, pour la nappe de Minecraft de la generation 4.
+    world: crate::gen::Seed,
     x0: i32,
     z0: i32,
     hs: &'a [[i32; 16]; 16],
@@ -64,8 +66,9 @@ pub fn carvable(b: B) -> bool {
 }
 
 /// Creuse dans le chunk (`cx`, `cz`) les galeries qui y passent ; `hs` : la hauteur du sol de chaque colonne.
-pub fn carve(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
-    let mut site = Site { c, seed, x0: cx * 16, z0: cz * 16, hs, done: vec![false; 16 * 16 * H] };
+pub fn carve(c: &mut Chunk, world: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let seed = world.n;
+    let mut site = Site { c, seed, world, x0: cx * 16, z0: cz * 16, hs, done: vec![false; 16 * 16 * H] };
     for ncz in cz - RANGE..=cz + RANGE {
         for ncx in cx - RANGE..=cx + RANGE {
             for (k, kind) in [Kind::Worm, Kind::DeepWorm, Kind::Canyon].into_iter().enumerate() {
@@ -262,10 +265,17 @@ fn dig(s: &mut Site, lx: usize, y: usize, lz: usize) {
     if !carvable(b) || s.c.get(lx, y + 1, lz) == WATER {
         return;
     }
-    s.done[i] = true;
     let (x, z) = (s.x0 + lx as i32, s.z0 + lz as i32);
     let fill = if (y as i32) < LAVA_BELOW {
         LAVA
+    } else if s.world.gen() >= 4 {
+        // G66 : la nappe de Minecraft, a densite nulle ; une barriere laisse la roche.
+        match crate::chikei::aquifer_mc(s.world, x, y as i32, z, 0.0) {
+            0 => AIR,
+            1 => WATER,
+            2 => LAVA,
+            _ => return,
+        }
     } else {
         match crate::chikei::aquifer(s.seed, x, y as i32, z, s.hs[lz][lx]) {
             0 => AIR,
@@ -273,6 +283,7 @@ fn dig(s: &mut Site, lx: usize, y: usize, lz: usize) {
             _ => LAVA,
         }
     };
+    s.done[i] = true;
     s.c.set(lx, y, lz, fill);
     s.c.m[i] = 0;
     if b == GRASS && y > 0 && s.c.get(lx, y - 1, lz) == DIRT {
@@ -304,9 +315,9 @@ mod tests {
         let mut seen = 0;
         for k in 0..12 {
             let mut c = full();
-            carve(&mut c, 77, k * 3, -k, &hs);
+            carve(&mut c, crate::gen::Seed::new(77, 2), k * 3, -k, &hs);
             let mut again = full();
-            carve(&mut again, 77, k * 3, -k, &hs);
+            carve(&mut again, crate::gen::Seed::new(77, 2), k * 3, -k, &hs);
             assert!(c.b == again.b, "toujours les memes galeries");
             let base = full();
             let n = (0..16 * 16 * H).filter(|&i| c.b[i] != base.b[i]).count();
