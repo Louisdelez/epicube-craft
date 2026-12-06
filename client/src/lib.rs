@@ -1328,6 +1328,8 @@ pub struct App {
     projs: HashMap<u32, ProjView>,
     /// Les eclats des hanabi ; les robes poussees par une fusee (secondes restantes) ; le tirage des eclats.
     sparks: Vec<Spark>,
+    /// G23 : les objets des dōjō maudits qui attendent de tomber : ou, quoi, secondes restantes.
+    omens: Vec<(Vec3, u16, f32)>,
     /// Le point d'apparition du monde et le lieu de la derniere mort, pour les aiguilles (`ServerMsg::Bearings`).
     bearings: ([i32; 3], Option<[i32; 4]>),
     /// Le regard dans la tōmegane : de 0 (a l'oeil nu) a 1 (grossi dix fois).
@@ -1341,6 +1343,8 @@ pub struct App {
     leashes: HashMap<u32, shared::proto::Tether>,
     /// Les rayons des shachihoko : sur qui, et depuis combien de secondes il se charge.
     beams: HashMap<u32, (shared::proto::Tether, f32)>,
+    /// G23 : le cristal reiseki qui soigne chaque Ryujin (le plus proche a 32 blocs, garde tant qu'il est la).
+    ryu_links: HashMap<u32, u32>,
     me: u32,
     particles: Vec<Particle>,
     /// Les reperes des kekkai et des akari vus en en tenant un : la case, son bloc et sa meta, les secondes qui
@@ -1739,6 +1743,7 @@ impl App {
             near: [0.0; 3],
             projs: HashMap::new(),
             sparks: Vec::new(),
+            omens: Vec::new(),
             bearings: ([0, 64, 0], None),
             scope: 0.0,
             boosts: HashMap::new(),
@@ -1747,6 +1752,7 @@ impl App {
             hooks: HashMap::new(),
             leashes: HashMap::new(),
             beams: HashMap::new(),
+            ryu_links: HashMap::new(),
             me: 0,
             particles: Vec::new(),
             markers: HashMap::new(),
@@ -2516,6 +2522,9 @@ impl App {
                     self.pos = self.loc(pos);
                     self.vel = Vec3::ZERO;
                     self.rebase_if_far();
+                }
+                ServerMsg::Omen { pos, item, ticks } => {
+                    self.omens.push((self.loc(pos), item, ticks as f32 / 20.0));
                 }
                 ServerMsg::DropSpawn { id, pos, vel, item, art } => {
                     self.drops.insert(id, DropView { pos: self.loc(pos), vel: v3(vel), item, art, age: 0.0 });
@@ -3392,6 +3401,10 @@ impl App {
             }
         }
         self.sparks.retain(|s| s.age < s.life);
+        for o in self.omens.iter_mut() {
+            o.2 -= dt;
+        }
+        self.omens.retain(|o| o.2 > 0.0);
         if self.sparks.len() < 6000 {
             self.sparks.extend(trail);
         }
@@ -5947,6 +5960,17 @@ impl App {
         for b in self.beams.values_mut() {
             b.1 += dt;
         }
+        // G23 : chaque Ryujin garde son cristal tant qu'il est la, sinon prend le plus proche a 32 blocs.
+        let wyrms: Vec<(u32, Vec3)> = self.mobs.iter().filter(|(_, m)| m.kind == mk::WYRM).map(|(id, m)| (*id, m.shown)).collect();
+        self.ryu_links.retain(|w, c| wyrms.iter().any(|x| x.0 == *w) && self.mobs.get(c).is_some_and(|c| c.kind == mk::REISEKI));
+        for (w, at) in wyrms {
+            if !self.ryu_links.contains_key(&w) {
+                let near = self.mobs.iter().filter(|(_, c)| c.kind == mk::REISEKI && (c.shown - at).abs().max_element() <= 32.0).min_by(|a, b| a.1.shown.distance(at).total_cmp(&b.1.shown.distance(at))).map(|(id, _)| *id);
+                if let Some(c) = near {
+                    self.ryu_links.insert(w, c);
+                }
+            }
+        }
         for c in self.clouds.values_mut() {
             c.age += dt;
             c.radius = (c.radius - 0.1 * dt).max(0.0);
@@ -6667,6 +6691,20 @@ impl App {
                 None => push_box(&mut ents, d.pos, yaw_basis(d.age * 1.5), Vec3::Y * bob, Vec3::splat(0.14), [255; 4], Tex::Tile(items::icon(d.item)), l),
             }
         }
+        // G23 : les objets des dōjō maudits, qui tournent en l'air la ou ils tomberont, cernes d'une lueur ofuda.
+        for (pos, item, left) in &self.omens {
+            let l = [0, 255, 0, 0];
+            let spin = yaw_basis(self.clock * 2.0 + left);
+            match shapes.get(item) {
+                Some(parts) => push_item(&mut ents, parts, *pos, spin, 0.34, l),
+                None => push_box(&mut ents, *pos, spin, Vec3::ZERO, Vec3::splat(0.14), [255; 4], Tex::Tile(items::icon(*item)), l),
+            }
+            for k in 0..4 {
+                let a = self.clock * 1.7 + k as f32 * std::f32::consts::FRAC_PI_2;
+                let at = *pos + Vec3::new(a.cos() * 0.4, ((self.clock * 3.0 + k as f32).sin()) * 0.15, a.sin() * 0.4);
+                push_box(&mut ents, at, yaw_basis(a), Vec3::ZERO, Vec3::splat(0.03), [90, 190, 210, 255], Tex::Flat, l);
+            }
+        }
         // G17 : les kazari, un bloc ou un objet poses dans le monde (le texte est une etiquette, plus bas).
         for (id, m) in self.mobs.iter().filter(|(_, m)| matches!(m.kind, mk::KAZARI_BAN | mk::KAZARI_MONO)) {
             let Some(d) = self.kazari.get(id) else { continue };
@@ -6710,6 +6748,8 @@ impl App {
         let scales: HashMap<*const MobView, f32> = self.mobs.iter().filter_map(|(id, m)| self.attrs.get(&(true, *id)).map(|_| (m as *const MobView, self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32))).collect();
         // G21 : les ombres a poser sous les entites (centre, rayon, opacite).
         let mut shadows: Vec<(Vec3, f32, f32)> = Vec::new();
+        // G23 : les usagi nommes « Toast ».
+        let toasts: std::collections::HashSet<*const MobView> = self.mobs.iter().filter(|(id, m)| m.kind == mk::USAGI && self.mob_names.get(*id).is_some_and(|n| n == mk::USAGI_TOAST)).map(|(_, m)| m as *const MobView).collect();
         for m in self.mobs.values().filter(|m| !veiled(m)).chain(doubles.iter()) {
             // G21 : la distance des entites (Entity.shouldRenderAtSqrDistance) : 64 blocs fois la taille moyenne de
             // sa boite, fois le reglage (50 a 500 %).
@@ -6987,18 +7027,27 @@ impl App {
                 push_parts(&mut ents, &model.parts[pattern], origin, m.yaw, k, walk, tint(shared::nettaigyo::color(r)), l);
             } else if let Some(model) = models.get(mk::USAGI as usize).filter(|_| m.kind == mk::USAGI && own.is_none()) {
                 // L'usagi : son pelage a la teinte de sa robe, les taches de la robe buchi, son visage tel quel.
-                let robe = (m.state.max(0.0) as usize).min(models::USAGI_TINTS.len() - 1);
+                // G23 : le kubikiri-usagi est blanc aux yeux rouges ; « Toast » est sombre, marque de blanc.
+                let killer = m.state.round() as i32 == mk::USAGI_KILLER as i32;
+                let toast = toasts.contains(&(m as *const MobView));
+                let robe = if killer { 1 } else if toast { 2 } else { (m.state.max(0.0) as usize).min(models::USAGI_TINTS.len() - 1) };
                 let t = models::USAGI_TINTS[robe];
                 let mut fur = col;
                 for i in 0..3 {
                     fur[i] = (col[i] as u32 * t[i] as u32 / 255) as u8;
                 }
-                let [coat, spots, face] = models::usagi_parts();
+                let [coat, spots, face, oni, marks] = models::usagi_parts();
                 push_parts(&mut ents, &model.parts[coat], origin, m.yaw, k, walk, fur, l);
-                if robe == 3 {
+                if robe == 3 && !toast {
                     push_parts(&mut ents, &model.parts[spots], origin, m.yaw, k, walk, col, l);
                 }
+                if toast {
+                    push_parts(&mut ents, &model.parts[marks], origin, m.yaw, k, walk, col, l);
+                }
                 push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
+                if killer {
+                    push_parts(&mut ents, &model.parts[oni], origin, m.yaw, k, walk, col, l);
+                }
             } else if let Some(model) = models.get(mk::YAGI as usize).filter(|_| m.kind == mk::YAGI && own.is_none()) {
                 // Le yagi : ses cornes, s'il les a encore (un petit n'en a pas).
                 let s = m.state.max(0.0) as i16;
@@ -7103,7 +7152,19 @@ impl App {
                 } else {
                     model.parts.len()
                 };
-                push_parts(&mut ents, &model.parts[..n], origin, m.yaw, k, walk, col, l);
+                // G23 : le samourai squelette qui tient une autre arme que son arc n'a plus d'arc.
+                let armed = mk::bone_kind(m.kind) && m.gear.0 != 0 && m.gear.0 != items::YUMI && own.is_none();
+                if armed {
+                    let tail = if m.kind == mk::DORO_BUSHI { models::DORO_MUSHROOM_PARTS } else { 0 };
+                    let bow_end = model.parts.len().saturating_sub(tail);
+                    let bow_start = bow_end.saturating_sub(models::SAMURAI_BOW_PARTS);
+                    push_parts(&mut ents, &model.parts[..bow_start.min(n)], origin, m.yaw, k, walk, col, l);
+                    if n > bow_end {
+                        push_parts(&mut ents, &model.parts[bow_end..n], origin, m.yaw, k, walk, col, l);
+                    }
+                } else {
+                    push_parts(&mut ents, &model.parts[..n], origin, m.yaw, k, walk, col, l);
+                }
             }
             // La coquille de la sazae-oni : le socle, et le couvercle qui monte en tournant (ShulkerModel.setupAnim).
             if m.kind == mk::SAZAE_ONI && own.is_none() {
@@ -7168,12 +7229,13 @@ impl App {
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
                 push_item(&mut ents, parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
             }
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || mk::piglin_kind(m.kind) || matches!(m.kind, mk::KARAKURI | mk::GAKI | mk::GASHADOKURO))) {
+            let bone_armed = mk::bone_kind(m.kind) && m.gear.0 != items::YUMI;
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || mk::piglin_kind(m.kind) || bone_armed || matches!(m.kind, mk::KARAKURI | mk::GAKI | mk::GASHADOKURO))) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let pi = std::f32::consts::PI;
                 let golem = m.kind == mk::KARAKURI;
-                let charge = m.state >= 1.0 && !golem && !matches!(m.kind, mk::GAKI | mk::GASHADOKURO) && !mk::piglin_kind(m.kind);
+                let charge = m.state >= 1.0 && !golem && !matches!(m.kind, mk::GAKI | mk::GASHADOKURO) && !mk::piglin_kind(m.kind) && !mk::bone_kind(m.kind);
                 let grip = if golem { Quat::from_rotation_y(pi / 2.0) } else { Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0) };
                 let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() || m.gear.0 == items::YARI { 0.95 } else if m.kind == mk::GASHADOKURO { 0.85 } else { 0.6 };
                 // Le gaki, maigre, tient son tachi plus pres du corps.
@@ -7494,6 +7556,29 @@ impl App {
             let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
             let upv = side.cross(fwd);
             push_box(&mut ents, start + d * 0.5, [side, upv, fwd], Vec3::ZERO, Vec3::new(half, half, len * 0.5), col, Tex::Flat, [0, 255, 0, 0]);
+        }
+        // G23 : le rayon du cristal reiseki qui soigne le Ryujin (EnderDragonRenderer) : du cristal au corps, un trait
+        // pale qui ondule ; le cristal est choisi comme au serveur, le plus proche a 32 blocs, garde tant qu'il est la.
+        for (wid, w) in self.mobs.iter().filter(|(_, m)| m.kind == mk::WYRM) {
+            let keep = self.ryu_links.get(wid).copied().filter(|c| self.mobs.get(c).is_some_and(|c| c.kind == mk::REISEKI));
+            let link = keep.or_else(|| {
+                self.mobs
+                    .iter()
+                    .filter(|(_, c)| c.kind == mk::REISEKI && (c.shown - w.shown).abs().max_element() <= 32.0)
+                    .min_by(|a, b| a.1.shown.distance(w.shown).total_cmp(&b.1.shown.distance(w.shown)))
+                    .map(|(id, _)| *id)
+            });
+            let Some(c) = link.and_then(|id| self.mobs.get(&id)) else { continue };
+            let start = c.shown + Vec3::Y * 1.0;
+            let end = w.shown + Vec3::Y * (mk::size(w.kind).1 as f32 * 0.5);
+            let d = end - start;
+            let len = d.length().max(1e-4);
+            let fwd = d / len;
+            let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
+            let upv = side.cross(fwd);
+            let wave = 0.5 + 0.5 * (self.clock * 6.0 + len).sin();
+            let col = [(214.0 + 30.0 * wave) as u8, (150.0 + 60.0 * wave) as u8, 255, 255];
+            push_box(&mut ents, start + d * 0.5, [side, upv, fwd], Vec3::ZERO, Vec3::new(0.06 + 0.02 * wave, 0.06 + 0.02 * wave, len * 0.5), col, Tex::Flat, [0, 255, 0, 0]);
         }
         // Les eclats des hanabi : de petits points qui luisent de leur couleur, puis de celle de leur fondu, et qui
         // scintillent.

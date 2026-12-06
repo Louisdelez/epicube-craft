@@ -93,6 +93,19 @@ impl Server {
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 0 }));
             }
         }
+        // G23 : chaud (la roche ardente avalee), il brule d'un point ce qui le touche (doPush, sulfur_cube_hot).
+        if m.io.block.and_then(arch) == Some(shared::iomochi::Arch::Hot) {
+            let touch = |p: Vec3, w: f64, tall: f64| (p.x - m.pos.x).abs() < hw + w && (p.z - m.pos.z).abs() < hw + w && p.y < m.pos.y + h && p.y + tall > m.pos.y;
+            for p in players.iter().filter(|p| !p.3 && touch(p.1, 0.3, 1.8)) {
+                acts.push(Act::Scald(p.0, false, m.id));
+            }
+            for v in self.mobs.iter().filter(|v| v.id != m.id && v.hp > 0.0 && !mk::spectral(v.kind)) {
+                let (vw, vh) = v.dims();
+                if touch(v.pos, vw, vh) {
+                    acts.push(Act::Scald(v.id, true, m.id));
+                }
+            }
+        }
         // La meche : le feu, la lave l'allument ; brulee, il saute.
         let explosive = m.io.block == Some(EXPLOSIVE);
         if explosive && m.io.fuse == 0 && (m.fire > 0 || self.world.get(cell(m.pos)).is_some_and(|(b, _)| matches!(b, FIRE | LAVA))) {
@@ -407,6 +420,33 @@ mod tests {
     }
 
     /// Avec l'explosif dans le ventre, le briquet allume sa meche : 120 ticks, puis il saute, sans petits.
+    /// G23 : la roche ardente avalee, il brule d'un point qui le touche ; pas le joueur sous resistance au feu.
+    #[test]
+    fn the_hot_io_mochi_scalds() {
+        let mut srv = Server::new(31, None);
+        srv.spawning = false;
+        srv.rules.difficulty = shared::rules::NORMAL;
+        let y = ground(&mut srv);
+        let a = srv.next_drop;
+        srv.spawn_mob(mk::IO_MOCHI, Vec3::new(8.5, y, 8.5), 0.0, 8.0);
+        if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == a) {
+            m.io.block = Some(shared::awa::ARDENT);
+        }
+        join(&mut srv, [8.5, y, 9.2], Stack::new(NORI_BLOCK, 1));
+        let hp = srv.clients[&1].hp;
+        tick(&mut srv, 2);
+        assert!(srv.clients[&1].hp < hp, "il brule");
+        let c = srv.clients.get_mut(&1).unwrap();
+        (c.hp, c.inv_t) = (20.0, 0.0);
+        srv.give_effect(1, shared::effects::Effect::new(shared::effects::FIRE_RESISTANCE, 0, 600));
+        if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == a) {
+            m.pos = Vec3::new(8.5, y, 8.5);
+        }
+        srv.clients.get_mut(&1).unwrap().pos = [8.5, y, 9.2];
+        tick(&mut srv, 2);
+        assert_eq!(srv.clients[&1].hp, 20.0, "la resistance au feu le garde");
+    }
+
     #[test]
     fn the_explosive_io_mochi_blows() {
         let mut srv = Server::new(31, None);

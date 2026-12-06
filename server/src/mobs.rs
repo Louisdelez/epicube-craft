@@ -452,6 +452,8 @@ enum Act {
     Blast(Vec3, f64),
     /// Morsure d'okami sur une creature : (victime, degats, direction, okami).
     Bite(u32, f64, Vec3, u32),
+    /// G23 : l'io-mochi chaud brule d'un point qui le touche (sulfur_cube_hot) : un joueur, ou une creature (mob vrai).
+    Scald(u32, bool, u32),
     /// La monture menee retombe : (monture, hauteur de chute).
     MountFall(u32, f64, f64),
     /// Le cavalier mene sa monture (Mob.getNavigation de la monture) : (monture, vitesse voulue en part de la sienne,
@@ -1166,7 +1168,7 @@ impl Server {
         }
         // La robe d'un usagi, et son envie de daikon.
         if s.kind == mk::USAGI {
-            m.pet.variant = s.variant.min(5);
+            m.pet.variant = if s.variant == mk::USAGI_KILLER { mk::USAGI_KILLER } else { s.variant.min(5) };
             m.usagi.carrot = s.fuel.max(0);
         }
         // Le bois d'une barque.
@@ -2129,7 +2131,7 @@ impl Server {
                 let dir = to.normalize_or_zero();
                 face = Some(dir);
                 match m.kind {
-                    k if mk::bone_kind(k) => {
+                    k if mk::bone_kind(k) && bushi::has_bow(m) => {
                         // Comme RangedBowAttackGoal : a 15 blocs, il tourne autour de sa cible (il change de sens trois
                         // fois sur dix par seconde), recule sous 11,25 blocs ; il bande l'arc une seconde, tire, puis
                         // attend une seconde en difficile, deux sinon.
@@ -2276,7 +2278,7 @@ impl Server {
                     None
                 };
                 // L'usagi fuit ou va grignoter un daikon (voir `usagi`).
-                let bunny = if m.kind == mk::USAGI && partner.is_none() && lured.is_none() { self.usagi_step(m, &scene, &players, speed, &mut paths) } else { None };
+                let bunny = if m.kind == mk::USAGI && partner.is_none() && lured.is_none() { self.usagi_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { None };
                 // Le yagi charge ou saute (voir `yagi`) ; un partenaire ou la nourriture tenue arretent sa charge.
                 let goat = if m.kind == mk::YAGI { self.yagi_step(m, &scene, &players, speed, &mut paths, &mut acts, partner.is_some() || lured.is_some()) } else { None };
                 // L'umigame rentre pondre, cherche l'eau ou y file (voir `umigame`).
@@ -3008,6 +3010,23 @@ impl Server {
                     self.kitsune_defend(id, mob);
                 }
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
+                Act::Scald(id, mob, by) => {
+                    if mob {
+                        // Les creatures du feu n'y craignent rien ; un demi-tick d'invulnerabilite comme pour les coups.
+                        if let Some(v) = self.mobs.iter_mut().find(|v| v.id == id && v.hp > 0.0 && v.hurt_cd <= 0.0 && !kusuri::fireproof(v)) {
+                            v.hp -= 1.0;
+                            v.hurt_cd = 0.5;
+                            let id = v.id;
+                            self.broadcast(ServerMsg::MobHurt { id }, None);
+                        }
+                    } else {
+                        self.blame = self.mobs.iter().find(|m| m.id == by).map(|m| m.name.clone().unwrap_or_else(|| crate::sommeil::mob_label(m.kind)));
+                        let dmg = shared::rules::scale_damage(1.0, self.rules.difficulty);
+                        if dmg > 0.0 {
+                            self.hurt(id, dmg, crate::blessure::Dmg::HotFloor, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+                        }
+                    }
+                }
                 Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
                 Act::Smash(victim, dmg, knock, by) => self.nio_smash(victim, dmg, knock, by),
                 Act::Gift(id) => {

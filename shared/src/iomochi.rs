@@ -29,6 +29,8 @@ pub enum Arch {
     SlowSliding,
     /// Le collant : la cire.
     Sticky,
+    /// G23 : le chaud : la roche ardente ; un ballon qui brule d'un point qui le touche.
+    Hot,
 }
 
 /// La physique d'un archetype.
@@ -62,7 +64,7 @@ pub fn phys(a: Arch) -> Phys {
         Arch::HighResistance => p(0.7, 0.2, 1.0, 0.01, 0.4125, 0.09, false),
         Arch::Explosive => p(-1.0, 0.5, 0.3, 0.3, 0.4125, 0.09, true),
         Arch::Light => p(-1.0, 1.0, 0.3, 1.8, 0.4125, 0.18, true),
-        Arch::Regular => p(-1.0, 0.5, 0.3, 0.1, 0.4125, 0.09, true),
+        Arch::Regular | Arch::Hot => p(-1.0, 0.5, 0.3, 0.1, 0.4125, 0.09, true),
         Arch::SlowBouncy => p(0.4, 0.6, 0.3, 0.05, 0.4125, 0.24, false),
         Arch::SlowFlat => p(0.5, 0.4, 0.4, 0.1, 0.4125, 0.105, false),
         Arch::SlowSliding => p(0.8, 0.1, 0.05, 0.01, 0.4125, 0.09, false),
@@ -105,6 +107,7 @@ pub fn arch(b: B) -> Option<Arch> {
         }
         IRON_BLOCK | GOLD_BLOCK | RAW_IRON_BLOCK | RAW_GOLD_BLOCK | RAW_COPPER_BLOCK | GOLD_ORE | IRON_ORE | COPPER_ORE | crate::maizokin::MAIZOKIN | COPPER_BLOCK | CUT_COPPER | CHISELED_COPPER | COPPER_BULB => Arch::SlowFlat,
         WAX_BLOCK => Arch::Sticky,
+        crate::awa::ARDENT => Arch::Hot,
         _ => return None,
     })
 }
@@ -132,6 +135,8 @@ mod tests {
         assert_eq!(arch(WAX_BLOCK), Some(Arch::Sticky));
         assert_eq!(arch(SNOW_BLOCK), Some(Arch::FastSliding));
         assert_eq!(arch(DIRT), Some(Arch::Regular));
+        assert_eq!(arch(crate::awa::ARDENT), Some(Arch::Hot));
+        assert_eq!(phys(Arch::Hot), phys(Arch::Regular));
         // Ni le sable, ni le gravier, ni le bloc de volt (retires dans Minecraft), ni les dalles, ni l'air.
         assert_eq!(arch(SAND), None);
         assert_eq!(arch(GRAVEL), None);

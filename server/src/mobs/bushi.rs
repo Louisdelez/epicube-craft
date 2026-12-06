@@ -14,6 +14,19 @@ use shared::effects as fx;
 /// Un effet de fleche de samourai : le bit de poids fort marque l'effet seul (pas un remede).
 const OWN_EFFECT: u16 = 0x8000;
 
+/// G23 : ce qu'il tient a cet emplacement ; la main vide d'un samourai squelette tient son arc.
+pub(crate) fn held_or_bow(m: &Mob, slot: usize) -> Option<Stack> {
+    match m.gear(slot) {
+        None if slot == 0 && mk::bone_kind(m.kind) => Some(Stack::new(items::YUMI, 1)),
+        g => g,
+    }
+}
+
+/// G23 : il tire tant qu'il tient son arc (AbstractSkeleton.reassessWeaponGoal) ; une autre arme en main, il frappe.
+pub(crate) fn has_bow(m: &Mob) -> bool {
+    m.hand.is_none_or(|st| st.id == items::YUMI)
+}
+
 /// L'effet dont un samourai enduit ses fleches (genre, duree en ticks).
 fn arrow_effect(kind: u8) -> Option<(fx::Kind, i32)> {
     match kind {
@@ -209,5 +222,45 @@ mod world_tests {
         }
         let fire = |id: u32| srv.mobs.iter().find(|m| m.id == id).map_or(0, |m| m.fire);
         assert!(fire(a) > 0 && fire(b) == 0, "{} {}", fire(a), fire(b));
+    }
+
+    /// G23 : un sabre a terre, le samourai squelette qui peut ramasser laisse son arc pour lui ; il frappe alors au
+    /// corps a corps, sans plus tirer.
+    #[test]
+    fn the_skeleton_takes_a_sword_and_cuts() {
+        let mut srv = Server::new(11, None);
+        srv.spawning = false;
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.time = 0.75;
+        let y = ground(&mut srv);
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::SKELETON, Vec3::new(8.5, y, 8.5), 0.0, 20.0);
+        let m = srv.mobs.iter_mut().find(|m| m.id == id).unwrap();
+        m.loot.can_pick = true;
+        assert!(has_bow(m) && held_or_bow(m, 0).is_some_and(|st| st.id == items::YUMI));
+        // Une pioche ne vaut pas son arc ; un sabre, si.
+        srv.spawn_drop(Vec3::new(8.5, y + 0.2, 8.5), Vec3::ZERO, Stack::new(items::tool_id(items::PICK, 2), 1), 0.0);
+        for _ in 0..5 {
+            srv.tick_mobs();
+        }
+        assert!(srv.mobs.iter().find(|m| m.id == id).unwrap().hand.is_none());
+        srv.spawn_drop(Vec3::new(8.5, y + 0.2, 8.5), Vec3::ZERO, Stack::new(items::tool_id(items::SWORD, 2), 1), 0.0);
+        for _ in 0..5 {
+            srv.tick_mobs();
+        }
+        let m = srv.mobs.iter().find(|m| m.id == id).unwrap();
+        assert!(!has_bow(m), "il tient le sabre : {:?}", m.hand);
+        // Au contact du joueur, il frappe ; aucune fleche ne part.
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = crate::Client::new(tx, [8.5, y, 12.5]);
+        c.ready = true;
+        srv.clients.insert(1, c);
+        srv.mobs.iter_mut().find(|m| m.id == id).unwrap().target = Some(1);
+        let shots = srv.projs.len();
+        for _ in 0..120 {
+            srv.tick_mobs();
+        }
+        assert!(srv.clients[&1].hp < 20.0, "il frappe");
+        assert_eq!(srv.projs.len(), shots, "sans tirer");
     }
 }

@@ -214,6 +214,7 @@ pub fn loot(table: u8, rng: &mut Rng) -> Option<Vec<Slot>> {
         second.push((items::MAKIMONO, 1, 1, 5));
     }
     pool_with(s, rng, 1, &second, &[rod, items::MAKIMONO]);
+    crate::nanpa::omugai_yoroi(s, rng);
     Some(slots)
 }
 

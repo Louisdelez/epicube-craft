@@ -347,7 +347,19 @@ pub fn loot(table: u8, rng: &mut Rng) -> Option<Vec<Slot>> {
         }
         _ => return None,
     }
+    omugai_yoroi(s, rng);
     Some(slots)
+}
+
+/// G23 : l'armure d'ōmugai, tirée en dernier dans les coffres de la mer (épave, wakō, torii engloutis) : un tirage sur
+/// 185, rien 148 fois, akagane 20, fer 10, or 5, diamant 2 (le dernier pool de ces tables dans Minecraft).
+pub(crate) fn omugai_yoroi(slots: &mut [Slot], rng: &mut Rng) {
+    pool(
+        slots,
+        rng,
+        1,
+        &[(0, 0, 0, 148), (items::OMUGAI_YOROI_COPPER, 1, 1, 20), (items::OMUGAI_YOROI_IRON, 1, 1, 10), (items::OMUGAI_YOROI_GOLD, 1, 1, 5), (items::OMUGAI_YOROI_DIAMOND, 1, 1, 2)],
+    );
 }
 
 /// Où le coffre des wakō s'enterre dans sa colonne (BuriedTreasurePieces) : en descendant du fond, à la première case
@@ -403,6 +415,10 @@ mod tests {
         assert!(supply.iter().flatten().count() >= 2);
         assert!((0..40).flat_map(|_| loot(LOOT_TREASURE, &mut rng).unwrap()).flatten().any(|s| s.id == items::IRON_INGOT));
         assert!(loot(3, &mut rng).is_none());
+        // G23 : l'armure d'omugai, 37 fois sur 185 (un cinquieme), plus souvent d'akagane que de diamant.
+        let mut worn = |id| (0..2000).filter(|_| loot(LOOT_SUPPLY, &mut Rng::new(rng.range(0, 1 << 30) as u64)).unwrap().iter().flatten().any(|s| s.id == id)).count();
+        let (copper, diamond) = (worn(items::OMUGAI_YOROI_COPPER), worn(items::OMUGAI_YOROI_DIAMOND));
+        assert!((150..300).contains(&copper) && diamond < copper / 4, "{copper} {diamond}");
         // Le coffre des wako, au bas du sable.
         let col = |y: i32| if y < 60 { crate::blocks::STONE } else if y <= 64 { crate::blocks::SAND } else { crate::blocks::AIR };
         assert_eq!(wako_depth(col, 64), Some(60));

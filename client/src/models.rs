@@ -639,6 +639,9 @@ fn kare_bushi(v: &mut Vec<Raw>) {
     samurai_bow(v, [150, 112, 70]);
 }
 
+/// G23 : les pieces de l'arc des samourais (cachees quand ils tiennent une autre arme).
+pub const SAMURAI_BOW_PARTS: usize = 2;
+
 /// L'arc des samourais, les dernieres pieces avant leurs ornements.
 fn samurai_bow(v: &mut Vec<Raw>, wood: Col) {
     b(v, [0.34, 1.02, 0.2], [0.02, 0.42, 0.02], wood);
@@ -2810,21 +2813,45 @@ fn usagi_spots(v: &mut Vec<Raw>) {
     b(v, [-0.142, 0.2, -0.1], [0.004, 0.06, 0.07], spot);
 }
 
+/// G23 : le kubikiri-usagi : des yeux rouges qui luisent par-dessus les siens, et du rouge au museau.
+fn usagi_oni(v: &mut Vec<Raw>) {
+    let (red, glow) = ([196, 24, 36], [255, 92, 92]);
+    pair(v, [0.058, 0.365, 0.25], [0.024, 0.026, 0.003], red);
+    pair(v, [0.058, 0.369, 0.254], [0.01, 0.012, 0.002], glow);
+    b(v, [0.0, 0.3, 0.248], [0.04, 0.02, 0.003], red);
+    b(v, [0.022, 0.282, 0.248], [0.008, 0.014, 0.003], red);
+}
+
+/// G23 : « Toast » : une robe sombre, le chanfrein, le poitrail et le bout des pattes blancs.
+fn usagi_toast(v: &mut Vec<Raw>) {
+    let white = [250, 248, 244];
+    b(v, [0.0, 0.36, 0.239], [0.03, 0.06, 0.004], white);
+    b(v, [0.0, 0.2, 0.152], [0.07, 0.07, 0.004], white);
+    b(v, [0.0, 0.2, -0.282], [0.05, 0.05, 0.03], white);
+    for x in [-0.05, 0.05] {
+        b(v, [x, 0.012, 0.1], [0.026, 0.014, 0.026], white);
+    }
+}
+
 fn usagi(v: &mut Vec<Raw>) {
     usagi_fur(v);
     usagi_spots(v);
     usagi_face(v);
+    usagi_oni(v);
+    usagi_toast(v);
 }
 
-/// Les pieces du modele de l'usagi : le pelage (teint), les taches (de la robe buchi), le visage.
-pub fn usagi_parts() -> [std::ops::Range<usize>; 3] {
+/// Les pieces du modele de l'usagi : le pelage (teint), les taches (de la robe buchi), le visage, les yeux du
+/// kubikiri-usagi, les marques de « Toast ».
+pub fn usagi_parts() -> [std::ops::Range<usize>; 5] {
     let count = |f: fn(&mut Vec<Raw>)| {
         let mut v = Vec::new();
         f(&mut v);
         v.len()
     };
-    let (fur, spots) = (count(usagi_fur), count(usagi_spots));
-    [0..fur, fur..fur + spots, fur + spots..fur + spots + count(usagi_face)]
+    let (fur, spots, face, oni) = (count(usagi_fur), count(usagi_spots), count(usagi_face), count(usagi_oni));
+    let a = fur + spots + face;
+    [0..fur, fur..fur + spots, fur + spots..a, a..a + oni, a + oni..a + oni + count(usagi_toast)]
 }
 
 /// La teinte de chaque robe d'usagi (`mobs::USAGI_ROBES`) : chairo, shiro, kuro, buchi (blanc, ses taches a part),

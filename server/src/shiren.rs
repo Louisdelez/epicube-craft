@@ -232,6 +232,8 @@ impl Server {
                 let pos = if sight(&self.world, feet + Vec3::Y * 0.1, top) { top } else { feet + Vec3::Y * 1.5 };
                 let item = sh::omen_item(&mut self.rng);
                 let at_tick = now + self.rng.range(60, 121) as u64;
+                // G23 : l'objet se montre, la ou il tombera, le temps de son attente.
+                self.broadcast(ServerMsg::Omen { pos: pos.to_array(), item: item.id, ticks: (at_tick - now) as u16 }, None);
                 self.world.omen_drops.push(OmenDrop { pos, item, at: at_tick });
             }
         }

@@ -67,6 +67,10 @@ impl Server {
     /// Ce que fuit l'usagi : le plus proche des joueurs vulnerables qu'il voit a 8 blocs, des okami a 10, des
     /// monstres a 4.
     fn usagi_threat(&self, m: &Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)]) -> Option<Vec3> {
+        // G23 : le kubikiri-usagi ne fuit rien.
+        if m.pet.variant == mk::USAGI_KILLER {
+            return None;
+        }
         let eye = m.pos + Vec3::Y * 0.47;
         let player = players
             .iter()
@@ -86,7 +90,12 @@ impl Server {
 
     /// Un tick d'usagi, quand ni un partenaire ni la nourriture tenue ne l'appellent : la fuite, puis le daikon.
     /// Renvoie sa vitesse voulue et son regard quand l'un l'emporte.
-    pub(super) fn usagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn usagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        if m.pet.variant == mk::USAGI_KILLER {
+            if let Some(hunt) = self.usagi_kill(m, scene, players, speed, acts) {
+                return Some(hunt);
+            }
+        }
         if let Some(from) = self.usagi_threat(m, scene, players) {
             let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
             m.usagi.fast = true;
@@ -131,6 +140,41 @@ impl Server {
         }
         let want = steer(&self.world, m, goal, speed * mk::pace(0.7), self.rules.difficulty, &mut self.rng, paths);
         Some((want, None))
+    }
+
+    /// G23 : le kubikiri-usagi (Rabbit.Variant.EVIL) : il riposte a qui le frappe, et sinon chasse le joueur ou l'okami
+    /// le plus proche a 16 blocs (sa portee de suivi), qu'il voit ; il bondit vers lui a 1,4 fois son pas et mord
+    /// une fois par seconde (MeleeAttackGoal). En paisible, ses coups ne portent pas : il ne chasse pas.
+    fn usagi_kill(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        if self.rules.difficulty == shared::rules::PEACEFUL {
+            return None;
+        }
+        let range = m.attrs.value(shared::zokusei::FOLLOW_RANGE, 16.0);
+        let eye = m.pos + Vec3::Y * 0.47;
+        let foe = m.slayer.map(|s| s.0).and_then(|who| players.iter().find(|p| p.0 == who && !p.3 && p.1.distance(m.pos) < 32.0)).map(|p| (Some(p.0), None, p.1));
+        let player = players
+            .iter()
+            .filter(|p| !p.3 && p.1.distance(m.pos) < range && shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
+            .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+            .map(|p| (Some(p.0), None, p.1));
+        let wolf = scene.bodies.iter().filter(|b| b.kind == mk::OKAMI && b.pos.distance(m.pos) < range).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))).map(|b| (None, Some(b.id), b.pos));
+        let (pid, wid, at) = foe.or_else(|| [player, wolf].into_iter().flatten().min_by(|a, b| a.2.distance(m.pos).total_cmp(&b.2.distance(m.pos))))?;
+        let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        m.target = pid;
+        m.usagi.fast = true;
+        m.usagi.raid = None;
+        if flat.length() < 1.0 && (at.y - m.pos.y).abs() < 1.5 && m.atk_cd <= 0.0 {
+            m.atk_cd = 1.0;
+            let knock = dir * 4.0 + Vec3::Y * 2.0;
+            match (pid, wid) {
+                (Some(p), _) => acts.push(Act::Hurt(p, m.melee(), knock, m.id)),
+                (_, Some(w)) => acts.push(Act::Bite(w, m.melee(), knock, m.id)),
+                _ => {}
+            }
+            self.sound(cell(m.pos), shared::proto::sound::HOP, S_HOP);
+        }
+        Some((dir * speed * 1.4, Some(dir)))
     }
 
     /// Le bond de l'usagi, juste avant qu'il bouge : au sol, il attend ; puis il saute s'il veut avancer. L'envie
@@ -289,6 +333,34 @@ mod tests {
             srv.tick_mobs();
         }
         assert!(mob(&srv, u).pos.x > near.x + 2.0, "il suit le daikon");
+    }
+
+    /// G23 : le kubikiri-usagi (robe 99 par /donnees ou /invoquer) : son nom, 8 de coup et 8 d'armure ; il fonce sur
+    /// le joueur et le mord au lieu de fuir.
+    #[test]
+    fn the_killer_usagi_hunts() {
+        let mut srv = Server::new(7, None);
+        srv.spawning = false;
+        meadow(&mut srv);
+        let u = usagi(&mut srv, Vec3::new(16.5, 301.0, 16.5));
+        let v = shared::snbt::parse("{RabbitType:99}").unwrap();
+        srv.ent_write_pub(crate::ordres::Ent::Mob(u), &v).unwrap();
+        let m = mob(&srv, u);
+        assert_eq!((m.pet.variant, m.name.as_deref(), m.melee(), m.armor_pts()), (mk::USAGI_KILLER, Some(mk::USAGI_KILLER_NAME), 8.0, 8.0));
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [21.5, 301.0, 16.5]);
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        let hp = srv.clients[&1].hp;
+        for _ in 0..120 {
+            srv.tick_mobs();
+        }
+        assert!(mob(&srv, u).pos.x > 19.0, "il fonce : {}", mob(&srv, u).pos);
+        assert!(srv.clients[&1].hp < hp, "il mord");
+        // Une robe ordinaire reste une robe.
+        let v = shared::snbt::parse("{RabbitType:3}").unwrap();
+        srv.ent_write_pub(crate::ordres::Ent::Mob(u), &v).unwrap();
+        assert_eq!((mob(&srv, u).pet.variant, mob(&srv, u).melee()), (3, mk::melee(mk::USAGI)));
     }
 
     /// D9d : il grignote un daikon mur d'un stade, puis attend.

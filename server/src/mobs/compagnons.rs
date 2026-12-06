@@ -160,11 +160,15 @@ impl Mob {
 
     /// G20 : son coup et son armure, ceux de son espece corriges par ses attributs.
     pub(crate) fn melee(&self) -> f64 {
-        self.attrs.value(shared::zokusei::ATTACK_DAMAGE, mk::melee(self.kind))
+        // G23 : le kubikiri-usagi frappe de 8 : les 3 de l'usagi, et 5 de plus (EVIL_ATTACK_POWER_MODIFIER).
+        let base = if self.kind == mk::USAGI && self.pet.variant == mk::USAGI_KILLER { 3.0 + 5.0 } else { mk::melee(self.kind) };
+        self.attrs.value(shared::zokusei::ATTACK_DAMAGE, base)
     }
 
     pub(crate) fn armor_pts(&self) -> f64 {
-        self.attrs.value(shared::zokusei::ARMOR, mk::armor(self.kind))
+        // G23 : le kubikiri-usagi a 8 d'armure.
+        let base = if self.kind == mk::USAGI && self.pet.variant == mk::USAGI_KILLER { 8.0 } else { mk::armor(self.kind) };
+        self.attrs.value(shared::zokusei::ARMOR, base)
     }
 
     pub(crate) fn species_hp(&self) -> f64 {

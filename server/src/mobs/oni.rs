@@ -538,13 +538,12 @@ impl Server {
             if !near {
                 continue;
             }
-            // Le samourai squelette ne prend pas d'arme a la main : il a son arc.
+            // G23 : le samourai squelette a son arc en main (implicite tant qu'il n'a rien d'autre) : il ne le lache que
+            // pour un sabre (Mob.canReplaceCurrentItem), et se bat alors au corps a corps.
             let slot = slot_for(d.stack.id);
-            if slot == 0 && mk::bone_kind(m.kind) {
-                continue;
-            }
-            let prefers = if m.kind == mk::FUNAYUREI { super::funayurei::better_for_funa(&d.stack, m.gear(slot).as_ref()) } else { None };
-            if prefers.unwrap_or_else(|| better(&d.stack, m.gear(slot).as_ref())) {
+            let cur = super::bushi::held_or_bow(m, slot);
+            let prefers = if m.kind == mk::FUNAYUREI { super::funayurei::better_for_funa(&d.stack, cur.as_ref()) } else { None };
+            if prefers.unwrap_or_else(|| better(&d.stack, cur.as_ref())) {
                 taken = Some((d.id, slot, d.stack));
                 break;
             }
@@ -552,7 +551,7 @@ impl Server {
         let Some((drop_id, slot, st)) = taken else { return };
         // Il en prend un seul, s'il s'agit d'une pile.
         let one = Stack { n: 1, ..st };
-        if let Some(old) = m.gear(slot) {
+        if let Some(old) = super::bushi::held_or_bow(m, slot) {
             // Ce qu'il lache tombe toujours s'il l'avait ramasse, sinon une fois sur douze environ.
             let kept = m.loot.picked & (1 << slot) != 0;
             if kept || (self.rng.d() - 0.1).max(0.0) < NATURAL_DROP {

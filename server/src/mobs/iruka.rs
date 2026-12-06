@@ -49,16 +49,30 @@ pub(crate) struct Iruka {
     grace_cd: i32,
     /// Nourri de poisson (Dolphin.gotFish).
     pub(crate) fed: bool,
+    /// G23 : le tresor vers lequel il mene, une fois nourri (DolphinSwimToTreasureGoal).
+    pub(crate) treasure: Option<Vec3>,
 }
 
 impl Default for Iruka {
     fn default() -> Self {
-        Iruka { air: MAX_AIR, moist: MOIST, want: Vec3::ZERO, seen_hp: -1.0, foe: None, jump_cd: 0, hold_t: 0, play_cd: 0, seek: None, grace_cd: 0, fed: false }
+        Iruka { air: MAX_AIR, moist: MOIST, want: Vec3::ZERO, seen_hp: -1.0, foe: None, jump_cd: 0, hold_t: 0, play_cd: 0, seek: None, grace_cd: 0, fed: false, treasure: None }
     }
 }
 
 fn water(world: &World, p: Vec3) -> bool {
     world.get(cell(p)).is_some_and(|(b, _)| b == WATER)
+}
+
+/// G23 : l'epave ou les torii engloutis les plus proches, a 50 chunks (findNearestMapStructure, dolphin_located).
+pub(crate) fn treasure_near(seed: shared::gen::Seed, at: Vec3) -> Option<Vec3> {
+    use shared::structures::Kind;
+    let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+    [Kind::Epave, Kind::Minasoko]
+        .into_iter()
+        .filter_map(|k| shared::structures::find(seed, k, x, z, 800))
+        .map(|s| Vec3::new(s.x as f64 + 0.5, s.y as f64, s.z as f64 + 0.5))
+        .filter(|p| (p.x - at.x).abs() <= 800.0 && (p.z - at.z).abs() <= 800.0)
+        .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
 }
 
 impl Server {
@@ -124,6 +138,27 @@ impl Server {
         // Peu d'air : droit vers la surface.
         if m.iruka.air < LOW_AIR {
             goal = Some((m.pos + Vec3::Y * 4.0, CHASE));
+        }
+        // G23 : nourri de poisson, il mene a l'epave ou aux torii engloutis les plus proches (50 chunks, le tag
+        // dolphin_located), tant qu'il a 100 ticks d'air ; a 4 blocs (a plat) du but, ou sans but, il a fini.
+        if goal.is_none() && m.iruka.fed && m.iruka.air >= 100 {
+            if m.iruka.treasure.is_none() {
+                m.iruka.treasure = treasure_near(self.world.graine(), m.pos);
+                if m.iruka.treasure.is_some() {
+                    acts.push(Act::Send(ServerMsg::Particles { kind: 17, pos: [m.pos.x, m.pos.y + 0.6, m.pos.z], delta: [0.4, 0.4, 0.4], speed: 0.0, count: 7 }));
+                } else {
+                    m.iruka.fed = false;
+                }
+            }
+            if let Some(t) = m.iruka.treasure {
+                let flat = Vec3::new(t.x - m.pos.x, 0.0, t.z - m.pos.z);
+                if flat.length() < 4.0 {
+                    (m.iruka.fed, m.iruka.treasure) = (false, None);
+                } else {
+                    let dive = (t.y - m.pos.y).clamp(-2.0, 2.0);
+                    goal = Some((m.pos + flat.normalize() * 8.0 + Vec3::Y * dive, CRUISE * 1.3));
+                }
+            }
         }
         // Son agresseur : il le poursuit et le mord.
         if m.iruka.foe.is_some() && (self.rules.difficulty == shared::rules::PEACEFUL || !players.iter().any(|p| Some(p.0) == m.iruka.foe && !p.3 && p.1.distance(m.pos) < 32.0)) {
@@ -424,6 +459,35 @@ mod tests {
             srv.tick_mobs();
         }
         assert!(fin(&srv, id).hp < 10.0, "il seche");
+    }
+
+    /// G23 : nourri, il mene au tresor le plus proche, et s'arrete a 4 blocs.
+    #[test]
+    fn fed_iruka_leads_to_treasure() {
+        let (mut srv, at) = pool();
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::IRUKA, at, 0.0, 10.0);
+        let seed = srv.world.graine();
+        let want = super::treasure_near(seed, at);
+        srv.mobs.iter_mut().find(|m| m.id == id).unwrap().iruka.fed = true;
+        for _ in 0..5 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        let m = fin(&srv, id);
+        match want {
+            Some(t) => {
+                assert_eq!(m.iruka.treasure, Some(t));
+                assert!(m.iruka.fed);
+            }
+            None => assert!(!m.iruka.fed, "sans tresor, il oublie"),
+        }
+        // Arrive a 4 blocs (a plat), il a fini.
+        let m = srv.mobs.iter_mut().find(|m| m.id == id).unwrap();
+        (m.iruka.fed, m.iruka.treasure) = (true, Some(m.pos + Vec3::new(1.0, -3.0, 1.0)));
+        srv.tick += 1;
+        srv.tick_mobs();
+        assert!(!fin(&srv, id).iruka.fed && fin(&srv, id).iruka.treasure.is_none());
     }
 
     /// D9r : frappe, sa bande mord ; le nageur recoit la grace ; le poisson se mange.

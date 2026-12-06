@@ -824,6 +824,9 @@ pub enum ServerMsg {
     Waypoints { list: Vec<crate::repere::Waypoint> },
     /// G21 : le generique de fin, la premiere fois que l'on quitte Takamagahara par son torii (WinScreen).
     Credits,
+    /// G23 : l'objet qu'un dōjō maudit va laisser tomber, qui flotte la ou il tombera, `ticks` avant sa chute
+    /// (ominous_item_spawner).
+    Omen { pos: [f64; 3], item: u16, ticks: u16 },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

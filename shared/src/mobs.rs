@@ -836,6 +836,13 @@ pub mod yagi {
 /// kin (dore), goma (sel et poivre).
 pub const USAGI_ROBES: [&str; 6] = ["chairo", "shiro", "kuro", "buchi", "kin", "goma"];
 
+/// G23 : la robe du kubikiri-usagi, l'usagi tueur (Rabbit.Variant.EVIL, 99) : il ne nait que d'une commande.
+pub const USAGI_KILLER: u8 = 99;
+/// Son nom, quand il n'en a pas d'autre.
+pub const USAGI_KILLER_NAME: &str = "Kubikiri-usagi";
+/// G23 : l'usagi nomme ainsi porte une robe a part (le « Toast » de Minecraft).
+pub const USAGI_TOAST: &str = "Toast";
+
 /// La robe d'un usagi qui nait (Rabbit.getRandomRabbitVariant) : dans les neiges, shiro huit fois sur dix, sinon
 /// buchi ; dans les dunes, kin ; ailleurs chairo (50 %), goma (40 %) ou kuro (10 %). `roll` va de 0 a 99.
 pub fn usagi_robe(snowy: bool, desert: bool, roll: u32) -> u8 {

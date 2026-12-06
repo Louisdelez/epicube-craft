@@ -10,6 +10,7 @@ use super::*;
 use crate::ordres::Ent;
 use serde_json::{json, Value};
 use shared::commands as cmd;
+use shared::mobs as mk;
 use shared::snbt;
 
 /// Les tables de coffre de `/butin ... table` : nom, monde, numero de table.
@@ -224,8 +225,27 @@ impl Server {
                 if let Some(t) = tags {
                     m.tags = t;
                 }
+                // G23 : la robe d'un usagi (RabbitType, ou `variant` : 0 a 5, et 99 ou "evil" pour le kubikiri-usagi).
+                let mut robe_state = None;
+                if m.kind == mk::USAGI {
+                    let robe = v.get("RabbitType").or_else(|| v.get("variant")).and_then(|x| match x {
+                        Value::String(s) if s == "evil" || s == "kubikiri" => Some(mk::USAGI_KILLER),
+                        Value::String(s) => mk::USAGI_ROBES.iter().position(|r| r == s).map(|k| k as u8),
+                        x => x.as_f64().map(|n| if n as i64 == mk::USAGI_KILLER as i64 { mk::USAGI_KILLER } else { (n.max(0.0) as u8).min(5) }),
+                    });
+                    if let Some(r) = robe {
+                        m.pet.variant = r;
+                        if r == mk::USAGI_KILLER && m.name.is_none() {
+                            m.name = Some(mk::USAGI_KILLER_NAME.to_string());
+                        }
+                        robe_state = Some(r as i16);
+                    }
+                }
                 let (pos, yaw) = (m.pos.to_array(), m.yaw);
                 self.broadcast(ServerMsg::MobPos { id, pos, yaw }, None);
+                if let Some(state) = robe_state {
+                    self.broadcast(ServerMsg::MobState { id, state }, None);
+                }
                 self.kazari_write(id, v)
             }
             Ent::Drop(id) => {
