@@ -169,6 +169,8 @@ pub struct Gfx {
     pipe_trans: wgpu::RenderPipeline,
     pipe_ui: wgpu::RenderPipeline,
     pipe_glow: wgpu::RenderPipeline,
+    /// G23 : ce qui se voit a travers les murs, couleurs comprises (le texte `see_through` des kazari).
+    pipe_through: wgpu::RenderPipeline,
     pipe_post: wgpu::RenderPipeline,
     /// Blocs pleins : les faces tournees vers l'arriere sont ecartees.
     pipe_solid: wgpu::RenderPipeline,
@@ -177,6 +179,7 @@ pub struct Gfx {
     ent_buf: Dyn,
     over_buf: Dyn,
     glow_buf: Dyn,
+    through_buf: Dyn,
     ui_buf: Dyn,
     /// Derniere image : (chunks dessines, triangles de terrain).
     pub drawn: (usize, u32),
@@ -663,10 +666,32 @@ impl Gfx {
             multiview: None,
             cache: None,
         });
+        let pipe_through = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("a travers"),
+            layout: Some(&pl),
+            vertex: wgpu::VertexState { module: &shader, entry_point: "vs_main", buffers: world, compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: "fs_trans",
+                targets: &[Some(wgpu::ColorTargetState { format, blend: alpha, write_mask: wgpu::ColorWrites::ALL })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: false,
+                depth_compare: wgpu::CompareFunction::Always,
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
         let pipe_post = make("passe finale", &post_shader, &post_pl, "vs_post", "fs_post", &[], None, None, None);
         let pipe_blit = make("agrandissement", &post_shader, &post_pl, "vs_post", "fs_blit", &[], None, None, None);
         let dynbuf = || Dyn::new(&device, 1 << 16);
-        let (sky_buf, ent_buf, over_buf, ui_buf, glow_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
+        let (sky_buf, ent_buf, over_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
 
         let nearest = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("au plus proche"), ..Default::default() });
         let targets = make_targets(&device, &config, (w, h), &post_layout, &pbuf, &nearest);
@@ -682,6 +707,7 @@ impl Gfx {
             pipe_trans,
             pipe_ui,
             pipe_glow,
+            pipe_through,
             pipe_post,
             pipe_solid,
             pipe_blit,
@@ -689,6 +715,7 @@ impl Gfx {
             ent_buf,
             over_buf,
             glow_buf,
+            through_buf,
             ui_buf,
             drawn: (0, 0),
             scale: 1.0,
@@ -930,6 +957,7 @@ impl Gfx {
         ents: &[Vtx],
         overlay: &[Vtx],
         glow: &[Vtx],
+        through: &[Vtx],
         ui: &[V2],
     ) {
         if self.asleep {
@@ -1003,6 +1031,7 @@ impl Gfx {
         let ent_n = self.ent_buf.fill(&self.device, &self.queue, ents);
         let over_n = self.over_buf.fill(&self.device, &self.queue, overlay);
         let glow_n = self.glow_buf.fill(&self.device, &self.queue, glow);
+        let through_n = self.through_buf.fill(&self.device, &self.queue, through);
         let ui_n = self.ui_buf.fill(&self.device, &self.queue, ui);
         let color = |c: [f32; 3]| wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 };
         let scaled = self.targets.ink.is_some();
@@ -1077,6 +1106,12 @@ impl Gfx {
             if over_n > 0 && !self.improved {
                 pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
                 pass.draw(0..over_n, 0..1);
+            }
+            // G23 : le texte vu a travers les murs (Font.DisplayMode.SEE_THROUGH).
+            if through_n > 0 {
+                pass.set_pipeline(&self.pipe_through);
+                pass.set_vertex_buffer(0, self.through_buf.buf.slice(..));
+                pass.draw(0..through_n, 0..1);
             }
             // Lueur : la silhouette, par-dessus tout, meme derriere un mur.
             if glow_n > 0 {

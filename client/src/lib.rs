@@ -644,7 +644,7 @@ fn push_yoroi(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, m: &M
     let quats = pose.map(pose_quat);
     let basis = yaw_basis(m.yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-    let mut put = |out: &mut Vec<Vtx>, c: Vec3, q: Quat, h: Vec3, color: [u8; 4], tex: Tex| {
+    let put = |out: &mut Vec<Vtx>, c: Vec3, q: Quat, h: Vec3, color: [u8; 4], tex: Tex| {
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(c * k), axes, Vec3::ZERO, h * k, color, tex, light);
     };
@@ -693,6 +693,72 @@ fn push_yoroi(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, m: &M
             let axes = [world(q * q0 * Vec3::X), world(q * q0 * Vec3::Y), world(q * q0 * Vec3::Z)];
             push_box(out, origin + world((pivot + q * (c - pivot)) * k), axes, Vec3::ZERO, h * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, light);
         });
+    }
+}
+
+/// G23 : comment se tourne un kazari (Display.BillboardConstraints) : comme l'entite (`fixed`), face a la camera
+/// autour de l'axe vertical (`vertical`), autour de son axe de cote (`horizontal`), ou tout a fait (`center`).
+fn kazari_turn(billboard: u8, yaw: f32, look: Vec3) -> [Vec3; 3] {
+    use shared::kazari::{CENTER, HORIZONTAL, VERTICAL};
+    let back = -look;
+    match billboard {
+        VERTICAL => yaw_basis(back.x.atan2(back.z)),
+        HORIZONTAL => {
+            let [x, _, z0] = yaw_basis(yaw);
+            let z = (back - x * back.dot(x)).normalize_or(z0);
+            [x, z.cross(x), z]
+        }
+        CENTER => {
+            let z = back.normalize_or(Vec3::Z);
+            let x = Vec3::Y.cross(z).normalize_or(yaw_basis(yaw)[0]);
+            [x, z.cross(x), z]
+        }
+        _ => yaw_basis(yaw),
+    }
+}
+
+/// G23 : le texte d'un kazari, comme le dessine Minecraft (TextDisplayRenderer) : 1/40 de bloc par point de police,
+/// des lignes de 10 points posees au-dessus de l'entite et centrees sur elle, alignees a gauche, a droite ou au
+/// milieu ; derriere, le fond (ARGB) qui deborde d'un point ; l'ombre, d'un point en bas a droite, au quart de la
+/// couleur. `basis` porte deja la rotation et l'echelle de sa transformation.
+fn push_kazari_text(out: &mut Vec<Vtx>, back: &mut Vec<Vtx>, d: &shared::kazari::Data, origin: Vec3, basis: [Vec3; 3], light: [u8; 4]) {
+    const K: f32 = 0.025;
+    let lines = d.lines(kanban::width);
+    let w = lines.iter().map(|t| kanban::width(t)).fold(0.0, f32::max);
+    let h = lines.len() as f32 * 10.0 - 1.0;
+    let normal = basis[0].cross(basis[1]).normalize_or(Vec3::Z);
+    // Un point du texte (x vers la droite, y vers le bas, depuis son coin haut-gauche), dans le monde.
+    let at = |x: f32, y: f32, lift: f32| (origin + basis[0] * ((x + 1.0 - w / 2.0) * K) + basis[1] * ((h - y) * K) + normal * lift).to_array();
+    let quad = |out: &mut Vec<Vtx>, x0: f32, y0: f32, x1: f32, y1: f32, uv: [f32; 4], color: [u8; 4], lift: f32| {
+        let c = [(at(x0, y1, lift), [uv[0], uv[3]]), (at(x1, y1, lift), [uv[2], uv[3]]), (at(x1, y0, lift), [uv[2], uv[1]]), (at(x0, y0, lift), [uv[0], uv[1]])];
+        for i in [0, 1, 2, 0, 2, 3] {
+            out.push(Vtx { pos: c[i].0, uv: c[i].1, color, light, tint: crate::gfx::NO_TINT });
+        }
+    };
+    let bg = d.background;
+    if bg >> 24 != 0 {
+        let (u, v) = atlas::tile_uv(t::WHITE);
+        let white = [u + 0.5 / 32.0, v + 0.5 / 32.0, u + 0.5 / 32.0, v + 0.5 / 32.0];
+        quad(back, -1.0, -1.0, w, h, white, [(bg >> 16) as u8, (bg >> 8) as u8, bg as u8, (bg >> 24) as u8], 0.0);
+    }
+    for (k, line) in lines.iter().enumerate() {
+        let lw = kanban::width(line);
+        let mut pen = match d.align {
+            1 => 0.0,
+            2 => w - lw,
+            _ => (w - lw) / 2.0,
+        };
+        for ch in line.chars() {
+            let g = atlas::glyph(ch);
+            if g.w > 0.5 && ch != ' ' {
+                let (x0, y0) = (pen + g.ox, k as f32 * 10.0 + g.oy);
+                if d.shadow {
+                    quad(out, x0 + 1.0, y0 + 1.0, x0 + 1.0 + g.w, y0 + 1.0 + g.h, g.uv, [63, 63, 63, 255], 0.003);
+                }
+                quad(out, x0, y0, x0 + g.w, y0 + g.h, g.uv, [255; 4], 0.006);
+            }
+            pen += g.adv;
+        }
     }
 }
 
@@ -1259,6 +1325,8 @@ pub struct FrameOut {
     overlay: Vec<Vtx>,
     /// Silhouettes lumineuses (effet de lueur), vues a travers les murs.
     glow: Vec<Vtx>,
+    /// G23 : ce qui se voit a travers les murs, en couleurs.
+    through: Vec<Vtx>,
     ui: Ui,
     /// Tangente du demi-champ de vision, pour la passe de contours.
     tan_half: f32,
@@ -6500,6 +6568,7 @@ impl App {
 
         let mut ents = Vec::new();
         let mut glow = Vec::new();
+        let mut through = Vec::new();
         // G21 : les ombres des joueurs (rayon 0,5), et leur distance d'affichage (64 blocs fois le reglage).
         let mut player_shadows: Vec<(Vec3, f32, f32)> = Vec::new();
         for r in self.others.values() {
@@ -6803,15 +6872,15 @@ impl App {
                 push_box(&mut ents, at, yaw_basis(a), Vec3::ZERO, Vec3::splat(0.03), [90, 190, 210, 255], Tex::Flat, l);
             }
         }
-        // G17 : les kazari, un bloc ou un objet poses dans le monde (le texte est une etiquette, plus bas).
-        for (id, m) in self.mobs.iter().filter(|(_, m)| matches!(m.kind, mk::KAZARI_BAN | mk::KAZARI_MONO)) {
+        // G17 : les kazari, un bloc, un objet ou un texte poses dans le monde.
+        let mut kazari_back: Vec<Vtx> = Vec::new();
+        for (id, m) in self.mobs.iter().filter(|(_, m)| shared::kazari::display(m.kind)) {
             let Some(d) = self.kazari.get(id) else { continue };
             if m.shown.distance_squared(eye) > 96.0 * 96.0 {
                 continue;
             }
             // Translation x gauche x echelle x droite (Transformation), dans le repere de l'entite ou tourne vers soi.
-            let to_eye = eye - m.shown;
-            let turn = if d.billboard == shared::kazari::FIXED { yaw_basis(m.yaw) } else { yaw_basis(to_eye.x.atan2(to_eye.z)) };
+            let turn = kazari_turn(d.billboard, m.yaw, look);
             let q = |r: [f32; 4]| Mat3::from_quat(Quat::from_xyzw(r[0], r[1], r[2], r[3]).normalize());
             let mat = Mat3::from_cols(turn[0], turn[1], turn[2]) * q(d.left_rotation) * Mat3::from_diagonal(Vec3::from(d.scale)) * q(d.right_rotation);
             let basis = [mat.x_axis, mat.y_axis, mat.z_axis];
@@ -6829,6 +6898,20 @@ impl App {
                 match shapes.get(&d.item) {
                     Some(parts) => push_item(&mut ents, parts, origin, basis, 1.0, l),
                     None => push_box(&mut ents, origin, basis, Vec3::ZERO, Vec3::new(0.5, 0.5, 0.02), [255; 4], Tex::Tile(items::icon(d.item)), l),
+                }
+            } else if m.kind == mk::KAZARI_MOJI && !d.text.is_empty() {
+                // G23 : le texte, dans le monde ; vu a travers les murs s'il le demande.
+                // Le fond translucide passe avec les transparents ; vu a travers les murs, tout se dessine dans
+                // l'ordre, le fond d'abord.
+                let l = self.light_at(origin);
+                let (mut glyphs, mut back) = (Vec::new(), Vec::new());
+                push_kazari_text(&mut glyphs, &mut back, d, origin, basis, l);
+                if d.see_through {
+                    through.append(&mut back);
+                    through.append(&mut glyphs);
+                } else {
+                    if d.background >> 24 == 0xFF { ents.append(&mut back) } else { kazari_back.append(&mut back) }
+                    ents.append(&mut glyphs);
                 }
             }
         }
@@ -7847,6 +7930,7 @@ impl App {
         }
 
         let mut overlay = Vec::new();
+        overlay.append(&mut kazari_back);
         // G21 : les ombres (EntityRenderer.renderShadow) : sous 16 blocs de la camera, plus pales avec la distance ;
         // elles s'effacent quand l'entite s'eleve (deux blocs a pleine force).
         if st.entity_shadows {
@@ -8153,23 +8237,6 @@ impl App {
                 }
             }
         }
-        // G17 : le texte des kazari, ligne par ligne au-dessus de leur pied, toujours tourne vers soi.
-        for (id, m) in self.mobs.iter().filter(|(_, m)| m.kind == mk::KAZARI_MOJI) {
-            let Some(d) = self.kazari.get(id).filter(|d| !d.text.is_empty()) else { continue };
-            if m.shown.distance_squared(self.pos) > 64.0 * 64.0 {
-                continue;
-            }
-            let clip = vp * (m.shown + Vec3::from(d.translation)).extend(1.0);
-            if clip.w > 0.1 {
-                let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
-                let step = 10.0 * (h / 360.0).max(1.0).floor();
-                let lines = d.lines(|t| Ui::text_width(t, 1.0));
-                let n = lines.len();
-                for (k, line) in lines.into_iter().enumerate() {
-                    self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h - (n - k) as f32 * step, line, u8::MAX));
-                }
-            }
-        }
         // G19 : la description du wara-ningyo, sous son nom (« Wara-ningyō » sans description propre).
         for (id, m) in self.mobs.iter().filter(|(_, m)| m.kind == mk::WARA_NINGYO) {
             let d = self.kazari.get(id);
@@ -8236,7 +8303,7 @@ impl App {
                 self.debug_say(&format!("panorama enregistré dans {folder}"));
             }
         }
-        FrameOut { u, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, ui, tan_half: (self.fov.to_radians() / 2.0).tan(), pause }
+        FrameOut { u, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, through, ui, tan_half: (self.fov.to_radians() / 2.0).tan(), pause }
     }
 }
 
@@ -8919,7 +8986,7 @@ impl Shell {
                 // les inventaires, eux, la laissent nette (isInGameUi).
                 let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur };
-                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &o.glow, &ui.v)
+                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &o.glow, &o.through, &ui.v)
             }
             None => {
                 let u = Uniforms {
@@ -8930,7 +8997,7 @@ impl Shell {
                     opts: [0.0, 4.0, 4.0, 1.0],
                     sun: [1.0; 4],
                 };
-                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0, filter: 0.0, blur: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &ui.v);
+                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0, filter: 0.0, blur: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &[], &ui.v);
             }
         }
         if let Some((path, ok)) = gfx.captured.take() {

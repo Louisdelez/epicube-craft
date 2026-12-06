@@ -1413,6 +1413,7 @@ impl Server {
             Ok("haniwa") => srv.demo_haniwa(),
             Ok("kagami") => srv.demo_kagami(),
             Ok("yoroi-kake") => srv.demo_yoroi_kake(),
+            Ok("kazari") => srv.demo_kazari(),
             Ok("makie") => srv.demo_makie(),
             Ok("kekkai") => srv.demo_kekkai(),
             Ok("ema") => srv.demo_ema(),

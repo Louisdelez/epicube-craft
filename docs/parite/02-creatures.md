@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 159 (99 %).** **Différents : 1 (1 %).** **Absents : 0.** (Après G23, le 6 décembre.)
+- **Identiques : 160 (100 %).** **Différents : 0.** **Absents : 0.** (Après G23, le 6 décembre.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 116 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -46,8 +46,8 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 12. Projectiles | 21 | 21 | 0 | 0 |
 | 13. Véhicules | 29 | 29 | 0 | 0 |
 | 14. Décorations-entités | 7 | 7 | 0 | 0 |
-| 15. Objets-entités et entités techniques | 13 | 12 | 1 | 0 |
-| **Total** | **160** | **159** | **1** | **0** |
+| 15. Objets-entités et entités techniques | 13 | 13 | 0 | 0 |
+| **Total** | **160** | **160** | **0** | **0** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -313,7 +313,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | `minecraft:interaction` | zone cliquable invisible | Sawari `mk::SAWARI` (G17) | `identique` | boîte `width` × `height` visée par le joueur ; retient `attack` et `interaction` (joueur, tick), balance le bras si `response`, sans dégâts |
 | `minecraft:block_display` | affichage d'un bloc | Kazari de bloc `mk::KAZARI_BAN` (G17) | `identique` | `block_state`, `transformation` (translation, rotations gauche et droite, échelle ; ou matrice), `billboard` |
 | `minecraft:item_display` | affichage d'un objet | Kazari d'objet `mk::KAZARI_MONO` (G17) | `identique` | `item`, même transformation, centré sur l'entité |
-| `minecraft:text_display` | texte flottant | Kazari de texte `mk::KAZARI_MOJI` (G17) | `différent` | texte (composants lus en clair), `line_width`, retours, fond ; dessiné en étiquette toujours tournée vers soi et à taille fixe à l'écran (ni `fixed`, ni échelle, ni ombre) |
+| `minecraft:text_display` | texte flottant | Kazari de texte `mk::KAZARI_MOJI` (G17, G23) : texte (composants lus en clair), `line_width`, retours, alignement ; dessiné dans le monde à 1/40 de bloc par point (`push_kazari_text`), posé au-dessus de l'entité, avec sa transformation, `billboard` (`fixed`, `vertical`, `horizontal`, `center` : `kazari_turn`), fond ARGB, ombre et `see_through` vu à travers les murs | `identique` | — |
 | `minecraft:player` | le joueur | présent | hors compte | — |
 
 ---

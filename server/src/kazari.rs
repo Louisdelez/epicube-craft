@@ -8,6 +8,45 @@ use shared::kazari::{self as kz, Data};
 use shared::proto::ServerMsg;
 
 impl Server {
+    /// G23 : la vitrine des kazari de texte (EPICUBE_DEMO=kazari) : un texte fixe tourné vers le joueur, un autre
+    /// face à la caméra, avec ombre et sans fond, un troisième tourné et grandi, aligné à gauche sur un fond rouge,
+    /// et un dernier derrière un mur, qu'on voit à travers.
+    pub(crate) fn demo_kazari(&mut self) {
+        use shared::blocks;
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for dx in -7..=7 {
+            for dz in -2..=8 {
+                self.world.ensure(((o[0] + dx) >> 4, (o[2] + dz) >> 4));
+                self.world.set([o[0] + dx, o[1] - 1, o[2] + dz], blocks::PLANKS, 0);
+                for y in 0..5 {
+                    self.world.set([o[0] + dx, o[1] + y, o[2] + dz], blocks::AIR, 0);
+                }
+            }
+        }
+        for dx in 3..=7 {
+            for y in 0..4 {
+                self.world.set([o[0] + dx, o[1] + y, o[2] + 6], blocks::STONE, 0);
+            }
+        }
+        let shows: [(f64, f64, Data); 4] = [
+            (0.5, 1.0, Data { text: "Bienvenue à Edo\nLe marché ouvre à l'aube".into(), ..Data::default() }),
+            (0.0, 2.6, Data { text: "Kazari face à soi".into(), billboard: kz::CENTER, shadow: true, background: 0, scale: [1.5; 3], ..Data::default() }),
+            (4.5, 0.5, Data { text: "un deux trois quatre cinq six".into(), line_width: 60, align: 1, background: 0xC080_2020, left_rotation: [0.0, 0.3826834, 0.0, 0.9238795], scale: [2.0; 3], ..Data::default() }),
+            (-5.0, 1.0, Data { text: "Vu à travers le mur".into(), see_through: true, shadow: true, background: 0x8000_0040, left_rotation: [0.0, 0.0, 0.0, 1.0], ..Data::default() }),
+        ];
+        for (k, (dx, y, d)) in shows.into_iter().enumerate() {
+            let at = glam::DVec3::new(o[0] as f64 + 0.5 - dx, o[1] as f64 + y, o[2] as f64 + if k == 3 { 8.0 } else { 5.5 });
+            let id = self.next_drop;
+            self.spawn_mob(kz::KAZARI_MOJI, at, 1.0, shared::mobs::max_hp(kz::KAZARI_MOJI));
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                // Tourné vers le nord, face au joueur.
+                m.yaw = std::f64::consts::PI;
+                m.kazari = Some(Box::new(d));
+            }
+        }
+        self.time = 6000.0 / 24000.0;
+    }
+
     /// Le message de ce qu'une entité technique montre (rien pour le shirushi, que les joueurs ne voient pas).
     pub(crate) fn kazari_msg(m: &crate::mobs::Mob) -> Option<ServerMsg> {
         (kz::carries(m.kind) && m.kind != kz::SHIRUSHI).then(|| ServerMsg::Kazari { id: m.id, data: m.kazari.as_deref().cloned().unwrap_or_default().encode() })
