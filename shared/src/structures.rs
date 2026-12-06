@@ -547,7 +547,7 @@ pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)
                 }
                 // Les daihachi a malle des galeries de mine.
                 P_KOZAN => {
-                    let mine = crate::kozan::plan_cached(seed.n, p.origin[0] >> 4, p.origin[2] >> 4, seed.sea(), p.depth != 0);
+                    let mine = crate::kozan::plan_cached(seed.n, p.origin[0] >> 4, p.origin[2] >> 4, crate::sekai::structure_sea(seed), p.depth != 0);
                     for c in &mine.carts {
                         put([c[0] - p.origin[0], c[1], c[2] - p.origin[2]], crate::mobs::CHEST_CART);
                     }
@@ -1890,11 +1890,12 @@ fn dry_top(p: crate::pays::Pays) -> B {
 /// La structure que l'ensemble `set` dresse a partir du chunk (cx, cz), s'il y en a une : le pays au depart decide,
 /// les ouvrages d'une piece se posent au plus bas de leurs coins (getLowestY), le village a la hauteur du sol.
 pub fn layout_at(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<std::rc::Rc<Layout>> {
-    type Key = (u32, usize, i32, i32);
+    // G69 : le type de monde et la generation comptent aussi (un tatami ne garde pas les memes ensembles).
+    type Key = (u32, u8, u8, usize, i32, i32);
     thread_local! {
         static CACHE: std::cell::RefCell<std::collections::HashMap<Key, Option<std::rc::Rc<Layout>>>> = Default::default();
     }
-    let key = (seed.n, set, cx, cz);
+    let key = (seed.n, seed.kind(), seed.gen(), set, cx, cz);
     if let Some(l) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
         return l;
     }
@@ -1914,8 +1915,16 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
     let own = hash(cx, set as i32, cz, seed.wrapping_add(97));
     let mut rng = Rng::new(own as u64 | (set as u64) << 40);
     let pays = crate::gen::pays_at(seed, x, z);
-    let sea = seed.sea();
-    let ground = |x: i32, z: i32| crate::chikei::top_at(seed, x, z);
+    // G69 : un monde tatami ne garde que les ensembles de son prereglage, poses sur ses couches.
+    let flat = crate::sekai::flat(seed.kind());
+    if flat.is_some_and(|f| !f.sets.contains(&set)) {
+        return None;
+    }
+    let sea = crate::sekai::structure_sea(seed);
+    let ground = |x: i32, z: i32| match flat {
+        Some(f) => crate::sekai::flat_ground(f),
+        None => crate::chikei::top_at(seed, x, z),
+    };
     let (kind, t) = match set {
         haichi::VILLAGES if village_land(pays) => (Kind::Village, P_CENTER),
         haichi::PYRAMIDS if pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
@@ -1977,6 +1986,8 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
     if kind == Kind::Jingu {
         let seed_p = rng.next();
         let y0 = rng.range(sea - 60, sea - 29);
+        // G69 : sous un monde tatami (mer a Y −63), Minecraft le pousse tout au fond, juste sur la roche-mere.
+        let y0 = if flat.is_some() { 2 } else { y0 };
         let half = crate::jingu::G * crate::jingu::S / 2;
         let p = haichi::place(&VILLAGE_PLAN, P_JINGU, [x - half, y0, z - half], 0, 0, seed_p);
         let site = Site { kind, x, z, y: y0, seed: own };
@@ -1985,8 +1996,10 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
     // Le Ryūgū-jō : son plancher 24 blocs sous la mer (le monument a Y 39), tourne au hasard.
     if kind == Kind::Ryugu {
         let rot = rng.range(0, 4) as u8;
-        let p = haichi::place(&VILLAGE_PLAN, P_RYUGU, [x, sea - 24, z], rot, 0, rng.next());
-        let site = Site { kind, x, z, y: sea - 24, seed: own };
+        // G69 : Minecraft le pose toujours a Y 39, meme au monde des eaux.
+        let y = if flat.is_some() { crate::chikei::SEA - 24 } else { sea - 24 };
+        let p = haichi::place(&VILLAGE_PLAN, P_RYUGU, [x, y, z], rot, 0, rng.next());
+        let site = Site { kind, x, z, y, seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
     // Le dōjō des épreuves : son plancher entre les cotes 24 et 44 (Y −40 a −20), sans rotation (ses coffres scelles
@@ -2365,9 +2378,12 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
 
 /// Inscrit dans le chunk la part qui lui revient des structures de la generation 2 qui le touchent.
 fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
-    let sea = seed.sea();
-    desert_well(c, seed, cx, cz, hs);
-    crate::shukuba::fossil(c, seed.n, cx, cz, hs);
+    let sea = crate::sekai::structure_sea(seed);
+    // G69 : le puits et les os de dragon sont du decor : pas dans un monde tatami qui n'en a pas.
+    if crate::sekai::flat(seed.kind()).is_none_or(|f| f.decor) {
+        desert_well(c, seed, cx, cz, hs);
+        crate::shukuba::fossil(c, seed.n, cx, cz, hs);
+    }
     for l in near_chunk(seed, cx, cz) {
         for (p, t) in l.parts() {
             if p.t == P_KOZAN {

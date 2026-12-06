@@ -3499,7 +3499,14 @@ pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = match dim {
         ABYSS => abyss(seed, cx, cz),
         ZENITH => zenith(seed, cx, cz),
-        _ if seed.flat() => crate::sekai::flat_chunk(seed.kind(), cx, cz),
+        _ if seed.flat() => {
+            let mut c = crate::sekai::flat_chunk(seed.kind(), cx, cz);
+            // G69 : en generation 4, les structures que le prereglage garde.
+            if seed.gen() >= 4 {
+                crate::sekai::flat_structures(&mut c, seed, cx, cz);
+            }
+            c
+        }
         _ if seed.kind() == crate::sekai::DEBOGAGE => crate::sekai::debug_chunk(cx, cz),
         _ => surface(seed, cx, cz),
     };

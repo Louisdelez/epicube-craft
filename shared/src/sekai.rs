@@ -33,26 +33,32 @@ pub const ROOF: i32 = 192;
 pub const DEBUG_Y: i32 = 134;
 pub const DEBUG_FLOOR: i32 = 124;
 
-/// Un prereglage du monde tatami : son nom, ses couches (du bas vers le haut) et son pays.
+/// Un prereglage du monde tatami : son nom, ses couches (du bas vers le haut) et son pays ; G69 : les ensembles de
+/// structures qu'il garde (les `structure_overrides` de Minecraft) et s'il a le decor de son pays.
 pub struct Flat {
     pub name: &'static str,
     pub layers: &'static [(B, u16)],
     pub pays: Pays,
+    pub sets: &'static [usize],
+    pub decor: bool,
 }
 
 /// Le sagan (gres) n'a pas de numero constant : on le marque, et on le resout en posant.
 const SAGAN: B = B::MAX;
 
+use crate::haichi::{IGLOOS, MINESHAFTS, MONUMENTS, OCEAN_RUINS, OUTPOSTS, PYRAMIDS, RUINED_PORTALS, SHIPWRECKS, VILLAGES};
+use crate::structures::JINGU_SET;
+
 const PRESETS: [Flat; 9] = [
-    Flat { name: "Tatami classique", layers: &[(BEDROCK, 1), (DIRT, 2), (GRASS, 1)], pays: Pays::Plains },
-    Flat { name: "Rêve du mineur", layers: &[(BEDROCK, 1), (STONE, 230), (DIRT, 5), (GRASS, 1)], pays: Pays::WindsweptHills },
-    Flat { name: "Monde des eaux", layers: &[(BEDROCK, 1), (SLATE, 64), (STONE, 5), (DIRT, 5), (SAND, 5), (WATER, 90)], pays: Pays::DeepOcean },
-    Flat { name: "Tatami de la surface", layers: &[(BEDROCK, 1), (STONE, 59), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains },
-    Flat { name: "Royaume de neige", layers: &[(BEDROCK, 1), (STONE, 59), (DIRT, 3), (GRASS, 1), (SNOW_LAYER, 1)], pays: Pays::SnowyPlains },
-    Flat { name: "Puits sans fond", layers: &[(COBBLE, 2), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains },
-    Flat { name: "Dunes", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 52), (SAND, 8)], pays: Pays::Desert },
-    Flat { name: "Prêt pour les shikake", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 116)], pays: Pays::Desert },
-    Flat { name: "Vide céleste", layers: &[], pays: Pays::Void },
+    Flat { name: "Tatami classique", layers: &[(BEDROCK, 1), (DIRT, 2), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES], decor: false },
+    Flat { name: "Rêve du mineur", layers: &[(BEDROCK, 1), (STONE, 230), (DIRT, 5), (GRASS, 1)], pays: Pays::WindsweptHills, sets: &[MINESHAFTS, JINGU_SET], decor: true },
+    Flat { name: "Monde des eaux", layers: &[(BEDROCK, 1), (SLATE, 64), (STONE, 5), (DIRT, 5), (SAND, 5), (WATER, 90)], pays: Pays::DeepOcean, sets: &[OCEAN_RUINS, SHIPWRECKS, MONUMENTS], decor: false },
+    Flat { name: "Tatami de la surface", layers: &[(BEDROCK, 1), (STONE, 59), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES, MINESHAFTS, OUTPOSTS, RUINED_PORTALS, JINGU_SET], decor: true },
+    Flat { name: "Royaume de neige", layers: &[(BEDROCK, 1), (STONE, 59), (DIRT, 3), (GRASS, 1), (SNOW_LAYER, 1)], pays: Pays::SnowyPlains, sets: &[VILLAGES, IGLOOS], decor: false },
+    Flat { name: "Puits sans fond", layers: &[(COBBLE, 2), (DIRT, 3), (GRASS, 1)], pays: Pays::Plains, sets: &[VILLAGES], decor: false },
+    Flat { name: "Dunes", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 52), (SAND, 8)], pays: Pays::Desert, sets: &[VILLAGES, PYRAMIDS, MINESHAFTS, JINGU_SET], decor: true },
+    Flat { name: "Prêt pour les shikake", layers: &[(BEDROCK, 1), (STONE, 3), (SAGAN, 116)], pays: Pays::Desert, sets: &[], decor: false },
+    Flat { name: "Vide céleste", layers: &[], pays: Pays::Void, sets: &[], decor: true },
 ];
 
 /// Le prereglage tatami de ce type de monde, s'il en est un.
@@ -83,6 +89,44 @@ pub fn flat_top(f: &Flat) -> i32 {
     let n: i32 = f.layers.iter().map(|l| l.1 as i32).sum();
     let snow = f.layers.last().is_some_and(|l| l.0 == SNOW_LAYER) as i32;
     (n - 1 - snow).max(0)
+}
+
+/// G69 : le sol ou se posent les structures d'un monde tatami : le dessus des couches pleines, sous l'eau et la neige.
+pub fn flat_ground(f: &Flat) -> i32 {
+    let mut n = 0;
+    for &(b, k) in f.layers {
+        if matches!(b, WATER | SNOW_LAYER) {
+            break;
+        }
+        n += k as i32;
+    }
+    (n - 1).max(0)
+}
+
+/// G69 : la mer d'un monde tatami pour ses structures : le dessus de son eau, ou la cote 1 de Minecraft (Y −63) s'il
+/// n'en a pas.
+pub fn flat_sea(f: &Flat) -> i32 {
+    if f.layers.iter().any(|l| l.0 == WATER) {
+        flat_top(f)
+    } else {
+        1
+    }
+}
+
+/// G69 : la mer que voient les structures : celle du monde tatami, sinon celle de la graine.
+pub fn structure_sea(seed: crate::gen::Seed) -> i32 {
+    flat(seed.kind()).map_or(seed.sea(), flat_sea)
+}
+
+/// G69 : les structures d'un chunk du monde tatami (generation 4), celles que garde son prereglage, posees sur ses
+/// couches.
+pub fn flat_structures(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) {
+    let Some(f) = flat(seed.kind()) else { return };
+    if f.sets.is_empty() {
+        return;
+    }
+    let hs = [[flat_ground(f); 16]; 16];
+    crate::structures::build(c, seed, cx, cz, &hs);
 }
 
 /// Un chunk du monde tatami : ses couches ; au vide celeste, la plate-forme de 33 sur 33 sous l'apparition.
@@ -181,6 +225,31 @@ mod tests {
         assert_eq!((void.get(8, VOID_FLOOR as usize, 8), void.get(0, VOID_FLOOR as usize, 15)), (COBBLE, STONE));
         assert_eq!(flat_chunk(TATAMI + 8, 3, 0).b.iter().filter(|b| **b != AIR).count(), 0);
         assert_eq!(name(ARCHIPEL), "Grand archipel");
+        assert_eq!((flat_ground(flat(TATAMI + 2).unwrap()), flat_ground(flat(TATAMI + 4).unwrap())), (79, 63));
+    }
+
+    /// G69 : les structures des prereglages tatami, celles de Minecraft : des villages au tatami classique, des
+    /// kamakura au royaume de neige, des epaves au monde des eaux, des kofun et des galeries dans les dunes, rien de
+    /// tel la ou Minecraft n'en met pas.
+    #[test]
+    fn flat_presets_keep_their_structures() {
+        use crate::gen::{generate, Seed, SURFACE};
+        use crate::structures::{find, Kind};
+        let base = Seed::new(4242, 4);
+        let classic = base.with_kind(TATAMI);
+        let v = find(classic, Kind::Village, 0, 0, 4000).expect("un village au tatami classique");
+        let c = generate(SURFACE, classic, v.x >> 4, v.z >> 4);
+        assert!(c.b.iter().enumerate().filter(|(i, b)| **b != AIR && (i / 256) as i32 > 3).count() > 30, "le village se dresse sur le tatami");
+        assert!(find(classic, Kind::Kofun, 0, 0, 3000).is_none() && find(classic, Kind::Ruin, 0, 0, 3000).is_none());
+        assert!(find(base.with_kind(TATAMI + 4), Kind::Kamakura, 0, 0, 4000).is_some());
+        let water = base.with_kind(TATAMI + 2);
+        let e = find(water, Kind::Epave, 0, 0, 4000).expect("une epave au monde des eaux");
+        assert!(e.y >= 79 && e.y < 100, "l'epave sur le fond : {}", e.y);
+        let dunes = base.with_kind(TATAMI + 6);
+        assert!(find(dunes, Kind::Kofun, 0, 0, 4000).is_some());
+        let m = find(dunes, Kind::Kozan, 0, 0, 4000).expect("des galeries dans les dunes");
+        assert!(m.y < 63, "les galeries sous le sable : {}", m.y);
+        assert!(find(base.with_kind(TATAMI + 7), Kind::Village, 0, 0, 3000).is_none());
     }
 
     /// G15 : le monde d'un seul pays, le monde-grotte sous son toit, le monde des nuages sans mer ni roche-mere, la
