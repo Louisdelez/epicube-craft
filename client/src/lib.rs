@@ -401,6 +401,8 @@ struct MobView {
     glow: f32,
     /// L'ouverture de la sazae-oni, de 0 a 1, qui suit son etat de 0,05 par tick (Shulker.clientPeekAmount).
     peek: f32,
+    /// G41 : le balancement d'une barque au-dessus d'une colonne de bulles, de 0 a 1 (AbstractBoat.bubbleMultiplier).
+    rock: f32,
     /// G23 : l'allure d'un yoroi-kake (drapeaux, pose en degres, main gauche), si elle n'est pas celle de depart.
     stand: Option<Box<(u8, [[i16; 3]; 6], u16)>>,
 }
@@ -1770,6 +1772,8 @@ pub struct App {
     send_acc: f32,
     /// Secondes ecoulees depuis le debut de la partie (animations).
     clock: f32,
+    /// G41 : dans une colonne de bulles au dernier pas (pour le bruit d'entree).
+    in_awa: bool,
     /// Intensite de la nausee a l'ecran (0 a 1) : elle monte en 7,5 s sous l'effet et retombe en 1 s.
     spin: f32,
     // Etat recu du serveur.
@@ -2148,6 +2152,7 @@ impl App {
             border: Default::default(),
             send_acc: 0.0,
             clock: 0.0,
+            in_awa: true,
             spin: 0.0,
             inv: vec![None; 36],
             armor: vec![None; 4],
@@ -2955,7 +2960,7 @@ impl App {
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, peek: 0.0, stand });
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, peek: 0.0, rock: 0.0, stand });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -3874,11 +3879,29 @@ impl App {
             let yomi = |x: i32, z: i32| shared::gen::yomi_biome(seed, x, z) as u8;
             let around = tsubu::Around { get: &get, rain_at: &rain_at, dim: self.dim, yomi: &yomi };
             let mut out = Vec::new();
+            let mut murmurs = Vec::new();
+            let mut bubbling = Vec::new();
             for reach in [16, 32] {
                 for _ in 0..667 {
                     let d = IVec3::new((r() * (2 * reach + 1) as f32) as i32 - reach, (r() * (2 * reach + 1) as f32) as i32 - reach, (r() * (2 * reach + 1) as f32) as i32 - reach);
-                    tsubu::animate(me + d, &around, &mut r, &mut out);
+                    let p = me + d;
+                    tsubu::animate(p, &around, &mut r, &mut out);
+                    // G40 : le gekka bijin eclos sur la haigoke murmure, une fois sur 700 (EyeblossomBlock.animateTick).
+                    if get(p.x, p.y, p.z).0 == shared::flowers::GEKKA && get(p.x, p.y - 1, p.z).0 == blocks::HAIGOKE && r() < 1.0 / 700.0 {
+                        murmurs.push(p.as_vec3() + Vec3::splat(0.5));
+                    }
+                    // G41 : la colonne de bulles bouillonne ou tourbillonne, une fois sur 200 (BubbleColumnBlock.animateTick).
+                    let (b, bm) = get(p.x, p.y, p.z);
+                    if let Some(up) = shared::awa::column(b, bm).filter(|_| r() < 1.0 / 200.0) {
+                        bubbling.push((p.as_vec3() + Vec3::splat(0.5), up));
+                    }
                 }
+            }
+            for at in murmurs {
+                crate::sounds::server(shared::proto::sound::GEKKA, 4, at);
+            }
+            for (at, up) in bubbling {
+                crate::sounds::server(shared::proto::sound::AWA, if up { 2 } else { 3 }, at);
             }
             // Nos effets tournent autour de nous (une fois sur quinze par tick), de la couleur de l'un d'eux tire au
             // hasard (LivingEntity.tickEffects, une tsubu entity_effect par effet).
@@ -5626,6 +5649,16 @@ impl App {
             let (end_z, mid_z) = ease(self.vel.z, wish.z * limit + drift.z, keep);
             (self.vel.x, self.vel.z) = (mid_x, mid_z);
             self.vel_end = Vec3::new(end_x, 0.0, end_z);
+            // G41 : entrer dans une colonne de bulles fait son bruit, montant ou aspirant (BubbleColumnAmbientSoundHandler,
+            // la boite du joueur amincie de 0,4 en haut et en bas).
+            let awa_now = [0.4f32, 1.4].iter().find_map(|dy| {
+                let (b, m) = self.world.block(self.pos.x.floor() as i32, (self.pos.y + dy).floor() as i32, self.pos.z.floor() as i32);
+                shared::awa::column(b, m)
+            });
+            if let Some(up) = awa_now.filter(|_| !self.in_awa && self.mode != shared::rules::SPECTATOR) {
+                crate::sounds::server(shared::proto::sound::AWA, if up { 0 } else { 1 }, self.pos);
+            }
+            self.in_awa = awa_now.is_some();
             if in_fluid {
                 // On coule doucement ; « sauter » fait remonter. La lave, plus epaisse, va deux fois moins vite.
                 // Dans une colonne de bulles, elles portent (ou tirent au fond), quoi qu'on fasse ; au sommet d'une
@@ -6638,6 +6671,15 @@ impl App {
             m.walk += Vec3::new(m.shown.x - before.x, 0.0, m.shown.z - before.z).length() * 3.0;
             m.hurt = (m.hurt - dt).max(0.0);
             m.glow = (m.glow - dt).max(0.0);
+            // G41 : la barque au-dessus d'une colonne de bulles se balance (+0,05 par tick tant qu'elle y est, -0,1 sinon).
+            if mk::is_boat(m.kind) {
+                let (x, z) = (m.shown.x.floor() as i32, m.shown.z.floor() as i32);
+                let over = (m.shown.y.floor() as i32..=(m.shown.y + 0.5).floor() as i32).any(|y| {
+                    let (b, bm) = self.world.block(x, y, z);
+                    shared::awa::column(b, bm).is_some() && self.world.block(x, y + 1, z).0 == shared::blocks::AIR
+                });
+                m.rock = (m.rock + (if over { 0.05 } else { -0.1 }) * dt * 20.0).clamp(0.0, 1.0);
+            }
             if m.kind == mk::SAZAE_ONI {
                 let goal = ((m.state.max(0.0) as i16) & 0x7F) as f32 / 100.0;
                 m.peek = if m.peek < goal { (m.peek + dt).min(goal) } else { (m.peek - dt).max(goal) };
@@ -8022,6 +8064,17 @@ impl App {
                         let d = Vec3::from(v.pos) - m.shown;
                         v.pos = (m.shown + q * d + Vec3::Y * 0.22).to_array();
                     }
+                }
+            }
+            // G41 : la barque se balance au-dessus d'une colonne de bulles, de dix degres au plus, autour de sa
+            // diagonale (BoatRenderer, bubbleAngle).
+            if mk::is_boat(m.kind) && m.rock > 0.0 {
+                let basis = yaw_basis(m.yaw);
+                let angle = (10.0 * (self.clock * 20.0 * 0.5).sin() * m.rock).to_radians();
+                let q = Quat::from_axis_angle((basis[0] + basis[2]).normalize(), angle);
+                for v in &mut ents[first..] {
+                    let d = Vec3::from(v.pos) - m.shown;
+                    v.pos = (m.shown + q * d).to_array();
                 }
             }
             // Elle luit : sa silhouette se voit a travers les murs, comme celle d'un joueur en Surbrillance.

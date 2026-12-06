@@ -1852,6 +1852,11 @@ impl Server {
                 if eject {
                     acts.push(Act::Eject(m.id));
                 }
+                // G41 : au-dessus d'une colonne de bulles, hors de l'eau, elle clapote une fois sur cent par tick.
+                if m.ride.above_awa && !matches!(m.ride.status, crate::bateau::Status::UnderWater | crate::bateau::Status::UnderFlowing) && self.rng.range(0, 100) == 0 {
+                    let at = [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32];
+                    acts.push(Act::Send(ServerMsg::Sound { pos: at, kind: shared::proto::sound::AWA, pitch: 4 }));
+                }
                 if fall > 0.0 {
                     acts.push(Act::RiderFall(m.id, fall));
                 }
@@ -4731,6 +4736,22 @@ impl Server {
                 c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
                 c.inv_dirty = true;
             }
+            return;
+        }
+        // G40 : la mitsubachi nourrie d'un kuro-higanbana se fane, d'un gekka bijin eclos s'empoisonne, au lieu de
+        // s'eprendre (Bee.mobInteract, FlowerBlock.getBeeInteractionEffect).
+        let bee_fx = match st.id {
+            x if m.kind == mk::BEE && x == shared::flowers::KURO_HIGANBANA as u16 => Some(shared::effects::Effect::new(shared::effects::WITHER, 0, 40)),
+            x if m.kind == mk::BEE && x == shared::flowers::GEKKA as u16 => Some(shared::effects::Effect::new(shared::effects::POISON, 0, 25)),
+            _ => None,
+        };
+        if let Some(e) = bee_fx {
+            if c.mode != shared::rules::CREATIVE {
+                c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+                c.inv_dirty = true;
+            }
+            let mid = m.id;
+            self.mob_take_effect(mid, e);
             return;
         }
         if !mk::food(m.kind, st.id) {

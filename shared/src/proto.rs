@@ -300,6 +300,12 @@ pub mod sound {
     /// G10 : le hoshi-momen se pose (0), se pose dans l'eau (1), se regonfle d'un degre (2), eclot (3) ; l'ittan-momen
     /// prend son furoshiki (4), baisse ses lunettes (5), les releve (6), mange une boule de neige (7).
     pub const ITTAN: u8 = 130;
+    /// G40 : le gekka bijin s'ouvre au tick du hasard (0), s'ouvre a la suite d'un voisin (1), se ferme (2, 3),
+    /// murmure sur la haigoke (4).
+    pub const GEKKA: u8 = 131;
+    /// G41 : la colonne de bulles : on entre dans une colonne montante (0), dans un remous (1) ; elle bouillonne (2),
+    /// tourbillonne (3) ; la barque qui s'y balance clapote (4).
+    pub const AWA: u8 = 132;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

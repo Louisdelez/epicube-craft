@@ -408,7 +408,7 @@ impl Server {
             FIRE => self.fire_tick(p, m),
             ICE if m > 0 => self.frosted_tick(p, m),
             KAMA => self.kama_drip(p),
-            shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI => self.tick_blossom(p, b),
+            shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI => self.tick_blossom(p, b, false),
             AKITABUKI => self.tilt_leaf(p, m),
             KODAMA => self.kodama_state(p, m),
             WISTERIA | shared::glycine::BUD => {
@@ -805,7 +805,7 @@ impl Server {
             return;
         }
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
-            return self.tick_blossom(p, b);
+            return self.tick_blossom(p, b, true);
         }
         if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;

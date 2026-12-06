@@ -1849,6 +1849,26 @@ mod tests {
         let _rx = player(&mut srv, rose, None);
         srv.tick_survival();
         assert_eq!(srv.clients[&1].effects.get(shared::effects::WITHER).map(|e| (e.amp, e.ticks <= 40)), Some((0, true)));
+        // G40 : les creatures aussi ; la mitsubachi dans un gekka bijin eclos s'empoisonne ; nourrie d'un
+        // kuro-higanbana, elle se fane au lieu de s'eprendre.
+        use shared::effects::{POISON, WITHER};
+        let at = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+        let cow = srv.next_drop;
+        srv.spawn_mob(shared::mobs::COW, at(rose), 0.0, 10.0);
+        let bloom = add(c, [3, 0, -3]);
+        srv.world.set(bloom, GEKKA, 0);
+        let bee = srv.next_drop;
+        srv.spawn_mob(shared::mobs::BEE, at(bloom), 0.0, 10.0);
+        srv.tick_survival();
+        let has = |srv: &Server, id: u32, k| srv.mobs.iter().find(|m| m.id == id).is_some_and(|m| m.fx.amp(k).is_some());
+        assert!(has(&srv, cow, WITHER) && has(&srv, bee, POISON) && !has(&srv, bee, WITHER));
+        let fed = srv.next_drop;
+        srv.spawn_mob(shared::mobs::BEE, at(add(rose, [0, 0, 2])), 0.0, 10.0);
+        let sel = srv.clients[&1].sel;
+        srv.clients.get_mut(&1).unwrap().inv[sel] = Some(Stack::new(KURO_HIGANBANA, 2));
+        srv.interact(1, fed);
+        assert!(has(&srv, fed, WITHER), "nourrie d'un kuro-higanbana, elle se fane");
+        assert_eq!(srv.clients[&1].inv[sel].map(|s| s.n), Some(1));
         assert!(!srv.fertilize(c, UTSUBOKAZURA, 0));
         let bed = add(c, [0, 0, 3]);
         srv.world.set(bed, NOBANA, 0);

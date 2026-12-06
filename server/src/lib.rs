@@ -6088,6 +6088,23 @@ impl Server {
         for id in withering {
             self.give_effect(id, fx::Effect::new(fx::WITHER, 0, 40));
         }
+        // G40 : les creatures aussi (pas le yoroi-kake, que les remedes ne touchent pas), et la mitsubachi dans un
+        // gekka bijin eclos s'empoisonne si elle ne l'est pas deja (EyeblossomBlock.entityInside) ; rien en paisible.
+        if self.rules.difficulty != shared::rules::PEACEFUL {
+            let mut hit: Vec<(u32, fx::Effect)> = Vec::new();
+            for m in self.mobs.iter().filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind) && !matches!(m.kind, shared::mobs::YOROI_KAKE | shared::mobs::REISEKI)) {
+                let (hw, h) = m.dims();
+                if self.touches_block(m.pos, hw, h, shared::flowers::KURO_HIGANBANA) {
+                    hit.push((m.id, fx::Effect::new(fx::WITHER, 0, 40)));
+                }
+                if m.kind == shared::mobs::BEE && m.fx.amp(fx::POISON).is_none() && self.touches_block(m.pos, hw, h, shared::flowers::GEKKA) {
+                    hit.push((m.id, fx::Effect::new(fx::POISON, 0, 25)));
+                }
+            }
+            for (id, e) in hit {
+                self.mob_take_effect(id, e);
+            }
+        }
         self.frost_walk();
         for (id, c) in self.clients.iter_mut() {
             if !c.ready || c.dead || c.dim != dim {

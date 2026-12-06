@@ -443,6 +443,26 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             6 => audio::play_tuned("clic", Some(at), 0.6, 1.1, audio::RANGE),
             _ => audio::play_tuned("mange", Some(at), 0.6, 1.3, audio::RANGE),
         },
+        // G40 : le gekka bijin s'ouvre (un froissement de petales), se ferme, murmure comme un esprit sur la haigoke.
+        kind::GEKKA => match pitch {
+            0 => audio::play_tuned("pas_herbe", Some(at), 0.8, 1.5, audio::RANGE),
+            1 => audio::play_tuned("pas_herbe", Some(at), 0.5, 1.7, audio::RANGE),
+            2 => audio::play_tuned("pas_herbe", Some(at), 0.8, 0.9, audio::RANGE),
+            3 => audio::play_tuned("pas_herbe", Some(at), 0.5, 1.1, audio::RANGE),
+            _ => audio::play_tuned("yurei", Some(at), 0.3, 1.9, audio::RANGE),
+        },
+        // G41 : la colonne de bulles : on y entre (des bulles qui montent, un remous qui aspire), elle bouillonne ou
+        // tourbillonne doucement, la barque qui s'y balance clapote.
+        kind::AWA => {
+            let r = (at.x * 12.9898 + at.z * 78.233 + at.y * 37.719).sin().fract().abs();
+            match pitch {
+                0 => audio::play_tuned("plouf", Some(at), 0.9, 1.6, audio::RANGE),
+                1 => audio::play_tuned("plouf", Some(at), 0.9, 0.6, audio::RANGE),
+                2 => audio::play_tuned("plouf", Some(at), 0.2 + r * 0.2, 1.4 + r * 0.15, audio::RANGE),
+                3 => audio::play_tuned("plouf", Some(at), 0.2 + r * 0.2, 0.55 + r * 0.15, audio::RANGE),
+                _ => audio::play_tuned("plouf", Some(at), 0.8, 0.8 + r * 0.4, audio::RANGE),
+            }
+        }
         kind::KESARAN => match pitch {
             0 => audio::play_tuned("grue", Some(at), 0.3, 3.4, audio::RANGE),
             1 => audio::play_tuned("grue", Some(at), 0.3, 3.0, audio::RANGE),

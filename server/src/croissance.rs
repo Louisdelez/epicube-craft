@@ -633,13 +633,15 @@ impl Server {
     /// Le gekka bijin (EyeblossomBlock), au tick au hasard ou a celui qu'un voisin lui envoie : sur la terre des
     /// hommes, il s'ouvre a la nuit et se ferme au jour ; quand il change, les gekka bijin pareils a trois blocs
     /// (deux en hauteur) changent a leur tour, apres 5 a 10 ticks par bloc d'ecart.
-    pub(crate) fn tick_blossom(&mut self, p: [i32; 3], b: B) {
+    pub(crate) fn tick_blossom(&mut self, p: [i32; 3], b: B, long: bool) {
         use shared::flowers::{GEKKA, GEKKA_TOJI};
         let open = b == GEKKA;
         if self.dim != 0 || self.blossom_night() == open {
             return;
         }
         self.world.set(p, if open { GEKKA_TOJI } else { GEKKA }, 0);
+        // G40 : son long au tick du hasard, court a la suite d'un voisin (EyeblossomBlock.Type).
+        self.sound(p, shared::proto::sound::GEKKA, if open { 2 } else { 0 } + if long { 0 } else { 1 });
         for dy in -2..=2 {
             for dz in -3..=3 {
                 for dx in -3..=3 {

@@ -19,6 +19,10 @@
 //!
 //! Un coup ajoute dix fois ses degats a l'usure du vehicule, qui baisse d'un point par tick : au-dela de 40, il
 //! se brise et redevient un objet. En creatif, il disparait d'un coup, sans rien laisser.
+//!
+//! G41 : au sommet d'une colonne de bulles, sous l'air, la barque attend 60 ticks, puis la colonne montante la jette
+//! en l'air (0,6 bloc par tick), le remous rejette ses passagers et l'entraine au fond (-0,7) ; noyee dans la
+//! colonne, elle est portee comme tout corps (0,06 par tick jusqu'a 0,7, ou tiree de 0,03 jusqu'a -0,3).
 use super::*;
 use shared::blocks::*;
 use shared::mobs as mk;
@@ -68,6 +72,11 @@ pub(crate) struct Ride {
     pub off: bool,
     /// Etat visible deja dit aux joueurs (voir `wagons::shown_state`).
     pub(crate) shown: i16,
+    /// G41 : ticks avant que la colonne de bulles agisse (bubbleTime), son sens (vers le bas), et si la barque est
+    /// au-dessus d'une colonne a ce tick.
+    bubble: i32,
+    bubble_down: bool,
+    pub(crate) above_awa: bool,
 }
 
 /// Demi-largeur et hauteur de la barque.
@@ -236,6 +245,48 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             d.y = (d.y + buoy * (0.04 / 0.65)) * 0.75;
         }
     }
+    // G41 : la colonne de bulles sous la barque (BubbleColumnBlock.entityInside, AbstractBoat.tickBubbleColumn).
+    let (mut above, mut inside) = (None, None);
+    for (x, z) in columns(*pos) {
+        for y in pos.y.floor() as i32..(pos.y + H).ceil() as i32 {
+            if let Some(up) = world.get([x, y, z]).and_then(|(b, m)| shared::awa::column(b, m)) {
+                if world.get([x, y + 1, z]).is_some_and(|(b, _)| b == AIR) {
+                    above = Some(!up);
+                } else {
+                    inside = Some(!up);
+                }
+            }
+        }
+    }
+    match above {
+        Some(down) => {
+            r.bubble_down = down;
+            if r.bubble == 0 {
+                r.bubble = 60;
+            }
+        }
+        None => r.bubble = 0,
+    }
+    r.above_awa = above.is_some();
+    let mut sunk = false;
+    if r.bubble > 0 {
+        r.bubble -= 1;
+        if r.bubble == 0 {
+            if r.bubble_down {
+                d.y -= 0.7;
+                sunk = true;
+            } else {
+                d.y = 0.6;
+            }
+        }
+    }
+    if above.is_none() {
+        match inside {
+            Some(true) => d.y = (d.y - 0.03).max(-0.3),
+            Some(false) => d.y = (d.y + 0.06).min(0.7),
+            None => {}
+        }
+    }
     if let Some(k) = keys {
         use shared::proto::steer::*;
         let (up, down, left, right) = (k & FORWARD != 0, k & BACK != 0, k & LEFT != 0, k & RIGHT != 0);
@@ -275,7 +326,7 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     } else if dy < 0.0 && water_at(world, [pos.x.floor() as i32, pos.y.floor() as i32 - 1, pos.z.floor() as i32]).is_none() {
         r.fall -= dy;
     }
-    (hurt, eject)
+    (hurt, eject || sunk)
 }
 
 /// Reste-t-il une place (canAddPassenger) ? Pas dans une barque noyee.
@@ -788,6 +839,41 @@ mod tests {
         run(&mut srv, 70);
         assert!(srv.mobs.iter().find(|m| m.id == sheep).unwrap().seat.is_none(), "rejete");
         assert!(boat(&srv, b).ride.seats.is_empty());
+    }
+
+    /// G41 : au-dessus d'une colonne montante, la barque est jetee en l'air au bout de 60 ticks ; au-dessus d'un
+    /// remous, elle rejette son passager et coule.
+    #[test]
+    fn bubble_columns_toss_and_swallow_boats() {
+        for up in [true, false] {
+            let mut srv = pond(STONE);
+            for z in -1..=1 {
+                for x in -1..=1 {
+                    for y in 298..=300 {
+                        srv.world.set([x, y, z], WATER, if up { shared::awa::UP } else { shared::awa::DOWN });
+                    }
+                }
+            }
+            let v = srv.spawn_boat(Vec3::new(0.5, 300.6, 0.5), 0.0).unwrap();
+            let _rx = rider(&mut srv, 1, Vec3::new(0.5, 301.0, 0.5));
+            srv.ride_toggle(1, v);
+            assert!(srv.clients[&1].riding == Some(v));
+            run(&mut srv, 30);
+            assert!(boat(&srv, v).ride.above_awa, "au sommet de la colonne");
+            let y0 = boat(&srv, v).pos.y;
+            let mut peak = y0;
+            for _ in 0..40 {
+                run(&mut srv, 1);
+                peak = if up { peak.max(boat(&srv, v).pos.y) } else { peak.min(boat(&srv, v).pos.y) };
+            }
+            if up {
+                assert!(peak > y0 + 1.0, "jetee en l'air : {y0} -> {peak}");
+                assert!(srv.clients[&1].riding == Some(v));
+            } else {
+                assert!(peak < y0 - 0.3, "entrainee au fond : {y0} -> {peak}");
+                assert!(srv.clients[&1].riding.is_none(), "le passager est rejete");
+            }
+        }
     }
 
     #[test]
