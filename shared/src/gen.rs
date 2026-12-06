@@ -1709,6 +1709,239 @@ fn springs(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     }
 }
 
+/// G62 : les plaques de vegetation des grottes moussues de Minecraft 26.3 (VegetationPatchFeature), en generation 4.
+/// - Au plafond (`ceiling`, lush_caves_ceiling_vegetation, 125 essais par chunk) : une plaque de mousse de rayon 5 a
+///   8, epaisse d'une ou deux cases, ou pend une liane hozuki courte une fois sur douze (cave_vine_in_moss : 0 a 3
+///   cases, parfois 1 a 7, et son bout).
+/// - Au sol, apres les lianes : les tapis d'argile (lush_caves_clay, 62 essais : un sur deux en mare, dont les cases
+///   enclavees deviennent de l'eau), epais de trois cases (quatre, huit fois sur dix), et leurs fuki et akita-buki (5
+///   et 10 %) ; puis la mousse (lush_caves_vegetation, 125 essais), d'une case, et ce qui y pousse huit fois sur dix
+///   (moss_vegetation) ; enfin les kusudama pendus au plafond (spore_blossom, 25 essais).
+/// Chaque essai part d'une case d'air tiree au hasard et cherche sur douze cases le plafond ou le sol, dans les
+/// grottes moussues ; la plaque mesure chaque colonne sur cinq cases (deux pour l'argile seche). Une plaque deborde
+/// de son chunk : on rejoue les essais des huit voisins, leur depart lu dans la densite du relief et les nappes, et
+/// chaque colonne tire ses propres des.
+fn lush_patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, ceiling: bool) {
+    use crate::ishi::natural;
+    use std::collections::HashMap;
+    const AIRY: u8 = 0;
+    const SOLID: u8 = 2;
+    let (x0, z0) = (cx * 16, cz * 16);
+    let top = (H as i32 - 2).min(320);
+    let sea = seed.sea();
+    let moss_soil = |b: B| matches!(b, STONE | SLATE | DIRT | GRASS | MOSS | DORO | FUYODO | ARETSUCHI | KINSHI | HOZUKI | HOZUKI_PLANT) || natural(b);
+    let lush_soil = |b: B| moss_soil(b) || matches!(b, NENDO | GRAVEL | SAND);
+    let get = |c: &Chunk, x: i32, y: i32, z: i32| {
+        let (lx, lz) = (x - x0, z - z0);
+        ((0..16).contains(&lx) && (0..16).contains(&lz) && (0..H as i32).contains(&y)).then(|| (c.get(lx as usize, y as usize, lz as usize), c.m[idx(lx as usize, y as usize, lz as usize)]))
+    };
+    // Le relief tel que le voient tous les chunks : la densite, la mer et les nappes (ni galeries ni structures).
+    let mut cols: HashMap<(i32, i32), (Vec<f32>, i32)> = HashMap::new();
+    let mut world = |x: i32, y: i32, z: i32| -> u8 {
+        if !(0..H as i32).contains(&y) {
+            return 3;
+        }
+        let (d, h) = cols.entry((x, z)).or_insert_with(|| {
+            let d = crate::chikei::column_density(seed, x, z);
+            let h = crate::chikei::top(&d);
+            (d, h)
+        });
+        if d[y as usize] > 0.0 {
+            SOLID
+        } else if y > *h {
+            (y <= sea) as u8
+        } else {
+            (crate::chikei::aquifer_of(seed, x, y, z, *h) != 0) as u8
+        }
+    };
+    // EnvironmentScanPlacement : depuis l'air, jusqu'a une case solide a douze pas au plus ; puis une case en deca.
+    let mut origin = |p: [i32; 3], up: bool| -> Option<[i32; 3]> {
+        let dir = if up { 1 } else { -1 };
+        if world(p[0], p[1], p[2]) != AIRY {
+            return None;
+        }
+        let mut y = p[1];
+        for _ in 0..12 {
+            y += dir;
+            if world(p[0], y, p[2]) != AIRY {
+                break;
+            }
+        }
+        let o = [p[0], y - dir, p[2]];
+        (world(p[0], y, p[2]) == SOLID && cavern_at(seed, o[0], o[1], o[2], 0) == Cavern::Mossy).then_some(o)
+    };
+    // La plaque, colonne par colonne dans ce chunk : (case de sol posee, des de la colonne).
+    let patch = |c: &mut Chunk, salt: u32, o: [i32; 3], ground: B, soil: &dyn Fn(B) -> bool, depth: (i32, i32), bottom: f32, vertical: i32, edge: f32, up: bool| -> Vec<([i32; 3], Rng)> {
+        let dir = if up { 1 } else { -1 };
+        let r = Rng::new(salt as u64 | 1).range(4, 8) + 1;
+        let mut surface = vec![];
+        for dx in -r..=r {
+            for dz in -r..=r {
+                let (x, z) = (o[0] + dx, o[2] + dz);
+                if !(x0..x0 + 16).contains(&x) || !(z0..z0 + 16).contains(&z) {
+                    continue;
+                }
+                let mut rng = Rng::new(hash(x, salt as i32 & 0x7fff_ffff, z, seed.n.wrapping_add(0x105c)) as u64 | 1);
+                let (ex, ez) = (dx.abs() == r, dz.abs() == r);
+                if (ex && ez) || ((ex || ez) && (edge == 0.0 || rng.f() > edge)) {
+                    continue;
+                }
+                let mut y = o[1];
+                for _ in 0..vertical {
+                    if get(c, x, y, z).map(|s| s.0) != Some(AIR) {
+                        break;
+                    }
+                    y += dir;
+                }
+                for _ in 0..vertical {
+                    match get(c, x, y, z) {
+                        Some((b, _)) if b != AIR => y -= dir,
+                        _ => break,
+                    }
+                }
+                let side = if up { [0, -1, 0] } else { [0, 1, 0] };
+                let Some((b, m)) = get(c, x, y + dir, z) else { continue };
+                if get(c, x, y, z).map(|s| s.0) != Some(AIR) || !crate::tsuta::full_face(b, m, side) {
+                    continue;
+                }
+                let n = rng.range(depth.0, depth.1 + 1) + (bottom > 0.0 && rng.f() < bottom) as i32;
+                let mut at = y + dir;
+                let mut placed = true;
+                for i in 0..n {
+                    let Some((b, _)) = get(c, x, at, z) else { break };
+                    if b == ground {
+                        continue;
+                    }
+                    if !soil(b) {
+                        placed = i != 0;
+                        break;
+                    }
+                    set_m(c, (x - x0) as usize, at as usize, (z - z0) as usize, ground, 0);
+                    at += dir;
+                }
+                if placed {
+                    surface.push(([x, y + dir, z], rng));
+                }
+            }
+        }
+        surface
+    };
+    // Les essais d'un chunk : (depart tire, des de la plaque) ; ceux qui ne peuvent toucher ce chunk sont ecartes.
+    let tries = |ncx: i32, ncz: i32, salt: i32, n: usize| -> Vec<([i32; 3], u32)> {
+        let mut rng = Rng::new(hash(ncx, salt, ncz, seed.n.wrapping_add(salt as u32)) as u64 | 1);
+        (0..n)
+            .map(|_| {
+                let p = [ncx * 16 + rng.range(0, 16), rng.range(1, top), ncz * 16 + rng.range(0, 16)];
+                (p, rng.next())
+            })
+            .filter(|(p, _)| p[0] >= x0 - 9 && p[0] < x0 + 25 && p[2] >= z0 - 9 && p[2] < z0 + 25)
+            .collect()
+    };
+    let around = || (cz - 1..=cz + 1).flat_map(|ncz| (cx - 1..=cx + 1).map(move |ncx| (ncx, ncz)));
+    let lx = |x: i32| (x - x0) as usize;
+    let lz = |z: i32| (z - z0) as usize;
+    let lit = |rng: &mut Rng| if rng.range(0, 5) == 0 { HOZUKI_LIT } else { 0 };
+    if ceiling {
+        for (ncx, ncz) in around() {
+            for (p, salt) in tries(ncx, ncz, 0x105a, 125) {
+                let Some(o) = origin(p, true) else { continue };
+                for (s, mut rng) in patch(c, salt, o, MOSS, &moss_soil, (1, 2), 0.0, 5, 0.3, true) {
+                    if rng.f() >= 0.08 {
+                        continue;
+                    }
+                    let body = if rng.range(0, 6) < 5 { rng.range(0, 4) } else { rng.range(1, 8) };
+                    let room = (0..=body).take_while(|k| get(c, s[0], s[1] - 1 - k, s[2]).map(|b| b.0) == Some(AIR)).count() as i32;
+                    for k in 0..room {
+                        let y = (s[1] - 1 - k) as usize;
+                        if k + 1 < room {
+                            let m = lit(&mut rng);
+                            set_m(c, lx(s[0]), y, lz(s[2]), HOZUKI_PLANT, m);
+                        } else {
+                            let age = rng.range(23, 26) as u8;
+                            let m = lit(&mut rng);
+                            set_m(c, lx(s[0]), y, lz(s[2]), HOZUKI, age | m);
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
+    for (ncx, ncz) in around() {
+        for (p, salt) in tries(ncx, ncz, 0x105b, 62) {
+            let Some(o) = origin(p, false) else { continue };
+            let pool = salt >> 31 == 0;
+            let surface = patch(c, salt, o, NENDO, &lush_soil, (3, 3), 0.8, if pool { 5 } else { 2 }, 0.7, false);
+            let spots: Vec<([i32; 3], Rng)> = if pool {
+                // WaterloggedVegetationPatchFeature : l'eau la ou les quatre cotes et le dessous tiennent (au bord du
+                // chunk, on ne sait pas : pas d'eau).
+                let sturdy = |c: &Chunk, p: [i32; 3], side: [i32; 3]| get(c, p[0], p[1], p[2]).is_some_and(|(b, m)| crate::tsuta::full_face(b, m, side));
+                let wet: Vec<([i32; 3], Rng)> = surface
+                    .into_iter()
+                    .filter(|(p, _)| {
+                        sturdy(c, [p[0] + 1, p[1], p[2]], [-1, 0, 0]) && sturdy(c, [p[0] - 1, p[1], p[2]], [1, 0, 0]) && sturdy(c, [p[0], p[1], p[2] + 1], [0, 0, -1]) && sturdy(c, [p[0], p[1], p[2] - 1], [0, 0, 1]) && sturdy(c, [p[0], p[1] - 1, p[2]], [0, 1, 0])
+                    })
+                    .collect();
+                for (p, _) in &wet {
+                    set_m(c, lx(p[0]), p[1] as usize, lz(p[2]), WATER, 0);
+                }
+                wet
+            } else {
+                surface.into_iter().map(|(p, r)| ([p[0], p[1] + 1, p[2]], r)).collect()
+            };
+            let chance = if pool { 0.1 } else { 0.05 };
+            for (p, mut rng) in spots {
+                if rng.f() < chance {
+                    let r = rng.next();
+                    dripleaf(c, lx(p[0]), p[1] as usize, lz(p[2]), r);
+                }
+            }
+        }
+    }
+    for (ncx, ncz) in around() {
+        for (p, salt) in tries(ncx, ncz, 0x105d, 125) {
+            let Some(o) = origin(p, false) else { continue };
+            for (s, mut rng) in patch(c, salt, o, MOSS, &moss_soil, (1, 1), 0.0, 5, 0.3, false) {
+                if rng.f() >= 0.8 {
+                    continue;
+                }
+                let (x, y, z) = (lx(s[0]), s[1] as usize + 1, lz(s[2]));
+                if y + 1 >= H || c.get(x, y, z) != AIR {
+                    continue;
+                }
+                match rng.range(0, 96) {
+                    0..4 => c.set(x, y, z, SATSUKI_HANA),
+                    4..11 => c.set(x, y, z, SATSUKI),
+                    11..36 => c.set(x, y, z, MOSS_CARPET),
+                    36..86 => c.set(x, y, z, TALLGRASS),
+                    _ if c.get(x, y + 1, z) == AIR => {
+                        c.set(x, y, z, KAYA);
+                        set_m(c, x, y + 1, z, KAYA, crate::flowers::UPPER);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    // Les kusudama, dans ce chunk seul, sous un plafond plein.
+    for (p, _) in tries(cx, cz, 0x105e, 25) {
+        if !(x0..x0 + 16).contains(&p[0]) || !(z0..z0 + 16).contains(&p[2]) || get(c, p[0], p[1], p[2]).map(|s| s.0) != Some(AIR) {
+            continue;
+        }
+        let mut y = p[1];
+        for _ in 0..12 {
+            if get(c, p[0], y + 1, p[2]).map(|s| s.0) != Some(AIR) {
+                break;
+            }
+            y += 1;
+        }
+        let roof = get(c, p[0], y + 1, p[2]).is_some_and(|(b, m)| crate::tsuta::full_face(b, m, [0, -1, 0]));
+        if roof && cavern_at(seed, p[0], y, p[2], 0) == Cavern::Mossy {
+            c.set(lx(p[0]), y as usize, lz(p[2]), crate::flowers::KUSUDAMA);
+        }
+    }
+}
+
 /// Les tapis d'argile des grottes moussues : positif la ou le sol est d'argile, au-dessus de 0,4 au coeur des mares.
 fn clay_patch(seed: Seed, x: i32, z: i32) -> f32 {
     noise2(x as f64 * 0.08, z as f64 * 0.08, seed.wrapping_add(79)) - 0.35
@@ -3688,6 +3921,12 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 let (below, above) = (c.get(lx, y - 1, lz), c.get(lx, y + 1, lz));
                 let r = hash(x, y as i32, z, seed.wrapping_add(33));
                 match kind {
+                    // G62 : en generation 4, les plaques de Minecraft (`lush_patches`) ; ici, la mousse lumineuse.
+                    Cavern::Mossy if seed.gen() >= 4 => {
+                        if rock(above) && r % 70 == 0 {
+                            c.set(lx, y + 1, lz, GLOW_MOSS);
+                        }
+                    }
                     Cavern::Mossy if rock(below) && clay_patch(seed, x, z) > 0.0 => {
                         // Les tapis d'argile (lush_caves_clay) : trois cases d'argile sous le sol ; au coeur, une
                         // mare (une case d'eau sur l'argile, ses bords pleins) ; des fuki et des akita-buki y poussent
@@ -3775,7 +4014,13 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         }
     }
 
+    if seed.gen() >= 4 {
+        lush_patches(&mut c, seed, cx, cz, true);
+    }
     hozuki_columns(&mut c, seed, cx, cz, &hs);
+    if seed.gen() >= 4 {
+        lush_patches(&mut c, seed, cx, cz, false);
+    }
     hotaru_lichen(&mut c, seed, cx, cz, &hs);
     if seed.deep() {
         big_dripstones(&mut c, seed, cx, cz, &hs);
@@ -5144,6 +5389,45 @@ mod tests {
         let per = grass as f64 / oceans.len() as f64;
         assert!((12.0..48.0).contains(&per), "amamo par chunk : {per}");
         assert!(kelp > 0, "du kelp");
+    }
+
+    /// G62 : en generation 4, les grottes moussues ont leurs plaques de mousse au plafond et au sol, leurs tapis
+    /// d'argile et leurs kusudama, comme Minecraft.
+    #[test]
+    fn lush_caves_have_minecraft_patches() {
+        let seed = Seed::new(20251, 4);
+        let (mut roof, mut floor, mut clay, mut blossoms, mut seen) = (0usize, 0usize, 0usize, 0usize, 0);
+        'search: for cz in (-60..60).step_by(3) {
+            for cx in (-60..60).step_by(3) {
+                let h = column_pays(seed, cx * 16 + 8, cz * 16 + 8).0;
+                if !(30..h - 20).step_by(6).any(|y| cavern_at(seed, cx * 16 + 8, y, cz * 16 + 8, h) == Cavern::Mossy) {
+                    continue;
+                }
+                let c = generate(SURFACE, seed, cx, cz);
+                for y in 1..H - 1 {
+                    for z in 0..16 {
+                        for x in 0..16 {
+                            match c.get(x, y, z) {
+                                MOSS if c.get(x, y - 1, z) == AIR || c.get(x, y - 1, z) == HOZUKI || c.get(x, y - 1, z) == HOZUKI_PLANT => roof += 1,
+                                MOSS if c.get(x, y + 1, z) != MOSS => floor += 1,
+                                NENDO => clay += 1,
+                                b if b == crate::flowers::KUSUDAMA => {
+                                    blossoms += 1;
+                                    assert!(crate::tsuta::full_face(c.get(x, y + 1, z), c.m[idx(x, y + 1, z)], [0, -1, 0]), "un kusudama pend sous un plafond");
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                seen += 1;
+                if seen >= 40 {
+                    break 'search;
+                }
+            }
+        }
+        assert!(seen > 0, "des grottes moussues");
+        assert!(roof > 100 && floor > 100 && clay > 100 && blossoms > 0, "plafond {roof}, sol {floor}, argile {clay}, kusudama {blossoms}");
     }
 
     /// G59 : en generation 4, les terres battues des vents suivent les seuils de Minecraft sur le bruit de surface.

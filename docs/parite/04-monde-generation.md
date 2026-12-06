@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **192 identiques** (83 %), **40 différents** (17 %), **0 absent** (après G60).
+**232 éléments Minecraft** comparés : **194 identiques** (84 %), **38 différents** (16 %), **0 absent** (après G62).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -36,9 +36,9 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 |---|---|---|---|---|
 | 1. Hauteur, graine, types de monde, bordure | 20 | 19 | 1 | 0 |
 | 2. Générateur de terrain | 21 | 15 | 6 | 0 |
-| 3. Mécanique des biomes | 7 | 4 | 3 | 0 |
+| 3. Mécanique des biomes | 7 | 5 | 2 | 0 |
 | 4. Biomes de la surface | 52 | 49 | 3 | 0 |
-| 5. Grottes et biomes souterrains | 13 | 8 | 5 | 0 |
+| 5. Grottes et biomes souterrains | 13 | 9 | 4 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 8 | 16 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **192** | **40** | **0** |
+| **Total** | **232** | **194** | **38** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -140,7 +140,7 @@ des gabarits.
 | Couleurs d'herbe, de feuillage et d'eau par biome (température, humidité, couleurs fixes ex. marais `#617b64`) | lire le paysage | teintes par pays (E2b) : herbe, feuillage et eau, d'un triangle de couleurs lu par la température et l'humidité, et les couleurs fixes (marais, mangrove, canyon, bois sombre, sakura, jardin pâle, érablière ; eaux des mers chaudes, froides, gelées, des marais) — `Pays::grass_color`, `foliage_color`, `water_color` ; mélangées sur huit blocs — `client/src/mesh.rs` (`Tints`) | `différent` : notre triangle plutôt que la palette de Minecraft ; le flanc du bloc d'herbe n'est pas teint | teintes propres : herbe dorée des susuki, eau émeraude des onsen, feuillage rouge des érables |
 | Température du biome, refroidie avec l'altitude (−0,05/40 par bloc au-dessus de la mer + 17) | neige en altitude, gel | génération 2 (E2a) : température de base par pays, refroidie de 0,00125 par bloc au-dessus de 144 (la cote 80) — `Pays::temperature_at` | `identique` (génération 3, G14) : la limite varie avec le bruit `frost` (± 8 blocs) — `gen::temperature_at` | — (vient avec la météo, cat. 9) |
 | Précipitation par biome (`has_precipitation`, neige si T < 0,15) | désert sec, montagnes enneigées | génération 2 (E2a) : pluie par pays (`Pays::rains`), neige sous 0,15 — `gen::precip_at` ; glace et neige du dessus à la génération | `identique` | — (cat. 9) |
-| Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | génération 2 (E2f) : les animaux de chaque pays comme ceux de son biome (`pays_creatures`), poissons par mer (`fish_of`), rien dans le gouffre de Kurayami, iō-mochi des grottes d'iō (`cave_monsters`) ; à Yomi, les listes et les coûts du Nether par contrée (`yomi_monsters`, `soul_room`, D12a) — `server/src/naissance.rs` | `différent` : en génération 3, le funayurei prend la place de l'oni dans les mers et le yuki-bushi ne court que les champs de neige et la forêt de juhyō (G15) ; les autres listes se lisent encore par famille de pays | ex. kamoshika des pentes, grues des marais, singes des onsen |
+| Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | génération 2 (E2f) : les animaux de chaque pays comme ceux de son biome (`pays_creatures`), poissons par mer (`fish_of`), rien dans le gouffre de Kurayami, iō-mochi des grottes d'iō (`cave_monsters`) ; à Yomi, les listes et les coûts du Nether par contrée (`yomi_monsters`, `soul_room`, D12a) — `server/src/naissance.rs` | `identique` (G61) : en génération 3, les monstres se lisent par pays comme les listes des biomes de Minecraft (`pays_monsters`) : le kusare-uma des seules plaines et plaines enneigées, le suna-oni et le kare-bushi du seul désert (les badlands ont la liste commune), le doro-bushi et le nuppeppo seul dans les deux marais, le yuki-bushi des champs de neige et de la forêt de juhyō, le funayurei à la place de l'oni dans les mers (G15) ; les savanes, prairies, rivières et plages ont la liste commune | ex. kamoshika des pentes, grues des marais, singes des onsen |
 | Ambiance par biome (ciel, brouillard, sons, musique, particules) | atmosphère | musique par contrée de la surface et de Yomi, sous l'eau des mers et rivières (F3, `audio::music_region`) ; couleur de l'eau par pays (E2b) | `identique` (G60) : le ciel de jour de chaque contrée suit sa température comme Minecraft (`Pays::sky_color`, plaine 0x78A7FF), lissé sur les contrées voisines, sous le brouillard de jour 0xC0D8FF ; le brouillard sous l'eau est celui de la contrée (`Pays::water_fog` : mers chaudes et tièdes, marais, mangrove, cerisiers, jardin pâle) ; chaque contrée de Yomi a le brouillard de son biome du Nether ; les particules d'ambiance de Yomi (spores, cendres) tombent à leurs taux (`client/src/tsubu.rs`) | chants de cigales en été, brume des cèdres, lucioles des rizières |
 
 ## 4. Biomes de la surface
@@ -223,7 +223,7 @@ des pics de pierre en génération 2 (`Pays::Volcano`, `gen::pays_at`).
 | Carver `cave` (vers, proba 0,15/chunk, jusqu'à 14 départs, Y ≤ 180) et `cave_extra_underground` (0,07, Y ≤ 47) | tunnels anciens | génération 2 : départs à 8 chunks à la ronde, salle ronde une fois sur 4, tunnels de 84 à 112 pas qui se fendent, plancher de −1 à −0,4 — `shared/src/anagura.rs` | `identique` (règles et chiffres) ; tirages à nous | « boyaux de taupe » |
 | Carver `canyon` / ravins (proba 0,01/chunk, épaisseur 0–6, ×3 en hauteur) | ravins à ciel ouvert | génération 2 : ravin d'un chunk sur cent, Y 74..131 (MC 10..67), parois en gradins (largeur qui change une hauteur sur trois) — `anagura::canyon` ; la génération 1 garde ses ravins de bruit | `identique` (règles et chiffres) | — |
 | Lichen lumineux (`glow_lichen`) | lumière naturelle des grottes | lichen hotaru : 104 à 156 essais par chunk jusqu'à 320 (MC 256), à 13 cases au moins sous le sol — `gen::hotaru_lichen` | `identique` | — |
-| `lush_caves` (humidité ≥ 0,7, profondeur 0,2–0,9) | mousse, azalées, baies lumineuses, axolotls | grottes moussues : humidité ≥ 0,7, profondeur 0,2 à 1 (génération 2, `gen::cave_kind`) ; mousse et sa végétation, satsuki, arbres-satsuki et racines, lianes hozuki, fuki et akita-buki, argile et mares, ōsanshōuo | `différent` : pas de plafonds de mousse ni de kusudama posés à la génération ; en génération 3, choix au plus proche point du climat (humidité 0,7, profondeur 0,2 à 0,9 : 16 % des grottes, G14) | — |
+| `lush_caves` (humidité ≥ 0,7, profondeur 0,2–0,9) | mousse, azalées, baies lumineuses, axolotls | grottes moussues : humidité ≥ 0,7, profondeur 0,2 à 1 (génération 2, `gen::cave_kind`) ; mousse et sa végétation, satsuki, arbres-satsuki et racines, lianes hozuki, fuki et akita-buki, argile et mares, ōsanshōuo | `identique` (G62) : en génération 4, les plaques de Minecraft (`gen::lush_patches`) : mousse du plafond (125 essais, une ou deux cases, lianes hozuki courtes une fois sur douze), tapis d'argile et mares (62 essais, trois cases, fuki et akita-buki), mousse du sol (125 essais, sa végétation huit fois sur dix), kusudama du plafond (25 essais) ; départ cherché sur douze cases depuis l'air, plaques de rayon 5 à 8 qui débordent sur les chunks voisins ; choix au plus proche point du climat (G14) | — |
 | `dripstone_caves` (continentalité ≥ 0,8) | spéléothèmes, eau/lave goutte à goutte | grottes à concrétions : continentalité ≥ 0,8, profondeur 0,2 à 1 ; roche de shōnyū, concrétions, grandes concrétions (10 à 48 essais/chunk, cônes de rayon 2 à 6) — `gen::big_dripstones` ; akagane en amas de 20 (E4) ; funayurei 95 | `différent` : grandes concrétions dans leur chunk, sans vent ni émoussement | — |
 | `deep_dark` (érosion la plus basse, tout au fond) | sculk, gardien aveugle, cités anciennes | gouffre de Kurayami : érosion < −0,375, 128 blocs sous le sol au moins ; aucun monstre — `gen::kurayami_decor` ; cité de Kurayami (E7c) | `différent` : sasayaki-goke par plaques de bruit | « Gouffre de Kurayami » : mousse des murmures qui alerte un gardien aveugle |
 | `sulfur_caves` (nouveau 26.x : côtes/intérieur, érosion haute, vallées) | soufre, sources, pointes de soufre | grottes d'iō : bizarrerie −1,1..−0,85, continentalité −0,19..0,55, érosion ≥ 0,45, profondeur 0,2 à 1 ; iō-ishi et shinsha à parts égales, iō-toge, mares sur funki-ishi ; iō-mochi 100 (2 à 4) — `gen::io_decor` | `différent` : pas de brume ni d'eau verte, pas de source enracinée | « Grottes d'iō » : soufre jaune, sources fumantes comme à Owakudani |

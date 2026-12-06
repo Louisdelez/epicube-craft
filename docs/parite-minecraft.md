@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 6 décembre 2026, après les phases A à G (G1 à G60) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 6 décembre 2026, après les phases A à G (G1 à G62) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
 | Blocs et objets | 1 815 | 1 810 (88) | 5 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 494 (111) | 7 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 232 | 192 (26) | 40 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Monde et génération | 232 | 194 (26) | 38 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 436 (136) | 16 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 092 (98 %)** | **68 (2 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 094 (98 %)** | **66 (2 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -43,7 +43,7 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
 - **Monde (0 absent)** : le vide céleste est venu en G18 ; la génération 4 (G50 à G53) pose les géodes, les saboten
   et les lotus par touffes, les herbiers, le kelp et les récifs comme Minecraft, puis (G54 à G57) les tanières,
   les pics de glace, l'argile, les champignons de l'île des shiitake le point d'apparition,
-  les canyons, les terres battues des vents et le ciel par contrée (G58 à G60) ; 40 écarts de génération fine (gabarits des structures, icebergs, grottes).
+  les canyons, les terres battues des vents et le ciel par contrée, les monstres par pays, les grottes moussues (G58 à G62) ; 38 écarts de génération fine (gabarits des structures, icebergs, grottes).
 - **Interface (0 absent)** : narrateur, contraste élevé, anglais, options et liens du chat, ombres, mipmaps et
   filtrage, distance des entités et de simulation, fondu des chunks, flou des menus, barre du spectateur, F3 + F6,
   F3 + L, panorama et générique sont venus en G21 ; en G29, nuages, lissage de la lumière, mélange des biomes et
@@ -215,6 +215,8 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G58 | Canyons de Minecraft : 192 strates, cheminées du canyon érodé, seuils du sable rouge et du plateau boisé (génération 4) | 04 | fait (2026-12-06) |
 | G59 | Seuils de sol des terres battues des vents sur le bruit de surface de Minecraft (génération 4) | 04 | fait (2026-12-06) |
 | G60 | Ciel de jour par température, brouillard sous l'eau et brouillard de Yomi par contrée | 04 | fait (2026-12-06) |
+| G61 | Monstres par pays | 04 | fait (2026-12-06) |
+| G62 | Plaques de mousse, d'argile et kusudama des grottes moussues | 04 | fait (2026-12-06) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -266,6 +268,8 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-05 | G3 | contrecoup du coup en course (× 0,6, course coupée) ; recul additif (vitesse ÷ 2 + recul) ; Empalement +2,5/niv contre les créatures de l'eau, au yari lancé aussi ; Vitesse des âmes × (1,3 + 0,105 n) ; Rafale de vent en vraie explosion de vent ; yari lancé à 50 b/s ; flèches et yari qui se plantent, se ramassent après 7 ticks, retombent si le bloc s'en va, disparaissent au bout d'une minute ; hotaru-ya (4 cristaux de braise + 1 ya → 2, Lueur 10 s) ; un trait renvoie la boule de l'ōkubi et brise la balle de la sazae-oni ; balle qui fait léviter les créatures, crânes d'Orochi qui les flétrissent ; objets au sol qui fusionnent, brûlent (feu 1, lave 4 sur 5 PV, sauf le tamahagane), sautent dans les explosions, se ramassent à la boîte du joueur élargie, 2 s de délai pour ce qu'on jette ; explosif amorcé en entité (bond, chute, rebond, courant, souffle, clignote), mèche de 80 ticks partout |
 | 2026-12-05 | G4 | lanterne de papier, bonbori d'akagane et lanterne d'onibi au mur (penchés, flamme décalée) ; blocs des âmes (`shared/src/tamashii.rs`) : lanterne d'onibi (10, charbon/bâton/sable ou terre des âmes → 4), tsuri-dōrō d'onibi (10), irori d'onibi (10, 2 points, braises bleues, rend sa terre des âmes), obsidienne en larmes (50/1 200, 10, larmes ; troc des inoshishi-bito, cadres des torii en ruine) ; irori posé allumé, qui ne cuit qu'allumé, brûle qui s'y tient (1 point), s'éteint à la pelle ou à l'eau jetée (les aliments tombent), se rallume au briquet, au hidama ou d'une flèche enflammée, fume en signal sur la wara, rend deux charbons, ne prend rien en créatif, enfume les ruches s'il brûle ; tōrō de rappel (`server/src/tamashii.rs`) : une braise par charge (4), lumière et balance 0/3/7/11/15, point de réapparition à Yomi (`home_dim`, joueurs VX71), retour à côté de lui une charge par mort, oubli s'il est vide, explosion de puissance 5 ailleurs (sans dégâts aux blocs près de l'eau) ; deux exploits (obsidienne en larmes, tōrō chargé) ; tout feu né dans un torii l'ouvre ; torii d'arrivée cherché à 128 blocs côté surface parmi les voiles recensés ; le yama-inoshishi fuit l'asagi et le tōrō |
 | 2026-12-05 | G5 | l'eau dans les blocs (`shared/src/mizu.rs`, `server/src/mizu.rs`) : marches, demi-blocs simples, clôtures, murets, grilles et vitres, échelles, trappes, kanban et ema, tana, bougies, irori, ashiba, rails, feuillages, racines et propagule du hirugi, higene, fuki et akita-buki, lichens, tansu, chaînes, tsuri-dōrō, hiraishin, jūbako, statue, concrétions, pousses de suishō, cœur de fer, grille d'akagane ; gorgés d'eau posés dans une source (jamais par l'eau qui coule), au seau d'eau (évaporée à Yomi), vidés au seau vide ou par le kaimen ; une source qui coule de tous côtés sauf par les faces que leur forme ferme (dessous du demi-bloc bas, dos de la marche), que ses voisines comptent comme source ; on y nage, on s'y noie, la lave qui la touche fige ; cassés ou détruits ils laissent leur source, complétés en bloc plein ou poussés par le karakuri ils la perdent ; l'irori et les bougies s'y éteignent et ne s'y rallument pas ; un bloc qui tombe dans une source s'en gorge ; les ouvrages sous la mer (épaves, ruines, Ryūgū-jō) et les hinagata gardent l'eau de leurs blocs ; rangée dans un bit de la parure du chunk, dessinée par le client |
+| 2026-12-06 | G62 | les grottes moussues de la génération 4 se couvrent comme celles de Minecraft : plaques de mousse au plafond avec leurs lianes, tapis d'argile et mares, mousse du sol et sa végétation, kusudama pendus ; les plaques débordent d'un chunk à l'autre ; fiche 04 : lush_caves identique |
+| 2026-12-06 | G61 | les monstres naissent selon la liste du biome de Minecraft de chaque pays et non plus de sa famille : plus de kusare-uma dans les savanes, prairies, rivières et mers, plus de suna-oni dans les badlands, nuppeppo seul des marais ; fiche 04 : créatures par biome identique |
 | 2026-12-06 | G60 | le ciel de jour suit la température de la contrée comme Minecraft (teinte et saturation de `calculateSkyColor`), le brouillard de jour est celui de Minecraft, le brouillard sous l'eau et celui de chaque contrée de Yomi sont ceux de leurs biomes ; fiche 04 : ambiance par biome identique |
 | 2026-12-06 | G59 | en génération 4, les éboulis de Kamikōchi, les hautes terres d'Aso et les monts battus des vents prennent gravier, pierre, terre aretsuchi et herbe aux seuils de Minecraft sur le bruit de surface ; fiche 04 : `windswept_savanna`, `windswept_gravelly_hills` identiques |
 | 2026-12-06 | G58 | en génération 4, les canyons de Shigaraki suivent Minecraft : les 192 strates tirées comme `generateBands`, les cheminées du canyon érodé par les bruits `badlands_pillar`, les seuils du sable rouge (cote 138) et du plateau boisé (cote 161), la terre cuite nue dans les bandes du bruit de surface ; fiche 04 : `badlands`, `eroded_badlands`, `wooded_badlands` identiques |

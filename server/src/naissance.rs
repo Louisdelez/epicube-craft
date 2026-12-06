@@ -320,6 +320,26 @@ fn cave_monsters(seed: shared::gen::Seed, p: [i32; 3], ground: i32) -> Option<Ve
     }
 }
 
+/// G61 : les monstres de chaque pays de Minecraft 26.3 : le kusare-uma des seules plaines (plains, sunflower_plains,
+/// snowy_plains, ice_spikes : commonSpawnWithZombieHorse, snowySpawns), le yuki-bushi des seuls champs de neige et de
+/// la foret de juhyō (G15), le suna-oni et le kare-bushi du seul desert (les terres battues des badlands ont la liste
+/// commune), le doro-bushi et le nuppeppo seul (1, comme le slime des marais) dans les deux marais. Ailleurs, la liste
+/// commune : les savanes, les prairies, les rivieres, les plages et les mers n'ont plus de kusare-uma.
+fn pays_monsters(p: shared::gen::Pays) -> Vec<Entry> {
+    use shared::gen::{Biome, Pays::*};
+    let mut list = monsters(match p {
+        Plains | SunflowerPlains => Biome::Plains,
+        SnowyPlains | IceSpikes => Biome::Snow,
+        Desert => Biome::Desert,
+        Swamp | MangroveSwamp => Biome::Swamp,
+        _ => Biome::Cedar,
+    });
+    if matches!(p, Swamp | MangroveSwamp) {
+        list.push(Entry { kind: mk::NUPPEPPO, weight: 1, min: 1, max: 1 });
+    }
+    list
+}
+
 fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     // L'ile des shiitake : aucun monstre (MushroomFields n'en a pas).
     let pays = shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8);
@@ -330,14 +350,8 @@ fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     if pays == shared::gen::Pays::Void {
         return vec![];
     }
-    use shared::gen::{Biome, Pays};
-    let mut family = shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1;
-    // G15 : en generation 3, les monstres de chaque pays : le yuki-bushi ne court que les champs de neige et la foret
-    // de juhyo (snowy_plains, ice_spikes) ; les autres pays des neiges ont la liste commune.
-    if seed.mc() && family == Biome::Snow && !matches!(pays, Pays::SnowyPlains | Pays::IceSpikes) {
-        family = Biome::Cedar;
-    }
-    let mut list = monsters(family);
+    // G15, G61 : en generation 3, les monstres de chaque pays, et non plus de sa famille.
+    let mut list = if seed.mc() { pays_monsters(pays) } else { monsters(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1) };
     // G15 : dans les mers, le funayurei (95, seul) prend la place de l'oni (les oceans : drowned au poids du zombie).
     if seed.mc() && pays.is_ocean() {
         list.retain(|e| e.kind != mk::FUNAYUREI);
@@ -1243,6 +1257,17 @@ mod tests {
         assert_eq!(weight(&monsters(shared::gen::Biome::Plains), mk::SKELETON), 100);
         assert!(is_monster(mk::DORO_BUSHI) && despawns(mk::YUKI_BUSHI));
         assert_eq!(weight(&monsters(shared::gen::Biome::Forest), mk::NUPPEPPO), 100);
+    }
+
+    /// G61 : les monstres de chaque pays, comme Minecraft.
+    #[test]
+    fn monsters_follow_each_pays() {
+        use shared::gen::Pays::*;
+        let w = |p, k| pays_monsters(p).iter().filter(|e| e.kind == k).map(|e| e.weight).sum::<u32>();
+        assert_eq!((w(Plains, mk::KUSARE_UMA), w(IceSpikes, mk::KUSARE_UMA), w(Savanna, mk::KUSARE_UMA), w(River, mk::KUSARE_UMA)), (5, 5, 0, 0));
+        assert_eq!((w(Desert, mk::SUNA_ONI), w(Badlands, mk::SUNA_ONI), w(Badlands, mk::ZOMBIE), w(Badlands, mk::SKELETON)), (80, 0, 95, 100));
+        assert_eq!((w(MangroveSwamp, mk::DORO_BUSHI), w(MangroveSwamp, mk::NUPPEPPO), w(Forest, mk::NUPPEPPO)), (30, 101, 100));
+        assert_eq!((w(SnowyTaiga, mk::YUKI_BUSHI), w(SnowyPlains, mk::YUKI_BUSHI), w(Meadow, mk::ZOMBIE)), (0, 80, 95));
     }
 
     /// D9a : l'ika nait dans les eaux de surface, la hotaru-ika dans les eaux noires des profondeurs, jamais a
