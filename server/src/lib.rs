@@ -816,7 +816,18 @@ impl Client {
         ((self.pos[0].floor() as i32) >> 4, (self.pos[2].floor() as i32) >> 4)
     }
     fn eye(&self) -> Vec3 {
-        Vec3::from(self.pos) + Vec3::Y * 1.62
+        Vec3::from(self.pos) + Vec3::Y * (1.62 * self.scale())
+    }
+    /// G27 : sa taille (attribut `scale`, de 1/16 a 16), qui grandit son corps et ses yeux comme dans Minecraft.
+    fn scale(&self) -> f64 {
+        self.attrs.value(shared::zokusei::SCALE, 1.0).clamp(0.0625, 16.0)
+    }
+    /// La demi-largeur et la hauteur de son corps.
+    fn hw(&self) -> f64 {
+        0.3 * self.scale()
+    }
+    fn h(&self) -> f64 {
+        1.8 * self.scale()
     }
     fn held(&self) -> Option<u16> {
         self.inv[self.sel].map(|s| s.id)
@@ -3022,7 +3033,8 @@ impl Server {
             }
         }
         // La neige poudreuse efface la chute (PowderSnowBlock.fallOn ne blesse pas).
-        let in_powder = shared::kori::in_powder(|q| self.world.get(q).map_or(AIR, |x| x.0), pos, 0.3, 1.8);
+        let k = self.clients.get(&id).map_or(1.0, |c| c.scale());
+        let in_powder = shared::kori::in_powder(|q| self.world.get(q).map_or(AIR, |x| x.0), pos, 0.3 * k, 1.8 * k);
         // Retomber sur une terre labouree la pietine : chance = hauteur de chute - 0,5.
         let fall = self.clients.get(&id).filter(|c| on_ground && !c.on_ground && !c.fly && !c.dead).map(|c| c.fall_peak - pos[1]);
         if let Some(fall) = fall {
@@ -3235,7 +3247,7 @@ impl Server {
         }
         let src = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5);
         for c in self.clients.values().filter(|c| c.ready && c.dim == self.dim) {
-            let eye = Vec3::from(c.pos) + Vec3::Y * 1.62;
+            let eye = c.eye();
             let d = src - eye;
             let at = if d.length() > 32.0 { eye + d.normalize() * 2.0 } else { src };
             c.send(ServerMsg::Sound { pos: [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32], kind, pitch });
@@ -3718,7 +3730,7 @@ impl Server {
         let tool_ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
         let zk = |a: usize, base: f64| c.attrs.value(a, base);
         let Some(time) = items::break_time_attr(b, m, held, tool_ench.level(shared::ench::EFFICIENCY), zk(shared::zokusei::MINING_EFFICIENCY, 0.0)) else { return };
-        let eye = [c.pos[0].floor() as i32, (c.pos[1] + 1.62).floor() as i32, c.pos[2].floor() as i32];
+        let eye = [c.pos[0].floor() as i32, (c.pos[1] + 1.62 * c.scale()).floor() as i32, c.pos[2].floor() as i32];
         let under = self.world.water(eye);
         // Un joueur suspendu (echelle) ou qui vient de sauter mine plus lentement : le client mesure de son
         // cote, la tolerance couvre l'ecart.
@@ -6035,7 +6047,7 @@ impl Server {
             .clients
             .iter()
             .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode))
-            .filter(|(_, c)| self.touches_cactus(Vec3::from(c.pos), 0.3, 1.8))
+            .filter(|(_, c)| self.touches_cactus(Vec3::from(c.pos), c.hw(), c.h()))
             .map(|(id, _)| *id)
             .collect();
         // Ceux qui marchent sur la roche ardente, sans se baisser ni bottes de givre (MagmaBlock.stepOn).
@@ -6062,7 +6074,7 @@ impl Server {
             .clients
             .iter()
             .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode))
-            .filter(|(_, c)| self.in_thorns(Vec3::from(c.pos), 0.3, 1.8))
+            .filter(|(_, c)| self.in_thorns(Vec3::from(c.pos), c.hw(), c.h()))
             .map(|(id, _)| *id)
             .collect();
         // Ceux qui touchent un kuro-higanbana se fanent une seconde (WitherRoseBlock.entityInside), sauf en paisible.
@@ -6070,7 +6082,7 @@ impl Server {
             .clients
             .iter()
             .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode))
-            .filter(|(_, c)| self.rules.difficulty != shared::rules::PEACEFUL && self.touches_block(Vec3::from(c.pos), 0.3, 1.8, shared::flowers::KURO_HIGANBANA))
+            .filter(|(_, c)| self.rules.difficulty != shared::rules::PEACEFUL && self.touches_block(Vec3::from(c.pos), c.hw(), c.h(), shared::flowers::KURO_HIGANBANA))
             .map(|(id, _)| *id)
             .collect();
         for id in withering {
@@ -6309,8 +6321,8 @@ impl Server {
             // La tete dans un bloc plein (LivingEntity.baseTick, isInWall) : 1 point, a la meme cadence. On regarde la
             // tranche a hauteur des yeux, large de 0,8 fois le corps.
             if c.mode != shared::rules::SPECTATOR && c.riding.is_none() && c.sleeping.is_none() {
-                let eye = p.y + if c.sneaking { 1.27 } else if c.gliding { 0.4 } else { 1.62 };
-                let f = 0.24;
+                let eye = p.y + (if c.sneaking { 1.27 } else if c.gliding { 0.4 } else { 1.62 }) * c.scale();
+                let f = 0.24 * c.scale();
                 let walled = [(-f, -f), (f, -f), (-f, f), (f, f)].iter().any(|(dx, dz)| {
                     let q = [(p.x + dx).floor() as i32, eye.floor() as i32, (p.z + dz).floor() as i32];
                     self.world.get(q).is_some_and(|(b, m)| blocks::opaque(b) && blocks::solid(b, m))
@@ -6321,7 +6333,7 @@ impl Server {
             }
             // La neige poudreuse (voir `shared::kori`) : le froid monte dedans et redescend dehors, sauf vetu de cuir ;
             // gele, un point toutes les 40 ticks ; qui y entre en feu s'y eteint, et elle fond.
-            let powder = shared::kori::powder_at(|q| self.world.get(q).map_or(AIR, |x| x.0), [p.x, p.y, p.z], 0.3, 1.8);
+            let powder = shared::kori::powder_at(|q| self.world.get(q).map_or(AIR, |x| x.0), [p.x, p.y, p.z], c.hw(), c.h());
             let can_freeze = !shared::rules::invulnerable(c.mode) && !shared::kori::warm(&c.armor);
             let was = c.frozen;
             c.frozen = shared::kori::chill(c.frozen, powder.is_some(), can_freeze);

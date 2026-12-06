@@ -89,7 +89,7 @@ impl Server {
         let dim = self.dim;
         let world = &self.world;
         for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim) {
-            let wet = [0.2, 1.62].into_iter().any(|dy| {
+            let wet = [0.2, 1.62 * c.scale()].into_iter().any(|dy| {
                 let q = [c.pos[0].floor() as i32, (c.pos[1] + dy).floor() as i32, c.pos[2].floor() as i32];
                 kk::gassed(p, h, q) && world.get(q).is_some_and(|(b, _)| b == WATER)
             });

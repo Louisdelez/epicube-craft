@@ -961,6 +961,8 @@ struct Person {
     breath: f32,
     /// Invisible : seuls son armure et ce qu'il tient se dessinent.
     veiled: bool,
+    /// G27 : sa taille (attribut `scale`), autour des pieds.
+    scale: f32,
 }
 
 /// Le mouvement d'une entite dont le serveur donne la position vingt fois par seconde, a intervalles
@@ -1042,6 +1044,12 @@ fn push_person(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &
         for v in &mut out[start..] {
             let d = Vec3::from(v.pos) - p.feet;
             v.pos = (p.feet + q * d + Vec3::Y * 0.22).to_array();
+        }
+    }
+    if p.scale != 1.0 {
+        for v in &mut out[start..] {
+            let d = Vec3::from(v.pos) - p.feet;
+            v.pos = (p.feet + d * p.scale).to_array();
         }
     }
 }
@@ -4664,6 +4672,11 @@ impl App {
         (self.attr(false, self.me, a, base) / base) as f32
     }
 
+    /// G27 : la taille d'un joueur (attribut `scale`) : son corps, ses yeux, sa boite et son ombre grandissent avec.
+    fn scale_of(&self, id: u32) -> f32 {
+        (self.attr(false, id, shared::zokusei::SCALE, 1.0) as f32).clamp(0.0625, 16.0)
+    }
+
     /// Ce que son attribut ajoute a la valeur de base de Minecraft.
     fn my_attr_delta(&self, a: usize) -> f32 {
         let base = shared::zokusei::player_base(a);
@@ -4860,7 +4873,8 @@ impl App {
             .others
             .iter()
             .filter_map(|(id, r)| {
-                let (min, max) = (r.shown - Vec3::new(0.3, 0.0, 0.3), r.shown + Vec3::new(0.3, 1.8, 0.3));
+                let k = self.scale_of(*id);
+                let (min, max) = (r.shown - Vec3::new(0.3 * k, 0.0, 0.3 * k), r.shown + Vec3::new(0.3 * k, 1.8 * k, 0.3 * k));
                 ray_box(eye, dir, min, max).filter(|t| *t < block_t.min(4.0 + weapon.reach as f32)).map(|t| (t, *id))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -5056,7 +5070,7 @@ impl App {
         if self.sleep_at.is_some() {
             return 0.3;
         }
-        EYE - SNEAK_DROP * self.sneak_k
+        (EYE - SNEAK_DROP * self.sneak_k) * self.scale_of(self.me)
     }
 
     /// Y a-t-il du sol sous des pieds poses en `p` (a moins d'une demi-marche) ?
@@ -5065,13 +5079,19 @@ impl App {
             let (b, m) = self.world.block(v.x.floor() as i32, v.y.floor() as i32, v.z.floor() as i32);
             shared::blocks::solid(b, m)
         };
-        [-HALF_W, HALF_W].into_iter().any(|dx| [-HALF_W, HALF_W].into_iter().any(|dz| [0.1, 0.6].into_iter().any(|dy| solid(p + Vec3::new(dx, -dy, dz)))))
+        let w = HALF_W * self.scale_of(self.me);
+        [-w, w].into_iter().any(|dx| [-w, w].into_iter().any(|dz| [0.1, 0.6].into_iter().any(|dy| solid(p + Vec3::new(dx, -dy, dz)))))
     }
 
     fn update_player(&mut self, dt: f32, inp: &Input, grabbed: bool, st: &Settings) -> bool {
         if !self.joined || self.dead() || !self.world.chunks.contains_key(&chunk_of(self.pos)) {
             return false;
         }
+        // G27 : la boite du corps suit la taille du joueur (attribut `scale`, comme Minecraft).
+        let (half_w, height) = {
+            let k = self.scale_of(self.me);
+            (HALF_W * k, HEIGHT * k)
+        };
         if grabbed {
             // Dans la tōmegane, le regard se deplace huit fois moins vite (comme Minecraft).
             let sens = st.sens * if self.scope > 0.0 { 0.125 } else { 1.0 };
@@ -5256,7 +5276,7 @@ impl App {
             down = if st.toggle_sneak { self.sneak_on } else { inp.down(k.key(Act::Down)) };
             // Le saut automatique : au sol, en avancant contre une marche d'un bloc qu'on peut gravir.
             if st.auto_jump && self.on_ground && !self.fly && wish.length_squared() > 0.01 {
-                let ahead_p = self.pos + wish.normalize() * (HALF_W + 0.35);
+                let ahead_p = self.pos + wish.normalize() * (half_w + 0.35);
                 let step = |dy: f32| shared::blocks::solid(self.world.block_at(ahead_p + Vec3::Y * dy), 0);
                 if step(0.5) && !step(1.5) && !step(2.5) && !shared::blocks::solid(self.world.block_at(self.pos + Vec3::Y * 2.5), 0) {
                     jump = true;
@@ -5524,7 +5544,7 @@ impl App {
             // Dans la neige poudreuse (PowderSnowBlock.entityInside, makeStuckInBlock 0,9 et 1,5) : aucun elan d'un tick a
             // l'autre ; chaque pas ne vaut que 0,9 de la poussee (1,8 bloc par seconde au fond, 0,36 en s'enfoncant) ; on
             // coule a 2,35 blocs par seconde ; avec des bottes de cuir, sauter fait remonter, comme a une echelle.
-            let powder = shared::kori::in_powder(|q| self.world.block(q[0], q[1], q[2]).0, [self.pos.x as f64, self.pos.y as f64, self.pos.z as f64], HALF_W as f64, HEIGHT as f64);
+            let powder = shared::kori::in_powder(|q| self.world.block(q[0], q[1], q[2]).0, [self.pos.x as f64, self.pos.y as f64, self.pos.z as f64], half_w as f64, height as f64);
             if powder && !in_fluid && !self.fly {
                 let pace = speed / 4.317 * if self.on_ground { 1.8 } else { 0.36 };
                 let flat = Vec3::new(wish.x, 0.0, wish.z) * pace;
@@ -5562,17 +5582,17 @@ impl App {
             // Accroupi, l'ashiba ne porte pas : on descend au travers ; debout, des bottes de cuir tiennent sur la neige
             // poudreuse.
             let r = if self.sneaking {
-                move_body(&shared::physics::Descending(&self.world), &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt)
+                move_body(&shared::physics::Descending(&self.world), &mut self.pos, &mut self.vel, half_w, height, step, dt)
             } else if shared::kori::boots_walk(self.armor.get(3).copied().flatten()) {
-                move_body(&shared::physics::PowderWalker(&self.world), &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt)
+                move_body(&shared::physics::PowderWalker(&self.world), &mut self.pos, &mut self.vel, half_w, height, step, dt)
             } else {
-                move_body(&self.world, &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt)
+                move_body(&self.world, &mut self.pos, &mut self.vel, half_w, height, step, dt)
             };
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
             // Le dos d'un ittan-momen adulte porte comme un bloc (sa boite de 4 x 4 x 4) : on s'y pose en tombant.
             if walking && self.vel.y <= 0.0 {
-                let reach = 2.0 + HALF_W;
+                let reach = 2.0 + half_w;
                 let deck = self.mobs.iter().filter(|(_, m)| m.kind == mk::ITTAN_MOMEN && !m.baby).find(|(_, m)| {
                     let top = m.shown.y + 4.0;
                     (self.pos.x - m.shown.x).abs() < reach && (self.pos.z - m.shown.z).abs() < reach && self.pos.y <= top + 0.02 && before.y.max(self.pos.y) >= top - 0.6
@@ -5587,8 +5607,8 @@ impl App {
             // La bordure reglable : qui etait dedans n'en sort pas (le mur arrete comme un bloc).
             if !self.border.untouched() {
                 let (a, b) = (self.abs(before), self.abs(self.pos));
-                if self.border.distance(a[0], a[2]) >= 0.0 && self.border.distance(b[0], b[2]) < HALF_W as f64 {
-                    let (x, z) = self.border.clamp(b[0], b[2], HALF_W as f64);
+                if self.border.distance(a[0], a[2]) >= 0.0 && self.border.distance(b[0], b[2]) < half_w as f64 {
+                    let (x, z) = self.border.clamp(b[0], b[2], half_w as f64);
                     let back = self.loc([x, b[1], z]);
                     if (back.x - self.pos.x).abs() > 1e-4 {
                         self.vel.x = 0.0;
@@ -5634,7 +5654,7 @@ impl App {
             }
             // Contre un bloc de mizuame, on glisse lentement (un vingtieme de bloc par tick au plus).
             if r.hit_wall && !r.on_ground && self.vel.y < -1.0 {
-                let side = [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].iter().any(|d| self.world.block_at(self.pos + *d * (HALF_W + 0.05) + Vec3::Y * 0.5) == shared::blocks::MIZUAME_BLOCK);
+                let side = [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].iter().any(|d| self.world.block_at(self.pos + *d * (half_w + 0.05) + Vec3::Y * 0.5) == shared::blocks::MIZUAME_BLOCK);
                 if side {
                     self.vel.y = -1.0;
                     self.vel_end.y = -1.0;
@@ -6785,7 +6805,7 @@ impl App {
         let mut through = Vec::new();
         // G21 : les ombres des joueurs (rayon 0,5), et leur distance d'affichage (64 blocs fois le reglage).
         let mut player_shadows: Vec<(Vec3, f32, f32)> = Vec::new();
-        for r in self.others.values() {
+        for (rid, r) in self.others.iter() {
             // Position inconnue : le joueur est dans une autre dimension. Trop pres : on serait dans sa tete.
             if r.target == Vec3::ZERO || r.shown.distance(self.pos) < 0.7 {
                 continue;
@@ -6794,7 +6814,7 @@ impl App {
                 continue;
             }
             if st.entity_shadows {
-                player_shadows.push((r.shown, 0.5, 1.0));
+                player_shadows.push((r.shown, 0.5 * self.scale_of(*rid), 1.0));
             }
             let l = self.light_at(r.shown + Vec3::Y);
             let hit = match frozen_swing() {
@@ -6809,7 +6829,7 @@ impl App {
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
-            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled, scale: self.scale_of(*rid) };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             // G21 : en spectateur, la touche des contours fait luire tous les joueurs.
             if r.glow || (self.outlines && self.mode == shared::rules::SPECTATOR) {
@@ -6826,7 +6846,7 @@ impl App {
             let pose = d.map_or(shared::kyojin::STANDING, |d| d.pose);
             let l = self.light_at(m.shown + Vec3::Y);
             let lying = matches!(pose, shared::kyojin::SLEEPING | shared::kyojin::SWIMMING | shared::kyojin::FALL_FLYING);
-            let who = Person { feet: m.shown, yaw: m.yaw, body_yaw: m.yaw, pitch: 0.0, walk: 0.0, speed: 0.0, air: 0.0, sneak: if pose == shared::kyojin::CROUCHING { 1.0 } else { 0.0 }, hit: 0.0, guard: false, aim: false, charge: false, lying, sit: false, held: m.gear.0, off: 0, art: [0; 2], gear: [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]], trims: m.trims, tints: m.tints, hurt: m.hurt > 0.0, breath: self.clock, veiled: false };
+            let who = Person { feet: m.shown, yaw: m.yaw, body_yaw: m.yaw, pitch: 0.0, walk: 0.0, speed: 0.0, air: 0.0, sneak: if pose == shared::kyojin::CROUCHING { 1.0 } else { 0.0 }, hit: 0.0, guard: false, aim: false, charge: false, lying, sit: false, held: m.gear.0, off: 0, art: [0; 2], gear: [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]], trims: m.trims, tints: m.tints, hurt: m.hurt > 0.0, breath: self.clock, veiled: false, scale: self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32 };
             push_person(&mut ents, &self.skin_models[slot], shapes, &who, l);
         }
         // Les bannieres nobori des alentours : la hampe, la traverse et l'etoffe, qui se balance en cinq secondes,
@@ -7031,6 +7051,7 @@ impl App {
                 hurt: self.hurt_t > 0.0,
                 breath: self.clock,
                 veiled: false,
+                scale: self.scale_of(self.me),
             };
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
         }
@@ -8169,7 +8190,7 @@ impl App {
         // elles s'effacent quand l'entite s'eleve (deux blocs a pleine force).
         if st.entity_shadows {
             if self.cam != 0 && !self.dead() && self.mode != shared::rules::SPECTATOR {
-                player_shadows.push((self.pos, 0.5, 1.0));
+                player_shadows.push((self.pos, 0.5 * self.scale_of(self.me), 1.0));
             }
             for (at, radius, strength) in shadows.into_iter().chain(player_shadows) {
                 let d2 = at.distance_squared(eye);
@@ -8215,8 +8236,9 @@ impl App {
                 let k = if m.baby { 0.5 } else { 1.0 };
                 boxes.push((m.shown, hw as f32 * k, hh as f32 * k, m.yaw));
             }
-            for r in self.others.values() {
-                boxes.push((r.shown, 0.3, if r.sneak { 1.5 } else { 1.8 }, r.yaw));
+            for (rid, r) in self.others.iter() {
+                let k = self.scale_of(*rid);
+                boxes.push((r.shown, 0.3 * k, (if r.sneak { 1.5 } else { 1.8 }) * k, r.yaw));
             }
             for d in self.drops.values() {
                 boxes.push((d.pos, 0.125, 0.25, f32::NAN));

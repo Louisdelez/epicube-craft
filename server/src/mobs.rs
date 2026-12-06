@@ -3454,7 +3454,8 @@ impl Server {
                     }
                     let f = Vec3::from(cl.pos);
                     let d = p.pos - f;
-                    if d.x.abs() < 0.4 && d.z.abs() < 0.4 && d.y > -0.1 && d.y < 1.9 {
+                    let k = cl.scale();
+                    if d.x.abs() < 0.3 * k + 0.1 && d.z.abs() < 0.3 * k + 0.1 && d.y > -0.1 && d.y < 1.8 * k + 0.1 {
                         let dmg = impact(p, &mut crits);
                         // Frappe : 0,6 bloc par tick de recul de plus par niveau.
                         let punch = Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 12.0 * p.ench.level(shared::ench::PUNCH) as f64;
@@ -4167,16 +4168,16 @@ impl Server {
             }
             if total == 0 { 0.0 } else { hits as f64 / total as f64 }
         };
-        let victims: Vec<(u32, Vec3)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).map(|(id, c)| (*id, Vec3::from(c.pos))).collect();
+        let victims: Vec<(u32, Vec3, f64)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).map(|(id, c)| (*id, Vec3::from(c.pos), c.scale())).collect();
         let mut roses = Vec::new();
-        for (id, p) in victims {
+        for (id, p, k) in victims {
             let dist = p.distance(at) / diameter;
             if dist > 1.0 {
                 continue;
             }
-            let impact = (1.0 - dist) * exposure(&self.world, at, p, 0.3, 1.8);
+            let impact = (1.0 - dist) * exposure(&self.world, at, p, 0.3 * k, 1.8 * k);
             let dmg = (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0;
-            let dir = (p + Vec3::Y * 1.62 - at).normalize_or_zero();
+            let dir = (p + Vec3::Y * (1.62 * k) - at).normalize_or_zero();
             // La Protection contre les explosions retient 15 % du recul par niveau porte.
             let steady = self.clients.get(&id).map_or(0.0, |c| 0.15 * c.worn(shared::ench::BLAST_PROTECTION) as f64 + c.attrs.value(shared::zokusei::EXPLOSION_KNOCKBACK_RESISTANCE, 0.0));
             // G24 : le futon qui saute hors de la surface (bad_respawn_point).

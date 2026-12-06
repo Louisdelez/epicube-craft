@@ -123,8 +123,18 @@ pub fn def_of(kind: Kind) -> Option<&'static Def> {
 
 /// L'effet qui porte ce nom stable.
 pub fn by_key(key: &str) -> Option<Kind> {
-    DEFS.iter().position(|d| d.key == key).map(|i| i as Kind)
+    let mc = key.strip_prefix("minecraft:").unwrap_or(key);
+    DEFS.iter().position(|d| d.key == key).or_else(|| MC.iter().position(|k| *k == mc)).map(|i| i as Kind)
 }
+
+/// G28 : les noms de Minecraft des effets, dans l'ordre des numeros (ils se disent aussi a /effet).
+pub const MC: [&str; COUNT as usize] = [
+    "speed", "slowness", "haste", "mining_fatigue", "strength", "instant_health", "instant_damage", "jump_boost", "nausea",
+    "regeneration", "resistance", "fire_resistance", "water_breathing", "invisibility", "blindness", "night_vision",
+    "hunger", "weakness", "poison", "wither", "health_boost", "absorption", "saturation", "glowing", "levitation", "luck",
+    "unluck", "slow_falling", "conduit_power", "dolphins_grace", "bad_omen", "hero_of_the_village", "darkness",
+    "trial_omen", "raid_omen", "wind_charged", "weaving", "oozing", "infested", "breath_of_the_nautilus",
+];
 
 /// Un effet en cours.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

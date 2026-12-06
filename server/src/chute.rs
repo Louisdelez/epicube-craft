@@ -175,7 +175,7 @@ impl Server {
                 let dmg = (blocks_fallen * per).floor().min(40.0);
                 let kind = if shared::shonyu::is_spike(b) { blessure::Dmg::Stalactite } else { blessure::Dmg::FallingBlock };
                 let hit = |p: Vec3, hw: f64, h: f64| (p.x - pos.x).abs() < 0.49 + hw && (p.z - pos.z).abs() < 0.49 + hw && p.y < pos.y + 0.98 && p.y + h > pos.y;
-                let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && hit(Vec3::from(c.pos), 0.3, 1.8)).map(|(id, _)| *id).collect();
+                let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && hit(Vec3::from(c.pos), c.hw(), c.h())).map(|(id, _)| *id).collect();
                 for p in players {
                     self.blame_msg = (b == blocks::ANVIL).then_some("anvil");
                     self.hurt(p, dmg, kind, Vec3::ZERO, false, shared::proto::blow::PLAIN);

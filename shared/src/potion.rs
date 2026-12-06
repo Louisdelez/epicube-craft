@@ -117,6 +117,23 @@ pub const DEFS: [Def; COUNT as usize] = [
     p("infestation", "Remède mushi-tsuki", &[(fx::INFESTED, 0, 3600)]),
 ];
 
+/// G28 : les noms de Minecraft des remedes, dans l'ordre des numeros.
+pub const MC: [&str; COUNT as usize] = [
+    "water", "mundane", "thick", "awkward", "night_vision", "long_night_vision", "invisibility", "long_invisibility",
+    "leaping", "long_leaping", "strong_leaping", "fire_resistance", "long_fire_resistance", "swiftness", "long_swiftness",
+    "strong_swiftness", "slowness", "long_slowness", "strong_slowness", "turtle_master", "long_turtle_master",
+    "strong_turtle_master", "water_breathing", "long_water_breathing", "healing", "strong_healing", "harming",
+    "strong_harming", "poison", "long_poison", "strong_poison", "regeneration", "long_regeneration", "strong_regeneration",
+    "strength", "long_strength", "strong_strength", "weakness", "long_weakness", "luck", "slow_falling",
+    "long_slow_falling", "wind_charged", "weaving", "oozing", "infested",
+];
+
+/// Le remede qui porte ce nom, de Minecraft (`minecraft:` ou non) ou d'Epicube.
+pub fn by_name(word: &str) -> Option<Potion> {
+    let w = word.strip_prefix("minecraft:").unwrap_or(word);
+    MC.iter().position(|k| *k == w).or_else(|| DEFS.iter().position(|d| d.key == w)).map(|i| i as Potion)
+}
+
 /// Le remede d'une fiole (de son champ d'usure), s'il en est un.
 pub fn of(st: &items::Stack) -> Option<Potion> {
     matches!(st.id, items::POTION | items::SPLASH_POTION | items::LINGERING_POTION | items::TIPPED_ARROW).then_some(st.dur).filter(|p| *p < COUNT)

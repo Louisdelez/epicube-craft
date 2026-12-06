@@ -79,7 +79,7 @@ impl Server {
             .iter()
             .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && matches!(c.mode, shared::rules::SURVIVAL | shared::rules::ADVENTURE))
             .filter(|(_, c)| {
-                let eye = Vec3::new(c.pos[0], c.pos[1] + 1.62, c.pos[2]);
+                let eye = c.eye();
                 eye.distance(at) <= sh::RANGE && sight(&self.world, at, eye)
             })
             .map(|(id, _)| *id)

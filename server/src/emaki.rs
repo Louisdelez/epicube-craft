@@ -292,7 +292,7 @@ impl Server {
             // L'oeil dans la tōmegane : la creature dans l'axe du regard (UsingItemTrigger, a 256 blocs au plus).
             let held = |c: &crate::Client| c.inv[c.sel].is_some_and(|s| s.id == shared::items::TOMEGANE) || c.offhand.is_some_and(|s| s.id == shared::items::TOMEGANE);
             if c.scoping && held(c) {
-                let eye = glam::DVec3::new(c.pos[0], c.pos[1] + 1.62, c.pos[2]);
+                let eye = glam::DVec3::new(c.pos[0], c.pos[1] + 1.62 * c.scale(), c.pos[2]);
                 let look = glam::DVec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
                 let seen = self.mobs.iter().filter_map(|m| {
                     let (w, h) = shared::mobs::size(m.kind);

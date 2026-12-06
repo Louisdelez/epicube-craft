@@ -3,7 +3,8 @@
 //!   contenu, ou d'un stockage libre ; les joueurs se lisent mais ne se modifient pas (comme Minecraft) ;
 //! - `/objet` (ItemCommands) : remplacer ce qu'il y a dans un emplacement (`conteneur.N`, `barre.N`,
 //!   `inventaire.N`, `armure.tete`..., `main`, `main_gauche`), avec un objet ou depuis un autre emplacement ;
-//!   modifier l'objet d'un emplacement (`set_count`, `set_damage`, `set_name`, `enchant`) ;
+//!   modifier l'objet d'un emplacement par les fonctions d'objet de Minecraft (G28 : nombres tires au hasard,
+//!   suites, filtres, enchantements, remedes, teintures, airs, soupes...) ;
 //! - `/butin` (LootCommand) : donner, poser, inserer ou remplacer le butin d'une creature tuee, d'un bloc mine,
 //!   d'une peche ou d'une table de coffre.
 use super::*;
@@ -639,11 +640,9 @@ impl Server {
                 let f = snbt::parse(&rest.join(" "))?;
                 let funcs: Vec<Value> = if let Value::Array(a) = f { a } else { vec![f] };
                 for t in &targets {
-                    let Some(mut st) = self.slot_get(t, slot)? else { continue };
-                    for func in &funcs {
-                        st = self.item_function(st, func)?;
-                    }
-                    self.slot_set(t, slot, Some(st))?;
+                    let Some(st) = self.slot_get(t, slot)? else { continue };
+                    let st = self.item_functions(id, st, &funcs)?;
+                    self.slot_set(t, slot, st)?;
                     done += 1;
                 }
             }
@@ -656,26 +655,163 @@ impl Server {
         Ok(format!("{done} emplacement(s) changé(s)"))
     }
 
-    /// Une fonction d'objet (LootItemFunctions) : set_count, set_damage, set_name, enchant / set_enchantments.
-    fn item_function(&mut self, mut st: Stack, f: &Value) -> Result<Stack, String> {
+    /// G28 : un nombre d'une fonction d'objet (NumberProvider) : un nombre, `constant`, `uniform` ou `binomial` ;
+    /// `int` le tire entier, bornes comprises (getInt).
+    fn loot_num(&mut self, v: &Value, int: bool) -> Result<f64, String> {
+        match v {
+            Value::Number(n) => Ok(if int { n.as_f64().unwrap_or(0.0).floor() } else { n.as_f64().unwrap_or(0.0) }),
+            Value::Object(m) => {
+                let field = |k: &str| m.get(k).ok_or_else(|| format!("Nombre sans « {k} »"));
+                let guess = if m.contains_key("n") { "binomial" } else if m.contains_key("value") { "constant" } else { "uniform" };
+                match m.get("type").and_then(|x| x.as_str()).map(shared::selecteur::bare).unwrap_or(guess) {
+                    "constant" => self.loot_num(field("value")?, int),
+                    "uniform" => {
+                        let lo = self.loot_num(field("min")?, int)?;
+                        let hi = self.loot_num(field("max")?, int)?;
+                        Ok(if int {
+                            if hi <= lo { lo } else { self.rng.range(lo as i32, hi as i32 + 1) as f64 }
+                        } else {
+                            lo + self.rng.d() * (hi - lo)
+                        })
+                    }
+                    "binomial" => {
+                        let n = self.loot_num(field("n")?, true)?.max(0.0) as u32;
+                        let p = self.loot_num(field("p")?, false)?;
+                        Ok((0..n).filter(|_| self.rng.chance(p)).count() as f64)
+                    }
+                    other => Err(format!("Genre de nombre inconnu : {other} (constant, uniform, binomial)")),
+                }
+            }
+            _ => Err(format!("Nombre invalide : {v}")),
+        }
+    }
+
+    /// Une suite de fonctions d'objet : l'objet passe de l'une a l'autre ; jete, il s'arrete.
+    fn item_functions(&mut self, who: u32, st: Stack, list: &[Value]) -> Result<Option<Stack>, String> {
+        let mut cur = Some(st);
+        for f in list {
+            cur = match cur {
+                Some(st) => self.item_function(who, st, f)?,
+                None => return Ok(None),
+            };
+        }
+        Ok(cur)
+    }
+
+    /// Le filtre d'objet de `filtered` (ItemPredicate) : `items` (un nom, une liste, ou `#…` pour tous), `count`
+    /// (un nombre ou `{min, max}`).
+    fn item_passes(&self, st: &Stack, filt: &Value) -> Result<bool, String> {
+        let names = |v: &Value| -> Vec<String> {
+            match v {
+                Value::String(s) => vec![s.clone()],
+                Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+                _ => Vec::new(),
+            }
+        };
+        if let Some(v) = filt.get("items") {
+            let list = names(v);
+            if !list.iter().any(|w| w.starts_with('#')) {
+                let mut ok = false;
+                for w in &list {
+                    let id = cmd::item_from(shared::selecteur::bare(w)).ok_or_else(|| format!("Objet inconnu : {w}"))?;
+                    ok |= id == st.id;
+                }
+                if !ok {
+                    return Ok(false);
+                }
+            }
+        }
+        match filt.get("count") {
+            Some(Value::Number(n)) => Ok(n.as_f64() == Some(st.n as f64)),
+            Some(Value::Object(m)) => {
+                let lo = m.get("min").and_then(|x| x.as_f64()).unwrap_or(f64::MIN);
+                let hi = m.get("max").and_then(|x| x.as_f64()).unwrap_or(f64::MAX);
+                Ok((lo..=hi).contains(&(st.n as f64)))
+            }
+            _ => Ok(true),
+        }
+    }
+
+    /// Une fonction d'objet (LootItemFunctions de Minecraft 26.3), sur l'objet d'un emplacement ; `None` : l'objet
+    /// est jete (`discard`, `set_count` a 0). `who` est la source de la commande (`copy_name` « this »).
+    fn item_function(&mut self, who: u32, mut st: Stack, f: &Value) -> Result<Option<Stack>, String> {
+        if let Value::Array(list) = f {
+            return self.item_functions(who, st, list);
+        }
         let name = f.get("function").and_then(|x| x.as_str()).map(shared::selecteur::bare).ok_or("Fonction sans « function »")?;
+        let need = |k: &str| f.get(k).ok_or_else(|| format!("{name} sans « {k} »"));
+        // Un livre qui recoit un enchantement devient un makimono (comme le livre enchante).
+        let bookish = |st: Stack| if st.id == items::BOOK && !st.ench.is_empty() { Stack { id: items::MAKIMONO, ..st } } else { st };
+        let names = |v: Option<&Value>| -> Option<Vec<String>> {
+            match v? {
+                Value::String(s) => Some(vec![s.clone()]),
+                Value::Array(a) => Some(a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
+                _ => None,
+            }
+        };
         match name {
+            "sequence" => {
+                let Some(Value::Array(list)) = f.get("functions") else { return Err("sequence sans « functions »".into()) };
+                return self.item_functions(who, st, list);
+            }
+            "filtered" => {
+                let pass = self.item_passes(&st, need("item_filter")?)?;
+                let branch = if pass { f.get("on_pass").or_else(|| f.get("modifier")) } else { f.get("on_fail") };
+                return match branch {
+                    Some(b) => self.item_function(who, st, b),
+                    None => Ok(Some(st)),
+                };
+            }
+            "discard" => return Ok(None),
             "set_count" => {
-                let n = f.get("count").and_then(|x| x.as_i64()).ok_or("set_count sans « count »")?;
+                let n = self.loot_num(need("count")?, true)?;
                 let add = f.get("add").and_then(|x| x.as_bool()).unwrap_or(false);
-                let n = if add { st.n as i64 + n } else { n };
-                st.n = n.clamp(1, items::max_stack(st.id) as i64) as u8;
+                let n = if add { st.n as f64 + n } else { n };
+                let n = n.clamp(0.0, items::max_stack(st.id) as f64) as u8;
+                if n == 0 {
+                    return Ok(None);
+                }
+                st.n = n;
+            }
+            "limit_count" => {
+                let (lo, hi) = match need("limit")? {
+                    Value::Object(m) => {
+                        let lo = m.get("min").map(|v| self.loot_num(v, true)).transpose()?.unwrap_or(f64::MIN);
+                        let hi = m.get("max").map(|v| self.loot_num(v, true)).transpose()?.unwrap_or(f64::MAX);
+                        (lo, hi)
+                    }
+                    v => {
+                        let n = self.loot_num(v, true)?;
+                        (n, n)
+                    }
+                };
+                let n = (st.n as f64).max(lo).min(hi).clamp(0.0, 255.0) as u8;
+                if n == 0 {
+                    return Ok(None);
+                }
+                st.n = n;
             }
             "set_damage" => {
-                let d = f.get("damage").and_then(|x| x.as_f64()).ok_or("set_damage sans « damage »")?;
+                let d = self.loot_num(need("damage")?, false)?;
                 let max = items::max_dur(st.id) as f64;
-                st.dur = (max * d.clamp(0.0, 1.0)).round() as u16;
+                if max > 0.0 {
+                    let add = f.get("add").and_then(|x| x.as_bool()).unwrap_or(false);
+                    let d = if add { st.dur as f64 / max + d } else { d };
+                    st.dur = (max * d.clamp(0.0, 1.0)).round() as u16;
+                }
             }
-            "set_name" | "set_custom_name" => {
-                let raw = f.get("name").ok_or("set_name sans « name »")?;
-                let text = match raw {
-                    Value::String(s) => s.clone(),
-                    other => self.rich(0, &other.to_string()),
+            "set_name" | "set_custom_name" | "copy_name" => {
+                let text = if name == "copy_name" {
+                    // Le nom de l'entite qui fait la commande (« this ») ; un bloc n'a pas de nom ici.
+                    match self.clients.get(&who) {
+                        Some(c) => c.name.clone(),
+                        None => return Ok(Some(st)),
+                    }
+                } else {
+                    match need("name")? {
+                        Value::String(s) => s.clone(),
+                        other => self.rich(0, &other.to_string()),
+                    }
                 };
                 let text = shared::nafuda::clean(&text);
                 let key = shared::nafuda::key(&text);
@@ -686,14 +822,142 @@ impl Server {
             }
             "set_enchantments" | "enchant" => {
                 let Some(Value::Object(m)) = f.get("enchantments") else { return Err("set_enchantments sans « enchantments »".into()) };
+                let add = f.get("add").and_then(|x| x.as_bool()).unwrap_or(false);
                 for (k, l) in m {
                     let e = cmd::ench_from(shared::selecteur::bare(k)).ok_or_else(|| format!("Enchantement inconnu : {k}"))?;
-                    st.ench = st.ench.with(e, l.as_i64().unwrap_or(1).clamp(1, 255) as u8);
+                    let n = self.loot_num(l, true)?;
+                    let n = if add { st.ench.level(e) as f64 + n } else { n };
+                    st.ench = st.ench.with(e, n.clamp(0.0, 255.0) as u8);
+                }
+                st = bookish(st);
+            }
+            "enchant_randomly" => {
+                let only = f.get("only_compatible").and_then(|x| x.as_bool()).unwrap_or(true);
+                let pool: Vec<u8> = match names(f.get("options")).filter(|l| !l.iter().any(|w| w.starts_with('#'))) {
+                    Some(list) => list.iter().map(|w| cmd::ench_from(shared::selecteur::bare(w)).ok_or_else(|| format!("Enchantement inconnu : {w}"))).collect::<Result<_, _>>()?,
+                    None => (0..shared::ench::COUNT).collect(),
+                };
+                let pool: Vec<u8> = pool.into_iter().filter(|e| !only || st.id == items::BOOK || shared::ench::fits(*e, st.id)).collect();
+                if !pool.is_empty() {
+                    let e = pool[self.rng.range(0, pool.len() as i32) as usize];
+                    let max = shared::ench::DEFS[e as usize].max.max(1) as i32;
+                    st.ench = st.ench.with(e, self.rng.range(1, max + 1) as u8);
+                    st = bookish(st);
                 }
             }
-            other => return Err(format!("Fonction inconnue : {other} (set_count, set_damage, set_name, set_enchantments)")),
+            "enchant_with_levels" => {
+                let levels = self.loot_num(need("levels")?, true)?.max(0.0) as u32;
+                // Sans « options », les enchantements de l'autel ; avec, les tresors aussi.
+                let treasure = f.get("options").is_some();
+                let seed = self.rng.next() as u64 | (self.rng.next() as u64) << 32;
+                let got = shared::ench::with_levels_from(st.id, levels, seed, treasure);
+                let keep = names(f.get("options")).filter(|l| !l.iter().any(|w| w.starts_with('#')));
+                for (e, l) in got.list() {
+                    let wanted = keep.as_ref().map_or(true, |list| list.iter().any(|w| cmd::ench_from(shared::selecteur::bare(w)) == Some(e)));
+                    if wanted {
+                        st.ench = st.ench.with(e, l);
+                    }
+                }
+                st = bookish(st);
+            }
+            "set_item" => {
+                let w = need("item")?.as_str().ok_or("set_item : « item » doit etre un nom")?;
+                st.id = cmd::item_from(shared::selecteur::bare(w)).ok_or_else(|| format!("Objet inconnu : {w}"))?;
+                st.n = st.n.min(items::max_stack(st.id));
+            }
+            "furnace_smelt" => {
+                if let Some(out) = shared::craft::smelt(st.id) {
+                    st = Stack::new(out, st.n.min(items::max_stack(out)));
+                }
+            }
+            "set_potion" | "set_random_potion" => {
+                let pool: Vec<u16> = if name == "set_potion" {
+                    let w = need("id")?.as_str().ok_or("set_potion : « id » doit etre un nom")?;
+                    vec![shared::potion::by_name(w).ok_or_else(|| format!("Remede inconnu : {w}"))?]
+                } else {
+                    match names(f.get("options")).filter(|l| !l.iter().any(|w| w.starts_with('#'))) {
+                        Some(list) => list.iter().map(|w| shared::potion::by_name(w).ok_or_else(|| format!("Remede inconnu : {w}"))).collect::<Result<_, _>>()?,
+                        None => (0..shared::potion::COUNT).collect(),
+                    }
+                };
+                if !pool.is_empty() && matches!(st.id, items::POTION | items::SPLASH_POTION | items::LINGERING_POTION | items::TIPPED_ARROW) {
+                    st.dur = pool[self.rng.range(0, pool.len() as i32) as usize];
+                }
+            }
+            "set_ominous_bottle_amplifier" => {
+                let a = self.loot_num(need("amplifier")?, true)?.clamp(0.0, 4.0) as u64;
+                if st.id == items::OMINOUS_BOTTLE {
+                    st.art = a;
+                }
+            }
+            "set_instrument" => {
+                // Les huit airs du horagai, dans l'ordre des cors de Minecraft ; les quatre premiers « regular », les
+                // quatre derniers « screaming ».
+                const HORNS: [&str; 8] = ["ponder_goat_horn", "sing_goat_horn", "seek_goat_horn", "feel_goat_horn", "admire_goat_horn", "call_goat_horn", "yearn_goat_horn", "dream_goat_horn"];
+                let list = names(f.get("options")).ok_or("set_instrument sans « options »")?;
+                let mut pool = Vec::new();
+                for w in &list {
+                    match shared::selecteur::bare(w.trim_start_matches('#')) {
+                        "regular_goat_horns" => pool.extend(0..4),
+                        "screaming_goat_horns" => pool.extend(4..8),
+                        "goat_horns" => pool.extend(0..8),
+                        other => pool.push(HORNS.iter().position(|h| *h == other).or_else(|| items::HORAGAI_TUNES.iter().position(|t| cmd::plain(t) == other)).ok_or_else(|| format!("Air inconnu : {w}"))? as u64),
+                    }
+                }
+                if !pool.is_empty() && st.id == items::HORAGAI {
+                    st.art = pool[self.rng.range(0, pool.len() as i32) as usize];
+                }
+            }
+            "set_random_dyes" => {
+                let rolls = self.loot_num(need("number_of_dyes")?, true)?;
+                if rolls > 0.0 && shared::somekawa::dyeable(st.id) {
+                    let dyes: Vec<u8> = (0..rolls as u32).map(|_| self.rng.range(0, 16) as u8).collect();
+                    let rgb = shared::somekawa::mix(shared::somekawa::color(&st), &dyes);
+                    st = shared::somekawa::with_color(st, rgb);
+                }
+            }
+            "set_stew_effect" => {
+                let Some(Value::Array(list)) = f.get("effects") else { return Err("set_stew_effect sans « effects »".into()) };
+                if st.id == items::AYASHI_JIRU && !list.is_empty() {
+                    let pick = &list[self.rng.range(0, list.len() as i32) as usize];
+                    let w = pick.get("type").and_then(|x| x.as_str()).ok_or("set_stew_effect : effet sans « type »")?;
+                    let kind = shared::effects::by_key(w).ok_or_else(|| format!("Effet inconnu : {w}"))?;
+                    let secs = pick.get("duration").map(|d| self.loot_num(d, true)).transpose()?.unwrap_or(0.0).max(0.0);
+                    let ticks = if shared::effects::DEFS[kind as usize].instant { secs } else { secs * 20.0 };
+                    st.art = (kind as u64 + 1) | (ticks.min(65535.0) as u64) << 8;
+                }
+            }
+            "set_components" => {
+                let Some(Value::Object(m)) = f.get("components") else { return Err("set_components sans « components »".into()) };
+                for (k, v) in m {
+                    let sub = match shared::selecteur::bare(k.trim_start_matches('!')) {
+                        "damage" => json!({"function": "set_damage", "damage": 1.0 - v.as_f64().unwrap_or(0.0) / (items::max_dur(st.id).max(1) as f64)}),
+                        "enchantments" => json!({"function": "set_enchantments", "enchantments": v.get("levels").unwrap_or(v)}),
+                        "custom_name" | "item_name" => json!({"function": "set_name", "name": v}),
+                        "potion_contents" => json!({"function": "set_potion", "id": v.get("potion").unwrap_or(v)}),
+                        "ominous_bottle_amplifier" => json!({"function": "set_ominous_bottle_amplifier", "amplifier": v}),
+                        "instrument" => json!({"function": "set_instrument", "options": v}),
+                        "dyed_color" => {
+                            let rgb = v.get("rgb").unwrap_or(v).as_i64().ok_or("dyed_color : couleur invalide")?;
+                            if shared::somekawa::dyeable(st.id) {
+                                st = shared::somekawa::with_color(st, rgb as u32 & 0xFF_FFFF);
+                            }
+                            continue;
+                        }
+                        other => return Err(format!("Composant que les objets d'Epicube ne portent pas : {other}")),
+                    };
+                    st = match self.item_function(who, st, &sub)? {
+                        Some(st) => st,
+                        None => return Ok(None),
+                    };
+                }
+            }
+            // Pas d'explosion, d'outil ni de tueur dans le contexte de /objet : sans effet, comme dans Minecraft.
+            "explosion_decay" | "enchanted_count_increase" => {}
+            "apply_bonus" => return Err("apply_bonus demande un outil, que /objet ne fournit pas".into()),
+            other => return Err(format!("Fonction que les objets d'Epicube ne prennent pas : {other} (ils ne portent ni lore, ni donnees libres, ni contenu, ni pages)")),
         }
-        Ok(st)
+        Ok(Some(st))
     }
 
     /// /butin <donner <joueurs> | poser <x y z> | inserer <x y z> | remplacer entite|bloc ... <emplacement>>
@@ -799,5 +1063,81 @@ impl Server {
         }
         self.ordres.value = Some(n as i32);
         Ok(format!("Butin : {}", if loot.is_empty() { "rien".into() } else { loot.iter().map(|s| format!("{} x {}", s.n, items::name(s.id))).collect::<Vec<_>>().join(", ") }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn player(srv: &mut Server, id: u32, name: &str, pos: [f64; 3]) {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = crate::Client::new(tx, pos);
+        c.ready = true;
+        c.name = name.into();
+        srv.clients.insert(id, c);
+    }
+
+    fn held(srv: &Server) -> Option<Stack> {
+        let c = &srv.clients[&1];
+        c.inv[c.sel]
+    }
+
+    fn give(srv: &mut Server, st: Stack) {
+        let c = srv.clients.get_mut(&1).unwrap();
+        let s = c.sel;
+        c.inv[s] = Some(st);
+    }
+
+    fn modify(srv: &mut Server, f: &str) -> Result<String, String> {
+        srv.cmd_item(1, &["modifier", "entite", "@s", "main", f])
+    }
+
+    /// G28 : les fonctions d'objet de Minecraft sur l'objet en main : nombres tires, suites, filtres, livres
+    /// enchantes, remedes, soupes, airs du horagai, teintures, objet jete ; ce que les objets ne portent pas est refuse.
+    #[test]
+    fn item_functions_like_minecraft() {
+        let mut srv = Server::new(61, None);
+        player(&mut srv, 1, "Ren", [0.5, 80.0, 0.5]);
+        give(&mut srv, Stack::new(items::RAW_FISH, 10));
+        modify(&mut srv, r#"{function:"set_count",count:{type:"uniform",min:2,max:4}}"#).unwrap();
+        assert!((2..=4).contains(&held(&srv).unwrap().n));
+        modify(&mut srv, r#"[{function:"limit_count",limit:{max:1}},{function:"furnace_smelt"}]"#).unwrap();
+        assert_eq!(held(&srv).map(|s| (s.id, s.n)), shared::craft::smelt(items::RAW_FISH).map(|o| (o, 1)));
+        let stone = cmd::item_word(shared::blocks::STONE as u16);
+        modify(&mut srv, &format!(r#"{{function:"filtered",item_filter:{{items:"{stone}"}},on_fail:{{function:"set_count",count:5}}}}"#)).unwrap();
+        assert_eq!(held(&srv).unwrap().n, 5);
+        modify(&mut srv, r#"{function:"sequence",functions:[{function:"set_count",count:{type:"binomial",n:3,p:1.0}},{function:"set_count",count:-1,add:true}]}"#).unwrap();
+        assert_eq!(held(&srv).unwrap().n, 2);
+        give(&mut srv, Stack::new(items::BOOK, 1));
+        modify(&mut srv, r#"{function:"enchant_randomly"}"#).unwrap();
+        let b = held(&srv).unwrap();
+        assert!(b.id == items::MAKIMONO && !b.ench.is_empty(), "un livre enchante");
+        let sword = items::TOOL_BASE + 4 * items::SWORD as u16 + 2;
+        give(&mut srv, Stack::new(sword, 1));
+        modify(&mut srv, r#"{function:"enchant_with_levels",levels:30}"#).unwrap();
+        assert!(!held(&srv).unwrap().ench.is_empty());
+        modify(&mut srv, r#"{function:"set_damage",damage:0.5}"#).unwrap();
+        assert_eq!(held(&srv).unwrap().dur, (items::max_dur(sword) as f64 * 0.5).round() as u16);
+        give(&mut srv, Stack::new(items::POTION, 1));
+        modify(&mut srv, r#"{function:"set_potion",id:"minecraft:long_swiftness"}"#).unwrap();
+        assert_eq!(shared::potion::of(&held(&srv).unwrap()).map(|p| shared::potion::DEFS[p as usize].key), Some("rapidite_longue"));
+        give(&mut srv, Stack::new(items::AYASHI_JIRU, 1));
+        modify(&mut srv, r#"{function:"set_stew_effect",effects:[{type:"minecraft:night_vision",duration:7}]}"#).unwrap();
+        let e = shared::ayashi::effect(held(&srv).unwrap().art).unwrap();
+        assert_eq!((e.kind, e.ticks), (shared::effects::NIGHT_VISION, 140));
+        give(&mut srv, Stack::new(items::HORAGAI, 1));
+        modify(&mut srv, r##"{function:"set_instrument",options:"#minecraft:screaming_goat_horns"}"##).unwrap();
+        assert!((4..8).contains(&held(&srv).unwrap().art));
+        give(&mut srv, Stack::new(items::ARMOR_BASE, 1));
+        modify(&mut srv, r#"{function:"set_components",components:{"minecraft:dyed_color":16711680}}"#).unwrap();
+        assert_eq!(shared::somekawa::color(&held(&srv).unwrap()), Some(0xFF0000));
+        modify(&mut srv, r#"{function:"copy_name",source:"this"}"#).unwrap();
+        assert_ne!(held(&srv).unwrap().name, 0);
+        modify(&mut srv, r#"{function:"discard"}"#).unwrap();
+        assert!(held(&srv).is_none());
+        give(&mut srv, Stack::new(items::RAW_FISH, 1));
+        assert!(modify(&mut srv, r#"{function:"set_lore",lore:["a"]}"#).is_err());
+        assert!(modify(&mut srv, r#"{function:"set_count",count:{type:"zigzag"}}"#).is_err());
     }
 }

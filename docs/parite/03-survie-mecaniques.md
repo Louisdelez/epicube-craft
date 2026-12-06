@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **493 identiques (98 %)**, **8 différents (2 %)**,
-**0 absent** (bilan après G26, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **494 identiques (99 %)**, **7 différents (1 %)**,
+**0 absent** (bilan après G27, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -47,10 +47,10 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 6 | 0 | 0 | — (G24) |
 | 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 66 | 7 | 0 | taille du joueur (`/attribut`) ; fonctions d'objet ; `/batir structure` |
+| 20. Commandes (≈ 90, regroupées) | 73 | 67 | 6 | 0 | fonctions d'objet ; `/batir structure` |
 | 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
 | 22. Raids et présages | 9 | 9 | 0 | 0 | — (G9) |
-| **Total** | **501** | **493** | **8** | **0** | |
+| **Total** | **501** | **494** | **7** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -707,9 +707,9 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/gamerule` | règles | `/regle [nom] [valeur]` (`cmd_rule`, `server/src/commandes.rs`) (C11) | `identique` | — |
 | `/advancement` | progrès | `/exploit donner/retirer <cible> tout/<rouleau>/<clé>` (F5b) | `identique` | `from`/`through`/`until` remplacés par le rouleau entier |
 | `/recipe give/take` | recettes | `/recette donner|retirer <cibles> <*|objet>` (G13, `cmd_recipe`) | `identique` | `/recette` |
-| `/attribute` | attributs | `/attribut <cible> <attribut> lire [échelle] | base lire|definir|reinit | modificateur ajouter|retirer|valeur lire` : les 40 attributs de 26.3 (noms de Minecraft ou français), trois opérations, la formule et les bornes de Minecraft ; gardés dans les sauvegardes (joueur mort : les bases seulement) (`shared/src/zokusei.rs`, G20). Prennent effet : vie max, armure, robustesse, dégâts, vitesse, accroupi, saut, pesanteur, marche, portées d'interaction, chute sans mal et multiplicateur, portée de suivi, taille des créatures, portées des points de passage ; et depuis G22 : recul des coups et résistance au recul et au souffle, vitesse d'attaque, balayage, vitesse et efficacité de minage, minage sous l'eau, durée du feu, souffle, chance (pêche), portée d'appât, renforts, vitesse de vol, aisance de marche et dans l'eau, frottement, frein de l'air, rebond, distance de caméra, distances du nom et sous le nom, absorption max. | `différent` | Écart : la taille (`scale`) ne change que les créatures ; le corps, les yeux et la portée du joueur restent à leur taille |
+| `/attribute` | attributs | `/attribut <cible> <attribut> lire [échelle] | base lire|definir|reinit | modificateur ajouter|retirer|valeur lire` : les 40 attributs de 26.3 (noms de Minecraft ou français), trois opérations, la formule et les bornes de Minecraft ; gardés dans les sauvegardes (joueur mort : les bases seulement) (`shared/src/zokusei.rs`, G20). Prennent effet : vie max, armure, robustesse, dégâts, vitesse, accroupi, saut, pesanteur, marche, portées d'interaction, chute sans mal et multiplicateur, portée de suivi, taille des créatures, portées des points de passage ; et depuis G22 : recul des coups et résistance au recul et au souffle, vitesse d'attaque, balayage, vitesse et efficacité de minage, minage sous l'eau, durée du feu, souffle, chance (pêche), portée d'appât, renforts, vitesse de vol, aisance de marche et dans l'eau, frottement, frein de l'air, rebond, distance de caméra, distances du nom et sous le nom, absorption max. ; depuis G27, la taille (`scale`, de 1/16 à 16) grandit aussi le joueur : son corps et sa boîte (chocs, poudreuse, cactus, plaques, flèches, explosions), ses yeux (regard, portée, tête dans un mur, sous l'eau), son ombre et la caméra à la troisième personne. | `identique` | `/attribut` |
 | `/damage` | blesser | `/blesser <cible> <dégâts> [genre] [by <entité>]` (`outils.rs`) (G12) | `identique` | — |
-| `/item` (modifier un emplacement) | objets | `/objet remplacer … avec|depuis`, `/objet modifier` avec `set_count`, `set_damage`, `set_name`, `set_enchantments` (`donnees.rs`) (G12) ; les autres fonctions d'objet manquent | `différent` | fonctions d'objet restantes avec les tables (G15) |
+| `/item` (modifier un emplacement) | objets | `/objet remplacer … avec|depuis`, `/objet modifier` avec `set_count`, `set_damage`, `set_name`, `set_enchantments` (`donnees.rs`) (G12) ; G28 : les nombres tirés de Minecraft (`constant`, `uniform`, `binomial`), une liste ou `sequence`, `filtered` (objets et nombre, `on_pass`/`on_fail`), `discard`, `limit_count`, `set_count`/`set_damage`/`set_enchantments` avec `add`, `enchant_randomly` et `enchant_with_levels` (un livre devient makimono), `set_item`, `furnace_smelt`, `copy_name`, `set_potion`/`set_random_potion` (noms de Minecraft), `set_ominous_bottle_amplifier`, `set_instrument` (airs du horagai, étiquettes des cors), `set_random_dyes`, `set_stew_effect`, `set_components` (usure, enchantements, nom, remède, teinte, air), `explosion_decay` et `enchanted_count_increase` sans effet comme dans Minecraft | `différent` | les objets ne portent ni lore, ni données libres, ni contenu, ni pages, ni attributs propres : `set_lore`, `set_custom_data`, `set_contents`, `set_*_pages`, `set_attributes`, `set_banner_pattern`, `set_fireworks`, `exploration_map`, `fill_player_head` et les copies de données sont refusés |
 | `/loot` | butin d'une table | `/butin donner|poser|inserer|remplacer … tuer|miner|peche|table` (`donnees.rs`) (G12) | `identique` | — |
 | `/data` | lire/écrire les données | `/donnees lire|fusionner|modifier|retirer` sur une entité, un bloc à contenu ou un stockage, chemins et SNBT (`snbt.rs`, `donnees.rs`) (G12) ; une créature n'expose que ses clés utiles | `identique` | — |
 | `/execute` | composer des commandes | `/executer` : as, at, positioned, rotated, facing, align, anchored, in, summon, on, if/unless (block, blocks, entity, score, dimension, loaded, biome, data, items), store (score, bossbar, storage, entity, block), run (`executer.rs`) (G12) | `identique` | — |

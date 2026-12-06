@@ -440,8 +440,13 @@ pub fn random_any(seed: u64) -> Ench {
 /// Enchante `id` comme la fonction de butin « enchant_with_levels » (tresors compris) : la peche, au
 /// niveau 30.
 pub fn with_levels(id: Id, levels: u32, seed: u64) -> Ench {
+    with_levels_from(id, levels, seed, true)
+}
+
+/// G28 : la meme chose, tresors compris ou non (la fonction d'objet « enchant_with_levels »).
+pub fn with_levels_from(id: Id, levels: u32, seed: u64, treasure: bool) -> Ench {
     let mut rng = Rng(seed ^ 0xE703_7ED1_A0B4_28DB);
-    select(&mut rng, id, levels, true).into_iter().fold(Ench::NONE, |acc, (e, l)| acc.with(e, l))
+    select(&mut rng, id, levels, treasure).into_iter().fold(Ench::NONE, |acc, (e, l)| acc.with(e, l))
 }
 
 /// Un tresor (qui ne sort jamais de l'autel) : le Raccommodage, la Semelle de givre, les maledictions...

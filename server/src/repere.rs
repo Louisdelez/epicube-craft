@@ -379,5 +379,12 @@ mod tests {
         assert_eq!(srv.clients[&1].hp, 8.0, "la vie suit son maximum");
         assert!(srv.cmd_attribute(1, &["@s", "follow_range", "get"]).is_err(), "un joueur n'a pas de portee de suivi");
         assert!(srv.cmd_attribute(1, &["@s", "rien", "get"]).is_err());
+        // G27 : la taille grandit les yeux et le corps du joueur.
+        srv.cmd_attribute(1, &["@s", "scale", "base", "set", "2"]).unwrap();
+        let c = &srv.clients[&1];
+        assert!((c.eye().y - (80.0 + 3.24)).abs() < 1e-9 && (c.h() - 3.6).abs() < 1e-9 && (c.hw() - 0.6).abs() < 1e-9);
+        assert_eq!(srv.ent_eye(crate::ordres::Ent::Player(1)), 3.24);
+        srv.cmd_attribute(1, &["@s", "scale", "base", "set", "100"]).unwrap();
+        assert_eq!(srv.clients[&1].scale(), 16.0, "16 fois au plus, comme Minecraft");
     }
 }

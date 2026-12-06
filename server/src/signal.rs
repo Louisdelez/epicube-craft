@@ -1241,7 +1241,7 @@ impl Server {
             })
         };
         let dim = self.dim;
-        let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && inside(Vec3::from(c.pos), 0.3, 1.8)).map(|(id, _)| *id).collect();
+        let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && inside(Vec3::from(c.pos), c.hw(), c.h())).map(|(id, _)| *id).collect();
         let mobs: Vec<u32> = self.mobs.iter().filter(|m| inside(m.pos, 0.3, 0.9)).map(|m| m.id).collect();
         if players.is_empty() && mobs.is_empty() {
             return;

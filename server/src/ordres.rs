@@ -229,7 +229,7 @@ impl Server {
 
     pub(crate) fn ent_eye(&self, e: Ent) -> f64 {
         match e {
-            Ent::Player(id) => self.clients.get(&id).map_or(1.62, |c| if c.sneaking { 1.27 } else { 1.62 }),
+            Ent::Player(id) => self.clients.get(&id).map_or(1.62, |c| (if c.sneaking { 1.27 } else { 1.62 }) * c.scale()),
             Ent::Mob(id) => self.mobs.iter().find(|m| m.id == id).map_or(0.0, |m| m.dims().1 * 0.85),
             Ent::Drop(_) => 0.2125,
         }
@@ -238,7 +238,7 @@ impl Server {
     /// Largeur et hauteur.
     fn ent_size(&self, e: Ent) -> (f64, f64) {
         match e {
-            Ent::Player(_) => (0.6, 1.8),
+            Ent::Player(id) => self.clients.get(&id).map_or((0.6, 1.8), |c| (2.0 * c.hw(), c.h())),
             Ent::Mob(id) => self.mobs.iter().find(|m| m.id == id).map_or((0.0, 0.0), |m| m.dims()),
             Ent::Drop(_) => (0.25, 0.25),
         }
