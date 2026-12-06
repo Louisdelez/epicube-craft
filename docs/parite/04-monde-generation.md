@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **199 identiques** (86 %), **33 différents** (14 %), **0 absent** (après G66).
+**232 éléments Minecraft** comparés : **200 identiques** (86 %), **32 différents** (14 %), **0 absent** (après G68).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -37,7 +37,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 1. Hauteur, graine, types de monde, bordure | 20 | 19 | 1 | 0 |
 | 2. Générateur de terrain | 21 | 18 | 3 | 0 |
 | 3. Mécanique des biomes | 7 | 5 | 2 | 0 |
-| 4. Biomes de la surface | 52 | 49 | 3 | 0 |
+| 4. Biomes de la surface | 52 | 50 | 2 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 10 | 3 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **199** | **33** | **0** |
+| **Total** | **232** | **200** | **32** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -182,7 +182,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `windswept_forest` | collines boisées | pays « Crêtes de pins tordus » (E2a) : herbe et bancs de pierre, kamoshika par 4 à 6 | `identique` (génération 3, G14) : 3,1 essais de sugi et de hinoki par chunk (`WINDSWEPT_FOREST`) | « Crêtes de pins tordus » (matsu battus par le vent) |
 | `jungle` | jungle dense (50 arbres/chunk), ocelots, perroquets, temples | pays « Forêt de Yanbaru », bois `KUSU_JUNGLE` : 50,1 essais par chunk, kusu 30 %, buisson de kusu 45 %, kusu géant 15 %, grand hinoki 10 % ; lianes et cabosses de kakao ; temple moussu ; mejiro, panda, yamaneko (E2f) | `identique` (génération 3, G14) : une touffe de bambou un chunk sur quatre ; la génération 2 garde une colonne sur 40 | « Forêt de Yanbaru » : banians gajumaru, chat d'Iriomote, perroquets → ibis |
 | `sparse_jungle` | lisière de jungle | pays « Lisière de Yanbaru » (E2a) : bois `BAMBOO_GROVE` (2,1 essais : kusu, buisson de kusu, grand hinoki), okami par 2 à 4 | `identique` (génération 3, G14) : suika un chunk sur 64 à la lisière | « Lisière de Yanbaru » |
-| `bamboo_jungle` | bambous, pandas, temples de jungle | pays « Bambouseraie » : bambou d'une colonne sur 5 (≈ 51 touffes/chunk), arbres de la lisière (2,1 essais) ; panda (80), mejiro, yamaneko | `différent` : Minecraft y serre 30 essais d'arbres par chunk dont 70 % de géants ; la bambouseraie reste claire, pour le thème | — |
+| `bamboo_jungle` | bambous, pandas, temples de jungle | pays « Bambouseraie » : bambou d'une colonne sur 5 (≈ 51 touffes/chunk), arbres de la lisière (2,1 essais) ; panda (80), mejiro, yamaneko | `identique` (G67) : en génération 4, la bambouseraie de Minecraft : 30 essais d'arbres par chunk (grand hinoki 5 %, buisson de kusu 15 %, kusu géant 70 % du reste, kusu), bambou par taches (ceil((bruit + 0,3) × 160) essais par chunk, tiges de 5 à 16 cases coiffées de leurs feuilles, un disque de fuyodo une fois sur cinq) ; panda (80), mejiro, yamaneko | — |
 | `badlands` | terre cuite en strates, or abondant, mines en surface | pays « Canyon de Shigaraki » (E2a) : sable rouge au bas, strates de terre cuite jusqu'un peu sous la mer (`gen::band`) ; or des canyons (50 amas, E4) ; galeries de Shigaraki qui affleurent (E7h) ; senzankō | `identique` (génération 4, G58) : les 192 strates de Minecraft (`bruit::clay_bands` : orange tous les un à cinq blocs, six à quinze bandes jaunes, brunes et rouges, neuf à quinze couches blanches bordées de gris clair), décalées par `clay_bands_offset` ; terre cuite au-dessus de la cote 138 (MC 74) plus l'épaisseur du sol, nue dans les trois bandes du bruit de surface, sable rouge dessous ; strates jusqu'à huit blocs sous la surface préliminaire ; les générations 2 et 3 gardent nos paquets de trois couches | « Canyon de Shigaraki » : strates de terre cuite colorée, or affleurant |
 | `eroded_badlands` | cheminées de fée | pays « Canyon de Shigaraki érodé » : cheminées de fée en strates jusqu'à 34 blocs — `gen::hoodoo` (E2c) | `identique` (génération 4, G58) : cheminées de Minecraft : le plus petit de `badlands_surface` × 8,25 (en valeur absolue) et de `badlands_pillar` × 15, au carré × 2,5, plafonné par le toit (`badlands_pillar_roof`), au-dessus de la cote 128 (MC 64), jamais sous l'eau — `gen::hoodoo` | « Canyon de Shigaraki érodé » |
 | `wooded_badlands` | plateau boisé de badlands | pays « Plateau de Shigaraki boisé » : herbe et terre aretsuchi sur le plateau, hinoki (5 essais par chunk, `SHIGARAKI_WOOD`) (E2c) | `identique` (génération 4, G58) : plateau boisé au-dessus de la cote 161 (MC 97) plus deux fois l'épaisseur du sol, terre aretsuchi dans les bandes du bruit de surface, herbe ailleurs | « Plateau de Shigaraki boisé » |
@@ -191,7 +191,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `snowy_slopes` | pentes enneigées, chèvres, neige poudreuse | pays « Pentes de Hakuba » (E2a) : neige sur pierre, traînées de neige poudreuse (bande 0,35 à 0,6, deux blocs au plus) — `gen::powder_band` (E2e) ; usagi, yagi | `identique` (génération 3, G14) : les pentes raides passent à la pierre nue | « Pentes de Hakuba » : neige poudreuse, kamoshika (au lieu des chèvres) |
 | `frozen_peaks` | sommets gelés, glace tassée | pays « Sommets gelés » (E2a) : neige et plaques de glace tassée (E2d) ; yagi | `identique` (génération 3, G14) : les pentes raides passent à la glace tassée | — |
 | `jagged_peaks` | pics acérés enneigés | pays « Pics dentelés » : sommets aiguisés par le dentelé (`chikei::density`), neige sur pierre ; yagi | `identique` (génération 3, G14) : les pentes raides passent à la pierre nue | « Crêtes de Yari » |
-| `stony_peaks` | sommets de roche, calcite | pays « Pics de pierre » (E2a) : pierre nue veinée de calcite hokai-seki (E2d) | `différent` : nos veines sont des bandes inclinées refaites à la main ; la moitié des pics sont nos terres volcaniques | — |
+| `stony_peaks` | sommets de roche, calcite | pays « Pics de pierre » (E2a) : pierre nue veinée de calcite hokai-seki (E2d) | `différent` : en génération 4, la calcite de Minecraft dans les couches du dessus, là où le bruit `calcite` est à 0,0125 de zéro (G68) ; la moitié des pics restent nos terres volcaniques, pour le thème | — |
 | `river` | eau douce, saumons, argile, canne à sucre | pays « Rivière » : amamo (`gen::sea_plants`), sake (5, par 1 à 5), satokibi au bord, disques d'argile | `identique` (génération 3, G14) : 0,1 essai de hinoki par chunk sur les berges (`RIVER_BANK`) | — |
 | `frozen_river` | rivière gelée | pays « Rivière gelée » : glace au niveau de la mer à la génération, puis gel par les bords (C5) ; sake | `identique` (génération 3, G14) : les mêmes arbres des berges | — |
 | `beach` | sable, tortues | pays « Plage » : sable sur sagan, umigame (E2f) | `identique` | — |

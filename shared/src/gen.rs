@@ -459,6 +459,10 @@ pub static HIRUGI_MANGROVE: Wood = Wood { name: "Mangrove de hirugi", tries: 977
 /// par chunk, 3 une fois sur dix) plutot que les geants serres de bamboo_jungle ; et, par endroits, la jungle de
 /// kusu (jungle) et ses geants.
 pub static BAMBOO_GROVE: Wood = Wood { name: "Bambouseraie", tries: 82, bees: 0, mix: &[(tr::GREAT_HINOKI, 100), (tr::KUSU_BUSH, 450), (tr::KUSU, 450)] };
+/// G67 : la bambouseraie de Minecraft en generation 4 (trees_bamboo_jungle) : 30 essais par chunk (31 une fois sur dix),
+/// un grand hinoki 5 fois sur 100, sinon un buisson de kusu 15 fois sur 100, sinon un kusu geant 70 fois sur 100,
+/// sinon un kusu.
+pub static BAMBOO_JUNGLE: Wood = Wood { name: "Bambouseraie", tries: 1176, bees: 0, mix: &[(tr::GREAT_HINOKI, 50), (tr::KUSU_BUSH, 143), (tr::GIANT_KUSU, 565), (tr::KUSU, 242)] };
 pub static KUSU_JUNGLE: Wood = Wood { name: "Jungle de kusu", tries: DENSEST, bees: 0, mix: &[(tr::GREAT_HINOKI, 100), (tr::KUSU_BUSH, 450), (tr::GIANT_KUSU, 150), (tr::KUSU, 300)] };
 
 /// Le plateau boise de Shigaraki (wooded_badlands) : des hinoki, 5 essais par chunk (6 une fois sur dix).
@@ -511,6 +515,9 @@ impl Wood {
 pub fn wood(seed: Seed, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
     if seed.deep() {
         let p = natural_pays(seed, x, z);
+        if seed.gen() >= 4 && p == Pays::BambooJungle {
+            return Some(&BAMBOO_JUNGLE);
+        }
         return if seed.mc() { wood_mc(p).or_else(|| wood_of(p)) } else { wood_of(p) };
     }
     let (fx, fz) = (x as f64, z as f64);
@@ -2791,6 +2798,71 @@ fn dungeons(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
 /// colonne de 1 a 3 (plus souvent basse) sur le sable, la ou rien ne la touche, une fois sur quatre fleurie ; dans un
 /// chunk de marais, quatre touffes de dix essais de lotus sur l'eau. Chaque chunk refait les touffes des voisins qui
 /// le touchent et ne pose que ses blocs.
+/// G67 : le bambou de la bambouseraie de Minecraft en generation 4 (bamboo, BambooFeature avec un peu de podzol) :
+/// par chunk, ceil((bruit + 0,3) × 160) essais, le bruit lent des biomes lu au coin du chunk tous les 80 blocs ; un
+/// essai sur le sol herbeux de la bambouseraie dresse une tige de 5 a 16 cases, coiffee de deux grandes feuilles et
+/// d'une petite ; une fois sur cinq, un disque de fuyodo de rayon 1 a 4 sous elle, qui deborde sur les voisins.
+fn bamboo_jungle(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let n = noise2((ncx * 16) as f64 / 80.0, (ncz * 16) as f64 / 80.0, 2345);
+            let count = ((n + 0.3) * 160.0).ceil().max(0.0) as i32;
+            let mut rng = Rng::new(hash(ncx, 0xba3b, ncz, seed.n.wrapping_add(0xba3b)) as u64 | 1);
+            for _ in 0..count {
+                let (x, z) = (ncx * 16 + rng.range(0, 16), ncz * 16 + rng.range(0, 16));
+                let mut one = Rng::new(rng.next() as u64 | 1);
+                // Le podzol touche ce chunk a quatre cases au plus.
+                if x < x0 - 4 || x > x0 + 19 || z < z0 - 4 || z > z0 + 19 {
+                    continue;
+                }
+                let (h, p) = column_pays(seed, x, z);
+                if p != Pays::BambooJungle || h <= seed.sea() || h as usize + 20 >= H {
+                    continue;
+                }
+                let height = one.range(0, 12) + 5;
+                if one.f() < 0.2 {
+                    let r = one.range(0, 4) + 1;
+                    for zz in z - r..=z + r {
+                        for xx in x - r..=x + r {
+                            let (lx, lz) = (xx - x0, zz - z0);
+                            if (xx - x).pow(2) + (zz - z).pow(2) > r * r || !(0..16).contains(&lx) || !(0..16).contains(&lz) {
+                                continue;
+                            }
+                            let g = hs[lz as usize][lx as usize] as usize;
+                            if matches!(c.get(lx as usize, g, lz as usize), DIRT | GRASS | ARETSUCHI | KINSHI | MOSS | DORO) {
+                                c.set(lx as usize, g, lz as usize, FUYODO);
+                            }
+                        }
+                    }
+                }
+                let (lx, lz) = (x - x0, z - z0);
+                if !(0..16).contains(&lx) || !(0..16).contains(&lz) {
+                    continue;
+                }
+                let (lx, lz) = (lx as usize, lz as usize);
+                let g = hs[lz][lx] as usize;
+                if !matches!(c.get(lx, g, lz), GRASS | DIRT | FUYODO | ARETSUCHI | SAND | GRAVEL | MOSS | DORO) || c.get(lx, g + 1, lz) != AIR {
+                    continue;
+                }
+                let mut y = g + 1;
+                for _ in 0..height {
+                    if c.get(lx, y, lz) != AIR {
+                        break;
+                    }
+                    set_m(c, lx, y, lz, BAMBOO, crate::blocks::BAMBOO_THICK);
+                    y += 1;
+                }
+                if y - (g + 1) >= 3 && c.get(lx, y, lz) == AIR {
+                    set_m(c, lx, y, lz, BAMBOO, crate::blocks::bamboo_meta(true, crate::blocks::BAMBOO_LARGE, true));
+                    set_m(c, lx, y - 1, lz, BAMBOO, crate::blocks::bamboo_meta(true, crate::blocks::BAMBOO_LARGE, false));
+                    set_m(c, lx, y - 2, lz, BAMBOO, crate::blocks::bamboo_meta(true, crate::blocks::BAMBOO_SMALL, false));
+                }
+            }
+        }
+    }
+}
+
 fn patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
     let (x0, z0) = (cx * 16, cz * 16);
     let inside = |p: [i32; 3]| (0..16).contains(&(p[0] - x0)) && (0..16).contains(&(p[2] - z0)) && (1..H as i32 - 1).contains(&p[1]);
@@ -4174,8 +4246,13 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 if b == crate::kori::KONAYUKI && depth > 1 {
                     b = if pays == Pays::Grove { DIRT } else { STONE };
                 }
-                // Les pics de pierre : des veines de calcite dans la roche du dessus.
-                if seed.deep() && pays == Pays::StonyPeaks && b == STONE && y > h - 10 && calcite_vein(seed, x, y, z) {
+                // Les pics de pierre : des veines de calcite dans la roche du dessus ; G68 : en generation 4, celles de
+                // Minecraft, dans les couches du dessus, la ou le bruit `calcite` est a 0,0125 de zero.
+                if seed.gen() >= 4 {
+                    if pays == Pays::StonyPeaks && b == STONE && surfaced && depth < fill && seed.noises().calcite.value(x as f64, 0.0, z as f64).abs() <= 0.0125 {
+                        b = crate::ishi::block(crate::ishi::HOKAI);
+                    }
+                } else if seed.deep() && pays == Pays::StonyPeaks && b == STONE && y > h - 10 && calcite_vein(seed, x, y, z) {
                     b = crate::ishi::block(crate::ishi::HOKAI);
                 }
                 // Les veines geantes (E4) : d'akagane dans le mikage-ishi, de fer dans l'oya-ishi.
@@ -4836,6 +4913,8 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                             5
                         } else {
                             match natural_pays(seed, x, z) {
+                                // G67 : en generation 4, le bambou de Minecraft (`bamboo_jungle`).
+                                Pays::BambooJungle if seed.gen() >= 4 => 0,
                                 Pays::BambooJungle => 5,
                                 // G14 : une touffe un chunk sur quatre dans la jungle (bamboo_light).
                                 Pays::Jungle if seed.mc() => 1024,
@@ -4875,6 +4954,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     // G51 : les touffes de saboten et de lotus de la generation 4.
     if seed.gen() >= 4 {
         patches(&mut c, seed, cx, cz);
+        bamboo_jungle(&mut c, seed, cx, cz, &hs);
         // G53 : les recifs, les herbiers puis les umi-hotaru, dans l'ordre de Minecraft.
         crate::sangosho::paint(&mut c, seed, cx, cz);
         sea_patches(&mut c, seed, cx, cz, &hs, &lands);
@@ -5350,7 +5430,10 @@ mod tests {
         };
         assert!(around(Pays::IceSpikes, 2, &|b| b == ASSHUKU) > 30);
         assert!(around(Pays::FrozenPeaks, 1, &|b| b == ASSHUKU) > 10);
-        assert!(around(Pays::StonyPeaks, 1, &|b| b == hokai) > 0);
+        // G68 : la calcite de la generation 4 suit le bruit lent `calcite` : un chunk de pics pierreux que sa bande
+        // traverse.
+        let band = (0..2000).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 8, -r * 8), (a * 8, r * 8), (-r * 8, a * 8), (r * 8, a * 8)])).find(|&(x, z)| seed.noises().calcite.value(x as f64, 0.0, z as f64).abs() <= 0.004 && pays_at(seed, x, z) == Pays::StonyPeaks && column_pays(seed, x, z).0 > seed.sea() + 20).expect("une bande de calcite");
+        assert!(generate(SURFACE, seed, band.0 >> 4, band.1 >> 4).b.iter().filter(|b| **b == hokai).count() > 0);
         // Les icebergs : un troncon sur seize des mers gelees, au-dessus de l'eau.
         let mut bergs = 0;
         'scan: for i in -60..60 {
@@ -5860,6 +5943,34 @@ mod tests {
             }
         }
         assert!(found > 200, "{found}");
+    }
+
+    /// G67 : la bambouseraie de Minecraft : serree d'arbres (des kusu geants surtout) et de bambou par taches, avec
+    /// son podzol.
+    #[test]
+    fn bamboo_jungle_follows_minecraft() {
+        let seed = Seed::new(20251, 4);
+        // Le bruit lent fait des taches sans bambou (sous -0,3) : une bambouseraie la ou il est haut.
+        let found = (0..300).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 4, -r * 4), (a * 4, r * 4), (-r * 4, a * 4), (r * 4, a * 4)])).find(|&(cx, cz)| natural_pays(seed, cx * 16 + 8, cz * 16 + 8) == Pays::BambooJungle && noise2((cx * 16) as f64 / 80.0, (cz * 16) as f64 / 80.0, 2345) > 0.2);
+        let (cx, cz) = found.expect("une bambouseraie");
+        let (mut bamboo, mut tops, mut podzol, mut logs) = (0, 0, 0, 0);
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                let c = generate(SURFACE, seed, cx + dx, cz + dz);
+                for (i, b) in c.b.iter().enumerate() {
+                    match *b {
+                        BAMBOO => {
+                            bamboo += 1;
+                            tops += (c.m[i] == crate::blocks::bamboo_meta(true, crate::blocks::BAMBOO_LARGE, true)) as usize;
+                        }
+                        FUYODO => podzol += 1,
+                        b if crate::woods::is_log(b) => logs += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert!(bamboo > 200 && tops > 10 && podzol > 5 && logs > 200, "bambou {bamboo}, sommets {tops}, podzol {podzol}, bois {logs}");
     }
 
     /// G59 : en generation 4, les terres battues des vents suivent les seuils de Minecraft sur le bruit de surface.

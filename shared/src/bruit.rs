@@ -395,6 +395,8 @@ pub struct Overworld {
     pub pillar: Normal,
     pub pillar_roof: Normal,
     pub badlands_surface: Normal,
+    /// G68 : les veines de calcite des pics de pierre (le bruit `calcite`).
+    pub calcite: Normal,
     /// La limite de la neige en altitude (le bruit de temperature des biomes).
     pub frost: Improved,
     /// G15 : les bruits des grottes.
@@ -603,6 +605,7 @@ impl Overworld {
             pillar: Normal::new(&rng, "badlands_pillar", -2, &[1.0, 1.0, 1.0, 1.0]),
             pillar_roof: Normal::new(&rng, "badlands_pillar_roof", -8, &[1.0]),
             badlands_surface: Normal::new(&rng, "badlands_surface", -6, &[1.0, 1.0, 1.0]),
+            calcite: Normal::new(&rng, "calcite", -9, &[1.0, 1.0, 1.0, 1.0]),
             frost: Improved::new(&mut rng.named("frost")),
             caves: Caves::new(&rng),
             hollow: Blended::new(&rng, "terrain_caves", 0.25, 0.375, 80.0, 60.0, 8.0),
