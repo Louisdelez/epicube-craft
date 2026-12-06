@@ -64,7 +64,7 @@ pub(crate) struct Nobushi {
     pub(crate) goal: Option<Vec3>,
     /// Le pas en cours (10 blocs).
     step: Option<Vec3>,
-    shown: i16,
+    pub(crate) shown: i16,
 }
 
 pub(crate) fn shown_state(m: &Mob) -> Option<i16> {

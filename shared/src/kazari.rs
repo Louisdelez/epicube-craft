@@ -27,6 +27,11 @@ pub const CENTER: u8 = 3;
 pub const BILLBOARDS: [&str; 4] = ["fixed", "vertical", "horizontal", "center"];
 pub const ALIGNS: [&str; 3] = ["center", "left", "right"];
 
+/// Ce qui porte des `Data` : les entités techniques et le wara-ningyō (G19).
+pub fn carries(kind: u8) -> bool {
+    is(kind) || kind == crate::kyojin::WARA_NINGYO
+}
+
 pub fn is(kind: u8) -> bool {
     (SHIRUSHI..=KAZARI_MOJI).contains(&kind)
 }
@@ -66,6 +71,13 @@ pub struct Data {
     pub interaction: Option<(String, u64)>,
     /// Les données libres (celles du shirushi surtout).
     pub data: Value,
+    /// G19 : le wara-ningyō : le joueur dont il a l'aspect, sa pose, s'il est immobile, sa description (sinon
+    /// « Wara-ningyō ») et si on la cache.
+    pub profile: String,
+    pub pose: u8,
+    pub immovable: bool,
+    pub description: Option<String>,
+    pub hide_description: bool,
 }
 
 impl Default for Data {
@@ -91,6 +103,11 @@ impl Default for Data {
             attack: None,
             interaction: None,
             data: Value::Object(Default::default()),
+            profile: String::new(),
+            pose: 0,
+            immovable: false,
+            description: None,
+            hide_description: false,
         }
     }
 }
@@ -226,6 +243,21 @@ impl Data {
         if let Some(h) = v.get("height").and_then(|x| x.as_f64()) {
             self.height = h.max(0.0) as f32;
         }
+        if let Some(p) = v.get("profile") {
+            self.profile = p.as_str().map(str::to_string).or_else(|| p.get("name").and_then(|n| n.as_str()).map(str::to_string)).unwrap_or_default();
+        }
+        if let Some(p) = v.get("pose").and_then(word) {
+            self.pose = crate::kyojin::pose_of(&p).ok_or_else(|| format!("Pose inconnue : {p}"))?;
+        }
+        if let Some(b) = flag("immovable") {
+            self.immovable = b;
+        }
+        if let Some(b) = flag("hide_description") {
+            self.hide_description = b;
+        }
+        if let Some(t) = v.get("description") {
+            self.description = Some(plain_text(t));
+        }
         if let Some(d) = v.get("data") {
             if let (Value::Object(old), Value::Object(new)) = (&mut self.data, d) {
                 for (k, x) in new {
@@ -243,6 +275,19 @@ impl Data {
         let at = |who: &Option<(String, u64)>| who.as_ref().map(|(p, t)| json!({"player": p, "timestamp": t}));
         match kind {
             SHIRUSHI => {}
+            crate::kyojin::WARA_NINGYO => {
+                if !self.profile.is_empty() {
+                    v["profile"] = json!(self.profile);
+                }
+                v["pose"] = json!(crate::kyojin::POSES[self.pose.min(4) as usize]);
+                v["immovable"] = json!(self.immovable);
+                if let Some(d) = &self.description {
+                    v["description"] = json!(d);
+                }
+                if self.hide_description {
+                    v["hide_description"] = json!(true);
+                }
+            }
             SAWARI => {
                 v["width"] = json!(self.width);
                 v["height"] = json!(self.height);

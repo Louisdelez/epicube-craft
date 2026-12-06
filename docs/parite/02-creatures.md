@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 131 (82 %).** **Différents : 25 (16 %).** **Absents : 4 (2 %).** (Après G17, le 6 décembre.)
+- **Identiques : 135 (84 %).** **Différents : 25 (16 %).** **Absents : 0.** (Après G19, le 6 décembre.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 116 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -37,17 +37,17 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 3. Montures | 11 | 10 | 1 | 0 |
 | 4. Faune sauvage et d'ambiance | 5 | 5 | 0 | 0 |
 | 5. Créatures aquatiques | 13 | 9 | 4 | 0 |
-| 6. Monstres de la Surface et des grottes | 19 | 15 | 3 | 1 |
-| 7. Illageois et raids | 6 | 4 | 1 | 1 |
+| 6. Monstres de la Surface et des grottes | 19 | 16 | 3 | 0 |
+| 7. Illageois et raids | 6 | 5 | 1 | 0 |
 | 8. Yomi (le Nether) | 9 | 7 | 2 | 0 |
 | 9. Takamagahara (l'End) | 2 | 2 | 0 | 0 |
 | 10. Boss | 3 | 0 | 3 | 0 |
 | 11. PNJ et golems | 5 | 3 | 2 | 0 |
 | 12. Projectiles | 21 | 21 | 0 | 0 |
-| 13. Véhicules | 29 | 27 | 1 | 1 |
-| 14. Décorations-entités | 7 | 5 | 1 | 1 |
+| 13. Véhicules | 29 | 28 | 1 | 0 |
+| 14. Décorations-entités | 7 | 6 | 1 | 0 |
 | 15. Objets-entités et entités techniques | 13 | 11 | 2 | 0 |
-| **Total** | **160** | **131** | **25** | **4** |
+| **Total** | **160** | **135** | **25** | **0** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -168,7 +168,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:creaking` | invulnérable lié à son cœur, figé sous le regard | Kodama `mk::KODAMA_MOB` (`server/src/mobs/kodama.rs`, D10o) | `identique` | — |
 | `minecraft:breeze` | 30 PV, sauts, charges de vent ; chambres d'épreuve | Kamaitachi `mk::KAMAITACHI` (`server/src/mobs/kamaitachi.rs`, D10p, E7d) | `identique` | — |
 | `minecraft:sulfur_cube` | avale un bloc et en prend la physique (12 archétypes) | Iō-mochi `mk::IO_MOCHI` (`server/src/mobs/iomochi.rs`, `shared/src/iomochi.rs`, D10t, E3) | `différent` | pas de famille chaude : la roche ardente (le bloc de magma, D15e) ne s'avale pas |
-| `minecraft:giant` | 100 PV, 50, sans IA, commandes seulement | — | `absent` | **Daidarabotchi**, géant de commande |
+| `minecraft:giant` | 100 PV, 50, sans IA, commandes seulement | Daidarabotchi `mk::DAIDARABOTCHI` (`shared/src/kyojin.rs`, G19) : 100 PV, 50 de coup, 3,6 × 12, aucune IA (il tombe, se pousse, brûle), monstre chassé en paisible, l'oni ×6 | `identique` | — |
 
 ## 7. Illageois et raids
 
@@ -177,7 +177,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:pillager` | 24 PV, arbalète, avant-postes, patrouilles, présage | Nobushi `mk::NOBUSHI` (`server/src/mobs/nobushi.rs`, D11h, E6d) | `identique` | yagura des rōnin (E6d) |
 | `minecraft:vindicator` | 24 PV, hache, manoirs, raids ; « Johnny » | Sanzoku `mk::SANZOKU` (`server/src/mobs/sanzoku.rs`, D11i, E6f) | `différent` | pas de sanzoku « Johnny » (nommé, il frappe toute créature). Yashiki fait (E6f) |
 | `minecraft:evoker` | 24 PV, mâchoires, vex, totem | Onmyōji `mk::ONMYOJI` (`server/src/mobs/onmyoji.rs`, D11i, E6f) | `identique` | pas de geste de sort (dessin) |
-| `minecraft:illusioner` | 32 PV, cécité et doubles ; commandes seulement | — | `absent` | **Kitsune-tsuki**, illusionniste de commande |
+| `minecraft:illusioner` | 32 PV, cécité et doubles ; commandes seulement | Kitsune-tsuki `mk::KITSUNE_TSUKI` (`server/src/mobs/kitsunetsuki.rs`, G19) : 32 PV, 18 blocs, vise joueurs, villageois, gyoshonin, Nio ; miroir (1 s, 17 s de repos) : invisible 60 s et quatre doubles ; cécité (1 s, 9 s, difficulté locale > 2, jamais deux fois la même cible) 20 s ; arc à 15 blocs, une flèche par seconde, tourne autour de sa cible ; assaillant | `identique` | — |
 | `minecraft:ravager` | 100 PV, 12, charge, rugissement, raids | Ushi-oni `mk::USHI_ONI` (`server/src/mobs/ushioni.rs`, D11j) | `identique` | le cavalier le mène |
 | `minecraft:vex` | 14 PV, traverse les murs, vie limitée | Shikigami `mk::SHIKIGAMI` (D11i) | `identique` | — |
 
@@ -282,7 +282,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | `minecraft:furnace_minecart` | locomotive à charbon | Kikansha `mk::FURNACE_CART` (D3b) | `identique` | — |
 | `minecraft:hopper_minecart` | aspire les objets | Daihachi-entonnoir `mk::HOPPER_CART` (D3b) | `identique` | — |
 | `minecraft:tnt_minecart` | explose | Daihachi à poudre `mk::TNT_CART` (D3b) | `identique` | — |
-| `minecraft:spawner_minecart` | générateur roulant (commandes) | — | `absent` | Stèle maudite roulante (commande) |
+| `minecraft:spawner_minecart` | générateur roulant (commandes) | Noroi-guruma `mk::NOROI_GURUMA` (G19) : daihachi portant une stèle maudite, qui fait naître ses créatures là où il roule (`SpawnData`), brisé il rend un daihachi | `identique` | — |
 | `minecraft:command_block_minecart` | bloc de commande roulant | Meirei-guruma `mk::GURUMA` (`server/src/meirei.rs`, G17) | `identique` | une commande au plus tous les 4 ticks sur un rail activateur alimenté ; écran en créatif ; la commande se garde avec le monde |
 
 ## 14. Décorations-entités
@@ -294,7 +294,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | `minecraft:painting` | motifs 1×1 à 4×4 | Kakejiku (`server/src/kakejiku.rs`, D16e) | `identique` | des blocs ; 51 peintures originales |
 | `minecraft:armor_stand` | armure complète, poses, bras, petit | Yoroi-kake `mk::YOROI_KAKE` (`server/src/mobs/yoroikake.rs`, D16l) | `différent` | ni bras, ni poses, ni petite taille |
 | `minecraft:leash_knot` | nœud de laisse sur une clôture | Nœud de tsuna (`server/src/mobs/laisse.rs`, D3h) | `identique` | — |
-| `minecraft:mannequin` | personnage figé à l'apparence d'un joueur | — | `absent` | **Wara-ningyō** (poupée de paille) à l'apparence d'un joueur |
+| `minecraft:mannequin` | personnage figé à l'apparence d'un joueur | Wara-ningyō `mk::WARA_NINGYO` (G19) : 20 PV, sans IA, aspect du joueur de son `profile`, cinq poses, `immovable`, description (« Wara-ningyō ») qu'on peut cacher | `identique` | — |
 | `minecraft:cushion` | coussin posé, 16 couleurs, on s'y assoit | Zabuton `mk::ZABUTON` (G7, `server/src/mobs/zabuton.rs`) | `identique` | — |
 
 ## 15. Objets-entités et entités techniques

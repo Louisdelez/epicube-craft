@@ -51,6 +51,7 @@ pub(crate) mod yukidaruma;
 pub(crate) mod gyoshonin;
 pub(crate) mod nobushi;
 pub(crate) mod onmyoji;
+pub(crate) mod kitsunetsuki;
 pub(crate) mod sanzoku;
 pub(crate) mod ushioni;
 pub(crate) mod gaki;
@@ -796,6 +797,7 @@ impl Server {
                     .or_else(|| sazae::shown_state(m))
                     .or_else(|| orochi::shown_state(m))
                     .or_else(|| kuraoni::shown_state(m))
+                    .or_else(|| (m.kind == mk::KITSUNE_TSUKI && m.nob.shown > 0).then_some(m.nob.shown))
                     .or_else(|| m.fleece_state())
                     .or_else(|| nuppe::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
@@ -1121,7 +1123,11 @@ impl Server {
             m.meirei = Some(Box::new(shared::meirei::Data::decode(s.owner.as_deref().unwrap_or(""))));
         }
         // G17 : ce que montre une entite technique.
-        if shared::kazari::is(s.kind) {
+        // G19 : ce que fait naitre la stele du noroi-guruma.
+        if s.kind == mk::NOROI_GURUMA {
+            m.pet.variant = s.variant;
+        }
+        if shared::kazari::carries(s.kind) {
             m.kazari = s.owner.as_deref().map(|o| Box::new(shared::kazari::Data::decode(o)));
         }
         // La robe d'un kitsune, ce qu'il tient en gueule, et ceux en qui il a confiance.
@@ -1446,7 +1452,7 @@ impl Server {
                     m.kesaran.liked.clone()
                 } else if m.kind == mk::GURUMA {
                     m.meirei.as_ref().map(|d| d.encode())
-                } else if shared::kazari::is(m.kind) {
+                } else if shared::kazari::carries(m.kind) {
                     m.kazari.as_ref().map(|d| d.encode())
                 } else {
                     m.pet.owner.clone()
@@ -1760,7 +1766,8 @@ impl Server {
                 .iter()
                 .map(|p| (p, p.1.distance(m.pos)))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
-            let hostile = mk::hostile(m.kind);
+            // G19 : le daidarabotchi n'a pas d'IA (voir `kyojin`).
+            let hostile = mk::hostile(m.kind) && !shared::kyojin::mindless(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
             let flying = matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI | mk::OROCHI | mk::ITTAN_MOMEN) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
@@ -1990,6 +1997,8 @@ impl Server {
             // Le sanzoku court frapper de sa hache ; l'onmyoji jette ses sorts et fuit (voir `sanzoku`, `onmyoji`).
             let pet = if m.kind == mk::SANZOKU && (m.seat.is_none() || m.raid.is_some()) { self.sanzoku_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::ONMYOJI && (m.seat.is_none() || m.raid.is_some()) { self.onmyoji_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            // G19 : le kitsune-tsuki jette ses sorts et tire (voir `kitsunetsuki`).
+            let pet = if m.kind == mk::KITSUNE_TSUKI && m.seat.is_none() { self.kitsune_tsuki_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             // L'ushi-oni charge, se fige, rugit (voir `ushioni`).
             // Monte, il prend la cible de son cavalier.
             let rider_foe = m.ride.seats.iter().find_map(|s| if let crate::bateau::Seat::Mob(x) = s { ill_foes.get(x).copied() } else { None });
@@ -2395,8 +2404,12 @@ impl Server {
                 want = w;
             }
             // La lanterne hantee qui brule, le yurei qu'on fixe ne bougent plus.
-            if burning || frozen {
+            if burning || frozen || shared::kyojin::mindless(m.kind) {
                 want = Vec3::ZERO;
+            }
+            // Le wara-ningyo immobile ne bouge meme pas sous les coups (Mannequin.isImmobile).
+            if m.kind == mk::WARA_NINGYO && m.kazari.as_ref().is_some_and(|d| d.immovable) {
+                (m.vel.x, m.vel.z) = (0.0, 0.0);
             }
             // Physique.
             let body = self.world.liquid([c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]]).map(|x| x.0).unwrap_or(AIR);
@@ -4717,7 +4730,9 @@ impl Server {
     /// Steles maudites : tant qu'un joueur rode a moins de 16 blocs, des oni surgissent autour, quatre au plus. La
     /// meta d'une stele dit sa creature (celle du trone de la forteresse de Yomi : le wanyudo).
     fn spawn_from_steles(&mut self) {
-        let steles: Vec<([i32; 3], u8)> = self.world.signal.iter().filter_map(|p| self.world.get(*p).filter(|x| x.0 == SPAWNER).map(|x| (*p, x.1))).collect();
+        let mut steles: Vec<([i32; 3], u8)> = self.world.signal.iter().filter_map(|p| self.world.get(*p).filter(|x| x.0 == SPAWNER).map(|x| (*p, x.1))).collect();
+        // G19 : la stele du noroi-guruma agit la ou le chariot se trouve.
+        steles.extend(self.mobs.iter().filter(|m| m.kind == mk::NOROI_GURUMA && !m.dead && m.hp > 0.0).map(|m| (cell(m.pos), m.pet.variant)));
         for (p, meta) in steles {
             let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
             let watched = self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && Vec3::from(c.pos).distance(at) < 16.0);

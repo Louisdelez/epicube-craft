@@ -10,7 +10,7 @@ use shared::proto::ServerMsg;
 impl Server {
     /// Le message de ce qu'une entité technique montre (rien pour le shirushi, que les joueurs ne voient pas).
     pub(crate) fn kazari_msg(m: &crate::mobs::Mob) -> Option<ServerMsg> {
-        (kz::is(m.kind) && m.kind != kz::SHIRUSHI).then(|| ServerMsg::Kazari { id: m.id, data: m.kazari.as_deref().cloned().unwrap_or_default().encode() })
+        (kz::carries(m.kind) && m.kind != kz::SHIRUSHI).then(|| ServerMsg::Kazari { id: m.id, data: m.kazari.as_deref().cloned().unwrap_or_default().encode() })
     }
 
     /// Envoie à tous ce que montre cette entité.
@@ -43,14 +43,24 @@ impl Server {
 
     /// Les données d'une entité technique, pour /donnees.
     pub(crate) fn kazari_read(m: &crate::mobs::Mob, v: &mut serde_json::Value) {
-        if kz::is(m.kind) {
+        if kz::carries(m.kind) {
             m.kazari.as_deref().cloned().unwrap_or_default().write(m.kind, v);
+        }
+        // G19 : ce que fait naitre le noroi-guruma.
+        if m.kind == shared::mobs::NOROI_GURUMA && m.pet.variant != 0 {
+            v["SpawnData"] = serde_json::json!({"entity": {"id": shared::commands::mob_word(m.pet.variant)}});
         }
     }
 
     /// Écrit des données sur une entité technique, puis dit aux clients ce qu'elle montre.
     pub(crate) fn kazari_write(&mut self, mob: u32, v: &serde_json::Value) -> Result<(), String> {
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && kz::is(m.kind)) else { return Ok(()) };
+        if let Some(w) = v.pointer("/SpawnData/entity/id").and_then(|x| x.as_str()) {
+            let kind = shared::commands::mob_from(shared::selecteur::bare(w)).ok_or_else(|| format!("Créature inconnue : {w}"))?;
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && m.kind == shared::mobs::NOROI_GURUMA) {
+                m.pet.variant = kind;
+            }
+        }
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && kz::carries(m.kind)) else { return Ok(()) };
         let mut d: Data = m.kazari.as_deref().cloned().unwrap_or_default();
         d.apply(v)?;
         m.kazari = Some(Box::new(d));

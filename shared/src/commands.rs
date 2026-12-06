@@ -166,7 +166,7 @@ pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile
 /// Moments de la journee et l'heure correspondante.
 pub const TIMES: [(&str, f64); 6] = [("aube", 6.0), ("jour", 8.0), ("midi", 12.0), ("crepuscule", 18.0), ("nuit", 20.0), ("minuit", 0.0)];
 /// Creatures que l'on peut invoquer.
-pub const MOBS: [(&str, u8); 104] = [
+pub const MOBS: [(&str, u8); 108] = [
     ("cerf", mk::COW),
     ("sanglier", mk::PIG),
     ("tanuki", mk::SHEEP),
@@ -192,6 +192,10 @@ pub const MOBS: [(&str, u8); 104] = [
     ("kazari_bloc", mk::KAZARI_BAN),
     ("kazari_objet", mk::KAZARI_MONO),
     ("kazari_texte", mk::KAZARI_MOJI),
+    ("daidarabotchi", mk::DAIDARABOTCHI),
+    ("kitsune_tsuki", mk::KITSUNE_TSUKI),
+    ("noroi_guruma", mk::NOROI_GURUMA),
+    ("wara_ningyo", mk::WARA_NINGYO),
     ("fune_malle", mk::CHEST_BOAT),
     ("okami", mk::OKAMI),
     ("neko", mk::NEKO),
@@ -457,6 +461,11 @@ pub fn mob_from(word: &str) -> Option<u8> {
         "block_display" => Some(mk::KAZARI_BAN),
         "item_display" => Some(mk::KAZARI_MONO),
         "text_display" => Some(mk::KAZARI_MOJI),
+        // G19 : les creatures de commande aussi.
+        "giant" => Some(mk::DAIDARABOTCHI),
+        "illusioner" => Some(mk::KITSUNE_TSUKI),
+        "spawner_minecart" => Some(mk::NOROI_GURUMA),
+        "mannequin" => Some(mk::WARA_NINGYO),
         _ => None,
     })
 }

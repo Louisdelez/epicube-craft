@@ -301,7 +301,7 @@ pub fn nuppe_kind(kind: u8) -> bool {
 
 /// Les assaillants des villages (Raider) : ils ne se blessent pas entre eux.
 pub fn raider(kind: u8) -> bool {
-    matches!(kind, NOBUSHI | SANZOKU | ONMYOJI | USHI_ONI)
+    matches!(kind, NOBUSHI | SANZOKU | ONMYOJI | USHI_ONI | KITSUNE_TSUKI)
 }
 
 /// Les amis des assaillants (le tag illager_friends) : les crocs les epargnent.
@@ -353,10 +353,15 @@ pub const SAWARI: u8 = crate::kazari::SAWARI;
 pub const KAZARI_BAN: u8 = crate::kazari::KAZARI_BAN;
 pub const KAZARI_MONO: u8 = crate::kazari::KAZARI_MONO;
 pub const KAZARI_MOJI: u8 = crate::kazari::KAZARI_MOJI;
+/// G19 : les creatures de commande (voir `kyojin`).
+pub const DAIDARABOTCHI: u8 = crate::kyojin::DAIDARABOTCHI;
+pub const KITSUNE_TSUKI: u8 = crate::kyojin::KITSUNE_TSUKI;
+pub const NOROI_GURUMA: u8 = crate::kyojin::NOROI_GURUMA;
+pub const WARA_NINGYO: u8 = crate::kyojin::WARA_NINGYO;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI | SAZAE_ONI | OROCHI | KURAONI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI | SAZAE_ONI | OROCHI | KURAONI | DAIDARABOTCHI | KITSUNE_TSUKI)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
@@ -580,7 +585,11 @@ pub fn sheet(kind: u8) -> Sheet {
         KUSARE_OMUGAI | SANGO_OMUGAI => sh(15.0, 6.6, 3.0, 0.0, 16.0, (0.4375, 0.95)),
         // L'allay : 20 PV, 0,35 x 0,6.
         KESARAN => sh(20.0, 1.6, 0.0, 0.0, 16.0, (0.175, 0.6)),
-        CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
+        CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA | NOROI_GURUMA => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
+        // G19 : le geant (100 PV, 50 de coup, 3,6 x 12), l'illusionniste (32 PV, 18 blocs), le mannequin (20 PV).
+        DAIDARABOTCHI => sh(100.0, 4.4, 50.0, 0.0, 16.0, (1.8, 12.0)),
+        KITSUNE_TSUKI => sh(32.0, 4.4, 0.0, 0.0, 18.0, (0.3, 1.95)),
+        WARA_NINGYO => sh(20.0, 0.0, 0.0, 0.0, 0.0, (0.3, 1.8)),
         // Les entites techniques n'ont pas de corps (la boite du sawari est dans ses donnees).
         SHIRUSHI..=KAZARI_MOJI => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.0, 0.0)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
@@ -688,6 +697,10 @@ pub fn label(kind: u8) -> String {
         mk::SAWARI => "un sawari",
         mk::KAZARI_BAN | mk::KAZARI_MONO | mk::KAZARI_MOJI => "un kazari",
         mk::ITTAN_MOMEN => "un ittan-momen",
+        mk::DAIDARABOTCHI => "un daidarabotchi",
+        mk::KITSUNE_TSUKI => "un kitsune-tsuki",
+        mk::NOROI_GURUMA => "un noroi-guruma",
+        mk::WARA_NINGYO => "un wara-ningyō",
         _ => "une créature",
     }
     .to_string()
@@ -1125,7 +1138,7 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
 
 /// Un chariot : il roule sur les rails.
 pub fn is_cart(kind: u8) -> bool {
-    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA)
+    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA | NOROI_GURUMA)
 }
 
 /// Une barque : elle flotte.
@@ -1168,6 +1181,7 @@ pub fn cargo_block(kind: u8) -> Option<crate::blocks::B> {
         TNT_CART => Some(EXPLOSIVE),
         FURNACE_CART => Some(FURNACE),
         GURUMA => Some(crate::meirei::MEIREI),
+        NOROI_GURUMA => Some(SPAWNER),
         _ => None,
     }
 }
@@ -1179,6 +1193,11 @@ pub fn model(kind: u8) -> u8 {
         CART
     } else if is_boat(kind) {
         BOAT
+    } else if kind == DAIDARABOTCHI || kind == WARA_NINGYO {
+        // Le geant a la silhouette de l'oni (six fois plus grand) ; le wara-ningyo, dessine en joueur, garde une boite.
+        ZOMBIE
+    } else if kind == KITSUNE_TSUKI {
+        ONMYOJI
     } else {
         kind
     }
@@ -1202,6 +1221,8 @@ pub fn vehicle_item(kind: u8) -> Option<Id> {
         TNT_CART => items::TNT_CART,
         FURNACE_CART => items::FURNACE_CART,
         GURUMA => crate::meirei::GURUMA,
+        // Le noroi-guruma brise ne rend qu'un daihachi (MinecartSpawner.getDropItem).
+        NOROI_GURUMA => items::CART,
         BOAT => items::FUNE,
         CHEST_BOAT => items::CHEST_FUNE,
         _ => return None,
@@ -1343,7 +1364,7 @@ pub fn attr(kind: u8) -> Option<f64> {
         PIG | CHICKEN | SKELETON | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | GASHADOKURO | BOMBYX | NIO | YAMAUBA | ISHI_MUSHI | TAMA_MUSHI | HIGUMA => 0.25,
         SHEEP | ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO | BRAISIER | GAKI => 0.23,
         SPIDER | JOROGUMO | SHADE | OKAMI | NEKO | YAMANEKO | USHI_ONI | YAMA_INOSHISHI | TATARIGAMI | KURAONI | KITSUNE => 0.3,
-        VILLAGER | ONMYOJI => 0.5,
+        VILLAGER | ONMYOJI | KITSUNE_TSUKI | DAIDARABOTCHI => 0.5,
         UMA => 0.225,
         ROBA | RABA | KAMOSHIKA | YOGAN_GANI => 0.175,
         RAKUDA | MIIRA_RAKUDA => 0.09,

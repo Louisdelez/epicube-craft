@@ -166,7 +166,7 @@ impl Server {
         match m.kind {
             mk::CHEST_CART | mk::HOPPER_CART => self.open_cargo(id, v),
             mk::FURNACE_CART => self.feed_engine(id, v),
-            mk::TNT_CART => {}
+            mk::TNT_CART | mk::NOROI_GURUMA => {}
             // G17 : le meirei-guruma ouvre son ecran au createur.
             mk::GURUMA => {
                 if self.meirei_allowed(id) {

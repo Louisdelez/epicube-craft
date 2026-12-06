@@ -332,6 +332,7 @@ struct Remote {
     pitch: f32,
 }
 
+#[derive(Clone)]
 struct MobView {
     kind: u8,
     /// Creature de mod dont elle a la taille et la teinte (0 : aucune).
@@ -5987,6 +5988,19 @@ impl App {
                 push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
             }
         }
+        // G19 : les wara-ningyo, a l'aspect du joueur que nomme leur profil (sinon la poupee de paille), dans leur pose.
+        for (id, m) in self.mobs.iter().filter(|(_, m)| m.kind == mk::WARA_NINGYO) {
+            if m.shown.distance_squared(self.pos) > 96.0 * 96.0 {
+                continue;
+            }
+            let d = self.kazari.get(id);
+            let slot = d.filter(|d| !d.profile.is_empty()).and_then(|d| self.others.values().find(|r| r.name.eq_ignore_ascii_case(&d.profile))).map_or(skin::DEFAULT, |r| r.slot);
+            let pose = d.map_or(shared::kyojin::STANDING, |d| d.pose);
+            let l = self.light_at(m.shown + Vec3::Y);
+            let lying = matches!(pose, shared::kyojin::SLEEPING | shared::kyojin::SWIMMING | shared::kyojin::FALL_FLYING);
+            let who = Person { feet: m.shown, yaw: m.yaw, body_yaw: m.yaw, pitch: 0.0, walk: 0.0, speed: 0.0, air: 0.0, sneak: if pose == shared::kyojin::CROUCHING { 1.0 } else { 0.0 }, hit: 0.0, guard: false, aim: false, charge: false, lying, sit: false, held: m.gear.0, off: 0, art: [0; 2], gear: [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]], trims: m.trims, tints: m.tints, hurt: m.hurt > 0.0, breath: self.clock, veiled: false };
+            push_person(&mut ents, &self.skin_models[slot], shapes, &who, l);
+        }
         // Les bannieres nobori des alentours : la hampe, la traverse et l'etoffe, qui se balance en cinq secondes,
         // chacune a son rythme (celui de sa case, comme dans Minecraft).
         for (key, list) in &self.banners {
@@ -6260,12 +6274,22 @@ impl App {
             }
         }
         let inside = self.possess.and_then(|id| self.mobs.get(&id)).map(|m| m as *const MobView);
-        for m in self.mobs.values() {
+        // G19 : le kitsune-tsuki invisible montre quatre doubles autour de lui, qui changent de place toutes les
+        // minutes (IllusionerRenderer) ; lui-meme ne se voit pas.
+        let veiled = |m: &MobView| m.kind == mk::KITSUNE_TSUKI && m.state > 0.0 && (m.state as i16) & shared::kyojin::SHOWN_INVISIBLE != 0;
+        let mut doubles: Vec<MobView> = Vec::new();
+        for (id, m) in self.mobs.iter().filter(|(_, m)| veiled(m)) {
+            for o in shared::kyojin::illusions(*id as u64 ^ ((self.clock as f64 / 60.0) as u64) << 32) {
+                doubles.push(MobView { shown: m.shown + Vec3::from(o), ..m.clone() });
+            }
+        }
+        for m in self.mobs.values().filter(|m| !veiled(m)).chain(doubles.iter()) {
             if m.shown.distance_squared(eye) > 96.0 * 96.0 {
                 continue;
             }
-            // G17 : les entites techniques n'ont pas de modele (les kazari sont dessines plus haut).
-            if shared::kazari::is(m.kind) {
+            // G17 : les entites techniques n'ont pas de modele (les kazari sont dessines plus haut), le wara-ningyo
+            // est dessine en joueur (plus haut aussi).
+            if shared::kazari::is(m.kind) || m.kind == mk::WARA_NINGYO {
                 continue;
             }
             // Le spectateur ne voit pas la creature dans laquelle il est (G11).
@@ -6300,6 +6324,10 @@ impl App {
             if mk::nuppe_kind(m.kind) {
                 k *= mk::nuppe::size(m.state.max(0.0) as i16) as f32;
             }
+            // G19 : le daidarabotchi, l'oni six fois plus grand (GiantMobRenderer).
+            if m.kind == mk::DAIDARABOTCHI {
+                k *= 6.0;
+            }
             // Une creature de mod : la silhouette de sa creature de base, a sa taille et a sa teinte.
             let look = shared::mods::with_mob(m.skin, |d| (d.scale, d.color));
             if let Some((scale, _)) = look {
@@ -6317,6 +6345,15 @@ impl App {
             }
             // Flash rouge quand la creature vient d'etre touchee (pas le yoroi-kake, de bois, qui tressaille).
             let mut col = if m.hurt > 0.0 && m.kind != mk::YOROI_KAKE && m.kind != mk::ZABUTON { [255, 110, 110, 255] } else { [255; 4] };
+            // G19 : le kitsune-tsuki, l'onmyoji aux robes indigo, luit quand il jette un sort.
+            if m.kind == mk::KITSUNE_TSUKI {
+                for (c, t) in col.iter_mut().zip([150u16, 170, 255]) {
+                    *c = (*c as u16 * t / 255) as u8;
+                }
+                if m.state > 0.0 && (m.state as i16) & shared::kyojin::SHOWN_CASTING != 0 {
+                    l[1] = l[1].max(200);
+                }
+            }
             if let Some((_, tint)) = look {
                 for i in 0..3 {
                     col[i] = (col[i] as u16 * tint[i] as u16 / 255) as u8;
@@ -7429,6 +7466,19 @@ impl App {
                 for (k, line) in lines.into_iter().enumerate() {
                     self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h - (n - k) as f32 * step, line, u8::MAX));
                 }
+            }
+        }
+        // G19 : la description du wara-ningyo, sous son nom (« Wara-ningyō » sans description propre).
+        for (id, m) in self.mobs.iter().filter(|(_, m)| m.kind == mk::WARA_NINGYO) {
+            let d = self.kazari.get(id);
+            if d.is_some_and(|d| d.hide_description) || m.shown.distance_squared(self.pos) > 32.0 * 32.0 {
+                continue;
+            }
+            let text = d.and_then(|d| d.description.clone()).unwrap_or_else(|| shared::kyojin::DESCRIPTION.to_string());
+            let clip = vp * (m.shown + Vec3::Y * 2.05).extend(1.0);
+            if clip.w > 0.1 && !text.is_empty() {
+                let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
+                self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h, text, u8::MAX));
             }
         }
         // G7 : la creature nommee que l'on vise montre son nom au-dessus d'elle (shouldShowName).

@@ -40,6 +40,9 @@ pub(crate) enum Spell {
     Summon,
     Fangs,
     Wololo,
+    /// G19 : les sorts du kitsune-tsuki (voir `kitsunetsuki`).
+    Mirror,
+    Blind,
 }
 
 /// L'etat de l'onmyoji, de ses shikigami et de ses kiba.
@@ -47,11 +50,12 @@ pub(crate) enum Spell {
 pub(crate) struct Ill {
     pub(crate) spell: Spell,
     /// Ticks de sort restants (il reste immobile), et de preparation.
-    cast: i32,
-    warm: i32,
+    pub(crate) cast: i32,
+    pub(crate) warm: i32,
     /// Le tick ou chaque sort pourra revenir : shikigami, kiba, tanuki.
-    next: [u64; 3],
-    wololo: Option<u32>,
+    pub(crate) next: [u64; 3],
+    /// Le tanuki que vise le tanuki rouge ; pour le kitsune-tsuki, la derniere cible aveuglee.
+    pub(crate) wololo: Option<u32>,
     /// Le shikigami et les kiba : leur onmyoji.
     pub(crate) owner: Option<u32>,
     /// Le lieu ou le shikigami a ete appele : il erre autour.
@@ -241,7 +245,7 @@ impl Server {
                 }
                 self.sound(cell(m.pos), shared::proto::sound::ONMYOJI, 3);
             }
-            Spell::None => {}
+            _ => {}
         }
     }
 

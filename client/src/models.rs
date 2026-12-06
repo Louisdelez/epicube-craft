@@ -157,7 +157,7 @@ pub fn cargo_boxes(kind: u8) -> &'static [([f32; 3], [f32; 3])] {
         shared::mobs::CHEST_BOAT => &[([0.0, 0.71, -0.52], [0.3, 0.3, 0.3])],
         shared::mobs::CHEST_CART => &[([0.0, 0.65, 0.0], [0.31, 0.31, 0.31])],
         shared::mobs::HOPPER_CART => &[([0.0, 0.86, 0.0], [0.36, 0.16, 0.36]), ([0.0, 0.52, 0.0], [0.2, 0.18, 0.2])],
-        shared::mobs::TNT_CART | shared::mobs::FURNACE_CART | shared::mobs::GURUMA => &[([0.0, 0.7, 0.0], [0.36, 0.36, 0.36])],
+        shared::mobs::TNT_CART | shared::mobs::FURNACE_CART | shared::mobs::GURUMA | shared::mobs::NOROI_GURUMA => &[([0.0, 0.7, 0.0], [0.36, 0.36, 0.36])],
         _ => &[],
     }
 }
