@@ -344,7 +344,7 @@ impl Server {
     }
 
     /// Redit a tous la place de chaque joueur assis dans ce vehicule.
-    fn announce_seats(&mut self, v: u32) {
+    pub(crate) fn announce_seats(&mut self, v: u32) {
         let Some(m) = self.mobs.iter().find(|m| m.id == v) else { return };
         let of = m.ride.seats.len() as u8;
         let msgs: Vec<ServerMsg> = m

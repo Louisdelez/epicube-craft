@@ -92,5 +92,32 @@ fn fs_post(i: PO) -> @location(0) vec4<f32> {
     }
     let grey = dot(col, vec3<f32>(0.299, 0.587, 0.114));
     col = mix(vec3<f32>(grey), col, 1.08);
+    // G12 : l'effet d'ecran de `/filtre` : 1 inverser, 2 kappa (tout en vert d'eau), 3 jorogumo (les yeux multiples),
+    // 4 flou.
+    let fx = i32(p.c.z + 0.5);
+    if (fx == 1) {
+        col = vec3<f32>(1.0) - col;
+    } else if (fx == 2) {
+        let g = dot(col, vec3<f32>(0.299, 0.587, 0.114));
+        col = vec3<f32>(g * 0.45, g * 1.1 + 0.04, g * 0.55);
+    } else if (fx == 3) {
+        let size = vec2<f32>(textureDimensions(scene));
+        var acc = col;
+        for (var k = 0; k < 6; k++) {
+            let a = f32(k) * 1.0472;
+            let off = vec2<f32>(cos(a), sin(a)) * 0.035;
+            acc += textureLoad(scene, pixel(i.uv + off), 0).rgb;
+        }
+        col = acc / 7.0;
+    } else if (fx == 4) {
+        let t = max(i32(p.b.w), 1) * 2;
+        var acc = vec3<f32>(0.0);
+        for (var y = -2; y <= 2; y++) {
+            for (var x = -2; x <= 2; x++) {
+                acc += textureLoad(scene, clampc(c + vec2<i32>(x, y) * t), 0).rgb;
+            }
+        }
+        col = acc / 25.0;
+    }
     return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

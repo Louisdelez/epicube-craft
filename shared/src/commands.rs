@@ -49,29 +49,30 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "aide", alias: "help", args: &[(Arg::Command, false)], help: "Liste les commandes, ou explique celle que l'on nomme", cheat: false },
     Spec { name: "mode", alias: "gamemode", args: &[(Arg::Mode, true), (Arg::Player, false)], help: "Change de mode de jeu", cheat: true },
     Spec { name: "difficulte", alias: "difficulty", args: &[(Arg::Difficulty, true)], help: "Change la difficulté du monde", cheat: true },
-    Spec { name: "heure", alias: "time", args: &[(Arg::Time, true)], help: "Règle l'heure du jour", cheat: true },
-    Spec { name: "tp", alias: "teleport", args: &[(Arg::Place, true)], help: "Téléporte vers des coordonnées ou vers un joueur", cheat: true },
-    Spec { name: "donner", alias: "give", args: &[(Arg::Item, true), (Arg::Count, false), (Arg::Player, false)], help: "Donne des objets", cheat: true },
-    Spec { name: "enchanter", alias: "enchant", args: &[(Arg::Text, true)], help: "Enchante l'objet tenu : /enchanter tranchant 3", cheat: true },
+    Spec { name: "heure", alias: "time", args: &[(Arg::Time, true), (Arg::Text, false)], help: "Règle, avance ou lit l'heure : /heure midi, /heure fixer 6000, /heure ajouter 1d, /heure lire journee|temps|jour (un jour : 24 000 ticks)", cheat: true },
+    Spec { name: "tp", alias: "teleport", args: &[(Arg::Place, true), (Arg::Text, false)], help: "Téléporte : /tp x y z, /tp <entité>, /tp <cibles> <entité>, /tp <cibles> x y z [lacet tangage | facing x y z]", cheat: true },
+    Spec { name: "donner", alias: "give", args: &[(Arg::Item, true), (Arg::Count, false), (Arg::Player, false)], help: "Donne des objets : /donner diamant 5, /donner @a sabre_de_fer[nom=\"Kusanagi\",enchantements={tranchant:3}] 1", cheat: true },
+    Spec { name: "enchanter", alias: "enchant", args: &[(Arg::Text, true)], help: "Enchante l'objet tenu : /enchanter tranchant 3, /enchanter @a solidite", cheat: true },
     Spec { name: "xp", alias: "experience", args: &[(Arg::Count, true), (Arg::Player, false)], help: "Donne des niveaux d'expérience", cheat: true },
     Spec {
         name: "meteo",
         alias: "weather",
         args: &[(Arg::Weather, true), (Arg::Count, false)],
-        help: "Change la meteo pour un temps en secondes (sinon la duree d'une averse, d'un orage ou d'une eclaircie)",
+        help: "Change la meteo pour une duree (6000, 300s, 1d ; sinon celle d'une averse, d'un orage ou d'une eclaircie)",
         cheat: true,
     },
     Spec {
         name: "effet",
         alias: "effect",
         args: &[(Arg::Effect, true), (Arg::Count, false), (Arg::Count, false), (Arg::Player, false)],
-        help: "Donne un effet (secondes, niveau) : /effet vitesse 30 2 ; /effet retirer [effet] [joueur]",
+        help: "Donne un effet (secondes ou infini, niveau) : /effet vitesse 30 2 [cibles], /effet donner @e[type=oni] lenteur infini ; /effet retirer [effet] [cibles]",
         cheat: true,
     },
-    Spec { name: "vider", alias: "clear", args: &[(Arg::Player, false)], help: "Vide l'inventaire", cheat: true },
-    Spec { name: "tuer", alias: "kill", args: &[(Arg::Player, false)], help: "Tue un joueur (soi-même par défaut)", cheat: true },
-    Spec { name: "invoquer", alias: "summon", args: &[(Arg::Mob, true)], help: "Fait apparaître une créature devant soi", cheat: true },
-    Spec { name: "apparition", alias: "spawnpoint", args: &[], help: "Fixe son point de réapparition ici", cheat: true },
+    Spec { name: "vider", alias: "clear", args: &[(Arg::Player, false), (Arg::Item, false), (Arg::Count, false)], help: "Vide l'inventaire : /vider [cibles] [objet] [nombre] (0 : compter)", cheat: true },
+    Spec { name: "tuer", alias: "kill", args: &[(Arg::Player, false)], help: "Tue des entités (soi-même par défaut) : /tuer @e[type=oni,distance=..10]", cheat: true },
+    Spec { name: "invoquer", alias: "summon", args: &[(Arg::Mob, true), (Arg::Coord, false), (Arg::Coord, false), (Arg::Coord, false), (Arg::Text, false)], help: "Fait apparaître une créature, devant soi ou à x y z, avec ses données : /invoquer tanuki ~ ~ ~ {CustomName:\"Pon\"}", cheat: true },
+    Spec { name: "apparition", alias: "spawnpoint", args: &[(Arg::Player, false), (Arg::Coord, false), (Arg::Coord, false), (Arg::Coord, false), (Arg::Text, false)], help: "Fixe le point de réapparition : /apparition [cibles] [x y z] [angle]", cheat: true },
+    Spec { name: "mode_defaut", alias: "defaultgamemode", args: &[(Arg::Mode, true)], help: "Le mode des joueurs qui arrivent pour la première fois", cheat: true },
     Spec { name: "regle", alias: "gamerule", args: &[(Arg::Rule, false), (Arg::Text, false)], help: "Montre ou change une règle de jeu : /regle garder_inventaire vrai", cheat: false },
     Spec { name: "particule", alias: "particle", args: &[(Arg::Text, true)], help: "Fait naitre des particules : /particule flamme ~ ~1 ~ 0.2 0.2 0.2 0.01 20", cheat: true },
     Spec { name: "exploit", alias: "advancement", args: &[(Arg::Text, true)], help: "Donne ou retire des exploits : /exploit donner @s tout, /exploit retirer Ren story/mine_diamond", cheat: true },
@@ -101,11 +102,55 @@ pub const COMMANDS: &[Spec] = &[
         name: "bordure",
         alias: "worldborder",
         args: &[(Arg::Text, false)],
-        help: "La bordure du monde : /bordure voir|fixer <taille> [s]|ajouter <n> [s]|centre <x> <z>|degats <n>|marge <n>|alerte distance|temps <n>",
+        help: "La bordure du monde : /bordure voir|fixer <taille> [ticks|10s]|ajouter <n> [ticks|10s]|centre <x> <z>|degats <n>|marge <n>|alerte distance|temps <n>",
         cheat: true,
     },
-    Spec { name: "pointmonde", alias: "setworldspawn", args: &[(Arg::Coord, false), (Arg::Coord, false), (Arg::Coord, false)], help: "Fixe le point d'apparition du monde (ici par défaut)", cheat: true },
+    Spec { name: "pointmonde", alias: "setworldspawn", args: &[(Arg::Coord, false), (Arg::Coord, false), (Arg::Coord, false), (Arg::Text, false)], help: "Fixe le point d'apparition du monde (ici par défaut) : /pointmonde [x y z] [lacet [tangage]]", cheat: true },
     Spec { name: "tableau", alias: "scoreboard", args: &[(Arg::Text, true)], help: "Tableau des scores : /tableau objectif ajouter|retirer|afficher <nom> ; /tableau score fixer|ajouter|retirer <joueur> <nom> <n> ; /tableau liste", cheat: true },
+    Spec { name: "executer", alias: "execute", args: &[(Arg::Text, true)], help: "Lance une commande depuis d'autres entités, lieux ou conditions : /executer as @e[type=oni] at @s run tuer @s", cheat: true },
+    Spec { name: "etiquette", alias: "tag", args: &[(Arg::Player, true), (Arg::Text, true)], help: "Étiquettes des entités : /etiquette @e[type=cerf,limit=1] ajouter garde ; /etiquette @s liste", cheat: true },
+    Spec { name: "equipe", alias: "team", args: &[(Arg::Text, true)], help: "Équipes : /equipe ajouter rouges, /equipe rejoindre rouges @p, /equipe modifier rouges couleur rouge|tir_ami faux|nom_visible jamais, /equipe liste", cheat: true },
+    Spec { name: "equipe_msg", alias: "teammsg", args: &[(Arg::Text, true)], help: "Message à son équipe seulement", cheat: false },
+    Spec { name: "barre", alias: "bossbar", args: &[(Arg::Text, true)], help: "Barres de boss : /barre ajouter b1 Vague, /barre fixer b1 joueurs @a|valeur 40|couleur rouge|style crans_10", cheat: true },
+    Spec { name: "texte", alias: "tellraw", args: &[(Arg::Player, true), (Arg::Text, true)], help: "Texte riche : /texte @a [{\"text\":\"Salut \",\"color\":\"or\"},{\"selector\":\"@p\"}]", cheat: true },
+    Spec { name: "son", alias: "playsound", args: &[(Arg::Text, true)], help: "Joue un son : /son yurei [categorie] [cibles] [x y z] [volume] [hauteur] [volume_min]", cheat: true },
+    Spec { name: "arreter_son", alias: "stopsound", args: &[(Arg::Player, true), (Arg::Text, false)], help: "Arrête des sons : /arreter_son @a [categorie|*] [son]", cheat: true },
+    Spec { name: "declencher", alias: "trigger", args: &[(Arg::Text, true)], help: "Change un objectif à déclencher que le tableau permet : /declencher choix [ajouter|fixer <n>]", cheat: false },
+    Spec { name: "donnees", alias: "data", args: &[(Arg::Text, true)], help: "Données : /donnees lire entite @s Health, /donnees fusionner entite @e[type=cerf,limit=1] {CustomName:\"Hana\"}, /donnees modifier stockage s a.b set value 3", cheat: true },
+    Spec { name: "objet", alias: "item", args: &[(Arg::Text, true)], help: "Emplacements : /objet remplacer entite @s armure.tete avec kabuto_de_fer, /objet remplacer bloc x y z conteneur.0 depuis entite @s main", cheat: true },
+    Spec { name: "butin", alias: "loot", args: &[(Arg::Text, true)], help: "Butin : /butin donner @s tuer @e[type=cerf,limit=1], /butin poser ~ ~1 ~ miner ~ ~-1 ~, /butin inserer x y z table maison", cheat: true },
+    Spec { name: "sagasu", alias: "locate", args: &[(Arg::Text, true)], help: "Chercher : /sagasu structure village, /sagasu biome foret_de_cerisiers (la plus proche, et sa distance)", cheat: true },
+    Spec { name: "batir", alias: "place", args: &[(Arg::Text, true)], help: "Bâtir : /batir arbre sakura [x y z]", cheat: true },
+    Spec { name: "garder_charge", alias: "forceload", args: &[(Arg::Text, true)], help: "Chunks gardés chargés : /garder_charge ajouter ~ ~ [x z], retirer <x z>|tout, lire [x z]", cheat: true },
+    Spec { name: "rythme", alias: "tick", args: &[(Arg::Text, true)], help: "Rythme du serveur : /rythme lire, rythme 40, geler, reprendre, pas [n], sprint 1d", cheat: true },
+    Spec { name: "remplir_biome", alias: "fillbiome", args: &[(Arg::Text, true)], help: "Changer le pays : /remplir_biome x y z x y z <pays> [remplacer <pays>]", cheat: true },
+    Spec { name: "disperser", alias: "spreadplayers", args: &[(Arg::Text, true)], help: "Disperser : /disperser 0 0 10 100 faux @a [sous 120]", cheat: true },
+    Spec { name: "monter", alias: "ride", args: &[(Arg::Text, true)], help: "Monter : /monter @s monter @e[type=uma,limit=1,sort=nearest], /monter @s descendre", cheat: true },
+    Spec { name: "tourner", alias: "rotate", args: &[(Arg::Text, true)], help: "Tourner : /tourner @s 90 0, /tourner @e[type=cerf] facing entity @p", cheat: true },
+    Spec { name: "blesser", alias: "damage", args: &[(Arg::Text, true)], help: "Blesser : /blesser @e[type=oni,limit=1] 5 [genre] [by <entité>]", cheat: true },
+    Spec { name: "posseder", alias: "spectate", args: &[(Arg::Text, false)], help: "Voir par les yeux (spectateur) : /posseder <cible> [joueur] ; /posseder seul pour revenir", cheat: true },
+    Spec { name: "omikuji", alias: "random", args: &[(Arg::Text, true)], help: "Tirage : /omikuji valeur 1..6, /omikuji lancer 1..100 [suite], /omikuji reinit <suite|*>", cheat: false },
+    Spec { name: "chrono", alias: "stopwatch", args: &[(Arg::Text, true)], help: "Chronomètre : /chrono creer|interroger|redemarrer|retirer <id> [échelle]", cheat: true },
+    Spec { name: "calcul", alias: "compute", args: &[(Arg::Text, true)], help: "Calcul : /calcul (2 + 3) * $Aiko:pts, abs, min, max, racine, plancher, plafond, arrondi", cheat: false },
+    Spec { name: "geste", alias: "swing", args: &[(Arg::Text, false)], help: "Geste du bras : /geste [cibles] [main|main_gauche]", cheat: true },
+    Spec { name: "dialogue", alias: "dialog", args: &[(Arg::Text, true)], help: "Boîte de dialogue : /dialogue montrer @a {titre:\"…\",texte:[\"…\"],boutons:[{texte:\"Oui\",commande:\"dire oui\"}]}, /dialogue effacer @a", cheat: true },
+    Spec { name: "filtre", alias: "posteffect", args: &[(Arg::Text, true)], help: "Effet d'écran : /filtre @s inverser|kappa|jorogumo|flou|aucun", cheat: true },
+    Spec { name: "expulser", alias: "kick", args: &[(Arg::Text, true)], help: "Expulser : /expulser <cibles> [raison]", cheat: true },
+    Spec { name: "bannir", alias: "ban", args: &[(Arg::Text, true)], help: "Bannir : /bannir <nom> [raison]", cheat: true },
+    Spec { name: "bannir_ip", alias: "ban-ip", args: &[(Arg::Text, true)], help: "Bannir une adresse : /bannir_ip <adresse|joueur> [raison]", cheat: true },
+    Spec { name: "bannis", alias: "banlist", args: &[(Arg::Text, false)], help: "Les bannis : /bannis [joueurs|ips]", cheat: true },
+    Spec { name: "gracier", alias: "pardon", args: &[(Arg::Text, true)], help: "Gracier : /gracier <nom>", cheat: true },
+    Spec { name: "gracier_ip", alias: "pardon-ip", args: &[(Arg::Text, true)], help: "Gracier une adresse : /gracier_ip <adresse>", cheat: true },
+    Spec { name: "operateur", alias: "op", args: &[(Arg::Text, true)], help: "Opérateur : /operateur <nom> (il lance les commandes de triche)", cheat: true },
+    Spec { name: "destituer", alias: "deop", args: &[(Arg::Text, true)], help: "Plus opérateur : /destituer <nom>", cheat: true },
+    Spec { name: "liste_blanche", alias: "whitelist", args: &[(Arg::Text, true)], help: "Liste blanche : /liste_blanche ajouter|retirer <nom>, liste, activer, desactiver, recharger", cheat: true },
+    Spec { name: "sauver", alias: "save-all", args: &[(Arg::Text, false)], help: "Sauvegarder : /sauver [tout|activer|desactiver]", cheat: true },
+    Spec { name: "arreter", alias: "stop", args: &[(Arg::Text, false)], help: "Arrêter le serveur (après une sauvegarde)", cheat: true },
+    Spec { name: "inactivite", alias: "setidletimeout", args: &[(Arg::Text, true)], help: "Expulser les inactifs : /inactivite <minutes> (0 : jamais)", cheat: true },
+    Spec { name: "transferer", alias: "transfer", args: &[(Arg::Text, true)], help: "Envoyer vers un autre serveur : /transferer <hôte> [port] [cibles]", cheat: true },
+    Spec { name: "version", alias: "ver", args: &[(Arg::Text, false)], help: "La version du jeu et du protocole", cheat: false },
+    Spec { name: "recharger", alias: "reload", args: &[(Arg::Text, false)], help: "Relire les données gardées à part (équipes, barres, bannis, tableau…)", cheat: true },
+    Spec { name: "mesure", alias: "perf", args: &[(Arg::Text, false)], help: "Mesures : /mesure, /mesure demarrer, /mesure arreter", cheat: true },
     Spec { name: "graine", alias: "seed", args: &[], help: "Affiche la graine du monde", cheat: false },
     Spec { name: "liste", alias: "list", args: &[], help: "Liste les joueurs connectés", cheat: false },
     Spec { name: "dire", alias: "say", args: &[(Arg::Text, true)], help: "Annonce un message à tous", cheat: false },
@@ -391,6 +436,11 @@ pub fn hour_from(word: &str) -> Option<f64> {
     TIMES.iter().find(|t| t.0 == word).map(|t| t.1).or_else(|| word.parse::<f64>().ok().filter(|h| (0.0..=24.0).contains(h)))
 }
 
+/// Le mot d'une creature (celui de `/invoquer`), ou « creature ».
+pub fn mob_word(kind: u8) -> &'static str {
+    MOBS.iter().find(|m| m.1 == kind).map_or("creature", |m| m.0)
+}
+
 pub fn mob_from(word: &str) -> Option<u8> {
     let word = plain(word);
     MOBS.iter().find(|m| m.0 == word).map(|m| m.1)
@@ -522,7 +572,7 @@ mod tests {
         assert_eq!(suggest("/", &players, true).len(), COMMANDS.len());
         let free = suggest("/", &players, false);
         assert!(free.contains(&"aide".to_string()) && !free.contains(&"donner".to_string()));
-        assert_eq!(suggest("/di", &players, true), ["difficulte", "dire"]);
+        assert_eq!(suggest("/di", &players, true), ["difficulte", "disperser", "dialogue", "dire"]);
         // Apres la commande : les valeurs de l'argument.
         assert_eq!(suggest("/mode ", &players, true), MODES);
         assert_eq!(suggest("/mode cr", &players, true), ["creatif"]);

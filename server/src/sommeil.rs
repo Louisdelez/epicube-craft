@@ -157,6 +157,8 @@ impl Server {
             let fresh = c.home != Some(bed_spot(head)) || c.home_dim != 0;
             c.home = Some(bed_spot(head));
             c.home_dim = 0;
+            let fresh = fresh || self.forced_spawn(id).is_some();
+            self.forget_forced_spawn(id);
             if fresh {
                 self.info(id, "Point de réapparition défini");
             }

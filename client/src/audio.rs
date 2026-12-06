@@ -352,6 +352,8 @@ impl Source for VoiceOut {
 }
 
 struct Audio {
+    /// G12 : les bruits en cours (nom, categorie, fin prevue, signal d'arret), pour `/arreter_son`.
+    live: Vec<(String, Cat, Instant, Arc<std::sync::atomic::AtomicBool>)>,
     voices: HashMap<u32, Arc<Mutex<VoiceState>>>,
     /// La sortie doit vivre aussi longtemps que les sons.
     _stream: OutputStream,
@@ -470,6 +472,7 @@ pub fn init(dir: &Path, vol: Volumes) -> Option<String> {
     let seed = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(7, |d| d.subsec_nanos()) | 1;
     AUDIO.with(|a| {
         *a.borrow_mut() = Some(Audio {
+            live: Vec::new(),
             voices: HashMap::new(),
             _stream: stream,
             handle,
@@ -532,8 +535,18 @@ impl Audio {
         let (pick, jitter) = (self.rand(), self.rand());
         let Some(list) = self.clips.get(name).filter(|l| !l.is_empty()) else { return };
         let clip = &list[((pick * list.len() as f32) as usize).min(list.len() - 1)];
-        let src = SamplesBuffer::new(1, clip.rate, clip.data.clone()).speed((pitch * (0.94 + 0.12 * jitter)).clamp(0.3, 3.0));
+        let speed = (pitch * (0.94 + 0.12 * jitter)).clamp(0.3, 3.0);
+        let span = clip.data.len() as f32 / clip.rate.max(1) as f32 / speed;
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = stop.clone();
+        let src = SamplesBuffer::new(1, clip.rate, clip.data.clone()).speed(speed).stoppable().periodic_access(std::time::Duration::from_millis(25), move |s| {
+            if flag.load(std::sync::atomic::Ordering::Relaxed) {
+                s.stop();
+            }
+        });
         let _ = self.handle.play_raw(ChannelVolume::new(src, vec![l.min(1.5), r.min(1.5)]));
+        self.live.retain(|v| v.2 > now);
+        self.live.push((name.to_string(), cat, now + std::time::Duration::from_secs_f32(span + 0.1), stop));
         self.recent.insert(name.to_string(), now);
         if let Some(text) = sub.or_else(|| caption(name).map(str::to_string)) {
             self.subtitle(text, at);
@@ -719,6 +732,15 @@ pub fn ambience(name: &str, level: f32) {
     with(|a| {
         if let Some(l) = a.loops.get_mut(name) {
             l.target = level.clamp(0.0, 1.0);
+        }
+    });
+}
+
+/// G12 : arrete les bruits en cours, tous, d'une categorie ou d'un nom (`/arreter_son`).
+pub fn stop(cat: Option<Cat>, name: Option<&str>) {
+    with(|a| {
+        for v in a.live.iter().filter(|v| cat.is_none_or(|c| c == v.1) && name.is_none_or(|n| n == v.0)) {
+            v.3.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     });
 }

@@ -182,7 +182,8 @@ impl Server {
         let seed = self.world.graine();
         let (realm, bit) = match c.dim {
             shared::gen::SURFACE => {
-                let (ground, pays) = shared::gen::column_pays(seed, x, z);
+                let (ground, _) = shared::gen::column_pays(seed, x, z);
+                let pays = shared::gen::pays_at(seed, x, z);
                 let bit = if y < ground - 8 { em::cavern_bit(shared::gen::cavern_at(seed, x, y, z, ground)) } else { None };
                 match bit.or_else(|| em::surface_bit(pays)) {
                     Some(b) => (0, b),

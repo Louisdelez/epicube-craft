@@ -132,10 +132,23 @@ pub fn wrap(text: &str, s: f32, width: f32) -> Vec<String> {
         if Ui::text_width(&candidate, s) <= width || cur.is_empty() {
             *cur = candidate;
         } else {
-            lines.push(format!("  {word}"));
+            // G12 : la couleur en cours passe a la ligne suivante.
+            let carry = last_code(cur);
+            lines.push(format!("{carry}  {word}"));
         }
     }
     lines
+}
+
+/// Le dernier code de couleur d'une ligne riche (vide s'il n'y en a pas).
+fn last_code(line: &str) -> String {
+    let Some(i) = line.rfind('§') else { return String::new() };
+    let rest = &line[i + '§'.len_utf8()..];
+    match rest.chars().next() {
+        Some('#') => format!("§{}", rest.chars().take(7).collect::<String>()),
+        Some(c) => format!("§{c}"),
+        None => String::new(),
+    }
 }
 
 impl App {
@@ -259,7 +272,7 @@ mod tests {
         c.show("/");
         assert_eq!(press(&mut c, &[], "mo"), None);
         // Ce qui commence par « mo », puis ce qui le contient.
-        assert_eq!(c.suggestions(true), ["mode", "moi", "pointmonde"]);
+        assert_eq!(c.suggestions(true), ["mode", "mode_defaut", "monter", "moi", "pointmonde"]);
         // Tab prend la suggestion choisie ; la fleche du bas passe a la suivante.
         press(&mut c, &[KeyCode::ArrowDown], "");
         press(&mut c, &[KeyCode::ArrowUp], "");

@@ -46,17 +46,17 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 16. Progrès et statistiques | 6 | 5 | 0 | 1 | déblocage des recettes |
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 4 | 2 | 0 | difficulté régionale ; araignées à effets |
-| 19. Règles de jeu (59) | 59 | 53 | 6 | 0 | 6 règles qui attendent leur lot : blocs de commande (G17), `/execute` et fonctions (G12), fabrication limitée (G13), barre de repérage (G16) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 12 | 22 | 39 | 39 commandes absentes, 22 incomplètes |
+| 19. Règles de jeu (59) | 59 | 55 | 4 | 0 | 4 règles qui attendent leur lot : blocs de commande (G17), fabrication limitée (G13), barre de repérage (G16) |
+| 20. Commandes (≈ 90, regroupées) | 73 | 61 | 9 | 3 | `/recette` (G13), `/attribut` (G17), `/repere` et genres de `/particule` (G16), structures de `/batir` et fonctions d'objet (G15), états de bloc (G17) |
 | 21. Villageois et commerce | 24 | 14 | 10 | 0 | écarts d'offres et de prix ; portée 8 au lieu de 7 |
 | 22. Raids et présages | 9 | 7 | 2 | 0 | yamauba qui ne soignent pas ; cloche non sonnée |
-| **Total** | **501** | **399** | **54** | **48** | |
+| **Total** | **501** | **450** | **39** | **12** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
 et massue ; les 43 enchantements, la table, l'enclume et la meule ; les 40 effets ; l'alambic et les potions ; la
 nourriture ; la main secondaire et l'inventaire ; les postes de travail ; l'orientation ; progrès et statistiques ;
-raids. Ce qui manque est surtout **en bordure** : commandes d'administration et de cartes d'aventure, règles inertes,
+raids ; les commandes, administration comprise (G12). Ce qui manque est surtout **en bordure** : quelques règles inertes,
 et une série de petits écarts chiffrés.
 
 ## Les manques les plus importants, classés
@@ -631,8 +631,8 @@ n'agit pas (ou seulement en partie). La proposition est le nom français de la r
 | `locator_bar` (oui) | barre de repérage | `barre_de_reperage` : réglable mais sans effet, pas de barre | `différent` | `barre_reperage` |
 | `log_admin_commands` (oui) | journaliser les commandes | `journal_des_commandes` : ce qu'une commande de triche a fait s'écrit au journal du serveur entre crochets ; les autres joueurs le lisent si `retour_des_commandes` est vraie (`chat`, G11) | `identique` | — |
 | `max_block_modifications` (32 768) | limite de `/fill`, `/clone` | `blocs_par_commande` borne `/remplir` et `/cloner` (`cmd_fill`, `cmd_clone`, `server/src/commandes.rs`) (C11) | `identique` | — |
-| `max_command_forks` (65 536) | limite de `/execute` | `embranchements_max` : réglable mais sans effet, pas de `/execute` | `différent` | `max_branches` |
-| `max_command_sequence_length` (65 536) | limite des fonctions | `longueur_max_commandes` : réglable mais sans effet, pas de fonction | `différent` | `max_sequence` |
+| `max_command_forks` (65 536) | limite de `/execute` | `embranchements_max` : borne les sources de `/executer` (`cmd_execute`, `server/src/executer.rs`) (G12) | `identique` | — |
+| `max_command_sequence_length` (65 536) | limite des fonctions | `longueur_max_commandes` : borne les commandes que lance un `/executer` (`run_all`) ; les modes ont leurs scripts à la place des fonctions (G12) | `identique` | — |
 | `max_entity_cramming` (24) | étouffement par entassement | `entassement_max` : un corps que chevauchent au moins autant d'autres prend 6 points une fois sur quatre par tick, passagers mis à part, 0 l'arrête (`cram`, `server/src/mobs/neutres.rs`, G11) | `identique` | — |
 | `max_minecart_speed` (8, expérimental) | vitesse des chariots | `vitesse_max_chariot` : la vitesse de pointe des daihachi sur rail (`cart_tick`, `server/src/wagons.rs`, G11) | `identique` | — |
 | `max_snow_accumulation_height` (1) | neige qui s'empile | `hauteur_max_neige` dans la neige qui tombe (`server/src/chaudron.rs`) (C5) | `identique` | — |
@@ -674,84 +674,86 @@ des réglages de monde que Minecraft range dans `level.dat` : rien à changer.
 
 Source : `commands/Commands.java:152-306` et `server/commands/*.java`. Les commandes de développement
 (`raid`, `debugpath`, `debugmobspawning`, `warden_spawn_tracker`, `spawn_armor_trims`, `serverpack`, `debugconfig`,
-`chase`) ne sont pas comptées. Epicube : table `COMMANDS` (`shared/src/commands.rs`, 29 commandes, la plupart réservées
-aux mondes avec triche), exécution `command` (`server/src/chat.rs`) et, pour celles de C11, `server/src/commandes.rs` ;
-une commande inconnue peut être celle d'un mod (`mod_command`). Les noms anglais sont acceptés comme alias.
+`chase`) ne sont pas comptées. Epicube : table `COMMANDS` (`shared/src/commands.rs`, 82 commandes, la plupart réservées
+aux mondes avec triche ou aux opérateurs), exécution `command` (`server/src/chat.rs`) ; sélecteurs, `/executer`, données,
+tableau, équipes, outils et administration de G12 dans `server/src/ordres.rs`, `executer.rs`, `donnees.rs`, `tableau.rs`,
+`equipes.rs`, `outils.rs` et `admin.rs` ; une commande inconnue peut être celle d'un mod (`mod_command`). Les noms
+anglais sont acceptés comme alias, et les mots entre crochets, accolades ou guillemets restent d'un seul tenant.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition |
 |---|---|---|---|---|
-| Sélecteurs `@p @a @r @s @e` et arguments | viser | `targets` (`server/src/commandes.rs`) : `@p @a @r @s`, mais `@e` ne vise que les joueurs et pas d'arguments entre crochets (C11) | `différent` | `@e` sur les créatures, arguments `[distance=…]` |
+| Sélecteurs `@p @a @r @s @e` et arguments | viser | `@p @a @r @s @e @n` sur les joueurs, les créatures et les objets au sol, arguments `type`, `name`, `distance`, `x y z dx dy dz`, `limit`, `sort`, `tag`, `team`, `gamemode`, `level`, `scores`, `x_rotation`, `y_rotation` et leurs négations (`selecteur.rs`, `entities`) (G12) | `identique` | — |
 | `/help` | aide | `/aide` | `identique` | — |
 | `/gamemode` | mode | `/mode <mode> [joueur]` | `identique` | — |
-| `/defaultgamemode` | mode des nouveaux | seulement à la création du monde | `différent` | `/mode_defaut` |
+| `/defaultgamemode` | mode des nouveaux | `/mode_defaut` (G12) | `identique` | — |
 | `/difficulty` | difficulté | `/difficulte` | `identique` | — |
-| `/time set/add/query` (ticks, day/night/noon/midnight) | heure | `/heure` : régler seulement, un moment ou une heure de 0 à 24 (`hour_from`, `shared/src/commands.rs`) | `différent` | `/heure ajouter`, `/heure lire`, ticks |
-| `/weather` | météo | `/meteo clair/pluie/orage [durée]`, durées tirées comme Minecraft (C5) ; la durée est en secondes (Minecraft : ticks) | `différent` | durée en ticks |
-| `/teleport`, `/tp` (rotation, entité vers entité, `facing`) | déplacer | `/tp` coordonnées (`~`), joueur, cibles vers lieu ou joueur (C11) ; ni rotation, ni créatures, ni autre dimension | `différent` | rotation, `facing` |
-| `/give <cible> <objet>[composants] [n]` | donner | `/donner <objet> [n] [joueur]` (1 à 2 304), sans composants | `différent` | — |
-| `/clear [cible] [objet] [n]` | vider | `/vider [joueur]` sans filtre ni nombre | `différent` | filtre par objet |
-| `/enchant <cible> <ench> [niv]` (respecte max et incompatibilités) | enchanter | `/enchanter <ench> [niv]` sur l'objet tenu : objet et niveau max vérifiés, pas les incompatibilités, pas de cible | `différent` | vérifier les incompatibilités |
+| `/time set/add/query` (ticks, day/night/noon/midnight) | heure | `/heure fixer|ajouter|lire`, ticks, `5s`, `2d`, moments (jour, midi, nuit, minuit), et une heure `12h` (G12) | `identique` | — |
+| `/weather` | météo | `/meteo clair/pluie/orage [durée]` : des ticks, ou `300s`, `1d` ; sans durée, celles du cycle (C5, G12) | `identique` | — |
+| `/teleport`, `/tp` (rotation, entité vers entité, `facing`) | déplacer | `/tp` : lieu, entité, cibles vers lieu ou entité, lacet et tangage, `facing` un point ou une entité, créatures et objets, autre monde (G12) | `identique` | — |
+| `/give <cible> <objet>[composants] [n]` | donner | `/donner <cibles> <objet>[nom, enchantements, usure, casser, poser_sur] [n]` (et l'ancien ordre) (G12) | `identique` | — |
+| `/clear [cible] [objet] [n]` | vider | `/vider [cibles] [objet] [n]`, 0 pour compter sans retirer (G12) | `identique` | — |
+| `/enchant <cible> <ench> [niv]` (respecte max et incompatibilités) | enchanter | `/enchanter [cibles] <ench> [niveau]` : objet, niveau maximal et incompatibilités vérifiés (G12) | `identique` | — |
 | `/experience`, `/xp` add/set/query, points ou niveaux | expérience | `/xp ajouter/fixer/voir <cibles> <n> [points/niveaux]`, et `/xp <n>` (C11) | `identique` | — |
-| `/kill [cibles]` | tuer | `/tuer [joueur]` (joueurs seulement) | `différent` | créatures aussi |
-| `/summon <entité> [pos] [nbt]` | invoquer | `/invoquer` : 96 créatures, deux blocs devant soi (`MOBS`, `shared/src/commands.rs`) ; ni position ni données | `différent` | position |
-| `/spawnpoint [cibles] [pos]` | point de réapparition | `/apparition` : ici, soi, à la surface seulement | `différent` | cibles et position |
-| `/setworldspawn` | point du monde | `/pointmonde [x y z]` (`cmd_world_spawn`, `server/src/commandes.rs`) (C11), sans l'orientation | `différent` | orientation |
+| `/kill [cibles]` | tuer | `/tuer [cibles]` : joueurs, créatures et objets au sol (G12) | `identique` | — |
+| `/summon <entité> [pos] [nbt]` | invoquer | `/invoquer <créature> [x y z] [données]` : nom, vie, étiquettes, élan, regard, âge, feu (G12) | `identique` | — |
+| `/spawnpoint [cibles] [pos]` | point de réapparition | `/apparition [cibles] [x y z] [angle]`, dans tous les mondes, oublié quand un futon ou une ancre le remplace (G12) | `identique` | — |
+| `/setworldspawn` | point du monde | `/pointmonde [x y z] [lacet [tangage]]` (C11, G12) | `identique` | — |
 | `/seed` | graine | `/graine` | `identique` | — |
 | `/list` | joueurs | `/liste` | `identique` | — |
 | `/say` | annoncer | `/dire` | `identique` | — |
 | `/me` | action | `/moi` | `identique` | — |
 | `/msg`, `/tell`, `/w` | message privé | `/msg` (`/tell`) | `identique` | — |
-| `/teammsg`, `/tm` | message d'équipe | rien (les modes ont leurs équipes) | `absent` | `/equipe_msg` |
-| `/effect give/clear` | effets | `/effet <effet> [s] [niveau] [joueur]`, `/effet retirer [effet] [joueur]` (A3) ; ni `infinite` ni particules cachées, joueurs seulement | `différent` | `infini`, créatures |
+| `/teammsg`, `/tm` | message d'équipe | `/equipe_msg` (G12) | `identique` | — |
+| `/effect give/clear` | effets | `/effet donner <cibles> <effet> [s|infini] [niveau] [cacher]`, `/effet retirer`, aussi sur les créatures (A3, G12) | `identique` | — |
 | `/gamerule` | règles | `/regle [nom] [valeur]` (`cmd_rule`, `server/src/commandes.rs`) (C11) | `identique` | — |
 | `/advancement` | progrès | `/exploit donner/retirer <cible> tout/<rouleau>/<clé>` (F5b) | `identique` | `from`/`through`/`until` remplacés par le rouleau entier |
-| `/recipe give/take` | recettes | rien | `absent` | `/recette` |
-| `/attribute` | attributs | pas d'attributs | `absent` | `/attribut` |
-| `/damage` | blesser | rien | `absent` | `/blesser` |
-| `/item` (modifier un emplacement) | objets | rien | `absent` | `/objet` |
-| `/loot` | butin d'une table | rien | `absent` | `/butin` |
-| `/data` | lire/écrire les données | rien | `absent` | `/donnees` |
-| `/execute` | composer des commandes | rien | `absent` | `/executer` |
+| `/recipe give/take` | recettes | rien : toutes les recettes sont connues | `absent` | `/recette`, avec le livre de recettes (G13) |
+| `/attribute` | attributs | pas d'attributs | `absent` | `/attribut`, avec les attributs des entités (G17) |
+| `/damage` | blesser | `/blesser <cible> <dégâts> [genre] [by <entité>]` (`outils.rs`) (G12) | `identique` | — |
+| `/item` (modifier un emplacement) | objets | `/objet remplacer … avec|depuis`, `/objet modifier` avec `set_count`, `set_damage`, `set_name`, `set_enchantments` (`donnees.rs`) (G12) ; les autres fonctions d'objet manquent | `différent` | fonctions d'objet restantes avec les tables (G15) |
+| `/loot` | butin d'une table | `/butin donner|poser|inserer|remplacer … tuer|miner|peche|table` (`donnees.rs`) (G12) | `identique` | — |
+| `/data` | lire/écrire les données | `/donnees lire|fusionner|modifier|retirer` sur une entité, un bloc à contenu ou un stockage, chemins et SNBT (`snbt.rs`, `donnees.rs`) (G12) ; une créature n'expose que ses clés utiles | `identique` | — |
+| `/execute` | composer des commandes | `/executer` : as, at, positioned, rotated, facing, align, anchored, in, summon, on, if/unless (block, blocks, entity, score, dimension, loaded, biome, data, items), store (score, bossbar, storage, entity, block), run (`executer.rs`) (G12) | `identique` | — |
 | `/function`, `/schedule`, `/return` | fonctions | les modes ont des scripts Lua à la place | `différent` | — |
-| `/scoreboard`, `/trigger` | scores | `/tableau` : objectifs, scores fixer/ajouter/retirer, affichage sur le côté (`cmd_scoreboard`, `server/src/commandes.rs`) (C11) ; ni critères, ni `/trigger`, ni autres emplacements | `différent` | critères, `/declencher` |
-| `/team` | équipes | rien | `absent` | `/equipe` |
-| `/tag` | étiquettes d'entités | rien | `absent` | `/etiquette` |
-| `/bossbar` | barre de boss | pas de commande ; seules les barres du ryūjin et du raid (`RaidBar`) existent | `absent` | `/barre` |
+| `/scoreboard`, `/trigger` | scores | `/tableau` : objectifs à critères (morts, victimes, statistiques, vie, faim, niveau…), nom affiché, côté, liste, sous le nom, opérations, effacer, permettre ; `/declencher` (`tableau.rs`) (C11, G12) | `identique` | — |
+| `/team` | équipes | `/equipe` : couleur, nom, préfixe, suffixe, tir ami, invisibles, noms, messages de mort, collisions (`equipes.rs`) (G12) | `identique` | — |
+| `/tag` | étiquettes d'entités | `/etiquette` (G12) | `identique` | — |
+| `/bossbar` | barre de boss | `/barre` : nom riche, couleur, style à crans, valeur, maximum, visible, joueurs (G12) | `identique` | — |
 | `/title` | gros titres | `/titre` : titre, sous-titre, barre d'action, effacer, réinitialiser, délais (`cmd_title`) (F1, C11) | `identique` | — |
-| `/tellraw` | texte riche | rien | `absent` | `/texte` |
-| `/dialog` (26.3) | boîtes de dialogue | rien | `absent` | `/dialogue` |
-| `/particle` | particules | `/particule` : nom, lieu, écart, vitesse, nombre, `force` (512 blocs) (`cmd_particle`) (F4), 23 genres seulement | `différent` | `/particule` |
-| `/playsound`, `/stopsound` | sons | rien | `absent` | `/son` |
-| `/posteffect` | effet d'écran | rien | `absent` | `/filtre` |
-| `/fill`, `/fillbiome`, `/setblock`, `/clone` | construire en masse | `/remplir` (creux, contour, garder, détruire), `/poser`, `/cloner` (masque), bornés par `blocs_par_commande` (C11) ; pas de `/fillbiome`, ni états de bloc, ni filtre ou déplacement au clonage | `différent` | `/remplir_biome` |
-| `/place` (structure, arbre, gabarit) | poser une structure | rien | `absent` | `/batir` |
-| `/locate` (structure, biome) | trouver | rien | `absent` | `/sagasu` (chercher) |
-| `/forceload` | garder des chunks chargés | rien | `absent` | `/garder_charge` |
-| `/worldborder` | bordure du monde | `/bordure voir/fixer/ajouter/centre/degats/marge/alerte` (`cmd_border`, `server/src/kyokai.rs`) (E10) ; durées en secondes (Minecraft : ticks) | `différent` | durées en ticks |
-| `/spreadplayers` | disperser | rien (les modes le font) | `absent` | `/disperser` |
-| `/spectate` | voir par les yeux | rien | `absent` | `/posseder` |
-| `/ride` | monter / descendre | rien (chariot au clic) | `absent` | `/monter` |
-| `/rotate` | tourner une entité | rien | `absent` | `/tourner` |
-| `/swing` (26.3) | geste du bras | rien | `absent` | `/geste` |
-| `/random` | tirage | rien | `absent` | `/omikuji` |
-| `/stopwatch` (26.3) | chronomètre | rien | `absent` | `/chrono` |
-| `/tick` (geler, accélérer) | contrôle du temps serveur | rien | `absent` | `/rythme` |
-| `/waypoint` | points de passage | rien | `absent` | `/repere` |
-| `/compute` (26.3) | calcul | rien | `absent` | `/calcul` |
-| `/fetchprofile` (26.3) | profil d'un joueur | rien | `absent` | — |
-| `/reload` | recharger les données | rien | `absent` | `/recharger` |
+| `/tellraw` | texte riche | `/texte` : composants JSON, couleurs, sélecteurs, scores (`texte.rs`) (G12) | `identique` | — |
+| `/dialog` (26.3) | boîtes de dialogue | `/dialogue montrer|effacer` : titre, lignes, boutons qui lancent une commande (G12) | `identique` | — |
+| `/particle` | particules | `/particule` : nom, lieu, écart, vitesse, nombre, `force` (512 blocs) (`cmd_particle`) (F4), 23 genres seulement | `différent` | les genres restants (G16) |
+| `/playsound`, `/stopsound` | sons | `/son` (catégorie, volume, hauteur, volume minimal, portée) et `/arreter_son` (G12) | `identique` | — |
+| `/posteffect` | effet d'écran | `/filtre` : inverser, kappa, jorogumo, flou (passe finale du rendu) (G12) | `identique` | — |
+| `/fill`, `/fillbiome`, `/setblock`, `/clone` | construire en masse | `/remplir`, `/poser`, `/cloner` (C11) et `/remplir_biome` par cases de 4 x 4 colonnes, gardé avec le monde et envoyé aux clients (G12) ; ni états de bloc, ni filtre ou déplacement au clonage | `différent` | états de bloc (G17) |
+| `/place` (structure, arbre, gabarit) | poser une structure | `/batir arbre <genre>` (G12) ; pas encore les structures entières | `différent` | structures et gabarits (G15) |
+| `/locate` (structure, biome) | trouver | `/sagasu structure|biome`, dans les trois mondes, avec la distance (G12) | `identique` | — |
+| `/forceload` | garder des chunks chargés | `/garder_charge ajouter|retirer|lire` : chargés et vivants sans joueur, gardés avec le monde (G12) | `identique` | — |
+| `/worldborder` | bordure du monde | `/bordure voir/fixer/ajouter/centre/degats/marge/alerte` (`cmd_border`, `server/src/kyokai.rs`) (E10), durées en ticks (G12) | `identique` | — |
+| `/spreadplayers` | disperser | `/disperser` : écart, portée, équipes ensemble, `sous` (G12) | `identique` | — |
+| `/spectate` | voir par les yeux | `/posseder [cible] [joueur]` : une créature ou un joueur (G11, G12) | `identique` | — |
+| `/ride` | monter / descendre | `/monter <cible> monter <véhicule>|descendre`, sans boucle (G12) | `identique` | — |
+| `/rotate` | tourner une entité | `/tourner` : angles, `facing` un point ou une entité (G12) | `identique` | — |
+| `/swing` (26.3) | geste du bras | `/geste` : les joueurs (les créatures n'ont pas de geste à part) (G12) | `identique` | — |
+| `/random` | tirage | `/omikuji valeur|lancer|reinit`, suites de tirages gardées avec le monde (G12) | `identique` | — |
+| `/stopwatch` (26.3) | chronomètre | `/chrono creer|interroger|redemarrer|retirer` (G12) | `identique` | — |
+| `/tick` (geler, accélérer) | contrôle du temps serveur | `/rythme lire|rythme|geler|reprendre|pas|sprint` : le monde gèle, les joueurs bougent encore (G12) | `identique` | — |
+| `/waypoint` | points de passage | rien | `absent` | `/repere`, avec la barre de repérage (G16) |
+| `/compute` (26.3) | calcul | `/calcul` : opérations, parenthèses, fonctions, scores ; le résultat se stocke (G12) | `identique` | — |
+| `/fetchprofile` (26.3) | profil d'un joueur | les comptes Epicube n'ont pas de profil public | `différent` | — |
+| `/reload` | recharger les données | `/recharger` : équipes, barres, stockage, bannis, liste blanche, tableau (G12) | `identique` | — |
 | `/datapack` | packs de données | les mods se choisissent avant la partie | `différent` | — |
-| `/debug`, `/perf`, `/jfr` | mesures | F3 seulement | `absent` | `/mesure` |
-| `/version` | version | rien | `absent` | `/version` |
-| `/test` | tests de jeu | rien | `absent` | — |
-| `/kick` | expulser | rien en commande (les scripts peuvent) | `absent` | `/expulser` |
-| `/ban`, `/ban-ip`, `/banlist`, `/pardon`, `/pardon-ip` | bannir | rien | `absent` | `/bannir`, `/gracier` |
-| `/op`, `/deop` | droits | « triche » par monde seulement | `absent` | `/op` |
-| `/whitelist` | liste blanche | parties privées « amis » (`server/src/lib.rs`) | `différent` | — |
-| `/save-all`, `/save-on`, `/save-off` | sauvegarde | automatique toutes les 30 s (`tick`, `server/src/lib.rs`), pas de commande | `différent` | `/sauver` |
-| `/stop` | arrêter le serveur | rien en commande | `absent` | `/arreter` |
-| `/setidletimeout` | expulser les inactifs | rien | `absent` | `/inactivite` |
-| `/transfer` | envoyer vers un autre serveur | rien | `absent` | `/transferer` |
+| `/debug`, `/perf`, `/jfr` | mesures | `/mesure [demarrer|arreter]` (G12) | `identique` | — |
+| `/version` | version | `/version` (G12) | `identique` | — |
+| `/test` | tests de jeu | les tests du jeu tournent hors de la partie (`cargo test`) | `différent` | — |
+| `/kick` | expulser | `/expulser` (G12) | `identique` | — |
+| `/ban`, `/ban-ip`, `/banlist`, `/pardon`, `/pardon-ip` | bannir | `/bannir`, `/bannir_ip`, `/bannis`, `/gracier`, `/gracier_ip`, vérifiés à l'entrée (`admin.rs`) (G12) | `identique` | — |
+| `/op`, `/deop` | droits | `/operateur` (`/op`), `/destituer` (`/deop`) : un opérateur lance la triche même sans triche ; l'hôte, l'administration (G12) | `identique` | — |
+| `/whitelist` | liste blanche | `/liste_blanche` (et les parties privées « amis ») (G12) | `identique` | — |
+| `/save-all`, `/save-on`, `/save-off` | sauvegarde | `/sauver [tout|activer|desactiver]`, et la sauvegarde toutes les 30 s (G12) | `identique` | — |
+| `/stop` | arrêter le serveur | `/arreter` : sauve, met chacun dehors, s'arrête (G12) | `identique` | — |
+| `/setidletimeout` | expulser les inactifs | `/inactivite <minutes>` (G12) | `identique` | — |
+| `/transfer` | envoyer vers un autre serveur | `/transferer <hôte> [port] [cibles]` : le client s'y reconnecte (G12) | `identique` | — |
 | `/publish`, `/unpublish` | ouvrir au réseau local | partie publique/privée depuis le menu | `différent` | — |
 
 ## 21. Villageois et commerce

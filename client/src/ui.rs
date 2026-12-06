@@ -325,10 +325,29 @@ impl Ui {
     }
 
     pub fn text_width(s: &str, scale: f32) -> f32 {
+        // G12 : les codes de couleur (`§`) ne prennent pas de place.
+        if s.contains('§') {
+            return Self::text_width(&shared::texte::strip(s), scale);
+        }
         s.chars().map(|c| glyph(c).adv).sum::<f32>() * Self::font_k(scale)
     }
 
     fn glyphs(&mut self, x: f32, y: f32, k: f32, s: &str, color: [f32; 4]) {
+        // G12 : un texte riche se dessine morceau par morceau, chacun de sa teinte (l'ombre reste sombre).
+        if s.contains('§') {
+            let mut pen = x;
+            let shadow = color[0] < 0.3 && color[1] < 0.3 && color[2] < 0.3;
+            for (tint, part) in shared::texte::segments(s) {
+                let c = match tint {
+                    Some(t) if shadow => [t[0] * 0.22, t[1] * 0.22, t[2] * 0.24, color[3]],
+                    Some(t) => [t[0], t[1], t[2], color[3]],
+                    None => color,
+                };
+                self.glyphs(pen, y, k, &part, c);
+                pen += part.chars().map(|ch| glyph(ch).adv).sum::<f32>() * k;
+            }
+            return;
+        }
         let mut pen = x;
         for ch in s.chars() {
             let g = glyph(ch);

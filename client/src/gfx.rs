@@ -49,6 +49,8 @@ pub struct Post {
     pub tan_half: f32,
     /// Force des contours a l'encre (0 = aucun).
     pub ink: f32,
+    /// G12 : l'effet d'ecran de `/filtre` (0 aucun).
+    pub filter: f32,
 }
 
 #[repr(C)]
@@ -911,7 +913,7 @@ impl Gfx {
             a: [NEAR, FAR, post.tan_half, w / h],
             // Trait plus epais sur les ecrans a haute densite.
             b: [1.0 / sw, 1.0 / sh, post.ink, (sh / 800.0).round().max(1.0)],
-            c: [sw / w, sh / h, 0.0, 0.0],
+            c: [sw / w, sh / h, post.filter, 0.0],
         };
         self.queue.write_buffer(&self.pbuf, 0, bytemuck::bytes_of(&pu));
 

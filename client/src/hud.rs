@@ -1164,7 +1164,8 @@ impl App {
         ];
         match self.dim {
             0 => {
-                let (ground, pays) = gen::column_pays(self.world_seed, bx, bz);
+                let (ground, _) = gen::column_pays(self.world_seed, bx, bz);
+                let pays = gen::pays_at(self.world_seed, bx, bz);
                 left.push(format!("Biome : {} - sol à {ground}", pays.name()));
                 if by < ground - 4 {
                     left.push(format!("Sous-sol : {}", gen::cavern_at(self.world_seed, bx, by, bz, ground).name()));
@@ -1463,6 +1464,24 @@ impl App {
             }
         }
 
+        // G12 : la boite de `/dialogue` : voile sombre, titre, lignes, boutons (« Fermer » s'il n'y en a pas).
+        if let Some((title, lines, buttons)) = &self.dialog {
+            ui.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.0, 0.55]);
+            let big = s * 1.5;
+            let mut y = (h / 2.0 - 40.0 * s - lines.len() as f32 * 10.0 * s).max(10.0 * s).floor();
+            ui.text(((w - Ui::text_width(title, big)) / 2.0).floor(), y, big, title, WHITE);
+            y += 20.0 * s;
+            for l in lines.iter().flat_map(|l| crate::chatbox::wrap(l, s, w * 0.7)) {
+                ui.text(((w - Ui::text_width(&l, s)) / 2.0).floor(), y, s, &l, WHITE);
+                y += 10.0 * s;
+            }
+            let labels: Vec<String> = if buttons.is_empty() { vec!["Fermer".into()] } else { buttons.clone() };
+            for ((x, by, bw, bh), label) in dialog_buttons(w, h, s, labels.len()).into_iter().zip(labels) {
+                let hot = inp.mouse.0 >= x && inp.mouse.0 < x + bw && inp.mouse.1 >= by && inp.mouse.1 < by + bh;
+                ui.bevel(x, by, bw, bh, s, if hot { [0.45, 0.42, 0.62, 1.0] } else { [0.3, 0.3, 0.36, 1.0] }, PANEL_LIGHT, PANEL_DARK);
+                ui.text((x + (bw - Ui::text_width(&label, s)) / 2.0).floor(), by + 6.0 * s, s, &label, WHITE);
+            }
+        }
         // Un spectateur n'a ni barre rapide, ni vie, ni faim.
         if self.mode == shared::rules::SPECTATOR {
             self.draw_messages(ui, s);
@@ -1675,6 +1694,30 @@ impl App {
             ui.bevel(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
             ui.rect(x, y, bw * progress.clamp(0.0, 1.0), bh, [0.85, 0.18, 0.2, 1.0]);
         }
+        // G12 : les barres de /barre, sous celles du boss et du raid.
+        let mut by = 16.0 * s + if self.boss.is_some() { 20.0 * s } else { 0.0 } + if self.raid.is_some() { 20.0 * s } else { 0.0 };
+        for (title, progress, color, style) in &self.bars {
+            let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
+            let x = ((w - bw) / 2.0).floor();
+            let ink: [f32; 4] = match color {
+                0 => [0.93, 0.45, 0.75, 1.0],
+                1 => [0.25, 0.6, 0.95, 1.0],
+                2 => [0.85, 0.18, 0.2, 1.0],
+                3 => [0.3, 0.85, 0.3, 1.0],
+                4 => [0.95, 0.85, 0.25, 1.0],
+                5 => [0.65, 0.3, 0.9, 1.0],
+                _ => [0.95, 0.95, 0.95, 1.0],
+            };
+            ui.text((w - Ui::text_width(title, s)) / 2.0, by - 11.0 * s, s, title, WHITE);
+            ui.bevel(x - s, by - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
+            ui.rect(x, by, bw * progress.clamp(0.0, 1.0), bh, ink);
+            // Les crans du style : 6, 10, 12 ou 20 parts.
+            let notches = [0, 6, 10, 12, 20].get(*style as usize).copied().unwrap_or(0);
+            for k in 1..notches {
+                ui.rect((x + bw * k as f32 / notches as f32).floor(), by, s, bh, [0.0, 0.0, 0.0, 0.55]);
+            }
+            by += 20.0 * s;
+        }
         // Avancement du minage.
         if let Some(frac) = self.dig_frac {
             ui.rect(w / 2.0 - 12.0 * s, h / 2.0 + 9.0 * s, 24.0 * s, 3.0 * s, [0.0, 0.0, 0.0, 0.6]);
@@ -1862,6 +1905,14 @@ impl App {
 }
 
 /// Les deux boutons de l'ecran de mort : (x, y, largeur, hauteur) de « Reapparaitre » et de « Ecran titre ».
+/// G12 : les boutons de la boite de `/dialogue`, empiles sous le texte.
+pub fn dialog_buttons(w: f32, h: f32, s: f32, n: usize) -> Vec<(f32, f32, f32, f32)> {
+    let (bw, bh) = (200.0 * s, 20.0 * s);
+    let x = ((w - bw) / 2.0).floor();
+    let top = (h / 2.0 + 10.0 * s).floor();
+    (0..n).map(|k| (x, top + k as f32 * 24.0 * s, bw, bh)).collect()
+}
+
 pub fn death_buttons(w: f32, h: f32, s: f32) -> [(f32, f32, f32, f32); 2] {
     let (bw, bh) = (200.0 * s, 20.0 * s);
     let x = ((w - bw) / 2.0).floor();
@@ -1938,7 +1989,8 @@ impl App {
         let n = self.tab.len();
         let cols = n.div_ceil(20).max(1);
         let rows = n.div_ceil(cols);
-        let name_w = self.tab.iter().map(|p| Ui::text_width(&p.0, s)).fold(0.0f32, f32::max);
+        let shown = |n: &String| self.decor.get(n).map(|d| d.0.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| n.clone());
+        let name_w = self.tab.iter().map(|p| Ui::text_width(&shown(&p.0), s)).fold(0.0f32, f32::max);
         let cw = (name_w + 32.0 * s).max(80.0 * s);
         let (tw, lh) = (cw * cols as f32 + (cols as f32 - 1.0) * 5.0 * s, 9.0 * s);
         let x0 = ((w - tw) / 2.0).floor();
@@ -1952,7 +2004,7 @@ impl App {
             ui.rect(x, y, cw, lh - s, [1.0, 1.0, 1.0, 0.12]);
             platform_logo(ui, x + s, y, s, *platform);
             let spectator = *mode == shared::rules::SPECTATOR;
-            ui.text(x + 11.0 * s, y + 0.5 * s, s, name, if spectator { [0.6, 0.6, 0.62, 1.0] } else { WHITE });
+            ui.text(x + 11.0 * s, y + 0.5 * s, s, &shown(name), if spectator { [0.6, 0.6, 0.62, 1.0] } else { WHITE });
             // La latence : cinq barres sous 150 ms, quatre sous 300, trois sous 600, deux sous 1000, une au-dela ;
             // une croix rouge si on ne la connait pas.
             let bars = match *ping {

@@ -1236,6 +1236,11 @@ pub struct App {
     pub(crate) steed_jumper: bool,
     /// G11 : la creature dans laquelle le spectateur est entre (il voit par ses yeux ; Maj pour en sortir).
     possess: Option<u32>,
+    /// G12 : `/posseder` sur un joueur : on voit par ses yeux.
+    possess_player: Option<u32>,
+    /// G12 : la boite de `/dialogue` ouverte (titre, lignes, boutons) et l'effet d'ecran de `/filtre`.
+    dialog: Option<(String, Vec<String>, Vec<String>)>,
+    pub filter: u8,
     /// G10 : l'ittan-momen adulte sur lequel on se tient, et ou il etait : on se deplace avec lui.
     deck: Option<(u32, Vec3)>,
     pub(crate) ride_charge: Option<f32>,
@@ -1325,6 +1330,9 @@ pub struct App {
     boss: Option<(f32, u8)>,
     /// La barre du raid ou l'on se tient : avancement (0 a 1), titre.
     raid: Option<(f32, String)>,
+    /// G12 : le nom montre et la ligne sous le nom de chaque joueur (`ServerMsg::Decor`), et les barres de `/barre`.
+    decor: std::collections::HashMap<String, (String, String, String)>,
+    bars: Vec<(String, f32, u8, u8)>,
     /// Pseudos a afficher : (x, y a l'ecran, texte).
     labels: Vec<(f32, f32, String, u8)>,
     debug: bool,
@@ -1374,6 +1382,8 @@ pub struct App {
     death_confirm: bool,
     /// Quitter vers l'ecran titre (le bouton de l'ecran de mort).
     pub to_title: bool,
+    /// G12 : `/transferer` : l'adresse du serveur ou aller jouer.
+    pub transfer: Option<String>,
     /// La liste des joueurs montree sans tenir Tab (vitrine `EPICUBE_DEMO=ecran`).
     show_tab: bool,
     sidebar: Option<(String, Vec<(String, i32)>)>,
@@ -1581,6 +1591,9 @@ impl App {
             steer_sent: 0,
             steed_jumper: false,
             possess: None,
+            possess_player: None,
+            dialog: None,
+            filter: 0,
             deck: None,
             ride_charge: None,
             steed_hp: None,
@@ -1634,6 +1647,8 @@ impl App {
             dim: 0,
             boss: None,
             raid: None,
+            decor: Default::default(),
+            bars: Vec::new(),
             labels: Vec::new(),
             debug: false,
             hide_hud: false,
@@ -1664,6 +1679,7 @@ impl App {
             death_t: 0.0,
             death_confirm: false,
             to_title: false,
+            transfer: None,
             show_tab: false,
             sidebar: None,
             drag: None,
@@ -1755,7 +1771,7 @@ impl App {
 
     /// La souris doit-elle etre capturee (mode jeu) ?
     fn want_grab(&self) -> bool {
-        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open())
+        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && self.dialog.is_none()
     }
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
@@ -2401,6 +2417,41 @@ impl App {
                     }
                 }
                 ServerMsg::DebugInfo { reduced } => self.reduced_debug = reduced,
+                ServerMsg::Look { yaw, pitch } => (self.yaw, self.pitch) = (yaw as f32, pitch as f32),
+                ServerMsg::Decor { names } => self.decor = names.into_iter().map(|(n, tab, head, below)| (n, (tab, head, below))).collect(),
+                ServerMsg::BossBars { bars } => self.bars = bars,
+                ServerMsg::Biomes { cells, reset } => {
+                    let seed = self.world_seed;
+                    if reset {
+                        shared::gen::clear_pays(seed);
+                    }
+                    let mut keys = std::collections::HashSet::new();
+                    for (x, z, k) in cells {
+                        shared::gen::set_pays(seed, (x, z), shared::pays::ALL.get(k as usize).copied());
+                        keys.insert(((x * 4).div_euclid(16) - self.origin[0] / 16, (z * 4).div_euclid(16) - self.origin[1] / 16));
+                    }
+                    if reset {
+                        keys.extend(self.world.chunks.keys().copied());
+                    }
+                    for k in keys.into_iter().filter(|k| self.world.chunks.contains_key(k)) {
+                        self.dirty.insert(k);
+                    }
+                }
+                ServerMsg::Spectate { target } => {
+                    (self.possess, self.possess_player) = match target {
+                        Some((true, id)) => (Some(id), None),
+                        Some((false, id)) => (None, Some(id)),
+                        None => (None, None),
+                    };
+                }
+                ServerMsg::Dialog { title, lines, buttons } => self.dialog = (!title.is_empty()).then_some((title, lines, buttons)),
+                ServerMsg::PostEffect { kind } => self.filter = kind,
+                ServerMsg::Transfer { host, port } => self.transfer = Some(format!("{host}:{port}")),
+                ServerMsg::PlaySound { name, pos, volume, pitch, cat, range } => {
+                    let at = self.loc(pos);
+                    audio::play_as(&name, at, volume, pitch, range, sound_cat(cat), String::new());
+                }
+                ServerMsg::StopSound { cat, name } => audio::stop((cat != 0 && cat != 255).then(|| sound_cat(cat)), (!name.is_empty()).then_some(name.as_str())),
                 ServerMsg::Tints { id, mob, tints } => {
                     if mob {
                         if let Some(m) = self.mobs.get_mut(&id) {
@@ -3285,7 +3336,7 @@ impl App {
             let (bx, bz) = (eye.x.floor() as i32, eye.z.floor() as i32);
             let (region, sea) = match self.dim {
                 0 => {
-                    let p = shared::gen::column_pays(self.world_seed, bx, bz).1;
+                    let p = shared::gen::pays_at(self.world_seed, bx, bz);
                     (Some(format!("{p:?}").to_lowercase()), p.is_ocean() || format!("{p:?}").contains("River"))
                 }
                 1 => (Some(format!("{:?}", shared::gen::yomi_biome(self.world_seed, bx, bz)).to_lowercase()), false),
@@ -3976,6 +4027,24 @@ impl App {
         }
         // Le spectateur dans une creature : a ses yeux, de son regard, jusqu'a Maj (ou qu'elle disparaisse, ou qu'il
         // quitte le mode spectateur).
+        // G12 : `/posseder` un joueur : a ses yeux et de son regard.
+        if let Some(id) = self.possess_player {
+            let leave = self.mode != shared::rules::SPECTATOR || inp.pressed.contains(&self.keys.key(controls::Act::Down));
+            match self.others.get(&id).filter(|_| !leave) {
+                Some(r) => {
+                    self.pos = r.shown;
+                    self.yaw = r.yaw;
+                    self.vel = Vec3::ZERO;
+                    self.send_acc += dt;
+                    if self.send_acc >= 1.0 / TPS as f32 {
+                        self.send_acc = 0.0;
+                        self.net.send(ClientMsg::Pos { pos: self.abs(self.pos), yaw: self.yaw as f64, pitch: self.pitch as f64, on_ground: false });
+                    }
+                    return false;
+                }
+                None => self.possess_player = None,
+            }
+        }
         if let Some(id) = self.possess {
             let leave = self.mode != shared::rules::SPECTATOR || inp.pressed.contains(&self.keys.key(controls::Act::Down));
             match self.mobs.get(&id).filter(|_| !leave) {
@@ -4869,6 +4938,17 @@ impl App {
                 if let Some(sc) = self.shiken.as_mut() {
                     let out = sc.click(inp.mouse, w, h, s);
                     self.kensa_outcome(out);
+                }
+            }
+            // G12 : les boutons de la boite de `/dialogue`.
+            if inp.lmb_click && self.dialog.is_some() {
+                let n = self.dialog.as_ref().map_or(0, |d| d.2.len().max(1));
+                let rects = hud::dialog_buttons(w, h, s, n);
+                let hit = |b: &(f32, f32, f32, f32)| inp.mouse.0 >= b.0 && inp.mouse.0 < b.0 + b.2 && inp.mouse.1 >= b.1 && inp.mouse.1 < b.1 + b.3;
+                if let Some(k) = rects.iter().position(hit) {
+                    audio::play("clic", 0.6);
+                    self.dialog = None;
+                    self.net.send(ClientMsg::DialogChoice { button: k as u8 });
                 }
             }
             // Les boutons de l'ecran de mort, actifs au bout d'une seconde : reapparaitre (en extreme, devenir
@@ -6850,7 +6930,15 @@ impl App {
             let clip = vp * head.extend(1.0);
             if clip.w > 0.1 {
                 let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
-                self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h, r.name.clone(), r.platform));
+                // G12 : le nom que donne son equipe (vide : cache), et la ligne du tableau sous son nom.
+                let (shown, below) = self.decor.get(&r.name).map(|d| (d.1.clone(), d.2.clone())).unwrap_or_else(|| (r.name.clone(), String::new()));
+                let (x, y) = ((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h);
+                if !shown.is_empty() {
+                    self.labels.push((x, y, shown, r.platform));
+                    if !below.is_empty() {
+                        self.labels.push((x, y + 11.0 * (h / 360.0).max(1.0).floor(), below, u8::MAX));
+                    }
+                }
             }
         }
         // G7 : la creature nommee que l'on vise montre son nom au-dessus d'elle (shouldShowName).
@@ -7432,6 +7520,11 @@ impl Shell {
         if self.game.as_ref().is_some_and(|g| g.to_title) {
             self.leave(gfx);
         }
+        // G12 : envoye vers un autre serveur.
+        if let Some(addr) = self.game.as_mut().and_then(|g| g.transfer.take()) {
+            self.leave(gfx);
+            self.connect(&addr);
+        }
         // Refuse avant d'etre entre : on revient au menu, qui affiche le motif.
         if let Some(reason) = self.game.as_ref().filter(|g| !g.joined).and_then(|g| g.lost.clone()) {
             let local = self.is_local();
@@ -7518,7 +7611,8 @@ impl Shell {
         match &out {
             Some(o) => {
                 let ink = self.settings.ink && std::env::var("EPICUBE_INK").map_or(true, |v| v != "0");
-                let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 } };
+                let filter = self.game.as_ref().map_or(0.0, |g| g.filter as f32);
+                let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter };
                 gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &o.glow, &ui.v)
             }
             None => {
@@ -7529,7 +7623,7 @@ impl Shell {
                     params: [1.0, 2.0, 0.5, 1.0],
                     sun: [1.0; 4],
                 };
-                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &ui.v);
+                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0, filter: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &ui.v);
             }
         }
         if let Some((path, ok)) = gfx.captured.take() {
@@ -8574,5 +8668,20 @@ mod tests {
         assert_eq!(capture_path(&dir, t).file_name().unwrap(), "2026-12-05_14.03.22_1.png");
         assert_eq!(capture_path(&dir, std::time::UNIX_EPOCH).file_name().unwrap(), "1970-01-01_00.00.00.png");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// G12 : la categorie de son d'un numero de `shared::proto::SOUND_CATS`.
+fn sound_cat(cat: u8) -> audio::Cat {
+    use audio::Cat;
+    match cat {
+        1 | 2 => Cat::Records,
+        3 => Cat::Weather,
+        4 => Cat::Blocks,
+        5 => Cat::Hostile,
+        6 => Cat::Neutral,
+        7 | 9 => Cat::Players,
+        8 => Cat::Ambient,
+        _ => Cat::Ui,
     }
 }

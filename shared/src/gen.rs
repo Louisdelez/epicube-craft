@@ -222,7 +222,7 @@ pub fn column_pays(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
         return (crate::sekai::flat_top(f), f.pays);
     }
     if seed.deep() {
-        (crate::chikei::top_at(seed, x, z), pays_at(seed, x, z))
+        (crate::chikei::top_at(seed, x, z), natural_pays(seed, x, z))
     } else {
         let (h, b) = column(seed, x, z);
         (h, Pays::of_family(b))
@@ -231,7 +231,58 @@ pub fn column_pays(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
 
 /// Le pays d'une colonne : en generation 2, celui de son climat (les terres volcaniques prennent la moitie des pics
 /// de pierre) ; en generation 1, le pays type de son biome.
+/// G12 : les pays changes par `/remplir_biome` (fillbiome), par cases de 4 x 4 colonnes comme les cellules de biome de
+/// Minecraft : (graine, case x, case z) -> rang dans `pays::ALL`. Partages par le serveur et le client d'un meme
+/// programme ; le client distant les recoit du serveur (`ServerMsg::Biomes`).
+static PAYS_SET: std::sync::OnceLock<std::sync::RwLock<std::collections::HashMap<(u32, i32, i32), u8>>> = std::sync::OnceLock::new();
+static PAYS_ANY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn pays_set() -> &'static std::sync::RwLock<std::collections::HashMap<(u32, i32, i32), u8>> {
+    PAYS_SET.get_or_init(Default::default)
+}
+
+/// Change le pays d'une case de 4 x 4 colonnes (None : rendu a la graine).
+pub fn set_pays(seed: Seed, cell: (i32, i32), pays: Option<Pays>) {
+    let mut m = pays_set().write().unwrap_or_else(|e| e.into_inner());
+    match pays.and_then(|p| crate::pays::ALL.iter().position(|q| *q == p)) {
+        Some(k) => {
+            m.insert((seed.n, cell.0, cell.1), k as u8);
+        }
+        None => {
+            m.remove(&(seed.n, cell.0, cell.1));
+        }
+    }
+    PAYS_ANY.store(!m.is_empty(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Oublie tous les pays changes d'une graine.
+pub fn clear_pays(seed: Seed) {
+    let mut m = pays_set().write().unwrap_or_else(|e| e.into_inner());
+    m.retain(|k, _| k.0 != seed.n);
+    PAYS_ANY.store(!m.is_empty(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Les cases changees d'une graine : (case x, case z, rang dans `pays::ALL`).
+pub fn pays_cells(seed: Seed) -> Vec<(i32, i32, u8)> {
+    let m = pays_set().read().unwrap_or_else(|e| e.into_inner());
+    let mut v: Vec<(i32, i32, u8)> = m.iter().filter(|(k, _)| k.0 == seed.n).map(|(k, p)| (k.1, k.2, *p)).collect();
+    v.sort();
+    v
+}
+
+/// Le pays que la graine donne a une colonne, sans tenir compte de `/remplir_biome`.
 pub fn pays_at(seed: Seed, x: i32, z: i32) -> Pays {
+    if PAYS_ANY.load(std::sync::atomic::Ordering::Relaxed) {
+        let m = pays_set().read().unwrap_or_else(|e| e.into_inner());
+        if let Some(k) = m.get(&(seed.n, x.div_euclid(4), z.div_euclid(4))) {
+            return crate::pays::ALL[*k as usize];
+        }
+    }
+    natural_pays(seed, x, z)
+}
+
+/// Le pays que la graine donne a une colonne.
+pub fn natural_pays(seed: Seed, x: i32, z: i32) -> Pays {
     if let Some(f) = crate::sekai::flat(seed.kind()) {
         return f.pays;
     }
@@ -336,7 +387,7 @@ impl Wood {
 /// les forets de Minecraft se partagent en biomes voisins.
 pub fn wood(seed: Seed, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
     if seed.deep() {
-        return wood_of(pays_at(seed, x, z));
+        return wood_of(natural_pays(seed, x, z));
     }
     let (fx, fz) = (x as f64, z as f64);
     let patch = |k: u32, scale: f64| noise2(fx * scale, fz * scale, seed.wrapping_add(k));
@@ -454,7 +505,7 @@ fn old_growth_floor(seed: Seed, x: i32, z: i32) -> Option<B> {
 pub fn reef(seed: Seed, x: i32, z: i32, h: i32, biome: Biome) -> Option<u8> {
     // En generation 2, les recifs d'Okinawa jusqu'a vingt-cinq blocs de fond (les recifs des mers chaudes).
     if seed.deep() {
-        if h + 3 > seed.sea() || h + 25 < seed.sea() || pays_at(seed, x, z) != Pays::WarmOcean {
+        if h + 3 > seed.sea() || h + 25 < seed.sea() || natural_pays(seed, x, z) != Pays::WarmOcean {
             return None;
         }
     } else if h + 3 > seed.sea() || h + 12 < seed.sea() || matches!(biome, Biome::Snow | Biome::Swamp | Biome::Volcano) {
@@ -472,7 +523,7 @@ pub fn reef(seed: Seed, x: i32, z: i32, h: i32, biome: Biome) -> Option<u8> {
 
 fn mangrove_warmth(seed: Seed, x: i32, z: i32) -> bool {
     if seed.deep() {
-        return pays_at(seed, x, z) == Pays::MangroveSwamp;
+        return natural_pays(seed, x, z) == Pays::MangroveSwamp;
     }
     fbm2(x as f64 * 0.0025, z as f64 * 0.0025, seed.wrapping_add(3), 2) > 0.06
 }
@@ -1213,7 +1264,7 @@ fn ores_deep(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) 
     };
     for ncz in cz - 1..=cz + 1 {
         for ncx in cx - 1..=cx + 1 {
-            let lands = |x: i32, z: i32| pays_at(seed, x, z);
+            let lands = |x: i32, z: i32| natural_pays(seed, x, z);
             for (k, place) in ORES.iter().enumerate() {
                 let mut rng = Rng::new((hash(ncx, 500 + k as i32, ncz, seed.wrapping_add(500)) as u64) << 32 | hash(ncz, 700 + k as i32, ncx, seed.n) as u64);
                 if place.rarity > 1 && rng.range(0, place.rarity) != 0 {
@@ -3542,7 +3593,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                         let every = if !seed.deep() {
                             5
                         } else {
-                            match pays_at(seed, x, z) {
+                            match natural_pays(seed, x, z) {
                                 Pays::BambooJungle => 5,
                                 Pays::Jungle => 40,
                                 _ => 0,

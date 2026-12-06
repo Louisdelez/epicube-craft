@@ -3,95 +3,42 @@
 use super::*;
 use shared::commands as cmd;
 use shared::gamerules as gr;
-use std::collections::BTreeMap;
 
-/// Le tableau des scores : des objectifs, chacun avec le score de chaque joueur, et celui qu'on affiche.
-#[derive(Default, Clone, Debug, PartialEq)]
-pub struct Scoreboard {
-    pub objectives: BTreeMap<String, BTreeMap<String, i32>>,
-    pub shown: Option<String>,
-}
+pub(crate) use crate::tableau::Scoreboard;
 
-impl Scoreboard {
-    pub fn to_text(&self) -> String {
-        let mut out = String::new();
-        if let Some(s) = &self.shown {
-            out += &format!("affiche={s}\n");
-        }
-        for (name, scores) in &self.objectives {
-            out += &format!("objectif={name}\n");
-            for (who, n) in scores {
-                out += &format!("score={name}|{who}|{n}\n");
-            }
-        }
-        out
-    }
-
-    pub fn from_text(text: &str) -> Scoreboard {
-        let mut sb = Scoreboard::default();
-        for line in text.lines() {
-            match line.split_once('=') {
-                Some(("affiche", v)) => sb.shown = Some(v.to_string()),
-                Some(("objectif", v)) => {
-                    sb.objectives.entry(v.to_string()).or_default();
-                }
-                Some(("score", v)) => {
-                    let parts: Vec<&str> = v.split('|').collect();
-                    if let [name, who, n] = parts[..] {
-                        if let Ok(n) = n.parse() {
-                            sb.objectives.entry(name.to_string()).or_default().insert(who.to_string(), n);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        sb
-    }
+/// Un bloc nomme dans une commande (voir `Server::block_from`).
+pub(crate) fn block_word(word: &str) -> Result<blocks::B, String> {
+    Server::block_from(word)
 }
 
 impl Server {
-    /// Les joueurs designes par un mot : un nom, ou un selecteur (@p le plus proche, @a tous, @r un au hasard,
-    /// @s soi-meme, @e tous les joueurs aussi). Sans mot : soi-meme.
+    /// Les joueurs designes par un mot : un nom, ou un selecteur (voir `ordres::entities`) dont on garde les joueurs.
+    /// Sans mot : qui execute.
     pub(crate) fn targets(&mut self, id: u32, word: Option<&&str>) -> Result<Vec<u32>, String> {
-        let Some(w) = word else { return Ok(vec![id]) };
-        let all: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready).map(|(i, _)| *i).collect();
-        match *w {
-            "@s" => Ok(vec![id]),
-            "@a" | "@e" => Ok(all),
-            "@p" => {
-                let me = self.clients.get(&id).map(|c| (Vec3::from(c.pos), c.dim));
-                let best = me.and_then(|(p, d)| {
-                    all.iter().filter(|o| self.clients[*o].dim == d).min_by(|a, b| Vec3::from(self.clients[*a].pos).distance(p).total_cmp(&Vec3::from(self.clients[*b].pos).distance(p))).copied()
-                });
-                best.map(|b| vec![b]).ok_or_else(|| "Aucun joueur".to_string())
-            }
-            "@r" => {
-                if all.is_empty() {
-                    return Err("Aucun joueur".into());
-                }
-                Ok(vec![all[self.rng.range(0, all.len() as i32) as usize]])
-            }
-            name => {
-                let plain = cmd::plain(name);
-                self.clients.iter().find(|(_, c)| c.ready && cmd::plain(&c.name) == plain).map(|(i, _)| vec![*i]).ok_or_else(|| format!("Aucun joueur ne s'appelle « {name} »"))
-            }
+        let list = self.entities(id, word.copied())?;
+        let players: Vec<u32> = list.iter().filter_map(|e| if let ordres::Ent::Player(p) = e { Some(*p) } else { None }).collect();
+        if players.is_empty() {
+            return Err("Cette commande ne vise que des joueurs".into());
         }
+        Ok(players)
     }
 
-    /// Des coordonnees de bloc : des nombres, ou « ~ » (« ~5 ») relatifs a la position du joueur.
+    /// Des coordonnees de bloc : des nombres, « ~ » (« ~5 ») relatifs a la source, ou « ^ » locales.
     pub(crate) fn coords(&self, id: u32, words: &[&str]) -> Result<[i32; 3], String> {
-        let here = self.clients.get(&id).map(|c| c.pos).unwrap_or_default();
-        let mut p = [0i32; 3];
-        for k in 0..3 {
-            let w = words.get(k).ok_or("Il manque une coordonnée")?;
-            let v = match w.strip_prefix('~') {
-                Some("") => here[k],
-                Some(d) => here[k] + d.parse::<f64>().map_err(|_| format!("Nombre invalide : {w}"))?,
-                None => w.parse::<f64>().map_err(|_| format!("Nombre invalide : {w}"))?,
-            };
-            p[k] = v.floor() as i32;
+        let src = self.source(id);
+        let mut w: Vec<String> = words.iter().take(3).map(|s| s.to_string()).collect();
+        if w.len() < 3 {
+            return Err("Il manque une coordonnée".into());
         }
+        // Un bloc se donne en nombres entiers, sans le milieu du bloc qu'ajoute une position.
+        for x in w.iter_mut() {
+            if !x.starts_with('~') && !x.starts_with('^') && !x.contains('.') {
+                x.push_str(".0");
+            }
+        }
+        let refs: Vec<&str> = w.iter().map(|s| s.as_str()).collect();
+        let p = self.pos3(&src, &refs)?;
+        let p = [p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32];
         if !(0..H as i32).contains(&p[1]) {
             return Err("Hors de la hauteur du monde".into());
         }
@@ -155,6 +102,8 @@ impl Server {
         if matches!(kind, t::TITLE | t::SUBTITLE | t::ACTIONBAR) && text.is_empty() {
             return Err("Il manque le texte".into());
         }
+        // Un composant JSON, comme /title de Minecraft (G12), ou du texte brut.
+        let text = self.rich(id, &text);
         for w in &who {
             if let Some(c) = self.clients.get(w) {
                 c.send(ServerMsg::Titles { kind, text: text.clone(), times });
@@ -323,92 +272,26 @@ impl Server {
 
     /// /pointmonde [x y z]
     pub(crate) fn cmd_world_spawn(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
+        let src = self.source(id);
         let p = if args.len() >= 3 {
             let c = self.coords(id, args)?;
             [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5]
         } else {
-            self.clients.get(&id).map(|c| c.pos).ok_or("Joueur introuvable")?
+            src.pos
         };
+        // Le regard qu'on aura en apparaissant la (SetWorldSpawnCommand, l'angle).
+        if let Some(y) = args.get(3) {
+            let yaw = y.parse::<f64>().map_err(|_| format!("Angle invalide : {y}"))?;
+            let pitch = args.get(4).map(|p| p.parse::<f64>().map_err(|_| format!("Angle invalide : {p}"))).transpose()?.unwrap_or(0.0);
+            self.ordres.spawns.world_rot = Some([yaw, pitch.clamp(-90.0, 90.0)]);
+            self.save_ordres();
+        }
         self.spawn = p;
         Ok(format!("Point d'apparition du monde : {:.0} {:.0} {:.0}", p[0], p[1], p[2]))
     }
 
-    /// /tableau objectif ajouter|retirer|afficher <nom> ; /tableau score fixer|ajouter|retirer <joueur> <nom> <n> ;
-    /// /tableau liste
-    pub(crate) fn cmd_scoreboard(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
-        let words: Vec<String> = args.iter().map(|w| cmd::plain(w)).collect();
-        let w = |k: usize| words.get(k).map(String::as_str).unwrap_or("");
-        let out = match (w(0), w(1)) {
-            ("liste", _) | ("list", _) => {
-                let list: Vec<String> = self.scores.objectives.iter().map(|(n, s)| format!("{n} ({} scores)", s.len())).collect();
-                return Ok(if list.is_empty() { "Aucun objectif".into() } else { format!("Objectifs : {}", list.join(", ")) });
-            }
-            ("objectif", "ajouter") | ("objectives", "add") => {
-                let name = args.get(2).ok_or("Il manque le nom de l'objectif")?.to_string();
-                self.scores.objectives.entry(name.clone()).or_default();
-                format!("Objectif {name} créé")
-            }
-            ("objectif", "retirer") | ("objectives", "remove") => {
-                let name = args.get(2).ok_or("Il manque le nom de l'objectif")?.to_string();
-                self.scores.objectives.remove(&name).ok_or_else(|| format!("Pas d'objectif {name}"))?;
-                if self.scores.shown.as_deref() == Some(name.as_str()) {
-                    self.scores.shown = None;
-                }
-                format!("Objectif {name} retiré")
-            }
-            ("objectif", "afficher") | ("objectives", "setdisplay") => {
-                let name = args.get(2).map(|s| s.to_string());
-                if let Some(n) = &name {
-                    if !self.scores.objectives.contains_key(n) {
-                        return Err(format!("Pas d'objectif {n}"));
-                    }
-                }
-                self.scores.shown = name;
-                "Affichage du tableau changé".into()
-            }
-            ("score", op) | ("players", op) => {
-                let who = self.targets(id, args.get(2))?;
-                let name = args.get(3).ok_or("Il manque le nom de l'objectif")?.to_string();
-                let n: i32 = args.get(4).ok_or("Il manque le nombre")?.parse().map_err(|_| "Nombre invalide".to_string())?;
-                let names: Vec<String> = who.iter().filter_map(|i| self.clients.get(i).map(|c| c.name.clone())).collect();
-                let obj = self.scores.objectives.get_mut(&name).ok_or_else(|| format!("Pas d'objectif {name}"))?;
-                for p in &names {
-                    let s = obj.entry(p.clone()).or_insert(0);
-                    match op {
-                        "fixer" | "set" => *s = n,
-                        "ajouter" | "add" => *s += n,
-                        "retirer" | "remove" => *s -= n,
-                        _ => return Err("fixer, ajouter ou retirer".into()),
-                    }
-                }
-                format!("Score {name} de {} : {op} {n}", names.join(", "))
-            }
-            _ => return Err("objectif, score ou liste".into()),
-        };
-        self.scores_changed();
-        Ok(out)
-    }
 
-    /// Le tableau a change : on le note, et on montre l'objectif affiche a tout le monde.
-    pub(crate) fn scores_changed(&mut self) {
-        if let Some(dir) = &self.save_dir {
-            let _ = disque::ecrire(&dir.join("tableau.txt"), self.scores.to_text().as_bytes());
-        }
-        let msg = self.sidebar_msg();
-        self.broadcast_all(msg, None);
-    }
 
-    pub(crate) fn sidebar_msg(&self) -> ServerMsg {
-        match self.scores.shown.as_ref().and_then(|n| self.scores.objectives.get(n).map(|s| (n, s))) {
-            Some((name, scores)) => {
-                let mut lines: Vec<(String, i32)> = scores.iter().map(|(k, v)| (k.clone(), *v)).collect();
-                lines.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-                lines.truncate(15);
-                ServerMsg::Sidebar { title: name.clone(), lines }
-            }
-            None => ServerMsg::Sidebar { title: String::new(), lines: Vec::new() },
-        }
-    }
 }
 
 #[cfg(test)]
@@ -508,7 +391,8 @@ mod tests {
             assert_eq!(items::count(&srv.clients[&id].inv, items::DIAMOND), 2);
         }
         srv.chat(1, "/tp @a 8 305 8".into());
-        assert!([1, 2, 3].iter().all(|id| srv.clients[id].pos == [8.0, 305.0, 8.0]));
+        // Comme Minecraft, un nombre entier vise le milieu du bloc en x et z.
+        assert!([1, 2, 3].iter().all(|id| srv.clients[id].pos == [8.5, 305.0, 8.5]));
     }
 
     #[test]

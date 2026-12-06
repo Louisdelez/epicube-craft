@@ -90,7 +90,7 @@ pub struct Mob {
     on_ground: bool,
     /// Le chemin marche depuis son dernier pas qui fait vibrer ; un coup recu ce tick (voir `sasayaki`).
     stride: f64,
-    shaken: bool,
+    pub(crate) shaken: bool,
     /// Direction de promenade et temps avant d'en changer.
     wander: Vec3,
     timer: f64,
@@ -289,6 +289,9 @@ pub struct Mob {
     /// (`colere_universelle`), en ticks.
     pub(crate) grudge: Option<u32>,
     pub(crate) anger_all: u32,
+    /// G12 : ses etiquettes (`/etiquette`) et son equipe (`/equipe`).
+    pub(crate) tags: Vec<String>,
+    pub(crate) team: Option<String>,
     /// La vie d'un villageois, que garde le tsukimono (voir `village`).
     pub(crate) folk: crate::village::Folk,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
@@ -988,6 +991,8 @@ impl Server {
             ittan: ittan::Ittan::default(),
             grudge: None,
             anger_all: 0,
+            tags: Vec::new(),
+            team: None,
             folk: crate::village::Folk::default(),
             love_by: None,
             yoroi_event: None,
@@ -1223,13 +1228,163 @@ impl Server {
     /// Les creatures survivent aux redemarrages, avec leur chunk comme dans Minecraft : animaux, vehicules, et
     /// monstres (leur equipement, ce qu'ils ont ramasse, et s'ils doivent rester) ; ceux qui peuvent partir partent
     /// ensuite selon les regles habituelles (`Mob.checkDespawn`).
+    /// Le butin de mort d'une creature (ses tables de butin : MobLootTables), sans ce qu'elle porte ; ce qui tombe a
+    /// part s'ajoute a `acts`. Sert a sa mort et a `/butin ... tuer` (G12).
+    #[allow(clippy::too_many_arguments)]
+    fn death_loot(&mut self, m: &mut Mob, looting: i32, drops: bool, mount: Option<u8>, acts: &mut Vec<Act>) -> Vec<Stack> {
+                // Une creature de mod laisse le butin que son mod a choisi.
+                let own = shared::mods::with_mob(m.skin, |d| d.loot.clone());
+                match own {
+                    Some(list) => list.into_iter().filter_map(|(item, lo, hi)| {
+                        let n = self.rng.range(lo as i32, hi.max(lo) as i32 + 1);
+                        (n > 0).then(|| Stack::new(item, n.min(64) as u8))
+                    }).collect(),
+                    None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
+                    None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
+                    // La proie qu'un gama avale (voir `gama`).
+                    None if m.gama.eaten_by.is_some() => gama::eaten_loot(m.kind, m.gama.eaten_by.unwrap_or(0)),
+                    None if m.kind == mk::NUPPEPPO => nuppe::loot(m.size.max(1), looting, &mut self.rng),
+                    None if m.kind == mk::YOGAN_NUPPE => nuppe::magma_loot(m.size.max(1), looting, &mut self.rng),
+                    None if m.kind == mk::YAMAUBA => yamauba::loot(looting, &mut self.rng),
+                    None if m.kind == mk::UMIGAME => umigame::loot(looting, &mut self.rng),
+                    // Le panda : un bambou, et ce qu'il tenait en gueule.
+                    None if m.kind == mk::PANDA => [Some(Stack::new(BAMBOO, 1)), m.hand.take()].into_iter().flatten().collect(),
+                    // Le kitsune : ce qu'il tenait en gueule.
+                    None if m.kind == mk::KITSUNE => m.hand.take().into_iter().collect(),
+                    // Le kesaran : ce qu'il tenait, et son sac.
+                    None if m.kind == mk::KESARAN => [m.hand.take(), m.kesaran.bag.take()].into_iter().flatten().collect(),
+                    // Le higuma : du poisson ; l'ourson, rien.
+                    None if m.kind == mk::HIGUMA && m.age < 0.0 => Vec::new(),
+                    None if m.kind == mk::HIGUMA => higuma::loot(m.fire > 0, &mut self.rng),
+                    // L'iruka : 0 ou 1 saba cru, grille s'il brulait ; le petit, rien.
+                    None if m.kind == mk::IRUKA && m.age < 0.0 => Vec::new(),
+                    // L'osanshouo : rien.
+                    None if m.kind == mk::OSANSHOUO => Vec::new(),
+                    // L'omugai : sa coquille une fois sur vingt (plus 1 % par niveau de butin), tue par un joueur.
+                    None if mk::kusare_omugai(m.kind) => omugai::kusare_loot(m.slayer.is_some() && drops, looting, &mut self.rng),
+                    None if m.kind == mk::OMUGAI => (m.slayer.is_some() && self.rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
+                    // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
+                    // L'io-mochi : son bloc, s'il n'a pas saute.
+                    None if m.kind == mk::IO_MOCHI => m.io.block.filter(|_| drops && !m.io.blown).map(|b| Stack::new(b as u16, 1)).into_iter().collect(),
+                    // Le Nio : 3 a 5 lingots de fer, 0 a 2 lycoris (voir `nio`).
+                    None if m.kind == mk::NIO => nio::loot(&mut self.rng),
+                    None if m.kind == mk::YUKI_DARUMA => yukidaruma::loot(&mut self.rng),
+                    None if m.kind == mk::NOBUSHI => nobushi::loot(m, if m.slayer.is_some() { looting } else { 0 }, &mut self.rng),
+                    None if m.kind == mk::SANZOKU => sanzoku::loot(m.slayer.is_some(), looting, &mut self.rng),
+                    None if m.kind == mk::ONMYOJI => onmyoji::loot(m.slayer.is_some(), looting, &mut self.rng),
+                    None if m.kind == mk::SHIKIGAMI => Vec::new(),
+                    // L'ushi-oni : sa selle.
+                    None if m.kind == mk::USHI_ONI => vec![Stack::new(items::SADDLE, 1)],
+                    None if m.kind == mk::GAKI => gaki::loot(m.slayer.is_some(), looting, &mut self.rng),
+                    None if m.kind == mk::OKUBI => okubi::loot(looting, &mut self.rng),
+                    None if m.kind == mk::SAZAE_ONI => sazae::loot(looting, &mut self.rng),
+                    // L'ittan-momen : son furoshiki.
+                    None if m.kind == mk::ITTAN_MOMEN => m.ittan.harness.take().into_iter().collect(),
+                    // Orochi : son etoile, toujours.
+                    None if m.kind == mk::OROCHI => vec![Stack::new(items::OROCHI_HOSHI, 1)],
+                    // Kuraoni : une haha-goke.
+                    None if m.kind == mk::KURAONI => vec![Stack::new(shared::sasayaki::HAHA as u16, 1)],
+                    None if m.kind == mk::BRAISIER => wanyudo::loot(m.slayer.is_some(), looting, &mut self.rng),
+                    None if m.kind == mk::GASHADOKURO => gashadokuro::loot(m.slayer.is_some(), looting, &mut self.rng),
+                    None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
+                    None if inoshishi::boar(m.kind) => inoshishi::loot(m.kind, m.fire > 0, looting, &mut self.rng),
+                    // Le peuple sanglier ne laisse que ce qu'il porte (voir plus bas) et l'or qu'il gardait.
+                    None if mk::piglin_kind(m.kind) => Vec::new(),
+                    None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
+                    None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
+                    None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
+                    None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
+                    None => {
+                        let mut list = loot(m.kind, &mut self.rng);
+                        // En feu, la viande tombe cuite (furnace_smelt des tables de butin, is_on_fire).
+                        if m.fire > 0 {
+                            for st in list.iter_mut() {
+                                if let Some(cooked) = shared::craft::smelt(st.id).filter(|r| items::meal(*r).is_some() && items::meal(st.id).is_some()) {
+                                    st.id = cooked;
+                                }
+                            }
+                        }
+                        // L'oni abattu par un joueur : 2,5 % (plus 1 % par niveau de Butin) de laisser un lingot de fer,
+                        // un daikon ou des graines de soja (des edamame s'il brulait).
+                        // Elle tombe seule : le Butin n'en ajoute pas.
+                        // Le funayurei : un lingot d'akagane a 11 % (plus 2 % par niveau de Butin), et sa coquille toujours.
+                        if m.kind == mk::FUNAYUREI && m.slayer.is_some() && drops && self.rng.d() < 0.11 + 0.02 * looting as f64 {
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::COPPER_INGOT, 1)));
+                        }
+                        // Les ya enduites du yuki-bushi, du doro-bushi, du kare-bushi (voir `bushi`).
+                        if m.slayer.is_some() && drops {
+                            list.extend(bushi::tipped_loot(m.kind, looting, &mut self.rng));
+                        }
+                        // L'oeil d'araignee, tuee par un joueur (voir `kumo`).
+                        if mk::spider_kind(m.kind) && m.slayer.is_some() && drops {
+                            list.extend(kumo::spider_eye(looting, &mut self.rng));
+                        }
+                        if m.kind == mk::FUNAYUREI && m.funa.shell && drops {
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::OMUGAI_KARA, 1)));
+                        }
+                        if matches!(m.kind, mk::ZOMBIE | mk::SUNA_ONI | mk::TSUKIMONO) && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
+                            let rare = Stack::new(
+                                match self.rng.range(0, 3) {
+                                    0 => items::IRON_INGOT,
+                                    1 => items::CARROT_ITEM,
+                                    _ if m.fire > 0 => items::EDAMAME,
+                                    _ => items::SOY_BEANS,
+                                },
+                                1,
+                            );
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, rare));
+                        }
+                        // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
+                        if m.kind == mk::ZOMBIE && mount == Some(mk::KUSARE_UMA) && self.rng.range(0, 2) == 1 {
+                            list.push(Stack::new(BENITENGU as u16, 1));
+                        }
+                        list
+                    }
+                }
+    }
+
+    /// G12 : `/butin ... tuer` : ce que laisserait cette creature si `killer` la tuait, sans la tuer ni lui prendre
+    /// ce qu'elle porte.
+    pub(crate) fn kill_loot(&mut self, mob_id: u32, killer: Option<u32>) -> Vec<Stack> {
+        let Some(i) = self.mobs.iter().position(|m| m.id == mob_id) else { return Vec::new() };
+        let mut m = self.mobs.remove(i);
+        let keep = (m.hand, m.kesaran.bag, m.ittan.harness, m.slayer, m.pet.yoroi, m.io.block);
+        m.slayer = killer.map(|k| (k, 0));
+        let mut acts = Vec::new();
+        let mut out = self.death_loot(&mut m, 0, true, None, &mut acts);
+        (m.hand, m.kesaran.bag, m.ittan.harness, m.slayer, m.pet.yoroi, m.io.block) = keep;
+        self.mobs.insert(i, m);
+        out.extend(acts.into_iter().filter_map(|a| if let Act::Drop(_, st) = a { Some(st) } else { None }));
+        out
+    }
+
+    /// Une creature qui se garde avec le monde (voir `mob_saves`).
+    fn kept_on_save(m: &Mob) -> bool {
+        let reborn = |k: u8| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI);
+        !mk::spectral(m.kind) && !reborn(m.kind) && m.raid.is_none() && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
+    }
+
+    /// G12 : les etiquettes et l'equipe des creatures gardees, par leur rang dans `mob_saves`.
+    pub(crate) fn mob_marks(&self) -> Vec<(u32, Vec<String>, Option<String>)> {
+        self.mobs.iter().filter(|m| Self::kept_on_save(m)).enumerate().filter(|(_, m)| !m.tags.is_empty() || m.team.is_some()).map(|(k, m)| (k as u32, m.tags.clone(), m.team.clone())).collect()
+    }
+
+    /// Rend leurs etiquettes et leur equipe aux creatures relues.
+    pub(crate) fn restore_marks(&mut self) {
+        for (rank, tags, team) in std::mem::take(&mut self.world.mob_marks) {
+            let Some(id) = self.world.restored.get(rank as usize).copied() else { continue };
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.tags, m.team) = (tags, team);
+            }
+        }
+    }
+
     pub(crate) fn mob_saves(&self) -> Vec<MobSave> {
         // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
         // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
         // Ne sont pas gardes non plus : le Ryujin et ses cristaux (son combat les fait renaitre), le kodama ne de son
         // coeur (le coeur le rappelle), le shikigami qui ne vit que quelques secondes, les assaillants d'un raid.
-        let reborn = |k: u8| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI);
-        let kept = |m: &&Mob| !mk::spectral(m.kind) && !reborn(m.kind) && m.raid.is_none() && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
+        let kept = |m: &&Mob| Self::kept_on_save(m);
         // Le rang de chacune, pour renouer les laisses d'une creature a l'autre.
         let rank: HashMap<u32, u32> = self.mobs.iter().filter(kept).enumerate().map(|(k, m)| (m.id, k as u32)).collect();
         self.mobs
@@ -2601,115 +2756,7 @@ impl Server {
                     let xp = if xp > 0 { xp + (0..natural).map(|_| self.rng.range(1, 4) as u32).sum::<u32>() } else { xp };
                     self.xp_due.push((m.pos, xp));
                 }
-                // Une creature de mod laisse le butin que son mod a choisi.
-                let own = shared::mods::with_mob(m.skin, |d| d.loot.clone());
-                let stacks = match own {
-                    Some(list) => list.into_iter().filter_map(|(item, lo, hi)| {
-                        let n = self.rng.range(lo as i32, hi.max(lo) as i32 + 1);
-                        (n > 0).then(|| Stack::new(item, n.min(64) as u8))
-                    }).collect(),
-                    None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
-                    None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
-                    // La proie qu'un gama avale (voir `gama`).
-                    None if m.gama.eaten_by.is_some() => gama::eaten_loot(m.kind, m.gama.eaten_by.unwrap_or(0)),
-                    None if m.kind == mk::NUPPEPPO => nuppe::loot(m.size.max(1), looting, &mut self.rng),
-                    None if m.kind == mk::YOGAN_NUPPE => nuppe::magma_loot(m.size.max(1), looting, &mut self.rng),
-                    None if m.kind == mk::YAMAUBA => yamauba::loot(looting, &mut self.rng),
-                    None if m.kind == mk::UMIGAME => umigame::loot(looting, &mut self.rng),
-                    // Le panda : un bambou, et ce qu'il tenait en gueule.
-                    None if m.kind == mk::PANDA => [Some(Stack::new(BAMBOO, 1)), m.hand.take()].into_iter().flatten().collect(),
-                    // Le kitsune : ce qu'il tenait en gueule.
-                    None if m.kind == mk::KITSUNE => m.hand.take().into_iter().collect(),
-                    // Le kesaran : ce qu'il tenait, et son sac.
-                    None if m.kind == mk::KESARAN => [m.hand.take(), m.kesaran.bag.take()].into_iter().flatten().collect(),
-                    // Le higuma : du poisson ; l'ourson, rien.
-                    None if m.kind == mk::HIGUMA && m.age < 0.0 => Vec::new(),
-                    None if m.kind == mk::HIGUMA => higuma::loot(m.fire > 0, &mut self.rng),
-                    // L'iruka : 0 ou 1 saba cru, grille s'il brulait ; le petit, rien.
-                    None if m.kind == mk::IRUKA && m.age < 0.0 => Vec::new(),
-                    // L'osanshouo : rien.
-                    None if m.kind == mk::OSANSHOUO => Vec::new(),
-                    // L'omugai : sa coquille une fois sur vingt (plus 1 % par niveau de butin), tue par un joueur.
-                    None if mk::kusare_omugai(m.kind) => omugai::kusare_loot(m.slayer.is_some() && drops, looting, &mut self.rng),
-                    None if m.kind == mk::OMUGAI => (m.slayer.is_some() && self.rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
-                    // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
-                    // L'io-mochi : son bloc, s'il n'a pas saute.
-                    None if m.kind == mk::IO_MOCHI => m.io.block.filter(|_| drops && !m.io.blown).map(|b| Stack::new(b as u16, 1)).into_iter().collect(),
-                    // Le Nio : 3 a 5 lingots de fer, 0 a 2 lycoris (voir `nio`).
-                    None if m.kind == mk::NIO => nio::loot(&mut self.rng),
-                    None if m.kind == mk::YUKI_DARUMA => yukidaruma::loot(&mut self.rng),
-                    None if m.kind == mk::NOBUSHI => nobushi::loot(m, if m.slayer.is_some() { looting } else { 0 }, &mut self.rng),
-                    None if m.kind == mk::SANZOKU => sanzoku::loot(m.slayer.is_some(), looting, &mut self.rng),
-                    None if m.kind == mk::ONMYOJI => onmyoji::loot(m.slayer.is_some(), looting, &mut self.rng),
-                    None if m.kind == mk::SHIKIGAMI => Vec::new(),
-                    // L'ushi-oni : sa selle.
-                    None if m.kind == mk::USHI_ONI => vec![Stack::new(items::SADDLE, 1)],
-                    None if m.kind == mk::GAKI => gaki::loot(m.slayer.is_some(), looting, &mut self.rng),
-                    None if m.kind == mk::OKUBI => okubi::loot(looting, &mut self.rng),
-                    None if m.kind == mk::SAZAE_ONI => sazae::loot(looting, &mut self.rng),
-                    // L'ittan-momen : son furoshiki.
-                    None if m.kind == mk::ITTAN_MOMEN => m.ittan.harness.take().into_iter().collect(),
-                    // Orochi : son etoile, toujours.
-                    None if m.kind == mk::OROCHI => vec![Stack::new(items::OROCHI_HOSHI, 1)],
-                    // Kuraoni : une haha-goke.
-                    None if m.kind == mk::KURAONI => vec![Stack::new(shared::sasayaki::HAHA as u16, 1)],
-                    None if m.kind == mk::BRAISIER => wanyudo::loot(m.slayer.is_some(), looting, &mut self.rng),
-                    None if m.kind == mk::GASHADOKURO => gashadokuro::loot(m.slayer.is_some(), looting, &mut self.rng),
-                    None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
-                    None if inoshishi::boar(m.kind) => inoshishi::loot(m.kind, m.fire > 0, looting, &mut self.rng),
-                    // Le peuple sanglier ne laisse que ce qu'il porte (voir plus bas) et l'or qu'il gardait.
-                    None if mk::piglin_kind(m.kind) => Vec::new(),
-                    None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
-                    None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
-                    None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
-                    None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
-                    None => {
-                        let mut list = loot(m.kind, &mut self.rng);
-                        // En feu, la viande tombe cuite (furnace_smelt des tables de butin, is_on_fire).
-                        if m.fire > 0 {
-                            for st in list.iter_mut() {
-                                if let Some(cooked) = shared::craft::smelt(st.id).filter(|r| items::meal(*r).is_some() && items::meal(st.id).is_some()) {
-                                    st.id = cooked;
-                                }
-                            }
-                        }
-                        // L'oni abattu par un joueur : 2,5 % (plus 1 % par niveau de Butin) de laisser un lingot de fer,
-                        // un daikon ou des graines de soja (des edamame s'il brulait).
-                        // Elle tombe seule : le Butin n'en ajoute pas.
-                        // Le funayurei : un lingot d'akagane a 11 % (plus 2 % par niveau de Butin), et sa coquille toujours.
-                        if m.kind == mk::FUNAYUREI && m.slayer.is_some() && drops && self.rng.d() < 0.11 + 0.02 * looting as f64 {
-                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::COPPER_INGOT, 1)));
-                        }
-                        // Les ya enduites du yuki-bushi, du doro-bushi, du kare-bushi (voir `bushi`).
-                        if m.slayer.is_some() && drops {
-                            list.extend(bushi::tipped_loot(m.kind, looting, &mut self.rng));
-                        }
-                        // L'oeil d'araignee, tuee par un joueur (voir `kumo`).
-                        if mk::spider_kind(m.kind) && m.slayer.is_some() && drops {
-                            list.extend(kumo::spider_eye(looting, &mut self.rng));
-                        }
-                        if m.kind == mk::FUNAYUREI && m.funa.shell && drops {
-                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::OMUGAI_KARA, 1)));
-                        }
-                        if matches!(m.kind, mk::ZOMBIE | mk::SUNA_ONI | mk::TSUKIMONO) && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
-                            let rare = Stack::new(
-                                match self.rng.range(0, 3) {
-                                    0 => items::IRON_INGOT,
-                                    1 => items::CARROT_ITEM,
-                                    _ if m.fire > 0 => items::EDAMAME,
-                                    _ => items::SOY_BEANS,
-                                },
-                                1,
-                            );
-                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, rare));
-                        }
-                        // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
-                        if m.kind == mk::ZOMBIE && mounts.get(&m.id).is_some_and(|x| x.1 == mk::KUSARE_UMA) && self.rng.range(0, 2) == 1 {
-                            list.push(Stack::new(BENITENGU as u16, 1));
-                        }
-                        list
-                    }
-                };
+                let stacks = self.death_loot(m, looting, drops, mounts.get(&m.id).map(|x| x.1), &mut acts);
                 // Ce que tenait ou portait la creature tombe une fois sur 12 environ quand un joueur l'abat (8,5 %, et
                 // 1 % par niveau de Butin), bien use (Mob.dropCustomDeathLoot).
                 // Ce qu'un karakuri porte tombe toujours, intact.
@@ -3608,6 +3655,10 @@ impl Server {
         }
         // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
         for (id, dmg, knock, by_mob, kind, owner) in hits {
+            // Le tir d'un coequipier, sans tir ami, ne blesse pas (G12).
+            if owner.is_some_and(|o| self.friendly_spared(o, id)) {
+                continue;
+            }
             // Qui a tire : un joueur, un samourai squelette (fleche), un wanyudo (boule de feu).
             // L'arc ou le dokyu nomme du tireur (death.attack.arrow.item).
             self.blame_with = owner.and_then(|o| self.clients.get(&o)).and_then(|c| c.inv[c.sel]).and_then(|st| self.names.get(&st.name).cloned());

@@ -70,6 +70,8 @@ impl Server {
         let fresh = c.home != Some(spot) || c.home_dim != ANCHOR_DIM;
         c.home = Some(spot);
         c.home_dim = ANCHOR_DIM;
+        let fresh = fresh || self.forced_spawn(id).is_some();
+        self.forget_forced_spawn(id);
         if fresh {
             self.info(id, "Point de réapparition défini");
             self.sound(pos, sound::TAMASHII, 3);

@@ -51,6 +51,13 @@ impl Server {
             && (-2..=2).any(|dx| (-2..=2).any(|dz| (-1..=1).any(|dy| self.world.get([p[0] + dx, p[1] + dy, p[2] + dz]).is_some_and(|x| shared::flowers::bee_food(x.0)))));
         let origin = four.unwrap_or(p);
         let own: Vec<[i32; 3]> = if four.is_some() { square(origin).to_vec() } else { vec![p] };
+        self.plant_tree(origin, kind, &own, flowers)
+    }
+
+    /// Fait pousser l'arbre `kind` au pied `origin` (les cases `own`, des pousses, lui cedent la place) ; `flowers` :
+    /// des fleurs pres de la pousse (un nid d'abeilles possible). Aussi pour `/batir arbre` (G12).
+    pub(crate) fn plant_tree(&mut self, origin: [i32; 3], kind: u8, own: &[[i32; 3]], flowers: bool) -> bool {
+        let essence = trees::essence(kind);
         let place = |q: [i32; 3]| [origin[0] + q[0], origin[1] + q[1], origin[2] + q[2]];
         let world = &self.world;
         // Les pousses cedent la place a l'arbre ; un chunk qui n'est pas charge l'arrete.
@@ -62,7 +69,7 @@ impl Server {
             world.get(w).map_or(Cell::Hard, |(b, m)| cell(b, m))
         };
         let Some(tree) = trees::build(kind, &mut self.rng, origin[1], H as i32, &at) else { return false };
-        for q in &own {
+        for q in own {
             self.world.set(*q, AIR, 0);
         }
         // Sous le tronc, le sol devient de la terre (l'herbe, la terre labouree).

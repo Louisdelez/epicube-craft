@@ -650,6 +650,9 @@ impl Server {
                 }
             }
         }
+        // G12 : les chunks gardes charges vivent aussi (`/garder_charge`).
+        let dim = self.dim;
+        keys.extend(self.ordres.forced.iter().filter(|f| f.0 == dim).map(|f| (f.1, f.2)));
         let loaded: Vec<(i32, i32)> = keys.iter().copied().filter(|k| self.world.chunks.contains_key(k)).collect();
         self.tick_sky(&loaded);
         for key in keys {

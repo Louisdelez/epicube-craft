@@ -91,6 +91,13 @@ mod yomi;
 mod recale;
 mod wagons;
 mod world;
+mod ordres;
+mod executer;
+mod tableau;
+mod equipes;
+mod donnees;
+mod outils;
+mod admin;
 
 use glam::DVec3 as Vec3;
 use serde::{Deserialize, Serialize};
@@ -757,6 +764,8 @@ struct Server {
     accounts: accounts::Accounts,
     world: World,
     tick: u64,
+    /// G12 : ce tick est gele (`/rythme geler`).
+    frozen: bool,
     /// Cadence mesuree (ticks par seconde) et duree moyenne d'un tick (ms), pour l'ecran d'informations des joueurs.
     tps: f64,
     mspt: f64,
@@ -869,6 +878,8 @@ struct Server {
     scores: commandes::Scoreboard,
     /// La bordure reglable (`/bordure`, voir `kyokai`).
     border: shared::kyokai::Border,
+    /// L'etat des commandes de G12 (etiquettes, equipes, barres, source de `/executer`...).
+    ordres: ordres::State,
 }
 
 /// Tout ce qui appartient a une dimension.
@@ -941,6 +952,7 @@ impl Server {
             accounts,
             world,
             tick: 0,
+            frozen: false,
             tps: TPS as f64,
             mspt: 0.0,
             clients: HashMap::new(),
@@ -974,6 +986,7 @@ impl Server {
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
             border: kyokai::load(&save_dir_for_rules),
+            ordres: ordres::State::load(&save_dir_for_rules),
             dig_ench: shared::ench::Ench::NONE,
             dig_tool: None,
             digger: None,
@@ -1004,12 +1017,14 @@ impl Server {
         for (rule, on) in srv.mods.as_ref().map(|h| h.initial_rules()).unwrap_or_default() {
             srv.set_rule(&rule, on);
         }
+        srv.install_pays();
         srv.spawn = srv.find_spawn();
         for dim in 0..3 {
             srv.enter(dim);
             for m in std::mem::take(&mut srv.world.saved_mobs) {
                 srv.restore_mob(m);
             }
+            srv.restore_marks();
         }
         srv.enter(0);
         // Aide au developpement : EPICUBE_DEMO=zoo place une creature de chaque genre devant le joueur.
@@ -1836,10 +1851,20 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
 
 impl Server {
     fn run(&mut self, ev_rx: Receiver<Event>) {
-        let tick_len = Duration::from_secs_f64(1.0 / TPS as f64);
+        let mut tick_len = Duration::from_secs_f64(1.0 / TPS as f64);
         let mut next = Instant::now() + tick_len;
         let mut last_tick = Instant::now() - tick_len;
         loop {
+            // G12 : `/arreter`.
+            if self.ordres.stop {
+                self.stop_now();
+                return;
+            }
+            // G12 : `/rythme` : le rythme voulu ; une course ne dort pas.
+            tick_len = Duration::from_secs_f64(1.0 / self.ordres.pace.tps());
+            if self.ordres.pace.sprint > 0 {
+                next = Instant::now();
+            }
             loop {
                 let now = Instant::now();
                 if now >= next {
@@ -1860,12 +1885,19 @@ impl Server {
             let began = Instant::now();
             self.tick();
             self.flush();
+            if self.ordres.pace.sprint > 0 {
+                self.ordres.pace.sprint -= 1;
+                if self.ordres.pace.sprint == 0 {
+                    let text = self.sprint_report();
+                    self.broadcast_all(ServerMsg::Chat { text, kind: shared::proto::chat::INFO }, None);
+                }
+            }
             // Moyennes glissantes : le temps de calcul d'un tick, et le rythme reellement tenu.
             self.mspt += (began.elapsed().as_secs_f64() * 1000.0 - self.mspt) * 0.1;
             let gap = began.duration_since(last_tick).as_secs_f64();
             last_tick = began;
             if gap > 0.0 {
-                self.tps += ((1.0 / gap).min(TPS as f64 * 2.0) - self.tps) * 0.05;
+                self.tps += ((1.0 / gap).min(self.ordres.pace.tps() * 2.0) - self.tps) * 0.05;
             }
             next += tick_len;
             let now = Instant::now();
@@ -1878,6 +1910,10 @@ impl Server {
     fn handle(&mut self, ev: Event) {
         match ev {
             Event::Join(id, stream) => {
+                // G12 : son adresse, pour `/bannir_ip`.
+                if let Ok(a) = stream.peer_addr() {
+                    self.ordres.ips.insert(id, a.ip().to_string());
+                }
                 let (tx, rx) = mpsc::channel::<ServerMsg>();
                 thread::spawn(move || {
                     let mut w = BufWriter::new(stream);
@@ -1934,6 +1970,11 @@ impl Server {
         if !self.pvp || !self.game.on(shared::gamerules::PVP) || id == target || c.dead || c.blocking || elapsed < 0.1 || c.dim != victim.1 || shared::rules::invulnerable(victim.2) {
             return;
         }
+        // Deux coequipiers sans tir ami ne se blessent pas (G12, /equipe).
+        if self.friendly_spared(id, target) {
+            return;
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return };
         let held = c.held();
         let w = items::weapon(held);
         if c.eye().distance(victim.0 + Vec3::Y * 0.9) > 5.5 + w.reach {
@@ -2022,7 +2063,7 @@ impl Server {
         let near: Vec<(u32, Vec3)> = self
             .clients
             .iter()
-            .filter(|(o, v)| **o != id && **o != target && v.ready && !v.dead && v.dim == dim)
+            .filter(|(o, v)| **o != id && **o != target && v.ready && !v.dead && v.dim == dim && !self.friendly_spared(id, **o))
             .map(|(o, v)| (*o, Vec3::from(v.pos)))
             .filter(|(_, p)| p.distance(victim.0) < radius && p.distance(from) < 6.0)
             .collect();
@@ -2353,6 +2394,7 @@ impl Server {
                     c.bag_pick = (index >= 0).then_some((slot, index as usize));
                 }
             }
+            ClientMsg::DialogChoice { button } => self.dialog_choice(id, button),
             ClientMsg::RideJump { power } => self.ride_jump(id, power),
             ClientMsg::AskStats => self.send_kiroku(id),
             ClientMsg::AskEmaki => self.send_emaki(id),
@@ -2460,6 +2502,10 @@ impl Server {
 
     /// Un joueur identifie : il recoit d'abord les mods du serveur, s'il y en a, puis il entre.
     fn enroll(&mut self, id: u32, account: shared::account::Id, verified: bool, name: String, view: u8) {
+        // G12 : bannis, adresses bannies, liste blanche.
+        if let Some(reason) = self.gate(id, &account, &name) {
+            return self.refuse(id, reason);
+        }
         if self.max_players > 0 && self.clients.values().filter(|c| c.ready || c.waiting.is_some()).count() >= self.max_players as usize {
             return self.refuse(id, "la partie est complète".into());
         }
@@ -2730,7 +2776,10 @@ impl Server {
         let sidebar = self.sidebar_msg();
         if let Some(c) = self.clients.get(&id) {
             c.send(sidebar);
+            c.send(ServerMsg::BossBars { bars: self.bars_for(&name) });
+            c.send(self.pays_msg());
         }
+        self.ordres.decor_dirty = true;
         println!("{name} a rejoint la partie ({}, {})", shared::account::format_id(&account), if verified { "compte vérifié" } else { "sans compte" });
         self.info(id, &format!("Bienvenue, {name} !"));
         // Le chat propose les noms des joueurs : le nouveau recoit ceux des presents, et tous recoivent le sien.
@@ -6039,7 +6088,8 @@ impl Server {
         let cause = self.clients.get(&id).and_then(|c| c.cause.clone());
         let message = sommeil::death_message(&name, cause.as_ref());
         if self.game.on(shared::gamerules::SHOW_DEATH_MESSAGES) {
-            self.announce(&message, shared::proto::chat::INFO);
+            // Selon son equipe, tous, les siens, les autres ou personne ne le lisent (G12).
+            self.announce_death(id, &message);
         }
         // L'ecran de mort : la cause et le score ; le score repart de zero a l'apparition suivante.
         if let Some(c) = self.clients.get_mut(&id) {
@@ -6091,11 +6141,23 @@ impl Server {
             return self.set_mode(id, shared::rules::SPECTATOR);
         }
         let _ = spawn;
-        // Un tōrō de rappel charge a Yomi d'abord, sinon le futon ou le point d'apparition du monde.
-        let (spawn, to) = match self.anchor_respawn(id) {
-            Some(at) => (at, tamashii::ANCHOR_DIM),
-            None => (self.respawn_point(id), 0),
+        // Le point fixe par /apparition (G12) ; sinon un tōrō de rappel charge a Yomi, le futon ou le point
+        // d'apparition du monde, avec le regard que lui donne /pointmonde.
+        let forced = self.forced_spawn(id);
+        let at_world = forced.is_none() && self.clients.get(&id).is_some_and(|c| c.home.is_none());
+        let (spawn, to) = match forced {
+            Some((p, d, _)) => (p, d),
+            None => match self.anchor_respawn(id) {
+                Some(at) => (at, tamashii::ANCHOR_DIM),
+                None => (self.respawn_point(id), 0),
+            },
         };
+        let look = forced.map(|f| f.2).or(self.ordres.spawns.world_rot.filter(|_| at_world));
+        if let (Some(r), Some(c)) = (look, self.clients.get_mut(&id)) {
+            let (yaw, pitch) = ordres::from_mc(r);
+            (c.yaw, c.pitch) = (yaw, pitch);
+            c.send(ServerMsg::Look { yaw, pitch });
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.cause = None;
         c.air = 10.0;
@@ -6128,17 +6190,30 @@ impl Server {
 
     fn tick(&mut self) {
         self.tick += 1;
+        // G12 : `/rythme geler` : ni le temps, ni la meteo, ni les creatures, ni les blocs n'avancent (sauf un pas).
+        self.frozen = self.frozen_now();
         let before = self.time;
         // La regle cycle_du_jour arrete le soleil.
-        if self.game.on(shared::gamerules::ADVANCE_TIME) {
+        if self.game.on(shared::gamerules::ADVANCE_TIME) && !self.frozen {
             self.time = (self.time + 1.0 / (DAY_SECONDS * TPS as f64)).fract();
             if self.time < before {
                 self.day += 1;
             }
         }
-        self.tick_weather();
+        if !self.frozen {
+            self.tick_weather();
+        }
         self.border_tick();
         self.tab_tick();
+        self.spectate_tick();
+        if self.tick % TPS as u64 == 5 {
+            self.idle_tick();
+        }
+        // G12 : les criteres du tableau, le decor des noms.
+        if self.tick % TPS as u64 == 3 {
+            self.scores_tick();
+        }
+        self.decor_tick();
         self.tick_sleep();
         for dim in 0..3u8 {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
@@ -6168,13 +6243,23 @@ impl Server {
         if self.tick % TPS as u64 == 0 {
             self.broadcast_all(ServerMsg::Time { time: self.time, day: self.day }, None);
         }
-        if self.tick % (30 * TPS as u64) == 0 {
+        if self.tick % (30 * TPS as u64) == 0 && !self.ordres.autosave_off {
             self.save_all();
         }
     }
 
     /// Un tick de la dimension active.
     fn tick_realm(&mut self) {
+        if self.frozen {
+            self.tick_survival();
+        } else {
+            self.tick_sim();
+        }
+        self.tick_presence();
+    }
+
+    /// Ce qui vit dans la dimension active : vehicules, blocs, creatures, objets (ce que gele `/rythme geler`).
+    fn tick_sim(&mut self) {
         self.tick_rockets();
         self.tick_eyes();
         self.tick_dojo();
@@ -6228,7 +6313,10 @@ impl Server {
             self.spawn_cycle();
             self.breed_cycle();
         }
+    }
 
+    /// Ce qui suit les joueurs de la dimension active : fenetres, positions, chunks.
+    fn tick_presence(&mut self) {
         // Ferme les fenetres dont le bloc a disparu ou est trop loin.
         let mut stale: Vec<u32> = self
             .clients
@@ -6344,7 +6432,8 @@ impl Server {
 
         if self.tick % TPS as u64 == 0 {
             let clients = &self.clients;
-            self.world.unload_unused(|key| clients.values().any(|c| c.dim == dim && c.sent.contains(key)));
+            let forced = &self.ordres.forced;
+            self.world.unload_unused(|key| forced.contains(&(dim, key.0, key.1)) || clients.values().any(|c| c.dim == dim && c.sent.contains(key)));
         }
     }
 
@@ -6594,6 +6683,7 @@ impl Server {
                 (self.world.weather, self.world.day) = (self.weather, self.day);
             }
             let mobs = self.mob_saves();
+            self.world.mob_marks = self.mob_marks();
             self.world.save(mobs);
         }
         self.enter(back);

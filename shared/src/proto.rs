@@ -47,6 +47,8 @@ pub mod chat {
     pub const ERROR: u8 = 2;
     /// Message prive.
     pub const WHISPER: u8 = 3;
+    /// G12 : texte de commande (`/texte`), blanc et sans bruit, avec ses couleurs.
+    pub const RAW: u8 = 4;
 }
 
 /// Touches d'un passager qui conduit (`ClientMsg::Steer`) : avancer, reculer, tourner a gauche, a droite.
@@ -546,6 +548,8 @@ pub enum ClientMsg {
     Unbag,
     /// L'objet choisi (survole) dans l'infobulle de la bourse de cette case (-1 : aucun).
     BagPick { slot: SlotRef, index: i16 },
+    /// G12 : le bouton choisi dans la boite de `/dialogue` (255 : fermee sans choisir).
+    DialogChoice { button: u8 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -759,7 +763,47 @@ pub enum ServerMsg {
     Tints { id: u32, mob: bool, tints: [u32; 4] },
     /// G11 : la regle `informations_reduites` (reducedDebugInfo) : l'ecran F3 cache le lieu.
     DebugInfo { reduced: bool },
+    /// G12 : le regard que donne une commande (`/tp ... <lacet> <tangage>`, `/tourner`), en radians, comme `Pos`.
+    Look { yaw: f64, pitch: f64 },
+    /// G12 : comment montrer chaque joueur (`/equipe`, `/tableau objectif afficher liste|dessous`) : son nom, son nom
+    /// dans la liste des joueurs, au-dessus de sa tete (texte riche ; vide : cache) et la ligne sous son nom.
+    Decor { names: Vec<(String, String, String, String)> },
+    /// G12 : les barres de `/barre` que voit ce joueur : nom (texte riche), avancement, couleur (rose, bleu, rouge,
+    /// vert, jaune, violet, blanc), style (0 plein, puis 6, 10, 12, 20 crans).
+    BossBars { bars: Vec<(String, f32, u8, u8)> },
+    /// G12 : `/son` : un bruit nomme, a un lieu, son volume, sa hauteur, sa categorie (voir `sound_cat`), sa portee.
+    PlaySound { name: String, pos: [f64; 3], volume: f32, pitch: f32, cat: u8, range: f32 },
+    /// G12 : `/arreter_son` : une categorie (255 : toutes) et un nom (vide : tous).
+    StopSound { cat: u8, name: String },
+    /// G12 : `/remplir_biome` : des cases de 4 x 4 colonnes de la surface changent de pays (rang dans `pays::ALL`,
+    /// 255 : rendu a la graine) ; `reset` : oublier d'abord tout ce qui avait change.
+    Biomes { cells: Vec<(i32, i32, u8)>, reset: bool },
+    /// G12 : `/posseder` : voir par les yeux d'une creature (vrai) ou d'un joueur (faux) ; None : revenir a soi.
+    Spectate { target: Option<(bool, u32)> },
+    /// G12 : `/dialogue` : une boite (titre, lignes et boutons en texte riche) ; un titre vide la ferme.
+    Dialog { title: String, lines: Vec<String>, buttons: Vec<String> },
+    /// G12 : `/filtre` : l'effet d'ecran (0 aucun, puis `FILTERS`).
+    PostEffect { kind: u8 },
+    /// G12 : `/transferer` : aller jouer sur un autre serveur.
+    Transfer { host: String, port: u16 },
 }
+
+/// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.
+pub const FILTERS: [(&str, &str); 4] = [("inverser", "invert"), ("kappa", "creeper"), ("jorogumo", "spider"), ("flou", "blur")];
+
+/// G12 : les categories de son de `/son` et `/arreter_son`, dans l'ordre (SoundSource), avec leur nom francais.
+pub const SOUND_CATS: [(&str, &str); 10] = [
+    ("master", "tout"),
+    ("music", "musique"),
+    ("record", "disques"),
+    ("weather", "meteo"),
+    ("block", "blocs"),
+    ("hostile", "hostiles"),
+    ("neutral", "neutres"),
+    ("player", "joueurs"),
+    ("ambient", "ambiance"),
+    ("voice", "voix"),
+];
 
 /// Les genres de `ServerMsg::Particles` : les tsubu courantes du client, dans l'ordre.
 pub mod particle {

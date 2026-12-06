@@ -54,7 +54,8 @@ impl Server {
 
     /// Une ligne tapee dans le chat.
     pub(crate) fn chat(&mut self, id: u32, text: String) {
-        let text: String = text.chars().filter(|c| !c.is_control()).take(cmd::MAX_LEN).collect();
+        // Le signe des couleurs (`§`) n'est pas permis aux joueurs : seul le texte des commandes en porte.
+        let text: String = text.chars().filter(|c| !c.is_control() && *c != '§').take(cmd::MAX_LEN).collect();
         let text = text.trim();
         let Some(name) = self.clients.get(&id).map(|c| c.name.clone()) else { return };
         if text.is_empty() {
@@ -65,7 +66,9 @@ impl Server {
                 return;
             }
             println!("<{name}> {text}");
-            return self.announce(&format!("<{name}> {text}"), chat::SAY);
+            // Le nom pare de son equipe (G12).
+            let shown = self.team_name(&name);
+            return self.announce(&format!("<{shown}> {text}"), chat::SAY);
         };
         // Une commande que le jeu ne connait pas peut etre celle d'un mod.
         let (first, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
@@ -105,13 +108,15 @@ impl Server {
     }
 
     /// Execute une commande (sans son « / »). Renvoie ce qu'il faut repondre a son auteur.
-    fn command(&mut self, id: u32, name: &str, line: &str) -> Result<String, String> {
-        let words: Vec<&str> = line.split_whitespace().collect();
+    pub(crate) fn command(&mut self, id: u32, name: &str, line: &str) -> Result<String, String> {
+        // Ce qui est entre crochets, accolades ou guillemets reste un seul mot (G12).
+        let owned = shared::selecteur::tokens(line);
+        let words: Vec<&str> = owned.iter().map(|s| s.as_str()).collect();
         let Some(first) = words.first() else { return Err("Commande vide. Tapez /aide.".into()) };
         let Some(spec) = cmd::find(first) else {
             return Err(format!("Commande inconnue : /{first}. Tapez /aide."));
         };
-        if spec.cheat && !self.rules.cheats {
+        if spec.cheat && !self.may_run(id, spec.name) {
             return Err(format!("/{} est réservée aux mondes où la triche est autorisée", spec.name));
         }
         let args = &words[1..];
@@ -164,100 +169,10 @@ impl Server {
                 self.announce(&format!("Difficulté : {}", rules::difficulty_name(d).to_lowercase()), chat::INFO);
                 Ok(String::new())
             }
-            "heure" => {
-                let hour = cmd::hour_from(args[0]).ok_or_else(|| format!("Heure inconnue : {}. Un moment (aube, jour, midi, crepuscule, nuit, minuit) ou une heure de 0 à 24.", args[0]))?;
-                // L'heure du monde est une fraction de journee qui commence a six heures.
-                self.time = ((hour - 6.0) / 24.0).rem_euclid(1.0);
-                self.world.time = self.time;
-                let day = self.day;
-                self.broadcast_all(ServerMsg::Time { time: self.time, day }, None);
-                Ok(format!("Il est {:02}h{:02}", hour.floor() as u32 % 24, ((hour.fract() * 60.0).round() as u32).min(59)))
-            }
-            "tp" => {
-                // /tp x y z ; /tp joueur ; /tp joueurs x y z ; /tp joueurs joueur (selecteurs compris).
-                let (who, dest): (Vec<u32>, &[&str]) = match args.len() {
-                    1 => (vec![id], &args[0..1]),
-                    2 => (self.targets(id, args.first())?, &args[1..2]),
-                    3 => (vec![id], &args[0..3]),
-                    _ => (self.targets(id, args.first())?, &args[1..4]),
-                };
-                let (to, dim): ([f64; 3], u8) = if dest.len() == 3 {
-                    let mut p = [0.0; 3];
-                    let here = self.clients.get(&id).map(|c| c.pos).unwrap_or_default();
-                    for (k, w) in dest.iter().enumerate() {
-                        // « ~ » : la coordonnee actuelle, « ~5 » : cinq blocs plus loin.
-                        p[k] = match w.strip_prefix('~') {
-                            Some("") => here[k],
-                            Some(d) => here[k] + d.parse::<f64>().map_err(|_| format!("Nombre invalide : {w}"))?,
-                            None => w.parse::<f64>().map_err(|_| format!("Nombre invalide : {w}"))?,
-                        };
-                    }
-                    let b = shared::WORLD_BORDER - 1.0;
-                    if !p.iter().all(|v| v.is_finite()) || p[0].abs() > b || p[2].abs() > b || !(-64.0..=1024.0).contains(&p[1]) {
-                        return Err("Ces coordonnées sont hors du monde".into());
-                    }
-                    (p, self.clients.get(&id).map_or(0, |c| c.dim))
-                } else {
-                    let other = self.targets(id, dest.first())?;
-                    let other = *other.first().ok_or("Aucun joueur")?;
-                    (self.clients[&other].pos, self.clients[&other].dim)
-                };
-                let mut moved = 0;
-                for w in who {
-                    let Some(c) = self.clients.get_mut(&w) else { continue };
-                    if c.dim != dim {
-                        continue;
-                    }
-                    (c.pos, c.prev, c.fall_peak, c.moved) = (to, to, to[1], true);
-                    c.send(ServerMsg::Teleport { pos: to });
-                    moved += 1;
-                }
-                if moved == 0 {
-                    return Err("Personne à téléporter dans ce monde".into());
-                }
-                Ok(format!("Téléporté en {:.1} {:.1} {:.1}", to[0], to[1], to[2]))
-            }
-            "donner" => {
-                // L'objet, et ses droits d'aventure entre crochets (G11) : pioche_de_fer[casser=pierre|terre].
-                let (word, rights) = shared::aventure::split(args[0]);
-                let item = cmd::item_from(word).ok_or_else(|| format!("Objet inconnu : {word}"))?;
-                let rights = rights.map(shared::aventure::parse).transpose()?.unwrap_or_default();
-                let n = match args.get(1) {
-                    Some(w) => w.parse::<u32>().ok().filter(|n| (1..=2304).contains(n)).ok_or_else(|| format!("Quantité invalide : {w} (de 1 à 2304)"))?,
-                    None => 1,
-                };
-                let who = self.targets(id, args.get(2))?;
-                let per = items::max_stack(item) as u32;
-                for w in &who {
-                    let mut left = n;
-                    while left > 0 {
-                        let take = left.min(per);
-                        let st = self.with_rights(Stack::new(item, take as u8), &rights);
-                        self.give(*w, st);
-                        left -= take;
-                    }
-                }
-                let whom: Vec<String> = who.iter().filter_map(|w| self.clients.get(w).map(|c| c.name.clone())).collect();
-                Ok(format!("{n} x {} pour {}", items::name(item), whom.join(", ")))
-            }
-            "enchanter" => {
-                use shared::ench as e;
-                let all = || (0..e::COUNT).map(cmd::ench_word).collect::<Vec<_>>().join(", ");
-                let which = cmd::ench_from(args[0]).ok_or_else(|| format!("Enchantement inconnu : {}. Choix : {}", args[0], all()))?;
-                let max = e::DEFS[which as usize].max;
-                let level = match args.get(1) {
-                    Some(w) => w.parse::<u8>().ok().filter(|l| (1..=max).contains(l)).ok_or_else(|| format!("Niveau invalide : {w} (de 1 à {max})"))?,
-                    None => max,
-                };
-                let c = self.clients.get_mut(&id).ok_or("Joueur introuvable")?;
-                let st = c.inv[c.sel].as_mut().ok_or("Tenez l'objet à enchanter")?;
-                if !e::fits(which, st.id) {
-                    return Err(format!("« {} » ne va pas sur {}", e::DEFS[which as usize].name, items::name(st.id)));
-                }
-                st.ench = st.ench.with(which, level);
-                c.inv_dirty = true;
-                Ok(format!("{} : {}", items::name(st.id), e::label(which, level)))
-            }
+            "heure" => self.cmd_time(args),
+            "tp" => self.cmd_tp(id, args),
+            "donner" => self.cmd_give(id, args),
+            "enchanter" => self.cmd_enchant(id, args),
             "xp" => {
                 use shared::ench::{level_of, points_for};
                 // Comme /experience de Minecraft : ajouter, fixer ou voir, en points ou en niveaux ; « /xp 5 » ajoute
@@ -291,10 +206,10 @@ impl Server {
             }
             "meteo" => {
                 let kind = cmd::index_of(&cmd::WEATHERS, args[0]).ok_or_else(|| format!("Meteo inconnue : {}. Choix : {}", args[0], cmd::WEATHERS.join(", ")))?;
-                // Comme /weather de Minecraft : une duree en secondes, sinon celle du cycle (pluie 10 a 20 minutes,
-                // orage 3 a 13, ciel clair 10 minutes a 2 heures et demie).
+                // Comme /weather de Minecraft : une duree (des ticks, ou 300s, 1d), sinon celle du cycle (pluie 10 a 20
+                // minutes, orage 3 a 13, ciel clair 10 minutes a 2 heures et demie).
                 let ticks = match args.get(1) {
-                    Some(w) => w.parse::<i64>().ok().filter(|n| (1..=1_000_000).contains(n)).ok_or_else(|| format!("Duree invalide : {w} (en secondes)"))? * 20,
+                    Some(w) => shared::selecteur::ticks(w).filter(|n| (1..=20_000_000).contains(n)).ok_or_else(|| format!("Duree invalide : {w} (des ticks, ou 300s, 1d)"))?,
                     None if kind == 2 => self.rng.range(3600, 15601) as i64,
                     None if kind == 1 => self.rng.range(12000, 24001) as i64,
                     None => self.rng.range(12000, 180001) as i64,
@@ -302,55 +217,9 @@ impl Server {
                 self.set_weather(kind as u8, ticks);
                 Ok(format!("Meteo : {}", cmd::WEATHERS[kind as usize]))
             }
-            "effet" => {
-                use shared::effects as fx;
-                let all = || fx::DEFS.iter().map(|d| d.key).collect::<Vec<_>>().join(", ");
-                if args[0] == "retirer" {
-                    // /effet retirer [effet] [joueur]
-                    let kind = args.get(1).and_then(|w| fx::by_key(w));
-                    let who = self.targets(id, args.get(if kind.is_some() { 2 } else { 1 }))?;
-                    for w in &who {
-                        self.clear_effects(*w, kind);
-                    }
-                    let whom = who.iter().filter_map(|w| self.clients.get(w).map(|c| c.name.clone())).collect::<Vec<_>>().join(", ");
-                    return Ok(match kind {
-                        Some(k) => format!("{} retiré à {whom}", fx::DEFS[k as usize].name),
-                        None => format!("Effets retirés à {whom}"),
-                    });
-                }
-                let kind = fx::by_key(args[0]).ok_or_else(|| format!("Effet inconnu : {}. Choix : {}", args[0], all()))?;
-                // Comme /effect de Minecraft : 30 secondes et niveau I par defaut.
-                let secs = match args.get(1) {
-                    Some(w) => w.parse::<u32>().ok().filter(|n| (1..=1_000_000).contains(n)).ok_or_else(|| format!("Durée invalide : {w} (en secondes)"))?,
-                    None => 30,
-                };
-                let level = match args.get(2) {
-                    Some(w) => w.parse::<u16>().ok().filter(|n| (1..=256).contains(n)).ok_or_else(|| format!("Niveau invalide : {w} (de 1 à 256)"))?,
-                    None => 1,
-                };
-                let who = self.targets(id, args.get(3))?;
-                for w in &who {
-                    self.give_effect(*w, fx::Effect::new(kind, (level - 1) as u8, (secs * 20) as i32));
-                }
-                let whom = who.iter().filter_map(|w| self.clients.get(w).map(|c| c.name.clone())).collect::<Vec<_>>().join(", ");
-                Ok(format!("{} {} pour {whom}, {secs} s", fx::DEFS[kind as usize].name, fx::roman((level - 1) as u8)))
-            }
-            "vider" => {
-                let mut out = Vec::new();
-                for who in self.targets(id, args.first())? {
-                    let Some(c) = self.clients.get_mut(&who) else { continue };
-                    let n = c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).flatten().count();
-                    (c.inv, c.armor, c.offhand, c.inv_dirty) = ([None; 36], [None; 4], None, true);
-                    out.push(format!("{n} piles retirées de l'inventaire de {}", c.name));
-                }
-                Ok(out.join(" ; "))
-            }
-            "tuer" => {
-                for who in self.targets(id, args.first())? {
-                    self.kill(who);
-                }
-                Ok(String::new())
-            }
+            "effet" => self.cmd_effect(id, args),
+            "vider" => self.cmd_clear(id, args),
+            "tuer" => self.cmd_kill(id, args),
             "regle" => self.cmd_rule(args),
             "titre" => self.cmd_title(id, args),
             "particule" => self.cmd_particle(id, args),
@@ -361,27 +230,53 @@ impl Server {
             "pointmonde" => self.cmd_world_spawn(id, args),
             "bordure" => self.cmd_border(args),
             "tableau" => self.cmd_scoreboard(id, args),
-            "invoquer" => {
-                let kind = cmd::mob_from(args[0]).ok_or_else(|| format!("Créature inconnue : {}. Choix : {}", args[0], cmd::MOBS.map(|m| m.0).join(", ")))?;
-                if self.rules.difficulty == rules::PEACEFUL && shared::mobs::hostile(kind) && kind != shared::mobs::WYRM {
-                    return Err("En paisible, les créatures hostiles ne viennent pas".into());
-                }
-                let c = self.clients.get(&id).ok_or("Joueur introuvable")?;
-                // Deux blocs devant soi, a sa hauteur.
-                let at = Vec3::from(c.pos) + Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos()) * 2.0 + Vec3::Y * 0.2;
-                let mob = self.next_drop;
-                self.spawn_mob(kind, at, 1.0, shared::mobs::max_hp(kind));
-                self.monster_finalize(mob);
-                Ok(format!("Un(e) {} apparaît", args[0]))
-            }
-            "apparition" => {
-                let c = self.clients.get_mut(&id).ok_or("Joueur introuvable")?;
-                if c.dim != 0 {
-                    return Err("On ne réapparaît qu'à la surface".into());
-                }
-                c.home = Some(c.pos);
-                Ok("Point de réapparition fixé ici".into())
-            }
+            "executer" => self.cmd_execute(id, name, args),
+            "equipe" => self.cmd_team(id, args),
+            "equipe_msg" => self.cmd_team_msg(id, &rest(0)),
+            "barre" => self.cmd_bossbar(id, args),
+            "texte" => self.cmd_tellraw(id, args),
+            "son" => self.cmd_playsound(id, args),
+            "arreter_son" => self.cmd_stopsound(id, args),
+            "declencher" => self.cmd_trigger(id, args),
+            "donnees" => self.cmd_data(id, args),
+            "objet" => self.cmd_item(id, args),
+            "butin" => self.cmd_loot(id, args),
+            "sagasu" => self.cmd_locate(id, args),
+            "batir" => self.cmd_place(id, args),
+            "garder_charge" => self.cmd_forceload(id, args),
+            "rythme" => self.cmd_tick(args),
+            "remplir_biome" => self.cmd_fillbiome(id, args),
+            "disperser" => self.cmd_spread(id, args),
+            "monter" => self.cmd_ride(id, args),
+            "tourner" => self.cmd_rotate(id, args),
+            "blesser" => self.cmd_damage(id, args),
+            "posseder" => self.cmd_spectate(id, args),
+            "omikuji" => self.cmd_random(name, args),
+            "chrono" => self.cmd_stopwatch(args),
+            "calcul" => self.cmd_compute(args),
+            "geste" => self.cmd_swing(id, args),
+            "dialogue" => self.cmd_dialog(id, args),
+            "filtre" => self.cmd_filter(id, args),
+            "expulser" => self.cmd_kick(id, args),
+            "bannir" => self.cmd_ban(args),
+            "bannir_ip" => self.cmd_ban_ip(args),
+            "bannis" => self.cmd_banlist(args),
+            "gracier" => self.cmd_pardon(args, false),
+            "gracier_ip" => self.cmd_pardon(args, true),
+            "operateur" => self.cmd_op(args, true),
+            "destituer" => self.cmd_op(args, false),
+            "liste_blanche" => self.cmd_whitelist(args),
+            "sauver" => self.cmd_save(args),
+            "arreter" => self.cmd_stop(),
+            "inactivite" => self.cmd_idle(args),
+            "transferer" => self.cmd_transfer(id, args),
+            "version" => self.cmd_version(),
+            "recharger" => self.cmd_reload(),
+            "mesure" => self.cmd_measure(args),
+            "etiquette" => self.cmd_tag(id, args),
+            "invoquer" => self.cmd_summon(id, args),
+            "apparition" => self.cmd_spawnpoint(id, args),
+            "mode_defaut" => self.cmd_default_mode(args),
             "graine" => Ok(format!("Graine du monde : {}", self.world.seed)),
             "liste" => {
                 let mut names: Vec<&str> = self.clients.values().filter(|c| c.ready).map(|c| c.name.as_str()).collect();
@@ -533,7 +428,9 @@ mod tests {
         assert_eq!(srv.rules.difficulty, rules::HARD);
         srv.chat(1, "/heure midi".into());
         assert!((srv.time - 0.25).abs() < 1e-9);
-        srv.chat(1, "/heure 99".into());
+        srv.chat(1, "/heure 6000".into());
+        assert!((srv.time - 0.25).abs() < 1e-9, "des ticks, comme /time set");
+        srv.chat(1, "/heure demain".into());
         assert!((srv.time - 0.25).abs() < 1e-9);
         let _ = lines(&rx);
         // Donner : par nom, avec quantite decoupee en piles, pour soi ou pour un autre.
@@ -548,9 +445,9 @@ mod tests {
         assert!(srv.clients[&1].inv.iter().all(|s| s.is_none()));
         // Teleportation : coordonnees, relatives ou non, ou vers un joueur.
         srv.chat(1, "/tp 100 200 -50".into());
-        assert_eq!(srv.clients[&1].pos, [100.0, 200.0, -50.0]);
+        assert_eq!(srv.clients[&1].pos, [100.5, 200.0, -49.5]);
         srv.chat(1, "/tp ~ ~10 ~-5".into());
-        assert_eq!(srv.clients[&1].pos, [100.0, 210.0, -55.0]);
+        assert_eq!(srv.clients[&1].pos, [100.5, 210.0, -54.5]);
         srv.chat(1, "/tp Ren".into());
         assert_eq!(srv.clients[&1].pos, srv.clients[&2].pos);
         srv.chat(1, "/tp 1e99 0 0".into());
@@ -560,7 +457,7 @@ mod tests {
         srv.chat(1, "/invoquer tanuki".into());
         assert_eq!(srv.mobs.len(), n + 1);
         srv.chat(1, "/apparition".into());
-        assert_eq!(srv.clients[&1].home, Some(srv.clients[&1].pos));
+        assert_eq!(srv.forced_spawn(1).map(|f| f.0), Some(srv.clients[&1].pos));
         srv.chat(1, "/tuer".into());
         assert!(srv.clients[&1].dead);
         // Argument manquant : le mode d'emploi est rappele.
@@ -595,8 +492,62 @@ mod tests {
                 "invoquer" => " cerf",
                 "dire" | "moi" => " bonjour",
                 "msg" => " Ren bonjour",
+                "mode_defaut" => " creatif",
+                "executer" => " as @s at @s run dire bonjour",
+                "etiquette" => " @s ajouter garde",
+                "equipe" => " ajouter aka",
+                "equipe_msg" => " bonjour",
+                "barre" => " ajouter oni Oni",
+                "texte" => " @s \"bonjour\"",
+                "son" => " taiko",
+                "arreter_son" => " @s",
+                "declencher" => " vote",
+                "donnees" => " lire entite @s",
+                "objet" => " remplacer entite @s main_gauche avec diamant",
+                "butin" => " donner @s table maison",
+                "sagasu" => " structure village",
+                "batir" => " arbre sakura",
+                "garder_charge" => " ajouter ~ ~",
+                "rythme" => " lire",
+                "disperser" => " ~ ~ 1 5 faux @s",
+                "tourner" => " @s 90 0",
+                "blesser" => " @s 1",
+                "omikuji" => " valeur 1..6",
+                "chrono" => " creer c",
+                "calcul" => " 1+1",
+                "geste" => " @s",
+                "dialogue" => " montrer @s Bonjour",
+                "filtre" => " @s kappa",
+                "expulser" => " Ren",
+                "bannir" | "operateur" => " Ren",
+                "bannir_ip" => " 1.2.3.4",
+                "gracier" | "destituer" => " Ren",
+                "gracier_ip" => " 1.2.3.4",
+                "liste_blanche" => " liste",
+                "inactivite" => " 5",
+                "transferer" => " exemple.org",
                 _ => "",
             };
+            // Ce qui demande un decor : une equipe, un objectif permis.
+            let me = srv.clients[&1].name.clone();
+            match spec.name {
+                "equipe_msg" => {
+                    srv.command(1, &me, "equipe ajouter aka").unwrap();
+                    srv.command(1, &me, "equipe rejoindre aka @s").unwrap();
+                }
+                "declencher" => {
+                    srv.command(1, &me, "tableau objectif ajouter vote trigger").unwrap();
+                    srv.command(1, &me, "tableau score permettre @s vote").unwrap();
+                }
+                "gracier" => srv.command(1, &me, "bannir Ren").map(|_| ()).unwrap(),
+                "gracier_ip" => srv.command(1, &me, "bannir_ip 1.2.3.4").map(|_| ()).unwrap(),
+                "destituer" => srv.command(1, &me, "op Ren").map(|_| ()).unwrap(),
+                "posseder" => srv.clients.get_mut(&1).unwrap().mode = shared::rules::SPECTATOR,
+                // Teste a part : les pays changes se partagent entre les parties d'une meme graine, et il faut une
+                // monture.
+                "remplir_biome" | "monter" => continue,
+                _ => {}
+            }
             // On n'enchante que ce que l'on tient.
             if let Some(c) = srv.clients.get_mut(&1) {
                 c.inv[c.sel] = Some(Stack::new(items::tool_id(items::PICK, 2), 1));

@@ -69,7 +69,7 @@ impl Server {
         None
     }
 
-    /// /bordure : voir, fixer, ajouter [secondes], centre <x> <z>, degats <n>, marge <n>, alerte distance|temps <n>.
+    /// /bordure : voir, fixer, ajouter [duree : des ticks, ou 10s, 1d, G12], centre <x> <z>, degats <n>, marge <n>, alerte distance|temps <n>.
     pub(crate) fn cmd_border(&mut self, args: &[&str]) -> Result<String, String> {
         let num = |w: Option<&&str>, what: &str| -> Result<f64, String> {
             let w = w.ok_or_else(|| format!("Il manque {what}"))?;
@@ -78,7 +78,7 @@ impl Server {
         let secs = |w: Option<&&str>| -> Result<i64, String> {
             match w {
                 None => Ok(0),
-                Some(w) => w.parse::<i64>().ok().filter(|s| (0..=100_000_000).contains(s)).map(|s| s * 1000).ok_or_else(|| format!("Durée invalide : {w} (en secondes)")),
+                Some(w) => shared::selecteur::ticks(w).filter(|t| (0..=2_000_000_000).contains(t)).map(|t| t * 50).ok_or_else(|| format!("Durée invalide : {w} (des ticks, ou 10s, 1d)")),
             }
         };
         let fmt = |v: f64| format!("{:.1}", v).trim_end_matches(".0").to_string();
@@ -96,9 +96,9 @@ impl Server {
                 if ms == 0 {
                     format!("La bordure mesure maintenant {} blocs de côté", fmt(to))
                 } else if to < was {
-                    format!("La bordure se resserre à {} blocs en {} secondes", fmt(to), ms / 1000)
+                    format!("La bordure se resserre à {} blocs en {} secondes", fmt(to), fmt(ms as f64 / 1000.0))
                 } else {
-                    format!("La bordure s'élargit à {} blocs en {} secondes", fmt(to), ms / 1000)
+                    format!("La bordure s'élargit à {} blocs en {} secondes", fmt(to), fmt(ms as f64 / 1000.0))
                 }
             }
             "centre" | "center" => {
@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(srv.border_blocks(0, [19.0, 100.0, 0.0], [21.0, 100.0, 0.0]), Some([19.7, 100.0, 0.0]));
         assert_eq!(srv.border_blocks(0, [30.0, 100.0, 0.0], [31.0, 100.0, 0.0]), None, "dehors, on va ou l'on veut");
         assert_eq!(srv.border_in(1).bounds(), [-2.5, -2.5, 2.5, 2.5]);
-        srv.cmd_border(&["ajouter", "-20", "10"]).unwrap();
+        srv.cmd_border(&["ajouter", "-20", "200"]).unwrap();
         for _ in 0..100 {
             srv.border_tick();
         }
@@ -174,6 +174,7 @@ mod tests {
         srv.cmd_border(&["centre", "100", "0"]).unwrap();
         assert!(!srv.border.holds([0, 70, 0]));
         assert!(srv.cmd_border(&["fixer", "0"]).is_err());
+        assert!(srv.cmd_border(&["ajouter", "10", "10s"]).unwrap().contains("10 secondes"), "200 ticks, ou 10s");
         assert!(load(&None).untouched());
     }
 }
