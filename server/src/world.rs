@@ -892,7 +892,7 @@ impl World {
                     continue;
                 }
                 let poi = is_poi(b, c.m[i]);
-                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && matches!(b, blocks::CHEST | blocks::BED | shared::tokonoma::TOKONOMA))) {
+                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && matches!(b, blocks::CHEST | blocks::BED | shared::tokonoma::TOKONOMA | blocks::YAKUEN))) {
                     continue;
                 }
                 let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
@@ -917,6 +917,14 @@ impl World {
                     shared::tokonoma::TOKONOMA if c.art.get(&(i as u32)).is_some_and(|a| *a != 0) => {
                         let a = c.art[&(i as u32)];
                         self.chests.entry(p).or_insert_with(|| vec![Some(shared::items::Stack::new(a as shared::items::Id, 1))]);
+                    }
+                    // G36 : l'alambic de la cave de la kamakura tient une fiole eclatante de faiblesse.
+                    blocks::YAKUEN if c.m[i] == shared::structures::IGLOO_BREW => {
+                        self.chests.entry(p).or_insert_with(|| {
+                            let mut slots = vec![None; 5];
+                            slots[1] = Some(shared::items::Stack { dur: shared::potion::WEAKNESS as u16, ..shared::items::Stack::new(shared::items::SPLASH_POTION, 1) });
+                            slots
+                        });
                     }
                     // Les lanceurs des pieges des temples sont charges de fleches.
                     blocks::DISPENSER => {

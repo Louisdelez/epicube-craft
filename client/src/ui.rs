@@ -98,6 +98,11 @@ impl Ui {
         self.quad(x, y, w, h, [u, v, u + e, v + e], color);
     }
 
+    /// G37 : une region de l'atlas (u, v du coin haut-gauche puis du coin bas-droit), etiree sur ce rectangle.
+    pub fn image(&mut self, x: f32, y: f32, w: f32, h: f32, uv: [f32; 4], color: [f32; 4]) {
+        self.quad(x, y, w, h, uv, color);
+    }
+
     pub fn white() -> [f32; 2] {
         let (u, v) = tile_uv(t::WHITE);
         [u + 0.5 / 32.0, v + 0.5 / 32.0]

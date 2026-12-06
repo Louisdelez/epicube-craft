@@ -183,6 +183,25 @@ impl Canvas {
         Canvas { px, wrap: self.wrap, locked: Vec::new() }
     }
 
+    /// G39 : copie une paroi shoji : le treillis (`lattice`) plein, le papier washi translucide (`paper` sur 255),
+    /// comme le verre de Minecraft qui laisse voir au travers.
+    fn blit_paper(&self, img: &mut Img, tile: u16, lattice: u32, paper: u8) {
+        let k = TILE / N;
+        let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
+        for y in 0..N {
+            for x in 0..N {
+                let c = self.px[y * N + x];
+                let a = if c & 0xFF_FFFF == lattice & 0xFF_FFFF { 255 } else { paper };
+                let rgba = if c == 0 { [0; 4] } else { [(c >> 16) as u8, (c >> 8) as u8, c as u8, a] };
+                for dy in 0..k {
+                    for dx in 0..k {
+                        img.set_px(ox + x * k + dx, oy + y * k + dy, rgba);
+                    }
+                }
+            }
+        }
+    }
+
     /// Copie le dessin dans une tuile de l'atlas.
     fn blit(&self, img: &mut Img, tile: u16, alpha: u8) {
         let k = TILE / N;
@@ -6278,9 +6297,12 @@ fn fired(base: u32, seed: u32) -> Canvas {
 
 /// Le carreau d'Arita : une porcelaine blanche peinte d'un quart de medaillon dans un coin (en bas a droite), bordee
 /// d'un filet sur les deux bords d'en face. Quatre carreaux tournes chacun d'un quart de tour, coins joints,
-/// referment le medaillon. Quatre motifs alternent selon la couleur : le kiku (chrysantheme), le seigaiha (vagues),
-/// l'asanoha (feuille de chanvre) et le karakusa (rinceau), peints a la couleur de la teinture et releves d'une
-/// seconde couleur (or, rouge de fer, bleu de cobalt ou vert).
+/// referment le medaillon. G38 : seize motifs, un par couleur, comme les seize terres cuites emaillees de Minecraft :
+/// le kiku (chrysantheme), le seigaiha (vagues), l'asanoha (feuille de chanvre), le karakusa (rinceau), le shippo
+/// (anneaux), le kikko (ecaille de tortue), l'uroko (ecailles), l'ichimatsu (damier), le yagasuri (pennes de fleche),
+/// le sakura, le tomoe (tourbillon), le hishi (losanges), le kagome (vannerie), le same-komon (points), l'ume (prunier)
+/// et le tatewaku (lignes ondulees), peints a la couleur de la teinture et releves d'une seconde couleur (or, rouge de
+/// fer, bleu de cobalt ou vert).
 fn arita(c: usize) -> Canvas {
     use std::f32::consts::{FRAC_PI_2, PI};
     const GOLD: u32 = 0xD9A441;
@@ -6320,7 +6342,11 @@ fn arita(c: usize) -> Canvas {
                 pale
             }
         };
-        let painted = match c % 4 {
+        // Les coordonnees depuis le coin du medaillon, et son angle (0 a un quart de tour).
+        let (ux, uy, ang) = (dx, dy, turn * FRAC_PI_2);
+        // Un trait de largeur `w` a la distance `d` d'une ligne.
+        let line = |d: f32, w: f32| d.abs() < w;
+        let painted = match c % 16 {
             // Kiku : quatre petales par quart, aux bouts ronds, un plein, un clair.
             0 => {
                 let k = turn * 4.0;
@@ -6355,7 +6381,151 @@ fn arita(c: usize) -> Canvas {
             }
             // Karakusa : le rinceau, des bandes qui s'ecartent en spirale (de deux bandes par quart de tour : elles se
             // raccordent d'un carreau au suivant).
-            _ => (dist <= 26.0).then(|| bands(dist - 6.0 + turn * 10.0, 5.0)),
+            3 => (dist <= 26.0).then(|| bands(dist - 6.0 + turn * 10.0, 5.0)),
+            // Shippo : trois anneaux qui se chevauchent sur l'arc du milieu.
+            4 => (dist <= 26.0).then(|| {
+                let rings: Vec<f32> = (0..3)
+                    .map(|k| {
+                        let a = (k as f32 + 0.5) / 3.0 * FRAC_PI_2;
+                        ((ux - 16.0 * a.cos()).powi(2) + (uy - 16.0 * a.sin()).powi(2)).sqrt()
+                    })
+                    .collect();
+                if rings.iter().any(|r| line(r - 8.5, 0.9)) {
+                    deep
+                } else if rings.iter().filter(|r| **r < 8.5).count() == 1 {
+                    main
+                } else {
+                    pale
+                }
+            }),
+            // Kikko : des hexagones emboites (la distance au centre mesuree en hexagone).
+            5 => {
+                let seg = (ang % (PI / 3.0)) - PI / 6.0;
+                let h = dist * seg.cos();
+                (h <= 24.0).then(|| bands(h - 6.0, 5.0))
+            }
+            // Uroko : des triangles poses sur chaque anneau, deux de plus par anneau.
+            6 => (dist <= 26.0).then(|| {
+                let r = (dist - 6.0) / 6.0;
+                let t = (turn * 3.0 + 0.5 * (r.floor() as i32 % 2) as f32).fract();
+                let rise = 1.0 - (2.0 * t - 1.0).abs();
+                if line(r.fract() - rise, 0.12) || r.fract() < 0.1 {
+                    deep
+                } else if r.fract() < rise {
+                    main
+                } else {
+                    pale
+                }
+            }),
+            // Ichimatsu : un damier en anneaux et en secteurs.
+            7 => (dist <= 26.0).then(|| {
+                let (r, t) = ((dist - 6.0) / 5.0, turn * 6.0);
+                if r.fract() < 0.18 || t.fract() < 0.16 {
+                    deep
+                } else if (r as i32 + t as i32) % 2 == 0 {
+                    main
+                } else {
+                    pale
+                }
+            }),
+            // Yagasuri : les pennes de fleche, des chevrons dans chaque secteur.
+            8 => (dist <= 26.0).then(|| {
+                let t = (turn * 3.0).fract();
+                if t.min(1.0 - t) < 0.05 {
+                    deep
+                } else {
+                    bands(dist - 6.0 + 5.0 * (2.0 * t - 1.0).abs(), 6.5)
+                }
+            }),
+            // Sakura : des petales echancres au bout.
+            9 => {
+                let k = turn * 2.5;
+                let t = k.fract();
+                let notch = 3.5 * (-((t - 0.5) * 9.0).powi(2)).exp();
+                let tip = 21.0 + 4.0 * (PI * t).sin() - notch;
+                let edge = t.min(1.0 - t) * FRAC_PI_2 * dist / 2.5;
+                if dist > tip {
+                    None
+                } else if dist > tip - 1.5 || edge < 0.8 {
+                    Some(deep)
+                } else if dist < 10.0 {
+                    Some(pale)
+                } else {
+                    Some(main)
+                }
+            }
+            // Tomoe : trois virgules qui tournent, larges et serrees.
+            10 => (dist <= 26.0).then(|| {
+                let s = dist * 0.8 + turn * 18.0;
+                if s % 9.0 < 2.2 {
+                    deep
+                } else if (s / 9.0) as i32 % 2 == 0 {
+                    main
+                } else {
+                    ground
+                }
+            }),
+            // Hishi : des losanges.
+            11 => (dist <= 26.0).then(|| {
+                let (u, v) = ((ux + uy) / 6.0, (ux - uy) / 6.0);
+                if u.fract() < 0.17 || v.rem_euclid(1.0) < 0.17 {
+                    deep
+                } else if (u.floor() as i32 + v.floor() as i32) % 2 == 0 {
+                    main
+                } else {
+                    pale
+                }
+            }),
+            // Kagome : la vannerie, trois familles de lignes a soixante degres.
+            12 => (dist <= 26.0).then(|| {
+                let fam = [0.0f32, PI / 3.0, 2.0 * PI / 3.0].map(|a| (ux * a.cos() + uy * a.sin()).rem_euclid(7.0));
+                if fam.iter().any(|d| *d < 1.3) {
+                    deep
+                } else if fam.iter().filter(|d| **d < 3.5).count() >= 2 {
+                    main
+                } else {
+                    pale
+                }
+            }),
+            // Same-komon : de fins points en arcs.
+            13 => (dist <= 26.0).then(|| {
+                let r = ((dist - 6.0) / 4.0).round() * 4.0 + 6.0;
+                let n = (r * FRAC_PI_2 / 4.0).round().max(1.0);
+                let a = ((turn * n).round() / n) * FRAC_PI_2;
+                let d = ((ux - r * a.cos()).powi(2) + (uy - r * a.sin()).powi(2)).sqrt();
+                if d < 1.4 {
+                    deep
+                } else {
+                    pale
+                }
+            }),
+            // Ume : des petales ronds, et les etamines au coeur.
+            14 => {
+                let k = turn * 2.0;
+                let t = k.fract();
+                let tip = 16.0 + 8.0 * (PI * t).sin().sqrt();
+                let edge = t.min(1.0 - t) * FRAC_PI_2 * dist / 2.0;
+                if dist > tip {
+                    None
+                } else if dist < 9.0 && (turn * 8.0).fract() < 0.3 {
+                    Some(accent)
+                } else if dist > tip - 1.5 || edge < 0.7 {
+                    Some(deep)
+                } else {
+                    Some(main)
+                }
+            }
+            // Tatewaku : des lignes qui ondulent en s'eloignant du coin.
+            _ => (dist <= 26.0).then(|| {
+                let t = (turn * 4.0 + 0.09 * (dist * 0.55).sin()).fract();
+                if t.min(1.0 - t) < 0.09 {
+                    deep
+                } else if (turn * 4.0 + 0.09 * (dist * 0.55).sin()) as i32 % 2 == 0 {
+                    main
+                } else {
+                    pale
+                }
+            }),
         };
         match painted {
             Some(col) => col,
@@ -6378,7 +6548,7 @@ fn dyed_tiles(img: &mut Img) {
         // (eclaircie : la lumiere le traverse).
         let paper = mix(shared::dyes::RGB[c as usize], 0xF2E9D8, if c == shared::dyes::WHITE as u16 { 0.0 } else { 0.38 });
         let shoji: Vec<(char, u32)> = vec![('w', 0x5A3A28), ('p', paper), ('q', tone(paper, 0.88))];
-        Canvas::tiled(&SHOJI, &shoji).lock(&shoji, "w").sprinkle(&["q"], &shoji, 26, 91).blit(img, t::DYED_GLASS + c, 255);
+        Canvas::tiled(&SHOJI, &shoji).lock(&shoji, "w").sprinkle(&["q"], &shoji, 26, 91).blit_paper(img, t::DYED_GLASS + c, 0x5A3A28, 150);
         // Le raku (la terre cuite teinte), le carreau d'Arita (l'emaillee), la poudre de shikkui (une poussiere
         // grenue) et le shikkui (un enduit lisse, a peine marque par la taloche).
         let k = c as usize;
@@ -10304,7 +10474,7 @@ pub fn paint(img: &mut Img) {
     };
 
     // ---- Constructions.
-    Canvas::tiled(&SHOJI, SHOJI_PAL).lock(SHOJI_PAL, "w").sprinkle(&["q"], SHOJI_PAL, 26, 91).blit(img, t::GLASS, 255);
+    Canvas::tiled(&SHOJI, SHOJI_PAL).lock(SHOJI_PAL, "w").sprinkle(&["q"], SHOJI_PAL, 26, 91).blit_paper(img, t::GLASS, 0x5A3A28, 120);
     Canvas::tiled(&KAWARA, KAWARA_PAL).lock(KAWARA_PAL, "j").sprinkle(&["c"], KAWARA_PAL, 14, 92).sprinkle(&["a"], KAWARA_PAL, 14, 93).blit(img, t::BRICK, 255);
     Canvas::tiled(&BENCH_TOP, HINOKI_PAL).lock(HINOKI_PAL, "ad").fibers(color(HINOKI_PAL, 'd'), 14, 2, 5, false, 94).blit(img, t::CRAFT_TOP, 255);
     boards(CEDAR_PAL, 95).over(&Canvas::cutout(&TOOLS, TOOLS_PAL)).blit(img, t::CRAFT_SIDE, 255);
@@ -10785,6 +10955,41 @@ fn moon_phases(img: &mut Img) {
 }
 #[cfg(test)]
 mod tests {
+    /// G38 : les seize medaillons d'Arita, quatre carreaux tournes chacun, dans une image (a regarder).
+    #[test]
+    #[ignore]
+    fn dump_arita() {
+        use super::N;
+        let (m, k) = (2 * N, 3usize);
+        let w = 4 * m * k;
+        let mut out = vec![0u8; w * w * 4];
+        for c in 0..16usize {
+            let px = &super::arita(c).px;
+            let (ox, oy) = ((c % 4) * m, (c / 4) * m);
+            for y in 0..m {
+                for x in 0..m {
+                    // Le coin du medaillon au centre : chaque quart est le carreau tourne.
+                    let (tx, ty) = (x % N, y % N);
+                    let (sx, sy) = match (x < N, y < N) {
+                        (true, true) => (tx, ty),
+                        (false, true) => (N - 1 - ty, tx),
+                        (false, false) => (N - 1 - tx, N - 1 - ty),
+                        (true, false) => (ty, N - 1 - tx),
+                    };
+                    let v = px[sy * N + sx];
+                    for j in 0..k {
+                        for i in 0..k {
+                            let o = (((oy + y) * k + j) * w + (ox + x) * k + i) * 4;
+                            out[o..o + 4].copy_from_slice(&[(v >> 16) as u8, (v >> 8) as u8, v as u8, 255]);
+                        }
+                    }
+                }
+            }
+        }
+        let png = crate::assets::encode_png(&out, w as u32, w as u32).unwrap();
+        std::fs::write("/Volumes/Dev/atelier-epicube/arita.png", png).unwrap();
+    }
+
     /// E2d : les glaces tassee et bleue sont peintes, bleutees pour les glaces, et rien ne les efface.
     #[test]
     fn the_new_ices_are_painted() {

@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 6 décembre 2026, après les phases A à G (G1 à G35) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 6 décembre 2026, après les phases A à G (G1 à G39) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
-| Blocs et objets | 1 815 | 1 654 (88) | 161 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
+| Blocs et objets | 1 815 | 1 730 (88) | 85 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 494 (111) | 7 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 232 | 168 (26) | 64 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
-| Logique des blocs et interface | 452 | 435 (136) | 17 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **2 911 (92 %)** | **249 (8 %)** | **0 (0 %)** | |
+| Monde et génération | 232 | 170 (26) | 62 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Logique des blocs et interface | 452 | 436 (136) | 16 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 160** | **2 990 (95 %)** | **170 (5 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -25,7 +25,7 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
 
 ### Ce qui reste, domaine par domaine
 
-- **Blocs et objets (0 absent)** : les trois derniers éléments techniques sont venus en G18. Les 161 écarts sont surtout des couleurs (81) et de la végétation (25) :
+- **Blocs et objets (0 absent)** : les trois derniers éléments techniques sont venus en G18. Les 85 écarts sont surtout de la végétation (25) et des jūbako (17) :
   chiffres de dessin, de butin ou de recette donnés ligne par ligne.
 - **Créatures (0 absent)** : le géant, l'illusionniste, le wagonnet à stèle et le mannequin sont venus en G19 ; en
   G22, dix écarts sont tombés (Kuraoni chasse toute créature, portes des villageois, fleur du nio au karakuri, nuage
@@ -40,11 +40,11 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
   des ema et des barres gardées, ezu exposé dans la tokonoma ; en G25, états de bloc, filtres et modes de `/cloner`,
   les 128 genres de `/particule` avec leurs options, `/batir gabarit` et `kumiki` ; en G26, les fonctions de
   commandes (`/fonction`, `/planifier`, `/retour`) ; 7 écarts, surtout dans les commandes (6).
-- **Monde (0 absent)** : le vide céleste est venu en G18 ; 64 écarts de génération fine (décor, gabarits).
+- **Monde (0 absent)** : le vide céleste est venu en G18 ; 62 écarts de génération fine (décor, gabarits).
 - **Interface (0 absent)** : narrateur, contraste élevé, anglais, options et liens du chat, ombres, mipmaps et
   filtrage, distance des entités et de simulation, fondu des chunks, flou des menus, barre du spectateur, F3 + F6,
   F3 + L, panorama et générique sont venus en G21 ; en G29, nuages, lissage de la lumière, mélange des biomes et
-  créatures dans la distance de simulation ; en G30, sélecteur de mode F3 + F4 et effets de spectateur ; 17 écarts
+  créatures dans la distance de simulation ; en G30, sélecteur de mode F3 + F4 et effets de spectateur ; 16 écarts
   (pas encore de japonais, chat signé sans objet, décor du titre dessiné) ; les règles des blocs sont presque toutes
   identiques (215 sur 216).
 
@@ -187,6 +187,10 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G33 | Préréglages graphiques rapide, détaillé, fabuleux | 05 | fait (2026-12-06) |
 | G34 | Recalcul local des fils, définition du plein écran, équipes et molette du spectateur | 05 | fait (2026-12-06) |
 | G35 | Lueurs du shakujō, autels maudits armés, jūbako posé par le lanceur, kido à la bourrasque | 01 | fait (2026-12-06) |
+| G36 | Le lanceur habille les créatures et pose le crâne d'Orochi ; fiole de l'igloo ; ours des mers gelées | 01, 04 | fait (2026-12-06) |
+| G37 | Aperçu de l'ezu-dai ; la fiche reconnaît le cuir teint et l'armure d'ōmugai des coffres | 01, 05 | fait (2026-12-06) |
+| G38 | Seize motifs d'Arita, un par couleur | 01 | fait (2026-12-06) |
+| G39 | Shoji translucides, nus et teints | 01 | fait (2026-12-06) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -238,6 +242,10 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-05 | G3 | contrecoup du coup en course (× 0,6, course coupée) ; recul additif (vitesse ÷ 2 + recul) ; Empalement +2,5/niv contre les créatures de l'eau, au yari lancé aussi ; Vitesse des âmes × (1,3 + 0,105 n) ; Rafale de vent en vraie explosion de vent ; yari lancé à 50 b/s ; flèches et yari qui se plantent, se ramassent après 7 ticks, retombent si le bloc s'en va, disparaissent au bout d'une minute ; hotaru-ya (4 cristaux de braise + 1 ya → 2, Lueur 10 s) ; un trait renvoie la boule de l'ōkubi et brise la balle de la sazae-oni ; balle qui fait léviter les créatures, crânes d'Orochi qui les flétrissent ; objets au sol qui fusionnent, brûlent (feu 1, lave 4 sur 5 PV, sauf le tamahagane), sautent dans les explosions, se ramassent à la boîte du joueur élargie, 2 s de délai pour ce qu'on jette ; explosif amorcé en entité (bond, chute, rebond, courant, souffle, clignote), mèche de 80 ticks partout |
 | 2026-12-05 | G4 | lanterne de papier, bonbori d'akagane et lanterne d'onibi au mur (penchés, flamme décalée) ; blocs des âmes (`shared/src/tamashii.rs`) : lanterne d'onibi (10, charbon/bâton/sable ou terre des âmes → 4), tsuri-dōrō d'onibi (10), irori d'onibi (10, 2 points, braises bleues, rend sa terre des âmes), obsidienne en larmes (50/1 200, 10, larmes ; troc des inoshishi-bito, cadres des torii en ruine) ; irori posé allumé, qui ne cuit qu'allumé, brûle qui s'y tient (1 point), s'éteint à la pelle ou à l'eau jetée (les aliments tombent), se rallume au briquet, au hidama ou d'une flèche enflammée, fume en signal sur la wara, rend deux charbons, ne prend rien en créatif, enfume les ruches s'il brûle ; tōrō de rappel (`server/src/tamashii.rs`) : une braise par charge (4), lumière et balance 0/3/7/11/15, point de réapparition à Yomi (`home_dim`, joueurs VX71), retour à côté de lui une charge par mort, oubli s'il est vide, explosion de puissance 5 ailleurs (sans dégâts aux blocs près de l'eau) ; deux exploits (obsidienne en larmes, tōrō chargé) ; tout feu né dans un torii l'ouvre ; torii d'arrivée cherché à 128 blocs côté surface parmi les voiles recensés ; le yama-inoshishi fuit l'asagi et le tōrō |
 | 2026-12-05 | G5 | l'eau dans les blocs (`shared/src/mizu.rs`, `server/src/mizu.rs`) : marches, demi-blocs simples, clôtures, murets, grilles et vitres, échelles, trappes, kanban et ema, tana, bougies, irori, ashiba, rails, feuillages, racines et propagule du hirugi, higene, fuki et akita-buki, lichens, tansu, chaînes, tsuri-dōrō, hiraishin, jūbako, statue, concrétions, pousses de suishō, cœur de fer, grille d'akagane ; gorgés d'eau posés dans une source (jamais par l'eau qui coule), au seau d'eau (évaporée à Yomi), vidés au seau vide ou par le kaimen ; une source qui coule de tous côtés sauf par les faces que leur forme ferme (dessous du demi-bloc bas, dos de la marche), que ses voisines comptent comme source ; on y nage, on s'y noie, la lave qui la touche fige ; cassés ou détruits ils laissent leur source, complétés en bloc plein ou poussés par le karakuri ils la perdent ; l'irori et les bougies s'y éteignent et ne s'y rallument pas ; un bloc qui tombe dans une source s'en gorge ; les ouvrages sous la mer (épaves, ruines, Ryūgū-jō) et les hinagata gardent l'eau de leurs blocs ; rangée dans un bit de la parure du chunk, dessinée par le client |
+| 2026-12-06 | G39 | les parois et cloisons shoji, nues et teintes, se dessinent translucides comme le verre de Minecraft : on voit au travers de leur papier, le treillis restant plein |
+| 2026-12-06 | G38 | les carreaux d'Arita ont seize motifs, un par couleur, comme les seize terres cuites émaillées de Minecraft : douze nouveaux (shippō, kikkō, uroko, ichimatsu, yagasuri, sakura, tomoe, hishi, kagome, same-komon, ume, tatewaku) |
+| 2026-12-06 | G37 | l'ezu-dai dessine l'ezu qu'il donnera (agrandi, copié, figé), comme la table de cartographie ; la fiche des blocs reconnaît le cuir teint (G7) et l'armure d'ōmugai des coffres de la mer (G23) |
+| 2026-12-06 | G36 | le lanceur coiffe et habille le yoroi-kake et les créatures qui ramassent, et achève le T d'Orochi d'un crâne de gashadokuro ; l'alambic de la kamakura tient sa fiole de faiblesse ; la fiche reconnaît le higuma des mers gelées |
 | 2026-12-06 | G35 | le shakujō céleste laisse flotter ses lueurs ; les oni et samouraïs des autels maudits sont armés et cuirassés comme dans Minecraft ; le lanceur pose un jūbako ; la fiche reconnaît le kido ouvert par la bourrasque |
 | 2026-12-06 | G34 | le circuit ne recalcule plus que le réseau touché ; le plein écran peut prendre une définition de l'écran ; la barre du spectateur propose les équipes, se parcourt à la molette, et la molette règle la vitesse de vol |
 | 2026-12-06 | G33 | le préréglage graphique de Minecraft 26.3 sur la page Performances : rapide, détaillé ou fabuleux règle d'un coup quinze options aux valeurs de Minecraft ; « personnalisé » dès qu'on en change une |

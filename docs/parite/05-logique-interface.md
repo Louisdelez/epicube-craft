@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 219 (93 %) | 17 (7 %) | 0 (0 %) |
-| **Total** | **452** | **435 (96 %)** | **17 (4 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 220 (93 %) | 16 (7 %) | 0 (0 %) |
+| **Total** | **452** | **436 (96 %)** | **16 (4 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -480,7 +480,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Table d'enchantement (3 offres) | enchanter | autel `hud.rs:157-178` | `identique` | — |
 | Marchand | commerce | `proto.rs:123` | `identique` | — |
 | Alambic | potions | yakuen (`WindowKind::Brewing`, C9) | `identique` | — |
-| Meule, métier à tisser, tailleur de pierre, cartographie, table de forgeron | ateliers | fenêtres de la meule toishi (C8) et du métier hataori (D5h : trois cases, les motifs proposés, l'aperçu de la bannière, `client/src/hud.rs`) ; ishikiri-dai (D8c : la pierre, ses coupes sur six colonnes avec leur nombre, la recette dorée, Maj-clic qui taille tout) ; kajiba (D8d : gabarit, pièce, métal, silhouettes des cases vides, flèche barrée sans recette) ; ezu-dai (D14c : l'ezu, le washi, l'ezu vierge ou la cloison shoji, ce qu'il fera écrit au-dessus de la flèche) | `différent` : pas d'aperçu dessiné de la carte obtenue | tailleur de pierre, table de cartographe |
+| Meule, métier à tisser, tailleur de pierre, cartographie, table de forgeron | ateliers | fenêtres de la meule toishi (C8) et du métier hataori (D5h : trois cases, les motifs proposés, l'aperçu de la bannière, `client/src/hud.rs`) ; ishikiri-dai (D8c : la pierre, ses coupes sur six colonnes avec leur nombre, la recette dorée, Maj-clic qui taille tout) ; kajiba (D8d : gabarit, pièce, métal, silhouettes des cases vides, flèche barrée sans recette) ; ezu-dai (D14c : l'ezu, le washi, l'ezu vierge ou la cloison shoji, ce qu'il fera écrit au-dessus de la flèche) | `identique` : l'ezu-dai dessine l'ezu qu'il donnera : agrandi dans un cadre plus petit, copié en deux feuilles, figé sous un cadenas (G37) | tailleur de pierre, table de cartographe |
 | Balise | effets de zone | phare tōrō et sa fenêtre de pouvoirs (`WindowKind::Beacon`, D13h) | `identique` | — |
 | Lutrin, livre et plume, panneau | écrire, lire | panneau sur ses deux faces (D6e), cahier et fude, soshi (D8f), kendai (D8g) | `identique` | — |
 | Crafter (écran 3×3 + cases bloquées) | automatisation | fenêtre de l'artisan karakuri, cases condamnées, aperçu (C15b) | `identique` | — |

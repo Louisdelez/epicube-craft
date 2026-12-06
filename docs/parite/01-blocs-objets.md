@@ -20,8 +20,8 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1654** | 91 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **161** | 9 % | 160 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1730** | 95 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **85** | 5 % | 160 |
 | **absent** | **0** | 0 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
 | — identiques | 105 | | |
@@ -36,7 +36,7 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 4. Végétation, arbres et cultures | 168 | 143 | 25 | 0 |
 | 5. Eau, lave et océan | 67 | 66 | 1 | 0 |
 | 6. Maçonnerie | 68 | 68 | 0 | 0 |
-| 7. Couleurs | 357 | 276 | 81 | 0 |
+| 7. Couleurs | 357 | 340 | 17 | 0 |
 | 8. Yomi (équivalent du Nether) | 20 | 20 | 0 | 0 |
 | 9. Zénith (équivalent de l'End) | 7 | 4 | 3 | 0 |
 | 10. Signal (redstone) | 31 | 31 | 0 | 0 |
@@ -49,11 +49,11 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 17. Matériaux | 67 | 57 | 10 | 0 |
 | 18. Outils | 73 | 73 | 0 | 0 |
 | 19. Armes | 33 | 31 | 2 | 0 |
-| 20. Armures | 42 | 30 | 12 | 0 |
+| 20. Armures | 42 | 42 | 0 | 0 |
 | 21. Nourriture | 37 | 37 | 0 | 0 |
 | 22. Transport | 23 | 23 | 0 | 0 |
 | 23. Objets de collection et créatif | 168 | 155 | 13 | 0 |
-| **Total** | **1815** | **1654** | **161** | **0** |
+| **Total** | **1815** | **1730** | **85** | **0** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -93,7 +93,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 8. **Orientation** : troncs, bois, piliers, bottes de wara et marches ont leurs axes et leurs coins ; restent sans axe
    le basalte. La lanterne de papier, le bonbori d'akagane et la lanterne d'onibi se posent au sol ou au mur (G4).
 9. **Fusions voulues** (comptées « différent ») : charbon et charbon de bois ; bœuf, porc et mouton dans la même viande ;
-   poudre de pierre lumineuse et poudre de blaze dans le cristal de braise ; verre en papier shoji opaque.
+   poudre de pierre lumineuse et poudre de blaze dans le cristal de braise ; le verre est un papier shoji, translucide depuis G39.
 
 ## Ce qui manque encore (classé)
 
@@ -320,9 +320,9 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:straw_bed` | **26.3** : lit de paille (0,2), sans couleur ; 3 bottes de foin → 4 ; ne fixe pas la réapparition, se défait quand on le quitte | Natte goza `GOZA` (D5g) | identique : 3 bottes de wara → 4, pile de 16, 0,2, deux cases, base de 4/16 et oreiller de 5/16, inflammable (30/60), compost 85 % ; passe la nuit sans fixer la réapparition ; se défait sans rien rendre dès qu'on la quitte, et à l'usage hors de la surface | — |
 | `minecraft:red_bed` | lit : 2 blocs ; dort la nuit, fixe la réapparition ; explose ailleurs (5) ; rebond 0,75, chute ÷ 2 | Futon rouge `dyes::futon` (D5g) | identique : deux cases (pied visé, chevet devant soi), 0,2, défait par un poussoir, butin du chevet seul, moitié orpheline défaite avec son butin, rebond 0,75 (sauf accroupi) et chute ÷ 2, explosion 5 avec le feu hors de la surface (`server/src/sommeil.rs`, `server/src/lib.rs`) | — |
 | `minecraft:*_bed` (×15) | 15 autres couleurs | Futons de couleur `dyes::futon` (D5g) ; le blanc est `BED` | identique : 3 fourrures de la couleur sur 3 planches ; une teinture reteint un futon d'une autre couleur (`dye_*_bed`) | — |
-| `minecraft:*_dye` (×16) | 16 teintures (fleurs, encre, lapis, cacao, os…) | Teintures `dyes::dye` (D5a, objets 475 à 490) | différent : les 16 teintures, leurs mélanges, la fourrure, le tanuki et les colliers comme Minecraft ; os → blanche, lycoris → rouge, saboten au four → verte, fleurs (D5b, D5c), gunjō (D5d), kakao → brune, poche d'encre sumi → noire (D9a) ; mais le cuir ne se teint pas (`trade.rs` le dit) | teintures végétales « some » : indigo « ai », garance « akane », carthame « beni », gardénia « kuchinashi » |
-| `minecraft:*_stained_glass` `minecraft:*_stained_glass_pane` (×32) | verre et vitres teints (16 + 16) | Parois et cloisons shoji teintes `dyes::glass`, `dyes::pane` (D5e) | différent : recettes, dureté, lumière, Toucher de soie, liaisons et couleur du faisceau du phare comme Minecraft ; mais du papier opaque à l'œil, pas un verre translucide | papier shoji teint « iro-washi » |
-| `minecraft:*_glazed_terracotta` (×16) | terre cuite émaillée : motif orienté, inamovible au piston gluant | Carreaux d'Arita `dyes::glazed` (D5f) | différent : cuisson du raku (0,1), 1,4, pioche, tourné vers le joueur, poussé mais jamais tiré ni entraîné par un bloc collant, comme Minecraft ; quatre motifs (kiku, seigaiha, asanoha, karakusa) pour seize couleurs, les mêmes sur les six faces | — |
+| `minecraft:*_dye` (×16) | 16 teintures (fleurs, encre, lapis, cacao, os…) | Teintures `dyes::dye` (D5a, objets 475 à 490) | identique : les 16 teintures, leurs mélanges, la fourrure, le tanuki et les colliers comme Minecraft ; os → blanche, lycoris → rouge, saboten au four → verte, fleurs (D5b, D5c), gunjō (D5d), kakao → brune, poche d'encre sumi → noire (D9a) ; le cuir, le bajo de cuir et l'armure d'okami se teignent à l'établi et se lavent au kama, le marchand vend du cuir teint (G7, `shared/src/somekawa.rs`) | teintures végétales « some » : indigo « ai », garance « akane », carthame « beni », gardénia « kuchinashi » |
+| `minecraft:*_stained_glass` `minecraft:*_stained_glass_pane` (×32) | verre et vitres teints (16 + 16) | Parois et cloisons shoji teintes `dyes::glass`, `dyes::pane` (D5e) | identique : recettes, dureté, lumière, Toucher de soie, liaisons et couleur du faisceau du phare comme Minecraft ; le papier washi teint est translucide : on voit au travers, à sa couleur, le treillis de bois restant plein (G39) | papier shoji teint « iro-washi » |
+| `minecraft:*_glazed_terracotta` (×16) | terre cuite émaillée : motif orienté, inamovible au piston gluant | Carreaux d'Arita `dyes::glazed` (D5f) | identique : cuisson du raku (0,1), 1,4, pioche, tourné vers le joueur, poussé mais jamais tiré ni entraîné par un bloc collant, comme Minecraft ; seize motifs, un par couleur (kiku, seigaiha, asanoha, karakusa, shippō, kikkō, uroko, ichimatsu, yagasuri, sakura, tomoe, hishi, kagome, same-komon, ume, tatewaku), un quart de médaillon que quatre carreaux tournés referment (G38) | — |
 | `minecraft:*_terracotta` (×16) | 16 terres cuites teintes | Raku `dyes::terracotta` (D5f) | identique (8 suyaki autour d'une teinture → 8 ; 1,25/4,2 ; pioche ; couleurs moyennes de Minecraft) | — |
 | `minecraft:*_concrete_powder` (×16) | poudre (tombe) qui durcit au contact de l'eau | Poudre de shikkui `dyes::powder` (D5f) | identique (teinture, 4 sables, 4 graviers sans forme → 8 ; 0,5 ; pelle ; tombe ; durcit dessus et sur les côtés, à la pose dans l'eau, et dans la première eau rencontrée en tombant) | — |
 | `minecraft:*_concrete` `minecraft:*_concrete_stairs` `minecraft:*_concrete_slab` (×48) | béton 1,8/1,8 et (**26.3**) ses marches et demi-blocs | Shikkui `dyes::concrete`, `concrete_slab`, `concrete_stairs` (D5f) | identique : 1,8/1,8, pioche, 3 → 6 demi-blocs, 6 → 4 marches (avec coins), ishikiri-dai (D8c) | — |
@@ -456,7 +456,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:*_skull` `minecraft:*_head` `minecraft:*_wall_skull` `minecraft:*_wall_head` (×14) | 7 têtes (squelette, wither, zombie, joueur, creeper, dragon, piglin), au sol et au mur ; se portent, réduisent la détection | crâne de gashadokuro `dokuro::GASHA` (D13f), crâne de samourai squelette, têtes d'oni, de joueur, de chōchin-obake, de Ryūjin, d'inoshishi-bito `dokuro::HONE`..`INOSHISHI` (D16c) | différent : les sept (sol en seize directions, mur, portées, vue des leurs divisée par deux, tombent du souffle d'une chōchin-obake chargée) ; rendu au sol arrondi au quart de tour ; voix sur le taiko (G8) ; ni distributeur, ni animation, tête de joueur sans peau | masques de nō et têtes de yōkai |
+| `minecraft:*_skull` `minecraft:*_head` `minecraft:*_wall_skull` `minecraft:*_wall_head` (×14) | 7 têtes (squelette, wither, zombie, joueur, creeper, dragon, piglin), au sol et au mur ; se portent, réduisent la détection | crâne de gashadokuro `dokuro::GASHA` (D13f), crâne de samourai squelette, têtes d'oni, de joueur, de chōchin-obake, de Ryūjin, d'inoshishi-bito `dokuro::HONE`..`INOSHISHI` (D16c) | différent : les sept (sol en seize directions, mur, portées, vue des leurs divisée par deux, tombent du souffle d'une chōchin-obake chargée) ; voix sur le taiko (G8) ; le lanceur coiffe joueurs, yoroi-kake et créatures qui ramassent, et pose le crâne de gashadokuro qui achève le T d'Orochi (G36) ; mais rendu au sol arrondi au quart de tour, ni animation, tête de joueur sans peau | masques de nō et têtes de yōkai |
 | `minecraft:decorated_pot` | jarre décorée de 4 tessons ; se brise | Jarre haniwa `haniwa::HANIWA` (D16j : `shared/src/haniwa.rs`, `server/src/haniwa.rs`) | identique : 4 tuiles ou tessons en croix, face vers qui la pose, 0 de dureté ; une pile d'un objet (clic, trémie, lance-objets, balance) ; éclate sous un outil ou une arme sans Toucher de soie et sous une flèche, entière sinon avec ses ornements ; ne tressaille pas ; on ne la trouve pas encore toute faite dans les ruines des pistes | jarre « haniwa » ornée |
 | `minecraft:cake` | 7 parts de 2 / 0,4 | Kagami-mochi `kagami::KAGAMI` (D16k : `shared/src/kagami.rs`, `server/src/kagami.rs`) | identique : lait, kuromitsu, œuf, blé (seaux vides rendus), pile de 1, 0,5, sur un bloc massif, sept parts de 2 / 0,4 si l'on a faim (toujours en créatif), mangées de l'ouest, ne rend rien, balance 2 par part ; pas de miettes | gâteau de mochi « kagami-mochi » |
 
@@ -616,7 +616,7 @@ Points par pièce casque / plastron / jambières / bottes ; durabilité = multip
 | `minecraft:diamond_helmet` `minecraft:diamond_chestplate` `minecraft:diamond_leggings` `minecraft:diamond_boots` (×4) | 3 / 8 / 6 / 3 ; × 33 ; robustesse 2 | pièces de diamant | identique | — |
 | `minecraft:netherite_helmet` `minecraft:netherite_chestplate` `minecraft:netherite_leggings` `minecraft:netherite_boots` (×4) | 3 / 8 / 6 / 3 ; × 37 ; robustesse 3 ; recul 10 % | pièces de tamahagane (items.rs) | identique : chiffres de Minecraft, amélioration à la kajiba avec le gabarit (D8d) | — |
 | `minecraft:turtle_helmet` | 2 ; × 25 ; respiration 10 s en sortant de l'eau | Carapace de kappa `KAPPA_SHELL` (D9f) : casque, 5 écailles | identique | — |
-| `minecraft:*_horse_armor` `minecraft:wolf_armor` `minecraft:*_nautilus_armor` (×12) | armures de cheval (6), de loup, de nautile (5) | Bajo de cuir, fer, or, diamant, tamahagane (D3d) et d'akagane (D4b) ; armure d'okami `OKAMI_YOROI` (D9n) ; armures d'ōmugai `OMUGAI_YOROI_*` d'akagane, fer, or, diamant, tamahagane (D9t) | différent : celles de l'ōmugai ne se trouvent pas dans les coffres ; l'armure d'okami ne se teint pas | armure de chien shiba, armure de tortue de mer |
+| `minecraft:*_horse_armor` `minecraft:wolf_armor` `minecraft:*_nautilus_armor` (×12) | armures de cheval (6), de loup, de nautile (5) | Bajo de cuir, fer, or, diamant, tamahagane (D3d) et d'akagane (D4b) ; armure d'okami `OKAMI_YOROI` (D9n) ; armures d'ōmugai `OMUGAI_YOROI_*` d'akagane, fer, or, diamant, tamahagane (D9t) | identique : celles de l'ōmugai se trouvent dans les coffres de la mer (épave, wakō, torii engloutis : 20, 10, 5 et 2 sur 185, G23) ; l'armure d'okami se teint (G7) | armure de chien shiba, armure de tortue de mer |
 | `minecraft:armor_stand` | support d'armure | Yoroi-kake `yoroikake::YOROI_KAKE` (D16l) | identique : six baguettes et un demi-bloc de pierre lisse, pile de 16, posé sur le dessus ou le flanc d'un bloc, face à qui le pose ; voir 02 pour la figure | mannequin « yoroi-kake » |
 
 Les garnitures d'armure (gabarits de forge) sont avec les objets de collection.

@@ -461,7 +461,7 @@ fn kamakura(dx: i32, dy: i32, dz: i32, depth: i32, r: u32) -> Cell {
     }
     let h = dy - f;
     match (dx, h, dz) {
-        (-2, 1, 0) => some(YAKUEN),
+        (-2, 1, 0) => Some((YAKUEN, IGLOO_BREW)),
         (-2, 1, 1) => some(KAMA),
         (2, 1, 0) => Some((CHEST, LOOT_IGLOO)),
         (-3 | 3, 1, 2) => some(TORCH),
@@ -472,6 +472,10 @@ fn kamakura(dx: i32, dy: i32, dz: i32, depth: i32, r: u32) -> Cell {
         _ => some(AIR),
     }
 }
+
+/// G36 : la meta de l'alambic de la kamakura : le serveur y met une fiole eclatante de faiblesse, dans la case du
+/// milieu (le gabarit igloo/bottom de Minecraft).
+pub const IGLOO_BREW: u8 = 1;
 
 /// La profondeur du puits d'une kamakura (de 12 a 33 cases, 0 sans cave, une fois sur deux), assez haut au-dessus de la
 /// roche-mere.
@@ -3035,6 +3039,8 @@ mod tests {
     /// et sa cave : trappe, puits a echelle, salle, coffre a la pomme doree, geoles a barreaux et leurs captifs.
     #[test]
     fn hut_and_kamakura() {
+        // G36 : l'alambic de la cave est marque pour sa fiole de faiblesse.
+        assert_eq!(kamakura(-2, -20 - 3, 0, 20, 0), Some((YAKUEN, IGLOO_BREW)));
         use crate::woods::{self as w, id};
         let mut cache = HashMap::new();
         let s = super::find(DEEP, Kind::Hut, 0, 0, 12000).expect("une cabane");

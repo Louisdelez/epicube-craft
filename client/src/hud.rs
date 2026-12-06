@@ -1216,19 +1216,60 @@ impl App {
             }
             WindowKind::Cartography => {
                 // Ce que fera l'ezu-dai, au-dessus d'une fleche (barree si rien ne se fait).
-                let (ax, ay) = (x0 + 3.3 * cell, yt + 1.15 * cell + 5.0 * s);
+                let (ax, ay) = (x0 + 5.5 * cell, yt + 1.15 * cell + 5.0 * s);
                 ui.text(ax, ay, s, "=>", WHITE);
-                let what = match (self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten(), self.craft_out) {
+                let (first, second) = (self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten());
+                let what = match (first, second, self.craft_out) {
                     (_, Some(b), Some(_)) if b.id == items::WASHI => "Agrandir",
                     (_, Some(b), Some(_)) if b.id == items::EZU_SHIRO => "Copier",
                     (_, Some(_), Some(_)) => "Figer",
                     (Some(_), Some(_), None) => {
                         ui.text(ax, ay, s, "X", [1.0, 0.4, 0.4, 1.0]);
-                        ""
+                        "X"
                     }
                     _ => "",
                 };
-                ui.text(ax - 1.2 * cell, ay - 1.0 * cell, s, what, [0.95, 0.85, 0.55, 1.0]);
+                // G37 : l'apercu de l'ezu obtenu (CartographyTableScreen.renderResultingMap) : agrandi, il tient dans
+                // un cadre plus petit ; copie, deux feuilles l'une sur l'autre ; fige, un cadenas ; sinon l'ezu tel quel.
+                let (px, py, size) = (x0 + 2.2 * cell, yt + 0.1 * cell, 2.9 * cell);
+                let map = first.filter(|st| st.id == items::EZU).and_then(|st| crate::ezu::rect(st.art as u32));
+                match map {
+                    Some(uv) => {
+                        let paper = [0.86, 0.8, 0.66, 1.0];
+                        let sheet = |ui: &mut Ui, x: f32, y: f32, k: f32| {
+                            ui.rect(x - s, y - s, k + 2.0 * s, k + 2.0 * s, [0.45, 0.36, 0.24, 1.0]);
+                            ui.rect(x, y, k, k, paper);
+                            ui.image(x + 2.0 * s, y + 2.0 * s, k - 4.0 * s, k - 4.0 * s, uv, [1.0; 4]);
+                        };
+                        match what {
+                            "Agrandir" => {
+                                ui.rect(px - s, py - s, size + 2.0 * s, size + 2.0 * s, [0.45, 0.36, 0.24, 1.0]);
+                                ui.rect(px, py, size, size, paper);
+                                let k = size * 0.62;
+                                ui.image(px + (size - k) / 2.0, py + (size - k) / 2.0, k, k, uv, [1.0; 4]);
+                            }
+                            "Copier" => {
+                                let k = size * 0.8;
+                                sheet(ui, px + size - k, py + size - k, k);
+                                sheet(ui, px, py, k);
+                            }
+                            "Figer" => {
+                                sheet(ui, px, py, size);
+                                // Le cadenas, en bas a droite.
+                                let (lx, ly) = (px + size - 9.0 * s, py + size - 10.0 * s);
+                                let iron = [0.25, 0.25, 0.3, 1.0];
+                                ui.rect(lx + 1.0 * s, ly, 5.0 * s, 1.0 * s, iron);
+                                ui.rect(lx + 1.0 * s, ly, 1.0 * s, 4.0 * s, iron);
+                                ui.rect(lx + 5.0 * s, ly, 1.0 * s, 4.0 * s, iron);
+                                ui.rect(lx, ly + 4.0 * s, 7.0 * s, 5.0 * s, [0.95, 0.78, 0.3, 1.0]);
+                                ui.rect(lx + 3.0 * s, ly + 5.5 * s, 1.0 * s, 2.0 * s, iron);
+                            }
+                            _ => sheet(ui, px, py, size),
+                        }
+                    }
+                    None if !what.is_empty() && what != "X" => ui.text(px, ay - 1.0 * cell, s, what, [0.95, 0.85, 0.55, 1.0]),
+                    None => {}
+                }
             }
             WindowKind::Smithing => {
                 // Une fleche entre les trois cases et la piece forgee, barree si rien ne se forge.

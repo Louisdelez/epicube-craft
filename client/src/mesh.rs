@@ -481,8 +481,11 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                         };
                         let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
                         let rot = if b == TATAMI { (m & 1) as usize } else { 0 };
+                        // G39 : les cloisons shoji, translucides comme les parois.
+                        let see = shared::dyes::is_pane(b);
                         for bx in boxes_in(b, m, false, near) {
-                            cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
+                            let (v, ix) = if see { (&mut out.tv, &mut out.ti) } else { (&mut out.ov, &mut out.oi) };
+                            cuboid(v, ix, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
                         }
                     }
                     Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Leaf | Shape::Pod | Shape::MossyMat => {
@@ -561,7 +564,8 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                         } else {
                             1.0
                         };
-                        let trans = b == WATER;
+                        // G39 : les parois shoji se dessinent avec l'eau, translucides : on voit au travers de leur papier.
+                        let trans = b == WATER || shared::dyes::is_glass(b);
                         for (f, (n, corners)) in FACES.iter().enumerate() {
                             let ny = y as i32 + n[1];
                             if ny < 0 {

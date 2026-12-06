@@ -271,6 +271,9 @@ impl Server {
                 }
                 (true, None)
             }
+            // G36 : un crane de gashadokuro se pose devant s'il acheve le T d'Orochi, tourne comme le lanceur (vers le
+            // haut ou le bas : de face) ; sinon il coiffe (DispenseItemBehavior, WITHER_SKELETON_SKULL).
+            x if x == shared::dokuro::GASHA as u16 && self.world.get(front).is_some_and(|(b, _)| b == AIR) && self.gasha_wakes(front, d) => (true, None),
             _ if items::armor_slot_of(st.id).is_some() && self.dress_in_front(front, st) => (true, None),
             // Un ema d'invocation : sa creature parait devant le lanceur.
             _ if shared::ema::kind_of(st.id).is_some_and(|k| self.ema_dispense(front, k, d[1] > 0)) => (true, None),
@@ -353,6 +356,17 @@ impl Server {
         false
     }
 
+    /// G36 : le crane pose en `front` eveille-t-il Orochi ? Sinon la case redevient de l'air.
+    fn gasha_wakes(&mut self, front: [i32; 3], d: [i32; 3]) -> bool {
+        let meta = if d[1] != 0 { 0 } else { shared::dokuro::floor_meta([d[0] as f64, 0.0, d[2] as f64]) };
+        self.world.set(front, shared::dokuro::GASHA, meta);
+        if self.orochi_summon(front) {
+            return true;
+        }
+        self.world.set(front, AIR, 0);
+        false
+    }
+
     /// Une piece d'armure enfilee par le joueur qui se tient devant le lanceur, si sa place est libre.
     fn dress_in_front(&mut self, front: [i32; 3], st: Stack) -> bool {
         let Some(slot) = items::armor_slot_of(st.id) else { return false };
@@ -364,6 +378,25 @@ impl Server {
             if c.ready && !c.dead && c.dim == dim && (here == front || up == front) && c.armor[slot as usize].is_none() {
                 c.armor[slot as usize] = Some(Stack { n: 1, ..st });
                 c.inv_dirty = true;
+                return true;
+            }
+        }
+        // G36 : sinon une creature dans la case : le yoroi-kake, ou celle qui ramasse ce qu'elle trouve, si la place
+        // est libre ; elle le laissera toujours tomber et ne s'en ira plus (EquipmentDispenseItemBehavior,
+        // Mob.canDispenserEquipIntoSlot, setGuaranteedDrop, setPersistenceRequired).
+        let k = 1 + slot as usize;
+        let cell_lo = Vec3::new(front[0] as f64, front[1] as f64, front[2] as f64);
+        let cell_hi = cell_lo + Vec3::ONE;
+        for m in self.mobs.iter_mut() {
+            let (hw, h) = m.dims();
+            let inside = m.pos.x + hw > cell_lo.x && m.pos.x - hw < cell_hi.x && m.pos.z + hw > cell_lo.z && m.pos.z - hw < cell_hi.z && m.pos.y + h > cell_lo.y && m.pos.y < cell_hi.y;
+            let wears = m.kind == shared::mobs::YOROI_KAKE || m.loot.can_pick;
+            if inside && m.hp > 0.0 && wears && m.gear(k).is_none() {
+                m.set_gear(k, Some(Stack { n: 1, ..st }));
+                if m.kind != shared::mobs::YOROI_KAKE {
+                    m.loot.picked |= 1 << k;
+                    m.pet.kept = true;
+                }
                 return true;
             }
         }
@@ -561,6 +594,64 @@ mod tests {
         srv.world.set([9, 300, 8], AIR, 0);
         srv.dispense(p, 0);
         assert_eq!(srv.world.get(front), Some((b, shared::jubako::meta(0, false))));
+    }
+
+    /// G36 : le lanceur acheve le T d'Orochi avec un crane de gashadokuro ; sans T, le crane reste ou tombe.
+    #[test]
+    fn dispenser_wakes_orochi() {
+        let (mut srv, p) = lab(DISPENSER);
+        srv.rules.difficulty = shared::rules::NORMAL;
+        // Le T de sable des ames devant le lanceur, tourne vers +X : la barre en x = 10, le pied en x = 10, z = 8.
+        let y = 302;
+        srv.world.set([10, 301, 8], SOUL_SAND, 0);
+        for z in 7..=9 {
+            srv.world.set([10, y, z], SOUL_SAND, 0);
+        }
+        srv.world.set([10, y + 1, 7], shared::dokuro::GASHA, 0);
+        srv.world.set([10, y + 1, 9], shared::dokuro::GASHA, 0);
+        // Le lanceur vise la case du dernier crane, en haut du T.
+        srv.world.set(p, AIR, 0);
+        let q = [9, y + 1, 8];
+        srv.world.set(q, DISPENSER, 0);
+        srv.world.chests.insert(q, vec![None; 9]);
+        let skull = Stack::new(shared::dokuro::GASHA as u16, 1);
+        srv.world.chests.get_mut(&q).unwrap()[4] = Some(skull);
+        srv.dispense(q, 0);
+        assert!(srv.mobs.iter().any(|m| m.kind == shared::mobs::OROCHI), "Orochi s'eveille");
+        assert!(srv.world.chests[&q][4].is_none());
+        // Sans T : le crane n'est pas pose.
+        srv.world.chests.get_mut(&q).unwrap()[4] = Some(skull);
+        srv.world.set([12, y + 1, 8], STONE, 0);
+        srv.dispense(q, 0);
+        assert_ne!(srv.world.get([10, y + 1, 8]).map(|x| x.0), Some(shared::dokuro::GASHA));
+    }
+
+    /// G36 : le lanceur coiffe et habille le yoroi-kake et la creature qui ramasse, pas les autres.
+    #[test]
+    fn dispenser_dresses_stands_and_pickers() {
+        let (mut srv, p) = lab(DISPENSER);
+        let front = Vec3::new(9.5, 301.0, 8.5);
+        srv.spawn_mob(shared::mobs::YOROI_KAKE, front, 0.0, 20.0);
+        let helmet = Stack::new(items::armor_id(items::HEAD, 2), 1);
+        fill(&mut srv, p, helmet);
+        srv.dispense(p, 0);
+        assert_eq!(srv.mobs.last().unwrap().head.map(|s| s.id), Some(helmet.id));
+        assert!(srv.world.chests[&p][4].is_none());
+        // Un oni qui ne ramasse pas : rien.
+        srv.mobs.clear();
+        srv.spawn_mob(shared::mobs::ZOMBIE, front, 0.0, 20.0);
+        let n = srv.mobs.len();
+        srv.mobs[n - 1].head = None;
+        srv.mobs[n - 1].loot.can_pick = false;
+        fill(&mut srv, p, helmet);
+        srv.dispense(p, 0);
+        assert!(srv.mobs[n - 1].head.is_none());
+        // Qui ramasse : coiffe, il le gardera et le laissera tomber.
+        srv.world.chests.get_mut(&p).unwrap()[4] = Some(helmet);
+        srv.mobs[n - 1].loot.can_pick = true;
+        srv.dispense(p, 0);
+        let m = &srv.mobs[n - 1];
+        assert!(m.head.is_some() && m.pet.kept && m.loot.picked & 2 != 0);
     }
 
     /// Le lanceur charge d'un briquet allume la bougie eteinte devant lui, et le briquet s'use.
