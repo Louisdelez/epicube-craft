@@ -24,12 +24,12 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
-| A — Logique des blocs | 216 | 215 (100 %) | 1 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 217 (92 %) | 19 (8 %) | 0 (0 %) |
-| **Total** | **452** | **432 (96 %)** | **20 (4 %)** | **0 (0 %)** |
+| A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
+| B — Interface et contrôle | 236 | 219 (93 %) | 17 (7 %) | 0 (0 %) |
+| **Total** | **452** | **435 (96 %)** | **17 (4 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -84,7 +84,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Fil seul en croix, en ligne avec un voisin | n'alimente que ce vers quoi il pointe | `pointed` `shared/src/signal.rs:102` | `identique` | — |
 | Clic sur un fil isolé : point ↔ croix | fil qui n'alimente pas ses côtés | clic sur la poudre seule : point ↔ croix, `WIRE_DOT` (`server/src/lib.rs`, C12a) | `identique` | — |
 | Fil instantané (même tick) | les fils ne retardent rien | ce qui change entre deux battements est propagé dans les fils au tick même (`tick_realm`, C12a) | `identique` | — |
-| Évaluation globale du réseau (évaluateur expérimental) | ordre indépendant des coordonnées | tous les fils de la dimension recalculés d'un coup (`evaluate`, `server/src/signal.rs`) | `différent` (même esprit, mais tout le monde, à chaque changement) | Ne recalculer que le réseau connexe touché |
+| Évaluation globale du réseau (évaluateur expérimental) | ordre indépendant des coordonnées | G34 : seul le réseau connexe qui touche les cases changées est recalculé (`signal_pass`, `network` : les blocs de circuit à trois cases au plus, de proche en proche) ; tout le circuit chargé seulement quand un chunk arrive ou qu'un rangement change (`server/src/signal.rs`) | `identique` | — |
 | Ticks planifiés avec priorités (−3 à +3) | ordre exact des chaînes de répéteurs | priorités de TickPriority : relais vers diode −3, relais qui s'éteint −2, relais −1, balance vers diode −1 (`Server::priority`, `server/src/signal.rs`, C12a) | `identique` | — |
 | Un seul changement en attente par composant | allonge les impulsions trop courtes | `busy` `signal.rs:350` | `identique` | — |
 | Ordre fixe des voisins (O, E, B, H, N, S) + pile anti-récursion | réactions de voisins dans le même tick | ordre ouest, est, bas, haut, nord, sud, en cascade dans le même tick (`drain_updates`, `ORDER`, `server/src/sim.rs`, A2) | `identique` | — |
@@ -389,7 +389,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Molette sur la barre rapide | choisir une case | `lib.rs:1732` | `identique` | — |
 | Sauver / charger une barre (C / X, créatif) | boîtes à outils | C + chiffre garde la barre rapide, X + chiffre la recharge, neuf barres dans `barres.json` (`save_bar`, `load_bar`, `CreativeSlot`, G16) | `identique` | « Boîtes bentō » de barres |
 | Contours des joueurs (spectateur) | repérer | touche « Contours des joueurs » (sans touche par défaut) : tenue en spectateur, tous les joueurs luisent à travers les murs (G21) | `identique` | — |
-| Barre du spectateur (clic molette) | se téléporter | clic molette ou chiffre : neuf cases à la place de la barre rapide ; 1 « se téléporter à un joueur », puis un chiffre par joueur, 9 ferme ; le serveur l'y emmène, lieu et regard (`SpectatorTp`, G21) | `différent` : pas de page des équipes, initiales au lieu des têtes, pas de molette | — |
+| Barre du spectateur (clic molette) | se téléporter | clic molette ou chiffre : neuf cases à la place de la barre rapide ; 1 « se téléporter à un joueur », 2 « à un membre d'une équipe » (les équipes en ligne, puis leurs membres, `ServerMsg::Teams`), 9 ferme ; la molette choisit la case et le clic la prend ; sans barre, la molette règle la vitesse de vol (0,005 par cran, de 0 à 0,2) (G21, G34) | `identique` | initiales au lieu des têtes |
 | Réaffectation des touches, conflits signalés, réinitialiser | confort | `controls.rs:165-190`, `client/src/menu.rs:731-734` | `identique` | — |
 | Bascule ou maintien (accroupi, course, attaque, utiliser) | confort, accessibilité | bascules pour accroupi, course, attaque et utiliser, page Accessibilité (G16) | `identique` | — |
 
@@ -520,7 +520,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Échelle de l'interface (auto, 1–n) | lisibilité | `settings.rs:95,169-180` | `identique` | — |
 | Synchro verticale | fluidité | `menu.rs:810` | `identique` | — |
 | Images par seconde max (10–260, illimité) | performance | `menu.rs:760` | `identique` | — |
-| Plein écran / résolution plein écran | fenêtre | plein écran `menu.rs:811` | `différent` (pas de choix de résolution) | — |
+| Plein écran / résolution plein écran | fenêtre | G34 : « Plein écran » et « Définition » : l'actuelle (sans changer de mode) ou l'une des définitions de l'écran, en plein écran exclusif (`fullscreen_for`, `video_modes`, `menu.rs`) | `identique` | — |
 | Luminosité (gamma) | voir la nuit | curseur « Luminosité » 0–100 % (50 %), courbe claire de Minecraft au-dessus de 50 % `shader.wgsl` `gamma` | `identique` | — |
 | Nuages (rapides / détaillés / non) + distance | décor | détaillés (boules face à la caméra), rapides (galettes à plat) ou non, distance de 2 à 128 chunks, arrêtée au brouillard (G29, `menu.rs`, `push_clouds`) | `identique` | nuages d'anime |
 | Particules (toutes / réduites / minimales) | performance | page Performances, trois crans `settings.rs` `particles` | `identique` | — |

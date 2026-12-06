@@ -6636,11 +6636,10 @@ impl Server {
         self.random_ticks();
         self.tick_updates();
         self.tick_falling();
-        if self.tick % 2 != 0 && self.world.signal_dirty {
+        if self.tick % 2 != 0 {
             // Entre deux battements, ce qui a change (un levier, un bloc pose) se propage aussitot dans les fils.
-            self.world.signal_dirty = false;
             let rt = self.world.rt;
-            self.evaluate(rt);
+            self.signal_pass(rt);
         }
         if self.tick % 2 == 0 {
             self.tick_signal();

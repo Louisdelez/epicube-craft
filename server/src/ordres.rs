@@ -64,6 +64,9 @@ pub struct State {
     pub seen: HashMap<(String, String), u64>,
     #[serde(skip)]
     pub decor_sent: HashMap<u32, Vec<(String, String, String, String)>>,
+    /// G34 : les equipes envoyees a chacun (voir `ServerMsg::Teams`).
+    #[serde(skip)]
+    pub teams_sent: HashMap<u32, Vec<(String, String, Vec<String>)>>,
     /// Les chunks gardes charges (`/garder_charge`) : (monde, cx, cz).
     #[serde(default)]
     pub forced: BTreeSet<(u8, i32, i32)>,

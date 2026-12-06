@@ -16,6 +16,8 @@ pub struct Settings {
     pub gui: u32,
     pub vsync: bool,
     pub fullscreen: bool,
+    /// G34 : la definition du plein ecran, parmi celles de l'ecran (-1 : l'actuelle, sans changer de mode).
+    pub fs_mode: i32,
     pub clouds: bool,
     /// G29 : nuages rapides (a plat) plutot que detailles ; et leur distance, en chunks (2 a 128).
     pub cloud_fast: bool,
@@ -151,6 +153,7 @@ impl Default for Settings {
             gui: 0,
             vsync: true,
             fullscreen: false,
+            fs_mode: -1,
             clouds: true,
             cloud_fast: false,
             cloud_dist: 128,
@@ -384,6 +387,7 @@ impl Settings {
                 "annonce_musique" => s.music_toast = v.parse().unwrap_or(0).min(2),
                 "nuages_rapides" => s.cloud_fast = flag,
                 "tutoriel" => s.tutorial = v.parse().unwrap_or(5u8).min(5),
+                "mode_plein_ecran" => s.fs_mode = v.parse().unwrap_or(-1i32).max(-1),
                 "distance_nuages" => s.cloud_dist = v.parse().unwrap_or(128i32).clamp(2, 128),
                 "lumiere_lissee" => s.smooth_light = flag,
                 "melange_biomes" => s.biome_blend = v.parse().unwrap_or(2u8).min(7),
@@ -444,6 +448,7 @@ impl Settings {
                 self.outline as u8
             )
             + &format!("sous_titres={}\nfrequence_musique={}\nannonce_musique={}\n", self.subtitles as u8, self.music_freq, self.music_toast)
+            + &format!("mode_plein_ecran={}\n", self.fs_mode)
             + &format!("nuages_rapides={}\ndistance_nuages={}\nlumiere_lissee={}\nmelange_biomes={}\ntutoriel={}\n", self.cloud_fast as u8, self.cloud_dist, self.smooth_light as u8, self.biome_blend, self.tutorial)
             + &format!(
                 "pause_focus={}\ninfobulles_avancees={}\nsouris_inversee_x={}\nfenetre_course={}\ninfos_reduites={}\nattaque_bascule={}\nutiliser_bascule={}\nimages_inactivite={}\nduree_notifications={}\n",

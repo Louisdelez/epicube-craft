@@ -82,6 +82,36 @@ use winit::event_loop::{ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Icon, Window, WindowBuilder};
 
+/// G34 : les definitions de l'ecran de la fenetre (largeur, hauteur, frequence en milliHertz), de la plus petite a la
+/// plus grande, pour le plein ecran exclusif (Minecraft : « Fullscreen Resolution »).
+static VIDEO_MODES: std::sync::Mutex<Vec<[u32; 3]>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn video_modes() -> Vec<[u32; 3]> {
+    VIDEO_MODES.lock().map(|v| v.clone()).unwrap_or_default()
+}
+
+fn read_video_modes(window: &Window) {
+    let Some(mon) = window.current_monitor() else { return };
+    let mut v: Vec<[u32; 3]> = mon.video_modes().map(|m| [m.size().width, m.size().height, m.refresh_rate_millihertz()]).collect();
+    v.sort();
+    v.dedup();
+    if let Ok(mut g) = VIDEO_MODES.lock() {
+        *g = v;
+    }
+}
+
+/// Le plein ecran voulu : l'actuel (sans changer de mode), ou le mode exclusif choisi s'il existe encore.
+fn fullscreen_for(window: &Window, st: &settings::Settings) -> Option<Fullscreen> {
+    if !st.fullscreen {
+        return None;
+    }
+    let want = usize::try_from(st.fs_mode).ok().and_then(|i| video_modes().get(i).copied());
+    let exclusive = want.and_then(|w| {
+        window.current_monitor()?.video_modes().filter(|m| m.size().width == w[0] && m.size().height == w[1] && m.refresh_rate_millihertz() == w[2]).max_by_key(|m| m.bit_depth())
+    });
+    Some(exclusive.map_or(Fullscreen::Borderless(None), Fullscreen::Exclusive))
+}
+
 const HALF_W: f32 = 0.3;
 const HEIGHT: f32 = 1.8;
 const EYE: f32 = 1.62;
@@ -1703,7 +1733,12 @@ pub struct App {
     /// capture panoramique (vue, dossier, interface masquee avant) et l'image a prendre ; le profilage de F3 + L ;
     /// ce que montre chaque ligne de F3 (F3 + F6).
     outlines: bool,
+    /// G34 : pages 2 (les equipes) et 3 + k (les membres de la k-ieme) ; la case choisie a la molette ; les equipes
+    /// en ligne (voir `ServerMsg::Teams`) ; la vitesse de vol du spectateur (flyingSpeed, 0,05 sans ecart).
     spec_menu: Option<u8>,
+    spec_sel: usize,
+    teams: Vec<(String, String, Vec<String>)>,
+    spec_speed: f32,
     portal_k: f32,
     credits: Option<f32>,
     panorama: Option<(usize, String, bool)>,
@@ -2089,6 +2124,9 @@ impl App {
             reload_asked: false,
             outlines: false,
             spec_menu: None,
+            spec_sel: 0,
+            teams: Vec::new(),
+            spec_speed: 0.05,
             portal_k: 0.0,
             credits: None,
             panorama: None,
@@ -3365,6 +3403,7 @@ impl App {
                         }
                     }
                 }
+                ServerMsg::Teams { list } => self.teams = list,
                 ServerMsg::Swirls { id, mob, colors } => {
                     if colors.is_empty() {
                         self.swirls.remove(&(mob, id));
@@ -4451,23 +4490,53 @@ impl App {
     }
 
     /// G21 : un chiffre en spectateur : le premier ouvre la barre, les suivants choisissent (SpectatorGui).
+    /// G34 : la page 0 propose aussi les equipes (2), la page 2 les equipes, la page 3 + k les membres de l'une.
     fn spectator_slot(&mut self, i: usize) {
-        match self.spec_menu {
-            None => self.spec_menu = Some(0),
-            Some(0) => match i {
-                0 => self.spec_menu = Some(1),
-                8 => self.spec_menu = None,
-                _ => {}
-            },
-            Some(_) => {
-                if i == 8 {
-                    self.spec_menu = None;
-                } else if let Some((id, _)) = self.spec_players().get(i) {
-                    self.net.send(ClientMsg::SpectatorTp(*id));
-                    self.spec_menu = None;
-                }
-            }
+        self.spec_sel = i;
+        let Some(page) = self.spec_menu else {
+            self.spec_menu = Some(0);
+            return;
+        };
+        if i == 8 {
+            self.spec_menu = None;
+            return;
         }
+        let pick = match page {
+            0 => {
+                match i {
+                    0 => self.spec_menu = Some(1),
+                    1 if !self.spec_teams().is_empty() => self.spec_menu = Some(2),
+                    _ => {}
+                }
+                None
+            }
+            1 => self.spec_players().get(i).map(|p| p.0),
+            2 => {
+                if i < self.spec_teams().len() {
+                    self.spec_menu = Some(3 + i as u8);
+                }
+                None
+            }
+            k => self.spec_teams().get(k as usize - 3).and_then(|t| t.2.get(i).map(|p| p.0)),
+        };
+        if let Some(id) = pick {
+            self.net.send(ClientMsg::SpectatorTp(id));
+            self.spec_menu = None;
+        }
+    }
+
+    /// G34 : les equipes qui ont des joueurs que l'on voit (nom, nom affiche, ces joueurs par ordre alphabetique), huit
+    /// au plus (TeleportToTeamMenu).
+    pub(crate) fn spec_teams(&self) -> Vec<(String, String, Vec<(u32, String)>)> {
+        let players = self.spec_players();
+        let mut v: Vec<(String, String, Vec<(u32, String)>)> = self
+            .teams
+            .iter()
+            .map(|(n, shown, members)| (n.clone(), shown.clone(), players.iter().filter(|p| members.contains(&p.1)).cloned().collect::<Vec<_>>()))
+            .filter(|t| !t.2.is_empty())
+            .collect();
+        v.truncate(8);
+        v
     }
 
     /// G21 : les joueurs que la barre du spectateur propose, par ordre alphabetique (huit au plus).
@@ -4775,6 +4844,21 @@ impl App {
         // clic gauche pour voir par ses yeux (G11, Minecraft : useItemOn et setCamera du spectateur).
         if !shared::rules::touches(self.mode) {
             (self.target, self.dig, self.dig_frac) = (None, None, None);
+            // G34 : la molette choisit une case de la barre ouverte, et le clic la prend ; sans barre, elle regle la
+            // vitesse de vol, de 0,005 par cran, de 0 a 0,2 (Gui.onMouseScrolled, SpectatorGui.onMouseScrolled).
+            if self.mode == shared::rules::SPECTATOR && inp.scroll != 0.0 {
+                let step = inp.scroll.signum();
+                if self.spec_menu.is_some() {
+                    self.spec_sel = (self.spec_sel as i32 - step as i32).rem_euclid(9) as usize;
+                } else {
+                    self.spec_speed = (self.spec_speed + step * 0.005).clamp(0.0, 0.2);
+                }
+            }
+            if self.spec_menu.is_some() && inp.lmb_click {
+                let i = self.spec_sel;
+                self.spectator_slot(i);
+                return;
+            }
             if self.possess.is_none() && inp.lmb_click {
                 let pick = self
                     .mobs
@@ -5407,7 +5491,11 @@ impl App {
             self.net.send(ClientMsg::Glide(false));
         }
         if self.fly {
-            let speed = if sprint { 28.0 } else { 12.0 };
+            let mut speed = if sprint { 28.0 } else { 12.0 };
+            // G34 : la vitesse de vol du spectateur, que regle la molette (0,05 sans ecart).
+            if self.mode == shared::rules::SPECTATOR {
+                speed *= self.spec_speed / 0.05;
+            }
             self.vel = wish * speed + Vec3::Y * (jump as i32 - down as i32) as f32 * 10.0;
         } else if self.gliding {
             // On file la ou l'on regarde : piquer fait prendre de la vitesse, cabrer la rend en hauteur,
@@ -9127,8 +9215,8 @@ impl Shell {
         crisp_scaling(window);
         if self.settings != self.applied && self.drag.is_none() {
             gfx.set_vsync(self.settings.vsync);
-            if self.settings.fullscreen != self.applied.fullscreen {
-                window.set_fullscreen(self.settings.fullscreen.then_some(Fullscreen::Borderless(None)));
+            if self.settings.fullscreen != self.applied.fullscreen || (self.settings.fullscreen && self.settings.fs_mode != self.applied.fs_mode) {
+                window.set_fullscreen(fullscreen_for(window, &self.settings));
             }
             // G21 : une autre sortie du son : on la rouvre.
             #[cfg(not(target_arch = "wasm32"))]
@@ -9793,8 +9881,9 @@ pub fn run() {
     let mut gfx = Gfx::new(window.clone(), &img.0);
     crisp_scaling(&window);
     gfx.set_vsync(settings.vsync);
+    read_video_modes(&window);
     if settings.fullscreen {
-        window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+        window.set_fullscreen(fullscreen_for(&window, &settings));
     }
     let mut shell = Shell {
         applied: settings.clone(),

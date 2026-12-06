@@ -598,6 +598,8 @@ pub struct World {
     /// Blocs de circuit charges, et drapeau "a recalculer".
     pub signal: HashSet<[i32; 3]>,
     pub signal_dirty: bool,
+    /// G34 : les cases de circuit changees depuis le dernier calcul ; seul le reseau qui les touche est recalcule.
+    pub signal_spots: Vec<[i32; 3]>,
     /// Battements de circuit ecoules (un toutes les 0,1 s).
     pub rt: u64,
     pub pending: Vec<Pending>,
@@ -698,6 +700,7 @@ impl World {
             dim,
             signal: HashSet::new(),
             signal_dirty: false,
+            signal_spots: Vec::new(),
             rt: 0,
             pending: Vec::new(),
             plates: HashMap::new(),
@@ -1043,7 +1046,7 @@ impl World {
             } else {
                 self.signal.remove(&p);
             }
-            self.signal_dirty = true;
+            self.signal_spots.push(p);
         }
         self.changes.push((p, b, m));
         if self.observed.len() < 8192 {

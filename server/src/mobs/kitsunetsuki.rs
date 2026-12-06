@@ -116,7 +116,7 @@ impl Server {
                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
                 let base = bushi::arrow_base(&mut self.rng, difficulty);
-                acts.push(Act::Arrow(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, base, None, m.id));
+                acts.push(Act::Arrow(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, base, None, m.id, m.hand.map_or(shared::ench::Ench::NONE, |st| st.ench)));
             }
         } else {
             m.fuse = 0.0;

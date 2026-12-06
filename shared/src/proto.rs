@@ -843,6 +843,9 @@ pub enum ServerMsg {
     /// G26 : les couleurs des effets d'un joueur (`mob` faux) ou d'une creature, pour les tourbillons qui l'entourent
     /// (LivingEntity, DATA_EFFECT_PARTICLES) ; vide : plus rien.
     Swirls { id: u32, mob: bool, colors: Vec<u32> },
+    /// G34 : les equipes qui ont des joueurs en ligne (nom, nom affiche, membres en ligne), pour la barre du
+    /// spectateur (TeleportToTeamMenu).
+    Teams { list: Vec<(String, String, Vec<String>)> },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

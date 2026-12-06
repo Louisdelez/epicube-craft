@@ -337,6 +337,20 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
             puff(pos, Vec3::ZERO, 0.5, FLAME, -0.05);
         }
         // La stele maudite : fumee et flamme sans arret.
+        // G35 : le shakujo celeste laisse flotter des lueurs le long de sa tige, une fois sur cinq (EndRodBlock.animateTick,
+        // EndRodParticle : trois secondes, une derive de 0,1 bloc par seconde, a peine de poids).
+        shared::shakujo::SHAKUJO => {
+            let (j, k, l) = (0.05 - r() * 0.1, 0.05 - r() * 0.1, 0.05 - r() * 0.1);
+            let d = 0.4 - (r() + r()) * 0.4;
+            if r() < 0.2 {
+                let dir = shared::shakujo::pointing(m);
+                let pos = c + Vec3::new(j, k, l) + Vec3::new(dir[0] as f32, dir[1] as f32, dir[2] as f32) * d;
+                let mut g = || (r() + r() + r() - 1.5) * 0.2;
+                let vel = Vec3::new(g(), g(), g());
+                let tile = BASE + shared::proto::particle::find("end_rod").unwrap_or(11) as u16;
+                puff(pos, vel, 3.0 + r() * 0.6, tile, 0.2);
+            }
+        }
         bk::SPAWNER => {
             puff(p.as_vec3() + Vec3::new(r(), r(), r()), Vec3::ZERO, 0.8, SMOKE, -0.4);
             puff(p.as_vec3() + Vec3::new(r(), r(), r()), Vec3::ZERO, 0.5, FLAME, -0.05);

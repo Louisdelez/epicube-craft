@@ -111,7 +111,7 @@ impl Server {
                     let mut aim = at + Vec3::Y * 0.4 - from;
                     aim.y += flat * 0.2;
                     let base = bushi::arrow_base(&mut self.rng, difficulty);
-                    acts.push(Act::Arrow(from, aim.normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id));
+                    acts.push(Act::Arrow(from, aim.normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id, m.hand.map_or(shared::ench::Ench::NONE, |st| st.ench)));
                 }
             }
             return (want, dir);

@@ -247,6 +247,20 @@ impl Server {
                 }
                 (true, None)
             }
+            // G35 : un jubako se pose devant le lanceur, tourne comme lui, ou vers le haut si le bloc sous la case n'est
+            // pas de l'air (ShulkerBoxDispenseBehavior) ; la place prise, il reste dans le lanceur.
+            id if shared::jubako::is_item(id) => {
+                if self.world.get(front).is_some_and(|(b, _)| items::replaceable(b)) {
+                    let below_air = self.world.get(add(front, [0, -1, 0])).is_some_and(|(b, _)| b == AIR);
+                    let dir = if below_air { d } else { [0, 1, 0] };
+                    let face = sg::DIRS6.iter().position(|x| *x == dir).unwrap_or(2) as u8;
+                    self.world.set(front, id as B, shared::jubako::meta(face, false));
+                    self.jubako_placed(front, st.art);
+                    (true, None)
+                } else {
+                    (false, None)
+                }
+            }
             items::EGG | items::AO_TAMAGO | items::CHA_TAMAGO => {
                 if self.rng.range(0, 8) == 0 {
                     let n = if self.rng.range(0, 32) == 0 { 4 } else { 1 };
@@ -521,6 +535,32 @@ mod tests {
 
     fn fill(srv: &mut Server, p: [i32; 3], st: Stack) {
         srv.world.chests.get_mut(&p).unwrap()[4] = Some(st);
+    }
+
+    /// G35 : le lanceur pose un jubako, son contenu compris, vers le haut sur un sol ; tourne comme lui au-dessus du
+    /// vide ; pas de place, il le garde.
+    #[test]
+    fn dispenser_places_jubako() {
+        let (mut srv, p) = lab(DISPENSER);
+        let front = [9, 301, 8];
+        let mut slots = vec![None; 27];
+        slots[0] = Some(Stack::new(items::DIAMOND, 3));
+        srv.jubako.insert(77, slots);
+        let b = shared::jubako::START;
+        fill(&mut srv, p, Stack { art: 77, ..Stack::new(b as u16, 1) });
+        srv.dispense(p, 0);
+        assert_eq!(srv.world.get(front), Some((b, shared::jubako::meta(2, false))), "vers le haut, sur la dalle");
+        assert_eq!(srv.world.chests[&front][0].map(|s| (s.id, s.n)), Some((items::DIAMOND, 3)));
+        assert!(srv.world.chests[&p][4].is_none());
+        // La case prise : il reste dans le lanceur.
+        fill(&mut srv, p, Stack::new(b as u16, 1));
+        srv.dispense(p, 0);
+        assert!(srv.world.chests[&p][4].is_some());
+        // Au-dessus du vide, tourne comme le lanceur (+X : face 0).
+        srv.world.set(front, AIR, 0);
+        srv.world.set([9, 300, 8], AIR, 0);
+        srv.dispense(p, 0);
+        assert_eq!(srv.world.get(front), Some((b, shared::jubako::meta(0, false))));
     }
 
     /// Le lanceur charge d'un briquet allume la bougie eteinte devant lui, et le briquet s'use.

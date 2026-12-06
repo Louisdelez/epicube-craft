@@ -322,6 +322,26 @@ impl Server {
             }
         }
         self.ordres.decor_sent.retain(|v, _| players.iter().any(|p| p.0 == *v));
+        // G34 : les equipes et leurs membres en ligne, pour la barre du spectateur.
+        let teams: Vec<(String, String, Vec<String>)> = self
+            .ordres
+            .teams
+            .iter()
+            .filter_map(|(n, t)| {
+                let on: Vec<String> = players.iter().filter(|p| t.members.contains(&p.1)).map(|p| p.1.clone()).collect();
+                let shown = if t.display.is_empty() { n.clone() } else { shared::texte::strip(&t.display) };
+                (!on.is_empty()).then(|| (n.clone(), shown, on))
+            })
+            .collect();
+        for (viewer, _) in &players {
+            if self.ordres.teams_sent.get(viewer) != Some(&teams) {
+                if let Some(c) = self.clients.get(viewer) {
+                    c.send(ServerMsg::Teams { list: teams.clone() });
+                }
+                self.ordres.teams_sent.insert(*viewer, teams.clone());
+            }
+        }
+        self.ordres.teams_sent.retain(|v, _| players.iter().any(|p| p.0 == *v));
         self.ordres.decor_dirty = false;
     }
 

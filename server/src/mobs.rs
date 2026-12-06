@@ -166,6 +166,8 @@ pub struct Mob {
     pub(crate) head: Option<Stack>,
     /// Le reste de son armure : torse, jambes, pieds (l'oni et le samourai squelette en naissent parfois vetus).
     pub(crate) wear: [Option<Stack>; 3],
+    /// G35 : ce que lui a donne un autel maudit ne tombe jamais (slot_drop_chances 0).
+    pub(crate) trial_gear: bool,
     /// Le droit de ramasser, et ce qu'elle a ramasse (voir `oni`).
     pub(crate) loot: oni::Loot,
     /// Ce que l'oni tient de sa naissance pour la horde : renforts, chef, portee (voir `oni`).
@@ -419,7 +421,7 @@ enum Act {
     Charged,
     Shoot(Vec3, Vec3, u8),
     /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`), tireur.
-    Arrow(Vec3, Vec3, f64, Option<u16>, u32),
+    Arrow(Vec3, Vec3, f64, Option<u16>, u32, shared::ench::Ench),
     /// Le nuppeppo qui meurt se divise (voir `nuppe`).
     Split(u8, Vec3, u8, Option<u32>),
     /// Un gros io-mochi meurt : deux petits.
@@ -966,6 +968,7 @@ impl Server {
             hand: fox_item,
             head: None,
             wear: [None; 3],
+            trial_gear: false,
             loot: oni::Loot::default(),
             horde: oni::Horde::default(),
             jockey: false,
@@ -2226,8 +2229,15 @@ impl Server {
                                 aim.y += flat * 0.2;
                                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
-                                let base = bushi::arrow_base(&mut self.rng, difficulty);
-                                acts.push(Act::Arrow(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id));
+                                // G35 : l'arc qu'il tient donne ses enchantements a la fleche (ProjectileUtil.getMobArrow) :
+                                // Puissance ajoute 0,5 par niveau et 0,5, Frappe la pousse.
+                                let bow = m.hand.map_or(shared::ench::Ench::NONE, |st| st.ench);
+                                let base = bushi::arrow_base(&mut self.rng, difficulty)
+                                    + match bow.level(shared::ench::POWER) {
+                                        0 => 0.0,
+                                        l => 0.5 * l as f64 + 0.5,
+                                    };
+                                acts.push(Act::Arrow(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id, bow));
                             }
                         } else {
                             m.fuse = 0.0;
@@ -2965,7 +2975,7 @@ impl Server {
                 if let (Some(raid), Some((who, _))) = (m.raid, m.slayer) {
                     self.raids.add_hero(raid, who);
                 }
-                if m.slayer.is_some() && drops {
+                if m.slayer.is_some() && drops && !m.trial_gear {
                     for st in [m.hand, m.head, m.wear[0], m.wear[1], m.wear[2]].into_iter().flatten() {
                         if self.rng.d() < oni::NATURAL_DROP + 0.01 * looting as f64 {
                             let max = items::max_dur(st.id) as i32;
@@ -3172,11 +3182,12 @@ impl Server {
                         p.by = Some(by);
                     }
                 }
-                Act::Arrow(from, vel, base, tip, by) => {
+                Act::Arrow(from, vel, base, tip, by, ench) => {
                     self.spawn_shot(from, vel, 0, base, None, None);
                     // Elle touche aussi les creatures, sauf son tireur (un chōchin qu'elle tue laisse une rekōdo).
                     if let Some(p) = self.projs.last_mut() {
                         p.by = Some(by);
+                        p.ench = ench;
                     }
                     if let Some(t) = tip {
                         self.tip_last_proj(t);

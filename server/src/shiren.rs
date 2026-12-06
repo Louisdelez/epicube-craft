@@ -212,6 +212,17 @@ impl Server {
                 let id = self.next_drop;
                 let age = if cfg.baby { -mk::BABY_TIME - 1.0 } else { 0.0 };
                 self.spawn_mob(cfg.kind, pos, age, mk::max_hp(cfg.kind));
+                // G35 : maudit, l'autel arme ses oni et ses samourais (equipment/trial_chamber_melee et _ranged).
+                let melee = matches!(cfg.kind, mk::ZOMBIE | mk::SUNA_ONI);
+                if om && (melee || mk::bone_kind(cfg.kind)) {
+                    let (head, body, hand) = ominous_gear(&mut self.rng, melee);
+                    if let Some(x) = self.mobs.last_mut().filter(|x| x.id == id) {
+                        x.head = head.or(x.head);
+                        x.wear[0] = body.or(x.wear[0]);
+                        x.hand = Some(hand);
+                        x.trial_gear = true;
+                    }
+                }
                 if self.mobs.last().is_some_and(|x| x.id == id) {
                     t.mobs.push(id);
                     t.spawned += 1;
@@ -329,9 +340,70 @@ impl Server {
     }
 }
 
+/// G35 : l'equipement d'une creature d'autel maudit (loot_table equipment/trial_chamber) : des mailles (4 sur 7), du fer
+/// (2) ou du diamant (1), le casque une fois sur deux et le torse une fois sur deux, a Protection, Protection contre le
+/// feu et Protection contre les projectiles IV, laques de cuivre (eclair sur les mailles, flots sinon) ; et l'arme : un
+/// sabre de fer (4 sur 7), un sabre de fer a Tranchant I ou a Recul I, ou un sabre de diamant ; un arc (2 sur 4), a
+/// Puissance I ou a Frappe I.
+pub(crate) fn ominous_gear(rng: &mut Rng, melee: bool) -> (Option<Stack>, Option<Stack>, Stack) {
+    use shared::ench as e;
+    let roll = rng.range(0, 7);
+    let (tier, pattern) = match roll {
+        0..=3 => (items::KUSARI_TIER, shared::makie::BOLT),
+        4 | 5 => (2, shared::makie::FLOW),
+        _ => (4, shared::makie::FLOW),
+    };
+    let copper = shared::makie::MATERIALS.iter().position(|m| m.0 == items::COPPER_INGOT).unwrap_or(4);
+    let ench = e::Ench::NONE.with(e::FIRE_PROTECTION, 4).with(e::PROJECTILE_PROTECTION, 4).with(e::PROTECTION, 4);
+    let mut piece = |slot: u8| (rng.d() < 0.5).then(|| Stack { ench, art: shared::makie::pack(pattern, copper), ..Stack::new(items::armor_id(slot, tier), 1) });
+    let head = piece(items::HEAD);
+    let body = piece(items::BODY);
+    let iron = items::TOOL_BASE + 4 * items::SWORD as u16 + 2;
+    let hand = if melee {
+        match rng.range(0, 7) {
+            0..=3 => Stack::new(iron, 1),
+            4 => Stack { ench: e::Ench::NONE.with(e::SHARPNESS, 1), ..Stack::new(iron, 1) },
+            5 => Stack { ench: e::Ench::NONE.with(e::KNOCKBACK, 1), ..Stack::new(iron, 1) },
+            _ => Stack::new(iron + 1, 1),
+        }
+    } else {
+        match rng.range(0, 4) {
+            0 | 1 => Stack::new(items::YUMI, 1),
+            2 => Stack { ench: e::Ench::NONE.with(e::POWER, 1), ..Stack::new(items::YUMI, 1) },
+            _ => Stack { ench: e::Ench::NONE.with(e::PUNCH, 1), ..Stack::new(items::YUMI, 1) },
+        }
+    };
+    (head, body, hand)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G35 : les creatures d'un autel maudit sont armees comme celles de Minecraft.
+    #[test]
+    fn ominous_mobs_are_armed() {
+        let mut rng = Rng::new(7);
+        let (mut heads, mut swords, mut bows, mut diamond) = (0, 0, 0, 0);
+        for _ in 0..700 {
+            let (head, body, hand) = ominous_gear(&mut rng, true);
+            heads += head.is_some() as i32;
+            for st in [head, body].into_iter().flatten() {
+                let (_, tier) = items::armor(st.id).unwrap();
+                assert!(matches!(tier, 2 | 4) || tier == items::KUSARI_TIER);
+                diamond += (tier == 4) as i32;
+                assert_eq!(st.ench.level(shared::ench::PROTECTION), 4);
+                assert_eq!(st.ench.level(shared::ench::FIRE_PROTECTION), 4);
+                assert!(shared::makie::unpack(st.art).is_some_and(|(_, m)| shared::makie::MATERIALS[m].0 == items::COPPER_INGOT));
+            }
+            swords += matches!(items::tool(hand.id), Some((items::SWORD, 2 | 3))) as i32;
+            let (_, _, bow) = ominous_gear(&mut rng, false);
+            bows += (bow.id == items::YUMI) as i32;
+        }
+        assert!((280..420).contains(&heads), "un casque une fois sur deux : {heads}");
+        assert!((60..150).contains(&diamond), "le diamant, une fois sur sept par piece : {diamond}");
+        assert_eq!((swords, bows), (700, 700));
+    }
     use shared::shiren::*;
 
     fn setup() -> (Server, u32, std::sync::mpsc::Receiver<ServerMsg>) {

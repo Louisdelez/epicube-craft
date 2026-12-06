@@ -134,10 +134,48 @@ impl Server {
         if rt % HOPPER_BEATS == 0 {
             self.tick_hoppers();
         }
+        self.signal_pass(rt);
+    }
+
+    /// G34 : un calcul s'il y a du nouveau. Tout le circuit charge si le drapeau general est leve (un chunk
+    /// charge, un coffre, une regle), sinon le seul reseau qui touche les cases changees.
+    pub(crate) fn signal_pass(&mut self, rt: u64) {
         if self.world.signal_dirty {
             self.world.signal_dirty = false;
+            self.world.signal_spots.clear();
             self.evaluate(rt);
+        } else if !self.world.signal_spots.is_empty() {
+            let spots = std::mem::take(&mut self.world.signal_spots);
+            self.evaluate_in(rt, Some(spots));
         }
+    }
+
+    /// Le reseau connexe autour de `spots` : les blocs de circuit a trois cases au plus d'une case changee, puis
+    /// de proche en proche (un fil, une torche, un relais, ou le bloc plein entre deux, et la quasi-connexion du
+    /// piston, ne lisent jamais plus loin).
+    fn network(&self, spots: &[[i32; 3]]) -> HashSet<[i32; 3]> {
+        const R: i32 = 3;
+        let mut found: HashSet<[i32; 3]> = HashSet::new();
+        let mut queue: Vec<[i32; 3]> = Vec::new();
+        let mut seen: HashSet<[i32; 3]> = HashSet::new();
+        for s in spots {
+            if seen.insert(*s) {
+                queue.push(*s);
+            }
+        }
+        while let Some(p) = queue.pop() {
+            for dy in -R..=R {
+                for dz in -R..=R {
+                    for dx in -R..=R {
+                        let q = [p[0] + dx, p[1] + dy, p[2] + dz];
+                        if self.world.signal.contains(&q) && found.insert(q) && seen.insert(q) {
+                            queue.push(q);
+                        }
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// Priorite d'un changement programme (TickPriority de Minecraft).
@@ -752,7 +790,15 @@ impl Server {
 
     /// Recalcule les fils, puis fait lire leurs entrees a tous les composants.
     pub(crate) fn evaluate(&mut self, rt: u64) {
-        let nodes: Vec<([i32; 3], B, u8)> = self.world.signal.iter().filter_map(|p| self.world.get(*p).map(|(b, m)| (*p, b, m))).collect();
+        self.evaluate_in(rt, None);
+    }
+
+    /// Le calcul, sur tout le circuit charge (`None`) ou sur le seul reseau qui touche ces cases.
+    pub(crate) fn evaluate_in(&mut self, rt: u64, spots: Option<Vec<[i32; 3]>>) {
+        let nodes: Vec<([i32; 3], B, u8)> = match spots {
+            None => self.world.signal.iter().filter_map(|p| self.world.get(*p).map(|(b, m)| (*p, b, m))).collect(),
+            Some(s) => self.network(&s).into_iter().filter_map(|p| self.world.get(p).map(|(b, m)| (p, b, m))).collect(),
+        };
 
         // 1. Fils : la force des sources, puis un de moins a chaque fil traverse.
         let mut sets: Vec<([i32; 3], B, u8)> = Vec::new();
@@ -1531,6 +1577,30 @@ mod tests {
         srv.world.set(side_torch, SIGTORCH, 1);
         beats(&mut srv, 6);
         assert_eq!(meta(&srv, side_torch) & 1, 1);
+    }
+
+    /// G34 : un levier ne fait recalculer que son reseau ; un circuit loin de lui reste tel quel, meme faux.
+    #[test]
+    fn only_the_touched_network_is_recomputed() {
+        let (mut srv, c) = lab();
+        let (lever, wire, lamp) = (at(c, -2, 0), at(c, -1, 0), at(c, 0, 0));
+        srv.world.set(lever, LEVER, 0);
+        srv.world.set(wire, WIRE, 0);
+        srv.world.set(lamp, LAMP, 0);
+        let far = at(c, 5, 4);
+        srv.world.set(far, LAMP, 0);
+        beats(&mut srv, 4);
+        let net = srv.network(&[lever]);
+        assert!(net.contains(&lever) && net.contains(&wire) && net.contains(&lamp) && !net.contains(&far));
+        // Une lampe loin d'ici, allumee a la main sans courant : le levier ne la touche pas.
+        srv.world.signal_spots.clear();
+        srv.world.signal_dirty = false;
+        srv.world.set(far, LAMP, 1);
+        srv.world.signal_spots.clear();
+        srv.world.set(lever, LEVER, 1);
+        beats(&mut srv, 2);
+        assert_eq!(meta(&srv, lamp) & 1, 1, "sa lampe s'allume");
+        assert_eq!(meta(&srv, far) & 1, 1, "l'autre n'est pas recalculee");
     }
 
     #[test]

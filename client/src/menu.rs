@@ -1164,7 +1164,20 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
 
             let half_w = (cw / 2.0 - 2.0 * s).floor();
             wd.toggle(x2, row(0.0), cw, bh, "Synchro verticale", &mut st.vsync);
-            wd.toggle(x2, row(1.0), cw, bh, "Plein écran", &mut st.fullscreen);
+            wd.toggle(x2, row(1.0), half_w, bh, "Plein écran", &mut st.fullscreen);
+            // G34 : la definition du plein ecran, parmi celles de l'ecran (VideoSettingsScreen, « Fullscreen
+            // Resolution ») ; tout a gauche, l'actuelle.
+            {
+                let modes = crate::video_modes();
+                let n = modes.len() as i32;
+                let mut v = if n == 0 { 0.0 } else { (st.fs_mode.clamp(-1, n - 1) + 1) as f32 / n as f32 };
+                let name = match modes.get(st.fs_mode.max(0) as usize) {
+                    Some(m) if st.fs_mode >= 0 => format!("{}x{}@{}", m[0], m[1], (m[2] + 500) / 1000),
+                    _ => "actuelle".to_string(),
+                };
+                wd.slider(62, x2 + cw - half_w, row(1.0), half_w, bh, &format!("Définition : {name}"), &mut v, &mut sh.drag);
+                st.fs_mode = if n == 0 { -1 } else { (v * n as f32).round() as i32 - 1 };
+            }
             // G29 : les nuages detailles, rapides (a plat) ou absents, et leur distance.
             let clouds = if !st.clouds { "non" } else if st.cloud_fast { "rapides" } else { "détaillés" };
             if wd.button(x2, row(2.0), half_w, bh, &format!("Nuages : {clouds}")) {

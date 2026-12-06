@@ -1674,26 +1674,39 @@ impl App {
         let cell = 20.0 * s;
         let (bx, by) = (((w - 9.0 * cell) / 2.0).floor(), h - cell - 3.0 * s);
         ui.bevel(bx - 2.0 * s, by - 2.0 * s, 9.0 * cell + 4.0 * s, cell + 4.0 * s, s, [0.1, 0.1, 0.13, 0.75], PANEL_LIGHT, PANEL_DARK);
-        let players = self.spec_players();
+        let teams = self.spec_teams();
         let mut cells: Vec<String> = vec![String::new(); 9];
-        let help = if page == 0 {
-            cells[0] = "»".into();
-            "1 : se téléporter à un joueur - 9 : fermer".to_string()
-        } else {
-            for (k, (_, name)) in players.iter().enumerate() {
+        // G34 : une page de noms : leurs deux premieres lettres dans les cases, et la liste au-dessus.
+        let mut names = |list: Vec<String>, none: &str| -> String {
+            for (k, name) in list.iter().enumerate() {
                 cells[k] = name.chars().take(2).collect();
             }
-            if players.is_empty() {
-                "Personne à rejoindre - 9 : fermer".to_string()
+            if list.is_empty() {
+                format!("{none} - 9 : fermer")
             } else {
-                let names: Vec<String> = players.iter().enumerate().map(|(k, (_, n))| format!("{} {n}", k + 1)).collect();
-                format!("{} - 9 : fermer", names.join("  "))
+                let v: Vec<String> = list.iter().enumerate().map(|(k, n)| format!("{} {n}", k + 1)).collect();
+                format!("{} - 9 : fermer", v.join("  "))
             }
+        };
+        let help = match page {
+            0 => {
+                let help = if teams.is_empty() {
+                    "1 : se téléporter à un joueur - 9 : fermer"
+                } else {
+                    "1 : se téléporter à un joueur - 2 : à un membre d'une équipe - 9 : fermer"
+                };
+                cells[0] = "»".into();
+                cells[1] = if teams.is_empty() { String::new() } else { "Éq".into() };
+                help.to_string()
+            }
+            1 => names(self.spec_players().into_iter().map(|p| p.1).collect(), "Personne à rejoindre"),
+            2 => names(teams.iter().map(|t| t.1.clone()).collect(), "Aucune équipe"),
+            k => names(teams.get(k as usize - 3).map(|t| t.2.iter().map(|p| p.1.clone()).collect()).unwrap_or_default(), "Personne dans cette équipe"),
         };
         cells[8] = "x".into();
         for (i, label) in cells.iter().enumerate() {
             let x = bx + i as f32 * cell;
-            slot(ui, x + s, by + s, cell - 2.0 * s, s, false);
+            slot(ui, x + s, by + s, cell - 2.0 * s, s, i == self.spec_sel);
             if !label.is_empty() {
                 ui.text((x + (cell - Ui::text_width(label, s)) / 2.0).floor(), by + 6.0 * s, s, label, WHITE);
             }
