@@ -39,11 +39,11 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
   (le 40e, la taille du joueur, en G27) ; en G24, messages de mort de Minecraft, kegare par chunk, onglets créatifs
   des ema et des barres gardées, ezu exposé dans la tokonoma ; en G25, états de bloc, filtres et modes de `/cloner`,
   les 128 genres de `/particule` avec leurs options, `/batir gabarit` et `kumiki` ; en G26, les fonctions de
-  commandes (`/fonction`, `/planifier`, `/retour`) ; 7 écarts, surtout dans les commandes (6).
+  commandes (`/fonction`, `/planifier`, `/retour`) ; en G73, `/batir structure` ; 6 écarts, surtout dans les commandes (5).
 - **Monde (0 absent)** : le vide céleste est venu en G18 ; la génération 4 (G50 à G53) pose les géodes, les saboten
   et les lotus par touffes, les herbiers, le kelp et les récifs comme Minecraft, puis (G54 à G57) les tanières,
   les pics de glace, l'argile, les champignons de l'île des shiitake le point d'apparition,
-  les canyons, les terres battues des vents et le ciel par contrée, les monstres par pays, les grottes moussues, les icebergs, les lacs de lave, les sources, les grandes concrétions les aquifères et la bambouseraie (G58 à G67) ; 32 écarts de génération fine (gabarits des structures, icebergs, grottes).
+  les canyons, les terres battues des vents et le ciel par contrée, les monstres par pays, les grottes moussues, les icebergs, les lacs de lave, les sources, les grandes concrétions les aquifères et la bambouseraie (G58 à G67), le sculk par charges (G72) et le terrain qui épouse les structures dans la densité (G74) ; 27 écarts de génération fine (surtout les gabarits des structures, propres au jeu).
 - **Interface (0 absent)** : narrateur, contraste élevé, anglais, options et liens du chat, ombres, mipmaps et
   filtrage, distance des entités et de simulation, fondu des chunks, flou des menus, barre du spectateur, F3 + F6,
   F3 + L, panorama et générique sont venus en G21 ; en G29, nuages, lissage de la lumière, mélange des biomes et
