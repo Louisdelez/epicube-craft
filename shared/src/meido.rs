@@ -783,9 +783,61 @@ fn place_ruin(r: &mut Region, ruin: &Ruin) {
     }
 }
 
+/// Les formes des fossiles de la vallee des ames : (longueur de l'echine, pas des cotes (0 : aucune), hauteur des
+/// cotes, crane (0 aucun, 1 petit, 2 grand), couche sur le flanc (les cotes d'un seul cote), echine arquee). Les six
+/// premieres sont celles de la generation 2 ; la generation 4 en a quatorze, autant que les gabarits de Minecraft
+/// (G78), tirees a parts egales.
+const FOSSILS: [(i32, i32, i32, u8, bool, bool); 14] = [
+    (3, 2, 2, 1, false, false),
+    (5, 2, 3, 0, false, false),
+    (7, 2, 2, 1, false, false),
+    (3, 2, 3, 0, false, false),
+    (5, 2, 2, 1, false, false),
+    (7, 0, 3, 0, false, false),
+    (5, 1, 3, 1, false, false),
+    (7, 1, 2, 0, false, false),
+    (1, 0, 2, 2, false, false),
+    (3, 2, 3, 1, true, false),
+    (7, 2, 2, 1, false, true),
+    (9, 2, 3, 0, false, false),
+    (5, 2, 2, 2, false, false),
+    (3, 1, 2, 0, true, false),
+];
+
+/// Les os d'un fossile de forme `shape`, l'echine le long de (dx, dz) a partir de l'origine, au niveau 1.
+fn fossil_bones(shape: usize, dx: i32, dz: i32) -> Vec<[i32; 3]> {
+    let (len, step, h, skull, flank, arch) = FOSSILS[shape];
+    let mut out = Vec::new();
+    for k in 0..len {
+        let lift = (arch && k >= len / 3 && k < len - len / 3) as i32;
+        let s = [dx * k, 1 + lift, dz * k];
+        out.push(s);
+        // Les cotes : un arceau tous les `step` pas, de `h` de haut.
+        if step > 0 && k % step == step - 1 {
+            for side in if flank { &[1][..] } else { &[-1, 1][..] } {
+                for up in 0..h {
+                    let off = if up == h - 1 { *side } else { side * 2 };
+                    out.push([s[0] + dz * off, s[1] + up - (up == 0) as i32, s[2] + dx * off]);
+                }
+            }
+        }
+    }
+    // Le crane, au bout de l'echine : deux de haut, d'un ou deux blocs d'epaisseur.
+    if skull > 0 {
+        let e = [dx * len, 1, dz * len];
+        let wide = if skull == 2 { [-1, 0, 1].as_slice() } else { [0].as_slice() };
+        for w in wide {
+            for (a, b, c) in [(0, 0, 0), (0, 1, 0), (dx, 0, dz), (dx, 1, dz)] {
+                out.push([e[0] + a + dz * w, e[1] + b, e[2] + c + dx * w]);
+            }
+        }
+    }
+    out
+}
+
 /// Un fossile de la vallee des ames (nether_fossil : une place tous les deux chunks, a un pres) : sur un sol de
 /// sable ou de terre des ames entre 32 et 120, un squelette d'os a demi enfoui — une echine, des cotes en arceaux,
-/// parfois un crane — de l'une de six formes, tourne au hasard.
+/// parfois un crane — de l'une de six formes (quatorze en generation 4), tourne au hasard.
 fn fossil(r: &mut Region, seed: Seed, cx: i32, cz: i32) {
     let (rx, rz) = (cx.div_euclid(2), cz.div_euclid(2));
     let mut rng = crate::util::Rng::new((hash(rx, 700, rz, seed.wrapping_add(14357921)) as u64) << 12 | 9);
@@ -805,35 +857,14 @@ fn fossil(r: &mut Region, seed: Seed, cx: i32, cz: i32) {
     if y <= 32 {
         return;
     }
-    let shape = rng.range(0, 6);
-    let len = 3 + shape % 3 * 2;
+    let shape = rng.range(0, if seed.gen() >= 4 { 14 } else { 6 }) as usize;
     let (dx, dz) = if rng.range(0, 2) == 0 { (1, 0) } else { (0, 1) };
     let sunk = rng.range(0, 2);
-    let mut bone = |p: [i32; 3]| {
+    let base = y - sunk;
+    for [a, b, c] in fossil_bones(shape, dx, dz) {
+        let p = [x + a, base + b, z + c];
         if matches!(r.get(p), AIR | ABYSS_ROCK | SOUL_SAND) || r.get(p) == crate::yomi::TAMA_TSUCHI {
             r.set(p, BONE_BLOCK, 0);
-        }
-    };
-    let base = y - sunk;
-    for k in 0..len {
-        let s = [x + dx * k, base + 1, z + dz * k];
-        bone(s);
-        // Les cotes : un arceau sur deux pas, de deux ou trois de haut.
-        if k % 2 == 1 && shape != 5 {
-            let h = 2 + (shape % 2);
-            for side in [-1, 1] {
-                for up in 0..h {
-                    let off = if up == h - 1 { side } else { side * 2 };
-                    bone([s[0] + dz * off, base + 1 + up - (up == 0) as i32, s[2] + dx * off]);
-                }
-            }
-        }
-    }
-    // Le crane, au bout de l'echine, une fois sur deux.
-    if shape % 2 == 0 {
-        let e = [x + dx * len, base + 1, z + dz * len];
-        for (a, b, c) in [(0, 0, 0), (0, 1, 0), (dx, 0, dz), (dx, 1, dz)] {
-            bone([e[0] + a, e[1] + b, e[2] + c]);
         }
     }
 }
@@ -1000,6 +1031,24 @@ mod tests {
             .map(|(cx, cz)| generate(SEED, cx, cz).b.iter().filter(|b| **b == BONE_BLOCK).count())
             .sum::<usize>();
         assert!(bones > 10, "fossiles {bones}");
+        // G78 : quatorze formes en generation 4 (les quatorze gabarits de Minecraft), toutes differentes ; les six
+        // premieres sont celles de la generation 2 (echine de 3, 5 ou 7, cotes tous les deux pas, crane une fois sur deux).
+        let forms: std::collections::HashSet<Vec<[i32; 3]>> = (0..14)
+            .map(|s| {
+                let mut v = fossil_bones(s, 1, 0);
+                v.sort();
+                v.dedup();
+                v
+            })
+            .collect();
+        assert_eq!(forms.len(), 14);
+        for s in 0..6 {
+            let (len, step, h, skull, flank, arch) = FOSSILS[s];
+            let k = s as i32;
+            assert_eq!((len, step, skull, flank, arch), (3 + k % 3 * 2, if s == 5 { 0 } else { 2 }, (s % 2 == 0) as u8, false, false));
+            assert!(s == 5 || h == 2 + k % 2);
+        }
+        assert_eq!(fossil_bones(11, 0, 1).len(), fossil_bones(11, 1, 0).len());
         // Le meme chunk se refait a l'identique.
         let (x, z) = find(Yomi::Crimson);
         let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));

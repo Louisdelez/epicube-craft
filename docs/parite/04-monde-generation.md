@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **211 identiques** (91 %), **21 différents** (9 %), **0 absent** (après G77).
+**232 éléments Minecraft** comparés : **212 identiques** (91 %), **20 différents** (9 %), **0 absent** (après G78).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -43,11 +43,11 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 7a. Placement des structures | 9 | 9 | 0 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 14 | 10 | 0 |
 | 7c. Petits ouvrages de décoration | 6 | 5 | 1 | 0 |
-| 8a. Nether ↔ Yomi | 27 | 24 | 3 | 0 |
+| 8a. Nether ↔ Yomi | 27 | 25 | 2 | 0 |
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **211** | **21** | **0** |
+| **Total** | **232** | **212** | **20** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -346,7 +346,7 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 | `basalt_deltas` | basalte, magma, cubes de magma | Coulées de basalte ; génération 2 : (−0,5, 0 ; écart 0,175), plafonds de basalte, sols de basalte et de sumi-ishi (E8b) ; deltas de lave bordés de roche ardente (40 par étage), petites et grandes colonnes de basalte, amas (E8c) ; yōgan-nuppeppō 100, ōkubi 40 | `identique` (génération 2) | — |
 | `fortress` (set commun 27/4 avec les bastions, poids 2/5) | stèles, verrues, squelettes noirs | Forteresse de Yomi — `shared/src/toride.rs` (D12h) : régions de 27 chunks, 4 de séparation, forteresse 2/5 (les bastions 3/5, forteresse à leur place dans les coulées de basalte) ; quatorze pièces aux poids et limites de NetherFortressPieces, 5 essais par sortie, 30 de profondeur, 112 blocs de portée, sorties tirées dans le désordre, hauteur 48-70 ; kuro-renga, palissades, piles jusqu'à la roche ; stèle de wanyūdō au trône, reishi sur sable des âmes, puits de lave, coffres des tournants (1/3, table nether_bridge) | `différent` : plan des pièces propre au jeu (mêmes tailles et sorties) ; le jardin a une porte de côté au lieu d'une galerie haute | — |
 | `bastion_remnant` (poids 3/5) | or, butin, piglins brutes | Onigashima en ruine — `shared/src/onigashima.rs` (D12i) : 3 régions sur 5, à 33, quatre formes (logis, étables, trésor, pont), sumi-ishi usé, coffres aux quatre tables du bastion, gardes posés à la naissance (inoshishi-bito, musha, yama-inoshishi), stèles de yōgan-nuppeppō au trésor | `différent` : plan en quatre formes propres au jeu, pas les gabarits jigsaw de Minecraft | « Onigashima en ruine » : château des oni plein d'or |
-| `nether_fossil` (2/1, vallée des âmes) | décor d'os | fossiles de la vallée des âmes (génération 2) : une place tous les deux chunks, sol cherché en descendant d'une hauteur tirée de 32 à 120 (souvent aucun), squelette d'os à demi enfoui (échine, côtes en arceaux, crâne) de six formes, tourné — `meido::fossil` (E8d) | `différent` : six formes propres au jeu au lieu des quatorze gabarits | — |
+| `nether_fossil` (2/1, vallée des âmes) | décor d'os | fossiles de la vallée des âmes (génération 2) : une place tous les deux chunks, sol cherché en descendant d'une hauteur tirée de 32 à 120 (souvent aucun), squelette d'os à demi enfoui (échine, côtes en arceaux, crâne) de six formes, tourné — `meido::fossil` (E8d) ; G78 (génération 4) : quatorze formes tirées à parts égales, autant que les gabarits de Minecraft (échines de 1 à 9, cotes à chaque pas ou tous les deux, couché sur le flanc, échine arquée, petit ou grand crâne) — `meido::FOSSILS` | `identique` | — |
 | `ruined_portal_nether` | portail en ruine côté Nether | torii en ruine de Yomi (génération 2) : un par région de 40 chunks (15 d'écart), hauteur IN_NETHER (poche d'air de 32 à 100 une fois sur deux, sinon 27-29 ou 29-100), cadre d'obsidienne incomplet, un sur vingt géant, sol de roche de Yomi et de roche ardente bordé de sumi-ishi et de briques de sumi-ishi, case de lave, pied qui descend, or, éclats, coffre des ruines — `meido::ruin_at`, `meido::place_ruin` (E8d) | `identique` (génération 2) : formes du cadre propres au jeu, comme à la surface | torii en ruine dans Yomi |
 | Glowstone au plafond | lumière, poudre | grappes de braise qui pendent des plafonds (GlowstoneFeature : 1500 essais, 10 + 0 à 9 par chunk) — `meido::glowstone` (E8c) | `identique` (génération 2) | — |
 

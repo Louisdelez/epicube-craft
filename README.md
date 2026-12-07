@@ -68,7 +68,7 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 
 ## État du projet
 
-**Parité avec Minecraft Java 26.3** : sur les 3 160 éléments de Minecraft passés en revue (blocs, objets, créatures, mécaniques, génération du monde, interface), 3 113 fonctionnent à l'identique (99 %), 47 diffèrent encore et aucun ne manque. Les règles et les chiffres sont ceux de Minecraft ; le code, les textures, les sons et les noms sont propres au jeu. Le détail et ce qui reste sont dans [Parité avec Minecraft](docs/parite-minecraft.md).
+**Parité avec Minecraft Java 26.3** : sur les 3 160 éléments de Minecraft passés en revue (blocs, objets, créatures, mécaniques, génération du monde, interface), 3 114 fonctionnent à l'identique (99 %), 46 diffèrent encore et aucun ne manque. Les règles et les chiffres sont ceux de Minecraft ; le code, les textures, les sons et les noms sont propres au jeu. Le détail et ce qui reste sont dans [Parité avec Minecraft](docs/parite-minecraft.md).
 
 Le jeu est développé et joué sur macOS. Le code compile pour Windows et Linux, mais ces deux versions n'ont pas encore été essayées en jeu : les retours sont bienvenus. Les limites connues sont listées à la fin de chaque page de la documentation.
 
