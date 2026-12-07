@@ -3871,11 +3871,11 @@ impl App {
     /// Une etoile eclate : ses eclats partent selon sa forme, chacun d'une de ses couleurs.
     fn burst(&mut self, at: Vec3, star: shared::hanabi::Star) {
         let rgb = |c: u32| [(c >> 16) as u8, (c >> 8) as u8, c as u8];
-        let mut colors: Vec<[u8; 3]> = shared::hanabi::Star::rgb(star.colors).into_iter().map(rgb).collect();
+        let mut colors: Vec<[u8; 3]> = star.color_list().into_iter().map(rgb).collect();
         if colors.is_empty() {
             colors.push([255, 255, 255]);
         }
-        let fades: Vec<[u8; 3]> = shared::hanabi::Star::rgb(star.fades).into_iter().map(rgb).collect();
+        let fades: Vec<[u8; 3]> = star.fade_list().into_iter().map(rgb).collect();
         let mut seed = self.spark_seed;
         let dirs = shared::hanabi::sparks(star.shape, || {
             seed ^= seed << 13;

@@ -469,7 +469,7 @@ mod tests {
         // squelette qu'elle touche (5 + 2 par etoile, moins avec la distance) et use le dokyu de trois.
         srv.mobs.clear();
         let a = target(&mut srv, c, 0.0, 6.0, mk::SKELETON);
-        let star = shared::hanabi::Star { shape: shared::hanabi::SMALL, colors: 1, fades: 0, trail: false, twinkle: false }.code();
+        let star = shared::hanabi::Star { shape: shared::hanabi::SMALL, colors: 1, fades: 0, trail: false, twinkle: false, palette: 0 }.code();
         let art = shared::hanabi::register(1, &[star]);
         {
             let cl = srv.clients.get_mut(&1).unwrap();

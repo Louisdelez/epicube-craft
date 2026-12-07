@@ -222,7 +222,7 @@ impl Server {
         ];
         for k in 0..24u32 {
             let (shape, colors, fades, trail, twinkle) = designs[k as usize % designs.len()];
-            let star = hanabi::Star { shape, colors, fades, trail, twinkle }.code();
+            let star = hanabi::Star { shape, colors, fades, trail, twinkle, palette: 0 }.code();
             let art = hanabi::register(1, &[star]);
             let x = ((k * 7) % 5) as f64 * 7.0 - 14.0;
             let at = o + Vec3::new(x, 18.0 + (k % 3) as f64 * 5.0, 12.0 + (k % 2) as f64 * 5.0);

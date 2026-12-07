@@ -17,6 +17,11 @@
 //! scintillement, 8-23 ses couleurs, 24-39 ses fondus (une teinture par bit). Celle d'une fusee : bits 0-1 sa duree
 //! de vol ; avec des etoiles, le reste est la cle de ses etoiles dans le registre (`register`), que le serveur garde
 //! a cote du monde et envoie aux clients.
+//!
+//! Les couleurs d'une etoile sont une liste, dans l'ordre des teintures de la grille, doublons compris
+//! (FireworkExplosion) ; quand des masques ne suffisent pas a la dire (une teinture deux fois, un autre ordre, une
+//! couleur libre donnee par commande), l'etoile porte le bit 5 et, aux bits 8 a 39, sa palette : couleurs et
+//! fondus ranges au meme registre (sous une cle au bit 2 nul, quand celles des fusees l'ont a 1).
 use crate::items::{self, Id, Slot, Stack};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -41,15 +46,64 @@ pub struct Star {
     /// Les teintures, une par bit (`dyes`).
     pub colors: u16,
     pub fades: u16,
+    /// La palette de ses couleurs (0 : les masques suffisent).
+    pub palette: u32,
 }
+
+const PALETTE: u64 = 1 << 5;
+const FADE: u64 = 1 << 32;
 
 impl Star {
     pub fn code(&self) -> u64 {
-        (self.shape.min(4) as u64) | (self.trail as u64) << 3 | (self.twinkle as u64) << 4 | (self.colors as u64) << 8 | (self.fades as u64) << 24
+        let base = (self.shape.min(4) as u64) | (self.trail as u64) << 3 | (self.twinkle as u64) << 4;
+        if self.palette != 0 {
+            return base | PALETTE | (self.palette as u64) << 8;
+        }
+        base | (self.colors as u64) << 8 | (self.fades as u64) << 24
     }
 
     pub fn from_code(c: u64) -> Star {
-        Star { shape: ((c & 7) as u8).min(4), trail: c & 8 != 0, twinkle: c & 16 != 0, colors: (c >> 8) as u16, fades: (c >> 24) as u16 }
+        let mut s = Star { shape: ((c & 7) as u8).min(4), trail: c & 8 != 0, twinkle: c & 16 != 0, ..Star::default() };
+        if c & PALETTE != 0 {
+            s.palette = (c >> 8) as u32;
+        } else {
+            (s.colors, s.fades) = ((c >> 8) as u16, (c >> 24) as u16);
+        }
+        s
+    }
+
+    fn palette_entries(&self) -> Vec<u64> {
+        registry().lock().ok().and_then(|r| r.get(&((self.palette as u64) << 3)).cloned()).unwrap_or_default()
+    }
+
+    /// Ses couleurs, en RGB, dans leur ordre.
+    pub fn color_list(&self) -> Vec<u32> {
+        if self.palette == 0 {
+            return Star::rgb(self.colors);
+        }
+        self.palette_entries().into_iter().filter(|e| e & FADE == 0).map(|e| e as u32 & 0xFF_FFFF).collect()
+    }
+
+    /// Ses couleurs de fondu, en RGB, dans leur ordre.
+    pub fn fade_list(&self) -> Vec<u32> {
+        if self.palette == 0 {
+            return Star::rgb(self.fades);
+        }
+        self.palette_entries().into_iter().filter(|e| e & FADE != 0).map(|e| e as u32 & 0xFF_FFFF).collect()
+    }
+
+    /// L'etoile avec ces couleurs et ces fondus : en masques s'ils les disent (des teintures, chacune une fois,
+    /// dans leur ordre), sinon en palette.
+    pub fn with_lists(mut self, colors: &[u32], fades: &[u32]) -> Star {
+        let mask = |l: &[u32]| -> Option<u16> {
+            let idx: Vec<usize> = l.iter().map(|c| crate::dyes::RGB.iter().position(|r| *r == *c & 0xFF_FFFF)).collect::<Option<_>>()?;
+            idx.windows(2).all(|w| w[0] < w[1]).then(|| idx.iter().fold(0u16, |m, k| m | 1 << k))
+        };
+        match (mask(colors), mask(fades)) {
+            (Some(a), Some(b)) => (self.colors, self.fades, self.palette) = (a, b, 0),
+            _ => (self.colors, self.fades, self.palette) = (0, 0, palette_of(colors, fades)),
+        }
+        self
     }
 
     /// Ses couleurs, en RGB.
@@ -59,13 +113,15 @@ impl Star {
 
     /// Ses lignes de description.
     pub fn lines(&self) -> Vec<String> {
-        let names = |m: u16| (0..16u8).filter(|k| m & (1 << k) != 0).map(|k| crate::dyes::FEM[k as usize]).collect::<Vec<_>>().join(", ");
+        // Une couleur qui n'est pas celle d'une teinture se dit « personnalisée » (FireworkExplosion.getColorName).
+        let names = |l: Vec<u32>| l.iter().map(|c| crate::dyes::RGB.iter().position(|r| r == c).map_or("personnalisée", |k| crate::dyes::FEM[k])).collect::<Vec<_>>().join(", ");
         let mut v = vec![SHAPES[self.shape.min(4) as usize].to_string()];
-        if self.colors != 0 {
-            v.push(format!("  {}", names(self.colors)));
+        let (colors, fades) = (self.color_list(), self.fade_list());
+        if !colors.is_empty() {
+            v.push(format!("  {}", names(colors)));
         }
-        if self.fades != 0 {
-            v.push(format!("  fondu en {}", names(self.fades)));
+        if !fades.is_empty() {
+            v.push(format!("  fondu en {}", names(fades)));
         }
         if self.trail {
             v.push("  traîne".into());
@@ -103,6 +159,23 @@ pub fn register(flight: u8, stars: &[u64]) -> u64 {
     key
 }
 
+/// La palette de ces couleurs et de ces fondus ; elle entre au registre.
+pub fn palette_of(colors: &[u32], fades: &[u32]) -> u32 {
+    let entries: Vec<u64> = colors.iter().map(|c| (*c & 0xFF_FFFF) as u64).chain(fades.iter().map(|c| (*c & 0xFF_FFFF) as u64 | FADE)).collect();
+    let mut h: u64 = 0x7061_6c65_7474_6521;
+    for e in &entries {
+        for b in e.to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0100_0000_01B3);
+        }
+    }
+    let id = ((h ^ (h >> 32)) as u32).max(1);
+    if let Ok(mut r) = registry().lock() {
+        r.entry((id as u64) << 3).or_insert(entries);
+    }
+    id
+}
+
 /// Une cle venue d'ailleurs (la sauvegarde, le serveur).
 pub fn insert(key: u64, stars: Vec<u64>) {
     if let Ok(mut r) = registry().lock() {
@@ -122,7 +195,7 @@ pub fn find(top: u32, flight: u8) -> u64 {
     if top == 0 {
         return flight;
     }
-    let key = registry().lock().ok().and_then(|r| r.keys().copied().filter(|k| (k >> 32) as u32 == top).min());
+    let key = registry().lock().ok().and_then(|r| r.keys().copied().filter(|k| k & 4 != 0 && (k >> 32) as u32 == top).min());
     key.map_or(flight, |k| k | flight)
 }
 
@@ -182,7 +255,6 @@ fn shape_of(id: Id) -> Option<u8> {
 pub fn craft(grid: &[Slot]) -> Option<Stack> {
     let used: Vec<Stack> = grid.iter().flatten().copied().collect();
     let count = |f: &dyn Fn(&Stack) -> bool| used.iter().filter(|s| f(s)).count();
-    let dyes: u16 = used.iter().filter_map(|s| crate::dyes::dye_color(s.id)).fold(0, |m, c| m | 1 << c);
     let n_dyes = count(&|s| crate::dyes::dye_color(s.id).is_some());
     let powder = count(&|s| s.id == items::SPORE);
     let stars = count(&|s| s.id == items::HANABI_BOSHI);
@@ -193,10 +265,13 @@ pub fn craft(grid: &[Slot]) -> Option<Stack> {
         return Some(Stack { art: register(powder as u8, &codes), ..Stack::new(items::HANABI, 3) });
     }
     // Le fondu : une etoile et des teintures.
+    // Les teintures, dans l'ordre de la grille, doublons compris.
+    let listed: Vec<u32> = used.iter().filter_map(|s| crate::dyes::dye_color(s.id)).map(|c| crate::dyes::RGB[c as usize]).collect();
     if stars == 1 && n_dyes >= 1 && n_dyes <= MAX_DYES && used.len() == 1 + n_dyes {
+        // Le fondu remplace celui d'avant (FireworkStarFadeRecipe).
         let base = used.iter().find(|s| s.id == items::HANABI_BOSHI)?;
-        let mut s = Star::from_code(base.art);
-        s.fades |= dyes;
+        let s = Star::from_code(base.art);
+        let s = s.with_lists(&s.color_list(), &listed);
         return Some(Stack { art: s.code(), ..Stack::new(items::HANABI_BOSHI, 1) });
     }
     // L'etoile : une poudre, des teintures, une forme, un diamant, un cristal de braise au plus.
@@ -205,7 +280,7 @@ pub fn craft(grid: &[Slot]) -> Option<Stack> {
     let twinkle = count(&|s| s.id == items::EMBER_CRYSTAL);
     if powder == 1 && (1..=MAX_DYES).contains(&n_dyes) && shapes <= 1 && trail <= 1 && twinkle <= 1 && used.len() == 1 + n_dyes + shapes + trail + twinkle {
         let shape = used.iter().find_map(|s| shape_of(s.id)).unwrap_or(SMALL);
-        let s = Star { shape, trail: trail == 1, twinkle: twinkle == 1, colors: dyes, fades: 0 };
+        let s = Star { shape, trail: trail == 1, twinkle: twinkle == 1, ..Star::default() }.with_lists(&listed, &[]);
         return Some(Stack { art: s.code(), ..Stack::new(items::HANABI_BOSHI, 1) });
     }
     None
@@ -309,14 +384,30 @@ mod tests {
         // Une grosse boule rouge et jaune a traine.
         let st = craft(&grid(&[powder, d(crate::dyes::RED), d(crate::dyes::YELLOW), Stack::new(items::HIDAMA, 1), Stack::new(items::DIAMOND, 1)])).unwrap();
         let s = Star::from_code(st.art);
-        assert_eq!((st.id, s.shape, s.trail, s.twinkle, s.colors), (items::HANABI_BOSHI, LARGE, true, false, 1 << crate::dyes::RED | 1 << crate::dyes::YELLOW));
+        assert_eq!((st.id, s.shape, s.trail, s.twinkle), (items::HANABI_BOSHI, LARGE, true, false));
+        let rgb = |c: u8| crate::dyes::RGB[c as usize];
+        assert_eq!(s.color_list(), vec![rgb(crate::dyes::RED), rgb(crate::dyes::YELLOW)], "dans l'ordre de la grille");
+        // Deux fois la meme teinture : deux fois la couleur ; dans l'ordre des teintures, des masques suffisent.
+        let twice = Star::from_code(craft(&grid(&[powder, d(crate::dyes::RED), d(crate::dyes::RED)])).unwrap().art);
+        assert_eq!((twice.color_list(), twice.palette != 0), (vec![rgb(crate::dyes::RED); 2], true));
+        let plain = Star::from_code(craft(&grid(&[powder, d(crate::dyes::YELLOW), d(crate::dyes::RED)])).unwrap().art);
+        assert_eq!((plain.colors, plain.palette), (1 << crate::dyes::RED | 1 << crate::dyes::YELLOW, 0));
+        assert_eq!(twice.lines()[1], "  rouge, rouge");
+        // Une couleur libre se dit personnalisee.
+        let free = Star::default().with_lists(&[0x123456], &[]);
+        assert_eq!((free.color_list(), free.lines()[1].as_str()), (vec![0x123456], "  personnalisée"));
+        assert_eq!(Star::from_code(free.code()), free);
         // Deux formes : rien.
         assert!(craft(&grid(&[powder, d(1), Stack::new(items::HIDAMA, 1), Stack::new(items::FEATHER, 1)])).is_none());
         // Sans teinture : rien.
         assert!(craft(&grid(&[powder, Stack::new(items::FEATHER, 1)])).is_none());
         // Le fondu en bleu.
         let faded = craft(&grid(&[st, d(crate::dyes::BLUE)])).unwrap();
-        assert_eq!(Star::from_code(faded.art).fades, 1 << crate::dyes::BLUE);
+        assert_eq!(Star::from_code(faded.art).fade_list(), vec![rgb(crate::dyes::BLUE)]);
+        assert_eq!(Star::from_code(faded.art).color_list(), s.color_list());
+        // Un second fondu remplace le premier.
+        let refaded = craft(&grid(&[faded, d(crate::dyes::WHITE)])).unwrap();
+        assert_eq!(Star::from_code(refaded.art).fade_list(), vec![rgb(crate::dyes::WHITE)]);
         // La fusee : trois, duree 2, deux etoiles.
         let paper = Stack::new(items::WASHI, 1);
         let rocket = craft(&grid(&[paper, powder, powder, faded, st])).unwrap();

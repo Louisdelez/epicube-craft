@@ -2,7 +2,7 @@
 //! objets d'Epicube portent deja :
 //! - `fill_player_head` (le profil de la tete de joueur, gardee avec les noms) ;
 //! - `set_banner_pattern` (les motifs d'une banniere ou d'un bouclier, noms de Minecraft ou d'Epicube) ;
-//! - `set_fireworks` et `set_firework_explosion` (la parure d'une fusee et d'une etoile de hanabi) ;
+//! - `set_fireworks` et `set_firework_explosion` (la parure d'une fusee et d'une etoile de hanabi, couleurs libres) ;
 //! - `set_book_cover`, `set_written_book_pages` et `set_writable_book_pages` (les soshi et les cahiers) ;
 //! - `set_contents` et `modify_contents` (le contenu d'un jūbako, d'une bourse, ou les traits d'un dokyu bande),
 //!   avec les entrees de butin (`item`, `loot_table`, `empty`, `alternatives`, `group`, `sequence`) et leurs
@@ -76,25 +76,16 @@ pub fn dye_of(word: &str) -> Option<u8> {
     DYES.iter().position(|d| *d == w).or_else(|| shared::dyes::KEYS.iter().position(|d| *d == w)).map(|k| k as u8)
 }
 
-/// La teinture la plus proche d'une couleur RGB.
-pub fn nearest_dye(rgb: u32) -> u8 {
-    let d = |a: u32, b: u32| (0..3).map(|k| { let (x, y) = ((a >> (8 * k)) & 255, (b >> (8 * k)) & 255); (x as i32 - y as i32).pow(2) }).sum::<i32>();
-    (0..16).min_by_key(|k| d(rgb, shared::dyes::RGB[*k as usize])).unwrap_or(0)
-}
-
-/// Des couleurs (des RGB, ou des noms de teinture) en masque de teintures.
-fn dye_mask(v: &Value) -> Result<u16, String> {
+/// Des couleurs (des RGB, ou des noms de teinture), dans leur ordre.
+fn rgb_list(v: &Value) -> Result<Vec<u32>, String> {
     let Value::Array(list) = v else { return Err("Couleurs attendues : une liste".into()) };
-    let mut m = 0u16;
-    for c in list {
-        let k = match c {
-            Value::Number(n) => nearest_dye(n.as_i64().unwrap_or(0) as u32 & 0xFF_FFFF),
-            Value::String(s) => dye_of(s).ok_or_else(|| format!("Teinture inconnue : {s}"))?,
-            _ => return Err(format!("Couleur invalide : {c}")),
-        };
-        m |= 1 << k;
-    }
-    Ok(m)
+    list.iter()
+        .map(|c| match c {
+            Value::Number(n) => Ok(n.as_i64().unwrap_or(0) as u32 & 0xFF_FFFF),
+            Value::String(s) => dye_of(s).map(|k| shared::dyes::RGB[k as usize]).ok_or_else(|| format!("Teinture inconnue : {s}")),
+            _ => Err(format!("Couleur invalide : {c}")),
+        })
+        .collect()
 }
 
 /// Une etoile (FireworkExplosion) : `{shape, colors, fade_colors, has_trail, has_twinkle}`, sur `base`.
@@ -103,12 +94,15 @@ pub fn star_of(v: &Value, base: shared::hanabi::Star, trail: &str, twinkle: &str
     if let Some(w) = v.get("shape").and_then(|x| x.as_str()) {
         s.shape = SHAPES.iter().position(|p| *p == bare(w)).ok_or_else(|| format!("Forme inconnue : {w} ({})", SHAPES.join(", ")))? as u8;
     }
-    if let Some(c) = v.get("colors") {
-        s.colors = dye_mask(c)?;
-    }
-    if let Some(c) = v.get("fade_colors") {
-        s.fades = dye_mask(c)?;
-    }
+    let colors = match v.get("colors") {
+        Some(c) => rgb_list(c)?,
+        None => s.color_list(),
+    };
+    let fades = match v.get("fade_colors") {
+        Some(c) => rgb_list(c)?,
+        None => s.fade_list(),
+    };
+    s = s.with_lists(&colors, &fades);
     if let Some(b) = v.get(trail).and_then(|x| x.as_bool()) {
         s.trail = b;
     }
@@ -163,7 +157,7 @@ impl Server {
                     let mut codes: Vec<u64> = shared::hanabi::stars(st.art).iter().map(|s| s.code()).collect();
                     if let Some(op) = f.get("explosions") {
                         let Value::Array(values) = op.get("values").ok_or("explosions sans « values »")? else { return Err("explosions : « values » doit être une liste".into()) };
-                        let fresh = values.iter().map(|v| star_of(v, shared::hanabi::Star { shape: 0, trail: false, twinkle: false, colors: 0, fades: 0 }, "has_trail", "has_twinkle").map(|s| s.code())).collect::<Result<Vec<u64>, String>>()?;
+                        let fresh = values.iter().map(|v| star_of(v, shared::hanabi::Star::default(), "has_trail", "has_twinkle").map(|s| s.code())).collect::<Result<Vec<u64>, String>>()?;
                         codes = list_op(&codes, fresh, op, 256)?;
                     }
                     let flight = f.get("flight_duration").and_then(|x| x.as_i64()).map_or(shared::hanabi::flight(st.art), |n| n.clamp(1, 3) as u8);
@@ -460,7 +454,6 @@ mod tests {
         assert_eq!(pattern_of("guster"), Some(shared::nobori::KAZE));
         assert_eq!(dye_of("minecraft:light_blue"), Some(3));
         assert_eq!(dye_of("rouge"), Some(14));
-        assert_eq!(nearest_dye(shared::dyes::RGB[11]), 11);
     }
 
     /// Les fonctions de G100 sur l'objet en main : tete, banniere, bouclier, fusee, etoile, livres, contenus et
@@ -496,7 +489,7 @@ mod tests {
         assert_eq!(shared::hanabi::flight(st.art), 3);
         let stars = shared::hanabi::stars(st.art);
         assert_eq!((stars.len(), stars[0].shape, stars[0].trail), (1, shared::hanabi::STAR, true));
-        assert_eq!(stars[0].colors, 1 << nearest_dye(11546150));
+        assert_eq!(stars[0].color_list(), vec![11546150]);
         hold(&mut srv, Stack::new(items::HANABI_BOSHI, 1));
         modify(&mut srv, r#"{function:"set_firework_explosion",shape:"creeper",colors:["red"],fade_colors:["white"],twinkle:true}"#).unwrap();
         let s = shared::hanabi::Star::from_code(held(&srv).art);

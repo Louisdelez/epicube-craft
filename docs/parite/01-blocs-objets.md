@@ -20,8 +20,8 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1810** | 100 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **5** | 0 % | 160 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1812** | 100 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **3** | 0 % | 160 |
 | **absent** | **0** | 0 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
 | — identiques | 105 | | |
@@ -48,12 +48,12 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 16. Bois et menuiserie | 239 | 239 | 0 | 0 |
 | 17. Matériaux | 67 | 67 | 0 | 0 |
 | 18. Outils | 73 | 73 | 0 | 0 |
-| 19. Armes | 33 | 31 | 2 | 0 |
+| 19. Armes | 33 | 33 | 0 | 0 |
 | 20. Armures | 42 | 42 | 0 | 0 |
 | 21. Nourriture | 37 | 37 | 0 | 0 |
 | 22. Transport | 23 | 23 | 0 | 0 |
 | 23. Objets de collection et créatif | 168 | 165 | 3 | 0 |
-| **Total** | **1815** | **1810** | **5** | **0** |
+| **Total** | **1815** | **1812** | **3** | **0** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -597,7 +597,7 @@ le bon outil des feuillages et de la cible ; la pelle trace le chemin de terre b
 | `minecraft:shield` | 336 ; 6 planches + 1 fer ; bloque, désarmé par la hache ; se pare d'une bannière | Bouclier tate `SHIELD` | identique (craft.rs) ; paré d'une bannière à l'établi (`nobori::decorate`, D5i) | — |
 | `minecraft:totem_of_undying` | évite la mort, régénère | Omamori d'immortalité `items::OMAMORI` (D11i) | identique | « Omamori d'immortalité » |
 | `minecraft:elytra` | 432 ; planer, porté sur le torse | Robe hagoromo `HAGOROMO` (`server/src/hagoromo.rs`, D13m) | identique : portée sur le torse, inutilisable à un cran ; poussée par les fusées hanabi (D13n) | — |
-| `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | Fusée hanabi `HANABI` et étoile `HANABI_BOSHI` (D13n, `shared/src/hanabi.rs`) | différent : couleurs en ensemble (une teinture comptée une fois) ; tirées au dokyu (D13o) | — |
+| `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | Fusée hanabi `HANABI` et étoile `HANABI_BOSHI` (D13n, `shared/src/hanabi.rs`) | identique : couleurs en liste dans l'ordre de la grille, doublons compris, et couleurs libres par commande (palette au registre, G102) ; le fondu remplace le précédent (FireworkStarFadeRecipe) ; « personnalisée » pour une couleur qui n'est pas une teinture ; tirées au dokyu (D13o) | — |
 | `minecraft:snowball` `minecraft:egg` `minecraft:blue_egg` `minecraft:brown_egg` (×4) | projectiles ; l'œuf lancé : 1/8 poussin (1/32 : 4) | Boule de neige yukidama `SNOWBALL`, œuf `EGG` (D2), œuf bleu `AO_TAMAGO` et œuf brun `CHA_TAMAGO` (G9) | identique : boule de neige et œufs se lancent ; les œufs bleus et bruns, pondus par les grues froides et chaudes, font éclore une grue de leur climat et valent l'œuf dans les recettes (`#eggs`) | — |
 | `minecraft:wind_charge` `minecraft:fire_charge` (×2) | charge de vent (propulse), boule de feu | Kazedama `KAZEDAMA` (D10p) ; hidama `HIDAMA` (D13n) | identique : le kazedama (lancé, lanceur, rafale) ; le hidama allume en se consumant, le lanceur le tire | ofuda de vent, ofuda de feu |
 | `minecraft:end_crystal` | se pose, explose (6), ressuscite le dragon | Cristal reiseki `REISEKI` (`shared/src/items.rs`, pose `server/src/mobs/ryujin.rs`) | identique (D13b) : se fabrique (perle d'esprit à la place de l'œil de l'Ender), se pose sur obsidienne ou roche-mère, explose (6)  ; rappelle le Ryūjin à quatre sur l'autel (D13c) | — |
