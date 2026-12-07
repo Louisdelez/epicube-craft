@@ -49,7 +49,14 @@ pub fn complex(seed: crate::gen::Seed, rx: i32, rz: i32) -> Option<(Complex, [i3
     let cx = rx * REGION + rng.range(0, REGION - SEPARATION);
     let cz = rz * REGION + rng.range(0, REGION - SEPARATION);
     let mut kind = if rng.range(0, 5) < 2 { Complex::Fortress } else { Complex::Bastion };
-    if kind == Complex::Bastion && crate::gen::yomi_biome(seed, cx * 16 + 8, cz * 16 + 8) == crate::gen::Yomi::Basalt {
+    // G96 : en generation 4, le pays se regarde au milieu de la piece de depart du bastion (voir `shiro`).
+    let (bx, bz) = if seed.gen() >= 4 {
+        let c = crate::shiro::center(&crate::onigashima::start4(seed, [cx, cz]).1);
+        (c[0], c[2])
+    } else {
+        (cx * 16 + 8, cz * 16 + 8)
+    };
+    if kind == Complex::Bastion && crate::gen::yomi_biome(seed, bx, bz) == crate::gen::Yomi::Basalt {
         kind = Complex::Fortress;
     }
     Some((kind, [cx, cz]))

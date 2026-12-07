@@ -56,9 +56,18 @@ impl Server {
     pub(crate) fn demo_onigashima(&mut self) {
         let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
         let b = shared::onigashima::at(shared::onigashima::Variant::Stables, o[0] - 20, o[1] - 24, o[2] + 6, shared::toride::SOUTH, 7);
-        let r = 64;
-        for cz in (o[2] - 16).div_euclid(16)..=(o[2] + r).div_euclid(16) {
-            for cx in (o[0] - r / 2).div_euclid(16)..=(o[0] + r / 2).div_euclid(16) {
+        // G96 : en generation 4, le bastion de Minecraft (`shiro`), depuis le creux des etables.
+        let seed = shared::gen::Seed::new(self.world.seed, self.world.gen);
+        let b4 = (self.world.gen >= 4).then(|| {
+            let start = shared::kumitate::Part { id: 74, origin: [o[0] - 20, o[1] - 24, o[2] + 6], rot: 0, depth: 0 };
+            shared::onigashima::Bastion4::of(shared::shiro::grow(&mut shared::util::Rng::new(7), start))
+        });
+        let (lo, hi) = match &b4 {
+            Some(b) => ([b.lo[0], b.lo[2]], [b.hi[0], b.hi[2]]),
+            None => ([o[0] - 32, o[2] - 16], [o[0] + 32, o[2] + 64]),
+        };
+        for cz in lo[1].div_euclid(16)..=hi[1].div_euclid(16) {
+            for cx in lo[0].div_euclid(16)..=hi[0].div_euclid(16) {
                 self.world.ensure((cx, cz));
                 let Some(sc) = self.world.chunks.get_mut(&(cx, cz)) else { continue };
                 for lz in 0..16 {
@@ -70,7 +79,10 @@ impl Server {
                         }
                     }
                 }
-                shared::onigashima::paint(&mut sc.c, &b, shared::gen::Seed::new(self.world.seed, self.world.gen), cx, cz);
+                match &b4 {
+                    Some(b4) => shared::onigashima::paint4(&mut sc.c, b4, seed, cx, cz),
+                    None => shared::onigashima::paint(&mut sc.c, &b, seed, cx, cz),
+                }
             }
         }
         for dz in -1..=1 {

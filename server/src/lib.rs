@@ -8512,17 +8512,17 @@ mod dim_tests {
         let mut srv = Server::new(SEED.n, None);
         srv.enter(1);
         let mut kinds = std::collections::HashSet::new();
-        let bastions: Vec<_> = (-6..6).flat_map(|i| (-6..6).map(move |j| (i, j))).filter_map(|(i, j)| shared::onigashima::bastion(SEED, i, j)).collect();
-        for v in [shared::onigashima::Variant::Units, shared::onigashima::Variant::Stables] {
-            let b = bastions.iter().find(|b| b.variant == v).expect("cette forme");
-            let bb = b.piece.bb;
-            for cz in bb.z0.div_euclid(16)..=bb.z1.div_euclid(16) {
-                for cx in bb.x0.div_euclid(16)..=bb.x1.div_euclid(16) {
+        // G96 : en generation 4, les bastions de Minecraft (`shiro`) : les logis (depart 73) et les etables (74).
+        let bastions: Vec<_> = (-6..6).flat_map(|i| (-6..6).map(move |j| (i, j))).filter_map(|(i, j)| shared::onigashima::bastion4(SEED, i, j)).collect();
+        for start in [73u16, 74] {
+            let b = bastions.iter().filter(|b| b.parts[0].id == start).max_by_key(|b| b.parts.len()).expect("cette forme");
+            for cz in b.lo[2].div_euclid(16)..=b.hi[2].div_euclid(16) {
+                for cx in b.lo[0].div_euclid(16)..=b.hi[0].div_euclid(16) {
                     srv.world.ensure((cx, cz));
                 }
             }
-            let chests: Vec<_> = srv.world.chests.iter().filter(|(p, _)| bb.inside(**p)).collect();
-            assert!(chests.len() >= 2 && chests.iter().all(|(_, s)| s.iter().flatten().count() >= 2), "{v:?}");
+            let chests: Vec<_> = srv.world.chests.iter().filter(|(p, _)| b.boxes.iter().any(|(lo, hi)| shared::kumitate::inside(**p, *lo, *hi))).collect();
+            assert!(chests.len() >= 2 && chests.iter().all(|(_, s)| s.iter().flatten().count() >= 2), "{start} : {} coffres", chests.len());
         }
         srv.settle_guards();
         assert!(srv.world.new_guards.is_empty());

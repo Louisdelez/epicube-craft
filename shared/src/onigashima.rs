@@ -67,6 +67,88 @@ pub fn bastion(seed: crate::gen::Seed, rx: i32, rz: i32) -> Option<Bastion> {
     Some(Bastion { variant, piece: Piece { kind: toride::Kind::BridgeEnd, bb, dir, depth: 0, chest: false, seed: rng.next() } })
 }
 
+/// G96 : un bastion de la generation 4 (voir `shiro`) : ses pieces dans l'ordre ou elles se posent, leurs boites, et
+/// la boite qui les tient toutes.
+#[derive(Debug)]
+pub struct Bastion4 {
+    pub parts: Vec<crate::kumitate::Part>,
+    pub boxes: Vec<([i32; 3], [i32; 3])>,
+    pub lo: [i32; 3],
+    pub hi: [i32; 3],
+}
+
+impl Bastion4 {
+    /// Les pieces d'un bastion assemble, leurs boites et la sienne.
+    pub fn of(parts: Vec<crate::kumitate::Part>) -> Bastion4 {
+        let boxes: Vec<_> = parts.iter().map(|p| p.bb(crate::shiro::TEMPLATES[p.id as usize].size)).collect();
+        let lo = std::array::from_fn(|k| boxes.iter().map(|b| b.0[k]).min().unwrap());
+        let hi = std::array::from_fn(|k| boxes.iter().map(|b| b.1[k]).max().unwrap());
+        Bastion4 { parts, boxes, lo, hi }
+    }
+}
+
+/// G96 : le tirage du bastion de la generation 4 dans ce chunk, et sa piece de depart.
+pub fn start4(seed: crate::gen::Seed, chunk: [i32; 2]) -> (Rng, crate::kumitate::Part) {
+    let mut rng = Rng::new(hash(chunk[0], 33, chunk[1], seed.wrapping_add(77)) as u64);
+    let s = crate::shiro::start(&mut rng, [chunk[0] * 16, chunk[1] * 16]);
+    (rng, s)
+}
+
+/// G96 : le bastion de la generation 4 de la region (rx, rz), s'il y en a un (garde en memoire : il sert a chaque
+/// chunk et a chaque question).
+pub fn bastion4(seed: crate::gen::Seed, rx: i32, rz: i32) -> Option<std::sync::Arc<Bastion4>> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Memo = HashMap<(crate::gen::Seed, i32, i32), Option<Arc<Bastion4>>>;
+    static MEMO: OnceLock<Mutex<Memo>> = OnceLock::new();
+    let memo = MEMO.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(b) = memo.lock().unwrap().get(&(seed, rx, rz)) {
+        return b.clone();
+    }
+    let b = (|| {
+        let (Complex::Bastion, chunk) = toride::complex(seed, rx, rz)? else { return None };
+        let (mut rng, s) = start4(seed, chunk);
+        Some(Arc::new(Bastion4::of(crate::shiro::grow(&mut rng, s))))
+    })();
+    let mut m = memo.lock().unwrap();
+    if m.len() > 512 {
+        m.clear();
+    }
+    m.insert((seed, rx, rz), b.clone());
+    b
+}
+
+/// G96 : les bastions de la generation 4 qui peuvent toucher ce bloc.
+fn near4(seed: crate::gen::Seed, x: i32, z: i32) -> Vec<std::sync::Arc<Bastion4>> {
+    let r = 16 * toride::REGION;
+    let (rx, rz) = (x.div_euclid(r), z.div_euclid(r));
+    (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (rx + dx, rz + dz))).filter_map(|(a, b)| bastion4(seed, a, b)).collect()
+}
+
+/// G96 : pose les pieces d'un bastion de la generation 4 dans ce chunk, chacune par-dessus les precedentes.
+pub fn paint4(c: &mut Chunk, b: &Bastion4, seed: crate::gen::Seed, cx: i32, cz: i32) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    for (p, (lo, hi)) in b.parts.iter().zip(&b.boxes) {
+        let (xa, xb, za, zb) = (lo[0].max(x0), hi[0].min(x0 + 15), lo[2].max(z0), hi[2].min(z0 + 15));
+        if xa > xb || za > zb {
+            continue;
+        }
+        let ps = seed.wrapping_add(p.origin[0] as u32 ^ (p.origin[2] as u32).rotate_left(16) ^ p.id as u32);
+        for y in lo[1].max(0)..=hi[1].min(crate::chunk::H as i32 - 1) {
+            for z in za..=zb {
+                for x in xa..=xb {
+                    let w = [x, y, z];
+                    if let Some((blk, m)) = crate::shiro::cell4(p.id, crate::shiro::local(p, w), w, BASE - 1, ps) {
+                        let i = crate::chunk::idx((x - x0) as usize, y as usize, (z - z0) as usize);
+                        c.b[i] = blk;
+                        c.m[i] = m;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Les bastions qui peuvent toucher ce bloc.
 fn near(seed: crate::gen::Seed, x: i32, z: i32) -> Vec<Bastion> {
     let r = 16 * toride::REGION;
@@ -76,12 +158,23 @@ fn near(seed: crate::gen::Seed, x: i32, z: i32) -> Vec<Bastion> {
 
 /// Ce bloc est-il dans un bastion ?
 pub fn inside(seed: crate::gen::Seed, p: [i32; 3]) -> bool {
+    if seed.gen() >= 4 {
+        return near4(seed, p[0], p[2]).iter().any(|b| crate::kumitate::inside(p, b.lo, b.hi) && b.boxes.iter().any(|(lo, hi)| crate::kumitate::inside(p, *lo, *hi)));
+    }
     near(seed, p[0], p[2]).iter().any(|b| b.piece.bb.inside(p))
 }
 
 /// Pose les bastions qui passent par ce chunk de Yomi.
 pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) {
     let (x0, z0) = (cx * 16, cz * 16);
+    if seed.gen() >= 4 {
+        for b in near4(seed, x0 + 8, z0 + 8) {
+            if b.hi[0] >= x0 && b.lo[0] <= x0 + 15 && b.hi[2] >= z0 && b.lo[2] <= z0 + 15 {
+                paint4(c, &b, seed, cx, cz);
+            }
+        }
+        return;
+    }
     for b in near(seed, x0 + 8, z0 + 8) {
         let bb = b.piece.bb;
         if bb.x1 < x0 || bb.x0 > x0 + 15 || bb.z1 < z0 || bb.z0 > z0 + 15 {
@@ -108,6 +201,16 @@ pub fn paint(c: &mut Chunk, b: &Bastion, seed: crate::gen::Seed, cx: i32, cz: i3
 pub fn guards(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
     let (x0, z0) = (cx * 16, cz * 16);
     let mut out = Vec::new();
+    if seed.gen() >= 4 {
+        for b in near4(seed, x0 + 8, z0 + 8) {
+            for (w, kind) in crate::shiro::guards(&b.parts) {
+                if w[0].div_euclid(16) == cx && w[2].div_euclid(16) == cz {
+                    out.push(([w[0] as f64 + 0.5, w[1] as f64, w[2] as f64 + 0.5], kind));
+                }
+            }
+        }
+        return out;
+    }
     for b in near(seed, x0 + 8, z0 + 8) {
         let p = &b.piece;
         for (x, y, z, kind) in posts(b.variant) {
@@ -669,6 +772,65 @@ mod tests {
             }
             assert!(chests >= 2 && sumi > 2000 && guards_n >= 5 && musha >= 1, "{:?} : {chests} coffres, {sumi} sumi, {guards_n} gardes", b.variant);
         }
+    }
+
+    /// G96 : en generation 4, le bastion est la structure jigsaw de Minecraft (`shiro`) : ses quatre departs, jamais
+    /// dans le basalte (le pays au milieu du depart) ; dans ses chunks, son sumi-ishi, ses coffres a leurs tables, la
+    /// stele du tresor, et ses gardes dans ses pieces.
+    #[test]
+    fn the_minecraft_bastion_in_yomi() {
+        let seed = crate::gen::Seed::new(20251, 4);
+        let mut starts = std::collections::HashSet::new();
+        let mut all = Vec::new();
+        for rx in -5..5 {
+            for rz in -5..5 {
+                if let Some(b) = bastion4(seed, rx, rz) {
+                    let s = b.parts[0];
+                    assert_eq!(s.origin[1], BASE - 1);
+                    let c = crate::shiro::center(&s);
+                    assert_ne!(crate::gen::yomi_biome(seed, c[0], c[2]), crate::gen::Yomi::Basalt);
+                    assert!(toride::fortress(seed, rx, rz).is_none());
+                    starts.insert(s.id);
+                    all.push(b);
+                }
+            }
+        }
+        assert!(all.len() >= 30, "{}", all.len());
+        assert_eq!(starts.len(), 4, "{starts:?}");
+        let (mut chests, mut sumi, mut spawners, mut guards_n, mut musha, mut done) = (0, 0, 0, 0, 0, 0);
+        for b in all.iter().filter(|b| b.parts.len() > 20).take(3) {
+            done += 1;
+            for cz in b.lo[2].div_euclid(16)..=b.hi[2].div_euclid(16) {
+                for cx in b.lo[0].div_euclid(16)..=b.hi[0].div_euclid(16) {
+                    let c = crate::gen::generate(1, seed, cx, cz);
+                    for i in 0..c.b.len() {
+                        if c.b[i] == CHEST && (LOOT_TREASURE..=LOOT_STABLE).contains(&c.m[i]) {
+                            chests += 1;
+                        }
+                        spawners += (c.b[i] == SPAWNER && c.m[i] == mk::YOGAN_NUPPE) as i32;
+                        if ishi::of(c.b[i]).is_some_and(|(f, _)| (ishi::SUMI..=ishi::SUMI_DORE).contains(&f)) {
+                            sumi += 1;
+                        }
+                    }
+                    for g in guards(seed, cx, cz) {
+                        guards_n += 1;
+                        musha += (g.1 == mk::INOSHISHI_MUSHA) as i32;
+                        assert!(inside(seed, [g.0[0].floor() as i32, g.0[1] as i32, g.0[2].floor() as i32]));
+                    }
+                }
+            }
+        }
+        assert_eq!(done, 3);
+        assert!(chests >= 6 && sumi > 6000 && guards_n >= 15 && musha >= 1, "{chests} coffres, {sumi} sumi, {guards_n} gardes, {musha} musha");
+        let treasure = all.iter().find(|b| b.parts[0].id == 75).expect("un tresor");
+        let mut found = 0;
+        for cz in treasure.lo[2].div_euclid(16)..=treasure.hi[2].div_euclid(16) {
+            for cx in treasure.lo[0].div_euclid(16)..=treasure.hi[0].div_euclid(16) {
+                let c = crate::gen::generate(1, seed, cx, cz);
+                found += c.b.iter().zip(&c.m).filter(|(b, m)| **b == SPAWNER && **m == mk::YOGAN_NUPPE).count();
+            }
+        }
+        assert!(found >= 1 && spawners >= 0, "{found}");
     }
 
     /// D12i : les coffres du bastion ; le tresor a toujours son gabarit du tamahagane, les autres une fois sur dix.
