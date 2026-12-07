@@ -342,7 +342,9 @@ pub fn quart_pays(seed: Seed, qx: i32, qz: i32) -> Pays {
     let (x, z) = (qx * 4, qz * 4);
     let cl = crate::chikei::climate(seed, x, z);
     // G84 : en generation 4, les pics de pierre de Minecraft restent tous pics de pierre.
-    let p = match crate::pays::pick(cl.c, cl.e, cl.w, cl.t, cl.h) {
+    // G88 : et le pays est celui de la boite la plus proche du climat (l'arbre R de Minecraft).
+    let picked = if seed.gen() >= 4 { crate::kiko::pick(cl.c, cl.e, cl.w, cl.t, cl.h) } else { crate::pays::pick(cl.c, cl.e, cl.w, cl.t, cl.h) };
+    let p = match picked {
         Pays::StonyPeaks if seed.gen() < 4 && noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(8)) > 0.0 => Pays::Volcano,
         p => p,
     };

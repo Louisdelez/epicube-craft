@@ -764,7 +764,9 @@ Dans les mondes de la génération 2, chaque colonne de la surface a son **pays*
 de Minecraft : cinq bandes de température et d'humidité, sept d'érosion, la continentalité (île des shiitake, fosses,
 mers, côte, terres proches, moyennes, lointaines) et la bizarrerie en tranches (vallées, basses terres, terres
 moyennes, hautes terres, pics). Les variantes (plaine de himawari, érablière rouge, jardin pâle de yanagi, vieille
-forêt de shirakaba, bois de sakura…) prennent les cases où la bizarrerie est positive.
+forêt de shirakaba, bois de sakura…) prennent les cases où la bizarrerie est positive. Dans la génération 4, chaque
+case de climat va dans un arbre de recherche, et le pays est celui de la case la plus proche du climat de la colonne,
+comme dans Minecraft.
 
 | Famille | Pays |
 |---|---|

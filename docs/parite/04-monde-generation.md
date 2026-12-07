@@ -28,15 +28,15 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **221 identiques** (95 %), **11 différents** (5 %), **0 absent** (après G87).
+**232 éléments Minecraft** comparés : **223 identiques** (96 %), **9 différents** (4 %), **0 absent** (après G88).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
 | 1. Hauteur, graine, types de monde, bordure | 20 | 20 | 0 | 0 |
-| 2. Générateur de terrain | 21 | 19 | 2 | 0 |
-| 3. Mécanique des biomes | 7 | 6 | 1 | 0 |
+| 2. Générateur de terrain | 21 | 20 | 1 | 0 |
+| 3. Mécanique des biomes | 7 | 7 | 0 | 0 |
 | 4. Biomes de la surface | 52 | 52 | 0 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 13 | 0 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **221** | **11** | **0** |
+| **Total** | **232** | **223** | **9** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -111,7 +111,7 @@ des gabarits.
 |---|---|---|---|---|
 | Densité 3D `final_density` (pierre si > 0) | surplombs, arches, falaises | génération 2 (E1) : gradient de hauteur décalé et raidi par les courbes, ×4 sous le sol et ¼ au-dessus, plus un bruit 3D d'autant plus fort que le relief est peu raide ; pierre si > 0 — `shared/src/chikei.rs` | `identique` (génération 3, G14) : `chikei::density_mc`, 4 × quart du négatif de (profondeur + dentelé) × facteur, plus le bruit mélangé de Minecraft (`bruit::Blended`), glissements du haut et du bas ; la génération 2 garde son bruit de valeur | — |
 | 6 bruits climatiques (`continentalness`, `erosion`, `ridges`, `temperature`, `vegetation`, `depth`) | forme + climat cohérents | génération 2 (E1) : continentalité, érosion, bizarrerie et pics-et-vallées, température, humidité, sur un décalage de coordonnées — `chikei::climate` ; la profondeur est le gradient de hauteur ; le pays en est tiré par les tables de Minecraft (`pays::pick`, E2a) | `identique` (génération 3, G14) : les bruits normalisés de Minecraft aux mêmes octaves et amplitudes, lus au quart d'une position décalée (`bruit::Overworld::climate`), formes du relief par les splines de Minecraft (`chikei/splines.rs`) ; la génération 2 garde ses bruits à nous | — |
-| Splines `offset` / `factor` / `jaggedness` (`TerrainProvider`) | plages, plateaux, piémonts, pics | génération 2 (E1) : trois courbes à la main — décalage (fosse −0,26, océan −0,15, rivage 0, terres selon l'érosion et les crêtes, fleuves au fond des vallées), facteur 3 à 6 selon l'érosion, dentelé jusqu'à 0,63 sur les pics — `chikei::shape` | `différent` : mêmes rôles et ordres de grandeur, pas les splines exactes | — |
+| Splines `offset` / `factor` / `jaggedness` (`TerrainProvider`) | plages, plateaux, piémonts, pics | génération 2 (E1) : trois courbes à la main — décalage (fosse −0,26, océan −0,15, rivage 0, terres selon l'érosion et les crêtes, fleuves au fond des vallées), facteur 3 à 6 selon l'érosion, dentelé jusqu'à 0,63 sur les pics — `chikei::shape` | `identique` (génération 3) | depuis G14, en génération 3 et 4, les trois splines de TerrainProvider (`chikei/splines.rs`) : mêmes points, valeurs et pentes (crêtes de montagne 1,17 et 0,46082947, plancher −0,2222, tranche haute à 0,56666666), splines cubiques de Hermite ; génération 2 : les courbes à la main |
 | Pics dentelés (`jagged` × `jaggedness`) | sommets acérés | génération 2 (E1) : bruit serré × dentelé (½ en négatif) sur les pics des terres — `chikei::density` | `identique` | « Crêtes de Yari » : aiguilles rocheuses des Alpes japonaises |
 | Rivières (biome `river` posé par la bizarrerie, lit sous la mer) | eau douce, navigation, poissons de rivière | génération 2 : pays « Rivière » et « Rivière gelée » là où la bizarrerie est sous 0,05 (`pays::pick`, `Cell::river`) ; le lit plonge sous la mer au fond des vallées (`chikei::shape`) | `identique` : même règle de biome ; la forme du lit suit nos courbes (voir les splines) | — |
 | Continents et océans (`continentalness` < −0,19 → océan, < −0,455 → profond) | séparer les terres | génération 2 : mêmes seuils (`pays::pick` : océan sous −0,19, profond sous −0,455, île des shiitake sous −1,05), neuf pays de mer ; fosses vers Y 70 à 100 — `chikei::shape` | `identique` | voir cat. 4 (océans) |
@@ -135,7 +135,7 @@ des gabarits.
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Choix du biome au plus proche voisin climatique (`Climate`, 7 paramètres, R-tree) | biomes voisins logiques, variantes rares | génération 2 (E2a) : le constructeur des biomes de la surface — bandes de température, d'humidité, d'érosion, continentalité et tranches de bizarrerie, tables du milieu, des plateaux, des pentes, des pics et des terres battues des vents avec leurs variantes — `pays::pick` ; les paysages souterrains à part (`gen::cave_kind`, E3) ; génération 1 : cascade de `if` | `différent` : les tables sont celles de Minecraft, lues comme des cases et non au plus proche voisin ; en génération 3, les paysages souterrains se choisissent au plus proche point du climat (`gen::cave_kind`, G14) | — |
+| Choix du biome au plus proche voisin climatique (`Climate`, 7 paramètres, R-tree) | biomes voisins logiques, variantes rares | génération 2 (E2a) : le constructeur des biomes de la surface — bandes de température, d'humidité, d'érosion, continentalité et tranches de bizarrerie, tables du milieu, des plateaux, des pentes, des pics et des terres battues des vents avec leurs variantes — `pays::pick` ; les paysages souterrains à part (`gen::cave_kind`, E3) ; génération 1 : cascade de `if` | `identique` (génération 4) | en génération 4, les boîtes d'OverworldBiomeBuilder (`shared/src/kiko.rs` : tables du milieu, des plateaux, des terres battues des vents et leurs variantes ; treize tranches de bizarrerie ; profondeurs 0 et 1) dans l'arbre R de Climate (dix-neuf branches, la dimension qui coûte le moins), le pays au plus proche point du climat (carrés des écarts au dix-millième) ; à égalité, la première boîte de l'arbre (Minecraft garde le dernier résultat, ce qui dépend de l'ordre des chunks) ; les paysages souterrains au plus proche point depuis G14. Générations 2 et 3 : les mêmes tables lues comme des cases |
 | Biomes en 3D (un tous les 4 × 4 × 4 blocs, profondeur) | biomes souterrains réels | pays de surface par colonne ; paysage souterrain case par case selon le climat et la profondeur sous le sol — `gen::cave_kind`, `gen::cavern_at` (génération 2) | `identique` (génération 3, G14) : pays de surface par cases de 4 × 4 colonnes mêlées aux frontières (`gen::zoomed_pays`, comme `BiomeManager`) ; profondeur sous la surface préliminaire, au plus proche point du climat ; la génération 2 lit sous le sol réel | — |
 | Couleurs d'herbe, de feuillage et d'eau par biome (température, humidité, couleurs fixes ex. marais `#617b64`) | lire le paysage | teintes par pays (E2b) : herbe, feuillage et eau, d'un triangle de couleurs lu par la température et l'humidité, et les couleurs fixes (marais, mangrove, canyon, bois sombre, sakura, jardin pâle, érablière ; eaux des mers chaudes, froides, gelées, des marais) — `Pays::grass_color`, `foliage_color`, `water_color` ; mélangées sur huit blocs — `client/src/mesh.rs` (`Tints`) ; G79 : le flanc du bloc d'herbe se teint comme le grass_block_side_overlay de Minecraft : seule sa bordure d'herbe (marquée dans la tuile) prend la couleur du pays, la terre et la neige restent telles quelles ; la règle de Minecraft (couleur lue par la température et l'humidité, couleurs fixes de certains pays, mélange) avec notre palette dessinée | `identique` : la palette est la nôtre (dessin), la règle celle de Minecraft | teintes propres : herbe dorée des susuki, eau émeraude des onsen, feuillage rouge des érables |
 | Température du biome, refroidie avec l'altitude (−0,05/40 par bloc au-dessus de la mer + 17) | neige en altitude, gel | génération 2 (E2a) : température de base par pays, refroidie de 0,00125 par bloc au-dessus de 144 (la cote 80) — `Pays::temperature_at` | `identique` (génération 3, G14) : la limite varie avec le bruit `frost` (± 8 blocs) — `gen::temperature_at` | — (vient avec la météo, cat. 9) |
