@@ -1327,7 +1327,8 @@ impl Server {
                 // Le relais enseveli : sur la tete de sa tour, au ras du sol.
                 if s.kind == Kind::Shukuba {
                     let p = st::layout_of(seed, &s).unwrap().pieces[0];
-                    let at = p.world([0, 16, 0]);
+                    // G93 : en generation 4, sur le sommet de la tour des ruines des pistes.
+                    let at = if p.t == st::P_ISEKI { p.world([2, 17, 2]) } else { p.world([0, 16, 0]) };
                     srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
                     eprintln!("relais enseveli en {:?}, rotation {}", p.origin, p.rot);
                 }

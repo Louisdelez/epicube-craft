@@ -438,6 +438,490 @@ pub fn fossil4(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// G93 : les ruines des pistes de la generation 4, assemblees comme la structure jigsaw trail_ruins de Minecraft 26.3.
+
+mod gabarits;
+pub use gabarits::{POOLS, TEMPLATES};
+
+/// Un connecteur (bloc jigsaw) : sa case, sa face et son haut (`FACES`), son nom, le nom qu'il cherche, son reservoir
+/// (`NO_POOL` : le reservoir vide), ce qu'il devient (0 air, 1 terre, 2 pierre, 3 brique de doro, 4 gravier, 5 raku
+/// rouge) et s'il est aligne (son haut doit tomber sur celui de l'autre).
+#[derive(Clone, Copy, Debug)]
+pub struct Conn {
+    pub at: [i32; 3],
+    pub front: u8,
+    pub top: u8,
+    pub name: u8,
+    pub target: u8,
+    pub pool: u8,
+    pub fin: u8,
+    pub aligned: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub const fn c(at: [i32; 3], front: u8, top: u8, name: u8, target: u8, pool: u8, fin: u8, aligned: bool) -> Conn {
+    Conn { at, front, top, name, target, pool, fin, aligned }
+}
+
+/// Un gabarit : sa sorte (`K_*`), son numero dans la sorte, ses processeurs (0 maisons, 1 chemins, 2 haut de la tour),
+/// sa taille et ses connecteurs.
+#[derive(Clone, Copy, Debug)]
+pub struct Tpl {
+    pub kind: u8,
+    pub n: u8,
+    pub proc: u8,
+    pub size: [i32; 3],
+    pub conns: &'static [Conn],
+}
+
+pub const K_TOP: u8 = 0;
+pub const K_TOWER: u8 = 1;
+pub const K_HALL: u8 = 2;
+pub const K_LARGE_HALL: u8 = 3;
+pub const K_ROOM: u8 = 4;
+pub const K_PLATFORM: u8 = 5;
+pub const K_STABLE: u8 = 6;
+pub const K_GROUP_HALL: u8 = 7;
+pub const K_LARGE_ROOM: u8 = 8;
+pub const K_ONE_ROOM: u8 = 9;
+pub const K_GROUP_FULL: u8 = 10;
+pub const K_GROUP_LOWER: u8 = 11;
+pub const K_GROUP_ROOM: u8 = 12;
+pub const K_GROUP_UPPER: u8 = 13;
+pub const K_LONG_END: u8 = 14;
+pub const K_ROAD_END: u8 = 15;
+pub const K_SECTION: u8 = 16;
+pub const K_SPACER: u8 = 17;
+pub const K_DECOR: u8 = 18;
+
+/// Les faces : nord, sud, ouest, est, haut, bas.
+pub const FACES: [[i32; 3]; 6] = [[0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0], [0, 1, 0], [0, -1, 0]];
+pub const NO_POOL: u8 = u8::MAX;
+/// La profondeur des pieces (size 7) et la portee autour de la tour (max_distance_from_center 80).
+pub const SIZE: u8 = 7;
+pub const REACH: i32 = 80;
+/// La tour de depart : quinze blocs sous la surface (start_height -15, projetee sur WORLD_SURFACE_WG).
+pub const START: i32 = -15;
+
+/// Une piece posee : son gabarit, son origine, son quart de tour et sa profondeur.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Part {
+    pub id: u16,
+    pub origin: [i32; 3],
+    pub rot: u8,
+    pub depth: u8,
+}
+
+impl Part {
+    pub fn tpl(&self) -> &'static Tpl {
+        &TEMPLATES[self.id as usize]
+    }
+
+    pub fn world(&self, p: [i32; 3]) -> [i32; 3] {
+        let t = crate::hinagata::transform(p, 0, self.rot);
+        [self.origin[0] + t[0], self.origin[1] + t[1], self.origin[2] + t[2]]
+    }
+
+    /// La boite de la piece dans le monde, bornes comprises.
+    pub fn bb(&self) -> ([i32; 3], [i32; 3]) {
+        let s = self.tpl().size;
+        let (a, b) = (self.world([0, 0, 0]), self.world([s[0] - 1, s[1] - 1, s[2] - 1]));
+        (std::array::from_fn(|k| a[k].min(b[k])), std::array::from_fn(|k| a[k].max(b[k])))
+    }
+}
+
+fn shuffle<T>(v: &mut [T], rng: &mut Rng) {
+    for i in (1..v.len()).rev() {
+        v.swap(i, rng.range(0, i as i32 + 1) as usize);
+    }
+}
+
+fn turn(d: u8, rot: u8) -> [i32; 3] {
+    crate::hinagata::transform(FACES[d as usize], 0, rot)
+}
+
+fn inside(p: [i32; 3], lo: [i32; 3], hi: [i32; 3]) -> bool {
+    (0..3).all(|k| lo[k] <= p[k] && p[k] <= hi[k])
+}
+
+fn overlaps(a: ([i32; 3], [i32; 3]), b: ([i32; 3], [i32; 3])) -> bool {
+    (0..3).all(|k| a.0[k] <= b.1[k] && b.0[k] <= a.1[k])
+}
+
+/// JigsawBlock.canAttach : les faces opposees, le meme haut si le joint est aligne, le nom cherche.
+fn attach(c: &Conn, crot: u8, k: &Conn, krot: u8) -> bool {
+    let (a, b) = (turn(c.front, crot), turn(k.front, krot));
+    a == [-b[0], -b[1], -b[2]] && (!c.aligned || turn(c.top, crot) == turn(k.top, krot)) && c.target == k.name
+}
+
+/// Assemble des ruines depuis le coin `at` d'un chunk (JigsawPlacement.addPieces) : la tour, tiree au sort et tournee
+/// au hasard, son pied quinze blocs sous la surface au milieu de sa boite ; puis, piece apres piece dans l'ordre ou
+/// elles se posent, chaque connecteur (dans un ordre tire au sort) essaie les gabarits de son reservoir melanges,
+/// leurs quatre quarts de tour melanges et leurs connecteurs melanges ; une piece accrochee a l'interieur de la boite
+/// de sa mere doit y tenir sans toucher ses autres filles, les autres tenir a 80 blocs de la tour sans toucher aucune
+/// piece. Passe la profondeur 7, le repli (vide) ne pose plus rien.
+pub fn assemble(rng: &mut Rng, at: [i32; 2], ground: &dyn Fn(i32, i32) -> i32) -> Vec<Part> {
+    let rot = rng.range(0, 4) as u8;
+    let id = POOLS[0][rng.range(0, POOLS[0].len() as i32) as usize];
+    let mut start = Part { id, origin: [at[0], 0, at[1]], rot, depth: 0 };
+    let (lo, hi) = start.bb();
+    let mid = [(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
+    start.origin[1] = ground(mid[0], mid[1]) + 1 + START - 1;
+    let y = start.origin[1] + 1;
+    let (glo, ghi) = ([mid[0] - REACH, (y - REACH).max(1), mid[1] - REACH], [mid[0] + REACH, (y + REACH).min(crate::chunk::H as i32 - 2), mid[1] + REACH]);
+    let mut parts = vec![start];
+    let mut inner: Vec<Vec<([i32; 3], [i32; 3])>> = vec![Vec::new()];
+    let mut queue = std::collections::VecDeque::from([0usize]);
+    while let Some(i) = queue.pop_front() {
+        let parent = parts[i];
+        let (plo, phi) = parent.bb();
+        let mut conns: Vec<&Conn> = parent.tpl().conns.iter().collect();
+        shuffle(&mut conns, rng);
+        'conn: for c in conns {
+            if c.pool == NO_POOL {
+                continue;
+            }
+            let (wc, wd) = (parent.world(c.at), turn(c.front, parent.rot));
+            let tc = [wc[0] + wd[0], wc[1] + wd[1], wc[2] + wd[2]];
+            let interior = inside(tc, plo, phi);
+            if parent.depth == SIZE {
+                continue;
+            }
+            let mut list = POOLS[c.pool as usize].to_vec();
+            shuffle(&mut list, rng);
+            for t in list {
+                let mut rots = [0u8, 1, 2, 3];
+                shuffle(&mut rots, rng);
+                for r in rots {
+                    let mut ks: Vec<&Conn> = TEMPLATES[t as usize].conns.iter().collect();
+                    shuffle(&mut ks, rng);
+                    for k in ks {
+                        if !attach(c, parent.rot, k, r) {
+                            continue;
+                        }
+                        let ka = crate::hinagata::transform(k.at, 0, r);
+                        let child = Part { id: t, origin: [tc[0] - ka[0], tc[1] - ka[1], tc[2] - ka[2]], rot: r, depth: parent.depth + 1 };
+                        let b = child.bb();
+                        let fits = if interior {
+                            inside(b.0, plo, phi) && inside(b.1, plo, phi) && !inner[i].iter().any(|o| overlaps(*o, b))
+                        } else {
+                            inside(b.0, glo, ghi) && inside(b.1, glo, ghi) && !parts.iter().any(|o| overlaps(o.bb(), b))
+                        };
+                        if !fits {
+                            continue;
+                        }
+                        if interior {
+                            inner[i].push(b);
+                        }
+                        parts.push(child);
+                        inner.push(Vec::new());
+                        if child.depth <= SIZE {
+                            queue.push_back(parts.len() - 1);
+                        }
+                        continue 'conn;
+                    }
+                }
+            }
+        }
+    }
+    parts
+}
+
+/// Le coeur d'une piece : sa boite, moins ce qui est au-dela de ses connecteurs interieurs (la grande salle des maisons
+/// groupees garde ses cotes pour ses chambres).
+fn core(t: &Tpl) -> ([i32; 3], [i32; 3]) {
+    let mut lo = [0, 0, 0];
+    let mut hi = [t.size[0] - 1, t.size[1] - 1, t.size[2] - 1];
+    for c in t.conns {
+        match c.front {
+            0 => lo[2] = lo[2].max(c.at[2]),
+            1 => hi[2] = hi[2].min(c.at[2]),
+            2 => lo[0] = lo[0].max(c.at[0]),
+            3 => hi[0] = hi[0].min(c.at[0]),
+            _ => {}
+        }
+    }
+    (lo, hi)
+}
+
+/// Le plancher d'une piece : sous ses connecteurs de cote les plus bas.
+fn floor_of(t: &Tpl) -> i32 {
+    t.conns.iter().filter(|c| c.front < 4).map(|c| c.at[1] - 1).min().unwrap_or(0).max(0)
+}
+
+/// Ce que devient un connecteur.
+fn fin(f: u8) -> (B, u8) {
+    match f {
+        1 => (DIRT, 0),
+        2 => (crate::blocks::COBBLE, 0),
+        3 => (ishi::block(ishi::DORO_BRIQUES), 0),
+        4 => (GRAVEL, 0),
+        5 => (crate::dyes::terracotta(14), 0),
+        _ => (crate::blocks::AIR, 0),
+    }
+}
+
+/// Le dessin d'une piece (a nous), en coordonnees du gabarit, avant ses processeurs : des ruines de briques de doro
+/// ceintes de raku, comblees de gravier puis de terre ; `None` laisse la terre.
+fn draw(t: &Tpl, x: i32, y: i32, z: i32, seed: u32, band: B) -> Option<(B, u8)> {
+    let [sx, sy, sz] = t.size;
+    if !(0..sx).contains(&x) || !(0..sy).contains(&y) || !(0..sz).contains(&z) {
+        return None;
+    }
+    if let Some(c) = t.conns.iter().find(|c| c.at == [x, y, z]) {
+        return Some(fin(c.fin));
+    }
+    let mud = (ishi::block(ishi::DORO_BRIQUES), 0);
+    let raku = (band, 0);
+    let r = hash(x, y, z, seed);
+    match t.kind {
+        K_TOWER => {
+            let edge = x == 0 || z == 0 || x == sx - 1 || z == sz - 1;
+            if y == 0 {
+                return Some(mud);
+            }
+            if edge {
+                // Le passage au-dessus de chaque porte, comble de gravier ; les fenetres du milieu aussi.
+                let door = t.conns.iter().any(|c| c.front < 4 && c.at[0] == x && c.at[2] == z && (c.at[1] + 1..=c.at[1] + 2).contains(&y));
+                if door || ((6..=7).contains(&y) && (x == sx / 2 || z == sz / 2)) {
+                    return Some((GRAVEL, 0));
+                }
+                return Some(if y % 4 == 0 { raku } else { mud });
+            }
+            Some(if y >= sy - 2 { (DIRT, 0) } else { (GRAVEL, 0) })
+        }
+        K_TOP => {
+            let edge = x == 0 || z == 0 || x == sx - 1 || z == sz - 1;
+            let corner = (x == 0 || x == sx - 1) && (z == 0 || z == sz - 1);
+            match y {
+                0 => Some(if edge { mud } else { (GRAVEL, 0) }),
+                1 if edge => (r % 3 != 0).then_some(mud),
+                1 => Some((DIRT, 0)),
+                2 if edge => ((x + z) % 2 == 0 && r % 4 != 0).then_some(raku),
+                3 if corner => (r % 2 == 0).then_some(mud),
+                _ => None,
+            }
+        }
+        K_LONG_END | K_ROAD_END | K_SECTION | K_SPACER => {
+            // Le chemin court d'ouest en est, au milieu de sa largeur ; son niveau est celui de ses bouts.
+            let side = |f: u8| t.conns.iter().find(|c| c.front == f && c.at[2] == 2).map(|c| c.at[1] - (c.fin == 0) as i32);
+            let east = side(3).unwrap_or(1);
+            let west = side(2).unwrap_or(east);
+            let s = if x < sx / 2 { west } else { east };
+            if y > s + 1 || (y == s + 1 && !(t.kind == K_ROAD_END && x == 0 && z == 2)) {
+                return None;
+            }
+            if y == s + 1 {
+                return Some((crate::blocks::COBBLE, 0));
+            }
+            if y < s {
+                return Some((DIRT, 0));
+            }
+            if t.kind == K_LONG_END && x < 3 && r % 2 == 0 {
+                return None;
+            }
+            Some(match (z - 2).abs() {
+                0 => (GRAVEL, 0),
+                1 if r % 5 == 0 => (GRAVEL, 0),
+                1 => mud,
+                2 => (crate::blocks::COBBLE, 0),
+                _ => (DIRT, 0),
+            })
+        }
+        K_DECOR => decor(t.n, x, y, z, r, band),
+        _ => house(t, x, y, z, band),
+    }
+}
+
+/// Une maison ecroulee : son soubassement, son sol de raku en damier, ses murs de doro ecornes aux bandes de raku et
+/// leurs fenetres de verre teinte, comblee de gravier puis de terre ; les grandes ont des etages.
+fn house(t: &Tpl, x: i32, y: i32, z: i32, band: B) -> Option<(B, u8)> {
+    let (lo, hi) = core(t);
+    if !(lo[0]..=hi[0]).contains(&x) || !(lo[2]..=hi[2]).contains(&z) {
+        return None;
+    }
+    let f = floor_of(t);
+    let sy = t.size[1];
+    let mud = (ishi::block(ishi::DORO_BRIQUES), 0);
+    let raku = (band, 0);
+    let edge = x == lo[0] || x == hi[0] || z == lo[2] || z == hi[2];
+    let corner = (x == lo[0] || x == hi[0]) && (z == lo[2] || z == hi[2]);
+    let wall_top = |x: i32, z: i32| -> i32 {
+        let h = hash(x, 7, z, t.size[0] as u32 * 31 + t.n as u32);
+        if corner { sy - 1 } else { (f + 2 + (h % (sy - f - 1).max(1) as u32) as i32).min(sy - 1) }
+    };
+    if y < f {
+        return Some(if edge { mud } else { (DIRT, 0) });
+    }
+    // Les etages : un plancher tous les cinq blocs.
+    if y == f || (y > f && (y - f) % 5 == 0 && sy - f > 8 && !edge) {
+        return Some(match t.kind {
+            K_STABLE => (DIRT, 0),
+            K_PLATFORM => mud,
+            _ if (x + z).rem_euclid(2) == 0 => raku,
+            _ => (SUYAKI, 0),
+        });
+    }
+    if edge {
+        if y > wall_top(x, z) {
+            return None;
+        }
+        let door = t.conns.iter().any(|c| c.front < 4 && c.at[0] == x && c.at[2] == z && (c.at[1] + 1..=c.at[1] + 2).contains(&y));
+        if door {
+            return Some((GRAVEL, 0));
+        }
+        let mid = (x == (lo[0] + hi[0]) / 2) || (z == (lo[2] + hi[2]) / 2);
+        if mid && (y - f) % 5 == 2 && t.n % 2 == 1 && !corner {
+            return Some((crate::dyes::glass([1, 4, 11, 14, 12][t.n as usize % 5]), 0));
+        }
+        return Some(if (y - f) % 4 == 0 || corner && (y - f) % 2 == 0 { raku } else { mud });
+    }
+    let fill = (sy - f) * 2 / 3 + f;
+    if y > fill.max(f + 3) {
+        return None;
+    }
+    // Ce qui reste dedans : les piliers de la grande salle, l'estrade, la botte de paille de l'ecurie.
+    match t.kind {
+        K_LARGE_HALL if (x - lo[0]) % 4 == 2 && (z - lo[2]) % 3 == 1 => return Some(raku),
+        K_PLATFORM if y == f + 1 => return Some(mud),
+        K_STABLE if y == f + 1 && x == lo[0] + 1 && z == lo[2] + 1 => return Some((crate::blocks::WARA, 0)),
+        _ => {}
+    }
+    Some(if (y - f) % 5 <= 2 { (GRAVEL, 0) } else { (DIRT, 0) })
+}
+
+/// Le decor au bord du chemin (sept dessins a nous) : un mur et sa niche, une lanterne de pierre, des jarres, une
+/// colonne couchee, un portique, un puits comble.
+fn decor(n: u8, x: i32, y: i32, z: i32, r: u32, band: B) -> Option<(B, u8)> {
+    use crate::blocks::{COBBLE, LANTERN, STONE, STONE_SLAB};
+    let mud = (ishi::block(ishi::DORO_BRIQUES), 0);
+    let raku = (band, 0);
+    let g = (GRAVEL, 0);
+    match n {
+        1 | 5 => match (y, z) {
+            (1, 1) => Some(mud),
+            (1, 0) | (2, 0) => Some(g),
+            (2, 1) if x == 0 || x == 6 => Some(raku),
+            (2, 1) if x == 3 => Some((crate::dyes::candle(0), 1)),
+            (2, 1) => Some(mud),
+            (3, 1) if (1..=5).contains(&x) && r % 3 != 0 => Some(mud),
+            (4, 1) if x == 3 => Some(raku),
+            _ => None,
+        },
+        2 => match (x, y, z) {
+            (2, 1, 1) => Some((COBBLE, 0)),
+            (2, 2, 1) | (2, 3, 1) => Some((STONE, 0)),
+            (2, 4, 1) => Some((LANTERN, 0)),
+            (2, 5, 1) => Some((STONE_SLAB, 0)),
+            (1..=3, 1, 0..=1) => Some(g),
+            _ => None,
+        },
+        3 => match (x, y, z) {
+            (1..=3, 1, 1..=2) => Some(raku),
+            (2, 2, 1..=2) => Some(raku),
+            (2, 3, 2) => Some(raku),
+            (0 | 4, 1, _) => Some(g),
+            _ => None,
+        },
+        4 => match (y, z) {
+            (1, 1) => Some(if x % 2 == 0 { raku } else { mud }),
+            (1, 2) => Some(g),
+            _ => None,
+        },
+        6 => match (x, y, z) {
+            (0 | 4, 1..=3, 1) => Some(raku),
+            (_, 4, 1) => Some(mud),
+            (1..=3, 1, 1) => Some(g),
+            _ => None,
+        },
+        _ => match (x, y, z) {
+            (2, 0..=2, 2) => Some(g),
+            (1..=3, 1..=2, 1..=3) => Some((COBBLE, 0)),
+            (1..=3, 0, 1..=3) => Some(g),
+            _ => None,
+        },
+    }
+}
+
+/// Les processeurs de la piece (trail_ruins_*_archaeology), avant le compte : deux graviers sur dix deviennent de la
+/// terre, un sur dix du reste de la terre sterile, une brique de doro sur dix de la boue tassee (pas en haut de la tour).
+fn rules(t: &Tpl, b: (B, u8), x: i32, y: i32, z: i32, seed: u32) -> (B, u8) {
+    if t.proc == 2 {
+        return b;
+    }
+    let r = hash(x, y + 4096, z, seed);
+    match b.0 {
+        GRAVEL if r % 100 < 20 => (DIRT, 0),
+        GRAVEL if (r / 100) % 10 == 0 => (crate::blocks::ARETSUCHI, 0),
+        m if m == ishi::block(ishi::DORO_BRIQUES) && (r / 1000) % 10 == 0 => (crate::blocks::DORO_KATAME, 0),
+        _ => b,
+    }
+}
+
+/// Le gravier a fouiller d'une piece (CappedProcessor) : parmi le gravier qui reste, melange, six de la table commune
+/// puis trois de la rare dans les maisons, deux de la commune dans les chemins et en haut de la tour. Garde en memoire.
+pub fn finds(id: u16, seed: u32) -> std::rc::Rc<std::collections::HashMap<[i32; 3], u8>> {
+    type Cache = std::collections::HashMap<(u16, u32), std::rc::Rc<std::collections::HashMap<[i32; 3], u8>>>;
+    thread_local! {
+        static CACHE: std::cell::RefCell<Cache> = Default::default();
+    }
+    if let Some(f) = CACHE.with(|c| c.borrow().get(&(id, seed)).cloned()) {
+        return f;
+    }
+    let t = &TEMPLATES[id as usize];
+    let [sx, sy, sz] = t.size;
+    let mut cells: Vec<[i32; 3]> = Vec::new();
+    for y in 0..sy {
+        for z in 0..sz {
+            for x in 0..sx {
+                if let Some(b) = draw(t, x, y, z, seed, 1) {
+                    if rules(t, b, x, y, z, seed).0 == GRAVEL {
+                        cells.push([x, y, z]);
+                    }
+                }
+            }
+        }
+    }
+    let mut rng = Rng::new(seed as u64 | 1 << 35);
+    shuffle(&mut cells, &mut rng);
+    let caps: &[(u8, usize)] = match t.proc {
+        0 => &[(hk::TRAIL, 6), (hk::TRAIL_RARE, 3)],
+        _ => &[(hk::TRAIL, 2)],
+    };
+    let mut out = std::collections::HashMap::new();
+    let mut it = cells.into_iter();
+    for &(table, n) in caps {
+        for c in it.by_ref().take(n) {
+            out.insert(c, hk::meta(table));
+        }
+    }
+    let f = std::rc::Rc::new(out);
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 4096 {
+            c.clear();
+        }
+        c.insert((id, seed), f.clone());
+    });
+    f
+}
+
+/// Une case d'une piece des ruines de la generation 4 (coordonnees du gabarit) : son dessin, ses processeurs, son
+/// gravier a fouiller. `site` : la graine des ruines (la couleur des bandes de raku).
+pub fn cell4(id: u16, x: i32, y: i32, z: i32, seed: u32, site: u32) -> Option<(B, u8)> {
+    let t = &TEMPLATES[id as usize];
+    let band = crate::dyes::terracotta([1u8, 14, 12, 4, 0][(site % 5) as usize]);
+    let b = draw(t, x, y, z, seed, band)?;
+    let b = rules(t, b, x, y, z, seed);
+    if b.0 == GRAVEL {
+        if let Some(&m) = finds(id, seed).get(&[x, y, z]) {
+            return Some((HORI_JARI, m));
+        }
+    }
+    Some(b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -541,5 +1025,55 @@ mod tests {
             assert!(all.iter().any(|c| c.1 .0 == crate::blocks::ARETSUCHI) && all.iter().any(|c| c.1 .0 == crate::blocks::DORO_KATAME));
             assert!(all.iter().filter(|c| c.1 .0 == GRAVEL).count() > 200);
         }
+    }
+
+    /// G93 : l'assemblage des ruines des pistes de la generation 4 : les 84 gabarits dans leurs sept reservoirs, la
+    /// tour de depart, toutes les sortes de pieces (mais jamais la chambre haute ni le bout de chemin, que rien n'appelle), les chambres
+    /// dans la boite de leur grande salle, la profondeur 7 et la portee 80 ; le gravier a fouiller plafonne.
+    #[test]
+    fn the_trail_ruins_are_minecraft_s() {
+        assert_eq!(TEMPLATES.len(), 84);
+        assert_eq!(POOLS.map(|p| p.len()), [5, 5, 25, 7, 15, 20, 7]);
+        let mut kinds = std::collections::HashSet::new();
+        let mut rooms = 0;
+        for s in 0..120u64 {
+            let mut rng = Rng::new(s);
+            let parts = assemble(&mut rng, [0, 0], &|_, _| 100);
+            assert_eq!(parts[0].tpl().kind, K_TOWER);
+            assert_eq!(parts[0].origin[1], 85);
+            assert_eq!(parts, assemble(&mut Rng::new(s), [0, 0], &|_, _| 100));
+            let (lo, hi) = parts[0].bb();
+            let mid = [(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
+            for (i, a) in parts.iter().enumerate() {
+                kinds.insert(a.tpl().kind);
+                assert!(a.depth <= SIZE);
+                let (alo, ahi) = a.bb();
+                assert!(alo[0] >= mid[0] - REACH && ahi[0] <= mid[0] + REACH && alo[2] >= mid[1] - REACH && ahi[2] <= mid[1] + REACH);
+                for b in &parts[i + 1..] {
+                    let (blo, bhi) = b.bb();
+                    if overlaps((alo, ahi), (blo, bhi)) {
+                        assert!(a.tpl().kind == K_GROUP_HALL && inside(blo, alo, ahi) && inside(bhi, alo, ahi), "{a:?} {b:?}");
+                        rooms += 1;
+                    }
+                }
+            }
+        }
+        for k in [K_TOP, K_HALL, K_LARGE_HALL, K_ROOM, K_PLATFORM, K_STABLE, K_GROUP_HALL, K_LARGE_ROOM, K_ONE_ROOM, K_GROUP_FULL, K_GROUP_LOWER, K_GROUP_ROOM, K_LONG_END, K_SECTION, K_SPACER, K_DECOR] {
+            assert!(kinds.contains(&k), "sorte {k}");
+        }
+        // La chambre haute et le bout de chemin : leur seul connecteur est celui qui les accrocherait, et rien ne le
+        // cherche (comme dans Minecraft).
+        assert!(!kinds.contains(&K_GROUP_UPPER) && !kinds.contains(&K_ROAD_END));
+        assert!(rooms > 0);
+        for id in 0..84u16 {
+            let t = &TEMPLATES[id as usize];
+            let f = finds(id, 77);
+            assert!(f.len() <= if t.proc == 0 { 9 } else { 2 });
+            assert_eq!(f.values().filter(|m| hk::table(**m) == hk::TRAIL_RARE).count() > 0, t.proc == 0 && f.len() > 6);
+            for c in t.conns {
+                assert!(draw(t, c.at[0], c.at[1], c.at[2], 77, 1).is_some());
+            }
+        }
+        assert_eq!(finds(0, 77).len(), 9);
     }
 }

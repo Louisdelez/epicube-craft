@@ -2080,11 +2080,14 @@ pub const P_JUNGLE: u16 = 36;
 /// profondeur).
 pub const P_NOJUKU: u16 = 37;
 pub const P_NOJUKU_TREE: u16 = 38;
+/// G93 : une piece des ruines des pistes de la generation 4 (`shukuba::assemble`) : son gabarit dans les bits bas de sa
+/// graine.
+pub const P_ISEKI: u16 = 39;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 39] = [
+pub static PIECES: [Template; 40] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -2124,6 +2127,7 @@ pub static PIECES: [Template; 39] = [
     Template { lo: JUNGLE_LO, hi: JUNGLE_HI, conns: &[], rigid: true, beard: false },
     Template { lo: [0, 0, 0], hi: [22, 14, 22], conns: &[], rigid: true, beard: true },
     Template { lo: [0, 0, 0], hi: [0, 0, 0], conns: &[], rigid: false, beard: false },
+    Template { lo: [0, 0, 0], hi: [14, 14, 14], conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -2517,7 +2521,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 3), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 3), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 6), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 3), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -2692,7 +2696,8 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         haichi::TRIAL_CHAMBERS => (Kind::Dojo, P_DOJO),
         haichi::SHIPWRECKS if force || pays.is_ocean() || matches!(pays, crate::pays::Pays::Beach | crate::pays::Pays::SnowyBeach) => (Kind::Epave, P_EPAVE),
         haichi::OCEAN_RUINS if force || crate::minasoko::warm_of(pays).is_some() => (Kind::Minasoko, P_UMI),
-        haichi::TRAIL_RUINS if force || crate::shukuba::land(pays) => (Kind::Shukuba, P_SHUKUBA),
+        // G93 : en generation 4, le pays est celui du milieu de la tour (verifie a l'assemblage).
+        haichi::TRAIL_RUINS if force || seed.gen() >= 4 || crate::shukuba::land(pays) => (Kind::Shukuba, P_SHUKUBA),
         haichi::MINESHAFTS => {
             // Les galeries de mine : partout ; sous les badlands, celles de Shigaraki, en keyaki, qui montent au jour.
             let mesa = matches!(pays, crate::pays::Pays::Badlands | crate::pays::Pays::ErodedBadlands | crate::pays::Pays::WoodedBadlands);
@@ -2811,6 +2816,27 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
     // Le relais de poste enseveli : le pied de sa tour quinze blocs sous la surface (start_height -15), tourne au hasard.
+    // G93 : en generation 4, les ruines des pistes de Minecraft, assemblees piece par piece depuis le coin du chunk ;
+    // valides si le milieu de la tour est dans leur pays.
+    if kind == Kind::Shukuba && seed.gen() >= 4 {
+        let parts = crate::shukuba::assemble(&mut rng, [cx * 16, cz * 16], &|x, z| ground(x, z));
+        let (lo, hi) = parts[0].bb();
+        if !force && !crate::shukuba::land(crate::gen::pays_at(seed, (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)) {
+            return None;
+        }
+        if parts[0].origin[1] < 8 {
+            return None;
+        }
+        let pieces = parts
+            .iter()
+            .map(|q| {
+                let (lo, hi) = q.bb();
+                haichi::Placed { t: P_ISEKI, origin: q.origin, rot: q.rot, lo, hi, depth: q.depth, seed: q.id as u32 | (rng.next() & 0xffff_0000) }
+            })
+            .collect();
+        let site = Site { kind, x, z, y: parts[0].origin[1], seed: own };
+        return Some(Layout { site, set, pieces, top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
     if kind == Kind::Shukuba {
         let y0 = ground(x, z) + 1 - crate::shukuba::DEPTH;
         if y0 < 8 {
@@ -2956,7 +2982,7 @@ pub fn near_area(seed: crate::gen::Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> 
 /// poussent pas : dans Minecraft, les structures se posent avant la vegetation.
 pub fn claimed(near: &[std::rc::Rc<Layout>], x: i32, z: i32) -> bool {
     near.iter().any(|l| {
-        l.parts().filter(|(p, _)| p.t != P_JINGU && p.t != P_KURAYAMI && p.t != P_DOJO && p.t != P_SHUKUBA && p.t != P_KOZAN).any(|(p, t)| {
+        l.parts().filter(|(p, _)| p.t != P_JINGU && p.t != P_KURAYAMI && p.t != P_DOJO && p.t != P_SHUKUBA && p.t != P_ISEKI && p.t != P_KOZAN).any(|(p, t)| {
             let m = if t.rigid && t.beard { 6 } else { 1 };
             x >= p.lo[0] - m && x <= p.hi[0] + m && z >= p.lo[2] - m && z <= p.hi[2] + m
         })
@@ -3350,6 +3376,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
         P_DOJO if g4 => crate::shiren::dojo4(dx, dy, dz, p.seed),
         P_DOJO => crate::shiren::dojo(dx, dy, dz, p.seed),
         P_EPAVE => crate::nanpa::cell(dx, dy, dz, p.depth, p.seed),
+        P_ISEKI => crate::shukuba::cell4((p.seed & 0xffff) as u16, dx, dy, dz, p.seed, l.site.seed),
         P_SHUKUBA if g4 => crate::shukuba::cell(&crate::shukuba::plan4(p.seed), dx, dy, dz, p.seed),
         P_SHUKUBA => crate::shukuba::cell(&crate::shukuba::plan(p.seed), dx, dy, dz, p.seed),
         P_UMI => crate::minasoko::small(dx, dy, dz, p.depth & crate::minasoko::WARM != 0, p.seed),
@@ -3983,6 +4010,61 @@ mod tests {
         let (a0, b0, a1, b1) = layout_chunks(seed, l);
         let zabuton: usize = (b0..=b1).flat_map(|cz| (a0..=a1).map(move |cx| (cx, cz))).map(|(cx, cz)| residents(seed, cx, cz).iter().filter(|r| r.1 == crate::mobs::ZABUTON).count()).sum();
         assert!(zabuton >= folk, "{zabuton} zabuton pour {folk} coussins");
+    }
+
+    /// G93 : en generation 4, les ruines des pistes sont celles de Minecraft : la tour de depart quinze blocs sous la
+    /// surface, son sommet aligne sur elle, des pieces qui ne se touchent pas (sauf les chambres dans la boite de leur
+    /// grande salle), a 80 blocs de la tour au plus ; les murs de doro, et le gravier a fouiller compte piece par piece.
+    #[test]
+    fn the_minecraft_trail_ruins() {
+        use crate::shukuba::{TEMPLATES, K_TOP, K_TOWER};
+        let seed = crate::gen::Seed::current(20251);
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut block_at = |p: [i32; 3]| {
+            let c = cache.entry((p[0].div_euclid(16), p[2].div_euclid(16))).or_insert_with(|| generate(0, seed, p[0].div_euclid(16), p[2].div_euclid(16)));
+            let i = idx(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i])
+        };
+        let all = sites_in(seed, &[haichi::TRAIL_RUINS], 0, 0, 6000);
+        assert!(all.len() >= 2, "{} ruines", all.len());
+        let kind = |p: &Placed| TEMPLATES[(p.seed & 0xffff) as usize].kind;
+        for l in &all {
+            let tower = l.pieces[0];
+            assert!(l.pieces.iter().all(|p| p.t == P_ISEKI));
+            assert_eq!(kind(&tower), K_TOWER);
+            let mid = [(tower.lo[0] + tower.hi[0]) / 2, (tower.lo[2] + tower.hi[2]) / 2];
+            assert!(crate::shukuba::land(crate::gen::pays_at(seed, mid[0], mid[1])));
+            assert_eq!(tower.origin[1], crate::chikei::top_at(seed, mid[0], mid[1]) - 15);
+            let top = l.pieces.iter().find(|p| kind(p) == K_TOP).expect("le sommet de la tour");
+            assert_eq!((top.rot, top.lo[1]), (tower.rot, tower.hi[1] + 1));
+            for (i, a) in l.pieces.iter().enumerate() {
+                assert!(a.depth <= 7);
+                assert!(a.lo[0] >= mid[0] - 80 && a.hi[0] <= mid[0] + 80 && a.lo[2] >= mid[1] - 80 && a.hi[2] <= mid[1] + 80);
+                for b in &l.pieces[i + 1..] {
+                    let touch = (0..3).all(|k| a.lo[k] <= b.hi[k] && b.lo[k] <= a.hi[k]);
+                    let nested = (0..3).all(|k| a.lo[k] <= b.lo[k] && b.hi[k] <= a.hi[k]);
+                    assert!(!touch || nested, "{a:?} {b:?}");
+                }
+            }
+        }
+        let l = all.iter().max_by_key(|l| l.pieces.len()).unwrap();
+        assert!(l.pieces.len() >= 8, "{} pieces", l.pieces.len());
+        let tower = l.pieces[0];
+        let mud = crate::ishi::block(crate::ishi::DORO_BRIQUES);
+        let wall = block_at(tower.world([0, 5, 1])).0;
+        assert!(wall == mud || wall == crate::blocks::DORO_KATAME, "le mur de la tour : {wall}");
+        let (mut want, mut dig) = (0, 0);
+        for p in &l.pieces {
+            want += crate::shukuba::finds((p.seed & 0xffff) as u16, p.seed).len();
+            for x in p.lo[0]..=p.hi[0] {
+                for z in p.lo[2]..=p.hi[2] {
+                    for y in p.lo[1]..=p.hi[1] {
+                        dig += (block_at([x, y, z]).0 == crate::hakkutsu::HORI_JARI) as usize;
+                    }
+                }
+            }
+        }
+        assert!(want >= 20 && dig * 4 >= want * 3, "{dig} a fouiller pour {want}");
     }
 
     /// E6f : le yashiki hante se dresse dans les bois sombres : deux ou trois etages de salles, toutes reliees a
