@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **201 identiques** (87 %), **31 différents** (13 %), **0 absent** (après G71).
+**232 éléments Minecraft** comparés : **203 identiques** (88 %), **29 différents** (12 %), **0 absent** (après G72).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -38,7 +38,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 2. Générateur de terrain | 21 | 18 | 3 | 0 |
 | 3. Mécanique des biomes | 7 | 5 | 2 | 0 |
 | 4. Biomes de la surface | 52 | 50 | 2 | 0 |
-| 5. Grottes et biomes souterrains | 13 | 10 | 3 | 0 |
+| 5. Grottes et biomes souterrains | 13 | 12 | 1 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 8 | 16 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **201** | **31** | **0** |
+| **Total** | **232** | **203** | **29** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -225,9 +225,9 @@ des pics de pierre en génération 2 (`Pays::Volcano`, `gen::pays_at`).
 | Lichen lumineux (`glow_lichen`) | lumière naturelle des grottes | lichen hotaru : 104 à 156 essais par chunk jusqu'à 320 (MC 256), à 13 cases au moins sous le sol — `gen::hotaru_lichen` | `identique` | — |
 | `lush_caves` (humidité ≥ 0,7, profondeur 0,2–0,9) | mousse, azalées, baies lumineuses, axolotls | grottes moussues : humidité ≥ 0,7, profondeur 0,2 à 1 (génération 2, `gen::cave_kind`) ; mousse et sa végétation, satsuki, arbres-satsuki et racines, lianes hozuki, fuki et akita-buki, argile et mares, ōsanshōuo | `identique` (G62) : en génération 4, les plaques de Minecraft (`gen::lush_patches`) : mousse du plafond (125 essais, une ou deux cases, lianes hozuki courtes une fois sur douze), tapis d'argile et mares (62 essais, trois cases, fuki et akita-buki), mousse du sol (125 essais, sa végétation huit fois sur dix), kusudama du plafond (25 essais) ; départ cherché sur douze cases depuis l'air, plaques de rayon 5 à 8 qui débordent sur les chunks voisins ; choix au plus proche point du climat (G14) | — |
 | `dripstone_caves` (continentalité ≥ 0,8) | spéléothèmes, eau/lave goutte à goutte | grottes à concrétions : continentalité ≥ 0,8, profondeur 0,2 à 1 ; roche de shōnyū, concrétions, grandes concrétions (10 à 48 essais/chunk, cônes de rayon 2 à 6) — `gen::big_dripstones` ; akagane en amas de 20 (E4) ; funayurei 95 | `identique` (G65) : en génération 4, les grandes concrétions de Minecraft (`gen::large_dripstones`) : 10 à 48 essais par chunk, colonne cherchée sur 30 cases, rayon 3 à 19 au plus le tiers de la hauteur, profil, émoussement et échelle de Minecraft, penchées par le vent quand elles sont larges et émoussées, bases ancrées dans la roche ; elles débordent sur les chunks voisins | — |
-| `deep_dark` (érosion la plus basse, tout au fond) | sculk, gardien aveugle, cités anciennes | gouffre de Kurayami : érosion < −0,375, 128 blocs sous le sol au moins ; aucun monstre — `gen::kurayami_decor` ; cité de Kurayami (E7c) | `différent` : sasayaki-goke par plaques de bruit | « Gouffre de Kurayami » : mousse des murmures qui alerte un gardien aveugle |
+| `deep_dark` (érosion la plus basse, tout au fond) | sculk, gardien aveugle, cités anciennes | gouffre de Kurayami : érosion < −0,375, 128 blocs sous le sol au moins ; aucun monstre — `gen::kurayami_decor` ; cité de Kurayami (E7c) | `identique` (génération 4) : la sasayaki-goke y vient comme le sculk de Minecraft, veines puis plaques nées de charges (G72, voir la ligne du sculk) | « Gouffre de Kurayami » : mousse des murmures qui alerte un gardien aveugle |
 | `sulfur_caves` (nouveau 26.x : côtes/intérieur, érosion haute, vallées) | soufre, sources, pointes de soufre | grottes d'iō : bizarrerie −1,1..−0,85, continentalité −0,19..0,55, érosion ≥ 0,45, profondeur 0,2 à 1 ; iō-ishi et shinsha à parts égales, iō-toge, mares sur funki-ishi ; iō-mochi 100 (2 à 4) — `gen::io_decor` | `différent` : pas de brume ni d'eau verte, pas de source enracinée | « Grottes d'iō » : soufre jaune, sources fumantes comme à Owakudani |
-| Sculk (`sculk_vein`, `sculk_patch_deep_dark` 256/chunk) | détection du bruit | sasayaki-goke au sol et au plafond, veines de sasayaki, mimi-goke 1 %, sakebi-goke 0,4 % (appellent Kuraoni), haha-goke 0,3 % | `différent` : plaques par bruit, pas de charges | « Mousse des murmures » |
+| Sculk (`sculk_vein`, `sculk_patch_deep_dark` 256/chunk) | détection du bruit | sasayaki-goke au sol et au plafond, veines de sasayaki, mimi-goke 1 %, sakebi-goke 0,4 % (appellent Kuraoni), haha-goke 0,3 % | `identique` (génération 4, G72) : `sculk_vein` (204 à 250 essais par chunk, sol, plafond et murs, 20 cases de recherche, sur la pierre et ses cousines, étendue d'un côté) puis `sculk_patch_deep_dark` (256 essais de la cote 0 à 320 : 10 charges de 32, 64 pas, l'étalement de génération de SculkSpreader — pousse à 50, rayon sans pousse de 1, usure 1/5 puis 1/10, arrêt à 15 blocs —, mimi-goke ou sakebi-goke qui appelle Kuraoni une fois sur onze, haha-goke une fois sur deux sur un sol plein) ; chaque chunk source simulé seul sur le relief commun, sans couture | « Mousse des murmures » |
 
 ## 6. Minerais
 

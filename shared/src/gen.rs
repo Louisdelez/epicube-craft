@@ -1755,6 +1755,418 @@ impl Relief {
     }
 }
 
+/// G72 : le monde ou court la sasayaki-goke de la generation : les chunks creuses sans decor (`carved`), et par-dessus
+/// ce que les charges y ont change (les regles de `server::goke`, celles de SculkSpreader, avec les chiffres de son etalement en
+/// generation : pousse a 50, rayon sans pousse de 1, usure une fois sur 5 puis une sur 10).
+struct GokeWorld {
+    seed: Seed,
+    chunks: std::cell::RefCell<std::collections::HashMap<(i32, i32), std::rc::Rc<Chunk>>>,
+    over: std::cell::RefCell<std::collections::HashMap<[i32; 3], (B, u8)>>,
+}
+
+impl GokeWorld {
+    const GROWTH_COST: i32 = 50;
+    const NO_GROWTH: f64 = 1.0;
+    const DECAY_RATE: i32 = 5;
+    const EXTRA_DECAY: i32 = 10;
+
+    fn new(seed: Seed) -> Self {
+        GokeWorld { seed, chunks: Default::default(), over: Default::default() }
+    }
+    fn get(&self, p: [i32; 3]) -> (B, u8) {
+        if let Some(v) = self.over.borrow().get(&p) {
+            return *v;
+        }
+        if !(0..H as i32).contains(&p[1]) {
+            return (AIR, 0);
+        }
+        let k = (p[0] >> 4, p[2] >> 4);
+        let c = self.chunks.borrow_mut().entry(k).or_insert_with(|| carved(self.seed, k.0, k.1)).clone();
+        let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+        (c.b[i], c.m[i])
+    }
+    fn set(&self, p: [i32; 3], b: B, m: u8) {
+        self.over.borrow_mut().insert(p, (b, m));
+    }
+    /// Ajoute la face `f` a la case `q` si elle y tient (de l'air, de l'eau calme, une veine sans cette face).
+    fn vein(&self, q: [i32; 3], f: [i32; 3]) -> bool {
+        use crate::goke::SUJI;
+        use crate::hotaru::{bit, ALL};
+        let (b, m) = self.get(q);
+        let base = match b {
+            AIR => 0,
+            WATER if m == 0 => 0,
+            SUJI if m & bit(f) == 0 => m & ALL,
+            _ => return false,
+        };
+        let get = |p: [i32; 3]| self.get(p);
+        if !crate::goke::vein_face(get, q, f) || !crate::hotaru::attach(&get, q, f) {
+            return false;
+        }
+        self.set(q, SUJI, base | bit(f));
+        true
+    }
+    fn veins_in(&self, p: [i32; 3]) {
+        for d in crate::signal::DIRS6 {
+            self.vein(p, d);
+        }
+    }
+    /// Des veines autour d'une case de mousse (MultifaceSpreader.spreadAll).
+    fn veins_around(&self, p: [i32; 3]) {
+        use crate::signal::{add, neg, DIRS6};
+        for d in DIRS6 {
+            if crate::blocks::opaque(self.get(add(p, d)).0) {
+                continue;
+            }
+            for e in DIRS6 {
+                if (0..3).any(|a| d[a] != 0 && e[a] != 0) {
+                    continue;
+                }
+                let _ = self.vein(add(add(p, d), e), neg(d)) || self.vein(add(p, d), e);
+            }
+        }
+    }
+    /// Une veine change en mousse la premiere pierre qu'elle touche (SculkVeinBlock.attemptPlaceSculk).
+    fn convert(&self, p: [i32; 3]) -> bool {
+        use crate::goke::SUJI;
+        use crate::hotaru::{bit, ALL};
+        use crate::signal::{add, neg, DIRS6};
+        let (SUJI, m) = self.get(p) else { return false };
+        for d in DIRS6 {
+            if m & bit(d) == 0 {
+                continue;
+            }
+            let q = add(p, d);
+            if !crate::goke::replaceable(self.get(q).0) {
+                continue;
+            }
+            self.set(q, crate::sasayaki::GOKE, 0);
+            self.veins_around(q);
+            for e in DIRS6 {
+                let n = add(q, e);
+                if let (SUJI, nm) = self.get(n) {
+                    let left = nm & ALL & !bit(neg(e));
+                    self.set(n, if left == 0 { AIR } else { SUJI }, left);
+                }
+            }
+            return true;
+        }
+        false
+    }
+    /// Une charge quitte une veine : les faces posees sur la mousse s'en vont (SculkVeinBlock.onDischarged).
+    fn discharged(&self, p: [i32; 3]) {
+        use crate::goke::SUJI;
+        use crate::hotaru::{bit, ALL};
+        let (SUJI, m) = self.get(p) else { return };
+        let mut left = m & ALL;
+        for d in crate::signal::DIRS6 {
+            if left & bit(d) != 0 && self.get(crate::signal::add(p, d)).0 == crate::sasayaki::GOKE {
+                left &= !bit(d);
+            }
+        }
+        if left != m & ALL {
+            self.set(p, if left == 0 { AIR } else { SUJI }, left);
+        }
+    }
+    /// Ou saute la charge (ChargeCursor.getValidMovementPos).
+    fn next(&self, p: [i32; 3], rng: &mut Rng) -> Option<[i32; 3]> {
+        use crate::signal::{add, DIRS6};
+        let mut moves = crate::goke::moves();
+        for i in (1..moves.len()).rev() {
+            let j = rng.range(0, i as i32 + 1) as usize;
+            moves.swap(i, j);
+        }
+        let mut target = None;
+        for v in moves {
+            let q = add(p, v);
+            let (b, m) = self.get(q);
+            if !crate::goke::carries(b) || !self.unobstructed(p, v) {
+                continue;
+            }
+            target = Some(q);
+            if b == crate::goke::SUJI && DIRS6.iter().any(|d| m & crate::hotaru::bit(*d) != 0 && crate::goke::replaceable(self.get(add(q, *d)).0)) {
+                break;
+            }
+        }
+        target
+    }
+    fn unobstructed(&self, p: [i32; 3], v: [i32; 3]) -> bool {
+        if v[0].abs() + v[1].abs() + v[2].abs() == 1 {
+            return true;
+        }
+        (0..3).filter(|a| v[*a] != 0).any(|a| {
+            let mut s = [0; 3];
+            s[a] = v[a];
+            !crate::blocks::opaque(self.get(crate::signal::add(p, s)).0)
+        })
+    }
+    /// Une pousse peut-elle naitre sur la mousse en `p` (SculkBlock.canPlaceGrowth).
+    fn can_grow(&self, p: [i32; 3]) -> bool {
+        let (b, m) = self.get([p[0], p[1] + 1, p[2]]);
+        if !(b == AIR || (b == WATER && m == 0)) {
+            return false;
+        }
+        let mut n = 0;
+        for dx in -4..=4 {
+            for dy in 0..=2 {
+                for dz in -4..=4 {
+                    let b = self.get([p[0] + dx, p[1] + dy, p[2] + dz]).0;
+                    if crate::sasayaki::is_sensor(b) || b == crate::sasayaki::SAKEBI {
+                        n += 1;
+                    }
+                }
+            }
+        }
+        n <= 2
+    }
+    /// La charge sur la mousse (SculkBlock.attemptUseCharge) : une pousse au prix de 50 (un sakebi-goke qui appelle
+    /// Kuraoni une fois sur onze), sinon l'usure.
+    fn use_on_moss(&self, c: &crate::goke::Cursor, origin: [i32; 3], rng: &mut Rng) -> i32 {
+        let i = c.charge;
+        if i == 0 || rng.range(0, Self::DECAY_RATE) != 0 {
+            return i;
+        }
+        let d = (((c.pos[0] - origin[0]).pow(2) + (c.pos[1] - origin[1]).pow(2) + (c.pos[2] - origin[2]).pow(2)) as f64).sqrt();
+        let close = d < Self::NO_GROWTH;
+        if !close && self.can_grow(c.pos) {
+            if rng.range(0, Self::GROWTH_COST) < i {
+                let up = [c.pos[0], c.pos[1] + 1, c.pos[2]];
+                if rng.range(0, crate::goke::SHRIEKER_ODDS) == 0 {
+                    self.set(up, crate::sasayaki::SAKEBI, crate::sasayaki::SUMMON);
+                } else {
+                    self.set(up, crate::sasayaki::MIMI, 0);
+                }
+            }
+            return (i - Self::GROWTH_COST).max(0);
+        }
+        if rng.range(0, Self::EXTRA_DECAY) != 0 {
+            i
+        } else {
+            let g = ((d - Self::NO_GROWTH).powi(2) / (24.0 - Self::NO_GROWTH).powi(2)).min(1.0);
+            i - if close { 1 } else { ((i as f64 * g * 0.5) as i32).max(1) }
+        }
+    }
+    /// Un pas d'une charge (ChargeCursor.update) ; en generation, elle s'eteint a quinze blocs de son depart.
+    fn step(&self, c: &mut crate::goke::Cursor, origin: [i32; 3], rng: &mut Rng) {
+        use crate::goke::SUJI;
+        if c.delay > 0 {
+            c.delay -= 1;
+            return;
+        }
+        match self.get(c.pos).0 {
+            crate::sasayaki::GOKE => self.veins_around(c.pos),
+            SUJI => {}
+            _ => self.veins_in(c.pos),
+        }
+        let b = self.get(c.pos).0;
+        c.charge = match b {
+            crate::sasayaki::GOKE => self.use_on_moss(c, origin, rng),
+            SUJI => {
+                if self.convert(c.pos) {
+                    c.charge - 1
+                } else if rng.range(0, Self::DECAY_RATE) == 0 {
+                    c.charge / 2
+                } else {
+                    c.charge
+                }
+            }
+            _ if c.decay > 0 => c.charge,
+            _ => 0,
+        };
+        if c.charge <= 0 {
+            self.discharged(c.pos);
+            return;
+        }
+        if let Some(next) = self.next(c.pos, rng) {
+            self.discharged(c.pos);
+            c.pos = next;
+            if (next[0] - origin[0]).pow(2) + (next[2] - origin[2]).pow(2) >= 15 * 15 {
+                c.charge = 0;
+                return;
+            }
+        }
+        c.decay = if crate::goke::carries(b) { 1 } else { c.decay.saturating_sub(1) };
+        c.delay = 1;
+    }
+    /// Une plaque (SculkPatchFeature, sculk_patch_deep_dark : 10 charges de 32, 64 essais, une haha-goke une fois sur
+    /// deux sur un sol plein).
+    fn patch(&self, o: [i32; 3], rng: &mut Rng) {
+        use crate::sasayaki::{HAHA, MIMI, SAKEBI};
+        let (b, m) = self.get(o);
+        let sculk = crate::goke::carries(b) || matches!(b, MIMI | SAKEBI | HAHA);
+        let open = (b == AIR || (b == WATER && m == 0)) && crate::signal::DIRS6.iter().any(|d| crate::blocks::opaque(self.get(crate::signal::add(o, *d)).0));
+        if !sculk && !open {
+            return;
+        }
+        let mut cursors: Vec<crate::goke::Cursor> = (0..10).map(|_| crate::goke::Cursor::new(o, 32)).collect();
+        for _ in 0..64 {
+            for c in cursors.iter_mut() {
+                self.step(c, o, rng);
+            }
+            let mut merged: Vec<crate::goke::Cursor> = Vec::new();
+            for c in cursors.into_iter().filter(|c| c.charge > 0) {
+                match merged.iter_mut().find(|m| m.pos == c.pos) {
+                    Some(m) => m.charge = (m.charge + c.charge).min(crate::goke::MAX_CHARGE),
+                    None => merged.push(c),
+                }
+            }
+            cursors = merged;
+            if cursors.is_empty() {
+                break;
+            }
+        }
+        if rng.f() <= 0.5 && crate::blocks::opaque(self.get([o[0], o[1] - 1, o[2]]).0) {
+            self.set(o, HAHA, 0);
+        }
+    }
+    /// Une veine (MultifaceGrowthFeature, sculk_vein : sol, plafond et murs, 20 cases de recherche, sur la pierre
+    /// et ses cousines), qui s'etend aussitot d'un cote.
+    fn vein_growth_at(&self, o: [i32; 3], rng: &mut Rng) {
+        use crate::signal::{add, neg, DIRS6};
+        let airy = |(b, m): (B, u8)| b == AIR || (b == WATER && m == 0);
+        if !airy(self.get(o)) {
+            return;
+        }
+        let shuffled = |rng: &mut Rng, skip: Option<[i32; 3]>| {
+            let mut v: Vec<[i32; 3]> = DIRS6.iter().copied().filter(|d| Some(*d) != skip).collect();
+            for i in (1..v.len()).rev() {
+                let j = rng.range(0, i as i32 + 1) as usize;
+                v.swap(i, j);
+            }
+            v
+        };
+        let dirs = shuffled(rng, None);
+        if self.vein_place(o, &dirs, rng) {
+            return;
+        }
+        for d in &dirs {
+            let others = shuffled(rng, Some(neg(*d)));
+            let mut q = o;
+            for _ in 0..20 {
+                q = add(q, *d);
+                let here = self.get(q);
+                if !airy(here) && here.0 != crate::goke::SUJI {
+                    break;
+                }
+                if self.vein_place(q, &others, rng) {
+                    return;
+                }
+            }
+        }
+    }
+    fn vein_place(&self, p: [i32; 3], dirs: &[[i32; 3]], rng: &mut Rng) -> bool {
+        use crate::signal::{add, neg, DIRS6};
+        let base = |b: B| matches!(b, STONE | SLATE) || crate::ishi::natural(b) || b == crate::shonyu::SHONYU;
+        for d in dirs {
+            if !base(self.get(add(p, *d)).0) {
+                continue;
+            }
+            if !self.vein(p, *d) {
+                return false;
+            }
+            let mut es: Vec<[i32; 3]> = DIRS6.iter().copied().filter(|e| (0..3).all(|a| e[a] == 0 || d[a] == 0)).collect();
+            for i in (1..es.len()).rev() {
+                let j = rng.range(0, i as i32 + 1) as usize;
+                es.swap(i, j);
+            }
+            for e in es {
+                if self.vein(p, e) || self.vein(add(p, e), *d) || self.vein(add(add(p, e), *d), neg(e)) {
+                    break;
+                }
+            }
+            return true;
+        }
+        false
+    }
+}
+
+/// G72 : ce que les sombres profondeurs d'un chunk source posent (sculk_vein, 204 a 250 essais, puis
+/// sculk_patch_deep_dark, 256 essais, de la cote 0 a 320, la ou le paysage est Kurayami), simule seul sur le relief
+/// commun : les cases changees, dans les trois chunks de cote autour de lui.
+fn deep_dark_cells(seed: Seed, ncx: i32, ncz: i32) -> std::rc::Rc<Vec<([i32; 3], B, u8)>> {
+    type Key = (u32, u8, u8, i32, i32);
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<Key, std::rc::Rc<Vec<([i32; 3], B, u8)>>>> = Default::default();
+    }
+    let key = (seed.n, seed.kind(), seed.gen(), ncx, ncz);
+    if let Some(v) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
+        return v;
+    }
+    let (x0, z0) = (ncx * 16, ncz * 16);
+    // Pas de Kurayami sans une erosion tres basse : on regarde les coins et le milieu avant de tout simuler.
+    let deep = [(0, 0), (15, 0), (0, 15), (15, 15), (8, 8)].iter().any(|(a, b)| crate::chikei::climate(seed, x0 + a, z0 + b).e < -0.3);
+    let mut out = Vec::new();
+    if deep {
+        let world = GokeWorld::new(seed);
+        let mut rng = Rng::new(hash(ncx, 0x5c01, ncz, seed.n.wrapping_add(0x5c01)) as u64 | 1);
+        let tries = |rng: &mut Rng, n: i32, f: &dyn Fn(&GokeWorld, [i32; 3], &mut Rng)| {
+            for _ in 0..n {
+                let p = [x0 + rng.range(0, 16), rng.range(0, 321), z0 + rng.range(0, 16)];
+                let mut one = Rng::new(rng.next() as u64 | 1);
+                if cavern_at(seed, p[0], p[1], p[2], 0) == Cavern::Kurayami {
+                    f(&world, p, &mut one);
+                }
+            }
+        };
+        let veins = rng.range(204, 251);
+
+        tries(&mut rng, veins, &|w, p, r| w.vein_growth_at(p, r));
+        tries(&mut rng, 256, &|w, p, r| w.patch(p, r));
+        let over = world.over.into_inner();
+        out = over.into_iter().filter(|(p, (b, _))| *b != AIR && (x0 - 16..x0 + 32).contains(&p[0]) && (z0 - 16..z0 + 32).contains(&p[2])).map(|(p, (b, m))| (p, b, m)).collect();
+        out.sort_by_key(|e| (e.0[1], e.0[2], e.0[0]));
+    }
+    let v = std::rc::Rc::new(out);
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 256 {
+            c.clear();
+        }
+        c.insert(key, v.clone());
+    });
+    v
+}
+
+/// G72 : la sasayaki-goke des sombres profondeurs dans ce chunk : ce que posent les neuf chunks sources qui le
+/// touchent ; la ou deux se recouvrent, la pousse l'emporte sur la mousse, la mousse sur la veine.
+fn deep_dark(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
+    use crate::sasayaki::{GOKE, HAHA, MIMI, SAKEBI};
+    let (x0, z0) = (cx * 16, cz * 16);
+    let rank = |b: B| match b {
+        HAHA | MIMI | SAKEBI => 3,
+        GOKE => 2,
+        _ => 1,
+    };
+    let mut best: std::collections::HashMap<[i32; 3], (B, u8)> = std::collections::HashMap::new();
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            for &(p, b, m) in deep_dark_cells(seed, ncx, ncz).iter() {
+                if !(x0..x0 + 16).contains(&p[0]) || !(z0..z0 + 16).contains(&p[2]) || !(1..H as i32 - 1).contains(&p[1]) {
+                    continue;
+                }
+                let e = best.entry(p).or_insert((b, m));
+                if rank(b) > rank(e.0) {
+                    *e = (b, m);
+                }
+            }
+        }
+    }
+    let mut cells: Vec<([i32; 3], (B, u8))> = best.into_iter().collect();
+    cells.sort_by_key(|e| (e.0[1], e.0[2], e.0[0]));
+    for (p, (b, m)) in cells {
+        let (lx, y, lz) = ((p[0] - x0) as usize, p[1] as usize, (p[2] - z0) as usize);
+        let here = c.get(lx, y, lz);
+        let ok = match b {
+            GOKE => crate::goke::replaceable(here),
+            HAHA => here == AIR || here == WATER || crate::goke::replaceable(here),
+            _ => here == AIR || here == WATER || here == crate::goke::SUJI,
+        };
+        if ok {
+            set_m(c, lx, y, lz, b, m);
+        }
+    }
+}
+
 /// G64 : les lacs de lave de Minecraft (lake_lava_underground, un chunk sur 9 ; lake_lava_surface, un sur 200) en
 /// generation 4 : le depart tire n'importe ou dans le chunk ; sous terre, cherche sur 32 cases vers le bas une case
 /// qui n'est pas de l'air, a cinq cases au moins sous le sol ; en surface, sur le sol ou la mer. La boite du lac (16 ×
@@ -4092,6 +4504,33 @@ fn hoodoo(seed: Seed, x: i32, z: i32, h: i32) -> i32 {
 }
 
 fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
+    surface_upto(seed, cx, cz, false)
+}
+
+/// G72 : le chunk de la surface tel que le voient les ouvrages des sombres profondeurs de ses voisins : relief,
+/// barbe et galeries creusees, sans decor (le proto-chunk de Minecraft a l'etape des features), garde un moment.
+fn carved(seed: Seed, cx: i32, cz: i32) -> std::rc::Rc<Chunk> {
+    type Key = (u32, u8, u8, i32, i32);
+    thread_local! {
+        static RAW: std::cell::RefCell<std::collections::HashMap<Key, std::rc::Rc<Chunk>>> = Default::default();
+    }
+    let key = (seed.n, seed.kind(), seed.gen(), cx, cz);
+    if let Some(c) = RAW.with(|r| r.borrow().get(&key).cloned()) {
+        return c;
+    }
+    let c = std::rc::Rc::new(surface_upto(seed, cx, cz, true));
+    RAW.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.len() > 64 {
+            r.clear();
+        }
+        r.insert(key, c.clone());
+    });
+    c
+}
+
+/// La surface ; `raw` : s'arreter apres les galeries creusees (voir `carved`).
+fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
     let mut c = Chunk::new();
     let (x0, z0) = (cx * 16, cz * 16);
     let mut hs = [[0i32; 16]; 16];
@@ -4368,6 +4807,9 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             crate::anagura::carve(&mut c, seed, cx, cz, &hs);
         }
     }
+    if raw {
+        return c;
+    }
 
     // Decor des grottes : mousse et mousse lumineuse, ou stalactites et stalagmites ; en generation 2, selon le
     // paysage souterrain de chaque case (voir `cave_kind`), avec Kurayami et les grottes d'iō.
@@ -4473,7 +4915,9 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                             }
                         }
                     }
-                    Cavern::Kurayami => kurayami_decor(&mut c, seed, [lx, y, lz], [x, z], r),
+                    // G72 : en generation 4, la sasayaki-goke de Minecraft, par charges (`deep_dark`).
+                    Cavern::Kurayami if seed.gen() < 4 => kurayami_decor(&mut c, seed, [lx, y, lz], [x, z], r),
+                    Cavern::Kurayami => {}
                     Cavern::Io => io_decor(&mut c, seed, [lx, y, lz], [x, z], r),
                     // Partout ailleurs, un peu de mousse lumineuse de loin en loin, et des champignons a l'ombre.
                     Cavern::Plain => {
@@ -4501,6 +4945,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         large_dripstones(&mut c, seed, cx, cz);
     } else if seed.deep() {
         big_dripstones(&mut c, seed, cx, cz, &hs);
+    }
+    // G72 : les sombres profondeurs de Minecraft (sculk_vein puis sculk_patch_deep_dark).
+    if seed.gen() >= 4 {
+        deep_dark(&mut c, seed, cx, cz);
     }
     }
 
@@ -5616,17 +6064,9 @@ mod tests {
             k
         };
         let (x, z) = find(Cavern::Kurayami, 1.3);
-        use crate::sasayaki::{GOKE, SAKEBI, SUMMON};
+        use crate::sasayaki::GOKE;
         assert!(count(x, z, &|b, _| b == GOKE) > 50, "de la sasayaki-goke");
-        // Le sakebi-goke est rare (0,4 % des essais) : on le cherche sur 5 × 5 chunks.
-        let sakebi: usize = (-2..=2)
-            .flat_map(|i| (-2..=2).map(move |j| (i, j)))
-            .map(|(i, j)| {
-                let c = generate(SURFACE, seed, (x >> 4) + i, (z >> 4) + j);
-                (0..16 * 16 * H).filter(|&q| c.b[q] == SAKEBI && c.m[q] & SUMMON != 0).count()
-            })
-            .sum();
-        assert!(sakebi > 0, "un sakebi-goke qui appelle Kuraoni");
+        // G72 : les sakebi-goke qui appellent Kuraoni naissent des charges, voir `deep_dark_follows_minecraft`.
         let (x, z) = find(Cavern::Io, 0.4);
         let (io, shinsha) = (crate::ishi::block(crate::ishi::IO), crate::ishi::block(crate::ishi::SHINSHA));
         let (ni, ns) = (count(x, z, &|b, _| b == io), count(x, z, &|b, _| b == shinsha));
@@ -5976,6 +6416,36 @@ mod tests {
             }
         }
         assert!(found > 200, "{found}");
+    }
+
+    /// G72 : les sombres profondeurs de Minecraft : des plaques de sasayaki-goke nees de charges, avec leurs veines,
+    /// leurs mimi-goke, des sakebi-goke qui appellent Kuraoni et des haha-goke ; les plaques passent d'un chunk a
+    /// l'autre sans couture.
+    #[test]
+    fn deep_dark_follows_minecraft() {
+        use crate::sasayaki::{GOKE, HAHA, MIMI, SAKEBI, SUMMON};
+        let seed = Seed::new(20251, 4);
+        let kind_at = |x: i32, z: i32| {
+            let cl = crate::chikei::climate(seed, x, z);
+            cave_kind(&cl, (crate::chikei::preliminary(&crate::chikei::shape_of(seed, &cl)) - 12) as f32 / 128.0)
+        };
+        let (x, z) = (0..40000).map(|k: i32| ((k % 199) * 48 - 4800, (k / 199) * 48 - 4800)).find(|&(x, z)| kind_at(x, z) == Cavern::Kurayami && kind_at(x + 16, z + 16) == Cavern::Kurayami).expect("Kurayami");
+        // Ce que posent les chunks sources alentour (chacun simule seul), puis ce qui en reste dans les chunks.
+        let mut tot: std::collections::BTreeMap<B, usize> = Default::default();
+        for i in -7..=7 {
+            for j in -7..=7 {
+                for (_, b, m) in deep_dark_cells(seed, (x >> 4) + i, (z >> 4) + j).iter() {
+                    let k = if *b == SAKEBI && m & SUMMON != 0 { B::MAX } else { *b };
+                    *tot.entry(k).or_insert(0) += 1;
+                }
+            }
+        }
+        let n = |b: B| tot.get(&b).copied().unwrap_or(0);
+        assert!(n(GOKE) > 1000 && n(crate::goke::SUJI) > 500 && n(MIMI) > 0 && n(HAHA) > 0 && n(B::MAX) > 0, "{tot:?}");
+        let moss: usize = (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j))).map(|(i, j)| generate(SURFACE, seed, (x >> 4) + i, (z >> 4) + j).b.iter().filter(|b| **b == GOKE).count()).sum();
+        assert!(moss > 0, "la mousse arrive dans les chunks");
+        // Le meme chunk regenere a l'identique (rien ne depend de l'ordre ou l'on visite les voisins).
+        assert_eq!(generate(SURFACE, seed, x >> 4, z >> 4).b, generate(SURFACE, seed, x >> 4, z >> 4).b);
     }
 
     /// G67 : la bambouseraie de Minecraft : serree d'arbres (des kusu geants surtout) et de bambou par taches, avec
