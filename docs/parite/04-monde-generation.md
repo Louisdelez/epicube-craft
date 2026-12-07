@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **210 identiques** (91 %), **22 différents** (9 %), **0 absent** (après G76).
+**232 éléments Minecraft** comparés : **211 identiques** (91 %), **21 différents** (9 %), **0 absent** (après G77).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -41,13 +41,13 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 5. Grottes et biomes souterrains | 13 | 12 | 1 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 9 | 0 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 13 | 11 | 0 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 14 | 10 | 0 |
 | 7c. Petits ouvrages de décoration | 6 | 5 | 1 | 0 |
 | 8a. Nether ↔ Yomi | 27 | 24 | 3 | 0 |
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **210** | **22** | **0** |
+| **Total** | **232** | **211** | **21** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -288,7 +288,7 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 | `desert_pyramid` (désert ; 4 coffres, 9 TNT sous une plaque) | trésor piégé | Tombe kofun du désert (génération 2, ensemble des tombes du désert 32/8) : tertre de sable, couloir, 4 coffres autour d'une dalle, 9 charges en carré dessous, sable à fouiller dans le tertre — `structures::kofun` | `identique` : le tertre kofun remplace la pyramide | — |
 | `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu (génération 2, jungle et bambouseraie) : corde tendue et 2 distributeurs de flèches, coffre au fond ; une cache derrière une niche : 3 leviers, le levier du milieu l'ouvre si le premier reste levé (lanterne hitodama, poussoir gluant) ; second coffre — `structures::temple`, `temple_cache` | `différent` : un seul piège à fil (Minecraft en a deux), énigme à notre façon | — |
 | `swamp_hut` (marais ; sorcière, chat noir) | sorcière, chaudron | « Cabane de la yamauba » (ensemble des cabanes 32/8, marais) : planches de sugi sur quatre pilotis, porche, toit de chaume, établi et chaudron ; la yamauba et un neko tout noir y naissent avec elle et restent ; dans la cabane, seule la yamauba naît (`structures::hut`, `residents`, `in_hut`) | `identique` | « Cabane de la yamauba » sur pilotis, avec un bakeneko |
-| `igloo` (neige ; sous-sol secret, villageois zombie) | abri, secret de guérison | « Kamakura » (ensemble des kamakura 32/8 ; plaines enneigées, taïga enneigée, pentes enneigées) : dôme de neige, tunnel, fenêtres de glace, futon, établi, four ; une sur deux a sa cave : trappe, puits à échelle de 12 à 33 cases, salle de pierre moussue (alambic, chaudron, coffre à la pomme dorée), deux geôles à barreaux avec un villageois et un tsukimono (`structures::kamakura`) | `différent` : l'alambic tient sa fiole éclatante de faiblesse (G36) ; pas de panneaux fléchés ni de pierres infestées | « Kamakura » : hutte de neige à cave secrète |
+| `igloo` (neige ; sous-sol secret, villageois zombie) | abri, secret de guérison | « Kamakura » (ensemble des kamakura 32/8 ; plaines enneigées, taïga enneigée, pentes enneigées) : dôme de neige, tunnel, fenêtres de glace, futon, établi, four ; une sur deux a sa cave : trappe, puits à échelle de 12 à 33 cases, salle de pierre moussue (alambic, chaudron, coffre à la pomme dorée), deux geôles à barreaux avec un villageois et un tsukimono (`structures::kamakura`) ; G77 (génération 4) : la cave est d'ishigaki, moussu, fendu ou sculpté par endroits, dont une pierre sur dix-sept loge un ishi-mushi (9 sur 157 dans Minecraft), et un panneau fléché montre les deux geôles | `identique` | — |
 | `mansion` (forêt sombre, jardin pâle ; espacement 80/20) | gros donjon de surface | « Yashiki hanté d'Aokigahara » (E6f, ensemble 80/20 triangulaire, forêt sombre et jardin pâle) : plan tiré de sa graine, quatre à six cases de huit blocs de côté, deux ou trois étages tous reliés à l'échelle de corde, poteaux de keyaki, shikkui blanc, shoji, toits de tuiles, fondations de pierre ; salles : passage, chambre, bibliothèque, réserve, dojo, geôle (deux kesaran), salle aux toiles, oratoire, et une salle secrète murée ; sanzoku (deux au dojo, parfois ailleurs) et onmyoji (oratoire, parfois bibliothèque) ; coffres `LOOT_MANSION` (tsuna, pommes dorées, rekōdo, armures, houe de diamant, gabarit du shikigami) — `structures::yashiki`, `yashiki_plan` | `différent` : plan par cases et non par couloirs, moins de sortes de salles (Minecraft en a une soixantaine), ni statues ni salles à pièges | — |
 | `pillager_outpost` (fréquence 0,2, hors des villages) | pillards, raids | « Yagura des rōnin » (E6d) : tour de guet (socle de pierre, étages de shirakaba, poteaux de keyaki, plate-forme et coffre `LOOT_OUTPOST` : dokyu, vivres, keyaki, matériel d'archer, makimono, gabarits de la sentinelle, horagai à l'un des quatre airs calmes), deux à quatre abords (cages du Nio, cage de deux kesaran, jinmaku, makiwara, tas de bois), dans les pays de l'avant-poste ; le Nio de la cage n'est pas fabriqué ; seul le nobushi y naît (un sur seize est chef, sa hata donne le mauvais présage) — `structures::yagura`, `yagura_pieces`, `in_outpost` | `identique` : une seule forme de tour, des abords posés autour d'elle plutôt qu'assemblés par plaques | — |
 | `ruined_portal` (standard) | obsidienne, or, accès rapide au Nether | Torii en ruine (génération 2, ensemble 40/15, tous les pays) : cadre d'obsidienne toujours incomplet, un sur vingt géant ; sol de roche de Yomi qui s'éclaircit en s'éloignant, roche ardente, une case de lave (roche ardente au froid et sous l'eau), pierre moussue ; éclats d'obsidienne, blocs d'or, coffre au butin de l'or (`LOOT_RUIN` : obsidienne, silex, pépites, briquet, armes, outils et armures d'or, pomme dorée, bajo d'or, cloche, pomme divine) ; gravier à fouiller dessous — `structures::ruin_piece`, `ruin_column` | `différent` : pas d'obsidienne pleureuse (le bloc manque), un dessin de cadre (et sa forme géante) au lieu de treize, jamais couché | — |

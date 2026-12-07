@@ -411,7 +411,7 @@ fn hut(dx: i32, dy: i32, dz: i32) -> Cell {
 /// etabli, un four et une lanterne. Une sur deux a sa cave : une trappe, un puits a echelle de 12 a 33 cases, une
 /// salle de pierre moussue (alambic, chaudron, coffre) et deux geoles a barreaux (un villageois, un tsukimono).
 /// `depth` : la profondeur du puits, 0 sans cave.
-fn kamakura(dx: i32, dy: i32, dz: i32, depth: i32, r: u32) -> Cell {
+fn kamakura(dx: i32, dy: i32, dz: i32, depth: i32, r: u32, g4: bool) -> Cell {
     let ax = dx.abs();
     if dy >= 0 {
         let flat = (dx * dx + dz * dz) as f32;
@@ -442,7 +442,27 @@ fn kamakura(dx: i32, dy: i32, dz: i32, depth: i32, r: u32) -> Cell {
     if depth == 0 {
         return None;
     }
-    let stone = if r % 3 == 0 { MOSS } else { COBBLE };
+    // G77 : en generation 4, la cave est d'ishigaki (les briques de pierre du sous-sol de l'igloo), moussues, fendues
+    // ou sculptees par endroits, et une pierre sur dix-sept y loge un ishi-mushi (9 sur 157 dans Minecraft).
+    let stone = if g4 {
+        use crate::ishi::{block, ISHIGAKI, ISHIGAKI_FENDU, ISHIGAKI_MOUSSU, ISHIGAKI_SCULPTE};
+        let k = hash(dx, dy, dz, r ^ 0x1C3) % 157;
+        let host = block(match k {
+            0..=16 => ISHIGAKI_MOUSSU,
+            17..=24 => ISHIGAKI_FENDU,
+            25..=31 => ISHIGAKI_SCULPTE,
+            _ => ISHIGAKI,
+        });
+        if hash(dx, dy, dz, r ^ 0x1C4) % 157 < 9 {
+            crate::mushi::infested(host).unwrap_or(host)
+        } else {
+            host
+        }
+    } else if r % 3 == 0 {
+        MOSS
+    } else {
+        COBBLE
+    };
     // Le puits : l'echelle accrochee au mur nord.
     if dy >= -depth {
         return match (dx, dz) {
@@ -465,6 +485,8 @@ fn kamakura(dx: i32, dy: i32, dz: i32, depth: i32, r: u32) -> Cell {
         (-2, 1, 1) => some(KAMA),
         (2, 1, 0) => Some((CHEST, LOOT_IGLOO)),
         (-3 | 3, 1, 2) => some(TORCH),
+        // G77 : le panneau flechee entre les deux geoles, sur le mur du milieu, tourne vers la salle (`IGLOO_SIGN`).
+        (0, 2, 3) if g4 => Some((crate::woods::id(crate::woods::WALL_SIGN, crate::woods::SUGI), 3)),
         // Les geoles : un mur au milieu, des barreaux devant.
         (-1..=1, _, 4..=6) => some(stone),
         (_, 1 | 2, 4) => some(IRON_BARS),
@@ -476,6 +498,14 @@ fn kamakura(dx: i32, dy: i32, dz: i32, depth: i32, r: u32) -> Cell {
 /// G36 : la meta de l'alambic de la kamakura : le serveur y met une fiole eclatante de faiblesse, dans la case du
 /// milieu (le gabarit igloo/bottom de Minecraft).
 pub const IGLOO_BREW: u8 = 1;
+
+/// G77 : le texte du panneau de la cave de l'igloo : une fleche vers chaque geole.
+pub fn igloo_sign() -> String {
+    let mut s = crate::kanban::Sign::default();
+    s.sides[0].lines[1] = "<----".to_string();
+    s.sides[0].lines[2] = "---->".to_string();
+    s.encode()
+}
 
 /// La profondeur du puits d'une kamakura (de 12 a 33 cases, 0 sans cave, une fois sur deux), assez haut au-dessus de la
 /// roche-mere.
@@ -2835,7 +2865,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
         P_UMI => crate::minasoko::small(dx, dy, dz, p.depth & crate::minasoko::WARM != 0, p.seed),
         P_UMI_BIG => crate::minasoko::big(dx, dy, dz, p.depth & crate::minasoko::WARM != 0, p.seed),
         P_HUT => hut(dx, dy, dz),
-        P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
+        P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r, g4),
         P_YAGURA => yagura(dx, dy, dz),
         P_ORI | P_KAGO => ori(dx, dy, dz, p.t == P_KAGO),
         P_JINMAKU => jinmaku(dx, dy, dz),
@@ -2918,6 +2948,9 @@ pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs:
                             c.b[i] = b;
                             // Les coffres gardent leur table de butin ; le reste tourne avec la piece.
                             c.m[i] = if b == CHEST { m } else { crate::hinagata::turn_meta(b, m, 0, p.rot) };
+                            if p.t == P_KAMAKURA && crate::woods::form(b) == Some(crate::woods::WALL_SIGN) {
+                                c.text.insert(i as u32, igloo_sign());
+                            }
                             soak(c, i, drowned);
                         }
                     }
@@ -3658,7 +3691,7 @@ mod tests {
     #[test]
     fn hut_and_kamakura() {
         // G36 : l'alambic de la cave est marque pour sa fiole de faiblesse.
-        assert_eq!(kamakura(-2, -20 - 3, 0, 20, 0), Some((YAKUEN, IGLOO_BREW)));
+        assert_eq!(kamakura(-2, -20 - 3, 0, 20, 0, false), Some((YAKUEN, IGLOO_BREW)));
         use crate::woods::{self as w, id};
         let mut cache = HashMap::new();
         let s = super::find(DEEP, Kind::Hut, 0, 0, 12000).expect("une cabane");
@@ -3707,6 +3740,48 @@ mod tests {
             assert_eq!(block_at(&mut cache, q).0, AIR);
             assert!(natural(block_at(&mut cache, [q[0], q[1] - 1, q[2]]).0));
         }
+    }
+
+    /// G77 : en generation 4, la cave de la kamakura est d'ishigaki dont une pierre sur dix-sept loge un ishi-mushi, et
+    /// le panneau flechee montre les deux geoles, comme le sous-sol de l'igloo de Minecraft.
+    #[test]
+    fn igloo_cellar_has_its_sign_and_its_silverfish() {
+        let seed = crate::gen::Seed::new(20251, 4);
+        let k = sites_in(seed, &[haichi::IGLOOS], 0, 0, 12000).into_iter().find(|l| kamakura_depth(&l.pieces[0]) > 0).expect("une kamakura a cave");
+        let p = k.pieces[0];
+        let f = -kamakura_depth(&p) - 4;
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut at = |d: [i32; 3]| {
+            let w = p.world(d);
+            let c = cache.entry((w[0].div_euclid(16), w[2].div_euclid(16))).or_insert_with(|| generate(0, seed, w[0].div_euclid(16), w[2].div_euclid(16)));
+            let i = idx(w[0].rem_euclid(16) as usize, w[1] as usize, w[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i], c.text.get(&(i as u32)).cloned())
+        };
+        // Le panneau, plaque au mur du milieu, tourne vers la salle, avec ses deux fleches.
+        let (b, m, text) = at([0, f + 2, 3]);
+        assert_eq!(crate::woods::form(b), Some(crate::woods::WALL_SIGN));
+        let sign = crate::kanban::Sign::decode(&text.expect("le texte du panneau"));
+        assert_eq!((sign.sides[0].lines[1].as_str(), sign.sides[0].lines[2].as_str()), ("<----", "---->"));
+        let facing = crate::signal::DIRS4[(m & 3) as usize];
+        assert_eq!(p.world([0, 0, 3])[0] + facing[0], p.world([0, 0, 2])[0]);
+        assert_eq!(p.world([0, 0, 3])[2] + facing[2], p.world([0, 0, 2])[2]);
+        // Les murs : de l'ishigaki, et des pierres a ishi-mushi (environ une sur dix-sept).
+        let (mut walls, mut infested) = (0, 0);
+        for dz in -3..=7 {
+            for dy in f..f + 4 {
+                for dx in [-4, 4] {
+                    let b = at([dx, dy, dz]).0;
+                    walls += 1;
+                    infested += crate::mushi::is(b) as usize;
+                    let host = crate::mushi::host(b).unwrap_or(b);
+                    use crate::ishi::{block, ISHIGAKI, ISHIGAKI_FENDU, ISHIGAKI_MOUSSU, ISHIGAKI_SCULPTE};
+                    assert!([ISHIGAKI, ISHIGAKI_MOUSSU, ISHIGAKI_FENDU, ISHIGAKI_SCULPTE].map(block).contains(&host), "{host}");
+                }
+            }
+        }
+        assert!(infested >= 1 && infested * 6 < walls, "{infested}/{walls}");
+        // En generation 2, la cave garde sa pierre et n'a pas de panneau.
+        assert_eq!(kamakura(0, -20 - 2, 3, 20, 0, false), Some((AIR, 0)));
     }
 
     /// E5 : les autres ouvrages de la generation 2 sortent de leurs ensembles, dans leurs pays, tournes avec leurs
