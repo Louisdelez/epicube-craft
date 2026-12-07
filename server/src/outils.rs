@@ -732,10 +732,12 @@ impl Server {
                 for _ in 0..50 {
                     let x = c[0] + (self.rng.f() as f64 * 2.0 - 1.0) * range;
                     let z = c[2] + (self.rng.f() as f64 * 2.0 - 1.0) * range;
-                    if spots.iter().any(|s| ((s[0] - x).powi(2) + (s[2] - z).powi(2)).sqrt() < gap) {
+                    let (bx, bz) = (x.floor() as i32, z.floor() as i32);
+                    // L'ecart se mesure entre les places ou l'on pose vraiment (le milieu des blocs).
+                    let (cx, cz) = (bx as f64 + 0.5, bz as f64 + 0.5);
+                    if spots.iter().any(|s| ((s[0] - cx).powi(2) + (s[2] - cz).powi(2)).sqrt() < gap) {
                         continue;
                     }
-                    let (bx, bz) = (x.floor() as i32, z.floor() as i32);
                     self.world.ensure((bx.div_euclid(16), bz.div_euclid(16)));
                     let top = match below {
                         Some(y) => (1..y.min(H as i32)).rev().find(|&yy| self.world.get([bx, yy, bz]).is_some_and(|(b, m)| blocks::solid(b, m)) && self.world.get([bx, yy + 1, bz]).is_some_and(|x| x.0 == AIR) && self.world.get([bx, yy + 2, bz]).is_some_and(|x| x.0 == AIR)),

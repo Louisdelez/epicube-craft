@@ -865,7 +865,7 @@ impl Server {
         true
     }
 
-    fn spawn_skin(&mut self, kind: u8, skin: u8, pos: Vec3, age: f64, hp: f64) {
+    pub(crate) fn spawn_skin(&mut self, kind: u8, skin: u8, pos: Vec3, age: f64, hp: f64) {
         // Paisible : aucune creature hostile ne nait (le Ryujin, lui, garde son ciel).
         if self.rules.difficulty == shared::rules::PEACEFUL && mk::hostile(kind) && kind != mk::WYRM {
             return;

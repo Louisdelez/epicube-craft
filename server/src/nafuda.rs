@@ -170,7 +170,8 @@ mod tests {
         // La nafuda sur un cerf : il porte le nom, reste ; la nafuda s'en va.
         srv.close_window(1);
         let deer = srv.next_drop;
-        srv.spawn_mob(shared::mobs::COW, glam::DVec3::new(9.5, 200.0, 4.5), 0.0, 10.0);
+        // Un cerf du jeu, jamais une creature de mod batie sur lui (un autre essai peut en avoir charge un).
+        srv.spawn_skin(shared::mobs::COW, 0, glam::DVec3::new(9.5, 200.0, 4.5), 0.0, 10.0);
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(named);
         srv.interact(1, deer);
         let m = srv.mobs.iter().find(|m| m.id == deer).unwrap();
