@@ -69,6 +69,7 @@ mod ashiba;
 mod kubi;
 pub mod kokai;
 mod epreuve;
+mod fiche;
 mod tokonoma;
 mod chikuonki;
 mod kakejiku;
@@ -716,6 +717,11 @@ struct Client {
     riding: Option<u32>,
     /// G20 : ses attributs, l'aspect de son point de passage, et si sa barre de reperage montre quelque chose.
     attrs: shared::zokusei::Attrs,
+    /// G99 : les modificateurs de ce qu'il porte (attribut, id), les cles des droits de ses six places, et celles dont
+    /// l'objet porte ses propres modificateurs.
+    gear: Vec<(usize, String)>,
+    gear_keys: [u64; 6],
+    gear_custom: [bool; 6],
     icon: shared::repere::Icon,
     waypoints_shown: bool,
     /// G21 : il a deja vu le generique de fin.
@@ -1711,6 +1717,9 @@ impl Client {
                         last_hit: now,
                         riding: None,
                         attrs: Default::default(),
+                        gear: Vec::new(),
+                        gear_keys: [0; 6],
+                        gear_custom: [false; 6],
                         icon: Default::default(),
                         waypoints_shown: false,
                         credits: false,
@@ -2154,7 +2163,7 @@ impl Server {
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         let held = c.held();
-        let w = items::weapon(held);
+        let w = c.weapon();
         if c.eye().distance(victim.0 + Vec3::Y * 0.9) > 5.5 + w.reach {
             return;
         }
@@ -3830,7 +3839,7 @@ impl Server {
                 Some((items::SWORD, _)) => 2,
                 Some(_) => 1,
                 None if held == Some(items::SHEARS) => 1,
-                None => items::weapon(c.held()).wear * 2,
+                None => c.weapon().wear * 2,
             };
             let roll = self.rng.d();
             c.wear(wear, roll);
@@ -5282,6 +5291,10 @@ impl Server {
         if shared::jubako::is(nb) {
             self.jubako_placed(cell, st.art);
         }
+        // G99 : le butin que porte l'objet (container_loot).
+        if st.rights != 0 {
+            self.container_loot_placed(cell, nb, &st);
+        }
         // La jarre haniwa garde les ornements de son objet ; G49 : la tete de joueur, son profil.
         if nb == shared::haniwa::HANIWA || (nb == shared::dokuro::HITO && st.art != 0) {
             self.world.set_art(cell, st.art);
@@ -6698,6 +6711,7 @@ impl Server {
         self.tick_rockets();
         self.tick_eyes();
         self.tick_dojo();
+        self.gear_tick();
         if self.tick % TPS as u64 == 7 {
             self.check_lodestones();
         }
@@ -7117,7 +7131,7 @@ impl Server {
                 ender: c.ender.clone(),
                 death: c.death,
                 home_dim: c.home_dim,
-                traits: shared::zokusei::Traits { attrs: c.attrs.clone(), icon: c.icon.clone() }.encode(),
+                traits: shared::zokusei::Traits { attrs: c.kept_attrs(), icon: c.icon.clone() }.encode(),
                 credits: c.credits,
             }
         };

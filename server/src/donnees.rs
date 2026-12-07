@@ -81,8 +81,8 @@ pub fn slot_from(word: &str) -> Option<Slot> {
     })
 }
 
-/// Un objet en donnees : `{id, count}` (et son usure, ses enchantements).
-fn stack_json(st: &Stack) -> Value {
+/// Un objet en donnees : `{id, count}` (et son usure, ses enchantements ; G99 : ses composants libres).
+fn stack_json(st: &Stack, names: &HashMap<u64, String>) -> Value {
     let mut v = json!({"id": cmd::item_word(st.id), "count": st.n});
     if items::max_dur(st.id) > 0 {
         v["damage"] = json!(items::max_dur(st.id).saturating_sub(st.dur));
@@ -91,11 +91,15 @@ fn stack_json(st: &Stack) -> Value {
     if !ench.is_empty() {
         v["enchantments"] = Value::Object(ench);
     }
+    let comps = names.get(&st.rights).and_then(|t| shared::aventure::parse(t).ok()).map(|r| shared::aventure::component_values(&r)).unwrap_or_default();
+    if !comps.is_empty() {
+        v["components"] = Value::Object(comps);
+    }
     v
 }
 
-/// Un objet lu de donnees.
-fn stack_of(v: &Value) -> Result<Stack, String> {
+/// Un objet lu de donnees (G99 : ses composants libres se gardent avec les noms).
+fn stack_of(v: &Value, names: &mut HashMap<u64, String>) -> Result<Stack, String> {
     let word = v.get("id").and_then(|x| x.as_str()).ok_or("Objet sans « id »")?;
     let id = cmd::item_from(shared::selecteur::bare(word)).ok_or_else(|| format!("Objet inconnu : {word}"))?;
     let n = v.get("count").or_else(|| v.get("Count")).and_then(|x| x.as_i64()).unwrap_or(1).clamp(1, items::max_stack(id) as i64) as u8;
@@ -110,12 +114,23 @@ fn stack_of(v: &Value) -> Result<Stack, String> {
             }
         }
     }
+    if let Some(Value::Object(m)) = v.get("components") {
+        let mut r = shared::aventure::Rights::default();
+        for (k, c) in m {
+            shared::aventure::set_component(&mut r, k, c)?;
+        }
+        if !r.is_empty() {
+            let key = shared::aventure::key(&r);
+            names.insert(key, r.text());
+            st.rights = key;
+        }
+    }
     Ok(st)
 }
 
-fn list_json(slots: &[items::Slot]) -> Value {
+fn list_json(slots: &[items::Slot], names: &HashMap<u64, String>) -> Value {
     Value::Array(slots.iter().enumerate().filter_map(|(k, s)| s.as_ref().map(|st| {
-        let mut v = stack_json(st);
+        let mut v = stack_json(st, names);
         v["Slot"] = json!(k);
         v
     })).collect())
@@ -155,9 +170,9 @@ impl Server {
                     v["OnGround"] = json!(c.on_ground);
                     v["SelectedItemSlot"] = json!(c.sel);
                     v["playerGameType"] = json!(c.mode);
-                    v["Inventory"] = list_json(&c.inv);
-                    v["ArmorItems"] = list_json(&c.armor);
-                    v["OffHandItem"] = c.offhand.as_ref().map_or(json!({}), stack_json);
+                    v["Inventory"] = list_json(&c.inv, &self.names);
+                    v["ArmorItems"] = list_json(&c.armor, &self.names);
+                    v["OffHandItem"] = c.offhand.as_ref().map_or(json!({}), |st| stack_json(st, &self.names));
                 }
             }
             Ent::Mob(id) => {
@@ -170,8 +185,8 @@ impl Server {
                     if let Some(n) = &m.name {
                         v["CustomName"] = json!(n);
                     }
-                    v["HandItems"] = list_json(&[m.hand, m.stand.as_ref().and_then(|s| s.off)]);
-                    v["ArmorItems"] = list_json(&[m.wear[2], m.wear[1], m.wear[0], m.head]);
+                    v["HandItems"] = list_json(&[m.hand, m.stand.as_ref().and_then(|s| s.off)], &self.names);
+                    v["ArmorItems"] = list_json(&[m.wear[2], m.wear[1], m.wear[0], m.head], &self.names);
                     // G23 : l'allure du yoroi-kake.
                     if m.kind == mk::YOROI_KAKE {
                         use shared::yoroikake as yk;
@@ -190,7 +205,7 @@ impl Server {
             Ent::Drop(id) => {
                 if let Some(d) = self.drops.iter().find(|d| d.id == id) {
                     v["id"] = json!("objet");
-                    v["Item"] = stack_json(&d.stack);
+                    v["Item"] = stack_json(&d.stack, &self.names);
                     v["Motion"] = json!(d.vel.to_array());
                     v["Age"] = json!((d.age * 20.0).round());
                 }
@@ -262,7 +277,7 @@ impl Server {
                     }
                     let hands = v.get("HandItems").and_then(|h| h.as_array()).map(|a| [a.first().cloned(), a.get(1).cloned()]).or_else(|| v.get("equipment").map(|e| [e.get("mainhand").cloned(), e.get("offhand").cloned()]));
                     if let Some([main, off]) = hands {
-                        let read = |x: Option<Value>| x.filter(|x| x.get("id").is_some()).map(|x| stack_of(&x)).transpose();
+                        let mut read = |x: Option<Value>| x.filter(|x| x.get("id").is_some()).map(|x| stack_of(&x, &mut self.names)).transpose();
                         let (main, off) = (read(main)?, read(off)?);
                         m.hand = main;
                         m.stand.get_or_insert_with(Default::default).off = off;
@@ -292,7 +307,7 @@ impl Server {
                 self.kazari_write(id, v)
             }
             Ent::Drop(id) => {
-                let item = v.get("Item").map(stack_of).transpose()?;
+                let item = v.get("Item").map(|x| stack_of(x, &mut self.names)).transpose()?;
                 let d = self.drops.iter_mut().find(|d| d.id == id).ok_or("Objet introuvable")?;
                 if let Some(st) = item {
                     d.stack = st;
@@ -315,7 +330,7 @@ impl Server {
     fn block_data(&mut self, p: [i32; 3]) -> Result<Value, String> {
         let b = self.world.get(p).map_or(AIR, |x| x.0);
         let items = self.world.chests.get(&p).ok_or_else(|| format!("Ce bloc ({}) n'a pas de données", items::name(b as u16)))?;
-        Ok(json!({"id": cmd::item_word(b as u16), "x": p[0], "y": p[1], "z": p[2], "Items": list_json(items)}))
+        Ok(json!({"id": cmd::item_word(b as u16), "x": p[0], "y": p[1], "z": p[2], "Items": list_json(items, &self.names)}))
     }
 
     fn block_write(&mut self, p: [i32; 3], v: &Value) -> Result<(), String> {
@@ -325,7 +340,7 @@ impl Server {
             for it in list {
                 let k = it.get("Slot").and_then(|x| x.as_u64()).ok_or("Objet sans « Slot »")? as usize;
                 if k < slots {
-                    fresh[k] = Some(stack_of(it)?);
+                    fresh[k] = Some(stack_of(it, &mut self.names)?);
                 }
             }
             self.world.chests.insert(p, fresh);
@@ -657,7 +672,7 @@ impl Server {
 
     /// G28 : un nombre d'une fonction d'objet (NumberProvider) : un nombre, `constant`, `uniform` ou `binomial` ;
     /// `int` le tire entier, bornes comprises (getInt).
-    fn loot_num(&mut self, v: &Value, int: bool) -> Result<f64, String> {
+    pub(crate) fn loot_num(&mut self, v: &Value, int: bool) -> Result<f64, String> {
         match v {
             Value::Number(n) => Ok(if int { n.as_f64().unwrap_or(0.0).floor() } else { n.as_f64().unwrap_or(0.0) }),
             Value::Object(m) => {
@@ -749,6 +764,10 @@ impl Server {
                 _ => None,
             }
         };
+        // G99 : les composants libres (lore, donnees, attributs, info-bulle, modele, butin).
+        if let Some(r) = self.rights_function(who, st, name, f) {
+            return r.map(Some);
+        }
         match name {
             "sequence" => {
                 let Some(Value::Array(list)) = f.get("functions") else { return Err("sequence sans « functions »".into()) };
@@ -930,6 +949,10 @@ impl Server {
             "set_components" => {
                 let Some(Value::Object(m)) = f.get("components") else { return Err("set_components sans « components »".into()) };
                 for (k, v) in m {
+                    if let Some(r) = self.rights_component(st, k, v) {
+                        st = r?;
+                        continue;
+                    }
                     let sub = match shared::selecteur::bare(k.trim_start_matches('!')) {
                         "damage" => json!({"function": "set_damage", "damage": 1.0 - v.as_f64().unwrap_or(0.0) / (items::max_dur(st.id).max(1) as f64)}),
                         "enchantments" => json!({"function": "set_enchantments", "enchantments": v.get("levels").unwrap_or(v)}),
@@ -955,7 +978,7 @@ impl Server {
             // Pas d'explosion, d'outil ni de tueur dans le contexte de /objet : sans effet, comme dans Minecraft.
             "explosion_decay" | "enchanted_count_increase" => {}
             "apply_bonus" => return Err("apply_bonus demande un outil, que /objet ne fournit pas".into()),
-            other => return Err(format!("Fonction que les objets d'Epicube ne prennent pas : {other} (ils ne portent ni lore, ni donnees libres, ni contenu, ni pages)")),
+            other => return Err(format!("Fonction que les objets d'Epicube ne prennent pas : {other}")),
         }
         Ok(Some(st))
     }

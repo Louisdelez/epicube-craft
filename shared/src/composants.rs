@@ -84,7 +84,13 @@ pub fn parse(text: &str) -> Result<Components, String> {
                 }
                 c.profile = Some(n);
             }
-            other => return Err(format!("Composant inconnu : {other} (nom, enchantements, usure, casser, poser_sur, recettes, profil)")),
+            // G99 : lore, custom_data, attribute_modifiers, tooltip_display, custom_model_data, container_loot.
+            other => {
+                let val = crate::snbt::parse(v).unwrap_or_else(|_| serde_json::Value::String(unquote(v)));
+                if !crate::aventure::set_component(&mut c.rights, other, &val)? {
+                    return Err(format!("Composant inconnu : {other} (nom, enchantements, usure, casser, poser_sur, recettes, profil, lore, custom_data, attribute_modifiers, tooltip_display, custom_model_data, container_loot)"));
+                }
+            }
         }
     }
     Ok(c)
@@ -120,5 +126,10 @@ mod tests {
         assert_eq!(parse("minecraft:profile={name:\"Kuro\"}").unwrap().profile.as_deref(), Some("Kuro"));
         assert_eq!(parse("profile={name:\"Kuro\",id:[I;1,-2,3,4]}").unwrap().profile.as_deref(), Some("Kuro"));
         assert_eq!(crate::dokuro::profile_label(&crate::dokuro::profile_text("Kuro")).as_deref(), Some("Tête de Kuro"));
+        // G99 : les composants libres, a la maniere de Minecraft.
+        let g = parse(r#"lore=["Ancienne lame"],custom_data={kura:1b},attribute_modifiers=[{type:"armor",id:"x",amount:2,operation:"add_value",slot:"chest"}],tooltip_display={hidden_components:["enchantments"]}"#).unwrap();
+        assert_eq!(g.rights.lore, vec!["Ancienne lame".to_string()]);
+        assert_eq!(g.rights.attributes.len(), 1);
+        assert!(g.rights.hides("enchantments") && !g.rights.custom_data.is_empty());
     }
 }

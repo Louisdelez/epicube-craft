@@ -231,7 +231,7 @@ impl Server {
         if kind.knocks() && knock != Vec3::ZERO {
             // L'armure (sa robustesse au recul) et l'attribut de resistance au recul amortissent la poussee ; pas
             // celle d'une explosion, que retient la resistance au souffle (G22).
-            let steady = if kind == Dmg::Explosion { 0.0 } else { (items::defense(&c.armor).2 + c.attrs.value(shared::zokusei::KNOCKBACK_RESISTANCE, 0.0)).min(1.0) };
+            let steady = if kind == Dmg::Explosion { 0.0 } else { (items::defense(&c.plain_armor()).2 + c.attrs.value(shared::zokusei::KNOCKBACK_RESISTANCE, 0.0)).min(1.0) };
             let push = knock * (1.0 - steady).max(0.0);
             // Le recul s'ajoute a l'elan (LivingEntity.knockback) : la moitie de l'elan au sol reste, plus la poussee ;
             // en l'air, l'elan vertical ne change pas. Le souffle d'une explosion, lui, s'ajoute tout entier.
@@ -372,7 +372,7 @@ impl Client {
     /// La part d'un degat que l'armure laisse passer ; chaque piece s'use (la Solidite la menage).
     pub(crate) fn armor_reduce(&mut self, dmg: f64, roll: f64) -> f64 {
         use shared::ench as e;
-        let (points, toughness, _) = items::defense(&self.armor);
+        let (points, toughness, _) = items::defense(&self.plain_armor());
         // G20 : l'armure et la robustesse de ses attributs s'ajoutent a celles de ce qu'il porte.
         let (points, toughness) = (points + self.attrs.value(shared::zokusei::ARMOR, 0.0), toughness + self.attrs.value(shared::zokusei::ARMOR_TOUGHNESS, 0.0));
         let wear = items::armor_wear(dmg);

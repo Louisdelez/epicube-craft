@@ -919,11 +919,15 @@ impl App {
                     }
                     tip.extend(crate::kinchaku::lines(&st, self.bag_sel.filter(|(b, _)| b == r).map(|(_, k)| k)));
                     tip.extend(crate::kinchaku::box_lines(&st));
-                    tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
+                    // G99 : les composants libres de l'objet, et ceux qu'il cache de son info-bulle (tooltip_display).
+                    let rights = crate::kinchaku::rights(&st).unwrap_or_default();
+                    if !rights.hides("enchantments") {
+                        tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
+                    }
                     // Un gabarit maki-e, une piece garnie : a quoi il sert, son motif et sa matiere.
                     tip.extend(shared::makie::lines(&st).into_iter().map(|l| format!("  {l}")));
                     // Le cuir teint le dit (DyedItemColor : « Dyed »).
-                    if shared::somekawa::color(&st).is_some() {
+                    if shared::somekawa::color(&st).is_some() && !rights.hides("dyed_color") {
                         tip.push("  Teint".to_string());
                     }
                     // Une fusee ou une etoile de hanabi : sa duree de vol, ses etoiles.
@@ -936,10 +940,14 @@ impl App {
                     if shared::nobori::banner(st.id).is_some() || st.id == items::SHIELD {
                         tip.extend(shared::nobori::lines(st.art).into_iter().map(|line| format!("  {line}")));
                     }
-                    let points = items::armor_points(st.id);
-                    if points > 0.0 {
-                        let tough = items::armor_toughness(st.id);
-                        tip.push(if tough > 0.0 { format!("Armure +{points}, robustesse +{tough}") } else { format!("Armure +{points}") });
+                    // G99 : le lore (violet), puis les modificateurs d'attributs par place : ceux de l'objet, ou les siens
+                    // propres (ItemAttributeModifiers.addToTooltip).
+                    if !rights.hides("lore") {
+                        tip.extend(rights.lore.iter().map(|l| format!("§5{l}")));
+                    }
+                    if !rights.hides("attribute_modifiers") {
+                        let list = if rights.attributes.is_empty() { shared::aventure::default_attrs(st.id) } else { rights.attributes.clone() };
+                        tip.extend(shared::aventure::attr_lines(&list));
                     }
                     // G16 : F3 + H : l'usure et l'identifiant de l'objet (advancedItemTooltips).
                     if self.adv_tips {
@@ -949,6 +957,10 @@ impl App {
                         }
                         let key = items::place_block(st.id).and_then(shared::props::key).map(str::to_string).unwrap_or_else(|| shared::commands::plain(&items::name(st.id)).replace(' ', "_"));
                         tip.push(format!("epicube:{key} (n° {})", st.id));
+                    }
+                    // Une info-bulle cachee toute entiere ne se montre pas.
+                    if rights.hide_tooltip {
+                        tip.truncate(first);
                     }
                 }
             } else if let SlotRef::Armor(i) = r {
@@ -2142,7 +2154,9 @@ impl App {
         let iy = by - 12.0 * s;
         let mortal = !shared::rules::invulnerable(self.mode);
         // Armure au-dessus de la vie, seulement quand on en porte.
-        let points = items::defense(&self.armor).0 as f32;
+        // G99 : les pieces aux modificateurs propres comptent par les attributs du joueur.
+        let plain: Vec<items::Slot> = self.armor.iter().map(|s| s.filter(|st| crate::kinchaku::rights(st).is_none_or(|r| r.attributes.is_empty()))).collect();
+        let points = (items::defense(&plain).0 + self.attr(false, self.me, shared::zokusei::ARMOR, 0.0) as f64) as f32;
         // La vie renforcee ajoute des coeurs, par rangees de dix empilees (plus serrees quand il y en a beaucoup).
         let boost = self.fx(shared::effects::HEALTH_BOOST).map_or(0.0, |a| 4.0 * (a as f32 + 1.0));
         // G20 : la vie maximale de ses attributs.

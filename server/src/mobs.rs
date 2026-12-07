@@ -4439,7 +4439,7 @@ impl Server {
             if c.eye().distance(m.pos) > 6.5 {
                 return;
             }
-            let w = items::weapon(c.held());
+            let w = c.weapon();
             let power = items::charge(elapsed, c.effects.attack_speed(w.speed + c.attrs.delta(shared::zokusei::ATTACK_SPEED, 4.0)));
             let falling = !c.on_ground && !c.fly && c.fall_peak - c.pos[1] > 0.05;
             let amount = (w.dmg + c.effects.melee_bonus() + c.attrs.delta(shared::zokusei::ATTACK_DAMAGE, 1.0)).max(0.0) * power * if falling && power > 0.85 { 1.5 } else { 1.0 };
@@ -4459,7 +4459,7 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         let (reach, h) = m.dims();
         let held = c.held();
-        let w = items::weapon(held);
+        let w = c.weapon();
         let eye = c.eye();
         if eye.distance(m.pos + Vec3::Y * h * 0.5) > 5.5 + reach + w.reach || m.hurt_cd > 0.0 {
             return;
