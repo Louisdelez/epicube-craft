@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G90) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G91) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
 | Blocs et objets | 1 815 | 1 810 (88) | 5 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 495 (111) | 6 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 232 | 226 (26) | 6 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Monde et génération | 232 | 227 (26) | 5 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 437 (136) | 15 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 128 (99 %)** | **32 (1 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 129 (99 %)** | **31 (1 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -246,6 +246,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G88 | Le choix des biomes de Minecraft : l'arbre R au plus proche point du climat ; relevé des splines du relief | 04 | fait (2026-12-07) |
 | G89 | Les étapes de décoration de Minecraft : la génération 4 décore dans l'ordre de GenerationStep.Decoration | 04 | fait (2026-12-07) |
 | G90 | Les torii en ruine (treize dessins, couchés, roche de Minecraft), le butin de l'épave, le gravier plafonné des relais, les pièges et les jarres du dōjō | 04 | fait (2026-12-07) |
+| G91 | Le manoir de Minecraft : grille, couloirs, salles et pièces du yashiki en génération 4 | 04 | fait (2026-12-07) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -316,6 +317,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-07 | G88 | en génération 4, le pays de la surface est celui de la boîte d'OverworldBiomeBuilder la plus proche du climat, cherchée dans l'arbre R de Climate bâti comme dans Minecraft ; 98,5 % des climats donnent le même pays que la lecture par cases, le reste tombe dans les recouvrements des boîtes ; relevé : les splines du relief sont celles de TerrainProvider depuis G14 (génération 3) ; test `the_biomes_are_the_nearest_like_minecraft` ; génération 4 |
 | 2026-12-07 | G89 | en génération 4, la décoration suit les onze étapes de Minecraft : lacs, modifications locales (géodes, rochers, icebergs, grandes concrétions), tanières et ouvrages, le fort, minerais et disques, sombres profondeurs, sources, puis la végétation (le décor des grottes d'abord) et le gel ; les ouvrages sont posés avant les minerais et la végétation, comme dans Minecraft ; générations 2 et 3 inchangées ; suite entière au vert ; génération 4 |
 | 2026-12-07 | G90 | en génération 4, les torii en ruine ont treize dessins (dont des couchés) et la dispersion de roche de RuinedPortalPiece ; les vivres de l'épave ont le soja noirci et l'ayashii-jiru ; le gravier à fouiller des relais est plafonné par pièce ; le dōjō a ses pièges à plaque et ses jarres garnies ; générations 2 et 3 inchangées hors du butin ; suite entière au vert ; génération 4 |
+| 2026-12-07 | G91 | en génération 4, le yashiki hanté est le manoir de Minecraft (MansionGrid et MansionPiecePlacer : grille, couloirs, salles d'une, deux ou quatre cases, troisième étage, murs, toits, tapis, portes) aux dessins de salles à nous et aux tailles des gabarits, ses gens aux places des marqueurs, ses fondations ; générations 2 et 3 inchangées ; suite entière au vert ; génération 4 |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

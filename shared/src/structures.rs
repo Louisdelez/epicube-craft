@@ -551,6 +551,14 @@ pub fn layout_residents(seed: crate::gen::Seed, l: &Layout, cx: i32, cz: i32) ->
                     put([0, 1, 0], crate::mobs::YAMAUBA);
                     put([0, 1, 1], crate::mobs::NEKO);
                 }
+                // G91 : en generation 4, ceux que les salles du manoir ont poses (les « Mage », « Warrior » et
+                // « Group of Allays » de ses gabarits).
+                P_YASHIKI if seed.gen() >= 4 => {
+                    let m = crate::yakata::mansion(p.seed, p.origin, p.rot);
+                    for (w, kind) in &m.dwellers {
+                        put(p.local(*w), *kind);
+                    }
+                }
                 // Les gens du yashiki : les sanzoku du dojo (et d'ailleurs, parfois), l'onmyoji de l'oratoire (et parfois
                 // de la bibliotheque), les kesaran des geoles.
                 P_YASHIKI => {
@@ -2496,7 +2504,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 3), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 3), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -2818,6 +2826,29 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
     }
     // Le yashiki : son plan tire de sa graine, son milieu sur le depart, au plus bas des coins d'un carre de cinq
     // (getLowestY), jamais trop bas.
+    // G91 : en generation 4, le manoir de Minecraft (`yakata`) : tourne au hasard, son entree a sept blocs dans le
+    // chunk, au plus bas des quatre coins d'un carre de cinq pris du cote ou il s'etend (getLowestYIn5by5BoxOffset7Blocks),
+    // jamais sous la cote 60 de Minecraft.
+    if kind == Kind::Yashiki && seed.gen() >= 4 {
+        let rot = rng.range(0, 4) as u8;
+        let (ox, oz) = (cx * 16 + 7, cz * 16 + 7);
+        let (i, j) = match rot {
+            1 => (-5, 5),
+            2 => (-5, -5),
+            3 => (5, -5),
+            _ => (5, 5),
+        };
+        let low = [(0, 0), (0, j), (i, 0), (i, j)].iter().map(|(a, b)| ground(ox + a, oz + b)).min().unwrap();
+        if !force && low < 124 {
+            return None;
+        }
+        let seed_p = rng.next();
+        let m = crate::yakata::mansion(seed_p, [ox, low, oz], rot);
+        let mut p = haichi::place(&VILLAGE_PLAN, P_YASHIKI, [ox, low, oz], rot, 0, seed_p);
+        (p.lo, p.hi) = (m.lo, m.hi);
+        let site = Site { kind, x, z, y: low, seed: own };
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
     if kind == Kind::Yashiki {
         let seed_p = rng.next();
         let plan = yashiki_plan(seed_p);
@@ -3326,6 +3357,12 @@ pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs:
         }
         return;
     }
+    if g4 && l.site.kind == Kind::Yashiki {
+        for p in &l.pieces {
+            crate::yakata::build_from(c, &crate::yakata::mansion(p.seed, p.origin, p.rot), cx, cz);
+        }
+        return;
+    }
     if l.site.kind == Kind::Jingu && l.pieces.is_empty() {
         crate::kairo::build_from(c, seed, l.site.x.div_euclid(16), l.site.z.div_euclid(16), cx, cz);
         return;
@@ -3778,6 +3815,53 @@ mod tests {
         assert!(loot.iter().flatten().any(|s| s.id == crate::items::EZU_SHIRO && crate::ezu::kind_of(s.art) == crate::ezu::CAMP));
         let far = (0..200).filter(|k| crate::gen::chest_loot(0, DEEP, [*k, 70, 0], LOOT_CAMP).iter().flatten().filter(|s| s.id == crate::items::EZU_SHIRO).count() == 2).count();
         assert!((25..80).contains(&far), "une fois sur quatre : {far}");
+    }
+
+    /// G91 : en generation 4, le yashiki est le manoir de Minecraft (`yakata`) : pose au plus bas de son carre de cinq,
+    /// jamais sous la cote 60 de Minecraft, dans six chunks autour de son depart ; la porte de son genkan, ses murs de
+    /// shikkui, ses coffres garnis, ses fondations ; ses gens debout dans leurs salles.
+    #[test]
+    fn the_minecraft_mansion() {
+        let seed = crate::gen::Seed::current(20251);
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut block_at = |_: &mut (), p: [i32; 3]| {
+            let c = cache.entry((p[0].div_euclid(16), p[2].div_euclid(16))).or_insert_with(|| generate(0, seed, p[0].div_euclid(16), p[2].div_euclid(16)));
+            let i = idx(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i])
+        };
+        let s = super::find(seed, Kind::Yashiki, 0, 0, 40000).expect("un yashiki");
+        let l = layout_of(seed, &s).unwrap();
+        let p = l.pieces[0];
+        assert!(p.origin[1] >= 124);
+        let (a0, b0, a1, b1) = layout_chunks(seed, &l);
+        let (sx, sz) = (s.x.div_euclid(16), s.z.div_euclid(16));
+        assert!(sx - a0 <= 6 && a1 - sx <= 6 && sz - b0 <= 6 && b1 - sz <= 6, "{:?}", (a0, b0, a1, b1, sx, sz));
+        let m = crate::yakata::mansion(p.seed, p.origin, p.rot);
+        let e = m.pieces.iter().find(|q| q.kind == crate::yakata::kind::ENTRANCE).unwrap();
+        assert_eq!(block_at(&mut (), e.world([16, 2, 7])).0, AIR, "la porte");
+        assert_eq!(block_at(&mut (), e.world([16, 2, 2])).0, crate::dyes::concrete(crate::dyes::WHITE), "le shikkui");
+        assert_eq!(block_at(&mut (), e.world([0, 0, 3])).0, crate::woods::id(crate::woods::PLANKS, crate::woods::KEYAKI), "le plancher");
+        let below = block_at(&mut (), e.world([8, -1, 3])).0;
+        assert!(below == COBBLE || natural(below), "les fondations : {below}");
+        let chests: Vec<_> = m.cells.values().flatten().filter(|(_, c)| c.0 == CHEST).map(|(w, _)| *w).collect();
+        assert!(chests.len() >= 2);
+        for w in chests.iter().take(4) {
+            let (b, meta) = block_at(&mut (), *w);
+            assert_eq!((b, meta & 15), (CHEST, LOOT_MANSION));
+            assert!(crate::gen::chest_loot(0, seed, *w, LOOT_MANSION).iter().flatten().count() >= 1);
+        }
+        let mut folk = 0;
+        for cz in b0..=b1 {
+            for cx in a0..=a1 {
+                for (q, _) in residents(seed, cx, cz) {
+                    let feet = [q[0].floor() as i32, q[1] as i32, q[2].floor() as i32];
+                    assert_eq!(block_at(&mut (), feet).0, AIR, "debout en {feet:?}");
+                    assert_ne!(block_at(&mut (), [feet[0], feet[1] - 1, feet[2]]).0, AIR, "sur le sol en {feet:?}");
+                    folk += 1;
+                }
+            }
+        }
+        assert_eq!(folk, m.dwellers.len());
     }
 
     /// E6f : le yashiki hante se dresse dans les bois sombres : deux ou trois etages de salles, toutes reliees a

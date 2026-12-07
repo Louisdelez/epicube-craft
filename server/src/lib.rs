@@ -1271,7 +1271,16 @@ impl Server {
                 let h = gen::generate(0, seed, x.div_euclid(16), z.div_euclid(16)).top(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize).unwrap_or(s.y as usize);
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
                 // Le yashiki : dans la salle d'entree, ou devant la porte avec EPICUBE_DEHORS.
-                if s.kind == Kind::Yashiki {
+                // G91 : en generation 4, dans le genkan du manoir, ou devant sa porte.
+                if s.kind == Kind::Yashiki && seed.gen() >= 4 {
+                    let p = st::layout_of(seed, &s).unwrap().pieces[0];
+                    let m = shared::yakata::mansion(p.seed, p.origin, p.rot);
+                    let e = m.pieces.iter().find(|q| q.kind == shared::yakata::kind::ENTRANCE).unwrap();
+                    let out = std::env::var("EPICUBE_DEHORS").is_ok_and(|v| !v.is_empty());
+                    let at = e.world(if out { [19, 1, 7] } else { [12, 1, 7] });
+                    srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
+                    eprintln!("yashiki en {:?}, rotation {}", p.origin, p.rot);
+                } else if s.kind == Kind::Yashiki {
                     let p = st::layout_of(seed, &s).unwrap().pieces[0];
                     let plan = st::yashiki_plan(p.seed);
                     let out = std::env::var("EPICUBE_DEHORS").is_ok_and(|v| !v.is_empty());
