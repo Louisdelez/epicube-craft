@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **497 identiques (99 %)**, **4 différents (1 %)**,
-**0 absent** (bilan après G97, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **498 identiques (99 %)**, **3 différents (1 %)**,
+**0 absent** (bilan après G98, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -47,10 +47,10 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 6 | 0 | 0 | — (G24) |
 | 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 70 | 3 | 0 | fonctions d'objet ; `/datapack`, `/test` |
+| 20. Commandes (≈ 90, regroupées) | 73 | 71 | 2 | 0 | fonctions d'objet ; `/datapack` |
 | 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
 | 22. Raids et présages | 9 | 9 | 0 | 0 | — (G9) |
-| **Total** | **501** | **497** | **4** | **0** | |
+| **Total** | **501** | **498** | **3** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -744,7 +744,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/datapack` | packs de données | les mods se choisissent avant la partie | `différent` | — |
 | `/debug`, `/perf`, `/jfr` | mesures | `/mesure [demarrer|arreter]` (G12) | `identique` | — |
 | `/version` | version | `/version` (G12) | `identique` | — |
-| `/test` | tests de jeu | les tests du jeu tournent hors de la partie (`cargo test`) | `différent` | — |
+| `/test` | tests de jeu | `/epreuve` (G98, `epreuve.rs`) sur les shiken et les kensa : `lancer` (motifs `*` et `?`, fois, jusqu'à l'échec, rotation, par rangée), `lancer_plusieurs`, `lancer_ici` / `lancer_proche` / `lancer_vise` (250 et 15 blocs, le regard), `relancer_echecs`, `verifier` (quatre rotations, cent copies, lots vidés, arrêt au premier échec), `trouver`, `remettre_*`, `effacer_*` (`effacer_tout` : 250 blocs ou le rayon, jusqu'à 1024), `arreter`, `pos` (copier la position relative), `creer` (5 blocs, 48 au plus, sol de roche mère) ; grille de Minecraft (huit par rangée, 5 et 6 blocs d'écart, lots de 50) et bilan (requises, facultatives) ; les épreuves connues sont les modèles gardés | `identique` | `export` : réservé au développement dans Minecraft |
 | `/kick` | expulser | `/expulser` (G12) | `identique` | — |
 | `/ban`, `/ban-ip`, `/banlist`, `/pardon`, `/pardon-ip` | bannir | `/bannir`, `/bannir_ip`, `/bannis`, `/gracier`, `/gracier_ip`, vérifiés à l'entrée (`admin.rs`) (G12) | `identique` | — |
 | `/op`, `/deop` | droits | `/operateur` (`/op`), `/destituer` (`/deop`) : un opérateur lance la triche même sans triche ; l'hôte, l'administration (G12) | `identique` | — |

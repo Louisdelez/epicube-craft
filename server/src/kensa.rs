@@ -187,6 +187,8 @@ impl Server {
         }
         let line = if passed { format!("Épreuve « {} » réussie", t.model) } else { format!("Épreuve « {} » échouée : {why}", t.model) };
         self.announce(&line, if passed { chat::INFO } else { chat::ERROR });
+        // G98 : la serie de /epreuve qui l'a lancee.
+        self.test_done(pos, passed);
     }
 
     /// EPICUBE_DEMO=kensa : une epreuve gardee (un kensa de depart relie par un fil a un kensa de reussite), son

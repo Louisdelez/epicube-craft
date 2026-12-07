@@ -322,6 +322,7 @@ Pendant la saisie d'une commande, le jeu propose la suite : noms de commandes, p
 | `/profil nom <nom>`, `/profil id <identifiant>`, `/profil entite <cible>` | le profil d'un joueur, avec ses offres au clic : copier, donner sa tête, faire naître un wara-ningyō à son image | oui |
 | `/publier [vrai, faux] [port]` | ouvre la partie solo au réseau local (avec ou sans commandes pour les invités) ; aussi depuis la pause | hôte |
 | `/depublier` | ferme la partie au réseau local ; les autres joueurs s'en vont | hôte |
+| `/epreuve lancer <épreuves>`, `lancer_proche`, `lancer_ici`, `lancer_vise`, `relancer_echecs`, `verifier`, `trouver`, `remettre_…`, `effacer_…`, `arreter`, `pos`, `creer <nom>` | les épreuves des shiken (le `/test` de Minecraft) : les lancer, les rejouer, les retrouver, les effacer ; un bilan à la fin | oui |
 | `/liste` | liste les joueurs connectés | |
 | `/dire <texte>` | annonce un message à tous | |
 | `/moi <texte>` | décrit une action : « * Joueur ... » | |

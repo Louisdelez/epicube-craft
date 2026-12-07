@@ -278,6 +278,7 @@ impl Server {
             "transferer" => self.cmd_transfer(id, args),
             "version" => self.cmd_version(),
             "publier" => self.cmd_publish(args),
+            "epreuve" => self.cmd_test(id, args),
             "depublier" => self.cmd_unpublish(id),
             "recharger" => self.cmd_reload(),
             "mesure" => self.cmd_measure(args),
@@ -542,6 +543,7 @@ mod tests {
                 "inactivite" => " 5",
                 "transferer" => " exemple.org",
                 "profil" => " entite @s",
+                "epreuve" => " arreter",
                 _ => "",
             };
             // Ce qui demande un decor : une equipe, un objectif permis.

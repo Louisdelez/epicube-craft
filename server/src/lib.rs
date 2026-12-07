@@ -68,6 +68,7 @@ mod kensa;
 mod ashiba;
 mod kubi;
 pub mod kokai;
+mod epreuve;
 mod tokonoma;
 mod chikuonki;
 mod kakejiku;
@@ -953,6 +954,9 @@ struct Server {
     hinagata: HashMap<String, hinagata::Model>,
     /// Les epreuves en cours (voir `kensa`).
     trials: Vec<kensa::Running>,
+    /// G98 : la serie que `/epreuve` fait tourner, et les epreuves echouees de la derniere (FailedTestTracker).
+    series: Option<epreuve::Series>,
+    failed_tests: Vec<(String, bool)>,
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
     /// L'objet que tient celui qui casse le bloc en cours (les ciseaux rendent le feuillage tel quel).
@@ -1093,6 +1097,8 @@ impl Server {
             sign_due: Vec::new(),
             hinagata: HashMap::new(),
             trials: Vec::new(),
+            series: None,
+            failed_tests: Vec::new(),
             breach: 0,
             blame: None,
             blame_with: None,
@@ -6721,6 +6727,9 @@ impl Server {
         self.tick_hives();
         if !self.trials.is_empty() {
             self.tick_trials();
+        }
+        if self.series.is_some() {
+            self.tick_series();
         }
         self.natural_spawn();
         self.tick_projs();

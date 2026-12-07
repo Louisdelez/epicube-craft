@@ -65,18 +65,21 @@ pub struct Trial {
     pub setup_ticks: u32,
     /// Le message de la derniere fin.
     pub status: String,
+    /// G98 : une epreuve requise (GameTestInstance.required) : son echec fait echouer la serie ; sinon facultative.
+    pub required: bool,
 }
 
 impl Default for Trial {
     fn default() -> Trial {
-        Trial { model: String::new(), rotation: 0, max_ticks: MAX_TICKS, setup_ticks: 0, status: String::new() }
+        Trial { model: String::new(), rotation: 0, max_ticks: MAX_TICKS, setup_ticks: 0, status: String::new(), required: true }
     }
 }
 
 impl Trial {
     pub fn encode(&self) -> String {
         let clean = |s: &str| s.replace(['\n', '\r'], " ");
-        format!("modele={}\nrotation={}\nduree={}\npreparation={}\netat={}", clean(&self.model), self.rotation, self.max_ticks, self.setup_ticks, clean(&self.status))
+        let optional = if self.required { "" } else { "\nrequise=0" };
+        format!("modele={}\nrotation={}\nduree={}\npreparation={}\netat={}{optional}", clean(&self.model), self.rotation, self.max_ticks, self.setup_ticks, clean(&self.status))
     }
 
     pub fn decode(text: &str) -> Trial {
@@ -89,6 +92,7 @@ impl Trial {
                 "duree" => t.max_ticks = v.parse().unwrap_or(MAX_TICKS),
                 "preparation" => t.setup_ticks = v.parse().unwrap_or(0),
                 "etat" => t.status = v.to_string(),
+                "requise" => t.required = v != "0",
                 _ => {}
             }
         }
@@ -124,8 +128,9 @@ mod tests {
         assert_eq!((signal(START | EMIT), signal(START), signal(ACCEPT | POWERED)), (15, 0, 0));
         let get = |p: [i32; 3]| if p == [1, 0, 0] { (KENSA, START | EMIT) } else { (blocks::AIR, 0) };
         assert_eq!(crate::signal::emit_to(&get, [1, 0, 0], [1, 0, 0]), 15);
-        let t = Trial { model: "epreuves/porte".into(), rotation: 2, max_ticks: 0, setup_ticks: 5, status: "ok".into() };
+        let t = Trial { model: "epreuves/porte".into(), rotation: 2, max_ticks: 0, setup_ticks: 5, status: "ok".into(), required: true };
         let back = Trial::decode(&t.encode());
+        assert!(back.required && !Trial::decode(&Trial { required: false, ..t.clone() }.encode()).required);
         assert_eq!((back.model.as_str(), back.rotation, back.max_ticks, back.setup_ticks), ("epreuves/porte", 2, 1, 5));
         assert_eq!(Trial::decode("").max_ticks, MAX_TICKS);
         assert_eq!(origin([3, 4, 5]), [3, 5, 5]);
