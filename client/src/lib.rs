@@ -9174,6 +9174,9 @@ pub struct Shell {
     pub shelf: Option<skinlib::Shelf>,
     /// L'annuaire des parties en ligne, quand l'ecran Multijoueur est ouvert.
     pub browser: Option<browser::Browser>,
+    /// G106 : la partie de l'ecran Jouer ouverte depuis le titre (TitleScreen) : 1 Solo, 2 Multijoueur (le reseau
+    /// local, les serveurs gardes, la connexion directe), 3 En ligne (les parties d'Epicube Hub, nos Realms) ; 0 tout.
+    pub section: u8,
     /// Les amis du joueur ; leur barre s'ouvre sur tous les ecrans.
     pub friends: friends::Friends,
     /// Modes de jeu que l'on peut heberger, et la partie que l'on prepare.
@@ -9406,7 +9409,22 @@ impl Shell {
     }
 
     /// Ouvre l'ecran Multijoueur : l'annuaire des parties, et les modes que l'on peut heberger.
+    /// G106 : ouvre une partie de l'ecran Jouer (voir `section`), le mode qui lui va deja choisi.
+    pub fn open_section(&mut self, section: u8) {
+        self.open_multi();
+        self.section = section;
+        let first = self.modes.iter().find(|m| m.keep_world).or(self.modes.first()).map(|m| m.id.clone());
+        if let Some(b) = self.browser.as_mut() {
+            match section {
+                1 => b.mode = first.unwrap_or_default(),
+                2 => b.mode = browser::LOCAL.to_string(),
+                _ => {}
+            }
+        }
+    }
+
     pub fn open_multi(&mut self) {
+        self.section = 0;
         self.modes = modes::available();
         self.host.pick = self.host.pick.min(self.modes.len().saturating_sub(1));
         self.browser = Some(browser::Browser::open(self.account.as_ref().filter(|a| !a.expired).map(|a| a.token.clone())));
@@ -9698,7 +9716,7 @@ impl Shell {
         }
         narrateur::screen(match self.screen {
             Screen::Title => "Epicube Craft",
-            Screen::Multi => "Jouer",
+            Screen::Multi => ["Jouer", "Solo", "Multijoueur", "En ligne"][self.section.min(3) as usize],
             Screen::Settings | Screen::PauseSettings => "Paramètres",
             Screen::Pause => "Pause",
             Screen::Stats => "Statistiques",
@@ -10338,6 +10356,7 @@ pub fn run() {
         saves_open: false,
         doomed: None,
         browser: None,
+        section: 0,
         modes: Vec::new(),
         friends: friends::Friends::new(None),
         host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new(), kind: 0, pays: 0, flat: String::new() },
@@ -10374,7 +10393,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "prive" | "amis" | "heberger" | "pause-partie")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "solo" | "reseau" | "en-ligne")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -10418,6 +10437,10 @@ pub fn run() {
             shell.stats_tab = match d { "stats-objets" => 1, "stats-creatures" => 2, _ => 0 };
         }
         Some("multijoueur") => shell.open_multi(),
+        // G106 : les trois parties de l'ecran Jouer, ouvertes depuis le titre.
+        Some("solo") => shell.open_section(1),
+        Some("reseau") => shell.open_section(2),
+        Some("en-ligne") => shell.open_section(3),
         // L'ecran Jouer, la liste des parties sauvegardees ouverte.
         Some("sauvegardes") => {
             shell.open_multi();

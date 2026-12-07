@@ -8,7 +8,7 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G105) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G106) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
@@ -16,8 +16,8 @@ Bilan du 7 décembre 2026, après les phases A à G (G1 à G105) : chaque élém
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 501 (111) | 0 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 232 (26) | 0 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
-| Logique des blocs et interface | 452 | 440 (136) | 12 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 148 (99 %)** | **12 (0 %)** | **0 (0 %)** | |
+| Logique des blocs et interface | 452 | 441 (136) | 11 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 160** | **3 149 (99 %)** | **11 (0 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -48,9 +48,10 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
   filtrage, distance des entités et de simulation, fondu des chunks, flou des menus, barre du spectateur, F3 + F6,
   F3 + L, panorama et générique sont venus en G21 ; en G29, nuages, lissage de la lumière, mélange des biomes et
   créatures dans la distance de simulation ; en G30, sélecteur de mode F3 + F4 et effets de spectateur ; en G75, le
-  japonais (police Misaki, langue, méthode d'entrée, police Unicode forcée) ; 15 écarts (noms des objets non
-  traduits, chat signé sans objet, décor du titre dessiné) ; les règles des blocs sont presque toutes
-  identiques (215 sur 216).
+  japonais (police Misaki, langue, méthode d'entrée, police Unicode forcée) ; en G104, l'audio directionnel ; en
+  G106, l'écran titre en Solo, Multijoueur et En ligne ; 11 écarts (noms des objets non traduits, chat signé sans
+  objet, décor du titre dessiné, signalement, profilage, musiques des contrées à composer, ajouts d'Epicube) ; les
+  règles des blocs sont toutes identiques (216 sur 216).
 
 « Identique » veut dire même rôle et mêmes chiffres, au thème près. « Différent » : l'élément existe mais au moins une règle ou un chiffre s'écarte (l'écart est donné dans le détail). « Absent » : rien ne joue ce rôle ; le détail propose un équivalent japonais.
 
@@ -261,6 +262,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G103 | Le nombre de recettes recompté (atelier, fours, tailleur, forge) | 03 | fait (2026-12-07) |
 | G104 | L'audio directionnel : rendu binaural des bruitages (écart interaural, ombre de la tête, pavillon) | 05 | fait (2026-12-07) |
 | G105 | Les tableaux et les cadres en entités : kakejiku, tokonoma et hotaru-tokonoma accrochés (boîtes, appuis, chevauchement, chute toutes les 100 ticks, coups, tirs, explosions, /invoquer, /donnees, anciens blocs convertis) | 01 | fait (2026-12-08) |
+| G106 | L'écran titre de Minecraft : Solo, Multijoueur, En ligne, puis Options et Quitter côte à côte | 05 | fait (2026-12-08) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -346,6 +348,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-07 | G103 | Recompte des recettes : 3 425 entrées d'atelier (951 en forme), 155 cuissons, 48 au tatara, 14 au shichirin et au feu de camp, 298 coupes au tailleur, 18 gabarits de forge ; la fiche disait « quelques centaines », chiffre d'avant les phases G ; fiche 03 : 501 sur 501 (3 144 identiques, 16 différents) |
 | 2026-12-07 | G104 | « Audio directionnel » (page Son, gardé dans les paramètres) : chaque bruitage placé se rend pour deux oreilles (écart interaural de Woodworth jusqu'à 0,66 ms, ombre de la tête jusqu'à 1,2 kHz, pavillon jusqu'à 5 kHz pour ce qui vient de derrière) ; fiche 05 : HRTF identique (3 145 identiques, 15 différents) |
 | 2026-12-08 | G105 | les kakejiku, tokonoma et hotaru-tokonoma deviennent des entités accrochées comme Painting, ItemFrame et GlowItemFrame (`shared::kakeru`, `server/src/kakeru.rs`, genres 215 à 217) : boîte d'un seizième contre le mur (la peinture à sa taille, le cadre de douze seizièmes), appuis pleins ou diodes, rien qui les heurte ni ne les chevauche (deux kakejiku jamais, rien de tourné pareil), vérifié toutes les 100 ticks ; frappées (rien pour le créatif), touchées d'un tir ou d'une explosion, elles tombent avec leur objet ; deux tokonoma dans la même case en coin ; `Fixed`, `Invisible`, `ItemRotation`, `Facing`, `facing`, `variant`, `block_pos` à /invoquer et /donnees (painting, item_frame, glow_item_frame) ; balance onmyō et ezu exposés lus sur les entités ; les anciens blocs (mondes, génération, commandes) deviennent des entités ; fiche 01 : identiques (3 148 identiques, 12 différents) |
+| 2026-12-08 | G106 | l'écran titre comme celui de Minecraft : Solo (les modes qu'on héberge, le premier à monde gardé choisi), Multijoueur (le réseau local, les serveurs gardés, la connexion directe ; pas dans un navigateur), En ligne (les parties d'Epicube Hub, nos Realms), puis Paramètres et Quitter côte à côte, Langue et Accessibilité ; l'écran Jouer prend le titre de la partie ouverte (narrateur compris), sa liste s'arrête au-dessus du type de monde ; traductions anglaise et japonaise ; vitrines `EPICUBE_DEMO=titre`, `solo`, `reseau`, `en-ligne` ; fiche 05 : écran titre identique (3 149 identiques, 11 différents) |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

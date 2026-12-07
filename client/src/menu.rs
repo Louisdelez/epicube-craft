@@ -376,17 +376,35 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 wd.ui.text(cx - sw / 2.0, cy - 4.0 * s, s, text, [1.0, 1.0, 0.0, 1.0]);
                 wd.ui.transform_since(mark, cx, cy, -20f32.to_radians(), pulse * fit);
             }
+            // G106 : comme l'ecran titre de Minecraft : Solo, Multijoueur, En ligne (nos Realms), puis Options et
+            // Quitter cote a cote.
             let mut y = (h * 0.44).floor();
-            if wd.button(x, y, bw, bh, "Jouer") {
-                sh.open_multi();
+            if wd.button(x, y, bw, bh, "Solo") {
+                sh.open_section(1);
             }
             y += bh + gap;
-            if wd.button(x, y, bw, bh, "Paramètres") {
+            // Dans un navigateur, ni reseau local ni connexion directe.
+            if !crate::plat::WEB {
+                if wd.button(x, y, bw, bh, "Multijoueur") {
+                    sh.open_section(2);
+                }
+                y += bh + gap;
+            }
+            if wd.button(x, y, bw, bh, "En ligne") {
+                sh.open_section(3);
+            }
+            y += bh + gap + (4.0 * s).floor();
+            let half = ((bw - gap) / 2.0).floor();
+            // Dans un navigateur, on ferme l'onglet ; sur iPhone et iPad, on quitte par le systeme.
+            let quits = !crate::plat::WEB && !cfg!(any(target_os = "ios", target_os = "tvos"));
+            if wd.button(x, y, if quits { half } else { bw }, bh, "Paramètres") {
                 sh.screen = Screen::Settings;
+            }
+            if quits && wd.button(x + bw - half, y, half, bh, "Quitter") {
+                action = Action::Quit;
             }
             y += bh + gap;
             // G31 : la langue et l'accessibilite, des l'ecran titre (comme les deux petits boutons de Minecraft).
-            let half = ((bw - gap) / 2.0).floor();
             let lang = crate::langue::LANGS[(sh.settings.lang as usize).min(crate::langue::LANGS.len() - 1)].1;
             if wd.button(x, y, half, bh, &format!("Langue : {lang}")) {
                 sh.settings.lang = (sh.settings.lang + 1) % crate::langue::LANGS.len() as u8;
@@ -395,11 +413,6 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if wd.button(x + bw - half, y, half, bh, "Accessibilité") {
                 sh.access_page = true;
                 sh.screen = Screen::Settings;
-            }
-            y += bh + gap;
-            // Dans un navigateur, on ferme l'onglet ; sur iPhone et iPad, on quitte par le systeme.
-            if !crate::plat::WEB && !cfg!(any(target_os = "ios", target_os = "tvos")) && wd.button(x, y, bw, bh, "Quitter") {
-                action = Action::Quit;
             }
             // Sous quel nom on joue : le compte du launcher, ou hors ligne.
             let who = match &sh.account {
@@ -411,7 +424,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             wd.ui.text(4.0 * s, h - 12.0 * s, s, "Epicube Craft 0.18.1", GREY);
         }
         Screen::Multi => {
-            title(&mut wd, "Jouer", (h * 0.03).floor(), 3.0 * s);
+            let heading = ["Jouer", "Solo", "Multijoueur", "En ligne"][sh.section.min(3) as usize];
+            title(&mut wd, heading, (h * 0.03).floor(), 3.0 * s);
             let Some(b) = sh.browser.as_mut() else { return action };
             b.poll();
             // A gauche les modes de jeu, a droite les parties du mode choisi.
@@ -434,6 +448,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if !crate::plat::WEB {
                 modes.push((crate::browser::LOCAL.into(), "Réseau local".into(), b.lan_games().len() + b.saved.len()));
             }
+            // G106 : la partie ouverte depuis le titre : les modes qu'on heberge (Solo), le reseau local (Multijoueur),
+            // les parties d'Epicube Hub (En ligne).
+            match sh.section {
+                1 => modes.retain(|m| sh.modes.iter().any(|k| k.id == m.0)),
+                2 => modes.retain(|m| m.0 == crate::browser::LOCAL),
+                3 => modes.retain(|m| online.iter().any(|c| c.0 == m.0)),
+                _ => {}
+            }
             if !modes.iter().any(|m| m.0 == b.mode) {
                 b.mode = modes.first().map(|m| m.0.clone()).unwrap_or_default();
             }
@@ -448,7 +470,11 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             let picked_name = modes.iter().find(|c| c.0 == b.mode).map_or(String::new(), |c| c.1.clone());
             modes.retain(|m| wanted.is_empty() || shared::commands::plain(&m.1).contains(&wanted));
             let mut y = top + 12.0 * s + bh;
-            let room = ((bottom - 32.0 * s - y) / (bh + 2.0 * s)).floor().max(1.0) as usize;
+            // La liste s'arrete au-dessus du type de monde (et de ses couches ou de son pays) quand il se montre.
+            let typed = !crate::plat::WEB && sh.modes.iter().any(|m| m.id == b.mode && m.keep_world);
+            let extra = shared::sekai::flat(sh.host.kind).is_some() || sh.host.kind == shared::sekai::SEUL_PAYS;
+            let list_bottom = if typed { bottom - 26.0 * s - bh - 18.0 * s - if extra { bh + 14.0 * s } else { 0.0 } } else { bottom - 32.0 * s };
+            let room = ((list_bottom - y) / (bh + 2.0 * s)).floor().max(1.0) as usize;
             // La liste defile a la molette quand elle depasse ; un repere a droite dit ou l'on en est.
             let most = modes.len().saturating_sub(room);
             if wd.over(ix, y, iw, room as f32 * (bh + 2.0 * s)) && inp.scroll != 0.0 {

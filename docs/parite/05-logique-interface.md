@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 224 (95 %) | 12 (5 %) | 0 (0 %) |
-| **Total** | **452** | **440 (97 %)** | **12 (3 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 225 (95 %) | 11 (5 %) | 0 (0 %) |
+| **Total** | **452** | **441 (98 %)** | **11 (2 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -497,7 +497,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | Jouer, Paramètres, Quitter `menu.rs:178-189` | `différent` (Solo et en ligne réunis dans « Jouer ») | — |
+| Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | Solo (les modes qu'on héberge), Multijoueur (réseau local, serveurs gardés, connexion directe), En ligne (les parties d'Epicube Hub, nos Realms), puis Paramètres et Quitter côte à côte, Langue et Accessibilité (`menu.rs`, `Shell::open_section`, G106) | `identique` | En ligne : l'annuaire d'Epicube Hub |
 | Panorama animé + texte jaune aléatoire | ambiance | motif seigaiha `blocks.rs:245` | `différent` | Panorama de pagode au coucher de soleil |
 | Boutons Langue et Accessibilité | réglages | G31 : sur l'écran titre, « Langue » (français, anglais, japonais) et « Accessibilité » ; aussi dans les paramètres | `identique` | — |
 | Liste des mondes (créer, supprimer, reprendre) | solo | `menu.rs:201-219` | `identique` | — |
