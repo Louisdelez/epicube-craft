@@ -1479,6 +1479,226 @@ fn temple_cache(dx: i32, dy: i32, dz: i32, r: u32) -> Option<Cell> {
     })
 }
 
+/// G80 : le temple moussu de la generation 4, dresse comme le temple de la jungle de Minecraft (JungleTemplePiece) :
+/// 12 cases sur 15, trois etages et une salle enfouie ; deux cordes tendues font tirer deux lanceurs caches sous la
+/// tsuta, un coffre au bout du couloir ; trois leviers sur trois ishigaki sculptes menent trois poussoirs gluants
+/// et un relais ofuda : le plus loin de l'escalier, puis le plus proche, rabaisser le plus proche, puis le plus loin,
+/// et un bloc du sol de la grande salle est tire, ouvrant la cache du second coffre. Les murs : 4 sur 10 de pierre,
+/// le reste moussu. Cases : x de -6 a 5, y de -4 a 9, z de -7 a 7 (le devant, ses marches, au sud).
+pub const JUNGLE_LO: [i32; 3] = [-6, -4, -7];
+pub const JUNGLE_HI: [i32; 3] = [5, 9, 7];
+/// Les trois leviers, du plus proche de l'escalier au plus loin.
+pub const JUNGLE_LEVERS: [[i32; 3]; 3] = [[2, -2, -5], [3, -2, -5], [4, -2, -5]];
+/// Le bloc du sol de la grande salle que tire l'enigme, et le coffre cache.
+pub const JUNGLE_FLOOR: [i32; 3] = [2, 0, -1];
+pub const JUNGLE_SECRET: [i32; 3] = [3, -3, -3];
+/// Les deux lanceurs, et une case de chaque corde.
+pub const JUNGLE_DISPENSERS: [[i32; 3]; 2] = [[-3, -2, 6], [3, -2, 4]];
+pub const JUNGLE_WIRES: [[i32; 3]; 2] = [[-3, -3, -1], [1, -3, 4]];
+
+fn jungle_grid(seed: u32) -> std::rc::Rc<Vec<Cell>> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(u32, std::rc::Rc<Vec<Cell>>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    if let Some(g) = CACHE.with(|c| c.borrow().iter().find(|(s, _)| *s == seed).map(|(_, g)| g.clone())) {
+        return g;
+    }
+    let g = std::rc::Rc::new(jungle_build(seed));
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 8 {
+            c.remove(0);
+        }
+        c.push((seed, g.clone()));
+    });
+    g
+}
+
+/// Le temple dans les coordonnees de la piece de Minecraft (x de 0 a 11, y de -4 a 9, z de 0 a 14 ; le nord
+/// des blocs vers les z croissants), case par case, dans l'ordre ou elle les pose.
+fn jungle_build(seed: u32) -> Vec<Cell> {
+    use crate::signal::attach_index;
+    const W: i32 = 12;
+    const D: i32 = 15;
+    let mut g: Vec<Cell> = vec![None; (W * 14 * D) as usize];
+    let at = |x: i32, y: i32, z: i32| ((y + 4) * W * D + z * W + x) as usize;
+    let stone = |x: i32, y: i32, z: i32| some(if hash(x, y, z, seed ^ 0x7E3B) % 10 < 4 { COBBLE } else { MOSS });
+    let mut put = |x: i32, y: i32, z: i32, c: Cell| g[at(x, y, z)] = c;
+    let mut boxes: Vec<([i32; 3], [i32; 3], bool)> = Vec::new();
+    // (de, a, pierre) : pierre ou air, dans l'ordre.
+    let b = |v: &mut Vec<_>, a: [i32; 3], z: [i32; 3]| v.push((a, z, true));
+    let air = |v: &mut Vec<_>, a: [i32; 3], z: [i32; 3]| v.push((a, z, false));
+    b(&mut boxes, [0, -4, 0], [11, 0, 14]);
+    b(&mut boxes, [2, 1, 2], [9, 2, 2]);
+    b(&mut boxes, [2, 1, 12], [9, 2, 12]);
+    b(&mut boxes, [2, 1, 3], [2, 2, 11]);
+    b(&mut boxes, [9, 1, 3], [9, 2, 11]);
+    b(&mut boxes, [1, 3, 1], [10, 6, 1]);
+    b(&mut boxes, [1, 3, 13], [10, 6, 13]);
+    b(&mut boxes, [1, 3, 2], [1, 6, 12]);
+    b(&mut boxes, [10, 3, 2], [10, 6, 12]);
+    b(&mut boxes, [2, 3, 2], [9, 3, 12]);
+    b(&mut boxes, [2, 6, 2], [9, 6, 12]);
+    b(&mut boxes, [3, 7, 3], [8, 7, 11]);
+    b(&mut boxes, [4, 8, 4], [7, 8, 10]);
+    air(&mut boxes, [3, 1, 3], [8, 2, 11]);
+    air(&mut boxes, [4, 3, 6], [7, 3, 9]);
+    air(&mut boxes, [2, 4, 2], [9, 5, 12]);
+    air(&mut boxes, [4, 6, 5], [7, 6, 9]);
+    air(&mut boxes, [5, 7, 6], [6, 7, 8]);
+    air(&mut boxes, [5, 1, 2], [6, 2, 2]);
+    air(&mut boxes, [5, 2, 12], [6, 2, 12]);
+    air(&mut boxes, [5, 5, 1], [6, 5, 1]);
+    air(&mut boxes, [5, 5, 13], [6, 5, 13]);
+    for p in [[1, 5, 5], [10, 5, 5], [1, 5, 9], [10, 5, 9]] {
+        air(&mut boxes, p, p);
+    }
+    for z in [0, 14] {
+        for x in [2, 4, 7, 9] {
+            b(&mut boxes, [x, 4, z], [x, 5, z]);
+        }
+    }
+    b(&mut boxes, [5, 6, 0], [6, 6, 0]);
+    for x in [0, 11] {
+        for z in (2..=12).step_by(2) {
+            b(&mut boxes, [x, 4, z], [x, 5, z]);
+        }
+        b(&mut boxes, [x, 6, 5], [x, 6, 5]);
+        b(&mut boxes, [x, 6, 9], [x, 6, 9]);
+    }
+    for (x, z) in [(2, 2), (9, 2), (2, 12), (9, 12)] {
+        b(&mut boxes, [x, 7, z], [x, 9, z]);
+    }
+    for (x, z) in [(4, 4), (7, 4), (4, 10), (7, 10)] {
+        b(&mut boxes, [x, 9, z], [x, 9, z]);
+    }
+    b(&mut boxes, [5, 9, 7], [6, 9, 7]);
+    for (a, z, solid) in boxes.drain(..) {
+        for y in a[1]..=z[1] {
+            for zz in a[2]..=z[2] {
+                for x in a[0]..=z[0] {
+                    put(x, y, zz, if solid { stone(x, y, zz) } else { some(AIR) });
+                }
+            }
+        }
+    }
+    // Les marches de muraille : la meta porte le cote haut (l'ordre de DIRS4 : est, ouest, sud, nord), et le nord
+    // des blocs de la piece est vers ses z croissants.
+    let (east, west, south, north) = (Some((COBBLE_STAIRS, 0)), Some((COBBLE_STAIRS, 1)), Some((COBBLE_STAIRS, 2)), Some((COBBLE_STAIRS, 3)));
+    for (x, y, z) in [(5, 9, 6), (6, 9, 6), (4, 0, 0), (5, 0, 0), (6, 0, 0), (7, 0, 0), (4, 1, 8), (4, 2, 9), (4, 3, 10), (7, 1, 8), (7, 2, 9), (7, 3, 10)] {
+        put(x, y, z, north);
+    }
+    put(5, 9, 8, south);
+    put(6, 9, 8, south);
+    let mut stones: Vec<([i32; 3], [i32; 3])> = vec![([4, 1, 9], [4, 1, 9]), ([7, 1, 9], [7, 1, 9]), ([4, 1, 10], [7, 2, 10]), ([5, 4, 5], [6, 4, 5])];
+    let fill = |put: &mut dyn FnMut(i32, i32, i32, Cell), v: &mut Vec<([i32; 3], [i32; 3])>| {
+        for (a, z) in v.drain(..) {
+            for y in a[1]..=z[1] {
+                for zz in a[2]..=z[2] {
+                    for x in a[0]..=z[0] {
+                        put(x, y, zz, stone(x, y, zz));
+                    }
+                }
+            }
+        }
+    };
+    let clear = |put: &mut dyn FnMut(i32, i32, i32, Cell), a: [i32; 3], z: [i32; 3]| {
+        for y in a[1]..=z[1] {
+            for zz in a[2]..=z[2] {
+                for x in a[0]..=z[0] {
+                    put(x, y, zz, some(AIR));
+                }
+            }
+        }
+    };
+    fill(&mut put, &mut stones);
+    put(4, 4, 5, east);
+    put(7, 4, 5, west);
+    // L'escalier qui descend a la salle enfouie.
+    for i in 0..4 {
+        put(5, -i, 6 + i, south);
+        put(6, -i, 6 + i, south);
+        clear(&mut put, [5, -i, 7 + i], [6, -i, 9 + i]);
+    }
+    clear(&mut put, [1, -3, 12], [10, -1, 13]);
+    clear(&mut put, [1, -3, 1], [3, -1, 13]);
+    clear(&mut put, [1, -3, 1], [9, -1, 5]);
+    for z in (1..=13).step_by(2) {
+        stones.push(([1, -3, z], [1, -2, z]));
+    }
+    for z in (2..=12).step_by(2) {
+        stones.push(([1, -1, z], [3, -1, z]));
+    }
+    stones.extend([([2, -2, 1], [5, -2, 1]), ([7, -2, 1], [9, -2, 1]), ([6, -3, 1], [6, -3, 1]), ([6, -1, 1], [6, -1, 1])]);
+    fill(&mut put, &mut stones);
+    // Les supports d'accroche : (vers le support) ; ATTACH : sol, est, ouest, sud, nord, plafond.
+    let hook = |to: [i32; 3]| Some((HOOK, attach_index(to) << 1));
+    let (to_e, to_w, to_s, to_n) = ([1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]);
+    // Le premier piege : la corde en travers du couloir, le fil de reiseki jusqu'au lanceur du bout.
+    put(1, -3, 8, hook(to_w));
+    put(4, -3, 8, hook(to_e));
+    put(2, -3, 8, some(TRIPWIRE));
+    put(3, -3, 8, some(TRIPWIRE));
+    for z in 1..=7 {
+        put(5, -3, z, some(WIRE));
+    }
+    put(4, -3, 1, some(WIRE));
+    put(3, -3, 1, some(MOSS));
+    // Le lanceur regarde le couloir (le nord de la piece) ; la tsuta le cache (sa face au sud).
+    put(3, -2, 1, Some((DISPENSER, 5)));
+    put(3, -2, 2, Some((crate::blocks::TSUTA, 1 << 2)));
+    // Le second piege, devant le coffre.
+    put(7, -3, 1, hook(to_s));
+    put(7, -3, 5, hook(to_n));
+    for z in 2..=4 {
+        put(7, -3, z, some(TRIPWIRE));
+    }
+    put(8, -3, 6, some(WIRE));
+    put(9, -3, 6, some(WIRE));
+    put(9, -3, 5, some(WIRE));
+    put(9, -3, 4, some(MOSS));
+    put(9, -2, 4, some(WIRE));
+    put(9, -2, 3, Some((DISPENSER, 1)));
+    put(8, -1, 3, Some((crate::blocks::TSUTA, 1)));
+    put(8, -2, 3, Some((crate::blocks::TSUTA, 1)));
+    put(8, -3, 3, Some((CHEST, LOOT_TEMPLE)));
+    for (x, y, z) in [(9, -3, 2), (8, -3, 1), (4, -3, 5), (5, -2, 5), (5, -1, 5), (6, -3, 5), (7, -2, 5), (7, -1, 5), (8, -3, 5)] {
+        put(x, y, z, some(MOSS));
+    }
+    stones.push(([9, -1, 1], [9, -1, 5]));
+    fill(&mut put, &mut stones);
+    // L'enigme : la salle des poussoirs, les trois ishigaki sculptes et leurs leviers (accroches au sud).
+    clear(&mut put, [8, -3, 8], [10, -1, 10]);
+    let chiseled = crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE);
+    for x in 8..=10 {
+        put(x, -2, 11, some(chiseled));
+        put(x, -2, 12, Some((LEVER, attach_index(to_s) << 1)));
+    }
+    stones.extend([([8, -3, 8], [8, -3, 10]), ([10, -3, 8], [10, -3, 10])]);
+    fill(&mut put, &mut stones);
+    put(10, -2, 9, some(MOSS));
+    put(8, -2, 9, some(WIRE));
+    put(8, -2, 10, some(WIRE));
+    put(10, -1, 9, some(WIRE));
+    // Poussoirs gluants : vers le haut, et deux vers l'ouest (DIRS6 : est, ouest, haut, bas, sud, nord).
+    put(9, -2, 8, Some((STICKY_PISTON, 2)));
+    put(10, -2, 8, Some((STICKY_PISTON, 1)));
+    put(10, -1, 8, Some((STICKY_PISTON, 1)));
+    // Le relais ofuda : il sort au sud de la piece (DIRS4 : 2).
+    put(10, -2, 10, Some((REPEATER, 2)));
+    put(9, -3, 10, Some((CHEST, LOOT_TEMPLE)));
+    g
+}
+
+/// G80 : une case du temple moussu de la generation 4 (le devant au sud : z de la piece = 7 - dz).
+fn jungle(dx: i32, dy: i32, dz: i32, seed: u32) -> Cell {
+    let (x, z) = (dx + 6, 7 - dz);
+    if !(0..12).contains(&x) || !(0..15).contains(&z) || !(-4..=9).contains(&dy) {
+        return None;
+    }
+    jungle_grid(seed)[((dy + 4) * 12 * 15 + z * 12 + x) as usize]
+}
+
 /// Torii d'obsidienne effondre : un cadre incomplet, des eclats au sol, un coffre ; enfoui dessous, du gravier a
 /// fouiller (les ruines enfouies de Minecraft, D16i), un sur vingt-trois de la table rare.
 fn ruin(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
@@ -1687,11 +1907,13 @@ pub const P_UMI: u16 = 32;
 pub const P_UMI_BIG: u16 = 33;
 pub const P_SHUKUBA: u16 = 34;
 pub const P_KOZAN: u16 = 35;
+/// G80 : le temple moussu de la generation 4 (celui de Minecraft).
+pub const P_JUNGLE: u16 = 36;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 36] = [
+pub static PIECES: [Template; 37] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -1728,6 +1950,7 @@ pub static PIECES: [Template; 36] = [
     Template { lo: crate::minasoko::BIG_LO, hi: crate::minasoko::BIG_HI, conns: &[], rigid: true, beard: false },
     Template { lo: crate::shukuba::LO, hi: crate::shukuba::HI, conns: &[], rigid: true, beard: false },
     Template { lo: [-96, 0, -96], hi: [112, 0, 112], conns: &[], rigid: true, beard: false },
+    Template { lo: JUNGLE_LO, hi: JUNGLE_HI, conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -2269,7 +2492,7 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
     let (kind, t) = match set {
         haichi::VILLAGES if force || village_land(pays) => (Kind::Village, P_CENTER),
         haichi::PYRAMIDS if force || pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
-        haichi::JUNGLE_TEMPLES if force || matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, P_TEMPLE),
+        haichi::JUNGLE_TEMPLES if force || matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, if seed.gen() >= 4 { P_JUNGLE } else { P_TEMPLE }),
         haichi::RUINED_PORTALS => (Kind::Ruin, P_RUIN),
         haichi::CAMPS if force || camp_land(pays) => (Kind::Camp, P_CAMP),
         haichi::MANSIONS if force || matches!(pays, crate::pays::Pays::DarkForest | crate::pays::Pays::PaleGarden) => (Kind::Yashiki, P_YASHIKI),
@@ -2441,7 +2664,18 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
     } else {
         let rot = rng.range(0, 4) as u8;
         let mut p = haichi::place(&VILLAGE_PLAN, t, [x, y, z], rot, 0, rng.next());
-        if PIECES[t as usize].rigid {
+        if t == P_JUNGLE {
+            // G80 : comme updateAverageGroundHeight de Minecraft : le sol de la piece a la hauteur moyenne du terrain
+            // sous elle (le premier air au-dessus), sans regarder la mer.
+            let (mut sum, mut n) = (0i64, 0i64);
+            for x in p.lo[0]..=p.hi[0] {
+                for z in p.lo[2]..=p.hi[2] {
+                    sum += ground(x, z) as i64 + 1;
+                    n += 1;
+                }
+            }
+            p = haichi::place(&VILLAGE_PLAN, t, [x, (sum / n.max(1)) as i32, z], rot, 0, p.seed);
+        } else if PIECES[t as usize].rigid {
             // Au plus bas des quatre coins.
             let low = [(p.lo[0], p.lo[2]), (p.lo[0], p.hi[2]), (p.hi[0], p.lo[2]), (p.hi[0], p.hi[2])].iter().map(|(a, b)| ground(*a, *b)).min().unwrap();
             if !force && low <= sea + 1 {
@@ -2854,6 +3088,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
         P_SHRINE => shrine(dx, dy, dz),
         P_KOFUN => kofun(dx, dy, dz, l.sandy, l.site.seed, true),
         P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed), true),
+        P_JUNGLE => jungle(dx, dy, dz, p.seed),
         P_CAMP => camp(dx, dy, dz),
         P_YASHIKI => yashiki(&yashiki_plan(p.seed), dx, dy, dz, r),
         P_JINGU => crate::jingu::block(&crate::jingu::plan(p.seed), dx, dy, dz, p.seed),
@@ -3740,6 +3975,63 @@ mod tests {
             assert_eq!(block_at(&mut cache, q).0, AIR);
             assert!(natural(block_at(&mut cache, [q[0], q[1] - 1, q[2]]).0));
         }
+    }
+
+    /// G80 : en generation 4, le temple moussu est celui de Minecraft : 12 cases sur 15, trois etages et la salle
+    /// enfouie, de pierre (quatre sur dix) et de pierre moussue ; deux cordes tendues et leurs lanceurs caches sous la
+    /// tsuta, deux coffres, l'enigme de trois leviers poses sur l'ishigaki sculpte (trois poussoirs gluants, un relais).
+    #[test]
+    fn the_jungle_temple_is_minecrafts() {
+        let seed = crate::gen::Seed::new(20251, 4);
+        let l = sites_in(seed, &[haichi::JUNGLE_TEMPLES], 0, 0, 12000).into_iter().next().expect("un temple");
+        let p = l.pieces[0];
+        assert_eq!(p.t, P_JUNGLE);
+        let mut n: HashMap<B, usize> = HashMap::new();
+        for dy in -4..=9 {
+            for dz in -7..=7 {
+                for dx in -6..=5 {
+                    *n.entry(jungle(dx, dy, dz, p.seed).map_or(AIR, |c| c.0)).or_default() += 1;
+                }
+            }
+        }
+        let chiseled = crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE);
+        let count = |b: B| n.get(&b).copied().unwrap_or(0);
+        assert_eq!((count(LEVER), count(STICKY_PISTON), count(REPEATER), count(chiseled)), (3, 3, 1, 3));
+        assert_eq!((count(HOOK), count(TRIPWIRE), count(DISPENSER), count(CHEST), count(crate::blocks::TSUTA)), (4, 5, 2, 2, 3));
+        let (cobble, moss) = (count(COBBLE), count(MOSS));
+        assert!(cobble * 10 > (cobble + moss) * 3 && cobble * 10 < (cobble + moss) * 5, "{cobble} / {moss}");
+        // Dans le monde, tourne avec la piece.
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut at = |d: [i32; 3]| {
+            let w = p.world(d);
+            let c = cache.entry((w[0].div_euclid(16), w[2].div_euclid(16))).or_insert_with(|| generate(0, seed, w[0].div_euclid(16), w[2].div_euclid(16)));
+            let i = idx(w[0].rem_euclid(16) as usize, w[1] as usize, w[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i])
+        };
+        let turn = |v: [i32; 3]| crate::hinagata::transform(v, 0, p.rot);
+        for lv in JUNGLE_LEVERS {
+            let (b, m) = at(lv);
+            assert_eq!((b, m & 1), (LEVER, 0));
+            assert_eq!(crate::signal::attach_of(m), turn([0, 0, 1]), "accroche a son ishigaki");
+            assert_eq!(at([lv[0], lv[1], lv[2] + 1]).0, chiseled);
+        }
+        for (d, face) in JUNGLE_DISPENSERS.iter().zip([[0, 0, -1], [-1, 0, 0]]) {
+            let (b, m) = at(*d);
+            assert_eq!(b, DISPENSER);
+            assert_eq!(crate::signal::DIRS6[(m & 7) as usize], turn(face), "le lanceur vise le couloir");
+        }
+        for w in JUNGLE_WIRES {
+            assert_eq!(at(w).0, TRIPWIRE);
+        }
+        assert_eq!(at(JUNGLE_SECRET), (CHEST, LOOT_TEMPLE));
+        assert_eq!(at([2, -3, 4]), (CHEST, LOOT_TEMPLE));
+        assert!(matches!(at(JUNGLE_FLOOR).0, COBBLE | MOSS), "le sol de la grande salle");
+        for dx in -2..=1 {
+            assert_eq!(at([dx, 0, 7]).0, COBBLE_STAIRS, "les marches du devant");
+        }
+        // Les anciens mondes gardent leur temple.
+        let old = sites_in(DEEP, &[haichi::JUNGLE_TEMPLES], 0, 0, 12000).into_iter().next().expect("un temple");
+        assert_eq!(old.pieces[0].t, P_TEMPLE);
     }
 
     /// G77 : en generation 4, la cave de la kamakura est d'ishigaki dont une pierre sur dix-sept loge un ishi-mushi, et

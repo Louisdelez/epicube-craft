@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G79) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G80) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
 | Blocs et objets | 1 815 | 1 810 (88) | 5 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 495 (111) | 6 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 232 | 213 (26) | 19 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Monde et génération | 232 | 214 (26) | 18 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 437 (136) | 15 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 115 (99 %)** | **45 (1 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 116 (99 %)** | **44 (1 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -235,6 +235,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G77 | La cave de l'igloo : ishigaki, pierres à ishi-mushi, panneau fléché | 04 | fait (2026-12-07) |
 | G78 | Les fossiles de la vallée des âmes : quatorze formes | 04 | fait (2026-12-07) |
 | G79 | Le flanc du bloc d'herbe prend la teinte du pays | 04 | fait (2026-12-07) |
+| G80 | Le temple moussu de Minecraft : deux pièges, l'énigme des trois leviers | 04 | fait (2026-12-07) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -294,6 +295,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-07 | G77 | en génération 4, la cave de la kamakura (le sous-sol de l'igloo) est d'ishigaki moussu, fendu ou sculpté par endroits, une pierre sur dix-sept y loge un ishi-mushi, et un panneau fléché montre les deux geôles | 7b |
 | 2026-12-07 | G78 | en génération 4, les fossiles de la vallée des âmes ont quatorze formes tirées à parts égales, autant que les gabarits de Minecraft ; les six d'avant restent celles de la génération 2 | 8a |
 | 2026-12-07 | G79 | le flanc du bloc d'herbe se teint comme dans Minecraft : seule sa bordure d'herbe (alpha 254 dans la tuile) prend la couleur du pays, marquée dans la teinte des sommets et lue par le shader | 3 |
+| 2026-12-07 | G80 | le temple moussu de la génération 4 est celui de Minecraft (JungleTemplePiece) : sa forme sur trois étages et sa salle enfouie, ses deux pièges à fil et leurs lanceurs sous la tsuta, chargés comme jungle_temple_dispenser, ses deux coffres, et l'énigme des trois leviers menée par le reiseki fidèle (trois poussoirs gluants, un relais) ; les anciens mondes gardent leur temple |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

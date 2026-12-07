@@ -1301,66 +1301,80 @@ mod tests {
         assert_eq!(cat[0].pet.variant, mk::NEKO_VARIANTS - 1, "tout noir");
     }
 
-    /// E6b : la cache du temple : le dernier levier ne fait rien ; celui du milieu ne l'ouvre que si le premier est
-    /// leve ; le poussoir rentre alors et tire le bloc de la niche ; derriere, le second coffre, garni.
+    /// G80 : l'enigme du temple moussu, celle du temple de la jungle de Minecraft : un levier seul ne fait rien ;
+    /// le plus loin de l'escalier, puis le plus proche, rabaisser le plus proche, puis le plus loin : les poussoirs
+    /// gluants tirent un bloc du sol de la grande salle, et l'on descend au second coffre, garni.
     #[test]
-    fn temple_secret_opens_with_the_middle_lever() {
+    fn temple_secret_opens_like_minecraft() {
         let s = find(Kind::Temple);
         let mut srv = around(&s, 40);
-        let (door, chest) = (at(&s, st::TEMPLE_DOOR), at(&s, st::TEMPLE_SECRET));
+        let chest = at(&s, st::JUNGLE_SECRET);
         assert_eq!(srv.world.get(chest).map(|x| x.0), Some(CHEST));
         assert!(srv.world.chests[&chest].iter().flatten().count() >= 1, "le coffre cache est garni");
-        let levers = st::TEMPLE_LEVERS.map(|d| at(&s, d));
+        let [near, _, far] = st::JUNGLE_LEVERS.map(|d| at(&s, d));
         let pull = |srv: &mut Server, p: [i32; 3], on: bool| {
             let (b, m) = srv.world.get(p).unwrap();
             assert_eq!(b, LEVER);
             srv.world.set(p, LEVER, if on { m | 1 } else { m & !1 });
-            for _ in 0..10 {
+            for _ in 0..20 {
                 srv.tick_signal();
             }
         };
-        for _ in 0..10 {
+        for _ in 0..20 {
             srv.tick_signal();
         }
-        let closed = |srv: &Server| srv.world.get(door).map(|x| x.0) == Some(COBBLE);
-        assert!(closed(&srv), "au repos, la niche est fermee");
-        pull(&mut srv, levers[2], true);
-        assert!(closed(&srv), "le dernier levier est un leurre");
-        pull(&mut srv, levers[0], true);
-        pull(&mut srv, levers[1], true);
-        assert!(closed(&srv), "le premier levier baisse retient le poussoir");
-        pull(&mut srv, levers[0], false);
-        assert_eq!(srv.world.get(door).map(|x| x.0), Some(AIR), "le levier du milieu seul ouvre la cache");
-        assert_eq!(srv.world.get(at(&s, [4, 3, 0])).map(|x| x.0), Some(COBBLE), "le bloc tire par le poussoir");
+        let floor = at(&s, st::JUNGLE_FLOOR);
+        let shut = |srv: &Server| srv.world.get(floor).is_some_and(|x| x.0 == COBBLE || x.0 == MOSS);
+        assert!(shut(&srv), "au repos, le sol est entier");
+        for l in st::JUNGLE_LEVERS.map(|d| at(&s, d)) {
+            pull(&mut srv, l, true);
+            pull(&mut srv, l, false);
+            assert!(shut(&srv), "un levier seul ne fait rien");
+        }
+        pull(&mut srv, far, true);
+        pull(&mut srv, near, true);
+        pull(&mut srv, near, false);
+        pull(&mut srv, far, false);
+        assert_eq!(srv.world.get(floor).map(|x| x.0), Some(AIR), "un bloc du sol est tire");
+        assert_eq!(srv.world.get([floor[0], floor[1] - 1, floor[2]]).map(|x| x.0), Some(AIR), "on descend a la cache");
     }
 
     #[test]
     fn temple_trap_shoots_and_tomb_trap_explodes() {
-        // Temple : franchir la corde fait tirer les deux distributeurs.
+        // G80 : temple : chaque corde fait tirer son lanceur, charge d'une ou deux piles de 2 a 7 fleches.
         let s = find(Kind::Temple);
         let mut srv = around(&s, 40);
-        let droppers = [at(&s, [-3, 2, -2]), at(&s, [3, 2, -2])];
-        for d in droppers {
-            assert_eq!(items::count(&srv.world.chests[&d], items::ARROW), 16, "distributeur charge");
+        let droppers = st::JUNGLE_DISPENSERS.map(|d| at(&s, d));
+        let loaded = droppers.map(|d| items::count(&srv.world.chests[&d], items::ARROW));
+        for n in loaded {
+            assert!((2..=14).contains(&n), "lanceur charge : {n}");
         }
         for _ in 0..6 {
             srv.tick_signal();
         }
         assert!(srv.projs.is_empty(), "au repos, rien ne part");
-        let wire = at(&s, [0, 1, -2]);
+        let wire = at(&s, st::JUNGLE_WIRES[0]);
+        assert_eq!(srv.world.get(wire).map(|x| x.0), Some(TRIPWIRE));
         let _rx = player(&mut srv, [wire[0] as f64 + 0.5, wire[1] as f64, wire[2] as f64 + 0.5]);
         for _ in 0..8 {
             srv.tick_signal();
         }
-        assert_eq!(srv.projs.len(), 2, "une fleche de chaque cote");
-        for d in droppers {
-            assert_eq!(items::count(&srv.world.chests[&d], items::ARROW), 15);
-        }
-        // Les fleches traversent la salle a hauteur de poitrine et touchent l'intrus.
+        assert_eq!(srv.projs.len(), 1, "la premiere corde fait tirer le lanceur du bout du couloir");
+        assert_eq!(items::count(&srv.world.chests[&droppers[0]], items::ARROW), loaded[0] - 1);
+        assert_eq!(items::count(&srv.world.chests[&droppers[1]], items::ARROW), loaded[1]);
+        // La fleche file le long du couloir et touche l'intrus.
         for _ in 0..20 {
             srv.tick_projs();
         }
         assert!(srv.clients[&1].hp < 20.0, "le piege blesse : {}", srv.clients[&1].hp);
+        // La seconde corde, devant le coffre.
+        let wire = at(&s, st::JUNGLE_WIRES[1]);
+        assert_eq!(srv.world.get(wire).map(|x| x.0), Some(TRIPWIRE));
+        srv.clients.get_mut(&1).unwrap().pos = [wire[0] as f64 + 0.5, wire[1] as f64, wire[2] as f64 + 0.5];
+        for _ in 0..8 {
+            srv.tick_signal();
+        }
+        assert_eq!(items::count(&srv.world.chests[&droppers[1]], items::ARROW), loaded[1] - 1, "le second lanceur tire");
 
         // Tombe : marcher sur la dalle amorce la charge, qui emporte les coffres.
         let s = find(Kind::Kofun);

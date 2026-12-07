@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **213 identiques** (92 %), **19 différents** (8 %), **0 absent** (après G79).
+**232 éléments Minecraft** comparés : **214 identiques** (92 %), **18 différents** (8 %), **0 absent** (après G80).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -41,13 +41,13 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 5. Grottes et biomes souterrains | 13 | 12 | 1 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 9 | 0 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 14 | 10 | 0 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 15 | 9 | 0 |
 | 7c. Petits ouvrages de décoration | 6 | 5 | 1 | 0 |
 | 8a. Nether ↔ Yomi | 27 | 25 | 2 | 0 |
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **213** | **19** | **0** |
+| **Total** | **232** | **214** | **18** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -286,7 +286,7 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 | `village_snowy` | village enneigé | « Village de gasshō-zukuri » : grands toits de chaume en mains jointes, poteaux de sugi, champs de kabu et de soja — `Style::Snowy` ; G76 (génération 4) : chaque parcelle de maison tire son genre avec les poids des pools « houses » de Minecraft pour ce style — petites maisons (un futon), moyennes (deux), ateliers des douze métiers sans futon (le boucher et le berger dans un enclos abrité, avec leur bête), enclos à bêtes (vache 7, cochon 7, cheval 5, mouton 2, rien 5 ; jusqu'à trois) ; chats dans les maisons (10 sur 13) ; composteur dans chaque champ ; un enfant sur douze habitants — `structures::lodge` | `identique` : grands toits de chaume en mains jointes sur les maisons moyennes aussi | — |
 | `village_taiga` | village de taïga | « Village de bûcherons de Kiso » : sugi, toits lestés de pierres moussues — `Style::Taiga` ; G76 (génération 4) : chaque parcelle de maison tire son genre avec les poids des pools « houses » de Minecraft pour ce style — petites maisons (un futon), moyennes (deux), ateliers des douze métiers sans futon (le boucher et le berger dans un enclos abrité, avec leur bête), enclos à bêtes (vache 7, cochon 7, cheval 5, mouton 2, rien 5 ; jusqu'à trois) ; chats dans les maisons (10 sur 13) ; composteur dans chaque champ ; un enfant sur douze habitants — `structures::lodge` | `identique` | — |
 | `desert_pyramid` (désert ; 4 coffres, 9 TNT sous une plaque) | trésor piégé | Tombe kofun du désert (génération 2, ensemble des tombes du désert 32/8) : tertre de sable, couloir, 4 coffres autour d'une dalle, 9 charges en carré dessous, sable à fouiller dans le tertre — `structures::kofun` | `identique` : le tertre kofun remplace la pyramide | — |
-| `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu (génération 2, jungle et bambouseraie) : corde tendue et 2 distributeurs de flèches, coffre au fond ; une cache derrière une niche : 3 leviers, le levier du milieu l'ouvre si le premier reste levé (lanterne hitodama, poussoir gluant) ; second coffre — `structures::temple`, `temple_cache` | `différent` : un seul piège à fil (Minecraft en a deux), énigme à notre façon | — |
+| `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu (génération 2, jungle et bambouseraie) : corde tendue et 2 distributeurs de flèches, coffre au fond ; une cache derrière une niche : 3 leviers, le levier du milieu l'ouvre si le premier reste levé (lanterne hitodama, poussoir gluant) ; second coffre — `structures::temple`, `temple_cache` ; G80 : en génération 4, le temple est celui de Minecraft (`P_JUNGLE`, `structures::jungle`) : 12 cases sur 15, trois étages et la salle enfouie, pierre (4 sur 10) et pierre moussue, posé à la hauteur moyenne du terrain ; deux cordes tendues et leurs lanceurs cachés sous la tsuta (une ou deux piles de 2 à 7 flèches), deux coffres ; trois leviers sur l'ishigaki sculpté, trois poussoirs gluants et un relais ofuda : le plus loin de l'escalier, le plus proche, rabaisser le plus proche puis le plus loin, et un bloc du sol de la grande salle est tiré | `identique` (génération 4) | — |
 | `swamp_hut` (marais ; sorcière, chat noir) | sorcière, chaudron | « Cabane de la yamauba » (ensemble des cabanes 32/8, marais) : planches de sugi sur quatre pilotis, porche, toit de chaume, établi et chaudron ; la yamauba et un neko tout noir y naissent avec elle et restent ; dans la cabane, seule la yamauba naît (`structures::hut`, `residents`, `in_hut`) | `identique` | « Cabane de la yamauba » sur pilotis, avec un bakeneko |
 | `igloo` (neige ; sous-sol secret, villageois zombie) | abri, secret de guérison | « Kamakura » (ensemble des kamakura 32/8 ; plaines enneigées, taïga enneigée, pentes enneigées) : dôme de neige, tunnel, fenêtres de glace, futon, établi, four ; une sur deux a sa cave : trappe, puits à échelle de 12 à 33 cases, salle de pierre moussue (alambic, chaudron, coffre à la pomme dorée), deux geôles à barreaux avec un villageois et un tsukimono (`structures::kamakura`) ; G77 (génération 4) : la cave est d'ishigaki, moussu, fendu ou sculpté par endroits, dont une pierre sur dix-sept loge un ishi-mushi (9 sur 157 dans Minecraft), et un panneau fléché montre les deux geôles | `identique` | — |
 | `mansion` (forêt sombre, jardin pâle ; espacement 80/20) | gros donjon de surface | « Yashiki hanté d'Aokigahara » (E6f, ensemble 80/20 triangulaire, forêt sombre et jardin pâle) : plan tiré de sa graine, quatre à six cases de huit blocs de côté, deux ou trois étages tous reliés à l'échelle de corde, poteaux de keyaki, shikkui blanc, shoji, toits de tuiles, fondations de pierre ; salles : passage, chambre, bibliothèque, réserve, dojo, geôle (deux kesaran), salle aux toiles, oratoire, et une salle secrète murée ; sanzoku (deux au dojo, parfois ailleurs) et onmyoji (oratoire, parfois bibliothèque) ; coffres `LOOT_MANSION` (tsuna, pommes dorées, rekōdo, armures, houe de diamant, gabarit du shikigami) — `structures::yashiki`, `yashiki_plan` | `différent` : plan par cases et non par couloirs, moins de sortes de salles (Minecraft en a une soixantaine), ni statues ni salles à pièges | — |

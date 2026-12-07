@@ -935,11 +935,23 @@ impl World {
                             slots
                         });
                     }
-                    // Les lanceurs des pieges des temples sont charges de fleches.
+                    // Les lanceurs des pieges des temples sont charges de fleches ; G80 : en generation 4, comme la
+                    // table jungle_temple_dispenser de Minecraft, une ou deux piles de 2 a 7 fleches, en cases tirees.
                     blocks::DISPENSER => {
                         self.chests.entry(p).or_insert_with(|| {
                             let mut slots = vec![None; 9];
-                            slots[4] = Some(shared::items::Stack::new(shared::items::ARROW, 16));
+                            if seed.gen() >= 4 {
+                                let h = shared::util::hash(p[0], p[1], p[2], seed.n ^ 0xA770);
+                                for k in 0..1 + h % 2 {
+                                    let r = shared::util::hash(p[0], p[1] + k as i32 * 7, p[2], seed.n ^ 0xA771);
+                                    let slot = (r % 9) as usize;
+                                    let n = 2 + (r / 9) % 6;
+                                    let had = slots[slot].as_ref().map_or(0, |s: &shared::items::Stack| s.n as u32);
+                                    slots[slot] = Some(shared::items::Stack::new(shared::items::ARROW, (had + n) as u8));
+                                }
+                            } else {
+                                slots[4] = Some(shared::items::Stack::new(shared::items::ARROW, 16));
+                            }
                             slots
                         });
                     }
