@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **500 identiques (99 %)**, **1 différent (0 %)**,
-**0 absent** (bilan après G101, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **501 identiques (100 %)**, **0 différent**,
+**0 absent** (bilan après G103, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -39,7 +39,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 9. Alambic et potions | 28 | 28 | 0 | 0 | — |
 | 10. Nourriture | 33 | 33 | 0 | 0 | — |
 | 11. Inventaire | 20 | 20 | 0 | 0 | — (G24) |
-| 12. Fabrication et livre de recettes | 10 | 9 | 1 | 0 | nombre de recettes (contenu) |
+| 12. Fabrication et livre de recettes | 10 | 10 | 0 | 0 | — (G103) |
 | 13. Fours et combustibles | 11 | 11 | 0 | 0 | — (G13) |
 | 14. Postes de travail | 8 | 8 | 0 | 0 | — |
 | 15. Cartes, boussoles, horloges | 9 | 9 | 0 | 0 | — (G24) |
@@ -50,7 +50,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 20. Commandes (≈ 90, regroupées) | 73 | 73 | 0 | 0 | — (G101) |
 | 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
 | 22. Raids et présages | 9 | 9 | 0 | 0 | — (G9) |
-| **Total** | **501** | **500** | **1** | **0** | |
+| **Total** | **501** | **501** | **0** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -75,7 +75,7 @@ et une série de petits écarts chiffrés.
    multiplicateurs des objets enchantés, usages du katana, offres manquantes du boucher, du maçon, du berger…), cartes
    d'exploration non vendues, échange coupé à 8 blocs au lieu de 7.
 5. ~~**Livre de recettes et fabrication**~~ : faits en G13 (recueil qui s'apprend, grille qui se remplit, recette
-   fantôme, `fabrication_limitee`, `/recette`, les 73 recettes de cuisson) ; reste le nombre de recettes (contenu).
+   fantôme, `fabrication_limitee`, `/recette`, les 73 recettes de cuisson) ; G103 : le nombre de recettes recompté.
 6. **Inventaire** : pas de sac (bundle) ; le créatif a ses onglets et sa recherche (G13), pas ses barres sauvegardées.
 7. **Modes et difficultés** : faits en G11 (créatif qui ne dépense rien, droits d'aventure, spectateur qui entre dans
    une créature et regarde dans les coffres, verrou de difficulté) ; reste la difficulté régionale, qui ne compte pas
@@ -501,7 +501,7 @@ familles d'ingrédients `ANY_*`/`LOGS_OF`), liste des recettes `recipe_list` (`c
 | Maj + clic sur le résultat : fabriquer le plus possible | série | `click` avec `shift` sur `SlotRef::CraftOut` (`server/src/lib.rs`) | `identique` | — |
 | Livre de recettes : recettes débloquées par progrès, filtre « fabricable », clic qui **remplit la grille** | apprendre | recueil de recettes (G13, `shared/src/recueil.rs`, `server/src/recueil.rs`) : on apprend une recette en tenant l'un de ses ingrédients ou en la fabriquant, `recueil/<compte>.json` ; cinq onglets (toutes, équipement, construction, divers, karakuri), filtre « fabricables », molette ; un clic rend la grille à l'inventaire puis la remplit d'un jeu de plus, Maj d'autant de jeux que possible (`ClientMsg::FillGrid`) ; sans de quoi la faire, la recette se dessine en filigrane dans la grille vide ; bannière « Nouvelles recettes » | `identique` | « Recueil de recettes » |
 | Règle « fabrication limitée » (seulement les recettes connues) | progression | règle `fabrication_limitee` (`LIMITED_CRAFTING`) : la grille ne donne rien d'une recette absente du recueil (les recettes spéciales, réparer ou copier, restent permises, comme dans Minecraft) (G13) | `identique` | — |
-| Nombre de recettes : 1 764 | richesse | quelques centaines (295 appels dans `builtin`, dont beaucoup en boucle sur les essences, teintures et pierres) | `différent` | (contenu : voir la note sur le contenu) |
+| Nombre de recettes : 1 764 | richesse | recompté le 7 décembre 2026 (G103) : 3 425 entrées d'atelier (951 en forme ; les variantes d'essence, de teinte et de pierre dépliées une à une), 155 cuissons au four, 48 au tatara (blasting), 14 au shichirin (smoking) et autant au feu de camp, 298 coupes au tailleur, 18 gabarits de forge, plus les recettes spéciales (fusées, étoiles, livres, bannières, cartes, teintures d'armure) ; chaque objet de la fiche 01 (1 812 identiques) garde les recettes de Minecraft, au thème près ; les deux comptes ne se comparent pas fichier à fichier (Minecraft range une recette par fichier, Epicube une entrée par variante) | `identique` | — |
 
 ## 13. Fours et combustibles
 

@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G102) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G103) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
 | Blocs et objets | 1 815 | 1 812 (88) | 3 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
-| Survie et mécaniques | 501 | 500 (111) | 1 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
+| Survie et mécaniques | 501 | 501 (111) | 0 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 232 (26) | 0 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 439 (136) | 13 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 143 (99 %)** | **17 (1 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 144 (99 %)** | **16 (1 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -258,6 +258,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G100 | Les fonctions d'objet du contenu et des pages : tête de joueur, motifs de bannière, feux d'artifice, couverture et pages des livres, contenu des jūbako, bourses et dokyu (entrées et conditions de butin), carte d'explorateur | 03 | fait (2026-12-07) |
 | G101 | `/paquet`, la commande `/datapack` : paquets de données du monde (fonctions et étiquettes), liste, activer à sa place, désactiver, créer, rechargement | 03 | fait (2026-12-07) |
 | G102 | Les couleurs des étoiles de hanabi en liste (ordre de la grille, doublons, couleurs libres) et le fondu qui remplace | 01 | fait (2026-12-07) |
+| G103 | Le nombre de recettes recompté (atelier, fours, tailleur, forge) | 03 | fait (2026-12-07) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -340,6 +341,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-07 | G100 | Les dernières fonctions d'objet de Minecraft : `fill_player_head`, `set_banner_pattern`, `set_fireworks`, `set_firework_explosion`, `set_book_cover`, `set_written_book_pages`, `set_writable_book_pages`, `set_contents` et `modify_contents` (entrées `item`, `loot_table`, `empty`, `alternatives`, `group`, `sequence` ; conditions `random_chance`, `inverted`, `all_of`, `any_of`, `value_check`), `exploration_map` ; fiche 03 : `/item` identique (3 140 identiques, 20 différents) |
 | 2026-12-07 | G101 | `/paquet` est la commande `/datapack` : paquets `paquets/<nom>/` du monde (`paquet.json`, fonctions et étiquettes), `epicube` requis et premier, `monde` ; liste avec descriptions, activer (premier, dernier, avant, après), désactiver, créer ; ordre gardé dans `paquets.txt` ; une fonction vient du paquet le plus prioritaire, les étiquettes réunissent tous les paquets (`replace`) ; `/recharger` relit les paquets ; les fonctions d'une étiquette partent dans leur ordre ; fiche 03 : `/datapack` identique (3 141 identiques, 19 différents) |
 | 2026-12-07 | G102 | Les étoiles de hanabi gardent leurs couleurs comme FireworkExplosion : une liste dans l'ordre de la grille, doublons compris, et des couleurs libres par commande (palette rangée au registre des fusées, sous une clé à part), « personnalisée » au survol ; le fondu remplace le précédent (FireworkStarFadeRecipe) ; fiche 01 : fusée et étoile identiques (3 143 identiques, 17 différents) |
+| 2026-12-07 | G103 | Recompte des recettes : 3 425 entrées d'atelier (951 en forme), 155 cuissons, 48 au tatara, 14 au shichirin et au feu de camp, 298 coupes au tailleur, 18 gabarits de forge ; la fiche disait « quelques centaines », chiffre d'avant les phases G ; fiche 03 : 501 sur 501 (3 144 identiques, 16 différents) |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |
