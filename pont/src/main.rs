@@ -1058,8 +1058,9 @@ mod tests {
     #[test]
     fn the_bundled_modes_are_up_to_date() {
         for (path, text) in modes_roblox() {
-            let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
-            assert!(on_disk == text, "{} n'est plus a jour : cargo test -p pont ecrire_les_modes_roblox -- --ignored", path.display());
+            // Sous Windows, git rend les fins de ligne en CRLF : on les compare sans.
+            let on_disk = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+            assert!(on_disk == text.replace("\r\n", "\n"), "{} n'est plus a jour : cargo test -p pont ecrire_les_modes_roblox -- --ignored", path.display());
         }
     }
 
