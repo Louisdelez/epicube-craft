@@ -56,6 +56,7 @@ pub mod shonyu;
 pub mod suisho;
 pub mod goke;
 pub mod kanketsu;
+pub mod jigoku;
 pub mod hachi;
 pub mod ashiba;
 pub mod tokonoma;

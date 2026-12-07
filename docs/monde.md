@@ -845,6 +845,11 @@ d'iō** sous certaines côtes érodées. Plus bas, sous les massifs les moins é
 - **Grottes d'iō** : le sol et le plafond sont d'iō-ishi jaune et de shinsha rouge, à parts égales, par plaques ; des
   iō-toge se dressent sur l'iō-ishi et pendent dessous ; des mares de soufre (une case d'eau sur une funki-ishi) dans
   les creux. L'iō-mochi y naît (par 2 à 4), avec les monstres de partout.
+  Une brume jaune-vert les emplit, leur eau est verte et, sous l'eau, le brouillard vert sombre. En surface, au-dessus
+  d'elles, des **sources d'iō** fument parfois sur le sol plat : une vasque de tuf, de granite et de cinabre au coeur
+  de soufre, une mare où jaillit un geyser (la funki-ishi sur la roche ardente), des buttes et des pointes de soufre ;
+  une colonne de soufre descend de la source jusqu'au plafond de la grotte. Elles signalent les grottes d'iō
+  dessous (mondes de génération 4).
 
 La touche F3 montre le pays sous les pieds, et sous terre le paysage souterrain. `EPICUBE_DEMO=pays:CherryGrove` (le
 nom anglais du biome de Minecraft) fait apparaître au cœur du pays le plus proche ; `EPICUBE_DEMO=sous:Kurayami` (ou
@@ -1396,7 +1401,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 - Les minerais et la décoration (E4) : les tirages sont les nôtres (mêmes placements, pas les mêmes nombres au hasard) ; une case timide ne voit pas l'air du chunk voisin ; les bruits des veines géantes sont les nôtres ; un lac reste dans la boîte de son chunk ; une source ne regarde pas les cases du chunk voisin (pas de source au bord) ; la génération 1 garde ses filons d'avant ; l'or des canyons et le maizōkin se lisent au pays de surface, l'argile et l'akagane des grottes au paysage souterrain du point de départ ; pas de magma sous l'eau (le bloc n'existe pas encore) ; Roblox ne génère pas encore ces minerais.
 
-- Les grottes (E3) : les bruits des nouilles, des salles, des étages et des piliers sont les nôtres (même rôle, pas les mêmes valeurs) ; les vers et les ravins suivent les règles des carvers de Minecraft, mais un ravin ne fait pas de lave au fond ; le paysage souterrain lit la profondeur sous le sol réel (Minecraft la lit sous un sol moyen), et la profondeur ne dépend pas de la bizarrerie ; les grandes concrétions restent dans leur chunk (rayon de 6 au plus) et ne s'émoussent pas ; la sasayaki-goke est posée par plaques, pas répandue par charges comme dans Minecraft ; les grottes d'iō n'ont pas leur brume verte ni leur eau verte, ni la source enracinée (`rooted_sulfur_spring`) ; le kumo des cavernes ne naît pas dans les grottes d'iō (il n'existe pas encore) ; Roblox ne génère pas encore ces grottes.
+- Les grottes (E3) : les bruits des nouilles, des salles, des étages et des piliers sont les nôtres (même rôle, pas les mêmes valeurs) ; les vers et les ravins suivent les règles des carvers de Minecraft, mais un ravin ne fait pas de lave au fond ; le paysage souterrain lit la profondeur sous le sol réel (Minecraft la lit sous un sol moyen), et la profondeur ne dépend pas de la bizarrerie ; les grandes concrétions restent dans leur chunk (rayon de 6 au plus) et ne s'émoussent pas ; la sasayaki-goke est posée par plaques, pas répandue par charges comme dans Minecraft ; les vasques des sources d'iō sont dessinées par le jeu et non tirées des dix gabarits de Minecraft, et leurs iō-toge ne sont jamais noyées ; le kumo des cavernes ne naît pas dans les grottes d'iō (il n'existe pas encore) ; Roblox ne génère pas encore ces grottes.
 
 - Les glaces (E2d) : les colonnes et les icebergs sont nos propres formes (disques qui s'amincissent), pas celles de Minecraft ; les icebergs se posent au centre d'un tronçon et ne débordent pas sur ses voisins ; la glace bleue ne se trouve qu'au cœur des icebergs.
 - La neige poudreuse (E2e) : les traînées suivent notre propre bruit ; ni le distributeur ni l'expérience Roblox n'en ont encore les règles (s'enfoncer, geler) ; on ne saute pas pour sortir d'une fosse d'un bloc sans bottes de cuir (on en sort en marchant si le bord est au même niveau).

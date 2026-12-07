@@ -1971,6 +1971,8 @@ pub struct App {
     sky_cols: HashMap<(i32, i32), (f32, u8)>,
     /// G60 : le ciel de jour de la contree, et la case de quatre blocs ou on l'a lu.
     sky_day: ((i32, i32), [f32; 3]),
+    /// G83 : l'oeil est-il dans les grottes d'iō ? (la colonne lue, et ses cotes d'iō)
+    io_eye: ((i32, i32), Option<(i32, i32)>),
     sky_cols_t: f32,
     /// Le joueur brule.
     burning: bool,
@@ -2303,6 +2305,7 @@ impl App {
             flash: 0.0,
             sky_cols: HashMap::new(),
             sky_day: ((i32::MIN, 0), [0.0; 3]),
+            io_eye: ((i32::MIN, 0), None),
             sky_cols_t: 0.0,
             burning: false,
             frozen: 0,
@@ -7105,6 +7108,15 @@ impl App {
         } else {
             ([0.26, 0.50, 0.92], [0.66, 0.82, 0.97])
         };
+        // G83 : dans les grottes d'iō, la brume jaune-vert de leur biome (fog_color #8cb831).
+        let in_io = self.dim == 0 && {
+            let col = (eye.x.floor() as i32 >> 2, eye.z.floor() as i32 >> 2);
+            if self.io_eye.0 != col {
+                self.io_eye = (col, shared::gen::io_band(self.world_seed, col.0 * 4 + 2, col.1 * 4 + 2));
+            }
+            self.io_eye.1.is_some_and(|(lo, hi)| (lo..=hi).contains(&(eye.y.floor() as i32)))
+        };
+        let fog_day = if in_io { shared::gen::IO_FOG.map(|v| v as f32 / 255.0) } else { fog_day };
         let mut zenith = mix3([0.01, 0.015, 0.05], sky_day, day);
         let mut horizon = mix3([0.03, 0.05, 0.11], fog_day, day);
         horizon = mix3(horizon, [0.98, 0.56, 0.28], dusk * 0.6);
@@ -7192,7 +7204,7 @@ impl App {
         if self.underwater {
             // G60 : le brouillard sous l'eau de la contree (water_fog_color), assombri la nuit comme le ciel.
             horizon = if self.dim == 0 {
-                let c = shared::gen::pays_at(self.world_seed, eye.x.floor() as i32, eye.z.floor() as i32).water_fog();
+                let c = if in_io { shared::gen::IO_WATER_FOG } else { shared::gen::pays_at(self.world_seed, eye.x.floor() as i32, eye.z.floor() as i32).water_fog() };
                 [(c >> 16) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0].map(|v| v * (0.25 + 0.75 * day))
             } else {
                 [0.06, 0.2, 0.5]

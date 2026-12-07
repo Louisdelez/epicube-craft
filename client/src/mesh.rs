@@ -768,7 +768,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                         quad(&mut out.tv, &mut out.ti, pos, tile(WATER, 0, f), [[sd, sd, sd, 255]; 4], light);
                     }
                     if let Some(tn) = tint {
-                        let col = tn.at(Tint::Water, x, z);
+                        let col = tn.water(x, y, z);
                         for q in &mut out.tv[t1..] {
                             q.tint = col;
                         }
@@ -781,7 +781,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                     }
                 }
                 if let (Some(tn), Some(kind)) = (tint, tint_kind(b)) {
-                    let col = tn.at(kind, x, z);
+                    let col = if kind == Tint::Water { tn.water(x, y, z) } else { tn.at(kind, x, z) };
                     let v = if kind == Tint::Water { &mut out.tv[t0..] } else { &mut out.ov[o0..] };
                     for quad in v.chunks_mut(4) {
                         // L'herbe se teint sur le dessus ; sur les flancs, seule sa bordure d'herbe (G79 : la teinte porte
@@ -831,6 +831,10 @@ pub fn tint_kind(b: B) -> Option<Tint> {
 /// texture telle quelle) : lues dans les pays tous les quatre blocs, adoucies sur huit blocs (le melange des biomes).
 pub struct Tints {
     cols: [[[[u8; 4]; 16]; 16]; 3],
+    /// G83 : les cotes des grottes d'iō, par quart de chunk (la maille des biomes de Minecraft), et la teinte de leur
+    /// eau.
+    io: [[Option<(i32, i32)>; 4]; 4],
+    io_water: [u8; 4],
 }
 
 impl Tints {
@@ -848,6 +852,16 @@ impl Tints {
             }
         }
         let refs = [Pays::Plains.grass_color(), Pays::Plains.foliage_color(), Pays::Plains.water_color()];
+        let mut io = [[None; 4]; 4];
+        for (j, row) in io.iter_mut().enumerate() {
+            for (i, band) in row.iter_mut().enumerate() {
+                *band = shared::gen::io_band(seed, wcx * 16 + 4 * i as i32 + 2, wcz * 16 + 4 * j as i32 + 2);
+            }
+        }
+        let mut io_water = [128u8, 128, 128, 255];
+        for c in 0..3 {
+            io_water[c] = (shared::gen::IO_WATER[c] as f32 / refs[2][c].max(1) as f32 * 128.0).round().clamp(0.0, 255.0) as u8;
+        }
         let mut cols = [[[[128u8; 4]; 16]; 16]; 3];
         // G29 : sans melange, la couleur de la contree de chaque colonne ; sinon un chapeau de 4 + 2 x rayon blocs (8 pour
         // le rayon 2 de Minecraft).
@@ -865,7 +879,7 @@ impl Tints {
                     }
                 }
             }
-            return Tints { cols };
+            return Tints { cols, io, io_water };
         }
         let half = 4.0 + 2.0 * blend as f32;
         for (k, cols) in cols.iter_mut().enumerate() {
@@ -894,7 +908,16 @@ impl Tints {
                 }
             }
         }
-        Tints { cols }
+        Tints { cols, io, io_water }
+    }
+
+    /// La teinte de l'eau de la case (x, y, z) du chunk : celle des grottes d'iō dans leurs cotes, sinon celle de la
+    /// contree.
+    pub fn water(&self, x: usize, y: usize, z: usize) -> [u8; 4] {
+        match self.io[z >> 2][x >> 2] {
+            Some((lo, hi)) if (lo..=hi).contains(&(y as i32)) => self.io_water,
+            _ => self.at(Tint::Water, x, z),
+        }
     }
 
     pub fn at(&self, kind: Tint, x: usize, z: usize) -> [u8; 4] {
@@ -958,7 +981,7 @@ mod tests {
         c.set_wet_i(idx(7, 11, 6), true);
         c.set(9, 11, 9, shared::woods::leaves(shared::woods::HINOKI));
         let red = [200, 100, 50, 255];
-        let tn = Tints { cols: [[[red; 16]; 16]; 3] };
+        let tn = Tints { cols: [[[red; 16]; 16]; 3], io: [[None; 4]; 4], io_water: red };
         let m = mesh_chunk(&chunks, 0, 0, Some(&tn)).unwrap();
         let at = |v: &[Vtx], x: f32, z: f32| v.iter().filter(|q| q.pos[0] >= x && q.pos[0] <= x + 1.0 && q.pos[2] >= z && q.pos[2] <= z + 1.0 && q.pos[1] > 10.5).map(|q| (q.pos[1], q.tint)).collect::<Vec<_>>();
         let grass = at(&m.ov, 3.0, 3.0);

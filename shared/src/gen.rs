@@ -1747,13 +1747,13 @@ fn ore_vein(seed: Seed, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
 /// vide en bas ; ses bords bas (et la moitie des hauts) deviennent pierre.
 /// G64 : le relief tel que le voient tous les chunks (la densite, la roche-mere, la mer et les nappes ; ni galeries
 /// ni structures), pour les ouvrages qui touchent les chunks voisins : chaque chunk en tire les memes decisions.
-struct Relief {
+pub(crate) struct Relief {
     seed: Seed,
     cols: std::collections::HashMap<(i32, i32), (Vec<f32>, i32)>,
 }
 
 impl Relief {
-    fn new(seed: Seed) -> Self {
+    pub(crate) fn new(seed: Seed) -> Self {
         Relief { seed, cols: std::collections::HashMap::new() }
     }
     fn col(&mut self, x: i32, z: i32) -> &(Vec<f32>, i32) {
@@ -1765,10 +1765,10 @@ impl Relief {
         })
     }
     /// Le plus haut bloc plein.
-    fn top(&mut self, x: i32, z: i32) -> i32 {
+    pub(crate) fn top(&mut self, x: i32, z: i32) -> i32 {
         self.col(x, z).1
     }
-    fn get(&mut self, x: i32, y: i32, z: i32) -> B {
+    pub(crate) fn get(&mut self, x: i32, y: i32, z: i32) -> B {
         if !(0..H as i32).contains(&y) {
             return AIR;
         }
@@ -2900,6 +2900,28 @@ pub fn cavern_at(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> Cavern {
     let ground = if seed.mc() { crate::chikei::preliminary(&crate::chikei::shape_of(seed, &cl)) } else { h };
     cave_kind(&cl, (ground - y) as f32 / 128.0)
 }
+
+/// G83 : les cotes (de, a) ou la colonne (x, z) passe dans les grottes d'iō. Le biome des sulfur_caves de Minecraft est
+/// en trois dimensions : sa brume (#8cb831), son eau (#34bf89) et son brouillard sous l'eau (#17543c) ne valent que la.
+pub fn io_band(seed: Seed, x: i32, z: i32) -> Option<(i32, i32)> {
+    if !seed.deep() || crate::sekai::flat_of(seed).is_some() {
+        return None;
+    }
+    let cl = crate::chikei::climate(seed, x, z);
+    let ground = if seed.mc() { crate::chikei::preliminary(&crate::chikei::shape_of(seed, &cl)) } else { column_pays(seed, x, z).0 };
+    let mut band: Option<(i32, i32)> = None;
+    for y in 0..H as i32 {
+        if cave_kind(&cl, (ground - y) as f32 / 128.0) == Cavern::Io {
+            band = Some(band.map_or((y, y), |(a, _)| (a, y)));
+        }
+    }
+    band
+}
+
+/// G83 : la brume, l'eau et le brouillard sous l'eau des grottes d'iō (les couleurs du biome sulfur_caves).
+pub const IO_FOG: [u8; 3] = [0x8c, 0xb8, 0x31];
+pub const IO_WATER: [u8; 3] = [0x34, 0xbf, 0x89];
+pub const IO_WATER_FOG: u32 = 0x17543c;
 
 /// Le meme, la hauteur du sol lue ici.
 pub fn cavern_here(seed: Seed, x: i32, y: i32, z: i32) -> Cavern {
@@ -5159,6 +5181,8 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
         if flat_world.is_none_or(|f| f.lakes) {
             lava_lakes_mc(&mut c, seed, cx, cz);
         }
+        // G83 : les sources d'iō enracinees (rooted_sulfur_spring), a la meme etape que les lacs.
+        crate::jigoku::springs(&mut c, seed, cx, cz);
         forest_rocks(&mut c, seed, cx, cz, &hs, &lands);
     } else if seed.deep() {
         lava_lakes(&mut c, seed, cx, cz, &hs);
