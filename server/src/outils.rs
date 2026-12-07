@@ -370,7 +370,7 @@ impl Server {
     /// <reserve> <cible> <niveaux> [x y z] (PlaceCommand : feature, template, jigsaw). Les structures du monde
     /// naissent avec lui, a leur place (`/sagasu structure`).
     pub(crate) fn cmd_place(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
-        let usage = "/batir arbre <genre> [x y z] | gabarit <nom> [x y z] [rotation] [miroir] [intégrité] [graine] | kumiki <réserve> <cible> <niveaux> [x y z]";
+        let usage = "/batir arbre <genre> [x y z] | structure <nom> [x y z] | gabarit <nom> [x y z] [rotation] [miroir] [intégrité] [graine] | kumiki <réserve> <cible> <niveaux> [x y z]";
         let what = cmd::plain(args.first().ok_or(usage)?);
         let src = self.source(id);
         let here = [src.pos[0].floor() as i32, src.pos[1].floor() as i32, src.pos[2].floor() as i32];
@@ -428,9 +428,59 @@ impl Server {
                 let p = at(self, 4)?;
                 self.kumiki_grow(pool, target, p, levels, false)
             }
-            "structure" => Err("Les structures du monde naissent avec lui, à leur place : « /sagasu structure <nom> » trouve la plus proche".into()),
+            // G73 : une structure du monde dressee depuis le chunk de ce point (PlaceCommand.placeStructure) : ni le pays
+            // ni le sol ne l'empechent, mais tous ses chunks doivent etre charges.
+            "structure" => {
+                let w = cmd::plain(shared::selecteur::bare(args.get(1).ok_or(usage)?));
+                let (_, dim) = STRUCTURES.iter().find(|s| s.0 == w).ok_or_else(|| format!("Structure inconnue : {w}. Choix : {}", STRUCTURES.map(|s| s.0).join(", ")))?;
+                if *dim != src.dim {
+                    return Err(format!("Pas de {w} dans ce monde"));
+                }
+                let kind = kind_of(&w).ok_or_else(|| format!("{w} ne se pose pas hors de sa place"))?;
+                let p = at(self, 2)?;
+                self.place_structure(kind, p).map(|s| format!("Structure {w} posée en {} {} {}", s[0], s[1], s[2]))
+            }
             _ => Err(usage.into()),
         }
+    }
+
+    /// G73 : dresse la structure `kind` depuis le chunk du point `p` : ses blocs dans les chunks charges qu'elle
+    /// touche, ses coffres garnis, ses habitants ; rend le point de son depart.
+    pub(crate) fn place_structure(&mut self, kind: shared::structures::Kind, p: [i32; 3]) -> Result<[i32; 3], String> {
+        let seed = self.world.graine();
+        let l = shared::structures::forced_layout(seed, kind, p[0].div_euclid(16), p[2].div_euclid(16)).ok_or("La structure n'a pas pu se dresser ici")?;
+        let (a0, b0, a1, b1) = shared::structures::layout_chunks(seed, &l);
+        let keys: Vec<(i32, i32)> = (a0..=a1).flat_map(|x| (b0..=b1).map(move |z| (x, z))).collect();
+        if keys.iter().any(|k| !self.world.chunks.contains_key(k)) {
+            return Err("Ces chunks ne sont pas chargés".into());
+        }
+        let dim = self.dim;
+        for k in keys {
+            let old = &self.world.chunks[&k].c;
+            let mut c = old.clone();
+            let hs = shared::structures::ground_heights(&c);
+            shared::structures::place_layout(&mut c, seed, k.0, k.1, &hs, &l);
+            let changes: Vec<(usize, blocks::B, u8, bool)> = (0..c.b.len()).filter(|&i| c.b[i] != old.b[i] || c.m[i] != old.m[i] || c.wet_i(i) != old.wet_i(i)).map(|i| (i, c.b[i], c.m[i], c.wet_i(i))).collect();
+            for (i, b, m, wet) in changes {
+                let q = [k.0 * 16 + (i % 16) as i32, (i / 256) as i32, k.1 * 16 + ((i / 16) % 16) as i32];
+                self.world.set(q, b, m);
+                self.world.set_wet(q, wet);
+                match b {
+                    blocks::CHEST => {
+                        self.world.chests.insert(q, shared::gen::chest_loot(dim, seed, q, m));
+                    }
+                    blocks::DISPENSER => {
+                        let mut slots = vec![None; 9];
+                        slots[4] = Some(shared::items::Stack::new(shared::items::ARROW, 16));
+                        self.world.chests.insert(q, slots);
+                    }
+                    _ => {}
+                }
+            }
+            let folk = shared::structures::layout_residents(seed, &l, k.0, k.1);
+            self.world.new_guards.extend(folk);
+        }
+        Ok([l.site.x, l.site.y, l.site.z])
     }
 
     /// /garder_charge ajouter <x z> [x z] | retirer <x z> [x z] | retirer tout | lire [x z] (ForceLoadCommand, 256
@@ -1237,3 +1287,34 @@ pub const TREES: [(&str, u8); 24] = [
     ("benitengu_geant", shared::trees::HUGE_BENITENGU),
     ("satsuki", shared::trees::SATSUKI),
 ];
+
+#[cfg(test)]
+mod tests_g73 {
+    use super::*;
+
+    /// G73 : /batir structure dresse une structure du monde ou l'on veut (PlaceCommand) : la cabane et sa yamauba, le
+    /// campement et son coffre garni ; pas de structure inconnue, ni de Yomi en surface, ni sur des chunks absents.
+    #[test]
+    fn place_structure_like_minecraft() {
+        let mut srv = Server::new(7, None);
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = crate::Client::new(tx, [8.5, 100.0, 8.5]);
+        c.ready = true;
+        c.mode = shared::rules::CREATIVE;
+        srv.clients.insert(1, c);
+        assert!(srv.cmd_place(1, &["structure", "cabane", "8", "70", "8"]).is_err(), "pas charge");
+        assert!(srv.cmd_place(1, &["structure", "rien"]).is_err());
+        assert!(srv.cmd_place(1, &["structure", "forteresse"]).is_err());
+        for cx in -3..=2 {
+            for cz in -3..=2 {
+                srv.world.ensure((cx, cz));
+            }
+        }
+        srv.world.new_guards.clear();
+        let said = srv.cmd_place(1, &["structure", "cabane", "8", "70", "8"]).unwrap();
+        assert!(said.contains("cabane"), "{said}");
+        assert!(srv.world.new_guards.iter().any(|g| g.1 == shared::mobs::YAMAUBA));
+        let s = srv.place_structure(shared::structures::Kind::Camp, [-20, 70, -20]).unwrap();
+        assert!(srv.world.chests.iter().any(|(p, st)| (p[0] - s[0]).abs() <= 8 && (p[2] - s[2]).abs() <= 8 && st.iter().flatten().count() >= 1), "le coffre garni");
+    }
+}

@@ -213,11 +213,11 @@ pub fn plan(seed: u32, cx: i32, cz: i32, sea: i32, mesa: bool) -> Mine {
 
 /// Le plan, garde en memoire (un chunk le demande pour chaque mine qui le touche).
 pub fn plan_cached(seed: u32, cx: i32, cz: i32, sea: i32, mesa: bool) -> std::rc::Rc<Mine> {
-    type Key = (u32, i32, i32, bool);
+    type Key = (u32, i32, i32, i32, bool);
     thread_local! {
         static CACHE: std::cell::RefCell<std::collections::HashMap<Key, std::rc::Rc<Mine>>> = Default::default();
     }
-    let key = (seed, cx, cz, mesa);
+    let key = (seed, cx, cz, sea, mesa);
     if let Some(m) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
         return m;
     }

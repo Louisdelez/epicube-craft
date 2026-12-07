@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **494 identiques (99 %)**, **7 différents (1 %)**,
-**0 absent** (bilan après G27, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **495 identiques (99 %)**, **6 différents (1 %)**,
+**0 absent** (bilan après G73, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -725,7 +725,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/playsound`, `/stopsound` | sons | `/son` (catégorie, volume, hauteur, volume minimal, portée) et `/arreter_son` (G12) | `identique` | — |
 | `/posteffect` | effet d'écran | `/filtre` : inverser, kappa, jorogumo, flou (passe finale du rendu) (G12) | `identique` | — |
 | `/fill`, `/fillbiome`, `/setblock`, `/clone` | construire en masse | `/remplir`, `/poser`, `/cloner` (C11) et `/remplir_biome` par cases de 4 x 4 colonnes, gardé avec le monde et envoyé aux clients (G12) ; G25 : les états de bloc (`block_arg` : `bloc[sens=nord,moitie=haut]`, ouvert, alimenté, charnière, âge, type, et la méta brute `etat=N` de l'écran F3), aussi dans `/executer si bloc` où seuls les états donnés comptent ; `/remplir … remplacer <filtre>` et `strict`, ne comptant que les blocs qui changent ; `/poser` refuse un bloc déjà là ; `/cloner [depuis <monde>] … [vers <monde>] … [remplacer|masque|filtre <bloc>] [normal|force|deplacer]`, avec le contenu des coffres, refusé si les deux zones se chevauchent sans `force` | `identique` | — |
-| `/place` (structure, arbre, gabarit) | poser une structure | `/batir arbre <genre>` (G12) ; G25 : `/batir gabarit <nom> [x y z] [rotation] [miroir] [intégrité] [graine]` pose un modèle de hinagata avec ses créatures, `/batir kumiki <réserve> <cible> <niveaux> [x y z]` fait pousser un assemblage (`kumiki_grow`) ; pas encore les structures du monde hors de leur place | `différent` | `/batir structure` |
+| `/place` (structure, arbre, gabarit) | poser une structure | `/batir arbre <genre>` (G12) ; G25 : `/batir gabarit <nom> [x y z] [rotation] [miroir] [intégrité] [graine]` pose un modèle de hinagata avec ses créatures, `/batir kumiki <réserve> <cible> <niveaux> [x y z]` fait pousser un assemblage (`kumiki_grow`) ; G73 : `/batir structure <nom> [x y z]` dresse une structure du monde depuis le chunk du point, hors de ses pays et de sa place (`forced_layout`, `place_layout`), ses coffres garnis et ses habitants, refusée sur des chunks non chargés | `identique` | — |
 | `/locate` (structure, biome) | trouver | `/sagasu structure|biome`, dans les trois mondes, avec la distance (G12) | `identique` | — |
 | `/forceload` | garder des chunks chargés | `/garder_charge ajouter|retirer|lire` : chargés et vivants sans joueur, gardés avec le monde (G12) | `identique` | — |
 | `/worldborder` | bordure du monde | `/bordure voir/fixer/ajouter/centre/degats/marge/alerte` (`cmd_border`, `server/src/kyokai.rs`) (E10), durées en ticks (G12) | `identique` | — |

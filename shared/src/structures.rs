@@ -494,6 +494,15 @@ pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)
         return out;
     }
     for l in near_chunk(seed, cx, cz) {
+        out.extend(layout_residents(seed, &l, cx, cz));
+    }
+    out
+}
+
+/// G73 : les habitants que la structure `l` pose dans le chunk (cx, cz) (aussi pour `/batir structure`).
+pub fn layout_residents(seed: crate::gen::Seed, l: &Layout, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+    let mut out = Vec::new();
+    {
         for p in &l.pieces {
             let mut put = |d: [i32; 3], kind: u8| {
                 let w = p.world(d);
@@ -1911,13 +1920,79 @@ pub fn layout_at(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option
 }
 
 fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<Layout> {
+    make_layout_in(seed, set, cx, cz, false)
+}
+
+/// G73 : la structure du genre `kind` dressee de force a partir du chunk (cx, cz), comme `/place structure` de
+/// Minecraft : ni le pays, ni le prereglage du monde tatami, ni la hauteur du sol ne l'empechent.
+pub fn forced_layout(seed: crate::gen::Seed, kind: Kind, cx: i32, cz: i32) -> Option<Layout> {
+    if !seed.deep() {
+        return None;
+    }
+    let set = match kind {
+        Kind::Village => haichi::VILLAGES,
+        Kind::Shrine => haichi::SHRINES,
+        Kind::Kofun => haichi::PYRAMIDS,
+        Kind::Temple => haichi::JUNGLE_TEMPLES,
+        Kind::Ruin => haichi::RUINED_PORTALS,
+        Kind::Hut => haichi::SWAMP_HUTS,
+        Kind::Kamakura => haichi::IGLOOS,
+        Kind::Yagura => haichi::OUTPOSTS,
+        Kind::Camp => haichi::CAMPS,
+        Kind::Yashiki => haichi::MANSIONS,
+        Kind::Jingu => JINGU_SET,
+        Kind::Ryugu => haichi::MONUMENTS,
+        Kind::Kurayami => haichi::ANCIENT_CITIES,
+        Kind::Dojo => haichi::TRIAL_CHAMBERS,
+        Kind::Epave => haichi::SHIPWRECKS,
+        Kind::Wako => haichi::BURIED_TREASURES,
+        Kind::Minasoko => haichi::OCEAN_RUINS,
+        Kind::Shukuba => haichi::TRAIL_RUINS,
+        Kind::Kozan => haichi::MINESHAFTS,
+    };
+    make_layout_in(seed, set, cx, cz, true).filter(|l| l.site.kind == kind)
+}
+
+/// G73 : les chunks [a0, a1] x [b0, b1] que touche la structure `l` (ses pieces, ou les galeries de sa mine).
+pub fn layout_chunks(seed: crate::gen::Seed, l: &Layout) -> (i32, i32, i32, i32) {
+    let p = l.pieces[0];
+    let (lo, hi) = if p.t == P_KOZAN {
+        let mine = crate::kozan::plan_cached(seed.n, p.origin[0] >> 4, p.origin[2] >> 4, crate::sekai::structure_sea(seed), p.depth != 0);
+        let xs = mine.pieces.iter().flat_map(|q| [q.lo[0], q.hi[0]]);
+        let zs = mine.pieces.iter().flat_map(|q| [q.lo[2], q.hi[2]]);
+        ([xs.clone().min().unwrap(), zs.clone().min().unwrap()], [xs.max().unwrap(), zs.max().unwrap()])
+    } else {
+        l.bounds()
+    };
+    (lo[0].div_euclid(16), lo[1].div_euclid(16), hi[0].div_euclid(16), hi[1].div_euclid(16))
+}
+
+/// G73 : la hauteur du sol de chaque colonne d'un chunk deja vivant : le plus haut bloc plein du terrain, sans les
+/// arbres ni les plantes (ce que `build` recoit de la generation).
+pub fn ground_heights(c: &Chunk) -> [[i32; 16]; 16] {
+    let mut hs = [[0; 16]; 16];
+    for (lz, row) in hs.iter_mut().enumerate() {
+        for (lx, h) in row.iter_mut().enumerate() {
+            *h = (1..H as i32 - 1)
+                .rev()
+                .find(|y| {
+                    let b = c.get(lx, *y as usize, lz);
+                    natural(b) && !matches!(crate::woods::form(b), Some(crate::woods::LOG | crate::woods::LEAVES | crate::woods::MORE_LEAVES)) && !plant(b)
+                })
+                .unwrap_or(1);
+        }
+    }
+    hs
+}
+
+fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: bool) -> Option<Layout> {
     let (x, z) = (cx * 16 + 8, cz * 16 + 8);
     let own = hash(cx, set as i32, cz, seed.wrapping_add(97));
     let mut rng = Rng::new(own as u64 | (set as u64) << 40);
     let pays = crate::gen::pays_at(seed, x, z);
     // G69 : un monde tatami ne garde que les ensembles de son prereglage, poses sur ses couches.
     let flat = crate::sekai::flat_of(seed);
-    if flat.is_some_and(|f| !f.sets.contains(&set)) {
+    if !force && flat.is_some_and(|f| !f.sets.contains(&set)) {
         return None;
     }
     let sea = crate::sekai::structure_sea(seed);
@@ -1926,22 +2001,22 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         None => crate::chikei::top_at(seed, x, z),
     };
     let (kind, t) = match set {
-        haichi::VILLAGES if village_land(pays) => (Kind::Village, P_CENTER),
-        haichi::PYRAMIDS if pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
-        haichi::JUNGLE_TEMPLES if matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, P_TEMPLE),
+        haichi::VILLAGES if force || village_land(pays) => (Kind::Village, P_CENTER),
+        haichi::PYRAMIDS if force || pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
+        haichi::JUNGLE_TEMPLES if force || matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, P_TEMPLE),
         haichi::RUINED_PORTALS => (Kind::Ruin, P_RUIN),
-        haichi::CAMPS if camp_land(pays) => (Kind::Camp, P_CAMP),
-        haichi::MANSIONS if matches!(pays, crate::pays::Pays::DarkForest | crate::pays::Pays::PaleGarden) => (Kind::Yashiki, P_YASHIKI),
-        haichi::SWAMP_HUTS if pays == crate::pays::Pays::Swamp => (Kind::Hut, P_HUT),
-        haichi::IGLOOS if matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
-        haichi::OUTPOSTS if outpost_land(pays) => (Kind::Yagura, P_YAGURA),
+        haichi::CAMPS if force || camp_land(pays) => (Kind::Camp, P_CAMP),
+        haichi::MANSIONS if force || matches!(pays, crate::pays::Pays::DarkForest | crate::pays::Pays::PaleGarden) => (Kind::Yashiki, P_YASHIKI),
+        haichi::SWAMP_HUTS if force || pays == crate::pays::Pays::Swamp => (Kind::Hut, P_HUT),
+        haichi::IGLOOS if force || matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
+        haichi::OUTPOSTS if force || outpost_land(pays) => (Kind::Yagura, P_YAGURA),
         JINGU_SET => (Kind::Jingu, P_JINGU),
-        haichi::MONUMENTS if ryugu_land(seed, pays, x, z) => (Kind::Ryugu, P_RYUGU),
-        haichi::ANCIENT_CITIES if crate::kurayami::land(seed, x, z) => (Kind::Kurayami, P_KURAYAMI),
+        haichi::MONUMENTS if force || ryugu_land(seed, pays, x, z) => (Kind::Ryugu, P_RYUGU),
+        haichi::ANCIENT_CITIES if force || crate::kurayami::land(seed, x, z) => (Kind::Kurayami, P_KURAYAMI),
         haichi::TRIAL_CHAMBERS => (Kind::Dojo, P_DOJO),
-        haichi::SHIPWRECKS if pays.is_ocean() || matches!(pays, crate::pays::Pays::Beach | crate::pays::Pays::SnowyBeach) => (Kind::Epave, P_EPAVE),
-        haichi::OCEAN_RUINS if crate::minasoko::warm_of(pays).is_some() => (Kind::Minasoko, P_UMI),
-        haichi::TRAIL_RUINS if crate::shukuba::land(pays) => (Kind::Shukuba, P_SHUKUBA),
+        haichi::SHIPWRECKS if force || pays.is_ocean() || matches!(pays, crate::pays::Pays::Beach | crate::pays::Pays::SnowyBeach) => (Kind::Epave, P_EPAVE),
+        haichi::OCEAN_RUINS if force || crate::minasoko::warm_of(pays).is_some() => (Kind::Minasoko, P_UMI),
+        haichi::TRAIL_RUINS if force || crate::shukuba::land(pays) => (Kind::Shukuba, P_SHUKUBA),
         haichi::MINESHAFTS => {
             // Les galeries de mine : partout ; sous les badlands, celles de Shigaraki, en keyaki, qui montent au jour.
             let mesa = matches!(pays, crate::pays::Pays::Badlands | crate::pays::Pays::ErodedBadlands | crate::pays::Pays::WoodedBadlands);
@@ -1954,14 +2029,14 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         haichi::BURIED_TREASURES => {
             // Le coffre des wako : au neuvieme bloc du chunk, sur une plage (BuriedTreasureStructure).
             let (bx, bz) = (cx * 16 + 9, cz * 16 + 9);
-            if !matches!(crate::gen::pays_at(seed, bx, bz), crate::pays::Pays::Beach | crate::pays::Pays::SnowyBeach) {
+            if !force && !matches!(crate::gen::pays_at(seed, bx, bz), crate::pays::Pays::Beach | crate::pays::Pays::SnowyBeach) {
                 return None;
             }
             let p = haichi::place(&VILLAGE_PLAN, P_WAKO, [bx, ground(bx, bz), bz], 0, 0, rng.next());
             let site = Site { kind: Kind::Wako, x: bx, z: bz, y: p.origin[1], seed: own };
             return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: true, style: Style::of(pays), pays });
         }
-        haichi::SHRINES => match shrine_land(pays) {
+        haichi::SHRINES => match if force { Some(false) } else { shrine_land(pays) } {
             Some(open) if open && rng.f() < 0.4 => (Kind::Kofun, P_KOFUN),
             Some(_) => (Kind::Shrine, P_SHRINE),
             None => return None,
@@ -2006,7 +2081,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
     // regardent leurs salles) ; pas dans le gouffre de Kurayami.
     if kind == Kind::Dojo {
         let y0 = rng.range(24, 45);
-        if !crate::shiren::dojo_land(seed, x, y0, z) {
+        if !force && !crate::shiren::dojo_land(seed, x, y0, z) {
             return None;
         }
         let half = crate::shiren::SIZE / 2;
@@ -2060,7 +2135,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
                 }
             }
         }
-        if pieces[0].origin[1] >= sea - 2 {
+        if !force && pieces[0].origin[1] >= sea - 2 {
             return None;
         }
         let site = Site { kind, x, z, y: pieces[0].origin[1], seed: own };
@@ -2074,7 +2149,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         let site = Site { kind, x, z, y: floor, seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
-    if y <= sea + 1 || y > H as i32 - 40 {
+    if (!force && y <= sea + 1) || y > H as i32 - 40 {
         return None;
     }
     // Le yashiki : son plan tire de sa graine, son milieu sur le depart, au plus bas des coins d'un carre de cinq
@@ -2084,7 +2159,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         let plan = yashiki_plan(seed_p);
         let rot = rng.range(0, 4) as u8;
         let low = [(-2, -2), (-2, 2), (2, -2), (2, 2)].iter().map(|(a, b)| ground(x + a, z + b)).min().unwrap();
-        if low <= sea + 2 {
+        if !force && low <= sea + 2 {
             return None;
         }
         let half = crate::hinagata::transform([plan.w * 4, 0, plan.d * 4], 0, rot);
@@ -2103,7 +2178,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         if PIECES[t as usize].rigid {
             // Au plus bas des quatre coins.
             let low = [(p.lo[0], p.lo[2]), (p.lo[0], p.hi[2]), (p.hi[0], p.lo[2]), (p.hi[0], p.hi[2])].iter().map(|(a, b)| ground(*a, *b)).min().unwrap();
-            if low <= sea + 1 {
+            if !force && low <= sea + 1 {
                 return None;
             }
             p = haichi::place(&VILLAGE_PLAN, t, [x, low, z], rot, 0, p.seed);
@@ -2378,13 +2453,21 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
 
 /// Inscrit dans le chunk la part qui lui revient des structures de la generation 2 qui le touchent.
 fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
-    let sea = crate::sekai::structure_sea(seed);
     // G69 : le puits et les os de dragon sont du decor : pas dans un monde tatami qui n'en a pas.
     if crate::sekai::flat_of(seed).is_none_or(|f| f.decor) {
         desert_well(c, seed, cx, cz, hs);
         crate::shukuba::fossil(c, seed.n, cx, cz, hs);
     }
     for l in near_chunk(seed, cx, cz) {
+        place_layout(c, seed, cx, cz, hs, &l);
+    }
+}
+
+/// G73 : inscrit dans le chunk (cx, cz) la part qui lui revient de la structure `l` (la generation, et `/batir
+/// structure`).
+pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], l: &Layout) {
+    let sea = crate::sekai::structure_sea(seed);
+    {
         for (p, t) in l.parts() {
             if p.t == P_KOZAN {
                 let mine = crate::kozan::plan_cached(seed.n, p.origin[0] >> 4, p.origin[2] >> 4, sea, p.depth != 0);
@@ -2484,6 +2567,27 @@ mod tests {
     use std::collections::HashMap;
 
     const SEED: crate::gen::Seed = crate::gen::Seed::v1(20251);
+
+    /// G73 : de force (`/batir structure`), chaque genre se dresse depuis n'importe quel chunk, hors de ses pays, et
+    /// s'inscrit dans un chunk deja ne ; pas dans un vieux monde.
+    #[test]
+    fn forced_layouts_stand_anywhere() {
+        use Kind::*;
+        let seed = crate::gen::Seed::new(20251, 4);
+        for kind in [Village, Shrine, Kofun, Temple, Ruin, Hut, Kamakura, Yagura, Camp, Yashiki, Jingu, Ryugu, Kurayami, Dojo, Epave, Wako, Minasoko, Shukuba, Kozan] {
+            let l = forced_layout(seed, kind, 3, -5).unwrap_or_else(|| panic!("{kind:?}"));
+            assert_eq!(l.site.kind, kind);
+            let (a0, b0, a1, b1) = layout_chunks(seed, &l);
+            assert!(a0 <= a1 && b0 <= b1 && a1 - a0 < 20 && b1 - b0 < 20, "{kind:?} : {a0} {b0} {a1} {b1}");
+        }
+        let l = forced_layout(seed, Shrine, 0, 0).unwrap();
+        let mut c = generate(0, seed, 0, 0);
+        let before = c.b.clone();
+        let hs = ground_heights(&c);
+        place_layout(&mut c, seed, 0, 0, &hs, &l);
+        assert!(c.b != before);
+        assert!(forced_layout(SEED, Village, 0, 0).is_none());
+    }
 
     /// Premiere region portant une structure du genre demande, en spirale autour de l'origine.
     fn find(kind: Kind) -> Site {
