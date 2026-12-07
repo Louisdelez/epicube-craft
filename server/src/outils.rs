@@ -469,6 +469,10 @@ impl Server {
                     blocks::CHEST => {
                         self.world.chests.insert(q, shared::gen::chest_loot(dim, seed, q, m));
                     }
+                    blocks::TARU if m >> 4 == shared::nojuku::BARREL_LOOT => {
+                        let mut rng = shared::util::Rng::new(shared::util::hash(q[0], q[1], q[2], seed.n ^ 0x7072) as u64);
+                        self.world.chests.insert(q, shared::nojuku::barrel_loot(&mut rng));
+                    }
                     blocks::DISPENSER => {
                         let mut slots = vec![None; 9];
                         slots[4] = Some(shared::items::Stack::new(shared::items::ARROW, 16));
@@ -1317,6 +1321,6 @@ mod tests_g73 {
         assert!(said.contains("cabane"), "{said}");
         assert!(srv.world.new_guards.iter().any(|g| g.1 == shared::mobs::YAMAUBA));
         let s = srv.place_structure(shared::structures::Kind::Camp, [-20, 70, -20]).unwrap();
-        assert!(srv.world.chests.iter().any(|(p, st)| (p[0] - s[0]).abs() <= 8 && (p[2] - s[2]).abs() <= 8 && st.iter().flatten().count() >= 1), "le coffre garni");
+        assert!(srv.world.chests.iter().any(|(p, st)| (p[0] - s[0]).abs() <= 48 && (p[2] - s[2]).abs() <= 48 && st.iter().flatten().count() >= 1), "le coffre garni");
     }
 }

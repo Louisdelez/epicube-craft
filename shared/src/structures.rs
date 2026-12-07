@@ -547,6 +547,12 @@ pub fn layout_residents(seed: crate::gen::Seed, l: &Layout, cx: i32, cz: i32) ->
                         put(at, kind);
                     }
                 }
+                // G92 : les zabuton des campements, la ou les gabarits ont leurs coussins.
+                P_NOJUKU => {
+                    for q in crate::nojuku::tpl((p.seed & 0xffff) as u16).cushions {
+                        put(*q, crate::mobs::ZABUTON);
+                    }
+                }
                 P_HUT => {
                     put([0, 1, 0], crate::mobs::YAMAUBA);
                     put([0, 1, 1], crate::mobs::NEKO);
@@ -2069,11 +2075,16 @@ pub const P_SHUKUBA: u16 = 34;
 pub const P_KOZAN: u16 = 35;
 /// G80 : le temple moussu de la generation 4 (celui de Minecraft).
 pub const P_JUNGLE: u16 = 36;
+/// G92 : les pieces du campement de la generation 4 (`nojuku`) : une tente ou un campement (son gabarit dans les bits
+/// bas de sa graine, la sorte du campement dans sa profondeur), et le pied d'un arbre (son reservoir dans sa
+/// profondeur).
+pub const P_NOJUKU: u16 = 37;
+pub const P_NOJUKU_TREE: u16 = 38;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 37] = [
+pub static PIECES: [Template; 39] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -2111,6 +2122,8 @@ pub static PIECES: [Template; 37] = [
     Template { lo: crate::shukuba::LO, hi: crate::shukuba::HI, conns: &[], rigid: true, beard: false },
     Template { lo: [-96, 0, -96], hi: [112, 0, 112], conns: &[], rigid: true, beard: false },
     Template { lo: JUNGLE_LO, hi: JUNGLE_HI, conns: &[], rigid: true, beard: false },
+    Template { lo: [0, 0, 0], hi: [22, 14, 22], conns: &[], rigid: true, beard: true },
+    Template { lo: [0, 0, 0], hi: [0, 0, 0], conns: &[], rigid: false, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -2504,7 +2517,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 3), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 3), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 3), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -2667,7 +2680,8 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         haichi::PYRAMIDS if force || pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
         haichi::JUNGLE_TEMPLES if force || matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, if seed.gen() >= 4 { P_JUNGLE } else { P_TEMPLE }),
         haichi::RUINED_PORTALS => (Kind::Ruin, P_RUIN),
-        haichi::CAMPS if force || camp_land(pays) => (Kind::Camp, P_CAMP),
+        // G92 : en generation 4, les dix-huit pays des campements de Minecraft.
+        haichi::CAMPS if force || if seed.gen() >= 4 { crate::nojuku::variant(pays).is_some() } else { camp_land(pays) } => (Kind::Camp, P_CAMP),
         haichi::MANSIONS if force || matches!(pays, crate::pays::Pays::DarkForest | crate::pays::Pays::PaleGarden) => (Kind::Yashiki, P_YASHIKI),
         haichi::SWAMP_HUTS if force || pays == crate::pays::Pays::Swamp => (Kind::Hut, P_HUT),
         haichi::IGLOOS if force || matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
@@ -2706,6 +2720,27 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         _ => return None,
     };
     let y = ground(x, z);
+    // G92 : en generation 4, le campement de Minecraft (`nojuku`) : la tente et son campement assembles depuis le coin
+    // du chunk, valides si la tente est dans le pays de leur sorte ; ses arbres, chacun en piece.
+    if kind == Kind::Camp && seed.gen() >= 4 {
+        let v = crate::nojuku::variant(pays).or(force.then_some(5))?;
+        let camp = crate::nojuku::assemble(&mut rng, v, [cx * 16, cz * 16], &|x, z| ground(x, z));
+        let (lo, hi) = camp.parts[0].bb();
+        if !force && crate::gen::pays_at(seed, (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2) != crate::nojuku::VARIANTS[v] {
+            return None;
+        }
+        let mut pieces = Vec::new();
+        for q in &camp.parts {
+            let (lo, hi) = q.bb();
+            pieces.push(haichi::Placed { t: P_NOJUKU, origin: q.origin, rot: q.rot, lo, hi, depth: v as u8, seed: q.id as u32 | (rng.next() & 0xffff_0000) });
+        }
+        for (foot, pool) in &camp.trees {
+            let r = 6;
+            pieces.push(haichi::Placed { t: P_NOJUKU_TREE, origin: *foot, rot: 0, lo: [foot[0] - r, foot[1], foot[2] - r], hi: [foot[0] + r, foot[1] + 32, foot[2] + r], depth: *pool, seed: 0 });
+        }
+        let site = Site { kind, x, z, y: camp.parts[0].origin[1], seed: own };
+        return Some(Layout { site, set, pieces, top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
     // La cabane se dresse sur ses pilotis, trois cases au-dessus du sol ou de l'eau du marais.
     if kind == Kind::Hut {
         let rot = rng.range(0, 4) as u8;
@@ -3306,6 +3341,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
         P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed), true),
         P_JUNGLE => jungle(dx, dy, dz, p.seed),
         P_CAMP => camp(dx, dy, dz),
+        P_NOJUKU => crate::nojuku::cell((p.seed & 0xffff) as u16, p.depth as usize, dx, dy, dz, p.seed),
         P_YASHIKI => yashiki(&yashiki_plan(p.seed), dx, dy, dz, r),
         P_JINGU => crate::jingu::block(&crate::jingu::plan(p.seed), dx, dy, dz, p.seed),
         P_RYUGU if g4 => None,
@@ -3346,6 +3382,30 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
     }
 }
 
+/// G92 : les arbres d'un campement de la generation 4 (garde en memoire).
+fn nojuku_grove(l: &Layout) -> std::rc::Rc<Vec<([i32; 3], B, u8, bool)>> {
+    thread_local! {
+        static GROVES: std::cell::RefCell<std::collections::HashMap<(u32, i32, i32), std::rc::Rc<Vec<([i32; 3], B, u8, bool)>>>> = Default::default();
+    }
+    let key = (l.site.seed, l.site.x, l.site.z);
+    if let Some(g) = GROVES.with(|g| g.borrow().get(&key).cloned()) {
+        return g;
+    }
+    let parts = l.pieces.iter().filter(|p| p.t == P_NOJUKU).map(|p| crate::nojuku::Part { id: (p.seed & 0xffff) as u16, origin: p.origin, rot: p.rot }).collect();
+    let trees = l.pieces.iter().filter(|p| p.t == P_NOJUKU_TREE).map(|p| (p.origin, p.depth)).collect();
+    let v = l.pieces.first().map_or(0, |p| p.depth as usize);
+    let camp = crate::nojuku::Camp { variant: v, parts, trees };
+    let g = std::rc::Rc::new(crate::nojuku::grove(&camp, l.site.seed));
+    GROVES.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 32 {
+            c.clear();
+        }
+        c.insert(key, g.clone());
+    });
+    g
+}
+
 /// G73 : inscrit dans le chunk (cx, cz) la part qui lui revient de la structure `l` (la generation, et `/batir
 /// structure`).
 pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], l: &Layout) {
@@ -3372,6 +3432,9 @@ pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs:
             if p.t == P_KOZAN {
                 let mine = crate::kozan::plan_cached(seed.n, p.origin[0] >> 4, p.origin[2] >> 4, sea, p.depth != 0);
                 crate::kozan::build(c, &mine, cx, cz, seed.n);
+                continue;
+            }
+            if p.t == P_NOJUKU_TREE {
                 continue;
             }
             for lz in 0..16usize {
@@ -3458,6 +3521,22 @@ pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs:
                         }
                     }
                 }
+            }
+        }
+    }
+    // G92 : les arbres du campement, sur ce qui est deja la (comme les arbres du monde : le feuillage dans l'air et les
+    // herbes, les buches aussi dans le feuillage et l'eau).
+    if l.pieces.iter().any(|p| p.t == P_NOJUKU_TREE) {
+        let soft = |b: B| matches!(b, AIR | TALLGRASS | BAMBOO | TSUTA | HIGENE | WARABI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO) || crate::flowers::small(b) || crate::flowers::petals(b);
+        for (q, b, m, log) in nojuku_grove(l).iter() {
+            if q[0].div_euclid(16) != cx || q[2].div_euclid(16) != cz || !(1..H as i32 - 1).contains(&q[1]) {
+                continue;
+            }
+            let i = idx(q[0].rem_euclid(16) as usize, q[1] as usize, q[2].rem_euclid(16) as usize);
+            let cur = c.b[i];
+            if soft(cur) || (*log && (crate::woods::form(cur) == Some(crate::woods::LEAVES) || cur == WATER)) {
+                c.b[i] = *b;
+                c.m[i] = *m;
             }
         }
     }
@@ -3847,7 +3926,7 @@ mod tests {
         assert!(chests.len() >= 2);
         for w in chests.iter().take(4) {
             let (b, meta) = block_at(&mut (), *w);
-            assert_eq!((b, meta & 15), (CHEST, LOOT_MANSION));
+            assert_eq!((b, meta), (CHEST, LOOT_MANSION));
             assert!(crate::gen::chest_loot(0, seed, *w, LOOT_MANSION).iter().flatten().count() >= 1);
         }
         let mut folk = 0;
@@ -3862,6 +3941,48 @@ mod tests {
             }
         }
         assert_eq!(folk, m.dwellers.len());
+    }
+
+    /// G92 : en generation 4, le campement abandonne est celui de Minecraft (`nojuku`) : dans l'un de ses dix-huit pays,
+    /// la tente et son campement, leur coffre et leurs tonneaux garnis, le foyer, les zabuton aux places des coussins.
+    #[test]
+    fn the_minecraft_abandoned_camp() {
+        let seed = crate::gen::Seed::current(20251);
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut block_at = |p: [i32; 3]| {
+            let c = cache.entry((p[0].div_euclid(16), p[2].div_euclid(16))).or_insert_with(|| generate(0, seed, p[0].div_euclid(16), p[2].div_euclid(16)));
+            let i = idx(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i])
+        };
+        let all = sites_in(seed, &[haichi::CAMPS], 0, 0, 6000);
+        assert!(all.len() >= 3, "{} campements", all.len());
+        for l in &all {
+            assert!(crate::nojuku::variant(l.pays).is_some(), "{:?}", l.pays);
+            assert_eq!(l.pieces.iter().filter(|p| p.t == P_NOJUKU).count(), 2);
+        }
+        let l = &all[0];
+        let (mut boxes, mut folk) = (0, 0);
+        for p in l.pieces.iter().filter(|p| p.t == P_NOJUKU) {
+            let t = crate::nojuku::tpl((p.seed & 0xffff) as u16);
+            for (b, barrel) in t.boxes {
+                let got = block_at(p.world(*b));
+                if *barrel {
+                    assert_eq!((got.0, got.1 >> 4), (crate::blocks::TARU, crate::nojuku::BARREL_LOOT));
+                } else {
+                    assert_eq!(got, (CHEST, crate::nojuku::LOOT_CHEST));
+                    assert!(crate::gen::chest_loot(0, seed, p.world(*b), crate::nojuku::LOOT_CHEST).iter().flatten().count() >= 7);
+                }
+                boxes += 1;
+            }
+            for f in t.fires {
+                assert_eq!(block_at(p.world(*f)).0, IRORI);
+            }
+            folk += t.cushions.len();
+        }
+        assert!(boxes >= 2);
+        let (a0, b0, a1, b1) = layout_chunks(seed, l);
+        let zabuton: usize = (b0..=b1).flat_map(|cz| (a0..=a1).map(move |cx| (cx, cz))).map(|(cx, cz)| residents(seed, cx, cz).iter().filter(|r| r.1 == crate::mobs::ZABUTON).count()).sum();
+        assert!(zabuton >= folk, "{zabuton} zabuton pour {folk} coussins");
     }
 
     /// E6f : le yashiki hante se dresse dans les bois sombres : deux ou trois etages de salles, toutes reliees a

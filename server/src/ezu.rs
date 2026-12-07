@@ -168,7 +168,9 @@ impl Server {
                 let kind = ezu::kind_of(art);
                 let (set, style) = ezu::explorer_set(kind);
                 let reach = if kind == ezu::BURIED { 800 } else { 1600 };
-                let target = (dim == 0 && seed.deep()).then(|| shared::structures::sites_in(seed, &[set], x, z, reach).into_iter().find(|l| style.is_none_or(|s| l.style == s)).map(|l| l.site)).flatten();
+                // G92 : l'ezu d'un campement d'un pays cherche un campement de ce pays.
+                let pays = ezu::camp_variant(art).map(|v| shared::nojuku::VARIANTS[v]);
+                let target = (dim == 0 && seed.deep()).then(|| shared::structures::sites_in(seed, &[set], x, z, reach).into_iter().find(|l| style.is_none_or(|s| l.style == s) && pays.is_none_or(|p| l.pays == p)).map(|l| l.site)).flatten();
                 let st = match target {
                     Some(t) => {
                         let mut data = MapData::fresh(t.x, t.z, ezu::explorer_scale(kind), dim);
@@ -181,7 +183,7 @@ impl Server {
                         data.banners.push(ezu::Banner { pos: [t.x, t.y, t.z], color: ezu::FIXED + mark });
                         let map = self.new_map(data);
                         // Elle porte le nom de ce qu'elle montre (son item_name), comme un nom donne.
-                        let label = ezu::explorer_name(kind).to_string();
+                        let label = ezu::camp_variant(art).map_or(ezu::explorer_name(kind), ezu::camp_name).to_string();
                         let key = shared::nafuda::key(&label);
                         self.names.entry(key).or_insert(label);
                         Stack { art: map as u64, name: key, ..Stack::new(items::EZU, 1) }

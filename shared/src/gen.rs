@@ -3512,6 +3512,10 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     use crate::structures as st;
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
+    // G92 : le coffre du campement de la generation 4 (abandoned_camp_common_chest).
+    if dim == SURFACE && table == crate::nojuku::LOOT_CHEST {
+        return crate::nojuku::chest_loot(&mut rng, Some(pays_at(seed, p[0], p[2])));
+    }
     // Les coffres des cites celestes (voir `tenku`).
     if dim == ZENITH && table == crate::tenku::LOOT {
         return crate::tenku::loot(&mut rng);

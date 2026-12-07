@@ -901,7 +901,7 @@ impl World {
                     continue;
                 }
                 let poi = is_poi(b, c.m[i]);
-                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && (matches!(b, blocks::CHEST | blocks::BED | shared::tokonoma::TOKONOMA | blocks::YAKUEN) || (b == shared::haniwa::HANIWA && c.m[i] & shared::shiren::POT_LOOT != 0)))) {
+                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && (matches!(b, blocks::CHEST | blocks::BED | shared::tokonoma::TOKONOMA | blocks::YAKUEN) || (b == shared::haniwa::HANIWA && c.m[i] & shared::shiren::POT_LOOT != 0) || (b == blocks::TARU && c.m[i] >> 4 == shared::nojuku::BARREL_LOOT)))) {
                     continue;
                 }
                 let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
@@ -938,6 +938,13 @@ impl World {
                     // Les lanceurs des pieges des temples sont charges de fleches ; G80 : en generation 4, comme la
                     // table jungle_temple_dispenser de Minecraft, une ou deux piles de 2 a 7 fleches, en cases tirees.
                     // G90 : la jarre garnie du dojo des epreuves, a la table des pots de couloir.
+                    // G92 : le tonneau du campement, a la table abandoned_camp_barrel.
+                    blocks::TARU => {
+                        self.chests.entry(p).or_insert_with(|| {
+                            let mut rng = shared::util::Rng::new(shared::util::hash(p[0], p[1], p[2], seed.n ^ 0x7072) as u64);
+                            shared::nojuku::barrel_loot(&mut rng)
+                        });
+                    }
                     shared::haniwa::HANIWA => {
                         self.chests.entry(p).or_insert_with(|| {
                             let mut rng = shared::util::Rng::new(shared::util::hash(p[0], p[1], p[2], seed.n ^ 0x7070) as u64);

@@ -1554,7 +1554,8 @@ fn make(seed: u32, origin: [i32; 3], rot: u8) -> Mansion {
             for y in 0..sy {
                 for z in 0..sz {
                     let Some((blk, m)) = draw(p, x, y, z, r) else { continue };
-                    let m = crate::hinagata::turn_meta(blk, m, p.mirror, p.rot);
+                    // Les coffres gardent leur table de butin ; le reste tourne avec la piece.
+                    let m = if blk == CHEST { m } else { crate::hinagata::turn_meta(blk, m, p.mirror, p.rot) };
                     let w = p.world([x, y, z]);
                     if at.insert(w, (blk, m)).is_none() {
                         order.push(w);

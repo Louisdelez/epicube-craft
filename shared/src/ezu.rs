@@ -62,6 +62,36 @@ pub fn explorer(kind: u8) -> crate::items::Stack {
     crate::items::Stack { art: TREASURE | (kind as u64) << KIND_SHIFT, ..crate::items::Stack::new(crate::items::EZU_SHIRO, 1) }
 }
 
+/// G92 : l'ezu d'un campement d'un pays (le pays, en sorte de `nojuku::VARIANTS` plus un, aux bits 48 a 52).
+pub const CAMP_SHIFT: u32 = 48;
+
+pub fn explorer_camp(v: u8) -> crate::items::Stack {
+    let mut s = explorer(CAMP);
+    s.art |= (v as u64 + 1) << CAMP_SHIFT;
+    s
+}
+
+/// Le pays du campement que cherche un ezu vierge, s'il en a un.
+pub fn camp_variant(art: u64) -> Option<usize> {
+    let v = ((art >> CAMP_SHIFT) & 31) as usize;
+    (v > 0).then(|| v - 1)
+}
+
+/// Le nom de l'ezu d'un campement d'un pays (filled_map.<pays>_camp_map).
+pub fn camp_name(v: usize) -> &'static str {
+    match v {
+        0 => "Ezu du campement de la bambouseraie",
+        1 => "Ezu du campement des shirakaba",
+        2 => "Ezu du campement des cerisiers",
+        3 => "Ezu du campement de la forêt tachetée",
+        4 => "Ezu du campement de la forêt fleurie",
+        10 => "Ezu du campement du jardin pâle",
+        14 => "Ezu du campement du marais",
+        16 => "Ezu du campement de la forêt des vents",
+        _ => "Ezu du campement de rōnin",
+    }
+}
+
 /// Le genre d'un ezu vierge d'explorateur (sa parure).
 pub fn kind_of(art: u64) -> u8 {
     ((art >> KIND_SHIFT) as u8).min(KINDS - 1)
