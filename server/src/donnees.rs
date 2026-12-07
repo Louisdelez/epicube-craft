@@ -702,7 +702,7 @@ impl Server {
     }
 
     /// Une suite de fonctions d'objet : l'objet passe de l'une a l'autre ; jete, il s'arrete.
-    fn item_functions(&mut self, who: u32, st: Stack, list: &[Value]) -> Result<Option<Stack>, String> {
+    pub(crate) fn item_functions(&mut self, who: u32, st: Stack, list: &[Value]) -> Result<Option<Stack>, String> {
         let mut cur = Some(st);
         for f in list {
             cur = match cur {
@@ -767,6 +767,10 @@ impl Server {
         // G99 : les composants libres (lore, donnees, attributs, info-bulle, modele, butin).
         if let Some(r) = self.rights_function(who, st, name, f) {
             return r.map(Some);
+        }
+        // G100 : le contenu et les pages (tete, banniere, hanabi, livres, contenants, carte).
+        if let Some(r) = self.content_function(who, st, name, f) {
+            return r;
         }
         match name {
             "sequence" => {

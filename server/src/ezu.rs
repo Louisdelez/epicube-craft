@@ -149,7 +149,6 @@ impl Server {
     /// plus proche coffre des wako a 50 chunks de celui qui la porte, a l'echelle 1:2, l'apercu de ses eaux et la
     /// croix rouge ; sans coffre a portee (ou hors du monde d'en haut), un ezu vierge.
     pub(crate) fn draw_treasure_maps(&mut self) {
-        let seed = self.world.graine();
         let dim = self.dim;
         let ids: Vec<u32> = self.clients.keys().copied().collect();
         for id in ids {
@@ -166,35 +165,44 @@ impl Server {
                 let Some(c) = self.clients.get(&id) else { break };
                 let art = if k < c.inv.len() { c.inv[k] } else { c.offhand }.map_or(0, |s| s.art);
                 let kind = ezu::kind_of(art);
-                let (set, style) = ezu::explorer_set(kind);
                 let reach = if kind == ezu::BURIED { 800 } else { 1600 };
-                // G92 : l'ezu d'un campement d'un pays cherche un campement de ce pays.
-                let pays = ezu::camp_variant(art).map(|v| shared::nojuku::VARIANTS[v]);
-                let target = (dim == 0 && seed.deep()).then(|| shared::structures::sites_in(seed, &[set], x, z, reach).into_iter().find(|l| style.is_none_or(|s| l.style == s) && pays.is_none_or(|p| l.pays == p)).map(|l| l.site)).flatten();
-                let st = match target {
-                    Some(t) => {
-                        let mut data = MapData::fresh(t.x, t.z, ezu::explorer_scale(kind), dim);
-                        data.preview(|x, z| {
-                            use shared::pays::Pays::*;
-                            let p = shared::gen::pays_at(seed, x, z);
-                            p.is_ocean() || matches!(p, River | FrozenRiver | Swamp | MangroveSwamp)
-                        });
-                        let mark = if kind == ezu::BURIED { ezu::TARGET_X } else { ezu::STRUCTURE + kind };
-                        data.banners.push(ezu::Banner { pos: [t.x, t.y, t.z], color: ezu::FIXED + mark });
-                        let map = self.new_map(data);
-                        // Elle porte le nom de ce qu'elle montre (son item_name), comme un nom donne.
-                        let label = ezu::camp_variant(art).map_or(ezu::explorer_name(kind), ezu::camp_name).to_string();
-                        let key = shared::nafuda::key(&label);
-                        self.names.entry(key).or_insert(label);
-                        Stack { art: map as u64, name: key, ..Stack::new(items::EZU, 1) }
-                    }
-                    None => Stack::new(items::EZU_SHIRO, 1),
-                };
+                let st = self.chart_explorer(art, x, z, dim, ezu::explorer_scale(kind), None, reach);
                 let Some(c) = self.clients.get_mut(&id) else { break };
                 let slot = if k < c.inv.len() { &mut c.inv[k] } else { &mut c.offhand };
                 *slot = Some(st);
                 c.inv_dirty = true;
             }
+        }
+    }
+
+    /// G7 : la carte d'explorateur d'un ezu vierge `art`, tracee depuis (x, z) vers le plus proche ouvrage de son
+    /// genre a `reach` blocs, a l'echelle `scale`, marquee de son embleme (ou de `mark`) ; sans ouvrage, un ezu vierge
+    /// (ExplorationMapFunction ; G100 : la fonction d'objet `exploration_map`).
+    pub(crate) fn chart_explorer(&mut self, art: u64, x: i32, z: i32, dim: u8, scale: u8, mark: Option<u8>, reach: i32) -> Stack {
+        let seed = self.world.graine();
+        let kind = ezu::kind_of(art);
+        let (set, style) = ezu::explorer_set(kind);
+        // G92 : l'ezu d'un campement d'un pays cherche un campement de ce pays.
+        let pays = ezu::camp_variant(art).map(|v| shared::nojuku::VARIANTS[v]);
+        let target = (dim == 0 && seed.deep()).then(|| shared::structures::sites_in(seed, &[set], x, z, reach).into_iter().find(|l| style.is_none_or(|s| l.style == s) && pays.is_none_or(|p| l.pays == p)).map(|l| l.site)).flatten();
+        match target {
+            Some(t) => {
+                let mut data = MapData::fresh(t.x, t.z, scale, dim);
+                data.preview(|x, z| {
+                    use shared::pays::Pays::*;
+                    let p = shared::gen::pays_at(seed, x, z);
+                    p.is_ocean() || matches!(p, River | FrozenRiver | Swamp | MangroveSwamp)
+                });
+                let mark = mark.unwrap_or(if kind == ezu::BURIED { ezu::TARGET_X } else { ezu::STRUCTURE + kind });
+                data.banners.push(ezu::Banner { pos: [t.x, t.y, t.z], color: ezu::FIXED + mark });
+                let map = self.new_map(data);
+                // Elle porte le nom de ce qu'elle montre (son item_name), comme un nom donne.
+                let label = ezu::camp_variant(art).map_or(ezu::explorer_name(kind), ezu::camp_name).to_string();
+                let key = shared::nafuda::key(&label);
+                self.names.entry(key).or_insert(label);
+                Stack { art: map as u64, name: key, ..Stack::new(items::EZU, 1) }
+            }
+            None => Stack::new(items::EZU_SHIRO, 1),
         }
     }
 

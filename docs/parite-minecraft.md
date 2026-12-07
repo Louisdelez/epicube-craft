@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G99) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G100) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
 | Blocs et objets | 1 815 | 1 810 (88) | 5 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
-| Survie et mécaniques | 501 | 498 (111) | 3 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
+| Survie et mécaniques | 501 | 499 (111) | 2 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 232 (26) | 0 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 439 (136) | 13 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 139 (99 %)** | **21 (1 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 140 (99 %)** | **20 (1 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -255,6 +255,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G97 | Le texte cliquable et le réseau local : actions au clic et au survol des composants, `/profil` (fetchprofile), `/publier` et `/depublier`, annonce multicast, réseau local, serveurs gardés et connexion directe dans l'écran Jouer, ouverture au réseau local depuis la pause | 03, 05 | fait (2026-12-07) |
 | G98 | `/epreuve`, la commande `/test` : lancer par motif, sur place, rejouer, relancer les échecs, vérifier, trouver, remettre, effacer, arrêter, position relative, créer ; grille, lots et bilan de Minecraft | 03 | fait (2026-12-07) |
 | G99 | Les composants libres des objets : lore, données libres, modificateurs d'attributs portés, info-bulle, données de modèle, butin des conteneurs ; leurs fonctions d'objet et `/donnees` | 03 | fait (2026-12-07) |
+| G100 | Les fonctions d'objet du contenu et des pages : tête de joueur, motifs de bannière, feux d'artifice, couverture et pages des livres, contenu des jūbako, bourses et dokyu (entrées et conditions de butin), carte d'explorateur | 03 | fait (2026-12-07) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -334,6 +335,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-07 | G97 | le texte riche a les actions au clic (lancer, proposer, copier, ouvrir) et au survol (texte, objet, entité) de Minecraft ; `/profil` (fetchprofile) ; `/publier` et `/depublier` (publish) avec l'annonce multicast de Minecraft ; l'écran Jouer entend les parties du réseau local, garde des serveurs et se connecte à une adresse ; la pause ouvre la partie solo au réseau local ; fiches 03 et 05 : `/tellraw`, `/fetchprofile`, `/publish`, la liste de serveurs et l'ouverture en LAN identiques |
 | 2026-12-07 | G98 | `/epreuve` est la commande `/test` de Minecraft sur les shiken et les kensa : épreuves choisies par motif parmi les modèles gardés, posées en grille (huit par rangée, 5 et 6 blocs d'écart) par lots de 50, ou lancées sur place (250 blocs, 15 pour la plus proche, celle que l'on regarde) ; essais répétés, jusqu'à l'échec ; échecs retenus et relancés ; vérification en quatre rotations et cent copies ; trouver, remettre, effacer, arrêter, `pos`, `creer` ; bilan des requises et des facultatives ; fiche 03 : `/test` identique |
 | 2026-12-07 | G99 | Les objets portent leurs composants libres (`lore`, `custom_data`, `attribute_modifiers`, `tooltip_display`, `custom_model_data`, `container_loot`) : fonctions `set_lore`, `set_custom_data`, `copy_custom_data`, `set_attributes`, `toggle_tooltips`, `set_custom_model_data`, `set_loot_table` avec les opérations de liste de Minecraft ; `set_components` et `/donnees` ; modificateurs portés à leur place, qui remplacent ceux de l'objet (dégâts, cadence, armure) ; coffre posé rempli de sa table ; info-bulle (lore, modificateurs par place, composants cachés) ; fiche 03 : `/item` reste différent pour le contenu et les pages |
+| 2026-12-07 | G100 | Les dernières fonctions d'objet de Minecraft : `fill_player_head`, `set_banner_pattern`, `set_fireworks`, `set_firework_explosion`, `set_book_cover`, `set_written_book_pages`, `set_writable_book_pages`, `set_contents` et `modify_contents` (entrées `item`, `loot_table`, `empty`, `alternatives`, `group`, `sequence` ; conditions `random_chance`, `inverted`, `all_of`, `any_of`, `value_check`), `exploration_map` ; fiche 03 : `/item` identique (3 140 identiques, 20 différents) |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

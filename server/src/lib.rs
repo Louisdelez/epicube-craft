@@ -70,6 +70,7 @@ mod kubi;
 pub mod kokai;
 mod epreuve;
 mod fiche;
+mod contenu;
 mod tokonoma;
 mod chikuonki;
 mod kakejiku;
