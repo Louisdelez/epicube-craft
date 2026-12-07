@@ -1,5 +1,5 @@
 # Le pont d'Epicube Craft sur Epic-01 : les serveurs de l'expérience Roblox y échangent avec les parties.
-# Le frontal (nginx sur le VPS) lui renvoie https://epicube.ch/pont/ par WireGuard (10.0.0.4:30890).
+# Le frontal (nginx sur le VPS) lui renvoie https://craft.epicube.ch/pont/ par WireGuard (10.0.0.4:30890).
 # La clé du pont est dans pont.env (PONT_CLE=...), lisible par l'administrateur seul.
 name: epicube-pont
 services:

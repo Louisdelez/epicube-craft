@@ -128,7 +128,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Questionnaire de classification rempli (résultat annoncé : « Mild », peur occasionnelle et violence répétée légères), chat vocal et caméra coupés | ✅ |
 | Images modifiables, accès HTTP et secret `epicube_pont` (limité à epicube.ch) réglés sur l'expérience | ✅ |
 | Essai sur un vrai serveur Roblox (Team Test) : écran-titre, images envoyées, le pont de production accepte la clé et renvoie la liste des parties | ✅ (liste vide ce jour-là : aucune partie publique ouverte, donc pas d'entrée en partie essayée) |
-| Installer le pont sur le serveur epic-01 et l'adresse /pont/ sur le VPS | ✅ (https://epicube.ch/pont/sante répond, service actif sur epic-01) |
+| Installer le pont sur le serveur epic-01 et l'adresse /pont/ sur le VPS | ✅ (https://craft.epicube.ch/pont/sante répond, service actif sur epic-01 ; d'abord sous epicube.ch, déplacé le 7 décembre : le Hub n'est que le lanceur) |
 | Questionnaire de maturité, description honnête | 🔧 c'est à toi |
 
 ## Ordre de travail

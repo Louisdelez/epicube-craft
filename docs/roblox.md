@@ -66,7 +66,7 @@ docker save epicube-craft-pont:AAAAMMJJ-nom | gzip > epicube-craft-pont-AAAAMMJJ
 sudo sh installer-pont.sh epicube-craft-pont-AAAAMMJJ-nom.tar.gz AAAAMMJJ-nom
 ```
 
-La première installation tire une clé au hasard dans `/srv/epicube/epicube-pont/pont.env` : c'est le secret `epicube_pont` de l'expérience. Le pont écoute sur `10.0.0.4:30890` ; le frontal lui renvoie `https://epicube.ch/pont/` (bloc `location /pont/` du réglage nginx d'epicube.ch).
+La première installation tire une clé au hasard dans `/srv/epicube/epicube-pont/pont.env` : c'est le secret `epicube_pont` de l'expérience. Le pont écoute sur `10.0.0.4:30890` ; le frontal lui renvoie `https://craft.epicube.ch/pont/` (bloc `location /pont/` de `deploy/epic-01/web/craft.epicube.ch.nginx.conf`). Le pont fait partie d'Epicube Craft, pas du Hub : l'ancienne adresse `https://epicube.ch/pont/` renvoie là (308).
 
 ## L'expérience
 

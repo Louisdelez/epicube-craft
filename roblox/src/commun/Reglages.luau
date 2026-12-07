@@ -3,7 +3,7 @@
 local Reglages = {}
 
 -- Le pont d'Epicube Craft. Dans Studio, pour les essais, c'est celui qui tourne sur l'ordinateur.
-Reglages.Pont = "https://epicube.ch/pont"
+Reglages.Pont = "https://craft.epicube.ch/pont"
 Reglages.PontStudio = "http://127.0.0.1:8090/pont"
 
 -- Nom du secret de l'experience qui contient la cle du pont (Parametres du jeu > Securite > Secrets).
