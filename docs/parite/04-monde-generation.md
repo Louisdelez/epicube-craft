@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **217 identiques** (94 %), **15 différents** (6 %), **0 absent** (après G83).
+**232 éléments Minecraft** comparés : **218 identiques** (94 %), **14 différents** (6 %), **0 absent** (après G84).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -37,7 +37,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 1. Hauteur, graine, types de monde, bordure | 20 | 20 | 0 | 0 |
 | 2. Générateur de terrain | 21 | 19 | 2 | 0 |
 | 3. Mécanique des biomes | 7 | 6 | 1 | 0 |
-| 4. Biomes de la surface | 52 | 51 | 1 | 0 |
+| 4. Biomes de la surface | 52 | 52 | 0 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 13 | 0 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 9 | 0 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **217** | **15** | **0** |
+| **Total** | **232** | **218** | **14** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -191,7 +191,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `snowy_slopes` | pentes enneigées, chèvres, neige poudreuse | pays « Pentes de Hakuba » (E2a) : neige sur pierre, traînées de neige poudreuse (bande 0,35 à 0,6, deux blocs au plus) — `gen::powder_band` (E2e) ; usagi, yagi | `identique` (génération 3, G14) : les pentes raides passent à la pierre nue | « Pentes de Hakuba » : neige poudreuse, kamoshika (au lieu des chèvres) |
 | `frozen_peaks` | sommets gelés, glace tassée | pays « Sommets gelés » (E2a) : neige et plaques de glace tassée (E2d) ; yagi | `identique` (génération 3, G14) : les pentes raides passent à la glace tassée | — |
 | `jagged_peaks` | pics acérés enneigés | pays « Pics dentelés » : sommets aiguisés par le dentelé (`chikei::density`), neige sur pierre ; yagi | `identique` (génération 3, G14) : les pentes raides passent à la pierre nue | « Crêtes de Yari » |
-| `stony_peaks` | sommets de roche, calcite | pays « Pics de pierre » (E2a) : pierre nue veinée de calcite hokai-seki (E2d) | `différent` : en génération 4, la calcite de Minecraft dans les couches du dessus, là où le bruit `calcite` est à 0,0125 de zéro (G68) ; la moitié des pics restent nos terres volcaniques, pour le thème | — |
+| `stony_peaks` | sommets de roche, calcite | pays « Pics de pierre » (E2a) : pierre nue veinée de calcite hokai-seki (E2d) ; G84 : en génération 4, la calcite de Minecraft dans les couches du dessus, là où le bruit `calcite` est à 0,0125 de zéro (G68), et tous les pics de pierre le restent (les terres volcaniques en prennent la moitié en générations 2 et 3 seulement) | `identique` (génération 4) | Pics de pierre ; en générations 2 et 3, la moitié devient terres volcaniques, pour le thème |
 | `river` | eau douce, saumons, argile, canne à sucre | pays « Rivière » : amamo (`gen::sea_plants`), sake (5, par 1 à 5), satokibi au bord, disques d'argile | `identique` (génération 3, G14) : 0,1 essai de hinoki par chunk sur les berges (`RIVER_BANK`) | — |
 | `frozen_river` | rivière gelée | pays « Rivière gelée » : glace au niveau de la mer à la génération, puis gel par les bords (C5) ; sake | `identique` (génération 3, G14) : les mêmes arbres des berges | — |
 | `beach` | sable, tortues | pays « Plage » : sable sur sagan, umigame (E2f) | `identique` | — |
@@ -209,7 +209,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `mushroom_fields` | île sans monstres, vaches-champignons | pays « Île des shiitake » (continentalité sous −1,05) : kinshi, un champignon géant par chunk (`SHIITAKE_ISLAND`), aucun monstre, koke-shika seuls (E2c) | `identique` (génération 4, G56) : shiitake un chunk sur quatre et beni-tengu un sur 256, la règle de la taïga ; les générations 2 et 3 gardent la règle ordinaire | « Île des shiitake » : champignons géants, ushi-kinoko (vache-champignon), aucun yōkai |
 
 En plus chez Epicube (pas de modèle Minecraft) : **Terres volcaniques** (basalte, sources chaudes, lave), la moitié
-des pics de pierre en génération 2 (`Pays::Volcano`, `gen::pays_at`).
+des pics de pierre en générations 2 et 3 (`Pays::Volcano`, `gen::pays_at`) ; G84 : plus en génération 4, où les pics de pierre sont ceux de Minecraft.
 
 ## 5. Grottes et biomes souterrains
 

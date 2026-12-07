@@ -773,7 +773,7 @@ forêt de shirakaba, bois de sakura…) prennent les cases où la bizarrerie est
 | Plaines et forêts | Plaine de susuki, Plaine de himawari, Jardin de Hitachi, Forêt mêlée, Forêt de shirakaba et sa vieille forêt, Aokigahara, Jardin pâle de yanagi, Érablière rouge, Bois de sakura |
 | Froid | Champs de neige, Forêt de juhyō, Forêt de cèdres, Forêt de sugi enneigée, Forêt et Futaie de Yakusugi |
 | Chaud | Dunes, Prairies, Caldera et Hautes terres d'Aso, Forêt et Lisière de Yanbaru, Bambouseraie, Canyon de Shigaraki (érodé, boisé) |
-| Reliefs | Alpage de Kirigamine, Bosquet de Hakkōda, Pentes de Hakuba, Sommets gelés, Pics dentelés, Pics de pierre, Terres volcaniques (la moitié des pics de pierre), Monts battus des vents, Éboulis de Kamikōchi, Crêtes de pins tordus |
+| Reliefs | Alpage de Kirigamine, Bosquet de Hakkōda, Pentes de Hakuba, Sommets gelés, Pics dentelés, Pics de pierre, Terres volcaniques (la moitié des pics de pierre, sauf dans les mondes de génération 4), Monts battus des vents, Éboulis de Kamikōchi, Crêtes de pins tordus |
 
 Chaque pays a son bois (le bois sombre de keyaki pour Aokigahara, la futaie de sugi géants pour les Yakusugi…) et son
 sol : sable des plages, pierre des falaises et des pics de pierre, gravier des fonds de mer froids, sable des mers

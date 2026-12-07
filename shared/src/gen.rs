@@ -331,7 +331,7 @@ pub fn natural_pays(seed: Seed, x: i32, z: i32) -> Pays {
 }
 
 /// G14 : le pays d'une case de 4 × 4 colonnes (les biomes de Minecraft se lisent au quart), d'apres le climat de
-/// son coin ; les terres volcaniques prennent la moitie des pics de pierre.
+/// son coin ; les terres volcaniques prennent la moitie des pics de pierre (en generations 2 et 3).
 pub fn quart_pays(seed: Seed, qx: i32, qz: i32) -> Pays {
     thread_local! {
         static CACHE: std::cell::RefCell<std::collections::HashMap<(Seed, i32, i32), Pays>> = std::cell::RefCell::new(std::collections::HashMap::new());
@@ -341,8 +341,9 @@ pub fn quart_pays(seed: Seed, qx: i32, qz: i32) -> Pays {
     }
     let (x, z) = (qx * 4, qz * 4);
     let cl = crate::chikei::climate(seed, x, z);
+    // G84 : en generation 4, les pics de pierre de Minecraft restent tous pics de pierre.
     let p = match crate::pays::pick(cl.c, cl.e, cl.w, cl.t, cl.h) {
-        Pays::StonyPeaks if noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(8)) > 0.0 => Pays::Volcano,
+        Pays::StonyPeaks if seed.gen() < 4 && noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(8)) > 0.0 => Pays::Volcano,
         p => p,
     };
     CACHE.with(|m| {
@@ -6022,6 +6023,23 @@ mod tests {
         // traverse.
         let band = (0..2000).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 8, -r * 8), (a * 8, r * 8), (-r * 8, a * 8), (r * 8, a * 8)])).find(|&(x, z)| seed.noises().calcite.value(x as f64, 0.0, z as f64).abs() <= 0.004 && pays_at(seed, x, z) == Pays::StonyPeaks && column_pays(seed, x, z).0 > seed.sea() + 20).expect("une bande de calcite");
         assert!(generate(SURFACE, seed, band.0 >> 4, band.1 >> 4).b.iter().filter(|b| **b == hokai).count() > 0);
+        // G84 : en generation 4, pas de terres volcaniques a la place des pics de pierre ; en generation 3, la moitie.
+        let old = Seed::new(seed.n, 3);
+        let (mut peaks, mut volcano, mut old_volcano) = (0, 0, 0);
+        for i in -150..150 {
+            for j in -150..150 {
+                let (x, z) = (i * 64, j * 64);
+                match pays_at(seed, x, z) {
+                    Pays::StonyPeaks => peaks += 1,
+                    Pays::Volcano => volcano += 1,
+                    _ => {}
+                }
+                if pays_at(old, x, z) == Pays::Volcano {
+                    old_volcano += 1;
+                }
+            }
+        }
+        assert!(peaks > 50 && volcano == 0 && old_volcano > 20, "{peaks} {volcano} {old_volcano}");
         // Les icebergs : un troncon sur seize des mers gelees, au-dessus de l'eau.
         let mut bergs = 0;
         'scan: for i in -60..60 {
