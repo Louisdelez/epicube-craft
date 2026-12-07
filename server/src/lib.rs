@@ -1349,7 +1349,8 @@ impl Server {
                 // La Cite de Kurayami : sur l'avenue, devant l'Ōmon (regard vers lui selon `rot`).
                 if s.kind == Kind::Kurayami {
                     let p = st::layout_of(seed, &s).unwrap().pieces[0];
-                    let at = p.world([20 - 40, 1, 36 - 40]);
+                    // G94 : en generation 4, dans le hall, devant l'Ōmon.
+                    let at = if p.t == st::P_KODAI { p.world([5, 2, 20]) } else { p.world([20 - 40, 1, 36 - 40]) };
                     srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
                     eprintln!("cite de kurayami en {:?}, rotation {}, omon en {:?}", p.origin, p.rot, p.world([0, 10, 0]));
                 }

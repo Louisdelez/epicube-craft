@@ -2083,11 +2083,14 @@ pub const P_NOJUKU_TREE: u16 = 38;
 /// G93 : une piece des ruines des pistes de la generation 4 (`shukuba::assemble`) : son gabarit dans les bits bas de sa
 /// graine.
 pub const P_ISEKI: u16 = 39;
+/// G94 : une piece de la cite de Kurayami de la generation 4 (`kodai::assemble`) : son gabarit dans les bits bas de sa
+/// graine.
+pub const P_KODAI: u16 = 40;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 40] = [
+pub static PIECES: [Template; 41] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -2128,6 +2131,7 @@ pub static PIECES: [Template; 40] = [
     Template { lo: [0, 0, 0], hi: [22, 14, 22], conns: &[], rigid: true, beard: true },
     Template { lo: [0, 0, 0], hi: [0, 0, 0], conns: &[], rigid: false, beard: false },
     Template { lo: [0, 0, 0], hi: [14, 14, 14], conns: &[], rigid: true, beard: false },
+    Template { lo: [0, 0, 0], hi: [40, 30, 40], conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -2521,7 +2525,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 6), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 3), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 6), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 10), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 3), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -2692,7 +2696,8 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         haichi::OUTPOSTS if force || outpost_land(pays) => (Kind::Yagura, P_YAGURA),
         JINGU_SET => (Kind::Jingu, P_JINGU),
         haichi::MONUMENTS if force || ryugu_land(seed, pays, x, z) => (Kind::Ryugu, P_RYUGU),
-        haichi::ANCIENT_CITIES if force || crate::kurayami::land(seed, x, z) => (Kind::Kurayami, P_KURAYAMI),
+        // G94 : en generation 4, le gouffre se cherche au milieu du hall (verifie a l'assemblage).
+        haichi::ANCIENT_CITIES if force || seed.gen() >= 4 || crate::kurayami::land(seed, x, z) => (Kind::Kurayami, P_KURAYAMI),
         haichi::TRIAL_CHAMBERS => (Kind::Dojo, P_DOJO),
         haichi::SHIPWRECKS if force || pays.is_ocean() || matches!(pays, crate::pays::Pays::Beach | crate::pays::Pays::SnowyBeach) => (Kind::Epave, P_EPAVE),
         haichi::OCEAN_RUINS if force || crate::minasoko::warm_of(pays).is_some() => (Kind::Minasoko, P_UMI),
@@ -2875,6 +2880,28 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         return Some(Layout { site, set, pieces, top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
     // La Cite de Kurayami : son plancher a la cote 37 (Y −27), tournee au hasard.
+    // G94 : en generation 4, la cite de Minecraft (`kodai`), assemblee piece par piece depuis le hall de l'Ōmon dont
+    // l'ancre tombe sur le coin du chunk ; valide si le milieu du hall, a la cote 37, est du gouffre de Kurayami.
+    if kind == Kind::Kurayami && seed.gen() >= 4 {
+        let hall = crate::kodai::start(&mut rng, [cx * 16, cz * 16]);
+        let size = |q: &crate::kumitate::Part| crate::kodai::TEMPLATES[q.id as usize].size;
+        let (lo, hi) = hall.bb(size(&hall));
+        let (mx, mz) = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2);
+        let h = crate::chikei::top_at(seed, mx, mz);
+        if !force && crate::gen::cavern_at(seed, mx, crate::kodai::START_Y, mz, h) != crate::gen::Cavern::Kurayami {
+            return None;
+        }
+        let parts = crate::kodai::grow(&mut rng, hall);
+        let pieces = parts
+            .iter()
+            .map(|q| {
+                let (lo, hi) = q.bb(size(q));
+                haichi::Placed { t: P_KODAI, origin: q.origin, rot: q.rot, lo, hi, depth: q.depth, seed: q.id as u32 | (rng.next() & 0xffff_0000) }
+            })
+            .collect();
+        let site = Site { kind, x: mx, z: mz, y: crate::kodai::START_Y, seed: own };
+        return Some(Layout { site, set, pieces, top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
     if kind == Kind::Kurayami {
         let rot = rng.range(0, 4) as u8;
         let floor = crate::kurayami::FLOOR;
@@ -2982,7 +3009,7 @@ pub fn near_area(seed: crate::gen::Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> 
 /// poussent pas : dans Minecraft, les structures se posent avant la vegetation.
 pub fn claimed(near: &[std::rc::Rc<Layout>], x: i32, z: i32) -> bool {
     near.iter().any(|l| {
-        l.parts().filter(|(p, _)| p.t != P_JINGU && p.t != P_KURAYAMI && p.t != P_DOJO && p.t != P_SHUKUBA && p.t != P_ISEKI && p.t != P_KOZAN).any(|(p, t)| {
+        l.parts().filter(|(p, _)| p.t != P_JINGU && p.t != P_KURAYAMI && p.t != P_DOJO && p.t != P_SHUKUBA && p.t != P_ISEKI && p.t != P_KODAI && p.t != P_KOZAN).any(|(p, t)| {
             let m = if t.rigid && t.beard { 6 } else { 1 };
             x >= p.lo[0] - m && x <= p.hi[0] + m && z >= p.lo[2] - m && z <= p.hi[2] + m
         })
@@ -3376,6 +3403,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
         P_DOJO if g4 => crate::shiren::dojo4(dx, dy, dz, p.seed),
         P_DOJO => crate::shiren::dojo(dx, dy, dz, p.seed),
         P_EPAVE => crate::nanpa::cell(dx, dy, dz, p.depth, p.seed),
+        P_KODAI => crate::kodai::cell4((p.seed & 0xffff) as u16, dx, dy, dz, p.seed),
         P_ISEKI => crate::shukuba::cell4((p.seed & 0xffff) as u16, dx, dy, dz, p.seed, l.site.seed),
         P_SHUKUBA if g4 => crate::shukuba::cell(&crate::shukuba::plan4(p.seed), dx, dy, dz, p.seed),
         P_SHUKUBA => crate::shukuba::cell(&crate::shukuba::plan(p.seed), dx, dy, dz, p.seed),
@@ -3407,6 +3435,38 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
     for l in near_chunk(seed, cx, cz) {
         place_layout(c, seed, cx, cz, hs, &l);
     }
+}
+
+/// G94 : les plaques de sasayaki-goke d'une cite de la generation 4, sur ce que ses pieces ont pose (garde en memoire).
+fn kodai_patches(l: &Layout) -> std::rc::Rc<Vec<([i32; 3], B, u8)>> {
+    thread_local! {
+        static PATCHES: std::cell::RefCell<std::collections::HashMap<(u32, i32, i32), std::rc::Rc<Vec<([i32; 3], B, u8)>>>> = Default::default();
+    }
+    let key = (l.site.seed, l.site.x, l.site.z);
+    if let Some(g) = PATCHES.with(|g| g.borrow().get(&key).cloned()) {
+        return g;
+    }
+    let id = |p: &Placed| (p.seed & 0xffff) as u16;
+    let sculk = |p: &Placed| crate::kodai::TEMPLATES[id(p) as usize].kind == crate::kodai::K_SCULK;
+    let at = |q: [i32; 3]| -> Option<(B, u8)> {
+        l.pieces.iter().rev().filter(|p| p.t == P_KODAI && !sculk(p) && (0..3).all(|k| p.lo[k] <= q[k] && q[k] <= p.hi[k])).find_map(|p| {
+            let d = p.local(q);
+            crate::kodai::cell4(id(p), d[0], d[1], d[2], p.seed)
+        })
+    };
+    let mut out = Vec::new();
+    for p in l.pieces.iter().filter(|p| p.t == P_KODAI && sculk(p)) {
+        out.extend(crate::kodai::patch(p.origin, p.seed, &at));
+    }
+    let g = std::rc::Rc::new(out);
+    PATCHES.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 8 {
+            c.clear();
+        }
+        c.insert(key, g.clone());
+    });
+    g
 }
 
 /// G92 : les arbres d'un campement de la generation 4 (garde en memoire).
@@ -3565,6 +3625,17 @@ pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs:
                 c.b[i] = *b;
                 c.m[i] = *m;
             }
+        }
+    }
+    // G94 : les plaques de sasayaki-goke de la cite, une fois ses pieces posees.
+    if g4 && l.site.kind == Kind::Kurayami && l.pieces.iter().any(|p| p.t == P_KODAI) {
+        for (q, b, m) in kodai_patches(l).iter() {
+            if q[0].div_euclid(16) != cx || q[2].div_euclid(16) != cz || !(1..H as i32 - 1).contains(&q[1]) {
+                continue;
+            }
+            let i = idx(q[0].rem_euclid(16) as usize, q[1] as usize, q[2].rem_euclid(16) as usize);
+            c.b[i] = *b;
+            c.m[i] = *m;
         }
     }
 }
@@ -4010,6 +4081,44 @@ mod tests {
         let (a0, b0, a1, b1) = layout_chunks(seed, l);
         let zabuton: usize = (b0..=b1).flat_map(|cz| (a0..=a1).map(move |cx| (cx, cz))).map(|(cx, cz)| residents(seed, cx, cz).iter().filter(|r| r.1 == crate::mobs::ZABUTON).count()).sum();
         assert!(zabuton >= folk, "{zabuton} zabuton pour {folk} coussins");
+    }
+
+    /// G94 : en generation 4, la cite de Kurayami est l'ancient_city de Minecraft : dans le gouffre (au milieu du hall,
+    /// a la cote 37), le hall de l'Ōmon et son ardoise scellee, des coffres a la table de la cite, des plaques de
+    /// mousse et des sakebi-goke qui appellent Kuraoni, posees dans le monde.
+    #[test]
+    fn the_minecraft_ancient_city() {
+        use crate::kodai::{TEMPLATES, K_CENTER};
+        let seed = crate::gen::Seed::current(20251);
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut block_at = |p: [i32; 3]| {
+            let c = cache.entry((p[0].div_euclid(16), p[2].div_euclid(16))).or_insert_with(|| generate(0, seed, p[0].div_euclid(16), p[2].div_euclid(16)));
+            let i = idx(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i])
+        };
+        let all = sites_in(seed, &[haichi::ANCIENT_CITIES], 0, 0, 12000);
+        assert!(!all.is_empty());
+        let l = &all[0];
+        let hall = l.pieces[0];
+        assert!(l.pieces.iter().all(|p| p.t == P_KODAI) && l.pieces.len() > 30, "{} pieces", l.pieces.len());
+        assert_eq!(TEMPLATES[(hall.seed & 0xffff) as usize].kind, K_CENTER);
+        let h = crate::chikei::top_at(seed, l.site.x, l.site.z);
+        assert_eq!(crate::gen::cavern_at(seed, l.site.x, 37, l.site.z, h), crate::gen::Cavern::Kurayami);
+        assert_eq!(block_at(hall.world([13, 10, 9])).0, crate::kurayami::FUIN, "un pilier de l'Ōmon");
+        let (mut chests, mut found) = (0, 0);
+        for p in &l.pieces {
+            for (b, table) in TEMPLATES[(p.seed & 0xffff) as usize].boxes.iter().filter(|b| b.1 != 0) {
+                chests += 1;
+                let got = block_at(p.world(*b));
+                found += (got.0 == CHEST && (got.1 == crate::kurayami::LOOT_CITY || got.1 == crate::kurayami::LOOT_ICEBOX) && (got.1 == crate::kurayami::LOOT_ICEBOX) == (*table == 2)) as usize;
+            }
+        }
+        assert!(chests >= 3 && found * 4 >= chests * 3, "{found} coffres sur {chests}");
+        let patches = kodai_patches(l);
+        let shriek: Vec<_> = patches.iter().filter(|e| e.1 == crate::sasayaki::SAKEBI).collect();
+        assert!(!shriek.is_empty() && shriek.iter().all(|e| e.2 == crate::sasayaki::SUMMON));
+        let laid = patches.iter().take(40).filter(|e| block_at(e.0) == (e.1, e.2)).count();
+        assert!(laid * 4 >= patches.len().min(40) * 3, "{laid} plaques posees");
     }
 
     /// G93 : en generation 4, les ruines des pistes sont celles de Minecraft : la tour de depart quinze blocs sous la
