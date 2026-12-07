@@ -28,14 +28,14 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **223 identiques** (96 %), **9 différents** (4 %), **0 absent** (après G88).
+**232 éléments Minecraft** comparés : **224 identiques** (97 %), **8 différents** (3 %), **0 absent** (après G89).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
 | 1. Hauteur, graine, types de monde, bordure | 20 | 20 | 0 | 0 |
-| 2. Générateur de terrain | 21 | 20 | 1 | 0 |
+| 2. Générateur de terrain | 21 | 21 | 0 | 0 |
 | 3. Mécanique des biomes | 7 | 7 | 0 | 0 |
 | 4. Biomes de la surface | 52 | 52 | 0 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 13 | 0 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **223** | **9** | **0** |
+| **Total** | **232** | **224** | **8** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -123,7 +123,7 @@ des gabarits.
 | Lave d'aquifère (bruit `lava`, cellules 64 × 40 × 64, sous Y −10) | poches de lave éparses | — | `identique` (génération 3, G15) : une nappe sous la cote 54 (MC −10) est de lave là où le bruit `aquifer_lava`, lu par cellules de 64 × 40 × 64, dépasse 0,3 — `chikei::aquifer_of` | « Poches de magma » sous la cote MC −10 |
 | Veines géantes `OreVeinRule` (cuivre Y 0..50 + granite, fer Y −60..−8 + tuf, 70 % plein, richesse 10–30 %, 2 % de blocs bruts) | gros filons rentables | génération 2 (E4) : veines d'akagane de 64 à 114 dans le mikage-ishi, de fer de 4 à 56 dans l'ōya-ishi ; bascule, bord qui s'amincit sur 20 blocs, 70 %, crêtes sous 0,08, richesse 0,1 à 0,3, un bloc brut sur cinquante — `gen::ore_vein` | `identique` : nos bruits | « Filons de dragon » (ryūmyaku) : longs rubans de fer dans la roche sombre, de cuivre dans le granite |
 | Blobs de roche : granite, diorite, andésite (taille 64, 2/chunk sous Y 60 + 1/6 entre 64 et 128), tuf (taille 64, 2/chunk sous Y 0) | pierres décoratives | amas de 64 (segment de 16, boules qui gonflent au milieu), mêmes nombres et cotes décalées de 64 ; les minerais s'y logent — `shared/src/gen.rs` `rock_blobs` (D7b) | `identique` | « Pierres de jardin » : granit de Mikage, andésite d'Izu, tuf d'Ōya (Ōya-ishi) |
-| 11 étapes de décoration + graine par élément (`GenerationStep.Decoration`, `FeatureSorter`) | stabilité du monde quand on ajoute du contenu | génération 2 : chaque placement de minerai a sa graine par chunk et par rang (`ores_deep`), lacs de lave et rochers avant les minerais ; le reste dans un ordre codé à la main — `surface` de `shared/src/gen.rs` | `différent` : pas d'étapes nommées ni de graine par élément pour le décor | (technique) |
+| 11 étapes de décoration + graine par élément (`GenerationStep.Decoration`, `FeatureSorter`) | stabilité du monde quand on ajoute du contenu | génération 2 : chaque placement de minerai a sa graine par chunk et par rang (`ores_deep`), lacs de lave et rochers avant les minerais ; le reste dans un ordre codé à la main — `surface` de `shared/src/gen.rs` | `identique` (génération 4) | en génération 4, la décoration suit les étapes de GenerationStep.Decoration (`surface_upto` de `shared/src/gen.rs`) : lacs de lave et sources d'iō (LAKES) ; géodes, rochers moussus, icebergs, grandes concrétions (LOCAL_MODIFICATIONS) ; tanières puis ouvrages (UNDERGROUND_STRUCTURES, SURFACE_STRUCTURES) ; le fort (STRONGHOLDS) ; amas, minerais, disques (UNDERGROUND_ORES) ; sombres profondeurs (UNDERGROUND_DECORATION) ; sources (FLUID_SPRINGS) ; décor des grottes, fleurs, herbes, arbres (VEGETAL_DECORATION) ; gel (TOP_LAYER_MODIFICATION) ; chaque élément tire sa propre graine (son rang dans le hachage du chunk). Générations 2 et 3 : un ordre codé à la main |
 | Décoration qui déborde sur les voisins (rayon 1 chunk) | arbres sans couture | arbres des colonnes voisines relus sur 11 blocs (`FAR`, le plus large des houppiers), chacun reconstruit tout pareil sur le relief de `column` — `surface` de `shared/src/gen.rs` | `identique` | — |
 | `Beardifier` : le terrain épouse la structure | pas de bâtiments sur pilotis | `structures::beard` (E5) : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs | `identique` : G74, en génération 4 dans la densité, comme le Beardifier : beard_thin aux villages et aux yagura, beard_box à la Cité de Kurayami, bury au relais de poste et au Chika-jingū, encapsulate au dōjō, et les jonctions des pièces (0,4) — `structures::beard_at` ; les générations 2 et 3 gardent la colonne remontée | — |
 | Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `identique` (génération 3, G14) : le pays d'une colonne est celui du plus proche de quatre coins de cases décalés au hasard (`gen::zoomed_pays`, comme le « fiddle » de `BiomeManager`) | (technique) |

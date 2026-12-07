@@ -4904,151 +4904,15 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
         return c;
     }
 
-    // Decor des grottes : mousse et mousse lumineuse, ou stalactites et stalagmites ; en generation 2, selon le
-    // paysage souterrain de chaque case (voir `cave_kind`), avec Kurayami et les grottes d'iō.
-    if flat_world.is_none() {
-    for lz in 0..16usize {
-        for lx in 0..16usize {
-            let (x, z) = (x0 + lx as i32, z0 + lz as i32);
-            let column_kind = cavern(seed, x, z);
-            let cl = seed.deep().then(|| crate::chikei::climate(seed, x, z));
-            // G14 : en generation 3, la profondeur se compte sous la surface preliminaire (voir `cavern_at`).
-            let ground = match &cl {
-                Some(cl) if seed.mc() => crate::chikei::preliminary(&crate::chikei::shape_of(seed, cl)),
-                _ => hs[lz][lx],
-            };
-            let top = if seed.deep() { hs[lz][lx] - 6 } else { (hs[lz][lx] - 6).clamp(5, 126) };
-            for y in 5..top.max(5) as usize {
-                if c.get(lx, y, lz) != AIR {
-                    continue;
-                }
-                let kind = match &cl {
-                    Some(cl) => cave_kind(cl, (ground - y as i32) as f32 / 128.0),
-                    None => column_kind,
-                };
-                let rock = |b: B| b == STONE || b == SLATE;
-                let (below, above) = (c.get(lx, y - 1, lz), c.get(lx, y + 1, lz));
-                let r = hash(x, y as i32, z, seed.wrapping_add(33));
-                match kind {
-                    // G62 : en generation 4, les plaques de Minecraft (`lush_patches`) ; ici, la mousse lumineuse.
-                    Cavern::Mossy if seed.gen() >= 4 => {
-                        if rock(above) && r % 70 == 0 {
-                            c.set(lx, y + 1, lz, GLOW_MOSS);
-                        }
-                    }
-                    Cavern::Mossy if rock(below) && clay_patch(seed, x, z) > 0.0 => {
-                        // Les tapis d'argile (lush_caves_clay) : trois cases d'argile sous le sol ; au coeur, une
-                        // mare (une case d'eau sur l'argile, ses bords pleins) ; des fuki et des akita-buki y poussent
-                        // (une fois sur vingt sur l'argile, une sur dix dans la mare).
-                        for k in 1..=3 {
-                            if y > k && rock(c.get(lx, y - k, lz)) {
-                                c.set(lx, y - k, lz, NENDO);
-                            }
-                        }
-                        let walled = |c: &Chunk| {
-                            (1..15).contains(&lx) && (1..15).contains(&lz) && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dz)| c.get((lx as i32 + dx) as usize, y - 1, (lz as i32 + dz) as usize) != AIR)
-                        };
-                        let pool = clay_patch(seed, x, z) > 0.4 && walled(&c);
-                        if pool {
-                            c.set(lx, y - 1, lz, WATER);
-                        }
-                        let base = if pool { y - 1 } else { y };
-                        if (r >> 12) % 100 < if pool { 10 } else { 5 } {
-                            dripleaf(&mut c, lx, base, lz, r >> 20);
-                        }
-                    }
-                    Cavern::Mossy => {
-                        // Sur la mousse, sept fois sur dix, ce qui y pousse (moss_vegetation, 96 fois sur 120) : un
-                        // satsuki en fleurs 4 fois sur 96, un satsuki 7 fois, un tapis de mousse 25 fois, des herbes
-                        // 50 fois, des hautes herbes 10 fois.
-                        if rock(below) && r % 10 < 7 {
-                            c.set(lx, y - 1, lz, MOSS);
-                            match (r >> 12) % 120 {
-                                0..4 => c.set(lx, y, lz, SATSUKI_HANA),
-                                4..11 => c.set(lx, y, lz, SATSUKI),
-                                11..36 => c.set(lx, y, lz, MOSS_CARPET),
-                                36..86 => c.set(lx, y, lz, TALLGRASS),
-                                86..96 if c.get(lx, y + 1, lz) == AIR => {
-                                    c.set(lx, y, lz, KAYA);
-                                    set_m(&mut c, lx, y + 1, lz, KAYA, crate::flowers::UPPER);
-                                }
-                                _ => {}
-                            }
-                        }
-                        if rock(above) && (r >> 8) % 9 == 0 {
-                            c.set(lx, y + 1, lz, GLOW_MOSS);
-                        }
-                    }
-                    // La roche de shōnyū en larges plaques au plafond et au sol ; des concretions d'une a quatre cases,
-                    // qui s'affinent jusqu'a leur pointe (dripstone_cluster, pointed_dripstone).
-                    Cavern::Dripstone => {
-                        use crate::shonyu::{column as taper, meta as dmeta, SHONYU};
-                        let patch = noise2(x as f64 * 0.13, z as f64 * 0.13, seed.wrapping_add(77)) > -0.15;
-                        if rock(above) {
-                            if patch {
-                                c.set(lx, y + 1, lz, SHONYU);
-                            }
-                            if (r >> 8) % 5 == 0 {
-                                let want = 1 + (r >> 16) as usize % 4;
-                                let n = (0..want).take_while(|k| y > 5 + k && c.get(lx, y - k, lz) == AIR && c.get(lx, y - k - 1, lz) == AIR).count().max(1);
-                                for (k, th) in taper(n).into_iter().enumerate() {
-                                    set_m(&mut c, lx, y - k, lz, STALACTITE, dmeta(true, th));
-                                }
-                            }
-                        } else if rock(below) {
-                            if patch {
-                                c.set(lx, y - 1, lz, SHONYU);
-                            }
-                            if r % 7 == 0 {
-                                let want = 1 + (r >> 18) as usize % 3;
-                                let n = (0..want).take_while(|k| y + k + 2 < H && c.get(lx, y + k, lz) == AIR && c.get(lx, y + k + 1, lz) == AIR).count().max(1);
-                                for (k, th) in taper(n).into_iter().enumerate() {
-                                    set_m(&mut c, lx, y + k, lz, STALACTITE, dmeta(false, th));
-                                }
-                            }
-                        }
-                    }
-                    // G72 : en generation 4, la sasayaki-goke de Minecraft, par charges (`deep_dark`).
-                    Cavern::Kurayami if seed.gen() < 4 => kurayami_decor(&mut c, seed, [lx, y, lz], [x, z], r),
-                    Cavern::Kurayami => {}
-                    Cavern::Io => io_decor(&mut c, seed, [lx, y, lz], [x, z], r),
-                    // Partout ailleurs, un peu de mousse lumineuse de loin en loin, et des champignons a l'ombre.
-                    Cavern::Plain => {
-                        if rock(above) && r % 70 == 0 {
-                            c.set(lx, y + 1, lz, GLOW_MOSS);
-                        } else if rock(below) && (r >> 6) % 230 == 0 {
-                            c.set(lx, y, lz, if (r >> 4) & 1 == 0 { SHIITAKE } else { BENITENGU });
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if seed.gen() >= 4 {
-        lush_patches(&mut c, seed, cx, cz, true);
-    }
-    hozuki_columns(&mut c, seed, cx, cz, &hs);
-    if seed.gen() >= 4 {
-        lush_patches(&mut c, seed, cx, cz, false);
-    }
-    hotaru_lichen(&mut c, seed, cx, cz, &hs);
-    // G65 : en generation 4, les grandes concretions de Minecraft (`large_dripstones`).
-    if seed.gen() >= 4 {
-        large_dripstones(&mut c, seed, cx, cz);
-    } else if seed.deep() {
-        big_dripstones(&mut c, seed, cx, cz, &hs);
-    }
-    // G72 : les sombres profondeurs de Minecraft (sculk_vein puis sculk_patch_deep_dark).
-    if seed.gen() >= 4 {
-        deep_dark(&mut c, seed, cx, cz);
-    }
+    // Decor des grottes (en generation 4, a l'etape de la vegetation : voir plus bas).
+    if flat_world.is_none() && seed.gen() < 4 {
+        cave_decor(&mut c, seed, cx, cz, &hs);
     }
 
     // Geode : coquille de basalte, couche de hokai-seki (la calcite), paroi de cristal, coeur vide ; G50 : en
     // generation 4, celle de Minecraft (`geode`).
     if seed.gen() >= 4 {
-        crate::geode::paint(&mut c, seed, cx, cz);
+        // G89 : a l'etape LOCAL_MODIFICATIONS, plus bas.
     } else if let Some((g, radius)) = geode(seed, x0.div_euclid(GEODE_REGION), z0.div_euclid(GEODE_REGION)) {
         for lz in 0..16usize {
             for lx in 0..16usize {
@@ -5155,7 +5019,7 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
     let den = hash(cx, 5, cz, seed.wrapping_add(91));
     let dy0 = 16 + (den >> 8) as i32 % 84;
     if seed.gen() >= 4 {
-        dungeons(&mut c, seed, cx, cz);
+        // G89 : a l'etape UNDERGROUND_STRUCTURES, plus bas.
     } else if den % 14 == 0 && hs[7][7] > seed.sea() + 2 && (4..11).all(|i| hs[i][7] > dy0 + 11 && hs[7][i] > dy0 + 11) {
         for lz in 4..11usize {
             for lx in 4..11usize {
@@ -5186,7 +5050,19 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
         }
         // G83 : les sources d'iō enracinees (rooted_sulfur_spring), a la meme etape que les lacs.
         crate::jigoku::springs(&mut c, seed, cx, cz);
+        // G89 : les etapes de Minecraft (GenerationStep.Decoration) : LOCAL_MODIFICATIONS (geodes, rochers moussus,
+        // icebergs, grandes concretions), UNDERGROUND_STRUCTURES (galeries de mine, puis les tanieres), SURFACE_STRUCTURES
+        // (les ouvrages, puis la glace bleue et les pics de glace), STRONGHOLDS ; puis les minerais, le decor souterrain,
+        // les sources, la vegetation et le gel.
+        crate::geode::paint(&mut c, seed, cx, cz);
         forest_rocks(&mut c, seed, cx, cz, &hs, &lands);
+        ice_features(&mut c, seed, cx, cz, &lands, &hs);
+        if flat_world.is_none() {
+            large_dripstones(&mut c, seed, cx, cz);
+        }
+        dungeons(&mut c, seed, cx, cz);
+        crate::structures::build(&mut c, seed, cx, cz, &hs);
+        crate::kairo::build(&mut c, seed, cx, cz);
     } else if seed.deep() {
         lava_lakes(&mut c, seed, cx, cz, &hs);
         forest_rocks(&mut c, seed, cx, cz, &hs, &lands);
@@ -5231,6 +5107,11 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
     // Generation 2 (E4) : les disques de sable et de gravier sous l'eau, puis les sources dans les parois.
     if seed.deep() {
         disks(&mut c, seed, cx, cz, &hs);
+        // G89 : UNDERGROUND_DECORATION (les sombres profondeurs : sculk_vein puis sculk_patch_deep_dark), avant les
+        // sources (FLUID_SPRINGS).
+        if seed.gen() >= 4 && flat_world.is_none() {
+            deep_dark(&mut c, seed, cx, cz);
+        }
         springs(&mut c, seed, cx, cz, &hs);
     }
 
@@ -5282,6 +5163,10 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
         }
     }
 
+    // G89 : en generation 4, le decor des grottes ouvre l'etape VEGETAL_DECORATION.
+    if flat_world.is_none() && seed.gen() >= 4 {
+        cave_decor(&mut c, seed, cx, cz, &hs);
+    }
     // Fleurs, par touffes, comme les `placed_feature` de Minecraft : chaque chunk tire ses touffes, chacune garde
     // celles du biome de son centre ; on rejoue aussi celles des huit chunks voisins, pour les fleurs qui debordent
     // sur celui-ci. Elles poussent dans l'air, sur l'herbe ou la terre, avant les herbes et les arbres.
@@ -5808,12 +5693,14 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
     jungle_vines(&mut c, seed, cx, cz, &biomes);
     surface_mushrooms(&mut c, seed, cx, cz);
     fruit_patches(&mut c, seed, cx, cz);
-    if seed.deep() {
+    if seed.deep() && seed.gen() < 4 {
         ice_features(&mut c, seed, cx, cz, &lands, &hs);
     }
-    // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
-    crate::kairo::build(&mut c, seed, cx, cz);
-    crate::structures::build(&mut c, seed, cx, cz, &hs);
+    // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage (en generation 4, a leurs etapes, plus
+    // haut).
+    if seed.gen() < 4 {
+        crate::structures::build(&mut c, seed, cx, cz, &hs);
+    }
     freeze_top(&mut c, seed, &biomes, &lands, &hs, (x0, z0));
     c
 }
@@ -7845,5 +7732,142 @@ mod tests {
         assert!(longest <= 5, "un tronc couche de {longest}");
         // Les teintes de la foret tachetee.
         assert_eq!((Pays::DappledForest.grass_color(), Pays::DappledForest.foliage_color()), ([0xdf, 0x68, 0x27], [0xe6, 0x8e, 0x30]));
+    }
+}
+
+/// Le decor des grottes : mousse et mousse lumineuse, ou stalactites et stalagmites ; en generation 2, selon le
+/// paysage souterrain de chaque case (voir `cave_kind`), avec Kurayami et les grottes d'iō. En generation 4, a l'etape
+/// VEGETAL_DECORATION (G89) ; les grandes concretions et les sombres profondeurs ont leurs propres etapes.
+fn cave_decor(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    for lz in 0..16usize {
+        for lx in 0..16usize {
+            let (x, z) = (x0 + lx as i32, z0 + lz as i32);
+            let column_kind = cavern(seed, x, z);
+            let cl = seed.deep().then(|| crate::chikei::climate(seed, x, z));
+            // G14 : en generation 3, la profondeur se compte sous la surface preliminaire (voir `cavern_at`).
+            let ground = match &cl {
+                Some(cl) if seed.mc() => crate::chikei::preliminary(&crate::chikei::shape_of(seed, cl)),
+                _ => hs[lz][lx],
+            };
+            let top = if seed.deep() { hs[lz][lx] - 6 } else { (hs[lz][lx] - 6).clamp(5, 126) };
+            for y in 5..top.max(5) as usize {
+                if c.get(lx, y, lz) != AIR {
+                    continue;
+                }
+                let kind = match &cl {
+                    Some(cl) => cave_kind(cl, (ground - y as i32) as f32 / 128.0),
+                    None => column_kind,
+                };
+                let rock = |b: B| b == STONE || b == SLATE;
+                let (below, above) = (c.get(lx, y - 1, lz), c.get(lx, y + 1, lz));
+                let r = hash(x, y as i32, z, seed.wrapping_add(33));
+                match kind {
+                    // G62 : en generation 4, les plaques de Minecraft (`lush_patches`) ; ici, la mousse lumineuse.
+                    Cavern::Mossy if seed.gen() >= 4 => {
+                        if rock(above) && r % 70 == 0 {
+                            c.set(lx, y + 1, lz, GLOW_MOSS);
+                        }
+                    }
+                    Cavern::Mossy if rock(below) && clay_patch(seed, x, z) > 0.0 => {
+                        // Les tapis d'argile (lush_caves_clay) : trois cases d'argile sous le sol ; au coeur, une
+                        // mare (une case d'eau sur l'argile, ses bords pleins) ; des fuki et des akita-buki y poussent
+                        // (une fois sur vingt sur l'argile, une sur dix dans la mare).
+                        for k in 1..=3 {
+                            if y > k && rock(c.get(lx, y - k, lz)) {
+                                c.set(lx, y - k, lz, NENDO);
+                            }
+                        }
+                        let walled = |c: &Chunk| {
+                            (1..15).contains(&lx) && (1..15).contains(&lz) && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dz)| c.get((lx as i32 + dx) as usize, y - 1, (lz as i32 + dz) as usize) != AIR)
+                        };
+                        let pool = clay_patch(seed, x, z) > 0.4 && walled(&c);
+                        if pool {
+                            c.set(lx, y - 1, lz, WATER);
+                        }
+                        let base = if pool { y - 1 } else { y };
+                        if (r >> 12) % 100 < if pool { 10 } else { 5 } {
+                            dripleaf(c, lx, base, lz, r >> 20);
+                        }
+                    }
+                    Cavern::Mossy => {
+                        // Sur la mousse, sept fois sur dix, ce qui y pousse (moss_vegetation, 96 fois sur 120) : un
+                        // satsuki en fleurs 4 fois sur 96, un satsuki 7 fois, un tapis de mousse 25 fois, des herbes
+                        // 50 fois, des hautes herbes 10 fois.
+                        if rock(below) && r % 10 < 7 {
+                            c.set(lx, y - 1, lz, MOSS);
+                            match (r >> 12) % 120 {
+                                0..4 => c.set(lx, y, lz, SATSUKI_HANA),
+                                4..11 => c.set(lx, y, lz, SATSUKI),
+                                11..36 => c.set(lx, y, lz, MOSS_CARPET),
+                                36..86 => c.set(lx, y, lz, TALLGRASS),
+                                86..96 if c.get(lx, y + 1, lz) == AIR => {
+                                    c.set(lx, y, lz, KAYA);
+                                    set_m(c, lx, y + 1, lz, KAYA, crate::flowers::UPPER);
+                                }
+                                _ => {}
+                            }
+                        }
+                        if rock(above) && (r >> 8) % 9 == 0 {
+                            c.set(lx, y + 1, lz, GLOW_MOSS);
+                        }
+                    }
+                    // La roche de shōnyū en larges plaques au plafond et au sol ; des concretions d'une a quatre cases,
+                    // qui s'affinent jusqu'a leur pointe (dripstone_cluster, pointed_dripstone).
+                    Cavern::Dripstone => {
+                        use crate::shonyu::{column as taper, meta as dmeta, SHONYU};
+                        let patch = noise2(x as f64 * 0.13, z as f64 * 0.13, seed.wrapping_add(77)) > -0.15;
+                        if rock(above) {
+                            if patch {
+                                c.set(lx, y + 1, lz, SHONYU);
+                            }
+                            if (r >> 8) % 5 == 0 {
+                                let want = 1 + (r >> 16) as usize % 4;
+                                let n = (0..want).take_while(|k| y > 5 + k && c.get(lx, y - k, lz) == AIR && c.get(lx, y - k - 1, lz) == AIR).count().max(1);
+                                for (k, th) in taper(n).into_iter().enumerate() {
+                                    set_m(c, lx, y - k, lz, STALACTITE, dmeta(true, th));
+                                }
+                            }
+                        } else if rock(below) {
+                            if patch {
+                                c.set(lx, y - 1, lz, SHONYU);
+                            }
+                            if r % 7 == 0 {
+                                let want = 1 + (r >> 18) as usize % 3;
+                                let n = (0..want).take_while(|k| y + k + 2 < H && c.get(lx, y + k, lz) == AIR && c.get(lx, y + k + 1, lz) == AIR).count().max(1);
+                                for (k, th) in taper(n).into_iter().enumerate() {
+                                    set_m(c, lx, y + k, lz, STALACTITE, dmeta(false, th));
+                                }
+                            }
+                        }
+                    }
+                    // G72 : en generation 4, la sasayaki-goke de Minecraft, par charges (`deep_dark`).
+                    Cavern::Kurayami if seed.gen() < 4 => kurayami_decor(c, seed, [lx, y, lz], [x, z], r),
+                    Cavern::Kurayami => {}
+                    Cavern::Io => io_decor(c, seed, [lx, y, lz], [x, z], r),
+                    // Partout ailleurs, un peu de mousse lumineuse de loin en loin, et des champignons a l'ombre.
+                    Cavern::Plain => {
+                        if rock(above) && r % 70 == 0 {
+                            c.set(lx, y + 1, lz, GLOW_MOSS);
+                        } else if rock(below) && (r >> 6) % 230 == 0 {
+                            c.set(lx, y, lz, if (r >> 4) & 1 == 0 { SHIITAKE } else { BENITENGU });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if seed.gen() >= 4 {
+        lush_patches(c, seed, cx, cz, true);
+    }
+    hozuki_columns(c, seed, cx, cz, hs);
+    if seed.gen() >= 4 {
+        lush_patches(c, seed, cx, cz, false);
+    }
+    hotaru_lichen(c, seed, cx, cz, hs);
+    // G65 : en generation 4, les grandes concretions de Minecraft (`large_dripstones`).
+    if seed.gen() < 4 && seed.deep() {
+        big_dripstones(c, seed, cx, cz, hs);
     }
 }
