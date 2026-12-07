@@ -54,6 +54,7 @@ pub fn stop() {
 }
 
 pub fn mark(name: &'static str) {
+    crate::demarrage::step(name);
     PROF.with(|p| {
         let mut p = p.borrow_mut();
         if !p.on && !p.live_on {

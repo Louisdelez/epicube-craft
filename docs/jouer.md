@@ -423,6 +423,8 @@ Les réglages sont enregistrés dans `epicube-craft.cfg`, à côté du jeu.
 
 Si le jeu se ferme tout seul, il note la raison dans `plantage.txt`, à côté du jeu : c'est le fichier à joindre pour signaler le problème.
 
+Si la fenêtre reste blanche au démarrage, le jeu écrit où il en est après 10, 30 et 60 secondes (ces lignes partent dans le rapport envoyé par Epicube Hub). Au lancement suivant, s'il voit que le précédent n'a jamais rien affiché, il repart en fenêtre plutôt qu'en plein écran. `EPICUBE_DEMARRAGE=1` affiche chaque étape du démarrage et son heure.
+
 ## Limites connues
 
 - Pas de choix du périphérique d'entrée pour le micro, ni de réduction de bruit ou d'annulation d'écho.

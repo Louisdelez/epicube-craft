@@ -16,7 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        # macos-latest : les Mac Apple Silicon (arm64) ; macos-15-intel : les Mac Intel (x86_64).
+        os: [macos-latest, macos-15-intel, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +45,7 @@ jobs:
         run: ./scripts/empaqueter.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: epicube-craft-${{ runner.os }}
+          name: epicube-craft-${{ matrix.os }}
           path: |
             dist/*.tar.gz
             dist/*.zip

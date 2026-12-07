@@ -267,6 +267,11 @@ fn write_game_pages(queue: &wgpu::Queue, tex: &wgpu::Texture, atlas: &[u8]) {
     }
 }
 
+/// Les couches de la texture de l'atlas : ses pages, et une couche vide de plus quand elles sont six (ou un multiple
+/// de six au-dela) ; sinon WebGL, dans wgpu, prend la texture pour un cube (ou un tableau de cubes) et le jeu web
+/// s'arrete des son ouverture.
+const ATLAS_LAYERS: u32 = if crate::atlas::PAGES % 6 == 0 { crate::atlas::PAGES as u32 + 1 } else { crate::atlas::PAGES as u32 };
+
 fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], page: usize) {
     let mut level = square[..AT * AT * 4].to_vec();
     let mut w = AT;
@@ -399,6 +404,7 @@ impl Gfx {
             println!("Modes de presentation : {:?}", surface.get_capabilities(&adapter).present_modes);
         }
 
+        crate::demarrage::step("carte graphique");
         let (device, queue) = pollster::block_on(adapter.request_device(
             &wgpu::DeviceDescriptor {
                 label: None,
@@ -445,6 +451,7 @@ impl Gfx {
             view_formats: vec![],
             desired_maximum_frame_latency: 2,
         };
+        crate::demarrage::step("surface");
         surface.configure(&device, &config);
 
         // Atlas de textures.
@@ -452,7 +459,7 @@ impl Gfx {
             label: Some("atlas"),
             // Une couche par page : le jeu, les mods, puis la suite du jeu (la suite du jeu, les blocs teints, les
             // pierres...). Chaque couche a ses niveaux de detail : une page ne deborde jamais sur l'autre.
-            size: wgpu::Extent3d { width: AT as u32, height: AT as u32, depth_or_array_layers: crate::atlas::PAGES as u32 },
+            size: wgpu::Extent3d { width: AT as u32, height: AT as u32, depth_or_array_layers: ATLAS_LAYERS },
             mip_level_count: MIPS,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -460,7 +467,9 @@ impl Gfx {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
+        crate::demarrage::step("atlas");
         write_game_pages(&queue, &tex, atlas);
+        crate::demarrage::step("shaders");
         let tex_view = tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             // Pixel art : chaque pixel reste net de pres ; de loin, le melange entre niveaux

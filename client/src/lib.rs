@@ -9,6 +9,7 @@ mod assets;
 mod atlas;
 mod audio;
 mod browser;
+mod demarrage;
 mod chatbox;
 mod langue;
 mod narrateur;
@@ -9763,6 +9764,7 @@ impl Shell {
                 gfx.render(&u, Post { tan_half: 1.0, ink: 0.0, filter: 0.0, blur: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &[], &ui.v);
             }
         }
+        demarrage::shown();
         if let Some((path, ok)) = gfx.captured.take() {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let line = if ok { format!("Capture d'écran enregistrée : {name}") } else { "La capture d'écran a échoué.".to_string() };
@@ -10150,6 +10152,14 @@ pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("error")).init();
 
     let mut settings = Settings::load();
+    // 0.18.1 : le demarrage surveille ; un lancement precedent reste sans image repart en fenetre.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios", target_os = "tvos")))]
+    if demarrage::begin() && settings.fullscreen {
+        println!("Démarrage : le lancement précédent n'a montré aucune image ; le jeu repart en fenêtre.");
+        settings.fullscreen = false;
+        settings.save();
+    }
+    demarrage::step("son");
     // Dans un navigateur, la sortie audio ne s'ouvre qu'au premier geste du joueur (voir plus bas).
     #[cfg(not(target_arch = "wasm32"))]
     match audio::init(Path::new(audio::DIR), settings.volumes(), &settings.sound_device) {
@@ -10175,6 +10185,7 @@ pub fn run() {
             None
         }
     };
+    demarrage::step("textures");
     let (img, models, shapes, log) = build_assets();
     for l in &log {
         println!("{l}");
@@ -10201,15 +10212,21 @@ pub fn run() {
         let canvas = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id("jeu")).and_then(|c| c.dyn_into::<web_sys::HtmlCanvasElement>().ok());
         builder.with_canvas(canvas).with_prevent_default(true).with_focusable(true)
     };
+    demarrage::step("fenêtre");
     let window = Arc::new(builder.build(&event_loop).expect("fenetre"));
     dock_icon();
+    demarrage::step("moteur graphique");
     let mut gfx = Gfx::new(window.clone(), &img.0);
     crisp_scaling(&window);
+    demarrage::step("synchronisation verticale");
     gfx.set_vsync(settings.vsync);
+    demarrage::step("modes vidéo");
     read_video_modes(&window);
     if settings.fullscreen {
+        demarrage::step("plein écran");
         window.set_fullscreen(fullscreen_for(&window, &settings));
     }
+    demarrage::step("menus");
     let mut shell = Shell {
         applied: settings.clone(),
         settings,
@@ -10778,6 +10795,7 @@ pub fn run() {
                 _ => {}
             }
         };
+    demarrage::step("boucle d'événements");
     drive(event_loop, handler);
 }
 
