@@ -53,6 +53,8 @@ pub struct Settings {
     pub subtitles: bool,
     pub music_freq: u8,
     pub music_toast: u8,
+    /// G104 : l'audio directionnel (rendu binaural).
+    pub directional: bool,
     /// G32 : l'etape du tutoriel des premiers pas (0 se deplacer, 1 trouver un arbre, 2 l'abattre, 3 ouvrir
     /// l'inventaire, 4 fabriquer des planches, 5 fini), gardee comme `tutorialStep` dans Minecraft.
     pub tutorial: u8,
@@ -176,6 +178,7 @@ impl Default for Settings {
             subtitles: false,
             music_freq: 0,
             music_toast: 0,
+            directional: false,
             tutorial: 0,
             vol_ambience: 1.0,
             name: "Joueur".to_string(),
@@ -387,6 +390,7 @@ impl Settings {
                     s.vol_cats[i] = v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0);
                 }
                 "sous_titres" => s.subtitles = flag,
+                "audio_directionnel" => s.directional = flag,
                 "frequence_musique" => s.music_freq = v.parse().unwrap_or(0).min(2),
                 "annonce_musique" => s.music_toast = v.parse().unwrap_or(0).min(2),
                 "nuages_rapides" => s.cloud_fast = flag,
@@ -451,7 +455,7 @@ impl Settings {
                 self.attack_indicator,
                 self.outline as u8
             )
-            + &format!("sous_titres={}\nfrequence_musique={}\nannonce_musique={}\n", self.subtitles as u8, self.music_freq, self.music_toast)
+            + &format!("sous_titres={}\nfrequence_musique={}\nannonce_musique={}\naudio_directionnel={}\n", self.subtitles as u8, self.music_freq, self.music_toast, self.directional as u8)
             + &format!("mode_plein_ecran={}\n", self.fs_mode)
             + &format!("nuages_rapides={}\ndistance_nuages={}\nlumiere_lissee={}\nmelange_biomes={}\ntutoriel={}\n", self.cloud_fast as u8, self.cloud_dist, self.smooth_light as u8, self.biome_blend, self.tutorial)
             + &format!(
@@ -492,6 +496,7 @@ impl Settings {
             music: self.vol_music,
             subtitles: self.subtitles,
             music_freq: self.music_freq,
+            directional: self.directional,
         }
     }
 

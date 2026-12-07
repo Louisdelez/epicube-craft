@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 223 (94 %) | 13 (6 %) | 0 (0 %) |
-| **Total** | **452** | **439 (97 %)** | **13 (3 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 224 (95 %) | 12 (5 %) | 0 (0 %) |
+| **Total** | **452** | **440 (97 %)** | **12 (3 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -554,7 +554,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Interface (UI) — 26.x | réglage | clics des boutons et des cases `Cat::Ui` | `identique` | — |
 | Périphérique de sortie | réglage | « Sortie du son » : celle du système ou l'une des sorties de la machine, page Son (G21) | `identique` | — |
 | Afficher les sous-titres | accessibilité | « Sous-titres » : en bas à droite, flèche du côté du son, trois secondes ; chaque bruitage et chaque cri a le sien | `identique` | — |
-| Audio directionnel (HRTF) | immersion | stéréo gauche/droite `client/src/audio.rs:289` | `différent` | — |
+| Audio directionnel (HRTF) | immersion | « Audio directionnel » sur la page Son (G104, `audio::binaural`) : chaque bruitage placé se rend pour deux oreilles — l'oreille lointaine l'entend plus tard (écart interaural de Woodworth, au plus 0,66 ms), plus bas et plus sourd (ombre de la tête jusqu'à 1,2 kHz), et ce qui vient de derrière s'assourdit (pavillon, jusqu'à 5 kHz) ; sans l'option, la stéréo gauche/droite ; un modèle de tête plutôt que les réponses mesurées d'OpenAL | `identique` | — |
 | Fréquence de la musique, annonce du morceau | confort | ordinaire / fréquente / continue ; « ♪ titre — auteur » jamais (par défaut depuis G29), au menu de pause, ou aussi en jeu (cartouche en haut à gauche) | `identique` | — |
 | Atténuation des sons (en ligne droite sur 16 blocs) | où est le bruit | `audio::spatial`, portée 16 par défaut, plus pour les sons forts | `identique` | — |
 | Humeur des grottes (`ambient.cave`) | inquiétude dans le noir | 20 fois par seconde un bloc d'air à 8 blocs ; monte de (1 − lumière)/6000 dans le noir, baisse au ciel ; pleine : « Bruits inquiétants » au-delà du bloc — `lib.rs` `cave_sounds` | `identique` (règles) ; sons fabriqués par le programme | — |

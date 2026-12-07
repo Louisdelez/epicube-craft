@@ -956,7 +956,9 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 // G21 : la sortie du son (SoundDevice) : celle du systeme, ou l'une des sorties de la machine.
                 let out = if st.sound_device.is_empty() { "par défaut".to_string() } else { st.sound_device.clone() };
-                if !crate::plat::WEB && wd.button(x1, row(9.0), cw * 2.0 + 6.0 * s, bh, &format!("Sortie du son : {out}")) {
+                // G104 : l'audio directionnel (Directional Audio), a cote de la sortie.
+                wd.toggle(x2, row(9.0), cw, bh, "Audio directionnel", &mut st.directional);
+                if !crate::plat::WEB && wd.button(x1, row(9.0), cw, bh, &format!("Sortie : {out}")) {
                     let mut all = vec![String::new()];
                     all.extend(crate::audio::devices());
                     let at = all.iter().position(|d| *d == st.sound_device).unwrap_or(0);

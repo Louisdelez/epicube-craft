@@ -251,6 +251,8 @@ pub struct Volumes {
     /// Les sous-titres ; la frequence de la musique (0 ordinaire, 1 frequente, 2 continue).
     pub subtitles: bool,
     pub music_freq: u8,
+    /// G104 : l'audio directionnel (le rendu binaural, la HRTF de Minecraft).
+    pub directional: bool,
 }
 
 impl Volumes {
@@ -529,6 +531,52 @@ fn with<R>(f: impl FnOnce(&mut Audio) -> R) -> Option<R> {
     AUDIO.with(|a| a.borrow_mut().as_mut().map(f))
 }
 
+/// G104 : le rendu binaural d'un son mono emis en `at` pour une tete en `ear` dont la droite est `right`
+/// (l'« Audio directionnel » de Minecraft, la HRTF d'OpenAL) : l'oreille lointaine l'entend plus tard (l'ecart
+/// interaural de Woodworth, une tete de 8,75 cm, au plus 0,66 ms), plus bas et plus sourd (l'ombre de la tete, un
+/// filtre qui descend jusqu'a 1,2 kHz) ; venu de derriere, il s'assourdit aux deux oreilles (le pavillon, jusqu'a
+/// 5 kHz). Rend les echantillons entrelaces (gauche, droite).
+pub fn binaural(mono: &[f32], rate: u32, ear: Vec3, right: Vec3, at: Vec3) -> Vec<f32> {
+    let to = at - ear;
+    let d = to.length();
+    if d < 0.5 {
+        return mono.iter().flat_map(|x| [*x, *x]).collect();
+    }
+    let dir = to / d;
+    let fwd = Vec3::Y.cross(right).normalize_or_zero();
+    let lat = dir.dot(right).clamp(-1.0, 1.0);
+    let front = dir.dot(fwd);
+    let theta = lat.abs().asin();
+    let delay = 0.0875 / 343.0 * (theta + theta.sin()) * rate as f32;
+    // Un filtre a un pole ; ouvert a 20 kHz (ou au-dela de la moitie de l'echantillonnage), il laisse tout passer.
+    let alpha = |fc: f32| if fc >= 20_000.0f32.min(rate as f32 / 2.0) { 1.0 } else { 1.0 - (-std::f32::consts::TAU * fc / rate as f32).exp() };
+    let back = alpha(if front < 0.0 { 20_000.0 * (5_000.0f32 / 20_000.0).powf(-front) } else { 20_000.0 });
+    let shadow = alpha(20_000.0 * (1_200.0f32 / 20_000.0).powf(lat.abs()));
+    let (near_gain, far_gain) = (1.0 + 0.15 * lat.abs(), 1.0 - 0.35 * lat.abs());
+    let len = mono.len() + delay.ceil() as usize + 1;
+    let at_time = |t: f32| -> f32 {
+        if t < 0.0 {
+            return 0.0;
+        }
+        let (k, f) = (t.floor() as usize, t.fract());
+        mono.get(k).copied().unwrap_or(0.0) * (1.0 - f) + mono.get(k + 1).copied().unwrap_or(0.0) * f
+    };
+    let mut out = Vec::with_capacity(len * 2);
+    let (mut near_b, mut far_b, mut far_s) = (0.0f32, 0.0f32, 0.0f32);
+    for n in 0..len {
+        near_b += back * (at_time(n as f32) - near_b);
+        far_b += back * (at_time(n as f32 - delay) - far_b);
+        far_s += shadow * (far_b - far_s);
+        let (near, far) = (near_b * near_gain, far_s * far_gain);
+        if lat >= 0.0 {
+            out.extend([far, near]);
+        } else {
+            out.extend([near, far]);
+        }
+    }
+    out
+}
+
 /// Gains (gauche, droite) d'un son emis en `at` pour une oreille en `ear` dont la droite est `right`.
 pub fn spatial(ear: Vec3, right: Vec3, at: Vec3, range: f32) -> (f32, f32) {
     let to = at - ear;
@@ -566,12 +614,20 @@ impl Audio {
         let span = clip.data.len() as f32 / clip.rate.max(1) as f32 / speed;
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = stop.clone();
-        let src = SamplesBuffer::new(1, clip.rate, clip.data.clone()).speed(speed).stoppable().periodic_access(std::time::Duration::from_millis(25), move |s| {
+        // G104 : en audio directionnel, la tete fait le placement ; le niveau ne garde que la distance.
+        let (channels, data, gains) = match at.filter(|_| self.vol.directional) {
+            Some(p) => {
+                let g = (1.0 - (p - self.ear).length() / range).clamp(0.0, 1.0) * k;
+                (2, binaural(&clip.data, clip.rate, self.ear, self.right, p), vec![g.min(1.5), g.min(1.5)])
+            }
+            None => (1, clip.data.clone(), vec![l.min(1.5), r.min(1.5)]),
+        };
+        let src = SamplesBuffer::new(channels, clip.rate, data).speed(speed).stoppable().periodic_access(std::time::Duration::from_millis(25), move |s| {
             if flag.load(std::sync::atomic::Ordering::Relaxed) {
                 s.stop();
             }
         });
-        let _ = self.handle.play_raw(ChannelVolume::new(src, vec![l.min(1.5), r.min(1.5)]));
+        let _ = self.handle.play_raw(ChannelVolume::new(src, gains));
         self.live.retain(|v| v.2 > now);
         self.live.push((name.to_string(), cat, now + std::time::Duration::from_secs_f32(span + 0.1), stop));
         self.recent.insert(name.to_string(), now);
@@ -1088,6 +1144,30 @@ pub fn drum_samples(pitch: u8, volume: f32) -> Vec<f32> {
 mod tests {
     use super::*;
 
+    /// G104 : le son venu de droite arrive d'abord et plus fort a droite, l'oreille gauche l'entend 0,66 ms plus
+    /// tard ; de face, les deux oreilles pareil ; de derriere, plus sourd.
+    #[test]
+    fn directional_audio_like_hrtf() {
+        let rate = 44_100;
+        let mut click = vec![0.0f32; 400];
+        click[10] = 1.0;
+        let (ear, right) = (Vec3::ZERO, Vec3::X);
+        let peak = |s: &[f32], ch: usize| s.chunks(2).enumerate().fold((0, 0.0f32), |m, (n, f)| if f[ch].abs() > m.1 { (n, f[ch].abs()) } else { m });
+        let side = binaural(&click, rate, ear, right, Vec3::new(5.0, 0.0, 0.0));
+        let ((nl, al), (nr, ar)) = (peak(&side, 0), peak(&side, 1));
+        assert!(nr < nl && ar > al, "droite {nr} {ar}, gauche {nl} {al}");
+        assert!((26..=33).contains(&(nl - nr)), "ecart {}", nl - nr);
+        let ahead = binaural(&click, rate, ear, right, Vec3::new(0.0, 0.0, -5.0));
+        assert!(ahead.chunks(2).all(|f| (f[0] - f[1]).abs() < 1e-6));
+        let tone: Vec<f32> = (0..4410).map(|n| (n as f32 * std::f32::consts::TAU * 8_000.0 / rate as f32).sin()).collect();
+        let energy = |s: &[f32]| s.iter().skip(400).map(|x| x * x).sum::<f32>();
+        let front = binaural(&tone, rate, ear, right, Vec3::new(0.0, 0.0, -5.0));
+        let behind = binaural(&tone, rate, ear, right, Vec3::new(0.0, 0.0, 5.0));
+        assert!(energy(&behind) < energy(&front) * 0.8);
+        // Tout pres, rien ne change.
+        assert_eq!(binaural(&click, rate, ear, right, Vec3::new(0.1, 0.0, 0.0)).len(), click.len() * 2);
+    }
+
     #[test]
     fn every_note_instrument_sounds_and_fades() {
         for inst in 0..20u8 {
@@ -1161,7 +1241,7 @@ mod tests {
         for name in crate::sounds::SFX {
             assert!(caption(name).is_some() || category(name) == Cat::Ui || matches!(category(name), Cat::Hostile | Cat::Neutral), "sans sous-titre : {name}");
         }
-        let v = Volumes { voice: 1.0, master: 1.0, cats: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], ambience: 0.8, music: 1.0, subtitles: true, music_freq: 0 };
+        let v = Volumes { voice: 1.0, master: 1.0, cats: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], ambience: 0.8, music: 1.0, subtitles: true, music_freq: 0, directional: false };
         assert_eq!((v.of(Cat::Records), v.of(Cat::Ui), v.of(Cat::Ambient)), (0.1, 0.7, 0.8));
         let c = cave_samples(1);
         let peak = c.iter().fold(0.0f32, |m, x| m.max(x.abs()));
