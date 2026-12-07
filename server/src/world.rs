@@ -901,7 +901,7 @@ impl World {
                     continue;
                 }
                 let poi = is_poi(b, c.m[i]);
-                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && matches!(b, blocks::CHEST | blocks::BED | shared::tokonoma::TOKONOMA | blocks::YAKUEN))) {
+                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && (matches!(b, blocks::CHEST | blocks::BED | shared::tokonoma::TOKONOMA | blocks::YAKUEN) || (b == shared::haniwa::HANIWA && c.m[i] & shared::shiren::POT_LOOT != 0)))) {
                     continue;
                 }
                 let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
@@ -937,10 +937,23 @@ impl World {
                     }
                     // Les lanceurs des pieges des temples sont charges de fleches ; G80 : en generation 4, comme la
                     // table jungle_temple_dispenser de Minecraft, une ou deux piles de 2 a 7 fleches, en cases tirees.
+                    // G90 : la jarre garnie du dojo des epreuves, a la table des pots de couloir.
+                    shared::haniwa::HANIWA => {
+                        self.chests.entry(p).or_insert_with(|| {
+                            let mut rng = shared::util::Rng::new(shared::util::hash(p[0], p[1], p[2], seed.n ^ 0x7070) as u64);
+                            vec![Some(shared::shiren::pot_loot(&mut rng))]
+                        });
+                    }
                     blocks::DISPENSER => {
                         self.chests.entry(p).or_insert_with(|| {
                             let mut slots = vec![None; 9];
-                            if seed.gen() >= 4 {
+                            let table = c.m[i] >> 4 & 3;
+                            if seed.gen() >= 4 && table != 0 {
+                                // G90 : les pieges du dojo des epreuves, une pile de leur table dans une case tiree.
+                                let mut rng = shared::util::Rng::new(shared::util::hash(p[0], p[1], p[2], seed.n ^ 0x7071) as u64);
+                                let slot = rng.range(0, 9) as usize;
+                                slots[slot] = Some(shared::shiren::trap_loot(table, &mut rng));
+                            } else if seed.gen() >= 4 {
                                 let h = shared::util::hash(p[0], p[1], p[2], seed.n ^ 0xA770);
                                 for k in 0..1 + h % 2 {
                                     let r = shared::util::hash(p[0], p[1] + k as i32 * 7, p[2], seed.n ^ 0xA771);

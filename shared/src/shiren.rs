@@ -509,6 +509,102 @@ pub fn dojo(x: i32, y: i32, z: i32, seed: u32) -> Cell {
     s(AIR)
 }
 
+/// G90 : les pieges et les jarres du dōjō de la generation 4. La table d'un lanceur est dans les bits 4 et 5 de sa
+/// meta : les fleches du couloir, la table des salles, le seau d'eau ; une jarre haniwa garnie a le bit 2.
+pub const TRAP_CORRIDOR: u8 = 1;
+pub const TRAP_CHAMBER: u8 = 2;
+pub const TRAP_WATER: u8 = 3;
+pub const POT_LOOT: u8 = 4;
+
+/// Ce que tient un lanceur du dōjō (dispensers/trial_chambers : corridor, chamber, water) : une pile.
+pub fn trap_loot(table: u8, rng: &mut Rng) -> Stack {
+    use crate::potion::{stack as fiole, HEALING, POISON, SLOWNESS, WEAKNESS};
+    let potion = |rng: &mut Rng, id: Id, p| Stack { n: rng.range(2, 6).min(items::max_stack(id) as i32) as u8, ..fiole(id, p) };
+    match table {
+        TRAP_CORRIDOR => n(rng, items::ARROW, 4, 8),
+        TRAP_WATER => Stack::new(items::WATER_BUCKET, 1),
+        _ => match rng.range(0, 29) {
+            0..=3 => Stack::new(items::WATER_BUCKET, 1),
+            4..=7 => n(rng, items::ARROW, 4, 8),
+            8..=13 => n(rng, items::SNOWBALL, 4, 8),
+            14..=15 => n(rng, items::EGG, 4, 8),
+            16..=21 => n(rng, items::HIDAMA, 4, 8),
+            22 => potion(rng, items::SPLASH_POTION, SLOWNESS),
+            23 => potion(rng, items::SPLASH_POTION, POISON),
+            24 => potion(rng, items::SPLASH_POTION, WEAKNESS),
+            25 => potion(rng, items::LINGERING_POTION, SLOWNESS),
+            26 => potion(rng, items::LINGERING_POTION, POISON),
+            27 => potion(rng, items::LINGERING_POTION, WEAKNESS),
+            _ => potion(rng, items::LINGERING_POTION, HEALING),
+        },
+    }
+}
+
+/// Ce que tient une jarre du dōjō (pots/trial_chambers/corridor) : un tirage, au poids, sur 351.
+pub fn pot_loot(rng: &mut Rng) -> Stack {
+    match rng.range(0, 351) {
+        0..=124 => n(rng, items::KOBAN, 1, 3),
+        125..=224 => n(rng, items::ARROW, 2, 8),
+        225..=324 => n(rng, items::IRON_INGOT, 1, 2),
+        325..=334 => Stack::new(KAGI, 1),
+        335..=339 => Stack::new(crate::chikuonki::id(18), 1),
+        340..=344 => n(rng, items::DIAMOND, 1, 2),
+        345..=349 => Stack::new(crate::toro::KOBAN_BLOCK as Id, 1),
+        _ => Stack::new(crate::blocks::DIAMOND_BLOCK as Id, 1),
+    }
+}
+
+/// Le lanceur d'un piege, tourne vers `d` (indice de `signal::DIRS6`), a sa table.
+fn trap(d: u8, table: u8) -> Cell {
+    Some((crate::blocks::DISPENSER, d | table << 4))
+}
+
+/// Une case du dōjō de la generation 4 : celle de `dojo`, et ses pieges et ses jarres. Dans chaque couloir, un
+/// lanceur de fleches dans le mur que declenche la plaque de pierre devant lui, et une jarre en face ; dans chaque
+/// salle, deux lanceurs dans les murs de cote, a la table des salles (ou au seau d'eau, une salle sur quatre), chacun
+/// devant sa plaque, et deux jarres dans les coins du cote de la porte.
+pub fn dojo4(x: i32, y: i32, z: i32, seed: u32) -> Cell {
+    let base = dojo(x, y, z, seed);
+    if y != 1 || base.is_none() {
+        return base;
+    }
+    let plate = Some((crate::blocks::STONE_PLATE, 0u8));
+    let pot = Some((crate::haniwa::HANIWA, POT_LOOT));
+    // Les couloirs : (lanceur, plaque, jarre, sens du tir).
+    for (d, p, j, f) in [([33, 18], [32, 18], [30, 17], 1u8), ([33, 45], [32, 45], [30, 46], 1), ([18, 33], [18, 32], [17, 30], 5), ([45, 33], [45, 32], [46, 30], 5)] {
+        if [x, z] == d {
+            return trap(f, TRAP_CORRIDOR);
+        }
+        if [x, z] == p {
+            return plate;
+        }
+        if [x, z] == j {
+            return pot;
+        }
+    }
+    for (k, &(x0, x1, z0, z1, _, _)) in CHAMBERS.iter().enumerate() {
+        if !(x0..=x1).contains(&x) || !(z0..=z1).contains(&z) {
+            continue;
+        }
+        let table = if crate::util::hash(k as i32, 90, 0, seed) % 4 == 0 { TRAP_WATER } else { TRAP_CHAMBER };
+        let (xm, zm) = ((x0 + x1) / 2, (z0 + z1) / 2);
+        // Les murs de cote : ceux qui ne portent ni la porte ni les coffres scellés.
+        let sides: [([i32; 2], [i32; 2], u8); 2] = if k < 2 { [([x0, zm], [x0 + 1, zm], 0), ([x1, zm], [x1 - 1, zm], 1)] } else { [([xm, z0], [xm, z0 + 1], 4), ([xm, z1], [xm, z1 - 1], 5)] };
+        for (d, p, f) in sides {
+            if [x, z] == d {
+                return trap(f, table);
+            }
+            if [x, z] == p {
+                return plate;
+            }
+        }
+        if [x, z] == [x1 - 1, z0 + 1] || [x, z] == [x1 - 1, z1 - 1] {
+            return pot;
+        }
+    }
+    base
+}
+
 /// Le dōjō se creuse-t-il ici ? Partout, sauf si son depart tombe dans le gouffre de Kurayami.
 pub fn dojo_land(seed: crate::gen::Seed, x: i32, y: i32, z: i32) -> bool {
     let h = crate::chikei::top_at(seed, x, z);
@@ -531,6 +627,38 @@ pub fn remember(text: &str, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G90 : le dōjō de la generation 4 a douze pieges (un lanceur devant sa plaque) et douze jarres garnies ; leurs
+    /// tables sont celles de Minecraft.
+    #[test]
+    fn the_dojo_has_traps_and_pots() {
+        use crate::blocks::{DISPENSER, STONE_PLATE};
+        let seed = 4242;
+        let cells: Vec<([i32; 3], (B, u8))> = (0..SIZE).flat_map(|x| (0..=HEIGHT).flat_map(move |y| (0..SIZE).map(move |z| [x, y, z]))).filter_map(|[x, y, z]| dojo4(x, y, z, seed).map(|c| ([x, y, z], c))).collect();
+        let traps: Vec<_> = cells.iter().filter(|c| c.1 .0 == DISPENSER).collect();
+        assert_eq!(traps.len(), 12);
+        assert_eq!(traps.iter().filter(|c| c.1 .1 >> 4 == TRAP_CORRIDOR).count(), 4);
+        assert_eq!(cells.iter().filter(|c| c.1 .0 == STONE_PLATE).count(), 12);
+        assert_eq!(cells.iter().filter(|c| c.1 == (crate::haniwa::HANIWA, POT_LOOT)).count(), 12);
+        // Chaque lanceur tire sur sa plaque.
+        for (p, (_, m)) in &traps {
+            let d = crate::signal::facing6(*m);
+            let front = [p[0] + d[0], p[1], p[2] + d[2]];
+            assert_eq!(dojo4(front[0], front[1], front[2], seed).map(|c| c.0), Some(STONE_PLATE), "{p:?}");
+        }
+        // Avant la generation 4, rien de tout cela.
+        assert!((0..SIZE).all(|x| (0..SIZE).all(|z| dojo(x, 1, z, seed).map_or(true, |c| c.0 != DISPENSER))));
+        // Les tables.
+        let mut rng = Rng::new(9);
+        assert!((0..50).all(|_| { let st = trap_loot(TRAP_CORRIDOR, &mut rng); st.id == items::ARROW && (4..=8).contains(&st.n) }));
+        assert_eq!(trap_loot(TRAP_WATER, &mut rng).id, items::WATER_BUCKET);
+        let kinds: std::collections::HashSet<Id> = (0..2000).map(|_| trap_loot(TRAP_CHAMBER, &mut rng).id).collect();
+        assert!(kinds.len() >= 7 && kinds.contains(&items::HIDAMA) && kinds.contains(&items::LINGERING_POTION), "{kinds:?}");
+        let pots: Vec<Stack> = (0..3510).map(|_| pot_loot(&mut rng)).collect();
+        let koban = pots.iter().filter(|s| s.id == items::KOBAN).count();
+        assert!((1100..1400).contains(&koban), "{koban}");
+        assert!(pots.iter().any(|s| s.id == KAGI));
+    }
 
     /// E7d : les comptes des autels (un joueur, quatre joueurs, maudits) ; ce qu'ils rendent ; le coffre scellé rend
     /// deux a cinq lots et le maudit, parfois, le cœur de fer ; il se souvient de 128 joueurs.

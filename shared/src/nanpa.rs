@@ -264,6 +264,14 @@ pub(crate) fn pool_with(slots: &mut [Slot], rng: &mut Rng, rolls: i32, pool: &[E
         if enchant.contains(&id) {
             st.ench = if id == items::MAKIMONO { crate::ench::random_any(rng.range(0, i32::MAX) as u64) } else { crate::ench::with_levels(id, rng.range(1, 31) as u32, rng.range(0, i32::MAX) as u64) };
         }
+        if id == items::AYASHI_JIRU {
+            // G90 : l'ayashii-jiru des vivres porte l'un de six effets (SetStewEffectFunction) : vision nocturne et
+            // saut de 7 a 10 s, faiblesse de 6 a 8, cecite de 5 a 7, poison de 10 a 20 ; la satiete, instantanee, de 7
+            // a 10 ticks.
+            use crate::effects as fx;
+            let (k, lo, hi, scale) = [(fx::NIGHT_VISION, 7, 10, 20), (fx::JUMP_BOOST, 7, 10, 20), (fx::WEAKNESS, 6, 8, 20), (fx::BLINDNESS, 5, 7, 20), (fx::POISON, 10, 20, 20), (fx::SATURATION, 7, 10, 1)][rng.range(0, 6) as usize];
+            st.art = (k as u64 + 1) | ((rng.range(lo, hi + 1) * scale) as u64) << 8;
+        }
         if id == items::EZU_SHIRO && hi > 1 {
             // La carte au tresor : un ezu vierge marque, que le serveur trace a la premiere occasion.
             st = Stack { art: crate::ezu::TREASURE, ..Stack::new(items::EZU_SHIRO, 1) };
@@ -308,11 +316,12 @@ pub fn loot(table: u8, rng: &mut Rng) -> Option<Vec<Slot>> {
                 n,
                 &[
                     (items::WASHI, 1, 12, 8),
-                    (items::KABU_ITEM, 2, 6, 14),
+                    (items::SOY_BEANS, 2, 6, 7),
                     (crate::blocks::MOSS as items::Id, 1, 4, 7),
+                    (items::SOJA_NOIRCI, 2, 6, 7),
                     (items::CARROT_ITEM, 4, 8, 7),
                     (items::WHEAT_ITEM, 8, 21, 7),
-                    (items::NABE, 1, 1, 10),
+                    (items::AYASHI_JIRU, 1, 1, 10),
                     (items::COAL, 2, 8, 6),
                     (items::ROTTEN, 5, 24, 5),
                     (crate::blocks::KABOCHA as items::Id, 1, 3, 2),
@@ -419,6 +428,12 @@ mod tests {
         let mut worn = |id| (0..2000).filter(|_| loot(LOOT_SUPPLY, &mut Rng::new(rng.range(0, 1 << 30) as u64)).unwrap().iter().flatten().any(|s| s.id == id)).count();
         let (copper, diamond) = (worn(items::OMUGAI_YOROI_COPPER), worn(items::OMUGAI_YOROI_DIAMOND));
         assert!((150..300).contains(&copper) && diamond < copper / 4, "{copper} {diamond}");
+        // G90 : le soja noirci (la pomme de terre empoisonnee) et l'ayashii-jiru a l'un de six effets.
+        let many: Vec<_> = (0..200).flat_map(|_| loot(LOOT_SUPPLY, &mut rng).unwrap()).flatten().collect();
+        assert!(many.iter().any(|s| s.id == items::SOJA_NOIRCI) && many.iter().any(|s| s.id == items::SOY_BEANS));
+        let stews: std::collections::HashSet<_> = many.iter().filter(|s| s.id == items::AYASHI_JIRU).map(|s| crate::ayashi::effect(s.art).unwrap().kind).collect();
+        assert_eq!(stews.len(), 6, "{stews:?}");
+        assert!(many.iter().filter(|s| s.id == items::AYASHI_JIRU).all(|s| (7..=400).contains(&crate::ayashi::effect(s.art).unwrap().ticks)));
         // Le coffre des wako, au bas du sable.
         let col = |y: i32| if y < 60 { crate::blocks::STONE } else if y <= 64 { crate::blocks::SAND } else { crate::blocks::AIR };
         assert_eq!(wako_depth(col, 64), Some(60));

@@ -675,6 +675,8 @@ pub struct Ruin {
     pub turned: bool,
     pub pocket: bool,
     pub seed: u32,
+    /// G90 : son dessin (un des dix, ou des trois geants, en generation 4).
+    pub design: crate::structures::RuinDesign,
 }
 
 /// Le torii en ruine dont la place tombe dans ce chunk : un par region de 40 chunks, a 15 au moins de ses voisins
@@ -696,14 +698,17 @@ pub fn ruin_at(seed: Seed, cx: i32, cz: i32) -> Option<Ruin> {
     } else {
         rng.range(29, 101)
     };
-    Some(Ruin { origin: [x, y, z], giant: rng.range(0, 20) == 0, turned: rng.range(0, 2) == 0, pocket, seed: rng.next() })
+    let (giant, turned, own) = (rng.range(0, 20) == 0, rng.range(0, 2) == 0, rng.next());
+    let design = crate::structures::ruin_design(giant, seed.gen() >= 4, own);
+    Some(Ruin { origin: [x, y, z], giant, turned, pocket, seed: own, design })
 }
 
 /// Pose un torii en ruine de Yomi : sa poche d'air, son sol de roche de Yomi semee de roche ardente, de sumi-ishi
 /// au bord (les pierres que Minecraft change en pierre noire), sa case de lave, un pied de roche qui descend
 /// jusqu'au sol s'il flotte ; son cadre d'obsidienne incomplet, ses eclats, son or et son coffre.
 fn place_ruin(r: &mut Region, ruin: &Ruin) {
-    let (a, b, top) = if ruin.giant { (-2, 3, 7) } else { (-1, 2, 4) };
+    let d = ruin.design;
+    let (a, b, top) = (d.a, d.b, d.top);
     let [x0, y0, z0] = ruin.origin;
     // (along, across) -> monde : le cadre court le long de x, ou de z s'il est tourne.
     let w = |u: i32, v: i32, y: i32| if ruin.turned { [x0 + v, y, z0 + u] } else { [x0 + u, y, z0 + v] };
@@ -755,12 +760,14 @@ fn place_ruin(r: &mut Region, ruin: &Ruin) {
             }
         }
     }
-    for u in a..=b {
+    for u in a - d.eave..=b + d.eave {
         for dy in 0..=top {
-            let p = w(u, 0, y0 + dy);
-            match crate::structures::ruin_frame(u, dy, ruin.giant, ruin.seed) {
-                Some(true) => r.set(p, crate::structures::ruin_frame_block(u, dy, ruin.seed), 0),
-                Some(false) if dy > 0 && r.get(p) != BEDROCK => r.set(p, AIR, 0),
+            // Debout dans son plan, ou couche sur son sol (G90).
+            let [cu, cv, cy] = d.cell(u, dy);
+            let p = w(cu, cv, y0 + cy);
+            match d.frame(u, dy, ruin.seed) {
+                Some(true) if r.get(p) != BEDROCK => r.set(p, crate::structures::ruin_frame_block(u, dy, ruin.seed), 0),
+                Some(false) if dy > 0 && !d.lying && r.get(p) != BEDROCK => r.set(p, AIR, 0),
                 _ => {}
             }
         }

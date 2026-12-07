@@ -849,27 +849,91 @@ pub fn ruin_giant(p: &Placed) -> bool {
     p.seed % 20 == 7
 }
 
-/// Le cadre d'un torii en ruine : de `a` a `b` en largeur, de 0 a `top` en hauteur ; (dx, dy) y a-t-il de
-/// l'obsidienne ? Il en manque toujours : jamais un cadre complet.
 /// Le bloc d'une case du cadre d'un torii en ruine : de l'obsidienne, en larmes une fois sur sept (les gabarits des
 /// portails en ruine en melent a leur cadre).
 pub(crate) fn ruin_frame_block(dx: i32, dy: i32, seed: u32) -> B {
     if hash(dx, dy, 43, seed) % 7 == 0 { crate::tamashii::NAMIDA } else { OBSIDIAN }
 }
 
-pub(crate) fn ruin_frame(dx: i32, dy: i32, giant: bool, seed: u32) -> Option<bool> {
-    let (a, b, top) = if giant { (-2, 3, 7) } else { (-1, 2, 4) };
-    if !(a..=b).contains(&dx) || !(0..=top).contains(&dy) {
-        return None;
+/// G90 : un dessin de torii en ruine (la place des gabarits des portails en ruine de Minecraft, dessines par nous) :
+/// le cadre de `a` a `b` en largeur et de 0 a `top` en hauteur, son linteau qui deborde de `eave` cases de chaque
+/// cote (le kasagi), une case sur `gap` qui manque, une moitie tombee (`half`), couche a terre (`lying`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RuinDesign {
+    pub a: i32,
+    pub b: i32,
+    pub top: i32,
+    pub eave: i32,
+    pub gap: u32,
+    pub half: bool,
+    pub lying: bool,
+    pub giant: bool,
+}
+
+const fn rd(a: i32, b: i32, top: i32, eave: i32, gap: u32, half: bool, lying: bool, giant: bool) -> RuinDesign {
+    RuinDesign { a, b, top, eave, gap, half, lying, giant }
+}
+
+/// Les dix dessins de torii et les trois geants, autant que les gabarits de Minecraft (portal_1 a 10, giant_portal_1
+/// a 3) ; le premier de chaque sorte est celui des generations 2 et 3.
+pub const RUIN_DESIGNS: [RuinDesign; 13] = [
+    rd(-1, 2, 4, 0, 4, false, false, false),
+    rd(-1, 2, 4, 1, 3, false, false, false),
+    rd(-1, 2, 5, 0, 4, false, false, false),
+    rd(-1, 3, 4, 0, 4, false, false, false),
+    rd(-1, 2, 4, 0, 5, true, false, false),
+    rd(-1, 2, 4, 0, 4, false, true, false),
+    rd(-1, 3, 5, 0, 3, false, true, false),
+    rd(-1, 2, 5, 1, 5, false, false, false),
+    rd(-1, 3, 5, 0, 3, false, false, false),
+    rd(-1, 2, 4, 0, 6, true, true, false),
+    rd(-2, 3, 7, 0, 4, false, false, true),
+    rd(-2, 4, 8, 1, 4, false, false, true),
+    rd(-2, 3, 7, 0, 3, false, true, true),
+];
+
+/// Le dessin d'un torii : en generation 4, l'un des dix (ou des trois geants, un sur vingt : 5 %) a parts egales,
+/// comme le tirage du gabarit de RuinedPortalStructure ; avant, le seul dessin de sa taille.
+pub fn ruin_design(giant: bool, g4: bool, seed: u32) -> RuinDesign {
+    let k = (seed >> 16) as usize;
+    match (g4, giant) {
+        (false, false) => RUIN_DESIGNS[0],
+        (false, true) => RUIN_DESIGNS[10],
+        (true, false) => RUIN_DESIGNS[k % 10],
+        (true, true) => RUIN_DESIGNS[10 + k % 3],
     }
-    let frame = dx == a || dx == b || dy == 0 || dy == top;
-    let missing = hash(dx, dy, 41, seed) % 4 == 0 || (dx == b && dy == top - 1);
-    Some(frame && !missing)
+}
+
+impl RuinDesign {
+    /// (dx, dy) est-il de l'obsidienne (`Some(true)`), le vide du cadre (`Some(false)`), hors du cadre (`None`) ? Il
+    /// en manque toujours : jamais un cadre complet.
+    pub fn frame(&self, dx: i32, dy: i32, seed: u32) -> Option<bool> {
+        let (a, b, top) = (self.a, self.b, self.top);
+        let lintel = dy == top && (a - self.eave..=b + self.eave).contains(&dx);
+        if !lintel && (!(a..=b).contains(&dx) || !(0..=top).contains(&dy)) {
+            return None;
+        }
+        let frame = lintel || dx == a || dx == b || dy == 0;
+        let mid = (a + b + 1).div_euclid(2);
+        let missing = hash(dx, dy, 41, seed) % self.gap == 0 || (dx == b && dy == top - 1) || (self.half && dx > mid && dy >= 1);
+        Some(frame && !missing)
+    }
+
+    /// La case (le long, en travers, en hauteur) d'une case (dx, dy) du cadre : debout dans son plan, ou couche a
+    /// terre, le linteau vers +z.
+    pub fn cell(&self, dx: i32, dy: i32) -> [i32; 3] {
+        if self.lying { [dx, dy - self.top / 2, 0] } else { [dx, 0, dy] }
+    }
+
+    /// Le nombre de cases d'obsidienne d'un cadre entier (le pourtour et le kasagi).
+    pub fn full(&self) -> i32 {
+        2 * (self.b - self.a + self.top) + 2 * self.eave
+    }
 }
 
 /// Pose un torii en ruine : sa sorte vient du pays, sa hauteur de sa sorte (au plus bas du sol sous lui, quelques cases
 /// sous le sable, au hasard sous terre ou dans la montagne, au fond de l'eau). La sorte va dans `depth`.
-fn ruin_piece(rng: &mut Rng, pays: crate::pays::Pays, at: [i32; 3], sea: i32, ground: &dyn Fn(i32, i32) -> i32) -> Placed {
+fn ruin_piece(rng: &mut Rng, pays: crate::pays::Pays, at: [i32; 3], sea: i32, ground: &dyn Fn(i32, i32) -> i32, g4: bool) -> Placed {
     let [x, g, z] = at;
     let mut kind = ruin_kind(pays, rng.next() >> 3);
     // A la surface, le torii repose la ou trois de ses quatre coins touchent le sol (findSuitableY) : au deuxieme plus
@@ -891,18 +955,25 @@ fn ruin_piece(rng: &mut Rng, pays: crate::pays::Pays, at: [i32; 3], sea: i32, gr
         _ => low,
     };
     let rot = rng.range(0, 4) as u8;
-    haichi::place(&VILLAGE_PLAN, P_RUIN, [x, y.clamp(4, H as i32 - 16), z], rot, kind as u8, rng.next())
+    let mut p = haichi::place(&VILLAGE_PLAN, P_RUIN, [x, y.clamp(4, H as i32 - 16), z], rot, kind as u8, rng.next());
+    if g4 {
+        // G90 : la roche de Yomi se repand jusqu'a 13 cases (de Manhattan) du centre, et coule jusqu'a 12 sous le pied.
+        p.lo = [p.origin[0] - 15, p.origin[1] - 12, p.origin[2] - 15];
+        p.hi = [p.origin[0] + 15, p.origin[1] + 10, p.origin[2] + 15];
+    }
+    p
 }
 
 /// La part d'un torii en ruine dans une colonne (x, z) du chunk : sa poche d'air, son sol de roche de Yomi (un peu de
 /// roche ardente, une case de lave sauf au froid ou sous l'eau) et de pierre moussue qui epouse le terrain, son cadre
 /// d'obsidienne, ses eclats, ses blocs d'or, son coffre, ses lianes ; dessous, du gravier a fouiller.
-fn ruin_column(c: &mut Chunk, l: &Layout, p: &Placed, at: [usize; 2], w: [i32; 2], h: i32, sea: i32) {
+fn ruin_column(c: &mut Chunk, l: &Layout, p: &Placed, at: [usize; 2], w: [i32; 2], h: i32, sea: i32, g4: bool) {
     let [lx, lz] = at;
     let [x, z] = w;
     let kind = RUIN_KINDS[p.depth as usize % RUIN_KINDS.len()];
     let giant = ruin_giant(p);
-    let (a, b, top) = if giant { (-2, 3, 7) } else { (-1, 2, 4) };
+    let design = ruin_design(giant, g4, p.seed);
+    let (a, b, top) = (design.a, design.b, design.top);
     let d = p.local([x, p.origin[1], z]);
     let (dx, dz) = (d[0], d[2]);
     let y0 = p.origin[1];
@@ -917,27 +988,49 @@ fn ruin_column(c: &mut Chunk, l: &Layout, p: &Placed, at: [usize; 2], w: [i32; 2
         }
     };
     let air = |y: i32| if kind.wet() && y <= sea { WATER } else { AIR };
-    let near = (a - 2..=b + 2).contains(&dx) && dz.abs() <= 2;
+    // Le cadre couche s'etend en travers ; debout, il tient dans son plan.
+    let (z0, z1) = if design.lying { (-(top / 2), top - top / 2) } else { (0, 0) };
+    let near = (a - 2..=b + 2).contains(&dx) && (z0 - 2..=z1 + 2).contains(&dz);
     // La poche d'air autour du torii pris dans la roche.
     if kind.pocket() && near {
-        for y in y0 + 1..=y0 + top + 1 {
+        let hi = if design.lying { 3 } else { top + 1 };
+        for y in y0 + 1..=y0 + hi {
             put(c, y, AIR, 0);
         }
     }
     let fy = if kind.pocket() { y0 } else { h };
-    // Le sol : la roche de Yomi deborde du torii et s'eclaircit en s'eloignant ; au bord, de la pierre moussue.
-    let mid = (a + b) as f32 / 2.0;
-    let dist = ((dx as f32 - mid).powi(2) + (dz * dz) as f32).sqrt();
-    let reach = if giant { 6.0 } else { 4.5 };
-    if dist <= reach && roll(1) < 1.0 - dist / reach * 0.7 {
-        let blk = if (dx, dz) == (b, -2) {
-            if ruin_cold(l.pays) || kind.wet() { crate::awa::ARDENT } else { LAVA }
-        } else if dist > reach * 0.6 && roll(3) < 0.4 {
-            if roll(4) < kind.moss() { MOSS } else { COBBLE }
-        } else if roll(2) < 0.07 {
+    let cold = ruin_cold(l.pays);
+    if g4 {
+        ruin_spread(c, p, kind, design, [lx, lz], [dx, dz], h, cold, &roll);
+    } else {
+        // Le sol : la roche de Yomi deborde du torii et s'eclaircit en s'eloignant ; au bord, de la pierre moussue.
+        let mid = (a + b) as f32 / 2.0;
+        let dist = ((dx as f32 - mid).powi(2) + (dz * dz) as f32).sqrt();
+        let reach = if giant { 6.0 } else { 4.5 };
+        if dist <= reach && roll(1) < 1.0 - dist / reach * 0.7 {
+            let blk = if (dx, dz) == (b, -2) {
+                if cold || kind.wet() { crate::awa::ARDENT } else { LAVA }
+            } else if dist > reach * 0.6 && roll(3) < 0.4 {
+                if roll(4) < kind.moss() { MOSS } else { COBBLE }
+            } else if roll(2) < 0.07 {
+                crate::awa::ARDENT
+            } else {
+                ABYSS_ROCK
+            };
+            put(c, fy, blk, 0);
+        }
+    }
+    // La case de lave du gabarit (G90) : au fond de l'eau elle devient roche ardente, au froid roche de Yomi, ailleurs
+    // roche ardente une fois sur cinq (les regles de lave de RuinedPortalPiece).
+    if g4 && (dx, dz) == (b, z0 - 2) {
+        let blk = if kind.wet() {
+            crate::awa::ARDENT
+        } else if cold {
+            ABYSS_ROCK
+        } else if roll(7) < 0.2 {
             crate::awa::ARDENT
         } else {
-            ABYSS_ROCK
+            LAVA
         };
         put(c, fy, blk, 0);
     }
@@ -951,33 +1044,85 @@ fn ruin_column(c: &mut Chunk, l: &Layout, p: &Placed, at: [usize; 2], w: [i32; 2
             }
         }
     }
-    // Le cadre, debout dans son plan ; le vide du cadre ne creuse pas le sable qui l'ensevelit.
-    if dz == 0 && (a..=b).contains(&dx) {
+    if design.lying {
+        // Couche, le cadre repose a plat sur son sol, a fleur de terre.
+        let dy = dz - z0;
+        if design.frame(dx, dy, p.seed) == Some(true) {
+            put(c, fy, ruin_frame_block(dx, dy, p.seed), 0);
+        }
+    } else if dz == 0 && (a - design.eave..=b + design.eave).contains(&dx) {
+        // Le cadre, debout dans son plan ; le vide du cadre ne creuse pas le sable qui l'ensevelit.
         for dy in 0..=top {
             let y = y0 + dy;
-            match ruin_frame(dx, dy, giant, p.seed) {
+            match design.frame(dx, dy, p.seed) {
                 Some(true) => put(c, y, ruin_frame_block(dx, dy, p.seed), 0),
                 Some(false) if dy > 0 && (y > h || kind.pocket()) => put(c, y, air(y), 0),
                 _ => {}
             }
         }
     }
-    // Les lianes accrochees a l'obsidienne, de part et d'autre du cadre.
-    if kind.vines() && dz.abs() == 1 && (a..=b).contains(&dx) {
+    // Les lianes accrochees a l'obsidienne, de part et d'autre du cadre debout.
+    if kind.vines() && !design.lying && dz.abs() == 1 && (a..=b).contains(&dx) {
         for dy in 1..=top {
             let y = y0 + dy;
-            if ruin_frame(dx, dy, giant, p.seed) == Some(true) && roll(10 + dy) < 0.45 && (2..H as i32 - 2).contains(&y) && c.get(lx, y as usize, lz) == AIR {
+            if design.frame(dx, dy, p.seed) == Some(true) && roll(10 + dy) < 0.45 && (2..H as i32 - 2).contains(&y) && c.get(lx, y as usize, lz) == AIR {
                 put(c, y, TSUTA, crate::tsuta::bit([0, 0, -dz]));
             }
         }
     }
-    // Les eclats d'obsidienne, l'or que le temps a laisse, le coffre.
+    // Les eclats d'obsidienne, l'or que le temps a laisse (sept fois sur dix : le bloc d'or part une fois sur trois),
+    // le coffre.
     let gold = if giant { [(a - 2, -1), (b + 2, 2)] } else { [(a - 2, -1), (a - 2, -1)] };
     match (dx, dz) {
         (_, _) if (dx, dz) == (b + 1, 1) => put(c, fy + 1, CHEST, LOOT_RUIN),
         (_, _) if ((dx, dz) == (a - 1, 1) || (dx, dz) == (b - 1, -1)) && roll(5) < 0.5 => put(c, fy + 1, OBSIDIAN, 0),
         (_, _) if gold.contains(&(dx, dz)) && roll(6) < 0.7 => put(c, fy + 1, GOLD_BLOCK, 0),
         _ => {}
+    }
+}
+
+/// G90 : la roche de Yomi que le torii repand autour de lui (spreadNetherrack de RuinedPortalPiece) : a la distance
+/// de Manhattan du centre, allongee d'un tirage d'au plus 8 moins la demi-largeur, une chance de 1 jusqu'a 7, puis
+/// 0,9 0,9 0,8 0,7 0,6 0,4 0,2 ; a fleur du sol pour les torii poses sur la terre ou au fond de l'eau, sinon au plus
+/// bas du gabarit, jamais a plus de 3 cases de son pied ; roche ardente 7 fois sur 100 sauf au froid ; les feuilles
+/// de kusu une fois sur deux au torii envahi ; dessous, une coulee qui descend tant qu'on tire pile, huit au plus.
+fn ruin_spread(c: &mut Chunk, p: &Placed, kind: RuinKind, design: RuinDesign, at: [usize; 2], d: [i32; 2], h: i32, cold: bool, roll: &dyn Fn(i32) -> f32) {
+    const CHANCE: [f32; 14] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9, 0.9, 0.8, 0.7, 0.6, 0.4, 0.2];
+    let [lx, lz] = at;
+    let [dx, dz] = d;
+    let y0 = p.origin[1];
+    let (xs, zs) = (design.b - design.a + 5, if design.lying { design.top + 1 } else { 5 });
+    let width = (xs + zs) / 2;
+    let adjust = (hash(p.seed as i32, 90, 0, p.seed) % (8 - width / 2).max(1) as u32) as i32;
+    let distance = (dx - (design.a + design.b).div_euclid(2)).abs() + dz.abs() + adjust;
+    if distance >= CHANCE.len() as i32 || roll(1) >= CHANCE[distance as usize] {
+        return;
+    }
+    let follow = matches!(kind, RuinKind::Surface | RuinKind::Overgrown | RuinKind::Sunken | RuinKind::Drowned);
+    let y = if follow { h } else { y0.min(h) };
+    let open = |c: &Chunk, y: i32| (2..H as i32 - 2).contains(&y) && !matches!(c.get(lx, y as usize, lz), AIR | OBSIDIAN | LAVA | BEDROCK | CHEST);
+    if (y - y0).abs() > 3 || !open(c, y) {
+        return;
+    }
+    let rock = |c: &mut Chunk, y: i32, k: i32| {
+        if open(c, y) {
+            let blk = if !cold && roll(k) < 0.07 { crate::awa::ARDENT } else { ABYSS_ROCK };
+            c.set(lx, y as usize, lz, blk);
+        }
+    };
+    rock(c, y, 2);
+    if kind == RuinKind::Overgrown && roll(8) < 0.5 && (y + 1) < H as i32 && c.get(lx, (y + 1) as usize, lz) == AIR {
+        c.set(lx, (y + 1) as usize, lz, crate::woods::leaves(crate::woods::KUSU));
+    }
+    // La coulee sous la roche.
+    let mut at = y - 1;
+    rock(c, at, 20);
+    for k in 0..8 {
+        if roll(30 + k) >= 0.5 {
+            break;
+        }
+        at -= 1;
+        rock(c, at, 40 + k);
     }
 }
 
@@ -2351,7 +2496,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 3), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 3), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -2561,7 +2706,7 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
     if kind == Kind::Ruin {
-        let p = ruin_piece(&mut rng, pays, [x, y, z], sea, &ground);
+        let p = ruin_piece(&mut rng, pays, [x, y, z], sea, &ground, seed.gen() >= 4);
         let site = Site { kind, x, z, y: p.origin[1], seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: pays == crate::pays::Pays::Desert, style: Style::of(pays), pays });
     }
@@ -3135,8 +3280,10 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
         P_RYUGU if g4 => None,
         P_RYUGU => ryugu(dx + 29, dy, dz + 29, p.seed),
         P_KURAYAMI => crate::kurayami::cell(dx + 40, dy, dz + 40, p.seed),
+        P_DOJO if g4 => crate::shiren::dojo4(dx, dy, dz, p.seed),
         P_DOJO => crate::shiren::dojo(dx, dy, dz, p.seed),
         P_EPAVE => crate::nanpa::cell(dx, dy, dz, p.depth, p.seed),
+        P_SHUKUBA if g4 => crate::shukuba::cell(&crate::shukuba::plan4(p.seed), dx, dy, dz, p.seed),
         P_SHUKUBA => crate::shukuba::cell(&crate::shukuba::plan(p.seed), dx, dy, dz, p.seed),
         P_UMI => crate::minasoko::small(dx, dy, dz, p.depth & crate::minasoko::WARM != 0, p.seed),
         P_UMI_BIG => crate::minasoko::big(dx, dy, dz, p.depth & crate::minasoko::WARM != 0, p.seed),
@@ -3198,7 +3345,7 @@ pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs:
                     }
                     let h = hs[lz][lx];
                     if p.t == P_RUIN {
-                        ruin_column(c, &l, p, [lx, lz], [x, z], h, sea);
+                        ruin_column(c, &l, p, [lx, lz], [x, z], h, sea, g4);
                         continue;
                     }
                     if p.t == P_WAKO {
@@ -3487,6 +3634,70 @@ mod tests {
         assert!(in_outpost(DEEP, inside[0], inside[1], inside[2]));
         assert!(!in_outpost(DEEP, inside[0] + 60, inside[1], inside[2] + 60));
         assert!(!in_outpost(DEEP, inside[0], inside[1] + 40, inside[2]));
+    }
+
+    /// G90 : les torii en ruine de la generation 4 ont treize dessins, comme les gabarits de Minecraft (dix, et trois
+    /// geants un sur vingt), dont des couches ; aucun n'est jamais entier. La roche de Yomi se repand selon la
+    /// distance de Manhattan et coule sous le sol.
+    #[test]
+    fn the_ruined_portals_have_minecraft_s_designs() {
+        assert_eq!(RUIN_DESIGNS.iter().filter(|d| !d.giant).count(), 10);
+        assert_eq!(RUIN_DESIGNS.iter().filter(|d| d.giant).count(), 3);
+        assert!(RUIN_DESIGNS.iter().filter(|d| d.lying).count() >= 3);
+        for d in &RUIN_DESIGNS {
+            for seed in 0..200u32 {
+                let n = (d.a - d.eave - 1..=d.b + d.eave + 1).flat_map(|dx| (0..=d.top).map(move |dy| (dx, dy))).filter(|&(dx, dy)| d.frame(dx, dy, seed) == Some(true)).count() as i32;
+                assert!(n < d.full(), "{d:?} entier");
+                assert!(n >= 2, "{d:?} : {n} cases");
+            }
+        }
+        // Avant la generation 4, le seul dessin de sa taille ; ensuite, les treize, a parts egales.
+        let seen: std::collections::HashSet<_> = (0..4000u32).map(|k| ruin_design(k % 20 == 7, true, k << 14)).collect();
+        assert_eq!(seen.len(), 13);
+        assert_eq!(ruin_design(false, false, 12345 << 16), RUIN_DESIGNS[0]);
+        assert_eq!(ruin_design(true, false, 12345 << 16), RUIN_DESIGNS[10]);
+
+        let seed = crate::gen::Seed::new(20251, 4);
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut at = |p: [i32; 3]| {
+            let c = cache.entry((p[0].div_euclid(16), p[2].div_euclid(16))).or_insert_with(|| generate(0, seed, p[0].div_euclid(16), p[2].div_euclid(16)));
+            c.get(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize)
+        };
+        let ruins = sites_in(seed, &[haichi::RUINED_PORTALS], 0, 0, 6000);
+        let mut lying = 0;
+        let mut checked = 0;
+        for l in ruins.iter().take(12) {
+            let p = l.pieces[0];
+            assert_eq!(p.hi[0] - p.lo[0], 30, "la roche va jusqu'a 13 cases");
+            let d = ruin_design(ruin_giant(&p), true, p.seed);
+            let mut obsidian = 0;
+            let mut levels = std::collections::HashSet::new();
+            let mut rock = 0;
+            for y in p.origin[1] - 12..=p.origin[1] + 10 {
+                for x in p.lo[0]..=p.hi[0] {
+                    for z in p.lo[2]..=p.hi[2] {
+                        let b = at([x, y, z]);
+                        if b == OBSIDIAN || b == crate::tamashii::NAMIDA {
+                            obsidian += 1;
+                            levels.insert(y);
+                        }
+                        if b == ABYSS_ROCK || b == crate::awa::ARDENT {
+                            rock += 1;
+                        }
+                    }
+                }
+            }
+            assert!(obsidian >= 3 && obsidian <= d.full() + 1, "{d:?} : {obsidian} obsidiennes");
+            assert!(rock >= 25, "{d:?} : {rock} roches de Yomi");
+            if d.lying {
+                lying += 1;
+            } else {
+                assert!(levels.len() as i32 >= d.top - 1, "{d:?} debout : {levels:?}");
+            }
+            checked += 1;
+        }
+        assert!(checked >= 8, "{checked} torii");
+        assert!(lying >= 1, "un torii couche");
     }
 
     /// E6e : les torii en ruine de la generation 2 prennent la sorte de leur pays ; chacun a de l'obsidienne mais jamais

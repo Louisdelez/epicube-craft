@@ -1340,6 +1340,33 @@ mod tests {
     }
 
     #[test]
+    fn dojo_traps_are_loaded_and_shoot() {
+        // G90 : le lanceur du couloir du dojo tient 4 a 8 fleches, la jarre d'en face sa trouvaille ; la plaque devant
+        // le lanceur le fait tirer.
+        let s = find(Kind::Dojo);
+        let mut srv = around(&s, 72);
+        let d = at(&s, [33, 1, 18]);
+        assert_eq!(srv.world.get(d).map(|x| x.0), Some(DISPENSER));
+        let arrows = items::count(&srv.world.chests[&d], items::ARROW);
+        assert!((4..=8).contains(&arrows), "{arrows} fleches");
+        let pot = at(&s, [30, 1, 17]);
+        assert_eq!(srv.world.get(pot).map(|x| x.0), Some(shared::haniwa::HANIWA));
+        assert!(srv.world.chests[&pot][0].is_some(), "la jarre garnie");
+        for _ in 0..6 {
+            srv.tick_signal();
+        }
+        assert!(srv.projs.is_empty(), "au repos, rien ne part");
+        let plate = at(&s, [32, 1, 18]);
+        assert_eq!(srv.world.get(plate).map(|x| x.0), Some(shared::blocks::STONE_PLATE));
+        let _rx = player(&mut srv, [plate[0] as f64 + 0.5, plate[1] as f64, plate[2] as f64 + 0.5]);
+        for _ in 0..8 {
+            srv.tick_signal();
+        }
+        assert_eq!(srv.projs.len(), 1, "la plaque fait tirer le lanceur");
+        assert_eq!(items::count(&srv.world.chests[&d], items::ARROW), arrows - 1);
+    }
+
+    #[test]
     fn temple_trap_shoots_and_tomb_trap_explodes() {
         // G80 : temple : chaque corde fait tirer son lanceur, charge d'une ou deux piles de 2 a 7 fleches.
         let s = find(Kind::Temple);

@@ -37,6 +37,9 @@ pub struct Plan {
     pub roads: Vec<(usize, i32)>,
     pub houses: Vec<House>,
     pub band: u8,
+    /// G90 : en generation 4, les graviers a fouiller, comptes piece par piece (`plan4`).
+    pub g4: bool,
+    pub finds: std::collections::HashMap<[i32; 3], u8>,
 }
 
 const DIRS: [[i32; 2]; 4] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -61,7 +64,63 @@ pub fn plan(seed: u32) -> Plan {
     }
     // Les bandes de raku de la tour : orange, rouge, brun, jaune ou blanc.
     let band = [1u8, 14, 12, 4, 0][rng.range(0, 5) as usize];
-    Plan { roads, houses, band }
+    Plan { roads, houses, band, g4: false, finds: std::collections::HashMap::new() }
+}
+
+/// G90 : le plan de la generation 4, ou le gravier a fouiller est compte comme les processeurs plafonnes
+/// (CappedProcessor) des ruines des pistes : dans chaque maison six de la table commune puis trois de la rare, dans
+/// chaque chemin deux, en haut de la tour deux, tires parmi le gravier qui reste (deux sur dix sont devenus de la
+/// terre, un sur dix de la terre sterile, une brique de doro sur dix de la boue tassee). Garde en memoire.
+pub fn plan4(seed: u32) -> std::rc::Rc<Plan> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<u32, std::rc::Rc<Plan>>> = Default::default();
+    }
+    if let Some(p) = CACHE.with(|c| c.borrow().get(&seed).cloned()) {
+        return p;
+    }
+    let mut p = plan(seed);
+    p.g4 = true;
+    let mut rng = Rng::new(seed as u64 | 1 << 34);
+    let gravel = |p: &Plan, x0: i32, x1: i32, y0: i32, y1: i32, z0: i32, z1: i32| -> Vec<[i32; 3]> {
+        (x0..=x1).flat_map(|x| (y0..=y1).flat_map(move |y| (z0..=z1).map(move |z| [x, y, z]))).filter(|&[x, y, z]| cell(p, x, y, z, seed) == Some((GRAVEL, 0))).collect()
+    };
+    let mut pick = |finds: &mut std::collections::HashMap<[i32; 3], u8>, mut cells: Vec<[i32; 3]>, tables: &[(u8, usize)]| {
+        cells.retain(|c| !finds.contains_key(c));
+        for &(table, n) in tables {
+            for _ in 0..n {
+                if cells.is_empty() {
+                    return;
+                }
+                let c = cells.swap_remove(rng.range(0, cells.len() as i32) as usize);
+                finds.insert(c, hk::meta(table));
+            }
+        }
+    };
+    let mut finds = std::collections::HashMap::new();
+    for h in p.houses.clone() {
+        let cells = gravel(&p, h.x0, h.x0 + h.w - 1, 0, 5, h.z0, h.z0 + h.d - 1);
+        pick(&mut finds, cells, &[(hk::TRAIL, 6), (hk::TRAIL_RARE, 3)]);
+    }
+    for &(k, len) in &p.roads.clone() {
+        let [a, b] = DIRS[k];
+        let ends = [[a * 4, b * 4], [a * (3 + len), b * (3 + len)]];
+        let (x0, x1) = (ends[0][0].min(ends[1][0]) - 1, ends[0][0].max(ends[1][0]) + 1);
+        let (z0, z1) = (ends[0][1].min(ends[1][1]) - 1, ends[0][1].max(ends[1][1]) + 1);
+        let cells = gravel(&p, x0, x1, 0, 0, z0, z1);
+        pick(&mut finds, cells, &[(hk::TRAIL, 2)]);
+    }
+    let top = gravel(&p, -3, 3, 8, 15, -3, 3);
+    pick(&mut finds, top, &[(hk::TRAIL, 2)]);
+    p.finds = finds;
+    let p = std::rc::Rc::new(p);
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 16 {
+            c.clear();
+        }
+        c.insert(seed, p.clone());
+    });
+    p
 }
 
 /// Le gravier qui comble le relais : un sur quatre a fouiller, de la table rare une fois sur vingt-trois.
@@ -76,7 +135,28 @@ fn fill(r: u32) -> (B, u8) {
 
 /// Une case du relais (coordonnées de la pièce) ; `None` laisse la terre en place.
 pub fn cell(plan: &Plan, x: i32, y: i32, z: i32, seed: u32) -> Option<(B, u8)> {
+    let c = base(plan, x, y, z, seed)?;
+    if !plan.g4 {
+        return Some(c);
+    }
+    // G90 : le gravier a fouiller est celui que le plan a compte ; une brique de doro sur dix est de la boue tassee,
+    // un gravier sur cinq de la terre, un sur dix de la terre sterile (les regles des ruines des pistes).
+    if let Some(&m) = plan.finds.get(&[x, y, z]) {
+        return Some((HORI_JARI, m));
+    }
+    let r = hash(x, y + 4096, z, seed) % 10;
+    Some(match c.0 {
+        GRAVEL if r < 2 => (DIRT, 0),
+        GRAVEL if r == 2 => (crate::blocks::ARETSUCHI, 0),
+        b if b == ishi::block(ishi::DORO_BRIQUES) && r == 3 => (crate::blocks::DORO_KATAME, 0),
+        _ => c,
+    })
+}
+
+/// La case du relais avant le compte du gravier a fouiller.
+fn base(plan: &Plan, x: i32, y: i32, z: i32, seed: u32) -> Option<(B, u8)> {
     let r = hash(x, y, z, seed);
+    let fill = |r: u32| if plan.g4 { (GRAVEL, 0) } else { fill(r) };
     let mud = (ishi::block(ishi::DORO_BRIQUES), 0);
     let band = (crate::dyes::terracotta(plan.band), 0);
     // La tour de guet : sept de cote, seize de haut, comblee de gravier, sa tete hors de terre.
@@ -444,5 +524,22 @@ mod tests {
         assert!(all.iter().any(|c| c.0 == HORI_JARI && hk::table(c.1) == hk::TRAIL_RARE));
         assert!(all.iter().filter(|c| c.0 == ishi::block(ishi::DORO_BRIQUES)).count() > 100);
         assert_eq!(cell(&p, 3, 4, 0, seed), Some((crate::dyes::terracotta(p.band), 0)), "les bandes de raku");
+
+        // G90 : en generation 4, le gravier a fouiller est plafonne piece par piece : six de la table commune et
+        // trois de la rare par maison, deux par chemin, deux en haut de la tour.
+        for seed in [77u32, 1234, 99_999] {
+            let p = plan4(seed);
+            let all: Vec<([i32; 3], (B, u8))> = (LO[0]..=HI[0]).flat_map(|x| (LO[1]..=HI[1]).flat_map(move |y| (LO[2]..=HI[2]).map(move |z| (x, y, z)))).filter_map(|(x, y, z)| cell(&p, x, y, z, seed).map(|c| ([x, y, z], c))).collect();
+            let dig: Vec<_> = all.iter().filter(|c| c.1 .0 == HORI_JARI).collect();
+            let rare = dig.iter().filter(|c| hk::table(c.1 .1) == hk::TRAIL_RARE).count();
+            assert_eq!(dig.len(), 9 * p.houses.len() + 2 * p.roads.len() + 2, "graine {seed}");
+            assert_eq!(rare, 3 * p.houses.len());
+            for h in &p.houses {
+                let inside = dig.iter().filter(|c| (h.x0..h.x0 + h.w).contains(&c.0[0]) && (h.z0..h.z0 + h.d).contains(&c.0[2])).count();
+                assert_eq!(inside, 9, "{h:?}");
+            }
+            assert!(all.iter().any(|c| c.1 .0 == crate::blocks::ARETSUCHI) && all.iter().any(|c| c.1 .0 == crate::blocks::DORO_KATAME));
+            assert!(all.iter().filter(|c| c.1 .0 == GRAVEL).count() > 200);
+        }
     }
 }
