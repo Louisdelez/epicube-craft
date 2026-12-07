@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G86) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G87) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
 | Blocs et objets | 1 815 | 1 810 (88) | 5 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 495 (111) | 6 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 232 | 220 (26) | 12 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Monde et génération | 232 | 221 (26) | 11 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 437 (136) | 15 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 122 (99 %)** | **38 (1 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 123 (99 %)** | **37 (1 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -242,6 +242,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G84 | Les pics de pierre de Minecraft : plus de terres volcaniques à leur place en génération 4 | 04 | fait (2026-12-07) |
 | G85 | La forteresse de Minecraft : le dessin de chacune des quatorze pièces de NetherFortressPieces | 04 | fait (2026-12-07) |
 | G86 | Le fort de Minecraft : StrongholdPieces pièce par pièce (Chika-jingū de la génération 4) | 04 | fait (2026-12-07) |
+| G87 | Le monument de Minecraft : OceanMonumentPieces salle par salle (Ryūgū-jō de la génération 4) | 04 | fait (2026-12-07) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -308,6 +309,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-07 | G84 | en génération 4, les pics de pierre restent tous pics de pierre, comme dans Minecraft ; les terres volcaniques n'en prennent la moitié qu'en générations 2 et 3 ; test `the_cold_pays_have_their_ice` ; génération 4 |
 | 2026-12-07 | G85 | en génération 4, chaque pièce de la forteresse de Yomi a le dessin de NetherFortressPieces : ponts droits, carrefours et bouts effondrés, salles de carrefour et d'escalier, trône (stèle du wanyūdō en (3, 5, 5)), entrée (puits de lave), couloirs, tournants (coffre une fois sur trois), carrefours de couloirs, couloir en pente, balcon et jardin (reishi jeunes sur le sable des âmes, escalier central) ; mêmes boîtes, piles, palissades et marches ; test `the_fortress_pieces_are_minecraft_s` ; génération 4 |
 | 2026-12-07 | G86 | en génération 4, le Chika-jingū est le fort de StrongholdPieces : escalier de départ, carrefour à cinq voies imposé, onze pièces à leurs poids et plafonds, une pièce ne suit jamais sa pareille, bout de couloir après cinq tirages, 50 de profondeur et 112 blocs, recommencé sans salle du portail ; enfoui sous la mer, murs dans le plein seulement, terrain enfoui ; l'Œil de Ryūjin y mène toujours, et y entrer compte pour le succès ; tests `the_stronghold_is_minecraft_s` et `the_stronghold_stands_on_the_rings` ; génération 4 |
+| 2026-12-07 | G87 | en génération 4, le Ryūgū-jō est le monument d'OceanMonumentPieces : boîte de 58 × 23 × 58 (coin à 29 blocs du chunk, quatre sens), grille de 46 salles aux passages fermés sans couper l'entrée, trésor de huit blocs d'or, salles doubles, du haut et simples, deux ailes et le pavillon (trois o-shachihoko où le dessin les met), arches, murs en gradins, piliers jusqu'au fond, eau et gradins autour ; tests `the_monument_is_minecraft_s` et `the_monument_stands_in_the_deep_sea` ; génération 4 |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

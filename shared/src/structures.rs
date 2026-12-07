@@ -580,6 +580,13 @@ pub fn layout_residents(seed: crate::gen::Seed, l: &Layout, cx: i32, cz: i32) ->
                     }
                 }
                 // Les trois o-shachihoko du Ryūgū-jō : un dans chaque aile, un dans le pavillon du sommet.
+                // G87 : en generation 4, ou le dessin les a mises (spawnElder).
+                P_RYUGU if seed.gen() >= 4 => {
+                    let m = crate::ryugujo::monument(seed, l.site.x.div_euclid(16), l.site.z.div_euclid(16), p.origin[1]);
+                    for e in &m.elders {
+                        put([e[0] - p.origin[0], e[1] - p.origin[1], e[2] - p.origin[2]], crate::mobs::O_SHACHIHOKO);
+                    }
+                }
                 P_RYUGU => {
                     for (a, y, b) in RYUGU_ELDERS {
                         put([a - 29, y, b - 29], crate::mobs::O_SHACHIHOKO);
@@ -2582,7 +2589,10 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         let rot = rng.range(0, 4) as u8;
         // G69 : Minecraft le pose toujours a Y 39, meme au monde des eaux.
         let y = if flat.is_some() { crate::chikei::SEA - 24 } else { sea - 24 };
-        let p = haichi::place(&VILLAGE_PLAN, P_RYUGU, [x, y, z], rot, 0, rng.next());
+        // G87 : en generation 4, le palais de Minecraft (`ryugujo`) : son coin a 29 blocs a l'ouest et au nord du chunk,
+        // tourne par son propre dessin.
+        let (rot, at) = if seed.gen() >= 4 { (0, [x - 8, y, z - 8]) } else { (rot, [x, y, z]) };
+        let p = haichi::place(&VILLAGE_PLAN, P_RYUGU, at, rot, 0, rng.next());
         let site = Site { kind, x, z, y, seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
@@ -3122,6 +3132,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
         P_CAMP => camp(dx, dy, dz),
         P_YASHIKI => yashiki(&yashiki_plan(p.seed), dx, dy, dz, r),
         P_JINGU => crate::jingu::block(&crate::jingu::plan(p.seed), dx, dy, dz, p.seed),
+        P_RYUGU if g4 => None,
         P_RYUGU => ryugu(dx + 29, dy, dz + 29, p.seed),
         P_KURAYAMI => crate::kurayami::cell(dx + 40, dy, dz + 40, p.seed),
         P_DOJO => crate::shiren::dojo(dx, dy, dz, p.seed),
@@ -3162,6 +3173,12 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
 pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], l: &Layout) {
     let sea = crate::sekai::structure_sea(seed);
     let g4 = seed.gen() >= 4;
+    if g4 && l.site.kind == Kind::Ryugu {
+        for p in &l.pieces {
+            crate::ryugujo::build_from(c, seed, l.site.x.div_euclid(16), l.site.z.div_euclid(16), p.origin[1], cx, cz);
+        }
+        return;
+    }
     if l.site.kind == Kind::Jingu && l.pieces.is_empty() {
         crate::kairo::build_from(c, seed, l.site.x.div_euclid(16), l.site.z.div_euclid(16), cx, cz);
         return;

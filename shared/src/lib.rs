@@ -80,6 +80,7 @@ pub mod kyokai;
 pub mod maizokin;
 pub mod jingu;
 pub mod kairo;
+pub mod ryugujo;
 pub mod kozan;
 pub mod kurayami;
 pub mod shiren;
