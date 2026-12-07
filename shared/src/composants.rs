@@ -73,9 +73,12 @@ pub fn parse(text: &str) -> Result<Components, String> {
             "poser_sur" | "can_place_on" | "peut_poser_sur" => c.rights.can_place_on.extend(block_list(v)?),
             "recettes" | "recipes" => c.recipes.extend(crate::kaseki::parse_list(v)?),
             "profil" | "profile" => {
-                let t = v.trim().trim_start_matches('{').trim_end_matches('}').trim();
-                let t = t.strip_prefix("name:").or_else(|| t.strip_prefix("nom:")).unwrap_or(t);
-                let n = unquote(t.trim());
+                // G97 : `"Nom"`, `{name:"Nom"}`, ou le profil entier de /profil (`{name:"Nom",id:[I;…]}`).
+                let t = v.trim();
+                let n = match t.strip_prefix('{').and_then(|r| r.strip_suffix('}')) {
+                    Some(inner) => split_top(inner, ',').iter().find_map(|kv| kv.split_once(':').filter(|(k, _)| matches!(k.trim(), "name" | "nom")).map(|(_, v)| unquote(v.trim()))).unwrap_or_default(),
+                    None => unquote(t),
+                };
                 if n.is_empty() {
                     return Err("Profil sans nom".into());
                 }
@@ -115,6 +118,7 @@ mod tests {
         assert_eq!(split("sabre[nom=\"a b\"]"), ("sabre", Some("nom=\"a b\"")));
         assert_eq!(parse("profile=\"Shiro\"").unwrap().profile.as_deref(), Some("Shiro"));
         assert_eq!(parse("minecraft:profile={name:\"Kuro\"}").unwrap().profile.as_deref(), Some("Kuro"));
+        assert_eq!(parse("profile={name:\"Kuro\",id:[I;1,-2,3,4]}").unwrap().profile.as_deref(), Some("Kuro"));
         assert_eq!(crate::dokuro::profile_label(&crate::dokuro::profile_text("Kuro")).as_deref(), Some("Tête de Kuro"));
     }
 }

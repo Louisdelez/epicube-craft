@@ -67,6 +67,7 @@ mod kumiki;
 mod kensa;
 mod ashiba;
 mod kubi;
+pub mod kokai;
 mod tokonoma;
 mod chikuonki;
 mod kakejiku;
@@ -932,6 +933,12 @@ struct Server {
     /// Partie privee : seuls y entrent celui qui l'heberge et ses amis.
     private: bool,
     host_account: Option<shared::account::Id>,
+    /// G97 : une partie solo (son premier joueur l'heberge), sa porte d'entree, et son ouverture au reseau local
+    /// (`/publier`), avec ou sans commandes pour les invites.
+    local: bool,
+    door: Option<Door>,
+    lan: Option<kokai::Lan>,
+    guest_commands: bool,
     /// Places de la partie (0 : sans limite), et son etat partage avec le fil de l'annuaire.
     max_players: u16,
     status: std::sync::Arc<party::Status>,
@@ -1135,6 +1142,10 @@ impl Server {
             raids: Default::default(),
             private: false,
             host_account: None,
+            local: false,
+            door: None,
+            lan: None,
+            guest_commands: false,
             max_players: 0,
             status: Default::default(),
         };
@@ -1774,36 +1785,39 @@ impl ServerHandle {
 /// Avec `lan`, la partie ecoute sur le port par defaut et accepte les autres machines du reseau.
 /// `mods` : les mods installes par le joueur, qui s'appliquent a sa partie.
 pub fn spawn_local(seed: u32, dir: Option<PathBuf>, lan: bool, mods: Vec<shared::mods::Pack>) -> std::io::Result<ServerHandle> {
-    let listener = if lan {
-        TcpListener::bind(("0.0.0.0", shared::DEFAULT_PORT))?
-    } else {
-        TcpListener::bind("127.0.0.1:0")?
-    };
-    start_with_mods(listener, seed, dir, accounts::Accounts::local(), mods)
+    // G97 : le joueur entre par sa propre machine ; avec `lan`, la partie s'ouvre aussi au reseau sur le port par
+    // defaut et s'y annonce, comme apres /publier.
+    let open = if lan { Some(TcpListener::bind(("0.0.0.0", shared::DEFAULT_PORT))?) } else { None };
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    launch(listener, seed, dir, accounts::Accounts::local(), Some(mods), None, Some(open))
 }
 
 /// Demarre le serveur sur `listener`. `dir` = dossier de sauvegarde, `accounts` = regles d'entree.
 pub fn start(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts) -> std::io::Result<ServerHandle> {
-    launch(listener, seed, dir, accounts, None, None)
+    launch(listener, seed, dir, accounts, None, None, None)
 }
 
 /// Demarre une partie ouverte aux autres : elle s'inscrit a l'annuaire d'Epicube Hub (si `party.hub`
 /// est renseigne), tient son nombre de joueurs a jour et refuse l'entree quand elle est complete.
 pub fn start_party(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, mods: Vec<shared::mods::Pack>, party: party::Party) -> std::io::Result<ServerHandle> {
-    launch(listener, seed, dir, accounts, Some(mods), Some(party))
+    launch(listener, seed, dir, accounts, Some(mods), Some(party), None)
 }
 
 /// Comme `start`, avec les mods de la partie : les joueurs qui ne les ont pas les recoivent a la connexion.
 pub fn start_with_mods(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, mods: Vec<shared::mods::Pack>) -> std::io::Result<ServerHandle> {
-    launch(listener, seed, dir, accounts, Some(mods), None)
+    launch(listener, seed, dir, accounts, Some(mods), None, None)
 }
 
-fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, mods: Option<Vec<shared::mods::Pack>>, party: Option<party::Party>) -> std::io::Result<ServerHandle> {
+/// `local` : une partie solo, et l'ecoute du reseau local si elle s'y ouvre des le depart.
+fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, mods: Option<Vec<shared::mods::Pack>>, party: Option<party::Party>, local: Option<Option<TcpListener>>) -> std::io::Result<ServerHandle> {
     let port = listener.local_addr()?.port();
     let (ev_tx, ev_rx) = mpsc::channel::<Event>();
     let door = Door { tx: ev_tx.clone(), next_id: std::sync::Arc::new(std::sync::atomic::AtomicU32::new(1)) };
     let accept = door.clone();
     thread::spawn(move || accept_loop(listener, accept));
+    let own = door.clone();
+    let solo = local.is_some();
+    let lan = local.flatten().map(|l| kokai::Lan::with(door.clone(), l, kokai::world_name(&dir)));
     let status = std::sync::Arc::new(party::Status::default());
     let (shared_status, max_players, mod_count) = (status.clone(), party.as_ref().map_or(0, |p| p.max_players), mods.as_ref().map_or(0, |m| m.len()) as u16);
     let (private, host_account) = (party.as_ref().is_some_and(|p| p.private), party.as_ref().and_then(|p| p.host));
@@ -1811,6 +1825,7 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
         let mut srv = Server::build(seed, dir, accounts, mods);
         (srv.max_players, srv.status) = (max_players, shared_status);
         (srv.private, srv.host_account) = (private, host_account);
+        (srv.door, srv.lan, srv.local) = (Some(own), lan, solo);
         srv.run(ev_rx);
     })?;
     let announcer = party.filter(|p| !p.hub.is_empty()).map(|p| party::announce(p, port, mod_count, status.clone(), door));
@@ -2711,6 +2726,15 @@ impl Server {
 
     /// Un joueur identifie : il recoit d'abord les mods du serveur, s'il y en a, puis il entre.
     fn enroll(&mut self, id: u32, account: shared::account::Id, verified: bool, name: String, view: u8) {
+        // G97 : le premier a entrer dans une partie solo est celui qui l'heberge.
+        if self.local && self.host_account.is_none() {
+            self.host_account = Some(account);
+            if let Some(l) = &self.lan {
+                if let Ok(mut m) = l.motd.lock() {
+                    *m = format!("{name} - {}", kokai::world_name(&self.save_dir));
+                }
+            }
+        }
         // G12 : bannis, adresses bannies, liste blanche.
         if let Some(reason) = self.gate(id, &account, &name) {
             return self.refuse(id, reason);

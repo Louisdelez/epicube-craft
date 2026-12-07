@@ -9083,6 +9083,17 @@ pub enum Screen {
     Stats,
     /// L'emaki des exploits (touche L, ou depuis la pause).
     Emaki,
+    /// G97 : ouvrir la partie solo au reseau local, depuis la pause (ShareToLanScreen).
+    Lan,
+}
+
+/// G97 : le port tape dans l'ecran d'ouverture au reseau local : vide, un port au hasard ; sinon de 1024 a 65535
+/// (ShareToLanScreen : PORT_LOWER_BOUND, PORT_HIGHER_BOUND).
+pub fn lan_port(text: &str) -> Result<Option<u16>, ()> {
+    match text.trim() {
+        "" => Ok(None),
+        t => t.parse::<u32>().ok().filter(|p| (1024..=65535).contains(p)).map(|p| Some(p as u16)).ok_or(()),
+    }
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
@@ -9143,6 +9154,10 @@ pub struct Shell {
     pub host: HostForm,
     /// La partie que l'on heberge : qui peut la voir (comme `HostForm::visibility`), et le nom de son mode.
     pub party: Option<(u8, String)>,
+    /// G97 : la partie solo est ouverte au reseau local ; ce que l'ecran d'ouverture propose (commandes, port).
+    pub lan_open: bool,
+    pub lan_cmds: bool,
+    pub lan_port: String,
     /// Monde d'une partie sans lendemain (UHC, Bed Wars...), efface quand elle s'arrete.
     party_dir: Option<PathBuf>,
     /// Micro ouvert pour le chat vocal, erreur d'ouverture s'il y en a eu une, et test « s'entendre ».
@@ -9336,10 +9351,12 @@ impl Shell {
         for p in problems {
             eprintln!("Mod ignoré - {p}");
         }
-        match server::spawn_local(seed, Some(dir), false, packs) {
+        // G97 : avec l'option « Réseau local », la partie s'ouvre aux autres des le depart (sur le port du jeu).
+        match server::spawn_local(seed, Some(dir), self.settings.lan, packs) {
             Ok(h) => {
                 let addr = format!("127.0.0.1:{}", h.port);
                 self.local = Some(h);
+                self.lan_open = self.settings.lan;
                 self.connect(&addr);
                 if let Some(g) = self.game.as_mut() {
                     g.seed_label = label;
@@ -9489,6 +9506,7 @@ impl Shell {
     fn leave(&mut self, gfx: &mut Gfx) {
         self.game = None;
         self.stop_local();
+        self.lan_open = false;
         gfx.meshes.clear();
         // Les blocs et les textures des mods de cette partie s'en vont avec elle.
         shared::mods::clear_content();
@@ -9602,7 +9620,7 @@ impl Shell {
         } else if !active && inp.pressed.contains(&KeyCode::Escape) {
             self.screen = match self.screen {
                 Screen::Pause => Screen::Game,
-                Screen::PauseSettings | Screen::Stats => Screen::Pause,
+                Screen::PauseSettings | Screen::Stats | Screen::Lan => Screen::Pause,
                 Screen::Emaki => Screen::Game,
                 Screen::Settings | Screen::Multi => Screen::Title,
                 s => s,
@@ -9658,6 +9676,7 @@ impl Shell {
             Screen::Pause => "Pause",
             Screen::Stats => "Statistiques",
             Screen::Emaki => "Emaki des exploits",
+            Screen::Lan => "Ouvrir au réseau local",
             Screen::Game => "",
         });
         narrateur::tick();
@@ -10296,6 +10315,9 @@ pub fn run() {
         friends: friends::Friends::new(None),
         host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new(), kind: 0, pays: 0, flat: String::new() },
         party: None,
+        lan_open: false,
+        lan_cmds: false,
+        lan_port: String::new(),
         party_dir: None,
     };
 

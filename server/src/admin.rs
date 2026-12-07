@@ -5,7 +5,7 @@ use super::*;
 use shared::commands as cmd;
 
 /// Les commandes qu'un operateur (ou l'hote de la partie) peut lancer meme sans triche.
-pub const ADMIN: [&str; 16] = ["expulser", "bannir", "bannir_ip", "bannis", "gracier", "gracier_ip", "operateur", "destituer", "liste_blanche", "sauver", "arreter", "inactivite", "transferer", "recharger", "mesure", "version"];
+pub const ADMIN: [&str; 18] = ["expulser", "bannir", "bannir_ip", "bannis", "gracier", "gracier_ip", "operateur", "destituer", "liste_blanche", "sauver", "arreter", "inactivite", "transferer", "recharger", "mesure", "version", "publier", "depublier"];
 
 impl Server {
     /// Un operateur : nomme par `/op`.
@@ -20,7 +20,8 @@ impl Server {
 
     /// Ce joueur peut-il lancer cette commande de triche ?
     pub(crate) fn may_run(&self, id: u32, name: &str) -> bool {
-        self.rules.cheats || self.ordres.trusted || self.is_op(id) || (ADMIN.contains(&name) && self.is_host(id))
+        // G97 : une partie publiee avec les commandes les donne aux invites, sauf celles de l'administration.
+        self.rules.cheats || self.ordres.trusted || self.is_op(id) || (ADMIN.contains(&name) && self.is_host(id)) || (self.guest_commands && !ADMIN.contains(&name))
     }
 
     /// A l'entree : banni, adresse bannie, ou absent de la liste blanche ?

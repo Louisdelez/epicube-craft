@@ -2333,7 +2333,7 @@ impl App {
     fn draw_end(&self, ui: &mut Ui, inp: &Input, grabbed: bool, backend: &str, meshes: usize, models: &[Model], s: f32) {
         let (w, h) = (ui.w, ui.h);
         let _ = grabbed;
-        self.draw_chat(ui, s);
+        self.draw_chat(ui, inp.mouse, s);
         // L'ecran d'ecriture d'un panneau, par-dessus le jeu.
         if let Some(ed) = &self.sign_edit {
             ed.draw(ui, s, self.clock, inp.mouse);

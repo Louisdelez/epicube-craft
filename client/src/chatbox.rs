@@ -178,39 +178,63 @@ pub fn wrap(text: &str, s: f32, width: f32) -> Vec<String> {
         if Ui::text_width(&candidate, s) <= width || cur.is_empty() {
             *cur = candidate;
         } else {
-            // G12 : la couleur en cours passe a la ligne suivante.
-            let carry = last_code(cur);
+            // G12 : la couleur en cours passe a la ligne suivante ; G97 : les evenements laisses ouverts aussi.
+            let carry = carry(cur);
             lines.push(format!("{carry}  {word}"));
         }
     }
     lines
 }
 
-/// Le dernier code de couleur d'une ligne riche (vide s'il n'y en a pas).
+/// Ce qu'une ligne coupee passe a la suivante : ses evenements ouverts et sa couleur.
+fn carry(cur: &str) -> String {
+    format!("{}{}", shared::texte::open_events(cur), last_code(cur))
+}
+
+/// Le dernier code de couleur d'une ligne riche (vide s'il n'y en a pas) ; les marques des evenements n'en sont pas.
 fn last_code(line: &str) -> String {
-    let Some(i) = line.rfind('§') else { return String::new() };
-    let rest = &line[i + '§'.len_utf8()..];
-    match rest.chars().next() {
-        Some('#') => format!("§{}", rest.chars().take(7).collect::<String>()),
-        Some(c) => format!("§{c}"),
-        None => String::new(),
+    for (i, _) in line.rmatch_indices('§') {
+        let rest = &line[i + '§'.len_utf8()..];
+        match rest.chars().next() {
+            Some('#') => return format!("§{}", rest.chars().take(7).collect::<String>()),
+            Some(c) if c.is_ascii_hexdigit() || c == 'r' => return format!("§{c}"),
+            _ => {}
+        }
     }
+    String::new()
 }
 
 impl App {
     /// Clavier du chat ; a appeler quand la saisie est ouverte.
     pub fn chat_keys(&mut self, inp: &Input) {
         // G21 : un lien du chat cliqué : à confirmer, ou ouvert tout de suite.
-        if inp.lmb_click && self.opts.chat_links {
+        if inp.lmb_click {
             let m = inp.mouse;
             let hit = self.links.borrow().iter().find(|(r, _)| m.0 >= r[0] && m.0 < r[0] + r[2] && m.1 >= r[1] && m.1 < r[1] + r[3]).map(|(_, u)| u.clone());
-            if let Some(url) = hit {
+            // G97 : la sorte de l'evenement, puis sa charge.
+            let hit = hit.as_deref().and_then(|h| h.split_once(':')).map(|(k, w)| (k.chars().next().unwrap_or('u'), w.to_string()));
+            // L'option « Liens » ne coupe que les liens du web.
+            if let Some((kind, what)) = hit.filter(|h| h.0 != shared::texte::EV_URL || self.opts.chat_links) {
                 crate::audio::play("clic", 0.6);
-                if self.opts.chat_link_prompt {
-                    self.chat.open = false;
-                    self.boite = Some(Boite::Lien(url));
-                } else {
-                    crate::plat::open_url(&url);
+                match kind {
+                    shared::texte::EV_RUN => {
+                        let line = if what.starts_with('/') { what } else { format!("/{what}") };
+                        self.chat.open = false;
+                        self.net.send(ClientMsg::Chat { text: line });
+                    }
+                    shared::texte::EV_SUGGEST => {
+                        self.chat.text = what;
+                    }
+                    shared::texte::EV_COPY => {
+                        crate::plat::copy(&what);
+                    }
+                    _ if self.opts.chat_link_prompt => {
+                        self.chat.open = false;
+                        self.boite = Some(Boite::Lien(what));
+                    }
+                    _ => {
+                        crate::plat::open_url(&what);
+                    }
                 }
                 return;
             }
@@ -220,7 +244,7 @@ impl App {
         }
     }
 
-    pub fn draw_chat(&self, ui: &mut Ui, s: f32) {
+    pub fn draw_chat(&self, ui: &mut Ui, mouse: (f32, f32), s: f32) {
         let c = &self.chat;
         let o = &self.opts;
         let h = ui.h;
@@ -237,6 +261,8 @@ impl App {
         let mut y = if c.open { h - 62.0 * s - line_h - 2.0 * s } else { h - 50.0 * s };
         self.links.borrow_mut().clear();
         let mut drawn = 0;
+        // G97 : la bulle du morceau survole.
+        let mut bubble: Option<String> = None;
         // Lignes, de la plus recente (en bas) a la plus ancienne ; cache, le chat ne montre rien.
         let lines = c.log.iter().rev().filter(|l| o.chat_shown == 0 || (o.chat_shown == 1 && !matches!(l.1, chat::SAY | chat::WHISPER)));
         for (text, kind, age) in lines.take_while(|_| o.chat_shown < 2 && k > 0.0) {
@@ -266,7 +292,27 @@ impl App {
                         let lw = Ui::text_width(url, k);
                         ui.rect(lx, y + (line_h + 8.0 * k) / 2.0, lw, k.max(1.0), color);
                         if c.open {
-                            self.links.borrow_mut().push(([lx, y, lw, line_h], url.to_string()));
+                            self.links.borrow_mut().push(([lx, y, lw, line_h], format!("{}:{url}", shared::texte::EV_URL)));
+                        }
+                    }
+                }
+                // G97 : les evenements des composants : le chat ouvert, un clic les declenche, le survol montre la bulle.
+                if c.open && line.contains("§{") {
+                    let plain: Vec<char> = shared::texte::strip(line).chars().collect();
+                    for (a, b, kind, payload) in shared::texte::events(line) {
+                        let (a, b) = (a.min(plain.len()), b.min(plain.len()));
+                        if a >= b {
+                            continue;
+                        }
+                        let lx = x + 3.0 * k + Ui::text_width(&plain[..a].iter().collect::<String>(), k);
+                        let lw = Ui::text_width(&plain[a..b].iter().collect::<String>(), k);
+                        let r = [lx, y, lw, line_h];
+                        if kind == shared::texte::EV_HOVER {
+                            if mouse.0 >= r[0] && mouse.0 < r[0] + r[2] && mouse.1 >= r[1] && mouse.1 < r[1] + r[3] {
+                                bubble = Some(payload);
+                            }
+                        } else {
+                            self.links.borrow_mut().push((r, format!("{kind}:{payload}")));
                         }
                     }
                 }
@@ -279,6 +325,17 @@ impl App {
         }
         if !c.open {
             return;
+        }
+        if let Some(t) = bubble {
+            let lines = wrap(&t, s, 200.0 * s);
+            let bw = lines.iter().map(|l| Ui::text_width(l, s)).fold(0.0, f32::max) + 8.0 * s;
+            let bh = lines.len() as f32 * 10.0 * s + 4.0 * s;
+            let (bx, by) = ((mouse.0 + 10.0 * s).min(ui.w - bw - 2.0 * s), (mouse.1 - bh - 4.0 * s).max(2.0 * s));
+            ui.rect(bx - s, by - s, bw + 2.0 * s, bh + 2.0 * s, [0.31, 0.0, 0.62, 1.0]);
+            ui.rect(bx, by, bw, bh, [0.06, 0.0, 0.08, 0.94]);
+            for (i, l) in lines.iter().enumerate() {
+                ui.text(bx + 4.0 * s, by + 2.0 * s + i as f32 * 10.0 * s, s, l, [1.0, 1.0, 1.0, 1.0]);
+            }
         }
         if o.chat_shown == 2 {
             let note = "Le chat est caché (Paramètres > Options du chat)";
@@ -348,6 +405,22 @@ mod tests {
         inp.pressed = keys.to_vec();
         inp.text = text.to_string();
         c.keys(&inp, true)
+    }
+
+    /// G97 : une ligne coupee garde l'evenement de son morceau sur chacune de ses lignes.
+    #[test]
+    fn wrapped_events_keep_their_action() {
+        let line = format!("voir §a{} fin", shared::texte::event(shared::texte::EV_RUN, "/tp @s 0 0 0", "les trois mots"));
+        // Coupee apres « les », la suite reprend l'evenement et la couleur.
+        let cut = &line[..line.find(" trois").unwrap()];
+        let next = format!("{}  trois mots§}} fin", carry(cut));
+        let ev = shared::texte::events(&next);
+        assert_eq!(ev, vec![(0, 12, shared::texte::EV_RUN, "/tp @s 0 0 0".to_string())]);
+        assert!(next.contains("§a"));
+        assert_eq!(shared::texte::strip(&next), "  trois mots fin");
+        assert_eq!(last_code("§aab§{r/x§|y"), "§a");
+        // Le retour a la ligne garde la ligne entiere quand tout tient.
+        assert_eq!(wrap(&line, 1.0, 1000.0).concat(), line);
     }
 
     #[test]

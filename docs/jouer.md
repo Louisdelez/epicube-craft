@@ -318,7 +318,10 @@ Pendant la saisie d'une commande, le jeu propose la suite : noms de commandes, p
 | `/cloner <x1> <y1> <z1> <x2> <y2> <z2> <x> <y> <z> [masque]` | copie un pavé ailleurs | oui |
 | `/pointmonde [x y z]` | fixe le point d'apparition du monde | oui |
 | `/tableau objectif ajouter, retirer, afficher <nom>` ; `/tableau score fixer, ajouter, retirer <joueurs> <nom> <n>` ; `/tableau liste` | tableau des scores, affiché sur le côté | oui |
-| `/graine` | affiche la graine du monde | |
+| `/graine` | affiche la graine du monde (un clic la copie) | |
+| `/profil nom <nom>`, `/profil id <identifiant>`, `/profil entite <cible>` | le profil d'un joueur, avec ses offres au clic : copier, donner sa tête, faire naître un wara-ningyō à son image | oui |
+| `/publier [vrai, faux] [port]` | ouvre la partie solo au réseau local (avec ou sans commandes pour les invités) ; aussi depuis la pause | hôte |
+| `/depublier` | ferme la partie au réseau local ; les autres joueurs s'en vont | hôte |
 | `/liste` | liste les joueurs connectés | |
 | `/dire <texte>` | annonce un message à tous | |
 | `/moi <texte>` | décrit une action : « * Joueur ... » | |

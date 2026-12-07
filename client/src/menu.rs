@@ -152,6 +152,91 @@ fn seed_char(c: char) -> bool {
     !c.is_control()
 }
 
+fn address_char(c: char) -> bool {
+    c.is_ascii_graphic()
+}
+
+/// Les quatre barres du ping d'une adresse, et ses millisecondes, a partir de `px`.
+fn ping_bars(wd: &mut W, b: &crate::browser::Browser, address: &str, px: f32, y: f32) {
+    let s = wd.s;
+    let ping = b.ping(address);
+    let lit = ping.flatten().map_or(0, crate::browser::bars);
+    for i in 0..4 {
+        let h = (3.0 + 3.0 * i as f32) * s;
+        wd.ui.rect(px + i as f32 * 4.0 * s, y + 19.0 * s - h, 3.0 * s, h, if i < lit { [0.3, 0.86, 0.36, 1.0] } else { [0.26, 0.26, 0.32, 1.0] });
+    }
+    let ms = match ping {
+        None => "...".to_string(),
+        Some(None) => "- ms".to_string(),
+        Some(Some(ms)) => format!("{ms} ms"),
+    };
+    wd.ui.text(px + 19.0 * s, y + 9.0 * s, s, &ms, if lit > 0 { WHITE } else { GREY });
+}
+
+/// G97 : le panneau « Réseau local » de l'ecran Jouer : les serveurs gardes, les parties entendues sur le reseau
+/// local (« Recherche de parties sur votre réseau local »), puis une adresse a rejoindre ou a garder
+/// (JoinMultiplayerScreen, DirectJoinServerScreen, EditServerScreen).
+fn local_panel(wd: &mut W, b: &mut crate::browser::Browser, field: &mut u8, blink: bool, [lx, lw, head, bottom]: [f32; 4]) -> Option<Action> {
+    let (s, bh, rh) = (wd.s, 20.0 * wd.s, 26.0 * wd.s);
+    let mut out = None;
+    let games = b.lan_games();
+    wd.ui.text(lx, head + 6.0 * s, s, &format!("Réseau local : {} partie{}", games.len(), if games.len() > 1 { "s" } else { "" }), [1.0, 0.86, 0.36, 1.0]);
+    let mut y = head + bh + 6.0 * s;
+    let foot = bottom - 2.0 * bh - 14.0 * s;
+    for addr in b.saved.clone() {
+        if y + rh > foot {
+            break;
+        }
+        let hot = wd.over(lx, y, lw, rh);
+        wd.ui.rect(lx, y, lw, rh, if hot { [0.2, 0.2, 0.28, 1.0] } else { [0.12, 0.12, 0.16, 1.0] });
+        wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, &addr, WHITE);
+        wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, "Serveur gardé", GREY);
+        ping_bars(wd, b, &crate::browser::full_address(&addr), lx + lw - 190.0 * s, y);
+        if wd.button(lx + lw - 156.0 * s, y + 3.0 * s, 76.0 * s, bh, "Oublier") {
+            b.keep(&addr, false);
+        }
+        if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Rejoindre") {
+            out = Some(Action::JoinAt(crate::browser::full_address(&addr)));
+        }
+        y += rh + 2.0 * s;
+    }
+    for g in &games {
+        if y + rh > foot {
+            break;
+        }
+        let hot = wd.over(lx, y, lw, rh);
+        wd.ui.rect(lx, y, lw, rh, if hot { [0.2, 0.2, 0.28, 1.0] } else { [0.12, 0.12, 0.16, 1.0] });
+        wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, &g.motd, WHITE);
+        wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, &format!("Monde en réseau local  {}", g.address), GREY);
+        ping_bars(wd, b, &g.address, lx + lw - 190.0 * s, y);
+        if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Rejoindre") {
+            out = Some(Action::JoinAt(g.address.clone()));
+        }
+        y += rh + 2.0 * s;
+    }
+    if games.is_empty() && y + 12.0 * s < foot {
+        let text = "Recherche de parties sur votre réseau local...";
+        wd.ui.text((lx + (lw - Ui::text_width(text, s)) / 2.0).floor(), y + 10.0 * s, s, text, GREY);
+    }
+    // La connexion directe : une adresse (le port par defaut s'il manque), a rejoindre ou a garder.
+    let fy = bottom - bh - 8.0 * s;
+    wd.ui.text(lx, fy - 11.0 * s, s, "Adresse du serveur", GREY);
+    let fw = lw - 2.0 * 76.0 * s - 8.0 * s;
+    if wd.field(lx, fy, fw, bh, "", &b.direct, *field == 4, blink) {
+        *field = 4;
+    }
+    let ready = !b.direct.trim().is_empty();
+    if wd.button(lx + fw + 4.0 * s, fy, 76.0 * s, bh, "Garder") && ready {
+        let a = b.direct.trim().to_string();
+        b.keep(&a, true);
+        b.direct.clear();
+    }
+    if wd.button(lx + lw - 76.0 * s, fy, 76.0 * s, bh, "Rejoindre") && ready {
+        out = Some(Action::JoinAt(crate::browser::full_address(&b.direct)));
+    }
+    out
+}
+
 /// G21 : les phrases du titre, a nous (theme japonais), dont une est tiree a chaque lancement ; certains jours ont
 /// la leur.
 const SPLASHES: [&str; 32] = [
@@ -345,6 +430,10 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     modes.push(c.clone());
                 }
             }
+            // G97 : le reseau local, les serveurs gardes et la connexion directe.
+            if !crate::plat::WEB {
+                modes.push((crate::browser::LOCAL.into(), "Réseau local".into(), b.lan_games().len() + b.saved.len()));
+            }
             if !modes.iter().any(|m| m.0 == b.mode) {
                 b.mode = modes.first().map(|m| m.0.clone()).unwrap_or_default();
             }
@@ -436,6 +525,18 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             // Les parties du mode choisi, publiques ou privees.
             let (lx, lw) = (mx + 6.0 * s, mw - 12.0 * s);
             let head = top + 6.0 * s;
+            if b.mode == crate::browser::LOCAL {
+                sh.saves_open = false;
+                if let Some(a) = local_panel(&mut wd, b, &mut sh.field, blink, [lx, lw, head, bottom]) {
+                    action = a;
+                }
+                match sh.field {
+                    1 => type_into(&mut b.mode_query, inp, 16, seed_char),
+                    4 => type_into(&mut b.direct, inp, 64, address_char),
+                    _ => {}
+                }
+                return action;
+            }
             let rows = b.shown();
             wd.ui.text(lx, head + 6.0 * s, s, &format!("{picked_name} : {} partie{}", rows.len(), if rows.len() > 1 { "s" } else { "" }), [1.0, 0.86, 0.36, 1.0]);
             // Recherche parmi les parties, puis le petit « + » : creer sa propre partie de ce mode.
@@ -1310,6 +1411,21 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 y += bh + gap;
             }
             let hosting = sh.party_lines();
+            // G97 : la partie solo s'ouvre au reseau local (ou s'y ferme) : /publier, /depublier.
+            if hosting.is_none() && sh.is_local() {
+                if wd.button(x, y, bw, bh, if sh.lan_open { "Fermer au réseau local" } else { "Ouvrir au réseau local" }) {
+                    if sh.lan_open {
+                        if let Some(g) = sh.game.as_ref() {
+                            g.net.send(shared::proto::ClientMsg::Chat { text: "/depublier".into() });
+                        }
+                        sh.lan_open = false;
+                    } else {
+                        sh.field = 0;
+                        sh.screen = Screen::Lan;
+                    }
+                }
+                y += bh + gap;
+            }
             let leave = match (&hosting, sh.is_local()) {
                 (Some(_), _) => "Arrêter la partie",
                 (None, true) => "Sauvegarder et quitter",
@@ -1326,6 +1442,43 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 for (k, line) in lines.iter().enumerate() {
                     wd.ui.text(px + 6.0 * s, py + 6.0 * s + k as f32 * 11.0 * s, s, line, if k == 0 { [1.0, 0.86, 0.36, 1.0] } else { WHITE });
                 }
+            }
+        }
+        Screen::Lan => {
+            // G97 : comme l'ecran de Minecraft : les commandes des invites, le port (1024 a 65535, ou au hasard).
+            title(&mut wd, "Ouvrir au réseau local", (h * 0.14).floor(), 3.0 * s);
+            let mut y = (h * 0.34).floor();
+            if wd.button(x, y, bw, bh, &format!("Commandes pour les invités : {}", if sh.lan_cmds { "Oui" } else { "Non" })) {
+                sh.lan_cmds = !sh.lan_cmds;
+            }
+            y += bh + gap + 12.0 * s;
+            if wd.field(x, y, bw, bh, "Port", &sh.lan_port, sh.field == 5, blink) {
+                sh.field = 5;
+            }
+            if sh.lan_port.is_empty() && sh.field != 5 {
+                wd.ui.text(x + 5.0 * s, y + 6.0 * s, s, "Un port libre au hasard", GREY);
+            }
+            let port = crate::lan_port(&sh.lan_port);
+            if port.is_err() {
+                wd.ui.text(x, y + bh + 3.0 * s, s, "Le port doit être entre 1024 et 65535", [1.0, 0.45, 0.45, 1.0]);
+            }
+            y += bh + gap + 14.0 * s;
+            if wd.button(x, y, bw, bh, "Ouvrir au réseau local") {
+                if let (Ok(p), Some(g)) = (port, sh.game.as_ref()) {
+                    let line = format!("/publier {}{}", if sh.lan_cmds { "vrai" } else { "faux" }, p.map_or(String::new(), |p| format!(" {p}")));
+                    g.net.send(shared::proto::ClientMsg::Chat { text: line });
+                    sh.lan_open = true;
+                    sh.field = 0;
+                    sh.screen = Screen::Game;
+                }
+            }
+            y += bh + gap;
+            if wd.button(x, y, bw, bh, "Annuler") {
+                sh.field = 0;
+                sh.screen = Screen::Pause;
+            }
+            if sh.field == 5 {
+                type_into(&mut sh.lan_port, inp, 5, |c| c.is_ascii_digit());
             }
         }
         Screen::Stats => {

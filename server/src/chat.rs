@@ -277,13 +277,16 @@ impl Server {
             "inactivite" => self.cmd_idle(args),
             "transferer" => self.cmd_transfer(id, args),
             "version" => self.cmd_version(),
+            "publier" => self.cmd_publish(args),
+            "depublier" => self.cmd_unpublish(id),
             "recharger" => self.cmd_reload(),
             "mesure" => self.cmd_measure(args),
             "etiquette" => self.cmd_tag(id, args),
             "invoquer" => self.cmd_summon(id, args),
             "apparition" => self.cmd_spawnpoint(id, args),
             "mode_defaut" => self.cmd_default_mode(args),
-            "graine" => Ok(format!("Graine du monde : {}", self.world.full)),
+            "graine" => Ok(format!("Graine du monde : {}", crate::outils::copy_link(&self.world.full.to_string()))),
+            "profil" => self.cmd_fetchprofile(id, args),
             "liste" => {
                 let mut names: Vec<&str> = self.clients.values().filter(|c| c.ready).map(|c| c.name.as_str()).collect();
                 names.sort_unstable();
@@ -538,6 +541,7 @@ mod tests {
                 "liste_blanche" => " liste",
                 "inactivite" => " 5",
                 "transferer" => " exemple.org",
+                "profil" => " entite @s",
                 _ => "",
             };
             // Ce qui demande un decor : une equipe, un objectif permis.
@@ -558,6 +562,8 @@ mod tests {
                 // Teste a part : les pays changes se partagent entre les parties d'une meme graine, et il faut une
                 // monture.
                 "remplir_biome" | "monter" => continue,
+                // Teste a part (`kokai`) : il faut une porte d'entree.
+                "publier" | "depublier" => continue,
                 _ => {}
             }
             // Une fonction a lancer et a planifier.

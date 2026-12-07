@@ -363,7 +363,50 @@ impl Server {
         let d = (((fx - x) as f64).powi(2) + ((fz - z) as f64).powi(2)).sqrt().floor() as i32;
         self.ordres.value = Some(d);
         let y = fy.map_or("~".to_string(), |y| y.to_string());
-        Ok(format!("{name} le plus proche : {fx} {y} {fz} (à {d} blocs)"))
+        // G97 : comme Minecraft, les coordonnees vertes entre crochets ; un clic propose la teleportation.
+        Ok(format!("{name} le plus proche : {} (à {d} blocs)", coords_link(fx, &y, fz)))
+    }
+
+    /// G97 : /profil (la commande /fetchprofile de Minecraft 26.3) : le profil d'un joueur par son nom, son
+    /// identifiant ou son entite ; la reponse offre de copier le composant, de donner sa tete, de faire naitre un
+    /// wara-ningyō a son image et de copier le texte de sa tete.
+    pub(crate) fn cmd_fetchprofile(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
+        let usage = "/profil nom <nom> | id <identifiant> | entite <cible>";
+        let what = cmd::plain(args.first().ok_or(usage)?);
+        let rest = args.get(1..).map(|v| v.join(" ")).unwrap_or_default();
+        let rest = rest.trim();
+        if rest.is_empty() {
+            return Err(usage.into());
+        }
+        let (msg, arg, profile) = match what.as_str() {
+            "nom" | "name" => {
+                let found = self.clients.values().find(|c| c.ready && c.name.eq_ignore_ascii_case(rest)).map(|c| (c.name.clone(), c.account));
+                // Sans comptes exiges, un nom inconnu a son profil hors ligne, comme sur un serveur hors ligne.
+                let found = found.or_else(|| (!self.accounts.required && shared::account::clean_name(rest) == rest).then(|| (rest.to_string(), shared::account::offline_id(rest))));
+                ("Profil du nom", rest.to_string(), found.ok_or_else(|| format!("Aucun profil pour le nom {rest}"))?)
+            }
+            "id" => {
+                let want = shared::account::parse_id(rest).ok_or_else(|| format!("Identifiant invalide : {rest}"))?;
+                let found = self.clients.values().find(|c| c.ready && c.account == want).map(|c| (c.name.clone(), c.account));
+                ("Profil de l'identifiant", rest.to_string(), found.ok_or_else(|| format!("Aucun profil pour l'identifiant {rest}"))?)
+            }
+            "entite" | "entity" => {
+                let who = self.entities(id, Some(rest))?;
+                let [e] = who[..] else { return Err("Une seule entité à la fois".into()) };
+                let name = self.ent_name(e);
+                let found = match e {
+                    Ent::Player(p) => self.clients.get(&p).map(|c| (c.name.clone(), c.account)),
+                    Ent::Mob(m) => self.mobs.iter().find(|x| x.id == m).and_then(|m| m.kazari.as_ref()).map(|d| d.profile.clone()).filter(|n| !n.is_empty()).map(|n| {
+                        let acc = self.clients.values().find(|c| c.name == n).map_or_else(|| shared::account::offline_id(&n), |c| c.account);
+                        (n, acc)
+                    }),
+                    Ent::Drop(_) => None,
+                };
+                ("Profil de l'entité", name.clone(), found.ok_or_else(|| format!("L'entité {name} n'a pas de profil"))?)
+            }
+            _ => return Err(usage.into()),
+        };
+        Ok(format!("{msg} {arg} : {}", profile_links(&profile.0, &profile.1)))
     }
 
     /// /batir arbre <genre> [x y z] | gabarit <nom> [x y z] [rotation] [miroir] [integrite] [graine] | kumiki
@@ -1297,6 +1340,82 @@ pub const TREES: [(&str, u8); 24] = [
     ("benitengu_geant", shared::trees::HUGE_BENITENGU),
     ("satsuki", shared::trees::SATSUKI),
 ];
+
+/// G97 : des coordonnees comme les montre Minecraft : vertes, entre crochets ; un clic propose `/tp @s x y z`, le
+/// survol le dit.
+pub(crate) fn coords_link(x: i32, y: &str, z: i32) -> String {
+    use shared::texte::{event, EV_HOVER, EV_SUGGEST};
+    let label = format!("§a[{x}, {y}, {z}]§r");
+    event(EV_HOVER, "Cliquer pour s'y téléporter", &event(EV_SUGGEST, &format!("/tp @s {x} {y} {z}"), &label))
+}
+
+/// G97 : un texte vert entre crochets qu'un clic copie (la graine de /graine, le port de /publier).
+pub(crate) fn copy_link(text: &str) -> String {
+    use shared::texte::{event, EV_COPY, EV_HOVER};
+    event(EV_HOVER, "Cliquer pour copier", &event(EV_COPY, text, &format!("§a[{text}]§r")))
+}
+
+/// G97 : un profil et ses quatre offres (FetchProfileCommand) : copier le composant (le profil en SNBT), donner sa
+/// tete, faire naitre un wara-ningyō a son image, copier le texte de sa tete.
+pub(crate) fn profile_links(name: &str, account: &shared::account::Id) -> String {
+    use shared::texte::{event, EV_COPY, EV_RUN};
+    let words: Vec<String> = account.chunks(4).map(|c| (u32::from_be_bytes([c[0], c[1], c[2], c[3]]) as i32).to_string()).collect();
+    let snbt = format!("{{name:\"{name}\",id:[I;{}]}}", words.join(","));
+    let head = format!("{{\"player\":{{\"name\":\"{name}\"}},\"hat\":true}}");
+    let button = |text: &str| format!("§a[{text}]§r");
+    [
+        format!("{name} ({})", shared::account::format_id(account)),
+        event(EV_COPY, &snbt, &button("Copier le composant")),
+        event(EV_RUN, &format!("/donner @s tete_de_joueur[profile={snbt}]"), &button("Donner l'objet")),
+        event(EV_RUN, &format!("/invoquer mannequin ~ ~ ~ {{profile:{snbt}}}"), &button("Faire naître un wara-ningyō")),
+        event(EV_COPY, &head, &button(&format!("Copier la tête de {name}"))),
+    ]
+    .join(" ")
+}
+
+#[cfg(test)]
+mod tests_g97 {
+    use super::*;
+
+    /// G97 : /profil par le nom, l'identifiant et l'entite ; ses offres se declenchent comme des commandes ; les
+    /// coordonnees de /sagasu et la graine se cliquent.
+    #[test]
+    fn fetchprofile_like_minecraft() {
+        let mut srv = Server::new(7, None);
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = crate::Client::new(tx, [8.5, 100.0, 8.5]);
+        (c.ready, c.mode, c.name, c.account) = (true, shared::rules::CREATIVE, "Kuro".into(), shared::account::offline_id("Kuro"));
+        srv.clients.insert(1, c);
+        srv.rules.cheats = true;
+        let by_name = srv.command(1, "Kuro", "profil nom Kuro").unwrap();
+        let plain = shared::texte::strip(&by_name);
+        assert!(plain.starts_with("Profil du nom Kuro : Kuro (") && plain.contains("[Donner l'objet]"), "{plain}");
+        let id = shared::account::format_id(&shared::account::offline_id("Kuro"));
+        assert!(shared::texte::strip(&srv.command(1, "Kuro", &format!("profil id {id}")).unwrap()).contains(&id));
+        assert!(srv.command(1, "Kuro", "profil id 00000000-0000-0000-0000-000000000001").is_err());
+        assert!(shared::texte::strip(&srv.command(1, "Kuro", "profil entite @s").unwrap()).starts_with("Profil de l'entité Kuro"));
+        // Une entite sans profil ; un wara-ningyō a l'image de Shiro.
+        srv.command(1, "Kuro", "invoquer cerf ~ ~ ~").unwrap();
+        assert!(srv.command(1, "Kuro", "profil entite @e[type=cerf,limit=1]").unwrap_err().contains("n'a pas de profil"));
+        // Les offres : donner la tete, faire naitre le wara-ningyō.
+        let ev = shared::texte::events(&by_name);
+        let run: Vec<&String> = ev.iter().filter(|e| e.2 == shared::texte::EV_RUN).map(|e| &e.3).collect();
+        assert_eq!(run.len(), 2);
+        for r in &run {
+            srv.command(1, "Kuro", r.trim_start_matches('/')).unwrap();
+        }
+        let head = srv.clients[&1].inv.iter().flatten().find(|s| s.id == shared::dokuro::HITO as u16).copied().expect("la tete");
+        assert_eq!(srv.names.get(&head.art).and_then(|t| shared::dokuro::profile_label(t)).as_deref(), Some("Tête de Kuro"));
+        assert!(srv.mobs.iter().any(|m| m.kind == shared::mobs::WARA_NINGYO && m.kazari.as_ref().is_some_and(|d| d.profile == "Kuro")));
+        assert!(srv.command(1, "Kuro", "profil entite @e[type=mannequin,limit=1]").is_ok());
+        // Les coordonnees vertes : un clic propose /tp ; la graine se copie.
+        let ev = shared::texte::events(&coords_link(10, "~", -4));
+        assert!(ev.iter().any(|e| e.2 == shared::texte::EV_SUGGEST && e.3 == "/tp @s 10 ~ -4"));
+        assert!(ev.iter().any(|e| e.2 == shared::texte::EV_HOVER));
+        let seed = srv.command(1, "Kuro", "graine").unwrap();
+        assert!(shared::texte::events(&seed).iter().any(|e| e.2 == shared::texte::EV_COPY && e.3 == srv.world.full.to_string()));
+    }
+}
 
 #[cfg(test)]
 mod tests_g73 {

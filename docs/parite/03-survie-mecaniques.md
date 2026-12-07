@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **495 identiques (99 %)**, **6 différents (1 %)**,
-**0 absent** (bilan après G73, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **497 identiques (99 %)**, **4 différents (1 %)**,
+**0 absent** (bilan après G97, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -47,10 +47,10 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 6 | 0 | 0 | — (G24) |
 | 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 67 | 6 | 0 | fonctions d'objet ; `/batir structure` |
+| 20. Commandes (≈ 90, regroupées) | 73 | 70 | 3 | 0 | fonctions d'objet ; `/datapack`, `/test` |
 | 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
 | 22. Raids et présages | 9 | 9 | 0 | 0 | — (G9) |
-| **Total** | **501** | **494** | **7** | **0** | |
+| **Total** | **501** | **497** | **4** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -719,7 +719,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/tag` | étiquettes d'entités | `/etiquette` (G12) | `identique` | — |
 | `/bossbar` | barre de boss | `/barre` : nom riche, couleur, style à crans, valeur, maximum, visible, joueurs (G12) | `identique` | — |
 | `/title` | gros titres | `/titre` : titre, sous-titre, barre d'action, effacer, réinitialiser, délais (`cmd_title`) (F1, C11) | `identique` | — |
-| `/tellraw` | texte riche | `/texte` : composants JSON, couleurs, sélecteurs, scores (`texte.rs`) (G12) | `identique` | — |
+| `/tellraw` | texte riche | `/texte` : composants JSON, couleurs, sélecteurs, scores (`texte.rs`) (G12) ; G97 : les actions au clic (`run_command`, `suggest_command`, `copy_to_clipboard`, `open_url`) et au survol (`show_text`, `show_item`, `show_entity`), qui suivent le texte d'une ligne à l'autre du chat ; les coordonnées de `/sagasu` se cliquent, la graine se copie | `identique` | — |
 | `/dialog` (26.3) | boîtes de dialogue | `/dialogue montrer|effacer` : titre, lignes, boutons qui lancent une commande (G12) | `identique` | — |
 | `/particle` | particules | `/particule` : nom, lieu, écart, vitesse, nombre, `force` (512 blocs) ou `normal`, joueurs qui la voient ; échoue si personne ne la voit (`cmd_particle`) (F4) ; G25 : les 128 genres de 26.3 (`particle::MC`), par notre nom ou le sien, et leurs options en SNBT comme Minecraft : couleur et taille (poussière, effet coloré, feuille teintée, effet instantané), d'une couleur à l'autre, bloc et état (bloc, marque, poussière qui tombe, pilier, effritement), objet, vibration et traînée qui filent vers leur but, attente du cri (`ServerMsg::ParticlesWith`, `tsubu::MORE`) | `identique` | — |
 | `/playsound`, `/stopsound` | sons | `/son` (catégorie, volume, hauteur, volume minimal, portée) et `/arreter_son` (G12) | `identique` | — |
@@ -739,7 +739,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/tick` (geler, accélérer) | contrôle du temps serveur | `/rythme lire|rythme|geler|reprendre|pas|sprint` : le monde gèle, les joueurs bougent encore (G12) | `identique` | — |
 | `/waypoint` | points de passage | `/repere liste` (les points visibles par dimension), `/repere modifier <cible> couleur <nom>|hex <RRGGBB>|reinit` et `style definir <rond|noeud>|reinit` (G20) | `identique` | `/repere` |
 | `/compute` (26.3) | calcul | `/calcul` : opérations, parenthèses, fonctions, scores ; le résultat se stocke (G12) | `identique` | — |
-| `/fetchprofile` (26.3) | profil d'un joueur | les comptes Epicube n'ont pas de profil public | `différent` | — |
+| `/fetchprofile` (26.3) | profil d'un joueur | `/profil nom|id|entite …` (G97, `cmd_fetchprofile`) : le profil d'un joueur connecté, d'un nom hors ligne ou d'une entité qui en porte un (wara-ningyō), et ses offres au clic de Minecraft : copier le composant, donner la tête, faire naître un wara-ningyō, copier la tête | `identique` | — |
 | `/reload` | recharger les données | `/recharger` : équipes, barres, stockage, bannis, liste blanche, tableau (G12) | `identique` | — |
 | `/datapack` | packs de données | les mods se choisissent avant la partie | `différent` | — |
 | `/debug`, `/perf`, `/jfr` | mesures | `/mesure [demarrer|arreter]` (G12) | `identique` | — |
@@ -753,7 +753,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/stop` | arrêter le serveur | `/arreter` : sauve, met chacun dehors, s'arrête (G12) | `identique` | — |
 | `/setidletimeout` | expulser les inactifs | `/inactivite <minutes>` (G12) | `identique` | — |
 | `/transfer` | envoyer vers un autre serveur | `/transferer <hôte> [port] [cibles]` : le client s'y reconnecte (G12) | `identique` | — |
-| `/publish`, `/unpublish` | ouvrir au réseau local | partie publique/privée depuis le menu | `différent` | — |
+| `/publish`, `/unpublish` | ouvrir au réseau local | `/publier [commandes] [port]`, `/depublier` (G97, `kokai.rs`) : réservés à l'hôte, un port libre au hasard sinon celui donné, le port à copier d'un clic, l'annonce multicast de Minecraft (224.0.2.60:4445, toutes les 1,5 s), les commandes données aux invités (hors administration) ; fermer renvoie les autres joueurs (« Serveur fermé ») | `identique` | — |
 
 ## 21. Villageois et commerce
 
