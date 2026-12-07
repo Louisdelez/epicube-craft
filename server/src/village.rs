@@ -300,8 +300,12 @@ impl Server {
             let id = self.next_drop;
             self.spawn_mob(mk::VILLAGER, pos, 0.0, mk::max_hp(mk::VILLAGER));
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                // Le pool « villagers » de Minecraft : un simplet, un enfant et dix sans metier sur douze.
                 let prof = if h % 12 == 11 { trade::NITWIT } else { trade::NONE };
                 m.folk = Folk { prof, seed: h as u64, ..Default::default() };
+                if h % 12 == 10 {
+                    m.age = -mk::BABY_TIME;
+                }
                 m.folk.bed = Some(bed);
             }
         }
@@ -926,22 +930,27 @@ mod tests {
         rx
     }
 
-    /// Chaque maison a son habitant, sans metier (ou bon-a-rien), et son poste de travail.
+    /// Chaque futon a son habitant, sans metier (ou bon-a-rien, ou enfant : le pool « villagers »), et chaque atelier
+    /// son poste de travail (G76 : logis, ateliers et enclos sont des parcelles differentes, comme dans Minecraft).
     #[test]
     fn villagers_are_born_once_with_a_job_site() {
         let s = find(Kind::Village);
         let mut srv = around(&s, st::VILLAGE_REACH + 8);
-        let houses = st::homes(SEED, &s).len();
-        assert_eq!(srv.world.new_homes.len(), houses);
+        let style = st::layout_of(SEED, &s).unwrap().style;
+        let lodges: Vec<(st::Lodge, shared::haichi::Placed)> = st::homes(SEED, &s).into_iter().map(|p| (st::lodge(style, p.seed), p)).collect();
+        let futons: usize = lodges.iter().map(|(l, _)| l.futons()).sum();
+        let shops = lodges.iter().filter(|(l, _)| matches!(l, st::Lodge::Work(_))).count();
+        assert!(futons > 0 && shops > 0, "{lodges:?}");
+        assert_eq!(srv.world.new_homes.len(), futons);
         srv.settle_villagers();
         let folk: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| m.kind == mk::VILLAGER).collect();
-        assert_eq!(folk.len(), houses, "un habitant par maison");
+        assert_eq!(folk.len(), futons, "un habitant par futon");
         assert!(folk.iter().all(|m| matches!(m.folk.prof, trade::NONE | trade::NITWIT) && m.folk.bed.is_some()));
-        // Les postes des maisons sont recenses.
+        // Les postes des ateliers (et les composteurs des champs) sont recenses.
         let sites: usize = srv.world.pois.values().flatten().filter(|p| srv.world.get(**p).is_some_and(|(b, _)| crate::world::is_job_site(b))).count();
-        assert!(sites >= houses, "{sites} postes pour {houses} maisons");
+        assert!(sites >= shops, "{sites} postes pour {shops} ateliers");
         // Les coffres des maisons sont garnis du butin des maisons, pas de celui des mines.
-        let home = st::homes(SEED, &s)[0];
+        let home = lodges.iter().find(|(l, _)| *l == st::Lodge::Small).expect("une petite maison").1;
         let chest = home.world([-2, 1, 2]);
         assert_eq!(srv.world.chests[&chest], shared::gen::chest_loot(0, SEED, chest, st::LOOT_HOUSE));
         // Recharger le chunk ne fait pas renaitre les habitants : il est marque comme modifie.

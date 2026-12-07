@@ -12,7 +12,7 @@ Le jeu tourne sur **macOS, Linux et Windows**, en solo ou à plusieurs, avec un 
 
 - **Un monde immense** : 60 millions de blocs de côté, 384 de haut, 54 pays (biomes) à la surface et sous terre, grottes, ravins, nappes d'eau et de lave, mines abandonnées et géodes, le tout tiré d'une graine avec le relief et les grottes de Minecraft. Types de monde : ordinaire, archipel, kami, tatami (plat, personnalisable couche par couche), un seul pays, monde-grotte, nuages et grille de débogage.
 - **Trois mondes** : la surface, Yomi (le pays des morts) et Takamagahara (la plaine céleste), où attend le dragon Ryūjin.
-- **Des structures** : villages et leurs habitants qui commercent en koban, sanctuaires, tombes kofun piégées, temples moussus, yagura des ronin, yashiki hanté, palais englouti Ryūgū-jō, Cité de Kurayami et son sculk, dōjō des épreuves, épaves, torii engloutis, Chika-jingū ; `/batir structure` en pose une où l'on veut.
+- **Des structures** : villages (maisons, ateliers des métiers, enclos et écuries) et leurs habitants qui commercent en koban, sanctuaires, tombes kofun piégées, temples moussus, yagura des ronin, yashiki hanté, palais englouti Ryūgū-jō, Cité de Kurayami et son sculk, dōjō des épreuves, épaves, torii engloutis, Chika-jingū ; `/batir structure` en pose une où l'on veut.
 - **Survie** : vie, faim, souffle, armures en six matières, outils en cinq, armes japonaises (yumi, yari, naginata, tantō, tetsubō, kunai, bouclier tate).
 - **Ferme et cuisine** : riz, soja, thé, daikon, kabocha, élevage, pêche, et une vingtaine de plats, de l'onigiri au bento.
 - **Circuits de reiseki** : fils, relais, comparateurs, pistons, observateurs, distributeurs, entonnoirs, rails et chariots.
@@ -68,7 +68,7 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 
 ## État du projet
 
-**Parité avec Minecraft Java 26.3** : sur les 3 160 éléments de Minecraft passés en revue (blocs, objets, créatures, mécaniques, génération du monde, interface), 3 107 fonctionnent à l'identique (98 %), 53 diffèrent encore et aucun ne manque. Les règles et les chiffres sont ceux de Minecraft ; le code, les textures, les sons et les noms sont propres au jeu. Le détail et ce qui reste sont dans [Parité avec Minecraft](docs/parite-minecraft.md).
+**Parité avec Minecraft Java 26.3** : sur les 3 160 éléments de Minecraft passés en revue (blocs, objets, créatures, mécaniques, génération du monde, interface), 3 112 fonctionnent à l'identique (98 %), 48 diffèrent encore et aucun ne manque. Les règles et les chiffres sont ceux de Minecraft ; le code, les textures, les sons et les noms sont propres au jeu. Le détail et ce qui reste sont dans [Parité avec Minecraft](docs/parite-minecraft.md).
 
 Le jeu est développé et joué sur macOS. Le code compile pour Windows et Linux, mais ces deux versions n'ont pas encore été essayées en jeu : les retours sont bienvenus. Les limites connues sont listées à la fin de chaque page de la documentation.
 

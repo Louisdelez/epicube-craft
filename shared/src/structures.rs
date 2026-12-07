@@ -511,6 +511,12 @@ pub fn layout_residents(seed: crate::gen::Seed, l: &Layout, cx: i32, cz: i32) ->
                 }
             };
             match p.t {
+                // G76 : les betes des enclos, de l'ecurie, du boucher et du berger, et les chats des maisons.
+                P_HOUSE if seed.gen() >= 4 => {
+                    for (at, kind) in lodge_animals(l.style, p.seed) {
+                        put(at, kind);
+                    }
+                }
                 P_HUT => {
                     put([0, 1, 0], crate::mobs::YAMAUBA);
                     put([0, 1, 1], crate::mobs::NEKO);
@@ -1735,6 +1741,16 @@ impl Style {
         }
     }
 
+    /// G76 : le bois du style (barrieres et portillons des enclos).
+    pub fn wood(self) -> u8 {
+        use crate::woods as w;
+        match self {
+            Style::Plains => w::HINOKI,
+            Style::Desert | Style::Savanna => w::MATSU,
+            Style::Snowy | Style::Taiga => w::SUGI,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Style::Plains => "Village des plaines",
@@ -1821,6 +1837,226 @@ fn styled_house(dx: i32, dy: i32, dz: i32, variant: u8, style: Style) -> Cell {
         _ => {}
     }
     pal.swap(house(dx, dy, dz, variant, LOG, LOOT_HOUSE), dy)
+}
+
+/// G76 : ce que porte une parcelle de maison d'un village de la generation 4, tire avec les poids des pools « houses »
+/// de Minecraft pour chaque style : petites maisons (un futon), maisons moyennes (deux), grande maison des plaines
+/// (quatre, sur deux niveaux), ateliers des metiers (sans futon : on y travaille, on n'y dort pas), ecuries des plaines
+/// et enclos a betes. Les champs et les places vides restent leurs propres pieces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Lodge {
+    Small,
+    Medium,
+    Big,
+    /// L'atelier d'un metier (`trade::ARMORER`...). Le boucher et le berger travaillent dans un enclos abrite.
+    Work(u8),
+    Stable,
+    Pen,
+}
+
+impl Lodge {
+    /// Les futons du logis : un par habitant.
+    pub fn futons(self) -> usize {
+        match self {
+            Lodge::Small => 1,
+            Lodge::Medium => 2,
+            Lodge::Big => 4,
+            _ => 0,
+        }
+    }
+}
+
+/// Le genre d'une parcelle de maison, de la graine de sa piece.
+pub fn lodge(style: Style, seed: u32) -> Lodge {
+    use crate::trade::*;
+    use Lodge::*;
+    const KINDS: [Lodge; 17] = [Small, Medium, Big, Work(BUTCHER), Work(TOOLSMITH), Work(FLETCHER), Work(SHEPHERD), Work(ARMORER), Work(FISHERMAN), Work(LEATHERWORKER), Work(CARTOGRAPHER), Work(LIBRARIAN), Work(MASON), Work(WEAPONSMITH), Work(CLERIC), Stable, Pen];
+    // Les poids des pools « houses » de Minecraft, style par style, dans l'ordre de KINDS.
+    let w: [u32; 17] = match style {
+        Style::Plains => [16, 4, 2, 4, 2, 2, 2, 2, 2, 2, 1, 6, 2, 2, 4, 4, 7],
+        Style::Savanna => [16, 4, 0, 4, 2, 2, 7, 1, 3, 2, 2, 2, 2, 4, 5, 0, 6],
+        Style::Snowy => [17, 6, 0, 4, 2, 2, 3, 2, 2, 2, 2, 2, 4, 2, 2, 0, 4],
+        Style::Taiga => [20, 8, 0, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 4, 2, 0, 2],
+        Style::Desert => [15, 4, 0, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 4, 0, 4],
+    };
+    let mut roll = hash(seed as i32, 76, (seed >> 16) as i32, 0x10D6) % w.iter().sum::<u32>();
+    for (k, wt) in KINDS.iter().zip(w) {
+        if roll < wt {
+            return *k;
+        }
+        roll -= wt;
+    }
+    Small
+}
+
+/// Les betes de la generation : un tirage du pool « animals » d'un enclos (vache 7, cochon 7, cheval 5, mouton 2,
+/// rien 5), de celui du boucher (vache 3, cochon 3, mouton 2) et des chats (un chat 10 fois sur 13).
+fn pen_animal(r: u32) -> Option<u8> {
+    use crate::mobs::*;
+    match r % 26 {
+        0..=6 => Some(COW),
+        7..=13 => Some(PIG),
+        14..=18 => Some(UMA),
+        19..=20 => Some(SHEEP),
+        _ => None,
+    }
+}
+
+fn butcher_animal(r: u32) -> u8 {
+    use crate::mobs::*;
+    [COW, COW, COW, PIG, PIG, PIG, SHEEP, SHEEP][(r % 8) as usize]
+}
+
+fn village_cat(r: u32) -> Option<u8> {
+    (r % 13 < 10).then_some(crate::mobs::NEKO)
+}
+
+/// Les betes d'une parcelle de maison (en coordonnees de la piece) : celles des enclos, de l'ecurie, du boucher, du
+/// berger, et les chats des maisons.
+pub fn lodge_animals(style: Style, seed: u32) -> Vec<([i32; 3], u8)> {
+    let r = |k: i32| hash(k, 77, 0, seed);
+    let mut out = Vec::new();
+    let mut put = |at: [i32; 3], kind: Option<u8>| {
+        if let Some(k) = kind {
+            out.push((at, k));
+        }
+    };
+    match lodge(style, seed) {
+        Lodge::Pen => {
+            for (k, at) in [[-2, 1, -1], [2, 1, 1], [0, 1, 2]].into_iter().enumerate().take(1 + (seed % 3) as usize) {
+                put(at, pen_animal(r(k as i32)));
+            }
+        }
+        Lodge::Stable => {
+            put([-2, 1, 2], pen_animal(r(0)));
+            put([2, 1, 2], pen_animal(r(1)));
+            put([-2, 1, -2], village_cat(r(2)));
+            put([2, 1, -2], village_cat(r(3)));
+        }
+        Lodge::Work(crate::trade::BUTCHER) => put([2, 1, 1], Some(butcher_animal(r(0)))),
+        Lodge::Work(crate::trade::SHEPHERD) => put([2, 1, 1], Some(crate::mobs::SHEEP)),
+        Lodge::Work(crate::trade::FISHERMAN | crate::trade::LIBRARIAN) => put([0, 1, 0], village_cat(r(0))),
+        Lodge::Small if seed % 8 == 0 => put([0, 1, 0], village_cat(r(0))),
+        _ => {}
+    }
+    out
+}
+
+/// Une maison de 9 x 9 (moyenne, ou grande sur deux niveaux), aux materiaux des plaines que `Palette::swap` change :
+/// murs pleins au bord de la piece, fusuma au nord vers la rue, futons pres du milieu (le villageois apparait a un bloc
+/// et demi du chevet), coffre, lanternes ; le toit du style.
+fn wide_house(dx: i32, dy: i32, dz: i32, two: bool, style: Style) -> Cell {
+    let (ax, az) = (dx.abs(), dz.abs());
+    let m = ax.max(az);
+    let top = if two { 7 } else { 4 };
+    let futon = |dz: i32| if dz == 0 { Some((BED, bed_meta(2, false))) } else { Some((BED, bed_meta(2, true))) };
+    if dy >= top {
+        return match style {
+            Style::Desert => match dy - top {
+                0 if m <= 4 => some(BRICK),
+                1 if m == 4 && (dx + dz) % 2 == 0 => some(PLANKS),
+                _ => None,
+            },
+            Style::Snowy => {
+                let ridge = top + 4 - ax;
+                if dy == ridge {
+                    some(BRICK)
+                } else if dy < ridge && az == 4 {
+                    some(PLANKS)
+                } else if dy < ridge {
+                    some(AIR)
+                } else {
+                    None
+                }
+            }
+            _ => match dy - top {
+                0 if m <= 4 => some(BRICK),
+                1 if m <= 3 => some(BRICK),
+                2 if m <= 1 => some(BRICK),
+                _ => None,
+            },
+        };
+    }
+    if dy == 0 {
+        return (m <= 4).then(|| (PLANKS, 0));
+    }
+    if m == 4 {
+        let story = if dy >= 4 { dy - 4 } else { dy };
+        return if ax == 4 && az == 4 {
+            some(LOG)
+        } else if dx == 0 && dz == -4 && (1..=2).contains(&dy) {
+            Some((DOOR, 2 << DOOR_FACING | if dy == 2 { DOOR_UPPER } else { 0 }))
+        } else if story == 2 && (dx == 0 || dz == 0 || ax == 2 || az == 2) && !(dz == -4 && dx == 0) {
+            some(GLASS)
+        } else {
+            some(PLANKS)
+        };
+    }
+    // L'etage de la grande maison : un plancher, ouvert sur l'echelle.
+    if two && dy == 4 {
+        return if (dx, dz) == (3, 3) { Some((ROPE_LADDER, crate::signal::attach_index([1, 0, 0]) << 1)) } else { some(PLANKS) };
+    }
+    if two && (1..=3).contains(&dy) && (dx, dz) == (3, 3) {
+        return Some((ROPE_LADDER, crate::signal::attach_index([1, 0, 0]) << 1));
+    }
+    let floor = if two && dy > 4 { 5 } else { 1 };
+    match (dx, dy - floor + 1, dz) {
+        (2 | -2, 1, 0 | 1) => futon(dz),
+        (-3, 1, 3) => Some((CHEST, LOOT_HOUSE)),
+        (-3, 1, -3) | (3, 1, -3) => some(TORCH),
+        _ => some(AIR),
+    }
+}
+
+/// Un enclos de 9 x 9 : barriere du bois du style, portillon vers la rue, abreuvoir et botte de paille ; l'ecurie a un
+/// toit sur sa moitie nord ; le boucher et le berger ont leur poste sous un auvent, dans un coin.
+fn pen(dx: i32, dy: i32, dz: i32, lodge: Lodge, style: Style, top: B) -> Cell {
+    use crate::woods::{fence, gate};
+    let wood = style.wood();
+    let pal = style.palette();
+    let m = dx.abs().max(dz.abs());
+    let job = match lodge {
+        Lodge::Work(p) => crate::trade::job_site(p),
+        _ => None,
+    };
+    match dy {
+        0 if (dx, dz) == (2, 3) || (dx, dz) == (3, 3) => some(WATER),
+        0 if m == 4 || ((1..=3).contains(&dx) && (2..=3).contains(&dz)) => some(pal.stone),
+        0 if m <= 4 => some(top),
+        1 if dx == 0 && dz == -4 => Some((gate(wood), 2 << DOOR_FACING)),
+        1 if m == 4 => some(fence(wood)),
+        // L'ecurie : des poteaux et un toit sur la moitie nord.
+        1..=2 if lodge == Lodge::Stable && m == 4 && dz == 0 => some(pal.post),
+        2 if lodge == Lodge::Stable && m == 4 && dz < 0 => some(AIR),
+        3 if lodge == Lodge::Stable && m <= 4 && dz <= 0 => some(pal.roof),
+        // L'auvent du poste : deux poteaux, un toit de trois sur trois.
+        1..=2 if job.is_some() && (dx, dz) == (-1, 1) => some(pal.post),
+        3 if job.is_some() && (-3..=-1).contains(&dx) && (1..=3).contains(&dz) => some(pal.roof),
+        1 if (dx, dz) == (-3, 2) => job.map_or(some(WARA), some),
+        1 if (dx, dz) == (-2, 3) => some(WARA),
+        1..=3 if m < 4 => some(AIR),
+        _ => None,
+    }
+}
+
+/// Une parcelle de maison d'un village de la generation 4, selon son genre.
+fn lodge_cell(dx: i32, dy: i32, dz: i32, seed: u32, style: Style, top: B) -> Cell {
+    let kind = lodge(style, seed);
+    let pal = style.palette();
+    match kind {
+        Lodge::Small => styled_house(dx, dy, dz, 0, style).map(|c| if (dx, dy, dz) == (2, 1, -2) { (AIR, 0) } else { c }),
+        Lodge::Medium | Lodge::Big => pal.swap(wide_house(dx, dy, dz, kind == Lodge::Big, style), dy),
+        Lodge::Work(p @ (crate::trade::BUTCHER | crate::trade::SHEPHERD)) => pen(dx, dy, dz, Lodge::Work(p), style, top),
+        Lodge::Stable | Lodge::Pen => pen(dx, dy, dz, kind, style, top),
+        Lodge::Work(p) => styled_house(dx, dy, dz, 0, style).map(|c| match (dx, dy, dz) {
+            (2, 1, 1) | (2, 1, 2) => (AIR, 0),
+            (2, 1, -2) => (crate::trade::job_site(p).unwrap_or(AIR), 0),
+            // La bibliotheque a ses rayonnages ; le pecheur, un second tonneau.
+            (-2, 1 | 2, -1 | 0) if p == crate::trade::LIBRARIAN => (BOOKSHELF, 0),
+            (1, 1, -2) if p == crate::trade::FISHERMAN => (TARU, 0),
+            _ => c,
+        }),
+    }
 }
 
 /// Une structure de la generation 2 : son site, ses pieces, le dessus du sol que prend la terre qu'on y apporte, et le
@@ -2550,7 +2786,7 @@ fn plant(b: B) -> bool {
 }
 
 /// Une case d'une piece de la generation 2, en coordonnees de la piece.
-fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
+fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
     let [dx, dy, dz] = d;
     let pal = l.style.palette();
     match p.t {
@@ -2566,7 +2802,11 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
             0 if dx.abs() <= 1 => some(pal.path),
             _ => torii(dx, dy),
         },
+        // G76 : en generation 4, une parcelle de maison porte un logis, un atelier ou un enclos.
+        P_HOUSE if g4 => lodge_cell(dx, dy, dz, p.seed, l.style, l.top),
         P_HOUSE => styled_house(dx, dy, dz, (p.seed % 60) as u8, l.style),
+        // G76 : en generation 4, le champ a son composteur, le poste du paysan (comme les fermes de Minecraft).
+        P_FARM if g4 && (dx, dy, dz) == (-3, 1, -3) => some(COMPOSTER),
         // Au desert, des champs de ble ; a la neige et a la taiga, des kabu et du soja ; ailleurs, au hasard.
         P_FARM => {
             let crop = match l.style {
@@ -2621,6 +2861,7 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
 /// structure`).
 pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], l: &Layout) {
     let sea = crate::sekai::structure_sea(seed);
+    let g4 = seed.gen() >= 4;
     {
         for (p, t) in l.parts() {
             if p.t == P_KOZAN {
@@ -2668,7 +2909,7 @@ pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs:
                     for y in (base + t.lo[1]).max(2)..=(base + t.hi[1]).min(H as i32 - 2) {
                         let d = p.local([x, y - base + p.origin[1], z]);
                         let d = [d[0], y - base, d[2]];
-                        if let Some((b, m)) = cell(&l, p, d, r) {
+                        if let Some((b, m)) = cell(&l, p, d, r, g4) {
                             // Le creux de l'epave s'emplit d'eau sous la mer.
                             let b = if b == AIR && p.t == P_EPAVE && y < sea { WATER } else { b };
                             let i = idx(lx, y as usize, lz);
@@ -2721,6 +2962,81 @@ mod tests {
     use std::collections::HashMap;
 
     const SEED: crate::gen::Seed = crate::gen::Seed::v1(20251);
+
+    /// G76 : en generation 4, les parcelles de maison des villages portent, avec les poids des pools de Minecraft, des
+    /// petites maisons (un futon), des moyennes (deux), la grande maison des plaines (quatre), les ateliers des metiers
+    /// (leur poste, sans futon), des enclos et des ecuries avec leurs betes.
+    #[test]
+    fn village_lodges_like_minecraft() {
+        use crate::trade::*;
+        let seed_of = |style: Style, want: Lodge| (0u32..200_000).find(|s| lodge(style, *s) == want).unwrap_or_else(|| panic!("{want:?}"));
+        let blocks = |style: Style, s: u32| {
+            let mut out = Vec::new();
+            for dy in 0..=8 {
+                for dz in -4..=4 {
+                    for dx in -4..=4 {
+                        if let Some(c) = lodge_cell(dx, dy, dz, s, style, GRASS) {
+                            out.push(([dx, dy, dz], c));
+                        }
+                    }
+                }
+            }
+            out
+        };
+        let heads = |b: &[([i32; 3], (B, u8))]| b.iter().filter(|(_, (k, m))| *k == BED && m & BED_HEAD != 0).count();
+        let has = |b: &[([i32; 3], (B, u8))], k: B| b.iter().filter(|(_, c)| c.0 == k).count();
+        for style in [Style::Plains, Style::Desert, Style::Savanna, Style::Snowy, Style::Taiga] {
+            assert_eq!(heads(&blocks(style, seed_of(style, Lodge::Small))), 1, "{style:?}");
+            assert_eq!(heads(&blocks(style, seed_of(style, Lodge::Medium))), 2, "{style:?}");
+            for p in [ARMORER, CARTOGRAPHER, CLERIC, FISHERMAN, FLETCHER, LEATHERWORKER, LIBRARIAN, MASON, TOOLSMITH, WEAPONSMITH, BUTCHER, SHEPHERD] {
+                let b = blocks(style, seed_of(style, Lodge::Work(p)));
+                assert_eq!(heads(&b), 0, "{style:?} {p}");
+                assert!(has(&b, job_site(p).unwrap()) >= 1, "{style:?} {p}");
+            }
+            let b = blocks(style, seed_of(style, Lodge::Pen));
+            assert_eq!(has(&b, crate::woods::gate(style.wood())), 1);
+            assert_eq!(has(&b, crate::woods::fence(style.wood())), 31);
+            assert_eq!((heads(&b), has(&b, WATER)), (0, 2));
+        }
+        // La grande maison des plaines : quatre futons sur deux niveaux, une echelle ; ni grande maison ni ecurie ailleurs.
+        let big = blocks(Style::Plains, seed_of(Style::Plains, Lodge::Big));
+        assert_eq!((heads(&big), has(&big, ROPE_LADDER)), (4, 4));
+        let stable = blocks(Style::Plains, seed_of(Style::Plains, Lodge::Stable));
+        assert_eq!((heads(&stable), has(&stable, Style::Plains.palette().roof)), (0, 45));
+        assert!((0..20_000).all(|s| !matches!(lodge(Style::Taiga, s), Lodge::Big | Lodge::Stable)));
+        // Les poids : un quart de petites maisons dans les plaines (16 sur 64), plus de bergers dans la savane.
+        let share = |style: Style, k: Lodge| (0..64_000u32).filter(|s| lodge(style, *s) == k).count() as f64 / 64_000.0;
+        assert!((share(Style::Plains, Lodge::Small) - 0.25).abs() < 0.01);
+        assert!(share(Style::Savanna, Lodge::Work(SHEPHERD)) > 3.0 * share(Style::Plains, Lodge::Work(SHEPHERD)));
+        // Les betes : le berger a son mouton, le boucher une vache, un cochon ou un mouton ; un enclos jusqu'a trois.
+        let shep = lodge_animals(Style::Plains, seed_of(Style::Plains, Lodge::Work(SHEPHERD)));
+        assert_eq!(shep.iter().map(|a| a.1).collect::<Vec<_>>(), vec![crate::mobs::SHEEP]);
+        let farm = [crate::mobs::COW, crate::mobs::PIG, crate::mobs::UMA, crate::mobs::SHEEP];
+        let pens: Vec<u32> = (0..200_000u32).filter(|s| lodge(Style::Plains, *s) == Lodge::Pen).take(300).collect();
+        let animals: Vec<u8> = pens.iter().flat_map(|s| lodge_animals(Style::Plains, *s)).map(|a| a.1).collect();
+        assert!(animals.iter().all(|k| farm.contains(k)));
+        assert!(farm.iter().all(|k| animals.contains(k)), "chaque bete de l'enclos sort un jour");
+        assert!(pens.iter().all(|s| lodge_animals(Style::Plains, *s).len() <= 3));
+        // Dans un vrai village : plusieurs genres de parcelles, et des betes parmi les habitants.
+        let seed = crate::gen::Seed::new(20251, 4);
+        let villages = sites_in(seed, &[haichi::VILLAGES], 0, 0, 4000);
+        let kinds: std::collections::HashSet<_> = villages.iter().flat_map(|l| l.pieces.iter().filter(|p| p.t == P_HOUSE).map(|p| lodge(l.style, p.seed))).collect();
+        assert!(kinds.len() >= 5, "{kinds:?}");
+        let mut beasts = 0;
+        for l in villages.iter().take(6) {
+            let (lo, hi) = l.bounds();
+            for cx in lo[0].div_euclid(16)..=hi[0].div_euclid(16) {
+                for cz in lo[1].div_euclid(16)..=hi[1].div_euclid(16) {
+                    beasts += layout_residents(seed, l, cx, cz).iter().filter(|r| farm.contains(&r.1)).count();
+                }
+            }
+        }
+        assert!(beasts > 0);
+        // En generation 2, rien ne change.
+        let old = crate::gen::Seed::new(20251, 2);
+        let l = sites_in(old, &[haichi::VILLAGES], 0, 0, 4000).into_iter().next().unwrap();
+        assert!(l.pieces.iter().all(|p| layout_residents(old, &l, p.origin[0] >> 4, p.origin[2] >> 4).iter().all(|r| !farm.contains(&r.1))));
+    }
 
     /// G74 : en generation 4, le terrain epouse les maisons du village dans sa densite (le Beardifier) : la barbe change
     /// la densite de leurs coins, et le sol est plein sous leur plancher.

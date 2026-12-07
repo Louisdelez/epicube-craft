@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **205 identiques** (88 %), **27 différents** (12 %), **0 absent** (après G74).
+**232 éléments Minecraft** comparés : **210 identiques** (91 %), **22 différents** (9 %), **0 absent** (après G76).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -41,13 +41,13 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 5. Grottes et biomes souterrains | 13 | 12 | 1 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 9 | 0 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 8 | 16 | 0 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 13 | 11 | 0 |
 | 7c. Petits ouvrages de décoration | 6 | 5 | 1 | 0 |
 | 8a. Nether ↔ Yomi | 27 | 24 | 3 | 0 |
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **205** | **27** | **0** |
+| **Total** | **232** | **210** | **22** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -280,11 +280,11 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `village_plains` (plaines, prairie) | commerce, lits, nourriture | Village des plaines (génération 2) : assemblé par pièces autour de la place du puits et de son bonsho, rues, maisons minka tournées vers elles, champs, lanternes, torii au bout des rues ; un villageois par futon, un Nio près du bonsho — `shared/src/structures.rs` (`VILLAGE_PLAN`, `Style::Plains`), `server/src/village.rs`, `server/src/mobs/nio.rs` | `différent` : une seule maison (avec son métier) par style, là où Minecraft en a une vingtaine ; pas d'enclos à bêtes | — |
-| `village_desert` | village du désert | « Village des dunes de Tottori » : maisons de grès à toit plat crénelé, puits et rues de grès lisse, champs de blé — `Style::Desert` | `différent` : mêmes pièces que les plaines, aux matériaux du désert | « Village des dunes de Tottori » : maisons de terre, puits couvert |
-| `village_savanna` | village de savane | « Village d'éleveurs d'Aso » : bois de matsu, toits de chaume — `Style::Savanna` | `différent` : pas d'enclos ni de bêtes | « Village d'éleveurs d'Aso » |
-| `village_snowy` | village enneigé | « Village de gasshō-zukuri » : grands toits de chaume en mains jointes, poteaux de sugi, champs de kabu et de soja — `Style::Snowy` | `différent` : une seule forme de maison | « Village de gasshō-zukuri » (Shirakawa-gō, toits de chaume) |
-| `village_taiga` | village de taïga | « Village de bûcherons de Kiso » : sugi, toits lestés de pierres moussues — `Style::Taiga` | `différent` : une seule forme de maison | « Village de bûcherons de Kiso » |
+| `village_plains` (plaines, prairie) | commerce, lits, nourriture | Village des plaines (génération 2) : assemblé par pièces autour de la place du puits et de son bonsho, rues, maisons minka tournées vers elles, champs, lanternes, torii au bout des rues ; un villageois par futon, un Nio près du bonsho — `shared/src/structures.rs` (`VILLAGE_PLAN`, `Style::Plains`), `server/src/village.rs`, `server/src/mobs/nio.rs` ; G76 (génération 4) : chaque parcelle de maison tire son genre avec les poids des pools « houses » de Minecraft pour ce style — petites maisons (un futon), moyennes (deux), grande maison sur deux niveaux (quatre), ateliers des douze métiers sans futon (le boucher et le berger dans un enclos abrité, avec leur bête), enclos à bêtes (vache 7, cochon 7, cheval 5, mouton 2, rien 5 ; jusqu'à trois), écuries ; chats dans les maisons (10 sur 13) ; composteur dans chaque champ ; un enfant sur douze habitants — `structures::lodge` | `identique` | — |
+| `village_desert` | village du désert | « Village des dunes de Tottori » : maisons de grès à toit plat crénelé, puits et rues de grès lisse, champs de blé — `Style::Desert` ; G76 (génération 4) : chaque parcelle de maison tire son genre avec les poids des pools « houses » de Minecraft pour ce style — petites maisons (un futon), moyennes (deux), ateliers des douze métiers sans futon (le boucher et le berger dans un enclos abrité, avec leur bête), enclos à bêtes (vache 7, cochon 7, cheval 5, mouton 2, rien 5 ; jusqu'à trois) ; chats dans les maisons (10 sur 13) ; composteur dans chaque champ ; un enfant sur douze habitants — `structures::lodge` | `identique` : pièces communes aux cinq styles, à leurs matériaux et à leur toit (terrasse crénelée au désert), avec les poids du désert | — |
+| `village_savanna` | village de savane | « Village d'éleveurs d'Aso » : bois de matsu, toits de chaume — `Style::Savanna` ; G76 (génération 4) : chaque parcelle de maison tire son genre avec les poids des pools « houses » de Minecraft pour ce style — petites maisons (un futon), moyennes (deux), ateliers des douze métiers sans futon (le boucher et le berger dans un enclos abrité, avec leur bête), enclos à bêtes (vache 7, cochon 7, cheval 5, mouton 2, rien 5 ; jusqu'à trois) ; chats dans les maisons (10 sur 13) ; composteur dans chaque champ ; un enfant sur douze habitants — `structures::lodge` | `identique` | — |
+| `village_snowy` | village enneigé | « Village de gasshō-zukuri » : grands toits de chaume en mains jointes, poteaux de sugi, champs de kabu et de soja — `Style::Snowy` ; G76 (génération 4) : chaque parcelle de maison tire son genre avec les poids des pools « houses » de Minecraft pour ce style — petites maisons (un futon), moyennes (deux), ateliers des douze métiers sans futon (le boucher et le berger dans un enclos abrité, avec leur bête), enclos à bêtes (vache 7, cochon 7, cheval 5, mouton 2, rien 5 ; jusqu'à trois) ; chats dans les maisons (10 sur 13) ; composteur dans chaque champ ; un enfant sur douze habitants — `structures::lodge` | `identique` : grands toits de chaume en mains jointes sur les maisons moyennes aussi | — |
+| `village_taiga` | village de taïga | « Village de bûcherons de Kiso » : sugi, toits lestés de pierres moussues — `Style::Taiga` ; G76 (génération 4) : chaque parcelle de maison tire son genre avec les poids des pools « houses » de Minecraft pour ce style — petites maisons (un futon), moyennes (deux), ateliers des douze métiers sans futon (le boucher et le berger dans un enclos abrité, avec leur bête), enclos à bêtes (vache 7, cochon 7, cheval 5, mouton 2, rien 5 ; jusqu'à trois) ; chats dans les maisons (10 sur 13) ; composteur dans chaque champ ; un enfant sur douze habitants — `structures::lodge` | `identique` | — |
 | `desert_pyramid` (désert ; 4 coffres, 9 TNT sous une plaque) | trésor piégé | Tombe kofun du désert (génération 2, ensemble des tombes du désert 32/8) : tertre de sable, couloir, 4 coffres autour d'une dalle, 9 charges en carré dessous, sable à fouiller dans le tertre — `structures::kofun` | `identique` : le tertre kofun remplace la pyramide | — |
 | `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu (génération 2, jungle et bambouseraie) : corde tendue et 2 distributeurs de flèches, coffre au fond ; une cache derrière une niche : 3 leviers, le levier du milieu l'ouvre si le premier reste levé (lanterne hitodama, poussoir gluant) ; second coffre — `structures::temple`, `temple_cache` | `différent` : un seul piège à fil (Minecraft en a deux), énigme à notre façon | — |
 | `swamp_hut` (marais ; sorcière, chat noir) | sorcière, chaudron | « Cabane de la yamauba » (ensemble des cabanes 32/8, marais) : planches de sugi sur quatre pilotis, porche, toit de chaume, établi et chaudron ; la yamauba et un neko tout noir y naissent avec elle et restent ; dans la cabane, seule la yamauba naît (`structures::hut`, `residents`, `in_hut`) | `identique` | « Cabane de la yamauba » sur pilotis, avec un bakeneko |
