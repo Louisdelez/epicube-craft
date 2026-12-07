@@ -9631,6 +9631,7 @@ impl Shell {
         // G21 : la langue et le narrateur suivent les reglages ; Ctrl + B fait tourner le narrateur ; il annonce
         // l'ecran qui s'ouvre.
         langue::set(self.settings.lang);
+        atlas::set_unicode(self.settings.unicode_font);
         ui::set_contrast(self.settings.high_contrast);
         narrateur::set_mode(self.settings.narrator);
         if self.settings.narrator_hotkey && inp.ctrl() && inp.pressed.contains(&KeyCode::KeyB) {
@@ -10414,6 +10415,8 @@ pub fn run() {
 
     }
     let mut grabbed = false;
+    // G75 : la saisie par methode d'entree (le japonais au clavier), seulement quand le clavier sert a ecrire.
+    let mut ime: Option<bool> = None;
     // G16 : la limite d'images quand on ne joue plus : la derniere action du joueur, et la fenetre cachee.
     let mut idle_since = Instant::now();
     let mut hidden = false;
@@ -10536,6 +10539,8 @@ pub fn run() {
                             _ => {}
                         }
                     }
+                    // G75 : le texte compose par la methode d'entree (kana, kanji) arrive d'un bloc.
+                    WindowEvent::Ime(winit::event::Ime::Commit(txt)) => input.text.push_str(&txt),
                     WindowEvent::KeyboardInput { event: key, .. } => {
                         #[cfg(target_arch = "wasm32")]
                         audio::web_start(shell.settings.volumes());
@@ -10742,6 +10747,13 @@ pub fn run() {
                             shell.settings.save();
                             shell.stop_local();
                             elwt.exit();
+                        }
+                        // G75 : pendant le jeu, les touches restent des commandes : la methode d'entree ne s'ouvre
+                        // que dans le tchat, les panneaux, les livres et les menus.
+                        let writing = !shell.playing();
+                        if ime != Some(writing) {
+                            window.set_ime_allowed(writing);
+                            ime = Some(writing);
                         }
                         let want = shell.want_grab();
                         if want != grabbed {

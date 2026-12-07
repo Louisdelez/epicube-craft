@@ -302,7 +302,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             y += bh + gap;
             // G31 : la langue et l'accessibilite, des l'ecran titre (comme les deux petits boutons de Minecraft).
             let half = ((bw - gap) / 2.0).floor();
-            let lang = crate::langue::LANGS[sh.settings.lang.min(1) as usize].1;
+            let lang = crate::langue::LANGS[(sh.settings.lang as usize).min(crate::langue::LANGS.len() - 1)].1;
             if wd.button(x, y, half, bh, &format!("Langue : {lang}")) {
                 sh.settings.lang = (sh.settings.lang + 1) % crate::langue::LANGS.len() as u8;
                 sh.settings.save();
@@ -1004,6 +1004,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     wd.toggle(x2, row(4.0), cw, bh, "Ctrl + clic = clic droit", &mut st.ctrl_click);
                 }
                 wd.toggle(x2, row(5.0), cw, bh, "Défilement par crans", &mut st.discrete_scroll);
+                // G75 : comme l'option de l'ecran « Langue » de Minecraft.
+                wd.toggle(x2, row(6.0), cw, bh, "Police Unicode forcée", &mut st.unicode_font);
                 if wd.button(x, row(9.0) + 12.0 * s, bw, bh, "Retour") {
                     sh.access_more = false;
                 }
@@ -1242,7 +1244,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.library = Some(crate::library::Library::open());
             }
             // G21 : la langue de l'interface.
-            let lang = crate::langue::LANGS[st.lang.min(1) as usize].1;
+            let lang = crate::langue::LANGS[(st.lang as usize).min(crate::langue::LANGS.len() - 1)].1;
             if wd.button(x2 + cw - half, row(7.0) + 12.0 * s, half, bh, &format!("Langue : {lang}")) {
                 st.lang = (st.lang + 1) % crate::langue::LANGS.len() as u8;
             }

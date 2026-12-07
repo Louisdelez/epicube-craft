@@ -19,6 +19,7 @@ Le jeu tourne sur **macOS, Linux et Windows**, en solo ou à plusieurs, avec un 
 - **Modes de jeu** : survie, créatif, aventure, spectateur, extrême ; quatre difficultés.
 - **Jouer** : un seul écran, les modes de jeu à gauche et leurs parties en ligne à droite avec leur ping, hébergement depuis le jeu sans rien régler, parties publiques ou réservées aux amis, une trentaine de modes de jeu tout faits (UHC, Bed Wars, Sky Wars, Hunger Games et les jeux d'Epicube : SheepWars, Fallen Kingdoms, PvPSwap, Totem...), chat, commandes, chat vocal de proximité.
 - **Ressources modifiables** : textures en PNG, modèles au format Blockbench, sons remplaçables.
+- **Trois langues** : français, anglais et japonais (日本語), avec une police à points pour les kana et les kanji et la saisie par méthode d'entrée dans le chat, les panneaux et les livres.
 
 ![Inventaire créatif](docs/images/inventaire-creatif.png)
 
@@ -67,7 +68,7 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 
 ## État du projet
 
-**Parité avec Minecraft Java 26.3** : sur les 3 160 éléments de Minecraft passés en revue (blocs, objets, créatures, mécaniques, génération du monde, interface), 3 106 fonctionnent à l'identique (98 %), 54 diffèrent encore et aucun ne manque. Les règles et les chiffres sont ceux de Minecraft ; le code, les textures, les sons et les noms sont propres au jeu. Le détail et ce qui reste sont dans [Parité avec Minecraft](docs/parite-minecraft.md).
+**Parité avec Minecraft Java 26.3** : sur les 3 160 éléments de Minecraft passés en revue (blocs, objets, créatures, mécaniques, génération du monde, interface), 3 107 fonctionnent à l'identique (98 %), 53 diffèrent encore et aucun ne manque. Les règles et les chiffres sont ceux de Minecraft ; le code, les textures, les sons et les noms sont propres au jeu. Le détail et ce qui reste sont dans [Parité avec Minecraft](docs/parite-minecraft.md).
 
 Le jeu est développé et joué sur macOS. Le code compile pour Windows et Linux, mais ces deux versions n'ont pas encore été essayées en jeu : les retours sont bienvenus. Les limites connues sont listées à la fin de chaque page de la documentation.
 
@@ -75,4 +76,4 @@ Le jeu est développé et joué sur macOS. Le code compile pour Windows et Linux
 
 - **Code** : [MIT](LICENSE).
 - **Sons et musiques** : domaine public (CC0), sources et auteurs dans [audio/CREDITS.md](audio/CREDITS.md).
-- **Police** : dessinée pour le jeu, sous la même licence que le code.
+- **Police** : l'alphabet latin est dessiné pour le jeu, sous la même licence que le code ; les kana et les kanji viennent de la police libre Misaki Gothic de Num Kadoma (licence dans [client/src/police/LISEZMOI.md](client/src/police/LISEZMOI.md)).

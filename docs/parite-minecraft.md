@@ -8,7 +8,7 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G74) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G75) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
@@ -16,8 +16,8 @@ Bilan du 7 décembre 2026, après les phases A à G (G1 à G74) : chaque éléme
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 495 (111) | 6 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 205 (26) | 27 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
-| Logique des blocs et interface | 452 | 436 (136) | 16 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 106 (98 %)** | **54 (2 %)** | **0 (0 %)** | |
+| Logique des blocs et interface | 452 | 437 (136) | 15 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 160** | **3 107 (98 %)** | **53 (2 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -47,8 +47,9 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
 - **Interface (0 absent)** : narrateur, contraste élevé, anglais, options et liens du chat, ombres, mipmaps et
   filtrage, distance des entités et de simulation, fondu des chunks, flou des menus, barre du spectateur, F3 + F6,
   F3 + L, panorama et générique sont venus en G21 ; en G29, nuages, lissage de la lumière, mélange des biomes et
-  créatures dans la distance de simulation ; en G30, sélecteur de mode F3 + F4 et effets de spectateur ; 16 écarts
-  (pas encore de japonais, chat signé sans objet, décor du titre dessiné) ; les règles des blocs sont presque toutes
+  créatures dans la distance de simulation ; en G30, sélecteur de mode F3 + F4 et effets de spectateur ; en G75, le
+  japonais (police Misaki, langue, méthode d'entrée, police Unicode forcée) ; 15 écarts (noms des objets non
+  traduits, chat signé sans objet, décor du titre dessiné) ; les règles des blocs sont presque toutes
   identiques (215 sur 216).
 
 « Identique » veut dire même rôle et mêmes chiffres, au thème près. « Différent » : l'élément existe mais au moins une règle ou un chiffre s'écarte (l'écart est donné dans le détail). « Absent » : rien ne joue ce rôle ; le détail propose un équivalent japonais.
@@ -229,6 +230,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G72 | Sculk des sombres profondeurs par charges | 04 | fait (2026-12-06) |
 | G73 | `/batir structure` (PlaceCommand structure) | 03 | fait (2026-12-07) |
 | G74 | Le terrain épouse les structures dans la densité (Beardifier) | 04 | fait (2026-12-07) |
+| G75 | Le japonais : police à points Misaki, langue de l'interface, méthode d'entrée, police Unicode forcée | 05 | fait (2026-12-07) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -283,6 +285,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-06 | G72 | en génération 4, la sasayaki-goke du gouffre de Kurayami vient comme le sculk de Minecraft : veines (sculk_vein) puis plaques nées de charges (sculk_patch_deep_dark, l'étalement de génération de SculkSpreader), pousses, sakebi-goke qui appellent Kuraoni, haha-goke ; fiche 04 : deep_dark et sculk identiques |
 | 2026-12-07 | G73 | `/batir structure <nom> [x y z]` dresse une structure du monde depuis le chunk du point comme `/place structure` : ni le pays, ni le prérèglage tatami, ni la hauteur du sol ne l'empêchent (`structures::forced_layout`), ses blocs vont dans chaque chunk chargé qu'elle touche (`place_layout`, tiré de la génération), ses coffres garnis et ses habitants ; chunks absents refusés ; le cache des galeries de mine tient compte de la mer ; fiche 03 : /place identique |
 | 2026-12-07 | G74 | en génération 4, le terrain épouse les structures dans sa densité comme le Beardifier de Minecraft : chaque structure a sa manière (beard_thin aux villages et aux yagura, beard_box à la Cité de Kurayami, bury au relais de poste et au Chika-jingū, encapsulate au dōjō), le noyau de 24 blocs ajouté à la densité de chaque case, et les jonctions des pièces assemblées ; la hauteur des colonnes suit la densité barbue ; fiche 04 : les deux lignes du Beardifier identiques |
+| 2026-12-07 | G75 | le japonais dans le jeu : la police libre Misaki Gothic (8 × 8 points, 7 171 caractères) est cuite dans l'atlas, un pixel par point, dans des tuiles libres de la quatrième page ; tout caractère qu'elle connaît s'écrit (chat, panneaux, livres, interface) ; troisième langue de l'interface (日本語), réglages compris ; méthode d'entrée ouverte dès que le clavier sert à écrire ; option « Police Unicode forcée » ; fichiers LF forcés pour les modes (empreintes identiques sous Windows) | B9 |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

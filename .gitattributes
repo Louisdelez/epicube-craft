@@ -1,0 +1,7 @@
+# Les modes livres avec le jeu ont une empreinte (pont/src/livres.rs) : leurs fichiers texte gardent des fins de
+# ligne LF sur tous les systemes, sinon une copie Windows (CRLF) passerait pour un mode modifie.
+modes/**/*.lua text eol=lf
+modes/**/*.json text eol=lf
+modes/**/*.png binary
+roblox/src/client/Modes/*.luau text eol=lf
+pont/src/livres.rs text eol=lf

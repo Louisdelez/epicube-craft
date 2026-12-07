@@ -21,6 +21,11 @@ const FONT_Y: usize = 1024;
 const GLYPH_CELL: usize = 64;
 /// Les voyelles longues du japonais (`font::LONG`) : la derniere rangee de tuiles de la quatrieme page.
 const LONG_Y: usize = 4 * AT - GLYPH_CELL;
+/// G75 : la police japonaise (`font::ja_shape`), un pixel par point dans des cases de 8 pixels, 256 par rangee :
+/// les tuiles 3776 a 3903 (rangees 22 a 25 de la quatrieme page), libres jusque-la.
+const JA_Y: usize = 3 * AT + 22 * TILE;
+const JA_CELL: usize = 8;
+const JA_PER_ROW: usize = AT / JA_CELL;
 /// Taille a laquelle la police est tracee dans l'atlas.
 pub const FONT_PX: f32 = crate::font::HEIGHT as f32;
 
@@ -50,14 +55,30 @@ pub struct Glyph {
 
 static GLYPHS: OnceLock<Vec<Glyph>> = OnceLock::new();
 
+// G75 : l'option « Police Unicode forcée » : l'ASCII s'ecrit lui aussi avec la police japonaise (ses formes en
+// demi-chasse), comme toute l'interface de Minecraft passe a sa police Unicode. Reglage du fil de l'interface,
+// comme la langue.
+thread_local! {
+    static FORCE_UNICODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn set_unicode(on: bool) {
+    FORCE_UNICODE.with(|f| f.set(on));
+}
+
 /// Caractere a dessiner ; ce qui sort du Latin-1 devient un point d'interrogation, sauf les voyelles longues du
-/// japonais (`font::LONG`), rangees a la suite.
+/// japonais (`font::LONG`), rangees a la suite, et (G75) les caracteres de la police japonaise, apres elles.
 pub fn glyph(ch: char) -> Glyph {
     let code = ch as u32;
-    let i = if (32..256).contains(&code) {
+    let forced = (33..127).contains(&code) && FORCE_UNICODE.with(|f| f.get());
+    let i = if let Some(k) = crate::font::ja_index(ch).filter(|_| forced) {
+        (224 + crate::font::LONG.len() + k) as u32
+    } else if (32..256).contains(&code) {
         code - 32
     } else if let Some(k) = crate::font::LONG.iter().position(|c| *c == ch) {
         224 + k as u32
+    } else if let Some(k) = crate::font::ja_index(ch) {
+        (224 + crate::font::LONG.len() + k) as u32
     } else {
         '?' as u32 - 32
     };
@@ -502,6 +523,33 @@ fn bake_font(img: &mut Img) {
             ox: 0.0,
             oy: shape.top as f32,
             // Un point d'espace entre deux lettres.
+            adv: w as f32 + 1.0,
+        });
+    }
+    // G75 : la police japonaise, un pixel par point (l'interface la lit au plus proche voisin, sans mipmap).
+    let s = AT as f32;
+    for k in 0..font::ja_count() {
+        let (cx, cy) = ((k % JA_PER_ROW) * JA_CELL, JA_Y + (k / JA_PER_ROW) * JA_CELL);
+        for y in 0..JA_CELL {
+            for x in 0..JA_CELL {
+                img.set_px(cx + x, cy + y, [255, 255, 255, 0]);
+            }
+        }
+        let shape = font::ja_shape(k);
+        let (w, h) = (font::width(&shape), shape.rows.len());
+        for (y, row) in shape.rows.iter().enumerate() {
+            for (x, dot) in row.chars().enumerate() {
+                if dot == '#' {
+                    img.set_px(cx + x, cy + y, [255, 255, 255, 255]);
+                }
+            }
+        }
+        glyphs.push(Glyph {
+            uv: [cx as f32 / s, cy as f32 / s, (cx + w) as f32 / s, (cy + h) as f32 / s],
+            w: w as f32,
+            h: h as f32,
+            ox: 0.0,
+            oy: shape.top as f32,
             adv: w as f32 + 1.0,
         });
     }
@@ -1049,6 +1097,40 @@ pub fn build() -> Img {
     img
 }
 
+
+#[cfg(test)]
+mod tests_g75 {
+    /// Les kanji et les kana s'ecrivent avec leur dessin, dans les tuiles libres de la quatrieme page.
+    #[test]
+    fn japanese_is_baked_in_the_atlas() {
+        let img = super::build();
+        let g = super::glyph('日');
+        assert_eq!((g.w, g.h, g.adv), (7.0, 8.0, 8.0));
+        // Dans les tuiles 3776 a 3903.
+        let (x, y) = ((g.uv[0] * super::AT as f32) as usize, (g.uv[1] * super::AT as f32) as usize);
+        assert!(y >= super::JA_Y && y < super::JA_Y + 4 * super::TILE, "{y}");
+        // Les points de l'atlas sont ceux du dessin.
+        let shape = crate::font::shape('日').unwrap();
+        for (dy, row) in shape.rows.iter().enumerate() {
+            for (dx, dot) in row.chars().enumerate() {
+                let a = img.0[((y + dy) * super::AT + x + dx) * 4 + 3];
+                assert_eq!(a == 255, dot == '#', "({dx}, {dy})");
+            }
+        }
+        // Deux caracteres differents ne partagent pas leur case ; l'ASCII garde la police du jeu.
+        assert_ne!(super::glyph('あ').uv, g.uv);
+        assert!(super::glyph('A').uv[1] < 1.0);
+        // La police Unicode forcee : l'ASCII passe a la demi-chasse de la police japonaise, puis revient.
+        let a = super::glyph('A');
+        super::set_unicode(true);
+        assert_eq!((super::glyph('A').w, super::glyph('A').adv), (3.0, 4.0));
+        assert_eq!(super::glyph('日').uv, g.uv);
+        super::set_unicode(false);
+        assert_eq!(super::glyph('A').uv, a.uv);
+        // Toute la police tient dans ses quatre rangees de tuiles.
+        assert!(crate::font::ja_count().div_ceil(super::JA_PER_ROW) * super::JA_CELL <= 4 * super::TILE);
+    }
+}
 
 #[cfg(test)]
 mod palette_pont {

@@ -1,5 +1,6 @@
-//! G21 : la langue de l'interface (l'écran « Langue » de Minecraft) : le français, la langue du jeu, ou l'anglais.
-//! - le choix se garde dans les paramètres (`langue=fr|en`) ;
+//! G21 : la langue de l'interface (l'écran « Langue » de Minecraft) : le français, la langue du jeu, l'anglais ou
+//! (G75) le japonais, écrit avec la police à points Misaki (`font::ja_index`).
+//! - le choix se garde dans les paramètres (`langue=fr|en|ja`) ;
 //! - la traduction se fait au moment de dessiner : un texte connu est remplacé tel quel ; un texte « libellé : valeur »
 //!   voit son libellé traduit, et sa valeur aussi quand c'est un mot connu (oui, non, auto…) ; « libellé (n) » garde
 //!   son nombre ;
@@ -8,7 +9,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 
 /// Les langues : (code, nom dans sa langue).
-pub const LANGS: [(&str, &str); 2] = [("fr", "Français"), ("en", "English")];
+pub const LANGS: [(&str, &str); 3] = [("fr", "Français"), ("en", "English"), ("ja", "日本語")];
 
 thread_local! {
     static LANG: Cell<u8> = const { Cell::new(0) };
@@ -205,6 +206,7 @@ const EN: &[(&str, &str)] = &[
     ("Voyez votre recueil", "Check your recipe book"),
     ("Aucune recette ici", "No recipes here"),
     ("Vous", "You"),
+    ("Police Unicode forcée", "Force Unicode font"),
 ];
 
 /// Les valeurs courtes des réglages.
@@ -238,6 +240,218 @@ const EN_VALUES: &[(&str, &str)] = &[
     ("montré", "Shown"),
 ];
 
+/// G75 : les textes de l'interface en japonais (la police à points du japonais est `font::ja_index`).
+const JA: &[(&str, &str)] = &[
+    ("Accessibilité", "アクセシビリティ"),
+    ("Ajouter un ami : son pseudo", "フレンド追加：名前を入力"),
+    ("Amis", "フレンド"),
+    ("Annonce", "再生中の曲の表示"),
+    ("Attaquer : bascule", "攻撃：切り替え"),
+    ("Aucun message.", "メッセージはありません。"),
+    ("Balancement de la caméra", "画面の揺れ"),
+    ("Bibliothèque", "ライブラリ"),
+    ("Bibliothèque indisponible", "ライブラリに接続できません"),
+    ("Capture d'écran", "スクリーンショット"),
+    ("Carnet du pèlerin", "巡礼の手帳"),
+    ("Champ de vision", "視野角"),
+    ("Changer de mode de jeu", "ゲームモード切り替え"),
+    ("Effets de spectateur", "観戦者の視覚効果"),
+    ("Changer de vue", "視点の切り替え"),
+    ("Chargement...", "読み込み中..."),
+    ("Charger une barre (créatif)", "ホットバーを呼び出す（クリエイティブ）"),
+    ("Caméra cinématique", "シネマティックカメラ"),
+    ("Bordures des chunks", "チャンクの境界"),
+    ("Barre des amis", "フレンドバー"),
+    ("Complet", "満員"),
+    ("Compte", "アカウント"),
+    ("Confirmer ?", "よろしいですか？"),
+    ("Contour du bloc contrasté", "ブロックの輪郭を強調"),
+    ("Contours à l'encre", "墨の輪郭線"),
+    ("Contrôles", "操作設定"),
+    ("Courir", "ダッシュ"),
+    ("Courir : bascule", "ダッシュ：切り替え"),
+    ("Demandes envoyées", "送った申請"),
+    ("Demandes reçues", "届いた申請"),
+    ("Difficulté", "難易度"),
+    ("Distance de vue", "描画距離"),
+    ("Distance de simulation", "シミュレーション距離"),
+    ("Distance des entités", "エンティティの描画距離"),
+    ("Distorsions", "画面のゆがみ"),
+    ("Double appui pour courir", "二度押しダッシュの間隔"),
+    ("Durée des notifications", "通知の表示時間"),
+    ("Effets sur le champ", "視野角の効果"),
+    ("Emaki des exploits", "功績の絵巻"),
+    ("Exploits", "功績"),
+    ("Exporter les ressources", "リソースを書き出す"),
+    ("Fond des textes", "文字の背景の濃さ"),
+    ("Garder la barre (créatif)", "ホットバーを保存（クリエイティブ）"),
+    ("Hors ligne", "オフライン"),
+    ("Images par seconde", "最大フレームレート"),
+    ("Images à l'inactivité", "放置中のフレームレート"),
+    ("Inclinaison au coup", "ダメージ時の傾き"),
+    ("Indicateur d'attaque", "攻撃インジケーター"),
+    ("Infos de débogage réduites", "デバッグ情報を減らす"),
+    ("Informations à l'écran", "デバッグ画面"),
+    ("Interface basse résolution", "低解像度のインターフェース"),
+    ("Inventaire", "持ち物"),
+    ("Jeter l'objet tenu", "手に持った物を捨てる"),
+    ("Jouer", "遊ぶ"),
+    ("Langue", "言語"),
+    ("Le carnet arrive...", "手帳を開いています..."),
+    ("Le rouleau se déroule...", "巻物を広げています..."),
+    ("Luminosité", "明るさ"),
+    ("Masquer l'interface", "画面表示を隠す"),
+    ("Masquer l'éclat des éclairs", "稲妻の閃光を隠す"),
+    ("Mes amis", "フレンド一覧"),
+    ("Micro", "マイク"),
+    ("Micro indisponible", "マイクを使えません"),
+    ("Mode de jeu", "ゲームモード"),
+    ("Mods", "MOD"),
+    ("Musique", "音楽の頻度"),
+    ("Narrateur", "ナレーター"),
+    ("Nuages", "雲"),
+    ("Options du chat", "チャット設定"),
+    ("Ouvrir le chat", "チャットを開く"),
+    ("Paramètres", "設定"),
+    ("Parler au micro", "押して話す"),
+    ("Particules", "パーティクル"),
+    ("Parties indisponibles", "ゲームに接続できません"),
+    ("Pause", "ゲームメニュー"),
+    ("Pays", "国"),
+    ("Performances", "パフォーマンス"),
+    ("Personne pour le moment.", "まだ誰もいません。"),
+    ("Plein écran", "フルスクリーン"),
+    ("Privée", "非公開"),
+    ("Précédent", "前へ"),
+    ("Pseudo", "名前"),
+    ("Pulsation de l'obscurité", "暗闇の脈動"),
+    ("Quitter", "終了"),
+    ("Recharger les ressources", "リソースを再読み込み"),
+    ("Rechercher un mode", "モードを探す"),
+    ("Rechercher une partie", "ゲームを探す"),
+    ("Rejoindre", "参加する"),
+    ("Reprendre", "ゲームに戻る"),
+    ("Retour", "完了"),
+    ("Rien encore : tout commence avec un établi.", "まだ何もありません：すべては作業台から始まります。"),
+    ("Rien encore.", "まだ何もありません。"),
+    ("Réinitialiser", "リセット"),
+    ("Résolution", "解像度"),
+    ("Définition", "フルスクリーンの解像度"),
+    ("S'accroupir : bascule", "しゃがむ：切り替え"),
+    ("S'accroupir, descendre en vol", "しゃがむ・飛行中に降りる"),
+    ("S'entendre (test du micro)", "自分の声を聞く（マイクテスト）"),
+    ("Saut automatique", "自動ジャンプ"),
+    ("Sauter, nager, monter en vol", "ジャンプ・泳ぐ・飛行中に昇る"),
+    ("Sensibilité", "感度"),
+    ("Seuil de la voix", "声の検出レベル"),
+    ("Skin", "スキン"),
+    ("Son", "音楽と効果音"),
+    ("Souris inversée (gauche-droite)", "マウスの左右反転"),
+    ("Souris inversée (haut-bas)", "マウスの上下反転"),
+    ("Sous-titres", "字幕"),
+    ("Statistiques", "統計"),
+    ("Suivant", "次へ"),
+    ("Supprimer", "削除"),
+    ("Synchro verticale", "垂直同期"),
+    ("Taille de l'interface", "画面表示の大きさ"),
+    ("Type de monde", "ワールドタイプ"),
+    ("Utiliser : bascule", "使う：切り替え"),
+    ("Avancer", "前進"),
+    ("Reculer", "後退"),
+    ("Aller à gauche", "左へ移動"),
+    ("Aller à droite", "右へ移動"),
+    ("Échanger les mains", "持ち手を入れ替える"),
+    ("Appuyez sur la nouvelle touche", "新しいキーを押してください"),
+    ("Contraste élevé", "ハイコントラスト"),
+    ("Flou des menus", "メニュー背景のぼかし"),
+    ("Lueur des enchantements", "エンチャントの輝きの速さ"),
+    ("Force de la lueur", "輝きの強さ"),
+    ("Ombres des créatures", "エンティティの影"),
+    ("Fondu des chunks", "チャンクのフェード"),
+    ("Feuillage", "葉"),
+    ("Niveaux de mipmap", "ミップマップレベル"),
+    ("Filtrage", "テクスチャの補間"),
+    ("Sortie du son", "出力デバイス"),
+    ("Molette", "スクロールの感度"),
+    ("Défilement discret", "段階スクロール"),
+    ("Objets d'opérateur", "管理者用アイテムのタブ"),
+    ("Tourner avec le chariot", "トロッコと一緒に回る"),
+    ("Vitesse du panorama", "パノラマの速さ"),
+    ("Logo monochrome", "モノクロのロゴ"),
+    ("Masquer les phrases du titre", "タイトルの一言を隠す"),
+    ("Chat", "チャット"),
+    ("Couleurs du chat", "色"),
+    ("Liens", "ウェブのリンク"),
+    ("Confirmer les liens", "リンクを開く前に確認"),
+    ("Opacité du chat", "チャットの文字の濃さ"),
+    ("Fond des lignes", "行の背景の濃さ"),
+    ("Taille du texte", "チャットの文字サイズ"),
+    ("Interligne", "行間"),
+    ("Délai du chat", "チャットの遅延"),
+    ("Largeur", "幅"),
+    ("Hauteur (ouvert)", "高さ（開いた時）"),
+    ("Hauteur (fermé)", "高さ（閉じた時）"),
+    ("Masquer les noms correspondants", "一致する名前を隠す"),
+    ("Seulement le chat signé", "署名付きチャットのみ"),
+    ("Joueurs", "プレイヤー"),
+    ("Masquer", "隠す"),
+    ("Montrer", "表示する"),
+    ("Masqué", "非表示"),
+    ("Écran titre", "タイトル画面"),
+    ("Réapparaître", "リスポーン"),
+    ("Renoncer", "あきらめる"),
+    ("Valider", "完了"),
+    ("Fermer", "閉じる"),
+    ("Coffre", "チェスト"),
+    ("Four", "かまど"),
+    ("Établi", "作業台"),
+    ("Enclume", "金床"),
+    ("Sauvegarde", "ワールドを保存中"),
+    ("Mode spectateur", "観戦モード"),
+    ("Vol activé", "飛行中"),
+    ("Échap pour ouvrir le menu", "Escでメニューを開く"),
+    ("Recueil de recettes", "レシピ帳"),
+    ("Recueil des cuissons", "焼きもののレシピ"),
+    ("Toutes les recettes", "すべてを表示"),
+    ("Fabricables seulement", "作れる物だけを表示"),
+    ("Nouvelles recettes !", "新しいレシピ！"),
+    ("Voyez votre recueil", "レシピ帳を見てみよう"),
+    ("Aucune recette ici", "ここにレシピはありません"),
+    ("Vous", "あなた"),
+    ("Police Unicode forcée", "ユニコードフォントを強制"),
+];
+
+/// Les valeurs courtes des réglages, en japonais.
+const JA_VALUES: &[(&str, &str)] = &[
+    ("oui", "オン"),
+    ("non", "オフ"),
+    ("auto", "自動"),
+    ("illimitées", "無制限"),
+    ("toutes", "すべて"),
+    ("réduites", "少なめ"),
+    ("minimales", "最小"),
+    ("sombre", "暗め"),
+    ("lumineuse", "明るめ"),
+    ("ordinaire", "標準"),
+    ("fréquente", "多め"),
+    ("continue", "常に"),
+    ("jamais", "なし"),
+    ("coupé", "オフ"),
+    ("désactivé", "オフ"),
+    ("tout", "すべて読み上げ"),
+    ("chat", "チャットを読み上げ"),
+    ("système", "システムを読み上げ"),
+    ("sous le viseur", "照準の下"),
+    ("à côté de la barre", "ホットバーの横"),
+    ("aucun", "オフ"),
+    ("rapides", "高速"),
+    ("actuelle", "現在"),
+    ("détaillées", "詳細"),
+    ("caché", "非表示"),
+    ("commandes seulement", "コマンドのみ"),
+    ("montré", "表示"),
+];
+
 fn find(table: &[(&'static str, &'static str)], s: &str) -> Option<&'static str> {
     table.iter().find(|(fr, _)| *fr == s).map(|(_, en)| *en)
 }
@@ -247,19 +461,21 @@ pub fn tr(s: &str) -> Cow<'_, str> {
     if get() == 0 || s.is_empty() {
         return Cow::Borrowed(s);
     }
-    if let Some(t) = find(EN, s) {
+    // G75 : l'anglais ou le japonais, chacun avec ses deux-points.
+    let (texts, values, colon) = if get() == 2 { (JA, JA_VALUES, "：") } else { (EN, EN_VALUES, ": ") };
+    if let Some(t) = find(texts, s) {
         return Cow::Borrowed(t);
     }
     // « Libellé : valeur » : la valeur suit son libellé quand c'est un mot connu.
     if let Some((label, value)) = s.split_once(" : ") {
-        if let Some(t) = find(EN, label) {
-            let v = find(EN_VALUES, value).map_or(Cow::Borrowed(value), Cow::Borrowed);
-            return Cow::Owned(format!("{t}: {v}"));
+        if let Some(t) = find(texts, label) {
+            let v = find(values, value).map_or(Cow::Borrowed(value), Cow::Borrowed);
+            return Cow::Owned(format!("{t}{colon}{v}"));
         }
     }
     // « Libellé (n) ».
     if let Some((label, rest)) = s.split_once(" (") {
-        if let Some(t) = find(EN, label) {
+        if let Some(t) = find(texts, label) {
             return Cow::Owned(format!("{t} ({rest}"));
         }
     }
@@ -285,6 +501,28 @@ mod tests {
         // Chaque texte n'a qu'une traduction.
         for (k, (fr, _)) in EN.iter().enumerate() {
             assert!(!EN[..k].iter().any(|(f, _)| f == fr), "{fr}");
+        }
+        set(0);
+    }
+
+    #[test]
+    fn the_interface_speaks_japanese() {
+        set(of_code("ja").unwrap());
+        assert_eq!(tr("Paramètres"), "設定");
+        assert_eq!(tr("Plein écran : oui"), "フルスクリーン：オン");
+        assert_eq!(tr("Amis (3)"), "フレンド (3)");
+        assert_eq!(tr("Tamahagane"), "Tamahagane");
+        // Chaque texte traduit en anglais l'est aussi en japonais, et rien de plus.
+        assert_eq!(JA.len(), EN.len());
+        for ((fr, _), (fr_ja, _)) in EN.iter().zip(JA) {
+            assert_eq!(fr, fr_ja);
+        }
+        assert!(EN_VALUES.iter().map(|v| v.0).eq(JA_VALUES.iter().map(|v| v.0)));
+        // Tout ce que l'interface écrit en japonais a son dessin dans la police.
+        for (_, t) in JA.iter().chain(JA_VALUES) {
+            for ch in t.chars() {
+                assert!(crate::font::shape(ch).is_some(), "{ch:?} ({t}) n'a pas de dessin");
+            }
         }
         set(0);
     }
