@@ -370,6 +370,14 @@ pub fn top_at(seed: Seed, x: i32, z: i32) -> i32 {
     (0..H).rev().find(|y| at(&col, *y) > 0.0).unwrap_or(0) as i32
 }
 
+/// G81 : le bloc (x, y, z) du relief est-il plein (avant l'eau et les grottes creusees) ?
+pub fn solid_at(seed: Seed, x: i32, y: i32, z: i32) -> bool {
+    if let Some(f) = crate::sekai::flat_of(seed) {
+        return y <= crate::sekai::flat_ground(f);
+    }
+    (0..H as i32).contains(&y) && at(&levels(seed, x, z), y as usize) > 0.0
+}
+
 /// Roche-mere ? Pleine en 0, puis 80, 60, 40 et 20 % de chances en 1, 2, 3 et 4.
 pub fn bedrock(seed: u32, x: i32, y: i32, z: i32) -> bool {
     y == 0 || ((1..=4).contains(&y) && (hash(x, y, z, seed.wrapping_add(30)) % 5) < (5 - y) as u32)

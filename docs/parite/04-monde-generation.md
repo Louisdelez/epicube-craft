@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **214 identiques** (92 %), **18 différents** (8 %), **0 absent** (après G80).
+**232 éléments Minecraft** comparés : **215 identiques** (93 %), **17 différents** (7 %), **0 absent** (après G81).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -42,12 +42,12 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 9 | 0 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 15 | 9 | 0 |
-| 7c. Petits ouvrages de décoration | 6 | 5 | 1 | 0 |
+| 7c. Petits ouvrages de décoration | 6 | 6 | 0 | 0 |
 | 8a. Nether ↔ Yomi | 27 | 25 | 2 | 0 |
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **214** | **18** | **0** |
+| **Total** | **232** | **215** | **17** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -311,7 +311,7 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 |---|---|---|---|---|
 | `monster_room` (10 essais/chunk + 4 profonds ; il faut 1 à 5 ouvertures sur une grotte ; 2 coffres max, stèle zombie/squelette/araignée) | donjon à stèle | Tanière : salle 7 × 7 × 5 de pierre moussue, stèle, 2 coffres, 1 chunk sur 14, Y 16..99 (MC −48..35) — `surface` de `shared/src/gen.rs` (les deux générations) | `identique` (génération 4, G54) : la tanière de Minecraft (`gen::dungeons`) : 10 essais par chunk de la cote 64 au haut du monde et 4 de 6 à 63, salle de 5 ou 7 de côté sur 4 de haut, sol et plafond pleins, une à cinq ouvertures sur l'air au pied des murs, sol moussu trois fois sur quatre, deux coffres en trois essais là où un seul mur touche, stèle de zombie (2 sur 4), de squelette ou d'araignée ; l'essai est ramené dans son chunk ; les générations 1 à 3 gardent la salle fixe | — |
 | `amethyst_geode` (1 chunk sur 24, Y −58..30, 4 couches dont 8,3 % d'améthyste bourgeonnante, fissure 95 %) | cristaux qui repoussent | Géode : basalte, hōkai-seki, suishō dont 8,3 % de roche-mère qui fait repousser les cristaux (D15g), vide ; rayon 5–7, 3 régions de 4 × 4 chunks sur 10 (≈ 1/53 chunks), Y 12..96 (MC −52..32) — `gen::geode` | `identique` (génération 4, G50) : la géode de Minecraft (`shared/src/geode.rs`) : un chunk sur 24, Y 6..94 (MC −58..30), trois ou quatre points à 4–6 blocs de l'origine, couches par la somme des inverses des distances (creux, suishō dont 8,3 % de roche-mère, hōkai-seki, basalte), fissure 95 fois sur 100, pousses sur 35 % des roches-mères à leur première face libre ; peinte chunk par chunk ; les générations 2 et 3 gardent `gen::geode` | — |
-| `fossil_upper` / `fossil_lower` (1 chunk sur 64) | os, décor, charbon/diamant | « Os de dragon » (E7g, génération 2, un chunk sur 64) : une échine et ses côtes ou un crâne de blocs d'ossements, tourné au hasard, un sur dix manquant ; en haut (cotes 64 à 127) un bloc voisin sur dix devient du charbon, en bas (0 à 56) du diamant ; jamais plus de quatre os à l'air — `shukuba::fossil` | `différent` : deux formes dessinées au lieu de huit gabarits ; tient dans son chunk | — |
+| `fossil_upper` / `fossil_lower` (1 chunk sur 64) | os, décor, charbon/diamant | « Os de dragon » (E7g, génération 2, un chunk sur 64) : une échine et ses côtes ou un crâne de blocs d'ossements, tourné au hasard, un sur dix manquant ; en haut (cotes 64 à 127) un bloc voisin sur dix devient du charbon, en bas (0 à 56) du diamant ; jamais plus de quatre os à l'air — `shukuba::fossil` ; G81 : en génération 4, FossilFeature (`shukuba::fossil_plan`) : au désert et aux marais seulement, un chunk sur 64 pour chacun des deux, huit formes aux tailles et aux nombres d'os des huit gabarits (quatre échines de 3 à 9 sur 13, quatre crânes), tournées au hasard, enfouies de 15 à 24 blocs sous le plus bas sol de leur emprise, abandonnées au-delà de quatre coins vides ; un os sur dix manque, le minerai par-dessus en garde un sur dix (charbon en haut, diamant d'ardoise en bas) ; à cheval sur les chunks | `identique` (génération 4) | — |
 | `desert_well` (1 chunk sur 1 000 dans le désert) | eau en désert, archéologie | Puits du désert (génération 2, un chunk du désert sur mille, sur le sable) : bassin de grès, eau en croix, margelle, quatre piliers, toit de demi-dalles ; deux cases de sable à fouiller sous l'eau (table du puits) — `structures::desert_well` | `identique` | — |
 | `iceberg_packed` (1/16) / `iceberg_blue` (1/200), `blue_ice` | glace, navigation | icebergs de glace tassée au centre d'un tronçon sur 16 des mers d'Okhotsk, cœur de glace bleue 1 fois sur 12 (≈ 1/192) — `gen::ice_features` (E2d) | `identique` (G63) : en génération 4, les icebergs de Minecraft (`shared/src/ryuhyo.rs`) : un chunk sur 16 de glace tassée, un sur 200 de glace bleue, depuis la mer ; ronds ou grands en ellipse tournée couronnée de neige, jusqu'à 43 cases au-dessus de l'eau et 18 dessous, bords effrités, arrondis et entaillés ; la glace bleue (0 à 19 essais, cotes 94 à 125) gagne l'eau contre la glace tassée ; un iceberg déborde sur les chunks voisins | « Ryūhyō » (glaces dérivantes) |
 | `ice_spike` (3/chunk) | pics de glace | trois essais par chunk dans la forêt de juhyō : colonnes de 5 à 10 blocs, flèche de 18 à 45 une fois sur 60 — `gen::ice_features` (E2d) | `identique` (génération 4, G55) : IceSpikeFeature (trois essais par chunk sur un bloc de neige, départ 0 à 3 au-dessus, 7 à 10 de haut, large de haut / 4 plus 0 ou 1, flèche de 10 à 39 plus haut une fois sur 60, racine 3 × 3 jusqu'à la cote 114, MC 50) et `ice_patch` (deux essais, disque de rayon 2 ou 3 sur trois blocs) — `shared/src/hyochu.rs` | (vient avec la Forêt de juhyō) |

@@ -3115,7 +3115,12 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
     // G69 : le puits et les os de dragon sont du decor : pas dans un monde tatami qui n'en a pas.
     if crate::sekai::flat_of(seed).is_none_or(|f| f.decor) {
         desert_well(c, seed, cx, cz, hs);
-        crate::shukuba::fossil(c, seed.n, cx, cz, hs);
+        // G81 : en generation 4, les os de dragon de Minecraft (desert et marais, huit formes, a cheval sur les chunks).
+        if seed.gen() >= 4 {
+            crate::shukuba::fossil4(c, seed, cx, cz);
+        } else {
+            crate::shukuba::fossil(c, seed.n, cx, cz, hs);
+        }
     }
     for l in near_chunk(seed, cx, cz) {
         place_layout(c, seed, cx, cz, hs, &l);

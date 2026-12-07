@@ -203,9 +203,227 @@ pub fn fossil(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) 
     }
 }
 
+/// G81 : les huit formes des os de dragon de la generation 4, aux tailles et aux nombres d'os des huit gabarits de
+/// Minecraft (quatre echines, quatre cranes) : (largeur, hauteur, longueur, os).
+pub const FOSSIL_FORMS: [(i32, i32, i32, usize); 8] = [(3, 3, 13, 37), (5, 4, 13, 61), (7, 4, 13, 97), (9, 5, 13, 121), (6, 5, 7, 86), (7, 5, 5, 75), (5, 4, 5, 58), (4, 4, 4, 32)];
+
+/// Les os d'une forme, dans sa boite : une echine (des vertebres en haut, des cotes qui descendent de chaque cote, les
+/// plus longues coupees d'abord) ou un crane (une coque arrondie, ses orbites et sa machoire ouverte).
+pub fn fossil_form(k: usize) -> Vec<[i32; 3]> {
+    let (w, h, d, n) = FOSSIL_FORMS[k];
+    let c = (w - 1) / 2;
+    let mut v: Vec<([i32; 3], i32)> = Vec::new();
+    if k < 4 {
+        for z in 0..d {
+            v.push(([c, h - 1, z], 0));
+        }
+        // Les cotes : du dos vers les flancs, puis vers le bas ; celles des z impairs d'abord, puis les autres.
+        for (pass, zs) in [(0, (1..d - 1).step_by(2).collect::<Vec<_>>()), (100, (2..d - 2).step_by(2).collect::<Vec<_>>())] {
+            for z in zs {
+                for side in [-1, 1] {
+                    let mut step = 0;
+                    for k in 1..=c {
+                        step += 1;
+                        v.push(([c + side * k, h - 1, z], pass + step));
+                    }
+                    for y in (0..h - 1).rev() {
+                        step += 1;
+                        v.push(([c + side * c, y, z], pass + step));
+                    }
+                }
+            }
+        }
+        // Sous les vertebres, en dernier.
+        for z in 0..d {
+            v.push(([c, h - 2, z], 1000));
+        }
+    } else {
+        let (rx, ry, rz) = (w as f32 / 2.0, h as f32 / 2.0, d as f32 / 2.0);
+        for x in 0..w {
+            for y in 0..h {
+                for z in 0..d {
+                    let e = ((x as f32 + 0.5 - rx) / rx).powi(2) + ((y as f32 + 0.5 - ry) / ry).powi(2) + ((z as f32 + 0.5 - rz) / rz).powi(2);
+                    let eye = z == d - 1 && y == h - 2 && (x == c - 1 || x == w - 1 - (c - 1)) && w >= 5;
+                    let jaw = y == 0 && z >= d / 2 && x > 0 && x < w - 1;
+                    if eye || jaw {
+                        continue;
+                    }
+                    v.push(([x, y, z], ((e - 0.8).abs() * 1000.0) as i32));
+                }
+            }
+        }
+    }
+    v.sort_by_key(|(p, r)| (*r, p[2], p[0], p[1]));
+    let mut seen = std::collections::HashSet::new();
+    v.into_iter().filter(|(p, _)| seen.insert(*p)).take(n).map(|(p, _)| p).collect()
+}
+
+/// G81 : un os de dragon de la generation 4 ne del'ensemble du chunk (scx, scz), comme FossilFeature : un chunk sur
+/// soixante-quatre pour chacun des deux (fossil_upper, fossil_lower), au desert et aux marais seulement ; une forme
+/// sur huit, tournee au hasard, centree sur sa case ; enfoui de 15 a 24 blocs sous le plus bas sol de son emprise
+/// (ou sous sa cote tiree, si elle est plus basse) ; abandonne si plus de quatre des huit coins de sa boite sont
+/// vides. Un os sur dix manque ; le gabarit de minerai, pose par-dessus, en garde un sur dix : du charbon en haut, du
+/// diamant d'ardoise en bas. Les cases peuvent deborder sur les chunks voisins.
+pub fn fossil_plan(seed: crate::gen::Seed, scx: i32, scz: i32, lower: bool) -> Option<std::rc::Rc<Vec<([i32; 3], (B, u8))>>> {
+    type Plan = Option<std::rc::Rc<Vec<([i32; 3], (B, u8))>>>;
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<(u32, u8, i32, i32, bool), Plan>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let key = (seed.n, seed.gen(), scx, scz, lower);
+    if let Some(p) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
+        return p;
+    }
+    let p = fossil_build(seed, scx, scz, lower).map(std::rc::Rc::new);
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 4096 {
+            c.clear();
+        }
+        c.insert(key, p.clone());
+    });
+    p
+}
+
+fn fossil_build(seed: crate::gen::Seed, scx: i32, scz: i32, lower: bool) -> Option<Vec<([i32; 3], (B, u8))>> {
+    let salt = if lower { 6403 } else { 6402 };
+    let h0 = hash(scx, salt, scz, seed.n.wrapping_add(salt as u32));
+    if h0 % 64 != 0 {
+        return None;
+    }
+    let mut rng = Rng::new(h0 as u64 | 1 << 36);
+    let (ox, oz) = (scx * 16 + rng.range(0, 16), scz * 16 + rng.range(0, 16));
+    // Les cotes de Minecraft : en haut de Y 0 au sommet, en bas du fond a Y -8 (ici 64 de plus).
+    let oy = if lower { rng.range(0, 57) } else { rng.range(64, crate::chunk::H as i32) };
+    use crate::pays::Pays::*;
+    if !matches!(crate::gen::pays_at(seed, ox, oz), Desert | Swamp | MangroveSwamp) {
+        return None;
+    }
+    let turn = rng.range(0, 4);
+    let k = rng.range(0, 8) as usize;
+    let (w, h, d, _) = FOSSIL_FORMS[k];
+    let (sx, sz) = if turn % 2 == 1 { (d, w) } else { (w, d) };
+    let (lx, lz) = (ox - sx / 2, oz - sz / 2);
+    let mut low = oy;
+    for x in lx..lx + sx {
+        for z in lz..lz + sz {
+            low = low.min(crate::chikei::top_at(seed, x, z) + 1);
+        }
+    }
+    let ty = (low - 15 - rng.range(0, 10)).max(10);
+    let empty = [lx, lx + sx - 1].iter().flat_map(|&x| [ty, ty + h - 1].map(move |y| (x, y))).flat_map(|(x, y)| [lz, lz + sz - 1].map(move |z| (x, y, z))).filter(|&(x, y, z)| !crate::chikei::solid_at(seed, x, y, z)).count();
+    if empty > 4 {
+        return None;
+    }
+    let ore = if lower { (DIAMOND_ORE, 1) } else { (COAL_ORE, 0) };
+    let mut out = Vec::new();
+    for b in fossil_form(k) {
+        let (x, z) = match turn {
+            0 => (b[0], b[2]),
+            1 => (sx - 1 - b[2], b[0]),
+            2 => (sx - 1 - b[0], sz - 1 - b[2]),
+            _ => (b[2], sz - 1 - b[0]),
+        };
+        let p = [lx + x, ty + b[1], lz + z];
+        let r = hash(p[0], p[1], p[2], h0);
+        if (r / 10) % 10 == 0 {
+            out.push((p, ore));
+        } else if r % 10 != 0 {
+            out.push((p, (BONE_BLOCK, 0)));
+        }
+    }
+    Some(out)
+}
+
+/// G81 : pose dans le chunk (cx, cz) la part qui lui revient des os de dragon des chunks d'alentour.
+pub fn fossil4(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32) {
+    for scx in cx - 1..=cx + 1 {
+        for scz in cz - 1..=cz + 1 {
+            for lower in [false, true] {
+                let Some(plan) = fossil_plan(seed, scx, scz, lower) else { continue };
+                for (p, (b, m)) in plan.iter() {
+                    let (x, z) = (p[0] - cx * 16, p[2] - cz * 16);
+                    if !(0..16).contains(&x) || !(0..16).contains(&z) || !(1..crate::chunk::H as i32 - 1).contains(&p[1]) {
+                        continue;
+                    }
+                    let i = crate::chunk::idx(x as usize, p[1] as usize, z as usize);
+                    // Ce que les decors ne remplacent pas (features_cannot_replace).
+                    if matches!(c.b[i], crate::blocks::BEDROCK) {
+                        continue;
+                    }
+                    c.b[i] = *b;
+                    c.m[i] = *m;
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G81 : les huit formes ont la taille et le nombre d'os des gabarits de Minecraft ; en generation 4, les os ne
+    /// sont qu'au desert et aux marais, enfouis, et debordent sur les chunks voisins.
+    #[test]
+    fn dragon_bones_like_minecraft() {
+        for (k, (w, h, d, n)) in FOSSIL_FORMS.iter().enumerate() {
+            let f = fossil_form(k);
+            assert_eq!(f.len(), *n, "forme {k}");
+            assert!(f.iter().all(|p| (0..*w).contains(&p[0]) && (0..*h).contains(&p[1]) && (0..*d).contains(&p[2])));
+            let distinct: std::collections::HashSet<_> = f.iter().collect();
+            assert_eq!(distinct.len(), *n);
+            // La boite est remplie dans ses trois sens.
+            assert_eq!((f.iter().map(|p| p[0]).max(), f.iter().map(|p| p[2]).max()), (Some(w - 1), Some(d - 1)), "forme {k}");
+        }
+        let seed = crate::gen::Seed::new(20251, 4);
+        let (mut plans, mut wide, mut lows) = (0, 0, 0);
+        // Autour d'une tombe du desert et d'une cabane du marais.
+        let near: Vec<(i32, i32)> = [crate::haichi::PYRAMIDS, crate::haichi::SWAMP_HUTS]
+            .iter()
+            .filter_map(|set| crate::structures::sites_in(seed, &[*set], 0, 0, 20000).into_iter().next())
+            .map(|l| (l.site.x.div_euclid(16), l.site.z.div_euclid(16)))
+            .collect();
+        assert_eq!(near.len(), 2);
+        for (scx, scz) in near.iter().flat_map(|&(x, z)| (x - 40..x + 40).flat_map(move |a| (z - 40..z + 40).map(move |b| (a, b)))) {
+            {
+                for lower in [false, true] {
+                    let Some(p) = fossil_plan(seed, scx, scz, lower) else { continue };
+                    plans += 1;
+                    lows += lower as usize;
+                    let ores = p.iter().filter(|(_, b)| b.0 != BONE_BLOCK).count();
+                    assert!(ores * 4 < p.len(), "{ores} / {}", p.len());
+                    for (q, (b, m)) in p.iter() {
+                        assert!(*b == BONE_BLOCK || (*b, *m) == if lower { (DIAMOND_ORE, 1) } else { (COAL_ORE, 0) });
+                        assert!(q[1] + 15 <= crate::chikei::top_at(seed, q[0], q[2]) + 1 + 5, "enfoui");
+                        if lower {
+                            assert!(q[1] < 64 - 8 + 5);
+                        }
+                    }
+                    let first = p[0].0;
+                    use crate::pays::Pays::*;
+                    let cx = first[0].div_euclid(16);
+                    assert!((cx - scx).abs() <= 1);
+                    if p.iter().any(|(q, _)| q[0].div_euclid(16) != scx || q[2].div_euclid(16) != scz) {
+                        wide += 1;
+                        // Dans les chunks generes, de part et d'autre du bord.
+                        if wide == 1 {
+                            let mut chunks = std::collections::HashMap::new();
+                            let mut same = 0;
+                            for (q, blk) in p.iter() {
+                                let key = (q[0].div_euclid(16), q[2].div_euclid(16));
+                                let c = chunks.entry(key).or_insert_with(|| crate::gen::generate(0, seed, key.0, key.1));
+                                let i = crate::chunk::idx(q[0].rem_euclid(16) as usize, q[1] as usize, q[2].rem_euclid(16) as usize);
+                                same += ((c.b[i], c.m[i]) == *blk) as usize;
+                            }
+                            assert!(chunks.len() >= 2 && same * 10 >= p.len() * 9, "{same} / {} dans {} chunks", p.len(), chunks.len());
+                        }
+                    }
+                    let _ = (Desert, Swamp, MangroveSwamp);
+                }
+            }
+        }
+        assert!(plans >= 3 && wide >= 1 && lows >= 1, "{plans} os, {wide} a cheval, {lows} en bas");
+    }
 
     /// E7g : le plan du relais (chemins, maisons), sa tour et ses maisons comblees de gravier a fouiller.
     #[test]
