@@ -127,6 +127,20 @@ pub struct Piece {
     pub seed: u32,
 }
 
+impl Piece {
+    /// La position du monde d'un point de la piece (getWorldX, getWorldZ).
+    pub(crate) fn world(&self, x: i32, y: i32, z: i32) -> [i32; 3] {
+        let b = self.bb;
+        let (wx, wz) = match self.dir {
+            NORTH => (b.x0 + x, b.z1 - z),
+            WEST => (b.x1 - z, b.z0 + x),
+            EAST => (b.x0 + z, b.z0 + x),
+            _ => (b.x0 + x, b.z0 + z),
+        };
+        [wx, b.y0 + y, wz]
+    }
+}
+
 /// Le decalage et la taille de chaque piece (le `createPiece` de chacune) : (ox, oy, oz, largeur, hauteur, longueur).
 fn dims(kind: Kind) -> (i32, i32, i32, i32, i32, i32) {
     match kind {
@@ -181,6 +195,8 @@ fn weights(castle: bool) -> Vec<Weight> {
 pub struct Fort {
     pub pieces: Vec<Piece>,
     pub bb: Bb,
+    /// G85 : en generation 4, chaque piece a le dessin de NetherFortressPieces.
+    pub mc: bool,
 }
 
 impl Fort {
@@ -355,7 +371,7 @@ pub fn plan(seed: crate::gen::Seed, chunk: [i32; 2]) -> Fort {
     }
     bb.y0 += dy;
     bb.y1 += dy;
-    Fort { pieces: b.pieces, bb }
+    Fort { pieces: b.pieces, bb, mc: seed.gen() >= 4 }
 }
 
 thread_local! {
@@ -416,7 +432,12 @@ pub fn paint(c: &mut Chunk, f: &Fort, cx: i32, cz: i32) {
     }
     for p in &f.pieces {
         if p.bb.x1 >= x0 && p.bb.x0 <= x0 + 15 && p.bb.z1 >= z0 && p.bb.z0 <= z0 + 15 {
-            Painter { c, p, x0, z0 }.paint();
+            let mut painter = Painter { c, p, x0, z0 };
+            if f.mc {
+                painter.paint4();
+            } else {
+                painter.paint();
+            }
         }
     }
 }
@@ -441,14 +462,7 @@ pub(crate) struct Painter<'a> {
 impl Painter<'_> {
     /// La position du monde d'un point de la piece (getWorldX, getWorldZ).
     pub(crate) fn world(&self, x: i32, y: i32, z: i32) -> [i32; 3] {
-        let b = self.p.bb;
-        let (wx, wz) = match self.p.dir {
-            NORTH => (b.x0 + x, b.z1 - z),
-            WEST => (b.x1 - z, b.z0 + x),
-            EAST => (b.x0 + z, b.z0 + x),
-            _ => (b.x0 + x, b.z0 + z),
-        };
-        [wx, b.y0 + y, wz]
+        self.p.world(x, y, z)
     }
 
     /// Le sens du monde d'un sens de la piece (dx en travers, dz vers l'avant), en indice de `signal::DIRS4`.
@@ -519,6 +533,458 @@ impl Painter<'_> {
     /// Une palissade, a relier a ses voisines (le client et le pont les relient d'eux-memes).
     fn fence(&mut self, x: i32, y: i32, z: i32) {
         self.put(x, y, z, KURO_FENCE, 0);
+    }
+
+    /// G85 : le dessin de chaque piece de NetherFortressPieces (generateBox, fillColumnDown, placeBlock), en
+    /// kuro-renga et ses palissades ; la stele du wanyudo au trone (le spawner de blazes) ; les reishi du jardin
+    /// jeunes (age 0) sur le sable des ames ; le coffre des tournants (1 sur 3).
+    fn paint4(&mut self) {
+        let k = kuro();
+        match self.p.kind {
+            Kind::BridgeCrossing => {
+                self.fill(7, 3, 0, 11, 4, 18, k);
+                self.fill(0, 3, 7, 18, 4, 11, k);
+                self.fill(8, 5, 0, 10, 7, 18, AIR);
+                self.fill(0, 5, 8, 18, 7, 10, AIR);
+                self.fill(7, 5, 0, 7, 5, 7, k);
+                self.fill(7, 5, 11, 7, 5, 18, k);
+                self.fill(11, 5, 0, 11, 5, 7, k);
+                self.fill(11, 5, 11, 11, 5, 18, k);
+                self.fill(0, 5, 7, 7, 5, 7, k);
+                self.fill(11, 5, 7, 18, 5, 7, k);
+                self.fill(0, 5, 11, 7, 5, 11, k);
+                self.fill(11, 5, 11, 18, 5, 11, k);
+                self.fill(7, 2, 0, 11, 2, 5, k);
+                self.fill(7, 2, 13, 11, 2, 18, k);
+                self.fill(7, 0, 0, 11, 1, 3, k);
+                self.fill(7, 0, 15, 11, 1, 18, k);
+                for x in 7..=11 {
+                    for z in 0..=2 {
+                        self.pile(x, -1, z);
+                        self.pile(x, -1, 18 - z);
+                    }
+                }
+                self.fill(0, 2, 7, 5, 2, 11, k);
+                self.fill(13, 2, 7, 18, 2, 11, k);
+                self.fill(0, 0, 7, 3, 1, 11, k);
+                self.fill(15, 0, 7, 18, 1, 11, k);
+                for x in 0..=2 {
+                    for z in 7..=11 {
+                        self.pile(x, -1, z);
+                        self.pile(18 - x, -1, z);
+                    }
+                }
+            }
+            Kind::BridgeEnd => {
+                let mut rng = Rng::new(self.p.seed as u64);
+                for x in 0..=4 {
+                    for y in 3..=4 {
+                        let z = rng.range(0, 8);
+                        self.fill(x, y, 0, x, y, z, k);
+                    }
+                }
+                let mut z = rng.range(0, 8);
+                self.fill(0, 5, 0, 0, 5, z, k);
+                z = rng.range(0, 8);
+                self.fill(4, 5, 0, 4, 5, z, k);
+                for x in 0..=4 {
+                    let zx = rng.range(0, 5);
+                    self.fill(x, 2, 0, x, 2, zx, k);
+                }
+                for x in 0..=4 {
+                    for y in 0..=1 {
+                        let zx = rng.range(0, 3);
+                        self.fill(x, y, 0, x, y, zx, k);
+                    }
+                }
+            }
+            Kind::BridgeStraight => {
+                self.fill(0, 3, 0, 4, 4, 18, k);
+                self.fill(1, 5, 0, 3, 7, 18, AIR);
+                self.fill(0, 5, 0, 0, 5, 18, k);
+                self.fill(4, 5, 0, 4, 5, 18, k);
+                self.fill(0, 2, 0, 4, 2, 5, k);
+                self.fill(0, 2, 13, 4, 2, 18, k);
+                self.fill(0, 0, 0, 4, 1, 3, k);
+                self.fill(0, 0, 15, 4, 1, 18, k);
+                for x in 0..=4 {
+                    for z in 0..=2 {
+                        self.pile(x, -1, z);
+                        self.pile(x, -1, 18 - z);
+                    }
+                }
+                self.fill(0, 1, 1, 0, 4, 1, KURO_FENCE);
+                self.fill(0, 3, 4, 0, 4, 4, KURO_FENCE);
+                self.fill(0, 3, 14, 0, 4, 14, KURO_FENCE);
+                self.fill(0, 1, 17, 0, 4, 17, KURO_FENCE);
+                self.fill(4, 1, 1, 4, 4, 1, KURO_FENCE);
+                self.fill(4, 3, 4, 4, 4, 4, KURO_FENCE);
+                self.fill(4, 3, 14, 4, 4, 14, KURO_FENCE);
+                self.fill(4, 1, 17, 4, 4, 17, KURO_FENCE);
+            }
+            Kind::CorridorStairs => {
+                for step in 0..=9 {
+                    let floor = i32::max(1, 7 - step);
+                    let roof = i32::min(i32::max(floor + 5, 14 - step), 13);
+                    let z = step;
+                    self.fill(0, 0, z, 4, floor, z, k);
+                    self.fill(1, floor + 1, z, 3, roof - 1, z, AIR);
+                    if step <= 6 {
+                        self.step_of(stairs(), 1, floor + 1, z, 0, -1);
+                        self.step_of(stairs(), 2, floor + 1, z, 0, -1);
+                        self.step_of(stairs(), 3, floor + 1, z, 0, -1);
+                    }
+                    self.fill(0, roof, z, 4, roof, z, k);
+                    self.fill(0, floor + 1, z, 0, roof - 1, z, k);
+                    self.fill(4, floor + 1, z, 4, roof - 1, z, k);
+                    if (step & 1) == 0 {
+                        self.fill(0, floor + 2, z, 0, floor + 3, z, KURO_FENCE);
+                        self.fill(4, floor + 2, z, 4, floor + 3, z, KURO_FENCE);
+                    }
+                    for x in 0..=4 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+            Kind::Balcony => {
+                self.fill(0, 0, 0, 8, 1, 8, k);
+                self.fill(0, 2, 0, 8, 5, 8, AIR);
+                self.fill(0, 6, 0, 8, 6, 5, k);
+                self.fill(0, 2, 0, 2, 5, 0, k);
+                self.fill(6, 2, 0, 8, 5, 0, k);
+                self.fill(1, 3, 0, 1, 4, 0, KURO_FENCE);
+                self.fill(7, 3, 0, 7, 4, 0, KURO_FENCE);
+                self.fill(0, 2, 4, 8, 2, 8, k);
+                self.fill(1, 1, 4, 2, 2, 4, AIR);
+                self.fill(6, 1, 4, 7, 2, 4, AIR);
+                self.fill(1, 3, 8, 7, 3, 8, KURO_FENCE);
+                self.put(0, 3, 8, KURO_FENCE, 0);
+                self.put(8, 3, 8, KURO_FENCE, 0);
+                self.fill(0, 3, 6, 0, 3, 7, KURO_FENCE);
+                self.fill(8, 3, 6, 8, 3, 7, KURO_FENCE);
+                self.fill(0, 3, 4, 0, 5, 5, k);
+                self.fill(8, 3, 4, 8, 5, 5, k);
+                self.fill(1, 3, 5, 2, 5, 5, k);
+                self.fill(6, 3, 5, 7, 5, 5, k);
+                self.fill(1, 4, 5, 1, 5, 5, KURO_FENCE);
+                self.fill(7, 4, 5, 7, 5, 5, KURO_FENCE);
+                for z in 0..=5 {
+                    for x in 0..=8 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+            Kind::Entrance => {
+                self.fill(0, 3, 0, 12, 4, 12, k);
+                self.fill(0, 5, 0, 12, 13, 12, AIR);
+                self.fill(0, 5, 0, 1, 12, 12, k);
+                self.fill(11, 5, 0, 12, 12, 12, k);
+                self.fill(2, 5, 11, 4, 12, 12, k);
+                self.fill(8, 5, 11, 10, 12, 12, k);
+                self.fill(5, 9, 11, 7, 12, 12, k);
+                self.fill(2, 5, 0, 4, 12, 1, k);
+                self.fill(8, 5, 0, 10, 12, 1, k);
+                self.fill(5, 9, 0, 7, 12, 1, k);
+                self.fill(2, 11, 2, 10, 12, 10, k);
+                self.fill(5, 8, 0, 7, 8, 0, KURO_FENCE);
+                for i in (1..=11).step_by(2) {
+                    self.fill(i, 10, 0, i, 11, 0, KURO_FENCE);
+                    self.fill(i, 10, 12, i, 11, 12, KURO_FENCE);
+                    self.fill(0, 10, i, 0, 11, i, KURO_FENCE);
+                    self.fill(12, 10, i, 12, 11, i, KURO_FENCE);
+                    self.put(i, 13, 0, k, 0);
+                    self.put(i, 13, 12, k, 0);
+                    self.put(0, 13, i, k, 0);
+                    self.put(12, 13, i, k, 0);
+                    if i != 11 {
+                        self.put(i + 1, 13, 0, KURO_FENCE, 0);
+                        self.put(i + 1, 13, 12, KURO_FENCE, 0);
+                        self.put(0, 13, i + 1, KURO_FENCE, 0);
+                        self.put(12, 13, i + 1, KURO_FENCE, 0);
+                    }
+                }
+                self.put(0, 13, 0, KURO_FENCE, 0);
+                self.put(0, 13, 12, KURO_FENCE, 0);
+                self.put(12, 13, 12, KURO_FENCE, 0);
+                self.put(12, 13, 0, KURO_FENCE, 0);
+                for z in (3..=9).step_by(2) {
+                    self.fill(1, 7, z, 1, 8, z, KURO_FENCE);
+                    self.fill(11, 7, z, 11, 8, z, KURO_FENCE);
+                }
+                self.fill(4, 2, 0, 8, 2, 12, k);
+                self.fill(0, 2, 4, 12, 2, 8, k);
+                self.fill(4, 0, 0, 8, 1, 3, k);
+                self.fill(4, 0, 9, 8, 1, 12, k);
+                self.fill(0, 0, 4, 3, 1, 8, k);
+                self.fill(9, 0, 4, 12, 1, 8, k);
+                for x in 4..=8 {
+                    for z in 0..=2 {
+                        self.pile(x, -1, z);
+                        self.pile(x, -1, 12 - z);
+                    }
+                }
+                for x in 0..=2 {
+                    for z in 4..=8 {
+                        self.pile(x, -1, z);
+                        self.pile(12 - x, -1, z);
+                    }
+                }
+                self.fill(5, 5, 5, 7, 5, 7, k);
+                self.fill(6, 1, 6, 6, 4, 6, AIR);
+                self.put(6, 0, 6, k, 0);
+                self.put(6, 5, 6, LAVA, 0);
+            }
+            Kind::CorridorCrossing => {
+                self.fill(0, 0, 0, 4, 1, 4, k);
+                self.fill(0, 2, 0, 4, 5, 4, AIR);
+                self.fill(0, 2, 0, 0, 5, 0, k);
+                self.fill(4, 2, 0, 4, 5, 0, k);
+                self.fill(0, 2, 4, 0, 5, 4, k);
+                self.fill(4, 2, 4, 4, 5, 4, k);
+                self.fill(0, 6, 0, 4, 6, 4, k);
+                for x in 0..=4 {
+                    for z in 0..=4 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+            Kind::LeftTurn => {
+                self.fill(0, 0, 0, 4, 1, 4, k);
+                self.fill(0, 2, 0, 4, 5, 4, AIR);
+                self.fill(4, 2, 0, 4, 5, 4, k);
+                self.fill(4, 3, 1, 4, 4, 1, KURO_FENCE);
+                self.fill(4, 3, 3, 4, 4, 3, KURO_FENCE);
+                self.fill(0, 2, 0, 0, 5, 0, k);
+                self.fill(0, 2, 4, 3, 5, 4, k);
+                self.fill(1, 3, 4, 1, 4, 4, KURO_FENCE);
+                self.fill(3, 3, 4, 3, 4, 4, KURO_FENCE);
+                if self.p.chest {
+                    self.put(3, 2, 3, CHEST, LOOT);
+                }
+                self.fill(0, 6, 0, 4, 6, 4, k);
+                for x in 0..=4 {
+                    for z in 0..=4 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+            Kind::Corridor => {
+                self.fill(0, 0, 0, 4, 1, 4, k);
+                self.fill(0, 2, 0, 4, 5, 4, AIR);
+                self.fill(0, 2, 0, 0, 5, 4, k);
+                self.fill(4, 2, 0, 4, 5, 4, k);
+                self.fill(0, 3, 1, 0, 4, 1, KURO_FENCE);
+                self.fill(0, 3, 3, 0, 4, 3, KURO_FENCE);
+                self.fill(4, 3, 1, 4, 4, 1, KURO_FENCE);
+                self.fill(4, 3, 3, 4, 4, 3, KURO_FENCE);
+                self.fill(0, 6, 0, 4, 6, 4, k);
+                for x in 0..=4 {
+                    for z in 0..=4 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+            Kind::RightTurn => {
+                self.fill(0, 0, 0, 4, 1, 4, k);
+                self.fill(0, 2, 0, 4, 5, 4, AIR);
+                self.fill(0, 2, 0, 0, 5, 4, k);
+                self.fill(0, 3, 1, 0, 4, 1, KURO_FENCE);
+                self.fill(0, 3, 3, 0, 4, 3, KURO_FENCE);
+                self.fill(4, 2, 0, 4, 5, 0, k);
+                self.fill(1, 2, 4, 4, 5, 4, k);
+                self.fill(1, 3, 4, 1, 4, 4, KURO_FENCE);
+                self.fill(3, 3, 4, 3, 4, 4, KURO_FENCE);
+                if self.p.chest {
+                    self.put(1, 2, 3, CHEST, LOOT);
+                }
+                self.fill(0, 6, 0, 4, 6, 4, k);
+                for x in 0..=4 {
+                    for z in 0..=4 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+            Kind::StalkRoom => {
+                self.fill(0, 3, 0, 12, 4, 12, k);
+                self.fill(0, 5, 0, 12, 13, 12, AIR);
+                self.fill(0, 5, 0, 1, 12, 12, k);
+                self.fill(11, 5, 0, 12, 12, 12, k);
+                self.fill(2, 5, 11, 4, 12, 12, k);
+                self.fill(8, 5, 11, 10, 12, 12, k);
+                self.fill(5, 9, 11, 7, 12, 12, k);
+                self.fill(2, 5, 0, 4, 12, 1, k);
+                self.fill(8, 5, 0, 10, 12, 1, k);
+                self.fill(5, 9, 0, 7, 12, 1, k);
+                self.fill(2, 11, 2, 10, 12, 10, k);
+                for i in (1..=11).step_by(2) {
+                    self.fill(i, 10, 0, i, 11, 0, KURO_FENCE);
+                    self.fill(i, 10, 12, i, 11, 12, KURO_FENCE);
+                    self.fill(0, 10, i, 0, 11, i, KURO_FENCE);
+                    self.fill(12, 10, i, 12, 11, i, KURO_FENCE);
+                    self.put(i, 13, 0, k, 0);
+                    self.put(i, 13, 12, k, 0);
+                    self.put(0, 13, i, k, 0);
+                    self.put(12, 13, i, k, 0);
+                    if i != 11 {
+                        self.put(i + 1, 13, 0, KURO_FENCE, 0);
+                        self.put(i + 1, 13, 12, KURO_FENCE, 0);
+                        self.put(0, 13, i + 1, KURO_FENCE, 0);
+                        self.put(12, 13, i + 1, KURO_FENCE, 0);
+                    }
+                }
+                self.put(0, 13, 0, KURO_FENCE, 0);
+                self.put(0, 13, 12, KURO_FENCE, 0);
+                self.put(12, 13, 12, KURO_FENCE, 0);
+                self.put(12, 13, 0, KURO_FENCE, 0);
+                for z in (3..=9).step_by(2) {
+                    self.fill(1, 7, z, 1, 8, z, KURO_FENCE);
+                    self.fill(11, 7, z, 11, 8, z, KURO_FENCE);
+                }
+                for i in 0..=6 {
+                    let z = i + 4;
+                    for x in 5..=7 {
+                        self.step_of(stairs(), x, 5 + i, z, 0, 1);
+                    }
+                    if z >= 5 && z <= 8 {
+                        self.fill(5, 5, z, 7, i + 4, z, k);
+                    } else if z >= 9 && z <= 10 {
+                        self.fill(5, 8, z, 7, i + 4, z, k);
+                    }
+                    if i >= 1 {
+                        self.fill(5, 6 + i, z, 7, 9 + i, z, AIR);
+                    }
+                }
+                for x in 5..=7 {
+                    self.step_of(stairs(), x, 12, 11, 0, 1);
+                }
+                self.fill(5, 6, 7, 5, 7, 7, KURO_FENCE);
+                self.fill(7, 6, 7, 7, 7, 7, KURO_FENCE);
+                self.fill(5, 13, 12, 7, 13, 12, AIR);
+                self.fill(2, 5, 2, 3, 5, 3, k);
+                self.fill(2, 5, 9, 3, 5, 10, k);
+                self.fill(2, 5, 4, 2, 5, 8, k);
+                self.fill(9, 5, 2, 10, 5, 3, k);
+                self.fill(9, 5, 9, 10, 5, 10, k);
+                self.fill(10, 5, 4, 10, 5, 8, k);
+                self.step_of(stairs(), 4, 5, 2, -1, 0);
+                self.step_of(stairs(), 4, 5, 3, -1, 0);
+                self.step_of(stairs(), 4, 5, 9, -1, 0);
+                self.step_of(stairs(), 4, 5, 10, -1, 0);
+                self.step_of(stairs(), 8, 5, 2, 1, 0);
+                self.step_of(stairs(), 8, 5, 3, 1, 0);
+                self.step_of(stairs(), 8, 5, 9, 1, 0);
+                self.step_of(stairs(), 8, 5, 10, 1, 0);
+                self.fill(3, 4, 4, 4, 4, 8, SOUL_SAND);
+                self.fill(8, 4, 4, 9, 4, 8, SOUL_SAND);
+                self.fill(3, 5, 4, 4, 5, 8, REISHI);
+                self.fill(8, 5, 4, 9, 5, 8, REISHI);
+                self.fill(4, 2, 0, 8, 2, 12, k);
+                self.fill(0, 2, 4, 12, 2, 8, k);
+                self.fill(4, 0, 0, 8, 1, 3, k);
+                self.fill(4, 0, 9, 8, 1, 12, k);
+                self.fill(0, 0, 4, 3, 1, 8, k);
+                self.fill(9, 0, 4, 12, 1, 8, k);
+                for x in 4..=8 {
+                    for z in 0..=2 {
+                        self.pile(x, -1, z);
+                        self.pile(x, -1, 12 - z);
+                    }
+                }
+                for x in 0..=2 {
+                    for z in 4..=8 {
+                        self.pile(x, -1, z);
+                        self.pile(12 - x, -1, z);
+                    }
+                }
+            }
+            Kind::Throne => {
+                self.fill(0, 2, 0, 6, 7, 7, AIR);
+                self.fill(1, 0, 0, 5, 1, 7, k);
+                self.fill(1, 2, 1, 5, 2, 7, k);
+                self.fill(1, 3, 2, 5, 3, 7, k);
+                self.fill(1, 4, 3, 5, 4, 7, k);
+                self.fill(1, 2, 0, 1, 4, 2, k);
+                self.fill(5, 2, 0, 5, 4, 2, k);
+                self.fill(1, 5, 2, 1, 5, 3, k);
+                self.fill(5, 5, 2, 5, 5, 3, k);
+                self.fill(0, 5, 3, 0, 5, 8, k);
+                self.fill(6, 5, 3, 6, 5, 8, k);
+                self.fill(1, 5, 8, 5, 5, 8, k);
+                self.put(1, 6, 3, KURO_FENCE, 0);
+                self.put(5, 6, 3, KURO_FENCE, 0);
+                self.put(0, 6, 3, KURO_FENCE, 0);
+                self.put(6, 6, 3, KURO_FENCE, 0);
+                self.fill(0, 6, 4, 0, 6, 7, KURO_FENCE);
+                self.fill(6, 6, 4, 6, 6, 7, KURO_FENCE);
+                self.put(0, 6, 8, KURO_FENCE, 0);
+                self.put(6, 6, 8, KURO_FENCE, 0);
+                self.fill(1, 6, 8, 5, 6, 8, KURO_FENCE);
+                self.put(1, 7, 8, KURO_FENCE, 0);
+                self.fill(2, 7, 8, 4, 7, 8, KURO_FENCE);
+                self.put(5, 7, 8, KURO_FENCE, 0);
+                self.put(2, 8, 8, KURO_FENCE, 0);
+                self.put(3, 8, 8, KURO_FENCE, 0);
+                self.put(4, 8, 8, KURO_FENCE, 0);
+                // La stele du wanyudo (le spawner de blazes).
+                self.put(3, 5, 5, SPAWNER, crate::mobs::BRAISIER);
+                for x in 0..=6 {
+                    for z in 0..=6 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+            Kind::RoomCrossing => {
+                self.fill(0, 0, 0, 6, 1, 6, k);
+                self.fill(0, 2, 0, 6, 7, 6, AIR);
+                self.fill(0, 2, 0, 1, 6, 0, k);
+                self.fill(0, 2, 6, 1, 6, 6, k);
+                self.fill(5, 2, 0, 6, 6, 0, k);
+                self.fill(5, 2, 6, 6, 6, 6, k);
+                self.fill(0, 2, 0, 0, 6, 1, k);
+                self.fill(0, 2, 5, 0, 6, 6, k);
+                self.fill(6, 2, 0, 6, 6, 1, k);
+                self.fill(6, 2, 5, 6, 6, 6, k);
+                self.fill(2, 6, 0, 4, 6, 0, k);
+                self.fill(2, 5, 0, 4, 5, 0, KURO_FENCE);
+                self.fill(2, 6, 6, 4, 6, 6, k);
+                self.fill(2, 5, 6, 4, 5, 6, KURO_FENCE);
+                self.fill(0, 6, 2, 0, 6, 4, k);
+                self.fill(0, 5, 2, 0, 5, 4, KURO_FENCE);
+                self.fill(6, 6, 2, 6, 6, 4, k);
+                self.fill(6, 5, 2, 6, 5, 4, KURO_FENCE);
+                for x in 0..=6 {
+                    for z in 0..=6 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+            Kind::StairsRoom => {
+                self.fill(0, 0, 0, 6, 1, 6, k);
+                self.fill(0, 2, 0, 6, 10, 6, AIR);
+                self.fill(0, 2, 0, 1, 8, 0, k);
+                self.fill(5, 2, 0, 6, 8, 0, k);
+                self.fill(0, 2, 1, 0, 8, 6, k);
+                self.fill(6, 2, 1, 6, 8, 6, k);
+                self.fill(1, 2, 6, 5, 8, 6, k);
+                self.fill(0, 3, 2, 0, 5, 4, KURO_FENCE);
+                self.fill(6, 3, 2, 6, 5, 2, KURO_FENCE);
+                self.fill(6, 3, 4, 6, 5, 4, KURO_FENCE);
+                self.put(5, 2, 5, k, 0);
+                self.fill(4, 2, 5, 4, 3, 5, k);
+                self.fill(3, 2, 5, 3, 4, 5, k);
+                self.fill(2, 2, 5, 2, 5, 5, k);
+                self.fill(1, 2, 5, 1, 6, 5, k);
+                self.fill(1, 7, 1, 5, 7, 4, k);
+                self.fill(6, 8, 2, 6, 8, 4, AIR);
+                self.fill(2, 6, 0, 4, 8, 0, k);
+                self.fill(2, 5, 0, 4, 5, 0, KURO_FENCE);
+                for x in 0..=6 {
+                    for z in 0..=6 {
+                        self.pile(x, -1, z);
+                    }
+                }
+            }
+        }
     }
 
     fn paint(&mut self) {
@@ -910,5 +1376,43 @@ mod tests {
             }
         }
         assert_eq!(found, (true, true, true));
+    }
+
+    /// G85 : en generation 4, chaque piece a le dessin de NetherFortressPieces : la stele du trone a (3, 5, 5), les
+    /// reishi jeunes du jardin sur leur lit de sable des ames, les marches du couloir en pente, le puits de lave de
+    /// l'entree, les palissades prises dans le tablier du pont droit.
+    #[test]
+    fn the_fortress_pieces_are_minecraft_s() {
+        let seed = crate::gen::Seed::new(12345, 4);
+        let mut chunks: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut at = |w: [i32; 3]| {
+            let key = (w[0].div_euclid(16), w[2].div_euclid(16));
+            let c = chunks.entry(key).or_insert_with(|| crate::gen::generate(1, seed, key.0, key.1));
+            let i = crate::chunk::idx(w[0].rem_euclid(16) as usize, w[1] as usize, w[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i])
+        };
+        let mut seen = HashMap::new();
+        for rx in -6..6 {
+            for rz in -6..6 {
+                let Some(f) = fortress(seed, rx, rz) else { continue };
+                assert!(f.mc && !fortress(SEED, rx, rz).is_some_and(|g| g.mc));
+                for p in &f.pieces {
+                    if seen.contains_key(&format!("{:?}", p.kind)) {
+                        continue;
+                    }
+                    let ok = match p.kind {
+                        Kind::Throne => at(p.world(3, 5, 5)) == (SPAWNER, crate::mobs::BRAISIER) && at(p.world(3, 4, 5)).0 == kuro(),
+                        Kind::StalkRoom => at(p.world(3, 5, 4)) == (REISHI, 0) && at(p.world(3, 4, 4)).0 == SOUL_SAND && at(p.world(6, 5, 4)).0 == stairs(),
+                        Kind::CorridorStairs => at(p.world(2, 8, 0)).0 == stairs() && at(p.world(2, 2, 6)).0 == stairs() && at(p.world(2, 3, 6)).0 == AIR,
+                        Kind::Entrance => at(p.world(6, 5, 6)).0 == LAVA && at(p.world(6, 0, 6)).0 == kuro(),
+                        Kind::BridgeStraight => at(p.world(0, 4, 1)).0 == KURO_FENCE && at(p.world(2, 4, 1)).0 == kuro(),
+                        _ => continue,
+                    };
+                    assert!(ok, "{:?} {:?}", p.kind, p.bb);
+                    seen.insert(format!("{:?}", p.kind), ());
+                }
+            }
+        }
+        assert_eq!(seen.len(), 5, "{seen:?}");
     }
 }
