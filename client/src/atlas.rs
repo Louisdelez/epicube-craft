@@ -1133,6 +1133,26 @@ mod tests_g75 {
 }
 
 #[cfg(test)]
+mod tests_g79 {
+    /// La bordure d'herbe du flanc (et elle seule) porte l'alpha 254 que la teinte du pays colore.
+    #[test]
+    fn grass_side_has_its_tintable_rim() {
+        let img = super::build();
+        let t = shared::blocks::t::GRASS_SIDE as usize;
+        let (ox, oy) = ((t % 32) * super::TILE, (t / 32) * super::TILE);
+        let alpha = |x: usize, y: usize| img.0[((oy + y) * super::AT + ox + x) * 4 + 3];
+        assert_eq!(alpha(super::TILE / 2, 1), 254, "le haut du flanc est de l'herbe");
+        assert_eq!(alpha(super::TILE / 2, super::TILE - 2), 255, "le bas est de la terre");
+        let rim = (0..super::TILE).flat_map(|y| (0..super::TILE).map(move |x| (x, y))).filter(|&(x, y)| alpha(x, y) == 254).count();
+        assert!(rim > super::TILE * 4 && rim < super::TILE * super::TILE / 2, "{rim}");
+        // La neige du flanc enneige ne se teint pas.
+        let s = shared::blocks::t::SNOW_SIDE as usize;
+        let (sx, sy) = ((s % 32) * super::TILE, (s / 32) * super::TILE);
+        assert_eq!(img.0[((sy + 1) * super::AT + sx + super::TILE / 2) * 4 + 3], 255);
+    }
+}
+
+#[cfg(test)]
 mod palette_pont {
     /// Outil : ecrit la couleur moyenne de chaque bloc dans pont/src/palette.rs, pour le pont Roblox.
     /// A relancer quand une texture change : cargo test -p client --lib ecrire_la_palette -- --ignored

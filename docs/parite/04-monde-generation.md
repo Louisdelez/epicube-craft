@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **212 identiques** (91 %), **20 différents** (9 %), **0 absent** (après G78).
+**232 éléments Minecraft** comparés : **213 identiques** (92 %), **19 différents** (8 %), **0 absent** (après G79).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -36,7 +36,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 |---|---|---|---|---|
 | 1. Hauteur, graine, types de monde, bordure | 20 | 20 | 0 | 0 |
 | 2. Générateur de terrain | 21 | 19 | 2 | 0 |
-| 3. Mécanique des biomes | 7 | 5 | 2 | 0 |
+| 3. Mécanique des biomes | 7 | 6 | 1 | 0 |
 | 4. Biomes de la surface | 52 | 50 | 2 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 12 | 1 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **212** | **20** | **0** |
+| **Total** | **232** | **213** | **19** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -137,7 +137,7 @@ des gabarits.
 |---|---|---|---|---|
 | Choix du biome au plus proche voisin climatique (`Climate`, 7 paramètres, R-tree) | biomes voisins logiques, variantes rares | génération 2 (E2a) : le constructeur des biomes de la surface — bandes de température, d'humidité, d'érosion, continentalité et tranches de bizarrerie, tables du milieu, des plateaux, des pentes, des pics et des terres battues des vents avec leurs variantes — `pays::pick` ; les paysages souterrains à part (`gen::cave_kind`, E3) ; génération 1 : cascade de `if` | `différent` : les tables sont celles de Minecraft, lues comme des cases et non au plus proche voisin ; en génération 3, les paysages souterrains se choisissent au plus proche point du climat (`gen::cave_kind`, G14) | — |
 | Biomes en 3D (un tous les 4 × 4 × 4 blocs, profondeur) | biomes souterrains réels | pays de surface par colonne ; paysage souterrain case par case selon le climat et la profondeur sous le sol — `gen::cave_kind`, `gen::cavern_at` (génération 2) | `identique` (génération 3, G14) : pays de surface par cases de 4 × 4 colonnes mêlées aux frontières (`gen::zoomed_pays`, comme `BiomeManager`) ; profondeur sous la surface préliminaire, au plus proche point du climat ; la génération 2 lit sous le sol réel | — |
-| Couleurs d'herbe, de feuillage et d'eau par biome (température, humidité, couleurs fixes ex. marais `#617b64`) | lire le paysage | teintes par pays (E2b) : herbe, feuillage et eau, d'un triangle de couleurs lu par la température et l'humidité, et les couleurs fixes (marais, mangrove, canyon, bois sombre, sakura, jardin pâle, érablière ; eaux des mers chaudes, froides, gelées, des marais) — `Pays::grass_color`, `foliage_color`, `water_color` ; mélangées sur huit blocs — `client/src/mesh.rs` (`Tints`) | `différent` : notre triangle plutôt que la palette de Minecraft ; le flanc du bloc d'herbe n'est pas teint | teintes propres : herbe dorée des susuki, eau émeraude des onsen, feuillage rouge des érables |
+| Couleurs d'herbe, de feuillage et d'eau par biome (température, humidité, couleurs fixes ex. marais `#617b64`) | lire le paysage | teintes par pays (E2b) : herbe, feuillage et eau, d'un triangle de couleurs lu par la température et l'humidité, et les couleurs fixes (marais, mangrove, canyon, bois sombre, sakura, jardin pâle, érablière ; eaux des mers chaudes, froides, gelées, des marais) — `Pays::grass_color`, `foliage_color`, `water_color` ; mélangées sur huit blocs — `client/src/mesh.rs` (`Tints`) ; G79 : le flanc du bloc d'herbe se teint comme le grass_block_side_overlay de Minecraft : seule sa bordure d'herbe (marquée dans la tuile) prend la couleur du pays, la terre et la neige restent telles quelles ; la règle de Minecraft (couleur lue par la température et l'humidité, couleurs fixes de certains pays, mélange) avec notre palette dessinée | `identique` : la palette est la nôtre (dessin), la règle celle de Minecraft | teintes propres : herbe dorée des susuki, eau émeraude des onsen, feuillage rouge des érables |
 | Température du biome, refroidie avec l'altitude (−0,05/40 par bloc au-dessus de la mer + 17) | neige en altitude, gel | génération 2 (E2a) : température de base par pays, refroidie de 0,00125 par bloc au-dessus de 144 (la cote 80) — `Pays::temperature_at` | `identique` (génération 3, G14) : la limite varie avec le bruit `frost` (± 8 blocs) — `gen::temperature_at` | — (vient avec la météo, cat. 9) |
 | Précipitation par biome (`has_precipitation`, neige si T < 0,15) | désert sec, montagnes enneigées | génération 2 (E2a) : pluie par pays (`Pays::rains`), neige sous 0,15 — `gen::precip_at` ; glace et neige du dessus à la génération | `identique` | — (cat. 9) |
 | Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | génération 2 (E2f) : les animaux de chaque pays comme ceux de son biome (`pays_creatures`), poissons par mer (`fish_of`), rien dans le gouffre de Kurayami, iō-mochi des grottes d'iō (`cave_monsters`) ; à Yomi, les listes et les coûts du Nether par contrée (`yomi_monsters`, `soul_room`, D12a) — `server/src/naissance.rs` | `identique` (G61) : en génération 3, les monstres se lisent par pays comme les listes des biomes de Minecraft (`pays_monsters`) : le kusare-uma des seules plaines et plaines enneigées, le suna-oni et le kare-bushi du seul désert (les badlands ont la liste commune), le doro-bushi et le nuppeppo seul dans les deux marais, le yuki-bushi des champs de neige et de la forêt de juhyō, le funayurei à la place de l'oni dans les mers (G15) ; les savanes, prairies, rivières et plages ont la liste commune | ex. kamoshika des pentes, grues des marais, singes des onsen |

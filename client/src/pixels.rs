@@ -203,6 +203,24 @@ impl Canvas {
     }
 
     /// Copie le dessin dans une tuile de l'atlas.
+    /// G79 : ne pose que les pixels peints ; les autres gardent ce qui est dessous.
+    fn blit_over(&self, img: &mut Img, tile: u16, alpha: u8) {
+        let k = TILE / N;
+        let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
+        for y in 0..N {
+            for x in 0..N {
+                let c = self.px[y * N + x];
+                if c != 0 {
+                    for dy in 0..k {
+                        for dx in 0..k {
+                            img.set_px(ox + x * k + dx, oy + y * k + dy, [(c >> 16) as u8, (c >> 8) as u8, c as u8, alpha]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn blit(&self, img: &mut Img, tile: u16, alpha: u8) {
         let k = TILE / N;
         let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
@@ -9982,6 +10000,9 @@ pub fn paint(img: &mut Img) {
     dirt.blit(img, t::DIRT, 255);
     snow.blit(img, t::SNOW, 255);
     dirt.clone().over(&Canvas::cutout(&CAP, CAP_GRASS)).blit(img, t::GRASS_SIDE, 255);
+    // G79 : la bordure d'herbe du flanc porte l'alpha 254 : c'est elle seule que la teinte du pays colore (le
+    // grass_block_side_overlay de Minecraft).
+    Canvas::cutout(&CAP, CAP_GRASS).blit_over(img, t::GRASS_SIDE, 254);
     dirt.clone().over(&Canvas::cutout(&CAP, CAP_SNOW)).blit(img, t::SNOW_SIDE, 255);
 
     // ---- Roches : la meme pierre, recoloree.

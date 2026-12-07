@@ -784,12 +784,15 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                     let col = tn.at(kind, x, z);
                     let v = if kind == Tint::Water { &mut out.tv[t0..] } else { &mut out.ov[o0..] };
                     for quad in v.chunks_mut(4) {
-                        // L'herbe ne se teint que sur le dessus.
-                        if kind == Tint::GrassTop && !quad.iter().all(|q| q.pos[1] > wy + 0.99) {
+                        // L'herbe se teint sur le dessus ; sur les flancs, seule sa bordure d'herbe (G79 : la teinte porte
+                        // la marque `GRASS_SIDE_MARK`, et le shader ne teint que les pixels d'alpha 254 de la tuile) ;
+                        // le dessous, jamais.
+                        let side = kind == Tint::GrassTop && !quad.iter().all(|q| q.pos[1] > wy + 0.99);
+                        if side && quad.iter().all(|q| q.pos[1] < wy + 0.01) {
                             continue;
                         }
                         for q in quad {
-                            q.tint = col;
+                            q.tint = if side { [col[0], col[1], col[2], GRASS_SIDE_MARK] } else { col };
                         }
                     }
                 }
@@ -808,6 +811,9 @@ pub enum Tint {
     Foliage,
     Water,
 }
+
+/// G79 : la marque (alpha de la teinte) des flancs du bloc d'herbe : le shader n'y teint que la bordure d'herbe.
+pub const GRASS_SIDE_MARK: u8 = 250;
 
 pub fn tint_kind(b: B) -> Option<Tint> {
     use shared::woods;
@@ -956,7 +962,9 @@ mod tests {
         let m = mesh_chunk(&chunks, 0, 0, Some(&tn)).unwrap();
         let at = |v: &[Vtx], x: f32, z: f32| v.iter().filter(|q| q.pos[0] >= x && q.pos[0] <= x + 1.0 && q.pos[2] >= z && q.pos[2] <= z + 1.0 && q.pos[1] > 10.5).map(|q| (q.pos[1], q.tint)).collect::<Vec<_>>();
         let grass = at(&m.ov, 3.0, 3.0);
-        assert!(grass.iter().any(|g| g.0 > 11.9 && g.1 == red) && grass.iter().any(|g| g.0 < 11.1 && g.1 == crate::gfx::NO_TINT));
+        assert!(grass.iter().any(|g| g.0 > 11.9 && g.1 == red));
+        // G79 : les flancs portent la teinte marquee : seule leur bordure d'herbe se colore.
+        assert!(grass.iter().any(|g| g.0 < 11.1 && g.1 == [200, 100, 50, GRASS_SIDE_MARK]));
         assert!(at(&m.tv, 6.0, 6.0).iter().all(|w| w.1 == red) && !at(&m.tv, 6.0, 6.0).is_empty());
         assert!(at(&m.ov, 9.0, 9.0).iter().filter(|w| w.0 > 11.5).all(|w| w.1 == red));
         let wet = m.tv.iter().filter(|q| q.pos[0] >= 7.0 && q.pos[0] <= 8.0 && q.pos[2] >= 6.0 && q.pos[2] <= 7.0 && q.pos[1] > 10.5).collect::<Vec<_>>();

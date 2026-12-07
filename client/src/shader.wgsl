@@ -140,6 +140,12 @@ fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
 @fragment
 fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     var t = tex(i.uv);
+    // G79 : le flanc du bloc d'herbe (teinte marquee a 250) : seule sa bordure d'herbe (alpha 254) prend la teinte du
+    // pays ; la terre reste telle quelle.
+    var j = i;
+    if (abs(i.tint.a - 250.0 / 255.0) < 0.002 && t.a > 0.998) {
+        j.tint = vec4<f32>(1.0, 1.0, 1.0, 1.0);
+    }
     // G21 : feuilles pleines (tint.a < 1 marque le feuillage) : les trous prennent la couleur sombre du feuillage.
     if (u.opts.w < 0.5 && i.tint.a < 0.995 && t.a < 0.3) {
         let page = floor(i.uv.y);
@@ -149,7 +155,7 @@ fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     if (t.a < 0.3) {
         discard;
     }
-    return vec4<f32>(shade(i, t), 1.0);
+    return vec4<f32>(shade(j, t), 1.0);
 }
 
 // Lueur : une silhouette blanche translucide, decoupee comme la texture.
