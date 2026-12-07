@@ -4500,6 +4500,11 @@ impl App {
                 let lines = if self.social_names().is_empty() { vec!["Personne d'autre ici.".to_string()] } else { vec!["Un joueur masqué : ni son chat ni sa voix.".to_string()] };
                 ("Interactions sociales".into(), lines, self.boite_labels())
             }
+            chatbox::Boite::Joueur(n) => {
+                let state = if self.hidden.contains(n) { "Masqué : ni son chat ni sa voix." } else { "Visible." };
+                (n.clone(), vec![state.to_string(), "Un signalement part aux gardiens du serveur, avec ses derniers messages.".to_string()], self.boite_labels())
+            }
+            chatbox::Boite::Signal(n) => (format!("Signaler {n}"), vec!["Pourquoi le signalez-vous ?".to_string()], self.boite_labels()),
         })
     }
 
@@ -4514,8 +4519,14 @@ impl App {
                 v
             }
             Some(chatbox::Boite::Social) => {
-                let mut v: Vec<String> = self.social_names().into_iter().map(|n| if self.hidden.contains(&n) { format!("Montrer {n}") } else { format!("Masquer {n}") }).collect();
+                let mut v: Vec<String> = self.social_names().into_iter().map(|n| if self.hidden.contains(&n) { format!("{n} (masqué)") } else { n }).collect();
                 v.push("Fermer".into());
+                v
+            }
+            Some(chatbox::Boite::Joueur(n)) => vec![if self.hidden.contains(n) { "Montrer".into() } else { "Masquer".into() }, "Signaler".into(), "Retour".into()],
+            Some(chatbox::Boite::Signal(_)) => {
+                let mut v: Vec<String> = shared::signalement::REASONS.iter().map(|r| r.to_string()).collect();
+                v.push("Annuler".into());
                 v
             }
             None => Vec::new(),
@@ -4551,14 +4562,26 @@ impl App {
                 }
             }
             Some(chatbox::Boite::Social) => match self.social_names().get(k) {
-                Some(n) if self.hidden.contains(n) => {
-                    self.hidden.remove(n);
-                }
-                Some(n) => {
-                    self.hidden.insert(n.clone());
-                }
+                Some(n) => self.boite = Some(chatbox::Boite::Joueur(n.clone())),
                 None => self.boite = None,
             },
+            Some(chatbox::Boite::Joueur(n)) => match k {
+                0 => {
+                    if !self.hidden.remove(&n) {
+                        self.hidden.insert(n);
+                    }
+                }
+                1 => self.boite = Some(chatbox::Boite::Signal(n)),
+                _ => self.boite = Some(chatbox::Boite::Social),
+            },
+            Some(chatbox::Boite::Signal(n)) => {
+                if k < shared::signalement::REASONS.len() {
+                    self.net.send(ClientMsg::Report { name: n, reason: k as u8 });
+                    self.boite = None;
+                } else {
+                    self.boite = Some(chatbox::Boite::Joueur(n));
+                }
+            }
             None => {}
         }
     }

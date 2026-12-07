@@ -580,6 +580,8 @@ pub enum ClientMsg {
     CreativeCursor { stack: Option<crate::items::Stack> },
     /// G26 : on commence ou on cesse de manger (les autres voient les eclats de l'aliment).
     Eating(bool),
+    /// G107 : un joueur signale (voir `signalement`), pour ce motif.
+    Report { name: String, reason: u8 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -696,6 +696,9 @@ struct Client {
     voice_n: u32,
     voice_t: Instant,
     next_eat: Instant,
+    /// G107 : ses derniers messages (la preuve jointe s'il est signale), et l'heure de son dernier signalement.
+    pub(crate) said: Vec<String>,
+    pub(crate) reported: Option<Instant>,
     inv_dirty: bool,
     stats_dirty: bool,
     /// G16 : ce qu'on a dit au client de sa saturation (vide ou non).
@@ -1016,6 +1019,8 @@ struct Server {
     border: shared::kyokai::Border,
     /// L'etat des commandes de G12 (etiquettes, equipes, barres, source de `/executer`...).
     ordres: ordres::State,
+    /// G107 : les signalements recus depuis le lancement (voir `chat::report`).
+    pub(crate) reports: Vec<String>,
 }
 
 /// Tout ce qui appartient a une dimension.
@@ -1134,6 +1139,7 @@ impl Server {
             scores: save_dir_scores(&save_dir_for_rules),
             border: kyokai::load(&save_dir_for_rules),
             ordres: ordres::State::load(&save_dir_for_rules),
+            reports: Vec::new(),
             dig_ench: shared::ench::Ench::NONE,
             dig_tool: None,
             digger: None,
@@ -1708,6 +1714,8 @@ impl Client {
                         voice_n: 0,
                         voice_t: now,
                         next_eat: now,
+                        said: Vec::new(),
+                        reported: None,
                         inv_dirty: false,
                         stats_dirty: false,
                         sat_empty: false,
@@ -2422,6 +2430,7 @@ impl Server {
             }
             ClientMsg::Pos { pos, yaw, pitch, on_ground } => self.on_pos(id, pos, yaw, pitch, on_ground),
             ClientMsg::Chat { text } => self.chat(id, text),
+            ClientMsg::Report { name, reason } => self.report(id, &name, reason),
             ClientMsg::Voice { data } => self.voice(id, data),
             ClientMsg::SetMode(m) => {
                 // Changer de mode en cours de partie est une triche : le monde doit l'autoriser.

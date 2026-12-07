@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 225 (95 %) | 11 (5 %) | 0 (0 %) |
-| **Total** | **452** | **441 (98 %)** | **11 (2 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 226 (96 %) | 10 (4 %) | 0 (0 %) |
+| **Total** | **452** | **442 (98 %)** | **10 (2 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -376,7 +376,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Commande (/) | chat sur commande | `lib.rs:1675` | `identique` | — |
 | Liste des joueurs (Tab, maintenue) | qui est là | « Registre des présences » tant qu'on tient Tab : vingt noms par colonne, logo de plateforme, latence en cinq barres (pouls toutes les 5 s, lissée 3/4–1/4), spectateurs en gris à la fin — `ServerMsg::Tab`, `tab_tick`, `draw_tab` (F1) | `identique` | « Registre des présences » |
 | Amis (O) — nouveauté 26.x | liste d'amis | barre des amis `controls.rs:49` | `identique` | — |
-| Interactions sociales (P) | masquer, signaler | touche P : un bouton par joueur présent, « Masquer » coupe son chat et sa voix (G21) | `différent` : pas de signalement (rien à qui l'envoyer) | — |
+| Interactions sociales (P) | masquer, signaler | touche P : un bouton par joueur présent, puis « Masquer » (son chat et sa voix) ou « Signaler » : dix motifs de Minecraft, et le signalement part aux gardiens du serveur (journal, `signalements.txt`, opérateurs présents) avec ses dix derniers messages, un par minute (`shared::signalement`, `Server::report`, G21 et G107) | `identique` | Les gardiens du serveur au lieu de Mojang |
 | Capture d'écran (F2) | photo | PNG dans `captures/` nommé par la date et l'heure, numéroté s'il existe déjà, annoncé dans le chat — `capture_path`, `Gfx::capture` (F6) | `identique` | — |
 | Changer de vue (F5, 3 vues) | 1re / 3e personne | `controls.rs:50`, `lib.rs:1691` | `identique` | — |
 | Caméra cinématique (sans touche par défaut) | vidéos | le regard rattrape la souris en douceur, bascule par une touche à choisir, aucune par défaut depuis G30 (`cinematic`, G16) | `identique` | — |

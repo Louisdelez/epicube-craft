@@ -38,6 +38,9 @@ pub struct Chat {
 pub enum Boite {
     Lien(String),
     Social,
+    /// G107 : un joueur des interactions sociales : le masquer, le signaler ; puis le motif du signalement.
+    Joueur(String),
+    Signal(String),
     /// G21 : F3 + F6 : les lignes de l'ecran F3, page par page.
     Debug(u8),
 }

@@ -8,7 +8,59 @@ use shared::commands::{self as cmd, Arg};
 use shared::proto::chat;
 use shared::rules;
 
+/// La date et l'heure (UTC) d'un signalement : « 2026-12-08 12:34:56 ».
+fn date_now() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let (days, s) = ((secs / 86400) as i64, secs % 86400);
+    // Le jour civil d'un nombre de jours depuis 1970 (l'algorithme de Howard Hinnant).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + (m <= 2) as i64;
+    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+}
+
 impl Server {
+    /// G107 : un joueur en signale un autre (AbuseReportScreen) : le signalement, avec ses derniers messages, va au
+    /// journal du serveur et à `signalements.txt`, et les opérateurs présents en sont avertis ; un par minute.
+    pub(crate) fn report(&mut self, id: u32, name: &str, reason: u8) {
+        use shared::signalement as sg;
+        let Some(c) = self.clients.get(&id) else { return };
+        let who = c.name.clone();
+        if c.reported.is_some_and(|t| t.elapsed().as_secs() < sg::COOLDOWN) {
+            return self.tell(id, "Un signalement par minute, au plus.", chat::ERROR);
+        }
+        if name == who {
+            return self.tell(id, "On ne se signale pas soi-même.", chat::ERROR);
+        }
+        let Some(said) = self.clients.values().find(|o| o.name == name).map(|o| o.said.clone()) else {
+            return self.tell(id, &format!("{name} n'est plus là."), chat::ERROR);
+        };
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.reported = Some(Instant::now());
+        }
+        let proof = if said.is_empty() { "(aucun)".to_string() } else { said.iter().map(|m| format!("« {m} »")).collect::<Vec<_>>().join(" ; ") };
+        let line = format!("{} : {who} signale {name} ({}) ; ses derniers messages : {proof}", date_now(), sg::reason(reason));
+        println!("Signalement : {line}");
+        if let Some(dir) = self.world.dir.clone() {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("signalements.txt")) {
+                let _ = writeln!(f, "{line}");
+            }
+        }
+        self.reports.push(line);
+        let ops: Vec<u32> = self.clients.keys().copied().filter(|k| *k != id && self.is_op(*k)).collect();
+        for k in ops {
+            self.tell(k, &format!("[Signalement] {who} a signalé {name} : {}", sg::reason(reason)), chat::INFO);
+        }
+        self.tell(id, "Signalement envoyé aux gardiens du serveur. Merci.", chat::INFO);
+    }
+
     /// Ecrit une ligne dans le chat d'un joueur.
     pub(crate) fn tell(&self, id: u32, text: &str, kind: u8) {
         if let Some(c) = self.clients.get(&id) {
@@ -66,6 +118,13 @@ impl Server {
                 return;
             }
             println!("<{name}> {text}");
+            // G107 : ses derniers messages, la preuve d'un signalement.
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.said.push(text.to_string());
+                if c.said.len() > shared::signalement::EVIDENCE {
+                    c.said.remove(0);
+                }
+            }
             // Le nom pare de son equipe (G12).
             let shown = self.team_name(&name);
             return self.announce(&format!("<{shown}> {text}"), chat::SAY);
@@ -338,6 +397,33 @@ mod tests {
         srv.clients.insert(2, c);
         std::mem::forget(_rx2);
         (srv, rx)
+    }
+
+    /// G107 : le signalement part aux gardiens avec les derniers messages ; pas soi-même, un par minute.
+    #[test]
+    fn players_report_to_the_server_keepers() {
+        let (mut srv, rx) = server();
+        let (tx3, rx3) = mpsc::channel();
+        let mut c = Client::new(tx3, [8.5, 300.0, 9.5]);
+        c.ready = true;
+        c.name = "Kuro".into();
+        srv.clients.insert(3, c);
+        srv.ordres.ops.insert("Kuro".into());
+        for k in 0..12 {
+            srv.chat(2, format!("message {k}"));
+        }
+        assert_eq!(srv.clients[&2].said.len(), shared::signalement::EVIDENCE);
+        lines(&rx);
+        srv.report(1, "Aiko", 0);
+        assert!(lines(&rx).iter().any(|l| l.0.contains("soi-même")));
+        srv.report(1, "Ren", 1);
+        assert!(lines(&rx).iter().any(|l| l.0.contains("envoyé aux gardiens")));
+        assert!(rx3.try_iter().any(|m| matches!(m, ServerMsg::Chat { text, .. } if text.contains("Aiko a signalé Ren : Harcèlement"))));
+        let r = srv.reports.last().unwrap();
+        assert!(r.contains("Aiko signale Ren (Harcèlement ou intimidation)") && r.contains("« message 11 »") && !r.contains("« message 1 »"), "{r}");
+        srv.report(1, "Ren", 2);
+        assert!(lines(&rx).iter().any(|l| l.0.contains("par minute")));
+        assert_eq!(srv.reports.len(), 1);
     }
 
     /// Lignes de chat recues depuis le dernier appel.
