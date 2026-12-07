@@ -28,7 +28,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **215 identiques** (93 %), **17 différents** (7 %), **0 absent** (après G81).
+**232 éléments Minecraft** comparés : **216 identiques** (93 %), **16 différents** (7 %), **0 absent** (après G82).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -37,7 +37,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 1. Hauteur, graine, types de monde, bordure | 20 | 20 | 0 | 0 |
 | 2. Générateur de terrain | 21 | 19 | 2 | 0 |
 | 3. Mécanique des biomes | 7 | 6 | 1 | 0 |
-| 4. Biomes de la surface | 52 | 50 | 2 | 0 |
+| 4. Biomes de la surface | 52 | 51 | 1 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 12 | 1 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
 | 7a. Placement des structures | 9 | 9 | 0 | 0 |
@@ -47,7 +47,7 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **215** | **17** | **0** |
+| **Total** | **232** | **216** | **16** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -168,7 +168,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `old_growth_birch_forest` | bouleaux géants | pays « Vieille forêt de shirakaba », bois `OLD_SHIRAKABA_GROVE` : un arbre sur deux est un grand shirakaba (tronc de 5 à 13) | `identique` | « Vieille forêt de shirakaba » |
 | `dark_forest` | canopée fermée, champignons géants, manoirs | pays « Aokigahara », bois `KEYAKI_WOOD` : 16 essais par chunk, champignons géants (2,5 % de shiitake, 5 % de beni-tengu), keyaki à tronc de quatre, shirakaba, hinoki ; yashiki hanté (E6f) | `identique` | « Aokigahara, mer d'arbres » : sous-bois obscur où rôdent les monstres de jour |
 | `pale_garden` | forêt pâle, créature « creaking » | pays « Jardin pâle de yanagi », bois `YANAGI_GARDEN` : 16 essais par chunk, des yanagi à tronc de quatre ; haigoke, cœur de kodama (D6f) et kodama (D10o) ; aucun animal | `identique` | « Jardin des brumes » : érables pâles, mousse pendante, kodama qui grince |
-| `dappled_forest` (nouveau 26.x) | forêt d'automne orangée | pays « Érablière rouge », bois `KAEDE_WOOD` : 6 essais par chunk, kaede rouges, orange et dorés, quelques sugi ; herbe teinte (E2b) | `différent` : le rouge d'abord (Minecraft : l'orange) ; la part des arbres couchés reste nue ; ni buissons rouges ni champignons propres | — |
+| `dappled_forest` (nouveau 26.x) | forêt d'automne orangée | pays « Érablière rouge », bois `KAEDE_WOOD` : 6 essais par chunk, kaede rouges, orange et dorés, quelques sugi ; herbe teinte (E2b) ; G82 : en génération 4, `KAEDE_WOOD4` aux poids de trees_dappled_forest (200 rouges, 240 orange, 90 dorés, 27 sugi, 120 peupliers couchés de 2 à 5 bûches, shiitake sur le tronc une bûche sur dix, saru-no-koshikake à ses flancs huit fois sur dix) ; les consoles des kaede debout suivent ShelfMushroomDecorator (0,4 par arbre, bûches 1 à 4) ; une seconde jonchée de 150 essais à 2 cases, une à quatre feuilles ; les shiitake un chunk sur deux (96 essais), sans les touffes ordinaires ; arbuste rouge dodan (8 essais) ; herbe #df6827 et feuillage #e68e30. En génération 4 aussi, le tronc de tous les arbres tombés compte deux bûches de moins que la longueur tirée, comme FallenTreeFeature | `identique` (génération 4) | — |
 | `cherry_grove` | cerisiers en altitude, pétales, abeilles | pays « Bois de sakura », dans les plateaux (`PLATEAU_VARIANT`), bois `SAKURA_GROVE` : 10,1 essais par chunk, un nid sur vingt arbres ; pétales de sakura (D5c) | `identique` | — |
 | `taiga` | conifères, loups, renards, baies | pays « Forêt de cèdres », bois `SUGI_FOREST` : 10,1 essais par chunk, sugi (deux sur trois) et sugi élancé ; okami, usagi, kitsune (E2f) | `identique` (génération 3, G14) : kokemomo un chunk sur 32 ; la génération 2 garde un sur 12 | — |
 | `snowy_taiga` | conifères enneigés, igloos | pays « Forêt de sugi enneigée », bois `SNOWY_SUGI_FOREST` : 10,1 essais par chunk ; kamakura | `identique` (génération 3, G14) : kokemomo un chunk sur 384 | — |

@@ -7,8 +7,9 @@
 //! - qui tombe dessus rebondit des trois quarts de sa vitesse et ne compte que la moitie de sa chute, comme sur un
 //!   futon ;
 //! - le monde en accroche aux troncs des kaede de l'erabliere (les peupliers de la foret tachetee), et aux kaede
-//!   qu'on fait pousser. Minecraft ne dit pas combien ; choix d'Epicube : un arbre sur trois, sur les quatre
-//!   buches du bas, une face libre sur six, un grand sur trois.
+//!   qu'on fait pousser. Avant la generation 4 : un arbre sur trois, sur les quatre buches du bas, une face libre
+//!   sur six, un grand sur trois ; en generation 4 (G82), la regle de ShelfMushroomDecorator (`shelves_mc`), et
+//!   les peupliers couches en portent aussi.
 use crate::blocks::{Box6, B};
 use crate::signal::{add, Get, P3, DIRS4};
 use crate::util::Rng;
@@ -67,6 +68,39 @@ pub fn shelves(kind: u8, logs: &[P3], rng: &mut Rng, air: &dyn Fn(P3) -> bool) -
             if !logs.contains(&q) && air(q) && !out.iter().any(|(o, _)| *o == q) {
                 // Il regarde le tronc : le cote oppose a `d`.
                 out.push((q, meta((k ^ 1) as u8, rng.range(0, 3) == 0)));
+            }
+        }
+    }
+    out
+}
+
+/// G82 : les consoles d'un peuplier de la generation 4 (ShelfMushroomDecorator de Minecraft, 0,4 par arbre) : deux
+/// directions voisines tirees au hasard ; sur chaque buche de la premiere a la quatrieme au-dessus du pied, chacune
+/// a une chance sur quatre, et la premiere qui prend suffit ; jamais sur une autre console ; petit ou grand a
+/// parts egales.
+pub fn shelves_mc(kind: u8, logs: &[P3], rng: &mut Rng, air: &dyn Fn(P3) -> bool) -> Vec<(P3, u8)> {
+    use crate::trees::{KAEDE, KAEDE_GOLD, KAEDE_ORANGE};
+    if !matches!(kind, KAEDE | KAEDE_ORANGE | KAEDE_GOLD) || rng.f() >= 0.4 {
+        return vec![];
+    }
+    let Some(low) = logs.iter().map(|l| l[1]).min() else { return vec![] };
+    // Le nord, l'est, le sud, l'ouest (le sens des aiguilles d'une montre), en indices de `DIRS4`.
+    const CLOCKWISE: [usize; 4] = [3, 0, 2, 1];
+    let first = rng.range(0, 4) as usize;
+    let dirs = [CLOCKWISE[first], CLOCKWISE[(first + 1) % 4]];
+    let mut sorted: Vec<P3> = logs.to_vec();
+    sorted.sort_by_key(|l| l[1]);
+    let mut out: Vec<(P3, u8)> = Vec::new();
+    for p in sorted.iter().filter(|l| (1..=4).contains(&(l[1] - low))) {
+        for &k in &dirs {
+            if rng.f() > 0.25 {
+                continue;
+            }
+            let q = add(*p, DIRS4[k]);
+            let below = [q[0], q[1] - 1, q[2]];
+            if !logs.contains(&q) && air(q) && !out.iter().any(|(o, _)| *o == q || *o == below) {
+                out.push((q, meta((k ^ 1) as u8, rng.range(0, 2) == 1)));
+                break;
             }
         }
     }

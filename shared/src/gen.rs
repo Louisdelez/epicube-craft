@@ -424,6 +424,9 @@ pub struct Wood {
 
 /// Un essai qui ne donne pas d'arbre (les champignons geants et les arbres tombes de Minecraft, a venir).
 const BARE: u8 = 255;
+/// G82 : un essai de l'erabliere de la generation 4 qui donne un peuplier couche (fallen_poplar_tree), a part des
+/// arbres tombes que donnent, une fois sur quatre-vingts, les arbres des autres bois.
+const FALLEN_KAEDE: u8 = 254;
 /// Le bois le plus serre : la jungle de kusu et ses 50 essais par chunk (51 une fois sur dix).
 const DENSEST: u32 = 1957;
 
@@ -451,6 +454,14 @@ pub static SNOWY_SUGI_FOREST: Wood = Wood { name: "Forêt de sugi enneigée", tr
 pub static SNOW_FIELD: Wood = Wood { name: "Champs de neige", tries: 4, bees: 0, mix: &[(tr::SUGI, 1)] };
 /// L'erabliere (la foret tachetee de la 26.3, ses peupliers) : 6 essais par chunk, le rouge d'abord, pour le theme.
 pub static KAEDE_WOOD: Wood = Wood { name: "Érablière", tries: 234, bees: 0, mix: &[(tr::KAEDE, 300), (tr::KAEDE_ORANGE, 140), (tr::KAEDE_GOLD, 90), (tr::SUGI, 27), (BARE, 120)] };
+/// G82 : l'erabliere de la generation 4, aux poids de trees_dappled_forest : 200 peupliers rouges, 240 orange,
+/// 90 jaunes (les kaede dores), 27 sugi et 120 peupliers couches.
+pub static KAEDE_WOOD4: Wood = Wood { name: "Érablière", tries: 234, bees: 0, mix: &[(tr::KAEDE, 200), (tr::KAEDE_ORANGE, 240), (tr::KAEDE_GOLD, 90), (tr::SUGI, 27), (FALLEN_KAEDE, 120)] };
+
+/// L'erabliere, d'une generation ou de l'autre.
+fn kaede_wood(w: &Wood) -> bool {
+    std::ptr::eq(w, &KAEDE_WOOD) || std::ptr::eq(w, &KAEDE_WOOD4)
+}
 /// La plaine (plains) : un arbre tous les vingt chunks, un grand hinoki sur trois.
 pub static OPEN_PLAIN: Wood = Wood { name: "Plaine", tries: 2, bees: 50, mix: &[(tr::GREAT_HINOKI, 1), (tr::HINOKI, 2)] };
 /// La savane de matsu (savanna), du cote chaud des plaines.
@@ -520,6 +531,9 @@ pub fn wood(seed: Seed, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
         let p = natural_pays(seed, x, z);
         if seed.gen() >= 4 && p == Pays::BambooJungle {
             return Some(&BAMBOO_JUNGLE);
+        }
+        if seed.gen() >= 4 && p == Pays::DappledForest {
+            return Some(&KAEDE_WOOD4);
         }
         return if seed.mc() { wood_mc(p).or_else(|| wood_of(p)) } else { wood_of(p) };
     }
@@ -772,6 +786,8 @@ struct Fallen {
     length: (i32, i32),
     vines: bool,
     mushrooms: (bool, bool),
+    /// G82 : des saru-no-koshikake aux flancs du tronc couche (le peuplier de l'erabliere).
+    shelves: bool,
 }
 
 /// Jusqu'ou chercher les arbres tombes qui debordent sur un chunk : la souche, deux cases d'ecart et quinze buches.
@@ -782,10 +798,15 @@ const FALLEN_REACH: i32 = 18;
 /// de 5 a 15), le sugi et le kusu ; ni les geants, ni les arbres des marais, de la savane de matsu et des autres
 /// essences.
 fn fallen_of(seed: Seed, x: i32, z: i32, kind: u8) -> Option<Fallen> {
+    // G82 : le peuplier couche de l'erabliere (fallen_poplar_tree) : de 4 a 7, des shiitake sur le tronc, des
+    // saru-no-koshikake a ses flancs.
+    if kind == FALLEN_KAEDE {
+        return Some(Fallen { essence: crate::woods::KAEDE, length: (4, 7), vines: false, mushrooms: (false, true), shelves: true });
+    }
     if hash(x, 37, z, seed.n) % 80 != 0 {
         return None;
     }
-    let w = |essence, length, vines, mushrooms| Some(Fallen { essence, length, vines, mushrooms });
+    let w = |essence, length, vines, mushrooms| Some(Fallen { essence, length, vines, mushrooms, shelves: false });
     match kind {
         tr::HINOKI | tr::GREAT_HINOKI => w(crate::woods::HINOKI, (4, 7), true, (false, false)),
         tr::SHIRAKABA => w(crate::woods::SHIRAKABA, (5, 8), false, (true, true)),
@@ -810,7 +831,9 @@ fn fallen_trees(c: &mut Chunk, seed: Seed, x0: i32, z0: i32, grounds: &Grounds) 
                 continue;
             }
             let mut rng = Rng::new((hash(x, 43, z, seed.n) as u64) << 32 | hash(z, 47, x, seed.n) as u64);
-            let length = rng.range(f.length.0, f.length.1 + 1);
+            // G82 : en generation 4, le tronc couche compte deux buches de moins que la longueur tiree, comme dans
+            // FallenTreeFeature (logLength.sample - 2).
+            let length = rng.range(f.length.0, f.length.1 + 1) - if seed.gen() >= 4 { 2 } else { 0 };
             let d = crate::signal::DIRS4[rng.range(0, 4) as usize];
             let gap = 2 + rng.range(0, 2);
             let log = crate::woods::log(f.essence);
@@ -848,6 +871,26 @@ fn fallen_trees(c: &mut Chunk, seed: Seed, x0: i32, z0: i32, grounds: &Grounds) 
                         (red, _) => red,
                     };
                     put(c, [p[0], y + 1, p[2]], if red { BENITENGU } else { SHIITAKE }, 0);
+                }
+            }
+            // G82 : les saru-no-koshikake du peuplier couche (ShelfMushroomDecorator, 0,8) : a chaque buche, de chaque
+            // cote du tronc, une chance sur quatre, pas a cote d'une autre console.
+            if f.shelves && rng.f() < 0.8 {
+                let sides: [usize; 2] = if d[0] != 0 { [2, 3] } else { [0, 1] };
+                let mut placed: Vec<[i32; 3]> = Vec::new();
+                for p in &cells {
+                    for k in sides {
+                        if rng.f() > 0.25 {
+                            continue;
+                        }
+                        let v = crate::signal::DIRS4[k];
+                        let q = [p[0] + v[0], y, p[2] + v[2]];
+                        let near = |a: [i32; 3]| placed.iter().any(|o| o[1] == a[1] && (o[0] - a[0]).abs() + (o[2] - a[2]).abs() == 1);
+                        if grounds.at(q[0], q[2]) < y && !near(q) && !near(*p) {
+                            placed.push(q);
+                            put(c, q, SARU, crate::saru::meta((k ^ 1) as u8, rng.range(0, 2) == 1));
+                        }
+                    }
                 }
             }
         }
@@ -1015,6 +1058,10 @@ fn mushroom_tries(wood: Option<&Wood>, red: bool) -> (u32, u32) {
     let is = |w: &Wood| wood.is_some_and(|x| std::ptr::eq(x, w));
     match (red, wood) {
         _ if is(&MARSH) => (2, 1),
+        // G82 : l'erabliere de la generation 4 n'a que sa touffe de shiitake, un chunk sur deux
+        // (brown_mushroom_dappled_forest).
+        (false, _) if is(&KAEDE_WOOD4) => (1, 2),
+        (true, _) if is(&KAEDE_WOOD4) => (0, 1),
         (false, _) if is(&OLD_SUGI_FOREST) || is(&OLD_SLIM_FOREST) => (3, 4),
         (true, _) if is(&OLD_SUGI_FOREST) || is(&OLD_SLIM_FOREST) => (1, 171),
         (false, _) if is(&SUGI_FOREST) || is(&SNOWY_SUGI_FOREST) => (1, 4),
@@ -5559,9 +5606,12 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
                 y > seed.sea() && y > grounds.at(x + q[0], z + q[2])
             };
             // Les saru-no-koshikake des kaede de l'erabliere, a leur propre hasard (sans deranger celui de l'arbre).
-            if std::ptr::eq(wood, &KAEDE_WOOD) {
+            if kaede_wood(wood) {
                 let logs: Vec<[i32; 3]> = tree.logs.iter().map(|l| l.0).collect();
-                for (q, m) in crate::saru::shelves(kind, &logs, &mut Rng::new(hash(x, 41, z, seed.n) as u64), &air) {
+                let mut srng = Rng::new(hash(x, 41, z, seed.n) as u64);
+                // G82 : en generation 4, la regle de ShelfMushroomDecorator (0,4 par peuplier).
+                let found = if std::ptr::eq(wood, &KAEDE_WOOD4) { crate::saru::shelves_mc(kind, &logs, &mut srng, &air) } else { crate::saru::shelves(kind, &logs, &mut srng, &air) };
+                for (q, m) in found {
                     if let Some((ux, uy, uz)) = spot(q) {
                         if c.get(ux, uy, uz) == AIR {
                             set_m(&mut c, ux, uy, uz, SARU, m);
@@ -5615,7 +5665,7 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
             // La litiere ochiba au pied des arbres des forets melees, des bois sombres de keyaki et des
             // erablieres (PlaceOnGroundDecorator : 96 essais dans la boite des buches du bas elargie de 4 cases et de
             // 2 en hauteur ; sur le sol a l'air libre, une a trois feuilles tournees au hasard).
-            if [&MIXED_FOREST, &KEYAKI_WOOD, &KAEDE_WOOD].iter().any(|w| std::ptr::eq(*w, wood)) {
+            if [&MIXED_FOREST, &KEYAKI_WOOD, &KAEDE_WOOD, &KAEDE_WOOD4].iter().any(|w| std::ptr::eq(*w, wood)) {
                 let low = tree.logs.iter().map(|l| l.0[1]).min().unwrap_or(0);
                 let base: Vec<[i32; 3]> = tree.logs.iter().map(|l| l.0).filter(|p| p[1] == low).collect();
                 let (x0b, x1b) = (base.iter().map(|p| p[0]).min().unwrap_or(0) - 4, base.iter().map(|p| p[0]).max().unwrap_or(0) + 4);
@@ -5626,6 +5676,18 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
                     let (Some((ux, uy, uz)), true) = (spot(q), h + 1 + q[1] == grounds.at(x + q[0], z + q[2])) else { continue };
                     if uy + 1 < H && opaque(c.get(ux, uy, uz)) && matches!(c.get(ux, uy + 1, uz), AIR | TSUTA) {
                         set_m(&mut c, ux, uy + 1, uz, OCHIBA, n | facing << 2);
+                    }
+                }
+                // G82 : le peuplier de la generation 4 en a une seconde jonchee, plus serree (le second
+                // PlaceOnGroundDecorator des *_poplar_leaf_litter : 150 essais a 2 cases du pied, une a quatre feuilles).
+                if std::ptr::eq(wood, &KAEDE_WOOD4) {
+                    for _ in 0..150 {
+                        let q = [rng.range(x0b + 2, x1b - 1), low + rng.range(-2, 3), rng.range(z0b + 2, z1b - 1)];
+                        let (n, facing) = (rng.range(0, 4) as u8, rng.range(0, 4) as u8);
+                        let (Some((ux, uy, uz)), true) = (spot(q), h + 1 + q[1] == grounds.at(x + q[0], z + q[2])) else { continue };
+                        if uy + 1 < H && opaque(c.get(ux, uy, uz)) && matches!(c.get(ux, uy + 1, uz), AIR | TSUTA) {
+                            set_m(&mut c, ux, uy + 1, uz, OCHIBA, n | facing << 2);
+                        }
                     }
                 }
             }
@@ -7682,5 +7744,61 @@ mod tests {
         }
         // 60 colonnes de bord pour 196 dedans.
         assert!(rim * 196 * 2 > inner * 60, "{rim} au bord, {inner} dedans");
+    }
+
+    /// G82 : l'erabliere de la generation 4 suit la foret tachetee de Minecraft : les poids de ses arbres, ses
+    /// peupliers couches (de deux a cinq buches, des consoles a leurs flancs), ses shiitake, sa jonchee de une a
+    /// quatre feuilles, et ses teintes.
+    #[test]
+    fn dappled_forest_like_minecraft() {
+        let seed = Seed::new(20251, 4);
+        let maple = |x: i32, z: i32| natural_pays(seed, x, z) == Pays::DappledForest;
+        let (x, z) = (0..300)
+            .flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)]))
+            .map(|(i, j)| (i * 64 + 8, j * 64 + 8))
+            .find(|&(x, z)| column(seed, x, z).0 > seed.sea() && [(0, 0), (32, 32), (-32, -32), (32, -32), (-32, 32)].iter().all(|(dx, dz)| maple(x + dx, z + dz)))
+            .expect("une erabliere");
+        assert!(wood(seed, x, z, column(seed, x, z).1).is_some_and(|w| std::ptr::eq(w, &KAEDE_WOOD4)));
+        // Les poids de trees_dappled_forest, sur les essais de la generation 4.
+        let mut tally: std::collections::HashMap<u8, usize> = std::collections::HashMap::new();
+        for dz in -128..128 {
+            for dx in -128..128 {
+                if let Some((_, kind, w, _)) = sprout(seed, x + dx, z + dz) {
+                    if std::ptr::eq(w, &KAEDE_WOOD4) {
+                        *tally.entry(kind).or_default() += 1;
+                    }
+                }
+            }
+        }
+        let total: usize = tally.values().sum();
+        assert!(total > 300, "{total} essais");
+        let share = |k: u8| *tally.get(&k).unwrap_or(&0) as f64 / total as f64;
+        for (k, w) in [(tr::KAEDE, 200.0), (tr::KAEDE_ORANGE, 240.0), (tr::KAEDE_GOLD, 90.0), (FALLEN_KAEDE, 120.0)] {
+            assert!((share(k) - w / 677.0).abs() < 0.05, "{k} : {:.3} au lieu de {:.3}", share(k), w / 677.0);
+        }
+        // Dans les chunks : des peupliers couches, des consoles, des shiitake, des jonchees de quatre feuilles.
+        let log = crate::woods::log(crate::woods::KAEDE);
+        let (mut lying, mut shelves, mut shiitake, mut four, mut longest) = (0, 0, 0, 0, 0);
+        for (dx, dz) in (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))) {
+            let c = generate(SURFACE, seed, x.div_euclid(16) + dx, z.div_euclid(16) + dz);
+            for y in 1..H {
+                for lz in 0..16 {
+                    let mut run = 0;
+                    for lx in 0..16 {
+                        let (b, m) = (c.get(lx, y, lz), c.m[idx(lx, y, lz)]);
+                        lying += (b == log && m != 0) as usize;
+                        shelves += (b == SARU) as usize;
+                        shiitake += (b == SHIITAKE) as usize;
+                        four += (b == OCHIBA && m & 3 == 3) as usize;
+                        run = if b == log && m == crate::woods::AXIS_X { run + 1 } else { 0 };
+                        longest = longest.max(run);
+                    }
+                }
+            }
+        }
+        assert!(lying > 5 && shelves > 3 && shiitake > 3 && four > 5, "{lying} buches couchees, {shelves} consoles, {shiitake} shiitake, {four} jonchees de quatre");
+        assert!(longest <= 5, "un tronc couche de {longest}");
+        // Les teintes de la foret tachetee.
+        assert_eq!((Pays::DappledForest.grass_color(), Pays::DappledForest.foliage_color()), ([0xdf, 0x68, 0x27], [0xe6, 0x8e, 0x30]));
     }
 }
