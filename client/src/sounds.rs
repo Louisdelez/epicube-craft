@@ -711,9 +711,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         // Une bougie se pique dans un kagami-mochi (0) : un petit bruit mou.
         kind::KAGAMI => audio::play_tuned("pose", Some(at), 0.6, 1.3, audio::RANGE * 0.6),
         // Un objet se pose dans une tokonoma (0), y tourne (1), en tombe (2).
+        // G105 : une entite accrochee s'accroche (3), se decroche (4).
         kind::TOKONOMA => match pitch {
             0 => audio::play_tuned("pose", Some(at), 0.6, 1.2, audio::RANGE),
             1 => audio::play_tuned("pose", Some(at), 0.4, 1.7, audio::RANGE * 0.6),
+            3 => audio::play_tuned("pose", Some(at), 0.7, 0.9, audio::RANGE),
             _ => audio::play_tuned("casse_bois", Some(at), 0.5, 1.5, audio::RANGE),
         },
         kind::GOKE => match pitch {

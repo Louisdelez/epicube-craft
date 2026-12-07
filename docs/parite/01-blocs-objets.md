@@ -20,8 +20,8 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1812** | 100 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **3** | 0 % | 160 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1815** | 100 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **0** | 0 % | 160 |
 | **absent** | **0** | 0 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
 | — identiques | 105 | | |
@@ -52,7 +52,7 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 20. Armures | 42 | 42 | 0 | 0 |
 | 21. Nourriture | 37 | 37 | 0 | 0 |
 | 22. Transport | 23 | 23 | 0 | 0 |
-| 23. Objets de collection et créatif | 168 | 165 | 3 | 0 |
+| 23. Objets de collection et créatif | 168 | 168 | 0 | 0 |
 | **Total** | **1815** | **1812** | **3** | **0** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
@@ -669,7 +669,7 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items::me
 | `minecraft:*_pottery_sherd` (×23) | tessons de poterie (archéologie) | Tessons `hakkutsu::tesson` (D16i) | identique : vingt-trois, aux motifs à nous ; fouille et salles d'épreuves ; ils ornent la jarre haniwa (D16j) | tessons de haniwa |
 | `minecraft:*_smithing_template` (×19) | gabarits : amélioration en netherite et 18 garnitures d'armure | Gabarit du tamahagane `TAMA_GABARIT` (D8d) et 18 gabarits maki-e (`makie`, D16m) | identique : gabarit du tamahagane (consommé, recopié avec 7 diamants), forteresses et bastions ; les 18 maki-e recopiés chacun sur son bloc, tous trouvables (coffres, fouilles, ō-shachihoko, dōjō des épreuves) | patrons de laque « maki-e » (ornements d'armure) |
 | `minecraft:*_banner_pattern` (×10) | motifs de bannière | Katagami `items::KATAGAMI` (D5h, objets 493 à 502) | identique : les dix pochoirs, que le métier n'use pas ; six recettes (yamagata, ishigaki, chrysanthème, lanterne hantée, crâne, mitsudomoe), le globe chez l'ezushi (8 koban), le sanglier dans les coffres d'Onigashima, l'uzumaki et le kaze dans les coffres scellés (G8) ; leur rareté colore leur nom comme dans Minecraft (G46) | pochoirs « katagami » |
-| `minecraft:painting` `minecraft:item_frame` `minecraft:glow_item_frame` (×3) | tableaux, cadres (lumineux) | Kakejiku `kakejiku::KAKEJIKU` (D16e), tokonoma `tokonoma::TOKONOMA`, hotaru-tokonoma `tokonoma::HOTARU` (D16d) | différent : des blocs et non des entités ; 51 peintures originales aux tailles de Minecraft ; cadres dans les six sens, un objet, huit tours, signal de 1 à 8, objet luisant | rouleau suspendu « kakejiku », présentoir « tokonoma » |
+| `minecraft:painting` `minecraft:item_frame` `minecraft:glow_item_frame` (×3) | tableaux, cadres (lumineux) | Kakejiku, tokonoma et hotaru-tokonoma, entités accrochées `kakeru::KAKEJIKU`, `TOKONOMA`, `HOTARU` (D16d, D16e, G105) | identique : des entités (HangingEntity) et non plus des blocs ; boîte d'un seizième contre le mur ou cadre de douze seizièmes ; 51 peintures originales aux tailles de Minecraft, la plus grande qui tient au hasard ; tiennent tant qu'aucun bloc ne les heurte, que chaque appui est plein (isSolid) ou une diode, et qu'aucune autre ne les chevauche (deux kakejiku jamais, rien de tourné pareil), vérifié toutes les 100 ticks ; frappées, explosées ou touchées d'un tir, elles tombent ; cadres dans les six sens, deux dans une même case en coin, un objet, huit tours, signal de 1 à 8, objet luisant, `Fixed`, `Invisible`, `ItemRotation`, `facing`, `variant` à /invoquer et /donnees ; les anciens blocs deviennent des entités | rouleau suspendu « kakejiku », présentoir « tokonoma » |
 | `minecraft:trial_key` `minecraft:ominous_trial_key` (×2) | clés des salles d'épreuves | Clé du dōjō `shiren::KAGI` et clé maudite `shiren::KAGI_MAGA` (E7d) : consommées par le coffre scellé (ordinaire ou maudit) | identique | clés de dōjō |
 
 ---

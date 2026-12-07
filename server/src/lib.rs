@@ -72,9 +72,8 @@ mod epreuve;
 mod fiche;
 mod contenu;
 mod paquets;
-mod tokonoma;
+mod kakeru;
 mod chikuonki;
-mod kakejiku;
 mod bonsho;
 mod shinbitsu;
 mod meteo;
@@ -3794,10 +3793,6 @@ impl Server {
         if b == blocks::TRIPWIRE && self.clients.get(&id).is_some_and(|c| c.held() != Some(items::SHEARS)) {
             self.trip_hooks(pos);
         }
-        // La tokonoma garnie frappee laisse tomber son objet, et reste (voir `tokonoma`).
-        if shared::tokonoma::is(b) && self.tokonoma_hit(id, pos, m) {
-            return;
-        }
         // La tama du Ryujin frappee saute ailleurs (DragonEggBlock.attack) ; seul le mode creatif la casse.
         if b == blocks::RYU_TAMA && self.clients.get(&id).is_some_and(|c| c.mode != shared::rules::CREATIVE) {
             self.egg_hop(pos);
@@ -3903,10 +3898,6 @@ impl Server {
         // Le jūbako tombe avec son contenu (voir `jubako`).
         if shared::jubako::is(b) {
             return self.break_jubako(pos, b, harvest);
-        }
-        // Le kakejiku se decroche tout entier (voir `kakejiku`).
-        if b == shared::kakejiku::KAKEJIKU {
-            return self.break_kakejiku(pos, m, harvest);
         }
         // Le chikuonki casse se tait ; sa rekōdo tombe avec le reste.
         if b == shared::chikuonki::CHIKUONKI {
@@ -4254,8 +4245,6 @@ impl Server {
                 shared::shiren::HOKO if self.vault_use(id, pos, bm) => return true,
                 // Un hachi : la plante tenue y va, ou la sienne revient (voir `hachi`).
                 shared::hachi::HACHI if self.hachi_use(id, pos, bm) => return true,
-                // Une tokonoma : l'objet tenu y va, ou le sien tourne (voir `tokonoma`).
-                _ if shared::tokonoma::is(b) && self.tokonoma_use(id, pos, b, bm) => return true,
                 // Un chikuonki : la rekōdo tenue y va, ou la sienne saute (voir `chikuonki`).
                 _ if b == shared::chikuonki::CHIKUONKI && self.chikuonki_use(id, pos) => return true,
                 // Une jarre haniwa : l'objet tenu y entre, ou elle tressaille de refus (voir `haniwa`).
@@ -4856,9 +4845,9 @@ impl Server {
         let Some((cur, _)) = self.world.get(cell) else { return false };
         // Orientation : la face visee pour ce qui s'accroche, le regard du joueur pour le reste.
         let normal = if cell == pos { [0, 1, 0] } else { [cell[0] - pos[0], cell[1] - pos[1], cell[2] - pos[2]] };
-        // Le kakejiku s'accroche a sa facon (voir `kakejiku`).
-        if nb == shared::kakejiku::KAKEJIKU {
-            return cell != pos && self.kakejiku_place(id, st, cell, normal);
+        // G105 : le kakejiku et les tokonoma s'accrochent en entites (voir `kakeru`).
+        if shared::kakeru::of_item(st.id).is_some() && nb as items::Id == st.id {
+            return cell != pos && self.hang_place(id, st, cell, normal);
         }
         let look = self.clients.get(&id).map(|c| [c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()]).unwrap_or([0.0, 0.0, 1.0]);
         let back = [-look[0], -look[1], -look[2]];
@@ -6717,6 +6706,9 @@ impl Server {
         self.tick_eyes();
         self.tick_dojo();
         self.gear_tick();
+        // G105 : les anciens blocs accroches deviennent des entites ; chacune verifie qu'elle tient.
+        self.settle_hangings();
+        self.tick_hanging();
         if self.tick % TPS as u64 == 7 {
             self.check_lodestones();
         }

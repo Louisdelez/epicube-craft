@@ -176,7 +176,7 @@ pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile
 /// Moments de la journee et l'heure correspondante.
 pub const TIMES: [(&str, f64); 6] = [("aube", 6.0), ("jour", 8.0), ("midi", 12.0), ("crepuscule", 18.0), ("nuit", 20.0), ("minuit", 0.0)];
 /// Creatures que l'on peut invoquer.
-pub const MOBS: [(&str, u8); 108] = [
+pub const MOBS: [(&str, u8); 111] = [
     ("cerf", mk::COW),
     ("sanglier", mk::PIG),
     ("tanuki", mk::SHEEP),
@@ -206,6 +206,9 @@ pub const MOBS: [(&str, u8); 108] = [
     ("kitsune_tsuki", mk::KITSUNE_TSUKI),
     ("noroi_guruma", mk::NOROI_GURUMA),
     ("wara_ningyo", mk::WARA_NINGYO),
+    ("kakejiku", mk::KAKEJIKU_E),
+    ("tokonoma", mk::TOKONOMA_E),
+    ("hotaru_tokonoma", mk::HOTARU_E),
     ("fune_malle", mk::CHEST_BOAT),
     ("okami", mk::OKAMI),
     ("neko", mk::NEKO),
@@ -476,6 +479,10 @@ pub fn mob_from(word: &str) -> Option<u8> {
         "illusioner" => Some(mk::KITSUNE_TSUKI),
         "spawner_minecart" => Some(mk::NOROI_GURUMA),
         "mannequin" => Some(mk::WARA_NINGYO),
+        // G105 : les entités accrochées.
+        "painting" => Some(mk::KAKEJIKU_E),
+        "item_frame" => Some(mk::TOKONOMA_E),
+        "glow_item_frame" => Some(mk::HOTARU_E),
         _ => None,
     })
 }

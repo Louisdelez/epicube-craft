@@ -540,10 +540,85 @@ enum Tex<'a> {
 
 /// Repere (x, haut, avant) d'un objet tourne de `yaw` autour de la verticale.
 /// Il est direct, comme celui de Blockbench : un modele s'affiche tel qu'on l'y voit, sans effet miroir.
-/// Ce qui se dessine a chaque image : ce que portent les tanas et les tokonoma, les kakejiku, la cloche des bonsho,
-/// les tessons des jarres haniwa.
+/// Ce qui se dessine a chaque image : ce que portent les tanas, la cloche des bonsho, les tessons des jarres haniwa
+/// (G105 : les kakejiku et les tokonoma sont des entites, voir `push_hanging`).
 fn shows_items(b: B) -> bool {
-    shared::woods::is_shelf(b) || shared::tokonoma::is(b) || b == shared::kakejiku::KAKEJIKU || b == blocks::BONSHO || b == shared::haniwa::HANIWA
+    shared::woods::is_shelf(b) || b == blocks::BONSHO || b == shared::haniwa::HANIWA
+}
+
+/// G105 : une entite accrochee (voir `shared::kakeru`) : la peinture du kakejiku, sa part dans chaque case, contre
+/// son mur ; la tokonoma (sauf invisible), son fond et ses baguettes, et l'objet expose, tourne par huitiemes (l'ezu
+/// dessine montre sa carte, tournee par quarts, de tout le cadre) ; l'objet de la hotaru-tokonoma luit.
+fn push_hanging(ents: &mut Vec<Vtx>, kind: u8, d: &shared::kazari::Data, shapes: &items3d::Shapes, light: impl Fn(Vec3) -> [u8; 4]) {
+    let rect = |tile: u16, q: Option<u8>| {
+        let (u, v) = atlas::tile_uv(tile);
+        match q {
+            Some(q) => {
+                let (u, v) = (u + (q % 2) as f32 * 0.5 / 32.0, v + (q / 2) as f32 * 0.5 / 32.0);
+                [u + 0.01 / 32.0, v + 0.01 / 32.0, u + 0.49 / 32.0, v + 0.49 / 32.0]
+            }
+            None => [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0],
+        }
+    };
+    let f = shared::kakeru::face(kind, d);
+    let fwd = Vec3::new(f[0] as f32, f[1] as f32, f[2] as f32);
+    if kind == shared::kakeru::KAKEJIKU {
+        let k = shared::kakeru::variant(d);
+        let r = shared::kakejiku::right(d.meta);
+        let right = Vec3::new(r[0] as f32, 0.0, r[2] as f32);
+        for (q, col, row) in shared::kakeru::cells(kind, d) {
+            let corner = Vec3::new(q[0] as f32, q[1] as f32, q[2] as f32);
+            let (tile, quarter) = shared::kakejiku::cell(k, col, row);
+            let faces: [[f32; 4]; 6] = std::array::from_fn(|f| if f == 4 { rect(tile, Some(quarter)) } else { rect(t::KAKEJIKU, None) });
+            let at = corner + Vec3::splat(0.5) - fwd * (0.5 - 1.0 / 32.0);
+            push_box(ents, at, [right, Vec3::Y, fwd], Vec3::ZERO, Vec3::new(0.5, 0.5, 1.0 / 32.0), [255; 4], Tex::Faces(&faces), light(corner + Vec3::splat(0.5)));
+        }
+        return;
+    }
+    let c = d.cell;
+    let corner = Vec3::new(c[0] as f32, c[1] as f32, c[2] as f32);
+    let l = light(corner + Vec3::splat(0.5));
+    let block = if kind == shared::kakeru::HOTARU { shared::tokonoma::HOTARU } else { shared::tokonoma::TOKONOMA };
+    if !d.invisible {
+        for (bx, tiles, _) in shared::tokonoma::parts(block, d.meta) {
+            let faces: [[f32; 4]; 6] = std::array::from_fn(|f| rect(tiles[f], None));
+            let center = corner + Vec3::new((bx[0] + bx[3]) / 2.0, (bx[1] + bx[4]) / 2.0, (bx[2] + bx[5]) / 2.0);
+            let half = Vec3::new(bx[3] - bx[0], bx[4] - bx[1], bx[5] - bx[2]) / 2.0;
+            push_box(ents, center, [Vec3::X, Vec3::Y, Vec3::Z], Vec3::ZERO, half, [255; 4], Tex::Faces(&faces), l);
+        }
+    }
+    let id = d.item;
+    if id == 0 {
+        return;
+    }
+    let up0 = if f[1] != 0 { Vec3::new(0.0, 0.0, -(f[1] as f32)) } else { Vec3::Y };
+    let right0 = up0.cross(fwd);
+    let turn = shared::tokonoma::turn(d.meta);
+    let a = turn as f32 * std::f32::consts::FRAC_PI_4;
+    let (sa, ca) = a.sin_cos();
+    let (right, up) = (right0 * ca - up0 * sa, up0 * ca + right0 * sa);
+    // L'objet d'une tokonoma invisible se tient contre le mur (ItemFrameRenderer : un demi-seizieme plus loin).
+    let at = corner + Vec3::from(shared::tokonoma::item_center(d.meta)) - if d.invisible { fwd * (1.0 / 32.0) } else { Vec3::ZERO };
+    let l = if kind == shared::kakeru::HOTARU { [l[0], 255, l[2], l[3]] } else { l };
+    // G24 : l'ezu dessine expose montre sa carte, de tout le cadre, tournee par quarts (ItemFrameRenderer).
+    if id == items::EZU {
+        let q = (turn % 4) as f32 * std::f32::consts::FRAC_PI_2;
+        let (sq, cq) = q.sin_cos();
+        let (right, up) = (right0 * cq - up0 * sq, up0 * cq + right0 * sq);
+        if let Some(rect) = ezu::rect(d.art as u32) {
+            let at = at + fwd * 0.003;
+            let faces = [rect; 6];
+            push_box(ents, at, [right, fwd, up], Vec3::ZERO, Vec3::new(0.5, 0.001, 0.5), [255; 4], Tex::Faces(&faces), l);
+            push_map_marks(ents, d.art as u32, at + fwd * 0.001, right, fwd, up, 0.5, l, true);
+            return;
+        }
+    }
+    let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
+    let (at, size) = if solid { (at + fwd * 0.13, 0.3) } else { (at + fwd * 0.02, 0.5) };
+    match shapes.get(&id) {
+        Some(parts) => push_item(ents, parts, at, [right, up, fwd], size, l),
+        None => push_box(ents, at, [right, up, fwd], Vec3::ZERO, Vec3::new(0.2, 0.2, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
+    }
 }
 
 /// La face ou s'accroche la sazae-oni (bit 7 et bits 13 a 14 de son etat : 0 au sol, 1 au plafond, puis nord, sud,
@@ -5159,6 +5234,12 @@ impl App {
             .iter()
             .filter(|(_, m)| !(m.kind == mk::MEJIRO && m.state.max(0.0) as i16 & mk::mejiro::PERCHED != 0))
             .filter_map(|(id, m)| {
+                // G105 : l'entite accrochee se vise a sa boite, un seizieme contre son mur.
+                if shared::kakeru::is(m.kind) {
+                    let b = shared::kakeru::bounds(m.kind, self.kazari.get(id)?);
+                    let (min, max) = (Vec3::new(b[0] as f32, b[1] as f32, b[2] as f32), Vec3::new(b[3] as f32, b[4] as f32, b[5] as f32));
+                    return ray_box(eye, dir, min, max).filter(|t| *t < block_t.min(4.0 + weapon.reach as f32)).map(|t| (t, *id));
+                }
                 // G17 : des entites techniques, seul le sawari se vise, a la taille de sa boite.
                 let (hw, h) = if shared::kazari::is(m.kind) {
                     let (a, b) = self.kazari.get(id).and_then(|d| d.hitbox(m.kind))?;
@@ -5229,7 +5310,8 @@ impl App {
                 self.swing_told = true;
                 self.net.send(ClientMsg::Attack { id, sprint });
             }
-            if inp.rmb_click && !ranged {
+            // G105 : l'arc, le kunai se posent aussi dans une tokonoma.
+            if inp.rmb_click && (!ranged || self.mobs.get(&id).is_some_and(|m| shared::kakeru::frame(m.kind))) {
                 self.net.send(ClientMsg::Interact { id });
             }
             return;
@@ -7412,66 +7494,6 @@ impl App {
                     }
                     continue;
                 }
-                // Une case de kakejiku : sa part de la peinture devant, le dos et la tranche ailleurs.
-                if b == shared::kakejiku::KAKEJIKU {
-                    let Some((k, col, row)) = shared::kakejiku::read(c.art_at(lx, ly, lz)) else { continue };
-                    let d = shared::kakejiku::face(m);
-                    let r = shared::kakejiku::right(m);
-                    let (fwd, right) = (Vec3::new(d[0] as f32, 0.0, d[2] as f32), Vec3::new(r[0] as f32, 0.0, r[2] as f32));
-                    let (tile, quarter) = shared::kakejiku::cell(k, col, row);
-                    let rect = |tile: u16, q: Option<u8>| {
-                        let (u, v) = atlas::tile_uv(tile);
-                        match q {
-                            Some(q) => {
-                                let (u, v) = (u + (q % 2) as f32 * 0.5 / 32.0, v + (q / 2) as f32 * 0.5 / 32.0);
-                                [u + 0.01 / 32.0, v + 0.01 / 32.0, u + 0.49 / 32.0, v + 0.49 / 32.0]
-                            }
-                            None => [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0],
-                        }
-                    };
-                    let faces: [[f32; 4]; 6] = std::array::from_fn(|f| if f == 4 { rect(tile, Some(quarter)) } else { rect(t::KAKEJIKU, None) });
-                    let at = corner + Vec3::splat(0.5) - fwd * (0.5 - 1.0 / 32.0);
-                    let l = self.light_at(corner + Vec3::splat(0.5));
-                    push_box(&mut ents, at, [right, Vec3::Y, fwd], Vec3::ZERO, Vec3::new(0.5, 0.5, 1.0 / 32.0), [255; 4], Tex::Faces(&faces), l);
-                    continue;
-                }
-                if shared::tokonoma::is(b) {
-                    let id = (c.art_at(lx, ly, lz) & 0xFFFF) as u16;
-                    if id == 0 {
-                        continue;
-                    }
-                    let m3 = shared::tokonoma::face(m);
-                    let fwd = Vec3::new(m3[0] as f32, m3[1] as f32, m3[2] as f32);
-                    let up0 = if m3[1] != 0 { Vec3::new(0.0, 0.0, -(m3[1] as f32)) } else { Vec3::Y };
-                    let right0 = up0.cross(fwd);
-                    let a = shared::tokonoma::turn(m) as f32 * std::f32::consts::FRAC_PI_4;
-                    let (sa, ca) = a.sin_cos();
-                    let (right, up) = (right0 * ca - up0 * sa, up0 * ca + right0 * sa);
-                    let at = corner + Vec3::from(shared::tokonoma::item_center(m));
-                    let l = self.light_at(corner + Vec3::splat(0.5));
-                    let l = if b == shared::tokonoma::HOTARU { [l[0], 255, l[2], l[3]] } else { l };
-                    // G24 : l'ezu dessine expose montre sa carte, de tout le cadre, tournee par quarts (ItemFrameRenderer).
-                    let map = (c.art_at(lx, ly, lz) >> 16).wrapping_sub(1);
-                    if id == items::EZU && map < u32::MAX as u64 {
-                        let q = (shared::tokonoma::turn(m) % 4) as f32 * std::f32::consts::FRAC_PI_2;
-                        let (sq, cq) = q.sin_cos();
-                        let (right, up) = (right0 * cq - up0 * sq, up0 * cq + right0 * sq);
-                        if let Some(rect) = ezu::rect(map as u32) {
-                            let at = at + fwd * 0.003;
-                            let faces = [rect; 6];
-                            push_box(&mut ents, at, [right, fwd, up], Vec3::ZERO, Vec3::new(0.5, 0.001, 0.5), [255; 4], Tex::Faces(&faces), l);
-                            push_map_marks(&mut ents, map as u32, at + fwd * 0.001, right, fwd, up, 0.5, l, true);
-                            continue;
-                        }
-                    }
-                    let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
-                    let (at, size) = if solid { (at + fwd * 0.13, 0.3) } else { (at + fwd * 0.02, 0.5) };
-                    match shapes.get(&id) {
-                        Some(parts) => push_item(&mut ents, parts, at, [right, up, fwd], size, l),
-                        None => push_box(&mut ents, at, [right, up, fwd], Vec3::ZERO, Vec3::new(0.2, 0.2, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
-                    }
-                    continue;
-                }
                 if !shared::woods::is_shelf(b) {
                     continue;
                 }
@@ -7657,9 +7679,14 @@ impl App {
         }
         // G17 : les kazari, un bloc, un objet ou un texte poses dans le monde.
         let mut kazari_back: Vec<Vtx> = Vec::new();
-        for (id, m) in self.mobs.iter().filter(|(_, m)| shared::kazari::display(m.kind)) {
+        for (id, m) in self.mobs.iter().filter(|(_, m)| shared::kazari::display(m.kind) || shared::kakeru::is(m.kind)) {
             let Some(d) = self.kazari.get(id) else { continue };
             if m.shown.distance_squared(eye) > 96.0 * 96.0 {
+                continue;
+            }
+            // G105 : les entites accrochees : la peinture du kakejiku, case par case ; la tokonoma et son objet.
+            if shared::kakeru::is(m.kind) {
+                push_hanging(&mut ents, m.kind, d, &shapes, |p| self.light_at(p));
                 continue;
             }
             // Translation x gauche x echelle x droite (Transformation), dans le repere de l'entite ou tourne vers soi.

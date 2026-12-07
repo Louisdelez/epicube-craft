@@ -62,6 +62,15 @@ impl Server {
     /// Un coup (`attack`) ou un clic droit sur une entité technique : le sawari le retient, les autres l'ignorent.
     /// Vrai si l'entité est technique (le coup s'arrête là).
     pub(crate) fn kazari_touch(&mut self, id: u32, mob: u32, attack: bool) -> bool {
+        // G105 : les entités accrochées se frappent et se touchent (voir `kakeru`).
+        if self.mobs.iter().any(|m| m.id == mob && shared::kakeru::is(m.kind)) {
+            if attack {
+                self.hang_hit(id, mob);
+            } else {
+                self.hang_use(id, mob);
+            }
+            return true;
+        }
         let Some(name) = self.clients.get(&id).map(|c| c.name.clone()) else { return false };
         let tick = self.tick;
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && kz::is(m.kind)) else { return false };
@@ -104,6 +113,8 @@ impl Server {
         d.apply(v)?;
         m.kazari = Some(Box::new(d));
         self.kazari_send(mob);
+        // G105 : une entité accrochée suit sa case, son sens et son objet.
+        self.hang_written(mob, v.get("Item").is_some());
         Ok(())
     }
 }

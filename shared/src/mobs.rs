@@ -358,6 +358,10 @@ pub const DAIDARABOTCHI: u8 = crate::kyojin::DAIDARABOTCHI;
 pub const KITSUNE_TSUKI: u8 = crate::kyojin::KITSUNE_TSUKI;
 pub const NOROI_GURUMA: u8 = crate::kyojin::NOROI_GURUMA;
 pub const WARA_NINGYO: u8 = crate::kyojin::WARA_NINGYO;
+/// G105 : les entités accrochées (voir `kakeru`).
+pub const KAKEJIKU_E: u8 = crate::kakeru::KAKEJIKU;
+pub const TOKONOMA_E: u8 = crate::kakeru::TOKONOMA;
+pub const HOTARU_E: u8 = crate::kakeru::HOTARU;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
@@ -591,7 +595,7 @@ pub fn sheet(kind: u8) -> Sheet {
         KITSUNE_TSUKI => sh(32.0, 4.4, 0.0, 0.0, 18.0, (0.3, 1.95)),
         WARA_NINGYO => sh(20.0, 0.0, 0.0, 0.0, 0.0, (0.3, 1.8)),
         // Les entites techniques n'ont pas de corps (la boite du sawari est dans ses donnees).
-        SHIRUSHI..=KAZARI_MOJI => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.0, 0.0)),
+        SHIRUSHI..=KAZARI_MOJI | KAKEJIKU_E..=HOTARU_E => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.0, 0.0)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
         _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
@@ -701,6 +705,9 @@ pub fn label(kind: u8) -> String {
         mk::KITSUNE_TSUKI => "un kitsune-tsuki",
         mk::NOROI_GURUMA => "un noroi-guruma",
         mk::WARA_NINGYO => "un wara-ningyō",
+        mk::KAKEJIKU_E => "un kakejiku",
+        mk::TOKONOMA_E => "une tokonoma",
+        mk::HOTARU_E => "une hotaru-tokonoma",
         _ => "une créature",
     }
     .to_string()

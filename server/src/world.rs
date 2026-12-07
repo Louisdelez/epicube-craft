@@ -623,6 +623,9 @@ pub struct World {
     pub new_bells: Vec<[i32; 3]>,
     /// Les gardes des bastions que la generation vient de poser (voir `onigashima`) : (position, creature).
     pub new_guards: Vec<([f64; 3], u8)>,
+    /// G105 : les anciens blocs de kakejiku et de tokonoma, a changer en entites (voir `kakeru`) : (case, bloc,
+    /// meta, parure si le bloc est deja retire du chunk ; None : posee a l'instant, a lire sur place).
+    pub old_hangings: Vec<([i32; 3], blocks::B, u8, Option<u64>)>,
     /// Les autels des épreuves en eveil, les coffres scellés qui s'ouvrent, les ofuda maudits (non gardes).
     pub trials: HashMap<[i32; 3], crate::shiren::Trial>,
     pub vault_runs: HashMap<[i32; 3], crate::shiren::Run>,
@@ -715,6 +718,7 @@ impl World {
             new_homes: Vec::new(),
             new_bells: Vec::new(),
             new_guards: Vec::new(),
+            old_hangings: Vec::new(),
             trials: HashMap::new(),
             vault_runs: HashMap::new(),
             omen_drops: Vec::new(),
@@ -894,6 +898,18 @@ impl World {
             let mut settled = false;
             let mut pois = Vec::new();
             let mut springs = Vec::new();
+            // G105 : les anciens blocs accroches (et ceux que pose la generation) deviennent des entites.
+            for i in 0..c.b.len() {
+                let b = c.b[i];
+                if (shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b) {
+                    let p = [key.0 * 16 + (i % 16) as i32, (i / 256) as i32, key.1 * 16 + ((i / 16) % 16) as i32];
+                    let art = c.art.remove(&(i as u32)).unwrap_or(0);
+                    self.old_hangings.push((p, b, c.m[i], Some(art)));
+                    c.b[i] = blocks::AIR;
+                    c.m[i] = 0;
+                    settled = true;
+                }
+            }
             for (i, &b) in c.b.iter().enumerate() {
                 // Une source posee par la generation (E4) : elle coulera des le prochain tick.
                 if fresh && matches!(b, blocks::WATER | blocks::LAVA) && c.m[i] == gen::SPRING {
@@ -901,7 +917,7 @@ impl World {
                     continue;
                 }
                 let poi = is_poi(b, c.m[i]);
-                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && (matches!(b, blocks::CHEST | blocks::BED | shared::tokonoma::TOKONOMA | blocks::YAKUEN) || (b == shared::haniwa::HANIWA && c.m[i] & shared::shiren::POT_LOOT != 0) || (b == blocks::TARU && matches!(c.m[i] >> 4, shared::nojuku::BARREL_LOOT | shared::dojo::BARREL_CORRIDOR | shared::dojo::BARREL_INTERSECTION))))) {
+                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && (matches!(b, blocks::CHEST | blocks::BED | blocks::YAKUEN) || (b == shared::haniwa::HANIWA && c.m[i] & shared::shiren::POT_LOOT != 0) || (b == blocks::TARU && matches!(c.m[i] >> 4, shared::nojuku::BARREL_LOOT | shared::dojo::BARREL_CORRIDOR | shared::dojo::BARREL_INTERSECTION))))) {
                     continue;
                 }
                 let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
@@ -921,11 +937,6 @@ impl World {
                     blocks::CHEST => {
                         let table = c.m[i];
                         self.chests.entry(p).or_insert_with(|| gen::chest_loot(dim, seed, p, table));
-                    }
-                    // La tokonoma garnie par la generation (la robe du navire celeste) tient son objet.
-                    shared::tokonoma::TOKONOMA if c.art.get(&(i as u32)).is_some_and(|a| *a != 0) => {
-                        let a = c.art[&(i as u32)];
-                        self.chests.entry(p).or_insert_with(|| vec![Some(shared::items::Stack::new(a as shared::items::Id, 1))]);
                     }
                     // G36 : l'alambic de la cave de la kamakura tient une fiole eclatante de faiblesse.
                     blocks::YAKUEN if c.m[i] == shared::structures::IGLOO_BREW => {
@@ -1078,6 +1089,10 @@ impl World {
         c.c.b[i] = b;
         c.c.m[i] = m;
         c.modified = true;
+        // G105 : un ancien bloc accroche pose (une commande, un hinagata) deviendra une entite (voir `kakeru`).
+        if (shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b) {
+            self.old_hangings.push((p, b, m, None));
+        }
         // Un autre bloc a cette place : la parure de l'ancien (les motifs d'une banniere) s'en va avec lui ; l'eau qu'il
         // gardait reste si le nouveau la garde.
         let art_gone = old != b && c.c.clear_art(i);

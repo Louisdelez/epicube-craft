@@ -9,8 +9,9 @@
 //!   seul de ses appuis, ou dans une explosion ; il ne retient pas les corps ;
 //! - les quatre elements (Chi, Kaze, Mizu, Hi) ne s'accrochent pas au hasard.
 //!
-//! Chaque case est un bloc `KAKEJIKU` : meta, le sens ou il regarde (`DIRS4`) ; parure (`Chunk::art`), sa
-//! peinture et la place de la case dans la peinture (`art`).
+//! G105 : le kakejiku est une entite accrochee (voir `kakeru`) : sa case visee, son sens (`DIRS4`) et sa peinture
+//! sont dans ses donnees. Les anciens mondes en avaient fait des blocs `KAKEJIKU` (meta, le sens ; parure, la
+//! peinture et la place de la case, `art`) : ils y deviennent des entites.
 use crate::blocks::{Box6, B};
 use crate::signal::DIRS4;
 

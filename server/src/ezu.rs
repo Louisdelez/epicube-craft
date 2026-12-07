@@ -232,22 +232,19 @@ impl Server {
     }
 
     /// G24 : les ezu exposes dans les tokonoma des chunks a `r` chunks de `p` : leur place, leur carte, leur meta.
+    /// G105 : les tokonoma sont des entites (voir `kakeru`).
     pub(crate) fn framed_maps(&self, p: [f64; 3], r: i32) -> Vec<([i32; 3], u32, u8)> {
         let (cx, cz) = ((p[0].floor() as i32) >> 4, (p[2].floor() as i32) >> 4);
-        let mut out = Vec::new();
-        for dz in -r..=r {
-            for dx in -r..=r {
-                let key = (cx + dx, cz + dz);
-                let Some(ch) = self.world.chunks.get(&key) else { continue };
-                for (i, a) in ch.c.art.iter().filter(|(_, a)| (**a & 0xFFFF) as shared::items::Id == items::EZU && **a >> 16 != 0) {
-                    let i = *i as usize;
-                    if i < ch.c.b.len() && shared::tokonoma::is(ch.c.b[i]) {
-                        out.push(([key.0 * 16 + (i % 16) as i32, (i / 256) as i32, key.1 * 16 + ((i / 16) % 16) as i32], ((*a >> 16) - 1) as u32, ch.c.m[i]));
-                    }
-                }
-            }
-        }
-        out
+        self.mobs
+            .iter()
+            .filter(|m| shared::kakeru::frame(m.kind) && !m.dead)
+            .filter_map(|m| {
+                let d = m.kazari.as_deref()?;
+                let st = m.hand.filter(|s| s.id == items::EZU)?;
+                let near = ((d.cell[0] >> 4) - cx).abs() <= r && ((d.cell[2] >> 4) - cz).abs() <= r;
+                near.then_some((d.cell, st.art as u32, d.meta))
+            })
+            .collect()
     }
 
     /// G24 : ce que chacun regarde : les cartes qu'il porte et celles exposees autour de lui (dans la portee des
@@ -371,9 +368,8 @@ impl Server {
             }
             let pos = [o[0] + dx, o[1] + 1, o[2] + 4];
             let st = Stack { art: id as u64, ..Stack::new(items::EZU, 1) };
-            self.world.set(pos, shared::tokonoma::TOKONOMA, shared::tokonoma::meta([0, 0, -1], turn));
-            self.world.chests.insert(pos, vec![Some(st)]);
-            self.world.set_art(pos, items::EZU as u64 | (id as u64 + 1) << 16);
+            let d = shared::kazari::Data { cell: pos, meta: shared::tokonoma::meta([0, 0, -1], turn), ..Default::default() };
+            self.hang(shared::kakeru::TOKONOMA, d, Some(st));
         }
         self.time = 5000.0 / 24000.0;
     }
@@ -404,10 +400,11 @@ mod tests {
         srv.clients.get_mut(&1).unwrap().sel = k;
         let pos = [10, 150, 8];
         let meta = shared::tokonoma::meta([0, 0, 1], 0);
-        srv.world.set(pos, shared::tokonoma::TOKONOMA, meta);
-        assert!(srv.tokonoma_use(1, pos, shared::tokonoma::TOKONOMA, meta));
-        assert_eq!((srv.world.art(pos) & 0xFFFF, srv.world.art(pos) >> 16), (items::EZU as u64, mid as u64 + 1));
-        assert_eq!(srv.tokonoma_item(pos).map(|s| (s.id, s.art)), Some((items::EZU, mid as u64)));
+        let frame = srv.hang(shared::kakeru::TOKONOMA, shared::kazari::Data { cell: pos, meta, ..Default::default() }, None);
+        assert!(srv.hang_use(1, frame));
+        let shown = srv.mobs.iter().find(|m| m.id == frame).and_then(|m| m.kazari.as_deref().cloned()).unwrap();
+        assert_eq!((shown.item, shown.art), (items::EZU, mid as u64));
+        assert_eq!(srv.framed_item(pos).map(|s| (s.id, s.art)), Some((items::EZU, mid as u64)));
         assert!(carried(&srv.clients[&1]).is_empty(), "il ne la porte plus");
         assert_eq!(srv.framed_maps([8.5, 200.0, 8.5], 2), vec![(pos, mid, meta)]);
         srv.send_maps();

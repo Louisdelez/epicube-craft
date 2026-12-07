@@ -722,10 +722,8 @@ impl Server {
                 let direct = sg::input(&get, p, neg(f));
                 let beyond = add(back, neg(f));
                 // Une tokonoma accrochee de l'autre cote du bloc, tournee dans le meme sens (ComparatorBlock.getItemFrame).
-                let framed = |q: [i32; 3]| -> Option<u8> {
-                    let (b, m) = get(q);
-                    (shared::tokonoma::is(b) && shared::tokonoma::face(m) == neg(f)).then(|| shared::tokonoma::signal(self.world.chests.get(&q).is_some_and(|s| s.iter().any(Option::is_some)), m))
-                };
+                // G105 : la tokonoma est une entite (voir `kakeru`).
+                let framed = |q: [i32; 3]| -> Option<u8> { self.frame_signal(q, neg(f)) };
                 match read(beyond).or_else(|| framed(beyond)).filter(|_| direct < 15 && sg::conductor(get(back).0)) {
                     Some(v) => v.max(direct),
                     None => direct,

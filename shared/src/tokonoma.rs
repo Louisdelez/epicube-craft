@@ -10,8 +10,8 @@
 //!   tournee dans le meme sens : 0 vide, sinon 1 a 8 selon le tour de l'objet.
 //!
 //! Meta : bits 0 a 2, le sens ou elle regarde (comme `suisho::dir`) ; bits 3 a 5, le tour de l'objet (0 a 7).
-//! L'objet est le conteneur d'une case de `World::chests` au serveur ; son numero voyage avec le chunk, dans la
-//! parure du bloc (`Chunk::art`).
+//! G105 : la tokonoma est une entite accrochee (voir `kakeru`), qui garde cette meta dans ses donnees ; le bloc ne
+//! sert plus qu'a l'objet, a ses images et aux anciens mondes (ses blocs y deviennent des entites).
 use crate::blocks::{t, Box6, Piece, B};
 
 /// La tokonoma, apres les tetes.

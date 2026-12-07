@@ -1054,6 +1054,8 @@ impl Server {
         if kind == mk::SANZOKU {
             sanzoku::arm(&mut m);
         }
+        // G105 : une entite accrochee nait dans sa case, tournee vers le sud (voir `kakeru`).
+        Self::hang_defaults(&mut m);
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
         // Un vehicule a coffre nait vide.
@@ -1168,6 +1170,10 @@ impl Server {
         }
         if shared::kazari::carries(s.kind) {
             m.kazari = s.owner.as_deref().map(|o| Box::new(shared::kazari::Data::decode(o)));
+        }
+        // G105 : l'objet expose dans une tokonoma.
+        if shared::kakeru::frame(s.kind) {
+            m.hand = s.gear.first().copied().flatten();
         }
         // La robe d'un kitsune, ce qu'il tient en gueule, et ceux en qui il a confiance.
         if s.kind == mk::KITSUNE {
@@ -1530,7 +1536,7 @@ impl Server {
                     mk::UMIGAME => m.umigame.home.to_array(),
                     _ => m.steed.stats,
                 },
-                gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA | mk::KITSUNE) {
+                gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA | mk::KITSUNE) || shared::kakeru::frame(m.kind) {
                     vec![m.hand]
                 } else if m.kind == mk::KESARAN {
                     vec![m.hand, m.kesaran.bag]
@@ -3377,6 +3383,9 @@ impl Server {
         let mut pops: Vec<Vec3> = Vec::new();
         let mut bullet_hits: Vec<(u32, Vec3)> = Vec::new();
         let mut replant: Vec<(u32, Vec3, Vec3, u8)> = Vec::new();
+        // G105 : les boites des entites accrochees, et celles qu'un tir touche (voir `kakeru`).
+        let hung: Vec<(u32, [f64; 6])> = self.mobs.iter().filter(|m| shared::kakeru::is(m.kind) && !m.dead).filter_map(|m| Some((m.id, shared::kakeru::bounds(m.kind, m.kazari.as_deref()?)))).collect();
+        let mut hung_hits: Vec<u32> = Vec::new();
         for p in self.projs.iter_mut() {
             // Les cranes d'Orochi vont a part (voir `orochi`).
             if orochi::is_skull(p.kind) {
@@ -3572,6 +3581,15 @@ impl Server {
                         done = true;
                         in_flesh = true;
                         break;
+                    }
+                }
+                // G105 : un tir fait tomber l'entite accrochee qu'il touche (sa boite, elargie de 0,3).
+                if !done && (p.owner.is_some() || p.by.is_some()) {
+                    let q = p.pos;
+                    if let Some((id, _)) = hung.iter().find(|(_, b)| q.x > b[0] - 0.3 && q.x < b[3] + 0.3 && q.y > b[1] - 0.3 && q.y < b[4] + 0.3 && q.z > b[2] - 0.3 && q.z < b[5] + 0.3) {
+                        hung_hits.push(*id);
+                        done = true;
+                        in_flesh = true;
                     }
                 }
                 // Les tirs d'un joueur blessent les creatures ; le crachat d'une kamoshika aussi, sauf elle.
@@ -3935,6 +3953,9 @@ impl Server {
         for (id, by) in shards {
             self.crystal_struck(id, by, false);
         }
+        for id in hung_hits {
+            self.hang_shot(id);
+        }
         for id in stands {
             self.yoroi_break(id, true, true);
         }
@@ -4250,11 +4271,17 @@ impl Server {
         let mut hurt_vehicles = Vec::new();
         let mut shards = Vec::new();
         let mut stands = Vec::new();
+        let mut blasts = Vec::new();
         let mut charged = self.charged;
         for i in 0..self.mobs.len() {
             let (pos, kind) = (self.mobs[i].pos, self.mobs[i].kind);
             let dist = pos.distance(at) / diameter;
             if dist > 1.0 {
+                continue;
+            }
+            // G105 : l'entite accrochee tombe, son objet avec elle (voir `kakeru`).
+            if shared::kakeru::is(kind) {
+                blasts.push(self.mobs[i].id);
                 continue;
             }
             if shared::kazari::is(kind) {
@@ -4340,6 +4367,9 @@ impl Server {
         }
         for id in shards {
             self.crystal_struck(id, None, true);
+        }
+        for id in blasts {
+            self.hang_blast(id);
         }
         for id in stands {
             self.yoroi_break(id, false, true);

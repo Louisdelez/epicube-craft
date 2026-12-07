@@ -32,8 +32,9 @@ pub fn carries(kind: u8) -> bool {
     is(kind) || kind == crate::kyojin::WARA_NINGYO
 }
 
+/// Ce qui ne vit pas : les entités techniques, et (G105) les entités accrochées (voir `kakeru`).
 pub fn is(kind: u8) -> bool {
-    (SHIRUSHI..=KAZARI_MOJI).contains(&kind)
+    (SHIRUSHI..=KAZARI_MOJI).contains(&kind) || crate::kakeru::is(kind)
 }
 
 /// Un kazari : ce qui se dessine.
@@ -78,6 +79,13 @@ pub struct Data {
     pub immovable: bool,
     pub description: Option<String>,
     pub hide_description: bool,
+    /// G105 : une entité accrochée (voir `kakeru`) : sa case, sa peinture, la parure de l'objet exposé, si elle est
+    /// fixe ou invisible.
+    pub cell: [i32; 3],
+    pub variant: u8,
+    pub art: u64,
+    pub fixed: bool,
+    pub invisible: bool,
 }
 
 impl Default for Data {
@@ -108,6 +116,11 @@ impl Default for Data {
             immovable: false,
             description: None,
             hide_description: false,
+            cell: [0; 3],
+            variant: 0,
+            art: 0,
+            fixed: false,
+            invisible: false,
         }
     }
 }
@@ -258,6 +271,39 @@ impl Data {
         if let Some(t) = v.get("description") {
             self.description = Some(plain_text(t));
         }
+        // G105 : les entités accrochées (Painting, ItemFrame).
+        if let Some(w) = v.get("variant") {
+            let name = w.as_str().map(crate::selecteur::bare).map(str::to_string).or_else(|| w.as_u64().map(|n| n.to_string())).unwrap_or_default();
+            self.variant = crate::kakeru::variant_of(&name).ok_or_else(|| format!("Peinture inconnue : {name}"))? as u8;
+        }
+        if let Some(n) = v.get("facing").and_then(|x| x.as_u64()) {
+            self.meta = crate::kakeru::painting_meta(*crate::kakeru::FACING2.get(n as usize).ok_or("« facing » va de 0 à 3")?);
+        }
+        if let Some(n) = v.get("Facing").and_then(|x| x.as_u64()) {
+            let d = *crate::kakeru::FACING3.get(n as usize).ok_or("« Facing » va de 0 à 5")?;
+            self.meta = crate::tokonoma::meta(d, crate::tokonoma::turn(self.meta));
+        }
+        if let Some(n) = v.get("ItemRotation").and_then(|x| x.as_i64()) {
+            self.meta = crate::tokonoma::meta(crate::tokonoma::face(self.meta), n.rem_euclid(8) as u8);
+        }
+        if let Some(it) = v.get("Item") {
+            self.art = 0;
+            self.item = match it.get("id").and_then(word) {
+                Some(name) => crate::commands::item_from(&name).ok_or_else(|| format!("Objet inconnu : {name}"))?,
+                None => 0,
+            };
+        }
+        if let Some(b) = flag("Fixed") {
+            self.fixed = b;
+        }
+        if let Some(b) = flag("Invisible") {
+            self.invisible = b;
+        }
+        if let Some(p) = v.get("block_pos").and_then(|p| p.as_array()).filter(|p| p.len() == 3) {
+            for (k, x) in p.iter().enumerate() {
+                self.cell[k] = x.as_i64().ok_or("« block_pos » : trois entiers")? as i32;
+            }
+        }
         if let Some(d) = v.get("data") {
             if let (Value::Object(old), Value::Object(new)) = (&mut self.data, d) {
                 for (k, x) in new {
@@ -275,6 +321,22 @@ impl Data {
         let at = |who: &Option<(String, u64)>| who.as_ref().map(|(p, t)| json!({"player": p, "timestamp": t}));
         match kind {
             SHIRUSHI => {}
+            // G105 : les entités accrochées.
+            crate::kakeru::KAKEJIKU => {
+                v["block_pos"] = json!(self.cell);
+                v["facing"] = json!(crate::kakeru::FACING2.iter().position(|q| *q == crate::kakeru::face(kind, self)).unwrap_or(0));
+                v["variant"] = json!(crate::kakeru::variant_word(self.variant as usize));
+            }
+            k if crate::kakeru::frame(k) => {
+                v["block_pos"] = json!(self.cell);
+                v["Facing"] = json!(crate::kakeru::FACING3.iter().position(|q| *q == crate::kakeru::face(kind, self)).unwrap_or(0));
+                v["ItemRotation"] = json!(crate::tokonoma::turn(self.meta));
+                v["Fixed"] = json!(self.fixed);
+                v["Invisible"] = json!(self.invisible);
+                if self.item != 0 {
+                    v["Item"] = json!({"id": crate::commands::item_word(self.item), "count": 1});
+                }
+            }
             crate::kyojin::WARA_NINGYO => {
                 if !self.profile.is_empty() {
                     v["profile"] = json!(self.profile);

@@ -576,7 +576,9 @@ mod tests {
         let city = (-300..300).flat_map(|cz| (-300..300).map(move |cx| (cx, cz))).find_map(|(cx, cz)| shared::tenku::city(seed, cx, cz).filter(|c| c.ship)).expect("une cite a navire");
         let frame = city.frames[0].0;
         srv.world.ensure((frame[0] >> 4, frame[2] >> 4));
-        assert_eq!(srv.tokonoma_item(frame).map(|s| s.id), Some(items::HAGOROMO));
+        // G105 : la tokonoma de la generation devient une entite, la robe avec elle.
+        srv.settle_hangings();
+        assert_eq!(srv.framed_item(frame).map(|s| s.id), Some(items::HAGOROMO));
         let chest = *city.blocks.iter().find(|(_, b)| b.0 == CHEST).unwrap().0;
         srv.world.ensure((chest[0] >> 4, chest[2] >> 4));
         assert!(srv.world.chests[&chest].iter().flatten().count() >= 1);

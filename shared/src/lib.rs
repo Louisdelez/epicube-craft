@@ -112,6 +112,7 @@ pub mod tenku;
 pub mod shukuba;
 pub mod ema;
 pub mod kakejiku;
+pub mod kakeru;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;
