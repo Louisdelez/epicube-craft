@@ -5810,6 +5810,7 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
         ice_features(&mut c, seed, cx, cz, &lands, &hs);
     }
     // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
+    crate::kairo::build(&mut c, seed, cx, cz);
     crate::structures::build(&mut c, seed, cx, cz, &hs);
     freeze_top(&mut c, seed, &biomes, &lands, &hs, (x0, z0));
     c

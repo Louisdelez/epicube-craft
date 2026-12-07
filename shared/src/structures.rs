@@ -2333,6 +2333,9 @@ impl Layout {
     }
 
     pub fn bounds(&self) -> ([i32; 2], [i32; 2]) {
+        if self.pieces.is_empty() {
+            return ([self.site.x, self.site.z], [self.site.x, self.site.z]);
+        }
         let lo = [self.pieces.iter().map(|p| p.lo[0]).min().unwrap(), self.pieces.iter().map(|p| p.lo[2]).min().unwrap()];
         let hi = [self.pieces.iter().map(|p| p.hi[0]).max().unwrap(), self.pieces.iter().map(|p| p.hi[2]).max().unwrap()];
         (lo, hi)
@@ -2358,6 +2361,11 @@ fn starts(seed: crate::gen::Seed, set: usize, a0: i32, b0: i32, a1: i32, b1: i32
         return Vec::new();
     }
     haichi::rings(seed).iter().filter(|(x, z)| (a0..=a1).contains(x) && (b0..=b1).contains(z)).copied().collect()
+}
+
+/// G86 : les departs des Chika-jingū dans les chunks [a0, a1] x [b0, b1].
+pub(crate) fn jingu_starts(seed: crate::gen::Seed, a0: i32, b0: i32, a1: i32, b1: i32) -> Vec<(i32, i32)> {
+    starts(seed, JINGU_SET, a0, b0, a1, b1)
 }
 
 /// Les pays ou se dresse un village (ceux des villages de Minecraft).
@@ -2444,6 +2452,11 @@ pub fn forced_layout(seed: crate::gen::Seed, kind: Kind, cx: i32, cz: i32) -> Op
 
 /// G73 : les chunks [a0, a1] x [b0, b1] que touche la structure `l` (ses pieces, ou les galeries de sa mine).
 pub fn layout_chunks(seed: crate::gen::Seed, l: &Layout) -> (i32, i32, i32, i32) {
+    if l.pieces.is_empty() {
+        // G86 : le fort de la generation 4.
+        let b = crate::kairo::fort(seed, l.site.x.div_euclid(16), l.site.z.div_euclid(16)).map_or(crate::toride::Bb { x0: l.site.x, y0: 0, z0: l.site.z, x1: l.site.x, y1: 0, z1: l.site.z }, |f| f.bb());
+        return (b.x0.div_euclid(16), b.z0.div_euclid(16), b.x1.div_euclid(16), b.z1.div_euclid(16));
+    }
     let p = l.pieces[0];
     let (lo, hi) = if p.t == P_KOZAN {
         let mine = crate::kozan::plan_cached(seed.n, p.origin[0] >> 4, p.origin[2] >> 4, crate::sekai::structure_sea(seed), p.depth != 0);
@@ -2548,6 +2561,13 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
     // Le Chika-jingū : enfoui entre 60 et 30 blocs sous la mer, la salle de depart sur le chunk (sans rotation : ses
     // daiza regardent leur centre).
     if kind == Kind::Jingu {
+        // G86 : en generation 4, le fort de Minecraft (`kairo`), pose a part ; le site est a la hauteur de la salle du
+        // portail.
+        if seed.gen() >= 4 && flat.is_none() {
+            let f = crate::kairo::fort(seed, cx, cz)?;
+            let site = Site { kind, x, z, y: f.locator()[1], seed: own };
+            return Some(Layout { site, set, pieces: Vec::new(), top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+        }
         let seed_p = rng.next();
         let y0 = rng.range(sea - 60, sea - 29);
         // G69 : sous un monde tatami (mer a Y −63), Minecraft le pousse tout au fond, juste sur la roche-mere.
@@ -2700,7 +2720,7 @@ pub fn near_area(seed: crate::gen::Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> 
     for (set, reach) in BUILT {
         let (a0, b0, a1, b1) = (x0.div_euclid(16) - reach, z0.div_euclid(16) - reach, x1.div_euclid(16) + reach, z1.div_euclid(16) + reach);
         for (sx, sz) in starts(seed, set, a0, b0, a1, b1) {
-            if let Some(l) = layout_at(seed, set, sx, sz) {
+            if let Some(l) = layout_at(seed, set, sx, sz).filter(|l| !l.pieces.is_empty()) {
                 let (lo, hi) = l.bounds();
                 if lo[0] - 7 <= x1 && hi[0] + 7 >= x0 && lo[1] - 7 <= z1 && hi[1] + 7 >= z0 {
                     out.push(l);
@@ -2943,6 +2963,16 @@ pub fn beard_parts(seed: crate::gen::Seed, cx: i32, cz: i32) -> Beard {
             }
         }
     }
+    // G86 : les pieces du fort de la generation 4, enfouies (bury) chacune.
+    for (sx, sz) in crate::kairo::near(seed, cx, cz) {
+        let Some(f) = crate::kairo::fort(seed, sx, sz) else { continue };
+        for p in &f.pieces {
+            let (lo, hi) = ([p.bb.x0, p.bb.y0, p.bb.z0], [p.bb.x1, p.bb.y1, p.bb.z1]);
+            if near(lo, hi) {
+                b.rigids.push((lo, hi, lo[1], Adapt::Bury));
+            }
+        }
+    }
     b
 }
 
@@ -3132,6 +3162,10 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
 pub fn place_layout(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16], l: &Layout) {
     let sea = crate::sekai::structure_sea(seed);
     let g4 = seed.gen() >= 4;
+    if l.site.kind == Kind::Jingu && l.pieces.is_empty() {
+        crate::kairo::build_from(c, seed, l.site.x.div_euclid(16), l.site.z.div_euclid(16), cx, cz);
+        return;
+    }
     {
         for (p, t) in l.parts() {
             if p.t == P_KOZAN {

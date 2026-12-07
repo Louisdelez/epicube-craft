@@ -1281,7 +1281,13 @@ impl Server {
                     eprintln!("yashiki en {:?}, rotation {}", p.origin, p.rot);
                 }
                 // Le Chika-jingū : sur l'estrade de la salle du portail, dans son coin nord-ouest (regard 45 : le portail).
-                if s.kind == Kind::Jingu {
+                // G86 : en generation 4, sur l'estrade de la salle du portail du fort.
+                if s.kind == Kind::Jingu && seed.gen() >= 4 {
+                    let f = shared::kairo::fort(seed, s.x.div_euclid(16), s.z.div_euclid(16)).unwrap();
+                    let at = f.stage();
+                    srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
+                    eprintln!("fort en {:?}, portail en {:?}", f.bb(), f.ring_center());
+                } else if s.kind == Kind::Jingu {
                     let p = st::layout_of(seed, &s).unwrap().pieces[0];
                     let plan = shared::jingu::plan(p.seed);
                     let (a, b) = plan.portal;

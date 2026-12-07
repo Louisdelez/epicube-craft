@@ -690,23 +690,25 @@ mod tests {
     /// cristal de braise ; la porte de lune ne se fabrique plus dans la generation 2 ; le daiza est incassable.
     #[test]
     fn sanctuaries_lie_on_the_rings() {
+        // Le sanctuaire d'avant la generation 4 (celle-ci a le fort de Minecraft, voir `kairo`).
+        const G3: crate::gen::Seed = crate::gen::Seed::new(20251, 3);
         use crate::structures as st;
-        let all = st::sites_in(DEEP, &[st::JINGU_SET], 0, 0, 4000);
+        let all = st::sites_in(G3, &[st::JINGU_SET], 0, 0, 4000);
         assert!(!all.is_empty());
         let l = &all[0];
         let d = (l.site.x as f64).hypot(l.site.z as f64);
         assert!(d > 1200.0 && d < 3200.0, "a {d} blocs");
-        let sea = DEEP.sea();
+        let sea = G3.sea();
         assert!((sea - 60..=sea - 30).contains(&l.site.y));
         assert!(st::sites_in(crate::gen::Seed::v1(20251), &[st::JINGU_SET], l.site.x, l.site.z, 200).is_empty());
-        assert_eq!(st::find(DEEP, st::Kind::Jingu, 0, 0, 4000).map(|s| (s.x, s.z)), Some((l.site.x, l.site.z)));
+        assert_eq!(st::find(G3, st::Kind::Jingu, 0, 0, 4000).map(|s| (s.x, s.z)), Some((l.site.x, l.site.z)));
         let p = l.pieces[0];
         let j = plan(p.seed);
         let (a, b) = j.portal;
         let c = p.world([a * S + S, 3, b * S + S]);
         let mut cache: HashMap<(i32, i32), crate::chunk::Chunk> = HashMap::new();
         let mut get = |q: [i32; 3]| {
-            let ch = cache.entry((q[0].div_euclid(16), q[2].div_euclid(16))).or_insert_with(|| crate::gen::generate(0, DEEP, q[0].div_euclid(16), q[2].div_euclid(16)));
+            let ch = cache.entry((q[0].div_euclid(16), q[2].div_euclid(16))).or_insert_with(|| crate::gen::generate(0, G3, q[0].div_euclid(16), q[2].div_euclid(16)));
             let i = idx(q[0].rem_euclid(16) as usize, q[1] as usize, q[2].rem_euclid(16) as usize);
             (ch.b[i], ch.m[i])
         };

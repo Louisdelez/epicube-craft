@@ -274,6 +274,9 @@ impl Server {
                 }
                 _ => {
                     use shared::structures as st;
+                    if shared::kairo::inside(seed, p) {
+                        evs.push(em::ev::FOLLOW_EYE);
+                    }
                     for l in st::near_area(seed, p[0], p[2], p[0], p[2]) {
                         for piece in l.pieces.iter().filter(|q| q.covers(p[0], p[2]) && (p[1] - q.origin[1]).abs() < 24) {
                             if piece.t == st::P_JINGU {
