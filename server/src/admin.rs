@@ -293,6 +293,9 @@ impl Server {
 
     /// /recharger : relit ce qui se garde a part (`ordres.json`, le tableau) ; les mods se choisissent avant la partie.
     pub(crate) fn cmd_reload(&mut self) -> Result<String, String> {
+        // G101 : les paquets de donnees se relisent, leurs fonctions et etiquettes aussi.
+        self.packs.scanned = false;
+        self.packs_reload();
         let Some(dir) = self.save_dir.clone() else { return Ok("Rien à relire : ce monde n'est pas sauvegardé".into()) };
         let fresh = crate::ordres::State::load(&Some(dir.clone()));
         let o = &mut self.ordres;

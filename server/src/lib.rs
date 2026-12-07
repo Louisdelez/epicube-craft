@@ -71,6 +71,7 @@ pub mod kokai;
 mod epreuve;
 mod fiche;
 mod contenu;
+mod paquets;
 mod tokonoma;
 mod chikuonki;
 mod kakejiku;
@@ -983,6 +984,8 @@ struct Server {
     /// `#minecraft:load` est parti.
     fonctions: HashMap<String, Vec<String>>,
     fonction_tags: HashMap<String, Vec<String>>,
+    /// G101 : les paquets de donnees actifs et desactives.
+    packs: paquets::Packs,
     fn_ret: Option<Result<i32, ()>>,
     fn_depth: u32,
     fn_budget: u32,
@@ -1112,6 +1115,7 @@ impl Server {
             blame_msg: None,
             fonctions: HashMap::new(),
             fonction_tags: HashMap::new(),
+            packs: Default::default(),
             fn_ret: None,
             fn_depth: 0,
             fn_budget: 0,

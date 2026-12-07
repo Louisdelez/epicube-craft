@@ -279,6 +279,7 @@ impl Server {
             "version" => self.cmd_version(),
             "publier" => self.cmd_publish(args),
             "epreuve" => self.cmd_test(id, args),
+            "paquet" => self.cmd_datapack(args),
             "depublier" => self.cmd_unpublish(id),
             "recharger" => self.cmd_reload(),
             "mesure" => self.cmd_measure(args),
@@ -544,6 +545,7 @@ mod tests {
                 "transferer" => " exemple.org",
                 "profil" => " entite @s",
                 "epreuve" => " arreter",
+                "paquet" => " liste",
                 _ => "",
             };
             // Ce qui demande un decor : une equipe, un objectif permis.

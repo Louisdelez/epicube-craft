@@ -71,10 +71,6 @@ pub fn substitute(line: &str, args: Option<&Value>) -> Result<String, String> {
 }
 
 impl Server {
-    fn fonctions_dir(&self) -> Option<std::path::PathBuf> {
-        self.world.dir.as_ref().map(|d| d.join("fonctions"))
-    }
-
     /// Les lignes d'une fonction : en memoire, sinon lues sur le disque.
     pub(crate) fn fonction_lines(&mut self, name: &str) -> Option<Vec<String>> {
         let full = full(name);
@@ -85,7 +81,8 @@ impl Server {
         if !shared::hinagata::valid_name(&full) {
             return None;
         }
-        let text = std::fs::read_to_string(self.fonctions_dir()?.join(ns).join(format!("{path}.mcfunction"))).ok()?;
+        // G101 : du paquet actif le plus prioritaire qui l'a.
+        let text = self.function_dirs().iter().rev().find_map(|d| std::fs::read_to_string(d.join(ns).join(format!("{path}.mcfunction"))).ok())?;
         let lines = parse(&text);
         self.fonctions.insert(full, lines.clone());
         Some(lines)
@@ -95,9 +92,17 @@ impl Server {
     /// si l'etiquette n'existe pas.
     pub(crate) fn fonction_tag(&mut self, name: &str) -> Option<Vec<String>> {
         let mut out: Vec<String> = Vec::new();
-        let mut todo = vec![(full(name), 0)];
+        // Une pile de (nom, profondeur, etiquette ?) : les valeurs sortent dans leur ordre, celles d'une etiquette
+        // incluse a sa place.
+        let mut todo = vec![(full(name), 0, true)];
         let mut found = false;
-        while let Some((tag, depth)) = todo.pop() {
+        while let Some((tag, depth, is_tag)) = todo.pop() {
+            if !is_tag {
+                if !out.contains(&tag) {
+                    out.push(tag);
+                }
+                continue;
+            }
             if depth > 16 {
                 continue;
             }
@@ -105,13 +110,22 @@ impl Server {
                 Some(v) => v.clone(),
                 None => {
                     let Some((ns, path)) = tag.split_once(':') else { continue };
-                    let Some(text) = self.fonctions_dir().and_then(|d| std::fs::read_to_string(d.join(ns).join("tags").join(format!("{path}.json"))).ok()) else { continue };
-                    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-                    let list: Vec<String> = v
-                        .get("values")
-                        .and_then(|x| x.as_array())
-                        .map(|a| a.iter().filter_map(|e| e.as_str().or_else(|| e.get("id").and_then(|i| i.as_str())).map(str::to_string)).collect())
-                        .unwrap_or_default();
+                    // G101 : les valeurs de tous les paquets actifs, du moins prioritaire au plus prioritaire ;
+                    // « replace » efface celles d'avant (TagLoader).
+                    let mut list: Vec<String> = Vec::new();
+                    let mut any = false;
+                    for d in self.function_dirs() {
+                        let Ok(text) = std::fs::read_to_string(d.join(ns).join("tags").join(format!("{path}.json"))) else { continue };
+                        any = true;
+                        let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                        if v.get("replace").and_then(|x| x.as_bool()) == Some(true) {
+                            list.clear();
+                        }
+                        list.extend(v.get("values").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|e| e.as_str().or_else(|| e.get("id").and_then(|i| i.as_str())).map(str::to_string)).collect::<Vec<_>>()).unwrap_or_default());
+                    }
+                    if !any {
+                        continue;
+                    }
                     self.fonction_tags.insert(tag.clone(), list.clone());
                     list
                 }
@@ -119,13 +133,8 @@ impl Server {
             found = true;
             for v in values.iter().rev() {
                 match v.strip_prefix('#') {
-                    Some(inner) => todo.push((full(inner), depth + 1)),
-                    None => {
-                        let f = full(v);
-                        if !out.contains(&f) {
-                            out.push(f);
-                        }
-                    }
+                    Some(inner) => todo.push((full(inner), depth + 1, true)),
+                    None => todo.push((full(v), depth, false)),
                 }
             }
         }

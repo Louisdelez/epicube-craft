@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **499 identiques (99 %)**, **2 différents (1 %)**,
-**0 absent** (bilan après G100, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **500 identiques (99 %)**, **1 différent (0 %)**,
+**0 absent** (bilan après G101, recompté ligne par ligne). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -47,10 +47,10 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 17. Modes de jeu | 8 | 8 | 0 | 0 | — (G11) |
 | 18. Difficultés | 6 | 6 | 0 | 0 | — (G24) |
 | 19. Règles de jeu (59) | 59 | 59 | 0 | 0 | — (G20) |
-| 20. Commandes (≈ 90, regroupées) | 73 | 72 | 1 | 0 | `/datapack` |
+| 20. Commandes (≈ 90, regroupées) | 73 | 73 | 0 | 0 | — (G101) |
 | 21. Villageois et commerce | 24 | 24 | 0 | 0 | — (G22) |
 | 22. Raids et présages | 9 | 9 | 0 | 0 | — (G9) |
-| **Total** | **501** | **499** | **2** | **0** | |
+| **Total** | **501** | **500** | **1** | **0** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -741,7 +741,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/compute` (26.3) | calcul | `/calcul` : opérations, parenthèses, fonctions, scores ; le résultat se stocke (G12) | `identique` | — |
 | `/fetchprofile` (26.3) | profil d'un joueur | `/profil nom|id|entite …` (G97, `cmd_fetchprofile`) : le profil d'un joueur connecté, d'un nom hors ligne ou d'une entité qui en porte un (wara-ningyō), et ses offres au clic de Minecraft : copier le composant, donner la tête, faire naître un wara-ningyō, copier la tête | `identique` | — |
 | `/reload` | recharger les données | `/recharger` : équipes, barres, stockage, bannis, liste blanche, tableau (G12) | `identique` | — |
-| `/datapack` | packs de données | les mods se choisissent avant la partie | `différent` | — |
+| `/datapack` | packs de données | `/paquet` (G101, `paquets.rs`) : des paquets dans `paquets/<nom>/` du monde (`paquet.json`, fonctions et étiquettes), nommés `paquet/<nom>` ; `epicube` (le jeu, requis, toujours le premier) et `monde` (le dossier `fonctions/`) ; `liste [disponibles|actifs]` avec la description au survol, `activer` (`premier`, `dernier`, `avant`, `apres`), `desactiver`, `creer <nom> <description>` ; nouveaux paquets activés, ordre et désactivés gardés ; une fonction vient du paquet le plus prioritaire, les étiquettes réunissent tous les paquets (`replace`) ; activer, désactiver ou `/recharger` relit tout et relance `#minecraft:load` ; les mods (blocs, objets, scripts) se choisissent toujours avant la partie | `identique` | — |
 | `/debug`, `/perf`, `/jfr` | mesures | `/mesure [demarrer|arreter]` (G12) | `identique` | — |
 | `/version` | version | `/version` (G12) | `identique` | — |
 | `/test` | tests de jeu | `/epreuve` (G98, `epreuve.rs`) sur les shiken et les kensa : `lancer` (motifs `*` et `?`, fois, jusqu'à l'échec, rotation, par rangée), `lancer_plusieurs`, `lancer_ici` / `lancer_proche` / `lancer_vise` (250 et 15 blocs, le regard), `relancer_echecs`, `verifier` (quatre rotations, cent copies, lots vidés, arrêt au premier échec), `trouver`, `remettre_*`, `effacer_*` (`effacer_tout` : 250 blocs ou le rayon, jusqu'à 1024), `arreter`, `pos` (copier la position relative), `creer` (5 blocs, 48 au plus, sol de roche mère) ; grille de Minecraft (huit par rangée, 5 et 6 blocs d'écart, lots de 50) et bilan (requises, facultatives) ; les épreuves connues sont les modèles gardés | `identique` | `export` : réservé au développement dans Minecraft |
