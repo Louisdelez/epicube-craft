@@ -501,7 +501,7 @@ pub fn new_offers_of(p: u8, level: u8, seed: u64, vtype: u8) -> Vec<Offer> {
     if p == CARTOGRAPHER {
         pool.extend(cartographer_maps(level, vtype));
     }
-    let mut dice = Dice(seed.wrapping_add(level as u64 * 0x5851_F42D_4C95_7F2D));
+    let mut dice = Dice(seed.wrapping_add((level as u64).wrapping_mul(0x5851_F42D_4C95_7F2D)));
     let mut out = Vec::new();
     while out.len() < 2 && !pool.is_empty() {
         let k = dice.below(pool.len() as u32) as usize;

@@ -446,7 +446,8 @@ impl Fluid {
 }
 
 /// Le niveau d'une nappe a sec.
-const WAY_BELOW: i32 = i32::MIN + 1;
+// G74 : la valeur de Minecraft (DimensionType.WAY_BELOW_MIN_Y), qui ne deborde pas quand on soustrait deux niveaux.
+const WAY_BELOW: i32 = -32512;
 
 /// Le liquide de tout le monde : la lave sous −54, la mer jusqu'a 63.
 fn global_fluid(y: i32) -> Fluid {

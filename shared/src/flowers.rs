@@ -403,7 +403,7 @@ mod tests {
         let seen: std::collections::HashSet<B> = (0..400).flat_map(|x| (0..40).map(move |z| pick(Patch::FlowerForest, crate::gen::Seed::v1(3), x * 7, z * 7, 0, 0, 0).0)).collect();
         assert!(seen.len() >= 9, "{seen:?}");
         // La plaine : surtout des tanpopo ; des tulipes quelque part.
-        let plain: Vec<B> = (0..3000).map(|i| pick(Patch::Plains, crate::gen::Seed::v1(3), i * 13, i * 5, 0, i as u32 * 2654435761, i as u32 * 40503 << 8).0).collect();
+        let plain: Vec<B> = (0..3000).map(|i| pick(Patch::Plains, crate::gen::Seed::v1(3), i * 13, i * 5, 0, (i as u32).wrapping_mul(2654435761), (i as u32).wrapping_mul(40503) << 8).0).collect();
         assert!(plain.iter().filter(|b| **b == TANPOPO).count() > 1500);
         assert!((0..2000).any(|i| plains_noise(crate::gen::Seed::v1(3), i * 37, i * 11) < -0.8));
         for k in [2, 3, 6, 7] {

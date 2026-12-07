@@ -1153,7 +1153,8 @@ fn hotaru_lichen(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 1
             };
             crate::hotaru::growth(&get, [lx, y, lz], &mut rng, &stone)
         };
-        for (q, m) in placed {
+        // Seules les cases du chunk (la pousse peut s'etendre au-dela de son bord).
+        for (q, m) in placed.into_iter().filter(|(q, _)| (0..16).contains(&q[0]) && (0..16).contains(&q[2]) && (0..H as i32).contains(&q[1])) {
             set_m(c, q[0] as usize, q[1] as usize, q[2] as usize, HOTARU, m);
         }
     }
@@ -4543,6 +4544,24 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
             *col = column_pays(seed, x0 + lx as i32, z0 + lz as i32);
         }
     }
+    // G74 : en generation 4, le terrain epouse les structures dans sa densite (le Beardifier de Minecraft) : la
+    // hauteur des colonnes touchees suit la densite barbue.
+    let mut bearded: Vec<Option<Vec<f32>>> = (0..256).map(|_| None).collect();
+    if seed.gen() >= 4 && crate::sekai::flat_of(seed).is_none() {
+        let beard = crate::structures::beard_parts(seed, cx, cz);
+        if !beard.is_empty() {
+            for (lz, row) in cols.iter_mut().enumerate() {
+                for (lx, col) in row.iter_mut().enumerate() {
+                    let (x, z) = (x0 + lx as i32, z0 + lz as i32);
+                    let mut d = crate::chikei::column_density(seed, x, z);
+                    if crate::structures::beard_column(&beard, x, z, &mut d) {
+                        col.0 = crate::chikei::top(&d);
+                        bearded[lz * 16 + lx] = Some(d);
+                    }
+                }
+            }
+        }
+    }
     // G14 : la pente raide des regles de surface de Minecraft, mesuree dans le chunk : le sol monte d'au moins quatre
     // blocs vers le sud, ou descend d'au moins quatre vers l'est.
     let steep = |lx: usize, lz: usize| -> bool {
@@ -4651,7 +4670,7 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
             // La generation 2 lit sa densite : pierre la ou elle est positive, de haut en bas, chaque masse pleine avec son
             // dessus ; la generation 1 remplit jusqu'a sa hauteur.
             let sea = seed.sea();
-            let dens = seed.deep().then(|| crate::chikei::column_density(seed, x, z));
+            let dens = seed.deep().then(|| bearded[lz * 16 + lx].take().unwrap_or_else(|| crate::chikei::column_density(seed, x, z)));
             let mut run_top = h;
             let mut was_solid = false;
             for y in (0..=h.max(sea)).rev() {
@@ -4801,7 +4820,9 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
     // Generation 2 : le terrain epouse les structures (la barbe, E5), puis les galeries creusees apres le relief (vers
     // et ravins, voir `anagura`).
     if seed.deep() && flat_world.is_none() {
-        crate::structures::beard(&mut c, seed, cx, cz, &mut hs);
+        if seed.gen() < 4 {
+            crate::structures::beard(&mut c, seed, cx, cz, &mut hs);
+        }
         // G15 : ni le monde-grotte ni celui des nuages n'ont de galeries creusees (pas de carvers dans leurs reglages).
         if !matches!(seed.kind(), crate::sekai::GROTTE | crate::sekai::NUAGES) {
             crate::anagura::carve(&mut c, seed, cx, cz, &hs);

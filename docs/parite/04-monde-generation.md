@@ -28,26 +28,26 @@ Conventions :
 
 ## Résumé chiffré
 
-**232 éléments Minecraft** comparés : **203 identiques** (88 %), **29 différents** (12 %), **0 absent** (après G72).
+**232 éléments Minecraft** comparés : **205 identiques** (88 %), **27 différents** (12 %), **0 absent** (après G74).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
 | 1. Hauteur, graine, types de monde, bordure | 20 | 20 | 0 | 0 |
-| 2. Générateur de terrain | 21 | 18 | 3 | 0 |
+| 2. Générateur de terrain | 21 | 19 | 2 | 0 |
 | 3. Mécanique des biomes | 7 | 5 | 2 | 0 |
 | 4. Biomes de la surface | 52 | 50 | 2 | 0 |
 | 5. Grottes et biomes souterrains | 13 | 12 | 1 | 0 |
 | 6. Minerais | 21 | 21 | 0 | 0 |
-| 7a. Placement des structures | 9 | 8 | 1 | 0 |
+| 7a. Placement des structures | 9 | 9 | 0 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 8 | 16 | 0 |
 | 7c. Petits ouvrages de décoration | 6 | 5 | 1 | 0 |
 | 8a. Nether ↔ Yomi | 27 | 24 | 3 | 0 |
 | 8b. End ↔ Takamagahara | 16 | 16 | 0 | 0 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **232** | **203** | **29** | **0** |
+| **Total** | **232** | **205** | **27** | **0** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -125,7 +125,7 @@ des gabarits.
 | Blobs de roche : granite, diorite, andésite (taille 64, 2/chunk sous Y 60 + 1/6 entre 64 et 128), tuf (taille 64, 2/chunk sous Y 0) | pierres décoratives | amas de 64 (segment de 16, boules qui gonflent au milieu), mêmes nombres et cotes décalées de 64 ; les minerais s'y logent — `shared/src/gen.rs` `rock_blobs` (D7b) | `identique` | « Pierres de jardin » : granit de Mikage, andésite d'Izu, tuf d'Ōya (Ōya-ishi) |
 | 11 étapes de décoration + graine par élément (`GenerationStep.Decoration`, `FeatureSorter`) | stabilité du monde quand on ajoute du contenu | génération 2 : chaque placement de minerai a sa graine par chunk et par rang (`ores_deep`), lacs de lave et rochers avant les minerais ; le reste dans un ordre codé à la main — `surface` de `shared/src/gen.rs` | `différent` : pas d'étapes nommées ni de graine par élément pour le décor | (technique) |
 | Décoration qui déborde sur les voisins (rayon 1 chunk) | arbres sans couture | arbres des colonnes voisines relus sur 11 blocs (`FAR`, le plus large des houppiers), chacun reconstruit tout pareil sur le relief de `column` — `surface` de `shared/src/gen.rs` | `identique` | — |
-| `Beardifier` : le terrain épouse la structure | pas de bâtiments sur pilotis | `structures::beard` (E5) : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs | `différent` : la colonne est remontée ou creusée après le relief, pas la densité (voir 7a) | — |
+| `Beardifier` : le terrain épouse la structure | pas de bâtiments sur pilotis | `structures::beard` (E5) : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs | `identique` : G74, en génération 4 dans la densité, comme le Beardifier : beard_thin aux villages et aux yagura, beard_box à la Cité de Kurayami, bury au relais de poste et au Chika-jingū, encapsulate au dōjō, et les jonctions des pièces (0,4) — `structures::beard_at` ; les générations 2 et 3 gardent la colonne remontée | — |
 | Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `identique` (génération 3, G14) : le pays d'une colonne est celui du plus proche de quatre coins de cases décalés au hasard (`gen::zoomed_pays`, comme le « fiddle » de `BiomeManager`) | (technique) |
 | Sources `spring_water` (25/chunk, Y ≤ 192) et `spring_lava` (20/chunk, biaisé vers le bas) | cascades, coulées dans les parois | génération 2 : 25 et 20 essais, quatre roches et un trou, la source coule au chargement du chunk — `gen::springs` | `identique` (G64) : en génération 4, la source se pose aussi au bord du chunk, ses voisines hors du chunk lues sur le relief commun (densité, roche-mère, mer et nappes) | « Wakimizu » : sources jaillissant des falaises ; « coulées de magma » |
 | Lacs de lave `lake_lava_surface` (1 chunk sur 200) et `lake_lava_underground` (1 sur 9) | obsidienne, danger | génération 2 : les deux, forme et bords de LakeFeature — `gen::lava_lakes`, `gen::lake` ; bassins des terres volcaniques en plus | `identique` (G64) : en génération 4, le départ est tiré n'importe où dans le chunk (sous terre : une case pleine cherchée sur 32 cases vers le bas, cinq cases sous le sol ; en surface : sur le sol ou la mer) et la boîte de 16 × 8 × 16 déborde sur les chunks voisins, son bord vérifié sur le relief commun (`gen::lava_lakes_mc`) | — |
@@ -272,7 +272,7 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 | Vérification du biome au point de départ (`biomes`) | structures adaptées au lieu | le pays du chunk de départ — `structures::make_layout` (villages : plaines, tournesols, prairie, savane, plaines enneigées, taïga, désert) | `identique` | — |
 | Vérification du terrain (hauteur projetée, `start_height`) | pas de structure en l'air | génération 2 : au plus bas des quatre coins pour les ouvrages d'une pièce (`getLowestY`), au sol pour le village ; aucune pente refusée, le terrain épouse | `identique` | — |
 | Assemblage jigsaw (pools, taille 2 à 20, rayon 80 ou 116) | villages et donjons variés | `haichi::assemble` : connecteurs face à face, quatre quarts de tour, réservoirs pondérés et repli, profondeur 6 et rayon 80 pour le village, pièces rigides au sol sous leur connecteur ; le village : place du puits, rues (droite, courte, coudes, carrefour, T), culs-de-sac et torii, maisons, champs, lanternes — `structures::VILLAGE_PLAN` | `identique` : la mécanique ; les pièces sont les nôtres | — |
-| Le terrain qui épouse les pièces (`Beardifier`, `beard_thin`) | pas de maison sur pilotis ni dans la pente | `structures::beard` : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs ; avant la végétation, et les arbres évitent les ouvrages | `différent` : la colonne est remontée ou creusée après le relief, pas la densité | — |
+| Le terrain qui épouse les pièces (`Beardifier`, `beard_thin`) | pas de maison sur pilotis ni dans la pente | `structures::beard` : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs ; avant la végétation, et les arbres évitent les ouvrages | `identique` : G74, le noyau de Minecraft (24 blocs, exp(−d²/16)) ajouté à la densité finale de chaque case, 0,8 pour les pièces et 0,4 pour les jonctions, l'enfouissement à six blocs — `structures::beard_column`, lu par `surface` en génération 4 | — |
 | Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | la forteresse de Yomi, dans ses pièces (`shared::toride::inside`, `yomi_monsters` de `server/src/naissance.rs`, D12a, D12h) ; la cabane de la yamauba (`structures::in_hut`, E6c) ; la yagura des rōnin, dans toute sa boîte, le nobushi seul, à 8 au plus de lumière des blocs (`structures::in_outpost`, E6d) | `identique` : et le Ryūgū-jō, sous l'eau, le shachihoko seul (`structures::in_monument`, E7b) | zones où n'apparaissent que les gardiens du lieu |
 | Structure identique quel que soit l'ordre des chunks | cohérence multijoueur | chaque chunk relit les structures qui le touchent (`structures::near_chunk`), assemblées d'après la seule graine | `identique` | — |
 

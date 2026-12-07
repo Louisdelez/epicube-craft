@@ -1865,7 +1865,7 @@ fn starts(seed: crate::gen::Seed, set: usize, a0: i32, b0: i32, a1: i32, b1: i32
     // Le premier anneau commence a 88 chunks de l'origine, et un sanctuaire n'en glisse que de sept : pas la peine de
     // calculer les anneaux pour un rectangle tout entier plus pres.
     let (dx, dz) = (a0.abs().max(a1.abs()), b0.abs().max(b1.abs()));
-    if !seed.deep() || dx * dx + dz * dz < 78 * 78 {
+    if !seed.deep() || (dx as i64).pow(2) + (dz as i64).pow(2) < 78 * 78 {
         return Vec::new();
     }
     haichi::rings(seed).iter().filter(|(x, z)| (a0..=a1).contains(x) && (b0..=b1).contains(z)).copied().collect()
@@ -2367,6 +2367,160 @@ pub fn beard(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &mut [
     }
 }
 
+/// G74 : la maniere dont le terrain epouse une structure (le `terrain_adaptation` de Minecraft).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Adapt {
+    /// beard_thin : le sol monte sous la piece et s'ouvre au-dessus, en s'adoucissant sur douze blocs.
+    Thin,
+    /// beard_box : de meme, mais toute la hauteur de la piece est videe.
+    Box,
+    /// bury : la piece est noyee dans la roche autour de son plancher.
+    Bury,
+    /// encapsulate : la piece est enveloppee de roche sur toute sa boite.
+    Encapsulate,
+}
+
+/// G74 : le terrain de chaque genre (terrain_adaptation) : beard_thin aux villages et aux yagura (et a nos sanctuaires
+/// et campements), beard_box a la Cite de Kurayami, bury au relais de poste et au Chika-jingū, encapsulate au dōjō ;
+/// rien aux autres (temples, kofun, kamakura, cabane, yashiki, epaves, ruines, Ryūgū-jō, mines).
+pub fn adapt_of(kind: Kind) -> Option<Adapt> {
+    match kind {
+        Kind::Village | Kind::Yagura | Kind::Shrine | Kind::Camp => Some(Adapt::Thin),
+        Kind::Kurayami => Some(Adapt::Box),
+        Kind::Shukuba | Kind::Jingu => Some(Adapt::Bury),
+        Kind::Dojo => Some(Adapt::Encapsulate),
+        _ => None,
+    }
+}
+
+/// G74 : ce qui sculpte le terrain d'un chunk (le Beardifier de Minecraft) : les pieces rigides (boite, niveau du sol,
+/// maniere) et les jonctions des pieces assemblees (x, sol, z), a douze blocs au plus du chunk.
+#[derive(Default)]
+pub struct Beard {
+    pub rigids: Vec<([i32; 3], [i32; 3], i32, Adapt)>,
+    pub junctions: Vec<[i32; 3]>,
+}
+
+impl Beard {
+    pub fn is_empty(&self) -> bool {
+        self.rigids.is_empty() && self.junctions.is_empty()
+    }
+}
+
+/// G74 : les pieces et jonctions qui sculptent le terrain du chunk (cx, cz) (Beardifier.forStructuresInChunk).
+pub fn beard_parts(seed: crate::gen::Seed, cx: i32, cz: i32) -> Beard {
+    let mut b = Beard::default();
+    if !seed.deep() {
+        return b;
+    }
+    let (x0, z0, x1, z1) = (cx * 16 - 12, cz * 16 - 12, cx * 16 + 27, cz * 16 + 27);
+    let near = |lo: [i32; 3], hi: [i32; 3]| lo[0] <= x1 && hi[0] >= x0 && lo[2] <= z1 && hi[2] >= z0;
+    let sea = crate::sekai::structure_sea(seed);
+    for l in near_area(seed, x0, z0, x1, z1) {
+        let Some(a) = adapt_of(l.site.kind) else { continue };
+        for (p, t) in l.parts() {
+            if !t.rigid || (a == Adapt::Thin && !t.beard) {
+                continue;
+            }
+            if near(p.lo, p.hi) {
+                // Le sol d'une piece posee sur le terrain est la premiere case libre au-dessus de son plancher.
+                let k = match a {
+                    Adapt::Thin | Adapt::Box => p.origin[1] + 1,
+                    _ => p.lo[1],
+                };
+                b.rigids.push((p.lo, p.hi, k, a));
+            }
+            // Chaque connecteur relie la piece a sa rue : une jonction au sol de la piece, une au sol de la rue.
+            for c in t.conns {
+                let w = p.world(c.at);
+                let s = p.world([c.at[0] + c.dir[0], c.at[1] + c.dir[1], c.at[2] + c.dir[2]]);
+                if near(w, w) {
+                    b.junctions.push([w[0], p.origin[1] + 1, w[2]]);
+                }
+                if near(s, s) {
+                    b.junctions.push([s[0], crate::chikei::top_at(seed, s[0], s[2]).max(sea) + 1, s[2]]);
+                }
+            }
+        }
+    }
+    b
+}
+
+/// G74 : le noyau de la barbe (getBeardContribution) : `y` choisit la case du noyau, `yy` le signe (plein dessous,
+/// vide dessus) ; rien a douze blocs et plus.
+fn beard_kernel(x: i32, y: i32, z: i32, yy: i32) -> f64 {
+    if !(-12..12).contains(&x) || !(-12..12).contains(&y) || !(-12..12).contains(&z) {
+        return 0.0;
+    }
+    let d0 = yy as f64 + 0.5;
+    let d1 = (x * x + z * z) as f64 + d0 * d0;
+    let d2 = -d0 / (d1 / 2.0).sqrt() / 2.0;
+    let yk = y as f64 + 0.5;
+    d2 * (-((x * x + z * z) as f64 + yk * yk) / 16.0).exp()
+}
+
+/// G74 : l'enfouissement (getBuryContribution) : 1 au centre, 0 a six blocs.
+fn bury(x: f64, y: f64, z: f64) -> f64 {
+    (1.0 - (x * x + y * y + z * z).sqrt() / 6.0).clamp(0.0, 1.0)
+}
+
+/// G74 : ce que les structures ajoutent a la densite d'une case (Beardifier.compute).
+pub fn beard_at(b: &Beard, x: i32, y: i32, z: i32) -> f64 {
+    let mut d = 0.0;
+    for &(lo, hi, k, a) in &b.rigids {
+        let dx = (lo[0] - x).max(x - hi[0]).max(0);
+        let dz = (lo[2] - z).max(z - hi[2]).max(0);
+        let m = y - k;
+        d += match a {
+            Adapt::Bury => bury(dx as f64, m as f64 / 2.0, dz as f64),
+            Adapt::Thin => beard_kernel(dx, m, dz, m) * 0.8,
+            Adapt::Box => beard_kernel(dx, (k - y).max(y - hi[1]).max(0), dz, m) * 0.8,
+            Adapt::Encapsulate => bury(dx as f64 / 2.0, (lo[1] - y).max(y - hi[1]).max(0) as f64 / 2.0, dz as f64 / 2.0) * 0.8,
+        };
+    }
+    for j in &b.junctions {
+        let dy = y - j[1];
+        d += beard_kernel(x - j[0], dy, z - j[2], dy) * 0.4;
+    }
+    d
+}
+
+/// G74 : ajoute la barbe a la densite d'une colonne ; dit si elle a change. Seules les cases a douze blocs des pieces
+/// et des jonctions sont lues.
+pub fn beard_column(b: &Beard, x: i32, z: i32, dens: &mut [f32]) -> bool {
+    let mut ys: Vec<(i32, i32)> = Vec::new();
+    for &(lo, hi, k, a) in &b.rigids {
+        let dx = (lo[0] - x).max(x - hi[0]).max(0);
+        let dz = (lo[2] - z).max(z - hi[2]).max(0);
+        if dx >= 12 || dz >= 12 {
+            continue;
+        }
+        ys.push(match a {
+            Adapt::Thin | Adapt::Bury => (k - 12, k + 12),
+            Adapt::Box => (k - 12, hi[1] + 12),
+            Adapt::Encapsulate => (lo[1] - 12, hi[1] + 12),
+        });
+    }
+    for j in &b.junctions {
+        if (x - j[0]).abs() <= 12 && (z - j[2]).abs() <= 12 {
+            ys.push((j[1] - 12, j[1] + 12));
+        }
+    }
+    if ys.is_empty() {
+        return false;
+    }
+    let (lo, hi) = (ys.iter().map(|r| r.0).min().unwrap().max(0), ys.iter().map(|r| r.1).max().unwrap().min(dens.len() as i32 - 1));
+    let mut changed = false;
+    for y in lo..=hi {
+        let add = beard_at(b, x, y, z);
+        if add != 0.0 {
+            dens[y as usize] += add as f32;
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Le coffre des wako dans sa colonne : au bas du sable, pose sur la pierre ; autour de lui, ce qui est vide devient
 /// du sable, ou du gres s'il n'a rien dessous (BuriedTreasurePieces.postProcess).
 fn wako_column(c: &mut Chunk, [lx, lz]: [usize; 2], h: i32) {
@@ -2567,6 +2721,34 @@ mod tests {
     use std::collections::HashMap;
 
     const SEED: crate::gen::Seed = crate::gen::Seed::v1(20251);
+
+    /// G74 : en generation 4, le terrain epouse les maisons du village dans sa densite (le Beardifier) : la barbe change
+    /// la densite de leurs coins, et le sol est plein sous leur plancher.
+    #[test]
+    fn beard_is_in_the_density() {
+        let seed = crate::gen::Seed::new(20251, 4);
+        let villages = sites_in(seed, &[haichi::VILLAGES], 0, 0, 4000);
+        assert!(!villages.is_empty());
+        let (mut under, mut total, mut changed) = (0, 0, 0);
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        for l in villages.iter().take(2) {
+            for p in l.pieces.iter().filter(|p| p.t == P_HOUSE) {
+                for (x, z) in [(p.lo[0], p.lo[2]), (p.hi[0], p.hi[2]), (p.lo[0], p.hi[2]), (p.hi[0], p.lo[2])] {
+                    let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
+                    let c = cache.entry((cx, cz)).or_insert_with(|| generate(0, seed, cx, cz));
+                    let b = c.get(x.rem_euclid(16) as usize, (p.origin[1] - 1) as usize, z.rem_euclid(16) as usize);
+                    total += 1;
+                    under += (natural(b) || b == WATER) as usize;
+                    let mut d = crate::chikei::column_density(seed, x, z);
+                    changed += beard_column(&beard_parts(seed, cx, cz), x, z, &mut d) as usize;
+                }
+            }
+        }
+        assert!(total >= 8 && under * 10 >= total * 9, "{under}/{total}");
+        assert_eq!(changed, total);
+        // Rien hors de portee : une colonne a cent blocs de toute structure ne change pas.
+        assert!(!beard_column(&Beard::default(), 0, 0, &mut [0.0; 8]));
+    }
 
     /// G73 : de force (`/batir structure`), chaque genre se dresse depuis n'importe quel chunk, hors de ses pays, et
     /// s'inscrit dans un chunk deja ne ; pas dans un vieux monde.

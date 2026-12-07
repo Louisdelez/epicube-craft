@@ -8421,7 +8421,8 @@ mod dim_tests {
             .find(|(cx, cz)| {
                 // Une taniere : sa stele et ses deux coffres (pas le repaire de jorogumo d'une galerie de mine).
                 let c = shared::gen::generate(0, SEED, *cx, *cz);
-                c.b.contains(&SPAWNER) && c.b.iter().filter(|b| **b == shared::blocks::CHEST).count() >= 2
+                // G74 : une taniere d'oni (la stele tire son yokai au hasard, comme le donjon de Minecraft).
+                c.b.iter().zip(&c.m).any(|(b, m)| *b == SPAWNER && *m == mk::ZOMBIE) && c.b.iter().filter(|b| **b == shared::blocks::CHEST).count() >= 2
             })
             .expect("une taniere");
         srv.world.ensure((cx, cz));
