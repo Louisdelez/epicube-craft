@@ -8,7 +8,8 @@
 //! - chaque gabarit essaie ses quatre quarts de tour melanges et ses connecteurs melanges : il faut des faces opposees,
 //!   le meme haut si le joint est aligne, et le nom cherche ;
 //! - une piece accrochee a l'interieur de la boite de sa mere doit y tenir sans toucher ses autres filles ; les autres
-//!   doivent tenir dans la portee autour du depart sans toucher aucune piece.
+//!   doivent tenir dans l'espace ou leur mere a ete posee (la portee autour du depart, ou l'interieur de la boite de sa
+//!   propre mere) sans toucher ce qui y est deja (G95 : le `free` que garde chaque piece, PieceState).
 use crate::util::Rng;
 
 /// Un connecteur (bloc jigsaw) : sa case, sa face et son haut (`FACES`), son nom, le nom qu'il cherche, son reservoir
@@ -31,6 +32,12 @@ pub struct Conn {
 #[allow(clippy::too_many_arguments)]
 pub const fn c(at: [i32; 3], front: u8, top: u8, name: u16, target: u16, pool: u16, fin: u8, aligned: bool) -> Conn {
     Conn { at, front, top, name, target, pool, fin, aligned, sel: 0, plc: 0 }
+}
+
+/// G95 : un connecteur avec ses priorites de selection et de placement.
+#[allow(clippy::too_many_arguments)]
+pub const fn cp(at: [i32; 3], front: u8, top: u8, name: u16, target: u16, pool: u16, fin: u8, aligned: bool, sel: i16, plc: i16) -> Conn {
+    Conn { at, front, top, name, target, pool, fin, aligned, sel, plc }
 }
 
 /// Un reservoir : ses gabarits et leurs poids (`EMPTY` : l'element vide), et son repli (`NO_POOL` : le vide).
@@ -105,13 +112,20 @@ fn shuffled(pool: &Pool, rng: &mut Rng) -> Vec<u16> {
 }
 
 /// Assemble une structure depuis `start` (deja posee), dans la portee `reach` autour de `center` (en x et z ; en y
-/// aussi, bornee au monde), jusqu'a la profondeur `size`.
-pub fn assemble<T: Shape>(templates: &[T], pools: &[Pool], start: Part, center: [i32; 3], reach: i32, size: u8, rng: &mut Rng) -> Vec<Part> {
+/// aussi, bornee au monde moins `pad` en haut et en bas, dimension_padding), jusqu'a la profondeur `size`.
+#[allow(clippy::too_many_arguments)]
+pub fn assemble<T: Shape>(templates: &[T], pools: &[Pool], start: Part, center: [i32; 3], reach: i32, size: u8, pad: i32, rng: &mut Rng) -> Vec<Part> {
     let sz = |p: &Part| templates[p.id as usize].size();
-    let (glo, ghi) = ([center[0] - reach, (center[1] - reach).max(1), center[2] - reach], [center[0] + reach, (center[1] + reach).min(crate::chunk::H as i32 - 2), center[2] + reach]);
+    let pad = pad.max(1);
+    let (glo, ghi) = ([center[0] - reach, (center[1] - reach).max(pad), center[2] - reach], [center[0] + reach, (center[1] + reach).min(crate::chunk::H as i32 - 1 - pad), center[2] + reach]);
     let mut parts = vec![start];
     let mut boxes = vec![start.bb(sz(&start))];
-    let mut inner: Vec<Vec<([i32; 3], [i32; 3])>> = vec![Vec::new()];
+    // Les espaces libres : (bornes, boites prises) ; le premier, la portee moins le depart. Chaque piece garde celui ou
+    // elle a ete posee, et a l'interieur de sa boite le sien, fait a la demande.
+    type Space = ([i32; 3], [i32; 3], Vec<([i32; 3], [i32; 3])>);
+    let mut spaces: Vec<Space> = vec![(glo, ghi, vec![boxes[0]])];
+    let mut ctx: Vec<usize> = vec![0];
+    let mut own: Vec<Option<usize>> = vec![None];
     // La file : (priorite, rang d'arrivee, piece) ; la plus haute priorite d'abord, puis la plus ancienne.
     let mut queue: Vec<(i16, usize, usize)> = vec![(0, 0, 0)];
     let mut seq = 1;
@@ -130,7 +144,15 @@ pub fn assemble<T: Shape>(templates: &[T], pools: &[Pool], start: Part, center: 
             let pool = &pools[c.pool as usize];
             let (wc, wd) = (parent.world(c.at), turn(c.front, parent.rot));
             let tc = [wc[0] + wd[0], wc[1] + wd[1], wc[2] + wd[2]];
-            let interior = inside(tc, plo, phi);
+            let sp = if inside(tc, plo, phi) {
+                if own[i].is_none() {
+                    spaces.push((plo, phi, Vec::new()));
+                    own[i] = Some(spaces.len() - 1);
+                }
+                own[i].unwrap()
+            } else {
+                ctx[i]
+            };
             let mut list = Vec::new();
             if parent.depth != size {
                 list.extend(shuffled(pool, rng));
@@ -147,6 +169,8 @@ pub fn assemble<T: Shape>(templates: &[T], pools: &[Pool], start: Part, center: 
                 for r in rots {
                     let mut ks: Vec<&Conn> = templates[t as usize].conns().iter().collect();
                     shuffle(&mut ks, rng);
+                    // G95 : ceux de l'enfant aussi, ranges par priorite de selection (getShuffledJigsawBlocks).
+                    ks.sort_by_key(|k| -k.sel);
                     for k in ks {
                         if !attach(c, parent.rot, k, r) {
                             continue;
@@ -154,20 +178,15 @@ pub fn assemble<T: Shape>(templates: &[T], pools: &[Pool], start: Part, center: 
                         let ka = crate::hinagata::transform(k.at, 0, r);
                         let child = Part { id: t, origin: [tc[0] - ka[0], tc[1] - ka[1], tc[2] - ka[2]], rot: r, depth: parent.depth + 1 };
                         let b = child.bb(templates[t as usize].size());
-                        let fits = if interior {
-                            inside(b.0, plo, phi) && inside(b.1, plo, phi) && !inner[i].iter().any(|o| overlaps(*o, b))
-                        } else {
-                            inside(b.0, glo, ghi) && inside(b.1, glo, ghi) && !boxes.iter().any(|o| overlaps(*o, b))
-                        };
-                        if !fits {
+                        let (lo, hi, taken) = &spaces[sp];
+                        if !inside(b.0, *lo, *hi) || !inside(b.1, *lo, *hi) || taken.iter().any(|o| overlaps(*o, b)) {
                             continue;
                         }
-                        if interior {
-                            inner[i].push(b);
-                        }
+                        spaces[sp].2.push(b);
                         parts.push(child);
                         boxes.push(b);
-                        inner.push(Vec::new());
+                        ctx.push(sp);
+                        own.push(None);
                         if child.depth <= size {
                             queue.push((c.plc, seq, parts.len() - 1));
                             seq += 1;

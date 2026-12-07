@@ -1341,23 +1341,36 @@ mod tests {
 
     #[test]
     fn dojo_traps_are_loaded_and_shoot() {
-        // G90 : le lanceur du couloir du dojo tient 4 a 8 fleches, la jarre d'en face sa trouvaille ; la plaque devant
-        // le lanceur le fait tirer.
+        // G90 : le lanceur du dojo tient sa pile, la jarre garnie sa trouvaille ; la plaque devant le lanceur le fait
+        // tirer. G95 : dans le dōjō de Minecraft de la generation 4, aux places que lui donnent ses gabarits ; ceux des
+        // salles ont leurs boutons (la plaque est posee ici devant le premier qui tient des fleches).
         let s = find(Kind::Dojo);
-        let mut srv = around(&s, 72);
-        let d = at(&s, [33, 1, 18]);
-        assert_eq!(srv.world.get(d).map(|x| x.0), Some(DISPENSER));
+        let mut srv = around(&s, 96);
+        let mut traps: Vec<([i32; 3], [i32; 3])> = srv
+            .world
+            .chests
+            .keys()
+            .filter_map(|q| {
+                let (b, m) = srv.world.get(*q)?;
+                let f = shared::signal::DIRS6[(m & 7).min(5) as usize];
+                (b == DISPENSER && m >> 4 & 3 != 0 && items::count(&srv.world.chests[q], items::ARROW) > 0).then_some((*q, [q[0] + f[0], q[1] + f[1], q[2] + f[2]]))
+            })
+            .collect();
+        traps.sort();
+        let (d, plate) = *traps.first().expect("un lanceur a fleches");
         let arrows = items::count(&srv.world.chests[&d], items::ARROW);
         assert!((4..=8).contains(&arrows), "{arrows} fleches");
-        let pot = at(&s, [30, 1, 17]);
-        assert_eq!(srv.world.get(pot).map(|x| x.0), Some(shared::haniwa::HANIWA));
-        assert!(srv.world.chests[&pot][0].is_some(), "la jarre garnie");
+        let pots = srv.world.chests.iter().filter(|(q, v)| srv.world.get(**q).is_some_and(|(b, m)| b == shared::haniwa::HANIWA && m & shared::shiren::POT_LOOT != 0) && v[0].is_some()).count();
+        assert!(pots > 0, "une jarre garnie");
+        let buttons = srv.world.chests.keys().filter(|q| srv.world.get(**q).is_some_and(|x| x.0 == DISPENSER)).count();
+        assert!(buttons >= 4, "{buttons} lanceurs");
+        if srv.world.get(plate).map(|x| x.0) != Some(shared::blocks::STONE_PLATE) {
+            srv.world.set(plate, shared::blocks::STONE_PLATE, 0);
+        }
         for _ in 0..6 {
             srv.tick_signal();
         }
         assert!(srv.projs.is_empty(), "au repos, rien ne part");
-        let plate = at(&s, [32, 1, 18]);
-        assert_eq!(srv.world.get(plate).map(|x| x.0), Some(shared::blocks::STONE_PLATE));
         let _rx = player(&mut srv, [plate[0] as f64 + 0.5, plate[1] as f64, plate[2] as f64 + 0.5]);
         for _ in 0..8 {
             srv.tick_signal();

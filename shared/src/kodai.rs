@@ -108,7 +108,7 @@ pub fn start(rng: &mut Rng, at: [i32; 2]) -> Part {
 pub fn grow(rng: &mut Rng, start: Part) -> Vec<Part> {
     let (lo, hi) = start.bb(TEMPLATES[start.id as usize].size);
     let center = [(lo[0] + hi[0]) / 2, START_Y, (lo[2] + hi[2]) / 2];
-    kumitate::assemble(&TEMPLATES, &POOLS, start, center, REACH, SIZE, rng)
+    kumitate::assemble(&TEMPLATES, &POOLS, start, center, REACH, SIZE, 0, rng)
 }
 
 fn st(f: usize) -> Cell {

@@ -281,7 +281,7 @@ impl Server {
                         for piece in l.pieces.iter().filter(|q| q.covers(p[0], p[2]) && (p[1] - q.origin[1]).abs() < 24) {
                             if piece.t == st::P_JINGU {
                                 evs.push(em::ev::FOLLOW_EYE);
-                            } else if piece.t == st::P_DOJO {
+                            } else if piece.t == st::P_DOJO || piece.t == st::P_DOJO4 {
                                 evs.push(em::ev::TRIALS);
                             }
                         }

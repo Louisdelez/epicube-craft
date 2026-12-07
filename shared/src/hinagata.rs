@@ -318,7 +318,7 @@ pub fn turn_meta(b: B, m: u8, mirror: u8, rotation: u8) -> u8 {
     if is_bed(b) || crate::woods::is_shelf(b) || crate::dyes::glazed_color(b).is_some() || crate::copper::form(b) == Some(crate::copper::STATUE) {
         return field4(m, 0, mirror, rotation);
     }
-    if matches!(b, ISHIKIRI | BEE_NEST | BEEHIVE | CARVED_KABOCHA | KABOCHA_LANTERN | REPEATER | COMPARATOR | KAKAO | KENDAI | AKITABUKI) || b == crate::haniwa::HANIWA {
+    if matches!(b, ISHIKIRI | BEE_NEST | BEEHIVE | CARVED_KABOCHA | KABOCHA_LANTERN | REPEATER | COMPARATOR | KAKAO | KENDAI | AKITABUKI) || b == crate::haniwa::HANIWA || b == crate::shiren::HOKO {
         return field4(m, 0, mirror, rotation);
     }
     if segmented(b) {

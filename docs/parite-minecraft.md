@@ -8,16 +8,16 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G94) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G95) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
 | Blocs et objets | 1 815 | 1 810 (88) | 5 (156) | 0 (1 571) | [01-blocs-objets](parite/01-blocs-objets.md) |
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 495 (111) | 6 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
-| Monde et génération | 232 | 230 (26) | 2 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
+| Monde et génération | 232 | 231 (26) | 1 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
 | Logique des blocs et interface | 452 | 437 (136) | 15 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 132 (99 %)** | **28 (1 %)** | **0 (0 %)** | |
+| **Total** | **3 160** | **3 133 (99 %)** | **27 (1 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -250,6 +250,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G92 | Le campement abandonné de Minecraft : dix-huit sortes, tentes, campements, arbres, coffres, tonneaux, zabuton | 04 | fait (2026-12-07) |
 | G93 | Les ruines des pistes de Minecraft : assemblage jigsaw des 84 gabarits, sept réservoirs, processeurs d'archéologie | 04 | fait (2026-12-07) |
 | G94 | La cité ancienne de Minecraft : moteur jigsaw commun, 56 gabarits, hall par son ancre, plaques de mousse, dégradation | 04 | fait (2026-12-07) |
+| G95 | Les chambres d'épreuve de Minecraft : 193 gabarits, alias des autels, espaces libres par pièce, butins du carrefour, de récompense et des tonneaux | 04 | fait (2026-12-07) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -324,6 +325,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-07 | G92 | en génération 4, le campement abandonné est l'abandoned_camp de Minecraft : dix-huit sortes par pays, tente et campement assemblés aux connecteurs des 297 gabarits (dessins à nous), arbres de leurs réservoirs, coffres et tonneaux aux tables de Minecraft, ezu des campements par pays, zabuton ; G91 corrigé : les coffres du yashiki gardent leur table ; générations 2 et 3 inchangées ; suite entière au vert ; génération 4 |
 | 2026-12-07 | G93 | en génération 4, les ruines des pistes sont la structure jigsaw trail_ruins de Minecraft : 84 gabarits (tailles, connecteurs, réservoirs ; dessins à nous), tour à −15 sous la surface, profondeur 7, portée 80, chambres dans la boîte de leur grande salle, sommet aligné, gravier à fouiller plafonné par pièce ; /batir garnit les tonneaux du campement ; générations 2 et 3 inchangées ; suite entière au vert ; génération 4 |
 | 2026-12-07 | G94 | en génération 4, la cité de Kurayami est la structure jigsaw ancient_city de Minecraft : moteur commun `kumitate` (JigsawPlacement), 56 gabarits (tailles, connecteurs, coffres, feux ; dessins à nous), hall posé par son ancre à la cote 37, enceinte, avenue, murs et maisons jusqu'à 116 blocs, plaques de sasayaki-goke et sakebi-goke, processeurs de dégradation ; générations 2 et 3 inchangées ; suite entière au vert ; génération 4 |
+| 2026-12-07 | G95 | en génération 4, le dōjō des épreuves est la structure jigsaw trial_chambers de Minecraft : 193 gabarits (tailles, connecteurs, priorités, places des autels, coffres scellés, coffres, tonneaux, lanceurs, jarres, futons, bougies ; dessins à nous), salle du bout au coin du chunk entre les cotes 24 et 44, profondeur 20, portée 116, marge 10, alias des autels, tables du carrefour, de récompense et des tonneaux, lampes de cuivre vieillies ; `kumitate` garde l'espace libre de chaque pièce (PieceState) et range aussi les connecteurs de l'enfant par priorité ; générations 2 et 3 inchangées ; suite entière au vert ; génération 4 |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

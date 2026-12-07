@@ -473,6 +473,10 @@ impl Server {
                         let mut rng = shared::util::Rng::new(shared::util::hash(q[0], q[1], q[2], seed.n ^ 0x7072) as u64);
                         self.world.chests.insert(q, shared::nojuku::barrel_loot(&mut rng));
                     }
+                    blocks::TARU if matches!(m >> 4, shared::dojo::BARREL_CORRIDOR | shared::dojo::BARREL_INTERSECTION) => {
+                        let mut rng = shared::util::Rng::new(shared::util::hash(q[0], q[1], q[2], seed.n ^ 0x7072) as u64);
+                        self.world.chests.insert(q, shared::dojo::barrel_loot(m >> 4, &mut rng));
+                    }
                     blocks::DISPENSER => {
                         let mut slots = vec![None; 9];
                         slots[4] = Some(shared::items::Stack::new(shared::items::ARROW, 16));

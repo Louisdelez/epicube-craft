@@ -3516,6 +3516,12 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     if dim == SURFACE && table == crate::nojuku::LOOT_CHEST {
         return crate::nojuku::chest_loot(&mut rng, Some(pays_at(seed, p[0], p[2])));
     }
+    // G95 : les coffres du carrefour et de recompense du dōjō de la generation 4.
+    if dim != ZENITH && dim != ABYSS {
+        if let Some(v) = crate::dojo::chest_loot(table, &mut rng) {
+            return v;
+        }
+    }
     // Les coffres des cites celestes (voir `tenku`).
     if dim == ZENITH && table == crate::tenku::LOOT {
         return crate::tenku::loot(&mut rng);

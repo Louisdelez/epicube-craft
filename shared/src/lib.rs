@@ -84,6 +84,7 @@ pub mod ryugujo;
 pub mod yakata;
 pub mod kumitate;
 pub mod kodai;
+pub mod dojo;
 pub mod kiko;
 pub mod kozan;
 pub mod kurayami;

@@ -2086,11 +2086,14 @@ pub const P_ISEKI: u16 = 39;
 /// G94 : une piece de la cite de Kurayami de la generation 4 (`kodai::assemble`) : son gabarit dans les bits bas de sa
 /// graine.
 pub const P_KODAI: u16 = 40;
+/// G95 : une piece du dōjō des épreuves de la generation 4 (`dojo::assemble`) : son gabarit dans les bits bas de sa
+/// graine.
+pub const P_DOJO4: u16 = 41;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 41] = [
+pub static PIECES: [Template; 42] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -2132,6 +2135,7 @@ pub static PIECES: [Template; 41] = [
     Template { lo: [0, 0, 0], hi: [0, 0, 0], conns: &[], rigid: false, beard: false },
     Template { lo: [0, 0, 0], hi: [14, 14, 14], conns: &[], rigid: true, beard: false },
     Template { lo: [0, 0, 0], hi: [40, 30, 40], conns: &[], rigid: true, beard: false },
+    Template { lo: [0, 0, 0], hi: [40, 40, 40], conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -2525,7 +2529,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 6), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 10), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 3), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 19] = [(haichi::MINESHAFTS, 7), (haichi::TRAIL_RUINS, 6), (haichi::OCEAN_RUINS, 3), (haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 10), (haichi::ANCIENT_CITIES, 10), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 6), (haichi::CAMPS, 3), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 2), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -2794,6 +2798,32 @@ fn make_layout_in(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32, force: b
         let site = Site { kind, x, z, y, seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
+    // G95 : en generation 4, le dōjō de Minecraft (`dojo`), assemble piece par piece depuis sa salle du bout, son coin
+    // sur le coin du chunk, le pied de sa boite un cran sous une cote tiree entre 24 et 44 ; valide si le milieu de la
+    // salle, a cette cote, n'est pas du gouffre de Kurayami.
+    if kind == Kind::Dojo && seed.gen() >= 4 {
+        // Le monde des nuages n'a pas de sol ou le creuser.
+        if seed.kind() == crate::sekai::NUAGES {
+            return None;
+        }
+        let y0 = rng.range(crate::dojo::Y_MIN, crate::dojo::Y_MAX + 1);
+        let s = crate::dojo::start(&mut rng, [cx * 16, cz * 16], y0);
+        let c = crate::dojo::center(&s, y0);
+        let h = crate::chikei::top_at(seed, c[0], c[2]);
+        if !force && crate::gen::cavern_at(seed, c[0], y0, c[2], h) == crate::gen::Cavern::Kurayami {
+            return None;
+        }
+        let size = |q: &crate::kumitate::Part| crate::dojo::TEMPLATES[q.id as usize].size;
+        let pieces = crate::dojo::grow(&mut rng, s, y0)
+            .iter()
+            .map(|q| {
+                let (lo, hi) = q.bb(size(q));
+                haichi::Placed { t: P_DOJO4, origin: q.origin, rot: q.rot, lo, hi, depth: q.depth, seed: q.id as u32 | (rng.next() & 0xffff_0000) }
+            })
+            .collect();
+        let site = Site { kind, x: c[0], z: c[2], y: y0, seed: own };
+        return Some(Layout { site, set, pieces, top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
     // Le dōjō des épreuves : son plancher entre les cotes 24 et 44 (Y −40 a −20), sans rotation (ses coffres scelles
     // regardent leurs salles) ; pas dans le gouffre de Kurayami.
     if kind == Kind::Dojo {
@@ -3009,7 +3039,7 @@ pub fn near_area(seed: crate::gen::Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> 
 /// poussent pas : dans Minecraft, les structures se posent avant la vegetation.
 pub fn claimed(near: &[std::rc::Rc<Layout>], x: i32, z: i32) -> bool {
     near.iter().any(|l| {
-        l.parts().filter(|(p, _)| p.t != P_JINGU && p.t != P_KURAYAMI && p.t != P_DOJO && p.t != P_SHUKUBA && p.t != P_ISEKI && p.t != P_KODAI && p.t != P_KOZAN).any(|(p, t)| {
+        l.parts().filter(|(p, _)| p.t != P_JINGU && p.t != P_KURAYAMI && p.t != P_DOJO && p.t != P_SHUKUBA && p.t != P_ISEKI && p.t != P_KODAI && p.t != P_DOJO4 && p.t != P_KOZAN).any(|(p, t)| {
             let m = if t.rigid && t.beard { 6 } else { 1 };
             x >= p.lo[0] - m && x <= p.hi[0] + m && z >= p.lo[2] - m && z <= p.hi[2] + m
         })
@@ -3404,6 +3434,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32, g4: bool) -> Cell {
         P_DOJO => crate::shiren::dojo(dx, dy, dz, p.seed),
         P_EPAVE => crate::nanpa::cell(dx, dy, dz, p.depth, p.seed),
         P_KODAI => crate::kodai::cell4((p.seed & 0xffff) as u16, dx, dy, dz, p.seed),
+        P_DOJO4 => crate::dojo::cell4((p.seed & 0xffff) as u16, dx, dy, dz, p.seed),
         P_ISEKI => crate::shukuba::cell4((p.seed & 0xffff) as u16, dx, dy, dz, p.seed, l.site.seed),
         P_SHUKUBA if g4 => crate::shukuba::cell(&crate::shukuba::plan4(p.seed), dx, dy, dz, p.seed),
         P_SHUKUBA => crate::shukuba::cell(&crate::shukuba::plan(p.seed), dx, dy, dz, p.seed),
@@ -4119,6 +4150,43 @@ mod tests {
         assert!(!shriek.is_empty() && shriek.iter().all(|e| e.2 == crate::sasayaki::SUMMON));
         let laid = patches.iter().take(40).filter(|e| block_at(e.0) == (e.1, e.2)).count();
         assert!(laid * 4 >= patches.len().min(40) * 3, "{laid} plaques posees");
+    }
+
+    /// G95 : en generation 4, le dōjō des épreuves est celui de Minecraft : sa salle du bout au coin du chunk, le pied de
+    /// sa boite un cran sous une cote de 24 a 44 ; ses autels, coffres scelles, coffres et tonneaux a leurs places.
+    #[test]
+    fn the_minecraft_trial_chambers() {
+        use crate::dojo::{TEMPLATES, K_END, T_BARREL, T_CHEST, T_SPAWNER, T_VAULT};
+        let seed = crate::gen::Seed::current(20251);
+        let mut cache: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let mut block_at = |p: [i32; 3]| {
+            let c = cache.entry((p[0].div_euclid(16), p[2].div_euclid(16))).or_insert_with(|| generate(0, seed, p[0].div_euclid(16), p[2].div_euclid(16)));
+            let i = idx(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i])
+        };
+        let all = sites_in(seed, &[haichi::TRIAL_CHAMBERS], 0, 0, 4000);
+        assert!(!all.is_empty());
+        let l = &all[0];
+        let first = l.pieces[0];
+        assert!(l.pieces.iter().all(|p| p.t == P_DOJO4) && l.pieces.len() > 40, "{} pieces", l.pieces.len());
+        assert_eq!(TEMPLATES[(first.seed & 0xffff) as usize].kind, K_END);
+        assert!((24..=44).contains(&l.site.y) && first.origin[1] == l.site.y - 1);
+        assert_eq!((first.origin[0].rem_euclid(16), first.origin[2].rem_euclid(16)), (0, 0));
+        let (mut things, mut found, mut spawners) = (0, 0, 0);
+        for p in &l.pieces {
+            for (at, code, _, _) in TEMPLATES[(p.seed & 0xffff) as usize].things.iter().filter(|t| matches!(t.1, T_SPAWNER | T_VAULT | T_CHEST | T_BARREL)) {
+                let want = match *code {
+                    T_SPAWNER => crate::shiren::SHIREN,
+                    T_VAULT => crate::shiren::HOKO,
+                    T_CHEST => CHEST,
+                    _ => TARU,
+                };
+                things += 1;
+                spawners += (*code == T_SPAWNER) as usize;
+                found += (block_at(p.world(*at)).0 == want) as usize;
+            }
+        }
+        assert!(spawners >= 2 && found * 4 >= things * 3, "{found} sur {things}, {spawners} autels");
     }
 
     /// G93 : en generation 4, les ruines des pistes sont celles de Minecraft : la tour de depart quinze blocs sous la

@@ -1315,7 +1315,8 @@ impl Server {
                 // Le dōjō des épreuves : dans la grande salle, au sud de l'estrade (regard 180 : l'autel du kamaitachi).
                 if s.kind == Kind::Dojo {
                     let p = st::layout_of(seed, &s).unwrap().pieces[0];
-                    let at = p.world([31, 1, 39]);
+                    // G95 : en generation 4, au milieu de la salle du bout.
+                    let at = if p.t == st::P_DOJO4 { p.world([9, 1, 9]) } else { p.world([31, 1, 39]) };
                     srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
                     eprintln!("dojo en {:?}", p.origin);
                 }
