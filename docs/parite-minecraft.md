@@ -8,7 +8,7 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G113) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 8 décembre 2026, après les phases A à G (G1 à G113) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
@@ -16,8 +16,8 @@ Bilan du 7 décembre 2026, après les phases A à G (G1 à G113) : chaque élém
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 501 (111) | 0 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 232 (26) | 0 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
-| Logique des blocs et interface | 452 | 450 (136) | 2 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 158 (99 %)** | **2 (0 %)** | **0 (0 %)** | |
+| Logique des blocs et interface | 450 | 450 (136) | 0 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 158** | **3 158 (100 %)** | **0 (0 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -50,8 +50,8 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
   créatures dans la distance de simulation ; en G30, sélecteur de mode F3 + F4 et effets de spectateur ; en G75, le
   japonais (police Misaki, langue, méthode d'entrée, police Unicode forcée) ; en G104, l'audio directionnel ; en
   G106, l'écran titre en Solo, Multijoueur et En ligne ; en G107, le signalement ; en G108, l'archive du profilage ; en G109, la capture panoramique en 1024 ; en G110, le panorama du titre ; en G111, le chat signé ; en G112, les musiques des contrées,
-  composées par le jeu ; en G113, les noms traduits ; 2 écarts (ajouts d'Epicube : la résolution de rendu, le
-  chat vocal) ; les
+  composées par le jeu ; en G113, les noms traduits ; aucun écart (la résolution de rendu et le chat vocal,
+  ajouts d'Epicube sans équivalent dans Minecraft, sont décrits à part et ne comptent pas) ; les
   règles des blocs sont toutes identiques (216 sur 216).
 
 « Identique » veut dire même rôle et mêmes chiffres, au thème près. « Différent » : l'élément existe mais au moins une règle ou un chiffre s'écarte (l'écart est donné dans le détail). « Absent » : rien ne joue ce rôle ; le détail propose un équivalent japonais.
@@ -364,6 +364,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-08 | G111 | le chat signé de Minecraft (PlayerChatMessage, SignedMessageBody, ChatTrustLevel, GuiMessageTag) : chaque message d'un joueur à compte part signé de sa clé de session (compte, session, rang, heure, sel, texte) ; le serveur vérifie la signature (sinon « Échec de la validation du message de chat »), refuse un rang qui recule (« hors d'ordre »), note un message de plus de cinq minutes, et relaie la signature avec le jeton de l'auteur (`ChatSession`, `PlayerChat`) ; chaque client vérifie le jeton (signé du service de comptes) puis le message : non sûr sans signature valable ou après sept minutes (barre grise), modifié si la ligne montrée a perdu le texte signé, ses propres messages toujours sûrs ; « Seulement le chat signé » cache les non sûrs ; protocole 50 ; fiche 05 : identique (3 155 identiques, 5 différents) |
 | 2026-12-08 | G112 | les musiques par biome de Minecraft (Musics, Biome.getBackgroundMusic, MusicManager) : chaque famille de contrées de la surface et de Yomi a trois morceaux que le jeu compose lui-même (gammes yo, in, hirajoshi, kumoi, iwato, ryūkyū ; koto, shamisen, biwa, shakuhachi, cloches, shō, taiko ; forme A A' B A et coda, réverbération), joués deux fois sur trois à la place de ceux de la surface ; sous l'eau un morceau étouffé, en créatif le sien, au générique de fin un morceau qui tourne tant que défilent les crédits ; le niveau de chaque morceau est ramené à celui des autres ; sur le site, un morceau composé joue sans rien télécharger ; fiche 05 : identiques (3 157 identiques, 3 différents) |
 | 2026-12-08 | G113 | les noms traduits de Minecraft (en_us.json, ja_jp.json, ItemAttributeModifiers) : chaque nom du jeu se lit comme une phrase française (le nom, ses mots japonais, ses adjectifs, son complément « de », « en », « du », ce qu'il porte « à », « au bout d'un ») et se récrit dans l'ordre de l'anglais (« Waxed Oxidized Cut Akagane Slab ») ou du japonais (« 鉄のツルハシ ») ; les mots japonais gardent leur rōmaji en anglais et s'écrivent en kanji en japonais, sinon en katakana ; les créatures aussi ; les lignes d'attributs de l'info-bulle (« When in Main Hand: », « 6 Attack Damage », « 攻撃力 ») ; seuls les noms du jeu se traduisent, pas ceux des mods ni le chat ; geste « survol » pour la vitrine ; fiche 05 : identique (3 158 identiques, 2 différents) |
+| 2026-12-08 | G113 (bilan) | la résolution de rendu et le chat vocal, ajouts d'Epicube sans équivalent dans Minecraft (qui n'a que la définition du plein écran, déjà `identique`), sortent du décompte et sont décrits à part dans la fiche 05 : 3 158 éléments, tous identiques |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

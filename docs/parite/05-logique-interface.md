@@ -25,11 +25,12 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 234 (99 %) | 2 (1 %) | 0 (0 %) |
-| **Total** | **452** | **450 (100 %)** | **2 (0 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 234 | 234 (100 %) | 0 (0 %) | 0 (0 %) |
+| **Total** | **450** | **450 (100 %)** | **0 (0 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0 ; après G111 : 447, 5 et 0 ; après G112 : 449, 3 et 0 ; après G113 : 450, 2 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0 ; après G111 : 447, 5 et 0 ; après G112 : 449, 3 et 0 ; après G113 : 450, 2 et 0 ; la résolution de rendu et le chat vocal, qui ne sont pas des éléments de Minecraft,
+sortent du décompte : 450 éléments, 450, 0 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -535,7 +536,6 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Fondu des chunks, transparence améliorée, feuilles découpées | rendu | fondu de 0 à 1,5 s (0,75) depuis la couleur du brouillard, transparence triée avant l'eau, feuilles pleines quand l'option est coupée (G21) | `identique` | — |
 | Préréglages graphiques | simplicité | G33 : page Performances, « Préréglage graphique » rapide / détaillé / fabuleux (les valeurs de GraphicsPreset : mélange des biomes, vue, simulation, lissage, nuages et leur distance, particules, mipmaps, ombres, distance des entités, flou des menus, feuilles, transparence, filtrage), « personnalisé » dès qu'un réglage s'en écarte (`Settings::apply_preset`) | `identique` | sans priorité des mises à jour de chunks ni rayon de la météo, qu'Epicube ne règle pas |
 | Limite d'images à l'inactivité | économie | fenêtre cachée : 10 images ; sans rien toucher : 30 après une minute, 10 après dix (option « absent » / « réduite »), page Performances (G16) | `identique` | — |
-| Résolution de rendu (50/75/100 %) | performance | `settings.rs:26-27` | `différent` (propre à Epicube) | — |
 
 ## B7. Options de son
 
@@ -604,7 +604,6 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Brouillon conservé à la fermeture (26.x) | confort | option « Brouillon du chat » : Échap garde le texte, Entrée l'envoie et l'efface (G21) | `identique` | — |
 | Masquer les messages correspondants, chat sécurisé | modération | les joueurs masqués ne s'entendent plus (chat et voix) (G21) ; le chat signé : chaque message d'un joueur à compte porte la signature de sa clé de session (celle que le jeton du service de comptes certifie, comme la clé de profil de Mojang), que le serveur vérifie (signature fausse ou rang qui recule : renvoyé) et relaie, et que chaque client vérifie avec le jeton de l'auteur ; non sûr (barre grise), modifié, erreur ; « Seulement le chat signé » cache les messages non sûrs ; cinq et sept minutes d'expiration (`shared::shuin`, G111) | `identique` | Le jeton d'Epicube Hub au lieu du certificat de Mojang |
 | Chuchotement | privé | type WHISPER `shared/src/proto.rs:49` | `identique` | — |
-| Chat vocal (non présent dans Minecraft) | — | V pour parler | `différent` (ajout Epicube, gardé) | — |
 
 ## B11. Caméra et vue
 
@@ -660,11 +659,23 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 
 ---
 
+## Ajouts d'Epicube, hors décompte
+
+Ces réglages n'ont pas d'équivalent dans Minecraft Java 26.3 (qui n'a que la définition du plein écran, notée en
+B6) : ils ne comptent ni comme `identique` ni comme écart.
+
+| Ajout | Rôle | Epicube |
+|---|---|---|
+| Résolution de rendu (50/75/100 %) | performance | le monde se dessine à une fraction de la définition de l'écran, l'interface reste nette (`settings.rs`) |
+| Chat vocal | parler aux joueurs proches | V pour parler ; les joueurs masqués ne s'entendent plus |
+
+---
+
 ## Phase G proposée (lots, après le recomptage du 5 décembre 2026)
 
 Les lots de l'ancien ordre de travail sont faits (phases A à F). Au recomptage du 5 décembre restaient 63 lignes
-`différent` et 51 `absent` ; après G113, il ne reste que 2 lignes `différent`, des ajouts d'Epicube gardés (la
-résolution de rendu, le chat vocal).
+`différent` et 51 `absent` ; après G113, toutes les lignes sont `identique` ; la résolution de rendu et le chat
+vocal, ajouts d'Epicube sans équivalent dans Minecraft, sont décrits à part (« Ajouts d'Epicube, hors décompte »).
 Quelques écarts sont voulus et ne demandent rien : écran titre « Jouer », annuaire des parties, réseau local,
 résolution de rendu, barre de minage, chat vocal, police pixel.
 
