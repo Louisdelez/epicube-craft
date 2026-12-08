@@ -270,6 +270,71 @@ mod comptes {
         (srv, port)
     }
 
+    /// G111 : le chat signe : chacun recoit la session de l'autre (son jeton), un message signe arrive avec sa
+    /// signature, que l'on verifie avec la cle du jeton ; un rang qui recule, puis une signature fausse, renvoient.
+    #[test]
+    fn chat_signe() {
+        use shared::shuin;
+        let (mut srv, port) = start(rules(true), None);
+        let later = account::now() + 3600;
+        let (mut hanako, ok) = join(port, "x", Some(token("Hanako", later)), &SESSION, ADDRESS);
+        assert!(ok.is_ok(), "{ok:?}");
+        const KENJI: [u8; 32] = [23; 32];
+        let kenji_id = [5u8; 16];
+        let kenji_token = account::issue(&SERVICE, &Claims { id: kenji_id, name: "Kenji".into(), key: account::public_of(&KENJI), expires: later });
+        let (mut kenji, ok) = join(port, "y", Some(kenji_token), &KENJI, ADDRESS);
+        assert!(ok.is_ok(), "{ok:?}");
+        // Chacun connait la session de l'autre, certifiee par le service.
+        let token = hanako.wait("session de Kenji", |m| match m {
+            ServerMsg::ChatSession { name, token } if name == "Kenji" => Some(token.clone()),
+            _ => None,
+        });
+        let claims = account::verify(&token, &account::public_of(&SERVICE), Some(account::now())).unwrap();
+        assert_eq!((claims.key, claims.id), (account::public_of(&KENJI), kenji_id));
+        kenji.wait("session de Hanako", |m| matches!(m, ServerMsg::ChatSession { name, .. } if name == "Hanako").then_some(()));
+        // Kenji signe ; Hanako recoit la signature et la verifie.
+        let say = |index: u32, text: &str, secret: &[u8; 32]| {
+            let time = shuin::now_ms();
+            let sig = shuin::sign(secret, &shuin::body(&kenji_id, &account::public_of(&KENJI), index, time, 9, text));
+            ClientMsg::SignedChat { text: text.into(), time, salt: 9, index, sig }
+        };
+        kenji.send(say(0, "konnichiwa", &KENJI));
+        let (line, text, time, salt, index, sig) = hanako.wait("message signe", |m| match m {
+            ServerMsg::PlayerChat { line, name, text, time, salt, index, sig } if name == "Kenji" => Some((line.clone(), text.clone(), *time, *salt, *index, sig.clone())),
+            _ => None,
+        });
+        assert_eq!(line, "<Kenji> konnichiwa");
+        let valid = shuin::check(&claims.key, &shuin::body(&claims.id, &claims.key, index, time, salt, &text), &sig);
+        assert_eq!(shuin::trust(valid, time, shuin::now_ms(), &text, &line), shuin::SECURE);
+        // Un rang qui recule : renvoye.
+        kenji.send(say(1, "encore", &KENJI));
+        hanako.wait("deuxieme message", |m| matches!(m, ServerMsg::PlayerChat { text, .. } if text == "encore").then_some(()));
+        kenji.send(say(1, "encore une fois", &KENJI));
+        let why = kenji.wait("renvoi", |m| match m {
+            ServerMsg::Refused { reason } => Some(reason.clone()),
+            _ => None,
+        });
+        assert!(why.contains("hors d'ordre"), "{why}");
+        srv.stop();
+    }
+
+    /// G111 : une signature qui ne tient pas renvoie le joueur.
+    #[test]
+    fn chat_signe_falsifie() {
+        use shared::shuin;
+        let (mut srv, port) = start(rules(true), None);
+        let (mut hanako, ok) = join(port, "x", Some(token("Hanako", account::now() + 3600)), &SESSION, ADDRESS);
+        assert!(ok.is_ok(), "{ok:?}");
+        let sig = shuin::sign(&[99; 32], b"autre chose");
+        hanako.send(ClientMsg::SignedChat { text: "bonjour".into(), time: shuin::now_ms(), salt: 1, index: 0, sig });
+        let why = hanako.wait("renvoi", |m| match m {
+            ServerMsg::Refused { reason } => Some(reason.clone()),
+            _ => None,
+        });
+        assert!(why.contains("validation"), "{why}");
+        srv.stop();
+    }
+
     #[test]
     fn serveur_a_comptes_obligatoires() {
         let (mut srv, port) = start(rules(true), None);

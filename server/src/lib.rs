@@ -574,6 +574,8 @@ fn read_player(data: &[u8]) -> Option<PlayerSave> {
 /// Joueur qui a presente un jeton valide et doit encore repondre au defi.
 struct Pending {
     claims: shared::account::Claims,
+    /// G111 : le jeton, que les autres joueurs recevront pour verifier ses messages signes.
+    token: String,
     nonce: [u8; 32],
     view: u8,
 }
@@ -699,6 +701,9 @@ struct Client {
     /// G107 : ses derniers messages (la preuve jointe s'il est signale), et l'heure de son dernier signalement.
     pub(crate) said: Vec<String>,
     pub(crate) reported: Option<Instant>,
+    /// G111 : sa session de chat (cle publique de session, jeton qui la porte) et le rang de son dernier message signe.
+    pub(crate) chat_session: Option<([u8; 32], String)>,
+    pub(crate) chat_index: Option<u32>,
     inv_dirty: bool,
     stats_dirty: bool,
     /// G16 : ce qu'on a dit au client de sa saturation (vide ou non).
@@ -1716,6 +1721,8 @@ impl Client {
                         next_eat: now,
                         said: Vec::new(),
                         reported: None,
+                        chat_session: None,
+                        chat_index: None,
                         inv_dirty: false,
                         stats_dirty: false,
                         sat_empty: false,
@@ -2430,6 +2437,7 @@ impl Server {
             }
             ClientMsg::Pos { pos, yaw, pitch, on_ground } => self.on_pos(id, pos, yaw, pitch, on_ground),
             ClientMsg::Chat { text } => self.chat(id, text),
+            ClientMsg::SignedChat { text, time, salt, index, sig } => self.signed_chat(id, text, time, salt, index, sig),
             ClientMsg::Report { name, reason } => self.report(id, &name, reason),
             ClientMsg::Voice { data } => self.voice(id, data),
             ClientMsg::SetMode(m) => {
@@ -2733,7 +2741,7 @@ impl Server {
                 Ok(claims) => {
                     let nonce = shared::account::random32();
                     if let Some(c) = self.clients.get_mut(&id) {
-                        c.pending = Some(Pending { claims, nonce, view });
+                        c.pending = Some(Pending { claims, nonce, view, token: token.clone() });
                         c.send(ServerMsg::Challenge { nonce });
                     }
                 }
@@ -2797,6 +2805,10 @@ impl Server {
             return self.refuse(id, format!("ce serveur n'est pas « {address} » : connexion relayée refusée"));
         }
         let (account, name) = (p.claims.id, p.claims.name);
+        // G111 : sa session de chat : la cle qui signera ses messages, et le jeton qui la certifie.
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.chat_session = Some((p.claims.key, p.token));
+        }
         if self.clients.values().any(|c| c.ready && c.account == account) {
             return self.refuse(id, "ce compte est déjà connecté à ce serveur".into());
         }
@@ -2850,6 +2862,8 @@ impl Server {
                 }
                 // Leur skin, s'ils en ont envoye un.
                 msgs.extend(c.skin.clone().map(|data| ServerMsg::PlayerSkin { id: *oid, data }));
+                // G111 : leur session de chat, pour verifier leurs messages signes.
+                msgs.extend(c.chat_session.as_ref().map(|(_, token)| ServerMsg::ChatSession { name: c.name.clone(), token: token.clone() }));
                 msgs
             })
             .collect();
@@ -3085,6 +3099,10 @@ impl Server {
         self.broadcast_all(ServerMsg::Roster { name: name.clone(), here: true }, None);
         self.announce(&format!("{name} a rejoint la partie"), shared::proto::chat::INFO);
         let platform = self.clients.get(&id).map_or(0, |c| c.platform);
+        // G111 : sa session de chat, aux autres (avant ses premiers messages).
+        if let Some(token) = self.clients.get(&id).and_then(|c| c.chat_session.as_ref()).map(|s| s.1.clone()) {
+            self.broadcast_all(ServerMsg::ChatSession { name: name.clone(), token }, Some(id));
+        }
         self.broadcast_all(ServerMsg::PlayerJoin { id, name, account, platform }, Some(id));
         self.count_players();
         self.mod_event("join", Some(id), &[]);

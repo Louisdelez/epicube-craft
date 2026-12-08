@@ -18,8 +18,8 @@ const KEPT: usize = 100;
 pub struct Chat {
     pub open: bool,
     pub text: String,
-    /// (ligne, nature, secondes depuis sa reception)
-    pub log: Vec<(String, u8, f32)>,
+    /// (ligne, nature, secondes depuis sa reception, marque de confiance : `shared::shuin`)
+    pub log: Vec<(String, u8, f32, u8)>,
     /// Lignes envoyees, de la plus ancienne a la plus recente, et celle que l'on est en train de revoir.
     sent: Vec<String>,
     recall: Option<usize>,
@@ -70,7 +70,12 @@ pub fn sender(text: &str, kind: u8) -> Option<&str> {
 
 impl Chat {
     pub fn push(&mut self, text: String, kind: u8) {
-        self.log.push((text, kind, 0.0));
+        self.push_tagged(text, kind, shared::shuin::SECURE);
+    }
+
+    /// G111 : une ligne et sa marque (GuiMessageTag) : non sure, modifiee, erreur.
+    pub fn push_tagged(&mut self, text: String, kind: u8, tag: u8) {
+        self.log.push((text, kind, 0.0, tag));
         if self.log.len() > KEPT {
             self.log.remove(0);
         }
@@ -246,7 +251,7 @@ impl App {
             }
         }
         if let Some(line) = self.chat.keys(inp, self.rules.cheats) {
-            self.net.send(ClientMsg::Chat { text: line });
+            self.send_chat(line);
         }
     }
 
@@ -271,7 +276,7 @@ impl App {
         let mut bubble: Option<String> = None;
         // Lignes, de la plus recente (en bas) a la plus ancienne ; cache, le chat ne montre rien.
         let lines = c.log.iter().rev().filter(|l| o.chat_shown == 0 || (o.chat_shown == 1 && !matches!(l.1, chat::SAY | chat::WHISPER)));
-        for (text, kind, age) in lines.take_while(|_| o.chat_shown < 2 && k > 0.0) {
+        for (text, kind, age, tag) in lines.take_while(|_| o.chat_shown < 2 && k > 0.0) {
             if !c.open && *age > SHOWN {
                 break;
             }
@@ -290,6 +295,15 @@ impl App {
                     break;
                 }
                 ui.rect(x, y, width, line_h, [0.0, 0.0, 0.02, self.text_bg * a]);
+                // G111 : la barre de la marque, au bord gauche (GuiMessageTag : non sur, modifie, erreur).
+                if *tag != shared::shuin::SECURE {
+                    let bar = shared::shuin::COLORS[(*tag as usize).min(3)];
+                    let rgb = [(bar >> 16) as f32 / 255.0, ((bar >> 8) & 255) as f32 / 255.0, (bar & 255) as f32 / 255.0];
+                    ui.rect(x, y, 2.0 * k, line_h, [rgb[0], rgb[1], rgb[2], ta]);
+                    if c.open && mouse.0 >= x && mouse.0 < x + 3.0 * k && mouse.1 >= y && mouse.1 < y + line_h {
+                        bubble = Some(shared::shuin::LABELS[(*tag as usize).min(3)].to_string());
+                    }
+                }
                 ui.text(x + 3.0 * k, y + (line_h - 8.0 * k) / 2.0, k, line, color);
                 // G21 : les liens, soulignes ; le chat ouvert, un clic les ouvre (apres confirmation).
                 if o.chat_links {

@@ -8,7 +8,7 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G110) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G111) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
@@ -16,8 +16,8 @@ Bilan du 7 décembre 2026, après les phases A à G (G1 à G110) : chaque élém
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 501 (111) | 0 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 232 (26) | 0 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
-| Logique des blocs et interface | 452 | 446 (136) | 6 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 154 (99 %)** | **6 (0 %)** | **0 (0 %)** | |
+| Logique des blocs et interface | 452 | 447 (136) | 5 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 160** | **3 155 (99 %)** | **5 (0 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -49,8 +49,8 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
   F3 + L, panorama et générique sont venus en G21 ; en G29, nuages, lissage de la lumière, mélange des biomes et
   créatures dans la distance de simulation ; en G30, sélecteur de mode F3 + F4 et effets de spectateur ; en G75, le
   japonais (police Misaki, langue, méthode d'entrée, police Unicode forcée) ; en G104, l'audio directionnel ; en
-  G106, l'écran titre en Solo, Multijoueur et En ligne ; en G107, le signalement ; en G108, l'archive du profilage ; en G109, la capture panoramique en 1024 ; en G110, le panorama du titre ; 6 écarts (noms des objets non
-  traduits, chat signé sans objet, musiques des contrées à composer, ajouts d'Epicube) ; les
+  G106, l'écran titre en Solo, Multijoueur et En ligne ; en G107, le signalement ; en G108, l'archive du profilage ; en G109, la capture panoramique en 1024 ; en G110, le panorama du titre ; en G111, le chat signé ; 5 écarts (noms des objets non
+  traduits, musiques des contrées à composer, ajouts d'Epicube) ; les
   règles des blocs sont toutes identiques (216 sur 216).
 
 « Identique » veut dire même rôle et mêmes chiffres, au thème près. « Différent » : l'élément existe mais au moins une règle ou un chiffre s'écarte (l'écart est donné dans le détail). « Absent » : rien ne joue ce rôle ; le détail propose un équivalent japonais.
@@ -267,6 +267,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G108 | Le profilage F3 + L en archive zip comme Minecraft, avec le lien qui ouvre le dossier | 05 | fait (2026-12-08) |
 | G109 | La capture panoramique comme Minecraft : vues rendues en 4096 hors écran, réduites en 1024 | 05 | fait (2026-12-08) |
 | G110 | Le panorama de l'écran titre : six vues d'un monde d'Epicube sur un cube qui tourne, comme Minecraft | 05 | fait (2026-12-08) |
+| G111 | Le chat signé de Minecraft, sous la clé de session que certifie le jeton du service de comptes | 05 | fait (2026-12-08) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -357,6 +358,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-08 | G108 | le profilage de Minecraft (debugClientMetricsStart) : F3 + L mesure dix secondes, annonce « profilage arrêté après X s et Y ticks (Z ticks par seconde) », puis écrit `debug/profilage/<date>-<partie>-<version>.zip` : rapport du système, fichier d'options, compte rendu, chaque image et chaque étape du client, ticks par seconde et ms par tick du serveur ; « Profilage enregistré » et les captures d'écran se cliquent pour ouvrir le dossier ou le fichier (OPEN_FILE, `EV_FILE`, seulement `debug/` et `captures/`) ; fiche 05 : identique (3 151 identiques, 9 différents) |
 | 2026-12-08 | G109 | la capture panoramique de Minecraft (grabPanoramixScreenshot) : chaque vue (quatre de côté, le ciel, le sol, à 90°) se dessine hors écran en 4096 sur 4096 (2048 sur une carte limitée), sans interface, main ni contour, puis se réduit par moyenne de chaque carré (Screenshot.takeScreenshot) en 1024 sur 1024 ; « Capture d'écran enregistrée » et le dossier cliquable ; l'écran revient tel quel ; geste « panorama » pour la vitrine ; fiche 05 : identique (3 152 identiques, 8 différents) |
 | 2026-12-08 | G110 | le panorama de Minecraft (Panorama, CubeMap) : six vues d'un monde d'Epicube prises par F3 + F2 (le sanctuaire de la graine 7, son torii, la savane et la mer) collées sur un cube autour de la caméra, 85° de champ, 10° vers le bas, 0,1° par tick fois la vitesse du panorama ; derrière tous les menus hors partie, flou (extractBlurredBackground) hors de l'écran titre ; les vues dans deux couches ajoutées à l'atlas ; le décor dessiné (vagues, soleil, pétales) s'en va ; fiche 05 : identiques (3 154 identiques, 6 différents) |
+| 2026-12-08 | G111 | le chat signé de Minecraft (PlayerChatMessage, SignedMessageBody, ChatTrustLevel, GuiMessageTag) : chaque message d'un joueur à compte part signé de sa clé de session (compte, session, rang, heure, sel, texte) ; le serveur vérifie la signature (sinon « Échec de la validation du message de chat »), refuse un rang qui recule (« hors d'ordre »), note un message de plus de cinq minutes, et relaie la signature avec le jeton de l'auteur (`ChatSession`, `PlayerChat`) ; chaque client vérifie le jeton (signé du service de comptes) puis le message : non sûr sans signature valable ou après sept minutes (barre grise), modifié si la ligne montrée a perdu le texte signé, ses propres messages toujours sûrs ; « Seulement le chat signé » cache les non sûrs ; protocole 50 ; fiche 05 : identique (3 155 identiques, 5 différents) |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |

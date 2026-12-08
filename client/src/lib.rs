@@ -1632,7 +1632,12 @@ pub struct App {
     hidden: HashSet<String>,
     /// G21 : la distance de simulation annoncee au serveur.
     sim: i32,
-    held: std::collections::VecDeque<(String, u8)>,
+    held: std::collections::VecDeque<(String, u8, u8)>,
+    /// G111 : le chat signe : de quoi signer (cle privee de session, compte), le rang du prochain message, et les
+    /// sessions des autres joueurs (cle publique, compte), lues dans leurs jetons verifies.
+    signer: Option<([u8; 32], shared::account::Id)>,
+    chat_index: u32,
+    chat_keys: HashMap<String, ([u8; 32], shared::account::Id)>,
     held_t: f32,
     links: std::cell::RefCell<Vec<([f32; 4], String)>>,
     boite: Option<chatbox::Boite>,
@@ -2125,6 +2130,9 @@ impl App {
             hidden: HashSet::new(),
             sim: 0,
             held: Default::default(),
+            signer: None,
+            chat_index: 0,
+            chat_keys: HashMap::new(),
             held_t: 0.0,
             links: Default::default(),
             boite: None,
@@ -2916,7 +2924,30 @@ impl App {
                         self.net.send(ClientMsg::SetFly(fly));
                     }
                 }
-                ServerMsg::Chat { text, kind } => self.receive_chat(text, kind),
+                ServerMsg::Chat { text, kind } => {
+                    // G111 : la ligne d'un autre joueur qui ne porte pas de signature n'est pas sure (la sienne l'est toujours).
+                    let own = chatbox::sender(&text, kind).is_some_and(|n| shared::texte::strip(n) == self.my_name);
+                    let tag = if kind == shared::proto::chat::SAY && !own { shared::shuin::NOT_SECURE } else { shared::shuin::SECURE };
+                    self.receive_chat(text, kind, tag)
+                }
+                // G111 : la session de chat d'un joueur : on ne garde sa cle que si le service de comptes a signe le
+                // jeton, a son nom, et qu'il n'a pas expire.
+                ServerMsg::ChatSession { name, token } => {
+                    if let Some(claims) = shared::account::service_key().and_then(|k| shared::account::verify(&token, &k, Some(shared::account::now())).ok()).filter(|c| c.name == name) {
+                        self.chat_keys.insert(name, (claims.key, claims.id));
+                    }
+                }
+                ServerMsg::PlayerChat { line, name, text, time, salt, index, sig } => {
+                    use shared::shuin;
+                    // ChatListener : le message du joueur lui-meme est sur ; celui d'un autre, selon sa signature.
+                    let tag = if name == self.my_name {
+                        shuin::SECURE
+                    } else {
+                        let valid = self.chat_keys.get(&name).is_some_and(|(key, id)| shuin::check(key, &shuin::body(id, key, index, time, salt, &text), &sig));
+                        shuin::trust(valid, time, shuin::now_ms(), &text, &line)
+                    };
+                    self.receive_chat(line, shared::proto::chat::SAY, tag)
+                }
                 ServerMsg::Roster { name, here } => {
                     self.chat.roster.retain(|n| *n != name);
                     if here {
@@ -4445,7 +4476,11 @@ impl App {
 
     /// G21 : une ligne du chat recue : celles d'un joueur masque (ou qui le nomment, avec « noms masques ») sont
     /// jetees ; celles des joueurs attendent le delai du chat ; le narrateur les lit.
-    fn receive_chat(&mut self, text: String, kind: u8) {
+    fn receive_chat(&mut self, text: String, kind: u8, tag: u8) {
+        // G111 : « Seulement le chat signe » : les messages de joueurs non surs ne s'affichent pas.
+        if self.opts.secure_only && tag == shared::shuin::NOT_SECURE {
+            return;
+        }
         let from = chatbox::sender(&text, kind).map(str::to_string);
         if from.as_ref().is_some_and(|n| self.hidden.contains(n)) {
             return;
@@ -4454,13 +4489,27 @@ impl App {
             return;
         }
         if from.is_some() && self.opts.chat_delay > 0.0 {
-            self.held.push_back((text, kind));
+            self.held.push_back((text, kind, tag));
             return;
         }
-        self.show_chat(text, kind);
+        self.show_chat(text, kind, tag);
     }
 
-    fn show_chat(&mut self, text: String, kind: u8) {
+    /// G111 : envoie une ligne du chat ; un message (pas une commande) part signe quand on a un compte.
+    fn send_chat(&mut self, line: String) {
+        let Some((secret, id)) = self.signer.filter(|_| !line.starts_with('/')) else {
+            return self.net.send(ClientMsg::Chat { text: line });
+        };
+        let text = shared::shuin::clean(&line);
+        let (time, index) = (shared::shuin::now_ms(), self.chat_index);
+        let salt = u64::from_le_bytes(shared::account::random32()[..8].try_into().unwrap_or_default());
+        let key = shared::account::public_of(&secret);
+        let sig = shared::shuin::sign(&secret, &shared::shuin::body(&id, &key, index, time, salt, &text));
+        self.chat_index = self.chat_index.wrapping_add(1);
+        self.net.send(ClientMsg::SignedChat { text, time, salt, index, sig });
+    }
+
+    fn show_chat(&mut self, text: String, kind: u8, tag: u8) {
         use shared::proto::chat;
         let player = matches!(kind, chat::SAY | chat::WHISPER);
         if player {
@@ -4469,7 +4518,7 @@ impl App {
         if self.opts.chat_shown == 0 || (self.opts.chat_shown == 1 && !player) {
             narrateur::chat(&text);
         }
-        self.chat.push(text, kind);
+        self.chat.push_tagged(text, kind, tag);
     }
 
     /// G21 : les lignes retenues sortent une a une, au rythme du delai du chat.
@@ -4477,9 +4526,9 @@ impl App {
         if self.held.is_empty() || self.clock - self.held_t < self.opts.chat_delay {
             return;
         }
-        if let Some((text, kind)) = self.held.pop_front() {
+        if let Some((text, kind, tag)) = self.held.pop_front() {
             self.held_t = self.clock;
-            self.show_chat(text, kind);
+            self.show_chat(text, kind, tag);
         }
     }
 
@@ -9349,6 +9398,7 @@ impl Shell {
                 let mut game = App::new(net, st);
                 game.my_name = name;
                 game.session = self.account.as_ref().map(|a| a.secret);
+                game.signer = self.account.as_ref().filter(|a| !a.expired).map(|a| (a.secret, a.id));
                 game.address = shared::account::normal_address(addr);
                 self.game = Some(game);
                 self.screen = Screen::Game;

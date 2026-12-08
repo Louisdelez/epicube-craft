@@ -114,6 +114,7 @@ pub mod ema;
 pub mod kakejiku;
 pub mod kakeru;
 pub mod signalement;
+pub mod shuin;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;

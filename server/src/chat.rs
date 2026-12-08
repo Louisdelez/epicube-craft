@@ -104,30 +104,70 @@ impl Server {
         }
     }
 
+    /// G111 : une ligne du chat signee de la cle de session (ServerGamePacketListenerImpl.handleChat) : une signature
+    /// qui ne tient pas renvoie le joueur (chat_validation_failed), un rang qui recule aussi (out_of_order_chat) ; un
+    /// message de plus de cinq minutes est note au journal ; sinon le message part, signature comprise.
+    pub(crate) fn signed_chat(&mut self, id: u32, text: String, time: u64, salt: u64, index: u32, sig: Vec<u8>) {
+        let Some(c) = self.clients.get(&id) else { return };
+        let Some((key, _)) = c.chat_session.clone() else { return self.chat(id, text) };
+        if text.starts_with('/') {
+            return self.chat(id, text);
+        }
+        let (account, name) = (c.account, c.name.clone());
+        if !shared::shuin::check(&key, &shared::shuin::body(&account, &key, index, time, salt, &text), &sig) {
+            return self.kick(id, "Échec de la validation du message de chat");
+        }
+        if c.chat_index.is_some_and(|last| index <= last) {
+            return self.kick(id, "Message de chat hors d'ordre reçu");
+        }
+        if shared::shuin::now_ms() > time.saturating_add(shared::shuin::EXPIRES_SERVER) {
+            eprintln!("{name} a envoyé un message de chat expiré");
+        }
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.chat_index = Some(index);
+        }
+        let clean = shared::shuin::clean(&text);
+        if clean.is_empty() {
+            return;
+        }
+        self.say(id, &name, &clean, Some((text, time, salt, index, sig)));
+    }
+
+    /// Ce qu'un joueur dit (pas une commande) : aux mods, au journal, a sa preuve, puis a tous ; signe ou non.
+    fn say(&mut self, id: u32, name: &str, text: &str, signed: Option<(String, u64, u64, u32, Vec<u8>)>) {
+        if !self.mod_event("chat", Some(id), &[crate::mods::Arg::S(text.to_string())]) {
+            return;
+        }
+        println!("<{name}> {text}");
+        // G107 : ses derniers messages, la preuve d'un signalement.
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.said.push(text.to_string());
+            if c.said.len() > shared::signalement::EVIDENCE {
+                c.said.remove(0);
+            }
+        }
+        // Le nom pare de son equipe (G12).
+        let shown = self.team_name(name);
+        let line = format!("<{shown}> {text}");
+        match signed {
+            Some((text, time, salt, index, sig)) => {
+                self.broadcast_all(ServerMsg::PlayerChat { line, name: name.to_string(), text, time, salt, index, sig }, None);
+            }
+            None => self.announce(&line, chat::SAY),
+        }
+    }
+
     /// Une ligne tapee dans le chat.
     pub(crate) fn chat(&mut self, id: u32, text: String) {
         // Le signe des couleurs (`§`) n'est pas permis aux joueurs : seul le texte des commandes en porte.
-        let text: String = text.chars().filter(|c| !c.is_control() && *c != '§').take(cmd::MAX_LEN).collect();
-        let text = text.trim();
+        let text = shared::shuin::clean(&text);
+        let text = text.as_str();
         let Some(name) = self.clients.get(&id).map(|c| c.name.clone()) else { return };
         if text.is_empty() {
             return;
         }
         let Some(line) = text.strip_prefix('/') else {
-            if !self.mod_event("chat", Some(id), &[crate::mods::Arg::S(text.to_string())]) {
-                return;
-            }
-            println!("<{name}> {text}");
-            // G107 : ses derniers messages, la preuve d'un signalement.
-            if let Some(c) = self.clients.get_mut(&id) {
-                c.said.push(text.to_string());
-                if c.said.len() > shared::signalement::EVIDENCE {
-                    c.said.remove(0);
-                }
-            }
-            // Le nom pare de son equipe (G12).
-            let shown = self.team_name(&name);
-            return self.announce(&format!("<{shown}> {text}"), chat::SAY);
+            return self.say(id, &name, text, None);
         };
         // Une commande que le jeu ne connait pas peut etre celle d'un mod.
         let (first, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));

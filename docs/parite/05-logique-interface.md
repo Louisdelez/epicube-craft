@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 230 (97 %) | 6 (3 %) | 0 (0 %) |
-| **Total** | **452** | **446 (99 %)** | **6 (1 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 231 (98 %) | 5 (2 %) | 0 (0 %) |
+| **Total** | **452** | **447 (99 %)** | **5 (1 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0 ; après G111 : 447, 5 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -602,7 +602,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Liens cliquables (avec confirmation) | partage | liens http(s) soulignés ; un clic demande « Ouvrir ce lien ? » (ouvrir, copier, annuler), selon les options (G21) | `identique` | — |
 | Options du chat (visibilité, couleurs, opacité, échelle, largeur, hauteur, interligne, délai) | confort | page « Options du chat », mêmes bornes et mêmes formules que ChatComponent (G21) | `identique` | — |
 | Brouillon conservé à la fermeture (26.x) | confort | option « Brouillon du chat » : Échap garde le texte, Entrée l'envoie et l'efface (G21) | `identique` | — |
-| Masquer les messages correspondants, chat sécurisé | modération | les joueurs masqués ne s'entendent plus (chat et voix) (G21) | `différent` : « Seulement le chat signé » sans effet, rien n'est signé | — |
+| Masquer les messages correspondants, chat sécurisé | modération | les joueurs masqués ne s'entendent plus (chat et voix) (G21) ; le chat signé : chaque message d'un joueur à compte porte la signature de sa clé de session (celle que le jeton du service de comptes certifie, comme la clé de profil de Mojang), que le serveur vérifie (signature fausse ou rang qui recule : renvoyé) et relaie, et que chaque client vérifie avec le jeton de l'auteur ; non sûr (barre grise), modifié, erreur ; « Seulement le chat signé » cache les messages non sûrs ; cinq et sept minutes d'expiration (`shared::shuin`, G111) | `identique` | Le jeton d'Epicube Hub au lieu du certificat de Mojang |
 | Chuchotement | privé | type WHISPER `shared/src/proto.rs:49` | `identique` | — |
 | Chat vocal (non présent dans Minecraft) | — | V pour parler | `différent` (ajout Epicube, gardé) | — |
 

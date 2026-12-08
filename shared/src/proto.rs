@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 49;
+pub const PROTOCOL_VERSION: u32 = 50;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -582,6 +582,9 @@ pub enum ClientMsg {
     Eating(bool),
     /// G107 : un joueur signale (voir `signalement`), pour ce motif.
     Report { name: String, reason: u8 },
+    /// G111 : une ligne du chat signee de la cle de session (`shared::shuin`) : l'heure (ms), le sel, le rang du
+    /// message dans la session et la signature.
+    SignedChat { text: String, time: u64, salt: u64, index: u32, sig: Vec<u8> },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -857,6 +860,11 @@ pub enum ServerMsg {
     Teams { list: Vec<(String, String, Vec<String>)> },
     /// G71 : le texte du monde tatami personnalise (voir `sekai::flat_text`).
     WorldFlat { text: String },
+    /// G111 : la session de chat d'un joueur : son jeton, signe du service de comptes, qui porte sa cle publique.
+    ChatSession { name: String, token: String },
+    /// G111 : le message signe d'un joueur : la ligne montree, l'auteur, le texte signe, son heure, son sel, son rang
+    /// et sa signature, que chaque client verifie.
+    PlayerChat { line: String, name: String, text: String, time: u64, salt: u64, index: u32, sig: Vec<u8> },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.
