@@ -7181,8 +7181,8 @@ impl App {
         let dir = look;
         // La tōmegane grossit dix fois (le champ de vision multiplie par 0,1).
         let fov = if self.scope > 0.0 { self.fov * shared::hoiban::ZOOM as f32 } else { self.fov };
-        // Une vue panoramique couvre 90 degres sur le cote le plus court de l'ecran (recadree en carre).
-        let fov = if pano.is_some() { if w >= h { 90.0 } else { 2.0 * (h / w).atan().to_degrees() } } else { fov };
+        // Une vue panoramique couvre 90 degres, dessinee au carre (G109).
+        let fov = if pano.is_some() { 90.0 } else { fov };
         let mut proj = Mat4::perspective_rh(fov.to_radians(), w / h, gfx::NEAR, gfx::FAR);
         // Nausee : l'image se tord en tournant, comme GameRenderer (intensite au carre, 7 degres par tick).
         if self.spin > 0.0 {
@@ -9146,10 +9146,12 @@ impl App {
                 self.panorama = Some((k + 1, folder, hud));
             } else {
                 self.hide_hud = hud;
-                self.debug_say(&format!("panorama enregistré dans {folder}"));
+                // G109 : comme Minecraft, « Capture d'écran enregistrée » et le dossier, qui se clique pour l'ouvrir.
+                let name = folder.rsplit('/').next().unwrap_or(&folder).to_string();
+                self.debug_say(&format!("Capture d'écran enregistrée : {}", shared::texte::event(shared::texte::EV_FILE, &folder, &format!("§n{name}§r"))));
             }
         }
-        FrameOut { u, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, through, ui, tan_half: (self.fov.to_radians() / 2.0).tan(), pause }
+        FrameOut { u, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
     }
 }
 
@@ -9784,7 +9786,13 @@ impl Shell {
         let (w, h) = gfx.size();
         let s = self.settings.fit(w, h);
         let mut out = match &mut self.game {
-            Some(g) => Some(g.frame(dt, inp, gfx, grabbed || (self.showcase && active), active, &self.settings, &self.models, &self.shapes)),
+            Some(g) => {
+                // G109 : les vues d'un panorama se dessinent au carre de 4096, hors ecran (grabPanoramixScreenshot).
+                if g.panorama.is_some() {
+                    gfx.begin_pano();
+                }
+                Some(g.frame(dt, inp, gfx, grabbed || (self.showcase && active), active, &self.settings, &self.models, &self.shapes))
+            }
             None => None,
         };
         // G16 : F3 + H et F3 + P sont gardes dans les reglages ; F3 + T recharge les ressources.
@@ -9841,10 +9849,9 @@ impl Shell {
         if raw.pressed.contains(&self.settings.controls.key(controls::Act::Screenshot)) && !f3_held {
             gfx.capture = Some(capture_path(std::path::Path::new("captures"), std::time::SystemTime::now()));
         }
-        // G21 : une vue de la capture panoramique (F3 + F2), recadree en carre.
+        // G21, G109 : une vue de la capture panoramique (F3 + F2), dessinee hors ecran au carre.
         if let Some(p) = self.game.as_mut().and_then(|g| g.pano_shot.take()) {
             gfx.capture = Some(p);
-            gfx.capture_square = true;
         }
         if raw.pressed.contains(&self.settings.controls.key(controls::Act::Fullscreen)) {
             self.settings.fullscreen = !self.settings.fullscreen;
@@ -9897,6 +9904,10 @@ impl Shell {
             }
         }
         demarrage::shown();
+        // G109 : le panorama fini (ou abandonne), retour a l'ecran.
+        if gfx.in_pano() && !self.game.as_ref().is_some_and(|g| g.panorama.is_some()) {
+            gfx.end_pano();
+        }
         if let Some((path, ok)) = gfx.captured.take() {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             // G108 : le nom se clique pour ouvrir la capture (OPEN_FILE).
@@ -10557,7 +10568,7 @@ pub fn run() {
     }
 
     // Aides au developpement : EPICUBE_REJOINDRE=adresse entre dans une partie ; EPICUBE_GESTE=frappe,garde,
-    // arc,accroupi,marche,course,saut,face,profilage joue ces gestes tout seul ; EPICUBE_CHAT="ligne;ligne" les envoie.
+    // arc,accroupi,marche,course,saut,face,profilage,panorama joue ces gestes tout seul ; EPICUBE_CHAT="ligne;ligne" les envoie.
     if let Ok(addr) = std::env::var("EPICUBE_REJOINDRE") {
         shell.connect(&addr);
         shell.showcase = true;
@@ -10782,6 +10793,12 @@ pub fn run() {
                             if has("profilage") && before < 1.0 && geste_t >= 1.0 {
                                 if let Some(g) = shell.game.as_mut() {
                                     g.f3_combo(KeyCode::KeyL);
+                                }
+                            }
+                            // « panorama » : F3 + F2, la capture panoramique.
+                            if has("panorama") && before < 1.0 && geste_t >= 1.0 {
+                                if let Some(g) = shell.game.as_mut() {
+                                    g.f3_combo(KeyCode::F2);
                                 }
                             }
                             // « face » : quelques pas, puis demi-tour pour faire face a qui regarde.

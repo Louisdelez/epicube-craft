@@ -212,8 +212,8 @@ pub struct Gfx {
     pub asleep: bool,
     /// F2 : l'image a enregistrer apres la prochaine trame, et ce qu'il en est advenu.
     pub capture: Option<std::path::PathBuf>,
-    /// G21 : la prochaine capture est recadree en carre, au milieu (les vues d'un panorama).
-    pub capture_square: bool,
+    /// G109 : la vue panoramique en cours, dessinee hors ecran au carre puis reduite (grabPanoramixScreenshot).
+    pano: Option<Pano>,
     pub captured: Option<(std::path::PathBuf, bool)>,
     /// Premiere erreur signalee par le moteur graphique depuis la derniere lecture.
     fault: Arc<Mutex<Option<String>>>,
@@ -221,6 +221,53 @@ pub struct Gfx {
 }
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// G109 : Minecraft dessine chaque vue d'un panorama en 4096 sur 4096, puis la reduit quatre fois (moyenne de
+/// chaque carre de 4 sur 4) : des images de 1024 sur 1024.
+pub const PANO_RENDER: u32 = 4096;
+pub const PANO_SIDE: u32 = 1024;
+
+/// G109 : la cible hors ecran d'une vue panoramique, sa reduction, et la taille de l'ecran a rendre ensuite.
+struct Pano {
+    tex: wgpu::Texture,
+    factor: u32,
+    saved: (u32, u32, f32),
+}
+
+/// G109 : la taille de rendu d'une vue panoramique et sa reduction, selon la plus grande texture de la carte :
+/// 4096 et 4 comme Minecraft ; 2048 et 2 sur une carte limitee a 2048.
+pub fn pano_size(limit: u32) -> (u32, u32) {
+    let side = PANO_RENDER.min(limit);
+    let factor = (side / PANO_SIDE).max(1);
+    let side = if side >= PANO_SIDE { PANO_SIDE * factor } else { side };
+    (side, factor)
+}
+
+/// G109 : reduit une image RGBA de `factor` : chaque pixel est la moyenne d'un carre de `factor` sur `factor`
+/// (Screenshot.takeScreenshot de Minecraft).
+pub fn downscale(rgba: &[u8], w: u32, h: u32, factor: u32) -> (Vec<u8>, u32, u32) {
+    if factor <= 1 {
+        return (rgba.to_vec(), w, h);
+    }
+    let (ow, oh) = (w / factor, h / factor);
+    let n = factor * factor;
+    let mut out = Vec::with_capacity((ow * oh * 4) as usize);
+    for y in 0..oh {
+        for x in 0..ow {
+            let mut sum = [0u32; 3];
+            for j in 0..factor {
+                for i in 0..factor {
+                    let at = (((y * factor + j) * w + x * factor + i) * 4) as usize;
+                    for c in 0..3 {
+                        sum[c] += rgba[at + c] as u32;
+                    }
+                }
+            }
+            out.extend_from_slice(&[(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8, 255]);
+        }
+    }
+    (out, ow, oh)
+}
 const VTX_ATTRS: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Unorm8x4];
 const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4];
@@ -747,7 +794,7 @@ impl Gfx {
             window,
             asleep: false,
             capture: None,
-            capture_square: false,
+            pano: None,
             captured: None,
         }
     }
@@ -854,7 +901,7 @@ impl Gfx {
     /// Change la resolution a laquelle la scene est calculee ; l'interface reste a la resolution de la fenetre.
     pub fn set_scale(&mut self, scale: f32) {
         let scale = scale.clamp(0.25, 1.0);
-        if (scale - self.scale).abs() > 1e-3 {
+        if self.pano.is_none() && (scale - self.scale).abs() > 1e-3 {
             self.scale = scale;
             self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
         }
@@ -906,11 +953,49 @@ impl Gfx {
         if w == 0 || h == 0 {
             return;
         }
+        self.end_pano();
         self.win = (w, h);
         self.config.width = ((w as f32 * self.res).round() as u32).max(1);
         self.config.height = ((h as f32 * self.res).round() as u32).max(1);
         self.surface.configure(&self.device, &self.config);
         self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
+    }
+
+    /// G109 : les images suivantes se dessinent hors ecran, au carre de 4096 (ou moins selon la carte), sans
+    /// l'interface ni la reduction de resolution : les vues d'un panorama.
+    pub fn begin_pano(&mut self) {
+        if self.pano.is_some() {
+            return;
+        }
+        let (side, factor) = pano_size(self.device.limits().max_texture_dimension_2d);
+        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("panorama"),
+            size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let saved = (self.config.width, self.config.height, self.scale);
+        self.config.width = side;
+        self.config.height = side;
+        self.scale = 1.0;
+        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
+        self.pano = Some(Pano { tex, factor, saved });
+    }
+
+    /// G109 : le panorama est fini : retour a l'ecran.
+    pub fn end_pano(&mut self) {
+        if let Some(p) = self.pano.take() {
+            (self.config.width, self.config.height, self.scale) = p.saved;
+            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
+        }
+    }
+
+    pub fn in_pano(&self) -> bool {
+        self.pano.is_some()
     }
 
     /// `i2` : triangles a dessiner des deux cotes, ranges a la suite de `i` dans le meme tampon.
@@ -973,16 +1058,24 @@ impl Gfx {
             return;
         }
         crate::prof::mark("gpu:image");
-        let frame = match self.surface.get_current_texture() {
-            Ok(f) => f,
-            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                self.surface.configure(&self.device, &self.config);
-                return;
-            }
-            Err(_) => return,
+        // G109 : une vue panoramique se dessine dans sa propre image, pas a l'ecran.
+        let frame = match &self.pano {
+            Some(_) => None,
+            None => Some(match self.surface.get_current_texture() {
+                Ok(f) => f,
+                Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                    self.surface.configure(&self.device, &self.config);
+                    return;
+                }
+                Err(_) => return,
+            }),
         };
         crate::prof::mark("gpu:prepare");
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = match (&frame, &self.pano) {
+            (Some(f), _) => f.texture.create_view(&wgpu::TextureViewDescriptor::default()),
+            (None, Some(p)) => p.tex.create_view(&wgpu::TextureViewDescriptor::default()),
+            (None, None) => return,
+        };
         let (w, h) = self.size();
         self.queue.write_buffer(&self.ubuf, 0, bytemuck::bytes_of(u));
         let (sw, sh) = self.scene_size();
@@ -1041,7 +1134,7 @@ impl Gfx {
         let over_n = self.over_buf.fill(&self.device, &self.queue, overlay);
         let glow_n = self.glow_buf.fill(&self.device, &self.queue, glow);
         let through_n = self.through_buf.fill(&self.device, &self.queue, through);
-        let ui_n = self.ui_buf.fill(&self.device, &self.queue, ui);
+        let ui_n = if self.pano.is_some() { 0 } else { self.ui_buf.fill(&self.device, &self.queue, ui) };
         let color = |c: [f32; 3]| wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 };
         let scaled = self.targets.ink.is_some();
 
@@ -1176,14 +1269,19 @@ impl Gfx {
         }
         crate::prof::mark("gpu:envoi");
         let asked = self.capture.take();
-        let dev = photo_path().is_some() && photo_due();
-        let shot = self.config.usage.contains(wgpu::TextureUsages::COPY_SRC) && (dev || asked.is_some());
+        let dev = self.pano.is_none() && photo_path().is_some() && photo_due();
+        let shot = (self.pano.is_some() || self.config.usage.contains(wgpu::TextureUsages::COPY_SRC)) && (dev || asked.is_some());
         let (bw, bh) = (self.config.width, self.config.height);
         let row = (bw * 4).div_ceil(256) * 256;
         let buf = shot.then(|| {
             let b = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("photo"), size: (row * bh) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+            let src = match (&frame, &self.pano) {
+                (Some(f), _) => f.texture.as_image_copy(),
+                (None, Some(p)) => p.tex.as_image_copy(),
+                (None, None) => unreachable!(),
+            };
             enc.copy_texture_to_buffer(
-                frame.texture.as_image_copy(),
+                src,
                 wgpu::ImageCopyBuffer { buffer: &b, layout: wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(bh) } },
                 wgpu::Extent3d { width: bw, height: bh, depth_or_array_layers: 1 },
             );
@@ -1201,7 +1299,10 @@ impl Gfx {
                 std::process::exit(0);
             }
             if let Some(path) = asked {
-                let (rgba, bw, bh) = if std::mem::take(&mut self.capture_square) { crop_square(&rgba, bw, bh) } else { (rgba, bw, bh) };
+                let (rgba, bw, bh) = match &self.pano {
+                    Some(p) => downscale(&rgba, bw, bh, p.factor),
+                    None => (rgba, bw, bh),
+                };
                 let ok = path.parent().is_none_or(|d| std::fs::create_dir_all(d).is_ok()) && save_png(&path, &rgba, bw, bh);
                 self.captured = Some((path, ok));
             }
@@ -1209,7 +1310,9 @@ impl Gfx {
             self.captured = Some((path, false));
         }
         crate::prof::mark("gpu:present");
-        frame.present();
+        if let Some(f) = frame {
+            f.present();
+        }
     }
 }
 
@@ -1238,18 +1341,6 @@ fn to_rgba(data: &[u8], w: u32, h: u32, row: u32, format: wgpu::TextureFormat) -
     rgba
 }
 
-/// G21 : le carre du milieu d'une image RGBA.
-fn crop_square(rgba: &[u8], w: u32, h: u32) -> (Vec<u8>, u32, u32) {
-    let side = w.min(h);
-    let (x0, y0) = ((w - side) / 2, (h - side) / 2);
-    let mut out = Vec::with_capacity((side * side * 4) as usize);
-    for y in y0..y0 + side {
-        let start = ((y * w + x0) * 4) as usize;
-        out.extend_from_slice(&rgba[start..start + side as usize * 4]);
-    }
-    (out, side, side)
-}
-
 pub fn save_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) -> bool {
     std::fs::File::create(path)
         .ok()
@@ -1264,15 +1355,21 @@ pub fn save_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    /// G21 : le carre du milieu d'une image (les vues d'un panorama).
+    /// G109 : chaque vue d'un panorama en 4096 reduite quatre fois (1024 sur 1024), comme Minecraft ; moins sur une
+    /// carte limitee, la meme image au bout.
     #[test]
-    fn panorama_views_are_cropped_square() {
-        let (w, h) = (6u32, 4u32);
-        let rgba: Vec<u8> = (0..w * h).flat_map(|i| [i as u8, 0, 0, 255]).collect();
-        let (out, cw, ch) = super::crop_square(&rgba, w, h);
-        assert_eq!((cw, ch, out.len()), (4, 4, 64));
-        assert_eq!(out[0], 1, "la premiere colonne gardee est la deuxieme");
-        assert_eq!(out[4 * 4], 7, "la ligne suivante");
+    fn panorama_views_like_minecraft() {
+        assert_eq!(super::pano_size(16_384), (4096, 4));
+        assert_eq!(super::pano_size(8192), (4096, 4));
+        assert_eq!(super::pano_size(2048), (2048, 2));
+        assert_eq!(super::pano_size(512), (512, 1));
+        // Chaque pixel reduit est la moyenne de son carre (division entiere).
+        let (w, h) = (4u32, 2u32);
+        let rgba: Vec<u8> = [10, 20, 30, 40, 50, 60, 70, 81].iter().flat_map(|&v| [v, 255 - v, 7, 255]).collect();
+        let (out, ow, oh) = super::downscale(&rgba, w, h, 2);
+        assert_eq!((ow, oh), (2, 1));
+        assert_eq!(out, vec![35, 220, 7, 255, 55, 199, 7, 255]);
+        assert_eq!(super::downscale(&rgba, w, h, 1).0, rgba);
     }
 
     /// Les shaders se lisent et se valident (wgpu le fait au lancement : une erreur y arreterait le jeu).

@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 227 (96 %) | 9 (4 %) | 0 (0 %) |
-| **Total** | **452** | **443 (98 %)** | **9 (2 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 228 (97 %) | 8 (3 %) | 0 (0 %) |
+| **Total** | **452** | **444 (98 %)** | **8 (2 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -616,7 +616,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Bras en 1re personne | immersion | `docs/jouer.md:39` | `identique` | — |
 | Caméra cinématique lissée | vidéos | le regard rattrape la souris en douceur (`cinematic`, G16) | `identique` | — |
 | Capture d'écran (dossier screenshots) | souvenirs | PNG dans `captures/`, date et heure, jamais écrasée (`capture_path`, F6) | `identique` | — |
-| Capture panoramique (commande de débogage) | fonds d'écran | F3 + F2 : six vues à 90°, interface masquée, recadrées en carré dans `captures/panorama-…/` (G21) | `différent` : une touche, et des vues de la taille de l'écran | — |
+| Capture panoramique (commande de débogage) | fonds d'écran | F3 + F2 : six vues à 90° (quatre de côté, le ciel, le sol), sans interface, sans main ni contour, chacune dessinée hors écran en 4096 sur 4096 puis réduite quatre fois par moyenne (1024 sur 1024), `panorama_0.png` à `panorama_5.png` ; « Capture d'écran enregistrée » et le dossier, qui se clique (`Gfx::begin_pano`, `gfx::downscale`, G21 et G109) | `identique` | Un dossier daté par panorama dans `captures/` au lieu d'écraser le précédent |
 
 ## B12. Son
 

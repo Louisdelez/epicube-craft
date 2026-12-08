@@ -8,7 +8,7 @@ La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), 
 
 ## Où on en est
 
-Bilan du 7 décembre 2026, après les phases A à G (G1 à G108) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
+Bilan du 7 décembre 2026, après les phases A à G (G1 à G109) : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui (entre parenthèses, l'inventaire de départ du 1er décembre).
 
 | Domaine | Éléments | Identiques | Différents | Absents | Détail |
 |---|---:|---:|---:|---:|---|
@@ -16,8 +16,8 @@ Bilan du 7 décembre 2026, après les phases A à G (G1 à G108) : chaque élém
 | Créatures et entités | 160 | 160 (0) | 0 (23) | 0 (137) | [02-creatures](parite/02-creatures.md) |
 | Survie et mécaniques | 501 | 501 (111) | 0 (111) | 0 (279) | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
 | Monde et génération | 232 | 232 (26) | 0 (86) | 0 (119) | [04-monde-generation](parite/04-monde-generation.md) |
-| Logique des blocs et interface | 452 | 443 (136) | 9 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
-| **Total** | **3 160** | **3 151 (99 %)** | **9 (0 %)** | **0 (0 %)** | |
+| Logique des blocs et interface | 452 | 444 (136) | 8 (101) | 0 (208) | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 160** | **3 152 (99 %)** | **8 (0 %)** | **0 (0 %)** | |
 
 (Au recompte du 5 décembre, avant la phase G : 2 403 identiques, 531 différents, 225 absents sur 3 159. Le monde a
 gagné un élément au recompte de G14. Pour ce bilan, les fiches 01 et 03 ont été recomptées ligne par ligne : leurs
@@ -49,7 +49,7 @@ résumés avaient gardé des chiffres d'avant G7 et G8.)
   F3 + L, panorama et générique sont venus en G21 ; en G29, nuages, lissage de la lumière, mélange des biomes et
   créatures dans la distance de simulation ; en G30, sélecteur de mode F3 + F4 et effets de spectateur ; en G75, le
   japonais (police Misaki, langue, méthode d'entrée, police Unicode forcée) ; en G104, l'audio directionnel ; en
-  G106, l'écran titre en Solo, Multijoueur et En ligne ; en G107, le signalement ; en G108, l'archive du profilage ; 9 écarts (noms des objets non
+  G106, l'écran titre en Solo, Multijoueur et En ligne ; en G107, le signalement ; en G108, l'archive du profilage ; en G109, la capture panoramique en 1024 ; 8 écarts (noms des objets non
   traduits, chat signé sans objet, décor du titre dessiné, musiques des contrées à composer, ajouts
   d'Epicube) ; les
   règles des blocs sont toutes identiques (216 sur 216).
@@ -266,6 +266,7 @@ Le recompte du 5 décembre a laissé 242 absents et 592 écarts. Les cinq fiches
 | G106 | L'écran titre de Minecraft : Solo, Multijoueur, En ligne, puis Options et Quitter côte à côte | 05 | fait (2026-12-08) |
 | G107 | Le signalement d'un joueur depuis les interactions sociales (P), aux gardiens du serveur | 05 | fait (2026-12-08) |
 | G108 | Le profilage F3 + L en archive zip comme Minecraft, avec le lien qui ouvre le dossier | 05 | fait (2026-12-08) |
+| G109 | La capture panoramique comme Minecraft : vues rendues en 4096 hors écran, réduites en 1024 | 05 | fait (2026-12-08) |
 | G22 | Les écarts qui restent : marchés et gong d'expérience, créatures (Kuraoni, portes, wagonnets, Orochi, nio, chōchin, Johnny, neige poudreuse), attributs en jeu | 02, 03 | fait (2026-12-06) ; restent la taille du joueur, les écarts de génération (04) et d'interface (05) |
 
 Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
@@ -354,6 +355,7 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-08 | G106 | l'écran titre comme celui de Minecraft : Solo (les modes qu'on héberge, le premier à monde gardé choisi), Multijoueur (le réseau local, les serveurs gardés, la connexion directe ; pas dans un navigateur), En ligne (les parties d'Epicube Hub, nos Realms), puis Paramètres et Quitter côte à côte, Langue et Accessibilité ; l'écran Jouer prend le titre de la partie ouverte (narrateur compris), sa liste s'arrête au-dessus du type de monde ; traductions anglaise et japonaise ; vitrines `EPICUBE_DEMO=titre`, `solo`, `reseau`, `en-ligne` ; fiche 05 : écran titre identique (3 149 identiques, 11 différents) |
 | 2026-12-08 | G107 | le signalement de Minecraft (AbuseReportScreen) : dans les interactions sociales (P), chaque joueur ouvre sa fiche (Masquer ou Montrer, Signaler), puis l'un des dix motifs de ReportReason ; le signalement part aux gardiens du serveur (journal, `signalements.txt` du monde, opérateurs présents) avec les dix derniers messages du joueur signalé, un par minute, jamais soi-même (`shared::signalement`, `Server::report`, `ClientMsg::Report`) ; traductions anglaise et japonaise ; fiche 05 : identique (3 150 identiques, 10 différents) |
 | 2026-12-08 | G108 | le profilage de Minecraft (debugClientMetricsStart) : F3 + L mesure dix secondes, annonce « profilage arrêté après X s et Y ticks (Z ticks par seconde) », puis écrit `debug/profilage/<date>-<partie>-<version>.zip` : rapport du système, fichier d'options, compte rendu, chaque image et chaque étape du client, ticks par seconde et ms par tick du serveur ; « Profilage enregistré » et les captures d'écran se cliquent pour ouvrir le dossier ou le fichier (OPEN_FILE, `EV_FILE`, seulement `debug/` et `captures/`) ; fiche 05 : identique (3 151 identiques, 9 différents) |
+| 2026-12-08 | G109 | la capture panoramique de Minecraft (grabPanoramixScreenshot) : chaque vue (quatre de côté, le ciel, le sol, à 90°) se dessine hors écran en 4096 sur 4096 (2048 sur une carte limitée), sans interface, main ni contour, puis se réduit par moyenne de chaque carré (Screenshot.takeScreenshot) en 1024 sur 1024 ; « Capture d'écran enregistrée » et le dossier cliquable ; l'écran revient tel quel ; geste « panorama » pour la vitrine ; fiche 05 : identique (3 152 identiques, 8 différents) |
 | 2026-12-06 | G71 | le monde tatami se personnalise en texte (couches et pays, comme le texte des préréglages de Minecraft) depuis l'écran Jouer, gardé avec le monde et envoyé aux joueurs ; fiche 04 : le préréglage flat est identique |
 | 2026-12-06 | G70 | les mondes tatami à décor de la génération 4 (rêve du mineur, surface, dunes) ont minerais, plantes, arbres, géodes et puits de leur pays, les lacs de lave à la surface seule, et la mer de Minecraft (Y −63) ; fiche 04 : le préréglage flat reste différent (pas d'éditeur de couches) |
 | 2026-12-06 | G69 | les mondes tatami de la génération 4 ont les structures de leur préréglage, comme Minecraft (sol des couches, mer à Y −63 sauf au monde des eaux) ; fiche 04 : le préréglage flat reste différent (décor) |
