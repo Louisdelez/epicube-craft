@@ -49,3 +49,11 @@ Les extraits `ambiance/jour.wav` et `ambiance/vent.wav` ont ete coupes dans les 
 et fermes en boucle par un fondu enchaine. Le tambour taiko des blocs a musique est fabrique par le programme, de meme que la pluie
 (`ambiance/pluie.wav`) et le tonnerre (`sfx/tonnerre_*.wav`), faits de bruit filtre, et le bourdonnement des mitsubachi
 (`sfx/abeille_*.wav`), une dent de scie tremblee.
+
+Les musiques des contrées, de l'eau, du mode créatif et du générique de fin ne sont pas des fichiers : le jeu les
+compose lui-même (`client/src/kyoku.rs`), trois morceaux par style, sur des gammes japonaises (yo, in, hirajoshi,
+kumoi, iwato, ryūkyū), avec des cordes pincées (koto, shamisen, biwa), le shakuhachi, des cloches, le shō et le
+taiko : Nohara (plaines), Komorebi (forêts), Hanafubuki (cerisiers et prairies), Yukimichi (neige), Takane (cimes),
+Sajin (déserts, savanes, badlands), Takebayashi (jungles et bambous), Numa no kiri (marais), Kogarashi (taïgas),
+Shiosai (rivages, mers et rivières), Kazan (volcan), Hi no kawa, Higanbana, Tamashii et Kokuyō (Yomi), Minasoko
+(sous l'eau), Tsukuru (créatif) et Owari to hajimari (générique).

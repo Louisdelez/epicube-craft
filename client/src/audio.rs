@@ -116,6 +116,9 @@ pub fn caption(name: &str) -> Option<&'static str> {
 
 /// Le titre d'un morceau, pour l'annonce (« ♪ titre — auteur »), d'apres audio/CREDITS.md.
 pub fn track_title(path: &Path) -> String {
+    if let Some(t) = crate::kyoku::title(path) {
+        return t;
+    }
     let n = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     match n.as_str() {
         "menu_1" => "Treacherous Path — beardalaxy",
@@ -206,6 +209,8 @@ pub enum Mood {
     /// Sous l'eau, dans une mer ou une riviere ; en mode creatif a la surface.
     Water,
     Creative,
+    /// Le generique de fin, apres le dragon.
+    Credits,
 }
 
 impl Mood {
@@ -221,6 +226,7 @@ impl Mood {
             Mood::Death => "mort",
             Mood::Water => "sous_eau",
             Mood::Creative => "creatif",
+            Mood::Credits => "generique",
         }
     }
 
@@ -234,7 +240,7 @@ impl Mood {
 
     /// Le morceau reprend-il aussitot fini ? Sinon un silence separe les morceaux, et la mort ne joue qu'une fois.
     fn loops(self) -> bool {
-        matches!(self, Mood::Menu | Mood::Boss)
+        matches!(self, Mood::Menu | Mood::Boss | Mood::Credits)
     }
 }
 
@@ -370,6 +376,8 @@ struct Audio {
     fade: f32,
     gap: f32,
     last_track: Option<PathBuf>,
+    /// Le prochain morceau, tire au sort (sur le site, on attend qu'il arrive).
+    queued: Option<PathBuf>,
     vol: Volumes,
     ear: Vec3,
     right: Vec3,
@@ -514,6 +522,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
             fade: 0.0,
             gap: 0.0,
             last_track: None,
+            queued: None,
             vol,
             ear: Vec3::ZERO,
             right: Vec3::X,
@@ -654,9 +663,23 @@ impl Audio {
 
     fn next_track(&mut self) -> Option<PathBuf> {
         let pick = self.rand();
-        // Les morceaux de la contree s'il y en a (musique/<contree>_<n>), sinon ceux du lieu, sinon ceux de la surface.
-        let region = self.region.as_ref().filter(|_| matches!(self.mood, Mood::Day | Mood::Yomi | Mood::Sky)).and_then(|r| self.tracks.get(r));
-        let list = region.or_else(|| self.tracks.get(self.mood.prefix())).or_else(|| self.tracks.get(self.mood.fallback()))?;
+        let coin = self.rand();
+        // Les morceaux de la contree s'il y en a (musique/<contree>_<n>) ; sinon, deux fois sur trois, ceux que le jeu
+        // compose pour elle (comme les musiques des biomes), et ceux du lieu le reste du temps. Sous l'eau, en creatif
+        // et au generique, les morceaux composes pour eux.
+        let region = self.region.as_ref().filter(|_| matches!(self.mood, Mood::Day | Mood::Yomi | Mood::Sky));
+        let files = region.and_then(|r| self.tracks.get(r));
+        let made = region.and_then(|r| crate::kyoku::for_region(r)).or_else(|| crate::kyoku::for_mood(self.mood.prefix()));
+        let own = self.tracks.get(self.mood.prefix()).or_else(|| self.tracks.get(self.mood.fallback()));
+        let gen;
+        let list: &Vec<PathBuf> = match (files, made) {
+            (Some(f), _) => f,
+            (None, Some(s)) if coin < 0.67 || own.is_none() => {
+                gen = crate::kyoku::paths(s);
+                &gen
+            }
+            _ => own?,
+        };
         let fresh: Vec<&PathBuf> = list.iter().filter(|p| list.len() == 1 || Some(*p) != self.last_track.as_ref()).collect();
         fresh.get(((pick * fresh.len() as f32) as usize).min(fresh.len().saturating_sub(1))).map(|p| (*p).clone())
     }
@@ -687,6 +710,7 @@ impl Audio {
                 self.playing = self.mood;
                 self.gap = if self.mood == Mood::Day { 4.0 } else { 0.5 };
                 self.last_track = None;
+                self.queued = None;
             }
         } else if self.mood != Mood::Silence {
             self.fade = (self.fade + dt / 2.0).min(1.0);
@@ -694,28 +718,39 @@ impl Audio {
                 self.gap -= dt;
                 let once_done = self.mood == Mood::Death && self.last_track.is_some();
                 if self.gap <= 0.0 && !once_done && level > 0.001 {
+                    if self.queued.is_none() {
+                        self.queued = self.next_track();
+                    }
+                    // Un morceau compose par le jeu se joue aussitot ; un fichier, sur le site, doit d'abord arriver.
+                    let made = self.queued.as_deref().and_then(crate::kyoku::parse);
                     #[cfg(target_arch = "wasm32")]
-                    let ready = web::track_ready(self);
+                    let ready = made.is_some() || self.queued.as_deref().is_none_or(web::track_ready);
                     #[cfg(not(target_arch = "wasm32"))]
                     let ready = true;
                     if !ready {
                         // Le morceau arrive du site : on reessaiera a la prochaine image.
                         return;
                     }
-                    if let Some(path) = self.next_track() {
-                        #[cfg(not(target_arch = "wasm32"))]
-                        let src = File::open(&path).ok().and_then(|f| Decoder::new(BufReader::new(f)).ok());
-                        #[cfg(target_arch = "wasm32")]
-                        let src = web::take_track(&path).and_then(|b| Decoder::new(std::io::Cursor::new(b)).ok());
-                        // Le morceau n'est pas arrive (connexion coupee) : on attend avant d'en redemander un.
-                        #[cfg(target_arch = "wasm32")]
-                        if src.is_none() {
-                            self.gap = 30.0;
-                            return;
-                        }
-                        if let (Some(src), Ok(sink)) = (src, Sink::try_new(&self.handle)) {
+                    if let Some(path) = self.queued.take() {
+                        if let Ok(sink) = Sink::try_new(&self.handle) {
                             sink.set_volume(0.0);
-                            sink.append(src);
+                            if let Some((style, n)) = made {
+                                sink.append(crate::kyoku::Piece::new(style, n));
+                            } else {
+                                #[cfg(not(target_arch = "wasm32"))]
+                                let src = File::open(&path).ok().and_then(|f| Decoder::new(BufReader::new(f)).ok());
+                                #[cfg(target_arch = "wasm32")]
+                                let src = web::take_track(&path).and_then(|b| Decoder::new(std::io::Cursor::new(b)).ok());
+                                // Le morceau n'est pas arrive (connexion coupee) : on attend avant d'en redemander un.
+                                #[cfg(target_arch = "wasm32")]
+                                if src.is_none() {
+                                    self.gap = 30.0;
+                                    return;
+                                }
+                                if let Some(src) = src {
+                                    sink.append(src);
+                                }
+                            }
                             self.music = Some(sink);
                             self.fade = 0.0;
                         }
@@ -835,7 +870,9 @@ pub fn hush() {
 
 pub fn music(mood: Mood) {
     // Sans morceau a lui (sous l'eau, en creatif), le lieu garde la musique de la surface sans la couper.
-    with(|a| a.mood = if a.tracks.contains_key(mood.prefix()) || mood.fallback() == mood.prefix() { mood } else { Mood::Day });
+    with(|a| {
+        a.mood = if a.tracks.contains_key(mood.prefix()) || mood.fallback() == mood.prefix() || crate::kyoku::for_mood(mood.prefix()).is_some() { mood } else { Mood::Day }
+    });
 }
 
 /// La contree ou l'on se trouve : ses morceaux passent avant ceux du lieu (comme les musiques des biomes).
@@ -938,11 +975,11 @@ mod web {
     }
 
     /// Le morceau a jouer est-il arrive ? Sinon on le demande au site, une fois.
-    pub fn track_ready(a: &mut Audio) -> bool {
+    pub fn track_ready(path: &Path) -> bool {
         match TRACK.with(|t| t.borrow().as_ref().map(|(_, b)| b.is_some())) {
             Some(ready) => ready,
             None => {
-                let Some(path) = a.next_track() else { return true };
+                let path = path.to_path_buf();
                 TRACK.with(|t| *t.borrow_mut() = Some((path.clone(), None)));
                 crate::plat::spawn(async move {
                     let got = Req::get(&format!("audio/musique/{}", path.display())).timeout(120).call().await.map(|r| r.body).unwrap_or_default();

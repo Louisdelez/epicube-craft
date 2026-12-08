@@ -32,6 +32,7 @@ mod livre;
 mod hinagata;
 mod meirei;
 mod kumiki;
+mod kyoku;
 mod kensa;
 mod kinchaku;
 mod library;
@@ -4317,6 +4318,8 @@ impl App {
         self.cave_sounds(dt, eye);
         audio::music(if dead {
             audio::Mood::Death
+        } else if self.credits.is_some() {
+            audio::Mood::Credits
         } else if self.boss.is_some() {
             audio::Mood::Boss
         } else {

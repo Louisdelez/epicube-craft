@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 231 (98 %) | 5 (2 %) | 0 (0 %) |
-| **Total** | **452** | **447 (99 %)** | **5 (1 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 233 (99 %) | 3 (1 %) | 0 (0 %) |
+| **Total** | **452** | **449 (99 %)** | **3 (1 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0 ; après G111 : 447, 5 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0 ; après G111 : 447, 5 et 0 ; après G112 : 449, 3 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -558,7 +558,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Fréquence de la musique, annonce du morceau | confort | ordinaire / fréquente / continue ; « ♪ titre — auteur » jamais (par défaut depuis G29), au menu de pause, ou aussi en jeu (cartouche en haut à gauche) | `identique` | — |
 | Atténuation des sons (en ligne droite sur 16 blocs) | où est le bruit | `audio::spatial`, portée 16 par défaut, plus pour les sons forts | `identique` | — |
 | Humeur des grottes (`ambient.cave`) | inquiétude dans le noir | 20 fois par seconde un bloc d'air à 8 blocs ; monte de (1 − lumière)/6000 dans le noir, baisse au ciel ; pleine : « Bruits inquiétants » au-delà du bloc — `lib.rs` `cave_sounds` | `identique` (règles) ; sons fabriqués par le programme | — |
-| Musiques par biome, sous l'eau, en créatif | ambiance des lieux | `musique/<contrée>_<n>` d'abord, `sous_eau` dans une mer ou une rivière, `creatif` ; à défaut la musique de la surface | `différent` : le mécanisme y est, les morceaux propres aux contrées restent à composer | — |
+| Musiques par biome, sous l'eau, en créatif | ambiance des lieux | `musique/<contrée>_<n>` d'abord, sinon deux fois sur trois un des trois morceaux que le jeu compose pour la contrée (`kyoku.rs` : seize styles sur les gammes japonaises, un par famille de contrées de la surface et de Yomi), sous l'eau dans une mer ou une rivière Minasoko (étouffée), en créatif Tsukuru ; le niveau de chaque morceau est ramené à celui des autres | `identique` | Morceaux composés par le jeu (G112) |
 
 ## B8. Contrôles et souris
 
@@ -626,7 +626,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Sons positionnés dans l'espace (atténuation linéaire, 16 blocs) | repérage | en ligne droite sur 16 blocs, plus pour les sons forts (`audio::spatial`, F3) | `identique` | — |
 | Sons d'ambiance des grottes (au hasard, selon l'obscurité) | tension | humeur des grottes et bruits inquiétants (`cave_sounds`, F3) | `identique` | — |
 | Boucles d'ambiance de biome (nouveautés 26.x : oiseaux, insectes…) | décor | jour, nuit, vent, sous l'eau, Yomi, feu, eau, lave `lib.rs:1602-1610` | `identique` | — |
-| Musique selon la situation (menu, jeu, créatif, sous l'eau, Nether par biome, End, boss, crédits) | ambiance | menu, jour, ciel, Yomi, boss, mort, sous l'eau, créatif, par contrée à défaut la surface (`audio.rs`, F3) | `différent` : morceaux propres aux contrées à composer ; pas de crédits | Morceaux par contrée (bambouseraie, montagne…) |
+| Musique selon la situation (menu, jeu, créatif, sous l'eau, Nether par biome, End, boss, crédits) | ambiance | menu, jour, ciel, Yomi par contrée, boss, mort, sous l'eau, créatif, par contrée, et le générique de fin qui joue en boucle tant que défilent les crédits (`audio.rs`, `kyoku.rs`, F3) | `identique` | Morceaux par contrée (bambouseraie, montagne…) composés par le jeu |
 | Silence aléatoire entre les morceaux | respiration | `audio.rs:55-58` | `identique` | — |
 | Disques de musique et juke-box | collection | chikuonki et 22 rekōdo (D16g) | `identique` | Disques de shellac et gramophone chikuonki |
 | Sons de pluie et de tonnerre | météo | fabriqués par le programme (C5) | `identique` | — |
