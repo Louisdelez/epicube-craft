@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 233 (99 %) | 3 (1 %) | 0 (0 %) |
-| **Total** | **452** | **449 (99 %)** | **3 (1 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 234 (99 %) | 2 (1 %) | 0 (0 %) |
+| **Total** | **452** | **450 (100 %)** | **2 (0 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0 ; après G111 : 447, 5 et 0 ; après G112 : 449, 3 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0 ; après G111 : 447, 5 et 0 ; après G112 : 449, 3 et 0 ; après G113 : 450, 2 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -589,7 +589,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Vitesse du panorama, logo monochrome, textes aléatoires masqués | confort | vitesse du panorama (0 à 1, fois 0,1° par tick), titre en blanc, phrases jaunes penchées qui battent (les nôtres, et celles de certains jours) que l'on peut masquer (G21 et G110) | `identique` | Phrases à nous (« Itadakimasu ! ») |
 | Tourner avec le wagonnet | confort | option : le regard suit les virages du wagonnet (G21) | `identique` | — |
 | Police Unicode forcée, variantes de glyphes japonais | lisibilité | G75 : police japonaise à points Misaki Gothic (美咲ゴシック, police libre ; 7 171 caractères : kana, kanji des niveaux 1 et 2 de JIS, ponctuation et formes pleine chasse), sur la grille de huit rangées de la police du jeu, `client/src/font.rs` et `client/src/police/` ; tout caractère qu'elle connaît s'écrit dans le chat, les panneaux, les livres et l'interface ; option « Police Unicode forcée » (Accessibilité, 2e page) : l'ASCII passe lui aussi à cette police ; les glyphes sont toujours les variantes japonaises (la police est japonaise) ; saisie par méthode d'entrée (kana, kanji) dès que le clavier sert à écrire | `identique` | — |
-| Langue | traduction | français, anglais ou japonais (menus, boutons, réglages : `langue.rs`, G21 et G75) | `différent` : les noms des objets, des blocs et des créatures ne sont pas traduits | Traduire les noms |
+| Langue | traduction | français, anglais ou japonais (menus, boutons, réglages : `langue.rs`, G21 et G75) ; les noms des objets, des blocs et des créatures, lus comme des phrases françaises et récrits dans l'ordre de l'anglais (« Lime Shikkui Stairs ») ou du japonais (« 黄緑色の漆喰の階段 », les mots japonais en kanji, sinon en katakana), et les attributs de l'info-bulle (« When in Main Hand: », « Attack Damage ») (`namae.rs`, G113) | `identique` | Les noms japonais du jeu gardent leur rōmaji en anglais |
 
 ## B10. Chat et commandes côté client
 

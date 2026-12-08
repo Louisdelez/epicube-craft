@@ -33,6 +33,7 @@ mod hinagata;
 mod meirei;
 mod kumiki;
 mod kyoku;
+mod namae;
 mod kensa;
 mod kinchaku;
 mod library;
@@ -10625,7 +10626,7 @@ pub fn run() {
     }
 
     // Aides au developpement : EPICUBE_REJOINDRE=adresse entre dans une partie ; EPICUBE_GESTE=frappe,garde,
-    // arc,accroupi,marche,course,saut,face,profilage,panorama joue ces gestes tout seul ; EPICUBE_CHAT="ligne;ligne" les envoie.
+    // arc,accroupi,marche,course,saut,face,profilage,panorama,survol joue ces gestes tout seul ; EPICUBE_CHAT="ligne;ligne" les envoie.
     if let Ok(addr) = std::env::var("EPICUBE_REJOINDRE") {
         shell.connect(&addr);
         shell.showcase = true;
@@ -10851,6 +10852,10 @@ pub fn run() {
                                 if let Some(g) = shell.game.as_mut() {
                                     g.f3_combo(KeyCode::KeyL);
                                 }
+                            }
+                            // « survol » : la souris sur la premiere case de la barre, dans l'inventaire ouvert (son infobulle).
+                            if has("survol") && geste_t >= 2.0 {
+                                input.mouse = (gfx.size().0 * 0.276, gfx.size().1 * 0.704);
                             }
                             // « panorama » : F3 + F2, la capture panoramique, une fois les chunks apparus (8 s).
                             if has("panorama") && before < 8.0 && geste_t >= 8.0 {

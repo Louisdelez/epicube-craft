@@ -4,7 +4,7 @@
 //! - la traduction se fait au moment de dessiner : un texte connu est remplacé tel quel ; un texte « libellé : valeur »
 //!   voit son libellé traduit, et sa valeur aussi quand c'est un mot connu (oui, non, auto…) ; « libellé (n) » garde
 //!   son nombre ;
-//! - les noms des blocs, des objets et des créatures restent japonais ou français : ce sont des noms propres du jeu.
+//! - (G113) les noms des blocs, des objets et des créatures se traduisent aussi (`namae.rs`).
 use std::borrow::Cow;
 use std::cell::Cell;
 
@@ -480,6 +480,38 @@ const JA_VALUES: &[(&str, &str)] = &[
     ("montré", "表示"),
 ];
 
+/// G113 : les groupes d'emplacements des attributs d'un objet (item.modifiers.*), dans l'ordre de `aventure::SLOTS`.
+const SLOTS_EN: [&str; 11] = ["When equipped:", "When in Main Hand:", "When in Off Hand:", "When in Hand:", "When on Feet:", "When on Legs:", "When on Body:", "When on Head:", "When worn:", "When on the mount:", "When saddled:"];
+const SLOTS_JA: [&str; 11] = ["装備時：", "利き手に持ったとき：", "オフハンドに持ったとき：", "手に持ったとき：", "足に装備したとき：", "脚に装備したとき：", "胴体に装備したとき：", "頭に装備したとき：", "身に着けたとき：", "乗り物に装備したとき：", "鞍に着けたとき："];
+
+/// Les attributs en japonais (attribute.name.*), dans l'ordre de `zokusei::DEFS` ; en anglais, leur nom de Minecraft.
+const ATTRS_JA: [&str; 40] = [
+    "空気抵抗", "防具", "防具強度", "攻撃力", "攻撃ノックバック", "攻撃速度", "名前下の表示距離", "ブロック破壊速度",
+    "ブロック到達距離", "弾性", "燃焼時間", "カメラ距離", "爆発ノックバック耐性", "エンティティ到達距離", "落下ダメージ倍率",
+    "飛行速度", "追跡範囲", "摩擦", "重力", "跳躍力", "ノックバック耐性", "幸運", "最大衝撃吸収", "最大体力", "採掘効率",
+    "移動効率", "移動速度", "名札の表示距離", "酸素ボーナス", "安全落下距離", "大きさ", "スニーク速度", "増援", "段差の高さ",
+    "水中採掘速度", "範囲ダメージ率", "誘引範囲", "水中移動効率", "ウェイポイント発信範囲", "ウェイポイント受信範囲",
+];
+
+/// Le nom d'un attribut tel que l'écrit l'info-bulle (« Dégâts ») dans la langue choisie.
+fn attr(label: &str, lang: u8) -> Option<String> {
+    static LABELS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let labels = LABELS.get_or_init(|| (0..shared::zokusei::DEFS.len()).map(shared::aventure::attr_label).collect());
+    let k = labels.iter().position(|l| l == label)?;
+    if lang == 2 {
+        return ATTRS_JA.get(k).map(|j| j.to_string());
+    }
+    let key = shared::zokusei::DEFS[k].key;
+    Some(match key {
+        "movement_speed" => "Speed".to_string(),
+        "spawn_reinforcements" => "Zombie Reinforcements".to_string(),
+        _ => key.split('_').map(|w| {
+            let mut c = w.chars();
+            c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+        }).collect::<Vec<_>>().join(" "),
+    })
+}
+
 fn find(table: &[(&'static str, &'static str)], s: &str) -> Option<&'static str> {
     table.iter().find(|(fr, _)| *fr == s).map(|(_, en)| *en)
 }
@@ -489,15 +521,49 @@ pub fn tr(s: &str) -> Cow<'_, str> {
     if get() == 0 || s.is_empty() {
         return Cow::Borrowed(s);
     }
+    // G113 : un code de couleur en tête reste, le texte qui suit se traduit.
+    if let Some(rest) = s.strip_prefix('§') {
+        let mut c = rest.chars();
+        if let Some(code) = c.next() {
+            let inner = c.as_str();
+            return match tr(inner) {
+                Cow::Borrowed(t) if t == inner => Cow::Borrowed(s),
+                t => Cow::Owned(format!("§{code}{t}")),
+            };
+        }
+    }
+    // Les attributs d'un objet : « Dans la main principale : », puis « 6 Dégâts », « +2 Armure », « -10 % Vitesse ».
+    if let Some(k) = s.strip_suffix(" :").and_then(|l| shared::aventure::SLOTS_FR.iter().position(|f| *f == l)) {
+        return Cow::Borrowed(if get() == 2 { SLOTS_JA[k] } else { SLOTS_EN[k] });
+    }
+    let body = s.trim_start_matches(' ');
+    let sign = usize::from(body.starts_with('+') || body.starts_with('-'));
+    let digits = body[sign..].bytes().take_while(|b| b.is_ascii_digit() || *b == b'.').count();
+    if digits > 0 {
+        let rest = &body[sign + digits..];
+        let (pct, rest) = rest.strip_prefix(" %").map_or(("", rest), |r| (" %", r));
+        if let Some(t) = rest.strip_prefix(' ').and_then(|l| attr(l, get())) {
+            return Cow::Owned(format!("{}{}{pct} {t}", &s[..s.len() - body.len()], &body[..sign + digits]));
+        }
+    }
     // G75 : l'anglais ou le japonais, chacun avec ses deux-points.
     let (texts, values, colon) = if get() == 2 { (JA, JA_VALUES, "：") } else { (EN, EN_VALUES, ": ") };
     if let Some(t) = find(texts, s) {
         return Cow::Borrowed(t);
     }
-    // « Libellé : valeur » : la valeur suit son libellé quand c'est un mot connu.
+    // G113 : le nom d'un bloc, d'un objet ou d'une créature (« Pioche en fer »), seul ou suivi de son nombre.
+    if let Some(t) = crate::namae::name(s, get()) {
+        return Cow::Owned(t);
+    }
+    if let Some((a, n)) = s.rsplit_once(" x").filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        if let Some(t) = crate::namae::name(a, get()) {
+            return Cow::Owned(format!("{t} x{n}"));
+        }
+    }
+    // « Libellé : valeur » : la valeur suit son libellé quand c'est un mot connu (ou un nom du jeu).
     if let Some((label, value)) = s.split_once(" : ") {
         if let Some(t) = find(texts, label) {
-            let v = find(values, value).map_or(Cow::Borrowed(value), Cow::Borrowed);
+            let v = find(values, value).map_or_else(|| crate::namae::name(value, get()).map_or(Cow::Borrowed(value), Cow::Owned), Cow::Borrowed);
             return Cow::Owned(format!("{t}{colon}{v}"));
         }
     }
@@ -526,6 +592,13 @@ mod tests {
         // Une ligne du chat n'est pas touchée.
         assert_eq!(tr("Ren : oui"), "Ren : oui");
         assert_eq!(tr("Tamahagane"), "Tamahagane");
+        // G113 : les noms du jeu et les attributs d'un objet.
+        assert_eq!(tr("Pioche en fer"), "Iron Pickaxe");
+        assert_eq!(tr("Pioche en fer x3"), "Iron Pickaxe x3");
+        assert_eq!(tr("§7Dans la main principale :"), "§7When in Main Hand:");
+        assert_eq!(tr("§2 6 Dégâts"), "§2 6 Attack Damage");
+        assert_eq!(tr("§9+10 % Vitesse"), "§9+10 % Speed");
+        assert_eq!(tr("§7Rien"), "§7Rien");
         // Chaque texte n'a qu'une traduction.
         for (k, (fr, _)) in EN.iter().enumerate() {
             assert!(!EN[..k].iter().any(|(f, _)| f == fr), "{fr}");
@@ -540,6 +613,13 @@ mod tests {
         assert_eq!(tr("Plein écran : oui"), "フルスクリーン：オン");
         assert_eq!(tr("Amis (3)"), "フレンド (3)");
         assert_eq!(tr("Tamahagane"), "Tamahagane");
+        assert_eq!(tr("§2 1.6 Vitesse d'attaque"), "§2 1.6 攻撃速度");
+        assert_eq!(ATTRS_JA.len(), shared::zokusei::DEFS.len());
+        for t in ATTRS_JA.iter().chain(&SLOTS_JA) {
+            for ch in t.chars() {
+                assert!(crate::font::shape(ch).is_some(), "{ch:?} ({t}) n'a pas de dessin");
+            }
+        }
         // Chaque texte traduit en anglais l'est aussi en japonais, et rien de plus.
         assert_eq!(JA.len(), EN.len());
         for ((fr, _), (fr_ja, _)) in EN.iter().zip(JA) {
