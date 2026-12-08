@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 228 (97 %) | 8 (3 %) | 0 (0 %) |
-| **Total** | **452** | **444 (98 %)** | **8 (2 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 230 (97 %) | 6 (3 %) | 0 (0 %) |
+| **Total** | **452** | **446 (99 %)** | **6 (1 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -498,7 +498,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | Solo (les modes qu'on héberge), Multijoueur (réseau local, serveurs gardés, connexion directe), En ligne (les parties d'Epicube Hub, nos Realms), puis Paramètres et Quitter côte à côte, Langue et Accessibilité (`menu.rs`, `Shell::open_section`, G106) | `identique` | En ligne : l'annuaire d'Epicube Hub |
-| Panorama animé + texte jaune aléatoire | ambiance | motif seigaiha `blocks.rs:245` | `différent` | Panorama de pagode au coucher de soleil |
+| Panorama animé + texte jaune aléatoire | ambiance | le panorama de Minecraft (Panorama, CubeMap) : six vues d'un monde d'Epicube (un sanctuaire et son torii dans la savane, au bord de la mer) sur un cube autour de la caméra, 85° de champ, 10° vers le bas, 0,1° par tick ; derrière tous les menus hors partie, flou hors de l'écran titre ; la phrase jaune penchée qui bat (`panorama.rs`, G21 et G110) | `identique` | Le sanctuaire de la graine 7 |
 | Boutons Langue et Accessibilité | réglages | G31 : sur l'écran titre, « Langue » (français, anglais, japonais) et « Accessibilité » ; aussi dans les paramètres | `identique` | — |
 | Liste des mondes (créer, supprimer, reprendre) | solo | `menu.rs:201-219` | `identique` | — |
 | Liste de serveurs, connexion directe | multijoueur | parties en ligne `menu.rs` (l'annuaire d'Epicube Hub) ; G97 : l'entrée « Réseau local » de l'écran Jouer, avec les serveurs gardés (`serveurs.txt`, ping, oublier), les parties entendues sur le réseau local (« Recherche de parties sur votre réseau local… », LanServerDetector) et la connexion directe (une adresse, le port du jeu s'il manque), à rejoindre ou à garder (`browser.rs`, `local_panel`) | `identique` | — |
@@ -586,7 +586,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Masquer les éclairs | photosensibilité | « Masquer l'éclat des éclairs » : plus de flash du ciel | `identique` | — |
 | Vitesse et force de la lueur d'enchantement | confort | deux curseurs (50 % et 75 %) sur la lueur des objets enchantés (G21) | `identique` | — |
 | Durée des notifications | lisibilité | facteur de 0,5 à 10 sur les rouleaux d'exploits, la bannière des recettes et le nom de l'objet (`toast_time`, G16) | `identique` | — |
-| Vitesse du panorama, logo monochrome, textes aléatoires masqués | confort | vitesse des vagues et des pétales du titre, titre et soleil en blanc, phrases jaunes penchées qui battent (les nôtres, et celles de certains jours) que l'on peut masquer (G21) | `différent` : décor dessiné au lieu d'un panorama du monde | Phrases à nous (« Itadakimasu ! ») |
+| Vitesse du panorama, logo monochrome, textes aléatoires masqués | confort | vitesse du panorama (0 à 1, fois 0,1° par tick), titre en blanc, phrases jaunes penchées qui battent (les nôtres, et celles de certains jours) que l'on peut masquer (G21 et G110) | `identique` | Phrases à nous (« Itadakimasu ! ») |
 | Tourner avec le wagonnet | confort | option : le regard suit les virages du wagonnet (G21) | `identique` | — |
 | Police Unicode forcée, variantes de glyphes japonais | lisibilité | G75 : police japonaise à points Misaki Gothic (美咲ゴシック, police libre ; 7 171 caractères : kana, kanji des niveaux 1 et 2 de JIS, ponctuation et formes pleine chasse), sur la grille de huit rangées de la police du jeu, `client/src/font.rs` et `client/src/police/` ; tout caractère qu'elle connaît s'écrit dans le chat, les panneaux, les livres et l'interface ; option « Police Unicode forcée » (Accessibilité, 2e page) : l'ASCII passe lui aussi à cette police ; les glyphes sont toujours les variantes japonaises (la police est japonaise) ; saisie par méthode d'entrée (kana, kanji) dès que le clavier sert à écrire | `identique` | — |
 | Langue | traduction | français, anglais ou japonais (menus, boutons, réglages : `langue.rs`, G21 et G75) | `différent` : les noms des objets, des blocs et des créatures ne sont pas traduits | Traduire les noms |

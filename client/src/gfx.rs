@@ -273,7 +273,7 @@ const VTX_ATTRS: [wgpu::VertexAttribute; 5] =
 const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4];
 
 /// Niveaux de detail de l'atlas : chaque tuile de 64 px se reduit jusqu'a 1 px.
-const MIPS: u32 = 7;
+pub const MIPS: u32 = 7;
 
 /// Reduit une image RGBA carree de moitie ; la couleur est ponderee par l'opacite pour eviter les franges sombres.
 fn halve(src: &[u8], w: usize) -> Vec<u8> {
@@ -317,7 +317,16 @@ fn write_game_pages(queue: &wgpu::Queue, tex: &wgpu::Texture, atlas: &[u8]) {
 /// Les couches de la texture de l'atlas : ses pages, et une couche vide de plus quand elles sont six (ou un multiple
 /// de six au-dela) ; sinon WebGL, dans wgpu, prend la texture pour un cube (ou un tableau de cubes) et le jeu web
 /// s'arrete des son ouverture.
-const ATLAS_LAYERS: u32 = if crate::atlas::PAGES % 6 == 0 { crate::atlas::PAGES as u32 + 1 } else { crate::atlas::PAGES as u32 };
+/// G110 : apres les pages, deux couches pour les six vues du panorama du titre (quatre par couche).
+const ATLAS_LAYERS: u32 = if (crate::atlas::PAGES + 2) % 6 == 0 { crate::atlas::PAGES as u32 + 3 } else { crate::atlas::PAGES as u32 + 2 };
+
+/// G110 : la premiere couche des vues du panorama.
+pub const PANO_LAYER: usize = crate::atlas::PAGES;
+
+/// G110 : le coin (u, v) de la vue `face` (0 a 5) dans l'atlas ; elle y fait 0,5 de cote.
+pub fn pano_uv(face: usize) -> (f32, f32) {
+    ((face % 2) as f32 * 0.5, (PANO_LAYER + face / 4) as f32 + (face % 4 / 2) as f32 * 0.5)
+}
 
 fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], page: usize) {
     let mut level = square[..AT * AT * 4].to_vec();
@@ -848,6 +857,25 @@ impl Gfx {
             let k = 1usize << mip;
             // Les skins sont dans la page des mods, la deuxieme couche.
             let origin = wgpu::Origin3d { x: (sx / k) as u32, y: (sy / k) as u32, z: 1 };
+            self.queue.write_texture(
+                wgpu::ImageCopyTexture { texture: &self.atlas_tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
+                &level,
+                wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(4 * w as u32), rows_per_image: Some(w as u32) },
+                wgpu::Extent3d { width: w as u32, height: w as u32, depth_or_array_layers: 1 },
+            );
+            level = halve(&level, w);
+            w /= 2;
+        }
+    }
+
+    /// G110 : ecrit une vue du panorama du titre (PANO_SIDE de cote) dans sa case de l'atlas, a tous les niveaux.
+    pub fn write_panorama(&mut self, face: usize, rgba: &[u8]) {
+        let side = PANO_SIDE as usize;
+        let (x0, y0, z) = ((face % 2) * side, (face % 4 / 2) * side, (PANO_LAYER + face / 4) as u32);
+        let (mut level, mut w) = (rgba[..side * side * 4].to_vec(), side);
+        for mip in 0..MIPS {
+            let k = 1usize << mip;
+            let origin = wgpu::Origin3d { x: (x0 / k) as u32, y: (y0 / k) as u32, z };
             self.queue.write_texture(
                 wgpu::ImageCopyTexture { texture: &self.atlas_tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
                 &level,

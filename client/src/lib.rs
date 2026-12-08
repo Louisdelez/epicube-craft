@@ -6,6 +6,7 @@
 
 mod account;
 mod assets;
+mod panorama;
 mod atlas;
 mod audio;
 mod browser;
@@ -9271,6 +9272,8 @@ pub struct Shell {
     /// Mode vitrine (EPICUBE_DEMO) : le jeu s'affiche comme en partie, sans capturer la souris
     /// ni se mettre en pause quand la fenetre perd le focus.
     showcase: bool,
+    /// G110 : l'angle du panorama du titre, en degres.
+    pano_spin: f32,
 }
 
 /// La partie que l'on s'apprete a heberger.
@@ -9891,16 +9894,15 @@ impl Shell {
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur };
                 gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &o.glow, &o.through, &ui.v)
             }
+            // G110 : hors partie, le panorama du titre tourne derriere les menus ; hors de l'ecran titre, flou comme
+            // les autres ecrans de Minecraft (extractBlurredBackground).
             None => {
-                let u = Uniforms {
-                    view_proj: Mat4::IDENTITY.to_cols_array_2d(),
-                    cam: [0.0; 4],
-                    fog: [0.0, 0.0, 0.0, 1.0],
-                    params: [1.0, 2.0, 0.5, 1.0],
-                    opts: [0.0, 4.0, 4.0, 1.0],
-                    sun: [1.0; 4],
-                };
-                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0, filter: 0.0, blur: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &[], &ui.v);
+                self.pano_spin = panorama::turn(self.pano_spin, dt, self.settings.panorama_speed);
+                let (w, h) = gfx.size();
+                let u = panorama::uniforms(self.pano_spin, w, h, self.t);
+                let blur = if self.screen != Screen::Title { self.settings.menu_blur as f32 } else { 0.0 };
+                let post = Post { tan_half: (panorama::FOV.to_radians() / 2.0).tan(), ink: 0.0, filter: 0.0, blur };
+                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &panorama::cube(), &[], &[], &[], &[], &ui.v);
             }
         }
         demarrage::shown();
@@ -10366,6 +10368,7 @@ pub fn run() {
     dock_icon();
     demarrage::step("moteur graphique");
     let mut gfx = Gfx::new(window.clone(), &img.0);
+    panorama::load(&mut gfx);
     crisp_scaling(&window);
     demarrage::step("synchronisation verticale");
     gfx.set_vsync(settings.vsync);
@@ -10420,6 +10423,7 @@ pub fn run() {
         world: arg("--world").unwrap_or_else(|| "monde".to_string()),
         quit: false,
         showcase: false,
+        pano_spin: 0.0,
         library: None,
         skin: None,
         touch: touch::Touch::new(cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) || std::env::var_os("EPICUBE_TACTILE").is_some()),
@@ -10795,8 +10799,8 @@ pub fn run() {
                                     g.f3_combo(KeyCode::KeyL);
                                 }
                             }
-                            // « panorama » : F3 + F2, la capture panoramique.
-                            if has("panorama") && before < 1.0 && geste_t >= 1.0 {
+                            // « panorama » : F3 + F2, la capture panoramique, une fois les chunks apparus (8 s).
+                            if has("panorama") && before < 8.0 && geste_t >= 8.0 {
                                 if let Some(g) = shell.game.as_mut() {
                                     g.f3_combo(KeyCode::F2);
                                 }

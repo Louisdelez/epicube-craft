@@ -2,7 +2,6 @@
 use crate::ui::Ui;
 use crate::{Input, Screen, Shell};
 use shared::blocks::t;
-use shared::util::hash;
 
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const GREY: [f32; 4] = [0.72, 0.74, 0.8, 1.0];
@@ -321,31 +320,9 @@ mod tests {
 pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
     let (w, h) = (ui.w, ui.h);
     let in_game = sh.game.is_some();
+    // Hors partie, derriere, le panorama du titre (`panorama.rs`, G110), dessine avec la scene.
     if in_game {
         ui.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.02, 0.62]);
-    } else {
-        // Fond : vagues seigaiha, grand soleil rouge et petales de cerisier qui tombent.
-        // G21 : la vitesse du decor (celle du panorama de Minecraft) : les vagues glissent, les petales tombent.
-        let pt = sh.t * sh.settings.panorama_speed;
-        let size = 32.0 * s;
-        let (nx, ny) = ((w / size).ceil() as i32 + 1, (h / size).ceil() as i32);
-        let drift = ((pt * 3.0 * s).rem_euclid(size) / s).floor() * s;
-        for j in 0..ny {
-            for i in 0..nx {
-                ui.tile(i as f32 * size - drift, j as f32 * size, size, t::SEIGAIHA, 1.0, WHITE);
-            }
-        }
-        let sun = if sh.settings.mono_logo { [0.92, 0.92, 0.94, 1.0] } else { [0.784, 0.22, 0.165, 1.0] };
-        ui.disc((w / 2.0).floor(), (h * 0.27).floor(), 62.0 * s, 2.0 * s, sun);
-        let t = pt;
-        for i in 0..30 {
-            let rnd = |k: i32| (hash(i, k, 0, 808) & 0xFFFF) as f32 / 65535.0;
-            let fall = 10.0 + rnd(2) * 14.0;
-            let x = ((rnd(0) * w + t * (6.0 + rnd(3) * 8.0) * s + (t * 1.3 + rnd(4) * 6.0).sin() * 6.0 * s).rem_euclid(w) / s).floor() * s;
-            let y = ((rnd(1) * h + t * fall * s).rem_euclid(h) / s).floor() * s;
-            ui.rect(x, y, 2.0 * s, 2.0 * s, [0.957, 0.714, 0.784, 1.0]);
-            ui.rect(x + 2.0 * s, y + s, s, s, [0.984, 0.851, 0.89, 1.0]);
-        }
     }
     let blink = (sh.t * 2.0) as i32 % 2 == 0;
     let mut wd = W { ui, mouse: inp.mouse, click: inp.lmb_click, down: inp.lmb, s };
