@@ -247,7 +247,7 @@ fn site(id: u16, t: &Tpl, v: usize, x: i32, y: i32, z: i32, seed: u32) -> Cell {
     let trail = (z == end[2] || z == end[2] + 1) && x >= fire[0].min(end[0]) && x <= end[0];
     let seat = |p: [i32; 3]| t.cushions.iter().any(|c| c[0] == p[0] && c[2] == p[2]) || t.boxes.iter().any(|b| b.0[0] == p[0] && b.0[2] == p[2]) || t.jigs.iter().any(|jg| jg.at[0] == p[0] && jg.at[2] == p[2]);
     let special = id >= COMMON + 30;
-    let motif = (id - COMMON) % 5;
+    let motif = id.saturating_sub(COMMON) % 5;
     if [x, y, z] == fire {
         return Some((IRORI, 0));
     }
