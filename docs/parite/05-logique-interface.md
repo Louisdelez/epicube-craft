@@ -662,7 +662,9 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 
 ## Phase G proposée (lots, après le recomptage du 5 décembre 2026)
 
-Les lots de l'ancien ordre de travail sont faits (phases A à F). Restent 63 lignes `différent` et 51 `absent`.
+Les lots de l'ancien ordre de travail sont faits (phases A à F). Au recomptage du 5 décembre restaient 63 lignes
+`différent` et 51 `absent` ; après G113, il ne reste que 2 lignes `différent`, des ajouts d'Epicube gardés (la
+résolution de rendu, le chat vocal).
 Quelques écarts sont voulus et ne demandent rien : écran titre « Jouer », annuaire des parties, réseau local,
 résolution de rendu, barre de minage, chat vocal, police pixel.
 
