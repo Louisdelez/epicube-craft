@@ -211,6 +211,40 @@ pub fn open_url(url: &str) -> bool {
     }
 }
 
+/// G108 : ouvre un dossier ou un fichier du jeu dans le gestionnaire de fichiers (le clic sur « Profilage enregistre »
+/// ou sur une capture, OPEN_FILE de Minecraft). Seulement un chemin relatif du dossier du jeu, sans `..`, qui existe ;
+/// il passe en argument, jamais dans une ligne de commande interpretee.
+pub fn open_path(path: &str) -> bool {
+    if !path_allowed(path) {
+        return false;
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+    {
+        let Ok(full) = std::fs::canonicalize(path) else { return false };
+        let cmd = if cfg!(target_os = "macos") {
+            "open"
+        } else if cfg!(target_os = "windows") {
+            "explorer"
+        } else {
+            "xdg-open"
+        };
+        std::process::Command::new(cmd).arg(full).spawn().is_ok()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+/// G108 : un chemin que le chat peut faire ouvrir : relatif, sous `debug/` ou `captures/`, sans remonter.
+pub fn path_allowed(path: &str) -> bool {
+    let p = std::path::Path::new(path);
+    !p.is_absolute()
+        && !path.contains(':')
+        && p.components().all(|c| matches!(c, std::path::Component::Normal(_)))
+        && (path.starts_with("debug/") || path == "debug" || path.starts_with("captures/") || path == "captures")
+}
+
 /// G16 : met un texte dans le presse-papiers du systeme (F3 + C, F3 + I). Faux quand il n'y en a pas.
 pub fn copy(text: &str) -> bool {
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]

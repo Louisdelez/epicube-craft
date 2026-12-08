@@ -1,7 +1,7 @@
 //! Parametres du joueur, conserves dans le fichier epicube-craft.cfg.
 use std::fs;
 
-const FILE: &str = "epicube-craft.cfg";
+pub const FILE: &str = "epicube-craft.cfg";
 const OLD_FILE: &str = "voxterra.cfg";
 
 #[derive(Clone, PartialEq)]
@@ -413,6 +413,13 @@ impl Settings {
     }
 
     pub fn save(&self) {
+        if let Err(e) = crate::plat::store(FILE, self.text().as_bytes()) {
+            eprintln!("Parametres non enregistres : {e}");
+        }
+    }
+
+    /// G108 : les reglages tels qu'ils sont ecrits (le fichier d'options que joint l'archive de F3 + L).
+    pub fn text(&self) -> String {
         let text = format!(
             "vue={}\nchamp={}\nsensibilite={}\ninterface={}\nvsync={}\nplein_ecran={}\nnuages={}\nbalancement={}\ncontours={}\nreseau_local={}\nresolution={}\ninterface_basse_resolution={}\nimages_max={}\nmicro={}\nseuil_micro={}\nvoix={}\nvolume={}\nmusique={}\nambiance={}\npseudo={}\nadresse={}\n",
             self.view,
@@ -473,9 +480,7 @@ impl Settings {
             + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
             + &crate::audio::CATS.iter().zip(self.vol_cats).map(|(c, v)| format!("{}={v}\n", c.1)).collect::<String>()
             + &self.controls.to_text();
-        if let Err(e) = crate::plat::store(FILE, text.as_bytes()) {
-            eprintln!("Parametres non enregistres : {e}");
-        }
+        text
     }
 
     /// Part de la resolution de la fenetre a dessiner, pour un ecran de densite `density`.

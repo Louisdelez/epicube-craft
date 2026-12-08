@@ -14,6 +14,8 @@ path = "src/main.rs"
 winresource = "0.1"
 
 [dependencies]
+# G108 : l'archive du profilage (F3 + L) ; sur Android, aussi celle des sons et des modes de jeu.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 shared = { path = "../shared" }
 wgpu = { version = "22.1", features = ["vulkan-portability"] }
 winit = "0.29"
@@ -57,7 +59,6 @@ objc = "0.2"
 # Android : la fenetre est une activite native ; les sons et les modes de jeu voyagent dans une archive.
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.29", features = ["android-native-activity"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
 android_logger = "0.14"
 
 # Apple TV : le rendu passe par Metal, dont naga doit ecrire les shaders.

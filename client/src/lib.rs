@@ -1875,7 +1875,8 @@ pub struct App {
     credits: Option<f32>,
     panorama: Option<(usize, String, bool)>,
     pano_shot: Option<std::path::PathBuf>,
-    profiling: Option<(f32, Vec<f32>)>,
+    /// G21, G108 : F3 + L : (secondes, chaque image, chaque releve du serveur : ticks par seconde, ms par tick).
+    profiling: Option<(f32, Vec<f32>, Vec<(f32, f32)>)>,
     debug_rules: Vec<u8>,
     /// G16 : le mode d'avant le spectateur (F3 + N y revient).
     prev_mode: u8,
@@ -3419,6 +3420,9 @@ impl App {
                     self.ping_ms = if self.ping_ms == 0.0 { ms } else { self.ping_ms + (ms - self.ping_ms) * 0.3 };
                     self.server_tps = tps as f32;
                     self.server_mspt = mspt as f32;
+                    if let Some(p) = self.profiling.as_mut() {
+                        p.2.push((tps as f32, mspt as f32));
+                    }
                     for (hist, v) in [(&mut self.tick_hist, mspt as f32), (&mut self.ping_hist, ms)] {
                         hist.push(v);
                         if hist.len() > 120 {
@@ -4586,6 +4590,16 @@ impl App {
         }
     }
 
+    /// G108 : le nom de la partie dans celui d'une archive de profilage (levelName de Minecraft) : « solo » sur ce
+    /// poste, sinon l'hote du serveur, en lettres, chiffres, points et tirets.
+    fn party_label(&self) -> String {
+        let host = self.address.rsplit_once(':').map_or(self.address.as_str(), |h| h.0).trim_matches(['[', ']']);
+        if host.is_empty() || host == "127.0.0.1" || host == "localhost" || host == "::1" {
+            return "solo".into();
+        }
+        host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect()
+    }
+
     /// G16 : une ligne « [Débogage] » dans le chat.
     fn debug_say(&mut self, text: &str) {
         self.chat.push(format!("[Débogage] : {text}"), shared::proto::chat::INFO);
@@ -4707,7 +4721,7 @@ impl App {
             KeyCode::KeyL => {
                 if self.profiling.is_none() {
                     prof::restart();
-                    self.profiling = Some((0.0, Vec::with_capacity(1200)));
+                    self.profiling = Some((0.0, Vec::with_capacity(1200), Vec::new()));
                     self.debug_say("profilage lancé pour 10 secondes");
                 }
             }
@@ -6726,18 +6740,37 @@ impl App {
             }
         }
         // G21 : F3 + L : dix secondes mesurees, puis le compte rendu ecrit dans `debug/`.
-        if let Some((t, list)) = self.profiling.as_mut() {
+        // G108 : comme Minecraft, une archive zip `debug/profilage/<date>-<partie>-<version>.zip` (le systeme, les
+        // options, les mesures du client et du serveur), annoncee avec sa duree et ses ticks, et un lien vers le dossier.
+        if let Some((t, list, server)) = self.profiling.as_mut() {
             *t += dt;
             list.push(dt);
             if *t >= 10.0 {
-                let mut list = std::mem::take(list);
+                let (secs, list, server) = (*t, std::mem::take(list), std::mem::take(server));
                 self.profiling = None;
-                let text = prof::report(&mut list);
+                let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+                let system = format!(
+                    "Epicube Craft {}\nDate : {}\nSysteme : {} {}\nFils du processeur : {}\nRendu : {}\nPartie : {}\nProtocole : {}\nDistance de vue : {}\nDistance de simulation : {}\nImages par seconde au plus : {}\n",
+                    env!("CARGO_PKG_VERSION"),
+                    stamp(now),
+                    std::env::consts::OS,
+                    std::env::consts::ARCH,
+                    std::thread::available_parallelism().map_or(1, |n| n.get()),
+                    gfx.backend,
+                    self.party_label(),
+                    shared::proto::PROTOCOL_VERSION,
+                    st.view,
+                    st.sim_distance,
+                    st.fps_max,
+                );
+                let files = prof::files(&list, &server, &system, &st.text());
                 prof::stop();
-                let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-                let path = format!("debug/profilage-{secs}.txt");
-                let said = match plat::store(&path, text.as_bytes()) {
-                    Ok(()) => format!("profilage enregistré : {path}"),
+                let (ticks, tps) = prof::ticks(&server, secs);
+                let comma = |s: String| s.replace('.', ",");
+                self.debug_say(&format!("profilage arrêté après {} s et {ticks} ticks ({} ticks par seconde)", comma(format!("{secs:.2}")), comma(format!("{tps:.2}"))));
+                let path = format!("debug/profilage/{}-{}-{}.zip", stamp(now), self.party_label(), env!("CARGO_PKG_VERSION"));
+                let said = match prof::archive(&files).and_then(|zip| plat::store(&path, &zip)) {
+                    Ok(()) => format!("Profilage enregistré : {}", shared::texte::event(shared::texte::EV_FILE, "debug/profilage", &format!("§n{path}§r"))),
                     Err(e) => format!("profilage impossible à enregistrer : {e}"),
                 };
                 self.debug_say(&said);
@@ -9866,7 +9899,9 @@ impl Shell {
         demarrage::shown();
         if let Some((path, ok)) = gfx.captured.take() {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let line = if ok { format!("Capture d'écran enregistrée : {name}") } else { "La capture d'écran a échoué.".to_string() };
+            // G108 : le nom se clique pour ouvrir la capture (OPEN_FILE).
+            let shown = shared::texte::event(shared::texte::EV_FILE, &path.to_string_lossy().replace('\\', "/"), &format!("§n{name}§r"));
+            let line = if ok { format!("Capture d'écran enregistrée : {shown}") } else { "La capture d'écran a échoué.".to_string() };
             // Les six vues d'un panorama s'annoncent ensemble, a la fin.
             if let Some(g) = self.game.as_mut().filter(|_| !(ok && name.starts_with("panorama_"))) {
                 g.chat.push(line, shared::proto::chat::INFO);
@@ -9938,7 +9973,18 @@ fn ensure_vulkan_loader() {}
 
 /// Nom d'une capture d'ecran : la date et l'heure (temps universel), et un numero si elle existe deja.
 fn capture_path(dir: &std::path::Path, now: std::time::SystemTime) -> std::path::PathBuf {
-    let secs = now.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    let stem = stamp(now.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64);
+    let mut path = dir.join(format!("{stem}.png"));
+    let mut n = 1;
+    while path.exists() {
+        path = dir.join(format!("{stem}_{n}.png"));
+        n += 1;
+    }
+    path
+}
+
+/// G108 : la date et l'heure (temps universel) d'une capture ou d'une archive de profilage : `2026-12-05_14.03.22`.
+fn stamp(secs: i64) -> String {
     let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // Jours depuis 1970 -> date civile (algorithme de Howard Hinnant).
     let z = days + 719_468;
@@ -9950,14 +9996,7 @@ fn capture_path(dir: &std::path::Path, now: std::time::SystemTime) -> std::path:
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + (month <= 2) as i64;
-    let stem = format!("{year:04}-{month:02}-{day:02}_{:02}.{:02}.{:02}", rest / 3600, rest / 60 % 60, rest % 60);
-    let mut path = dir.join(format!("{stem}.png"));
-    let mut n = 1;
-    while path.exists() {
-        path = dir.join(format!("{stem}_{n}.png"));
-        n += 1;
-    }
-    path
+    format!("{year:04}-{month:02}-{day:02}_{:02}.{:02}.{:02}", rest / 3600, rest / 60 % 60, rest % 60)
 }
 
 /// macOS : quand le jeu dessine plus petit que la fenetre (reglage « Resolution »), le systeme agrandit
@@ -10518,7 +10557,7 @@ pub fn run() {
     }
 
     // Aides au developpement : EPICUBE_REJOINDRE=adresse entre dans une partie ; EPICUBE_GESTE=frappe,garde,
-    // arc,accroupi,marche,course,saut,face joue ces gestes tout seul ; EPICUBE_CHAT="ligne;ligne" les envoie.
+    // arc,accroupi,marche,course,saut,face,profilage joue ces gestes tout seul ; EPICUBE_CHAT="ligne;ligne" les envoie.
     if let Ok(addr) = std::env::var("EPICUBE_REJOINDRE") {
         shell.connect(&addr);
         shell.showcase = true;
@@ -10737,6 +10776,12 @@ pub fn run() {
                                     for line in lines.drain(..) {
                                         g.net.send(ClientMsg::Chat { text: line });
                                     }
+                                }
+                            }
+                            // « profilage » : F3 + L, comme au clavier.
+                            if has("profilage") && before < 1.0 && geste_t >= 1.0 {
+                                if let Some(g) = shell.game.as_mut() {
+                                    g.f3_combo(KeyCode::KeyL);
                                 }
                             }
                             // « face » : quelques pas, puis demi-tour pour faire face a qui regarde.

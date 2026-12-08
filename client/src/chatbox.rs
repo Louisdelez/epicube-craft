@@ -231,6 +231,9 @@ impl App {
                     shared::texte::EV_COPY => {
                         crate::plat::copy(&what);
                     }
+                    shared::texte::EV_FILE => {
+                        crate::plat::open_path(&what);
+                    }
                     _ if self.opts.chat_link_prompt => {
                         self.chat.open = false;
                         self.boite = Some(Boite::Lien(what));

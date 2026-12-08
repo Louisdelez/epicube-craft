@@ -25,11 +25,11 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 236 | 226 (96 %) | 10 (4 %) | 0 (0 %) |
-| **Total** | **452** | **442 (98 %)** | **10 (2 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 236 | 227 (96 %) | 9 (4 %) | 0 (0 %) |
+| **Total** | **452** | **443 (98 %)** | **9 (2 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
-identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0.)
+identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -410,7 +410,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | F3 + N : spectateur ↔ créatif | débogage | spectateur, puis retour au mode d'avant ; refusé sans triche (`prev_mode`, G16) | `identique` | — |
 | F3 + C / I : copier position / données | partage | commande `/tp` de la position et du regard, ou `/poser` du bloc visé, dans le presse-papiers du système ; écrites dans le chat quand il n'y en a pas (navigateur) (`plat::copy`, G16) | `identique` | — |
 | F3 + P : pause à la perte de focus | confort | bascule gardée dans les réglages (`pause_focus`, G16) | `identique` | — |
-| F3 + L : profilage 10 s | performance | F3 + L : dix secondes mesurées, puis le compte rendu (cadence, pires images, temps par étape) dans `debug/profilage-….txt` (G21) | `différent` : un compte rendu texte, pas un enregistrement JFR | — |
+| F3 + L : profilage 10 s | performance | F3 + L : dix secondes mesurées, puis « profilage arrêté après X s et Y ticks (Z ticks par seconde) » et l'archive `debug/profilage/<date>-<partie>-<version>.zip` comme celle de Minecraft : rapport du système, fichier d'options, mesures du client (compte rendu, chaque image, chaque étape) et du serveur (ticks par seconde, ms par tick) ; le chemin se clique pour ouvrir le dossier (`prof::files`, `prof::archive`, `EV_FILE`, G21 et G108) | `identique` | Des CSV au lieu de l'enregistrement JFR de Java |
 | F3 + Q : aide des raccourcis | aide | la liste des combinaisons dans le chat (G16) | `identique` | — |
 | Infos de débogage réduites (règle/option) | anti-triche | règle `informations_reduites` et option « Infos de débogage réduites » : ni lieu, ni contrée, ni graine, ni F3 + B / G / C / I (G16) | `identique` | — |
 

@@ -87,6 +87,8 @@ pub const EV_SUGGEST: char = 's';
 pub const EV_COPY: char = 'c';
 pub const EV_URL: char = 'u';
 pub const EV_HOVER: char = 'h';
+/// G108 : ouvrir un fichier ou un dossier du jeu (OPEN_FILE de Minecraft) : les captures, le profilage.
+pub const EV_FILE: char = 'f';
 
 /// G97 : un morceau de ligne qui porte un evenement : `label`, et `payload` (la commande, le texte, le lien, la
 /// bulle). Les espaces de la charge sont masques pour que la ligne se coupe sans la briser.
