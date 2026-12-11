@@ -5,7 +5,7 @@
 # (cargo install wasm-bindgen-cli, a la meme version que dans Cargo.lock).
 #
 # Le dossier produit est servi tel quel a la racine de https://craft.epicube.ch (deploy/epic-01/web/) :
-# le jeu y rejoint les parties par la passerelle d'Epicube Hub, que le frontal relaie sous /api/.
+# le jeu y rejoint les parties par la passerelle de l'annuaire d'Epicube Craft, que le frontal relaie sous /api/.
 set -eu
 cd "$(dirname "$0")/.."
 

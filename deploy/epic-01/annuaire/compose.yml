@@ -1,0 +1,43 @@
+# L'annuaire d'Epicube Craft sur Epic-01 : les parties en ligne, les invitations et demandes pour rejoindre,
+# le relais (on heberge sans ouvrir de port) et la bibliotheque de skins.
+# Le frontal (nginx sur le VPS) lui renvoie https://craft.epicube.ch/api/{games,parties,skins,relay} par
+# WireGuard (10.0.0.4:30892) ; le relais des parties, craft.epicube.ch:25602, par son flux TCP (10.0.0.4:25602).
+# Comptes et amis restent ceux d'Epicube Hub (le launcher) : jetons verifies hors ligne, amis demandes au Hub.
+name: epicube-craft-annuaire
+services:
+  annuaire:
+    image: epicube-craft-annuaire:IMAGE
+    pull_policy: never
+    container_name: epicube-craft-annuaire
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      ANNUAIRE_ADRESSE: 0.0.0.0:8790
+      ANNUAIRE_DONNEES: /donnees
+      ANNUAIRE_HUB: http://10.0.0.4:30880
+      ANNUAIRE_RELAIS: 0.0.0.0:25602
+      ANNUAIRE_RELAIS_PUBLIC: craft.epicube.ch:25602
+    volumes:
+      - /srv/epicube/epicube-craft-annuaire/donnees:/donnees:Z
+    ports:
+      - "127.0.0.1:30892:8790"
+      - "10.0.0.4:30892:8790"
+      - "10.0.0.4:25602:25602"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 2
+    pids_limit: 256
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:8790/api/health]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"

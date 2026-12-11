@@ -980,7 +980,8 @@ fn main() {
         std::process::exit(1);
     }
     let bind = std::env::var("PONT_ADRESSE").unwrap_or_else(|_| "0.0.0.0:8090".into());
-    let hub = std::env::var("EPICUBE_HUB").ok().map(|u| u.trim_end_matches('/').to_string()).filter(|u| u.starts_with("http")).unwrap_or_else(|| "https://epicube.ch".into());
+    // L'annuaire d'Epicube Craft : la liste des parties en ligne.
+    let hub = std::env::var("EPICUBE_ANNUAIRE").ok().map(|u| u.trim_end_matches('/').to_string()).filter(|u| u.starts_with("http")).unwrap_or_else(|| "https://craft.epicube.ch".into());
     // Pour les essais : des parties donnees par leur adresse, a la place de l'annuaire.
     let fixed = test_parties(&std::env::var("PONT_PARTIE").unwrap_or_default());
     let server = Arc::new(tiny_http::Server::http(&bind).unwrap_or_else(|e| {
