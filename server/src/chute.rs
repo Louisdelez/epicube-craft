@@ -146,8 +146,16 @@ impl Server {
                 broken = m >= 2;
                 m += 1;
             }
+            // L'enclume qui retombe sonne (block.anvil.land) ; brisee, elle se casse (destroy) ; la pointe de shonyu ou
+            // d'io-toge se brise.
+            if b == blocks::ANVIL && lands && !broken {
+                self.sound(cell, shared::proto::sound::ANVIL, 2);
+            } else if shared::shonyu::is_spike(b) {
+                let tombe = if b == blocks::STALACTITE { shared::proto::sound::BLOC_SHONYU_TOMBE } else { shared::proto::sound::BLOC_IO_TOGE_TOMBE };
+                self.sound(cell, shared::proto::sound::BLOC, tombe);
+            }
             if broken {
-                self.sound(cell, shared::proto::sound::ANVIL, 0);
+                self.sound(cell, shared::proto::sound::ANVIL, 1);
             } else if shared::hakkutsu::is(b) {
                 // Le sable et le gravier a fouiller se brisent en touchant le sol, avec leur objet
                 // (BrushableBlock : la chute ne les repose pas).

@@ -335,6 +335,7 @@ impl Server {
         let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && matches!(m.kind, mk::COW | mk::YAGI | mk::KOKE_SHIKA) && m.age >= 0.0 && m.hp > 0.0) else { return false };
         let at = cell(m.pos);
         let pos = m.pos;
+        let kind = m.kind;
         let Some(c) = self.clients.get_mut(&id) else { return false };
         let Some(st) = c.inv[c.sel].filter(|s| s.id == items::BUCKET) else { return false };
         if c.dead || c.eye().distance(pos) > 6.0 {
@@ -356,7 +357,12 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&id) {
             c.inv_dirty = true;
         }
-        self.sound(at, shared::proto::sound::YAGI, S_MILK);
+        // Le cerf sika et le koke-shika ont leur traite ; le yagi la sienne.
+        match kind {
+            mk::COW => self.sound(at, shared::proto::sound::BETE, shared::proto::sound::BETE_TRAITE_CERF),
+            mk::KOKE_SHIKA => self.sound(at, shared::proto::sound::BETE, shared::proto::sound::BETE_TRAITE_KOKE),
+            _ => self.sound(at, shared::proto::sound::YAGI, S_MILK),
+        }
         true
     }
 

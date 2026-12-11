@@ -695,6 +695,7 @@ impl Server {
                 let w = 0.0172275 * SPIT_SPREAD;
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * w;
                 acts.push(Act::Spit(from, (aim.normalize_or_zero() + noise) * SPIT_SPEED, m.id));
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_KAMOSHIKA_CRACHE }));
                 s.spit = 40;
                 if revenge {
                     (s.foe, s.spit, s.seen) = (None, -1, 0);

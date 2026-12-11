@@ -2806,6 +2806,7 @@ impl Server {
                         m.egg = 300.0 + self.rng.d() * 300.0;
                         // G9 : l'oeuf de son climat (ChickenVariant : blanc, brun, bleu).
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.3, Stack::new(climat::egg_of(m.pet.variant), 1)));
+                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_GRUE_POND }));
                     }
                 }
             }
@@ -3277,6 +3278,9 @@ impl Server {
                     let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
                     if dmg > 0.0 && matches!(self.hurt(id, dmg, crate::blessure::Dmg::Attack, Vec3::ZERO, false, shared::proto::blow::PLAIN), Struck::Hurt) {
                         self.give_effect(id, shared::effects::Effect::new(shared::effects::POISON, 0, ticks));
+                        if let Some(p) = self.clients.get(&id).map(|c| Vec3::from(c.pos)) {
+                            self.sound(cell(p), shared::proto::sound::BETE, shared::proto::sound::BETE_FUGU_PIQUE);
+                        }
                     }
                 }
                 // G9 : la piqure du fugu sur une creature (Pufferfish.touch) : ses degats, et le poison s'ils portent.
@@ -4528,7 +4532,9 @@ impl Server {
             iomochi::launch(m, Vec3::from(c.pos), dmg, kb);
             m.hurt_cd = 0.35;
             let at = cell(m.pos);
-            self.sound(at, shared::proto::sound::IO_MOCHI, 2);
+            // Le coup sonne selon ce qu'il a avale (16 + sa famille, voir `shared::iomochi::Arch`).
+            let arch = m.io.block.and_then(shared::iomochi::arch).map_or(shared::iomochi::Arch::Regular as u8, |a| a as u8);
+            self.sound(at, shared::proto::sound::IO_MOCHI, 16 + arch);
             return;
         }
         // L'armure de la creature (l'oni en a 2, l'uma celle de son bajo), comme celle des joueurs.

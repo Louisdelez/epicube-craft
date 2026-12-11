@@ -402,6 +402,7 @@ impl Server {
             // Le compost du septieme cran est mur (ComposterBlock.tick).
             COMPOSTER if m == 7 => {
                 self.world.set(p, COMPOSTER, 8);
+                self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_PRET);
             }
             STALACTITE | shared::kanketsu::TOGE => self.shonyu_unsupported(p, m),
             shared::ashiba::ASHIBA => self.ashiba_tick(p, m),
@@ -513,6 +514,7 @@ impl Server {
                 if !self.world.wet(below) {
                     self.world.set(below, STONE, 0);
                 }
+                self.sound(below, shared::proto::sound::BLOC, shared::proto::sound::BLOC_LAVE_ETEINTE);
                 return;
             }
             if !(under == b && under_m == 8) && !(b == WATER && under == LAVA) {
@@ -538,6 +540,7 @@ impl Server {
             let q = add(p, d);
             if self.world.water(q) {
                 self.world.set(p, if m == 0 { OBSIDIAN } else { COBBLE }, 0);
+                self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_LAVE_ETEINTE);
                 return true;
             }
             if soul && self.world.get(q).is_some_and(|(b, _)| b == shared::kori::AOGORI) {
@@ -630,6 +633,9 @@ impl Server {
     fn flow_into(&mut self, q: [i32; 3], b: B, m: u8) {
         if let Some((old, _)) = self.world.get(q) {
             if old != AIR && old != WATER && old != LAVA && blocks::washed_away(old) {
+                if b == WATER && old == blocks::FIRE {
+                    self.sound(q, shared::proto::sound::BLOC, shared::proto::sound::BLOC_FEU_ETEINT);
+                }
                 if b == WATER {
                     self.break_block(q, true);
                 } else {

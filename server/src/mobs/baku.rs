@@ -119,6 +119,9 @@ impl Server {
         match m.baku.phase {
             SEARCH => {
                 m.baku.timer -= 1;
+                if m.baku.timer % 40 == 20 {
+                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_BAKU_CHERCHE);
+                }
                 if m.baku.timer <= 0 || !dig_spot(&self.world, target) {
                     m.baku.stop();
                     return None;
@@ -177,6 +180,8 @@ impl Server {
                 if m.baku.target.is_some() {
                     m.baku.phase = SEARCH;
                     m.baku.timer = SEARCH_TICKS;
+                    // Il hume l'air : un coin a fouiller.
+                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_BAKU_HUME);
                 }
                 None
             }

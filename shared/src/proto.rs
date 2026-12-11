@@ -306,6 +306,61 @@ pub mod sound {
     /// G41 : la colonne de bulles : on entre dans une colonne montante (0), dans un remous (1) ; elle bouillonne (2),
     /// tourbillonne (3) ; la barque qui s'y balance clapote (4).
     pub const AWA: u8 = 132;
+    /// Les creatures (voir les constantes `BETE_*`).
+    pub const BETE: u8 = 133;
+    /// Les blocs (voir les constantes `BLOC_*`) ; le client choisit le son d'apres le bloc la ou il sonne.
+    pub const BLOC: u8 = 134;
+
+    pub const BETE_DORO_TONDU: u8 = 0;
+    pub const BETE_GRUE_POND: u8 = 1;
+    pub const BETE_FUNAYUREI_LANCE: u8 = 2;
+    pub const BETE_KAMOSHIKA_CRACHE: u8 = 3;
+    pub const BETE_GYOSHONIN_PART: u8 = 4;
+    pub const BETE_FUGU_PIQUE: u8 = 5;
+    pub const BETE_MUSHA_FACHE: u8 = 6;
+    pub const BETE_MUSHA_GAKI: u8 = 7;
+    pub const BETE_BAKU_HUME: u8 = 8;
+    pub const BETE_BAKU_CHERCHE: u8 = 9;
+    pub const BETE_TRAITE_CERF: u8 = 10;
+    pub const BETE_TRAITE_KOKE: u8 = 11;
+
+    pub const BLOC_BALANCE: u8 = 0;
+    pub const BLOC_SHIMENAWA_TENDUE: u8 = 1;
+    pub const BLOC_SHIMENAWA_RELACHEE: u8 = 2;
+    pub const BLOC_SHIMENAWA_ATTACHE: u8 = 3;
+    pub const BLOC_SHIMENAWA_DETACHE: u8 = 4;
+    pub const BLOC_COMPOST_RATE: u8 = 5;
+    pub const BLOC_COMPOST_COUCHE: u8 = 6;
+    pub const BLOC_COMPOST_PRET: u8 = 7;
+    pub const BLOC_COMPOST_VIDE: u8 = 8;
+    pub const BLOC_RUCHE_ENTREE: u8 = 9;
+    pub const BLOC_RUCHE_SORTIE: u8 = 10;
+    pub const BLOC_RUCHE_RECOLTE: u8 = 11;
+    pub const BLOC_CUEILLETTE: u8 = 12;
+    pub const BLOC_HITODAMA_ETEINTE: u8 = 13;
+    pub const BLOC_AKITABUKI_BASCULE: u8 = 14;
+    pub const BLOC_AKITABUKI_REDRESSE: u8 = 15;
+    pub const BLOC_PORTE_CELESTE: u8 = 16;
+    pub const BLOC_PORTE_CELESTE_VOYAGE: u8 = 17;
+    pub const BLOC_FEU_ETEINT: u8 = 18;
+    pub const BLOC_LAVE_ETEINTE: u8 = 19;
+    pub const BLOC_SHONYU_TOMBE: u8 = 20;
+    pub const BLOC_IO_TOGE_TOMBE: u8 = 21;
+    pub const BLOC_GOUTTE_EAU_KAMA: u8 = 22;
+    pub const BLOC_GOUTTE_LAVE_KAMA: u8 = 23;
+    pub const BLOC_GOZA_QUITTEE: u8 = 24;
+    pub const BLOC_HOKO_EVEIL: u8 = 25;
+    pub const BLOC_HOKO_SOMMEIL: u8 = 26;
+    pub const BLOC_SHODANA_RANGE_MAKIMONO: u8 = 27;
+    pub const BLOC_SHODANA_RETIRE_MAKIMONO: u8 = 28;
+    pub const BLOC_TORII_ENTREE: u8 = 29;
+    pub const BLOC_TORII_VOYAGE: u8 = 30;
+    pub const BLOC_HOKO_DEJA_PRIS: u8 = 31;
+    pub const BLOC_HOKO_OUVRE: u8 = 32;
+    pub const BLOC_HOKO_FERME: u8 = 33;
+    pub const BLOC_SHIREN_OUVRE: u8 = 34;
+    pub const BLOC_SHIREN_PRESAGE: u8 = 35;
+    pub const BLOC_SHIREN_OFUDA_APPEL: u8 = 36;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 128 x 128, plus fine que celles de
 /// Minecraft : 64 Ko de pixels, que la compression rend bien plus petits).

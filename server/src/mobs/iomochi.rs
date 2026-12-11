@@ -163,7 +163,7 @@ impl Server {
                             m.yaw = dir.x.atan2(dir.z);
                         }
                         m.io.hop = if lure.is_some() { self.rng.range(10, 21) } else { self.rng.range(10, 41) };
-                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 2 }));
+                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: if big { 2 } else { 7 } }));
                     }
                     v.y -= 0.08;
                 } else {
@@ -178,12 +178,19 @@ impl Server {
         let was = m.on_ground;
         let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
         m.on_ground = r.on_ground;
+        // Le petit retombe d'un saut : un bruit mou.
+        if r.on_ground && !was && !big && falling < -0.2 {
+            acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 6 }));
+        }
         // Le rebond : ce qu'il garde de sa chute en touchant le sol.
         if let Some(ph) = m.io.block.and_then(arch).map(phys) {
             let up = -falling * ph.bounce;
             if r.on_ground && !was && up > 0.08 {
                 m.vel.y = up * 20.0;
                 m.on_ground = false;
+                if up > 0.15 {
+                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 3 }));
+                }
             }
         }
         let state = m.io.state();
@@ -253,7 +260,7 @@ impl Server {
             Some(items::MOCHI) if !big => {
                 m.age *= 0.9;
                 spend(self, None);
-                self.sound(cell(at), shared::proto::sound::IO_MOCHI, 0);
+                self.sound(cell(at), shared::proto::sound::IO_MOCHI, 5);
                 true
             }
             // Un bloc a avaler : l'ancien tombe.

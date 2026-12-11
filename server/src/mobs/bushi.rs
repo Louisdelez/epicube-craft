@@ -106,6 +106,8 @@ impl Server {
             return false;
         }
         let at = m.pos + Vec3::Y * 1.7;
+        let here = cell(m.pos);
+        self.sound(here, shared::proto::sound::BETE, shared::proto::sound::BETE_DORO_TONDU);
         for _ in 0..2 {
             let b = if self.rng.range(0, 2) == 0 { SHIITAKE } else { BENITENGU };
             self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(b as u16, 1), 0.5);

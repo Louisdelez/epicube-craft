@@ -333,6 +333,7 @@ impl Server {
         match self.world.get(src).map(|x| x.0) {
             Some(COMPOSTER) => {
                 self.world.set(src, COMPOSTER, 0);
+                self.sound(src, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
             }
             Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_take(src),
             Some(shared::haniwa::HANIWA) => self.haniwa_take(src),
@@ -405,6 +406,8 @@ impl Server {
                 } else {
                     if level == 0 || self.rng.d() < chance {
                         self.compost_to(to, level + 1);
+                    } else {
+                        self.sound(to, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_RATE);
                     }
                     true
                 }
@@ -585,6 +588,10 @@ impl Server {
             self.world.plates.insert(c, rt);
             if m & bit == 0 {
                 self.world.set(c, b, m | bit);
+                // Le plancher ou la dalle qui s'enfonce claque (la shimenawa sonne a ses crochets).
+                if b != TRIPWIRE && b != DETECTOR_RAIL {
+                    self.sound(c, shared::proto::sound::BUTTON, 0);
+                }
             }
         }
         // Les plateaux : le plateau leger compte un cran par chose posee, le lourd un par dix (15 au plus).
@@ -594,6 +601,9 @@ impl Server {
             self.world.plates.insert(c, rt);
             if m & 15 != s {
                 self.world.set(c, b, (m & !15) | s);
+                if m & 15 == 0 && s > 0 {
+                    self.sound(c, shared::proto::sound::BUTTON, 0);
+                }
             }
         }
         if self.world.plates.is_empty() {
@@ -604,6 +614,10 @@ impl Server {
         let old: Vec<[i32; 3]> = self.world.plates.iter().filter(|(p, t)| rt - **t >= beats(**p)).map(|(p, _)| *p).collect();
         for p in old {
             self.world.plates.remove(&p);
+            // Le plancher, la dalle ou le plateau qui se relache.
+            if self.world.get(p).is_some_and(|(b, m)| (is_wood_plate(b) || matches!(b, STONE_PLATE | shared::tsuika::SUMI_PLATE)) && m & 1 != 0 || matches!(b, LIGHT_PLATE | HEAVY_PLATE) && m & 15 != 0) {
+                self.sound(p, shared::proto::sound::BUTTON, 1);
+            }
             match self.world.get(p) {
                 Some((b, m)) if is_wood_plate(b) => self.world.set(p, b, m & !1),
                 Some((b @ (TRIPWIRE | STONE_PLATE | shared::tsuika::SUMI_PLATE | HOOK), m)) => self.world.set(p, b, m & !1),
@@ -773,6 +787,12 @@ impl Server {
         };
         if next != tilt(m) {
             self.world.set(p, AKITABUKI, with_tilt(m, next));
+            // La feuille bascule (BigDripleafBlock.setTilt : en penchant, et en se redressant).
+            if next == PARTIAL {
+                self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_AKITABUKI_BASCULE);
+            } else if next == NONE {
+                self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_AKITABUKI_REDRESSE);
+            }
         }
         if next != NONE {
             self.world.schedule(p, AKITABUKI, shared::fuki::delay(next), 0);
@@ -847,6 +867,8 @@ impl Server {
         let mut primes: Vec<[i32; 3]> = Vec::new();
         let mut held: Vec<[i32; 3]> = Vec::new();
         let mut drums: Vec<([i32; 3], u8)> = Vec::new();
+        // Les crochets de shimenawa qui se tendent ou se relachent : ils claquent.
+        let mut hooks: Vec<([i32; 3], bool)> = Vec::new();
         let mut bells: Vec<[i32; 3]> = Vec::new();
         let mut models: Vec<[i32; 3]> = Vec::new();
         let mut commands: Vec<([i32; 3], bool)> = Vec::new();
@@ -1023,6 +1045,7 @@ impl Server {
                         let on = (closed && touched) || self.world.plates.contains_key(&p);
                         if on != (m & 1 == 1) {
                             sets.push((p, b, m ^ 1));
+                            hooks.push((p, on));
                         }
                     }
                     POWERED_RAIL | ACTIVATOR_RAIL => {
@@ -1097,6 +1120,9 @@ impl Server {
         for (p, b, m) in sets {
             self.world.set(p, b, m);
         }
+        for (p, on) in hooks {
+            self.sound(p, shared::proto::sound::BLOC, if on { shared::proto::sound::BLOC_SHIMENAWA_TENDUE } else { shared::proto::sound::BLOC_SHIMENAWA_RELACHEE });
+        }
         for (p, m) in drums {
             self.drum(p, m);
         }
@@ -1143,6 +1169,7 @@ impl Server {
                     if log.len() >= BURN_COUNT {
                         log.clear();
                         self.world.burnt.insert(e.pos, rt + BURN_REST);
+                        self.sound(e.pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_HITODAMA_ETEINTE);
                     }
                 }
                 self.world.set(e.pos, b, (m & !1) | e.val);
@@ -1168,6 +1195,7 @@ impl Server {
             }
             (K_BUTTON_OFF, _) if is_button(b) => {
                 self.world.set(e.pos, b, m & !1);
+                self.sound(e.pos, shared::proto::sound::BUTTON, 1);
             }
             (K_BUTTON_OFF, shared::kensa::KENSA) => {
                 self.world.set(e.pos, b, m & !shared::kensa::EMIT);

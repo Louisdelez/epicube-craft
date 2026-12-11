@@ -57,8 +57,8 @@ pub fn category(name: &str) -> Cat {
         "tonnerre" | "pluie" => Cat::Weather,
         "oni" | "squelette" | "araignee" | "yurei" | "wanyudo" | "ryujin" => Cat::Hostile,
         "abeille" | "cerf" | "sanglier" | "tanuki" | "grue" | "villageois" => Cat::Neutral,
-        "clic" | "case" | "exploit" | "epreuve" => Cat::Ui,
-        "grotte_echo" => Cat::Ambient,
+        "clic" | "bouton_clic" | "case" | "exploit" | "epreuve" => Cat::Ui,
+        "grotte_echo" | "grotte_presence" => Cat::Ambient,
         "blessure" | "mange" | "ramasse" | "frappe" | "lame" | "tir" | "parade" | "plouf" | "fleche" | "pieces" => Cat::Players,
         g if g.starts_with("pas_") => Cat::Players,
         _ => Cat::Blocks,
@@ -108,7 +108,7 @@ pub fn caption(name: &str) -> Option<&'static str> {
         "fleche" => "Flèche",
         "pieces" => "Tintement de pièces",
         "fabrique" => "Fabrication",
-        "grotte_echo" => "Bruits inquiétants",
+        "grotte_echo" | "grotte_presence" => "Bruits inquiétants",
         "abeille" => "Bourdonnement",
         g => return crate::sounds::sous_titre(g),
     })
@@ -839,6 +839,8 @@ pub fn has(name: &str) -> bool {
 
 /// Bruitage sans position (interface, sons du joueur lui-meme).
 pub fn play(name: &str, volume: f32) {
+    // Le clic de l'interface : celui d'ElevenLabs s'il existe.
+    let name = if name == "clic" { crate::sounds::mc("ui.button.click").unwrap_or(name) } else { name };
     with(|a| a.emit(name, None, volume, 1.0, RANGE, category(name), None));
 }
 

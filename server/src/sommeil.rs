@@ -461,6 +461,7 @@ impl Server {
             if goza {
                 self.world.set(head, AIR, 0);
                 self.world.set(foot, AIR, 0);
+                self.sound(head, shared::proto::sound::BLOC, shared::proto::sound::BLOC_GOZA_QUITTEE);
             }
         }
         self.enter(back);

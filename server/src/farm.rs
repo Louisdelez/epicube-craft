@@ -67,6 +67,7 @@ impl Server {
     /// puis son tick planifie).
     pub(crate) fn compost_to(&mut self, pos: [i32; 3], level: u8) {
         self.world.set(pos, COMPOSTER, level.min(7));
+        self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_COUCHE);
         if level >= 7 {
             self.world.schedule(pos, COMPOSTER, 20, 0);
         }
@@ -109,6 +110,7 @@ impl Server {
             KOKEMOMO if m > 1 && !(m < 3 && held == Some(items::FERTILIZER)) => {
                 let n = 1 + self.rng.range(0, 2) as u8 + (m == 3) as u8;
                 self.world.set(pos, KOKEMOMO, 1);
+                self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_CUEILLETTE);
                 self.drop_at_block(pos, Stack::new(items::KOKEMOMO_MI, n));
                 return true;
             }
@@ -121,12 +123,14 @@ impl Server {
             // Cueillir les lanternes d'une liane hozuki (CaveVines.use), sauf accroupi un objet en main.
             HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT != 0 && !self.clients.get(&id).is_some_and(|c| c.sneaking && c.inv[c.sel].is_some()) => {
                 self.world.set(pos, b, m & !HOZUKI_LIT);
+                self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_CUEILLETTE);
                 self.drop_at_block(pos, Stack::new(items::HOZUKI_MI, 1));
                 return true;
             }
             COMPOSTER => {
                 if m >= 8 {
                     self.world.set(pos, COMPOSTER, 0);
+                    self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
                     self.drop_at_block(add(pos, [0, 1, 0]), Stack::new(items::FERTILIZER, 1));
                     return true;
                 }
@@ -142,6 +146,8 @@ impl Server {
                 // Le premier dechet prend toujours ; au septieme cran, le compost murit en vingt ticks.
                 if m == 0 || self.rng.d() < chance {
                     self.compost_to(pos, m + 1);
+                } else {
+                    self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_RATE);
                 }
                 return true;
             }

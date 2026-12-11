@@ -238,6 +238,7 @@ impl Server {
             m.peddle.left -= 1;
             if m.peddle.left == 0 {
                 m.dead = true;
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_GYOSHONIN_PART }));
                 return None;
             }
         }

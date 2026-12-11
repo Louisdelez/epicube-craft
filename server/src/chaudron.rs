@@ -263,6 +263,8 @@ impl Server {
                     }
                     let meta = if fluid == WATER { kama_meta(KAMA_WATER, kama_level(m) + 1) } else { kama_meta(KAMA_LAVA, 3) };
                     self.world.set(p, KAMA, meta);
+                    let goutte = if fluid == WATER { shared::proto::sound::BLOC_GOUTTE_EAU_KAMA } else { shared::proto::sound::BLOC_GOUTTE_LAVE_KAMA };
+                    self.sound(p, shared::proto::sound::BLOC, goutte);
                     return;
                 }
                 _ => return,

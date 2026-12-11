@@ -91,6 +91,7 @@ impl Server {
                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
                 acts.push(Act::Lance(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0));
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_FUNAYUREI_LANCE }));
                 THROW_TICKS
             } else {
                 0

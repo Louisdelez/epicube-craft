@@ -176,6 +176,8 @@ impl Server {
         let mut go: Vec<(u32, u8)> = Vec::new();
         for dim in 0..2u8 {
             self.enter(dim);
+            // Ceux qui entrent dans un voile : il bruisse (block.portal.trigger).
+            let mut entres: Vec<[i32; 3]> = Vec::new();
             for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready && !c.dead && c.dim == dim) {
                 let feet = [c.pos[0].floor() as i32, (c.pos[1] + 0.2).floor() as i32, c.pos[2].floor() as i32];
                 let inside = [feet, add(feet, [0, 1, 0])].iter().any(|q| matches!(self.world.get(*q), Some((ABYSS_PORTAL, m)) if m & VEIL != 0));
@@ -183,6 +185,9 @@ impl Server {
                     // Hors du voile, le compteur retombe ; apres un voyage, il faut d'abord en sortir.
                     c.veil_t = 0.0;
                 } else if c.veil_t >= 0.0 {
+                    if c.veil_t == 0.0 {
+                        entres.push(feet);
+                    }
                     c.veil_t += DT;
                     // Les regles delai_torii (80 ticks) et delai_torii_creatif (0).
                     let rule = if c.mode == shared::rules::CREATIVE { shared::gamerules::PORTAL_CREATIVE_DELAY } else { shared::gamerules::PORTAL_DEFAULT_DELAY };
@@ -192,6 +197,9 @@ impl Server {
                     }
                 }
             }
+            for p in entres {
+                self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_TORII_ENTREE);
+            }
         }
         for (id, from) in go {
             self.enter(from);
@@ -199,6 +207,11 @@ impl Server {
             if let Some(c) = self.clients.get_mut(&id) {
                 // Negatif : arrive dans un voile, on n'est pas remporte tant qu'on n'en est pas sorti.
                 c.veil_t = -1.0;
+            }
+            if let Some(c) = self.clients.get(&id) {
+                let p = [c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32];
+                self.enter(1 - from);
+                self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_TORII_VOYAGE);
             }
         }
     }
@@ -292,6 +305,10 @@ impl Server {
     /// porte du retour attend dix blocs plus haut ; les portes lointaines ramenent sur l'ile du Ryujin.
     pub(crate) fn use_gateway(&mut self, id: u32) {
         self.emaki_event(id, shared::emaki::ev::GATEWAY);
+        if let Some(c) = self.clients.get(&id) {
+            let p = Vec3::from(c.pos);
+            self.sound([p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32], shared::proto::sound::BLOC, shared::proto::sound::BLOC_PORTE_CELESTE_VOYAGE);
+        }
         let seed = self.world.graine();
         if seed.deep() {
             self.use_far_gateway(id, seed);
@@ -342,6 +359,7 @@ impl Server {
         // La porte du retour, dix blocs au-dessus du sol, dans son cadre de roche-mere.
         let g = [x, y + 10, z];
         if !self.world.get(g).is_some_and(|(b, _)| b == GATEWAY) {
+            self.sound(g, shared::proto::sound::BLOC, shared::proto::sound::BLOC_PORTE_CELESTE);
             for dy in -2..=2i32 {
                 for dz in -1..=1i32 {
                     for dx in -1..=1i32 {

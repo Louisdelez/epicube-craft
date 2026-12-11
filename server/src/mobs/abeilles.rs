@@ -126,6 +126,7 @@ impl Server {
                 if room {
                     let min = if m.bee.nectar { 2400 } else { 600 };
                     self.world.hives.entry(hv).or_default().push(Occupant { nectar: m.bee.nectar, ticks: 0, min, hp: m.hp });
+                    self.sound(hv, shared::proto::sound::BLOC, shared::proto::sound::BLOC_RUCHE_ENTREE);
                     m.dead = true;
                     return;
                 }
@@ -287,6 +288,7 @@ impl Server {
             }
         }
         let at = Vec3::new(door[0] as f64 + 0.5, door[1] as f64 + 0.2, door[2] as f64 + 0.5);
+        self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_RUCHE_SORTIE);
         self.spawn_mob(mk::BEE, at, 0.0, o.hp);
         let roll = self.rng.d();
         if let Some(bee) = self.mobs.last_mut().filter(|b| b.kind == mk::BEE) {
@@ -377,6 +379,7 @@ impl Server {
         let b = self.world.get(p).map_or(BEEHIVE, |x| x.0);
         self.world.set(p, b, blocks::hive_meta(m, 0));
         if st.id == items::SHEARS {
+            self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_RUCHE_RECOLTE);
             let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
             self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(items::MITSURO, 3), 0.4);
             self.wear_held(id);

@@ -3381,7 +3381,7 @@ impl App {
                         m.hurt = 0.3;
                         let at = m.shown + Vec3::Y * 0.6;
                         audio::play_at("frappe", at, 0.9);
-                        sounds::speak(m.kind, m.baby, m.shown, 1);
+                        sounds::speak_in(m.kind, m.baby, m.shown, 1, self.world.water_at(m.shown + Vec3::Y * 0.5));
                         // Les coeurs sombres des degats, quand c'est nous qui frappons (a portee de bras).
                         if at.distance(self.pos) < 6.0 {
                             self.tsubu_with(|r, out| tsubu::damage(at, 4.0, r, out));
@@ -3411,7 +3411,7 @@ impl App {
                     self.beams.remove(&id);
                     // Disparue juste apres un coup : c'etait son dernier cri.
                     if let Some(m) = self.mobs.remove(&id).filter(|m| m.hurt > 0.0) {
-                        sounds::speak(m.kind, m.baby, m.shown, 2);
+                        sounds::speak_in(m.kind, m.baby, m.shown, 2, self.world.water_at(m.shown + Vec3::Y * 0.5));
                     }
                 }
                 ServerMsg::ProjSpawn { id, pos, vel, kind } if kind & 0x80 != 0 => {
@@ -3609,6 +3609,9 @@ impl App {
                 }
                 ServerMsg::Sound { pos, kind, pitch } => {
                     let at = IVec3::from(self.loc_cell(pos)).as_vec3() + Vec3::splat(0.5);
+                    let c = IVec3::from(self.loc_cell(pos));
+                    let (b, m) = self.world.block(c.x, c.y, c.z);
+                    sounds::lieu(b, m);
                     sounds::server(kind, pitch, at);
                     if kind == shared::proto::sound::EXPLOSION {
                         self.tsubu_with(|r, out| tsubu::explosion(at, r, out));
@@ -4346,7 +4349,7 @@ impl App {
             if self.cave_mood >= 1.0 {
                 let to = p.as_vec3() + Vec3::splat(0.5) - eye;
                 let at = eye + to.normalize_or_zero() * (to.length() + 2.0);
-                audio::play_tuned("grotte_echo", Some(at), 0.9, 0.8 + self.spark_rand() as f32 * 0.4, audio::RANGE);
+                audio::play_tuned(sounds::mc("ambient.cave").unwrap_or("grotte_echo"), Some(at), 0.9, 0.8 + self.spark_rand() as f32 * 0.4, audio::RANGE);
                 self.cave_mood = 0.0;
             }
             self.cave_mood = self.cave_mood.clamp(0.0, 1.0);
@@ -4381,11 +4384,13 @@ impl App {
         }
         // Creatures : chacune pousse son cri de temps en temps.
         for (id, m) in self.mobs.iter_mut().filter(|(_, m)| !shared::kazari::is(m.kind)) {
+            let wet = self.world.water_at(m.shown + Vec3::Y * 0.5);
+            sounds::pas_bete(*id, m.kind, m.baby, m.walk, m.shown, eye, wet);
             m.voice -= dt;
             if m.voice <= 0.0 {
                 m.voice = 7.0 + ((*id as f32 * 7.31 + self.clock * 3.7).sin().abs()) * 16.0;
                 if m.shown.distance_squared(eye) < 20.0 * 20.0 {
-                    sounds::speak(m.kind, m.baby, m.shown + Vec3::Y * 0.5, 0);
+                    sounds::speak_in(m.kind, m.baby, m.shown + Vec3::Y * 0.5, 0, wet);
                 }
             }
         }
@@ -4400,6 +4405,8 @@ impl App {
                     for dx in -7..=7 {
                         let p = c + IVec3::new(dx, dy, dz);
                         let (b, m) = self.world.block(p.x, p.y, p.z);
+                        // Les bruits des blocs, de temps en temps (le kamado qui crepite, la lave, les gouttes...).
+                        sounds::anime(b, m, p.as_vec3() + Vec3::splat(0.5), &|dy| self.world.block(p.x, p.y + dy, p.z));
                         let Some(k) = sounds::emitter(b, m) else { continue };
                         best[k] = best[k].min((p.as_vec3() + Vec3::splat(0.5)).distance(eye));
                     }
@@ -6208,6 +6215,12 @@ impl App {
             } else {
                 move_body(&self.world, &mut self.pos, &mut self.vel, half_w, height, step, dt)
             };
+            // Une chute qui fait mal (plus de trois blocs) : le bruit du bloc ou l'on retombe.
+            let sol = self.world.block_at(self.pos - Vec3::Y * 0.2);
+            let doux = sol == shared::blocks::MOCHI_BLOCK || sol == shared::blocks::SARU || sol == shared::blocks::MIZUAME_BLOCK || shared::dyes::futon_color(sol).is_some();
+            if r.on_ground && !self.on_ground && walking && falling < -13.0 && !doux && !self.world.water_at(self.pos + Vec3::Y * 0.1) {
+                sounds::atterrit(sol, falling);
+            }
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
             // Le dos d'un ittan-momen adulte porte comme un bloc (sa boite de 4 x 4 x 4) : on s'y pose en tombant.
@@ -6268,6 +6281,9 @@ impl App {
             // en un tick (sauf accroupi) ; la natte goza, elle, ne rend rien ; le saru-no-koshikake, comme le futon.
             let springy = |b: u16| shared::dyes::futon_color(b).is_some() || b == shared::blocks::SARU;
             if r.on_ground && falling < -1.6 && !self.sneaking && springy(self.world.block_at(self.pos - Vec3::Y * 0.1)) {
+                if self.world.block_at(self.pos - Vec3::Y * 0.1) == shared::blocks::SARU {
+                    sounds::evenement("block.shelf_mushroom.bounce", 0.7);
+                }
                 self.vel.y = -falling * 0.75;
                 self.vel_end.y = -falling * 0.75;
                 self.on_ground = false;
@@ -6276,6 +6292,7 @@ impl App {
             if r.hit_wall && !r.on_ground && self.vel.y < -1.0 {
                 let side = [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].iter().any(|d| self.world.block_at(self.pos + *d * (half_w + 0.05) + Vec3::Y * 0.5) == shared::blocks::MIZUAME_BLOCK);
                 if side {
+                    sounds::glisse();
                     self.vel.y = -1.0;
                     self.vel_end.y = -1.0;
                 }

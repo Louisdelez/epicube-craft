@@ -40,15 +40,24 @@ impl Server {
                     }
                     c.inv_dirty = true;
                 }
-                self.sound(pos, shared::proto::sound::SHELF, S_PLACE);
+                if st.id == items::MAKIMONO {
+                    self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_SHODANA_RANGE_MAKIMONO);
+                } else {
+                    self.sound(pos, shared::proto::sound::SHELF, S_PLACE);
+                }
             }
             // Rien a ranger : une case vide ne fait rien, mais le geste est pris (l'objet tenu n'agit pas).
             (_, None) => return true,
             // Une case pleine rend son livre.
             (_, Some(book)) => {
                 slots[k] = None;
+                let makimono = book.id == items::MAKIMONO;
                 self.give(id, book);
-                self.sound(pos, shared::proto::sound::SHELF, S_TAKE);
+                if makimono {
+                    self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_SHODANA_RETIRE_MAKIMONO);
+                } else {
+                    self.sound(pos, shared::proto::sound::SHELF, S_TAKE);
+                }
             }
         }
         self.world.set_art(pos, k as u64 + 1);

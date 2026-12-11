@@ -378,6 +378,7 @@ impl Server {
             if self.world.get(g).is_some_and(|(b, _)| b == GATEWAY) {
                 continue;
             }
+            self.sound(g, shared::proto::sound::BLOC, shared::proto::sound::BLOC_PORTE_CELESTE);
             for dy in -2..=2 {
                 for dz in -1..=1 {
                     for dx in -1..=1 {

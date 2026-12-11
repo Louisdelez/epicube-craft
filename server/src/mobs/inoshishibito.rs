@@ -383,12 +383,17 @@ impl Server {
                 if let Some(st) = stop_admiring(m) {
                     acts.push(Act::Drop(m.pos + Vec3::Y, st));
                 }
+                let musha = m.kind == mk::INOSHISHI_MUSHA;
                 m.kind = mk::GAKI;
                 m.hp = m.max_hp();
                 (m.target, m.nob.foe, m.panic) = (None, None, 0.0);
                 m.nob.bow = nobushi::Bow::Empty;
                 acts.push(Act::Send(Self::mob_msg(m)));
-                self.sound(cell(m.pos), shared::proto::sound::HITO, 3);
+                if musha {
+                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_MUSHA_GAKI);
+                } else {
+                    self.sound(cell(m.pos), shared::proto::sound::HITO, 3);
+                }
                 return None;
             }
         } else {
@@ -508,6 +513,10 @@ impl Server {
             let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= SIGHT && (brute || !self.wears_gold(p.0)) && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
             m.nob.foe = nemesis.or(player);
             m.nob.seen = 0;
+            // Le musha qui prend quelqu'un pour cible se fache (PiglinBrute : angry).
+            if brute && m.nob.foe.is_some() {
+                self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_MUSHA_FACHE);
+            }
         }
         // Sinon il chasse le yama-inoshishi adulte qu'il voit, si nul des siens n'a chasse depuis peu.
         if m.nob.foe.is_none() && !brute && m.hito.hunted <= 0 && self.rng.range(0, 10) == 0 {
@@ -705,13 +714,17 @@ impl Server {
         m.hito.admire_off = NO_ADMIRE;
         m.hito.seek = None;
         let at = m.pos;
+        let musha = m.kind == mk::INOSHISHI_MUSHA;
         if m.age < 0.0 {
             (m.panic, m.flee_from) = (BABY_FLEE, from);
         } else if fair {
             m.nob.foe = Some(Foe::Player(player));
             m.hito.anger = ANGER;
         }
-        if fair {
+        if fair && musha {
+            self.sound(cell(at), shared::proto::sound::BETE, shared::proto::sound::BETE_MUSHA_FACHE);
+            self.hito_spread(at, mob_id, player);
+        } else if fair {
             self.sound(cell(at), shared::proto::sound::HITO, 2);
             self.hito_spread(at, mob_id, player);
         }

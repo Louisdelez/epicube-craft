@@ -197,6 +197,7 @@ impl Server {
             t.rewards = (0..n).map(|_| sh::reward(&mut self.rng, om)).collect();
             t.eject_at = Some(now + sh::EJECT_DELAY);
             self.world.set(p, sh::SHIREN, sh::with_look(m, sh::EJECTING));
+            self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_SHIREN_OUVRE);
             self.world.trials.insert(p, t);
             return;
         }
@@ -235,6 +236,8 @@ impl Server {
         // Maudit : toutes les huit secondes, un ofuda au-dessus de chaque joueur venu et de chaque creature.
         if om && now >= t.next_omen {
             t.next_omen = now + sh::OMEN_ITEMS_EVERY;
+            // L'autel annonce les ofuda (about_to_spawn_item), qui apparaissent (spawn_item_begin).
+            self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_SHIREN_PRESAGE);
             let mut over: Vec<Vec3> = self.clients.values().filter(|c| t.players.contains(&c.name) && !c.dead && c.dim == self.dim).map(|c| Vec3::from(c.pos)).collect();
             over.extend(self.mobs.iter().filter(|x| t.mobs.contains(&x.id) && x.pos.distance(at) <= sh::RANGE).map(|x| x.pos));
             for feet in over {
@@ -245,6 +248,7 @@ impl Server {
                 let at_tick = now + self.rng.range(60, 121) as u64;
                 // G23 : l'objet se montre, la ou il tombera, le temps de son attente.
                 self.broadcast(ServerMsg::Omen { pos: pos.to_array(), item: item.id, ticks: (at_tick - now) as u16 }, None);
+                self.sound(cell_of(pos), shared::proto::sound::BLOC, shared::proto::sound::BLOC_SHIREN_OFUDA_APPEL);
                 self.world.omen_drops.push(OmenDrop { pos, item, at: at_tick });
             }
         }
@@ -297,6 +301,7 @@ impl Server {
                 return;
             }
             self.world.vault_runs.remove(&p);
+            self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_HOKO_FERME);
         }
         let text = self.world.text(p).unwrap_or("").to_string();
         let at = center(p);
@@ -304,6 +309,8 @@ impl Server {
         let want = if state == sh::V_INACTIVE { if near(3.0) { sh::V_ACTIVE } else { sh::V_INACTIVE } } else if near(4.0) { sh::V_ACTIVE } else { sh::V_INACTIVE };
         if want != state {
             self.world.set(p, sh::HOKO, sh::vault_meta(m & 3, sh::vault_ominous(m), want));
+            let bruit = if want == sh::V_ACTIVE { shared::proto::sound::BLOC_HOKO_EVEIL } else { shared::proto::sound::BLOC_HOKO_SOMMEIL };
+            self.sound(p, shared::proto::sound::BLOC, bruit);
         }
     }
 
@@ -317,7 +324,11 @@ impl Server {
             return false;
         }
         let text = self.world.text(pos).unwrap_or("").to_string();
-        if held != Some(key) || sh::rewarded(&text, &c.name) || self.world.vault_runs.contains_key(&pos) || sh::vault_state(m) == sh::V_INACTIVE {
+        if held == Some(key) && sh::rewarded(&text, &c.name) {
+            self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_HOKO_DEJA_PRIS);
+            return true;
+        }
+        if held != Some(key) || self.world.vault_runs.contains_key(&pos) || sh::vault_state(m) == sh::V_INACTIVE {
             self.sound(pos, shared::proto::sound::SHIREN, 8);
             return true;
         }
@@ -335,6 +346,7 @@ impl Server {
         self.world.vault_runs.insert(pos, Run { items, next: now + 14 + 20 });
         self.world.set(pos, sh::HOKO, sh::vault_meta(m & 3, sh::vault_ominous(m), sh::V_UNLOCKING));
         self.sound(pos, shared::proto::sound::SHIREN, 6);
+        self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_HOKO_OUVRE);
         self.emaki_event(id, if sh::vault_ominous(m) { shared::emaki::ev::REVAULTING } else { shared::emaki::ev::UNDER_LOCK });
         true
     }

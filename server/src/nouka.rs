@@ -422,6 +422,7 @@ impl Server {
             if m.folk.stow(Stack::new(FERTILIZER, 1)).is_none() {
                 level = 0;
                 self.world.set(job, COMPOSTER, 0);
+                self.sound(job, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
             } else {
                 return;
             }

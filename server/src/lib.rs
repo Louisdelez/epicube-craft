@@ -3488,7 +3488,7 @@ impl Server {
                 Some((blocks::ANVIL, m)) if m >= 2 => {
                     self.world.set(at, AIR, 0);
                     self.close_window(id);
-                    self.sound(at, shared::proto::sound::ANVIL, 0);
+                    self.sound(at, shared::proto::sound::ANVIL, 1);
                     return;
                 }
                 Some((blocks::ANVIL, m)) => {
@@ -3816,9 +3816,12 @@ impl Server {
         } else {
             b
         };
-        // Une corde coupee sans cisailles fait sonner ses piquets.
+        // Une corde coupee sans cisailles fait sonner ses piquets ; coupee, elle se detache.
         if b == blocks::TRIPWIRE && self.clients.get(&id).is_some_and(|c| c.held() != Some(items::SHEARS)) {
             self.trip_hooks(pos);
+        }
+        if b == blocks::TRIPWIRE {
+            self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_SHIMENAWA_DETACHE);
         }
         // La tama du Ryujin frappee saute ailleurs (DragonEggBlock.attack) ; seul le mode creatif la casse.
         if b == blocks::RYU_TAMA && self.clients.get(&id).is_some_and(|c| c.mode != shared::rules::CREATIVE) {
@@ -3909,6 +3912,9 @@ impl Server {
         let Some((b, m)) = self.world.get(pos) else { return };
         if b == AIR {
             return;
+        }
+        if b == blocks::FIRE {
+            self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_FEU_ETEINT);
         }
         self.vibrate_at(pos, shared::sasayaki::DESTROY, self.digger.map(sasayaki::Who::Player));
         // Le kombu coupe laisse son eau.
@@ -4325,6 +4331,7 @@ impl Server {
                 // Balance : comparaison ou soustraction.
                 blocks::COMPARATOR => {
                     self.world.set(pos, b, bm ^ 4);
+                    self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_BALANCE);
                     return true;
                 }
                 // Cadran : jour ou nuit.
@@ -4619,6 +4626,9 @@ impl Server {
             let goza = self.world.get(head).is_some_and(|(b, _)| b == blocks::GOZA);
             self.world.set(head, AIR, 0);
             self.world.set(foot, AIR, 0);
+            if goza {
+                self.sound(head, shared::proto::sound::BLOC, shared::proto::sound::BLOC_GOZA_QUITTEE);
+            }
             if !goza {
                 // Comme le lit de Minecraft ailleurs qu'en surface : puissance 5, avec le feu.
                 self.explode_with(Vec3::new(head[0] as f64 + 0.5, head[1] as f64 + 0.5, head[2] as f64 + 0.5), 5.0, true);
@@ -5295,6 +5305,10 @@ impl Server {
         let nb = if nb == shared::tsuika::MICHI && self.world.get([cell[0], cell[1] + 1, cell[2]]).is_some_and(|(a, am)| path_crushed_by(a, am)) { blocks::DIRT } else { nb };
         // Pose dans une source d'eau, un bloc qui peut la garder s'en gorge (voir `shared::mizu`).
         let source = self.world.get(cell) == Some((WATER, 0));
+        // La corde de shimenawa tendue entre deux piquets, ou un piquet pose : elle s'attache.
+        if matches!(nb, blocks::TRIPWIRE | blocks::HOOK) {
+            self.sound(cell, shared::proto::sound::BLOC, shared::proto::sound::BLOC_SHIMENAWA_ATTACHE);
+        }
         if !self.world.set(cell, nb, meta) {
             return false;
         }
