@@ -4,6 +4,11 @@ Tous les fichiers de ce dossier viennent de banques publiees sous licence **CC0 
 ils peuvent etre utilises, modifies et redistribues sans condition. Les auteurs sont cites ici par courtoisie.
 La licence de chaque page a ete relevee au moment du telechargement, le 27 novembre 2026.
 
+Les fichiers en `.mp3` aux noms propres a Epicube (`pas_ardoise_*`, `casse_bois_de_sakura_*`, `porte_kura_ouvre_*`,
+`oni_grogne_*`, les musiques `plaine_*`, `foret_*`, `ryujin`...) ont ete generes pour Epicube avec ElevenLabs
+(Sound Effects v3 et Music v2.5), depuis le catalogue d'EpicubeSons (`outils/brancher.py` les copie ici et ecrit
+`client/src/sonotheque.rs`). Ils remplacent les anciens bruitages et musiques du meme nom.
+
 | Banque | Auteur | Licence | Utilisation dans le jeu | Source |
 |---|---|---|---|---|
 | Kenney impact-sounds | Kenney | CC0 | pas, coups et casse des blocs, frappes, pose | https://kenney.nl/assets/impact-sounds |
@@ -39,8 +44,11 @@ La licence de chaque page a ete relevee au moment du telechargement, le 27 novem
 - `ambiance/<nom>` : boucles d'ambiance.
 - `musique/<lieu>_<n>` : `menu`, `jour`, `ciel`, `yomi`, `boss`, `mort`, et s'il y en a `sous_eau` (sous l'eau, dans une
   mer ou une riviere) et `creatif` (en mode creatif) ; sinon ces deux-la reprennent ceux de `jour`.
-- `musique/<contree>_<n>` : les morceaux propres a une contree, joues de preference quand on s'y trouve ; la contree
-  porte le nom anglais de son pays en minuscules (`cherrygrove_1.ogg`, `meadow_1.ogg`...).
+- `musique/<contree>_<n>` : les morceaux propres a une contree, joues de preference quand on s'y trouve : `plaine`,
+  `foret`, `sakura`, `fleurs`, `prairie`, `bosquet`, `pentes`, `cimes`, `desert`, `badlands`, `jungle`, `lisiere`,
+  `bambou`, `marais`, `taiga`, et a Yomi `yomi_braise`, `yomi_higan`, `yomi_aoi`, `yomi_ames`, `yomi_basalte`
+  (voir `region_music` dans `client/src/audio.rs`) ; le nom anglais du pays en minuscules marche aussi
+  (`cherrygrove_1.ogg`). Le Ryujin prend `ryujin` avant `boss`, Takamagahara `takamagahara` avant `ciel`.
 
 Pour remplacer ou ajouter un son, deposez un fichier ogg, wav, mp3 ou flac en gardant le nom :
 une variante de plus (`pas_herbe_6.ogg`) ou un morceau de plus (`jour_7.ogg`) sont pris en compte au lancement.
@@ -50,7 +58,7 @@ et fermes en boucle par un fondu enchaine. Le tambour taiko des blocs a musique 
 (`ambiance/pluie.wav`) et le tonnerre (`sfx/tonnerre_*.wav`), faits de bruit filtre, et le bourdonnement des mitsubachi
 (`sfx/abeille_*.wav`), une dent de scie tremblee.
 
-Les musiques des contrées, de l'eau, du mode créatif et du générique de fin ne sont pas des fichiers : le jeu les
+Les musiques des contrées sans fichier, de l'eau, du mode créatif et du générique de fin : le jeu les
 compose lui-même (`client/src/kyoku.rs`), trois morceaux par style, sur des gammes japonaises (yo, in, hirajoshi,
 kumoi, iwato, ryūkyū), avec des cordes pincées (koto, shamisen, biwa), le shakuhachi, des cloches, le shō et le
 taiko : Nohara (plaines), Komorebi (forêts), Hanafubuki (cerisiers et prairies), Yukimichi (neige), Takane (cimes),

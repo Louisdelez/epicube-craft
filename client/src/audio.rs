@@ -110,7 +110,7 @@ pub fn caption(name: &str) -> Option<&'static str> {
         "fabrique" => "Fabrication",
         "grotte_echo" => "Bruits inquiétants",
         "abeille" => "Bourdonnement",
-        _ => return None,
+        g => return crate::sounds::sous_titre(g),
     })
 }
 
@@ -120,6 +120,9 @@ pub fn track_title(path: &Path) -> String {
         return t;
     }
     let n = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if let Some(t) = crate::sounds::titre_musique(&n) {
+        return format!("{t} — Epicube");
+    }
     match n.as_str() {
         "menu_1" => "Treacherous Path — beardalaxy",
         "ciel_1" => "Zen Theme — beardalaxy",
@@ -230,6 +233,22 @@ impl Mood {
         }
     }
 
+    /// Les morceaux de ce lieu, du nom des musiques ElevenLabs a l'ancien : le premier qui a des fichiers joue.
+    fn prefixes(self) -> &'static [&'static str] {
+        match self {
+            Mood::Sky => &["takamagahara", "ciel"],
+            Mood::Yomi => &["yomi_braise", "yomi"],
+            Mood::Boss => &["ryujin", "boss"],
+            Mood::Silence => &[""],
+            Mood::Menu => &["menu"],
+            Mood::Day => &["jour"],
+            Mood::Death => &["mort"],
+            Mood::Water => &["sous_eau"],
+            Mood::Creative => &["creatif"],
+            Mood::Credits => &["generique"],
+        }
+    }
+
     /// Le lieu dont on reprend les morceaux quand celui-ci n'en a pas.
     fn fallback(self) -> &'static str {
         match self {
@@ -241,6 +260,34 @@ impl Mood {
     /// Le morceau reprend-il aussitot fini ? Sinon un silence separe les morceaux, et la mort ne joue qu'une fois.
     fn loops(self) -> bool {
         matches!(self, Mood::Menu | Mood::Boss | Mood::Credits)
+    }
+}
+
+/// Les musiques ElevenLabs de chaque contree (son nom dans le jeu, en minuscules) : celles de Minecraft, au theme
+/// d'Epicube. Une contree sans musique a elle prend celles du jour.
+fn region_music(region: &str) -> &str {
+    match region {
+        "plains" | "sunflowerplains" | "savanna" | "savannaplateau" | "windsweptsavanna" | "windswepthills" | "windsweptgravellyhills" => "plaine",
+        "forest" | "birchforest" | "oldgrowthbirchforest" | "darkforest" | "dappledforest" | "windsweptforest" | "palegarden" => "foret",
+        "flowerforest" => "fleurs",
+        "cherrygrove" => "sakura",
+        "meadow" => "prairie",
+        "grove" | "snowyplains" | "icespikes" => "bosquet",
+        "snowyslopes" => "pentes",
+        "frozenpeaks" | "jaggedpeaks" | "stonypeaks" => "cimes",
+        "desert" => "desert",
+        "badlands" | "erodedbadlands" | "woodedbadlands" => "badlands",
+        "jungle" => "jungle",
+        "sparsejungle" => "lisiere",
+        "bamboojungle" => "bambou",
+        "swamp" | "mangroveswamp" => "marais",
+        "taiga" | "snowytaiga" | "oldgrowthpinetaiga" | "oldgrowthsprucetaiga" => "taiga",
+        "wastes" => "yomi_braise",
+        "crimson" => "yomi_higan",
+        "warped" => "yomi_aoi",
+        "souls" => "yomi_ames",
+        "basalt" => "yomi_basalte",
+        r => r,
     }
 }
 
@@ -367,6 +414,9 @@ struct Audio {
     _stream: OutputStream,
     handle: OutputStreamHandle,
     clips: HashMap<String, Vec<Clip>>,
+    /// Les fichiers de chaque bruitage, pas encore decodes : on les lit la premiere fois qu'il joue (il y en a des
+    /// milliers ; tous decodes d'avance, ils prendraient plus d'un gigaoctet).
+    files: HashMap<String, Vec<PathBuf>>,
     loops: HashMap<String, Loop>,
     tracks: HashMap<String, Vec<PathBuf>>,
     music: Option<Sink>,
@@ -475,11 +525,10 @@ pub fn drop_mod_clips() {
 pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
     let (stream, handle) = open_output(device)?;
     let mut clips: HashMap<String, Vec<Clip>> = HashMap::new();
+    let mut files: HashMap<String, Vec<PathBuf>> = HashMap::new();
     #[cfg(not(target_arch = "wasm32"))]
     for p in audio_files(&dir.join("sfx")) {
-        if let Some(c) = decode(&p) {
-            clips.entry(group(&name_of(&p)).to_string()).or_default().push(c);
-        }
+        files.entry(group(&name_of(&p)).to_string()).or_default().push(p);
     }
     for v in 0..4 {
         clips.entry("grotte_echo".to_string()).or_default().push(Clip { rate: 22_050, data: cave_samples(v) });
@@ -502,7 +551,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
     }
     let report = format!(
         "Son : {} bruitages, {} ambiances, {} musiques",
-        clips.values().map(|v| v.len()).sum::<usize>(),
+        clips.values().map(|v| v.len()).sum::<usize>() + files.values().map(|v| v.len()).sum::<usize>(),
         loops.len(),
         tracks.values().map(|v| v.len()).sum::<usize>()
     );
@@ -514,6 +563,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
             _stream: stream,
             handle,
             clips,
+            files,
             loops,
             tracks,
             music: None,
@@ -617,6 +667,12 @@ impl Audio {
             return;
         }
         let (pick, jitter) = (self.rand(), self.rand());
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.clips.contains_key(name) {
+            if let Some(paths) = self.files.remove(name) {
+                self.clips.insert(name.to_string(), paths.iter().filter_map(|p| decode(p)).collect());
+            }
+        }
         let Some(list) = self.clips.get(name).filter(|l| !l.is_empty()) else { return };
         let clip = &list[((pick * list.len() as f32) as usize).min(list.len() - 1)];
         let speed = (pitch * (0.94 + 0.12 * jitter)).clamp(0.3, 3.0);
@@ -668,9 +724,9 @@ impl Audio {
         // compose pour elle (comme les musiques des biomes), et ceux du lieu le reste du temps. Sous l'eau, en creatif
         // et au generique, les morceaux composes pour eux.
         let region = self.region.as_ref().filter(|_| matches!(self.mood, Mood::Day | Mood::Yomi | Mood::Sky));
-        let files = region.and_then(|r| self.tracks.get(r));
+        let files = region.and_then(|r| self.tracks.get(region_music(r)).or_else(|| self.tracks.get(r)));
         let made = region.and_then(|r| crate::kyoku::for_region(r)).or_else(|| crate::kyoku::for_mood(self.mood.prefix()));
-        let own = self.tracks.get(self.mood.prefix()).or_else(|| self.tracks.get(self.mood.fallback()));
+        let own = self.mood.prefixes().iter().find_map(|p| self.tracks.get(*p)).or_else(|| self.tracks.get(self.mood.fallback()));
         let gen;
         let list: &Vec<PathBuf> = match (files, made) {
             (Some(f), _) => f,
@@ -776,6 +832,11 @@ impl Audio {
 /// Combien de temps un sous-titre reste a l'ecran (il palit sur la fin).
 pub const SUB_TIME: f32 = 3.0;
 
+/// Le bruitage existe-t-il (un fichier du dossier audio, ou deja charge) ?
+pub fn has(name: &str) -> bool {
+    with(|a| a.clips.contains_key(name) || a.files.contains_key(name)).unwrap_or(false)
+}
+
 /// Bruitage sans position (interface, sons du joueur lui-meme).
 pub fn play(name: &str, volume: f32) {
     with(|a| a.emit(name, None, volume, 1.0, RANGE, category(name), None));
@@ -871,7 +932,7 @@ pub fn hush() {
 pub fn music(mood: Mood) {
     // Sans morceau a lui (sous l'eau, en creatif), le lieu garde la musique de la surface sans la couper.
     with(|a| {
-        a.mood = if a.tracks.contains_key(mood.prefix()) || mood.fallback() == mood.prefix() || crate::kyoku::for_mood(mood.prefix()).is_some() { mood } else { Mood::Day }
+        a.mood = if mood.prefixes().iter().any(|p| a.tracks.contains_key(*p)) || mood.fallback() == mood.prefix() || crate::kyoku::for_mood(mood.prefix()).is_some() { mood } else { Mood::Day }
     });
 }
 
@@ -1299,7 +1360,7 @@ mod tests {
             assert!(amb.contains(*name), "ambiance manquante : {name}");
         }
         for mood in [Mood::Menu, Mood::Day, Mood::Sky, Mood::Yomi, Mood::Boss, Mood::Death] {
-            assert!(mus.contains(mood.prefix()), "musique manquante : {}", mood.prefix());
+            assert!(mood.prefixes().iter().any(|p| mus.contains(*p)), "musique manquante : {}", mood.prefix());
         }
         for p in audio_files(&dir.join("sfx")) {
             let c = decode(&p).unwrap_or_else(|| panic!("{} illisible", p.display()));

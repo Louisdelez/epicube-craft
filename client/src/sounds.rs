@@ -24,8 +24,99 @@ pub const AMBIENCES: &[&str] = &["jour", "nuit", "grotte", "vent", "yomi", "sous
 
 use shared::proto::sound as kind;
 
-/// Matiere d'un bloc : (son des pas, son des coups). Les coups donnent aussi "casse_<matiere>".
+/// Les sons generes avec ElevenLabs (familles des blocs, cris des creatures), ecrits par EpicubeSons/outils/brancher.py.
+mod sonotheque {
+    use shared::mobs as mk;
+    include!("sonotheque.rs");
+}
+
+/// Le titre d'une musique ElevenLabs (« plaine_2 » : « ... »).
+pub fn titre_musique(nom: &str) -> Option<&'static str> {
+    sonotheque::MUSIQUES.iter().find(|(n, _)| *n == nom).map(|(_, t)| *t)
+}
+
+/// Le sous-titre d'un son ElevenLabs des blocs (les creatures donnent le leur en jouant).
+pub fn sous_titre(nom: &str) -> Option<&'static str> {
+    if let Some((_, t)) = sonotheque::SOUS_TITRES.iter().find(|(n, _)| *n == nom) {
+        return Some(t);
+    }
+    let (debut, _) = nom.split_once('_')?;
+    Some(match debut {
+        "casse" => "Bloc brisé",
+        "coup" => "Bloc qui cogne",
+        "pose" => "Bloc posé",
+        "chute" => "Chute",
+        _ => return None,
+    })
+}
+
+/// La famille de son ElevenLabs d'un bloc, d'apres son nom (« Marches d'ardoise polie » : « ardoise polie »).
+fn famille(b: B) -> Option<&'static str> {
+    thread_local! {
+        static VU: std::cell::RefCell<std::collections::HashMap<B, Option<&'static str>>> = Default::default();
+    }
+    if let Some(f) = VU.with(|v| v.borrow().get(&b).copied()) {
+        return f;
+    }
+    // Les noms s'ecrivent parfois sans accents (« Echelle de corde ») : on compare sans eux.
+    let plat = |s: &str| -> String {
+        s.to_lowercase()
+            .chars()
+            .map(|c| match c {
+                'é' | 'è' | 'ê' | 'ë' => 'e',
+                'à' | 'â' | 'ā' => 'a',
+                'ō' | 'ô' => 'o',
+                'ū' | 'û' | 'ù' => 'u',
+                'ī' | 'î' | 'ï' => 'i',
+                'ç' => 'c',
+                c => c,
+            })
+            .collect()
+    };
+    let nom = plat(&shared::items::name(b as shared::items::Id));
+    let mot = |k: &str| {
+        nom.match_indices(k).any(|(i, _)| {
+            let avant = nom[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+            let apres = nom[i + k.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+            avant && apres
+        })
+    };
+    // Les familles nommees d'abord, puis les essences de bois qui ont leur son (le sakura, les bois de Yomi).
+    const ESSENCES: &[(&str, &str)] = &[("sakura", "bois_de_sakura"), ("kurenai", "bois_de_yomi"), ("asagi", "bois_de_yomi")];
+    let f = sonotheque::BLOCS.iter().chain(ESSENCES).find(|(k, _)| mot(&plat(k))).map(|(_, v)| *v);
+    VU.with(|v| v.borrow_mut().insert(b, f));
+    f
+}
+
+/// Le nom ElevenLabs d'une ancienne matiere, quand ses sons existent (la terre sonne comme le gravier, comme dans
+/// Minecraft ; le verre est la paroi shoji ; le tissu, la fourrure).
+fn nouvelle(m: &'static str) -> &'static str {
+    match m {
+        "terre" => "gravier",
+        "verre" => "shoji",
+        "tissu" => "fourrure",
+        m => m,
+    }
+}
+
+/// Matiere d'un bloc : (son des pas, son des coups). Les coups donnent aussi "casse_<matiere>" et "pose_<matiere>".
+/// Le son propre a la famille du bloc s'il a ete genere, sinon celui de sa matiere d'autrefois.
 pub fn material(b: B) -> (&'static str, &'static str) {
+    let (pas, coup) = ancienne_matiere(b);
+    let f = famille(b);
+    let pas = f.filter(|f| audio::has(&format!("pas_{f}"))).unwrap_or(pas);
+    let complet = |f: &str| audio::has(&format!("coup_{f}")) && audio::has(&format!("casse_{f}"));
+    let coup = f.filter(|f| complet(f)).or_else(|| Some(nouvelle(coup)).filter(|n| complet(n))).unwrap_or(coup);
+    (pas, coup)
+}
+
+/// Le bruit d'un bloc qui casse (« casse_<famille> ») : celui de sa famille s'il existe, meme sans bruit de coup.
+fn casse(b: B) -> String {
+    famille(b).map(|f| format!("casse_{f}")).filter(|n| audio::has(n)).unwrap_or_else(|| format!("casse_{}", material(b).1))
+}
+
+/// Les anciennes matieres : cinq sons de pas, sept de coups.
+pub fn ancienne_matiere(b: B) -> (&'static str, &'static str) {
     match b {
         GRASS | DIRT | FARMLAND | MOSS | GLOW_MOSS | CRIMSON_MOSS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | SAPLING | WHEAT | CARROT
         | TALLGRASS | FLOWER | CACTUS | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | KABOCHA | SUIKA | CARVED_KABOCHA | KABOCHA_LANTERN | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | NORI_BLOCK | WARA
@@ -230,7 +321,40 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
 }
 
 /// Une creature donne de la voix. `stress` : 0 au repos, 1 blessee, 2 mourante.
+/// Le son ElevenLabs d'une creature : 0 son cri, 1 sa blessure, 2 sa mort ; celui des petits s'ils en ont un.
+fn cri(kind: u8, baby: bool, stress: u8) -> Option<(&'static str, f32)> {
+    let i = stress.min(2) as usize;
+    let trouve = |t: &[(u8, [&'static str; 4])]| t.iter().find(|(k, _)| *k == kind).map(|(_, s)| s[i]).filter(|n| !n.is_empty() && audio::has(n));
+    if baby {
+        if let Some(n) = trouve(sonotheque::PETITS) {
+            return Some((n, 1.0));
+        }
+    }
+    trouve(sonotheque::MOBS).map(|n| (n, if baby { 1.35 } else { 1.0 }))
+}
+
 pub fn speak(kind: u8, baby: bool, at: Vec3, stress: u8) {
+    if let Some((name, pitch)) = cri(kind, baby, stress) {
+        let (vol, range) = match stress {
+            0 => (0.7, 18.0),
+            1 => (0.9, 24.0),
+            _ => (1.0, 28.0),
+        };
+        let range = if kind == mk::WYRM { 90.0 } else { range };
+        let cat = if shared::mobs::hostile(kind) { audio::Cat::Hostile } else { audio::Cat::Neutral };
+        let mut who = shared::mobs::label(kind);
+        if let Some(c) = who.get(..1) {
+            who = c.to_uppercase() + &who[1..];
+        }
+        let sub = format!("{who} {}", match stress {
+            0 if cat == audio::Cat::Hostile => "grogne",
+            0 => "crie",
+            1 => "est blessé",
+            _ => "meurt",
+        });
+        audio::play_as(name, at, vol, pitch, range, cat, sub);
+        return;
+    }
     if let Some((name, pitch)) = voice(kind, baby) {
         let (vol, bend, range) = match stress {
             0 => (0.55, 1.0, 18.0),
@@ -253,10 +377,12 @@ pub fn speak(kind: u8, baby: bool, at: Vec3, stress: u8) {
 pub fn block_changed(old: B, new: B, at: Vec3) {
     let quiet = |b: B| matches!(b, AIR | WATER | LAVA | PISTON_HEAD | WIRE | TRIPWIRE);
     if !quiet(old) && quiet(new) {
-        audio::play_at(&format!("casse_{}", material(old).1), at, 0.9);
+        audio::play_at(&casse(old), at, 0.9);
     } else if quiet(old) && !quiet(new) {
         let m = material(new).1;
-        if m == "pierre" || m == "bois" {
+        if audio::has(&format!("pose_{m}")) {
+            audio::play_at(&format!("pose_{m}"), at, 0.85);
+        } else if m == "pierre" || m == "bois" {
             audio::play_at("pose", at, 0.8);
         } else {
             audio::play_tuned(&format!("coup_{m}"), Some(at), 0.8, 0.8, audio::RANGE);
@@ -279,7 +405,67 @@ pub fn karakuri_sound(pitch: u8) -> (&'static str, f32, f32) {
 }
 
 /// Son demande par le serveur.
+/// Le son ElevenLabs d'un bruit du serveur, quand il a ete genere : (nom, volume, portee).
+fn mecanisme(kind: u8, pitch: u8) -> Option<(String, f32, f32)> {
+    let r = audio::RANGE;
+    let (nom, vol, range): (String, f32, f32) = match kind {
+        kind::DOOR => {
+            let o = if pitch & 1 == 1 { "ouvre" } else { "ferme" };
+            let (trappe, kido) = (pitch & 8 != 0, pitch & 16 != 0);
+            let nom = match ((pitch >> 1) & 3, trappe, kido) {
+                (0, _, true) => format!("kido_hinoki_{o}"),
+                (0, true, _) => format!("agebuta_hinoki_{o}"),
+                (0, ..) => format!("fusuma_{o}"),
+                (1, true, _) => format!("trappe_kura_{o}"),
+                (1, ..) => format!("porte_kura_{o}"),
+                (_, true, _) => format!("trappe_akagane_{o}"),
+                _ => format!("porte_akagane_{o}"),
+            };
+            (nom, 0.8, r)
+        }
+        kind::LEVER => ("levier_bambou_clic".into(), 0.8, r),
+        kind::BUTTON => ("sceau_hinoki_enfonce".into(), 0.8, r),
+        kind::PISTON => (if pitch == 0 { "poussoir_karakuri_pousse" } else { "poussoir_karakuri_rentre" }.into(), 0.9, r),
+        kind::DROPPER => ("lanceur_karakuri_ejecte".into(), 0.8, r),
+        kind::CHEST_OPEN | kind::CHEST_CLOSE => {
+            let o = if kind == kind::CHEST_OPEN { "ouvre" } else { "ferme" };
+            // Le tansu d'akagane selon sa patine (1 a 4).
+            let nom = match pitch {
+                0 => format!("tansu_{o}"),
+                1 | 2 => format!("tansu_akagane_{o}"),
+                3 => format!("tansu_akagane_patine_{o}"),
+                _ => format!("tansu_akagane_vert_{o}"),
+            };
+            (nom, 0.8, r)
+        }
+        kind::BULB => (if pitch == 1 { "ampoule_akagane_allume" } else { "ampoule_akagane_eteint" }.into(), 0.7, r),
+        kind::ENCHANT => ("autel_enchante".into(), 0.9, r),
+        kind::ANVIL => ("enclume_forge".into(), 0.9, r),
+        kind::BONSHO => ("bonsho_frappe".into(), 1.0, r * 2.0),
+        kind::SUISHO if pitch == 0 => ("suisho_carillonne".into(), 0.6, r),
+        kind::KAIMEN => (if pitch == 0 { "kaimen_absorbe" } else { "kaimen_seche" }.into(), 0.8, r),
+        kind::GLYCINE => (if pitch == 0 { "glycine_pousse" } else { "glycine_fane" }.into(), 0.7, r),
+        kind::MIMI => (if pitch == 0 { "mimi_goke_tressaille" } else { "mimi_goke_se_calme" }.into(), 0.7, r),
+        kind::SAKEBI if pitch < 4 => ("sakebi_goke_hurle".into(), if pitch == 0 { 0.9 } else { 0.5 }, r * 2.0),
+        kind::GOKE if pitch < 2 => (if pitch == 0 { "sasayaki_goke_s_etend" } else { "haha_goke_eclot" }.into(), 0.6, r),
+        kind::KANJU => (["kanju_eveil", "kanju_sommeil", "kanju_frappe", "kanju_pulse_courte"][pitch.min(3) as usize].into(), 0.7, r),
+        kind::HANIWA => (match pitch {
+            0 => "haniwa_pleine",
+            65 => "haniwa_brisee",
+            _ => "haniwa_remplie",
+        }
+        .into(), 0.7, r * 0.6),
+        kind::TAMASHII if (2..=4).contains(&pitch) => (["toro_rappel_charge", "toro_rappel_lie", "toro_rappel_epuise"][pitch as usize - 2].into(), 0.8, r),
+        _ => return None,
+    };
+    audio::has(&nom).then_some((nom, vol, range))
+}
+
 pub fn server(kind: u8, pitch: u8, at: Vec3) {
+    if let Some((nom, vol, range)) = mecanisme(kind, pitch) {
+        audio::play_tuned(&nom, Some(at), vol, 1.0, range);
+        return;
+    }
     match kind {
         kind::DRUM => audio::drum(pitch, at),
         k if (kind::NOTE..kind::NOTE + 20).contains(&k) => audio::note(k - kind::NOTE, pitch, at),
@@ -942,6 +1128,16 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blocks_find_their_elevenlabs_family() {
+        assert_eq!(famille(SLATE), Some("ardoise"));
+        assert_eq!(famille(GRAVEL), Some("gravier"));
+        assert_eq!(famille(BAMBOO), Some("bambou"));
+        assert_eq!(famille(ROPE_LADDER), Some("echelle_corde"), "les noms sans accents trouvent leur famille");
+        // Plus de quatre cents blocs ont leur famille ; les autres gardent le son de leur matiere.
+        assert!(shared::blocks::base_ids().filter(|b| famille(*b).is_some()).count() > 400);
+    }
 
     #[test]
     fn every_material_and_voice_has_its_sounds() {
