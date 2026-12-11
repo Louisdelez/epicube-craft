@@ -89,7 +89,9 @@ pub struct Parties {
     /// L'entree en attente : l'adresse, l'hote, et depuis quand.
     going: Option<(String, String, Instant)>,
     token: Option<String>,
-    read: Instant,
+    /// Derniere lecture de la boite (None : a lire tout de suite). Pas d'instant recule : dans un navigateur,
+    /// l'horloge part de zero au chargement de la page.
+    read: Option<Instant>,
     rx: Receiver<Reply>,
     tx: Sender<Reply>,
 }
@@ -115,8 +117,7 @@ impl Parties {
             done: HashSet::new(),
             going: None,
             token,
-            // La premiere lecture part tout de suite.
-            read: Instant::now() - Duration::from_secs(60),
+            read: None,
             rx,
             tx,
         }
@@ -144,12 +145,12 @@ impl Parties {
                 }
                 Reply::Done(r) => {
                     self.note = Some(r.unwrap_or_else(|e| e));
-                    self.read = Instant::now() - Duration::from_secs(60);
+                    self.read = None;
                 }
             }
         }
-        if self.token.is_some() && self.read.elapsed() >= Duration::from_secs(4) {
-            self.read = Instant::now();
+        if self.token.is_some() && self.read.is_none_or(|r| r.elapsed() >= Duration::from_secs(4)) {
+            self.read = Some(Instant::now());
             let (tx, token) = (self.tx.clone(), self.token.clone());
             crate::plat::spawn(async move {
                 if let Ok(v) = Req::get(&url("/inbox")).signed(&token).call().await {
@@ -230,7 +231,7 @@ mod tests {
         p.tx.send(Reply::Inbox(inbox.clone())).unwrap();
         assert_eq!(p.poll(), None);
         assert!(p.going.is_some());
-        p.going.as_mut().unwrap().2 = Instant::now() - SETTLE;
+        std::thread::sleep(SETTLE);
         assert_eq!(p.poll().as_deref(), Some("x#y"));
         // La meme acceptation relue ne fait pas entrer une seconde fois.
         p.tx.send(Reply::Inbox(inbox)).unwrap();
