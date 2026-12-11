@@ -14,6 +14,8 @@ use std::rc::Rc;
 
 /// Temps accorde a un script pour traiter un evenement, en millisecondes.
 const EVENT_MS: u64 = 100;
+/// Temps accorde a une commande : plus rare qu'un evenement, elle peut batir une arene entiere (« /domination demarrer »).
+const COMMAND_MS: u64 = 1000;
 /// Memoire d'un mod : nombre de cles, taille d'une cle et d'une valeur.
 const STORE_KEYS: usize = 1024;
 const STORE_KEY: usize = 64;
@@ -975,6 +977,15 @@ store = {
   get = function(key) return call(OP.STORE_GET, tostring(key)) end,
   set = function(key, value) call(OP.STORE_SET, tostring(key), value ~= nil and tostring(value) or nil) end,
 }
+-- Un reglage choisi par l'hote (les « reglages » du mod.json, la page sous la roue dentee de l'ecran Jouer), du type
+-- de sa valeur par defaut : un booleen, un nombre ou un texte. Sans choix de l'hote, la valeur par defaut.
+function reglage(key, default)
+  local v = call(OP.STORE_GET, "reglage." .. tostring(key))
+  if v == nil then return default end
+  if type(default) == "boolean" then return v == "oui" or v == "1" or v == "true" end
+  if type(default) == "number" then return tonumber(v) or default end
+  return v
+end
 
 local function emit(event, pid, pname, ...)
   local list = handlers[event]
@@ -1426,7 +1437,7 @@ impl Host {
         let m = self.mods.iter_mut().find(|m| m.script.is_some() && m.reg.borrow().commands.iter().any(|c| c.0 == name))?;
         let vals = [Val::Str(name.to_string()), Val::Num(who.0 as f64), Val::Str(who.1), Val::Str(args.to_string())];
         let lend = Lend::new(s);
-        let result = m.script.as_mut()?.handle(kind::COMMAND, &vals, EVENT_MS);
+        let result = m.script.as_mut()?.handle(kind::COMMAND, &vals, COMMAND_MS);
         drop(lend);
         Some(match result {
             Ok(out) => Ok(match out.into_iter().next() {

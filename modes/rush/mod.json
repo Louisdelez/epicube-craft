@@ -14,5 +14,19 @@
     ],
     "players": 8,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs nécessaires pour lancer le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 16, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente avant le départ, une fois assez de joueurs présents.", "type": "nombre", "defaut": 15, "min": 0, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "kit", "nom": "Équipement de départ", "description": "Ce que chaque joueur reçoit en entrant en jeu et à chaque retour.", "type": "choix", "defaut": "base", "choix": ["aucun", "base", "fer"]},
+    {"cle": "reapparition", "nom": "Délai de retour en jeu", "description": "Secondes d'attente après une mort, tant que le lit de l'équipe tient.", "type": "nombre", "defaut": 5, "min": 1, "max": 30, "pas": 1, "unite": "s"},
+    {"cle": "diamants_ii_minutes", "nom": "Diamants II", "description": "Minutes avant que les diamants tombent deux fois plus vite.", "type": "nombre", "defaut": 6, "min": 1, "max": 60, "pas": 1, "unite": "min"},
+    {"cle": "fin_des_lits_minutes", "nom": "Destruction de tous les lits", "description": "Minutes avant que tous les lits restants soient détruits.", "type": "nombre", "defaut": 10, "min": 1, "max": 60, "pas": 1, "unite": "min"},
+    {"cle": "mort_subite_minutes", "nom": "Mort subite", "description": "Minutes avant la mort subite : chacun perd peu à peu sa vie.", "type": "nombre", "defaut": 15, "min": 1, "max": 90, "pas": 1, "unite": "min"},
+    {"cle": "fer_secondes", "nom": "Cadence du fer", "description": "Secondes entre deux lingots de fer sur chaque île.", "type": "nombre", "defaut": 2, "min": 1, "max": 30, "pas": 1, "unite": "s"},
+    {"cle": "or_secondes", "nom": "Cadence de l'or", "description": "Secondes entre deux lingots d'or sur chaque île.", "type": "nombre", "defaut": 8, "min": 1, "max": 60, "pas": 1, "unite": "s"},
+    {"cle": "diamant_secondes", "nom": "Cadence des diamants", "description": "Secondes entre deux diamants sur chaque îlot de diamant.", "type": "nombre", "defaut": 20, "min": 1, "max": 120, "pas": 1, "unite": "s"},
+    {"cle": "braise_secondes", "nom": "Cadence des cristaux de braise", "description": "Secondes entre deux cristaux de braise sur l'île du centre.", "type": "nombre", "defaut": 30, "min": 1, "max": 300, "pas": 1, "unite": "s"},
+    {"cle": "forge_prix", "nom": "Prix de la forge d'équipe", "description": "Diamants à payer pour que la forge de l'île produise deux fois plus vite.", "type": "nombre", "defaut": 6, "min": 1, "max": 64, "pas": 1, "unite": "diamants"}
+  ]
 }

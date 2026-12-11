@@ -4,14 +4,20 @@
 -- disputent. La partie se durcit avec le temps : diamants plus rapides, puis tous les lits detruits,
 -- puis la mort subite. La derniere equipe gagne.
 
-local MIN_PLAYERS = 2
-local COUNTDOWN = 15
+local MIN_PLAYERS = reglage("joueurs_min", 2)
+local COUNTDOWN = reglage("compte_a_rebours", 15)
 local HEIGHT = 250          -- altitude des iles
 local DISTANCE = 26         -- du centre a chaque ile
-local RESPAWN = 5           -- secondes d'attente avant de revenir en jeu
-local DIAMOND_II = 360      -- secondes : les diamants tombent deux fois plus vite
-local BEDS_GONE = 600       -- secondes : tous les lits sont detruits
-local SUDDEN = 900          -- secondes : mort subite
+local RESPAWN = reglage("reapparition", 5)                  -- secondes d'attente avant de revenir en jeu
+local DIAMOND_II = reglage("diamants_ii_minutes", 6) * 60   -- secondes : les diamants tombent deux fois plus vite
+local BEDS_GONE = reglage("fin_des_lits_minutes", 10) * 60  -- secondes : tous les lits sont detruits
+local SUDDEN = reglage("mort_subite_minutes", 15) * 60      -- secondes : mort subite
+local KIT = reglage("kit", "base")                          -- equipement donne a chaque entree en jeu
+-- Cadence des generateurs, en secondes (la forge amelioree et Diamants II la divisent par deux).
+local IRON_EVERY = reglage("fer_secondes", 2)
+local GOLD_EVERY = reglage("or_secondes", 8)
+local GEM_EVERY = reglage("diamant_secondes", 20)
+local EMBER_EVERY = reglage("braise_secondes", 30)
 local TEAMS = {
   { id = "rouge", name = "Rouge", dx = 1, dz = 0 },
   { id = "bleu", name = "Bleue", dx = -1, dz = 0 },
@@ -40,7 +46,9 @@ local SHOP = {
   { "jambieres_suneate_de_fer", 1, "cristal_de_braise", 2 },
 }
 -- Amelioration d'equipe : la forge de l'ile produit deux fois plus vite. Elle se paie en diamants.
-local FORGE_PRICE = 6
+local FORGE_PRICE = reglage("forge_prix", 6)
+-- Nombre d'equipes au plus (les joueurs s'y repartissent ; au moins deux equipes).
+local MAX_TEAMS = reglage("equipes", 4)
 
 for _, t in ipairs(TEAMS) do
   blocks.register{ id = "lit_" .. t.id, name = "Lit de l'equipe " .. t.name, hardness = 0.6, drop = false }
@@ -119,18 +127,25 @@ local function status(p)
     parts[#parts + 1] = TEAMS[i].name .. " " .. (bed[i] and "lit" or "sans lit") .. " " .. n
   end
   local mine = team_of[p.name] and (" - vous : " .. TEAMS[team_of[p.name]].name) or ""
-  -- Ce qui vient : les diamants, les lits, la mort subite.
-  local next_at, what = DIAMOND_II, "diamants II"
-  if clock >= DIAMOND_II then next_at, what = BEDS_GONE, "fin des lits" end
-  if clock >= BEDS_GONE then next_at, what = SUDDEN, "mort subite" end
-  local soon = clock < SUDDEN and (" - " .. what .. " dans " .. (next_at - clock) .. " s") or " - mort subite"
+  -- Ce qui vient : les diamants, les lits, la mort subite (le plus proche, dans l'ordre choisi par l'hote).
+  local next_at, what = nil, nil
+  for _, e in ipairs({ { DIAMOND_II, "diamants II" }, { BEDS_GONE, "fin des lits" }, { SUDDEN, "mort subite" } }) do
+    if clock < e[1] and (not next_at or e[1] < next_at) then next_at, what = e[1], e[2] end
+  end
+  local soon = next_at and (" - " .. what .. " dans " .. (next_at - clock) .. " s") or (clock >= SUDDEN and " - mort subite" or "")
   local wait_text = back[p.name] and (" - retour dans " .. back[p.name] .. " s") or ""
   return table.concat(parts, " | ") .. mine .. soon .. wait_text
 end
 
 local function kit(p)
-  p:give("bokken", 1)
-  p:give("fourrure", 8)
+  if KIT == "base" then
+    p:give("bokken", 1)
+    p:give("fourrure", 8)
+  elseif KIT == "fer" then
+    p:give("katana_en_fer", 1)
+    p:give("cuirasse_do_de_fer", 1)
+    p:give("fourrure", 16)
+  end
 end
 
 local function send_home(p)
@@ -156,7 +171,7 @@ local function start()
   local list = players()
   local x, _, z = list[1]:pos()
   ox, oz = math.floor(x), math.floor(z)
-  used = math.min(#TEAMS, math.max(2, #list))
+  used = math.min(MAX_TEAMS, math.max(2, #list))
   build()
   team_of, out, placed, forge, back, kills = {}, {}, {}, {}, {}, {}
   for i, p in ipairs(list) do
@@ -253,7 +268,7 @@ end)
 -- La boutique s'ouvre d'un clic droit ; le script client envoie ensuite l'article voulu.
 on("interact", function(p, x, y, z, block)
   if block == "bedwars:boutique" then
-    p:send("boutique", "")
+    p:send("boutique", tostring(FORGE_PRICE))
     return false
   end
 end)
@@ -302,17 +317,17 @@ on("tick", function()
     for i = 1, used do
       local ix, iz = island(i)
       local fast = forge[i] and 2 or 1
-      if clock % (2 / fast) == 0 then world.drop("lingot_de_fer", 1, ix + 0.5, HEIGHT + 1.3, iz + 0.5) end
-      if clock % (8 / fast) == 0 then world.drop("lingot_d_or", 1, ix + 0.5, HEIGHT + 1.3, iz + 0.5) end
+      if clock % math.max(1, math.floor(IRON_EVERY / fast)) == 0 then world.drop("lingot_de_fer", 1, ix + 0.5, HEIGHT + 1.3, iz + 0.5) end
+      if clock % math.max(1, math.floor(GOLD_EVERY / fast)) == 0 then world.drop("lingot_d_or", 1, ix + 0.5, HEIGHT + 1.3, iz + 0.5) end
     end
     -- Les ilots de diamant, puis le centre et ses cristaux de braise.
-    if clock % (clock >= DIAMOND_II and 10 or 20) == 0 then
+    if clock % (clock >= DIAMOND_II and math.max(1, math.floor(GEM_EVERY / 2)) or GEM_EVERY) == 0 then
       for k = 1, 4 do
         local gx, gz = gem(k)
         world.drop("diamant", 1, gx + 0.5, HEIGHT + 1.3, gz + 0.5)
       end
     end
-    if clock % 30 == 0 then world.drop("cristal_de_braise", 1, ox + 0.5, HEIGHT + 1.3, oz + 0.5) end
+    if clock % EMBER_EVERY == 0 then world.drop("cristal_de_braise", 1, ox + 0.5, HEIGHT + 1.3, oz + 0.5) end
     -- La partie se durcit.
     if clock == DIAMOND_II then announce("Diamants II : ils tombent deux fois plus vite.") end
     if clock == BEDS_GONE then

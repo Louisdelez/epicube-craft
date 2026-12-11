@@ -14,5 +14,13 @@
     ],
     "players": 8,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs nécessaires pour lancer le compte à rebours.", "type": "nombre", "defaut": 1, "min": 1, "max": 8, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente avant le départ, une fois assez de joueurs.", "type": "nombre", "defaut": 15, "min": 0, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "manches", "nom": "Manches à tenir", "description": "Nombre de manches à repousser pour gagner.", "type": "nombre", "defaut": 10, "min": 1, "max": 30, "pas": 1},
+    {"cle": "pause", "nom": "Pause entre les manches", "description": "Secondes de répit entre deux manches.", "type": "nombre", "defaut": 8, "min": 1, "max": 60, "pas": 1, "unite": "s"},
+    {"cle": "oni_depart", "nom": "Oni de base", "description": "Oni présents à chaque manche, avant le renfort par manche.", "type": "nombre", "defaut": 3, "min": 1, "max": 20, "pas": 1, "unite": "oni"},
+    {"cle": "oni_par_manche", "nom": "Oni en plus par manche", "description": "Oni ajoutés à chaque nouvelle manche.", "type": "nombre", "defaut": 2, "min": 0, "max": 10, "pas": 1, "unite": "oni"}
+  ]
 }

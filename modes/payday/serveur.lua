@@ -3,12 +3,13 @@
 -- banque, vident ses coffres et rapportent les lingots a leur fourgon. Les policiers les en empechent. Les
 -- braqueurs n'ont qu'une vie, les policiers reviennent. Dix lingots au fourgon avant la fin : les braqueurs
 -- gagnent ; sinon, ou s'ils sont tous arretes, les policiers l'emportent.
-local GOAL, TIME = 10, 480
+local GOAL = reglage("lingots", 10)            -- lingots au fourgon pour gagner (seize dans la banque)
+local TIME = reglage("temps_limite", 8) * 60   -- duree de la partie
 local loot = 0
 
 local function van(g) return g.ox - 26, g.oz end
 
-minigame{ id = "payday", name = "PayDay", min = 2, teams = { "Braqueurs", "Policiers" }, void = 14, limit = TIME,
+minigame{ id = "payday", name = "PayDay", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = { "Braqueurs", "Policiers" }, void = 14, limit = TIME,
   build = function(g)
     loot = 0
     world.fill(g.ox - 30, g.oy, g.oz - 10, g.ox + 30, g.oy, g.oz + 10, "pierre_de_muraille")
@@ -34,7 +35,7 @@ minigame{ id = "payday", name = "PayDay", min = 2, teams = { "Braqueurs", "Polic
     else
       p:give("katana_en_fer", 1)
       p:give("cuirasse_do_de_fer", 1)
-      p:tell("Empechez les braqueurs de rapporter dix lingots a leur fourgon.")
+      p:tell("Empechez les braqueurs de rapporter " .. GOAL .. " lingots a leur fourgon.")
     end
     p:give("onigiri", 3)
   end,

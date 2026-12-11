@@ -6,14 +6,20 @@
 -- explosifs, eux, ne respectent aucune frontiere : c'est ainsi qu'on pille une base.
 -- Tout passe par la commande /f.
 
-local POWER_MAX = 10        -- puissance d'un joueur au plus
-local POWER_DEATH = 4       -- puissance perdue a chaque mort
-local POWER_EVERY = 300     -- secondes pour regagner un point de puissance, en jeu
-local SAFE = 1              -- la zone sure fait (2 x SAFE + 1) chunks de cote autour du point de depart
-local HOME_DELAY = 5        -- secondes d'attente, sans bouger, avant d'etre ramene a la base
+-- Ce que l'hote peut regler (mod.json, « reglages »).
+local POWER_MAX = reglage("power_max", 10)               -- puissance d'un joueur au plus
+local POWER_START = math.min(POWER_MAX, reglage("power_depart", 10))   -- puissance d'un nouveau venu
+local POWER_DEATH = reglage("power_mort", 4)             -- puissance perdue a chaque mort
+local POWER_EVERY = reglage("power_minutes", 5) * 60     -- secondes pour regagner un point de puissance, en jeu
+local SAFE = reglage("zone_sure", 1)                     -- la zone sure fait (2 x SAFE + 1) chunks de cote autour du point de depart
+local HOME_DELAY = reglage("delai_base", 5)              -- secondes d'attente, sans bouger, avant d'etre ramene a la base
+local FRIENDLY_FIRE = reglage("amis_frappent", false)    -- membres et allies peuvent se frapper
+local ALLY_ACCESS = reglage("allies_ouvrent", true)      -- les allies ouvrent coffres et portes sur nos terres
 local NAME_MAX = 16
 
-rules.set("pvp", true)
+rules.set("pvp", reglage("pvp", true))
+if not reglage("mobs", true) then rules.set("mobs", false) end
+if not reglage("regen", true) then rules.set("regen", false) end
 
 -- ------------------------------------------------------------------------------------------------
 -- Ce que le mod retient, enregistre avec le monde.
@@ -89,7 +95,7 @@ local function safe(cx, cz)
 end
 
 local function power_of(name)
-  if power[name] == nil then power[name] = tonumber(store.get("p:" .. name) or "") or POWER_MAX end
+  if power[name] == nil then power[name] = math.min(POWER_MAX, tonumber(store.get("p:" .. name) or "") or POWER_START) end
   return power[name]
 end
 
@@ -431,7 +437,7 @@ end)
 on("interact", function(p, x, y, z)
   local cx, cz = chunk_of(x, z)
   local owner = claims[cx .. "," .. cz]
-  if owner and owner ~= faction_of[p.name] and relation(faction_of[p.name], owner) ~= "allie" then
+  if owner and owner ~= faction_of[p.name] and not (ALLY_ACCESS and relation(faction_of[p.name], owner) == "allie") then
     p:info("Ces terres sont a la faction " .. owner .. ".")
     return false
   end
@@ -440,7 +446,7 @@ end)
 -- Pas de coup entre membres ou allies, ni dans la zone sure.
 on("hit", function(p, victim)
   local r = relation(faction_of[p.name], faction_of[victim])
-  if r == "membre" or r == "allie" then
+  if not FRIENDLY_FIRE and (r == "membre" or r == "allie") then
     p:info(victim .. " est de votre camp.")
     return false
   end

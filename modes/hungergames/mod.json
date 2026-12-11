@@ -10,5 +10,20 @@
     "tags": ["pvp", "survie", "arene"],
     "players": 12,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Tributs pour commencer", "description": "Nombre de tributs à réunir avant le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 12, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente une fois assez de tributs réunis.", "type": "nombre", "defaut": 20, "min": 5, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "socle", "nom": "Temps sur le socle", "description": "Secondes passées immobile sur son socle avant le signal.", "type": "nombre", "defaut": 10, "min": 1, "max": 30, "pas": 1, "unite": "s"},
+    {"cle": "grace", "nom": "Paix au début", "description": "Secondes sans combat après le signal, le temps de courir.", "type": "nombre", "defaut": 15, "min": 0, "max": 300, "pas": 5, "unite": "s"},
+    {"cle": "arene", "nom": "Taille de l'arène", "description": "Distance du centre au bord de l'arène.", "type": "nombre", "defaut": 90, "min": 50, "max": 150, "pas": 10, "unite": "blocs"},
+    {"cle": "coffres", "nom": "Coffres dans l'arène", "description": "Coffres dispersés dans l'arène, en plus de ceux de la corne.", "type": "nombre", "defaut": 24, "min": 0, "max": 60, "pas": 4},
+    {"cle": "coffres_minutes", "nom": "Coffres regarnis après", "description": "Minutes avant que les coffres se regarnissent (0 : jamais).", "type": "nombre", "defaut": 5, "min": 0, "max": 20, "pas": 1, "unite": "min"},
+    {"cle": "match_a_mort_minutes", "nom": "Match à mort après", "description": "Minutes avant que les survivants soient ramenés à la corne.", "type": "nombre", "defaut": 10, "min": 1, "max": 30, "pas": 1, "unite": "min"},
+    {"cle": "match_a_mort_survivants", "nom": "Match à mort anticipé", "description": "Le match à mort avance s'il ne reste que ce nombre de tributs (1 : jamais).", "type": "nombre", "defaut": 3, "min": 1, "max": 8, "pas": 1, "unite": "joueurs"},
+    {"cle": "zone_finale", "nom": "Zone du match à mort", "description": "Distance du centre au bord de la zone du match à mort.", "type": "nombre", "defaut": 18, "min": 14, "max": 40, "pas": 2, "unite": "blocs"},
+    {"cle": "construire", "nom": "Casser et poser des blocs", "description": "Les tributs peuvent casser et poser des blocs dans l'arène.", "type": "interrupteur", "defaut": false},
+    {"cle": "regen", "nom": "Régénération naturelle", "description": "La vie remonte d'elle-même quand on a mangé.", "type": "interrupteur", "defaut": true},
+    {"cle": "mobs", "nom": "Monstres", "description": "Des monstres peuvent apparaître dans l'arène.", "type": "interrupteur", "defaut": false}
+  ]
 }

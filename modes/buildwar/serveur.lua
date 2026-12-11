@@ -1,7 +1,8 @@
 -- BuildWar : un theme est tire au sort, chacun recoit une parcelle et tous les blocs du jeu. Trois minutes
--- pour batir ; puis l'on visite chaque parcelle, et chacun note celle des autres de 1 a 5 avec /note. La
+-- (reglable) pour batir ; puis l'on visite chaque parcelle, et chacun note celle des autres de 1 a 5 avec /note. La
 -- meilleure moyenne gagne.
-local BUILD, VISIT = 180, 15
+local BUILD = reglage("construction", 180)   -- secondes pour batir
+local VISIT = reglage("visite", 15)          -- secondes de visite par parcelle
 local THEMES = { "un torii", "un chateau", "un dragon", "une maison de the", "un bateau", "un pont", "une lanterne geante", "un jardin zen", "une tour", "un monstre" }
 local theme, owner, votes, stage, visiting, left = "", {}, {}, "batir", 0, BUILD
 
@@ -15,7 +16,7 @@ local function visit(g, k)
 end
 
 local the_game
-the_game = minigame{ id = "buildwar", name = "BuildWar", min = 2, pvp = false, endless = true, mode = "creatif", places = 12,
+the_game = minigame{ id = "buildwar", name = "BuildWar", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), pvp = false, endless = true, mode = "creatif", places = 12,
   build = function(g)
     theme, owner, votes, stage, visiting, left = THEMES[g:roll(#THEMES)], {}, {}, "batir", 0, BUILD
   end,

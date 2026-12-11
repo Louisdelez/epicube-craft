@@ -1,18 +1,21 @@
 -- Arrow : un arc, une seule fleche, et elle tue d'un coup. Chaque victoire rend une fleche ; une fleche
--- manquee est perdue, il reste le sabre de bois. On revient apres chaque mort. Le premier a 10 gagne.
-local GOAL = 10
+-- manquee est perdue, il reste le sabre de bois. On revient apres chaque mort. Le premier a 10 (reglable) gagne.
+local GOAL = reglage("points_victoire", 10)        -- victoires pour gagner
+local POWER = reglage("puissance_arc", 5)          -- enchantement puissance de l'arc
+local ARROWS = reglage("fleches_depart", 1)        -- fleches a chaque retour en jeu
+local REWARD = reglage("fleches_par_victoire", 1)  -- fleches rendues a chaque victoire
 
 local function kit(p)
-  p:give_enchanted("arc_yumi", "puissance", 5)
+  p:give_enchanted("arc_yumi", "puissance", POWER)
   p:give("bokken", 1)
-  p:give("fleche", 1)
+  p:give("fleche", ARROWS)
 end
 
 local function named(name)
   for _, p in ipairs(players()) do if p.name == name then return p end end
 end
 
-minigame{ id = "arrow", name = "Arrow", min = 2, endless = true,
+minigame{ id = "arrow", name = "Arrow", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), endless = true,
   build = function(g)
     world.fill(g.ox - 12, g.oy, g.oz - 12, g.ox + 12, g.oy, g.oz + 12, "herbe")
     for _, w in ipairs({ { -12, -12, 12, -12 }, { -12, 12, 12, 12 }, { -12, -12, -12, 12 }, { 12, -12, 12, 12 } }) do
@@ -32,7 +35,7 @@ minigame{ id = "arrow", name = "Arrow", min = 2, endless = true,
   death = function(g, p, by)
     local killer = by and named(by)
     if killer then
-      killer:give("fleche", 1)
+      if REWARD > 0 then killer:give("fleche", REWARD) end
       if (g.kills[by] or 0) >= GOAL then g:win(by .. " remporte la partie d'Arrow !") end
     end
     return true

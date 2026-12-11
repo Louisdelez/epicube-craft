@@ -3,14 +3,14 @@
 -- autres ou vers le centre, mieux garni. Tomber dans le vide tue, il n'y a pas de seconde vie : le dernier
 -- debout gagne. Les coffres se regarnissent une fois en cours de partie.
 
-local MIN_PLAYERS = 2
-local COUNTDOWN = 15        -- secondes d'attente une fois assez de joueurs reunis
-local CAGE = 8              -- secondes passees dans la cage avant qu'elle s'ouvre
+local MIN_PLAYERS = reglage("joueurs_min", 2)
+local COUNTDOWN = reglage("compte_a_rebours", 15) -- secondes d'attente une fois assez de joueurs reunis
+local CAGE = reglage("cage", 8)                   -- secondes passees dans la cage avant qu'elle s'ouvre
 local HEIGHT = 250          -- altitude des iles
 local RADIUS = 34           -- du centre a chaque ile
 local ISLANDS = 8
-local REFILL = 180          -- secondes avant que les coffres se regarnissent
-local SUDDEN = 480          -- secondes avant la mort subite
+local REFILL = reglage("coffres_minutes", 3) * 60     -- secondes avant que les coffres se regarnissent (0 : jamais)
+local SUDDEN = reglage("mort_subite_minutes", 8) * 60 -- secondes avant la mort subite
 
 -- Butin des iles (de quoi s'armer et batir) et du centre (de quoi gagner) : objet, minimum, maximum, chances sur 10.
 local LOOT = {
@@ -27,9 +27,9 @@ local LOOT_MID = {
 }
 local LOOT_MID_ARMOR = { "casque_kabuto_de_fer", "cuirasse_do_de_fer", "cuissards_haidate_de_fer", "jambieres_suneate_de_fer" }
 
-rules.set("mobs", false)
+rules.set("mobs", reglage("mobs", false))
 rules.set("pvp", false)
-rules.set("regen", true)
+rules.set("regen", reglage("regen", true))
 
 local phase = "attente"     -- attente, cage, jeu, fin
 local wait, ticks, clock = COUNTDOWN, 0, 0

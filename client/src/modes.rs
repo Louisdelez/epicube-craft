@@ -36,7 +36,7 @@ fn builtin(id: &str, name: &str, about: &str, mode: u8, cheats: bool) -> Mode {
     }
 }
 
-fn from_pack(pack: Pack) -> Option<Mode> {
+pub(crate) fn from_pack(pack: Pack) -> Option<Mode> {
     let def = pack.manifest.mode.clone()?;
     let game = shared::commands::index_of(&shared::commands::MODES, &def.game).unwrap_or(shared::rules::SURVIVAL);
     Some(Mode {

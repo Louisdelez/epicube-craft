@@ -855,6 +855,22 @@ pub mod server {
         pub fn remove(key: &str) {
             call(op::STORE_SET, &[key.into(), Val::Nil]);
         }
+
+        /// Un réglage choisi par l'hôte (les « reglages » du mod.json) : son texte (« oui », « 20 », « normal »), ou
+        /// None s'il a gardé la valeur par défaut.
+        pub fn reglage(key: &str) -> Option<String> {
+            get(&format!("reglage.{key}"))
+        }
+
+        /// Un réglage oui/non, sinon `default`.
+        pub fn reglage_bool(key: &str, default: bool) -> bool {
+            reglage(key).map_or(default, |v| matches!(v.as_str(), "oui" | "1" | "true"))
+        }
+
+        /// Un réglage nombre, sinon `default`.
+        pub fn reglage_num(key: &str, default: f64) -> f64 {
+            reglage(key).and_then(|v| v.parse().ok()).unwrap_or(default)
+        }
     }
 }
 

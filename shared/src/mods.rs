@@ -72,6 +72,91 @@ pub struct Manifest {
     /// Le mod est un mode de jeu : il se choisit a l'ecran « Heberger une partie ».
     #[serde(default)]
     pub mode: Option<ModeDef>,
+    /// Ce que l'hote regle avant d'ouvrir la partie (la page « Reglages de la partie », sous la roue dentee de l'ecran
+    /// Jouer). Le script les lit par `reglage(cle, defaut)` (Lua) ou `store::reglage` (Rust).
+    #[serde(default, alias = "reglages", skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<Setting>,
+}
+
+/// Un reglage d'un mod : un interrupteur, un nombre, un choix ou un texte.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Setting {
+    /// La cle sous laquelle le script le lit (minuscules, chiffres, `_`).
+    #[serde(alias = "cle")]
+    pub key: String,
+    #[serde(alias = "nom")]
+    pub name: String,
+    /// Ce qu'il change, en une phrase.
+    #[serde(default, alias = "description")]
+    pub about: String,
+    /// « interrupteur », « nombre », « choix » ou « texte ».
+    #[serde(default, rename = "type")]
+    pub kind: String,
+    /// La valeur par defaut : vrai ou faux, un nombre, l'un des choix, un texte.
+    #[serde(default, alias = "defaut", with = "loose")]
+    pub default: String,
+    #[serde(default)]
+    pub min: Option<i64>,
+    #[serde(default)]
+    pub max: Option<i64>,
+    /// Le pas des boutons - et +.
+    #[serde(default, alias = "pas")]
+    pub step: Option<i64>,
+    /// L'unite affichee apres un nombre (« s », « blocs »).
+    #[serde(default, alias = "unite")]
+    pub unit: String,
+    #[serde(default, alias = "choix")]
+    pub choices: Vec<String>,
+}
+
+/// Un reglage se lit dans le store du mod sous cette cle.
+pub const SETTING_PREFIX: &str = "reglage.";
+
+impl Setting {
+    pub fn is_switch(&self) -> bool {
+        matches!(self.kind.as_str(), "interrupteur" | "switch" | "bool") || (self.kind.is_empty() && matches!(self.default.as_str(), "oui" | "non"))
+    }
+
+    pub fn is_number(&self) -> bool {
+        matches!(self.kind.as_str(), "nombre" | "number" | "int") || (self.kind.is_empty() && self.default.parse::<i64>().is_ok())
+    }
+
+    pub fn is_choice(&self) -> bool {
+        matches!(self.kind.as_str(), "choix" | "choice") || (self.kind.is_empty() && !self.choices.is_empty())
+    }
+
+    /// Une valeur remise dans les bornes du reglage (un interrupteur vaut « oui » ou « non »).
+    pub fn clean(&self, v: &str) -> String {
+        if self.is_switch() {
+            return if matches!(v, "oui" | "1" | "true" | "vrai") { "oui" } else { "non" }.into();
+        }
+        if self.is_number() {
+            let n = v.trim().parse::<i64>().or_else(|_| self.default.parse::<i64>()).unwrap_or(0);
+            return n.clamp(self.min.unwrap_or(i64::MIN), self.max.unwrap_or(i64::MAX)).to_string();
+        }
+        if self.is_choice() && !self.choices.iter().any(|c| c == v) {
+            return self.choices.first().cloned().unwrap_or_default();
+        }
+        v.chars().take(200).collect()
+    }
+}
+
+/// Les valeurs par defaut ecrites en JSON comme on veut : `true`, `20`, `"normal"`.
+mod loose {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &str, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(v)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+        Ok(match serde_json::Value::deserialize(d)? {
+            serde_json::Value::Bool(b) => if b { "oui" } else { "non" }.into(),
+            serde_json::Value::Number(n) => n.as_i64().map_or_else(|| n.to_string(), |i| i.to_string()),
+            serde_json::Value::String(s) => s,
+            _ => String::new(),
+        })
+    }
 }
 
 /// Un mode de jeu apporte par un mod (UHC, Bed Wars...).

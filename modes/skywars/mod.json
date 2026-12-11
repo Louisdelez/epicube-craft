@@ -10,5 +10,14 @@
     "tags": ["pvp", "mini-jeu", "iles"],
     "players": 8,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs à réunir avant le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 8, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente une fois assez de joueurs réunis.", "type": "nombre", "defaut": 15, "min": 5, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "cage", "nom": "Temps dans la cage", "description": "Secondes passées dans la cage avant qu'elle s'ouvre.", "type": "nombre", "defaut": 8, "min": 1, "max": 30, "pas": 1, "unite": "s"},
+    {"cle": "coffres_minutes", "nom": "Coffres regarnis après", "description": "Minutes avant que les coffres se regarnissent (0 : jamais).", "type": "nombre", "defaut": 3, "min": 0, "max": 20, "pas": 1, "unite": "min"},
+    {"cle": "mort_subite_minutes", "nom": "Mort subite après", "description": "Minutes avant la mort subite : plus de régénération, la vie baisse.", "type": "nombre", "defaut": 8, "min": 1, "max": 30, "pas": 1, "unite": "min"},
+    {"cle": "regen", "nom": "Régénération naturelle", "description": "La vie remonte d'elle-même avant la mort subite.", "type": "interrupteur", "defaut": true},
+    {"cle": "mobs", "nom": "Monstres", "description": "Des monstres peuvent apparaître sur les îles.", "type": "interrupteur", "defaut": false}
+  ]
 }

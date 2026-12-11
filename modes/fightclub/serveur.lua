@@ -1,17 +1,20 @@
 -- FightClub : une arene fermee, le meme equipement pour tout le monde, et l'on revient aussitot apres
--- chaque mort. Le premier a 15 victoires l'emporte.
-local GOAL = 15
+-- chaque mort. Le premier a 15 victoires (reglable) l'emporte.
+local GOAL = reglage("points_victoire", 15)
+local KIT = reglage("equipement", "fer")      -- pierre, fer ou diamant
+local ARROWS = reglage("fleches", 12)
 
 local function kit(p)
-  p:give("katana_en_fer", 1)
+  p:give(KIT == "pierre" and "katana_en_pierre" or KIT == "diamant" and "katana_en_diamant" or "katana_en_fer", 1)
   p:give("arc_yumi", 1)
-  p:give("fleche", 12)
-  p:give("casque_kabuto_de_fer", 1)
-  p:give("cuirasse_do_de_fer", 1)
+  if ARROWS > 0 then p:give("fleche", ARROWS) end
+  local armor = KIT == "pierre" and "bambou" or "fer"
+  p:give("casque_kabuto_de_" .. armor, 1)
+  p:give("cuirasse_do_de_" .. armor, 1)
   p:give("viande_cuite", 4)
 end
 
-minigame{ id = "fightclub", name = "FightClub", min = 2, endless = true,
+minigame{ id = "fightclub", name = "FightClub", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), endless = true,
   build = function(g)
     world.fill(g.ox - 13, g.oy, g.oz - 13, g.ox + 13, g.oy, g.oz + 13, "sable")
     for _, w in ipairs({ { -13, -13, 13, -13 }, { -13, 13, 13, 13 }, { -13, -13, -13, 13 }, { 13, -13, 13, 13 } }) do

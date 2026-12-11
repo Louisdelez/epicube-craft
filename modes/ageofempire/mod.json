@@ -14,5 +14,17 @@
     ],
     "players": 16,
     "game": "survie"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs nécessaires pour lancer le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 16, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente avant le départ, une fois assez de joueurs.", "type": "nombre", "defaut": 15, "min": 0, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "amis_frappent", "nom": "Tir ami", "description": "Les joueurs d'une même équipe peuvent se blesser.", "type": "interrupteur", "defaut": false},
+    {"cle": "equipes", "nom": "Royaumes", "description": "Nombre de royaumes au plus, de deux à quatre.", "type": "nombre", "defaut": 4, "min": 2, "max": 4, "pas": 1},
+    {"cle": "grace", "nom": "Paix au début", "description": "Secondes sans combat entre joueurs au départ.", "type": "nombre", "defaut": 120, "min": 0, "max": 900, "pas": 10, "unite": "s"},
+    {"cle": "assauts", "nom": "Ouverture des assauts", "description": "Secondes avant que les cœurs puissent être attaqués.", "type": "nombre", "defaut": 300, "min": 0, "max": 1800, "pas": 30, "unite": "s"},
+    {"cle": "coeur", "nom": "Solidité des cœurs", "description": "Coups que tient le cœur d'un royaume avant de tomber.", "type": "nombre", "defaut": 5, "min": 1, "max": 50, "pas": 1, "unite": "coups"},
+    {"cle": "mobs", "nom": "Créatures", "description": "Laisse apparaître les créatures dans le monde.", "type": "interrupteur", "defaut": false},
+    {"cle": "age_fer_minutes", "nom": "Âge du fer", "description": "Minutes avant l'âge du fer, qui équipe chaque joueur en fer.", "type": "nombre", "defaut": 4, "min": 1, "max": 60, "pas": 1, "unite": "min"},
+    {"cle": "age_diamant_minutes", "nom": "Âge du diamant", "description": "Minutes avant l'âge du diamant et son équipement.", "type": "nombre", "defaut": 8, "min": 1, "max": 60, "pas": 1, "unite": "min"}
+  ]
 }

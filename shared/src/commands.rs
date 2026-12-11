@@ -157,8 +157,6 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "profil", alias: "fetchprofile", args: &[(Arg::Text, true)], help: "Profil d'un joueur : /profil nom <nom>, /profil id <identifiant>, /profil entite <cible> (copier, donner sa tête, son wara-ningyō)", cheat: true },
     Spec { name: "paquet", alias: "datapack", args: &[(Arg::Text, true)], help: "Les paquets de données (paquets/ du monde) : /paquet liste [disponibles|actifs], activer <paquet> [premier|dernier|avant <paquet>|apres <paquet>], desactiver <paquet>, creer <nom> <description>", cheat: true },
     Spec { name: "epreuve", alias: "test", args: &[(Arg::Text, true)], help: "Les épreuves (shiken) : /epreuve lancer <épreuves> [fois] [jusqu_a_l_echec] [rotation] [par_rangée], lancer_plusieurs, lancer_ici, lancer_proche, lancer_vise, relancer_echecs, verifier, trouver, remettre_proche|ici|vise, effacer_vise|ici|tout [rayon], arreter, pos [nom], creer <nom> [largeur [hauteur profondeur]]", cheat: true },
-    Spec { name: "publier", alias: "publish", args: &[(Arg::Text, false)], help: "Ouvrir la partie au réseau local : /publier [commandes : vrai|faux] [port]", cheat: true },
-    Spec { name: "depublier", alias: "unpublish", args: &[], help: "Fermer la partie au réseau local (les autres joueurs s'en vont)", cheat: true },
     Spec { name: "version", alias: "ver", args: &[(Arg::Text, false)], help: "La version du jeu et du protocole", cheat: false },
     Spec { name: "recharger", alias: "reload", args: &[(Arg::Text, false)], help: "Relire les données gardées à part (équipes, barres, bannis, tableau…)", cheat: true },
     Spec { name: "mesure", alias: "perf", args: &[(Arg::Text, false)], help: "Mesures : /mesure, /mesure demarrer, /mesure arreter", cheat: true },

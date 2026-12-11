@@ -14,5 +14,11 @@
     ],
     "players": 8,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs nécessaires pour lancer le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 8, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente avant le départ, une fois assez de joueurs.", "type": "nombre", "defaut": 15, "min": 0, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "intervalle", "nom": "Intervalle des évènements", "description": "Secondes entre deux évènements qui frappent tout le monde.", "type": "nombre", "defaut": 15, "min": 5, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "evenements_degats", "nom": "Évènements qui blessent", "description": "Garde l'explosion au centre et le coup de froid parmi les évènements.", "type": "interrupteur", "defaut": true}
+  ]
 }

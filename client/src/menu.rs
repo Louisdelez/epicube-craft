@@ -19,6 +19,8 @@ pub enum Action {
     Host,
     /// Rejoindre la partie a cette adresse.
     JoinAt(String),
+    /// Demander a entrer dans une partie privee d'un ami (son identifiant a l'annuaire, son hote).
+    AskToJoin(String, String),
 }
 
 struct W<'a> {
@@ -151,89 +153,343 @@ fn seed_char(c: char) -> bool {
     !c.is_control()
 }
 
-fn address_char(c: char) -> bool {
-    c.is_ascii_graphic()
-}
-
-/// Les quatre barres du ping d'une adresse, et ses millisecondes, a partir de `px`.
-fn ping_bars(wd: &mut W, b: &crate::browser::Browser, address: &str, px: f32, y: f32) {
-    let s = wd.s;
-    let ping = b.ping(address);
-    let lit = ping.flatten().map_or(0, crate::browser::bars);
-    for i in 0..4 {
-        let h = (3.0 + 3.0 * i as f32) * s;
-        wd.ui.rect(px + i as f32 * 4.0 * s, y + 19.0 * s - h, 3.0 * s, h, if i < lit { [0.3, 0.86, 0.36, 1.0] } else { [0.26, 0.26, 0.32, 1.0] });
-    }
-    let ms = match ping {
-        None => "...".to_string(),
-        Some(None) => "- ms".to_string(),
-        Some(Some(ms)) => format!("{ms} ms"),
+/// L'interrupteur a glissiere (22 points sur 12) : une pastille arrondie, grise eteinte, verte allumee, et son bouton
+/// blanc.
+fn switch(ui: &mut Ui, s: f32, x: f32, y: f32, on: bool) {
+    let (sw, sh) = (22.0 * s, 12.0 * s);
+    let pill = |ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
+        ui.rect(x + 2.0 * s, y, w - 4.0 * s, h, col);
+        ui.rect(x + s, y + s, w - 2.0 * s, h - 2.0 * s, col);
+        ui.rect(x, y + 2.0 * s, w, h - 4.0 * s, col);
     };
-    wd.ui.text(px + 19.0 * s, y + 9.0 * s, s, &ms, if lit > 0 { WHITE } else { GREY });
+    let track = if on { [0.2, 0.78, 0.35, 1.0] } else { [0.34, 0.34, 0.4, 1.0] };
+    pill(ui, x, y, sw, sh, track);
+    let kx = if on { x + sw - sh + s } else { x + s };
+    pill(ui, kx, y + s, sh - 2.0 * s, sh - 2.0 * s, WHITE);
 }
 
-/// G97 : le panneau « Réseau local » de l'ecran Jouer : les serveurs gardes, les parties entendues sur le reseau
-/// local (« Recherche de parties sur votre réseau local »), puis une adresse a rejoindre ou a garder
-/// (JoinMultiplayerScreen, DirectJoinServerScreen, EditServerScreen).
-fn local_panel(wd: &mut W, b: &mut crate::browser::Browser, field: &mut u8, blink: bool, [lx, lw, head, bottom]: [f32; 4]) -> Option<Action> {
-    let (s, bh, rh) = (wd.s, 20.0 * wd.s, 26.0 * wd.s);
-    let mut out = None;
-    let games = b.lan_games();
-    wd.ui.text(lx, head + 6.0 * s, s, &format!("Réseau local : {} partie{}", games.len(), if games.len() > 1 { "s" } else { "" }), [1.0, 0.86, 0.36, 1.0]);
-    let mut y = head + bh + 6.0 * s;
-    let foot = bottom - 2.0 * bh - 14.0 * s;
-    for addr in b.saved.clone() {
-        if y + rh > foot {
+/// La roue dentee, dix points sur dix, dans un bouton carre (les reglages de la partie) ; vrai au clic.
+fn gear(wd: &mut W, x: f32, y: f32, size: f32) -> bool {
+    const COG: [&str; 10] = ["....##....", ".#.####.#.", "..######..", ".###..###.", "###....###", "###....###", ".###..###.", "..######..", ".#.####.#.", "....##...."];
+    let s = wd.s;
+    let hot = wd.over(x, y, size, size);
+    wd.ui.bevel(x, y, size, size, s, if hot { [0.85, 0.65, 0.16, 1.0] } else { [0.16, 0.16, 0.22, 1.0] }, [0.4, 0.4, 0.5, 1.0], [0.06, 0.06, 0.09, 1.0]);
+    let (dx, dy) = (x + ((size - 10.0 * s) / 2.0).floor(), y + ((size - 10.0 * s) / 2.0).floor());
+    for (r, line) in COG.iter().enumerate() {
+        for (c, ch) in line.bytes().enumerate() {
+            if ch == b'#' {
+                wd.ui.rect(dx + c as f32 * s, dy + r as f32 * s, s, s, [0.86, 0.88, 0.94, 1.0]);
+            }
+        }
+    }
+    if hot {
+        crate::narrateur::hover("Réglages de la partie");
+    }
+    if hot && wd.click {
+        crate::audio::play("clic", 0.6);
+    }
+    hot && wd.click
+}
+
+/// Un texte raccourci (avec « … ») pour tenir dans `width`.
+fn fit(text: &str, width: f32, s: f32) -> String {
+    if Ui::text_width(text, s) <= width {
+        return text.to_string();
+    }
+    let mut out: String = text.to_string();
+    while !out.is_empty() && Ui::text_width(&format!("{out}…"), s) > width {
+        out.pop();
+    }
+    format!("{}…", out.trim_end())
+}
+
+/// Ce qu'affiche un nombre des reglages : ses valeurs speciales en mots, sinon le nombre et son unite.
+fn number_text(key: &crate::reglages::Key, v: i64, unit: &str) -> String {
+    use crate::reglages::Key;
+    match (key, v) {
+        (Key::Border, 0) => "sans limite".into(),
+        (Key::Idle, 0) => "jamais".into(),
+        (Key::Protection, 0) => "aucune".into(),
+        (Key::Game(r), -1) if *r == shared::gamerules::find("rayon_du_feu").unwrap_or(usize::MAX) => "partout".into(),
+        _ if unit.is_empty() => v.to_string(),
+        _ => format!("{v} {unit}"),
+    }
+}
+
+/// La page « Reglages de la partie » : a gauche les rubriques, a droite leurs reglages en interrupteurs, nombres
+/// (- et +, ou taper la valeur), choix (< et >) et textes, comme les reglages d'un serveur Discord. Une recherche
+/// parcourt toutes les rubriques ; « Par defaut » remet la rubrique comme a l'origine. Chaque changement se garde.
+fn reglages_page(sh: &mut Shell, wd: &mut W, inp: &Input, blink: bool, (w, h): (f32, f32), gold: [f32; 4]) -> Action {
+    use crate::reglages::{Ctl, Key};
+    use winit::keyboard::KeyCode;
+    let s = wd.s;
+    let bh = 20.0 * s;
+    let Some(mut page) = sh.reglages.take() else {
+        sh.screen = Screen::Multi;
+        return Action::None;
+    };
+    let Some(mode) = sh.modes.get(page.mode).cloned() else {
+        sh.screen = Screen::Multi;
+        return Action::None;
+    };
+    let heading = "Réglages de la partie";
+    let tw = Ui::text_width(heading, 3.0 * s);
+    wd.ui.title(((w - tw) / 2.0).floor(), (h * 0.03).floor(), 3.0 * s, s, heading, gold);
+    let (sw, mw, top) = (150.0 * s, 440.0 * s, (h * 0.03).floor() + 40.0 * s);
+    let sx = ((w - sw - mw - 8.0 * s) / 2.0).floor();
+    let mx = sx + sw + 8.0 * s;
+    let bottom = h - 22.0 * s;
+    let frame = ([0.07, 0.07, 0.1, 0.9], [0.04, 0.04, 0.06, 1.0], [0.3, 0.31, 0.38, 1.0]);
+    wd.ui.bevel(sx, top, sw, bottom - top, s, frame.0, frame.1, frame.2);
+    wd.ui.bevel(mx, top, mw, bottom - top, s, frame.0, frame.1, frame.2);
+    // A gauche : le mode, puis les rubriques.
+    let (ix, iw) = (sx + 6.0 * s, sw - 12.0 * s);
+    wd.ui.text(ix, top + 8.0 * s, s, &fit(&mode.name, iw, s), gold);
+    let mut y = top + 22.0 * s;
+    let searching = !page.query.trim().is_empty();
+    // Les rubriques du mode de jeu (et des mods) d'abord, puis un trait, puis celles de toute partie.
+    let base = crate::reglages::CATS.len();
+    let order: Vec<usize> = (base..page.cats.len()).chain(0..base).collect();
+    let ch = 18.0 * s;
+    for k in order {
+        let name = page.cats[k].clone();
+        if y + ch > bottom - 30.0 * s {
             break;
         }
-        let hot = wd.over(lx, y, lw, rh);
-        wd.ui.rect(lx, y, lw, rh, if hot { [0.2, 0.2, 0.28, 1.0] } else { [0.12, 0.12, 0.16, 1.0] });
-        wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, &addr, WHITE);
-        wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, "Serveur gardé", GREY);
-        ping_bars(wd, b, &crate::browser::full_address(&addr), lx + lw - 190.0 * s, y);
-        if wd.button(lx + lw - 156.0 * s, y + 3.0 * s, 76.0 * s, bh, "Oublier") {
-            b.keep(&addr, false);
+        if k == 0 && page.cats.len() > base {
+            wd.ui.rect(ix, y + s, iw, s, [0.3, 0.31, 0.38, 1.0]);
+            y += 4.0 * s;
         }
-        if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Rejoindre") {
-            out = Some(Action::JoinAt(crate::browser::full_address(&addr)));
+        let picked = page.cat == k && !searching;
+        let hot = wd.over(ix, y, iw, ch);
+        let fill = match (picked, hot) {
+            (true, _) => [0.85, 0.65, 0.16, 1.0],
+            (false, true) => [0.3, 0.3, 0.4, 1.0],
+            (false, false) => [0.14, 0.14, 0.19, 1.0],
+        };
+        wd.ui.rect(ix, y, iw, ch, fill);
+        wd.ui.text(ix + 5.0 * s, y + 5.0 * s, s, &fit(&name, iw - 10.0 * s, s), WHITE);
+        if hot {
+            crate::narrateur::hover(&name);
         }
-        y += rh + 2.0 * s;
-    }
-    for g in &games {
-        if y + rh > foot {
-            break;
+        if hot && wd.click {
+            crate::audio::play("clic", 0.6);
+            page.cat = k;
+            page.scroll = 0;
+            page.query.clear();
+            sh.field = 0;
         }
-        let hot = wd.over(lx, y, lw, rh);
-        wd.ui.rect(lx, y, lw, rh, if hot { [0.2, 0.2, 0.28, 1.0] } else { [0.12, 0.12, 0.16, 1.0] });
-        wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, &g.motd, WHITE);
-        wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, &format!("Monde en réseau local  {}", g.address), GREY);
-        ping_bars(wd, b, &g.address, lx + lw - 190.0 * s, y);
-        if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Rejoindre") {
-            out = Some(Action::JoinAt(g.address.clone()));
+        y += ch + s;
+    }
+    if wd.button(ix, bottom - 26.0 * s, iw, bh, "Terminé") {
+        page.r.save(&mode);
+        sh.screen = Screen::Multi;
+        return Action::None;
+    }
+    // A droite : la rubrique, « Par defaut », la recherche.
+    let (lx, lw) = (mx + 6.0 * s, mw - 12.0 * s);
+    let head = top + 6.0 * s;
+    let cat_name = if searching { "Recherche".to_string() } else { page.cats.get(page.cat).cloned().unwrap_or_default() };
+    wd.ui.text(lx, head + 6.0 * s, s, &cat_name, gold);
+    let search_w = 130.0 * s;
+    let search_x = lx + lw - search_w;
+    if wd.field(search_x, head, search_w, bh, "", &page.query, sh.field == 6, blink) {
+        sh.field = 6;
+        page.edit = None;
+    }
+    if page.query.is_empty() && sh.field != 6 {
+        wd.ui.text(search_x + 5.0 * s, head + 6.0 * s, s, "Rechercher", GREY);
+    }
+    let reset_w = 80.0 * s;
+    if !searching && wd.button(search_x - 6.0 * s - reset_w, head, reset_w, bh, "Par défaut") {
+        page.r.reset(&mode, &page.packs, Some(page.cat));
+        page.edit = None;
+        page.r.save(&mode);
+    }
+    // Une ligne d'aide sous l'en-tete, selon la rubrique.
+    let mut y0 = head + bh + 6.0 * s;
+    let note = match page.cat {
+        _ if searching => None,
+        3 if page.r.rules.cheats => Some("La triche est permise : tout le monde a déjà toutes les commandes."),
+        3 => Some("Les commandes allumées sont permises à tous, même sans triche."),
+        0 if !mode.keep_world => Some("Chaque partie de ce mode se joue dans un monde neuf."),
+        _ => None,
+    };
+    if let Some(n) = note {
+        wd.ui.text(lx, y0, s, &fit(n, lw, s), GREY);
+        y0 += 12.0 * s;
+    }
+    let foot = if mode.keep_world { "Pour les mondes neufs de ce mode ; un monde déjà créé garde les siens." } else { "Pour les prochaines parties de ce mode." };
+    wd.ui.text(lx, bottom - 13.0 * s, s, &fit(foot, lw, s), GREY);
+    // Les rangees.
+    let all = page.r.rows(&mode, &page.packs, sh.host.visibility);
+    let wanted = shared::commands::plain(page.query.trim());
+    let rows: Vec<&crate::reglages::Row> = if searching {
+        all.iter().filter(|r| shared::commands::plain(&r.label).contains(&wanted) || shared::commands::plain(&r.help).contains(&wanted)).collect()
+    } else {
+        all.iter().filter(|r| r.cat == page.cat).collect()
+    };
+    let rh = 30.0 * s;
+    let list_h = bottom - 18.0 * s - y0;
+    let room = ((list_h / rh).floor() as usize).max(1);
+    let most = rows.len().saturating_sub(room);
+    if wd.over(lx, y0, lw, list_h) && inp.scroll != 0.0 {
+        page.scroll = (page.scroll as i32 - inp.scroll.signum() as i32 * 2).clamp(0, most as i32) as usize;
+    }
+    page.scroll = page.scroll.min(most);
+    if most > 0 {
+        let track = room as f32 * rh - 2.0 * s;
+        let knob = (track * room as f32 / rows.len() as f32).max(8.0 * s);
+        wd.ui.rect(lx + lw + s, y0, 2.0 * s, track, [0.1, 0.1, 0.14, 1.0]);
+        wd.ui.rect(lx + lw + s, y0 + (track - knob) * page.scroll as f32 / most as f32, 2.0 * s, knob, [0.85, 0.65, 0.16, 1.0]);
+    }
+    if rows.is_empty() {
+        wd.label(lx, y0, lw, rh, "Aucun réglage ne correspond.", GREY);
+    }
+    let mut change: Option<(Key, Ctl)> = None;
+    let mut edit_hit = false;
+    let small = 16.0 * s;
+    let mut y = y0;
+    for row in rows.iter().skip(page.scroll).take(room) {
+        let hot = wd.over(lx, y, lw, rh - 2.0 * s);
+        wd.ui.rect(lx, y, lw, rh - 2.0 * s, if hot { [0.16, 0.16, 0.22, 1.0] } else { [0.1, 0.1, 0.14, 1.0] });
+        if row.changed {
+            wd.ui.rect(lx, y, 2.0 * s, rh - 2.0 * s, [0.85, 0.65, 0.16, 1.0]);
         }
-        y += rh + 2.0 * s;
+        let cy = y + ((rh - 2.0 * s - bh) / 2.0).floor();
+        let ctl_w = match &row.ctl {
+            Ctl::Switch(_) => 22.0 * s,
+            Ctl::Number { .. } => 2.0 * small + 74.0 * s,
+            Ctl::Choice { .. } => 2.0 * small + 104.0 * s,
+            Ctl::Text { .. } => 150.0 * s,
+        };
+        let cx = lx + lw - 6.0 * s - ctl_w;
+        let text_w = cx - lx - 16.0 * s;
+        wd.ui.text(lx + 8.0 * s, y + 5.0 * s, s, &fit(&row.label, text_w, s), WHITE);
+        let help = if searching { format!("{} · {}", page.cats.get(row.cat).map_or("", |c| c.as_str()), row.help) } else { row.help.clone() };
+        wd.ui.text(lx + 8.0 * s, y + 16.0 * s, s, &fit(&help, text_w, s), GREY);
+        if hot {
+            crate::narrateur::hover(&row.label);
+        }
+        let editing = page.edit.as_ref().filter(|(k, _)| *k == row.key).map(|(_, t)| t.clone());
+        match &row.ctl {
+            Ctl::Switch(on) => {
+                switch(wd.ui, s, cx, y + ((rh - 2.0 * s - 12.0 * s) / 2.0).floor(), *on);
+                if hot && wd.click {
+                    crate::audio::play("clic", 0.6);
+                    change = Some((row.key.clone(), Ctl::Switch(!on)));
+                }
+            }
+            Ctl::Number { v, min, max, step, unit } => {
+                let st = Ctl::step(*v, *step);
+                if wd.button(cx, cy, small, bh, "-") {
+                    change = Some((row.key.clone(), Ctl::Number { v: (*v - st).max(*min), min: *min, max: *max, step: *step, unit: unit.clone() }));
+                }
+                let vx = cx + small + 2.0 * s;
+                let vw = ctl_w - 2.0 * small - 4.0 * s;
+                match &editing {
+                    Some(t) => {
+                        wd.field(vx, cy, vw, bh, "", t, true, blink);
+                        if wd.over(vx, cy, vw, bh) && wd.click {
+                            edit_hit = true;
+                        }
+                    }
+                    None => {
+                        let vhot = wd.over(vx, cy, vw, bh);
+                        wd.ui.bevel(vx, cy, vw, bh, s, if vhot { [0.12, 0.12, 0.17, 1.0] } else { [0.05, 0.05, 0.07, 1.0] }, [0.02, 0.02, 0.03, 1.0], [0.36, 0.37, 0.44, 1.0]);
+                        wd.label(vx, cy, vw, bh, &number_text(&row.key, *v, unit), WHITE);
+                        if vhot && wd.click {
+                            page.edit = Some((row.key.clone(), v.to_string()));
+                            sh.field = 0;
+                            edit_hit = true;
+                        }
+                    }
+                }
+                if wd.button(cx + ctl_w - small, cy, small, bh, "+") {
+                    change = Some((row.key.clone(), Ctl::Number { v: (*v + st).min(*max), min: *min, max: *max, step: *step, unit: unit.clone() }));
+                }
+            }
+            Ctl::Choice { v, names } => {
+                let n = names.len().max(1);
+                if wd.button(cx, cy, small, bh, "<") {
+                    change = Some((row.key.clone(), Ctl::Choice { v: (v + n - 1) % n, names: names.clone() }));
+                }
+                let vx = cx + small + 2.0 * s;
+                let vw = ctl_w - 2.0 * small - 4.0 * s;
+                let vhot = wd.over(vx, cy, vw, bh);
+                wd.ui.bevel(vx, cy, vw, bh, s, if vhot { [0.12, 0.12, 0.17, 1.0] } else { [0.05, 0.05, 0.07, 1.0] }, [0.02, 0.02, 0.03, 1.0], [0.36, 0.37, 0.44, 1.0]);
+                let name = names.get(*v).map_or("", |x| x.as_str());
+                wd.label(vx, cy, vw, bh, &fit(name, vw - 6.0 * s, s), WHITE);
+                if vhot && wd.click {
+                    crate::audio::play("clic", 0.6);
+                    change = Some((row.key.clone(), Ctl::Choice { v: (v + 1) % n, names: names.clone() }));
+                }
+                if wd.button(cx + ctl_w - small, cy, small, bh, ">") {
+                    change = Some((row.key.clone(), Ctl::Choice { v: (v + 1) % n, names: names.clone() }));
+                }
+            }
+            Ctl::Text { v, hint, .. } => {
+                let shown = editing.clone().unwrap_or_else(|| v.clone());
+                // On voit la fin d'un long texte.
+                let mut tail = shown.as_str();
+                while Ui::text_width(tail, s) > ctl_w - 14.0 * s && !tail.is_empty() {
+                    let cut = tail.char_indices().nth(1).map_or(tail.len(), |(k, _)| k);
+                    tail = &tail[cut..];
+                }
+                if wd.field(cx, cy, ctl_w, bh, "", tail, editing.is_some(), blink) {
+                    if editing.is_none() {
+                        page.edit = Some((row.key.clone(), v.clone()));
+                    }
+                    sh.field = 0;
+                    edit_hit = true;
+                }
+                if shown.is_empty() && editing.is_none() {
+                    wd.ui.text(cx + 5.0 * s, cy + 6.0 * s, s, &fit(hint, ctl_w - 10.0 * s, s), GREY);
+                }
+            }
+        }
+        y += rh;
     }
-    if games.is_empty() && y + 12.0 * s < foot {
-        let text = "Recherche de parties sur votre réseau local...";
-        wd.ui.text((lx + (lw - Ui::text_width(text, s)) / 2.0).floor(), y + 10.0 * s, s, text, GREY);
+    // La saisie : la recherche, ou le texte de la rangee qu'on modifie (un texte se garde a chaque lettre, un nombre a
+    // Entree ou quand on clique ailleurs).
+    let enter = inp.pressed.contains(&KeyCode::Enter) || inp.pressed.contains(&KeyCode::NumpadEnter);
+    if sh.field == 6 {
+        let before = page.query.clone();
+        type_into(&mut page.query, inp, 30, seed_char);
+        if page.query != before {
+            page.scroll = 0;
+        }
+    } else if let Some((key, mut t)) = page.edit.take() {
+        let row = all.iter().find(|r| r.key == key).cloned();
+        match row.map(|r| r.ctl) {
+            Some(Ctl::Text { max, hint, .. }) => {
+                type_into(&mut t, inp, max, seed_char);
+                change = change.or(Some((key.clone(), Ctl::Text { v: t.clone(), hint, max })));
+                if !(enter || (wd.click && !edit_hit)) {
+                    page.edit = Some((key, t));
+                }
+            }
+            Some(Ctl::Number { min, max, step, unit, .. }) => {
+                type_into(&mut t, inp, 9, |c| c.is_ascii_digit() || c == '-');
+                if enter || (wd.click && !edit_hit) {
+                    if let Ok(v) = t.trim().parse::<i64>() {
+                        change = change.or(Some((key, Ctl::Number { v: v.clamp(min, max), min, max, step, unit })));
+                    }
+                } else {
+                    page.edit = Some((key, t));
+                }
+            }
+            _ => {}
+        }
     }
-    // La connexion directe : une adresse (le port par defaut s'il manque), a rejoindre ou a garder.
-    let fy = bottom - bh - 8.0 * s;
-    wd.ui.text(lx, fy - 11.0 * s, s, "Adresse du serveur", GREY);
-    let fw = lw - 2.0 * 76.0 * s - 8.0 * s;
-    if wd.field(lx, fy, fw, bh, "", &b.direct, *field == 4, blink) {
-        *field = 4;
+    if let Some((key, ctl)) = change {
+        if let Some(v) = page.r.set(&mode, &page.packs, &key, &ctl) {
+            sh.host.visibility = v;
+        }
+        page.r.save(&mode);
     }
-    let ready = !b.direct.trim().is_empty();
-    if wd.button(lx + fw + 4.0 * s, fy, 76.0 * s, bh, "Garder") && ready {
-        let a = b.direct.trim().to_string();
-        b.keep(&a, true);
-        b.direct.clear();
-    }
-    if wd.button(lx + lw - 76.0 * s, fy, 76.0 * s, bh, "Rejoindre") && ready {
-        out = Some(Action::JoinAt(crate::browser::full_address(&b.direct)));
-    }
-    out
+    sh.reglages = Some(page);
+    Action::None
 }
 
 /// G21 : les phrases du titre, a nous (theme japonais), dont une est tiree a chaque lancement ; certains jours ont
@@ -358,7 +614,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             // Puis Parametres et Quitter cote a cote.
             let mut y = (h * 0.44).floor();
             if wd.button(x, y, bw, bh, "Jouer") {
-                sh.open_section(0);
+                sh.open_play();
             }
             y += bh + gap + (4.0 * s).floor();
             let half = ((bw - gap) / 2.0).floor();
@@ -391,7 +647,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             wd.ui.text(4.0 * s, h - 12.0 * s, s, "Epicube Craft 0.19.0", GREY);
         }
         Screen::Multi => {
-            let heading = ["Jouer", "Solo", "Multijoueur", "En ligne"][sh.section.min(3) as usize];
+            let heading = "Jouer";
             title(&mut wd, heading, (h * 0.03).floor(), 3.0 * s);
             let Some(b) = sh.browser.as_mut() else { return action };
             b.poll();
@@ -411,18 +667,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     modes.push(c.clone());
                 }
             }
-            // G97 : le reseau local, les serveurs gardes et la connexion directe.
-            if !crate::plat::WEB {
-                modes.push((crate::browser::LOCAL.into(), "Réseau local".into(), b.lan_games().len() + b.saved.len()));
-            }
-            // G106 : la partie ouverte depuis le titre : les modes qu'on heberge (Solo), le reseau local (Multijoueur),
-            // les parties d'Epicube Hub (En ligne).
-            match sh.section {
-                1 => modes.retain(|m| sh.modes.iter().any(|k| k.id == m.0)),
-                2 => modes.retain(|m| m.0 == crate::browser::LOCAL),
-                3 => modes.retain(|m| online.iter().any(|c| c.0 == m.0)),
-                _ => {}
-            }
+
             if !modes.iter().any(|m| m.0 == b.mode) {
                 b.mode = modes.first().map(|m| m.0.clone()).unwrap_or_default();
             }
@@ -437,10 +682,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             let picked_name = modes.iter().find(|c| c.0 == b.mode).map_or(String::new(), |c| c.1.clone());
             modes.retain(|m| wanted.is_empty() || shared::commands::plain(&m.1).contains(&wanted));
             let mut y = top + 12.0 * s + bh;
-            // La liste s'arrete au-dessus du type de monde (et de ses couches ou de son pays) quand il se montre.
-            let typed = !crate::plat::WEB && sh.modes.iter().any(|m| m.id == b.mode && m.keep_world);
-            let extra = shared::sekai::flat(sh.host.kind).is_some() || sh.host.kind == shared::sekai::SEUL_PAYS;
-            let list_bottom = if typed { bottom - 26.0 * s - bh - 18.0 * s - if extra { bh + 14.0 * s } else { 0.0 } } else { bottom - 32.0 * s };
+            // La liste s'arrete au-dessus de « Retour » (le type de monde et le reste sont sous la roue dentee).
+            let list_bottom = bottom - 32.0 * s;
             let room = ((list_bottom - y) / (bh + 2.0 * s)).floor().max(1.0) as usize;
             // La liste defile a la molette quand elle depasse ; un repere a droite dit ou l'on en est.
             let most = modes.len().saturating_sub(room);
@@ -473,43 +716,6 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 y += bh + 2.0 * s;
             }
-            // Le type du monde neuf d'un mode sans fin (ordinaire, grand archipel, kami, tatami) : un clic passe au
-            // suivant, un clic droit revient au precedent.
-            if !crate::plat::WEB && sh.modes.iter().any(|m| m.id == b.mode && m.keep_world) {
-                let ty = bottom - 26.0 * s - bh - 14.0 * s;
-                wd.ui.text(ix, ty, s, "Type de monde", GREY);
-                let name = shared::sekai::name(sh.host.kind);
-                if wd.button(ix, ty + 10.0 * s, iw, bh, name) {
-                    sh.host.kind = (sh.host.kind + 1) % shared::sekai::COUNT;
-                    sh.host.flat.clear();
-                }
-                // G71 : un monde tatami se personnalise en texte, comme l'ecran « Personnaliser » de Minecraft : ses
-                // couches du bas vers le haut (« n*bloc »), un point-virgule, son pays ; on voit la fin du texte.
-                if let Some(f) = shared::sekai::flat(sh.host.kind) {
-                    let text = if sh.host.flat.is_empty() && sh.field != 3 { shared::sekai::flat_text(f) } else { sh.host.flat.clone() };
-                    let bad = !sh.host.flat.is_empty() && shared::sekai::parse_layers(&sh.host.flat).is_err();
-                    let mut shown = text.as_str();
-                    while Ui::text_width(shown, s) > iw - 14.0 * s && !shown.is_empty() {
-                        let cut = shown.char_indices().nth(1).map_or(shown.len(), |(k, _)| k);
-                        shown = &shown[cut..];
-                    }
-                    let title = if bad { "Couches ; pays (illisible)" } else { "Couches ; pays" };
-                    if wd.field(ix, ty - bh - 14.0 * s, iw, bh, title, shown, sh.field == 3, blink) {
-                        if sh.host.flat.is_empty() {
-                            sh.host.flat = shared::sekai::flat_text(f);
-                        }
-                        sh.field = 3;
-                    }
-                }
-                // G15 : le monde d'un seul pays : un second bouton choisit le pays.
-                if sh.host.kind == shared::sekai::SEUL_PAYS {
-                    let all = &shared::pays::ALL;
-                    let label = format!("Pays : {}", all[sh.host.pays as usize % all.len()].name());
-                    if wd.button(ix, ty - bh - 4.0 * s, iw, bh, &label) {
-                        sh.host.pays = ((sh.host.pays as usize + 1) % all.len()) as u8;
-                    }
-                }
-            }
             if wd.button(ix, bottom - 26.0 * s, iw, bh, "Retour") {
                 sh.screen = Screen::Title;
                 sh.browser = None;
@@ -518,18 +724,6 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             // Les parties du mode choisi, publiques ou privees.
             let (lx, lw) = (mx + 6.0 * s, mw - 12.0 * s);
             let head = top + 6.0 * s;
-            if b.mode == crate::browser::LOCAL {
-                sh.saves_open = false;
-                if let Some(a) = local_panel(&mut wd, b, &mut sh.field, blink, [lx, lw, head, bottom]) {
-                    action = a;
-                }
-                match sh.field {
-                    1 => type_into(&mut b.mode_query, inp, 16, seed_char),
-                    4 => type_into(&mut b.direct, inp, 64, address_char),
-                    _ => {}
-                }
-                return action;
-            }
             let rows = b.shown();
             wd.ui.text(lx, head + 6.0 * s, s, &format!("{picked_name} : {} partie{}", rows.len(), if rows.len() > 1 { "s" } else { "" }), [1.0, 0.86, 0.36, 1.0]);
             // Recherche parmi les parties, puis le petit « + » : creer sa propre partie de ce mode.
@@ -540,8 +734,11 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             let (sw, sh_) = (22.0 * s, 12.0 * s);
             let tw = Ui::text_width(label, s) + 5.0 * s + sw;
             let endless = hostable.is_some_and(|k| sh.modes[k].keep_world);
-            let disk_x = lx + lw - 2.0 * bh - 4.0 * s;
-            let (plus_x, toggle_x) = (lx + lw - bh, if endless { disk_x } else { lx + lw - bh } - 8.0 * s - tw);
+            // De droite a gauche : le « + », la roue dentee des reglages, la disquette (modes sans fin), l'interrupteur.
+            let plus_x = lx + lw - bh;
+            let gear_x = plus_x - bh - 4.0 * s;
+            let disk_x = gear_x - bh - 4.0 * s;
+            let toggle_x = if endless { disk_x } else { gear_x } - 8.0 * s - tw;
             if !endless {
                 sh.saves_open = false;
             }
@@ -555,17 +752,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if hostable.is_some() {
                 let private = sh.host.visibility == 1;
                 wd.ui.text(toggle_x, head + 6.0 * s, s, label, if private { WHITE } else { GREY });
-                // La glissiere : une pastille arrondie, grise eteinte, verte allumee, et son bouton blanc.
-                let (x, y) = (toggle_x + tw - sw, head + ((bh - sh_) / 2.0).floor());
-                let track = if private { [0.2, 0.78, 0.35, 1.0] } else { [0.34, 0.34, 0.4, 1.0] };
-                let pill = |ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
-                    ui.rect(x + 2.0 * s, y, w - 4.0 * s, h, col);
-                    ui.rect(x + s, y + s, w - 2.0 * s, h - 2.0 * s, col);
-                    ui.rect(x, y + 2.0 * s, w, h - 4.0 * s, col);
-                };
-                pill(wd.ui, x, y, sw, sh_, track);
-                let kx = if private { x + sw - sh_ + s } else { x + s };
-                pill(wd.ui, kx, y + s, sh_ - 2.0 * s, sh_ - 2.0 * s, WHITE);
+                switch(wd.ui, s, toggle_x + tw - sw, head + ((bh - sh_) / 2.0).floor(), private);
                 if wd.over(toggle_x, head, tw, bh) && wd.click {
                     crate::audio::play("clic", 0.6);
                     sh.host.visibility = if private { 0 } else { 1 };
@@ -587,6 +774,11 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         sh.saves_open = !sh.saves_open;
                         sh.doomed = None;
                     }
+                }
+                // La roue dentee : les reglages des parties de ce mode (monde, regles, permissions, mods).
+                if gear(&mut wd, gear_x, head, bh) {
+                    sh.open_reglages(hostable.unwrap_or(0));
+                    return action;
                 }
                 // Le « + » cree aussitot une partie du mode choisi. Dans un mode sans fin, c'est une partie
                 // neuve, sauvegardee toute seule.
@@ -613,8 +805,30 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     let y = y3 + k as f32 * (rh + 2.0 * s);
                     let hot = wd.over(lx, y, lw, rh);
                     wd.ui.rect(lx, y, lw, rh, if hot { [0.2, 0.2, 0.28, 1.0] } else { [0.12, 0.12, 0.16, 1.0] });
-                    wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, &save.name, WHITE);
-                    wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, &crate::saves::ago(save.played, now), GREY);
+                    // Renommer : le nom devient un champ ; Entree (ou « OK ») le garde, Echap ou un clic ailleurs l'oublie.
+                    let editing = sh.renaming.as_ref().filter(|r| r.0 == save.world).map(|r| r.1.clone());
+                    let name_w = lw - 254.0 * s;
+                    match &editing {
+                        Some(text) => {
+                            wd.field(lx + 4.0 * s, y + 3.0 * s, name_w, bh, "", text, true, blink);
+                        }
+                        None => {
+                            wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, &save.name, WHITE);
+                            wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, &crate::saves::ago(save.played, now), GREY);
+                        }
+                    }
+                    let rx = lx + lw - 244.0 * s;
+                    if editing.is_some() {
+                        if wd.button(rx, y + 3.0 * s, 84.0 * s, bh, "OK") {
+                            if let Some((world, text)) = sh.renaming.take() {
+                                crate::saves::rename(&world, &mode.0, &text);
+                            }
+                        }
+                    } else if wd.button(rx, y + 3.0 * s, 84.0 * s, bh, "Renommer") {
+                        sh.renaming = Some((save.world.clone(), save.name.clone()));
+                        sh.doomed = None;
+                        sh.field = 0;
+                    }
                     if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Reprendre") {
                         sh.host.pick = hostable.unwrap_or(0);
                         sh.host.world = save.world.clone();
@@ -632,9 +846,19 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         }
                     }
                 }
+                if let Some((world, mut text)) = sh.renaming.take() {
+                    use winit::keyboard::KeyCode;
+                    type_into(&mut text, inp, crate::saves::NAME_MAX, seed_char);
+                    let enter = inp.pressed.contains(&KeyCode::Enter) || inp.pressed.contains(&KeyCode::NumpadEnter);
+                    if enter {
+                        crate::saves::rename(&world, &mode.0, &text);
+                    } else if !inp.pressed.contains(&KeyCode::Escape) && sh.field == 0 {
+                        sh.renaming = Some((world, text));
+                    }
+                    return action;
+                }
                 match sh.field {
                     1 => type_into(&mut b.mode_query, inp, 16, seed_char),
-                    3 => type_into(&mut sh.host.flat, inp, 400, seed_char),
                     _ => type_into(&mut b.query, inp, 20, seed_char),
                 }
                 return action;
@@ -692,9 +916,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     wd.ui.text(px + 19.0 * s, y + 9.0 * s, s, &ms, if lit > 0 { WHITE } else { GREY });
                 }
                 if row.locked() {
-                    // Privee, et l'on n'est pas ami de l'hote : on la voit, on n'y entre pas.
-                    wd.ui.bevel(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, s, [0.2, 0.2, 0.24, 1.0], [0.3, 0.3, 0.36, 1.0], [0.1, 0.1, 0.12, 1.0]);
-                    wd.label(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Privée", GREY);
+                    // Privee, chez un ami : comme sur Fortnite, on demande a la rejoindre ; il accepte ou refuse.
+                    if b.asked.contains(&row.id) {
+                        wd.ui.bevel(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, s, [0.2, 0.2, 0.24, 1.0], [0.3, 0.3, 0.36, 1.0], [0.1, 0.1, 0.12, 1.0]);
+                        wd.label(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Demandé", GREY);
+                    } else if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Demander") {
+                        b.asked.insert(row.id.clone());
+                        action = Action::AskToJoin(row.id.clone(), row.host_name.clone());
+                    }
                 } else if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, if row.full() { "Complet" } else { "Rejoindre" }) && !row.full() {
                     action = Action::JoinAt(row.address.clone());
                 }
@@ -711,7 +940,6 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             }
             match sh.field {
                 1 => type_into(&mut b.mode_query, inp, 16, seed_char),
-                3 => type_into(&mut sh.host.flat, inp, 400, seed_char),
                 _ => {
                     let before = b.query.clone();
                     type_into(&mut b.query, inp, 20, seed_char);
@@ -1406,21 +1634,6 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 y += bh + gap;
             }
             let hosting = sh.party_lines();
-            // G97 : la partie solo s'ouvre au reseau local (ou s'y ferme) : /publier, /depublier.
-            if hosting.is_none() && sh.is_local() {
-                if wd.button(x, y, bw, bh, if sh.lan_open { "Fermer au réseau local" } else { "Ouvrir au réseau local" }) {
-                    if sh.lan_open {
-                        if let Some(g) = sh.game.as_ref() {
-                            g.net.send(shared::proto::ClientMsg::Chat { text: "/depublier".into() });
-                        }
-                        sh.lan_open = false;
-                    } else {
-                        sh.field = 0;
-                        sh.screen = Screen::Lan;
-                    }
-                }
-                y += bh + gap;
-            }
             let leave = match (&hosting, sh.is_local()) {
                 (Some(_), _) => "Arrêter la partie",
                 (None, true) => "Sauvegarder et quitter",
@@ -1439,42 +1652,9 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
             }
         }
-        Screen::Lan => {
-            // G97 : comme l'ecran de Minecraft : les commandes des invites, le port (1024 a 65535, ou au hasard).
-            title(&mut wd, "Ouvrir au réseau local", (h * 0.14).floor(), 3.0 * s);
-            let mut y = (h * 0.34).floor();
-            if wd.button(x, y, bw, bh, &format!("Commandes pour les invités : {}", if sh.lan_cmds { "Oui" } else { "Non" })) {
-                sh.lan_cmds = !sh.lan_cmds;
-            }
-            y += bh + gap + 12.0 * s;
-            if wd.field(x, y, bw, bh, "Port", &sh.lan_port, sh.field == 5, blink) {
-                sh.field = 5;
-            }
-            if sh.lan_port.is_empty() && sh.field != 5 {
-                wd.ui.text(x + 5.0 * s, y + 6.0 * s, s, "Un port libre au hasard", GREY);
-            }
-            let port = crate::lan_port(&sh.lan_port);
-            if port.is_err() {
-                wd.ui.text(x, y + bh + 3.0 * s, s, "Le port doit être entre 1024 et 65535", [1.0, 0.45, 0.45, 1.0]);
-            }
-            y += bh + gap + 14.0 * s;
-            if wd.button(x, y, bw, bh, "Ouvrir au réseau local") {
-                if let (Ok(p), Some(g)) = (port, sh.game.as_ref()) {
-                    let line = format!("/publier {}{}", if sh.lan_cmds { "vrai" } else { "faux" }, p.map_or(String::new(), |p| format!(" {p}")));
-                    g.net.send(shared::proto::ClientMsg::Chat { text: line });
-                    sh.lan_open = true;
-                    sh.field = 0;
-                    sh.screen = Screen::Game;
-                }
-            }
-            y += bh + gap;
-            if wd.button(x, y, bw, bh, "Annuler") {
-                sh.field = 0;
-                sh.screen = Screen::Pause;
-            }
-            if sh.field == 5 {
-                type_into(&mut sh.lan_port, inp, 5, |c| c.is_ascii_digit());
-            }
+        Screen::Reglages => {
+            let size = (w, h);
+            return reglages_page(sh, &mut wd, inp, blink, size, gold);
         }
         Screen::Stats => {
             title(&mut wd, "Carnet du pèlerin", (h * 0.06).floor(), 2.0 * s);
@@ -1895,6 +2075,37 @@ pub fn draw_friends(f: &mut crate::friends::Friends, ui: &mut Ui, inp: &Input, s
         wd.ui.text(ix, *y, s, &text, GREY);
         *y += 11.0 * s;
     };
+    // Les parties privees, comme sur Fortnite : un ami nous invite, ou demande a entrer chez nous.
+    let gold = [1.0, 0.86, 0.36, 1.0];
+    for inv in f.parties.inbox.invitations.clone() {
+        wd.ui.rect(ix, y, iw, 30.0 * s, [0.2, 0.17, 0.08, 1.0]);
+        wd.ui.text(ix + 4.0 * s, y + 3.0 * s, s, &fit(&format!("{} vous invite", inv.host_name), iw - 66.0 * s, s), gold);
+        wd.ui.text(ix + 4.0 * s, y + 15.0 * s, s, &fit(&format!("{} - {} / {}", inv.mode_name, inv.players, inv.max_players), iw - 66.0 * s, s), GREY);
+        if small(&mut wd, ix + iw - 62.0 * s, y + 7.0 * s, 34.0 * s, "Entrer") {
+            f.parties.answer_invitation(&inv, true);
+        }
+        if small(&mut wd, ix + iw - 26.0 * s, y + 7.0 * s, 26.0 * s, "Non") {
+            f.parties.answer_invitation(&inv, false);
+        }
+        y += 32.0 * s;
+    }
+    let requests = f.parties.inbox.requests.clone();
+    if !requests.is_empty() {
+        heading(&mut wd, &mut y, format!("Demandent à rejoindre ({})", requests.len()));
+        for r in &requests {
+            wd.ui.rect(ix, y, iw, 18.0 * s, [0.2, 0.17, 0.08, 1.0]);
+            wd.ui.text(ix + 4.0 * s, y + 5.0 * s, s, &fit(&r.username, iw - 66.0 * s, s), WHITE);
+            if small(&mut wd, ix + iw - 58.0 * s, y + s, 30.0 * s, "Oui") {
+                f.parties.answer_request(r, true);
+            }
+            if small(&mut wd, ix + iw - 26.0 * s, y + s, 26.0 * s, "Non") {
+                f.parties.answer_request(r, false);
+            }
+            y += 20.0 * s;
+        }
+        y += 4.0 * s;
+    }
+    let hosting = f.parties.hosting.is_some();
     if !list.received.is_empty() {
         heading(&mut wd, &mut y, format!("Demandes reçues ({})", list.received.len()));
         for b in &list.received {
@@ -1920,8 +2131,10 @@ pub fn draw_friends(f: &mut crate::friends::Friends, ui: &mut Ui, inp: &Input, s
         if y + 24.0 * s > h - 4.0 * s {
             break;
         }
-        // Un clic sur un ami ouvre la conversation.
-        let hot = wd.over(ix, y, iw, 22.0 * s);
+        // Un clic sur un ami ouvre la conversation ; « Inviter » l'appelle dans la partie qu'on heberge.
+        let invite_w = 40.0 * s;
+        let on_invite = hosting && b.online && wd.over(ix + iw - invite_w - 2.0 * s, y + 3.0 * s, invite_w, 16.0 * s);
+        let hot = wd.over(ix, y, iw, 22.0 * s) && !on_invite;
         wd.ui.rect(ix, y, iw, 22.0 * s, if hot { [0.22, 0.22, 0.3, 1.0] } else { [0.12, 0.12, 0.16, 1.0] });
         wd.ui.rect(ix + 4.0 * s, y + 5.0 * s, 4.0 * s, 4.0 * s, if b.online { [0.4, 0.9, 0.5, 1.0] } else { [0.35, 0.36, 0.42, 1.0] });
         wd.ui.text(ix + 12.0 * s, y + 3.0 * s, s, &b.name, WHITE);
@@ -1931,6 +2144,14 @@ pub fn draw_friends(f: &mut crate::friends::Friends, ui: &mut Ui, inp: &Input, s
             let nw = Ui::text_width(&n, s) + 8.0 * s;
             wd.ui.rect(ix + iw - nw - 3.0 * s, y + 5.0 * s, nw, 12.0 * s, [0.85, 0.65, 0.16, 1.0]);
             wd.ui.text(ix + iw - nw + s, y + 7.0 * s, s, &n, WHITE);
+        }
+        if hosting && b.online {
+            let done = f.parties.invited.contains(&b.id);
+            if done {
+                wd.label(ix + iw - invite_w - 2.0 * s, y + 3.0 * s, invite_w, 16.0 * s, "Invité", GREY);
+            } else if small(&mut wd, ix + iw - invite_w - 2.0 * s, y + 3.0 * s, invite_w, "Inviter") {
+                f.parties.invite(&b.id, &b.name);
+            }
         }
         if hot && wd.click {
             crate::audio::play("clic", 0.6);

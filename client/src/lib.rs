@@ -5,6 +5,7 @@
 // Windows : pas de fenetre de terminal a cote du jeu (la version de mise au point la garde, pour ses messages).
 
 mod account;
+mod invitations;
 mod assets;
 mod panorama;
 mod atlas;
@@ -43,6 +44,7 @@ mod mesher;
 mod mic;
 mod models;
 mod modes;
+mod reglages;
 mod mods;
 mod net;
 mod nobori;
@@ -3041,8 +3043,8 @@ impl App {
                     }
                     self.mode = mode;
                     self.rules = rules;
-                    // Un spectateur vole toujours ; hors creatif et spectateur, on retombe.
-                    let fly = mode == shared::rules::SPECTATOR || (self.fly && shared::rules::flies(mode));
+                    // Un spectateur vole toujours ; hors creatif et spectateur, on retombe, sauf si la partie laisse voler.
+                    let fly = mode == shared::rules::SPECTATOR || (self.fly && rules.may_fly(mode));
                     if fly != self.fly {
                         self.fly = fly;
                         self.net.send(ClientMsg::SetFly(fly));
@@ -5919,10 +5921,10 @@ impl App {
         // (sans monture ni levitation, comme l'elytre).
         let robed = items::can_glide(self.armor.get(items::BODY as usize).copied().flatten()) && !self.fx_all().has(shared::effects::LEVITATION);
         let fresh_jump = jump && !self.jump_prev;
-        // Creatif : deux appuis rapproches sur Espace pour s'envoler ou se poser.
+        // Creatif (ou toute partie qui laisse voler) : deux appuis rapproches sur Espace pour s'envoler ou se poser.
         self.space_t += dt;
         if fresh_jump {
-            if self.space_t < 0.3 && self.mode == shared::rules::CREATIVE {
+            if self.space_t < 0.3 && self.mode != shared::rules::SPECTATOR && self.rules.may_fly(self.mode) {
                 self.fly = !self.fly;
                 self.net.send(ClientMsg::SetFly(self.fly));
             }
@@ -9359,17 +9361,8 @@ pub enum Screen {
     Stats,
     /// L'emaki des exploits (touche L, ou depuis la pause).
     Emaki,
-    /// G97 : ouvrir la partie solo au reseau local, depuis la pause (ShareToLanScreen).
-    Lan,
-}
-
-/// G97 : le port tape dans l'ecran d'ouverture au reseau local : vide, un port au hasard ; sinon de 1024 a 65535
-/// (ShareToLanScreen : PORT_LOWER_BOUND, PORT_HIGHER_BOUND).
-pub fn lan_port(text: &str) -> Result<Option<u16>, ()> {
-    match text.trim() {
-        "" => Ok(None),
-        t => t.parse::<u32>().ok().filter(|p| (1024..=65535).contains(p)).map(|p| Some(p as u16)).ok_or(()),
-    }
+    /// Les reglages de la partie a creer : la roue dentee de l'ecran Jouer, a cote du « + ».
+    Reglages,
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
@@ -9419,24 +9412,22 @@ pub struct Shell {
     /// La liste des parties sauvegardees est ouverte (ecran Jouer), et celle qu'on s'apprete a supprimer.
     pub saves_open: bool,
     pub doomed: Option<String>,
+    /// La partie sauvegardee que l'on renomme, et le nom tape.
+    pub renaming: Option<(String, String)>,
     /// La bibliotheque de skins, quand son onglet est ouvert.
     pub shelf: Option<skinlib::Shelf>,
     /// L'annuaire des parties en ligne, quand l'ecran Multijoueur est ouvert.
     pub browser: Option<browser::Browser>,
-    /// G106 : la partie de l'ecran Jouer ouverte depuis le titre (TitleScreen) : 1 Solo, 2 Multijoueur (le reseau
-    /// local, les serveurs gardes, la connexion directe), 3 En ligne (les parties d'Epicube Hub, nos Realms) ; 0 tout.
-    pub section: u8,
     /// Les amis du joueur ; leur barre s'ouvre sur tous les ecrans.
     pub friends: friends::Friends,
     /// Modes de jeu que l'on peut heberger, et la partie que l'on prepare.
     pub modes: Vec<modes::Mode>,
     pub host: HostForm,
+    /// La page des reglages de la partie, quand elle est ouverte (`Screen::Reglages`).
+    pub reglages: Option<ReglagesPage>,
     /// La partie que l'on heberge : qui peut la voir (comme `HostForm::visibility`), et le nom de son mode.
     pub party: Option<(u8, String)>,
     /// G97 : la partie solo est ouverte au reseau local ; ce que l'ecran d'ouverture propose (commandes, port).
-    pub lan_open: bool,
-    pub lan_cmds: bool,
-    pub lan_port: String,
     /// Monde d'une partie sans lendemain (UHC, Bed Wars...), efface quand elle s'arrete.
     party_dir: Option<PathBuf>,
     /// Micro ouvert pour le chat vocal, erreur d'ouverture s'il y en a eu une, et test « s'entendre ».
@@ -9470,21 +9461,25 @@ pub struct Shell {
 pub struct HostForm {
     /// Rang du mode de jeu choisi dans `Shell::modes`.
     pub pick: usize,
-    pub name: String,
-    /// 0 : publique, tout le monde la voit et y entre ; 1 : privee, reservee aux amis ;
-    /// 2 : solo, personne d'autre ne la voit.
+    /// 0 : publique, tout le monde la voit et y entre ; 1 : privee, reservee aux amis.
     pub visibility: u8,
-    /// Places ; 0 : celles que propose le mode.
-    pub places: u16,
-    /// Monde, pour les modes qui le gardent d'une partie a l'autre, et graine d'un monde neuf.
+    /// Monde, pour les modes qui le gardent d'une partie a l'autre. Le reste (graine, type de monde, places,
+    /// regles…) est dans les reglages du mode (`reglages::Reglages`, la roue dentee de l'ecran Jouer).
     pub world: String,
-    pub seed: String,
-    /// Le type d'un monde neuf (`shared::sekai`).
-    pub kind: u8,
-    /// G15 : le pays du monde d'un seul pays (rang dans `shared::pays::ALL`).
-    pub pays: u8,
-    /// G71 : le texte des couches d'un monde tatami personnalise (vide : le prereglage tel quel).
-    pub flat: String,
+}
+
+/// La page « Reglages de la partie » ouverte : le mode, ses reglages, la rubrique, le defilement, la recherche, et
+/// la rangee dont on tape le texte (avec ce texte).
+pub struct ReglagesPage {
+    pub mode: usize,
+    pub r: reglages::Reglages,
+    /// Les mods du mode (lus une fois, a l'ouverture) et les rubriques de la page.
+    pub packs: Vec<shared::mods::Pack>,
+    pub cats: Vec<String>,
+    pub cat: usize,
+    pub scroll: usize,
+    pub query: String,
+    pub edit: Option<(reglages::Key, String)>,
 }
 
 /// Construit textures et modeles, puis applique le dossier de ressources s'il existe.
@@ -9623,7 +9618,7 @@ impl Shell {
             let _ = std::fs::create_dir_all(&dir);
             let _ = std::fs::write(&note, n.to_string());
             // Les regles choisies a la creation accompagnent le monde.
-            let rules = shared::rules::Rules { mode: self.new_mode.min(3), difficulty: self.new_difficulty, hardcore: self.new_mode == 4, cheats: self.new_cheats, locked: false }.checked();
+            let rules = shared::rules::Rules { mode: self.new_mode.min(3), difficulty: self.new_difficulty, fly: false, hardcore: self.new_mode == 4, cheats: self.new_cheats, locked: false }.checked();
             let _ = std::fs::write(dir.join("regles.txt"), rules.to_text());
             Some(n.to_string())
         };
@@ -9633,12 +9628,10 @@ impl Shell {
         for p in problems {
             eprintln!("Mod ignoré - {p}");
         }
-        // G97 : avec l'option « Réseau local », la partie s'ouvre aux autres des le depart (sur le port du jeu).
-        match server::spawn_local(seed, Some(dir), self.settings.lan, packs) {
+        match server::spawn_local(seed, Some(dir), packs) {
             Ok(h) => {
                 let addr = format!("127.0.0.1:{}", h.port);
                 self.local = Some(h);
-                self.lan_open = self.settings.lan;
                 self.connect(&addr);
                 if let Some(g) = self.game.as_mut() {
                     g.seed_label = label;
@@ -9661,24 +9654,29 @@ impl Shell {
     }
 
     /// Ouvre l'ecran Multijoueur : l'annuaire des parties, et les modes que l'on peut heberger.
-    /// G106 : ouvre une partie de l'ecran Jouer (voir `section`), le mode qui lui va deja choisi.
-    pub fn open_section(&mut self, section: u8) {
+    /// L'ecran Jouer, tel que l'ouvre le bouton « Jouer » du titre : sur le premier mode a monde garde (la survie).
+    pub fn open_play(&mut self) {
         self.open_multi();
-        self.section = section;
         let first = self.modes.iter().find(|m| m.keep_world).or(self.modes.first()).map(|m| m.id.clone());
         if let Some(b) = self.browser.as_mut() {
-            match section {
-                // L'ecran entier (le bouton « Jouer » du titre) et les modes heberges s'ouvrent sur le premier mode a
-                // monde garde.
-                0 | 1 => b.mode = first.unwrap_or_default(),
-                2 => b.mode = browser::LOCAL.to_string(),
-                _ => {}
-            }
+            b.mode = first.unwrap_or_default();
         }
     }
 
+    /// Ouvre les reglages de la partie pour ce mode (la roue dentee de l'ecran Jouer).
+    pub fn open_reglages(&mut self, mode: usize) {
+        let Some(m) = self.modes.get(mode) else { return };
+        let packs = reglages::packs(m);
+        let r = reglages::Reglages::load_from(&reglages::Reglages::dir(&m.id), m, &packs);
+        let cats = reglages::Reglages::categories(&packs);
+        // Un mode de jeu qui a ses reglages s'ouvre sur eux ; les autres sur le monde.
+        let cat = if m.pack.is_some() && cats.len() > reglages::CATS.len() { reglages::CATS.len() } else { 0 };
+        self.reglages = Some(ReglagesPage { mode, r, packs, cats, cat, scroll: 0, query: String::new(), edit: None });
+        self.screen = Screen::Reglages;
+        self.field = 0;
+    }
+
     pub fn open_multi(&mut self) {
-        self.section = 0;
         self.modes = modes::available();
         self.host.pick = self.host.pick.min(self.modes.len().saturating_sub(1));
         self.browser = Some(browser::Browser::open(self.account.as_ref().filter(|a| !a.expired).map(|a| a.token.clone())));
@@ -9697,8 +9695,10 @@ impl Shell {
     #[cfg(not(target_arch = "wasm32"))]
     fn host_party(&mut self) {
         let Some(mode) = self.modes.get(self.host.pick).cloned() else { return };
+        // Les reglages choisis pour ce mode (la roue dentee de l'ecran Jouer).
+        let set = reglages::Reglages::load(&mode);
         let who = self.account.as_ref().map_or(self.settings.name.clone(), |a| a.name.clone());
-        let name = match self.host.name.trim() {
+        let name = match set.name.trim() {
             "" => format!("Partie de {who}"),
             n => n.to_string(),
         };
@@ -9712,22 +9712,23 @@ impl Shell {
         // Mondes de parties sans lendemain restes d'une session interrompue : on fait place nette.
         let _ = std::fs::remove_dir_all(PathBuf::from("saves").join(".parties"));
         let dir = if mode.keep_world { PathBuf::from("saves").join(&world) } else { PathBuf::from("saves").join(".parties").join(format!("{}-{now}", mode.id)) };
-        // Un monde neuf prend une graine au hasard et les regles du mode ; un monde existant garde les siennes.
+        // Un monde neuf prend la graine choisie (sinon une au hasard) et les reglages du mode ; un monde existant garde
+        // les siens.
         let note = dir.join("graine.txt");
         if !dir.join("monde.bin").exists() && !note.exists() {
             let _ = std::fs::create_dir_all(&dir);
-            let n = shared::seed::parse(&self.host.seed).unwrap_or_else(shared::seed::random);
+            let n = shared::seed::parse(&set.seed).unwrap_or_else(shared::seed::random);
             let _ = std::fs::write(&note, n.to_string());
-            let _ = std::fs::write(dir.join("regles.txt"), mode.rules.to_text());
+            set.apply(&dir);
             // Le type de monde choisi accompagne la version de generation (les quatre bits du haut).
-            if mode.keep_world && self.host.kind != 0 {
-                let _ = std::fs::write(dir.join("generation"), shared::gen::Seed::current(0).with_kind(self.host.kind).v.to_string());
-                if self.host.kind == shared::sekai::SEUL_PAYS {
-                    let _ = std::fs::write(dir.join("pays_unique"), self.host.pays.to_string());
+            if mode.keep_world && set.kind != 0 {
+                let _ = std::fs::write(dir.join("generation"), shared::gen::Seed::current(0).with_kind(set.kind).v.to_string());
+                if set.kind == shared::sekai::SEUL_PAYS {
+                    let _ = std::fs::write(dir.join("pays_unique"), set.pays.to_string());
                 }
                 // G71 : les couches personnalisees d'un monde tatami, si leur texte se lit.
-                let flat = self.host.flat.trim();
-                if shared::sekai::flat(self.host.kind).is_some() && !flat.is_empty() && shared::sekai::parse_layers(flat).is_ok() {
+                let flat = set.flat.trim();
+                if shared::sekai::flat(set.kind).is_some() && !flat.is_empty() && shared::sekai::parse_layers(flat).is_ok() {
                     let _ = std::fs::write(dir.join("couches_tatami"), flat);
                 }
             }
@@ -9744,14 +9745,13 @@ impl Shell {
             mode: mode.id.clone(),
             mode_name: mode.name.clone(),
             tags: mode.tags.clone(),
-            max_players: if self.host.places == 0 { mode.players } else { self.host.places },
-            // Une partie privee figure dans Multijoueur avec un cadenas : seuls les amis de l'hote y entrent.
+            max_players: if set.places == 0 { mode.players } else { set.places },
+            // Une partie privee ne se montre qu'aux amis de l'hote : ils demandent a entrer, ou il les invite.
             private: self.host.visibility == 1,
             host: Some(self.account.as_ref().map_or_else(|| shared::account::offline_id(&shared::account::clean_name(&who)), |a| a.id)),
             token: self.account.as_ref().filter(|a| !a.expired).map(|a| a.token.clone()),
             host_name: who,
-            // Une partie solo ne s'annonce nulle part.
-            hub: if self.host.visibility == 2 { String::new() } else { server::party::hub() },
+            annuaire: server::party::annuaire(),
             relay: None,
         };
         let started = std::net::TcpListener::bind("0.0.0.0:0").and_then(|l| server::start_party(l, seed, Some(dir.clone()), server::accounts::Accounts::local(), packs, party));
@@ -9787,10 +9787,7 @@ impl Shell {
         let (visibility, mode) = self.party.as_ref()?;
         let st = &self.local.as_ref()?.status;
         let players = st.players.load(Ordering::Relaxed);
-        // Une partie solo n'a rien a dire ; une partie en ligne, sa mise en ligne tant qu'elle n'y est pas.
-        if *visibility == 2 {
-            return None;
-        }
+        // Sa mise en ligne, tant qu'elle n'y est pas.
         let who = if *visibility == 0 { "publique" } else { "privée" };
         let mut lines = vec![format!("{mode} {who} - {players} joueur{}", if players > 1 { "s" } else { "" })];
         match (st.error(), st.listed.load(Ordering::Relaxed)) {
@@ -9805,7 +9802,6 @@ impl Shell {
     fn leave(&mut self, gfx: &mut Gfx) {
         self.game = None;
         self.stop_local();
-        self.lan_open = false;
         gfx.meshes.clear();
         // Les blocs et les textures des mods de cette partie s'en vont avec elle.
         shared::mods::clear_content();
@@ -9817,6 +9813,7 @@ impl Shell {
         match action {
             Action::None => {}
             Action::Host => self.host_party(),
+            Action::AskToJoin(server, host) => self.friends.parties.request(&server, &host),
             Action::JoinAt(addr) => {
                 shared::mods::clear_content();
                 self.browser = None;
@@ -9883,6 +9880,26 @@ impl Shell {
 
         // Les amis : reponses du Hub, et Echap qui replie leur barre avant toute autre chose.
         self.friends.poll();
+        // Les parties privees (annuaire d'Epicube Craft) : la partie qu'on heberge, pour y inviter ; une
+        // demande ou une invitation acceptee fait entrer dans la partie de l'ami.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.friends.parties.hosting = self.party.as_ref().and(self.local.as_ref()).map(|l| l.status.id()).filter(|i| !i.is_empty());
+            if std::mem::take(&mut self.friends.parties.poked) {
+                if let Some(l) = &self.local {
+                    l.status.poke.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
+        if let Some(note) = self.friends.parties.note.take() {
+            self.friends.note = Some(note);
+        }
+        if let Some(addr) = self.friends.parties.poll() {
+            if self.game.is_some() {
+                self.leave(gfx);
+            }
+            self.act(menu::Action::JoinAt(addr), gfx);
+        }
         let closing = self.friends.open && inp.pressed.contains(&KeyCode::Escape);
         if closing {
             self.friends.open = false;
@@ -9916,12 +9933,20 @@ impl Shell {
         if !active && inp.pressed.contains(&KeyCode::Escape) && self.rebinding.is_some() {
             // Echap annule le choix d'une touche, sans quitter la page.
             self.rebinding = None;
+        } else if !active && inp.pressed.contains(&KeyCode::Escape) && self.renaming.is_some() {
+            // Echap oublie le nom qu'on tapait, sans quitter l'ecran Jouer.
+            self.renaming = None;
         } else if !active && inp.pressed.contains(&KeyCode::Escape) {
             self.screen = match self.screen {
                 Screen::Pause => Screen::Game,
-                Screen::PauseSettings | Screen::Stats | Screen::Lan => Screen::Pause,
+                Screen::PauseSettings | Screen::Stats => Screen::Pause,
                 Screen::Emaki => Screen::Game,
                 Screen::Settings | Screen::Multi => Screen::Title,
+                // Les reglages se gardent a chaque changement : Echap ramene a l'ecran Jouer.
+                Screen::Reglages => {
+                    self.reglages = None;
+                    Screen::Multi
+                }
                 s => s,
             };
             if self.screen == Screen::Title {
@@ -9970,12 +9995,12 @@ impl Shell {
         }
         narrateur::screen(match self.screen {
             Screen::Title => "Epicube Craft",
-            Screen::Multi => ["Jouer", "Solo", "Multijoueur", "En ligne"][self.section.min(3) as usize],
+            Screen::Multi => "Jouer",
             Screen::Settings | Screen::PauseSettings => "Paramètres",
             Screen::Pause => "Pause",
             Screen::Stats => "Statistiques",
             Screen::Emaki => "Emaki des exploits",
-            Screen::Lan => "Ouvrir au réseau local",
+            Screen::Reglages => "Réglages de la partie",
             Screen::Game => "",
         });
         narrateur::tick();
@@ -10513,7 +10538,6 @@ pub fn run() {
     if let Some(n) = arg("--name") {
         settings.name = n.chars().take(16).collect();
     }
-    settings.lan |= flag("--lan");
     // Compte remis par le launcher. Un compte illisible n'empeche pas de jouer : on le dit et on continue hors ligne.
     #[cfg(target_arch = "wasm32")]
     let account = WEB_ACCOUNT.with(|a| a.borrow_mut().take());
@@ -10625,15 +10649,13 @@ pub fn run() {
         shelf: None,
         saves_open: false,
         doomed: None,
+        renaming: None,
         browser: None,
-        section: 0,
         modes: Vec::new(),
         friends: friends::Friends::new(None),
-        host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new(), kind: 0, pays: 0, flat: String::new() },
+        host: HostForm { pick: 0, visibility: 0, world: String::new() },
+        reglages: None,
         party: None,
-        lan_open: false,
-        lan_cmds: false,
-        lan_port: String::new(),
         party_dir: None,
     };
 
@@ -10655,15 +10677,15 @@ pub fn run() {
         shell.modes = modes::available();
         match shell.modes.iter().position(|m| m.id == mode) {
             Some(pick) => {
-                // « --prive » : reservee aux amis ; « --seul » : personne d'autre ne la voit.
-                (shell.host.pick, shell.host.visibility) = (pick, if flag("--seul") { 2 } else if flag("--prive") { 1 } else { 0 });
+                // « --prive » : reservee aux amis.
+                (shell.host.pick, shell.host.visibility) = (pick, u8::from(flag("--prive")));
                 // Sans « --world », on reprend le monde d'origine du mode : « monde » pour la survie.
                 shell.host.world = arg("--world").unwrap_or_else(|| if mode == "survie" { "monde".to_string() } else { mode.clone() });
                 shell.host_party();
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "solo" | "reseau" | "en-ligne")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer") && !d.starts_with("reglages")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -10708,15 +10730,40 @@ pub fn run() {
         }
         Some("multijoueur") => shell.open_multi(),
         // L'ecran Jouer entier, tel que l'ouvre le bouton « Jouer » du titre.
-        Some("jouer") => shell.open_section(0),
-        // G106 : les trois parties de l'ecran Jouer (le titre n'ouvre plus que l'ecran entier, par « Jouer »).
-        Some("solo") => shell.open_section(1),
-        Some("reseau") => shell.open_section(2),
-        Some("en-ligne") => shell.open_section(3),
+        Some("jouer") => shell.open_play(),
+        // Les reglages de la partie (la roue dentee), pour la survie ; « reglages-permissions » sur leur rubrique.
+        // « reglages-mode-uhc » : ceux d'un mode de jeu, sur la rubrique du mode.
+        Some(d) if d.starts_with("reglages") => {
+            shell.open_play();
+            let id = d.strip_prefix("reglages-mode-");
+            shell.open_reglages(id.and_then(|id| shell.modes.iter().position(|m| m.id == id)).unwrap_or(0));
+            if let (Some(p), Some(_)) = (shell.reglages.as_mut(), id) {
+                p.cat = p.cats.len() - 1;
+            }
+            if let Some(p) = shell.reglages.as_mut() {
+                p.cat = match d {
+                    "reglages-permissions" => 2,
+                    "reglages-commandes" => 3,
+                    "reglages-creatures" => 6,
+                    _ => p.cat,
+                };
+            }
+        }
         // L'ecran Jouer, la liste des parties sauvegardees ouverte.
         Some("sauvegardes") => {
             shell.open_multi();
             shell.saves_open = true;
+        }
+        // La disquette, la premiere partie en train d'etre renommee.
+        Some("renommer") => {
+            shell.open_play();
+            shell.saves_open = true;
+            if let Some(m) = shell.modes.get(shell.host.pick) {
+                if let Some(first) = saves::list(&m.id, &m.name).first() {
+                    shell.renaming = Some((first.world.clone(), format!("{} - le retour", first.name)));
+                    shell.field = 0;
+                }
+            }
         }
         // L'ecran Jouer, l'interrupteur sur « privee ».
         Some("prive") => {

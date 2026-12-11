@@ -63,7 +63,7 @@ fn main() {
         private: flag("--prive"),
         host: None,
         token: None,
-        hub: if flag("--sans-annuaire") { String::new() } else { server::party::hub() },
+        annuaire: if flag("--sans-annuaire") { String::new() } else { server::party::annuaire() },
         relay: None,
     };
     let mut handle = match server::start_party(listener, seed, Some(dir.clone()), accounts, mods, party) {

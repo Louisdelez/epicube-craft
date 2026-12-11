@@ -11,5 +11,18 @@
     "players": 30,
     "game": "survie",
     "keep_world": true
-  }
+  },
+  "reglages": [
+    {"cle": "pvp", "nom": "Combat entre joueurs", "description": "Les joueurs peuvent se frapper, sauf dans la zone sûre.", "type": "interrupteur", "defaut": true},
+    {"cle": "amis_frappent", "nom": "Tir ami", "description": "Les membres d'une faction et leurs alliés peuvent se frapper.", "type": "interrupteur", "defaut": false},
+    {"cle": "mobs", "nom": "Créatures", "description": "Les créatures apparaissent dans le monde.", "type": "interrupteur", "defaut": true},
+    {"cle": "regen", "nom": "Régénération naturelle", "description": "La vie remonte d'elle-même quand on est rassasié.", "type": "interrupteur", "defaut": true},
+    {"cle": "power_max", "nom": "Puissance maximale", "description": "Puissance d'un joueur au plus ; une faction tient autant de chunks.", "type": "nombre", "defaut": 10, "min": 1, "max": 100, "pas": 1, "unite": "points"},
+    {"cle": "power_depart", "nom": "Puissance de départ", "description": "Puissance d'un nouveau venu (pas plus que la puissance maximale).", "type": "nombre", "defaut": 10, "min": 0, "max": 100, "pas": 1, "unite": "points"},
+    {"cle": "power_mort", "nom": "Puissance perdue à la mort", "description": "Points de puissance perdus à chaque mort.", "type": "nombre", "defaut": 4, "min": 0, "max": 100, "pas": 1, "unite": "points"},
+    {"cle": "power_minutes", "nom": "Retour de la puissance", "description": "Minutes de jeu pour regagner un point de puissance.", "type": "nombre", "defaut": 5, "min": 1, "max": 120, "pas": 1, "unite": "min"},
+    {"cle": "zone_sure", "nom": "Taille de la zone sûre", "description": "Rayon en chunks de la zone sûre autour du point de départ.", "type": "nombre", "defaut": 1, "min": 0, "max": 10, "pas": 1, "unite": "chunks"},
+    {"cle": "delai_base", "nom": "Attente avant /f home", "description": "Secondes sans bouger avant d'être ramené à la base.", "type": "nombre", "defaut": 5, "min": 1, "max": 30, "pas": 1, "unite": "s"},
+    {"cle": "allies_ouvrent", "nom": "Les alliés ouvrent les coffres", "description": "Sur nos terres, les alliés ouvrent coffres et portes.", "type": "interrupteur", "defaut": true}
+  ]
 }

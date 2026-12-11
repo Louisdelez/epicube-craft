@@ -4,16 +4,23 @@
 -- sur les lieux de sa mort (/back), le choix de se battre ou non (/pvp), le vote pour passer la nuit
 -- (/dormir), de l'argent (/argent, /payer, /banque) et un hotel des ventes (/ah).
 
-local SPAWN_RADIUS = 16     -- blocs proteges autour du point de depart
-local WARMUP = 4            -- secondes sans bouger avant une teleportation
-local HOMES = 3             -- maisons par joueur
-local TPA_TIME = 60         -- secondes pendant lesquelles une demande de teleportation tient
-local START_MONEY = 100     -- kobans offerts a l'arrivee
-local AH_PER_PLAYER = 6     -- ventes en cours par joueur
-local AH_MAX = 120          -- ventes en cours en tout
+-- Ce que l'hote peut regler (mod.json, « reglages »).
+local SPAWN_RADIUS = reglage("spawn_rayon", 16)          -- blocs proteges autour du point de depart
+local WARMUP = reglage("delai_teleport", 4)              -- secondes sans bouger avant une teleportation
+local HOMES = reglage("maisons", 3)                      -- maisons par joueur
+local TPA_TIME = reglage("tpa_secondes", 60)             -- secondes pendant lesquelles une demande de teleportation tient
+local START_MONEY = reglage("argent_depart", 100)        -- kobans offerts a l'arrivee
+local START_KIT = reglage("kit", true)                   -- pioche, hache et onigiris offerts a l'arrivee
+local AH_PER_PLAYER = reglage("ventes_par_joueur", 6)    -- ventes en cours par joueur
+local AH_MAX = reglage("ventes_max", 120)                -- ventes en cours en tout
 local AH_PAGE = 8           -- ventes par page dans la fenetre
+local SLEEP_SHARE = reglage("nuit_pourcent", 50)         -- part des joueurs (en %) qui doit voter pour passer la nuit
+local BACK = reglage("retour_mort", true)                -- /back ramene sur les lieux de sa mort
+local PVP_CHOICE = reglage("pvp_au_choix", true)         -- chacun peut renoncer au combat (/pvp non)
 
-rules.set("pvp", true)
+rules.set("pvp", reglage("pvp", true))
+if not reglage("mobs", true) then rules.set("mobs", false) end
+if not reglage("regen", true) then rules.set("regen", false) end
 
 -- ------------------------------------------------------------------------------------------------
 -- Ce que le mode retient, enregistre avec le monde.
@@ -116,6 +123,7 @@ command("homes", "Liste ses maisons", function(p)
 end)
 
 command("back", "Retourne la ou l'on est mort", function(p)
+  if not BACK then return "Le retour sur les lieux de sa mort est desactive sur ce monde." end
   local d = died[p.name]
   if not d then return "Vous n'etes pas mort depuis votre arrivee." end
   if d[4] ~= p:dimension() then return "Vous etes mort dans un autre monde." end
@@ -152,24 +160,25 @@ command("tpdeny", "Refuse la demande de teleportation recue", function(p)
 end)
 
 command("pvp", "Accepte ou refuse le combat entre joueurs : /pvp oui ou /pvp non", function(p, args)
+  if not PVP_CHOICE then return "Sur ce monde, on ne choisit pas : les regles du combat sont les memes pour tous." end
   if args == "non" then no_pvp[p.name] = true elseif args == "oui" then no_pvp[p.name] = nil end
   store.set("pvp:" .. p.name, no_pvp[p.name] and "non" or "")
   return no_pvp[p.name] and "Vous ne vous battez pas : personne ne peut vous frapper, et vous ne frappez personne." or "Vous acceptez le combat."
 end)
 
-command("dormir", "Vote pour passer la nuit (il faut la moitie des joueurs)", function(p)
+command("dormir", "Vote pour passer la nuit (il faut " .. (SLEEP_SHARE == 50 and "la moitie" or (SLEEP_SHARE .. " %")) .. " des joueurs)", function(p)
   local t = world.time()
   if t > 6.5 and t < 19 then return "Il ne fait pas nuit." end
   sleepy[p.name] = true
   local votes, total = 0, #players()
   for _, o in ipairs(players()) do if sleepy[o.name] then votes = votes + 1 end end
-  if votes * 2 >= total then
+  if votes * 100 >= total * SLEEP_SHARE then
     sleepy = {}
     world.set_time(7)
     say("La nuit passe : " .. votes .. " joueur" .. (votes > 1 and "s" or "") .. " sur " .. total .. " ont vote.")
     return "Bonjour !"
   end
-  say(p.name .. " veut passer la nuit (" .. votes .. " / " .. math.ceil(total / 2) .. ") : /dormir pour voter.")
+  say(p.name .. " veut passer la nuit (" .. votes .. " / " .. math.ceil(total * SLEEP_SHARE / 100) .. ") : /dormir pour voter.")
 end)
 
 command("regles", "Rappelle ce que le mode ajoute a la survie", function(p)
@@ -310,14 +319,16 @@ on("join", function(p)
       store.set("spawn", spawn[1] .. "," .. spawn[2] .. "," .. spawn[3])
     end
   end
-  no_pvp[p.name] = store.get("pvp:" .. p.name) == "non" or nil
+  no_pvp[p.name] = PVP_CHOICE and store.get("pvp:" .. p.name) == "non" or nil
   -- La premiere fois : de quoi commencer, et un peu d'argent.
   if store.get("vu:" .. p.name) ~= "1" then
     store.set("vu:" .. p.name, "1")
     set_money(p.name, START_MONEY)
-    p:give("pioche_en_pierre", 1)
-    p:give("hache_ono_en_pierre", 1)
-    p:give("onigiri", 8)
+    if START_KIT then
+      p:give("pioche_en_pierre", 1)
+      p:give("hache_ono_en_pierre", 1)
+      p:give("onigiri", 8)
+    end
     say("Bienvenue a " .. p.name .. ", qui rejoint le SMP pour la premiere fois !")
   end
   p:tell("SMP : /regles liste les commandes. Vous avez " .. money(p.name) .. " kobans en banque.")

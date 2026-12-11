@@ -753,7 +753,7 @@ anglais sont acceptés comme alias, et les mots entre crochets, accolades ou gui
 | `/stop` | arrêter le serveur | `/arreter` : sauve, met chacun dehors, s'arrête (G12) | `identique` | — |
 | `/setidletimeout` | expulser les inactifs | `/inactivite <minutes>` (G12) | `identique` | — |
 | `/transfer` | envoyer vers un autre serveur | `/transferer <hôte> [port] [cibles]` : le client s'y reconnecte (G12) | `identique` | — |
-| `/publish`, `/unpublish` | ouvrir au réseau local | `/publier [commandes] [port]`, `/depublier` (G97, `kokai.rs`) : réservés à l'hôte, un port libre au hasard sinon celui donné, le port à copier d'un clic, l'annonce multicast de Minecraft (224.0.2.60:4445, toutes les 1,5 s), les commandes données aux invités (hors administration) ; fermer renvoie les autres joueurs (« Serveur fermé ») | `identique` | — |
+| `/publish`, `/unpublish` | ouvrir au réseau local | aucune commande : toute partie créée est déjà en ligne, publique ou privée (l'interrupteur de l'écran Jouer), par le relais d'Epicube Craft, sans port à ouvrir ; les commandes des invités se donnent dans les réglages de la partie (« Commandes pour tous ») | `différent` | écart voulu (11 décembre) : pas de réseau local ni de port, comme dans les jeux en ligne d'aujourd'hui |
 
 ## 21. Villageois et commerce
 

@@ -56,7 +56,7 @@ pub struct Shelf {
 }
 
 fn base() -> String {
-    format!("{}/api/skins", crate::plat::hub())
+    format!("{}/api/skins", crate::plat::annuaire())
 }
 
 fn problem(e: Fail) -> String {

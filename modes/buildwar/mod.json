@@ -14,5 +14,11 @@
     ],
     "players": 8,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs nécessaires pour lancer le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 8, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente avant le départ, une fois assez de joueurs.", "type": "nombre", "defaut": 15, "min": 0, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "construction", "nom": "Temps de construction", "description": "Secondes pour bâtir sur sa parcelle.", "type": "nombre", "defaut": 180, "min": 30, "max": 900, "pas": 30, "unite": "s"},
+    {"cle": "visite", "nom": "Temps de visite", "description": "Secondes passées sur chaque parcelle pour la noter.", "type": "nombre", "defaut": 15, "min": 5, "max": 60, "pas": 5, "unite": "s"}
+  ]
 }

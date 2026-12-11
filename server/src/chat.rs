@@ -376,10 +376,8 @@ impl Server {
             "inactivite" => self.cmd_idle(args),
             "transferer" => self.cmd_transfer(id, args),
             "version" => self.cmd_version(),
-            "publier" => self.cmd_publish(args),
             "epreuve" => self.cmd_test(id, args),
             "paquet" => self.cmd_datapack(args),
-            "depublier" => self.cmd_unpublish(id),
             "recharger" => self.cmd_reload(),
             "mesure" => self.cmd_measure(args),
             "etiquette" => self.cmd_tag(id, args),
@@ -692,8 +690,6 @@ mod tests {
                 // Teste a part : les pays changes se partagent entre les parties d'une meme graine, et il faut une
                 // monture.
                 "remplir_biome" | "monter" => continue,
-                // Teste a part (`kokai`) : il faut une porte d'entree.
-                "publier" | "depublier" => continue,
                 _ => {}
             }
             // Une fonction a lancer et a planifier.

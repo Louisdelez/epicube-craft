@@ -1,6 +1,7 @@
 -- King Of The Hill : une colline au centre de l'arene. Qui se tient seul a son sommet marque un point
--- par seconde ; a plusieurs, personne ne marque. Le premier a 60 points est roi. On revient en jeu apres chaque mort.
-local GOAL = 60
+-- par seconde ; a plusieurs, personne ne marque. Le premier a 60 points (reglable) est roi. On revient en jeu apres chaque mort.
+local GOAL = reglage("points_victoire", 60)
+local ALONE = reglage("roi_seul", true)   -- faux : chacun au sommet marque, meme a plusieurs
 local score = {}
 
 local function kit(p)
@@ -9,7 +10,7 @@ local function kit(p)
   p:give("onigiri", 4)
 end
 
-minigame{ id = "kingofthehill", name = "King Of The Hill", min = 2, void = 14, endless = true,
+minigame{ id = "kingofthehill", name = "King Of The Hill", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), void = 14, endless = true,
   build = function(g)
     world.fill(g.ox - 14, g.oy, g.oz - 14, g.ox + 14, g.oy, g.oz + 14, "herbe")
     world.fill(g.ox - 5, g.oy + 1, g.oz - 5, g.ox + 5, g.oy + 1, g.oz + 5, "pierre")
@@ -26,14 +27,16 @@ minigame{ id = "kingofthehill", name = "King Of The Hill", min = 2, void = 14, e
   death = function() return true end,
   respawn = function(g, p) kit(p) end,
   second = function(g)
-    local on, king = 0, nil
+    local on, kings = 0, {}
     for _, p in ipairs(g:players()) do
       local x, y, z = p:pos()
-      if x and math.abs(x - g.ox - 0.5) <= 1.6 and math.abs(z - g.oz - 0.5) <= 1.6 and y >= g.oy + 3.5 then on, king = on + 1, p end
+      if x and math.abs(x - g.ox - 0.5) <= 1.6 and math.abs(z - g.oz - 0.5) <= 1.6 and y >= g.oy + 3.5 then on = on + 1 kings[on] = p end
     end
-    if on == 1 then
-      score[king.name] = (score[king.name] or 0) + 1
-      if score[king.name] >= GOAL then g:win(king.name .. " est le roi de la colline !") end
+    if on == 1 or (not ALONE and on > 1) then
+      for _, k in ipairs(kings) do
+        score[k.name] = (score[k.name] or 0) + 1
+        if score[k.name] >= GOAL then g:win(k.name .. " est le roi de la colline !") end
+      end
     end
   end,
   status = function(g, p)

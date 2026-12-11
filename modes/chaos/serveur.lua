@@ -1,4 +1,4 @@
--- Chaos : une arene, un equipement de depart, et toutes les quinze secondes un evenement qui tombe sur
+-- Chaos : une arene, un equipement de depart, et toutes les quinze secondes (reglable) un evenement qui tombe sur
 -- tout le monde : armes, echange de places, explosion, soin, coup de froid... Le dernier en vie gagne.
 local EVENTS = {
   { "Pluie d'armes : chacun recoit une arme.", function(g)
@@ -23,7 +23,16 @@ local EVENTS = {
   { "Festin : de quoi manger.", function(g) for _, p in ipairs(g:players()) do p:give("viande_cuite", 3) end end },
 }
 
-minigame{ id = "chaos", name = "Chaos", min = 2,
+-- Toutes les combien de secondes tombe un evenement.
+local EVERY = reglage("intervalle", 15)
+-- L'hote peut retirer les evenements qui blessent (explosion, coup de froid).
+if not reglage("evenements_degats", true) then
+  for k = #EVENTS, 1, -1 do
+    if EVENTS[k][1]:find("^Explosion") or EVENTS[k][1]:find("^Coup de froid") then table.remove(EVENTS, k) end
+  end
+end
+
+minigame{ id = "chaos", name = "Chaos", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15),
   build = function(g)
     world.fill(g.ox - 12, g.oy, g.oz - 12, g.ox + 12, g.oy, g.oz + 12, "tuiles_kawara")
     for _, w in ipairs({ { -12, -12, 12, -12 }, { -12, 12, 12, 12 }, { -12, -12, -12, 12 }, { 12, -12, 12, 12 } }) do
@@ -37,9 +46,9 @@ minigame{ id = "chaos", name = "Chaos", min = 2,
     p:give("onigiri", 3)
   end,
   second = function(g, clock)
-    if clock % 15 ~= 0 then return end
+    if clock % EVERY ~= 0 then return end
     local e = EVENTS[g:roll(#EVENTS)]
     announce(e[1])
     e[2](g)
   end,
-  status = function(g) return g.count .. " en vie - evenement dans " .. (15 - g.clock % 15) .. " s" end }
+  status = function(g) return g.count .. " en vie - evenement dans " .. (EVERY - g.clock % EVERY) .. " s" end }

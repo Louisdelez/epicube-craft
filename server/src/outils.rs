@@ -1349,7 +1349,7 @@ pub(crate) fn coords_link(x: i32, y: &str, z: i32) -> String {
     event(EV_HOVER, "Cliquer pour s'y téléporter", &event(EV_SUGGEST, &format!("/tp @s {x} {y} {z}"), &label))
 }
 
-/// G97 : un texte vert entre crochets qu'un clic copie (la graine de /graine, le port de /publier).
+/// G97 : un texte vert entre crochets qu'un clic copie (la graine de /graine).
 pub(crate) fn copy_link(text: &str) -> String {
     use shared::texte::{event, EV_COPY, EV_HOVER};
     event(EV_HOVER, "Cliquer pour copier", &event(EV_COPY, text, &format!("§a[{text}]§r")))

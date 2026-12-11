@@ -88,6 +88,28 @@ fn touch_in(root: &Path, world: &str, mode: &str, name: &str, at: u64) {
     let _ = std::fs::write(dir.join(NOTE), format!("mode={mode}\nnom={name}\ncree={made}\njoue={at}\n"));
 }
 
+/// Donne un autre nom a une partie sauvegardee (le dossier du monde ne change pas). Un nom vide ne change rien.
+pub fn rename(world: &str, mode: &str, name: &str) -> bool {
+    rename_in(Path::new(DIR), world, mode, name)
+}
+
+fn rename_in(root: &Path, world: &str, mode: &str, name: &str) -> bool {
+    let name: String = name.trim().replace(['\n', '\r'], " ").chars().take(NAME_MAX).collect();
+    if name.is_empty() || world.is_empty() || world.starts_with('.') || world.contains(['/', '\\']) || !root.join(world).is_dir() {
+        return false;
+    }
+    let file = root.join(world).join(NOTE);
+    // La fiche garde son mode et ses dates ; un monde d'avant les fiches en recoit une.
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|_| format!("mode={mode}\ncree={t}\njoue={t}\n", t = now()));
+    let mut lines: Vec<String> = text.lines().filter(|l| !l.starts_with("nom=")).map(String::from).collect();
+    let at = lines.iter().position(|l| l.starts_with("mode=")).map_or(0, |k| k + 1);
+    lines.insert(at, format!("nom={name}"));
+    std::fs::write(&file, lines.join("\n") + "\n").is_ok()
+}
+
+/// La longueur d'un nom de partie.
+pub const NAME_MAX: usize = 32;
+
 /// Supprime une partie sauvegardee, monde compris.
 pub fn delete(world: &str) -> bool {
     // Un nom de dossier simple, rien d'autre : on ne sort jamais du dossier des sauvegardes.
@@ -140,6 +162,14 @@ mod tests {
         assert_eq!(list_in(&root, "faction", "PvP Faction").len(), 1);
         assert_eq!(list_in(&root, "survie", "Survie").iter().map(|s| s.world.as_str()).collect::<Vec<_>>(), vec!["monde"]);
         assert!(list_in(&root, "creatif", "Créatif").is_empty());
+        // Renommer : le dossier reste, le nom change ; le vieux monde recoit sa fiche.
+        assert!(rename_in(&root, &w2, "smp", "  Ma base  "));
+        assert_eq!(list_in(&root, "smp", "SMP")[0].name, "Ma base");
+        assert!(!rename_in(&root, &w2, "smp", "   "));
+        assert!(!rename_in(&root, "../ailleurs", "smp", "x"));
+        assert!(rename_in(&root, "monde", "survie", "Le premier"));
+        assert_eq!(list_in(&root, "survie", "Survie")[0].name, "Le premier");
+        assert!(rename_in(&root, &w2, "smp", "SMP 2"));
         // Rejouer a une partie garde son nom et la remonte en tete.
         touch_in(&root, &w1, "smp", "autre nom", 300);
         assert_eq!(list_in(&root, "smp", "SMP")[0], Saved { world: "smp-1".into(), name: "SMP 1".into(), played: 300 });

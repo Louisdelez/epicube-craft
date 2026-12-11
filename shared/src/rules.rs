@@ -79,6 +79,9 @@ pub struct Rules {
     pub hardcore: bool,
     /// Autorise a changer de mode de jeu en cours de partie.
     pub cheats: bool,
+    /// Tout le monde peut voler (deux appuis sur Espace), meme en survie et en aventure (allow-flight, en plus large :
+    /// le vol de Minecraft hors creatif demande un mod).
+    pub fly: bool,
     /// G11 : la difficulte est verrouillee (le cadenas de Minecraft) : plus personne ne la change. Le serveur seul le
     /// sait (il ne voyage pas dans `ServerMsg::Rules`).
     #[serde(skip)]
@@ -87,7 +90,7 @@ pub struct Rules {
 
 impl Default for Rules {
     fn default() -> Self {
-        Rules { mode: SURVIVAL, difficulty: NORMAL, hardcore: false, cheats: false, locked: false }
+        Rules { mode: SURVIVAL, difficulty: NORMAL, hardcore: false, cheats: false, fly: false, locked: false }
     }
 }
 
@@ -100,6 +103,11 @@ impl Rules {
     /// La difficulte peut-elle changer : ni en extreme, ni verrouillee.
     pub fn difficulty_free(&self) -> bool {
         !self.hardcore && !self.locked
+    }
+
+    /// Ce joueur, dans ce mode, peut-il voler ?
+    pub fn may_fly(&self, mode: u8) -> bool {
+        flies(mode) || (self.fly && mode != SPECTATOR)
     }
 
     /// Remet d'aplomb des regles lues ou recues : valeurs dans leurs bornes, mode extreme toujours difficile.
@@ -126,6 +134,7 @@ impl Rules {
                 "difficulte" => r.difficulty = v.parse().unwrap_or(r.difficulty),
                 "extreme" => r.hardcore = flag,
                 "triche" => r.cheats = flag,
+                "vol" => r.fly = flag,
                 "verrou" => r.locked = flag,
                 _ => {}
             }
@@ -134,7 +143,7 @@ impl Rules {
     }
 
     pub fn to_text(&self) -> String {
-        format!("mode={}\ndifficulte={}\nextreme={}\ntriche={}\nverrou={}\n", self.mode, self.difficulty, self.hardcore as u8, self.cheats as u8, self.locked as u8)
+        format!("mode={}\ndifficulte={}\nextreme={}\ntriche={}\nvol={}\nverrou={}\n", self.mode, self.difficulty, self.hardcore as u8, self.cheats as u8, self.fly as u8, self.locked as u8)
     }
 }
 
@@ -158,12 +167,12 @@ mod tests {
 
     #[test]
     fn rules_file_roundtrip() {
-        let r = Rules { mode: CREATIVE, difficulty: EASY, hardcore: false, cheats: true, locked: true };
+        let r = Rules { mode: CREATIVE, difficulty: EASY, hardcore: false, cheats: true, fly: true, locked: true };
         assert_eq!(Rules::parse(&r.to_text()), r);
         assert_eq!(Rules::parse(""), Rules::default());
         // Le mode extreme impose la survie en difficile, sans triche.
         let h = Rules::parse("mode=1\ndifficulte=0\nextreme=1\ntriche=1\n");
-        assert_eq!(h, Rules { mode: SURVIVAL, difficulty: HARD, hardcore: true, cheats: false, locked: false });
+        assert_eq!(h, Rules { mode: SURVIVAL, difficulty: HARD, hardcore: true, cheats: false, fly: false, locked: false });
         assert_eq!(Rules::parse("difficulte=9\nautre=3").difficulty, NORMAL.max(HARD));
     }
 }

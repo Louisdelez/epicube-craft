@@ -9,6 +9,9 @@ local SHEEP = {
 }
 for _, s in ipairs(SHEEP) do items.register{ id = s[1], name = s[2], stack = 8 } end
 local fuses = {}
+local EVERY = reglage("mouton_secondes", 12)   -- secondes entre deux moutons recus
+local ARROWS = reglage("fleches", 24)
+local FIRST_SHEEP = reglage("mouton_depart", true)  -- un mouton explosif des le depart
 
 local function deck(g, team) return g.ox + (team == 1 and -14 or 14), g.oz end
 
@@ -29,7 +32,7 @@ local function nearest_enemy(g, p)
 end
 
 local the_game
-the_game = minigame{ id = "sheepwars", name = "SheepWars", min = 2, teams = { "Rouge", "Bleue" }, void = 16,
+the_game = minigame{ id = "sheepwars", name = "SheepWars", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = { "Rouge", "Bleue" }, void = 16,
   build = function(g)
     fuses = {}
     for team = 1, 2 do
@@ -47,10 +50,10 @@ the_game = minigame{ id = "sheepwars", name = "SheepWars", min = 2, teams = { "R
     local dx, dz = deck(g, team)
     p:teleport(dx + 0.5, g.oy + 1.2, dz + ((i * 3) % 15) - 7 + 0.5)
     p:give("arc_yumi", 1)
-    p:give("fleche", 24)
+    if ARROWS > 0 then p:give("fleche", ARROWS) end
     p:give("katana_en_pierre", 1)
     p:give("cuirasse_do_de_bambou", 1)
-    p:give("sheepwars:mouton_explosif", 1)
+    if FIRST_SHEEP then p:give("sheepwars:mouton_explosif", 1) end
   end,
   second = function(g, clock)
     -- Les moutons explosifs lances arrivent a destination.
@@ -62,11 +65,11 @@ the_game = minigame{ id = "sheepwars", name = "SheepWars", min = 2, teams = { "R
         table.remove(fuses, k)
       end
     end
-    if clock % 12 == 0 then
+    if clock % EVERY == 0 then
       for _, p in ipairs(g:players()) do p:give("sheepwars:" .. SHEEP[g:roll(#SHEEP)][1], 1) end
     end
   end,
-  status = function(g) return "Rouge " .. g:mates(1) .. " - Bleue " .. g:mates(2) .. " - mouton dans " .. (12 - g.clock % 12) .. " s" end }
+  status = function(g) return "Rouge " .. g:mates(1) .. " - Bleue " .. g:mates(2) .. " - mouton dans " .. (EVERY - g.clock % EVERY) .. " s" end }
 
 on("use", function(p, item)
   local g = the_game

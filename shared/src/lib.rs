@@ -73,6 +73,7 @@ pub mod kumiki;
 pub mod kensa;
 pub mod chikei;
 pub mod pays;
+pub mod permissions;
 pub mod kori;
 pub mod emaki;
 pub mod kiroku;

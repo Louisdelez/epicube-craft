@@ -2,18 +2,27 @@
 -- (archers, colosses, mineurs, duel a la pomme, lames, festin) et donne a tous le meme avantage. Le reste
 -- est un UHC : la vie ne remonte pas toute seule, la zone retrecit, le dernier en vie gagne.
 
-local MIN_PLAYERS = 2     -- joueurs qu'il faut pour lancer
-local COUNTDOWN = 20      -- secondes entre « assez de joueurs » et le depart
-local GRACE = 90          -- secondes sans combat entre joueurs, au debut
-local ZONE_START = 260    -- demi-cote de la zone au depart, en blocs
-local ZONE_END = 24       -- demi-cote de la zone a la fin
-local SHRINK = 15 * 60    -- secondes que met la zone a retrecir
+local MIN_PLAYERS = reglage("joueurs_min", 2)          -- joueurs qu'il faut pour lancer
+local COUNTDOWN = reglage("compte_a_rebours", 20)      -- secondes entre « assez de joueurs » et le depart
+local GRACE = reglage("grace", 90)                     -- secondes sans combat entre joueurs, au debut
+local ZONE_START = reglage("zone_depart", 260)         -- demi-cote de la zone au depart, en blocs
+local ZONE_END = reglage("zone_fin", 24)               -- demi-cote de la zone a la fin
+local SHRINK = reglage("zone_minutes", 15) * 60        -- secondes que met la zone a retrecir
+local STING = reglage("degats_zone", 1)                -- vie perdue par seconde hors de la zone (le double a la mort subite)
+local KIT = reglage("kit", "nourriture")               -- ce que chacun recoit au depart : aucun, nourriture ou fer
+local REGEN = reglage("regen", false)                  -- la vie remonte-t-elle toute seule ?
+local HEAL_APPLE = reglage("soin_pomme", 8)            -- vie rendue par la pomme doree (deux points = un coeur)
+local HEAL_HEAD = reglage("soin_tete", 4)              -- vie rendue par la tete d'un vaincu
+local HEAD_DROPS = reglage("tete_tombe", true)         -- le vaincu laisse-t-il sa tete ?
+local CRAFT_APPLE = reglage("pomme_fabricable", true)  -- la pomme doree se fabrique-t-elle ?
 
 -- La pomme doree se fabrique (une pomme entouree d'or) ; la tete tombe d'un joueur vaincu.
 items.register{ id = "pomme_doree", name = "Pomme doree", stack = 16 }
 items.register{ id = "tete", name = "Tete de joueur", stack = 16 }
-recipes.shaped{ output = "pomme_doree", count = 1, pattern = { "GGG", "GPG", "GGG" }, key = { G = "lingot_d_or", P = "pomme" } }
-recipes.shaped{ output = "pomme_doree", count = 2, pattern = { "GGG", "GTG", "GGG" }, key = { G = "lingot_d_or", T = "tete" } }
+if CRAFT_APPLE then
+  recipes.shaped{ output = "pomme_doree", count = 1, pattern = { "GGG", "GPG", "GGG" }, key = { G = "lingot_d_or", P = "pomme" } }
+  recipes.shaped{ output = "pomme_doree", count = 2, pattern = { "GGG", "GTG", "GGG" }, key = { G = "lingot_d_or", T = "tete" } }
+end
 
 local THEMES = {
   { "Archers", "chacun part avec un arc et des fleches.", { { "arc_yumi", 1 }, { "fleche", 32 } } },
@@ -24,6 +33,8 @@ local THEMES = {
   { "Festin", "de quoi manger pour toute la partie.", { { "viande_cuite", 16 }, { "pomme", 6 } } },
 }
 local theme, roll_seed = THEMES[1], 2024
+-- L'hote peut imposer un theme plutot que le tirer au sort.
+local FIXED = ({ archers = 1, colosses = 2, mineurs = 3, ["duel à la pomme"] = 4, lames = 5, festin = 6 })[reglage("theme", "hasard")]
 local phase = "attente"   -- attente, jeu, fin
 local clock, ticks = 0, 0
 local wait = COUNTDOWN
@@ -32,7 +43,7 @@ local alive, count = {}, 0
 local kills = {}
 local started_with = 0
 
-rules.set("regen", false)
+rules.set("regen", REGEN)
 rules.set("pvp", false)
 
 local function zone()
@@ -66,7 +77,7 @@ end
 local function start()
   -- Le theme de la partie est tire au sort.
   roll_seed = (roll_seed * 1103515245 + 12345 + ticks) % 2147483648
-  theme = THEMES[roll_seed % #THEMES + 1]
+  theme = THEMES[FIXED or (roll_seed % #THEMES + 1)]
   local list = players()
   local first = list[1]
   local x, _, z = first:pos()
@@ -82,7 +93,16 @@ local function start()
     p:set_health(20)
     p:set_hunger(20)
     p:teleport(px + 0.5, py + 1.5, pz + 0.5)
-    p:give("onigiri", 3)
+    -- Equipement de depart, au choix de l'hote.
+    if KIT == "nourriture" then
+      p:give("onigiri", 3)
+    elseif KIT == "fer" then
+      p:give("pioche_en_fer", 1)
+      p:give("hache_ono_en_fer", 1)
+      p:give("pelle_en_fer", 1)
+      p:give("viande_cuite", 8)
+      p:give("pomme", 2)
+    end
     for _, item in ipairs(theme[3]) do p:give(item[1], item[2]) end
     alive[p.name] = true
     count = count + 1
@@ -92,7 +112,7 @@ local function start()
   world.set_time(7)
   announce("UHC Theme : c'est parti ! Combat dans " .. GRACE .. " secondes.")
   say("Theme de la partie : " .. theme[1] .. " - " .. theme[2])
-  say("La vie ne remonte pas toute seule : seules la pomme doree et la tete d'un adversaire la rendent.")
+  if not REGEN then say("La vie ne remonte pas toute seule : seules la pomme doree et la tete d'un adversaire la rendent.") end
   say("La zone fait " .. ZONE_START .. " blocs autour de " .. cx .. ", " .. cz .. " et va retrecir jusqu'a " .. ZONE_END .. ".")
 end
 
@@ -137,7 +157,7 @@ on("death", function(p, killer)
   if phase == "jeu" and alive[p.name] then
     -- Le vaincu laisse sa tete : son vainqueur y gagnera de la vie.
     local x, y, z = p:pos()
-    if x then world.drop("uhctheme:tete", 1, x, y + 1, z) end
+    if x and HEAD_DROPS then world.drop("uhctheme:tete", 1, x, y + 1, z) end
     if by then kills[by] = (kills[by] or 0) + 1 end
     world.sound("explosion", x or cx, y or 100, z or cz, 0.6)
   end
@@ -149,9 +169,9 @@ on("respawn", function(p)
   if phase ~= "attente" then p:set_mode("spectateur") end
 end)
 
--- La pomme doree rend quatre coeurs, la tete deux : c'est la seule facon de se soigner.
+-- La pomme doree rend quatre coeurs, la tete deux (reglables) : c'est la seule facon de se soigner.
 on("use", function(p, item)
-  local heal = item == "uhctheme:pomme_doree" and 8 or item == "uhctheme:tete" and 4 or nil
+  local heal = item == "uhctheme:pomme_doree" and HEAL_APPLE or item == "uhctheme:tete" and HEAL_HEAD or nil
   if not heal then return end
   if p:health() >= 20 then
     p:info("Vous etes deja en pleine forme.")
@@ -186,8 +206,8 @@ on("tick", function()
       announce("Mort subite : la zone ne fait plus que " .. ZONE_END .. " blocs.")
     end
     local r = zone()
-    -- Hors de la zone, on perd de la vie : un demi-coeur par seconde, le double a la mort subite.
-    local sting = clock >= GRACE + SHRINK and 2 or 1
+    -- Hors de la zone, on perd de la vie : un demi-coeur par seconde (reglable), le double a la mort subite.
+    local sting = clock >= GRACE + SHRINK and 2 * STING or STING
     for _, p in ipairs(list) do
       if alive[p.name] then
         local x, _, z = p:pos()

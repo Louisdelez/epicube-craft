@@ -14,5 +14,13 @@
     ],
     "players": 8,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs nécessaires pour lancer le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 8, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente avant le départ, une fois assez de joueurs.", "type": "nombre", "defaut": 15, "min": 0, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "points_victoire", "nom": "Victoires pour gagner", "description": "Nombre d'adversaires à abattre pour remporter la partie.", "type": "nombre", "defaut": 10, "min": 1, "max": 50, "pas": 1, "unite": "points"},
+    {"cle": "puissance_arc", "nom": "Puissance de l'arc", "description": "Niveau de l'enchantement Puissance de l'arc donné.", "type": "nombre", "defaut": 5, "min": 1, "max": 15, "pas": 1},
+    {"cle": "fleches_depart", "nom": "Flèches au départ", "description": "Flèches reçues au départ et à chaque retour en jeu.", "type": "nombre", "defaut": 1, "min": 1, "max": 16, "pas": 1, "unite": "flèches"},
+    {"cle": "fleches_par_victoire", "nom": "Flèches par victoire", "description": "Flèches rendues au tireur à chaque adversaire abattu.", "type": "nombre", "defaut": 1, "min": 0, "max": 5, "pas": 1, "unite": "flèches"}
+  ]
 }

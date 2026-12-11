@@ -2,9 +2,12 @@
 -- base contre les assauts ennemis ») : jusqu'a quatre royaumes dans un monde de survie. On recolte, on
 -- batit, on s'equipe ; le combat s'ouvre apres deux minutes, les assauts apres cinq. Tant que son coeur bat,
 -- une equipe revient en jeu apres chaque mort. Le dernier royaume debout gagne.
-local PEACE = 120          -- secondes sans combat entre joueurs
-local ASSAULT = 300        -- secondes avant que les coeurs puissent etre attaques
-local HEART = 5            -- coups que tient un coeur
+local PEACE = reglage("grace", 120)       -- secondes sans combat entre joueurs
+local ASSAULT = reglage("assauts", 300)   -- secondes avant que les coeurs puissent etre attaques
+local HEART = reglage("coeur", 5)         -- coups que tient un coeur
+-- Deux a quatre royaumes, au choix de l'hote.
+local TEAMS = {}
+for n, name in ipairs({ "Rouge", "Bleue", "Verte", "Jaune" }) do if n <= reglage("equipes", 4) then TEAMS[n] = name end end
 blocks.register{ id = "coeur", name = "Coeur du royaume", hardness = 2, light = 12, drop = false }
 local CORE = "fallenkingdoms:coeur"
 local hp, at = {}, {}      -- par equipe : vie du coeur, place de la base
@@ -18,11 +21,11 @@ local function kit(p)
 end
 
 local the_game
-the_game = minigame{ id = "fallenkingdoms", name = "Fallen Kingdoms", min = 2, teams = { "Rouge", "Bleue", "Verte", "Jaune" }, mode = "survie", height = 0,
+the_game = minigame{ id = "fallenkingdoms", name = "Fallen Kingdoms", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = TEAMS, mode = "survie", height = 0,
   build = function(g)
     hp, at = {}, {}
     local dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
-    for team = 1, math.min(4, g.total) do
+    for team = 1, math.min(#TEAMS, g.total) do
       -- Chaque royaume est bati sur le sol, a soixante blocs du centre : une esplanade, et son coeur.
       local bx, bz = g.ox + dirs[team][1] * 60, g.oz + dirs[team][2] * 60
       local by = (world.top(bx, bz) or 100) + 1
@@ -42,7 +45,7 @@ the_game = minigame{ id = "fallenkingdoms", name = "Fallen Kingdoms", min = 2, t
     kit(p)
   end,
   start = function(g)
-    rules.set("pvp", false)
+    rules.set("pvp", PEACE <= 0)
     world.set_time(7)
     say("Batissez et equipez-vous : le combat s'ouvre dans " .. PEACE .. " secondes, les assauts dans " .. ASSAULT .. ".")
   end,
@@ -68,6 +71,9 @@ the_game = minigame{ id = "fallenkingdoms", name = "Fallen Kingdoms", min = 2, t
     local soon = g.clock < PEACE and (" - combat dans " .. (PEACE - g.clock) .. " s") or g.clock < ASSAULT and (" - assauts dans " .. (ASSAULT - g.clock) .. " s") or ""
     return table.concat(parts, " | ") .. soon
   end }
+
+-- Les creatures, si l'hote les veut (le mini-jeu les coupe d'office).
+if reglage("mobs", false) then rules.set("mobs", true) end
 
 -- Le coeur d'un royaume ne se casse pas d'un coup : chaque coup porte lui retire un point de vie.
 on("break", function(p, x, y, z, block)

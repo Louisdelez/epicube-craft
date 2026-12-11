@@ -4,17 +4,19 @@
 -- puis vient le match a mort : les survivants sont ramenes a la corne, dans une zone qui se referme.
 -- Le dernier tribut en vie gagne.
 
-local MIN_PLAYERS = 2
-local COUNTDOWN = 20        -- secondes d'attente une fois assez de joueurs reunis
-local HOLD = 10             -- secondes passees sur le socle avant le signal
-local GRACE = 15            -- secondes sans combat apres le signal : le temps de courir
+local MIN_PLAYERS = reglage("joueurs_min", 2)
+local COUNTDOWN = reglage("compte_a_rebours", 20) -- secondes d'attente une fois assez de joueurs reunis
+local HOLD = reglage("socle", 10)                 -- secondes passees sur le socle avant le signal
+local GRACE = reglage("grace", 15)                -- secondes sans combat apres le signal : le temps de courir
 local TRIBUTES = 12         -- socles autour de la corne
 local RING = 11             -- du centre a chaque socle
-local ARENA = 90            -- demi-cote de l'arene, en blocs
-local CACHES = 24           -- coffres disperses dans l'arene
-local REFILL = 300          -- secondes avant que les coffres se regarnissent
-local DEATHMATCH = 600      -- secondes avant le match a mort
-local FINAL = 18            -- demi-cote de la zone du match a mort
+local ARENA = reglage("arene", 90)        -- demi-cote de l'arene, en blocs (50 au moins : les coffres tombent dedans)
+local CACHES = reglage("coffres", 24)     -- coffres disperses dans l'arene
+local REFILL = reglage("coffres_minutes", 5) * 60          -- secondes avant que les coffres se regarnissent (0 : jamais)
+local DEATHMATCH = reglage("match_a_mort_minutes", 10) * 60 -- secondes avant le match a mort
+local EARLY = reglage("match_a_mort_survivants", 3)        -- le match a mort avance quand il ne reste que ce nombre de tributs
+local FINAL = reglage("zone_finale", 18)  -- demi-cote de la zone du match a mort (14 au moins : les socles sont dedans)
+local BUILD = reglage("construire", false) -- casser et poser des blocs
 
 -- Butin : objet, minimum, maximum, chances sur 10. La corne est mieux garnie que les coffres de l'arene.
 local LOOT = {
@@ -31,9 +33,9 @@ local LOOT_CORN = {
   { "cuirasse_do_de_bambou", 1, 1, 5 }, { "casque_kabuto_de_bambou", 1, 1, 5 },
 }
 
-rules.set("mobs", false)
+rules.set("mobs", reglage("mobs", false))
 rules.set("pvp", false)
-rules.set("regen", true)
+rules.set("regen", reglage("regen", true))
 
 local phase = "attente"     -- attente, socle, jeu, fin
 local wait, ticks, clock = COUNTDOWN, 0, 0
@@ -171,7 +173,7 @@ local function out(name, why)
     -- Le canon : tout le monde sait qu'un tribut est tombe.
     world.sound("explosion", ox, oy + 20, oz, 1)
     say(name .. " est tombe" .. why .. ". Il reste " .. count .. " tribut" .. (count > 1 and "s" or "") .. ".")
-    if count <= 1 then finish() elseif count <= 3 and started_with > 3 and phase == "jeu" then deathmatch() end
+    if count <= 1 then finish() elseif count <= EARLY and started_with > EARLY and phase == "jeu" then deathmatch() end
   end
 end
 
@@ -236,9 +238,9 @@ on("respawn", function(p)
   p:teleport(ox + 0.5, oy + 14, oz + 0.5)
 end)
 
--- L'arene ne se casse pas et l'on n'y batit rien : on vit de ce que l'on trouve.
-on("break", function() return false end)
-on("place", function() return false end)
+-- L'arene ne se casse pas et l'on n'y batit rien : on vit de ce que l'on trouve (sauf si l'hote le permet).
+on("break", function() if not BUILD then return false end end)
+on("place", function() if not BUILD then return false end end)
 
 on("tick", function()
   ticks = ticks + 1
@@ -274,7 +276,12 @@ on("tick", function()
     clock = clock + 1
     if clock >= HOLD then
       phase, clock = "jeu", 0
-      announce("Que les Hunger Games commencent ! Combat dans " .. GRACE .. " secondes.")
+      if GRACE > 0 then
+        announce("Que les Hunger Games commencent ! Combat dans " .. GRACE .. " secondes.")
+      else
+        rules.set("pvp", true)
+        announce("Que les Hunger Games commencent ! Le combat est ouvert.")
+      end
     elseif HOLD - clock <= 5 then
       announce(tostring(HOLD - clock))
     end

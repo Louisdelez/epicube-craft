@@ -14,5 +14,11 @@
     ],
     "players": 8,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs nécessaires pour lancer le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 8, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente avant le départ, une fois assez de joueurs.", "type": "nombre", "defaut": 15, "min": 0, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "points_victoire", "nom": "Points pour gagner", "description": "Secondes à tenir le sommet pour devenir roi.", "type": "nombre", "defaut": 60, "min": 10, "max": 600, "pas": 10, "unite": "points"},
+    {"cle": "roi_seul", "nom": "Seul au sommet pour marquer", "description": "Éteint, chaque joueur au sommet marque, même à plusieurs.", "type": "interrupteur", "defaut": true}
+  ]
 }

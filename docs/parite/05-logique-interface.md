@@ -499,14 +499,14 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | un seul bouton « Jouer » qui ouvre l'écran Jouer entier : les modes qu'on héberge, le réseau local (serveurs gardés, connexion directe ; pas dans un navigateur) et les parties d'Epicube Hub (nos Realms), le premier mode à monde gardé choisi ; puis Paramètres et Quitter côte à côte, Langue et Accessibilité (`menu.rs`, `Shell::open_section`) | `différent` | écart voulu (11 décembre) : Minecraft sépare Solo, Multijoueur et Realms en trois boutons |
+| Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | un seul bouton « Jouer » qui ouvre l'écran Jouer entier : les modes qu'on héberge et les parties en ligne de l'annuaire d'Epicube Craft (nos Realms), le premier mode à monde gardé choisi ; puis Paramètres et Quitter côte à côte, Langue et Accessibilité (`menu.rs`, `Shell::open_play`) | `différent` | écart voulu (11 décembre) : Minecraft sépare Solo, Multijoueur et Realms en trois boutons |
 | Panorama animé + texte jaune aléatoire | ambiance | le panorama de Minecraft (Panorama, CubeMap) : six vues d'un monde d'Epicube (un sanctuaire et son torii dans la savane, au bord de la mer) sur un cube autour de la caméra, 85° de champ, 10° vers le bas, 0,1° par tick ; derrière tous les menus hors partie, flou hors de l'écran titre ; la phrase jaune penchée qui bat (`panorama.rs`, G21 et G110) | `identique` | Le sanctuaire de la graine 7 |
 | Boutons Langue et Accessibilité | réglages | G31 : sur l'écran titre, « Langue » (français, anglais, japonais) et « Accessibilité » ; aussi dans les paramètres | `identique` | — |
 | Liste des mondes (créer, supprimer, reprendre) | solo | `menu.rs:201-219` | `identique` | — |
-| Liste de serveurs, connexion directe | multijoueur | parties en ligne `menu.rs` (l'annuaire d'Epicube Hub) ; G97 : l'entrée « Réseau local » de l'écran Jouer, avec les serveurs gardés (`serveurs.txt`, ping, oublier), les parties entendues sur le réseau local (« Recherche de parties sur votre réseau local… », LanServerDetector) et la connexion directe (une adresse, le port du jeu s'il manque), à rejoindre ou à garder (`browser.rs`, `local_panel`) | `identique` | — |
+| Liste de serveurs, connexion directe | multijoueur | les parties en ligne de l'annuaire d'Epicube Craft (`annuaire/`, `browser.rs`), avec leur ping ; une partie privée ne se montre qu'aux amis de l'hôte (les amis du compte Epicube Hub) : « Demander », l'hôte accepte ou refuse dans la barre des amis, ou il invite un ami (« Inviter ») qui entre d'un clic (`invitations.rs`) ; pas de réseau local, de serveurs gardés ni d'adresse à taper | `différent` | écart voulu (11 décembre) : rejoindre ses amis comme sur Fortnite ou Steam, sans port ni adresse |
 | Menu pause : Reprendre | reprendre | `menu.rs:855` | `identique` | — |
 | Menu pause : Progrès, Statistiques | suivi | boutons Exploits et Statistiques (F5) | `identique` | Emaki des exploits et carnet du pèlerin |
-| Menu pause : Ouvrir en LAN | réseau local | G97 : « Ouvrir au réseau local » dans la pause d'une partie solo : commandes pour les invités, port (vide : au hasard ; sinon de 1024 à 65535), puis `/publier` ; « Fermer au réseau local » ensuite ; l'option « Réseau local » ouvre la partie dès son départ sur le port du jeu | `identique` | — |
+| Menu pause : Ouvrir en LAN | réseau local | rien à ouvrir : la partie est en ligne dès sa création ; l'hôte invite ses amis depuis la barre des amis | `différent` | écart voulu (11 décembre) : pas de réseau local |
 | Menu pause : Options | réglages | `menu.rs:849-860` | `identique` | — |
 | Menu pause : Sauvegarder et quitter | sortir | `menu.rs:878` | `identique` | — |
 | Difficulté (dans Options) | réglage | dans le menu pause et, en jeu, sur la page des paramètres (G29) | `identique` | — |
@@ -676,9 +676,9 @@ B6) : ils ne comptent ni comme `identique` ni comme écart.
 
 Les lots de l'ancien ordre de travail sont faits (phases A à F). Au recomptage du 5 décembre restaient 63 lignes
 `différent` et 51 `absent` ; après G113, toutes les lignes sont `identique` (le 11 décembre, l'écran titre repasse
-à un seul bouton « Jouer », écart voulu, `différent`) ; la résolution de rendu et le chat
+à un seul bouton « Jouer », et la liste de serveurs et l'ouverture en LAN cèdent la place aux parties en ligne et aux invitations, écarts voulus, `différent`) ; la résolution de rendu et le chat
 vocal, ajouts d'Epicube sans équivalent dans Minecraft, sont décrits à part (« Ajouts d'Epicube, hors décompte »).
-Quelques écarts sont voulus et ne demandent rien : écran titre « Jouer », annuaire des parties, réseau local,
+Quelques écarts sont voulus et ne demandent rien : écran titre « Jouer », annuaire des parties et invitations (pas de réseau local),
 résolution de rendu, barre de minage, chat vocal, police pixel.
 
 | # | Lot | Lignes | Ampleur |

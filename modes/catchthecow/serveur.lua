@@ -1,7 +1,8 @@
 -- Catch The Cow (d'apres le jeu de Likaos sur Epicube, inspire du Goulet des Chanteguerres) : chaque equipe
 -- garde une vache dans sa base. On va prendre celle d'en face en marchant dessus, on la ramene chez soi :
--- un point. Qui tombe en la portant la laisse repartir. La premiere equipe a trois points gagne.
-local GOAL = 3
+-- un point. Qui tombe en la portant la laisse repartir. La premiere equipe a trois points (reglable) gagne.
+local GOAL = reglage("points_victoire", 3)
+local ARROWS = reglage("fleches", 8)
 blocks.register{ id = "vache", name = "Vache", hardness = -1, light = 8 }
 local FLAG = "catchthecow:vache"
 local score, carried = { 0, 0 }, {}     -- carried[equipe] : qui porte le trophee de cette equipe
@@ -9,7 +10,7 @@ local score, carried = { 0, 0 }, {}     -- carried[equipe] : qui porte le trophe
 local function kit(p)
   p:give("katana_en_fer", 1)
   p:give("arc_yumi", 1)
-  p:give("fleche", 8)
+  if ARROWS > 0 then p:give("fleche", ARROWS) end
   p:give("cuirasse_do_de_bambou", 1)
   p:give("onigiri", 3)
 end
@@ -22,7 +23,7 @@ local function plant(g, team)
   carried[team] = nil
 end
 
-minigame{ id = "catchthecow", name = "Catch The Cow", min = 2, teams = { "Rouge", "Bleue" }, void = 14, endless = true,
+minigame{ id = "catchthecow", name = "Catch The Cow", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = { "Rouge", "Bleue" }, void = 14, endless = true,
   build = function(g)
     score, carried = { 0, 0 }, {}
     -- Deux bases, un terre-plein au milieu, et une chaussee qui les relie.

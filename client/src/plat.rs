@@ -18,6 +18,18 @@ pub fn hub() -> String {
     web_sys::window().and_then(|w| w.location().origin().ok()).unwrap_or_default()
 }
 
+/// Adresse de l'annuaire d'Epicube Craft : les parties, les invitations, le relais, les skins.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn annuaire() -> String {
+    server::party::annuaire()
+}
+
+/// Dans un navigateur, l'annuaire est servi a la meme adresse que la page.
+#[cfg(target_arch = "wasm32")]
+pub fn annuaire() -> String {
+    web_sys::window().and_then(|w| w.location().origin().ok()).unwrap_or_default()
+}
+
 /// Une demande a Epicube Hub.
 pub struct Req {
     method: &'static str,

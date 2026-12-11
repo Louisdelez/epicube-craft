@@ -1,7 +1,8 @@
 -- TeamFortress : deux equipes, quatre classes (eclaireur, soldat, tireur, medecin) que l'on choisit avec
 -- /classe, et une mallette a aller voler dans la base adverse pour la ramener chez soi. La premiere equipe
--- a trois mallettes gagne. On revient en jeu apres chaque mort, dans la classe choisie.
-local GOAL = 3
+-- a trois mallettes (reglable) gagne. On revient en jeu apres chaque mort, dans la classe choisie.
+local GOAL = reglage("points_victoire", 3)
+local SWITCH = reglage("changer_classe", true)   -- /classe permis
 blocks.register{ id = "mallette", name = "Mallette", hardness = -1, light = 8 }
 local FLAG = "teamfortress:mallette"
 local score, carried = { 0, 0 }, {}     -- carried[equipe] : qui porte le trophee de cette equipe
@@ -20,6 +21,7 @@ local function kit(p, i)
   p:info("Classe : " .. class_of[p.name] .. " (/classe pour en changer)")
 end
 command("classe", "Choisit sa classe pour le prochain retour en jeu : eclaireur, soldat, tireur ou medecin", function(p, args)
+  if not SWITCH then return "Le changement de classe est desactive pour cette partie." end
   if not CLASSES[args] then return "Classes : eclaireur, soldat, tireur, medecin." end
   class_of[p.name] = args
   return "Vous reviendrez en jeu en " .. args .. "."
@@ -33,7 +35,7 @@ local function plant(g, team)
   carried[team] = nil
 end
 
-minigame{ id = "teamfortress", name = "TeamFortress", min = 2, teams = { "Rouge", "Bleue" }, void = 14, endless = true,
+minigame{ id = "teamfortress", name = "TeamFortress", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = { "Rouge", "Bleue" }, void = 14, endless = true,
   build = function(g)
     score, carried = { 0, 0 }, {}
     -- Deux bases, un terre-plein au milieu, et une chaussee qui les relie.

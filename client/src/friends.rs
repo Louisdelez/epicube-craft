@@ -54,6 +54,8 @@ pub struct Friends {
     pub chat: Vec<Line>,
     pub input: String,
     pub note: Option<String>,
+    /// Les parties privees : invitations et demandes pour rejoindre (annuaire d'Epicube Craft).
+    pub parties: crate::invitations::Parties,
     /// Jeton du compte du joueur ; sans lui, pas d'amis.
     token: Option<String>,
     asked: Instant,
@@ -101,6 +103,7 @@ impl Friends {
             chat: Vec::new(),
             input: String::new(),
             note: None,
+            parties: crate::invitations::Parties::new(token.clone()),
             token,
             asked: Instant::now(),
             chat_asked: Instant::now(),
@@ -128,10 +131,11 @@ impl Friends {
 
     /// Messages non lus et demandes d'amis en attente.
     pub fn waiting(&self) -> u32 {
-        match &self.list {
+        let friends = match &self.list {
             Some(Ok(l)) => l.friends.iter().map(|b| b.unread).sum::<u32>() + l.received.len() as u32,
             _ => 0,
-        }
+        };
+        friends + self.parties.waiting()
     }
 
     /// Deplie ou replie la barre.

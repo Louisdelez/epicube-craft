@@ -1,7 +1,8 @@
 -- Domination (premier jeu du Champ de Bataille d'Epicube, de Likaos) : trois points sur le terrain. On en
--- prend un en y etant plus nombreux que l'adversaire pendant cinq secondes ; chaque point tenu rapporte
--- un point par seconde. La premiere equipe a 200 gagne. On revient en jeu apres chaque mort.
-local GOAL = 200
+-- prend un en y etant plus nombreux que l'adversaire pendant cinq secondes (reglable) ; chaque point tenu rapporte
+-- un point par seconde. La premiere equipe a 200 (reglable) gagne. On revient en jeu apres chaque mort.
+local GOAL = reglage("points_victoire", 200)
+local CAPTURE = reglage("capture", 5)    -- secondes de majorite pour prendre un point
 local score, owner, hold = { 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }
 local MARK = { [0] = "pierre", "bloc_de_braise", "bloc_de_reiseki" }
 
@@ -15,7 +16,7 @@ local function kit(p)
   p:give("onigiri", 3)
 end
 
-minigame{ id = "domination", name = "Domination", min = 2, teams = { "Rouge", "Bleue" }, void = 14, endless = true,
+minigame{ id = "domination", name = "Domination", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = { "Rouge", "Bleue" }, void = 14, endless = true,
   build = function(g)
     score, owner, hold = { 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }
     world.fill(g.ox - 28, g.oy, g.oz - 16, g.ox + 28, g.oy, g.oz + 16, "herbe")
@@ -47,7 +48,7 @@ minigame{ id = "domination", name = "Domination", min = 2, teams = { "Rouge", "B
       local lead = on[1] > on[2] and 1 or on[2] > on[1] and 2 or nil
       if lead and lead ~= owner[i] then
         hold[i] = hold[i] + 1
-        if hold[i] >= 5 then
+        if hold[i] >= CAPTURE then
           owner[i], hold[i] = lead, 0
           world.set(px, g.oy, pz, MARK[lead])
           announce("L'equipe " .. g:team_name(lead) .. " prend le point " .. string.char(64 + i) .. " !")

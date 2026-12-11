@@ -5,7 +5,7 @@ use super::*;
 use shared::commands as cmd;
 
 /// Les commandes qu'un operateur (ou l'hote de la partie) peut lancer meme sans triche.
-pub const ADMIN: [&str; 18] = ["expulser", "bannir", "bannir_ip", "bannis", "gracier", "gracier_ip", "operateur", "destituer", "liste_blanche", "sauver", "arreter", "inactivite", "transferer", "recharger", "mesure", "version", "publier", "depublier"];
+pub const ADMIN: [&str; 16] = ["expulser", "bannir", "bannir_ip", "bannis", "gracier", "gracier_ip", "operateur", "destituer", "liste_blanche", "sauver", "arreter", "inactivite", "transferer", "recharger", "mesure", "version"];
 
 impl Server {
     /// Un operateur : nomme par `/op`.
@@ -21,7 +21,31 @@ impl Server {
     /// Ce joueur peut-il lancer cette commande de triche ?
     pub(crate) fn may_run(&self, id: u32, name: &str) -> bool {
         // G97 : une partie publiee avec les commandes les donne aux invites, sauf celles de l'administration.
-        self.rules.cheats || self.ordres.trusted || self.is_op(id) || (ADMIN.contains(&name) && self.is_host(id)) || (self.guest_commands && !ADMIN.contains(&name))
+        self.rules.cheats
+            || self.ordres.trusted
+            || self.is_op(id)
+            || (ADMIN.contains(&name) && self.is_host(id))
+            // Les commandes que l'hote a donnees a tous (Reglages de la partie, « Commandes pour tous »).
+            || (!ADMIN.contains(&name) && self.perms.commands.contains(name))
+    }
+
+    /// Ce joueur peut-il casser ou poser un bloc ici ? L'hote et les operateurs toujours ; les autres si la partie
+    /// laisse construire, hors du rayon protege autour du point d'apparition (spawn-protection, qui ne vaut, comme
+    /// dans Minecraft, que s'il y a un operateur ou un hote pour construire a leur place).
+    pub(crate) fn may_build(&self, id: u32, pos: [i32; 3]) -> bool {
+        if self.is_host(id) || self.is_op(id) {
+            return true;
+        }
+        if !self.perms.guests_build {
+            return false;
+        }
+        let r = self.perms.spawn_protection as i32;
+        let in_overworld = self.clients.get(&id).is_some_and(|c| c.dim == 0);
+        if r == 0 || !in_overworld || (self.ordres.ops.is_empty() && self.host_account.is_none()) {
+            return true;
+        }
+        let (sx, sz) = (self.spawn[0].floor() as i32, self.spawn[2].floor() as i32);
+        (pos[0] - sx).abs().max((pos[2] - sz).abs()) > r
     }
 
     /// A l'entree : banni, adresse bannie, ou absent de la liste blanche ?

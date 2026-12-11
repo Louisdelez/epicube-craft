@@ -11,5 +11,21 @@
     "players": 30,
     "game": "survie",
     "keep_world": true
-  }
+  },
+  "reglages": [
+    {"cle": "pvp", "nom": "Combat entre joueurs", "description": "Les joueurs peuvent se frapper (hors point de départ).", "type": "interrupteur", "defaut": true},
+    {"cle": "pvp_au_choix", "nom": "Chacun choisit de se battre", "description": "Avec /pvp non, un joueur renonce au combat : personne ne le frappe.", "type": "interrupteur", "defaut": true},
+    {"cle": "mobs", "nom": "Créatures", "description": "Les créatures apparaissent dans le monde.", "type": "interrupteur", "defaut": true},
+    {"cle": "regen", "nom": "Régénération naturelle", "description": "La vie remonte d'elle-même quand on est rassasié.", "type": "interrupteur", "defaut": true},
+    {"cle": "spawn_rayon", "nom": "Point de départ protégé", "description": "Blocs protégés autour du point de départ (0 : aucune protection).", "type": "nombre", "defaut": 16, "min": 0, "max": 128, "pas": 4, "unite": "blocs"},
+    {"cle": "maisons", "nom": "Maisons par joueur", "description": "Nombre de maisons que chacun peut fixer avec /sethome.", "type": "nombre", "defaut": 3, "min": 1, "max": 20, "pas": 1},
+    {"cle": "delai_teleport", "nom": "Attente avant téléportation", "description": "Secondes sans bouger avant /home, /spawn, /back ou /tpa.", "type": "nombre", "defaut": 4, "min": 1, "max": 30, "pas": 1, "unite": "s"},
+    {"cle": "tpa_secondes", "nom": "Durée d'une demande /tpa", "description": "Secondes pendant lesquelles une demande de téléportation tient.", "type": "nombre", "defaut": 60, "min": 10, "max": 600, "pas": 10, "unite": "s"},
+    {"cle": "retour_mort", "nom": "Retour sur les lieux de sa mort", "description": "La commande /back ramène là où l'on est mort.", "type": "interrupteur", "defaut": true},
+    {"cle": "argent_depart", "nom": "Argent de départ", "description": "Kobans offerts à chaque nouveau venu.", "type": "nombre", "defaut": 100, "min": 0, "max": 10000, "pas": 50, "unite": "kobans"},
+    {"cle": "kit", "nom": "Équipement de départ", "description": "Une pioche, une hache et des onigiris pour chaque nouveau venu.", "type": "interrupteur", "defaut": true},
+    {"cle": "ventes_par_joueur", "nom": "Ventes par joueur", "description": "Ventes en cours qu'un joueur peut avoir à l'hôtel des ventes.", "type": "nombre", "defaut": 6, "min": 1, "max": 50, "pas": 1},
+    {"cle": "ventes_max", "nom": "Taille de l'hôtel des ventes", "description": "Ventes en cours au plus, tous joueurs confondus.", "type": "nombre", "defaut": 120, "min": 10, "max": 1000, "pas": 10},
+    {"cle": "nuit_pourcent", "nom": "Vote pour passer la nuit", "description": "Part des joueurs en ligne qui doit voter /dormir pour passer la nuit.", "type": "nombre", "defaut": 50, "min": 1, "max": 100, "pas": 5, "unite": "%"}
+  ]
 }

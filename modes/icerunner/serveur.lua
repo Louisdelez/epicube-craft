@@ -2,18 +2,19 @@
 -- tenir jusqu'a la fin de son compteur ») : deux iles de part et d'autre d'un plateau. On batit un pont de
 -- glace, on prend le plateau : tant qu'une equipe y est la plus nombreuse, son compteur descend. A zero,
 -- elle gagne. On revient en jeu apres chaque mort. (Ici la glace se pose a la main : pas de boules de neige.)
-local HOLD = 60
+local HOLD = reglage("tenir", 60)         -- secondes a tenir le plateau
+local ICE = reglage("glace", 48)          -- blocs de glace a chaque retour en jeu
 local left = { HOLD, HOLD }
 
 local function kit(p)
-  p:give("glace", 48)
+  p:give("glace", ICE)
   p:give("katana_en_pierre", 1)
   p:give("onigiri", 3)
 end
 
 local function base(g, team) return g.ox + (team == 1 and -22 or 22), g.oz end
 
-minigame{ id = "icerunner", name = "IceRunner", min = 2, teams = { "Rouge", "Bleue" }, void = 18, endless = true, mode = "survie",
+minigame{ id = "icerunner", name = "IceRunner", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = { "Rouge", "Bleue" }, void = 18, endless = true, mode = "survie",
   build = function(g)
     left = { HOLD, HOLD }
     world.island(g.ox, g.oy, g.oz, 4, "tuiles_kawara")

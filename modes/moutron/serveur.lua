@@ -2,10 +2,12 @@
 -- trainee de couleur sur le sol de l'arene. Marcher sur une trainee, la sienne ou celle d'un autre, c'est
 -- perdre ; rester sur place aussi. Le dernier en course gagne. (Ici on court a pied : pas de monture.)
 local COLORS = { "bloc_de_braise", "bloc_de_reiseki", "mousse_lumineuse", "glace", "fourrure", "tuiles_kawara", "mousse_pourpre", "bloc_d_ossements" }
-local R = 20
+local R = reglage("arene", 20)               -- demi-largeur de l'arene
+local RUNUP = reglage("elan", 3)             -- secondes avant que les trainees comptent
+local STILL_KILLS = reglage("arret_tue", true)  -- rester sur place fait perdre
 local marks, last, color, idle = {}, {}, {}, {}
 
-minigame{ id = "moutron", name = "MouTron", min = 2, pvp = false,
+minigame{ id = "moutron", name = "MouTron", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), pvp = false,
   build = function(g)
     marks, last, idle = {}, {}, {}
     world.fill(g.ox - R, g.oy, g.oz - R, g.ox + R, g.oy, g.oz + R, "pierre")
@@ -20,8 +22,8 @@ minigame{ id = "moutron", name = "MouTron", min = 2, pvp = false,
     p:tell("Courez sans vous arreter : votre trainee et celles des autres sont mortelles.")
   end,
   tick = function(g)
-    -- Trois secondes pour s'elancer avant que les trainees comptent.
-    if g.ticks % 2 ~= 0 or g.clock < 3 then return end
+    -- Trois secondes (reglable) pour s'elancer avant que les trainees comptent.
+    if g.ticks % 2 ~= 0 or g.clock < RUNUP then return end
     for _, p in ipairs(g:players()) do
       local x, _, z = p:pos()
       if x then
@@ -38,7 +40,7 @@ minigame{ id = "moutron", name = "MouTron", min = 2, pvp = false,
           last[p.name], idle[p.name] = { key = key, x = cx, z = cz }, 0
         else
           idle[p.name] = (idle[p.name] or 0) + 1
-          if idle[p.name] > 15 then p:damage(1000) end
+          if STILL_KILLS and idle[p.name] > 15 then p:damage(1000) end
         end
       end
     end

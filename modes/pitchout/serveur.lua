@@ -1,13 +1,14 @@
 -- PitchOut (d'apres le jeu de Yoga_Sama sur Epicube) : tout le monde sur une plateforme dans le ciel,
 -- cinq vies chacun et un baton au recul enorme. Qui tombe perd une vie ; le dernier en jeu gagne.
-local LIVES = 5
+local LIVES = reglage("vies", 5)
+local PUSH = reglage("recul", 5)      -- force du recul du baton
 local lives = {}
 
 local function kit(p)
-  p:give_enchanted("bokken", "recul", 5)
+  p:give_enchanted("bokken", "recul", PUSH)
 end
 
-minigame{ id = "pitchout", name = "PitchOut", min = 2, void = 14,
+minigame{ id = "pitchout", name = "PitchOut", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), void = 14,
   build = function(g)
     world.fill(g.ox - 9, g.oy, g.oz - 9, g.ox + 9, g.oy, g.oz + 9, "pierre_de_muraille")
     world.fill(g.ox - 2, g.oy + 1, g.oz - 2, g.ox + 2, g.oy + 1, g.oz + 2, "tuiles_kawara")

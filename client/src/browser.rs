@@ -12,55 +12,6 @@ const REFRESH: Duration = Duration::from_secs(8);
 const PING_EVERY: Duration = Duration::from_secs(24);
 const PINGS_AT_ONCE: usize = 8;
 const PING_WAIT: Duration = Duration::from_millis(2500);
-/// G97 : l'entree « Réseau local » de la liste des modes : les parties du reseau local, les serveurs gardes et la
-/// connexion directe (JoinMultiplayerScreen, LanServerDetector, DirectJoinServerScreen, ServerList).
-pub const LOCAL: &str = "@local";
-/// Ou se gardent les serveurs ajoutes (servers.dat), une adresse par ligne.
-const SAVED: &str = "serveurs.txt";
-
-/// Une partie du reseau local, entendue par son annonce.
-#[derive(Clone, PartialEq, Debug)]
-pub struct LanGame {
-    pub motd: String,
-    pub address: String,
-}
-
-/// Range une annonce entendue de `ip` : une partie nouvelle s'ajoute, une connue garde sa place et prend son nom
-/// (LanServerList.addServer).
-pub fn heard(list: &mut Vec<LanGame>, ip: &str, text: &str) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
-    let parsed = server::kokai::parse_ad(text);
-    #[cfg(target_arch = "wasm32")]
-    let parsed: Option<(String, u16)> = {
-        let _ = text;
-        None
-    };
-    let Some((motd, port)) = parsed else { return false };
-    let address = format!("{ip}:{port}");
-    match list.iter_mut().find(|g| g.address == address) {
-        Some(g) => g.motd = motd,
-        None => list.push(LanGame { motd, address }),
-    }
-    true
-}
-
-/// Une adresse sans port prend celui du jeu.
-pub fn full_address(a: &str) -> String {
-    let a = a.trim();
-    if a.contains(':') { a.to_string() } else { format!("{a}:{}", shared::DEFAULT_PORT) }
-}
-
-/// Les serveurs gardes, une adresse par ligne.
-pub fn saved_from(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        if !out.iter().any(|o| o == l) {
-            out.push(l.to_string());
-        }
-    }
-    out
-}
-
 /// Une partie en ligne.
 #[derive(Clone)]
 pub struct Listed {
@@ -73,9 +24,13 @@ pub struct Listed {
     pub address: String,
     pub host_name: String,
     pub mods: u16,
-    /// Partie privee ; `friend` : on est ami de celui qui l'heberge, on peut y entrer.
+    /// Son identifiant a l'annuaire.
+    pub id: String,
+    /// Partie privee (seuls les amis de l'hote la voient) ; `friend` : on est ami de l'hote ;
+    /// `admitted` : on peut entrer tout de suite (partie publique, ou demande / invitation acceptee).
     pub private: bool,
     pub friend: bool,
+    pub admitted: bool,
 }
 
 impl Listed {
@@ -83,9 +38,9 @@ impl Listed {
         self.players >= self.max_players
     }
 
-    /// Une partie privee dont on n'est pas l'ami : on la voit, cadenassee, sans pouvoir y entrer.
+    /// Une partie privee ou l'on n'est pas encore admis : on demande a la rejoindre.
     pub fn locked(&self) -> bool {
-        self.private && !self.friend
+        self.private && !self.admitted
     }
 }
 
@@ -99,9 +54,11 @@ pub struct Browser {
     /// Premier mode montre dans la liste de gauche : elle defile a la molette.
     pub mode_scroll: usize,
     pub page: usize,
+    /// Parties privees a qui l'on a demande d'entrer.
+    pub asked: HashSet<String>,
     /// Jeton du compte du joueur : l'annuaire lui dit quelles parties privees lui sont ouvertes.
     token: Option<String>,
-    asked: Instant,
+    asked_at: Instant,
     rx: Receiver<Result<Vec<Listed>, String>>,
     tx: Sender<Result<Vec<Listed>, String>>,
     /// Ping de chaque partie, par adresse : la mesure (None : sans reponse) et son heure.
@@ -109,37 +66,6 @@ pub struct Browser {
     measuring: HashSet<String>,
     ping_rx: Receiver<(String, Option<u32>)>,
     ping_tx: Sender<(String, Option<u32>)>,
-    /// G97 : les parties entendues sur le reseau local, les serveurs gardes et l'adresse tapee.
-    pub lan: std::sync::Arc<std::sync::Mutex<Vec<LanGame>>>,
-    lan_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    pub saved: Vec<String>,
-    pub direct: String,
-}
-
-impl Drop for Browser {
-    fn drop(&mut self) {
-        self.lan_stop.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-/// Ecoute les annonces des parties du reseau local tant que l'ecran est ouvert (LanServerDetector).
-#[cfg(not(target_arch = "wasm32"))]
-fn listen(found: std::sync::Arc<std::sync::Mutex<Vec<LanGame>>>, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) {
-    use server::kokai::{GROUP, PING_PORT};
-    std::thread::spawn(move || {
-        let Ok(sock) = std::net::UdpSocket::bind(("0.0.0.0", PING_PORT)) else { return };
-        let _ = sock.join_multicast_v4(&GROUP, &std::net::Ipv4Addr::UNSPECIFIED);
-        let _ = sock.set_read_timeout(Some(std::time::Duration::from_millis(500)));
-        let mut buf = [0u8; 1024];
-        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-            if let Ok((n, from)) = sock.recv_from(&mut buf) {
-                let text = String::from_utf8_lossy(&buf[..n]).into_owned();
-                if let Ok(mut l) = found.lock() {
-                    heard(&mut l, &from.ip().to_string(), &text);
-                }
-            }
-        }
-    });
 }
 
 /// Mesure le ping d'une partie, en millisecondes : l'aller-retour d'un message jusqu'au serveur du jeu,
@@ -202,14 +128,17 @@ fn listed(v: &serde_json::Value) -> Listed {
         address: text("address"),
         host_name: text("host_name"),
         mods: v["mods"].as_u64().unwrap_or(0) as u16,
+        id: text("id"),
         private: v["private"].as_bool() == Some(true),
         friend: v["friend"].as_bool() == Some(true),
+        // Une partie publique s'ouvre a tous.
+        admitted: v["admitted"].as_bool().unwrap_or(v["private"].as_bool() != Some(true)),
     }
 }
 
 async fn fetch(token: Option<String>) -> Result<Vec<Listed>, String> {
     // Seules les parties de notre version du jeu peuvent nous recevoir.
-    let url = format!("{}/api/games/{GAME}/servers?protocol={}", crate::plat::hub(), shared::proto::PROTOCOL_VERSION);
+    let url = format!("{}/api/games/{GAME}/servers?protocol={}", crate::plat::annuaire(), shared::proto::PROTOCOL_VERSION);
     let v = Req::get(&url)
         .signed(&token)
         .call()
@@ -235,43 +164,18 @@ impl Browser {
             mode: String::new(),
             mode_scroll: 0,
             page: 0,
+            asked: HashSet::new(),
             token,
-            asked: Instant::now(),
+            asked_at: Instant::now(),
             rx,
             tx,
             pings: HashMap::new(),
             measuring: HashSet::new(),
             ping_rx,
             ping_tx,
-            lan: Default::default(),
-            lan_stop: Default::default(),
-            saved: if crate::plat::WEB { Vec::new() } else { saved_from(&std::fs::read_to_string(SAVED).unwrap_or_default()) },
-            direct: String::new(),
         };
-        #[cfg(not(target_arch = "wasm32"))]
-        listen(b.lan.clone(), b.lan_stop.clone());
         b.refresh();
         b
-    }
-
-    /// Garde une adresse (ou l'oublie), et l'ecrit.
-    pub fn keep(&mut self, address: &str, on: bool) {
-        let a = address.trim();
-        if a.is_empty() {
-            return;
-        }
-        self.saved.retain(|s| s != a);
-        if on {
-            self.saved.push(a.to_string());
-        }
-        if !crate::plat::WEB {
-            let _ = std::fs::write(SAVED, self.saved.join("\n") + "\n");
-        }
-    }
-
-    /// Les parties du reseau local entendues jusqu'ici.
-    pub fn lan_games(&self) -> Vec<LanGame> {
-        self.lan.lock().map(|l| l.clone()).unwrap_or_default()
     }
 
     fn refresh(&self) {
@@ -286,8 +190,8 @@ impl Browser {
         while let Ok(list) = self.rx.try_recv() {
             self.list = Some(list);
         }
-        if self.asked.elapsed() >= REFRESH {
-            self.asked = Instant::now();
+        if self.asked_at.elapsed() >= REFRESH {
+            self.asked_at = Instant::now();
             self.refresh();
         }
         while let Ok((addr, ms)) = self.ping_rx.try_recv() {
@@ -296,9 +200,8 @@ impl Browser {
         }
         // Les parties du mode regarde passent d'abord.
         let mut due: Vec<(bool, String)> = Vec::new();
-        let local = self.saved.iter().map(|a| full_address(a)).chain(self.lan_games().into_iter().map(|g| g.address));
         let listed = self.list.iter().flatten().flatten().map(|s| (s.mode != self.mode, s.address.clone()));
-        for (later, addr) in listed.chain(local.map(|a| (self.mode != LOCAL, a))) {
+        for (later, addr) in listed {
             let fresh = self.pings.get(&addr).is_some_and(|p| p.1.elapsed() < PING_EVERY);
             if !fresh && !self.measuring.contains(&addr) && !due.iter().any(|d| d.1 == addr) {
                 due.push((later, addr));
@@ -344,22 +247,5 @@ impl Browser {
         }
         out.sort_by(|a, b| a.1.cmp(&b.1));
         out
-    }
-}
-
-#[cfg(test)]
-mod tests_g97 {
-    use super::*;
-
-    /// G97 : les annonces du reseau local se rangent par adresse ; les serveurs gardes, une fois chacun.
-    #[test]
-    fn lan_games_and_saved_servers() {
-        let mut l = Vec::new();
-        assert!(heard(&mut l, "192.168.1.20", "[MOTD]Kuro - Edo[/MOTD][AD]51234[/AD]"));
-        assert!(!heard(&mut l, "192.168.1.20", "bonjour"));
-        assert!(heard(&mut l, "192.168.1.20", "[MOTD]Kuro - Kyo[/MOTD][AD]51234[/AD]"));
-        assert!(heard(&mut l, "192.168.1.21", "[MOTD]Ren - Edo[/MOTD][AD]4000[/AD]"));
-        assert_eq!(l, vec![LanGame { motd: "Kuro - Kyo".into(), address: "192.168.1.20:51234".into() }, LanGame { motd: "Ren - Edo".into(), address: "192.168.1.21:4000".into() }]);
-        assert_eq!(saved_from("a.org\n\n b.org:4000 \na.org\n"), vec!["a.org".to_string(), "b.org:4000".to_string()]);
     }
 }

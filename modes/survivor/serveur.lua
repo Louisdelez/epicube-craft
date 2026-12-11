@@ -1,7 +1,10 @@
 -- Survivor (d'apres le jeu d'Unreal852 sur Epicube, readaptation du mode Zombie de Black Ops 2) : tous
 -- ensemble dans une arene, contre des manches d'oni de plus en plus nombreuses. Qui tombe revient a la
--- manche suivante, si quelqu'un a tenu jusque-la. Dix manches, et c'est gagne ; tout le monde a terre, c'est perdu.
-local WAVES = 10
+-- manche suivante, si quelqu'un a tenu jusque-la. Dix manches (reglable), et c'est gagne ; tout le monde a terre, c'est perdu.
+local WAVES = reglage("manches", 10)          -- manches a tenir pour gagner
+local BREAK = reglage("pause", 8)             -- secondes entre deux manches
+local ONI_FIRST = reglage("oni_depart", 3)    -- oni de base a chaque manche
+local ONI_MORE = reglage("oni_par_manche", 2) -- oni en plus par manche
 local wave, remaining, pause, down = 0, 0, 5, {}
 
 local function kit(p)
@@ -13,7 +16,7 @@ end
 
 local function send_wave(g)
   wave = wave + 1
-  local n = 3 + wave * 2
+  local n = ONI_FIRST + wave * ONI_MORE
   remaining = n
   for k = 1, n do
     local a = k / n * 2 * math.pi
@@ -38,7 +41,7 @@ local function send_wave(g)
 end
 
 local the_game
-the_game = minigame{ id = "survivor", name = "Survivor", min = 1, pvp = false, endless = true,
+the_game = minigame{ id = "survivor", name = "Survivor", min = reglage("joueurs_min", 1), countdown = reglage("compte_a_rebours", 15), pvp = false, endless = true,
   build = function(g)
     wave, remaining, pause, down = 0, 0, 5, {}
     world.fill(g.ox - 14, g.oy, g.oz - 14, g.ox + 14, g.oy, g.oz + 14, "pierre_de_muraille")
@@ -67,11 +70,11 @@ the_game = minigame{ id = "survivor", name = "Survivor", min = 1, pvp = false, e
     for _, p in ipairs(g:players()) do if not down[p.name] then up = up + 1 end end
     if up == 0 then return g:win("Les oni ont eu raison de vous a la manche " .. wave .. ".") end
     if remaining > 0 then return end
-    if wave >= WAVES then return g:win("Dix manches tenues : vous avez repousse les oni !") end
+    if wave >= WAVES then return g:win(WAVES .. " manches tenues : vous avez repousse les oni !") end
     pause = pause - 1
     if pause <= 0 then
       send_wave(g)
-      pause = 8
+      pause = BREAK
     end
   end,
   status = function(g) return "manche " .. wave .. " / " .. WAVES .. " - " .. math.max(0, remaining) .. " oni" end }

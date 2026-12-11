@@ -29,8 +29,6 @@ pub struct Settings {
     pub bobbing: bool,
     /// Contours a l'encre autour des formes.
     pub ink: bool,
-    /// Ouvre la partie solo aux autres machines du reseau.
-    pub lan: bool,
     /// Resolution d'affichage : 0 = automatique (celle de l'ecran, divisee par sa densite), sinon 50, 75 ou 100 %.
     pub res: u32,
     /// macOS : dessiner aussi l'interface en basse resolution, que le systeme agrandit. Plus rapide,
@@ -165,7 +163,6 @@ impl Default for Settings {
             biome_blend: 2,
             bobbing: true,
             ink: true,
-            lan: false,
             res: 0,
             lowres: true,
             fps_max: 0,
@@ -374,7 +371,6 @@ impl Settings {
                 "nuages" => s.clouds = flag,
                 "balancement" => s.bobbing = flag,
                 "contours" => s.ink = flag,
-                "reseau_local" => s.lan = flag,
                 "resolution" => s.res = v.parse().ok().filter(|r| [0, 50, 75, 100].contains(r)).unwrap_or(0),
                 "interface_basse_resolution" => s.lowres = flag,
                 "images_max" => s.fps_max = v.parse().unwrap_or(0).min(1000),
@@ -421,7 +417,7 @@ impl Settings {
     /// G108 : les reglages tels qu'ils sont ecrits (le fichier d'options que joint l'archive de F3 + L).
     pub fn text(&self) -> String {
         let text = format!(
-            "vue={}\nchamp={}\nsensibilite={}\ninterface={}\nvsync={}\nplein_ecran={}\nnuages={}\nbalancement={}\ncontours={}\nreseau_local={}\nresolution={}\ninterface_basse_resolution={}\nimages_max={}\nmicro={}\nseuil_micro={}\nvoix={}\nvolume={}\nmusique={}\nambiance={}\npseudo={}\nadresse={}\n",
+            "vue={}\nchamp={}\nsensibilite={}\ninterface={}\nvsync={}\nplein_ecran={}\nnuages={}\nbalancement={}\ncontours={}\nresolution={}\ninterface_basse_resolution={}\nimages_max={}\nmicro={}\nseuil_micro={}\nvoix={}\nvolume={}\nmusique={}\nambiance={}\npseudo={}\nadresse={}\n",
             self.view,
             self.fov,
             self.sens,
@@ -431,7 +427,6 @@ impl Settings {
             self.clouds as u8,
             self.bobbing as u8,
             self.ink as u8,
-            self.lan as u8,
             self.res,
             self.lowres as u8,
             self.fps_max,

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["shared", "server", "client", "modkit", "android", "web", "pont"]
+members = ["shared", "server", "client", "modkit", "android", "web", "pont", "annuaire"]
 # Les mods d'exemple se compilent a part, en WebAssembly.
 exclude = ["exemples"]
 

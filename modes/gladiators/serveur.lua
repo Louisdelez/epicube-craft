@@ -1,7 +1,8 @@
 -- Gladiators : deux equipes face a face dans une arene fermee. Une manche se joue sans retour en jeu :
 -- l'equipe qui reste debout la remporte. Tout le monde revient a la manche suivante ; la premiere equipe
--- a trois manches gagne.
-local GOAL = 3
+-- a trois manches (reglable) gagne.
+local GOAL = reglage("manches", 3)          -- manches a gagner
+local BREAK = reglage("pause", 4)          -- secondes entre deux manches
 local wins, down, round, pause = { 0, 0 }, {}, 1, 0
 
 local function kit(p)
@@ -27,7 +28,7 @@ local function standing(g, team)
   return n
 end
 
-minigame{ id = "gladiators", name = "Gladiators", min = 2, teams = { "Rouge", "Bleue" }, endless = true,
+minigame{ id = "gladiators", name = "Gladiators", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = { "Rouge", "Bleue" }, endless = true,
   build = function(g)
     wins, down, round, pause = { 0, 0 }, {}, 1, 0
     world.fill(g.ox - 12, g.oy, g.oz - 9, g.ox + 12, g.oy, g.oz + 9, "sable")
@@ -66,7 +67,7 @@ minigame{ id = "gladiators", name = "Gladiators", min = 2, teams = { "Rouge", "B
       g:win("L'equipe " .. g:team_name(won) .. " remporte les Gladiators " .. wins[1] .. " a " .. wins[2] .. " !")
     else
       announce("Manche pour l'equipe " .. g:team_name(won) .. " (" .. wins[1] .. " - " .. wins[2] .. ")")
-      pause = 4
+      pause = BREAK
     end
   end,
   status = function(g, p) return "manche " .. round .. " - Rouge " .. wins[1] .. " / Bleue " .. wins[2] end }

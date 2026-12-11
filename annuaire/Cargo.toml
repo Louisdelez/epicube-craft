@@ -1,0 +1,30 @@
+[package]
+name = "annuaire"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# L'annuaire d'Epicube Craft : les parties en ligne (demandes et invitations), le relais (aucun port a ouvrir) et la
+# bibliotheque de skins. Comptes et amis restent ceux du launcher : jetons verifies hors ligne.
+# Voir README.md.
+[[bin]]
+name = "epicube-craft-annuaire"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+shared = { path = "../shared" }
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ureq = { version = "2", features = ["json"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.28"
+futures-util = "0.3"

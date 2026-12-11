@@ -4,6 +4,9 @@
 local TILES = { { "fourrure", "Fourrure" }, { "bloc_de_braise", "Braise" }, { "mousse", "Mousse" }, { "glace", "Glace" } }
 local SIZE, CELL = 4, 4       -- 4 x 4 dalles de 4 blocs de cote
 local layout, target, left, round, gone = {}, 1, 0, 0, false
+local FIRST = reglage("manche_depart", 7)   -- secondes pour rejoindre la bonne dalle a la premiere manche
+local FASTEST = reglage("manche_min", 2)    -- et au plus vite
+local PAUSE = reglage("pause", 2)           -- secondes avant que la piste revienne
 
 local function paint(g, only)
   for i = 0, SIZE - 1 do
@@ -27,11 +30,11 @@ local function next_round(g)
   shuffle(g)
   paint(g)
   target = layout[g:roll(SIZE * SIZE)]
-  left = math.max(2, 7 - math.floor(round / 2))
+  left = math.max(FASTEST, FIRST - math.floor(round / 2))
   announce("Tous sur : " .. TILES[target][2] .. " !")
 end
 
-minigame{ id = "discosheep", name = "DiscoSheep", min = 2, void = 6, pvp = false,
+minigame{ id = "discosheep", name = "DiscoSheep", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), void = 6, pvp = false,
   build = function(g)
     round = 0
     shuffle(g)
@@ -48,9 +51,9 @@ minigame{ id = "discosheep", name = "DiscoSheep", min = 2, void = 6, pvp = false
     if gone then
       next_round(g)
     else
-      -- Les mauvaises dalles disparaissent ; la piste revient deux secondes plus tard.
+      -- Les mauvaises dalles disparaissent ; la piste revient deux secondes (reglable) plus tard.
       paint(g, target)
-      gone, left = true, 2
+      gone, left = true, PAUSE
     end
   end,
   status = function(g) return g.count .. " sur la piste - manche " .. round .. " - " .. TILES[target][2] end }

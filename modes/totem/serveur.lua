@@ -1,7 +1,8 @@
 -- Totem (d'apres Epicube : « deux equipes s'affrontent dans le but de detruire le totem adverse ») : chaque
--- base a son totem, une colonne de cinq blocs. On le defend, on batit, on va abattre celui d'en face a la
+-- base a son totem, une colonne de cinq blocs (reglable). On le defend, on batit, on va abattre celui d'en face a la
 -- hache. Le dernier bloc tombe : la partie est gagnee. On revient en jeu apres chaque mort.
-local HEIGHT_OF = 5
+local HEIGHT_OF = reglage("hauteur_totem", 5)   -- blocs du totem
+local FUR = reglage("blocs", 32)                -- blocs de fourrure a chaque retour en jeu
 blocks.register{ id = "totem", name = "Totem", hardness = 3, tool = "hache", drop = false }
 local left, placed = { HEIGHT_OF, HEIGHT_OF }, {}
 
@@ -11,14 +12,14 @@ local function key(x, y, z) return x .. "," .. y .. "," .. z end
 local function kit(p)
   p:give("katana_en_pierre", 1)
   p:give("hache_ono_en_pierre", 1)
-  p:give("fourrure", 32)
+  if FUR > 0 then p:give("fourrure", FUR) end
   p:give("arc_yumi", 1)
   p:give("fleche", 6)
   p:give("onigiri", 3)
 end
 
 local the_game
-the_game = minigame{ id = "totem", name = "Totem", min = 2, teams = { "Rouge", "Bleue" }, void = 16, endless = true, mode = "survie",
+the_game = minigame{ id = "totem", name = "Totem", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), friendly_fire = reglage("amis_frappent", false), teams = { "Rouge", "Bleue" }, void = 16, endless = true, mode = "survie",
   build = function(g)
     left, placed = { HEIGHT_OF, HEIGHT_OF }, {}
     world.fill(g.ox - 22, g.oy, g.oz - 2, g.ox + 22, g.oy, g.oz + 2, "pierre_de_muraille")

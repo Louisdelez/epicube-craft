@@ -67,7 +67,6 @@ mod kumiki;
 mod kensa;
 mod ashiba;
 mod kubi;
-pub mod kokai;
 mod epreuve;
 mod fiche;
 mod contenu;
@@ -934,6 +933,9 @@ struct Server {
     maps: ezu::Maps,
     regen: bool,
     spawning: bool,
+    /// Les permissions choisies par l'hote (`permissions.txt`) : difficulte, construction, protection du point
+    /// d'apparition, commandes de triche donnees a tous.
+    pub(crate) perms: shared::permissions::Perms,
     /// Les coeurs de kodama au repos apres avoir fait suinter l'urushi : le tick ou ils le peuvent de nouveau.
     kodama_rest: HashMap<[i32; 3], u64>,
     /// Ce que chaque coeur de kodama donne au kanshi (voir `mobs::kodama`).
@@ -949,12 +951,9 @@ struct Server {
     /// Partie privee : seuls y entrent celui qui l'heberge et ses amis.
     private: bool,
     host_account: Option<shared::account::Id>,
-    /// G97 : une partie solo (son premier joueur l'heberge), sa porte d'entree, et son ouverture au reseau local
-    /// (`/publier`), avec ou sans commandes pour les invites.
+    /// G97 : une partie solo (son premier joueur l'heberge), et sa porte d'entree.
     local: bool,
     door: Option<Door>,
-    lan: Option<kokai::Lan>,
-    guest_commands: bool,
     /// Places de la partie (0 : sans limite), et son etat partage avec le fil de l'annuaire.
     max_players: u16,
     status: std::sync::Arc<party::Status>,
@@ -1161,6 +1160,7 @@ impl Server {
             maps: ezu::load(&save_dir_for_rules),
             regen: true,
             spawning: true,
+            perms: save_dir_for_rules.as_ref().and_then(|d| std::fs::read_to_string(d.join("permissions.txt")).ok()).map_or_else(Default::default, |t| shared::permissions::Perms::parse(&t)),
             kodama_rest: HashMap::new(),
             kodama_out: HashMap::new(),
             makura_tick: 0,
@@ -1171,8 +1171,6 @@ impl Server {
             host_account: None,
             local: false,
             door: None,
-            lan: None,
-            guest_commands: false,
             max_players: 0,
             status: Default::default(),
         };
@@ -1815,43 +1813,38 @@ impl ServerHandle {
     }
 }
 
-/// Demarre un serveur local sur un port libre (mode solo).
-/// Avec `lan`, la partie ecoute sur le port par defaut et accepte les autres machines du reseau.
+/// Demarre un serveur local sur un port libre (mode solo), joignable de cette machine seulement.
 /// `mods` : les mods installes par le joueur, qui s'appliquent a sa partie.
-pub fn spawn_local(seed: u32, dir: Option<PathBuf>, lan: bool, mods: Vec<shared::mods::Pack>) -> std::io::Result<ServerHandle> {
-    // G97 : le joueur entre par sa propre machine ; avec `lan`, la partie s'ouvre aussi au reseau sur le port par
-    // defaut et s'y annonce, comme apres /publier.
-    let open = if lan { Some(TcpListener::bind(("0.0.0.0", shared::DEFAULT_PORT))?) } else { None };
+pub fn spawn_local(seed: u32, dir: Option<PathBuf>, mods: Vec<shared::mods::Pack>) -> std::io::Result<ServerHandle> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
-    launch(listener, seed, dir, accounts::Accounts::local(), Some(mods), None, Some(open))
+    launch(listener, seed, dir, accounts::Accounts::local(), Some(mods), None, true)
 }
 
 /// Demarre le serveur sur `listener`. `dir` = dossier de sauvegarde, `accounts` = regles d'entree.
 pub fn start(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts) -> std::io::Result<ServerHandle> {
-    launch(listener, seed, dir, accounts, None, None, None)
+    launch(listener, seed, dir, accounts, None, None, false)
 }
 
-/// Demarre une partie ouverte aux autres : elle s'inscrit a l'annuaire d'Epicube Hub (si `party.hub`
+/// Demarre une partie ouverte aux autres : elle s'inscrit a l'annuaire d'Epicube Craft (si `party.annuaire`
 /// est renseigne), tient son nombre de joueurs a jour et refuse l'entree quand elle est complete.
 pub fn start_party(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, mods: Vec<shared::mods::Pack>, party: party::Party) -> std::io::Result<ServerHandle> {
-    launch(listener, seed, dir, accounts, Some(mods), Some(party), None)
+    launch(listener, seed, dir, accounts, Some(mods), Some(party), false)
 }
 
 /// Comme `start`, avec les mods de la partie : les joueurs qui ne les ont pas les recoivent a la connexion.
 pub fn start_with_mods(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, mods: Vec<shared::mods::Pack>) -> std::io::Result<ServerHandle> {
-    launch(listener, seed, dir, accounts, Some(mods), None, None)
+    launch(listener, seed, dir, accounts, Some(mods), None, false)
 }
 
-/// `local` : une partie solo, et l'ecoute du reseau local si elle s'y ouvre des le depart.
-fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, mods: Option<Vec<shared::mods::Pack>>, party: Option<party::Party>, local: Option<Option<TcpListener>>) -> std::io::Result<ServerHandle> {
+/// `local` : une partie solo.
+fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, mods: Option<Vec<shared::mods::Pack>>, party: Option<party::Party>, local: bool) -> std::io::Result<ServerHandle> {
     let port = listener.local_addr()?.port();
     let (ev_tx, ev_rx) = mpsc::channel::<Event>();
     let door = Door { tx: ev_tx.clone(), next_id: std::sync::Arc::new(std::sync::atomic::AtomicU32::new(1)) };
     let accept = door.clone();
     thread::spawn(move || accept_loop(listener, accept));
     let own = door.clone();
-    let solo = local.is_some();
-    let lan = local.flatten().map(|l| kokai::Lan::with(door.clone(), l, kokai::world_name(&dir)));
+    let solo = local;
     let status = std::sync::Arc::new(party::Status::default());
     let (shared_status, max_players, mod_count) = (status.clone(), party.as_ref().map_or(0, |p| p.max_players), mods.as_ref().map_or(0, |m| m.len()) as u16);
     let (private, host_account) = (party.as_ref().is_some_and(|p| p.private), party.as_ref().and_then(|p| p.host));
@@ -1859,10 +1852,10 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
         let mut srv = Server::build(seed, dir, accounts, mods);
         (srv.max_players, srv.status) = (max_players, shared_status);
         (srv.private, srv.host_account) = (private, host_account);
-        (srv.door, srv.lan, srv.local) = (Some(own), lan, solo);
+        (srv.door, srv.local) = (Some(own), solo);
         srv.run(ev_rx);
     })?;
-    let announcer = party.filter(|p| !p.hub.is_empty()).map(|p| party::announce(p, port, mod_count, status.clone(), door));
+    let announcer = party.filter(|p| !p.annuaire.is_empty()).map(|p| party::announce(p, port, mod_count, status.clone(), door));
     Ok(ServerHandle { tx: ev_tx, join: Some(join), port, status, announcer })
 }
 
@@ -2383,6 +2376,9 @@ impl Server {
         );
         // En aventure, on ne creuse que ce que l'objet tenu permet de casser (can_break, G11).
         let may_dig = |srv: &Server, pos: [i32; 3]| {
+            if !srv.may_build(id, pos) {
+                return false;
+            }
             shared::rules::builds(mode) || (mode == shared::rules::ADVENTURE && srv.clients.get(&id).and_then(|c| c.inv[c.sel]).and_then(|st| srv.rights_of(&st)).is_some_and(|r| srv.world.get(pos).is_some_and(|(b, _)| r.breaks(b))))
         };
         // Le spectateur regarde dans les coffres, fours et alambics sans rien y toucher (ServerPlayerGameMode.useItemOn :
@@ -2447,7 +2443,8 @@ impl Server {
                 }
             }
             ClientMsg::SetDifficulty(d) => {
-                if self.rules.difficulty_free() && d <= shared::rules::HARD {
+                let allowed = self.perms.difficulty_all || self.is_host(id) || self.is_op(id);
+                if allowed && self.rules.difficulty_free() && d <= shared::rules::HARD {
                     self.rules.difficulty = d;
                     self.rules_changed();
                 }
@@ -2461,7 +2458,7 @@ impl Server {
             }
             ClientMsg::SetFly(f) => {
                 if let Some(c) = self.clients.get_mut(&id) {
-                    c.fly = f && shared::rules::flies(c.mode);
+                    c.fly = f && self.rules.may_fly(c.mode);
                     c.fall_peak = c.pos[1];
                 }
             }
@@ -2765,11 +2762,6 @@ impl Server {
         // G97 : le premier a entrer dans une partie solo est celui qui l'heberge.
         if self.local && self.host_account.is_none() {
             self.host_account = Some(account);
-            if let Some(l) = &self.lan {
-                if let Ok(mut m) = l.motd.lock() {
-                    *m = format!("{name} - {}", kokai::world_name(&self.save_dir));
-                }
-            }
         }
         // G12 : bannis, adresses bannies, liste blanche.
         if let Some(reason) = self.gate(id, &account, &name) {
@@ -2778,11 +2770,11 @@ impl Server {
         if self.max_players > 0 && self.clients.values().filter(|c| c.ready || c.waiting.is_some()).count() >= self.max_players as usize {
             return self.refuse(id, "la partie est complète".into());
         }
-        // Partie privee : celui qui l'heberge, et ses amis connectes a leur compte.
+        // Partie privee : celui qui l'heberge, et ceux que l'annuaire a admis (demande ou invitation acceptee).
         if self.private && self.host_account != Some(account) {
-            let friend = verified && self.status.friends.lock().is_ok_and(|f| f.contains(&account));
-            if !friend {
-                return self.refuse(id, "cette partie est privée : elle est réservée aux amis de celui qui l'héberge".into());
+            let admitted = verified && self.status.allowed.lock().is_ok_and(|f| f.contains(&account));
+            if !admitted {
+                return self.refuse(id, "cette partie est privée : demandez à la rejoindre, ou faites-vous inviter".into());
             }
         }
         if self.offer_mods(id) {
@@ -3761,7 +3753,7 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let was = c.mode;
         c.mode = mode;
-        if !shared::rules::flies(mode) {
+        if !rules.may_fly(mode) {
             c.fly = false;
         }
         c.fall_peak = c.pos[1];
@@ -4807,7 +4799,7 @@ impl Server {
     fn place(&mut self, id: u32, pos: [i32; 3], place: [i32; 3]) -> bool {
         // En aventure, on ne pose que contre un bloc que l'objet tenu nomme (can_place_on, G11).
         let adventure_ok = self.clients.get(&id).filter(|c| c.mode == shared::rules::ADVENTURE).and_then(|c| c.inv[c.sel]).and_then(|st| self.rights_of(&st)).is_some_and(|r| self.world.get(pos).is_some_and(|(b, _)| r.places_on(b)));
-        if !self.clients.get(&id).is_some_and(|c| shared::rules::builds(c.mode)) && !adventure_ok {
+        if (!self.clients.get(&id).is_some_and(|c| shared::rules::builds(c.mode)) && !adventure_ok) || !self.may_build(id, place) {
             return false;
         }
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
@@ -7838,6 +7830,45 @@ mod sim_tests {
         srv.clients.get_mut(&id).unwrap().saturation = 3.0;
         srv.flush();
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Starving { empty: false })));
+    }
+
+    #[test]
+    fn the_party_permissions_hold() {
+        use shared::rules::*;
+        let (mut srv, c) = lab();
+        let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        // Le vol : refuse en survie, sauf si la partie le permet.
+        srv.on_msg(id, ClientMsg::SetFly(true));
+        assert!(!srv.clients[&id].fly);
+        srv.rules.fly = true;
+        srv.on_msg(id, ClientMsg::SetFly(true));
+        assert!(srv.clients[&id].fly);
+        // Les commandes de triche donnees une a une.
+        assert!(!srv.may_run(id, "tp"));
+        srv.perms.commands.insert("tp".into());
+        assert!(srv.may_run(id, "tp") && !srv.may_run(id, "donner") && !srv.may_run(id, "bannir"));
+        // La difficulte : a tous, ou a l'hote et aux operateurs.
+        srv.perms.difficulty_all = false;
+        srv.on_msg(id, ClientMsg::SetDifficulty(HARD));
+        assert_eq!(srv.rules.difficulty, NORMAL);
+        srv.perms.difficulty_all = true;
+        srv.on_msg(id, ClientMsg::SetDifficulty(HARD));
+        assert_eq!(srv.rules.difficulty, HARD);
+        // La construction : interdite aux invites, ou pres du point d'apparition quand il y a un operateur.
+        let here = [c[0] + 2, c[1], c[2]];
+        assert!(srv.may_build(id, here));
+        srv.perms.guests_build = false;
+        assert!(!srv.may_build(id, here));
+        srv.perms.guests_build = true;
+        srv.perms.spawn_protection = 8;
+        srv.spawn = [here[0] as f64, here[1] as f64, here[2] as f64];
+        assert!(srv.may_build(id, here), "sans operateur ni hote, pas de protection");
+        srv.ordres.ops.insert("quelqu'un".into());
+        assert!(!srv.may_build(id, here));
+        assert!(srv.may_build(id, [here[0] + 9, here[1], here[2]]));
+        let name = srv.clients[&id].name.clone();
+        srv.ordres.ops.insert(name);
+        assert!(srv.may_build(id, here), "un operateur construit partout");
     }
 
     #[test]

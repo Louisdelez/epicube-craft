@@ -1,7 +1,8 @@
 //! Une partie ouverte aux autres : ce qu'elle annonce d'elle, et le fil qui la tient inscrite a
-//! l'annuaire d'Epicube Hub. Toute partie s'y trouve, qu'elle tourne sur un serveur dedie ou dans le
-//! jeu de celui qui l'heberge. Une partie privee y figure avec un cadenas : seuls les amis de celui
-//! qui l'heberge peuvent y entrer.
+//! l'annuaire d'Epicube Craft (le service du jeu, `annuaire/`). Toute partie s'y trouve, qu'elle tourne
+//! sur un serveur dedie ou dans le jeu de celui qui l'heberge. Une partie privee ne se montre qu'aux amis
+//! de l'hote : ils demandent a la rejoindre, ou l'hote les invite ; l'annuaire dit qui a ete admis.
+//! Epicube Hub, le launcher, ne donne que le compte et la liste des amis.
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -9,14 +10,27 @@ use std::time::Duration;
 
 /// Nom du jeu dans l'annuaire.
 const GAME: &str = "epicube-craft";
-/// Adresse d'Epicube Hub : celle que le launcher donne au jeu, ou le service public.
+/// Adresse d'Epicube Hub (le launcher : comptes et amis) : celle que le launcher donne au jeu, ou le service public.
 pub const HUB_ENV: &str = "EPICUBE_HUB";
 const DEFAULT_HUB: &str = "https://epicube.ch";
+/// Adresse de l'annuaire d'Epicube Craft (parties, invitations, relais, skins).
+pub const ANNUAIRE_ENV: &str = "EPICUBE_ANNUAIRE";
+const DEFAULT_ANNUAIRE: &str = "https://craft.epicube.ch";
 /// Rythme des nouvelles donnees a l'annuaire.
 const BEAT: Duration = Duration::from_secs(25);
+/// Celui d'une partie privee : la liste des admis y arrive vite.
+const PRIVATE_BEAT: Duration = Duration::from_secs(3);
+
+fn base(env: &str, default: &str) -> String {
+    std::env::var(env).ok().map(|u| u.trim().trim_end_matches('/').to_string()).filter(|u| u.starts_with("http")).unwrap_or_else(|| default.to_string())
+}
 
 pub fn hub() -> String {
-    std::env::var(HUB_ENV).ok().map(|u| u.trim().trim_end_matches('/').to_string()).filter(|u| u.starts_with("http")).unwrap_or_else(|| DEFAULT_HUB.to_string())
+    base(HUB_ENV, DEFAULT_HUB)
+}
+
+pub fn annuaire() -> String {
+    base(ANNUAIRE_ENV, DEFAULT_ANNUAIRE)
 }
 
 /// Ce qu'une partie dit d'elle aux joueurs qui cherchent ou jouer.
@@ -33,12 +47,11 @@ pub struct Party {
     pub host_name: String,
     /// Partie privee : reservee aux amis de celui qui l'heberge.
     pub private: bool,
-    /// Compte de celui qui heberge, et son jeton : il prouve a l'annuaire que la partie est la sienne,
-    /// et permet de lire la liste de ses amis.
+    /// Compte de celui qui heberge, et son jeton : il prouve a l'annuaire que la partie est la sienne.
     pub host: Option<shared::account::Id>,
     pub token: Option<String>,
-    /// Adresse d'Epicube Hub ; vide : la partie ne s'annonce nulle part.
-    pub hub: String,
+    /// Adresse de l'annuaire d'Epicube Craft ; vide : la partie ne s'annonce nulle part.
+    pub annuaire: String,
     /// Adresse du relais par lequel on la rejoint, quand elle n'est pas joignable directement.
     pub relay: Option<String>,
 }
@@ -53,10 +66,15 @@ pub struct Status {
     pub reachable: AtomicBool,
     /// L'annuaire a repondu au moins une fois.
     pub listed: AtomicBool,
-    /// La partie passe par le relais du Hub : on la rejoint sans rien regler chez soi.
+    /// La partie passe par le relais : on la rejoint sans rien regler chez soi.
     pub relayed: AtomicBool,
-    /// Amis de celui qui heberge : eux seuls entrent dans une partie privee.
-    pub friends: Mutex<std::collections::HashSet<shared::account::Id>>,
+    /// Son identifiant a l'annuaire, pour y inviter des amis.
+    pub id: Mutex<String>,
+    /// Comptes admis par l'annuaire (demande ou invitation acceptee) : avec l'hote, eux seuls entrent
+    /// dans une partie privee.
+    pub allowed: Mutex<std::collections::HashSet<shared::account::Id>>,
+    /// Mis a vrai pour que l'annuaire soit relu tout de suite (l'hote vient d'accepter quelqu'un).
+    pub poke: AtomicBool,
     pub error: Mutex<Option<String>>,
 }
 
@@ -66,6 +84,9 @@ impl Status {
     }
     pub fn error(&self) -> Option<String> {
         self.error.lock().ok().and_then(|e| e.clone())
+    }
+    pub fn id(&self) -> String {
+        self.id.lock().map(|c| c.clone()).unwrap_or_default()
     }
 }
 
@@ -109,7 +130,7 @@ pub fn announce(mut party: Party, port: u16, mods: u16, status: Arc<Status>, doo
     let join = std::thread::Builder::new().name("annuaire".into()).spawn(move || {
         // Le relais, s'il a fallu y passer : il s'arrete avec ce fil.
         let mut relay: Option<Arc<AtomicBool>> = None;
-        let (http, base) = (agent(), format!("{}/api/games/{GAME}/servers", party.hub));
+        let (http, base) = (agent(), format!("{}/api/games/{GAME}/servers", party.annuaire));
         // (identifiant, secret) une fois la partie inscrite.
         let mut ticket: Option<(String, String)> = None;
         let bearer = party.token.as_ref().map(|t| format!("Bearer {t}"));
@@ -118,14 +139,6 @@ pub fn announce(mut party: Party, port: u16, mods: u16, status: Arc<Status>, doo
             None => r,
         };
         loop {
-            // Partie privee : la liste des amis de l'hote dit qui peut entrer. Elle est relue a chaque
-            // tour, pour qu'un ami accepte a l'instant puisse rejoindre.
-            if party.private && bearer.is_some() {
-                let friends = signed(http.get(&format!("{}/api/friends", party.hub))).call().ok().and_then(|r| r.into_json::<serde_json::Value>().ok());
-                if let (Some(v), Ok(mut set)) = (friends, status.friends.lock()) {
-                    *set = v["friends"].as_array().into_iter().flatten().filter_map(|f| shared::account::parse_id(f["id"].as_str()?)).collect();
-                }
-            }
             let players = status.players.load(Ordering::Relaxed);
             let sent = match &ticket {
                 Some((id, secret)) => signed(http.put(&format!("{base}/{id}"))).send_json(body(&party, port, mods, players, secret)),
@@ -138,15 +151,22 @@ pub fn announce(mut party: Party, port: u16, mods: u16, status: Arc<Status>, doo
                         ticket = Some((text("id"), text("secret")));
                         println!("Partie inscrite à l'annuaire : adresse {}{}", text("address"), if v["reachable"].as_bool() == Some(true) { "" } else { " (injoignable depuis Internet)" });
                     }
-                    if let (Ok(mut a), Ok(mut e)) = (status.address.lock(), status.error.lock()) {
+                    if let (Ok(mut a), Ok(mut e), Ok(mut i)) = (status.address.lock(), status.error.lock(), status.id.lock()) {
                         (*a, *e) = (text("address"), None);
+                        if let Some((id, _)) = &ticket {
+                            *i = id.clone();
+                        }
+                    }
+                    // Partie privee : ceux que l'annuaire a admis (demande ou invitation acceptee).
+                    if let (Some(list), Ok(mut set)) = (v["allowed"].as_array(), status.allowed.lock()) {
+                        *set = list.iter().filter_map(|a| shared::account::parse_id(a.as_str()?)).collect();
                     }
                     // EPICUBE_RELAIS=1 fait passer la partie par le relais meme si elle est joignable (essais).
                     let reachable = v["reachable"].as_bool() == Some(true) && std::env::var_os("EPICUBE_RELAIS").is_none();
                     status.reachable.store(reachable, Ordering::Relaxed);
                     status.listed.store(true, Ordering::Relaxed);
-                    // Injoignable de l'exterieur (une box, le plus souvent) : la partie passe par le relais du
-                    // Hub. Elle s'y connecte elle-meme, puis s'annonce a cette adresse. Rien a regler chez soi.
+                    // Injoignable de l'exterieur (une box, le plus souvent) : la partie passe par le relais
+                    // d'Epicube Craft. Elle s'y connecte elle-meme, puis s'annonce a cette adresse. Rien a regler chez soi.
                     if let (false, None, Some(at)) = (reachable, &relay, v["relay"].as_str().filter(|a| !a.is_empty())) {
                         let (room, secret) = (random_word(), random_word());
                         let (stop, up) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
@@ -161,7 +181,7 @@ pub fn announce(mut party: Party, port: u16, mods: u16, status: Arc<Status>, doo
                             party.relay = Some(format!("{at}#{room}"));
                             status.relayed.store(true, Ordering::Relaxed);
                             ticket = None;
-                            println!("Partie relayée par Epicube Hub : aucun port à ouvrir.");
+                            println!("Partie relayée par Epicube Craft : aucun port à ouvrir.");
                             continue;
                         }
                     }
@@ -177,11 +197,16 @@ pub fn announce(mut party: Party, port: u16, mods: u16, status: Arc<Status>, doo
                 }
             }
             // Sans inscription, on reessaie plus vite. Et des qu'un joueur entre ou sort, l'annuaire le sait.
-            let wait = if ticket.is_some() { BEAT } else { Duration::from_secs(6) };
+            // Une partie privee le relit souvent : un ami admis a l'instant doit pouvoir entrer.
+            let wait = match (&ticket, party.private) {
+                (None, _) => Duration::from_secs(6),
+                (Some(_), true) => PRIVATE_BEAT,
+                (Some(_), false) => BEAT,
+            };
             let began = std::time::Instant::now();
             let mut stop = false;
-            while began.elapsed() < wait && status.players.load(Ordering::Relaxed) == players {
-                match stopped.recv_timeout(Duration::from_secs(2)) {
+            while began.elapsed() < wait && status.players.load(Ordering::Relaxed) == players && !status.poke.swap(false, Ordering::Relaxed) {
+                match stopped.recv_timeout(Duration::from_millis(500)) {
                     Err(RecvTimeoutError::Timeout) => {}
                     _ => {
                         stop = true;

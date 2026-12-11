@@ -14,5 +14,12 @@
     ],
     "players": 8,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour commencer", "description": "Nombre de joueurs nécessaires pour lancer le compte à rebours.", "type": "nombre", "defaut": 2, "min": 2, "max": 8, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente avant le départ, une fois assez de joueurs.", "type": "nombre", "defaut": 15, "min": 0, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "vies", "nom": "Vies", "description": "Chutes permises avant d'être éliminé.", "type": "nombre", "defaut": 3, "min": 1, "max": 10, "pas": 1, "unite": "vies"},
+    {"cle": "recul_depart", "nom": "Recul au départ", "description": "Force du recul des coups au début de la partie (10 au plus).", "type": "nombre", "defaut": 2, "min": 1, "max": 10, "pas": 1},
+    {"cle": "montee_secondes", "nom": "Montée du recul", "description": "Toutes les combien de secondes les coups portent plus loin.", "type": "nombre", "defaut": 30, "min": 10, "max": 300, "pas": 10, "unite": "s"}
+  ]
 }

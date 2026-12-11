@@ -14,5 +14,21 @@
     ],
     "players": 16,
     "game": "aventure"
-  }
+  },
+  "reglages": [
+    {"cle": "joueurs_min", "nom": "Joueurs pour lancer", "description": "Nombre de joueurs qu'il faut pour que la partie démarre.", "type": "nombre", "defaut": 2, "min": 2, "max": 16, "pas": 1, "unite": "joueurs"},
+    {"cle": "compte_a_rebours", "nom": "Compte à rebours", "description": "Secondes d'attente entre « assez de joueurs » et le départ.", "type": "nombre", "defaut": 20, "min": 5, "max": 120, "pas": 5, "unite": "s"},
+    {"cle": "grace", "nom": "Paix au début", "description": "Secondes sans combat entre joueurs au départ.", "type": "nombre", "defaut": 90, "min": 10, "max": 600, "pas": 10, "unite": "s"},
+    {"cle": "zone_depart", "nom": "Taille de la zone au départ", "description": "Demi-côté de la zone au départ, en blocs.", "type": "nombre", "defaut": 260, "min": 50, "max": 500, "pas": 10, "unite": "blocs"},
+    {"cle": "zone_fin", "nom": "Taille de la zone à la fin", "description": "Demi-côté de la zone une fois refermée, en blocs.", "type": "nombre", "defaut": 24, "min": 5, "max": 50, "pas": 1, "unite": "blocs"},
+    {"cle": "zone_minutes", "nom": "Durée du rétrécissement", "description": "Minutes que met la zone à se refermer après la paix.", "type": "nombre", "defaut": 15, "min": 1, "max": 60, "pas": 1, "unite": "min"},
+    {"cle": "degats_zone", "nom": "Dégâts hors de la zone", "description": "Vie perdue chaque seconde hors de la zone (le double à la mort subite).", "type": "nombre", "defaut": 1, "min": 1, "max": 10, "pas": 1, "unite": "PV"},
+    {"cle": "kit", "nom": "Équipement de départ", "description": "Rien, de quoi manger, ou des outils de fer avec des vivres.", "type": "choix", "defaut": "nourriture", "choix": ["aucun", "nourriture", "fer"]},
+    {"cle": "theme", "nom": "Thème", "description": "Le thème de la partie, tiré au sort ou imposé.", "type": "choix", "defaut": "hasard", "choix": ["hasard", "archers", "colosses", "mineurs", "duel à la pomme", "lames", "festin"]},
+    {"cle": "regen", "nom": "Régénération naturelle", "description": "La vie remonte toute seule, comme en survie ordinaire.", "type": "interrupteur", "defaut": false},
+    {"cle": "soin_pomme", "nom": "Soin de la pomme dorée", "description": "Points de vie rendus par une pomme dorée (2 PV = 1 cœur).", "type": "nombre", "defaut": 8, "min": 1, "max": 20, "pas": 1, "unite": "PV"},
+    {"cle": "soin_tete", "nom": "Soin de la tête", "description": "Points de vie rendus par la tête d'un vaincu.", "type": "nombre", "defaut": 4, "min": 1, "max": 20, "pas": 1, "unite": "PV"},
+    {"cle": "tete_tombe", "nom": "Le vaincu laisse sa tête", "description": "Un joueur éliminé laisse tomber sa tête, qui soigne.", "type": "interrupteur", "defaut": true},
+    {"cle": "pomme_fabricable", "nom": "Pomme dorée fabricable", "description": "La pomme dorée se fabrique avec de l'or et une pomme ou une tête.", "type": "interrupteur", "defaut": true}
+  ]
 }

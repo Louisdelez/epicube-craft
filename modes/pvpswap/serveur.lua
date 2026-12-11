@@ -1,9 +1,11 @@
 -- PvPSwap (second jeu d'Epicube, de Trifcan, inspire du Death Swap de SethBling : « le terrain se compose de
 -- differents modules ou les joueurs sont regulierement interchanges ») : chacun commence sur son ile, avec du
--- bois, de la pierre, du minerai et un coffre. On s'equipe comme on peut ; toutes les quarante secondes tout
+-- bois, de la pierre, du minerai et un coffre. On s'equipe comme on peut ; toutes les quarante secondes (reglable) tout
 -- le monde change d'ile. Chaque adversaire vaincu laisse sa tete : s'en servir rend trois coeurs. Tomber dans
 -- le vide tue. Le dernier debout gagne.
-local SWAP = 40
+local SWAP = reglage("echange", 40)           -- secondes entre deux echanges
+local HEADS = reglage("tete_tombe", true)     -- un vaincu laisse sa tete
+local HEAL = reglage("soin_tete", 6)          -- points de vie rendus par une tete
 items.register{ id = "tete", name = "Tete de joueur", stack = 16 }
 local spots = {}
 
@@ -27,7 +29,7 @@ local function module(g, i)
 end
 
 local the_game
-the_game = minigame{ id = "pvpswap", name = "PvPSwap", min = 2, void = 20, mode = "survie",
+the_game = minigame{ id = "pvpswap", name = "PvPSwap", min = reglage("joueurs_min", 2), countdown = reglage("compte_a_rebours", 15), void = 20, mode = "survie",
   build = function(g) spots = {} end,
   spawn = function(g, p, i)
     local x, z = module(g, i)
@@ -39,7 +41,7 @@ the_game = minigame{ id = "pvpswap", name = "PvPSwap", min = 2, void = 20, mode 
   end,
   death = function(g, p)
     local x, y, z = p:pos()
-    if x then world.drop("pvpswap:tete", 1, x, y + 1, z) end
+    if x and HEADS then world.drop("pvpswap:tete", 1, x, y + 1, z) end
   end,
   second = function(g, clock)
     local left = SWAP - clock % SWAP
@@ -59,7 +61,7 @@ the_game = minigame{ id = "pvpswap", name = "PvPSwap", min = 2, void = 20, mode 
 on("use", function(p, item)
   if item ~= "pvpswap:tete" then return end
   if p:take(item, 1) then
-    p:set_health(math.min(20, (p:health() or 20) + 6))
+    p:set_health(math.min(20, (p:health() or 20) + HEAL))
     p:sound("mange", 0.9)
   end
   return false

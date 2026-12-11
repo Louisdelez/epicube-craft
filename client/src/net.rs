@@ -74,7 +74,7 @@ impl Net {
         use wasm_bindgen::prelude::*;
         use wasm_bindgen::JsCast;
         let refused = |text: &str| std::io::Error::new(std::io::ErrorKind::ConnectionRefused, text.to_string());
-        let url = format!("{}/api/relay/ws?to={}", crate::plat::hub().replacen("http", "ws", 1), crate::plat::escape(addr));
+        let url = format!("{}/api/relay/ws?to={}", crate::plat::annuaire().replacen("http", "ws", 1), crate::plat::escape(addr));
         let ws = web_sys::WebSocket::new(&url).map_err(|_| refused("connexion refusée par le navigateur"))?;
         ws.set_binary_type(web_sys::BinaryType::Arraybuffer);
 
