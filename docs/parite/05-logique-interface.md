@@ -25,12 +25,13 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 216 | 216 (100 %) | 0 (0 %) | 0 (0 %) |
-| B — Interface et contrôle | 234 | 234 (100 %) | 0 (0 %) | 0 (0 %) |
-| **Total** | **450** | **450 (100 %)** | **0 (0 %)** | **0 (0 %)** |
+| B — Interface et contrôle | 234 | 233 (99,6 %) | 1 (0,4 %) | 0 (0 %) |
+| **Total** | **450** | **449 (99,8 %)** | **1 (0,2 %)** | **0 (0 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445. Après G16, le 6 décembre : 386
 identiques, 35 différents, 31 absents ; après G20 : 387, 35 et 30 ; après G21 : 408, 44 et 0 ; après G25 : 409, 43 et 0 ; après G26 : 413, 39 et 0 ; après G30 : 426, 26 et 0 ; après G31 : 430, 22 et 0 ; après G32 : 431, 21 et 0 ; après G33 : 432, 20 et 0 ; après G34 : 435, 17 et 0 ; après G37 : 436, 16 et 0 ; après G75 : 437, 15 et 0 ; après G97 : 439, 13 et 0 ; après G104 : 440, 12 et 0 ; après G106 : 441, 11 et 0 ; après G107 : 442, 10 et 0 ; après G108 : 443, 9 et 0 ; après G109 : 444, 8 et 0 ; après G110 : 446, 6 et 0 ; après G111 : 447, 5 et 0 ; après G112 : 449, 3 et 0 ; après G113 : 450, 2 et 0 ; la résolution de rendu et le chat vocal, qui ne sont pas des éléments de Minecraft,
-sortent du décompte : 450 éléments, 450, 0 et 0.)
+sortent du décompte : 450 éléments, 450, 0 et 0. Le 11 décembre, l'écran titre passe à un seul bouton « Jouer »,
+écart voulu : 449, 1 et 0.)
 
 Lecture rapide : la **logique des blocs** est presque entièrement calquée sur Minecraft. Circuits au tick près
 (fils dans le tick même, priorités, quasi-connexion, blocs collants), fluides de FlowingFluid, blocs qui tombent
@@ -498,7 +499,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | Solo (les modes qu'on héberge), Multijoueur (réseau local, serveurs gardés, connexion directe), En ligne (les parties d'Epicube Hub, nos Realms), puis Paramètres et Quitter côte à côte, Langue et Accessibilité (`menu.rs`, `Shell::open_section`, G106) | `identique` | En ligne : l'annuaire d'Epicube Hub |
+| Écran titre (Solo, Multijoueur, Realms, Options, Quitter) | entrée | un seul bouton « Jouer » qui ouvre l'écran Jouer entier : les modes qu'on héberge, le réseau local (serveurs gardés, connexion directe ; pas dans un navigateur) et les parties d'Epicube Hub (nos Realms), le premier mode à monde gardé choisi ; puis Paramètres et Quitter côte à côte, Langue et Accessibilité (`menu.rs`, `Shell::open_section`) | `différent` | écart voulu (11 décembre) : Minecraft sépare Solo, Multijoueur et Realms en trois boutons |
 | Panorama animé + texte jaune aléatoire | ambiance | le panorama de Minecraft (Panorama, CubeMap) : six vues d'un monde d'Epicube (un sanctuaire et son torii dans la savane, au bord de la mer) sur un cube autour de la caméra, 85° de champ, 10° vers le bas, 0,1° par tick ; derrière tous les menus hors partie, flou hors de l'écran titre ; la phrase jaune penchée qui bat (`panorama.rs`, G21 et G110) | `identique` | Le sanctuaire de la graine 7 |
 | Boutons Langue et Accessibilité | réglages | G31 : sur l'écran titre, « Langue » (français, anglais, japonais) et « Accessibilité » ; aussi dans les paramètres | `identique` | — |
 | Liste des mondes (créer, supprimer, reprendre) | solo | `menu.rs:201-219` | `identique` | — |
@@ -674,7 +675,8 @@ B6) : ils ne comptent ni comme `identique` ni comme écart.
 ## Phase G proposée (lots, après le recomptage du 5 décembre 2026)
 
 Les lots de l'ancien ordre de travail sont faits (phases A à F). Au recomptage du 5 décembre restaient 63 lignes
-`différent` et 51 `absent` ; après G113, toutes les lignes sont `identique` ; la résolution de rendu et le chat
+`différent` et 51 `absent` ; après G113, toutes les lignes sont `identique` (le 11 décembre, l'écran titre repasse
+à un seul bouton « Jouer », écart voulu, `différent`) ; la résolution de rendu et le chat
 vocal, ajouts d'Epicube sans équivalent dans Minecraft, sont décrits à part (« Ajouts d'Epicube, hors décompte »).
 Quelques écarts sont voulus et ne demandent rien : écran titre « Jouer », annuaire des parties, réseau local,
 résolution de rendu, barre de minage, chat vocal, police pixel.

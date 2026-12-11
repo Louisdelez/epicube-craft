@@ -353,22 +353,12 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 wd.ui.text(cx - sw / 2.0, cy - 4.0 * s, s, text, [1.0, 1.0, 0.0, 1.0]);
                 wd.ui.transform_since(mark, cx, cy, -20f32.to_radians(), pulse * fit);
             }
-            // G106 : comme l'ecran titre de Minecraft : Solo, Multijoueur, En ligne (nos Realms), puis Options et
-            // Quitter cote a cote.
+            // Un seul bouton « Jouer », choix d'Epicube : il ouvre l'ecran Jouer entier, ou sont reunis ce que Minecraft
+            // separe en Solo, Multijoueur et Realms (les modes qu'on heberge, le reseau local, les parties en ligne).
+            // Puis Parametres et Quitter cote a cote.
             let mut y = (h * 0.44).floor();
-            if wd.button(x, y, bw, bh, "Solo") {
-                sh.open_section(1);
-            }
-            y += bh + gap;
-            // Dans un navigateur, ni reseau local ni connexion directe.
-            if !crate::plat::WEB {
-                if wd.button(x, y, bw, bh, "Multijoueur") {
-                    sh.open_section(2);
-                }
-                y += bh + gap;
-            }
-            if wd.button(x, y, bw, bh, "En ligne") {
-                sh.open_section(3);
+            if wd.button(x, y, bw, bh, "Jouer") {
+                sh.open_section(0);
             }
             y += bh + gap + (4.0 * s).floor();
             let half = ((bw - gap) / 2.0).floor();

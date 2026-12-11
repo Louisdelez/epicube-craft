@@ -9668,7 +9668,9 @@ impl Shell {
         let first = self.modes.iter().find(|m| m.keep_world).or(self.modes.first()).map(|m| m.id.clone());
         if let Some(b) = self.browser.as_mut() {
             match section {
-                1 => b.mode = first.unwrap_or_default(),
+                // L'ecran entier (le bouton « Jouer » du titre) et les modes heberges s'ouvrent sur le premier mode a
+                // monde garde.
+                0 | 1 => b.mode = first.unwrap_or_default(),
                 2 => b.mode = browser::LOCAL.to_string(),
                 _ => {}
             }
@@ -10705,7 +10707,9 @@ pub fn run() {
             shell.stats_tab = match d { "stats-objets" => 1, "stats-creatures" => 2, _ => 0 };
         }
         Some("multijoueur") => shell.open_multi(),
-        // G106 : les trois parties de l'ecran Jouer, ouvertes depuis le titre.
+        // L'ecran Jouer entier, tel que l'ouvre le bouton « Jouer » du titre.
+        Some("jouer") => shell.open_section(0),
+        // G106 : les trois parties de l'ecran Jouer (le titre n'ouvre plus que l'ecran entier, par « Jouer »).
         Some("solo") => shell.open_section(1),
         Some("reseau") => shell.open_section(2),
         Some("en-ligne") => shell.open_section(3),
