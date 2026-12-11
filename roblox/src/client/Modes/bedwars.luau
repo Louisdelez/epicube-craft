@@ -26,6 +26,7 @@ local SHOP = {
 -- La fenetre : deux colonnes de neuf articles, et l'amelioration de la forge en bas.
 local W, H, ROWS = 452, 250, 9
 local state, open, note = "", false, ""
+local forge_price = "6"     -- prix de la forge, envoye par le serveur a l'ouverture de la boutique
 
 local function row(i)
   local w, h = draw.screen()
@@ -42,6 +43,7 @@ on("message", function(name, data)
   if name == "etat" then state = data
   elseif name == "boutique" then
     open, note = true, ""
+    if data ~= "" then forge_price = data end
     screen.open()
   elseif name == "achat" then
     note = data == "ok" and "Achete !" or data == "deja" and "La forge est deja amelioree." or "Pas assez de quoi payer."
@@ -85,7 +87,7 @@ on("hud", function()
     line(rx, ry, rw, rh, item[1], item[2], item[3])
   end
   local fx, fy, fw, fh = forge_row()
-  line(fx, fy, fw, fh, "lingot_de_fer", "Forge d'equipe x2", "6 diamants")
+  line(fx, fy, fw, fh, "lingot_de_fer", "Forge d'equipe x2", forge_price .. " diamants")
   draw.text(x + 236, y + H - 14, note, 0.6, 1, 0.6, 1)
   draw.text(x + W - 8 - draw.text_width("Echap : fermer"), y + H - 14, "Echap : fermer", 0.72, 0.74, 0.8, 1)
 end)

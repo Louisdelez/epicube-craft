@@ -644,7 +644,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 None => format!("Hors ligne : {}", sh.settings.name),
             };
             wd.ui.text(w - Ui::text_width(&who, s) - 4.0 * s, h - 12.0 * s, s, &who, GREY);
-            wd.ui.text(4.0 * s, h - 12.0 * s, s, "Epicube Craft 0.20.2", GREY);
+            wd.ui.text(4.0 * s, h - 12.0 * s, s, "Epicube Craft 0.20.3", GREY);
         }
         Screen::Multi => {
             let heading = "Jouer";

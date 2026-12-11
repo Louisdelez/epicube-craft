@@ -156,7 +156,8 @@ async fn sante() {
 
 #[tokio::test]
 async fn annonce_liste_nouvelles_puis_expiration() {
-    let b = lancer_dans(dossier(), Duration::from_secs(2), None).await;
+    // Huit secondes sans nouvelles : sous Windows, essayer un port ferme prend a lui seul deux secondes.
+    let b = lancer_dans(dossier(), Duration::from_secs(8), None).await;
     let (_jeu, port) = serveur_de_jeu().await;
     let (code, v) = appel("POST", servers(&b), None, Some(annonce(port, false))).await;
     assert_eq!(code, 200, "{v}");
@@ -190,7 +191,7 @@ async fn annonce_liste_nouvelles_puis_expiration() {
     assert_eq!(appel("PUT", format!("{}/{id}", servers(&b)), None, Some(faux)).await.0, 404);
 
     // Sans nouvelles, la partie quitte l'annuaire ; ses nouvelles suivantes recoivent 404.
-    tokio::time::sleep(Duration::from_millis(2300)).await;
+    tokio::time::sleep(Duration::from_millis(8300)).await;
     assert!(liste(&b, None).await.is_empty());
     assert_eq!(appel("PUT", format!("{}/{id}", servers(&b)), None, Some(nouvelles)).await.0, 404);
 }
