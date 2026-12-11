@@ -5,7 +5,9 @@ const COEUR = ["./", "epicube_craft_web.js", "epicube_craft_web_bg.wasm", "page.
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(COEUR)));
+  // Toujours depuis le serveur, jamais depuis la memoire du navigateur : sinon une version neuve pourrait
+  // garder le code d'une autre (les fichiers du jeu portent le meme nom d'une version a l'autre).
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(COEUR.map((u) => new Request(u, { cache: "reload" })))));
 });
 
 self.addEventListener("activate", (e) => {
