@@ -427,7 +427,7 @@ pub fn block_model(b: shared::blocks::B) -> Model {
             let (a, b2, c2, d) = spans[f];
             [u0 + e + a * s, v0 + e + c2 * s, u0 + e + b2 * s, v0 + e + d * s]
         });
-        model.parts.push(Part { c, h, rot: Vec3::ZERO, pivot: c, leg: 0, uv });
+        model.parts.push(Part { c, h, rot: Vec3::ZERO, pivot: c, leg: 0, uv, role: crate::models::Role::Whole });
     }
     model
 }
@@ -548,7 +548,7 @@ pub fn bake(img: &mut Img, id: u16, kit: &Kit) -> Option<Model> {
         let c = (b.c - Vec3::new(0.0, 8.0, 0.0)) / 16.0;
         let (rz, ry, rx) = b.q.to_euler(EulerRot::ZYX);
         let rot = Vec3::new(rx.to_degrees(), ry.to_degrees(), rz.to_degrees());
-        model.parts.push(Part { c, h: b.s / 32.0, rot, pivot: c, leg: 0, uv });
+        model.parts.push(Part { c, h: b.s / 32.0, rot, pivot: c, leg: 0, uv, role: crate::models::Role::Whole });
     }
     Some(model)
 }
@@ -605,7 +605,7 @@ pub fn extrude(img: &Img, id: u16) -> Model {
                 rect(o, fx0, fy0, fx1, fy1),
                 rect(o, fx1, fy0, fx0, fy1),
             ];
-            model.parts.push(Part { c, h: Vec3::new((fx1 - fx0) / 2.0 / n, (fy1 - fy0) / 2.0 / n, 1.0 / 32.0), rot: Vec3::ZERO, pivot: c, leg: 0, uv });
+            model.parts.push(Part { c, h: Vec3::new((fx1 - fx0) / 2.0 / n, (fy1 - fy0) / 2.0 / n, 1.0 / 32.0), rot: Vec3::ZERO, pivot: c, leg: 0, uv, role: crate::models::Role::Whole });
         }
     }
     model

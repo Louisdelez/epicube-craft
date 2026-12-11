@@ -317,7 +317,8 @@ fn write_game_pages(queue: &wgpu::Queue, tex: &wgpu::Texture, atlas: &[u8]) {
 /// Les couches de la texture de l'atlas : ses pages, et une couche vide de plus quand elles sont six (ou un multiple
 /// de six au-dela) ; sinon WebGL, dans wgpu, prend la texture pour un cube (ou un tableau de cubes) et le jeu web
 /// s'arrete des son ouverture.
-/// G110 : apres les pages, deux couches pour les six vues du panorama du titre (quatre par couche).
+/// G110 : apres les pages, deux couches pour les six vues du panorama du titre (quatre par couche) ; la moitie basse
+/// de la seconde, que les vues laissent libre, garde les skins des joueurs (`skin::PAGE`).
 const ATLAS_LAYERS: u32 = if (crate::atlas::PAGES + 2) % 6 == 0 { crate::atlas::PAGES as u32 + 3 } else { crate::atlas::PAGES as u32 + 2 };
 
 /// G110 : la premiere couche des vues du panorama.
@@ -846,7 +847,7 @@ impl Gfx {
         write_atlas(&self.queue, &self.atlas_tex, tiles, 1);
     }
 
-    /// Ecrit un skin (64 x 64 pixels) dans sa case de l'atlas, a tous les niveaux de detail.
+    /// Ecrit un skin (`skin::SIZE` pixels de cote) dans sa case de l'atlas, a tous les niveaux de detail.
     pub fn write_skin(&mut self, slot: usize, skin: &[u8]) {
         let (sx, sy) = crate::skin::origin(slot);
         let (mut level, mut w) = (skin.to_vec(), crate::skin::SIZE);
@@ -855,8 +856,8 @@ impl Gfx {
                 break;
             }
             let k = 1usize << mip;
-            // Les skins sont dans la page des mods, la deuxieme couche.
-            let origin = wgpu::Origin3d { x: (sx / k) as u32, y: (sy / k) as u32, z: 1 };
+            // Les skins ont leur page, la moitie basse de la seconde couche du panorama (`skin::PAGE`).
+            let origin = wgpu::Origin3d { x: (sx / k) as u32, y: (sy / k) as u32, z: crate::skin::PAGE as u32 };
             self.queue.write_texture(
                 wgpu::ImageCopyTexture { texture: &self.atlas_tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
                 &level,

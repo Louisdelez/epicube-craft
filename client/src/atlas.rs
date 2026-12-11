@@ -1701,7 +1701,7 @@ mod palette_pont {
         let model = |m: &crate::models::Model, sheet: usize, to_cell: &dyn Fn(f32, f32) -> (f32, f32)| -> String {
             let mut s = String::from("{\n");
             let q = if sheet == 0 { String::new() } else { format!(" q = \"modeles{}\",", sheet + 1) };
-            for part in &m.parts {
+            for part in m.parts.iter().filter(|p| p.plain()) {
                 let faces: Vec<String> = part.uv.iter().map(|uv| face(*uv, to_cell)).collect();
                 // o : la piece est pleine (toutes ses faces couvertes) ; sinon elle reste transparente.
                 let full = part.uv.iter().all(|uv| covered(&sheets[sheet], *uv, to_cell));
@@ -1719,7 +1719,7 @@ mod palette_pont {
         // Le joueur : le modele du jeu, sur le skin par defaut range dans la planche.
         let (sx, sy) = crate::skin::origin(crate::skin::DEFAULT);
         let player = crate::skin::model(crate::skin::DEFAULT);
-        let to_skin = move |u: f32, v: f32| (u * super::AT as f32 - sx as f32 + skx as f32, (v - 1.0) * super::AT as f32 - sy as f32 + sky as f32);
+        let to_skin = move |u: f32, v: f32| (u * super::AT as f32 - sx as f32 + skx as f32, (v - crate::skin::PAGE as f32) * super::AT as f32 - sy as f32 + sky as f32);
         // Les chariots et la barque derives : le modele du chariot ou de la barque, et le bloc qu'ils portent
         // (models::cargo_boxes), que Roblox habille des tuiles du bloc.
         out += "}\n\n-- Les chariots et la barque derives prennent le modele du chariot ou de la barque.\n";

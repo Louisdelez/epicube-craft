@@ -759,7 +759,7 @@ fn pose_quat(p: [i16; 3]) -> Quat {
 fn yoroi_limb(c: Vec3, arms: bool) -> (usize, Vec3) {
     if c.y > 1.55 {
         (0, Vec3::new(0.0, 1.5, 0.0))
-    } else if arms && c.x.abs() > 0.3 && c.y > 0.78 && c.y < 1.38 {
+    } else if arms && c.x.abs() > 0.3 && c.y > 0.78 && c.y < 1.48 {
         if c.x > 0.0 { (2, Vec3::new(0.3125, 1.375, 0.0)) } else { (3, Vec3::new(-0.3125, 1.375, 0.0)) }
     } else if c.y < 0.76 {
         if c.x > 0.0 { (4, Vec3::new(0.12, 0.75, 0.0)) } else { (5, Vec3::new(-0.12, 0.75, 0.0)) }
@@ -964,7 +964,7 @@ fn push_kazari_text(out: &mut Vec<Vtx>, back: &mut Vec<Vtx>, d: &shared::kazari:
 fn push_parts(out: &mut Vec<Vtx>, parts: &[models::Part], origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-    for p in parts {
+    for p in parts.iter().filter(|p| p.plain()) {
         // Meme ordre de rotation que Blockbench : z, puis y, puis x.
         let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
         if p.leg != 0 {
@@ -992,17 +992,43 @@ struct Stance {
     arm_l: Option<Quat>,
     /// Assis dans un vehicule : jambes tendues devant soi, un peu ecartees, bras avances.
     sit: bool,
+    /// En l'air, de 0 a 1 : les genoux se replient.
+    air: f32,
+    /// La main droite tient quelque chose : l'avant-bras se leve, pret.
+    holding: bool,
+    /// L'expression du visage (`skin::BLINK`, `skin::TALK`...), 0 pour le visage tel quel.
+    face: u8,
 }
 
+/// Les epaules (attache des bras), le coude et la main d'un bras droit au repos, dans le repere du modele (`skin::model`).
+const SHOULDER: Vec3 = Vec3::new(-0.375, 1.47, 0.0);
+const ELBOW: Vec3 = Vec3::new(-0.375, 1.13, -skin::LIMB);
+const HAND: Vec3 = Vec3::new(-0.375, 0.79, 0.03);
+
 impl Stance {
-    /// Applique a une piece ce qui touche tout le haut du corps : le regard pour la tete, le buste penche.
+    /// Applique a une piece ce qui touche tout le haut du corps : le regard pour la tete, le buste penche. Le buste
+    /// est ce qui est au-dessus des hanches.
     fn upper(&self, c: Vec3, q: Quat, head: bool) -> (Vec3, Quat) {
+        self.upper_at(c, q, head, c.y > 0.8)
+    }
+
+    /// Comme `upper`, quand la piece dit elle-meme si elle est du buste (un bras, ce que tient la main) : le buste
+    /// tourne un peu a contre-pas en marchant et respire ; la tete garde son regard.
+    fn upper_at(&self, c: Vec3, q: Quat, head: bool, torso: bool) -> (Vec3, Quat) {
         let (mut c, mut q) = (c, q);
         if head {
             let (neck, look) = (Vec3::new(0.0, 1.5, 0.0), Quat::from_rotation_y(self.head_yaw) * Quat::from_rotation_x(-self.pitch.clamp(-1.1, 1.1) - 0.3 * self.bend));
             (c, q) = (neck + look * (c - neck), look * q);
         }
-        if self.bend > 0.001 && c.y > 0.8 {
+        if torso || head {
+            // L'epaule recule avec le bras qui recule ; les gestes et la selle gardent le buste droit.
+            if !head && !self.sit && self.arm_r.is_none() && self.arm_l.is_none() {
+                let twist = Quat::from_rotation_y(-0.24 * self.swing * (1.0 - self.air));
+                (c, q) = (twist * c, twist * q);
+            }
+            c.y += 0.005 * (self.breath * 1.8).sin();
+        }
+        if self.bend > 0.001 && (torso || head) {
             let (hip, lean) = (Vec3::new(0.0, 0.78, 0.0), Quat::from_rotation_x(0.38 * self.bend));
             (c, q) = (hip + lean * (c - hip), lean * q);
         }
@@ -1018,21 +1044,72 @@ impl Stance {
         if self.sit {
             return over.unwrap_or(if arm { Quat::from_rotation_z(sway) * Quat::from_rotation_x(-0.63) } else { sit_leg(pivot.x) });
         }
-        over.unwrap_or(Quat::from_rotation_z(sway) * Quat::from_rotation_x(self.swing * leg as f32))
+        // Accroupi, les cuisses avancent (les genoux plient, voir `bend`).
+        let crouch = if arm { 0.0 } else { -0.55 * self.bend };
+        over.unwrap_or(Quat::from_rotation_z(sway) * Quat::from_rotation_x(self.swing * leg as f32 + crouch))
     }
 
-    /// La main droite, dans le repere du modele : sa place et l'orientation du bras.
+    /// De combien plie le bas d'un membre (rotation autour de x, en radians) : le coude avance l'avant-bras (angle
+    /// negatif), le genou recule le tibia (positif). Le membre qui passe derriere plie le plus, comme dans un pas.
+    fn bend(&self, leg: i8, pivot: Vec3) -> f32 {
+        let a = self.swing * leg as f32;
+        if pivot.y > 1.2 {
+            let over = if pivot.x < 0.0 { self.arm_r } else { self.arm_l };
+            if over.is_some() {
+                return -0.12;
+            }
+            if self.sit {
+                return -0.55;
+            }
+            let ready = if self.holding && pivot.x < 0.0 { 0.35 } else { 0.0 };
+            -(0.14 + 0.03 * (self.breath * 1.8 + 1.0).sin() + 0.85 * (-a).max(0.0) + ready)
+        } else if self.sit {
+            1.3
+        } else {
+            0.06 + 1.4 * a.max(0.0) + 0.2 * (-a).max(0.0) + 1.1 * self.bend + 0.55 * self.air
+        }
+    }
+
+    /// Un bras entier : la rotation du haut, celle du bas, et ou va un point du bas (`at`, au repos).
+    fn arm_point(&self, side: f32, at: Vec3) -> (Vec3, Quat) {
+        let flip = Vec3::new(side, 1.0, 1.0);
+        let (shoulder, elbow, at) = (SHOULDER * flip, ELBOW * flip, at * flip);
+        let leg = if side > 0.0 { 1 } else { -1 };
+        let up = self.limb(leg, shoulder);
+        let q = up * Quat::from_rotation_x(self.bend(leg, shoulder));
+        (shoulder + up * (elbow - shoulder) + q * (at - elbow), q)
+    }
+
+    /// La main droite, dans le repere du modele : sa place et l'orientation de l'avant-bras.
     fn hand(&self) -> (Vec3, Quat) {
-        let shoulder = Vec3::new(-0.36, 1.44, 0.0);
-        let q = self.limb(1, shoulder);
-        self.upper(shoulder + q * Vec3::new(0.0, -0.68, 0.03), q, false)
+        let (c, q) = self.arm_point(1.0, HAND);
+        self.upper_at(c, q, false, true)
     }
 
     /// La main gauche, de meme.
     fn hand_left(&self) -> (Vec3, Quat) {
-        let shoulder = Vec3::new(0.36, 1.44, 0.0);
-        let q = self.limb(-1, shoulder);
-        self.upper(shoulder + q * Vec3::new(0.0, -0.68, 0.03), q, false)
+        let (c, q) = self.arm_point(-1.0, HAND);
+        self.upper_at(c, q, false, true)
+    }
+}
+
+/// L'expression d'un visage a cet instant (`skin::BLINK`...) : la douleur d'abord, les yeux clos du dormeur, l'effort
+/// d'un coup ou d'un tir, la bouche qui bat quand il parle ou mange ; sinon un clignement de temps en temps, chacun
+/// a son rythme (`seed`).
+fn face_of(seed: u32, t: f32, hurt: bool, asleep: bool, effort: bool, talk: bool) -> u8 {
+    let s = (seed % 97) as f32;
+    if hurt {
+        skin::HURT
+    } else if asleep {
+        skin::BLINK
+    } else if effort {
+        skin::EFFORT
+    } else if talk && ((t * 9.0 + s) as i64) % 2 == 0 {
+        skin::TALK
+    } else if (t + s * 0.37).rem_euclid(3.4 + (seed % 7) as f32 * 0.4) < 0.13 {
+        skin::BLINK
+    } else {
+        0
     }
 }
 
@@ -1078,6 +1155,8 @@ struct Person {
     scale: f32,
     /// G49 : la case de la peau que montre la tete de joueur a profil qu'il porte.
     head_skin: Option<usize>,
+    /// L'expression de son visage (`face_of`).
+    face: u8,
 }
 
 /// Le mouvement d'une entite dont le serveur donne la position vingt fois par seconde, a intervalles
@@ -1215,8 +1294,10 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
         None
     };
     let arm_l = p.aim.then(|| facing * Quat::from_rotation_y(-0.45) * Quat::from_rotation_x(level));
-    let st = Stance { swing: stride + (0.5 - stride) * p.air, bend: p.sneak, pitch: p.pitch, head_yaw, breath: p.breath, arm_r, arm_l, sit: p.sit };
-    let feet = p.feet - Vec3::Y * 0.12 * p.sneak;
+    let st = Stance { swing: stride + (0.5 - stride) * p.air, bend: p.sneak, pitch: p.pitch, head_yaw, breath: p.breath, arm_r, arm_l, sit: p.sit, air: p.air, holding: p.held != 0, face: p.face };
+    // Le corps descend un peu quand les jambes s'ecartent, a chaque pas.
+    let bob = 0.028 * p.walk.sin().abs() * (p.speed / 4.3).clamp(0.0, 1.0) * (1.0 - p.air) * (!p.sit) as u8 as f32;
+    let feet = p.feet - Vec3::Y * (0.12 * p.sneak + bob);
     if !p.veiled {
         push_player(out, model, feet, p.body_yaw, &st, if p.hurt { [255, 110, 110, 255] } else { [255; 4] }, light);
     }
@@ -1281,11 +1362,30 @@ fn push_player(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, st: &Stanc
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     for p in &m.parts {
-        let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
-        if p.leg != 0 {
-            q = st.limb(p.leg, p.pivot) * q;
+        // Une expression ne se montre que quand le visage la prend.
+        if let models::Role::Face(k) = p.role {
+            if st.face != k + 1 {
+                continue;
+            }
         }
-        let (center, q) = st.upper(p.pivot + q * (p.c - p.pivot), q, p.leg == 0 && p.c.y > 1.5);
+        let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
+        let c = match (p.leg, p.role) {
+            (0, _) => p.pivot + q * (p.c - p.pivot),
+            // Le bas d'un membre : il suit le haut, puis plie au coude ou au genou.
+            (leg, models::Role::Lower(joint)) => {
+                let up = st.limb(leg, p.pivot);
+                let low = up * Quat::from_rotation_x(st.bend(leg, p.pivot));
+                q = low * q;
+                p.pivot + up * (joint - p.pivot) + low * (p.c - joint)
+            }
+            (leg, _) => {
+                q = st.limb(leg, p.pivot) * q;
+                p.pivot + q * (p.c - p.pivot)
+            }
+        };
+        // Les bras sont du buste, les jambes non.
+        let torso = p.leg == 0 || p.pivot.y > 1.2;
+        let (center, q) = st.upper_at(c, q, p.leg == 0 && p.c.y > 1.5, torso);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(center), axes, Vec3::ZERO, p.h, color, Tex::Faces(&p.uv), light);
     }
@@ -1305,17 +1405,29 @@ fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, mut gear: 
             push_box(out, origin + world(center), axes, Vec3::ZERO, Vec3::splat(half), [255; 4], Tex::Faces(&rects), light);
         }
     }
-    // `gear_boxes` balance les jambes de 0,6 x sin(walk) : on lui donne le pas qui rend notre angle.
+    // Les jambieres suivent les cuisses et les tibias du joueur ; `walk` ne sert qu'aux tetes portees qui bougent.
     let walk = (st.swing / 0.6).clamp(-1.0, 1.0).asin();
-    gear_boxes(walk, st.sit, gear, trims, tints, &mut |center, q, h, col| {
+    let pose = |leg: i8, x: f32| {
+        let hip = Vec3::new(x, 0.76, 0.0);
+        (st.limb(leg, hip), st.bend(leg, hip))
+    };
+    gear_boxes_posed(walk, &pose, gear, trims, tints, &mut |center, q, h, col| {
         let (center, q) = st.upper(center, q, center.y > 1.5);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(center), axes, Vec3::ZERO, h, [col[0], col[1], col[2], 255], Tex::Flat, light);
     });
 }
 
-/// Les plaques d'une tenue, dans le repere du modele du joueur : centre, orientation, demi-tailles, couleur.
+/// Les plaques d'une tenue, dans le repere du modele du joueur : centre, orientation, demi-tailles, couleur. Les jambes
+/// balancent de 0,6 x sin(walk), raides (ou tendues devant soi, assis).
 pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
+    let pose = |leg: i8, x: f32| (if sit { sit_leg(x) } else { Quat::from_rotation_x(walk.sin() * 0.6 * leg as f32) }, 0.0);
+    gear_boxes_posed(walk, &pose, gear, trims, tints, emit)
+}
+
+/// Comme `gear_boxes`, chaque jambe posee par `pose` (sens du balancement, x de la hanche) : la rotation de la cuisse
+/// et le pli du genou ; ce qui est sous le genou (jambieres, sandales) suit le tibia.
+fn gear_boxes_posed(walk: f32, pose: &dyn Fn(i8, f32) -> (Quat, f32), gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
     // (plaques, lacage, garniture) de chaque matiere.
     const LOOK: [[[u8; 3]; 3]; 9] = [
         [[160, 106, 62], [228, 216, 180], [110, 70, 48]],
@@ -1333,10 +1445,19 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
     // Boite fixe (leg = 0) ou attachee a une jambe qui se balance autour de la hanche.
     let mut bx = |c: [f32; 3], h: [f32; 3], col: [u8; 3], leg: i8| {
         let (c, h) = (Vec3::from(c), Vec3::from(h));
-        let q = if sit && leg != 0 { sit_leg(c.x) } else { Quat::from_rotation_x(walk.sin() * 0.6 * leg as f32) };
-        let pivot = Vec3::new(c.x, 0.76, 0.0);
-        let center = if leg == 0 { c } else { pivot + q * (c - pivot) };
-        emit(center, q, h, col);
+        if leg == 0 {
+            return emit(c, Quat::IDENTITY, h, col);
+        }
+        let (thigh, knee) = pose(leg, c.x);
+        let hip = Vec3::new(c.x, 0.76, 0.0);
+        if c.y < 0.38 && knee != 0.0 {
+            // Sous le genou : le tibia plie autour du genou, pris sur le devant de la jambe (voir `skin::model`).
+            let joint = Vec3::new(c.x, 0.38, skin::LIMB);
+            let q = thigh * Quat::from_rotation_x(knee);
+            emit(hip + thigh * (joint - hip) + q * (c - joint), q, h, col);
+        } else {
+            emit(hip + thigh * (c - hip), thigh, h, col);
+        }
     };
     let look = |id: u16| items::armor(id).filter(|a| a.1 != items::KAPPA_TIER).map(|(_, tier)| LOOK[tier as usize]);
     // Le cuir teint : ses plaques a sa couleur, sa garniture un peu plus sombre (`somekawa`).
@@ -1409,19 +1530,20 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
     }
     if gear[1] == items::HAGOROMO {
         // Robe de plumes : une longue robe claire bordee de duvet.
-        bx([0.0, 1.04, 0.0], [0.28, 0.42, 0.17], [246, 238, 248], 0);
+        bx([0.0, 1.07, 0.0], [0.28, 0.435, 0.17], [246, 238, 248], 0);
         bx([0.0, 0.84, 0.0], [0.29, 0.05, 0.18], [208, 112, 160], 0);
         bx([0.0, 0.64, 0.0], [0.3, 0.04, 0.19], [200, 226, 255], 0);
     } else if let Some([plate, lace, trim]) = look_at(1) {
         // Cuirasse do : plastron lace, epaulieres et jupe de plaques.
-        bx([0.0, 1.1, 0.0], [0.275, 0.33, 0.165], plate, 0);
-        for y in [0.94, 1.1, 1.26] {
+        bx([0.0, 1.13, 0.0], [0.275, 0.36, 0.165], plate, 0);
+        for y in [0.96, 1.13, 1.3] {
             bx([0.0, y, 0.0], [0.28, 0.018, 0.17], lace, 0);
         }
         bx([0.0, 0.76, 0.0], [0.29, 0.06, 0.18], trim, 0);
+        // Les epaulieres coiffent le haut des bras.
         for sx in [-1.0, 1.0] {
-            bx([sx * 0.37, 1.36, 0.0], [0.12, 0.1, 0.13], plate, 0);
-            bx([sx * 0.37, 1.3, 0.0], [0.125, 0.018, 0.135], lace, 0);
+            bx([sx * 0.38, 1.43, 0.0], [0.145, 0.09, 0.145], plate, 0);
+            bx([sx * 0.38, 1.37, 0.0], [0.15, 0.018, 0.15], lace, 0);
         }
     }
     if let Some([plate, lace, _]) = look_at(2) {
@@ -1449,7 +1571,7 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
         } else {
             &[([0.0, 1.95, 0.26], [0.27, 0.12], 1.0, 0), ([0.0, 1.95, -0.28], [0.27, 0.12], -1.0, 0)]
         },
-        &[([0.0, 1.1, 0.165], [0.275, 0.33], 1.0, 0), ([0.0, 1.1, -0.165], [0.275, 0.33], -1.0, 0)],
+        &[([0.0, 1.13, 0.165], [0.275, 0.36], 1.0, 0), ([0.0, 1.13, -0.165], [0.275, 0.36], -1.0, 0)],
         &[([0.12, 0.5, 0.135], [0.125, 0.22], 1.0, 1), ([-0.12, 0.5, 0.135], [0.125, 0.22], 1.0, -1)],
         &[([0.12, 0.17, 0.14], [0.13, 0.12], 1.0, 1), ([-0.12, 0.17, 0.14], [0.13, 0.12], 1.0, -1)],
     ];
@@ -7492,7 +7614,7 @@ impl App {
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
-            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled, scale: self.scale_of(*rid), head_skin: self.head_slot(r.head) };
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, tints: r.tints, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled, scale: self.scale_of(*rid), head_skin: self.head_slot(r.head), face: face_of(*rid, self.clock, r.hurt > 0.0, r.sleeping, hit > 0.05 || r.charge || r.aim, r.talk > 0.0 || r.eating) };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             // G21 : en spectateur, la touche des contours fait luire tous les joueurs.
             if r.glow || (self.outlines && self.mode == shared::rules::SPECTATOR) {
@@ -7509,7 +7631,7 @@ impl App {
             let pose = d.map_or(shared::kyojin::STANDING, |d| d.pose);
             let l = self.light_at(m.shown + Vec3::Y);
             let lying = matches!(pose, shared::kyojin::SLEEPING | shared::kyojin::SWIMMING | shared::kyojin::FALL_FLYING);
-            let who = Person { feet: m.shown, yaw: m.yaw, body_yaw: m.yaw, pitch: 0.0, walk: 0.0, speed: 0.0, air: 0.0, sneak: if pose == shared::kyojin::CROUCHING { 1.0 } else { 0.0 }, hit: 0.0, guard: false, aim: false, charge: false, lying, sit: false, held: m.gear.0, off: 0, art: [0; 2], gear: [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]], trims: m.trims, tints: m.tints, hurt: m.hurt > 0.0, breath: self.clock, veiled: false, scale: self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32, head_skin: None };
+            let who = Person { feet: m.shown, yaw: m.yaw, body_yaw: m.yaw, pitch: 0.0, walk: 0.0, speed: 0.0, air: 0.0, sneak: if pose == shared::kyojin::CROUCHING { 1.0 } else { 0.0 }, hit: 0.0, guard: false, aim: false, charge: false, lying, sit: false, held: m.gear.0, off: 0, art: [0; 2], gear: [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]], trims: m.trims, tints: m.tints, hurt: m.hurt > 0.0, breath: self.clock, veiled: false, scale: self.attr(true, *id, shared::zokusei::SCALE, 1.0) as f32, head_skin: None, face: face_of(*id, self.clock, m.hurt > 0.0, lying, false, false) };
             push_person(&mut ents, &self.skin_models[slot], shapes, &who, l);
         }
         // Les bannieres nobori des alentours : la hampe, la traverse et l'etoffe, qui se balance en cinq secondes,
@@ -7656,6 +7778,7 @@ impl App {
                 veiled: false,
                 scale: self.scale_of(self.me),
                 head_skin: self.head_slot(self.armor.first().copied().flatten().filter(|s| s.id == shared::dokuro::HITO as u16).map_or(0, |s| s.art)),
+                face: face_of(self.me, self.clock, self.hurt_t > 0.0, self.sleep_at.is_some(), hit > 0.05 || self.charging || self.draw_t > 0.0, self.eat_t > 0.0),
             };
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
         }
@@ -9070,11 +9193,8 @@ impl App {
                     let at = origin - up * 0.1 + right * 0.06;
                     // Le bras est une boite haute : son epaule vient vers nous, sa main pointe devant, le dos de la main en haut.
                     let arm = [-axes[0], axes[2], axes[1]];
-                    let parts = &self.skin_models[skin::OWN].parts;
-                    for (k, grow) in [(2, 0.0), (8, 0.006)] {
-                        if let Some(part) = parts.get(k) {
-                            push_box(&mut ents, at, arm, Vec3::ZERO, Vec3::new(0.055 + grow, 0.2 + grow, 0.055 + grow), [255; 4], Tex::Faces(&part.uv), l);
-                        }
+                    for (over, grow) in [(false, 0.0), (true, 0.006)] {
+                        push_box(&mut ents, at, arm, Vec3::ZERO, Vec3::new(0.055 + grow, 0.2 + grow, 0.055 + grow), [255; 4], Tex::Faces(&skin::arm_rects(skin::OWN, over)), l);
                     }
                 }
             }

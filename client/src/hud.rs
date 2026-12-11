@@ -790,7 +790,7 @@ impl App {
                 faces.push((depth, pts, uvs, [col[0] * shade, col[1] * shade, col[2] * shade, 1.0]));
             }
         };
-        for p in &model.parts {
+        for p in model.parts.iter().filter(|p| p.plain()) {
             let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
             if p.leg != 0 {
                 q = Quat::from_rotation_x(walk.sin() * 0.6 * p.leg as f32) * q;

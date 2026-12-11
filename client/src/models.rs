@@ -173,6 +173,29 @@ pub struct Part {
     pub leg: i8,
     /// Rectangle (u0, v0, u1, v1) de chaque face dans l'atlas. Faces : +X, -X, +Y, -Y, +Z, -Z.
     pub uv: [[f32; 4]; 6],
+    /// Ce que la piece est dans le corps : une piece entiere, le bas d'un membre qui plie, une expression du visage.
+    pub role: Role,
+}
+
+/// Le role d'une piece. Les dessins simples (creatures, apercus) traitent un bas de membre comme une piece entiere,
+/// qui balance avec le haut, et ne montrent pas les expressions.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Role {
+    #[default]
+    Whole,
+    /// Avant-bras ou tibia : il suit le haut du membre (meme `pivot`, meme `leg`) et plie en plus autour de ce point,
+    /// le coude ou le genou, pris sur la face exterieure du pli pour que le membre n'y baille pas.
+    Lower(Vec3),
+    /// Une expression du visage (`skin::EXPRS`), posee juste devant la face avant de la tete : elle ne se montre
+    /// que quand le visage la prend.
+    Face(u8),
+}
+
+impl Part {
+    /// La piece se dessine dans un rendu qui ignore les expressions.
+    pub fn plain(&self) -> bool {
+        !matches!(self.role, Role::Face(_))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -3909,7 +3932,7 @@ pub fn bake(img: &mut Img, index: usize, parts: &[Raw]) -> Model {
                 ((oy + y + h) as f32 - ey) / s,
             ];
         }
-        model.parts.push(Part { c: p.c, h: p.h, rot: p.rot, pivot: p.pivot, leg: p.leg, uv });
+        model.parts.push(Part { c: p.c, h: p.h, rot: p.rot, pivot: p.pivot, leg: p.leg, uv, role: Role::Whole });
     }
     model
 }

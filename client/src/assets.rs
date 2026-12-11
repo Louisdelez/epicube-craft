@@ -226,7 +226,7 @@ pub(crate) fn read_bbmodel(text: &str, cell: (usize, usize, usize), lift: f32, i
         // Inclinaison et pivot, ramenes dans notre repere par le meme demi-tour.
         let rot = vec3(&el["rotation"]).map(|r| Vec3::new(-r.x, r.y, -r.z)).unwrap_or(Vec3::ZERO);
         let pivot = vec3(&el["origin"]).map(|o| Vec3::new(-o.x, o.y, -o.z) / 16.0 - Vec3::Y * lift).unwrap_or(c);
-        model.parts.push(Part { c, h, rot, pivot, leg, uv });
+        model.parts.push(Part { c, h, rot, pivot, leg, uv, role: crate::models::Role::Whole });
     }
     if model.parts.is_empty() {
         return Err("aucun cube".to_string());

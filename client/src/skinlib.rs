@@ -75,7 +75,7 @@ async fn fetch(q: String, page: usize, mine: Option<String>) -> Result<(Vec<Entr
         let id = text(e, "id");
         let Ok(res) = Req::get(&format!("{}/{id}/png", base())).call().await else { continue };
         // Une image qui n'est pas un skin est passee sous silence.
-        if let Ok(px) = skin::decode(&res.body[..res.body.len().min(64 << 10)]) {
+        if let Ok(px) = skin::decode(&res.body[..res.body.len().min(256 << 10)]) {
             out.push(Entry { id, name: text(e, "name"), author: text(e, "author"), owner: text(e, "owner"), px });
         }
     }

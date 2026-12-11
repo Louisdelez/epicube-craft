@@ -307,8 +307,9 @@ pub mod sound {
     /// tourbillonne (3) ; la barque qui s'y balance clapote (4).
     pub const AWA: u8 = 132;
 }
-/// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
-pub const MAX_SKIN: usize = 24 << 10;
+/// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 128 x 128, plus fine que celles de
+/// Minecraft : 64 Ko de pixels, que la compression rend bien plus petits).
+pub const MAX_SKIN: usize = 80 << 10;
 
 /// Gestes et postures d'un joueur, montres aux autres.
 pub mod act {
