@@ -263,13 +263,16 @@ pub fn apply(img: &mut Img) {
     // Chaque bloc dessine par formules a son propre dessin a chaque resolution (16 ou 64) ; les autres blocs sont
     // reduits en 16, et gardent leur dessin de 32, agrandi au pixel pres, au-dela : pas de grain ajoute, qui scintille.
     let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
-    for (t, on) in block_tiles().iter().enumerate() {
-        if !*on || t >= tiles {
-            continue;
-        }
-        if let Some(recipe) = natives.get(&(t as u16)) {
+    // Tout dessin par formules (blocs, plantes, feu, particules) prend son dessin a la resolution choisie.
+    for (t, recipe) in &natives {
+        let t = *t as usize;
+        if t < tiles {
             let out = if level == 0 { upscale(&recipe(16).rgba(), 16, 16, TILE / 16) } else { recipe(TILE).rgba() };
             write_tile(img, t, &out);
+        }
+    }
+    for (t, on) in block_tiles().iter().enumerate() {
+        if !*on || t >= tiles || natives.contains_key(&(t as u16)) {
             continue;
         }
         if level == 0 {
