@@ -51,6 +51,10 @@ Les blocs courants ne sont pas agrandis mais **redessinés** à la résolution c
 
 L'eau et la lave bougent : deux copies de leur tuile glissent l'une sur l'autre dans deux directions, et le pixel le plus clair des deux s'affiche. Les pixels restent nets ; les crêtes de l'eau se croisent, les veines de la lave coulent entre ses plaques. Chacun de ces dessins porte aussi sa vraie hauteur et ce qui brille (les pépites des minerais, les cristaux de la neige), qui servent au relief. Un pack qui redessine l'un de ces blocs l'emporte : son dessin s'affiche tel quel.
 
+Le feu et l'onibi (le feu follet bleu) ont seize images, comme une bande d'animation : des langues de flamme qui montent et bouclent sans saut, une boucle par seconde. Elles occupent la rangée 26 de la quatrième page (tuiles 3904 à 3935) ; la première image sert aussi de tuile du bloc. En feu, ces mêmes flammes montent des deux coins du bas de l'écran.
+
+Les particules sont de petits dessins de 16 × 16 points toujours tournés vers la caméra (rangée 27 de la quatrième page, tuiles 3936 et suivantes) : huit tailles de fumée (la particule passe de la plus grande à la plus petite en se dissipant), flammes, flamme bleue, lave, goutte, éclaboussure, bulle, cœurs, note, étincelle, tourbillon, feuille, pétale, glyphe, flocon, cendre. La plupart sont en gris et prennent la couleur de la particule, comme dans les jeux de blocs ; les éclats d'un bloc cassé montrent un quart de sa texture.
+
 Seules les textures des blocs pleins, des dalles et des marches changent : les objets, l'interface, les créatures et les plantes gardent leur dessin. Le 128 × 128 n'est proposé que sur ordinateur ; si la carte graphique ne gère pas des textures de 4096 pixels, le jeu reste en 64 × 64.
 
 ### L'onglet Textures

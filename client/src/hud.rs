@@ -1889,11 +1889,14 @@ impl App {
             }
         }
 
-        // En feu : des flammes montent du bas de l'ecran.
+        // En feu : les flammes animees du feu montent des deux coins du bas de l'ecran (decalees d'une demi-boucle).
         if self.burning && !self.underlava {
-            let flick = 0.42 + 0.12 * (self.clock * 11.0).sin();
-            let (hot, clear) = ([1.0, 0.45, 0.05, flick], [1.0, 0.75, 0.1, 0.0]);
-            ui.gradient(0.0, h * 0.62, w, h * 0.38, [clear, clear, hot, hot]);
+            use crate::pixels::fx;
+            let frame = (self.clock * fx::FRAMES as f32) as u16;
+            let (fw, fh) = (w * 0.56, h * 0.5);
+            for (k, x) in [(0u16, -w * 0.06), (fx::FRAMES / 2, w * 0.5)] {
+                ui.sprite(x, h - fh * 0.92, fw, fh, fx::FIRE0 + (frame + k) % fx::FRAMES, [1.0, 1.0, 1.0, 0.9]);
+            }
         }
         // Cecite et tenebres : le bord de l'ecran se ferme.
         let dark = if self.fx(shared::effects::BLINDNESS).is_some() {

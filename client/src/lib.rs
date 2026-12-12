@@ -471,6 +471,8 @@ struct Particle {
     grav: f32,
     /// G25 : ce que /particule lui donne en plus (sa couleur, sa taille, son attente).
     tint: Option<Tint>,
+    /// Un nombre au hasard tire a sa naissance : le quart de texture que montre un eclat de bloc.
+    var: u8,
 }
 
 /// La couleur d'une tsubu de /particule, de `from` vers `to` au fil de sa vie (`start` : sa duree au depart), sa
@@ -698,6 +700,22 @@ fn push_box(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], center: Vec3, ha
         for k in [0, 1, 2, 0, 2, 3] {
             out.push(vert(k));
         }
+    }
+}
+
+/// Une particule : un carre de cote `2 * half` tourne vers la camera (`right`, `up`), incline de `roll`, qui montre le
+/// rectangle `rect` de l'atlas (u0, v0, u1, v1).
+fn push_sprite(out: &mut Vec<Vtx>, at: Vec3, right: Vec3, up: Vec3, half: f32, roll: f32, color: [u8; 4], rect: [f32; 4], light: [u8; 4]) {
+    let (s, c) = roll.sin_cos();
+    let (r, u) = ((right * c + up * s) * half, (up * c - right * s) * half);
+    let corner = |k: usize| {
+        let (a, b) = [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)][k];
+        let pos = at + r * (a * 2.0 - 1.0) + u * (1.0 - b * 2.0);
+        let uv = [rect[0] + (rect[2] - rect[0]) * a, rect[1] + (rect[3] - rect[1]) * b];
+        Vtx { pos: pos.to_array(), uv, color, light, tint: crate::gfx::NO_TINT }
+    };
+    for k in [0, 1, 2, 0, 2, 3] {
+        out.push(corner(k));
     }
 }
 
@@ -3453,7 +3471,7 @@ impl App {
                             let rnd = |k: i32, n: i32| (hash(k, n, id as i32, seed) & 0xFFFF) as f32 / 65535.0;
                             for k in 0..14 {
                                 let off = Vec3::new(rnd(k, 0) - 0.5, rnd(k, 1) - 0.5, rnd(k, 2) - 0.5);
-                                self.particles.push(Particle { pos: at + off * 0.6, vel: off * 4.0 + Vec3::Y * (2.0 + rnd(k, 3) * 2.0), life: 0.35 + rnd(k, 4) * 0.4, tile: blocks::t::SUN, grav: 18.0, tint: None });
+                                self.particles.push(Particle { pos: at + off * 0.6, vel: off * 4.0 + Vec3::Y * (2.0 + rnd(k, 3) * 2.0), life: 0.35 + rnd(k, 4) * 0.4, tile: blocks::t::SUN, grav: 18.0, tint: None, var: 0 });
                             }
                         } else if kind == blow::SWEEP {
                             audio::play_tuned("lame", Some(at), 0.8, 0.8, audio::RANGE);
@@ -3622,7 +3640,7 @@ impl App {
                         for k in 0..if pitch < 2 { 4 } else { 10 } {
                             let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], seed) & 0xFFFF) as f32 / 65535.0;
                             let off = Vec3::new(rnd(0) - 0.5, rnd(1) - 0.5, rnd(2) - 0.5) * 1.1;
-                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x, 0.8, off.z), life: 0.5 + rnd(3) * 0.3, tile, grav: 1.0, tint: None });
+                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x, 0.8, off.z), life: 0.5 + rnd(3) * 0.3, tile, grav: 1.0, tint: None, var: 0 });
                         }
                     }
                     // Un yoroi-kake se brise : des eclats de bois.
@@ -3630,7 +3648,7 @@ impl App {
                         for k in 0..12 {
                             let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], pos[1] as u32) & 0xFFFF) as f32 / 65535.0;
                             let off = Vec3::new(rnd(0) * 0.6 - 0.3, rnd(1) * 1.8, rnd(2) * 0.6 - 0.3);
-                            self.particles.push(Particle { pos: at + off - Vec3::Y * 0.5, vel: Vec3::new(off.x * 2.0, 1.2, off.z * 2.0), life: 0.6 + rnd(3) * 0.3, tile: blocks::t::PLANKS, grav: 1.2, tint: None });
+                            self.particles.push(Particle { pos: at + off - Vec3::Y * 0.5, vel: Vec3::new(off.x * 2.0, 1.2, off.z * 2.0), life: 0.6 + rnd(3) * 0.3, tile: blocks::t::PLANKS, grav: 1.2, tint: None, var: 0 });
                         }
                     }
                     // Une jarre haniwa eclate : des eclats de terre cuite.
@@ -3638,7 +3656,7 @@ impl App {
                         for k in 0..10 {
                             let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], pos[1] as u32) & 0xFFFF) as f32 / 65535.0;
                             let off = Vec3::new(rnd(0) - 0.5, rnd(1) * 0.8 - 0.3, rnd(2) - 0.5);
-                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x * 2.0, 1.4, off.z * 2.0), life: 0.7 + rnd(3) * 0.3, tile: blocks::t::HANIWA, grav: 1.2, tint: None });
+                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x * 2.0, 1.4, off.z * 2.0), life: 0.7 + rnd(3) * 0.3, tile: blocks::t::HANIWA, grav: 1.2, tint: None, var: 0 });
                         }
                     }
                     // Un kesaran se dedouble : des coeurs.
@@ -3646,7 +3664,7 @@ impl App {
                         for k in 0..7 {
                             let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], pos[1] as u32) & 0xFFFF) as f32 / 65535.0;
                             let off = Vec3::new(rnd(0) - 0.5, rnd(1) * 0.6, rnd(2) - 0.5);
-                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x, 0.6, off.z), life: 1.0, tile: blocks::t::HEART, grav: -0.6, tint: None });
+                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x, 0.6, off.z), life: 1.0, tile: blocks::t::HEART, grav: -0.6, tint: None, var: 0 });
                         }
                     }
                     // Un villageois content (niveau, echange) : des eclats verts ; fache : des nuages rouges.
@@ -3661,7 +3679,7 @@ impl App {
                         };
                         for k in 0..n {
                             let off = Vec3::new(rnd(k, 0) - 0.5, rnd(k, 1) * 0.8, rnd(k, 2) - 0.5);
-                            self.particles.push(Particle { pos: at + Vec3::Y * 1.2 + off * 0.9, vel: Vec3::new(off.x, 0.6, off.z), life: 0.8 + rnd(k, 3) * 0.5, tile, grav, tint: None });
+                            self.particles.push(Particle { pos: at + Vec3::Y * 1.2 + off * 0.9, vel: Vec3::new(off.x, 0.6, off.z), life: 0.8 + rnd(k, 3) * 0.5, tile, grav, tint: None, var: 0 });
                         }
                     }
                 }
@@ -3815,7 +3833,7 @@ impl App {
         for (at, k) in puffs {
             let r = |n: u32| (hash(k as i32, n as i32, at.x as i32, at.z as u32) & 0xFFFF) as f32 / 65535.0;
             let off = Vec3::new(r(0) - 0.5, 0.0, r(1) - 0.5) * 0.4;
-            self.particles.push(Particle { pos: at + Vec3::Y * 0.7 + off, vel: Vec3::new(off.x, 0.9, off.z), life: 1.4, tile: blocks::t::ONPU, grav: -0.2, tint: None });
+            self.particles.push(Particle { pos: at + Vec3::Y * 0.7 + off, vel: Vec3::new(off.x, 0.9, off.z), life: 1.4, tile: blocks::t::ONPU, grav: -0.2, tint: None, var: 0 });
         }
     }
 
@@ -3971,6 +3989,7 @@ impl App {
                     tile: blocks::tile(old, 0, 4),
                     grav: 18.0,
                     tint: None,
+                    var: 0,
                 });
             }
         }
@@ -4174,7 +4193,7 @@ impl App {
         };
         let mut out = Vec::new();
         f(&mut r, &mut out);
-        self.particles.extend(out.into_iter().map(|p| Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav, tint: None }));
+        self.particles.extend(out.into_iter().map(|p| Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav, tint: None, var: 0 }));
     }
 
     /// Les tsubu des blocs (ClientLevel.animateTick) : vingt fois par seconde, 667 cases au hasard a 16 blocs et 667
@@ -4201,7 +4220,7 @@ impl App {
                 }
             }
             for at in splash {
-                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, 1.2, 0.0), life: 0.25, tile: tsubu::SPLASH, grav: 9.0, tint: None });
+                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, 1.2, 0.0), life: 0.25, tile: tsubu::SPLASH, grav: 9.0, tint: None, var: 0 });
             }
             let mut seed = (self.spark_rand() * 4_294_967_000.0) as u32 | 1;
             let mut r = move || {
@@ -4290,7 +4309,7 @@ impl App {
             let _ = n;
             self.particles.extend(out.into_iter().enumerate().map(|(i, p)| {
                 let tint = tinted.iter().find(|t| t.0 == i).map(|t| Tint { from: t.1, to: t.1, size: 1.0, start: p.life, wait: 0.0 });
-                Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav, tint }
+                Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav, tint, var: 0 }
             }));
         }
     }
@@ -5639,7 +5658,7 @@ impl App {
                             let fi = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z].iter().position(|f| *f == face).unwrap_or(2);
                             let mut out = Vec::new();
                             tsubu::crack(p, face, blocks::tile(b, meta, fi), &mut r, &mut out);
-                            self.particles.extend(out.into_iter().map(|q| Particle { pos: q.pos, vel: q.vel, life: q.life, tile: q.tile, grav: q.grav, tint: None }));
+                            self.particles.extend(out.into_iter().map(|q| Particle { pos: q.pos, vel: q.vel, life: q.life, tile: q.tile, grav: q.grav, tint: None, var: 0 }));
                         }
                         self.dig_snd -= dt;
                         if self.dig_snd <= 0.0 {
@@ -7242,7 +7261,7 @@ impl App {
             .collect();
         for (id, at) in puffs {
             let drift = |k: i32| ((hash(id as i32, k, 2, seed) & 0xFFFF) as f32 / 65535.0 - 0.5) * 0.4;
-            self.particles.push(Particle { pos: at, vel: Vec3::new(drift(0), 0.8, drift(1)), life: 1.4, tile: t::BASALT, grav: -0.4, tint: None });
+            self.particles.push(Particle { pos: at, vel: Vec3::new(drift(0), 0.8, drift(1)), life: 1.4, tile: t::BASALT, grav: -0.4, tint: None, var: 0 });
         }
         // Les colonnes de bulles proches (BubbleColumnBlock.animateTick) : relues chaque seconde a seize blocs ;
         // dans chacune de leurs cases, quatre bulles par seconde montent, ou descendent.
@@ -7273,7 +7292,7 @@ impl App {
             if f(0) < dt * 8.0 {
                 let at = q.as_vec3() + Vec3::new(0.2 + f(3) * 0.6, f(4), 0.2 + f(5) * 0.6);
                 let vel = Vec3::new(0.0, if *up { 2.4 } else { -1.6 }, 0.0);
-                self.particles.push(Particle { pos: at, vel, life: 0.6 + f(6) * 0.4, tile: t::BUBBLE, grav: 0.0, tint: None });
+                self.particles.push(Particle { pos: at, vel, life: 0.6 + f(6) * 0.4, tile: t::BUBBLE, grav: 0.0, tint: None, var: 0 });
             }
         }
         // Les funki-ishi proches : le gaz jaune a la surface de l'eau, la gerbe blanche de leur jet.
@@ -7285,7 +7304,7 @@ impl App {
             if r(0) < dt * 3.0 {
                 let (a, d) = (r(1) * std::f32::consts::TAU, r(2) * 3.0);
                 let at = Vec3::new(q.x as f32 + 0.5 + a.cos() * d, surface + 0.05, q.z as f32 + 0.5 + a.sin() * d);
-                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, 0.4, 0.0), life: 1.6, tile: t::ISHI0 + 42, grav: 0.0, tint: None });
+                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, 0.4, 0.0), life: 1.6, tile: t::ISHI0 + 42, grav: 0.0, tint: None, var: 0 });
             }
             if m & shared::kanketsu::ERUPTING != 0 {
                 let n = (dt * 90.0 + r(3)).floor() as i32;
@@ -7294,7 +7313,7 @@ impl App {
                     let at = Vec3::new(q.x as f32 + 0.2 + s(1) * 0.6, q.y as f32 + 1.0, q.z as f32 + 0.2 + s(2) * 0.6);
                     let speed = shared::kanketsu::LIFT * (0.9 + s(3) * 0.4);
                     let life = (shared::kanketsu::jet_top([q.x, q.y, q.z], h) - q.y) as f32 / speed;
-                    self.particles.push(Particle { pos: at, vel: Vec3::new((s(4) - 0.5) * 0.6, speed, (s(5) - 0.5) * 0.6), life, tile: SPRAY, grav: 0.0, tint: None });
+                    self.particles.push(Particle { pos: at, vel: Vec3::new((s(4) - 0.5) * 0.6, speed, (s(5) - 0.5) * 0.6), life, tile: SPRAY, grav: 0.0, tint: None, var: 0 });
                 }
             }
         }
@@ -7305,11 +7324,11 @@ impl App {
             let r = |j: i32| (hash(p[0] ^ k as i32, p[1] + j, p[2], seed) & 0xFFFF) as f32 / 65535.0;
             let base = IVec3::from(p).as_vec3();
             if r(0) < dt * 20.0 {
-                self.particles.push(Particle { pos: base + Vec3::new(0.3 + r(1) * 0.4, -0.05, 0.3 + r(2) * 0.4), vel: Vec3::new(0.0, -0.8, 0.0), life: 3.0, tile: t::FLORA0 + 11, grav: 0.0, tint: None });
+                self.particles.push(Particle { pos: base + Vec3::new(0.3 + r(1) * 0.4, -0.05, 0.3 + r(2) * 0.4), vel: Vec3::new(0.0, -0.8, 0.0), life: 3.0, tile: t::FLORA0 + 11, grav: 0.0, tint: None, var: 0 });
             }
             if r(3) < dt * 20.0 {
                 let at = base + Vec3::new(r(4) * 21.0 - 10.0, -r(5) * 12.0, r(6) * 21.0 - 10.0);
-                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, -0.15, 0.0), life: 2.5, tile: t::FLORA0 + 11, grav: 0.0, tint: None });
+                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, -0.15, 0.0), life: 2.5, tile: t::FLORA0 + 11, grav: 0.0, tint: None, var: 0 });
             }
         }
         // Les lucioles des hotarubukuro proches (FireflyBushBlock.animateTick) : quand la lumiere de leur case ne
@@ -7369,6 +7388,17 @@ impl App {
             // Une bulle creve hors de l'eau.
             if p.tile == t::BUBBLE && !self.world.water_at(p.pos) {
                 p.life = 0.0;
+            }
+        }
+        // Les nouvelles particules tirent leur nombre au hasard.
+        {
+            let mut r = (self.clock.to_bits() as u64).wrapping_mul(0xD1B5_4A32_D192_ED03) | 1;
+            let from = self.part_mark.min(self.particles.len());
+            for p in self.particles[from..].iter_mut() {
+                r ^= r << 13;
+                r ^= r >> 7;
+                r ^= r << 17;
+                p.var = (r >> 32) as u8;
             }
         }
         // Particules reduites (deux sur trois gardees) ou minimales (une sur dix) : on eclaircit celles de l'image.
@@ -9061,14 +9091,42 @@ impl App {
                 }
             }
         }
+        // Les particules : des dessins toujours tournes vers la camera (comme dans les jeux de blocs), teintes de leur
+        // couleur ; les eclats de bloc montrent un quart de la texture du bloc.
+        let sprite_uv = |k: u16| {
+            let (u, v) = atlas::tile_uv(pixels::fx::SPRITE0 + k);
+            [u, v, u + 1.0 / 32.0, v + 1.0 / 32.0]
+        };
         for p in &self.particles {
             let l = self.light_at(p.pos);
-            // Une bulle : une petite perle claire.
+            // Une bulle sous l'eau.
             if p.tile == t::BUBBLE {
-                push_box(&mut ents, p.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.05), [210, 240, 255, 255], Tex::Flat, [0, 255, 0, 0]);
+                push_sprite(&mut ents, p.pos, right, up, 0.07, 0.0, [215, 240, 255, 255], sprite_uv(pixels::fx::s::BUBBLE), [0, 255, 0, 0]);
                 continue;
             }
             if p.tint.is_some_and(|t| t.wait > 0.0) {
+                continue;
+            }
+            // Les etincelles d'un coup critique et la fumee du kikansha.
+            if p.tile == t::SUN {
+                push_sprite(&mut ents, p.pos, right, up, 0.06 * p.life.clamp(0.4, 1.0) / 0.75, 0.0, [255, 236, 170, 255], sprite_uv(pixels::fx::s::SPARK), [0, 0, 255, 0]);
+                continue;
+            }
+            if p.tile == t::BASALT {
+                let k = pixels::fx::s::PUFF + (p.life / 1.4 * 7.0).round().clamp(0.0, 7.0) as u16;
+                push_sprite(&mut ents, p.pos, right, up, 0.16, 0.0, [96, 96, 100, 255], sprite_uv(k), l);
+                continue;
+            }
+            if let (Some((col, half, glow)), Some((k, own))) = (tsubu::look(p.tile, p.life), tsubu::sprite(p.tile, p.life)) {
+                let (col, half) = p.tint.map_or((col, half), |t| (t.color(p.life), half * t.size));
+                let col = if own && p.tint.is_none() { [255, 255, 255, 255] } else { col };
+                let roll = match p.tile {
+                    tsubu::PETAL | tsubu::LEAF | tsubu::MAPLE => p.life * 2.5,
+                    _ if (p.var & 1) == 1 && k <= pixels::fx::s::PUFF + 7 => std::f32::consts::FRAC_PI_2,
+                    _ => 0.0,
+                };
+                let size = half.max_element() * if k <= pixels::fx::s::PUFF + 7 { 2.2 } else { 2.4 };
+                push_sprite(&mut ents, p.pos, right, up, size, roll, col, sprite_uv(k), if glow { [0, 0, 255, 0] } else { l });
                 continue;
             }
             // Une tsubu : sa couleur et sa taille ; celles qui luisent ignorent l'eclairage. Celles de /particule
@@ -9089,8 +9147,18 @@ impl App {
                 push_box(&mut ents, p.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.06), [225, 240, 255, 255], Tex::Flat, [0, 0, 255, 0]);
                 continue;
             }
-            let (col, half) = p.tint.map_or(([255; 4], 0.045), |t| (t.color(p.life), 0.045 * t.size));
-            push_box(&mut ents, p.pos, yaw_basis(p.life * 7.0), Vec3::ZERO, Vec3::splat(half), col, Tex::Tile(p.tile), l);
+            let (col, half) = p.tint.map_or(([255; 4], 0.06), |t| (t.color(p.life), 0.06 * t.size));
+            let (u, v) = atlas::tile_uv(p.tile);
+            // Les icones (coeur, note) se montrent entieres ; un eclat de bloc ou d'objet, un quart de sa texture.
+            let rect = if p.tile == t::HEART || p.tile == t::ONPU {
+                [u, v, u + 1.0 / 32.0, v + 1.0 / 32.0]
+            } else {
+                let (a, b) = ((p.var & 3) as f32 * 0.25, ((p.var >> 2) & 3) as f32 * 0.25);
+                let (a, b) = (a.min(0.75), b.min(0.75));
+                [u + a / 32.0, v + b / 32.0, u + (a + 0.25) / 32.0, v + (b + 0.25) / 32.0]
+            };
+            let half = if p.tile == t::HEART || p.tile == t::ONPU { half * 2.0 } else { half };
+            push_sprite(&mut ents, p.pos, right, up, half, 0.0, col, rect, l);
         }
         // Les faisceaux des phares tōrō allumes (BeaconRenderer) : une colonne de lumiere qui tourne lentement,
         // troncon par troncon de la couleur des parois shoji qu'elle traverse, jusqu'en haut du monde.

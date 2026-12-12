@@ -12,7 +12,8 @@ struct U {
                        // du soleil (0 sans), w = eau (0 simple, 1 vagues et reflets, 2 et sa profondeur)
     zenith: vec4<f32>, // rgb = le ciel au zenith, w = taille de la carte des ombres
     shadow_vp: mat4x4<f32>, // de la scene a la carte des ombres
-    anim: vec4<f32>,   // les tuiles animees : l'eau, la lave, les braises
+    anim: vec4<f32>,   // les tuiles animees : l'eau, la lave, les braises, le feu
+    anim2: vec4<f32>,  // la premiere image du feu, la tuile de l'onibi, sa premiere image, le nombre d'images (par seconde)
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -124,6 +125,15 @@ fn tex(uv: vec2<f32>) -> vec4<f32> {
 fn tex_d(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     let page = floor(uv.y);
     let id = page * 1024.0 + floor((uv.y - page) * 32.0) * 32.0 + floor(uv.x * 32.0);
+    // Le feu et l'onibi : une image apres l'autre (n images par seconde), prises a la suite dans l'atlas.
+    if (id == u.anim.w || id == u.anim2.y) {
+        let n = u.anim2.w;
+        let tile = select(u.anim2.z, u.anim2.x, id == u.anim.w) + floor(fract(u.cam.w) * n);
+        let pg = floor(tile / 1024.0);
+        let k = tile - pg * 1024.0;
+        let o = vec2<f32>(floor(k % 32.0) / 32.0, pg + floor(k / 32.0) / 32.0);
+        return tex_raw(o + fract(uv * 32.0) / 32.0, dx, dy);
+    }
     let kind = select(select(select(0, 3, id == u.anim.z), 2, id == u.anim.y), 1, id == u.anim.x);
     if (kind == 0) {
         return tex_raw(uv, dx, dy);

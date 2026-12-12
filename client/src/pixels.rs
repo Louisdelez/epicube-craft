@@ -10,6 +10,8 @@ use shared::util::hash;
 
 #[path = "pixel_art.rs"]
 pub mod art;
+#[path = "pixel_fx.rs"]
+pub mod fx;
 
 type Map = [&'static str; 16];
 type Pal = [(char, u32)];
@@ -9126,46 +9128,6 @@ fn lotus() -> Canvas {
 
 // ---------------------------------------------------------------- Yomi et Takamagahara
 
-/// Onibi : flamme bleue des morts.
-const FLAME: Map = [
-    "................",
-    "................",
-    "................",
-    ".......b........",
-    "......bb........",
-    "......bcb.......",
-    ".....bbcb..b....",
-    ".....bccbb.b....",
-    "....bbcwcbbb....",
-    "....bcwwccb.....",
-    "....bcwwwcb.....",
-    "....bbcwwcb.....",
-    ".....bccccb.....",
-    ".....bbccbb.....",
-    "......bbbb......",
-    "................",
-];
-const ONIBI_PAL: &Pal = &[('b', 0x2E6AD8), ('c', 0x6FC8FF), ('w', 0xE4F6FF)];
-/// Le feu : des langues de flamme qui emplissent la case.
-const FIRE: Map = [
-    "................",
-    "..b........b....",
-    "..b...b....bb...",
-    ".bb...bb...bcb..",
-    ".bcb..bcb.bbcb..",
-    ".bcb.bbcb.bccb..",
-    "bbccbbccbbbccbb.",
-    "bcccbcccbbccccb.",
-    "bccwccccbcccwcbb",
-    "bccwwcccccccwwcb",
-    "bcwwwccwccccwwcb",
-    "bcwwwwcwwcccwwwb",
-    "bcwwwwwwwcwwwwwb",
-    "bcwwwwwwwwwwwwcb",
-    "bbcwwwwwwwwwwcbb",
-    ".bbccccccccccbb.",
-];
-const FIRE_PAL: &Pal = &[('b', 0xD8461A), ('c', 0xF59A2A), ('w', 0xFFE27A)];
 
 /// Robe de plumes celeste.
 const ROBE: Map = [
@@ -10693,8 +10655,17 @@ pub fn paint(img: &mut Img) {
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).
     Canvas::tiled(&GRASS, CRIMSON_PAL).sprinkle(&["c", "b", "a"], CRIMSON_PAL, 30, 161).sprinkle(&["d"], CRIMSON_PAL, 14, 162).blit(img, t::CRIMSON_MOSS, 255);
     Canvas::tiled(&SAND, SOUL_PAL).sprinkle(&["a"], SOUL_PAL, 40, 163).sprinkle(&["aa", "a."], SOUL_PAL, 10, 164).sprinkle(&["c"], SOUL_PAL, 24, 165).blit(img, t::SOUL_SAND, 255);
-    Canvas::cutout(&FLAME, ONIBI_PAL).blit(img, t::ONIBI, 255);
-    Canvas::cutout(&FIRE, FIRE_PAL).blit(img, t::FIRE, 255);
+    // Le feu et l'onibi : leur premiere image sur la tuile du bloc, les seize a la suite (le shader les fait defiler).
+    native(img, t::ONIBI, |r| fx::fire(fx::ONIBI_TONES, r, 0, 9));
+    native(img, t::FIRE, |r| fx::fire(fx::FIRE_TONES, r, 0, 7));
+    for k in 0..fx::FRAMES {
+        native(img, fx::FIRE0 + k, move |r| fx::fire(fx::FIRE_TONES, r, k as u32, 7));
+        native(img, fx::ONIBI0 + k, move |r| fx::fire(fx::ONIBI_TONES, r, k as u32, 9));
+    }
+    // Les dessins des particules.
+    for k in 0..fx::s::COUNT {
+        native(img, fx::SPRITE0 + k, move |r| fx::sprite(k, r));
+    }
     Canvas::tiled(&STEEL, BONE_PAL).lock(BONE_PAL, "as").sprinkle(&["d"], BONE_PAL, 20, 166).blit(img, t::BONE_BLOCK, 255);
     ore_on(img, t::SATETSU, (ABYSS_PAL, 167), IRON_SAND_PAL, 0.5);
     ore_on(img, t::ABYSS_GOLD, (ABYSS_PAL, 167), GOLD_PAL, 0.9);

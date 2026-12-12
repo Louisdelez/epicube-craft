@@ -223,6 +223,69 @@ pub fn look(tile: u16, life: f32) -> Option<([u8; 4], Vec3, bool)> {
     })
 }
 
+/// Le dessin d'une tsubu (voir `pixels::fx::s`) et s'il garde ses propres couleurs (sinon la couleur de la tsubu le
+/// teinte). `None` : elle reste un petit pave (le balayage, les ondes et ce qui est pose a plat).
+pub fn sprite(tile: u16, life: f32) -> Option<(u16, bool)> {
+    use crate::pixels::fx::s;
+    // La fumee se dissipe : de sa plus grande taille a un point, dans sa derniere seconde et demie.
+    let puff = (s::PUFF + ((life / 1.5).clamp(0.0, 1.0) * 7.0).round() as u16, false);
+    Some(match tile {
+        SMOKE | BIG_SMOKE | CLOUD | PORTAL => puff,
+        FLAME => (s::FLAME, true),
+        SOUL_FLAME => (s::SOUL, true),
+        GREEN_FLAME => (s::FLAME_GRAY, false),
+        KI | HAPPY => (s::SPARK, false),
+        DRIP_WATER | DRIP_LAVA => (s::DRIP, false),
+        LAVA => (s::LAVA, true),
+        GLYPH => (s::GLYPH, false),
+        ASH | WHITE_ASH | CRUMB => (s::ASH, false),
+        PETAL => (s::PETAL, false),
+        LEAF | MAPLE => (s::LEAF, false),
+        SPELL => (s::SWIRL, false),
+        SPLASH => (s::SPLASH, false),
+        DAMAGE => (s::DARK_HEART, true),
+        SWEEP => return None,
+        t if t >= FIRST_MORE && t < BASE + COUNT => {
+            let m = &MORE[(t - FIRST_MORE) as usize];
+            // Ce qui est pose a plat (gouttes au sol, ondes, cris) reste un pave.
+            let name = NAMES[t as usize - BASE as usize];
+            if (m.1[1] < m.1[0] * 0.4 || m.1[0] < m.1[1] * 0.4) && !name.contains("feuille") {
+                return None;
+            }
+            let has = |k: &[&str]| k.iter().any(|w| name.contains(w));
+            if name == "petite_flamme" {
+                (s::FLAME, true)
+            } else if name == "ame" || name == "ame_bleue" {
+                (s::SOUL, true)
+            } else if has(&["goutte", "qui_tombe", "stalactite", "pluie"]) {
+                (s::DRIP, false)
+            } else if has(&["bulle"]) {
+                (s::BUBBLE, false)
+            } else if name == "coeur" {
+                (s::HEART, true)
+            } else if name == "note" {
+                (s::NOTE, false)
+            } else if has(&["feuille"]) {
+                (s::LEAF, false)
+            } else if name == "flocon" {
+                (s::SNOW, false)
+            } else if has(&["spore", "compost", "nectar", "sous_eau", "iruka", "coquille", "crachat"]) {
+                (s::ASH, false)
+            } else if has(&[
+                "etincelle", "critique", "coup_enchante", "lueur", "trainee", "baton", "luciole", "cire", "omamori", "detection",
+                "presage", "apparition", "lien_coffre", "grattage", "visee", "nautile", "charge", "croissance", "sillage",
+            ]) {
+                (s::SPARK, false)
+            } else if has(&["effet", "sorciere", "souffle"]) {
+                (s::SWIRL, false)
+            } else {
+                puff
+            }
+        }
+        _ => return None,
+    })
+}
+
 /// Les six faces (ordre des blocs : +x, -x, +y, -y, +z, -z).
 const FACES: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
