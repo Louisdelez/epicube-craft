@@ -205,25 +205,6 @@ impl Canvas {
         Canvas { px, wrap: self.wrap, locked: Vec::new() }
     }
 
-    /// G39 : copie une paroi shoji : le treillis (`lattice`) plein, le papier washi translucide (`paper` sur 255),
-    /// comme le verre de Minecraft qui laisse voir au travers.
-    fn blit_paper(&self, img: &mut Img, tile: u16, lattice: u32, paper: u8) {
-        let k = TILE / N;
-        let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
-        for y in 0..N {
-            for x in 0..N {
-                let c = self.px[y * N + x];
-                let a = if c & 0xFF_FFFF == lattice & 0xFF_FFFF { 255 } else { paper };
-                let rgba = if c == 0 { [0; 4] } else { [(c >> 16) as u8, (c >> 8) as u8, c as u8, a] };
-                for dy in 0..k {
-                    for dx in 0..k {
-                        img.set_px(ox + x * k + dx, oy + y * k + dy, rgba);
-                    }
-                }
-            }
-        }
-    }
-
     /// Copie le dessin dans une tuile de l'atlas.
     /// G79 : ne pose que les pixels peints ; les autres gardent ce qui est dessous.
     fn blit_over(&self, img: &mut Img, tile: u16, alpha: u8) {
@@ -426,45 +407,10 @@ const GRAVEL_PAL: &Pal = &[('j', 0x55585F), ('a', 0x74787F), ('b', 0x8F939A), ('
 
 const SNOW_PAL: &Pal = &[('a', 0xD3DEEE), ('b', 0xEEF3FA), ('c', 0xFFFFFF)];
 
-const ICE: Map = [
-    "bbbbbbbcbbbbbbbb",
-    "bbbbbbcbbbbbbbba",
-    "bbbbbcbbbbbbbbab",
-    "bbbbcbbbbbbbbabb",
-    "bbbbbbbbbbbbabbb",
-    "bbbbbbbbbbbbbbbb",
-    "cbbbbbbbbbbbbbbb",
-    "bbbbbbbbbbbcbbbb",
-    "bbbbbbbbbbcbbbbb",
-    "bbbabbbbbcbbbbbb",
-    "bbabbbbbcbbbbbbb",
-    "babbbbbbbbbbbbbc",
-    "abbbbbbbbbbbbbcb",
-    "bbbbbbbbbbbbbcbb",
-    "bbbbbbbbbbbbbbbb",
-    "bbbbbbbbcbbbbbbb",
-];
 const ICE_PAL: &Pal = &[('a', 0x8FB8E0), ('b', 0xA9CDEE), ('c', 0xD4E8FA)];
 
-const FARMLAND: Map = [
-    "abcbabcbabcbabcb",
-    "abcbabcbabcbabcb",
-    "abcbabbbabcbabcb",
-    "abcbabcbabcbabcb",
-    "abcbabcbabcbacbb",
-    "abbbabcbabcbabcb",
-    "abcbabcbabcbabcb",
-    "abcbabcbabbbabcb",
-    "abcbabcbabcbabcb",
-    "abcbacbbabcbabcb",
-    "abcbabcbabcbabcb",
-    "abcbabcbabcbabbb",
-    "abcbabcbabcbabcb",
-    "abbbabcbabcbabcb",
-    "abcbabcbacbbabcb",
-    "abcbabcbabcbabcb",
-];
 const FARMLAND_PAL: &Pal = &[('a', 0x3E2A1E), ('b', 0x553A2A), ('c', 0x6B4A36)];
+const FARMLAND_WET_PAL: &Pal = &[('a', 0x2A1C14), ('b', 0x3A281C), ('c', 0x4A3426)];
 
 // ---------------------------------------------------------------- eau, lave, minerais
 
@@ -892,7 +838,7 @@ fn woods(img: &mut Img) {
         native(img, w::tile_of(e, w::T_PLANKS), move |r| art::planks(planks, "abcd", r, boards));
         let leaves = look.leaves;
         native(img, w::tile_of(e, w::T_LEAVES), move |r| foliage(leaves, e, seed + 4, r));
-        Canvas::cutout(look.sapling.0, look.sapling.1).blit(img, w::tile_of(e, w::T_SAPLING), 255);
+        plant(img, w::tile_of(e, w::T_SAPLING), look.sapling.0, look.sapling.1);
     }
     native(img, w::tile_of(w::KAEDE, w::T_ORANGE), |r| foliage(KAEDE_ORANGE_PAL, w::KAEDE, 870, r));
     native(img, w::tile_of(w::KAEDE, w::T_GOLD), |r| foliage(KAEDE_GOLD_PAL, w::KAEDE, 880, r));
@@ -1453,7 +1399,7 @@ fn bamboo_tiles(img: &mut Img) {
     Canvas::tiled(&TAKE_STALK, TAKE_STALK_PAL).blit(img, t::TAKE0 + 15, 255);
     Canvas::cutout(&BAMBOO_SMALL_LEAVES, BAMBOO_LEAF_PAL).blit(img, t::TAKE0 + 14, 255);
     Canvas::cutout(&BAMBOO_LARGE_LEAVES, BAMBOO_LEAF_PAL).blit(img, at(w::T_LEAVES), 255);
-    Canvas::cutout(&TAKENOKO_SHOOT, TAKENOKO_PAL).blit(img, at(w::T_SAPLING), 255);
+    plant(img, at(w::T_SAPLING), &TAKENOKO_SHOOT, TAKENOKO_PAL);
 }
 
 /// Le feuillage d'une essence : des touffes claires, des creux sombres, et ce qui la distingue (les fleurs du
@@ -1498,25 +1444,6 @@ const SHOJI: Map = [
 ];
 const SHOJI_PAL: &Pal = &[('w', 0x5A3A28), ('p', 0xF2E9D8), ('q', 0xE0D4BC)];
 
-/// Tuiles kawara : ecailles bleu-gris en quinconce.
-const KAWARA: Map = [
-    "jaaaaaajjaaaaaaj",
-    "abbbbbbaabbbbbba",
-    "abccccbaabccccba",
-    "abbbbbbaabbbbbba",
-    "jabbbbajjabbbbaj",
-    "jjaaaajjjjaaaajj",
-    "jjjjjjjjjjjjjjjj",
-    "jjjjjjjjjjjjjjjj",
-    "aaajjaaaaaajjaaa",
-    "bbbaabbbbbbaabbb",
-    "ccbaabccccbaabcc",
-    "bbbaabbbbbbaabbb",
-    "bbajjabbbbajjabb",
-    "aajjjjaaaajjjjaa",
-    "jjjjjjjjjjjjjjjj",
-    "jjjjjjjjjjjjjjjj",
-];
 const KAWARA_PAL: &Pal = &[('j', 0x2E3440), ('a', 0x4A5366), ('b', 0x66718A), ('c', 0x8C97AE)];
 
 // Palissade de bambou : quatre tiges serrees, les noeuds decales d'une tige a l'autre.
@@ -2130,24 +2057,6 @@ const FUTON: Map = [
 ];
 const FUTON_PAL: &Pal = &[('w', 0xF2EEE4), ('q', 0xDAD4C6), ('i', 0x2B3A67)];
 
-const FUR: Map = [
-    "bbcbbbbbbcbbbbbb",
-    "bcbbbabbcbbbbabb",
-    "bbbbabbbbbbbabbb",
-    "bbbbbbbcbbbbbbbc",
-    "cbbbbbcbbbbbbbcb",
-    "bbbabbbbbbabbbbb",
-    "bbabbbbbbabbbcbb",
-    "bbbbbcbbbbbbcbbb",
-    "bbbbcbbbbbbbbbbb",
-    "abbbbbbbabbbbbba",
-    "bbbbbbbabbbcbbab",
-    "bbcbbbbbbbcbbbbb",
-    "bcbbbbabbbbbbbbb",
-    "bbbbbabbbbbbbcbb",
-    "bbbbbbbbbcbbcbbb",
-    "bbbbbbbbcbbbbbbb",
-];
 const FUR_PAL: &Pal = &[('a', 0xB79C7C), ('b', 0xCDB596), ('c', 0xE2CFB4)];
 
 /// Portail de l'Abime : un torii vermillon sur fond de nuit.
@@ -3236,13 +3145,13 @@ const PETAL_SPRITES: [(&Map, &Pal); 4] = [
 /// nombre de petales (`t::PETALS`).
 fn flower_tiles(img: &mut Img) {
     for (i, &(map, pal)) in FLOWER_SPRITES.iter().enumerate() {
-        Canvas::cutout(map, pal).blit(img, t::FLOWERS + i as u16, 255);
+        plant(img, t::FLOWERS + i as u16, map, pal);
     }
     for (i, &(map, pal)) in TALL_SPRITES.iter().enumerate() {
-        Canvas::cutout(map, pal).blit(img, t::TALL_FLOWERS + i as u16, 255);
+        plant(img, t::TALL_FLOWERS + i as u16, map, pal);
     }
     for (i, &(map, pal)) in PETAL_SPRITES.iter().enumerate() {
-        Canvas::cutout(map, pal).blit(img, t::PETALS + i as u16, 255);
+        plant(img, t::PETALS + i as u16, map, pal);
     }    flora_tiles(img);
 }
 
@@ -3516,16 +3425,16 @@ fn flora_tiles(img: &mut Img) {
         (&F_UTSUBO_TOP, F_UTSUBO_TOP_PAL),
     ];
     for (i, &(map, pal)) in sprites.iter().enumerate() {
-        Canvas::cutout(map, pal).blit(img, t::FLORA0 + i as u16, 255);
+        plant(img, t::FLORA0 + i as u16, map, pal);
     }
     for (i, &(map, _)) in PETAL_SPRITES.iter().enumerate() {
-        Canvas::cutout(map, NOBANA_PAL).blit(img, t::FLORA0 + 6 + i as u16, 255);
+        plant(img, t::FLORA0 + 6 + i as u16, map, NOBANA_PAL);
     }
     Canvas::cutout(&F_KUSUDAMA, F_KUSUDAMA_PAL).blit(img, t::FLORA0 + 10, 255);
     Canvas::tiled(&SPORE, &[('a', 0x9CCB62), ('b', 0xC8E89A)]).blit(img, t::FLORA0 + 11, 255);
     Canvas::cutout(&TSUTA_VINE, TSUTA_PAL).blit(img, t::FLORA0 + 12, 255);
     for (k, map) in [&HZ_TIP, &HZ_TIP_LIT, &HZ_PLANT, &HZ_PLANT_LIT].into_iter().enumerate() {
-        Canvas::cutout(map, HOZUKI_PAL).blit(img, t::FLORA0 + 13 + k as u16, 255);
+        plant(img, t::FLORA0 + 13 + k as u16, map, HOZUKI_PAL);
     }
     Canvas::cutout(&HOTARU_LICHEN, HOTARU_PAL).blit(img, t::FLORA0 + 21, 255);
     // Les herbes de `kusa` : FLORA0 + 22 a 31.
@@ -3541,7 +3450,7 @@ fn flora_tiles(img: &mut Img) {
         (30, &K_KARE_SUSUKI, K_DRY_PAL),
         (31, &K_HOTARUBUKURO, K_HOTARU_PAL),
     ] {
-        Canvas::cutout(map, pal).blit(img, t::FLORA0 + k, 255);
+        plant(img, t::FLORA0 + k, map, pal);
     }
     // Les champignons geants : la peau des deux chapeaux, le pied, la chair.
     for (k, (map, pal)) in [(&KINOKO_BROWN, KINOKO_BROWN_PAL), (&KINOKO_RED, KINOKO_RED_PAL), (&KINOKO_STEM, KINOKO_STEM_PAL), (&KINOKO_FLESH, KINOKO_FLESH_PAL)].into_iter().enumerate() {
@@ -3620,18 +3529,18 @@ fn satsuki_tiles(img: &mut Img) {
         .sprinkle(&["R", "r"], ROOTS_PAL, 8, 763)
         .blit(img, t::FLORA1 + 7, 255);
     Canvas::cutout(&HIGENE_ROOTS, ROOTS_PAL).blit(img, t::FLORA1 + 8, 255);
-    Canvas::cutout(&FUKI_LOW, FUKI_PAL).blit(img, t::FLORA1 + 9, 255);
-    Canvas::cutout(&FUKI_UP, FUKI_PAL).blit(img, t::FLORA1 + 10, 255);
+    plant(img, t::FLORA1 + 9, &FUKI_LOW, FUKI_PAL);
+    plant(img, t::FLORA1 + 10, &FUKI_UP, FUKI_PAL);
     Canvas::cutout(&AKITABUKI_LEAF, FUKI_PAL).blit(img, t::FLORA1 + 11, 255);
     Canvas::tiled(&AKITABUKI_EDGE, FUKI_PAL).blit(img, t::FLORA1 + 12, 255);
     Canvas::cutout(&AKITABUKI_STEM, FUKI_PAL).blit(img, t::FLORA1 + 13, 255);
     for (k, pal) in [KAKAO_GREEN, KAKAO_TAN, KAKAO_RIPE].into_iter().enumerate() {
         Canvas::tiled(&KAKAO_POD, pal).blit(img, t::FLORA1 + 14 + k as u16, 255);
     }
-    Canvas::cutout(&KAKAO_STEM, FUKI_PAL).blit(img, t::FLORA1 + 17, 255);
+    plant(img, t::FLORA1 + 17, &KAKAO_STEM, FUKI_PAL);
     // La litiere ochiba : une a quatre feuilles de momiji mortes, chacune dans son quart.
     for (n, map) in [&OCHIBA1, &OCHIBA2, &OCHIBA3, &OCHIBA4].into_iter().enumerate() {
-        Canvas::cutout(map, OCHIBA_PAL).blit(img, if n == 3 { t::OCHIBA4 } else { t::OCHIBA + n as u16 }, 255);
+        plant(img, if n == 3 { t::OCHIBA4 } else { t::OCHIBA + n as u16 }, map, OCHIBA_PAL);
     }
     // La haigoke (FLORA2) : le bloc et le dessus du tapis, les pans bas, haut et du tapis du haut, la pendante et son
     // bout.
@@ -3678,7 +3587,7 @@ fn satsuki_tiles(img: &mut Img) {
                     .collect()
             })
             .collect();
-        Canvas::cutout(&rows, if age as u8 == shared::hirugi::RIPE { PROPAGULE_RIPE_PAL } else { PROPAGULE_PAL }).blit(img, t::FLORA2 + 21 + age as u16, 255);
+        plant(img, t::FLORA2 + 21 + age as u16, rows, if age as u8 == shared::hirugi::RIPE { PROPAGULE_RIPE_PAL } else { PROPAGULE_PAL });
     }
     // Les autres terres : la terre aretsuchi semee de cailloux ; l'humus fuyodo (dessus d'aiguilles de sugi, cote
     // bordé d'humus) ; le kinshi (dessus de filaments, cote borde de blanc mauve).
@@ -3696,27 +3605,27 @@ fn satsuki_tiles(img: &mut Img) {
     // sa racine rouge pointe hors de terre.
     for age in 0..4u16 {
         let drop = (3 - age as usize) * 4;
-        Canvas::cutout(&lowered(&KABU_PLANT, drop), if age == 3 { KABU_RIPE_PAL } else { KABU_LEAF }).blit(img, t::FLORA2 + 31 + age, 255);
+        plant(img, t::FLORA2 + 31 + age, lowered(&KABU_PLANT, drop), if age == 3 { KABU_RIPE_PAL } else { KABU_LEAF });
     }
     // La tige accrochee a son fruit (FLORA2 + 35), puis la suika : ses flancs rayes de noir, son dessus en etoile.
-    Canvas::cutout(&STEM_BENT, SOY_RIPE).blit(img, t::FLORA2 + 35, 255);
+    plant(img, t::FLORA2 + 35, &STEM_BENT, SOY_RIPE);
     suika_face(false).blit(img, t::FLORA2 + 36, 255);
     suika_face(true).blit(img, t::FLORA2 + 37, 255);
     // Le buisson de kokemomo (FLORA2 + 38 a 41) : une pousse, un petit buisson, puis le buisson aux baies vertes et
     // aux baies rouges.
     for age in 0..4u16 {
         let (sink, pal) = [(8, KOKEMOMO_YOUNG), (4, KOKEMOMO_YOUNG), (0, KOKEMOMO_GREEN), (0, KOKEMOMO_RED)][age as usize];
-        Canvas::cutout(&lowered(&KOKEMOMO_BUSH, sink), pal).blit(img, t::FLORA2 + 38 + age, 255);
+        plant(img, t::FLORA2 + 38 + age, lowered(&KOKEMOMO_BUSH, sink), pal);
     }
     // Les cultures anciennes : la pousse de kagaribibana (FLORA2 + 42, 43), petite puis en bouton ; la pousse
     // d'utsubokazura (+ 44 a 47 pour son bas, d'age 0 a 3 ; + 48 pour son haut a l'age 3).
-    Canvas::cutout(&lowered(&KAGARI_SPROUT, 5), KAGARI_SPROUT_PAL).blit(img, t::FLORA2 + 42, 255);
-    Canvas::cutout(&KAGARI_SPROUT, KAGARI_SPROUT_PAL).blit(img, t::FLORA2 + 43, 255);
+    plant(img, t::FLORA2 + 42, lowered(&KAGARI_SPROUT, 5), KAGARI_SPROUT_PAL);
+    plant(img, t::FLORA2 + 43, &KAGARI_SPROUT, KAGARI_SPROUT_PAL);
     for age in 0..4u16 {
         let sink = [9, 5, 1, 0][age as usize];
-        Canvas::cutout(&lowered(&UTSUBO_SPROUT, sink), F_UTSUBO_LOW_PAL).blit(img, t::FLORA2 + 44 + age, 255);
+        plant(img, t::FLORA2 + 44 + age, lowered(&UTSUBO_SPROUT, sink), F_UTSUBO_LOW_PAL);
     }
-    Canvas::cutout(&UTSUBO_BUD, F_UTSUBO_TOP_PAL).blit(img, t::FLORA2 + 48, 255);
+    plant(img, t::FLORA2 + 48, &UTSUBO_BUD, F_UTSUBO_TOP_PAL);
     // Le saru-no-koshikake (FLORA2 + 49 a 51) : son chapeau zone de roux, sa tranche brune sur sa chair creme, ses
     // pores dessous.
     for k in 0..3u16 {
@@ -3732,7 +3641,12 @@ fn ishi_tiles(img: &mut Img) {
     };
     let speckled = |pal: &Pal, seed: u32| rock(pal, seed).sprinkle(&["m"], pal, 40, seed + 5).sprinkle(&["m.", ".m"], pal, 6, seed + 6);
     let polished = |pal: &Pal, seed: u32| Canvas::tiled(&POLISHED, pal).sprinkle(&["d"], pal, 14, seed).sprinkle(&["m"], pal, 10, seed + 1);
-    let bricks = |map: &Map, pal: &Pal, seed: u32| Canvas::tiled(map, pal).lock(pal, "j").sprinkle(&["a"], pal, 24, seed).sprinkle(&["c"], pal, 16, seed + 1);
+    // Les briques, dessinees par formules (`art::bricks`) : en 32 pour celles qu'on mousse ou qu'on fend, a chaque
+    // resolution pour les autres.
+    let bricks = |map: &Map, pal: &Pal, seed: u32| art::bricks(map, pal, N, seed).canvas();
+    let brick = |img: &mut Img, tile: u16, map: &'static Map, pal: &'static Pal, seed: u32| {
+        native(img, tile, move |r| art::bricks(map, pal, r, seed));
+    };
     let carved = |pal: &Pal, seed: u32| Canvas::tiled(&CARVED, pal).lock(pal, "j").sprinkle(&["a"], pal, 10, seed);
     let cracked = |c: Canvas, pal: &Pal| c.over(&Canvas::cutout(&CRACKS, pal));
     let mossy = |c: Canvas, seed: u32| c.sprinkle(&["g", "h"], MOSS_SPOTS, 34, seed).sprinkle(&["gh", "hg"], MOSS_SPOTS, 8, seed + 1).sprinkle(&[".g.", "ggg"], MOSS_SPOTS, 4, seed + 2);
@@ -3740,7 +3654,7 @@ fn ishi_tiles(img: &mut Img) {
     let wall = Canvas::tiled(&WALL, WALL_PAL).lock(WALL_PAL, "j").sprinkle(&["a"], WALL_PAL, 30, 301).sprinkle(&["c"], WALL_PAL, 20, 302);
     mossy(wall, 303).blit(img, at(0), 255);
     let ishigaki = bricks(&STONE_BRICKS, ISHIGAKI_PAL, 305);
-    ishigaki.clone().blit(img, at(1), 255);
+    brick(img, at(1), &STONE_BRICKS, ISHIGAKI_PAL, 305);
     mossy(ishigaki.clone(), 307).blit(img, at(2), 255);
     cracked(ishigaki, ISHIGAKI_PAL).blit(img, at(3), 255);
     carved(ISHIGAKI_PAL, 309).blit(img, at(4), 255);
@@ -3755,10 +3669,10 @@ fn ishi_tiles(img: &mut Img) {
     let oya = rock(OYA_PAL, 323).sprinkle(&["m"], OYA_PAL, 18, 324).sprinkle(&["mm", "m."], OYA_PAL, 5, 325).sprinkle(&["d"], OYA_PAL, 30, 326);
     oya.blit(img, at(13), 255);
     polished(OYA_PAL, 327).blit(img, at(14), 255);
-    bricks(&SMALL_BRICKS, OYA_BRICK_PAL, 329).blit(img, at(15), 255);
+    brick(img, at(15), &SMALL_BRICKS, OYA_BRICK_PAL, 329);
     polished(OYA_PAL, 331).blit(img, at(16), 255);
     carved(OYA_BRICK_PAL, 333).blit(img, at(17), 255);
-    bricks(&SMALL_BRICKS, OYA_BRICK_PAL, 335).blit(img, at(18), 255);
+    brick(img, at(18), &SMALL_BRICKS, OYA_BRICK_PAL, 335);
     carved(OYA_BRICK_PAL, 337).over(&Canvas::cutout(&CARVED_BRICK_BAND, OYA_BRICK_PAL)).blit(img, at(19), 255);
     // Le hokai-seki, blanc et veine.
     Canvas::tiled(&STONE, HOKAI_PAL).fibers(color(HOKAI_PAL, 'd'), 6, 3, 7, false, 339).sprinkle(&["c"], HOKAI_PAL, 20, 340).blit(img, at(20), 255);
@@ -3772,17 +3686,17 @@ fn ishi_tiles(img: &mut Img) {
     }
     Canvas::tiled(&SAND, AKASUNA_PAL).sprinkle(&["a"], AKASUNA_PAL, 30, 361).sprinkle(&["c"], AKASUNA_PAL, 22, 362).blit(img, at(31), 255);
     // Les briques de doro et d'urushi.
-    bricks(&SMALL_BRICKS, DORO_BRICK_PAL, 363).blit(img, at(32), 255);
-    bricks(&SMALL_BRICKS, URUSHI_BRICK_PAL, 365).blit(img, at(33), 255);
+    brick(img, at(32), &SMALL_BRICKS, DORO_BRICK_PAL, 363);
+    brick(img, at(33), &SMALL_BRICKS, URUSHI_BRICK_PAL, 365);
     carved(URUSHI_BRICK_PAL, 367).blit(img, at(34), 255);
     // L'ardoise : de muraille, polie, en briques (fendues), en carreaux (fendus), sculptee.
     Canvas::tiled(&WALL, SLATE_BRICK_PAL).lock(SLATE_BRICK_PAL, "j").sprinkle(&["a"], SLATE_BRICK_PAL, 30, 369).sprinkle(&["c"], SLATE_BRICK_PAL, 16, 370).blit(img, at(35), 255);
     Canvas::tiled(&POLISHED, SLATE_BRICK_PAL).sprinkle(&["a"], SLATE_BRICK_PAL, 12, 371).blit(img, at(36), 255);
     let sb = bricks(&SMALL_BRICKS, SLATE_BRICK_PAL, 373);
-    sb.clone().blit(img, at(37), 255);
+    brick(img, at(37), &SMALL_BRICKS, SLATE_BRICK_PAL, 373);
     cracked(sb, CRACK_LIGHT).blit(img, at(38), 255);
     let tiles = bricks(&SLATE_TILES, SLATE_BRICK_PAL, 375);
-    tiles.clone().blit(img, at(39), 255);
+    brick(img, at(39), &SLATE_TILES, SLATE_BRICK_PAL, 375);
     cracked(tiles, CRACK_LIGHT).blit(img, at(40), 255);
     carved(SLATE_BRICK_PAL, 377).blit(img, at(41), 255);
     // L'io-ishi, jaune et poreux, et le shinsha, rouge vermillon veine de sombre : bruts, polis, en briques,
@@ -3790,20 +3704,20 @@ fn ishi_tiles(img: &mut Img) {
     let io = rock(IO_PAL, 379).sprinkle(&["d"], IO_PAL, 34, 380).sprinkle(&["dd", "d."], IO_PAL, 8, 381).sprinkle(&["m"], IO_PAL, 14, 382);
     io.blit(img, at(42), 255);
     polished(IO_PAL, 383).blit(img, at(43), 255);
-    bricks(&SMALL_BRICKS, IO_PAL, 385).blit(img, at(44), 255);
+    brick(img, at(44), &SMALL_BRICKS, IO_PAL, 385);
     Canvas::tiled(&IO_FACE, IO_PAL).lock(IO_PAL, "j").sprinkle(&["a"], IO_PAL, 8, 387).blit(img, at(45), 255);
     let shu = rock(SHINSHA_PAL, 389).fibers(color(SHINSHA_PAL, 'm'), 5, 2, 6, false, 390).sprinkle(&["d"], SHINSHA_PAL, 16, 391);
     shu.blit(img, at(46), 255);
     polished(SHINSHA_PAL, 393).blit(img, at(47), 255);
-    bricks(&SMALL_BRICKS, SHINSHA_PAL, 395).blit(img, at(48), 255);
+    brick(img, at(48), &SMALL_BRICKS, SHINSHA_PAL, 395);
     Canvas::tiled(&KUMO, SHINSHA_PAL).lock(SHINSHA_PAL, "j").sprinkle(&["a"], SHINSHA_PAL, 8, 397).blit(img, at(49), 255);
     // Les kuro-renga des forteresses de Yomi, noirs aux joints rouge sombre : en briques, fendus, sculptes (un masque
     // d'oni dans son cadre) ; les beni-renga, rouge sang.
     let kuro = bricks(&SMALL_BRICKS, KURO_PAL, 399);
-    kuro.clone().blit(img, at(50), 255);
+    brick(img, at(50), &SMALL_BRICKS, KURO_PAL, 399);
     cracked(kuro, CRACK_LIGHT).blit(img, at(51), 255);
     Canvas::tiled(&ONI_MASK, KURO_PAL).lock(KURO_PAL, "j").sprinkle(&["a"], KURO_PAL, 8, 401).blit(img, at(52), 255);
-    bricks(&SMALL_BRICKS, BENI_PAL, 403).blit(img, at(53), 255);
+    brick(img, at(53), &SMALL_BRICKS, BENI_PAL, 403);
     // Le sumi-ishi des bastions, noir d'encre : dessus, flanc veine, poli, en briques (fendues), sculpte d'une hure
     // de sanglier ; le dore, seme de paillettes d'or.
     let sumi = rock(SUMI_PAL, 405).sprinkle(&["d"], SUMI_PAL, 30, 406);
@@ -3811,7 +3725,7 @@ fn ishi_tiles(img: &mut Img) {
     Canvas::tiled(&STONE, SUMI_PAL).fibers(color(SUMI_PAL, 'd'), 6, 2, 6, false, 407).sprinkle(&["c"], SUMI_PAL, 16, 408).blit(img, at(55), 255);
     Canvas::tiled(&POLISHED, SUMI_PAL).sprinkle(&["a"], SUMI_PAL, 10, 409).blit(img, at(56), 255);
     let sb = bricks(&SMALL_BRICKS, SUMI_PAL, 411);
-    sb.clone().blit(img, at(57), 255);
+    brick(img, at(57), &SMALL_BRICKS, SUMI_PAL, 411);
     cracked(sb, CRACK_LIGHT).blit(img, at(58), 255);
     Canvas::tiled(&BOAR_FACE, SUMI_PAL).lock(SUMI_PAL, "j").sprinkle(&["a"], SUMI_PAL, 8, 413).blit(img, at(59), 255);
     sumi.sprinkle(&["m"], SUMI_PAL, 26, 415).sprinkle(&["mm", "m."], SUMI_PAL, 6, 416).blit(img, at(60), 255);
@@ -6281,11 +6195,6 @@ fn plain(base: u32, spread: f32, specks: usize, seed: u32) -> Canvas {
     drawn(true, |_, _| 0xFF00_0000 | base).sprinkle(&["cc", "c."], &pal, specks / 3, seed).sprinkle(&["a"], &pal, specks, seed + 1).sprinkle(&["c"], &pal, specks, seed + 2).sprinkle(&["aa"], &pal, specks / 4, seed + 3)
 }
 
-/// La terre cuite, nue (suyaki) ou teinte (raku) : une pate mate, mouchetee, que raient les traces du tour.
-fn fired(base: u32, seed: u32) -> Canvas {
-    plain(base, 0.07, 34, seed).fibers(tone(base, 0.9), 7, 5, 12, false, seed + 7).fibers(tone(base, 1.08), 5, 4, 9, false, seed + 8)
-}
-
 /// Le carreau d'Arita : une porcelaine blanche peinte d'un quart de medaillon dans un coin (en bas a droite), bordee
 /// d'un filet sur les deux bords d'en face. Quatre carreaux tournes chacun d'un quart de tour, coins joints,
 /// referment le medaillon. G38 : seize motifs, un par couleur, comme les seize terres cuites emaillees de Minecraft :
@@ -6531,24 +6440,22 @@ fn arita(c: usize) -> Canvas {
 fn dyed_tiles(img: &mut Img) {
     for c in 0..16u16 {
         let base = shared::dyes::WOOL_RGB[c as usize];
-        // Le noir garde des reflets visibles.
-        let light = if c == shared::dyes::BLACK as u16 { 1.12 } else { 1.22 };
-        let pal: Vec<(char, u32)> = vec![('a', tone(base, 0.8)), ('b', base), ('c', tone(base, light))];
-        Canvas::tiled(&FUR, &pal).sprinkle(&["c", "b"], &pal, 26, 99).sprinkle(&["a"], &pal, 20, 100).blit(img, t::DYED_WOOL + c, 255);
+        // La fourrure : le meme dessin pour toutes les teintes (voir `art::wool`).
+        native(img, t::DYED_WOOL + c, move |r| art::wool(base, r, 99));
         // La paroi shoji teinte : le treillis de bois de la paroi nue, le papier washi a la couleur de la teinture
         // (eclaircie : la lumiere le traverse).
         let paper = mix(shared::dyes::RGB[c as usize], 0xF2E9D8, if c == shared::dyes::WHITE as u16 { 0.0 } else { 0.38 });
-        let shoji: Vec<(char, u32)> = vec![('w', 0x5A3A28), ('p', paper), ('q', tone(paper, 0.88))];
-        Canvas::tiled(&SHOJI, &shoji).lock(&shoji, "w").sprinkle(&["q"], &shoji, 26, 91).blit_paper(img, t::DYED_GLASS + c, 0x5A3A28, 150);
+        native(img, t::DYED_GLASS + c, move |r| art::shoji(0x5A3A28, (paper, tone(paper, 0.88)), 150, r, 91));
         // Le raku (la terre cuite teinte), le carreau d'Arita (l'emaillee), la poudre de shikkui (une poussiere
         // grenue) et le shikkui (un enduit lisse, a peine marque par la taloche).
         let k = c as usize;
-        fired(shared::dyes::TERRACOTTA_RGB[k], 420 + c as u32 * 11).blit(img, t::RAKU + c, 255);
+        native(img, t::RAKU + c, move |r| art::fired(shared::dyes::TERRACOTTA_RGB[k], r, 420));
         arita(k).blit(img, t::ARITA + c, 255);
+        // Toutes les teintes ont le meme dessin (meme graine) : seule la couleur change.
         let grain = shared::dyes::POWDER_RGB[k];
-        let sand: Vec<(char, u32)> = vec![('a', tone(grain, 0.86)), ('b', grain), ('c', tone(grain, 1.16))];
-        plain(grain, 0.1, 96, 530 + c as u32 * 17).sprinkle(&["ca", "ac"], &sand, 14, 531 + c as u32 * 17).sprinkle(&["a.", "ca"], &sand, 10, 532 + c as u32 * 17).blit(img, t::SHIKKUI_POWDER + c, 255);
-        plain(shared::dyes::CONCRETE_RGB[k], 0.035, 18, 640 + c as u32 * 13).blit(img, t::SHIKKUI + c, 255);
+        native(img, t::SHIKKUI_POWDER + c, move |r| art::smooth(grain, &[0.86, 0.93, 1.0, 1.07, 1.14], &[0.07, 0.23, 0.4, 0.22, 0.08], 4, 0.72, r, 530));
+        let wall = shared::dyes::CONCRETE_RGB[k];
+        native(img, t::SHIKKUI + c, move |r| art::smooth(wall, &[0.95, 1.0, 1.04], &[0.2, 0.62, 0.18], 3, 0.25, r, 640));
     }
 }
 
@@ -7042,27 +6949,28 @@ const CACTUS_PAL: &Pal = &[('a', 0x2F6A3A), ('b', 0x44894A), ('c', 0x62A85E), ('
 
 // ---------------------------------------------------------------- plantes et objets poses
 
-/// Riz mur : tiges vertes, epis dores qui retombent.
+/// Riz : quatre tiges droites, un epi de grains en haut de chacune (`Y` le grain eclaire, `o` le grain dans l'ombre),
+/// des feuilles fines qui partent en biais.
 const RICE: Map = [
-    "....y.....y.....",
-    "...yy....yy...y.",
-    "..y.y...y.y..yy.",
-    ".y..g..y..g.y.g.",
-    ".y..g..y..g.y.g.",
-    "....g.....g...g.",
-    "..g.g...g.g...g.",
-    "..g.gg..g.gg..g.",
-    "..g.g...g.g..gg.",
-    "..gg.g..gg.g.g..",
-    "...g.g...g.g.g..",
-    "...g.g...g.g.gg.",
-    "...gg....gg...g.",
-    "...g.g...g.g..g.",
-    "..gg.g..gg.g.gg.",
-    "..g..g..g..g.g..",
+    ".Y...Y....Y...Y.",
+    ".yY..yY...yY..yY",
+    "Yyo.Yyo..Yyo.Yyo",
+    ".yY..yY...yY..yY",
+    "Yyo.Yyo..Yyo.Yyo",
+    ".yo..yo...yo..yo",
+    ".g...g....g...g.",
+    ".g..lg..l.g..lg.",
+    ".g.l.g.l..g.l.g.",
+    ".gl..gl...gl..g.",
+    "lg...g....g...gl",
+    ".g..lg...lg...g.",
+    ".g.l.g..l.g..lg.",
+    ".gl..g.l..g.l.g.",
+    ".g...gl...gl..g.",
+    ".g...g....g...g.",
 ];
-const RICE_GREEN: &Pal = &[('y', 0x6FA844), ('g', 0x5E9A3E)];
-const RICE_RIPE: &Pal = &[('y', 0xE2B84A), ('g', 0x9AA04A)];
+const RICE_GREEN: &Pal = &[('y', 0x6FA844), ('Y', 0x8CC05A), ('o', 0x5A9238), ('g', 0x5E9A3E), ('l', 0x4E8A36)];
+const RICE_RIPE: &Pal = &[('y', 0xE2B84A), ('Y', 0xF2D478), ('o', 0xBC8E2E), ('g', 0x9AA04A), ('l', 0x7E8A3E)];
 
 /// Radis daikon : fanes vertes, collet blanc qui sort de terre.
 const DAIKON: Map = [
@@ -8605,23 +8513,23 @@ const SOY_PLANT: Map = [
 const SOY_GREEN: &Pal = &[('g', 0x5E9A3E), ('y', 0x7AB84A)];
 const SOY_RIPE: &Pal = &[('g', 0x8A9A3E), ('y', 0xE2D9B0)];
 
-/// Theier : 'l' marque les jeunes pousses, claires quand elles sont bonnes a cueillir.
+/// Theier : 'l' marque les jeunes pousses, claires quand elles sont bonnes a cueillir ; 'd', l'ombre du buisson.
 const TEA_BUSH: Map = [
     "................",
     "................",
     "................",
     "................",
-    ".....gggggg.....",
+    ".....gglggg.....",
     "...gglgggglgg...",
-    "..ggggglgggggg..",
-    "..glggggggglgg..",
-    ".gggggdggggggdg.",
-    ".ggdgggggdggggg.",
-    ".gggggggggggdgg.",
-    ".gdggggdggggggg.",
-    "..ggggggggdggg..",
-    "..gggdggggggg...",
-    "....ggg.tt.gg...",
+    "..glggggglgggg..",
+    "..gggglggggggd..",
+    ".gglggggggglgdd.",
+    ".ggggggglggggdd.",
+    ".gglgggggggggdd.",
+    ".gggggggggggddd.",
+    "..dggggggggddd..",
+    "..dddggggdddd...",
+    "....dddttddd....",
     ".......tt.......",
 ];
 const TEA_PLAIN: &Pal = &[('g', 0x2F6B3A), ('l', 0x2F6B3A), ('d', 0x1F4A2A), ('t', 0x5A3A28)];
@@ -9879,6 +9787,12 @@ fn native(img: &mut Img, tile: u16, recipe: impl Fn(usize) -> natif::Art + Send 
     art
 }
 
+/// Une plante (un dessin de 16 sur fond transparent), dessinee a chaque resolution avec son modele (`art::sprite`).
+fn plant<S: AsRef<str> + Send + Sync + 'static>(img: &mut Img, tile: u16, map: impl Into<Vec<S>>, pal: &Pal) {
+    let (map, pal): (Vec<S>, Vec<(char, u32)>) = (map.into(), pal.to_vec());
+    native(img, tile, move |r| art::sprite(&map, &pal, r));
+}
+
 /// Un minerai sur sa pierre (ou son ardoise), dessine par formules.
 fn ore_on(img: &mut Img, tile: u16, base: (&'static Pal, u32), pal: &'static Pal, shine: f32) {
     native(img, tile, move |r| art::ore(&art::stone(base.0, r, base.1), pal, shine, tile as u32 * 7 + 3));
@@ -10303,59 +10217,15 @@ pub fn paint(img: &mut Img) {
         })
         .blit(img, t::SHIKEN + state, 255);
     }
-    Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
+    native(img, t::ICE, |r| art::ice(ICE_PAL, "abc", r, 65, 0.5));
     // La glace tassee : un bleu laiteux, mat, aux fines failles blanches ; la glace bleue : un bleu profond et lisse,
-    // aux reflets clairs.
-    let grain = |x: f32, y: f32, k: u32| {
-        let (a, b) = (x as u32, y as u32);
-        (a.wrapping_mul(73_856_093) ^ b.wrapping_mul(19_349_663) ^ k.wrapping_mul(83_492_791)) % 1000
-    };
-    drawn(true, move |x, y| {
-        let crack = ((x * 0.9 + y * 0.35) % 11.0 < 0.9 && (y as i32 / 4) % 3 != 1) || ((y * 1.1 - x * 0.3).rem_euclid(13.0) < 0.8 && (x as i32 / 5) % 2 == 0);
-        let g = grain(x, y, 1);
-        if crack {
-            0xFFE8_F2FC
-        } else if g < 140 {
-            0xFF8E_B4D8
-        } else if g < 320 {
-            0xFFA4_C4E4
-        } else {
-            0xFF98_BCE0
-        }
-    })
-    .blit(img, t::ASSHUKU, 255);
-    drawn(true, move |x, y| {
-        let shine = ((x + y) % 16.0 - 8.0).abs() < 1.0 && (x - y).abs() < 14.0;
-        let g = grain(x, y, 2);
-        if shine {
-            0xFFB8_E0FF
-        } else if g < 120 {
-            0xFF4E_86D8
-        } else if g < 300 {
-            0xFF68_9CE8
-        } else {
-            0xFF5A_92E0
-        }
-    })
-    .blit(img, t::AOGORI, 255);
-    // La neige poudreuse : un blanc plus doux que la neige tassee, poudre de grains bleutes et de paillettes.
-    drawn(true, move |x, y| {
-        let g = grain(x, y, 4);
-        if g < 12 {
-            0xFFFF_FFFF
-        } else if g < 150 {
-            0xFFD6_E2EE
-        } else if g < 380 {
-            0xFFE6_EEF6
-        } else {
-            0xFFF2_F6FA
-        }
-    })
-    .blit(img, t::KONAYUKI, 255);
-    Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
+    // aux reflets clairs ; la neige poudreuse : un blanc plus doux que la neige tassee, a peine bleute.
+    native(img, t::ASSHUKU, |r| art::packed_ice(&[0x8EB4D8, 0x98BCE0, 0xA4C4E4], 0xE8F2FC, r, 166));
+    native(img, t::AOGORI, |r| art::ice(&[('a', 0x4E86D8), ('b', 0x5A92E0), ('c', 0x689CE8), ('d', 0xB8E0FF)], "abcd", r, 167, 0.45));
+    native(img, t::KONAYUKI, |r| art::smooth(0xE6EEF6, &[0.93, 0.97, 1.0, 1.03, 1.06], &[0.06, 0.24, 0.42, 0.2, 0.08], 3, 0.6, r, 168));
+    native(img, t::FARMLAND, |r| art::farmland(FARMLAND_PAL, r, 67));
     // La terre labouree humide, plus sombre.
-    let wet: &Pal = &[('a', 0x2A1C14), ('b', 0x3A281C), ('c', 0x4A3426)];
-    Canvas::tiled(&FARMLAND, wet).sprinkle(&["c"], wet, 18, 69).sprinkle(&["a"], wet, 18, 70).blit(img, t::FARMLAND_WET, 255);
+    native(img, t::FARMLAND_WET, |r| art::farmland(FARMLAND_WET_PAL, r, 69));
 
     // ---- Fluides et minerais.
     native(img, t::WATER, |r| art::water(WATER_PAL, r, 7).alpha(200));
@@ -10382,8 +10252,9 @@ pub fn paint(img: &mut Img) {
     };
 
     // ---- Constructions.
-    Canvas::tiled(&SHOJI, SHOJI_PAL).lock(SHOJI_PAL, "w").sprinkle(&["q"], SHOJI_PAL, 26, 91).blit_paper(img, t::GLASS, 0x5A3A28, 120);
-    Canvas::tiled(&KAWARA, KAWARA_PAL).lock(KAWARA_PAL, "j").sprinkle(&["c"], KAWARA_PAL, 14, 92).sprinkle(&["a"], KAWARA_PAL, 14, 93).blit(img, t::BRICK, 255);
+    // Le shoji (le verre) : ses baguettes pleines, son papier washi translucide.
+    native(img, t::GLASS, |r| art::shoji(color(SHOJI_PAL, 'w'), (color(SHOJI_PAL, 'p'), color(SHOJI_PAL, 'q')), 120, r, 91));
+    native(img, t::BRICK, |r| art::kawara(KAWARA_PAL, r, 92));
     Canvas::tiled(&BENCH_TOP, HINOKI_PAL).lock(HINOKI_PAL, "ad").fibers(color(HINOKI_PAL, 'd'), 14, 2, 5, false, 94).blit(img, t::CRAFT_TOP, 255);
     boards(CEDAR_PAL, 95).over(&Canvas::cutout(&TOOLS, TOOLS_PAL)).blit(img, t::CRAFT_SIDE, 255);
     let clay = |r: usize| art::cobble(CLAY_PAL, r, 96);
@@ -10452,7 +10323,7 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&ANDON, ANDON_ON).blit(img, t::LAMP_ON, 255);
     Canvas::tiled(&HANABI, HANABI_PAL).blit(img, t::EXPLOSIVE, 255);
     Canvas::tiled(&FUTON, FUTON_PAL).blit(img, t::BED, 255);
-    Canvas::tiled(&FUR, FUR_PAL).sprinkle(&["c", "b"], FUR_PAL, 26, 99).sprinkle(&["a"], FUR_PAL, 20, 100).blit(img, t::WOOL, 255);
+    native(img, t::WOOL, |r| art::wool(color(FUR_PAL, 'b'), r, 99));
     Canvas::tiled(&TORII, TORII_PAL).blit(img, t::ABYSS_PORTAL, 255);
     Canvas::tiled(&MOON_GATE, MOON_PAL).blit(img, t::ZENITH_PORTAL, 255);
     Canvas::tiled(&STEEL, STEEL_PAL).lock(STEEL_PAL, "as").sprinkle(&["c"], STEEL_PAL, 10, 101).blit(img, t::IRON_BLOCK, 255);
@@ -10541,10 +10412,10 @@ pub fn paint(img: &mut Img) {
     // ---- Ferme et cuisine.
     for stage in 0..4u16 {
         let drop = (3 - stage as usize) * 4;
-        Canvas::cutout(&lowered(&SOY_PLANT, drop), if stage == 3 { SOY_RIPE } else { SOY_GREEN }).blit(img, t::SOY0 + stage, 255);
-        Canvas::cutout(&lowered(&VINE, (3 - stage as usize) * 2), if stage == 3 { SOY_RIPE } else { SOY_GREEN }).blit(img, t::STEM0 + stage, 255);
+        plant(img, t::SOY0 + stage, lowered(&SOY_PLANT, drop), if stage == 3 { SOY_RIPE } else { SOY_GREEN });
+        plant(img, t::STEM0 + stage, lowered(&VINE, (3 - stage as usize) * 2), if stage == 3 { SOY_RIPE } else { SOY_GREEN });
         let (sink, pal) = [(8, TEA_PLAIN), (4, TEA_PLAIN), (0, TEA_PLAIN), (0, TEA_READY)][stage as usize];
-        Canvas::cutout(&lowered(&TEA_BUSH, sink), pal).blit(img, t::TEA0 + stage, 255);
+        plant(img, t::TEA0 + stage, lowered(&TEA_BUSH, sink), pal);
     }
     Canvas::tiled(&KABOCHA_SIDE, KABOCHA_PAL).blit(img, t::KABOCHA_SIDE, 255);
     kabocha_top().blit(img, t::KABOCHA_TOP, 255);
@@ -10552,7 +10423,7 @@ pub fn paint(img: &mut Img) {
     // Menuiserie : palissade, echelle de corde, tatami.
     Canvas::tiled(&PALISADE, BAMBOO_PAL).blit(img, t::PALISADE, 255);
     Canvas::cutout(&ROPE_LADDER, LADDER_PAL).blit(img, t::LADDER, 255);
-    Canvas::tiled(&TATAMI, TATAMI_PAL).lock(TATAMI_PAL, "hH").sprinkle(&["c"], TATAMI_PAL, 6, 95).blit(img, t::TATAMI, 255);
+    native(img, t::TATAMI, |r| art::tatami(&TATAMI, TATAMI_PAL, r));
     boards(CEDAR_PAL, 131).over(&Canvas::cutout(&BANDS, KARAKURI_PAL)).blit(img, t::COMPOST_SIDE, 255);
     let soil: &Pal = &[('a', 0x5A3A28), ('k', 0x4A3320), ('x', 0x6B4A2A)];
     let ripe: &Pal = &[('a', 0x5A3A28), ('k', 0x6B4A2A), ('x', 0xE6EED2)];
@@ -10639,8 +10510,8 @@ pub fn paint(img: &mut Img) {
     shiren_tiles(img);
     Canvas::tiled(&STEEL, GUNJO_BLOCK_PAL).lock(GUNJO_BLOCK_PAL, "as").sprinkle(&["d"], GUNJO_BLOCK_PAL, 30, 177).sprinkle(&["c"], GUNJO_BLOCK_PAL, 12, 178).blit(img, t::GUNJO_BLOCK, 255);
     // L'argile nendo, grise et bleutee, petrie en mottes ; la terre cuite suyaki, cuite sans email.
-    plain(0xA1A6B3, 0.06, 22, 181).sprinkle(&[".cc.", "cbbc", ".aa."], &[('a', 0x8D93A2), ('b', 0xA1A6B3), ('c', 0xB4B8C3)], 6, 182).blit(img, t::NENDO, 255);
-    fired(0x985E44, 183).blit(img, t::SUYAKI, 255);
+    native(img, t::NENDO, |r| art::clay(0xA1A6B3, r, 181));
+    native(img, t::SUYAKI, |r| art::fired(0x985E44, r, 183));
     copper_tiles(img);
     metalwork_tiles(img);
     door_tiles(img);
@@ -10687,9 +10558,9 @@ pub fn paint(img: &mut Img) {
     for stage in 0..4u16 {
         let drop = (3 - stage as usize) * 4;
         let rice = if stage == 3 { RICE_RIPE } else { RICE_GREEN };
-        Canvas::cutout(&lowered(&RICE, drop), rice).blit(img, t::WHEAT0 + stage, 255);
+        plant(img, t::WHEAT0 + stage, lowered(&RICE, drop), rice);
         let daikon = if stage == 3 { DAIKON_RIPE } else { DAIKON_LEAF };
-        Canvas::cutout(&lowered(&DAIKON, drop), daikon).blit(img, t::CARROT0 + stage, 255);
+        plant(img, t::CARROT0 + stage, lowered(&DAIKON, drop), daikon);
     }
     for (tile, map, pal) in [
         (t::TORCH, &BONBORI, BONBORI_PAL),
@@ -10697,15 +10568,6 @@ pub fn paint(img: &mut Img) {
         (t::SIGTORCH_OFF, &BONBORI, SIGNAL_OFF),
         (t::WIRE, &WIRE, WIRE_PAL),
         (t::LEVER, &LEVER, LEVER_PAL),
-        (t::FLOWER, &HIGANBANA, HIGANBANA_PAL),
-        (t::SATOKIBI, &SATOKIBI, SATOKIBI_PAL),
-        (t::SHIITAKE, &SHIITAKE, SHIITAKE_PAL),
-        (t::BENITENGU, &BENITENGU, BENITENGU_PAL),
-        (t::CACTUS_FLOWER, &CACTUS_FLOWER, CACTUS_FLOWER_PAL),
-        (t::KOMBU, &KOMBU, KOMBU_PAL),
-        (t::AMAMO, &AMAMO_SHORT, AMAMO_PAL),
-        (t::AMAMO + 1, &AMAMO_LOW, AMAMO_PAL),
-        (t::AMAMO + 2, &AMAMO_HIGH, AMAMO_PAL),
         (t::UMIGAME_EGG, &UMIGAME_EGG0, UMIGAME_EGG_PAL),
         (t::UMIGAME_EGG + 1, &UMIGAME_EGG1, UMIGAME_EGG_PAL),
         (t::UMIGAME_EGG + 2, &UMIGAME_EGG2, UMIGAME_EGG_PAL),
@@ -10720,6 +10582,20 @@ pub fn paint(img: &mut Img) {
         (t::BONSHO + 1, &BONSHO_TOP, BONSHO_PAL),
     ] {
         Canvas::cutout(map, pal).blit(img, tile, 255);
+    }
+    // Les plantes et les champignons poses, dessines a chaque resolution (`art::sprite`).
+    for (tile, map, pal) in [
+        (t::FLOWER, &HIGANBANA, HIGANBANA_PAL),
+        (t::SATOKIBI, &SATOKIBI, SATOKIBI_PAL),
+        (t::SHIITAKE, &SHIITAKE, SHIITAKE_PAL),
+        (t::BENITENGU, &BENITENGU, BENITENGU_PAL),
+        (t::CACTUS_FLOWER, &CACTUS_FLOWER, CACTUS_FLOWER_PAL),
+        (t::KOMBU, &KOMBU, KOMBU_PAL),
+        (t::AMAMO, &AMAMO_SHORT, AMAMO_PAL),
+        (t::AMAMO + 1, &AMAMO_LOW, AMAMO_PAL),
+        (t::AMAMO + 2, &AMAMO_HIGH, AMAMO_PAL),
+    ] {
+        plant(img, tile, map, pal);
     }
     // Le soleil et la lune, au pixel pres, avec leur halo.
     native(img, t::SUN, art::sun);
@@ -11072,7 +10948,7 @@ fn yomi_tiles(img: &mut Img) {
         0xFF00_0000 | if rib { 0xB45A24 } else if glow { 0xFFE4A0 } else { tone(0xF0A048, 1.0 + ((shared::util::hash(x as i32, y as i32, 0, 1174) & 7) as f32 - 3.5) * 0.02) }
     })
     .blit(img, t::YOMI0 + 4, 255);
-    Canvas::cutout(&YOMI_SPROUTS, &[('s', 0x1F8A7E)]).blit(img, t::YOMI0 + 5, 255);
+    plant(img, t::YOMI0 + 5, &YOMI_SPROUTS, &[('s', 0x1F8A7E)]);
     // Le minerai de sekiei : des eclats blancs dans la roche de Yomi.
     rock.clone().over(&Canvas::cutout(&ORE, &[('o', 0xE8E2DA), ('h', 0xFFFFFF), ('k', 0xB8ACA4)])).blit(img, t::YOMI0 + 6, 255);
     Canvas::item(&SEKIEI_SHARD, &[('k', 0x8A8280), ('w', 0xEEE8E2), ('h', 0xFFFFFF), ('g', 0xCFC6C0)]).blit(img, shared::yomi::SEKIEI_ICON, 255);
@@ -11084,7 +10960,7 @@ fn yomi_tiles(img: &mut Img) {
             0xFF00_0000 | tone(match bump { 0 => light, 1 => dark, _ => base }, 1.0 + fine)
         })
         .blit(img, w::tile_of(e, w::T_LEAVES), 255);
-        Canvas::cutout(&YOMI_FUNGUS, &[('c', base), ('d', dark), ('s', spot), ('p', stem), ('q', tone(stem, 0.85))]).blit(img, w::tile_of(e, w::T_SAPLING), 255);
+        plant(img, w::tile_of(e, w::T_SAPLING), &YOMI_FUNGUS, &[('c', base), ('d', dark), ('s', spot), ('p', stem), ('q', tone(stem, 0.85))]);
         Canvas::cutout(&YOMI_ROOTS, &[('r', light)]).blit(img, w::tile_of(e, w::T_MOSAIC), 255);
         let vine: &Pal = &[('v', light), ('l', if e == w::KURENAI { 0xF07050 } else { 0x7AF0D8 })];
         // La nejire-zuru monte : son bout est en haut.
