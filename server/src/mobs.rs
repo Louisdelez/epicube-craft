@@ -125,6 +125,8 @@ pub struct Mob {
     burn_t: f64,
     /// Ticks de feu (Aura de feu, Flamme) et secondes de lenteur IV (Fleau des arthropodes).
     pub(crate) fire: i32,
+    /// Si les joueurs la voient en flammes (envoye a chaque changement, `MobFire`).
+    fire_shown: bool,
     /// Ses effets durables (voir `kusuri`).
     pub(crate) fx: shared::effects::Effects,
     /// G20 : ses attributs et l'aspect de son point de passage.
@@ -943,6 +945,7 @@ impl Server {
             fuse: 0.0,
             burn_t: 0.0,
             fire: 0,
+            fire_shown: false,
             fx: Default::default(),
             attrs: Default::default(),
             icon: Default::default(),
@@ -2664,6 +2667,12 @@ impl Server {
                         self.shade_blink(m);
                     }
                 }
+            }
+            // Les joueurs la voient en flammes tant qu'elle brule (feu, lave, Aura de feu).
+            let lit = (m.fire > 0 || body == FIRE || feet == FIRE || body == LAVA) && !kusuri::fireproof(m);
+            if lit != m.fire_shown {
+                m.fire_shown = lit;
+                acts.push(Act::Send(ServerMsg::MobFire { id: m.id, on: lit }));
             }
             // La neige poudreuse : le froid, le feu eteint (voir `konayuki`) ; qui n'y a pas le pied leger s'y enfonce
             // lentement, a petits pas, sans elan (makeStuckInBlock 0,9 ; 2,35 blocs par seconde vers le bas).

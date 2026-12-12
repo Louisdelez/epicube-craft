@@ -219,6 +219,61 @@ fn coral(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], c: shared::sango::Cora
     }
 }
 
+/// Une torche a la facon des jeux de blocs : un baton de 2 x 10 x 2 seiziemes, ses flancs lisent les colonnes 7 et 8
+/// de sa tuile (lignes 6 a 16), son dessus la flamme (lignes 6 et 7). Au sol, debout au milieu ; contre un mur
+/// (`attach` : la direction du mur), son pied a 3,5 seiziemes du bas contre le mur, penchee de 22,5 degres vers le
+/// dehors (comme la torche murale de Minecraft).
+fn torch(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], attach: [i32; 3], tl: u16, light: [u8; 4]) {
+    let [wx, wy, wz] = w;
+    let (base, out, up, side) = if attach[1] == 0 {
+        let a = [attach[0] as f32, 0.0, attach[2] as f32];
+        let (c, s) = (22.5f32.to_radians().cos(), 22.5f32.to_radians().sin());
+        // Vers le dehors (a l'oppose du mur) et vers le haut, penches ensemble.
+        let o = [-a[0], 0.0, -a[2]];
+        let up = [o[0] * s, c, o[2] * s];
+        let out = [o[0] * c, -s, o[2] * c];
+        let side = [a[2], 0.0, -a[0]];
+        ([wx + 0.5 + a[0] * 0.5, wy + 3.5 / 16.0, wz + 0.5 + a[2] * 0.5], out, up, side)
+    } else {
+        ([wx + 0.5, wy, wz + 0.5], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+    };
+    // Le repere doit rester direct (x, y, z) pour que les faces restent tournees vers l'exterieur.
+    let cross = [out[1] * up[2] - out[2] * up[1], out[2] * up[0] - out[0] * up[2], out[0] * up[1] - out[1] * up[0]];
+    let side = if cross[0] * side[0] + cross[2] * side[2] + cross[1] * side[1] < 0.0 { [-side[0], -side[1], -side[2]] } else { side };
+    let (u0, v0) = tile_uv(tl);
+    let px = 1.0 / 16.0 / 32.0;
+    for (f, (_, corners)) in FACES.iter().enumerate() {
+        let b = v.len() as u32;
+        for c in corners {
+            let l = [(c[0] * 2.0 - 1.0) / 16.0, c[1] * 10.0 / 16.0, (c[2] * 2.0 - 1.0) / 16.0];
+            let pos = [
+                base[0] + out[0] * l[0] + up[0] * l[1] + side[0] * l[2],
+                base[1] + out[1] * l[0] + up[1] * l[1] + side[1] * l[2],
+                base[2] + out[2] * l[0] + up[2] * l[1] + side[2] * l[2],
+            ];
+            // Comme `cuboid` : chaque face lit la partie de la tuile qu'elle recouvre, en points de 16.
+            let q = [c[0] as f32, c[1] as f32, c[2] as f32];
+            let (tu, tv) = match f {
+                0 => (1.0 - q[2], 1.0 - q[1]),
+                1 => (q[2], 1.0 - q[1]),
+                4 => (q[0], 1.0 - q[1]),
+                5 => (1.0 - q[0], 1.0 - q[1]),
+                _ => (q[0], q[2]),
+            };
+            let (gu, gv) = match f {
+                2 => (7.0 + tu * 2.0, 6.0 + tv * 2.0),
+                3 => (7.0 + tu * 2.0, 14.0 + tv * 2.0),
+                _ => (7.0 + tu * 2.0, 6.0 + tv * 10.0),
+            };
+            // Un rien en dedans du bord des points (pas de bavure du pixel voisin).
+            let (gu, gv) = (gu.clamp(7.02, 8.98), gv.clamp(6.02, 15.98));
+            let sd = SHADE[f];
+            v.push(Vtx { pos, uv: [u0 + gu * px, v0 + gv * px], color: [sd, sd, sd, 255], light, tint: crate::gfx::NO_TINT });
+        }
+        i.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+    }
+}
+
 /// Quart de tour a donner a une texture dessinee « vers +X » pour qu'elle pointe vers DIRS4[k].
 const TURN: [usize; 4] = [0, 2, 1, 3];
 
@@ -785,6 +840,9 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                                 }
                             }
                         }
+                    }
+                    Shape::Cross if matches!(b, TORCH | COPPER_TORCH | SIGTORCH | shared::tamashii::TORCH) => {
+                        torch(&mut out.ov, &mut out.oi2, [wx, wy, wz], shared::signal::attach_of(m), tile(b, m, 0), own);
                     }
                     Shape::Cross if shared::sango::is(b) => {
                         if let Some(c) = shared::sango::of(b, m) {

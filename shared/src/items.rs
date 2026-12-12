@@ -1548,7 +1548,10 @@ pub fn support_ok(b: B, below: B) -> bool {
         TATAMI => solid(below, 0),
         // Le mosen tient sur tout ce qui n'est pas de l'air (CarpetBlock.canSurvive).
         _ if crate::dyes::carpet_color(b).is_some() || b == MOSS_CARPET => below != AIR,
-        TORCH | COPPER_TORCH | crate::tamashii::TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL => opaque(below) || crate::dyes::is_glass(below),
+        // Les torches tiennent aussi sur un appui en son milieu : palissade, muret, cloison (TorchBlock.canSurvive,
+        // canSupportCenter) ; contre un mur, la pose demande un bloc plein (voir le serveur).
+        TORCH | COPPER_TORCH | crate::tamashii::TORCH | SIGTORCH => center_support(below),
+        LEVER | WIRE | REPEATER | COMPARATOR | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL => opaque(below) || crate::dyes::is_glass(below),
         _ if is_button(b) || is_plate(b) => opaque(below) || crate::dyes::is_glass(below),
         // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
         // chaine ou un hiraishin (LanternBlock.canSurvive) ; les bougies aussi (CandleBlock.canSurvive).

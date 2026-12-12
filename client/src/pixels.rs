@@ -10537,6 +10537,12 @@ pub fn paint(img: &mut Img) {
         native(img, fx::FIRE0 + k, move |r| fx::fire(fx::FIRE_TONES, r, k as u32, 7));
         native(img, fx::ONIBI0 + k, move |r| fx::fire(fx::ONIBI_TONES, r, k as u32, 9));
     }
+    // Les torches, a la facon des jeux de blocs (un baton et sa flamme, que le modele 3D lit).
+    native(img, t::TORCH, |r| fx::torch(&fx::TORCH, r));
+    native(img, t::COPPER_TORCH, |r| fx::torch(&fx::COPPER, r));
+    native(img, t::TAMASHII0, |r| fx::torch(&fx::SOUL, r));
+    native(img, t::SIGTORCH_ON, |r| fx::torch(&fx::SIGNAL_ON, r));
+    native(img, t::SIGTORCH_OFF, |r| fx::torch(&fx::SIGNAL_OFF, r));
     // Les dessins des particules.
     for k in 0..fx::s::COUNT {
         native(img, fx::SPRITE0 + k, move |r| fx::sprite(k, r));

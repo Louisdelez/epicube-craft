@@ -382,6 +382,64 @@ pub fn sprite(k: u16, res: usize) -> Art {
     grow(&g, res)
 }
 
+/// Les couleurs d'une torche : sa flamme (du coeur pale au bord sombre), sa bague laquee (claire, sombre) et son
+/// manche de bois (clair, moyen, sombre).
+pub struct Torch {
+    pub flame: [u32; 4],
+    pub ring: [u32; 2],
+    pub wood: [u32; 3],
+}
+
+/// La torche ordinaire (bonbori) : flamme jaune, bague de laque rouge.
+pub const TORCH: Torch = Torch { flame: [0xFFF6C8, 0xFFD24A, 0xF59A2A, 0xC8501A], ring: [0xB0302A, 0x7A1E1A], wood: [0x8A6038, 0x6A4628, 0x4A301C] };
+/// La torche de cuivre : flamme verte, bague de cuivre.
+pub const COPPER: Torch = Torch { flame: [0xE6FFF0, 0x8CF0B4, 0x3FD98C, 0x1E9A5C], ring: [0xD07A44, 0x8E4A26], wood: [0x8A6038, 0x6A4628, 0x4A301C] };
+/// La lanterne d'onibi : flamme bleue, bague d'indigo.
+pub const SOUL: Torch = Torch { flame: [0xE8FAFF, 0x8CDCFF, 0x4CA0F0, 0x2456C0], ring: [0x3E4E7E, 0x26304E], wood: [0x6A4E3A, 0x4E382A, 0x34241A] };
+/// La torche de reiseki allumee et eteinte.
+pub const SIGNAL_ON: Torch = Torch { flame: [0xF4ECFF, 0xD9C8FF, 0xB48CFF, 0x7A54D0], ring: [0x5A4A8A, 0x3A2E5E], wood: [0x8A6038, 0x6A4628, 0x4A301C] };
+pub const SIGNAL_OFF: Torch = Torch { flame: [0x8A84A0, 0x6E6888, 0x5A5470, 0x443E58], ring: [0x3A3450, 0x2A2640], wood: [0x8A6038, 0x6A4628, 0x4A301C] };
+
+/// Une torche a la facon des jeux de blocs : un baton de deux points de large au milieu de la tuile (colonnes 7 et 8
+/// sur 16), sa flamme en haut (lignes 6 et 7), une bague, puis le manche jusqu'en bas. Le modele 3D lit ces colonnes
+/// sur ses quatre flancs, la flamme sur son dessus.
+pub fn torch(c: &Torch, res: usize) -> Art {
+    let mut out = Art::blank(res);
+    let k = res as f32 / 16.0;
+    for y in 0..res {
+        for x in 0..res {
+            let gx = (x as f32 + 0.5) / k;
+            let gy = (y as f32 + 0.5) / k;
+            if !(7.0..9.0).contains(&gx) || gy < 6.0 {
+                continue;
+            }
+            // Position dans le baton : 0 a gauche (cote eclaire), 1 a droite.
+            let fx = (gx - 7.0) / 2.0;
+            let col = if gy < 8.0 {
+                // La flamme : un coeur pale en haut a gauche, puis jaune, orange, et un bord plus sombre a droite en bas.
+                let d = ((fx - 0.35).powi(2) + ((gy - 6.0) / 2.0 - 0.3).powi(2)).sqrt();
+                match d {
+                    d if d < 0.22 => c.flame[0],
+                    d if d < 0.45 => c.flame[1],
+                    d if d < 0.7 => c.flame[2],
+                    _ => c.flame[3],
+                }
+            } else if gy < 9.0 {
+                if fx < 0.5 { c.ring[0] } else { c.ring[1] }
+            } else {
+                // Le manche : clair a gauche, sombre a droite ; en 32 et plus, un ton moyen entre les deux et des noeuds.
+                let band = ((gy - 9.0) / 2.5).floor() as i32;
+                let knot = res >= 32 && (gy - 9.0) % 2.5 < 0.5 / k.max(1.0) * 2.0 && band % 2 == 1;
+                let tone = if res >= 32 { if fx < 0.34 { 0 } else if fx < 0.67 { 1 } else { 2 } } else if fx < 0.5 { 0 } else { 2 };
+                c.wood[if knot { (tone + 1).min(2) } else { tone }]
+            };
+            out.px[y * res + x] = 0xFF00_0000 | col;
+            out.h[y * res + x] = 160;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,6 +503,10 @@ mod tests {
         }
         for k in 0..s::COUNT as usize {
             put(&sprite(k as u16, 16), k % cols, 3 + k / cols);
+        }
+        for (i, c) in [&TORCH, &COPPER, &SOUL, &SIGNAL_ON, &SIGNAL_OFF].iter().enumerate() {
+            put(&torch(c, 16), i * 2, 5);
+            put(&torch(c, 64), i * 2 + 1, 5);
         }
         assert!(crate::gfx::save_png(std::path::Path::new(&path), &img, w as u32, h as u32));
     }

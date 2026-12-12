@@ -55,6 +55,8 @@ Le feu et l'onibi (le feu follet bleu) ont seize images, comme une bande d'anima
 
 Les particules sont de petits dessins de 16 × 16 points toujours tournés vers la caméra (rangée 27 de la quatrième page, tuiles 3936 et suivantes) : huit tailles de fumée (la particule passe de la plus grande à la plus petite en se dissipant), flammes, flamme bleue, lave, goutte, éclaboussure, bulle, cœurs, note, étincelle, tourbillon, feuille, pétale, glyphe, flocon, cendre. La plupart sont en gris et prennent la couleur de la particule, comme dans les jeux de blocs ; les éclats d'un bloc cassé montrent un quart de sa texture.
 
+Les torches (lanterne de papier, bonbori de cuivre, lanterne d'onibi, lanterne hitodama) sont un bâton en volume de 2 × 10 × 2 points, à la façon des jeux de blocs : ses flancs lisent les colonnes 7 et 8 de leur tuile (la tête allumée, une bague laquée, le manche), son dessus la flamme. Au sol, elles tiennent aussi sur une palissade, un muret ou une cloison ; contre un mur, elles demandent un bloc plein et penchent de 22,5 degrés vers le dehors. Une grande flamme sort de leur bout, à sa place fixe, et tremble ; de petites flammes naissent au même point et rétrécissent, et une fumée sombre monte. Les créatures en feu portent aussi des flammes animées.
+
 Seules les textures des blocs pleins, des dalles et des marches changent : les objets, l'interface, les créatures et les plantes gardent leur dessin. Le 128 × 128 n'est proposé que sur ordinateur ; si la carte graphique ne gère pas des textures de 4096 pixels, le jeu reste en 64 × 64.
 
 ### L'onglet Textures

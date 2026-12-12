@@ -5138,6 +5138,12 @@ impl Server {
             }
             // Une lanterne ne tient pas au plafond ; contre un mur, elle s'y accroche (WallTorchBlock).
             blocks::SIGTORCH if attach == 5 => return false,
+            // Contre un mur, une torche demande une face pleine ; au sol, un appui en son milieu suffit (palissade...).
+            blocks::TORCH | blocks::COPPER_TORCH | blocks::SIGTORCH | shared::tamashii::TORCH
+                if attach != 0 && !self.world.get(shared::signal::add(cell, shared::signal::neg(normal))).is_some_and(|(s, _)| blocks::opaque(s) || shared::dyes::is_glass(s)) =>
+            {
+                return false
+            }
             blocks::SIGTORCH => 1 | attach << 1,
             // Le foyer irori se pose allume, sauf dans l'eau (CampfireBlock.getStateForPlacement).
             b if shared::tamashii::is_irori(b) => (self.world.get(cell).map_or(AIR, |x| x.0) != WATER) as u8,

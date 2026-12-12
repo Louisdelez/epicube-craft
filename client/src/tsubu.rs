@@ -194,9 +194,9 @@ pub fn look(tile: u16, life: f32) -> Option<([u8; 4], Vec3, bool)> {
     Some(match tile {
         SMOKE => ([80, 80, 84, 255], Vec3::splat(0.04 + 0.03 * grow), false),
         BIG_SMOKE => ([62, 62, 66, 255], Vec3::splat(0.09 + 0.08 * grow), false),
-        FLAME => ([255, 176, 64, 255], Vec3::splat(0.035 * life.clamp(0.3, 1.0)), true),
-        SOUL_FLAME => ([110, 210, 255, 255], Vec3::splat(0.035 * life.clamp(0.3, 1.0)), true),
-        GREEN_FLAME => ([150, 255, 150, 255], Vec3::splat(0.035 * life.clamp(0.3, 1.0)), true),
+        FLAME => ([255, 176, 64, 255], Vec3::splat(0.078 * (0.55 + 0.45 * life.min(1.0))), true),
+        SOUL_FLAME => ([110, 210, 255, 255], Vec3::splat(0.078 * (0.55 + 0.45 * life.min(1.0))), true),
+        GREEN_FLAME => ([150, 255, 150, 255], Vec3::splat(0.078 * (0.55 + 0.45 * life.min(1.0))), true),
         KI => ([235, 52, 40, 255], Vec3::splat(0.025), true),
         DRIP_WATER => ([70, 120, 255, 255], Vec3::new(0.02, 0.03, 0.02), false),
         DRIP_LAVA => ([255, 120, 24, 255], Vec3::new(0.02, 0.03, 0.02), true),
@@ -313,6 +313,38 @@ fn fall_time(a: &Around, x: i32, y: i32, z: i32, g: f32) -> f32 {
     (2.0 * (h as f32 + 0.9) / g).sqrt()
 }
 
+/// Le bout d'une torche (voir mesh::torch) : debout, a 10 seiziemes du sol ; contre un mur (meta : sa direction),
+/// penchee de 22,5 degres, a 0,26 du milieu cote mur et 0,3 au-dessus.
+pub fn torch_tip(p: IVec3, m: u8) -> Vec3 {
+    let at = shared::signal::attach_of(m);
+    let c = p.as_vec3() + Vec3::splat(0.5);
+    c + if at == [0, -1, 0] { Vec3::Y * 0.125 } else { Vec3::new(at[0] as f32 * 0.26, 0.3, at[2] as f32 * 0.26) }
+}
+
+/// Les torches brulent sans cesse : chaque tick, celles autour de nous jettent leur flamme et leur fumee a leur bout
+/// (TorchBlock.animateTick : une `flame` et une `smoke` au bout du baton). La flamme reste en place, tremble un peu,
+/// et retrecit en vivant (FlameParticle : de 12 a 44 ticks, surtout courts) ; plusieurs se chevauchent et dansent.
+/// La fumee monte et se defait.
+pub fn torch(p: IVec3, b: B, m: u8, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
+    let flame = match b {
+        bk::TORCH => FLAME,
+        bk::COPPER_TORCH => GREEN_FLAME,
+        shared::tamashii::TORCH => SOUL_FLAME,
+        _ => return,
+    };
+    let tip = torch_tip(p, m);
+    let jitter = |r: &mut dyn FnMut() -> f32, k: f32| Vec3::new(r() - r(), 0.0, r() - r()) * k;
+    if r() < 0.16 {
+        let life = (8.0 / (r() * 0.8 + 0.2) + 4.0) / 20.0;
+        let (pos, vel) = (tip + Vec3::Y * 0.06, Vec3::ZERO);
+        out.push(Puff { pos, vel, life: life.min(1.6), tile: flame, grav: 0.0 });
+    }
+    if r() < 0.1 {
+        let (pos, vel) = (tip + Vec3::Y * 0.3 + jitter(r, 0.04), jitter(r, 0.05));
+        out.push(Puff { pos, vel, life: 0.8 + r() * 0.8, tile: SMOKE, grav: -0.4 });
+    }
+}
+
 /// Ce que fait la case `p` quand le hasard la tire (`r` donne des nombres de 0 a 1).
 pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
     let (b, m) = (a.get)(p.x, p.y, p.z);
@@ -340,22 +372,9 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                 }
             }
         }
-        bk::TORCH | bk::COPPER_TORCH | shared::tamashii::TORCH => {
-            // Au mur, la flamme est plus haut, contre lui.
-            let at = shared::signal::attach_of(m);
-            let low = if b == bk::TORCH { 0.2 } else { 0.1 };
-            let top = c + if at == [0, -1, 0] { Vec3::Y * low } else { Vec3::new(at[0] as f32 * 0.3, low + 0.2, at[2] as f32 * 0.3) };
-            let flame = match b {
-                bk::TORCH => FLAME,
-                bk::COPPER_TORCH => GREEN_FLAME,
-                _ => SOUL_FLAME,
-            };
-            puff(top, Vec3::ZERO, 0.6 + r() * 0.8, SMOKE, -0.4);
-            puff(top, Vec3::ZERO, 0.4 + r() * 0.4, flame, -0.05);
-        }
         bk::SIGTORCH if m & 1 == 1 => {
             let at = shared::signal::attach_of(m);
-            let off = if at == [0, -1, 0] { Vec3::Y * 0.2 } else { Vec3::new(-at[0] as f32 * 0.27, 0.42, -at[2] as f32 * 0.27) };
+            let off = if at == [0, -1, 0] { Vec3::Y * 0.2 } else { Vec3::new(at[0] as f32 * 0.27, 0.42, at[2] as f32 * 0.27) };
             puff(c + off + Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5) * 0.1, Vec3::ZERO, 0.5 + r() * 0.5, KI, 0.0);
         }
         bk::WIRE if m & 15 > 0 && r() * 15.0 < (m & 15) as f32 => {

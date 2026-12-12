@@ -922,6 +922,8 @@ pub enum ServerMsg {
     /// G111 : le message signe d'un joueur : la ligne montree, l'auteur, le texte signe, son heure, son sel, son rang
     /// et sa signature, que chaque client verifie.
     PlayerChat { line: String, name: String, text: String, time: u64, salt: u64, index: u32, sig: Vec<u8> },
+    /// Une creature brule (feu, lave, Aura de feu) ou s'eteint : les joueurs la voient en flammes.
+    MobFire { id: u32, on: bool },
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

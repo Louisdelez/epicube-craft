@@ -413,6 +413,8 @@ struct MobView {
     tints: [u32; 4],
     /// Secondes pendant lesquelles elle luit a travers les murs (le bonsho qui resonne).
     glow: f32,
+    /// Elle brule : des flammes l'entourent.
+    fire: bool,
     /// L'ouverture de la sazae-oni, de 0 a 1, qui suit son etat de 0,05 par tick (Shulker.clientPeekAmount).
     peek: f32,
     /// G41 : le balancement d'une barque au-dessus d'une colonne de bulles, de 0 a 1 (AbstractBoat.bubbleMultiplier).
@@ -716,6 +718,32 @@ fn push_sprite(out: &mut Vec<Vtx>, at: Vec3, right: Vec3, up: Vec3, half: f32, r
     };
     for k in [0, 1, 2, 0, 2, 3] {
         out.push(corner(k));
+    }
+}
+
+/// Les flammes d'une entite en feu (`hw` : sa demi-largeur, `h` : sa hauteur) : des carres de feu anime empiles de ses
+/// pieds a sa tete, face a la camera (`eye`), chacun un peu plus pres de la camera que le precedent, une fois sur deux
+/// retourne.
+fn push_flames(out: &mut Vec<Vtx>, feet: Vec3, hw: f32, h: f32, eye: Vec3) {
+    let to_eye = Vec3::new(eye.x - feet.x, 0.0, eye.z - feet.z).normalize_or(Vec3::Z);
+    let side = Vec3::new(to_eye.z, 0.0, -to_eye.x);
+    let w = (hw * 2.0 * 1.7).max(0.7);
+    let (u, v) = atlas::tile_uv(t::FIRE);
+    let e = 1.0 / 32.0;
+    let layers = ((h + 0.2) / (w * 0.9)).ceil().max(1.0) as usize;
+    let step = (h + 0.2) / layers as f32;
+    for k in 0..layers {
+        let base = feet + Vec3::Y * (k as f32 * step) + to_eye * (hw * 1.2 + 0.1 + k as f32 * 0.03);
+        let flip = k % 2 == 1;
+        let corner = |a: f32, b: f32| {
+            let pos = base + side * (a - 0.5) * w + Vec3::Y * (1.0 - b) * step * 1.25;
+            let uu = if flip { 1.0 - a } else { a };
+            Vtx { pos: pos.to_array(), uv: [u + (0.01 + uu * 0.98) * e, v + (0.01 + b * 0.98) * e], color: [255; 4], light: [0, 0, 255, 0], tint: crate::gfx::NO_TINT }
+        };
+        let q = [corner(0.0, 0.0), corner(1.0, 0.0), corner(1.0, 1.0), corner(0.0, 1.0)];
+        for i in [0, 1, 2, 0, 2, 3] {
+            out.push(q[i]);
+        }
     }
 }
 
@@ -1800,6 +1828,9 @@ pub struct App {
     cave_tick: f32,
     /// Le pas des tsubu des blocs (1/20 s).
     anim_t: f32,
+    /// Les torches autour de nous (case, bloc, meta), et les ticks avant de les recenser de nouveau.
+    torches: Vec<(IVec3, blocks::B, u8)>,
+    torch_scan: u32,
     /// Dans une mer ou une riviere (pour la musique sous l'eau).
     sea: bool,
     jump_cd: f32,
@@ -2300,6 +2331,8 @@ impl App {
             cave_mood: 0.0,
             cave_tick: 0.0,
             anim_t: 0.0,
+            torches: Vec::new(),
+            torch_scan: 0,
             sea: false,
             jump_cd: 0.0,
             vel_end: Vec3::ZERO,
@@ -3284,7 +3317,7 @@ impl App {
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, peek: 0.0, rock: 0.0, stand });
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, stand });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -3540,6 +3573,11 @@ impl App {
                 }
                 ServerMsg::Boss { hp, kind } => self.boss = hp.map(|h| (h as f32, kind)),
                 ServerMsg::RaidBar { bar } => self.raid = bar,
+                ServerMsg::MobFire { id, on } => {
+                    if let Some(m) = self.mobs.get_mut(&id) {
+                        m.fire = on;
+                    }
+                }
                 ServerMsg::MobGlow { id, ticks } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
                         m.glow = ticks as f32 / 20.0;
@@ -4238,6 +4276,26 @@ impl App {
             let mut out = Vec::new();
             let mut murmurs = Vec::new();
             let mut bubbling = Vec::new();
+            // Les torches autour de nous brulent a chaque tick ; on les recense une fois par seconde.
+            self.torch_scan = self.torch_scan.saturating_sub(1);
+            if self.torch_scan == 0 {
+                self.torch_scan = 20;
+                self.torches.clear();
+                for y in -12..=12 {
+                    for z in -20..=20 {
+                        for x in -20..=20 {
+                            let p = me + IVec3::new(x, y, z);
+                            let (b, m) = get(p.x, p.y, p.z);
+                            if matches!(b, blocks::TORCH | blocks::COPPER_TORCH | shared::tamashii::TORCH) {
+                                self.torches.push((p, b, m));
+                            }
+                        }
+                    }
+                }
+            }
+            for &(p, b, m) in &self.torches {
+                tsubu::torch(p, b, m, &mut r, &mut out);
+            }
             for reach in [16, 32] {
                 for _ in 0..667 {
                     let d = IVec3::new((r() * (2 * reach + 1) as f32) as i32 - reach, (r() * (2 * reach + 1) as f32) as i32 - reach, (r() * (2 * reach + 1) as f32) as i32 - reach);
@@ -8160,6 +8218,11 @@ impl App {
             if shared::kazari::is(m.kind) || m.kind == mk::WARA_NINGYO {
                 continue;
             }
+            // En feu : les flammes animees l'entourent, en couches tournees vers la camera (comme dans les jeux de blocs).
+            if m.fire && inside != Some(m as *const MobView) {
+                let k = scales.get(&(m as *const MobView)).copied().unwrap_or(1.0) * if m.baby { mk::baby_k(m.kind) } else { 1.0 };
+                push_flames(&mut ents, m.shown, sw as f32 * k, sh as f32 * k, eye);
+            }
             // Le spectateur ne voit pas la creature dans laquelle il est (G11).
             if inside == Some(m as *const MobView) {
                 continue;
@@ -9097,6 +9160,33 @@ impl App {
             let (u, v) = atlas::tile_uv(pixels::fx::SPRITE0 + k);
             [u, v, u + 1.0 / 32.0, v + 1.0 / 32.0]
         };
+        // La flamme des torches : un grand dessin de flamme qui sort du bout de la torche, a sa place fixe, et
+        // tremble. Les petites flammes (nees au meme point) et la fumee qui monte viennent de tsubu::torch.
+        let now = self.clock as f32;
+        for &(p, b, m) in &self.torches {
+            let tip = tsubu::torch_tip(p, m);
+            if tip.distance_squared(eye) > 48.0 * 48.0 {
+                continue;
+            }
+            let (k, col) = match b {
+                blocks::TORCH => (pixels::fx::s::FLAME, [255, 255, 255, 255]),
+                blocks::COPPER_TORCH => (pixels::fx::s::FLAME_GRAY, [140, 255, 160, 255]),
+                _ => (pixels::fx::s::SOUL, [255, 255, 255, 255]),
+            };
+            let seed = (p.x.wrapping_mul(73_856_093) ^ p.y.wrapping_mul(19_349_663) ^ p.z.wrapping_mul(83_492_791)) as f32 * 0.001;
+            // Son pied est fixe dans la tete de la torche, un seizieme sous le bout : elle en sort. Elle reste droite
+            // (tournee vers nous autour de la verticale) et ne fait que changer de hauteur.
+            let flick = 1.0 + 0.06 * (now * 13.0 + seed).sin() + 0.04 * (now * 31.0 + seed * 1.7).sin();
+            let half = 0.17 * flick;
+            let foot = tip - Vec3::Y * 0.0625;
+            // Dessinee devant la torche : avancee vers nous dans l'axe du regard et reduite d'autant, elle garde sa place
+            // et sa taille a l'ecran, mais la tete de la torche ne passe plus devant.
+            let at = foot + Vec3::Y * (half * 0.75);
+            let d = at.distance(eye).max(0.01);
+            let step = (d * 0.5).min(0.15);
+            let near = at + (eye - at) / d * step;
+            push_sprite(&mut ents, near, right, Vec3::Y, half * (d - step) / d, 0.0, col, sprite_uv(k), [0, 0, 255, 0]);
+        }
         for p in &self.particles {
             let l = self.light_at(p.pos);
             // Une bulle sous l'eau.
