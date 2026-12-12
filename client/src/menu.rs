@@ -1183,9 +1183,6 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         if wd.button(x1, row(4.0), cw, bh, &format!("Relief : {}", modes[st.relief_mode.min(2) as usize])) {
                             st.relief_mode = (st.relief_mode + 1) % 3;
                         }
-                        let mut v = st.bevel;
-                        wd.slider(73, x1, row(5.0), cw, bh, &format!("Arêtes adoucies : {}", pct(v, "non")), &mut v, &mut sh.drag);
-                        st.bevel = (v * 20.0).round() / 20.0;
                     }
                     let mut v = st.corner_shadows;
                     wd.slider(71, x2, row(1.0), cw, bh, &format!("Ombres des coins : {}", pct(v, "non")), &mut v, &mut sh.drag);

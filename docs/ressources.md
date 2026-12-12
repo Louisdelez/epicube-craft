@@ -42,24 +42,25 @@ Le jeu dessine ses blocs en 32 × 32. Le réglage *Résolution* en tire quatre n
 
 | Niveau | Ce qu'on voit | Mémoire graphique |
 |---|---|---|
-| 16 × 16 | chaque carré de deux pixels du dessin devient un seul pixel, pris parmi ses couleurs | comme le 32 |
+| 16 × 16 | les blocs courants sont redessinés à cette taille, comme les jeux de blocs d'origine ; pour les autres, chaque carré de deux pixels du dessin devient un seul pixel, pris parmi ses couleurs | comme le 32 |
 | 32 × 32 | le dessin du jeu, tel quel (téléphones et web) | environ 200 Mo |
-| 64 × 64 | les blocs courants sont redessinés à cette taille (voir plus bas) ; les autres voient chaque pixel se partager en quatre, avec un liseré clair du côté de la lumière, une ombre de l'autre et un grain fin. Réglage des ordinateurs | comme le 32 |
+| 64 × 64 | les blocs courants sont redessinés à cette taille (voir plus bas) ; les autres gardent leur dessin de 32, agrandi au pixel près. Réglage des ordinateurs | comme le 32 |
 | 128 × 128 | les mêmes dessins, plus fins encore, dans un atlas deux fois plus grand ; les packs dessinés en 128 s'y affichent en entier | environ 800 Mo |
 
-Les blocs courants ne sont pas agrandis mais **redessinés** à la résolution choisie, par les mêmes formules que leur version 32 × 32, avec plus de détails : herbe (dessus et flanc), terre, pierre et ses cousines (ardoise, basalte, obsidienne, roche des abysses...), pavés, sable, gravier, neige, le bois de chaque essence (écorce, cernes, planches), les feuillages et tous les minerais. Leur couleur moyenne reste celle du dessin 32 × 32. Chacun de ces dessins porte aussi sa vraie hauteur et ce qui brille (les pépites des minerais, les cristaux de la neige), qui servent au relief. Un pack qui redessine l'un de ces blocs l'emporte : son dessin s'affiche tel quel.
+Les blocs courants ne sont pas agrandis mais **redessinés** à la résolution choisie, en pixel art : une petite gamme de tons par matière, des amas plutôt que des pixels isolés, jamais le ton le plus sombre contre le plus clair, la lumière en haut à gauche, et des tuiles qui se raccordent d'un bloc à l'autre, même tournées. Ce sont l'herbe (dessus et flanc), la terre, la pierre et ses cousines (ardoise, basalte, obsidienne, roche des abysses...), les pavés, le sable, le gravier, la neige, le bois de chaque essence (écorce, cernes, planches), les feuillages, tous les minerais, l'herbe haute, l'eau, la lave, le soleil et la lune. La même composition se retrouve à chaque résolution, plus fine à mesure qu'elle monte.
+
+L'eau et la lave bougent : deux copies de leur tuile glissent l'une sur l'autre dans deux directions, et le pixel le plus clair des deux s'affiche. Les pixels restent nets ; les crêtes de l'eau se croisent, les veines de la lave coulent entre ses plaques. Chacun de ces dessins porte aussi sa vraie hauteur et ce qui brille (les pépites des minerais, les cristaux de la neige), qui servent au relief. Un pack qui redessine l'un de ces blocs l'emporte : son dessin s'affiche tel quel.
 
 Seules les textures des blocs pleins, des dalles et des marches changent : les objets, l'interface, les créatures et les plantes gardent leur dessin. Le 128 × 128 n'est proposé que sur ordinateur ; si la carte graphique ne gère pas des textures de 4096 pixels, le jeu reste en 64 × 64.
 
 ### L'onglet Textures
 
 - *Variantes des blocs* : les textures sans haut ni bas (terre, pierre, sable, gravier, herbe vue de dessus, neige, minerais, feuillages) tournent et se retournent d'un bloc à l'autre, selon leur position. Un sol ne répète plus le même motif.
-- *Relief des blocs* : la force du relief. Chaque bosse s'incline selon la hauteur du dessin et s'éclaire ou s'assombrit selon la lumière : celle du soleil ou de la lune, d'où ils sont dans le ciel (le relief tourne avec la journée), ou celle des torches et des lanternes. Les points brillants (minerais, cristaux de neige) renvoient le soleil. Il s'efface avec la distance. 60 % par défaut sur ordinateur, coupé sur téléphone et sur le web.
+- *Relief des blocs* : la force du relief. Chaque bosse s'incline selon la hauteur du dessin et s'éclaire ou s'assombrit selon la lumière : celle du soleil ou de la lune, d'où ils sont dans le ciel (le relief tourne avec la journée), ou celle des torches et des lanternes. Les points brillants (minerais, cristaux de neige) renvoient le soleil. Il s'efface avec la distance. Coupé par défaut : les blocs restent nets, comme dans les jeux de blocs ; le préréglage *fabuleux* l'allume.
 - *Relief* (ordinateur) : *simple* incline la surface ; *profond* la creuse vraiment : vue de biais, une bosse cache ce qui est derrière elle (parallaxe), jusqu'à une trentaine de blocs ; *profond + ombres* ajoute les ombres des bosses dans les creux, du côté opposé à la lumière.
-- *Arêtes adoucies* (ordinateur) : les bords des blocs s'arrondissent, accrochent la lumière d'un côté et s'assombrissent de l'autre.
 - *Ombres des coins* : assombrit les coins des blocs entourés d'autres blocs (il faut le *Lissage de la lumière*).
 - *Aplats de lumière* : de 0 % (une lumière continue) à 100 % (des paliers francs, façon dessin animé).
-- *Touffes d'herbe* : des brins en volume sur deux blocs d'herbe sur trois à l'air libre. Ils prennent la couleur du pays et se balancent au vent. Coupé par défaut sur téléphone et sur le web.
+- *Touffes d'herbe* : des brins en volume sur deux blocs d'herbe sur trois à l'air libre. Ils prennent la couleur du pays et se balancent au vent. Coupé par défaut.
 - *Vitres raccordées* : deux vitres ou deux shoji de la même couleur côte à côte ne gardent qu'un cadre entre eux ; un mur de vitres se lit comme une seule baie.
 
 ### L'onglet Lumière et eau
@@ -71,7 +72,7 @@ Seules les textures des blocs pleins, des dalles et des marches changent : les o
 - *Eau* : *simple* ; *vagues et reflets* : la surface ondule, reflète le ciel (plus fort vu de biais) et renvoie l'éclat du soleil ; *profonde* (ordinateur) : l'eau s'assombrit et devient opaque à mesure que le fond s'éloigne, et une écume claire borde les rivages.
 - *Ambiance des contrées* : chaque pays a sa lumière, chaude dans les déserts, froide dans la neige, plus douce sous la pluie ; le crépuscule dore, la nuit bleuit, sous terre les couleurs se ternissent. Le passage d'un pays à l'autre se fait en douceur.
 
-Le *Préréglage graphique* (rapide, détaillé, fabuleux) règle aussi ces options sur ordinateur.
+Par défaut, tous ces effets sont coupés : le rendu reste net et stable, comme dans les jeux de blocs. Le *Préréglage graphique* *fabuleux* les allume tous sur ordinateur (relief profond, ombres du soleil, halo, rayons, nuages en volume, eau profonde, touffes d'herbe) ; *rapide* et *détaillé* les coupent. Les *Contours à l'encre*, qui cernaient les blocs de noir, sont eux aussi coupés par défaut.
 
 Les faces d'un bloc ont aussi chacune leur ombre : l'est plus claire que l'ouest, le sud que le nord, le dessous le plus sombre.
 

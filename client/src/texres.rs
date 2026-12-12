@@ -260,18 +260,22 @@ pub fn apply(img: &mut Img) {
     let tiles = img.0.len() / (AT * 4) / TILE * 32;
     // Les blocs dessines par formules se redessinent a 64 (avant toute retouche de l'atlas : leur empreinte doit etre
     // celle du dessin en 32).
-    let natives: HashMap<u16, crate::pixels::Recipe> = if level >= 2 { live_natives(&img.0).into_iter().collect() } else { HashMap::new() };
+    // Chaque bloc dessine par formules a son propre dessin a chaque resolution (16 ou 64) ; les autres blocs sont
+    // reduits en 16, et gardent leur dessin de 32, agrandi au pixel pres, au-dela : pas de grain ajoute, qui scintille.
+    let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
     for (t, on) in block_tiles().iter().enumerate() {
         if !*on || t >= tiles {
             continue;
         }
         if let Some(recipe) = natives.get(&(t as u16)) {
-            write_tile(img, t, &recipe(TILE).rgba());
+            let out = if level == 0 { upscale(&recipe(16).rgba(), 16, 16, TILE / 16) } else { recipe(TILE).rgba() };
+            write_tile(img, t, &out);
             continue;
         }
-        let px = read_tile(img, t);
-        let out = if level == 0 { reduce(&px, 16) } else { detail(&px, TILE, t as u32) };
-        write_tile(img, t, &out);
+        if level == 0 {
+            let px = read_tile(img, t);
+            write_tile(img, t, &reduce(&px, 16));
+        }
     }
 }
 
@@ -314,92 +318,6 @@ fn reduce(px: &[u8], n: usize) -> Vec<u8> {
     out
 }
 
-fn hash(x: u32, y: u32, seed: u32) -> u32 {
-    let mut h = x.wrapping_mul(0x8DA6_B343) ^ y.wrapping_mul(0xD816_3841) ^ seed.wrapping_mul(0xCB1A_B31F);
-    h ^= h >> 13;
-    h = h.wrapping_mul(0x5BD1_E995);
-    h ^ (h >> 15)
-}
-
-/// La resolution du dessin d'une tuile : 32 quand chaque pixel du dessin y occupe un carre de deux (le dessin du
-/// jeu), 64 sinon (une tuile peinte a pleine resolution, par un pack par exemple).
-fn art_res(px: &[u8]) -> usize {
-    for y in (0..TILE).step_by(2) {
-        for x in (0..TILE).step_by(2) {
-            let i = (y * TILE + x) * 4;
-            for (dx, dy) in [(1, 0), (0, 1), (1, 1)] {
-                let j = ((y + dy) * TILE + x + dx) * 4;
-                if px[i..i + 4] != px[j..j + 4] {
-                    return TILE;
-                }
-            }
-        }
-    }
-    TILE / 2
-}
-
-/// Le relief d'une tuile de `TILE` pixels, rendu en `out` pixels de cote : chaque pixel du dessin se partage en
-/// sous-pixels ; ceux du bord qui regarde la lumiere (en haut a gauche) s'eclaircissent la ou le pixel depasse son
-/// voisin, ceux de l'autre bord s'assombrissent, et ceux qui sont dans l'ombre d'un voisin plus haut aussi. Un grain
-/// fin, propre a chaque tuile, casse les aplats. La transparence ne change pas.
-pub fn detail(px: &[u8], out: usize, seed: u32) -> Vec<u8> {
-    let n = art_res(px);
-    let step = TILE / n;
-    let sub = out / n;
-    let at = |x: usize, y: usize| ((y * step) * TILE + x * step) * 4;
-    let luma = |i: usize| (px[i] as f32 * 0.299 + px[i + 1] as f32 * 0.587 + px[i + 2] as f32 * 0.114) / 255.0;
-    // La hauteur de chaque pixel du dessin : sa clarte ; les pixels transparents n'en ont pas.
-    let h: Vec<Option<f32>> = (0..n * n).map(|k| { let i = at(k % n, k / n); (px[i + 3] >= 250).then(|| luma(i)) }).collect();
-    let hn = |x: i32, y: i32| h[(y.rem_euclid(n as i32) as usize) * n + x.rem_euclid(n as i32) as usize];
-    // Plus de sous-pixels : un liseré plus fin, donc un peu plus marque ; le grain s'adoucit d'autant.
-    let (lift, shadow, grain) = if sub >= 4 { (1.25, 0.7, 0.05) } else if sub >= 2 { (1.0, 0.55, 0.045) } else { (0.0, 0.0, 0.035) };
-    let mut res = vec![0u8; out * out * 4];
-    for y in 0..n {
-        for x in 0..n {
-            let i = at(x, y);
-            let here = h[y * n + x];
-            for v in 0..sub {
-                for u in 0..sub {
-                    let (ox, oy) = (x * sub + u, y * sub + v);
-                    let o = (oy * out + ox) * 4;
-                    res[o..o + 4].copy_from_slice(&px[i..i + 4]);
-                    let Some(hh) = here else { continue };
-                    let mut f = 1.0 + ((hash(ox as u32, oy as u32, seed) & 0xFFFF) as f32 / 65535.0 - 0.5) * grain * 2.0;
-                    let mut edge = |nb: Option<f32>, lit: bool| {
-                        let Some(nb) = nb else { return };
-                        let d = hh - nb;
-                        if lit {
-                            f += lift * d.max(0.0) - shadow * (-d).max(0.0);
-                        } else {
-                            f -= lift * d.max(0.0);
-                        }
-                    };
-                    if sub > 1 {
-                        let (xi, yi) = (x as i32, y as i32);
-                        if v == 0 {
-                            edge(hn(xi, yi - 1), true);
-                        }
-                        if u == 0 {
-                            edge(hn(xi - 1, yi), true);
-                        }
-                        if v == sub - 1 {
-                            edge(hn(xi, yi + 1), false);
-                        }
-                        if u == sub - 1 {
-                            edge(hn(xi + 1, yi), false);
-                        }
-                    }
-                    let f = f.clamp(0.72, 1.3);
-                    for k in 0..3 {
-                        res[o + k] = (px[i + k] as f32 * f).round().clamp(0.0, 255.0) as u8;
-                    }
-                }
-            }
-        }
-    }
-    res
-}
-
 /// Une page de l'atlas en 128 : un carre de 2 x AT pixels. Les tuiles des blocs prennent leur relief en 128 (ou le
 /// dessin d'un pack en 128) ; le reste est agrandi tel quel.
 pub fn page_hd(img: &[u8], page: usize) -> Vec<u8> {
@@ -418,22 +336,13 @@ pub fn page_hd(img: &[u8], page: usize) -> Vec<u8> {
     }
     let level = level();
     let hd = HD_TILES.lock().ok().and_then(|m| m.clone()).unwrap_or_default();
-    let blocks = block_tiles();
     let natives: HashMap<u16, crate::pixels::Recipe> = if level == HD { live_natives(img).into_iter().filter(|(t, _)| *t as usize / 1024 == page).collect() } else { HashMap::new() };
     for t in page * 1024..(page + 1) * 1024 {
         let custom = if level >= 2 { hd.get(&(t as u16)).cloned() } else { None };
         let tile = match custom {
             Some(px) => px,
             None if natives.contains_key(&(t as u16)) => natives[&(t as u16)](2 * TILE).rgba(),
-            None if level == HD && blocks.get(t).copied().unwrap_or(false) => {
-                let (ox, oy) = ((t % 32) * TILE, (t % 1024 / 32) * TILE);
-                let mut px = Vec::with_capacity(TILE * TILE * 4);
-                for y in 0..TILE {
-                    let i = ((oy + y) * AT + ox) * 4;
-                    px.extend_from_slice(&src[i..i + TILE * 4]);
-                }
-                detail(&px, 2 * TILE, t as u32)
-            }
+            // Les autres blocs restent agrandis au pixel pres.
             None => continue,
         };
         let (ox, oy) = ((t % 32) * 2 * TILE, (t % 1024 / 32) * 2 * TILE);
@@ -481,22 +390,9 @@ mod tests {
     #[test]
     fn niveaux() {
         let px = checker();
-        assert_eq!(art_res(&px), 32);
         // 16 : les couleurs restent celles du dessin.
         let r = reduce(&px, 16);
         assert!(r.chunks(4).all(|p| p[0] == 200 || p[0] == 90));
-        // 64 et 128 : la moyenne ne bouge presque pas, la transparence jamais.
-        for out in [64, 128] {
-            let d = detail(&px, out, 7);
-            assert_eq!(d.len(), out * out * 4);
-            let mean = |v: &[u8]| v.chunks(4).map(|p| p[0] as f64).sum::<f64>() / (v.len() / 4) as f64;
-            assert!((mean(&d) - mean(&px)).abs() < 4.0, "{out} : {} contre {}", mean(&d), mean(&px));
-            assert!(d.chunks(4).all(|p| p[3] == 255));
-            // Le liseré : le bord haut d'un carre clair pose sous un sombre s'eclaircit, son bord bas s'assombrit.
-            let a = out / 32;
-            let (top, low) = ((4 * a * out + 5 * a + 1) * 4, ((8 * a - 1) * out + 5 * a + 1) * 4);
-            assert!(d[top] > 200 && d[low] < 200, "{out} : {} {}", d[top], d[low]);
-        }
     }
 
     #[test]
@@ -536,9 +432,9 @@ fn planche() {
                     (0, _) => upscale(&reduce(&src, 16), TILE, TILE, 2),
                     (1, _) => upscale(&src, TILE, TILE, 2),
                     (2, Some(n)) => upscale(&n(TILE).rgba(), TILE, TILE, 2),
-                    (2, None) => upscale(&detail(&src, TILE, *tile as u32), TILE, TILE, 2),
+                    (2, None) => upscale(&src, TILE, TILE, 2),
                     (3, Some(n)) => n(2 * TILE).rgba(),
-                    (3, None) => detail(&src, 2 * TILE, *tile as u32),
+                    (3, None) => upscale(&src, TILE, TILE, 2),
                     (_, Some(n)) => upscale(&n(TILE).h.iter().flat_map(|v| [*v, *v, *v, 255]).collect::<Vec<u8>>(), TILE, TILE, 2),
                     (_, None) => upscale(&lum_relief(&src).chunks(4).flat_map(|p| [p[0], p[0], p[0], 255]).collect::<Vec<u8>>(), TILE, TILE, 2),
                 };

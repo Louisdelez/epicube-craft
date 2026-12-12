@@ -7651,9 +7651,10 @@ impl App {
             opts: [st.filtering as f32, (1u32 << st.aniso) as f32, (st.mipmaps as usize + texres::scale() - 1) as f32, st.cutout_leaves as u8 as f32],
             look: [st.light_steps, if st.smooth_light { st.corner_shadows } else { 0.0 }, st.relief, rich as u8 as f32],
             light: [light_dir.x, light_dir.y, light_dir.z, light_k],
-            fx: [if rich { st.relief_mode as f32 } else { 0.0 }, st.bevel, shadows, if rich { st.water as f32 } else { st.water.min(1) as f32 }],
+            fx: [if rich { st.relief_mode as f32 } else { 0.0 }, 0.0, shadows, if rich { st.water as f32 } else { st.water.min(1) as f32 }],
             zenith: [zenith[0], zenith[1], zenith[2], shadow_side as f32],
             shadow_vp: shadow_vp.to_cols_array_2d(),
+            ..Default::default()
         };
         // La passe finale : le soleil a l'ecran (ses rayons), le halo, l'ambiance de la contree, les nuages en volume.
         let fx = {

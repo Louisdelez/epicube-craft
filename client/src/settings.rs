@@ -196,7 +196,7 @@ impl Default for Settings {
             smooth_light: true,
             biome_blend: 2,
             bobbing: true,
-            ink: true,
+            ink: false,
             res: 0,
             lowres: true,
             fps_max: 0,
@@ -281,20 +281,20 @@ impl Default for Settings {
             extensions: Default::default(),
             tex_res: crate::texres::DEFAULT,
             variants: true,
-            relief: if crate::texres::HD_OFFERED { 0.6 } else { 0.0 },
+            relief: 0.0,
             corner_shadows: 0.6,
-            light_steps: 0.6,
+            light_steps: 0.0,
             packs: Vec::new(),
-            relief_mode: if crate::texres::HD_OFFERED { 2 } else { 0 },
-            bevel: if crate::texres::HD_OFFERED { 0.4 } else { 0.0 },
-            tufts: crate::texres::HD_OFFERED,
+            relief_mode: 0,
+            bevel: 0.0,
+            tufts: false,
             connected_glass: true,
-            water: if crate::texres::HD_OFFERED { 2 } else { 1 },
-            sun_shadows: if crate::texres::HD_OFFERED { 1 } else { 0 },
-            bloom: if crate::texres::HD_OFFERED { 0.6 } else { 0.0 },
-            god_rays: crate::texres::HD_OFFERED,
+            water: 0,
+            sun_shadows: 0,
+            bloom: 0.0,
+            god_rays: false,
             vol_clouds: false,
-            grading: true,
+            grading: false,
         }
     }
 }
@@ -329,12 +329,13 @@ impl Settings {
         // Le relief, les ombres du soleil, l'eau, la lumiere et les nuages (ordinateur ; les telephones gardent le
         // rendu leger, quoi qu'en dise le prereglage).
         if crate::texres::HD_OFFERED {
+            // Rapide et detaille : le rendu net des jeux de blocs ; fabuleux : tous les effets.
             let (relief, shadows, water, bloom, rays, vol, tufts) = match p {
-                0 => (0, 0, 1, 0.0, false, false, false),
-                1 => (2, 1, 2, 0.6, true, false, true),
-                _ => (2, 2, 2, 0.8, true, true, true),
+                0 | 1 => (0, 0, 0, 0.0, false, false, false),
+                _ => (2, 2, 2, 0.6, true, true, true),
             };
             self.relief_mode = relief;
+            self.relief = if relief > 0 { 0.6 } else { 0.0 };
             self.sun_shadows = shadows;
             self.water = water;
             self.bloom = bloom;
@@ -361,6 +362,7 @@ impl Settings {
         }
         let Some(text) = crate::plat::load(FILE).and_then(|b| String::from_utf8(b).ok()) else { return s };
         let mut keys_version = 1;
+        let mut look_version = 1;
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let (k, v) = (k.trim(), v.trim());
@@ -466,6 +468,7 @@ impl Settings {
                 "pseudo" if !v.is_empty() => s.name = v.chars().take(16).collect(),
                 "adresse" if !v.is_empty() => s.address = v.chars().take(40).collect(),
                 "touches_version" => keys_version = v.parse().unwrap_or(1),
+                "rendu_version" => look_version = v.parse().unwrap_or(1),
                 "textures_resolution" => s.tex_res = v.parse().unwrap_or(crate::texres::DEFAULT).min(if crate::texres::HD_OFFERED { 3 } else { 2 }),
                 "variantes_blocs" => s.variants = flag,
                 "relief_blocs" => s.relief = v.parse().unwrap_or(s.relief).clamp(0.0, 1.0),
@@ -494,6 +497,13 @@ impl Settings {
             }
         }
         s.controls.upgrade(keys_version);
+        // Le rendu change de style (des blocs nets, comme les jeux de blocs, sans relief ni contours) : les reglages
+        // d'aspect reprennent une fois leur valeur par defaut. Les effets restent a choisir dans Parametres > Textures.
+        if look_version < 2 {
+            let d = Settings::default();
+            (s.ink, s.light_steps, s.relief, s.relief_mode, s.bevel, s.tufts) = (d.ink, d.light_steps, d.relief, d.relief_mode, d.bevel, d.tufts);
+            (s.water, s.sun_shadows, s.bloom, s.god_rays, s.vol_clouds, s.grading) = (d.water, d.sun_shadows, d.bloom, d.god_rays, d.vol_clouds, d.grading);
+        }
         s
     }
 
@@ -562,6 +572,7 @@ impl Settings {
                 self.toast_time
             )
             + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
+            + "rendu_version=2\n"
             + &format!("textures_resolution={}\nvariantes_blocs={}\nrelief_blocs={}\nombres_coins={}\naplats_lumiere={}\npacks={}\n", self.tex_res, self.variants as u8, self.relief, self.corner_shadows, self.light_steps, self.packs.join(","))
             + &format!(
                 "relief_profond={}\naretes_adoucies={}\ntouffes_herbe={}\nvitres_raccordees={}\neau={}\nombres_soleil={}\nhalo={}\nrayons_soleil={}\nnuages_volume={}\nambiance_contrees={}\n",

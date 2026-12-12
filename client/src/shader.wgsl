@@ -12,6 +12,7 @@ struct U {
                        // du soleil (0 sans), w = eau (0 simple, 1 vagues et reflets, 2 et sa profondeur)
     zenith: vec4<f32>, // rgb = le ciel au zenith, w = taille de la carte des ombres
     shadow_vp: mat4x4<f32>, // de la scene a la carte des ombres
+    anim: vec4<f32>,   // les tuiles animees : l'eau, la lave, les braises
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -117,7 +118,32 @@ fn tex(uv: vec2<f32>) -> vec4<f32> {
 }
 
 // La meme, avec les derivees donnees : le relief profond deplace le point lu, pas sa taille a l'ecran.
+// Les liquides bougent : deux copies de leur tuile glissent l'une sur l'autre, dans deux directions, et le pixel le plus
+// clair des deux l'emporte. Les pixels restent nets (le dessin n'est jamais melange), les cretes de l'eau se croisent,
+// les veines de la lave coulent entre ses plaques.
 fn tex_d(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let page = floor(uv.y);
+    let id = page * 1024.0 + floor((uv.y - page) * 32.0) * 32.0 + floor(uv.x * 32.0);
+    let kind = select(select(select(0, 3, id == u.anim.z), 2, id == u.anim.y), 1, id == u.anim.x);
+    if (kind == 0) {
+        return tex_raw(uv, dx, dy);
+    }
+    let o = floor(uv * 32.0) / 32.0;
+    let f = fract(uv * 32.0);
+    let t = u.cam.w;
+    var a = vec2<f32>(t * 0.031, t * 0.017);
+    var b = vec2<f32>(-t * 0.022, t * 0.039);
+    if (kind > 1) {
+        a = vec2<f32>(t * 0.011, t * 0.006);
+        b = vec2<f32>(-t * 0.007, -t * 0.012);
+    }
+    let ca = tex_raw(o + fract(f + a) / 32.0, dx, dy);
+    let cb = tex_raw(o + fract(f + b) / 32.0, dx, dy);
+    let w = vec3<f32>(0.299, 0.587, 0.114);
+    return select(cb, ca, dot(ca.rgb, w) >= dot(cb.rgb, w));
+}
+
+fn tex_raw(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     let page = floor(uv.y);
     let p = vec2<f32>(uv.x, uv.y - page);
     let size = atlas_size();
@@ -213,13 +239,23 @@ fn lum_at(uv: vec2<f32>, d: vec2<f32>, lod: f32) -> f32 {
     return dot(c, vec3<f32>(0.299, 0.587, 0.114));
 }
 
-// Un point de la carte de relief : la tuile `o` (son coin), `f` la place dans la tuile (0 a 1, qui se repete).
+// Un point de la carte de relief : la tuile `o` (son coin), `f` la place dans la tuile (0 a 1, qui se repete). Lu
+// texel par texel et melange a la main : la tuile se repete sans deborder sur ses voisines, donc sans raccord.
 fn relief_at(o: vec2<f32>, f: vec2<f32>, lod: f32) -> vec4<f32> {
-    let m = 0.5 / 64.0 * exp2(max(lod, 0.0));
-    let q = clamp(fract(f), vec2<f32>(m), vec2<f32>(1.0 - m));
-    let page = floor(o.y + 0.5 / 32.0);
-    let p = o + q / 32.0;
-    return textureSampleLevel(relief_map, smooth_samp, vec2<f32>(p.x, p.y - page), i32(page), lod);
+    let lv = clamp(i32(round(lod)), 0, 5);
+    let size = 64i >> u32(lv);
+    let page = i32(floor(o.y + 0.5 / 32.0));
+    let tile = vec2<i32>(i32(round(o.x * 32.0)), i32(round((o.y - f32(page)) * 32.0)));
+    let base = tile * i32(size);
+    let p = fract(f) * f32(size) - 0.5;
+    let i0 = vec2<i32>(floor(p));
+    let t = p - floor(p);
+    let s = i32(size);
+    let a = textureLoad(relief_map, base + (i0 % s + s) % s, page, lv);
+    let b = textureLoad(relief_map, base + ((i0 + vec2<i32>(1, 0)) % s + s) % s, page, lv);
+    let c = textureLoad(relief_map, base + ((i0 + vec2<i32>(0, 1)) % s + s) % s, page, lv);
+    let d = textureLoad(relief_map, base + ((i0 + vec2<i32>(1, 1)) % s + s) % s, page, lv);
+    return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
 }
 
 // Ce qu'une image garde du fragment, calcule avant toute branche (les derivees l'exigent).
@@ -334,7 +370,7 @@ fn surface(i: VO, d: Deriv) -> Surf {
     var f = fract(i.uv * 32.0);
     let here = relief_at(o, f, lod);
     s.glow = here.b;
-    if (!terrain || lod > 2.5 || (u.look.z <= 0.0 && u.fx.y <= 0.0)) {
+    if (!terrain || lod > 2.5 || u.look.z <= 0.0) {
         return s;
     }
     let fade = clamp(2.5 - lod, 0.0, 1.0);
@@ -398,25 +434,13 @@ fn surface(i: VO, d: Deriv) -> Surf {
                 shadow = 1.0 - clamp(occ * 6.0, 0.0, 0.55) * near * fade;
             }
         }
-        let ff = clamp(f, vec2<f32>(0.013), vec2<f32>(0.987));
-        s.uv = o + ff / 32.0;
+        s.uv = o + fract(f) / 32.0;
     }
     // La normale du relief, d'apres la pente de la hauteur.
     let e = 1.0 / 64.0;
     let hx = depth_at(o, f - vec2<f32>(e, 0.0), lod) - depth_at(o, f + vec2<f32>(e, 0.0), lod);
     let hy = depth_at(o, f - vec2<f32>(0.0, e), lod) - depth_at(o, f + vec2<f32>(0.0, e), lod);
-    var m = normalize(n - 2.2 * k * (hx * tg + hy * bt) * fade);
-    // Aretes adoucies : au bord du bloc, la face s'arrondit vers l'exterieur.
-    if (u.fx.y > 0.0) {
-        let w = 0.07;
-        let a = normalize(tg);
-        let b = normalize(bt);
-        let su = fract(dot(i.wpos, a) + 0.0001);
-        let sv = fract(dot(i.wpos, b) + 0.0001);
-        let eu = (1.0 - smoothstep(0.0, w, min(su, 1.0 - su))) * select(1.0, -1.0, su < 0.5);
-        let ev = (1.0 - smoothstep(0.0, w, min(sv, 1.0 - sv))) * select(1.0, -1.0, sv < 0.5);
-        m = normalize(m + (a * eu + b * ev) * u.fx.y * 0.9 * fade);
-    }
+    let m = normalize(n - 2.2 * k * (hx * tg + hy * bt) * fade);
     let lit = 1.0 + 1.3 * (dot(m, l) - dot(n, l));
     s.f = clamp(lit, 0.55, 1.45) * shadow;
     // Le reflet des points brillants (minerais, clous, packs « PBR ») : la lumiere du ciel, renvoyee vers l'oeil.

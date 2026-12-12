@@ -56,6 +56,8 @@ pub struct Uniforms {
     pub zenith: [f32; 4],
     /// La vue du soleil : de la scene a la carte des ombres.
     pub shadow_vp: [[f32; 4]; 4],
+    /// Les tuiles animees : l'eau, la lave et les braises (leur numero dans l'atlas, -1 sans).
+    pub anim: [f32; 4],
 }
 
 impl Default for Uniforms {
@@ -72,6 +74,7 @@ impl Default for Uniforms {
             fx: [0.0; 4],
             zenith: [0.0; 4],
             shadow_vp: Mat4::IDENTITY.to_cols_array_2d(),
+            anim: [shared::blocks::t::WATER as f32, shared::blocks::t::LAVA as f32, shared::blocks::t::EMBER as f32, -1.0],
         }
     }
 }

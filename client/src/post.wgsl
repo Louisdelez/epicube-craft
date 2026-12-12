@@ -130,7 +130,7 @@ fn fs_post(i: PO) -> @location(0) vec4<f32> {
         col += textureSampleLevel(rays, smooth_samp, i.uv, 0.0).rgb * p.d.z * p.l.rgb;
     }
     if (p.d.w > 0.0) {
-        col += textureSampleLevel(bloom, smooth_samp, i.uv, 0.0).rgb * p.d.w * 1.6;
+        col += textureSampleLevel(bloom, smooth_samp, i.uv, 0.0).rgb * p.d.w * 0.9;
     }
     // L'ambiance de la contree : sa teinte, sa saturation, son contraste.
     col *= p.e.rgb;
