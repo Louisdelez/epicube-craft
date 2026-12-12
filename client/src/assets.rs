@@ -257,7 +257,40 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
                 }
                 log.push(format!("Textures : {}", atlas.display()));
             }
-            Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels au lieu de {AT} x {AT} ou {AT} x {}", atlas.display(), crate::atlas::PAGES * AT)),
+            // Un atlas deux fois plus grand : des textures en 128 (voir `texres`). Chaque case pleine se garde telle
+            // quelle pour l'atlas en 128, et se reduit de moitie pour les autres resolutions.
+            Ok((rgba, w, h)) if w == 2 * AT && h % (2 * AT) == 0 && h / (2 * AT) <= crate::atlas::PAGES => {
+                let (t, side) = (crate::atlas::TILE, 2 * AT);
+                let big = 2 * t;
+                for (ty, tx) in (0..h / big).flat_map(|ty| (0..side / big).map(move |tx| (ty, tx))) {
+                    let mut px = Vec::with_capacity(big * big * 4);
+                    for y in 0..big {
+                        let i = ((ty * big + y) * side + tx * big) * 4;
+                        px.extend_from_slice(&rgba[i..i + big * 4]);
+                    }
+                    if px.chunks_exact(4).all(|p| p[3] == 0) {
+                        continue;
+                    }
+                    for y in 0..t {
+                        for x in 0..t {
+                            let (mut c, mut a) = ([0u32; 3], 0u32);
+                            for d in 0..4 {
+                                let i = ((y * 2 + d / 2) * big + x * 2 + d % 2) * 4;
+                                let al = px[i + 3] as u32;
+                                a += al;
+                                for k in 0..3 {
+                                    c[k] += px[i + k] as u32 * al;
+                                }
+                            }
+                            let rgba = if a == 0 { [0; 4] } else { [(c[0] / a) as u8, (c[1] / a) as u8, (c[2] / a) as u8, (a / 4) as u8] };
+                            img.set_px(tx * t + x, ty * t + y, rgba);
+                        }
+                    }
+                    crate::texres::put_hd((ty * 32 + tx) as u16, px);
+                }
+                log.push(format!("Textures en 128 : {}", atlas.display()));
+            }
+            Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels au lieu de {AT} x {AT} ou {AT} x {} (ou le double, en 128)", atlas.display(), crate::atlas::PAGES * AT)),
             Err(e) => log.push(format!("{} illisible : {e}", atlas.display())),
         }
     }

@@ -5,6 +5,7 @@ struct U {
     params: vec4<f32>, // x = lumiere du jour, y = fin du brouillard, z = luminosite reglee, w = lumiere minimale
     sun: vec4<f32>,    // rgb = teinte de la lumiere du ciel
     opts: vec4<f32>,   // G21 : x = filtrage (0, 1 RGSS, 2 anisotrope), y = prises, z = dernier mipmap, w = feuilles decoupees
+    look: vec4<f32>,   // Textures : x = aplats de lumiere (0 doux, 1 paliers nets), y = ombres des coins, z = relief des blocs
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -14,7 +15,10 @@ struct U {
 // G21 : le fondu de chaque chunk (128 × 128, replie), de 0 (il apparait) a 1.
 @group(0) @binding(4) var fades: texture_2d<f32>;
 
-const ATLAS: f32 = 2048.0;
+// La taille d'une couche de l'atlas : 2048, ou 4096 pour les textures en 128.
+fn atlas_size() -> f32 {
+    return f32(textureDimensions(atlas).x);
+}
 
 struct VO {
     @builtin(position) pos: vec4<f32>,
@@ -68,8 +72,9 @@ fn tex(uv: vec2<f32>) -> vec4<f32> {
     let p = vec2<f32>(uv.x, uv.y - page);
     let dx = dpdx(uv);
     let dy = dpdy(uv);
-    let lx = length(dx) * ATLAS;
-    let ly = length(dy) * ATLAS;
+    let size = atlas_size();
+    let lx = length(dx) * size;
+    let ly = length(dy) * size;
     let top = u.opts.z;
     if (u.opts.x > 1.5) {
         let major = select(dy, dx, lx >= ly);
@@ -130,16 +135,67 @@ fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
     // Ombres en paliers, comme sur un celluloid.
     // Aplats de celluloid : on arrondit l'intensite, pas chaque couleur a part
     // (sinon la lumiere chaude des lanternes se decompose en anneaux rouges et jaunes).
+    // La force des aplats se regle (Parametres > Textures) : 0 une lumiere continue, 1 des paliers francs.
     let peak = max(max(lit.r, lit.g), max(lit.b, 0.001));
-    lit = mix(lit, lit * (floor(peak * 6.0 + 0.5) / 6.0 / peak), 0.75);
+    lit = mix(lit, lit * (floor(peak * 6.0 + 0.5) / 6.0 / peak), u.look.x);
+    // Ombres des coins : les sommets du terrain portent le nombre de blocs pleins autour d'eux (voir mesh::TERRAIN).
+    if (i.light.z > 0.02) {
+        let occ = clamp((i.light.z * 255.0 - 10.0) / 75.0, 0.0, 1.0);
+        lit *= 1.0 - u.look.y * 0.5 * occ;
+    }
     lit = max(lit, vec3<f32>(u.params.w));
     let f = clamp((i.dist - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
     return mix(u.fog.rgb, mix(base * lit, u.fog.rgb, f * f * (3.0 - 2.0 * f)), fade(i));
 }
 
+// La clarte d'un point de la tuile ou tombe `uv`, decale de `d` (en tuile) : on reste dans la tuile, qui se repete.
+fn lum_at(uv: vec2<f32>, d: vec2<f32>, lod: f32) -> f32 {
+    let o = floor(uv * 32.0) / 32.0;
+    let p = o + fract(fract(uv * 32.0) + d) / 32.0;
+    let page = floor(p.y);
+    let c = textureSampleLevel(atlas, samp, vec2<f32>(p.x, p.y - page), i32(page), lod).rgb;
+    return dot(c, vec3<f32>(0.299, 0.587, 0.114));
+}
+
+// Relief des blocs (Parametres > Textures) : la clarte de la texture sert de hauteur ; la normale de la face s'incline
+// selon sa pente, et la lumiere (d'en haut, un peu du sud-est, comme l'ombrage des faces) eclaire ou assombrit chaque
+// bosse. Le repere de la face vient des derivees : les variantes tournees ou retournees restent justes. De loin, rien.
+fn relief(i: VO, here: vec3<f32>) -> f32 {
+    let dp1 = dpdx(i.wpos);
+    let dp2 = dpdy(i.wpos);
+    let du1 = dpdx(i.uv);
+    let du2 = dpdy(i.uv);
+    let size = atlas_size();
+    let lod = log2(max(max(length(du1), length(du2)) * size, 1e-6));
+    let near = lod - log2(size / 2048.0);
+    var f = 1.0;
+    if (u.look.z > 0.0 && i.light.z > 0.02 && i.light.z < 0.5 && near < 2.0) {
+        var n = normalize(cross(dp1, dp2));
+        n = n * select(-1.0, 1.0, dot(n, u.cam.xyz - i.wpos) >= 0.0);
+        let p2 = cross(dp2, n);
+        let p1 = cross(n, dp1);
+        var tg = p2 * du1.x + p1 * du2.x;
+        var bt = p2 * du1.y + p1 * du2.y;
+        let k = inverseSqrt(max(max(dot(tg, tg), dot(bt, bt)), 1e-12));
+        tg *= k;
+        bt *= k;
+        let h = dot(here, vec3<f32>(0.299, 0.587, 0.114));
+        let e = 1.0 / 64.0;
+        let l0 = max(lod, 0.0);
+        let hx = lum_at(i.uv, vec2<f32>(e, 0.0), l0) - h;
+        let hy = lum_at(i.uv, vec2<f32>(0.0, e), l0) - h;
+        let light = normalize(vec3<f32>(0.4, 0.85, 0.35));
+        let m = normalize(n - 5.0 * u.look.z * (hx * tg + hy * bt));
+        let fade = clamp(2.0 - near, 0.0, 1.0);
+        f = clamp(1.0 + 1.3 * (dot(m, light) - dot(n, light)) * fade, 0.6, 1.4);
+    }
+    return f;
+}
+
 @fragment
 fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     var t = tex(i.uv);
+    let r = relief(i, t.rgb);
     // G79 : le flanc du bloc d'herbe (teinte marquee a 250) : seule sa bordure d'herbe (alpha 254) prend la teinte du
     // pays ; la terre reste telle quelle.
     var j = i;
@@ -149,13 +205,13 @@ fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     // G21 : feuilles pleines (tint.a < 1 marque le feuillage) : les trous prennent la couleur sombre du feuillage.
     if (u.opts.w < 0.5 && i.tint.a < 0.995 && t.a < 0.3) {
         let page = floor(i.uv.y);
-        let avg = textureSampleLevel(atlas, samp, vec2<f32>(i.uv.x, i.uv.y - page), i32(page), 4.0);
+        let avg = textureSampleLevel(atlas, samp, vec2<f32>(i.uv.x, i.uv.y - page), i32(page), 4.0 + log2(atlas_size() / 2048.0));
         t = vec4<f32>(avg.rgb * 0.45, 1.0);
     }
     if (t.a < 0.3) {
         discard;
     }
-    return vec4<f32>(shade(j, t), 1.0);
+    return vec4<f32>(shade(j, vec4<f32>(t.rgb * r, t.a)), 1.0);
 }
 
 // Les blocs pleins et opaques (pierre, terre, bois...) : leur texture n'a pas de trou, donc pas de `discard`.
@@ -163,11 +219,12 @@ fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
 @fragment
 fn fs_solid(i: VO) -> @location(0) vec4<f32> {
     let t = tex(i.uv);
+    let r = relief(i, t.rgb);
     var j = i;
     if (abs(i.tint.a - 250.0 / 255.0) < 0.002 && t.a > 0.998) {
         j.tint = vec4<f32>(1.0, 1.0, 1.0, 1.0);
     }
-    return vec4<f32>(shade(j, t), 1.0);
+    return vec4<f32>(shade(j, vec4<f32>(t.rgb * r, t.a)), 1.0);
 }
 
 // Lueur : une silhouette blanche translucide, decoupee comme la texture.

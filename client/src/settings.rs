@@ -147,6 +147,15 @@ pub struct Settings {
     /// Les extensions que le joueur a allumees ou eteintes (voir `extensions`) ; une extension absente garde son
     /// etat d'origine.
     pub extensions: std::collections::BTreeMap<String, bool>,
+    /// Textures : la resolution des blocs (0 = 16, 1 = 32, 2 = 64, 3 = 128 ; voir `texres`), les variantes des blocs,
+    /// le relief des blocs, les ombres des coins et la force des aplats de lumiere (0 a 1).
+    pub tex_res: u8,
+    pub variants: bool,
+    pub relief: f32,
+    pub corner_shadows: f32,
+    pub light_steps: f32,
+    /// Les packs de ressources allumes, du plus prioritaire au moins prioritaire (voir `packs`).
+    pub packs: Vec<String>,
 }
 
 impl Default for Settings {
@@ -248,6 +257,12 @@ impl Default for Settings {
             rotate_cart: false,
             unicode_font: false,
             extensions: Default::default(),
+            tex_res: crate::texres::DEFAULT,
+            variants: true,
+            relief: if crate::texres::HD_OFFERED { 0.6 } else { 0.0 },
+            corner_shadows: 0.6,
+            light_steps: 0.6,
+            packs: Vec::new(),
         }
     }
 }
@@ -403,6 +418,12 @@ impl Settings {
                 "pseudo" if !v.is_empty() => s.name = v.chars().take(16).collect(),
                 "adresse" if !v.is_empty() => s.address = v.chars().take(40).collect(),
                 "touches_version" => keys_version = v.parse().unwrap_or(1),
+                "textures_resolution" => s.tex_res = v.parse().unwrap_or(crate::texres::DEFAULT).min(if crate::texres::HD_OFFERED { 3 } else { 2 }),
+                "variantes_blocs" => s.variants = flag,
+                "relief_blocs" => s.relief = v.parse().unwrap_or(s.relief).clamp(0.0, 1.0),
+                "ombres_coins" => s.corner_shadows = v.parse().unwrap_or(s.corner_shadows).clamp(0.0, 1.0),
+                "aplats_lumiere" => s.light_steps = v.parse().unwrap_or(s.light_steps).clamp(0.0, 1.0),
+                "packs" => s.packs = v.split(',').filter(|id| shared::mods::valid_id(id)).map(str::to_string).collect(),
                 k if k.starts_with("extension_") => {
                     let id = &k["extension_".len()..];
                     if shared::mods::valid_id(id) {
@@ -483,6 +504,7 @@ impl Settings {
                 self.toast_time
             )
             + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
+            + &format!("textures_resolution={}\nvariantes_blocs={}\nrelief_blocs={}\nombres_coins={}\naplats_lumiere={}\npacks={}\n", self.tex_res, self.variants as u8, self.relief, self.corner_shadows, self.light_steps, self.packs.join(","))
             + &self.extensions.iter().map(|(id, on)| format!("extension_{id}={}\n", *on as u8)).collect::<String>()
             + &crate::audio::CATS.iter().zip(self.vol_cats).map(|(c, v)| format!("{}={v}\n", c.1)).collect::<String>()
             + &self.controls.to_text();

@@ -89,6 +89,7 @@ pub fn uniforms(spin: f32, w: f32, h: f32, t: f32) -> Uniforms {
         params: [1.0, 200.0, 0.5, 0.0],
         sun: [1.0; 4],
         opts: [0.0, 1.0, (gfx::MIPS - 1) as f32, 1.0],
+        look: [0.75, 0.0, 0.0, 0.0],
     }
 }
 

@@ -39,6 +39,8 @@ mod kensa;
 mod kinchaku;
 mod library;
 mod extensions;
+mod packs;
+mod texres;
 mod menu;
 mod mesh;
 mod mesher;
@@ -6644,8 +6646,9 @@ impl App {
         {
             use std::sync::atomic::Ordering::Relaxed;
             let blend = st.biome_blend.min(7);
-            if mesh::SMOOTH.load(Relaxed) != st.smooth_light || mesh::BLEND.load(Relaxed) != blend {
+            if mesh::SMOOTH.load(Relaxed) != st.smooth_light || mesh::BLEND.load(Relaxed) != blend || mesh::VARIED.load(Relaxed) != st.variants {
                 mesh::SMOOTH.store(st.smooth_light, Relaxed);
+                mesh::VARIED.store(st.variants, Relaxed);
                 mesh::BLEND.store(blend, Relaxed);
                 let all: Vec<(i32, i32)> = self.world.chunks.keys().copied().collect();
                 self.dirty.extend(all);
@@ -7559,7 +7562,9 @@ impl App {
             fog,
             params: [daylight, fog_end, st.brightness, ambient],
             sun: [sun_tint[0], sun_tint[1], sun_tint[2], 0.0],
-            opts: [st.filtering as f32, (1u32 << st.aniso) as f32, st.mipmaps as f32, st.cutout_leaves as u8 as f32],
+            // Textures en 128 : l'atlas a un niveau de detail de plus, le dernier choisi se decale d'autant.
+            opts: [st.filtering as f32, (1u32 << st.aniso) as f32, (st.mipmaps as usize + texres::scale() - 1) as f32, st.cutout_leaves as u8 as f32],
+            look: [st.light_steps, if st.smooth_light { st.corner_shadows } else { 0.0 }, st.relief, 0.0],
         };
 
         // Les listes de l'image precedente, videes : leur memoire resert (elles etaient refaites de zero a chaque image).
@@ -9397,6 +9402,9 @@ pub struct Shell {
     pub library: Option<library::Library>,
     /// Parametres -> Extensions, quand la page est ouverte.
     pub ext_page: Option<extensions::Page>,
+    /// Les pages des textures (resolution, relief, lumiere) et des packs de ressources.
+    pub tex_page: bool,
+    pub packs_page: Option<packs::Page>,
     /// L'editeur de skin, quand il est ouvert.
     pub skin: Option<skin::Editor>,
     /// Les commandes tactiles (telephone, tablette).
@@ -9477,10 +9485,21 @@ pub struct ReglagesPage {
 }
 
 /// Construit textures et modeles, puis applique le dossier de ressources s'il existe.
+/// Les ressources du jeu telles qu'on les voit : le dessin du jeu, les packs allumes, le dossier `assets`, puis la
+/// resolution choisie des textures des blocs (`texres`).
 fn build_assets() -> (atlas::Img, Vec<Model>, items3d::Shapes, Vec<String>) {
+    let mut out = build_raw();
+    texres::apply(&mut out.0);
+    out
+}
+
+/// Les memes, a la resolution du dessin (pour les exporter).
+pub(crate) fn build_raw() -> (atlas::Img, Vec<Model>, items3d::Shapes, Vec<String>) {
     let mut img = atlas::build();
     let mut models = models::build(&mut img);
-    let mut log = assets::load(Path::new(assets::DIR), &mut img, &mut models);
+    texres::clear_hd();
+    let mut log = packs::apply(&mut img, &mut models);
+    log.extend(assets::load(Path::new(assets::DIR), &mut img, &mut models));
     // Les objets : leurs modeles integres, puis les fichiers Blockbench s'il y en a ; les icones en decoulent.
     let mut shapes = items3d::build(&mut img);
     log.extend(items3d::load(Path::new(assets::DIR), &mut img, &mut shapes));
@@ -9816,10 +9835,11 @@ impl Shell {
             Action::Quit => self.quit = true,
             Action::Leave => self.leave(gfx),
             Action::Export => {
-                // Sur le web et les telephones, la copie de l'atlas n'est pas gardee : on la refait pour l'export.
+                // Sur le web et les telephones, la copie de l'atlas n'est pas gardee ; ailleurs, elle est a la
+                // resolution choisie : on refait le dessin du jeu pour l'export.
                 let fresh;
-                let atlas = if self.atlas.0.is_empty() {
-                    fresh = build_assets().0;
+                let atlas = if self.atlas.0.is_empty() || texres::level() != 1 {
+                    fresh = build_raw().0;
                     &fresh
                 } else {
                     &self.atlas
@@ -9832,13 +9852,7 @@ impl Shell {
                 });
             }
             Action::Reload => {
-                let (img, models, shapes, log) = build_assets();
-                gfx.set_atlas(&img.0);
-                nobori::repaint();
-                ezu::repaint();
-                self.atlas = if LIGHT_MEMORY { atlas::Img(Vec::new()) } else { img };
-                self.models = models;
-                self.shapes = shapes;
+                let log = self.reload_assets(gfx);
                 self.status = Some(if log.is_empty() {
                     "Aucun fichier dans assets : ressources integrees".to_string()
                 } else {
@@ -9851,8 +9865,29 @@ impl Shell {
         }
     }
 
+    /// Refait l'atlas et les modeles (ressources, packs, resolution des textures) et les envoie a la carte.
+    fn reload_assets(&mut self, gfx: &mut Gfx) -> Vec<String> {
+        let (img, models, shapes, log) = build_assets();
+        gfx.set_atlas(&img.0);
+        nobori::repaint();
+        ezu::repaint();
+        self.atlas = if LIGHT_MEMORY { atlas::Img(Vec::new()) } else { img };
+        self.models = models;
+        self.shapes = shapes;
+        log
+    }
+
     fn frame(&mut self, dt: f32, inp: &Input, gfx: &mut Gfx, window: &Window, grabbed: bool) {
         self.t += dt;
+        // Textures : une autre resolution ou d'autres packs refont l'atlas (le 128 demande de relancer le jeu, voir
+        // `texres`).
+        if self.settings.tex_res != texres::level() || self.settings.packs != packs::enabled() {
+            texres::set_level(self.settings.tex_res);
+            packs::set_enabled(&self.settings.packs);
+            for l in self.reload_assets(gfx) {
+                println!("{l}");
+            }
+        }
         audio::volumes(self.settings.volumes());
         if self.game.is_none() {
             audio::hush();
@@ -9956,6 +9991,8 @@ impl Shell {
             }
             self.library = None;
             self.ext_page = None;
+            self.packs_page = None;
+            self.tex_page = false;
             self.close_skin();
             self.field = 0;
         }
@@ -10560,6 +10597,10 @@ pub fn run() {
         }
     };
     demarrage::step("textures");
+    // La resolution des textures et les packs allumes ; le 128 demande un atlas double, cree avec le moteur graphique.
+    texres::set_level(settings.tex_res);
+    texres::set_scale(if settings.tex_res == texres::HD && texres::HD_OFFERED { 2 } else { 1 });
+    packs::set_enabled(&settings.packs);
     let (img, models, shapes, log) = build_assets();
     for l in &log {
         println!("{l}");
@@ -10650,6 +10691,8 @@ pub fn run() {
         pano_spin: 0.0,
         library: None,
         ext_page: None,
+        tex_page: false,
+        packs_page: None,
         skin: None,
         touch: touch::Touch::new(cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) || std::env::var_os("EPICUBE_TACTILE").is_some()),
         osk: osk::Osk::default(),

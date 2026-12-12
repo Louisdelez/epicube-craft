@@ -5,7 +5,7 @@
 À l'écran titre :
 
 - **Jouer** : la liste des modes de jeu ; pour chacun, les parties à rejoindre et un « + » pour créer aussitôt la sienne, publique ou privée (voir [Jouer et serveurs](serveur.md)).
-- **Paramètres** : affichage, son, micro, performances, et les [extensions](extensions.md) (boussole, mini-carte, images par seconde et ping, vision nocturne, équipement), chacune avec son interrupteur.
+- **Paramètres** : affichage, son, micro, performances, [textures et packs de ressources](ressources.md#textures), et les [extensions](extensions.md) (boussole, mini-carte, images par seconde et ping, vision nocturne, équipement), chacune avec son interrupteur.
 
 À la création d'un monde, vous réglez aussi le [mode de jeu](#modes-de-jeu), la [difficulté](#difficultés) et la **triche** (le droit de changer de mode et d'utiliser les commandes qui modifient la partie).
 
@@ -122,6 +122,10 @@ Les mêmes règles valent contre les créatures et, quand la partie l'autorise, 
 ### Extensions
 
 **Paramètres → Extensions** allume et éteint ce qui ne change que votre affichage : boussole en haut, mini-carte en haut à droite, images par seconde et ping en haut à gauche, vision nocturne (touche **N**), armure et objet tenu avec leur usure en bas à droite. On y télécharge, ajoute et crée d'autres extensions : voir [Extensions](extensions.md).
+
+### Textures et packs de ressources
+
+**Paramètres → Textures** choisit la résolution des blocs (16, 32, 64 ou 128 pixels de côté), les variantes des blocs, leur relief, les ombres des coins et la force des aplats de lumière. **Paramètres → Packs** allume les packs de ressources du dossier `packs/` et en crée. Voir [Modifier les ressources](ressources.md#textures).
 
 ### Skin
 

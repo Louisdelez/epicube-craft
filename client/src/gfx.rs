@@ -43,6 +43,8 @@ pub struct Uniforms {
     /// G21 : le filtrage (0 aucun, 1 RGSS, 2 anisotrope), l'anisotropie (2, 4 ou 8 prises), le dernier niveau de
     /// mipmap (0 a 4), les feuilles decoupees (1) ou pleines (0).
     pub opts: [f32; 4],
+    /// Textures : les aplats de lumiere (0 a 1), les ombres des coins (0 a 1), le relief des blocs (0 a 1).
+    pub look: [f32; 4],
 }
 
 /// Reglages de la passe finale.
@@ -307,6 +309,8 @@ pub struct Gfx {
     /// Premiere erreur signalee par le moteur graphique depuis la derniere lecture.
     fault: Arc<Mutex<Option<String>>>,
     atlas_tex: wgpu::Texture,
+    /// L'atlas de la carte est `atlas_k` fois plus grand que celui du jeu (2 pour les textures en 128).
+    atlas_k: usize,
 }
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -364,6 +368,11 @@ const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float
 /// Niveaux de detail de l'atlas : chaque tuile de 64 px se reduit jusqu'a 1 px.
 pub const MIPS: u32 = 7;
 
+/// Les niveaux de detail d'un atlas `k` fois plus grand : un de plus par doublement, pour finir au meme pixel.
+fn mips_for(k: usize) -> u32 {
+    MIPS + k.max(1).trailing_zeros()
+}
+
 /// Reduit une image RGBA carree de moitie ; la couleur est ponderee par l'opacite pour eviter les franges sombres.
 fn halve(src: &[u8], w: usize) -> Vec<u8> {
     halve_rect(src, w, w)
@@ -397,9 +406,14 @@ fn halve_rect(src: &[u8], w: usize, h: usize) -> Vec<u8> {
 /// Ecrit une page de l'atlas (un carre de AT pixels) dans sa couche de la texture : la page `page` des
 /// coordonnees de texture (0 le jeu, 1 les mods, puis la suite du jeu).
 /// Les pages du jeu de l'atlas (toutes sauf celle des mods), empilees dans `atlas`.
-fn write_game_pages(queue: &wgpu::Queue, tex: &wgpu::Texture, atlas: &[u8]) {
+/// Textures en 128 (`texres`) : l'atlas de la carte est deux fois plus grand, chaque page y est refaite a sa taille.
+fn write_game_pages(queue: &wgpu::Queue, tex: &wgpu::Texture, atlas: &[u8], k: usize) {
     for page in (0..crate::atlas::PAGES).filter(|p| *p != 1) {
-        write_atlas(queue, tex, &atlas[page * AT * AT * 4..], page);
+        if k == 2 {
+            write_atlas(queue, tex, &crate::texres::page_hd(atlas, page), 2 * AT, page);
+        } else {
+            write_atlas(queue, tex, &atlas[page * AT * AT * 4..], AT, page);
+        }
     }
 }
 
@@ -418,10 +432,10 @@ pub fn pano_uv(face: usize) -> (f32, f32) {
     ((face % 2) as f32 * 0.5, (PANO_LAYER + face / 4) as f32 + (face % 4 / 2) as f32 * 0.5)
 }
 
-fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], page: usize) {
-    let mut level = square[..AT * AT * 4].to_vec();
-    let mut w = AT;
-    for mip in 0..MIPS {
+fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], side: usize, page: usize) {
+    let mut level = square[..side * side * 4].to_vec();
+    let mut w = side;
+    for mip in 0..mips_for(side / AT) {
         let origin = wgpu::Origin3d { x: 0, y: 0, z: page as u32 };
         queue.write_texture(
             wgpu::ImageCopyTexture { texture: tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
@@ -603,13 +617,15 @@ impl Gfx {
         crate::demarrage::step("surface");
         surface.configure(&device, &config);
 
-        // Atlas de textures.
+        // Atlas de textures ; en 128 (`texres`), deux fois plus grand, si la carte le permet.
+        let k = if crate::texres::scale() == 2 && device.limits().max_texture_dimension_2d >= 2 * AT as u32 { 2 } else { 1 };
+        crate::texres::set_scale(k);
         let tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atlas"),
             // Une couche par page : le jeu, les mods, puis la suite du jeu (la suite du jeu, les blocs teints, les
             // pierres...). Chaque couche a ses niveaux de detail : une page ne deborde jamais sur l'autre.
-            size: wgpu::Extent3d { width: AT as u32, height: AT as u32, depth_or_array_layers: ATLAS_LAYERS },
-            mip_level_count: MIPS,
+            size: wgpu::Extent3d { width: (k * AT) as u32, height: (k * AT) as u32, depth_or_array_layers: ATLAS_LAYERS },
+            mip_level_count: mips_for(k),
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
@@ -617,7 +633,7 @@ impl Gfx {
             view_formats: &[],
         });
         crate::demarrage::step("atlas");
-        write_game_pages(&queue, &tex, atlas);
+        write_game_pages(&queue, &tex, atlas, k);
         crate::demarrage::step("shaders");
         let tex_view = tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -898,6 +914,7 @@ impl Gfx {
             cave: None,
             backend,
             atlas_tex: tex,
+            atlas_k: k,
             instance,
             window,
             asleep: false,
@@ -937,19 +954,23 @@ impl Gfx {
     }
 
     pub fn set_atlas(&mut self, atlas: &[u8]) {
-        write_game_pages(&self.queue, &self.atlas_tex, atlas);
+        write_game_pages(&self.queue, &self.atlas_tex, atlas, self.atlas_k);
     }
+
 
     /// Textures des mods de la partie : un carre de AT pixels, range sous l'atlas du jeu.
     pub fn set_mod_atlas(&mut self, tiles: &[u8]) {
-        write_atlas(&self.queue, &self.atlas_tex, tiles, 1);
+        let k = self.atlas_k;
+        write_atlas(&self.queue, &self.atlas_tex, &crate::texres::upscale(&tiles[..AT * AT * 4], AT, AT, k), k * AT, 1);
     }
 
     /// Ecrit un skin (`skin::SIZE` pixels de cote) dans sa case de l'atlas, a tous les niveaux de detail.
     pub fn write_skin(&mut self, slot: usize, skin: &[u8]) {
+        let k = self.atlas_k;
         let (sx, sy) = crate::skin::origin(slot);
-        let (mut level, mut w) = (skin.to_vec(), crate::skin::SIZE);
-        for mip in 0..MIPS {
+        let (sx, sy) = (sx * k, sy * k);
+        let (mut level, mut w) = (crate::texres::upscale(skin, crate::skin::SIZE, crate::skin::SIZE, k), k * crate::skin::SIZE);
+        for mip in 0..mips_for(k) {
             if w == 0 {
                 break;
             }
@@ -969,10 +990,11 @@ impl Gfx {
 
     /// G110 : ecrit une vue du panorama du titre (PANO_SIDE de cote) dans sa case de l'atlas, a tous les niveaux.
     pub fn write_panorama(&mut self, face: usize, rgba: &[u8]) {
+        let k = self.atlas_k;
         let side = PANO_SIDE as usize;
-        let (x0, y0, z) = ((face % 2) * side, (face % 4 / 2) * side, (PANO_LAYER + face / 4) as u32);
-        let (mut level, mut w) = (rgba[..side * side * 4].to_vec(), side);
-        for mip in 0..MIPS {
+        let (x0, y0, z) = ((face % 2) * side * k, (face % 4 / 2) * side * k, (PANO_LAYER + face / 4) as u32);
+        let (mut level, mut w) = (crate::texres::upscale(&rgba[..side * side * 4], side, side, k), side * k);
+        for mip in 0..mips_for(k) {
             let k = 1usize << mip;
             let origin = wgpu::Origin3d { x: (x0 / k) as u32, y: (y0 / k) as u32, z };
             self.queue.write_texture(
@@ -1000,9 +1022,10 @@ impl Gfx {
     /// Ecrit une image de `wt` tuiles sur `ht` dans l'atlas, a partir de la tuile `tile` (son coin haut-gauche).
     fn write_rect(&mut self, tile: u16, px: &[u8], wt: usize, ht: usize) {
         let tile = tile as usize;
-        let (tx, ty) = ((tile % 32) * TILE, (tile % 1024 / 32) * TILE);
-        let (mut level, mut w, mut h) = (px.to_vec(), wt * TILE, ht * TILE);
-        for mip in 0..MIPS {
+        let k = self.atlas_k;
+        let (tx, ty) = ((tile % 32) * TILE * k, (tile % 1024 / 32) * TILE * k);
+        let (mut level, mut w, mut h) = (crate::texres::upscale(px, wt * TILE, ht * TILE, k), wt * TILE * k, ht * TILE * k);
+        for mip in 0..mips_for(k) {
             if w == 0 || h == 0 {
                 break;
             }

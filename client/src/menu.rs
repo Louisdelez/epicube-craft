@@ -972,7 +972,18 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         }
         Screen::Settings | Screen::PauseSettings => {
             if sh.skin.is_none() {
-                title(&mut wd, if sh.ext_page.is_some() { "Extensions" } else if sh.keys_page { "Contrôles" } else { "Paramètres" }, (h * 0.06).floor(), 3.0 * s);
+                let name = if sh.ext_page.is_some() {
+                    "Extensions"
+                } else if sh.packs_page.is_some() {
+                    "Packs de ressources"
+                } else if sh.tex_page {
+                    "Textures"
+                } else if sh.keys_page {
+                    "Contrôles"
+                } else {
+                    "Paramètres"
+                };
+                title(&mut wd, name, (h * 0.06).floor(), 3.0 * s);
             }
             // Deux colonnes.
             let cw = 190.0 * s;
@@ -1051,6 +1062,157 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     crate::skin::Ask::Close => sh.close_skin(),
                     crate::skin::Ask::Saved => sh.skin_saved(),
                     crate::skin::Ask::Nothing => {}
+                }
+                return action;
+            }
+            if let Some(pg) = sh.packs_page.as_mut() {
+                // Les packs de ressources : d'autres textures et modeles, allumes par un interrupteur, le plus haut de la
+                // liste l'emportant (voir `packs`).
+                let lw = (w - 24.0 * s).min(440.0 * s);
+                let lx = ((w - lw) / 2.0).floor();
+                let ry = y0 - 8.0 * s;
+                const PER_PAGE: usize = 6;
+                let rh = 27.0 * s;
+                let on = sh.settings.packs.clone();
+                let list = pg.ordered(&on);
+                if list.is_empty() {
+                    let msg = "Aucun pack : créez-en un, ou déposez-en dans le dossier des packs.";
+                    wd.ui.text(((w - Ui::text_width(msg, s)) / 2.0).floor(), ry + 4.0 * s, s, msg, GREY);
+                }
+                let pages = list.len().div_ceil(PER_PAGE).max(1);
+                pg.page = pg.page.min(pages - 1);
+                let mut packs = on.clone();
+                for (k, p) in list.iter().enumerate().skip(pg.page * PER_PAGE).take(PER_PAGE) {
+                    let y = ry + (k - pg.page * PER_PAGE) as f32 * (rh + 2.0 * s);
+                    let lit = on.contains(&p.id);
+                    wd.ui.bevel(lx, y, lw, rh, s, [0.09, 0.09, 0.12, 0.92], [0.05, 0.05, 0.07, 1.0], [0.3, 0.31, 0.38, 1.0]);
+                    let by = if p.author.is_empty() { String::new() } else { format!(" - {}", p.author) };
+                    let rank = if lit { format!("{}. ", k + 1) } else { String::new() };
+                    wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, &format!("{rank}{} {}{by}", p.name, p.version), if lit { WHITE } else { GREY });
+                    let lines = crate::chatbox::wrap(&p.description, s, lw - 130.0 * s);
+                    if let Some(first) = lines.first() {
+                        let line = if lines.len() > 1 { format!("{first}...") } else { first.clone() };
+                        wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, &line, GREY);
+                    }
+                    let mut v = lit;
+                    if wd.switch(lx + lw - 36.0 * s, y + 6.5 * s, &mut v) {
+                        if v {
+                            // Un pack qu'on allume passe en tete : il l'emporte sur les autres.
+                            packs.insert(0, p.id.clone());
+                        } else {
+                            packs.retain(|id| id != &p.id);
+                        }
+                    }
+                    if lit {
+                        // Monter ou descendre dans l'ordre des packs allumes.
+                        let i = on.iter().position(|id| id == &p.id).unwrap_or(0);
+                        let bw2 = 34.0 * s;
+                        if i > 0 && wd.button(lx + lw - 118.0 * s, y + 3.5 * s, bw2, bh, "Haut") {
+                            packs.swap(i, i - 1);
+                        }
+                        if i + 1 < on.len() && wd.button(lx + lw - 80.0 * s, y + 3.5 * s, bw2 + 4.0 * s, bh, "Bas") {
+                            packs.swap(i, i + 1);
+                        }
+                    }
+                }
+                if packs != on {
+                    sh.settings.packs = packs;
+                }
+                let by = ry + PER_PAGE as f32 * (rh + 2.0 * s) + 2.0 * s;
+                if pages > 1 {
+                    if wd.button(lx, by, 80.0 * s, bh, "Précédent") {
+                        pg.page = pg.page.saturating_sub(1);
+                    }
+                    if wd.button(lx + lw - 80.0 * s, by, 80.0 * s, bh, "Suivant") {
+                        pg.page = (pg.page + 1).min(pages - 1);
+                    }
+                    wd.label(lx, by, lw, bh, &format!("{} / {pages}", pg.page + 1), GREY);
+                }
+                let ay = if pages > 1 { by + bh + 4.0 * s } else { by };
+                let third = ((lw - 4.0 * s) / 3.0).floor();
+                if wd.button(lx, ay, third, bh, "Créer") {
+                    let (img, models, _, _) = crate::build_raw();
+                    pg.create(&img, &models);
+                }
+                if wd.button(lx + third + 2.0 * s, ay, third, bh, "Ouvrir le dossier") {
+                    pg.open_dir();
+                }
+                if wd.button(lx + 2.0 * (third + 2.0 * s), ay, lw - 2.0 * (third + 2.0 * s), bh, "Recharger") {
+                    pg.rescan();
+                    pg.note = Some("Packs relus.".into());
+                    action = Action::Reload;
+                }
+                let note = pg.note.clone().unwrap_or_else(|| "Le pack le plus haut l'emporte ; le dossier assets passe encore par-dessus.".into());
+                let lines = crate::chatbox::wrap(&note, s, lw);
+                for (k, l) in lines.iter().take(2).enumerate() {
+                    let col = if pg.note.is_some() { [0.6, 1.0, 0.6, 1.0] } else { GREY };
+                    wd.ui.text(((w - Ui::text_width(l, s)) / 2.0).floor(), ay + bh + 5.0 * s + k as f32 * 10.0 * s, s, l, col);
+                }
+                if wd.button(x, ay + bh + 26.0 * s, bw, bh, "Retour") {
+                    sh.packs_page = None;
+                }
+                return action;
+            }
+            if sh.tex_page {
+                // Les textures : leur resolution (voir `texres`), les variantes et le relief des blocs, les ombres des
+                // coins et les aplats de lumiere.
+                let st = &mut sh.settings;
+                let top = if crate::texres::HD_OFFERED { 4 } else { 3 };
+                if wd.button(x1, row(0.0), cw, bh, &format!("Résolution : {}", crate::texres::LEVELS[st.tex_res.min(3) as usize])) {
+                    st.tex_res = (st.tex_res + 1) % top;
+                }
+                wd.toggle(x1, row(1.0), cw, bh, "Variantes des blocs", &mut st.variants);
+                let pct = |v: f32, zero: &str| if v <= 0.0 { zero.to_string() } else { format!("{:.0} %", v * 100.0) };
+                let mut v = st.relief;
+                wd.slider(70, x1, row(2.0), cw, bh, &format!("Relief des blocs : {}", pct(v, "non")), &mut v, &mut sh.drag);
+                st.relief = (v * 20.0).round() / 20.0;
+                let mut v = st.corner_shadows;
+                wd.slider(71, x1, row(3.0), cw, bh, &format!("Ombres des coins : {}", pct(v, "non")), &mut v, &mut sh.drag);
+                st.corner_shadows = (v * 20.0).round() / 20.0;
+                let mut v = st.light_steps;
+                wd.slider(72, x1, row(4.0), cw, bh, &format!("Aplats de lumière : {}", pct(v, "lumière continue")), &mut v, &mut sh.drag);
+                st.light_steps = (v * 20.0).round() / 20.0;
+                // A droite, ce que fait la resolution choisie.
+                let about = match st.tex_res {
+                    0 => "16 x 16 : le dessin réduit de moitié, de gros pixels nets.".to_string(),
+                    1 => "32 x 32 : le dessin du jeu, tel quel.".to_string(),
+                    2 => "64 x 64 : chaque pixel du dessin prend du relief (un liseré clair côté lumière, une ombre de l'autre) et un grain fin. Même mémoire que le 32.".to_string(),
+                    _ => "128 x 128 : le relief en plus fin encore ; les packs dessinés en 128 s'affichent en entier. Ordinateur seulement : environ 800 Mo de mémoire graphique.".to_string(),
+                };
+                let pending = match (st.tex_res == crate::texres::HD, crate::texres::scale() == 2) {
+                    (true, false) => Some("Relancez le jeu pour passer en 128 x 128 (en attendant : 64 x 64)."),
+                    (false, true) => Some("Relancez le jeu pour libérer la mémoire du 128 x 128."),
+                    _ => None,
+                };
+                let mut ty = row(0.0) + 2.0 * s;
+                for l in crate::chatbox::wrap(&about, s, cw) {
+                    wd.ui.text(x2, ty, s, &l, GREY);
+                    ty += 10.0 * s;
+                }
+                if let Some(p) = pending {
+                    ty += 4.0 * s;
+                    for l in crate::chatbox::wrap(p, s, cw) {
+                        wd.ui.text(x2, ty, s, &l, [1.0, 0.85, 0.4, 1.0]);
+                        ty += 10.0 * s;
+                    }
+                }
+                let more = [
+                    "Variantes : la terre, la pierre, le sable ou les feuilles tournent d'un bloc à l'autre.",
+                    "Relief : la texture se creuse et s'éclaire selon la lumière.",
+                ];
+                ty += 6.0 * s;
+                for m in more {
+                    for l in crate::chatbox::wrap(m, s, cw) {
+                        wd.ui.text(x2, ty, s, &l, GREY);
+                        ty += 10.0 * s;
+                    }
+                    ty += 3.0 * s;
+                }
+                if !crate::plat::WEB && wd.button(x2, row(4.0), cw, bh, "Packs de ressources") {
+                    sh.packs_page = Some(crate::packs::Page::open());
+                }
+                if wd.button(x, row(6.0) + 12.0 * s, bw, bh, "Retour") {
+                    sh.tex_page = false;
                 }
                 return action;
             }
@@ -1747,13 +1909,25 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if wd.button(x2 + cw - half, row(7.0) + 12.0 * s, half, bh, &format!("Langue : {lang}")) {
                 st.lang = (st.lang + 1) % crate::langue::LANGS.len() as u8;
             }
-            // Ressources modifiables.
+            // Textures et ressources modifiables.
             let ry = row(8.0) + 14.0 * s;
-            if !crate::plat::WEB && wd.button(x1, ry, cw, bh, "Exporter les ressources") {
-                action = Action::Export;
-            }
-            if !crate::plat::WEB && wd.button(x2, ry, cw, bh, "Recharger les ressources") {
-                action = Action::Reload;
+            if crate::plat::WEB {
+                if wd.button(x1, ry, cw, bh, "Textures") {
+                    sh.tex_page = true;
+                }
+            } else {
+                if wd.button(x1, ry, half, bh, "Textures") {
+                    sh.tex_page = true;
+                }
+                if wd.button(x1 + cw - half, ry, half, bh, "Packs") {
+                    sh.packs_page = Some(crate::packs::Page::open());
+                }
+                if wd.button(x2, ry, half, bh, "Exporter") {
+                    action = Action::Export;
+                }
+                if wd.button(x2 + cw - half, ry, half, bh, "Recharger") {
+                    action = Action::Reload;
+                }
             }
             if let Some(msg) = &sh.status {
                 wd.ui.text(x1, ry + bh + 4.0 * s, s, msg, [0.6, 1.0, 0.6, 1.0]);

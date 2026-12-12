@@ -19,7 +19,9 @@ pub const FACES: [([i32; 3], [[f32; 3]; 4]); 6] = [
     ([0, 0, -1], [[1., 0., 0.], [0., 0., 0.], [0., 1., 0.], [1., 1., 0.]]),
 ];
 pub const UVS: [[f32; 2]; 4] = [[0., 1.], [1., 1.], [1., 0.], [0., 0.]];
-pub const SHADE: [u8; 6] = [204, 204, 255, 128, 166, 166];
+/// L'ombrage de chaque face (+x, -x, +y, -y, +z, -z) : la lumiere vient d'en haut, un peu du sud-est ; chaque flanc a
+/// sa propre valeur, et les aretes d'un bloc se lisent mieux.
+pub const SHADE: [u8; 6] = [214, 190, 255, 120, 178, 154];
 /// Retrait des UV pour eviter de deborder sur la tuile voisine.
 const INSET: f32 = 0.0004;
 
@@ -70,9 +72,49 @@ pub static SMOOTH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// G29 : le rayon du melange des biomes, de 0 (aucun) a 7 (Options > Melange des biomes) ; 2 par defaut.
 pub static BLEND: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
 
-/// Lumiere lissee d'un coin de face : moyenne des 4 cellules autour, les blocs pleins comptant pour 0.
+/// La marque des sommets du terrain dans `light.z` (sur 255) : le shader y lit qu'il s'agit d'un bloc (pour son
+/// relief), puis, par pas de `AO_STEP`, combien de blocs pleins entourent le coin (ses ombres de coin).
+pub const TERRAIN: u8 = 10;
+pub const AO_STEP: u8 = 25;
+
+/// Variantes des blocs (Parametres > Textures) : les textures sans sens (terre, pierre, sable, herbe vue de dessus,
+/// minerais, feuillages...) tournent et se retournent d'un bloc a l'autre, selon sa position : un sol ne montre plus le
+/// meme motif repete a l'identique.
+pub static VARIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Les tuiles qui peuvent tourner : leur dessin n'a ni haut ni bas.
+fn turnable(tile: u16) -> bool {
+    static SET: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    let set = SET.get_or_init(|| {
+        let mut tiles = vec![
+            t::GRASS_TOP, t::DIRT, t::STONE, t::SAND, t::GRAVEL, t::BEDROCK, t::SNOW, t::OBSIDIAN, t::MOSS, t::ABYSS_ROCK, t::ZENITH_STONE,
+            t::COAL_ORE, t::IRON_ORE, t::GOLD_ORE, t::DIAMOND_ORE, t::VOLT_ORE, t::VOLT_ORE_LIT, t::VOLT_ORE_LIT_SLATE, t::COPPER_ORE,
+            t::SLATE_COPPER_ORE, t::GUNJO_ORE, t::SLATE_GUNJO_ORE,
+        ];
+        for e in 0..10 {
+            tiles.push(shared::woods::tile_of(e, shared::woods::T_LEAVES));
+        }
+        let mut set = vec![false; tiles.iter().copied().max().unwrap_or(0) as usize + 1];
+        for t in tiles {
+            set[t as usize] = true;
+        }
+        set
+    });
+    set.get(tile as usize).copied().unwrap_or(false)
+}
+
+/// La variante d'une face (0 a 7, voir `quad_r`) : la meme pour une position et une face donnees.
+fn variant(x: i32, y: i32, z: i32, f: usize) -> usize {
+    let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ (z as u32).wrapping_mul(0xC2B2_AE3D) ^ (f as u32).wrapping_mul(0x27D4_EB2F);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    ((h ^ (h >> 12)) & 7) as usize
+}
+
+/// Lumiere lissee d'un coin de face : moyenne des 4 cellules autour, les blocs pleins comptant pour 0 ; et la marque
+/// du terrain avec le nombre de blocs pleins autour du coin (0 a 3), pour les ombres de coin du shader.
 #[allow(clippy::too_many_arguments)]
-fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3], c: [f32; 3]) -> (u8, u8) {
+fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3], c: [f32; 3]) -> (u8, u8, u8) {
     let mut t = [0usize; 2];
     let mut k = 0;
     for a in 0..3 {
@@ -84,13 +126,13 @@ fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3],
     let base = [x + n[0], y + n[1], z + n[2]];
     if !SMOOTH.load(std::sync::atomic::Ordering::Relaxed) {
         if base[1] < 0 {
-            return (0, 0);
+            return (0, 0, TERRAIN);
         }
         if base[1] >= H as i32 {
-            return (255, 0);
+            return (255, 0, TERRAIN);
         }
         let i = (base[1] as usize * P + base[2] as usize) * P + base[0] as usize;
-        return (sky[i].min(15) * 17, blk[i].min(15) * 17);
+        return (sky[i].min(15) * 17, blk[i].min(15) * 17, TERRAIN);
     }
     let o1 = if c[t[0]] > 0.5 { 1 } else { -1 };
     let o2 = if c[t[1]] > 0.5 { 1 } else { -1 };
@@ -117,10 +159,9 @@ fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3],
     samp(0, 0);
     let a1 = samp(o1, 0);
     let a2 = samp(0, o2);
-    if !(a1 && a2) {
-        samp(o1, o2);
-    }
-    ((s * 255 / 60) as u8, (b * 255 / 60) as u8)
+    let a3 = if !(a1 && a2) { samp(o1, o2) } else { true };
+    let occ = a1 as u8 + a2 as u8 + a3 as u8;
+    ((s * 255 / 60) as u8, (b * 255 / 60) as u8, TERRAIN + occ * AO_STEP)
 }
 
 fn quad(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, color: [[u8; 4]; 4], light: [[u8; 4]; 4]) {
@@ -180,9 +221,14 @@ fn quad_r(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, rot
     let s = 1.0 / 32.0 - 2.0 * INSET;
     let base = v.len() as u32;
     for k in 0..4 {
+        // `rot` de 4 a 7 : la meme rotation, la tuile retournee de gauche a droite (les variantes des blocs).
+        let mut c = UVS[(k + rot) % 4];
+        if rot & 4 != 0 {
+            c[0] = 1.0 - c[0];
+        }
         v.push(Vtx {
             pos: pos[k],
-            uv: [u0 + INSET + UVS[(k + rot) % 4][0] * s, v0 + INSET + UVS[(k + rot) % 4][1] * s],
+            uv: [u0 + INSET + c[0] * s, v0 + INSET + c[1] * s],
             color: color[k],
             light: light[k],
             tint: crate::gfx::NO_TINT,
@@ -413,7 +459,7 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                 let m = me[i];
                 let (wx, wy, wz) = ((cx * 16 + x as i32) as f32, y as f32, (cz * 16 + z as i32) as f32);
                 let glow = emit(b, m) * 17;
-                let own = [sky[i] * 17, (blk[i] * 17).max(glow), 0, 0];
+                let own = [sky[i] * 17, (blk[i] * 17).max(glow), TERRAIN, 0];
                 let sh = shape(b);
                 let (o0, t0) = (out.ov.len(), out.tv.len());
                 match sh {
@@ -664,7 +710,7 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                             for k in 0..4 {
                                 let c = corners[k];
                                 pos[k] = [wx + c[0], wy + c[1] * hgt, wz + c[2]];
-                                let (s, bk) = corner(&bl, &sky, &blk, px as i32, y as i32, pz as i32, *n, c);
+                                let (s, bk, ao) = corner(&bl, &sky, &blk, px as i32, y as i32, pz as i32, *n, c);
                                 // 255 : le dessus de l'eau ondule ; 128 : les feuilles fremissent.
                                 let wave = if b == WATER && c[1] > 0.5 && hgt < 1.0 {
                                     255
@@ -673,13 +719,20 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                                 } else {
                                     0
                                 };
-                                light[k] = [s, bk.max(glow), 0, wave];
+                                light[k] = [s, bk.max(glow), ao, wave];
                             }
                             let sd = SHADE[f];
                             let (v, ix) = if trans { (&mut out.tv, &mut out.ti) } else { (&mut out.ov, &mut out.oi) };
                             // Le carreau d'Arita tourne son motif du cote ou il regarde (meta : son sens dans DIRS4).
-                            let rot = if shared::dyes::glazed_color(b).is_some() { TURN[(m & 3) as usize] } else { 0 };
-                            quad_r(v, ix, pos, tile(b, m, f), rot, [[sd, sd, sd, 255]; 4], light);
+                            let tl = tile(b, m, f);
+                            let rot = if shared::dyes::glazed_color(b).is_some() {
+                                TURN[(m & 3) as usize]
+                            } else if turnable(tl) && VARIED.load(std::sync::atomic::Ordering::Relaxed) {
+                                variant(cx * 16 + x as i32, y as i32, cz * 16 + z as i32, f)
+                            } else {
+                                0
+                            };
+                            quad_r(v, ix, pos, tl, rot, [[sd, sd, sd, 255]; 4], light);
                         }
                     }
                     Shape::Cross if shared::sango::is(b) => {
@@ -805,8 +858,8 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                         for k in 0..4 {
                             let c = corners[k];
                             pos[k] = [wx + c[0], wy + c[1] * hgt, wz + c[2]];
-                            let (s, bk) = corner(&bl, &sky, &blk, px as i32, y as i32, pz as i32, *n, c);
-                            light[k] = [s, bk.max(glow), 0, if c[1] > 0.5 && hgt < 1.0 { 255 } else { 0 }];
+                            let (s, bk, ao) = corner(&bl, &sky, &blk, px as i32, y as i32, pz as i32, *n, c);
+                            light[k] = [s, bk.max(glow), ao, if c[1] > 0.5 && hgt < 1.0 { 255 } else { 0 }];
                         }
                         let sd = SHADE[f];
                         quad(&mut out.tv, &mut out.ti, pos, tile(WATER, 0, f), [[sd, sd, sd, 255]; 4], light);
