@@ -510,3 +510,51 @@ async fn skins_publies_listes_et_gardes() {
     let _ = std::fs::remove_dir_all(&b.donnees);
 }
 
+
+/// Les numeros des joueurs ne se devinent pas : deux arrivees ne portent pas des numeros voisins, et un `DATA`
+/// au mauvais numero ne prend pas la connexion du joueur.
+#[tokio::test]
+async fn relais_numeros_imprevisibles() {
+    let b = lancer().await;
+    let salle = "devine0123456789";
+    let mut controle = hote_du_relais(b.relais, salle).await;
+    let mut numeros = Vec::new();
+    for _ in 0..2 {
+        let mut j = TcpStream::connect(b.relais).await.unwrap();
+        j.write_all(format!("JOIN {salle}\n").as_bytes()).await.unwrap();
+        let conn = ligne(&mut controle).await;
+        let n: u64 = conn.trim().strip_prefix("CONN ").unwrap().parse().unwrap();
+        // Un intrus essaie les numeros voisins : le joueur ne lui est pas donne.
+        for essai in [n.wrapping_sub(1), n.wrapping_add(1)] {
+            let mut intrus = TcpStream::connect(b.relais).await.unwrap();
+            intrus.write_all(format!("DATA {salle} {essai}\n").as_bytes()).await.unwrap();
+        }
+        let mut donnees = TcpStream::connect(b.relais).await.unwrap();
+        donnees.write_all(format!("DATA {salle} {n}\n").as_bytes()).await.unwrap();
+        let mut ok = [0u8; 3];
+        tokio::time::timeout(Duration::from_secs(5), j.read_exact(&mut ok)).await.unwrap().unwrap();
+        assert_eq!(&ok, b"OK\n");
+        j.write_all(b"x").await.unwrap();
+        let mut recu = [0u8; 1];
+        tokio::time::timeout(Duration::from_secs(5), donnees.read_exact(&mut recu)).await.unwrap().unwrap();
+        numeros.push(n);
+    }
+    assert!(numeros[0].abs_diff(numeros[1]) > 1_000_000, "{numeros:?}");
+}
+
+/// Une ligne demesuree de l'hote ferme sa salle, sans etre gardee en memoire.
+#[tokio::test]
+async fn relais_ligne_sans_fin_ferme_la_salle() {
+    let b = lancer().await;
+    let mut controle = hote_du_relais(b.relais, "longue0123456789").await;
+    let bloc = vec![b'a'; 64 * 1024];
+    let mut ecrit = 0usize;
+    // Le relais coupe des 201 octets sans fin de ligne : l'ecriture finit par echouer.
+    while ecrit < 64 * 1024 * 1024 {
+        if controle.get_mut().write_all(&bloc).await.is_err() {
+            break;
+        }
+        ecrit += bloc.len();
+    }
+    assert!(ecrit < 64 * 1024 * 1024, "le relais a tout accepte");
+}

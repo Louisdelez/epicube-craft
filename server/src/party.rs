@@ -75,6 +75,9 @@ pub struct Status {
     pub allowed: Mutex<std::collections::HashSet<shared::account::Id>>,
     /// Mis a vrai pour que l'annuaire soit relu tout de suite (l'hote vient d'accepter quelqu'un).
     pub poke: AtomicBool,
+    /// Toutes les adresses que l'annuaire a donnees a la partie (forme normale) : un joueur n'entre que s'il a
+    /// compose l'une d'elles, sinon un autre serveur relaie sa connexion jusqu'ici pour se faire passer pour lui.
+    pub addresses: Mutex<std::collections::HashSet<String>>,
     pub error: Mutex<Option<String>>,
 }
 
@@ -150,6 +153,9 @@ pub fn announce(mut party: Party, port: u16, mods: u16, status: Arc<Status>, doo
                     if ticket.is_none() {
                         ticket = Some((text("id"), text("secret")));
                         println!("Partie inscrite à l'annuaire : adresse {}{}", text("address"), if v["reachable"].as_bool() == Some(true) { "" } else { " (injoignable depuis Internet)" });
+                    }
+                    if let Ok(mut known) = status.addresses.lock() {
+                        known.insert(shared::account::normal_address(&text("address")));
                     }
                     if let (Ok(mut a), Ok(mut e), Ok(mut i)) = (status.address.lock(), status.error.lock(), status.id.lock()) {
                         (*a, *e) = (text("address"), None);

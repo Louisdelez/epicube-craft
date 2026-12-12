@@ -101,7 +101,12 @@ impl Server {
     /// Les flotteurs, a chaque tick.
     pub(crate) fn tick_hooks(&mut self) {
         let ids: Vec<u32> = self.clients.iter().filter(|(_, c)| c.fishing.is_some()).map(|(id, _)| *id).collect();
+        // Chaque flotteur vit dans la dimension de son pecheur : apres la boucle des dimensions, le serveur est reste
+        // dans la derniere (Takamagahara), et sans cela toute ligne lancee ailleurs etait annulee au tick suivant.
+        let back = self.dim;
         for id in ids {
+            let Some(dim) = self.clients.get(&id).map(|c| c.dim) else { continue };
+            self.enter(dim);
             let Some(c) = self.clients.get(&id) else { continue };
             let rod = c.held() == Some(items::FISHING_ROD) || c.offhand.is_some_and(|s| s.id == items::FISHING_ROD);
             let me = Vec3::from(c.pos);
@@ -194,6 +199,7 @@ impl Server {
                 }
             }
         }
+        self.enter(back);
     }
 }
 
@@ -258,5 +264,38 @@ mod tests {
         }
         srv.rod_use(1);
         assert_eq!(srv.drops.len(), 1);
+    }
+
+    /// Le tick complet passe par les trois dimensions : un flotteur lance dans le monde normal reste a l'eau.
+    #[test]
+    fn hook_survives_a_full_tick_in_the_overworld() {
+        let mut srv = Server::new(7, None);
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -12..=12 {
+            for dx in -12..=12 {
+                srv.world.set([8 + dx, 300, 8 + dz], if dz >= 3 { WATER } else { STONE }, 0);
+                srv.world.set([8 + dx, 299, 8 + dz], STONE, 0);
+                for dy in 1..=8 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        srv.world.updates.clear();
+        let (tx, _rx) = mpsc::channel();
+        let mut c = Client::new(tx, [8.5, 301.0, 8.5]);
+        c.ready = true;
+        c.pitch = -0.2;
+        c.inv[0] = Some(Stack { dur: items::max_dur(items::FISHING_ROD), ..Stack::new(items::FISHING_ROD, 1) });
+        srv.clients.insert(1, c);
+        srv.rod_use(1);
+        for _ in 0..40 {
+            srv.tick();
+        }
+        let h = srv.clients[&1].fishing.expect("le flotteur n'est pas annule par le tick des autres dimensions");
+        assert_eq!(h.state, HookState::Water);
     }
 }

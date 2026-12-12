@@ -372,6 +372,22 @@ mod comptes {
         srv.stop();
     }
 
+    /// Une partie hebergee : la preuve doit nommer l'une de ses adresses (ici, la machine de l'hote). Un serveur
+    /// pirate qui relaie la connexion d'un visiteur ne la fait pas entrer ; un jeton perime n'y vaut que pour l'hote.
+    #[test]
+    fn partie_hebergee_refuse_une_connexion_relayee() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let party = server::party::Party { name: "Essai".into(), host: Some([9; 16]), ..Default::default() };
+        let mut srv = server::start_party(listener, 1337, None, Accounts { lenient: true, ..rules(false) }, Vec::new(), party).unwrap();
+        let port = srv.port;
+        let later = account::now() + 3600;
+        let here = format!("127.0.0.1:{port}");
+        assert!(join(port, "x", Some(token("Hanako", later)), &SESSION, "pirate.exemple.fr:25600").1.is_err());
+        assert!(join(port, "x", Some(token("Hanako", 1000)), &SESSION, &here).1.is_err(), "jeton perime d'un visiteur");
+        assert!(join(port, "x", Some(token("Hanako", later)), &SESSION, &here).1.is_ok());
+        srv.stop();
+    }
+
     #[test]
     fn partie_locale_accepte_un_jeton_perime() {
         let (mut srv, port) = start(Accounts { lenient: true, ..rules(false) }, None);

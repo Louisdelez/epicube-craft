@@ -953,6 +953,9 @@ struct Server {
     host_account: Option<shared::account::Id>,
     /// G97 : une partie solo (son premier joueur l'heberge), et sa porte d'entree.
     local: bool,
+    /// Partie hebergee par un joueur : son port d'ecoute (les preuves de compte doivent nommer l'une de ses
+    /// adresses, voir `party::Status::addresses`).
+    hosted: Option<u16>,
     door: Option<Door>,
     /// Places de la partie (0 : sans limite), et son etat partage avec le fil de l'annuaire.
     max_players: u16,
@@ -1170,6 +1173,7 @@ impl Server {
             private: false,
             host_account: None,
             local: false,
+            hosted: None,
             door: None,
             max_players: 0,
             status: Default::default(),
@@ -1848,11 +1852,13 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
     let status = std::sync::Arc::new(party::Status::default());
     let (shared_status, max_players, mod_count) = (status.clone(), party.as_ref().map_or(0, |p| p.max_players), mods.as_ref().map_or(0, |m| m.len()) as u16);
     let (private, host_account) = (party.as_ref().is_some_and(|p| p.private), party.as_ref().and_then(|p| p.host));
+    let hosted = (party.is_some() || local).then_some(port);
     let join = thread::Builder::new().name("serveur".into()).spawn(move || {
         let mut srv = Server::build(seed, dir, accounts, mods);
         (srv.max_players, srv.status) = (max_players, shared_status);
         (srv.private, srv.host_account) = (private, host_account);
         (srv.door, srv.local) = (Some(own), solo);
+        srv.hosted = hosted;
         srv.run(ev_rx);
     })?;
     let announcer = party.filter(|p| !p.annuaire.is_empty()).map(|p| party::announce(p, port, mod_count, status.clone(), door));
@@ -2071,6 +2077,7 @@ impl Server {
                 }
                 match ev_rx.recv_timeout(next - now) {
                     Ok(Event::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
+                        self.close_all_windows();
                         self.save_all();
                         return;
                     }
@@ -2733,8 +2740,18 @@ impl Server {
         }
         // Un compte : on verifie le jeton, puis on lance un defi que seul son detenteur peut relever.
         if let (Some(token), Some(key)) = (token, self.accounts.key) {
+            // Un jeton perime n'est accepte (partie solo, sans reseau) que pour celui qui heberge la partie : jamais
+            // pour un visiteur.
             let now = (!self.accounts.lenient).then(shared::account::now);
-            match shared::account::verify(&token, &key, now) {
+            let checked = shared::account::verify(&token, &key, now).and_then(|claims| {
+                let host = self.host_account.is_none_or(|h| h == claims.id);
+                if self.accounts.lenient && !host {
+                    shared::account::verify(&token, &key, Some(shared::account::now()))
+                } else {
+                    Ok(claims)
+                }
+            });
+            match checked {
                 Ok(claims) => {
                     let nonce = shared::account::random32();
                     if let Some(c) = self.clients.get_mut(&id) {
@@ -2786,6 +2803,12 @@ impl Server {
         }
     }
 
+    /// Une adresse (forme normale) qui mene bien a cette partie hebergee.
+    fn own_address(&self, address: &str, port: u16) -> bool {
+        let here = ["127.0.0.1", "localhost", "[::1]"].iter().any(|h| address == format!("{h}:{port}"));
+        here || self.status.addresses.lock().is_ok_and(|known| known.contains(address))
+    }
+
     /// Reponse au defi : la signature doit venir de la cle de session du jeton.
     fn proof(&mut self, id: u32, address: String, sig: Vec<u8>) {
         let Some(p) = self.clients.get_mut(&id).and_then(|c| c.pending.take()) else { return };
@@ -2795,6 +2818,12 @@ impl Server {
         // Le joueur a signe l'adresse qu'il a composee : si ce n'est pas la notre, quelqu'un relaie sa connexion.
         if !self.accounts.addresses.is_empty() && !self.accounts.addresses.contains(&shared::account::normal_address(&address)) {
             return self.refuse(id, format!("ce serveur n'est pas « {address} » : connexion relayée refusée"));
+        }
+        // Une partie hebergee : l'une des adresses que l'annuaire lui a donnees, ou la machine de l'hote elle-meme.
+        if let Some(port) = self.hosted {
+            if !self.own_address(&shared::account::normal_address(&address), port) {
+                return self.refuse(id, format!("cette partie n'est pas « {address} » : connexion relayée refusée"));
+            }
         }
         let (account, name) = (p.claims.id, p.claims.name);
         // G111 : sa session de chat : la cle qui signera ses messages, et le jeton qui la certifie.
@@ -5511,6 +5540,18 @@ impl Server {
         c.inv_dirty = true;
     }
 
+    /// A l'arret : chaque grille et chaque curseur rendent leurs objets (au sac, ou au sol s'il est plein), pour que
+    /// rien ne se perde a l'enregistrement. Chacun dans sa dimension, la ou ses objets tomberaient.
+    fn close_all_windows(&mut self) {
+        let back = self.dim;
+        let ids: Vec<(u32, u8)> = self.clients.iter().map(|(id, c)| (*id, c.dim)).collect();
+        for (id, dim) in ids {
+            self.enter(dim);
+            self.close_window(id);
+        }
+        self.enter(back);
+    }
+
     fn close_window(&mut self, id: u32) {
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.window == Win::None && c.cursor.is_none() {
@@ -7597,6 +7638,24 @@ mod sim_tests {
         c.name = "Test".into();
         srv.clients.insert(1, c);
         (1, rx)
+    }
+
+    /// A l'arret, la grille de fabrication et le curseur rendent leurs objets avant l'enregistrement.
+    #[test]
+    fn shutdown_returns_grid_and_cursor_items() {
+        let (mut srv, c) = lab();
+        let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        {
+            let cl = srv.clients.get_mut(&id).unwrap();
+            cl.inv.iter_mut().for_each(|s| *s = None);
+            cl.craft[4] = Some(Stack::new(items::DIAMOND, 3));
+            cl.cursor = Some(Stack::new(items::DIAMOND, 2));
+        }
+        srv.close_all_windows();
+        let cl = &srv.clients[&id];
+        assert!(cl.craft.iter().all(|s| s.is_none()) && cl.cursor.is_none());
+        let n: u32 = cl.inv.iter().flatten().filter(|s| s.id == items::DIAMOND).map(|s| s.n as u32).sum();
+        assert_eq!(n, 5, "les cinq diamants sont revenus au sac");
     }
 
     /// `n` cycles de l'ancien rythme (un quart de seconde chacun).

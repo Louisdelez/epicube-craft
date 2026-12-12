@@ -260,6 +260,7 @@ impl Server {
     /// Fin de partie demandee par `/arreter`.
     pub(crate) fn stop_now(&mut self) {
         let ids: Vec<u32> = self.clients.keys().copied().collect();
+        self.close_all_windows();
         self.save_all();
         for i in ids {
             self.kick(i, "le serveur s'est arrêté");

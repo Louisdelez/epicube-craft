@@ -10,6 +10,9 @@
 //!   PING                    l'hote donne signe de vie
 //!   CONN <numero>           le relais previent l'hote qu'un joueur arrive
 //!   DATA <salle> <numero>   l'hote ouvre une connexion pour ce joueur
+//!
+//! Le numero d'un joueur est tire au hasard (64 bits) et n'est dit qu'a l'hote : personne d'autre ne peut se
+//! presenter a sa place avec `DATA` pour prendre la connexion du joueur.
 //!   JOIN <salle>            un joueur demande a entrer dans la salle
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -85,14 +88,17 @@ async fn premiere_ligne(flux: &mut TcpStream) -> Option<String> {
     tokio::time::timeout(Duration::from_secs(10), lire).await.ok().flatten().map(|t| t.trim().to_string())
 }
 
+/// Un numero de connexion imprevisible : `DATA` ne vaut que pour qui a recu `CONN`.
+fn numero_au_hasard() -> u64 {
+    uuid::Uuid::new_v4().as_u64_pair().0
+}
+
 /// Ecoute sur `ecoute` jusqu'a la fin du programme.
 pub async fn servir(relais: Arc<Relais>, ecoute: TcpListener) {
-    let mut suivant = 1u64;
     loop {
         let Ok((mut flux, pair)) = ecoute.accept().await else { continue };
         let _ = flux.set_nodelay(true);
-        let (relais, numero) = (relais.clone(), suivant);
-        suivant += 1;
+        let (relais, numero) = (relais.clone(), numero_au_hasard());
         tokio::spawn(async move {
             let Some(ligne) = premiere_ligne(&mut flux).await else { return };
             let mots: Vec<&str> = ligne.split(' ').collect();
@@ -111,6 +117,11 @@ pub async fn servir(relais: Arc<Relais>, ecoute: TcpListener) {
             }
         });
     }
+}
+
+/// Une ligne de l'hote, lue au plus a 201 octets.
+async fn ligne_bornee(lecteur: &mut BufReader<TcpStream>, texte: &mut String) -> std::io::Result<usize> {
+    lecteur.take(201).read_line(texte).await
 }
 
 /// La connexion d'un hote : elle tient sa salle ouverte et l'avertit des joueurs qui arrivent.
@@ -144,7 +155,8 @@ async fn hote(relais: Arc<Relais>, flux: TcpStream, nom: String, secret: String,
                         break;
                     }
                 }
-                entendu = tokio::time::timeout(MUET, lecteur.read_line(&mut texte)) => {
+                // Une ligne lue au plus a 201 octets : une ligne sans fin ne remplit pas la memoire.
+                entendu = tokio::time::timeout(MUET, ligne_bornee(&mut lecteur, &mut texte)) => {
                     // Silence trop long, connexion fermee ou ligne demesuree : la salle ferme.
                     if !matches!(entendu, Ok(Ok(n)) if n > 0 && n <= 200) {
                         break;

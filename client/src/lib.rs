@@ -10850,6 +10850,12 @@ pub fn run() {
 
     let handler = move |event: Event<()>, elwt: &winit::event_loop::EventLoopWindowTarget<()>| {
             elwt.set_control_flow(ControlFlow::Poll);
+            // Sur Android, a l'arriere-plan : la boucle attend au lieu de tourner a vide (100 % d'un coeur), et se
+            // reveille dix fois par seconde pour vider le reseau.
+            #[cfg(target_os = "android")]
+            if gfx.asleep {
+                elwt.set_control_flow(ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(100)));
+            }
             match event {
                 // Sur Android, les manches d'une manette (voir vendor/winit).
                 #[cfg(target_os = "android")]
@@ -11267,7 +11273,8 @@ fn drive(event_loop: EventLoop<()>, handler: impl FnMut(Event<()>, &winit::event
 fn drive(mut event_loop: EventLoop<()>, mut handler: impl FnMut(Event<()>, &winit::event_loop::EventLoopWindowTarget<()>)) {
     use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
     loop {
-        if let PumpStatus::Exit(_) = event_loop.pump_events(Some(Duration::ZERO), &mut handler) {
+        // Pas de delai impose : c'est la boucle (Poll en jeu, attente a l'arriere-plan) qui decide.
+        if let PumpStatus::Exit(_) = event_loop.pump_events(None, &mut handler) {
             break;
         }
     }
