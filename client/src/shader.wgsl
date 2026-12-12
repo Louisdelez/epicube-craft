@@ -158,6 +158,18 @@ fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     return vec4<f32>(shade(j, t), 1.0);
 }
 
+// Les blocs pleins et opaques (pierre, terre, bois...) : leur texture n'a pas de trou, donc pas de `discard`.
+// Sans lui, les cartes des telephones (Apple, Mali, Adreno) ecartent ce qui est cache avant de le colorier.
+@fragment
+fn fs_solid(i: VO) -> @location(0) vec4<f32> {
+    let t = tex(i.uv);
+    var j = i;
+    if (abs(i.tint.a - 250.0 / 255.0) < 0.002 && t.a > 0.998) {
+        j.tint = vec4<f32>(1.0, 1.0, 1.0, 1.0);
+    }
+    return vec4<f32>(shade(j, t), 1.0);
+}
+
 // Lueur : une silhouette blanche translucide, decoupee comme la texture.
 @fragment
 fn fs_glow(i: VO) -> @location(0) vec4<f32> {

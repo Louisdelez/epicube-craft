@@ -46,7 +46,7 @@ js-sys = "0.3"
 console_error_panic_hook = "0.1"
 console_log = "1"
 getrandom = { version = "0.2", features = ["js"] }
-web-sys = { version = "0.3", features = ["Window", "Document", "Location", "Storage", "Element", "HtmlCanvasElement", "HtmlElement", "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Event", "Request", "RequestInit", "Response", "Headers", "Navigator", "UrlSearchParams", "Url", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "AudioContext", "BaseAudioContext", "MediaStreamAudioSourceNode", "ScriptProcessorNode", "AudioProcessingEvent", "AudioBuffer", "AudioNode", "AudioDestinationNode"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Location", "Storage", "Element", "HtmlCanvasElement", "HtmlElement", "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Event", "Request", "RequestInit", "Response", "Headers", "Navigator", "UrlSearchParams", "Url", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "AudioContext", "BaseAudioContext", "MediaStreamAudioSourceNode", "ScriptProcessorNode", "AudioProcessingEvent", "AudioBuffer", "AudioNode", "AudioDestinationNode", "Worker", "WorkerOptions", "WorkerType"] }
 
 # Manettes, sur ordinateur (sur Android, elles passent par la fenetre).
 [target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
@@ -64,6 +64,10 @@ android_logger = "0.14"
 # Apple TV : le rendu passe par Metal, dont naga doit ecrire les shaders.
 [target.'cfg(target_os = "tvos")'.dependencies]
 naga = { version = "22", features = ["msl-out"] }
+
+# Ordinateurs : mimalloc, un allocateur plus rapide que celui du systeme (le jeu alloue beaucoup de petits blocs).
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
 
 # G21 : les tests valident les shaders (WGSL) comme le fera wgpu au lancement.
 [dev-dependencies]

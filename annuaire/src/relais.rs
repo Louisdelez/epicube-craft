@@ -171,6 +171,30 @@ async fn hote(relais: Arc<Relais>, flux: TcpStream, nom: String, secret: String,
     }
 }
 
+/// Sans un octet dans un sens ni dans l'autre pendant ce delai, une liaison est morte : on la ferme (elle gardait
+/// sinon ses deux connexions ouvertes pour toujours).
+const INACTIVE: Duration = Duration::from_secs(600);
+
+/// Fait passer les octets dans les deux sens, jusqu'a la fin de l'un, ou `INACTIVE` sans rien.
+async fn relier(a: TcpStream, b: TcpStream) {
+    let (mut ar, mut aw) = a.into_split();
+    let (mut br, mut bw) = b.into_split();
+    let (mut tampon_a, mut tampon_b) = (vec![0u8; 16 << 10], vec![0u8; 16 << 10]);
+    loop {
+        tokio::select! {
+            lu = ar.read(&mut tampon_a) => match lu {
+                Ok(n) if n > 0 && bw.write_all(&tampon_a[..n]).await.is_ok() => {}
+                _ => break,
+            },
+            lu = br.read(&mut tampon_b) => match lu {
+                Ok(n) if n > 0 && aw.write_all(&tampon_b[..n]).await.is_ok() => {}
+                _ => break,
+            },
+            _ = tokio::time::sleep(INACTIVE) => break,
+        }
+    }
+}
+
 /// Un joueur arrive : on previent l'hote, on attend sa connexion, puis on relie les deux.
 async fn rejoindre(relais: Arc<Relais>, mut joueur: TcpStream, nom: String, numero: u64) {
     let (amener, amene) = oneshot::channel::<TcpStream>();
@@ -189,6 +213,6 @@ async fn rejoindre(relais: Arc<Relais>, mut joueur: TcpStream, nom: String, nume
         return;
     };
     if joueur.write_all(b"OK\n").await.is_ok() {
-        let _ = tokio::io::copy_bidirectional(&mut joueur, &mut cote_hote).await;
+        relier(joueur, cote_hote).await;
     }
 }

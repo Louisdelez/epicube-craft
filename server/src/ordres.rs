@@ -88,6 +88,13 @@ pub struct State {
     pub ip_bans: BTreeMap<String, String>,
     #[serde(default)]
     pub ops: BTreeSet<String>,
+    /// Les pseudos deja portes ici par un compte verifie (pseudo -> compte) : un joueur sans compte ne peut plus
+    /// les prendre, et donc pas les droits d'operateur ou la place sur la liste blanche qui vont avec.
+    #[serde(default)]
+    pub owners: BTreeMap<String, String>,
+    /// Les comptes bannis : changer de pseudo n'y echappe pas.
+    #[serde(default)]
+    pub banned_accounts: BTreeSet<String>,
     #[serde(default)]
     pub whitelist: BTreeSet<String>,
     #[serde(default)]

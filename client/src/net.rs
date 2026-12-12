@@ -10,6 +10,9 @@ pub struct Net {
     /// Instant d'arrivee du dernier Pong, note par le fil de lecture : le jeu ne lit ses messages
     /// qu'une fois par image, ce qui fausserait la mesure du ping de plusieurs millisecondes.
     pub pong_at: Arc<Mutex<Option<Instant>>>,
+    /// Les chunks decodes par le fil de lecture, dans l'ordre de leurs messages `Chunk` (dont les octets sont alors
+    /// vides). Absent dans le navigateur : le jeu les decode lui-meme.
+    pub decoded: Option<Receiver<Option<crate::Decoded>>>,
 }
 
 impl Net {
@@ -36,14 +39,21 @@ impl Net {
         let read_half = stream.try_clone()?;
 
         let (in_tx, in_rx) = mpsc::channel::<ServerMsg>();
+        let (dec_tx, dec_rx) = mpsc::channel();
         let pong_at = Arc::new(Mutex::new(None));
         let stamp = pong_at.clone();
         thread::spawn(move || {
             let mut r = BufReader::new(read_half);
-            while let Ok(msg) = read_msg::<_, ServerMsg>(&mut r) {
+            while let Ok(mut msg) = read_msg::<_, ServerMsg>(&mut r) {
                 if matches!(msg, ServerMsg::Pong { .. }) {
                     if let Ok(mut at) = stamp.lock() {
                         *at = Some(Instant::now());
+                    }
+                }
+                // Le chunk se decode ici, avant que son message parte : le jeu le trouve pret, a son tour.
+                if let ServerMsg::Chunk { data, .. } = &mut msg {
+                    if dec_tx.send(crate::decode_chunk(&std::mem::take(data))).is_err() {
+                        break;
                     }
                 }
                 if in_tx.send(msg).is_err() {
@@ -62,7 +72,7 @@ impl Net {
             }
         });
 
-        Ok(Net { tx: out_tx, rx: in_rx, pong_at })
+        Ok(Net { tx: out_tx, rx: in_rx, pong_at, decoded: Some(dec_rx) })
     }
 
     /// Dans un navigateur, pas de connexion directe : un WebSocket vers Epicube Hub, qui fait suivre les
@@ -92,6 +102,12 @@ impl Net {
             let mut at = 0;
             while data.len() >= at + 4 {
                 let len = u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize;
+                // Un message plus long que permis : ce n'est pas un serveur du jeu, on raccroche avant de tout garder.
+                if len > shared::proto::MAX_FRAME {
+                    feed.borrow_mut().take();
+                    data.clear();
+                    return;
+                }
                 if data.len() < at + 4 + len {
                     break;
                 }
@@ -163,7 +179,7 @@ impl Net {
         if let (Some(w), Some(f)) = (web_sys::window(), pump.borrow().as_ref()) {
             let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(f.as_ref().unchecked_ref(), 8);
         }
-        Ok(Net { tx: out_tx, rx: in_rx, pong_at })
+        Ok(Net { tx: out_tx, rx: in_rx, pong_at, decoded: None })
     }
 
     pub fn send(&self, msg: ClientMsg) {

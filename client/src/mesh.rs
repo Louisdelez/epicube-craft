@@ -265,14 +265,39 @@ fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f3
 }
 
 /// Construit le maillage du chunk (cx, cz). Renvoie None tant qu'un voisin manque.
-pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: Option<&Tints>) -> Option<MeshData> {
-    let mut bl: Vec<B> = vec![0; LAYER * H];
-    let mut me = vec![0u8; LAYER * H];
+pub fn mesh_chunk<C: std::borrow::Borrow<Chunk>>(chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>) -> Option<MeshData> {
+    // Les grandes grilles de travail (pres de 4 Mo par chunk) restent d'un maillage a l'autre, dans chaque fil :
+    // elles ne sont plus allouees ni remises a zero en entier a chaque fois.
+    thread_local! {
+        static GRILLES: std::cell::RefCell<Grilles> = std::cell::RefCell::new(Grilles::default());
+    }
+    let mut g = GRILLES.with(|g| std::mem::take(&mut *g.borrow_mut()));
+    let out = mesh_with(&mut g, chunks, cx, cz, tint);
+    GRILLES.with(|cell| *cell.borrow_mut() = g);
+    out
+}
+
+/// Les grilles de travail d'un maillage.
+#[derive(Default)]
+struct Grilles {
+    bl: Vec<B>,
+    me: Vec<u8>,
+    sky: Vec<u8>,
+    blk: Vec<u8>,
+    tops: Vec<usize>,
+    q: Vec<u32>,
+}
+
+fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>) -> Option<MeshData> {
+    // Toutes les cases de `bl` et `me` sont recopiees des neuf chunks ci-dessous : pas besoin de les vider.
+    g.bl.resize(LAYER * H, 0);
+    g.me.resize(LAYER * H, 0);
+    let (bl, me) = (&mut g.bl, &mut g.me);
     // Les cases dont le bloc garde de l'eau (voir `shared::mizu`), rares : par leur indice dans la grande grille.
     let mut wet: std::collections::HashSet<usize> = std::collections::HashSet::new();
     for dz in 0..3usize {
         for dx in 0..3usize {
-            let c = chunks.get(&(cx + dx as i32 - 1, cz + dz as i32 - 1))?;
+            let c: &Chunk = chunks.get(&(cx + dx as i32 - 1, cz + dz as i32 - 1))?.borrow();
             for (&k, &a) in &c.art {
                 if a & shared::mizu::WET != 0 {
                     let k = k as usize;
@@ -292,10 +317,15 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
     }
 
     // Lumiere du ciel : plein jour au-dessus du premier obstacle de chaque colonne.
-    let mut sky = vec![0u8; LAYER * H];
-    let mut blk = vec![0u8; LAYER * H];
-    let mut tops = vec![0usize; LAYER];
-    let mut q: Vec<u32> = Vec::with_capacity(1 << 16);
+    g.sky.clear();
+    g.sky.resize(LAYER * H, 0);
+    g.blk.clear();
+    g.blk.resize(LAYER * H, 0);
+    g.tops.clear();
+    g.tops.resize(LAYER, 0);
+    g.q.clear();
+    let (bl, me): (&[B], &[u8]) = (&g.bl, &g.me);
+    let (sky, blk, tops, q) = (&mut g.sky, &mut g.blk, &mut g.tops, &mut g.q);
     for z in 0..P {
         for x in 0..P {
             let mut y = H;
@@ -332,7 +362,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
             }
         }
     }
-    flood(&mut sky, &bl, &mut q);
+    flood(sky, bl, q);
 
     // Lumiere des blocs.
     q.clear();
@@ -345,7 +375,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
             }
         }
     }
-    flood(&mut blk, &bl, &mut q);
+    flood(blk, bl, q);
 
     let mut out = MeshData::default();
     out.light = vec![0u8; 16 * 16 * H];
@@ -357,14 +387,28 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
             }
         }
     }
+    // Les faces a une seule face visible d'un bloc qui n'est pas plein et opaque (feuilles, dalles, vitres...) passent
+    // de `oi` a `oc` une fois le bloc fini : `oi` ne garde que les blocs sans trou, dessines sans `discard`.
+    let mut cut: Option<usize> = None;
     for y in 0..H {
+        // Ou commence chaque tranche de 16 couches dans les listes d'indices : la carte graphique ne dessine que
+        // les tranches visibles (voir `gfx::ChunkMesh`).
+        if y % 16 == 0 {
+            cut_out(&mut out, &mut cut);
+            out.marks[y / 16] = [out.oi.len() as u32, out.oc.len() as u32, out.oi2.len() as u32, out.ti.len() as u32];
+        }
         for z in 0..16usize {
             for x in 0..16usize {
                 let (px, pz) = (x + 16, z + 16);
                 let i = (y * P + pz) * P + px;
                 let b = bl[i];
+                cut_out(&mut out, &mut cut);
                 if b == AIR {
                     continue;
+                }
+                // Les blocs de mods gardent le `discard` : leur texture peut avoir des trous.
+                if !opaque(b) || shared::mods::is_mod_block(b) {
+                    cut = Some(out.oi.len());
                 }
                 let m = me[i];
                 let (wx, wy, wz) = ((cx * 16 + x as i32) as f32, y as f32, (cz * 16 + z as i32) as f32);
@@ -799,7 +843,95 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
             }
         }
     }
+    cut_out(&mut out, &mut cut);
+    out.marks[H / 16] = [out.oi.len() as u32, out.oc.len() as u32, out.oi2.len() as u32, out.ti.len() as u32];
+    out.links = section_links(bl);
     Some(out)
+}
+
+/// Passe a `oc` les faces de `oi` ajoutees depuis `cut` (le bloc qui vient d'etre maille n'est pas plein).
+fn cut_out(out: &mut MeshData, cut: &mut Option<usize>) {
+    if let Some(from) = cut.take() {
+        let moved: Vec<u32> = out.oi.drain(from..).collect();
+        out.oc.extend(moved);
+    }
+}
+
+/// Pour chaque tranche de 16 couches du chunk du milieu de `bl`, les paires de faces (0 : -x, 1 : +x, 2 : -y,
+/// 3 : +y, 4 : -z, 5 : +z) reliees par des cases qu'on voit a travers : le bit `a * 6 + b` (et `b * 6 + a`).
+/// Le rendu s'en sert pour ne pas dessiner les grottes qu'aucun passage ne laisse voir (`gfx`).
+pub fn section_links(bl: &[B]) -> [u64; crate::gfx::SECTIONS] {
+    const ALL: u64 = (1 << 36) - 1;
+    let mut out = [0u64; crate::gfx::SECTIONS];
+    let mut seen = vec![false; 4096];
+    let mut stack: Vec<u16> = Vec::with_capacity(4096);
+    for (s, links_of) in out.iter_mut().enumerate() {
+        // Les cases de la tranche qui arretent la vue, une fois chacune.
+        let mut solid = [false; 4096];
+        let mut any = false;
+        for (i, c) in solid.iter_mut().enumerate() {
+            let (x, y, z) = (i % 16, i / 256, (i / 16) % 16);
+            *c = opaque(bl[((s * 16 + y) * P + z + 16) * P + x + 16]);
+            any |= *c;
+        }
+        if !any {
+            *links_of = ALL;
+            continue;
+        }
+        seen.copy_from_slice(&solid);
+        let mut links = 0u64;
+        for start in 0..4096 {
+            if seen[start] {
+                continue;
+            }
+            seen[start] = true;
+            stack.push(start as u16);
+            let mut faces = 0u8;
+            while let Some(i) = stack.pop() {
+                let i = i as usize;
+                let (x, y, z) = (i % 16, i / 256, (i / 16) % 16);
+                faces |= (x == 0) as u8 | ((x == 15) as u8) << 1 | ((y == 0) as u8) << 2 | ((y == 15) as u8) << 3 | ((z == 0) as u8) << 4 | ((z == 15) as u8) << 5;
+                let mut go = |j: usize| {
+                    if !seen[j] {
+                        seen[j] = true;
+                        stack.push(j as u16);
+                    }
+                };
+                if x > 0 {
+                    go(i - 1);
+                }
+                if x < 15 {
+                    go(i + 1);
+                }
+                if y > 0 {
+                    go(i - 256);
+                }
+                if y < 15 {
+                    go(i + 256);
+                }
+                if z > 0 {
+                    go(i - 16);
+                }
+                if z < 15 {
+                    go(i + 16);
+                }
+            }
+            for a in 0..6 {
+                if faces >> a & 1 == 1 {
+                    for b in 0..6 {
+                        if faces >> b & 1 == 1 {
+                            links |= 1 << (a * 6 + b);
+                        }
+                    }
+                }
+            }
+            if links == ALL {
+                break;
+            }
+        }
+        *links_of = links;
+    }
+    out
 }
 
 /// Ce qui prend la teinte de son pays : l'herbe (le dessus du bloc d'herbe, les herbes, fougeres et cannes), le
@@ -934,6 +1066,40 @@ impl Tints {
 mod tests {
     use super::*;
 
+    /// Les faces des blocs pleins se dessinent sans `discard` (`fs_solid`) : leur texture ne doit pas avoir de trou,
+    /// sinon il se verrait en couleur du pixel vide. Chaque bloc plein est maille seul et les pixels de ses faces
+    /// pleines sont lus dans l'atlas.
+    #[test]
+    fn les_faces_pleines_n_ont_pas_de_trou() {
+        let (img, ..) = crate::build_assets();
+        let at = crate::atlas::AT as f32;
+        let mut holes = Vec::new();
+        for b in shared::blocks::base_ids().filter(|&b| b != AIR) {
+            let mut chunks = HashMap::new();
+            for cz in -1..2 {
+                for cx in -1..2 {
+                    chunks.insert((cx, cz), Chunk::new());
+                }
+            }
+            chunks.get_mut(&(0, 0)).unwrap().set(8, 100, 8, b);
+            let Some(m) = mesh_chunk(&chunks, 0, 0, None) else { continue };
+            for tri in m.oi.chunks(3) {
+                let v: Vec<&Vtx> = tri.iter().map(|&i| &m.ov[i as usize]).collect();
+                let (u0, u1) = (v.iter().map(|q| q.uv[0]).fold(f32::MAX, f32::min), v.iter().map(|q| q.uv[0]).fold(f32::MIN, f32::max));
+                let (v0, v1) = (v.iter().map(|q| q.uv[1]).fold(f32::MAX, f32::min), v.iter().map(|q| q.uv[1]).fold(f32::MIN, f32::max));
+                // Les centres des pixels couverts par le triangle (sa boite, un peu en dedans).
+                let (x0, x1) = ((u0 * at + 0.5).floor() as usize, ((u1 * at - 0.5).ceil() as usize).max((u0 * at + 0.5).floor() as usize + 1));
+                let (y0, y1) = ((v0 * at + 0.5).floor() as usize, ((v1 * at - 0.5).ceil() as usize).max((v0 * at + 0.5).floor() as usize + 1));
+                let hole = (y0..y1).any(|y| (x0..x1).any(|x| img.0.get((y * crate::atlas::AT + x) * 4 + 3).is_some_and(|&a| a < 77)));
+                if hole {
+                    holes.push(b);
+                    break;
+                }
+            }
+        }
+        assert!(holes.is_empty(), "blocs pleins a texture trouee : {holes:?}");
+    }
+
     /// Mesure, pas un vrai test : `cargo test --release -p client -- --ignored --nocapture vitesse`.
     #[test]
     #[ignore]
@@ -949,7 +1115,7 @@ mod tests {
         for cz in -2..3 {
             for cx in -2..3 {
                 let m = mesh_chunk(&chunks, cx, cz, None).unwrap();
-                tris += (m.oi.len() + m.oi2.len() + m.ti.len()) / 3;
+                tris += (m.oi.len() + m.oc.len() + m.oi2.len() + m.ti.len()) / 3;
                 n += 1;
             }
         }

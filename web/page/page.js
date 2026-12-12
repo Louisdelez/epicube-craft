@@ -18,8 +18,9 @@ async function session() {
 }
 try {
   await session();
-  const { default: init } = await import("./epicube_craft_web.js");
+  const { default: init, start } = await import("./epicube_craft_web.js");
   await init();
+  start();
   document.getElementById("attente").remove();
   document.getElementById("jeu").focus();
 } catch (e) {

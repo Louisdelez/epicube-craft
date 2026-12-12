@@ -2,6 +2,7 @@
 // Les plages de blocs s'enchainent (chacune commence a la fin de la precedente) : le compilateur en remonte la chaine.
 #![recursion_limit = "512"]
 pub mod account;
+pub mod tranches;
 pub mod ayashi;
 pub mod blocks;
 pub mod nettaigyo;

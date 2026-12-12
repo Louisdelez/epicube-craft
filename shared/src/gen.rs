@@ -4014,6 +4014,8 @@ pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
     if !content.ores.is_empty() {
         mod_ores(&mut c, &content.ores, dim, seed, cx, cz);
     }
+    // Les tranches toutes d'air, de pierre ou de metadonnees nulles se replient (voir `tranches`).
+    c.compact();
     c
 }
 

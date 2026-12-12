@@ -114,11 +114,11 @@ use shared::chunk::H;
 use shared::craft;
 use shared::items::{self, add_to, Slot, Stack};
 use shared::physics::d::step_drop;
-use shared::proto::{act, read_msg, write_msg, ClientMsg, ServerMsg, SlotRef, WindowKind, PROTOCOL_VERSION};
+use shared::proto::{act, queue_msg, read_msg, ClientMsg, ServerMsg, SlotRef, WindowKind, PROTOCOL_VERSION};
 use shared::util::Rng;
 use shared::{gen, DAY_SECONDS, TPS};
 use std::collections::{HashMap, HashSet};
-use std::io::{BufReader, BufWriter};
+use std::io::{BufReader, BufWriter, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -129,6 +129,10 @@ use world::World;
 /// Chunks envoyes a chaque joueur par tick, au maximum.
 const CHUNKS_PER_TICK: usize = 12;
 const MAX_VIEW: i32 = 32;
+/// Dans une partie hebergee par un joueur (souvent un portable ou un telephone), les visiteurs voient et font vivre
+/// au plus ces distances : un visiteur a 32 chargeait a lui seul 3 600 chunks (pres d'un gigaoctet) chez l'hote.
+const HOSTED_VIEW: i32 = 12;
+const HOSTED_SIM: i32 = 10;
 const REACH: f64 = 7.0;
 const DT: f64 = 1.0 / TPS as f64;
 
@@ -579,8 +583,29 @@ struct Pending {
     view: u8,
 }
 
+/// Au-dela de ce que la file d'envoi d'un joueur retient (en octets), il ne lit plus : on le deconnecte, plutot que
+/// de remplir la memoire de la partie.
+const MAX_QUEUE: usize = 48 << 20;
+/// Temps laisse a une connexion pour se presenter (et recevoir les mods de la partie).
+const GREETING: Duration = Duration::from_secs(120);
+/// Connexions pas encore admises venant d'une meme adresse, au plus (le relais en porte beaucoup).
+const UNREADY_PER_IP: usize = 64;
+
+/// Le poids d'un message dans la file d'envoi : ce qu'il porte de gros, plus un forfait.
+fn weight(msg: &ServerMsg) -> usize {
+    64 + match msg {
+        ServerMsg::Chunk { data, .. } | ServerMsg::ModPart { data, .. } | ServerMsg::PlayerSkin { data, .. } => data.len(),
+        _ => 0,
+    }
+}
+
 struct Client {
     tx: Sender<ServerMsg>,
+    /// Octets en attente d'envoi (voir `weight`), et la connexion, pour la couper si le joueur ne lit plus.
+    queued: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    stream: Option<TcpStream>,
+    /// Arrivee de la connexion : sans s'etre presente a temps (`GREETING`), on la ferme.
+    born: Instant,
     name: String,
     /// Le score de l'ecran de mort : les points d'experience ramasses depuis l'apparition.
     score: u32,
@@ -858,6 +883,7 @@ impl Client {
         self.armor[0].filter(|s| s.id == shared::dokuro::HITO as u16).map_or(0, |s| s.art)
     }
     fn send(&self, msg: ServerMsg) {
+        self.queued.fetch_add(weight(&msg), std::sync::atomic::Ordering::Relaxed);
         let _ = self.tx.send(msg);
     }
 }
@@ -1644,6 +1670,9 @@ impl Client {
         let now = Instant::now();
         Client {
                         tx,
+                        queued: Default::default(),
+                        stream: None,
+                        born: now,
                         name: String::new(),
                         score: 0,
                         ping_ms: -1,
@@ -2079,6 +2108,8 @@ impl Server {
                     Ok(Event::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
                         self.close_all_windows();
                         self.save_all();
+                        // Tout ce qui attend le fil d'ecriture est sur le disque avant que la partie se ferme.
+                        disque::attendre();
                         return;
                     }
                     Ok(ev) => {
@@ -2120,19 +2151,41 @@ impl Server {
                 if let Ok(a) = stream.peer_addr() {
                     self.ordres.ips.insert(id, a.ip().to_string());
                 }
+                // Trop de connexions qui ne se presentent pas, depuis la meme adresse : refusee tout de suite.
+                let ip = self.ordres.ips.get(&id).cloned();
+                let unready = self.clients.iter().filter(|(i, c)| !c.ready && self.ordres.ips.get(i) == ip.as_ref()).count();
+                if unready >= UNREADY_PER_IP {
+                    self.ordres.ips.remove(&id);
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
+                    return;
+                }
                 let (tx, rx) = mpsc::channel::<ServerMsg>();
+                let queued = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let (count, cut) = (queued.clone(), stream.try_clone().ok());
                 thread::spawn(move || {
-                    let mut w = BufWriter::new(stream);
-                    while let Ok(msg) = rx.recv() {
-                        if write_msg(&mut w, &msg).is_err() {
+                    // Les messages en attente partent ensemble : un seul envoi pour tout ce qui est deja la.
+                    let mut w = BufWriter::with_capacity(64 << 10, stream);
+                    while let Ok(first) = rx.recv() {
+                        let mut next = Some(first);
+                        let mut ok = true;
+                        while let Some(msg) = next {
+                            count.fetch_sub(weight(&msg), std::sync::atomic::Ordering::Relaxed);
+                            // Les chunks se compressent ici, dans le fil de ce joueur, pas dans celui du jeu.
+                            let msg = match msg {
+                                ServerMsg::Chunk { cx, cz, data } => ServerMsg::Chunk { cx, cz, data: shared::chunk::wire(&data) },
+                                other => other,
+                            };
+                            ok = queue_msg(&mut w, &msg).is_ok();
+                            next = if ok { rx.try_recv().ok() } else { None };
+                        }
+                        if !ok || w.flush().is_err() {
                             break;
                         }
                     }
                 });
-                self.clients.insert(
-                    id,
-                    Client::new(tx, self.spawn),
-                );
+                let mut c = Client::new(tx, self.spawn);
+                (c.queued, c.stream) = (queued, cut);
+                self.clients.insert(id, c);
             }
             Event::Msg(id, msg) => self.on_msg(id, msg),
             Event::Leave(id) => self.leave(id),
@@ -2142,6 +2195,8 @@ impl Server {
 
     /// Un joueur s'en va : on range ses affaires et on previent les autres.
     fn leave(&mut self, id: u32) {
+        // Son adresse ne sert plus (elle restait sinon a jamais, une par connexion, pings compris).
+        self.ordres.ips.remove(&id);
         if let Some(dim) = self.clients.get(&id).map(|c| c.dim) {
             self.enter(dim);
         }
@@ -2318,6 +2373,33 @@ impl Server {
     }
 
     /// Met un joueur dehors en lui disant pourquoi.
+    /// Chaque seconde : un joueur qui ne lit plus (sa file depasse `MAX_QUEUE`) est deconnecte, et une connexion
+    /// qui ne s'est pas presentee a temps est fermee. La connexion est coupee : son fil d'ecriture s'arrete et sa
+    /// file est rendue a la memoire.
+    fn check_connections(&mut self) {
+        let late: Vec<(u32, bool)> = self
+            .clients
+            .iter()
+            .filter_map(|(id, c)| {
+                let stuck = c.queued.load(std::sync::atomic::Ordering::Relaxed) > MAX_QUEUE;
+                let silent = !c.ready && c.born.elapsed() > GREETING;
+                (stuck || silent).then_some((*id, c.ready))
+            })
+            .collect();
+        for (id, ready) in late {
+            if let Some(s) = self.clients.get(&id).and_then(|c| c.stream.as_ref()) {
+                let _ = s.shutdown(std::net::Shutdown::Both);
+            }
+            if ready {
+                println!("{} ne recevait plus rien : déconnecté", self.clients.get(&id).map_or(String::new(), |c| c.name.clone()));
+                self.leave(id);
+            } else {
+                self.clients.remove(&id);
+                self.ordres.ips.remove(&id);
+            }
+        }
+    }
+
     fn kick(&mut self, id: u32, reason: &str) {
         if let Some(c) = self.clients.get(&id) {
             c.send(ServerMsg::Refused { reason: reason.to_string() });
@@ -2417,7 +2499,9 @@ impl Server {
                 self.hello(id, version, name, view, account)
             }
             ClientMsg::Proof { address, sig } => self.proof(id, address, sig),
-            ClientMsg::ModWant { hash, offset } => self.mod_part(id, hash, offset),
+            // Les morceaux des mods ne s'envoient qu'a qui s'est presente et attend d'entrer (`offer_mods`).
+            ClientMsg::ModWant { hash, offset } if self.clients.get(&id).is_some_and(|c| c.waiting.is_some()) => self.mod_part(id, hash, offset),
+            ClientMsg::ModWant { .. } => {}
             ClientMsg::ModsReady => {
                 // Le joueur a les mods : il entre, si personne n'a pris sa place entre-temps.
                 let Some((account, verified, name, view)) = self.clients.get_mut(&id).and_then(|c| c.waiting.take()) else { return };
@@ -2470,13 +2554,15 @@ impl Server {
                 }
             }
             ClientMsg::SetView(v) => {
+                let (most, _) = self.distance_caps(id);
                 if let Some(c) = self.clients.get_mut(&id) {
-                    c.view = (v as i32).clamp(2, MAX_VIEW);
+                    c.view = (v as i32).clamp(2, most);
                 }
             }
             ClientMsg::SimDistance(v) => {
+                let (_, most) = self.distance_caps(id);
                 if let Some(c) = self.clients.get_mut(&id) {
-                    c.sim = (v as i32).clamp(5, 32);
+                    c.sim = (v as i32).clamp(5, most);
                 }
             }
             ClientMsg::SpectatorTp(target) => {
@@ -2766,9 +2852,10 @@ impl Server {
         if self.accounts.required {
             return self.refuse(id, "ce serveur demande un compte Epicube Craft : lancez le jeu depuis le launcher".into());
         }
-        // Sans compte, le joueur n'a que son pseudo ; s'il est pris, on le distingue.
+        // Sans compte, le joueur n'a que son pseudo ; s'il est pris (par un joueur present, ou par un compte deja venu
+        // ici), on le distingue : personne ne prend ainsi les droits d'un operateur absent.
         let mut name = shared::account::clean_name(&name);
-        if name.is_empty() || self.clients.values().any(|c| c.ready && c.name == name) {
+        if name.is_empty() || self.clients.values().any(|c| c.ready && c.name == name) || self.ordres.owners.contains_key(&name) {
             name = format!("{name}{id}");
         }
         self.enroll(id, shared::account::offline_id(&name), false, name, view);
@@ -2947,13 +3034,24 @@ impl Server {
         c.name = name.clone();
         c.account = account;
         c.verified = verified;
-        c.view = (view as i32).clamp(2, MAX_VIEW);
+        let (most_view, most_sim) = self.distance_caps(id);
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        c.view = (view as i32).clamp(2, most_view);
+        c.sim = c.sim.min(most_sim);
         c.ready = true;
         c.moved = true;
         c.xp_dirty = true;
         self.load_kiroku(id);
         self.load_emaki(id);
         self.load_recueil(id);
+        // Un compte verifie reserve son pseudo sur ce serveur (voir `hello`).
+        if verified {
+            let owner = shared::account::format_id(&account);
+            if self.ordres.owners.get(&name) != Some(&owner) {
+                self.ordres.owners.insert(name.clone(), owner);
+                self.save_ordres();
+            }
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         // Aide au developpement : EPICUBE_DEMO=effets donne quelques effets a l'arrivee, et met le feu.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "effets") {
@@ -3136,7 +3234,8 @@ impl Server {
     }
 
     fn on_pos(&mut self, id: u32, pos: [f64; 3], yaw: f64, pitch: f64, on_ground: bool) {
-        if !pos.iter().all(|v| v.is_finite()) {
+        // Un regard invalide (NaN, infini) serait renvoye a tous les joueurs : il est ignore comme une position invalide.
+        if !pos.iter().all(|v| v.is_finite()) || !yaw.is_finite() || !pitch.is_finite() {
             return;
         }
         // La garde rejoue le deplacement : a travers un mur, trop vite ou en l'air trop longtemps, le joueur
@@ -3370,9 +3469,19 @@ impl Server {
         self.dim = dim;
     }
 
-    /// Fait entendre un son a tous ceux qui sont dans ce monde (voir `shared::proto::sound`).
+    /// Fait entendre un son a ceux qui sont assez pres pour l'entendre (voir `shared::proto::sound` ; le plus
+    /// lointain porte a 90 blocs). Le chikuonki, qui laisse un air en cours chez chacun, va a tout ce monde.
     pub(crate) fn sound(&self, pos: [i32; 3], kind: u8, pitch: u8) {
-        self.broadcast(ServerMsg::Sound { pos, kind, pitch }, None);
+        if kind == shared::proto::sound::CHIKUONKI {
+            return self.broadcast(ServerMsg::Sound { pos, kind, pitch }, None);
+        }
+        const HEARD: f64 = 128.0;
+        let (x, z) = (pos[0] as f64 + 0.5, pos[2] as f64 + 0.5);
+        for c in self.clients.values() {
+            if c.ready && c.dim == self.dim && (c.pos[0] - x).powi(2) + (c.pos[2] - z).powi(2) <= HEARD * HEARD {
+                c.send(ServerMsg::Sound { pos, kind, pitch });
+            }
+        }
     }
 
     /// Un son de boss ou de porte (ServerLevel.globalLevelEvent) : sous la regle `sons_pour_tous`, chaque joueur du
@@ -3609,6 +3718,26 @@ impl Server {
         }
     }
 
+    /// Les distances de vue et de simulation permises a ce joueur : un visiteur d'une partie hebergee est plafonne
+    /// (`HOSTED_VIEW`, `HOSTED_SIM`) ; l'hote et les serveurs dedies vont jusqu'a 32.
+    fn distance_caps(&self, id: u32) -> (i32, i32) {
+        if self.hosted.is_some() && !self.local && !self.is_host(id) {
+            (HOSTED_VIEW, HOSTED_SIM)
+        } else {
+            (MAX_VIEW, 32)
+        }
+    }
+
+    /// Aux joueurs de la dimension qui ont recu le chunk de `pos`.
+    fn broadcast_near(&self, msg: ServerMsg, pos: [f64; 3]) {
+        let key = (pos[0].floor() as i32 >> 4, pos[2].floor() as i32 >> 4);
+        for c in self.clients.values() {
+            if c.ready && c.dim == self.dim && c.sent.contains(&key) {
+                c.send(msg.clone());
+            }
+        }
+    }
+
     fn info(&self, id: u32, text: &str) {
         if let Some(c) = self.clients.get(&id) {
             c.send(ServerMsg::Info { text: text.to_string() });
@@ -3735,9 +3864,19 @@ impl Server {
         // Deux piles pareilles qui se touchent n'en font qu'une, la petite versee dans la grande, tous les deux
         // ticks (ItemEntity.mergeWithNeighbours : un demi-bloc de cote, jusqu'a la pile pleine).
         if self.tick % 2 == 0 {
-            for i in 0..drops.len() {
-                for j in i + 1..drops.len() {
-                    if removed.contains(&drops[i].id) || removed.contains(&drops[j].id) {
+            // Balayage le long de x : seules les piles a moins de 0,75 en x se comparent (au lieu de toutes les paires).
+            let mut order: Vec<usize> = (0..drops.len()).collect();
+            order.sort_unstable_by(|&a, &b| drops[a].pos.x.total_cmp(&drops[b].pos.x));
+            // Les piles deja parties (ramassees, brulees) ne se fondent plus.
+            let early: HashSet<u32> = removed.iter().copied().collect();
+            let mut gone: Vec<bool> = drops.iter().map(|d| early.contains(&d.id)).collect();
+            for (k, &oi) in order.iter().enumerate() {
+                for &oj in &order[k + 1..] {
+                    if drops[oj].pos.x - drops[oi].pos.x >= 0.75 {
+                        break;
+                    }
+                    let (i, j) = (oi.min(oj), oi.max(oj));
+                    if gone[i] || gone[j] {
                         continue;
                     }
                     let (a, b) = (&drops[i], &drops[j]);
@@ -3752,11 +3891,13 @@ impl Server {
                     d.stack.n += n;
                     d.age = d.age.min(age);
                     d.delay = d.delay.max(delay);
+                    gone[small] = true;
                     removed.push(drops[small].id);
                 }
             }
         }
-        drops.retain(|d| !removed.contains(&d.id));
+        let removed_set: HashSet<u32> = removed.iter().copied().collect();
+        drops.retain(|d| !removed_set.contains(&d.id));
         drops.append(&mut self.drops);
         self.drops = drops;
         for id in removed {
@@ -4848,6 +4989,11 @@ impl Server {
         } else {
             (pos, place)
         };
+        // La case annoncee touche le bloc vise (ou l'est) : sinon un client pourrait completer un demi-bloc ou une
+        // bougie n'importe ou, a travers les murs et hors de portee.
+        if (0..3).map(|a| (place[a] - pos[a]).abs()).sum::<i32>() > 1 {
+            return false;
+        }
         // Un demi-bloc pose sur son pareil, par la face libre, le complete en bloc plein ; de meme dans la case
         // voisine, si elle tient deja un demi-bloc pareil (SlabBlock.canBeReplaced).
         let face = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
@@ -6729,6 +6875,9 @@ impl Server {
         if self.tick % TPS as u64 == 3 {
             self.scores_tick();
         }
+        if self.tick % TPS as u64 == 11 {
+            self.check_connections();
+        }
         self.decor_tick();
         self.tick_sleep();
         for dim in 0..3u8 {
@@ -6932,14 +7081,39 @@ impl Server {
                 }
             }
             wanted.sort_unstable();
-            wanted.truncate(CHUNKS_PER_TICK);
-            let keys: Vec<(i32, i32)> = wanted.iter().map(|w| w.1).collect();
-            self.world.pregenerate(&keys);
-            for (_, key) in wanted {
+            // Les chunks tout autour du joueur viennent tout de suite (generes en parallele, on les attend) ; les
+            // autres sont demandes a la reserve de generation et partent des qu'ils sont prets, sans faire attendre
+            // le jeu.
+            self.world.take_generated();
+            let near: Vec<(i32, i32)> = wanted.iter().filter(|w| w.0 <= 2).map(|w| w.1).take(CHUNKS_PER_TICK).collect();
+            self.world.pregenerate(&near);
+            let mut ready = Vec::with_capacity(CHUNKS_PER_TICK);
+            let mut looked = 0;
+            for &(d, key) in &wanted {
+                if ready.len() >= CHUNKS_PER_TICK || looked >= 4 * CHUNKS_PER_TICK {
+                    break;
+                }
+                if self.world.generation.asked.contains(&key) {
+                    continue;
+                }
+                looked += 1;
+                if d <= 2 || self.world.at_hand(key) {
+                    ready.push((d, key));
+                } else if self.world.generation.asked.len() < 2 * CHUNKS_PER_TICK {
+                    self.world.ask(key);
+                }
+            }
+            for (_, key) in ready {
                 let data = self.world.ensure(key).c.encode();
                 let c = self.clients.get_mut(&id).unwrap();
                 c.sent.insert(key);
                 c.send(ServerMsg::Chunk { cx: key.0, cz: key.1, data });
+                // Ses creatures a leur place du moment : leurs pas n'etaient pas envoyes tant que le joueur n'avait
+                // pas le chunk.
+                let c = &self.clients[&id];
+                for m in self.mobs.iter().filter(|m| (m.pos.x.floor() as i32 >> 4, m.pos.z.floor() as i32 >> 4) == key) {
+                    c.send(ServerMsg::MobPos { id: m.id, pos: m.pos.to_array(), yaw: m.yaw });
+                }
             }
             let c = self.clients.get_mut(&id).unwrap();
             let far = (view + 2) * (view + 2);
@@ -7006,10 +7180,9 @@ impl Server {
                 c.send(ServerMsg::EditSign { pos, back });
             }
         }
-        // Un conteneur qui change peut faire bouger une balance onmyo.
-        if !self.cont_dirty.is_empty() {
-            self.world.signal_dirty = true;
-        }
+        // Un conteneur qui change peut faire bouger une balance onmyo : seul le reseau autour de lui se recalcule (un
+        // four allume changeait a chaque tick et faisait recalculer tout le circuit charge).
+        self.world.signal_spots.extend(self.cont_dirty.iter().copied());
         let dirty = std::mem::take(&mut self.cont_dirty);
         // Tenues qui ont change : tout le monde doit voir la nouvelle.
         let mut gear = Vec::new();
@@ -7638,6 +7811,20 @@ mod sim_tests {
         c.name = "Test".into();
         srv.clients.insert(1, c);
         (1, rx)
+    }
+
+    /// Le pseudo d'un compte deja venu est reserve : un joueur sans compte qui le prend est renomme, et n'a donc pas
+    /// les droits d'operateur attaches a ce pseudo.
+    #[test]
+    fn un_pseudo_de_compte_ne_se_prend_pas_sans_compte() {
+        let mut srv = Server::new(5, None);
+        srv.ordres.owners.insert("Ren".into(), "compte".into());
+        srv.ordres.ops.insert("Ren".into());
+        let (tx, _rx) = mpsc::channel();
+        srv.clients.insert(7, Client::new(tx, [0.5, 300.0, 0.5]));
+        srv.hello(7, PROTOCOL_VERSION, "Ren".into(), 4, None);
+        assert_ne!(srv.clients[&7].name, "Ren");
+        assert!(!srv.is_op(7));
     }
 
     /// A l'arret, la grille de fabrication et le curseur rendent leurs objets avant l'enregistrement.

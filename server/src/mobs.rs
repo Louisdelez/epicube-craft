@@ -1760,8 +1760,13 @@ impl Server {
                 m.vel = Vec3::ZERO;
                 continue;
             }
-            // Hors des chunks charges, tout est fige, sauf le Wyrm qui vole au-dessus du vide.
+            // Hors des chunks charges, tout est fige, sauf le Wyrm qui vole au-dessus du vide. Un monstre qui peut
+            // s'en aller s'en va (comme de loin) : sans cela, chaque monstre laisse derriere soi (teleportation,
+            // retour au lit) restait a jamais dans la liste, la memoire et les plafonds d'apparition.
             if m.kind != mk::WYRM && !self.world.chunks.contains_key(&(c[0] >> 4, c[2] >> 4)) {
+                if crate::naissance::despawns(m.kind) && m.leash.to.is_none() && m.raid.is_none() && m.name.is_none() && !m.pet.kept && !m.jockey && m.steed.trap.is_none() {
+                    m.dead = true;
+                }
                 continue;
             }
             // Hors de la distance de simulation, la creature ne vit pas, mais elle peut encore s'en aller
@@ -3216,6 +3221,8 @@ impl Server {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
                     self.spawn_drop(pos, vel, st, 0.5);
                 }
+                // Un pas de creature ne va qu'a ceux qui ont son chunk : les autres le recevront avec le chunk.
+                Act::Send(ServerMsg::MobPos { id, pos, yaw }) => self.broadcast_near(ServerMsg::MobPos { id, pos, yaw }, pos),
                 Act::Send(msg) => self.broadcast(msg, None),
                 Act::Eject(v) => self.unseat_all(v),
                 Act::Guruma(v) => self.guruma_fire(v),

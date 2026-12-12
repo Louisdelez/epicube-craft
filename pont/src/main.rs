@@ -195,7 +195,8 @@ struct Session {
 
 #[derive(Default)]
 struct State {
-    sessions: HashMap<String, Session>,
+    /// Chaque session a son propre verrou : un echange (et son maillage) ne bloque plus les autres sessions.
+    sessions: HashMap<String, std::sync::Arc<Mutex<Session>>>,
     next: u64,
 }
 
@@ -764,13 +765,17 @@ impl Session {
         for dim in &dims {
             let seen: HashSet<(i32, i32)> = self.players.values().filter(|p| p.dim == *dim).flat_map(|p| p.chunks.iter().copied()).collect();
             let world = self.worlds.get_mut(dim).expect("monde");
-            let lost: Vec<(i32, i32)> = world.keys().filter(|k| !seen.contains(k)).copied().collect();
-            for (cx, cz) in lost {
+            let lost: HashSet<(i32, i32)> = world.keys().filter(|k| !seen.contains(k)).copied().collect();
+            if lost.is_empty() {
+                continue;
+            }
+            for &(cx, cz) in &lost {
                 world.remove(&(cx, cz));
-                self.dirty.retain(|k| (k.0, k.1, k.2) != (*dim, cx, cz));
-                self.given.retain(|k, _| (k.0, k.1, k.2) != (*dim, cx, cz));
                 out.push(json!(["u", cx, cz, dim]));
             }
+            // Un seul passage sur les listes, quel que soit le nombre de morceaux perdus.
+            self.dirty.retain(|k| k.0 != *dim || !lost.contains(&(k.1, k.2)));
+            self.given.retain(|k, _| k.0 != *dim || !lost.contains(&(k.1, k.2)));
         }
         // Les tranches a redessiner, les plus proches d'un joueur de leur monde d'abord.
         let spots: Vec<(u8, [f64; 3])> = self.players.values().filter(|p| p.id.is_some()).map(|p| (p.dim, p.pos)).collect();
@@ -878,8 +883,7 @@ fn parties(hub: &str, fixed: &[(String, String)]) -> Value {
         let out: Vec<Value> = fixed.iter().enumerate().map(|(i, (_, mode))| json!({ "id": format!("essai-{}", i + 1), "mode": mode_index(mode), "joueurs": 0, "places": 0 })).collect();
         return json!(out);
     }
-    let url = format!("{hub}/api/games/epicube-craft/servers?protocol={PROTOCOL_VERSION}");
-    let list: Value = ureq::get(&url).timeout(Duration::from_secs(8)).call().ok().and_then(|r| r.into_json().ok()).unwrap_or(json!([]));
+    let list = listed(hub);
     let out: Vec<Value> = list
         .as_array()
         .into_iter()
@@ -892,14 +896,27 @@ fn parties(hub: &str, fixed: &[(String, String)]) -> Value {
     json!(out)
 }
 
+/// La liste de l'annuaire, gardee cinq secondes : chaque demande de Roblox ne refait pas un appel reseau.
+fn listed(hub: &str) -> Value {
+    static CACHE: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
+    if let Some((at, v)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if at.elapsed() < Duration::from_secs(5) {
+            return v.clone();
+        }
+    }
+    let url = format!("{hub}/api/games/epicube-craft/servers?protocol={PROTOCOL_VERSION}");
+    let list: Value = ureq::get(&url).timeout(Duration::from_secs(8)).call().ok().and_then(|r| r.into_json().ok()).unwrap_or(json!([]));
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), list.clone()));
+    list
+}
+
 /// L'adresse d'une partie de l'annuaire, par son identifiant : le pont ne se connecte nulle part ailleurs.
 fn address(hub: &str, fixed: &[(String, String)], id: &str) -> Option<String> {
     if !fixed.is_empty() {
         let n: usize = id.strip_prefix("essai-")?.parse().ok()?;
         return fixed.get(n.checked_sub(1)?).map(|(addr, _)| addr.clone());
     }
-    let url = format!("{hub}/api/games/epicube-craft/servers?protocol={PROTOCOL_VERSION}");
-    let list: Value = ureq::get(&url).timeout(Duration::from_secs(8)).call().ok()?.into_json().ok()?;
+    let list = listed(hub);
     list.as_array()?.iter().find(|s| s["id"].as_str() == Some(id) && s["private"].as_bool() != Some(true))?["address"].as_str().filter(|a| !a.is_empty()).map(str::to_string)
 }
 
@@ -944,29 +961,26 @@ fn serve(mut req: tiny_http::Request, state: &Mutex<State>, key: &str, hub: &str
             };
             let Some(party) = party else { return reply(req, 404, json!({ "erreur": "partie" })) };
             let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
-            st.sessions.retain(|_, s| s.seen.elapsed() < SILENCE * 2);
+            // Une session occupee (verrou pris) est vivante : elle n'est pas retiree.
+            st.sessions.retain(|_, s| s.try_lock().map_or(true, |s| s.seen.elapsed() < SILENCE * 2));
             if st.sessions.len() >= 200 {
                 return reply(req, 503, json!({ "erreur": "plein" }));
             }
             st.next += 1;
             let id = format!("{:016x}", hash(format!("{}-{:?}-{}", st.next, Instant::now(), key).as_bytes()));
-            st.sessions.insert(id.clone(), Session::new(party));
+            st.sessions.insert(id.clone(), std::sync::Arc::new(Mutex::new(Session::new(party))));
             drop(st);
             reply(req, 200, json!({ "session": id, "blocs": palette(), "phrases": PHRASES, "hauteur": shared::chunk::H, "version": PROTOCOL_VERSION }))
         }
         (true, p) if p.starts_with("/pont/session/") => {
             let id = p.trim_start_matches("/pont/session/").trim_end_matches("/echange");
-            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
-            match st.sessions.get_mut(id) {
+            let session = state.lock().unwrap_or_else(|e| e.into_inner()).sessions.get(id).cloned();
+            match session {
                 Some(s) => {
-                    let out = s.exchange(&body);
-                    drop(st);
+                    let out = s.lock().unwrap_or_else(|e| e.into_inner()).exchange(&body);
                     reply(req, 200, out)
                 }
-                None => {
-                    drop(st);
-                    reply(req, 410, json!({ "erreur": "session" }))
-                }
+                None => reply(req, 410, json!({ "erreur": "session" })),
             }
         }
         _ => reply(req, 404, json!({ "erreur": "chemin" })),

@@ -12,7 +12,9 @@
 //!   un recul recu la remplit d'autant ;
 //! - **l'air** : rester plus de deux secondes en l'air sans redescendre ramene au dernier sol.
 //!
-//! Le spectateur, le cavalier et le joueur venu de Roblox (dont Roblox fait la physique) n'y sont pas soumis.
+//! Le spectateur et le cavalier n'y sont pas soumis. Le joueur venu de Roblox (dont Roblox fait la physique)
+//! n'est soumis qu'a la vitesse, au plafond du vol : un client qui se dit Roblox ne peut donc pas se teleporter
+//! ni filer, meme s'il echappe aux murs et a l'air.
 use super::*;
 use shared::physics::d::{move_body, overlaps};
 
@@ -64,7 +66,8 @@ impl Server {
         let premier = c.garde.t.is_none();
         let dt = c.garde.t.map_or(0.0, |t| now.duration_since(t).as_secs_f64()).min(1.0);
         c.garde.t = Some(now);
-        let max = if c.fly {
+        let roblox = c.platform == shared::proto::platform::ROBLOX;
+        let max = if c.fly || roblox {
             32.0
         } else if c.gliding {
             50.0
@@ -72,7 +75,7 @@ impl Server {
             12.0
         };
         let plafond = max + 3.0;
-        let libre = c.dead || c.mode == shared::rules::SPECTATOR || c.riding.is_some() || c.platform == shared::proto::platform::ROBLOX;
+        let libre = c.dead || c.mode == shared::rules::SPECTATOR || c.riding.is_some();
         if libre || premier {
             c.garde.reserve = plafond;
             c.garde.plane = 0.0;
@@ -99,9 +102,17 @@ impl Server {
         if !(c.gliding && !check_glide) {
             c.garde.reserve -= a_plat;
         }
+        // Roblox : pas de rejeu des murs ni de l'air, donc la hauteur compte aussi dans la vitesse.
+        if roblox {
+            c.garde.reserve -= (dest.y - from.y).abs();
+        }
         if c.garde.reserve < 0.0 {
             c.garde.reserve = 0.0;
             return refuse(c, "trop vite", ici);
+        }
+        if roblox {
+            c.garde.plane = 0.0;
+            return Verdict::Accepte { sol: sol_annonce };
         }
 
         // Les murs. Un corps deja pris dans un bloc (sable tombe dessus, bloc pose par un autre) doit pouvoir
@@ -247,6 +258,18 @@ mod tests {
             va(&mut srv, [x, 301.0, 4.5], true, 0.05);
         }
         assert!(renvoye(&rx));
+    }
+
+    /// Se dire joueur Roblox n'ouvre pas la teleportation : la vitesse reste controlee (hauteur comprise).
+    #[test]
+    fn se_dire_roblox_ne_permet_pas_de_se_teleporter() {
+        let (mut srv, rx) = terrain();
+        srv.clients.get_mut(&1).unwrap().platform = shared::proto::platform::ROBLOX;
+        srv.on_pos(1, [8.5, 301.0, 8.5], 0.0, 0.0, true);
+        va(&mut srv, [8.5, 301.0, 9.0], true, 0.05);
+        assert!(!renvoye(&rx), "un pas normal passe");
+        va(&mut srv, [8.5, 380.0, 9.0], false, 0.05);
+        assert!(renvoye(&rx), "un bond de 79 blocs est refuse");
     }
 
     /// G11 : en vol plane, 150 blocs par seconde sont refuses ; la regle `controle_du_vol_plane` coupee les laisse

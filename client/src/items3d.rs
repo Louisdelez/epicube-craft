@@ -766,14 +766,33 @@ pub fn draw_icon(img: &Img, id: u16, model: &Model) -> Vec<[u8; 4]> {
 
 /// Refait l'icone de chaque objet d'apres son modele, dans sa tuile de l'atlas.
 pub fn icons(img: &mut Img, shapes: &Shapes) {
-    let k = TILE / N;
-    for id in ids() {
-        // Les ema gardent leur icone dessinee, que l'on teinte.
-        if shared::ema::kind_of(id).is_some() {
-            continue;
+    // Les ema gardent leur icone dessinee, que l'on teinte.
+    let todo: Vec<(u16, &Model)> = ids().into_iter().filter(|id| shared::ema::kind_of(*id).is_none()).filter_map(|id| shapes.get(&id).map(|m| (id, m))).collect();
+    // Chaque icone se dessine d'apres l'atlas tel qu'il est avant toutes les icones (aucun modele ne lit la case
+    // d'un autre objet) : on les dessine en parallele, puis on les pose (plus d'une seconde au demarrage sinon).
+    let drawn: Vec<(u16, Vec<[u8; 4]>)> = {
+        let img: &Img = img;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let n = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 12);
+            let per = todo.len().div_ceil(n).max(1);
+            std::thread::scope(|s| {
+                let jobs: Vec<_> = todo.chunks(per).map(|part| s.spawn(move || part.iter().map(|&(id, m)| (id, draw_icon(img, id, m))).collect::<Vec<_>>())).collect();
+                jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
+            })
         }
-        let Some(model) = shapes.get(&id) else { continue };
-        let icon = draw_icon(img, id, model);
+        #[cfg(target_arch = "wasm32")]
+        {
+            todo.iter().map(|&(id, m)| (id, draw_icon(img, id, m))).collect()
+        }
+    };
+    place_icons(img, drawn);
+}
+
+/// Pose les icones dessinees dans leurs cases de l'atlas.
+fn place_icons(img: &mut Img, drawn: Vec<(u16, Vec<[u8; 4]>)>) {
+    let k = TILE / N;
+    for (id, icon) in drawn {
         let o = tile_origin(id);
         for y in 0..TILE {
             for x in 0..TILE {
@@ -915,5 +934,27 @@ mod tests {
             }
         }
         assert!(clash.is_empty(), "des cases d'objets recouvrent des tuiles : {}", clash.join(", "));
+    }
+}
+
+#[cfg(test)]
+mod icones_paralleles {
+    use super::*;
+
+    /// Les icones dessinees en parallele (d'apres l'atlas d'avant) sont exactement celles qu'on obtenait en les
+    /// dessinant une a une, chacune apres les precedentes : aucun modele ne lit la case d'un autre objet.
+    #[test]
+    fn meme_atlas_qu_une_a_une() {
+        let mut a = crate::atlas::build();
+        let _ = crate::models::build(&mut a);
+        let shapes = build(&mut a);
+        let mut b = Img(a.0.clone());
+        icons(&mut a, &shapes);
+        for id in ids().into_iter().filter(|id| shared::ema::kind_of(*id).is_none()) {
+            let Some(m) = shapes.get(&id) else { continue };
+            let icon = draw_icon(&b, id, m);
+            place_icons(&mut b, vec![(id, icon)]);
+        }
+        assert!(a.0 == b.0, "les icones different");
     }
 }

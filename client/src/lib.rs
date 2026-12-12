@@ -41,6 +41,8 @@ mod library;
 mod menu;
 mod mesh;
 mod mesher;
+/// Le travail d'un fil de maillage de la version web (voir `mesher`).
+pub use mesher::mesh_job;
 mod mic;
 mod models;
 mod modes;
@@ -207,7 +209,8 @@ impl Local {
 const NO_HOST: &str = "Dans un navigateur, on rejoint les parties des autres : pour en créer une, installez Epicube Craft.";
 
 struct World {
-    chunks: HashMap<(i32, i32), Chunk>,
+    /// Partages avec les fils de maillage (`Arc`) : un chunk n'est copie que s'il change pendant son maillage.
+    chunks: HashMap<(i32, i32), Arc<Chunk>>,
 }
 
 impl World {
@@ -1893,6 +1896,9 @@ pub struct App {
     ryu_links: HashMap<u32, u32>,
     me: u32,
     particles: Vec<Particle>,
+    /// Les listes de sommets de la derniere image (ciel, entites, lueurs, a travers, premier plan), rendues par
+    /// `recycle` apres le dessin pour resservir.
+    spare: [Vec<Vtx>; 5],
     /// G26 : les autres savent que l'on mange.
     eat_sent: bool,
     /// G26 : les couleurs des effets des autres joueurs et des creatures (voir `ServerMsg::Swirls`).
@@ -2344,6 +2350,7 @@ impl App {
             ryu_links: HashMap::new(),
             me: 0,
             particles: Vec::new(),
+            spare: Default::default(),
             eat_sent: false,
             swirls: HashMap::new(),
             markers: HashMap::new(),
@@ -2657,10 +2664,12 @@ impl App {
         }
         // Decoder un chunk coute un tiers de milliseconde et le serveur en envoie douze d'un coup : on en
         // prend quelques-uns par image. Les messages qui suivent attendent leur tour, pour garder l'ordre.
+        // Decodes d'avance par le fil reseau, ils ne coutent plus que leur rangement : davantage par image.
+        let most = if self.net.decoded.is_some() { 8 } else { 3 };
         let mut decoded = 0;
         while let Some(msg) = self.inbox.pop_front() {
             if matches!(msg, ServerMsg::Chunk { .. }) {
-                if decoded >= 3 {
+                if decoded >= most {
                     self.inbox.push_front(msg);
                     break;
                 }
@@ -2742,74 +2751,29 @@ impl App {
                 }
                 ServerMsg::Chunk { cx, cz, data } => {
                     let (cx, cz) = self.loc_chunk(cx, cz);
-                    if let Some(c) = Chunk::decode(&data) {
-                        // Ses bannieres et ses panneaux : des listes a part, pour les dessiner sans fouiller le chunk a
+                    // Decode et parcouru dans le fil reseau (voir `net`) ; dans le navigateur, ici.
+                    let got = match self.net.decoded.as_ref() {
+                        Some(rx) => rx.try_recv().ok().flatten(),
+                        None => decode_chunk(&data),
+                    };
+                    if let Some(Decoded { chunk: c, marks }) = got {
+                        // Ses bannieres, ses panneaux... : des listes a part, pour les dessiner sans fouiller le chunk a
                         // chaque image.
-                        let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
-                        let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
-                        let cell = |i: usize| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
-                        let (mut list, mut signs, mut tanas, mut spores, mut bushes, mut toros) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
-                        let (mut boxes, mut heads) = (Vec::new(), Vec::new());
-                        for (i, b) in c.b.iter().enumerate() {
-                            if (lo..=hi).contains(b) {
-                                list.push(cell(i));
-                            } else if (slo..=shi).contains(b) && shared::woods::is_sign(*b) {
-                                signs.push(cell(i));
-                            } else if shows_items(*b) {
-                                tanas.push(cell(i));
-                            } else if *b == shared::flowers::KUSUDAMA {
-                                spores.push(cell(i));
-                            } else if *b == blocks::HOTARUBUKURO {
-                                bushes.push(cell(i));
-                            } else if *b == shared::toro::TORO {
-                                toros.push(cell(i));
-                            } else if shared::jubako::is(*b) {
-                                boxes.push(cell(i));
-                            } else if shared::dokuro::is(*b) {
-                                heads.push(cell(i));
+                        let cell = |i: &u32| {
+                            let i = *i as usize;
+                            [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32]
+                        };
+                        let key = (cx, cz);
+                        let lists: [&mut HashMap<(i32, i32), Vec<[i32; 3]>>; 8] =
+                            [&mut self.banners, &mut self.signs, &mut self.tanas, &mut self.spores, &mut self.bushes, &mut self.toros, &mut self.jubakos, &mut self.heads];
+                        for (list, found) in lists.into_iter().zip(marks.iter()) {
+                            if found.is_empty() {
+                                list.remove(&key);
+                            } else {
+                                list.insert(key, found.iter().map(cell).collect());
                             }
                         }
-                        if heads.is_empty() {
-                            self.heads.remove(&(cx, cz));
-                        } else {
-                            self.heads.insert((cx, cz), heads);
-                        }
-                        if boxes.is_empty() {
-                            self.jubakos.remove(&(cx, cz));
-                        } else {
-                            self.jubakos.insert((cx, cz), boxes);
-                        }
-                        if toros.is_empty() {
-                            self.toros.remove(&(cx, cz));
-                        } else {
-                            self.toros.insert((cx, cz), toros);
-                        }
-                        if bushes.is_empty() {
-                            self.bushes.remove(&(cx, cz));
-                        } else {
-                            self.bushes.insert((cx, cz), bushes);
-                        }
-                        if spores.is_empty() {
-                            self.spores.remove(&(cx, cz));
-                        } else {
-                            self.spores.insert((cx, cz), spores);
-                        }
-                        if tanas.is_empty() {
-                            self.tanas.remove(&(cx, cz));
-                        } else {
-                            self.tanas.insert((cx, cz), tanas);
-                        }
-                        if list.is_empty() {
-                            self.banners.remove(&(cx, cz));
-                        } else {
-                            self.banners.insert((cx, cz), list);
-                        }
-                        if signs.is_empty() {
-                            self.signs.remove(&(cx, cz));
-                        } else {
-                            self.signs.insert((cx, cz), signs);
-                        }
-                        self.world.chunks.insert((cx, cz), c);
+                        self.world.chunks.insert((cx, cz), Arc::new(c));
                         // La lumiere deborde sur les voisins : on les reconstruit aussi.
                         for dz in -1..=1 {
                             for dx in -1..=1 {
@@ -2840,6 +2804,7 @@ impl App {
                     let p = self.loc_cell(pos);
                     if (0..H as i32).contains(&p[1]) {
                         if let Some(c) = self.world.chunks.get_mut(&(p[0] >> 4, p[2] >> 4)) {
+                            let c = Arc::make_mut(c);
                             // Telle quelle : avec le bit de l'eau gardee dans le bloc (voir `shared::mizu`), qui se
                             // dessine avec le chunk, et ses voisins qui bordent la case.
                             let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
@@ -2857,6 +2822,7 @@ impl App {
                     let p = self.loc_cell(pos);
                     if (0..H as i32).contains(&p[1]) {
                         if let Some(c) = self.world.chunks.get_mut(&(p[0] >> 4, p[2] >> 4)) {
+                            let c = Arc::make_mut(c);
                             c.set_text((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, &text);
                         }
                     }
@@ -3197,6 +3163,7 @@ impl App {
                     if (0..H as i32).contains(&p[1]) {
                         let key = (p[0] >> 4, p[2] >> 4);
                         if let Some(c) = self.world.chunks.get_mut(&key) {
+                            let c = Arc::make_mut(c);
                             let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
                             if (c.b[i], c.m[i]) == (b, m) {
                                 (c.b[i], c.m[i]) = (AIR, 0);
@@ -3889,12 +3856,13 @@ impl App {
         self.slides.remove(&pos);
         let key = (pos[0] >> 4, pos[2] >> 4);
         let Some(c) = self.world.chunks.get_mut(&key) else { return };
+        let c = Arc::make_mut(c);
         if !(0..H as i32).contains(&pos[1]) {
             return;
         }
         let (lx, lz) = (pos[0] & 15, pos[2] & 15);
         let i = idx(lx as usize, pos[1] as usize, lz as usize);
-        let old = c.b[i];
+        let (old, old_m) = (c.b[i], c.m[i]);
         c.b[i] = b;
         c.m[i] = m;
         // Un autre bloc a cette place : les motifs de l'ancien s'en vont avec lui, comme sur le serveur.
@@ -3960,7 +3928,10 @@ impl App {
             }
         }
         sounds::block_changed(old, b, IVec3::from(pos).as_vec3() + Vec3::splat(0.5));
-        // Le chunk touche et ceux qui bordent le bloc tout de suite ; le reste suit.
+        // Le chunk touche et ceux qui bordent le bloc tout de suite ; le reste suit, mais seulement si la lumiere peut
+        // changer (le bloc arrete ou donne la lumiere autrement) : une pousse de ble, un fil qui s'allume sans
+        // briller, un niveau d'eau ne remaillent plus les neuf chunks d'alentour.
+        let light = blocks::opacity(old) != blocks::opacity(b) || blocks::emit(old, old_m) != blocks::emit(b, m);
         for dz in -1..=1 {
             for dx in -1..=1 {
                 let near = (dx == 0 || (dx < 0 && lx == 0) || (dx > 0 && lx == 15))
@@ -3968,7 +3939,7 @@ impl App {
                 let k = (key.0 + dx, key.1 + dz);
                 if near {
                     self.urgent.insert(k);
-                } else {
+                } else if light {
                     self.dirty.insert(k);
                 }
             }
@@ -7104,6 +7075,7 @@ impl App {
                 let Some((_, b, m, _)) = self.slides.remove(&p) else { continue };
                 let key = (p[0] >> 4, p[2] >> 4);
                 if let Some(c) = self.world.chunks.get_mut(&key) {
+                    let c = Arc::make_mut(c);
                     let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
                     if c.b[i] == AIR {
                         (c.b[i], c.m[i]) = (b, m);
@@ -7575,7 +7547,11 @@ impl App {
             opts: [st.filtering as f32, (1u32 << st.aniso) as f32, st.mipmaps as f32, st.cutout_leaves as u8 as f32],
         };
 
-        let mut sky_v = Vec::new();
+        // Les listes de l'image precedente, videes : leur memoire resert (elles etaient refaites de zero a chaque image).
+        let [mut sky_v, mut ents, mut glow, mut through, mut overlay] = std::mem::take(&mut self.spare);
+        for v in [&mut sky_v, &mut ents, &mut glow, &mut through, &mut overlay] {
+            v.clear();
+        }
         push_sky_dome(&mut sky_v, eye, zenith, horizon);
         if !self.underwater && !self.underlava && self.dim != 1 {
             // Etoiles : elles tournent avec le ciel et s'effacent le jour.
@@ -7604,9 +7580,6 @@ impl App {
             }
         }
 
-        let mut ents = Vec::new();
-        let mut glow = Vec::new();
-        let mut through = Vec::new();
         // G21 : les ombres des joueurs (rayon 0,5), et leur distance d'affichage (64 blocs fois le reglage).
         let mut player_shadows: Vec<(Vec3, f32, f32)> = Vec::new();
         for (rid, r) in self.others.iter() {
@@ -9008,7 +8981,6 @@ impl App {
             }
         }
 
-        let mut overlay = Vec::new();
         overlay.append(&mut kazari_back);
         // G21 : les ombres (EntityRenderer.renderShadow) : sous 16 blocs de la camera, plus pales avec la distance ;
         // elles s'effacent quand l'entite s'eleve (deux blocs a pleine force).
@@ -9822,8 +9794,16 @@ impl Shell {
             Action::Quit => self.quit = true,
             Action::Leave => self.leave(gfx),
             Action::Export => {
-                let both = assets::export(Path::new(assets::DIR), &self.atlas, &self.models)
-                    .and_then(|n| items3d::export(Path::new(assets::DIR), &self.atlas, &self.shapes).map(|k| n + k));
+                // Sur le web et les telephones, la copie de l'atlas n'est pas gardee : on la refait pour l'export.
+                let fresh;
+                let atlas = if self.atlas.0.is_empty() {
+                    fresh = build_assets().0;
+                    &fresh
+                } else {
+                    &self.atlas
+                };
+                let both = assets::export(Path::new(assets::DIR), atlas, &self.models)
+                    .and_then(|n| items3d::export(Path::new(assets::DIR), atlas, &self.shapes).map(|k| n + k));
                 self.status = Some(match both {
                     Ok(n) => format!("{n} fichiers ecrits dans le dossier {}", assets::DIR),
                     Err(e) => format!("Export impossible : {e}"),
@@ -9834,7 +9814,7 @@ impl Shell {
                 gfx.set_atlas(&img.0);
                 nobori::repaint();
                 ezu::repaint();
-                self.atlas = img;
+                self.atlas = if LIGHT_MEMORY { atlas::Img(Vec::new()) } else { img };
                 self.models = models;
                 self.shapes = shapes;
                 self.status = Some(if log.is_empty() {
@@ -10124,6 +10104,9 @@ impl Shell {
             }
         }
         demarrage::shown();
+        if let (Some(o), Some(g)) = (out, self.game.as_mut()) {
+            g.spare = [o.sky, o.ents, o.glow, o.through, o.overlay];
+        }
         // G109 : le panorama fini (ou abandonne), retour a l'ecran.
         if gfx.in_pano() && !self.game.as_ref().is_some_and(|g| g.panorama.is_some()) {
             gfx.end_pano();
@@ -10632,7 +10615,8 @@ pub fn run() {
         },
         skin_dirty: vec![skin::OWN, skin::DEFAULT],
         shapes,
-        atlas: img,
+        // La copie de l'atlas (96 Mo) ne sert qu'a l'export : le web et les telephones ne la gardent pas.
+        atlas: if LIGHT_MEMORY { atlas::Img(Vec::new()) } else { img },
         seed_text: arg("--seed").unwrap_or_default(),
         new_mode: 0,
         new_difficulty: shared::rules::NORMAL,
@@ -11260,6 +11244,47 @@ async fn web_account() -> Option<account::Account> {
     let claims = shared::account::peek(&token)?;
     Some(account::Account { token, name: claims.name, id: claims.id, secret, expired: false })
 }
+
+/// Un chunk recu, decode, avec les cases a suivre a part (dans l'ordre : bannieres, panneaux, tana, kusudama,
+/// hotarubukuro, toro, jubako, tetes), par leur indice dans le chunk.
+pub(crate) struct Decoded {
+    pub chunk: Chunk,
+    pub marks: [Vec<u32>; 8],
+}
+
+/// Decode un chunk recu et releve ses cases a suivre : assez long (un tiers de milliseconde), d'ou le fil reseau.
+pub(crate) fn decode_chunk(data: &[u8]) -> Option<Decoded> {
+    let chunk = Chunk::decode(data)?;
+    let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
+    let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
+    let mut marks: [Vec<u32>; 8] = Default::default();
+    for (i, b) in chunk.b.iter().enumerate() {
+        let k = if (lo..=hi).contains(b) {
+            0
+        } else if (slo..=shi).contains(b) && shared::woods::is_sign(*b) {
+            1
+        } else if shows_items(*b) {
+            2
+        } else if *b == shared::flowers::KUSUDAMA {
+            3
+        } else if *b == blocks::HOTARUBUKURO {
+            4
+        } else if *b == shared::toro::TORO {
+            5
+        } else if shared::jubako::is(*b) {
+            6
+        } else if shared::dokuro::is(*b) {
+            7
+        } else {
+            continue;
+        };
+        marks[k].push(i as u32);
+    }
+    Some(Decoded { chunk, marks })
+}
+
+/// Le web et les telephones ne gardent pas en memoire ce qui ne sert qu'aux outils de creation.
+const LIGHT_MEMORY: bool = cfg!(any(target_arch = "wasm32", target_os = "android", target_os = "ios", target_os = "tvos"));
 
 /// Fait tourner la boucle d'evenements jusqu'a la fermeture du jeu.
 #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]

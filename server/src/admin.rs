@@ -53,7 +53,8 @@ impl Server {
         if self.host_account == Some(*account) {
             return None;
         }
-        if let Some(r) = self.ordres.bans.get(name) {
+        let by_account = self.ordres.banned_accounts.contains(&shared::account::format_id(account)).then(String::new);
+        if let Some(r) = self.ordres.bans.get(name).or(by_account.as_ref()) {
             return Some(if r.is_empty() { "vous êtes banni de ce serveur".into() } else { format!("vous êtes banni de ce serveur : {r}") });
         }
         if let Some(r) = self.ordres.ips.get(&id).and_then(|ip| self.ordres.ip_bans.get(ip)) {
@@ -97,11 +98,29 @@ impl Server {
         if self.ordres.bans.insert(name.clone(), reason.clone()).is_some() {
             return Err(format!("{name} est déjà banni"));
         }
+        // Le compte derriere ce pseudo (connecte, ou deja venu ici) : le bannissement le suit.
+        let account = self.online(&name).and_then(|w| self.clients.get(&w)).filter(|c| c.verified).map(|c| shared::account::format_id(&c.account)).or_else(|| self.ordres.owners.get(&name).cloned());
+        if let Some(a) = account {
+            self.ordres.banned_accounts.insert(a);
+        }
         self.save_ordres();
         if let Some(w) = self.online(&name) {
             self.kick(w, &if reason.is_empty() { "vous êtes banni de ce serveur".into() } else { format!("vous êtes banni de ce serveur : {reason}") });
         }
         Ok(format!("{name} est banni"))
+    }
+
+    /// Les adresses que partagent plusieurs joueurs : cette machine, et le relais par lequel passe la partie.
+    fn shared_ips(&self) -> Vec<String> {
+        use std::net::ToSocketAddrs;
+        let mut ips = vec!["127.0.0.1".to_string(), "::1".to_string()];
+        let address = self.status.address();
+        if let Some((host, _room)) = address.split_once('#') {
+            if let Ok(found) = host.to_socket_addrs() {
+                ips.extend(found.map(|a| a.ip().to_string()));
+            }
+        }
+        ips
     }
 
     /// /bannir_ip <adresse|joueur> [raison]
@@ -114,6 +133,11 @@ impl Server {
                 self.ordres.ips.get(&p).cloned().ok_or("Son adresse est inconnue")?
             }
         };
+        // L'adresse du relais (ou de cette machine) est celle de tous les joueurs qui passent par lui : la bannir
+        // fermerait la partie a tous.
+        if self.shared_ips().contains(&ip) {
+            return Err(format!("{ip} est l'adresse du relais (ou de cette machine), partagée par tous les joueurs qui passent par lui : bannissez le joueur par son nom (/bannir)"));
+        }
         let reason = args.get(1..).map(|v| v.join(" ")).unwrap_or_default();
         let hit: Vec<u32> = self.ordres.ips.iter().filter(|(_, a)| **a == ip).map(|(i, _)| *i).filter(|i| self.clients.get(i).is_some_and(|c| c.ready)).collect();
         if hit.iter().any(|i| self.is_host(*i)) {
@@ -146,7 +170,14 @@ impl Server {
     /// /gracier <nom>, /gracier_ip <adresse>
     pub(crate) fn cmd_pardon(&mut self, args: &[&str], ip: bool) -> Result<String, String> {
         let w = args.first().ok_or(if ip { "/gracier_ip <adresse>" } else { "/gracier <nom>" })?.to_string();
-        let gone = if ip { self.ordres.ip_bans.remove(&w).is_some() } else { self.ordres.bans.remove(&w).is_some() };
+        let gone = if ip {
+            self.ordres.ip_bans.remove(&w).is_some()
+        } else {
+            if let Some(a) = self.ordres.owners.get(&w) {
+                self.ordres.banned_accounts.remove(a);
+            }
+            self.ordres.bans.remove(&w).is_some()
+        };
         if !gone {
             return Err(format!("{w} n'est pas banni"));
         }
@@ -237,6 +268,7 @@ impl Server {
         match args.first().map(|w| cmd::plain(w)).as_deref() {
             None | Some("tout" | "all" | "flush") => {
                 self.save_all();
+                crate::disque::attendre();
                 Ok("Monde sauvegardé".into())
             }
             Some("activer" | "on") => {
@@ -262,6 +294,7 @@ impl Server {
         let ids: Vec<u32> = self.clients.keys().copied().collect();
         self.close_all_windows();
         self.save_all();
+        crate::disque::attendre();
         for i in ids {
             self.kick(i, "le serveur s'est arrêté");
         }

@@ -9,6 +9,45 @@ use shared::physics::BlockSource;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
+
+/// Un chunk a generer, et ou rendre le resultat.
+type GenJob = (u8, gen::Seed, (i32, i32), mpsc::Sender<((i32, i32), Chunk)>);
+
+/// La reserve de fils de generation, commune a tout le programme : des fils permanents (leurs caches de
+/// generation restent chauds d'un chunk a l'autre), autant que de coeurs moins un, huit au plus.
+fn gen_pool() -> &'static Mutex<mpsc::Sender<GenJob>> {
+    static POOL: OnceLock<Mutex<mpsc::Sender<GenJob>>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<GenJob>();
+        let rx = Arc::new(Mutex::new(rx));
+        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(1).clamp(1, 8);
+        for i in 0..n {
+            let rx = rx.clone();
+            let _ = std::thread::Builder::new().name(format!("generation-{i}")).spawn(move || loop {
+                let job = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
+                let Ok((dim, seed, key, back)) = job else { break };
+                let _ = back.send((key, gen::generate(dim, seed, key.0, key.1)));
+            });
+        }
+        Mutex::new(tx)
+    })
+}
+
+/// Les chunks demandes a la reserve de generation par un monde, et leur retour.
+pub struct Generation {
+    back: mpsc::Sender<((i32, i32), Chunk)>,
+    done: Mutex<mpsc::Receiver<((i32, i32), Chunk)>>,
+    /// Demandes en cours.
+    pub asked: HashSet<(i32, i32)>,
+}
+
+impl Default for Generation {
+    fn default() -> Self {
+        let (back, done) = mpsc::channel();
+        Generation { back, done: Mutex::new(done), asked: HashSet::new() }
+    }
+}
 
 /// Fichier qui signale un monde deja au format de 384 blocs de haut.
 const FORMAT_MARK: &str = "format384";
@@ -24,7 +63,7 @@ pub struct SChunk {
 
 /// La plus haute couche non vide d'un chunk.
 fn top_of(c: &Chunk) -> u16 {
-    (0..H).rev().find(|y| c.b[y * 256..y * 256 + 256].iter().any(|b| *b != blocks::AIR)).unwrap_or(0) as u16
+    (0..H).rev().find(|y| c.b.any_in(y * 256..y * 256 + 256, |b| b != blocks::AIR)).unwrap_or(0) as u16
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -532,9 +571,12 @@ pub struct World {
     pub time: f64,
     /// Dossier de sauvegarde ; None = monde en memoire seulement.
     pub dir: Option<PathBuf>,
-    pub chunks: HashMap<(i32, i32), SChunk>,
+    /// Les chunks charges : un hachage rapide (FxHash), la table etant lue a chaque acces a un bloc.
+    pub chunks: rustc_hash::FxHashMap<(i32, i32), SChunk>,
     /// Chunks generes d'avance, en attente d'etre charges par `ensure`.
     pub pregen: HashMap<(i32, i32), Chunk>,
+    /// Les chunks generes en fond, par la reserve de fils (`ask`, `take_generated`).
+    pub generation: Generation,
     pub furnaces: HashMap<[i32; 3], Furnace>,
     /// L'experience que chaque four a amassee en cuisant, rendue a qui en prend la sortie.
     pub furnace_xp: HashMap<[i32; 3], f64>,
@@ -671,8 +713,9 @@ impl World {
             gen: shared::gen::GEN,
             time: 0.05,
             dir,
-            chunks: HashMap::new(),
+            chunks: Default::default(),
             pregen: HashMap::new(),
+            generation: Generation::default(),
             furnaces: HashMap::new(),
             chests: HashMap::new(),
             irori: HashMap::new(),
@@ -857,6 +900,32 @@ impl World {
     /// Charge le chunk depuis le disque, ou le genere.
     /// Genere d'avance, sur plusieurs coeurs, ceux de ces chunks qui n'existent pas encore (ni en memoire,
     /// ni sur le disque). `ensure` les trouvera prets : le tick du serveur n'attend plus la generation.
+    /// Demande ce chunk a la reserve de generation, sans attendre : il arrive dans `pregen` (`take_generated`).
+    pub fn ask(&mut self, key: (i32, i32)) {
+        if self.generation.asked.insert(key) {
+            let job = (self.dim, self.graine(), key, self.generation.back.clone());
+            if gen_pool().lock().unwrap_or_else(|e| e.into_inner()).send(job).is_err() {
+                self.generation.asked.remove(&key);
+            }
+        }
+    }
+
+    /// Range les chunks que la reserve a finis de generer.
+    pub fn take_generated(&mut self) {
+        let done: Vec<((i32, i32), Chunk)> = self.generation.done.lock().unwrap_or_else(|e| e.into_inner()).try_iter().collect();
+        for (key, c) in done {
+            self.generation.asked.remove(&key);
+            if !self.chunks.contains_key(&key) {
+                self.pregen.insert(key, c);
+            }
+        }
+    }
+
+    /// Le chunk est la tout de suite : charge, genere d'avance, ou sur le disque.
+    pub fn at_hand(&self, key: (i32, i32)) -> bool {
+        self.chunks.contains_key(&key) || self.pregen.contains_key(&key) || self.chunk_path(key).is_some_and(|p| p.exists())
+    }
+
     pub fn pregenerate(&mut self, keys: &[(i32, i32)]) {
         let missing: Vec<(i32, i32)> = keys
             .iter()
@@ -927,7 +996,8 @@ impl World {
                 }
                 if blocks::is_signal(b) {
                     self.signal.insert(p);
-                    self.signal_dirty = true;
+                    // Seul le reseau de ce chunk se calcule (et ce qu'il touche), pas tout le circuit charge.
+                    self.signal_spots.push(p);
                 }
                 if !fresh {
                     continue;
@@ -1220,17 +1290,24 @@ impl World {
         }
     }
 
+    /// Confie le chunk au fil d'ecriture : le jeu n'attend pas le disque (voir `disque::ecrire_plus_tard`).
     fn write_chunk(&self, key: (i32, i32), c: &SChunk) {
         if let Some(p) = self.chunk_path(key) {
-            if let Err(e) = disque::ecrire(&p, &c.c.encode()) {
-                eprintln!("Echec de l'ecriture de {} : {e}", p.display());
-            }
+            disque::ecrire_plus_tard(p, c.c.encode());
         }
     }
 
     /// Libere les chunks que personne ne regarde, en sauvant ceux qui ont change.
     pub fn unload_unused(&mut self, mut used: impl FnMut(&(i32, i32)) -> bool) {
         let drop: Vec<(i32, i32)> = self.chunks.keys().filter(|k| !used(k)).copied().collect();
+        // Les chunks generes d'avance que plus personne n'attend s'en vont aussi.
+        self.pregen.retain(|k, _| used(k));
+        // Les blocs de circuit des chunks qui partent ne sont plus parcourus (la liste ne faisait que grandir) ; ils
+        // reviennent avec leur chunk (voir `ensure`).
+        if !drop.is_empty() {
+            let gone: HashSet<(i32, i32)> = drop.iter().copied().collect();
+            self.signal.retain(|p| !gone.contains(&(p[0] >> 4, p[2] >> 4)));
+        }
         for key in drop {
             self.pois.remove(&key);
             if let Some(c) = self.chunks.remove(&key) {
@@ -1246,6 +1323,10 @@ impl World {
         let Some(dir) = self.dir.clone() else { return };
         let keys: Vec<(i32, i32)> = self.chunks.iter().filter(|(_, c)| c.modified).map(|(k, _)| *k).collect();
         for key in keys {
+            if let Some(c) = self.chunks.get_mut(&key) {
+                // Ce qui a ete deplie par les changements et redevenu uniforme se replie.
+                c.c.compact();
+            }
             self.write_chunk(key, &self.chunks[&key]);
             if let Some(c) = self.chunks.get_mut(&key) {
                 c.modified = false;

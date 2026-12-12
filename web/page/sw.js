@@ -1,7 +1,7 @@
 // Application installable : le jeu est garde en memoire par le navigateur, il redemarre sans le retelecharger.
 // Chaque version du jeu a sa memoire ; l'ancienne est effacee quand la nouvelle arrive.
 const VERSION = "epicube-craft-__VERSION__";
-const COEUR = ["./", "epicube_craft_web.js", "epicube_craft_web_bg.wasm", "page.js", "page.css", "lua.js", "fengari-web.js", "manifest.webmanifest", "icone-192.png", "icone-512.png"];
+const COEUR = ["./", "epicube_craft_web.js", "epicube_craft_web_bg.wasm", "page.js", "maillage.js", "page.css", "lua.js", "fengari-web.js", "manifest.webmanifest", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();

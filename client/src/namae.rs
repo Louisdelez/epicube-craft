@@ -1199,8 +1199,12 @@ fn known() -> &'static HashSet<String> {
     })
 }
 
+/// Taille au-dela de laquelle le cache repart de zero : il ne grossit jamais sans fin.
+const CACHE_MAX: usize = 4096;
+
 thread_local! {
-    static CACHE: RefCell<HashMap<(u8, String), Option<String>>> = RefCell::new(HashMap::new());
+    /// Un cache par langue (1 : anglais, 2 : japonais), lu sans rien allouer.
+    static CACHE: RefCell<[HashMap<String, Option<String>>; 3]> = RefCell::new(Default::default());
 }
 
 /// Un nom du jeu dans la langue `lang` (1 : anglais, 2 : japonais) ; rien si ce n'est pas un nom du jeu.
@@ -1208,8 +1212,11 @@ pub fn name(s: &str, lang: u8) -> Option<String> {
     if lang == 0 || s.is_empty() {
         return None;
     }
+    // Un texte qui porte des chiffres change sans cesse (lignes de F3, compteurs) : on ne le garde pas.
+    let keep = !s.bytes().any(|b| b.is_ascii_digit());
+    let lang_i = (lang as usize).min(2);
     CACHE.with(|c| {
-        if let Some(t) = c.borrow().get(&(lang, s.to_string())) {
+        if let Some(t) = c.borrow()[lang_i].get(s) {
             return t.clone();
         }
         let base = s.rsplit_once(" n° ").map_or(s, |(a, _)| a);
@@ -1218,7 +1225,13 @@ pub fn name(s: &str, lang: u8) -> Option<String> {
             let t = render(s);
             if lang == 2 { t.ja } else { t.en }
         });
-        c.borrow_mut().insert((lang, s.to_string()), t.clone());
+        if keep {
+            let mut c = c.borrow_mut();
+            if c[lang_i].len() >= CACHE_MAX {
+                c[lang_i].clear();
+            }
+            c[lang_i].insert(s.to_string(), t.clone());
+        }
         t
     })
 }

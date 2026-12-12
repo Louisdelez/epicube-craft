@@ -3,7 +3,8 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 51;
+/// 52 : les chunks voyagent compresses (`chunk::wire`).
+pub const PROTOCOL_VERSION: u32 = 52;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -405,7 +406,7 @@ pub mod blow {
     /// Coup porte en courant : il repousse loin.
     pub const SPRINT: u8 = 3;
 }
-const MAX_FRAME: usize = 4 << 20;
+pub const MAX_FRAME: usize = 4 << 20;
 
 /// Case visee par un clic dans une fenetre.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -1062,10 +1063,16 @@ pub fn ride_jump(ticks: u32) -> f32 {
 }
 
 pub fn write_msg<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {
+    queue_msg(w, msg)?;
+    w.flush()
+}
+
+/// Ecrit un message sans vider le tampon : plusieurs messages partent alors ensemble, en un seul envoi, au
+/// prochain `flush`.
+pub fn queue_msg<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {
     let data = bincode::serialize(msg).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     w.write_all(&(data.len() as u32).to_le_bytes())?;
-    w.write_all(&data)?;
-    w.flush()
+    w.write_all(&data)
 }
 
 pub fn read_msg<R: Read, T: DeserializeOwned>(r: &mut R) -> io::Result<T> {

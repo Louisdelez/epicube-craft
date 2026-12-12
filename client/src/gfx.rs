@@ -73,20 +73,31 @@ pub const FAR: f32 = 600.0;
 #[derive(Default)]
 pub struct MeshData {
     pub ov: Vec<Vtx>,
+    /// Faces des blocs pleins et opaques, sans trou : dessinees sans `discard`.
     pub oi: Vec<u32>,
+    /// Faces a une seule face visible des autres blocs (feuilles, dalles, vitres...) : decoupees par la texture.
+    pub oc: Vec<u32>,
     /// Faces opaques visibles des deux cotes (plantes en croix, rails, fils) : memes sommets que `oi`.
     pub oi2: Vec<u32>,
     pub tv: Vec<Vtx>,
     pub ti: Vec<u32>,
     /// Lumiere de chaque bloc du chunk : ciel dans les 4 bits hauts, blocs dans les 4 bas.
     pub light: Vec<u8>,
+    /// Debut de chaque tranche de 16 couches dans `oi`, `oc`, `oi2` et `ti` (et leur fin, en dernier).
+    pub marks: [[u32; 4]; SECTIONS + 1],
+    /// Les faces de chaque tranche reliees par ce qu'on voit a travers (voir `mesh::section_links`).
+    pub links: [u64; SECTIONS],
 }
+
+/// Tranches de 16 couches d'un chunk.
+pub const SECTIONS: usize = shared::chunk::H / 16;
 
 struct GpuMesh {
     vb: wgpu::Buffer,
     ib: wgpu::Buffer,
-    /// Indices des faces a une seule face visible, puis de celles qui se voient des deux cotes.
+    /// Indices des blocs pleins, puis des faces decoupees, puis de celles qui se voient des deux cotes.
     n: u32,
+    nc: u32,
     n2: u32,
 }
 
@@ -98,6 +109,73 @@ pub struct ChunkMesh {
     hi: f32,
     /// G21 : quand le chunk est apparu (secondes depuis le lancement du rendu), pour son fondu.
     born: f32,
+    /// Debut des tranches dans les indices (voir `MeshData::marks`).
+    marks: [[u32; 4]; SECTIONS + 1],
+    /// Les faces de chaque tranche reliees par ce qu'on voit a travers (voir `MeshData::links`).
+    links: [u64; SECTIONS],
+}
+
+/// Les six directions des faces d'une tranche (voir `mesh::section_links`).
+const DIRS6: [(i32, i32, i32); 6] = [(-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)];
+
+/// Les tranches qu'on peut voir depuis la tranche de la camera, de proche en proche a travers ce qui laisse
+/// passer la vue (l'algorithme des grottes de Tommaso Checchi) : on entre dans une tranche par une face, on n'en
+/// ressort que par une face reliee a celle-ci, et toujours en s'eloignant de la camera. Les grottes fermees,
+/// sous les pieds du joueur, ne sont pas dessinees. Par chunk, un bit par tranche.
+fn caves(meshes: &HashMap<(i32, i32), ChunkMesh>, cam: Vec3, start: (i32, i32, i32)) -> HashMap<(i32, i32), u32> {
+    let mut seen: HashMap<(i32, i32), u32> = HashMap::with_capacity(meshes.len());
+    let mut queue = std::collections::VecDeque::new();
+    seen.insert((start.0, start.2), 1 << start.1);
+    queue.push_back((start, None::<usize>));
+    while let Some(((cx, sy, cz), from)) = queue.pop_front() {
+        let Some(m) = meshes.get(&(cx, cz)) else { continue };
+        let links = m.links[sy as usize];
+        for (f, d) in DIRS6.iter().enumerate() {
+            if let Some(e) = from {
+                if links >> (e * 6 + f) & 1 == 0 {
+                    continue;
+                }
+            }
+            let n = (cx + d.0, sy + d.1, cz + d.2);
+            if n.1 < 0 || n.1 >= SECTIONS as i32 {
+                continue;
+            }
+            // Toujours en s'eloignant de la camera.
+            let center = Vec3::new(n.0 as f32 * 16.0 + 8.0, n.1 as f32 * 16.0 + 8.0, n.2 as f32 * 16.0 + 8.0);
+            if Vec3::new(d.0 as f32, d.1 as f32, d.2 as f32).dot(center - cam) <= 0.0 {
+                continue;
+            }
+            if !meshes.contains_key(&(n.0, n.2)) {
+                continue;
+            }
+            let bits = seen.entry((n.0, n.2)).or_insert(0);
+            if *bits >> n.1 & 1 == 0 {
+                *bits |= 1 << n.1;
+                // On entre dans la voisine par la face opposee.
+                queue.push_back((n, Some(f ^ 1)));
+            }
+        }
+    }
+    seen
+}
+
+/// Les suites d'indices a dessiner dans la liste `col` (0 : blocs pleins, 1 : decoupes, 2 : vues des deux cotes,
+/// 3 : transparentes) : les tranches de `mask`, les voisines fusionnees en un seul appel.
+fn runs(marks: &[[u32; 4]; SECTIONS + 1], col: usize, mask: u32) -> impl Iterator<Item = std::ops::Range<u32>> + '_ {
+    let mut s = 0;
+    std::iter::from_fn(move || {
+        while s < SECTIONS && (mask >> s & 1 == 0 || marks[s][col] == marks[s + 1][col]) {
+            s += 1;
+        }
+        if s >= SECTIONS {
+            return None;
+        }
+        let start = marks[s][col];
+        while s < SECTIONS && (mask >> s & 1 == 1 || marks[s][col] == marks[s + 1][col]) {
+            s += 1;
+        }
+        Some(start..marks[s][col])
+    })
 }
 
 /// G21 : la grille des fondus, un octet par chunk, repliee sur 128 × 128 chunks.
@@ -174,6 +252,8 @@ pub struct Gfx {
     pipe_post: wgpu::RenderPipeline,
     /// Blocs pleins : les faces tournees vers l'arriere sont ecartees.
     pipe_solid: wgpu::RenderPipeline,
+    /// Les blocs pleins et opaques, sans `discard` (`fs_solid`).
+    pipe_full: wgpu::RenderPipeline,
     pipe_blit: wgpu::RenderPipeline,
     sky_buf: Dyn,
     ent_buf: Dyn,
@@ -192,6 +272,8 @@ pub struct Gfx {
     /// G21 : la grille des fondus des chunks, sa duree (s ; 0 sans fondu), l'heure zero, et la transparence
     /// amelioree (particules et meteo dessinees avant les blocs translucides, en ecrivant la profondeur).
     fade_tex: wgpu::Texture,
+    /// Un chunk s'estompait a l'image d'avant : la grille des fondus est encore a envoyer.
+    fade_was: bool,
     pub fade_secs: f32,
     t0: web_time::Instant,
     pub improved: bool,
@@ -201,6 +283,13 @@ pub struct Gfx {
     ubuf: wgpu::Buffer,
     pbuf: wgpu::Buffer,
     pub meshes: HashMap<(i32, i32), ChunkMesh>,
+    /// Ne pas dessiner les grottes invisibles (EPICUBE_GROTTES=0 le coupe, pour comparer).
+    pub cave_culling: bool,
+    /// Les maillages envoyes depuis le lancement : la recherche des grottes visibles se refait quand il en vient.
+    uploads: u64,
+    /// La derniere recherche des tranches visibles a travers les grottes : depuis quelle tranche, apres combien
+    /// d'envois et pour combien de chunks, et ce qu'elle a trouve (voir `caves`).
+    cave: Option<((i32, i32, i32), u64, usize, HashMap<(i32, i32), u32>)>,
     pub backend: String,
     /// Aucune carte graphique utilisable : Windows calcule l'image sur le processeur, tres lentement.
     pub software: bool,
@@ -411,12 +500,12 @@ impl Gfx {
             _ => &[wgpu::Backends::PRIMARY, wgpu::Backends::GL],
         };
         // Android n'accorde qu'une surface par fenetre : un seul essai, tous moteurs confondus, et l'on
-        // prend la meilleure carte qu'il propose.
         // prend la meilleure carte qu'il propose. On choisit donc le moteur avant de creer la surface : une
-        // vraie carte en Vulkan si elle existe, sinon en OpenGL, et le rendu logiciel en dernier.
-        #[cfg(target_arch = "wasm32")]
+        // vraie carte en Vulkan si elle existe, sinon en OpenGL, et le rendu logiciel en dernier. (Ce sondage de
+        // tous les moteurs coute cher : sur ordinateur, on ne le fait pas.)
+        #[cfg(not(target_os = "android"))]
         let mobile = [wgpu::Backends::GL];
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(target_os = "android")]
         let mobile: [wgpu::Backends; 1] = {
             let probe = wgpu::Instance::new(wgpu::InstanceDescriptor::default());
             let all = probe.enumerate_adapters(wgpu::Backends::all());
@@ -447,13 +536,16 @@ impl Gfx {
         let info = adapter.get_info();
         let backend = format!("{:?} - {}", info.backend, info.name);
         println!("Rendu : {backend}");
-        // Tout ce que le systeme propose : utile pour comprendre un mauvais choix ou un pilote manquant.
-        #[cfg(not(target_arch = "wasm32"))]
-        for a in wgpu::Instance::new(wgpu::InstanceDescriptor::default()).enumerate_adapters(wgpu::Backends::all()) {
-            let i = a.get_info();
-            println!("  carte : {:?} - {} ({:?}, pilote {} {})", i.backend, i.name, i.device_type, i.driver, i.driver_info);
-        }
         let software = info.device_type == wgpu::DeviceType::Cpu;
+        // Tout ce que le systeme propose, utile pour comprendre un mauvais choix ou un pilote manquant : quand on
+        // tombe sur le rendu logiciel, ou sur demande (EPICUBE_CARTES, EPICUBE_BENCH). Le sondage coute cher.
+        #[cfg(not(target_arch = "wasm32"))]
+        if software || std::env::var("EPICUBE_CARTES").is_ok() || std::env::var("EPICUBE_BENCH").is_ok() {
+            for a in wgpu::Instance::new(wgpu::InstanceDescriptor::default()).enumerate_adapters(wgpu::Backends::all()) {
+                let i = a.get_info();
+                println!("  carte : {:?} - {} ({:?}, pilote {} {})", i.backend, i.name, i.device_type, i.driver, i.driver_info);
+            }
+        }
         if software {
             println!("Rendu logiciel : aucun pilote de carte graphique utilisable, le jeu sera tres lent");
         }
@@ -705,7 +797,8 @@ impl Gfx {
         let alpha = Some(wgpu::BlendState::ALPHA_BLENDING);
         let world = std::slice::from_ref(&world_layout);
         let pipe_opaque = make("opaque", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), None);
-        let pipe_solid = make("blocs pleins", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), Some(wgpu::Face::Back));
+        let pipe_solid = make("faces decoupees", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), Some(wgpu::Face::Back));
+        let pipe_full = make("blocs pleins", &shader, &pl, "vs_main", "fs_solid", world, None, Some(true), Some(wgpu::Face::Back));
         let pipe_trans = make("transparent", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(false), None);
         let pipe_trans_depth = make("transparent, profondeur ecrite", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None);
         let pipe_ui = make("interface", &shader, &pl, "vs_ui", "fs_ui", &[ui_layout], alpha, None, None);
@@ -776,6 +869,7 @@ impl Gfx {
             pipe_through,
             pipe_post,
             pipe_solid,
+            pipe_full,
             pipe_blit,
             sky_buf,
             ent_buf,
@@ -789,6 +883,7 @@ impl Gfx {
             win: (w, h),
             bind,
             fade_tex,
+            fade_was: true,
             fade_secs: 0.75,
             t0: web_time::Instant::now(),
             improved: false,
@@ -798,6 +893,9 @@ impl Gfx {
             pbuf,
             nearest,
             meshes: HashMap::new(),
+            cave_culling: std::env::var("EPICUBE_GROTTES").map_or(true, |v| v != "0"),
+            uploads: 0,
+            cave: None,
             backend,
             atlas_tex: tex,
             instance,
@@ -1028,16 +1126,16 @@ impl Gfx {
     }
 
     /// `i2` : triangles a dessiner des deux cotes, ranges a la suite de `i` dans le meme tampon.
-    fn gpu_mesh(&self, v: &[Vtx], i: &[u32], i2: &[u32]) -> Option<GpuMesh> {
-        if i.is_empty() && i2.is_empty() {
+    fn gpu_mesh(&self, v: &[Vtx], i: &[u32], ic: &[u32], i2: &[u32]) -> Option<GpuMesh> {
+        if i.is_empty() && ic.is_empty() && i2.is_empty() {
             return None;
         }
         let joined: Vec<u32>;
-        let (i, n, n2) = if i2.is_empty() {
-            (i, i.len() as u32, 0)
+        let (i, n, nc, n2) = if ic.is_empty() && i2.is_empty() {
+            (i, i.len() as u32, 0, 0)
         } else {
-            joined = [i, i2].concat();
-            (&joined[..], i.len() as u32, i2.len() as u32)
+            joined = [i, ic, i2].concat();
+            (&joined[..], i.len() as u32, ic.len() as u32, i2.len() as u32)
         };
         Some(GpuMesh {
             vb: self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1051,6 +1149,7 @@ impl Gfx {
                 usage: wgpu::BufferUsages::INDEX,
             }),
             n,
+            nc,
             n2,
         })
     }
@@ -1063,7 +1162,8 @@ impl Gfx {
         }
         // Un chunk remaille (un bloc qui change) ne refait pas son fondu.
         let born = self.meshes.get(&key).map_or(self.t0.elapsed().as_secs_f32(), |m| m.born);
-        let mesh = ChunkMesh { opaque: self.gpu_mesh(&m.ov, &m.oi, &m.oi2), trans: self.gpu_mesh(&m.tv, &m.ti, &[]), lo, hi, born };
+        let mesh = ChunkMesh { opaque: self.gpu_mesh(&m.ov, &m.oi, &m.oc, &m.oi2), trans: self.gpu_mesh(&m.tv, &m.ti, &[], &[]), lo, hi, born, marks: m.marks, links: m.links };
+        self.uploads += 1;
         self.meshes.insert(key, mesh);
     }
 
@@ -1121,7 +1221,18 @@ impl Gfx {
         // Chunks visibles : seuls ceux qui coupent la pyramide de vue sont dessines, du plus proche au plus lointain.
         let planes = frustum(&Mat4::from_cols_array_2d(&u.view_proj));
         let _ = fwd;
-        let mut visible: Vec<(f32, &ChunkMesh)> = self
+        // Les tranches qu'on peut voir a travers les grottes, depuis celle de la camera : refaites quand la camera
+        // change de tranche ou qu'un maillage arrive. Hors du monde (au-dessus, en dessous, dans un chunk pas
+        // encore maille), tout se voit.
+        let start = ((cam.x / 16.0).floor() as i32, (cam.y / 16.0).floor() as i32, (cam.z / 16.0).floor() as i32);
+        let cull = self.cave_culling && (0..SECTIONS as i32).contains(&start.1) && self.meshes.contains_key(&(start.0, start.2));
+        if cull && !self.cave.as_ref().is_some_and(|c| c.0 == start && c.1 == self.uploads && c.2 == self.meshes.len()) {
+            self.cave = Some((start, self.uploads, self.meshes.len(), caves(&self.meshes, cam, start)));
+        }
+        let cave = self.cave.as_ref().filter(|_| cull).map(|c| &c.3);
+        // Dans chaque chunk visible, les tranches de 16 couches qui coupent la pyramide (un peu elargies : une
+        // forme peut depasser de sa case) : les autres ne sont pas dessinees.
+        let mut visible: Vec<(f32, &ChunkMesh, u32)> = self
             .meshes
             .iter()
             .filter_map(|(&(cx, cz), m)| {
@@ -1130,8 +1241,19 @@ impl Gfx {
                 if !in_frustum(&planes, lo, hi) {
                     return None;
                 }
+                let mut mask = 0u32;
+                let through = cave.map_or(u32::MAX, |c| c.get(&(cx, cz)).copied().unwrap_or(0));
+                if through == 0 {
+                    return None;
+                }
+                for s in (0..SECTIONS).filter(|s| through >> s & 1 == 1) {
+                    let (y0, y1) = ((s as f32 * 16.0 - 2.0).max(m.lo), (s as f32 * 16.0 + 18.0).min(m.hi));
+                    if y0 <= y1 && in_frustum(&planes, Vec3::new(lo.x, y0, lo.z), Vec3::new(hi.x, y1, hi.z)) {
+                        mask |= 1 << s;
+                    }
+                }
                 let d = (lo + hi) * 0.5 - cam;
-                Some((d.x * d.x + d.z * d.z, m))
+                Some((d.x * d.x + d.z * d.z, m, mask))
             })
             .collect();
         visible.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
@@ -1139,23 +1261,33 @@ impl Gfx {
         {
             let now = self.t0.elapsed().as_secs_f32();
             let mut grid = vec![255u8; (FADE_GRID * FADE_GRID) as usize];
+            let mut fading = false;
             if self.fade_secs > 0.0 {
                 for (&(cx, cz), m) in self.meshes.iter() {
                     let k = ((now - m.born) / self.fade_secs).clamp(0.0, 1.0);
                     if k < 1.0 {
                         let (x, z) = (cx.rem_euclid(FADE_GRID as i32) as u32, cz.rem_euclid(FADE_GRID as i32) as u32);
                         grid[(z * FADE_GRID + x) as usize] = (k * 255.0) as u8;
+                        fading = true;
                     }
                 }
             }
-            self.queue.write_texture(
-                wgpu::ImageCopyTexture { texture: &self.fade_tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                &grid,
-                wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(FADE_GRID), rows_per_image: Some(FADE_GRID) },
-                wgpu::Extent3d { width: FADE_GRID, height: FADE_GRID, depth_or_array_layers: 1 },
-            );
+            // Rien ne s'estompe, ni maintenant ni a l'image d'avant : la grille, toute pleine, est deja la.
+            let send = fading || self.fade_was;
+            self.fade_was = fading;
+            if send {
+                self.queue.write_texture(
+                    wgpu::ImageCopyTexture { texture: &self.fade_tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                    &grid,
+                    wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(FADE_GRID), rows_per_image: Some(FADE_GRID) },
+                    wgpu::Extent3d { width: FADE_GRID, height: FADE_GRID, depth_or_array_layers: 1 },
+                );
+            }
         }
-        self.drawn = (visible.len(), visible.iter().map(|(_, m)| m.opaque.as_ref().map_or(0, |g| g.n + g.n2) + m.trans.as_ref().map_or(0, |g| g.n)).sum::<u32>() / 3);
+        self.drawn = (
+            visible.len(),
+            visible.iter().map(|(_, m, mask)| (0..4).flat_map(|col| runs(&m.marks, col, *mask)).map(|r| r.end - r.start).sum::<u32>()).sum::<u32>() / 3,
+        );
 
         // Geometrie de l'image (ciel, creatures, effets, interface) : des tampons gardes d'une image a l'autre.
         let sky_n = self.sky_buf.fill(&self.device, &self.queue, sky);
@@ -1196,21 +1328,29 @@ impl Gfx {
 
             // Blocs pleins, du plus proche au plus lointain : les faces tournees vers l'arriere ne sont pas dessinees,
             // et ce qui est cache derriere un bloc deja trace est ecarte avant d'etre colorie.
-            pass.set_pipeline(&self.pipe_solid);
-            for (_, m) in visible.iter() {
-                if let Some(g) = m.opaque.as_ref().filter(|g| g.n > 0) {
-                    pass.set_vertex_buffer(0, g.vb.slice(..));
-                    pass.set_index_buffer(g.ib.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..g.n, 0, 0..1);
+            // Les blocs pleins et opaques d'abord, sans `discard`, puis les faces decoupees (feuilles, dalles...).
+            for (pipe, col) in [(&self.pipe_full, 0), (&self.pipe_solid, 1)] {
+                pass.set_pipeline(pipe);
+                for (_, m, mask) in visible.iter() {
+                    if let Some(g) = m.opaque.as_ref().filter(|g| if col == 0 { g.n > 0 } else { g.nc > 0 }) {
+                        pass.set_vertex_buffer(0, g.vb.slice(..));
+                        pass.set_index_buffer(g.ib.slice(..), wgpu::IndexFormat::Uint32);
+                        let base = if col == 0 { 0 } else { g.n };
+                        for r in runs(&m.marks, col, *mask) {
+                            pass.draw_indexed(base + r.start..base + r.end, 0, 0..1);
+                        }
+                    }
                 }
             }
             // Formes vues des deux cotes (plantes, rails, fils), puis creatures et objets.
             pass.set_pipeline(&self.pipe_opaque);
-            for (_, m) in visible.iter() {
+            for (_, m, mask) in visible.iter() {
                 if let Some(g) = m.opaque.as_ref().filter(|g| g.n2 > 0) {
                     pass.set_vertex_buffer(0, g.vb.slice(..));
                     pass.set_index_buffer(g.ib.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(g.n..g.n + g.n2, 0, 0..1);
+                    for r in runs(&m.marks, 2, *mask) {
+                        pass.draw_indexed(g.n + g.nc + r.start..g.n + g.nc + r.end, 0, 0..1);
+                    }
                 }
             }
             if ent_n > 0 {
@@ -1227,11 +1367,13 @@ impl Gfx {
             }
             // Transparents du plus loin au plus proche.
             pass.set_pipeline(&self.pipe_trans);
-            for (_, m) in visible.iter().rev() {
+            for (_, m, mask) in visible.iter().rev() {
                 if let Some(g) = &m.trans {
                     pass.set_vertex_buffer(0, g.vb.slice(..));
                     pass.set_index_buffer(g.ib.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..g.n, 0, 0..1);
+                    for r in runs(&m.marks, 3, *mask) {
+                        pass.draw_indexed(r, 0, 0..1);
+                    }
                 }
             }
             if over_n > 0 && !self.improved {

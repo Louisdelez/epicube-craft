@@ -7,6 +7,11 @@
 use std::net::TcpListener;
 use std::path::PathBuf;
 
+/// mimalloc : un allocateur plus rapide que celui du systeme.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[global_allocator]
+static ALLOCATEUR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();

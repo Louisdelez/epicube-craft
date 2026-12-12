@@ -7,9 +7,89 @@
 //! Les petits fichiers precieux (le monde, les joueurs, les numeros des blocs de mods) gardent aussi leur
 //! version precedente (`.prec`). Un fichier illisible n'est jamais efface ni ecrase : il est mis de cote
 //! (`.illisible`) et l'on reprend la version precedente quand elle existe.
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock};
+
+/// Les ecritures confiees au fil d'ecriture (`ecrire_plus_tard`), pas encore sur le disque : la derniere
+/// version de chaque fichier. `lire` les voit avant le disque.
+struct EnAttente {
+    fichiers: Mutex<HashMap<PathBuf, Arc<Vec<u8>>>>,
+    vide: Condvar,
+}
+
+fn en_attente() -> &'static EnAttente {
+    static ATTENTE: OnceLock<EnAttente> = OnceLock::new();
+    ATTENTE.get_or_init(|| EnAttente { fichiers: Mutex::new(HashMap::new()), vide: Condvar::new() })
+}
+
+/// Le fil d'ecriture : il ecrit chaque fichier confie, dans l'ordre, la derniere version seulement.
+fn ecrivain() -> &'static Mutex<mpsc::Sender<PathBuf>> {
+    static FIL: OnceLock<Mutex<mpsc::Sender<PathBuf>>> = OnceLock::new();
+    FIL.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<PathBuf>();
+        let _ = std::thread::Builder::new().name("ecriture".into()).spawn(move || {
+            let attente = en_attente();
+            while let Ok(path) = rx.recv() {
+                let Some(data) = attente.fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(&path).cloned() else { continue };
+                if let Err(e) = ecrire(&path, &data) {
+                    eprintln!("Echec de l'ecriture de {} : {e}", path.display());
+                }
+                let mut fichiers = attente.fichiers.lock().unwrap_or_else(|e| e.into_inner());
+                // Une version plus recente a pu arriver entre-temps : elle reste, et sera ecrite a son tour.
+                if fichiers.get(&path).is_some_and(|d| Arc::ptr_eq(d, &data)) {
+                    fichiers.remove(&path);
+                }
+                if fichiers.is_empty() {
+                    attente.vide.notify_all();
+                }
+            }
+        });
+        Mutex::new(tx)
+    })
+}
+
+/// Confie `data` au fil d'ecriture : le jeu n'attend pas le disque. Meme surete que `ecrire` ; `lire` voit
+/// la nouvelle version tout de suite, et `attendre` la sait sur le disque.
+pub fn ecrire_plus_tard(path: PathBuf, data: Vec<u8>) {
+    en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).insert(path.clone(), Arc::new(data));
+    if ecrivain().lock().unwrap_or_else(|e| e.into_inner()).send(path.clone()).is_err() {
+        // Sans fil d'ecriture, on ecrit tout de suite.
+        if let Some(data) = en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).remove(&path) {
+            let _ = ecrire(&path, &data);
+        }
+    }
+}
+
+/// Attend que tout ce qui a ete confie au fil d'ecriture soit sur le disque (avant d'arreter le jeu).
+pub fn attendre() {
+    let attente = en_attente();
+    let mut fichiers = attente.fichiers.lock().unwrap_or_else(|e| e.into_inner());
+    while !fichiers.is_empty() {
+        fichiers = attente.vide.wait_timeout(fichiers, std::time::Duration::from_millis(200)).unwrap_or_else(|e| e.into_inner()).0;
+    }
+}
+
+/// L'empreinte du dernier contenu ecrit dans chaque fichier : un fichier inchange n'est pas reecrit (ni force
+/// sur le disque) a chaque sauvegarde.
+fn ecrits() -> &'static Mutex<HashMap<PathBuf, u64>> {
+    static ECRITS: OnceLock<Mutex<HashMap<PathBuf, u64>>> = OnceLock::new();
+    ECRITS.get_or_init(Default::default)
+}
+
+fn empreinte(data: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    data.hash(&mut h);
+    h.finish()
+}
+
+/// Ce contenu est deja celui du fichier sur le disque.
+fn deja_ecrit(path: &Path, h: u64) -> bool {
+    ecrits().lock().unwrap_or_else(|e| e.into_inner()).get(path) == Some(&h) && path.exists()
+}
 
 /// `fichier.bin` -> `fichier.bin.<fin>`, dans le meme dossier.
 fn voisin(path: &Path, fin: &str) -> PathBuf {
@@ -21,6 +101,16 @@ fn voisin(path: &Path, fin: &str) -> PathBuf {
 
 /// Ecrit `data` dans `path` sans jamais laisser un fichier a moitie ecrit.
 pub fn ecrire(path: &Path, data: &[u8]) -> io::Result<()> {
+    let h = empreinte(data);
+    if deja_ecrit(path, h) {
+        return Ok(());
+    }
+    ecrire_vraiment(path, data)?;
+    ecrits().lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf(), h);
+    Ok(())
+}
+
+fn ecrire_vraiment(path: &Path, data: &[u8]) -> io::Result<()> {
     let tmp = voisin(path, "tmp");
     let essai = (|| {
         let mut f = fs::File::create(&tmp)?;
@@ -37,6 +127,9 @@ pub fn ecrire(path: &Path, data: &[u8]) -> io::Result<()> {
 
 /// Comme `ecrire`, en gardant d'abord la version en place sous `.prec`.
 pub fn ecrire_en_gardant(path: &Path, data: &[u8]) -> io::Result<()> {
+    if deja_ecrit(path, empreinte(data)) {
+        return Ok(());
+    }
     if path.exists() {
         // La copie (et non un renommage) laisse toujours un fichier en place, meme pendant l'ecriture.
         let _ = fs::copy(path, voisin(path, "prec"));
@@ -85,6 +178,11 @@ impl<T> Lu<T> {
 /// Lit `path` avec `decoder`. Un fichier illisible est mis de cote ; la version precedente (`.prec`) prend
 /// alors sa place si elle se lit.
 pub fn lire<T>(path: &Path, decoder: impl Fn(&[u8]) -> Option<T>) -> Lu<T> {
+    // Une version confiee au fil d'ecriture, pas encore sur le disque, est la bonne.
+    let attente = en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned();
+    if let Some(v) = attente.and_then(|d| decoder(&d)) {
+        return Lu::Bon(v);
+    }
     let mut perdu = false;
     if path.exists() {
         if let Some(v) = fs::read(path).ok().and_then(|d| decoder(&d)) {
@@ -95,6 +193,7 @@ pub fn lire<T>(path: &Path, decoder: impl Fn(&[u8]) -> Option<T>) -> Lu<T> {
     let prec = voisin(path, "prec");
     if let Some(v) = fs::read(&prec).ok().and_then(|d| decoder(&d)) {
         eprintln!("Sauvegarde reprise de la version precedente : {}", prec.display());
+        ecrits().lock().unwrap_or_else(|e| e.into_inner()).remove(path);
         if fs::copy(&prec, path).is_err() {
             eprintln!("Impossible de remettre en place {}", path.display());
         }

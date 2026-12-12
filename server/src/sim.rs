@@ -76,6 +76,13 @@ impl Server {
                 break;
             }
             let Some((p, b)) = self.world.ticks.remove(&key) else { break };
+            // Le chunk est decharge : le tick attend son retour (une seconde plus tard, puis encore), au lieu de se
+            // perdre et de laisser l'eau ou la lave figees pour toujours.
+            if !self.world.chunks.contains_key(&(p[0] >> 4, p[2] >> 4)) {
+                self.world.tick_seq += 1;
+                self.world.ticks.insert((self.tick + 20, key.1, self.world.tick_seq), (p, b));
+                continue;
+            }
             self.world.ticked.remove(&(p, b));
             done += 1;
             // Le bloc a pu changer depuis : le tick ne vaut que pour celui qui l'a demande (l'eau, aussi pour le

@@ -9,9 +9,10 @@ opt-level = 2
 
 [profile.release]
 opt-level = 3
-# Optimisation a l'echelle du programme entier : compilation plus longue, executable plus rapide.
-lto = "fat"
-codegen-units = 1
+# Optimisation a l'echelle du programme entier, en mode « thin » : presque aussi rapide a l'execution que « fat »,
+# mais construite en parallele (27 minutes de construction avec « fat »).
+lto = "thin"
+codegen-units = 16
 
 # Profil de travail : les memes optimisations que la version publiee, sans l'optimisation du programme entier, et
 # en compilation incrementale : apres une retouche, seul ce qui a change est recompile, par petites unites

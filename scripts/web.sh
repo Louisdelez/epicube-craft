@@ -24,7 +24,7 @@ else
 fi
 wasm-bindgen --target web --no-typescript --out-dir "$out" "$built"
 
-cp web/page/index.html web/page/page.js web/page/page.css web/page/lua.js web/page/fengari-web.js web/page/manifest.webmanifest "$out/"
+cp web/page/index.html web/page/page.js web/page/maillage.js web/page/page.css web/page/lua.js web/page/fengari-web.js web/page/manifest.webmanifest "$out/"
 sed "s/__VERSION__/$version-$(date +%s)/" web/page/sw.js > "$out/sw.js"
 sips -Z 192 client/icon/icon-512.png --out "$out/icone-192.png" >/dev/null 2>&1 || cp client/icon/icon-256.png "$out/icone-192.png"
 cp client/icon/icon-512.png "$out/icone-512.png"

@@ -2,6 +2,7 @@
 //! Comme dans Minecraft, le monde fait 384 blocs de haut : 120 sous le niveau de la mer, 264 au-dessus.
 use crate::blocks::B;
 use crate::mizu::WET;
+use crate::tranches::Sections;
 
 pub const H: usize = 384;
 /// Hauteur des chunks des premieres versions, encore lus dans les anciennes sauvegardes.
@@ -18,8 +19,9 @@ pub fn idx(x: usize, y: usize, z: usize) -> usize {
 
 #[derive(Clone)]
 pub struct Chunk {
-    pub b: Vec<B>,
-    pub m: Vec<u8>,
+    /// Les blocs, par tranches de 16 couches (voir `tranches`) : un indice `idx` comme dans un tableau plat.
+    pub b: Sections<B>,
+    pub m: Sections<u8>,
     /// La parure des blocs qui en portent une (les motifs d'une banniere nobori, voir `nobori`), rangee par
     /// l'indice du bloc. Vide presque partout.
     pub art: std::collections::BTreeMap<u32, u64>,
@@ -35,7 +37,13 @@ impl Default for Chunk {
 
 impl Chunk {
     pub fn new() -> Self {
-        Chunk { b: vec![0; VOL], m: vec![0; VOL], art: Default::default(), text: Default::default() }
+        Chunk { b: Sections::filled(VOL, 0), m: Sections::filled(VOL, 0), art: Default::default(), text: Default::default() }
+    }
+
+    /// Replie les tranches devenues uniformes (apres la generation, une serie de changements, avant d'ecrire).
+    pub fn compact(&mut self) {
+        self.b.compact();
+        self.m.compact();
     }
 
     #[inline]
@@ -132,8 +140,8 @@ impl Chunk {
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(4096);
         out.extend_from_slice(MAGIC16);
-        rle16(&self.b, &mut out);
-        rle(&self.m, &mut out);
+        rle16(self.b.iter().copied(), &mut out);
+        rle(self.m.iter().copied(), &mut out);
         // Les parures, s'il y en a : leur nombre, puis l'indice et la parure de chacune.
         if !self.art.is_empty() || !self.text.is_empty() {
             out.extend_from_slice(&(self.art.len() as u32).to_le_bytes());
@@ -234,33 +242,42 @@ impl Chunk {
         }
         let mut c = Chunk::new();
         let at = shift * 256;
-        for (d, s) in c.b[at..at + n].iter_mut().zip(&b) {
+        let (mut cb, mut cm) = (vec![0 as B; VOL], vec![0u8; VOL]);
+        for (d, s) in cb[at..at + n].iter_mut().zip(&b) {
             *d = *s as B;
         }
-        c.m[at..at + n].copy_from_slice(&m);
+        cm[at..at + n].copy_from_slice(&m);
         if shift > 0 {
             // L'ancien plancher de roche-mere devient de la pierre : le nouveau est tout en bas.
-            for i in at..at + 256 {
-                if c.b[i] == crate::blocks::BEDROCK {
-                    c.b[i] = crate::blocks::STONE;
+            for d in &mut cb[at..at + 256] {
+                if *d == crate::blocks::BEDROCK {
+                    *d = crate::blocks::STONE;
                 }
             }
             for y in 1..shift {
-                c.b[y * 256..(y + 1) * 256].fill(crate::blocks::SLATE);
+                cb[y * 256..(y + 1) * 256].fill(crate::blocks::SLATE);
             }
-            c.b[..256].fill(crate::blocks::BEDROCK);
+            cb[..256].fill(crate::blocks::BEDROCK);
         }
+        (c.b, c.m) = (Sections::from_vec(cb), Sections::from_vec(cm));
         Some(c)
     }
 
     /// Lit un chunk : le format actuel (blocs sur 16 bits), ou celui d'avant, ou les blocs tenaient sur
     /// un octet.
     pub fn decode(data: &[u8]) -> Option<Chunk> {
+        // Un chunk compresse pour le voyage (`wire`) : on le decompresse d'abord (une taille bornee).
+        if let Some(packed) = data.strip_prefix(MAGIC_Z) {
+            let raw = miniz_oxide::inflate::decompress_to_vec_with_limit(packed, crate::proto::MAX_FRAME).ok()?;
+            return if raw.starts_with(MAGIC_Z) { None } else { Chunk::decode(&raw) };
+        }
         let mut c = Chunk::new();
         let mut pos;
         if let Some(body) = data.strip_prefix(MAGIC16) {
-            pos = unrle16(body, 0, &mut c.b)?;
-            pos = unrle(body, pos, &mut c.m)?;
+            let (mut b, mut m) = (vec![0; VOL], vec![0u8; VOL]);
+            pos = unrle16(body, 0, &mut b)?;
+            pos = unrle(body, pos, &mut m)?;
+            (c.b, c.m) = (Sections::from_vec(b), Sections::from_vec(m));
             // Les parures suivent, dans les chunks qui en portent (ceux d'avant s'arretent ici).
             if pos < body.len() {
                 let n = u32::from_le_bytes(body.get(pos..pos + 4)?.try_into().ok()?);
@@ -290,15 +307,14 @@ impl Chunk {
             }
             return (pos == body.len()).then_some(c);
         }
-        let mut b = vec![0u8; VOL];
+        let (mut b, mut m) = (vec![0u8; VOL], vec![0u8; VOL]);
         pos = unrle(data, 0, &mut b)?;
-        pos = unrle(data, pos, &mut c.m)?;
+        pos = unrle(data, pos, &mut m)?;
         if pos != data.len() {
             return None;
         }
-        for (d, s) in c.b.iter_mut().zip(&b) {
-            *d = *s as B;
-        }
+        c.b = Sections::from_vec(b.into_iter().map(B::from).collect());
+        c.m = Sections::from_vec(m);
         Some(c)
     }
 }
@@ -306,18 +322,34 @@ impl Chunk {
 /// En-tete du format a blocs sur 16 bits. L'ancien format commence par la roche-mere (le bas du chunk) :
 /// jamais par l'octet 0xFF.
 const MAGIC16: &[u8; 4] = b"\xFFB16";
+/// Un chunk encode puis compresse pour le reseau (voir `wire`).
+const MAGIC_Z: &[u8; 4] = b"\xFFZ16";
 
-fn rle16(src: &[B], out: &mut Vec<u8>) {
-    let mut i = 0;
-    while i < src.len() {
-        let v = src[i];
-        let mut n = 1usize;
-        while i + n < src.len() && src[i + n] == v && n < 65535 {
-            n += 1;
+/// Compresse un chunk encode (`Chunk::encode`) pour l'envoyer : `Chunk::decode` lit les deux formes.
+pub fn wire(encoded: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(encoded.len() / 3 + 8);
+    out.extend_from_slice(MAGIC_Z);
+    out.extend_from_slice(&miniz_oxide::deflate::compress_to_vec(encoded, 1));
+    out
+}
+
+fn rle16(src: impl Iterator<Item = B>, out: &mut Vec<u8>) {
+    let mut run: Option<(B, usize)> = None;
+    for v in src {
+        match &mut run {
+            Some((w, n)) if *w == v && *n < 65535 => *n += 1,
+            _ => {
+                if let Some((w, n)) = run {
+                    out.extend_from_slice(&w.to_le_bytes());
+                    out.extend_from_slice(&(n as u16).to_le_bytes());
+                }
+                run = Some((v, 1));
+            }
         }
-        out.extend_from_slice(&v.to_le_bytes());
+    }
+    if let Some((w, n)) = run {
+        out.extend_from_slice(&w.to_le_bytes());
         out.extend_from_slice(&(n as u16).to_le_bytes());
-        i += n;
     }
 }
 
@@ -339,17 +371,23 @@ fn unrle16(data: &[u8], mut pos: usize, dst: &mut [B]) -> Option<usize> {
     Some(pos)
 }
 
-fn rle(src: &[u8], out: &mut Vec<u8>) {
-    let mut i = 0;
-    while i < src.len() {
-        let v = src[i];
-        let mut n = 1usize;
-        while i + n < src.len() && src[i + n] == v && n < 65535 {
-            n += 1;
+fn rle(src: impl Iterator<Item = u8>, out: &mut Vec<u8>) {
+    let mut run: Option<(u8, usize)> = None;
+    for v in src {
+        match &mut run {
+            Some((w, n)) if *w == v && *n < 65535 => *n += 1,
+            _ => {
+                if let Some((w, n)) = run {
+                    out.push(w);
+                    out.extend_from_slice(&(n as u16).to_le_bytes());
+                }
+                run = Some((v, 1));
+            }
         }
-        out.push(v);
+    }
+    if let Some((w, n)) = run {
+        out.push(w);
         out.extend_from_slice(&(n as u16).to_le_bytes());
-        i += n;
     }
 }
 
@@ -374,6 +412,18 @@ fn unrle(data: &[u8], mut pos: usize, dst: &mut [u8]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un chunk compresse pour le voyage se relit tel quel, et prend bien moins de place.
+    #[test]
+    fn wire_roundtrip() {
+        let c = crate::gen::generate(0, crate::gen::Seed::v1(42), 3, -2);
+        let raw = c.encode();
+        let packed = wire(&raw);
+        assert!(packed.len() * 2 < raw.len(), "{} -> {}", raw.len(), packed.len());
+        assert_eq!(Chunk::decode(&packed).expect("relu").encode(), raw);
+        // Une bombe (compresse dans compresse) est refusee.
+        assert!(Chunk::decode(&wire(&packed)).is_none());
+    }
 
     #[test]
     fn roundtrip() {
@@ -417,8 +467,8 @@ mod tests {
         b[60 * 256 + 5 * 16 + 3] = crate::blocks::DIRT as u8;
         b[61 * 256 + 5 * 16 + 3] = crate::blocks::CHEST as u8;
         let mut data = Vec::new();
-        rle(&b, &mut data);
-        rle(&m, &mut data);
+        rle(b.iter().copied(), &mut data);
+        rle(m.iter().copied(), &mut data);
         assert!(Chunk::decode(&data).is_none(), "ce n'est pas le format actuel");
         let c = Chunk::decode_legacy(&data, LEGACY_SHIFT).expect("ancien format");
         assert_eq!(c.get(3, 124, 5), crate::blocks::DIRT);
@@ -448,8 +498,8 @@ mod tests {
         }
         let narrow: Vec<u8> = c.b.iter().map(|&b| b as u8).collect();
         let mut old = Vec::new();
-        rle(&narrow, &mut old);
-        rle(&c.m, &mut old);
+        rle(narrow.iter().copied(), &mut old);
+        rle(c.m.iter().copied(), &mut old);
         let d = Chunk::decode(&old).expect("format a un octet");
         assert_eq!(c.b, d.b);
         assert_eq!(c.m, d.m);

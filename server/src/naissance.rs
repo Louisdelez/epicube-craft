@@ -481,16 +481,20 @@ impl Server {
         let n = chunks.len();
         let monster_cap = MONSTER_CAP * n / MAGIC;
         let creature_cap = CREATURE_CAP * n / MAGIC;
-        let mut monsters = self.mobs.iter().filter(|m| is_monster(m.kind)).count();
-        let mut creatures = self.mobs.iter().filter(|m| is_creature(m.kind)).count();
-        let mut swimmers = self.mobs.iter().filter(|m| matches!(m.kind, mk::IKA | mk::IRUKA) || (m.kind == mk::OMUGAI && !m.pet.kept)).count();
-        let mut deep = self.mobs.iter().filter(|m| m.kind == mk::HOTARU_IKA).count();
-        let mut axolotls = self.mobs.iter().filter(|m| m.kind == mk::OSANSHOUO && !m.pet.kept).count();
+        // Seules comptent les creatures des chunks ou l'on fait naitre (autour des joueurs), comme dans Minecraft :
+        // un troupeau laisse a l'autre bout du monde n'empeche plus les naissances ici.
+        let near: Vec<&crate::mobs::Mob> = self.mobs.iter().filter(|m| seen.contains(&(m.pos.x.floor() as i32 >> 4, m.pos.z.floor() as i32 >> 4))).collect();
+        let mut monsters = near.iter().filter(|m| is_monster(m.kind)).count();
+        let mut creatures = near.iter().filter(|m| is_creature(m.kind)).count();
+        let mut swimmers = near.iter().filter(|m| matches!(m.kind, mk::IKA | mk::IRUKA) || (m.kind == mk::OMUGAI && !m.pet.kept)).count();
+        let mut deep = near.iter().filter(|m| m.kind == mk::HOTARU_IKA).count();
+        let mut axolotls = near.iter().filter(|m| m.kind == mk::OSANSHOUO && !m.pet.kept).count();
         let axolotl_cap = AXOLOTL_CAP * n / MAGIC;
         let (water_cap, deep_cap) = (WATER_CAP * n / MAGIC, DEEP_CAP * n / MAGIC);
-        let mut fish = self.mobs.iter().filter(|m| mk::is_fish(m.kind) && m.kind != mk::OTAMA && !m.pet.kept).count();
+        let mut fish = near.iter().filter(|m| mk::is_fish(m.kind) && m.kind != mk::OTAMA && !m.pet.kept).count();
         let fish_cap = FISH_CAP * n / MAGIC;
-        let mut bats = self.mobs.iter().filter(|m| m.kind == mk::KOMORI).count();
+        let mut bats = near.iter().filter(|m| m.kind == mk::KOMORI).count();
+        drop(near);
         let bat_cap = BAT_CAP * n / MAGIC;
         let hostile_on = self.game.on(shared::gamerules::SPAWN_MONSTERS) && self.rules.difficulty != shared::rules::PEACEFUL;
         let friendly = self.tick % 400 == 0;

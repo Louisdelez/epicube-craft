@@ -94,6 +94,15 @@ fn hits(w: &impl BlockSource, pos: DVec3, hw: f64, h: f64) -> Vec<[f64; 6]> {
                 if !blocks::solid(b, m) {
                     continue;
                 }
+                // Le cas de loin le plus courant, un cube plein : sa boite directement, sans rien allouer (memes
+                // exceptions que `blocks::boxes_near`).
+                if blocks::shape(b) == blocks::Shape::Cube && !matches!(b, blocks::CACTUS | blocks::DORO | blocks::KAMA | blocks::SNOW_LAYER | crate::tsuika::MICHI) {
+                    let a = [x as f64, y as f64, z as f64, x as f64 + 1.0, y as f64 + 1.0, z as f64 + 1.0];
+                    if a[0] < hi.x && a[3] > lo.x && a[1] < hi.y && a[4] > lo.y && a[2] < hi.z && a[5] > lo.z {
+                        out.push(a);
+                    }
+                    continue;
+                }
                 let near = |dx: i32, dz: i32| w.cell(x + dx, y, z + dz).unwrap_or((blocks::AIR, 0));
                 for bx in blocks::boxes_in(b, m, true, near) {
                     let a = [x as f64 + bx[0] as f64, y as f64 + bx[1] as f64, z as f64 + bx[2] as f64, x as f64 + bx[3] as f64, y as f64 + bx[4] as f64, z as f64 + bx[5] as f64];
@@ -407,5 +416,26 @@ mod tests {
         // Une natte se franchit sans y penser, et l'on reste dessus.
         let p = walk(&Grid(vec![([2, 0, 0], blocks::TATAMI, 0), ([3, 0, 0], blocks::TATAMI, 0)]), false);
         assert!(p.x > 3.0, "tatami : {p:?}");
+    }
+}
+
+#[cfg(test)]
+mod raccourci {
+    use crate::blocks;
+
+    /// Le raccourci des cubes pleins (`hits`) donne exactement la boite de `blocks::boxes_in`, pour chaque bloc.
+    #[test]
+    fn les_cubes_pleins_ont_la_boite_entiere() {
+        for b in 0..=u16::MAX {
+            let b = b as blocks::B;
+            if blocks::shape(b) != blocks::Shape::Cube || matches!(b, blocks::CACTUS | blocks::DORO | blocks::KAMA | blocks::SNOW_LAYER | crate::tsuika::MICHI) {
+                continue;
+            }
+            for m in [0u8, 1, 7, 15, 255] {
+                if blocks::solid(b, m) {
+                    assert_eq!(blocks::boxes_in(b, m, true, |_, _| (blocks::AIR, 0)), vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]], "bloc {b} m {m}");
+                }
+            }
+        }
     }
 }

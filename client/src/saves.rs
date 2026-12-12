@@ -85,7 +85,15 @@ fn touch_in(root: &Path, world: &str, mode: &str, name: &str, at: u64) {
     };
     let made = made.or_else(|| std::fs::read_to_string(dir.join(NOTE)).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("cree=").and_then(|v| v.trim().parse().ok())))).unwrap_or(at);
     let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::write(dir.join(NOTE), format!("mode={mode}\nnom={name}\ncree={made}\njoue={at}\n"));
+    let _ = write_whole(&dir.join(NOTE), &format!("mode={mode}\nnom={name}\ncree={made}\njoue={at}\n"));
+}
+
+/// Ecrit un fichier en entier ou pas du tout : d'abord a cote, puis a sa place. Une coupure au mauvais moment
+/// laisse l'ancienne version, jamais un fichier tronque (qui cachait le monde de la liste).
+fn write_whole(file: &Path, text: &str) -> std::io::Result<()> {
+    let tmp = file.with_extension("tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, file)
 }
 
 /// Donne un autre nom a une partie sauvegardee (le dossier du monde ne change pas). Un nom vide ne change rien.
@@ -104,7 +112,7 @@ fn rename_in(root: &Path, world: &str, mode: &str, name: &str) -> bool {
     let mut lines: Vec<String> = text.lines().filter(|l| !l.starts_with("nom=")).map(String::from).collect();
     let at = lines.iter().position(|l| l.starts_with("mode=")).map_or(0, |k| k + 1);
     lines.insert(at, format!("nom={name}"));
-    std::fs::write(&file, lines.join("\n") + "\n").is_ok()
+    write_whole(&file, &(lines.join("\n") + "\n")).is_ok()
 }
 
 /// La longueur d'un nom de partie.

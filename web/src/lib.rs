@@ -4,7 +4,14 @@
 
 use wasm_bindgen::prelude::*;
 
-#[wasm_bindgen(start)]
+/// Lance le jeu : la page l'appelle (pas au chargement du module, que les fils de maillage chargent aussi).
+#[wasm_bindgen]
 pub fn start() {
     client::run_web();
+}
+
+/// Le travail d'un fil de maillage (`maillage.js`) : un chunk et ses voisins en octets, son maillage en octets.
+#[wasm_bindgen]
+pub fn maille(job: &[u8]) -> Vec<u8> {
+    client::mesh_job(job)
 }
