@@ -634,6 +634,405 @@ pub fn tall_grass(pal: &Pal, chars: &str, res: usize, seed: u32) -> Art {
     out
 }
 
+/// Un ton plus clair (`k` > 1, vers un blanc chaud) ou plus sombre (`k` < 1, vers un violet sombre) : les ombres et
+/// les lumieres changent un peu de teinte, comme au pinceau.
+pub fn shade(c: u32, k: f32) -> u32 {
+    if k >= 1.0 {
+        mix(c, 0xFFF6DC, (k - 1.0).min(1.0))
+    } else {
+        mix(mix(c, 0x000000, 1.0 - k), 0x1A1030, (1.0 - k) * 0.35)
+    }
+}
+
+/// Une gamme tiree d'une seule couleur : `steps` donne la clarte de chaque ton (1 = la couleur), du plus sombre au plus
+/// clair. Toutes les teintes d'un bloc teint ont ainsi le meme dessin.
+pub fn tints(base: u32, steps: &[f32]) -> Vec<u32> {
+    steps.iter().map(|k| shade(base & 0xFF_FFFF, *k)).collect()
+}
+
+/// Un petit dessin de 16 (plante, fleur, champignon, pousse) a la resolution demandee. En 16, le dessin tel quel. Au
+/// dela, il passe d'abord en 32, ses diagonales rejointes (un coin se remplit quand ses deux voisins sont de la meme
+/// couleur), puis chaque forme prend son modele : le bord qui touche le vide s'eclaire du cote de la lumiere (en haut
+/// a gauche) et s'assombrit de l'autre. Une tige fine devient claire d'un cote, sombre de l'autre ; jamais d'encre
+/// noire autour. En 64 et 128, ces bords gardent la meme epaisseur relative : des aplats nets, pas de grain.
+pub fn sprite<S: AsRef<str>>(map: &[S], pal: &Pal, res: usize) -> Art {
+    let n = map.len();
+    let src: Vec<Option<u32>> = map
+        .iter()
+        .flat_map(|row| row.as_ref().chars().map(|ch| if ch == '.' { None } else { Some(color(pal, ch) & 0xFF_FFFF) }).collect::<Vec<_>>())
+        .collect();
+    let mut out = Art::blank(res);
+    if res <= n {
+        let k = n / res;
+        for y in 0..res {
+            for x in 0..res {
+                if let Some(c) = src[(y * k) * n + x * k] {
+                    out.px[y * res + x] = 0xFF00_0000 | c;
+                    out.h[y * res + x] = 150;
+                }
+            }
+        }
+        return out;
+    }
+    // Le dessin en 32, les diagonales rejointes.
+    let m = 2 * n;
+    let at = |x: i32, y: i32| if x < 0 || y < 0 || x >= n as i32 || y >= n as i32 { None } else { src[y as usize * n + x as usize] };
+    let mut g: Vec<Option<u32>> = vec![None; m * m];
+    for y in 0..n as i32 {
+        for x in 0..n as i32 {
+            let c = at(x, y);
+            let (up, right, left, down) = (at(x, y - 1), at(x + 1, y), at(x - 1, y), at(x, y + 1));
+            let mut quad = [c; 4];
+            if left == up && left != down && up != right {
+                quad[0] = up;
+            }
+            if up == right && up != left && right != down {
+                quad[1] = right;
+            }
+            if down == left && down != right && left != up {
+                quad[2] = left;
+            }
+            if right == down && right != up && down != left {
+                quad[3] = down;
+            }
+            for (q, c) in quad.iter().enumerate() {
+                g[(y as usize * 2 + q / 2) * m + x as usize * 2 + q % 2] = *c;
+            }
+        }
+    }
+    let cell = |x: i32, y: i32| if x < 0 || y < 0 || x >= m as i32 || y >= m as i32 { None } else { g[y as usize * m + x as usize] };
+    let k = res / m;
+    let e = (k / 2).max(1);
+    for y in 0..res {
+        for x in 0..res {
+            let (cx, cy) = ((x / k) as i32, (y / k) as i32);
+            let Some(c) = cell(cx, cy) else { continue };
+            let (bx, by) = (x % k, y % k);
+            let mut lit = 0;
+            if bx < e && cell(cx - 1, cy).is_none() {
+                lit += 1;
+            }
+            if by < e && cell(cx, cy - 1).is_none() {
+                lit += 1;
+            }
+            if bx >= k - e && cell(cx + 1, cy).is_none() {
+                lit -= 1;
+            }
+            if by >= k - e && cell(cx, cy + 1).is_none() {
+                lit -= 1;
+            }
+            let (col, h) = match lit {
+                l if l > 0 => (shade(c, 1.18), 0.8),
+                l if l < 0 => (shade(c, 0.76), 0.35),
+                _ => (c, 0.6),
+            };
+            out.px[y * res + x] = 0xFF00_0000 | col;
+            out.h[y * res + x] = (h * 255.0) as u8;
+        }
+    }
+    out
+}
+
+/// Des briques ou des pierres taillees, d'apres leur dessin de 16 (`j` le joint, `c` l'arete eclairee le long du joint
+/// du haut et de gauche, `a` l'arete ombree le long du joint du bas, `b` la face) : le joint garde sa place, les aretes
+/// restent fines a toutes les resolutions, et la face prend le grain de la pierre (`d`, `a`, `b`, `c` de la palette),
+/// en amas.
+pub fn bricks<S: AsRef<str>>(map: &[S], pal: &Pal, res: usize, seed: u32) -> Art {
+    // Les tons dans l'ordre du dessin (le joint n'est pas toujours le plus sombre : les kuro-renga l'ont rouge).
+    let c = |ch: char| color(pal, ch) & 0xFF_FFFF;
+    let r = [c('j'), c('d'), c('a'), c('b'), mix(c('b'), c('c'), 0.5), c('c')];
+    let rows: Vec<Vec<char>> = map.iter().map(|l| l.as_ref().chars().collect()).collect();
+    let at = |x: i32, y: i32| rows[y.rem_euclid(16) as usize][x.rem_euclid(16) as usize];
+    // Le grain de la face : du plus sombre (`d`) au plus clair, surtout le ton moyen.
+    let face = blotches(res, seed, 4, 0.55, 0.16, &[0.03, 0.2, 0.53, 0.18, 0.06]);
+    let mut d = Draft::new(res);
+    let unit = (res / 16).max(1);
+    let e = (unit / 2).max(1);
+    let (lo, hi) = (r.len() as u8 - 5, r.len() as u8 - 1);
+    for y in 0..res {
+        for x in 0..res {
+            let (cx, cy) = ((x / unit) as i32, (y / unit) as i32);
+            let (bx, by) = (x % unit, y % unit);
+            let i = y * res + x;
+            let ch = at(cx, cy);
+            // Le grain va du ton 1 (`d`) au dernier (`c`), centre sur `b`.
+            let grain = lo + face.idx[i];
+            let (k, h) = match ch {
+                'j' => (0, 0.1),
+                'c' if (at(cx, cy - 1) == 'j' && by < e) || (at(cx - 1, cy) == 'j' && bx < e) => (hi, 0.9),
+                'a' if at(cx, cy + 1) == 'j' && by >= unit - e => (lo + 1, 0.55),
+                _ => (grain.min(hi - 1), 0.65 + 0.05 * face.idx[i] as f32),
+            };
+            d.idx[i] = k;
+            d.h[i] = h;
+        }
+    }
+    d.art(&r)
+}
+
+/// La hauteur de chaque pixel suivant son ton (du fond au sommet).
+fn heights(d: &mut Draft, lo: f32, step: f32) {
+    for i in 0..d.idx.len() {
+        d.h[i] = lo + step * d.idx[i] as f32;
+    }
+}
+
+/// La fourrure (la laine) : des touffes serrees, chacune eclairee en haut a gauche et ombree en bas a droite, sans jour
+/// entre elles. Toute la gamme vient d'une seule couleur : les seize teintes ont le meme dessin.
+pub fn wool(base: u32, res: usize, seed: u32) -> Art {
+    let r = tints(base, &[0.8, 0.9, 1.0, 1.1, 1.2]);
+    let mut d = Draft::new(res);
+    let mut field = vec![0.0; res * res];
+    grid(res, |i, u, v| {
+        // Des boucles de fil : de petites touffes, chacune eclairee en haut a gauche, a peine separees.
+        let c = cells(u, v, 6, 6, 0.9, seed);
+        let lit = (-(c.dx + c.dy) / 0.09).clamp(-1.0, 1.0);
+        field[i] = 0.3 * lit + 0.35 * fbm(u, v, 4, 2, seed + 5) + 0.35 * noise(u, v, fine(res), seed + 3);
+    });
+    d.rank(&field, &[0.07, 0.21, 0.42, 0.21, 0.09], 0);
+    d.clean(2);
+    d.guard(0, 4);
+    heights(&mut d, 0.3, 0.15);
+    d.art(&r)
+}
+
+/// Le shoji : un treillis de baguettes (trois carreaux sur trois, comme le dessin de 16), eclairees en haut a gauche ;
+/// le papier washi translucide (`alpha`), une ombre douce dans le coin de chaque carreau, quelques fibres. `wood` :
+/// la baguette ; `paper` : le papier et son ombre.
+pub fn shoji(wood: u32, paper: (u32, u32), alpha: u8, res: usize, seed: u32) -> Art {
+    let w = [shade(wood, 0.74), wood, shade(wood, 1.28)];
+    let mut out = Art::blank(res);
+    let unit = (res / 16).max(1);
+    let e = (unit / 4).max(1);
+    let bar = |x16: usize| matches!(x16, 0 | 5 | 10 | 15);
+    for y in 0..res {
+        for x in 0..res {
+            let (x16, y16, sx, sy) = (x / unit, y / unit, x % unit, y % unit);
+            let i = y * res + x;
+            let (vx, vy) = (bar(x16), bar(y16));
+            if vx || vy {
+                // La baguette : son bord eclaire en haut (ou a gauche), son bord ombre en bas (ou a droite). Les
+                // baguettes du bord de la tuile se joignent a celles de la tuile voisine : la paire n'a qu'un modele.
+                let lead = |p16: usize, s: usize| (p16 != 0 && s < e && unit > 1) || (p16 == 15 && unit == 1);
+                let tail = |p16: usize, s: usize| (p16 != 15 && s >= unit - e && unit > 1) || (p16 == 0 && unit == 1);
+                let mut lit = 0;
+                if vx && !vy {
+                    lit += lead(x16, sx) as i32 - tail(x16, sx) as i32;
+                } else if vy && !vx {
+                    lit += lead(y16, sy) as i32 - tail(y16, sy) as i32;
+                } else {
+                    // Le croisement : la baguette debout passe devant.
+                    lit += lead(x16, sx) as i32 - tail(x16, sx) as i32;
+                }
+                let k = (1 + lit).clamp(0, 2) as usize;
+                out.px[i] = 0xFF00_0000 | w[k];
+                out.h[i] = (180 + 30 * k) as u8;
+                continue;
+            }
+            // Le carreau : 4 pixels de 16 de cote, entre deux baguettes.
+            let (px, py) = (((x16 % 5) as f32 - 1.0) * unit as f32 + sx as f32 + 0.5, ((y16 % 5) as f32 - 1.0) * unit as f32 + sy as f32 + 0.5);
+            let (pu, pv) = (px / (4 * unit) as f32, py / (4 * unit) as f32);
+            let (u, v) = ((x as f32 + 0.5) / res as f32, (y as f32 + 0.5) / res as f32);
+            let fiber = res >= 32 && noise2(u, v, 3, fine(res) * 2, seed) > 0.78;
+            let shadow = pu + pv > 1.45 || fiber;
+            out.px[i] = ((alpha as u32) << 24) | (if shadow { paper.1 } else { paper.0 } & 0xFF_FFFF);
+            out.h[i] = if shadow { 90 } else { 110 };
+        }
+    }
+    out
+}
+
+/// Les tuiles kawara : des ecailles en quinconce, deux rangs par bloc, chacune bombee (eclairee a gauche du milieu,
+/// un reflet en haut, son bord bas dans l'ombre), separees par un joint sombre.
+pub fn kawara(pal: &Pal, res: usize, seed: u32) -> Art {
+    let r = ramp(pal, "jabc", 5);
+    let mut d = Draft::new(res);
+    let px = 16.0 / res as f32;
+    grid(res, |i, u, v| {
+        let course = (v * 2.0).floor();
+        let lv = (v * 2.0).fract() * 8.0;
+        let lu = (u * 16.0 + course * 4.0).rem_euclid(8.0);
+        let id = ((u * 16.0 + course * 4.0) / 8.0).floor().rem_euclid(2.0) as i32 + 2 * course as i32;
+        // L'ecaille : un rectangle de 8 x 6, aux coins arrondis (plus en bas qu'en haut).
+        let rad = if lv < 3.0 { 1.2 } else { 2.4 };
+        let (cx, cy) = (lu.clamp(rad, 8.0 - rad), lv.clamp(rad, 6.0 - rad));
+        let out = ((lu - cx).powi(2) + (lv - cy).powi(2)).sqrt() - rad;
+        let inside = lv < 6.0 && out < 0.0;
+        if !inside {
+            d.idx[i] = 0;
+            d.h[i] = 0.05;
+            return;
+        }
+        let rim = out > -px.max(0.5);
+        let s = lu / 8.0;
+        let barrel = 1.0 - ((s - 0.4).abs() * 2.4).min(1.0);
+        let gleam = (-((lv - 2.5) / 0.8).powi(2)).exp() * (1.0 - ((s - 0.45).abs() * 2.6).min(1.0));
+        let low = ((lv - 3.8) / 2.0).clamp(0.0, 1.0);
+        let l = 0.55 * barrel + 0.9 * gleam - 0.5 * low + 0.25 * (noise(u, v, fine(res), seed) - 0.5) + 0.12 * (rnd(id, 1, seed) - 0.5);
+        let k = if rim { 1 } else if l > 0.75 { 4 } else if l > 0.42 { 3 } else if l > 0.05 { 2 } else { 1 };
+        d.idx[i] = k;
+        d.h[i] = 0.4 + 0.12 * k as f32 + 0.1 * barrel;
+    });
+    d.clean(1);
+    d.guard(0, 4);
+    d.art(&r)
+}
+
+/// La terre labouree : des sillons debout, quatre par bloc, la crete eclairee, le creux sombre, des mottes qui les
+/// rompent par endroits.
+pub fn farmland(pal: &Pal, res: usize, seed: u32) -> Art {
+    let r = ramp(pal, "abc", 5);
+    // Le grain de la terre : un ton de plus ou de moins, par amas.
+    let mut d = blotches(res, seed, 4, 0.55, 0.2, &[0.25, 0.5, 0.25]);
+    grid(res, |i, u, _| {
+        // Le profil d'un sillon : le creux, la pente, la crete eclairee, la pente.
+        let p = (u * 4.0).fract();
+        let off = if p < 0.25 { -2 } else if (0.5..0.75).contains(&p) { 1 } else { 0 };
+        let k = (1 + d.idx[i] as i32 + off).clamp(0, 4);
+        d.idx[i] = k as u8;
+    });
+    d.clean(2);
+    d.guard(0, 4);
+    heights(&mut d, 0.15, 0.17);
+    d.art(&r)
+}
+
+/// La glace : un bleu clair a peine nuance, traverse de longues stries claires en biais (chacune doublee d'un fil
+/// plus sombre), comme un reflet sur une surface lisse.
+pub fn ice(pal: &Pal, chars: &str, res: usize, seed: u32, streaks: f32) -> Art {
+    let r = ramp(pal, chars, 5);
+    let mut d = Draft::new(res);
+    let mut field = vec![0.0; res * res];
+    grid(res, |i, u, v| field[i] = 0.7 * fbm(u, v, 3, 2, seed) + 0.3 * noise(u, v, fine(res) / 2, seed + 4));
+    d.rank(&field, &[0.0, 0.3, 0.5, 0.2, 0.0], 0);
+    let px = 1.0 / res as f32;
+    let w = (1.5 * px).max(0.045);
+    grid(res, |i, u, v| {
+        // Les stries : des droites u + v = constante, interrompues.
+        let t = ((u + v) * 3.0 + 0.15 * noise(u, v, 2, seed + 7)).rem_euclid(1.0);
+        let on = noise2(u, v, 3, 3, seed + 9) > 1.0 - streaks;
+        if on && t < w * 3.0 {
+            d.idx[i] = 4;
+        } else if on && t >= w * 3.0 && t < w * 4.5 {
+            d.idx[i] = 0;
+        }
+    });
+    d.clean(1);
+    for i in 0..d.idx.len() {
+        d.h[i] = 0.55 + 0.05 * d.idx[i] as f32;
+        d.shine[i] = 0.5 + 0.1 * d.idx[i] as f32;
+    }
+    d.art(&r)
+}
+
+/// La glace tassee : un bleu laiteux, mat, en plaques, que parcourent des failles fines et claires.
+pub fn packed_ice(tones: &[u32], crack: u32, res: usize, seed: u32) -> Art {
+    let mut r = tones.to_vec();
+    r.push(crack);
+    let mut d = blotches(res, seed, 3, 0.45, 0.1, &[0.2, 0.5, 0.3]);
+    let px = 1.0 / res as f32;
+    grid(res, |i, u, v| {
+        let c = cells(u, v, 3, 3, 0.9, seed + 2);
+        if c.f2 - c.f1 < (0.9 * px).max(0.028) && noise(u, v, 4, seed + 5) > 0.38 {
+            d.idx[i] = 3;
+            d.h[i] = 0.3;
+        }
+    });
+    d.clean(1);
+    d.art(&r)
+}
+
+/// Une matiere unie d'une seule couleur (argile, terre cuite, enduit, poudre) : de grandes taches a peine marquees,
+/// `steps` la clarte des tons, `grain` la part du grain fin (0 : lisse, 0,7 : une poudre).
+pub fn smooth(base: u32, steps: &[f32], shares: &[f32], big: i32, grain: f32, res: usize, seed: u32) -> Art {
+    let r = tints(base, steps);
+    let d = blotches(res, seed, big, grain, 0.12, shares);
+    d.art(&r)
+}
+
+/// La terre cuite (suyaki, raku) : une pate mate en taches douces, rayee en travers des traces du tour.
+pub fn fired(base: u32, res: usize, seed: u32) -> Art {
+    let r = tints(base, &[0.86, 0.93, 1.0, 1.06, 1.12]);
+    let mut d = Draft::new(res);
+    let mut field = vec![0.0; res * res];
+    grid(res, |i, u, v| {
+        field[i] = 0.45 * fbm(u, v, 3, 2, seed) + 0.35 * noise2(u, v, 2, 10, seed + 3) + 0.2 * noise(u, v, fine(res), seed + 6);
+    });
+    d.rank(&field, &[0.06, 0.22, 0.44, 0.2, 0.08], 0);
+    d.clean(2);
+    d.guard(0, 4);
+    heights(&mut d, 0.4, 0.06);
+    d.art(&r)
+}
+
+/// L'argile : une pate grise et douce, petrie en mottes arrondies, eclairees en haut a gauche.
+pub fn clay(base: u32, res: usize, seed: u32) -> Art {
+    let r = tints(base, &[0.87, 0.94, 1.0, 1.06, 1.12]);
+    let mut d = Draft::new(res);
+    let mut field = vec![0.0; res * res];
+    grid(res, |i, u, v| {
+        let c = cells(u, v, 4, 4, 0.9, seed);
+        let lit = (-(c.dx + c.dy) / 0.14).clamp(-1.0, 1.0);
+        field[i] = 0.35 * lit + 0.4 * fbm(u, v, 3, 2, seed + 2) + 0.25 * noise(u, v, fine(res), seed + 4);
+    });
+    d.rank(&field, &[0.06, 0.22, 0.44, 0.2, 0.08], 0);
+    d.clean(2);
+    d.guard(0, 4);
+    heights(&mut d, 0.35, 0.1);
+    d.art(&r)
+}
+
+/// Le tatami : les rangs de jonc tresse (`a`, `b`, le point de chaine `c` qui monte en biais d'un rang a l'autre),
+/// chaque rang eclaire en haut et ombre en bas, bordes des deux liseres de tissu `h` (sombre) et `H`. Le dessin de 16
+/// donne la composition.
+pub fn tatami(map: &[&str], pal: &Pal, res: usize) -> Art {
+    let (a, b, c, h, hh) = (color(pal, 'a') & 0xFF_FFFF, color(pal, 'b') & 0xFF_FFFF, color(pal, 'c') & 0xFF_FFFF, color(pal, 'h') & 0xFF_FFFF, color(pal, 'H') & 0xFF_FFFF);
+    let rush = [c, mix(c, b, 0.5), b, a, shade(a, 1.1)];
+    let cloth = [shade(h, 0.85), h, mix(h, hh, 0.5), hh, shade(hh, 1.15)];
+    let mut out = Art::blank(res);
+    let unit = (res / 16).max(1);
+    for y in 0..res {
+        for x in 0..res {
+            let (x16, y16, sx, sy) = (x / unit, y / unit, x % unit, y % unit);
+            let ch = map[y16].as_bytes()[x16] as char;
+            let i = y * res + x;
+            let (tones, mut k): (&[u32; 5], i32) = match ch {
+                'h' => (&cloth, 1),
+                'H' => (&cloth, 3),
+                'a' => (&rush, 3),
+                'b' => (&rush, 2),
+                _ => (&rush, 0),
+            };
+            if unit >= 2 {
+                if matches!(ch, 'h' | 'H') {
+                    // Le liseré : un pli clair au bord du jonc, un fil sombre le long de la couture.
+                    if ch == 'H' && ((x16 == 1 && sx >= unit - unit / 2) || (x16 == 14 && sx < unit / 2)) {
+                        k += 1;
+                    }
+                    if (x16 == 0 && sx == 0) || (x16 == 15 && sx == unit - 1) {
+                        k -= 1;
+                    }
+                } else {
+                    // Le brin : sa face du haut prend la lumiere, celle du bas s'enfonce sous le rang suivant.
+                    if sy == 0 && ch != 'c' {
+                        k += 1;
+                    } else if sy == unit - 1 {
+                        k -= 1;
+                    }
+                    // En 64 et 128, le brin se tord : un petit cran sombre tous les quatre pixels de 16.
+                    if unit >= 4 && (x16 + 2 * y16) % 4 == 0 && sx == 0 && ch != 'c' {
+                        k -= 1;
+                    }
+                }
+            }
+            let k = k.clamp(0, 4) as usize;
+            out.px[i] = 0xFF00_0000 | tones[k];
+            out.h[i] = (90 + 30 * k) as u8;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::*;
@@ -644,7 +1043,23 @@ mod tests {
     #[test]
     fn tuiles_sans_raccord() {
         type Make = fn(usize) -> Art;
-        let all: [(&str, Make); 9] = [
+        let all: [(&str, Make); 25] = [
+            ("fourrure", |r| wool(0xCDB596, r, 99)),
+            ("laine blanche", |r| wool(shared::dyes::WOOL_RGB[0], r, 99)),
+            ("laine noire", |r| wool(shared::dyes::WOOL_RGB[15], r, 99)),
+            ("shoji", |r| shoji(0x5A3A28, (0xF2E9D8, 0xE0D4BC), 120, r, 91)),
+            ("kawara", |r| kawara(KAWARA_PAL, r, 92)),
+            ("labour", |r| farmland(FARMLAND_PAL, r, 67)),
+            ("glace", |r| ice(ICE_PAL, "abc", r, 65, 0.5)),
+            ("glace tassee", |r| packed_ice(&[0x8EB4D8, 0x98BCE0, 0xA4C4E4], 0xE8F2FC, r, 166)),
+            ("glace bleue", |r| ice(&[('a', 0x4E86D8), ('b', 0x5A92E0), ('c', 0x689CE8), ('d', 0xB8E0FF)], "abcd", r, 167, 0.45)),
+            ("poudreuse", |r| smooth(0xE6EEF6, &[0.93, 0.97, 1.0, 1.03, 1.06], &[0.06, 0.24, 0.42, 0.2, 0.08], 3, 0.6, r, 168)),
+            ("nendo", |r| clay(0xA1A6B3, r, 181)),
+            ("suyaki", |r| fired(0x985E44, r, 183)),
+            ("shikkui", |r| smooth(shared::dyes::CONCRETE_RGB[0], &[0.95, 1.0, 1.04], &[0.2, 0.62, 0.18], 3, 0.25, r, 640)),
+            ("poudre", |r| smooth(shared::dyes::POWDER_RGB[15], &[0.86, 0.93, 1.0, 1.07, 1.14], &[0.07, 0.23, 0.4, 0.22, 0.08], 4, 0.72, r, 530)),
+            ("tatami", |r| tatami(&TATAMI, TATAMI_PAL, r)),
+            ("briques", |r| bricks(&STONE_BRICKS, ISHIGAKI_PAL, r, 305)),
             ("pierre", |r| stone(STONE_PAL, r, 31)),
             ("terre", |r| dirt(DIRT_PAL, r, 21)),
             ("herbe", |r| grass(GRASS_PAL, r, 11)),
@@ -669,10 +1084,22 @@ mod tests {
                 let inner = (1..res).map(|x| (0..res).map(|y| (col(x, y) - col(x - 1, y)).abs()).sum::<f64>()).sum::<f64>() / (res - 1) as f64;
                 let rows = (0..res).map(|x| (col(x, res - 1) - col(x, 0)).abs()).sum::<f64>();
                 let inner_r = (1..res).map(|y| (0..res).map(|x| (col(x, y) - col(x, y - 1)).abs()).sum::<f64>()).sum::<f64>() / (res - 1) as f64;
+                // Les briques, les tuiles et les treillis ont leurs joints : au bord, l'ecart n'y depasse pas celui du
+                // joint le plus marque a l'interieur.
+                let (inner, inner_r) = if JOINTS.contains(&name) {
+                    let cols = (1..res).map(|x| (0..res).map(|y| (col(x, y) - col(x - 1, y)).abs()).sum::<f64>()).fold(0.0, f64::max);
+                    let lines = (1..res).map(|y| (0..res).map(|x| (col(x, y) - col(x, y - 1)).abs()).sum::<f64>()).fold(0.0, f64::max);
+                    (cols / 2.2, lines / 2.2)
+                } else {
+                    (inner, inner_r)
+                };
                 assert!(seam <= inner * 2.2 + 40.0 && rows <= inner_r * 2.2 + 40.0, "{name} en {res} : raccord {seam} / {rows} contre {inner} / {inner_r}");
             }
         }
     }
+
+    /// Les dessins a joints ou a sillons (voir `tuiles_sans_raccord`).
+    const JOINTS: [&str; 5] = ["shoji", "kawara", "tatami", "briques", "labour"];
 
     /// Une planche pour juger les dessins : par ligne, une matiere ; en colonnes, le dessin en 16, 32, 64 et 128 (chacun
     /// agrandi a 128), puis neuf tuiles de 32 cote a cote (raccords), puis le dessin tourne d'un quart (variantes).
@@ -705,7 +1132,41 @@ mod tests {
             ("herbe haute", Box::new(|r| super::tall_grass(SUSUKI_PAL, "gh", r, 43))),
             ("soleil", Box::new(super::sun)),
             ("lune", Box::new(super::moon)),
+            ("tanpopo", Box::new(|r| super::sprite(&F_TANPOPO, F_TANPOPO_PAL, r))),
+            ("tsubaki", Box::new(|r| super::sprite(&F_TSUBAKI, F_TSUBAKI_PAL, r))),
+            ("kikyo", Box::new(|r| super::sprite(&F_KIKYO, F_KIKYO_PAL, r))),
+            ("higanbana", Box::new(|r| super::sprite(&HIGANBANA, HIGANBANA_PAL, r))),
+            ("riz", Box::new(|r| super::sprite(&RICE, RICE_RIPE, r))),
+            ("daikon", Box::new(|r| super::sprite(&DAIKON, DAIKON_RIPE, r))),
+            ("soja", Box::new(|r| super::sprite(&SOY_PLANT, SOY_GREEN, r))),
+            ("the", Box::new(|r| super::sprite(&TEA_BUSH, TEA_READY, r))),
+            ("pousse", Box::new(|r| super::sprite(&SAKURA, SAKURA_PAL, r))),
+            ("shiitake", Box::new(|r| super::sprite(&SHIITAKE, SHIITAKE_PAL, r))),
+            ("benitengu", Box::new(|r| super::sprite(&BENITENGU, BENITENGU_PAL, r))),
+            ("fourrure", Box::new(|r| super::wool(0xCDB596, r, 99))),
+            ("laine blanche", Box::new(|r| super::wool(shared::dyes::WOOL_RGB[0], r, 99))),
+            ("laine rouge", Box::new(|r| super::wool(shared::dyes::WOOL_RGB[14], r, 99))),
+            ("laine noire", Box::new(|r| super::wool(shared::dyes::WOOL_RGB[15], r, 99))),
+            ("shoji", Box::new(|r| super::shoji(0x5A3A28, (0xF2E9D8, 0xE0D4BC), 255, r, 91))),
+            ("kawara", Box::new(|r| super::kawara(KAWARA_PAL, r, 92))),
+            ("labour", Box::new(|r| super::farmland(FARMLAND_PAL, r, 67))),
+            ("glace", Box::new(|r| super::ice(ICE_PAL, "abc", r, 65, 0.5))),
+            ("glace tassee", Box::new(|r| super::packed_ice(&[0x8EB4D8, 0x98BCE0, 0xA4C4E4], 0xE8F2FC, r, 66))),
+            ("glace bleue", Box::new(|r| super::ice(&[('a', 0x4E86D8), ('b', 0x5A92E0), ('c', 0x689CE8), ('d', 0xB8E0FF)], "abcd", r, 67, 0.6))),
+            ("poudreuse", Box::new(|r| super::smooth(0xE6EEF6, &[0.93, 0.97, 1.0, 1.03, 1.06], &[0.06, 0.24, 0.42, 0.2, 0.08], 3, 0.6, r, 68))),
+            ("nendo", Box::new(|r| super::clay(0xA1A6B3, r, 181))),
+            ("suyaki", Box::new(|r| super::fired(0x985E44, r, 183))),
+            ("raku bleu", Box::new(|r| super::fired(shared::dyes::TERRACOTTA_RGB[11], r, 184))),
+            ("shikkui", Box::new(|r| super::smooth(shared::dyes::CONCRETE_RGB[1], &[0.95, 1.0, 1.04], &[0.2, 0.62, 0.18], 3, 0.25, r, 640))),
+            ("poudre", Box::new(|r| super::smooth(shared::dyes::POWDER_RGB[1], &[0.86, 0.93, 1.0, 1.07, 1.14], &[0.07, 0.23, 0.4, 0.22, 0.08], 4, 0.72, r, 530))),
+            ("tatami", Box::new(|r| super::tatami(&TATAMI, TATAMI_PAL, r))),
+            ("ishigaki", Box::new(|r| super::bricks(&STONE_BRICKS, ISHIGAKI_PAL, r, 305))),
+            ("briques oya", Box::new(|r| super::bricks(&SMALL_BRICKS, OYA_BRICK_PAL, r, 329))),
+            ("briques kuro", Box::new(|r| super::bricks(&SMALL_BRICKS, KURO_PAL, r, 399))),
+            ("carreaux", Box::new(|r| super::bricks(&SLATE_TILES, SLATE_BRICK_PAL, r, 375))),
         ];
+        let only = std::env::var("ART_FILTRE").unwrap_or_default();
+        let rows: Vec<(&str, Make)> = rows.into_iter().filter(|(n, _)| only.is_empty() || only.split(',').any(|o| n.starts_with(o))).collect();
         let cell = 128usize;
         let cols = 6;
         let (w, h) = (cols * (cell + 6), rows.len() * (cell + 6));
