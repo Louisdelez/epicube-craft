@@ -595,6 +595,8 @@ const BARK_PLATES: Map = [
 ];
 
 /// Bois nu d'un tronc ecorce : un fil clair et des veines qui courent le long du tronc.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const BARE: Map = [
     "bbcbbbdbbbcbbbbd",
     "bbcbbbdbbbcbbbbd",
@@ -813,15 +815,14 @@ fn woods(img: &mut Img) {
     use shared::woods as w;
     for (e, look) in WOOD_LOOKS.iter().enumerate() {
         let (e, seed) = (e as u8, 700 + e as u32 * 16);
-        let (map, pal, smooth) = look.bark;
+        let (_, pal, smooth) = look.bark;
         // Le hinoki garde le grain qu'il a toujours eu. Une ecorce lisse n'a pas de fibres : ses lenticelles la
         // barrent en travers.
         let grain = if e == w::HINOKI { 81 } else { seed };
         // L'ecorce fibreuse est dessinee en 32 (des plaques et des crevasses, voir `natif`).
         if smooth {
-            let bark = Canvas::tiled(map, pal).fibers(color(pal, 'a'), 14, 2, 5, false, grain).fibers(color(pal, 'd'), 12, 2, 4, false, grain + 1);
-            bark.blit(img, w::tile_of(e, w::T_BARK), 255);
-            bark.turned().blit(img, w::tile_of(e, w::T_BARK_LYING), 255);
+            native(img, w::tile_of(e, w::T_BARK), move |r| bois::smooth_bark(pal, r, grain));
+            native(img, w::tile_of(e, w::T_BARK_LYING), move |r| bois::smooth_bark(pal, r, grain).turned());
         } else {
             native(img, w::tile_of(e, w::T_BARK), move |r| art::bark(pal, "abcd", r, grain));
             native(img, w::tile_of(e, w::T_BARK_LYING), move |r| art::bark(pal, "abcd", r, grain).turned());
@@ -832,11 +833,9 @@ fn woods(img: &mut Img) {
         // Le tronc ecorce : le bois nu, de la couleur des planches, son fil le long du tronc ; a ses bouts, les
         // memes cernes, cercles de ce bois nu au lieu de l'ecorce.
         let wood = look.planks;
-        let bare = Canvas::tiled(&BARE, wood).fibers(color(wood, 'd'), 20, 5, 12, true, seed + 6).fibers(color(wood, 'c'), 14, 4, 9, true, seed + 7);
-        bare.blit(img, w::tile_of(e, w::T_STRIPPED), 255);
-        bare.turned().blit(img, w::tile_of(e, w::T_STRIPPED_LYING), 255);
-        let pale = [('a', color(wood, 'd')), ('b', color(wood, 'b')), ('c', color(look.rings, 'c')), ('d', color(look.rings, 'd'))];
-        Canvas::tiled(&LOG_TOP, &pale).blit(img, w::tile_of(e, w::T_STRIPPED_RINGS), 255);
+        native(img, w::tile_of(e, w::T_STRIPPED), move |r| bois::stripped(wood, r, seed + 6));
+        native(img, w::tile_of(e, w::T_STRIPPED_LYING), move |r| bois::stripped(wood, r, seed + 6).turned());
+        native(img, w::tile_of(e, w::T_STRIPPED_RINGS), move |r| bois::stripped_rings(wood, rings, r, seed + 7));
         let boards = if e == w::HINOKI { 86 } else { seed + 2 };
         let planks = look.planks;
         native(img, w::tile_of(e, w::T_PLANKS), move |r| art::planks(planks, "abcd", r, boards));
@@ -1246,6 +1245,8 @@ fn tamashii_tiles(img: &mut Img) {
 const BAMBOO_PAL_BUNDLE: &Pal = &[('l', 0x2E5420), ('b', 0x5E9A3A), ('B', 0x86BE56), ('n', 0x3A6626), ('a', 0x2E5420), ('c', 0x86BE56), ('d', 0x5E9A3A)];
 const BAMBOO_PAL_STRIPPED: &Pal = &[('l', 0x7A6426), ('b', 0xC2A848), ('B', 0xDCC468), ('n', 0x96802E)];
 /// Ses bouts : les tiges coupees, creuses, rangees en carre.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const BAMBOO_ENDS: Map = [
     "rbbrrbbrrbbrrbbr",
     "bhhbbhhbbhhbbhhb",
@@ -1265,6 +1266,8 @@ const BAMBOO_ENDS: Map = [
     "rbbrrbbrrbbrrbbr",
 ];
 /// Les planches de bambou : des lattes debout, chacune marquee d'un noeud a sa hauteur.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const TAKE_PLANKS: Map = [
     "accbaccbaccbaccb",
     "accbaccbaddbaccb",
@@ -1285,6 +1288,8 @@ const TAKE_PLANKS: Map = [
 ];
 const TAKE_PLANKS_PAL: &Pal = &[('a', 0x8A7430), ('b', 0xB09838), ('c', 0xDCC660), ('d', 0xC8B04A)];
 /// La mosaique : des lattes tressees, couchees et debout en damier.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const TAKE_MOSAIC: Map = [
     "aaaaaaaaacbaacba",
     "cccccccccacbaacb",
@@ -1306,6 +1311,8 @@ const TAKE_MOSAIC: Map = [
 const TAKE_MOSAIC_PAL: &Pal = &[('a', 0xC8B04A), ('b', 0x9A8234), ('c', 0xE2CE72)];
 /// La tige qui pousse : un vert franc, plus clair a gauche, ses noeuds sombres (chaque face n'en montre qu'une
 /// bande de deux ou trois pixels).
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const TAKE_STALK: Map = [
     "BBbbBBbbBBbbBBbb",
     "BBbbBBbbBBbbBBbb",
@@ -1390,19 +1397,17 @@ const TAKENOKO_PAL: &Pal = &[('g', 0x5E9A3A), ('G', 0x86BE56), ('s', 0x7A5A34), 
 fn bamboo_tiles(img: &mut Img) {
     use shared::woods as w;
     let at = |k| w::tile_of(w::TAKE, k);
-    let bundle = Canvas::tiled(&PALISADE, BAMBOO_PAL_BUNDLE);
-    bundle.blit(img, at(w::T_BARK), 255);
-    bundle.turned().blit(img, at(w::T_BARK_LYING), 255);
-    let bare = Canvas::tiled(&PALISADE, BAMBOO_PAL_STRIPPED);
-    bare.blit(img, at(w::T_STRIPPED), 255);
-    bare.turned().blit(img, at(w::T_STRIPPED_LYING), 255);
-    Canvas::tiled(&BAMBOO_ENDS, &[('r', 0x2E5420), ('b', 0x86BE56), ('h', 0xC8D890)]).blit(img, at(w::T_RINGS), 255);
-    Canvas::tiled(&BAMBOO_ENDS, &[('r', 0x7A6426), ('b', 0xDCC468), ('h', 0xF0E4A8)]).blit(img, at(w::T_STRIPPED_RINGS), 255);
-    Canvas::tiled(&TAKE_PLANKS, TAKE_PLANKS_PAL).blit(img, at(w::T_PLANKS), 255);
-    Canvas::tiled(&TAKE_MOSAIC, TAKE_MOSAIC_PAL).blit(img, at(w::T_MOSAIC), 255);
-    Canvas::tiled(&TAKE_STALK, TAKE_STALK_PAL).blit(img, t::TAKE0 + 15, 255);
-    Canvas::cutout(&BAMBOO_SMALL_LEAVES, BAMBOO_LEAF_PAL).blit(img, t::TAKE0 + 14, 255);
-    Canvas::cutout(&BAMBOO_LARGE_LEAVES, BAMBOO_LEAF_PAL).blit(img, at(w::T_LEAVES), 255);
+    native(img, at(w::T_BARK), |r| bois::bamboo_bundle(BAMBOO_PAL_BUNDLE, r, 1501));
+    native(img, at(w::T_BARK_LYING), |r| bois::bamboo_bundle(BAMBOO_PAL_BUNDLE, r, 1501).turned());
+    native(img, at(w::T_STRIPPED), |r| bois::bamboo_bundle(BAMBOO_PAL_STRIPPED, r, 1502));
+    native(img, at(w::T_STRIPPED_LYING), |r| bois::bamboo_bundle(BAMBOO_PAL_STRIPPED, r, 1502).turned());
+    native(img, at(w::T_RINGS), |r| bois::bamboo_ends(0x2E5420, 0x86BE56, 0xC8D890, r));
+    native(img, at(w::T_STRIPPED_RINGS), |r| bois::bamboo_ends(0x7A6426, 0xDCC468, 0xF0E4A8, r));
+    native(img, at(w::T_PLANKS), |r| bois::bamboo_planks(TAKE_PLANKS_PAL, r, 1503));
+    native(img, at(w::T_MOSAIC), |r| bois::bamboo_mosaic(TAKE_MOSAIC_PAL, r, 1504));
+    native(img, t::TAKE0 + 15, |r| bois::bamboo_stalk(TAKE_STALK_PAL, r));
+    plant(img, t::TAKE0 + 14, &BAMBOO_SMALL_LEAVES, BAMBOO_LEAF_PAL);
+    plant(img, at(w::T_LEAVES), &BAMBOO_LARGE_LEAVES, BAMBOO_LEAF_PAL);
     plant(img, at(w::T_SAPLING), &TAKENOKO_SHOOT, TAKENOKO_PAL);
 }
 
@@ -1451,6 +1456,8 @@ const SHOJI_PAL: &Pal = &[('w', 0x5A3A28), ('p', 0xF2E9D8), ('q', 0xE0D4BC)];
 const KAWARA_PAL: &Pal = &[('j', 0x2E3440), ('a', 0x4A5366), ('b', 0x66718A), ('c', 0x8C97AE)];
 
 // Palissade de bambou : quatre tiges serrees, les noeuds decales d'une tige a l'autre.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const PALISADE: Map = [
     "lbBblbBblbBblbBb",
     "lbBblbBblnnnlbBb",
@@ -3457,9 +3464,10 @@ fn flora_tiles(img: &mut Img) {
         plant(img, t::FLORA0 + k, map, pal);
     }
     // Les champignons geants : la peau des deux chapeaux, le pied, la chair.
-    for (k, (map, pal)) in [(&KINOKO_BROWN, KINOKO_BROWN_PAL), (&KINOKO_RED, KINOKO_RED_PAL), (&KINOKO_STEM, KINOKO_STEM_PAL), (&KINOKO_FLESH, KINOKO_FLESH_PAL)].into_iter().enumerate() {
-        Canvas::tiled(map, pal).blit(img, t::FLORA0 + 17 + k as u16, 255);
-    }
+    native(img, t::FLORA0 + 17, |r| bois::shiitake_cap(KINOKO_BROWN_PAL, r, 1511));
+    native(img, t::FLORA0 + 18, |r| bois::tengu_cap(KINOKO_RED_PAL, r, 1512));
+    native(img, t::FLORA0 + 19, |r| bois::mushroom_stem(KINOKO_STEM_PAL, r, 1513));
+    native(img, t::FLORA0 + 20, |r| bois::mushroom_flesh(KINOKO_FLESH_PAL, r, 1514));
     satsuki_tiles(img);
     ishi_tiles(img);
 }
@@ -5897,6 +5905,8 @@ const AKITABUKI_STEM: Map = [
 ];
 
 /// La peau d'un chapeau de shiitake geant : brune, craquelee de clair.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const KINOKO_BROWN: Map = [
     "bbbbbbbbbdbbbbbb",
     "bbdblbbbbbbddbbb",
@@ -5916,6 +5926,8 @@ const KINOKO_BROWN: Map = [
     "bbbblbbbdbbbdblb",
 ];
 /// La peau d'un chapeau de beni-tengu-take geant : rouge, a pois blancs.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const KINOKO_RED: Map = [
     "drrdrdhhrdhrrrrr",
     "rdrhrrhrrwrrrdrr",
@@ -5935,6 +5947,8 @@ const KINOKO_RED: Map = [
     "rrrrdrrdrrrrdhds",
 ];
 /// Le pied d'un champignon geant : creme, fibreux.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const KINOKO_STEM: Map = [
     "wwwwwwwwfwgwwfww",
     "wwwwwwwwfwwwwfwf",
@@ -5954,6 +5968,8 @@ const KINOKO_STEM: Map = [
     "wwwwwwwwfwwwwwww",
 ];
 /// La chair d'un champignon geant, face a un bloc pareil : beige, grenee.
+// L'ancien dessin de 16, garde pour comparer les couleurs (voir `pixel_bois`).
+#[cfg(test)]
 const KINOKO_FLESH: Map = [
     "opppopppoppppppp",
     "ppoppppppqopqpop",
@@ -10423,9 +10439,9 @@ pub fn paint(img: &mut Img) {
     }
     Canvas::tiled(&KABOCHA_SIDE, KABOCHA_PAL).blit(img, t::KABOCHA_SIDE, 255);
     kabocha_top().blit(img, t::KABOCHA_TOP, 255);
-    Canvas::cutout(&BAMBOO_STALK, BAMBOO_PAL).blit(img, t::BAMBOO, 255);
+    plant(img, t::BAMBOO, &BAMBOO_STALK, BAMBOO_PAL);
     // Menuiserie : palissade, echelle de corde, tatami.
-    Canvas::tiled(&PALISADE, BAMBOO_PAL).blit(img, t::PALISADE, 255);
+    native(img, t::PALISADE, |r| bois::bamboo_bundle(BAMBOO_PAL, r, 1505));
     Canvas::cutout(&ROPE_LADDER, LADDER_PAL).blit(img, t::LADDER, 255);
     native(img, t::TATAMI, |r| art::tatami(&TATAMI, TATAMI_PAL, r));
     boards(CEDAR_PAL, 131).over(&Canvas::cutout(&BANDS, KARAKURI_PAL)).blit(img, t::COMPOST_SIDE, 255);
