@@ -15,6 +15,8 @@ pub const BASE: u16 = u16::MAX - 256;
 pub const SMOKE: u16 = BASE;
 pub const BIG_SMOKE: u16 = BASE + 1;
 pub const FLAME: u16 = BASE + 2;
+/// La petite flamme des bougies (small_flame).
+pub const SMALL_FLAME: u16 = BASE + 105;
 pub const SOUL_FLAME: u16 = BASE + 3;
 pub const GREEN_FLAME: u16 = BASE + 4;
 pub const KI: u16 = BASE + 5;
@@ -313,36 +315,56 @@ fn fall_time(a: &Around, x: i32, y: i32, z: i32, g: f32) -> f32 {
     (2.0 * (h as f32 + 0.9) / g).sqrt()
 }
 
-/// Le bout d'une torche (voir mesh::torch) : debout, a 10 seiziemes du sol ; contre un mur (meta : sa direction),
-/// penchee de 22,5 degres, a 0,26 du milieu cote mur et 0,3 au-dessus.
-pub fn torch_tip(p: IVec3, m: u8) -> Vec3 {
-    let at = shared::signal::attach_of(m);
-    let c = p.as_vec3() + Vec3::splat(0.5);
-    c + if at == [0, -1, 0] { Vec3::Y * 0.125 } else { Vec3::new(at[0] as f32 * 0.26, 0.3, at[2] as f32 * 0.26) }
+/// Particle(x, y, z, 0, 0, 0) de Minecraft : une direction au hasard, a une vitesse de 0,06 a 0,18, plus 0,1 vers
+/// le haut (en blocs par tick).
+fn spread(r: &mut dyn FnMut() -> f32) -> Vec3 {
+    let d = Vec3::new(r() * 2.0 - 1.0, r() * 2.0 - 1.0, r() * 2.0 - 1.0) * 0.4;
+    let speed = (r() + r() + 1.0) * 0.15;
+    d.normalize_or(Vec3::Y) * speed * 0.4 + Vec3::Y * 0.1
 }
 
-/// Les torches brulent sans cesse : chaque tick, celles autour de nous jettent leur flamme et leur fumee a leur bout
-/// (TorchBlock.animateTick : une `flame` et une `smoke` au bout du baton). La flamme reste en place, tremble un peu,
-/// et retrecit en vivant (FlameParticle : de 12 a 44 ticks, surtout courts) ; plusieurs se chevauchent et dansent.
-/// La fumee monte et se defait.
-pub fn torch(p: IVec3, b: B, m: u8, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
-    let flame = match b {
-        bk::TORCH => FLAME,
-        bk::COPPER_TORCH => GREEN_FLAME,
-        shared::tamashii::TORCH => SOUL_FLAME,
-        _ => return,
+/// Une flamme (FlameParticle, une RisingParticle) nee en `pos` : deplacee d'au plus 0,05 sur chaque axe, elle ne
+/// bouge presque pas (sa vitesse est divisee par cent) et vit 12 a 44 ticks, surtout peu ; sa taille (0,1 a 0,2 de
+/// demi-cote, qui retrecit de moitie en vivant) se calcule a l'affichage (voir `flame_half`).
+pub fn flame(pos: Vec3, tile: u16, r: &mut dyn FnMut() -> f32) -> Puff {
+    let vel = spread(r) * 0.01 * 20.0;
+    let pos = pos + Vec3::new(r() - r(), r() - r(), r() - r()) * 0.05;
+    let life = ((8.0 / (r() * 0.8 + 0.2)).floor() + 4.0) / 20.0;
+    Puff { pos, vel, life, tile, grav: 0.0 }
+}
+
+/// Une fumee (SmokeParticle, une BaseAshSmokeParticle) nee en `pos` : un dixieme de la vitesse au hasard, elle monte
+/// de plus en plus vite et vit 8 a 40 ticks.
+pub fn smoke(pos: Vec3, r: &mut dyn FnMut() -> f32) -> Puff {
+    let vel = spread(r) * 0.1 * 20.0;
+    let life = (8.0 / (r() * 0.8 + 0.2)).floor().max(1.0) / 20.0;
+    Puff { pos, vel, life, tile: SMOKE, grav: -1.0 }
+}
+
+/// Le bout d'une torche et la direction de son baton (voir mesh::torch) : debout, le baton monte tout droit jusqu'a
+/// 10 seiziemes ; contre un mur (meta : sa direction), son pied est a 3,5 seiziemes contre le mur et il penche de 22,5
+/// degres vers le dehors.
+pub fn torch_axis(p: IVec3, m: u8) -> (Vec3, Vec3) {
+    let at = shared::signal::attach_of(m);
+    let c = p.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
+    if at[1] != 0 {
+        return (c + Vec3::Y * 0.625, Vec3::Y);
+    }
+    let a = Vec3::new(at[0] as f32, 0.0, at[2] as f32);
+    let axis = Vec3::Y * 22.5f32.to_radians().cos() - a * 22.5f32.to_radians().sin();
+    (c + a * 0.5 + Vec3::Y * (3.5 / 16.0) + axis * 0.625, axis)
+}
+
+/// La demi-taille d'une flamme a l'ecran (FlameParticle.getQuadSize) : de 0,1 a 0,2 selon `var` (tire a sa naissance),
+/// puis `1 - s^2 / 2` ou `s` est la part de sa vie deja passee ; une petite flamme (bougies) moitie moins.
+pub fn flame_half(tile: u16, var: u8, life: f32, start: f32) -> Option<f32> {
+    let k = match tile {
+        FLAME | SOUL_FLAME | GREEN_FLAME => 1.0,
+        SMALL_FLAME => 0.5,
+        _ => return None,
     };
-    let tip = torch_tip(p, m);
-    let jitter = |r: &mut dyn FnMut() -> f32, k: f32| Vec3::new(r() - r(), 0.0, r() - r()) * k;
-    if r() < 0.16 {
-        let life = (8.0 / (r() * 0.8 + 0.2) + 4.0) / 20.0;
-        let (pos, vel) = (tip + Vec3::Y * 0.06, Vec3::ZERO);
-        out.push(Puff { pos, vel, life: life.min(1.6), tile: flame, grav: 0.0 });
-    }
-    if r() < 0.1 {
-        let (pos, vel) = (tip + Vec3::Y * 0.3 + jitter(r, 0.04), jitter(r, 0.05));
-        out.push(Puff { pos, vel, life: 0.8 + r() * 0.8, tile: SMOKE, grav: -0.4 });
-    }
+    let s = (1.0 - life / start.max(1e-3)).clamp(0.0, 1.0);
+    Some(0.1 * (var as f32 / 255.0 * 0.5 + 0.5) * 2.0 * k * (1.0 - s * s * 0.5))
 }
 
 /// Ce que fait la case `p` quand le hasard la tire (`r` donne des nombres de 0 a 1).
@@ -372,6 +394,23 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                 }
             }
         }
+        // Les torches (TorchBlock.animateTick, WallTorchBlock.animateTick) : chaque fois que le hasard tire leur case,
+        // une fumee puis une flamme au meme point. Minecraft les fait naitre a 0,7 du sol (0,92 contre un mur, a 0,27 du
+        // milieu vers le mur) ; ici au bout meme du baton (voir `torch_axis`), pour que la flamme y soit enfoncee : sa
+        // moitie basse reste dans le baton, qui la cache, et elle en sort, penchee comme lui.
+        bk::TORCH | bk::COPPER_TORCH | shared::tamashii::TORCH => {
+            let (tip, _) = torch_axis(p, m);
+            let pos = tip;
+            let tile = match b {
+                bk::TORCH => FLAME,
+                bk::COPPER_TORCH => GREEN_FLAME,
+                _ => SOUL_FLAME,
+            };
+            // La fumee part du haut de la flamme (chez Minecraft, du meme point : elle tachait la flamme de noir).
+            for q in [smoke(pos + Vec3::Y * 0.2, r), flame(pos, tile, r)] {
+                puff(q.pos, q.vel, q.life, q.tile, q.grav);
+            }
+        }
         bk::SIGTORCH if m & 1 == 1 => {
             let at = shared::signal::attach_of(m);
             let off = if at == [0, -1, 0] { Vec3::Y * 0.2 } else { Vec3::new(at[0] as f32 * 0.27, 0.42, at[2] as f32 * 0.27) };
@@ -381,7 +420,9 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
             puff(p.as_vec3() + Vec3::new(r(), 0.06, r()), Vec3::Y * 0.1, 0.5 + r() * 0.4, KI, 0.0);
         }
         _ if bk::is_candle(b) && m & bk::CANDLE_LIT != 0 => {
-            puff(c + Vec3::new((r() - 0.5) * 0.3, 0.05, (r() - 0.5) * 0.3), Vec3::ZERO, 0.4, FLAME, -0.05);
+            let at = c + Vec3::new((r() - 0.5) * 0.3, 0.05, (r() - 0.5) * 0.3);
+            let f = flame(at, SMALL_FLAME, r);
+            puff(f.pos, f.vel, f.life, f.tile, f.grav);
             if r() < 0.3 {
                 puff(c + Vec3::Y * 0.1, Vec3::ZERO, 0.8, SMOKE, -0.4);
             }
