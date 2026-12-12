@@ -80,6 +80,11 @@ pub fn set_palette(img: &Img) {
     });
 }
 
+/// La couleur d'un bloc sur les cartes (celle de la mini-carte aussi).
+pub fn color(b: blocks::B) -> [u8; 3] {
+    STATE.with(|s| s.borrow().palette.get(b as usize).copied().unwrap_or([128; 3]))
+}
+
 /// Une nouvelle partie : plus aucune carte.
 pub fn reset() {
     STATE.with(|s| {

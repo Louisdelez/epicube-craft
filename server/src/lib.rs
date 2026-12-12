@@ -3075,6 +3075,17 @@ impl Server {
             c.inv[0] = Some(Stack::new(items::tool_id(items::SWORD, 2), 1));
             c.inv[1] = Some(Stack::new(items::HAGOROMO, 1));
         }
+        // EPICUBE_DEMO=equipement : une armure de fer plus ou moins usee, une pioche de fer presque finie en main
+        // (l'extension « Equipement » en bas a droite).
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "equipement") {
+            for (slot, left) in [(0u8, 1.0f32), (1, 0.7), (2, 0.4), (3, 0.12)] {
+                let id = items::armor_id(slot, 2);
+                c.armor[slot as usize] = Some(Stack { dur: (items::max_dur(id) as f32 * left) as u16, ..Stack::new(id, 1) });
+            }
+            let pick = items::tool_id(items::PICK, 2);
+            c.inv[0] = Some(Stack { dur: 37, ..Stack::new(pick, 1) });
+            c.inv[1] = Some(Stack::new(blocks::TORCH as items::Id, 48));
+        }
         // G47 : EPICUBE_DEMO=braise : le baton et la poudre de braise, le cristal de braise, dans la barre.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "braise") {
             for (k, id) in [items::HONOO_BO, items::HONOO_KONA, items::EMBER_CRYSTAL, items::STICK, items::SPORE].into_iter().enumerate() {

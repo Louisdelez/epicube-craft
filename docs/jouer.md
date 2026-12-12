@@ -5,7 +5,7 @@
 À l'écran titre :
 
 - **Jouer** : la liste des modes de jeu ; pour chacun, les parties à rejoindre et un « + » pour créer aussitôt la sienne, publique ou privée (voir [Jouer et serveurs](serveur.md)).
-- **Paramètres** : affichage, son, micro, performances.
+- **Paramètres** : affichage, son, micro, performances, et les [extensions](extensions.md) (boussole, mini-carte, images par seconde et ping, vision nocturne, équipement), chacune avec son interrupteur.
 
 À la création d'un monde, vous réglez aussi le [mode de jeu](#modes-de-jeu), la [difficulté](#difficultés) et la **triche** (le droit de changer de mode et d'utiliser les commandes qui modifient la partie).
 
@@ -118,6 +118,10 @@ Les mêmes règles valent contre les créatures et, quand la partie l'autorise, 
 - **Invulnérabilité** : une demi-seconde après un coup reçu ; seul un coup plus fort passe, pour la différence.
 - **Bouclier** : il pare un quart de seconde après avoir été levé, et renvoie un peu l'attaquant. Une **hache** l'abat : cinq secondes sans pouvoir le relever.
 - **Armure** : elle retire une part des dégâts et amortit le recul ; elle s'use à chaque coup.
+
+### Extensions
+
+**Paramètres → Extensions** allume et éteint ce qui ne change que votre affichage : boussole en haut, mini-carte en haut à droite, images par seconde et ping en haut à gauche, vision nocturne (touche **N**), armure et objet tenu avec leur usure en bas à droite. On y télécharge, ajoute et crée d'autres extensions : voir [Extensions](extensions.md).
 
 ### Skin
 

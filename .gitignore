@@ -20,6 +20,8 @@ Thumbs.db
 
 # Mods installes par le joueur, et mods d'exemple compiles
 /mods/
+# Extensions installees ou creees par le joueur
+/extensions/
 exemples/**/target/
 exemples/**/*.wasm
 exemples/**/Cargo.lock

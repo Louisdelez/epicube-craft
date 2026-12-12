@@ -6,7 +6,7 @@
 use winit::keyboard::KeyCode;
 
 /// Nombre d'actions.
-pub const COUNT: usize = 36;
+pub const COUNT: usize = 37;
 
 /// Les actions, dans l'ordre de la page des controles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,6 +43,8 @@ pub enum Act {
     Social,
     QuickActions,
     Outlines,
+    /// L'extension « Vision nocturne » : allume et eteint la vision (sans effet si l'extension est eteinte).
+    NightVision,
     Slot1,
 }
 
@@ -79,6 +81,7 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("interactions", "Interactions sociales", KeyCode::KeyP),
     ("actions_rapides", "Actions rapides", KeyCode::KeyG),
     ("contours_joueurs", "Contours des joueurs (spectateur)", UNBOUND),
+    ("vision_nocturne", "Vision nocturne (extension)", KeyCode::KeyN),
     ("case1", "Barre rapide : case 1", KeyCode::Digit1),
     ("case2", "Barre rapide : case 2", KeyCode::Digit2),
     ("case3", "Barre rapide : case 3", KeyCode::Digit3),

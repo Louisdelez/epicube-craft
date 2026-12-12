@@ -16,7 +16,7 @@ const EVENT_MS: u64 = 20;
 /// Dessins qu'un mod peut demander par image.
 const MAX_DRAWS: usize = 2000;
 
-enum Draw {
+pub(crate) enum Draw {
     /// Image d'un mod, etiree dans un rectangle.
     Image { x: f32, y: f32, w: f32, h: f32, tile: u16, color: [f32; 4] },
     /// Icone d'un objet ou d'un bloc, comme dans l'inventaire.
@@ -27,25 +27,25 @@ enum Draw {
 
 /// Ce que le script d'un mod voit du jeu, et ce qu'il lui demande.
 #[derive(Default)]
-struct State {
-    listens: HashSet<String>,
+pub(crate) struct State {
+    pub(crate) listens: HashSet<String>,
     /// Messages a envoyer au script serveur du mod.
-    out: Vec<(String, String)>,
+    pub(crate) out: Vec<(String, String)>,
     /// Lignes a ecrire dans le chat du joueur.
-    chat: Vec<String>,
-    draws: Vec<Draw>,
+    pub(crate) chat: Vec<String>,
+    pub(crate) draws: Vec<Draw>,
     /// Bruitages a jouer : (nom, volume).
-    sounds: Vec<(String, f32)>,
+    pub(crate) sounds: Vec<(String, f32)>,
     /// Images du mod : fichier -> tuile.
-    images: std::collections::HashMap<String, u16>,
+    pub(crate) images: std::collections::HashMap<String, u16>,
     /// Le mod affiche une fenetre : la souris est libre, le jeu ne recoit plus les gestes.
-    screen_open: bool,
+    pub(crate) screen_open: bool,
     /// Souris, en points d'interface.
-    mouse: (f32, f32),
-    pos: [f64; 3],
+    pub(crate) mouse: (f32, f32),
+    pub(crate) pos: [f64; 3],
     /// Taille de l'ecran en points d'interface.
-    screen: (f32, f32),
-    errors: u32,
+    pub(crate) screen: (f32, f32),
+    pub(crate) errors: u32,
 }
 
 struct Running {
@@ -91,7 +91,7 @@ fn color(a: &[Val], from: usize) -> [f32; 4] {
 }
 
 /// Les fonctions du jeu offertes au script d'ecran du mod `id`.
-fn api(id: &str, state: &Rc<RefCell<State>>) -> Api {
+pub(crate) fn api(id: &str, state: &Rc<RefCell<State>>) -> Api {
     let (id, state) = (id.to_string(), state.clone());
     Rc::new(move |code: u32, a: &[Val]| -> Result<Vec<Val>, String> {
         let mut st = state.borrow_mut();
@@ -151,7 +151,7 @@ fn api(id: &str, state: &Rc<RefCell<State>>) -> Api {
 }
 
 /// Ce qui, en Lua, habille les fonctions du jeu pour un script d'ecran.
-fn prelude() -> String {
+pub(crate) fn prelude() -> String {
     let ops = [
         ("LOG", op::C_LOG), ("LISTEN", op::LISTEN), ("SEND", op::C_SEND), ("CHAT", op::C_CHAT), ("POS", op::C_POS),
         ("TEXT", op::C_TEXT), ("RECT", op::C_RECT), ("SCREEN", op::C_SCREEN), ("TEXT_WIDTH", op::C_TEXT_WIDTH),
@@ -460,25 +460,30 @@ impl Mods {
         let (mut out, mut lines) = (Vec::new(), Vec::new());
         for r in &self.running {
             let mut st = r.state.borrow_mut();
-            for (name, volume) in st.sounds.drain(..) {
-                crate::audio::play(&name, volume);
-            }
-            for d in st.draws.drain(..) {
-                match d {
-                    Draw::Image { x, y, w, h, tile, color } => {
-                        let ((u, v), e) = (crate::atlas::tile_uv(tile), 1.0 / 32.0);
-                        let (x0, y0, x1, y1) = ((x * s).floor(), (y * s).floor(), ((x + w) * s).floor(), ((y + h) * s).floor());
-                        ui.quad4([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], [[u, v], [u + e, v], [u + e, v + e], [u, v + e]], [color; 4]);
-                    }
-                    Draw::Icon { x, y, size, id } => ui.icon((x * s).floor(), (y * s).floor(), (size * s).floor(), id, [1.0; 4]),
-                    Draw::Text { x, y, text, color } => ui.text((x * s).floor(), (y * s).floor(), s, &text, color),
-                    Draw::Rect { x, y, w, h, color } => ui.rect((x * s).floor(), (y * s).floor(), (w * s).floor(), (h * s).floor(), color),
-                }
-            }
+            flush(&mut st, ui, s);
             out.extend(st.out.drain(..).map(|(name, data)| ClientMsg::ModMsg { mod_id: r.id.clone(), name, data }));
             lines.append(&mut st.chat);
         }
         (out, lines)
+    }
+}
+
+/// Joue les bruitages et dessine ce qu'un script d'ecran a demande a cette image (mods et extensions).
+pub(crate) fn flush(st: &mut State, ui: &mut Ui, s: f32) {
+    for (name, volume) in st.sounds.drain(..) {
+        crate::audio::play(&name, volume);
+    }
+    for d in st.draws.drain(..) {
+        match d {
+            Draw::Image { x, y, w, h, tile, color } => {
+                let ((u, v), e) = (crate::atlas::tile_uv(tile), 1.0 / 32.0);
+                let (x0, y0, x1, y1) = ((x * s).floor(), (y * s).floor(), ((x + w) * s).floor(), ((y + h) * s).floor());
+                ui.quad4([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], [[u, v], [u + e, v], [u + e, v + e], [u, v + e]], [color; 4]);
+            }
+            Draw::Icon { x, y, size, id } => ui.icon((x * s).floor(), (y * s).floor(), (size * s).floor(), id, [1.0; 4]),
+            Draw::Text { x, y, text, color } => ui.text((x * s).floor(), (y * s).floor(), s, &text, color),
+            Draw::Rect { x, y, w, h, color } => ui.rect((x * s).floor(), (y * s).floor(), (w * s).floor(), (h * s).floor(), color),
+        }
     }
 }
 

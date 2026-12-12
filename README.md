@@ -59,6 +59,7 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 | [Jouer et serveur](docs/serveur.md) | rejoindre et héberger une partie, amis, modes de jeu, serveur dédié, sauvegardes |
 | [Comptes des joueurs](docs/comptes.md) | jeton signé, branchement du launcher et du service de comptes, réglage d'un serveur |
 | [Mods](docs/mods.md) | installer des mods, en écrire en Lua ou en Rust, les publier |
+| [Extensions](docs/extensions.md) | ce qui ne change que l'expérience du joueur : boussole, mini-carte, images par seconde, vision nocturne, équipement ; en écrire en Lua |
 | [Modifier les ressources](docs/ressources.md) | textures, modèles Blockbench, sons |
 | [Compiler et distribuer](docs/compiler.md) | compilation par système, empaquetage, tests, mesure des performances |
 | [Architecture](docs/architecture.md) | organisation du code, protocole, rendu, formats de sauvegarde |

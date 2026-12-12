@@ -2,6 +2,8 @@
 
 Un mod ajoute des choses au jeu : blocs, objets, outils, nourriture, recettes, minerais semés dans le monde, créatures, commandes, règles, fenêtres et sons. Il n'y a qu'une sorte de mod, valable pour le solo comme pour les serveurs.
 
+Ce qui ne change que l'affichage ou l'expérience d'un joueur (mini-carte, boussole, compteurs...) n'est pas un mod mais une [extension](extensions.md) : elle reste chez lui et le serveur n'en sait rien.
+
 - **Sur un serveur**, les mods sont ceux du serveur. Le joueur qui le rejoint les reçoit automatiquement, par la connexion du jeu, avant d'entrer. Il n'a rien à installer.
 - **En solo**, les mods sont ceux que le joueur a installés depuis **Paramètres → Mods**.
 

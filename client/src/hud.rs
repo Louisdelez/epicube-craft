@@ -1920,7 +1920,9 @@ impl App {
     /// l'inventaire ouvert, la liste ecrite (nom, niveau, temps).
     fn draw_effects(&self, ui: &mut Ui, s: f32) {
         if self.window == WindowKind::None {
-            let (mut good_x, mut bad_x) = (ui.w - 2.0 * s, ui.w - 2.0 * s);
+            // La mini-carte (extension) occupe le coin : les ofuda se rangent a sa gauche.
+            let right = ui.w - 2.0 * s - self.ext_right(s);
+            let (mut good_x, mut bad_x) = (right, right);
             for &(kind, amp, ticks) in &self.effects {
                 let Some(d) = shared::effects::def_of(kind) else { continue };
                 let good = d.category != shared::effects::Category::Bad;
@@ -2012,6 +2014,8 @@ impl App {
         if bare {
             return;
         }
+        // Les extensions livrees avec le jeu : boussole, mini-carte, images par seconde, equipement.
+        self.draw_extensions(ui, s);
         if grabbed && self.scope == 0.0 {
             // Viseur : croix blanche cernee de noir, lisible sur tous les fonds.
             let (cx, cy) = ((w / 2.0).floor(), (h / 2.0).floor());
@@ -2286,7 +2290,7 @@ impl App {
         // Barre de vie du boss.
         if let Some((hp, kind)) = self.boss {
             let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
-            let (x, y) = (((w - bw) / 2.0).floor(), 16.0 * s);
+            let (x, y) = (((w - bw) / 2.0).floor(), 16.0 * s + self.ext_top(s));
             // Le Ryujin en mauve, Orochi en rouge sang.
             let (title, ink, bar) = if kind == shared::mobs::OROCHI { ("Orochi, le serpent aux trois têtes", [1.0, 0.55, 0.5, 1.0], [0.75, 0.12, 0.2, 1.0]) } else { ("Ryûjin, dragon de Takamagahara", [0.9, 0.6, 1.0, 1.0], [0.72, 0.25, 0.9, 1.0]) };
             ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, ink);
@@ -2296,14 +2300,14 @@ impl App {
         // La barre du raid : rouge, sous celle du boss s'il y en a un.
         if let Some((progress, title)) = &self.raid {
             let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
-            let y = if self.boss.is_some() { 36.0 * s } else { 16.0 * s };
+            let y = if self.boss.is_some() { 36.0 * s } else { 16.0 * s } + self.ext_top(s);
             let x = ((w - bw) / 2.0).floor();
             ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, [1.0, 0.55, 0.5, 1.0]);
             ui.bevel(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
             ui.rect(x, y, bw * progress.clamp(0.0, 1.0), bh, [0.85, 0.18, 0.2, 1.0]);
         }
         // G12 : les barres de /barre, sous celles du boss et du raid.
-        let mut by = 16.0 * s + if self.boss.is_some() { 20.0 * s } else { 0.0 } + if self.raid.is_some() { 20.0 * s } else { 0.0 };
+        let mut by = 16.0 * s + self.ext_top(s) + if self.boss.is_some() { 20.0 * s } else { 0.0 } + if self.raid.is_some() { 20.0 * s } else { 0.0 };
         for (title, progress, color, style) in &self.bars {
             let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
             let x = ((w - bw) / 2.0).floor();
@@ -2439,8 +2443,9 @@ impl App {
             let tw = subs.iter().map(|(t, _, _)| Ui::text_width(t, s)).fold(0.0f32, f32::max);
             let aw = Ui::text_width("<", s);
             let bw = (tw + 2.0 * aw + 14.0 * s).floor();
+            // L'equipement (extension) tient le coin : les sous-titres montent au-dessus.
             let x = w - bw - 2.0 * s;
-            let y0 = h - 36.0 * s - lh * subs.len() as f32;
+            let y0 = h - 36.0 * s - lh * subs.len() as f32 - (self.ext_gear_size(s).0 - 30.0 * s).max(0.0);
             for (k, (text, side, age)) in subs.iter().enumerate() {
                 let y = (y0 + k as f32 * lh).floor();
                 let c = 0.55 + 0.45 * (1.0 - age / crate::audio::SUB_TIME).clamp(0.0, 1.0);
@@ -2461,9 +2466,11 @@ impl App {
                 let tw = Ui::text_width(&line, s) + 12.0 * s;
                 let slide = (age / 0.4).min(1.0).min((5.0 - age) / 0.4).clamp(0.0, 1.0);
                 let x = (4.0 * s - (1.0 - slide) * (tw + 8.0 * s)).floor();
-                ui.rect(x, 4.0 * s, tw, 14.0 * s, [0.08, 0.06, 0.12, 0.85]);
-                ui.rect(x, 4.0 * s, 2.0 * s, 14.0 * s, [0.85, 0.2, 0.2, 1.0]);
-                ui.text(x + 7.0 * s, 7.5 * s, s, &line, [1.0, 0.92, 0.7, 1.0]);
+                // Sous le compteur d'images (extension) s'il est la.
+                let y = if crate::extensions::on(&self.opts, crate::extensions::FPS) { 16.0 * s } else { 4.0 * s };
+                ui.rect(x, y, tw, 14.0 * s, [0.08, 0.06, 0.12, 0.85]);
+                ui.rect(x, y, 2.0 * s, 14.0 * s, [0.85, 0.2, 0.2, 1.0]);
+                ui.text(x + 7.0 * s, y + 3.5 * s, s, &line, [1.0, 0.92, 0.7, 1.0]);
             }
         }
         // Les exploits tombes : un rouleau glisse en haut a droite, cinq secondes chacun, l'un apres l'autre.
@@ -2472,7 +2479,7 @@ impl App {
         // (showAutosaveIndicator).
         if self.saving_t > 0.0 && self.joined {
             let a = self.saving_t.min(0.5) / 0.5;
-            let (cx, cy) = (w - 14.0 * s, h - 14.0 * s);
+            let (cx, cy) = (w - 14.0 * s - self.ext_gear_size(s).1, h - 14.0 * s);
             let turn = self.clock * 6.0;
             for k in 0..5 {
                 let ang = turn + k as f32 * 0.5;

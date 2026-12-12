@@ -1,0 +1,7 @@
+{
+  "id": "barre-de-vie",
+  "name": "Barre de vie",
+  "version": "1.0.0",
+  "description": "La vie en chiffres et en barre sous le viseur, et un avertissement quand l'outil tenu va casser.",
+  "author": "Epicube"
+}

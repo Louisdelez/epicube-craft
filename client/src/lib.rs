@@ -38,6 +38,7 @@ mod namae;
 mod kensa;
 mod kinchaku;
 mod library;
+mod extensions;
 mod menu;
 mod mesh;
 mod mesher;
@@ -1813,6 +1814,9 @@ pub struct App {
     joined: bool,
     /// Mods de la partie : annonces par le serveur, telecharges au besoin, puis charges.
     pub mods: Option<mods::Mods>,
+    /// Les scripts des extensions installees (voir `extensions`) ; la vision nocturne eteinte par sa touche.
+    pub(crate) ext: extensions::Runtime,
+    pub(crate) night_off: bool,
     /// Touches du joueur, recopiees des parametres a chaque image.
     keys: controls::Controls,
     lost: Option<String>,
@@ -2297,6 +2301,8 @@ impl App {
             epoch: 0,
             joined: false,
             mods: None,
+            ext: Default::default(),
+            night_off: false,
             keys: st.controls.clone(),
             lost: None,
             pos: Vec3::ZERO,
@@ -5118,6 +5124,11 @@ impl App {
                 k if *k == keys.key(Act::Social) && !self.others.is_empty() => self.boite = Some(chatbox::Boite::Social),
                 k if *k == keys.key(Act::QuickActions) && grabbed => self.net.send(ClientMsg::QuickActions),
                 k if *k == keys.key(Act::HideHud) => self.hide_hud = !self.hide_hud,
+                k if *k == keys.key(Act::NightVision) && extensions::on(&self.opts, extensions::NIGHT) => {
+                    self.night_off = !self.night_off;
+                    let said = if self.night_off { "Vision nocturne : éteinte" } else { "Vision nocturne : allumée" };
+                    self.actionbar = Some((said.to_string(), 0.0));
+                }
                 k if *k == keys.key(Act::Borders) => self.chunk_borders = !self.chunk_borders,
                 k if *k == keys.key(Act::Camera) => self.cam = (self.cam + 1) % 3,
                 k if *k == keys.key(Act::SpectatorFx) => self.spec_fx = !self.spec_fx,
@@ -7486,6 +7497,10 @@ impl App {
             let k = if left < 0.0 || left > 200.0 { 1.0 } else { 0.7 + 0.3 * (left * std::f32::consts::PI * 0.2).sin() };
             ambient = ambient.max(k);
         }
+        // L'extension « Vision nocturne » : comme l'effet, sans fin.
+        if self.ext_night_vision() {
+            ambient = ambient.max(1.0);
+        }
         let range = st.view as f32 * 16.0;
         // Cecite : on n'y voit qu'a cinq blocs, sous un ciel noir ; tenebres : la vue respire.
         let blind = self.fx(shared::effects::BLINDNESS).is_some();
@@ -9304,6 +9319,11 @@ impl App {
                 }
             }
         }
+        // Les extensions installees dessinent par-dessus le jeu (pas quand l'interface est masquee par F1).
+        if !(self.hide_hud && grabbed) {
+            let keys: Vec<String> = if active && grabbed && !self.typing() { inp.pressed.iter().filter(|k| **k != KeyCode::Escape).map(|k| format!("{k:?}")).collect() } else { Vec::new() };
+            self.run_extensions(&mut ui, s, &keys);
+        }
         // G21 : la vue panoramique de cette image sera photographiee ; apres la sixieme, l'interface revient.
         if let Some((k, folder, hud)) = self.panorama.take() {
             self.pano_shot = Some(std::path::PathBuf::from(format!("{folder}/panorama_{k}.png")));
@@ -9375,6 +9395,8 @@ pub struct Shell {
     pub rebinding: Option<usize>,
     /// La page des mods, quand elle est ouverte.
     pub library: Option<library::Library>,
+    /// Parametres -> Extensions, quand la page est ouverte.
+    pub ext_page: Option<extensions::Page>,
     /// L'editeur de skin, quand il est ouvert.
     pub skin: Option<skin::Editor>,
     /// Les commandes tactiles (telephone, tablette).
@@ -9933,6 +9955,7 @@ impl Shell {
                 self.browser = None;
             }
             self.library = None;
+            self.ext_page = None;
             self.close_skin();
             self.field = 0;
         }
@@ -10626,6 +10649,7 @@ pub fn run() {
         showcase: false,
         pano_spin: 0.0,
         library: None,
+        ext_page: None,
         skin: None,
         touch: touch::Touch::new(cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) || std::env::var_os("EPICUBE_TACTILE").is_some()),
         osk: osk::Osk::default(),
@@ -10669,7 +10693,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer") && !d.starts_with("reglages")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions") && !d.starts_with("reglages")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -10768,6 +10792,10 @@ pub fn run() {
         }
         Some("pause") => shell.screen = Screen::Pause,
         Some("parametres") => shell.screen = Screen::Settings,
+        Some("extensions") => {
+            shell.screen = Screen::Settings;
+            shell.ext_page = Some(extensions::Page::open());
+        }
         Some("son") => {
             shell.screen = Screen::Settings;
             shell.sound_page = true;

@@ -88,6 +88,27 @@ impl W<'_> {
         }
     }
 
+    /// Interrupteur : une glissiere verte allumee, grise eteinte. Rend vrai quand on l'a bascule.
+    fn switch(&mut self, x: f32, y: f32, value: &mut bool) -> bool {
+        let s = self.s;
+        let (w, h) = (30.0 * s, 14.0 * s);
+        let hot = self.over(x, y, w, h);
+        let track = match (*value, hot) {
+            (true, false) => [0.22, 0.62, 0.3, 1.0],
+            (true, true) => [0.3, 0.75, 0.38, 1.0],
+            (false, false) => [0.22, 0.22, 0.27, 1.0],
+            (false, true) => [0.32, 0.32, 0.38, 1.0],
+        };
+        self.ui.bevel(x, y, w, h, s, track, [0.06, 0.06, 0.08, 1.0], [0.45, 0.46, 0.52, 1.0]);
+        let kx = if *value { x + w - h + s } else { x + s };
+        self.ui.bevel(kx, y + s, h - 2.0 * s, h - 2.0 * s, s, [0.92, 0.9, 0.86, 1.0], [1.0, 1.0, 1.0, 1.0], [0.45, 0.42, 0.4, 1.0]);
+        if hot && self.click {
+            *value = !*value;
+            return true;
+        }
+        false
+    }
+
     /// Curseur horizontal ; `v` va de 0 a 1. `drag` retient le curseur en cours de deplacement.
     #[allow(clippy::too_many_arguments)]
     fn slider(&mut self, id: u8, x: f32, y: f32, w: f32, h: f32, text: &str, v: &mut f32, drag: &mut Option<u8>) {
@@ -951,7 +972,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         }
         Screen::Settings | Screen::PauseSettings => {
             if sh.skin.is_none() {
-                title(&mut wd, if sh.keys_page { "Contrôles" } else { "Paramètres" }, (h * 0.06).floor(), 3.0 * s);
+                title(&mut wd, if sh.ext_page.is_some() { "Extensions" } else if sh.keys_page { "Contrôles" } else { "Paramètres" }, (h * 0.06).floor(), 3.0 * s);
             }
             // Deux colonnes.
             let cw = 190.0 * s;
@@ -1030,6 +1051,156 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     crate::skin::Ask::Close => sh.close_skin(),
                     crate::skin::Ask::Saved => sh.skin_saved(),
                     crate::skin::Ask::Nothing => {}
+                }
+                return action;
+            }
+            if let Some(pg) = sh.ext_page.as_mut() {
+                // Les extensions : ce qui ne change que l'experience du joueur. Celles du jeu et celles du dossier
+                // `extensions`, chacune avec son interrupteur ; la bibliotheque d'Epicube Hub dans un second onglet.
+                pg.poll();
+                let lw = (w - 24.0 * s).min(440.0 * s);
+                let lx = ((w - lw) / 2.0).floor();
+                let ty = y0 - 8.0 * s;
+                let files = !crate::plat::WEB;
+                let tabs: &[&str] = if files { &["Mes extensions", "Bibliothèque"] } else { &["Mes extensions"] };
+                for (k, name) in tabs.iter().enumerate() {
+                    let (tx, tw) = (lx + k as f32 * 112.0 * s, 110.0 * s);
+                    let hot = wd.over(tx, ty, tw, bh);
+                    let on = pg.tab as usize == k;
+                    wd.ui.bevel(tx, ty, tw, bh, s, if on { [0.85, 0.65, 0.16, 1.0] } else if hot { [0.3, 0.3, 0.4, 1.0] } else { [0.14, 0.14, 0.19, 1.0] }, [0.4, 0.4, 0.5, 1.0], [0.06, 0.06, 0.09, 1.0]);
+                    wd.label(tx, ty, tw, bh, name, WHITE);
+                    if hot && wd.click && !on {
+                        if k == 1 {
+                            pg.show_hub();
+                        } else {
+                            pg.tab = 0;
+                            pg.page = 0;
+                        }
+                    }
+                }
+                const PER_PAGE: usize = 6;
+                let rh = 27.0 * s;
+                let ry = ty + bh + 6.0 * s;
+                // (id, titre, description, interrupteur, bouton a droite de l'interrupteur)
+                enum Btn {
+                    None,
+                    Remove,
+                    Install(crate::extensions::Entry),
+                    Busy,
+                }
+                let mut rows: Vec<(String, String, String, Option<bool>, Btn)> = Vec::new();
+                if pg.tab == 0 {
+                    for b in &crate::extensions::BUILTINS {
+                        rows.push((b.id.to_string(), format!("{}  (du jeu)", b.name), b.about.to_string(), Some(crate::extensions::on(&sh.settings, b.id)), Btn::None));
+                    }
+                    for i in &pg.installed {
+                        let by = if i.author.is_empty() { String::new() } else { format!(" - {}", i.author) };
+                        let kind = if i.file.is_some() { "" } else { "  (dossier)" };
+                        rows.push((i.id.clone(), format!("{} {}{by}{kind}", i.name, i.version), i.description.clone(), Some(crate::extensions::on(&sh.settings, &i.id)), if i.file.is_some() { Btn::Remove } else { Btn::None }));
+                    }
+                } else {
+                    let state = match &pg.hub {
+                        None => "Chargement de la bibliothèque...".to_string(),
+                        Some(Err(e)) => format!("Bibliothèque indisponible : {e}."),
+                        Some(Ok(l)) if l.is_empty() => "Aucune extension dans la bibliothèque pour le moment.".to_string(),
+                        Some(Ok(_)) => String::new(),
+                    };
+                    wd.ui.text(((w - Ui::text_width(&state, s)) / 2.0).floor(), ry + 4.0 * s, s, &state, GREY);
+                    for e in pg.hub.as_ref().and_then(|l| l.as_ref().ok()).cloned().unwrap_or_default() {
+                        let by = if e.author.is_empty() { String::new() } else { format!(" - {}", e.author) };
+                        let have = pg.installed(&e.id).map(|i| i.version.clone());
+                        let btn = if pg.busy.as_deref() == Some(e.id.as_str()) {
+                            Btn::Busy
+                        } else if have.as_ref().is_some_and(|v| *v == e.version) {
+                            Btn::None
+                        } else {
+                            Btn::Install(e.clone())
+                        };
+                        let switch = have.is_some().then(|| crate::extensions::on(&sh.settings, &e.id));
+                        rows.push((e.id.clone(), format!("{} {}{by} ({} ko)", e.name, e.version, e.size.div_ceil(1024)), e.description.clone(), switch, btn));
+                    }
+                }
+                let pages = rows.len().div_ceil(PER_PAGE).max(1);
+                pg.page = pg.page.min(pages - 1);
+                let mut toggled: Option<(String, bool)> = None;
+                let (mut remove, mut install) = (None, None);
+                for (k, (id, head, about, switch, btn)) in rows.iter().skip(pg.page * PER_PAGE).take(PER_PAGE).enumerate() {
+                    let y = ry + k as f32 * (rh + 2.0 * s);
+                    wd.ui.bevel(lx, y, lw, rh, s, [0.09, 0.09, 0.12, 0.92], [0.05, 0.05, 0.07, 1.0], [0.3, 0.31, 0.38, 1.0]);
+                    wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, head, if switch == &Some(false) { GREY } else { WHITE });
+                    let right = match btn {
+                        Btn::None => 40.0 * s,
+                        _ => 120.0 * s,
+                    };
+                    let lines = crate::chatbox::wrap(about, s, lw - right - 10.0 * s);
+                    if let Some(first) = lines.first() {
+                        let line = if lines.len() > 1 { format!("{first}...") } else { first.clone() };
+                        wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, &line, GREY);
+                    }
+                    if let Some(mut v) = *switch {
+                        if wd.switch(lx + lw - 36.0 * s, y + 6.5 * s, &mut v) {
+                            toggled = Some((id.clone(), v));
+                        }
+                    }
+                    let (bx, bw2) = (lx + lw - 122.0 * s, 80.0 * s);
+                    match btn {
+                        Btn::Remove => {
+                            if wd.button(bx, y + 3.5 * s, bw2, bh, "Supprimer") {
+                                remove = Some(id.clone());
+                            }
+                        }
+                        Btn::Install(e) => {
+                            let label = if pg.installed(id).is_some() { "Mettre à jour" } else { "Installer" };
+                            if wd.button(bx, y + 3.5 * s, bw2, bh, label) {
+                                install = Some(e.clone());
+                            }
+                        }
+                        Btn::Busy => wd.label(bx, y + 3.5 * s, bw2, bh, "Installation...", GREY),
+                        Btn::None => {}
+                    }
+                }
+                if let Some((id, v)) = toggled {
+                    crate::extensions::set(&mut sh.settings, &id, v);
+                }
+                if let Some(id) = remove {
+                    pg.remove(&id);
+                }
+                if let Some(e) = install {
+                    pg.install(&e);
+                }
+                let by = ry + PER_PAGE as f32 * (rh + 2.0 * s) + 2.0 * s;
+                if pages > 1 {
+                    if wd.button(lx, by, 80.0 * s, bh, "Précédent") {
+                        pg.page = pg.page.saturating_sub(1);
+                    }
+                    if wd.button(lx + lw - 80.0 * s, by, 80.0 * s, bh, "Suivant") {
+                        pg.page = (pg.page + 1).min(pages - 1);
+                    }
+                    wd.label(lx, by, lw, bh, &format!("{} / {pages}", pg.page + 1), GREY);
+                }
+                let ay = if pages > 1 { by + bh + 4.0 * s } else { by };
+                if files {
+                    // Creer une extension, ouvrir son dossier, relire ce qui y a change.
+                    let third = ((lw - 4.0 * s) / 3.0).floor();
+                    if wd.button(lx, ay, third, bh, "Créer") {
+                        pg.create();
+                    }
+                    if wd.button(lx + third + 2.0 * s, ay, third, bh, "Ouvrir le dossier") {
+                        pg.open_dir();
+                    }
+                    if wd.button(lx + 2.0 * (third + 2.0 * s), ay, lw - 2.0 * (third + 2.0 * s), bh, "Recharger") {
+                        pg.rescan();
+                        pg.note = Some("Extensions relues.".into());
+                    }
+                }
+                if let Some(note) = &pg.note {
+                    let lines = crate::chatbox::wrap(note, s, lw);
+                    for (k, l) in lines.iter().take(2).enumerate() {
+                        wd.ui.text(((w - Ui::text_width(l, s)) / 2.0).floor(), ay + bh + 5.0 * s + k as f32 * 10.0 * s, s, l, [0.6, 1.0, 0.6, 1.0]);
+                    }
+                }
+                if wd.button(x, ay + bh + 26.0 * s, bw, bh, "Retour") {
+                    sh.ext_page = None;
                 }
                 return action;
             }
@@ -1561,8 +1732,12 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if wd.button(x1, row(6.0) + 12.0 * s, cw, bh, "Contrôles") {
                 sh.keys_page = true;
             }
-            if wd.button(x1, row(7.0) + 12.0 * s, cw, bh, "Skin") {
+            if wd.button(x1, row(7.0) + 12.0 * s, half, bh, "Skin") {
                 sh.skin = Some(crate::skin::Editor::open());
+            }
+            // Les extensions : ce qui ne change que l'experience du joueur (a ne pas confondre avec les mods).
+            if wd.button(x1 + cw - half, row(7.0) + 12.0 * s, half, bh, "Extensions") {
+                sh.ext_page = Some(crate::extensions::Page::open());
             }
             if !in_game && !crate::plat::WEB && wd.button(x2, row(7.0) + 12.0 * s, half, bh, "Mods") {
                 sh.library = Some(crate::library::Library::open());
