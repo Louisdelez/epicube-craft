@@ -12,6 +12,10 @@ use shared::util::hash;
 pub mod art;
 #[path = "pixel_fx.rs"]
 pub mod fx;
+#[path = "pixel_bois.rs"]
+pub mod bois;
+#[path = "pixel_pierres.rs"]
+pub mod pierres;
 
 type Map = [&'static str; 16];
 type Pal = [(char, u32)];

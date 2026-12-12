@@ -456,3 +456,34 @@ fn planche() {
         std::fs::write(path.replace(".png", &format!("-{part}.png")), crate::assets::encode_png(&out, w as u32, h as u32).unwrap()).unwrap();
     }
 }
+
+/// Liste des tuiles de blocs pas encore dessinees par formules (developpement) :
+/// `cargo test -q -p client --lib tuiles_a_redessiner -- --ignored --nocapture`.
+#[cfg(test)]
+#[test]
+#[ignore]
+fn tuiles_a_redessiner() {
+    use shared::blocks::{self, Shape};
+    let img = crate::atlas::build();
+    let natives: std::collections::HashSet<u16> = live_natives(&img.0).into_iter().map(|(t, _)| t).collect();
+    let mut seen = std::collections::BTreeMap::<u16, (String, String)>::new();
+    for b in blocks::base_ids() {
+        let shape = blocks::shape(b);
+        if b == blocks::AIR || matches!(shape, Shape::Fluid) {
+            continue;
+        }
+        for m in 0..16 {
+            for f in 0..6 {
+                let t = blocks::tile(b, m, f);
+                if (t as usize) / 1024 == 1 || natives.contains(&t) {
+                    continue;
+                }
+                seen.entry(t).or_insert_with(|| (shared::props::key(b).unwrap_or("?").to_string(), format!("{shape:?}")));
+            }
+        }
+    }
+    for (t, (name, shape)) in &seen {
+        println!("{t} {name} {shape}");
+    }
+    println!("{} tuiles", seen.len());
+}
