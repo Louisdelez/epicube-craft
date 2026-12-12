@@ -125,7 +125,7 @@ Les mêmes règles valent contre les créatures et, quand la partie l'autorise, 
 
 ### Textures et packs de ressources
 
-**Paramètres → Textures** choisit la résolution des blocs (16, 32, 64 ou 128 pixels de côté), les variantes des blocs, leur relief, les ombres des coins et la force des aplats de lumière. **Paramètres → Packs** allume les packs de ressources du dossier `packs/` et en crée. Voir [Modifier les ressources](ressources.md#textures).
+**Paramètres → Textures** choisit la résolution des blocs (16, 32, 64 ou 128 pixels de côté), les variantes des blocs, leur relief (simple, profond, profond avec ses ombres), les arêtes adoucies, les ombres des coins, les aplats de lumière, les touffes d'herbe et les vitres raccordées. Son onglet **Lumière et eau** règle les ombres du soleil, le halo des lumières, les rayons du soleil, les nuages en volume, l'eau (vagues, reflets, profondeur) et l'ambiance des contrées. **Paramètres → Packs** allume les packs de ressources du dossier `packs/` et en crée. Voir [Modifier les ressources](ressources.md#textures).
 
 ### Skin
 

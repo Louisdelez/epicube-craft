@@ -34,7 +34,7 @@ Les blocs occupent des tuiles de 64 × 64 pixels, dessinées en 32 × 32 puis do
 
 ## Textures
 
-**Paramètres → Textures** règle l'aspect des blocs. Tout s'applique aussitôt, sauf le passage au 128 × 128 ou son abandon, qui attendent le prochain lancement.
+**Paramètres → Textures** règle l'aspect des blocs, en deux onglets : *Textures* et *Lumière et eau*. Tout s'applique aussitôt, sauf le passage au 128 × 128 ou son abandon, qui attendent le prochain lancement.
 
 ### Résolution des textures
 
@@ -44,17 +44,34 @@ Le jeu dessine ses blocs en 32 × 32. Le réglage *Résolution* en tire quatre n
 |---|---|---|
 | 16 × 16 | chaque carré de deux pixels du dessin devient un seul pixel, pris parmi ses couleurs | comme le 32 |
 | 32 × 32 | le dessin du jeu, tel quel (téléphones et web) | environ 200 Mo |
-| 64 × 64 | chaque pixel du dessin se partage en quatre : un liseré clair du côté de la lumière (en haut à gauche), une ombre de l'autre, là où il dépasse ses voisins, et un grain fin. Réglage des ordinateurs | comme le 32 |
-| 128 × 128 | le même relief en seize sous-pixels, dans un atlas deux fois plus grand ; les packs dessinés en 128 s'y affichent en entier | environ 800 Mo |
+| 64 × 64 | les blocs courants sont redessinés à cette taille (voir plus bas) ; les autres voient chaque pixel se partager en quatre, avec un liseré clair du côté de la lumière, une ombre de l'autre et un grain fin. Réglage des ordinateurs | comme le 32 |
+| 128 × 128 | les mêmes dessins, plus fins encore, dans un atlas deux fois plus grand ; les packs dessinés en 128 s'y affichent en entier | environ 800 Mo |
+
+Les blocs courants ne sont pas agrandis mais **redessinés** à la résolution choisie, par les mêmes formules que leur version 32 × 32, avec plus de détails : herbe (dessus et flanc), terre, pierre et ses cousines (ardoise, basalte, obsidienne, roche des abysses...), pavés, sable, gravier, neige, le bois de chaque essence (écorce, cernes, planches), les feuillages et tous les minerais. Leur couleur moyenne reste celle du dessin 32 × 32. Chacun de ces dessins porte aussi sa vraie hauteur et ce qui brille (les pépites des minerais, les cristaux de la neige), qui servent au relief. Un pack qui redessine l'un de ces blocs l'emporte : son dessin s'affiche tel quel.
 
 Seules les textures des blocs pleins, des dalles et des marches changent : les objets, l'interface, les créatures et les plantes gardent leur dessin. Le 128 × 128 n'est proposé que sur ordinateur ; si la carte graphique ne gère pas des textures de 4096 pixels, le jeu reste en 64 × 64.
 
-### Les autres réglages
+### L'onglet Textures
 
 - *Variantes des blocs* : les textures sans haut ni bas (terre, pierre, sable, gravier, herbe vue de dessus, neige, minerais, feuillages) tournent et se retournent d'un bloc à l'autre, selon leur position. Un sol ne répète plus le même motif.
-- *Relief des blocs* : la clarté de la texture sert de hauteur ; chaque bosse s'éclaire ou s'assombrit selon la lumière, qui vient d'en haut et un peu du sud-est. Il s'efface avec la distance. 60 % par défaut sur ordinateur, coupé sur téléphone et sur le web (il coûte deux lectures de texture de plus par pixel).
+- *Relief des blocs* : la force du relief. Chaque bosse s'incline selon la hauteur du dessin et s'éclaire ou s'assombrit selon la lumière : celle du soleil ou de la lune, d'où ils sont dans le ciel (le relief tourne avec la journée), ou celle des torches et des lanternes. Les points brillants (minerais, cristaux de neige) renvoient le soleil. Il s'efface avec la distance. 60 % par défaut sur ordinateur, coupé sur téléphone et sur le web.
+- *Relief* (ordinateur) : *simple* incline la surface ; *profond* la creuse vraiment : vue de biais, une bosse cache ce qui est derrière elle (parallaxe), jusqu'à une trentaine de blocs ; *profond + ombres* ajoute les ombres des bosses dans les creux, du côté opposé à la lumière.
+- *Arêtes adoucies* (ordinateur) : les bords des blocs s'arrondissent, accrochent la lumière d'un côté et s'assombrissent de l'autre.
 - *Ombres des coins* : assombrit les coins des blocs entourés d'autres blocs (il faut le *Lissage de la lumière*).
 - *Aplats de lumière* : de 0 % (une lumière continue) à 100 % (des paliers francs, façon dessin animé).
+- *Touffes d'herbe* : des brins en volume sur deux blocs d'herbe sur trois à l'air libre. Ils prennent la couleur du pays et se balancent au vent. Coupé par défaut sur téléphone et sur le web.
+- *Vitres raccordées* : deux vitres ou deux shoji de la même couleur côte à côte ne gardent qu'un cadre entre eux ; un mur de vitres se lit comme une seule baie.
+
+### L'onglet Lumière et eau
+
+- *Ombres du soleil* (ordinateur) : les arbres, les maisons, les falaises et les créatures font de l'ombre sur le sol, autour du joueur (70 blocs). Elle tourne avec le soleil, s'allonge le soir et vient de la lune la nuit. *Fines* : une carte d'ombre de 2048 pixels ; *très fines* : 4096.
+- *Halo des lumières* (ordinateur) : la lave, les lanternes, les torches et les blocs lumineux rayonnent un peu autour d'eux.
+- *Rayons du soleil* (ordinateur) : quand le soleil est à l'écran, ses rayons percent les feuillages et les reliefs.
+- *Nuages en volume* (ordinateur) : une vraie couche de nuages, qu'on voit par en dessous, éclairée par le soleil (dorée au crépuscule), poussée par le vent ; ils remplacent les nuages plats. Coupés par défaut : ils coûtent cher aux petites cartes graphiques.
+- *Eau* : *simple* ; *vagues et reflets* : la surface ondule, reflète le ciel (plus fort vu de biais) et renvoie l'éclat du soleil ; *profonde* (ordinateur) : l'eau s'assombrit et devient opaque à mesure que le fond s'éloigne, et une écume claire borde les rivages.
+- *Ambiance des contrées* : chaque pays a sa lumière, chaude dans les déserts, froide dans la neige, plus douce sous la pluie ; le crépuscule dore, la nuit bleuit, sous terre les couleurs se ternissent. Le passage d'un pays à l'autre se fait en douceur.
+
+Le *Préréglage graphique* (rapide, détaillé, fabuleux) règle aussi ces options sur ordinateur.
 
 Les faces d'un bloc ont aussi chacune leur ombre : l'est plus claire que l'ouest, le sud que le nord, le dessous le plus sombre.
 
@@ -72,6 +89,7 @@ Un pack a la même forme que le dossier `assets/` :
 packs/mon-pack/
   pack.json                (facultatif)
   textures/atlas.png       l'atlas exporté, à sa taille ou deux fois plus grand (128 × 128)
+  textures/relief.png      (facultatif) le relief des blocs, à la même taille que l'atlas
   models/<nom>.bbmodel     créatures, joueur...
 ```
 
@@ -84,6 +102,17 @@ packs/mon-pack/
   "description": "Mes textures pour Epicube Craft."
 }
 ```
+
+**Le relief d'un pack.** `textures/relief.png` suit la disposition de l'atlas, tuile pour tuile, et dit pour chaque pixel :
+
+| Canal | Sens |
+|---|---|
+| rouge | la hauteur : 0 au fond d'un creux, 255 au sommet d'une bosse |
+| vert | la brillance : 0 mat, 255 qui renvoie tout le soleil (métal, cristal, glace) |
+| bleu | la lueur : ce qui rayonne au *Halo des lumières* (0 rien) |
+| alpha | une tuile entièrement transparente garde le relief du jeu |
+
+Sans `relief.png`, le relief des blocs redessinés par le jeu sert tel quel, et celui des autres se tire de la clarté du dessin.
 
 Une case laissée transparente dans l'atlas laisse voir le pack d'en dessous, puis le dessin du jeu : un pack peut ne changer que quelques blocs. La bordure d'herbe du flanc des blocs d'herbe doit garder une opacité de 254 (et non 255) : c'est elle seule que la couleur du pays teinte.
 
@@ -106,5 +135,6 @@ Les sources et licences des sons fournis sont dans [audio/CREDITS.md](../audio/C
 ## Limites connues
 
 - L'atlas est un fichier unique : deux modifications faites séparément ne se fusionnent pas toutes seules (deux packs, eux, se superposent case par case).
-- Le relief des niveaux 64 et 128 se calcule à partir du dessin : il ne remplace pas une texture vraiment peinte à cette taille.
+- Les blocs que le jeu ne redessine pas encore (briques, laines, blocs du Japon...) tirent leur relief de la clarté de leur dessin : c'est moins juste qu'une vraie hauteur. Un pack peut fournir la sienne dans `relief.png`.
+- Les ombres du soleil, le halo, les rayons, les nuages en volume et l'eau profonde demandent une carte graphique d'ordinateur (Vulkan, Metal ou DirectX 12) : ils ne sont proposés ni sur téléphone, ni sur le web, ni avec le pilote OpenGL.
 - Les sons d'un événement donné ne se choisissent pas par un fichier de configuration : c'est le nom du fichier qui fait le lien.

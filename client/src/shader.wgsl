@@ -5,7 +5,13 @@ struct U {
     params: vec4<f32>, // x = lumiere du jour, y = fin du brouillard, z = luminosite reglee, w = lumiere minimale
     sun: vec4<f32>,    // rgb = teinte de la lumiere du ciel
     opts: vec4<f32>,   // G21 : x = filtrage (0, 1 RGSS, 2 anisotrope), y = prises, z = dernier mipmap, w = feuilles decoupees
-    look: vec4<f32>,   // Textures : x = aplats de lumiere (0 doux, 1 paliers nets), y = ombres des coins, z = relief des blocs
+    look: vec4<f32>,   // Textures : x = aplats de lumiere (0 doux, 1 paliers nets), y = ombres des coins, z = relief des blocs,
+                       // w = la carte de relief est la (1) ou non (0 : le relief se lit dans la clarte des textures)
+    light: vec4<f32>,  // xyz = d'ou vient la lumiere du ciel (soleil, ou lune), w = sa force (0 a 1)
+    fx: vec4<f32>,     // x = relief (0 simple, 1 profond, 2 avec ses ombres), y = aretes adoucies, z = force des ombres
+                       // du soleil (0 sans), w = eau (0 simple, 1 vagues et reflets, 2 et sa profondeur)
+    zenith: vec4<f32>, // rgb = le ciel au zenith, w = taille de la carte des ombres
+    shadow_vp: mat4x4<f32>, // de la scene a la carte des ombres
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -14,6 +20,18 @@ struct U {
 @group(0) @binding(3) var samp_ui: sampler;
 // G21 : le fondu de chaque chunk (128 × 128, replie), de 0 (il apparait) a 1.
 @group(0) @binding(4) var fades: texture_2d<f32>;
+// La carte de relief, comme l'atlas : r = hauteur, g = brillance, b = lueur. Lue en douceur.
+@group(0) @binding(5) var relief_map: texture_2d_array<f32>;
+@group(0) @binding(6) var smooth_samp: sampler;
+// Les ombres du soleil : la profondeur de la scene vue du soleil.
+@group(0) @binding(7) var shadow_map: texture_depth_2d;
+@group(0) @binding(8) var shadow_samp: sampler_comparison;
+// La profondeur des blocs opaques, pour l'eau (groupe 1, ordinateur seulement).
+@group(1) @binding(0) var scene_depth: texture_2d<f32>;
+@group(1) @binding(1) var near_samp: sampler;
+
+const NEAR: f32 = 0.08;
+const FAR: f32 = 600.0;
 
 // La taille d'une couche de l'atlas : 2048, ou 4096 pour les textures en 128.
 fn atlas_size() -> f32 {
@@ -28,6 +46,8 @@ struct VO {
     @location(3) dist: f32,
     @location(4) tint: vec4<f32>,
     @location(5) wpos: vec3<f32>,
+    // light.w tel quel : 1 = surface d'eau, 0.5 = vegetation, (16 + raccords) / 255 = vitre raccordee.
+    @location(6) extra: f32,
 };
 
 // light.w : 1 = surface d'eau (vagues), 0.5 = vegetation (balancement).
@@ -56,7 +76,32 @@ fn vs_main(
     // La teinte du pays : 128/255 laisse la couleur telle quelle.
     o.tint = vec4<f32>(tint.rgb * (255.0 / 128.0), tint.a);
     o.wpos = p;
+    o.extra = light.w;
     return o;
+}
+
+// ---- La carte des ombres : la scene vue du soleil, sa profondeur seule.
+struct SO {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_shadow(@location(0) pos: vec3<f32>, @location(1) uv: vec2<f32>) -> SO {
+    var o: SO;
+    o.pos = u.shadow_vp * vec4<f32>(pos, 1.0);
+    o.uv = uv;
+    return o;
+}
+
+// Les feuilles et les plantes gardent leurs trous : leur ombre est ajouree.
+@fragment
+fn fs_shadow(i: SO) {
+    let page = floor(i.uv.y);
+    let a = textureSampleLevel(atlas, samp, vec2<f32>(i.uv.x, i.uv.y - page), i32(page), 0.0).a;
+    if (a < 0.3) {
+        discard;
+    }
 }
 
 // L'atlas range une page par couche : le jeu, les mods, puis la suite du jeu. Les coordonnees sont celles de
@@ -68,10 +113,13 @@ fn vs_main(
 // sur une grille tournee dans le pixel ; l'anisotrope, jusqu'a 2, 4 ou 8 points le long du grand axe du pixel,
 // chacun au niveau de detail de son petit axe.
 fn tex(uv: vec2<f32>) -> vec4<f32> {
+    return tex_d(uv, dpdx(uv), dpdy(uv));
+}
+
+// La meme, avec les derivees donnees : le relief profond deplace le point lu, pas sa taille a l'ecran.
+fn tex_d(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     let page = floor(uv.y);
     let p = vec2<f32>(uv.x, uv.y - page);
-    let dx = dpdx(uv);
-    let dy = dpdy(uv);
     let size = atlas_size();
     let lx = length(dx) * size;
     let ly = length(dy) * size;
@@ -122,14 +170,23 @@ fn gamma(v: f32) -> f32 {
     return mix(v, v * v, -k);
 }
 
+// La part du brouillard en ce point (0 pres, 1 au loin).
+fn fog_of(i: VO) -> f32 {
+    let f = clamp((i.dist - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
+    return f * f * (3.0 - 2.0 * f);
+}
+
 // light.x = lumiere du ciel, light.y = lumiere des blocs, light.z = 1 pour ignorer eclairage et brouillard.
-fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
+// `sunlit` : la part de la lumiere du ciel qui arrive ici (1 au soleil, moins a l'ombre d'un arbre ou d'une falaise).
+fn shade(i: VO, t: vec4<f32>, sunlit: f32) -> vec3<f32> {
     let base = t.rgb * i.color.rgb * i.tint.rgb;
     if (i.light.z > 0.5) {
         return base;
     }
     // Le ciel eclaire avec sa propre teinte (bleutee la nuit), les torches en orange chaud.
-    let sky = gamma(pow(0.8, 15.0 * (1.0 - i.light.x * u.params.x))) * u.sun.rgb;
+    var sky = gamma(pow(0.8, 15.0 * (1.0 - i.light.x * u.params.x))) * u.sun.rgb;
+    // Les ombres du soleil n'otent que sa part directe : le ciel eclaire encore l'ombre.
+    sky *= 1.0 - u.fx.z * 0.5 * (1.0 - sunlit);
     let blk = gamma(pow(0.8, 15.0 * (1.0 - i.light.y))) * vec3<f32>(1.0, 0.85, 0.62);
     var lit = max(sky, blk);
     // Ombres en paliers, comme sur un celluloid.
@@ -144,8 +201,7 @@ fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
         lit *= 1.0 - u.look.y * 0.5 * occ;
     }
     lit = max(lit, vec3<f32>(u.params.w));
-    let f = clamp((i.dist - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
-    return mix(u.fog.rgb, mix(base * lit, u.fog.rgb, f * f * (3.0 - 2.0 * f)), fade(i));
+    return mix(u.fog.rgb, mix(base * lit, u.fog.rgb, fog_of(i)), fade(i));
 }
 
 // La clarte d'un point de la tuile ou tombe `uv`, decale de `d` (en tuile) : on reste dans la tuile, qui se repete.
@@ -157,45 +213,236 @@ fn lum_at(uv: vec2<f32>, d: vec2<f32>, lod: f32) -> f32 {
     return dot(c, vec3<f32>(0.299, 0.587, 0.114));
 }
 
-// Relief des blocs (Parametres > Textures) : la clarte de la texture sert de hauteur ; la normale de la face s'incline
-// selon sa pente, et la lumiere (d'en haut, un peu du sud-est, comme l'ombrage des faces) eclaire ou assombrit chaque
-// bosse. Le repere de la face vient des derivees : les variantes tournees ou retournees restent justes. De loin, rien.
-fn relief(i: VO, here: vec3<f32>) -> f32 {
-    let dp1 = dpdx(i.wpos);
-    let dp2 = dpdy(i.wpos);
-    let du1 = dpdx(i.uv);
-    let du2 = dpdy(i.uv);
-    let size = atlas_size();
-    let lod = log2(max(max(length(du1), length(du2)) * size, 1e-6));
-    let near = lod - log2(size / 2048.0);
-    var f = 1.0;
-    if (u.look.z > 0.0 && i.light.z > 0.02 && i.light.z < 0.5 && near < 2.0) {
-        var n = normalize(cross(dp1, dp2));
-        n = n * select(-1.0, 1.0, dot(n, u.cam.xyz - i.wpos) >= 0.0);
-        let p2 = cross(dp2, n);
-        let p1 = cross(n, dp1);
-        var tg = p2 * du1.x + p1 * du2.x;
-        var bt = p2 * du1.y + p1 * du2.y;
-        let k = inverseSqrt(max(max(dot(tg, tg), dot(bt, bt)), 1e-12));
-        tg *= k;
-        bt *= k;
-        let h = dot(here, vec3<f32>(0.299, 0.587, 0.114));
-        let e = 1.0 / 64.0;
-        let l0 = max(lod, 0.0);
-        let hx = lum_at(i.uv, vec2<f32>(e, 0.0), l0) - h;
-        let hy = lum_at(i.uv, vec2<f32>(0.0, e), l0) - h;
-        let light = normalize(vec3<f32>(0.4, 0.85, 0.35));
-        let m = normalize(n - 5.0 * u.look.z * (hx * tg + hy * bt));
-        let fade = clamp(2.0 - near, 0.0, 1.0);
-        f = clamp(1.0 + 1.3 * (dot(m, light) - dot(n, light)) * fade, 0.6, 1.4);
+// Un point de la carte de relief : la tuile `o` (son coin), `f` la place dans la tuile (0 a 1, qui se repete).
+fn relief_at(o: vec2<f32>, f: vec2<f32>, lod: f32) -> vec4<f32> {
+    let m = 0.5 / 64.0 * exp2(max(lod, 0.0));
+    let q = clamp(fract(f), vec2<f32>(m), vec2<f32>(1.0 - m));
+    let page = floor(o.y + 0.5 / 32.0);
+    let p = o + q / 32.0;
+    return textureSampleLevel(relief_map, smooth_samp, vec2<f32>(p.x, p.y - page), i32(page), lod);
+}
+
+// Ce qu'une image garde du fragment, calcule avant toute branche (les derivees l'exigent).
+struct Deriv {
+    dp1: vec3<f32>,
+    dp2: vec3<f32>,
+    du1: vec2<f32>,
+    du2: vec2<f32>,
+};
+
+fn deriv(i: VO) -> Deriv {
+    var d: Deriv;
+    d.dp1 = dpdx(i.wpos);
+    d.dp2 = dpdy(i.wpos);
+    d.du1 = dpdx(i.uv);
+    d.du2 = dpdy(i.uv);
+    return d;
+}
+
+// La normale de la face, tournee vers la camera.
+fn face_normal(i: VO, d: Deriv) -> vec3<f32> {
+    let n = normalize(cross(d.dp1, d.dp2));
+    return n * select(-1.0, 1.0, dot(n, u.cam.xyz - i.wpos) >= 0.0);
+}
+
+// La part du soleil qui arrive en ce point : sa carte des ombres (seize points compares, des bords doux), et la face
+// tournee vers lui ou non. 1 sans ombres du soleil.
+fn sun_shadow(wpos: vec3<f32>, n: vec3<f32>, facing: bool) -> f32 {
+    if (u.fx.z <= 0.0 || u.zenith.w < 1.0) {
+        return 1.0;
     }
-    return f;
+    let l = u.light.xyz;
+    let ndl = dot(n, l);
+    // Un petit pas vers la lumiere et le long de la normale : la surface ne s'ombre pas elle-meme.
+    let c = u.shadow_vp * vec4<f32>(wpos + n * 0.06 + l * 0.03, 1.0);
+    let p = c.xyz / c.w;
+    let uv = vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+    var vis = 1.0;
+    if (all(uv > vec2<f32>(0.0)) && all(uv < vec2<f32>(1.0)) && p.z < 1.0) {
+        let texel = 1.0 / u.zenith.w;
+        var sum = 0.0;
+        for (var y = -1; y <= 2; y++) {
+            for (var x = -1; x <= 2; x++) {
+                sum += textureSampleCompareLevel(shadow_map, shadow_samp, uv + (vec2<f32>(f32(x), f32(y)) - 0.5) * texel * 1.2, p.z);
+            }
+        }
+        vis = sum / 16.0;
+        // Au bord de la carte, l'ombre s'efface plutot que de s'arreter net.
+        let edge = max(abs(p.x), abs(p.y));
+        vis = mix(vis, 1.0, smoothstep(0.82, 1.0, edge));
+    }
+    if (facing) {
+        vis *= smoothstep(-0.08, 0.22, ndl);
+    }
+    return vis;
+}
+
+// Ce que le relief fait d'un point d'un bloc : ou lire la texture (le relief profond la creuse), de combien
+// l'eclaircir ou l'assombrir, son reflet, sa lueur, et la part du soleil qui l'atteint.
+struct Surf {
+    uv: vec2<f32>,
+    f: f32,
+    spec: f32,
+    glow: f32,
+    sun: f32,
+};
+
+// La profondeur d'un point de la tuile (0 au sommet, 1 au fond des creux).
+fn depth_at(o: vec2<f32>, f: vec2<f32>, lod: f32) -> f32 {
+    return 1.0 - relief_at(o, f, lod).r;
+}
+
+// Relief des blocs (Parametres > Textures). La carte de relief donne la hauteur de chaque point (les blocs dessines par
+// formules, la vraie ; les autres, leur clarte) ; la normale s'incline selon sa pente, et la lumiere du ciel (le soleil
+// ou la lune, d'ou ils sont) ou celle des torches eclaire ou assombrit chaque bosse. Profond : vue de biais, la texture se
+// creuse (parallaxe), et les bosses ombrent les creux. Les aretes des blocs s'adoucissent. Le repere de la face vient des
+// derivees : les variantes tournees ou retournees restent justes. De loin, rien.
+fn surface(i: VO, d: Deriv) -> Surf {
+    var s: Surf;
+    s.uv = i.uv;
+    s.f = 1.0;
+    s.spec = 0.0;
+    s.glow = 0.0;
+    let terrain = i.light.z > 0.02 && i.light.z < 0.5;
+    let unlit = i.light.z > 0.5;
+    let n = face_normal(i, d);
+    s.sun = 1.0;
+    if (!unlit) {
+        // Les plantes en croix se voient des deux cotes : elles ne s'ombrent pas d'etre tournees.
+        s.sun = sun_shadow(i.wpos, n, i.extra < 0.3);
+    }
+    let lod = log2(max(max(length(d.du1), length(d.du2)) * 2048.0, 1e-6));
+    if (u.look.w < 0.5) {
+        // Sans carte de relief (telephones, web) : la clarte de la texture sert de hauteur.
+        let size = atlas_size();
+        let near = lod;
+        if (u.look.z > 0.0 && terrain && near < 2.0) {
+            let tl = tangents(n, d);
+            let h = lum_at(i.uv, vec2<f32>(0.0), max(lod + log2(size / 2048.0), 0.0));
+            let e = 1.0 / 64.0;
+            let l0 = max(lod + log2(size / 2048.0), 0.0);
+            let hx = lum_at(i.uv, vec2<f32>(e, 0.0), l0) - h;
+            let hy = lum_at(i.uv, vec2<f32>(0.0, e), l0) - h;
+            let light = normalize(vec3<f32>(0.4, 0.85, 0.35));
+            let m = normalize(n - 5.0 * u.look.z * (hx * tl[0] + hy * tl[1]));
+            let fade = clamp(2.0 - near, 0.0, 1.0);
+            s.f = clamp(1.0 + 1.3 * (dot(m, light) - dot(n, light)) * fade, 0.6, 1.4);
+        }
+        return s;
+    }
+    let o = floor(i.uv * 32.0) / 32.0;
+    var f = fract(i.uv * 32.0);
+    let here = relief_at(o, f, lod);
+    s.glow = here.b;
+    if (!terrain || lod > 2.5 || (u.look.z <= 0.0 && u.fx.y <= 0.0)) {
+        return s;
+    }
+    let fade = clamp(2.5 - lod, 0.0, 1.0);
+    let tl = tangents(n, d);
+    let tg = tl[0];
+    let bt = tl[1];
+    let v = normalize(u.cam.xyz - i.wpos);
+    let k = u.look.z;
+    // La lumiere : celle du ciel la ou il eclaire, celle des torches (comme venue de pres de l'oeil) ailleurs.
+    let wsky = i.light.x * u.light.w;
+    let wblk = i.light.y * 0.8;
+    let lb = normalize(v + n * 0.6 + vec3<f32>(0.0, 0.4, 0.0));
+    var l = normalize(u.light.xyz * wsky + lb * wblk + n * 0.001);
+    if (wsky + wblk < 0.02) {
+        l = normalize(vec3<f32>(0.4, 0.85, 0.35));
+    }
+    var depth = 1.0 - here.r;
+    var shadow = 1.0;
+    let scale = 0.06 * k;
+    // Relief profond : on suit le regard dans l'epaisseur de la texture jusqu'a toucher le relief (parallaxe).
+    if (u.fx.x > 0.5 && i.dist < 28.0 && k > 0.0) {
+        let vt = vec3<f32>(dot(v, tg), dot(v, bt), dot(v, n));
+        let steps = mix(28.0, 10.0, clamp(vt.z, 0.0, 1.0));
+        let delta = -vt.xy / max(vt.z, 0.2) * scale / steps;
+        var cur = f;
+        var layer = 0.0;
+        var dh = depth_at(o, cur, lod);
+        var prev = cur;
+        var prev_d = dh;
+        var prev_layer = 0.0;
+        for (var n_ = 0; n_ < 28; n_++) {
+            if (f32(n_) >= steps || layer >= dh) {
+                break;
+            }
+            prev = cur;
+            prev_d = dh;
+            prev_layer = layer;
+            cur += delta;
+            layer += 1.0 / steps;
+            dh = depth_at(o, cur, lod);
+        }
+        // Entre les deux derniers pas, la ou le regard croise le relief.
+        let after = dh - layer;
+        let before = prev_d - prev_layer;
+        let w = clamp(after / min(after - before, -1e-4), 0.0, 1.0);
+        let hit = mix(cur, prev, w);
+        let near = 1.0 - smoothstep(18.0, 28.0, i.dist);
+        f = mix(f, hit, near * fade);
+        depth = depth_at(o, f, lod);
+        // Ses ombres : du point touche vers la lumiere, une bosse plus haute le cache.
+        if (u.fx.x > 1.5) {
+            let lt = vec3<f32>(dot(l, tg), dot(l, bt), dot(l, n));
+            if (lt.z > 0.05 && depth > 0.02) {
+                var occ = 0.0;
+                for (var j = 1; j <= 8; j++) {
+                    let t = f32(j) / 8.0;
+                    let ray = depth * (1.0 - t);
+                    let q = f + lt.xy / lt.z * scale * (depth - ray);
+                    occ = max(occ, (ray - depth_at(o, q, lod)) * (1.0 - t));
+                }
+                shadow = 1.0 - clamp(occ * 6.0, 0.0, 0.55) * near * fade;
+            }
+        }
+        let ff = clamp(f, vec2<f32>(0.013), vec2<f32>(0.987));
+        s.uv = o + ff / 32.0;
+    }
+    // La normale du relief, d'apres la pente de la hauteur.
+    let e = 1.0 / 64.0;
+    let hx = depth_at(o, f - vec2<f32>(e, 0.0), lod) - depth_at(o, f + vec2<f32>(e, 0.0), lod);
+    let hy = depth_at(o, f - vec2<f32>(0.0, e), lod) - depth_at(o, f + vec2<f32>(0.0, e), lod);
+    var m = normalize(n - 2.2 * k * (hx * tg + hy * bt) * fade);
+    // Aretes adoucies : au bord du bloc, la face s'arrondit vers l'exterieur.
+    if (u.fx.y > 0.0) {
+        let w = 0.07;
+        let a = normalize(tg);
+        let b = normalize(bt);
+        let su = fract(dot(i.wpos, a) + 0.0001);
+        let sv = fract(dot(i.wpos, b) + 0.0001);
+        let eu = (1.0 - smoothstep(0.0, w, min(su, 1.0 - su))) * select(1.0, -1.0, su < 0.5);
+        let ev = (1.0 - smoothstep(0.0, w, min(sv, 1.0 - sv))) * select(1.0, -1.0, sv < 0.5);
+        m = normalize(m + (a * eu + b * ev) * u.fx.y * 0.9 * fade);
+    }
+    let lit = 1.0 + 1.3 * (dot(m, l) - dot(n, l));
+    s.f = clamp(lit, 0.55, 1.45) * shadow;
+    // Le reflet des points brillants (minerais, clous, packs « PBR ») : la lumiere du ciel, renvoyee vers l'oeil.
+    let shine = relief_at(o, f, lod).g;
+    if (shine > 0.01 && wsky > 0.01) {
+        let r = reflect(-u.light.xyz, m);
+        s.spec = shine * pow(max(dot(r, v), 0.0), 36.0) * 0.9 * wsky * s.sun * fade;
+    }
+    return s;
+}
+
+// Le repere de la face : la direction ou la texture avance en u, et en v.
+fn tangents(n: vec3<f32>, d: Deriv) -> array<vec3<f32>, 2> {
+    let p2 = cross(d.dp2, n);
+    let p1 = cross(n, d.dp1);
+    var tg = p2 * d.du1.x + p1 * d.du2.x;
+    var bt = p2 * d.du1.y + p1 * d.du2.y;
+    let k = inverseSqrt(max(max(dot(tg, tg), dot(bt, bt)), 1e-12));
+    return array<vec3<f32>, 2>(normalize(tg * k), normalize(bt * k));
 }
 
 @fragment
 fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
-    var t = tex(i.uv);
-    let r = relief(i, t.rgb);
+    let d = deriv(i);
+    let s = surface(i, d);
+    var t = tex_d(s.uv, d.du1, d.du2);
     // G79 : le flanc du bloc d'herbe (teinte marquee a 250) : seule sa bordure d'herbe (alpha 254) prend la teinte du
     // pays ; la terre reste telle quelle.
     var j = i;
@@ -211,20 +458,23 @@ fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     if (t.a < 0.3) {
         discard;
     }
-    return vec4<f32>(shade(j, vec4<f32>(t.rgb * r, t.a)), 1.0);
+    let col = shade(j, vec4<f32>(t.rgb * s.f, t.a), s.sun) + s.spec * u.sun.rgb * (1.0 - fog_of(i));
+    return vec4<f32>(col, s.glow);
 }
 
 // Les blocs pleins et opaques (pierre, terre, bois...) : leur texture n'a pas de trou, donc pas de `discard`.
 // Sans lui, les cartes des telephones (Apple, Mali, Adreno) ecartent ce qui est cache avant de le colorier.
 @fragment
 fn fs_solid(i: VO) -> @location(0) vec4<f32> {
-    let t = tex(i.uv);
-    let r = relief(i, t.rgb);
+    let d = deriv(i);
+    let s = surface(i, d);
+    let t = tex_d(s.uv, d.du1, d.du2);
     var j = i;
     if (abs(i.tint.a - 250.0 / 255.0) < 0.002 && t.a > 0.998) {
         j.tint = vec4<f32>(1.0, 1.0, 1.0, 1.0);
     }
-    return vec4<f32>(shade(j, vec4<f32>(t.rgb * r, t.a)), 1.0);
+    let col = shade(j, vec4<f32>(t.rgb * s.f, t.a), s.sun) + s.spec * u.sun.rgb * (1.0 - fog_of(i));
+    return vec4<f32>(col, s.glow);
 }
 
 // Lueur : une silhouette blanche translucide, decoupee comme la texture.
@@ -237,14 +487,83 @@ fn fs_glow(i: VO) -> @location(0) vec4<f32> {
     return vec4<f32>(1.0, 1.0, 0.92, 0.45);
 }
 
+// La pente de la surface de l'eau : quelques vagues de directions, de tailles et de vitesses differentes.
+fn waves(p: vec2<f32>, t: f32) -> vec3<f32> {
+    var dx = 0.0;
+    var dz = 0.0;
+    var dirs = array<vec2<f32>, 5>(vec2<f32>(0.8, 0.6), vec2<f32>(-0.4, 0.92), vec2<f32>(0.95, -0.3), vec2<f32>(-0.7, -0.71), vec2<f32>(0.2, -0.98));
+    var freq = array<f32, 5>(0.9, 1.7, 3.1, 5.3, 8.7);
+    var amp = array<f32, 5>(0.05, 0.03, 0.016, 0.009, 0.005);
+    var speed = array<f32, 5>(1.1, 1.6, 2.3, 3.1, 4.2);
+    for (var k = 0; k < 5; k++) {
+        let c = cos(dot(dirs[k], p) * freq[k] + t * speed[k]) * amp[k] * freq[k];
+        dx += dirs[k].x * c;
+        dz += dirs[k].y * c;
+    }
+    return normalize(vec3<f32>(-dx, 1.0, -dz));
+}
+
+fn lin_depth(z: f32) -> f32 {
+    return NEAR * FAR / (FAR - z * (FAR - NEAR));
+}
+
 @fragment
 fn fs_trans(i: VO) -> @location(0) vec4<f32> {
-    let t = tex(i.uv);
-    let a = t.a * i.color.a;
+    let d = deriv(i);
+    var uv = i.uv;
+    // Vitres et shoji raccordes (Parametres > Textures) : la ou le voisin est une vitre pareille, le cadre du bord
+    // droit (et du bas) disparait ; celui du voisin sert pour les deux, et le treillis continue d'un bloc a l'autre.
+    if (i.extra > 0.05 && i.extra < 0.2) {
+        let mask = u32(round(i.extra * 255.0)) - 16u;
+        let o = floor(uv * 32.0) / 32.0;
+        var f = fract(uv * 32.0);
+        if ((mask & 1u) != 0u && f.x > 0.93) {
+            f.x -= 0.1;
+        }
+        if ((mask & 2u) != 0u && f.y > 0.93) {
+            f.y -= 0.1;
+        }
+        uv = o + f / 32.0;
+    }
+    let t = tex_d(uv, d.du1, d.du2);
+    var a = t.a * i.color.a;
     if (a < 0.01) {
         discard;
     }
-    return vec4<f32>(shade(i, t), a);
+    let n = face_normal(i, d);
+    let unlit = i.light.z > 0.5;
+    var sunlit = 1.0;
+    if (!unlit) {
+        sunlit = sun_shadow(i.wpos, n, true);
+    }
+    var col = shade(i, t, sunlit);
+    // L'eau (Parametres > Textures) : des vagues qui bougent, le ciel qui s'y reflete (plus fort vu de biais), l'eclat
+    // du soleil ; profonde, plus sombre et plus opaque a mesure que le fond s'eloigne, une ecume claire au bord.
+    if (u.fx.w > 0.5 && i.extra > 0.9 && n.y > 0.5 && !unlit) {
+        let v = normalize(u.cam.xyz - i.wpos);
+        let w = waves(i.wpos.xz, u.cam.w);
+        let fres = 0.02 + 0.98 * pow(1.0 - max(dot(w, v), 0.0), 5.0);
+        let r = reflect(-v, w);
+        let sky = mix(u.fog.rgb, u.zenith.rgb, clamp(r.y * 1.6, 0.0, 1.0));
+        let open = smoothstep(0.45, 1.0, i.light.x);
+        let fg = fog_of(i);
+        col = mix(col, sky, fres * 0.8 * open * (1.0 - fg));
+        let glint = pow(max(dot(reflect(-u.light.xyz, w), v), 0.0), 280.0) * 3.5 * u.light.w * open * sunlit;
+        col += glint * u.sun.rgb * (1.0 - fg);
+        a = mix(a, 1.0, fres * 0.55);
+        if (u.fx.w > 1.5) {
+            let floor_z = lin_depth(textureLoad(scene_depth, vec2<i32>(i.pos.xy), 0).r);
+            let deep = max(floor_z - lin_depth(i.pos.z), 0.0);
+            let k = 1.0 - exp(-deep * 0.16);
+            col = mix(col, col * vec3<f32>(0.3, 0.5, 0.62), k * 0.65 * (1.0 - fg));
+            a = clamp(mix(0.3, 0.96, k), a * 0.6, 1.0);
+            // L'ecume : la ou l'eau est a peine profonde, des bulles qui vont et viennent.
+            let foam = (1.0 - smoothstep(0.0, 0.3, deep)) * (0.55 + 0.45 * sin(u.cam.w * 2.0 + i.wpos.x * 3.0 + i.wpos.z * 2.3));
+            col = mix(col, vec3<f32>(0.92, 0.95, 0.97) * max(u.params.x, 0.25), foam * 0.45 * (1.0 - fg));
+            a = max(a, foam * 0.7);
+        }
+    }
+    return vec4<f32>(col, a);
 }
 
 struct UO {

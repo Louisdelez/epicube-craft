@@ -43,8 +43,95 @@ pub struct Uniforms {
     /// G21 : le filtrage (0 aucun, 1 RGSS, 2 anisotrope), l'anisotropie (2, 4 ou 8 prises), le dernier niveau de
     /// mipmap (0 a 4), les feuilles decoupees (1) ou pleines (0).
     pub opts: [f32; 4],
-    /// Textures : les aplats de lumiere (0 a 1), les ombres des coins (0 a 1), le relief des blocs (0 a 1).
+    /// Textures : les aplats de lumiere (0 a 1), les ombres des coins (0 a 1), le relief des blocs (0 a 1), la carte de
+    /// relief presente (1) ou non (0, le relief se lit alors dans la clarte des textures).
     pub look: [f32; 4],
+    /// La direction d'ou vient la lumiere du ciel (le soleil, ou la lune la nuit), et sa force (0 a 1) pour les ombres
+    /// portees, les reflets et le relief.
+    pub light: [f32; 4],
+    /// Le relief (0 simple, 1 profond, 2 profond avec ses ombres), les aretes adoucies (0 a 1), la force des ombres
+    /// portees du soleil (0 sans), l'eau (0 simple, 1 vagues et reflets, 2 et sa profondeur).
+    pub fx: [f32; 4],
+    /// La couleur du ciel au zenith (les reflets de l'eau), et la taille de la carte des ombres en pixels.
+    pub zenith: [f32; 4],
+    /// La vue du soleil : de la scene a la carte des ombres.
+    pub shadow_vp: [[f32; 4]; 4],
+}
+
+impl Default for Uniforms {
+    fn default() -> Uniforms {
+        Uniforms {
+            view_proj: Mat4::IDENTITY.to_cols_array_2d(),
+            cam: [0.0; 4],
+            fog: [0.0; 4],
+            params: [0.0; 4],
+            sun: [1.0; 4],
+            opts: [0.0; 4],
+            look: [0.0; 4],
+            light: [0.0, 1.0, 0.0, 0.0],
+            fx: [0.0; 4],
+            zenith: [0.0; 4],
+            shadow_vp: Mat4::IDENTITY.to_cols_array_2d(),
+        }
+    }
+}
+
+/// Les effets de la passe finale (Parametres > Textures, Video) : halo des lumieres, rayons du soleil, nuages en
+/// volume, ambiance des contrees.
+#[derive(Clone, Copy)]
+pub struct PostFx {
+    /// Le soleil a l'ecran (0 a 1, de haut a gauche), la force des rayons (0 sans), celle du halo (0 sans).
+    pub sun_uv: [f32; 2],
+    pub rays: f32,
+    pub bloom: f32,
+    /// L'ambiance de la contree : une teinte (1 = rien), la saturation et le contraste (1 = rien).
+    pub grade: [f32; 3],
+    pub saturation: f32,
+    pub contrast: f32,
+    /// Les nuages en volume : leur couverture (0 sans nuages en volume), leur altitude, l'heure (s).
+    pub clouds: f32,
+    pub cloud_y: f32,
+    pub time: f32,
+    /// La camera : sa position, ses axes (droite, haut, devant), le rapport largeur / hauteur.
+    pub eye: [f32; 3],
+    pub right: [f32; 3],
+    pub up: [f32; 3],
+    pub fwd: [f32; 3],
+    pub aspect: f32,
+    /// La direction du soleil, la lumiere du jour (0 a 1), la pluie (0 a 1), la teinte du soleil, et le ciel.
+    pub sun_dir: [f32; 3],
+    pub daylight: f32,
+    pub rain: f32,
+    pub sun_tint: [f32; 3],
+    pub zenith: [f32; 3],
+    pub horizon: [f32; 3],
+}
+
+impl Default for PostFx {
+    fn default() -> PostFx {
+        PostFx {
+            sun_uv: [0.5; 2],
+            rays: 0.0,
+            bloom: 0.0,
+            grade: [1.0; 3],
+            saturation: 1.0,
+            contrast: 1.0,
+            clouds: 0.0,
+            cloud_y: 250.0,
+            time: 0.0,
+            eye: [0.0; 3],
+            right: [1.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+            fwd: [0.0, 0.0, -1.0],
+            aspect: 1.0,
+            sun_dir: [0.0, 1.0, 0.0],
+            daylight: 1.0,
+            rain: 0.0,
+            sun_tint: [1.0; 3],
+            zenith: [0.3, 0.5, 0.9],
+            horizon: [0.7, 0.8, 1.0],
+        }
+    }
 }
 
 /// Reglages de la passe finale.
@@ -58,6 +145,7 @@ pub struct Post {
     pub filter: f32,
     /// G21 : le flou du fond des menus ouverts en partie (0 a 10, menuBackgroundBlurriness).
     pub blur: f32,
+    pub fx: PostFx,
 }
 
 #[repr(C)]
@@ -67,9 +155,26 @@ struct PostU {
     b: [f32; 4],
     /// x, y = pixels de la scene par pixel d'ecran.
     c: [f32; 4],
+    /// Le soleil a l'ecran (x, y), la force des rayons, celle du halo.
+    d: [f32; 4],
+    /// L'ambiance : la teinte, la saturation ; puis le contraste, les nuages en volume, leur altitude, l'heure.
+    e: [f32; 4],
+    f: [f32; 4],
+    /// La camera : position (et la pluie), droite (et la lumiere du jour), haut (et le rapport), devant.
+    g: [f32; 4],
+    h: [f32; 4],
+    i: [f32; 4],
+    j: [f32; 4],
+    /// Le soleil (direction), sa teinte, le zenith, l'horizon.
+    k: [f32; 4],
+    l: [f32; 4],
+    m: [f32; 4],
+    n: [f32; 4],
 }
 
 pub const NEAR: f32 = 0.08;
+/// Jusqu'ou portent les ombres du soleil autour de la camera (en blocs).
+pub const SHADOW_REACH: f32 = 72.0;
 pub const FAR: f32 = 600.0;
 
 #[derive(Default)]
@@ -232,12 +337,49 @@ fn in_frustum(planes: &[glam::Vec4; 6], lo: Vec3, hi: Vec3) -> bool {
 /// Cibles hors ecran, recreees a chaque changement de taille.
 struct Targets {
     color: wgpu::TextureView,
+    depth_tex: wgpu::Texture,
     depth: wgpu::TextureView,
+    /// La profondeur des blocs opaques, copiee avant l'eau : elle y lit sa profondeur (ordinateur seulement).
+    depth_copy: Option<wgpu::Texture>,
+    /// Ce que les blocs translucides lisent de la scene deja dessinee (groupe 1 du shader).
+    scene_bind: wgpu::BindGroup,
     post_bind: wgpu::BindGroup,
     /// Scene encree, quand elle est calculee plus petite que l'ecran, et de quoi l'agrandir.
     ink: Option<wgpu::TextureView>,
     blit_bind: wgpu::BindGroup,
+    /// Les effets en quart de resolution (ordinateur seulement).
+    fx: Option<FxTargets>,
 }
+
+/// Les images des effets, au quart de la scene : le halo (deux, pour le flou en deux temps), les rayons du soleil,
+/// les nuages en volume ; et ce que lit chaque passe.
+struct FxTargets {
+    a: wgpu::TextureView,
+    b: wgpu::TextureView,
+    rays: wgpu::TextureView,
+    clouds: wgpu::TextureView,
+    bright: wgpu::BindGroup,
+    rays_bind: wgpu::BindGroup,
+    blur_h: wgpu::BindGroup,
+    blur_v: wgpu::BindGroup,
+    clouds_bind: wgpu::BindGroup,
+}
+
+/// Ce que les cibles partagent d'une taille a l'autre.
+struct TargetCtx {
+    post_layout: wgpu::BindGroupLayout,
+    scene_layout: wgpu::BindGroupLayout,
+    pbuf: wgpu::Buffer,
+    nearest: wgpu::Sampler,
+    linear: wgpu::Sampler,
+    /// Une image d'un pixel, pour les places vides des groupes.
+    dummy: wgpu::TextureView,
+    /// Un ordinateur avec une vraie carte : les effets lourds y sont permis.
+    rich: bool,
+}
+
+/// Le format des images des effets.
+const FX_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub struct Gfx {
     surface: wgpu::Surface<'static>,
@@ -280,10 +422,27 @@ pub struct Gfx {
     t0: web_time::Instant,
     pub improved: bool,
     pipe_trans_depth: wgpu::RenderPipeline,
-    post_layout: wgpu::BindGroupLayout,
-    nearest: wgpu::Sampler,
+    ctx: TargetCtx,
     ubuf: wgpu::Buffer,
-    pbuf: wgpu::Buffer,
+    /// Le groupe 0 du shader, et de quoi le refaire quand la carte des ombres change de taille.
+    layout: wgpu::BindGroupLayout,
+    views: SceneViews,
+    /// La carte de relief (hauteur, brillance, lueur), comme l'atlas ; un pixel sur telephone et sur le web.
+    relief_tex: wgpu::Texture,
+    /// La carte des ombres du soleil, sa taille (0 : aucune), et de quoi la dessiner.
+    shadow_tex: wgpu::Texture,
+    pub shadow_size: u32,
+    shadow_bind: wgpu::BindGroup,
+    pipe_shadow: wgpu::RenderPipeline,
+    pipe_shadow_cut: wgpu::RenderPipeline,
+    /// Les passes des effets : les lumieres qui rayonnent, les rayons, le flou du halo, les nuages en volume.
+    pipe_bright: wgpu::RenderPipeline,
+    pipe_rays: wgpu::RenderPipeline,
+    pipe_blur_h: wgpu::RenderPipeline,
+    pipe_blur_v: wgpu::RenderPipeline,
+    pipe_clouds: wgpu::RenderPipeline,
+    /// Un ordinateur avec une vraie carte : relief profond, ombres, halo, rayons, nuages et eau profonde permis.
+    pub rich: bool,
     pub meshes: HashMap<(i32, i32), ChunkMesh>,
     /// Ne pas dessiner les grottes invisibles (EPICUBE_GROTTES=0 le coupe, pour comparer).
     pub cave_culling: bool,
@@ -314,6 +473,83 @@ pub struct Gfx {
 }
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// Ce que le groupe 0 du shader montre, garde pour le refaire.
+struct SceneViews {
+    atlas: wgpu::TextureView,
+    relief: wgpu::TextureView,
+    fade: wgpu::TextureView,
+    shadow: wgpu::TextureView,
+    sampler: wgpu::Sampler,
+    ui: wgpu::Sampler,
+    linear: wgpu::Sampler,
+    compare: wgpu::Sampler,
+}
+
+/// Les couches de la carte de relief : une par page de l'atlas (une de plus si elles sont six, pour WebGL).
+const RELIEF_LAYERS: u32 = if crate::atlas::PAGES % 6 == 0 { crate::atlas::PAGES as u32 + 1 } else { crate::atlas::PAGES as u32 };
+
+/// La carte de relief d'un pixel (telephone, web : le relief se lit dans la clarte des textures).
+fn relief_texture(device: &wgpu::Device, rich: bool) -> wgpu::Texture {
+    let side = if rich { AT as u32 } else { 1 };
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("relief"),
+        size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: if rich { RELIEF_LAYERS } else { 2 } },
+        mip_level_count: if rich { MIPS } else { 1 },
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+
+/// Envoie la carte de relief (les pages empilees ; celle des mods a part).
+fn write_relief(queue: &wgpu::Queue, tex: &wgpu::Texture, relief: &[u8]) {
+    for page in (0..crate::atlas::PAGES).filter(|p| *p != 1) {
+        if relief.len() >= (page + 1) * AT * AT * 4 {
+            write_atlas(queue, tex, &relief[page * AT * AT * 4..], AT, page);
+        }
+    }
+}
+
+/// La carte des ombres du soleil (`side` pixels ; un seul quand il n'y en a pas).
+fn shadow_texture(device: &wgpu::Device, side: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("ombres du soleil"),
+        size: wgpu::Extent3d { width: side.max(1), height: side.max(1), depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: DEPTH_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
+}
+
+fn scene_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, ubuf: &wgpu::Buffer, v: &SceneViews) -> wgpu::BindGroup {
+    fn view(b: u32, t: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+        wgpu::BindGroupEntry { binding: b, resource: wgpu::BindingResource::TextureView(t) }
+    }
+    fn samp(b: u32, s: &wgpu::Sampler) -> wgpu::BindGroupEntry<'_> {
+        wgpu::BindGroupEntry { binding: b, resource: wgpu::BindingResource::Sampler(s) }
+    }
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
+            view(1, &v.atlas),
+            samp(2, &v.sampler),
+            samp(3, &v.ui),
+            view(4, &v.fade),
+            view(5, &v.relief),
+            samp(6, &v.linear),
+            view(7, &v.shadow),
+            samp(8, &v.compare),
+        ],
+    })
+}
 
 /// G109 : Minecraft dessine chaque vue d'un panorama en 4096 sur 4096, puis la reduit quatre fois (moyenne de
 /// chaque carre de 4 sur 4) : des images de 1024 sur 1024.
@@ -448,53 +684,95 @@ fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], side: us
     }
 }
 
-fn make_targets(
-    device: &wgpu::Device,
-    config: &wgpu::SurfaceConfiguration,
-    size: (u32, u32),
-    layout: &wgpu::BindGroupLayout,
-    pbuf: &wgpu::Buffer,
-    nearest: &wgpu::Sampler,
-) -> Targets {
-    let tex = |label: &str, format: wgpu::TextureFormat| {
-        device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default())
+/// Un groupe de la passe finale (ou d'une passe d'effet) : l'image lue, la profondeur, le halo, les rayons, les
+/// nuages.
+#[allow(clippy::too_many_arguments)]
+fn post_group(device: &wgpu::Device, c: &TargetCtx, label: &str, input: &wgpu::TextureView, depth: &wgpu::TextureView, bloom: &wgpu::TextureView, rays: &wgpu::TextureView, clouds: &wgpu::TextureView) -> wgpu::BindGroup {
+    fn view(b: u32, v: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+        wgpu::BindGroupEntry { binding: b, resource: wgpu::BindingResource::TextureView(v) }
+    }
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout: &c.post_layout,
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: c.pbuf.as_entire_binding() },
+            view(1, input),
+            view(2, depth),
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&c.nearest) },
+            view(4, bloom),
+            view(5, rays),
+            wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&c.linear) },
+            view(7, clouds),
+        ],
+    })
+}
+
+fn make_targets(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, size: (u32, u32), c: &TargetCtx) -> Targets {
+    let tex = |label: &str, format: wgpu::TextureFormat, size: (u32, u32), extra: wgpu::TextureUsages| {
+        let t = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | extra,
+            view_formats: &[],
+        });
+        let v = t.create_view(&wgpu::TextureViewDescriptor::default());
+        (t, v)
     };
-    let color = tex("scene", config.format);
-    let depth = tex("profondeur", DEPTH_FORMAT);
-    let post_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("passe finale"),
-        layout,
+    let none = wgpu::TextureUsages::empty();
+    let color = tex("scene", config.format, size, none).1;
+    let (depth_tex, depth) = tex("profondeur", DEPTH_FORMAT, size, if c.rich { wgpu::TextureUsages::COPY_SRC } else { none });
+    let depth_copy = c.rich.then(|| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("profondeur des blocs"),
+            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        })
+    });
+    let copy_view = depth_copy.as_ref().map(|t| t.create_view(&Default::default()));
+    let scene_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("scene deja dessinee"),
+        layout: &c.scene_layout,
         entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: pbuf.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&color) },
-            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth) },
-            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(nearest) },
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(copy_view.as_ref().unwrap_or(&c.dummy)) },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&c.nearest) },
         ],
     });
+    let d = &c.dummy;
+    let fx = c.rich.then(|| {
+        let q = ((size.0 / 4).max(1), (size.1 / 4).max(1));
+        let a = tex("halo", FX_FORMAT, q, none).1;
+        let b = tex("halo, flou", FX_FORMAT, q, none).1;
+        let rays = tex("rayons", FX_FORMAT, q, none).1;
+        let clouds = tex("nuages", FX_FORMAT, q, none).1;
+        FxTargets {
+            bright: post_group(device, c, "lumieres", &color, &depth, d, d, d),
+            rays_bind: post_group(device, c, "rayons", &a, &depth, d, d, d),
+            blur_h: post_group(device, c, "flou", &a, &depth, d, d, d),
+            blur_v: post_group(device, c, "flou", &b, &depth, d, d, d),
+            clouds_bind: post_group(device, c, "nuages", d, &depth, d, d, d),
+            a,
+            b,
+            rays,
+            clouds,
+        }
+    });
+    let post_bind = match &fx {
+        Some(f) => post_group(device, c, "passe finale", &color, &depth, &f.a, &f.rays, &f.clouds),
+        None => post_group(device, c, "passe finale", &color, &depth, d, d, d),
+    };
     // Scene plus petite que l'ecran : une image intermediaire recoit les contours, puis est agrandie.
-    let ink = (size != (config.width, config.height)).then(|| tex("encre", config.format));
-    let blit_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("agrandissement"),
-        layout,
-        entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: pbuf.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(ink.as_ref().unwrap_or(&color)) },
-            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth) },
-            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(nearest) },
-        ],
-    });
-    Targets { color, depth, post_bind, ink, blit_bind }
+    let ink = (size != (config.width, config.height)).then(|| tex("encre", config.format, size, none).1);
+    let blit_bind = post_group(device, c, "agrandissement", ink.as_ref().unwrap_or(&color), &depth, d, d, d);
+    Targets { color, depth_tex, depth, depth_copy, scene_bind, post_bind, ink, blit_bind, fx }
 }
 
 impl Gfx {
@@ -551,6 +829,9 @@ impl Gfx {
         let backend = format!("{:?} - {}", info.backend, info.name);
         println!("Rendu : {backend}");
         let software = info.device_type == wgpu::DeviceType::Cpu;
+        // Les effets lourds (relief profond, ombres du soleil, halo, rayons, nuages en volume, eau profonde) : sur
+        // ordinateur, avec une vraie carte et un moteur moderne. Les telephones et le web gardent le rendu leger.
+        let rich = !software && info.backend != wgpu::Backend::Gl && !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_arch = "wasm32"));
         // Tout ce que le systeme propose, utile pour comprendre un mauvais choix ou un pilote manquant : quand on
         // tombe sur le rendu logiciel, ou sur demande (EPICUBE_CARTES, EPICUBE_BENCH). Le sondage coute cher.
         #[cfg(not(target_arch = "wasm32"))]
@@ -651,6 +932,29 @@ impl Gfx {
             min_filter: wgpu::FilterMode::Nearest,
             ..Default::default()
         });
+        // La carte de relief, lue en douceur : les bosses s'arrondissent d'un pixel a l'autre.
+        let relief_tex = relief_texture(&device, rich);
+        if rich {
+            if let Some(r) = crate::texres::relief_map() {
+                write_relief(&queue, &relief_tex, &r);
+            }
+        }
+        let linear = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("lisse"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        // Les ombres du soleil : quatre points compares a la fois (des bords adoucis).
+        let compare = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("ombres"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            compare: Some(wgpu::CompareFunction::LessEqual),
+            ..Default::default()
+        });
+        let shadow_tex = shadow_texture(&device, 0);
 
         let uniform_buffer = |label: &str, size: usize| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -706,6 +1010,29 @@ impl Gfx {
                     count: None,
                 },
                 texture_entry(4, wgpu::TextureSampleType::Float { filterable: false }),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                texture_entry(7, wgpu::TextureSampleType::Depth),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 8,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                    count: None,
+                },
             ],
         });
         let fade_tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -719,31 +1046,78 @@ impl Gfx {
             view_formats: &[],
         });
         let fade_view = fade_tex.create_view(&Default::default());
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&tex_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&sampler) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&ui_sampler) },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&fade_view) },
-            ],
-        });
+        let views = SceneViews {
+            atlas: tex_view,
+            relief: relief_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() }),
+            fade: fade_view,
+            shadow: shadow_tex.create_view(&Default::default()),
+            sampler,
+            ui: ui_sampler,
+            linear,
+            compare,
+        };
+        let bind = scene_group(&device, &layout, &ubuf, &views);
+        let nearest_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+            count: None,
+        };
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("passe finale"),
             entries: &[
                 uniform_entry(0),
-                texture_entry(1, wgpu::TextureSampleType::Float { filterable: false }),
+                texture_entry(1, wgpu::TextureSampleType::Float { filterable: true }),
                 texture_entry(2, wgpu::TextureSampleType::Float { filterable: false }),
                 // La profondeur se lit a travers un echantillonneur « au plus proche » : sans lui, WebGL
                 // tient la texture pour incomplete et n'en rend que des zeros.
+                nearest_entry(3),
+                texture_entry(4, wgpu::TextureSampleType::Float { filterable: true }),
+                texture_entry(5, wgpu::TextureSampleType::Float { filterable: true }),
                 wgpu::BindGroupLayoutEntry {
-                    binding: 3,
+                    binding: 6,
                     visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                texture_entry(7, wgpu::TextureSampleType::Float { filterable: true }),
+            ],
+        });
+        // Groupe 1 : ce que les blocs translucides lisent de la scene deja dessinee (la profondeur des blocs).
+        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("scene deja dessinee"),
+            entries: &[texture_entry(0, wgpu::TextureSampleType::Float { filterable: false }), nearest_entry(1)],
+        });
+        // La carte des ombres se dessine avec les seuls uniformes et l'atlas (pour les trous des feuilles).
+        let shadow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ombres du soleil"),
+            entries: &[
+                uniform_entry(0),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let shadow_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ombres du soleil"),
+            layout: &shadow_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&views.atlas) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&views.sampler) },
             ],
         });
 
@@ -757,7 +1131,18 @@ impl Gfx {
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
+            bind_group_layouts: &[&layout, &scene_layout],
+            push_constant_ranges: &[],
+        });
+        // L'interface se dessine dans la passe finale, sans la profondeur de la scene : le seul groupe 0.
+        let ui_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("interface"),
             bind_group_layouts: &[&layout],
+            push_constant_ranges: &[],
+        });
+        let shadow_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("ombres du soleil"),
+            bind_group_layouts: &[&shadow_layout],
             push_constant_ranges: &[],
         });
         let post_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -794,7 +1179,8 @@ impl Gfx {
                 fragment: Some(wgpu::FragmentState {
                     module,
                     entry_point: fs,
-                    targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
+                    // Ce qui se melange n'ecrit pas l'alpha de la scene : il y garde la lueur des blocs (le halo).
+                    targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: if blend.is_some() { wgpu::ColorWrites::COLOR } else { wgpu::ColorWrites::ALL } })],
                     compilation_options: Default::default(),
                 }),
                 primitive: wgpu::PrimitiveState { cull_mode: cull, ..Default::default() },
@@ -817,7 +1203,7 @@ impl Gfx {
         let pipe_full = make("blocs pleins", &shader, &pl, "vs_main", "fs_solid", world, None, Some(true), Some(wgpu::Face::Back));
         let pipe_trans = make("transparent", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(false), None);
         let pipe_trans_depth = make("transparent, profondeur ecrite", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None);
-        let pipe_ui = make("interface", &shader, &pl, "vs_ui", "fs_ui", &[ui_layout], alpha, None, None);
+        let pipe_ui = make("interface", &shader, &ui_pl, "vs_ui", "fs_ui", &[ui_layout], alpha, None, None);
         // Lueur : sans tenir compte de la profondeur, pour se voir a travers les murs.
         let pipe_glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("lueur"),
@@ -826,7 +1212,7 @@ impl Gfx {
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: "fs_glow",
-                targets: &[Some(wgpu::ColorTargetState { format, blend: alpha, write_mask: wgpu::ColorWrites::ALL })],
+                targets: &[Some(wgpu::ColorTargetState { format, blend: alpha, write_mask: wgpu::ColorWrites::COLOR })],
                 compilation_options: Default::default(),
             }),
             primitive: wgpu::PrimitiveState::default(),
@@ -848,7 +1234,7 @@ impl Gfx {
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: "fs_trans",
-                targets: &[Some(wgpu::ColorTargetState { format, blend: alpha, write_mask: wgpu::ColorWrites::ALL })],
+                targets: &[Some(wgpu::ColorTargetState { format, blend: alpha, write_mask: wgpu::ColorWrites::COLOR })],
                 compilation_options: Default::default(),
             }),
             primitive: wgpu::PrimitiveState::default(),
@@ -865,11 +1251,76 @@ impl Gfx {
         });
         let pipe_post = make("passe finale", &post_shader, &post_pl, "vs_post", "fs_post", &[], None, None, None);
         let pipe_blit = make("agrandissement", &post_shader, &post_pl, "vs_post", "fs_blit", &[], None, None, None);
+        // La carte des ombres : la profondeur seule, vue du soleil ; les faces decoupees (feuilles) gardent leurs trous.
+        let shadow_pipe = |label: &str, fs: Option<&str>| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&shadow_pl),
+                vertex: wgpu::VertexState { module: &shader, entry_point: "vs_shadow", buffers: world, compilation_options: Default::default() },
+                fragment: fs.map(|fs| wgpu::FragmentState { module: &shader, entry_point: fs, targets: &[], compilation_options: Default::default() }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: true,
+                    depth_compare: wgpu::CompareFunction::LessEqual,
+                    stencil: Default::default(),
+                    bias: wgpu::DepthBiasState { constant: 2, slope_scale: 2.5, clamp: 0.0 },
+                }),
+                multisample: Default::default(),
+                multiview: None,
+                cache: None,
+            })
+        };
+        let pipe_shadow = shadow_pipe("ombres du soleil", None);
+        let pipe_shadow_cut = shadow_pipe("ombres du soleil, decoupees", Some("fs_shadow"));
+        // Les passes des effets, au quart de la scene.
+        let fx_pipe = |label: &str, fs: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&post_pl),
+                vertex: wgpu::VertexState { module: &post_shader, entry_point: "vs_post", buffers: &[], compilation_options: Default::default() },
+                fragment: Some(wgpu::FragmentState {
+                    module: &post_shader,
+                    entry_point: fs,
+                    targets: &[Some(wgpu::ColorTargetState { format: FX_FORMAT, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+                    compilation_options: Default::default(),
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview: None,
+                cache: None,
+            })
+        };
+        let pipe_bright = fx_pipe("lumieres", "fs_bright");
+        let pipe_rays = fx_pipe("rayons", "fs_rays");
+        let pipe_blur_h = fx_pipe("flou", "fs_blur_h");
+        let pipe_blur_v = fx_pipe("flou", "fs_blur_v");
+        let pipe_clouds = fx_pipe("nuages", "fs_clouds");
         let dynbuf = || Dyn::new(&device, 1 << 16);
         let (sky_buf, ent_buf, over_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
 
         let nearest = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("au plus proche"), ..Default::default() });
-        let targets = make_targets(&device, &config, (w, h), &post_layout, &pbuf, &nearest);
+        let linear = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("lisse"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let dummy = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("vide"),
+                size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FX_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let ctx = TargetCtx { post_layout, scene_layout, pbuf, nearest, linear, dummy, rich };
+        let targets = make_targets(&device, &config, (w, h), &ctx);
         Gfx {
             software,
             fault,
@@ -904,10 +1355,22 @@ impl Gfx {
             t0: web_time::Instant::now(),
             improved: false,
             pipe_trans_depth,
-            post_layout,
+            ctx,
             ubuf,
-            pbuf,
-            nearest,
+            layout,
+            views,
+            relief_tex,
+            shadow_tex,
+            shadow_size: 0,
+            shadow_bind,
+            pipe_shadow,
+            pipe_shadow_cut,
+            pipe_bright,
+            pipe_rays,
+            pipe_blur_h,
+            pipe_blur_v,
+            pipe_clouds,
+            rich,
             meshes: HashMap::new(),
             cave_culling: std::env::var("EPICUBE_GROTTES").map_or(true, |v| v != "0"),
             uploads: 0,
@@ -955,6 +1418,23 @@ impl Gfx {
 
     pub fn set_atlas(&mut self, atlas: &[u8]) {
         write_game_pages(&self.queue, &self.atlas_tex, atlas, self.atlas_k);
+        if self.rich {
+            if let Some(r) = crate::texres::relief_map() {
+                write_relief(&self.queue, &self.relief_tex, &r);
+            }
+        }
+    }
+
+    /// La carte des ombres du soleil : 0 aucune, 1 fine (2048 pixels), 2 tres fine (4096). Ordinateur seulement.
+    pub fn set_shadows(&mut self, quality: u8) {
+        let side = if !self.rich || quality == 0 { 0 } else if quality == 1 { 2048 } else { 4096.min(self.device.limits().max_texture_dimension_2d) };
+        if side == self.shadow_size {
+            return;
+        }
+        self.shadow_size = side;
+        self.shadow_tex = shadow_texture(&self.device, side);
+        self.views.shadow = self.shadow_tex.create_view(&Default::default());
+        self.bind = scene_group(&self.device, &self.layout, &self.ubuf, &self.views);
     }
 
 
@@ -962,6 +1442,9 @@ impl Gfx {
     pub fn set_mod_atlas(&mut self, tiles: &[u8]) {
         let k = self.atlas_k;
         write_atlas(&self.queue, &self.atlas_tex, &crate::texres::upscale(&tiles[..AT * AT * 4], AT, AT, k), k * AT, 1);
+        if self.rich {
+            write_atlas(&self.queue, &self.relief_tex, &crate::texres::lum_page(&tiles[..AT * AT * 4]), AT, 1);
+        }
     }
 
     /// Ecrit un skin (`skin::SIZE` pixels de cote) dans sa case de l'atlas, a tous les niveaux de detail.
@@ -1053,7 +1536,7 @@ impl Gfx {
         let scale = scale.clamp(0.25, 1.0);
         if self.pano.is_none() && (scale - self.scale).abs() > 1e-3 {
             self.scale = scale;
-            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
+            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
         }
     }
 
@@ -1108,7 +1591,7 @@ impl Gfx {
         self.config.width = ((w as f32 * self.res).round() as u32).max(1);
         self.config.height = ((h as f32 * self.res).round() as u32).max(1);
         self.surface.configure(&self.device, &self.config);
-        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
+        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
     }
 
     /// G109 : les images suivantes se dessinent hors ecran, au carre de 4096 (ou moins selon la carte), sans
@@ -1132,7 +1615,7 @@ impl Gfx {
         self.config.width = side;
         self.config.height = side;
         self.scale = 1.0;
-        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
+        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
         self.pano = Some(Pano { tex, factor, saved });
     }
 
@@ -1140,7 +1623,7 @@ impl Gfx {
     pub fn end_pano(&mut self) {
         if let Some(p) = self.pano.take() {
             (self.config.width, self.config.height, self.scale) = p.saved;
-            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
+            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
         }
     }
 
@@ -1190,6 +1673,36 @@ impl Gfx {
         self.meshes.insert(key, mesh);
     }
 
+    /// Les blocs translucides du plus loin au plus proche, les particules, ce qui se voit a travers les murs, les lueurs.
+    fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, visible: &[(f32, &'a ChunkMesh, u32)], over_n: u32, through_n: u32, glow_n: u32) {
+        pass.set_pipeline(&self.pipe_trans);
+        for (_, m, mask) in visible.iter().rev() {
+            if let Some(g) = &m.trans {
+                pass.set_vertex_buffer(0, g.vb.slice(..));
+                pass.set_index_buffer(g.ib.slice(..), wgpu::IndexFormat::Uint32);
+                for r in runs(&m.marks, 3, *mask) {
+                    pass.draw_indexed(r, 0, 0..1);
+                }
+            }
+        }
+        if over_n > 0 && !self.improved {
+            pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
+            pass.draw(0..over_n, 0..1);
+        }
+        // G23 : le texte vu a travers les murs (Font.DisplayMode.SEE_THROUGH).
+        if through_n > 0 {
+            pass.set_pipeline(&self.pipe_through);
+            pass.set_vertex_buffer(0, self.through_buf.buf.slice(..));
+            pass.draw(0..through_n, 0..1);
+        }
+        // Lueur : la silhouette, par-dessus tout, meme derriere un mur.
+        if glow_n > 0 {
+            pass.set_pipeline(&self.pipe_glow);
+            pass.set_vertex_buffer(0, self.glow_buf.buf.slice(..));
+            pass.draw(0..glow_n, 0..1);
+        }
+    }
+
     /// `sky`, `ents`, `overlay` (transparent) et `ui` sont des listes de triangles non indexees.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
@@ -1232,14 +1745,29 @@ impl Gfx {
         self.queue.write_buffer(&self.ubuf, 0, bytemuck::bytes_of(u));
         let (sw, sh) = self.scene_size();
         let (sw, sh) = (sw as f32, sh as f32);
+        let f = &post.fx;
+        let rich = self.targets.fx.is_some();
+        let (rays_on, bloom_on, clouds_on) = (rich && f.rays > 0.0, rich && f.bloom > 0.0, rich && f.clouds > 0.0);
+        let v3 = |a: [f32; 3], w: f32| [a[0], a[1], a[2], w];
         let pu = PostU {
             a: [NEAR, FAR, post.tan_half, w / h],
             // Trait plus epais sur les ecrans a haute densite.
             b: [1.0 / sw, 1.0 / sh, post.ink, (sh / 800.0).round().max(1.0)],
             // Le rayon du flou suit la hauteur de la scene : le meme a l'oeil sur tous les ecrans.
             c: [sw / w, sh / h, post.filter, post.blur * sh / 540.0],
+            d: [f.sun_uv[0], f.sun_uv[1], if rays_on { f.rays } else { 0.0 }, if bloom_on { f.bloom } else { 0.0 }],
+            e: v3(f.grade, f.saturation),
+            f: [f.contrast, if clouds_on { f.clouds } else { 0.0 }, f.cloud_y, f.time],
+            g: v3(f.eye, f.rain),
+            h: v3(f.right, f.daylight),
+            i: v3(f.up, f.aspect),
+            j: v3(f.fwd, post.tan_half),
+            k: v3(f.sun_dir, 0.0),
+            l: v3(f.sun_tint, 0.0),
+            m: v3(f.zenith, 0.0),
+            n: v3(f.horizon, 0.0),
         };
-        self.queue.write_buffer(&self.pbuf, 0, bytemuck::bytes_of(&pu));
+        self.queue.write_buffer(&self.ctx.pbuf, 0, bytemuck::bytes_of(&pu));
 
         // Chunks visibles : seuls ceux qui coupent la pyramide de vue sont dessines, du plus proche au plus lointain.
         let planes = frustum(&Mat4::from_cols_array_2d(&u.view_proj));
@@ -1323,14 +1851,56 @@ impl Gfx {
         let scaled = self.targets.ink.is_some();
 
         let mut enc = self.device.create_command_encoder(&Default::default());
+        // Passe 0 : les ombres du soleil, la profondeur de tout ce qui est autour de la camera, vue du soleil.
+        if self.shadow_size > 0 && u.fx[2] > 0.0 {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ombres du soleil"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.views.shadow,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_bind_group(0, &self.shadow_bind, &[]);
+            let reach = SHADOW_REACH + 24.0;
+            for (&(cx, cz), m) in self.meshes.iter() {
+                let (dx, dz) = (cx as f32 * 16.0 + 8.0 - cam.x, cz as f32 * 16.0 + 8.0 - cam.z);
+                if dx * dx + dz * dz > reach * reach {
+                    continue;
+                }
+                if let Some(g) = &m.opaque {
+                    pass.set_vertex_buffer(0, g.vb.slice(..));
+                    pass.set_index_buffer(g.ib.slice(..), wgpu::IndexFormat::Uint32);
+                    if g.n > 0 {
+                        pass.set_pipeline(&self.pipe_shadow);
+                        pass.draw_indexed(0..g.n, 0, 0..1);
+                    }
+                    if g.nc + g.n2 > 0 {
+                        pass.set_pipeline(&self.pipe_shadow_cut);
+                        pass.draw_indexed(g.n..g.n + g.nc + g.n2, 0, 0..1);
+                    }
+                }
+            }
+            if ent_n > 0 {
+                pass.set_pipeline(&self.pipe_shadow_cut);
+                pass.set_vertex_buffer(0, self.ent_buf.buf.slice(..));
+                pass.draw(0..ent_n, 0..1);
+            }
+        }
+        // L'eau profonde lit la profondeur des blocs deja dessines : la scene se fait alors en deux passes, avec une
+        // copie de la profondeur entre les deux. Sinon (telephones surtout), une seule passe.
+        let split = u.fx[3] > 1.5 && self.targets.depth_copy.is_some();
         {
-            // Passe 1 : la scene, hors ecran.
+            // Passe 1 : la scene, hors ecran. L'alpha de l'image garde la lueur des blocs (le halo de la passe finale).
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("scene"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &self.targets.color,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(color(clear)), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { a: 0.0, ..color(clear) }), store: wgpu::StoreOp::Store },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.targets.depth,
@@ -1341,6 +1911,7 @@ impl Gfx {
                 occlusion_query_set: None,
             });
             pass.set_bind_group(0, &self.bind, &[]);
+            pass.set_bind_group(1, &self.targets.scene_bind, &[]);
 
             // Ciel d'abord, sans ecrire la profondeur : le terrain passe par-dessus.
             if sky_n > 0 {
@@ -1388,32 +1959,64 @@ impl Gfx {
                 pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
                 pass.draw(0..over_n, 0..1);
             }
-            // Transparents du plus loin au plus proche.
-            pass.set_pipeline(&self.pipe_trans);
-            for (_, m, mask) in visible.iter().rev() {
-                if let Some(g) = &m.trans {
-                    pass.set_vertex_buffer(0, g.vb.slice(..));
-                    pass.set_index_buffer(g.ib.slice(..), wgpu::IndexFormat::Uint32);
-                    for r in runs(&m.marks, 3, *mask) {
-                        pass.draw_indexed(r, 0, 0..1);
-                    }
-                }
+            if !split {
+                self.draw_translucent(&mut pass, &visible, over_n, through_n, glow_n);
             }
-            if over_n > 0 && !self.improved {
-                pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
-                pass.draw(0..over_n, 0..1);
+        }
+        if split {
+            if let Some(copy) = &self.targets.depth_copy {
+                enc.copy_texture_to_texture(self.targets.depth_tex.as_image_copy(), copy.as_image_copy(), copy.size());
             }
-            // G23 : le texte vu a travers les murs (Font.DisplayMode.SEE_THROUGH).
-            if through_n > 0 {
-                pass.set_pipeline(&self.pipe_through);
-                pass.set_vertex_buffer(0, self.through_buf.buf.slice(..));
-                pass.draw(0..through_n, 0..1);
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("scene, translucide"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &self.targets.color,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.targets.depth,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_bind_group(0, &self.bind, &[]);
+            pass.set_bind_group(1, &self.targets.scene_bind, &[]);
+            self.draw_translucent(&mut pass, &visible, over_n, through_n, glow_n);
+        }
+        // Les effets, au quart de la scene : les lumieres qui rayonnent (et le ciel autour du soleil), les rayons qui
+        // en partent, le flou du halo en deux temps, les nuages en volume.
+        if let Some(fx) = &self.targets.fx {
+            let mut run = |target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, bind: &wgpu::BindGroup| {
+                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("effet"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: target,
+                        resolve_target: None,
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                });
+                pass.set_pipeline(pipe);
+                pass.set_bind_group(0, bind, &[]);
+                pass.draw(0..3, 0..1);
+            };
+            if bloom_on || rays_on {
+                run(&fx.a, &self.pipe_bright, &fx.bright);
             }
-            // Lueur : la silhouette, par-dessus tout, meme derriere un mur.
-            if glow_n > 0 {
-                pass.set_pipeline(&self.pipe_glow);
-                pass.set_vertex_buffer(0, self.glow_buf.buf.slice(..));
-                pass.draw(0..glow_n, 0..1);
+            if rays_on {
+                run(&fx.rays, &self.pipe_rays, &fx.rays_bind);
+            }
+            if bloom_on {
+                run(&fx.b, &self.pipe_blur_h, &fx.blur_h);
+                run(&fx.a, &self.pipe_blur_v, &fx.blur_v);
+            }
+            if clouds_on {
+                run(&fx.clouds, &self.pipe_clouds, &fx.clouds_bind);
             }
         }
         if let Some(ink) = &self.targets.ink {

@@ -1702,6 +1702,8 @@ fn push_sky_dome(out: &mut Vec<Vtx>, cam: Vec3, zenith: [f32; 3], horizon: [f32;
 /// Ce qu'une image de jeu demande au moteur de rendu.
 pub struct FrameOut {
     u: Uniforms,
+    /// Les effets de la passe finale.
+    fx: gfx::PostFx,
     clear: [f32; 3],
     eye: Vec3,
     dir: Vec3,
@@ -1905,6 +1907,8 @@ pub struct App {
     /// Les listes de sommets de la derniere image (ciel, entites, lueurs, a travers, premier plan), rendues par
     /// `recycle` apres le dessin pour resservir.
     spare: [Vec<Vtx>; 5],
+    /// L'ambiance de la contree ou l'on est (teinte, saturation, contraste), qui glisse vers celle de la suivante.
+    grade: [f32; 5],
     /// G26 : les autres savent que l'on mange.
     eat_sent: bool,
     /// G26 : les couleurs des effets des autres joueurs et des creatures (voir `ServerMsg::Swirls`).
@@ -2359,6 +2363,7 @@ impl App {
             me: 0,
             particles: Vec::new(),
             spare: Default::default(),
+            grade: [1.0; 5],
             eat_sent: false,
             swirls: HashMap::new(),
             markers: HashMap::new(),
@@ -4288,6 +4293,50 @@ impl App {
                 Particle { pos: p.pos, vel: p.vel, life: p.life, tile: p.tile, grav: p.grav, tint }
             }));
         }
+    }
+
+    /// L'ambiance de la contree autour de `eye` (Parametres > Textures) : une teinte, la saturation et le contraste.
+    /// Chaude et vive au desert, fraiche et douce dans la neige, verte et dense dans la jungle, terne dans les marais ;
+    /// doree au crepuscule, bleutee la nuit ; sous terre, plus neutre.
+    fn grade_target(&self, eye: Vec3, day: f32, dusk: f32) -> [f32; 5] {
+        let mut tint = [1.0f32; 3];
+        let (mut sat, mut con) = (1.0f32, 1.0f32);
+        if self.dim == 0 {
+            let p = shared::gen::pays_at(self.world_seed, eye.x.floor() as i32, eye.z.floor() as i32);
+            let warm = (p.temperature() - 0.7).clamp(-0.9, 1.3);
+            let wet = (p.downfall() - 0.4).clamp(-0.4, 0.6);
+            tint = [1.0 + 0.045 * warm, 1.0 + 0.012 * wet, 1.0 - 0.06 * warm];
+            sat = 1.0 + 0.07 * wet + 0.05 * warm.max(0.0) - 0.06 * (-warm).max(0.0);
+            con = 1.0 + 0.04 * warm.max(0.0);
+            if p.is_ocean() {
+                tint = [tint[0] * 0.98, tint[1], tint[2] * 1.03];
+            }
+            // Marais (chaud et tres humide) : plus ternes et verdatres.
+            if p.downfall() > 0.85 && p.temperature() < 0.95 {
+                tint[1] *= 1.02;
+                sat -= 0.1;
+            }
+            // Le crepuscule dore, la nuit bleutee.
+            tint = [tint[0] * (1.0 + 0.06 * dusk), tint[1] * (1.0 + 0.01 * dusk), tint[2] * (1.0 - 0.05 * dusk)];
+            let night = 1.0 - day;
+            tint = [tint[0] * (1.0 - 0.05 * night), tint[1], tint[2] * (1.0 + 0.06 * night)];
+            sat -= 0.12 * night;
+            // Sous terre : le ciel ne se voit plus, l'ambiance s'efface.
+            let sky = self.light_at(eye)[0] as f32 / 255.0;
+            let under = 1.0 - sky;
+            for c in tint.iter_mut() {
+                *c = 1.0 + (*c - 1.0) * (1.0 - under);
+            }
+            sat = 1.0 + (sat - 1.0) * (1.0 - under) - 0.05 * under;
+            con += 0.03 * under;
+        } else if self.dim == 1 {
+            tint = [1.06, 0.97, 0.94];
+            (sat, con) = (1.08, 1.06);
+        } else if self.dim == 2 {
+            tint = [1.0, 0.97, 1.06];
+            sat = 1.05;
+        }
+        [tint[0], tint[1], tint[2], sat, con]
     }
 
     fn light_at(&self, p: Vec3) -> [u8; 4] {
@@ -6646,9 +6695,16 @@ impl App {
         {
             use std::sync::atomic::Ordering::Relaxed;
             let blend = st.biome_blend.min(7);
-            if mesh::SMOOTH.load(Relaxed) != st.smooth_light || mesh::BLEND.load(Relaxed) != blend || mesh::VARIED.load(Relaxed) != st.variants {
+            if mesh::SMOOTH.load(Relaxed) != st.smooth_light
+                || mesh::BLEND.load(Relaxed) != blend
+                || mesh::VARIED.load(Relaxed) != st.variants
+                || mesh::TUFTS.load(Relaxed) != st.tufts
+                || mesh::CONNECTED.load(Relaxed) != st.connected_glass
+            {
                 mesh::SMOOTH.store(st.smooth_light, Relaxed);
                 mesh::VARIED.store(st.variants, Relaxed);
+                mesh::TUFTS.store(st.tufts, Relaxed);
+                mesh::CONNECTED.store(st.connected_glass, Relaxed);
                 mesh::BLEND.store(blend, Relaxed);
                 let all: Vec<(i32, i32)> = self.world.chunks.keys().copied().collect();
                 self.dirty.extend(all);
@@ -7556,6 +7612,35 @@ impl App {
             fog = [0.6, 0.16, 0.02, 0.0];
             fog_end = 2.0;
         }
+        // La lumiere du ciel vient du soleil, ou de la lune la nuit (plus faible) : elle donne au relief, aux reflets de
+        // l'eau et aux ombres portees leur direction. Rien dans l'Abime ; a Zenith, un crepuscule fige.
+        let sun_dir = Vec3::new(ang.cos(), ang.sin(), 0.25).normalize();
+        let rise = |d: Vec3| ((d.y - 0.02) / 0.25).clamp(0.0, 1.0);
+        let (light_dir, light_k) = match self.dim {
+            0 => {
+                let (ks, km) = (rise(sun_dir), 0.35 * rise(-sun_dir));
+                let k = if ks >= km { ks } else { km } * (1.0 - self.rain * 0.7);
+                (if ks >= km { sun_dir } else { -sun_dir }, k)
+            }
+            2 => (Vec3::new(0.4, 0.85, 0.35).normalize(), 0.5),
+            _ => (Vec3::Y, 0.0),
+        };
+        // Les ombres du soleil : sa vue, orthographique, centree sur la camera ; recalee sur les pixels de la carte
+        // pour que les ombres ne fourmillent pas quand on bouge.
+        gfx.set_shadows(if pano.is_some() { 0 } else { st.sun_shadows });
+        let shadow_side = gfx.shadow_size;
+        let shadow_vp = {
+            let up = if light_dir.y.abs() > 0.99 { Vec3::Z } else { Vec3::Y };
+            let v = Mat4::look_at_rh(eye + light_dir * 300.0, eye, up);
+            let r = gfx::SHADOW_REACH;
+            let vp = Mat4::orthographic_rh(-r, r, -r, r, 1.0, 600.0) * v;
+            let half = shadow_side.max(1) as f32 / 2.0;
+            let o = vp.project_point3(Vec3::ZERO);
+            let snap = Mat4::from_translation(Vec3::new((o.x * half).round() / half - o.x, (o.y * half).round() / half - o.y, 0.0));
+            snap * vp
+        };
+        let rich = gfx.rich;
+        let shadows = if shadow_side > 0 && rich { 0.8 * light_k } else { 0.0 };
         let u = Uniforms {
             view_proj: (proj * view).to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.clock],
@@ -7564,8 +7649,49 @@ impl App {
             sun: [sun_tint[0], sun_tint[1], sun_tint[2], 0.0],
             // Textures en 128 : l'atlas a un niveau de detail de plus, le dernier choisi se decale d'autant.
             opts: [st.filtering as f32, (1u32 << st.aniso) as f32, (st.mipmaps as usize + texres::scale() - 1) as f32, st.cutout_leaves as u8 as f32],
-            look: [st.light_steps, if st.smooth_light { st.corner_shadows } else { 0.0 }, st.relief, 0.0],
+            look: [st.light_steps, if st.smooth_light { st.corner_shadows } else { 0.0 }, st.relief, rich as u8 as f32],
+            light: [light_dir.x, light_dir.y, light_dir.z, light_k],
+            fx: [if rich { st.relief_mode as f32 } else { 0.0 }, st.bevel, shadows, if rich { st.water as f32 } else { st.water.min(1) as f32 }],
+            zenith: [zenith[0], zenith[1], zenith[2], shadow_side as f32],
+            shadow_vp: shadow_vp.to_cols_array_2d(),
         };
+        // La passe finale : le soleil a l'ecran (ses rayons), le halo, l'ambiance de la contree, les nuages en volume.
+        let fx = {
+            let clip = proj * view * (eye + sun_dir * 100.0).extend(1.0);
+            let on_screen = clip.w > 0.0;
+            let ndc = clip.truncate() / clip.w.max(1e-4);
+            let sun_k = rise(sun_dir) * (1.0 - self.rain);
+            let surface = self.dim == 0 && !self.underwater && !self.underlava && !self.underpowder;
+            let rays = if st.god_rays && surface && on_screen && pano.is_none() { 0.55 * sun_k } else { 0.0 };
+            let target = if st.grading { self.grade_target(eye, day, dusk) } else { [1.0, 1.0, 1.0, 1.0, 1.0] };
+            let k = 1.0 - (-dt * 1.2).exp();
+            for (g, t) in self.grade.iter_mut().zip(target) {
+                *g += (t - *g) * k;
+            }
+            gfx::PostFx {
+                sun_uv: [ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5],
+                rays,
+                bloom: st.bloom,
+                grade: [self.grade[0], self.grade[1], self.grade[2]],
+                saturation: self.grade[3],
+                contrast: self.grade[4],
+                clouds: if st.vol_clouds && st.clouds && surface { 0.48 + 0.4 * self.rain } else { 0.0 },
+                cloud_y: CLOUD_Y,
+                time: self.clock,
+                eye: eye.to_array(),
+                right: right.to_array(),
+                up: up.to_array(),
+                fwd: dir.to_array(),
+                aspect: w / h,
+                sun_dir: sun_dir.to_array(),
+                daylight: day,
+                rain: self.rain,
+                sun_tint,
+                zenith,
+                horizon,
+            }
+        };
+        let vol_clouds = fx.clouds > 0.0 && rich;
 
         // Les listes de l'image precedente, videes : leur memoire resert (elles etaient refaites de zero a chaque image).
         let [mut sky_v, mut ents, mut glow, mut through, mut overlay] = std::mem::take(&mut self.spare);
@@ -9069,7 +9195,7 @@ impl App {
                 }
             }
         }
-        if st.clouds && self.dim == 0 && !self.underwater {
+        if st.clouds && self.dim == 0 && !self.underwater && !vol_clouds {
             self.push_clouds(&mut overlay, eye, right, up, fog_end.min(st.cloud_dist as f32 * 16.0), st.cloud_fast);
         }
         if !self.border.untouched() {
@@ -9341,7 +9467,7 @@ impl App {
                 self.debug_say(&format!("Capture d'écran enregistrée : {}", shared::texte::event(shared::texte::EV_FILE, &folder, &format!("§n{name}§r"))));
             }
         }
-        FrameOut { u, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
+        FrameOut { u, fx, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
     }
 }
 
@@ -9404,6 +9530,8 @@ pub struct Shell {
     pub ext_page: Option<extensions::Page>,
     /// Les pages des textures (resolution, relief, lumiere) et des packs de ressources.
     pub tex_page: bool,
+    /// L'onglet de la page des textures : 0 les textures, 1 la lumiere et l'eau.
+    pub tex_tab: u8,
     pub packs_page: Option<packs::Page>,
     /// L'editeur de skin, quand il est ouvert.
     pub skin: Option<skin::Editor>,
@@ -9489,6 +9617,8 @@ pub struct ReglagesPage {
 /// resolution choisie des textures des blocs (`texres`).
 fn build_assets() -> (atlas::Img, Vec<Model>, items3d::Shapes, Vec<String>) {
     let mut out = build_raw();
+    // Le relief se lit sur l'atlas a la resolution du dessin (les empreintes des blocs dessines par formules).
+    texres::make_relief(&out.0);
     texres::apply(&mut out.0);
     out
 }
@@ -10149,7 +10279,7 @@ impl Shell {
                 // G21 : un menu ouvert en partie (la pause, les parametres, le carnet, l'emaki) floute la scene ;
                 // les inventaires, eux, la laissent nette (isInGameUi).
                 let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };
-                let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur };
+                let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx };
                 gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &o.glow, &o.through, &ui.v)
             }
             // G110 : hors partie, le panorama du titre tourne derriere les menus ; hors de l'ecran titre, flou comme
@@ -10159,7 +10289,7 @@ impl Shell {
                 let (w, h) = gfx.size();
                 let u = panorama::uniforms(self.pano_spin, w, h, self.t);
                 let blur = if self.screen != Screen::Title { self.settings.menu_blur as f32 } else { 0.0 };
-                let post = Post { tan_half: (panorama::FOV.to_radians() / 2.0).tan(), ink: 0.0, filter: 0.0, blur };
+                let post = Post { tan_half: (panorama::FOV.to_radians() / 2.0).tan(), ink: 0.0, filter: 0.0, blur, fx: Default::default() };
                 gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &panorama::cube(), &[], &[], &[], &[], &ui.v);
             }
         }
@@ -10692,6 +10822,7 @@ pub fn run() {
         library: None,
         ext_page: None,
         tex_page: false,
+        tex_tab: 0,
         packs_page: None,
         skin: None,
         touch: touch::Touch::new(cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) || std::env::var_os("EPICUBE_TACTILE").is_some()),

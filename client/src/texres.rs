@@ -53,6 +53,147 @@ pub fn clear_hd() {
     if let Ok(mut m) = HD_TILES.lock() {
         *m = None;
     }
+    if let Ok(mut m) = RELIEF_TILES.lock() {
+        *m = None;
+    }
+}
+
+/// Les cases du relief d'un pack (`textures/relief.png`) : 64 pixels de cote, RGBA (hauteur, brillance, lueur).
+static RELIEF_TILES: Mutex<Option<HashMap<u16, Vec<u8>>>> = Mutex::new(None);
+
+/// Garde la case `tile` du relief d'un pack.
+pub fn put_relief(tile: u16, px: Vec<u8>) {
+    if let Ok(mut m) = RELIEF_TILES.lock() {
+        m.get_or_insert_with(HashMap::new).insert(tile, px);
+    }
+}
+
+/// La carte de relief de l'atlas, faite avec lui (`make_relief`) : la carte graphique la prend a l'envoi de l'atlas.
+static RELIEF: Mutex<Option<std::sync::Arc<Vec<u8>>>> = Mutex::new(None);
+
+pub fn relief_map() -> Option<std::sync::Arc<Vec<u8>>> {
+    RELIEF.lock().ok().and_then(|r| r.clone())
+}
+
+/// Les tuiles des blocs qui brillent d'eux-memes (lave, lanternes, torches, feu...) : leurs pixels clairs
+/// rayonnent un halo (voir la passe finale).
+pub fn glow_tiles() -> &'static [bool] {
+    static SET: OnceLock<Vec<bool>> = OnceLock::new();
+    SET.get_or_init(|| {
+        use shared::blocks;
+        let mut set = vec![false; PAGES * 1024];
+        for b in blocks::base_ids() {
+            for m in 0..16 {
+                if blocks::emit(b, m) < 7 {
+                    continue;
+                }
+                for f in 0..6 {
+                    let t = blocks::tile(b, m, f) as usize;
+                    if t < set.len() && t / 1024 != 1 {
+                        set[t] = true;
+                    }
+                }
+            }
+        }
+        set
+    })
+}
+
+/// Les dessins par formules encore en place dans l'atlas (un pack ne les a pas recouverts), par tuile.
+fn live_natives(img: &[u8]) -> Vec<(u16, crate::pixels::Recipe)> {
+    let tiles = img.len() / (AT * 4) / TILE * 32;
+    crate::pixels::natives()
+        .into_iter()
+        .filter(|(t, sum, _)| (*t as usize) < tiles && crate::pixels::tile_sum(img, *t) == *sum)
+        .map(|(t, _, r)| (t, r))
+        .collect()
+}
+
+/// Le relief de toute la carte, d'apres l'atlas a la resolution du dessin : une image RGBA comme l'atlas (les pages
+/// empilees, AT de large, des tuiles de 64), ou R est la hauteur (0 au creux, 255 au sommet), G la brillance, B la
+/// lueur (les pixels qui rayonnent). Les blocs dessines par formules donnent leur vraie hauteur ; un pack peut donner
+/// la sienne (`textures/relief.png`) ; ailleurs, la clarte de chaque pixel, rapportee a celle de sa tuile.
+pub fn make_relief(img: &Img) {
+    let pages = img.0.len() / (AT * AT * 4);
+    let mut out = vec![0u8; AT * AT * pages * 4];
+    let level = level();
+    let res = if level >= 2 { TILE } else { TILE / 2 };
+    let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
+    let packed = RELIEF_TILES.lock().ok().and_then(|m| m.clone()).unwrap_or_default();
+    let glow = glow_tiles();
+    for t in 0..pages * 1024 {
+        if t / 1024 == 1 {
+            continue;
+        }
+        let px = read_tile(img, t);
+        let mut tile = match (packed.get(&(t as u16)), natives.get(&(t as u16))) {
+            (Some(p), _) => p.clone(),
+            (None, Some(recipe)) => {
+                let art = recipe(res);
+                let k = TILE / res;
+                let mut v = vec![0u8; TILE * TILE * 4];
+                for y in 0..TILE {
+                    for x in 0..TILE {
+                        let i = (y / k) * res + x / k;
+                        let o = (y * TILE + x) * 4;
+                        v[o..o + 4].copy_from_slice(&[art.h[i], art.shine[i], 0, 255]);
+                    }
+                }
+                v
+            }
+            (None, None) => lum_relief(&px),
+        };
+        if glow.get(t).copied().unwrap_or(false) {
+            for (o, p) in tile.chunks_mut(4).zip(px.chunks(4)) {
+                if p[3] > 128 {
+                    let l = (p[0] as f32 * 0.299 + p[1] as f32 * 0.587 + p[2] as f32 * 0.114) / 255.0;
+                    o[2] = (((l - 0.4) / 0.35).clamp(0.0, 1.0) * 255.0) as u8;
+                }
+            }
+        }
+        let (ox, oy) = origin(t);
+        for y in 0..TILE {
+            let i = ((oy + y) * AT + ox) * 4;
+            out[i..i + TILE * 4].copy_from_slice(&tile[y * TILE * 4..(y + 1) * TILE * 4]);
+        }
+    }
+    if let Ok(mut r) = RELIEF.lock() {
+        *r = Some(std::sync::Arc::new(out));
+    }
+}
+
+/// Le relief d'une tuile sans hauteur connue : la clarte de chaque pixel, rapportee a la moyenne de la tuile.
+pub fn lum_relief(px: &[u8]) -> Vec<u8> {
+    let luma = |p: &[u8]| (p[0] as f32 * 0.299 + p[1] as f32 * 0.587 + p[2] as f32 * 0.114) / 255.0;
+    let (mut sum, mut n) = (0.0, 0.0);
+    for p in px.chunks(4).filter(|p| p[3] > 128) {
+        sum += luma(p);
+        n += 1.0;
+    }
+    let mean = if n > 0.0 { sum / n } else { 0.5 };
+    px.chunks(4).flat_map(|p| {
+        let h = if p[3] > 128 { ((0.5 + (luma(p) - mean) * 1.6).clamp(0.0, 1.0) * 255.0) as u8 } else { 0 };
+        [h, 0, 0, 255]
+    }).collect()
+}
+
+/// Le relief d'une page entiere de tuiles (celle des mods), d'apres leur clarte.
+pub fn lum_page(page: &[u8]) -> Vec<u8> {
+    let mut out = vec![0u8; AT * AT * 4];
+    for t in 0..1024 {
+        let (ox, oy) = ((t % 32) * TILE, (t / 32) * TILE);
+        let mut px = Vec::with_capacity(TILE * TILE * 4);
+        for y in 0..TILE {
+            let i = ((oy + y) * AT + ox) * 4;
+            px.extend_from_slice(&page[i..i + TILE * 4]);
+        }
+        let r = lum_relief(&px);
+        for y in 0..TILE {
+            let i = ((oy + y) * AT + ox) * 4;
+            out[i..i + TILE * 4].copy_from_slice(&r[y * TILE * 4..(y + 1) * TILE * 4]);
+        }
+    }
+    out
 }
 
 /// Garde la case `tile` d'un atlas deux fois plus grand (pack de ressources en 128).
@@ -117,8 +258,15 @@ pub fn apply(img: &mut Img) {
         return;
     }
     let tiles = img.0.len() / (AT * 4) / TILE * 32;
+    // Les blocs dessines par formules se redessinent a 64 (avant toute retouche de l'atlas : leur empreinte doit etre
+    // celle du dessin en 32).
+    let natives: HashMap<u16, crate::pixels::Recipe> = if level >= 2 { live_natives(&img.0).into_iter().collect() } else { HashMap::new() };
     for (t, on) in block_tiles().iter().enumerate() {
         if !*on || t >= tiles {
+            continue;
+        }
+        if let Some(recipe) = natives.get(&(t as u16)) {
+            write_tile(img, t, &recipe(TILE).rgba());
             continue;
         }
         let px = read_tile(img, t);
@@ -271,10 +419,12 @@ pub fn page_hd(img: &[u8], page: usize) -> Vec<u8> {
     let level = level();
     let hd = HD_TILES.lock().ok().and_then(|m| m.clone()).unwrap_or_default();
     let blocks = block_tiles();
+    let natives: HashMap<u16, crate::pixels::Recipe> = if level == HD { live_natives(img).into_iter().filter(|(t, _)| *t as usize / 1024 == page).collect() } else { HashMap::new() };
     for t in page * 1024..(page + 1) * 1024 {
         let custom = if level >= 2 { hd.get(&(t as u16)).cloned() } else { None };
         let tile = match custom {
             Some(px) => px,
+            None if natives.contains_key(&(t as u16)) => natives[&(t as u16)](2 * TILE).rgba(),
             None if level == HD && blocks.get(t).copied().unwrap_or(false) => {
                 let (ox, oy) = ((t % 32) * TILE, (t % 1024 / 32) * TILE);
                 let mut px = Vec::with_capacity(TILE * TILE * 4);
@@ -367,33 +517,43 @@ fn planche() {
     use shared::blocks::t;
     let Ok(path) = std::env::var("EPICUBE_PLANCHE") else { return };
     let img = crate::atlas::build();
+    let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
     let wood = |k| shared::woods::tile_of(0, k);
-    let tiles = [t::GRASS_TOP, t::GRASS_SIDE, t::DIRT, t::STONE, t::SAND, t::GRAVEL, wood(shared::woods::T_PLANKS), wood(shared::woods::T_BARK), wood(shared::woods::T_RINGS), wood(shared::woods::T_LEAVES), t::COBBLE, t::OBSIDIAN];
+    let tiles = [
+        t::GRASS_TOP, t::GRASS_SIDE, t::DIRT, t::STONE, t::SAND, t::GRAVEL, wood(shared::woods::T_PLANKS), wood(shared::woods::T_BARK),
+        wood(shared::woods::T_RINGS), wood(shared::woods::T_LEAVES), t::COBBLE, t::SNOW, t::COAL_ORE, t::IRON_ORE, t::GOLD_ORE, t::DIAMOND_ORE,
+    ];
     let cell = 2 * 2 * TILE; // la tuile en 128, deux fois
     for (part, tiles) in tiles.chunks(4).enumerate() {
-    let (w, h) = (4 * (cell + 8), tiles.len() * (cell + 8));
-    let mut out = vec![30u8; w * h * 4];
-    for (r, tile) in tiles.iter().enumerate() {
-        let src = read_tile(&img, *tile as usize);
-        for lvl in 0..4 {
-            let big = match lvl {
-                0 => upscale(&reduce(&src, 16), TILE, TILE, 2),
-                1 => upscale(&src, TILE, TILE, 2),
-                2 => upscale(&detail(&src, TILE, *tile as u32), TILE, TILE, 2),
-                _ => detail(&src, 2 * TILE, *tile as u32),
-            };
-            let side = 2 * TILE;
-            for y in 0..cell {
-                for x in 0..cell {
-                    let i = ((y % side) * side + x % side) * 4;
-                    let (ox, oy) = (lvl * (cell + 8) + x, r * (cell + 8) + y);
-                    let o = (oy * w + ox) * 4;
-                    out[o..o + 4].copy_from_slice(&big[i..i + 4]);
-                    out[o + 3] = 255;
+        // En colonnes : 16, 32, 64, 128, puis la hauteur en 64.
+        let (w, h) = (5 * (cell + 8), tiles.len() * (cell + 8));
+        let mut out = vec![30u8; w * h * 4];
+        for (r, tile) in tiles.iter().enumerate() {
+            let src = read_tile(&img, *tile as usize);
+            let native = natives.get(tile);
+            for lvl in 0..5 {
+                let big = match (lvl, native) {
+                    (0, _) => upscale(&reduce(&src, 16), TILE, TILE, 2),
+                    (1, _) => upscale(&src, TILE, TILE, 2),
+                    (2, Some(n)) => upscale(&n(TILE).rgba(), TILE, TILE, 2),
+                    (2, None) => upscale(&detail(&src, TILE, *tile as u32), TILE, TILE, 2),
+                    (3, Some(n)) => n(2 * TILE).rgba(),
+                    (3, None) => detail(&src, 2 * TILE, *tile as u32),
+                    (_, Some(n)) => upscale(&n(TILE).h.iter().flat_map(|v| [*v, *v, *v, 255]).collect::<Vec<u8>>(), TILE, TILE, 2),
+                    (_, None) => upscale(&lum_relief(&src).chunks(4).flat_map(|p| [p[0], p[0], p[0], 255]).collect::<Vec<u8>>(), TILE, TILE, 2),
+                };
+                let side = 2 * TILE;
+                for y in 0..cell {
+                    for x in 0..cell {
+                        let i = ((y % side) * side + x % side) * 4;
+                        let (ox, oy) = (lvl * (cell + 8) + x, r * (cell + 8) + y);
+                        let o = (oy * w + ox) * 4;
+                        out[o..o + 4].copy_from_slice(&big[i..i + 4]);
+                        out[o + 3] = 255;
+                    }
                 }
             }
         }
-    }
-    std::fs::write(path.replace(".png", &format!("-{part}.png")), crate::assets::encode_png(&out, w as u32, h as u32).unwrap()).unwrap();
+        std::fs::write(path.replace(".png", &format!("-{part}.png")), crate::assets::encode_png(&out, w as u32, h as u32).unwrap()).unwrap();
     }
 }

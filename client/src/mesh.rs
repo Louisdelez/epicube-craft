@@ -82,6 +82,14 @@ pub const AO_STEP: u8 = 25;
 /// meme motif repete a l'identique.
 pub static VARIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
+/// Des touffes d'herbe en volume sur les blocs d'herbe a l'air libre (Parametres > Textures).
+pub static TUFTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// Les vitres et les shoji voisins se raccordent (Parametres > Textures).
+pub static CONNECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// La marque d'une vitre raccordee dans `light.w` : 16 + les cotes raccordes (1 a droite, 2 en bas de sa tuile).
+pub const GLASS_MARK: u8 = 16;
+
 /// Les tuiles qui peuvent tourner : leur dessin n'a ni haut ni bas.
 fn turnable(tile: u16) -> bool {
     static SET: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
@@ -721,6 +729,25 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                                 };
                                 light[k] = [s, bk.max(glow), ao, wave];
                             }
+                            // Une vitre raccordee : ses voisines de la meme vitre, a droite et en bas de sa tuile (les
+                            // coins 0 -> 1 vont vers la droite, 3 -> 0 vers le bas).
+                            if shared::dyes::is_glass(b) && CONNECTED.load(std::sync::atomic::Ordering::Relaxed) {
+                                let step = |a: [f32; 3], c: [f32; 3]| [(c[0] - a[0]) as i32, (c[1] - a[1]) as i32, (c[2] - a[2]) as i32];
+                                let same = |d: [i32; 3]| {
+                                    let ny = y as i32 + d[1];
+                                    if ny < 0 || ny >= H as i32 {
+                                        return false;
+                                    }
+                                    let j = (ny as usize * P + (pz as i32 + d[2]) as usize) * P + (px as i32 + d[0]) as usize;
+                                    bl[j] == b
+                                };
+                                let mask = same(step(corners[0], corners[1])) as u8 | (same(step(corners[3], corners[0])) as u8) << 1;
+                                if mask != 0 {
+                                    for l in light.iter_mut() {
+                                        l[3] = GLASS_MARK + mask;
+                                    }
+                                }
+                            }
                             let sd = SHADE[f];
                             let (v, ix) = if trans { (&mut out.tv, &mut out.ti) } else { (&mut out.ov, &mut out.oi) };
                             // Le carreau d'Arita tourne son motif du cote ou il regarde (meta : son sens dans DIRS4).
@@ -733,6 +760,30 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                                 0
                             };
                             quad_r(v, ix, pos, tl, rot, [[sd, sd, sd, 255]; 4], light);
+                        }
+                        // Des touffes d'herbe en volume sur l'herbe a l'air libre : deux plans en croix, bas et serres,
+                        // places et tournes selon la position ; leur pointe se balance. Elles prennent la teinte du pays.
+                        if b == GRASS && above == AIR && TUFTS.load(std::sync::atomic::Ordering::Relaxed) {
+                            let (gx, gz) = (cx * 16 + x as i32, cz * 16 + z as i32);
+                            let h = variant(gx, y as i32, gz, 9) as f32;
+                            let pick = variant(gz, gx, y as i32, 3);
+                            if pick < 5 {
+                                let i1 = i + LAYER;
+                                let lt = [sky[i1] * 17, blk[i1] * 17, 0, 0];
+                                let top = [lt[0], lt[1], 0, 128];
+                                let (ox, oz) = (0.2 + 0.08 * (h % 4.0), 0.2 + 0.08 * (pick as f32 % 4.0));
+                                let tall = 0.3 + 0.04 * h;
+                                let wide = 0.55;
+                                for (p0, p1) in [((0.0, 0.0), (wide, wide)), ((0.0, wide), (wide, 0.0))] {
+                                    let pos = [
+                                        [wx + ox + p0.0, wy + 1.0, wz + oz + p0.1],
+                                        [wx + ox + p1.0, wy + 1.0, wz + oz + p1.1],
+                                        [wx + ox + p1.0, wy + 1.0 + tall, wz + oz + p1.1],
+                                        [wx + ox + p0.0, wy + 1.0 + tall, wz + oz + p0.1],
+                                    ];
+                                    quad(&mut out.ov, &mut out.oi2, pos, tile(TALLGRASS, 0, 0), [[255; 4]; 4], [lt, lt, top, top]);
+                                }
+                            }
                         }
                     }
                     Shape::Cross if shared::sango::is(b) => {

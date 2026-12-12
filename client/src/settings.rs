@@ -156,6 +156,28 @@ pub struct Settings {
     pub light_steps: f32,
     /// Les packs de ressources allumes, du plus prioritaire au moins prioritaire (voir `packs`).
     pub packs: Vec<String>,
+    /// Le relief : 0 simple (la lumiere seule), 1 profond (les textures se creusent, vues de biais), 2 profond avec
+    /// ses ombres (les bosses ombrent les creux). Ordinateur seulement au-dela de 0.
+    pub relief_mode: u8,
+    /// Les aretes des blocs adoucies, comme biseautees (0 a 1).
+    pub bevel: f32,
+    /// Des touffes d'herbe en volume sur les blocs d'herbe.
+    pub tufts: bool,
+    /// Les vitres et les shoji voisins se raccordent : un seul grand panneau.
+    pub connected_glass: bool,
+    /// L'eau : 0 simple, 1 vagues et reflets du ciel et du soleil, 2 et sa profondeur (plus sombre et opaque au
+    /// fond).
+    pub water: u8,
+    /// Les ombres du soleil : 0 aucune, 1 fines, 2 tres fines (ordinateur).
+    pub sun_shadows: u8,
+    /// Le halo autour des lumieres (lave, lanternes, torches...), de 0 a 1 (ordinateur).
+    pub bloom: f32,
+    /// Les rayons du soleil a travers les feuillages et les reliefs (ordinateur).
+    pub god_rays: bool,
+    /// Les nuages en volume, a la place des nuages en cases (ordinateur).
+    pub vol_clouds: bool,
+    /// L'ambiance de chaque contree : chaude au desert, fraiche dans la neige, vive dans la jungle...
+    pub grading: bool,
 }
 
 impl Default for Settings {
@@ -263,6 +285,16 @@ impl Default for Settings {
             corner_shadows: 0.6,
             light_steps: 0.6,
             packs: Vec::new(),
+            relief_mode: if crate::texres::HD_OFFERED { 2 } else { 0 },
+            bevel: if crate::texres::HD_OFFERED { 0.4 } else { 0.0 },
+            tufts: crate::texres::HD_OFFERED,
+            connected_glass: true,
+            water: if crate::texres::HD_OFFERED { 2 } else { 1 },
+            sun_shadows: if crate::texres::HD_OFFERED { 1 } else { 0 },
+            bloom: if crate::texres::HD_OFFERED { 0.6 } else { 0.0 },
+            god_rays: crate::texres::HD_OFFERED,
+            vol_clouds: false,
+            grading: true,
         }
     }
 }
@@ -294,6 +326,22 @@ impl Settings {
         self.improved_transparency = transp;
         self.aniso = aniso;
         self.filtering = filt;
+        // Le relief, les ombres du soleil, l'eau, la lumiere et les nuages (ordinateur ; les telephones gardent le
+        // rendu leger, quoi qu'en dise le prereglage).
+        if crate::texres::HD_OFFERED {
+            let (relief, shadows, water, bloom, rays, vol, tufts) = match p {
+                0 => (0, 0, 1, 0.0, false, false, false),
+                1 => (2, 1, 2, 0.6, true, false, true),
+                _ => (2, 2, 2, 0.8, true, true, true),
+            };
+            self.relief_mode = relief;
+            self.sun_shadows = shadows;
+            self.water = water;
+            self.bloom = bloom;
+            self.god_rays = rays;
+            self.vol_clouds = vol;
+            self.tufts = tufts;
+        }
     }
 
     /// G33 : le prereglage que suivent les reglages, 3 (personnalise) si aucun.
@@ -424,6 +472,16 @@ impl Settings {
                 "ombres_coins" => s.corner_shadows = v.parse().unwrap_or(s.corner_shadows).clamp(0.0, 1.0),
                 "aplats_lumiere" => s.light_steps = v.parse().unwrap_or(s.light_steps).clamp(0.0, 1.0),
                 "packs" => s.packs = v.split(',').filter(|id| shared::mods::valid_id(id)).map(str::to_string).collect(),
+                "relief_profond" => s.relief_mode = v.parse().unwrap_or(s.relief_mode).min(2),
+                "aretes_adoucies" => s.bevel = v.parse().unwrap_or(s.bevel).clamp(0.0, 1.0),
+                "touffes_herbe" => s.tufts = flag,
+                "vitres_raccordees" => s.connected_glass = flag,
+                "eau" => s.water = v.parse().unwrap_or(s.water).min(2),
+                "ombres_soleil" => s.sun_shadows = v.parse().unwrap_or(s.sun_shadows).min(2),
+                "halo" => s.bloom = v.parse().unwrap_or(s.bloom).clamp(0.0, 1.0),
+                "rayons_soleil" => s.god_rays = flag,
+                "nuages_volume" => s.vol_clouds = flag,
+                "ambiance_contrees" => s.grading = flag,
                 k if k.starts_with("extension_") => {
                     let id = &k["extension_".len()..];
                     if shared::mods::valid_id(id) {
@@ -505,6 +563,10 @@ impl Settings {
             )
             + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
             + &format!("textures_resolution={}\nvariantes_blocs={}\nrelief_blocs={}\nombres_coins={}\naplats_lumiere={}\npacks={}\n", self.tex_res, self.variants as u8, self.relief, self.corner_shadows, self.light_steps, self.packs.join(","))
+            + &format!(
+                "relief_profond={}\naretes_adoucies={}\ntouffes_herbe={}\nvitres_raccordees={}\neau={}\nombres_soleil={}\nhalo={}\nrayons_soleil={}\nnuages_volume={}\nambiance_contrees={}\n",
+                self.relief_mode, self.bevel, self.tufts as u8, self.connected_glass as u8, self.water, self.sun_shadows, self.bloom, self.god_rays as u8, self.vol_clouds as u8, self.grading as u8
+            )
             + &self.extensions.iter().map(|(id, on)| format!("extension_{id}={}\n", *on as u8)).collect::<String>()
             + &crate::audio::CATS.iter().zip(self.vol_cats).map(|(c, v)| format!("{}={v}\n", c.1)).collect::<String>()
             + &self.controls.to_text();

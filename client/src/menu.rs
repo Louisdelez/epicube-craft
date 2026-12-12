@@ -1154,64 +1154,100 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 return action;
             }
             if sh.tex_page {
-                // Les textures : leur resolution (voir `texres`), les variantes et le relief des blocs, les ombres des
-                // coins et les aplats de lumiere.
+                // Deux onglets : les textures (resolution, variantes, relief, aretes, ombres des coins, aplats, touffes
+                // d'herbe, vitres raccordees, packs), puis la lumiere et l'eau (ombres du soleil, halo, rayons, nuages en
+                // volume, eau, ambiance des contrees). Les effets lourds sont pour l'ordinateur.
+                let desk = crate::texres::HD_OFFERED;
+                for (k, name) in ["Textures", "Lumière et eau"].iter().enumerate() {
+                    let tx = if k == 0 { x1 } else { x2 };
+                    let on = sh.tex_tab == k as u8;
+                    let label = if on { format!("> {name} <") } else { name.to_string() };
+                    if wd.button(tx, row(0.0), cw, bh, &label) {
+                        sh.tex_tab = k as u8;
+                    }
+                }
                 let st = &mut sh.settings;
-                let top = if crate::texres::HD_OFFERED { 4 } else { 3 };
-                if wd.button(x1, row(0.0), cw, bh, &format!("Résolution : {}", crate::texres::LEVELS[st.tex_res.min(3) as usize])) {
-                    st.tex_res = (st.tex_res + 1) % top;
-                }
-                wd.toggle(x1, row(1.0), cw, bh, "Variantes des blocs", &mut st.variants);
                 let pct = |v: f32, zero: &str| if v <= 0.0 { zero.to_string() } else { format!("{:.0} %", v * 100.0) };
-                let mut v = st.relief;
-                wd.slider(70, x1, row(2.0), cw, bh, &format!("Relief des blocs : {}", pct(v, "non")), &mut v, &mut sh.drag);
-                st.relief = (v * 20.0).round() / 20.0;
-                let mut v = st.corner_shadows;
-                wd.slider(71, x1, row(3.0), cw, bh, &format!("Ombres des coins : {}", pct(v, "non")), &mut v, &mut sh.drag);
-                st.corner_shadows = (v * 20.0).round() / 20.0;
-                let mut v = st.light_steps;
-                wd.slider(72, x1, row(4.0), cw, bh, &format!("Aplats de lumière : {}", pct(v, "lumière continue")), &mut v, &mut sh.drag);
-                st.light_steps = (v * 20.0).round() / 20.0;
-                // A droite, ce que fait la resolution choisie.
-                let about = match st.tex_res {
-                    0 => "16 x 16 : le dessin réduit de moitié, de gros pixels nets.".to_string(),
-                    1 => "32 x 32 : le dessin du jeu, tel quel.".to_string(),
-                    2 => "64 x 64 : chaque pixel du dessin prend du relief (un liseré clair côté lumière, une ombre de l'autre) et un grain fin. Même mémoire que le 32.".to_string(),
-                    _ => "128 x 128 : le relief en plus fin encore ; les packs dessinés en 128 s'affichent en entier. Ordinateur seulement : environ 800 Mo de mémoire graphique.".to_string(),
-                };
-                let pending = match (st.tex_res == crate::texres::HD, crate::texres::scale() == 2) {
-                    (true, false) => Some("Relancez le jeu pour passer en 128 x 128 (en attendant : 64 x 64)."),
-                    (false, true) => Some("Relancez le jeu pour libérer la mémoire du 128 x 128."),
-                    _ => None,
-                };
-                let mut ty = row(0.0) + 2.0 * s;
-                for l in crate::chatbox::wrap(&about, s, cw) {
-                    wd.ui.text(x2, ty, s, &l, GREY);
-                    ty += 10.0 * s;
+                let mut note: Vec<(String, [f32; 4])> = Vec::new();
+                if sh.tex_tab == 0 {
+                    let top = if desk { 4 } else { 3 };
+                    if wd.button(x1, row(1.0), cw, bh, &format!("Résolution : {}", crate::texres::LEVELS[st.tex_res.min(3) as usize])) {
+                        st.tex_res = (st.tex_res + 1) % top;
+                    }
+                    wd.toggle(x1, row(2.0), cw, bh, "Variantes des blocs", &mut st.variants);
+                    let mut v = st.relief;
+                    wd.slider(70, x1, row(3.0), cw, bh, &format!("Relief des blocs : {}", pct(v, "non")), &mut v, &mut sh.drag);
+                    st.relief = (v * 20.0).round() / 20.0;
+                    if desk {
+                        let modes = ["simple", "profond", "profond + ombres"];
+                        if wd.button(x1, row(4.0), cw, bh, &format!("Relief : {}", modes[st.relief_mode.min(2) as usize])) {
+                            st.relief_mode = (st.relief_mode + 1) % 3;
+                        }
+                        let mut v = st.bevel;
+                        wd.slider(73, x1, row(5.0), cw, bh, &format!("Arêtes adoucies : {}", pct(v, "non")), &mut v, &mut sh.drag);
+                        st.bevel = (v * 20.0).round() / 20.0;
+                    }
+                    let mut v = st.corner_shadows;
+                    wd.slider(71, x2, row(1.0), cw, bh, &format!("Ombres des coins : {}", pct(v, "non")), &mut v, &mut sh.drag);
+                    st.corner_shadows = (v * 20.0).round() / 20.0;
+                    let mut v = st.light_steps;
+                    wd.slider(72, x2, row(2.0), cw, bh, &format!("Aplats de lumière : {}", pct(v, "lumière continue")), &mut v, &mut sh.drag);
+                    st.light_steps = (v * 20.0).round() / 20.0;
+                    wd.toggle(x2, row(3.0), cw, bh, "Touffes d'herbe", &mut st.tufts);
+                    wd.toggle(x2, row(4.0), cw, bh, "Vitres raccordées", &mut st.connected_glass);
+                    if !crate::plat::WEB && wd.button(x2, row(5.0), cw, bh, "Packs de ressources") {
+                        sh.packs_page = Some(crate::packs::Page::open());
+                    }
+                    // Ce que fait la resolution choisie, et s'il faut relancer.
+                    let about = match st.tex_res {
+                        0 => "16 x 16 : le dessin réduit de moitié, de gros pixels nets.",
+                        1 => "32 x 32 : le dessin du jeu, tel quel.",
+                        2 => "64 x 64 : herbe, pierre, bois, minerais... redessinés en 64, avec plus de détails ; les autres blocs prennent un liseré de relief.",
+                        _ => "128 x 128 : les blocs redessinés en 128, plus fins encore. Environ 800 Mo de mémoire graphique.",
+                    };
+                    note.push((about.to_string(), GREY));
+                    match (st.tex_res == crate::texres::HD, crate::texres::scale() == 2) {
+                        (true, false) => note.push(("Relancez le jeu pour passer en 128 x 128 (en attendant : 64 x 64).".into(), [1.0, 0.85, 0.4, 1.0])),
+                        (false, true) => note.push(("Relancez le jeu pour libérer la mémoire du 128 x 128.".into(), [1.0, 0.85, 0.4, 1.0])),
+                        _ => {}
+                    }
+                    if desk {
+                        note.push(("Relief profond : la texture se creuse vue de biais ; avec ses ombres, les bosses ombrent les creux.".into(), GREY));
+                    }
+                } else if desk {
+                    let shadows = ["non", "fines", "très fines"];
+                    if wd.button(x1, row(1.0), cw, bh, &format!("Ombres du soleil : {}", shadows[st.sun_shadows.min(2) as usize])) {
+                        st.sun_shadows = (st.sun_shadows + 1) % 3;
+                    }
+                    let mut v = st.bloom;
+                    wd.slider(74, x1, row(2.0), cw, bh, &format!("Halo des lumières : {}", pct(v, "non")), &mut v, &mut sh.drag);
+                    st.bloom = (v * 20.0).round() / 20.0;
+                    wd.toggle(x1, row(3.0), cw, bh, "Rayons du soleil", &mut st.god_rays);
+                    wd.toggle(x1, row(4.0), cw, bh, "Nuages en volume", &mut st.vol_clouds);
+                    let water = ["simple", "vagues et reflets", "profonde"];
+                    if wd.button(x2, row(1.0), cw, bh, &format!("Eau : {}", water[st.water.min(2) as usize])) {
+                        st.water = (st.water + 1) % 3;
+                    }
+                    wd.toggle(x2, row(2.0), cw, bh, "Ambiance des contrées", &mut st.grading);
+                    note.push(("Ombres du soleil : les arbres, les maisons et les falaises font de l'ombre, qui tourne avec le soleil.".into(), GREY));
+                    note.push(("Halo : la lave, les lanternes et les torches rayonnent. Rayons : le soleil perce les feuillages.".into(), GREY));
+                } else {
+                    let water = ["simple", "vagues et reflets"];
+                    if wd.button(x1, row(1.0), cw, bh, &format!("Eau : {}", water[st.water.min(1) as usize])) {
+                        st.water = (st.water + 1) % 2;
+                    }
+                    wd.toggle(x2, row(1.0), cw, bh, "Ambiance des contrées", &mut st.grading);
+                    note.push(("Les ombres du soleil, le halo, les rayons et les nuages en volume demandent un ordinateur.".into(), GREY));
                 }
-                if let Some(p) = pending {
-                    ty += 4.0 * s;
-                    for l in crate::chatbox::wrap(p, s, cw) {
-                        wd.ui.text(x2, ty, s, &l, [1.0, 0.85, 0.4, 1.0]);
+                let mut ty = row(6.0) - 4.0 * s;
+                let nw = 2.0 * cw + 6.0 * s;
+                for (text, col) in note {
+                    for l in crate::chatbox::wrap(&text, s, nw) {
+                        wd.ui.text(x1, ty, s, &l, col);
                         ty += 10.0 * s;
                     }
                 }
-                let more = [
-                    "Variantes : la terre, la pierre, le sable ou les feuilles tournent d'un bloc à l'autre.",
-                    "Relief : la texture se creuse et s'éclaire selon la lumière.",
-                ];
-                ty += 6.0 * s;
-                for m in more {
-                    for l in crate::chatbox::wrap(m, s, cw) {
-                        wd.ui.text(x2, ty, s, &l, GREY);
-                        ty += 10.0 * s;
-                    }
-                    ty += 3.0 * s;
-                }
-                if !crate::plat::WEB && wd.button(x2, row(4.0), cw, bh, "Packs de ressources") {
-                    sh.packs_page = Some(crate::packs::Page::open());
-                }
-                if wd.button(x, row(6.0) + 12.0 * s, bw, bh, "Retour") {
+                if wd.button(x, ty.max(row(6.0) + 12.0 * s) + 4.0 * s, bw, bh, "Retour") {
                     sh.tex_page = false;
                 }
                 return action;

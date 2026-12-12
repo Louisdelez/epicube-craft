@@ -22,7 +22,7 @@ fn color(pal: &Pal, ch: char) -> u32 {
 
 /// Image de 32 x 32 pixels en cours de dessin ; 0 = transparent.
 #[derive(Clone)]
-struct Canvas {
+pub(crate) struct Canvas {
     px: Vec<u32>,
     /// La texture se repete : ce qui sort d'un bord rentre par l'autre.
     wrap: bool,
@@ -901,14 +901,16 @@ fn woods(img: &mut Img) {
         // barrent en travers.
         let grain = if e == w::HINOKI { 81 } else { seed };
         // L'ecorce fibreuse est dessinee en 32 (des plaques et des crevasses, voir `natif`).
-        let bark = if smooth {
-            Canvas::tiled(map, pal).fibers(color(pal, 'a'), 14, 2, 5, false, grain).fibers(color(pal, 'd'), 12, 2, 4, false, grain + 1)
+        if smooth {
+            let bark = Canvas::tiled(map, pal).fibers(color(pal, 'a'), 14, 2, 5, false, grain).fibers(color(pal, 'd'), 12, 2, 4, false, grain + 1);
+            bark.blit(img, w::tile_of(e, w::T_BARK), 255);
+            bark.turned().blit(img, w::tile_of(e, w::T_BARK_LYING), 255);
         } else {
-            natif::bark(&Canvas::tiled(map, pal), grain)
-        };
-        bark.blit(img, w::tile_of(e, w::T_BARK), 255);
-        bark.turned().blit(img, w::tile_of(e, w::T_BARK_LYING), 255);
-        natif::rings(&Canvas::tiled(&LOG_TOP, look.rings), look.rings, seed + 9).blit(img, w::tile_of(e, w::T_RINGS), 255);
+            native(img, w::tile_of(e, w::T_BARK), move |r| natif::bark(&Canvas::tiled(map, pal), r, grain));
+            native(img, w::tile_of(e, w::T_BARK_LYING), move |r| natif::bark(&Canvas::tiled(map, pal), r, grain).turned());
+        }
+        let rings = look.rings;
+        native(img, w::tile_of(e, w::T_RINGS), move |r| natif::rings(&Canvas::tiled(&LOG_TOP, rings), rings, r, seed + 9));
         // Le tronc ecorce : le bois nu, de la couleur des planches, son fil le long du tronc ; a ses bouts, les
         // memes cernes, cercles de ce bois nu au lieu de l'ecorce.
         let wood = look.planks;
@@ -918,12 +920,14 @@ fn woods(img: &mut Img) {
         let pale = [('a', color(wood, 'd')), ('b', color(wood, 'b')), ('c', color(look.rings, 'c')), ('d', color(look.rings, 'd'))];
         Canvas::tiled(&LOG_TOP, &pale).blit(img, w::tile_of(e, w::T_STRIPPED_RINGS), 255);
         let boards = if e == w::HINOKI { 86 } else { seed + 2 };
-        natif::planks(&Canvas::tiled(&PLANKS, look.planks), boards).blit(img, w::tile_of(e, w::T_PLANKS), 255);
-        foliage(look.leaves, e, seed + 4).blit(img, w::tile_of(e, w::T_LEAVES), 255);
+        let planks = look.planks;
+        native(img, w::tile_of(e, w::T_PLANKS), move |r| natif::planks(&Canvas::tiled(&PLANKS, planks), r, boards));
+        let leaves = look.leaves;
+        native(img, w::tile_of(e, w::T_LEAVES), move |r| foliage(leaves, e, seed + 4, r));
         Canvas::cutout(look.sapling.0, look.sapling.1).blit(img, w::tile_of(e, w::T_SAPLING), 255);
     }
-    foliage(KAEDE_ORANGE_PAL, w::KAEDE, 870).blit(img, w::tile_of(w::KAEDE, w::T_ORANGE), 255);
-    foliage(KAEDE_GOLD_PAL, w::KAEDE, 880).blit(img, w::tile_of(w::KAEDE, w::T_GOLD), 255);
+    native(img, w::tile_of(w::KAEDE, w::T_ORANGE), |r| foliage(KAEDE_ORANGE_PAL, w::KAEDE, 870, r));
+    native(img, w::tile_of(w::KAEDE, w::T_GOLD), |r| foliage(KAEDE_GOLD_PAL, w::KAEDE, 880, r));
     bamboo_tiles(img);
     yomi_tiles(img);
     tamashii_tiles(img);
@@ -1486,19 +1490,22 @@ fn bamboo_tiles(img: &mut Img) {
 
 /// Le feuillage d'une essence : des touffes claires, des creux sombres, et ce qui la distingue (les fleurs du
 /// sakura, les jeunes feuilles du kusu, les feuilles dorees du kaede).
-fn foliage(pal: &Pal, essence: u8, seed: u32) -> Canvas {
+fn foliage(pal: &Pal, essence: u8, seed: u32, res: usize) -> natif::Art {
     use shared::woods as w;
-    // Le feuillage seul (sans les fleurs du dessin du sakura), dessine en 32, puis les fleurs de l'essence.
+    // Le feuillage seul (sans les fleurs du dessin du sakura), dessine par formules, puis les fleurs de l'essence,
+    // dessinees en 32.
     let plain: Vec<String> = LEAVES.iter().map(|r| r.replace(['p', 'q'], "b")).collect();
-    let leaves = natif::leaves(&Canvas::from_map(&plain, pal, true, true), seed);
-    match essence {
+    let leaves = natif::leaves(&Canvas::from_map(&plain, pal, true, true), res, seed);
+    let empty = Canvas { px: vec![0; N * N], wrap: true, locked: Vec::new() };
+    let flowers = match essence {
         // Des fleurs ouvertes, le coeur clair.
-        w::SAKURA => leaves.sprinkle(&[".p.", "pqp", ".p."], pal, 9, seed + 2).sprinkle(&["p"], pal, 14, seed + 3),
-        w::KUSU | w::HIRUGI => leaves.sprinkle(&["pq", ".p"], pal, 6, seed + 2),
-        w::KAEDE => leaves.sprinkle(&["p"], pal, 18, seed + 2),
-        w::SHIRAKABA | w::YANAGI => leaves.sprinkle(&["q"], pal, 14, seed + 2),
-        _ => leaves,
-    }
+        w::SAKURA => empty.sprinkle(&[".p.", "pqp", ".p."], pal, 9, seed + 2).sprinkle(&["p"], pal, 14, seed + 3),
+        w::KUSU | w::HIRUGI => empty.sprinkle(&["pq", ".p"], pal, 6, seed + 2),
+        w::KAEDE => empty.sprinkle(&["p"], pal, 18, seed + 2),
+        w::SHIRAKABA | w::YANAGI => empty.sprinkle(&["q"], pal, 14, seed + 2),
+        _ => return leaves,
+    };
+    leaves.over(&natif::Art::from_canvas(&flowers, res))
 }
 
 // ---------------------------------------------------------------- constructions japonaises
@@ -9978,44 +9985,92 @@ fn cracks(stage: u32) -> Canvas {
     Canvas { px, wrap: false, locked: Vec::new() }
 }
 
+/// Les dessins par formules, par tuile : de quoi les refaire a une autre resolution (`texres`), avec l'empreinte de
+/// leur dessin en 32 dans l'atlas (un pack qui recouvre la tuile en change l'empreinte : son dessin reste).
+pub type Recipe = std::sync::Arc<dyn Fn(usize) -> natif::Art + Send + Sync>;
+static NATIVE: std::sync::Mutex<Vec<(u16, u64, Recipe)>> = std::sync::Mutex::new(Vec::new());
+
+/// Les dessins par formules de l'atlas.
+pub fn natives() -> Vec<(u16, u64, Recipe)> {
+    NATIVE.lock().map(|v| v.clone()).unwrap_or_default()
+}
+
+/// L'empreinte d'une tuile de l'atlas.
+pub fn tile_sum(img: &[u8], tile: u16) -> u64 {
+    let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
+    let mut h = 0xCBF2_9CE4_8422_2325u64;
+    for y in 0..TILE {
+        let i = ((oy + y) * crate::atlas::AT + ox) * 4;
+        for b in &img[i..i + TILE * 4] {
+            h = (h ^ *b as u64).wrapping_mul(0x100_0000_01B3);
+        }
+    }
+    h
+}
+
+/// Pose dans l'atlas le dessin par formule d'une tuile (en 32, chaque pixel garde son opacite) et le retient.
+fn native(img: &mut Img, tile: u16, recipe: impl Fn(usize) -> natif::Art + Send + Sync + 'static) -> natif::Art {
+    let recipe: Recipe = std::sync::Arc::new(recipe);
+    let art = recipe(N);
+    let k = TILE / N;
+    let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
+    for y in 0..N {
+        for x in 0..N {
+            let c = art.px[y * N + x];
+            let rgba = if c == 0 { [0; 4] } else { [(c >> 16) as u8, (c >> 8) as u8, c as u8, (c >> 24) as u8] };
+            for dy in 0..k {
+                for dx in 0..k {
+                    img.set_px(ox + x * k + dx, oy + y * k + dy, rgba);
+                }
+            }
+        }
+    }
+    let sum = tile_sum(&img.0, tile);
+    if let Ok(mut v) = NATIVE.lock() {
+        v.retain(|(t, _, _)| *t != tile);
+        v.push((tile, sum, recipe));
+    }
+    art
+}
+
+/// Un minerai sur sa pierre (ou son ardoise), dessine par formules.
+fn ore_on(img: &mut Img, tile: u16, base: (&'static Pal, u32), pal: &'static Pal, shine: f32) {
+    native(img, tile, move |r| natif::ore(&natif::stone(&Canvas::tiled(&STONE, base.0), r, base.1), pal, shine, tile as u32 * 7 + 3));
+}
+
 /// Peint tout le pixel art par-dessus ce que le code avait genere.
 pub fn paint(img: &mut Img) {
+    if let Ok(mut v) = NATIVE.lock() {
+        v.clear();
+    }
     // ---- Sols.
     // L'herbe et la terre, dessinees en 32 (voir `natif`).
-    let grass = natif::grass(&Canvas::tiled(&GRASS, GRASS_PAL), 11);
-    let dirt = natif::dirt(&Canvas::tiled(&DIRT, DIRT_PAL), 21);
-    let snow = Canvas::tiled(&SNOW, SNOW_PAL)
-        .sprinkle(&["c"], SNOW_PAL, 30, 26)
-        .sprinkle(&["a"], SNOW_PAL, 14, 27)
-        .sprinkle(&["cc", "c."], SNOW_PAL, 6, 28);
-    grass.blit(img, t::GRASS_TOP, 255);
-    dirt.blit(img, t::DIRT, 255);
-    snow.blit(img, t::SNOW, 255);
-    let cap = natif::cap(CAP_GRASS, 17, true);
-    dirt.clone().over(&cap).blit(img, t::GRASS_SIDE, 255);
+    let dirt_art = |r: usize| natif::dirt(&Canvas::tiled(&DIRT, DIRT_PAL), r, 21);
+    native(img, t::GRASS_TOP, |r| natif::grass(&Canvas::tiled(&GRASS, GRASS_PAL), r, 11));
+    native(img, t::DIRT, dirt_art);
+    native(img, t::SNOW, |r| natif::snow(&Canvas::tiled(&SNOW, SNOW_PAL), r, 26));
     // G79 : la bordure d'herbe du flanc porte l'alpha 254 : c'est elle seule que la teinte du pays colore (le
     // grass_block_side_overlay de Minecraft).
-    cap.blit_over(img, t::GRASS_SIDE, 254);
-    dirt.clone().over(&natif::cap(CAP_SNOW, 18, false)).blit(img, t::SNOW_SIDE, 255);
+    native(img, t::GRASS_SIDE, move |r| dirt_art(r).over(&natif::cap(CAP_GRASS, r, 17, true).alpha(254)));
+    native(img, t::SNOW_SIDE, move |r| dirt_art(r).over(&natif::cap(CAP_SNOW, r, 18, false)));
 
     // ---- Roches : la meme pierre, recoloree.
-    let rock = |pal: &Pal, seed: u32| natif::stone(&Canvas::tiled(&STONE, pal), seed);
-    let stone = rock(STONE_PAL, 31);
-    stone.blit(img, t::STONE, 255);
-    rock(BEDROCK_PAL, 36).blit(img, t::BEDROCK, 255);
-    rock(OBSIDIAN_PAL, 41).blit(img, t::OBSIDIAN, 255);
-    rock(ABYSS_PAL, 46).blit(img, t::ABYSS_ROCK, 255);
-    rock(ZENITH_PAL, 51).blit(img, t::ZENITH_STONE, 255);
+    let rock = |img: &mut Img, tile: u16, pal: &'static Pal, seed: u32| native(img, tile, move |r| natif::stone(&Canvas::tiled(&STONE, pal), r, seed)).canvas();
+    let stone = rock(img, t::STONE, STONE_PAL, 31);
+    rock(img, t::BEDROCK, BEDROCK_PAL, 36);
+    rock(img, t::OBSIDIAN, OBSIDIAN_PAL, 41);
+    rock(img, t::ABYSS_ROCK, ABYSS_PAL, 46);
+    rock(img, t::ZENITH_STONE, ZENITH_PAL, 51);
     let wall = |pal: &Pal, seed: u32| {
         Canvas::tiled(&WALL, pal).lock(pal, "j").sprinkle(&["a"], pal, 30, seed).sprinkle(&["c"], pal, 20, seed + 1).sprinkle(&["b"], pal, 16, seed + 2)
     };
-    wall(WALL_PAL, 56).blit(img, t::COBBLE, 255);
-    natif::sand(&Canvas::tiled(&SAND, SAND_PAL), 61).blit(img, t::SAND, 255);
-    natif::gravel(&Canvas::tiled(&GRAVEL, GRAVEL_PAL), 63).blit(img, t::GRAVEL, 255);
+    native(img, t::COBBLE, |r| natif::cobble(&Canvas::tiled(&WALL, WALL_PAL), r, 56));
+    native(img, t::SAND, |r| natif::sand(&Canvas::tiled(&SAND, SAND_PAL), r, 61));
+    native(img, t::GRAVEL, |r| natif::gravel(&Canvas::tiled(&GRAVEL, GRAVEL_PAL), r, 63));
     // Le sable et le gravier a fouiller (D16i), a leurs quatre usures : des grains tasses plus sombres, un tesson
     // ocre a demi enfoui qui se degage, et les traits du hake qui s'y creusent.
-    let sand = natif::sand(&Canvas::tiled(&SAND, SAND_PAL), 61);
-    let gravel = natif::gravel(&Canvas::tiled(&GRAVEL, GRAVEL_PAL), 63);
+    let sand = natif::sand(&Canvas::tiled(&SAND, SAND_PAL), N, 61).canvas();
+    let gravel = natif::gravel(&Canvas::tiled(&GRAVEL, GRAVEL_PAL), N, 63).canvas();
     for (k, base) in [sand, gravel].into_iter().enumerate() {
         for d in 0..4u16 {
             let mut c = base.clone();
@@ -10461,14 +10516,15 @@ pub fn paint(img: &mut Img) {
     let molten = |pal: &Pal, seed: u32| Canvas::tiled(&LAVA, pal).sprinkle(&["d"], pal, 12, seed).sprinkle(&["a"], pal, 12, seed + 1);
     molten(LAVA_PAL, 73).blit(img, t::LAVA, 255);
     molten(EMBER_PAL, 75).blit(img, t::EMBER, 255);
-    for (tile, pal) in [
-        (t::COAL_ORE, COAL_PAL),
-        (t::IRON_ORE, IRON_PAL),
-        (t::GOLD_ORE, GOLD_PAL),
-        (t::DIAMOND_ORE, DIAMOND_PAL),
-        (t::VOLT_ORE, VOLT_PAL),
+    // Les minerais : des veines en relief et brillantes, dessinees par formules (voir `natif::ore`).
+    for (tile, pal, shine) in [
+        (t::COAL_ORE, COAL_PAL, 0.15),
+        (t::IRON_ORE, IRON_PAL, 0.6),
+        (t::GOLD_ORE, GOLD_PAL, 0.9),
+        (t::DIAMOND_ORE, DIAMOND_PAL, 1.0),
+        (t::VOLT_ORE, VOLT_PAL, 0.8),
     ] {
-        stone.clone().over(&Canvas::cutout(&ORE, pal)).blit(img, tile, 255);
+        ore_on(img, tile, (STONE_PAL, 31), pal, shine);
     }
 
     // ---- Bois et feuillage : les dix essences.
@@ -10485,10 +10541,10 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&KAWARA, KAWARA_PAL).lock(KAWARA_PAL, "j").sprinkle(&["c"], KAWARA_PAL, 14, 92).sprinkle(&["a"], KAWARA_PAL, 14, 93).blit(img, t::BRICK, 255);
     Canvas::tiled(&BENCH_TOP, HINOKI_PAL).lock(HINOKI_PAL, "ad").fibers(color(HINOKI_PAL, 'd'), 14, 2, 5, false, 94).blit(img, t::CRAFT_TOP, 255);
     boards(CEDAR_PAL, 95).over(&Canvas::cutout(&TOOLS, TOOLS_PAL)).blit(img, t::CRAFT_SIDE, 255);
-    let clay = wall(CLAY_PAL, 96);
-    clay.blit(img, t::FURNACE_SIDE, 255);
-    clay.clone().over(&Canvas::cutout(&HEARTH, HEARTH_OFF)).blit(img, t::FURNACE_FRONT, 255);
-    clay.clone().over(&Canvas::cutout(&HEARTH, HEARTH_ON)).blit(img, t::FURNACE_ON, 255);
+    let clay = |r: usize| natif::cobble(&Canvas::tiled(&WALL, CLAY_PAL), r, 96);
+    native(img, t::FURNACE_SIDE, clay);
+    native(img, t::FURNACE_FRONT, move |r| clay(r).over(&natif::Art::from_canvas(&Canvas::cutout(&HEARTH, HEARTH_OFF), r)));
+    native(img, t::FURNACE_ON, move |r| clay(r).over(&natif::Art::from_canvas(&Canvas::cutout(&HEARTH, HEARTH_ON), r)));
     Canvas::tiled(&TANSU, TANSU_PAL).lock(TANSU_PAL, "ais").fibers(color(TANSU_PAL, 'c'), 16, 3, 7, false, 97).blit(img, t::CHEST, 255);
     // Le rangement (`kura`) : face, moities de gauche et de droite, flanc ; pour le tansu, puis le tansu a clochette.
     let trapped_pal: &Pal = &[('a', 0x3E2A20), ('b', 0x5A3E2E), ('c', 0x74523C), ('i', 0x2A2C33), ('s', 0xC8382A)];
@@ -10615,7 +10671,7 @@ pub fn paint(img: &mut Img) {
     artisan.clone().over(&Canvas::cutout(&GEAR, KARAKURI_PAL)).blit(img, t::ARTISAN_SIDE, 255);
     artisan.clone().over(&Canvas::cutout(&MOUTH, KARAKURI_PAL)).blit(img, t::ARTISAN_FRONT, 255);
     boards(HINOKI_PAL, 120).over(&Canvas::cutout(&ARTISAN_GRID, KARAKURI_PAL)).blit(img, t::ARTISAN_TOP, 255);
-    rock(STONE_PAL, 118).blit(img, t::SLAB_SIDE, 255);
+    rock(img, t::SLAB_SIDE, STONE_PAL, 118);
 
     // ---- Rails, tremie, tambour, cible, corde.
     Canvas::icon(&RAIL, RAIL_PAL).blit(img, t::RAIL, 255);
@@ -10673,20 +10729,19 @@ pub fn paint(img: &mut Img) {
     Canvas::cutout(&DRIP, DRIP_PAL).blit(img, t::STALACTITE, 255);
     let upside: Vec<String> = DRIP.iter().rev().map(|r| r.to_string()).collect();
     Canvas::cutout(&upside, DRIP_PAL).blit(img, t::STALAGMITE, 255);
-    let slate = rock(SLATE_PAL, 149);
-    slate.blit(img, t::SLATE, 255);
-    rock(BASALT_PAL, 154).blit(img, t::BASALT, 255);
+    let slate = rock(img, t::SLATE, SLATE_PAL, 149);
+    rock(img, t::BASALT, BASALT_PAL, 154);
     crystal().blit(img, t::CRYSTAL, 255);
     cobweb().blit(img, t::COBWEB, 255);
     lotus().blit(img, t::LOTUS, 255);
     wall(WALL_PAL, 159).over(&Canvas::cutout(&CURSE, CURSE_PAL)).blit(img, t::SPAWNER, 255);
-    for (k, pal) in [COAL_PAL, IRON_PAL, GOLD_PAL, DIAMOND_PAL, VOLT_PAL].into_iter().enumerate() {
-        slate.clone().over(&Canvas::cutout(&ORE, pal)).blit(img, t::SLATE_ORE0 + k as u16, 255);
+    for (k, (pal, shine)) in [(COAL_PAL, 0.15), (IRON_PAL, 0.6), (GOLD_PAL, 0.9), (DIAMOND_PAL, 1.0), (VOLT_PAL, 0.8)].into_iter().enumerate() {
+        ore_on(img, t::SLATE_ORE0 + k as u16, (SLATE_PAL, 149), pal, shine);
     }
     // Minerai de reiseki touche : ses cristaux s'illuminent un moment.
     let volt_lit: &Pal = &[('o', 0xC8A8FF), ('h', 0xFFF4FF), ('k', 0x8A5AE8)];
-    stone.clone().over(&Canvas::cutout(&ORE, volt_lit)).blit(img, t::VOLT_ORE_LIT, 255);
-    slate.clone().over(&Canvas::cutout(&ORE, volt_lit)).blit(img, t::VOLT_ORE_LIT_SLATE, 255);
+    ore_on(img, t::VOLT_ORE_LIT, (STONE_PAL, 31), volt_lit, 1.0);
+    ore_on(img, t::VOLT_ORE_LIT_SLATE, (SLATE_PAL, 149), volt_lit, 1.0);
     // Plaque d'or, coffre piege (son fermoir rouge), porte de fer (un fusuma d'acier).
     let gold: &Pal = &[('a', 0xA87A1E), ('b', 0xE8B93A), ('c', 0xFFE38A), ('d', 0xC8962A), ('s', 0xB8862A)];
     Canvas::tiled(&STEEL, gold).lock(gold, "as").sprinkle(&["c"], gold, 10, 166).blit(img, t::LIGHT_PLATE, 255);
@@ -10721,16 +10776,16 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&WARA_SIDE, WARA_PAL).blit(img, t::WARA_SIDE, 255);
     Canvas::tiled(&WARA_TOP, WARA_PAL).blit(img, t::WARA_TOP, 255);
     // Akagane (cuivre), minerais bruts et blocs de stockage.
-    stone.clone().over(&Canvas::cutout(&ORE, COPPER_PAL)).blit(img, t::COPPER_ORE, 255);
-    slate.clone().over(&Canvas::cutout(&ORE, COPPER_PAL)).blit(img, t::SLATE_COPPER_ORE, 255);
+    ore_on(img, t::COPPER_ORE, (STONE_PAL, 31), COPPER_PAL, 0.7);
+    ore_on(img, t::SLATE_COPPER_ORE, (SLATE_PAL, 149), COPPER_PAL, 0.7);
     for (tile, pal, seed) in [(t::RAW_IRON_BLOCK, RAW_IRON_PAL, 171), (t::RAW_GOLD_BLOCK, RAW_GOLD_PAL, 172), (t::RAW_COPPER_BLOCK, RAW_COPPER_PAL, 173), (t::COAL_BLOCK, COAL_BLOCK_PAL, 174)] {
         Canvas::tiled(&RAW, pal).sprinkle(&["c"], pal, 12, seed).sprinkle(&["a"], pal, 8, seed + 10).blit(img, tile, 255);
     }
     Canvas::tiled(&STEEL, GOLD_BLOCK_PAL).lock(GOLD_BLOCK_PAL, "as").sprinkle(&["c"], GOLD_BLOCK_PAL, 10, 175).blit(img, t::GOLD_BLOCK, 255);
     Canvas::tiled(&STEEL, DIAMOND_BLOCK_PAL).lock(DIAMOND_BLOCK_PAL, "as").sprinkle(&["c"], DIAMOND_BLOCK_PAL, 10, 176).blit(img, t::DIAMOND_BLOCK, 255);
     // Le gunjo : le minerai dans la pierre et dans l'ardoise, et son bloc aux veines plus sombres.
-    stone.clone().over(&Canvas::cutout(&ORE, GUNJO_PAL)).blit(img, t::GUNJO_ORE, 255);
-    slate.clone().over(&Canvas::cutout(&ORE, GUNJO_PAL)).blit(img, t::SLATE_GUNJO_ORE, 255);
+    ore_on(img, t::GUNJO_ORE, (STONE_PAL, 31), GUNJO_PAL, 0.8);
+    ore_on(img, t::SLATE_GUNJO_ORE, (SLATE_PAL, 149), GUNJO_PAL, 0.8);
     // Le maizōkin : des koban dans la pierre et dans l'ardoise.
     stone.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::MAIZOKIN, 255);
     slate.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::SLATE_MAIZOKIN, 255);
@@ -10758,9 +10813,8 @@ pub fn paint(img: &mut Img) {
     Canvas::cutout(&FLAME, ONIBI_PAL).blit(img, t::ONIBI, 255);
     Canvas::cutout(&FIRE, FIRE_PAL).blit(img, t::FIRE, 255);
     Canvas::tiled(&STEEL, BONE_PAL).lock(BONE_PAL, "as").sprinkle(&["d"], BONE_PAL, 20, 166).blit(img, t::BONE_BLOCK, 255);
-    let yomi_rock = rock(ABYSS_PAL, 167);
-    yomi_rock.clone().over(&Canvas::cutout(&ORE, IRON_SAND_PAL)).blit(img, t::SATETSU, 255);
-    yomi_rock.over(&Canvas::cutout(&ORE, GOLD_PAL)).blit(img, t::ABYSS_GOLD, 255);
+    ore_on(img, t::SATETSU, (ABYSS_PAL, 167), IRON_SAND_PAL, 0.5);
+    ore_on(img, t::ABYSS_GOLD, (ABYSS_PAL, 167), GOLD_PAL, 0.9);
     Canvas::tiled(&LEAVES, WISTERIA_PAL).sprinkle(&["cc.", "bcc", ".bb"], WISTERIA_PAL, 10, 172).sprinkle(&[".p.", "pqp", ".p."], WISTERIA_PAL, 6, 173).blit(img, t::WISTERIA, 255);
     veil().blit(img, t::VEIL, 255);
     gateway().blit(img, t::GATEWAY, 255);
@@ -11233,18 +11287,102 @@ fn yomi_tiles(img: &mut Img) {
     plain(0x48484C, 0.08, 30, 1200).blit(img, at(449), 255);
 }
 
-// ---------------------------------------------------------------- blocs dessines en 32 x 32
+// ---------------------------------------------------------------- blocs dessines par formules
 
-/// Les blocs les plus vus (herbe, terre, pierre, sable, gravier, bois, planches, feuillages), dessines directement en
-/// 32 x 32 plutot qu'agrandis d'un dessin en 16 : des formes groupees (mottes, cailloux, facettes, planches, plaques
-/// d'ecorce, bouquets de feuilles), chacune eclairee d'en haut a gauche, et des fissures plus sombres.
+/// Les blocs les plus vus (herbe, terre, pierre, sable, gravier, pavés, neige, minerais, bois, planches,
+/// feuillages), dessines par des formules plutot qu'agrandis d'un dessin en 16 : des formes groupees (mottes,
+/// cailloux, facettes, planches, plaques d'ecorce, bouquets de feuilles), chacune eclairee d'en haut a gauche, et
+/// des fissures plus sombres. Les formules se calculent a toute resolution : 32 pour l'atlas du jeu, 64 et 128 pour
+/// les textures fines (`texres`), ou elles ajoutent leurs propres details (brins plus fins, grains, sous-facettes).
 ///
 /// Chaque dessin part d'un « relief » (une valeur par pixel) ; les couleurs de l'ancien dessin y sont reparties par
-/// ordre de clarte, chacune en meme nombre : la couleur moyenne du bloc ne change pas (la teinte des pays et la
+/// ordre de clarte, chacune en meme proportion : la couleur moyenne du bloc ne change pas (la teinte des pays et la
 /// couleur des cartes ezu restent justes). Quelques pixels plus sombres (fissures, joints) et plus clairs (aretes)
-/// s'y ajoutent, a parts egales.
-mod natif {
-    use super::{hash, mix, tone, Canvas, Pal, N};
+/// s'y ajoutent, a parts egales. Chaque dessin a aussi sa hauteur (0 au fond d'une fissure, 1 au sommet d'une
+/// bosse) et sa brillance (les minerais) : le shader en tire le relief des blocs.
+pub mod natif {
+    use super::{hash, tone, Canvas, Pal, N};
+
+    /// Les unites du dessin : 32 de cote, quelle que soit la resolution.
+    const A: f32 = N as f32;
+
+    /// Un dessin a une resolution donnee : ses couleurs (0xAARRGGBB, 0 transparent), sa hauteur et sa brillance.
+    #[derive(Clone)]
+    pub struct Art {
+        pub res: usize,
+        pub px: Vec<u32>,
+        pub h: Vec<u8>,
+        pub shine: Vec<u8>,
+    }
+
+    impl Art {
+        fn new(res: usize) -> Art {
+            Art { res, px: vec![0; res * res], h: vec![0; res * res], shine: vec![0; res * res] }
+        }
+
+        /// Le dessin de 32 pixels de cote, pour l'atlas du jeu.
+        pub fn canvas(&self) -> Canvas {
+            assert_eq!(self.res, N);
+            Canvas { px: self.px.clone(), wrap: true, locked: Vec::new() }
+        }
+
+        /// Un dessin pose par-dessus : ses pixels opaques remplacent ceux-ci (couleur, hauteur, brillance).
+        pub fn over(mut self, top: &Art) -> Art {
+            for i in 0..self.px.len() {
+                if top.px[i] != 0 {
+                    (self.px[i], self.h[i], self.shine[i]) = (top.px[i], top.h[i], top.shine[i]);
+                }
+            }
+            self
+        }
+
+        /// L'opacite de chaque pixel plein (254 marque la bordure d'herbe que la teinte du pays colore).
+        pub fn alpha(mut self, a: u8) -> Art {
+            for p in &mut self.px {
+                if *p != 0 {
+                    *p = (*p & 0xFF_FFFF) | ((a as u32) << 24);
+                }
+            }
+            self
+        }
+
+        /// Le dessin couche (l'ecorce d'une buche couchee) : ses lignes deviennent ses colonnes.
+        pub fn turned(&self) -> Art {
+            let n = self.res;
+            let mut out = Art::new(n);
+            for y in 0..n {
+                for x in 0..n {
+                    let (i, j) = (y * n + x, x * n + y);
+                    (out.px[i], out.h[i], out.shine[i]) = (self.px[j], self.h[j], self.shine[j]);
+                }
+            }
+            out
+        }
+
+        /// Un dessin de 32 agrandi tel quel (pour poser par-dessus de petits motifs dessines en 32).
+        pub fn from_canvas(c: &Canvas, res: usize) -> Art {
+            let k = res / N;
+            let mut out = Art::new(res);
+            for y in 0..res {
+                for x in 0..res {
+                    let p = c.px[(y / k) * N + x / k];
+                    let i = y * res + x;
+                    out.px[i] = if p == 0 { 0 } else { p | 0xFF00_0000 };
+                    out.h[i] = (luma(p) / 1000).min(255) as u8;
+                }
+            }
+            out
+        }
+
+        /// Les pixels RGBA (`res` x `res`), et la hauteur et la brillance (RG).
+        pub fn rgba(&self) -> Vec<u8> {
+            self.px.iter().flat_map(|p| if *p == 0 { [0; 4] } else { [(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8] }).collect()
+        }
+
+        pub fn relief(&self) -> Vec<u8> {
+            self.h.iter().zip(&self.shine).flat_map(|(h, s)| [*h, *s]).collect()
+        }
+    }
 
     fn luma(c: u32) -> u32 {
         ((c >> 16) & 0xFF) * 299 + ((c >> 8) & 0xFF) * 587 + (c & 0xFF) * 114
@@ -11254,9 +11392,9 @@ mod natif {
         (hash(x, y, 7, seed) & 0xFFFF) as f32 / 65535.0
     }
 
-    /// Bruit lisse qui se repete sur la tuile : `period` cases de cote.
+    /// Bruit lisse qui se repete sur la tuile : `period` cases de cote (coordonnees du dessin, 0 a 32).
     fn noise(x: f32, y: f32, period: i32, seed: u32) -> f32 {
-        let c = N as f32 / period as f32;
+        let c = A / period as f32;
         let (fx, fy) = (x / c, y / c);
         let (x0, y0) = (fx.floor() as i32, fy.floor() as i32);
         let (tx, ty) = (fx - x0 as f32, fy - y0 as f32);
@@ -11279,7 +11417,6 @@ mod natif {
     }
 
     /// Cellules (Worley) qui se repetent sur la tuile : `cx` x `cy` cellules, `sy` etire la distance verticale.
-    /// Rend la distance au point le plus proche, au second, le numero de la cellule et l'ecart au point (dx, dy).
     struct Cell {
         f1: f32,
         f2: f32,
@@ -11289,7 +11426,7 @@ mod natif {
     }
 
     fn cells(x: f32, y: f32, cx: i32, cy: i32, sy: f32, jitter: f32, seed: u32) -> Cell {
-        let (w, h) = (N as f32 / cx as f32, N as f32 / cy as f32);
+        let (w, h) = (A / cx as f32, A / cy as f32);
         let (ci, cj) = ((x / w).floor() as i32, (y / h).floor() as i32);
         let mut best = Cell { f1: f32::MAX, f2: f32::MAX, id: 0, dx: 0.0, dy: 0.0 };
         for j in cj - 1..=cj + 1 {
@@ -11310,22 +11447,72 @@ mod natif {
         best
     }
 
-    /// Repartit les couleurs de `orig` selon le relief `field` (la plus sombre au plus bas), puis assombrit ou
-    /// eclaircit les pixels marques par `accent` (facteur de clarte, 1 = rien).
-    fn remap(orig: &Canvas, field: &[f32], accent: &[f32]) -> Canvas {
-        let mut cols: Vec<u32> = orig.px.clone();
+    /// Eclairage d'une forme ronde : `dx`, `dy` l'ecart a son centre, `r` son rayon. Clair en haut a gauche.
+    fn lit(dx: f32, dy: f32, r: f32) -> f32 {
+        (-(dx + dy) / (r * 1.6)).clamp(-1.0, 1.0)
+    }
+
+    /// Une bosse ronde : 1 au centre, 0 au bord.
+    fn dome(d: f32, r: f32) -> f32 {
+        (1.0 - (d / r).powi(2)).max(0.0)
+    }
+
+    /// Ce que rend la formule d'un pixel : son relief (l'ordre des couleurs), son accent de clarte (1 = rien), sa
+    /// hauteur (0 a 1) et sa brillance (0 a 1).
+    struct Px {
+        v: f32,
+        a: f32,
+        h: f32,
+        s: f32,
+    }
+
+    fn px(v: f32, a: f32, h: f32) -> Px {
+        Px { v, a, h, s: 0.0 }
+    }
+
+    /// Ou se trouve un pixel : son centre en coordonnees du dessin (0 a 32), sa place a la resolution du dessin, la
+    /// taille d'un pixel en unites du dessin, et le facteur de resolution (1 en 32, 2 en 64, 4 en 128).
+    #[derive(Clone, Copy)]
+    struct At {
+        x: f32,
+        y: f32,
+        ix: i32,
+        iy: i32,
+        k: f32,
+    }
+
+    /// Repartit les couleurs de `orig` selon le relief (la plus sombre au plus bas), en gardant leurs proportions.
+    fn paint(orig: &Canvas, res: usize, f: impl Fn(At) -> Px) -> Art {
+        let n = res * res;
+        let k = res as f32 / A;
+        let mut field = vec![0.0f32; n];
+        let mut out = Art::new(res);
+        let mut accent = vec![1.0f32; n];
+        for iy in 0..res {
+            for ix in 0..res {
+                let at = At { x: (ix as f32 + 0.5) / k, y: (iy as f32 + 0.5) / k, ix: ix as i32, iy: iy as i32, k };
+                let p = f(at);
+                let i = iy * res + ix;
+                field[i] = p.v + rnd(ix as i32, iy as i32, 991) * 1e-3;
+                accent[i] = p.a;
+                out.h[i] = (p.h.clamp(0.0, 1.0) * 255.0).round() as u8;
+                out.shine[i] = (p.s.clamp(0.0, 1.0) * 255.0).round() as u8;
+            }
+        }
+        // Les couleurs du dessin d'origine, chacune autant de fois qu'il faut a cette resolution.
+        let rep = (n / (N * N)).max(1);
+        let mut cols: Vec<u32> = orig.px.iter().flat_map(|c| std::iter::repeat_n(*c | 0xFF00_0000, rep)).collect();
+        cols.truncate(n);
         cols.sort_by_key(|c| luma(*c));
-        // Une couleur qui couvre a elle seule une grande part du dessin (la terre, le fond de l'herbe) se partage en
-        // trois tons voisins, le plus sombre au plus bas du relief : la forme se lit meme dans l'aplat, et la couleur
-        // moyenne ne bouge pas.
+        // Une couleur qui couvre a elle seule une grande part du dessin se partage en trois tons voisins.
         let mut start = 0;
         while start < cols.len() {
             let c = cols[start];
             let end = start + cols[start..].iter().take_while(|x| **x == c).count();
             let run = end - start;
-            if run * 5 > N * N {
-                for (k, x) in cols[start..end].iter_mut().enumerate() {
-                    let third = k * 3 / run;
+            if run * 5 > n {
+                for (j, x) in cols[start..end].iter_mut().enumerate() {
+                    let third = j * 3 / run;
                     if third != 1 {
                         *x = 0xFF00_0000 | tone(c & 0xFF_FFFF, if third == 0 { 0.93 } else { 1.06 });
                     }
@@ -11333,322 +11520,488 @@ mod natif {
             }
             start = end;
         }
-        let mut idx: Vec<usize> = (0..N * N).collect();
+        let mut idx: Vec<usize> = (0..n).collect();
         idx.sort_by(|a, b| field[*a].total_cmp(&field[*b]));
-        let mut px = vec![0u32; N * N];
         for (rank, i) in idx.into_iter().enumerate() {
             let c = cols[rank];
-            px[i] = if (accent[i] - 1.0).abs() < 0.001 { c } else { 0xFF00_0000 | tone(c & 0xFF_FFFF, accent[i]) };
+            out.px[i] = if (accent[i] - 1.0).abs() < 0.001 { c } else { 0xFF00_0000 | tone(c & 0xFF_FFFF, accent[i]) };
         }
-        Canvas { px, wrap: true, locked: Vec::new() }
+        out
     }
 
-    /// Le relief et les accents d'une fonction de chaque pixel (son centre).
-    fn paint(orig: &Canvas, f: impl Fn(f32, f32, i32, i32) -> (f32, f32)) -> Canvas {
-        let mut field = vec![0.0; N * N];
-        let mut accent = vec![1.0; N * N];
-        for y in 0..N {
-            for x in 0..N {
-                let (v, a) = f(x as f32 + 0.5, y as f32 + 0.5, x as i32, y as i32);
-                // Un brin de hasard departage les egalites.
-                field[y * N + x] = v + rnd(x as i32, y as i32, 991) * 1e-3;
-                accent[y * N + x] = a;
-            }
-        }
-        remap(orig, &field, &accent)
-    }
-
-    /// Eclairage d'une forme ronde : `dx`, `dy` l'ecart a son centre, `r` son rayon. Clair en haut a gauche.
-    fn lit(dx: f32, dy: f32, r: f32) -> f32 {
-        (-(dx + dy) / (r * 1.6)).clamp(-1.0, 1.0)
-    }
-
-    /// L'herbe vue de dessus : des touffes de brins, la pointe claire, le pied dans l'ombre.
-    pub fn grass(orig: &Canvas, seed: u32) -> Canvas {
-        let mut blade = vec![0.0f32; N * N];
-        for i in 0..70 {
-            let h = |k: i32| hash(i, k, 0, seed);
-            let (x0, y0) = ((h(0) % N as u32) as i32, (h(1) % N as u32) as i32);
-            let len = 3 + (h(2) % 3) as i32;
+    /// L'herbe vue de dessus : des touffes de brins, la pointe claire, le pied dans l'ombre. Plus fine est la
+    /// resolution, plus il y a de brins, et plus ils sont fins.
+    pub fn grass(orig: &Canvas, res: usize, seed: u32) -> Art {
+        let k = res as f32 / A;
+        let n = res as i32;
+        let mut blade = vec![0.0f32; res * res];
+        let count = (70.0 * k.powf(1.6)) as i32;
+        for i in 0..count {
+            let h = |j: i32| hash(i, j, 0, seed);
+            let (x0, y0) = ((h(0) % res as u32) as i32, (h(1) % res as u32) as i32);
+            let len = (((3 + h(2) % 3) as f32) * k.powf(0.7)).round().max(2.0) as i32;
             let lean = (h(3) % 3) as i32 - 1;
-            for k in 0..len {
-                let (x, y) = ((x0 + if k == len - 1 { lean } else { 0 }).rem_euclid(N as i32), (y0 - k).rem_euclid(N as i32));
-                blade[y as usize * N + x as usize] = 0.35 + 0.5 * (k + 1) as f32 / len as f32;
+            for j in 0..len {
+                let (x, y) = ((x0 + if j >= len * 2 / 3 { lean } else { 0 }).rem_euclid(n), (y0 - j).rem_euclid(n));
+                blade[y as usize * res + x as usize] = 0.35 + 0.5 * (j + 1) as f32 / len as f32;
             }
-            // L'ombre au pied du brin.
-            let (x, y) = (x0.rem_euclid(N as i32), (y0 + 1).rem_euclid(N as i32));
-            if blade[y as usize * N + x as usize] == 0.0 {
-                blade[y as usize * N + x as usize] = -0.6;
+            let (x, y) = (x0.rem_euclid(n), (y0 + 1).rem_euclid(n));
+            if blade[y as usize * res + x as usize] == 0.0 {
+                blade[y as usize * res + x as usize] = -0.6;
             }
         }
-        paint(orig, |x, y, ix, iy| {
-            let b = blade[iy as usize * N + ix as usize];
-            let v = 1.1 * fbm(x, y, 4, 3, seed + 5) + 0.7 * b;
-            let a = if b < -0.5 { 0.86 } else if b > 0.8 && rnd(ix, iy, seed + 9) < 0.35 { 1.12 } else { 1.0 };
-            (v, a)
+        let oct = 3 + k.log2() as u32;
+        paint(orig, res, |p| {
+            let b = blade[p.iy as usize * res + p.ix as usize];
+            let ground = fbm(p.x, p.y, 4, oct, seed + 5);
+            let v = 1.1 * ground + 0.7 * b;
+            let a = if b < -0.5 { 0.86 } else if b > 0.8 && rnd(p.ix, p.iy, seed + 9) < 0.35 { 1.12 } else { 1.0 };
+            let h = if b > 0.0 { 0.45 + 0.5 * b } else if b < 0.0 { 0.15 } else { 0.25 + 0.3 * ground };
+            px(v, a, h)
         })
     }
 
-    /// La terre : des mottes, de petits cailloux eclaires par le haut, et leur ombre portee.
-    pub fn dirt(orig: &Canvas, seed: u32) -> Canvas {
-        paint(orig, |x, y, ix, iy| {
-            let c = cells(x, y, 6, 6, 1.0, 0.9, seed);
+    /// La terre : des mottes, de petits cailloux eclaires par le haut et leur ombre portee ; en fin, des grains.
+    pub fn dirt(orig: &Canvas, res: usize, seed: u32) -> Art {
+        paint(orig, res, |p| {
+            let c = cells(p.x, p.y, 6, 6, 1.0, 0.9, seed);
             let r = 1.3 + rnd(c.id as i32, 0, seed + 2) * 1.1;
             let pebble = rnd(c.id as i32, 1, seed + 2) < 0.45;
-            let mut v = 0.55 * fbm(x, y, 4, 3, seed + 3);
+            let ground = fbm(p.x, p.y, 4, 3 + p.k.log2() as u32, seed + 3);
+            let mut v = 0.55 * ground;
+            let mut h = 0.25 + 0.35 * ground;
             let mut a = 1.0;
             if pebble && c.f1 < r {
                 v += 0.55 + 0.35 * lit(c.dx, c.dy, r);
+                h = 0.55 + 0.4 * dome(c.f1, r);
                 if lit(c.dx, c.dy, r) > 0.45 {
                     a = 1.1;
                 }
             } else if pebble && c.f1 < r + 1.0 && c.dx + c.dy > 0.0 {
-                // L'ombre du caillou, en bas a droite.
                 v -= 0.5;
                 a = 0.86;
+                h = 0.15;
+            } else if p.k > 1.0 {
+                // Les grains fins : de tout petits cailloux, visibles en 64 et en 128.
+                let g = cells(p.x, p.y, 16, 16, 1.0, 1.0, seed + 8);
+                if g.f1 < 0.55 && rnd(g.id as i32, 0, seed + 9) < 0.5 {
+                    v += 0.25 * lit(g.dx, g.dy, 0.55);
+                    h += 0.15 * dome(g.f1, 0.55);
+                }
             }
-            if rnd(ix, iy, seed + 4) < 0.025 {
+            if rnd(p.ix, p.iy, seed + 4) < 0.025 {
                 v -= 0.4;
+                h -= 0.1;
             }
-            (v, a)
+            px(v, a, h)
         })
     }
 
-    /// La pierre : de grandes facettes, chacune de son ton, leurs aretes claires en haut a gauche et sombres en bas a
-    /// droite, quelques fissures franches entre elles, un grain fin.
-    pub fn stone(orig: &Canvas, seed: u32) -> Canvas {
-        paint(orig, |x, y, ix, iy| {
-            let c = cells(x, y, 4, 4, 1.0, 0.85, seed);
+    /// La pierre : de grandes facettes, chacune de son ton, quelques fissures franches (plus fines a haute
+    /// resolution), et en fin des sous-facettes et des piqures.
+    pub fn stone(orig: &Canvas, res: usize, seed: u32) -> Art {
+        paint(orig, res, |p| {
+            let c = cells(p.x, p.y, 4, 4, 1.0, 0.85, seed);
             let edge = c.f2 - c.f1;
             let base = rnd(c.id as i32, 0, seed + 1);
-            let mut v = 0.4 * base + 0.45 * fbm(x, y, 4, 3, seed + 2) + 0.12 * rnd(ix, iy, seed + 3);
+            let rough = fbm(p.x, p.y, 4, 3 + p.k.log2() as u32, seed + 2);
+            let mut v = 0.4 * base + 0.45 * rough + 0.12 * rnd(p.ix, p.iy, seed + 3);
+            let mut h = 0.6 + 0.15 * base + 0.25 * rough;
             let mut a = 1.0;
-            // Les fissures : seulement entre certaines facettes, et pas sur toute leur longueur ; la levre du bord
-            // eclaire s'eclaircit, l'autre s'assombrit.
-            let crack = noise(x, y, 4, seed + 5) > 0.5;
+            let width = 0.75 / p.k.sqrt();
+            let crack = noise(p.x, p.y, 4, seed + 5) > 0.5;
             if crack && edge < 2.0 {
                 let side = (-(c.dx + c.dy) / c.f1.max(0.5)).clamp(-1.0, 1.0);
                 v += 0.3 * side * (1.0 - edge / 2.0);
-                if edge < 0.75 {
+                h -= 0.35 * (1.0 - edge / 2.0);
+                if edge < width {
                     v = -1.0 + edge;
                     a = 0.82;
+                    h = 0.02;
                 }
             }
-            if rnd(ix, iy, seed + 6) < 0.02 {
+            if p.k > 1.0 {
+                let f = cells(p.x, p.y, 11, 11, 1.0, 0.9, seed + 7);
+                if f.f2 - f.f1 < 0.5 {
+                    let side = (-(f.dx + f.dy) / f.f1.max(0.3)).clamp(-1.0, 1.0);
+                    v += 0.12 * side;
+                    h -= 0.08;
+                }
+                if rnd(p.ix, p.iy, seed + 8) < 0.006 {
+                    a = 0.86;
+                    h -= 0.25;
+                }
+            }
+            if rnd(p.ix, p.iy, seed + 6) < 0.02 / p.k {
                 a = 1.1;
             }
-            (v, a)
+            px(v, a, h)
         })
     }
 
     /// Le sable : des rides souples que le vent a laissees, la crete claire, le creux plus sombre, et des grains.
-    pub fn sand(orig: &Canvas, seed: u32) -> Canvas {
+    pub fn sand(orig: &Canvas, res: usize, seed: u32) -> Art {
         use std::f32::consts::TAU;
-        paint(orig, |x, y, ix, iy| {
-            let warp = 0.35 * (TAU * x / N as f32 + seed as f32).sin() + 0.6 * fbm(x, y, 2, 2, seed + 1);
-            let s = (TAU * (y / 8.0 + warp)).sin();
-            let mut v = 0.6 * s + 0.25 * fbm(x, y, 8, 2, seed + 2);
-            let g = rnd(ix, iy, seed + 3);
+        paint(orig, res, |p| {
+            let warp = 0.35 * (TAU * p.x / A + seed as f32).sin() + 0.6 * fbm(p.x, p.y, 2, 2, seed + 1);
+            let s = (TAU * (p.y / 8.0 + warp)).sin();
+            let mut v = 0.6 * s + 0.25 * fbm(p.x, p.y, 8, 2 + p.k.log2() as u32, seed + 2);
+            let mut h = 0.45 + 0.35 * s;
+            let g = rnd(p.ix, p.iy, seed + 3);
             let mut a = 1.0;
             if g < 0.04 {
                 v += 0.6;
                 a = 1.06;
+                h += 0.1;
             } else if g > 0.965 {
                 v -= 0.6;
                 a = 0.92;
+                h -= 0.1;
             }
-            (v, a)
+            px(v, a, h)
         })
     }
 
     /// Le gravier : des cailloux serres, chacun de son ton et bombe, les joints dans l'ombre.
-    pub fn gravel(orig: &Canvas, seed: u32) -> Canvas {
-        paint(orig, |x, y, _, _| {
-            let c = cells(x, y, 7, 7, 1.0, 0.95, seed);
+    pub fn gravel(orig: &Canvas, res: usize, seed: u32) -> Art {
+        paint(orig, res, |p| {
+            let c = cells(p.x, p.y, 7, 7, 1.0, 0.95, seed);
             let edge = c.f2 - c.f1;
             let r = 2.4;
             let mut v = 0.5 * rnd(c.id as i32, 0, seed + 1) + 0.35 * lit(c.dx, c.dy, r);
             let mut a = 1.0;
-            if edge < 0.9 {
+            let mut h = 0.35 + 0.6 * dome(c.f1, r + 0.6);
+            if edge < 0.9 / p.k.sqrt() {
                 v = -1.0 + edge * 0.3;
                 a = 0.85;
+                h = 0.05;
             } else if lit(c.dx, c.dy, r) > 0.7 {
                 a = 1.08;
             }
-            (v, a)
+            if p.k > 1.0 {
+                v += 0.1 * (rnd(p.ix, p.iy, seed + 5) - 0.5);
+            }
+            px(v, a, h)
         })
     }
 
-    /// Les planches : quatre lames de 8 pixels, le chant du haut eclaire, le joint du bas dans l'ombre, un fil du bois
-    /// qui ondule, et un aboutement par lame (avec ses deux clous).
-    pub fn planks(orig: &Canvas, seed: u32) -> Canvas {
+    /// Les planches : quatre lames de 8 unites, le chant du haut eclaire, le joint du bas dans l'ombre, un fil du
+    /// bois qui ondule (plus serre a haute resolution), un aboutement par lame et ses deux clous.
+    pub fn planks(orig: &Canvas, res: usize, seed: u32) -> Art {
         use std::f32::consts::TAU;
-        paint(orig, |x, y, ix, iy| {
-            let board = iy / 8;
-            let row = iy % 8;
-            let joint = (hash(board, 0, 0, seed) % N as u32) as i32;
-            let dj = (ix - joint).rem_euclid(N as i32);
-            let off = if dj < N as i32 / 2 { 0.0 } else { 3.7 };
-            let grain = (TAU * ((y + off) / 3.2 + 0.9 * noise(x, y, 2, seed + board as u32))).sin();
-            let mut v = 0.3 * grain + 0.25 * fbm(x, y * 3.0, 4, 2, seed + 7) + 0.15 * rnd(board, 1, seed);
+        let k = (res / N) as i32;
+        paint(orig, res, |p| {
+            let board = p.iy / (8 * k);
+            let row = p.iy % (8 * k);
+            let seam = (k / 2).max(1);
+            let joint = (hash(board, 0, 0, seed) % N as u32) as i32 * k;
+            let dj = (p.ix - joint).rem_euclid(N as i32 * k);
+            let off = if dj < N as i32 * k / 2 { 0.0 } else { 3.7 };
+            let grain = (TAU * ((p.y + off) / 3.2 + 0.9 * noise(p.x, p.y, 2, seed + board as u32))).sin();
+            let fine = if k > 1 { 0.15 * (TAU * ((p.y + off) / 1.1 + 1.7 * noise(p.x, p.y * 2.0, 4, seed + 11))).sin() } else { 0.0 };
+            let mut v = 0.3 * grain + fine + 0.25 * fbm(p.x, p.y * 3.0, 4, 2, seed + 7) + 0.15 * rnd(board, 1, seed);
+            let mut h = 0.72 + 0.04 * grain + 0.04 * fine;
             let mut a = 1.0;
-            if row == 7 {
+            let mut s = 0.0;
+            if row >= 8 * k - seam {
                 v = -1.0;
                 a = 0.88;
-            } else if row == 0 {
+                h = 0.05;
+            } else if row < seam {
                 v += 0.6;
                 a = 1.1;
-            } else if row == 6 {
+                h = 0.62;
+            } else if row >= 8 * k - 2 * seam {
                 v -= 0.25;
+                h = 0.58;
             }
-            if dj == 0 && row != 0 {
+            if dj < seam && row >= seam {
                 v = -0.9;
                 a = 0.85;
+                h = 0.08;
             }
             // Les deux clous de la lame, au bout de chaque planche.
-            if dj == N as i32 - 2 && (row == 2 || row == 5) {
+            let nail = (N as i32 - 2) * k;
+            let ny = |r: i32| (row - r * k).abs() < seam.max(1) && (row - r * k) >= 0;
+            if dj >= nail && dj < nail + seam && (ny(2) || ny(5)) {
                 v = -0.8;
                 a = 0.78;
+                h = 0.5;
+                s = 0.5;
             }
-            (v, a)
+            Px { v, a, h, s }
         })
     }
 
-    /// L'ecorce : des plaques allongees, eclairees sur leur bord gauche, separees par des crevasses profondes.
-    pub fn bark(orig: &Canvas, seed: u32) -> Canvas {
-        paint(orig, |x, y, ix, iy| {
-            let c = cells(x, y, 5, 2, 0.28, 0.9, seed);
+    /// L'ecorce : des plaques allongees, bombees, eclairees sur leur bord gauche, separees par des crevasses ; en fin,
+    /// les fibres de chaque plaque.
+    pub fn bark(orig: &Canvas, res: usize, seed: u32) -> Art {
+        use std::f32::consts::TAU;
+        paint(orig, res, |p| {
+            let c = cells(p.x, p.y, 5, 2, 0.28, 0.9, seed);
             let edge = c.f2 - c.f1;
-            let mut v = 0.4 * rnd(c.id as i32, 0, seed + 1) + 0.25 * fbm(x * 0.5, y * 2.0, 8, 2, seed + 2) + 0.15 * rnd(ix, iy, seed + 3);
+            let mut v = 0.4 * rnd(c.id as i32, 0, seed + 1) + 0.25 * fbm(p.x, p.y * 2.0, 4, 2, seed + 2) + 0.15 * rnd(p.ix, p.iy, seed + 3);
             let mut a = 1.0;
+            let bulge = (1.0 - (c.dx / 3.2).powi(2)).max(0.0);
+            let mut h = 0.45 + 0.45 * bulge;
             v += 0.35 * (-c.dx / 3.0).clamp(-1.0, 1.0);
-            if edge < 0.8 {
+            if p.k > 1.0 {
+                let fiber = (TAU * (p.x / 0.9 + 0.6 * noise(p.x, p.y, 4, seed + 4))).sin();
+                v += 0.12 * fiber;
+                h += 0.05 * fiber;
+            }
+            if edge < 0.8 / p.k.sqrt() {
                 v = -1.0 + edge * 0.2;
-                a = if edge < 0.4 { 0.84 } else { 1.0 };
+                a = if edge < 0.4 / p.k.sqrt() { 0.84 } else { 1.0 };
+                h = 0.0;
             } else if c.dx < -1.5 && edge < 2.2 {
                 a = 1.1;
             }
-            (v, a)
+            px(v, a, h)
         })
     }
 
-    /// Le bout d'un tronc : l'ecorce tout autour (autant de pixels que dans l'ancien dessin), puis les cernes,
-    /// irreguliers, autour d'un coeur, et une fente sechee du coeur vers l'ecorce.
-    pub fn rings(orig: &Canvas, pal: &Pal, seed: u32) -> Canvas {
-        // Les deux couleurs les plus sombres de la palette sont celles de l'ecorce.
+    /// Le bout d'un tronc : l'ecorce tout autour (autant que dans l'ancien dessin), puis les cernes, irreguliers,
+    /// autour d'un coeur, et une fente sechee du coeur vers l'ecorce.
+    pub fn rings(orig: &Canvas, pal: &Pal, res: usize, seed: u32) -> Art {
         let mut tones: Vec<u32> = ['a', 'b', 'c', 'd'].iter().map(|ch| super::color(pal, *ch)).collect();
         tones.sort_by_key(|c| luma(*c));
-        let bark = orig.px.iter().filter(|c| **c == tones[0] || **c == tones[1]).count();
+        let bark = orig.px.iter().filter(|c| **c == tones[0] || **c == tones[1]).count() * (res * res) / (N * N);
+        let k = res as f32 / A;
         let dist = |x: f32, y: f32| {
             let (dx, dy) = ((x - 16.0) / 16.0, (y - 16.0) / 16.0);
             (dx.powi(4) + dy.powi(4)).powf(0.25) + 0.05 * noise(x, y, 4, seed)
         };
-        let mut order: Vec<f32> = (0..N * N).map(|i| dist((i % N) as f32 + 0.5, (i / N) as f32 + 0.5)).collect();
+        let mut order: Vec<f32> = (0..res * res).map(|i| dist(((i % res) as f32 + 0.5) / k, ((i / res) as f32 + 0.5) / k)).collect();
         order.sort_by(|a, b| b.total_cmp(a));
-        let edge = order[bark.min(N * N - 1)];
+        let edge = order[bark.min(res * res - 1)];
         let crack = rnd(0, 0, seed) * std::f32::consts::TAU;
-        paint(orig, |x, y, ix, iy| {
-            let d = dist(x, y);
+        paint(orig, res, |p| {
+            let d = dist(p.x, p.y);
             if d > edge {
-                // L'ecorce : son bord interieur un peu plus clair.
-                let v = -2.0 + 0.6 * rnd(ix, iy, seed + 1) + if d < edge + 0.06 { 0.5 } else { 0.0 };
-                return (v, if d > 0.97 { 0.88 } else { 1.0 });
+                let v = -2.0 + 0.6 * rnd(p.ix, p.iy, seed + 1) + if d < edge + 0.06 { 0.5 } else { 0.0 };
+                return px(v, if d > 0.97 { 0.88 } else { 1.0 }, 0.7 + 0.25 * rnd(p.ix / 2, p.iy / 2, seed + 4));
             }
-            let (dx, dy) = (x - 16.0, y - 16.0);
-            let r = (dx * dx + dy * dy).sqrt() + 1.2 * noise(x, y, 4, seed + 2);
+            let (dx, dy) = (p.x - 16.0, p.y - 16.0);
+            let r = (dx * dx + dy * dy).sqrt() + 1.2 * noise(p.x, p.y, 4, seed + 2);
             let ring = ((r / 2.6).fract() - 0.5).abs() * 2.0;
-            let mut v = ring + 0.15 * rnd(ix, iy, seed + 3);
+            let mut v = ring + 0.15 * rnd(p.ix, p.iy, seed + 3);
             let mut a = 1.0;
+            let mut h = 0.5 + 0.1 * ring;
             let ang = dy.atan2(dx);
-            if r > 2.0 && r < 11.0 && ((ang - crack + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI).abs() * r < 0.7 {
+            if r > 2.0 && r < 11.0 && ((ang - crack + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI).abs() * r < 0.7 / k.sqrt() {
                 v = -0.5;
                 a = 0.75;
+                h = 0.1;
             }
             if r < 1.6 {
                 v = 0.1;
             }
-            (v, a)
+            px(v, a, h)
         })
     }
 
-    /// Un feuillage : des bouquets de feuilles, chacune claire en haut a gauche, les trous entre elles dans l'ombre.
-    pub fn leaves(orig: &Canvas, seed: u32) -> Canvas {
-        paint(orig, |x, y, ix, iy| {
-            let c = cells(x, y, 7, 7, 1.0, 1.0, seed);
-            let edge = c.f2 - c.f1;
-            let r = 2.6;
-            let mut v = 0.55 * lit(c.dx, c.dy, r) + 0.25 * rnd(c.id as i32, 0, seed + 1) + 0.1 * rnd(ix, iy, seed + 2);
+    /// Un feuillage : des bouquets de feuilles bombees, chacune claire en haut a gauche, les trous dans l'ombre ;
+    /// en fin, la nervure de chaque feuille.
+    pub fn leaves(orig: &Canvas, res: usize, seed: u32) -> Art {
+        use std::f32::consts::PI;
+        // Des feuilles en amande, chacune tournee a sa facon : la distance se mesure dans le repere de la feuille,
+        // etiree en travers.
+        let (n, stretch) = (7i32, 1.9f32);
+        let w = A / n as f32;
+        paint(orig, res, |p| {
+            let (ci, cj) = ((p.x / w).floor() as i32, (p.y / w).floor() as i32);
+            let (mut f1, mut f2) = (f32::MAX, f32::MAX);
+            let (mut id, mut dx, mut dy, mut lx, mut ly) = (0u32, 0.0, 0.0, 0.0, 0.0);
+            for j in cj - 1..=cj + 1 {
+                for i in ci - 1..=ci + 1 {
+                    let (wi, wj) = (i.rem_euclid(n), j.rem_euclid(n));
+                    let cx = i as f32 * w + w * (0.5 + (rnd(wi, wj, seed) - 0.5));
+                    let cy = j as f32 * w + w * (0.5 + (rnd(wi, wj, seed + 1) - 0.5));
+                    let a = rnd(wi, wj, seed + 2) * PI;
+                    let (ex, ey) = (p.x - cx, p.y - cy);
+                    let (rx, ry) = (ex * a.cos() + ey * a.sin(), (-ex * a.sin() + ey * a.cos()) * stretch);
+                    let d = (rx * rx + ry * ry).sqrt();
+                    if d < f1 {
+                        f2 = f1;
+                        f1 = d;
+                        (id, dx, dy, lx, ly) = ((wj * n + wi) as u32, ex, ey, rx, ry / stretch);
+                    } else if d < f2 {
+                        f2 = d;
+                    }
+                }
+            }
+            let edge = f2 - f1;
+            let r = 3.2;
+            let mut v = 0.55 * lit(dx, dy, r) + 0.25 * rnd(id as i32, 0, seed + 1) + 0.1 * rnd(p.ix, p.iy, seed + 2);
             let mut a = 1.0;
-            if edge < 0.8 {
+            let mut h = 0.35 + 0.6 * dome(f1, r + 1.2);
+            // La nervure : le long de la feuille, un peu plus claire.
+            if ly.abs() < 0.18 + 0.12 / p.k && lx.abs() < r * 0.85 {
+                v += if p.k > 1.0 { 0.2 } else { 0.1 };
+                h += 0.03;
+            }
+            if edge < 0.8 / p.k.sqrt() {
                 v = -1.0;
-                a = if edge < 0.45 { 0.78 } else { 1.0 };
-            } else if lit(c.dx, c.dy, r) > 0.6 {
+                a = if edge < 0.45 / p.k.sqrt() { 0.78 } else { 1.0 };
+                h = 0.0;
+            } else if lit(dx, dy, r) > 0.6 {
                 a = 1.1;
             }
-            (v, a)
+            px(v, a, h)
         })
+    }
+
+    /// Les paves (et les murs de pierres appareillees) : des pierres arrondies, chacune de son ton et eclairee d'en
+    /// haut a gauche, dans un mortier sombre et creux.
+    pub fn cobble(orig: &Canvas, res: usize, seed: u32) -> Art {
+        paint(orig, res, |p| {
+            let c = cells(p.x, p.y, 5, 5, 1.0, 0.8, seed);
+            let edge = c.f2 - c.f1;
+            let r = 3.2;
+            let mut v = 0.4 * rnd(c.id as i32, 0, seed + 1) + 0.45 * lit(c.dx, c.dy, r) + 0.15 * fbm(p.x, p.y, 8, 2 + p.k.log2() as u32, seed + 2);
+            let mut a = 1.0;
+            let mut h = 0.45 + 0.5 * dome(c.f1, r + 1.0);
+            if edge < 1.1 {
+                v = -1.5 + edge * 0.3;
+                h = 0.05 + 0.05 * edge;
+                if edge < 0.5 {
+                    a = 0.88;
+                }
+            } else if lit(c.dx, c.dy, r) > 0.65 && edge > 1.6 {
+                a = 1.08;
+            }
+            if p.k > 1.0 && rnd(p.ix, p.iy, seed + 3) < 0.01 {
+                a = 0.88;
+                h -= 0.15;
+            }
+            px(v, a, h)
+        })
+    }
+
+    /// La neige : de douces ondulations soufflees, et quelques cristaux qui scintillent.
+    pub fn snow(orig: &Canvas, res: usize, seed: u32) -> Art {
+        paint(orig, res, |p| {
+            let drift = 0.7 * fbm(p.x, p.y, 2, 3, seed) + 0.3 * fbm(p.x * 2.0, p.y, 4, 2 + p.k.log2() as u32, seed + 1);
+            let sparkle = rnd(p.ix, p.iy, seed + 2) < 0.012;
+            let v = drift + if sparkle { 0.5 } else { 0.0 };
+            let h = 0.2 + 0.7 * ((drift - 0.3) * 2.5).clamp(0.0, 1.0) + if sparkle { 0.08 } else { 0.0 };
+            Px { v, a: if sparkle { 1.12 } else { 1.0 }, h, s: if sparkle { 0.9 } else { 0.15 } }
+        })
+    }
+
+    /// Les veines d'un minerai sur sa pierre : des amas de pepites bosselees, serrees au coeur de l'amas et plus
+    /// petites a son bord ; chaque pepite a son bord sombre, son haut eclaire et brillant.
+    pub fn ore(stone: &Art, pal: &Pal, shine: f32, seed: u32) -> Art {
+        let res = stone.res;
+        let k = res as f32 / A;
+        let (o, hi, dark) = (super::color(pal, 'o'), super::color(pal, 'h'), super::color(pal, 'k'));
+        let mut out = stone.clone();
+        for iy in 0..res {
+            for ix in 0..res {
+                let (x, y) = ((ix as f32 + 0.5) / k, (iy as f32 + 0.5) / k);
+                let c = cells(x, y, 4, 4, 1.0, 0.9, seed);
+                if rnd(c.id as i32, 0, seed + 1) > 0.6 {
+                    continue;
+                }
+                let reach = 3.6 + 2.0 * rnd(c.id as i32, 2, seed + 1);
+                if c.f1 > reach + 1.5 {
+                    continue;
+                }
+                let g = cells(x, y, 11, 11, 1.0, 1.0, seed + 5);
+                let core = 1.0 - (c.f1 / (reach + 1.5)).min(1.0);
+                let r = (0.55 + 1.15 * rnd(g.id as i32, 0, seed + 6)) * (0.45 + 0.75 * core);
+                let d = g.f1 + 0.55 * (noise(x, y, 16, seed + 2) - 0.5) + 0.3 * (noise(x, y, 32, seed + 3) - 0.5);
+                // Des grains epars autour de l'amas, a haute resolution.
+                let speck = k > 1.0 && d < r + 1.2 && rnd(ix as i32, iy as i32, seed + 4) < 0.05;
+                if d >= r && !speck {
+                    continue;
+                }
+                let i = iy * res + ix;
+                let l = lit(g.dx, g.dy, r.max(0.4));
+                let rim = !speck && d > r - 0.45 / k.sqrt();
+                out.px[i] = if speck { o } else if rim { dark } else if l > 0.3 { hi } else { o };
+                out.h[i] = if rim { 175 } else { (195.0 + 60.0 * dome(d.max(0.0), r)) as u8 };
+                out.shine[i] = if rim { (shine * 70.0) as u8 } else { (shine * 255.0) as u8 };
+            }
+        }
+        out
     }
 
     /// La bordure d'herbe (ou de neige) qui retombe sur le flanc d'un bloc : sur fond transparent, une frange
     /// irreguliere, claire en haut, dont des meches descendent plus bas.
-    pub fn cap(pal: &Pal, seed: u32, ragged: bool) -> Canvas {
-        let (g, h, d) = (super::color(pal, 'g'), super::color(pal, 'h'), super::color(pal, 'd'));
-        let mut px = vec![0u32; N * N];
-        for x in 0..N as i32 {
-            let base = 7.0 + 3.0 * noise(x as f32 + 0.5, 0.5, 8, seed);
-            let drop = if ragged && rnd(x, 0, seed + 1) < 0.14 { 1 + (rnd(x, 1, seed + 1) * 3.0) as i32 } else { 0 };
-            let len = base as i32 + drop;
+    pub fn cap(pal: &Pal, res: usize, seed: u32, ragged: bool) -> Art {
+        let (g, hi, d) = (super::color(pal, 'g'), super::color(pal, 'h'), super::color(pal, 'd'));
+        let k = res / N;
+        let mut out = Art::new(res);
+        for x in 0..res as i32 {
+            let ax = x / k as i32;
+            let base = (7.0 + 3.0 * noise((x as f32 + 0.5) / k as f32, 0.5, 8, seed)) * k as f32;
+            let drop = if ragged && rnd(ax, 0, seed + 1) < 0.14 { (1 + (rnd(ax, 1, seed + 1) * 3.0) as i32) * k as i32 } else { 0 };
+            // A haute resolution, des brins isoles depassent de la frange.
+            let wisp = if ragged && k > 1 && rnd(x, 7, seed + 4) < 0.25 { (rnd(x, 8, seed + 4) * 2.5 * k as f32) as i32 } else { 0 };
+            let len = base as i32 + drop + wisp;
             for y in 0..len {
-                let c = if y == len - 1 {
+                let c = if y >= len - k as i32 {
                     d
-                } else if y == 0 || (y == 1 && rnd(x, y, seed + 2) < 0.5) {
-                    h
+                } else if y < k as i32 || (y < 2 * k as i32 && rnd(x, y, seed + 2) < 0.5) {
+                    hi
                 } else if rnd(x, y, seed + 3) < 0.18 {
-                    if ragged { mix(g & 0xFF_FFFF, d & 0xFF_FFFF, 0.5) | 0xFF00_0000 } else { h }
+                    if ragged { super::mix(g & 0xFF_FFFF, d & 0xFF_FFFF, 0.5) | 0xFF00_0000 } else { hi }
                 } else {
                     g
                 };
-                px[y as usize * N + x as usize] = c;
+                let i = y as usize * res + x as usize;
+                out.px[i] = c;
+                out.h[i] = (190.0 - 60.0 * y as f32 / len as f32) as u8;
             }
         }
-        Canvas { px, wrap: true, locked: Vec::new() }
+        out
     }
 
     #[cfg(test)]
     mod tests {
         use super::super::*;
 
-        fn mean(c: &Canvas) -> [f64; 3] {
+        fn mean(c: &[u32]) -> [f64; 3] {
             let mut s = [0.0; 3];
-            for p in &c.px {
+            for p in c {
                 for (k, sh) in [16, 8, 0].iter().enumerate() {
                     s[k] += ((p >> sh) & 0xFF) as f64;
                 }
             }
-            s.map(|v| v / (N * N) as f64)
+            s.map(|v| v / c.len() as f64)
         }
 
-        /// La couleur moyenne des blocs redessines reste celle de leur ancien dessin, a quelques niveaux pres.
+        /// La couleur moyenne des blocs redessines reste celle de leur ancien dessin, a toutes les resolutions.
         #[test]
         fn meme_couleur_moyenne() {
             let plain: Vec<String> = LEAVES.iter().map(|r| r.replace(['p', 'q'], "b")).collect();
             let leaves = Canvas::from_map(&plain, LEAVES_PAL, true, true);
-            let pairs = [
-                (Canvas::tiled(&GRASS, GRASS_PAL), super::grass(&Canvas::tiled(&GRASS, GRASS_PAL), 11)),
-                (Canvas::tiled(&DIRT, DIRT_PAL), super::dirt(&Canvas::tiled(&DIRT, DIRT_PAL), 21)),
-                (Canvas::tiled(&STONE, STONE_PAL), super::stone(&Canvas::tiled(&STONE, STONE_PAL), 31)),
-                (Canvas::tiled(&SAND, SAND_PAL), super::sand(&Canvas::tiled(&SAND, SAND_PAL), 61)),
-                (Canvas::tiled(&PLANKS, HINOKI_PAL), super::planks(&Canvas::tiled(&PLANKS, HINOKI_PAL), 86)),
-                (Canvas::tiled(&BARK, BARK_PAL), super::bark(&Canvas::tiled(&BARK, BARK_PAL), 81)),
-                (leaves.clone(), super::leaves(&leaves, 5)),
+            type Draw = fn(&Canvas, usize) -> super::Art;
+            let all: [(Canvas, Draw); 9] = [
+                (Canvas::tiled(&GRASS, GRASS_PAL), |c, r| super::grass(c, r, 11)),
+                (Canvas::tiled(&DIRT, DIRT_PAL), |c, r| super::dirt(c, r, 21)),
+                (Canvas::tiled(&STONE, STONE_PAL), |c, r| super::stone(c, r, 31)),
+                (Canvas::tiled(&SAND, SAND_PAL), |c, r| super::sand(c, r, 61)),
+                (Canvas::tiled(&PLANKS, HINOKI_PAL), |c, r| super::planks(c, r, 86)),
+                (Canvas::tiled(&BARK, BARK_PAL), |c, r| super::bark(c, r, 81)),
+                (leaves, |c, r| super::leaves(c, r, 5)),
+                (Canvas::tiled(&WALL, WALL_PAL), |c, r| super::cobble(c, r, 56)),
+                (Canvas::tiled(&SNOW, SNOW_PAL), |c, r| super::snow(c, r, 26)),
             ];
-            for (k, (old, new)) in pairs.iter().enumerate() {
-                let (a, b) = (mean(old), mean(new));
-                println!("dessin {k} : {a:?} -> {b:?}");
-                for c in 0..3 {
-                    assert!((a[c] - b[c]).abs() < 6.0, "dessin {k} : {a:?} contre {b:?}");
+            for (k, (old, draw)) in all.iter().enumerate() {
+                for res in [32, 64, 128] {
+                    let art = draw(old, res);
+                    let (a, b) = (mean(&old.px), mean(&art.px));
+                    for c in 0..3 {
+                        assert!((a[c] - b[c]).abs() < 6.0, "dessin {k} en {res} : {a:?} contre {b:?}");
+                    }
+                    assert!(art.px.iter().all(|p| *p != 0), "dessin {k} en {res} : un trou");
+                    // Le relief a du relief : des creux et des bosses.
+                    let (lo, hi) = (art.h.iter().min().unwrap(), art.h.iter().max().unwrap());
+                    assert!(hi - lo > 60, "dessin {k} en {res} : relief plat ({lo} a {hi})");
                 }
-                assert!(new.px.iter().all(|p| *p != 0), "dessin {k} : un trou");
             }
         }
     }

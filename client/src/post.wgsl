@@ -3,6 +3,17 @@ struct P {
     a: vec4<f32>, // x = plan proche, y = plan lointain, z = tan(champ / 2), w = rapport largeur / hauteur
     b: vec4<f32>, // x = 1 / largeur, y = 1 / hauteur (de la scene), z = force de l'encre, w = epaisseur en pixels
     c: vec4<f32>, // x, y = pixels de la scene par pixel d'ecran, z = effet de `/filtre`, w = rayon du flou des menus
+    d: vec4<f32>, // x, y = le soleil a l'ecran, z = force des rayons, w = force du halo
+    e: vec4<f32>, // rgb = teinte de l'ambiance, w = saturation
+    f: vec4<f32>, // x = contraste, y = nuages en volume (couverture, 0 sans), z = leur altitude, w = l'heure (s)
+    g: vec4<f32>, // xyz = la camera, w = la pluie
+    h: vec4<f32>, // xyz = sa droite, w = la lumiere du jour
+    i: vec4<f32>, // xyz = son haut, w = rapport largeur / hauteur
+    j: vec4<f32>, // xyz = devant, w = tangente du demi-champ
+    k: vec4<f32>, // xyz = la direction du soleil
+    l: vec4<f32>, // rgb = teinte du soleil
+    m: vec4<f32>, // rgb = le ciel au zenith
+    n: vec4<f32>, // rgb = le ciel a l'horizon
 };
 
 @group(0) @binding(0) var<uniform> p: P;
@@ -11,6 +22,11 @@ struct P {
 @group(0) @binding(2) var depth: texture_2d<f32>;
 // Un echantillonneur « au plus proche » : la profondeur ne se lit, dans un navigateur, qu'a travers lui.
 @group(0) @binding(3) var nearest: sampler;
+// Les effets, au quart de la scene : le halo des lumieres, les rayons du soleil, les nuages en volume.
+@group(0) @binding(4) var bloom: texture_2d<f32>;
+@group(0) @binding(5) var rays: texture_2d<f32>;
+@group(0) @binding(6) var smooth_samp: sampler;
+@group(0) @binding(7) var clouds: texture_2d<f32>;
 
 struct PO {
     @builtin(position) pos: vec4<f32>,
@@ -105,6 +121,22 @@ fn fs_post(i: PO) -> @location(0) vec4<f32> {
         }
         col = acc / sum;
     }
+    // Les effets de l'ordinateur : les nuages en volume devant le ciel, les rayons du soleil, le halo des lumieres.
+    if (p.f.y > 0.0 && d0 >= 0.99999) {
+        let cl = textureSampleLevel(clouds, smooth_samp, i.uv, 0.0);
+        col = col * (1.0 - cl.a) + cl.rgb;
+    }
+    if (p.d.z > 0.0) {
+        col += textureSampleLevel(rays, smooth_samp, i.uv, 0.0).rgb * p.d.z * p.l.rgb;
+    }
+    if (p.d.w > 0.0) {
+        col += textureSampleLevel(bloom, smooth_samp, i.uv, 0.0).rgb * p.d.w * 1.6;
+    }
+    // L'ambiance de la contree : sa teinte, sa saturation, son contraste.
+    col *= p.e.rgb;
+    let luma = dot(col, vec3<f32>(0.299, 0.587, 0.114));
+    col = mix(vec3<f32>(luma), col, p.e.w);
+    col = (col - vec3<f32>(0.5)) * p.f.x + vec3<f32>(0.5);
     let grey = dot(col, vec3<f32>(0.299, 0.587, 0.114));
     col = mix(vec3<f32>(grey), col, 1.08);
     // G12 : l'effet d'ecran de `/filtre` : 1 inverser, 2 kappa (tout en vert d'eau), 3 jorogumo (les yeux multiples),
@@ -135,4 +167,157 @@ fn fs_post(i: PO) -> @location(0) vec4<f32> {
         col = acc / 25.0;
     }
     return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+}
+
+// ---- Les effets, au quart de la scene.
+
+// Les lumieres qui rayonnent : la couleur des pixels qui luisent (l'alpha de la scene porte leur lueur), moyennee sur
+// le carre de quatre sur quatre que couvre ce pixel ; dans l'alpha, le ciel (pour les rayons du soleil).
+@fragment
+fn fs_bright(i: PO) -> @location(0) vec4<f32> {
+    let t = 1.0 / vec2<f32>(textureDimensions(scene));
+    var acc = vec3<f32>(0.0);
+    var sky = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let o = vec2<f32>(f32(k % 2) * 2.0 - 1.0, f32(k / 2) * 2.0 - 1.0) * t;
+        let s = textureSampleLevel(scene, smooth_samp, i.uv + o, 0.0);
+        acc += s.rgb * s.a;
+        let d = textureSampleLevel(depth, nearest, i.uv + o, 0.0).r;
+        sky += select(0.0, 1.0, d >= 0.99999);
+    }
+    return vec4<f32>(acc * 0.25, sky * 0.25);
+}
+
+// Le flou du halo, en deux temps (en largeur, puis en hauteur) : neuf points ponderes en cinq lectures.
+fn blur(uv: vec2<f32>, dir: vec2<f32>) -> vec4<f32> {
+    let t = dir / vec2<f32>(textureDimensions(scene)) * 1.6;
+    var acc = textureSampleLevel(scene, smooth_samp, uv, 0.0) * 0.227;
+    acc += textureSampleLevel(scene, smooth_samp, uv + t * 1.3846, 0.0) * 0.3162;
+    acc += textureSampleLevel(scene, smooth_samp, uv - t * 1.3846, 0.0) * 0.3162;
+    acc += textureSampleLevel(scene, smooth_samp, uv + t * 3.2308, 0.0) * 0.0703;
+    acc += textureSampleLevel(scene, smooth_samp, uv - t * 3.2308, 0.0) * 0.0703;
+    return acc;
+}
+
+@fragment
+fn fs_blur_h(i: PO) -> @location(0) vec4<f32> {
+    return blur(i.uv, vec2<f32>(1.0, 0.0));
+}
+
+@fragment
+fn fs_blur_v(i: PO) -> @location(0) vec4<f32> {
+    return blur(i.uv, vec2<f32>(0.0, 1.0));
+}
+
+// Les rayons du soleil : en remontant vers le soleil, le ciel qu'on croise eclaire ce pixel ; les feuillages et les
+// reliefs, qui le cachent, l'assombrissent. Ils s'effacent quand le soleil quitte l'ecran.
+@fragment
+fn fs_rays(i: PO) -> @location(0) vec4<f32> {
+    let sun = p.d.xy;
+    let n = 40;
+    let delta = (i.uv - sun) / f32(n) * 0.92;
+    var uv = i.uv;
+    var illum = 1.0;
+    var acc = 0.0;
+    // Un decalage propre a chaque pixel : pas de bandes.
+    let jitter = fract(sin(dot(i.uv, vec2<f32>(12.9898, 78.233))) * 43758.547);
+    uv -= delta * jitter;
+    for (var k = 0; k < n; k++) {
+        uv -= delta;
+        let m = textureSampleLevel(scene, smooth_samp, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).a;
+        acc += m * illum;
+        illum *= 0.955;
+    }
+    let off = length((sun - vec2<f32>(0.5)) * vec2<f32>(p.i.w, 1.0));
+    let k = acc / f32(n) * (1.0 - smoothstep(0.55, 1.1, off));
+    return vec4<f32>(vec3<f32>(k * 0.9), 1.0);
+}
+
+// ---- Les nuages en volume : une couche de nuages entre leur altitude et 45 blocs plus haut, que le regard traverse.
+
+fn hash3(p: vec3<f32>) -> f32 {
+    let q = fract(p * 0.3183099 + vec3<f32>(0.1, 0.17, 0.13));
+    let r = q * 17.0;
+    return fract(r.x * r.y * r.z * (r.x + r.y + r.z));
+}
+
+fn noise3(x: vec3<f32>) -> f32 {
+    let i = floor(x);
+    let f = fract(x);
+    let s = f * f * (3.0 - 2.0 * f);
+    let a = mix(mix(hash3(i), hash3(i + vec3<f32>(1.0, 0.0, 0.0)), s.x), mix(hash3(i + vec3<f32>(0.0, 1.0, 0.0)), hash3(i + vec3<f32>(1.0, 1.0, 0.0)), s.x), s.y);
+    let b = mix(mix(hash3(i + vec3<f32>(0.0, 0.0, 1.0)), hash3(i + vec3<f32>(1.0, 0.0, 1.0)), s.x), mix(hash3(i + vec3<f32>(0.0, 1.0, 1.0)), hash3(i + vec3<f32>(1.0, 1.0, 1.0)), s.x), s.y);
+    return mix(a, b, s.z);
+}
+
+// La densite des nuages en un point : de grandes masses, deformees par des plus petites, posees sur un fond plat et
+// arrondies en haut ; le vent les pousse.
+fn cloud_density(q: vec3<f32>) -> f32 {
+    let lo = p.f.z;
+    let hi = lo + 45.0;
+    let hgt = clamp((q.y - lo) / (hi - lo), 0.0, 1.0);
+    let wind = vec3<f32>(p.f.w * 2.2, 0.0, p.f.w * 0.9);
+    let x = (q + wind) * 0.011;
+    var n = noise3(x) * 0.55 + noise3(x * 2.03 + vec3<f32>(3.1)) * 0.28 + noise3(x * 4.1 + vec3<f32>(7.7)) * 0.17;
+    let shape = smoothstep(0.0, 0.12, hgt) * (1.0 - smoothstep(0.45, 1.0, hgt));
+    return clamp((n - (1.0 - p.f.y)) * 3.2, 0.0, 1.0) * shape;
+}
+
+@fragment
+fn fs_clouds(i: PO) -> @location(0) vec4<f32> {
+    let eye = p.g.xyz;
+    let ndc = vec2<f32>(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0);
+    let dir = normalize(p.j.xyz + p.h.xyz * ndc.x * p.j.w * p.i.w + p.i.xyz * ndc.y * p.j.w);
+    let lo = p.f.z;
+    let hi = lo + 45.0;
+    if (abs(dir.y) < 0.001) {
+        return vec4<f32>(0.0);
+    }
+    var t0 = (lo - eye.y) / dir.y;
+    var t1 = (hi - eye.y) / dir.y;
+    if (t0 > t1) {
+        let s = t0;
+        t0 = t1;
+        t1 = s;
+    }
+    t0 = max(t0, 0.0);
+    t1 = min(t1, t0 + 700.0);
+    if (t1 <= t0 || t0 > 2600.0) {
+        return vec4<f32>(0.0);
+    }
+    let steps = 26;
+    let dt = (t1 - t0) / f32(steps);
+    let jitter = fract(sin(dot(i.uv, vec2<f32>(12.9898, 78.233))) * 43758.547);
+    var t = t0 + dt * jitter;
+    var trans = 1.0;
+    var col = vec3<f32>(0.0);
+    let sun = normalize(p.k.xyz);
+    let day = p.h.w;
+    // Le soleil sur les nuages : blanc a midi, dore au crepuscule ; la nuit, un gris bleute.
+    let lit_col = mix(vec3<f32>(0.16, 0.19, 0.28), p.l.rgb * 1.05, day);
+    let shade_col = mix(vec3<f32>(0.05, 0.06, 0.1), mix(p.n.rgb, p.m.rgb, 0.5) * 0.75, day) * (1.0 - 0.45 * p.g.w);
+    let toward = max(dot(dir, sun), 0.0);
+    for (var k = 0; k < steps; k++) {
+        let q = eye + dir * t;
+        let dens = cloud_density(q);
+        if (dens > 0.01) {
+            // La lumiere qui traverse le nuage jusqu'ici : deux pas vers le soleil.
+            let l1 = cloud_density(q + sun * 6.0);
+            let l2 = cloud_density(q + sun * 16.0);
+            let light = exp(-(l1 + l2) * 2.2) * (0.6 + 0.4 * pow(toward, 6.0));
+            let c = mix(shade_col, lit_col, light);
+            let a = 1.0 - exp(-dens * dt * 0.09);
+            col += trans * a * c;
+            trans *= 1.0 - a;
+            if (trans < 0.03) {
+                break;
+            }
+        }
+        t += dt;
+    }
+    // Au loin, les nuages se fondent dans l'horizon.
+    let far = smoothstep(900.0, 2600.0, t0);
+    let alpha = (1.0 - trans) * (1.0 - far);
+    col = mix(col, p.n.rgb * (1.0 - trans), far);
+    return vec4<f32>(col * (1.0 - far), alpha);
 }

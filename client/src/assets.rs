@@ -294,6 +294,36 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
             Err(e) => log.push(format!("{} illisible : {e}", atlas.display())),
         }
     }
+    // Le relief des textures (packs « PBR ») : la meme grille que l'atlas (ou le double, reduit de moitie) ; dans
+    // chaque pixel, R la hauteur (noir au creux, blanc au sommet), G la brillance, B la lueur. Une image grise suffit
+    // (la hauteur seule). Une case vide garde le relief du jeu.
+    let relief = dir.join("textures").join("relief.png");
+    if let Ok(data) = fs::read(&relief) {
+        match decode_png(&data) {
+            Ok((rgba, w, h)) if (w == AT || w == 2 * AT) && h % w == 0 && h / w <= crate::atlas::PAGES => {
+                let k = w / AT;
+                let t = crate::atlas::TILE;
+                let big = t * k;
+                for (ty, tx) in (0..h / big).flat_map(|ty| (0..32).map(move |tx| (ty, tx))) {
+                    let at = |x: usize, y: usize| ((ty * big + y) * w + tx * big + x) * 4;
+                    if (0..big).all(|y| (0..big).all(|x| rgba[at(x, y) + 3] == 0)) {
+                        continue;
+                    }
+                    let mut px = vec![0u8; t * t * 4];
+                    for y in 0..t {
+                        for x in 0..t {
+                            let i = at(x * k, y * k);
+                            px[(y * t + x) * 4..(y * t + x) * 4 + 4].copy_from_slice(&[rgba[i], rgba[i + 1], rgba[i + 2], 255]);
+                        }
+                    }
+                    crate::texres::put_relief((ty * 32 + tx) as u16, px);
+                }
+                log.push(format!("Relief : {}", relief.display()));
+            }
+            Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels (il faut la taille de l'atlas)", relief.display())),
+            Err(e) => log.push(format!("{} illisible : {e}", relief.display())),
+        }
+    }
     for (i, name) in NAMES.iter().enumerate() {
         let path = dir.join("models").join(format!("{name}.bbmodel"));
         let Ok(text) = fs::read_to_string(&path) else { continue };
