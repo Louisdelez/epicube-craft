@@ -119,10 +119,9 @@ pub fn make_relief(img: &Img) {
     let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
     let packed = RELIEF_TILES.lock().ok().and_then(|m| m.clone()).unwrap_or_default();
     let glow = glow_tiles();
-    for t in 0..pages * 1024 {
-        if t / 1024 == 1 {
-            continue;
-        }
+    // n° 139 : les tuiles se font sur tous les coeurs (3 s sur un seul au demarrage), puis s'ecrivent dans l'ordre.
+    let todo: Vec<usize> = (0..pages * 1024).filter(|t| t / 1024 != 1).collect();
+    let one = |t: usize| -> Vec<u8> {
         let px = read_tile(img, t);
         let mut tile = match (packed.get(&(t as u16)), natives.get(&(t as u16))) {
             (Some(p), _) => p.clone(),
@@ -149,6 +148,9 @@ pub fn make_relief(img: &Img) {
                 }
             }
         }
+        tile
+    };
+    for (t, tile) in on_all_cores(&todo, one) {
         let (ox, oy) = origin(t);
         for y in 0..TILE {
             let i = ((oy + y) * AT + ox) * 4;
@@ -261,13 +263,15 @@ pub fn apply(img: &mut Img) {
     // Chaque bloc dessine par formules a son propre dessin a chaque resolution (16 ou 64) ; les autres blocs sont
     // reduits en 16, et gardent leur dessin de 32, agrandi au pixel pres, au-dela : pas de grain ajoute, qui scintille.
     let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
-    // Tout dessin par formules (blocs, plantes, feu, particules) prend son dessin a la resolution choisie.
-    for (t, recipe) in &natives {
-        let t = *t as usize;
-        if t < tiles {
-            let out = if level == 0 { upscale(&recipe(16).rgba(), 16, 16, TILE / 16) } else { recipe(TILE).rgba() };
-            write_tile(img, t, &out);
-        }
+    // Tout dessin par formules (blocs, plantes, feu, particules) prend son dessin a la resolution choisie, sur tous
+    // les coeurs.
+    let todo: Vec<usize> = natives.keys().map(|t| *t as usize).filter(|t| *t < tiles).collect();
+    let drawn = on_all_cores(&todo, |t| {
+        let recipe = &natives[&(t as u16)];
+        if level == 0 { upscale(&recipe(16).rgba(), 16, 16, TILE / 16) } else { recipe(TILE).rgba() }
+    });
+    for (t, out) in drawn {
+        write_tile(img, t, &out);
     }
     for (t, on) in block_tiles().iter().enumerate() {
         if !*on || t >= tiles || natives.contains_key(&(t as u16)) {
@@ -278,6 +282,16 @@ pub fn apply(img: &mut Img) {
             write_tile(img, t, &reduce(&px, 16));
         }
     }
+}
+
+/// `f` sur chaque element de `todo`, reparti entre les coeurs (en alternance : les tuiles lourdes se suivent).
+fn on_all_cores<F: Fn(usize) -> Vec<u8> + Sync>(todo: &[usize], f: F) -> Vec<(usize, Vec<u8>)> {
+    let n = shared::fils::rapides().clamp(1, 16);
+    let f = &f;
+    std::thread::scope(|s| {
+        let parts: Vec<_> = (0..n).map(|i| s.spawn(move || todo.iter().skip(i).step_by(n).map(|&t| (t, f(t))).collect::<Vec<_>>())).collect();
+        parts.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+    })
 }
 
 /// Le niveau 16 : chaque carre devient le pixel le plus proche de sa moyenne (les couleurs restent celles du dessin).

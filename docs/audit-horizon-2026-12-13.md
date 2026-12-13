@@ -148,7 +148,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 75 | 2 images d'avance au plus avec la synchro verticale | Fait (`gfx.rs:1067`) | ✅ |
 | 76 | Limiteur « efficace » : dort toute l'attente, images calées sur une grille fixe | Dort, puis attend activement les 300 dernières µs (`lib.rs:11307`) | 🟡 |
 | 77 | Mode batterie : 60 images/s (30 dans les menus), moitié des fils | Seulement 10 images/s caché ou inactif, 30 après une minute d'inactivité | 🟡 |
-| 78 | Mesure de l'énergie sur un fil à part, une fois par seconde | Non | ❌ |
+| 78 | Mesure de l'énergie sur un fil à part, une fois par seconde | Ne nous concerne pas : le jeu ne mesure pas l'énergie consommée | ➖ |
 
 ## K. Rangement du monde
 
@@ -254,7 +254,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 |---|---|---|---|
 | 137 | Sauvegarde : seulement ce qui a changé, écrite par un fil à part | Fait | ✅ |
 | 138 | Encodage et compression des chunks sauvés en parallèle, hors du fil du jeu ; format qui n'écrit que les tranches changées | En partie le 13/12 : chunks compressés dans le fil d'écriture ; l'encodage déjà fait pour le réseau resservi ; pas encore les seules tranches changées | 🟡 |
-| 139 | Textures décodées gardées sur disque entre deux lancements | Textures générées à chaque démarrage, dans le fil principal | ❌ |
+| 139 | Textures décodées gardées sur disque entre deux lancements | En partie le 13/12 : pas de copie sur disque, mais le relief et les dessins par formules se font sur tous les cœurs : 3,1 s → 0,5 s ; la fenêtre s'ouvre à 2 s au lieu de 5,8 (premier rendu à 3,1 s au lieu de 8,5) | 🟡 |
 | 140 | Préchargement du monde pendant les menus (− 140 ms à l'ouverture) | Le serveur local démarre au clic sur Jouer | ❌ |
 | 141 | Windows : shaders compilés gardés sur disque (2,6 s par lancement) ; compilateur DXC sur les puces intégrées (Iris Xe : 44 → 65 images/s) | En partie le 13/12 : les shaders compilés sont gardés sur disque (`wgpu_pipeline_cache_*`, Vulkan : Windows, Linux, et le Mac par MoltenVK : 372 Ko) ; pas encore DXC sous Direct3D 12 | 🟡 |
 
