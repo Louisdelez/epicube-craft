@@ -1,0 +1,134 @@
+//! Le terrain dans un seul grand tampon (comme Horizon et Sodium) : les sommets de tous les chunks dans l'un, leurs
+//! indices dans l'autre. Chaque chunk y loue sa place ; la carte graphique n'a plus a changer de tampon d'un chunk
+//! a l'autre, et tout le terrain d'une sorte se dessine en un seul appel (`multi_draw_indexed_indirect`).
+use std::collections::BTreeMap;
+
+/// Une place louee dans une `Arena` : son debut et sa longueur, en elements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lease {
+    pub start: u64,
+    pub len: u64,
+}
+
+/// Un grand tampon decoupe a la demande. Les places liberees se recollent a leurs voisines ; quand il n'y a plus
+/// de place assez grande, le tampon grandit (l'ancien contenu est recopie par la carte graphique).
+pub struct Arena {
+    pub buf: wgpu::Buffer,
+    label: &'static str,
+    usage: wgpu::BufferUsages,
+    /// Taille d'un element (octets).
+    stride: u64,
+    /// Capacite (elements).
+    cap: u64,
+    /// Les places libres : debut -> longueur.
+    free: BTreeMap<u64, u64>,
+}
+
+impl Arena {
+    pub fn new(device: &wgpu::Device, label: &'static str, stride: u64, cap: u64, usage: wgpu::BufferUsages) -> Arena {
+        let usage = usage | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
+        let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: cap * stride, usage, mapped_at_creation: false });
+        Arena { buf, label, usage, stride, cap, free: BTreeMap::from([(0, cap)]) }
+    }
+
+    /// Ce qui est loue (elements).
+    pub fn used(&self) -> u64 {
+        self.cap - self.free.values().sum::<u64>()
+    }
+
+    pub fn capacity(&self) -> u64 {
+        self.cap
+    }
+
+    /// Loue `n` elements : la premiere place libre assez grande, sinon le tampon grandit.
+    pub fn lease(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, n: u64) -> Lease {
+        if let Some(l) = take(&mut self.free, n) {
+            return l;
+        }
+        // Le double, ou assez pour `n` au bout de ce qui est libre a la fin.
+        let tail = self.free.iter().next_back().filter(|(s, l)| *s + *l == self.cap).map_or(0, |(_, l)| *l);
+        let cap = (self.cap * 2).max(self.cap + n - tail).next_multiple_of(1024);
+        let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some(self.label), size: cap * self.stride, usage: self.usage, mapped_at_creation: false });
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("terrain : le tampon grandit") });
+        enc.copy_buffer_to_buffer(&self.buf, 0, &buf, 0, self.cap * self.stride);
+        queue.submit(Some(enc.finish()));
+        self.buf = buf;
+        give(&mut self.free, Lease { start: self.cap, len: cap - self.cap });
+        self.cap = cap;
+        take(&mut self.free, n).expect("le tampon vient de grandir")
+    }
+
+    /// Rend une place louee.
+    pub fn release(&mut self, l: Lease) {
+        if l.len > 0 {
+            give(&mut self.free, l);
+        }
+    }
+
+    /// Ecrit `data` au debut de la place `l`.
+    pub fn write<T: bytemuck::Pod>(&self, queue: &wgpu::Queue, l: Lease, data: &[T]) {
+        debug_assert!(data.len() as u64 <= l.len && std::mem::size_of::<T>() as u64 == self.stride);
+        if !data.is_empty() {
+            queue.write_buffer(&self.buf, l.start * self.stride, bytemuck::cast_slice(data));
+        }
+    }
+
+    /// Tout est rendu (on quitte la partie) ; le tampon garde sa taille.
+    pub fn clear(&mut self) {
+        self.free = BTreeMap::from([(0, self.cap)]);
+    }
+}
+
+/// La premiere place libre d'au moins `n` elements (le reste reste libre).
+fn take(free: &mut BTreeMap<u64, u64>, n: u64) -> Option<Lease> {
+    if n == 0 {
+        return Some(Lease { start: 0, len: 0 });
+    }
+    let (&start, &len) = free.iter().find(|(_, &len)| len >= n)?;
+    free.remove(&start);
+    if len > n {
+        free.insert(start + n, len - n);
+    }
+    Some(Lease { start, len: n })
+}
+
+/// Rend une place, recollee a ses voisines libres.
+fn give(free: &mut BTreeMap<u64, u64>, l: Lease) {
+    let (mut start, mut len) = (l.start, l.len);
+    if let Some((&ps, &pl)) = free.range(..start).next_back() {
+        debug_assert!(ps + pl <= start, "place rendue deux fois");
+        if ps + pl == start {
+            free.remove(&ps);
+            start = ps;
+            len += pl;
+        }
+    }
+    if let Some(&nl) = free.get(&(start + len)) {
+        free.remove(&(start + len));
+        len += nl;
+    }
+    free.insert(start, len);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn les_places_se_louent_et_se_recollent() {
+        let mut free = BTreeMap::from([(0u64, 100u64)]);
+        let a = take(&mut free, 30).unwrap();
+        let b = take(&mut free, 30).unwrap();
+        let c = take(&mut free, 30).unwrap();
+        assert_eq!((a.start, b.start, c.start), (0, 30, 60));
+        assert!(take(&mut free, 20).is_none());
+        give(&mut free, b);
+        // Une place trop petite pour 40, assez pour 30.
+        assert!(take(&mut free, 40).is_none());
+        give(&mut free, a);
+        // a et b se recollent : 60 elements d'un seul tenant.
+        assert_eq!(free.get(&0), Some(&60));
+        give(&mut free, c);
+        assert_eq!(free, BTreeMap::from([(0, 100)]));
+    }
+}

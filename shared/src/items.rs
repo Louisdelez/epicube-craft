@@ -3227,7 +3227,8 @@ mod tests {
         assert_eq!(drops_with(SHOJI, 0, &mut rng, silk), vec![Stack::new(SHOJI as Id, 1)]);
         assert_eq!((name(carpet(dyes::RED) as Id).as_str(), name(glass(dyes::WHITE) as Id).as_str()), ("Mōsen rouge", "Paroi shoji blanche"));
         assert_eq!(crate::commands::item_word(carpet(dyes::LIGHT_BLUE) as Id), "mosen_bleu_clair");
-        assert!(support_ok(TORCH, glass(dyes::RED)) && support_ok(TORCH, GLASS) && !support_ok(TORCH, pane(dyes::RED)));
+        // La lanterne tient sur la paroi et sur la vitre fine, comme la torche sur un panneau de verre.
+        assert!(support_ok(TORCH, glass(dyes::RED)) && support_ok(TORCH, GLASS) && support_ok(TORCH, pane(dyes::RED)));
     }
 
     #[test]

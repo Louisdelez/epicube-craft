@@ -25,7 +25,10 @@ struct Job {
 /// Le maillage d'un travail, avec les teintes de ses pays.
 fn build(job: &Job) -> Option<MeshData> {
     let tints = job.tint.map(|(seed, w)| mesh::Tints::new(seed, w.0, w.1));
-    mesh::mesh_chunk(&job.chunks, job.key.0, job.key.1, tints.as_ref())
+    let mut m = mesh::mesh_chunk(&job.chunks, job.key.0, job.key.1, tints.as_ref())?;
+    // Pret pour la carte (sommets compacts) ici, plutot que sur le fil de l'image.
+    m.packed = Some(crate::gfx::pack(&m, job.key.0 as f32 * 16.0, job.key.1 as f32 * 16.0));
+    Some(m)
 }
 
 pub struct Done {

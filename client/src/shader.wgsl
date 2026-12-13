@@ -61,6 +61,33 @@ fn vs_main(
     @location(3) light: vec4<f32>,
     @location(4) tint: vec4<f32>,
 ) -> VO {
+    return vertex(pos, uv, color, light, tint);
+}
+
+// Un sommet compact du terrain (`gfx::TVtx`) : sa position dans le chunk et sa place dans l'atlas en entiers ; le
+// coin du chunk vient de l'appel (une instance par chunk).
+fn terrain_pos(p: vec4<u32>, origin: vec2<i32>) -> vec3<f32> {
+    let y = f32((p.y << 4u) | (p.w & 15u)) / 2048.0 - 16.0;
+    return vec3<f32>(f32(origin.x) + f32(p.x) / 2048.0 - 8.0, y, f32(origin.y) + f32(p.z) / 2048.0 - 8.0);
+}
+
+fn terrain_uv(p: vec4<u32>, uv: vec2<u32>) -> vec2<f32> {
+    return vec2<f32>(f32(uv.x) / 65536.0, f32(p.w >> 4u) + f32(uv.y) / 65536.0);
+}
+
+@vertex
+fn vs_terrain(
+    @location(0) p: vec4<u32>,
+    @location(1) uv: vec2<u32>,
+    @location(2) color: vec4<f32>,
+    @location(3) light: vec4<f32>,
+    @location(4) tint: vec4<f32>,
+    @location(5) origin: vec2<i32>,
+) -> VO {
+    return vertex(terrain_pos(p, origin), terrain_uv(p, uv), color, light, tint);
+}
+
+fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light: vec4<f32>, tint: vec4<f32>) -> VO {
     var p = pos;
     let t = u.cam.w;
     if (light.w > 0.9) {
@@ -93,6 +120,14 @@ fn vs_shadow(@location(0) pos: vec3<f32>, @location(1) uv: vec2<f32>) -> SO {
     var o: SO;
     o.pos = u.shadow_vp * vec4<f32>(pos, 1.0);
     o.uv = uv;
+    return o;
+}
+
+@vertex
+fn vs_shadow_terrain(@location(0) p: vec4<u32>, @location(1) uv: vec2<u32>, @location(5) origin: vec2<i32>) -> SO {
+    var o: SO;
+    o.pos = u.shadow_vp * vec4<f32>(terrain_pos(p, origin), 1.0);
+    o.uv = terrain_uv(p, uv);
     return o;
 }
 

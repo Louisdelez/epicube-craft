@@ -661,7 +661,30 @@ struct MapCache {
     cols: HashMap<(i32, i32), ([u8; 3], i32, f32)>,
     /// Ce qui oblige a tout relire : l'origine, le monde, le plafond de la vue en grotte.
     key: ([i32; 2], u8, Option<i32>),
+    /// Augmente quand une colonne lue change d'aspect : le dessin est alors a refaire.
+    version: u64,
+    /// Le dernier dessin (ses rectangles) et ce dont il depend : la case du joueur, la portee, la grotte, la
+    /// version des colonnes et la place a l'ecran. Il resert tant que rien de cela ne bouge.
+    drawn: Option<(MapDraw, Vec<([f32; 4], [f32; 4])>)>,
+    /// La case du joueur et la portee pour lesquelles plus aucune colonne ne manque : inutile de les chercher.
+    full: Option<(i32, i32, i32)>,
+    /// Ou en est la relecture des colonnes vieillies (une case apres l'autre).
+    cursor: usize,
 }
+
+#[derive(Clone, Copy, PartialEq)]
+struct MapDraw {
+    at: (i32, i32),
+    n: i32,
+    cave: Option<i32>,
+    version: u64,
+    screen: [f32; 3],
+}
+
+/// Colonnes manquantes lues par image (on arrive dans un endroit neuf), et colonnes vieillies relues par image :
+/// peu a la fois, pour ne jamais faire d'a-coup.
+const MAP_NEW: usize = 1400;
+const MAP_OLD: usize = 48;
 
 thread_local! {
     static MAP_CACHE: RefCell<MapCache> = RefCell::new(MapCache::default());
@@ -946,34 +969,70 @@ impl App {
             if cache.key != key {
                 cache.cols.clear();
                 cache.key = key;
+                cache.version += 1;
+                cache.full = None;
             }
             // Ce qui manque d'abord, puis ce qui est vieux de plus de trois secondes ; un peu a chaque image.
             let mut tints = HashMap::new();
-            let mut budget = 1400;
-            for pass in 0..2 {
-                for dz in -half..half {
-                    for dx in -half..half {
-                        if budget == 0 {
-                            break;
-                        }
-                        let (x, z) = (px + dx, pz + dz);
-                        let stale = match cache.cols.get(&(x, z)) {
-                            None => pass == 0,
-                            Some(c) => pass == 1 && now - c.2 > 3.0,
-                        };
-                        if stale {
-                            budget -= 1;
-                            if let Some((c, h)) = self.map_column(x, z, cave, &mut tints) {
-                                cache.cols.insert((x, z), (c, h, now));
-                            }
-                        }
+            let cells = (n * n) as usize;
+            let cell_at = |i: usize| (px + (i % n as usize) as i32 - half, pz + (i / n as usize) as i32 - half);
+            // Les colonnes qui manquent (on vient d'arriver, ou de bouger) : toutes les cases sont passees en revue,
+            // tant qu'il en manque.
+            if cache.full != Some((px, pz, n)) {
+                let (mut budget, mut left) = (MAP_NEW, false);
+                for i in 0..cells {
+                    let (x, z) = cell_at(i);
+                    if cache.cols.contains_key(&(x, z)) {
+                        continue;
                     }
+                    if budget == 0 {
+                        left = true;
+                        break;
+                    }
+                    budget -= 1;
+                    match self.map_column(x, z, cave, &mut tints) {
+                        Some((c, h)) => {
+                            cache.cols.insert((x, z), (c, h, now));
+                            cache.version += 1;
+                        }
+                        // Pas encore chargee : on la cherchera encore.
+                        None => left = true,
+                    }
+                }
+                cache.full = (!left).then_some((px, pz, n));
+            }
+            // Les colonnes vieilles de plus de trois secondes : quelques cases par image, l'une apres l'autre.
+            let mut budget = MAP_OLD;
+            for _ in 0..cells.min(256) {
+                let (x, z) = cell_at(cache.cursor % cells);
+                cache.cursor = cache.cursor.wrapping_add(1);
+                let Some(old) = cache.cols.get(&(x, z)).copied() else { continue };
+                if now - old.2 <= 3.0 {
+                    continue;
+                }
+                if let Some((c, h)) = self.map_column(x, z, cave, &mut tints) {
+                    if (old.0, old.1) != (c, h) {
+                        cache.version += 1;
+                    }
+                    cache.cols.insert((x, z), (c, h, now));
+                }
+                budget -= 1;
+                if budget == 0 {
+                    break;
                 }
             }
             if cache.cols.len() > 4 * (n * n).max(MAP * MAP) as usize {
                 cache.cols.retain(|(x, z), _| (x - px).abs() <= n && (z - pz).abs() <= n);
             }
             ui.bevel(x0 - 2.0 * s, y0 - 2.0 * s, size + 4.0 * s, size + 4.0 * s, s, [0.04, 0.04, 0.06, 0.9], [0.55, 0.5, 0.42, 1.0], [0.1, 0.08, 0.06, 1.0]);
+            let want = MapDraw { at: (px, pz), n, cave, version: cache.version, screen: [x0, y0, cell] };
+            if let Some((_, rects)) = cache.drawn.as_ref().filter(|d| d.0 == want) {
+                for (r, c) in rects {
+                    ui.rect(r[0], r[1], r[2], r[3], *c);
+                }
+                return;
+            }
+            let mut rects = Vec::with_capacity(1024);
             // Une rangee a la fois, les points voisins de la meme couleur en un seul rectangle.
             for dz in -half..half {
                 let (y, rh) = (edge(y0, dz + half), edge(y0, dz + half + 1) - edge(y0, dz + half));
@@ -999,13 +1058,17 @@ impl App {
                         (Some((_, rc)), Some(c)) if rc == c => {}
                         (prev, next) => {
                             if let Some((rx, rc)) = prev {
-                                ui.rect(rx, y, x - rx, rh, rc);
+                                rects.push(([rx, y, x - rx, rh], rc));
                             }
                             run = next.map(|c| (x, c));
                         }
                     }
                 }
             }
+            for (r, c) in &rects {
+                ui.rect(r[0], r[1], r[2], r[3], *c);
+            }
+            cache.drawn = Some((want, rects));
         });
         let inside = |p: Vec3| -> Option<(f32, f32)> {
             let (dx, dz) = (p.x - self.pos.x, p.z - self.pos.z);

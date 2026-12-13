@@ -44,6 +44,7 @@ mod texres;
 mod menu;
 mod mesh;
 mod mesher;
+mod terrain;
 mod mic;
 mod models;
 mod modes;
@@ -2839,7 +2840,7 @@ impl App {
                     self.toros.remove(&(cx, cz));
                     self.jubakos.remove(&(cx, cz));
                     self.heads.remove(&(cx, cz));
-                    gfx.meshes.remove(&(cx, cz));
+                    gfx.remove_mesh((cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
                     self.light.remove(&(cx, cz));
@@ -3529,7 +3530,7 @@ impl App {
                     self.kumiki = None;
                     self.kensa = None;
                     self.shiken = None;
-                    gfx.meshes.clear();
+                    gfx.clear_meshes();
                     self.dirty.clear();
                     self.urgent.clear();
                     self.epoch += 1;
@@ -10051,7 +10052,7 @@ impl Shell {
     fn leave(&mut self, gfx: &mut Gfx) {
         self.game = None;
         self.stop_local();
-        gfx.meshes.clear();
+        gfx.clear_meshes();
         // Les blocs et les textures des mods de cette partie s'en vont avec elle.
         shared::mods::clear_content();
         audio::drop_mod_clips();
@@ -11253,6 +11254,7 @@ pub fn run() {
                             if t > BENCH_WARMUP {
                                 if bench_frames.is_empty() {
                                     prof::start();
+                                    gfx.gpu_times.clear();
                                 }
                                 bench_frames.push((now - bench_last).as_secs_f32());
                             }
@@ -11261,6 +11263,15 @@ pub fn run() {
                                 let (w, h) = gfx.size();
                                 println!("Mesure ({w} x {h}, {} chunks charges, {} dessines, {} triangles de terrain)", gfx.meshes.len(), gfx.drawn.0, gfx.drawn.1);
                                 print!("{}", prof::report(&mut bench_frames[1..]));
+                                let g = &mut gfx.gpu_times;
+                                if !g.is_empty() {
+                                    g.sort_unstable_by(f32::total_cmp);
+                                    let avg = g.iter().sum::<f32>() / g.len() as f32;
+                                    let p99 = g[(g.len() * 99 / 100).min(g.len() - 1)];
+                                    println!("Carte graphique : {avg:.2} ms par image en moyenne, 1 % les plus lentes {p99:.2} ms, pire {:.2} ms ({} images)", g[g.len() - 1], g.len());
+                                }
+                                let (used, kept) = gfx.terrain_bytes();
+                                println!("Terrain dans la carte : {:.1} Mo utilises, {:.1} Mo reserves", used as f64 / 1e6, kept as f64 / 1e6);
                                 shell.stop_local();
                                 std::process::exit(0);
                             }
