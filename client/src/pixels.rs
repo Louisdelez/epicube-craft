@@ -18,6 +18,8 @@ pub mod bois;
 pub mod pierres;
 #[path = "pixel_meubles.rs"]
 pub mod meubles;
+#[path = "pixel_objets.rs"]
+pub mod objets;
 
 type Map = [&'static str; 16];
 type Pal = [(char, u32)];
@@ -10032,6 +10034,12 @@ pub fn paint(img: &mut Img) {
     Canvas::item(&TETSUBO, &club).blit(img, items::icon(items::TETSUBO), 255);
     Canvas::item(&INGOT, &item_pal(0x3A4A6A, 0x8FA3D8, 0x1E2A44, 0)).blit(img, items::icon(items::TAMAHAGANE), 255);
     moon_phases(img);
+    // Les blocs fonctionnels (machines, ateliers, tetes, autels...), dessines a chaque resolution (`objets`) : en
+    // dernier, ils remplacent les anciens dessins de leurs tuiles.
+    for tile in objets::tiles() {
+        let make = tile.make.clone();
+        native(img, tile.id, move |r| make(r));
+    }
 }
 
 
