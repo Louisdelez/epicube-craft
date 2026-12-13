@@ -69,11 +69,11 @@ Epicube Craft se concentre sur l'ordinateur. Ce dépôt ne contient que la versi
 | Dépôt | Contenu | État |
 |---|---|---|
 | **epicube-craft** (ce dépôt) | `client` (le jeu), `server` (le serveur, aussi embarqué pour le solo), `shared`, `modkit` (mods en Rust), `annuaire` (parties en ligne, relais, skins) | actif |
-| [epicube-craft-web](https://github.com/Louisdelez/epicube-craft-web) | le jeu dans le navigateur (WebAssembly, [craft.epicube.ch](https://craft.epicube.ch)) | en pause |
-| [epicube-craft-mobile](https://github.com/Louisdelez/epicube-craft-mobile) | iPhone, iPad, Android (téléphones, tablettes, télévisions), Apple TV | en pause |
-| [epicube-craft-roblox](https://github.com/Louisdelez/epicube-craft-roblox) | l'expérience Roblox et son pont vers les parties | en pause |
+| [epicube-craft-web](https://github.com/Louisdelez/epicube-craft-web) | le jeu dans le navigateur (WebAssembly) | en pause, retiré de la production |
+| [epicube-craft-mobile](https://github.com/Louisdelez/epicube-craft-mobile) | iPhone, iPad, Android (téléphones, tablettes, télévisions), Apple TV | en pause, plus publié |
+| [epicube-craft-roblox](https://github.com/Louisdelez/epicube-craft-roblox) | l'expérience Roblox et son pont vers les parties | en pause, retiré de la production |
 
-L'étiquette `avant-separation` de ce dépôt marque le dernier état commun. Le serveur et l'annuaire continuent d'accueillir les joueurs des versions en pause, toujours en ligne : les numéros de plateforme du protocole, la règle de vitesse des joueurs Roblox et la passerelle WebSocket de l'annuaire restent pour eux.
+L'étiquette `avant-separation` de ce dépôt marque le dernier état commun. En production, il ne reste que le PC : la version web (craft.epicube.ch renvoie vers Epicube Hub) et le pont Roblox sont arrêtés depuis le 13 décembre 2026 ; craft.epicube.ch ne sert plus que l'API du jeu PC (annuaire, skins, relais). Les numéros de plateforme du protocole, la règle de vitesse des joueurs Roblox et la passerelle WebSocket de l'annuaire restent dans le code, pour pouvoir relancer ces versions.
 
 Sur le disque de développement, les versions en pause sont rangées à part : `EpicubeCraft-en-pause/{web,mobile,roblox}`, à côté de `EpicubeCraft`.
 

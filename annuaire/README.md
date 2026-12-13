@@ -4,7 +4,7 @@
 
 - **l'annuaire des parties** : les serveurs s'y annoncent, les joueurs y cherchent une partie ;
 - **les parties privées à la Fortnite** : demandes pour rejoindre et invitations, acceptées ou refusées ;
-- **le relais** : héberger une partie derrière une box sans ouvrir de port, et la passerelle WebSocket de la version web (en pause dans le dépôt `epicube-craft-web`, mais toujours en ligne : la passerelle reste pour elle) ;
+- **le relais** : héberger une partie derrière une box sans ouvrir de port, et la passerelle WebSocket de la version web (en pause dans le dépôt `epicube-craft-web` ; la passerelle reste dans le code, mais le frontal ne la publie plus) ;
 - **la bibliothèque de skins**.
 
 Epicube Hub reste le launcher, comme Steam ou Epic : **le compte et la liste d'amis lui appartiennent**. L'annuaire vérifie les jetons de compte **hors ligne**, avec la clé publique de `shared::account` (voir `docs/comptes.md`), et ne demande à Epicube Hub qu'une chose : **qui est ami de qui** (`GET {hub}/api/friends`, avec le jeton du joueur lui-même), pour décider qui voit une partie privée, qui peut demander à y entrer et qui peut y être invité. La réponse est gardée 30 secondes. Si Epicube Hub ne répond pas, l'annuaire refuse par prudence : les parties privées ne s'affichent pas, les demandes et invitations répondent 503 ; les parties publiques continuent de fonctionner.

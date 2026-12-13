@@ -1,6 +1,6 @@
 # L'annuaire d'Epicube Craft sur Epic-01 : les parties en ligne, les invitations et demandes pour rejoindre,
 # le relais (on heberge sans ouvrir de port) et la bibliotheque de skins.
-# Le frontal (nginx sur le VPS) lui renvoie https://craft.epicube.ch/api/{games,parties,skins,relay} par
+# Le frontal (nginx sur le VPS) lui renvoie https://craft.epicube.ch/api/{games,parties,skins} par
 # WireGuard (10.0.0.4:30892) ; le relais des parties, craft.epicube.ch:25602, par son flux TCP (10.0.0.4:25602).
 # Comptes et amis restent ceux d'Epicube Hub (le launcher) : jetons verifies hors ligne, amis demandes au Hub.
 name: epicube-craft-annuaire
