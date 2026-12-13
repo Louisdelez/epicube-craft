@@ -4507,7 +4507,17 @@ impl App {
             let (region, sea) = match self.dim {
                 0 => {
                     let p = shared::gen::pays_at(self.world_seed, bx, bz);
-                    (Some(format!("{p:?}").to_lowercase()), p.is_ocean() || format!("{p:?}").contains("River"))
+                    // Sous terre, dans un paysage souterrain, sa musique a lui (les biomes de grottes de Minecraft).
+                    let by = eye.y.floor() as i32;
+                    let (ground, _) = shared::gen::column_pays(self.world_seed, bx, bz);
+                    let grotte = (by < ground - 4).then(|| match shared::gen::cavern_at(self.world_seed, bx, by, bz, ground) {
+                        shared::gen::Cavern::Mossy => Some("grotte_luxuriante"),
+                        shared::gen::Cavern::Dripstone => Some("grotte"),
+                        shared::gen::Cavern::Io => Some("grotte_soufre"),
+                        shared::gen::Cavern::Kurayami => Some("abime"),
+                        shared::gen::Cavern::Plain => None,
+                    }).flatten();
+                    (Some(grotte.map_or_else(|| format!("{p:?}").to_lowercase(), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
                 }
                 1 => (Some(format!("{:?}", shared::gen::yomi_biome(self.world_seed, bx, bz)).to_lowercase()), false),
                 _ => (None, false),
