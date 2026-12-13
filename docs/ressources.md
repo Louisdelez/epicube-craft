@@ -43,7 +43,7 @@ Le jeu dessine ses blocs en 32 × 32. Le réglage *Résolution* en tire quatre n
 | Niveau | Ce qu'on voit | Mémoire graphique |
 |---|---|---|
 | 16 × 16 | les blocs courants sont redessinés à cette taille, comme les jeux de blocs d'origine ; pour les autres, chaque carré de deux pixels du dessin devient un seul pixel, pris parmi ses couleurs | comme le 32 |
-| 32 × 32 | le dessin du jeu, tel quel (téléphones et web) | environ 200 Mo |
+| 32 × 32 | le dessin du jeu, tel quel | environ 200 Mo |
 | 64 × 64 | les blocs courants sont redessinés à cette taille (voir plus bas) ; les autres gardent leur dessin de 32, agrandi au pixel près. Réglage des ordinateurs | comme le 32 |
 | 128 × 128 | les mêmes dessins, plus fins encore, dans un atlas deux fois plus grand ; les packs dessinés en 128 s'y affichent en entier | environ 800 Mo |
 
@@ -122,8 +122,6 @@ packs/mon-pack/
 Sans `relief.png`, le relief des blocs redessinés par le jeu sert tel quel, et celui des autres se tire de la clarté du dessin.
 
 Une case laissée transparente dans l'atlas laisse voir le pack d'en dessous, puis le dessin du jeu : un pack peut ne changer que quelques blocs. La bordure d'herbe du flanc des blocs d'herbe doit garder une opacité de 254 (et non 255) : c'est elle seule que la couleur du pays teinte.
-
-Les packs ne sont pas disponibles dans la version web.
 
 ## Sons
 

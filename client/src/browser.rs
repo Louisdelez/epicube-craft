@@ -71,7 +71,6 @@ pub struct Browser {
 /// Mesure le ping d'une partie, en millisecondes : l'aller-retour d'un message jusqu'au serveur du jeu,
 /// relais compris si la partie passe par lui. Une partie d'une version qui ne repond pas avant
 /// l'entree donne le temps mis a la joindre.
-#[cfg(not(target_arch = "wasm32"))]
 fn measure(addr: &str) -> Option<u32> {
     use shared::proto::{read_msg, write_msg, ClientMsg, ServerMsg};
     use std::io::{Read, Write};
@@ -208,8 +207,6 @@ impl Browser {
             }
         }
         due.sort();
-        // Dans un navigateur, pas de connexion directe : pas de mesure.
-        #[cfg(not(target_arch = "wasm32"))]
         for (_, addr) in due.into_iter().take(PINGS_AT_ONCE.saturating_sub(self.measuring.len())) {
             self.measuring.insert(addr.clone());
             let tx = self.ping_tx.clone();

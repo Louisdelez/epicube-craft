@@ -44,8 +44,6 @@ mod texres;
 mod menu;
 mod mesh;
 mod mesher;
-/// Le travail d'un fil de maillage de la version web (voir `mesher`).
-pub use mesher::mesh_job;
 mod mic;
 mod models;
 mod modes;
@@ -86,7 +84,6 @@ use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 use web_time::{Duration, Instant};
 use ui::Ui;
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "tvos")))]
 use winit::dpi::LogicalSize;
 use winit::event::{DeviceEvent, ElementState, Event, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
@@ -196,20 +193,7 @@ impl Input {
 }
 
 /// Le serveur qui tourne dans le jeu, pour une partie solo ou hebergee.
-#[cfg(not(target_arch = "wasm32"))]
 type Local = server::ServerHandle;
-
-/// Dans un navigateur, le jeu n'heberge rien : il rejoint les parties des autres.
-#[cfg(target_arch = "wasm32")]
-struct Local;
-
-#[cfg(target_arch = "wasm32")]
-impl Local {
-    fn stop(&mut self) {}
-}
-
-#[cfg(target_arch = "wasm32")]
-const NO_HOST: &str = "Dans un navigateur, on rejoint les parties des autres : pour en créer une, installez Epicube Craft.";
 
 struct World {
     /// Partages avec les fils de maillage (`Arc`) : un chunk n'est copie que s'il change pendant son maillage.
@@ -9880,12 +9864,6 @@ impl Shell {
         }
     }
 
-    #[cfg(target_arch = "wasm32")]
-    fn start_solo(&mut self) {
-        self.error = Some(NO_HOST.to_string());
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
     fn start_solo(&mut self) {
         if self.world.trim().is_empty() {
             self.world = "monde".to_string();
@@ -9970,12 +9948,6 @@ impl Shell {
 
     /// Heberge une partie du mode choisi : le serveur tourne dans le jeu, s'inscrit a l'annuaire
     /// d'Epicube Hub (visible de tous si elle est publique, par son code sinon) et l'on y entre.
-    #[cfg(target_arch = "wasm32")]
-    fn host_party(&mut self) {
-        self.error = Some(NO_HOST.to_string());
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
     fn host_party(&mut self) {
         let Some(mode) = self.modes.get(self.host.pick).cloned() else { return };
         // Les reglages choisis pour ce mode (la roue dentee de l'ecran Jouer).
@@ -10059,12 +10031,6 @@ impl Shell {
     }
 
     /// Etat de la partie hebergee, pour l'ecran de pause.
-    #[cfg(target_arch = "wasm32")]
-    pub fn party_lines(&self) -> Option<Vec<String>> {
-        None
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn party_lines(&self) -> Option<Vec<String>> {
         use std::sync::atomic::Ordering;
         let (visibility, mode) = self.party.as_ref()?;
@@ -10105,8 +10071,7 @@ impl Shell {
             Action::Quit => self.quit = true,
             Action::Leave => self.leave(gfx),
             Action::Export => {
-                // Sur le web et les telephones, la copie de l'atlas n'est pas gardee ; ailleurs, elle est a la
-                // resolution choisie : on refait le dessin du jeu pour l'export.
+                // La copie de l'atlas est a la resolution choisie : on refait le dessin du jeu pour l'export.
                 let fresh;
                 let atlas = if self.atlas.0.is_empty() || texres::level() != 1 {
                     fresh = build_raw().0;
@@ -10141,7 +10106,7 @@ impl Shell {
         gfx.set_atlas(&img.0);
         nobori::repaint();
         ezu::repaint();
-        self.atlas = if LIGHT_MEMORY { atlas::Img(Vec::new()) } else { img };
+        self.atlas = img;
         self.models = models;
         self.shapes = shapes;
         log
@@ -10177,7 +10142,6 @@ impl Shell {
                 window.set_fullscreen(fullscreen_for(window, &self.settings));
             }
             // G21 : une autre sortie du son : on la rouvre.
-            #[cfg(not(target_arch = "wasm32"))]
             if self.settings.sound_device != self.applied.sound_device {
                 audio::init(Path::new(audio::DIR), self.settings.volumes(), &self.settings.sound_device);
             }
@@ -10189,7 +10153,6 @@ impl Shell {
         self.friends.poll();
         // Les parties privees (annuaire d'Epicube Craft) : la partie qu'on heberge, pour y inviter ; une
         // demande ou une invitation acceptee fait entrer dans la partie de l'ami.
-        #[cfg(not(target_arch = "wasm32"))]
         {
             self.friends.parties.hosting = self.party.as_ref().and(self.local.as_ref()).map(|l| l.status.id()).filter(|i| !i.is_empty());
             if std::mem::take(&mut self.friends.parties.poked) {
@@ -10610,7 +10573,6 @@ fn dock_icon() {}
 /// Le jeu lit ses sons, ses ressources et ses sauvegardes dans le dossier courant. Lance d'un double
 /// clic, ce dossier depend du systeme (le dossier personnel, la racine du disque...) : s'il ne contient
 /// pas les donnees du jeu, on se place a cote de l'executable, ou dans le projet qui l'a compile.
-#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
 fn enter_data_dir() {
     if Path::new(audio::DIR).is_dir() {
         return;
@@ -10621,25 +10583,6 @@ fn enter_data_dir() {
         if std::env::set_current_dir(dir).is_ok() {
             println!("Dossier du jeu : {}", dir.display());
         }
-    }
-}
-
-/// iPhone, iPad, Apple TV : l'application ne peut rien ecrire dans son propre dossier. Les mondes, les
-/// reglages et le skin vont dans son dossier de documents ; les sons et les modes de jeu, livres dans
-/// l'application, y sont relies. Ce lien est refait a chaque lancement : l'application change de place a
-/// chaque installation.
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
-fn enter_data_dir() {
-    let (Ok(exe), Some(home)) = (std::env::current_exe(), std::env::var_os("HOME")) else { return };
-    let Some(bundle) = exe.parent() else { return };
-    let docs = Path::new(&home).join("Documents");
-    let _ = std::fs::create_dir_all(&docs);
-    if std::env::set_current_dir(&docs).is_err() {
-        return;
-    }
-    for name in [audio::DIR, "modes"] {
-        let _ = std::fs::remove_file(name);
-        let _ = std::os::unix::fs::symlink(bundle.join(name), name);
     }
 }
 
@@ -10677,96 +10620,21 @@ fn report_crashes() {
             std::backtrace::Backtrace::force_capture(),
         );
         let _ = std::fs::write(CRASH_FILE, &report);
-        #[cfg(target_os = "android")]
-        log::error!("{report}");
         default(info);
     }));
 }
 
-/// L'application Android qui nous a lances : elle donne la fenetre, le dossier de donnees et les fichiers embarques.
-#[cfg(target_os = "android")]
-static ANDROID: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> = std::sync::OnceLock::new();
-
-/// Point d'entree sur Android. Le jeu s'installe dans le dossier prive de l'application : il y trouve ses
-/// sons et ses modes de jeu (sortis de l'archive embarquee) et y garde ses reglages et ses mondes.
-#[cfg(target_os = "android")]
-pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
-    android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("EpicubeCraft"));
-    if let Some(dir) = app.internal_data_path() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::env::set_current_dir(&dir);
-    }
-    match unpack(&app) {
-        Ok(n) if n > 0 => log::info!("{n} fichiers du jeu installes"),
-        Ok(_) => {}
-        Err(e) => log::error!("fichiers du jeu : {e}"),
-    }
-    let _ = ANDROID.set(app);
-    run();
-}
-
-/// Sort de l'archive embarquee les sons et les modes de jeu, une fois par version de l'application.
-#[cfg(target_os = "android")]
-fn unpack(app: &winit::platform::android::activity::AndroidApp) -> Result<usize, String> {
-    use std::io::Read;
-    let name = std::ffi::CString::new("donnees.zip").map_err(|e| e.to_string())?;
-    let mut asset = app.asset_manager().open(&name).ok_or("archive donnees.zip absente de l'application")?;
-    let mut bytes = Vec::new();
-    asset.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-    // Deja sortie pour cette version ? La taille de l'archive sert de marque.
-    let mark = format!("{}", bytes.len());
-    if std::fs::read_to_string("donnees.version").is_ok_and(|v| v == mark) {
-        return Ok(0);
-    }
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
-    let mut n = 0;
-    for i in 0..zip.len() {
-        let mut file = zip.by_index(i).map_err(|e| e.to_string())?;
-        // Un chemin sur, a l'interieur du dossier du jeu.
-        let Some(path) = file.enclosed_name() else { continue };
-        if file.is_dir() {
-            let _ = std::fs::create_dir_all(&path);
-            continue;
-        }
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let mut data = Vec::new();
-        file.read_to_end(&mut data).map_err(|e| e.to_string())?;
-        std::fs::write(&path, data).map_err(|e| e.to_string())?;
-        n += 1;
-    }
-    std::fs::write("donnees.version", mark).map_err(|e| e.to_string())?;
-    Ok(n)
-}
-
-/// La boucle d'evenements. Sur Android, elle vient de l'application, et l'on attend que le systeme nous
-/// donne une fenetre avant d'aller plus loin : il n'y en a pas tant que l'application n'est pas a l'ecran.
+/// La boucle d'evenements.
 fn make_loop() -> EventLoop<()> {
-    #[cfg(target_os = "android")]
-    {
-        use winit::platform::android::EventLoopBuilderExtAndroid;
-        use winit::platform::pump_events::EventLoopExtPumpEvents;
-        let app = ANDROID.get().expect("application Android").clone();
-        let mut event_loop = winit::event_loop::EventLoopBuilder::new().with_android_app(app).build().expect("boucle d'evenements");
-        let mut ready = false;
-        while !ready {
-            let _ = event_loop.pump_events(Some(Duration::from_millis(50)), |event, _| ready |= matches!(event, Event::Resumed));
-        }
-        event_loop
-    }
-    #[cfg(not(target_os = "android"))]
     EventLoop::new().expect("boucle d'evenements")
 }
 
-/// Lance le jeu : la meme fonction sur toutes les plateformes. Sur un ordinateur, `main` l'appelle ;
-/// sur un telephone, c'est le point d'entree de l'application.
+/// Lance le jeu : `main` l'appelle.
 pub fn run() {
     // MoltenVK (Vulkan sur macOS) : agrandir l'image sans la lisser. Lu a la creation du moteur graphique.
     if cfg!(target_os = "macos") && std::env::var_os("MVK_CONFIG_SWAPCHAIN_MIN_MAG_FILTER_USE_NEAREST").is_none() {
         std::env::set_var("MVK_CONFIG_SWAPCHAIN_MIN_MAG_FILTER_USE_NEAREST", "1");
     }
-    #[cfg(not(target_arch = "wasm32"))]
     {
         attach_parent_console();
         enter_data_dir();
@@ -10829,21 +10697,16 @@ pub fn run() {
 
     ensure_vulkan_loader();
     // RUST_LOG=warn (ou debug) affiche les journaux de wgpu.
-    // Sur Android, le journal du systeme est deja branche.
-    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("error")).init();
 
     let mut settings = Settings::load();
     // 0.18.1 : le demarrage surveille ; un lancement precedent reste sans image repart en fenetre.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios", target_os = "tvos")))]
     if demarrage::begin() && settings.fullscreen {
         println!("Démarrage : le lancement précédent n'a montré aucune image ; le jeu repart en fenêtre.");
         settings.fullscreen = false;
         settings.save();
     }
     demarrage::step("son");
-    // Dans un navigateur, la sortie audio ne s'ouvre qu'au premier geste du joueur (voir plus bas).
-    #[cfg(not(target_arch = "wasm32"))]
     match audio::init(Path::new(audio::DIR), settings.volumes(), &settings.sound_device) {
         Some(report) => println!("{report}"),
         None => println!("Son : aucune sortie audio, le jeu sera muet"),
@@ -10852,9 +10715,6 @@ pub fn run() {
         settings.name = n.chars().take(16).collect();
     }
     // Compte remis par le launcher. Un compte illisible n'empeche pas de jouer : on le dit et on continue hors ligne.
-    #[cfg(target_arch = "wasm32")]
-    let account = WEB_ACCOUNT.with(|a| a.borrow_mut().take());
-    #[cfg(not(target_arch = "wasm32"))]
     let account = match account::from_env() {
         Ok(Some(a)) => {
             println!("Compte : {} ({}){}", a.name, shared::account::format_id(&a.id), if a.expired { " - session expirée" } else { "" });
@@ -10869,7 +10729,7 @@ pub fn run() {
     demarrage::step("textures");
     // La resolution des textures et les packs allumes ; le 128 demande un atlas double, cree avec le moteur graphique.
     texres::set_level(settings.tex_res);
-    texres::set_scale(if settings.tex_res == texres::HD && texres::HD_OFFERED { 2 } else { 1 });
+    texres::set_scale(if settings.tex_res == texres::HD { 2 } else { 1 });
     packs::set_enabled(&settings.packs);
     let (img, models, shapes, log) = build_assets();
     for l in &log {
@@ -10881,22 +10741,7 @@ pub fn run() {
         .with_title("Epicube Craft")
         // Fenetre et barre des taches (Windows, Linux).
         .with_window_icon(Icon::from_rgba(ICON_RGBA.to_vec(), ICON_SIZE, ICON_SIZE).ok());
-    #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "tvos")))]
     let builder = builder.with_inner_size(LogicalSize::new(1280.0, 720.0));
-    // iPhone, iPad : tout l'ecran, sans la barre du systeme ni la barre d'accueil.
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
-    let builder = {
-        use winit::platform::ios::WindowBuilderExtIOS;
-        builder.with_prefers_status_bar_hidden(true).with_prefers_home_indicator_hidden(true)
-    };
-    // Dans un navigateur, la fenetre est le canevas de la page, qui en occupe toute la surface.
-    #[cfg(target_arch = "wasm32")]
-    let builder = {
-        use wasm_bindgen::JsCast;
-        use winit::platform::web::WindowBuilderExtWebSys;
-        let canvas = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id("jeu")).and_then(|c| c.dyn_into::<web_sys::HtmlCanvasElement>().ok());
-        builder.with_canvas(canvas).with_prevent_default(true).with_focusable(true)
-    };
     demarrage::step("fenêtre");
     let window = Arc::new(builder.build(&event_loop).expect("fenetre"));
     dock_icon();
@@ -10949,8 +10794,8 @@ pub fn run() {
         },
         skin_dirty: vec![skin::OWN, skin::DEFAULT],
         shapes,
-        // La copie de l'atlas (96 Mo) ne sert qu'a l'export : le web et les telephones ne la gardent pas.
-        atlas: if LIGHT_MEMORY { atlas::Img(Vec::new()) } else { img },
+        // La copie de l'atlas (96 Mo) ne sert qu'a l'export.
+        atlas: img,
         seed_text: arg("--seed").unwrap_or_default(),
         new_mode: 0,
         new_difficulty: shared::rules::NORMAL,
@@ -10965,7 +10810,7 @@ pub fn run() {
         tex_tab: 0,
         packs_page: None,
         skin: None,
-        touch: touch::Touch::new(cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) || std::env::var_os("EPICUBE_TACTILE").is_some()),
+        touch: touch::Touch::new(std::env::var_os("EPICUBE_TACTILE").is_some()),
         osk: osk::Osk::default(),
         pad: pad::Pad::new(),
         shelf: None,
@@ -11151,15 +10996,6 @@ pub fn run() {
 
     let mut input = Input::default();
 
-    // Apple TV : le curseur de la telecommande part du milieu de l'ecran.
-
-    #[cfg(target_os = "tvos")]
-
-    {
-
-        input.mouse = (gfx.size().0 / 2.0, gfx.size().1 / 2.0);
-
-    }
     let mut grabbed = false;
     // G75 : la saisie par methode d'entree (le japonais au clavier), seulement quand le clavier sert a ecrire.
     let mut ime: Option<bool> = None;
@@ -11176,16 +11012,7 @@ pub fn run() {
 
     let handler = move |event: Event<()>, elwt: &winit::event_loop::EventLoopWindowTarget<()>| {
             elwt.set_control_flow(ControlFlow::Poll);
-            // Sur Android, a l'arriere-plan : la boucle attend au lieu de tourner a vide (100 % d'un coeur), et se
-            // reveille dix fois par seconde pour vider le reseau.
-            #[cfg(target_os = "android")]
-            if gfx.asleep {
-                elwt.set_control_flow(ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(100)));
-            }
             match event {
-                // Sur Android, les manches d'une manette (voir vendor/winit).
-                #[cfg(target_os = "android")]
-                Event::DeviceEvent { event: DeviceEvent::Motion { axis, value }, .. } => shell.pad.axis(axis, value as f32),
                 Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta }, .. } => {
                     if grabbed {
                         input.dx += delta.0 as f32;
@@ -11224,17 +11051,11 @@ pub fn run() {
                             shell.pad.on = false;
                         }
                     }
-                    // Sur l'Apple TV, les seuls « doigts » sont ceux de la telecommande, lus comme une manette.
-                    #[cfg(target_os = "tvos")]
-                    WindowEvent::Touch(_) => {}
-                    #[cfg(not(target_os = "tvos"))]
                     WindowEvent::Touch(t) => {
                         let (x, y) = (t.location.x as f32 * gfx.res(), t.location.y as f32 * gfx.res());
                         let (w, h) = gfx.size();
                         let s = shell.settings.fit(w, h);
                         shell.pad.on = false;
-                        #[cfg(target_arch = "wasm32")]
-                        audio::web_start(shell.settings.volumes());
                         match t.phase {
                             TouchPhase::Started if shell.osk.tap(x, y, w, h, s, &mut input) => shell.touch.on = true,
                             TouchPhase::Started => shell.touch.down(t.id, x, y, shell.playing(), w, h, s, &shell.settings.controls.clone(), &mut input),
@@ -11263,8 +11084,6 @@ pub fn run() {
                         }
                     }
                     WindowEvent::MouseInput { state, button, .. } => {
-                        #[cfg(target_arch = "wasm32")]
-                        audio::web_start(shell.settings.volumes());
                         let down = state == ElementState::Pressed;
                         shell.pad.on = false;
                         // G21 : sur Mac, Ctrl + clic fait un clic droit (reglage « Ctrl + clic »), jusqu'au relachement.
@@ -11294,30 +11113,6 @@ pub fn run() {
                     // G75 : le texte compose par la methode d'entree (kana, kanji) arrive d'un bloc.
                     WindowEvent::Ime(winit::event::Ime::Commit(txt)) => input.text.push_str(&txt),
                     WindowEvent::KeyboardInput { event: key, .. } => {
-                        #[cfg(target_arch = "wasm32")]
-                        audio::web_start(shell.settings.volumes());
-                        // Sur Android, les boutons d'une manette et la croix d'une telecommande arrivent comme des touches.
-                        #[cfg(target_os = "android")]
-                        {
-                            use winit::keyboard::NativeKeyCode;
-                            let down = key.state == ElementState::Pressed;
-                            let cross = match key.physical_key {
-                                PhysicalKey::Code(KeyCode::ArrowUp) => Some(pad::B::Up),
-                                PhysicalKey::Code(KeyCode::ArrowDown) => Some(pad::B::Down),
-                                PhysicalKey::Code(KeyCode::ArrowLeft) => Some(pad::B::Left),
-                                PhysicalKey::Code(KeyCode::ArrowRight) => Some(pad::B::Right),
-                                _ => None,
-                            };
-                            if let Some(b) = cross {
-                                shell.pad.press(b, down);
-                                return;
-                            }
-                            if let PhysicalKey::Unidentified(NativeKeyCode::Android(code)) = key.physical_key {
-                                if shell.pad.android_key(code, down) {
-                                    return;
-                                }
-                            }
-                        }
                         if key.state == ElementState::Pressed {
                             if key.logical_key == Key::Named(NamedKey::Backspace) {
                                 input.backspace += 1;
@@ -11415,14 +11210,6 @@ pub fn run() {
                                 input.lmb_click = true;
                             }
                         }
-                        // iPhone : la zone sure de l'ecran, hors de l'encoche et des coins arrondis.
-                        #[cfg(any(target_os = "ios", target_os = "tvos"))]
-                        if let (Ok(inner), Ok(outer)) = (window.inner_position(), window.outer_position()) {
-                            let (size, all) = (window.inner_size(), window.outer_size());
-                            let left = (inner.x - outer.x).max(0) as f32;
-                            let right = (all.width as f32 - size.width as f32 - left).max(0.0);
-                            touch::set_insets(left * gfx.res(), right * gfx.res());
-                        }
                         {
                             let (playing, s) = (shell.playing(), shell.settings.fit(gfx.size().0, gfx.size().1));
                             let keys = shell.settings.controls.clone();
@@ -11500,7 +11287,6 @@ pub fn run() {
                             (f, 0) => f,
                             (f, r) => f.min(r),
                         };
-                        #[cfg(not(target_arch = "wasm32"))]
                         if fps_cap > 0 && bench.is_none() {
                             let frame = Duration::from_secs_f64(1.0 / fps_cap as f64);
                             let spent = now.elapsed();
@@ -11534,7 +11320,7 @@ pub fn run() {
                     }
                     _ => {}
                 },
-                // Sur un telephone, l'application perd sa surface d'affichage a l'arriere-plan et la retrouve au retour.
+                // Le systeme peut retirer la surface d'affichage, puis la rendre.
                 Event::Suspended => {
                     gfx.suspend();
                     if shell.screen == Screen::Game && !shell.showcase {
@@ -11548,43 +11334,6 @@ pub fn run() {
         };
     demarrage::step("boucle d'événements");
     drive(event_loop, handler);
-}
-
-/// Dans un navigateur, la boucle appartient a la page : on la lui confie et l'on rend la main.
-#[cfg(target_arch = "wasm32")]
-fn drive(event_loop: EventLoop<()>, handler: impl FnMut(Event<()>, &winit::event_loop::EventLoopWindowTarget<()>) + 'static) {
-    use winit::platform::web::EventLoopExtWebSys;
-    event_loop.spawn(handler);
-}
-
-#[cfg(target_arch = "wasm32")]
-thread_local! {
-    /// Le compte du joueur, demande a Epicube Hub avant le demarrage du jeu.
-    static WEB_ACCOUNT: std::cell::RefCell<Option<account::Account>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Le jeu dans un navigateur. Si le joueur est connecte au site d'Epicube Hub, on y demande un jeton de
-/// jeu pour son compte, comme le fait le launcher ; sinon il joue sans compte.
-#[cfg(target_arch = "wasm32")]
-pub fn run_web() {
-    console_error_panic_hook::set_once();
-    let _ = console_log::init_with_level(log::Level::Warn);
-    wasm_bindgen_futures::spawn_local(async {
-        let account = web_account().await;
-        WEB_ACCOUNT.with(|a| *a.borrow_mut() = account);
-        run();
-    });
-}
-
-#[cfg(target_arch = "wasm32")]
-async fn web_account() -> Option<account::Account> {
-    let session = web_sys::window()?.local_storage().ok()??.get_item("epicube_hub_token").ok()??;
-    let secret = shared::account::random32();
-    let key = shared::account::format_key(&shared::account::public_of(&secret));
-    let reply = plat::Req::post(&format!("{}/api/auth/game-token", plat::hub())).signed(&Some(session)).json(serde_json::json!({ "session_key": key })).call().await.ok()?;
-    let token = reply.json()?["token"].as_str()?.to_string();
-    let claims = shared::account::peek(&token)?;
-    Some(account::Account { token, name: claims.name, id: claims.id, secret, expired: false })
 }
 
 /// Un chunk recu, decode, avec les cases a suivre a part (dans l'ordre : bannieres, panneaux, tana, kusudama,
@@ -11625,26 +11374,9 @@ pub(crate) fn decode_chunk(data: &[u8]) -> Option<Decoded> {
     Some(Decoded { chunk, marks })
 }
 
-/// Le web et les telephones ne gardent pas en memoire ce qui ne sert qu'aux outils de creation.
-const LIGHT_MEMORY: bool = cfg!(any(target_arch = "wasm32", target_os = "android", target_os = "ios", target_os = "tvos"));
-
 /// Fait tourner la boucle d'evenements jusqu'a la fermeture du jeu.
-#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 fn drive(event_loop: EventLoop<()>, handler: impl FnMut(Event<()>, &winit::event_loop::EventLoopWindowTarget<()>)) {
     event_loop.run(handler).expect("boucle d'evenements");
-}
-
-/// Sur Android, la boucle a deja commence a tourner pour attendre la fenetre : on continue de la faire
-/// avancer nous-memes, image apres image.
-#[cfg(target_os = "android")]
-fn drive(mut event_loop: EventLoop<()>, mut handler: impl FnMut(Event<()>, &winit::event_loop::EventLoopWindowTarget<()>)) {
-    use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
-    loop {
-        // Pas de delai impose : c'est la boucle (Poll en jeu, attente a l'arriere-plan) qui decide.
-        if let PumpStatus::Exit(_) = event_loop.pump_events(None, &mut handler) {
-            break;
-        }
-    }
 }
 
 #[cfg(test)]

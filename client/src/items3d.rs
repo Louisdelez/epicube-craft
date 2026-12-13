@@ -772,7 +772,6 @@ pub fn icons(img: &mut Img, shapes: &Shapes) {
     // d'un autre objet) : on les dessine en parallele, puis on les pose (plus d'une seconde au demarrage sinon).
     let drawn: Vec<(u16, Vec<[u8; 4]>)> = {
         let img: &Img = img;
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let n = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 12);
             let per = todo.len().div_ceil(n).max(1);
@@ -780,10 +779,6 @@ pub fn icons(img: &mut Img, shapes: &Shapes) {
                 let jobs: Vec<_> = todo.chunks(per).map(|part| s.spawn(move || part.iter().map(|&(id, m)| (id, draw_icon(img, id, m))).collect::<Vec<_>>())).collect();
                 jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
             })
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            todo.iter().map(|&(id, m)| (id, draw_icon(img, id, m))).collect()
         }
     };
     place_icons(img, drawn);

@@ -1,4 +1,4 @@
-//! Clavier a l'ecran : sur un telephone, une tablette ou une television, pas de clavier. Des qu'un champ de
+//! Clavier a l'ecran : pour jouer sans clavier, a l'ecran tactile ou a la manette. Des qu'un champ de
 //! saisie attend du texte, ce clavier monte du bas de l'ecran ; on y tape au doigt ou a la manette. Ce qu'il
 //! produit passe par le meme `Input` qu'un vrai clavier.
 use crate::ui::Ui;

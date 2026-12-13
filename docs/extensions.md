@@ -13,8 +13,6 @@ Ce n'est pas un [mod](mods.md) : un mod ajoute du contenu au jeu (blocs, objets,
 - **Créer** : écrit une extension neuve, `extensions/mon-extension`, avec un exemple, et ouvre son dossier.
 - **Ouvrir le dossier**, **Recharger** : après avoir déposé ou modifié une extension à la main.
 
-Dans un navigateur, seules les extensions du jeu sont disponibles.
-
 ## Les extensions du jeu
 
 | Extension | Où | Ce qu'elle fait | D'origine |

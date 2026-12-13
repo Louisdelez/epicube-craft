@@ -114,9 +114,6 @@ fn unzip(path: &Path) -> Result<PathBuf, String> {
 
 /// Les packs du dossier, par ordre de nom (les archives decompressees au passage).
 pub fn scan() -> Vec<Pack> {
-    if crate::plat::WEB {
-        return Vec::new();
-    }
     let Ok(entries) = std::fs::read_dir(DIR) else { return Vec::new() };
     let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     for zip in paths.clone().iter().filter(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"))) {
@@ -157,7 +154,7 @@ pub fn enabled() -> Vec<String> {
 /// Pose les packs allumes sur l'atlas et les modeles du jeu : du moins prioritaire au plus prioritaire.
 pub fn apply(img: &mut crate::atlas::Img, models: &mut [crate::models::Model]) -> Vec<String> {
     let list = enabled();
-    if list.is_empty() || crate::plat::WEB {
+    if list.is_empty() {
         return Vec::new();
     }
     let all = scan();

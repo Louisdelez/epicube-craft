@@ -639,12 +639,10 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             }
             y += bh + gap + (4.0 * s).floor();
             let half = ((bw - gap) / 2.0).floor();
-            // Dans un navigateur, on ferme l'onglet ; sur iPhone et iPad, on quitte par le systeme.
-            let quits = !crate::plat::WEB && !cfg!(any(target_os = "ios", target_os = "tvos"));
-            if wd.button(x, y, if quits { half } else { bw }, bh, "Paramètres") {
+            if wd.button(x, y, half, bh, "Paramètres") {
                 sh.screen = Screen::Settings;
             }
-            if quits && wd.button(x + bw - half, y, half, bh, "Quitter") {
+            if wd.button(x + bw - half, y, half, bh, "Quitter") {
                 action = Action::Quit;
             }
             y += bh + gap;
@@ -748,8 +746,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             let rows = b.shown();
             wd.ui.text(lx, head + 6.0 * s, s, &format!("{picked_name} : {} partie{}", rows.len(), if rows.len() > 1 { "s" } else { "" }), [1.0, 0.86, 0.36, 1.0]);
             // Recherche parmi les parties, puis le petit « + » : creer sa propre partie de ce mode.
-            // Dans un navigateur, on rejoint les parties des autres : pas de « + ».
-            let hostable = sh.modes.iter().position(|m| m.id == b.mode).filter(|_| !crate::plat::WEB);
+            let hostable = sh.modes.iter().position(|m| m.id == b.mode);
             // A cote du « + », un interrupteur a glissiere : allume, la partie que l'on cree est privee (reservee aux amis).
             let label = "Privée";
             let (sw, sh_) = (22.0 * s, 12.0 * s);
@@ -889,8 +886,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             b.page = b.page.min(pages - 1);
             let state = match &b.list {
                 None => Some("Recherche des parties en ligne...".to_string()),
-                Some(Err(e)) => Some(if crate::plat::WEB { format!("Parties indisponibles : {e}.") } else { format!("Parties indisponibles : {e}. Le « + » crée la vôtre.") }),
-                Some(Ok(_)) if rows.is_empty() => Some(if crate::plat::WEB { "Aucune partie pour le moment." } else { "Aucune partie pour le moment. Le « + » crée la vôtre." }.to_string()),
+                Some(Err(e)) => Some(format!("Parties indisponibles : {e}. Le « + » crée la vôtre.")),
+                Some(Ok(_)) if rows.is_empty() => Some("Aucune partie pour le moment. Le « + » crée la vôtre.".to_string()),
                 _ => None,
             };
             if let Some(text) = state {
@@ -1156,8 +1153,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if sh.tex_page {
                 // Deux onglets : les textures (resolution, variantes, relief, aretes, ombres des coins, aplats, touffes
                 // d'herbe, vitres raccordees, packs), puis la lumiere et l'eau (ombres du soleil, halo, rayons, nuages en
-                // volume, eau, ambiance des contrees). Les effets lourds sont pour l'ordinateur.
-                let desk = crate::texres::HD_OFFERED;
+                // volume, eau, ambiance des contrees).
                 for (k, name) in ["Textures", "Lumière et eau"].iter().enumerate() {
                     let tx = if k == 0 { x1 } else { x2 };
                     let on = sh.tex_tab == k as u8;
@@ -1170,19 +1166,16 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 let pct = |v: f32, zero: &str| if v <= 0.0 { zero.to_string() } else { format!("{:.0} %", v * 100.0) };
                 let mut note: Vec<(String, [f32; 4])> = Vec::new();
                 if sh.tex_tab == 0 {
-                    let top = if desk { 4 } else { 3 };
                     if wd.button(x1, row(1.0), cw, bh, &format!("Résolution : {}", crate::texres::LEVELS[st.tex_res.min(3) as usize])) {
-                        st.tex_res = (st.tex_res + 1) % top;
+                        st.tex_res = (st.tex_res + 1) % 4;
                     }
                     wd.toggle(x1, row(2.0), cw, bh, "Variantes des blocs", &mut st.variants);
                     let mut v = st.relief;
                     wd.slider(70, x1, row(3.0), cw, bh, &format!("Relief des blocs : {}", pct(v, "non")), &mut v, &mut sh.drag);
                     st.relief = (v * 20.0).round() / 20.0;
-                    if desk {
-                        let modes = ["simple", "profond", "profond + ombres"];
-                        if wd.button(x1, row(4.0), cw, bh, &format!("Relief : {}", modes[st.relief_mode.min(2) as usize])) {
-                            st.relief_mode = (st.relief_mode + 1) % 3;
-                        }
+                    let modes = ["simple", "profond", "profond + ombres"];
+                    if wd.button(x1, row(4.0), cw, bh, &format!("Relief : {}", modes[st.relief_mode.min(2) as usize])) {
+                        st.relief_mode = (st.relief_mode + 1) % 3;
                     }
                     let mut v = st.corner_shadows;
                     wd.slider(71, x2, row(1.0), cw, bh, &format!("Ombres des coins : {}", pct(v, "non")), &mut v, &mut sh.drag);
@@ -1192,7 +1185,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     st.light_steps = (v * 20.0).round() / 20.0;
                     wd.toggle(x2, row(3.0), cw, bh, "Touffes d'herbe", &mut st.tufts);
                     wd.toggle(x2, row(4.0), cw, bh, "Vitres raccordées", &mut st.connected_glass);
-                    if !crate::plat::WEB && wd.button(x2, row(5.0), cw, bh, "Packs de ressources") {
+                    if wd.button(x2, row(5.0), cw, bh, "Packs de ressources") {
                         sh.packs_page = Some(crate::packs::Page::open());
                     }
                     // Ce que fait la resolution choisie, et s'il faut relancer.
@@ -1208,10 +1201,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         (false, true) => note.push(("Relancez le jeu pour libérer la mémoire du 128 x 128.".into(), [1.0, 0.85, 0.4, 1.0])),
                         _ => {}
                     }
-                    if desk {
-                        note.push(("Relief profond : la texture se creuse vue de biais ; avec ses ombres, les bosses ombrent les creux.".into(), GREY));
-                    }
-                } else if desk {
+                    note.push(("Relief profond : la texture se creuse vue de biais ; avec ses ombres, les bosses ombrent les creux.".into(), GREY));
+                } else {
                     let shadows = ["non", "fines", "très fines"];
                     if wd.button(x1, row(1.0), cw, bh, &format!("Ombres du soleil : {}", shadows[st.sun_shadows.min(2) as usize])) {
                         st.sun_shadows = (st.sun_shadows + 1) % 3;
@@ -1228,13 +1219,6 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     wd.toggle(x2, row(2.0), cw, bh, "Ambiance des contrées", &mut st.grading);
                     note.push(("Ombres du soleil : les arbres, les maisons et les falaises font de l'ombre, qui tourne avec le soleil.".into(), GREY));
                     note.push(("Halo : la lave, les lanternes et les torches rayonnent. Rayons : le soleil perce les feuillages.".into(), GREY));
-                } else {
-                    let water = ["simple", "vagues et reflets"];
-                    if wd.button(x1, row(1.0), cw, bh, &format!("Eau : {}", water[st.water.min(1) as usize])) {
-                        st.water = (st.water + 1) % 2;
-                    }
-                    wd.toggle(x2, row(1.0), cw, bh, "Ambiance des contrées", &mut st.grading);
-                    note.push(("Les ombres du soleil, le halo, les rayons et les nuages en volume demandent un ordinateur.".into(), GREY));
                 }
                 let mut ty = row(6.0) - 4.0 * s;
                 let nw = 2.0 * cw + 6.0 * s;
@@ -1256,8 +1240,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 let lw = (w - 24.0 * s).min(440.0 * s);
                 let lx = ((w - lw) / 2.0).floor();
                 let ty = y0 - 8.0 * s;
-                let files = !crate::plat::WEB;
-                let tabs: &[&str] = if files { &["Mes extensions", "Bibliothèque"] } else { &["Mes extensions"] };
+                let tabs: &[&str] = &["Mes extensions", "Bibliothèque"];
                 for (k, name) in tabs.iter().enumerate() {
                     let (tx, tw) = (lx + k as f32 * 112.0 * s, 110.0 * s);
                     let hot = wd.over(tx, ty, tw, bh);
@@ -1374,7 +1357,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     wd.label(lx, by, lw, bh, &format!("{} / {pages}", pg.page + 1), GREY);
                 }
                 let ay = if pages > 1 { by + bh + 4.0 * s } else { by };
-                if files {
+                {
                     // Creer une extension, ouvrir son dossier, relire ce qui y a change.
                     let third = ((lw - 4.0 * s) / 3.0).floor();
                     if wd.button(lx, ay, third, bh, "Créer") {
@@ -1545,7 +1528,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 let out = if st.sound_device.is_empty() { "par défaut".to_string() } else { st.sound_device.clone() };
                 // G104 : l'audio directionnel (Directional Audio), a cote de la sortie.
                 wd.toggle(x2, row(9.0), cw, bh, "Audio directionnel", &mut st.directional);
-                if !crate::plat::WEB && wd.button(x1, row(9.0), cw, bh, &format!("Sortie : {out}")) {
+                if wd.button(x1, row(9.0), cw, bh, &format!("Sortie : {out}")) {
                     let mut all = vec![String::new()];
                     all.extend(crate::audio::devices());
                     let at = all.iter().position(|d| *d == st.sound_device).unwrap_or(0);
@@ -1934,7 +1917,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if wd.button(x1 + cw - half, row(7.0) + 12.0 * s, half, bh, "Extensions") {
                 sh.ext_page = Some(crate::extensions::Page::open());
             }
-            if !in_game && !crate::plat::WEB && wd.button(x2, row(7.0) + 12.0 * s, half, bh, "Mods") {
+            if !in_game && wd.button(x2, row(7.0) + 12.0 * s, half, bh, "Mods") {
                 sh.library = Some(crate::library::Library::open());
             }
             // G21 : la langue de l'interface.
@@ -1944,23 +1927,17 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             }
             // Textures et ressources modifiables.
             let ry = row(8.0) + 14.0 * s;
-            if crate::plat::WEB {
-                if wd.button(x1, ry, cw, bh, "Textures") {
-                    sh.tex_page = true;
-                }
-            } else {
-                if wd.button(x1, ry, half, bh, "Textures") {
-                    sh.tex_page = true;
-                }
-                if wd.button(x1 + cw - half, ry, half, bh, "Packs") {
-                    sh.packs_page = Some(crate::packs::Page::open());
-                }
-                if wd.button(x2, ry, half, bh, "Exporter") {
-                    action = Action::Export;
-                }
-                if wd.button(x2 + cw - half, ry, half, bh, "Recharger") {
-                    action = Action::Reload;
-                }
+            if wd.button(x1, ry, half, bh, "Textures") {
+                sh.tex_page = true;
+            }
+            if wd.button(x1 + cw - half, ry, half, bh, "Packs") {
+                sh.packs_page = Some(crate::packs::Page::open());
+            }
+            if wd.button(x2, ry, half, bh, "Exporter") {
+                action = Action::Export;
+            }
+            if wd.button(x2 + cw - half, ry, half, bh, "Recharger") {
+                action = Action::Reload;
             }
             if let Some(msg) = &sh.status {
                 wd.ui.text(x1, ry + bh + 4.0 * s, s, msg, [0.6, 1.0, 0.6, 1.0]);

@@ -6,7 +6,7 @@
 //! - une phrase du système coupe la précédente ; celles du chat attendent leur tour.
 //!
 //! La voix est celle de la machine : `say` sur macOS, la synthèse vocale de Windows (System.Speech), `spd-say` ou
-//! `espeak` sous Linux, `speechSynthesis` dans un navigateur.
+//! `espeak` sous Linux.
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
@@ -25,7 +25,6 @@ struct Voice {
     shown: String,
     /// Les lignes du chat qui attendent leur tour.
     queue: VecDeque<String>,
-    #[cfg(not(target_arch = "wasm32"))]
     child: Option<std::process::Child>,
 }
 
@@ -136,7 +135,6 @@ fn speak_now(text: &str) {
     start(text);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn busy() -> bool {
     VOICE.with(|v| {
         let mut v = v.borrow_mut();
@@ -153,7 +151,6 @@ fn busy() -> bool {
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn stop() {
     VOICE.with(|v| {
         if let Some(mut c) = v.borrow_mut().child.take() {
@@ -165,7 +162,6 @@ fn stop() {
 
 /// Lance la voix de la machine. Le texte passe en argument ou par une variable d'environnement, jamais dans une
 /// ligne de commande interprétée.
-#[cfg(not(target_arch = "wasm32"))]
 fn start(text: &str) {
     use std::process::{Command, Stdio};
     let text = plain(text);
@@ -195,49 +191,6 @@ fn start(text: &str) {
     });
     if let Ok(c) = child {
         VOICE.with(|v| v.borrow_mut().child = Some(c));
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-fn synth() -> Option<wasm_bindgen::JsValue> {
-    let global = js_sys::global();
-    js_sys::Reflect::get(&global, &"speechSynthesis".into()).ok().filter(|s| !s.is_undefined())
-}
-
-#[cfg(target_arch = "wasm32")]
-fn busy() -> bool {
-    synth().and_then(|s| js_sys::Reflect::get(&s, &"speaking".into()).ok()).and_then(|b| b.as_bool()).unwrap_or(false)
-}
-
-#[cfg(target_arch = "wasm32")]
-fn call(name: &str, arg: Option<&wasm_bindgen::JsValue>) {
-    use wasm_bindgen::JsCast;
-    let Some(s) = synth() else { return };
-    let Some(f) = js_sys::Reflect::get(&s, &name.into()).ok().and_then(|f| f.dyn_into::<js_sys::Function>().ok()) else { return };
-    let _ = match arg {
-        Some(a) => f.call1(&s, a),
-        None => f.call0(&s),
-    };
-}
-
-#[cfg(target_arch = "wasm32")]
-fn stop() {
-    call("cancel", None);
-}
-
-#[cfg(target_arch = "wasm32")]
-fn start(text: &str) {
-    use wasm_bindgen::JsCast;
-    let text = plain(text);
-    if text.trim().is_empty() {
-        return;
-    }
-    let global = js_sys::global();
-    let Some(ctor) = js_sys::Reflect::get(&global, &"SpeechSynthesisUtterance".into()).ok().and_then(|f| f.dyn_into::<js_sys::Function>().ok()) else { return };
-    let args = js_sys::Array::of1(&text.into());
-    if let Ok(u) = js_sys::Reflect::construct(&ctor, &args) {
-        let _ = js_sys::Reflect::set(&u, &"lang".into(), &"fr-FR".into());
-        call("speak", Some(&u));
     }
 }
 

@@ -798,20 +798,6 @@ impl Gfx {
             "" | "vulkan" => &[wgpu::Backends::VULKAN, wgpu::Backends::PRIMARY, wgpu::Backends::GL],
             _ => &[wgpu::Backends::PRIMARY, wgpu::Backends::GL],
         };
-        // Android n'accorde qu'une surface par fenetre : un seul essai, tous moteurs confondus, et l'on
-        // prend la meilleure carte qu'il propose. On choisit donc le moteur avant de creer la surface : une
-        // vraie carte en Vulkan si elle existe, sinon en OpenGL, et le rendu logiciel en dernier. (Ce sondage de
-        // tous les moteurs coute cher : sur ordinateur, on ne le fait pas.)
-        #[cfg(not(target_os = "android"))]
-        let mobile = [wgpu::Backends::GL];
-        #[cfg(target_os = "android")]
-        let mobile: [wgpu::Backends; 1] = {
-            let probe = wgpu::Instance::new(wgpu::InstanceDescriptor::default());
-            let all = probe.enumerate_adapters(wgpu::Backends::all());
-            let real = |b: wgpu::Backend| all.iter().any(|a| a.get_info().backend == b && a.get_info().device_type != wgpu::DeviceType::Cpu);
-            [if real(wgpu::Backend::Vulkan) || !real(wgpu::Backend::Gl) && all.iter().any(|a| a.get_info().backend == wgpu::Backend::Vulkan) { wgpu::Backends::VULKAN } else { wgpu::Backends::GL }]
-        };
-        let tries: &[wgpu::Backends] = if cfg!(any(target_os = "android", target_arch = "wasm32")) { &mobile } else { tries };
         let (mut found, mut fallback) = (None, None);
         for &backends in tries {
             let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..Default::default() });
@@ -837,11 +823,10 @@ impl Gfx {
         println!("Rendu : {backend}");
         let software = info.device_type == wgpu::DeviceType::Cpu;
         // Les effets lourds (relief profond, ombres du soleil, halo, rayons, nuages en volume, eau profonde) : sur
-        // ordinateur, avec une vraie carte et un moteur moderne. Les telephones et le web gardent le rendu leger.
-        let rich = !software && info.backend != wgpu::Backend::Gl && !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_arch = "wasm32"));
+        // une vraie carte et un moteur moderne. OpenGL et le rendu logiciel gardent le rendu leger.
+        let rich = !software && info.backend != wgpu::Backend::Gl;
         // Tout ce que le systeme propose, utile pour comprendre un mauvais choix ou un pilote manquant : quand on
         // tombe sur le rendu logiciel, ou sur demande (EPICUBE_CARTES, EPICUBE_BENCH). Le sondage coute cher.
-        #[cfg(not(target_arch = "wasm32"))]
         if software || std::env::var("EPICUBE_CARTES").is_ok() || std::env::var("EPICUBE_BENCH").is_ok() {
             for a in wgpu::Instance::new(wgpu::InstanceDescriptor::default()).enumerate_adapters(wgpu::Backends::all()) {
                 let i = a.get_info();
@@ -861,11 +846,7 @@ impl Gfx {
                 label: None,
                 required_features: wgpu::Features::empty(),
                 // OpenGL n'offre pas toutes les limites habituelles : on prend ce que la carte sait faire.
-                required_limits: if cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_arch = "wasm32")) {
-                    // Un telephone : le jeu de limites le plus modeste (le jeu ne calcule rien sur la carte),
-                    // avec les tailles de texture que celle-ci accepte.
-                    wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits())
-                } else if info.backend == wgpu::Backend::Gl {
+                required_limits: if info.backend == wgpu::Backend::Gl {
                     wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits())
                 } else {
                     wgpu::Limits::default()
@@ -1404,11 +1385,6 @@ impl Gfx {
         if !self.asleep {
             return;
         }
-        // iPhone, iPad : la surface survit a l'arriere-plan, il suffit de se remettre a dessiner.
-        if cfg!(any(target_os = "ios", target_os = "tvos")) {
-            self.asleep = false;
-            return;
-        }
         if let Ok(surface) = self.instance.create_surface(self.window.clone()) {
             let size = self.window.inner_size();
             self.surface = surface;
@@ -1443,7 +1419,6 @@ impl Gfx {
         self.views.shadow = self.shadow_tex.create_view(&Default::default());
         self.bind = scene_group(&self.device, &self.layout, &self.ubuf, &self.views);
     }
-
 
     /// Textures des mods de la partie : un carre de AT pixels, range sous l'atlas du jeu.
     pub fn set_mod_atlas(&mut self, tiles: &[u8]) {

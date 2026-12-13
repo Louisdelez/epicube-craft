@@ -13,9 +13,7 @@ use rodio::source::ChannelVolume;
 use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink, Source};
 use std::cell::RefCell;
 use std::collections::HashMap;
-#[cfg(not(target_arch = "wasm32"))]
 use std::fs::File;
-#[cfg(not(target_arch = "wasm32"))]
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -470,7 +468,6 @@ fn name_of(p: &Path) -> String {
 }
 
 /// Decode un fichier entier en mono.
-#[cfg(not(target_arch = "wasm32"))]
 fn decode(path: &Path) -> Option<Clip> {
     let src = Decoder::new(BufReader::new(File::open(path).ok()?)).ok()?;
     let (ch, rate) = (src.channels().max(1) as usize, src.sample_rate());
@@ -491,7 +488,6 @@ pub fn add_clip(name: &str, bytes: Vec<u8>) -> bool {
 
 /// G21 : la sortie du son choisie (son nom), sinon celle du systeme.
 fn open_output(device: &str) -> Option<(OutputStream, OutputStreamHandle)> {
-    #[cfg(not(target_arch = "wasm32"))]
     if !device.is_empty() {
         use rodio::cpal::traits::{DeviceTrait, HostTrait};
         let found = rodio::cpal::default_host().output_devices().ok().and_then(|mut all| all.find(|d| d.name().is_ok_and(|n| n == device)));
@@ -505,14 +501,9 @@ fn open_output(device: &str) -> Option<(OutputStream, OutputStreamHandle)> {
 
 /// G21 : les sorties du son de la machine, par leur nom.
 pub fn devices() -> Vec<String> {
-    #[cfg(not(target_arch = "wasm32"))]
     {
         use rodio::cpal::traits::{DeviceTrait, HostTrait};
         rodio::cpal::default_host().output_devices().map(|all| all.filter_map(|d| d.name().ok()).collect()).unwrap_or_default()
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        Vec::new()
     }
 }
 
@@ -526,7 +517,6 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
     let (stream, handle) = open_output(device)?;
     let mut clips: HashMap<String, Vec<Clip>> = HashMap::new();
     let mut files: HashMap<String, Vec<PathBuf>> = HashMap::new();
-    #[cfg(not(target_arch = "wasm32"))]
     for p in audio_files(&dir.join("sfx")) {
         files.entry(group(&name_of(&p)).to_string()).or_default().push(p);
     }
@@ -536,7 +526,6 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
     clips.entry("exploit".to_string()).or_default().push(Clip { rate: 22_050, data: exploit_samples(false) });
     clips.entry("epreuve".to_string()).or_default().push(Clip { rate: 22_050, data: exploit_samples(true) });
     let mut loops = HashMap::new();
-    #[cfg(not(target_arch = "wasm32"))]
     for p in audio_files(&dir.join("ambiance")) {
         let Ok(file) = File::open(&p) else { continue };
         let (Ok(src), Ok(sink)) = (Decoder::new_looped(BufReader::new(file)), Sink::try_new(&handle)) else { continue };
@@ -667,7 +656,6 @@ impl Audio {
             return;
         }
         let (pick, jitter) = (self.rand(), self.rand());
-        #[cfg(not(target_arch = "wasm32"))]
         if !self.clips.contains_key(name) {
             if let Some(paths) = self.files.remove(name) {
                 self.clips.insert(name.to_string(), paths.iter().filter_map(|p| decode(p)).collect());
@@ -777,32 +765,15 @@ impl Audio {
                     if self.queued.is_none() {
                         self.queued = self.next_track();
                     }
-                    // Un morceau compose par le jeu se joue aussitot ; un fichier, sur le site, doit d'abord arriver.
+                    // Un morceau compose par le jeu, ou un fichier.
                     let made = self.queued.as_deref().and_then(crate::kyoku::parse);
-                    #[cfg(target_arch = "wasm32")]
-                    let ready = made.is_some() || self.queued.as_deref().is_none_or(web::track_ready);
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let ready = true;
-                    if !ready {
-                        // Le morceau arrive du site : on reessaiera a la prochaine image.
-                        return;
-                    }
                     if let Some(path) = self.queued.take() {
                         if let Ok(sink) = Sink::try_new(&self.handle) {
                             sink.set_volume(0.0);
                             if let Some((style, n)) = made {
                                 sink.append(crate::kyoku::Piece::new(style, n));
                             } else {
-                                #[cfg(not(target_arch = "wasm32"))]
                                 let src = File::open(&path).ok().and_then(|f| Decoder::new(BufReader::new(f)).ok());
-                                #[cfg(target_arch = "wasm32")]
-                                let src = web::take_track(&path).and_then(|b| Decoder::new(std::io::Cursor::new(b)).ok());
-                                // Le morceau n'est pas arrive (connexion coupee) : on attend avant d'en redemander un.
-                                #[cfg(target_arch = "wasm32")]
-                                if src.is_none() {
-                                    self.gap = 30.0;
-                                    return;
-                                }
                                 if let Some(src) = src {
                                     sink.append(src);
                                 }
@@ -949,114 +920,7 @@ pub fn volumes(vol: Volumes) {
 
 /// A appeler a chaque image : fondus des ambiances et enchainement des musiques.
 pub fn update(dt: f32) {
-    #[cfg(target_arch = "wasm32")]
-    with(web::unpack);
     with(|a| a.update(dt.min(0.25)));
-}
-
-/// Dans un navigateur, les sons ne sont pas dans un dossier : ils arrivent du site, en fond, une fois la
-/// sortie audio ouverte (au premier geste du joueur, le navigateur l'exige).
-#[cfg(target_arch = "wasm32")]
-pub use web::start as web_start;
-
-#[cfg(target_arch = "wasm32")]
-mod web {
-    use super::*;
-    use crate::plat::Req;
-
-    thread_local! {
-        /// Fichiers arrives et pas encore decodes : (dossier, nom, contenu).
-        static INBOX: RefCell<Vec<(&'static str, String, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
-        /// Le prochain morceau de musique : son nom, et son contenu une fois arrive.
-        static TRACK: RefCell<Option<(PathBuf, Option<Vec<u8>>)>> = const { RefCell::new(None) };
-        static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-
-    /// Une archive toute simple : pour chaque fichier, la longueur de son nom (2 octets), son nom, sa
-    /// longueur (4 octets), son contenu.
-    fn unpak(data: &[u8]) -> Vec<(String, Vec<u8>)> {
-        let (mut out, mut at) = (Vec::new(), 0usize);
-        while at + 2 <= data.len() {
-            let n = u16::from_le_bytes([data[at], data[at + 1]]) as usize;
-            at += 2;
-            let Some(name) = data.get(at..at + n).and_then(|b| std::str::from_utf8(b).ok()) else { break };
-            at += n;
-            let Some(len) = data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize) else { break };
-            at += 4;
-            let Some(body) = data.get(at..at + len) else { break };
-            at += len;
-            out.push((name.to_string(), body.to_vec()));
-        }
-        out
-    }
-
-    pub fn start(vol: Volumes) {
-        if STARTED.with(|s| s.replace(true)) {
-            return;
-        }
-        if init(Path::new(DIR), vol, "").is_none() {
-            return;
-        }
-        crate::plat::spawn(async {
-            if let Ok(r) = Req::get("audio/musique.txt").call().await {
-                let names = String::from_utf8_lossy(&r.body).lines().map(|l| ("musique", l.trim().to_string(), Vec::new())).filter(|l| !l.1.is_empty()).collect::<Vec<_>>();
-                INBOX.with(|i| i.borrow_mut().extend(names));
-            }
-            for (dir, file) in [("sfx", "audio/sfx.pak"), ("ambiance", "audio/ambiance.pak")] {
-                if let Ok(r) = Req::get(file).timeout(120).call().await {
-                    let files = unpak(&r.body).into_iter().map(|(n, b)| (dir, n, b)).collect::<Vec<_>>();
-                    INBOX.with(|i| i.borrow_mut().extend(files));
-                }
-            }
-        });
-    }
-
-    /// A chaque image, quelques fichiers arrives sont decodes : tout d'un coup figerait le jeu.
-    pub fn unpack(a: &mut Audio) {
-        for _ in 0..3 {
-            let Some((dir, name, bytes)) = INBOX.with(|i| i.borrow_mut().pop()) else { return };
-            let key = group(&name).to_string();
-            match dir {
-                "musique" => a.tracks.entry(key).or_default().push(PathBuf::from(name)),
-                "sfx" => {
-                    if let Ok(src) = Decoder::new(std::io::Cursor::new(bytes)) {
-                        let (ch, rate) = (src.channels().max(1) as usize, src.sample_rate());
-                        let all: Vec<f32> = src.convert_samples().collect();
-                        let data = all.chunks(ch).map(|c| c.iter().sum::<f32>() / ch as f32).collect();
-                        a.clips.entry(key).or_default().push(Clip { rate, data });
-                    }
-                }
-                _ => {
-                    let (Ok(src), Ok(sink)) = (Decoder::new_looped(std::io::Cursor::new(bytes)), Sink::try_new(&a.handle)) else { continue };
-                    sink.set_volume(0.0);
-                    sink.append(src);
-                    sink.pause();
-                    a.loops.insert(key, Loop { sink, cur: 0.0, target: 0.0 });
-                }
-            }
-        }
-    }
-
-    /// Le morceau a jouer est-il arrive ? Sinon on le demande au site, une fois.
-    pub fn track_ready(path: &Path) -> bool {
-        match TRACK.with(|t| t.borrow().as_ref().map(|(_, b)| b.is_some())) {
-            Some(ready) => ready,
-            None => {
-                let path = path.to_path_buf();
-                TRACK.with(|t| *t.borrow_mut() = Some((path.clone(), None)));
-                crate::plat::spawn(async move {
-                    let got = Req::get(&format!("audio/musique/{}", path.display())).timeout(120).call().await.map(|r| r.body).unwrap_or_default();
-                    TRACK.with(|t| *t.borrow_mut() = Some((path, Some(got))));
-                });
-                false
-            }
-        }
-    }
-
-    /// Le morceau telecharge. Il a ete tire au sort a la demande : c'est lui que l'on joue.
-    pub fn take_track(_wanted: &Path) -> Option<Vec<u8>> {
-        TRACK.with(|t| t.borrow_mut().take()).and_then(|(_, b)| b).filter(|b| !b.is_empty())
-    }
 }
 
 /// Ajoute de la voix a jouer pour le joueur `id` (mono, 16 kHz).
@@ -1368,119 +1232,5 @@ mod tests {
             let c = decode(&p).unwrap_or_else(|| panic!("{} illisible", p.display()));
             assert!(!c.data.is_empty() && c.data.len() < c.rate as usize * 12, "{} : duree anormale", p.display());
         }
-    }
-}
-
-/// Outil : les sons de l'experience Roblox. Roblox limite le nombre de sons que l'on peut lui envoyer :
-/// les bruitages du jeu sont mis bout a bout dans un seul fichier (dist/roblox/sons/bruitages.wav, mono,
-/// 22 050 Hz), dont l'experience joue chaque fois le bon morceau ; les ambiances et les musiques sont
-/// copiees telles quelles. roblox/src/commun/Sons.luau dit ou est chaque bruitage, et la matiere de
-/// chaque bloc (pas, casse). A relancer quand un son change :
-/// cargo test -p client --lib ecrire_les_sons_roblox -- --ignored
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod sons_roblox {
-    use super::*;
-
-    /// Un fichier WAV mono, 16 bits.
-    fn wav_of(samples: &[i16], rate: u32) -> Vec<u8> {
-        let mut wav = Vec::with_capacity(44 + samples.len() * 2);
-        let data_len = (samples.len() * 2) as u32;
-        wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
-        wav.extend_from_slice(b"WAVEfmt ");
-        wav.extend_from_slice(&16u32.to_le_bytes());
-        wav.extend_from_slice(&1u16.to_le_bytes());
-        wav.extend_from_slice(&1u16.to_le_bytes());
-        wav.extend_from_slice(&rate.to_le_bytes());
-        wav.extend_from_slice(&(rate * 2).to_le_bytes());
-        wav.extend_from_slice(&2u16.to_le_bytes());
-        wav.extend_from_slice(&16u16.to_le_bytes());
-        wav.extend_from_slice(b"data");
-        wav.extend_from_slice(&data_len.to_le_bytes());
-        for s in samples {
-            wav.extend_from_slice(&s.to_le_bytes());
-        }
-        wav
-    }
-
-    #[test]
-    #[ignore]
-    fn ecrire_les_sons_roblox() {
-        const RATE: u32 = 22_050;
-        let root = Path::new("../audio");
-        let out = Path::new("../dist/roblox/sons");
-        let _ = std::fs::remove_dir_all(out);
-        std::fs::create_dir_all(out).unwrap();
-        let mut samples: Vec<i16> = Vec::new();
-        let mut groups: std::collections::BTreeMap<String, Vec<(f64, f64)>> = Default::default();
-        for path in audio_files(&root.join("sfx")) {
-            let Some(clip) = decode(&path) else { continue };
-            let start = samples.len() as f64 / RATE as f64;
-            // Reechantillonnage lineaire vers 22 050 Hz.
-            let n = (clip.data.len() as f64 * RATE as f64 / clip.rate as f64) as usize;
-            for i in 0..n {
-                let x = i as f64 * clip.rate as f64 / RATE as f64;
-                let (a, k) = (x.floor() as usize, x.fract() as f32);
-                let s0 = clip.data.get(a).copied().unwrap_or(0.0);
-                let s1 = clip.data.get(a + 1).copied().unwrap_or(s0);
-                samples.push(((s0 + (s1 - s0) * k).clamp(-1.0, 1.0) * 32767.0) as i16);
-            }
-            let len = n as f64 / RATE as f64;
-            groups.entry(group(&name_of(&path)).to_string()).or_default().push((start, len));
-            // Un dixieme de seconde de silence entre deux bruitages.
-            samples.extend(std::iter::repeat(0).take(RATE as usize / 10));
-        }
-        // Le tambour taiko, que le jeu fabrique au lieu de le lire : un coup a chacune de ses 25 hauteurs.
-        for pitch in 0..=24u8 {
-            let clip = super::drum_samples(pitch, 1.0);
-            let start = samples.len() as f64 / RATE as f64;
-            let n = (clip.len() as f64 * RATE as f64 / super::RATE as f64) as usize;
-            for i in 0..n {
-                let x = i as f64 * super::RATE as f64 / RATE as f64;
-                let (a, k) = (x.floor() as usize, x.fract() as f32);
-                let s0 = clip.get(a).copied().unwrap_or(0.0);
-                let s1 = clip.get(a + 1).copied().unwrap_or(s0);
-                samples.push(((s0 + (s1 - s0) * k).clamp(-1.0, 1.0) * 32767.0) as i16);
-            }
-            groups.entry(format!("taiko_{pitch}")).or_default().push((start, n as f64 / RATE as f64));
-            samples.extend(std::iter::repeat(0).take(RATE as usize / 10));
-        }
-        std::fs::write(out.join("bruitages.wav"), wav_of(&samples, RATE)).unwrap();
-        let mut lua = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_sons_roblox`). Ne pas modifier a la main.\n-- Les sons du jeu. Chaque bruitage est un morceau de bruitages.wav : { debut, duree } en secondes, une\n-- entree par variante (le jeu en tire une au hasard).\nlocal Sons = {}\n\nSons.bruitages = {\n");
-        for (name, parts) in &groups {
-            let v: Vec<String> = parts.iter().map(|(a, l)| format!("{{ {:.3}, {:.3} }}", a, l)).collect();
-            lua += &format!("\t{name} = {{ {} }},\n", v.join(", "));
-        }
-        lua += "}\n";
-        for (dir, key) in [("ambiance", "ambiances"), ("musique", "musiques")] {
-            lua += &format!("\n-- Les {key}, chacune dans son fichier (sons/<nom>.<ext>).\nSons.{key} = {{\n");
-            for path in audio_files(&root.join(dir)) {
-                let mut file = name_of(&path);
-                let stem = file.rsplit_once('.').map_or(file.as_str(), |x| x.0).to_string();
-                // Roblox refuse les fichiers de plus de 20 Mo : ceux-la passent en mono, a 22 050 Hz.
-                if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 19_000_000 {
-                    let clip = decode(&path).unwrap();
-                    let n = (clip.data.len() as f64 * RATE as f64 / clip.rate as f64) as usize;
-                    let pcm: Vec<i16> = (0..n).map(|i| (clip.data.get((i as f64 * clip.rate as f64 / RATE as f64) as usize).copied().unwrap_or(0.0).clamp(-1.0, 1.0) * 32767.0) as i16).collect();
-                    file = format!("{stem}.wav");
-                    std::fs::write(out.join(&file), wav_of(&pcm, RATE)).unwrap();
-                } else {
-                    std::fs::copy(&path, out.join(&file)).unwrap();
-                }
-                lua += &format!("\t{stem} = \"{file}\",\n");
-            }
-            lua += "}\n";
-        }
-        // La matiere de chaque bloc : le son des pas, et celui de la casse.
-        lua += "\n-- Pour chaque bloc : { pas, casse } (client/src/sounds.rs, material).\nSons.matieres = {\n";
-        for b in shared::blocks::base_ids() {
-            let (pas, casse) = crate::sounds::material(b);
-            lua += &format!("\t[{b}] = {{ \"{pas}\", \"{casse}\" }},\n");
-        }
-        // Les blocs qui ne font aucun bruit en apparaissant ou en disparaissant (sounds::block_changed).
-        use shared::blocks::{AIR, LAVA, PISTON_HEAD, TRIPWIRE, WATER, WIRE};
-        lua += &format!("}}\n\n-- Blocs muets quand ils apparaissent ou disparaissent.\nSons.calmes = {{ [{AIR}] = true, [{WATER}] = true, [{LAVA}] = true, [{PISTON_HEAD}] = true, [{WIRE}] = true, [{TRIPWIRE}] = true }}\n\nreturn Sons\n");
-        std::fs::write("../roblox/src/commun/Sons.luau", lua).unwrap();
-        println!("{} bruitages, {:.0} secondes", groups.len(), samples.len() as f64 / RATE as f64);
     }
 }

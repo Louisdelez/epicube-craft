@@ -1,6 +1,6 @@
 # Architecture
 
-Le projet est un espace de travail Cargo de trois paquets, environ 27 000 lignes de Rust.
+Le projet est un espace de travail Cargo, pour Windows, macOS et Linux. Les autres plateformes (web, mobile, Roblox) sont en pause dans leurs propres dépôts : voir [la hiérarchie des dépôts](../README.md#hiérarchie-des-dépôts).
 
 | Paquet | Rôle |
 |---|---|
@@ -8,6 +8,7 @@ Le projet est un espace de travail Cargo de trois paquets, environ 27 000 lignes
 | `server` | la simulation : il fait autorité sur le monde, les inventaires, les créatures et la survie |
 | `client` | la fenêtre, le rendu, le son, l'interface ; il embarque aussi le serveur pour le solo |
 | `modkit` | le kit `epicube-mod`, avec lequel s'écrivent les mods en Rust |
+| `annuaire` | les services en ligne du jeu : annuaire des parties, invitations, relais, skins (voir `annuaire/README.md`) |
 
 ## shared
 
@@ -89,7 +90,7 @@ Un bloc est désigné par un numéro sur 16 bits. Un bloc qui se pose a le même
 | 1000 à 1999 | les objets des mods |
 | 2048 à 16383 | les blocs ajoutés au jeu ensuite |
 
-Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits, puis métadonnées sur 8 bits. Les chunks écrits avant, avec un octet par bloc, se relisent tels quels. Le pont Roblox dessine encore chaque bloc sur un octet : les blocs au-delà de 255 n'y apparaîtront qu'une fois son format élargi.
+Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits, puis métadonnées sur 8 bits. Les chunks écrits avant, avec un octet par bloc, se relisent tels quels.
 
 ## Atlas de textures
 

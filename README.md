@@ -32,11 +32,6 @@ Téléchargez l'archive de votre système depuis la page des [versions](../../re
 | Windows 10 ou 11 | carte graphique compatible Vulkan ou DirectX 12, pilotes à jour |
 | Linux | carte graphique compatible Vulkan, bibliothèque son ALSA |
 | macOS | Metal (tous les Mac récents) ; clic droit puis « Ouvrir » au premier lancement, l'exécutable n'étant pas signé |
-| Android (téléphone, tablette, télévision) | Android 8 ou plus ; installer le fichier `.apk` |
-| Apple TV | tvOS 15 ou plus, avec une manette ; un fichier `.ipa` à signer de la même façon |
-| iPhone, iPad | iOS 15 ou plus ; un fichier `.ipa` à signer avec son identifiant Apple (voir [compiler](docs/compiler.md)) |
-| Roblox | une expérience Roblox qui entre dans les mêmes parties (voir [Roblox](docs/roblox.md)) |
-| Navigateur, iPhone, iPad | rien à installer : [craft.epicube.ch](https://craft.epicube.ch), que l'on peut ajouter à l'écran d'accueil ; on y rejoint les parties en ligne |
 
 Les commandes principales : `ZQSD` (ou `WASD`) pour bouger, `Espace` pour sauter, `E` pour l'inventaire, `T` pour le chat, `/` pour une commande, `V` pour parler, `F3` pour les informations. Une manette est reconnue toute seule ; sur un écran tactile, des commandes s'affichent. Le détail est dans le [guide du joueur](docs/jouer.md).
 
@@ -66,6 +61,21 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 | [Parité avec Minecraft](docs/parite-minecraft.md) | inventaire complet face à Minecraft 26.3, et l'ordre des chantiers |
 
 ![Les objets du jeu](docs/images/objets.png)
+
+## Hiérarchie des dépôts
+
+Epicube Craft se concentre sur l'ordinateur. Ce dépôt ne contient que la version PC (Windows, macOS, Linux), son serveur et ses services en ligne. Les autres plateformes sont **en pause** depuis le 13 décembre 2026 : chacune a son propre dépôt, figé à la version 0.20.3 (étiquette `pause-0.20.3`) et archivé sur GitHub.
+
+| Dépôt | Contenu | État |
+|---|---|---|
+| **epicube-craft** (ce dépôt) | `client` (le jeu), `server` (le serveur, aussi embarqué pour le solo), `shared`, `modkit` (mods en Rust), `annuaire` (parties en ligne, relais, skins) | actif |
+| [epicube-craft-web](https://github.com/Louisdelez/epicube-craft-web) | le jeu dans le navigateur (WebAssembly, [craft.epicube.ch](https://craft.epicube.ch)) | en pause |
+| [epicube-craft-mobile](https://github.com/Louisdelez/epicube-craft-mobile) | iPhone, iPad, Android (téléphones, tablettes, télévisions), Apple TV | en pause |
+| [epicube-craft-roblox](https://github.com/Louisdelez/epicube-craft-roblox) | l'expérience Roblox et son pont vers les parties | en pause |
+
+L'étiquette `avant-separation` de ce dépôt marque le dernier état commun. Le serveur et l'annuaire continuent d'accueillir les joueurs des versions en pause, toujours en ligne : les numéros de plateforme du protocole, la règle de vitesse des joueurs Roblox et la passerelle WebSocket de l'annuaire restent pour eux.
+
+Sur le disque de développement, les versions en pause sont rangées à part : `EpicubeCraft-en-pause/{web,mobile,roblox}`, à côté de `EpicubeCraft`.
 
 ## État du projet
 

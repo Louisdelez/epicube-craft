@@ -137,9 +137,6 @@ fn read_zip(bytes: &[u8]) -> Result<(Manifest, Option<String>), String> {
 
 /// Les extensions du dossier `extensions`, par ordre de nom.
 pub fn scan() -> Vec<Installed> {
-    if crate::plat::WEB {
-        return Vec::new();
-    }
     let Ok(entries) = std::fs::read_dir(DIR) else { return Vec::new() };
     let mut out: Vec<Installed> = Vec::new();
     for entry in entries.flatten() {
@@ -935,7 +932,7 @@ impl App {
 
     /// Les scripts des extensions installees : ils voient le joueur, recoivent les touches et dessinent.
     pub(crate) fn run_extensions(&mut self, ui: &mut Ui, s: f32, keys: &[String]) {
-        if crate::plat::WEB || !self.joined {
+        if !self.joined {
             return;
         }
         let opts = self.opts.clone();

@@ -17,12 +17,10 @@ use std::sync::{Mutex, OnceLock};
 
 /// Les niveaux, dans l'ordre des reglages.
 pub const LEVELS: [&str; 4] = ["16 x 16", "32 x 32", "64 x 64", "128 x 128"];
-/// Le niveau des cartes graphiques d'ordinateur ; les telephones et le web restent au dessin du jeu.
-pub const DEFAULT: u8 = if crate::plat::WEB || cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) { 1 } else { 2 };
+/// Le niveau par defaut, celui des cartes graphiques d'ordinateur.
+pub const DEFAULT: u8 = 2;
 /// Le niveau 128 demande un atlas de 4096 pixels par couche (pres de 800 Mo de memoire graphique).
 pub const HD: u8 = 3;
-/// Le 128 n'est propose que sur ordinateur.
-pub const HD_OFFERED: bool = !crate::plat::WEB && !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"));
 
 /// Le niveau applique a l'atlas en memoire.
 static LEVEL: AtomicU8 = AtomicU8::new(1);

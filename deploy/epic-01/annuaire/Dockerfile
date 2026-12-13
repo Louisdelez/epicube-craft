@@ -5,10 +5,10 @@
 FROM rust:1.98-bookworm AS construction
 WORKDIR /src
 COPY . .
-# Seules l'annuaire et le pont (l'experience Roblox) entrent dans l'espace de travail : le jeu, ses fenetres
-# et son son ne sont pas construits ici. Le pont est repris de cette etape par construire-annuaire.sh.
-RUN sed -i 's/^members = .*/members = ["shared", "modkit", "annuaire", "pont"]/' Cargo.toml \
- && cargo build --release -p annuaire -p pont
+# Seul l'annuaire entre dans l'espace de travail : le jeu, ses fenetres et son son ne sont pas construits ici.
+# (Le pont de l'experience Roblox, en pause, vit dans le depot epicube-craft-roblox.)
+RUN sed -i 's/^members = .*/members = ["shared", "modkit", "annuaire"]/' Cargo.toml \
+ && cargo build --release -p annuaire
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*

@@ -8,7 +8,6 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 
 /// mimalloc : un allocateur plus rapide que celui du systeme.
-#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 #[global_allocator]
 static ALLOCATEUR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -80,7 +79,6 @@ fn main() {
     };
     println!("Serveur Epicube Craft en ecoute sur le port {port} - monde : {} - {entry}", dir.display());
     let stop = handle.stopper();
-    #[cfg(not(target_os = "tvos"))]
     if let Err(e) = ctrlc::set_handler(move || {
         println!("Arret demande, sauvegarde...");
         stop();

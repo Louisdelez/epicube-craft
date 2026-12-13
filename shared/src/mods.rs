@@ -6,17 +6,14 @@
 //!   client.lua    ce qu'il fait a l'ecran du joueur (facultatif)
 //!   textures/     les images PNG de ses blocs
 //! Le serveur d'une partie envoie ses mods aux joueurs qui ne les ont pas : rien a installer a la main.
-#[cfg(not(target_arch = "wasm32"))]
 use mlua::{HookTriggers, Lua, LuaOptions, StdLib, Table, Value, VmState};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-#[cfg(not(target_arch = "wasm32"))]
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use std::sync::RwLock;
-#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
 /// Dossier des mods installes, a cote du jeu ou du serveur.
@@ -564,16 +561,8 @@ pub fn item_by_key(key: &str) -> Option<u16> {
 }
 
 // ---------------------------------------------------------------- bac a sable Lua
-#[cfg(not(target_arch = "wasm32"))]
 pub use lua::*;
 
-/// Sur le web, le navigateur compte lui-meme le temps des scripts : rien a leur rendre.
-#[cfg(target_arch = "wasm32")]
-pub fn hosted<R>(f: impl FnOnce() -> R) -> R {
-    f()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
 mod lua {
     use super::*;
 

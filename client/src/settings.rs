@@ -326,9 +326,8 @@ impl Settings {
         self.improved_transparency = transp;
         self.aniso = aniso;
         self.filtering = filt;
-        // Le relief, les ombres du soleil, l'eau, la lumiere et les nuages (ordinateur ; les telephones gardent le
-        // rendu leger, quoi qu'en dise le prereglage).
-        if crate::texres::HD_OFFERED {
+        // Le relief, les ombres du soleil, l'eau, la lumiere et les nuages.
+        {
             // Rapide et detaille : le rendu net des jeux de blocs ; fabuleux : tous les effets.
             let (relief, shadows, water, bloom, rays, vol, tufts) = match p {
                 0 | 1 => (0, 0, 0, 0.0, false, false, false),
@@ -469,7 +468,7 @@ impl Settings {
                 "adresse" if !v.is_empty() => s.address = v.chars().take(40).collect(),
                 "touches_version" => keys_version = v.parse().unwrap_or(1),
                 "rendu_version" => look_version = v.parse().unwrap_or(1),
-                "textures_resolution" => s.tex_res = v.parse().unwrap_or(crate::texres::DEFAULT).min(if crate::texres::HD_OFFERED { 3 } else { 2 }),
+                "textures_resolution" => s.tex_res = v.parse().unwrap_or(crate::texres::DEFAULT).min(3),
                 "variantes_blocs" => s.variants = flag,
                 "relief_blocs" => s.relief = v.parse().unwrap_or(s.relief).clamp(0.0, 1.0),
                 "ombres_coins" => s.corner_shadows = v.parse().unwrap_or(s.corner_shadows).clamp(0.0, 1.0),

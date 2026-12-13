@@ -15,17 +15,10 @@ pub mod platform {
     pub const TV: u8 = 3;
     pub const ROBLOX: u8 = 4;
 
-    /// La plateforme de ce programme.
+    /// La plateforme de ce programme. Les autres numeros restent ceux des versions en pause (web, mobile,
+    /// television, Roblox) : le serveur les reconnait toujours.
     pub fn here() -> u8 {
-        if cfg!(target_arch = "wasm32") {
-            WEB
-        } else if cfg!(target_os = "tvos") {
-            TV
-        } else if cfg!(any(target_os = "android", target_os = "ios")) {
-            MOBILE
-        } else {
-            PC
-        }
+        PC
     }
 
     pub fn name(p: u8) -> &'static str {
