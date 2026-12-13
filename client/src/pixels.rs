@@ -16,6 +16,8 @@ pub mod fx;
 pub mod bois;
 #[path = "pixel_pierres.rs"]
 pub mod pierres;
+#[path = "pixel_meubles.rs"]
+pub mod meubles;
 
 type Map = [&'static str; 16];
 type Pal = [(char, u32)];
@@ -1105,10 +1107,9 @@ fn g7_tiles(img: &mut Img) {
 /// a quatre fenetres qui s'allument une a une avec sa charge, son dessous).
 fn tamashii_tiles(img: &mut Img) {
     Canvas::tiled(&BONBORI, &[('k', 0x2E3A5E), ('y', 0xD8F4FF), ('f', 0x5AD8FF), ('t', 0x3A2A22)]).blit(img, t::TAMASHII0, 255);
-    let mut soul = STEEL_PAL.to_vec();
-    soul.push(('l', 0x5AD8FF));
-    soul.push(('f', 0xD8F8FF));
-    Canvas::tiled(&TSURIDORO, &soul).blit(img, t::TAMASHII0 + 1, 255);
+    let steel = |ch: char| color(STEEL_PAL, ch) & 0x00FF_FFFF;
+    let (sa, sb, sc, sd) = (steel('a'), steel('b'), steel('c'), steel('d'));
+    native(img, t::TAMASHII0 + 1, move |r| meubles::tsuridoro(sa, sb, sc, sd, 0x5AD8FF, 0xD8F8FF, r, 12));
     let obsidian = || {
         Canvas::tiled(&STONE, OBSIDIAN_PAL)
             .sprinkle(&["c"], OBSIDIAN_PAL, 26, 41)
@@ -2195,7 +2196,7 @@ fn copper_tiles(img: &mut Img) {
         patina(Canvas::tiled(&COPPER_CUT, &pal), 1).blit(img, base + 1, 255);
         patina(Canvas::tiled(&COPPER_CHISELED, &pal), 2).blit(img, base + 2, 255);
         // La grille garde ses jours : pas de taches, qui les boucheraient.
-        Canvas::tiled(&COPPER_GRATE_MAP, &pal).blit(img, base + 3, 255);
+        native(img, base + 3, move |r| meubles::ironwork(&COPPER_GRATE_MAP, true, a, b, c, d, r, 10));
         for k in 0..4u16 {
             let (lit, powered) = (k & 1 == 1, k & 2 == 2);
             let glass = if lit { 0xFFD27A } else { 0x5C3B26 };
@@ -2310,26 +2311,22 @@ const HIRAISHIN: Map = [
 /// Koshi, kusari, tsuri-doro et icone du hiraishin, pour chaque patine ; puis ceux de fer et le bonbori a flamme
 /// verte.
 fn metalwork_tiles(img: &mut Img) {
-    let lantern = |metal: &[(char, u32)], glow: u32, flame: u32| -> Vec<(char, u32)> {
-        let mut p = metal.to_vec();
-        p.push(('l', glow));
-        p.push(('f', flame));
-        p
-    };
     for age in 0..4usize {
         let [a, b, c, d, _, _] = COPPER_AGES[age];
         let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d)];
         let base = t::COPPER1 + age as u16 * 5;
-        Canvas::tiled(&KOSHI, &pal).blit(img, base, 255);
-        Canvas::tiled(&KUSARI_V, &pal).blit(img, base + 1, 255);
-        Canvas::tiled(&KUSARI_H, &pal).blit(img, base + 2, 255);
-        Canvas::tiled(&TSURIDORO, &lantern(&pal, 0x6FE3A8, 0xD9FFE9)).blit(img, base + 3, 255);
+        native(img, base, move |r| meubles::ironwork(&KOSHI, true, a, b, c, d, r, 9));
+        native(img, base + 1, move |r| meubles::ironwork(&KUSARI_V, true, a, b, c, d, r, 11));
+        native(img, base + 2, move |r| meubles::ironwork(&KUSARI_H, true, a, b, c, d, r, 11));
+        native(img, base + 3, move |r| meubles::tsuridoro(a, b, c, d, 0x6FE3A8, 0xD9FFE9, r, 12));
         Canvas::tiled(&HIRAISHIN, &pal).blit(img, base + 4, 255);
     }
-    Canvas::tiled(&KOSHI, STEEL_PAL).blit(img, t::IRON_BARS, 255);
-    Canvas::tiled(&KUSARI_V, STEEL_PAL).blit(img, t::IRON_CHAIN, 255);
-    Canvas::tiled(&KUSARI_H, STEEL_PAL).blit(img, t::IRON_CHAIN_SIDE, 255);
-    Canvas::tiled(&TSURIDORO, &lantern(STEEL_PAL, 0xFFC45A, 0xFFF1B8)).blit(img, t::LANTERN, 255);
+    let steel = |ch: char| color(STEEL_PAL, ch) & 0x00FF_FFFF;
+    let (sa, sb, sc, sd) = (steel('a'), steel('b'), steel('c'), steel('d'));
+    native(img, t::IRON_BARS, move |r| meubles::ironwork(&KOSHI, true, sa, sb, sc, sd, r, 9));
+    native(img, t::IRON_CHAIN, move |r| meubles::ironwork(&KUSARI_V, true, sa, sb, sc, sd, r, 11));
+    native(img, t::IRON_CHAIN_SIDE, move |r| meubles::ironwork(&KUSARI_H, true, sa, sb, sc, sd, r, 11));
+    native(img, t::LANTERN, move |r| meubles::tsuridoro(sa, sb, sc, sd, 0xFFC45A, 0xFFF1B8, r, 12));
     Canvas::tiled(&BONBORI, &[('k', 0xB86A3C), ('y', 0xDFF5E6), ('f', 0x3FD98C), ('t', 0x5A3A28)]).blit(img, t::COPPER_TORCH, 255);
 }
 
@@ -3651,7 +3648,7 @@ fn ishi_tiles(img: &mut Img) {
     // Les jūbako : une laque nacree (nue) ou de sa teinture, un lustre en biais, un cadre sombre, des ferrures d'or.
     for k in 0..17u16 {
         let base = if k == 0 { 0x9868AC } else { shared::dyes::RGB[(k - 1) as usize] };
-        jubako(base).blit(img, at(62 + k), 255);
+        native(img, at(62 + k), move |r| meubles::jubako(base, r));
     }
     // Le crane de gashadokuro : son visage (au sol, dans le bas de la tuile ; adosse, au milieu), son crane nu.
     skull(Some(16.0)).blit(img, at(79), 255);
@@ -3699,9 +3696,9 @@ fn ishi_tiles(img: &mut Img) {
     jishaku(true).blit(img, at(107), 255);
     jishaku(false).blit(img, at(108), 255);
     // L'ezu-dai : son dessus, son flanc, sa facade.
-    ezudai(0).blit(img, at(109), 255);
-    ezudai(1).blit(img, at(110), 255);
-    ezudai(2).blit(img, at(111), 255);
+    for k in 0..3u8 {
+        native(img, at(109 + k as u16), move |r| meubles::ezudai(k, r));
+    }
     // Le palais de Ryugu : sa pierre, ses briques, sa pierre sombre, sa lanterne.
     for k in 0..4u16 {
         native(img, at(112 + k), move |r| pierres::ryugu(k as u8, r));
@@ -3722,8 +3719,8 @@ fn ishi_tiles(img: &mut Img) {
     suisho(0).blit(img, at(124), 255);
     native(img, at(125), pierres::budding);
     suisho(2).blit(img, at(126), 255);
-    let smoke: Vec<(char, u32)> = vec![('w', 0x2A1E18), ('p', 0x4A4252), ('q', 0x3C3646)];
-    Canvas::tiled(&SHOJI, &smoke).lock(&smoke, "w").sprinkle(&["q"], &smoke, 26, 92).blit(img, at(127), 255);
+    // Le kage-shoji : un shoji fume, son papier sombre.
+    native(img, at(127), |r| art::shoji(0x2A1E18, (0x4A4252, 0x3C3646), 255, r, 92));
     for k in 0..4u8 {
         bud_icon(k).blit(img, at(224 + k as u16), 255);
     }
@@ -3733,9 +3730,9 @@ fn ishi_tiles(img: &mut Img) {
     hachi(false).blit(img, at(232), 255);
     hachi(true).blit(img, at(233), 255);
     // L'ashiba : son plancher de lattes de bambou, son chant, ses croisillons noues de corde (ajoures).
-    ashiba(0).blit(img, at(234), 255);
-    ashiba(1).blit(img, at(235), 255);
-    ashiba(2).blit(img, at(236), 255);
+    for k in 0..3u8 {
+        native(img, at(234 + k as u16), move |r| meubles::ashiba(k, r));
+    }
     // Les kakejiku : le dos de papier fort et sa tranche ; puis chaque peinture, case par case (voir `kakejiku`).
     drawn(true, |x, y| {
         let g = (shared::util::hash(x as i32, y as i32, 0, 453) & 15) as f32;
@@ -3762,21 +3759,9 @@ fn ishi_tiles(img: &mut Img) {
     }
     // La tokonoma : un fond de soie tissee et un cadre de laque ; la hotaru-tokonoma : un fond de nuit pique de
     // lueurs et un cadre d'un bleu-vert luisant.
-    for (k, (back, wood, glow)) in [(0xC8A878u32, 0x3A2418u32, false), (0x1A2E48, 0x2A8A8A, true)].into_iter().enumerate() {
-        drawn(true, move |x, y| {
-            let g = (shared::util::hash(x as i32, y as i32, k as i32, 451) & 15) as f32;
-            let weave = if (x as i32 / 2 + y as i32 / 2) % 2 == 0 { 1.04 } else { 0.94 };
-            let c = if glow && g > 13.5 { 0x9AF4E8 } else { tone(back, weave + g * 0.006) };
-            0xFF00_0000 | c
-        })
-        .blit(img, t::TOKONOMA + 2 * k as u16, 255);
-        drawn(true, move |x, y| {
-            let g = (shared::util::hash(x as i32, y as i32, k as i32, 452) & 15) as f32;
-            let grain = ((y * 0.7 + (x * 0.3).sin() * 2.0) as i32 % 5) as f32;
-            let c = if glow && (x as i32 + y as i32) % 9 == 0 { 0x8AF0E0 } else { tone(wood, 0.85 + grain * 0.05 + g * 0.004) };
-            0xFF00_0000 | c
-        })
-        .blit(img, t::TOKONOMA + 2 * k as u16 + 1, 255);
+    for (k, glow) in [false, true].into_iter().enumerate() {
+        native(img, t::TOKONOMA + 2 * k as u16, move |r| meubles::tokonoma(glow, true, r));
+        native(img, t::TOKONOMA + 2 * k as u16 + 1, move |r| meubles::tokonoma(glow, false, r));
     }
     // La funki-ishi (flanc, dessus troue d'un event) ; l'iō-toge en main, dressee.
     funki(false).blit(img, at(229), 255);
@@ -3966,57 +3951,6 @@ fn funki(top: bool) -> Canvas {
             tone(0xE0C030, 1.0 + bump + grain)
         };
         c
-    })
-}
-
-fn ashiba(k: u8) -> Canvas {
-    drawn(k != 2, move |x, y| {
-        let (xi, yi) = (x as i32, y as i32);
-        let grain = ((shared::util::hash(xi, yi, 3, 711) & 15) as f32 - 7.5) * 0.012;
-        let cane = |c: u32, k: f32| tone(c, k + grain);
-        match k {
-            // Le plancher : des lattes de bambou de quatre pixels, leurs noeuds, deux liens de corde.
-            0 => {
-                let lath = yi / 4;
-                let edge = yi % 4 == 3;
-                let knot = (xi + lath * 11) % 16 == 0;
-                if (xi == 5 || xi == 26) && yi % 4 != 3 {
-                    cane(0x9A7A4A, 1.0)
-                } else if edge {
-                    cane(0x7A8A3A, 0.8)
-                } else if knot {
-                    cane(0x8A9A40, 0.85)
-                } else {
-                    cane(if lath % 2 == 0 { 0xC8C060 } else { 0xB4B050 }, 1.0)
-                }
-            }
-            // Le chant du plancher : une tige couchee.
-            1 => {
-                let band = yi % 16;
-                if band < 3 || band > 12 {
-                    cane(0x7A8A3A, 0.85)
-                } else if (xi + yi / 16 * 7) % 12 == 0 {
-                    cane(0x8A9A40, 0.85)
-                } else {
-                    cane(0xBCB858, 1.0)
-                }
-            }
-            // Les croisillons : deux tiges en X, une traverse en bas, des noeuds de corde ; le reste a jour.
-            _ => {
-                let d1 = (x - y).abs();
-                let d2 = (x + y - 31.0).abs();
-                let rope = (d1 < 3.0 && d2 < 3.0) || ((xi < 3 || xi > 28) && (yi > 26 || yi < 3));
-                if rope {
-                    0xFFC8_B080
-                } else if d1 < 1.6 || d2 < 1.6 {
-                    0xFF00_0000 | cane(0xB8B455, 1.0)
-                } else if yi >= 26 && yi <= 28 {
-                    0xFF00_0000 | cane(0xA8A84A, 0.95)
-                } else {
-                    0
-                }
-            }
-        }
     })
 }
 
@@ -4245,76 +4179,6 @@ fn sango(k: u8) -> Canvas {
                 0xFF00_0000 | tone(base, f + grain)
             }
         }
-    })
-}
-
-/// L'ezu-dai, la table de cartographie : du bois de sugi clair. `face` : 0 le dessus (une carte de washi epinglee,
-/// ses terres et sa riviere, un pinceau et une regle posees en travers) ; 1 le flanc (des rouleaux de cartes dans un
-/// casier) ; 2 la facade (deux tiroirs a poignee de laiton).
-fn ezudai(face: u8) -> Canvas {
-    drawn(true, move |x, y| {
-        let n = N as f32;
-        let (xi, yi) = (x as i32, y as i32);
-        let grain = ((shared::util::hash(xi, yi / 3, face as i32, 501) & 15) as f32 - 7.5) * 0.025;
-        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
-        let plank = (y / (n / 4.0)).fract() < 0.06;
-        let mut c = tone(0xB88A58, 1.0 + grain);
-        if plank {
-            c = tone(0x8A6238, 1.0);
-        }
-        if edge < 1.5 {
-            c = tone(0x6E4A2A, 1.0);
-        }
-        let (u, v) = (x / n, y / n);
-        match face {
-            0 => {
-                // La carte : un washi creme, ses terres vertes, une riviere bleue, des marques ; le cadre de bois.
-                if (0.14..0.86).contains(&u) && (0.14..0.86).contains(&v) {
-                    let land = shared::util::hash(xi / 5, yi / 5, 0, 502) % 5;
-                    c = if ((u - 0.5) * 3.0 + (v * 9.0).sin() * 0.25).abs() < 0.12 {
-                        tone(0x4A80C8, 1.0 + grain)
-                    } else if land < 2 {
-                        tone(0x8CB45C, 1.0 + grain)
-                    } else {
-                        tone(0xEDE2C4, 1.0 + grain)
-                    };
-                    if (0.14..0.17).contains(&u) || (0.83..0.86).contains(&u) || (0.14..0.17).contains(&v) || (0.83..0.86).contains(&v) {
-                        c = tone(0xC8B48C, 1.0);
-                    }
-                }
-                // Le pinceau en travers, son manche de bambou et sa pointe noire.
-                if ((u - v) - 0.38).abs() < 0.03 && (0.55..0.9).contains(&u) {
-                    c = if u > 0.84 { tone(0x1C1820, 1.0) } else { tone(0xD8C070, 1.0 + grain) };
-                }
-                // Les pointes des coins.
-                for (a, b) in [(0.2, 0.2), (0.8, 0.2), (0.2, 0.8), (0.8, 0.8)] {
-                    if (u - a).abs() < 0.025 && (v - b).abs() < 0.025 {
-                        c = tone(0xB0303A, 1.0);
-                    }
-                }
-            }
-            1 => {
-                // Le casier : quatre cases sombres, un rouleau de washi dans chacune.
-                let (cu, cv) = ((u * 2.0).fract(), (v * 2.0).fract());
-                if edge >= 2.0 && (0.12..0.88).contains(&cu) && (0.15..0.85).contains(&cv) {
-                    let r = ((cu - 0.5).powi(2) + (cv - 0.5).powi(2)).sqrt();
-                    c = if r < 0.26 { tone(0xEDE2C4, 1.0 - r + grain) } else if r < 0.3 { tone(0xA89070, 1.0) } else { tone(0x4A3220, 1.0 + grain) };
-                }
-            }
-            _ => {
-                // Deux tiroirs, une poignee de laiton au milieu de chacun.
-                let dv = (v * 2.0).fract();
-                if edge >= 2.0 && (0.1..0.9).contains(&u) && (0.12..0.88).contains(&dv) {
-                    c = tone(0xA27448, 1.0 + grain);
-                    if (u - 0.5).abs() < 0.08 && (dv - 0.5).abs() < 0.08 {
-                        c = tone(0xD8B048, 1.0);
-                    }
-                } else if edge >= 2.0 && (0.1..0.9).contains(&u) {
-                    c = tone(0x5A3A22, 1.0);
-                }
-            }
-        }
-        0xFF00_0000 | c
     })
 }
 
@@ -4797,30 +4661,6 @@ fn head(kind: u16, face: Option<f32>) -> Canvas {
                 };
             }
         }
-        0xFF00_0000 | c
-    })
-}
-
-/// Une face de jūbako : la laque de `base`, son lustre, son cadre et ses coins d'or.
-fn jubako(base: u32) -> Canvas {
-    const GOLD: u32 = 0xD8A838;
-    drawn(true, move |x, y| {
-        let n = N as f32;
-        let edge = x.min(y).min(n - x).min(n - y);
-        let corner = x.min(n - x) < 6.0 && y.min(n - y) < 6.0;
-        let c = if corner && edge < 4.0 {
-            if edge < 1.0 { tone(GOLD, 0.7) } else { GOLD }
-        } else if edge < 2.0 {
-            tone(base, 0.55)
-        } else if edge < 3.0 {
-            tone(base, 0.75)
-        } else {
-            // Le lustre : une bande claire en biais, et un grain fin de laque.
-            let d = (x - y) / n;
-            let shine = (-(d - 0.1) * (d - 0.1) * 30.0).exp() * 0.35;
-            let grain = ((shared::util::hash(x as i32, y as i32, 0, 431) & 7) as f32 - 3.5) * 0.012;
-            tone(base, 1.0 + shine + grain.max(-0.05) - if y > n * 0.75 { 0.08 } else { 0.0 })
-        };
         0xFF00_0000 | c
     })
 }
@@ -6203,11 +6043,6 @@ fn corner(rows: &[&str], pal: &Pal) -> Canvas {
     Canvas { px, wrap: false, locked: Vec::new() }
 }
 
-/// La cire d'une bougie : unie, a peine marbree.
-fn wax(base: u32, seed: u32) -> Canvas {
-    plain(base, 0.05, 14, seed)
-}
-
 /// La couleur de la cire teinte : celle du shikkui, adoucie d'un peu d'ivoire.
 fn wax_color(c: usize) -> u32 {
     mix(shared::dyes::CONCRETE_RGB[c], 0xFFF4DC, 0.16)
@@ -6222,22 +6057,22 @@ fn bedding_tiles(img: &mut Img) {
         let base = shared::dyes::WOOL_RGB[k];
         // Le motif : un ton clair de la couleur ; sur le blanc, un indigo pale.
         let motif = if c == shared::dyes::WHITE as u16 { 0x8FA3CC } else { mix(base, 0xFFFFFF, if c == shared::dyes::BLACK as u16 { 0.45 } else { 0.6 }) };
-        let pal: Vec<(char, u32)> = vec![('i', base), ('w', motif)];
-        Canvas::tiled(&KAKEBUTON, &pal).blit(img, t::FUTON_QUILT + c, 255);
+        native(img, t::FUTON_QUILT + c, move |r| meubles::kakebuton(base, motif, r));
         let mut icon = BEDDING_PAL.to_vec();
         icon.extend([('x', base), ('X', motif), ('d', tone(base, 0.72))]);
         Canvas::item(&FUTON_ICON, &icon).blit(img, t::FUTON_ICONS + c, 255);
-        wax(wax_color(k), 760 + c as u32 * 7).blit(img, t::CANDLES + c, 255);
+        let w = wax_color(k);
+        native(img, t::CANDLES + c, move |r| meubles::wax(w, r));
         Canvas::item(&ROSOKU_ICON, &candle(wax_color(k))).blit(img, t::CANDLE_ICONS + c, 255);
     }
-    Canvas::tiled(&SHIKIBUTON, BEDDING_PAL).blit(img, t::FUTON_MATTRESS, 255);
-    Canvas::tiled(&MAKURA, BEDDING_PAL).blit(img, t::FUTON_PILLOW, 255);
-    plain(0xC8382A, 0.06, 10, 741).blit(img, t::FUTON_PILLOW_END, 255);
+    native(img, t::FUTON_MATTRESS, meubles::shikibuton);
+    native(img, t::FUTON_PILLOW, meubles::makura);
+    native(img, t::FUTON_PILLOW_END, meubles::makura_end);
     Canvas::tiled(&GOZA, GOZA_PAL).sprinkle(&["c"], GOZA_PAL, 8, 742).blit(img, t::GOZA, 255);
     Canvas::tiled(&GOZA_ROLL, GOZA_PAL).blit(img, t::GOZA_PILLOW, 255);
     plain(0xA88838, 0.1, 30, 743).blit(img, t::GOZA_PILLOW_END, 255);
     Canvas::item(&GOZA_ICON, GOZA_PAL).blit(img, t::GOZA_ICON, 255);
-    wax(IVORY, 744).blit(img, t::ROSOKU, 255);
+    native(img, t::ROSOKU, |r| meubles::wax(IVORY, r));
     Canvas::item(&ROSOKU_ICON, &candle(IVORY)).blit(img, t::ROSOKU_ICON, 255);
     // La meche noircie (deux pixels de cote) ; la flamme, en goutte : le coeur clair, la base bleue.
     let fire: &Pal = &[('n', 0x2A2420), ('m', 0x4A4038), ('y', 0xFFD23A), ('w', 0xFFF6C8), ('o', 0xFF8A1E), ('b', 0x4A8CE0)];
@@ -6372,12 +6207,7 @@ fn banner_tiles(img: &mut Img) {
 fn chest_and_kabocha_tiles(img: &mut Img) {
     // Les ferrures sombres, le fermoir clair, et les taches de patine comme sur les blocs d'akagane.
     for age in 0..4usize {
-        let [a, b, c, d, _, g] = COPPER_AGES[age];
-        let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('i', d), ('s', c), ('g', g)];
-        let specks = [0, 6, 14, 10][age];
-        let cv = Canvas::tiled(&TANSU, &pal);
-        let cv = if specks > 0 { cv.lock(&pal, "ais").sprinkle(&["g"], &pal, specks, 410 + age as u32) } else { cv };
-        cv.blit(img, t::COPPER_CHEST0 + age as u16, 255);
+        native(img, t::COPPER_CHEST0 + age as u16, move |r| meubles::copper_tansu(age, r));
     }
     let face = |hollow: u32, rim: u32| -> Vec<(char, u32)> {
         let mut p = KABOCHA_PAL.to_vec();
@@ -6404,14 +6234,17 @@ fn door_icon(top: &Map, low: &Map) -> Vec<String> {
 
 /// Portes (haut, bas, icone) et trappes : fusuma et age-buta de bois, kura de fer, akagane de chaque patine.
 fn door_tiles(img: &mut Img) {
-    Canvas::tiled(&FUSUMA_TOP, FUSUMA_PAL).blit(img, t::DOOR_TOP, 255);
-    Canvas::tiled(&FUSUMA, FUSUMA_PAL).blit(img, t::DOOR, 255);
+    native(img, t::DOOR_TOP, |r| meubles::fusuma(FUSUMA_PAL, true, r, 690));
+    native(img, t::DOOR, |r| meubles::fusuma(FUSUMA_PAL, false, r, 690));
     Canvas::item(&door_icon(&FUSUMA_TOP, &FUSUMA), FUSUMA_PAL).blit(img, t::DOOR_ICONS, 255);
-    Canvas::tiled(&KURA_TOP, STEEL_PAL).blit(img, t::IRON_DOOR_TOP, 255);
-    Canvas::tiled(&KURA, STEEL_PAL).blit(img, t::IRON_DOOR, 255);
+    // Le fer des kura : une tole a peine marbree, ses aretes fines, ses rivets bombes.
+    let steel = |ch: char| color(STEEL_PAL, ch) & 0x00FF_FFFF;
+    let (sa, sb, sc, sd, ss) = (steel('a'), steel('b'), steel('c'), steel('d'), steel('s'));
+    native(img, t::IRON_DOOR_TOP, move |r| meubles::sheet(&KURA_TOP, sa, sb, sc, sd, ss, r, 5));
+    native(img, t::IRON_DOOR, move |r| meubles::sheet(&KURA, sa, sb, sc, sd, ss, r, 5));
     Canvas::item(&door_icon(&KURA_TOP, &KURA), STEEL_PAL).blit(img, t::DOOR_ICONS + 1, 255);
-    Canvas::tiled(&AGEBUTA, AGEBUTA_PAL).blit(img, t::TRAPDOOR, 255);
-    Canvas::tiled(&KURA_TRAP, STEEL_PAL).blit(img, t::IRON_TRAPDOOR, 255);
+    native(img, t::TRAPDOOR, |r| meubles::agebuta(AGEBUTA_PAL, r, 3));
+    native(img, t::IRON_TRAPDOOR, move |r| meubles::sheet(&KURA_TRAP, sa, sb, sc, sd, ss, r, 6));
     // Les fusuma et les age-buta des autres essences (le hinoki garde les siens) : le meme paysage a l'encre, le
     // cadre dans le bois de l'essence, le papier a peine teinte par lui ; la trappe, dans ses planches.
     for (e, look) in WOOD_LOOKS.iter().enumerate().skip(1) {
@@ -6426,18 +6259,21 @@ fn door_tiles(img: &mut Img) {
             ('r', 0xC8382A),
             ('h', mix(wood('a'), 0x000000, 0.5) & 0x00FF_FFFF),
         ];
-        Canvas::tiled(&FUSUMA_TOP, &pal).blit(img, w::tile_of(e, w::T_DOOR_HIGH), 255);
-        Canvas::tiled(&FUSUMA, &pal).blit(img, w::tile_of(e, w::T_DOOR_LOW), 255);
+        let seed = 690 + e as u32 * 16;
+        let (high, low) = (pal.clone(), pal.clone());
+        native(img, w::tile_of(e, w::T_DOOR_HIGH), move |r| meubles::fusuma(&high, true, r, seed));
+        native(img, w::tile_of(e, w::T_DOOR_LOW), move |r| meubles::fusuma(&low, false, r, seed));
         Canvas::item(&door_icon(&FUSUMA_TOP, &FUSUMA), &pal).blit(img, w::tile_of(e, w::T_DOOR_ICON), 255);
-        Canvas::tiled(&AGEBUTA, look.planks).blit(img, w::tile_of(e, w::T_TRAPDOOR), 255);
+        let planks = look.planks;
+        native(img, w::tile_of(e, w::T_TRAPDOOR), move |r| meubles::agebuta(planks, r, seed + 3));
     }
     for age in 0..4usize {
         let [a, b, c, d, s, _] = COPPER_AGES[age];
         let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d), ('s', s)];
         let base = t::COPPER_DOOR0 + age as u16 * 3;
-        Canvas::tiled(&AKAGANE_DOOR, &pal).blit(img, base, 255);
-        Canvas::tiled(&AKAGANE_DOOR_TOP, &pal).blit(img, base + 1, 255);
-        Canvas::tiled(&AKAGANE_TRAP, &pal).blit(img, base + 2, 255);
+        native(img, base, move |r| meubles::sheet(&AKAGANE_DOOR, a, b, c, d, s, r, 7));
+        native(img, base + 1, move |r| meubles::sheet(&AKAGANE_DOOR_TOP, a, b, c, d, s, r, 7));
+        native(img, base + 2, move |r| meubles::sheet(&AKAGANE_TRAP, a, b, c, d, s, r, 8));
         Canvas::item(&door_icon(&AKAGANE_DOOR_TOP, &AKAGANE_DOOR), &pal).blit(img, t::DOOR_ICONS + 2 + age as u16, 255);
     }
 }
@@ -8621,25 +8457,6 @@ fn veil() -> Canvas {
     })
 }
 
-/// Porte celeste : nuit etoilee cerclee d'or.
-fn gateway() -> Canvas {
-    drawn(true, |x, y| {
-        let edge = x.min(y).min(32.0 - x).min(32.0 - y);
-        let star = hash(x as i32, y as i32, 0, 87) % 19 == 0;
-        if edge < 2.0 {
-            0xFFE8_B93A
-        } else if edge < 4.0 {
-            0xFFA8_7A1E
-        } else if star {
-            0xFFF2_F4F8
-        } else if (x - 16.0).hypot(y - 16.0) < 6.0 {
-            0xFF2E_3A6A
-        } else {
-            0xFF12_1830
-        }
-    })
-}
-
 /// Koban : piece d'or ovale, frappee de traits.
 const KOBAN: Map = [
     "................",
@@ -9560,26 +9377,7 @@ pub fn paint(img: &mut Img) {
     })
     .blit(img, t::KEKKAI_ICON, 255);
     // L'icone de l'akari : une petite lanterne de papier qui luit, son anse et son pied laques.
-    let lamp = |x: f32, y: f32| -> Option<u32> {
-        let body = ((x - 16.0) / 8.0).powi(2) + ((y - 17.0) / 9.0).powi(2) < 1.0;
-        if (13.0..19.0).contains(&x) && ((5.0..8.0).contains(&y) || (25.5..28.5).contains(&y)) {
-            Some(0x2A2228)
-        } else if (15.0..17.0).contains(&x) && (2.0..5.0).contains(&y) {
-            Some(0x2A2228)
-        } else if body {
-            let rib = (y as i32 - 10) % 4 == 0;
-            let glow = 1.15 - (x - 15.0).hypot(y - 16.0) * 0.035;
-            Some(if rib { tone(0xD89A30, 1.0) } else { tone(0xFFE27A, glow) })
-        } else {
-            None
-        }
-    };
-    drawn(false, move |x, y| match lamp(x, y) {
-        Some(c) => 0xFF00_0000 | c,
-        None if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| lamp(x + dx, y + dy).is_some()) => 0xFF1E_1C28,
-        None => 0,
-    })
-    .blit(img, t::AKARI_ICON, 255);
+    native(img, t::AKARI_ICON, meubles::akari);
     // L'ema d'invocation (D17b), en clair pour etre teint : la plaque a toit pointu et sa cordelette, cernees d'encre ;
     // puis ses motifs seuls, une creature stylisee peinte au milieu.
     let plaque = |x: f32, y: f32| -> Option<u32> {
@@ -9773,18 +9571,23 @@ pub fn paint(img: &mut Img) {
     // Le shoji (le verre) : ses baguettes pleines, son papier washi translucide.
     native(img, t::GLASS, |r| art::shoji(color(SHOJI_PAL, 'w'), (color(SHOJI_PAL, 'p'), color(SHOJI_PAL, 'q')), 120, r, 91));
     native(img, t::BRICK, |r| art::kawara(KAWARA_PAL, r, 92));
-    Canvas::tiled(&BENCH_TOP, HINOKI_PAL).lock(HINOKI_PAL, "ad").fibers(color(HINOKI_PAL, 'd'), 14, 2, 5, false, 94).blit(img, t::CRAFT_TOP, 255);
-    boards(CEDAR_PAL, 95).over(&Canvas::cutout(&TOOLS, TOOLS_PAL)).blit(img, t::CRAFT_SIDE, 255);
+    native(img, t::CRAFT_TOP, meubles::bench_top);
+    native(img, t::CRAFT_SIDE, meubles::bench_side);
+    // La bibliotheque : des rayons de livres dans les planches de hinoki du parquet.
+    native(img, t::BOOKSHELF, meubles::bookshelf);
     let clay = |r: usize| art::cobble(CLAY_PAL, r, 96);
     native(img, t::FURNACE_SIDE, clay);
     native(img, t::FURNACE_FRONT, move |r| clay(r).over(&natif::Art::from_canvas(&Canvas::cutout(&HEARTH, HEARTH_OFF), r)));
     native(img, t::FURNACE_ON, move |r| clay(r).over(&natif::Art::from_canvas(&Canvas::cutout(&HEARTH, HEARTH_ON), r)));
-    Canvas::tiled(&TANSU, TANSU_PAL).lock(TANSU_PAL, "ais").fibers(color(TANSU_PAL, 'c'), 16, 3, 7, false, 97).blit(img, t::CHEST, 255);
+    // Le tansu : du cedre sombre au fil couche, des ferrures de fer, une poignee d'argent (rouge pour le tansu a
+    // clochette).
+    let tansu_wood = (color(TANSU_PAL, 'a') & 0x00FF_FFFF, color(TANSU_PAL, 'b') & 0x00FF_FFFF, color(TANSU_PAL, 'c') & 0x00FF_FFFF);
+    let tansu_iron = (0x2A2C33, 0x5A5E68);
+    native(img, t::CHEST, move |r| meubles::tansu(&TANSU, tansu_wood, tansu_iron, 0x8E96A4, r, 97));
     // Le rangement (`kura`) : face, moities de gauche et de droite, flanc ; pour le tansu, puis le tansu a clochette.
-    let trapped_pal: &Pal = &[('a', 0x3E2A20), ('b', 0x5A3E2E), ('c', 0x74523C), ('i', 0x2A2C33), ('s', 0xC8382A)];
-    for (k, pal, seed) in [(0u16, TANSU_PAL, 97u32), (4, trapped_pal, 167)] {
+    for (k, pull, seed) in [(0u16, 0x8E96A4u32, 97u32), (4, 0xC8382A, 167)] {
         for (j, map) in [&TANSU, &TANSU_L, &TANSU_R, &TANSU_SIDE].into_iter().enumerate() {
-            Canvas::tiled(map, pal).lock(pal, "ais").fibers(color(pal, 'c'), 16, 3, 7, false, seed + j as u32).blit(img, t::KURA0 + k + j as u16, 255);
+            native(img, t::KURA0 + k + j as u16, move |r| meubles::tansu(map, tansu_wood, tansu_iron, pull, r, seed + j as u32));
         }
     }
     // Le taru : couvercle ferme, ouvert, flanc, fond.
@@ -9793,20 +9596,17 @@ pub fn paint(img: &mut Img) {
         Canvas::tiled(map, taru).lock(taru, "aisj").fibers(color(taru, 'c'), 10, 2, 6, j == 2, 401 + j as u32).blit(img, t::KURA0 + 8 + j as u16, 255);
     }
     // Le shodana : ses soixante-quatre facades (une par jeu de cases pleines), son dessus et ses flancs.
-    let shelf_pal: &Pal = &[('f', 0x3E2A20), ('w', 0x86583F), ('k', 0x1A120C)];
-    let book_pal: &Pal = &[('r', 0x9A2A2A), ('b', 0x2A4A8A), ('g', 0x2E6A3A), ('y', 0xB88A2A), ('p', 0x6A2A7A), ('o', 0x8A5A2A), ('a', 0xE8C860)];
     for mask in 0..64u8 {
-        Canvas::tiled(&SHODANA_FRONT, shelf_pal).over(&Canvas::cutout(&shodana_books(mask), book_pal)).blit(img, t::KURA0 + 64 + mask as u16, 255);
+        native(img, t::KURA0 + 64 + mask as u16, move |r| meubles::shodana(mask, r));
     }
-    boards(CEDAR_PAL, 411).over(&Canvas::cutout(&SHODANA_RIM, shelf_pal)).blit(img, t::KURA0 + 28, 255);
-    boards(CEDAR_PAL, 412).over(&Canvas::cutout(&SHODANA_RIM, shelf_pal)).blit(img, t::KURA0 + 29, 255);
+    native(img, t::KURA0 + 28, |r| meubles::rimmed(411, 0x3E2A20, r));
+    native(img, t::KURA0 + 29, |r| meubles::rimmed(412, 0x3E2A20, r));
     // Le kendai : la tablette cerclee de bois sombre, ses flancs et son socle de sugi, son pied, le livre ouvert.
-    let rim: &Pal = &[('d', 0x4A3020)];
-    boards(CEDAR_PAL, 417).over(&Canvas::cutout(&KENDAI_TOP, rim)).blit(img, t::KURA0 + 30, 255);
-    boards(CEDAR_PAL, 418).over(&Canvas::cutout(&SHODANA_RIM, &[('f', 0x4A3020)])).blit(img, t::KURA0 + 31, 255);
-    boards(CEDAR_PAL, 419).blit(img, t::KURA0 + 56, 255);
-    boards(CEDAR_PAL, 420).over(&Canvas::cutout(&BANDS, &[('i', 0x4A3020), ('I', 0x6A4A30)])).blit(img, t::KURA0 + 58, 255);
-    Canvas::tiled(&KENDAI_BOOK, &[('c', 0xA8322A), ('w', 0xF2EEE4), ('i', 0x6A6060), ('b', 0xC8B89A)]).blit(img, t::KURA0 + 57, 255);
+    native(img, t::KURA0 + 30, meubles::kendai_top);
+    native(img, t::KURA0 + 31, |r| meubles::rimmed(418, 0x4A3020, r));
+    native(img, t::KURA0 + 56, |r| art::planks(CEDAR_PAL, "abcd", r, 419));
+    native(img, t::KURA0 + 58, meubles::kendai_base);
+    native(img, t::KURA0 + 57, meubles::kendai_book);
     // La table du yumi-shi : du hinoki clair, des fleches dessus, un arc devant, des fleches debout sur les flancs.
     let fletch: &Pal = &[('w', 0xF2EEE4), ('s', 0x6A4A2A), ('t', 0x8A8E96), ('b', 0x3A2418), ('g', 0xC8A040)];
     boards(HINOKI_PAL, 413).over(&Canvas::cutout(&YUMISHI_TOP, fletch)).blit(img, t::KURA0 + 24, 255);
@@ -9840,10 +9640,10 @@ pub fn paint(img: &mut Img) {
     native(img, t::LAMP_OFF, |r| pierres::andon(false, r));
     native(img, t::LAMP_ON, |r| pierres::andon(true, r));
     Canvas::tiled(&HANABI, HANABI_PAL).blit(img, t::EXPLOSIVE, 255);
-    Canvas::tiled(&FUTON, FUTON_PAL).blit(img, t::BED, 255);
+    native(img, t::BED, meubles::old_futon);
     native(img, t::WOOL, |r| art::wool(color(FUR_PAL, 'b'), r, 99));
     Canvas::tiled(&TORII, TORII_PAL).blit(img, t::ABYSS_PORTAL, 255);
-    Canvas::tiled(&MOON_GATE, MOON_PAL).blit(img, t::ZENITH_PORTAL, 255);
+    native(img, t::ZENITH_PORTAL, meubles::moon_gate);
     Canvas::tiled(&STEEL, STEEL_PAL).lock(STEEL_PAL, "as").sprinkle(&["c"], STEEL_PAL, 10, 101).blit(img, t::IRON_BLOCK, 255);
     Canvas::tiled(&CACTUS, CACTUS_PAL).blit(img, t::CACTUS, 255);
     seigaiha().blit(img, t::SEIGAIHA, 255);
@@ -9879,7 +9679,7 @@ pub fn paint(img: &mut Img) {
         }
     }
     Canvas::tiled(&HANKO, HANKO_PAL).blit(img, t::BUTTON, 255);
-    boards(CEDAR_PAL, 111).blit(img, t::PLATE, 255);
+    native(img, t::PLATE, |r| art::planks(CEDAR_PAL, "abcd", r, 111));
     let box_side = boards(HINOKI_PAL, 112).over(&Canvas::cutout(&BANDS, KARAKURI_PAL));
     box_side.blit(img, t::PISTON_SIDE, 255);
     box_side.clone().over(&Canvas::cutout(&GEAR, KARAKURI_PAL)).blit(img, t::PISTON_BACK, 255);
@@ -9940,7 +9740,7 @@ pub fn paint(img: &mut Img) {
     plant(img, t::BAMBOO, &BAMBOO_STALK, BAMBOO_PAL);
     // Menuiserie : palissade, echelle de corde, tatami.
     native(img, t::PALISADE, |r| bois::bamboo_bundle(BAMBOO_PAL, r, 1505));
-    Canvas::cutout(&ROPE_LADDER, LADDER_PAL).blit(img, t::LADDER, 255);
+    native(img, t::LADDER, meubles::rope_ladder);
     native(img, t::TATAMI, |r| art::tatami(&TATAMI, TATAMI_PAL, r));
     boards(CEDAR_PAL, 131).over(&Canvas::cutout(&BANDS, KARAKURI_PAL)).blit(img, t::COMPOST_SIDE, 255);
     let soil: &Pal = &[('a', 0x5A3A28), ('k', 0x4A3320), ('x', 0x6B4A2A)];
@@ -9975,10 +9775,9 @@ pub fn paint(img: &mut Img) {
     ore_on(img, t::VOLT_ORE_LIT, (STONE_PAL, 31), volt_lit, 1.0);
     ore_on(img, t::VOLT_ORE_LIT_SLATE, (SLATE_PAL, 149), volt_lit, 1.0);
     // Plaque d'or, coffre piege (son fermoir rouge), porte de fer (un fusuma d'acier).
-    let gold: &Pal = &[('a', 0xA87A1E), ('b', 0xE8B93A), ('c', 0xFFE38A), ('d', 0xC8962A), ('s', 0xB8862A)];
-    Canvas::tiled(&STEEL, gold).lock(gold, "as").sprinkle(&["c"], gold, 10, 166).blit(img, t::LIGHT_PLATE, 255);
-    let trapped: &Pal = &[('a', 0x3E2A20), ('b', 0x5A3E2E), ('c', 0x74523C), ('i', 0x2A2C33), ('s', 0xC8382A)];
-    Canvas::tiled(&TANSU, trapped).lock(trapped, "ais").fibers(color(trapped, 'c'), 16, 3, 7, false, 167).blit(img, t::TRAPPED_CHEST, 255);
+    native(img, t::LIGHT_PLATE, |r| meubles::sheet(&STEEL, 0xA87A1E, 0xE8B93A, 0xFFE38A, 0xC8962A, 0xB8862A, r, 166));
+    let tansu_wood = (color(TANSU_PAL, 'a') & 0x00FF_FFFF, color(TANSU_PAL, 'b') & 0x00FF_FFFF, color(TANSU_PAL, 'c') & 0x00FF_FFFF);
+    native(img, t::TRAPPED_CHEST, move |r| meubles::tansu(&TANSU, tansu_wood, (0x2A2C33, 0x5A5E68), 0xC8382A, r, 167));
     Canvas::cutout(&KAMA_SIDE, KAMA_PAL).blit(img, t::KAMA_SIDE, 255);
     Canvas::tiled(&NORI_SIDE, NORI_PAL).blit(img, t::NORI_BLOCK_SIDE, 255);
     // Nid et su-bako : leur entree, et le miel qui coule quand ils sont pleins.
@@ -10064,13 +9863,13 @@ pub fn paint(img: &mut Img) {
     ore_on(img, t::ABYSS_GOLD, (ABYSS_PAL, 167), GOLD_PAL, 0.9);
     Canvas::tiled(&LEAVES, WISTERIA_PAL).sprinkle(&["cc.", "bcc", ".bb"], WISTERIA_PAL, 10, 172).sprinkle(&[".p.", "pqp", ".p."], WISTERIA_PAL, 6, 173).blit(img, t::WISTERIA, 255);
     veil().blit(img, t::VEIL, 255);
-    gateway().blit(img, t::GATEWAY, 255);
+    native(img, t::GATEWAY, meubles::gateway);
     Canvas::item(&LUMP, &item_pal(0x3A4A6A, 0x8FA3D8, 0x1E2A44, 0)).blit(img, items::icon(items::TAMA_SHARD), 255);
     Canvas::item(&ROBE, ROBE_PAL).blit(img, items::icon(items::HAGOROMO), 255);
     Canvas::item(&ORB, &item_pal(0xF7B8A0, 0xFFE0D0, 0xE0806A, 0)).blit(img, items::icon(items::PEACH), 255);
 
     // ---- Villages et sanctuaires.
-    boards(VERMILION_PAL, 181).blit(img, t::VERMILION, 255);
+    native(img, t::VERMILION, |r| art::planks(VERMILION_PAL, "abcd", r, 181));
     Canvas::item(&KOBAN, &item_pal(0xE8B93A, 0xFFE38A, 0xA87A1E, 0)).blit(img, items::icon(items::KOBAN), 255);
     Canvas::item(&WASHI, &item_pal(0xF4EEDC, 0xFFFFFF, 0xD8CDB0, 0)).blit(img, items::icon(items::WASHI), 255);
     Canvas::item(&BOOK, &item_pal(0x2E3F7A, 0x1C2852, 0x22305E, 0xF2EEE4)).blit(img, items::icon(items::BOOK), 255);
