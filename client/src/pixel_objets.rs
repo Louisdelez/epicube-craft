@@ -18,6 +18,7 @@ use shared::blocks::t;
 
 // ---------------------------------------------------------------- outils
 
+#[cfg(test)]
 fn luma(c: u32) -> f32 {
     ((c >> 16) & 0xFF) as f32 * 0.299 + ((c >> 8) & 0xFF) as f32 * 0.587 + (c & 0xFF) as f32 * 0.114
 }
@@ -406,7 +407,9 @@ pub enum Kind {
 /// Une tuile de l'atlas, son nom (pour la planche), son dessin.
 pub struct Tile {
     pub id: u16,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub name: String,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub kind: Kind,
     pub make: Make,
 }
