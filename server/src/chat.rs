@@ -179,6 +179,11 @@ impl Server {
                     Err(why) => self.tell(id, &why, chat::ERROR),
                 };
             }
+            // `/plugins` et `/mods` : ce qui tourne sur ce serveur (comme les serveurs Minecraft).
+            if let w @ ("plugins" | "mods") = cmd::plain(first).as_str() {
+                let list = self.mod_list(w == "plugins");
+                return self.tell(id, &list, chat::INFO);
+            }
         }
         let result = self.command(id, &name, line);
         // Ce qu'une commande de triche a fait, les autres joueurs qui peuvent tricher le lisent entre crochets (si les

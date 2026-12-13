@@ -1,0 +1,10 @@
+{
+  "id": "images-ping",
+  "name": "Images par seconde et ping",
+  "version": "2.0.0",
+  "description": "En haut à gauche : les images par seconde et la latence avec le serveur, en ms.",
+  "author": "Epicube",
+  "reglages": [
+    {"cle": "ping", "nom": "Ping", "type": "interrupteur", "defaut": true}
+  ]
+}

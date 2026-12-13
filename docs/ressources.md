@@ -84,20 +84,25 @@ Les faces d'un bloc ont aussi chacune leur ombre : l'est plus claire que l'ouest
 
 ## Packs de ressources
 
-Un pack de ressources change les textures et les modèles du jeu sans toucher à votre dossier `assets/`. **Paramètres → Packs** les liste, chacun avec son interrupteur.
+Un pack de ressources change les textures, les modèles et les sons du jeu sans toucher à votre dossier `assets/`, comme un pack de ressources de Minecraft. **Paramètres → Packs de ressources** les liste, chacun avec son interrupteur.
 
 - Un pack allumé passe en tête de la liste. Le pack le plus haut l'emporte ; **Haut** et **Bas** changent l'ordre. Le dossier `assets/` passe encore par-dessus tous les packs.
-- **Créer** fait un pack à partir des ressources du jeu (`packs/mon-pack/`) : retouchez son `textures/atlas.png`, puis **Recharger**.
+- **Créer** fait un pack à partir des ressources du jeu (`packs/mon-pack/`) : chaque texture de bloc dans son fichier, déjà nommée, et les modèles des créatures. Retouchez les images, puis **Recharger**.
 - **Ouvrir le dossier** ouvre `packs/`. Une archive `.zip` déposée là est décompressée dans un dossier de son nom au prochain passage sur la page.
 
-Un pack a la même forme que le dossier `assets/` :
+Un modèle complet, à copier : [`modeles/pack-de-ressources`](../modeles/pack-de-ressources) (l'herbe, la terre, la pierre taillée, une pomme et un clic de menu).
 
 ```
 packs/mon-pack/
-  pack.json                (facultatif)
-  textures/atlas.png       l'atlas exporté, à sa taille ou deux fois plus grand (128 × 128)
-  textures/relief.png      (facultatif) le relief des blocs, à la même taille que l'atlas
-  models/<nom>.bbmodel     créatures, joueur...
+  pack.json                   (facultatif) nom, version, auteur
+  textures/blocs/<nom>.png    une texture de bloc par fichier
+  textures/objets/<nom>.png   une icône d'objet par fichier
+  textures/atlas.png          (facultatif) l'atlas entier, à sa taille ou deux fois plus grand (128 × 128)
+  textures/relief.png         (facultatif) le relief des blocs, à la même taille que l'atlas
+  models/<nom>.bbmodel        créatures, joueur...
+  sons/sfx/<nom>.ogg          bruitages
+  sons/ambiance/<nom>.ogg     ambiances
+  sons/musique/<nom>.ogg      musiques
 ```
 
 ```json
@@ -109,6 +114,14 @@ packs/mon-pack/
   "description": "Mes textures pour Epicube Craft."
 }
 ```
+
+**Une texture par fichier.** `textures/blocs/<nom>.png` remplace une tuile du jeu. Son nom est celui de la tuile, en minuscules : `grass_top`, `grass_side`, `dirt`, `stone`, `cobble`, `sand`, `log_side`, `planks`, `coal_ore`, `diamond_ore`... La liste complète (372 noms) est la table `NAMES` de [`shared/src/blocks.rs`](../shared/src/blocks.rs). Le plus simple est de les obtenir tous par **Créer**. Dans `textures/objets/`, un objet se nomme aussi par son mot de la commande `/donner` (`pomme.png`, `diamant.png`).
+
+L'image est carrée : 8, 16, 32, 64 ou 128 pixels de côté. Plus petite que la case de l'atlas (64), elle est agrandie au pixel près, sans flou : un pack en 16 × 16 garde ses pixels francs. En 128, elle s'affiche à pleine finesse au réglage [128 × 128](#résolution-des-textures), et réduite de moitié aux autres. Un nom inconnu ou une image de travers est signalé dans le journal (`... ignore`) et le reste du pack s'applique.
+
+Les fichiers séparés passent par-dessus l'`atlas.png` du même pack. Un pack peut donc partir d'un atlas exporté et ne retoucher que quelques blocs à part.
+
+**Les sons d'un pack.** Un fichier de `sons/sfx`, `sons/ambiance` ou `sons/musique` remplace le son du jeu du même nom, avec toutes ses variantes : `pas_herbe.ogg` (ou `pas_herbe_1.ogg`, `pas_herbe_2.ogg`...) remplace tous les `pas_herbe_<n>` du jeu. Les noms sont ceux du dossier `audio/` (voir [Sons](#sons)). Allumer ou éteindre un pack recharge les sons.
 
 **Le relief d'un pack.** `textures/relief.png` suit la disposition de l'atlas, tuile pour tuile, et dit pour chaque pixel :
 
@@ -139,7 +152,7 @@ Les sources et licences des sons fournis sont dans [audio/CREDITS.md](../audio/C
 
 ## Limites connues
 
-- L'atlas est un fichier unique : deux modifications faites séparément ne se fusionnent pas toutes seules (deux packs, eux, se superposent case par case).
+- Les textures séparées couvrent les tuiles nommées (blocs, interface, particules) et les objets du jeu ; pour le reste de l'atlas (cases des modèles et des objets en 3D), il faut passer par `textures/atlas.png`.
 - Les blocs que le jeu ne redessine pas encore (carreaux d'Arita, lanternes, tiges de bambou, roches de Yomi...) tirent leur relief de la clarté de leur dessin : c'est moins juste qu'une vraie hauteur. Un pack peut fournir la sienne dans `relief.png`.
 - Les ombres du soleil, le halo, les rayons, les nuages en volume et l'eau profonde demandent une carte graphique d'ordinateur (Vulkan, Metal ou DirectX 12) : ils ne sont proposés ni sur téléphone, ni sur le web, ni avec le pilote OpenGL.
 - Les sons d'un événement donné ne se choisissent pas par un fichier de configuration : c'est le nom du fichier qui fait le lien.

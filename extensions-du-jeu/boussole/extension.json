@@ -1,0 +1,10 @@
+{
+  "id": "boussole",
+  "name": "Boussole",
+  "version": "2.0.0",
+  "description": "En haut au milieu : le cap, les points cardinaux et les degrés.",
+  "author": "Epicube",
+  "reglages": [
+    {"cle": "degres", "nom": "Cap en degrés", "type": "interrupteur", "defaut": true}
+  ]
+}

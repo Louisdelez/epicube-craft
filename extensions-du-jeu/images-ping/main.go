@@ -1,0 +1,48 @@
+// Images par seconde et ping : en haut à gauche, les images par seconde et la latence avec le serveur.
+package main
+
+import (
+	"strconv"
+
+	"github.com/Louisdelez/epicube-craft/kit-go/client"
+)
+
+func main() {}
+
+// La couleur d'une mesure : verte si bonne, jaune si moyenne, rouge si mauvaise.
+func grade(good bool, fair bool) client.Color {
+	switch {
+	case good:
+		return client.RGBA(0.5, 1, 0.5, 1)
+	case fair:
+		return client.RGBA(1, 0.9, 0.4, 1)
+	}
+	return client.RGBA(1, 0.45, 0.4, 1)
+}
+
+func init() {
+	client.Start(func() {
+		client.OnHUD(func() {
+			// L'écran d'informations (F3) les montre déjà.
+			if client.Debug() {
+				return
+			}
+			fps, ping := client.FPS(), client.Ping()
+			a := strconv.Itoa(int(fps)) + " FPS"
+			b := strconv.Itoa(int(ping)) + " ms"
+			wa, wb, gap := client.TextWidth(a), client.TextWidth(b), 8.0
+			showPing := client.Flag("ping")
+			w := wa + 8
+			if showPing {
+				w += gap + wb
+			}
+			client.Rect(2, 2, w, 12, client.Shadow)
+			client.Text(6, 4, a, grade(fps >= 50, fps >= 25))
+			if showPing {
+				client.Rect(6+wa+gap/2, 5, 1, 6, client.White.Alpha(0.3))
+				client.Text(6+wa+gap, 4, b, grade(ping <= 80, ping <= 200))
+			}
+			client.Reserve("haut-gauche", 14, w+2)
+		})
+	})
+}

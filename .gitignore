@@ -18,11 +18,14 @@ plantage.txt
 .DS_Store
 Thumbs.db
 
-# Mods installes par le joueur, et mods d'exemple compiles
+# Mods installes par le joueur (les exemples et modeles en Go gardent leur .wasm : les essais et le jeu s'en servent
+# sans avoir Go)
 /mods/
 # Extensions installees ou creees par le joueur
 /extensions/
 /packs/
 exemples/**/target/
-exemples/**/*.wasm
+modeles/mod-rust/*.wasm
+modeles/**/target/
+modeles/**/Cargo.lock
 exemples/**/Cargo.lock

@@ -1,12 +1,14 @@
-//! Mods : le paquet d'un mod, le registre des blocs qu'ils ajoutent, et le bac a sable Lua.
+//! Mods : le paquet d'un mod (ou d'un plugin), le registre des blocs qu'ils ajoutent.
 //!
 //! Un mod est une archive zip (ou, pendant qu'on l'ecrit, un dossier) qui contient :
-//!   mod.json      son identite : id, nom, version, description, auteur
-//!   serveur.lua   ce qu'il fait dans le monde (facultatif)
-//!   client.lua    ce qu'il fait a l'ecran du joueur (facultatif)
+//!   mod.json      son identite : id, nom, version, description, auteur, dependances
+//!   mod.wasm      ce qu'il fait, dans le monde et a l'ecran du joueur (un mod Go : les deux cotes en un fichier)
+//!   serveur.wasm, client.wasm   ou chaque cote a part (un mod Rust)
 //!   textures/     les images PNG de ses blocs
 //! Le serveur d'une partie envoie ses mods aux joueurs qui ne les ont pas : rien a installer a la main.
-use mlua::{HookTriggers, Lua, LuaOptions, StdLib, Table, Value, VmState};
+//!
+//! Un plugin a la meme forme, avec `plugin.json` et `plugin.wasm` : il ne tourne que sur le serveur
+//! (dossier `plugins`), n'ajoute pas de contenu et n'est jamais envoye aux joueurs.
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
@@ -20,6 +22,10 @@ use std::time::{Duration, Instant};
 pub const DIR: &str = "mods";
 /// Mods recus des serveurs rejoints, ranges sous leur empreinte.
 pub const CACHE: &str = "mods/cache";
+/// Dossier des plugins d'un serveur : ils ne tournent que la, et ne partent jamais chez les joueurs.
+pub const PLUGINS: &str = "plugins";
+/// Reglages des plugins modifiables par l'administrateur : `plugins/config/<id>.json`.
+pub const PLUGIN_CONFIG: &str = "plugins/config";
 /// Taille maximale d'un mod, et de ce qu'il contient une fois decompresse.
 pub const MAX_SIZE: usize = 32 << 20;
 const MAX_UNPACKED: u64 = 64 << 20;
@@ -70,9 +76,62 @@ pub struct Manifest {
     #[serde(default)]
     pub mode: Option<ModeDef>,
     /// Ce que l'hote regle avant d'ouvrir la partie (la page « Reglages de la partie », sous la roue dentee de l'ecran
-    /// Jouer). Le script les lit par `reglage(cle, defaut)` (Lua) ou `store::reglage` (Rust).
+    /// Jouer). Le programme les lit par `server.Setting(cle)` (Go) ou `store::reglage` (Rust).
     #[serde(default, alias = "reglages", skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<Setting>,
+    /// Les mods (ou plugins) dont il a besoin, avec leur version minimale (« * » : n'importe laquelle). Ils sont
+    /// charges avant lui ; s'il en manque un, il n'est pas charge. S'ecrit `{"rubis": ">=1.2"}` ou `["rubis"]`.
+    #[serde(default, alias = "dependances", with = "deps", skip_serializing_if = "BTreeMap::is_empty")]
+    pub depends: BTreeMap<String, String>,
+}
+
+/// Les dependances ecrites comme on veut : un objet `{"id": "version"}` ou une liste `["id"]`.
+mod deps {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::BTreeMap;
+
+    pub fn serialize<S: Serializer>(v: &BTreeMap<String, String>, s: S) -> Result<S::Ok, S::Error> {
+        v.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, String>, D::Error> {
+        Ok(match serde_json::Value::deserialize(d)? {
+            serde_json::Value::Array(list) => list.iter().filter_map(|v| v.as_str()).map(|id| (id.to_string(), "*".to_string())).collect(),
+            serde_json::Value::Object(map) => map.into_iter().map(|(k, v)| (k, v.as_str().unwrap_or("*").to_string())).collect(),
+            _ => BTreeMap::new(),
+        })
+    }
+}
+
+/// Compare deux versions ecrites « 1.2.3 » (les parties absentes valent 0, le texte apres un tiret est ignore).
+pub fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let parts = |v: &str| -> Vec<u64> { v.trim().trim_start_matches('v').split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.trim().parse().unwrap_or(0)).collect() };
+    let (pa, pb) = (parts(a), parts(b));
+    (0..pa.len().max(pb.len())).map(|i| pa.get(i).unwrap_or(&0).cmp(pb.get(i).unwrap_or(&0))).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal)
+}
+
+/// Vrai si `version` repond a l'exigence `want` : « * », « 1.2 » ou « >=1.2 » (au moins), « =1.2 » (exactement),
+/// « <2 » (avant).
+pub fn version_ok(version: &str, want: &str) -> bool {
+    use std::cmp::Ordering::*;
+    let want = want.trim();
+    if want.is_empty() || want == "*" {
+        return true;
+    }
+    let c = |w: &str| version_cmp(version, w);
+    if let Some(w) = want.strip_prefix(">=") {
+        c(w) != Less
+    } else if let Some(w) = want.strip_prefix("<=") {
+        c(w) != Greater
+    } else if let Some(w) = want.strip_prefix('>') {
+        c(w) == Greater
+    } else if let Some(w) = want.strip_prefix('<') {
+        c(w) == Less
+    } else if let Some(w) = want.strip_prefix('=') {
+        c(w) == Equal
+    } else {
+        c(want) != Less
+    }
 }
 
 /// Un reglage d'un mod : un interrupteur, un nombre, un choix ou un texte.
@@ -184,18 +243,19 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 impl Manifest {
-    fn parse(text: &str) -> Result<Manifest, String> {
-        let mut m: Manifest = serde_json::from_str(text).map_err(|e| format!("mod.json illisible : {e}"))?;
+    fn parse(text: &str, file: &str) -> Result<Manifest, String> {
+        let mut m: Manifest = serde_json::from_str(text).map_err(|e| format!("{file} illisible : {e}"))?;
         if !valid_id(&m.id) {
-            return Err(format!("identifiant de mod invalide « {} » (minuscules, chiffres, tirets, 2 à 32 caractères)", m.id));
+            return Err(format!("identifiant invalide « {} » (minuscules, chiffres, tirets, 2 à 32 caractères)", m.id));
         }
+        m.depends.retain(|id, _| valid_id(id));
         let trim = |s: &str, n: usize| s.trim().chars().filter(|c| !c.is_control()).take(n).collect::<String>();
         m.name = trim(&m.name, 48);
         m.version = trim(&m.version, 24);
         m.description = trim(&m.description, 200);
         m.author = trim(&m.author, 48);
         if m.name.is_empty() || m.version.is_empty() {
-            return Err("mod.json : « name » et « version » sont obligatoires".into());
+            return Err(format!("{file} : « name » et « version » sont obligatoires"));
         }
         Ok(m)
     }
@@ -208,6 +268,8 @@ pub struct Pack {
     pub hash: Hash,
     /// L'archive zip, telle qu'elle est envoyee aux joueurs.
     pub bytes: Vec<u8>,
+    /// Un plugin (`plugin.json`) : il ne tourne que sur le serveur et ne part jamais chez les joueurs.
+    pub plugin: bool,
     files: BTreeMap<String, Vec<u8>>,
 }
 
@@ -241,17 +303,13 @@ impl Pack {
             (&mut f).take(MAX_UNPACKED).read_to_end(&mut data).map_err(|e| format!("archive illisible : {e}"))?;
             files.insert(name, data);
         }
-        // mod.json fixe la racine : on retire le dossier qui l'entoure, s'il y en a un.
-        let root = files
-            .keys()
-            .filter(|k| *k == "mod.json" || k.ends_with("/mod.json"))
-            .min_by_key(|k| k.len())
-            .map(|k| k[..k.len() - "mod.json".len()].to_string())
-            .ok_or("mod.json absent de l'archive")?;
+        // mod.json (ou plugin.json) fixe la racine : on retire le dossier qui l'entoure, s'il y en a un.
+        let found = |name: &'static str| files.keys().filter(|k| *k == name || k.ends_with(&format!("/{name}"))).min_by_key(|k| k.len()).map(|k| (k[..k.len() - name.len()].to_string(), name));
+        let (root, file) = found("mod.json").or_else(|| found("plugin.json")).ok_or("mod.json (ou plugin.json) absent de l'archive")?;
         let files: BTreeMap<String, Vec<u8>> = files.into_iter().filter_map(|(k, v)| k.strip_prefix(&root).map(|k| (k.to_string(), v))).collect();
-        let text = std::str::from_utf8(&files["mod.json"]).map_err(|_| "mod.json n'est pas du texte")?;
-        let manifest = Manifest::parse(text)?;
-        Ok(Pack { manifest, hash: hash_of(&bytes), bytes, files })
+        let text = std::str::from_utf8(&files[file]).map_err(|_| format!("{file} n'est pas du texte"))?;
+        let manifest = Manifest::parse(text, file)?;
+        Ok(Pack { manifest, hash: hash_of(&bytes), bytes, plugin: file == "plugin.json", files })
     }
 
     /// Fabrique l'archive d'un mod a partir de son dossier. Le meme dossier donne toujours la meme archive.
@@ -291,7 +349,7 @@ impl Pack {
 /// Dossiers d'un mod qui partent dans son archive ; le reste (sources, compilation) reste chez son createur.
 const FOLDERS: [&str; 4] = ["textures", "sons", "modeles", "donnees"];
 /// Fichiers de la racine d'un mod qui partent dans son archive.
-const ROOT_FILES: [&str; 5] = [".json", ".lua", ".wasm", ".png", ".txt"];
+const ROOT_FILES: [&str; 4] = [".json", ".wasm", ".png", ".txt"];
 
 fn collect(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
@@ -312,15 +370,15 @@ fn collect(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) -> std
     Ok(())
 }
 
-/// Charge tous les mods d'un dossier : les archives .zip et les dossiers qui contiennent un mod.json.
-/// Renvoie les mods, dans l'ordre de leur identifiant, et les problemes rencontres.
+/// Charge tous les mods d'un dossier : les archives .zip et les dossiers qui contiennent un mod.json (ou un
+/// plugin.json). Renvoie les mods, dans l'ordre de leur identifiant, et les problemes rencontres.
 pub fn load_dir(dir: &Path) -> (Vec<Pack>, Vec<String>) {
     let (mut packs, mut problems): (Vec<Pack>, Vec<String>) = (Vec::new(), Vec::new());
     let Ok(entries) = std::fs::read_dir(dir) else { return (packs, problems) };
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
-        let pack = if path.is_dir() && path.join("mod.json").exists() {
+        let pack = if path.is_dir() && (path.join("mod.json").exists() || path.join("plugin.json").exists()) {
             Pack::from_dir(&path)
         } else if path.is_file() && name.ends_with(".zip") {
             std::fs::read(&path).map_err(|e| e.to_string()).and_then(Pack::from_zip)
@@ -335,6 +393,68 @@ pub fn load_dir(dir: &Path) -> (Vec<Pack>, Vec<String>) {
     }
     packs.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
     (packs, problems)
+}
+
+/// Les mods d'un dossier (`mods`), sans les plugins egares la : ceux-la sont signales.
+pub fn load_mods(dir: &Path) -> (Vec<Pack>, Vec<String>) {
+    let (packs, mut problems) = load_dir(dir);
+    let (plugins, mods): (Vec<Pack>, Vec<Pack>) = packs.into_iter().partition(|p| p.plugin);
+    problems.extend(plugins.iter().map(|p| format!("« {} » est un plugin : il se range dans le dossier {PLUGINS} du serveur, pas dans {}", p.manifest.id, dir.display())));
+    (mods, problems)
+}
+
+/// Les plugins d'un dossier (`plugins`) ; un mod depose la par erreur est signale.
+pub fn load_plugins(dir: &Path) -> (Vec<Pack>, Vec<String>) {
+    let (packs, mut problems) = load_dir(dir);
+    let (plugins, mods): (Vec<Pack>, Vec<Pack>) = packs.into_iter().partition(|p| p.plugin);
+    problems.extend(mods.iter().map(|p| format!("« {} » est un mod (mod.json) : il se range dans le dossier {DIR}, pas dans {}", p.manifest.id, dir.display())));
+    (plugins, problems)
+}
+
+/// Range les mods pour que chacun passe apres ceux dont il depend (a egalite, par identifiant), et retire ceux dont
+/// une dependance manque, est trop ancienne, ou tourne en rond. `others` : ce qui est deja charge (les mods, pour des
+/// plugins qui en dependent), avec leur version.
+pub fn order(packs: Vec<Pack>, others: &[(String, String)]) -> (Vec<Pack>, Vec<String>) {
+    let mut problems = Vec::new();
+    let mut left: Vec<Pack> = packs;
+    left.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
+    // D'abord, ceux a qui il manque quelque chose : on les retire, puis ceux qui dependaient d'eux, et ainsi de suite.
+    loop {
+        let known: Vec<(String, String)> = others.iter().cloned().chain(left.iter().map(|p| (p.manifest.id.clone(), p.manifest.version.clone()))).collect();
+        let bad = left.iter().position(|p| {
+            p.manifest.depends.iter().any(|(id, want)| match known.iter().find(|(k, _)| k == id) {
+                Some((_, v)) => !version_ok(v, want),
+                None => true,
+            })
+        });
+        let Some(i) = bad else { break };
+        let p = left.remove(i);
+        let why: Vec<String> = p
+            .manifest
+            .depends
+            .iter()
+            .filter_map(|(id, want)| match known.iter().find(|(k, _)| k == id) {
+                Some((_, v)) if version_ok(v, want) => None,
+                Some((_, v)) => Some(format!("{id} {want} (présent : {v})")),
+                None => Some(if want == "*" { id.clone() } else { format!("{id} {want}") }),
+            })
+            .collect();
+        problems.push(format!("« {} » n'est pas chargé : il lui faut {}", p.manifest.id, why.join(", ")));
+    }
+    // Puis l'ordre : a chaque tour, le premier (par identifiant) dont toutes les dependances sont deja placees.
+    let mut out: Vec<Pack> = Vec::with_capacity(left.len());
+    while !left.is_empty() {
+        let ready = left.iter().position(|p| p.manifest.depends.keys().all(|id| others.iter().any(|(k, _)| k == id) || out.iter().any(|q| &q.manifest.id == id)));
+        match ready {
+            Some(i) => out.push(left.remove(i)),
+            None => {
+                for p in left.drain(..) {
+                    problems.push(format!("« {} » n'est pas chargé : ses dépendances tournent en rond", p.manifest.id));
+                }
+            }
+        }
+    }
+    (out, problems)
 }
 
 /// Ce que le serveur annonce d'un mod aux joueurs qui arrivent.
@@ -560,79 +680,35 @@ pub fn item_by_key(key: &str) -> Option<u16> {
     c.items.iter().find(|d| d.key == key).map(|d| d.id).or_else(|| c.blocks.iter().find(|d| d.key == key).map(|d| d.id as u16))
 }
 
-// ---------------------------------------------------------------- bac a sable Lua
-pub use lua::*;
+// ---------------------------------------------------------------- temps du jeu pendant un appel de script
 
-mod lua {
-    use super::*;
+thread_local! {
+    /// Le temps que le jeu a pris pour repondre au script pendant l'appel en cours (voir `hosted`).
+    static HOST: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+}
 
-    /// Memoire qu'un mod peut occuper.
-    const MEMORY: usize = 64 << 20;
+/// Le plus de temps du jeu qu'un appel peut se voir rendre : un script ne retient jamais le serveur plus
+/// longtemps que son temps a lui plus celui-ci.
+pub const HOST_MAX: Duration = Duration::from_secs(2);
 
-    /// Heure limite de l'appel en cours : au-dela, le script est interrompu.
-    struct Deadline(Cell<Instant>);
+/// Execute ce que le jeu fait pour repondre a un script (generer un morceau de monde, garnir un coffre) sans
+/// le compter dans le temps accorde au script : la limite arrete les scripts qui tournent en rond, pas ceux
+/// qui demandent au jeu un travail long.
+pub fn hosted<R>(f: impl FnOnce() -> R) -> R {
+    let began = Instant::now();
+    let out = f();
+    HOST.with(|h| h.set(h.get() + began.elapsed()));
+    out
+}
 
-    thread_local! {
-        /// Le temps que le jeu a pris pour repondre au script pendant l'appel en cours (voir `hosted`).
-        static HOST: Cell<Duration> = const { Cell::new(Duration::ZERO) };
-    }
+/// Remet a zero le temps du jeu, au debut d'un appel de script.
+pub fn host_reset() {
+    HOST.with(|h| h.set(Duration::ZERO));
+}
 
-    /// Le plus de temps du jeu qu'un appel peut se voir rendre : un script ne retient jamais le serveur plus
-    /// longtemps que son temps a lui plus celui-ci.
-    const HOST_MAX: Duration = Duration::from_secs(2);
-
-    /// Execute ce que le jeu fait pour repondre a un script (generer un morceau de monde, garnir un coffre) sans
-    /// le compter dans le temps accorde au script : la limite arrete les scripts qui tournent en rond, pas ceux
-    /// qui demandent au jeu un travail long.
-    pub fn hosted<R>(f: impl FnOnce() -> R) -> R {
-        let began = Instant::now();
-        let out = f();
-        HOST.with(|h| h.set(h.get() + began.elapsed()));
-        out
-    }
-
-    /// Un interprete Lua ferme : ni fichiers, ni reseau, ni systeme, memoire et temps bornes.
-    /// Un mod recu d'un serveur ne peut agir que par les fonctions que le jeu lui donne.
-    pub fn sandbox() -> mlua::Result<Lua> {
-        let lua = Lua::new_with(StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8, LuaOptions::default())?;
-        lua.set_memory_limit(MEMORY)?;
-        let g = lua.globals();
-        for name in ["dofile", "loadfile", "load", "loadstring", "require", "collectgarbage"] {
-            g.set(name, Value::Nil)?;
-        }
-        if let Ok(s) = g.get::<Table>("string") {
-            s.set("dump", Value::Nil)?;
-        }
-        lua.set_app_data(Deadline(Cell::new(Instant::now() + Duration::from_secs(3600))));
-        lua.set_hook(HookTriggers::new().every_nth_instruction(1000), |lua, _| {
-            match lua.app_data_ref::<Deadline>() {
-                Some(d) if Instant::now() > d.0.get() + HOST.with(|h| h.get()).min(HOST_MAX) => Err(mlua::Error::runtime("le script a mis trop de temps : interrompu")),
-                _ => Ok(VmState::Continue),
-            }
-        });
-        Ok(lua)
-    }
-
-    /// Donne `ms` millisecondes au prochain appel du script.
-    pub fn allow(lua: &Lua, ms: u64) {
-        HOST.with(|h| h.set(Duration::ZERO));
-        if let Some(d) = lua.app_data_ref::<Deadline>() {
-            d.0.set(Instant::now() + Duration::from_millis(ms));
-        }
-    }
-
-    /// Execute le texte d'un script, jamais du code deja compile.
-    pub fn run(lua: &Lua, name: &str, source: &str) -> mlua::Result<()> {
-        allow(lua, 2000);
-        lua.load(source).set_name(format!("={name}")).set_mode(mlua::ChunkMode::Text).exec()
-    }
-
-    /// Message d'erreur d'un script, sur une ligne.
-    pub fn error_line(e: &mlua::Error) -> String {
-        let text = e.to_string();
-        let line = text.lines().next().unwrap_or("erreur");
-        line.strip_prefix("runtime error: ").unwrap_or(line).to_string()
-    }
+/// Le temps du jeu pris depuis le debut de l'appel en cours (borne par `HOST_MAX`).
+pub fn host_time() -> Duration {
+    HOST.with(|h| h.get()).min(HOST_MAX)
 }
 
 #[cfg(test)]
@@ -652,13 +728,40 @@ mod tests {
 
     #[test]
     fn archive_with_or_without_a_folder() {
-        let flat = Pack::from_zip(zip_of(&[("mod.json", JSON), ("serveur.lua", "x = 1")])).unwrap();
+        let flat = Pack::from_zip(zip_of(&[("mod.json", JSON), ("mod.wasm", "x = 1")])).unwrap();
         assert_eq!(flat.manifest.id, "essai");
-        assert_eq!(flat.text("serveur.lua"), Some("x = 1"));
+        assert_eq!(flat.text("mod.wasm"), Some("x = 1"));
         let nested = Pack::from_zip(zip_of(&[("essai/mod.json", JSON), ("essai/textures/a.png", "p"), ("__MACOSX/essai/._mod.json", "x")])).unwrap();
         assert_eq!(nested.file("textures/a.png"), Some(&b"p"[..]));
-        assert!(Pack::from_zip(zip_of(&[("serveur.lua", "x = 1")])).is_err());
+        assert!(Pack::from_zip(zip_of(&[("mod.wasm", "x = 1")])).is_err());
         assert!(Pack::from_zip(zip_of(&[("mod.json", r#"{"id":"Mauvais Nom","name":"x","version":"1"}"#)])).is_err());
+    }
+
+    #[test]
+    fn a_plugin_is_a_pack_with_plugin_json() {
+        let p = Pack::from_zip(zip_of(&[("plugin.json", JSON), ("plugin.wasm", "x")])).unwrap();
+        assert!(p.plugin);
+        assert!(!Pack::from_zip(zip_of(&[("mod.json", JSON)])).unwrap().plugin);
+    }
+
+    #[test]
+    fn versions_and_dependencies() {
+        assert!(version_ok("1.10.0", ">=1.9"));
+        assert!(!version_ok("1.2", ">=1.10"));
+        assert!(version_ok("2.0.0-beta", "2"));
+        assert!(version_ok("0.1", "*"));
+        assert!(!version_ok("2.0", "<2"));
+        assert!(version_ok("1.4", "=1.4.0"));
+        let pack = |id: &str, deps: &str| Pack::from_zip(zip_of(&[("mod.json", &format!(r#"{{"id":"{id}","name":"x","version":"1.0","depends":{deps}}}"#))])).unwrap();
+        let (ok, problems) = order(vec![pack("zeta", "[]"), pack("alpha", r#"{"zeta":">=1"}"#), pack("beta", r#"["absent"]"#), pack("gamma", r#"["beta"]"#), pack("delta", r#"{"zeta":">=2"}"#)], &[]);
+        let ids: Vec<&str> = ok.iter().map(|p| p.manifest.id.as_str()).collect();
+        assert_eq!(ids, ["zeta", "alpha"]);
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        let (ok, problems) = order(vec![pack("un", r#"["deux"]"#), pack("deux", r#"["un"]"#)], &[]);
+        assert!(ok.is_empty() && problems.len() == 2);
+        // Un plugin peut dependre d'un mod deja charge.
+        let (ok, _) = order(vec![pack("eco", r#"["rubis"]"#)], &[("rubis".into(), "1.0".into())]);
+        assert_eq!(ok.len(), 1);
     }
 
     #[test]
@@ -671,21 +774,5 @@ mod tests {
         assert_eq!(a.hash, b.hash);
         assert_eq!(a.file("textures/a.png"), Some(&b"p"[..]));
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn the_sandbox_is_closed_and_bounded() {
-        let lua = sandbox().unwrap();
-        for name in ["io", "os", "require", "load", "dofile", "debug", "package", "coroutine"] {
-            assert!(lua.globals().get::<Value>(name).unwrap().is_nil(), "{name} ne doit pas exister");
-        }
-        assert!(run(&lua, "ok", "x = string.upper('a') .. math.floor(2.5)").is_ok());
-        // Une boucle sans fin est interrompue, une montagne de memoire est refusee.
-        allow(&lua, 50);
-        assert!(lua.load("while true do end").exec().is_err());
-        allow(&lua, 2000);
-        assert!(lua.load("local t = {} for i = 1, 1e9 do t[i] = string.rep('x', 1e6) end").exec().is_err());
-        // Du code compile n'est pas accepte.
-        assert!(run(&lua, "bin", "\x1bLua").is_err());
     }
 }

@@ -1,0 +1,16 @@
+// L'espace de travail Go du depot : le kit et tout ce qui est ecrit avec (modes, extensions du jeu, modeles,
+// exemples, programmes d'essai). Ici, le kit est pris dans kit-go/ ; un modele copie ailleurs le telecharge de
+// GitHub. Tout se construit avec scripts/construire-go.sh.
+go 1.24
+
+use (
+	./essais-go
+	./exemples/extensions/barre-de-vie
+	./exemples/mods/bienvenue
+	./extensions-du-jeu
+	./kit-go
+	./modeles/extension-go
+	./modeles/mod-go
+	./modeles/plugin-go
+	./modes
+)

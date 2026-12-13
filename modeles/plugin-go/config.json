@@ -1,0 +1,5 @@
+{
+  "accueil": "Bienvenue sur le serveur, {joueur} !",
+  "mots_interdits": ["triche", "hack"],
+  "annonce_ops_seulement": true
+}

@@ -1,0 +1,20 @@
+[package]
+name = "mon-mod-client"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Le kit Rust d'Epicube Craft, pris sur GitHub.
+epicube-mod = { git = "https://github.com/Louisdelez/epicube-craft" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+
+# Ce dossier se construit seul, hors de tout espace de travail.
+[workspace]

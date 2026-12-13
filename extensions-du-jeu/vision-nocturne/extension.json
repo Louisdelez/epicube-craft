@@ -1,0 +1,12 @@
+{
+  "id": "vision-nocturne",
+  "name": "Vision nocturne",
+  "version": "2.0.0",
+  "description": "On voit comme en plein jour, la nuit et sous terre. La touche N l'allume et l'éteint (Contrôles).",
+  "author": "Epicube",
+  "allumee": false,
+  "taille": false,
+  "reglages": [
+    {"cle": "intensite", "nom": "Intensité", "type": "nombre", "defaut": 1, "min": 0.25, "max": 1, "pas": 0.25, "unite": "%"}
+  ]
+}

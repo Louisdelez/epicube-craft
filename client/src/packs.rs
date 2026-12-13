@@ -1,10 +1,14 @@
 //! Les packs de ressources (Parametres > Packs de ressources) : d'autres textures et d'autres modeles pour le jeu,
 //! chacun dans son dossier `packs/<pack>/`, allume ou eteint par un interrupteur, dans l'ordre choisi.
 //!
-//! Un pack a la meme forme que le dossier `assets` (voir docs/ressources.md) : `textures/atlas.png` (l'atlas exporte
-//! par le jeu, a sa taille ou deux fois plus grand pour des textures en 128) et `models/<nom>.bbmodel`, plus un
-//! `pack.json` qui le presente. Une case vide de son atlas laisse voir le pack d'en dessous, puis le dessin du jeu.
-//! Le pack le plus haut dans la liste l'emporte ; le dossier `assets` passe encore par-dessus tous.
+//! Un pack a la meme forme que le dossier `assets` (voir docs/ressources.md), avec un `pack.json` qui le presente :
+//! - `textures/blocs/<nom>.png` et `textures/objets/<nom>.png` : une texture par fichier, comme dans Minecraft ;
+//! - `textures/atlas.png` : l'atlas entier exporte par le jeu (a sa taille, ou deux fois plus grand en 128) ;
+//! - `models/<nom>.bbmodel` : les modeles des creatures ;
+//! - `sons/sfx`, `sons/ambiance`, `sons/musique` : des sons qui remplacent ceux du jeu du meme nom.
+//!
+//! Ce qu'un pack ne donne pas laisse voir le pack d'en dessous, puis le jeu. Le pack le plus haut dans la liste
+//! l'emporte ; le dossier `assets` passe encore par-dessus tous.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -52,7 +56,7 @@ fn id_of(name: &str) -> String {
 
 fn read_pack(dir: &Path) -> Option<Pack> {
     let folder = dir.file_name()?.to_string_lossy().to_string();
-    let has_content = dir.join("textures").join("atlas.png").exists() || dir.join("models").is_dir();
+    let has_content = ["textures", "models", "sons"].iter().any(|d| dir.join(d).is_dir());
     let manifest = std::fs::read_to_string(dir.join("pack.json")).ok();
     if manifest.is_none() && !has_content {
         return None;
@@ -84,7 +88,7 @@ fn unzip(path: &Path) -> Result<PathBuf, String> {
     let names: Vec<String> = zip.file_names().map(str::to_string).collect();
     let root = names
         .iter()
-        .filter_map(|n| n.strip_suffix("pack.json").or_else(|| n.find("textures/").map(|i| &n[..i])))
+        .filter_map(|n| n.strip_suffix("pack.json").or_else(|| ["textures/", "sons/", "models/"].iter().find_map(|d| n.find(d).map(|i| &n[..i]))))
         .min_by_key(|p| p.len())
         .unwrap_or("")
         .to_string();
@@ -151,6 +155,16 @@ pub fn enabled() -> Vec<String> {
     ENABLED.lock().map(|e| e.clone()).unwrap_or_default()
 }
 
+/// Les dossiers des packs allumes, du plus prioritaire au moins prioritaire.
+pub fn enabled_dirs() -> Vec<PathBuf> {
+    let list = enabled();
+    if list.is_empty() {
+        return Vec::new();
+    }
+    let all = scan();
+    list.iter().filter_map(|id| all.iter().find(|p| &p.id == id).map(|p| p.dir.clone())).collect()
+}
+
 /// Pose les packs allumes sur l'atlas et les modeles du jeu : du moins prioritaire au plus prioritaire.
 pub fn apply(img: &mut crate::atlas::Img, models: &mut [crate::models::Model]) -> Vec<String> {
     let list = enabled();
@@ -209,10 +223,10 @@ impl Page {
             let json = "{\n  \"id\": \"ID\",\n  \"name\": \"Mon pack\",\n  \"version\": \"1.0.0\",\n  \"author\": \"\",\n  \"description\": \"Mes textures pour Epicube Craft.\"\n}\n";
             let id = dir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             std::fs::write(dir.join("pack.json"), json.replace("ID", &id)).map_err(|e| e.to_string())?;
-            crate::assets::export(&dir, img, models)
+            Ok(crate::assets::export_textures(&dir, img)? + crate::assets::export_models(&dir, img, models)?)
         });
         self.note = Some(match made {
-            Ok(_) => format!("Pack créé dans {} : retouchez textures/atlas.png, puis Recharger.", dir.display()),
+            Ok(_) => format!("Pack créé dans {} : retouchez les images de textures/blocs, puis Recharger.", dir.display()),
             Err(e) => format!("Création impossible : {e}"),
         });
         self.rescan();

@@ -230,7 +230,7 @@ mod tests {
             assert_eq!(got.version, e.version);
         }
         // Les mods installes sont ceux que la partie solo chargera.
-        let (packs, problems) = sm::load_dir(Path::new(sm::DIR));
+        let (packs, problems) = sm::load_mods(Path::new(sm::DIR));
         assert!(problems.is_empty() && packs.len() == list.len());
         let first = list[0].id.clone();
         assert!(lib.removable(&first));

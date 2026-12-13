@@ -18,8 +18,11 @@ if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item "target\release\epicube-craft.exe", "target\release\epicube-craft-server.exe" $out
 Copy-Item -Recurse "audio" (Join-Path $out "audio")
-# Les modes de jeu livres avec le jeu (UHC, Bed Wars...).
+# Les modes de jeu livres avec le jeu (UHC, Bed Wars...) et les extensions du jeu (boussole, mini-carte...), avec
+# leurs sources Go ; les modeles pour ecrire mods, plugins, extensions et packs de ressources.
 Copy-Item -Recurse "modes" (Join-Path $out "modes")
+Copy-Item -Recurse "extensions-du-jeu" (Join-Path $out "extensions-du-jeu")
+Copy-Item -Recurse "modeles" (Join-Path $out "modeles") -Exclude "target", "Cargo.lock"
 @"
 Epicube Craft
 
@@ -28,7 +31,8 @@ Lancer le jeu : double-cliquer sur epicube-craft.exe.
 Serveur dedie (facultatif), dans un terminal :
     epicube-craft-server.exe --port 25600 --world monde
 
-Les dossiers audio et modes doivent rester a cote de l'executable. Les mondes sont enregistres
+Les dossiers audio, modes et extensions-du-jeu doivent rester a cote de l'executable.
+Pour modifier le jeu (mods, plugins, extensions, packs de ressources), partez du dossier modeles. Les mondes sont enregistres
 dans le dossier saves, les reglages dans epicube-craft.cfg.
 
 Il faut une carte graphique compatible Vulkan ou DirectX 12, avec des pilotes a jour.

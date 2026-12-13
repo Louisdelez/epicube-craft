@@ -1,0 +1,10 @@
+{
+  "id": "mon-mod",
+  "name": "Mon mod",
+  "version": "1.0.0",
+  "description": "Un minerai d'ambre, sa gemme, une recette, et un compteur à l'écran. Modèle de mod en Go.",
+  "author": "Moi",
+  "reglages": [
+    {"cle": "recompense", "nom": "Ambre par minerai", "description": "Ambre donné en plus pour chaque minerai cassé.", "type": "nombre", "defaut": 0, "min": 0, "max": 5, "pas": 1, "unite": "ambre"}
+  ]
+}

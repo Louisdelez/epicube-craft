@@ -80,6 +80,20 @@ pub mod op {
     pub const TAKE_HELD: u32 = 48;
     /// Donne au joueur la pile que decrit un jeton rendu par `TAKE_HELD`.
     pub const GIVE_STACK: u32 = 49;
+    /// Lance un événement à tous les mods et plugins qui l'écoutent : nom (avec « : »), texte.
+    pub const EMIT: u32 = 50;
+    /// Le joueur est-il opérateur du serveur (ou l'hôte de la partie) ?
+    pub const IS_OP: u32 = 51;
+    /// Un réglage du fichier de configuration du mod ou du plugin : clé.
+    pub const CONFIG: u32 = 52;
+    /// Les mods et plugins chargés : rend, pour chacun, son identifiant et sa version ; ou, pour un identifiant
+    /// donné, sa version (rien s'il n'est pas là).
+    pub const LOADED: u32 = 53;
+    /// Où tourne le script : « serveur », « plugin », « client » ou « extension » (un mod Go porte ses deux côtés
+    /// dans un seul fichier, `mod.wasm`).
+    pub const SIDE: u32 = 90;
+    /// Le script signale l'erreur qui arrête l'appel en cours (une panique Go rattrapée) : son message.
+    pub const FAIL: u32 = 91;
     // Côté client.
     pub const C_LOG: u32 = 100;
     pub const C_SEND: u32 = 102;
@@ -95,6 +109,46 @@ pub mod op {
     pub const C_IMAGE: u32 = 112;
     pub const C_ICON: u32 = 113;
     pub const C_SOUND: u32 = 114;
+    /// Un quadrilatère : quatre coins (x, y), puis une couleur (r, v, b, a) par coin.
+    pub const C_QUAD: u32 = 115;
+    /// Une grille de cases colorées : x, y, largeur d'une case, hauteur d'une case, colonnes, puis les couleurs
+    /// en texte hexadécimal « rrggbbaa » à la suite, rangée après rangée.
+    pub const C_GRID: u32 = 116;
+    // Extensions seulement : ce que voit le joueur.
+    pub const E_FPS: u32 = 500;
+    pub const E_PING: u32 = 501;
+    pub const E_TIME: u32 = 502;
+    pub const E_DIMENSION: u32 = 503;
+    pub const E_HEALTH: u32 = 504;
+    pub const E_FOOD: u32 = 505;
+    pub const E_LOOK: u32 = 506;
+    pub const E_HELD: u32 = 507;
+    pub const E_ARMOR: u32 = 508;
+    pub const E_MODE: u32 = 509;
+    /// Un réglage de l'extension (la roue à côté de son interrupteur) : clé.
+    pub const E_SETTING: u32 = 510;
+    /// Les colonnes du monde vues du ciel : x, z (le coin), largeur, profondeur, plafond (grotte) ou rien. Rend un
+    /// texte hexadécimal « rrggbbhhhh » par colonne (hhhh : la hauteur plus 64), « ---------- » pour une
+    /// colonne pas encore chargée.
+    pub const E_MAP: u32 = 511;
+    /// Les joueurs et les créatures autour : portée. Rend, pour chacun, sa sorte (« joueur », « hostile »,
+    /// « creature »), x et z.
+    pub const E_NEARBY: u32 = 512;
+    /// Le plafond au-dessus du joueur, s'il est sous terre (ou dans un monde à plafond) ; rien sinon.
+    pub const E_CAVE: u32 = 513;
+    /// Vision nocturne pour cette image : la lumière, de 0 à 1.
+    pub const E_NIGHT: u32 = 514;
+    /// La place prise par l'extension, pour que le jeu range le reste autour : zone (« haut », « droite »,
+    /// « notifications », « bas-droite »), puis une ou deux mesures.
+    pub const E_RESERVE: u32 = 515;
+    /// L'écran d'informations (F3) est-il ouvert ?
+    pub const E_DEBUG: u32 = 516;
+    /// Combien le joueur porte de cet objet : numéro.
+    pub const E_COUNT: u32 = 517;
+    /// L'objet de la main gauche, comme E_HELD.
+    pub const E_OFFHAND: u32 = 518;
+    /// Position exacte du joueur (x, y, z) et du monde chargé.
+    pub const E_PLAYER_POS: u32 = 519;
 }
 
 /// Ce que le jeu demande au mod : traiter un événement, ou exécuter une commande.
@@ -254,6 +308,78 @@ pub mod server {
         /// Lui fait entendre un bruitage : un son du jeu, ou « mod:fichier ».
         pub fn sound(&self, name: &str, volume: f64) {
             call(op::SOUND, &[self.id(), name.into(), volume.into()]);
+        }
+        /// Opérateur du serveur (ou hôte de la partie) : de quoi réserver une commande aux administrateurs.
+        pub fn is_op(&self) -> bool {
+            yes(call(op::IS_OP, &[self.id()]))
+        }
+    }
+
+    /// Lance un événement aux autres mods et plugins (et à soi-même) : `name` a la forme « auteur:evenement ».
+    /// Il est livré une fois l'appel en cours fini, à ceux qui l'écoutent par [`on_event`].
+    pub fn emit(name: &str, data: &str) {
+        call(op::EMIT, &[name.into(), data.into()]);
+    }
+
+    /// Écoute un événement lancé par un mod ou un plugin ([`emit`]) : la fonction reçoit son texte et
+    /// l'identifiant de qui l'a lancé.
+    pub fn on_event(name: &str, f: impl Fn(&str, &str) + 'static) {
+        on(name, move |a| {
+            f(word(a.first()), word(a.get(1)));
+            true
+        });
+    }
+
+    /// La version d'un mod ou d'un plugin chargé sur ce serveur, ou None s'il n'y est pas.
+    pub fn loaded(id: &str) -> Option<String> {
+        text(call(op::LOADED, &[id.into()]))
+    }
+
+    /// Tous les mods et plugins chargés : (identifiant, version).
+    pub fn loaded_all() -> Vec<(String, String)> {
+        call(op::LOADED, &[])
+            .chunks(2)
+            .filter_map(|c| match c {
+                [Val::Str(id), Val::Str(v)] => Some((id.clone(), v.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// La configuration : le `config.json` du mod ou du plugin, recouvert par celui de l'administrateur
+    /// (`plugins/config/<id>.json` ou `mods/config/<id>.json`, créé au premier lancement).
+    pub mod config {
+        use super::*;
+        /// La valeur brute d'une clé (un tableau ou un objet arrive en texte JSON).
+        pub fn get(key: &str) -> Option<Val> {
+            call(op::CONFIG, &[key.into()]).into_iter().next().filter(|v| *v != Val::Nil)
+        }
+        pub fn text(key: &str, default: &str) -> String {
+            match get(key) {
+                Some(Val::Str(s)) => s,
+                Some(Val::Num(n)) => n.to_string(),
+                Some(Val::Bool(b)) => b.to_string(),
+                _ => default.to_string(),
+            }
+        }
+        pub fn num(key: &str, default: f64) -> f64 {
+            match get(key) {
+                Some(Val::Num(n)) => n,
+                Some(Val::Str(s)) => s.trim().parse().unwrap_or(default),
+                _ => default,
+            }
+        }
+        pub fn bool(key: &str, default: bool) -> bool {
+            match get(key) {
+                Some(Val::Bool(b)) => b,
+                Some(Val::Str(s)) => matches!(s.as_str(), "oui" | "true" | "1"),
+                Some(Val::Num(n)) => n != 0.0,
+                _ => default,
+            }
+        }
+        /// Les clés du fichier.
+        pub fn keys() -> Vec<String> {
+            call(op::CONFIG, &[]).into_iter().filter_map(|v| if let Val::Str(s) = v { Some(s) } else { None }).collect()
         }
     }
 

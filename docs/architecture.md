@@ -26,7 +26,7 @@ Le projet est un espace de travail Cargo, pour Windows, macOS et Linux. Les autr
 | `rules` | modes de jeu et difficultés |
 | `commands` | table des commandes, analyse et complétion |
 | `voice` | format de la voix : compression, rééchantillonnage, portée |
-| `mods`, `script` | paquet d'un mod, blocs ajoutés par les mods, bac à sable Lua et WebAssembly |
+| `mods`, `script` | paquet d'un mod ou d'un plugin, blocs ajoutés par les mods, bac à sable WebAssembly (wasmtime, programmes compilés gardés en cache) |
 | `trade`, `mobs`, `seed`, `util` | commerce, créatures, graines, bruit et hasard |
 
 ## Le serveur

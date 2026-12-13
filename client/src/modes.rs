@@ -58,7 +58,7 @@ pub fn available() -> Vec<Mode> {
         builtin("creatif", "Créatif", "Tous les objets, vol libre, aucun danger : pour construire.", shared::rules::CREATIVE, true),
     ];
     for dir in [DIR, sm::DIR] {
-        let (packs, _) = sm::load_dir(Path::new(dir));
+        let (packs, _) = sm::load_mods(Path::new(dir));
         for mode in packs.into_iter().filter_map(from_pack) {
             if !all.iter().any(|m| m.id == mode.id) {
                 all.push(mode);
@@ -72,5 +72,5 @@ pub fn available() -> Vec<Mode> {
 
 /// Les mods installes qui ne sont pas des modes de jeu : ils accompagnent une partie de survie ou de creatif.
 pub fn extras() -> Vec<Pack> {
-    sm::load_dir(Path::new(sm::DIR)).0.into_iter().filter(|p| p.manifest.mode.is_none()).collect()
+    sm::load_mods(Path::new(sm::DIR)).0.into_iter().filter(|p| p.manifest.mode.is_none()).collect()
 }

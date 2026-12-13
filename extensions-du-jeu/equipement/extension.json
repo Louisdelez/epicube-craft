@@ -1,0 +1,10 @@
+{
+  "id": "equipement",
+  "name": "Équipement",
+  "version": "2.0.0",
+  "description": "En bas à droite : l'armure portée en colonne et l'objet tenu, avec les blocs ou les coups qu'il leur reste.",
+  "author": "Epicube",
+  "reglages": [
+    {"cle": "tenu", "nom": "Objet tenu", "type": "interrupteur", "defaut": true}
+  ]
+}

@@ -5,7 +5,7 @@ use crate::atlas::{Img, TILE};
 use crate::ui::Ui;
 use shared::mods::{self as sm, Info, Pack, TileDef};
 use shared::proto::{ClientMsg, ServerMsg};
-use shared::script::{kind, op, Api, Script, Val};
+use shared::script::{kind, op, Api, Script, Side, Val};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 use std::path::Path;
@@ -23,6 +23,10 @@ pub(crate) enum Draw {
     Icon { x: f32, y: f32, size: f32, id: u16 },
     Text { x: f32, y: f32, text: String, color: [f32; 4] },
     Rect { x: f32, y: f32, w: f32, h: f32, color: [f32; 4] },
+    /// Un quadrilatere : quatre coins, une couleur par coin.
+    Quad { pts: [[f32; 2]; 4], cols: [[f32; 4]; 4] },
+    /// Une grille de cases colorees, rangee apres rangee.
+    Grid { x: f32, y: f32, cw: f32, ch: f32, cols: usize, colors: Vec<[f32; 4]> },
 }
 
 /// Ce que le script d'un mod voit du jeu, et ce qu'il lui demande.
@@ -138,77 +142,33 @@ pub(crate) fn api(id: &str, state: &Rc<RefCell<State>>) -> Api {
                 let d = Draw::Icon { x: num(a, 0)? as f32, y: num(a, 1)? as f32, size: num(a, 2).unwrap_or(16.0) as f32, id: item };
                 st.draws.push(d);
             }
+            op::C_QUAD if st.draws.len() < MAX_DRAWS => {
+                let n = |i: usize| num(a, i).map(|v| v as f32);
+                let pts = [[n(0)?, n(1)?], [n(2)?, n(3)?], [n(4)?, n(5)?], [n(6)?, n(7)?]];
+                let cols = [color(a, 8), color(a, 12), color(a, 16), color(a, 20)];
+                st.draws.push(Draw::Quad { pts, cols });
+            }
+            op::C_GRID if st.draws.len() < MAX_DRAWS => {
+                let cols = num(a, 4)?.clamp(1.0, 512.0) as usize;
+                let hex = text(a, 5)?;
+                if hex.len() % 8 != 0 || hex.len() / 8 > 512 * 512 {
+                    return Err("grid : les couleurs vont par huit chiffres « rrggbbaa », 262 144 cases au plus".into());
+                }
+                let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0) as f32 / 255.0;
+                let colors = (0..hex.len() / 8).map(|k| [byte(k * 8), byte(k * 8 + 2), byte(k * 8 + 4), byte(k * 8 + 6)]).collect();
+                st.draws.push(Draw::Grid { x: num(a, 0)? as f32, y: num(a, 1)? as f32, cw: num(a, 2)? as f32, ch: num(a, 3)? as f32, cols, colors });
+            }
             op::C_SOUND => {
                 if st.sounds.len() < 16 {
                     st.sounds.push((text(a, 0)?.chars().take(64).collect(), num(a, 1).unwrap_or(1.0).clamp(0.0, 2.0) as f32));
                 }
             }
-            op::C_TEXT | op::C_RECT | op::C_IMAGE | op::C_ICON => {}
+            op::C_TEXT | op::C_RECT | op::C_IMAGE | op::C_ICON | op::C_QUAD | op::C_GRID => {}
             _ => return Err(format!("fonction n° {code} inconnue de cette version du jeu")),
         }
         Ok(Vec::new())
     })
 }
-
-/// Ce qui, en Lua, habille les fonctions du jeu pour un script d'ecran.
-pub(crate) fn prelude() -> String {
-    let ops = [
-        ("LOG", op::C_LOG), ("LISTEN", op::LISTEN), ("SEND", op::C_SEND), ("CHAT", op::C_CHAT), ("POS", op::C_POS),
-        ("TEXT", op::C_TEXT), ("RECT", op::C_RECT), ("SCREEN", op::C_SCREEN), ("TEXT_WIDTH", op::C_TEXT_WIDTH),
-        ("OPEN", op::C_OPEN), ("CLOSE", op::C_CLOSE), ("MOUSE", op::C_MOUSE), ("IMAGE", op::C_IMAGE), ("ICON", op::C_ICON), ("SOUND", op::C_SOUND),
-    ];
-    let table: Vec<String> = ops.iter().map(|(n, v)| format!("{n}={v}")).collect();
-    format!("local OP = {{{}}}\n{PRELUDE}", table.join(","))
-}
-
-const PRELUDE: &str = r##"
-local call = _call
-_call = nil
-local handlers = {}
-
-function on(event, fn)
-  if type(event) ~= "string" or type(fn) ~= "function" then error("on(evenement, fonction)", 2) end
-  local list = handlers[event]
-  if not list then
-    list = {}
-    handlers[event] = list
-    call(OP.LISTEN, event)
-  end
-  list[#list + 1] = fn
-end
-
-function print(...)
-  local t = {}
-  for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end
-  call(OP.LOG, table.concat(t, " "))
-end
-
-function send(name, data) call(OP.SEND, tostring(name), tostring(data or "")) end
-function chat(text) call(OP.CHAT, tostring(text)) end
-player = { pos = function() return call(OP.POS) end }
-draw = {
-  text = function(x, y, text, r, g, b, a) call(OP.TEXT, x, y, tostring(text), r or 1, g or 1, b or 1, a or 1) end,
-  rect = function(x, y, w, h, r, g, b, a) call(OP.RECT, x, y, w, h, r or 1, g or 1, b or 1, a or 1) end,
-  screen = function() return call(OP.SCREEN) end,
-  text_width = function(text) return call(OP.TEXT_WIDTH, tostring(text)) end,
-  image = function(x, y, w, h, file, r, g, b, a) call(OP.IMAGE, x, y, w, h, file, r or 1, g or 1, b or 1, a or 1) end,
-  icon = function(x, y, size, item) call(OP.ICON, x, y, size, item) end,
-}
--- Une fenetre de mod : la souris est liberee, les clics arrivent par l'evenement « click ».
-screen = {
-  open = function() call(OP.OPEN) end,
-  close = function() call(OP.CLOSE) end,
-  mouse = function() return call(OP.MOUSE) end,
-}
-sound = { play = function(name, volume) call(OP.SOUND, name, volume or 1) end }
-
-return function(kind, name, _, _, ...)
-  local list = handlers[name]
-  if not list then return true end
-  for i = 1, #list do list[i](...) end
-  return true
-end
-"##;
 
 /// Met une image de mod a la taille d'une tuile, sans la lisser : le pixel art reste net.
 fn tile_pixels(png: &[u8]) -> Result<Vec<u8>, String> {
@@ -248,9 +208,9 @@ impl Mods {
     pub fn announced(infos: Vec<Info>, content: sm::Content, tiles: Vec<TileDef>) -> (Mods, Vec<ClientMsg>) {
         sm::set_content(content);
         // Deja la : installe par le joueur, ou recu d'un serveur une autre fois.
-        let (mut installed, _) = sm::load_dir(Path::new(sm::DIR));
+        let (mut installed, _) = sm::load_mods(Path::new(sm::DIR));
         // Les modes de jeu livres avec le jeu sont deja la, eux aussi.
-        installed.extend(sm::load_dir(Path::new(crate::modes::DIR)).0);
+        installed.extend(sm::load_mods(Path::new(crate::modes::DIR)).0);
         let mut m = Mods { infos, tiles, packs: Vec::new(), queue: VecDeque::new(), current: None, running: Vec::new(), ready: false, paint: None, models: Default::default() };
         for info in m.infos.clone() {
             let cached = || std::fs::read(Path::new(sm::CACHE).join(format!("{}.zip", sm::hex(&info.hash)))).ok().filter(|b| sm::hash_of(b) == info.hash).and_then(|b| Pack::from_zip(b).ok());
@@ -376,13 +336,9 @@ impl Mods {
                 st.images.insert(file.clone(), *tile);
                 st.images.insert(file["textures/".len().min(file.len())..].to_string(), *tile);
             }
-            let (file, built) = if let Some(bytes) = p.file("client.wasm") {
-                ("client.wasm", Script::wasm(bytes, api(&id, &state)))
-            } else if let Some(source) = p.text("client.lua") {
-                ("client.lua", Script::lua(&format!("{id}/client.lua"), &prelude(), source, api(&id, &state)))
-            } else {
-                continue;
-            };
+            // Le cote ecran : client.wasm (un mod Rust), sinon mod.wasm (un mod Go, ses deux cotes en un fichier).
+            let Some(file) = ["client.wasm", "mod.wasm"].into_iter().find(|f| p.file(f).is_some()) else { continue };
+            let built = Script::wasm(p.file(file).unwrap_or_default(), api(&id, &state), Side::Client);
             match built {
                 Ok(script) => self.running.push(Running { id, state, script }),
                 Err(e) => eprintln!("[mod {id}] {file} n'a pas pu être chargé : {e}"),
@@ -483,6 +439,27 @@ pub(crate) fn flush(st: &mut State, ui: &mut Ui, s: f32) {
             Draw::Icon { x, y, size, id } => ui.icon((x * s).floor(), (y * s).floor(), (size * s).floor(), id, [1.0; 4]),
             Draw::Text { x, y, text, color } => ui.text((x * s).floor(), (y * s).floor(), s, &text, color),
             Draw::Rect { x, y, w, h, color } => ui.rect((x * s).floor(), (y * s).floor(), (w * s).floor(), (h * s).floor(), color),
+            Draw::Quad { pts, cols } => ui.quad4(pts.map(|p| [p[0] * s, p[1] * s]), [Ui::white(); 4], cols),
+            Draw::Grid { x, y, cw, ch, cols, colors } => {
+                // Une rangee a la fois, les cases voisines de la meme couleur en un seul rectangle ; chaque bord est
+                // arrondi au pixel, pour que les cases se touchent sans trou.
+                let edge = |o: f32, k: f32, i: usize| ((o + i as f32 * k) * s).floor();
+                for (row, line) in colors.chunks(cols).enumerate() {
+                    let (y0, y1) = (edge(y, ch, row), edge(y, ch, row + 1));
+                    let mut i = 0;
+                    while i < line.len() {
+                        let mut j = i + 1;
+                        while j < line.len() && line[j] == line[i] {
+                            j += 1;
+                        }
+                        if line[i][3] > 0.0 {
+                            let (x0, x1) = (edge(x, cw, i), edge(x, cw, j));
+                            ui.rect(x0, y0, x1 - x0, y1 - y0, line[i]);
+                        }
+                        i = j;
+                    }
+                }
+            }
         }
     }
 }
@@ -540,22 +517,12 @@ mod tests {
     }
 
     #[test]
-    fn a_lua_screen_script_draws_and_talks_to_its_server() {
-        let script = br#"
-            local seen = "rien"
-            on("message", function(name, data) seen = name .. ":" .. data end)
-            on("key", function(key) send("touche", key) end)
-            on("hud", function()
-                local w, h = draw.screen()
-                draw.rect(0, 0, w, 10, 0, 0, 0, 0.5)
-                draw.text(2, 1, seen)
-                local x, y, z = player.pos()
-                if y == 70 then chat("en haut") end
-            end)
-        "#;
+    fn a_screen_script_draws_and_talks_to_its_server() {
+        // Le programme des essais (essais-go/essai), construit par scripts/construire-go.sh.
+        let script = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../essais-go/essai/mod.wasm")).unwrap();
         // La police se prepare avec l'atlas : sans elle, aucun texte ne se dessine.
         let _ = crate::atlas::build();
-        let mut m = mods_of(vec![folder("ecran", &[("client.lua", script)])], Vec::new());
+        let mut m = mods_of(vec![folder("ecran", &[("mod.wasm", &script)])], Vec::new());
         assert!(m.ready);
         m.message("ecran", "score".into(), "12".into());
         m.message("autre", "score".into(), "99".into());

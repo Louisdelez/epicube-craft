@@ -1853,7 +1853,7 @@ pub struct App {
     /// Mods de la partie : annonces par le serveur, telecharges au besoin, puis charges.
     pub mods: Option<mods::Mods>,
     /// Les scripts des extensions installees (voir `extensions`) ; la vision nocturne eteinte par sa touche.
-    pub(crate) ext: extensions::Runtime,
+    pub(crate) ext: std::cell::RefCell<extensions::Runtime>,
     pub(crate) night_off: bool,
     /// Touches du joueur, recopiees des parametres a chaque image.
     keys: controls::Controls,
@@ -9578,7 +9578,7 @@ impl App {
         // Les extensions installees dessinent par-dessus le jeu (pas quand l'interface est masquee par F1).
         if !(self.hide_hud && grabbed) {
             let keys: Vec<String> = if active && grabbed && !self.typing() { inp.pressed.iter().filter(|k| **k != KeyCode::Escape).map(|k| format!("{k:?}")).collect() } else { Vec::new() };
-            self.run_extensions(&mut ui, s, &keys);
+            self.run_extensions(&keys);
         }
         // G21 : la vue panoramique de cette image sera photographiee ; apres la sixieme, l'interface revient.
         if let Some((k, folder, hud)) = self.panorama.take() {
@@ -9886,7 +9886,7 @@ impl Shell {
         };
         let seed = label.as_deref().and_then(|t| t.parse::<i64>().ok()).map(shared::seed::fold).unwrap_or(1337);
         // Les mods installes par le joueur s'appliquent a sa partie.
-        let (packs, problems) = shared::mods::load_dir(Path::new(shared::mods::DIR));
+        let (packs, problems) = shared::mods::load_mods(Path::new(shared::mods::DIR));
         for p in problems {
             eprintln!("Mod ignoré - {p}");
         }
@@ -10142,8 +10142,8 @@ impl Shell {
             if self.settings.fullscreen != self.applied.fullscreen || (self.settings.fullscreen && self.settings.fs_mode != self.applied.fs_mode) {
                 window.set_fullscreen(fullscreen_for(window, &self.settings));
             }
-            // G21 : une autre sortie du son : on la rouvre.
-            if self.settings.sound_device != self.applied.sound_device {
+            // G21 : une autre sortie du son, ou d'autres packs de ressources (qui peuvent changer les sons) : on la rouvre.
+            if self.settings.sound_device != self.applied.sound_device || self.settings.packs != self.applied.packs {
                 audio::init(Path::new(audio::DIR), self.settings.volumes(), &self.settings.sound_device);
             }
             self.settings.save();
@@ -10708,6 +10708,8 @@ pub fn run() {
         settings.save();
     }
     demarrage::step("son");
+    // Les packs de ressources allumes peuvent remplacer des sons.
+    packs::set_enabled(&settings.packs);
     match audio::init(Path::new(audio::DIR), settings.volumes(), &settings.sound_device) {
         Some(report) => println!("{report}"),
         None => println!("Son : aucune sortie audio, le jeu sera muet"),

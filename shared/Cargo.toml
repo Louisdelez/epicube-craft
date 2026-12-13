@@ -18,6 +18,5 @@ web-time = "1"
 # Les chunks voyagent compresses (deflate rapide) : trois a quatre fois moins d'octets, au relais surtout.
 miniz_oxide = "0.8"
 
-# Les scripts des mods : Lua et WebAssembly, dans leur bac a sable.
-mlua = { version = "0.10", features = ["lua54", "vendored"] }
+# Les scripts des mods, plugins et extensions : WebAssembly (Go ou Rust), dans leur bac a sable.
 wasmtime = { version = "51.0.0", default-features = false, features = ["cranelift", "runtime"] }

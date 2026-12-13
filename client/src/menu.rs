@@ -1260,29 +1260,29 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 if let Some(id) = pg.settings.clone() {
                     // Les reglages d'une extension (sa roue) : un curseur ou un interrupteur par reglage.
                     use crate::extensions::{self as ex, Knob};
-                    let name = ex::BUILTINS.iter().find(|b| b.id == id).map(|b| b.name.to_string()).or_else(|| pg.installed(&id).map(|i| i.name.clone())).unwrap_or_else(|| id.clone());
+                    let name = ex::builtins().into_iter().find(|b| b.id == id).map(|b| b.name).or_else(|| pg.installed(&id).map(|i| i.name.clone())).unwrap_or_else(|| id.clone());
                     let mut y = ty + bh + 8.0 * s;
                     let title = format!("Réglages : {name}");
                     wd.ui.text(((w - Ui::text_width(&title, s)) / 2.0).floor(), y, s, &title, [1.0, 0.86, 0.36, 1.0]);
                     y += 14.0 * s;
                     for (k, p) in ex::params(&id).iter().enumerate() {
-                        let v = ex::param(&sh.settings, &id, p.key);
+                        let v = ex::param(&sh.settings, &id, &p.key);
                         match p.kind {
                             Knob::Range { min, max, step, .. } => {
                                 let mut t = (v - min) / (max - min);
                                 wd.slider(k as u8, lx, y, lw, bh, &format!("{} : {}", p.name, ex::shown(&p.kind, v)), &mut t, &mut pg.drag);
                                 let nv = (min + ((t * (max - min)) / step).round() * step).clamp(min, max);
                                 if (nv - v).abs() > 1e-4 {
-                                    ex::set_param(&mut sh.settings, &id, p.key, nv);
+                                    ex::set_param(&mut sh.settings, &id, &p.key, nv);
                                 }
                             }
                             Knob::Flag { .. } => {
                                 let row_h = bh;
                                 wd.ui.bevel(lx, y, lw, row_h, s, [0.09, 0.09, 0.12, 0.92], [0.05, 0.05, 0.07, 1.0], [0.3, 0.31, 0.38, 1.0]);
-                                wd.ui.text(lx + 6.0 * s, y + 5.0 * s, s, p.name, WHITE);
+                                wd.ui.text(lx + 6.0 * s, y + 5.0 * s, s, &p.name, WHITE);
                                 let mut b = v >= 0.5;
                                 if wd.switch(lx + lw - 36.0 * s, y + 2.0 * s, &mut b) {
-                                    ex::set_param(&mut sh.settings, &id, p.key, b as u8 as f32);
+                                    ex::set_param(&mut sh.settings, &id, &p.key, b as u8 as f32);
                                 }
                             }
                         }
@@ -1311,8 +1311,9 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 let mut rows: Vec<(String, String, String, Option<bool>, Btn)> = Vec::new();
                 if pg.tab == 0 {
-                    for b in &crate::extensions::BUILTINS {
-                        rows.push((b.id.to_string(), format!("{}  (du jeu)", b.name), b.about.to_string(), Some(crate::extensions::on(&sh.settings, b.id)), Btn::None));
+                    for b in crate::extensions::builtins() {
+                        let on = crate::extensions::on(&sh.settings, &b.id);
+                        rows.push((b.id, format!("{}  (du jeu)", b.name), b.description, Some(on), Btn::None));
                     }
                     for i in &pg.installed {
                         let by = if i.author.is_empty() { String::new() } else { format!(" - {}", i.author) };

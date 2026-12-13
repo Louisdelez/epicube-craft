@@ -463,6 +463,24 @@ fn audio_files(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
+/// Les fichiers d'une sorte de sons (« sfx », « ambiance », « musique ») : ceux du jeu, recouverts par ceux des packs
+/// de ressources allumes (`sons/<sorte>/`). Un pack qui donne un son (« pas_herbe_1.ogg », « pas_herbe_2.ogg »...)
+/// remplace toutes les variantes du jeu de ce nom ; le pack le plus prioritaire passe en dernier.
+fn layered(dir: &Path, kind: &str) -> Vec<PathBuf> {
+    let mut by: std::collections::BTreeMap<String, Vec<PathBuf>> = std::collections::BTreeMap::new();
+    for p in audio_files(&dir.join(kind)) {
+        by.entry(group(&name_of(&p)).to_string()).or_default().push(p);
+    }
+    for pack in crate::packs::enabled_dirs().into_iter().rev() {
+        let mut mine: std::collections::BTreeMap<String, Vec<PathBuf>> = std::collections::BTreeMap::new();
+        for p in audio_files(&pack.join("sons").join(kind)) {
+            mine.entry(group(&name_of(&p)).to_string()).or_default().push(p);
+        }
+        by.extend(mine);
+    }
+    by.into_values().flatten().collect()
+}
+
 fn name_of(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
@@ -517,7 +535,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
     let (stream, handle) = open_output(device)?;
     let mut clips: HashMap<String, Vec<Clip>> = HashMap::new();
     let mut files: HashMap<String, Vec<PathBuf>> = HashMap::new();
-    for p in audio_files(&dir.join("sfx")) {
+    for p in layered(dir, "sfx") {
         files.entry(group(&name_of(&p)).to_string()).or_default().push(p);
     }
     for v in 0..4 {
@@ -526,7 +544,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
     clips.entry("exploit".to_string()).or_default().push(Clip { rate: 22_050, data: exploit_samples(false) });
     clips.entry("epreuve".to_string()).or_default().push(Clip { rate: 22_050, data: exploit_samples(true) });
     let mut loops = HashMap::new();
-    for p in audio_files(&dir.join("ambiance")) {
+    for p in layered(dir, "ambiance") {
         let Ok(file) = File::open(&p) else { continue };
         let (Ok(src), Ok(sink)) = (Decoder::new_looped(BufReader::new(file)), Sink::try_new(&handle)) else { continue };
         sink.set_volume(0.0);
@@ -535,7 +553,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
         loops.insert(group(&name_of(&p)).to_string(), Loop { sink, cur: 0.0, target: 0.0 });
     }
     let mut tracks: HashMap<String, Vec<PathBuf>> = HashMap::new();
-    for p in audio_files(&dir.join("musique")) {
+    for p in layered(dir, "musique") {
         tracks.entry(group(&name_of(&p)).to_string()).or_default().push(p);
     }
     let report = format!(

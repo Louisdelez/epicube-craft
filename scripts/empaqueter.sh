@@ -23,8 +23,14 @@ rm -rf "$out"
 mkdir -p "$out"
 cp target/release/epicube-craft target/release/epicube-craft-server "$out/"
 cp -R audio "$out/audio"
-# Les modes de jeu livres avec le jeu (UHC, Bed Wars...).
+# Les modes de jeu livres avec le jeu (UHC, Bed Wars...) et les extensions du jeu (boussole, mini-carte...), avec
+# leurs sources Go ; les modeles pour ecrire mods, plugins, extensions et packs de ressources.
 cp -R modes "$out/modes"
+cp -R extensions-du-jeu "$out/extensions-du-jeu"
+mkdir -p "$out/modeles"
+for m in modeles/*/; do
+    rsync -a --exclude target --exclude Cargo.lock "$m" "$out/modeles/$(basename "$m")/"
+done
 cat > "$out/LISEZ-MOI.txt" <<LISEZ
 Epicube Craft
 
@@ -34,7 +40,8 @@ Lancer le jeu : double-cliquer sur epicube-craft, ou dans un terminal :
 Serveur dedie (facultatif) :
     ./epicube-craft-server --port 25600 --world monde
 
-Les dossiers audio et modes doivent rester a cote de l'executable. Les mondes sont enregistres
+Les dossiers audio, modes et extensions-du-jeu doivent rester a cote de l'executable.
+Pour modifier le jeu (mods, plugins, extensions, packs de ressources), partez du dossier modeles. Les mondes sont enregistres
 dans le dossier saves, les reglages dans epicube-craft.cfg.
 
 Linux : il faut une carte graphique compatible Vulkan et la bibliotheque son ALSA

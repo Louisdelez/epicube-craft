@@ -1,0 +1,10 @@
+{
+  "id": "mon-extension",
+  "name": "Mon extension",
+  "version": "1.0.0",
+  "description": "Ce que fait l'extension, en une phrase.",
+  "author": "Moi",
+  "reglages": [
+    {"cle": "secondes", "nom": "Secondes", "type": "interrupteur", "defaut": false}
+  ]
+}

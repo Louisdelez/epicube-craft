@@ -1,0 +1,12 @@
+{
+  "id": "mini-carte",
+  "name": "Mini-carte",
+  "version": "2.0.0",
+  "description": "En haut à droite : les environs vus du ciel (ou la grotte), les joueurs, les créatures hostiles et la position.",
+  "author": "Epicube",
+  "reglages": [
+    {"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 64, "min": 32, "max": 128, "pas": 16, "unite": " blocs"},
+    {"cle": "coordonnees", "nom": "Coordonnées", "type": "interrupteur", "defaut": true},
+    {"cle": "creatures", "nom": "Créatures hostiles", "type": "interrupteur", "defaut": true}
+  ]
+}

@@ -1,25 +1,24 @@
 //! Extensions : ce qui ne change que l'experience du joueur, chez lui (les mods « client » de Minecraft). Une
 //! extension ne touche ni au monde ni aux regles : le serveur n'en sait rien, elle marche dans toutes les parties,
 //! en solo comme en ligne. Elle se distingue ainsi des mods (`mods`), qui ajoutent du contenu au jeu et que le
-//! serveur envoie a ses joueurs.
+//! serveur envoie a ses joueurs, et des plugins, qui ne vivent que sur le serveur.
 //!
-//! - Les extensions livrees avec le jeu sont ecrites ici : boussole, mini-carte, images par seconde et ping, vision
-//!   nocturne, equipement (armure et objet tenu, avec leur usure).
-//! - Les autres sont dans le dossier `extensions`, a cote du jeu : un dossier (ou son archive .zip) avec
-//!   `extension.json` et `extension.lua`, un script d'ecran du meme Lua que celui des mods, avec en plus ce que voit
-//!   le joueur (vie, faim, cap, objet tenu, armure, images par seconde, ping). On les telecharge depuis Epicube Hub,
-//!   on les depose a la main, ou on les cree depuis Parametres -> Extensions.
+//! Une extension est un dossier (ou son archive .zip) avec `extension.json` et `extension.wasm`, un programme ecrit
+//! en Go (le kit `kit-go/client`) et compile en WebAssembly. Celles du jeu sont dans `extensions-du-jeu` (boussole,
+//! mini-carte, images par seconde et ping, vision nocturne, equipement), ecrites de la meme facon que celles que
+//! chacun ajoute dans `extensions` : on les telecharge depuis Epicube Hub, on les depose a la main, ou on les cree
+//! depuis Parametres -> Extensions.
 //!
-//! Chacune s'allume et s'eteint par son interrupteur ; le choix est garde dans les parametres (`extension_<id>`).
+//! Chacune s'allume et s'eteint par son interrupteur (`extension_<id>` dans les parametres) et a ses reglages,
+//! declares dans son `extension.json` (la roue a cote de l'interrupteur, `reglage_<id>.<cle>`).
 use crate::mods::{self as cm, Draw, State};
 use crate::settings::Settings;
 use crate::ui::Ui;
 use crate::App;
-use glam::Vec3;
 use shared::blocks;
 use shared::items::Stack;
-use shared::script::{kind, op, Api, Script, Val};
-use std::cell::RefCell;
+use shared::script::{kind, op, Api, Script, Side, Val};
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -28,43 +27,29 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 /// Le dossier des extensions, a cote du jeu.
 pub const DIR: &str = "extensions";
+/// Le dossier des extensions livrees avec le jeu.
+pub const GAME_DIR: &str = "extensions-du-jeu";
 /// Le poids d'une extension, au plus.
-const MAX_SIZE: usize = 4 << 20;
+const MAX_SIZE: usize = 8 << 20;
 /// Temps accorde au script d'une extension par evenement, en millisecondes.
 const EVENT_MS: u64 = 10;
 
-pub const COMPASS: &str = "boussole";
 pub const MINIMAP: &str = "mini-carte";
-pub const FPS: &str = "images-ping";
 pub const NIGHT: &str = "vision-nocturne";
-pub const GEAR: &str = "equipement";
 
-/// Une extension livree avec le jeu.
-pub struct Builtin {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub about: &'static str,
-    /// Allumee tant que le joueur n'a rien choisi.
-    pub on: bool,
+/// Une extension est-elle allumee ? (Allumee tant qu'on ne l'a pas eteinte, sauf si son extension.json dit
+/// `"allumee": false`.)
+pub fn on(st: &Settings, id: &str) -> bool {
+    st.extensions.get(id).copied().unwrap_or_else(|| default_on(id))
 }
 
-pub const BUILTINS: [Builtin; 5] = [
-    Builtin { id: COMPASS, name: "Boussole", about: "En haut au milieu : le cap, les points cardinaux et les degrés.", on: true },
-    Builtin { id: MINIMAP, name: "Mini-carte", about: "En haut à droite : les environs vus du ciel (ou la grotte), les joueurs, les créatures hostiles et la position.", on: true },
-    Builtin { id: FPS, name: "Images par seconde et ping", about: "En haut à gauche : les images par seconde et la latence avec le serveur, en ms.", on: true },
-    Builtin { id: NIGHT, name: "Vision nocturne", about: "On voit comme en plein jour, la nuit et sous terre. La touche N l'allume et l'éteint (Contrôles).", on: false },
-    Builtin { id: GEAR, name: "Équipement", about: "En bas à droite : l'armure portée en colonne et l'objet tenu, avec les blocs ou les coups qu'il leur reste.", on: true },
-];
-
-/// Une extension est-elle allumee ? (Une extension installee l'est tant qu'on ne l'a pas eteinte.)
-pub fn on(st: &Settings, id: &str) -> bool {
-    st.extensions.get(id).copied().unwrap_or_else(|| BUILTINS.iter().find(|b| b.id == id).is_none_or(|b| b.on))
+fn default_on(id: &str) -> bool {
+    with_catalog(|c| c.iter().find(|i| i.id == id).is_none_or(|i| i.on))
 }
 
 /// Allume ou eteint une extension ; un choix egal a l'etat d'origine s'efface du fichier.
 pub fn set(st: &mut Settings, id: &str, value: bool) {
-    let default = BUILTINS.iter().find(|b| b.id == id).is_none_or(|b| b.on);
-    if value == default {
+    if value == default_on(id) {
         st.extensions.remove(id);
     } else {
         st.extensions.insert(id.to_string(), value);
@@ -72,17 +57,19 @@ pub fn set(st: &mut Settings, id: &str, value: bool) {
 }
 
 /// Un reglage d'extension (la roue a cote de son interrupteur).
+#[derive(Clone, Debug)]
 pub struct Param {
     /// Son nom dans le fichier des parametres (`reglage_<id>.<cle>`), en minuscules.
-    pub key: &'static str,
-    pub name: &'static str,
+    pub key: String,
+    pub name: String,
     pub kind: Knob,
 }
 
 /// La sorte d'un reglage.
+#[derive(Clone, Debug)]
 pub enum Knob {
     /// Une valeur de `min` a `max`, par pas de `step` ; `unit` dit comment l'ecrire (« % » : la valeur fois cent).
-    Range { min: f32, max: f32, step: f32, default: f32, unit: &'static str },
+    Range { min: f32, max: f32, step: f32, default: f32, unit: String },
     /// Oui ou non (1 ou 0 dans le fichier).
     Flag { default: bool },
 }
@@ -96,27 +83,17 @@ impl Knob {
     }
 }
 
-/// La taille, que toutes les extensions qui dessinent ont.
-const SIZE: Param = Param { key: "taille", name: "Taille", kind: Knob::Range { min: 0.5, max: 2.0, step: 0.25, default: 1.0, unit: "%" } };
-
-/// Les reglages d'une extension : ceux de chaque extension du jeu, la taille pour une extension installee.
-pub fn params(id: &str) -> Vec<Param> {
-    match id {
-        COMPASS => vec![SIZE, Param { key: "degres", name: "Cap en degrés", kind: Knob::Flag { default: true } }],
-        MINIMAP => vec![
-            SIZE,
-            Param { key: "portee", name: "Portée", kind: Knob::Range { min: 32.0, max: 128.0, step: 16.0, default: 64.0, unit: " blocs" } },
-            Param { key: "coordonnees", name: "Coordonnées", kind: Knob::Flag { default: true } },
-            Param { key: "creatures", name: "Créatures hostiles", kind: Knob::Flag { default: true } },
-        ],
-        FPS => vec![SIZE, Param { key: "ping", name: "Ping", kind: Knob::Flag { default: true } }],
-        NIGHT => vec![Param { key: "intensite", name: "Intensité", kind: Knob::Range { min: 0.25, max: 1.0, step: 0.25, default: 1.0, unit: "%" } }],
-        GEAR => vec![SIZE, Param { key: "tenu", name: "Objet tenu", kind: Knob::Flag { default: true } }],
-        _ => vec![SIZE],
-    }
+/// La taille, que toute extension a (sauf `"taille": false` dans son extension.json).
+fn size() -> Param {
+    Param { key: "taille".into(), name: "Taille".into(), kind: Knob::Range { min: 0.5, max: 2.0, step: 0.25, default: 1.0, unit: "%".into() } }
 }
 
-/// La valeur d'un reglage (sa valeur d'origine si le joueur n'y a pas touche).
+/// Les reglages d'une extension.
+pub fn params(id: &str) -> Vec<Param> {
+    with_catalog(|c| c.iter().find(|i| i.id == id).map(|i| i.params.clone())).unwrap_or_else(|| vec![size()])
+}
+
+/// La valeur d'un reglage (sa valeur d'origine si le joueur n'y a pas touche ; 1 pour un reglage inconnu).
 pub fn param(st: &Settings, id: &str, key: &str) -> f32 {
     let Some(p) = params(id).into_iter().find(|p| p.key == key) else { return 1.0 };
     let v = st.ext_opts.get(&format!("{id}.{key}")).copied().unwrap_or(p.kind.default());
@@ -127,6 +104,7 @@ pub fn param(st: &Settings, id: &str, key: &str) -> f32 {
 }
 
 /// Un reglage oui ou non.
+#[cfg(test)]
 pub fn flag(st: &Settings, id: &str, key: &str) -> bool {
     param(st, id, key) >= 0.5
 }
@@ -150,7 +128,7 @@ pub fn reset_params(st: &mut Settings, id: &str) {
 /// Une valeur de reglage a l'ecran : « 125 % », « 64 blocs ».
 pub fn shown(kind: &Knob, v: f32) -> String {
     match kind {
-        Knob::Range { unit: "%", .. } => format!("{:.0} %", v * 100.0),
+        Knob::Range { unit, .. } if unit == "%" => format!("{:.0} %", v * 100.0),
         Knob::Range { unit, .. } => format!("{v:.0}{unit}"),
         Knob::Flag { .. } => (if v >= 0.5 { "oui" } else { "non" }).to_string(),
     }
@@ -164,9 +142,9 @@ fn changed() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Les extensions installees.
+// Les extensions : celles du jeu et celles du dossier `extensions`.
 
-/// Une extension du dossier `extensions`.
+/// Une extension du jeu ou du dossier `extensions`.
 #[derive(Clone)]
 pub struct Installed {
     pub id: String,
@@ -174,9 +152,14 @@ pub struct Installed {
     pub description: String,
     pub author: String,
     pub version: String,
-    /// L'archive .zip de l'extension ; None pour un dossier (une extension en cours d'ecriture).
+    /// L'archive .zip de l'extension ; None pour un dossier (une extension en cours d'ecriture, ou du jeu).
     pub file: Option<PathBuf>,
     pub path: PathBuf,
+    /// Livree avec le jeu.
+    pub builtin: bool,
+    /// Allumee tant que le joueur n'a rien choisi.
+    pub on: bool,
+    pub params: Vec<Param>,
 }
 
 struct Manifest {
@@ -185,58 +168,106 @@ struct Manifest {
     description: String,
     author: String,
     version: String,
+    on: bool,
+    params: Vec<Param>,
 }
 
+/// Lit un extension.json. Ses reglages s'ecrivent comme ceux des mods :
+/// `{"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 64, "min": 32, "max": 128, "pas": 16, "unite": " blocs"}`
+/// ou `{"cle": "ping", "nom": "Ping", "type": "interrupteur", "defaut": true}`.
 fn manifest(text: &str) -> Result<Manifest, String> {
     let v: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("extension.json illisible : {e}"))?;
-    let field = |k: &str, max: usize| v[k].as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).take(max).collect::<String>();
+    let clean = |s: &str, max: usize| s.chars().filter(|c| !c.is_control()).take(max).collect::<String>();
+    let field = |k: &str, max: usize| clean(v[k].as_str().unwrap_or_default(), max);
     let id = field("id", 32);
     if !shared::mods::valid_id(&id) {
         return Err("extension.json : « id » doit faire de 2 à 32 minuscules, chiffres et tirets".into());
     }
-    if BUILTINS.iter().any(|b| b.id == id) {
-        return Err(format!("extension.json : « {id} » est le nom d'une extension du jeu"));
+    let mut params = Vec::new();
+    if v["taille"].as_bool() != Some(false) {
+        params.push(size());
+    }
+    for r in v["reglages"].as_array().into_iter().flatten().take(16) {
+        let key = clean(r["cle"].as_str().unwrap_or_default(), 32).to_lowercase();
+        if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') || params.iter().any(|p: &Param| p.key == key) {
+            return Err(format!("extension.json : réglage « {key} » : « cle » doit être un mot unique (lettres, chiffres, _ et -)"));
+        }
+        let name = clean(r["nom"].as_str().unwrap_or(&key), 48);
+        let kind = match r["type"].as_str().unwrap_or("nombre") {
+            "interrupteur" => Knob::Flag { default: r["defaut"].as_bool().unwrap_or(false) },
+            "nombre" => {
+                let f = |k: &str, d: f64| r[k].as_f64().unwrap_or(d) as f32;
+                let (min, max) = (f("min", 0.0), f("max", 1.0));
+                if !(min < max) {
+                    return Err(format!("extension.json : réglage « {key} » : « min » doit être plus petit que « max »"));
+                }
+                let step = f("pas", ((max - min) / 10.0) as f64).max((max - min) / 1000.0);
+                Knob::Range { min, max, step, default: f("defaut", min as f64).clamp(min, max), unit: clean(r["unite"].as_str().unwrap_or_default(), 12) }
+            }
+            t => return Err(format!("extension.json : réglage « {key} » : type « {t} » inconnu (nombre ou interrupteur)")),
+        };
+        params.push(Param { key, name, kind });
     }
     let name = field("name", 48);
-    Ok(Manifest { name: if name.is_empty() { id.clone() } else { name }, id, description: field("description", 200), author: field("author", 48), version: field("version", 16) })
+    Ok(Manifest {
+        name: if name.is_empty() { id.clone() } else { name },
+        id,
+        description: field("description", 200),
+        author: field("author", 48),
+        version: field("version", 16),
+        on: v["allumee"].as_bool().unwrap_or(true),
+        params,
+    })
 }
 
-/// Lit une archive : son manifeste et son script. Les fichiers sont a la racine, ou dans un seul dossier.
-fn read_zip(bytes: &[u8]) -> Result<(Manifest, Option<String>), String> {
+/// Lit une archive : son manifeste et son programme. Les fichiers sont a la racine, ou dans un seul dossier.
+fn read_zip(bytes: &[u8]) -> Result<(Manifest, Option<Vec<u8>>), String> {
     use std::io::Read;
     if bytes.len() > MAX_SIZE {
-        return Err("extension trop grosse (4 Mo au plus)".into());
+        return Err("extension trop grosse (8 Mo au plus)".into());
     }
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("archive illisible : {e}"))?;
     let json = zip.file_names().filter(|n| n.ends_with("extension.json")).min_by_key(|n| n.matches('/').count()).map(str::to_string).ok_or("extension.json absent de l'archive")?;
     let prefix = json.trim_end_matches("extension.json").to_string();
-    let mut read = |name: &str| -> Option<String> {
+    let mut read = |name: &str| -> Option<Vec<u8>> {
         let mut f = zip.by_name(name).ok()?;
-        let mut s = String::new();
-        f.by_ref().take(MAX_SIZE as u64).read_to_string(&mut s).ok()?;
+        let mut s = Vec::new();
+        f.by_ref().take(MAX_SIZE as u64 * 4).read_to_end(&mut s).ok()?;
         Some(s)
     };
-    let m = manifest(&read(&json).ok_or("extension.json illisible")?)?;
-    Ok((m, read(&format!("{prefix}extension.lua"))))
+    let m = manifest(&String::from_utf8_lossy(&read(&json).ok_or("extension.json illisible")?))?;
+    Ok((m, read(&format!("{prefix}extension.wasm"))))
 }
 
-/// Les extensions du dossier `extensions`, par ordre de nom.
-pub fn scan() -> Vec<Installed> {
-    let Ok(entries) = std::fs::read_dir(DIR) else { return Vec::new() };
+/// Les extensions d'un dossier, par ordre de nom.
+fn scan_dir(dir: &Path, builtin: bool) -> Vec<Installed> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut out: Vec<Installed> = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         let found = if path.is_dir() && path.join("extension.json").exists() {
             std::fs::read_to_string(path.join("extension.json")).map_err(|e| e.to_string()).and_then(|t| manifest(&t)).map(|m| (m, None))
-        } else if path.is_file() && name.ends_with(".zip") && !name.starts_with('.') {
+        } else if path.is_file() && name.ends_with(".zip") && !name.starts_with('.') && !builtin {
             std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| read_zip(&b)).map(|(m, _)| (m, Some(path.clone())))
         } else {
             continue;
         };
         match found {
+            Ok((m, _)) if !builtin && builtins().iter().any(|b| b.id == m.id) => eprintln!("[extension] {name} : « {} » est le nom d'une extension du jeu", m.id),
             // Deux copies de la meme extension : la premiere trouvee l'emporte.
-            Ok((m, file)) if !out.iter().any(|i| i.id == m.id) => out.push(Installed { id: m.id, name: m.name, description: m.description, author: m.author, version: m.version, file, path }),
+            Ok((m, file)) if !out.iter().any(|i| i.id == m.id) => out.push(Installed {
+                id: m.id,
+                name: m.name,
+                description: m.description,
+                author: m.author,
+                version: m.version,
+                file,
+                path,
+                builtin,
+                on: m.on,
+                params: m.params,
+            }),
             Ok(_) => {}
             Err(e) => eprintln!("[extension] {name} : {e}"),
         }
@@ -245,37 +276,54 @@ pub fn scan() -> Vec<Installed> {
     out
 }
 
-/// Le script d'une extension installee.
-fn script_of(i: &Installed) -> Option<String> {
+/// Les extensions du dossier `extensions`, par ordre de nom.
+pub fn scan() -> Vec<Installed> {
+    scan_dir(Path::new(DIR), false)
+}
+
+thread_local! {
+    static BUILTINS: Vec<Installed> = {
+        // Les extensions du jeu, dans l'ordre ou le joueur les connait.
+        let order = ["boussole", MINIMAP, "images-ping", NIGHT, "equipement"];
+        let mut v = scan_dir(Path::new(GAME_DIR), true);
+        v.sort_by_key(|i| order.iter().position(|o| *o == i.id).unwrap_or(order.len()));
+        v
+    };
+    /// Toutes les extensions connues (du jeu, puis du dossier), relues quand le dossier change.
+    static CATALOG: RefCell<Option<(u32, Vec<Installed>)>> = const { RefCell::new(None) };
+}
+
+/// Les extensions livrees avec le jeu.
+pub fn builtins() -> Vec<Installed> {
+    BUILTINS.with(|b| b.clone())
+}
+
+fn with_catalog<R>(f: impl FnOnce(&[Installed]) -> R) -> R {
+    CATALOG.with(|c| {
+        let generation = GENERATION.load(Ordering::Relaxed);
+        let mut c = c.borrow_mut();
+        if c.as_ref().is_none_or(|(g, _)| *g != generation) {
+            let mut all = builtins();
+            all.extend(scan());
+            *c = Some((generation, all));
+        }
+        f(&c.as_ref().map(|c| c.1.as_slice()).unwrap_or_default())
+    })
+}
+
+/// Le programme d'une extension.
+fn program_of(i: &Installed) -> Option<Vec<u8>> {
     match &i.file {
         Some(zip) => read_zip(&std::fs::read(zip).ok()?).ok()?.1,
-        None => std::fs::read_to_string(i.path.join("extension.lua")).ok(),
+        None => std::fs::read(i.path.join("extension.wasm")).ok(),
     }
 }
 
-/// Ce que contient une extension neuve : un exemple court, a modifier.
-const TEMPLATE_LUA: &str = r#"-- Une extension : elle dessine par-dessus le jeu, chez vous seulement.
--- Modifiez ce fichier, puis Parametres -> Extensions -> Recharger (ou relancez la partie).
--- Tout ce que l'on peut appeler est decrit dans docs/extensions.md.
-
--- L'evenement « hud » arrive a chaque image : on y dessine.
-on("hud", function()
-  local largeur, hauteur = draw.screen()
-  -- L'heure du jeu, en bas a gauche, au-dessus du chat.
-  local h = game.time()
-  local texte = string.format("%02d:%02d", math.floor(h), math.floor((h % 1) * 60))
-  draw.rect(2, hauteur - 44, draw.text_width(texte) + 6, 11, 0, 0, 0, 0.45)
-  draw.text(5, hauteur - 42, texte, 1, 0.92, 0.7)
-end)
-
--- Une touche enfoncee en jeu : son nom (« KeyK », « Digit1 », « F7 »...).
-on("key", function(touche)
-  if touche == "KeyK" then
-    local vie, vie_max = player.health()
-    chat("Il me reste " .. vie .. " points de vie sur " .. vie_max .. ".")
-  end
-end)
-"#;
+/// Ce que contient une extension neuve : un exemple court, a modifier, deja compile.
+const TEMPLATE_GO: &str = include_str!("../../modeles/extension-go/main.go");
+const TEMPLATE_WASM: &[u8] = include_bytes!("../../modeles/extension-go/extension.wasm");
+const TEMPLATE_BUILD_SH: &str = include_str!("../../modeles/extension-go/construire.sh");
+const TEMPLATE_BUILD_BAT: &str = include_str!("../../modeles/extension-go/construire.bat");
 
 /// Cree une extension neuve dans le dossier `extensions` et rend son dossier.
 pub fn create() -> Result<PathBuf, String> {
@@ -297,10 +345,21 @@ pub fn create() -> Result<PathBuf, String> {
         "version": "1.0.0",
         "description": "Ce que fait l'extension, en une phrase.",
         "author": "Moi",
+        "reglages": [{"cle": "secondes", "nom": "Secondes", "type": "interrupteur", "defaut": false}],
     });
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("extension.json"), serde_json::to_string_pretty(&json).unwrap_or_default()).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("extension.lua"), TEMPLATE_LUA).map_err(|e| e.to_string())?;
+    let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).map_err(|e| e.to_string());
+    write("extension.json", serde_json::to_string_pretty(&json).unwrap_or_default().as_bytes())?;
+    write("main.go", TEMPLATE_GO.as_bytes())?;
+    write("go.mod", format!("module {id}\n\ngo 1.24\n").as_bytes())?;
+    write("extension.wasm", TEMPLATE_WASM)?;
+    write("construire.sh", TEMPLATE_BUILD_SH.as_bytes())?;
+    write("construire.bat", TEMPLATE_BUILD_BAT.as_bytes())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir.join("construire.sh"), std::fs::Permissions::from_mode(0o755));
+    }
     changed();
     Ok(dir)
 }
@@ -352,7 +411,7 @@ async fn fetch_list() -> Result<Vec<Entry>, String> {
             size: v["size_bytes"].as_u64().unwrap_or(0),
             sha256: field(v, "sha256"),
         })
-        .filter(|e| shared::mods::valid_id(&e.id) && !BUILTINS.iter().any(|b| b.id == e.id))
+        .filter(|e| shared::mods::valid_id(&e.id) && !builtins().iter().any(|b| b.id == e.id))
         .collect())
 }
 
@@ -467,7 +526,7 @@ impl Page {
         self.note = Some(match create() {
             Ok(dir) => {
                 crate::plat::open_path(&dir.to_string_lossy());
-                format!("Extension créée dans {} : modifiez extension.lua.", dir.display())
+                format!("Extension créée dans {} : modifiez main.go, puis lancez construire.", dir.display())
             }
             Err(e) => format!("Extension non créée : {e}"),
         });
@@ -483,8 +542,9 @@ impl Page {
     }
 }
 
+
 // ---------------------------------------------------------------------------------------------------------------
-// Les scripts des extensions installees.
+// Les programmes des extensions allumees.
 
 /// Fonctions propres aux extensions (les autres sont celles des scripts d'ecran des mods).
 mod eop {
@@ -498,97 +558,180 @@ mod eop {
     pub const HELD: u32 = 507;
     pub const ARMOR: u32 = 508;
     pub const MODE: u32 = 509;
+    pub const SETTING: u32 = 510;
+    pub const MAP: u32 = 511;
+    pub const NEARBY: u32 = 512;
+    pub const CAVE: u32 = 513;
+    pub const NIGHT: u32 = 514;
+    pub const RESERVE: u32 = 515;
+    pub const DEBUG: u32 = 516;
+    pub const COUNT: u32 = 517;
+    pub const OFFHAND: u32 = 518;
+    pub const PLAYER_POS: u32 = 519;
 }
 
-const EXT_PRELUDE: &str = r#"
-game = {
-  fps = function() return call(500) end,
-  ping = function() return call(501) end,
-  time = function() return call(502) end,
-  dimension = function() return call(503) end,
-  mode = function() return call(509) end,
+/// La place que les extensions ont prise a l'ecran (en pixels), et ce qu'elles demandent au jeu, pour une image.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub(crate) struct Layout {
+    /// Hauteur prise en haut au milieu (les barres de boss descendent d'autant).
+    pub top: f32,
+    /// Hauteur prise en haut a gauche (l'annonce de la musique descend d'autant).
+    pub top_left: f32,
+    /// Largeur prise a droite (les effets se rangent a sa gauche).
+    pub right: f32,
+    /// Ou commencent les notifications en haut a droite.
+    pub toasts: Option<f32>,
+    /// Hauteur et largeur prises en bas a droite (les sous-titres s'en ecartent).
+    pub corner: (f32, f32),
+    /// La lumiere de la vision nocturne, si une extension l'allume.
+    pub night: Option<f32>,
 }
-player.health = function() return call(504) end
-player.food = function() return call(505) end
-player.look = function() return call(506) end
-player.held = function() return call(507) end
-player.armor = function(i) return call(508, i) end
-send = function() end
-"#;
+
+thread_local! {
+    /// Le jeu, prete aux extensions le temps de leurs appels.
+    static LENT: Cell<*const App> = const { Cell::new(std::ptr::null()) };
+}
+
+/// Prete le jeu aux extensions jusqu'a ce que la valeur rendue disparaisse.
+struct Lend;
+
+impl Lend {
+    fn new(app: &App) -> Lend {
+        LENT.set(app as *const App);
+        Lend
+    }
+}
+
+impl Drop for Lend {
+    fn drop(&mut self) {
+        LENT.set(std::ptr::null());
+    }
+}
+
+fn with_app<R>(f: impl FnOnce(&App) -> R) -> Option<R> {
+    let p = LENT.get();
+    // SAFETY : le pointeur n'est pose que par `Lend::new`, d'une reference qui vit plus longtemps que le `Lend`, et
+    // efface quand il disparait ; le jeu n'est alors que lu.
+    (!p.is_null()).then(|| f(unsafe { &*p }))
+}
+
+fn num(a: &[Val], i: usize) -> Option<f64> {
+    match a.get(i) {
+        Some(Val::Num(n)) if n.is_finite() => Some(*n),
+        _ => None,
+    }
+}
 
 /// Un objet vu d'une extension : son nom, son nombre, l'usure qui lui reste, son usure neuve, son numero.
-#[derive(Clone, Default)]
-struct ItemView(Option<(String, u8, u16, u16, u16)>);
-
-impl ItemView {
-    fn of(st: Option<Stack>) -> ItemView {
-        ItemView(st.map(|s| (shared::items::name(s.id), s.n, s.dur, shared::items::max_dur(s.id), s.id)))
-    }
-    fn vals(&self) -> Vec<Val> {
-        match &self.0 {
-            Some((name, n, dur, max, id)) => vec![Val::Str(name.clone()), Val::Num(*n as f64), Val::Num(*dur as f64), Val::Num(*max as f64), Val::Num(*id as f64)],
-            None => vec![Val::Nil],
-        }
+fn item_vals(st: Option<Stack>) -> Vec<Val> {
+    match st {
+        Some(s) => vec![
+            Val::Str(shared::items::name(s.id)),
+            Val::Num(s.n as f64),
+            Val::Num(s.dur as f64),
+            Val::Num(shared::items::max_dur(s.id) as f64),
+            Val::Num(s.id as f64),
+        ],
+        None => vec![Val::Nil],
     }
 }
 
-/// Ce que les scripts voient du jeu a cette image.
-#[derive(Clone, Default)]
-struct Seen {
-    fps: f32,
-    ping: f32,
-    time: f32,
-    dim: u8,
-    mode: u8,
-    health: (f32, f32),
-    food: f32,
-    look: (f32, f32),
-    held: ItemView,
-    armor: [ItemView; 4],
-}
-
-fn api(id: &str, state: &Rc<RefCell<State>>, seen: &Rc<RefCell<Seen>>) -> Api {
+fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<RefCell<Layout>>) -> Api {
     let base = cm::api(id, state);
-    let (state, seen) = (state.clone(), seen.clone());
+    let (id, state, scale, next) = (id.to_string(), state.clone(), scale.clone(), next.clone());
     Rc::new(move |code: u32, a: &[Val]| -> Result<Vec<Val>, String> {
         let n = |v: f32| Val::Num(v as f64);
-        let s = seen.borrow();
-        Ok(match code {
-            eop::FPS => vec![n(s.fps.round())],
-            eop::PING => vec![n(s.ping.round())],
-            eop::TIME => vec![n(s.time)],
-            eop::DIMENSION => vec![n(s.dim as f32)],
-            eop::MODE => vec![n(s.mode as f32)],
-            eop::HEALTH => vec![n(s.health.0), n(s.health.1)],
-            eop::FOOD => vec![n(s.food)],
-            eop::LOOK => vec![n(s.look.0), n(s.look.1)],
-            eop::HELD => s.held.vals(),
-            eop::ARMOR => {
-                let i = match a.first() {
-                    Some(Val::Num(i)) if (1.0..=4.0).contains(i) => *i as usize - 1,
-                    _ => return Err("player.armor(i) : i va de 1 (tête) à 4 (pieds)".into()),
-                };
-                s.armor[i].vals()
+        let k = scale.get();
+        match code {
+            eop::NIGHT => {
+                next.borrow_mut().night = Some(num(a, 0).unwrap_or(1.0).clamp(0.0, 1.0) as f32);
+                return Ok(Vec::new());
             }
-            // Une icone se demande aussi par le numero de l'objet (celui que rendent player.held et player.armor).
+            eop::RESERVE => {
+                let (x, y) = (num(a, 1).unwrap_or(0.0).clamp(0.0, 4096.0) as f32 * k, num(a, 2).unwrap_or(0.0).clamp(0.0, 4096.0) as f32 * k);
+                let mut l = next.borrow_mut();
+                match a.first() {
+                    Some(Val::Str(z)) if z == "haut" => l.top = l.top.max(x),
+                    Some(Val::Str(z)) if z == "haut-gauche" => l.top_left = l.top_left.max(x),
+                    Some(Val::Str(z)) if z == "droite" => l.right = l.right.max(x),
+                    Some(Val::Str(z)) if z == "notifications" => l.toasts = Some(l.toasts.unwrap_or(0.0).max(x)),
+                    Some(Val::Str(z)) if z == "bas-droite" => l.corner = (l.corner.0.max(x), l.corner.1.max(y)),
+                    _ => return Err("reserve : la zone est « haut », « haut-gauche », « droite », « notifications » ou « bas-droite »".into()),
+                }
+                return Ok(Vec::new());
+            }
+            // Une icone se demande aussi par le numero de l'objet (celui que rendent Held et Armor).
             op::C_ICON if matches!(a.get(3), Some(Val::Num(_))) => {
                 let mut st = state.borrow_mut();
-                if let (Some(Val::Num(x)), Some(Val::Num(y)), Some(Val::Num(id))) = (a.first(), a.get(1), a.get(3)) {
-                    if st.draws.len() < 2000 && *id >= 0.0 && *id < u16::MAX as f64 {
-                        let size = match a.get(2) {
-                            Some(Val::Num(z)) => *z as f32,
-                            _ => 16.0,
-                        };
-                        st.draws.push(Draw::Icon { x: *x as f32, y: *y as f32, size, id: *id as u16 });
+                if let (Some(x), Some(y), Some(item)) = (num(a, 0), num(a, 1), num(a, 3)) {
+                    if st.draws.len() < 2000 && (0.0..u16::MAX as f64).contains(&item) {
+                        st.draws.push(Draw::Icon { x: x as f32, y: y as f32, size: num(a, 2).unwrap_or(16.0) as f32, id: item as u16 });
                     }
                 }
-                Vec::new()
+                return Ok(Vec::new());
             }
-            _ => {
-                drop(s);
-                return base(code, a);
-            }
-        })
+            500..=599 => {}
+            _ => return base(code, a),
+        }
+        // Ce qui se lit dans le jeu ; rien hors d'une partie (les essais).
+        let got = with_app(|app| -> Result<Vec<Val>, String> {
+            Ok(match code {
+                eop::FPS => vec![n(app.fps.round())],
+                eop::PING => vec![n(app.ping_ms.round())],
+                eop::TIME => vec![n((app.time * 24.0 + 6.0) % 24.0)],
+                eop::DIMENSION => vec![n(app.dim as f32)],
+                eop::MODE => vec![n(app.mode as f32)],
+                eop::DEBUG => vec![Val::Bool(app.debug)],
+                eop::HEALTH => vec![n(app.hp), Val::Num(app.attr(false, app.me, shared::zokusei::MAX_HEALTH, 20.0))],
+                eop::FOOD => vec![n(app.hunger)],
+                eop::LOOK => vec![n(bearing(app.yaw)), n(app.pitch.to_degrees())],
+                eop::HELD => item_vals(app.inv.get(app.sel).copied().flatten()),
+                eop::OFFHAND => item_vals(app.offhand),
+                eop::ARMOR => {
+                    let i = match num(a, 0) {
+                        Some(i) if (1.0..=4.0).contains(&i) => i as usize - 1,
+                        _ => return Err("armor(i) : i va de 1 (tête) à 4 (pieds)".into()),
+                    };
+                    item_vals(app.armor.get(i).copied().flatten())
+                }
+                eop::COUNT => vec![Val::Num(num(a, 0).map_or(0, |i| app.count_of(i as u16)) as f64)],
+                eop::PLAYER_POS => app.abs(app.pos).map(Val::Num).to_vec(),
+                eop::SETTING => {
+                    let key = match a.first() {
+                        Some(Val::Str(key)) => key,
+                        _ => return Err("setting(clé) : un texte est attendu".into()),
+                    };
+                    vec![n(param(&app.opts, &id, key))]
+                }
+                eop::CAVE => vec![app.map_cave().map_or(Val::Nil, |y| Val::Num(y as f64))],
+                eop::NEARBY => {
+                    let r = num(a, 0).unwrap_or(32.0).clamp(1.0, 256.0) as f32;
+                    let mut out = Vec::new();
+                    let mut put = |kind: &str, p: glam::Vec3| {
+                        if p.distance(app.pos) <= r && out.len() < 3 * 512 {
+                            let w = app.abs(p);
+                            out.extend([Val::Str(kind.into()), Val::Num(w[0]), Val::Num(w[2])]);
+                        }
+                    };
+                    for o in app.others.values() {
+                        put("joueur", o.shown);
+                    }
+                    for m in app.mobs.values() {
+                        put(if shared::mobs::hostile(m.kind) { "hostile" } else { "creature" }, m.shown);
+                    }
+                    out
+                }
+                eop::MAP => {
+                    let (Some(x), Some(z), Some(w), Some(d)) = (num(a, 0), num(a, 1), num(a, 2), num(a, 3)) else {
+                        return Err("map(x, z, largeur, profondeur, plafond) : des nombres sont attendus".into());
+                    };
+                    let (w, d) = (w.clamp(1.0, 256.0) as i32, d.clamp(1.0, 256.0) as i32);
+                    vec![Val::Str(app.map_cols(x.floor() as i32, z.floor() as i32, w, d, num(a, 4).map(|c| c.floor() as i32)))]
+                }
+                _ => return Err(format!("fonction n° {code} inconnue de cette version du jeu")),
+            })
+        });
+        got.unwrap_or(Ok(vec![Val::Nil]))
     })
 }
 
@@ -596,39 +739,57 @@ struct Running {
     id: String,
     state: Rc<RefCell<State>>,
     script: Script,
+    /// L'echelle de son dessin : celle de l'interface fois son reglage de taille.
+    scale: Rc<Cell<f32>>,
 }
 
-/// Les scripts des extensions allumees, dans la partie en cours.
+/// Les programmes des extensions allumees, dans la partie en cours.
 #[derive(Default)]
 pub struct Runtime {
     /// Ce qui a ete charge : le numero du dossier et les extensions allumees.
     loaded: Option<(u32, Vec<String>)>,
     running: Vec<Running>,
-    seen: Rc<RefCell<Seen>>,
+    /// La place prise a la derniere image, et celle que prend l'image en cours.
+    pub(crate) layout: Layout,
+    next: Rc<RefCell<Layout>>,
+    /// Lignes a ecrire dans le chat du joueur.
+    chat: Vec<String>,
 }
 
 impl Runtime {
-    /// Charge les scripts des extensions allumees, si le dossier ou les interrupteurs ont change.
+    /// Charge les programmes des extensions allumees, si le dossier ou les interrupteurs ont change.
     fn sync(&mut self, st: &Settings) {
         let generation = GENERATION.load(Ordering::Relaxed);
-        let wanted: Vec<String> = st.extensions.iter().filter(|(_, on)| !**on).map(|(id, _)| id.clone()).collect();
-        if self.loaded.as_ref().is_some_and(|(g, off)| *g == generation && *off == wanted) {
+        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| on(st, &i.id)).map(|i| i.id.clone()).collect());
+        if self.loaded.as_ref().is_some_and(|(g, ids)| *g == generation && *ids == wanted) {
             return;
         }
-        self.loaded = Some((generation, wanted));
-        self.running.clear();
-        for i in scan().into_iter().filter(|i| on(st, &i.id)) {
-            let Some(source) = script_of(&i) else { continue };
+        self.loaded = Some((generation, wanted.clone()));
+        // Celles qui tournent deja gardent leur etat ; les autres demarrent.
+        self.running.retain(|r| wanted.contains(&r.id));
+        let all = with_catalog(|c| c.to_vec());
+        for i in all.iter().filter(|i| wanted.contains(&i.id)) {
+            if self.running.iter().any(|r| r.id == i.id) {
+                continue;
+            }
+            let Some(bytes) = program_of(i) else {
+                eprintln!("[extension {}] extension.wasm absent : construisez-la (construire.sh ou construire.bat)", i.id);
+                continue;
+            };
             let state = Rc::new(RefCell::new(State::default()));
-            let prelude = cm::prelude().replacen("\nreturn function(kind", &format!("{EXT_PRELUDE}\nreturn function(kind"), 1);
-            match Script::lua(&format!("{}/extension.lua", i.id), &prelude, &source, api(&i.id, &state, &self.seen)) {
+            let scale = Rc::new(Cell::new(1.0));
+            match Script::wasm(&bytes, api(&i.id, &state, &scale, &self.next), Side::Extension) {
                 Ok(script) => {
-                    println!("Extension chargée : {} {}", i.name, i.version);
-                    self.running.push(Running { id: i.id, state, script });
+                    if !i.builtin {
+                        println!("Extension chargée : {} {}", i.name, i.version);
+                    }
+                    self.running.push(Running { id: i.id.clone(), state, script, scale });
                 }
-                Err(e) => eprintln!("[extension {}] extension.lua n'a pas pu être chargé : {e}", i.id),
+                Err(e) => eprintln!("[extension {}] extension.wasm n'a pas pu être chargé : {e}", i.id),
             }
         }
+        // Dans l'ordre du catalogue : celles du jeu dessinent les premieres.
+        self.running.sort_by_key(|r| all.iter().position(|i| i.id == r.id));
     }
 
     fn emit(&mut self, event: &str, args: &[Val]) {
@@ -650,10 +811,7 @@ impl Runtime {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// La mini-carte : les colonnes autour du joueur, gardees d'une image a l'autre et relues peu a peu.
-
-/// Blocs de cote de la mini-carte.
-const MAP: i32 = 64;
+// La carte vue du ciel : les colonnes autour du joueur, gardees d'une image a l'autre et relues peu a peu.
 
 #[derive(Default)]
 struct MapCache {
@@ -661,30 +819,16 @@ struct MapCache {
     cols: HashMap<(i32, i32), ([u8; 3], i32, f32)>,
     /// Ce qui oblige a tout relire : l'origine, le monde, le plafond de la vue en grotte.
     key: ([i32; 2], u8, Option<i32>),
-    /// Augmente quand une colonne lue change d'aspect : le dessin est alors a refaire.
-    version: u64,
-    /// Le dernier dessin (ses rectangles) et ce dont il depend : la case du joueur, la portee, la grotte, la
-    /// version des colonnes et la place a l'ecran. Il resert tant que rien de cela ne bouge.
-    drawn: Option<(MapDraw, Vec<([f32; 4], [f32; 4])>)>,
-    /// La case du joueur et la portee pour lesquelles plus aucune colonne ne manque : inutile de les chercher.
-    full: Option<(i32, i32, i32)>,
-    /// Ou en est la relecture des colonnes vieillies (une case apres l'autre).
-    cursor: usize,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct MapDraw {
-    at: (i32, i32),
-    n: i32,
-    cave: Option<i32>,
-    version: u64,
-    screen: [f32; 3],
+    /// L'image pour laquelle les budgets ci-dessous valent, et ce qu'il en reste.
+    frame: f32,
+    new_left: usize,
+    old_left: usize,
 }
 
 /// Colonnes manquantes lues par image (on arrive dans un endroit neuf), et colonnes vieillies relues par image :
 /// peu a la fois, pour ne jamais faire d'a-coup.
 const MAP_NEW: usize = 1400;
-const MAP_OLD: usize = 48;
+const MAP_OLD: usize = 64;
 
 thread_local! {
     static MAP_CACHE: RefCell<MapCache> = RefCell::new(MapCache::default());
@@ -699,195 +843,46 @@ fn mul(c: [u8; 3], k: f32) -> [u8; 3] {
     c.map(|v| (v as f32 * k).clamp(0.0, 255.0) as u8)
 }
 
-fn rgba(c: [u8; 3], a: f32) -> [f32; 4] {
-    [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, a]
-}
-
-/// La couleur d'une jauge d'usure : verte pleine, rouge vide.
-fn wear_color(k: f32) -> [f32; 4] {
-    let k = k.clamp(0.0, 1.0);
-    [(2.0 * (1.0 - k)).min(1.0), (2.0 * k).min(1.0) * 0.9 + 0.1, 0.25, 1.0]
-}
-
 impl App {
-    /// La vision nocturne de l'extension : allumee, et pas eteinte par sa touche.
+    /// La vision nocturne : une extension l'allume, et sa touche ne l'a pas eteinte.
     pub(crate) fn ext_night_vision(&self) -> bool {
-        on(&self.opts, NIGHT) && !self.night_off
+        self.ext.borrow().layout.night.is_some() && !self.night_off
     }
 
-    /// La lumiere de la vision nocturne (son reglage d'intensite).
+    /// La lumiere de la vision nocturne.
     pub(crate) fn ext_night_level(&self) -> f32 {
-        param(&self.opts, NIGHT, "intensite")
+        self.ext.borrow().layout.night.unwrap_or(0.0)
     }
 
-    /// L'echelle d'une extension du jeu : celle de l'interface fois son reglage de taille.
-    fn ext_scale(&self, id: &str, s: f32) -> f32 {
-        s * param(&self.opts, id, "taille")
+    /// La place que prennent les extensions en haut au milieu (les barres de boss descendent d'autant).
+    pub(crate) fn ext_top(&self, _s: f32) -> f32 {
+        self.ext.borrow().layout.top
     }
 
-    /// La place que prend la boussole en haut de l'ecran (les barres de boss descendent d'autant).
-    pub(crate) fn ext_top(&self, s: f32) -> f32 {
-        if on(&self.opts, COMPASS) && self.joined {
-            let k = self.ext_scale(COMPASS, s);
-            if flag(&self.opts, COMPASS, "degres") { 24.0 * k } else { 15.0 * k }
-        } else {
-            0.0
-        }
+    /// La place que prennent les extensions en haut a gauche.
+    pub(crate) fn ext_top_left(&self, _s: f32) -> f32 {
+        self.ext.borrow().layout.top_left
     }
 
-    /// La place que prend la mini-carte a droite (les effets se rangent a sa gauche).
-    pub(crate) fn ext_right(&self, s: f32) -> f32 {
-        if on(&self.opts, MINIMAP) && self.joined {
-            self.map_size(s) + 8.0 * s
-        } else {
-            0.0
-        }
+    /// La place que prennent les extensions a droite (les effets se rangent a leur gauche).
+    pub(crate) fn ext_right(&self, _s: f32) -> f32 {
+        self.ext.borrow().layout.right
     }
 
-    /// Le cote de la mini-carte a l'ecran.
-    fn map_size(&self, s: f32) -> f32 {
-        (MAP as f32 * self.ext_scale(MINIMAP, s)).floor()
-    }
-
-    /// Le haut de la mini-carte : sous la languette des amis.
-    fn map_top(s: f32) -> f32 {
-        26.0 * s
-    }
-
-    /// Ou commencent les notifications en haut a droite : sous la languette des amis, ou sous la mini-carte (et ses
-    /// coordonnees) quand elle est la.
+    /// Ou commencent les notifications en haut a droite : sous la languette des amis, ou sous ce que les extensions
+    /// y ont mis (la mini-carte).
     pub(crate) fn ext_toasts_top(&self, s: f32) -> f32 {
-        if on(&self.opts, MINIMAP) && self.joined {
-            let k = self.ext_scale(MINIMAP, s);
-            let coords = if flag(&self.opts, MINIMAP, "coordonnees") { 14.0 * k } else { 2.0 * s };
-            (App::map_top(s) + self.map_size(s) + coords + 4.0 * s).floor()
-        } else {
-            26.0 * s
-        }
+        self.ext.borrow().layout.toasts.map_or(26.0 * s, |t| t.max(26.0 * s).floor())
     }
 
-    /// La hauteur et la largeur de la colonne de l'equipement (les sous-titres et la sauvegarde s'en ecartent).
-    pub(crate) fn ext_gear_size(&self, s: f32) -> (f32, f32) {
-        let rows = self.gear_rows();
-        if rows.is_empty() || !on(&self.opts, GEAR) || !self.joined {
-            return (0.0, 0.0);
-        }
-        let s = self.ext_scale(GEAR, s);
-        let tw = rows.iter().map(|(_, t, _)| Ui::text_width(t, s)).fold(0.0, f32::max);
-        (rows.len() as f32 * 18.0 * s + 6.0 * s, tw + 26.0 * s)
-    }
-
-    /// L'equipement montre : l'armure portee (tete en haut), puis l'objet tenu ; le texte et sa couleur.
-    fn gear_rows(&self) -> Vec<(Stack, String, [f32; 4])> {
-        let mut out = Vec::new();
-        // Le reglage « objet tenu » eteint : l'armure seule.
-        let tenu = flag(&self.opts, GEAR, "tenu");
-        let held = self.inv.get(self.sel).copied().flatten().filter(|_| tenu);
-        for st in self.armor.iter().copied().flatten().chain(held).chain(self.offhand.filter(|_| tenu)) {
-            let max = shared::items::max_dur(st.id);
-            let (text, color) = if max > 0 {
-                (format!("{}/{max}", st.dur), wear_color(st.dur as f32 / max as f32))
-            } else {
-                (format!("{}", self.count_of(st.id)), [1.0; 4])
-            };
-            out.push((st, text, color));
-        }
-        out
+    /// La hauteur et la largeur prises en bas a droite (l'equipement : les sous-titres et la sauvegarde s'en ecartent).
+    pub(crate) fn ext_gear_size(&self, _s: f32) -> (f32, f32) {
+        self.ext.borrow().layout.corner
     }
 
     /// Combien le joueur en porte en tout (pour un objet sans usure : des blocs, des fleches...).
     fn count_of(&self, id: u16) -> u32 {
         self.inv.iter().flatten().chain(self.offhand.iter()).filter(|s| s.id == id).map(|s| s.n as u32).sum()
-    }
-
-    /// Les extensions livrees avec le jeu, sous les fenetres et les menus.
-    pub(crate) fn draw_extensions(&self, ui: &mut Ui, s: f32) {
-        if !self.joined {
-            return;
-        }
-        if on(&self.opts, FPS) && !self.debug {
-            self.ext_fps(ui, s);
-        }
-        if on(&self.opts, COMPASS) {
-            self.ext_compass(ui, s);
-        }
-        if on(&self.opts, MINIMAP) {
-            self.ext_minimap(ui, s);
-        }
-        if on(&self.opts, GEAR) {
-            self.ext_gear(ui, s);
-        }
-    }
-
-    fn ext_fps(&self, ui: &mut Ui, s: f32) {
-        let ping_shown = flag(&self.opts, FPS, "ping");
-        let s = self.ext_scale(FPS, s);
-        let fps = self.fps.round();
-        let ping = self.ping_ms.round();
-        let fc = if fps >= 50.0 { [0.5, 1.0, 0.5, 1.0] } else if fps >= 25.0 { [1.0, 0.9, 0.4, 1.0] } else { [1.0, 0.45, 0.4, 1.0] };
-        let pc = if ping <= 80.0 { [0.5, 1.0, 0.5, 1.0] } else if ping <= 200.0 { [1.0, 0.9, 0.4, 1.0] } else { [1.0, 0.45, 0.4, 1.0] };
-        let (a, b) = (format!("{fps:.0} FPS"), format!("{ping:.0} ms"));
-        let (wa, wb, gap) = (Ui::text_width(&a, s), Ui::text_width(&b, s), 8.0 * s);
-        let (x, y) = (2.0 * s, 2.0 * s);
-        let bw = if ping_shown { wa + gap + wb + 8.0 * s } else { wa + 8.0 * s };
-        ui.rect(x, y, bw, 12.0 * s, [0.0, 0.0, 0.0, 0.45]);
-        ui.text(x + 4.0 * s, y + 2.0 * s, s, &a, fc);
-        if ping_shown {
-            ui.rect((x + 4.0 * s + wa + gap / 2.0).floor(), y + 3.0 * s, s, 6.0 * s, [1.0, 1.0, 1.0, 0.3]);
-            ui.text(x + 4.0 * s + wa + gap, y + 2.0 * s, s, &b, pc);
-        }
-    }
-
-    fn ext_compass(&self, ui: &mut Ui, s: f32) {
-        let degrees = flag(&self.opts, COMPASS, "degres");
-        let s = self.ext_scale(COMPASS, s);
-        let w = ui.w;
-        let bw = (200.0 * s).min(w * 0.45).floor();
-        let bh = 12.0 * s;
-        let (x0, y0) = (((w - bw) / 2.0).floor(), 2.0 * s);
-        let cx = (w / 2.0).floor();
-        let cap = bearing(self.yaw);
-        // On voit 140 degres de part et d'autre ; tout palit vers les bords.
-        let span = 140.0;
-        let ppd = bw / span;
-        ui.rect(x0, y0, bw, bh, [0.0, 0.0, 0.0, 0.45]);
-        ui.rect(x0, y0 + bh - s, bw, s, [1.0, 1.0, 1.0, 0.12]);
-        let first = ((cap - span / 2.0) / 15.0).ceil() as i32;
-        let last = ((cap + span / 2.0) / 15.0).floor() as i32;
-        for k in first..=last {
-            let deg = k * 15;
-            let off = deg as f32 - cap;
-            let x = cx + off * ppd;
-            let fade = (1.0 - (off.abs() / (span / 2.0))).clamp(0.0, 1.0).powf(0.6);
-            let name = match deg.rem_euclid(360) {
-                0 => "N",
-                45 => "NE",
-                90 => "E",
-                135 => "SE",
-                180 => "S",
-                225 => "SO",
-                270 => "O",
-                315 => "NO",
-                _ => "",
-            };
-            if name.is_empty() {
-                ui.rect(x.floor(), y0 + bh - 4.0 * s, s, 3.0 * s, [1.0, 1.0, 1.0, 0.6 * fade]);
-            } else {
-                let col = if name == "N" { [1.0, 0.35, 0.3, fade] } else if name.len() == 1 { [1.0, 1.0, 1.0, fade] } else { [0.75, 0.78, 0.85, fade] };
-                let tw = Ui::text_width(name, s);
-                ui.text((x - tw / 2.0).floor(), y0 + 2.0 * s, s, name, col);
-            }
-        }
-        // Le repere du milieu, et le cap en degres dessous.
-        ui.rect(cx - s, y0 - s, 2.0 * s, 2.0 * s, [0.95, 0.75, 0.2, 1.0]);
-        ui.rect(cx - s, y0 + bh - s, 2.0 * s, 2.0 * s, [0.95, 0.75, 0.2, 1.0]);
-        if !degrees {
-            return;
-        }
-        let deg = format!("{:.0}°", cap.round() % 360.0);
-        let tw = Ui::text_width(&deg, s);
-        ui.rect((cx - tw / 2.0 - 3.0 * s).floor(), y0 + bh + s, tw + 6.0 * s, 9.0 * s, [0.0, 0.0, 0.0, 0.45]);
-        ui.text((cx - tw / 2.0).floor(), y0 + bh + 2.0 * s, s, &deg, [0.95, 0.85, 0.55, 1.0]);
     }
 
     /// La couleur et la hauteur d'une colonne vue d'en haut (ou du plafond `cave`, sous terre). None : pas chargee.
@@ -950,18 +945,12 @@ impl App {
         (solid.count() >= 3).then_some(y + 2)
     }
 
-    fn ext_minimap(&self, ui: &mut Ui, s: f32) {
-        let size = self.map_size(s);
-        let (x0, y0) = ((ui.w - size - 4.0 * s).floor(), App::map_top(s));
-        // Les reperes (fleche, nord, coordonnees) suivent la taille ; la portee dit combien de blocs on voit.
-        let s = self.ext_scale(MINIMAP, s);
-        let n = (param(&self.opts, MINIMAP, "portee") as i32 / 2 * 2).max(2);
-        let cell = size / n as f32;
-        // Le bord de la case `i` : arrondi au pixel, pour que les cases se touchent sans trou.
-        let edge = |o: f32, i: i32| (o + i as f32 * cell).floor();
-        let (px, pz) = (self.pos.x.floor() as i32, self.pos.z.floor() as i32);
-        let cave = self.map_cave();
-        let half = n / 2;
+    /// Les colonnes d'un rectangle du monde vues du ciel, rangee apres rangee : « rrggbbhhhh » chacune (hhhh, la
+    /// hauteur plus 64), « ---------- » pour une colonne pas encore lue. Les colonnes sont gardees d'une image a
+    /// l'autre ; il en est lu de neuves et relu de vieilles un peu a chaque image.
+    fn map_cols(&self, x0: i32, z0: i32, w: i32, d: i32, cave: Option<i32>) -> String {
+        use std::fmt::Write;
+        let (ox, oz) = (x0 - self.origin[0], z0 - self.origin[1]);
         let now = self.clock;
         MAP_CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
@@ -969,220 +958,97 @@ impl App {
             if cache.key != key {
                 cache.cols.clear();
                 cache.key = key;
-                cache.version += 1;
-                cache.full = None;
             }
-            // Ce qui manque d'abord, puis ce qui est vieux de plus de trois secondes ; un peu a chaque image.
+            if cache.frame != now {
+                (cache.frame, cache.new_left, cache.old_left) = (now, MAP_NEW, MAP_OLD);
+            }
             let mut tints = HashMap::new();
-            let cells = (n * n) as usize;
-            let cell_at = |i: usize| (px + (i % n as usize) as i32 - half, pz + (i / n as usize) as i32 - half);
-            // Les colonnes qui manquent (on vient d'arriver, ou de bouger) : toutes les cases sont passees en revue,
-            // tant qu'il en manque.
-            if cache.full != Some((px, pz, n)) {
-                let (mut budget, mut left) = (MAP_NEW, false);
-                for i in 0..cells {
-                    let (x, z) = cell_at(i);
-                    if cache.cols.contains_key(&(x, z)) {
-                        continue;
-                    }
-                    if budget == 0 {
-                        left = true;
-                        break;
-                    }
-                    budget -= 1;
-                    match self.map_column(x, z, cave, &mut tints) {
+            let mut out = String::with_capacity((w * d) as usize * 10);
+            for z in oz..oz + d {
+                for x in ox..ox + w {
+                    let col = match cache.cols.get(&(x, z)).copied() {
+                        Some(old) if now - old.2 > 3.0 && cache.old_left > 0 => {
+                            cache.old_left -= 1;
+                            let got = self.map_column(x, z, cave, &mut tints).unwrap_or((old.0, old.1));
+                            cache.cols.insert((x, z), (got.0, got.1, now));
+                            Some(got)
+                        }
+                        Some(old) => Some((old.0, old.1)),
+                        None if cache.new_left > 0 => {
+                            cache.new_left -= 1;
+                            let got = self.map_column(x, z, cave, &mut tints);
+                            if let Some((c, h)) = got {
+                                cache.cols.insert((x, z), (c, h, now));
+                            }
+                            got
+                        }
+                        None => None,
+                    };
+                    match col {
                         Some((c, h)) => {
-                            cache.cols.insert((x, z), (c, h, now));
-                            cache.version += 1;
+                            let _ = write!(out, "{:02x}{:02x}{:02x}{:04x}", c[0], c[1], c[2], (h + 64).clamp(0, 0xffff));
                         }
-                        // Pas encore chargee : on la cherchera encore.
-                        None => left = true,
-                    }
-                }
-                cache.full = (!left).then_some((px, pz, n));
-            }
-            // Les colonnes vieilles de plus de trois secondes : quelques cases par image, l'une apres l'autre.
-            let mut budget = MAP_OLD;
-            for _ in 0..cells.min(256) {
-                let (x, z) = cell_at(cache.cursor % cells);
-                cache.cursor = cache.cursor.wrapping_add(1);
-                let Some(old) = cache.cols.get(&(x, z)).copied() else { continue };
-                if now - old.2 <= 3.0 {
-                    continue;
-                }
-                if let Some((c, h)) = self.map_column(x, z, cave, &mut tints) {
-                    if (old.0, old.1) != (c, h) {
-                        cache.version += 1;
-                    }
-                    cache.cols.insert((x, z), (c, h, now));
-                }
-                budget -= 1;
-                if budget == 0 {
-                    break;
-                }
-            }
-            if cache.cols.len() > 4 * (n * n).max(MAP * MAP) as usize {
-                cache.cols.retain(|(x, z), _| (x - px).abs() <= n && (z - pz).abs() <= n);
-            }
-            ui.bevel(x0 - 2.0 * s, y0 - 2.0 * s, size + 4.0 * s, size + 4.0 * s, s, [0.04, 0.04, 0.06, 0.9], [0.55, 0.5, 0.42, 1.0], [0.1, 0.08, 0.06, 1.0]);
-            let want = MapDraw { at: (px, pz), n, cave, version: cache.version, screen: [x0, y0, cell] };
-            if let Some((_, rects)) = cache.drawn.as_ref().filter(|d| d.0 == want) {
-                for (r, c) in rects {
-                    ui.rect(r[0], r[1], r[2], r[3], *c);
-                }
-                return;
-            }
-            let mut rects = Vec::with_capacity(1024);
-            // Une rangee a la fois, les points voisins de la meme couleur en un seul rectangle.
-            for dz in -half..half {
-                let (y, rh) = (edge(y0, dz + half), edge(y0, dz + half + 1) - edge(y0, dz + half));
-                let mut run: Option<(f32, [f32; 4])> = None;
-                for dx in -half..=half {
-                    let col = (dx < half).then(|| {
-                        let (x, z) = (px + dx, pz + dz);
-                        match cache.cols.get(&(x, z)) {
-                            Some(&(c, h, _)) => {
-                                // L'ombre des cartes : plus clair si plus haut que la colonne au nord, plus sombre si plus bas.
-                                let k = match cache.cols.get(&(x, z - 1)) {
-                                    Some(&(_, hn, _)) if cave.is_none() && h > hn => 1.12,
-                                    Some(&(_, hn, _)) if cave.is_none() && h < hn => 0.82,
-                                    _ => 1.0,
-                                };
-                                rgba(mul(c, k), 1.0)
-                            }
-                            None => [0.08, 0.08, 0.1, 1.0],
-                        }
-                    });
-                    let x = edge(x0, dx + half);
-                    match (run, col) {
-                        (Some((_, rc)), Some(c)) if rc == c => {}
-                        (prev, next) => {
-                            if let Some((rx, rc)) = prev {
-                                rects.push(([rx, y, x - rx, rh], rc));
-                            }
-                            run = next.map(|c| (x, c));
-                        }
+                        None => out.push_str("----------"),
                     }
                 }
             }
-            for (r, c) in &rects {
-                ui.rect(r[0], r[1], r[2], r[3], *c);
+            if cache.cols.len() > 4 * (w * d).max(64 * 64) as usize {
+                let (cx, cz, r) = (ox + w / 2, oz + d / 2, w.max(d));
+                cache.cols.retain(|(x, z), _| (x - cx).abs() <= r && (z - cz).abs() <= r);
             }
-            cache.drawn = Some((want, rects));
-        });
-        let inside = |p: Vec3| -> Option<(f32, f32)> {
-            let (dx, dz) = (p.x - self.pos.x, p.z - self.pos.z);
-            (dx.abs() < half as f32 - 1.0 && dz.abs() < half as f32 - 1.0).then(|| (x0 + (dx + half as f32) * cell, y0 + (dz + half as f32) * cell))
-        };
-        // Les creatures hostiles en rouge (si le reglage les montre), les autres joueurs en blanc.
-        let hostiles = flag(&self.opts, MINIMAP, "creatures");
-        for m in self.mobs.values().filter(|m| hostiles && shared::mobs::hostile(m.kind)) {
-            if let Some((mx, my)) = inside(m.shown) {
-                ui.rect((mx - s).floor(), (my - s).floor(), 2.0 * s, 2.0 * s, [0.95, 0.2, 0.15, 1.0]);
-            }
-        }
-        for r in self.others.values() {
-            if let Some((mx, my)) = inside(r.shown) {
-                ui.rect((mx - 2.0 * s).floor(), (my - 2.0 * s).floor(), 4.0 * s, 4.0 * s, [0.0, 0.0, 0.0, 0.8]);
-                ui.rect((mx - s).floor(), (my - s).floor(), 2.0 * s, 2.0 * s, [1.0, 1.0, 1.0, 1.0]);
-            }
-        }
-        // Le joueur : une fleche qui tourne avec son regard, le nord en haut de la carte.
-        let (cx, cy) = (x0 + size / 2.0, y0 + size / 2.0);
-        let a = bearing(self.yaw).to_radians();
-        let (sin, cos) = a.sin_cos();
-        let turn = |(x, y): (f32, f32), k: f32| [cx + (x * cos - y * sin) * k * s, cy + (x * sin + y * cos) * k * s];
-        let uv = [Ui::white(); 4];
-        let arrow = [(0.0, -4.5), (3.2, 3.5), (0.0, 1.6), (-3.2, 3.5)];
-        ui.quad4(arrow.map(|p| turn(p, 1.45)), uv, [[0.0, 0.0, 0.0, 0.85]; 4]);
-        ui.quad4(arrow.map(|p| turn(p, 1.0)), uv, [[1.0, 1.0, 1.0, 1.0], [0.95, 0.75, 0.2, 1.0], [0.95, 0.75, 0.2, 1.0], [0.95, 0.75, 0.2, 1.0]]);
-        // Le nord, et la position dessous.
-        ui.rect((cx - 4.0 * s).floor(), y0, 8.0 * s, 9.0 * s, [0.0, 0.0, 0.0, 0.55]);
-        ui.text((cx - Ui::text_width("N", s) / 2.0).floor(), y0 + s, s, "N", [1.0, 0.35, 0.3, 1.0]);
-        if flag(&self.opts, MINIMAP, "coordonnees") {
-            let p = self.abs(self.pos);
-            let line = format!("{} {} {}", p[0].floor(), p[1].floor(), p[2].floor());
-            let tw = Ui::text_width(&line, s);
-            let ly = y0 + size + 4.0 * s;
-            ui.rect((cx - tw / 2.0 - 3.0 * s).floor(), ly, tw + 6.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.45]);
-            ui.text((cx - tw / 2.0).floor(), ly + 1.5 * s, s, &line, [1.0; 4]);
-        }
-        if cave.is_some() {
-            let tag = "grotte";
-            let tw = Ui::text_width(tag, s);
-            ui.text((x0 + size - tw - 2.0 * s).floor(), y0 + size - 9.0 * s, s, tag, [0.8, 0.8, 0.85, 0.9]);
-        }
+            out
+        })
     }
 
-    fn ext_gear(&self, ui: &mut Ui, s: f32) {
-        let rows = self.gear_rows();
-        if rows.is_empty() {
-            return;
-        }
-        let (gh, gw) = self.ext_gear_size(s);
-        let s = self.ext_scale(GEAR, s);
-        let (w, h) = (ui.w, ui.h);
-        let (x0, y0) = (w - gw - 2.0 * s, h - gh - 2.0 * s);
-        ui.rect(x0, y0, gw, gh, [0.0, 0.0, 0.0, 0.35]);
-        let armor = self.armor.iter().flatten().count();
-        for (k, (st, text, color)) in rows.iter().enumerate() {
-            // Un petit ecart entre l'armure et ce que l'on tient.
-            let gap = if k >= armor && armor > 0 { 4.0 * s } else { 0.0 };
-            let y = (y0 + 3.0 * s + k as f32 * 18.0 * s + gap - if armor > 0 && armor < rows.len() { 4.0 * s } else { 0.0 }).floor();
-            let ix = w - 2.0 * s - 19.0 * s;
-            ui.item(ix, y, 16.0 * s, st);
-            let tw = Ui::text_width(text, s);
-            ui.text((ix - 4.0 * s - tw + 0.5 * s).floor(), y + 4.5 * s, s, text, [0.0, 0.0, 0.0, 0.7]);
-            ui.text((ix - 4.0 * s - tw).floor(), y + 4.0 * s, s, text, *color);
-        }
-    }
-
-    /// Les scripts des extensions installees : ils voient le joueur, recoivent les touches et dessinent.
-    pub(crate) fn run_extensions(&mut self, ui: &mut Ui, s: f32, keys: &[String]) {
+    /// Les extensions dessinent par-dessus le jeu, sous les fenetres et les menus. `show` faux (l'interface masquee) :
+    /// elles tournent sans que leur dessin paraisse (la vision nocturne reste).
+    pub(crate) fn draw_extensions(&self, ui: &mut Ui, s: f32, show: bool) {
+        let mut rt = self.ext.borrow_mut();
         if !self.joined {
+            rt.layout = Layout::default();
             return;
         }
-        let opts = self.opts.clone();
-        self.ext.sync(&opts);
-        if self.ext.running.is_empty() {
-            return;
-        }
-        {
-            let held = self.inv.get(self.sel).copied().flatten();
-            let mut seen = self.ext.seen.borrow_mut();
-            *seen = Seen {
-                fps: self.fps,
-                ping: self.ping_ms,
-                time: (self.time * 24.0 + 6.0) % 24.0,
-                dim: self.dim,
-                mode: self.mode,
-                health: (self.hp, self.attr(false, self.me, shared::zokusei::MAX_HEALTH, 20.0) as f32),
-                food: self.hunger,
-                look: (bearing(self.yaw), self.pitch.to_degrees()),
-                held: ItemView::of(held),
-                armor: std::array::from_fn(|i| ItemView::of(self.armor.get(i).copied().flatten())),
-            };
-        }
+        rt.sync(&self.opts);
+        let _lent = Lend::new(self);
+        *rt.next.borrow_mut() = Layout::default();
         let here = self.abs(self.pos);
-        // Chacune a son reglage de taille : son ecran est d'autant plus petit (en points) qu'elle dessine gros.
-        let scale = |id: &str| s * param(&opts, id, "taille");
-        for r in &self.ext.running {
+        for r in &rt.running {
+            // Chacune a son reglage de taille : son ecran est d'autant plus petit (en points) qu'elle dessine gros.
+            let k = s * param(&self.opts, &r.id, "taille");
+            r.scale.set(k);
             let mut st = r.state.borrow_mut();
             st.pos = here;
-            let k = scale(&r.id);
             st.screen = (ui.w / k, ui.h / k);
         }
-        for k in keys {
-            self.ext.emit("key", &[Val::Str(k.clone())]);
-        }
-        self.ext.emit("hud", &[]);
+        rt.emit("hud", &[]);
         let mut lines = Vec::new();
-        for r in &self.ext.running {
+        for r in &rt.running {
             let mut st = r.state.borrow_mut();
-            cm::flush(&mut st, ui, scale(&r.id));
+            if show {
+                cm::flush(&mut st, ui, r.scale.get());
+            } else {
+                st.draws.clear();
+            }
             st.out.clear();
             lines.append(&mut st.chat);
         }
+        rt.chat.extend(lines);
+        let next = rt.next.borrow().clone();
+        rt.layout = next;
+    }
+
+    /// Les touches enfoncees en jeu, pour les extensions ; puis ce qu'elles ont ecrit dans le chat.
+    pub(crate) fn run_extensions(&mut self, keys: &[String]) {
+        if self.joined && !keys.is_empty() {
+            let mut rt = self.ext.borrow_mut();
+            let _lent = Lend::new(self);
+            for k in keys {
+                rt.emit("key", &[Val::Str(k.clone())]);
+            }
+            let lines: Vec<String> = rt.running.iter().flat_map(|r| std::mem::take(&mut r.state.borrow_mut().chat)).collect();
+            rt.chat.extend(lines);
+        }
+        let lines = std::mem::take(&mut self.ext.borrow_mut().chat);
         for line in lines {
             self.chat.push(line, shared::proto::chat::INFO);
         }
@@ -1202,16 +1068,47 @@ mod tests {
         assert!((bearing(-std::f32::consts::FRAC_PI_2) - 270.0).abs() < 0.01);
     }
 
+    /// Les essais tournent dans le dossier du client : les extensions du jeu sont un cran plus haut.
+    fn at_root() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).unwrap());
+    }
+
     #[test]
     fn manifeste() {
-        assert!(manifest(r#"{"id":"ma-boussole","name":"Ma boussole"}"#).is_ok());
+        at_root();
+        let m = manifest(r#"{"id":"ma-boussole","name":"Ma boussole","reglages":[{"cle":"rayon","nom":"Rayon","type":"nombre","defaut":40,"min":10,"max":90,"pas":10,"unite":" blocs"},{"cle":"nord","type":"interrupteur","defaut":true}]}"#).unwrap();
+        assert_eq!(m.params.iter().map(|p| p.key.as_str()).collect::<Vec<_>>(), ["taille", "rayon", "nord"]);
+        assert_eq!(m.params[1].kind.default(), 40.0);
+        assert_eq!(shown(&m.params[1].kind, 40.0), "40 blocs");
         assert!(manifest(r#"{"id":"Pas Bon"}"#).is_err());
-        // Le nom d'une extension du jeu est reserve.
-        assert!(manifest(r#"{"id":"boussole"}"#).is_err());
+        assert!(manifest(r#"{"id":"essai","reglages":[{"cle":"x","type":"nombre","min":3,"max":1}]}"#).is_err());
+        assert!(manifest(r#"{"id":"essai","taille":false}"#).unwrap().params.is_empty());
+    }
+
+    #[test]
+    fn les_extensions_du_jeu() {
+        at_root();
+        let ids: Vec<String> = builtins().into_iter().map(|b| b.id).collect();
+        assert_eq!(ids, ["boussole", "mini-carte", "images-ping", "vision-nocturne", "equipement"]);
+        let st = Settings::default();
+        // Toutes sont allumees, sauf la vision nocturne ; toutes ont des reglages.
+        assert!(on(&st, "boussole") && !on(&st, NIGHT) && on(&st, "une-extension-installee"));
+        assert!(builtins().iter().all(|b| b.params.len() >= 2 || b.id == NIGHT));
+        // Chacune se charge et passe une image sans partie (rien a lire du jeu) sans erreur.
+        for b in builtins() {
+            let state = Rc::new(RefCell::new(State::default()));
+            let next = Rc::new(RefCell::new(Layout::default()));
+            let bytes = program_of(&b).unwrap_or_else(|| panic!("{} : extension.wasm absent", b.id));
+            let mut script = Script::wasm(&bytes, api(&b.id, &state, &Rc::new(Cell::new(1.0)), &next), Side::Extension).unwrap();
+            state.borrow_mut().screen = (640.0, 360.0);
+            script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 500).unwrap_or_else(|e| panic!("{} : {e}", b.id));
+        }
     }
 
     #[test]
     fn reglages() {
+        at_root();
         let mut st = Settings::default();
         // Les valeurs d'origine, sans rien dans le fichier.
         assert_eq!(param(&st, MINIMAP, "taille"), 1.0);
@@ -1220,27 +1117,25 @@ mod tests {
         assert!(st.text().lines().all(|l| !l.starts_with("reglage_")));
         // Un reglage change s'ecrit ; hors bornes, il est ramene dedans ; remis a l'origine, il s'efface.
         set_param(&mut st, MINIMAP, "portee", 96.0);
-        set_param(&mut st, COMPASS, "degres", 0.0);
+        set_param(&mut st, "boussole", "degres", 0.0);
         set_param(&mut st, "une-extension", "taille", 9.0);
         assert!(st.text().contains("reglage_mini-carte.portee=96\n"));
-        assert!(!flag(&st, COMPASS, "degres"));
+        assert!(!flag(&st, "boussole", "degres"));
         assert_eq!(param(&st, "une-extension", "taille"), 2.0);
         set_param(&mut st, MINIMAP, "portee", 64.0);
         assert!(!st.text().contains("reglage_mini-carte"));
-        reset_params(&mut st, COMPASS);
-        assert!(flag(&st, COMPASS, "degres"));
-        // Toutes les extensions du jeu ont des reglages ; une cle inconnue ne s'ecrit pas.
-        assert!(BUILTINS.iter().all(|b| !params(b.id).is_empty()));
+        reset_params(&mut st, "boussole");
+        assert!(flag(&st, "boussole", "degres"));
         set_param(&mut st, MINIMAP, "inconnu", 3.0);
         assert!(!st.text().contains("inconnu"));
     }
 
     #[test]
     fn interrupteurs() {
+        at_root();
         let mut st = Settings::default();
-        assert!(on(&st, COMPASS) && !on(&st, NIGHT) && on(&st, "une-extension-installee"));
         set(&mut st, NIGHT, true);
-        set(&mut st, COMPASS, true);
+        set(&mut st, "boussole", true);
         assert!(on(&st, NIGHT) && st.extensions.len() == 1);
     }
 
@@ -1251,25 +1146,25 @@ mod tests {
         let opts = zip::write::SimpleFileOptions::default();
         w.start_file("horloge/extension.json", opts).unwrap();
         w.write_all(br#"{"id":"horloge","name":"Horloge","version":"1.0"}"#).unwrap();
-        w.start_file("horloge/extension.lua", opts).unwrap();
-        w.write_all(b"on('hud', function() end)").unwrap();
+        w.start_file("horloge/extension.wasm", opts).unwrap();
+        w.write_all(TEMPLATE_WASM).unwrap();
         let bytes = w.finish().unwrap().into_inner();
-        let (m, lua) = read_zip(&bytes).unwrap();
+        let (m, wasm) = read_zip(&bytes).unwrap();
         assert_eq!((m.id.as_str(), m.name.as_str()), ("horloge", "Horloge"));
-        assert!(lua.unwrap().contains("hud"));
+        assert_eq!(wasm.unwrap().len(), TEMPLATE_WASM.len());
     }
 
     #[test]
-    fn script_d_exemple() {
-        // Le script que cree « Creer » se charge et dessine.
+    fn extension_d_exemple() {
+        // Le programme que cree « Créer » se charge et dessine : l'heure (rien hors d'une partie), puis une ligne
+        // dans le chat a la touche K.
         let state = Rc::new(RefCell::new(State::default()));
-        let seen = Rc::new(RefCell::new(Seen { time: 13.5, health: (18.0, 20.0), ..Default::default() }));
-        let prelude = cm::prelude().replacen("\nreturn function(kind", &format!("{EXT_PRELUDE}\nreturn function(kind"), 1);
-        let mut script = Script::lua("essai/extension.lua", &prelude, TEMPLATE_LUA, api("essai", &state, &seen)).unwrap();
+        let next = Rc::new(RefCell::new(Layout::default()));
+        let mut script = Script::wasm(TEMPLATE_WASM, api("essai", &state, &Rc::new(Cell::new(1.0)), &next), Side::Extension).unwrap();
         state.borrow_mut().screen = (480.0, 270.0);
-        script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 200).unwrap();
-        assert!(state.borrow().draws.iter().any(|d| matches!(d, Draw::Text { text, .. } if text == "13:30")));
-        script.handle(kind::EVENT, &[Val::Str("key".into()), Val::Nil, Val::Nil, Val::Str("KeyK".into())], 200).unwrap();
-        assert!(state.borrow().chat.iter().any(|l| l.contains("18")));
+        script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 500).unwrap();
+        assert!(state.borrow().draws.iter().any(|d| matches!(d, Draw::Text { .. })));
+        script.handle(kind::EVENT, &[Val::Str("key".into()), Val::Nil, Val::Nil, Val::Str("KeyK".into())], 500).unwrap();
+        assert!(!state.borrow().chat.is_empty());
     }
 }

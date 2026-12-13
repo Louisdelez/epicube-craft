@@ -136,11 +136,43 @@ pub(crate) fn bbmodel(name: &str, cell: (usize, usize, usize), lift: f32, model:
 
 /// Exporte l'atlas et tous les modeles. Renvoie le nombre de fichiers ecrits.
 pub fn export(dir: &Path, img: &Img, models: &[Model]) -> Result<usize, String> {
-    let (tex_dir, model_dir) = (dir.join("textures"), dir.join("models"));
+    let tex_dir = dir.join("textures");
     fs::create_dir_all(&tex_dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&model_dir).map_err(|e| e.to_string())?;
     fs::write(tex_dir.join("atlas.png"), encode_png(&img.0, AT as u32, (crate::atlas::PAGES * AT) as u32)?).map_err(|e| e.to_string())?;
-    let mut n = 1;
+    Ok(1 + export_models(dir, img, models)?)
+}
+
+/// Ecrit chaque texture des blocs dans son fichier, `textures/blocs/<nom>.png` (le nom de la tuile) : en 32 x 32,
+/// le dessin du jeu, ou en 64 x 64 pour une case dessinee plus finement. Rend le nombre de fichiers.
+pub fn export_textures(dir: &Path, img: &Img) -> Result<usize, String> {
+    let out = dir.join("textures").join("blocs");
+    fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let t = crate::atlas::TILE;
+    let blocks = crate::texres::block_tiles();
+    let mut n = 0;
+    for (name, tile) in shared::blocks::t::NAMES {
+        let tile = *tile as usize;
+        if !blocks.get(tile).copied().unwrap_or(false) {
+            continue;
+        }
+        let (ox, oy) = ((tile % 32) * t, (tile / 32) * t);
+        let px = |x: usize, y: usize| { let i = ((oy + y) * AT + ox + x) * 4; [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]] };
+        // Un dessin de 32 agrandi : chaque carre de deux pixels est d'une seule couleur.
+        let doubled = (0..t).all(|y| (0..t).all(|x| px(x, y) == px(x & !1, y & !1)));
+        let side = if doubled { t / 2 } else { t };
+        let k = t / side;
+        let rgba: Vec<u8> = (0..side).flat_map(|y| (0..side).flat_map(move |x| px(x * k, y * k))).collect();
+        fs::write(out.join(format!("{name}.png")), encode_png(&rgba, side as u32, side as u32)?).map_err(|e| e.to_string())?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// Ecrit les modeles des creatures, `models/<nom>.bbmodel`. Rend le nombre de fichiers.
+pub fn export_models(dir: &Path, img: &Img, models: &[Model]) -> Result<usize, String> {
+    let model_dir = dir.join("models");
+    fs::create_dir_all(&model_dir).map_err(|e| e.to_string())?;
+    let mut n = 0;
     for (i, m) in models.iter().enumerate() {
         let name = NAMES[i];
         fs::write(model_dir.join(format!("{name}.bbmodel")), {
@@ -236,6 +268,40 @@ pub(crate) fn read_bbmodel(text: &str, cell: (usize, usize, usize), lift: f32, i
 
 /// Applique les fichiers du dossier de ressources par-dessus ce que le code a genere.
 /// Renvoie une ligne par fichier pris en compte ou refuse.
+/// Pose une texture de `side` pixels de cote dans la case `tile` de l'atlas : agrandie au pixel pres si elle est
+/// plus petite que la case ; en 128, gardee pour la resolution 128 et reduite de moitie dans l'atlas.
+fn put_texture(img: &mut Img, tile: u16, rgba: &[u8], side: usize) {
+    let t = crate::atlas::TILE;
+    let (ox, oy) = ((tile as usize % 32) * t, (tile as usize / 32) * t);
+    if side <= t {
+        let k = t / side;
+        for y in 0..t {
+            for x in 0..t {
+                let i = ((y / k) * side + x / k) * 4;
+                img.set_px(ox + x, oy + y, [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]);
+            }
+        }
+        return;
+    }
+    // En 128 : chaque carre de quatre pixels donne un pixel de la case, pese par son opacite.
+    for y in 0..t {
+        for x in 0..t {
+            let (mut c, mut a) = ([0u32; 3], 0u32);
+            for d in 0..4 {
+                let i = ((y * 2 + d / 2) * side + x * 2 + d % 2) * 4;
+                let al = rgba[i + 3] as u32;
+                a += al;
+                for k in 0..3 {
+                    c[k] += rgba[i + k] as u32 * al;
+                }
+            }
+            let px = if a == 0 { [0; 4] } else { [(c[0] / a) as u8, (c[1] / a) as u8, (c[2] / a) as u8, (a / 4) as u8] };
+            img.set_px(ox + x, oy + y, px);
+        }
+    }
+    crate::texres::put_hd(tile, rgba.to_vec());
+}
+
 pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
     let mut log = Vec::new();
     let atlas = dir.join("textures").join("atlas.png");
@@ -293,6 +359,36 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
             Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels au lieu de {AT} x {AT} ou {AT} x {} (ou le double, en 128)", atlas.display(), crate::atlas::PAGES * AT)),
             Err(e) => log.push(format!("{} illisible : {e}", atlas.display())),
         }
+    }
+    // Une texture par fichier, a la maniere des packs de Minecraft : textures/blocs/<nom>.png ou
+    // textures/objets/<nom>.png, <nom> etant celui de la tuile (`shared::blocks::t::NAMES`, « grass_top », « dirt »).
+    // L'image fait 8, 16, 32, 64 ou 128 pixels de cote : plus petite que la case, elle est agrandie au pixel pres ; en
+    // 128, elle sert telle quelle a la resolution 128 et reduite de moitie aux autres.
+    let mut files = 0;
+    for sub in ["blocs", "objets"] {
+        let Ok(entries) = fs::read_dir(dir.join("textures").join(sub)) else { continue };
+        let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png"))).collect();
+        paths.sort();
+        for path in paths {
+            let name = path.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+            // Un objet se nomme aussi par son mot de /donner (« pomme », « epee_en_fer »).
+            let item = || (sub == "objets" && !name.starts_with(|c: char| c.is_ascii_digit())).then(|| shared::commands::item_from(&name)).flatten().map(shared::items::icon);
+            let Some(tile) = shared::blocks::t::by_name(&name).or_else(item) else {
+                log.push(format!("{} ignore : aucune texture ne s'appelle « {name} » (voir docs/ressources.md)", path.display()));
+                continue;
+            };
+            match fs::read(&path).map_err(|e| e.to_string()).and_then(|d| decode_png(&d)) {
+                Ok((rgba, w, h)) if w == h && [8, 16, 32, 64, 128].contains(&w) && (tile as usize) < crate::atlas::PAGES * 1024 => {
+                    put_texture(img, tile, &rgba, w);
+                    files += 1;
+                }
+                Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels (il faut un carre de 8, 16, 32, 64 ou 128)", path.display())),
+                Err(e) => log.push(format!("{} illisible : {e}", path.display())),
+            }
+        }
+    }
+    if files > 0 {
+        log.push(format!("Textures separees : {files} dans {}", dir.join("textures").display()));
     }
     // Le relief des textures (packs « PBR ») : la meme grille que l'atlas (ou le double, reduit de moitie) ; dans
     // chaque pixel, R la hauteur (noir au creux, blanc au sommet), G la brillance, B la lueur. Une image grise suffit
@@ -361,6 +457,41 @@ mod tests {
             let same = (0..atlas::TILE).all(|y| { let i = ((ty + y) * AT + tx) * 4; img.0[i..i + atlas::TILE * 4] == before.0[i..i + atlas::TILE * 4] });
             assert!(same, "tuile {t} recouverte");
         }
+    }
+
+    #[test]
+    fn une_texture_par_fichier() {
+        let dir = std::env::temp_dir().join(format!("epicube-textures-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("textures/blocs")).unwrap();
+        fs::create_dir_all(dir.join("textures/objets")).unwrap();
+        // La terre en 16 x 16 : un damier rouge et bleu ; un nom inconnu ; une image de travers.
+        let px: Vec<u8> = (0..16 * 16).flat_map(|i| if (i % 16 + i / 16) % 2 == 0 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }).collect();
+        fs::write(dir.join("textures/blocs/dirt.png"), encode_png(&px, 16, 16).unwrap()).unwrap();
+        fs::write(dir.join("textures/objets/pas_une_texture.png"), encode_png(&px, 16, 16).unwrap()).unwrap();
+        fs::write(dir.join("textures/blocs/stone.png"), encode_png(&px[..16 * 8 * 4], 16, 8).unwrap()).unwrap();
+        let mut img = atlas::build();
+        let stone = img.0.clone();
+        let log = load(&dir, &mut img, &mut []);
+        assert!(log.iter().any(|l| l.contains("Textures separees : 1")), "{log:?}");
+        assert!(log.iter().any(|l| l.contains("pas_une_texture")) && log.iter().any(|l| l.contains("stone.png ignore")), "{log:?}");
+        // Chaque pixel du dessin couvre un carre de 4 x 4 de la case (64 / 16), au pixel pres.
+        let t = shared::blocks::t::DIRT as usize;
+        let at = |x: usize, y: usize| { let i = (((t / 32) * atlas::TILE + y) * AT + (t % 32) * atlas::TILE + x) * 4; [img.0[i], img.0[i + 1], img.0[i + 2]] };
+        assert_eq!((at(0, 0), at(3, 3), at(4, 0), at(63, 63)), ([255, 0, 0], [255, 0, 0], [0, 0, 255], [255, 0, 0]));
+        // La pierre, refusee, est restee celle du jeu.
+        let s = shared::blocks::t::STONE as usize;
+        let i = ((s / 32) * atlas::TILE * AT + (s % 32) * atlas::TILE) * 4;
+        assert_eq!(img.0[i..i + 4], stone[i..i + 4]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn le_modele_de_pack_se_charge() {
+        let mut img = atlas::build();
+        let log = load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../modeles/pack-de-ressources")), &mut img, &mut []);
+        assert!(log.iter().any(|l| l.contains("Textures separees : 5")), "{log:?}");
+        assert!(!log.iter().any(|l| l.contains("ignore") || l.contains("illisible")), "{log:?}");
     }
 
     #[test]

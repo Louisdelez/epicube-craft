@@ -1,4 +1,4 @@
-//! Mods cote serveur : chaque mod a son script ferme (Lua ou WebAssembly, voir `shared::script`),
+//! Mods et plugins cote serveur : chacun a son script ferme (WebAssembly, ecrit en Go ou en Rust, voir `shared::script`),
 //! ses evenements, ses commandes, ses blocs et sa petite memoire enregistree avec le monde.
 //!
 //! Un script n'agit sur la partie que par les fonctions donnees ici. Pendant qu'il tourne, le serveur
@@ -7,7 +7,7 @@ use super::*;
 use shared::blocks::B;
 use shared::commands as cmd;
 use shared::mods::{self as sm, BlockDef, Pack, TileDef};
-use shared::script::{kind, op, Api, Script, Val};
+use shared::script::{kind, op, Api, Script, Side, Val};
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
@@ -22,6 +22,8 @@ const STORE_KEY: usize = 64;
 const STORE_VALUE: usize = 64 << 10;
 /// Fichier du monde qui retient le numero donne a chaque bloc de mod.
 const PALETTE: &str = "mods_blocs.txt";
+/// Evenements entre mods (`emit`) en attente, et traites d'affilee : au-dela, une boucle sans fin est coupee.
+const BUS_MAX: usize = 256;
 
 thread_local! {
     /// Le serveur, le temps d'un appel a un script.
@@ -126,6 +128,43 @@ struct Reg {
     store: HashMap<String, String>,
     store_dirty: bool,
     errors: u32,
+    /// Un plugin : il ne tourne que sur le serveur, et n'ajoute pas de contenu.
+    plugin: bool,
+    /// Son fichier de configuration : `config.json` du paquet, recouvert par celui de l'administrateur.
+    config: serde_json::Map<String, serde_json::Value>,
+    /// Mods et plugins de la partie : (identifiant, version).
+    loaded: Rc<Vec<(String, String)>>,
+}
+
+/// Ce que dit un mod ou un plugin dans le journal.
+fn tag(plugin: bool) -> &'static str {
+    if plugin {
+        "plugin"
+    } else {
+        "mod"
+    }
+}
+
+/// Refuse a un plugin ce qui changerait le contenu du jeu : les joueurs n'en sauraient rien.
+fn content_ok(r: &Reg, what: &str) -> Result<(), String> {
+    if r.plugin {
+        return Err(format!("un plugin n'ajoute pas de {what} : il ne tourne que sur le serveur, les joueurs ne le verraient pas. C'est le rôle d'un mod"));
+    }
+    if !r.loading {
+        return Err(format!("{what} se déclare au chargement du mod"));
+    }
+    Ok(())
+}
+
+/// Une valeur de configuration, telle qu'un script la recoit.
+fn config_val(v: &serde_json::Value) -> Val {
+    match v {
+        serde_json::Value::Null => Val::Nil,
+        serde_json::Value::Bool(b) => Val::Bool(*b),
+        serde_json::Value::Number(n) => Val::Num(n.as_f64().unwrap_or(0.0)),
+        serde_json::Value::String(s) => Val::Str(s.clone()),
+        other => Val::Str(other.to_string()),
+    }
 }
 
 struct Loaded {
@@ -252,8 +291,45 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
     Rc::new(move |code: u32, a: &[Val]| -> Result<Vec<Val>, String> {
         match code {
             op::LOG => {
-                println!("[mod {id}] {}", text(a, 0)?);
+                println!("[{} {id}] {}", tag(reg.borrow().plugin), text(a, 0)?);
                 nothing()
+            }
+            op::EMIT => {
+                let name = text(a, 0)?.to_string();
+                if !name.contains(':') || name.len() > sm::MSG_NAME || name.starts_with(':') {
+                    return Err(format!("emit : « {name} » doit avoir la forme « auteur:evenement » (64 caractères au plus)"));
+                }
+                let data = text(a, 1).unwrap_or("").to_string();
+                if data.len() > sm::MSG_DATA {
+                    return Err("emit : texte trop long".into());
+                }
+                let from = id.clone();
+                srv(|s| {
+                    if s.mod_bus.len() >= BUS_MAX {
+                        return Err(format!("emit : plus de {BUS_MAX} événements en attente"));
+                    }
+                    s.mod_bus.push((name, data, from));
+                    nothing()
+                })
+            }
+            op::IS_OP => srv(|s| {
+                let p = pid(a)?;
+                Ok(vec![Val::Bool(s.is_op(p) || s.is_host(p))])
+            }),
+            op::CONFIG => {
+                let r = reg.borrow();
+                match a.first() {
+                    Some(Val::Str(key)) => Ok(r.config.get(key.as_str()).map(config_val).into_iter().collect()),
+                    // Sans cle : toutes les cles.
+                    _ => Ok(r.config.keys().map(|k| Val::Str(k.clone())).collect()),
+                }
+            }
+            op::LOADED => {
+                let r = reg.borrow();
+                match a.first() {
+                    Some(Val::Str(want)) => Ok(r.loaded.iter().find(|(k, _)| k == want).map(|(_, v)| Val::Str(v.clone())).into_iter().collect()),
+                    _ => Ok(r.loaded.iter().flat_map(|(k, v)| [Val::Str(k.clone()), Val::Str(v.clone())]).collect()),
+                }
             }
             op::LISTEN => {
                 reg.borrow_mut().listens.insert(text(a, 0)?.to_string());
@@ -277,9 +353,7 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
             }
             op::BLOCK => {
                 let mut r = reg.borrow_mut();
-                if !r.loading {
-                    return Err("un bloc se déclare au chargement du mod".into());
-                }
+                content_ok(&r, "bloc")?;
                 let b = read_block(a)?;
                 let key = format!("{id}:{}", b.id);
                 r.blocks.retain(|o| o.id != b.id);
@@ -288,9 +362,7 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
             }
             op::ITEM => {
                 let mut r = reg.borrow_mut();
-                if !r.loading {
-                    return Err("un objet se déclare au chargement du mod".into());
-                }
+                content_ok(&r, "objet")?;
                 let name = text(a, 0).map_err(|_| "items.register : « id » manquant")?.to_string();
                 if name.is_empty() || !sm::valid_id(&format!("{name}x")) {
                     return Err(format!("items.register : id invalide « {name} » (minuscules, chiffres, tirets)"));
@@ -337,9 +409,7 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
             }
             op::RECIPE => {
                 let mut r = reg.borrow_mut();
-                if !r.loading {
-                    return Err("une recette se déclare au chargement du mod".into());
-                }
+                content_ok(&r, "recette")?;
                 let (w, h) = (num(a, 2)? as usize, num(a, 3)? as usize);
                 if !(1..=3).contains(&w) || !(1..=3).contains(&h) || a.len() != 4 + w * h {
                     return Err("recette : le dessin fait de 1 à 3 lignes de 1 à 3 cases, toutes de la même largeur".into());
@@ -350,17 +420,13 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
             }
             op::SMELT => {
                 let mut r = reg.borrow_mut();
-                if !r.loading {
-                    return Err("une cuisson se déclare au chargement du mod".into());
-                }
+                content_ok(&r, "cuisson")?;
                 r.smelts.push((text(a, 0)?.to_string(), text(a, 1)?.to_string()));
                 nothing()
             }
             op::ORE => {
                 let mut r = reg.borrow_mut();
-                if !r.loading {
-                    return Err("un filon se déclare au chargement du mod".into());
-                }
+                content_ok(&r, "filon")?;
                 let f = |i: usize, default: f64, max: f64| num(a, i).unwrap_or(default).clamp(0.0, max);
                 let def = sm::OreDef { veins: f(2, 4.0, 64.0) as u8, size: f(3, 6.0, 64.0) as u8, min_y: f(4, 1.0, 383.0) as u16, max_y: f(5, 64.0, 383.0) as u16, dim: f(6, 0.0, 2.0) as u8, ..sm::OreDef::default() };
                 r.ores.push(NewOre { block: text(a, 0)?.to_string(), replace: text(a, 1).unwrap_or("roche").to_string(), def });
@@ -368,9 +434,7 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
             }
             op::MOB => {
                 let mut r = reg.borrow_mut();
-                if !r.loading {
-                    return Err("une créature se déclare au chargement du mod".into());
-                }
+                content_ok(&r, "créature")?;
                 let name = text(a, 0).map_err(|_| "mobs.register : « id » manquant")?.to_string();
                 if name.is_empty() || !sm::valid_id(&format!("{name}x")) {
                     return Err(format!("mobs.register : id invalide « {name} » (minuscules, chiffres, tirets)"));
@@ -756,6 +820,9 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                 nothing()
             }),
             op::SEND => {
+                if reg.borrow().plugin {
+                    return Err("un plugin n'a pas de script d'écran : send ne sert qu'aux mods. Utilisez tell, info ou emit".into());
+                }
                 let (name, data) = (text(a, 1)?, text(a, 2).unwrap_or(""));
                 if name.len() > sm::MSG_NAME || data.len() > sm::MSG_DATA {
                     return Err("send : message trop long".into());
@@ -805,24 +872,6 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
     })
 }
 
-/// Ce qui, en Lua, habille les fonctions numerotees du jeu. Rend la fonction qui recoit evenements et commandes.
-fn prelude() -> String {
-    let ops = [
-        ("LOG", op::LOG), ("LISTEN", op::LISTEN), ("COMMAND", op::COMMAND), ("BLOCK", op::BLOCK), ("STORE_GET", op::STORE_GET),
-        ("STORE_SET", op::STORE_SET), ("SAY", op::SAY), ("TELL", op::TELL), ("PLAYERS", op::PLAYERS), ("ONLINE", op::ONLINE),
-        ("POS", op::POS), ("TELEPORT", op::TELEPORT), ("GIVE", op::GIVE), ("HEALTH", op::HEALTH), ("SET_HEALTH", op::SET_HEALTH),
-        ("MODE", op::MODE), ("KICK", op::KICK), ("SEND", op::SEND), ("GET_BLOCK", op::GET_BLOCK), ("SET_BLOCK", op::SET_BLOCK),
-        ("TIME", op::TIME), ("SET_TIME", op::SET_TIME), ("ITEM", op::ITEM), ("RECIPE", op::RECIPE), ("SMELT", op::SMELT), ("ORE", op::ORE),
-        ("COUNT", op::COUNT), ("TAKE", op::TAKE), ("HELD", op::HELD), ("SET_MODE", op::SET_MODE), ("HUNGER", op::HUNGER),
-        ("SET_HUNGER", op::SET_HUNGER), ("SPAWN", op::SPAWN), ("DROP", op::DROP), ("EXPLODE", op::EXPLODE), ("DIMENSION", op::DIMENSION),
-        ("MOB", op::MOB), ("SOUND", op::SOUND),
-        ("RULE", op::RULE), ("DAMAGE", op::DAMAGE), ("SET_HOME", op::SET_HOME), ("CLEAR", op::CLEAR), ("TOP", op::TOP), ("FILL", op::FILL), ("INFO", op::INFO),
-        ("CHEST", op::CHEST), ("ENCHANT", op::ENCHANT), ("TAKE_HELD", op::TAKE_HELD), ("GIVE_STACK", op::GIVE_STACK),
-    ];
-    let table: Vec<String> = ops.iter().map(|(n, v)| format!("{n}={v}")).collect();
-    format!("local OP = {{{}}}\n{PRELUDE}", table.join(","))
-}
-
 thread_local! {
     /// Nombre d'erreurs de script rencontrees sur ce fil : les essais s'assurent qu'un jeu n'en fait pas,
     /// sans compter celles que d'autres essais, lances en meme temps, provoquent expres.
@@ -834,389 +883,79 @@ pub fn script_errors() -> u32 {
     SCRIPT_ERRORS.with(|c| c.get())
 }
 
-const PRELUDE: &str = r##"
-local call = _call
-_call = nil
-local handlers, commands = {}, {}
-
-function on(event, fn)
-  if type(event) ~= "string" or type(fn) ~= "function" then error("on(evenement, fonction)", 2) end
-  local list = handlers[event]
-  if not list then
-    list = {}
-    handlers[event] = list
-    call(OP.LISTEN, event)
-  end
-  list[#list + 1] = fn
-end
-
-function command(name, help, fn)
-  if type(help) == "function" then fn, help = help, "" end
-  if type(name) ~= "string" or type(fn) ~= "function" then error("command(nom, aide, fonction)", 2) end
-  commands[call(OP.COMMAND, name, tostring(help))] = fn
-end
-
-function print(...)
-  local t = {}
-  for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end
-  call(OP.LOG, table.concat(t, " "))
-end
-
-local Player = {}
-Player.__index = Player
-local function wrap(id, name) return setmetatable({ id = id, name = name }, Player) end
-function Player:pos() return call(OP.POS, self.id) end
-function Player:teleport(x, y, z) return call(OP.TELEPORT, self.id, x, y, z) end
-function Player:give(item, n) return call(OP.GIVE, self.id, item, n or 1) end
-function Player:tell(text) call(OP.TELL, self.id, tostring(text)) end
-function Player:health() return call(OP.HEALTH, self.id) end
-function Player:set_health(v) call(OP.SET_HEALTH, self.id, v) end
-function Player:mode() return call(OP.MODE, self.id) end
-function Player:kick(reason) call(OP.KICK, self.id, tostring(reason or "")) end
-function Player:send(name, data) call(OP.SEND, self.id, tostring(name), tostring(data or "")) end
-function Player:online() return call(OP.ONLINE, self.id) end
-function Player:count(item) return call(OP.COUNT, self.id, item) end
-function Player:give_enchanted(item, enchant, level) return call(OP.GIVE, self.id, item, 1, enchant, level or 1) end
-function Player:take(item, n) return call(OP.TAKE, self.id, item, n or 1) end
-function Player:held() return call(OP.HELD, self.id) end
-function Player:set_mode(mode) call(OP.SET_MODE, self.id, mode) end
-function Player:hunger() return call(OP.HUNGER, self.id) end
-function Player:set_hunger(v) call(OP.SET_HUNGER, self.id, v) end
-function Player:dimension() return call(OP.DIMENSION, self.id) end
-function Player:sound(name, volume) call(OP.SOUND, self.id, name, volume or 1) end
-function Player:damage(amount) call(OP.DAMAGE, self.id, amount) end
-function Player:set_home(x, y, z) call(OP.SET_HOME, self.id, x, y, z) end
-function Player:clear() call(OP.CLEAR, self.id) end
-function Player:info(text) call(OP.INFO, self.id, tostring(text)) end
-function Player:enchant(name, level) return call(OP.ENCHANT, self.id, name, level or 1) end
--- Prend la pile tenue : rend son nom, son nombre et un jeton a rendre a give_stack (usure et enchantements gardes).
-function Player:take_held() return call(OP.TAKE_HELD, self.id) end
-function Player:give_stack(token) return call(OP.GIVE_STACK, self.id, tostring(token)) end
-
-function players()
-  local flat, out = { call(OP.PLAYERS) }, {}
-  for i = 1, #flat, 2 do out[#out + 1] = wrap(flat[i], flat[i + 1]) end
-  return out
-end
-function say(text) call(OP.SAY, tostring(text)) end
--- Message au centre de l'ecran de tous les joueurs.
-function announce(text) call(OP.INFO, nil, tostring(text)) end
--- Regles de la partie : rules.set("pvp", false), rules.set("regen", false), rules.set("mobs", false).
-rules = { set = function(name, on) call(OP.RULE, name, on ~= false) end }
-
-world = {
-  get = function(x, y, z) return call(OP.GET_BLOCK, x, y, z) end,
-  set = function(x, y, z, block) return call(OP.SET_BLOCK, x, y, z, block) end,
-  time = function() return call(OP.TIME) end,
-  set_time = function(hour) call(OP.SET_TIME, hour) end,
-  spawn = function(mob, x, y, z) return call(OP.SPAWN, mob, x, y, z) end,
-  drop = function(item, n, x, y, z) call(OP.DROP, item, n, x, y, z) end,
-  explode = function(x, y, z, power) call(OP.EXPLODE, x, y, z, power or 3) end,
-  sound = function(name, x, y, z, volume) call(OP.SOUND, nil, name, volume or 1, x, y, z) end,
-  top = function(x, z) return call(OP.TOP, x, z) end,
-  fill = function(x1, y1, z1, x2, y2, z2, block) return call(OP.FILL, x1, y1, z1, x2, y2, z2, block) end,
-  chest = function(x, y, z, item, n) return call(OP.CHEST, x, y, z, item, n or 1) end,
+/// Dossier du monde ou se garde la memoire des mods, et celle des plugins.
+fn store_folder(plugin: bool) -> &'static str {
+    if plugin {
+        "plugins"
+    } else {
+        "mods"
+    }
 }
-items = {
-  register = function(i)
-    if type(i) ~= "table" then error("items.register{ id = ..., ... }", 2) end
-    return call(OP.ITEM, i.id, i.name, i.texture, i.stack, i.food, i.saturation, i.fuel, i.durability, i.tool, i.tier, i.damage)
-  end,
-}
-recipes = {
-  -- recipes.shaped{ output = "mod:objet", count = 1, pattern = { "RRR", " B ", " B " }, key = { R = "mod:rubis", B = "baton" } }
-  shaped = function(r)
-    if type(r) ~= "table" or type(r.pattern) ~= "table" or type(r.key) ~= "table" then error("recipes.shaped{ output, pattern, key }", 2) end
-    local w, cells = #r.pattern[1], {}
-    for _, line in ipairs(r.pattern) do
-      if #line ~= w then error("recipes.shaped : toutes les lignes du dessin ont la même largeur", 2) end
-      for i = 1, w do
-        local c = line:sub(i, i)
-        if c == " " then cells[#cells + 1] = "" else
-          cells[#cells + 1] = r.key[c] or error("recipes.shaped : la lettre « " .. c .. " » n'est pas dans key", 2)
-        end
-      end
-    end
-    call(OP.RECIPE, r.output, r.count or 1, w, #r.pattern, table.unpack(cells))
-  end,
-  smelt = function(r) call(OP.SMELT, r.input, r.output) end,
-}
-mobs = {
-  -- mobs.register{ id = "golem", name = "Golem", base = "oni", health = 60, damage = 8, scale = 1.5,
-  --                color = { 0.6, 0.6, 0.7 }, rarity = 0.05, loot = { { item = "fer", min = 1, max = 3 } } }
-  register = function(m)
-    if type(m) ~= "table" then error("mobs.register{ id = ..., base = ..., ... }", 2) end
-    local c, flat = m.color or {}, {}
-    for _, l in ipairs(m.loot or {}) do
-      flat[#flat + 1] = l.item
-      flat[#flat + 1] = l.min or 1
-      flat[#flat + 1] = l.max or l.min or 1
-    end
-    return call(OP.MOB, m.id, m.name, m.base, m.health, m.damage, m.scale, c[1], c[2], c[3], m.rarity, m.model, table.unpack(flat))
-  end,
-}
-worldgen = {
-  ore = function(o) call(OP.ORE, o.block, o.replace or "roche", o.veins, o.size, o.min_y, o.max_y, o.dimension) end,
-}
-blocks = {
-  register = function(b)
-    if type(b) ~= "table" then error("blocks.register{ id = ..., ... }", 2) end
-    local t = b.texture
-    local top, side, bottom
-    if type(t) == "table" then
-      side = t.side
-      top = t.top or side
-      bottom = t.bottom or top
-    else
-      top, side, bottom = t, t, t
-    end
-    return call(OP.BLOCK, b.id, b.name, top, side, bottom, b.hardness, b.light, b.tool, b.transparent == true, b.drop, b.shape)
-  end,
-}
-store = {
-  get = function(key) return call(OP.STORE_GET, tostring(key)) end,
-  set = function(key, value) call(OP.STORE_SET, tostring(key), value ~= nil and tostring(value) or nil) end,
-}
--- Un reglage choisi par l'hote (les « reglages » du mod.json, la page sous la roue dentee de l'ecran Jouer), du type
--- de sa valeur par defaut : un booleen, un nombre ou un texte. Sans choix de l'hote, la valeur par defaut.
-function reglage(key, default)
-  local v = call(OP.STORE_GET, "reglage." .. tostring(key))
-  if v == nil then return default end
-  if type(default) == "boolean" then return v == "oui" or v == "1" or v == "true" end
-  if type(default) == "number" then return tonumber(v) or default end
-  return v
-end
 
-local function emit(event, pid, pname, ...)
-  local list = handlers[event]
-  if not list then return true end
-  local ok = true
-  for i = 1, #list do
-    local r
-    if pid then r = list[i](wrap(pid, pname), ...) else r = list[i](...) end
-    if r == false then ok = false end
-  end
-  return ok
-end
--- ---------------------------------------------------------------------------------------------
--- minigame{...} : la base commune d'un mini-jeu. Elle tient l'attente des joueurs, le compte a
--- rebours, les equipes, qui est encore en jeu, l'etat affiche a l'ecran et la victoire ; le jeu
--- n'ecrit que ce qui lui est propre.
---
---   local g = minigame{ id = "pitchout", name = "PitchOut", min = 2, countdown = 15,
---     teams = { "Rouge", "Bleue" },          -- facultatif : sans equipes, chacun pour soi
---     height = 250,                          -- altitude de l'arene (g.oy)
---     build = function(g) ... end,           -- batit la carte autour de g.ox, g.oy, g.oz
---     spawn = function(g, p, i, team) ... end, -- place le joueur numero i au depart
---     start = function(g) ... end,           -- une fois tout le monde en place
---     second = function(g, clock) ... end,   -- chaque seconde de la partie
---     death = function(g, p, killer) ... end,  -- rend vrai si le joueur reste en jeu (il reviendra)
---     respawn = function(g, p) ... end,      -- retour en jeu d'un joueur reste en lice
---     status = function(g, p) return "..." end,
---     limit = 600, timeout = function(g) ... end }  -- fin de partie au temps
---
--- g.phase ("attente", "jeu", "fin"), g.clock, g.count, g:alive(p), g:team(p), g:out(p, pourquoi),
--- g:win(texte), g:players() (ceux en jeu), g:mates(n) (nombre de joueurs de l'equipe n).
-function minigame(def)
-  local g = { def = def, phase = "attente", clock = 0, ticks = 0, wait = def.countdown or 15,
-    ox = 0, oy = def.height or 250, oz = 0, count = 0, started = 0, kills = {}, data = {} }
-  local alive, team_of = {}, {}
-  local min = def.min or 2
-  function g:alive(p) return alive[p.name] == true end
-  function g:team(p) return team_of[p.name] end
-  function g:team_name(n) return def.teams and def.teams[n] or "" end
-  function g:players()
-    local out = {}
-    for _, p in ipairs(players()) do if alive[p.name] then out[#out + 1] = p end end
-    return out
-  end
-  function g:mates(n)
-    local c = 0
-    for name, t in pairs(team_of) do if t == n and alive[name] then c = c + 1 end end
-    return c
-  end
-  -- Place numero i sur un cercle de rayon r autour du centre : x, z.
-  function g:ring(i, r)
-    local a = (i - 1) / math.max(1, g.total or 1) * 2 * math.pi
-    return g.ox + math.floor(math.cos(a) * r + 0.5), g.oz + math.floor(math.sin(a) * r + 0.5)
-  end
-  -- Un tirage de 1 a n, reproductible : les scripts n'ont pas d'horloge a eux.
-  function g:roll(n)
-    g.seed = ((g.seed or 7) * 1103515245 + 12345 + g.ticks) % 2147483648
-    return g.seed % n + 1
-  end
-  function g:win(text)
-    if g.phase == "fin" then return end
-    g.phase = "fin"
-    rules.set("pvp", false)
-    announce(text)
-    say(text)
-  end
-  -- Reste-t-il de quoi jouer ? La derniere equipe, ou le dernier joueur, l'emporte.
-  function g:check()
-    if g.phase ~= "jeu" or def.endless then return end
-    if def.teams then
-      local standing, last = 0, nil
-      for n = 1, #def.teams do if g:mates(n) > 0 then standing, last = standing + 1, n end end
-      if standing <= 1 then g:win(last and ("L'equipe " .. def.teams[last] .. " remporte la partie de " .. def.name .. " !") or (def.name .. " : partie terminee.")) end
-    elseif g.count <= 1 and g.started > 1 then
-      local winner
-      for name in pairs(alive) do winner = name end
-      g:win(winner and (winner .. " remporte la partie de " .. def.name .. " !") or (def.name .. " : personne n'a gagne."))
-    end
-  end
-  function g:out(p, why)
-    if g.phase ~= "jeu" or not alive[p.name] then return end
-    alive[p.name] = nil
-    g.count = g.count - 1
-    say(p.name .. " est elimine" .. (why or "") .. ". Il reste " .. g.count .. " joueur" .. (g.count > 1 and "s" or "") .. ".")
-    g:check()
-  end
-  function g:begin()
-    local list = players()
-    if #list == 0 then return end
-    local x, _, z = list[1]:pos()
-    g.ox, g.oz = math.floor(x or 0), math.floor(z or 0)
-    alive, team_of, g.count, g.kills, g.data = {}, {}, 0, {}, {}
-    g.total = math.min(#list, def.places or 64)
-    if def.build then def.build(g) end
-    local places = def.places or 64
-    for i, p in ipairs(list) do
-      if i <= places then
-        local team = def.teams and ((i - 1) % #def.teams + 1) or nil
-        team_of[p.name], alive[p.name] = team, true
-        g.count = g.count + 1
-        p:clear()
-        p:set_mode(def.mode or "aventure")
-        p:set_health(20)
-        p:set_hunger(20)
-        if def.spawn then def.spawn(g, p, i, team) end
-        if team then p:tell("Vous etes dans l'equipe " .. def.teams[team] .. ".") end
-      else
-        p:set_mode("spectateur")
-      end
-    end
-    g.started, g.phase, g.clock = g.count, "jeu", 0
-    rules.set("pvp", def.pvp ~= false)
-    announce(def.name .. " : c'est parti !")
-    if def.start then def.start(g) end
-  end
-  local function status(p)
-    if g.phase == "attente" then
-      local n = #players()
-      if n < min then return def.name .. " - en attente de joueurs (" .. n .. "/" .. min .. ")" end
-      return def.name .. " - depart dans " .. g.wait .. " s"
-    elseif g.phase == "jeu" then
-      return def.name .. " - " .. (def.status and def.status(g, p) or (g.count .. " en jeu"))
-    end
-    return def.name .. " - partie terminee"
-  end
-  rules.set("pvp", false)
-  rules.set("mobs", false)
-  on("join", function(p)
-    if g.phase == "attente" then
-      p:set_mode("aventure")
-      p:tell("Bienvenue dans " .. def.name .. " ! La partie commence des que " .. min .. " joueurs sont la.")
-    else
-      p:set_mode("spectateur")
-      p:tell("La partie est en cours : vous la regardez en spectateur.")
-    end
-  end)
-  on("leave", function(p) g:out(p, " (parti)") end)
-  -- Pas de coup entre coequipiers (sauf si le jeu le veut : friendly_fire = true).
-  on("hit", function(p, victim)
-    if def.teams and not def.friendly_fire and team_of[p.name] and team_of[p.name] == team_of[victim] then return false end
-  end)
-  on("death", function(p, killer)
-    if g.phase ~= "jeu" or not alive[p.name] then return end
-    local by = killer ~= "" and killer or nil
-    if by then g.kills[by] = (g.kills[by] or 0) + 1 end
-    if def.death and def.death(g, p, by) then return end
-    g:out(p, by and (" par " .. by) or "")
-  end)
-  on("respawn", function(p)
-    if g.phase == "attente" then return end
-    if alive[p.name] and def.respawn then
-      p:set_mode(def.mode or "aventure")
-      def.respawn(g, p)
-    else
-      p:set_mode("spectateur")
-      p:teleport(g.ox + 0.5, g.oy + 12, g.oz + 0.5)
-    end
-  end)
-  on("tick", function()
-    g.ticks = g.ticks + 1
-    if g.phase == "jeu" and def.tick then def.tick(g) end
-    if g.ticks % 20 ~= 0 then return end
-    local list = players()
-    if g.phase == "attente" then
-      if #list >= min then
-        g.wait = g.wait - 1
-        if g.wait <= 0 then g:begin() elseif g.wait <= 5 or g.wait % 5 == 0 then announce("Depart dans " .. g.wait .. " s") end
-      else
-        g.wait = def.countdown or 15
-      end
-    elseif g.phase == "jeu" then
-      g.clock = g.clock + 1
-      -- Tomber dans le vide, c'est mourir.
-      if def.void then
-        for _, p in ipairs(list) do
-          local _, y = p:pos()
-          if alive[p.name] and y and y < g.oy - def.void then p:damage(1000) end
-        end
-      end
-      if def.second then def.second(g, g.clock) end
-      if def.limit and g.clock >= def.limit and g.phase == "jeu" then
-        if def.timeout then def.timeout(g) else g:win(def.name .. " : temps ecoule.") end
-      end
-    end
-    for _, p in ipairs(list) do p:send("etat", status(p)) end
-  end)
-  command(def.id, "Lance la partie sans attendre (avec « demarrer »), ou dit ou elle en est", function(p, args)
-    if args == "demarrer" and g.phase == "attente" then
-      g:begin()
-      return def.name .. " lance."
-    end
-    return status(p)
-  end)
-  return g
-end
-
--- Une ile ronde dans le ciel : un plateau et un socle qui s'effile vers le bas.
-function world.island(x, y, z, r, block)
-  for d = 0, math.min(3, r) do
-    world.fill(x - r + d, y - d, z - r + d, x + r - d, y - d, z + r - d, d == 0 and (block or "pierre") or "pierre")
-  end
-end
-
-return function(kind, name, pid, pname, ...)
-  if kind == 0 then return emit(name, pid, pname, ...) end
-  local fn = commands[name]
-  if not fn then return nil end
-  local reply = fn(wrap(pid, pname), ...)
-  if reply ~= nil then return tostring(reply) end
-end
-"##;
+/// La configuration d'un mod ou d'un plugin : son `config.json`, recouvert, cle par cle, par le fichier de
+/// l'administrateur (`plugins/config/<id>.json` ou `mods/config/<id>.json`, a cote du serveur). Ce fichier est cree avec
+/// les valeurs par defaut s'il n'existe pas encore : l'administrateur n'a plus qu'a le modifier.
+fn read_config(pack: &Pack) -> serde_json::Map<String, serde_json::Value> {
+    let id = &pack.manifest.id;
+    let who = tag(pack.plugin);
+    let mut config = match pack.text("config.json").map(serde_json::from_str::<serde_json::Value>) {
+        Some(Ok(serde_json::Value::Object(m))) => m,
+        Some(_) => {
+            eprintln!("[{who} {id}] config.json illisible (il faut un objet JSON) : ignoré");
+            return serde_json::Map::new();
+        }
+        None => return serde_json::Map::new(),
+    };
+    if cfg!(test) {
+        return config;
+    }
+    let dir = Path::new(if pack.plugin { sm::PLUGIN_CONFIG } else { "mods/config" });
+    let path = dir.join(format!("{id}.json"));
+    match std::fs::read_to_string(&path) {
+        Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(serde_json::Value::Object(over)) => {
+                for (k, v) in over {
+                    config.insert(k, v);
+                }
+            }
+            _ => eprintln!("[{who} {id}] {} illisible : les valeurs par défaut s'appliquent", path.display()),
+        },
+        Err(_) => {
+            let text = serde_json::to_string_pretty(&serde_json::Value::Object(config.clone())).unwrap_or_default();
+            if std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&path, text + "\n")).is_ok() {
+                println!("[{who} {id}] configuration créée : {}", path.display());
+            }
+        }
+    }
+    config
+}
 
 impl Loaded {
-    fn new(pack: Pack, save_dir: Option<&Path>) -> Loaded {
+    fn new(pack: Pack, save_dir: Option<&Path>, loaded: &Rc<Vec<(String, String)>>) -> Loaded {
         let id = pack.manifest.id.clone();
-        let reg = Rc::new(RefCell::new(Reg { loading: true, ..Reg::default() }));
-        if let Some(text) = save_dir.and_then(|d| std::fs::read_to_string(d.join("mods").join(format!("{id}.json"))).ok()) {
+        let plugin = pack.plugin;
+        let who = tag(plugin);
+        let config = read_config(&pack);
+        let reg = Rc::new(RefCell::new(Reg { loading: true, plugin, config, loaded: loaded.clone(), ..Reg::default() }));
+        if let Some(text) = save_dir.and_then(|d| std::fs::read_to_string(d.join(store_folder(plugin)).join(format!("{id}.json"))).ok()) {
             reg.borrow_mut().store = serde_json::from_str(&text).unwrap_or_default();
         }
-        // Un mod Rust (WebAssembly) l'emporte sur un script Lua du meme mod.
-        let (file, built) = if let Some(bytes) = pack.file("serveur.wasm") {
-            ("serveur.wasm", Some(Script::wasm(bytes, api(&id, &reg))))
-        } else if let Some(source) = pack.text("serveur.lua") {
-            ("serveur.lua", Some(Script::lua(&format!("{id}/serveur.lua"), &prelude(), source, api(&id, &reg))))
-        } else {
-            ("", None)
-        };
+        // Un plugin : plugin.wasm. Un mod : serveur.wasm (un mod Rust, ou Go en deux fichiers), sinon mod.wasm (un mod
+        // Go, ses deux cotes en un fichier).
+        let (file, side) = if plugin { (Some("plugin.wasm"), Side::Plugin) } else { (["serveur.wasm", "mod.wasm"].into_iter().find(|f| pack.file(f).is_some()), Side::Server) };
+        let file = file.filter(|f| pack.file(f).is_some()).unwrap_or("");
+        let built = pack.file(file).map(|bytes| Script::wasm(bytes, api(&id, &reg), side));
+        if built.is_none() {
+            if plugin {
+                eprintln!("[plugin {id}] plugin.wasm absent : il ne fera rien");
+            } else if pack.file("client.wasm").is_none() {
+                eprintln!("[mod {id}] aucun programme (mod.wasm, serveur.wasm ou client.wasm) : il ne fait rien");
+            }
+        }
         let script = match built {
             Some(Ok(s)) => Some(s),
             Some(Err(e)) => {
-                eprintln!("[mod {id}] {file} n'a pas pu être chargé : {e}");
+                eprintln!("[{who} {id}] {file} n'a pas pu être chargé : {e}");
                 let mut r = reg.borrow_mut();
                 r.blocks.clear();
                 r.items.clear();
@@ -1240,15 +979,25 @@ impl Loaded {
         // Un script qui echoue a chaque tick ne noie pas le journal.
         if r.errors <= 20 {
             SCRIPT_ERRORS.with(|c| c.set(c.get() + 1));
-            eprintln!("[mod {}] {what} : {e}", self.pack.manifest.id);
+            eprintln!("[{} {}] {what} : {e}", tag(self.pack.plugin), self.pack.manifest.id);
         }
     }
 }
 
 impl Host {
     /// Charge les mods, donne un numero a leurs blocs et a leurs objets ; `save_dir` : le dossier du monde.
+    /// Les plugins (`Pack::plugin`) passent apres les mods, et peuvent dependre d'eux.
     pub(crate) fn load(packs: Vec<Pack>, save_dir: Option<&Path>) -> Host {
-        let mods: Vec<Loaded> = packs.into_iter().map(|p| Loaded::new(p, save_dir)).collect();
+        let (plugins, packs): (Vec<Pack>, Vec<Pack>) = packs.into_iter().partition(|p| p.plugin);
+        let (packs, mut problems) = sm::order(packs, &[]);
+        let versions: Vec<(String, String)> = packs.iter().map(|p| (p.manifest.id.clone(), p.manifest.version.clone())).collect();
+        let (plugins, more) = sm::order(plugins, &versions);
+        problems.extend(more);
+        for p in problems {
+            eprintln!("{p}");
+        }
+        let loaded: Rc<Vec<(String, String)>> = Rc::new(packs.iter().chain(&plugins).map(|p| (p.manifest.id.clone(), p.manifest.version.clone())).collect());
+        let mods: Vec<Loaded> = packs.into_iter().chain(plugins).map(|p| Loaded::new(p, save_dir, &loaded)).collect();
         // Les numeros deja donnes dans ce monde sont repris : un bloc pose, un objet range gardent leur sens.
         let mut palette: Vec<(String, u16)> = save_dir
             .and_then(|d| disque::lire(&d.join(PALETTE), |b| String::from_utf8(b.to_vec()).ok()).ok())
@@ -1389,15 +1138,22 @@ impl Host {
         }
         for m in &mods {
             let mf = &m.pack.manifest;
-            println!("Mod chargé : {} {} ({})", mf.name, mf.version, mf.id);
+            println!("{} chargé : {} {} ({})", if m.pack.plugin { "Plugin" } else { "Mod" }, mf.name, mf.version, mf.id);
         }
         content.commands = mods.iter().filter(|m| m.script.is_some()).flat_map(|m| m.reg.borrow().commands.clone()).collect();
-        let infos = mods.iter().map(|m| m.pack.info()).collect();
+        // Seuls les mods partent chez les joueurs : un plugin reste sur le serveur.
+        let infos = mods.iter().filter(|m| !m.pack.plugin).map(|m| m.pack.info()).collect();
         Host { mods, infos, content, tiles }
     }
 
+    /// L'archive d'un mod, pour l'envoyer a un joueur. Jamais celle d'un plugin.
     pub(crate) fn pack(&self, hash: &sm::Hash) -> Option<&Pack> {
-        self.mods.iter().map(|m| &m.pack).find(|p| p.hash == *hash)
+        self.mods.iter().map(|m| &m.pack).find(|p| p.hash == *hash && !p.plugin)
+    }
+
+    /// Les mods et les plugins charges : (identifiant, nom, version, plugin).
+    pub(crate) fn list(&self) -> Vec<(String, String, String, bool)> {
+        self.mods.iter().map(|m| (m.pack.manifest.id.clone(), m.pack.manifest.name.clone(), m.pack.manifest.version.clone(), m.pack.plugin)).collect()
     }
 
     fn listens(&self, event: &str) -> bool {
@@ -1468,15 +1224,16 @@ impl Host {
             if !std::mem::take(&mut r.store_dirty) {
                 continue;
             }
-            let folder = dir.join("mods");
+            let folder = dir.join(store_folder(m.pack.plugin));
+            let who = tag(m.pack.plugin);
             let _ = std::fs::create_dir_all(&folder);
             match serde_json::to_string(&r.store) {
                 Ok(text) => {
                     if let Err(e) = disque::ecrire(&folder.join(format!("{}.json", m.pack.manifest.id)), text.as_bytes()) {
-                        eprintln!("[mod {}] mémoire non enregistrée : {e}", m.pack.manifest.id);
+                        eprintln!("[{who} {}] mémoire non enregistrée : {e}", m.pack.manifest.id);
                     }
                 }
-                Err(e) => eprintln!("[mod {}] mémoire non enregistrée : {e}", m.pack.manifest.id),
+                Err(e) => eprintln!("[{who} {}] mémoire non enregistrée : {e}", m.pack.manifest.id),
             }
         }
     }
@@ -1514,7 +1271,48 @@ impl Server {
         let ok = host.emit(self, only, event, who, args);
         self.mods = Some(host);
         self.mod_kicks_out();
+        self.mod_bus_flush();
         ok
+    }
+
+    /// Livre les evenements que les mods et les plugins se sont lances (`emit`), une fois l'appel en cours fini. Un
+    /// evenement lance pendant la livraison passe dans la meme vague ; au-dela de `BUS_MAX`, le reste est perdu.
+    fn mod_bus_flush(&mut self) {
+        if self.mod_bus_busy || self.mod_bus.is_empty() {
+            return;
+        }
+        self.mod_bus_busy = true;
+        let mut done = 0;
+        while !self.mod_bus.is_empty() {
+            let wave = std::mem::take(&mut self.mod_bus);
+            for (name, data, from) in wave {
+                done += 1;
+                if done > BUS_MAX {
+                    eprintln!("[mods] trop d'événements lancés d'affilée (emit) : la suite est abandonnée");
+                    self.mod_bus.clear();
+                    break;
+                }
+                if self.mods.as_ref().is_some_and(|h| h.listens(&name)) {
+                    if let Some(mut host) = self.mods.take() {
+                        host.emit(self, None, &name, None, &[Arg::S(data), Arg::S(from)]);
+                        self.mods = Some(host);
+                        self.mod_kicks_out();
+                    }
+                }
+            }
+        }
+        self.mod_bus_busy = false;
+    }
+
+    /// Les mods et plugins du serveur, pour `/plugins` et `/mods`.
+    pub(crate) fn mod_list(&self, plugins: bool) -> String {
+        let list: Vec<String> = self.mods.as_ref().map(|h| h.list()).unwrap_or_default().into_iter().filter(|m| m.3 == plugins).map(|(id, name, version, _)| format!("{name} {version} ({id})")).collect();
+        let what = if plugins { "Plugins" } else { "Mods" };
+        if list.is_empty() {
+            format!("{what} : aucun")
+        } else {
+            format!("{what} ({}) : {}", list.len(), list.join(", "))
+        }
     }
 
     /// Commande declaree par un mod. None : ce n'en est pas une.
@@ -1524,6 +1322,7 @@ impl Server {
         let out = host.command(self, &cmd::plain(name), who, args);
         self.mods = Some(host);
         self.mod_kicks_out();
+        self.mod_bus_flush();
         out
     }
 
@@ -1557,13 +1356,25 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    fn pack(id: &str, server: &str, extra: &[(&str, &[u8])]) -> Pack {
+    /// Le programme des essais (essais-go/essai), construit par scripts/construire-go.sh.
+    fn program() -> Vec<u8> {
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../essais-go/essai/mod.wasm")).expect("essais-go/essai/mod.wasm : lancez scripts/construire-go.sh")
+    }
+
+    /// Un mod d'essai : le programme des essais, dans le role `essai` (la cle de son config.json).
+    fn pack(id: &str, essai: &str, extra: &[(&str, &[u8])]) -> Pack {
+        archive("mod", id, "mod.wasm", &program(), &format!(r#"{{"essai":"{essai}"}}"#), extra)
+    }
+
+    fn archive(kind: &str, id: &str, file: &str, program: &[u8], config: &str, extra: &[(&str, &[u8])]) -> Pack {
         let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         let opts = zip::write::SimpleFileOptions::default();
-        w.start_file("mod.json", opts).unwrap();
+        w.start_file(format!("{kind}.json"), opts).unwrap();
         w.write_all(format!(r#"{{"id":"{id}","name":"Essai","version":"1.0"}}"#).as_bytes()).unwrap();
-        w.start_file("serveur.lua", opts).unwrap();
-        w.write_all(server.as_bytes()).unwrap();
+        w.start_file(file, opts).unwrap();
+        w.write_all(program).unwrap();
+        w.start_file("config.json", opts).unwrap();
+        w.write_all(config.as_bytes()).unwrap();
         for (name, data) in extra {
             w.start_file(*name, opts).unwrap();
             w.write_all(data).unwrap();
@@ -1592,21 +1403,8 @@ mod tests {
 
     #[test]
     fn scripts_see_events_and_act_on_the_game() {
-        let script = r#"
-            local rubis = blocks.register{ id = "rubis", name = "Bloc de rubis", texture = "rubis.png", hardness = 2, light = 9, tool = "pioche" }
-            on("join", function(p) p:tell("Bienvenue " .. p.name) end)
-            on("chat", function(p, text) if text == "secret" then return false end end)
-            on("break", function(p, x, y, z, block) if block == "pierre" then return false end end)
-            on("message", function(p, name, data) p:send("echo", name .. "=" .. data) end)
-            command("rubis", "Donne un bloc de rubis", function(p, args)
-                p:give(rubis, 3)
-                world.set(8, 100, 8, rubis)
-                store.set("dernier", p.name)
-                return "ok " .. args .. " " .. world.get(8, 100, 8)
-            end)
-        "#;
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut srv, rx) = server(vec![pack("essai", script, &[("textures/rubis.png", b"png")])]);
+        let (mut srv, rx) = server(vec![pack("essai", "evenements", &[("textures/rubis.png", b"png")])]);
         // Le bloc a pris le premier numero libre, et le jeu le connait.
         let def = srv.mods.as_ref().unwrap().content.blocks[0].clone();
         assert_eq!((def.id, def.key.as_str(), def.tiles[0], def.light), (sm::FIRST_BLOCK, "essai:rubis", sm::FIRST_TILE, 9));
@@ -1637,8 +1435,8 @@ mod tests {
     fn a_broken_or_endless_script_does_not_stop_the_server() {
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let (mut srv, rx) = server(vec![
-            pack("casse", "ceci n'est pas du lua", &[]),
-            pack("lent", r#"on("tick", function() while true do end end) command("boum", function() error("aie") end)"#, &[]),
+            archive("mod", "casse", "mod.wasm", b"ceci n'est pas du WebAssembly", "{}", &[]),
+            pack("lent", "boucle", &[]),
         ]);
         let began = Instant::now();
         srv.mod_event("tick", None, &[]);
@@ -1646,14 +1444,40 @@ mod tests {
         srv.chat(1, "/boum".into());
         assert!(chat_lines(&rx)[0].contains("aie"));
         // Un script ne peut pas sortir de son bac a sable.
-        let (srv, _rx) = server(vec![pack("curieux", r#"assert(io == nil and os == nil and require == nil and load == nil)"#, &[])]);
+        let before = script_errors();
+        let (srv, _rx) = server(vec![pack("curieux", "curieux", &[])]);
+        assert_eq!(script_errors(), before);
         assert!(srv.mods.as_ref().unwrap().mods[0].script.is_some());
+        sm::clear_content();
+    }
+
+    #[test]
+    fn a_plugin_stays_on_the_server_and_hears_the_mods() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let plugin = archive("plugin", "garde", "plugin.wasm", &program(), r#"{"essai":"plugin","salut":"bonjour"}"#, &[]);
+        let (mut srv, rx) = server(vec![pack("crieur", "bus", &[]), plugin]);
+        // Seul le mod est annonce aux joueurs : le plugin reste sur le serveur.
+        let h = srv.mods.as_ref().unwrap();
+        assert_eq!(h.infos.len(), 1);
+        assert_eq!(h.pack(&h.infos[0].hash).map(|p| p.manifest.id.as_str()), Some("crieur"));
+        // Un plugin n'ajoute pas de contenu et n'a pas d'ecran ; il lit sa configuration.
+        srv.mod_event("join", Some(1), &[]);
+        let lines = chat_lines(&rx);
+        assert_eq!(lines[0], "bloc refusé : true, écran refusé : true");
+        assert!(lines[1].starts_with("salut : bonjour, op : "), "{lines:?}");
+        // Un evenement lance par un mod arrive au plugin, avec le nom de qui l'a lance.
+        srv.chat(1, "/crier fort".into());
+        assert_eq!(chat_lines(&rx), ["entendu « Aki fort » de crieur"]);
+        srv.chat(1, "/quelversion".into());
+        assert_eq!(chat_lines(&rx), ["crieur 1.0 true"]);
+        assert_eq!(srv.mod_list(true), "Plugins (1) : Essai 1.0 (garde)");
+        assert_eq!(srv.mod_list(false), "Mods (1) : Essai 1.0 (crieur)");
         sm::clear_content();
     }
 
     /// Le gros mod d'exemple ecrit en Rust, compile en WebAssembly par exemples/mods/rubis/construire.sh.
     #[test]
-    fn a_rust_mod_runs_like_a_lua_one() {
+    fn a_rust_mod_runs_like_a_go_one() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../exemples/mods/rubis");
         if !dir.join("serveur.wasm").exists() {
             eprintln!("mod Rubis non compile : essai saute");
@@ -1697,23 +1521,8 @@ mod tests {
 
     #[test]
     fn mods_add_items_recipes_smelting_and_ores() {
-        let script = r#"
-            blocks.register{ id = "minerai", name = "Minerai de rubis", texture = "a.png", hardness = 3, tool = "pioche", drop = "gemme" }
-            local gemme = items.register{ id = "gemme", name = "Rubis", texture = "a.png", stack = 16 }
-            local pioche = items.register{ id = "pioche", name = "Pioche de rubis", texture = "a.png", durability = 900, tool = "pioche", tier = 3 }
-            items.register{ id = "tarte", name = "Tarte", texture = "a.png", food = 6, saturation = 4 }
-            items.register{ id = "epee", name = "Lame de rubis", texture = "a.png", durability = 500, damage = 11 }
-            recipes.shaped{ output = "pioche", pattern = { "GGG", " B ", " B " }, key = { G = gemme, B = "baton" } }
-            recipes.shaped{ output = "essai:gemme", count = 4, pattern = { "M" }, key = { M = "minerai" } }
-            recipes.smelt{ input = "minerai", output = "gemme" }
-            worldgen.ore{ block = "minerai", veins = 20, size = 8, min_y = 5, max_y = 60 }
-            on("use", function(p, item) if item == "essai:tarte" then p:tell("miam") return false end end)
-            on("interact", function(p, x, y, z, block) if block == "essai:minerai" then p:tell("joli") return false end end)
-            on("mob_death", function(mob, x, y, z) say("fin de " .. mob) end)
-            command("sac", function(p) return p:count(gemme) .. " " .. tostring(p:take(gemme, 2)) .. " " .. p:count(gemme) .. " " .. tostring(p:held()) end)
-        "#;
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut srv, rx) = server(vec![pack("essai", script, &[("textures/a.png", b"png")])]);
+        let (mut srv, rx) = server(vec![pack("essai", "objets", &[("textures/a.png", b"png")])]);
         let c = srv.mods.as_ref().unwrap().content.clone();
         let item = |name: &str| c.items.iter().find(|d| d.key == format!("essai:{name}")).unwrap().id;
         let (ore, gem, pick) = (c.blocks[0].id, item("gemme"), item("pioche"));
@@ -1758,16 +1567,8 @@ mod tests {
 
     #[test]
     fn mods_add_creatures() {
-        let script = r#"
-            items.register{ id = "coeur", name = "Coeur de golem", texture = "a.png" }
-            local golem = mobs.register{ id = "golem", name = "Golem", base = "oni", health = 60, damage = 8, scale = 1.5,
-                color = { 0.5, 0.5, 1 }, loot = { { item = "coeur", min = 2, max = 2 } } }
-            mobs.register{ id = "cerf-blanc", base = "cerf", rarity = 1 }
-            on("mob_death", function(mob) say("mort : " .. mob) end)
-            command("golem", function(p) local x, y, z = p:pos() return tostring(world.spawn(golem, x, y, z)) end)
-        "#;
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut srv, rx) = server(vec![pack("essai", script, &[("textures/a.png", b"png")])]);
+        let (mut srv, rx) = server(vec![pack("essai", "creatures", &[("textures/a.png", b"png")])]);
         let c = srv.mods.as_ref().unwrap().content.clone();
         let heart = c.items[0].id;
         assert_eq!((c.mobs[0].key.as_str(), c.mobs[0].base, c.mobs[0].hp, c.mobs[0].color), ("essai:golem", shared::mobs::ZOMBIE, 60.0, [127, 127, 255]));
@@ -1978,6 +1779,10 @@ mod tests {
         // Faction n'est pas une partie qui se lance : c'est un monde garde, qui a son propre essai.
         names.retain(|n| n != "faction" && n != "smp");
         assert!(names.len() >= 15, "{names:?}");
+        // MODES=uhc,skywars : ces modes seulement.
+        if let Ok(only) = std::env::var("MODES") {
+            names.retain(|n| only.split(',').any(|o| o.trim() == n));
+        }
         for name in names {
             let before = script_errors();
             let pack = mode(&name);
@@ -2020,10 +1825,10 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../modes");
         for entry in std::fs::read_dir(&dir).unwrap().flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            let Ok(lua) = std::fs::read_to_string(entry.path().join("serveur.lua")) else { continue };
+            let Ok(source) = std::fs::read_to_string(entry.path().join("main.go")) else { continue };
             let (_srv, _rx) = server(vec![mode(&name)]);
             let mut unknown = Vec::new();
-            for (k, piece) in lua.split('"').enumerate() {
+            for (k, piece) in source.split('"').enumerate() {
                 let word = piece.strip_prefix(&format!("{name}:")).unwrap_or(piece);
                 let looks = k % 2 == 1 && word.contains('_') && word.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
                 if looks && item_from(piece).is_none() && block_from(piece).is_none() && cmd::ench_from(piece).is_none() {

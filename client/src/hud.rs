@@ -2014,11 +2014,11 @@ impl App {
             }
             ui.rect(cx - 0.5 * s, cy - 0.5 * s, s, s, [1.0, 1.0, 1.0, 0.35]);
         }
+        // Les extensions : boussole, mini-carte, images par seconde, equipement, et celles du joueur.
+        self.draw_extensions(ui, s, !bare);
         if bare {
             return;
         }
-        // Les extensions livrees avec le jeu : boussole, mini-carte, images par seconde, equipement.
-        self.draw_extensions(ui, s);
         if grabbed && self.scope == 0.0 {
             // Viseur : croix blanche cernee de noir, lisible sur tous les fonds.
             let (cx, cy) = ((w / 2.0).floor(), (h / 2.0).floor());
@@ -2469,8 +2469,8 @@ impl App {
                 let tw = Ui::text_width(&line, s) + 12.0 * s;
                 let slide = (age / 0.4).min(1.0).min((5.0 - age) / 0.4).clamp(0.0, 1.0);
                 let x = (4.0 * s - (1.0 - slide) * (tw + 8.0 * s)).floor();
-                // Sous le compteur d'images (extension) s'il est la.
-                let y = if crate::extensions::on(&self.opts, crate::extensions::FPS) { (4.0 + 12.0 * crate::extensions::param(&self.opts, crate::extensions::FPS, "taille")) * s } else { 4.0 * s };
+                // Sous ce que les extensions ont mis en haut a gauche (le compteur d'images).
+                let y = if self.ext_top_left(s) > 0.0 { (self.ext_top_left(s) + 2.0 * s).floor() } else { 4.0 * s };
                 ui.rect(x, y, tw, 14.0 * s, [0.08, 0.06, 0.12, 0.85]);
                 ui.rect(x, y, 2.0 * s, 14.0 * s, [0.85, 0.2, 0.2, 1.0]);
                 ui.text(x + 7.0 * s, y + 3.5 * s, s, &line, [1.0, 0.92, 0.7, 1.0]);

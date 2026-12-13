@@ -52,10 +52,10 @@ fn mods_are_downloaded_on_join() {
     }
     write_msg(&mut stream, &ClientMsg::ModsReady).unwrap();
     wait(&mut stream, "Welcome", |m| matches!(m, ServerMsg::Welcome { .. }).then_some(()));
-    // Le mod Lua salue le nouveau venu, et sa commande repond.
+    // Le mod en Go salue le nouveau venu, et sa commande repond.
     wait(&mut stream, "salut du mod", |m| matches!(m, ServerMsg::Chat { text, .. } if text.contains("bienvenue")).then_some(()));
     write_msg(&mut stream, &ClientMsg::Chat { text: "/soin".into() }).unwrap();
-    wait(&mut stream, "reponse de /soin", |m| matches!(m, ServerMsg::Chat { text, .. } if text.contains("gueri")).then_some(()));
+    wait(&mut stream, "reponse de /soin", |m| matches!(m, ServerMsg::Chat { text, .. } if text.contains("guéri")).then_some(()));
     srv.stop();
     shared::mods::clear_content();
 }

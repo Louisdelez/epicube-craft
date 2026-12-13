@@ -1,68 +1,101 @@
-//! Le script d'un mod, quel que soit son langage : Lua pour les petits mods, Rust compile en
-//! WebAssembly pour les gros. Les deux tournent dans un bac a sable et parlent au jeu par les memes
-//! fonctions numerotees (voir `epicube_mod::op`), avec les memes valeurs.
+//! Le script d'un mod, d'un plugin ou d'une extension : un module WebAssembly, ecrit en Go (le kit `kit-go`) ou,
+//! pour un mod, en Rust (le kit `modkit`). Il tourne dans un bac a sable et parle au jeu par des fonctions
+//! numerotees (voir `epicube_mod::op`), avec les memes valeurs quel que soit son langage.
+//!
+//! Un module Go demande en plus quelques fonctions du systeme (WASI) : l'heure, le hasard, l'ecriture sur la
+//! sortie. Le jeu les fournit lui-meme, fermees : pas de fichiers, pas de reseau, pas de variables d'environnement.
+//! Ce que le module ecrit sur sa sortie (fmt.Println) va dans le journal du jeu.
 pub use epicube_mod::wire::{decode, encode, Val};
 pub use epicube_mod::{kind, op};
 use std::rc::Rc;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+use wasmtime::{AsContextMut, Caller, Config, Engine, Extern, ExternType, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc, Val as WVal, ValType};
 
-/// Les fonctions du jeu, vues d'un mod : numero de la fonction, valeurs donnees, valeurs rendues.
+/// Les fonctions du jeu, vues d'un script : numero de la fonction, valeurs donnees, valeurs rendues.
 pub type Api = Rc<dyn Fn(u32, &[Val]) -> Result<Vec<Val>, String>>;
 
-pub use native::*;
+/// Ou tourne un script : il le demande par `op::SIDE` (un mod Go porte ses deux cotes dans un seul fichier).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// Le cote serveur d'un mod.
+    Server,
+    /// Un plugin : sur le serveur seulement.
+    Plugin,
+    /// Le cote ecran d'un mod, chez le joueur.
+    Client,
+    /// Une extension : chez le joueur seulement.
+    Extension,
+}
 
-mod native {
-use super::*;
-use mlua::{Function, Lua, Value, Variadic};
-use std::sync::OnceLock;
-use wasmtime::{Caller, Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc};
+impl Side {
+    pub fn word(self) -> &'static str {
+        match self {
+            Side::Server => "serveur",
+            Side::Plugin => "plugin",
+            Side::Client => "client",
+            Side::Extension => "extension",
+        }
+    }
 
-/// Memoire qu'un mod WebAssembly peut occuper.
+    fn log_op(self) -> u32 {
+        match self {
+            Side::Server | Side::Plugin => op::LOG,
+            Side::Client | Side::Extension => op::C_LOG,
+        }
+    }
+}
+
+/// Memoire qu'un script peut occuper.
 const WASM_MEMORY: usize = 512 << 20;
-/// Pas de l'horloge qui interrompt un mod trop lent, en millisecondes.
+/// Pas de l'horloge qui interrompt un script trop lent, en millisecondes.
 const EPOCH_MS: u64 = 5;
+/// Temps accorde au demarrage d'un script (le moteur de Go, puis la fonction de demarrage du mod).
+const INIT_MS: u64 = 3000;
+/// Ce que la sortie d'un script garde en attente d'une fin de ligne.
+const OUT_MAX: usize = 16 << 10;
 
 struct Ctx {
     api: Api,
+    side: Side,
     limits: StoreLimits,
-    /// Derniere erreur rendue par une fonction du jeu : c'est elle qui explique l'arret du mod.
+    /// Derniere erreur rendue par une fonction du jeu : c'est elle qui explique l'arret du script.
     last_error: Option<String>,
+    /// Fin du temps accorde a l'appel en cours, et temps rendu pour le travail du jeu.
+    until: Instant,
+    host: Duration,
+    /// Ce que le script a ecrit sur sa sortie, en attente d'une fin de ligne.
+    out: Vec<u8>,
+    /// Hasard du script (WASI `random_get`).
+    rng: u64,
+    /// L'erreur que le script a signalee lui-meme (`op::FAIL`) : l'appel en cours a echoue.
+    failed: Option<String>,
 }
 
-pub struct Wasm {
+impl Ctx {
+    /// Ecrit les lignes completes de la sortie dans le journal (toutes, avec `all`).
+    fn flush(&mut self, all: bool) {
+        while let Some(i) = self.out.iter().position(|b| *b == b'\n').or((all && !self.out.is_empty()).then_some(self.out.len())) {
+            let line: Vec<u8> = self.out.drain(..i).collect();
+            if self.out.first() == Some(&b'\n') {
+                self.out.remove(0);
+            }
+            let text = String::from_utf8_lossy(&line).trim_end().to_string();
+            if !text.is_empty() {
+                let _ = (self.api)(self.side.log_op(), &[Val::Str(text)]);
+            }
+        }
+    }
+}
+
+pub struct Script {
     store: Store<Ctx>,
     memory: Memory,
     alloc: TypedFunc<u32, u32>,
     handle: TypedFunc<(u32, u32, u32), u64>,
 }
 
-pub enum Script {
-    Lua { lua: Lua, handle: Function },
-    Wasm(Box<Wasm>),
-}
-
-fn to_val(v: Value) -> mlua::Result<Val> {
-    Ok(match v {
-        Value::Nil => Val::Nil,
-        Value::Boolean(b) => Val::Bool(b),
-        Value::Integer(i) => Val::Num(i as f64),
-        Value::Number(n) => Val::Num(n),
-        Value::String(s) => Val::Str(s.to_string_lossy().to_string()),
-        other => return Err(mlua::Error::runtime(format!("valeur de type {} non acceptée ici", other.type_name()))),
-    })
-}
-
-fn from_val(lua: &Lua, v: &Val) -> mlua::Result<Value> {
-    Ok(match v {
-        Val::Nil => Value::Nil,
-        Val::Bool(b) => Value::Boolean(*b),
-        // Un nombre entier reste entier en Lua : « 5 », pas « 5.0 ».
-        Val::Num(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Value::Integer(*n as i64),
-        Val::Num(n) => Value::Number(*n),
-        Val::Str(s) => Value::String(lua.create_string(s)?),
-    })
-}
-
-/// Le moteur WebAssembly, partage par tous les mods, et son horloge.
+/// Le moteur WebAssembly, partage par tous les scripts, et son horloge.
 fn engine() -> &'static Engine {
     static ENGINE: OnceLock<Engine> = OnceLock::new();
     ENGINE.get_or_init(|| {
@@ -70,52 +103,260 @@ fn engine() -> &'static Engine {
         config.epoch_interruption(true);
         let engine = Engine::new(&config).expect("moteur WebAssembly");
         let clock = engine.clone();
-        let _ = std::thread::Builder::new().name("horloge des mods".into()).spawn(move || loop {
-            std::thread::sleep(std::time::Duration::from_millis(EPOCH_MS));
+        let _ = std::thread::Builder::new().name("horloge des scripts".into()).spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(EPOCH_MS));
             clock.increment_epoch();
         });
         engine
     })
 }
 
-/// Lit des octets dans la memoire du mod.
+/// L'instant de reference de l'horloge monotone donnee aux scripts.
+fn origin() -> Instant {
+    static ORIGIN: OnceLock<Instant> = OnceLock::new();
+    *ORIGIN.get_or_init(Instant::now)
+}
+
+/// Lit des octets dans la memoire du script.
 fn read(memory: &Memory, store: impl wasmtime::AsContext, ptr: u32, len: u32) -> Option<Vec<u8>> {
     let data = memory.data(&store);
     data.get(ptr as usize..(ptr as usize).checked_add(len as usize)?).map(|s| s.to_vec())
 }
 
-impl Script {
-    /// Charge un script Lua. `prelude` construit, a partir de la fonction `_call(numero, ...)`, les
-    /// fonctions offertes au mod ; il rend la fonction qui recoit evenements et commandes.
-    pub fn lua(name: &str, prelude: &str, source: &str, api: Api) -> Result<Script, String> {
-        let built = (|| -> mlua::Result<Script> {
-            let lua = crate::mods::sandbox()?;
-            let call = lua.create_function(move |lua, (op, args): (u32, Variadic<Value>)| {
-                let vals: Vec<Val> = args.into_iter().map(to_val).collect::<mlua::Result<_>>()?;
-                let out = api(op, &vals).map_err(mlua::Error::runtime)?;
-                out.iter().map(|v| from_val(lua, v)).collect::<mlua::Result<Variadic<Value>>>()
-            })?;
-            lua.globals().set("_call", call)?;
-            crate::mods::allow(&lua, 2000);
-            let handle: Function = lua.load(prelude).set_name("=jeu").call(())?;
-            crate::mods::run(&lua, name, source)?;
-            Ok(Script::Lua { lua, handle })
-        })();
-        built.map_err(|e| crate::mods::error_line(&e))
-    }
+fn memory_of(caller: &mut Caller<'_, Ctx>) -> wasmtime::Result<Memory> {
+    caller.get_export("memory").and_then(|e| e.into_memory()).ok_or_else(|| wasmtime::Error::msg("mémoire du script absente"))
+}
 
-    /// Charge un mod Rust compile en WebAssembly, et appelle sa fonction de demarrage.
-    pub fn wasm(bytes: &[u8], api: Api) -> Result<Script, String> {
+/// Remet l'horloge de l'appel en cours : son temps a lui, plus celui que le jeu a pris pour lui repondre.
+fn rearm(store: &mut impl AsContextMut<Data = Ctx>) {
+    let mut cx = store.as_context_mut();
+    let (until, host) = (cx.data().until, cx.data().host.min(crate::mods::HOST_MAX));
+    let left = (until + host).saturating_duration_since(Instant::now());
+    cx.set_epoch_deadline(left.as_millis() as u64 / EPOCH_MS + 1);
+}
+
+/// Codes d'erreur WASI.
+mod errno {
+    pub const OK: i32 = 0;
+    pub const BADF: i32 = 8;
+    pub const INVAL: i32 = 28;
+    pub const NOSYS: i32 = 52;
+    pub const NOTCAPABLE: i32 = 76;
+}
+
+/// Les fonctions du systeme que le jeu fournit.
+const KNOWN: [&str; 10] = ["args_sizes_get", "environ_sizes_get", "args_get", "environ_get", "sched_yield", "proc_exit", "clock_time_get", "random_get", "fd_write", "poll_oneoff"];
+
+/// Les fonctions du systeme (WASI) qu'un module Go demande, fermees. Celles qu'on ne connait pas repondent
+/// « pas de telle fonction ».
+fn wasi(linker: &mut Linker<Ctx>, module: &Module) -> wasmtime::Result<()> {
+    const W: &str = "wasi_snapshot_preview1";
+    let put32 = |caller: &mut Caller<'_, Ctx>, at: i32, v: u32| -> wasmtime::Result<()> {
+        let m = memory_of(caller)?;
+        m.write(caller, at as u32 as usize, &v.to_le_bytes())?;
+        Ok(())
+    };
+    linker.func_wrap(W, "args_sizes_get", move |mut c: Caller<'_, Ctx>, n: i32, size: i32| -> wasmtime::Result<i32> {
+        put32(&mut c, n, 0)?;
+        put32(&mut c, size, 0)?;
+        Ok(errno::OK)
+    })?;
+    linker.func_wrap(W, "environ_sizes_get", move |mut c: Caller<'_, Ctx>, n: i32, size: i32| -> wasmtime::Result<i32> {
+        put32(&mut c, n, 0)?;
+        put32(&mut c, size, 0)?;
+        Ok(errno::OK)
+    })?;
+    linker.func_wrap(W, "args_get", |_: Caller<'_, Ctx>, _: i32, _: i32| -> i32 { errno::OK })?;
+    linker.func_wrap(W, "environ_get", |_: Caller<'_, Ctx>, _: i32, _: i32| -> i32 { errno::OK })?;
+    linker.func_wrap(W, "sched_yield", |_: Caller<'_, Ctx>| -> i32 { errno::OK })?;
+    linker.func_wrap(W, "proc_exit", |_: Caller<'_, Ctx>, code: i32| -> wasmtime::Result<()> { Err(wasmtime::Error::msg(format!("le script s'est arrêté (code {code})"))) })?;
+    linker.func_wrap(W, "clock_time_get", |mut c: Caller<'_, Ctx>, id: i32, _precision: i64, at: i32| -> wasmtime::Result<i32> {
+        let ns: u64 = match id {
+            0 => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64),
+            1..=3 => origin().elapsed().as_nanos() as u64,
+            _ => return Ok(errno::INVAL),
+        };
+        let m = memory_of(&mut c)?;
+        m.write(&mut c, at as u32 as usize, &ns.to_le_bytes())?;
+        Ok(errno::OK)
+    })?;
+    linker.func_wrap(W, "random_get", |mut c: Caller<'_, Ctx>, at: i32, len: i32| -> wasmtime::Result<i32> {
+        let mut bytes = vec![0u8; len.max(0) as usize];
+        let mut x = c.data().rng;
+        for b in bytes.iter_mut() {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            *b = (x >> 24) as u8;
+        }
+        c.data_mut().rng = x;
+        let m = memory_of(&mut c)?;
+        m.write(&mut c, at as u32 as usize, &bytes)?;
+        Ok(errno::OK)
+    })?;
+    linker.func_wrap(W, "fd_write", |mut c: Caller<'_, Ctx>, fd: i32, iovs: i32, n: i32, written: i32| -> wasmtime::Result<i32> {
+        if fd != 1 && fd != 2 {
+            return Ok(errno::BADF);
+        }
+        let m = memory_of(&mut c)?;
+        let mut total = 0u32;
+        let mut got = Vec::new();
+        for i in 0..n.max(0) as u32 {
+            let Some(iov) = read(&m, &c, iovs as u32 + i * 8, 8) else { return Ok(errno::INVAL) };
+            let (ptr, len) = (u32::from_le_bytes(iov[0..4].try_into().unwrap_or_default()), u32::from_le_bytes(iov[4..8].try_into().unwrap_or_default()));
+            let Some(data) = read(&m, &c, ptr, len) else { return Ok(errno::INVAL) };
+            total += len;
+            got.extend(data);
+        }
+        let cx = c.data_mut();
+        let room = OUT_MAX.saturating_sub(cx.out.len());
+        cx.out.extend(got.into_iter().take(room));
+        cx.flush(false);
+        m.write(&mut c, written as u32 as usize, &total.to_le_bytes())?;
+        Ok(errno::OK)
+    })?;
+    // Attendre (time.Sleep) : le script attend vraiment, par pas de 10 ms au plus ; l'horloge des scripts l'arrete
+    // s'il attend plus que son temps.
+    linker.func_wrap(W, "poll_oneoff", |mut c: Caller<'_, Ctx>, subs: i32, events: i32, n: i32, count: i32| -> wasmtime::Result<i32> {
+        let m = memory_of(&mut c)?;
+        let mut wait = Duration::from_millis(10);
+        let mut out = Vec::new();
+        for i in 0..n.max(0) as u32 {
+            let Some(sub) = read(&m, &c, subs as u32 + i * 48, 48) else { return Ok(errno::INVAL) };
+            if sub[8] == 0 {
+                wait = wait.min(Duration::from_nanos(u64::from_le_bytes(sub[24..32].try_into().unwrap_or_default())));
+            }
+            let mut ev = [0u8; 32];
+            ev[0..8].copy_from_slice(&sub[0..8]);
+            ev[10] = sub[8];
+            out.extend(ev);
+        }
+        std::thread::sleep(wait);
+        m.write(&mut c, events as u32 as usize, &out)?;
+        m.write(&mut c, count as u32 as usize, &n.to_le_bytes())?;
+        Ok(errno::OK)
+    })?;
+    // Le reste (fichiers, reseau...) : refuse.
+    for import in module.imports().filter(|i| i.module() == W) {
+        let ExternType::Func(ty) = import.ty() else { continue };
+        if KNOWN.contains(&import.name()) {
+            continue;
+        }
+        let results: Vec<ValType> = ty.results().collect();
+        let ok = matches!(results.as_slice(), [ValType::I32]);
+        let name = import.name().to_string();
+        // Aucun fichier ouvert (Go cherche au demarrage les dossiers prets a l'emploi : il n'y en a pas), aucun chemin
+        // ni reseau permis ; le reste n'existe pas.
+        let code = if name.starts_with("fd_") {
+            errno::BADF
+        } else if name.starts_with("path_") || name.starts_with("sock_") {
+            errno::NOTCAPABLE
+        } else {
+            errno::NOSYS
+        };
+        linker.func_new(W, import.name(), ty, move |_, _, out| {
+            if ok {
+                out[0] = WVal::I32(code);
+                Ok(())
+            } else {
+                Err(wasmtime::Error::msg(format!("fonction du système refusée : {name}")))
+            }
+        })?;
+    }
+    Ok(())
+}
+
+/// Le dossier ou garder les programmes compiles, propre a l'utilisateur.
+fn cache_dir() -> Option<std::path::PathBuf> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    let base = if cfg!(windows) {
+        var("LOCALAPPDATA")?
+    } else if cfg!(target_os = "macos") {
+        var("HOME")?.join("Library/Caches")
+    } else {
+        var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|h| h.join(".cache")))?
+    };
+    Some(base.join("epicube-craft").join("wasm"))
+}
+
+/// Compile un programme, ou le reprend tout compile : en memoire (le meme mod d'une partie a l'autre), sinon sur le
+/// disque (le lancement suivant). Compiler un programme Go prend une a deux secondes ; le relire, quelques
+/// millisecondes.
+fn compiled(engine: &Engine, bytes: &[u8]) -> Result<Module, String> {
+    use sha2::{Digest, Sha256};
+    use std::hash::{Hash, Hasher};
+    static MEMO: std::sync::Mutex<Vec<([u8; 32], Module)>> = std::sync::Mutex::new(Vec::new());
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    engine.precompile_compatibility_hash().hash(&mut h);
+    let mut sha = Sha256::new();
+    sha.update(h.finish().to_le_bytes());
+    sha.update(bytes);
+    let key: [u8; 32] = sha.finalize().into();
+    if let Some((_, m)) = MEMO.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == key) {
+        return Ok(m.clone());
+    }
+    let file = cache_dir().map(|d| d.join(format!("{}.cwasm", key.iter().map(|b| format!("{b:02x}")).collect::<String>())));
+    // SAFETY : le fichier a ete ecrit par ce programme (le meme moteur, `serialize`), dans un dossier propre a
+    // l'utilisateur ; wasmtime verifie en plus qu'il vient d'un moteur compatible.
+    let kept = file.as_ref().filter(|f| f.exists()).and_then(|f| unsafe { Module::deserialize_file(engine, f) }.ok());
+    let module = match kept {
+        Some(m) => m,
+        None => {
+            let m = Module::new(engine, bytes).map_err(|e| format!("WebAssembly illisible : {e}"))?;
+            if let (Some(file), Ok(data)) = (&file, m.serialize()) {
+                if let Some(dir) = file.parent() {
+                    // Trop de programmes gardes (des versions passees) : on repart de rien.
+                    if std::fs::read_dir(dir).map(|d| d.count() > 200).unwrap_or(false) {
+                        let _ = std::fs::remove_dir_all(dir);
+                    }
+                    let _ = std::fs::create_dir_all(dir);
+                    let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
+                    if std::fs::write(&tmp, &data).is_ok() && std::fs::rename(&tmp, file).is_err() {
+                        let _ = std::fs::remove_file(&tmp);
+                    }
+                }
+            }
+            m
+        }
+    };
+    let mut memo = MEMO.lock().unwrap_or_else(|e| e.into_inner());
+    if memo.len() >= 64 {
+        memo.remove(0);
+    }
+    memo.push((key, module.clone()));
+    Ok(module)
+}
+
+impl Script {
+    /// Charge un script WebAssembly (Go ou Rust), et appelle sa fonction de demarrage. `side` : ou il tourne.
+    pub fn wasm(bytes: &[u8], api: Api, side: Side) -> Result<Script, String> {
         let engine = engine();
-        let module = Module::new(engine, bytes).map_err(|e| format!("WebAssembly illisible : {e}"))?;
+        let module = compiled(engine, bytes)?;
         let mut linker: Linker<Ctx> = Linker::new(engine);
         linker
             .func_wrap("epicube", "call", |mut caller: Caller<'_, Ctx>, op: u32, ptr: u32, len: u32| -> wasmtime::Result<u64> {
-                let memory = caller.get_export("memory").and_then(|e| e.into_memory()).ok_or_else(|| wasmtime::Error::msg("mémoire du mod absente"))?;
+                let memory = memory_of(&mut caller)?;
                 let args = read(&memory, &caller, ptr, len).and_then(|d| decode(&d)).ok_or_else(|| wasmtime::Error::msg("valeurs illisibles"))?;
-                let api = caller.data().api.clone();
+                // Ou tourne-t-il ? Le jeu le sait seul.
+                let answer = if op == op::SIDE {
+                    Ok(vec![Val::Str(caller.data().side.word().to_string())])
+                } else if op == op::FAIL {
+                    let msg = match args.first() {
+                        Some(Val::Str(s)) => s.clone(),
+                        _ => "erreur".to_string(),
+                    };
+                    caller.data_mut().failed = Some(msg);
+                    return Ok(0);
+                } else {
+                    let api = caller.data().api.clone();
+                    let began = Instant::now();
+                    let out = api(op, &args);
+                    caller.data_mut().host += began.elapsed();
+                    rearm(&mut caller);
+                    out
+                };
                 // La reponse commence par 0 (valeurs) ou 1 (message d'erreur).
-                let reply = match api(op, &args) {
+                let reply = match answer {
                     Ok(vals) if vals.is_empty() => return Ok(0),
                     Ok(vals) => [vec![0u8], encode(&vals)].concat(),
                     Err(e) => {
@@ -129,65 +370,87 @@ impl Script {
                 Ok(((at as u64) << 32) | reply.len() as u64)
             })
             .map_err(|e| e.to_string())?;
+        wasi(&mut linker, &module).map_err(|e| e.to_string())?;
         let limits = StoreLimitsBuilder::new().memory_size(WASM_MEMORY).instances(1).memories(1).tables(4).build();
-        let mut store = Store::new(engine, Ctx { api, limits, last_error: None });
+        let seed = {
+            use std::hash::{BuildHasher, Hasher};
+            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+            h.write_u64(origin().elapsed().as_nanos() as u64);
+            h.finish() | 1
+        };
+        let ctx = Ctx { api, side, limits, last_error: None, until: Instant::now() + Duration::from_millis(INIT_MS), host: Duration::ZERO, out: Vec::new(), rng: seed, failed: None };
+        let mut store = Store::new(engine, ctx);
         store.limiter(|c| &mut c.limits);
-        store.set_epoch_deadline(2000 / EPOCH_MS);
-        let fail = |store: &mut Store<Ctx>, e: wasmtime::Error| store.data_mut().last_error.take().unwrap_or_else(|| format!("{e}").lines().next().unwrap_or("erreur").to_string());
+        store.set_epoch_deadline(INIT_MS / EPOCH_MS);
+        let fail = |store: &mut Store<Ctx>, e: wasmtime::Error| {
+            store.data_mut().flush(true);
+            store.data_mut().last_error.take().unwrap_or_else(|| explain(&e))
+        };
         let instance: Instance = match linker.instantiate(&mut store, &module) {
             Ok(i) => i,
-            Err(e) => return Err(format!("le mod demande une fonction que le jeu n'a pas : {}", fail(&mut store, e))),
+            Err(e) => return Err(format!("le script demande une fonction que le jeu n'a pas : {}", fail(&mut store, e))),
         };
-        let memory = instance.get_memory(&mut store, "memory").ok_or("mémoire du mod absente")?;
-        let missing = |what: &str| format!("{what} absent : le mod doit utiliser epicube_mod::start!");
+        let memory = instance.get_memory(&mut store, "memory").ok_or("mémoire du script absente")?;
+        let missing = |what: &str| format!("{what} absent : le script doit utiliser le kit d'Epicube Craft (Go ou Rust)");
         let alloc = instance.get_typed_func::<u32, u32>(&mut store, "ec_alloc").map_err(|_| missing("ec_alloc"))?;
         let handle = instance.get_typed_func::<(u32, u32, u32), u64>(&mut store, "ec_handle").map_err(|_| missing("ec_handle"))?;
         let init = instance.get_typed_func::<(), ()>(&mut store, "ec_init").map_err(|_| missing("ec_init"))?;
+        // Un module Go se met d'abord en route (son moteur, ses `init`).
+        if let Some(Extern::Func(start)) = instance.get_export(&mut store, "_initialize") {
+            if let Err(e) = start.typed::<(), ()>(&store).and_then(|f| f.call(&mut store, ())) {
+                return Err(fail(&mut store, e));
+            }
+        }
         if let Err(e) = init.call(&mut store, ()) {
             return Err(fail(&mut store, e));
         }
-        Ok(Script::Wasm(Box::new(Wasm { store, memory, alloc, handle })))
+        store.data_mut().flush(true);
+        if let Some(e) = store.data_mut().failed.take() {
+            return Err(e);
+        }
+        Ok(Script { store, memory, alloc, handle })
     }
 
-    /// Donne au mod un evenement ou une commande (`kind`), avec `ms` millisecondes pour repondre.
+    /// Donne au script un evenement ou une commande (`kind`), avec `ms` millisecondes pour repondre.
     pub fn handle(&mut self, kind: u32, args: &[Val], ms: u64) -> Result<Vec<Val>, String> {
-        match self {
-            Script::Lua { lua, handle } => {
-                let call = || -> mlua::Result<Vec<Val>> {
-                    let mut v: Vec<Value> = vec![Value::Integer(kind as i64)];
-                    for a in args {
-                        v.push(from_val(lua, a)?);
-                    }
-                    crate::mods::allow(lua, ms);
-                    let out: Variadic<Value> = handle.call(Variadic::from_iter(v))?;
-                    out.into_iter().map(to_val).collect()
-                };
-                call().map_err(|e| crate::mods::error_line(&e))
-            }
-            Script::Wasm(w) => {
-                let Wasm { store, memory, alloc, handle } = &mut **w;
-                let data = encode(args);
-                store.data_mut().last_error = None;
-                store.set_epoch_deadline(ms / EPOCH_MS + 1);
-                let run = (|| -> wasmtime::Result<Vec<Val>> {
-                    let at = alloc.call(&mut *store, data.len() as u32)?;
-                    memory.write(&mut *store, at as usize, &data)?;
-                    let packed = handle.call(&mut *store, (kind, at, data.len() as u32))?;
-                    let (ptr, len) = ((packed >> 32) as u32, packed as u32);
-                    read(memory, &*store, ptr, len).and_then(|d| decode(&d)).ok_or_else(|| wasmtime::Error::msg("réponse illisible"))
-                })();
-                run.map_err(|e| {
-                    store.data_mut().last_error.take().unwrap_or_else(|| {
-                        let text = format!("{e:#}");
-                        if text.contains("interrupt") {
-                            "le mod a mis trop de temps : interrompu".to_string()
-                        } else {
-                            text.lines().next().unwrap_or("erreur").to_string()
-                        }
-                    })
-                })
-            }
+        let Script { store, memory, alloc, handle } = self;
+        let data = encode(args);
+        {
+            let cx = store.data_mut();
+            cx.last_error = None;
+            cx.failed = None;
+            cx.until = Instant::now() + Duration::from_millis(ms);
+            cx.host = Duration::ZERO;
         }
+        crate::mods::host_reset();
+        store.set_epoch_deadline(ms / EPOCH_MS + 1);
+        let run = (|| -> wasmtime::Result<Vec<Val>> {
+            let at = alloc.call(&mut *store, data.len() as u32)?;
+            memory.write(&mut *store, at as usize, &data)?;
+            let packed = handle.call(&mut *store, (kind, at, data.len() as u32))?;
+            let (ptr, len) = ((packed >> 32) as u32, packed as u32);
+            if len == 0 {
+                return Ok(Vec::new());
+            }
+            read(memory, &*store, ptr, len).and_then(|d| decode(&d)).ok_or_else(|| wasmtime::Error::msg("réponse illisible"))
+        })();
+        store.data_mut().flush(true);
+        if let Some(e) = store.data_mut().failed.take() {
+            return Err(e);
+        }
+        run.map_err(|e| store.data_mut().last_error.take().unwrap_or_else(|| explain(&e)))
     }
 }
+
+/// Une erreur du moteur, sur une ligne.
+fn explain(e: &wasmtime::Error) -> String {
+    let text = format!("{e:#}");
+    if text.contains("interrupt") {
+        "le script a mis trop de temps : interrompu".to_string()
+    } else if text.contains("unreachable") {
+        // Un module Go qui panique s'arrete sur une instruction « unreachable », apres avoir ecrit sa panique.
+        "le script s'est arrêté sur une erreur (panic) : voir les lignes au-dessus".to_string()
+    } else {
+        text.lines().next().unwrap_or("erreur").to_string()
+    }
 }

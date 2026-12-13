@@ -13,6 +13,7 @@
   | Arch | `sudo pacman -S base-devel alsa-lib` |
 
 - **macOS** : les outils de ligne de commande Xcode (`xcode-select --install`).
+- **Go** (facultatif) : seulement pour reconstruire les modes de jeu, les extensions du jeu, les modèles et les exemples écrits en Go. Le dépôt garde leurs `.wasm` construits : le jeu et ses tests n'en ont pas besoin. Avec [Go](https://go.dev/dl/) 1.24 ou plus, `sh scripts/construire-go.sh` les reconstruit tous, ou `sh scripts/construire-go.sh modes/uhc` un seul. Le fichier `go.work` à la racine fait compiler ces programmes avec le kit du dépôt (`kit-go`), et non celui publié.
 
 ## Compiler et lancer
 
@@ -35,7 +36,7 @@ Le jeu lit `audio/`, `assets/` et `saves/` dans le dossier courant ; s'il n'y tr
 | macOS, Linux | `sh scripts/empaqueter.sh` | `dist/epicube-craft-<système>-<processeur>/` et son `.tar.gz` |
 | Windows | `scripts\empaqueter.ps1` | `dist\epicube-craft-windows-x86_64\` et son `.zip` |
 
-Chaque dossier contient le jeu, le serveur dédié, les sons et un fichier `LISEZ-MOI.txt`.
+Chaque dossier contient le jeu, le serveur dédié, les sons, les modes de jeu, les extensions du jeu, les modèles pour [modifier le jeu](modifier-le-jeu.md) et un fichier `LISEZ-MOI.txt`.
 
 Un exécutable se compile sur le système auquel il est destiné. La recette `.github/workflows/build.yml` le fait automatiquement sur les trois systèmes à chaque envoi sur GitHub : elle lance les tests, empaquette, et publie les archives comme *artifacts* de l'exécution.
 

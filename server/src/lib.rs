@@ -940,6 +940,10 @@ struct Server {
     mods: Option<mods::Host>,
     /// Joueurs qu'un script vient d'exclure : ils sortent une fois le script revenu.
     mod_kicks: Vec<(u32, String)>,
+    /// Evenements que les mods et plugins se lancent (`emit`) : (nom, texte, de qui), livres une fois l'appel fini.
+    mod_bus: Vec<(String, String, String)>,
+    /// Vrai pendant la livraison de ces evenements.
+    mod_bus_busy: bool,
     /// Regles que les modes de jeu peuvent changer : combat entre joueurs, vie qui remonte toute
     /// seule, naissance naturelle des creatures.
     pvp: bool,
@@ -1139,6 +1143,8 @@ impl Server {
             emaki_due: Vec::new(),
             mods,
             mod_kicks: Vec::new(),
+            mod_bus: Vec::new(),
+            mod_bus_busy: false,
             mod_deaths: Vec::new(),
             xp_due: Vec::new(),
             sign_due: Vec::new(),
@@ -1879,7 +1885,7 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
     let own = door.clone();
     let solo = local;
     let status = std::sync::Arc::new(party::Status::default());
-    let (shared_status, max_players, mod_count) = (status.clone(), party.as_ref().map_or(0, |p| p.max_players), mods.as_ref().map_or(0, |m| m.len()) as u16);
+    let (shared_status, max_players, mod_count) = (status.clone(), party.as_ref().map_or(0, |p| p.max_players), mods.as_ref().map_or(0, |m| m.iter().filter(|p| !p.plugin).count()) as u16);
     let (private, host_account) = (party.as_ref().is_some_and(|p| p.private), party.as_ref().and_then(|p| p.host));
     let hosted = (party.is_some() || local).then_some(port);
     let join = thread::Builder::new().name("serveur".into()).spawn(move || {

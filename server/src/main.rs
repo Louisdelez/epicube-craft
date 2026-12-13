@@ -47,10 +47,16 @@ fn main() {
         }
     };
     // Mods : tout ce qui se trouve dans le dossier mods, a cote du serveur.
-    let (mods, problems) = shared::mods::load_dir(std::path::Path::new(shared::mods::DIR));
+    let (mut mods, problems) = shared::mods::load_mods(std::path::Path::new(shared::mods::DIR));
     for p in problems {
         eprintln!("Mod ignoré - {p}");
     }
+    // Plugins : le dossier plugins, a cote du serveur. Ils ne tournent qu'ici et ne partent jamais chez les joueurs.
+    let (plugins, problems) = shared::mods::load_plugins(std::path::Path::new(shared::mods::PLUGINS));
+    for p in problems {
+        eprintln!("Plugin ignoré - {p}");
+    }
+    mods.extend(plugins);
     let flag = |name: &str| args.iter().any(|a| a == name);
     let mode = arg("--mode").unwrap_or_else(|| "survie".to_string());
     let party = server::party::Party {
