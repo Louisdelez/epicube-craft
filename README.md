@@ -73,7 +73,7 @@ Epicube Craft se concentre sur l'ordinateur. Ce dépôt ne contient que la versi
 | [epicube-craft-mobile](https://github.com/Louisdelez/epicube-craft-mobile) | iPhone, iPad, Android (téléphones, tablettes, télévisions), Apple TV | en pause, plus publié |
 | [epicube-craft-roblox](https://github.com/Louisdelez/epicube-craft-roblox) | l'expérience Roblox et son pont vers les parties | en pause, retiré de la production |
 
-L'étiquette `avant-separation` de ce dépôt marque le dernier état commun. En production, il ne reste que le PC : la version web (craft.epicube.ch renvoie vers Epicube Hub) et le pont Roblox sont arrêtés depuis le 13 décembre 2026 ; craft.epicube.ch ne sert plus que l'API du jeu PC (annuaire, skins, relais). Les numéros de plateforme du protocole, la règle de vitesse des joueurs Roblox et la passerelle WebSocket de l'annuaire restent dans le code, pour pouvoir relancer ces versions.
+L'étiquette `avant-separation` de ce dépôt marque le dernier état commun. En production, il ne reste que le PC : la version web (craft.epicube.ch affiche une page « Coming soon ») et le pont Roblox sont arrêtés depuis le 13 décembre 2026 ; craft.epicube.ch ne sert plus que l'API du jeu PC (annuaire, skins, relais). Les numéros de plateforme du protocole, la règle de vitesse des joueurs Roblox et la passerelle WebSocket de l'annuaire restent dans le code, pour pouvoir relancer ces versions.
 
 Sur le disque de développement, les versions en pause sont rangées à part : `EpicubeCraft-en-pause/{web,mobile,roblox}`, à côté de `EpicubeCraft`.
 
