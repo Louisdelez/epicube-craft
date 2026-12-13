@@ -1,0 +1,10 @@
+{
+  "id": "mon-extension-rust",
+  "name": "Mon extension (Rust)",
+  "version": "1.0.0",
+  "description": "L'heure du jeu en bas à gauche, et la vie dans le chat avec la touche K. Modèle d'extension en Rust.",
+  "author": "Moi",
+  "reglages": [
+    {"cle": "secondes", "nom": "Secondes", "type": "interrupteur", "defaut": false}
+  ]
+}

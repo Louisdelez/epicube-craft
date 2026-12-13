@@ -1,8 +1,11 @@
 //! Kit de création de mods Rust pour Epicube Craft.
 //!
-//! Un mod Rust se compile en WebAssembly (`cargo build --release --target wasm32-unknown-unknown`).
-//! Le fichier obtenu se range dans le dossier du mod sous le nom `serveur.wasm` (ce que le mod fait
-//! dans le monde) ou `client.wasm` (ce qu'il fait à l'écran du joueur).
+//! Un programme Rust se compile en WebAssembly (`cargo build --release --target wasm32-unknown-unknown`).
+//! Le fichier obtenu se range :
+//! - pour un mod, sous le nom `serveur.wasm` (ce que le mod fait dans le monde, module `server`) ou
+//!   `client.wasm` (ce qu'il fait à l'écran du joueur, module `client`) ;
+//! - pour un plugin, sous le nom `plugin.wasm` (module `server`, sans contenu ni `Player::send`) ;
+//! - pour une extension, sous le nom `extension.wasm` (module `client`, avec `client::extension`).
 //!
 //! ```ignore
 //! use epicube_mod::server::*;
@@ -376,6 +379,66 @@ pub mod server {
                 Some(Val::Num(n)) => n != 0.0,
                 _ => default,
             }
+        }
+        /// Une liste (`["a", "b"]` ou `[1, 2]`), ses éléments en texte ; vide si la clé manque ou n'est pas une
+        /// liste.
+        pub fn list(key: &str) -> Vec<String> {
+            match get(key) {
+                Some(Val::Str(s)) => json_list(&s),
+                _ => Vec::new(),
+            }
+        }
+        /// La valeur telle qu'elle est écrite dans le fichier (un objet, une liste), à lire soi-même (serde_json...).
+        pub fn json(key: &str) -> String {
+            match get(key) {
+                Some(Val::Str(s)) if s.starts_with('[') || s.starts_with('{') => s,
+                Some(Val::Str(s)) => format!("{s:?}"),
+                Some(Val::Num(n)) => n.to_string(),
+                Some(Val::Bool(b)) => b.to_string(),
+                _ => "null".into(),
+            }
+        }
+        /// Lit une liste JSON de textes, nombres ou booléens (sans listes ni objets dedans).
+        pub(crate) fn json_list(s: &str) -> Vec<String> {
+            let s = s.trim();
+            let Some(inner) = s.strip_prefix('[').and_then(|r| r.strip_suffix(']')) else { return Vec::new() };
+            let mut out = Vec::new();
+            let mut chars = inner.trim().chars().peekable();
+            loop {
+                while chars.peek().is_some_and(|c| c.is_whitespace() || *c == ',') {
+                    chars.next();
+                }
+                let Some(&c) = chars.peek() else { break };
+                if c == '"' {
+                    chars.next();
+                    let mut item = String::new();
+                    loop {
+                        match chars.next() {
+                            None => return out,
+                            Some('"') => break,
+                            Some('\\') => match chars.next() {
+                                Some('n') => item.push('\n'),
+                                Some('t') => item.push('\t'),
+                                Some(o) => item.push(o),
+                                None => return out,
+                            },
+                            Some(o) => item.push(o),
+                        }
+                    }
+                    out.push(item);
+                } else {
+                    let mut item = String::new();
+                    while let Some(&o) = chars.peek() {
+                        if o == ',' {
+                            break;
+                        }
+                        item.push(o);
+                        chars.next();
+                    }
+                    out.push(item.trim().to_string());
+                }
+            }
+            out
         }
         /// Les clés du fichier.
         pub fn keys() -> Vec<String> {
@@ -1138,5 +1201,227 @@ pub mod client {
         pub fn rect(x: f64, y: f64, w: f64, h: f64, color: [f64; 4]) {
             call(op::C_RECT, &[x.into(), y.into(), w.into(), h.into(), color[0].into(), color[1].into(), color[2].into(), color[3].into()]);
         }
+        /// Icône d'un objet par son numéro (celui que rendent `extension::held` et `extension::armor`).
+        pub fn icon_id(x: f64, y: f64, size: f64, id: u32) {
+            call(op::C_ICON, &[x.into(), y.into(), size.into(), (id as f64).into()]);
+        }
+        /// Un quadrilatère : quatre coins dans l'ordre, une couleur par coin (une flèche, une aiguille).
+        pub fn quad(points: [[f64; 2]; 4], colors: [[f64; 4]; 4]) {
+            let mut args: Vec<Val> = Vec::with_capacity(24);
+            args.extend(points.iter().flat_map(|p| [Val::Num(p[0]), Val::Num(p[1])]));
+            args.extend(colors.iter().flat_map(|c| c.map(Val::Num)));
+            call(op::C_QUAD, &args);
+        }
+        /// Une grille de cases en un seul dessin : le coin, la taille d'une case, le nombre de colonnes, et les
+        /// couleurs rangée après rangée. Les cases voisines de la même couleur sont fondues : c'est ainsi qu'on
+        /// dessine une carte ou une image calculée.
+        pub fn grid(x: f64, y: f64, cell_w: f64, cell_h: f64, cols: u32, colors: &[[f64; 4]]) {
+            const HEX: &[u8; 16] = b"0123456789abcdef";
+            let mut buf = String::with_capacity(colors.len() * 8);
+            for c in colors {
+                for v in c {
+                    let b = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                    buf.push(HEX[(b >> 4) as usize] as char);
+                    buf.push(HEX[(b & 15) as usize] as char);
+                }
+            }
+            call(op::C_GRID, &[x.into(), y.into(), cell_w.into(), cell_h.into(), (cols as f64).into(), buf.into()]);
+        }
+    }
+
+    /// Ce que voit le joueur : ces fonctions ne répondent que dans une extension (`extension.wasm`).
+    pub mod extension {
+        use super::*;
+
+        fn num(v: Vec<Val>) -> f64 {
+            match v.first() {
+                Some(Val::Num(n)) => *n,
+                _ => 0.0,
+            }
+        }
+        fn two(v: Vec<Val>) -> (f64, f64) {
+            match v[..] {
+                [Val::Num(a), Val::Num(b), ..] => (a, b),
+                _ => (0.0, 0.0),
+            }
+        }
+
+        /// Images par seconde.
+        pub fn fps() -> f64 {
+            num(call(op::E_FPS, &[]))
+        }
+        /// Latence avec le serveur, en ms.
+        pub fn ping() -> f64 {
+            num(call(op::E_PING, &[]))
+        }
+        /// L'heure du jeu, de 0 à 24.
+        pub fn game_time() -> f64 {
+            num(call(op::E_TIME, &[]))
+        }
+        /// Le monde : 0 la surface, 1 Yomi, 2 Takamagahara.
+        pub fn dimension() -> u8 {
+            num(call(op::E_DIMENSION, &[])) as u8
+        }
+        /// Le mode de jeu : 0 survie, 1 créatif, 2 aventure, 3 spectateur.
+        pub fn game_mode() -> u8 {
+            num(call(op::E_MODE, &[])) as u8
+        }
+        /// L'écran d'informations (F3) est-il ouvert ?
+        pub fn debug() -> bool {
+            yes(call(op::E_DEBUG, &[]))
+        }
+        /// La vie et la vie maximale.
+        pub fn health() -> (f64, f64) {
+            two(call(op::E_HEALTH, &[]))
+        }
+        /// La faim, de 0 à 20.
+        pub fn food() -> f64 {
+            num(call(op::E_FOOD, &[]))
+        }
+        /// Le cap en degrés (0 nord, 90 est) et l'inclinaison.
+        pub fn look() -> (f64, f64) {
+            two(call(op::E_LOOK, &[]))
+        }
+        /// La position exacte du joueur.
+        pub fn player_pos() -> [f64; 3] {
+            match call(op::E_PLAYER_POS, &[])[..] {
+                [Val::Num(x), Val::Num(y), Val::Num(z), ..] => [x, y, z],
+                _ => [0.0; 3],
+            }
+        }
+
+        /// Un objet que porte le joueur.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Item {
+            pub name: String,
+            pub count: u32,
+            /// Usure qui reste.
+            pub wear: u32,
+            /// Usure neuve ; 0 s'il ne s'use pas.
+            pub max_wear: u32,
+            /// Son numéro (pour `draw::icon_id`).
+            pub id: u32,
+        }
+
+        fn item(v: Vec<Val>) -> Option<Item> {
+            match &v[..] {
+                [Val::Str(name), Val::Num(count), Val::Num(wear), Val::Num(max), Val::Num(id), ..] => {
+                    Some(Item { name: name.clone(), count: *count as u32, wear: *wear as u32, max_wear: *max as u32, id: *id as u32 })
+                }
+                _ => None,
+            }
+        }
+        /// L'objet tenu ; None main vide.
+        pub fn held() -> Option<Item> {
+            item(call(op::E_HELD, &[]))
+        }
+        /// L'objet de la main gauche.
+        pub fn offhand() -> Option<Item> {
+            item(call(op::E_OFFHAND, &[]))
+        }
+        /// La pièce d'armure `i` : 1 tête, 2 torse, 3 jambes, 4 pieds.
+        pub fn armor(i: u8) -> Option<Item> {
+            item(call(op::E_ARMOR, &[(i as f64).into()]))
+        }
+        /// Combien le joueur porte de l'objet de ce numéro.
+        pub fn count_of(id: u32) -> u32 {
+            num(call(op::E_COUNT, &[(id as f64).into()])) as u32
+        }
+
+        /// Un réglage de l'extension (la roue à côté de son interrupteur, déclarée dans extension.json) : sa
+        /// valeur, 1 ou 0 pour un interrupteur.
+        pub fn setting(key: &str) -> f64 {
+            num(call(op::E_SETTING, &[key.into()]))
+        }
+        /// Un réglage interrupteur de l'extension.
+        pub fn flag(key: &str) -> bool {
+            setting(key) != 0.0
+        }
+
+        /// Une colonne du monde vue du ciel.
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Column {
+            pub rgb: [u8; 3],
+            pub height: i32,
+            pub loaded: bool,
+        }
+
+        /// Les colonnes du monde vues du ciel comme le jeu les donne : « rrggbbhhhh » chacune (hhhh, la hauteur
+        /// plus 64, en hexadécimal), « ---------- » pour une colonne pas encore chargée. `w` × `d` blocs à partir
+        /// du coin (`x`, `z`), rangée après rangée (z croissant), 256 × 256 au plus. `cave` : sous terre, la
+        /// hauteur du plafond (`cave()`), None pour la surface.
+        pub fn map_raw(x: i32, z: i32, w: u32, d: u32, cave: Option<i32>) -> String {
+            let c = cave.map_or(Val::Nil, |c| Val::Num(c as f64));
+            text(call(op::E_MAP, &[(x as f64).into(), (z as f64).into(), (w as f64).into(), (d as f64).into(), c])).unwrap_or_default()
+        }
+        /// Lit ce que rend `map_raw`.
+        pub fn parse_map(s: &str, out: &mut Vec<Column>) {
+            out.clear();
+            let hex = |t: &str| u32::from_str_radix(t, 16).unwrap_or(0);
+            for chunk in s.as_bytes().chunks_exact(10) {
+                let Ok(t) = std::str::from_utf8(chunk) else { continue };
+                if t.starts_with('-') {
+                    out.push(Column::default());
+                    continue;
+                }
+                out.push(Column { rgb: [hex(&t[0..2]) as u8, hex(&t[2..4]) as u8, hex(&t[4..6]) as u8], height: hex(&t[6..10]) as i32 - 64, loaded: true });
+            }
+        }
+        /// Les colonnes du monde vues du ciel (voir `map_raw`).
+        pub fn map(x: i32, z: i32, w: u32, d: u32, cave: Option<i32>) -> Vec<Column> {
+            let mut out = Vec::new();
+            parse_map(&map_raw(x, z, w, d, cave), &mut out);
+            out
+        }
+        /// La hauteur du plafond si le joueur est sous terre (ou dans un monde à plafond) ; None à l'air libre.
+        pub fn cave() -> Option<i32> {
+            match call(op::E_CAVE, &[]).first() {
+                Some(Val::Num(n)) => Some(*n as i32),
+                _ => None,
+            }
+        }
+
+        /// Un joueur ou une créature autour du joueur.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Thing {
+            /// « joueur », « hostile » ou « creature ».
+            pub kind: String,
+            pub x: f64,
+            pub z: f64,
+        }
+        /// Les joueurs et les créatures à moins de `r` blocs.
+        pub fn nearby(r: f64) -> Vec<Thing> {
+            call(op::E_NEARBY, &[r.into()])
+                .chunks(3)
+                .filter_map(|c| match c {
+                    [Val::Str(k), Val::Num(x), Val::Num(z)] => Some(Thing { kind: k.clone(), x: *x, z: *z }),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        /// Éclaire le monde pour cette image : la lumière, de 0 à 1. La touche de vision nocturne l'éteint et la
+        /// rallume.
+        pub fn night_vision(level: f64) {
+            call(op::E_NIGHT, &[level.into()]);
+        }
+        /// Dit au jeu la place que prend l'extension, pour qu'il range le reste autour, en points : « haut »,
+        /// « haut-gauche », « droite », « notifications », « bas-droite ».
+        pub fn reserve(zone: &str, a: f64, b: f64) {
+            call(op::E_RESERVE, &[zone.into(), a.into(), b.into()]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn listes_de_configuration() {
+        let l = super::server::config::json_list(r#"["triche","h\"a,ck", 3 , true]"#);
+        assert_eq!(l, ["triche", "h\"a,ck", "3", "true"]);
+        assert!(super::server::config::json_list("pas une liste").is_empty());
+        let mut cols = Vec::new();
+        super::client::extension::parse_map("ff000000c8----------", &mut cols);
+        assert_eq!(cols, [super::client::extension::Column { rgb: [255, 0, 0], height: 136, loaded: true }, Default::default()]);
     }
 }

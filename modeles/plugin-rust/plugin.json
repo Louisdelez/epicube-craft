@@ -1,0 +1,7 @@
+{
+  "id": "mon-plugin-rust",
+  "name": "Mon plugin (Rust)",
+  "version": "1.0.0",
+  "description": "Message d'accueil, mots interdits dans le chat, et /annonce pour les opérateurs. Modèle de plugin en Rust.",
+  "author": "Moi"
+}

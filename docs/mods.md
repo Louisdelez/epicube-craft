@@ -289,7 +289,7 @@ fn init() {
 
 `construire.sh` compile les deux crates et range `serveur.wasm` et `client.wasm` dans le dossier du mod.
 
-Les fonctions sont celles du kit Go, écrites à la manière de Rust : `on_join`, `on_break`, `on_use`, `on_mob_death`..., `command`, `emit`, `on_event`, `loaded`, `config::*`, `blocks::register(Block::new(...))`, `items::register(Item::new(...))`, `recipes::shaped`, `recipes::smelt`, `worldgen::ore(Ore::new(...))`, `mobs::register(Mob::new(...))`, `world::*`, `store::*`, et les méthodes de `Player`. Côté écran : `on_hud`, `on_key`, `on_click`, `on_message`, `send`, `sound`, `screen::open`, `draw::text`, `draw::rect`, `draw::image`, `draw::icon`. La documentation du kit (`cargo doc -p epicube-mod --open`) les décrit toutes.
+Les fonctions sont celles du kit Go, écrites à la manière de Rust : `on_join`, `on_break`, `on_use`, `on_mob_death`..., `command`, `emit`, `on_event`, `loaded`, `config::*` (`text`, `num`, `bool`, `list`, `json`), `blocks::register(Block::new(...))`, `items::register(Item::new(...))`, `recipes::shaped`, `recipes::smelt`, `worldgen::ore(Ore::new(...))`, `mobs::register(Mob::new(...))`, `world::*`, `store::*`, et les méthodes de `Player`. Côté écran : `on_hud`, `on_key`, `on_click`, `on_message`, `send`, `sound`, `screen::open`, `draw::text`, `draw::rect`, `draw::image`, `draw::icon`. La documentation du kit (`cargo doc -p epicube-mod --open`) les décrit toutes.
 
 Un gros exemple, qui utilise tout : [`exemples/mods/rubis`](../exemples/mods/rubis). On y trouve un minerai semé dans le monde, une gemme, une pioche, une lame, une tarte, des recettes, une cuisson, une fleur et un golem. Il a aussi un compteur à l'écran et une boutique en jeu (touche `G`) avec images, icônes et son.
 

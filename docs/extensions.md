@@ -1,6 +1,6 @@
 # Extensions
 
-Une extension change seulement l'expérience du joueur, chez lui : elle affiche, éclaire, avertit. Elle ne touche ni au monde ni aux règles, le serveur n'en sait rien, et elle marche dans toutes les parties, en solo comme en ligne. C'est l'équivalent des mods « côté client » de Minecraft (mini-cartes, compteurs, vision nocturne...). Elle s'écrit en Go ; la vue d'ensemble est dans [Modifier le jeu](modifier-le-jeu.md).
+Une extension change seulement l'expérience du joueur, chez lui : elle affiche, éclaire, avertit. Elle ne touche ni au monde ni aux règles, le serveur n'en sait rien, et elle marche dans toutes les parties, en solo comme en ligne. C'est l'équivalent des mods « côté client » de Minecraft (mini-cartes, compteurs, vision nocturne...). Elle s'écrit en Go, ou en Rust pour les cas exigeants ; la vue d'ensemble est dans [Modifier le jeu](modifier-le-jeu.md).
 
 Ce n'est pas un [mod](mods.md) : un mod ajoute du contenu au jeu (blocs, objets, créatures, règles) et le serveur l'envoie à ses joueurs. Une extension reste sur l'ordinateur de celui qui l'a installée.
 
@@ -136,6 +136,26 @@ Et pour s'accorder avec le jeu :
 |---|---|
 | `NightVision(lumière)` | éclaire le monde pour cette image (de 0 à 1) ; la touche de vision nocturne l'allume et l'éteint |
 | `Reserve(zone, a, b)` | dit au jeu la place qu'elle prend, pour qu'il range le reste autour : `"haut"` (les barres de boss descendent), `"haut-gauche"`, `"droite"` (les effets se rangent à gauche), `"notifications"` (où commencent les notifications), `"bas-droite"` (les sous-titres s'écartent) |
+
+## Écrire une extension en Rust
+
+Pour une extension qui calcule beaucoup à chaque image. Partez du modèle [`modeles/extension-rust`](../modeles/extension-rust). C'est la même extension que le modèle Go (l'heure du jeu, la vie avec la touche K). Il faut [Rust](https://rustup.rs) et sa cible WebAssembly (`rustup target add wasm32-unknown-unknown`). `construire.sh` (ou `construire.bat`) fait `extension.wasm`. Le dossier garde le même `extension.json`.
+
+```rust
+use epicube_mod::client::extension::*;
+use epicube_mod::client::*;
+
+epicube_mod::start!(init);
+
+fn init() {
+    on_hud(|| {
+        let (hp, max) = health();
+        draw::text(4.0, 4.0, &format!("{} / {}", hp as u32, max as u32), [1.0, 0.3, 0.3, 1.0]);
+    });
+}
+```
+
+Le dessin est dans `epicube_mod::client` (`on_hud`, `on_key`, `chat`, `sound`, `draw::text`, `draw::rect`, `draw::icon`, `draw::icon_id`, `draw::quad`, `draw::grid`, `draw::screen`). Ce que voit le joueur est dans `epicube_mod::client::extension` (`fps`, `ping`, `game_time`, `health`, `food`, `look`, `player_pos`, `held`, `offhand`, `armor`, `count_of`, `map`, `map_raw`, `parse_map`, `cave`, `nearby`, `setting`, `flag`, `night_vision`, `reserve`). Ce sont les fonctions du tableau ci-dessus, aux mêmes noms écrits à la manière de Rust.
 
 Un autre exemple : [`exemples/extensions/barre-de-vie`](../exemples/extensions/barre-de-vie). Pour l'essayer, construisez-le, copiez son dossier dans `extensions`, puis **Recharger**.
 

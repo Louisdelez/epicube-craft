@@ -1167,4 +1167,18 @@ mod tests {
         script.handle(kind::EVENT, &[Val::Str("key".into()), Val::Nil, Val::Nil, Val::Str("KeyK".into())], 500).unwrap();
         assert!(!state.borrow().chat.is_empty());
     }
+
+    #[test]
+    fn extension_en_rust() {
+        // Le modele en Rust fait la meme chose que celui en Go, par le meme jeu de fonctions.
+        let wasm = include_bytes!("../../modeles/extension-rust/extension.wasm");
+        let state = Rc::new(RefCell::new(State::default()));
+        let next = Rc::new(RefCell::new(Layout::default()));
+        let mut script = Script::wasm(wasm, api("essai", &state, &Rc::new(Cell::new(1.0)), &next), Side::Extension).unwrap();
+        state.borrow_mut().screen = (480.0, 270.0);
+        script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 500).unwrap();
+        assert!(state.borrow().draws.iter().any(|d| matches!(d, Draw::Text { .. })));
+        script.handle(kind::EVENT, &[Val::Str("key".into()), Val::Nil, Val::Nil, Val::Str("KeyK".into())], 500).unwrap();
+        assert!(state.borrow().chat.iter().any(|l| l.contains("points de vie")), "{:?}", state.borrow().chat);
+    }
 }

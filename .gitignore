@@ -25,7 +25,6 @@ Thumbs.db
 /extensions/
 /packs/
 exemples/**/target/
-modeles/mod-rust/*.wasm
 modeles/**/target/
 modeles/**/Cargo.lock
 exemples/**/Cargo.lock

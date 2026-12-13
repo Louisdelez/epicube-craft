@@ -1475,6 +1475,27 @@ mod tests {
         sm::clear_content();
     }
 
+    /// Les modeles de plugin, en Go et en Rust : le meme plugin, la meme conduite.
+    #[test]
+    fn the_plugin_templates_welcome_and_filter() {
+        for dir in ["plugin-go", "plugin-rust"] {
+            let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+            let pack = Pack::from_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../modeles").join(dir)).unwrap();
+            assert!(pack.plugin, "{dir}");
+            let (mut srv, rx) = server(vec![pack]);
+            assert!(srv.mods.as_ref().unwrap().infos.is_empty(), "{dir} : un plugin ne part pas chez les joueurs");
+            srv.mod_event("join", Some(1), &[]);
+            assert_eq!(chat_lines(&rx), ["Bienvenue sur le serveur, Aki !"], "{dir}");
+            assert!(!srv.mod_event("chat", Some(1), &[Arg::S("un HACK ici".into())]), "{dir}");
+            assert_eq!(chat_lines(&rx), ["Ce mot n'est pas permis ici."], "{dir}");
+            assert!(srv.mod_event("chat", Some(1), &[Arg::S("bonjour".into())]), "{dir}");
+            srv.chat(1, "/annonce".into());
+            let reply = chat_lines(&rx);
+            assert!(reply == ["Usage : /annonce <message>"] || reply == ["Réservé aux opérateurs."], "{dir} : {reply:?}");
+            sm::clear_content();
+        }
+    }
+
     /// Le gros mod d'exemple ecrit en Rust, compile en WebAssembly par exemples/mods/rubis/construire.sh.
     #[test]
     fn a_rust_mod_runs_like_a_go_one() {

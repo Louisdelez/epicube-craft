@@ -19,9 +19,9 @@ Un mod déposé par erreur dans `plugins` (ou l'inverse) n'est pas chargé, et l
 ```text
 mon-plugin/
   plugin.json     identité du plugin
-  plugin.wasm     le programme, en Go
+  plugin.wasm     le programme, en Go ou en Rust
   config.json     (facultatif) réglages par défaut
-  main.go         les sources (non lues par le serveur)
+  main.go         les sources (non lues par le serveur) ; en Rust : Cargo.toml et src/lib.rs
 ```
 
 `plugin.json` a la même forme que le `mod.json` d'un mod, `depends` compris (un plugin peut dépendre d'un mod, ou d'un autre plugin) :
@@ -74,6 +74,30 @@ Un plugin utilise le même kit que le côté serveur d'un mod, [`kit-go/server`]
 
 Ce qu'un plugin ne peut pas appeler : `RegisterBlock`, `RegisterItem`, `Shaped`, `Smelt`, `AddOre`, `RegisterMob` (du contenu), et `Player.Send` (il n'a pas de côté écran).
 
+## Écrire un plugin en Rust
+
+Pour un plugin qui calcule beaucoup, ou pour reprendre du code Rust existant. Partez du modèle [`modeles/plugin-rust`](../modeles/plugin-rust). C'est le même plugin que le modèle Go. Il faut [Rust](https://rustup.rs) et sa cible WebAssembly (`rustup target add wasm32-unknown-unknown`). `construire.sh` (ou `construire.bat`) fait `plugin.wasm`.
+
+```rust
+use epicube_mod::server::*;
+
+epicube_mod::start!(init);
+
+fn init() {
+    let accueil = config::text("accueil", "Bienvenue, {joueur} !");
+    on_join(move |p| p.tell(&accueil.replace("{joueur}", &p.name)));
+    command("annonce", "Affiche un message à tous", |p, args| {
+        if !p.is_op() {
+            return Some("Réservé aux opérateurs.".into());
+        }
+        announce(args);
+        None
+    });
+}
+```
+
+Le kit Rust ([`modkit`](../modkit), `epicube_mod::server`) a les mêmes fonctions que le kit Go, écrites à la manière de Rust : `on_join`, `on_chat`, `command`, `emit`, `on_event`, `loaded`, `config::text`, `config::num`, `config::bool`, `config::list`, `config::json`, `store::*`, `world::*`, et les méthodes de `Player`. `cargo doc -p epicube-mod --open` les décrit toutes.
+
 ## Réglages de l'administrateur
 
 Un plugin (ou un mod) peut porter un `config.json`, ses réglages par défaut :
@@ -90,7 +114,7 @@ Au premier lancement, le serveur le recopie dans `plugins/config/<id>.json` (`mo
 
 | Fonction | Rend |
 |---|---|
-| `ConfigText(clé, défaut)` | un texte |
+| `ConfigText(clé, défaut)` (Rust : `config::text`) | un texte |
 | `ConfigNum(clé, défaut)` | un nombre |
 | `ConfigBool(clé, défaut)` | oui ou non |
 | `ConfigList(clé)` | une liste de textes (`["a", "b"]`) |
