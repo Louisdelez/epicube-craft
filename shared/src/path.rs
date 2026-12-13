@@ -205,9 +205,47 @@ fn neighbors(w: &impl BlockSource, q: &Query, memo: &mut Memo, key: (i32, i32, i
     out
 }
 
+thread_local! {
+    /// n° 126 de l'audit Horizon : pendant un tick du serveur, ce qu'une recherche a examine sert aux suivantes (par
+    /// taille de creature et facon de passer les portes et la neige) : cent creatures qui cherchent dans le meme
+    /// coin n'evaluent chaque case qu'une fois. Oublie a la fin du tick (les blocs changent entre deux).
+    static SHARED: std::cell::RefCell<Option<HashMap<[u64; 4], Memo>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Le partage des cases examinees, de la creation a la fin de la garde (un tick).
+pub struct SharedTick;
+
+impl SharedTick {
+    pub fn begin() -> SharedTick {
+        SHARED.with(|s| *s.borrow_mut() = Some(HashMap::new()));
+        SharedTick
+    }
+}
+
+impl Drop for SharedTick {
+    fn drop(&mut self) {
+        SHARED.with(|s| *s.borrow_mut() = None);
+    }
+}
+
 /// Le chemin (positions des pieds, depart exclu) de `from` vers `to`, ou vers le plus pres de `to` que la
 /// recherche ait atteint. None si la creature ne peut pas bouger d'ou elle est.
 pub fn find(w: &impl BlockSource, q: &Query, from: DVec3, to: DVec3) -> Option<Vec<DVec3>> {
+    let key = [q.hw.to_bits(), q.h.to_bits(), q.powder.to_bits(), q.doors as u64 | (q.opens as u64) << 1];
+    let mut memo = SHARED.with(|s| s.borrow_mut().as_mut().and_then(|m| m.remove(&key))).unwrap_or_default();
+    let found = find_in(w, q, from, to, &mut memo);
+    // Pas plus de 200 000 cases gardees par sorte de creature.
+    if memo.stand.len() < 200_000 {
+        SHARED.with(|s| {
+            if let Some(m) = s.borrow_mut().as_mut() {
+                m.insert(key, memo);
+            }
+        });
+    }
+    found
+}
+
+fn find_in(w: &impl BlockSource, q: &Query, from: DVec3, to: DVec3, memo: &mut Memo) -> Option<Vec<DVec3>> {
     let start = (from.x.floor() as i32, (from.y + 0.01).floor() as i32, from.z.floor() as i32);
     let goal = (to.x.floor() as i32, (to.y + 0.01).floor() as i32, to.z.floor() as i32);
     let h = |k: (i32, i32, i32)| {
@@ -215,7 +253,6 @@ pub fn find(w: &impl BlockSource, q: &Query, from: DVec3, to: DVec3) -> Option<V
         d.length()
     };
     let mut nodes: HashMap<(i32, i32, i32), Node> = HashMap::new();
-    let mut memo = Memo::default();
     let mut open = BinaryHeap::new();
     nodes.insert(start, Node { feet: from.y, g: 0.0, walked: 0.0, from: None, closed: false });
     open.push(Open { f: h(start), key: start });
@@ -244,7 +281,7 @@ pub fn find(w: &impl BlockSource, q: &Query, from: DVec3, to: DVec3) -> Option<V
         if walked >= q.max_len {
             continue;
         }
-        for (nk, nfeet) in neighbors(w, q, &mut memo, key, feet) {
+        for (nk, nfeet) in neighbors(w, q, memo, key, feet) {
             let step = DVec3::new((nk.0 - key.0) as f64, nfeet - feet, (nk.2 - key.2) as f64).length();
             let ng = g + step + memo.malus(w, q, nk.0, nk.1, nk.2);
             let nwalked = walked + step;

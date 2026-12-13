@@ -1616,6 +1616,8 @@ impl Server {
     }
 
     pub(crate) fn tick_mobs(&mut self) {
+        // n° 126 : les cases examinees par une recherche de chemin servent aux autres pendant ce tick.
+        let _paths = shared::path::SharedTick::begin();
         // Le rappel du Ryujin en cours (voir `ryujin`).
         if self.dim == 2 && self.world.recall.is_some() {
             self.recall_tick();

@@ -345,6 +345,8 @@ pub struct Post {
     /// G21 : le flou du fond des menus ouverts en partie (0 a 10, menuBackgroundBlurriness).
     pub blur: f32,
     pub fx: PostFx,
+    /// n° 71 : l'anticrenelage FXAA.
+    pub fxaa: bool,
 }
 
 #[repr(C)]
@@ -1648,8 +1650,14 @@ impl Gfx {
         crate::demarrage::step("surface");
         surface.configure(&device, &config);
 
-        // Atlas de textures ; en 128 (`texres`), deux fois plus grand, si la carte le permet.
-        let k = if crate::texres::scale() == 2 && device.limits().max_texture_dimension_2d >= 2 * AT as u32 { 2 } else { 1 };
+        // Atlas de textures ; en 128 (`texres`), deux fois plus grand, si la carte le permet. n° 38 : pas sur une puce
+        // integree, qui prend sa memoire graphique dans celle de l'ordinateur (pres de 700 Mo en 128) : l'atlas y garde
+        // sa taille ordinaire.
+        let small = info.device_type == wgpu::DeviceType::IntegratedGpu && std::env::var("EPICUBE_HD").map_or(true, |v| v != "oui");
+        if small && crate::texres::scale() == 2 {
+            println!("Textures 128 x 128 : puce graphique integree, l'atlas garde sa taille ordinaire (EPICUBE_HD=oui pour forcer).");
+        }
+        let k = if crate::texres::scale() == 2 && !small && device.limits().max_texture_dimension_2d >= 2 * AT as u32 { 2 } else { 1 };
         crate::texres::set_scale(k);
         let tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atlas"),
@@ -2403,7 +2411,7 @@ impl Gfx {
         if self.pano.is_none() && (scale - self.scale).abs() > 1e-3 {
             self.sync();
             self.scale = scale;
-            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
+            self.remake_targets();
         }
     }
 
@@ -2461,7 +2469,7 @@ impl Gfx {
         self.config.width = ((w as f32 * self.res).round() as u32).max(1);
         self.config.height = ((h as f32 * self.res).round() as u32).max(1);
         self.surface.configure(&self.device, &self.config);
-        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
+        self.remake_targets();
     }
 
     /// G109 : les images suivantes se dessinent hors ecran, au carre de 4096 (ou moins selon la carte), sans
@@ -2486,7 +2494,7 @@ impl Gfx {
         self.config.width = side;
         self.config.height = side;
         self.scale = 1.0;
-        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
+        self.remake_targets();
         self.pano = Some(Pano { tex, factor, saved });
     }
 
@@ -2495,7 +2503,7 @@ impl Gfx {
         self.sync();
         if let Some(p) = self.pano.take() {
             (self.config.width, self.config.height, self.scale) = p.saved;
-            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
+            self.remake_targets();
         }
     }
 
@@ -2565,6 +2573,21 @@ impl Gfx {
     }
 
     /// Plus aucun chunk (on quitte la partie, ou le monde change).
+    /// Refait les images de la scene a sa taille. n° 33 de l'audit Horizon : si la memoire de la carte est pleine, les
+    /// effets lourds (halo, rayons, nuages en volume, eau profonde) sautent au lieu de faire planter le jeu.
+    fn remake_targets(&mut self) {
+        self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let t = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
+        if pollster::block_on(self.device.pop_error_scope()).is_some() && self.ctx.rich {
+            eprintln!("Memoire graphique pleine : les effets lourds sont coupes.");
+            drop(t);
+            (self.ctx.rich, self.rich) = (false, false);
+            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
+        } else {
+            self.targets = t;
+        }
+    }
+
     /// n° 45 a 54 : le terrain lointain de cette image : `wish` None quand il n'y en a pas (reglage, dimension,
     /// menu) ; `origin` : le coin de l'affichage, en blocs du monde.
     pub fn far_frame(&mut self, wish: Option<crate::lointain::Wish>, origin: [i32; 2]) {
@@ -2949,7 +2972,7 @@ impl Gfx {
             h: v3(f.right, f.daylight),
             i: v3(f.up, f.aspect),
             j: v3(f.fwd, post.tan_half),
-            k: v3(f.sun_dir, 0.0),
+            k: v3(f.sun_dir, post.fxaa as u8 as f32),
             l: v3(f.sun_tint, 0.0),
             m: v3(f.zenith, 0.0),
             n: v3(f.horizon, 0.0),

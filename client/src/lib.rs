@@ -7710,19 +7710,33 @@ impl App {
             }
             p.pos += p.vel * dt;
         }
-        for p in self.particles.iter_mut() {
+        let world = &self.world;
+        let step = |p: &mut Particle| {
             // Une tsubu qui attend (le cri) ne bouge ni ne vieillit encore.
             if let Some(t) = p.tint.as_mut().filter(|t| t.wait > 0.0) {
                 t.wait -= dt;
-                continue;
+                return;
             }
             p.vel.y -= p.grav * dt;
             p.pos += p.vel * dt;
             p.life -= dt;
             // Une bulle creve hors de l'eau.
-            if p.tile == t::BUBBLE && !self.world.water_at(p.pos) {
+            if p.tile == t::BUBBLE && !world.water_at(p.pos) {
                 p.life = 0.0;
             }
+        };
+        // n° 64 : nombreuses (plus de 4 096), elles avancent sur plusieurs fils.
+        if self.particles.len() > 4096 {
+            let n = shared::fils::aides(1, 4);
+            let per = self.particles.len().div_ceil(n);
+            let step = &step;
+            std::thread::scope(|s| {
+                for part in self.particles.chunks_mut(per) {
+                    s.spawn(move || part.iter_mut().for_each(step));
+                }
+            });
+        } else {
+            self.particles.iter_mut().for_each(step);
         }
         // Les nouvelles particules tirent leur nombre au hasard.
         {
@@ -9487,8 +9501,19 @@ impl App {
             [u, v, u + 1.0 / 32.0, v + 1.0 / 32.0]
         };
         // Hors du champ, les particules ne sont pas construites (n° 66).
+        // n° 65 : la lumiere de la derniere case lue est gardee : les particules d'un meme jet tombent souvent dans la
+        // meme (jusqu'a 16 384 particules par image).
+        let mut last_light: Option<([i32; 3], [u8; 4])> = None;
         for p in self.particles.iter().filter(|p| sight.sees(p.pos, 0.5)) {
-            let l = self.light_at(p.pos);
+            let cell = [p.pos.x.floor() as i32, p.pos.y.floor() as i32, p.pos.z.floor() as i32];
+            let l = match last_light {
+                Some((c, l)) if c == cell => l,
+                _ => {
+                    let l = self.light_at(p.pos);
+                    last_light = Some((cell, l));
+                    l
+                }
+            };
             // Une bulle sous l'eau.
             if p.tile == t::BUBBLE {
                 push_sprite(&mut ents, p.pos, right, up, 0.07, 0.0, [215, 240, 255, 255], sprite_uv(pixels::fx::s::BUBBLE), [0, 255, 0, 0]);
@@ -10774,7 +10799,7 @@ impl Shell {
                 // G21 : un menu ouvert en partie (la pause, les parametres, le carnet, l'emaki) floute la scene ;
                 // les inventaires, eux, la laissent nette (isInGameUi).
                 let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };
-                let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx };
+                let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx, fxaa: self.settings.fxaa };
                 gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents, &o.overlay, &o.glow, &o.through, &ui.v)
             }
             // G110 : hors partie, le panorama du titre tourne derriere les menus ; hors de l'ecran titre, flou comme
@@ -10784,7 +10809,7 @@ impl Shell {
                 let (w, h) = gfx.size();
                 let u = panorama::uniforms(self.pano_spin, w, h, self.t);
                 let blur = if self.screen != Screen::Title { self.settings.menu_blur as f32 } else { 0.0 };
-                let post = Post { tan_half: (panorama::FOV.to_radians() / 2.0).tan(), ink: 0.0, filter: 0.0, blur, fx: Default::default() };
+                let post = Post { tan_half: (panorama::FOV.to_radians() / 2.0).tan(), ink: 0.0, filter: 0.0, blur, fx: Default::default(), fxaa: false };
                 // Le cube du panorama tient la place du ciel ; ni nuages ni pluie.
                 gfx.keep(gfx::Kept::Sky, PANO_SKY, &panorama::cube(), &[], 0.0);
                 gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);

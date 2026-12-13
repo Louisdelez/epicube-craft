@@ -68,7 +68,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 30 | Budget d'envoi des maillages = un quart du temps d'image (0,25 à 2 ms, 6 ms à l'arrivée dans un monde) | Fait le 13/12 : un quart du temps de l'image (entre 0,25 et 2 ms), 6 ms quand plus de 64 chunks attendent | ✅ |
 | 31 | Les plus proches envoyés d'abord | Fait | ✅ |
 | 32 | Retrait en une passe de centaines de chunks (téléportation) | En partie le 13/12 : les chunks quittés sont libérés par un fil à part (n° 83) ; le reste du retrait se fait encore message par message | 🟡 |
-| 33 | Mémoire vidéo pleine : les effets facultatifs sautent au lieu de planter | Non | ❌ |
+| 33 | Mémoire vidéo pleine : les effets facultatifs sautent au lieu de planter | Fait le 13/12 : si la mémoire de la carte manque en refaisant les images de la scène, les effets lourds (halo, rayons, nuages en volume, eau profonde) sont coupés au lieu de planter | ✅ |
 | 34 | **Envoi (`submit`) sur un fil à part** | Écrit le 13/12 (fil d'envoi), mais éteint par défaut : sur Mac Intel, 1 % des images les plus lentes de 9,5 à 11,5 ms ; à mesurer sous Windows et Linux (`EPICUBE_ENVOI=fil`) | 🟡 |
 | 35 | Fin d'encodage hors du fil de rendu | Écrit le 13/12 avec le n° 34 (même fil), éteint par défaut pour la même raison | 🟡 |
 | 36 | Temps de la carte lu quelques images plus tard, sans attendre | Fait le 13/12 | ✅ |
@@ -78,7 +78,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 37 | Textures en couches (tableau de textures) | Fait (8 couches de 2048²) | ✅ |
-| 38 | Budget de mémoire vidéo pour les textures (256 Mo, moins sur les petites machines) ; packs haute définition réduits automatiquement | 171 Mo en 16 px, ≈ 683 Mo en 128 px, sans plafond | ❌ |
+| 38 | Budget de mémoire vidéo pour les textures (256 Mo, moins sur les petites machines) ; packs haute définition réduits automatiquement | En partie le 13/12 : sur une puce graphique intégrée, l'atlas double du 128 × 128 n'est pas créé (≈ 700 Mo évités ; `EPICUBE_HD=oui` le force) ; pas de budget chiffré ni de réduction des packs | 🟡 |
 | 39 | Mipmaps qui gardent la couverture des feuilles et grilles au loin, moyennes en lumière linéaire | Fait le 13/12 : dans les tuiles découpées (feuilles, grilles, plantes), chaque niveau réduit garde la part de pixels opaques du niveau 0 ; moyennes faites en lumière linéaire | ✅ |
 | 40 | Textures animées sans renvoi d'images | Fait (eau, lave, feu dans le shader) | ✅ |
 
@@ -124,8 +124,8 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 63 | Plafond de 16 384 particules | Fait le 13/12 : 16 384 au plus, les plus anciennes partent | ✅ |
-| 64 | Mise à jour sur plusieurs fils quand elles sont nombreuses | Fil principal | ❌ |
-| 65 | Petit cache de lumière par bloc | Non | ❌ |
+| 64 | Mise à jour sur plusieurs fils quand elles sont nombreuses | Fait le 13/12 : au-delà de 4 096 particules, leur mouvement se calcule sur plusieurs fils | ✅ |
+| 65 | Petit cache de lumière par bloc | Fait le 13/12 : la lumière de la dernière case lue est gardée pendant la construction des particules | ✅ |
 | 66 | Champ de vision (et, en option, occlusion et particules de moins d'un demi-pixel) | Champ de vision fait le 13/12 ; ni occlusion ni seuil d'un demi-pixel | 🟡 |
 | 67 | Particules sans état calculées par la carte | Non | ❌ |
 
@@ -136,7 +136,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 68 | **Ombres gardées** tant que le soleil, la vue et la scène ne changent pas | Fait le 13/12 : le terrain de la carte des ombres gardé tant que le soleil (par pas d'un quart de degré), la place de la caméra et le terrain ne changent pas ; créatures ajoutées par-dessus | ✅ |
 | 69 | Échelle de résolution | Fait (de 25 à 100 %) | ✅ |
 | 70 | Résolution dynamique (vise un nombre d'images, par pas de 5 %) | Fait le 13/12 : « Résolution : dynamique » ; chaque seconde, la scène perd 5 % de résolution (jusqu'à la moitié) si le travail d'une image dépasse 95 % du temps visé, et les reprend sous 70 % | ✅ |
-| 71 | Anticrénelage temporel (TAA), FXAA, mise à l'échelle 1,5 à 3 × | Non | ❌ |
+| 71 | Anticrénelage temporel (TAA), FXAA, mise à l'échelle 1,5 à 3 × | En partie le 13/12 : FXAA en option (Textures > effets : « Anticrénelage (FXAA) », non par défaut pour garder le pixel art net) ; ni TAA ni mise à l'échelle | 🟡 |
 | 72 | Anticrénelage MSAA 4 × du terrain seul | Non | ❌ |
 | 73 | Génération d'images intercalées (portage de FSR 3.1), en option | Non | ❌ |
 | 74 | Flou des menus réduit sur les cartes logicielles | Pas de cible logicielle pour nous | ➖ |
@@ -231,7 +231,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 123 | **Ticks aléatoires** : tranches où rien ne peut réagir sautées (masque gardé) | Fait le 13/12 : les tranches toutes d'air ou toutes de pierre (où rien ne réagit) sont sautées | ✅ |
 | 124 | Ticks programmés rangés par échéance | Fait (`BTreeMap`) | ✅ |
 | 125 | **Grilles spatiales** : plus proche joueur, objets au sol, obstacles, poussées, ramassage | Entassement en grille, fusion par balayage ; plus proche joueur et ramassage en parcours complet | 🟡 |
-| 126 | Cache partagé des types de cases pour la recherche de chemin | Budget de recherches seulement | ❌ |
+| 126 | Cache partagé des types de cases pour la recherche de chemin | Fait le 13/12 : pendant un tick, les cases examinées par une recherche de chemin (où l'on tient debout, ce qu'elles coûtent) servent aux suivantes, par taille de créature ; oubliées à la fin du tick | ✅ |
 | 127 | Modifications en masse (remplissage, explosion) envoyées comme un chunk entier | Fait le 13/12 : 256 blocs changés ou plus dans un chunk en un tick : le chunk part en entier, encodé une fois | ✅ |
 
 ## R. Réseau
@@ -358,3 +358,13 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 13/12, étape 11 : le reste, au fil
+
+- **Démarrage** : le relief des tuiles et les dessins par formules se font sur tous les cœurs ; la fenêtre s'ouvre
+  à 2 s au lieu de 5,8, le premier rendu à 3,1 s au lieu de 8,5 (n° 139).
+- **Shaders compilés gardés sur disque** (n° 141), **résolution dynamique** (n° 70), **FXAA** en option (n° 71),
+  **mémoire par partie** dans F3 (n° 109), **mipmaps** qui gardent le feuillage (n° 39).
+- **Mémoire graphique pleine** : les effets lourds sautent (n° 33) ; pas d'atlas 128 sur puce intégrée (n° 38).
+- **Recherches de chemin** : les cases examinées servent à toutes les créatures du tick (n° 126).
+- **Particules** : mouvement sur plusieurs fils au-delà de 4 096 (n° 64), lumière de la dernière case gardée (n° 65).

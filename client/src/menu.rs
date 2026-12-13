@@ -1217,6 +1217,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         st.water = (st.water + 1) % 3;
                     }
                     wd.toggle(x2, row(2.0), cw, bh, "Ambiance des contrées", &mut st.grading);
+                    wd.toggle(x2, row(3.0), cw, bh, "Anticrénelage (FXAA)", &mut st.fxaa);
                     note.push(("Ombres du soleil : les arbres, les maisons et les falaises font de l'ombre, qui tourne avec le soleil.".into(), GREY));
                     note.push(("Halo : la lave, les lanternes et les torches rayonnent. Rayons : le soleil perce les feuillages.".into(), GREY));
                 }

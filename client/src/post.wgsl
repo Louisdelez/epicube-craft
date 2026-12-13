@@ -10,7 +10,7 @@ struct P {
     h: vec4<f32>, // xyz = sa droite, w = la lumiere du jour
     i: vec4<f32>, // xyz = son haut, w = rapport largeur / hauteur
     j: vec4<f32>, // xyz = devant, w = tangente du demi-champ
-    k: vec4<f32>, // xyz = la direction du soleil
+    k: vec4<f32>, // xyz = la direction du soleil, w = anticrenelage FXAA (1)
     l: vec4<f32>, // rgb = teinte du soleil
     m: vec4<f32>, // rgb = le ciel au zenith
     n: vec4<f32>, // rgb = le ciel a l'horizon
@@ -81,10 +81,42 @@ fn fs_blit(i: PO) -> @location(0) vec4<f32> {
     return vec4<f32>(textureLoad(scene, pixel(i.uv), 0).rgb, 1.0);
 }
 
+// n° 71 de l'audit Horizon : l'anticrenelage FXAA (la version rapide de Timothy Lottes) : la ou la clarte change
+// brusquement, la couleur se moyenne le long du bord.
+fn fxaa(uv: vec2<f32>) -> vec3<f32> {
+    let px = 1.0 / vec2<f32>(textureDimensions(scene));
+    let lw = vec3<f32>(0.299, 0.587, 0.114);
+    let rgb_m = textureSampleLevel(scene, smooth_samp, uv, 0.0).rgb;
+    let l_nw = dot(textureSampleLevel(scene, smooth_samp, uv + vec2<f32>(-1.0, -1.0) * px, 0.0).rgb, lw);
+    let l_ne = dot(textureSampleLevel(scene, smooth_samp, uv + vec2<f32>(1.0, -1.0) * px, 0.0).rgb, lw);
+    let l_sw = dot(textureSampleLevel(scene, smooth_samp, uv + vec2<f32>(-1.0, 1.0) * px, 0.0).rgb, lw);
+    let l_se = dot(textureSampleLevel(scene, smooth_samp, uv + vec2<f32>(1.0, 1.0) * px, 0.0).rgb, lw);
+    let l_m = dot(rgb_m, lw);
+    let l_min = min(l_m, min(min(l_nw, l_ne), min(l_sw, l_se)));
+    let l_max = max(l_m, max(max(l_nw, l_ne), max(l_sw, l_se)));
+    if (l_max - l_min < max(0.0312, l_max * 0.125)) {
+        return rgb_m;
+    }
+    var dir = vec2<f32>(-((l_nw + l_ne) - (l_sw + l_se)), (l_nw + l_sw) - (l_ne + l_se));
+    let reduce = max((l_nw + l_ne + l_sw + l_se) * 0.03125, 1.0 / 128.0);
+    let rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
+    dir = clamp(dir * rcp, vec2<f32>(-8.0), vec2<f32>(8.0)) * px;
+    let a = 0.5 * (textureSampleLevel(scene, smooth_samp, uv + dir * (1.0 / 3.0 - 0.5), 0.0).rgb + textureSampleLevel(scene, smooth_samp, uv + dir * (2.0 / 3.0 - 0.5), 0.0).rgb);
+    let b = a * 0.5 + 0.25 * (textureSampleLevel(scene, smooth_samp, uv - dir * 0.5, 0.0).rgb + textureSampleLevel(scene, smooth_samp, uv + dir * 0.5, 0.0).rgb);
+    let l_b = dot(b, lw);
+    if (l_b < l_min || l_b > l_max) {
+        return a;
+    }
+    return b;
+}
+
 @fragment
 fn fs_post(i: PO) -> @location(0) vec4<f32> {
     let c = pixel(i.uv);
     var col = textureLoad(scene, c, 0).rgb;
+    if (p.k.w > 0.5) {
+        col = fxaa(i.uv);
+    }
     let d0 = depth_at(c);
     if (p.b.z > 0.0 && d0 > 0.00001) {
         let t = i32(p.b.w);
