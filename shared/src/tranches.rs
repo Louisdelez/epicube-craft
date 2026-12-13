@@ -25,6 +25,12 @@ pub struct Sections<T> {
 
 impl<T: Copy + PartialEq> Sections<T> {
     /// `len` cases (un multiple de `SECTION`), toutes a `v`.
+    /// n° 109 : la memoire qu'il occupe (ses tranches pleines, et la liste des tranches).
+    pub fn heap_bytes(&self) -> usize {
+        let full: usize = self.parts.iter().map(|p| if let Part::Full(b) = p { b.len() } else { 0 }).sum();
+        full * std::mem::size_of::<T>() + self.parts.capacity() * std::mem::size_of::<Part<T>>()
+    }
+
     pub fn filled(len: usize, v: T) -> Self {
         assert!(len % SECTION == 0, "{len} cases : pas un nombre entier de tranches");
         Sections { parts: vec![Part::Uniform([v; 16]); len / SECTION] }

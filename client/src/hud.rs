@@ -1544,6 +1544,19 @@ impl App {
             format!("Epicube Craft 0.12 - {:.0} images/s ({:.1} ms, pire {:.1} ms)", self.fps, last, worst),
             format!("Rendu : {backend} - {:.0} x {:.0}", w, h),
             format!("Chunks : {meshes} affichés, {} chargés - vue {}", self.world.chunks.len(), self.view),
+            // n° 109 : la memoire, par partie du jeu.
+            {
+                let mo = |b: usize| b as f64 / 1e6;
+                let world: usize = self.world.chunks.values().map(|c| c.heap_bytes()).sum();
+                let light: usize = self.light.values().map(|l| l.len()).sum();
+                format!(
+                    "Mémoire : monde {:.0} Mo, lumière {:.0} Mo, terrain (carte) {:.0} Mo, lointain {:.0} Mo",
+                    mo(world),
+                    mo(light),
+                    mo(self.gpu_mem[0] as usize),
+                    mo(self.gpu_mem[1] as usize)
+                )
+            },
             format!(
                 "Partie : {}, difficulté {}{}",
                 shared::rules::mode_name(self.mode).to_lowercase(),

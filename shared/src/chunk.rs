@@ -40,6 +40,11 @@ impl Chunk {
         Chunk { b: Sections::filled(VOL, 0), m: Sections::filled(VOL, 0), art: Default::default(), text: Default::default() }
     }
 
+    /// n° 109 : la memoire qu'il occupe, a peu pres.
+    pub fn heap_bytes(&self) -> usize {
+        self.b.heap_bytes() + self.m.heap_bytes() + self.art.len() * 40 + self.text.values().map(|t| t.len() + 48).sum::<usize>()
+    }
+
     /// Replie les tranches devenues uniformes (apres la generation, une serie de changements, avant d'ecrire).
     pub fn compact(&mut self) {
         self.b.compact();

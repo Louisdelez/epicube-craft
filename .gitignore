@@ -28,3 +28,4 @@ exemples/**/target/
 modeles/**/target/
 modeles/**/Cargo.lock
 exemples/**/Cargo.lock
+wgpu_pipeline_cache_*

@@ -36,7 +36,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 8 | Paquets de 64 carrés (« meshlets ») avec leur petite boîte, pour un tri plus fin | Non | ❌ |
 | 9 | Passe des blocs pleins sans `discard` (garde le test de profondeur anticipé, surtout sur les puces Apple) | `fs_solid` pour toutes les cartes | ✅ |
 | 10 | Feuilles : faces intérieures retirées, ou feuilles intérieures rendues pleines (plusieurs modes) | Fait le 13/12 : sans « feuilles découpées », le feuillage est plein et les faces entre deux feuilles, de toutes espèces, ne sont pas faites | ✅ |
-| 11 | Glace opaque en option (moins de translucide) | Non | ❌ |
+| 11 | Glace opaque en option (moins de translucide) | Déjà le cas : notre glace est un bloc plein et opaque, dessinée avec les blocs pleins (vérifié le 13/12) | ✅ |
 | 12 | Grottes invisibles : recherche des tranches visibles de proche en proche | Fait le 12/12 | ✅ |
 | 13 | Cette recherche tourne **sur un fil à part**, sur des tableaux denses ; l'image n'attend jamais | Fait le 13/12 : tableaux denses (une case par chunk) ; refaite sur un fil à part quand des maillages arrivent (l'image garde la précédente), tout de suite seulement quand la caméra change de tranche. À 24 chunks de vue : 17,5 ms → 0,03 ms par image | ✅ |
 | 14 | Champ de vision testé par tranche | Fait | ✅ |
@@ -135,7 +135,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 |---|---|---|---|
 | 68 | **Ombres gardées** tant que le soleil, la vue et la scène ne changent pas | Fait le 13/12 : le terrain de la carte des ombres gardé tant que le soleil (par pas d'un quart de degré), la place de la caméra et le terrain ne changent pas ; créatures ajoutées par-dessus | ✅ |
 | 69 | Échelle de résolution | Fait (de 25 à 100 %) | ✅ |
-| 70 | Résolution dynamique (vise un nombre d'images, par pas de 5 %) | Non | ❌ |
+| 70 | Résolution dynamique (vise un nombre d'images, par pas de 5 %) | Fait le 13/12 : « Résolution : dynamique » ; chaque seconde, la scène perd 5 % de résolution (jusqu'à la moitié) si le travail d'une image dépasse 95 % du temps visé, et les reprend sous 70 % | ✅ |
 | 71 | Anticrénelage temporel (TAA), FXAA, mise à l'échelle 1,5 à 3 × | Non | ❌ |
 | 72 | Anticrénelage MSAA 4 × du terrain seul | Non | ❌ |
 | 73 | Génération d'images intercalées (portage de FSR 3.1), en option | Non | ❌ |
@@ -204,7 +204,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 106 | Réglages de mimalloc : pages rendues tout de suite, mémoire engagée à la demande (− 500 Mo inactif, même vitesse) | Fait le 13/12 : mimalloc rend la mémoire libérée tout de suite et ne l'engage qu'à l'usage (jeu et serveur) ; gain pas encore mesuré | ✅ |
 | 107 | Chaque fil rend sa mémoire libre après 5 s d'inactivité | En partie le 13/12 : mémoire rendue tout de suite (n° 106), et toute la mémoire libre rendue au retour au menu ; pas de minuterie par fil | 🟡 |
 | 108 | Plafond de mémoire, comme `-Xmx` | Fait le 13/12 : `EPICUBE_MEMOIRE_MAX` (en Mo) plafonne la mémoire du jeu ou du serveur | ✅ |
-| 109 | Recensement de la mémoire par partie du jeu | Non | ❌ |
+| 109 | Recensement de la mémoire par partie du jeu | Fait le 13/12 : une ligne de F3 donne la mémoire du monde, de la lumière, du terrain et du terrain lointain dans la carte (`EPICUBE_F3=1` ouvre F3 au lancement) | ✅ |
 
 ## P. Génération du monde
 
@@ -256,7 +256,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 138 | Encodage et compression des chunks sauvés en parallèle, hors du fil du jeu ; format qui n'écrit que les tranches changées | En partie le 13/12 : chunks compressés dans le fil d'écriture ; l'encodage déjà fait pour le réseau resservi ; pas encore les seules tranches changées | 🟡 |
 | 139 | Textures décodées gardées sur disque entre deux lancements | Textures générées à chaque démarrage, dans le fil principal | ❌ |
 | 140 | Préchargement du monde pendant les menus (− 140 ms à l'ouverture) | Le serveur local démarre au clic sur Jouer | ❌ |
-| 141 | Windows : shaders compilés gardés sur disque (2,6 s par lancement) ; compilateur DXC sur les puces intégrées (Iris Xe : 44 → 65 images/s) | Non | ❌ |
+| 141 | Windows : shaders compilés gardés sur disque (2,6 s par lancement) ; compilateur DXC sur les puces intégrées (Iris Xe : 44 → 65 images/s) | En partie le 13/12 : les shaders compilés sont gardés sur disque (`wgpu_pipeline_cache_*`, Vulkan : Windows, Linux, et le Mac par MoltenVK : 372 Ko) ; pas encore DXC sous Direct3D 12 | 🟡 |
 
 ## T. Construction et mesure
 

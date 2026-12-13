@@ -31,7 +31,8 @@ pub struct Settings {
     pub bobbing: bool,
     /// Contours a l'encre autour des formes.
     pub ink: bool,
-    /// Resolution d'affichage : 0 = automatique (celle de l'ecran, divisee par sa densite), sinon 50, 75 ou 100 %.
+    /// Resolution d'affichage : 0 = automatique (celle de l'ecran, divisee par sa densite), 1 = dynamique (n° 70 :
+    /// l'automatique, reduite par pas de 5 % quand les images tardent), sinon 50, 75 ou 100 %.
     pub res: u32,
     /// macOS : dessiner aussi l'interface en basse resolution, que le systeme agrandit. Plus rapide,
     /// mais le texte et l'interface sont faits de plus gros pixels.
@@ -447,7 +448,7 @@ impl Settings {
                 "nuages" => s.clouds = flag,
                 "balancement" => s.bobbing = flag,
                 "contours" => s.ink = flag,
-                "resolution" => s.res = v.parse().ok().filter(|r| [0, 50, 75, 100].contains(r)).unwrap_or(0),
+                "resolution" => s.res = v.parse().ok().filter(|r| [0, 1, 50, 75, 100].contains(r)).unwrap_or(0),
                 "interface_basse_resolution" => s.lowres = flag,
                 "images_max" => s.fps_max = v.parse().unwrap_or(0).min(1000),
                 "micro" => s.mic = v.parse().unwrap_or(0).min(3),
@@ -604,7 +605,7 @@ impl Settings {
     pub fn res_scale(&self, density: f64) -> f32 {
         match self.res {
             // Automatique : les pixels « logiques » de l'ecran, ceux que dessine toute application ordinaire.
-            0 => (1.0 / density.max(1.0)) as f32,
+            0 | 1 => (1.0 / density.max(1.0)) as f32,
             r => r as f32 / 100.0,
         }
     }

@@ -1822,11 +1822,13 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 st.far_view = ((v * 16.0).round() as i32) * 8;
                 let res = match st.res {
                     0 => "auto".to_string(),
+                    1 => "dynamique".to_string(),
                     r => format!("{r} %"),
                 };
                 if wd.button(xm, row(0.0), cw, bh, &format!("Résolution : {res}")) {
                     st.res = match st.res {
-                        0 => 100,
+                        0 => 1,
+                        1 => 100,
                         100 => 75,
                         75 => 50,
                         _ => 0,

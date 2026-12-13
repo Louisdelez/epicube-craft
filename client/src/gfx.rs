@@ -1490,7 +1490,7 @@ impl Gfx {
             &wgpu::DeviceDescriptor {
                 label: None,
                 // Tout le terrain d'une sorte en un seul appel, quand la carte le sait (EPICUBE_MULTI=0 le coupe).
-                required_features: adapter.features() & (wgpu::Features::MULTI_DRAW_INDIRECT | wgpu::Features::INDIRECT_FIRST_INSTANCE | if std::env::var("EPICUBE_BENCH").is_ok() { wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS } else { wgpu::Features::empty() }) & if std::env::var("EPICUBE_MULTI").is_ok_and(|v| v == "0") { wgpu::Features::empty() } else { wgpu::Features::all() },
+                required_features: adapter.features() & (wgpu::Features::MULTI_DRAW_INDIRECT | wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::PIPELINE_CACHE | if std::env::var("EPICUBE_BENCH").is_ok() { wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS } else { wgpu::Features::empty() }) & if std::env::var("EPICUBE_MULTI").is_ok_and(|v| v == "0") { wgpu::Features::empty() } else { wgpu::Features::all() },
                 // OpenGL n'offre pas toutes les limites habituelles : on prend ce que la carte sait faire.
                 // Les tampons aussi grands que la carte le permet (le terrain tient dans un seul, n° 4).
                 required_limits: if info.backend == wgpu::Backend::Gl {
@@ -1508,6 +1508,14 @@ impl Gfx {
             None,
         ))
         .expect("impossible de creer le peripherique graphique");
+        // n° 141 : les shaders compiles pour cette carte, gardes sur disque d'un lancement a l'autre (Vulkan : Windows et
+        // Linux ; Metal garde les siens lui-meme). Un fichier abime ou d'une autre version est ignore.
+        let pcache_path = wgpu::util::pipeline_cache_key(&info).map(std::path::PathBuf::from);
+        let pcache = pcache_path.as_ref().filter(|_| device.features().contains(wgpu::Features::PIPELINE_CACHE)).map(|p| {
+            let data = std::fs::read(p).ok();
+            // Surete : `fallback` rejette des donnees qui ne viennent pas de cette carte et de ce pilote.
+            unsafe { device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor { label: Some("shaders"), data: data.as_deref(), fallback: true }) }
+        });
         // Sans cela, la moindre erreur du moteur graphique ferme le jeu : on la garde pour l'afficher.
         let fault = Arc::new(Mutex::new(None::<String>));
         let seen = fault.clone();
@@ -1836,7 +1844,7 @@ impl Gfx {
                 }),
                 multisample: Default::default(),
                 multiview: None,
-                cache: None,
+                cache: pcache.as_ref(),
             })
         };
         let alpha = Some(wgpu::BlendState::ALPHA_BLENDING);
@@ -1884,7 +1892,7 @@ impl Gfx {
             }),
             multisample: Default::default(),
             multiview: None,
-            cache: None,
+            cache: pcache.as_ref(),
         });
         let pipe_through = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("a travers"),
@@ -1906,7 +1914,7 @@ impl Gfx {
             }),
             multisample: Default::default(),
             multiview: None,
-            cache: None,
+            cache: pcache.as_ref(),
         });
         let pipe_post = make("passe finale", &post_shader, &post_pl, "vs_post", "fs_post", &[], None, None, None);
         let pipe_blit = make("agrandissement", &post_shader, &post_pl, "vs_post", "fs_blit", &[], None, None, None);
@@ -1927,7 +1935,7 @@ impl Gfx {
                 }),
                 multisample: Default::default(),
                 multiview: None,
-                cache: None,
+                cache: pcache.as_ref(),
             })
         };
         let pipe_shadow = shadow_pipe("ombres du soleil", "vs_shadow_terrain", terrain, None);
@@ -1949,7 +1957,7 @@ impl Gfx {
                 depth_stencil: None,
                 multisample: Default::default(),
                 multiview: None,
-                cache: None,
+                cache: pcache.as_ref(),
             })
         };
         let pipe_bright = fx_pipe("lumieres", "fs_bright");
@@ -2023,6 +2031,16 @@ impl Gfx {
                 Err(_) => (None, None),
             }
         };
+        if let (Some(c), Some(p)) = (&pcache, pcache_path) {
+            if let Some(d) = c.get_data() {
+                std::thread::spawn(move || {
+                    let tmp = p.with_extension("tmp");
+                    if std::fs::write(&tmp, &d).is_ok() {
+                        let _ = std::fs::rename(&tmp, &p);
+                    }
+                });
+            }
+        }
         let far_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain lointain : indices"), contents: bytemuck::cast_slice(&crate::lointain::indices()), usage: wgpu::BufferUsages::INDEX });
         let far_origins = Dyn::new(&device, 4096);
         Gfx {
@@ -2476,6 +2494,11 @@ impl Gfx {
             })
             .collect();
         self.far_n = self.far_origins.fill(&self.device, &self.queue, &origins);
+    }
+
+    /// n° 109 : la memoire du terrain lointain dans la carte (sommets des tuiles).
+    pub fn far_bytes(&self) -> u64 {
+        self.far_tiles.values().map(|b| b.size()).sum()
     }
 
     fn draw_far<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {

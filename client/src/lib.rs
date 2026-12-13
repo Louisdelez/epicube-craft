@@ -1874,6 +1874,8 @@ pub struct App {
     pub creative_cache: std::cell::RefCell<(u8, String, usize, Vec<u16>)>,
     /// Messages du serveur recus mais pas encore traites.
     inbox: std::collections::VecDeque<ServerMsg>,
+    /// n° 109 : la memoire du terrain et du terrain lointain dans la carte graphique (pour F3).
+    pub gpu_mem: [u64; 2],
     epoch: u32,
     joined: bool,
     /// Mods de la partie : annonces par le serveur, telecharges au besoin, puis charges.
@@ -2389,6 +2391,7 @@ impl App {
             inbox: std::collections::VecDeque::new(),
             epoch: 0,
             joined: false,
+            gpu_mem: [0; 2],
             mods: None,
             ext: Default::default(),
             night_off: false,
@@ -2489,7 +2492,8 @@ impl App {
             decor: Default::default(),
             bars: Vec::new(),
             labels: Vec::new(),
-            debug: false,
+            // EPICUBE_F3 : l'ecran de debogage ouvert des le depart (mesures, photos).
+            debug: std::env::var("EPICUBE_F3").is_ok(),
             hide_hud: false,
             fps: 60.0,
             frames: Vec::with_capacity(121),
@@ -7946,6 +7950,9 @@ impl App {
             (fog[3], fog_end) = (fog[3].max(far * 0.45), far - 16.0);
         }
         let near_r = ((st.view - 1).max(1) * 16) as f32;
+        if self.debug {
+            self.gpu_mem = [gfx.terrain_bytes().0 as u64, gfx.far_bytes()];
+        }
         gfx.far_frame(
             far_on.then(|| lointain::Wish {
                 seed: self.world_seed,
@@ -9957,10 +9964,44 @@ pub enum Screen {
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
+/// n° 70 de l'audit Horizon : la resolution dynamique. Chaque seconde, le temps moyen de travail d'une image (sans
+/// l'attente de la limite) est compare a celui que demande le nombre d'images vise : trop lent, la scene perd 5 % de
+/// resolution (jusqu'a la moitie) ; bien plus rapide, elle les reprend.
+struct DynRes {
+    scale: f32,
+    sum: f32,
+    n: u32,
+}
+
+impl Default for DynRes {
+    fn default() -> DynRes {
+        DynRes { scale: 1.0, sum: 0.0, n: 0 }
+    }
+}
+
+impl DynRes {
+    fn frame(&mut self, work: f32, fps: u32) {
+        self.sum += work;
+        self.n += 1;
+        if self.sum < 1.0 {
+            return;
+        }
+        let (avg, want) = (self.sum / self.n as f32, 1.0 / fps.max(1) as f32);
+        (self.sum, self.n) = (0.0, 0);
+        if avg > want * 0.95 {
+            self.scale = (self.scale - 0.05).max(0.5);
+        } else if avg < want * 0.7 {
+            self.scale = (self.scale + 0.05).min(1.0);
+        }
+    }
+}
+
 pub struct Shell {
     pub settings: Settings,
     /// Parametres deja appliques a la fenetre et au rendu.
     applied: Settings,
+    /// n° 70 : la resolution dynamique.
+    dyn_res: DynRes,
     pub screen: Screen,
     pub game: Option<App>,
     local: Option<Local>,
@@ -10478,7 +10519,9 @@ impl Shell {
         self.voice_frame(inp);
         // Parametres modifies : on les applique et on les enregistre une fois le curseur relache.
         // La resolution suit l'ecran ou se trouve la fenetre (sa densite peut changer en passant de l'un a l'autre).
-        gfx.set_res(self.settings.res_scale(window.scale_factor()), self.settings.lowres);
+        // n° 70 : en resolution dynamique, la part que `dyn_res` a retiree.
+        let k = if self.settings.res == 1 { self.dyn_res.scale } else { 1.0 };
+        gfx.set_res(self.settings.res_scale(window.scale_factor()) * k, self.settings.lowres);
         // Le moteur graphique regle a nouveau le filtre de la couche chaque fois qu'il la reconfigure :
         // on le remet a chaque image (quelques appels, sans cout mesurable).
         crisp_scaling(window);
@@ -11115,6 +11158,7 @@ pub fn run() {
     }
     demarrage::step("menus");
     let mut shell = Shell {
+        dyn_res: DynRes::default(),
         applied: settings.clone(),
         settings,
         screen: Screen::Title,
@@ -11659,6 +11703,7 @@ pub fn run() {
                             (f, 0) => f,
                             (f, r) => f.min(r),
                         };
+                        shell.dyn_res.frame(now.elapsed().as_secs_f32(), if fps_cap > 0 { fps_cap } else { 60 });
                         if fps_cap > 0 && bench.is_none() {
                             let frame = Duration::from_secs_f64(1.0 / fps_cap as f64);
                             let spent = now.elapsed();
