@@ -40,7 +40,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 12 | Grottes invisibles : recherche des tranches visibles de proche en proche | Fait le 12/12 | ✅ |
 | 13 | Cette recherche tourne **sur un fil à part**, sur des tableaux denses ; l'image n'attend jamais | Fait le 13/12 : tableaux denses (une case par chunk) ; refaite sur un fil à part quand des maillages arrivent (l'image garde la précédente), tout de suite seulement quand la caméra change de tranche. À 24 chunks de vue : 17,5 ms → 0,03 ms par image | ✅ |
 | 14 | Champ de vision testé par tranche | Fait | ✅ |
-| 15 | Colonnes rangées en tableau dense (une colonne hors champ rejette ses 24 tranches d'un coup), tri par seaux | Table de hachage, tri comparatif | ❌ |
+| 15 | Colonnes rangées en tableau dense (une colonne hors champ rejette ses 24 tranches d'un coup), tri par seaux | En partie : un chunk hors champ écarte toutes ses tranches d'un coup (test du chunk, puis des tranches) ; table de hachage et tri comparatif gardés : 0,15 ms par image à 24 chunks de vue, le gain possible est faible | 🟡 |
 | 16 | **Profondeur inversée** (Z inversé) : meilleure précision au loin, nécessaire au n° 17 | Fait le 13/12 : profondeur inversée (1 tout près, 0 au loin), plan lointain repoussé à 4 096 blocs | ✅ |
 | 17 | **Occlusion par la carte graphique** en deux passes (pyramide de profondeur Hi-Z) : ce qui est caché derrière une colline n'est pas dessiné ; + 8 à 48 % d'images à 32 chunks sur un Mac M4 Pro | Écrite le 13/12 (`occlusion.wgsl`) : pyramide de profondeur après le terrain, appels retirés par la carte à l'image suivante, boîtes grossies du chemin de la caméra ; une passe, pas deux. Allumée au-delà de 320 chunks visibles. Sur Mac Intel (Radeon Pro 5500M), pas de gain mesuré : la pyramide coûte ≈ 0,35 ms (la carte relit la profondeur au milieu de l'image) | 🟡 |
 | 18 | Tri des tranches **entièrement par la carte** (calcul + `multi_draw_indexed_indirect_count`) | Non (Vulkan seulement, donc Windows et Linux) | ❌ |
@@ -168,7 +168,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 85 | **Lumière calculée une fois, gardée, et mise à jour par modification** (rallumage incrémental, comme Minecraft) | Fait le 13/12 (`relight.rs`) : un bloc changé éteint puis rallume seulement ce qu'il touche, comme Minecraft ; les maillages suivants reprennent la lumière gardée (essai : même résultat que le calcul de zéro) | ✅ |
 | 86 | Petites modifications (≤ 4 096 blocs) rallumées dans la même image | Fait le 13/12 : rallumées sur le fil de l'image, à l'arrivée du bloc | ✅ |
 | 87 | Seules les tranches dont la lumière a vraiment changé sont remaillées (27 classes par tranche) | Fait le 13/12 : seules les tranches dont une case a vraiment changé de lumière (et leurs voisines au bord) sont remaillées | ✅ |
-| 88 | Remplissage par seaux de niveau (14 seaux), 2 octets par case, seulement jusqu'à la plus haute tranche non vide | File simple sur toute la hauteur | ❌ |
+| 88 | Remplissage par seaux de niveau (14 seaux), 2 octets par case, seulement jusqu'à la plus haute tranche non vide | En partie le 13/12 : remplissage par seaux de niveau (chaque case propagée une fois), lumières des blocs cherchées seulement sous le plus haut bloc ; pas de gain mesurable ici (12,2 ms par chunk contre 12,3) ; toujours 2 tableaux d'un octet | 🟡 |
 | 89 | Lumière sauvée ou reçue utilisée telle quelle, sans recalcul | La lumière gardée sert aux remaillages (réglages, pays, bloc) sans recalcul ; elle n'est ni sauvée ni reçue du serveur | 🟡 |
 
 ## M. Maillage

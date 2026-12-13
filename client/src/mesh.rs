@@ -26,42 +26,53 @@ pub const SHADE: [u8; 6] = [214, 190, 255, 120, 178, 154];
 const INSET: f32 = 0.0004;
 
 fn flood(light: &mut [u8], bl: &[B], q: &mut Vec<u32>) {
-    let mut head = 0;
-    while head < q.len() {
-        let i = q[head] as usize;
-        head += 1;
-        let l = light[i];
-        if l <= 1 {
-            continue;
+    // n° 88 de l'audit Horizon : par seaux de niveau, du plus clair au plus sombre : chaque case ne se propage
+    // qu'une fois, a sa lumiere definitive (une file simple repropageait une case chaque fois qu'elle s'eclairait plus).
+    let mut buckets: [Vec<u32>; 16] = Default::default();
+    for &i in q.iter() {
+        let l = light[i as usize].min(15);
+        if l > 1 {
+            buckets[l as usize].push(i);
         }
-        let (x, z, y) = (i % P, (i / P) % P, i / LAYER);
-        let mut visit = |n: usize| {
-            let op = opacity(bl[n]);
-            if op < 15 {
-                let nl = l.saturating_sub(1 + op);
-                if nl > light[n] {
-                    light[n] = nl;
-                    q.push(n as u32);
-                }
+    }
+    for lvl in (2..=15usize).rev() {
+        let cur = std::mem::take(&mut buckets[lvl]);
+        for &i in &cur {
+            let i = i as usize;
+            if light[i] as usize != lvl {
+                continue;
             }
-        };
-        if x > 0 {
-            visit(i - 1);
-        }
-        if x < P - 1 {
-            visit(i + 1);
-        }
-        if z > 0 {
-            visit(i - P);
-        }
-        if z < P - 1 {
-            visit(i + P);
-        }
-        if y > 0 {
-            visit(i - LAYER);
-        }
-        if y < H - 1 {
-            visit(i + LAYER);
+            let (x, z, y) = (i % P, (i / P) % P, i / LAYER);
+            let mut visit = |n: usize| {
+                let op = opacity(bl[n]);
+                if op < 15 {
+                    let nl = (lvl as u8).saturating_sub(1 + op);
+                    if nl > light[n] {
+                        light[n] = nl;
+                        if nl > 1 {
+                            buckets[nl as usize].push(n as u32);
+                        }
+                    }
+                }
+            };
+            if x > 0 {
+                visit(i - 1);
+            }
+            if x < P - 1 {
+                visit(i + 1);
+            }
+            if z > 0 {
+                visit(i - P);
+            }
+            if z < P - 1 {
+                visit(i + P);
+            }
+            if y > 0 {
+                visit(i - LAYER);
+            }
+            if y < H - 1 {
+                visit(i + LAYER);
+            }
         }
     }
 }
@@ -507,11 +518,17 @@ fn light_from_scratch(g: &mut Grilles) {
     g.q.clear();
     let (bl, me): (&[B], &[u8]) = (&g.bl, &g.me);
     let (sky, blk, tops, q) = (&mut g.sky, &mut g.blk, &mut g.tops, &mut g.q);
+    // n° 88 : au-dessus du plus haut bloc qui n'est pas de l'air, rien n'eclaire : les lumieres des blocs ne se
+    // cherchent qu'en dessous.
+    let mut ceiling = 0;
     for z in 0..P {
         for x in 0..P {
             let mut y = H;
             while y > 0 {
                 let i = ((y - 1) * P + z) * P + x;
+                if bl[i] != AIR {
+                    ceiling = ceiling.max(y);
+                }
                 if opacity(bl[i]) != 0 {
                     break;
                 }
@@ -547,7 +564,7 @@ fn light_from_scratch(g: &mut Grilles) {
 
     // Lumiere des blocs.
     q.clear();
-    for (i, &b) in bl.iter().enumerate() {
+    for (i, &b) in bl[..ceiling * LAYER].iter().enumerate() {
         if b != AIR {
             let e = emit(b, me[i]);
             if e > 0 {
