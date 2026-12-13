@@ -1101,6 +1101,8 @@ pub struct Gfx {
     pub backend: String,
     /// Aucune carte graphique utilisable : Windows calcule l'image sur le processeur, tres lentement.
     pub software: bool,
+    /// Une puce graphique integree au processeur (n° 53 : terrain lointain reduit).
+    integrated: bool,
     /// De quoi refaire la surface d'affichage : sur un telephone, le systeme la retire quand l'application
     /// passe a l'arriere-plan et en donne une neuve a son retour.
     instance: wgpu::Instance,
@@ -1320,10 +1322,111 @@ pub fn pano_uv(face: usize) -> (f32, f32) {
     ((face % 2) as f32 * 0.5, (PANO_LAYER + face / 4) as f32 + (face % 4 / 2) as f32 * 0.5)
 }
 
+/// n° 39 de l'audit Horizon : le seuil des faces decoupees (`discard` sous 0,3 d'opacite, dans `shader.wgsl`).
+const CUT_ALPHA: u8 = 77;
+
+/// La part des pixels d'une tuile qui passent le seuil, son opacite multipliee par `k`.
+fn coverage(img: &[u8], w: usize, x0: usize, y0: usize, t: usize, k: f32) -> f32 {
+    let mut n = 0;
+    for y in y0..y0 + t {
+        for x in x0..x0 + t {
+            if (img[(y * w + x) * 4 + 3] as f32 * k).min(255.0) >= CUT_ALPHA as f32 {
+                n += 1;
+            }
+        }
+    }
+    n as f32 / (t * t) as f32
+}
+
+/// Les tuiles decoupees d'une page (feuilles, grilles, plantes : opacite toute ou rien, des trous et du plein) et
+/// leur couverture au niveau 0.
+fn cutout_tiles(img: &[u8], w: usize, t: usize) -> Vec<(usize, usize, f32)> {
+    let mut out = Vec::new();
+    for ty in 0..w / t {
+        for tx in 0..w / t {
+            let (mut holes, mut solid, mut mid) = (0, 0, 0);
+            for y in ty * t..(ty + 1) * t {
+                for x in tx * t..(tx + 1) * t {
+                    match img[(y * w + x) * 4 + 3] {
+                        0..=9 => holes += 1,
+                        246..=255 => solid += 1,
+                        _ => mid += 1,
+                    }
+                }
+            }
+            if holes > 0 && solid > 0 && mid * 10 < t * t {
+                out.push((tx, ty, coverage(img, w, tx * t, ty * t, t, 1.0)));
+            }
+        }
+    }
+    out
+}
+
+/// n° 39 : dans chaque tuile decoupee, l'opacite du niveau reduit est mise a l'echelle pour que la meme part de
+/// pixels passe le seuil qu'au niveau 0 : le feuillage et les grilles ne s'amincissent plus au loin.
+fn keep_coverage(img: &mut [u8], w: usize, t: usize, tiles: &[(usize, usize, f32)]) {
+    for &(tx, ty, want) in tiles {
+        let (x0, y0) = (tx * t, ty * t);
+        let (mut lo, mut hi) = (0.0f32, 8.0f32);
+        for _ in 0..12 {
+            let mid = (lo + hi) / 2.0;
+            if coverage(img, w, x0, y0, t, mid) < want {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        for y in y0..y0 + t {
+            for x in x0..x0 + t {
+                let i = (y * w + x) * 4 + 3;
+                img[i] = (img[i] as f32 * hi).min(255.0) as u8;
+            }
+        }
+    }
+}
+
+/// n° 39 : comme `halve_rect`, en moyennant la lumiere et non ses valeurs codees (sRGB) : les textures reduites
+/// gardent leur clarte au lieu de s'assombrir.
+fn halve_linear(src: &[u8], w: usize) -> Vec<u8> {
+    static LUT: std::sync::OnceLock<([f32; 256], Vec<u8>)> = std::sync::OnceLock::new();
+    let (to_lin, to_srgb) = LUT.get_or_init(|| {
+        let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        let enc = |v: f32| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+        (std::array::from_fn(|i| lin(i as f32 / 255.0)), (0..4096).map(|i| (enc(i as f32 / 4095.0) * 255.0).round() as u8).collect())
+    });
+    let hw = w / 2;
+    let mut out = vec![0u8; hw * hw * 4];
+    for y in 0..hw {
+        for x in 0..hw {
+            let (mut c, mut a) = ([0f32; 3], 0u32);
+            for d in 0..4 {
+                let i = ((y * 2 + d / 2) * w + x * 2 + d % 2) * 4;
+                let al = src[i + 3] as u32;
+                a += al;
+                for k in 0..3 {
+                    c[k] += to_lin[src[i + k] as usize] * al as f32;
+                }
+            }
+            let o = (y * hw + x) * 4;
+            for k in 0..3 {
+                out[o + k] = if a > 0 { to_srgb[((c[k] / a as f32) * 4095.0).round().clamp(0.0, 4095.0) as usize] } else { 0 };
+            }
+            out[o + 3] = (a / 4) as u8;
+        }
+    }
+    out
+}
+
 fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], side: usize, page: usize) {
     let mut level = square[..side * side * 4].to_vec();
     let mut w = side;
+    // Les tuiles font 64 pixels (128 en textures 128).
+    let tile0 = 64 * (side / AT).max(1);
+    let cut = cutout_tiles(&level, side, tile0);
     for mip in 0..mips_for(side / AT) {
+        if mip > 0 && !cut.is_empty() {
+            keep_coverage(&mut level, w, (tile0 >> mip).max(1), &cut);
+        }
         let origin = wgpu::Origin3d { x: 0, y: 0, z: page as u32 };
         queue.write_texture(
             wgpu::ImageCopyTexture { texture: tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
@@ -1331,7 +1434,7 @@ fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], side: us
             wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(4 * w as u32), rows_per_image: Some(w as u32) },
             wgpu::Extent3d { width: w as u32, height: w as u32, depth_or_array_layers: 1 },
         );
-        level = halve(&level, w);
+        level = halve_linear(&level, w);
         w /= 2;
     }
 }
@@ -2044,6 +2147,7 @@ impl Gfx {
         let far_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain lointain : indices"), contents: bytemuck::cast_slice(&crate::lointain::indices()), usage: wgpu::BufferUsages::INDEX });
         let far_origins = Dyn::new(&device, 4096);
         Gfx {
+            integrated: info.device_type == wgpu::DeviceType::IntegratedGpu,
             software,
             fault,
             surface,
@@ -2464,13 +2568,16 @@ impl Gfx {
     /// n° 45 a 54 : le terrain lointain de cette image : `wish` None quand il n'y en a pas (reglage, dimension,
     /// menu) ; `origin` : le coin de l'affichage, en blocs du monde.
     pub fn far_frame(&mut self, wish: Option<crate::lointain::Wish>, origin: [i32; 2]) {
-        let Some(w) = wish.filter(|_| self.pipe_far.is_some()) else {
+        let Some(mut w) = wish.filter(|_| self.pipe_far.is_some()) else {
             if self.far.clear() || !self.far_tiles.is_empty() {
                 self.far_tiles.clear();
             }
             self.far_n = 0;
             return;
         };
+        if self.integrated {
+            w.detail = 0.5;
+        }
         if self.far.update(&w) {
             self.far_tiles.clear();
         }

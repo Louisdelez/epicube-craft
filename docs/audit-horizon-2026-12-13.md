@@ -79,7 +79,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 |---|---|---|---|
 | 37 | Textures en couches (tableau de textures) | Fait (8 couches de 2048²) | ✅ |
 | 38 | Budget de mémoire vidéo pour les textures (256 Mo, moins sur les petites machines) ; packs haute définition réduits automatiquement | 171 Mo en 16 px, ≈ 683 Mo en 128 px, sans plafond | ❌ |
-| 39 | Mipmaps qui gardent la couverture des feuilles et grilles au loin, moyennes en lumière linéaire | Moyenne simple : feuillage qui s'amincit au loin | ❌ |
+| 39 | Mipmaps qui gardent la couverture des feuilles et grilles au loin, moyennes en lumière linéaire | Fait le 13/12 : dans les tuiles découpées (feuilles, grilles, plantes), chaque niveau réduit garde la part de pixels opaques du niveau 0 ; moyennes faites en lumière linéaire | ✅ |
 | 40 | Textures animées sans renvoi d'images | Fait (eau, lave, feu dans le shader) | ✅ |
 
 ## E. Ciel, nuages, météo
@@ -103,7 +103,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 50 | Fondu croisé tramé, l'ancienne tuile gardée jusqu'à la nouvelle complète (jamais de trou) | En partie : jamais de trou (l'ancêtre prêt, ou les quatre enfants, tiennent la place) ; pas de fondu tramé | 🟡 |
 | 51 | Tuiles gardées en mémoire (512 Mo) et sur disque pour le retour | En partie : 1 500 tuiles gardées dans la carte graphique (≈ 30 Mo) ; pas sur disque | 🟡 |
 | 52 | Fils d'échantillonnage et de maillage équilibrés ; un seul fil pendant l'arrivée dans le monde (les chunks proches arrivent 104 s plus tôt) ; 3 ms par image au plus | En partie : jusqu'à trois fils derrière le jeu, les tuiles les plus proches d'abord, douze envoyées par image au plus | 🟡 |
-| 53 | Détail « réduit » : un quart des carrés (− 2 à 4 ms sur puce intégrée) | Non | ❌ |
+| 53 | Détail « réduit » : un quart des carrés (− 2 à 4 ms sur puce intégrée) | Fait le 13/12 : sur une puce graphique intégrée, les tuiles lointaines se coupent deux fois plus près (un quart des carrés) | ✅ |
 | 54 | Les tuiles lointaines dans le même tampon, la même passe et la même occlusion que le terrain | En partie : dans la même passe que le terrain, mais ses propres tampons, un appel par tuile, sans occlusion | 🟡 |
 
 ## G. Créatures et entités de bloc

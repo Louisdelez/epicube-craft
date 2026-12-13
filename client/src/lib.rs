@@ -7949,7 +7949,9 @@ impl App {
             let far = st.far_view as f32 * 16.0;
             (fog[3], fog_end) = (fog[3].max(far * 0.45), far - 16.0);
         }
-        let near_r = ((st.view - 1).max(1) * 16) as f32;
+        // Les vrais chunks sont charges dans un cercle de `view` chunks autour de celui du joueur : en deca d'un
+        // demi-chunk de son bord, ils sont tous la.
+        let near_r = (st.view as f32 - 0.5).max(1.0) * 16.0;
         if self.debug {
             self.gpu_mem = [gfx.terrain_bytes().0 as u64, gfx.far_bytes()];
         }
@@ -7959,6 +7961,7 @@ impl App {
                 cam: [eye.x as f64 + self.origin[0] as f64, eye.z as f64 + self.origin[1] as f64],
                 far: st.far_view as f64 * 16.0,
                 near: near_r as f64,
+                detail: 1.0,
             }),
             self.origin,
         );

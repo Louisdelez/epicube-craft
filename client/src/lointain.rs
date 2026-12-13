@@ -108,12 +108,12 @@ fn column(seed: Seed, x: i32, z: i32) -> ([u8; 3], f32) {
         Biome::Mountain => (if h > 200 { [225, 230, 236] } else { [122, 122, 118] }, top),
         Biome::Volcano => ([62, 56, 56], top),
         // Les forets : le haut des arbres, a leur couleur.
-        Biome::Forest => ([228, 168, 190], top + 5.0),
-        Biome::Maple => ([186, 78, 48], top + 5.0),
+        Biome::Forest => ([228, 168, 190], top + 3.0),
+        Biome::Maple => ([186, 78, 48], top + 3.0),
         // Les textures d'herbe et de feuilles assombrissent leur teinte (leur gris moyen).
-        Biome::Cedar => (dim(f, 0.45), top + 8.0),
-        Biome::Bamboo => (dim(f, 0.6), top + 6.0),
-        Biome::Swamp => (dim(f, 0.5), top + 2.0),
+        Biome::Cedar => (dim(f, 0.45), top + 5.0),
+        Biome::Bamboo => (dim(f, 0.6), top + 4.0),
+        Biome::Swamp => (dim(f, 0.5), top + 1.0),
         Biome::Plains => (dim(g, 0.55), top),
     }
 }
@@ -138,8 +138,11 @@ pub fn build(seed: Seed, key: Key) -> Vec<FarVtx> {
             let dx = h(x + 1, z) - h(x.saturating_sub(1), z);
             let dz = h(x, z + 1) - h(x, z.saturating_sub(1));
             let n = glam::Vec3::new(-dx, 2.0 * s as f32, -dz).normalize();
-            let k = 0.6 + 0.4 * n.dot(light).max(0.0);
-            let col = [(c[0] as f32 * k) as u8, (c[1] as f32 * k) as u8, (c[2] as f32 * k) as u8, 255];
+            // Un grain d'une colonne a l'autre, comme les textures des blocs vues de loin.
+            let (wx, wz) = (x0 + x as i32 * s, z0 + z as i32 * s);
+            let grain = ((wx.wrapping_mul(73_856_093) ^ wz.wrapping_mul(19_349_663)) as u32 >> 24) as f32 / 255.0;
+            let k = (0.6 + 0.4 * n.dot(light).max(0.0)) * (0.93 + 0.14 * grain);
+            let col = [(c[0] as f32 * k).min(255.0) as u8, (c[1] as f32 * k).min(255.0) as u8, (c[2] as f32 * k).min(255.0) as u8, 255];
             // Un demi-bloc plus bas : la ou les vrais chunks sont dessines aussi, ils passent devant.
             out.push(FarVtx { pos: [(x as i32 * s) as f32, y - 0.5, (z as i32 * s) as f32], color: col });
         }
@@ -169,6 +172,9 @@ pub struct Wish {
     /// Jusqu'ou (en blocs), et a partir d'ou (la distance de vue des vrais chunks).
     pub far: f64,
     pub near: f64,
+    /// n° 53 : 1 en detail normal ; 0,5 en detail reduit (les tuiles se coupent deux fois plus pres : un quart des
+    /// carres), sur les puces graphiques integrees.
+    pub detail: f64,
 }
 
 /// Le choix et la fabrication des tuiles (le cote processeur).
@@ -256,9 +262,9 @@ impl Far {
                 self.ready.push((key, v));
             }
         }
-        let moved = self.at.map_or(true, |(c, far, near)| (c[0] - w.cam[0]).abs().max((c[1] - w.cam[1]).abs()) > 32.0 || far != w.far || near != w.near);
+        let moved = self.at.map_or(true, |(c, far, near)| (c[0] - w.cam[0]).abs().max((c[1] - w.cam[1]).abs()) > 32.0 || far != w.far || near != w.near * w.detail);
         if moved {
-            self.at = Some((w.cam, w.far, w.near));
+            self.at = Some((w.cam, w.far, w.near * w.detail));
             self.select(w);
         }
         self.pick();
@@ -297,7 +303,7 @@ impl Far {
             let sz = size(k.0) as f64;
             // Coupee a 1,5 fois sa taille ; recollee seulement au-dela de 1,8 fois.
             let limit = if self.split.contains(&k) { 1.8 } else { 1.5 };
-            if k.0 > 0 && d < limit * sz {
+            if k.0 > 0 && d < limit * sz * w.detail {
                 split.insert(k);
                 let (l, tx, tz) = (k.0 - 1, k.1 * 2, k.2 * 2);
                 stack.extend([(l, tx, tz), (l, tx + 1, tz), (l, tx, tz + 1), (l, tx + 1, tz + 1)]);
@@ -400,7 +406,7 @@ mod tests {
     #[test]
     fn tiles_cover_the_ring_once() {
         let mut f = Far { jobs: None, ..Far::new() };
-        let w = Wish { seed: Seed::current(7), cam: [100.0, -300.0], far: 2048.0, near: 128.0 };
+        let w = Wish { seed: Seed::current(7), cam: [100.0, -300.0], far: 2048.0, near: 128.0, detail: 1.0 };
         f.select(&w);
         // Aucune tuile n'en recouvre une autre.
         let set: HashSet<Key> = f.wanted.iter().copied().collect();
