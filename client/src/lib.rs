@@ -7623,7 +7623,7 @@ impl App {
         }
         // L'extension « Vision nocturne » : comme l'effet, sans fin.
         if self.ext_night_vision() {
-            ambient = ambient.max(1.0);
+            ambient = ambient.max(self.ext_night_level());
         }
         let range = st.view as f32 * 16.0;
         // Cecite : on n'y voit qu'a cinq blocs, sous un ciel noir ; tenebres : la vue respire.
@@ -10852,7 +10852,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions") && !d.starts_with("reglages")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-reglages") && !d.starts_with("reglages")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -10954,6 +10954,12 @@ pub fn run() {
         Some("extensions") => {
             shell.screen = Screen::Settings;
             shell.ext_page = Some(extensions::Page::open());
+        }
+        Some("extensions-reglages") => {
+            shell.screen = Screen::Settings;
+            let mut pg = extensions::Page::open();
+            pg.settings = Some(extensions::MINIMAP.to_string());
+            shell.ext_page = Some(pg);
         }
         Some("son") => {
             shell.screen = Screen::Settings;

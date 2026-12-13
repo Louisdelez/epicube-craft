@@ -189,8 +189,8 @@ fn switch(ui: &mut Ui, s: f32, x: f32, y: f32, on: bool) {
     pill(ui, kx, y + s, sh - 2.0 * s, sh - 2.0 * s, WHITE);
 }
 
-/// La roue dentee, dix points sur dix, dans un bouton carre (les reglages de la partie) ; vrai au clic.
-fn gear(wd: &mut W, x: f32, y: f32, size: f32) -> bool {
+/// La roue dentee, dix points sur dix, dans un bouton carre (des reglages ; `tip` pour le narrateur) ; vrai au clic.
+fn gear(wd: &mut W, x: f32, y: f32, size: f32, tip: &str) -> bool {
     const COG: [&str; 10] = ["....##....", ".#.####.#.", "..######..", ".###..###.", "###....###", "###....###", ".###..###.", "..######..", ".#.####.#.", "....##...."];
     let s = wd.s;
     let hot = wd.over(x, y, size, size);
@@ -204,7 +204,7 @@ fn gear(wd: &mut W, x: f32, y: f32, size: f32) -> bool {
         }
     }
     if hot {
-        crate::narrateur::hover("Réglages de la partie");
+        crate::narrateur::hover(tip);
     }
     if hot && wd.click {
         crate::audio::play("clic", 0.6);
@@ -794,7 +794,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     }
                 }
                 // La roue dentee : les reglages des parties de ce mode (monde, regles, permissions, mods).
-                if gear(&mut wd, gear_x, head, bh) {
+                if gear(&mut wd, gear_x, head, bh, "Réglages de la partie") {
                     sh.open_reglages(hostable.unwrap_or(0));
                     return action;
                 }
@@ -1247,7 +1247,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     let on = pg.tab as usize == k;
                     wd.ui.bevel(tx, ty, tw, bh, s, if on { [0.85, 0.65, 0.16, 1.0] } else if hot { [0.3, 0.3, 0.4, 1.0] } else { [0.14, 0.14, 0.19, 1.0] }, [0.4, 0.4, 0.5, 1.0], [0.06, 0.06, 0.09, 1.0]);
                     wd.label(tx, ty, tw, bh, name, WHITE);
-                    if hot && wd.click && !on {
+                    if hot && wd.click && (!on || pg.settings.is_some()) {
+                        pg.settings = None;
                         if k == 1 {
                             pg.show_hub();
                         } else {
@@ -1255,6 +1256,48 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                             pg.page = 0;
                         }
                     }
+                }
+                if let Some(id) = pg.settings.clone() {
+                    // Les reglages d'une extension (sa roue) : un curseur ou un interrupteur par reglage.
+                    use crate::extensions::{self as ex, Knob};
+                    let name = ex::BUILTINS.iter().find(|b| b.id == id).map(|b| b.name.to_string()).or_else(|| pg.installed(&id).map(|i| i.name.clone())).unwrap_or_else(|| id.clone());
+                    let mut y = ty + bh + 8.0 * s;
+                    let title = format!("Réglages : {name}");
+                    wd.ui.text(((w - Ui::text_width(&title, s)) / 2.0).floor(), y, s, &title, [1.0, 0.86, 0.36, 1.0]);
+                    y += 14.0 * s;
+                    for (k, p) in ex::params(&id).iter().enumerate() {
+                        let v = ex::param(&sh.settings, &id, p.key);
+                        match p.kind {
+                            Knob::Range { min, max, step, .. } => {
+                                let mut t = (v - min) / (max - min);
+                                wd.slider(k as u8, lx, y, lw, bh, &format!("{} : {}", p.name, ex::shown(&p.kind, v)), &mut t, &mut pg.drag);
+                                let nv = (min + ((t * (max - min)) / step).round() * step).clamp(min, max);
+                                if (nv - v).abs() > 1e-4 {
+                                    ex::set_param(&mut sh.settings, &id, p.key, nv);
+                                }
+                            }
+                            Knob::Flag { .. } => {
+                                let row_h = bh;
+                                wd.ui.bevel(lx, y, lw, row_h, s, [0.09, 0.09, 0.12, 0.92], [0.05, 0.05, 0.07, 1.0], [0.3, 0.31, 0.38, 1.0]);
+                                wd.ui.text(lx + 6.0 * s, y + 5.0 * s, s, p.name, WHITE);
+                                let mut b = v >= 0.5;
+                                if wd.switch(lx + lw - 36.0 * s, y + 2.0 * s, &mut b) {
+                                    ex::set_param(&mut sh.settings, &id, p.key, b as u8 as f32);
+                                }
+                            }
+                        }
+                        y += bh + 4.0 * s;
+                    }
+                    y += 6.0 * s;
+                    let half = ((lw - 4.0 * s) / 2.0).floor();
+                    if wd.button(lx, y, half, bh, "Par défaut") {
+                        ex::reset_params(&mut sh.settings, &id);
+                    }
+                    if wd.button(lx + lw - half, y, half, bh, "Retour") {
+                        pg.settings = None;
+                        pg.drag = None;
+                    }
+                    return action;
                 }
                 const PER_PAGE: usize = 6;
                 let rh = 27.0 * s;
@@ -1301,15 +1344,17 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 let pages = rows.len().div_ceil(PER_PAGE).max(1);
                 pg.page = pg.page.min(pages - 1);
                 let mut toggled: Option<(String, bool)> = None;
-                let (mut remove, mut install) = (None, None);
+                let (mut remove, mut install, mut settings) = (None, None, None);
                 for (k, (id, head, about, switch, btn)) in rows.iter().skip(pg.page * PER_PAGE).take(PER_PAGE).enumerate() {
                     let y = ry + k as f32 * (rh + 2.0 * s);
                     wd.ui.bevel(lx, y, lw, rh, s, [0.09, 0.09, 0.12, 0.92], [0.05, 0.05, 0.07, 1.0], [0.3, 0.31, 0.38, 1.0]);
                     wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, head, if switch == &Some(false) { GREY } else { WHITE });
+                    // La roue des reglages, a gauche de l'interrupteur (pour une extension que l'on a).
+                    let cog = if switch.is_some() { 20.0 * s } else { 0.0 };
                     let right = match btn {
                         Btn::None => 40.0 * s,
                         _ => 120.0 * s,
-                    };
+                    } + cog;
                     let lines = crate::chatbox::wrap(about, s, lw - right - 10.0 * s);
                     if let Some(first) = lines.first() {
                         let line = if lines.len() > 1 { format!("{first}...") } else { first.clone() };
@@ -1319,8 +1364,11 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         if wd.switch(lx + lw - 36.0 * s, y + 6.5 * s, &mut v) {
                             toggled = Some((id.clone(), v));
                         }
+                        if gear(&mut wd, lx + lw - 56.0 * s, y + 5.5 * s, 16.0 * s, "Réglages de l'extension") {
+                            settings = Some(id.clone());
+                        }
                     }
-                    let (bx, bw2) = (lx + lw - 122.0 * s, 80.0 * s);
+                    let (bx, bw2) = (lx + lw - 122.0 * s - cog, 80.0 * s);
                     match btn {
                         Btn::Remove => {
                             if wd.button(bx, y + 3.5 * s, bw2, bh, "Supprimer") {
@@ -1339,6 +1387,10 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 if let Some((id, v)) = toggled {
                     crate::extensions::set(&mut sh.settings, &id, v);
+                }
+                if settings.is_some() {
+                    pg.settings = settings;
+                    pg.drag = None;
                 }
                 if let Some(id) = remove {
                     pg.remove(&id);

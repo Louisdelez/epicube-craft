@@ -71,6 +71,91 @@ pub fn set(st: &mut Settings, id: &str, value: bool) {
     }
 }
 
+/// Un reglage d'extension (la roue a cote de son interrupteur).
+pub struct Param {
+    /// Son nom dans le fichier des parametres (`reglage_<id>.<cle>`), en minuscules.
+    pub key: &'static str,
+    pub name: &'static str,
+    pub kind: Knob,
+}
+
+/// La sorte d'un reglage.
+pub enum Knob {
+    /// Une valeur de `min` a `max`, par pas de `step` ; `unit` dit comment l'ecrire (« % » : la valeur fois cent).
+    Range { min: f32, max: f32, step: f32, default: f32, unit: &'static str },
+    /// Oui ou non (1 ou 0 dans le fichier).
+    Flag { default: bool },
+}
+
+impl Knob {
+    pub fn default(&self) -> f32 {
+        match *self {
+            Knob::Range { default, .. } => default,
+            Knob::Flag { default } => default as u8 as f32,
+        }
+    }
+}
+
+/// La taille, que toutes les extensions qui dessinent ont.
+const SIZE: Param = Param { key: "taille", name: "Taille", kind: Knob::Range { min: 0.5, max: 2.0, step: 0.25, default: 1.0, unit: "%" } };
+
+/// Les reglages d'une extension : ceux de chaque extension du jeu, la taille pour une extension installee.
+pub fn params(id: &str) -> Vec<Param> {
+    match id {
+        COMPASS => vec![SIZE, Param { key: "degres", name: "Cap en degrés", kind: Knob::Flag { default: true } }],
+        MINIMAP => vec![
+            SIZE,
+            Param { key: "portee", name: "Portée", kind: Knob::Range { min: 32.0, max: 128.0, step: 16.0, default: 64.0, unit: " blocs" } },
+            Param { key: "coordonnees", name: "Coordonnées", kind: Knob::Flag { default: true } },
+            Param { key: "creatures", name: "Créatures hostiles", kind: Knob::Flag { default: true } },
+        ],
+        FPS => vec![SIZE, Param { key: "ping", name: "Ping", kind: Knob::Flag { default: true } }],
+        NIGHT => vec![Param { key: "intensite", name: "Intensité", kind: Knob::Range { min: 0.25, max: 1.0, step: 0.25, default: 1.0, unit: "%" } }],
+        GEAR => vec![SIZE, Param { key: "tenu", name: "Objet tenu", kind: Knob::Flag { default: true } }],
+        _ => vec![SIZE],
+    }
+}
+
+/// La valeur d'un reglage (sa valeur d'origine si le joueur n'y a pas touche).
+pub fn param(st: &Settings, id: &str, key: &str) -> f32 {
+    let Some(p) = params(id).into_iter().find(|p| p.key == key) else { return 1.0 };
+    let v = st.ext_opts.get(&format!("{id}.{key}")).copied().unwrap_or(p.kind.default());
+    match p.kind {
+        Knob::Range { min, max, .. } => v.clamp(min, max),
+        Knob::Flag { .. } => (v >= 0.5) as u8 as f32,
+    }
+}
+
+/// Un reglage oui ou non.
+pub fn flag(st: &Settings, id: &str, key: &str) -> bool {
+    param(st, id, key) >= 0.5
+}
+
+/// Change un reglage ; une valeur egale a celle d'origine s'efface du fichier.
+pub fn set_param(st: &mut Settings, id: &str, key: &str, v: f32) {
+    let Some(p) = params(id).into_iter().find(|p| p.key == key) else { return };
+    let k = format!("{id}.{key}");
+    if (v - p.kind.default()).abs() < 1e-4 {
+        st.ext_opts.remove(&k);
+    } else {
+        st.ext_opts.insert(k, v);
+    }
+}
+
+/// Remet les reglages d'une extension a leur valeur d'origine.
+pub fn reset_params(st: &mut Settings, id: &str) {
+    st.ext_opts.retain(|k, _| k.split_once('.').is_none_or(|(i, _)| i != id));
+}
+
+/// Une valeur de reglage a l'ecran : « 125 % », « 64 blocs ».
+pub fn shown(kind: &Knob, v: f32) -> String {
+    match kind {
+        Knob::Range { unit: "%", .. } => format!("{:.0} %", v * 100.0),
+        Knob::Range { unit, .. } => format!("{v:.0}{unit}"),
+        Knob::Flag { .. } => (if v >= 0.5 { "oui" } else { "non" }).to_string(),
+    }
+}
+
 /// Le dossier `extensions` a change (installation, suppression, creation) : les scripts sont a recharger.
 static GENERATION: AtomicU32 = AtomicU32::new(0);
 
@@ -302,6 +387,9 @@ pub struct Page {
     pub busy: Option<String>,
     pub note: Option<String>,
     pub page: usize,
+    /// Les reglages ouverts (la roue d'une extension), et le curseur que l'on tire.
+    pub settings: Option<String>,
+    pub drag: Option<u8>,
     rx: Receiver<Reply>,
     tx: Sender<Reply>,
 }
@@ -309,7 +397,7 @@ pub struct Page {
 impl Page {
     pub fn open() -> Page {
         let (tx, rx) = mpsc::channel();
-        Page { installed: scan(), hub: None, asked: false, tab: 0, busy: None, note: None, page: 0, rx, tx }
+        Page { installed: scan(), hub: None, asked: false, tab: 0, busy: None, note: None, page: 0, settings: None, drag: None, rx, tx }
     }
 
     /// Montre la bibliotheque (et demande sa liste la premiere fois).
@@ -604,10 +692,21 @@ impl App {
         on(&self.opts, NIGHT) && !self.night_off
     }
 
+    /// La lumiere de la vision nocturne (son reglage d'intensite).
+    pub(crate) fn ext_night_level(&self) -> f32 {
+        param(&self.opts, NIGHT, "intensite")
+    }
+
+    /// L'echelle d'une extension du jeu : celle de l'interface fois son reglage de taille.
+    fn ext_scale(&self, id: &str, s: f32) -> f32 {
+        s * param(&self.opts, id, "taille")
+    }
+
     /// La place que prend la boussole en haut de l'ecran (les barres de boss descendent d'autant).
     pub(crate) fn ext_top(&self, s: f32) -> f32 {
         if on(&self.opts, COMPASS) && self.joined {
-            24.0 * s
+            let k = self.ext_scale(COMPASS, s);
+            if flag(&self.opts, COMPASS, "degres") { 24.0 * k } else { 15.0 * k }
         } else {
             0.0
         }
@@ -616,9 +715,31 @@ impl App {
     /// La place que prend la mini-carte a droite (les effets se rangent a sa gauche).
     pub(crate) fn ext_right(&self, s: f32) -> f32 {
         if on(&self.opts, MINIMAP) && self.joined {
-            (MAP as f32 + 8.0) * s
+            self.map_size(s) + 8.0 * s
         } else {
             0.0
+        }
+    }
+
+    /// Le cote de la mini-carte a l'ecran.
+    fn map_size(&self, s: f32) -> f32 {
+        (MAP as f32 * self.ext_scale(MINIMAP, s)).floor()
+    }
+
+    /// Le haut de la mini-carte : sous la languette des amis.
+    fn map_top(s: f32) -> f32 {
+        26.0 * s
+    }
+
+    /// Ou commencent les notifications en haut a droite : sous la languette des amis, ou sous la mini-carte (et ses
+    /// coordonnees) quand elle est la.
+    pub(crate) fn ext_toasts_top(&self, s: f32) -> f32 {
+        if on(&self.opts, MINIMAP) && self.joined {
+            let k = self.ext_scale(MINIMAP, s);
+            let coords = if flag(&self.opts, MINIMAP, "coordonnees") { 14.0 * k } else { 2.0 * s };
+            (App::map_top(s) + self.map_size(s) + coords + 4.0 * s).floor()
+        } else {
+            26.0 * s
         }
     }
 
@@ -628,6 +749,7 @@ impl App {
         if rows.is_empty() || !on(&self.opts, GEAR) || !self.joined {
             return (0.0, 0.0);
         }
+        let s = self.ext_scale(GEAR, s);
         let tw = rows.iter().map(|(_, t, _)| Ui::text_width(t, s)).fold(0.0, f32::max);
         (rows.len() as f32 * 18.0 * s + 6.0 * s, tw + 26.0 * s)
     }
@@ -635,8 +757,10 @@ impl App {
     /// L'equipement montre : l'armure portee (tete en haut), puis l'objet tenu ; le texte et sa couleur.
     fn gear_rows(&self) -> Vec<(Stack, String, [f32; 4])> {
         let mut out = Vec::new();
-        let held = self.inv.get(self.sel).copied().flatten();
-        for st in self.armor.iter().copied().flatten().chain(held).chain(self.offhand) {
+        // Le reglage « objet tenu » eteint : l'armure seule.
+        let tenu = flag(&self.opts, GEAR, "tenu");
+        let held = self.inv.get(self.sel).copied().flatten().filter(|_| tenu);
+        for st in self.armor.iter().copied().flatten().chain(held).chain(self.offhand.filter(|_| tenu)) {
             let max = shared::items::max_dur(st.id);
             let (text, color) = if max > 0 {
                 (format!("{}/{max}", st.dur), wear_color(st.dur as f32 / max as f32))
@@ -673,6 +797,8 @@ impl App {
     }
 
     fn ext_fps(&self, ui: &mut Ui, s: f32) {
+        let ping_shown = flag(&self.opts, FPS, "ping");
+        let s = self.ext_scale(FPS, s);
         let fps = self.fps.round();
         let ping = self.ping_ms.round();
         let fc = if fps >= 50.0 { [0.5, 1.0, 0.5, 1.0] } else if fps >= 25.0 { [1.0, 0.9, 0.4, 1.0] } else { [1.0, 0.45, 0.4, 1.0] };
@@ -680,13 +806,18 @@ impl App {
         let (a, b) = (format!("{fps:.0} FPS"), format!("{ping:.0} ms"));
         let (wa, wb, gap) = (Ui::text_width(&a, s), Ui::text_width(&b, s), 8.0 * s);
         let (x, y) = (2.0 * s, 2.0 * s);
-        ui.rect(x, y, wa + gap + wb + 8.0 * s, 12.0 * s, [0.0, 0.0, 0.0, 0.45]);
+        let bw = if ping_shown { wa + gap + wb + 8.0 * s } else { wa + 8.0 * s };
+        ui.rect(x, y, bw, 12.0 * s, [0.0, 0.0, 0.0, 0.45]);
         ui.text(x + 4.0 * s, y + 2.0 * s, s, &a, fc);
-        ui.rect((x + 4.0 * s + wa + gap / 2.0).floor(), y + 3.0 * s, s, 6.0 * s, [1.0, 1.0, 1.0, 0.3]);
-        ui.text(x + 4.0 * s + wa + gap, y + 2.0 * s, s, &b, pc);
+        if ping_shown {
+            ui.rect((x + 4.0 * s + wa + gap / 2.0).floor(), y + 3.0 * s, s, 6.0 * s, [1.0, 1.0, 1.0, 0.3]);
+            ui.text(x + 4.0 * s + wa + gap, y + 2.0 * s, s, &b, pc);
+        }
     }
 
     fn ext_compass(&self, ui: &mut Ui, s: f32) {
+        let degrees = flag(&self.opts, COMPASS, "degres");
+        let s = self.ext_scale(COMPASS, s);
         let w = ui.w;
         let bw = (200.0 * s).min(w * 0.45).floor();
         let bh = 12.0 * s;
@@ -727,6 +858,9 @@ impl App {
         // Le repere du milieu, et le cap en degres dessous.
         ui.rect(cx - s, y0 - s, 2.0 * s, 2.0 * s, [0.95, 0.75, 0.2, 1.0]);
         ui.rect(cx - s, y0 + bh - s, 2.0 * s, 2.0 * s, [0.95, 0.75, 0.2, 1.0]);
+        if !degrees {
+            return;
+        }
         let deg = format!("{:.0}°", cap.round() % 360.0);
         let tw = Ui::text_width(&deg, s);
         ui.rect((cx - tw / 2.0 - 3.0 * s).floor(), y0 + bh + s, tw + 6.0 * s, 9.0 * s, [0.0, 0.0, 0.0, 0.45]);
@@ -794,11 +928,17 @@ impl App {
     }
 
     fn ext_minimap(&self, ui: &mut Ui, s: f32) {
-        let size = MAP as f32 * s;
-        let (x0, y0) = ((ui.w - size - 4.0 * s).floor(), 4.0 * s);
+        let size = self.map_size(s);
+        let (x0, y0) = ((ui.w - size - 4.0 * s).floor(), App::map_top(s));
+        // Les reperes (fleche, nord, coordonnees) suivent la taille ; la portee dit combien de blocs on voit.
+        let s = self.ext_scale(MINIMAP, s);
+        let n = (param(&self.opts, MINIMAP, "portee") as i32 / 2 * 2).max(2);
+        let cell = size / n as f32;
+        // Le bord de la case `i` : arrondi au pixel, pour que les cases se touchent sans trou.
+        let edge = |o: f32, i: i32| (o + i as f32 * cell).floor();
         let (px, pz) = (self.pos.x.floor() as i32, self.pos.z.floor() as i32);
         let cave = self.map_cave();
-        let half = MAP / 2;
+        let half = n / 2;
         let now = self.clock;
         MAP_CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
@@ -830,13 +970,13 @@ impl App {
                     }
                 }
             }
-            if cache.cols.len() > 4 * (MAP * MAP) as usize {
-                cache.cols.retain(|(x, z), _| (x - px).abs() <= MAP && (z - pz).abs() <= MAP);
+            if cache.cols.len() > 4 * (n * n).max(MAP * MAP) as usize {
+                cache.cols.retain(|(x, z), _| (x - px).abs() <= n && (z - pz).abs() <= n);
             }
             ui.bevel(x0 - 2.0 * s, y0 - 2.0 * s, size + 4.0 * s, size + 4.0 * s, s, [0.04, 0.04, 0.06, 0.9], [0.55, 0.5, 0.42, 1.0], [0.1, 0.08, 0.06, 1.0]);
             // Une rangee a la fois, les points voisins de la meme couleur en un seul rectangle.
             for dz in -half..half {
-                let y = y0 + (dz + half) as f32 * s;
+                let (y, rh) = (edge(y0, dz + half), edge(y0, dz + half + 1) - edge(y0, dz + half));
                 let mut run: Option<(f32, [f32; 4])> = None;
                 for dx in -half..=half {
                     let col = (dx < half).then(|| {
@@ -854,12 +994,12 @@ impl App {
                             None => [0.08, 0.08, 0.1, 1.0],
                         }
                     });
-                    let x = x0 + (dx + half) as f32 * s;
+                    let x = edge(x0, dx + half);
                     match (run, col) {
                         (Some((_, rc)), Some(c)) if rc == c => {}
                         (prev, next) => {
                             if let Some((rx, rc)) = prev {
-                                ui.rect(rx, y, x - rx, s, rc);
+                                ui.rect(rx, y, x - rx, rh, rc);
                             }
                             run = next.map(|c| (x, c));
                         }
@@ -869,10 +1009,11 @@ impl App {
         });
         let inside = |p: Vec3| -> Option<(f32, f32)> {
             let (dx, dz) = (p.x - self.pos.x, p.z - self.pos.z);
-            (dx.abs() < half as f32 - 1.0 && dz.abs() < half as f32 - 1.0).then(|| (x0 + (dx + half as f32) * s, y0 + (dz + half as f32) * s))
+            (dx.abs() < half as f32 - 1.0 && dz.abs() < half as f32 - 1.0).then(|| (x0 + (dx + half as f32) * cell, y0 + (dz + half as f32) * cell))
         };
-        // Les creatures hostiles en rouge, les autres joueurs en blanc.
-        for m in self.mobs.values().filter(|m| shared::mobs::hostile(m.kind)) {
+        // Les creatures hostiles en rouge (si le reglage les montre), les autres joueurs en blanc.
+        let hostiles = flag(&self.opts, MINIMAP, "creatures");
+        for m in self.mobs.values().filter(|m| hostiles && shared::mobs::hostile(m.kind)) {
             if let Some((mx, my)) = inside(m.shown) {
                 ui.rect((mx - s).floor(), (my - s).floor(), 2.0 * s, 2.0 * s, [0.95, 0.2, 0.15, 1.0]);
             }
@@ -895,12 +1036,14 @@ impl App {
         // Le nord, et la position dessous.
         ui.rect((cx - 4.0 * s).floor(), y0, 8.0 * s, 9.0 * s, [0.0, 0.0, 0.0, 0.55]);
         ui.text((cx - Ui::text_width("N", s) / 2.0).floor(), y0 + s, s, "N", [1.0, 0.35, 0.3, 1.0]);
-        let p = self.abs(self.pos);
-        let line = format!("{} {} {}", p[0].floor(), p[1].floor(), p[2].floor());
-        let tw = Ui::text_width(&line, s);
-        let ly = y0 + size + 4.0 * s;
-        ui.rect((cx - tw / 2.0 - 3.0 * s).floor(), ly, tw + 6.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.45]);
-        ui.text((cx - tw / 2.0).floor(), ly + 1.5 * s, s, &line, [1.0; 4]);
+        if flag(&self.opts, MINIMAP, "coordonnees") {
+            let p = self.abs(self.pos);
+            let line = format!("{} {} {}", p[0].floor(), p[1].floor(), p[2].floor());
+            let tw = Ui::text_width(&line, s);
+            let ly = y0 + size + 4.0 * s;
+            ui.rect((cx - tw / 2.0 - 3.0 * s).floor(), ly, tw + 6.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.45]);
+            ui.text((cx - tw / 2.0).floor(), ly + 1.5 * s, s, &line, [1.0; 4]);
+        }
         if cave.is_some() {
             let tag = "grotte";
             let tw = Ui::text_width(tag, s);
@@ -914,6 +1057,7 @@ impl App {
             return;
         }
         let (gh, gw) = self.ext_gear_size(s);
+        let s = self.ext_scale(GEAR, s);
         let (w, h) = (ui.w, ui.h);
         let (x0, y0) = (w - gw - 2.0 * s, h - gh - 2.0 * s);
         ui.rect(x0, y0, gw, gh, [0.0, 0.0, 0.0, 0.35]);
@@ -957,10 +1101,13 @@ impl App {
             };
         }
         let here = self.abs(self.pos);
+        // Chacune a son reglage de taille : son ecran est d'autant plus petit (en points) qu'elle dessine gros.
+        let scale = |id: &str| s * param(&opts, id, "taille");
         for r in &self.ext.running {
             let mut st = r.state.borrow_mut();
             st.pos = here;
-            st.screen = (ui.w / s, ui.h / s);
+            let k = scale(&r.id);
+            st.screen = (ui.w / k, ui.h / k);
         }
         for k in keys {
             self.ext.emit("key", &[Val::Str(k.clone())]);
@@ -969,7 +1116,7 @@ impl App {
         let mut lines = Vec::new();
         for r in &self.ext.running {
             let mut st = r.state.borrow_mut();
-            cm::flush(&mut st, ui, s);
+            cm::flush(&mut st, ui, scale(&r.id));
             st.out.clear();
             lines.append(&mut st.chat);
         }
@@ -998,6 +1145,31 @@ mod tests {
         assert!(manifest(r#"{"id":"Pas Bon"}"#).is_err());
         // Le nom d'une extension du jeu est reserve.
         assert!(manifest(r#"{"id":"boussole"}"#).is_err());
+    }
+
+    #[test]
+    fn reglages() {
+        let mut st = Settings::default();
+        // Les valeurs d'origine, sans rien dans le fichier.
+        assert_eq!(param(&st, MINIMAP, "taille"), 1.0);
+        assert_eq!(param(&st, MINIMAP, "portee"), 64.0);
+        assert!(flag(&st, MINIMAP, "coordonnees"));
+        assert!(st.text().lines().all(|l| !l.starts_with("reglage_")));
+        // Un reglage change s'ecrit ; hors bornes, il est ramene dedans ; remis a l'origine, il s'efface.
+        set_param(&mut st, MINIMAP, "portee", 96.0);
+        set_param(&mut st, COMPASS, "degres", 0.0);
+        set_param(&mut st, "une-extension", "taille", 9.0);
+        assert!(st.text().contains("reglage_mini-carte.portee=96\n"));
+        assert!(!flag(&st, COMPASS, "degres"));
+        assert_eq!(param(&st, "une-extension", "taille"), 2.0);
+        set_param(&mut st, MINIMAP, "portee", 64.0);
+        assert!(!st.text().contains("reglage_mini-carte"));
+        reset_params(&mut st, COMPASS);
+        assert!(flag(&st, COMPASS, "degres"));
+        // Toutes les extensions du jeu ont des reglages ; une cle inconnue ne s'ecrit pas.
+        assert!(BUILTINS.iter().all(|b| !params(b.id).is_empty()));
+        set_param(&mut st, MINIMAP, "inconnu", 3.0);
+        assert!(!st.text().contains("inconnu"));
     }
 
     #[test]

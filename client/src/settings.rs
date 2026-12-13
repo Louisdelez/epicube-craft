@@ -147,6 +147,9 @@ pub struct Settings {
     /// Les extensions que le joueur a allumees ou eteintes (voir `extensions`) ; une extension absente garde son
     /// etat d'origine.
     pub extensions: std::collections::BTreeMap<String, bool>,
+    /// Les reglages des extensions (la roue a cote de l'interrupteur), par « id.reglage » ; un reglage absent garde sa
+    /// valeur d'origine (voir `extensions::params`).
+    pub ext_opts: std::collections::BTreeMap<String, f32>,
     /// Textures : la resolution des blocs (0 = 16, 1 = 32, 2 = 64, 3 = 128 ; voir `texres`), les variantes des blocs,
     /// le relief des blocs, les ombres des coins et la force des aplats de lumiere (0 a 1).
     pub tex_res: u8,
@@ -279,6 +282,7 @@ impl Default for Settings {
             rotate_cart: false,
             unicode_font: false,
             extensions: Default::default(),
+            ext_opts: Default::default(),
             tex_res: crate::texres::DEFAULT,
             variants: true,
             relief: 0.0,
@@ -484,6 +488,13 @@ impl Settings {
                 "rayons_soleil" => s.god_rays = flag,
                 "nuages_volume" => s.vol_clouds = flag,
                 "ambiance_contrees" => s.grading = flag,
+                k if k.starts_with("reglage_") => {
+                    if let (Some((id, key)), Ok(x)) = (k["reglage_".len()..].split_once('.'), v.parse::<f32>()) {
+                        if shared::mods::valid_id(id) && !key.is_empty() && key.bytes().all(|c| c.is_ascii_lowercase()) && x.is_finite() {
+                            s.ext_opts.insert(format!("{id}.{key}"), x);
+                        }
+                    }
+                }
                 k if k.starts_with("extension_") => {
                     let id = &k["extension_".len()..];
                     if shared::mods::valid_id(id) {
@@ -578,6 +589,7 @@ impl Settings {
                 self.relief_mode, self.bevel, self.tufts as u8, self.connected_glass as u8, self.water, self.sun_shadows, self.bloom, self.god_rays as u8, self.vol_clouds as u8, self.grading as u8
             )
             + &self.extensions.iter().map(|(id, on)| format!("extension_{id}={}\n", *on as u8)).collect::<String>()
+            + &self.ext_opts.iter().map(|(k, v)| format!("reglage_{k}={v}\n")).collect::<String>()
             + &crate::audio::CATS.iter().zip(self.vol_cats).map(|(c, v)| format!("{}={v}\n", c.1)).collect::<String>()
             + &self.controls.to_text();
         text

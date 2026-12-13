@@ -2470,7 +2470,7 @@ impl App {
                 let slide = (age / 0.4).min(1.0).min((5.0 - age) / 0.4).clamp(0.0, 1.0);
                 let x = (4.0 * s - (1.0 - slide) * (tw + 8.0 * s)).floor();
                 // Sous le compteur d'images (extension) s'il est la.
-                let y = if crate::extensions::on(&self.opts, crate::extensions::FPS) { 16.0 * s } else { 4.0 * s };
+                let y = if crate::extensions::on(&self.opts, crate::extensions::FPS) { (4.0 + 12.0 * crate::extensions::param(&self.opts, crate::extensions::FPS, "taille")) * s } else { 4.0 * s };
                 ui.rect(x, y, tw, 14.0 * s, [0.08, 0.06, 0.12, 0.85]);
                 ui.rect(x, y, 2.0 * s, 14.0 * s, [0.85, 0.2, 0.2, 1.0]);
                 ui.text(x + 7.0 * s, y + 3.5 * s, s, &line, [1.0, 0.92, 0.7, 1.0]);
@@ -2604,6 +2604,7 @@ impl App {
         let now = self.now();
         let mut free_at = 0.0f32;
         let (tw, th) = (160.0 * s, 32.0 * s);
+        let top = self.ext_toasts_top(s);
         // G16 : la duree des notifications se regle (notificationDisplayTime).
         let life = 5.0 * self.toast_time;
         for (e, t) in &self.exploit_toasts {
@@ -2615,8 +2616,8 @@ impl App {
             }
             let slide = (age / 0.3).min(1.0).min((life - age) / 0.3).clamp(0.0, 1.0);
             let x = (ui.w - 4.0 * s - tw * slide).floor();
-            // Sous la languette des amis.
-            let y = 26.0 * s;
+            // Sous la languette des amis, ou sous la mini-carte.
+            let y = top;
             let (head, col) = match e.frame {
                 Frame::Task => ("Exploit accompli !", [1.0, 0.86, 0.36, 1.0]),
                 Frame::Goal => ("But atteint !", [1.0, 0.86, 0.36, 1.0]),
@@ -2642,8 +2643,10 @@ impl App {
                 3 => (shared::blocks::CHEST as u16, "Ouvrir l'inventaire".to_string(), format!("Appuyez sur {}", k(Act::Inventory))),
                 _ => (shared::woods::planks(shared::woods::SUGI) as u16, "Fabriquer des planches".to_string(), "Avec un tronc, dans l'inventaire".to_string()),
             };
+            // Assez large pour sa ligne (les touches et les conseils ne tiennent pas toujours dans les 160).
+            let tw = tw.max(Ui::text_width(&line, s).max(Ui::text_width(&head, s)) + 36.0 * s).floor();
             let x = (ui.w - 4.0 * s - tw).floor();
-            let y = 26.0 * s + if free_at > now { th + 4.0 * s } else { 0.0 } + if self.recipe_toast.as_ref().is_some_and(|(_, t)| (0.0..life).contains(&(now - t))) { th + 4.0 * s } else { 0.0 };
+            let y = top + if free_at > now { th + 4.0 * s } else { 0.0 } + if self.recipe_toast.as_ref().is_some_and(|(_, t)| (0.0..life).contains(&(now - t))) { th + 4.0 * s } else { 0.0 };
             ui.bevel(x, y, tw, th, s, [0.95, 0.93, 0.86, 0.96], [1.0, 1.0, 1.0, 1.0], [0.6, 0.55, 0.45, 1.0]);
             ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, icon, WHITE);
             ui.text(x + 30.0 * s, y + 6.0 * s, s, &head, [0.35, 0.12, 0.45, 1.0]);
@@ -2659,7 +2662,7 @@ impl App {
             if (0.0..life).contains(&age) && !icons.is_empty() {
                 let slide = (age / 0.3).min(1.0).min((life - age) / 0.3).clamp(0.0, 1.0);
                 let x = (ui.w - 4.0 * s - tw * slide).floor();
-                let y = 26.0 * s + if free_at > now { th + 4.0 * s } else { 0.0 };
+                let y = top + if free_at > now { th + 4.0 * s } else { 0.0 };
                 ui.bevel(x, y, tw, th, s, [0.07, 0.09, 0.14, 0.95], [0.3, 0.45, 0.6, 1.0], [0.12, 0.18, 0.26, 1.0]);
                 let icon = icons[((age / life) * icons.len() as f32) as usize % icons.len()];
                 ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, icon, WHITE);
