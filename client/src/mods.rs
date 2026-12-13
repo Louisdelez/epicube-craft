@@ -26,7 +26,7 @@ pub(crate) enum Draw {
     /// Un quadrilatere : quatre coins, une couleur par coin.
     Quad { pts: [[f32; 2]; 4], cols: [[f32; 4]; 4] },
     /// Une grille de cases colorees, rangee apres rangee.
-    Grid { x: f32, y: f32, cw: f32, ch: f32, cols: usize, colors: Vec<[f32; 4]> },
+    Grid { x: f32, y: f32, cw: f32, ch: f32, cols: usize, colors: Rc<Vec<[f32; 4]>> },
 }
 
 /// Ce que le script d'un mod voit du jeu, et ce qu'il lui demande.
@@ -50,6 +50,8 @@ pub(crate) struct State {
     /// Taille de l'ecran en points d'interface.
     pub(crate) screen: (f32, f32),
     pub(crate) errors: u32,
+    /// La derniere grille recue, deja lue : la meme (la mini-carte, d'une image a l'autre) n'est pas relue.
+    pub(crate) grid_memo: Option<(String, Rc<Vec<[f32; 4]>>)>,
 }
 
 struct Running {
@@ -154,8 +156,15 @@ pub(crate) fn api(id: &str, state: &Rc<RefCell<State>>) -> Api {
                 if hex.len() % 8 != 0 || hex.len() / 8 > 512 * 512 {
                     return Err("grid : les couleurs vont par huit chiffres « rrggbbaa », 262 144 cases au plus".into());
                 }
-                let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0) as f32 / 255.0;
-                let colors = (0..hex.len() / 8).map(|k| [byte(k * 8), byte(k * 8 + 2), byte(k * 8 + 4), byte(k * 8 + 6)]).collect();
+                let colors = match &st.grid_memo {
+                    Some((h, c)) if h.as_str() == hex => c.clone(),
+                    _ => {
+                        let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0) as f32 / 255.0;
+                        let c: Rc<Vec<[f32; 4]>> = Rc::new((0..hex.len() / 8).map(|k| [byte(k * 8), byte(k * 8 + 2), byte(k * 8 + 4), byte(k * 8 + 6)]).collect());
+                        st.grid_memo = Some((hex.to_string(), c.clone()));
+                        c
+                    }
+                };
                 st.draws.push(Draw::Grid { x: num(a, 0)? as f32, y: num(a, 1)? as f32, cw: num(a, 2)? as f32, ch: num(a, 3)? as f32, cols, colors });
             }
             op::C_SOUND => {

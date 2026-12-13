@@ -143,6 +143,10 @@ const REACH: f32 = 5.0;
 /// Altitude et taille des cases de nuages.
 const CLOUD_Y: f32 = 250.0;
 const CLOUD_CELL: f32 = 12.0;
+/// Le plus de particules a la fois (n° 63 de l'audit, comme Horizon).
+const MAX_PARTICLES: usize = 16_384;
+/// La version du ciel quand il montre le cube du panorama (le titre).
+const PANO_SKY: u64 = u64::MAX - 1;
 
 /// G16 : le fichier des barres sauvegardees du creatif (hotbar.nbt).
 const BARS_FILE: &str = "barres.json";
@@ -1711,6 +1715,27 @@ fn push_sky_quad_m(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f3
     }
 }
 
+/// Une empreinte de ce dont depend une geometrie gardee.
+fn key_of<T: std::hash::Hash>(v: &T) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    v.hash(&mut h);
+    h.finish()
+}
+
+/// Les sommets d'une entite de bloc immobile en `p` : ceux de la derniere fois si `key` n'a pas change, sinon
+/// refaits par `build` (n° 60 et 61 de l'audit).
+fn cached(cache: &mut HashMap<[i32; 3], (u64, u32, Vec<Vtx>)>, frame: u32, p: [i32; 3], key: u64, out: &mut Vec<Vtx>, build: impl FnOnce(&mut Vec<Vtx>)) {
+    let e = cache.entry(p).or_insert_with(|| (key.wrapping_add(1), frame, Vec::new()));
+    if e.0 != key {
+        e.0 = key;
+        e.2.clear();
+        build(&mut e.2);
+    }
+    e.1 = frame;
+    out.extend_from_slice(&e.2);
+}
+
 /// Voute du ciel : horizon clair, zenith plus fonce.
 fn push_sky_dome(out: &mut Vec<Vtx>, cam: Vec3, zenith: [f32; 3], horizon: [f32; 3]) {
     let (u, v) = atlas::tile_uv(t::WHITE);
@@ -1741,7 +1766,6 @@ pub struct FrameOut {
     clear: [f32; 3],
     eye: Vec3,
     dir: Vec3,
-    sky: Vec<Vtx>,
     ents: Vec<Vtx>,
     overlay: Vec<Vtx>,
     /// Silhouettes lumineuses (effet de lueur), vues a travers les murs.
@@ -1940,7 +1964,21 @@ pub struct App {
     particles: Vec<Particle>,
     /// Les listes de sommets de la derniere image (ciel, entites, lueurs, a travers, premier plan), rendues par
     /// `recycle` apres le dessin pour resservir.
-    spare: [Vec<Vtx>; 5],
+    spare: [Vec<Vtx>; 4],
+    /// Le ciel, les nuages et la pluie gardes sur la carte (voir `gfx::Kept`) : ce dont ils dependent, la derniere
+    /// fois qu'ils ont ete faits.
+    kept_sky: u64,
+    kept_clouds: Option<(i32, i32, u32, bool)>,
+    kept_clouds_ver: u64,
+    kept_weather: Option<(i32, i32, i32, u64)>,
+    kept_weather_ver: u64,
+    /// Augmente chaque fois que la memoire des colonnes a ciel ouvert est videe : la pluie est alors refaite.
+    sky_cols_gen: u64,
+    /// Les entites de bloc immobiles deja construites (panneaux et leur texte, objets des etageres), par case :
+    /// (ce dont elles dependent, l'image ou elles ont servi, leurs sommets). Refaites seulement quand cela change
+    /// (n° 60 et 61 de l'audit).
+    ent_cache: HashMap<[i32; 3], (u64, u32, Vec<Vtx>)>,
+    ent_frame: u32,
     /// L'ambiance de la contree ou l'on est (teinte, saturation, contraste), qui glisse vers celle de la suivante.
     grade: [f32; 5],
     /// G26 : les autres savent que l'on mange.
@@ -2397,6 +2435,14 @@ impl App {
             me: 0,
             particles: Vec::new(),
             spare: Default::default(),
+            kept_sky: 0,
+            kept_clouds: None,
+            kept_clouds_ver: 0,
+            kept_weather: None,
+            kept_weather_ver: 0,
+            sky_cols_gen: 0,
+            ent_cache: HashMap::new(),
+            ent_frame: 0,
             grade: [1.0; 5],
             eat_sent: false,
             swirls: HashMap::new(),
@@ -4078,19 +4124,27 @@ impl App {
         }
     }
 
-    fn push_weather(&mut self, out: &mut Vec<Vtx>, eye: Vec3) {
+    /// La pluie et la neige gardees sur la carte (n° 44) : une goutte (ou un flocon) par colonne a ciel ouvert,
+    /// deux par colonne, refaites seulement quand la camera change de bloc ou que les toits changent ; leur chute,
+    /// le balancement des flocons et la force de l'averse sont calcules par le shader.
+    fn keep_weather(&mut self, gfx: &mut Gfx, eye: Vec3) {
+        let (cx, cy, cz) = (eye.x.floor() as i32, eye.y.floor() as i32, eye.z.floor() as i32);
+        let key = (cx, cy, cz, self.sky_cols_gen);
+        if self.kept_weather == Some(key) {
+            return;
+        }
+        self.kept_weather = Some(key);
         let r = 10;
-        let (cx, cz) = (eye.x.floor() as i32, eye.z.floor() as i32);
-        let a = (self.rain * 200.0) as u8;
         let hash = |x: i32, z: i32, k: i32| {
             let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (z as u32).wrapping_mul(0x85EB_CA77) ^ (k as u32).wrapping_mul(0xC2B2_AE3D);
             h ^= h >> 15;
             h = h.wrapping_mul(0x2C1B_3C6D);
             h ^= h >> 12;
-            (h & 0xFFFF) as f32 / 65536.0
+            // Sur 8 bits : le shader la relit dans la teinte.
+            ((h >> 8) & 0xFF) as u8
         };
-        let span = 24.0;
         let hi = eye.y + 12.0;
+        let mut out = Vec::new();
         for dx in -r..=r {
             for dz in -r..=r {
                 if dx * dx + dz * dz > r * r {
@@ -4101,26 +4155,32 @@ impl App {
                 if kind == 0 || floor >= hi {
                     continue;
                 }
+                let l = self.light_at(Vec3::new(x as f32 + 0.5, floor.max(eye.y), z as f32 + 0.5));
                 for k in 0..2 {
-                    let seed = hash(x, z, k);
-                    let speed = if kind == 1 { 14.0 + seed * 6.0 } else { 1.6 + seed };
-                    let y = hi - (seed * span + self.clock * speed).rem_euclid(span);
-                    if y < floor {
-                        continue;
-                    }
+                    let g = hash(x, z, k);
+                    let seed = g as f32 / 255.0;
                     let (ox, oz) = ((seed * 7.31).fract(), (seed * 13.17).fract());
-                    let mut pos = Vec3::new(x as f32 + ox, y, z as f32 + oz);
-                    let l = self.light_at(pos);
-                    if kind == 1 {
-                        push_box(out, pos, yaw_basis(0.0), Vec3::ZERO, Vec3::new(0.012, 0.38, 0.012), [150, 180, 235, a], Tex::Flat, l);
+                    let at = Vec3::new(x as f32 + ox, 0.0, z as f32 + oz);
+                    let start = out.len();
+                    let code = if kind == 1 {
+                        push_box(&mut out, at, yaw_basis(0.0), Vec3::ZERO, Vec3::new(0.012, 0.38, 0.012), [150, 180, 235, 255], Tex::Flat, l);
+                        gfx::RAIN
                     } else {
-                        pos.x += (self.clock * 1.3 + seed * 6.0).sin() * 0.35;
-                        pos.z += (self.clock * 1.1 + seed * 9.0).cos() * 0.35;
-                        push_box(out, pos, yaw_basis(seed * 6.0), Vec3::ZERO, Vec3::splat(0.035), [255, 255, 255, a], Tex::Flat, l);
+                        push_box(&mut out, at, yaw_basis(seed * 6.0), Vec3::ZERO, Vec3::splat(0.035), [255, 255, 255, 255], Tex::Flat, l);
+                        gfx::SNOW
+                    };
+                    // Chaque sommet garde sa colonne et le sol (en y), sa graine et s'il est en haut ou en bas.
+                    for v in &mut out[start..] {
+                        let top = v.pos[1] > 0.0;
+                        v.pos[1] = floor;
+                        v.light[3] = code;
+                        v.tint = [g, if top { 255 } else { 0 }, 0, 255];
                     }
                 }
             }
         }
+        self.kept_weather_ver += 1;
+        gfx.keep(gfx::Kept::Weather, self.kept_weather_ver, &out, &[], 0.0);
     }
 
     /// Un tirage de 0 a 1 pour les eclats (xorshift).
@@ -6481,13 +6541,30 @@ impl App {
     }
 
     /// Nuages d'anime : grappes de boules blanches face a la camera, qui derivent lentement.
-    fn push_clouds(&self, out: &mut Vec<Vtx>, eye: Vec3, right: Vec3, up: Vec3, range: f32, fast: bool) {
+    /// Les nuages gardes sur la carte (n° 42 et 43) : refaits seulement quand la camera s'est deplacee de plus de
+    /// trois cellules (ou que leur portee change), pas a chaque image ; le shader les fait deriver et tourner vers
+    /// la camera. Ils sont ranges en seize secteurs autour de la camera, et seuls ceux dans le champ sont dessines.
+    fn keep_clouds(&mut self, gfx: &mut Gfx, eye: Vec3, range: f32, fast: bool) {
         let drift = self.clock * 0.9;
-        let n = (range / CLOUD_CELL).ceil() as i32 + 1;
         let (ci, cj) = (((eye.x + drift) / CLOUD_CELL).floor() as i32, (eye.z / CLOUD_CELL).floor() as i32);
+        let reach = range.ceil() as u32;
+        let fresh = match self.kept_clouds {
+            Some((i, j, r, f)) => (i - ci).abs() > 3 || (j - cj).abs() > 3 || r != reach || f != fast,
+            None => true,
+        };
+        if !fresh {
+            gfx.keep(gfx::Kept::Clouds, self.kept_clouds_ver, &[], &[], -drift);
+            return;
+        }
+        self.kept_clouds = Some((ci, cj, reach, fast));
+        // Trois cellules de plus de chaque cote : la camera peut s'en eloigner d'autant avant qu'on les refasse.
+        let n = (range / CLOUD_CELL).ceil() as i32 + 4;
         let (u, v) = atlas::tile_uv(t::PUFF);
         let (e, m) = (1.0 / 32.0, 0.6 / atlas::AT as f32);
         let uvs = [[u + m, v + e - m], [u + e - m, v + e - m], [u + e - m, v + m], [u + m, v + m]];
+        let corners = [[0u8, 0u8], [255, 0], [255, 255], [0, 255]];
+        let center = Vec3::new((ci as f32 + 0.5) * CLOUD_CELL, CLOUD_Y, (cj as f32 + 0.5) * CLOUD_CELL);
+        let mut sectors: Vec<Vec<Vtx>> = vec![Vec::new(); 16];
         for j in cj - n..=cj + n {
             for i in ci - n..=ci + n {
                 if fbm2(i as f32 * 0.11, j as f32 * 0.11, 4242, 3) < 0.16 {
@@ -6495,20 +6572,69 @@ impl App {
                 }
                 let h = hash(i, 0, j, 99);
                 let rnd = |k: u32| ((h >> (k * 6)) & 63) as f32 / 63.0;
-                let c = Vec3::new(
-                    (i as f32 + rnd(0)) * CLOUD_CELL - drift,
-                    CLOUD_Y + rnd(1) * 8.0,
-                    (j as f32 + rnd(2)) * CLOUD_CELL,
-                );
+                let c = Vec3::new((i as f32 + rnd(0)) * CLOUD_CELL, if fast { CLOUD_Y } else { CLOUD_Y + rnd(1) * 8.0 }, (j as f32 + rnd(2)) * CLOUD_CELL);
                 let r = 7.0 + rnd(3) * 7.0;
-                // G29 : rapides, les nuages sont des galettes a plat a hauteur fixe ; detailles, des boules face a nous.
-                let (c, right, up) = if fast { (Vec3::new(c.x, CLOUD_Y, c.z), Vec3::X, Vec3::Z) } else { (c, right, up) };
-                let p = [c - right * r - up * r, c + right * r - up * r, c + right * r + up * r, c - right * r + up * r];
-                for k in [0, 1, 2, 0, 2, 3] {
-                    out.push(Vtx { pos: p[k].to_array(), uv: uvs[k], color: [255, 255, 255, 240], light: [255, 0, 0, 0], tint: crate::gfx::NO_TINT });
+                let a = (c.z - center.z).atan2(c.x - center.x);
+                let k = (((a / std::f32::consts::TAU + 0.5) * 16.0) as usize).min(15);
+                for q in [0, 1, 2, 0, 2, 3] {
+                    sectors[k].push(Vtx { pos: c.to_array(), uv: uvs[q], color: [255, 255, 255, 240], light: [255, 0, 0, gfx::CLOUD], tint: [(r * 8.0) as u8, corners[q][0], corners[q][1], if fast { 255 } else { 0 }] });
                 }
             }
         }
+        let mut out = Vec::new();
+        let mut parts = Vec::new();
+        for sec in sectors {
+            if sec.is_empty() {
+                continue;
+            }
+            let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+            for v in &sec {
+                lo = lo.min(Vec3::from(v.pos));
+                hi = hi.max(Vec3::from(v.pos));
+            }
+            // Un nuage deborde de son centre de son rayon (14 au plus).
+            let start = out.len() as u32;
+            out.extend_from_slice(&sec);
+            parts.push(gfx::Part { range: start..out.len() as u32, lo: lo - Vec3::splat(14.0), hi: hi + Vec3::splat(14.0) });
+        }
+        self.kept_clouds_ver += 1;
+        gfx.keep(gfx::Kept::Clouds, self.kept_clouds_ver, &out, &parts, -drift);
+    }
+
+    /// Le ciel garde sur la carte (n° 41) : la voute, les etoiles, le soleil et la lune, autour de la camera et a
+    /// l'angle zero ; le shader (`vs_sky`) les tourne, colore la voute et fait scintiller les etoiles.
+    fn build_sky(&self, celestial: bool) -> Vec<Vtx> {
+        let mut out = Vec::new();
+        push_sky_dome(&mut out, Vec3::ZERO, [0.0; 3], [1.0; 3]);
+        // La voute : le blanc prend la couleur de l'horizon, le noir celle du zenith.
+        for v in &mut out {
+            v.light[3] = if v.color[0] > 127 { gfx::DOME_LOW } else { gfx::DOME_HIGH };
+        }
+        if celestial {
+            for (i, d) in self.stars.iter().enumerate() {
+                let start = out.len();
+                push_sky_quad(&mut out, Vec3::ZERO, *d, 95.0, 0.18 + (i % 3) as f32 * 0.08, [255, 255, 255, 255], t::WHITE);
+                for v in &mut out[start..] {
+                    v.light[3] = gfx::STAR;
+                    v.tint = [(i % 256) as u8, (i / 256) as u8, 0, 255];
+                }
+            }
+            if self.dim == 0 {
+                let start = out.len();
+                let sun = Vec3::new(1.0, 0.0, 0.25).normalize();
+                push_sky_quad(&mut out, Vec3::ZERO, sun, 90.0, 11.0, [255, 255, 255, 255], t::SUN);
+                // La lune et ses huit phases (pleine, gibbeuse, quartier, croissant, nouvelle, puis a rebours,
+                // retournees). La pluie la voile.
+                let phase = (self.day % 8) as usize;
+                let tile = [t::MOON, t::MOON_GIBBOUS, t::MOON_QUARTER, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_QUARTER, t::MOON_GIBBOUS][phase];
+                let a = if phase == 4 { 255 / 8 } else { 255 };
+                push_sky_quad_m(&mut out, Vec3::ZERO, -sun, 90.0, 7.0, [255, 255, 255, a], tile, (1..=3).contains(&phase));
+                for v in &mut out[start..] {
+                    v.light[3] = gfx::ORB;
+                }
+            }
+        }
+        out
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -6555,6 +6681,7 @@ impl App {
         if self.sky_cols_t <= 0.0 {
             self.sky_cols_t = 1.0;
             self.sky_cols.clear();
+            self.sky_cols_gen += 1;
         }
         // Les effets s'ecoulent ici entre deux nouvelles du serveur (les effets sans fin restent a -1).
         for e in self.effects.iter_mut().filter(|e| e.2 > 0.0) {
@@ -6735,6 +6862,12 @@ impl App {
                 // Vitrine de circuits : elle est construite en contrebas, on la regarde de haut.
                 Some("circuits") | Some("ferme") => self.pitch = -0.62,
                 Some("village") => self.pitch = -0.2,
+                // Des commandes au lancement, separees par des points-virgules : « commandes:/temps nuit;/meteo pluie ».
+                Some(d) if d.starts_with("commandes:") => {
+                    for line in d["commandes:".len()..].split(';').filter(|l| !l.trim().is_empty()) {
+                        self.send_chat(line.trim().to_string());
+                    }
+                }
                 _ => {}
             }
         }
@@ -7452,6 +7585,11 @@ impl App {
             }
         }
         self.particles.retain(|p| p.life > 0.0);
+        // Un plafond, comme Horizon (16 384) : au-dela, les plus anciennes s'en vont (n° 63).
+        if self.particles.len() > MAX_PARTICLES {
+            let extra = self.particles.len() - MAX_PARTICLES;
+            self.particles.drain(..extra);
+        }
         self.part_mark = self.particles.len();
         self.tick_sparks(dt);
 
@@ -7692,10 +7830,17 @@ impl App {
             _ => (Vec3::Y, 0.0),
         };
         // Les ombres du soleil : sa vue, orthographique, centree sur la camera ; recalee sur les pixels de la carte
-        // pour que les ombres ne fourmillent pas quand on bouge.
+        // pour que les ombres ne fourmillent pas quand on bouge. Le soleil n'y avance que par pas d'un quart de
+        // degre (un peu plus d'un pas par seconde) : entre deux pas, la carte des ombres du terrain resert (n° 68).
         gfx.set_shadows(if pano.is_some() { 0 } else { st.sun_shadows });
         let shadow_side = gfx.shadow_size;
+        let shadow_dir = {
+            let step = 0.25f32.to_radians();
+            let a = (light_dir.y.atan2(light_dir.x) / step).round() * step;
+            Vec3::new(a.cos() * light_dir.truncate().length(), a.sin() * light_dir.truncate().length(), light_dir.z).normalize_or(light_dir)
+        };
         let shadow_vp = {
+            let light_dir = shadow_dir;
             let up = if light_dir.y.abs() > 0.99 { Vec3::Z } else { Vec3::Y };
             let v = Mat4::look_at_rh(eye + light_dir * 300.0, eye, up);
             let r = gfx::SHADOW_REACH;
@@ -7720,6 +7865,16 @@ impl App {
             fx: [if rich { st.relief_mode as f32 } else { 0.0 }, 0.0, shadows, if rich { st.water as f32 } else { st.water.min(1) as f32 }],
             zenith: [zenith[0], zenith[1], zenith[2], shadow_side as f32],
             shadow_vp: shadow_vp.to_cols_array_2d(),
+            // Le ciel garde : l'angle du soleil, les etoiles (seulement la nuit), la pluie.
+            sky: [ang.cos(), ang.sin(), {
+                let night = if self.dim == 2 { 1.0 } else { (1.0 - day) * (1.0 - self.rain) };
+                if night > 0.05 { night } else { 0.0 }
+            }, if self.dim == 0 { self.rain } else { 0.0 }],
+            horizon: [horizon[0], horizon[1], horizon[2], 0.0],
+            // w : jusqu'ou les nuages se voient (en carre autour de la camera, comme quand ils etaient refaits a chaque
+            // image) ; ceux construits d'avance au-dela attendent que la camera approche.
+            right: [right.x, right.y, right.z, ((fog_end.min(st.cloud_dist as f32 * 16.0) / CLOUD_CELL).ceil() + 1.5) * CLOUD_CELL],
+            up: [up.x, up.y, up.z, 0.0],
             ..Default::default()
         };
         // La passe finale : le soleil a l'ecran (ses rayons), le halo, l'ambiance de la contree, les nuages en volume.
@@ -7761,38 +7916,21 @@ impl App {
         let vol_clouds = fx.clouds > 0.0 && rich;
 
         // Les listes de l'image precedente, videes : leur memoire resert (elles etaient refaites de zero a chaque image).
-        let [mut sky_v, mut ents, mut glow, mut through, mut overlay] = std::mem::take(&mut self.spare);
-        for v in [&mut sky_v, &mut ents, &mut glow, &mut through, &mut overlay] {
+        let [mut ents, mut glow, mut through, mut overlay] = std::mem::take(&mut self.spare);
+        // Ce qui est hors du champ de la camera n'est pas construit (n° 56) ; avec les ombres du soleil, un peu de
+        // marge : une creature juste hors champ porte encore son ombre dans le champ.
+        let sight = gfx::Sight::new(&(proj * view), if u.fx[2] > 0.0 { 6.0 } else { 0.5 });
+        for v in [&mut ents, &mut glow, &mut through, &mut overlay] {
             v.clear();
         }
-        push_sky_dome(&mut sky_v, eye, zenith, horizon);
-        if !self.underwater && !self.underlava && self.dim != 1 {
-            // Etoiles : elles tournent avec le ciel et s'effacent le jour.
-            let night = if self.dim == 2 { 1.0 } else { (1.0 - day) * (1.0 - self.rain) };
-            if night > 0.05 {
-                let (ca, sa) = (ang.cos(), ang.sin());
-                for (i, d) in self.stars.iter().enumerate() {
-                    let r = Vec3::new(d.x * ca - d.y * sa, d.x * sa + d.y * ca, d.z);
-                    if r.y > -0.05 {
-                        let tw = 0.75 + 0.25 * (self.clock * 2.0 + i as f32).sin();
-                        let a = (night * tw * 255.0) as u8;
-                        push_sky_quad(&mut sky_v, eye, r, 95.0, 0.18 + (i % 3) as f32 * 0.08, [255, 255, 255, a], t::WHITE);
-                    }
-                }
-            }
-            if self.dim == 0 {
-                let sun = Vec3::new(ang.cos(), ang.sin(), 0.25).normalize();
-                push_sky_quad(&mut sky_v, eye, sun, 90.0, 11.0, [255, 255, 255, (255.0 * (1.0 - self.rain)) as u8], t::SUN);
-                // La lune et ses huit phases (pleine, gibbeuse, quartier, croissant, nouvelle, puis a rebours,
-                // retournees). La pluie la voile.
-                let phase = (self.day % 8) as usize;
-                let tile = [t::MOON, t::MOON_GIBBOUS, t::MOON_QUARTER, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_QUARTER, t::MOON_GIBBOUS][phase];
-                let veil = (255.0 * (1.0 - self.rain)) as u8;
-                let a = if phase == 4 { veil / 8 } else { veil };
-                push_sky_quad_m(&mut sky_v, eye, -sun, 90.0, 7.0, [255, 255, 255, a], tile, (1..=3).contains(&phase));
-            }
+        // Le ciel est garde sur la carte : refait seulement quand ce qu'il montre change (la phase de la lune, ou
+        // le monde) ; le shader le fait tourner, lui donne ses couleurs et fait scintiller les etoiles (n° 41).
+        let celestial = !self.underwater && !self.underlava && self.dim != 1;
+        let sky_key = 1 + self.dim as u64 + ((celestial as u64) << 4) + ((self.day % 8) << 8);
+        if self.kept_sky != sky_key {
+            self.kept_sky = sky_key;
+            gfx.keep(gfx::Kept::Sky, sky_key, &self.build_sky(celestial), &[], 0.0);
         }
-
         // G21 : les ombres des joueurs (rayon 0,5), et leur distance d'affichage (64 blocs fois le reglage).
         let mut player_shadows: Vec<(Vec3, f32, f32)> = Vec::new();
         for (rid, r) in self.others.iter() {
@@ -7800,7 +7938,7 @@ impl App {
             if r.target == Vec3::ZERO || r.shown.distance(self.pos) < 0.7 {
                 continue;
             }
-            if r.shown.distance(self.pos) > 64.0 * st.entity_distance {
+            if r.shown.distance(self.pos) > 64.0 * st.entity_distance || !sight.sees(r.shown + Vec3::Y, 1.5) {
                 continue;
             }
             if st.entity_shadows {
@@ -7841,11 +7979,13 @@ impl App {
         }
         // Les bannieres nobori des alentours : la hampe, la traverse et l'etoffe, qui se balance en cinq secondes,
         // chacune a son rythme (celui de sa case, comme dans Minecraft).
+        self.ent_frame = self.ent_frame.wrapping_add(1);
+        let mut ent_cache = std::mem::take(&mut self.ent_cache);
         for (key, list) in &self.banners {
             let Some(c) = self.world.chunks.get(key) else { continue };
             for p in list {
                 let at = Vec3::new(p[0] as f32 + 0.5, p[1] as f32, p[2] as f32 + 0.5);
-                if at.distance_squared(self.pos) > 96.0 * 96.0 || !(0..H as i32).contains(&p[1]) {
+                if at.distance_squared(self.pos) > 96.0 * 96.0 || !(0..H as i32).contains(&p[1]) || !sight.sees(at + Vec3::Y, 2.0) {
                     continue;
                 }
                 let (lx, ly, lz) = ((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
@@ -7864,7 +8004,7 @@ impl App {
             let Some(c) = self.world.chunks.get(key) else { continue };
             for p in list {
                 let at = Vec3::new(p[0] as f32 + 0.5, p[1] as f32, p[2] as f32 + 0.5);
-                if at.distance_squared(self.pos) > 96.0 * 96.0 || !(0..H as i32).contains(&p[1]) {
+                if at.distance_squared(self.pos) > 96.0 * 96.0 || !(0..H as i32).contains(&p[1]) || !sight.sees(at + Vec3::Y, 2.0) {
                     continue;
                 }
                 let (lx, ly, lz) = ((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
@@ -7874,8 +8014,13 @@ impl App {
                     continue;
                 }
                 let read = at.distance_squared(eye) < kanban::READ * kanban::READ;
-                let sign = c.text_at(lx, ly, lz).filter(|_| read).map(shared::kanban::Sign::decode);
-                kanban::push_sign(&mut ents, at, b, m, sign.as_ref(), eye, self.light_at(at + Vec3::Y * 0.5));
+                let text = c.text_at(lx, ly, lz).filter(|_| read);
+                let light = self.light_at(at + Vec3::Y * 0.5);
+                let key = key_of(&(b, m, text, kanban::view_key(at, b, m, eye), light));
+                cached(&mut ent_cache, self.ent_frame, *p, key, &mut ents, |out| {
+                    let sign = text.map(shared::kanban::Sign::decode);
+                    kanban::push_sign(out, at, b, m, sign.as_ref(), eye, light);
+                });
             }
         }
         // Ce que portent les tanas des alentours : chaque objet debout devant le dos, au milieu de sa place, tourne
@@ -7884,7 +8029,7 @@ impl App {
             let Some(c) = self.world.chunks.get(key) else { continue };
             for p in list {
                 let corner = IVec3::from(*p).as_vec3();
-                if (corner + Vec3::splat(0.5)).distance_squared(eye) > 48.0 * 48.0 || !(0..H as i32).contains(&p[1]) {
+                if (corner + Vec3::splat(0.5)).distance_squared(eye) > 48.0 * 48.0 || !(0..H as i32).contains(&p[1]) || !sight.sees(corner + Vec3::splat(0.5), 1.0) {
                     continue;
                 }
                 let (lx, ly, lz) = ((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
@@ -7937,20 +8082,29 @@ impl App {
                 let f = shared::tana::front(m);
                 let (front, yaw) = (Vec3::new(f[0] as f32, 0.0, f[2] as f32), (f[0] as f32).atan2(f[2] as f32));
                 let l = self.light_at(corner + Vec3::splat(0.5) + front * 0.5);
-                for (k, id) in shared::tana::ids(c.art_at(lx, ly, lz)).into_iter().enumerate() {
-                    if id == 0 {
-                        continue;
+                let art = c.art_at(lx, ly, lz);
+                cached(&mut ent_cache, self.ent_frame, *p, key_of(&(b, m, art, l)), &mut ents, |out| {
+                    for (k, id) in shared::tana::ids(art).into_iter().enumerate() {
+                        if id == 0 {
+                            continue;
+                        }
+                        let at = corner + Vec3::from(shared::tana::slot_center(m, k).map(|v| v as f32));
+                        let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
+                        let (at, size) = if solid { (at + front * 0.04, 0.26) } else { (at, 0.38) };
+                        match shapes.get(&id) {
+                            Some(parts) => push_item(out, parts, at, yaw_basis(yaw), size, l),
+                            None => push_box(out, at, yaw_basis(yaw), Vec3::ZERO, Vec3::new(0.14, 0.14, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
+                        }
                     }
-                    let at = corner + Vec3::from(shared::tana::slot_center(m, k).map(|v| v as f32));
-                    let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
-                    let (at, size) = if solid { (at + front * 0.04, 0.26) } else { (at, 0.38) };
-                    match shapes.get(&id) {
-                        Some(parts) => push_item(&mut ents, parts, at, yaw_basis(yaw), size, l),
-                        None => push_box(&mut ents, at, yaw_basis(yaw), Vec3::ZERO, Vec3::new(0.14, 0.14, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
-                    }
-                }
+                });
             }
         }
+        // Ce qui n'a pas servi depuis deux secondes environ est oublie.
+        if self.ent_frame % 120 == 0 {
+            let now = self.ent_frame;
+            ent_cache.retain(|_, e| now.wrapping_sub(e.1) < 240);
+        }
+        self.ent_cache = ent_cache;
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.
         if self.cam != 0 && !self.dead() && self.mode != shared::rules::SPECTATOR {
             let hit = if self.swing > 0.0 { ((1.0 - self.swing / SWING).sqrt() * std::f32::consts::PI).sin() } else { 0.0 };
@@ -7995,7 +8149,7 @@ impl App {
                 continue;
             }
             let o = IVec3::from(*p).as_vec3() + Vec3::splat(0.5);
-            if o.distance_squared(eye) > 64.0 * 64.0 {
+            if o.distance_squared(eye) > 64.0 * 64.0 || !sight.sees(o, 1.0) {
                 continue;
             }
             let d = IVec3::from(shared::signal::DIRS6[shared::jubako::face(m)]).as_vec3();
@@ -8012,7 +8166,7 @@ impl App {
                 continue;
             }
             let o = Vec3::new(p[0] as f32 + 0.5, p[1] as f32, p[2] as f32 + 0.5);
-            if o.distance_squared(eye) > 64.0 * 64.0 {
+            if o.distance_squared(eye) > 64.0 * 64.0 || !sight.sees(o, 1.0) {
                 continue;
             }
             let wall = m & shared::dokuro::WALL != 0;
@@ -8067,7 +8221,7 @@ impl App {
         // Orbes d'experience : des hitodama, flammes d'ame vertes qui palpitent, la queue en arriere.
         for o in self.orbs.values() {
             let p = o.prev.lerp(o.pos, (o.acc / 0.05).min(1.0) as f64).as_vec3() + Vec3::Y * 0.2;
-            if p.distance_squared(eye) > 48.0 * 48.0 {
+            if p.distance_squared(eye) > 48.0 * 48.0 || !sight.sees(p, 0.5) {
                 continue;
             }
             let size = 0.06 + shared::orb::icon(o.value) as f32 * 0.012;
@@ -8086,7 +8240,7 @@ impl App {
         }
         // Objets au sol : petits cubes qui tournent et flottent.
         for d in self.drops.values() {
-            if d.pos.distance_squared(eye) > 48.0 * 48.0 {
+            if d.pos.distance_squared(eye) > 48.0 * 48.0 || !sight.sees(d.pos, 0.6) {
                 continue;
             }
             let bob = 0.2 + (d.age * 2.5).sin() * 0.06;
@@ -8185,6 +8339,11 @@ impl App {
             let (sw, sh) = mk::size(m.kind);
             let reach = ((2.0 * sw + sh) / 3.0) as f32 * if m.baby { mk::baby_k(m.kind) } else { 1.0 } * 64.0 * st.entity_distance;
             if m.shown.distance_squared(eye) > reach * reach {
+                continue;
+            }
+            // Le rayon : la plus grande des demi-tailles de sa boite, et de quoi deborder (ailes, queue, cou).
+            let span = (sw.max(sh * 0.5) as f32) * if m.baby { mk::baby_k(m.kind) } else { 1.0 } * 1.5 + 1.0;
+            if !sight.sees(m.shown + Vec3::Y * (sh as f32 * 0.5), span) {
                 continue;
             }
             if st.entity_shadows && !shared::kazari::is(m.kind) {
@@ -8824,7 +8983,7 @@ impl App {
                 glow.extend_from_slice(&ents[first..]);
             }
         }
-        for p in self.projs.values() {
+        for p in self.projs.values().filter(|p| sight.sees(p.pos, 2.0)) {
             let basis = yaw_basis(p.vel.x.atan2(p.vel.z));
             if p.kind == 1 {
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.22), [255, 150, 40, 255], Tex::Flat, [0, 0, 255, 0]);
@@ -9068,7 +9227,7 @@ impl App {
         }
         // Les eclats des hanabi : de petits points qui luisent de leur couleur, puis de celle de leur fondu, et qui
         // scintillent.
-        for sp in &self.sparks {
+        for sp in self.sparks.iter().filter(|sp| sight.sees(sp.pos, 0.5)) {
             let t = sp.age / sp.life;
             if sp.twinkle && t > 0.3 && ((sp.age * 20.0) as i32 + (sp.life * 97.0) as i32) % 3 == 0 {
                 continue;
@@ -9138,7 +9297,8 @@ impl App {
             let (u, v) = atlas::tile_uv(pixels::fx::SPRITE0 + k);
             [u, v, u + 1.0 / 32.0, v + 1.0 / 32.0]
         };
-        for p in &self.particles {
+        // Hors du champ, les particules ne sont pas construites (n° 66).
+        for p in self.particles.iter().filter(|p| sight.sees(p.pos, 0.5)) {
             let l = self.light_at(p.pos);
             // Une bulle sous l'eau.
             if p.tile == t::BUBBLE {
@@ -9321,13 +9481,17 @@ impl App {
             }
         }
         if st.clouds && self.dim == 0 && !self.underwater && !vol_clouds {
-            self.push_clouds(&mut overlay, eye, right, up, fog_end.min(st.cloud_dist as f32 * 16.0), st.cloud_fast);
+            self.keep_clouds(gfx, eye, fog_end.min(st.cloud_dist as f32 * 16.0), st.cloud_fast);
+        } else if self.kept_clouds.take().is_some() {
+            gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
         }
         if !self.border.untouched() {
             self.push_border(&mut overlay, fog_end);
         }
         if self.rain > 0.0 && self.dim == 0 && !self.underwater && !self.underlava {
-            self.push_weather(&mut overlay, eye);
+            self.keep_weather(gfx, eye);
+        } else if self.kept_weather.take().is_some() {
+            gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
         }
         if let Some((p, _)) = self.target.filter(|_| !self.hide_hud) {
             push_outline(&mut ents, p, st.outline);
@@ -9592,7 +9756,7 @@ impl App {
                 self.debug_say(&format!("Capture d'écran enregistrée : {}", shared::texte::event(shared::texte::EV_FILE, &folder, &format!("§n{name}§r"))));
             }
         }
-        FrameOut { u, fx, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
+        FrameOut { u, fx, clear: horizon, eye, dir, ents, overlay, glow, through, ui, tan_half: if pano.is_some() { 1.0 } else { (self.fov.to_radians() / 2.0).tan() }, pause }
     }
 }
 
@@ -10384,7 +10548,7 @@ impl Shell {
                 // les inventaires, eux, la laissent nette (isInGameUi).
                 let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx };
-                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &o.glow, &o.through, &ui.v)
+                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents, &o.overlay, &o.glow, &o.through, &ui.v)
             }
             // G110 : hors partie, le panorama du titre tourne derriere les menus ; hors de l'ecran titre, flou comme
             // les autres ecrans de Minecraft (extractBlurredBackground).
@@ -10394,12 +10558,16 @@ impl Shell {
                 let u = panorama::uniforms(self.pano_spin, w, h, self.t);
                 let blur = if self.screen != Screen::Title { self.settings.menu_blur as f32 } else { 0.0 };
                 let post = Post { tan_half: (panorama::FOV.to_radians() / 2.0).tan(), ink: 0.0, filter: 0.0, blur, fx: Default::default() };
-                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &panorama::cube(), &[], &[], &[], &[], &ui.v);
+                // Le cube du panorama tient la place du ciel ; ni nuages ni pluie.
+                gfx.keep(gfx::Kept::Sky, PANO_SKY, &panorama::cube(), &[], 0.0);
+                gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
+                gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
+                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &ui.v);
             }
         }
         demarrage::shown();
         if let (Some(o), Some(g)) = (out, self.game.as_mut()) {
-            g.spare = [o.sky, o.ents, o.glow, o.through, o.overlay];
+            g.spare = [o.ents, o.glow, o.through, o.overlay];
         }
         // G109 : le panorama fini (ou abandonne), retour a l'ecran.
         if gfx.in_pano() && !self.game.as_ref().is_some_and(|g| g.panorama.is_some()) {
@@ -10632,6 +10800,9 @@ fn make_loop() -> EventLoop<()> {
 
 /// Lance le jeu : `main` l'appelle.
 pub fn run() {
+    // Le fil de l'image passe devant les fils d'aide (voir `shared::fils`) : une image qui perdait son coeur
+    // attendait 10 a 200 ms.
+    shared::fils::priorite_haute();
     // MoltenVK (Vulkan sur macOS) : agrandir l'image sans la lisser. Lu a la creation du moteur graphique.
     if cfg!(target_os = "macos") && std::env::var_os("MVK_CONFIG_SWAPCHAIN_MIN_MAG_FILTER_USE_NEAREST").is_none() {
         std::env::set_var("MVK_CONFIG_SWAPCHAIN_MIN_MAG_FILTER_USE_NEAREST", "1");

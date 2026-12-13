@@ -48,30 +48,33 @@ pub struct Mesher {
 
 impl Mesher {
     pub fn new() -> Mesher {
-        // On laisse deux coeurs au jeu et au serveur local.
-        let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2)).clamp(1, 6);
+        // On laisse deux coeurs rapides au jeu et au serveur local ; jamais sur les coeurs lents (voir `shared::fils`).
+        let threads = shared::fils::aides(2, 6);
         let queue: Queue = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
         let (tx, rx): (Sender<Done>, Receiver<Done>) = mpsc::channel();
         for k in 0..threads {
             let (queue, tx) = (queue.clone(), tx.clone());
-            let _ = std::thread::Builder::new().name(format!("maillage-{k}")).spawn(move || loop {
-                let job = {
-                    let (lock, wake) = &*queue;
-                    let Ok(mut q) = lock.lock() else { return };
-                    loop {
-                        if let Some(j) = q.pop_front() {
-                            break j;
+            let _ = std::thread::Builder::new().name(format!("maillage-{k}")).spawn(move || {
+                shared::fils::priorite_basse();
+                loop {
+                    let job = {
+                        let (lock, wake) = &*queue;
+                        let Ok(mut q) = lock.lock() else { return };
+                        loop {
+                            if let Some(j) = q.pop_front() {
+                                break j;
+                            }
+                            q = match wake.wait(q) {
+                                Ok(q) => q,
+                                Err(_) => return,
+                            };
                         }
-                        q = match wake.wait(q) {
-                            Ok(q) => q,
-                            Err(_) => return,
-                        };
+                    };
+                    let mesh = build(&job);
+                    // Le jeu est ferme : plus personne n'attend le resultat.
+                    if tx.send(Done { key: job.key, epoch: job.epoch, mesh }).is_err() {
+                        return;
                     }
-                };
-                let mesh = build(&job);
-                // Le jeu est ferme : plus personne n'attend le resultat.
-                if tx.send(Done { key: job.key, epoch: job.epoch, mesh }).is_err() {
-                    return;
                 }
             });
         }

@@ -140,6 +140,14 @@ pub struct Uniforms {
     /// Le feu et l'onibi image par image : la premiere image du feu, la tuile de l'onibi, sa premiere image, et le
     /// nombre d'images (une boucle par seconde).
     pub anim2: [f32; 4],
+    /// Le ciel garde (n° 41 de l'audit) : cosinus et sinus de l'angle du soleil, la nuit (0 a 1, les etoiles), la
+    /// pluie (0 a 1 : le soleil et la lune voiles, les gouttes).
+    pub sky: [f32; 4],
+    /// La couleur du ciel a l'horizon (le bas de la voute).
+    pub horizon: [f32; 4],
+    /// La droite et le haut de la camera : les nuages tournes vers elle sont deployes par le shader (n° 42).
+    pub right: [f32; 4],
+    pub up: [f32; 4],
 }
 
 impl Default for Uniforms {
@@ -158,6 +166,10 @@ impl Default for Uniforms {
             shadow_vp: Mat4::IDENTITY.to_cols_array_2d(),
             anim: [shared::blocks::t::WATER as f32, shared::blocks::t::LAVA as f32, shared::blocks::t::EMBER as f32, shared::blocks::t::FIRE as f32],
             anim2: [crate::pixels::fx::FIRE0 as f32, shared::blocks::t::ONIBI as f32, crate::pixels::fx::ONIBI0 as f32, crate::pixels::fx::FRAMES as f32],
+            sky: [1.0, 0.0, 0.0, 0.0],
+            horizon: [0.0; 4],
+            right: [1.0, 0.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0, 0.0],
         }
     }
 }
@@ -469,6 +481,19 @@ impl Dyn {
         Dyn { buf, cap, usage }
     }
 
+    /// Comme `fill`, par la ceinture de transfert de l'image (n° 29).
+    fn fill_belt<T: bytemuck::Pod>(&mut self, device: &wgpu::Device, belt: &mut wgpu::util::StagingBelt, enc: &mut wgpu::CommandEncoder, data: &[T]) -> u32 {
+        let bytes: &[u8] = bytemuck::cast_slice(data);
+        if bytes.is_empty() {
+            return 0;
+        }
+        if bytes.len() as u64 > self.cap {
+            *self = Dyn::with_usage(device, (bytes.len() as u64).next_power_of_two(), self.usage);
+        }
+        write_belt(device, belt, enc, &self.buf, bytes);
+        data.len() as u32
+    }
+
     /// Copie `data` dans le tampon et renvoie le nombre de sommets.
     fn fill<T: bytemuck::Pod>(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, data: &[T]) -> u32 {
         let bytes: &[u8] = bytemuck::cast_slice(data);
@@ -483,10 +508,81 @@ impl Dyn {
     }
 }
 
+/// Les geometries gardees sur la carte d'une image a l'autre, envoyees seulement quand elles changent (n° 41 a 44
+/// de l'audit) : le ciel, les nuages, la pluie et la neige. Leur mouvement (le ciel qui tourne, les nuages qui
+/// derivent et font face a la camera, les gouttes qui tombent) est calcule par le shader.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kept {
+    Sky,
+    Clouds,
+    Weather,
+}
+
+/// Les sommets animes par le shader : leur code dans `light[3]` (voir `shader.wgsl`).
+pub const DOME_LOW: u8 = 40;
+pub const DOME_HIGH: u8 = 41;
+pub const STAR: u8 = 42;
+pub const ORB: u8 = 43;
+pub const CLOUD: u8 = 44;
+pub const RAIN: u8 = 45;
+pub const SNOW: u8 = 46;
+
+/// Un morceau d'une geometrie gardee, avec sa boite : seuls ceux dans le champ sont dessines (les nuages en seize
+/// secteurs, n° 43).
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub range: std::ops::Range<u32>,
+    pub lo: Vec3,
+    pub hi: Vec3,
+}
+
+struct KeptBuf {
+    buf: Dyn,
+    ver: u64,
+    n: u32,
+    parts: Vec<Part>,
+    /// Decalage en x des boites (la derive des nuages, que le shader applique aux sommets).
+    shift: f32,
+}
+
+/// Ecrit `bytes` au debut de `buf` par la ceinture de transfert (la taille arrondie au multiple de 4 que demande la
+/// copie).
+fn write_belt(device: &wgpu::Device, belt: &mut wgpu::util::StagingBelt, enc: &mut wgpu::CommandEncoder, buf: &wgpu::Buffer, bytes: &[u8]) {
+    let n = (bytes.len() as u64).div_ceil(wgpu::COPY_BUFFER_ALIGNMENT) * wgpu::COPY_BUFFER_ALIGNMENT;
+    let Some(size) = wgpu::BufferSize::new(n) else { return };
+    if n > buf.size() {
+        return;
+    }
+    let mut view = belt.write_buffer(enc, buf, 0, size, device);
+    view[..bytes.len()].copy_from_slice(bytes);
+}
+
 /// Les six plans (normale vers l'interieur, distance) de la pyramide de vue d'une matrice vue-projection.
 fn frustum(m: &Mat4) -> [glam::Vec4; 6] {
     let (r0, r1, r2, r3) = (m.row(0), m.row(1), m.row(2), m.row(3));
     [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r2, r3 - r2]
+}
+
+/// Le champ de vision de la camera, pour ne pas construire ce qui est derriere elle (n° 56 et 66 de l'audit) :
+/// creatures, entites de bloc, objets au sol, particules.
+pub struct Sight {
+    planes: [glam::Vec4; 6],
+    /// Ajoute au rayon : ce qui est juste hors champ porte encore une ombre du soleil dans le champ.
+    margin: f32,
+}
+
+impl Sight {
+    pub fn new(view_proj: &Mat4, margin: f32) -> Sight {
+        // Plans normalises : la distance d'un point au plan se compare alors a un rayon.
+        let planes = frustum(view_proj).map(|p| p / p.truncate().length().max(1e-6));
+        Sight { planes, margin }
+    }
+
+    /// La boule de centre `c` et de rayon `r` touche-t-elle le champ ?
+    pub fn sees(&self, c: Vec3, r: f32) -> bool {
+        let r = r + self.margin;
+        self.planes.iter().all(|p| p.truncate().dot(c) + p.w >= -r)
+    }
 }
 
 /// La boite [lo, hi] touche-t-elle la pyramide de vue ?
@@ -548,7 +644,18 @@ const FX_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub struct Gfx {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
-    queue: wgpu::Queue,
+    /// La file de la carte, partagee avec le fil d'envoi.
+    queue: Arc<wgpu::Queue>,
+    /// Le fil d'envoi (n° 34 et 35) : il termine l'encodage, envoie l'image a la carte et la presente, pendant que
+    /// le fil principal prepare la suivante. `sync` attend qu'il ait fini avant tout nouvel ecrit dans la file.
+    sender: Option<std::sync::mpsc::Sender<(wgpu::CommandEncoder, Option<wgpu::SurfaceTexture>)>>,
+    sent: Option<std::sync::mpsc::Receiver<()>>,
+    in_flight: bool,
+    /// Le chrono de la carte a lire une fois l'image envoyee.
+    timer_after: Option<usize>,
+    /// La ceinture de transfert des envois de chaque image (n° 29) : ses tampons de passage resservent d'une
+    /// image a l'autre au lieu d'etre crees a chaque `write_buffer`.
+    belt: wgpu::util::StagingBelt,
     config: wgpu::SurfaceConfiguration,
     targets: Targets,
     pipe_opaque: wgpu::RenderPipeline,
@@ -563,7 +670,9 @@ pub struct Gfx {
     /// Les blocs pleins et opaques, sans `discard` (`fs_solid`).
     pipe_full: wgpu::RenderPipeline,
     pipe_blit: wgpu::RenderPipeline,
-    sky_buf: Dyn,
+    /// Ciel, nuages, pluie : gardes tant que leur version ne change pas (voir `Kept`).
+    kept: [KeptBuf; 3],
+    pipe_sky: wgpu::RenderPipeline,
     ent_buf: Dyn,
     over_buf: Dyn,
     glow_buf: Dyn,
@@ -595,6 +704,15 @@ pub struct Gfx {
     relief_tex: wgpu::Texture,
     /// La carte des ombres du soleil, sa taille (0 : aucune), et de quoi la dessiner.
     shadow_tex: wgpu::Texture,
+    /// Les ombres du terrain seul, gardees tant que le soleil, la place de la camera et le terrain ne changent pas
+    /// (n° 68) ; recopiees dans `shadow_tex`, ou les creatures sont ajoutees a chaque image.
+    shadow_static: wgpu::Texture,
+    shadow_static_view: wgpu::TextureView,
+    /// Ce dont dependaient les ombres du terrain gardees : la vue du soleil, les envois de maillages, le nombre de
+    /// chunks, la taille de la carte.
+    shadow_key: Option<([u32; 16], u64, usize, u32)>,
+    /// Des creatures etaient dans la carte des ombres a l'image d'avant : elle est a refaire depuis le terrain.
+    shadow_ents_was: bool,
     pub shadow_size: u32,
     shadow_bind: wgpu::BindGroup,
     pipe_shadow: wgpu::RenderPipeline,
@@ -708,7 +826,7 @@ fn shadow_texture(device: &wgpu::Device, side: u32) -> wgpu::Texture {
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: DEPTH_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     })
 }
@@ -1126,6 +1244,8 @@ impl Gfx {
             ..Default::default()
         });
         let shadow_tex = shadow_texture(&device, 0);
+        let shadow_static = shadow_texture(&device, 0);
+        let shadow_static_view = shadow_static.create_view(&Default::default());
 
         let uniform_buffer = |label: &str, size: usize| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -1382,6 +1502,8 @@ impl Gfx {
         let tpipe_trans = make("terrain transparent", &shader, &pl, "vs_terrain", "fs_trans", terrain, alpha, Some(false), None);
         let pipe_trans = make("transparent", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(false), None);
         let pipe_trans_depth = make("transparent, profondeur ecrite", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None);
+        // Le ciel, dessine apres le terrain au plan le plus lointain : la carte saute les pixels deja couverts (n° 23).
+        let pipe_sky = make("ciel", &shader, &pl, "vs_sky", "fs_trans", world, alpha, Some(false), None);
         let pipe_ui = make("interface", &shader, &ui_pl, "vs_ui", "fs_ui", &[ui_layout], alpha, None, None);
         // Lueur : sans tenir compte de la profondeur, pour se voir a travers les murs.
         let pipe_glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1489,7 +1611,8 @@ impl Gfx {
         let origins = device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : coins des chunks"), size: origins_cap as u64 * 8, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
         let cmd_buf = Dyn::with_usage(&device, 1 << 16, wgpu::BufferUsages::INDIRECT);
         let timer = device.features().contains(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS).then(|| GpuTimer::new(&device, &queue));
-        let (sky_buf, ent_buf, over_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
+        let (ent_buf, over_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
+        let kept = [(); 3].map(|_| KeptBuf { buf: dynbuf(), ver: u64::MAX, n: 0, parts: Vec::new(), shift: 0.0 });
 
         let nearest = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("au plus proche"), ..Default::default() });
         let linear = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -1512,12 +1635,44 @@ impl Gfx {
             .create_view(&Default::default());
         let ctx = TargetCtx { post_layout, scene_layout, pbuf, nearest, linear, dummy, rich };
         let targets = make_targets(&device, &config, (w, h), &ctx);
+        let queue = Arc::new(queue);
+        // Le fil d'envoi, en priorite haute comme celui de l'image.
+        let (sender, sent) = {
+            let (tx, rx) = std::sync::mpsc::channel::<(wgpu::CommandEncoder, Option<wgpu::SurfaceTexture>)>();
+            let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+            let q = queue.clone();
+            // Mesure du 13/12 sur un Mac Intel (MoltenVK) : 120 images/s dans les deux cas, mais le 1 % des images les
+            // plus lentes passe de 9,5 a 11,5 ms avec le fil d'envoi. Il reste donc a l'essai (EPICUBE_ENVOI=fil),
+            // en attendant des mesures sous Windows et Linux.
+            let wanted = std::env::var("EPICUBE_ENVOI").is_ok_and(|v| v == "fil");
+            let ok = if !wanted { Err(std::io::Error::other("envoi direct")) } else { std::thread::Builder::new().name("envoi a la carte".into()).spawn(move || {
+                shared::fils::priorite_haute();
+                for (enc, frame) in rx {
+                    q.submit(Some(enc.finish()));
+                    if let Some(f) = frame {
+                        f.present();
+                    }
+                    if done_tx.send(()).is_err() {
+                        break;
+                    }
+                }
+            }) };
+            match ok {
+                Ok(_) => (Some(tx), Some(done_rx)),
+                Err(_) => (None, None),
+            }
+        };
         Gfx {
             software,
             fault,
             surface,
             device,
             queue,
+            sender,
+            sent,
+            in_flight: false,
+            timer_after: None,
+            belt: wgpu::util::StagingBelt::new(1 << 20),
             config,
             targets,
             pipe_opaque,
@@ -1529,7 +1684,8 @@ impl Gfx {
             pipe_solid,
             pipe_full,
             pipe_blit,
-            sky_buf,
+            kept,
+            pipe_sky,
             ent_buf,
             over_buf,
             glow_buf,
@@ -1552,6 +1708,10 @@ impl Gfx {
             views,
             relief_tex,
             shadow_tex,
+            shadow_static,
+            shadow_static_view,
+            shadow_key: None,
+            shadow_ents_was: false,
             shadow_size: 0,
             shadow_bind,
             pipe_shadow,
@@ -1594,11 +1754,13 @@ impl Gfx {
 
     /// L'application passe a l'arriere-plan : sa surface d'affichage n'est plus valable.
     pub fn suspend(&mut self) {
+        self.sync();
         self.asleep = true;
     }
 
     /// L'application revient au premier plan : on lui refait une surface.
     pub fn resume(&mut self) {
+        self.sync();
         if !self.asleep {
             return;
         }
@@ -1617,6 +1779,7 @@ impl Gfx {
     }
 
     pub fn set_atlas(&mut self, atlas: &[u8]) {
+        self.sync();
         write_game_pages(&self.queue, &self.atlas_tex, atlas, self.atlas_k);
         if self.rich {
             if let Some(r) = crate::texres::relief_map() {
@@ -1631,14 +1794,19 @@ impl Gfx {
         if side == self.shadow_size {
             return;
         }
+        self.sync();
         self.shadow_size = side;
         self.shadow_tex = shadow_texture(&self.device, side);
         self.views.shadow = self.shadow_tex.create_view(&Default::default());
+        self.shadow_static = shadow_texture(&self.device, side);
+        self.shadow_static_view = self.shadow_static.create_view(&Default::default());
+        self.shadow_key = None;
         self.bind = scene_group(&self.device, &self.layout, &self.ubuf, &self.views);
     }
 
     /// Textures des mods de la partie : un carre de AT pixels, range sous l'atlas du jeu.
     pub fn set_mod_atlas(&mut self, tiles: &[u8]) {
+        self.sync();
         let k = self.atlas_k;
         write_atlas(&self.queue, &self.atlas_tex, &crate::texres::upscale(&tiles[..AT * AT * 4], AT, AT, k), k * AT, 1);
         if self.rich {
@@ -1648,6 +1816,7 @@ impl Gfx {
 
     /// Ecrit un skin (`skin::SIZE` pixels de cote) dans sa case de l'atlas, a tous les niveaux de detail.
     pub fn write_skin(&mut self, slot: usize, skin: &[u8]) {
+        self.sync();
         let k = self.atlas_k;
         let (sx, sy) = crate::skin::origin(slot);
         let (sx, sy) = (sx * k, sy * k);
@@ -1672,6 +1841,7 @@ impl Gfx {
 
     /// G110 : ecrit une vue du panorama du titre (PANO_SIDE de cote) dans sa case de l'atlas, a tous les niveaux.
     pub fn write_panorama(&mut self, face: usize, rgba: &[u8]) {
+        self.sync();
         let k = self.atlas_k;
         let side = PANO_SIDE as usize;
         let (x0, y0, z) = ((face % 2) * side * k, (face % 4 / 2) * side * k, (PANO_LAYER + face / 4) as u32);
@@ -1693,11 +1863,13 @@ impl Gfx {
     /// Ecrit l'etoffe d'une banniere (une tuile de large, deux de haut) dans l'atlas, a tous les niveaux de detail.
     /// `tile` : sa tuile du haut ; sa page est sa couche de la texture (voir `write_atlas`).
     pub fn write_design(&mut self, tile: u16, px: &[u8]) {
+        self.sync();
         self.write_rect(tile, px, 1, 2);
     }
 
     /// Ecrit l'image d'une carte ezu (deux tuiles sur deux) dans l'atlas, a tous les niveaux de detail.
     pub fn write_map(&mut self, tile: u16, px: &[u8]) {
+        self.sync();
         self.write_rect(tile, px, 2, 2);
     }
 
@@ -1734,6 +1906,7 @@ impl Gfx {
     pub fn set_scale(&mut self, scale: f32) {
         let scale = scale.clamp(0.25, 1.0);
         if self.pano.is_none() && (scale - self.scale).abs() > 1e-3 {
+            self.sync();
             self.scale = scale;
             self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
         }
@@ -1747,6 +1920,7 @@ impl Gfx {
         };
         let mode = if on { wgpu::PresentMode::Fifo } else { free };
         if self.config.present_mode != mode {
+            self.sync();
             self.config.present_mode = mode;
             self.surface.configure(&self.device, &self.config);
         }
@@ -1768,6 +1942,7 @@ impl Gfx {
         let res = res.clamp(0.25, 1.0);
         let surface = if whole && cfg!(target_os = "macos") { res } else { 1.0 };
         if (surface - self.res).abs() > 1e-3 {
+            self.sync();
             self.res = surface;
             let (w, h) = self.win;
             self.resize(w, h);
@@ -1782,6 +1957,7 @@ impl Gfx {
 
     /// `w`, `h` : taille de la fenetre en pixels de l'ecran.
     pub fn resize(&mut self, w: u32, h: u32) {
+        self.sync();
         if w == 0 || h == 0 {
             return;
         }
@@ -1796,6 +1972,7 @@ impl Gfx {
     /// G109 : les images suivantes se dessinent hors ecran, au carre de 4096 (ou moins selon la carte), sans
     /// l'interface ni la reduction de resolution : les vues d'un panorama.
     pub fn begin_pano(&mut self) {
+        self.sync();
         if self.pano.is_some() {
             return;
         }
@@ -1820,6 +1997,7 @@ impl Gfx {
 
     /// G109 : le panorama est fini : retour a l'ecran.
     pub fn end_pano(&mut self) {
+        self.sync();
         if let Some(p) = self.pano.take() {
             (self.config.width, self.config.height, self.scale) = p.saved;
             self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
@@ -1875,6 +2053,7 @@ impl Gfx {
 
     /// Le chunk n'est plus dessine (il s'est decharge).
     pub fn remove_mesh(&mut self, key: (i32, i32)) {
+        self.sync();
         if let Some(m) = self.meshes.remove(&key) {
             self.free_mesh(m);
         }
@@ -1882,6 +2061,7 @@ impl Gfx {
 
     /// Plus aucun chunk (on quitte la partie, ou le monde change).
     pub fn clear_meshes(&mut self) {
+        self.sync();
         self.meshes.clear();
         self.terrain_v.clear();
         self.origins_free.clear();
@@ -1914,6 +2094,7 @@ impl Gfx {
     }
 
     pub fn upload(&mut self, key: (i32, i32), m: &MeshData) {
+        self.sync();
         let (mut lo, mut hi) = (f32::MAX, f32::MIN);
         for v in m.ov.iter().chain(m.tv.iter()) {
             lo = lo.min(v.pos[1]);
@@ -1940,13 +2121,77 @@ impl Gfx {
     }
 
     /// Les blocs translucides du plus loin au plus proche, les particules, ce qui se voit a travers les murs, les lueurs.
-    fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], trans: std::ops::Range<usize>, over_n: u32, through_n: u32, glow_n: u32) {
+    /// Attend que l'image precedente soit partie par le fil d'envoi : rien ne doit etre ecrit dans la file avant
+    /// (ce serait applique a l'image deja encodee). Puis lit le chrono et rend la ceinture de transfert.
+    pub fn sync(&mut self) {
+        if !self.in_flight {
+            return;
+        }
+        self.in_flight = false;
+        crate::prof::mark("gpu:attente");
+        if let Some(rx) = &self.sent {
+            if rx.recv().is_err() {
+                self.sender = None;
+            }
+        }
+        let k = self.timer_after.take();
+        self.after_submit(k);
+    }
+
+    /// Ce qui suit l'envoi d'une image : la lecture du chrono de la carte, la ceinture de transfert rendue.
+    fn after_submit(&mut self, timing: Option<usize>) {
+        if let (Some(t), Some(k)) = (&self.timer, timing) {
+            let st = t.reads[k].1.clone();
+            st.store(READ_WAIT, std::sync::atomic::Ordering::Release);
+            t.reads[k].0.slice(..).map_async(wgpu::MapMode::Read, move |r| st.store(if r.is_ok() { READ_DONE } else { READ_FREE }, std::sync::atomic::Ordering::Release));
+        }
+        self.belt.recall();
+    }
+
+    /// Donne une geometrie gardee (voir `Kept`) : envoyee a la carte seulement si `ver` a change. `shift` decale
+    /// les boites des morceaux en x a chaque image (la derive des nuages).
+    pub fn keep(&mut self, which: Kept, ver: u64, v: &[Vtx], parts: &[Part], shift: f32) {
+        self.kept[which as usize].shift = shift;
+        if self.kept[which as usize].ver == ver {
+            return;
+        }
+        self.sync();
+        let k = &mut self.kept[which as usize];
+        k.ver = ver;
+        k.n = k.buf.fill(&self.device, &self.queue, v);
+        k.parts.clear();
+        k.parts.extend_from_slice(parts);
+    }
+
+    /// Dessine une geometrie gardee : ses morceaux dans le champ, ou toute si elle n'en a pas.
+    fn draw_kept<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, which: Kept, planes: &[glam::Vec4; 6]) {
+        let k = &self.kept[which as usize];
+        if k.n == 0 {
+            return;
+        }
+        pass.set_vertex_buffer(0, k.buf.buf.slice(..));
+        if k.parts.is_empty() {
+            pass.draw(0..k.n, 0..1);
+            return;
+        }
+        let d = Vec3::new(k.shift, 0.0, 0.0);
+        for p in k.parts.iter().filter(|p| !p.range.is_empty() && in_frustum(planes, p.lo + d, p.hi + d)) {
+            pass.draw(p.range.clone(), 0..1);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], trans: std::ops::Range<usize>, over_n: u32, through_n: u32, glow_n: u32, planes: &[glam::Vec4; 6]) {
         pass.set_pipeline(&self.tpipe_trans);
         self.draw_kind(pass, cmds, trans);
         pass.set_pipeline(&self.pipe_trans);
-        if over_n > 0 && !self.improved {
-            pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
-            pass.draw(0..over_n, 0..1);
+        if !self.improved {
+            if over_n > 0 {
+                pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
+                pass.draw(0..over_n, 0..1);
+            }
+            self.draw_kept(pass, Kept::Clouds, planes);
+            self.draw_kept(pass, Kept::Weather, planes);
         }
         // G23 : le texte vu a travers les murs (Font.DisplayMode.SEE_THROUGH).
         if through_n > 0 {
@@ -1971,7 +2216,6 @@ impl Gfx {
         clear: [f32; 3],
         cam: Vec3,
         fwd: Vec3,
-        sky: &[Vtx],
         ents: &[Vtx],
         overlay: &[Vtx],
         glow: &[Vtx],
@@ -1981,6 +2225,7 @@ impl Gfx {
         if self.asleep {
             return;
         }
+        self.sync();
         crate::prof::mark("gpu:image");
         // G109 : une vue panoramique se dessine dans sa propre image, pas a l'ecran.
         let frame = match &self.pano {
@@ -2001,7 +2246,8 @@ impl Gfx {
             (None, None) => return,
         };
         let (w, h) = self.size();
-        self.queue.write_buffer(&self.ubuf, 0, bytemuck::bytes_of(u));
+        let mut enc = self.device.create_command_encoder(&Default::default());
+        write_belt(&self.device, &mut self.belt, &mut enc, &self.ubuf, bytemuck::bytes_of(u));
         let (sw, sh) = self.scene_size();
         let (sw, sh) = (sw as f32, sh as f32);
         let f = &post.fx;
@@ -2026,7 +2272,7 @@ impl Gfx {
             m: v3(f.zenith, 0.0),
             n: v3(f.horizon, 0.0),
         };
-        self.queue.write_buffer(&self.ctx.pbuf, 0, bytemuck::bytes_of(&pu));
+        write_belt(&self.device, &mut self.belt, &mut enc, &self.ctx.pbuf, bytemuck::bytes_of(&pu));
 
         // Chunks visibles : seuls ceux qui coupent la pyramide de vue sont dessines, du plus proche au plus lointain.
         let planes = frustum(&Mat4::from_cols_array_2d(&u.view_proj));
@@ -2105,10 +2351,12 @@ impl Gfx {
         let mut cmds: Vec<wgpu::util::DrawIndexedIndirectArgs> = Vec::with_capacity(visible.len() * 8);
         let mut kinds: [std::ops::Range<usize>; KINDS] = Default::default();
         let shadows = self.shadow_size > 0 && u.fx[2] > 0.0;
+        let shadow_key = (bytemuck::cast::<[[f32; 4]; 4], [u32; 16]>(u.shadow_vp), self.uploads, self.meshes.len(), self.shadow_size);
+        let shadow_fresh = shadows && self.shadow_key != Some(shadow_key);
         for kind in [Kind::ShadowFull, Kind::ShadowCut, Kind::Full, Kind::Cut, Kind::TwoSided, Kind::Trans] {
             let start = cmds.len();
             match kind {
-                Kind::ShadowFull | Kind::ShadowCut if shadows => {
+                Kind::ShadowFull | Kind::ShadowCut if shadow_fresh => {
                     let reach = SHADOW_REACH + 24.0;
                     for (&(cx, cz), m) in self.meshes.iter() {
                         let (dx, dz) = (cx as f32 * 16.0 + 8.0 - cam.x, cz as f32 * 16.0 + 8.0 - cam.z);
@@ -2139,20 +2387,18 @@ impl Gfx {
         }
         if self.multi_draw {
             let bytes: Vec<u8> = cmds.iter().flat_map(|c| c.as_bytes().to_vec()).collect();
-            self.cmd_buf.fill(&self.device, &self.queue, &bytes);
+            self.cmd_buf.fill_belt(&self.device, &mut self.belt, &mut enc, &bytes);
         }
 
         // Geometrie de l'image (ciel, creatures, effets, interface) : des tampons gardes d'une image a l'autre.
-        let sky_n = self.sky_buf.fill(&self.device, &self.queue, sky);
-        let ent_n = self.ent_buf.fill(&self.device, &self.queue, ents);
-        let over_n = self.over_buf.fill(&self.device, &self.queue, overlay);
-        let glow_n = self.glow_buf.fill(&self.device, &self.queue, glow);
-        let through_n = self.through_buf.fill(&self.device, &self.queue, through);
-        let ui_n = if self.pano.is_some() { 0 } else { self.ui_buf.fill(&self.device, &self.queue, ui) };
+        let ent_n = self.ent_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ents);
+        let over_n = self.over_buf.fill_belt(&self.device, &mut self.belt, &mut enc, overlay);
+        let glow_n = self.glow_buf.fill_belt(&self.device, &mut self.belt, &mut enc, glow);
+        let through_n = self.through_buf.fill_belt(&self.device, &mut self.belt, &mut enc, through);
+        let ui_n = if self.pano.is_some() { 0 } else { self.ui_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ui) };
         let color = |c: [f32; 3]| wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 };
         let scaled = self.targets.ink.is_some();
 
-        let mut enc = self.device.create_command_encoder(&Default::default());
         let timing = self.timer.as_mut().and_then(|t| {
             t.collect(&self.device, &mut self.gpu_times);
             t.slot()
@@ -2160,29 +2406,44 @@ impl Gfx {
         if let (Some(t), Some(_)) = (&self.timer, timing) {
             enc.write_timestamp(&t.set, 0);
         }
-        // Passe 0 : les ombres du soleil, la profondeur de tout ce qui est autour de la camera, vue du soleil.
+        // Passe 0 : les ombres du soleil, la profondeur de tout ce qui est autour de la camera, vue du soleil. Le
+        // terrain n'y est redessine que si le soleil, la place de la camera ou le terrain ont change (n° 68) ; il est
+        // garde a part, recopie, puis les creatures sont ajoutees par-dessus.
         if shadows {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("ombres du soleil"),
-                color_attachments: &[],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.views.shadow,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            pass.set_bind_group(0, &self.shadow_bind, &[]);
-            pass.set_pipeline(&self.pipe_shadow);
-            self.draw_kind(&mut pass, &cmds, kinds[Kind::ShadowFull as usize].clone());
-            pass.set_pipeline(&self.tpipe_shadow_cut);
-            self.draw_kind(&mut pass, &cmds, kinds[Kind::ShadowCut as usize].clone());
-            if ent_n > 0 {
+            let ents_now = ent_n > 0;
+            let shadow_pass = |enc: &mut wgpu::CommandEncoder, view: &'_ wgpu::TextureView, clear: bool| -> wgpu::RenderPass<'_> {
+                enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("ombres du soleil"),
+                    color_attachments: &[],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view,
+                        depth_ops: Some(wgpu::Operations { load: if clear { wgpu::LoadOp::Clear(1.0) } else { wgpu::LoadOp::Load }, store: wgpu::StoreOp::Store }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                }).forget_lifetime()
+            };
+            if shadow_fresh {
+                self.shadow_key = Some(shadow_key);
+                let mut pass = shadow_pass(&mut enc, &self.shadow_static_view, true);
+                pass.set_bind_group(0, &self.shadow_bind, &[]);
+                pass.set_pipeline(&self.pipe_shadow);
+                self.draw_kind(&mut pass, &cmds, kinds[Kind::ShadowFull as usize].clone());
+                pass.set_pipeline(&self.tpipe_shadow_cut);
+                self.draw_kind(&mut pass, &cmds, kinds[Kind::ShadowCut as usize].clone());
+            }
+            if shadow_fresh || ents_now || self.shadow_ents_was {
+                enc.copy_texture_to_texture(self.shadow_static.as_image_copy(), self.shadow_tex.as_image_copy(), self.shadow_tex.size());
+            }
+            if ents_now {
+                let mut pass = shadow_pass(&mut enc, &self.views.shadow, false);
+                pass.set_bind_group(0, &self.shadow_bind, &[]);
                 pass.set_pipeline(&self.pipe_shadow_cut);
                 pass.set_vertex_buffer(0, self.ent_buf.buf.slice(..));
                 pass.draw(0..ent_n, 0..1);
             }
+            self.shadow_ents_was = ents_now;
         }
         // L'eau profonde lit la profondeur des blocs deja dessines : la scene se fait alors en deux passes, avec une
         // copie de la profondeur entre les deux. Sinon (telephones surtout), une seule passe.
@@ -2207,13 +2468,6 @@ impl Gfx {
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, &self.targets.scene_bind, &[]);
 
-            // Ciel d'abord, sans ecrire la profondeur : le terrain passe par-dessus.
-            if sky_n > 0 {
-                pass.set_pipeline(&self.pipe_trans);
-                pass.set_vertex_buffer(0, self.sky_buf.buf.slice(..));
-                pass.draw(0..sky_n, 0..1);
-            }
-
             // Blocs pleins, du plus proche au plus lointain : les faces tournees vers l'arriere ne sont pas dessinees,
             // et ce qui est cache derriere un bloc deja trace est ecarte avant d'etre colorie.
             // Les blocs pleins et opaques d'abord, sans `discard`, puis les faces decoupees (feuilles, dalles...).
@@ -2229,16 +2483,24 @@ impl Gfx {
                 pass.set_vertex_buffer(0, self.ent_buf.buf.slice(..));
                 pass.draw(0..ent_n, 0..1);
             }
+            // Le ciel, apres tout ce qui est opaque, au plan le plus lointain, sans ecrire la profondeur : seuls les
+            // pixels encore vides sont colories (n° 23 ; avant, il etait dessine en entier puis recouvert).
+            pass.set_pipeline(&self.pipe_sky);
+            self.draw_kept(&mut pass, Kept::Sky, &planes);
 
             // G21 : transparence amelioree : particules et meteo avant les blocs translucides, en ecrivant la
             // profondeur : l'eau passe devant ce qui est derriere elle, et derriere ce qui est devant.
-            if self.improved && over_n > 0 {
+            if self.improved {
                 pass.set_pipeline(&self.pipe_trans_depth);
-                pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
-                pass.draw(0..over_n, 0..1);
+                if over_n > 0 {
+                    pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
+                    pass.draw(0..over_n, 0..1);
+                }
+                self.draw_kept(&mut pass, Kept::Clouds, &planes);
+                self.draw_kept(&mut pass, Kept::Weather, &planes);
             }
             if !split {
-                self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n);
+                self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
             }
         }
         if split {
@@ -2262,7 +2524,7 @@ impl Gfx {
             });
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, &self.targets.scene_bind, &[]);
-            self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n);
+            self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
         }
         // Les effets, au quart de la scene : les lumieres qui rayonnent (et le ciel autour du soleil), les rayons qui
         // en partent, le flou du halo en deux temps, les nuages en volume.
@@ -2367,12 +2629,36 @@ impl Gfx {
             enc.resolve_query_set(&t.set, 0..2, &t.resolve, 0);
             enc.copy_buffer_to_buffer(&t.resolve, 0, &t.reads[k].0, 0, 16);
         }
-        self.queue.submit(Some(enc.finish()));
-        if let (Some(t), Some(k)) = (&self.timer, timing) {
-            let st = t.reads[k].1.clone();
-            st.store(READ_WAIT, std::sync::atomic::Ordering::Release);
-            t.reads[k].0.slice(..).map_async(wgpu::MapMode::Read, move |r| st.store(if r.is_ok() { READ_DONE } else { READ_FREE }, std::sync::atomic::Ordering::Release));
+        self.belt.finish();
+        // Sans photo a lire, l'image part par le fil d'envoi (fin de l'encodage, envoi, presentation) ; le fil
+        // principal repart aussitot.
+        if buf.is_none() {
+            if let Some(tx) = &self.sender {
+                if let Some(k) = timing.filter(|_| self.timer.is_some()) {
+                    self.timer_after = Some(k);
+                }
+                crate::prof::mark("gpu:present");
+                match tx.send((enc, frame)) {
+                    Ok(()) => {
+                        self.in_flight = true;
+                        return;
+                    }
+                    // Le fil d'envoi s'est arrete : l'image part d'ici.
+                    Err(std::sync::mpsc::SendError((e, f))) => {
+                        self.sender = None;
+                        self.timer_after = None;
+                        self.queue.submit(Some(e.finish()));
+                        self.after_submit(timing);
+                        if let Some(f) = f {
+                            f.present();
+                        }
+                        return;
+                    }
+                }
+            }
         }
+        self.queue.submit(Some(enc.finish()));
+        self.after_submit(timing);
         if let Some(b) = buf {
             b.slice(..).map_async(wgpu::MapMode::Read, |_| ());
             self.device.poll(wgpu::Maintain::Wait);
@@ -2398,6 +2684,13 @@ impl Gfx {
         if let Some(f) = frame {
             f.present();
         }
+    }
+}
+
+impl Drop for Gfx {
+    /// L'image encore aux mains du fil d'envoi part avant que la surface ne disparaisse.
+    fn drop(&mut self) {
+        self.sync();
     }
 }
 

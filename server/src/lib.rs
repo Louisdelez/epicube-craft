@@ -1889,6 +1889,8 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
     let (private, host_account) = (party.as_ref().is_some_and(|p| p.private), party.as_ref().and_then(|p| p.host));
     let hosted = (party.is_some() || local).then_some(port);
     let join = thread::Builder::new().name("serveur".into()).spawn(move || {
+        // Le tick passe devant les fils d'aide (voir `shared::fils`).
+        shared::fils::priorite_haute();
         let mut srv = Server::build(seed, dir, accounts, mods);
         (srv.max_players, srv.status) = (max_players, shared_status);
         (srv.private, srv.host_account) = (private, host_account);

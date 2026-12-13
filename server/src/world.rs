@@ -15,19 +15,23 @@ use std::sync::{mpsc, Arc, Mutex, OnceLock};
 type GenJob = (u8, gen::Seed, (i32, i32), mpsc::Sender<((i32, i32), Chunk)>);
 
 /// La reserve de fils de generation, commune a tout le programme : des fils permanents (leurs caches de
-/// generation restent chauds d'un chunk a l'autre), autant que de coeurs moins un, huit au plus.
+/// generation restent chauds d'un chunk a l'autre), autant que de coeurs rapides moins un, huit au plus.
 fn gen_pool() -> &'static Mutex<mpsc::Sender<GenJob>> {
     static POOL: OnceLock<Mutex<mpsc::Sender<GenJob>>> = OnceLock::new();
     POOL.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<GenJob>();
         let rx = Arc::new(Mutex::new(rx));
-        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(1).clamp(1, 8);
+        // Les coeurs rapides seulement (voir `shared::fils`), en priorite basse : l'image et le tick passent devant.
+        let n = shared::fils::aides(1, 8);
         for i in 0..n {
             let rx = rx.clone();
-            let _ = std::thread::Builder::new().name(format!("generation-{i}")).spawn(move || loop {
-                let job = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
-                let Ok((dim, seed, key, back)) = job else { break };
-                let _ = back.send((key, gen::generate(dim, seed, key.0, key.1)));
+            let _ = std::thread::Builder::new().name(format!("generation-{i}")).spawn(move || {
+                shared::fils::priorite_basse();
+                loop {
+                    let job = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
+                    let Ok((dim, seed, key, back)) = job else { break };
+                    let _ = back.send((key, gen::generate(dim, seed, key.0, key.1)));
+                }
             });
         }
         Mutex::new(tx)
@@ -595,6 +599,9 @@ pub struct World {
     pub ticks: std::collections::BTreeMap<(u64, i8, u64), ([i32; 3], blocks::B)>,
     /// Ce qui est deja planifie : un bloc n'a jamais deux ticks en attente.
     pub ticked: HashSet<([i32; 3], blocks::B)>,
+    /// Ticks arrives a echeance dans un chunk decharge : mis de cote avec leur priorite, rendus quand le chunk revient
+    /// (voir `ensure`). Avant, ils etaient repousses de 20 ticks pour toujours et tenaient le monde eveille.
+    pub parked: HashMap<(i32, i32), Vec<(i8, [i32; 3], blocks::B)>>,
     /// Ordre d'arrivee du prochain tick planifie.
     pub tick_seq: u64,
     /// Tick en cours (pour planifier).
@@ -725,6 +732,7 @@ impl World {
             updates: std::collections::VecDeque::new(),
             ticks: std::collections::BTreeMap::new(),
             ticked: HashSet::new(),
+            parked: HashMap::new(),
             tick_seq: 0,
             now: 0,
             falling: Vec::new(),
@@ -1114,6 +1122,11 @@ impl World {
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
             let top = top_of(&c);
             self.chunks.insert(key, SChunk { c, modified: settled, top });
+            // Les ticks mis de cote pendant l'absence du chunk reprennent au tick suivant.
+            for (priority, p, b) in self.parked.remove(&key).unwrap_or_default() {
+                self.tick_seq += 1;
+                self.ticks.insert((self.now + 1, priority, self.tick_seq), (p, b));
+            }
             if !pois.is_empty() {
                 self.pois.insert(key, pois);
             }

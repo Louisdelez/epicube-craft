@@ -760,7 +760,9 @@ impl Runtime {
     /// Charge les programmes des extensions allumees, si le dossier ou les interrupteurs ont change.
     fn sync(&mut self, st: &Settings) {
         let generation = GENERATION.load(Ordering::Relaxed);
-        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| on(st, &i.id)).map(|i| i.id.clone()).collect());
+        // Le choix du joueur, sinon l'etat d'origine lu dans le catalogue deja ouvert (`on` le relirait : le
+        // catalogue serait emprunte deux fois et le jeu s'arreterait).
+        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| st.extensions.get(&i.id).copied().unwrap_or(i.on)).map(|i| i.id.clone()).collect());
         if self.loaded.as_ref().is_some_and(|(g, ids)| *g == generation && *ids == wanted) {
             return;
         }
@@ -823,6 +825,9 @@ struct MapCache {
     frame: f32,
     new_left: usize,
     old_left: usize,
+    /// La derniere carte rendue, et ce qui l'a demandee : rendue telle quelle si rien n'a change (avant, les 4 000
+    /// colonnes etaient remises en texte a chaque image).
+    last: Option<((i32, i32, i32, i32), String)>,
 }
 
 /// Colonnes manquantes lues par image (on arrive dans un endroit neuf), et colonnes vieillies relues par image :
@@ -958,18 +963,22 @@ impl App {
             if cache.key != key {
                 cache.cols.clear();
                 cache.key = key;
+                cache.last = None;
             }
             if cache.frame != now {
                 (cache.frame, cache.new_left, cache.old_left) = (now, MAP_NEW, MAP_OLD);
             }
             let mut tints = HashMap::new();
-            let mut out = String::with_capacity((w * d) as usize * 10);
+            // Une premiere passe lit ce qui manque ou a vieilli ; le texte n'est refait que si une colonne a change.
+            let mut changed = cache.last.as_ref().is_none_or(|(k, _)| *k != (ox, oz, w, d));
+            let mut cols = Vec::with_capacity((w * d) as usize);
             for z in oz..oz + d {
                 for x in ox..ox + w {
                     let col = match cache.cols.get(&(x, z)).copied() {
                         Some(old) if now - old.2 > 3.0 && cache.old_left > 0 => {
                             cache.old_left -= 1;
                             let got = self.map_column(x, z, cave, &mut tints).unwrap_or((old.0, old.1));
+                            changed |= got != (old.0, old.1);
                             cache.cols.insert((x, z), (got.0, got.1, now));
                             Some(got)
                         }
@@ -978,20 +987,31 @@ impl App {
                             cache.new_left -= 1;
                             let got = self.map_column(x, z, cave, &mut tints);
                             if let Some((c, h)) = got {
+                                changed = true;
                                 cache.cols.insert((x, z), (c, h, now));
                             }
                             got
                         }
                         None => None,
                     };
-                    match col {
-                        Some((c, h)) => {
-                            let _ = write!(out, "{:02x}{:02x}{:02x}{:04x}", c[0], c[1], c[2], (h + 64).clamp(0, 0xffff));
-                        }
-                        None => out.push_str("----------"),
-                    }
+                    cols.push(col);
                 }
             }
+            if !changed {
+                if let Some((_, text)) = &cache.last {
+                    return text.clone();
+                }
+            }
+            let mut out = String::with_capacity((w * d) as usize * 10);
+            for col in cols {
+                match col {
+                    Some((c, h)) => {
+                        let _ = write!(out, "{:02x}{:02x}{:02x}{:04x}", c[0], c[1], c[2], (h + 64).clamp(0, 0xffff));
+                    }
+                    None => out.push_str("----------"),
+                }
+            }
+            cache.last = Some(((ox, oz, w, d), out.clone()));
             if cache.cols.len() > 4 * (w * d).max(64 * 64) as usize {
                 let (cx, cz, r) = (ox + w / 2, oz + d / 2, w.max(d));
                 cache.cols.retain(|(x, z), _| (x - cx).abs() <= r && (z - cz).abs() <= r);

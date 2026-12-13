@@ -153,6 +153,25 @@ pub fn push_sign(out: &mut Vec<Vtx>, at: Vec3, b: B, m: u8, sign: Option<&Sign>,
     }
 }
 
+/// Ce qui, dans `push_sign`, depend de la camera : les faces qui se lisent (bits 1 et 2) et le contour de pres
+/// (bit 4). Tant que cela ne change pas, le panneau deja construit resert (n° 61 de l'audit).
+pub fn view_key(at: Vec3, b: B, m: u8, eye: Vec3) -> u8 {
+    if woods::of(b).is_none() {
+        return 0;
+    }
+    let basis = crate::yaw_basis(rules::yaw(b, m) as f32);
+    let (center, half) = board(b);
+    let middle = at + basis[0] * center.x + basis[1] * center.y + basis[2] * center.z;
+    let mut k = if eye.distance_squared(middle) < OUTLINE * OUTLINE { 4 } else { 0 };
+    for (i, turn) in [1.0f32, -1.0].into_iter().enumerate() {
+        let normal = basis[2] * turn;
+        if (eye - (middle + normal * half.z)).dot(normal) > 0.0 {
+            k |= 1 << i;
+        }
+    }
+    k
+}
+
 /// L'ecran ou l'on ecrit une face d'un panneau : quatre lignes, que le clavier remplit l'une apres l'autre.
 pub struct Editor {
     /// La case du panneau (dans le repere du client) et la face qu'on ecrit.

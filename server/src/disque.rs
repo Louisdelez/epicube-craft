@@ -31,6 +31,7 @@ fn ecrivain() -> &'static Mutex<mpsc::Sender<PathBuf>> {
     FIL.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<PathBuf>();
         let _ = std::thread::Builder::new().name("ecriture".into()).spawn(move || {
+            shared::fils::priorite_basse();
             let attente = en_attente();
             while let Ok(path) = rx.recv() {
                 let Some(data) = attente.fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(&path).cloned() else { continue };

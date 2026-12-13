@@ -76,11 +76,11 @@ impl Server {
                 break;
             }
             let Some((p, b)) = self.world.ticks.remove(&key) else { break };
-            // Le chunk est decharge : le tick attend son retour (une seconde plus tard, puis encore), au lieu de se
-            // perdre et de laisser l'eau ou la lave figees pour toujours.
-            if !self.world.chunks.contains_key(&(p[0] >> 4, p[2] >> 4)) {
-                self.world.tick_seq += 1;
-                self.world.ticks.insert((self.tick + 20, key.1, self.world.tick_seq), (p, b));
+            // Le chunk est decharge : le tick est mis de cote jusqu'a son retour (voir `World::ensure`), au lieu de se
+            // perdre et de laisser l'eau ou la lave figees pour toujours, sans tenir le monde eveille en attendant.
+            let ck = (p[0] >> 4, p[2] >> 4);
+            if !self.world.chunks.contains_key(&ck) {
+                self.world.parked.entry(ck).or_default().push((key.1, p, b));
                 continue;
             }
             self.world.ticked.remove(&(p, b));
@@ -893,5 +893,33 @@ impl Server {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod parked_tests {
+    use super::*;
+
+    /// N° 118 de l'audit : un tick qui arrive dans un chunk decharge est mis de cote, ne tient plus le monde eveille,
+    /// et reprend quand le chunk revient.
+    #[test]
+    fn ticks_of_unloaded_chunks_wait_without_keeping_the_world_awake() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        srv.world.ticks.clear();
+        srv.world.ticked.clear();
+        srv.world.updates.clear();
+        let p = [8, 300, 8];
+        srv.world.set(p, WATER, 0);
+        srv.world.updates.clear();
+        srv.world.now = srv.tick;
+        srv.world.schedule(p, WATER, 5, 0);
+        srv.world.chunks.remove(&(0, 0));
+        srv.run_updates(10);
+        assert!(srv.world.ticks.is_empty(), "plus rien dans la file : le monde peut s'endormir");
+        assert_eq!(srv.world.parked.get(&(0, 0)).map(Vec::len), Some(1));
+        srv.world.ensure((0, 0));
+        assert!(srv.world.parked.is_empty());
+        assert_eq!(srv.world.ticks.len(), 1, "le tick reprend avec le chunk");
     }
 }

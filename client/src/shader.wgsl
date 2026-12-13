@@ -14,6 +14,10 @@ struct U {
     shadow_vp: mat4x4<f32>, // de la scene a la carte des ombres
     anim: vec4<f32>,   // les tuiles animees : l'eau, la lave, les braises, le feu
     anim2: vec4<f32>,  // la premiere image du feu, la tuile de l'onibi, sa premiere image, le nombre d'images (par seconde)
+    sky: vec4<f32>,    // ciel garde : x, y = cosinus et sinus de l'angle du soleil, z = la nuit, w = la pluie
+    horizon: vec4<f32>, // rgb = le ciel a l'horizon
+    right: vec4<f32>,  // xyz = la droite de la camera, w = la portee des nuages
+    up: vec4<f32>,     // xyz = le haut de la camera
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -87,10 +91,107 @@ fn vs_terrain(
     return vertex(terrain_pos(p, origin), terrain_uv(p, uv), color, light, tint);
 }
 
-fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light: vec4<f32>, tint: vec4<f32>) -> VO {
+// Les sommets animes par le shader (light.w, en 255e), gardes sur la carte d'une image a l'autre (gfx::Kept) :
+const DOME_LOW: u32 = 40u;  // voute, couleur de l'horizon
+const DOME_HIGH: u32 = 41u; // voute, couleur du zenith
+const STAR: u32 = 42u;      // etoile (tint.rg = son numero, pour le scintillement)
+const ORB: u32 = 43u;       // soleil ou lune
+const CLOUD: u32 = 44u;     // nuage : pos = son centre sans la derive ; tint = rayon x 8, coin (x, y), a plat
+const RAIN: u32 = 45u;      // goutte : pos.xz = sa colonne, pos.y = le sol ; tint = graine, haut ou bas du coin
+const SNOW: u32 = 46u;      // flocon, de meme
+
+fn anim_code(light: vec4<f32>) -> u32 {
+    return u32(round(light.w * 255.0));
+}
+
+const NEUTRAL: vec4<f32> = vec4<f32>(128.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0, 1.0);
+
+// Le ciel garde (n° 41 et 23 de l'audit) : construit autour de la camera une fois pour toutes ; la voute prend ses
+// couleurs, les astres tournent et les etoiles scintillent ici ; puis tout est pousse au plan le plus lointain, pour
+// ne colorier que les pixels que le terrain n'a pas couverts.
+@vertex
+fn vs_sky(
+    @location(0) pos: vec3<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) color: vec4<f32>,
+    @location(3) light: vec4<f32>,
+    @location(4) tint: vec4<f32>,
+) -> VO {
+    let code = anim_code(light);
     var p = pos;
+    var c = color;
+    var t = tint;
+    if (code == DOME_LOW) {
+        c = vec4<f32>(u.horizon.rgb, 1.0);
+    } else if (code == DOME_HIGH) {
+        c = vec4<f32>(u.zenith.rgb, 1.0);
+    } else if (code == STAR || code == ORB) {
+        p = vec3<f32>(pos.x * u.sky.x - pos.y * u.sky.y, pos.x * u.sky.y + pos.y * u.sky.x, pos.z);
+        if (code == STAR) {
+            let i = tint.r * 255.0 + tint.g * 255.0 * 256.0;
+            let tw = 0.75 + 0.25 * sin(u.cam.w * 2.0 + i);
+            c.a = c.a * u.sky.z * tw;
+            // Sous l'horizon, l'etoile ne se voit pas.
+            if (p.y < -0.05 * 95.0) {
+                c.a = 0.0;
+            }
+        } else {
+            c.a = c.a * (1.0 - u.sky.w);
+        }
+        t = NEUTRAL;
+    }
+    var o = vertex(p + u.cam.xyz, uv, c, vec4<f32>(light.xyz, 0.0), t);
+    o.pos.z = o.pos.w * 0.9999995;
+    return o;
+}
+
+fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, tint_in: vec4<f32>) -> VO {
+    var p = pos;
+    var light = light_in;
+    var tint = tint_in;
+    var color_out = color;
     let t = u.cam.w;
-    if (light.w > 0.9) {
+    let code = anim_code(light);
+    if (code == CLOUD) {
+        // Le nuage derive de 0,9 bloc par seconde ; detaille, il fait face a la camera ; rapide, a plat.
+        let r = tint.r * 255.0 / 8.0;
+        let k = vec2<f32>(tint.g * 2.0 - 1.0, tint.b * 2.0 - 1.0);
+        let c = pos - vec3<f32>(t * 0.9, 0.0, 0.0);
+        let far = abs(c.xz - u.cam.xz);
+        if (max(far.x, far.y) > u.right.w) {
+            var o: VO;
+            o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+            return o;
+        }
+        if (tint.a > 0.5) {
+            p = c + vec3<f32>(k.x * r, 0.0, k.y * r);
+        } else {
+            p = c + u.right.xyz * (k.x * r) + u.up.xyz * (k.y * r);
+        }
+        light.w = 0.0;
+        tint = NEUTRAL;
+    } else if (code == RAIN || code == SNOW) {
+        // La goutte tombe de 12 blocs au-dessus de la camera, sur 24, a sa vitesse ; sous le premier toit, rien.
+        let seed = tint.r;
+        let rain = code == RAIN;
+        let speed = select(1.6 + seed, 14.0 + seed * 6.0, rain);
+        let span = 24.0;
+        let y = u.cam.y + 12.0 - (seed * span + t * speed) % span;
+        var o: VO;
+        if (y < pos.y || u.sky.w <= 0.0) {
+            o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+            return o;
+        }
+        let half = select(0.035, 0.38, rain);
+        p = vec3<f32>(pos.x, y + (tint.g * 2.0 - 1.0) * half, pos.z);
+        if (!rain) {
+            p.x += sin(t * 1.3 + seed * 6.0) * 0.35;
+            p.z += cos(t * 1.1 + seed * 9.0) * 0.35;
+        }
+        color_out.a = u.sky.w * 200.0 / 255.0;
+        light.w = 0.0;
+        tint = NEUTRAL;
+    } else if (light.w > 0.9) {
         p.y += sin(t * 1.7 + pos.x * 0.9 + pos.z * 0.6) * 0.035 + sin(t * 1.1 + pos.z * 1.3) * 0.025 - 0.03;
     } else if (light.w > 0.3) {
         p.x += sin(t * 1.6 + pos.x * 1.3 + pos.z * 1.7 + pos.y) * 0.05;
@@ -99,7 +200,7 @@ fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light: vec4<f32>, tin
     var o: VO;
     o.pos = u.view_proj * vec4<f32>(p, 1.0);
     o.uv = uv;
-    o.color = color;
+    o.color = color_out;
     o.light = light.xyz;
     o.dist = distance(p, u.cam.xyz);
     // La teinte du pays : 128/255 laisse la couleur telle quelle.

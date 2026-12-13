@@ -174,13 +174,36 @@ func Quad(pts [4][2]float64, cols [4]Color) {
 // couleurs rangée après rangée. Les cases voisines de la même couleur sont fondues : c'est ainsi qu'on dessine une
 // carte ou une image calculée.
 func Grid(x, y, cw, ch float64, cols int, colors []Color) {
-	const hex = "0123456789abcdef"
-	buf := make([]byte, 0, len(colors)*8)
-	for _, c := range colors {
-		for _, v := range [4]float64{c.R, c.G, c.B, c.A} {
-			b := byte(min(max(v, 0), 1)*255 + 0.5)
-			buf = append(buf, hex[b>>4], hex[b&15])
+	// Les memes couleurs qu'a l'appel d'avant (une carte qui n'a pas change) : le texte deja fait resert.
+	if !sameColors(colors, gridColors) {
+		const hex = "0123456789abcdef"
+		buf := make([]byte, 0, len(colors)*8)
+		for _, c := range colors {
+			for _, v := range [4]float64{c.R, c.G, c.B, c.A} {
+				b := byte(min(max(v, 0), 1)*255 + 0.5)
+				buf = append(buf, hex[b>>4], hex[b&15])
+			}
+		}
+		gridColors = append(gridColors[:0], colors...)
+		gridHex = string(buf)
+	}
+	call(epicube.OpCGrid, x, y, cw, ch, cols, gridHex)
+}
+
+// La derniere grille envoyee et son texte.
+var (
+	gridColors []Color
+	gridHex    string
+)
+
+func sameColors(a, b []Color) bool {
+	if len(a) != len(b) || len(a) == 0 {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
 		}
 	}
-	call(epicube.OpCGrid, x, y, cw, ch, cols, string(buf))
+	return true
 }
