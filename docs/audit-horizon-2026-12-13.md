@@ -29,22 +29,22 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 1 | Sommets de terrain de 24 octets | Fait le 13/12 (`gfx.rs`, `TVtx`) | ✅ |
 | 2 | Une face de cube entière en **un seul** enregistrement de 24 octets, déployé par le shader (4 × moins que 4 sommets), gardé seulement s'il redonne les sommets à l'identique | 4 sommets par face | ❌ |
 | 3 | Un seul grand tampon pour tout le terrain | Fait le 13/12 (`terrain.rs`) | ✅ |
-| 4 | Ce tampon grandit de 1,5 × (plafonné), se compacte (32 Mo par image au plus), libère ses pages sur un autre fil 4 images plus tard | Il double, ne se compacte pas, libère dans le fil principal | 🟡 |
+| 4 | Ce tampon grandit de 1,5 × (plafonné), se compacte (32 Mo par image au plus), libère ses pages sur un autre fil 4 images plus tard | Grandit de moitié, sans dépasser ce que la carte permet ; tampons aussi grands que la carte le permet (13/12 ; avant, il doublait et dépassait les 256 Mo permis dès 24 chunks de vue : **tout le terrain disparaissait**). Pas encore de compactage ni de libération sur un autre fil | 🟡 |
 | 5 | Un tableau d'indices partagé par tous les carrés | Fait le 13/12 | ✅ |
 | 6 | Un seul appel de dessin par sorte de terrain (`multi_draw_indexed_indirect`) | Fait le 13/12 | ✅ |
-| 7 | **Faces rangées par orientation** (6 directions + « autres ») : les faces tournées dos à la caméra ne sont pas dessinées (≈ la moitié du terrain), ordre en Z (Morton) dans chaque plan | Toutes dessinées | ❌ |
+| 7 | **Faces rangées par orientation** (6 directions + « autres ») : les faces tournées dos à la caméra ne sont pas dessinées (≈ la moitié du terrain), ordre en Z (Morton) dans chaque plan | Fait le 13/12 : faces pleines et découpées rangées par orientation (6 + autres), tranche par tranche ; une orientation tournée dos à la caméra pour tout le chunk (ou toute la tranche, en hauteur) n'est pas envoyée. Pas d'ordre Morton | 🟡 |
 | 8 | Paquets de 64 carrés (« meshlets ») avec leur petite boîte, pour un tri plus fin | Non | ❌ |
 | 9 | Passe des blocs pleins sans `discard` (garde le test de profondeur anticipé, surtout sur les puces Apple) | `fs_solid` pour toutes les cartes | ✅ |
-| 10 | Feuilles : faces intérieures retirées, ou feuilles intérieures rendues pleines (plusieurs modes) | Faces retirées entre feuilles de la même espèce seulement ; le mode « rapide » ne change pas la géométrie | 🟡 |
+| 10 | Feuilles : faces intérieures retirées, ou feuilles intérieures rendues pleines (plusieurs modes) | Fait le 13/12 : sans « feuilles découpées », le feuillage est plein et les faces entre deux feuilles, de toutes espèces, ne sont pas faites | ✅ |
 | 11 | Glace opaque en option (moins de translucide) | Non | ❌ |
 | 12 | Grottes invisibles : recherche des tranches visibles de proche en proche | Fait le 12/12 | ✅ |
-| 13 | Cette recherche tourne **sur un fil à part**, sur des tableaux denses ; l'image n'attend jamais | Dans le fil principal, avec des tables de hachage, refaite à chaque maillage reçu (`gfx.rs:344`) | ❌ |
+| 13 | Cette recherche tourne **sur un fil à part**, sur des tableaux denses ; l'image n'attend jamais | Fait le 13/12 : tableaux denses (une case par chunk) ; refaite sur un fil à part quand des maillages arrivent (l'image garde la précédente), tout de suite seulement quand la caméra change de tranche. À 24 chunks de vue : 17,5 ms → 0,03 ms par image | ✅ |
 | 14 | Champ de vision testé par tranche | Fait | ✅ |
 | 15 | Colonnes rangées en tableau dense (une colonne hors champ rejette ses 24 tranches d'un coup), tri par seaux | Table de hachage, tri comparatif | ❌ |
-| 16 | **Profondeur inversée** (Z inversé) : meilleure précision au loin, nécessaire au n° 17 | Profondeur classique (`LessEqual`, `gfx.rs:1361`) | ❌ |
-| 17 | **Occlusion par la carte graphique** en deux passes (pyramide de profondeur Hi-Z) : ce qui est caché derrière une colline n'est pas dessiné ; + 8 à 48 % d'images à 32 chunks sur un Mac M4 Pro | Non | ❌ |
+| 16 | **Profondeur inversée** (Z inversé) : meilleure précision au loin, nécessaire au n° 17 | Fait le 13/12 : profondeur inversée (1 tout près, 0 au loin), plan lointain repoussé à 4 096 blocs | ✅ |
+| 17 | **Occlusion par la carte graphique** en deux passes (pyramide de profondeur Hi-Z) : ce qui est caché derrière une colline n'est pas dessiné ; + 8 à 48 % d'images à 32 chunks sur un Mac M4 Pro | Écrite le 13/12 (`occlusion.wgsl`) : pyramide de profondeur après le terrain, appels retirés par la carte à l'image suivante, boîtes grossies du chemin de la caméra ; une passe, pas deux. Allumée au-delà de 320 chunks visibles. Sur Mac Intel (Radeon Pro 5500M), pas de gain mesuré : la pyramide coûte ≈ 0,35 ms (la carte relit la profondeur au milieu de l'image) | 🟡 |
 | 18 | Tri des tranches **entièrement par la carte** (calcul + `multi_draw_indexed_indirect_count`) | Non (Vulkan seulement, donc Windows et Linux) | ❌ |
-| 19 | Réglage automatique du n° 18 : essayé, gardé seulement s'il fait gagner | Non | ❌ |
+| 19 | Réglage automatique du n° 18 : essayé, gardé seulement s'il fait gagner | Seuil fixe (chunks visibles), pas d'essai mesuré | 🟡 |
 | 20 | Quand la carte ne sait pas enchaîner les appels (Metal), un petit calcul recopie tous les indices et dessine **en un seul appel** (− 0,5 à 1,3 ms de processeur sur Mac) | Sur Metal, un appel par tranche (émulé) | ❌ |
 | 21 | Validation des appels indirects de wgpu coupée en version publiée (un dixième du rendu sur Metal) | Cette validation n'existe pas encore dans notre wgpu 22 | ➖ |
 | 22 | Fondu d'apparition des chunks sans données en plus | Fait (grille des fondus) | ✅ |
@@ -56,8 +56,8 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 26 | Les carrés translucides de chaque tranche **retriés quand la caméra bouge** (indices seulement, tri par base, centres compacts, seulement au changement de point de vue) | Seuls les chunks sont rangés ; l'eau d'un même chunk reste dans l'ordre du maillage (`gfx.rs:2131`) : défauts possibles à travers deux vitres ou deux eaux | ❌ |
-| 27 | Surfaces d'eau planes jamais retriées (0 octet de centres) | Non | ❌ |
+| 26 | Les carrés translucides de chaque tranche **retriés quand la caméra bouge** (indices seulement, tri par base, centres compacts, seulement au changement de point de vue) | Fait le 13/12 : les carrés translucides des chunks à moins de 48 blocs ont leurs indices à part, rangés du plus loin au plus proche quand la caméra change de case | ✅ |
+| 27 | Surfaces d'eau planes jamais retriées (0 octet de centres) | Fait le 13/12 : un chunk dont tous les carrés translucides sont à plat dans un même plan n'est jamais rangé ; ses centres restent gardés | 🟡 |
 | 28 | Transparence indépendante de l'ordre (« OIT » à ondelettes, celle de Minecraft 26.3) | Notre « transparence améliorée » dessine seulement nuages, pluie, bordure et fissures avant l'eau ; ni OIT, ni particules | ❌ |
 
 ## C. Envoi à la carte graphique
@@ -65,9 +65,9 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 29 | Ceinture de transfert réutilisée pour les envois de chaque image | Fait le 13/12 : ceinture de transfert pour tous les envois de l'image | ✅ |
-| 30 | Budget d'envoi des maillages = un quart du temps d'image (0,25 à 2 ms, 6 ms à l'arrivée dans un monde) | Fixe : 1,5 ms | 🟡 |
+| 30 | Budget d'envoi des maillages = un quart du temps d'image (0,25 à 2 ms, 6 ms à l'arrivée dans un monde) | Fait le 13/12 : un quart du temps de l'image (entre 0,25 et 2 ms), 6 ms quand plus de 64 chunks attendent | ✅ |
 | 31 | Les plus proches envoyés d'abord | Fait | ✅ |
-| 32 | Retrait en une passe de centaines de chunks (téléportation) | Un par un, dans le fil principal (`lib.rs:2831`) | ❌ |
+| 32 | Retrait en une passe de centaines de chunks (téléportation) | En partie le 13/12 : les chunks quittés sont libérés par un fil à part (n° 83) ; le reste du retrait se fait encore message par message | 🟡 |
 | 33 | Mémoire vidéo pleine : les effets facultatifs sautent au lieu de planter | Non | ❌ |
 | 34 | **Envoi (`submit`) sur un fil à part** | Écrit le 13/12 (fil d'envoi), mais éteint par défaut : sur Mac Intel, 1 % des images les plus lentes de 9,5 à 11,5 ms ; à mesurer sous Windows et Linux (`EPICUBE_ENVOI=fil`) | 🟡 |
 | 35 | Fin d'encodage hors du fil de rendu | Écrit le 13/12 avec le n° 34 (même fil), éteint par défaut pour la même raison | 🟡 |
@@ -95,16 +95,16 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 45 | Distance de vue jusqu'à 128 chunks (protocole : 127) | Plus courte | 🟡 |
-| 46 | « Anneau lointain » côté serveur : chunks déjà sauvés envoyés au-delà de la vue, jamais simulés | Non | ❌ |
-| 47 | **Terrain lointain** : tuiles simplifiées par niveaux (de 64 chunks au monde entier, 22 niveaux) | Non | ❌ |
-| 48 | Tuiles en colonnes de matériaux, faces fusionnées, texture répétée | Non | ❌ |
-| 49 | Pas de va-et-vient (hystérésis), plus de détail au zoom | Non | ❌ |
-| 50 | Fondu croisé tramé, l'ancienne tuile gardée jusqu'à la nouvelle complète (jamais de trou) | Non | ❌ |
-| 51 | Tuiles gardées en mémoire (512 Mo) et sur disque pour le retour | Non | ❌ |
-| 52 | Fils d'échantillonnage et de maillage équilibrés ; un seul fil pendant l'arrivée dans le monde (les chunks proches arrivent 104 s plus tôt) ; 3 ms par image au plus | Non | ❌ |
+| 45 | Distance de vue jusqu'à 128 chunks (protocole : 127) | Fait le 13/12 : « Terrain lointain » jusqu'à 128 chunks (64 par défaut sur ordinateur), au-delà de la distance de vue (qui reste à 32 au plus) | 🟡 |
+| 46 | « Anneau lointain » côté serveur : chunks déjà sauvés envoyés au-delà de la vue, jamais simulés | Le client calcule le relief lointain depuis la graine du monde, sans le serveur ; ce que les joueurs ont bâti au loin n'y est pas | 🟡 |
+| 47 | **Terrain lointain** : tuiles simplifiées par niveaux (de 64 chunks au monde entier, 22 niveaux) | Fait le 13/12 (`lointain.rs`) : tuiles de 32 × 32 cases, six niveaux (un échantillon tous les 4 à 128 blocs, de 128 à 4 096 blocs de côté), découpées en arbre de quatre selon la distance | ✅ |
+| 48 | Tuiles en colonnes de matériaux, faces fusionnées, texture répétée | En partie : une hauteur et une couleur par colonne (sol du pays, eau, sable des rives, neige, cime des forêts), éclairées par la pente ; pas de colonnes de matériaux ni de texture | 🟡 |
+| 49 | Pas de va-et-vient (hystérésis), plus de détail au zoom | Fait le 13/12 : une tuile se coupe à 1,5 fois sa taille et ne se recolle qu'à 1,8 ; la sélection se refait tous les 32 blocs | ✅ |
+| 50 | Fondu croisé tramé, l'ancienne tuile gardée jusqu'à la nouvelle complète (jamais de trou) | En partie : jamais de trou (l'ancêtre prêt, ou les quatre enfants, tiennent la place) ; pas de fondu tramé | 🟡 |
+| 51 | Tuiles gardées en mémoire (512 Mo) et sur disque pour le retour | En partie : 1 500 tuiles gardées dans la carte graphique (≈ 30 Mo) ; pas sur disque | 🟡 |
+| 52 | Fils d'échantillonnage et de maillage équilibrés ; un seul fil pendant l'arrivée dans le monde (les chunks proches arrivent 104 s plus tôt) ; 3 ms par image au plus | En partie : jusqu'à trois fils derrière le jeu, les tuiles les plus proches d'abord, douze envoyées par image au plus | 🟡 |
 | 53 | Détail « réduit » : un quart des carrés (− 2 à 4 ms sur puce intégrée) | Non | ❌ |
-| 54 | Les tuiles lointaines dans le même tampon, la même passe et la même occlusion que le terrain | Non | ❌ |
+| 54 | Les tuiles lointaines dans le même tampon, la même passe et la même occlusion que le terrain | En partie : dans la même passe que le terrain, mais ses propres tampons, un appel par tuile, sans occlusion | 🟡 |
 
 ## G. Créatures et entités de bloc
 
@@ -157,33 +157,33 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 79 | **Palette par tranche** : 0 bit (une seule sorte de bloc) à 4, puis 5 à 8 bits, puis 16 bits | Une valeur par tranche uniforme, sinon 16 bits + 8 bits de métadonnées par bloc (`tranches.rs`) | 🟡 |
 | 80 | Tranches partagées en copie sur écriture (`Arc` par tranche) : les fils de maillage lisent pendant que le jeu modifie | `Arc` par chunk entier : poser un bloc pendant un maillage copie tout le chunk dans le fil principal (`lib.rs:3911`) | 🟡 |
 | 81 | Une seule copie de chaque sorte de tranche uniforme | Fait (tranche uniforme = une valeur) | ✅ |
-| 82 | **Lumière gardée par tranche**, dans la forme la plus petite (1 octet si uniforme, jusqu'à 4 Ko) | Lumière non gardée dans les chunks | ❌ |
-| 83 | Beaucoup de chunks libérés d'un coup sur un fil à part (sinon 15 à 20 ms d'à-coup) | Libérés dans le fil principal | ❌ |
+| 82 | **Lumière gardée par tranche**, dans la forme la plus petite (1 octet si uniforme, jusqu'à 4 Ko) | Fait le 13/12 : chaque chunk garde sa lumière (1 octet par case, ciel et blocs), calculée une fois par le fil de maillage ; pas encore la forme la plus petite par tranche | 🟡 |
+| 83 | Beaucoup de chunks libérés d'un coup sur un fil à part (sinon 15 à 20 ms d'à-coup) | Fait le 13/12 : chunks et lumières quittés (un à un, ou tous au changement de monde) libérés par un fil à part | ✅ |
 | 84 | En solo, le serveur et la fenêtre partagent les mêmes tranches en mémoire | Le serveur local envoie et le client décode une copie | ❌ |
 
 ## L. Lumière
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 85 | **Lumière calculée une fois, gardée, et mise à jour par modification** (rallumage incrémental, comme Minecraft) | **Recalculée de zéro sur 48 × 384 × 48 blocs à chaque maillage** (`mesh.rs:428`) | ❌ |
-| 86 | Petites modifications (≤ 4 096 blocs) rallumées dans la même image | Non | ❌ |
-| 87 | Seules les tranches dont la lumière a vraiment changé sont remaillées (27 classes par tranche) | Voisins remaillés quand la lumière **peut** changer | 🟡 |
+| 85 | **Lumière calculée une fois, gardée, et mise à jour par modification** (rallumage incrémental, comme Minecraft) | Fait le 13/12 (`relight.rs`) : un bloc changé éteint puis rallume seulement ce qu'il touche, comme Minecraft ; les maillages suivants reprennent la lumière gardée (essai : même résultat que le calcul de zéro) | ✅ |
+| 86 | Petites modifications (≤ 4 096 blocs) rallumées dans la même image | Fait le 13/12 : rallumées sur le fil de l'image, à l'arrivée du bloc | ✅ |
+| 87 | Seules les tranches dont la lumière a vraiment changé sont remaillées (27 classes par tranche) | Fait le 13/12 : seules les tranches dont une case a vraiment changé de lumière (et leurs voisines au bord) sont remaillées | ✅ |
 | 88 | Remplissage par seaux de niveau (14 seaux), 2 octets par case, seulement jusqu'à la plus haute tranche non vide | File simple sur toute la hauteur | ❌ |
-| 89 | Lumière sauvée ou reçue utilisée telle quelle, sans recalcul | Pas de lumière sauvée | ❌ |
+| 89 | Lumière sauvée ou reçue utilisée telle quelle, sans recalcul | La lumière gardée sert aux remaillages (réglages, pays, bloc) sans recalcul ; elle n'est ni sauvée ni reçue du serveur | 🟡 |
 
 ## M. Maillage
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 90 | **Une tâche = une tranche de 16³** | Une tâche = une colonne de 16 × 384 × 16, avec copie des 9 colonnes voisines (`mesh.rs:400`) | ❌ |
-| 91 | Tranche vide : rien ; tranche pleine entourée de pleines : rien ; eau entourée d'eau : rien | Air sauté bloc par bloc, aucun raccourci par tranche | ❌ |
+| 90 | **Une tâche = une tranche de 16³** | Fait le 13/12 pour les blocs changés : seules leurs tranches de 16³ sont remaillées et remplacées sur la carte (le reste est recopié d'une place à l'autre par la carte) ; un chunk qui arrive est encore maillé en entier | 🟡 |
+| 91 | Tranche vide : rien ; tranche pleine entourée de pleines : rien ; eau entourée d'eau : rien | Bloc plein entouré de pleins : rien (13/12) ; tranche vide : presque rien (0,1 ms) ; pas encore de raccourci par tranche entière | 🟡 |
 | 92 | Mémoire de maillage réutilisée, bord de 2 blocs, voisins par simple décalage | Fait | ✅ |
-| 93 | **Bloc posé ou cassé visible dans la même image** : jusqu'à 8 tranches maillées tout de suite dans le fil de rendu | Attend la réponse du serveur, puis un fil de maillage (en tête de file), puis l'envoi limité à 1,5 ms ; pas de prédiction | 🟡 |
-| 94 | Tranches proches maillées tout de suite, dans un budget de 2 ms par image | Non | ❌ |
+| 93 | **Bloc posé ou cassé visible dans la même image** : jusqu'à 8 tranches maillées tout de suite dans le fil de rendu | Fait le 13/12 : les tranches touchées sont maillées sur le fil de l'image dans l'image où le bloc arrive du serveur ; pas de prédiction avant sa réponse | 🟡 |
+| 94 | Tranches proches maillées tout de suite, dans un budget de 2 ms par image | Fait le 13/12 : 2 ms au plus par image, les plus proches d'abord ; au-delà de trois chunks, aux fils | ✅ |
 | 95 | Le plus proche d'abord | Fait (`lib.rs:6467`) | ✅ |
-| 96 | Tâches en attente annulées quand elles sont périmées ; seules les plus proches sont confiées aux fils | Jetées seulement à l'arrivée | 🟡 |
-| 97 | Chunks à refaire hors de portée mis de côté jusqu'au retour du joueur | Non | ❌ |
-| 98 | Résultats repris sans canal qui peut faire attendre 10 à 30 ms | Canal `mpsc` | 🟡 |
+| 96 | Tâches en attente annulées quand elles sont périmées ; seules les plus proches sont confiées aux fils | Fait le 13/12 : les travaux en file d'un chunk déchargé (ou d'un monde quitté) sont retirés avant qu'un fil ne les prenne | ✅ |
+| 97 | Chunks à refaire hors de portée mis de côté jusqu'au retour du joueur | Fait le 13/12 : un chunk à refaire au-delà de la vue attend le retour du joueur | ✅ |
+| 98 | Résultats repris sans canal qui peut faire attendre 10 à 30 ms | Vérifié le 13/12 : le canal `mpsc` de Rust est sans verrou depuis 1.67 ; `try_recv` ne fait jamais attendre | ✅ |
 | 99 | Table d'un octet par sorte de bloc (30 Ko, tient dans le cache du processeur) | Non vérifié en détail | 🟡 |
 
 ## N. Fils et cœurs
@@ -201,9 +201,9 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 105 | mimalloc | Fait | ✅ |
-| 106 | Réglages de mimalloc : pages rendues tout de suite, mémoire engagée à la demande (− 500 Mo inactif, même vitesse) | Aucun réglage | ❌ |
-| 107 | Chaque fil rend sa mémoire libre après 5 s d'inactivité | Non | ❌ |
-| 108 | Plafond de mémoire, comme `-Xmx` | Non | ❌ |
+| 106 | Réglages de mimalloc : pages rendues tout de suite, mémoire engagée à la demande (− 500 Mo inactif, même vitesse) | Fait le 13/12 : mimalloc rend la mémoire libérée tout de suite et ne l'engage qu'à l'usage (jeu et serveur) ; gain pas encore mesuré | ✅ |
+| 107 | Chaque fil rend sa mémoire libre après 5 s d'inactivité | En partie le 13/12 : mémoire rendue tout de suite (n° 106), et toute la mémoire libre rendue au retour au menu ; pas de minuterie par fil | 🟡 |
+| 108 | Plafond de mémoire, comme `-Xmx` | Fait le 13/12 : `EPICUBE_MEMOIRE_MAX` (en Mo) plafonne la mémoire du jeu ou du serveur | ✅ |
 | 109 | Recensement de la mémoire par partie du jeu | Non | ❌ |
 
 ## P. Génération du monde
@@ -224,28 +224,28 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 |---|---|---|---|
 | 117 | Un monde n'est simulé que s'il est occupé ; un monde vide se ferme après 300 ticks | Simulé s'il a un joueur **ou** des chunks, des mises à jour ou des ticks programmés en attente | 🟡 |
 | 118 | — | Corrigé le 13/12 : le tick d'un chunk déchargé est mis de côté et rendu à son retour (`sim.rs`, `world.rs`), avec un essai | ✅ |
-| 119 | Mémoire rendue 5 s et 30 s après le départ du dernier joueur | Non | ❌ |
+| 119 | Mémoire rendue 5 s et 30 s après le départ du dernier joueur | Fait le 13/12 : serveur sans joueur : la mémoire libre est rendue 5 s puis 30 s après le départ du dernier | ✅ |
 | 120 | Tick partagé entre fils quand il dépasse 25 ms, gardé seulement s'il fait gagner | Un seul fil | ❌ |
-| 121 | **IA ralentie au loin** : au-delà de 12 blocs, l'IA tourne tous les 1 à 20 ticks selon la distance | Gelée hors de la distance de simulation, sinon pleine | 🟡 |
-| 122 | **Apparitions** : carré des candidats refait seulement quand un joueur change de chunk, partagé entre joueurs proches ; propositions en parallèle | 289 chunks par joueur rassemblés, recomptés et mélangés à chaque tick (`naissance.rs:450`) | ❌ |
-| 123 | **Ticks aléatoires** : tranches où rien ne peut réagir sautées (masque gardé) | 24 × vitesse positions tirées sur toute la hauteur, tranches vides comprises (`sim.rs:679`) | ❌ |
+| 121 | **IA ralentie au loin** : au-delà de 12 blocs, l'IA tourne tous les 1 à 20 ticks selon la distance | En partie le 13/12 : au-delà de 12 blocs d'un joueur, une créature ne cherche un chemin qu'un tick sur 1 à 20 selon la distance ; le reste de son IA tourne à chaque tick | 🟡 |
+| 122 | **Apparitions** : carré des candidats refait seulement quand un joueur change de chunk, partagé entre joueurs proches ; propositions en parallèle | En partie le 13/12 : la liste des chunks où l'on fait naître est gardée tant que les joueurs restent dans leur chunk et que les chunks chargés ne changent pas ; ni propositions en parallèle | 🟡 |
+| 123 | **Ticks aléatoires** : tranches où rien ne peut réagir sautées (masque gardé) | Fait le 13/12 : les tranches toutes d'air ou toutes de pierre (où rien ne réagit) sont sautées | ✅ |
 | 124 | Ticks programmés rangés par échéance | Fait (`BTreeMap`) | ✅ |
 | 125 | **Grilles spatiales** : plus proche joueur, objets au sol, obstacles, poussées, ramassage | Entassement en grille, fusion par balayage ; plus proche joueur et ramassage en parcours complet | 🟡 |
 | 126 | Cache partagé des types de cases pour la recherche de chemin | Budget de recherches seulement | ❌ |
-| 127 | Modifications en masse (remplissage, explosion) envoyées comme un chunk entier | Un message par bloc et par joueur (`lib.rs:7166`) | ❌ |
+| 127 | Modifications en masse (remplissage, explosion) envoyées comme un chunk entier | Fait le 13/12 : 256 blocs changés ou plus dans un chunk en un tick : le chunk part en entier, encodé une fois | ✅ |
 
 ## R. Réseau
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 128 | **Chunk encodé une seule fois** pour tous les joueurs (cache là où leurs vues se recouvrent) : tick de 50 joueurs de 281 à 31 ms | Encodé pour chaque joueur, sur le fil du jeu (`lib.rs:7130`) | ❌ |
-| 129 | Gros messages compressés une fois, partagés entre connexions | Compressés pour chaque joueur | ❌ |
-| 130 | **Compresseur gardé par fil** (en créer un coûte plus que compresser un petit paquet) | Compresseur neuf à chaque chunk (`chunk.rs:329`) | ❌ |
+| 128 | **Chunk encodé une seule fois** pour tous les joueurs (cache là où leurs vues se recouvrent) : tick de 50 joueurs de 281 à 31 ms | Fait le 13/12 : encodé une fois, gardé tant qu'il ne change pas, partagé entre joueurs et repris par la sauvegarde | ✅ |
+| 129 | Gros messages compressés une fois, partagés entre connexions | Fait le 13/12 : un chunk compressé dans le fil d'un joueur sert aux autres (les 512 derniers, retrouvés à leur contenu) | ✅ |
+| 130 | **Compresseur gardé par fil** (en créer un coûte plus que compresser un petit paquet) | Fait le 13/12 : un compresseur par fil, remis à zéro à chaque chunk | ✅ |
 | 131 | **Réserve fixe de fils réseau** (un pour deux cœurs) | 2 fils système par joueur | ❌ |
 | 132 | Envois d'un tick remis en un seul geste par joueur | Fait le 12/12 | ✅ |
-| 133 | Mises à jour d'une créature encodées une fois, partagées entre tous ceux qui la voient | Copiées et réencodées pour chaque joueur | ❌ |
+| 133 | Mises à jour d'une créature encodées une fois, partagées entre tous ceux qui la voient | Fait le 13/12 : un message pour plusieurs joueurs (positions des créatures…) est encodé une fois ; tous reçoivent les mêmes octets | ✅ |
 | 134 | Créatures immobiles sautées | Fait (seuil de mouvement) | ✅ |
-| 135 | Rythme d'envoi des chunks réglé par les accusés de réception du client | 12 chunks par tick et par joueur, fixe | 🟡 |
+| 135 | Rythme d'envoi des chunks réglé par les accusés de réception du client | Fait le 13/12 par la file d'envoi : 36 chunks par tick quand elle est vide, 12 sous 1 Mo, 4 sous 4 Mo, 1 au-delà (une connexion qui n'avance pas retient) ; pas d'accusés du client | 🟡 |
 | 136 | Plafond de file par joueur | Fait (48 Mo) | ✅ |
 
 ## S. Sauvegarde et démarrage
@@ -253,7 +253,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 137 | Sauvegarde : seulement ce qui a changé, écrite par un fil à part | Fait | ✅ |
-| 138 | Encodage et compression des chunks sauvés en parallèle, hors du fil du jeu ; format qui n'écrit que les tranches changées | Encodage sur le fil du jeu, sans compression | ❌ |
+| 138 | Encodage et compression des chunks sauvés en parallèle, hors du fil du jeu ; format qui n'écrit que les tranches changées | En partie le 13/12 : chunks compressés dans le fil d'écriture ; l'encodage déjà fait pour le réseau resservi ; pas encore les seules tranches changées | 🟡 |
 | 139 | Textures décodées gardées sur disque entre deux lancements | Textures générées à chaque démarrage, dans le fil principal | ❌ |
 | 140 | Préchargement du monde pendant les menus (− 140 ms à l'ouverture) | Le serveur local démarre au clic sur Jouer | ❌ |
 | 141 | Windows : shaders compilés gardés sur disque (2,6 s par lancement) ; compilateur DXC sur les puces intégrées (Iris Xe : 44 → 65 images/s) | Non | ❌ |
@@ -314,3 +314,47 @@ Mesures (Mac Intel i9, Radeon Pro 5500M, Vulkan par MoltenVK, sous la pluie, 25 
 
 Le fil d'envoi (n° 34, 35) a été écrit et mesuré : 120 images/s dans les deux cas, mais le 1 % des images les plus
 lentes passe de 9,5 à 11,5 ms avec lui sur ce Mac. Il reste éteint par défaut (`EPICUBE_ENVOI=fil` pour l'essayer).
+
+### 13/12, étapes 5 à 8 : lumière gardée, tranches, faces par orientation, eau, serveur et réseau
+
+Faits : n° 85 à 87, 94, 13, 16, 26, 96 à 98, 106, 108, 119, 123, 127 à 130, 133 ; en partie : 4, 7, 17, 19, 27, 82,
+89 à 91, 93, 107, 121, 122, 135, 138 (voir les tableaux).
+
+- **La lumière est gardée** par chunk et rallumée seulement autour d'un bloc changé (`relight.rs`, comme Minecraft) ;
+  le bloc posé ou cassé est remaillé tranche par tranche dans l'image où il arrive, et seules ses tranches sont
+  remplacées sur la carte graphique (le reste est recopié par la carte). Un essai compare chaque rallumage à un
+  calcul complet.
+- **Les propriétés des blocs** (forme, opacité) sont lues dans une table au lieu d'un grand `match` : un chunk se
+  maille en 6,5 ms au lieu de 27 avec sa lumière gardée (13 au lieu de 38 sans) ; une tranche, en 0,1 à 0,9 ms.
+- **Un bug sérieux trouvé en mesurant** : au-delà d'une vingtaine de chunks de vue, le tampon unique du terrain
+  dépassait la taille permise par la carte (256 Mo) et **tout le terrain disparaissait**. Corrigé (n° 4).
+- **La recherche des grottes** coûtait 17,5 ms par image à 24 chunks de vue (refaite à chaque maillage reçu) ; elle
+  se fait maintenant sur un tableau dense et sur un fil à part (n° 13).
+
+Mesures à 24 chunks de vue (1 605 chunks chargés, 487 dessinés, 2,3 millions de triangles), même Mac :
+
+| | Avant | Après |
+|---|---|---|
+| Images par seconde | 0 (terrain disparu), puis 28 une fois le tampon corrigé | 119 (plafond de l'écran : 120) |
+| Préparation du dessin (processeur) | 24,5 ms | 1,6 ms |
+| Recherche des grottes | 17,5 ms | 0,03 ms |
+| Carte graphique | 7,6 ms | 5,6 ms |
+
+L'occlusion par la carte graphique (n° 17) est écrite mais ne fait rien gagner sur ce Mac : la pyramide de
+profondeur coûte autant que ce qu'elle retire. Elle ne s'allume qu'au-delà de 320 chunks visibles ; à mesurer sur
+d'autres cartes (`EPICUBE_OCCLUSION=non` la coupe).
+
+### 13/12, étape 10 : le terrain lointain
+
+Au-delà de la distance de vue, le relief est dessiné en tuiles simplifiées (`client/src/lointain.rs`), jusqu'à
+64 chunks par défaut sur ordinateur (réglage « Terrain lointain » dans Performances, jusqu'à 128 ; 0 ou moins que la
+vue : sans ; `EPICUBE_LOINTAIN=non` le coupe). Le client le calcule lui-même depuis la graine du monde, sur des fils
+à part : hauteur du sol et pays de chaque colonne échantillonnée, l'eau, le sable des rives, la neige des sommets,
+la cime des forêts à leur couleur. Le brouillard recule jusqu'à son bord. Sur le même Mac, à 8 chunks de vue et
+64 de terrain lointain : toujours 120 images/s ; la carte graphique passe de 1,4 à 2,2 ms par image.
+
+Pas encore : ce que les joueurs ont bâti au loin (le serveur n'envoie pas de terrain lointain), les colonnes de
+matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque, l'occlusion des tuiles.
+
+Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
+l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).

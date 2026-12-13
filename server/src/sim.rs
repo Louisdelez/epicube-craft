@@ -676,19 +676,23 @@ impl Server {
             let t = self.world.inhabited.entry(*key).or_insert(0);
             *t = (*t + 1).min(crate::world::INHABITED_MAX);
         }
+        let speed = self.game.get(shared::gamerules::RANDOM_TICK_SPEED);
         for key in keys {
-            if !self.world.chunks.contains_key(&key) {
-                continue;
-            }
+            let Some(sc) = self.world.chunks.get(&key) else { continue };
+            // n° 123 : les tranches toutes d'air ou toutes de pierre, ou rien ne reagit, sont sautees.
+            let inert = (0..H / 16).filter(|&s| matches!(sc.c.b.uniform(s), Some(AIR) | Some(blocks::STONE))).fold(0u32, |a, s| a | 1 << s);
             // Comme Minecraft : trois blocs tires au hasard par cube de 16 x 16 x 16 et par tick (24 cubes).
             // La regle vitesse_des_ticks_au_hasard (3) : tant de blocs au hasard par section et par tick.
-            for _ in 0..(self.game.get(shared::gamerules::RANDOM_TICK_SPEED) * H as i32 / 16) {
-                let p = [
-                    key.0 * 16 + self.rng.range(0, 16),
-                    self.rng.range(1, H as i32 - 1),
-                    key.1 * 16 + self.rng.range(0, 16),
-                ];
-                self.random_tick(p);
+            for s in 0..H / 16 {
+                if inert >> s & 1 == 1 {
+                    continue;
+                }
+                for _ in 0..speed {
+                    let p = [key.0 * 16 + self.rng.range(0, 16), (s * 16) as i32 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16)];
+                    if (1..H as i32 - 1).contains(&p[1]) {
+                        self.random_tick(p);
+                    }
+                }
             }
         }
     }

@@ -13,7 +13,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock};
 
-/// Les ecritures confiees au fil d'ecriture (`ecrire_plus_tard`), pas encore sur le disque : la derniere
+/// Les ecritures confiees au fil d'ecriture (`ecrire_chunk_plus_tard`), pas encore sur le disque : la derniere
 /// version de chaque fichier. `lire` les voit avant le disque.
 struct EnAttente {
     fichiers: Mutex<HashMap<PathBuf, Arc<Vec<u8>>>>,
@@ -26,16 +26,19 @@ fn en_attente() -> &'static EnAttente {
 }
 
 /// Le fil d'ecriture : il ecrit chaque fichier confie, dans l'ordre, la derniere version seulement.
-fn ecrivain() -> &'static Mutex<mpsc::Sender<PathBuf>> {
-    static FIL: OnceLock<Mutex<mpsc::Sender<PathBuf>>> = OnceLock::new();
+/// Avec chaque fichier : faut-il le compresser (les chunks, n° 138 de l'audit Horizon) ? La compression se fait
+/// ici, dans le fil d'ecriture, pas dans celui du jeu.
+fn ecrivain() -> &'static Mutex<mpsc::Sender<(PathBuf, bool)>> {
+    static FIL: OnceLock<Mutex<mpsc::Sender<(PathBuf, bool)>>> = OnceLock::new();
     FIL.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<PathBuf>();
+        let (tx, rx) = mpsc::channel::<(PathBuf, bool)>();
         let _ = std::thread::Builder::new().name("ecriture".into()).spawn(move || {
             shared::fils::priorite_basse();
             let attente = en_attente();
-            while let Ok(path) = rx.recv() {
+            while let Ok((path, z)) = rx.recv() {
                 let Some(data) = attente.fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(&path).cloned() else { continue };
-                if let Err(e) = ecrire(&path, &data) {
+                let ecrit = if z { ecrire(&path, &shared::chunk::wire(&data)) } else { ecrire(&path, &data) };
+                if let Err(e) = ecrit {
                     eprintln!("Echec de l'ecriture de {} : {e}", path.display());
                 }
                 let mut fichiers = attente.fichiers.lock().unwrap_or_else(|e| e.into_inner());
@@ -53,10 +56,15 @@ fn ecrivain() -> &'static Mutex<mpsc::Sender<PathBuf>> {
 }
 
 /// Confie `data` au fil d'ecriture : le jeu n'attend pas le disque. Meme surete que `ecrire` ; `lire` voit
-/// la nouvelle version tout de suite, et `attendre` la sait sur le disque.
-pub fn ecrire_plus_tard(path: PathBuf, data: Vec<u8>) {
+/// la nouvelle version tout de suite, et `attendre` la sait sur le disque. `data` est un chunk encode : le fil
+/// d'ecriture le compresse (`Chunk::decode` lit les deux formes).
+pub fn ecrire_chunk_plus_tard(path: PathBuf, data: Vec<u8>) {
+    confier(path, data, true);
+}
+
+fn confier(path: PathBuf, data: Vec<u8>, z: bool) {
     en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).insert(path.clone(), Arc::new(data));
-    if ecrivain().lock().unwrap_or_else(|e| e.into_inner()).send(path.clone()).is_err() {
+    if ecrivain().lock().unwrap_or_else(|e| e.into_inner()).send((path.clone(), z)).is_err() {
         // Sans fil d'ecriture, on ecrit tout de suite.
         if let Some(data) = en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).remove(&path) {
             let _ = ecrire(&path, &data);

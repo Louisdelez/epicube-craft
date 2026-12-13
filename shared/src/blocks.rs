@@ -1697,7 +1697,51 @@ pub enum Shape {
     Wall,
 }
 
+/// La forme, le plein opaque et l'opacite de chaque bloc du jeu, lus une fois : ces trois fonctions sont de grands
+/// `match` gardes par d'autres fonctions, appelees des dizaines de fois par bloc a chaque maillage et a chaque pas
+/// de la lumiere. Les blocs des mods, qui vont et viennent, sont lus a chaque fois.
+struct Fast {
+    shape: Box<[Shape]>,
+    /// Le plein opaque (bit 7) et l'opacite (4 bits bas).
+    flags: Box<[u8]>,
+}
+
+static FAST: std::sync::OnceLock<Fast> = std::sync::OnceLock::new();
+static FAST_BUILDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// La table, si elle est prete ; le premier appel la construit (les appels faits pendant ce temps, du meme fil ou
+/// d'un autre, lisent les fonctions telles quelles).
+fn fast(b: B) -> Option<&'static Fast> {
+    if b >= HIGH_END || crate::mods::is_mod_block(b) {
+        return None;
+    }
+    if let Some(f) = FAST.get() {
+        return Some(f);
+    }
+    if FAST_BUILDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return None;
+    }
+    let n = HIGH_END as usize;
+    let (mut shape, mut flags) = (vec![Shape::None; n], vec![0u8; n]);
+    for id in 0..HIGH_END {
+        if crate::mods::is_mod_block(id) {
+            continue;
+        }
+        shape[id as usize] = shape_slow(id);
+        flags[id as usize] = (opaque_slow(id) as u8) << 7 | opacity_slow(id);
+    }
+    let _ = FAST.set(Fast { shape: shape.into(), flags: flags.into() });
+    FAST.get()
+}
+
 pub fn shape(b: B) -> Shape {
+    match fast(b) {
+        Some(f) => f.shape[b as usize],
+        None => shape_slow(b),
+    }
+}
+
+fn shape_slow(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
@@ -2596,6 +2640,13 @@ pub fn climbable(b: B) -> bool {
 
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
 pub fn opaque(b: B) -> bool {
+    match fast(b) {
+        Some(f) => f.flags[b as usize] & 0x80 != 0,
+        None => opaque_slow(b),
+    }
+}
+
+fn opaque_slow(b: B) -> bool {
     if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
         return false;
     }
@@ -2610,6 +2661,13 @@ pub fn opaque(b: B) -> bool {
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
 pub fn opacity(b: B) -> u8 {
+    match fast(b) {
+        Some(f) => f.flags[b as usize] & 15,
+        None => opacity_slow(b),
+    }
+}
+
+fn opacity_slow(b: B) -> u8 {
     match b {
         WATER => 2,
         _ if foliage(b) => 1,

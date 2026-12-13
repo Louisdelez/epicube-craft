@@ -18,6 +18,32 @@ pub fn aides(garde: usize, max: usize) -> usize {
     rapides().saturating_sub(garde).clamp(1, max.max(1))
 }
 
+/// n° 83 de l'audit : ce qui est lourd a liberer (des centaines de chunks quittes d'un coup, a la teleportation)
+/// est libere par un fil a part, pas par celui de l'image (15 a 20 ms d'a-coup chez Horizon).
+pub fn jeter<T: Send + 'static>(x: T) {
+    use std::sync::mpsc::{channel, Sender};
+    use std::sync::{Mutex, OnceLock};
+    type Trash = Box<dyn Send>;
+    static FIL: OnceLock<Option<Mutex<Sender<Trash>>>> = OnceLock::new();
+    let fil = FIL.get_or_init(|| {
+        let (tx, rx) = channel::<Trash>();
+        std::thread::Builder::new()
+            .name("liberation".into())
+            .spawn(move || {
+                priorite_basse();
+                while let Ok(x) = rx.recv() {
+                    drop(x);
+                }
+            })
+            .ok()
+            .map(|_| Mutex::new(tx))
+    });
+    // Sans fil (sur le web), ou s'il est arrete, c'est libere ici.
+    if let Some(Ok(tx)) = fil.as_ref().map(|m| m.lock()) {
+        let _ = tx.send(Box::new(x));
+    }
+}
+
 /// Le fil courant passe devant les autres : celui de l'image, celui du serveur.
 pub fn priorite_haute() {
     os::set(Priorite::Haute);

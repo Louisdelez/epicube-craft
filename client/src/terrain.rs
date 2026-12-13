@@ -11,7 +11,9 @@ pub struct Lease {
 }
 
 /// Un grand tampon decoupe a la demande. Les places liberees se recollent a leurs voisines ; quand il n'y a plus
-/// de place assez grande, le tampon grandit (l'ancien contenu est recopie par la carte graphique).
+/// de place assez grande, le tampon grandit de moitie (l'ancien contenu est recopie par la carte graphique), sans
+/// depasser ce que la carte permet (n° 4 de l'audit Horizon ; avant, il doublait et depassait les 256 Mo permis des
+/// 24 chunks de vue : tout le terrain disparaissait).
 pub struct Arena {
     pub buf: wgpu::Buffer,
     label: &'static str,
@@ -20,6 +22,10 @@ pub struct Arena {
     stride: u64,
     /// Capacite (elements).
     cap: u64,
+    /// La plus grande capacite que la carte permet (elements).
+    max: u64,
+    /// Deja dit qu'il n'y avait plus de place.
+    full_told: bool,
     /// Les places libres : debut -> longueur.
     free: BTreeMap<u64, u64>,
 }
@@ -28,7 +34,8 @@ impl Arena {
     pub fn new(device: &wgpu::Device, label: &'static str, stride: u64, cap: u64, usage: wgpu::BufferUsages) -> Arena {
         let usage = usage | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
         let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: cap * stride, usage, mapped_at_creation: false });
-        Arena { buf, label, usage, stride, cap, free: BTreeMap::from([(0, cap)]) }
+        let max = device.limits().max_buffer_size / stride;
+        Arena { buf, label, usage, stride, cap, max, full_told: false, free: BTreeMap::from([(0, cap)]) }
     }
 
     /// Ce qui est loue (elements).
@@ -40,14 +47,22 @@ impl Arena {
         self.cap
     }
 
-    /// Loue `n` elements : la premiere place libre assez grande, sinon le tampon grandit.
-    pub fn lease(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, n: u64) -> Lease {
+    /// Loue `n` elements : la premiere place libre assez grande, sinon le tampon grandit. None : la carte ne permet
+    /// pas un tampon plus grand (le chunk n'est alors pas dessine, plutot que tout le terrain).
+    pub fn lease(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, n: u64) -> Option<Lease> {
         if let Some(l) = take(&mut self.free, n) {
-            return l;
+            return Some(l);
         }
-        // Le double, ou assez pour `n` au bout de ce qui est libre a la fin.
+        // Moitie plus, ou assez pour `n` au bout de ce qui est libre a la fin ; jamais plus que la carte ne permet.
         let tail = self.free.iter().next_back().filter(|(s, l)| *s + *l == self.cap).map_or(0, |(_, l)| *l);
-        let cap = (self.cap * 2).max(self.cap + n - tail).next_multiple_of(1024);
+        let cap = (self.cap + self.cap / 2).max(self.cap + n - tail).next_multiple_of(1024).min(self.max / 1024 * 1024);
+        if cap < self.cap + n - tail {
+            if !self.full_told {
+                self.full_told = true;
+                eprintln!("{} : plus de place dans la carte graphique ({} Mo) ; des chunks ne sont pas dessines", self.label, self.cap * self.stride >> 20);
+            }
+            return None;
+        }
         let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some(self.label), size: cap * self.stride, usage: self.usage, mapped_at_creation: false });
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("terrain : le tampon grandit") });
         enc.copy_buffer_to_buffer(&self.buf, 0, &buf, 0, self.cap * self.stride);
@@ -55,7 +70,7 @@ impl Arena {
         self.buf = buf;
         give(&mut self.free, Lease { start: self.cap, len: cap - self.cap });
         self.cap = cap;
-        take(&mut self.free, n).expect("le tampon vient de grandir")
+        take(&mut self.free, n)
     }
 
     /// Rend une place louee.

@@ -592,9 +592,51 @@ const GREETING: Duration = Duration::from_secs(120);
 const UNREADY_PER_IP: usize = 64;
 
 /// Le poids d'un message dans la file d'envoi : ce qu'il porte de gros, plus un forfait.
+/// n° 129 : un chunk compresse dans le fil d'un joueur sert aussi aux autres (il est compresse une fois, et non une
+/// fois par joueur) ; on le retrouve a son contenu. Les 512 derniers sont gardes.
+fn wire_shared(data: &[u8]) -> Vec<u8> {
+    use std::hash::{Hash, Hasher};
+    type Cache = (HashMap<u64, std::sync::Arc<Vec<u8>>>, std::collections::VecDeque<u64>);
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Cache>> = std::sync::OnceLock::new();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    data.hash(&mut h);
+    let key = h.finish();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(z) = cache.lock().ok().and_then(|c| c.0.get(&key).cloned()) {
+        return Vec::clone(&z);
+    }
+    let z = shared::chunk::wire(data);
+    if let Ok(mut c) = cache.lock() {
+        if c.0.insert(key, std::sync::Arc::new(z.clone())).is_none() {
+            c.1.push_back(key);
+        }
+        while c.1.len() > 512 {
+            if let Some(old) = c.1.pop_front() {
+                c.0.remove(&old);
+            }
+        }
+    }
+    z
+}
+
+/// n° 133 : un message pour plusieurs joueurs est encode une fois ; chacun recoit les memes octets. Les chunks non
+/// (ils sont compresses dans le fil de chaque joueur, voir `wire_shared`).
+fn shared_frame(msg: &ServerMsg, n: usize) -> Option<ServerMsg> {
+    if n < 2 || matches!(msg, ServerMsg::Chunk { .. } | ServerMsg::Encoded(_)) {
+        return None;
+    }
+    let mut f = Vec::new();
+    queue_msg(&mut f, msg).ok()?;
+    Some(ServerMsg::Encoded(std::sync::Arc::new(f)))
+}
+
+/// Au-dela de tant de blocs changes dans un chunk en un tick, le chunk part en entier (n° 127).
+const BULK_CHANGES: usize = 256;
+
 fn weight(msg: &ServerMsg) -> usize {
     64 + match msg {
         ServerMsg::Chunk { data, .. } | ServerMsg::ModPart { data, .. } | ServerMsg::PlayerSkin { data, .. } => data.len(),
+        ServerMsg::Encoded(f) => f.len(),
         _ => 0,
     }
 }
@@ -963,6 +1005,11 @@ struct Server {
     maps: ezu::Maps,
     regen: bool,
     spawning: bool,
+    /// n° 122 : les chunks ou l'on fait naitre, gardes tant que les joueurs restent dans leur chunk et que les chunks
+    /// charges ne changent pas (les chunks des joueurs, le nombre de chunks charges, la liste).
+    spawn_area: (Vec<(i32, i32)>, usize, Vec<(i32, i32)>),
+    /// n° 119 : depuis quand plus personne n'est connecte, et combien de fois la memoire a ete rendue depuis.
+    empty_since: Option<(Instant, usize)>,
     /// Les permissions choisies par l'hote (`permissions.txt`) : difficulte, construction, protection du point
     /// d'apparition, commandes de triche donnees a tous.
     pub(crate) perms: shared::permissions::Perms,
@@ -1195,6 +1242,8 @@ impl Server {
             maps: ezu::load(&save_dir_for_rules),
             regen: true,
             spawning: true,
+            spawn_area: Default::default(),
+            empty_since: None,
             perms: save_dir_for_rules.as_ref().and_then(|d| std::fs::read_to_string(d.join("permissions.txt")).ok()).map_or_else(Default::default, |t| shared::permissions::Perms::parse(&t)),
             kodama_rest: HashMap::new(),
             kodama_out: HashMap::new(),
@@ -2130,6 +2179,17 @@ impl Server {
             let began = Instant::now();
             self.tick();
             self.flush();
+            // n° 119 : plus personne : la memoire libre est rendue au systeme 5 s, puis 30 s apres le depart du dernier
+            // joueur (les chunks sont partis entre-temps).
+            if self.clients.is_empty() {
+                let (since, done) = self.empty_since.get_or_insert((began, 0));
+                if [5, 30].get(*done).is_some_and(|&s| began.duration_since(*since).as_secs() >= s) {
+                    *done += 1;
+                    shared::memoire::rendre();
+                }
+            } else {
+                self.empty_since = None;
+            }
             if self.ordres.pace.sprint > 0 {
                 self.ordres.pace.sprint -= 1;
                 if self.ordres.pace.sprint == 0 {
@@ -2180,10 +2240,13 @@ impl Server {
                             count.fetch_sub(weight(&msg), std::sync::atomic::Ordering::Relaxed);
                             // Les chunks se compressent ici, dans le fil de ce joueur, pas dans celui du jeu.
                             let msg = match msg {
-                                ServerMsg::Chunk { cx, cz, data } => ServerMsg::Chunk { cx, cz, data: shared::chunk::wire(&data) },
+                                ServerMsg::Chunk { cx, cz, data } => ServerMsg::Chunk { cx, cz, data: wire_shared(&data) },
                                 other => other,
                             };
-                            ok = queue_msg(&mut w, &msg).is_ok();
+                            ok = match &msg {
+                                ServerMsg::Encoded(f) => w.write_all(f).is_ok(),
+                                _ => queue_msg(&mut w, &msg).is_ok(),
+                            };
                             next = if ok { rx.try_recv().ok() } else { None };
                         }
                         if !ok || w.flush().is_err() {
@@ -3730,9 +3793,14 @@ impl Server {
 
     /// Envoie aux joueurs de la dimension active.
     fn broadcast(&self, msg: ServerMsg, except: Option<u32>) {
+        let to = |id: &u32, c: &Client| c.ready && c.dim == self.dim && Some(*id) != except;
+        let shared = shared_frame(&msg, self.clients.iter().filter(|(id, c)| to(id, c) && c.stream.is_some()).count());
         for (id, c) in &self.clients {
-            if c.ready && c.dim == self.dim && Some(*id) != except {
-                c.send(msg.clone());
+            if to(id, c) {
+                c.send(match (&shared, c.stream.is_some()) {
+                    (Some(f), true) => f.clone(),
+                    _ => msg.clone(),
+                });
             }
         }
     }
@@ -3750,9 +3818,14 @@ impl Server {
     /// Aux joueurs de la dimension qui ont recu le chunk de `pos`.
     fn broadcast_near(&self, msg: ServerMsg, pos: [f64; 3]) {
         let key = (pos[0].floor() as i32 >> 4, pos[2].floor() as i32 >> 4);
+        let to = |c: &Client| c.ready && c.dim == self.dim && c.sent.contains(&key);
+        let shared = shared_frame(&msg, self.clients.values().filter(|c| to(c) && c.stream.is_some()).count());
         for c in self.clients.values() {
-            if c.ready && c.dim == self.dim && c.sent.contains(&key) {
-                c.send(msg.clone());
+            if to(c) {
+                c.send(match (&shared, c.stream.is_some()) {
+                    (Some(f), true) => f.clone(),
+                    _ => msg.clone(),
+                });
             }
         }
     }
@@ -7112,10 +7185,21 @@ impl Server {
             self.world.take_generated();
             let near: Vec<(i32, i32)> = wanted.iter().filter(|w| w.0 <= 2).map(|w| w.1).take(CHUNKS_PER_TICK).collect();
             self.world.pregenerate(&near);
-            let mut ready = Vec::with_capacity(CHUNKS_PER_TICK);
+            // n° 135 : le rythme suit ce que la connexion du joueur absorbe : ce qui attend encore d'etre ecrit vers
+            // lui (le reseau qui n'avance pas le retient). Une file vide en laisse partir trois fois plus.
+            let budget = match &self.clients[&id] {
+                c if c.stream.is_none() => CHUNKS_PER_TICK,
+                c => match c.queued.load(std::sync::atomic::Ordering::Relaxed) {
+                    q if q < 256 << 10 => 3 * CHUNKS_PER_TICK,
+                    q if q < 1 << 20 => CHUNKS_PER_TICK,
+                    q if q < 4 << 20 => 4,
+                    _ => 1,
+                },
+            };
+            let mut ready = Vec::with_capacity(budget);
             let mut looked = 0;
             for &(d, key) in &wanted {
-                if ready.len() >= CHUNKS_PER_TICK || looked >= 4 * CHUNKS_PER_TICK {
+                if ready.len() >= budget || looked >= 4 * budget {
                     break;
                 }
                 if self.world.generation.asked.contains(&key) {
@@ -7129,7 +7213,7 @@ impl Server {
                 }
             }
             for (_, key) in ready {
-                let data = self.world.ensure(key).c.encode();
+                let data = Vec::clone(&self.world.encoded(key));
                 let c = self.clients.get_mut(&id).unwrap();
                 c.sent.insert(key);
                 c.send(ServerMsg::Chunk { cx: key.0, cz: key.1, data });
@@ -7165,8 +7249,28 @@ impl Server {
         // Ce que portent les tanas se voit : leur parure suit leur contenu, avant que les conteneurs s'oublient.
         self.shelf_art();
         self.shodana_sync();
-        for (pos, b, m) in std::mem::take(&mut self.world.changes) {
+        // n° 127 : un chunk qui change en masse dans le tick (un remplissage, une explosion) part en entier, encode une
+        // fois, plutot qu'un message par bloc et par joueur.
+        let changes = std::mem::take(&mut self.world.changes);
+        let mut per: HashMap<(i32, i32), usize> = HashMap::new();
+        for (pos, ..) in &changes {
+            *per.entry((pos[0] >> 4, pos[2] >> 4)).or_default() += 1;
+            self.world.encoded.remove(&(pos[0] >> 4, pos[2] >> 4));
+        }
+        let bulk: HashSet<(i32, i32)> = per.into_iter().filter(|(k, n)| *n >= BULK_CHANGES && self.world.chunks.contains_key(k)).map(|(k, _)| k).collect();
+        for &key in &bulk {
+            let data = self.world.encoded(key);
+            for c in self.clients.values() {
+                if c.dim == self.dim && c.sent.contains(&key) {
+                    c.send(ServerMsg::Chunk { cx: key.0, cz: key.1, data: Vec::clone(&data) });
+                }
+            }
+        }
+        for (pos, b, m) in changes {
             let key = (pos[0] >> 4, pos[2] >> 4);
+            if bulk.contains(&key) {
+                continue;
+            }
             for c in self.clients.values() {
                 if c.dim == self.dim && c.sent.contains(&key) {
                     c.send(ServerMsg::BlockChange { pos, b, m });

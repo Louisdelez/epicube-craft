@@ -327,9 +327,44 @@ const MAGIC_Z: &[u8; 4] = b"\xFFZ16";
 
 /// Compresse un chunk encode (`Chunk::encode`) pour l'envoyer : `Chunk::decode` lit les deux formes.
 pub fn wire(encoded: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(encoded.len() / 3 + 8);
-    out.extend_from_slice(MAGIC_Z);
-    out.extend_from_slice(&miniz_oxide::deflate::compress_to_vec(encoded, 1));
+    use miniz_oxide::deflate::core::{compress, create_comp_flags_from_zip_params, CompressorOxide, TDEFLFlush, TDEFLStatus};
+    // n° 130 : le compresseur (pres de 300 Ko de tables) est garde par fil, remis a zero a chaque chunk, plutot que
+    // cree pour chacun.
+    thread_local! {
+        static Z: std::cell::RefCell<Box<CompressorOxide>> = std::cell::RefCell::new(Box::new(CompressorOxide::new(create_comp_flags_from_zip_params(1, 0, 0))));
+    }
+    let mut out = vec![0u8; MAGIC_Z.len() + (encoded.len() / 2).max(64)];
+    out[..MAGIC_Z.len()].copy_from_slice(MAGIC_Z);
+    let mut at = MAGIC_Z.len();
+    Z.with(|z| {
+        let mut z = z.borrow_mut();
+        z.reset();
+        let mut input = encoded;
+        loop {
+            let (status, used, made) = compress(&mut z, input, &mut out[at..], TDEFLFlush::Finish);
+            at += made;
+            input = &input[used..];
+            match status {
+                TDEFLStatus::Done => break,
+                TDEFLStatus::Okay => {
+                    if out.len() - at < 64 {
+                        let n = out.len() * 2;
+                        out.resize(n, 0);
+                    }
+                }
+                _ => {
+                    // Ne devrait pas arriver : on compresse alors a l'ancienne.
+                    at = MAGIC_Z.len();
+                    let z = miniz_oxide::deflate::compress_to_vec(encoded, 1);
+                    out.truncate(at);
+                    out.extend_from_slice(&z);
+                    at = out.len();
+                    break;
+                }
+            }
+        }
+    });
+    out.truncate(at);
     out
 }
 

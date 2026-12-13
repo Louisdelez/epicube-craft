@@ -465,19 +465,26 @@ impl Server {
         if players.is_empty() {
             return;
         }
-        let mut chunks: Vec<(i32, i32)> = Vec::new();
-        let mut seen = HashSet::new();
-        for p in &players {
-            let (cx, cz) = (p.x.floor() as i32 >> 4, p.z.floor() as i32 >> 4);
-            for dz in -8..=8 {
-                for dx in -8..=8 {
-                    let k = (cx + dx, cz + dz);
-                    if self.world.chunks.contains_key(&k) && seen.insert(k) {
-                        chunks.push(k);
+        let mut at: Vec<(i32, i32)> = players.iter().map(|p| (p.x.floor() as i32 >> 4, p.z.floor() as i32 >> 4)).collect();
+        at.sort_unstable();
+        at.dedup();
+        if self.spawn_area.0 != at || self.spawn_area.1 != self.world.chunks.len() {
+            let mut list: Vec<(i32, i32)> = Vec::new();
+            let mut seen = HashSet::new();
+            for &(cx, cz) in &at {
+                for dz in -8..=8 {
+                    for dx in -8..=8 {
+                        let k = (cx + dx, cz + dz);
+                        if self.world.chunks.contains_key(&k) && seen.insert(k) {
+                            list.push(k);
+                        }
                     }
                 }
             }
+            self.spawn_area = (at, self.world.chunks.len(), list);
         }
+        let mut chunks = self.spawn_area.2.clone();
+        let seen: HashSet<(i32, i32)> = chunks.iter().copied().collect();
         let n = chunks.len();
         let monster_cap = MONSTER_CAP * n / MAGIC;
         let creature_cap = CREATURE_CAP * n / MAGIC;

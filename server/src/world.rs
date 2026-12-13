@@ -602,6 +602,9 @@ pub struct World {
     /// Ticks arrives a echeance dans un chunk decharge : mis de cote avec leur priorite, rendus quand le chunk revient
     /// (voir `ensure`). Avant, ils etaient repousses de 20 ticks pour toujours et tenaient le monde eveille.
     pub parked: HashMap<(i32, i32), Vec<(i8, [i32; 3], blocks::B)>>,
+    /// Les chunks encodes pour le reseau, gardes tant qu'ils ne changent pas : un chunk n'est encode qu'une fois
+    /// pour tous les joueurs qui le recoivent (n° 128). Tout ce qui change un chunk l'oublie ici.
+    pub encoded: HashMap<(i32, i32), std::sync::Arc<Vec<u8>>>,
     /// Ordre d'arrivee du prochain tick planifie.
     pub tick_seq: u64,
     /// Tick en cours (pour planifier).
@@ -733,6 +736,7 @@ impl World {
             ticks: std::collections::BTreeMap::new(),
             ticked: HashSet::new(),
             parked: HashMap::new(),
+            encoded: HashMap::new(),
             tick_seq: 0,
             now: 0,
             falling: Vec::new(),
@@ -951,6 +955,16 @@ impl World {
         self.pregen.extend(made);
     }
 
+    /// Le chunk encode pour le reseau (voir `encoded`), charge ou genere au besoin.
+    pub fn encoded(&mut self, key: (i32, i32)) -> std::sync::Arc<Vec<u8>> {
+        if let Some(e) = self.encoded.get(&key) {
+            return e.clone();
+        }
+        let e = std::sync::Arc::new(self.ensure(key).c.encode());
+        self.encoded.insert(key, e.clone());
+        e
+    }
+
     pub fn ensure(&mut self, key: (i32, i32)) -> &SChunk {
         if !self.chunks.contains_key(&key) {
             // Sauvegarde d'avant le monde de 384 blocs : la surface est remontee de 64, pas les autres mondes.
@@ -1156,6 +1170,7 @@ impl World {
         if p[1] < 1 || p[1] >= H as i32 {
             return false;
         }
+        self.encoded.remove(&key_of(p));
         let Some(c) = self.chunks.get_mut(&key_of(p)) else { return false };
         let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
         // Un bloc gorge d'eau qui s'en va laisse sa source (Level.removeBlock) ; celui qui le remplace et ne garde pas
@@ -1222,6 +1237,7 @@ impl World {
         if p[1] < 0 || p[1] >= H as i32 {
             return;
         }
+        self.encoded.remove(&key_of(p));
         let Some(c) = self.chunks.get_mut(&key_of(p)) else { return };
         if c.c.set_art((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, art) {
             c.modified = true;
@@ -1243,6 +1259,7 @@ impl World {
         if p[1] < 1 || p[1] >= H as i32 {
             return false;
         }
+        self.encoded.remove(&key_of(p));
         let Some(c) = self.chunks.get_mut(&key_of(p)) else { return false };
         let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
         if wet && !shared::mizu::holds(c.c.b[i], c.c.m[i]) {
@@ -1287,6 +1304,7 @@ impl World {
         if p[1] < 0 || p[1] >= H as i32 {
             return;
         }
+        self.encoded.remove(&key_of(p));
         let Some(c) = self.chunks.get_mut(&key_of(p)) else { return };
         if c.c.set_text((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, text) {
             c.modified = true;
@@ -1303,10 +1321,12 @@ impl World {
         }
     }
 
-    /// Confie le chunk au fil d'ecriture : le jeu n'attend pas le disque (voir `disque::ecrire_plus_tard`).
+    /// Confie le chunk au fil d'ecriture : le jeu n'attend pas le disque (voir `disque::ecrire_chunk_plus_tard`).
     fn write_chunk(&self, key: (i32, i32), c: &SChunk) {
         if let Some(p) = self.chunk_path(key) {
-            disque::ecrire_plus_tard(p, c.c.encode());
+            // L'encodage deja fait pour le reseau sert aussi ; la compression se fait dans le fil d'ecriture.
+            let data = self.encoded.get(&key).map_or_else(|| c.c.encode(), |e| Vec::clone(e));
+            disque::ecrire_chunk_plus_tard(p, data);
         }
     }
 
@@ -1323,6 +1343,7 @@ impl World {
         }
         for key in drop {
             self.pois.remove(&key);
+            self.encoded.remove(&key);
             if let Some(c) = self.chunks.remove(&key) {
                 if c.modified {
                     self.write_chunk(key, &c);

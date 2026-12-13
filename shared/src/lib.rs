@@ -4,6 +4,7 @@
 pub mod account;
 pub mod tranches;
 pub mod fils;
+pub mod memoire;
 pub mod ayashi;
 pub mod blocks;
 pub mod nettaigyo;

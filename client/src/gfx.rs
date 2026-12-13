@@ -61,6 +61,7 @@ impl TVtx {
     }
 
     /// La position et les coordonnees de texture d'origine (a la precision pres) : pour les essais.
+    #[cfg(test)]
     pub fn unpack(&self, ox: f32, oz: f32) -> ([f32; 3], [f32; 2]) {
         let y = ((self.p[1] as u32) << 4 | (self.p[3] as u32 & 15)) as f32 / TPOS - 16.0;
         let page = (self.p[3] >> 4) as f32;
@@ -76,26 +77,126 @@ pub struct Packed {
     pub tv: Vec<TVtx>,
     /// Carres des blocs pleins, des decoupes et des faces vues des deux cotes dans `ov`.
     pub n: [u32; 3],
-    /// Debut de chaque tranche, en carres, dans chaque liste (voir `MeshData::marks`).
-    pub marks: [[u32; 4]; SECTIONS + 1],
+    /// Debut de chaque tranche, en carres, dans chaque sorte (`GROUPS`), compte depuis le debut de sa liste ; la
+    /// derniere ligne : la fin de chaque sorte.
+    pub marks: [[u32; GROUPS]; SECTIONS + 1],
+    /// Le centre de chaque carre translucide, dans l'ordre de `tv` : pour les ranger du plus loin au plus proche.
+    pub tc: Vec<[f32; 3]>,
+    /// Tous les carres translucides sont a plat, dans un meme plan (une eau calme) : ils ne se recouvrent jamais a
+    /// l'ecran et ne sont jamais ranges (n° 27).
+    pub flat: bool,
 }
 
-/// Range les carres de `m` liste par liste en sommets compacts (le chunk a son coin en `ox`, `oz`).
+/// Les sortes de carres d'un maillage pret pour la carte (n° 7) : dans les blocs pleins puis dans les faces
+/// decoupees, les carres sont ranges par orientation (les six de `DIRS6`, puis les autres) ; puis les faces vues des
+/// deux cotes ; puis les translucides. Les faces tournees dos a la camera d'un chunk entier ne sont pas envoyees.
+pub const GROUPS: usize = 16;
+/// La liste de chaque sorte : 0 blocs pleins, 1 faces decoupees, 2 vues des deux cotes, 3 translucides.
+const GROUP_LIST: [usize; GROUPS] = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 3];
+/// La premiere sorte de chaque liste (et la fin, en dernier).
+/// (Les deux premieres listes ont sept sortes : les six orientations, plus « les autres ».)
+const LIST_GROUPS: [usize; 5] = [0, 7, 14, 15, 16];
+
+/// L'orientation d'un carre (son indice dans `DIRS6`), d'apres le sens de ses deux premiers triangles, celui que
+/// lit la carte pour ecarter les faces de dos ; 6 s'il n'est pas tourne selon un axe.
+fn quad_dir(v: &[Vtx]) -> usize {
+    let (a, b, c) = (Vec3::from(v[0].pos), Vec3::from(v[1].pos), Vec3::from(v[2].pos));
+    let n = (b - a).cross(c - a);
+    let l = n.abs();
+    let len = l.x + l.y + l.z;
+    if len < 1e-9 {
+        return 6;
+    }
+    let axis = if l.x >= l.y && l.x >= l.z { 0 } else if l.y >= l.z { 1 } else { 2 };
+    if len - l[axis] > 1e-3 * len {
+        return 6;
+    }
+    axis * 2 + (n[axis] > 0.0) as usize
+}
+
+/// Range les carres de `m` sorte par sorte (`GROUPS`) en sommets compacts (le chunk a son coin en `ox`, `oz`) :
+/// dans chaque sorte, tranche par tranche.
 pub fn pack(m: &MeshData, ox: f32, oz: f32) -> Packed {
-    let mut p = Packed::default();
-    for (k, list) in [&m.oi, &m.oc, &m.oi2].into_iter().enumerate() {
-        p.n[k] = (list.len() / 6) as u32;
-        for q in list.chunks_exact(6) {
-            p.ov.extend(m.ov[q[0] as usize..q[0] as usize + 4].iter().map(|v| TVtx::pack(v, ox, oz)));
+    let mut p = Packed { flat: true, ..Default::default() };
+    for (k, list) in [&m.oi, &m.oc, &m.oi2, &m.ti].into_iter().enumerate() {
+        let (verts, out) = if k < 3 { (&m.ov, &mut p.ov) } else { (&m.tv, &mut p.tv) };
+        if k < 3 {
+            p.n[k] = (list.len() / 6) as u32;
+        }
+        let quads: Vec<&[u32]> = list.chunks_exact(6).collect();
+        let sorted = LIST_GROUPS[k + 1] - LIST_GROUPS[k] > 1;
+        let dirs: Vec<usize> = if sorted { quads.iter().map(|q| quad_dir(&verts[q[0] as usize..q[0] as usize + 4])).collect() } else { vec![0; quads.len()] };
+        let mut at = 0u32;
+        for (d, g) in (LIST_GROUPS[k]..LIST_GROUPS[k + 1]).enumerate() {
+            for s in 0..SECTIONS {
+                p.marks[s][g] = at;
+                for qi in (m.marks[s][k] / 6) as usize..(m.marks[s + 1][k] / 6) as usize {
+                    if dirs[qi] == d {
+                        let q = quads[qi];
+                        let v = &verts[q[0] as usize..q[0] as usize + 4];
+                        out.extend(v.iter().map(|v| TVtx::pack(v, ox, oz)));
+                        if k == 3 {
+                            let c = v.iter().fold(Vec3::ZERO, |a, v| a + Vec3::from(v.pos)) * 0.25;
+                            p.flat &= matches!(quad_dir(v), 2 | 3) && p.tc.first().map_or(true, |f| f[1] == c.y);
+                            p.tc.push(c.to_array());
+                        }
+                        at += 1;
+                    }
+                }
+            }
+            p.marks[SECTIONS][g] = at;
         }
     }
-    for q in m.ti.chunks_exact(6) {
-        p.tv.extend(m.tv[q[0] as usize..q[0] as usize + 4].iter().map(|v| TVtx::pack(v, ox, oz)));
-    }
-    for (a, b) in p.marks.iter_mut().zip(m.marks.iter()) {
-        *a = b.map(|i| i / 6);
-    }
     p
+}
+
+/// Un morceau d'un maillage recompose : (debut dans le nouveau, vient de l'ancien ?, debut dans sa source, carres),
+/// en carres.
+type Seg = (u32, bool, u32, u32);
+
+/// Comment recomposer un maillage dont on remplace les tranches `mask` par celles de `p` : ses nouvelles marques,
+/// et les morceaux de ses sommets opaques (listes a la suite) et translucides.
+fn splice_plan(old: &[[u32; GROUPS]; SECTIONS + 1], p: &Packed, mask: u32) -> ([[u32; GROUPS]; SECTIONS + 1], [Vec<Seg>; 2]) {
+    // Les nouvelles marques : chaque tranche garde son compte, sauf celles qu'on remplace.
+    let mut marks = [[0u32; GROUPS]; SECTIONS + 1];
+    for k in 0..4 {
+        let mut acc = 0;
+        for g in LIST_GROUPS[k]..LIST_GROUPS[k + 1] {
+            for s in 0..SECTIONS {
+                marks[s][g] = acc;
+                acc += if mask >> s & 1 == 1 { p.marks[s + 1][g] - p.marks[s][g] } else { old[s + 1][g] - old[s][g] };
+            }
+            marks[SECTIONS][g] = acc;
+        }
+    }
+    let base = |m: &[[u32; GROUPS]; SECTIONS + 1]| {
+        let n = list_totals(m);
+        [0, n[0], n[0] + n[1]]
+    };
+    let (ob, nb, pb) = (base(old), base(&marks), base(&p.marks));
+    let mut segs: [Vec<Seg>; 2] = [Vec::new(), Vec::new()];
+    for g in 0..GROUPS {
+        let k = GROUP_LIST[g];
+        let (list, o0, n0, p0) = if k < 3 { (0, ob[k], nb[k], pb[k]) } else { (1, 0, 0, 0) };
+        for s in 0..SECTIONS {
+            let from_old = mask >> s & 1 == 0;
+            let (src, len) = if from_old { (o0 + old[s][g], old[s + 1][g] - old[s][g]) } else { (p0 + p.marks[s][g], p.marks[s + 1][g] - p.marks[s][g]) };
+            if len == 0 {
+                continue;
+            }
+            let dst = n0 + marks[s][g];
+            match segs[list].last_mut() {
+                Some(l) if l.1 == from_old && l.0 + l.3 == dst && l.2 + l.3 == src => l.3 += len,
+                _ => segs[list].push((dst, from_old, src, len)),
+            }
+        }
+    }
+    (marks, segs)
+}
+
+/// Le nombre de carres de chaque liste (pleins, decoupes, deux cotes, translucides) d'apres les marques.
+fn list_totals(m: &[[u32; GROUPS]; SECTIONS + 1]) -> [u32; 4] {
+    std::array::from_fn(|k| m[SECTIONS][LIST_GROUPS[k + 1] - 1])
 }
 
 /// Les indices des carres : 0 1 2, 0 2 3, puis 4 5 6, 4 6 7... les memes pour tous les chunks.
@@ -273,7 +374,9 @@ struct PostU {
 pub const NEAR: f32 = 0.08;
 /// Jusqu'ou portent les ombres du soleil autour de la camera (en blocs).
 pub const SHADOW_REACH: f32 = 72.0;
-pub const FAR: f32 = 600.0;
+/// Le plan le plus lointain : assez loin pour le terrain lointain (n° 47), la profondeur inversee garde la
+/// precision.
+pub const FAR: f32 = 4096.0;
 
 #[derive(Default)]
 pub struct MeshData {
@@ -302,6 +405,8 @@ pub const SECTIONS: usize = shared::chunk::H / 16;
 /// La place d'un maillage dans le grand tampon du terrain (`terrain::Arena`), et le coin de son chunk (`origin`).
 struct GpuMesh {
     v: crate::terrain::Lease,
+    /// Les translucides : leurs indices a eux dans `Gfx::trans_ib`, reranges quand la camera bouge (n° 26).
+    ib: Option<crate::terrain::Lease>,
     origin: u32,
     /// Carres des blocs pleins, puis des faces decoupees, puis de celles qui se voient des deux cotes.
     n: u32,
@@ -312,7 +417,8 @@ struct GpuMesh {
 impl GpuMesh {
     /// L'appel qui dessine les carres `r` (comptes depuis le premier du maillage).
     fn cmd(&self, r: std::ops::Range<u32>) -> wgpu::util::DrawIndexedIndirectArgs {
-        wgpu::util::DrawIndexedIndirectArgs { index_count: (r.end - r.start) * 6, instance_count: 1, first_index: r.start * 6, base_vertex: self.v.start as i32, first_instance: self.origin }
+        let first = self.ib.map_or(0, |ib| ib.start as u32);
+        wgpu::util::DrawIndexedIndirectArgs { index_count: (r.end - r.start) * 6, instance_count: 1, first_index: first + r.start * 6, base_vertex: self.v.start as i32, first_instance: self.origin }
     }
 }
 
@@ -339,11 +445,16 @@ pub struct ChunkMesh {
     /// G21 : quand le chunk est apparu (secondes depuis le lancement du rendu), pour son fondu.
     born: f32,
     /// Debut des tranches, en carres (voir `Packed::marks`).
-    marks: [[u32; 4]; SECTIONS + 1],
+    marks: [[u32; GROUPS]; SECTIONS + 1],
     /// La place du coin du chunk dans `Gfx::origins`.
     origin: u32,
     /// Les faces de chaque tranche reliees par ce qu'on voit a travers (voir `MeshData::links`).
     links: [u64; SECTIONS],
+    /// Le centre de chaque carre translucide (voir `Packed::tc`), et la case de la camera quand ils ont ete ranges.
+    centers: Vec<[f32; 3]>,
+    sorted: Option<[i32; 3]>,
+    /// Voir `Packed::flat`.
+    flat: bool,
 }
 
 /// Les six directions des faces d'une tranche (voir `mesh::section_links`).
@@ -353,19 +464,22 @@ const DIRS6: [(i32, i32, i32); 6] = [(-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0
 /// passer la vue (l'algorithme des grottes de Tommaso Checchi) : on entre dans une tranche par une face, on n'en
 /// ressort que par une face reliee a celle-ci, et toujours en s'eloignant de la camera. Les grottes fermees,
 /// sous les pieds du joueur, ne sont pas dessinees. Par chunk, un bit par tranche.
-fn caves(meshes: &HashMap<(i32, i32), ChunkMesh>, cam: Vec3, start: (i32, i32, i32)) -> HashMap<(i32, i32), u32> {
-    let mut seen: HashMap<(i32, i32), u32> = HashMap::with_capacity(meshes.len());
-    let mut queue = std::collections::VecDeque::new();
-    seen.insert((start.0, start.2), 1 << start.1);
-    queue.push_back((start, None::<usize>));
-    while let Some(((cx, sy, cz), from)) = queue.pop_front() {
-        let Some(m) = meshes.get(&(cx, cz)) else { continue };
-        let links = m.links[sy as usize];
+///
+/// n° 13 de l'audit Horizon : sur des tableaux denses (une case par chunk), et, quand seuls des maillages sont
+/// arrives, sur un fil a part (`CaveWorker`) : l'image garde la recherche d'avant en attendant.
+fn caves(g: &CaveGrid, cam: Vec3, start: (i32, i32, i32)) -> Cave {
+    let mut seen = vec![0u32; g.links.len()];
+    let mut queue = std::collections::VecDeque::with_capacity(4096);
+    if let Some(i0) = g.idx(start.0, start.2) {
+        seen[i0] = 1 << start.1;
+        queue.push_back((start.0, start.1, start.2, 6usize));
+    }
+    while let Some((cx, sy, cz, from)) = queue.pop_front() {
+        let Some(i) = g.idx(cx, cz).filter(|&i| g.has[i]) else { continue };
+        let links = g.links[i][sy as usize];
         for (f, d) in DIRS6.iter().enumerate() {
-            if let Some(e) = from {
-                if links >> (e * 6 + f) & 1 == 0 {
-                    continue;
-                }
+            if from < 6 && links >> (from * 6 + f) & 1 == 0 {
+                continue;
             }
             let n = (cx + d.0, sy + d.1, cz + d.2);
             if n.1 < 0 || n.1 >= SECTIONS as i32 {
@@ -376,23 +490,103 @@ fn caves(meshes: &HashMap<(i32, i32), ChunkMesh>, cam: Vec3, start: (i32, i32, i
             if Vec3::new(d.0 as f32, d.1 as f32, d.2 as f32).dot(center - cam) <= 0.0 {
                 continue;
             }
-            if !meshes.contains_key(&(n.0, n.2)) {
-                continue;
-            }
-            let bits = seen.entry((n.0, n.2)).or_insert(0);
-            if *bits >> n.1 & 1 == 0 {
-                *bits |= 1 << n.1;
+            let Some(j) = g.idx(n.0, n.2).filter(|&j| g.has[j]) else { continue };
+            if seen[j] >> n.1 & 1 == 0 {
+                seen[j] |= 1 << n.1;
                 // On entre dans la voisine par la face opposee.
-                queue.push_back((n, Some(f ^ 1)));
+                queue.push_back((n.0, n.1, n.2, f ^ 1));
             }
         }
     }
-    seen
+    Cave { x0: g.x0, z0: g.z0, w: g.w, h: g.h, has: g.has.clone(), seen }
+}
+
+/// Les liens des tranches de tous les chunks, dans un tableau dense (voir `caves`).
+struct CaveGrid {
+    x0: i32,
+    z0: i32,
+    w: i32,
+    h: i32,
+    links: Vec<[u64; SECTIONS]>,
+    has: Vec<bool>,
+}
+
+impl CaveGrid {
+    fn of(meshes: &HashMap<(i32, i32), ChunkMesh>) -> CaveGrid {
+        let (mut lo, mut hi) = ((i32::MAX, i32::MAX), (i32::MIN, i32::MIN));
+        for &(cx, cz) in meshes.keys() {
+            (lo, hi) = ((lo.0.min(cx), lo.1.min(cz)), (hi.0.max(cx), hi.1.max(cz)));
+        }
+        let (w, h) = if meshes.is_empty() { (0, 0) } else { (hi.0 - lo.0 + 1, hi.1 - lo.1 + 1) };
+        let mut g = CaveGrid { x0: lo.0, z0: lo.1, w, h, links: vec![[0; SECTIONS]; (w * h) as usize], has: vec![false; (w * h) as usize] };
+        for (&(cx, cz), m) in meshes {
+            let i = ((cz - g.z0) * w + cx - g.x0) as usize;
+            (g.links[i], g.has[i]) = (m.links, true);
+        }
+        g
+    }
+
+    fn idx(&self, cx: i32, cz: i32) -> Option<usize> {
+        let (x, z) = (cx - self.x0, cz - self.z0);
+        (x >= 0 && z >= 0 && x < self.w && z < self.h).then(|| (z * self.w + x) as usize)
+    }
+}
+
+/// Ce que la recherche des grottes a trouve : par chunk, un bit par tranche visible.
+struct Cave {
+    x0: i32,
+    z0: i32,
+    w: i32,
+    h: i32,
+    has: Vec<bool>,
+    seen: Vec<u32>,
+}
+
+impl Cave {
+    /// Les tranches visibles du chunk ; un chunk arrive apres la recherche : toutes, en attendant la suivante.
+    fn get(&self, cx: i32, cz: i32) -> u32 {
+        let (x, z) = (cx - self.x0, cz - self.z0);
+        if x < 0 || z < 0 || x >= self.w || z >= self.h {
+            return u32::MAX;
+        }
+        let i = (z * self.w + x) as usize;
+        if self.has[i] { self.seen[i] } else { u32::MAX }
+    }
+}
+
+/// Le fil de la recherche des grottes : une demande a la fois, la reponse reprise a l'image ou elle arrive.
+struct CaveWorker {
+    tx: std::sync::mpsc::Sender<(CaveGrid, Vec3, (i32, i32, i32), u64, usize)>,
+    rx: std::sync::mpsc::Receiver<((i32, i32, i32), u64, usize, Cave)>,
+    busy: bool,
+}
+
+impl CaveWorker {
+    fn new() -> Option<CaveWorker> {
+        let (tx, jobs) = std::sync::mpsc::channel::<(CaveGrid, Vec3, (i32, i32, i32), u64, usize)>();
+        let (done, rx) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("grottes".into())
+            .spawn(move || {
+                while let Ok((g, cam, start, uploads, n)) = jobs.recv() {
+                    if done.send((start, uploads, n, caves(&g, cam, start))).is_err() {
+                        return;
+                    }
+                }
+            })
+            .ok()?;
+        Some(CaveWorker { tx, rx, busy: false })
+    }
 }
 
 /// Les suites d'indices a dessiner dans la liste `col` (0 : blocs pleins, 1 : decoupes, 2 : vues des deux cotes,
 /// 3 : transparentes) : les tranches de `mask`, les voisines fusionnees en un seul appel.
-fn runs(marks: &[[u32; 4]; SECTIONS + 1], col: usize, mask: u32) -> impl Iterator<Item = std::ops::Range<u32>> + '_ {
+fn runs(marks: &[[u32; GROUPS]; SECTIONS + 1], col: usize, mask: u32) -> impl Iterator<Item = std::ops::Range<u32>> + '_ {
+    runs_span(marks, col, mask).map(|(r, _, _)| r)
+}
+
+/// Comme `runs`, avec les tranches que couvre chaque suite (de la premiere a celle d'apres la derniere).
+fn runs_span(marks: &[[u32; GROUPS]; SECTIONS + 1], col: usize, mask: u32) -> impl Iterator<Item = (std::ops::Range<u32>, usize, usize)> + '_ {
     let mut s = 0;
     std::iter::from_fn(move || {
         while s < SECTIONS && (mask >> s & 1 == 0 || marks[s][col] == marks[s + 1][col]) {
@@ -401,16 +595,148 @@ fn runs(marks: &[[u32; 4]; SECTIONS + 1], col: usize, mask: u32) -> impl Iterato
         if s >= SECTIONS {
             return None;
         }
-        let start = marks[s][col];
+        let (start, s0) = (marks[s][col], s);
         while s < SECTIONS && (mask >> s & 1 == 1 || marks[s][col] == marks[s + 1][col]) {
             s += 1;
         }
-        Some(start..marks[s][col])
+        Some((start..marks[s][col], s0, s))
     })
 }
 
 /// G21 : la grille des fondus, un octet par chunk, repliee sur 128 × 128 chunks.
 const FADE_GRID: u32 = 128;
+
+/// n° 17 : l'occlusion par la carte graphique (voir `occlusion.wgsl`) : la pyramide de profondeur faite apres le
+/// terrain de chaque image, et le calcul qui retire, a l'image suivante, les appels du terrain caches derriere.
+struct Occlusion {
+    first: wgpu::ComputePipeline,
+    down: wgpu::ComputePipeline,
+    cull: wgpu::ComputePipeline,
+    first_layout: wgpu::BindGroupLayout,
+    down_layout: wgpu::BindGroupLayout,
+    cull_layout: wgpu::BindGroupLayout,
+    ubuf: wgpu::Buffer,
+    boxes: Dyn,
+    pyramid: Option<Pyramid>,
+    /// La camera de l'image ou la pyramide a ete faite, et la place de l'oeil.
+    prev: Option<(Mat4, Vec3)>,
+    /// Allumee pour cette image (voir `render`).
+    wanted: bool,
+}
+
+/// La pyramide de profondeur, faite pour une texture de profondeur de la scene (son numero).
+struct Pyramid {
+    depth_id: wgpu::Id<wgpu::Texture>,
+    /// La moitie de la scene, en pixels (le premier niveau, sans l'arrondi a une puissance de deux).
+    half: (f32, f32),
+    mips: u32,
+    first_size: (u32, u32),
+    first_bind: wgpu::BindGroup,
+    down_binds: Vec<(wgpu::BindGroup, (u32, u32))>,
+    all: wgpu::TextureView,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct CullU {
+    vp: [[f32; 4]; 4],
+    k: [f32; 4],
+    info: [u32; 4],
+}
+
+impl Occlusion {
+    fn new(device: &wgpu::Device) -> Occlusion {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("occlusion"), source: wgpu::ShaderSource::Wgsl(include_str!("occlusion.wgsl").into()) });
+        let c = wgpu::ShaderStages::COMPUTE;
+        let storage = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: c,
+            ty: wgpu::BindingType::StorageTexture { access: wgpu::StorageTextureAccess::WriteOnly, format: wgpu::TextureFormat::R32Float, view_dimension: wgpu::TextureViewDimension::D2 },
+            count: None,
+        };
+        let tex = |binding, sample_type| wgpu::BindGroupLayoutEntry { binding, visibility: c, ty: wgpu::BindingType::Texture { sample_type, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
+        let buf = |binding, ty| wgpu::BindGroupLayoutEntry { binding, visibility: c, ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None }, count: None };
+        let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries });
+        let first_layout = layout("pyramide : premier niveau", &[tex(0, wgpu::TextureSampleType::Depth), storage(1)]);
+        let down_layout = layout("pyramide : niveaux", &[tex(2, wgpu::TextureSampleType::Float { filterable: false }), storage(3)]);
+        let cull_layout = layout(
+            "occlusion",
+            &[
+                buf(4, wgpu::BufferBindingType::Uniform),
+                buf(5, wgpu::BufferBindingType::Storage { read_only: true }),
+                buf(6, wgpu::BufferBindingType::Storage { read_only: false }),
+                tex(7, wgpu::TextureSampleType::Float { filterable: false }),
+            ],
+        );
+        let pipe = |layout: &wgpu::BindGroupLayout, entry: &str| {
+            let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some(entry), bind_group_layouts: &[layout], push_constant_ranges: &[] });
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some(entry), layout: Some(&pl), module: &module, entry_point: entry, compilation_options: Default::default(), cache: None })
+        };
+        Occlusion {
+            first: pipe(&first_layout, "hiz_first"),
+            down: pipe(&down_layout, "hiz_down"),
+            cull: pipe(&cull_layout, "cull"),
+            ubuf: device.create_buffer(&wgpu::BufferDescriptor { label: Some("occlusion"), size: std::mem::size_of::<CullU>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
+            boxes: Dyn::with_usage(device, 1 << 16, wgpu::BufferUsages::STORAGE),
+            first_layout,
+            down_layout,
+            cull_layout,
+            pyramid: None,
+            prev: None,
+            wanted: false,
+        }
+    }
+
+    /// La pyramide pour cette profondeur de scene ; refaite (et la camera d'avant oubliee) si elle a change.
+    fn fit(&mut self, device: &wgpu::Device, depth_tex: &wgpu::Texture, depth: &wgpu::TextureView) {
+        if self.pyramid.as_ref().is_some_and(|p| p.depth_id == depth_tex.global_id()) {
+            return;
+        }
+        self.prev = None;
+        let (w, h) = (depth_tex.width(), depth_tex.height());
+        // Un premier niveau en puissances de deux : chaque case d'un niveau couvre exactement deux sur deux du
+        // precedent (le bord est recopie).
+        let first_size = (w.div_ceil(2).max(1).next_power_of_two(), h.div_ceil(2).max(1).next_power_of_two());
+        let mips = 32 - first_size.0.max(first_size.1).leading_zeros();
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("pyramide de profondeur"),
+            size: wgpu::Extent3d { width: first_size.0, height: first_size.1, depth_or_array_layers: 1 },
+            mip_level_count: mips,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
+            view_formats: &[],
+        });
+        let level = |m: u32| tex.create_view(&wgpu::TextureViewDescriptor { base_mip_level: m, mip_level_count: Some(1), ..Default::default() });
+        let group = |layout: &wgpu::BindGroupLayout, entries: &[wgpu::BindGroupEntry]| device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("pyramide"), layout, entries });
+        let l0 = level(0);
+        let first_bind = group(&self.first_layout, &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(depth) }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&l0) }]);
+        let down_binds = (1..mips)
+            .map(|m| {
+                let (a, b) = (level(m - 1), level(m));
+                let bind = group(&self.down_layout, &[wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&a) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&b) }]);
+                (bind, ((first_size.0 >> m).max(1), (first_size.1 >> m).max(1)))
+            })
+            .collect();
+        let all = tex.create_view(&Default::default());
+        self.pyramid = Some(Pyramid { depth_id: depth_tex.global_id(), half: (w as f32 / 2.0, h as f32 / 2.0), mips, first_size, first_bind, down_binds, all });
+    }
+
+    /// La pyramide, de la profondeur deja dessinee.
+    fn build(&self, enc: &mut wgpu::CommandEncoder) {
+        let Some(p) = &self.pyramid else { return };
+        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("pyramide de profondeur"), timestamp_writes: None });
+        cp.set_pipeline(&self.first);
+        cp.set_bind_group(0, &p.first_bind, &[]);
+        cp.dispatch_workgroups(p.first_size.0.div_ceil(8), p.first_size.1.div_ceil(8), 1);
+        cp.set_pipeline(&self.down);
+        for (bind, (w, h)) in &p.down_binds {
+            cp.set_bind_group(0, bind, &[]);
+            cp.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
+        }
+    }
+}
 
 /// Le temps que la carte graphique passe sur chaque image (mode mesure, `EPICUBE_BENCH`) : deux horodatages,
 /// au debut et a la fin de ses commandes, lus deux images plus tard pour ne jamais l'attendre.
@@ -728,6 +1054,10 @@ pub struct Gfx {
     pub meshes: HashMap<(i32, i32), ChunkMesh>,
     /// Les sommets de tout le terrain, chaque chunk a sa place (voir `terrain`).
     terrain_v: crate::terrain::Arena,
+    /// Les indices des carres translucides de chaque chunk, ranges du plus loin au plus proche des qu'il est pres.
+    trans_ib: crate::terrain::Arena,
+    /// Le tampon de passage des tranches recopiees d'une place a l'autre (`upload_sections`).
+    splice_tmp: Option<wgpu::Buffer>,
     /// Les indices des carres, les memes pour tous (`quad_indices`), et combien de carres ils couvrent.
     quad_ib: wgpu::Buffer,
     quad_cap: u32,
@@ -744,17 +1074,30 @@ pub struct Gfx {
     cmd_buf: Dyn,
     /// La carte enchaine plusieurs appels de dessin en un seul (Vulkan, DirectX 12, Metal).
     multi_draw: bool,
+    /// n° 17 : l'occlusion par la carte graphique, quand elle sait calculer et enchainer les appels
+    /// (`EPICUBE_OCCLUSION=non` la coupe).
+    occ: Option<Occlusion>,
     /// Mode mesure : le temps de la carte pour chaque image.
     timer: Option<GpuTimer>,
     /// Les temps mesures par la carte (millisecondes), depuis le debut de la mesure.
     pub gpu_times: Vec<f32>,
     /// Ne pas dessiner les grottes invisibles (EPICUBE_GROTTES=0 le coupe, pour comparer).
     pub cave_culling: bool,
+    /// n° 45 a 54 : le terrain lointain (voir `lointain`) : le choix des tuiles, leurs sommets dans la carte, les
+    /// indices communs, et le coin de chaque tuile dessinee (un par appel, numero d'instance).
+    pub far: crate::lointain::Far,
+    far_tiles: HashMap<crate::lointain::Key, wgpu::Buffer>,
+    far_ib: wgpu::Buffer,
+    far_origins: Dyn,
+    far_n: u32,
+    pipe_far: Option<wgpu::RenderPipeline>,
     /// Les maillages envoyes depuis le lancement : la recherche des grottes visibles se refait quand il en vient.
     uploads: u64,
     /// La derniere recherche des tranches visibles a travers les grottes : depuis quelle tranche, apres combien
     /// d'envois et pour combien de chunks, et ce qu'elle a trouve (voir `caves`).
-    cave: Option<((i32, i32, i32), u64, usize, HashMap<(i32, i32), u32>)>,
+    cave: Option<((i32, i32, i32), u64, usize, Cave)>,
+    /// Le fil qui la refait quand des maillages arrivent (n° 13).
+    cave_worker: Option<CaveWorker>,
     pub backend: String,
     /// Aucune carte graphique utilisable : Windows calcule l'image sur le processeur, tres lentement.
     pub software: bool,
@@ -906,6 +1249,8 @@ const VTX_ATTRS: [wgpu::VertexAttribute; 5] =
 const TVTX_ATTRS: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![0 => Uint16x4, 1 => Uint16x2, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Unorm8x4];
 const ORIGIN_ATTRS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![5 => Sint32x2];
+const FAR_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4];
+const FAR_ORIGIN_ATTRS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x4];
 const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4];
 
 /// Niveaux de detail de l'atlas : chaque tuile de 64 px se reduit jusqu'a 1 px.
@@ -1147,10 +1492,15 @@ impl Gfx {
                 // Tout le terrain d'une sorte en un seul appel, quand la carte le sait (EPICUBE_MULTI=0 le coupe).
                 required_features: adapter.features() & (wgpu::Features::MULTI_DRAW_INDIRECT | wgpu::Features::INDIRECT_FIRST_INSTANCE | if std::env::var("EPICUBE_BENCH").is_ok() { wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS } else { wgpu::Features::empty() }) & if std::env::var("EPICUBE_MULTI").is_ok_and(|v| v == "0") { wgpu::Features::empty() } else { wgpu::Features::all() },
                 // OpenGL n'offre pas toutes les limites habituelles : on prend ce que la carte sait faire.
+                // Les tampons aussi grands que la carte le permet (le terrain tient dans un seul, n° 4).
                 required_limits: if info.backend == wgpu::Backend::Gl {
                     wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits())
                 } else {
-                    wgpu::Limits::default()
+                    wgpu::Limits {
+                        max_buffer_size: adapter.limits().max_buffer_size.max(wgpu::Limits::default().max_buffer_size),
+                        max_storage_buffer_binding_size: adapter.limits().max_storage_buffer_binding_size.max(wgpu::Limits::default().max_storage_buffer_binding_size),
+                        ..wgpu::Limits::default()
+                    }
                 },
                 // En rendu logiciel la memoire est celle de l'ordinateur : on la reserve par petits blocs.
                 memory_hints: if software { wgpu::MemoryHints::MemoryUsage } else { wgpu::MemoryHints::Performance },
@@ -1475,10 +1825,12 @@ impl Gfx {
                     compilation_options: Default::default(),
                 }),
                 primitive: wgpu::PrimitiveState { cull_mode: cull, ..Default::default() },
+                // n° 16 : profondeur inversee (1 tout pres, 0 au loin) : les nombres a virgule gardent leur precision au
+                // loin, la ou elle manquait.
                 depth_stencil: depth.map(|write| wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
                     depth_write_enabled: write,
-                    depth_compare: wgpu::CompareFunction::LessEqual,
+                    depth_compare: wgpu::CompareFunction::GreaterEqual,
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -1505,6 +1857,12 @@ impl Gfx {
         // Le ciel, dessine apres le terrain au plan le plus lointain : la carte saute les pixels deja couverts (n° 23).
         let pipe_sky = make("ciel", &shader, &pl, "vs_sky", "fs_trans", world, alpha, Some(false), None);
         let pipe_ui = make("interface", &shader, &ui_pl, "vs_ui", "fs_ui", &[ui_layout], alpha, None, None);
+        // n° 47 : le terrain lointain (pas sur WebGL, qui ne sait pas commencer les instances ailleurs qu'a 0).
+        let far_layouts = [
+            wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<crate::lointain::FarVtx>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &FAR_ATTRS },
+            wgpu::VertexBufferLayout { array_stride: 16, step_mode: wgpu::VertexStepMode::Instance, attributes: &FAR_ORIGIN_ATTRS },
+        ];
+        let pipe_far = (info.backend != wgpu::Backend::Gl).then(|| make("terrain lointain", &shader, &pl, "vs_far", "fs_far", &far_layouts, None, Some(true), None));
         // Lueur : sans tenir compte de la profondeur, pour se voir a travers les murs.
         let pipe_glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("lueur"),
@@ -1609,7 +1967,10 @@ impl Gfx {
         let quad_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain : indices des carres"), contents: bytemuck::cast_slice(&quad_indices(quad_cap)), usage: wgpu::BufferUsages::INDEX });
         let origins_cap = 1024;
         let origins = device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : coins des chunks"), size: origins_cap as u64 * 8, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
-        let cmd_buf = Dyn::with_usage(&device, 1 << 16, wgpu::BufferUsages::INDIRECT);
+        let computes = adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS) && info.backend != wgpu::Backend::Gl;
+        let occ = (multi_draw && computes && !software && std::env::var("EPICUBE_OCCLUSION").map_or(true, |v| v != "non")).then(|| Occlusion::new(&device));
+        let cmd_buf = Dyn::with_usage(&device, 1 << 16, wgpu::BufferUsages::INDIRECT | if occ.is_some() { wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::empty() });
+        let trans_ib = crate::terrain::Arena::new(&device, "terrain : indices translucides", 4, 1 << 18, wgpu::BufferUsages::INDEX);
         let timer = device.features().contains(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS).then(|| GpuTimer::new(&device, &queue));
         let (ent_buf, over_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
         let kept = [(); 3].map(|_| KeptBuf { buf: dynbuf(), ver: u64::MAX, n: 0, parts: Vec::new(), shift: 0.0 });
@@ -1662,6 +2023,8 @@ impl Gfx {
                 Err(_) => (None, None),
             }
         };
+        let far_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain lointain : indices"), contents: bytemuck::cast_slice(&crate::lointain::indices()), usage: wgpu::BufferUsages::INDEX });
+        let far_origins = Dyn::new(&device, 4096);
         Gfx {
             software,
             fault,
@@ -1723,7 +2086,9 @@ impl Gfx {
             pipe_clouds,
             rich,
             meshes: HashMap::new(),
+            splice_tmp: None,
             terrain_v,
+            trans_ib,
             quad_ib,
             quad_cap,
             origins,
@@ -1735,11 +2100,19 @@ impl Gfx {
             tpipe_shadow_cut,
             cmd_buf,
             multi_draw,
+            occ,
             timer,
             gpu_times: Vec::new(),
             cave_culling: std::env::var("EPICUBE_GROTTES").map_or(true, |v| v != "0"),
             uploads: 0,
             cave: None,
+            cave_worker: CaveWorker::new(),
+            far: crate::lointain::Far::new(),
+            far_tiles: HashMap::new(),
+            far_ib,
+            far_origins,
+            far_n: 0,
+            pipe_far,
             backend,
             atlas_tex: tex,
             atlas_k: k,
@@ -2020,9 +2393,16 @@ impl Gfx {
             self.quad_cap = quads.next_power_of_two();
             self.quad_ib = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain : indices des carres"), contents: bytemuck::cast_slice(&quad_indices(self.quad_cap)), usage: wgpu::BufferUsages::INDEX });
         }
-        let vl = self.terrain_v.lease(&self.device, &self.queue, v.len() as u64);
+        let vl = self.terrain_v.lease(&self.device, &self.queue, v.len() as u64)?;
         self.terrain_v.write(&self.queue, vl, v);
-        Some(GpuMesh { v: vl, origin, n: n[0], nc: n[1], n2: n[2] })
+        Some(GpuMesh { v: vl, ib: None, origin, n: n[0], nc: n[1], n2: n[2] })
+    }
+
+    /// Une place pour les indices translucides de `quads` carres, dans l'ordre du maillage.
+    fn trans_indices(&mut self, quads: u32) -> Option<crate::terrain::Lease> {
+        let l = self.trans_ib.lease(&self.device, &self.queue, quads as u64 * 6)?;
+        self.trans_ib.write(&self.queue, l, &quad_indices(quads));
+        Some(l)
     }
 
     /// Une place pour le coin d'un chunk.
@@ -2047,6 +2427,9 @@ impl Gfx {
     fn free_mesh(&mut self, m: ChunkMesh) {
         for g in [m.opaque, m.trans].into_iter().flatten() {
             self.terrain_v.release(g.v);
+            if let Some(ib) = g.ib {
+                self.trans_ib.release(ib);
+            }
         }
         self.origins_free.push(m.origin);
     }
@@ -2060,10 +2443,60 @@ impl Gfx {
     }
 
     /// Plus aucun chunk (on quitte la partie, ou le monde change).
+    /// n° 45 a 54 : le terrain lointain de cette image : `wish` None quand il n'y en a pas (reglage, dimension,
+    /// menu) ; `origin` : le coin de l'affichage, en blocs du monde.
+    pub fn far_frame(&mut self, wish: Option<crate::lointain::Wish>, origin: [i32; 2]) {
+        let Some(w) = wish.filter(|_| self.pipe_far.is_some()) else {
+            if self.far.clear() || !self.far_tiles.is_empty() {
+                self.far_tiles.clear();
+            }
+            self.far_n = 0;
+            return;
+        };
+        if self.far.update(&w) {
+            self.far_tiles.clear();
+        }
+        // Quelques tuiles envoyees par image (une tuile : 20 Ko).
+        let n = self.far.ready.len().min(12);
+        for (key, v) in self.far.ready.drain(..n) {
+            let buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain lointain"), contents: bytemuck::cast_slice(&v), usage: wgpu::BufferUsages::VERTEX });
+            self.far_tiles.insert(key, buf);
+            self.far.have.insert(key);
+        }
+        for k in self.far.evict(w.cam) {
+            self.far_tiles.remove(&k);
+        }
+        let origins: Vec<[f32; 4]> = self
+            .far
+            .draw
+            .iter()
+            .map(|&k| {
+                let c = crate::lointain::corner(k);
+                [(c[0] - origin[0]) as f32, 0.0, (c[1] - origin[1]) as f32, 0.0]
+            })
+            .collect();
+        self.far_n = self.far_origins.fill(&self.device, &self.queue, &origins);
+    }
+
+    fn draw_far<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
+        let Some(pipe) = self.pipe_far.as_ref().filter(|_| self.far_n > 0) else { return };
+        pass.set_pipeline(pipe);
+        pass.set_vertex_buffer(1, self.far_origins.buf.slice(..));
+        pass.set_index_buffer(self.far_ib.slice(..), wgpu::IndexFormat::Uint32);
+        let n = (crate::lointain::N * crate::lointain::N * 6 + 4 * crate::lointain::N * 6) as u32;
+        for (i, k) in self.far.draw.iter().enumerate().take(self.far_n as usize) {
+            if let Some(b) = self.far_tiles.get(k) {
+                pass.set_vertex_buffer(0, b.slice(..));
+                pass.draw_indexed(0..n, 0, i as u32..i as u32 + 1);
+            }
+        }
+    }
+
     pub fn clear_meshes(&mut self) {
         self.sync();
         self.meshes.clear();
         self.terrain_v.clear();
+        self.trans_ib.clear();
         self.origins_free.clear();
         self.origins_next = 0;
         self.cave = None;
@@ -2077,13 +2510,40 @@ impl Gfx {
 
     /// Dessine les appels `range` de `cmds` (deja copies dans `cmd_buf`) : en un seul appel si la carte sait les
     /// enchainer, un par un sinon.
+    /// La passe de la scene : `clear` la commence (avec la couleur du fond), sinon elle reprend ce qui est dessine.
+    fn scene_pass<'e>(&'e self, enc: &'e mut wgpu::CommandEncoder, clear: Option<wgpu::Color>) -> wgpu::RenderPass<'e> {
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("scene"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &self.targets.color,
+                resolve_target: None,
+                ops: wgpu::Operations { load: clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear), store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &self.targets.depth,
+                depth_ops: Some(wgpu::Operations { load: if clear.is_some() { wgpu::LoadOp::Clear(0.0) } else { wgpu::LoadOp::Load }, store: wgpu::StoreOp::Store }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        pass.set_bind_group(0, &self.bind, &[]);
+        pass.set_bind_group(1, &self.targets.scene_bind, &[]);
+        pass
+    }
+
     fn draw_kind<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], range: std::ops::Range<usize>) {
+        self.draw_kind_with(pass, cmds, range, &self.quad_ib);
+    }
+
+    /// Comme `draw_kind`, avec ces indices-la (ceux des translucides).
+    fn draw_kind_with<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], range: std::ops::Range<usize>, ib: &'a wgpu::Buffer) {
         if range.is_empty() {
             return;
         }
         pass.set_vertex_buffer(0, self.terrain_v.buf.slice(..));
         pass.set_vertex_buffer(1, self.origins.slice(..));
-        pass.set_index_buffer(self.quad_ib.slice(..), wgpu::IndexFormat::Uint32);
+        pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
         if self.multi_draw {
             pass.multi_draw_indexed_indirect(&self.cmd_buf.buf, (range.start * std::mem::size_of::<wgpu::util::DrawIndexedIndirectArgs>()) as u64, range.len() as u32);
         } else {
@@ -2114,13 +2574,104 @@ impl Gfx {
             }
         };
         let origin = self.origin_slot(key);
-        let (opaque, trans) = (self.gpu_mesh(&p.ov, p.n, origin), self.gpu_mesh(&p.tv, [0; 3], origin));
-        let mesh = ChunkMesh { opaque, trans, lo, hi, born, marks: p.marks, links: m.links, origin };
+        let (opaque, mut trans) = (self.gpu_mesh(&p.ov, p.n, origin), self.gpu_mesh(&p.tv, [0; 3], origin));
+        if let Some(t) = trans.as_mut() {
+            t.ib = self.trans_indices((p.tv.len() / 4) as u32);
+        }
+        let mesh = ChunkMesh { opaque, trans, lo, hi, born, marks: p.marks, links: m.links, origin, centers: p.tc.clone(), sorted: None, flat: p.flat };
         self.uploads += 1;
         self.meshes.insert(key, mesh);
     }
 
-    /// Les blocs translucides du plus loin au plus proche, les particules, ce qui se voit a travers les murs, les lueurs.
+    /// Remplace les tranches `mask` du maillage du chunk par celles de `m` (n° 90 et 93) : le reste est recopie
+    /// d'une place a l'autre dans la carte graphique, sans repasser par le processeur.
+    pub fn upload_sections(&mut self, key: (i32, i32), m: &MeshData, mask: u32) {
+        let mask = mask & crate::mesh::ALL_SECTIONS;
+        if mask == crate::mesh::ALL_SECTIONS || !self.meshes.contains_key(&key) {
+            return self.upload(key, m);
+        }
+        self.sync();
+        let made;
+        let p = match &m.packed {
+            Some(p) => p,
+            None => {
+                made = pack(m, key.0 as f32 * 16.0, key.1 as f32 * 16.0);
+                &made
+            }
+        };
+        let Some(old) = self.meshes.remove(&key) else { return };
+        let (marks, segs) = splice_plan(&old.marks, p, mask);
+        let t = list_totals(&marks);
+        let new_n = [t[0], t[1], t[2]];
+        let totals = [new_n.iter().sum::<u32>(), t[3]];
+        if totals[0].max(totals[1]) > self.quad_cap {
+            self.quad_cap = totals[0].max(totals[1]).next_power_of_two();
+            self.quad_ib = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain : indices des carres"), contents: bytemuck::cast_slice(&quad_indices(self.quad_cap)), usage: wgpu::BufferUsages::INDEX });
+        }
+        // Les places d'abord (le tampon peut grandir), puis les ecritures et les copies dans le tampon du moment.
+        let leases = totals.map(|n| (n > 0).then(|| self.terrain_v.lease(&self.device, &self.queue, n as u64 * 4)).flatten());
+        let stride = std::mem::size_of::<TVtx>() as u64;
+        let olds = [old.opaque.as_ref().map(|g| g.v), old.trans.as_ref().map(|g| g.v)];
+        let fresh = [&p.ov, &p.tv];
+        let need: u64 = segs.iter().flatten().filter(|g| g.1).map(|g| g.3 as u64 * 4 * stride).sum();
+        if need > self.splice_tmp.as_ref().map_or(0, |b| b.size()) {
+            self.splice_tmp = Some(self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : tranches recopiees"), size: need.next_power_of_two(), usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
+        }
+        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("terrain : tranches") });
+        let mut back = Vec::new();
+        let mut at = 0u64;
+        for list in 0..2 {
+            let Some(l) = leases[list] else { continue };
+            for &(dst, from_old, src, len) in &segs[list] {
+                let (dst_b, len_b) = ((l.start + dst as u64 * 4) * stride, len as u64 * 4 * stride);
+                if from_old {
+                    let (Some(o), Some(tmp)) = (olds[list], &self.splice_tmp) else { continue };
+                    enc.copy_buffer_to_buffer(&self.terrain_v.buf, (o.start + src as u64 * 4) * stride, tmp, at, len_b);
+                    back.push((at, dst_b, len_b));
+                    at += len_b;
+                } else {
+                    let v = &fresh[list][src as usize * 4..(src + len) as usize * 4];
+                    self.queue.write_buffer(&self.terrain_v.buf, dst_b, bytemuck::cast_slice(v));
+                }
+            }
+        }
+        if let Some(tmp) = &self.splice_tmp {
+            for (from, to, len) in back {
+                enc.copy_buffer_to_buffer(tmp, from, &self.terrain_v.buf, to, len);
+            }
+        }
+        self.queue.submit(Some(enc.finish()));
+        let (mut lo, mut hi) = (old.lo, old.hi);
+        for v in m.ov.iter().chain(m.tv.iter()) {
+            lo = lo.min(v.pos[1]);
+            hi = hi.max(v.pos[1]);
+        }
+        let mut links = old.links;
+        for (s, l) in links.iter_mut().enumerate() {
+            if mask >> s & 1 == 1 {
+                *l = m.links[s];
+            }
+        }
+        let origin = old.origin;
+        let opaque = leases[0].map(|v| GpuMesh { v, ib: None, origin, n: new_n[0], nc: new_n[1], n2: new_n[2] });
+        let trans = leases[1].map(|v| GpuMesh { v, ib: self.trans_indices(totals[1]), origin, n: 0, nc: 0, n2: 0 });
+        let mut centers = vec![[0f32; 3]; totals[1] as usize];
+        for &(dst, from_old, src, len) in &segs[1] {
+            let from = if from_old { &old.centers } else { &p.tc };
+            centers[dst as usize..(dst + len) as usize].copy_from_slice(&from[src as usize..(src + len) as usize]);
+        }
+        for g in [old.opaque, old.trans].into_iter().flatten() {
+            self.terrain_v.release(g.v);
+            if let Some(ib) = g.ib {
+                self.trans_ib.release(ib);
+            }
+        }
+        let flat = old.flat && p.flat && centers.iter().all(|c| c[1] == centers[0][1]);
+        let mesh = ChunkMesh { opaque, trans, lo, hi, born: old.born, marks, links, origin, centers, sorted: None, flat };
+        self.uploads += 1;
+        self.meshes.insert(key, mesh);
+    }
+
     /// Attend que l'image precedente soit partie par le fil d'envoi : rien ne doit etre ecrit dans la file avant
     /// (ce serait applique a l'image deja encodee). Puis lit le chrono et rend la ceinture de transfert.
     pub fn sync(&mut self) {
@@ -2180,10 +2731,11 @@ impl Gfx {
         }
     }
 
+    /// Les blocs translucides du plus loin au plus proche, les particules, ce qui se voit a travers les murs, les lueurs.
     #[allow(clippy::too_many_arguments)]
     fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], trans: std::ops::Range<usize>, over_n: u32, through_n: u32, glow_n: u32, planes: &[glam::Vec4; 6]) {
         pass.set_pipeline(&self.tpipe_trans);
-        self.draw_kind(pass, cmds, trans);
+        self.draw_kind_with(pass, cmds, trans, &self.trans_ib.buf);
         pass.set_pipeline(&self.pipe_trans);
         if !self.improved {
             if over_n > 0 {
@@ -2274,21 +2826,59 @@ impl Gfx {
         };
         write_belt(&self.device, &mut self.belt, &mut enc, &self.ctx.pbuf, bytemuck::bytes_of(&pu));
 
+        crate::prof::mark("gpu:tri");
+        // n° 26 : les carres translucides des chunks proches, ranges du plus loin au plus proche quand la camera change
+        // de case (les indices seulement) ; plus loin, ils gardent l'ordre de leur dernier rangement.
+        {
+            let cell = [cam.x.floor() as i32, cam.y.floor() as i32, cam.z.floor() as i32];
+            let (queue, ib) = (&self.queue, &self.trans_ib);
+            for (&(cx, cz), m) in self.meshes.iter_mut() {
+                let Some(l) = m.trans.as_ref().and_then(|g| g.ib) else { continue };
+                let (dx, dz) = (cx as f32 * 16.0 + 8.0 - cam.x, cz as f32 * 16.0 + 8.0 - cam.z);
+                if m.flat || m.sorted == Some(cell) || dx * dx + dz * dz > 48.0 * 48.0 || m.centers.len() < 2 {
+                    continue;
+                }
+                m.sorted = Some(cell);
+                let d: Vec<f32> = m.centers.iter().map(|c| Vec3::from(*c).distance_squared(cam)).collect();
+                let mut order: Vec<u32> = (0..m.centers.len() as u32).collect();
+                order.sort_unstable_by(|a, b| d[*b as usize].total_cmp(&d[*a as usize]));
+                let idx: Vec<u32> = order.iter().flat_map(|&q| [0, 1, 2, 0, 2, 3].map(|k| q * 4 + k)).collect();
+                ib.write(queue, l, &idx);
+            }
+        }
         // Chunks visibles : seuls ceux qui coupent la pyramide de vue sont dessines, du plus proche au plus lointain.
         let planes = frustum(&Mat4::from_cols_array_2d(&u.view_proj));
         let _ = fwd;
         // Les tranches qu'on peut voir a travers les grottes, depuis celle de la camera : refaites quand la camera
         // change de tranche ou qu'un maillage arrive. Hors du monde (au-dessus, en dessous, dans un chunk pas
         // encore maille), tout se voit.
+        crate::prof::mark("gpu:grottes");
         let start = ((cam.x / 16.0).floor() as i32, (cam.y / 16.0).floor() as i32, (cam.z / 16.0).floor() as i32);
         let cull = self.cave_culling && (0..SECTIONS as i32).contains(&start.1) && self.meshes.contains_key(&(start.0, start.2));
-        if cull && !self.cave.as_ref().is_some_and(|c| c.0 == start && c.1 == self.uploads && c.2 == self.meshes.len()) {
-            self.cave = Some((start, self.uploads, self.meshes.len(), caves(&self.meshes, cam, start)));
+        // n° 13 : la camera change de tranche : refaite tout de suite. Seuls des maillages sont arrives : refaite par
+        // le fil des grottes, l'image garde la precedente (les chunks arrives depuis s'y voient en entier).
+        if let Some(w) = self.cave_worker.as_mut() {
+            while let Ok(r) = w.rx.try_recv() {
+                w.busy = false;
+                if cull && r.0 == start {
+                    self.cave = Some(r);
+                }
+            }
+        }
+        let same_start = self.cave.as_ref().is_some_and(|c| c.0 == start);
+        let stale = !self.cave.as_ref().is_some_and(|c| c.1 == self.uploads && c.2 == self.meshes.len());
+        if cull && (!same_start || (stale && self.cave_worker.is_none())) {
+            self.cave = Some((start, self.uploads, self.meshes.len(), caves(&CaveGrid::of(&self.meshes), cam, start)));
+        } else if cull && stale {
+            if let Some(w) = self.cave_worker.as_mut().filter(|w| !w.busy) {
+                w.busy = w.tx.send((CaveGrid::of(&self.meshes), cam, start, self.uploads, self.meshes.len())).is_ok();
+            }
         }
         let cave = self.cave.as_ref().filter(|_| cull).map(|c| &c.3);
+        crate::prof::mark("gpu:visibles");
         // Dans chaque chunk visible, les tranches de 16 couches qui coupent la pyramide (un peu elargies : une
         // forme peut depasser de sa case) : les autres ne sont pas dessinees.
-        let mut visible: Vec<(f32, &ChunkMesh, u32)> = self
+        let mut visible: Vec<(f32, &ChunkMesh, u32, (i32, i32))> = self
             .meshes
             .iter()
             .filter_map(|(&(cx, cz), m)| {
@@ -2298,7 +2888,7 @@ impl Gfx {
                     return None;
                 }
                 let mut mask = 0u32;
-                let through = cave.map_or(u32::MAX, |c| c.get(&(cx, cz)).copied().unwrap_or(0));
+                let through = cave.map_or(u32::MAX, |c| c.get(cx, cz));
                 if through == 0 {
                     return None;
                 }
@@ -2309,10 +2899,11 @@ impl Gfx {
                     }
                 }
                 let d = (lo + hi) * 0.5 - cam;
-                Some((d.x * d.x + d.z * d.z, m, mask))
+                Some((d.x * d.x + d.z * d.z, m, mask, (cx, cz)))
             })
             .collect();
         visible.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        crate::prof::mark("gpu:fondu");
         // G21 : le fondu des chunks qui apparaissent (ChunkSectionFadeInTime) : de la couleur du brouillard a la leur.
         {
             let now = self.t0.elapsed().as_secs_f32();
@@ -2342,14 +2933,17 @@ impl Gfx {
         }
         self.drawn = (
             visible.len(),
-            visible.iter().map(|(_, m, mask)| (0..4).flat_map(|col| runs(&m.marks, col, *mask)).map(|r| r.end - r.start).sum::<u32>()).sum::<u32>() * 2,
+            visible.iter().map(|(_, m, mask, _)| (0..GROUPS).flat_map(|col| runs(&m.marks, col, *mask)).map(|r| r.end - r.start).sum::<u32>()).sum::<u32>() * 2,
         );
 
         // Les appels de dessin du terrain, par sorte, copies en une fois pour la carte. Les ombres : tout ce qui est
         // autour de la camera ; la scene : les tranches visibles, du plus proche au plus lointain (les translucides,
         // a l'inverse).
+        crate::prof::mark("gpu:appels");
         let mut cmds: Vec<wgpu::util::DrawIndexedIndirectArgs> = Vec::with_capacity(visible.len() * 8);
         let mut kinds: [std::ops::Range<usize>; KINDS] = Default::default();
+        // n° 17 : la boite de chaque appel du terrain opaque (bas, haut), pour l'occlusion.
+        let mut boxes: Vec<[f32; 8]> = Vec::new();
         let shadows = self.shadow_size > 0 && u.fx[2] > 0.0;
         let shadow_key = (bytemuck::cast::<[[f32; 4]; 4], [u32; 16]>(u.shadow_vp), self.uploads, self.meshes.len(), self.shadow_size);
         let shadow_fresh = shadows && self.shadow_key != Some(shadow_key);
@@ -2370,16 +2964,44 @@ impl Gfx {
                 Kind::ShadowFull | Kind::ShadowCut => {}
                 Kind::Full | Kind::Cut | Kind::TwoSided => {
                     let col = kind as usize - Kind::Full as usize;
-                    for (_, m, mask) in visible.iter() {
+                    for (_, m, mask, (cx, cz)) in visible.iter() {
                         let Some(g) = &m.opaque else { continue };
                         let base = [0, g.n, g.n + g.nc][col];
-                        cmds.extend(runs(&m.marks, col, *mask).map(|r| g.cmd(base + r.start..base + r.end)));
+                        // n° 7 : les faces d'une orientation ne se voient que du bon cote de leur plan ; tout le chunk
+                        // (ou toute la tranche, en hauteur) est du mauvais cote : elles ne sont pas envoyees. Deux
+                        // blocs de marge : une forme peut depasser de sa case.
+                        let (x0, z0) = (*cx as f32 * 16.0, *cz as f32 * 16.0);
+                        let below = (0..SECTIONS).filter(|&s| cam.y > s as f32 * 16.0 - 2.0).fold(0u32, |a, s| a | 1 << s);
+                        let above = (0..SECTIONS).filter(|&s| cam.y < s as f32 * 16.0 + 18.0).fold(0u32, |a, s| a | 1 << s);
+                        let seen = [cam.x < x0 + 18.0, cam.x > x0 - 2.0, true, true, cam.z < z0 + 18.0, cam.z > z0 - 2.0, true];
+                        for g_ in LIST_GROUPS[col]..LIST_GROUPS[col + 1] {
+                            let d = g_ - LIST_GROUPS[col];
+                            let dm = if col < 2 && !seen[d] {
+                                0
+                            } else if col < 2 && d == 2 {
+                                *mask & above
+                            } else if col < 2 && d == 3 {
+                                *mask & below
+                            } else {
+                                *mask
+                            };
+                            if dm != 0 {
+                                for (r, s0, s1) in runs_span(&m.marks, g_, dm) {
+                                    cmds.push(g.cmd(base + r.start..base + r.end));
+                                    let y0 = (s0 as f32 * 16.0 - 2.0).max(m.lo - 1.0);
+                                    let y1 = (s1 as f32 * 16.0 + 2.0).min(m.hi + 1.0).max(y0);
+                                    boxes.push([x0 - 2.0, y0, z0 - 2.0, 0.0, x0 + 18.0, y1, z0 + 18.0, 0.0]);
+                                }
+                            }
+                        }
                     }
                 }
                 Kind::Trans => {
-                    for (_, m, mask) in visible.iter().rev() {
+                    // Tout le chunk d'un coup : ses carres sont ranges du plus loin au plus proche, d'une tranche a
+                    // l'autre.
+                    for (_, m, _, _) in visible.iter().rev() {
                         let Some(g) = &m.trans else { continue };
-                        cmds.extend(runs(&m.marks, 3, *mask).map(|r| g.cmd(r)));
+                        cmds.push(g.cmd(0..m.centers.len() as u32));
                     }
                 }
             }
@@ -2388,6 +3010,47 @@ impl Gfx {
         if self.multi_draw {
             let bytes: Vec<u8> = cmds.iter().flat_map(|c| c.as_bytes().to_vec()).collect();
             self.cmd_buf.fill_belt(&self.device, &mut self.belt, &mut enc, &bytes);
+        }
+        crate::prof::mark("gpu:prepare");
+        // n° 17 : les appels du terrain opaque caches derriere ce qui etait dessine a l'image d'avant sont retires par
+        // la carte (zero instance). Un grand saut de la camera (teleportation) : tout est dessine.
+        let occ_range = kinds[Kind::Full as usize].start..kinds[Kind::TwoSided as usize].end;
+        // Elle ne sert que s'il y a beaucoup a cacher : la pyramide coute environ 0,35 ms (la carte doit relire la
+        // profondeur au milieu de l'image) ; sur un Mac Intel, a 8 chunks de vue, elle ne retirait rien. Allumee
+        // au-dela de 320 chunks visibles, eteinte en dessous de 240.
+        if let Some(occ) = self.occ.as_mut() {
+            occ.wanted = if occ.wanted { visible.len() >= 240 } else { visible.len() > 320 };
+            if !occ.wanted {
+                occ.prev = None;
+            }
+        }
+        let hiz = self.pano.is_none() && self.occ.as_ref().is_some_and(|o| o.wanted);
+        if let Some(occ) = self.occ.as_mut().filter(|_| hiz) {
+            occ.fit(&self.device, &self.targets.depth_tex, &self.targets.depth);
+            let ready = occ.prev.filter(|p| p.1.distance(cam) < 8.0 && !occ_range.is_empty() && boxes.len() == occ_range.len());
+            if let (Some((vp, eye)), Some(p)) = (ready, occ.pyramid.as_ref()) {
+                let cu = CullU {
+                    vp: vp.to_cols_array_2d(),
+                    k: [eye.distance(cam) + 0.25, p.mips as f32, p.half.0, p.half.1],
+                    info: [occ_range.start as u32, occ_range.len() as u32, 0, 0],
+                };
+                write_belt(&self.device, &mut self.belt, &mut enc, &occ.ubuf, bytemuck::bytes_of(&cu));
+                occ.boxes.fill_belt(&self.device, &mut self.belt, &mut enc, &boxes);
+                let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("occlusion"),
+                    layout: &occ.cull_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry { binding: 4, resource: occ.ubuf.as_entire_binding() },
+                        wgpu::BindGroupEntry { binding: 5, resource: occ.boxes.buf.as_entire_binding() },
+                        wgpu::BindGroupEntry { binding: 6, resource: self.cmd_buf.buf.as_entire_binding() },
+                        wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&p.all) },
+                    ],
+                });
+                let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("occlusion"), timestamp_writes: None });
+                cp.set_pipeline(&occ.cull);
+                cp.set_bind_group(0, &bind, &[]);
+                cp.dispatch_workgroups((occ_range.len() as u32).div_ceil(64), 1, 1);
+            }
         }
 
         // Geometrie de l'image (ciel, creatures, effets, interface) : des tampons gardes d'une image a l'autre.
@@ -2450,23 +3113,7 @@ impl Gfx {
         let split = u.fx[3] > 1.5 && self.targets.depth_copy.is_some();
         {
             // Passe 1 : la scene, hors ecran. L'alpha de l'image garde la lueur des blocs (le halo de la passe finale).
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("scene"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.targets.color,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { a: 0.0, ..color(clear) }), store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.targets.depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            pass.set_bind_group(0, &self.bind, &[]);
-            pass.set_bind_group(1, &self.targets.scene_bind, &[]);
+            let mut pass = self.scene_pass(&mut enc, Some(wgpu::Color { a: 0.0, ..color(clear) }));
 
             // Blocs pleins, du plus proche au plus lointain : les faces tournees vers l'arriere ne sont pas dessinees,
             // et ce qui est cache derriere un bloc deja trace est ecarte avant d'etre colorie.
@@ -2478,6 +3125,19 @@ impl Gfx {
             // Formes vues des deux cotes (plantes, rails, fils), puis creatures et objets.
             pass.set_pipeline(&self.tpipe_two);
             self.draw_kind(&mut pass, &cmds, kinds[Kind::TwoSided as usize].clone());
+            // n° 17 : la pyramide de profondeur du terrain seul (les creatures bougent, les nuages sont translucides),
+            // pour l'image suivante ; la scene reprend ensuite.
+            if hiz {
+                drop(pass);
+                if let Some(occ) = &self.occ {
+                    occ.build(&mut enc);
+                }
+                pass = self.scene_pass(&mut enc, None);
+            }
+            // n° 47 : le terrain lointain, au-dela des vrais chunks.
+            if self.pano.is_none() {
+                self.draw_far(&mut pass);
+            }
             pass.set_pipeline(&self.pipe_opaque);
             if ent_n > 0 {
                 pass.set_vertex_buffer(0, self.ent_buf.buf.slice(..));
@@ -2502,6 +3162,9 @@ impl Gfx {
             if !split {
                 self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
             }
+        }
+        if let Some(occ) = self.occ.as_mut().filter(|_| hiz) {
+            occ.prev = Some((Mat4::from_cols_array_2d(&u.view_proj), cam));
         }
         if split {
             if let Some(copy) = &self.targets.depth_copy {
@@ -2752,8 +3415,48 @@ mod tests {
 
     /// Les shaders se lisent et se valident (wgpu le fait au lancement : une erreur y arreterait le jeu).
     #[test]
+    fn une_tranche_remplacee_donne_le_meme_maillage_que_tout_refaire() {
+        use super::{pack, splice_plan, TVtx};
+        use shared::blocks::*;
+        use std::collections::HashMap;
+        let mut chunks = HashMap::new();
+        for cz in -1..2 {
+            for cx in -1..2 {
+                chunks.insert((cx, cz), shared::gen::generate(0, shared::gen::Seed::current(3), cx, cz));
+            }
+        }
+        let before = crate::mesh::mesh_chunk(&chunks, 0, 0, None).unwrap();
+        let old = pack(&before, 0.0, 0.0);
+        // Un trou, une torche et un bloc de verre dans deux tranches, au bord de l'une d'elles.
+        let c = chunks.get_mut(&(0, 0)).unwrap();
+        let top = (0..shared::chunk::H).rev().find(|&y| c.get(5, y, 5) != AIR).unwrap();
+        c.set(5, top, 5, AIR);
+        c.set(6, top, 5, TORCH);
+        c.set(5, 47, 5, GLASS);
+        c.set(5, 48, 5, AIR);
+        let after = crate::mesh::mesh_chunk(&chunks, 0, 0, None).unwrap();
+        let whole = pack(&after, 0.0, 0.0);
+        // La lumiere change jusqu'a quinze blocs des blocs changes : les tranches a seize blocs pres.
+        let near = |y: usize| (0..super::SECTIONS).filter(move |s| s * 16 + 15 + 16 >= y && s * 16 <= y + 16).fold(0u32, |m, s| m | 1 << s);
+        let mask = near(top) | near(47) | near(48);
+        assert!(mask != crate::mesh::ALL_SECTIONS);
+        let part = pack(&crate::mesh::mesh_sections(&chunks, 0, 0, None, None, mask).unwrap(), 0.0, 0.0);
+        let (marks, segs) = splice_plan(&old.marks, &part, mask);
+        assert_eq!(marks, whole.marks);
+        for (list, (o, f, w)) in [(&old.ov, &part.ov, &whole.ov), (&old.tv, &part.tv, &whole.tv)].into_iter().enumerate() {
+            let total = segs[list].iter().map(|g| g.0 + g.3).max().unwrap_or(0) as usize;
+            let mut v = vec![TVtx { p: [0; 4], uv: [0; 2], color: [0; 4], light: [0; 4], tint: [0; 4] }; total * 4];
+            for &(dst, from_old, src, len) in &segs[list] {
+                let from = if from_old { o } else { f };
+                v[dst as usize * 4..(dst + len) as usize * 4].copy_from_slice(&from[src as usize * 4..(src + len) as usize * 4]);
+            }
+            assert!(v == *w, "liste {list}");
+        }
+    }
+
+    #[test]
     fn les_sommets_compacts_gardent_le_terrain() {
-        use super::{pack, quad_indices};
+        use super::{pack, quad_indices, TVtx};
         use std::collections::HashMap;
         let seed = shared::gen::Seed::current(5);
         let mut chunks = HashMap::new();
@@ -2767,28 +3470,45 @@ mod tests {
         let p = pack(&m, ox, oz);
         assert_eq!(p.ov.len(), (m.oi.len() + m.oc.len() + m.oi2.len()) / 6 * 4);
         assert_eq!(p.tv.len(), m.ti.len() / 6 * 4);
-        // Chaque carre, dans l'ordre de sa liste, retrouve ses sommets a la precision pres.
-        let mut k = 0;
-        for (n, (list, verts, packed)) in [(&m.oi, &m.ov, &p.ov), (&m.oc, &m.ov, &p.ov), (&m.oi2, &m.ov, &p.ov), (&m.ti, &m.tv, &p.tv)].into_iter().enumerate() {
-            if n == 3 {
-                k = 0;
+        // Chaque sommet retrouve sa place a la precision pres.
+        for (a, b) in m.ov.iter().chain(m.tv.iter()).map(|a| (a, TVtx::pack(a, ox, oz))) {
+            let (pos, uv) = b.unpack(ox, oz);
+            for d in 0..3 {
+                assert!((pos[d] - a.pos[d]).abs() <= 0.5 / 2048.0 + 1e-4, "position {:?} -> {:?}", a.pos, pos);
             }
-            for q in list.chunks_exact(6) {
-                for j in 0..4 {
-                    let (a, b) = (&verts[q[0] as usize + j], &packed[k * 4 + j]);
-                    let (pos, uv) = b.unpack(ox, oz);
-                    for d in 0..3 {
-                        assert!((pos[d] - a.pos[d]).abs() <= 0.5 / 2048.0 + 1e-4, "position {:?} -> {:?}", a.pos, pos);
-                    }
-                    assert!((uv[0] - a.uv[0]).abs() <= 1e-5 && (uv[1] - a.uv[1]).abs() <= 1e-5, "uv {:?} -> {:?}", a.uv, uv);
-                    assert_eq!((b.color, b.light, b.tint), (a.color, a.light, a.tint));
-                }
-                k += 1;
-            }
+            assert!((uv[0] - a.uv[0]).abs() <= 1e-5 && (uv[1] - a.uv[1]).abs() <= 1e-5, "uv {:?} -> {:?}", a.uv, uv);
+            assert_eq!((b.color, b.light, b.tint), (a.color, a.light, a.tint));
         }
-        // Les tranches, en carres.
-        for (a, b) in p.marks.iter().zip(m.marks.iter()) {
-            assert_eq!(a.map(|x| x * 6), *b);
+        // Chaque liste garde tous ses carres, ranges par sorte puis par tranche : chaque carre d'une tranche et d'une
+        // orientation est bien a sa place.
+        let t = super::list_totals(&p.marks);
+        for (k, (list, verts)) in [(&m.oi, &m.ov), (&m.oc, &m.ov), (&m.oi2, &m.ov), (&m.ti, &m.tv)].into_iter().enumerate() {
+            assert_eq!(t[k] as usize, list.len() / 6);
+            let base: usize = if k < 3 { t[..k].iter().sum::<u32>() as usize } else { 0 };
+            let packed = if k < 3 { &p.ov } else { &p.tv };
+            let mut want: Vec<Vec<u8>> = Vec::new();
+            let mut got: Vec<Vec<u8>> = Vec::new();
+            for (d, g) in (super::LIST_GROUPS[k]..super::LIST_GROUPS[k + 1]).enumerate() {
+                for s in 0..super::SECTIONS {
+                    for qi in (m.marks[s][k] / 6) as usize..(m.marks[s + 1][k] / 6) as usize {
+                        let q = &list[qi * 6..qi * 6 + 6];
+                        let v = &verts[q[0] as usize..q[0] as usize + 4];
+                        if k < 2 && super::quad_dir(v) != d {
+                            continue;
+                        }
+                        want.push(v.iter().flat_map(|a| bytemuck::bytes_of(&TVtx::pack(a, ox, oz)).to_vec()).collect());
+                    }
+                    for qi in p.marks[s][g]..p.marks[s + 1][g] {
+                        let at = (base + qi as usize) * 4;
+                        got.push(packed[at..at + 4].iter().flat_map(|a| bytemuck::bytes_of(a).to_vec()).collect());
+                    }
+                }
+            }
+            assert_eq!(want, got, "liste {k}");
+        }
+        // Le terrain a des faces dans les six orientations.
+        for d in 0..6 {
+            assert!(p.marks[super::SECTIONS][d] > p.marks[0][d], "orientation {d}");
         }
         assert_eq!(&quad_indices(2)[..], &[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
     }

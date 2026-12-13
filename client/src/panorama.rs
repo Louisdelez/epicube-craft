@@ -81,7 +81,8 @@ pub fn forward(spin: f32) -> Vec3 {
 /// Les reglages du dessin : la camera au centre du cube, `t` les secondes ecoulees.
 pub fn uniforms(spin: f32, w: f32, h: f32, t: f32) -> Uniforms {
     let view = Mat4::look_to_rh(Vec3::ZERO, forward(spin), Vec3::Y);
-    let proj = Mat4::perspective_rh(FOV.to_radians(), w / h.max(1.0), 0.05, 10.0);
+    // Profondeur inversee, comme la scene (voir `gfx`).
+    let proj = Mat4::perspective_rh(FOV.to_radians(), w / h.max(1.0), 10.0, 0.05);
     Uniforms {
         view_proj: (proj * view).to_cols_array_2d(),
         cam: [0.0, 0.0, 0.0, t],

@@ -64,7 +64,8 @@ fn depth_at(c: vec2<i32>) -> f32 {
 
 // Distance a la camera, en blocs.
 fn lin(c: vec2<i32>) -> f32 {
-    let d = depth_at(c);
+    // Profondeur inversee : 1 tout pres, 0 au loin.
+    let d = 1.0 - depth_at(c);
     return p.a.x * p.a.y / (p.a.y - d * (p.a.y - p.a.x));
 }
 
@@ -85,7 +86,7 @@ fn fs_post(i: PO) -> @location(0) vec4<f32> {
     let c = pixel(i.uv);
     var col = textureLoad(scene, c, 0).rgb;
     let d0 = depth_at(c);
-    if (p.b.z > 0.0 && d0 < 0.99999) {
+    if (p.b.z > 0.0 && d0 > 0.00001) {
         let t = i32(p.b.w);
         let dx = vec2<i32>(t, 0);
         let dy = vec2<i32>(0, t);
@@ -122,7 +123,7 @@ fn fs_post(i: PO) -> @location(0) vec4<f32> {
         col = acc / sum;
     }
     // Les effets de l'ordinateur : les nuages en volume devant le ciel, les rayons du soleil, le halo des lumieres.
-    if (p.f.y > 0.0 && d0 >= 0.99999) {
+    if (p.f.y > 0.0 && d0 <= 0.00001) {
         let cl = textureSampleLevel(clouds, smooth_samp, i.uv, 0.0);
         col = col * (1.0 - cl.a) + cl.rgb;
     }
@@ -183,7 +184,7 @@ fn fs_bright(i: PO) -> @location(0) vec4<f32> {
         let s = textureSampleLevel(scene, smooth_samp, i.uv + o, 0.0);
         acc += s.rgb * s.a;
         let d = textureSampleLevel(depth, nearest, i.uv + o, 0.0).r;
-        sky += select(0.0, 1.0, d >= 0.99999);
+        sky += select(0.0, 1.0, d <= 0.00001);
     }
     return vec4<f32>(acc * 0.25, sky * 0.25);
 }

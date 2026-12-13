@@ -20,12 +20,15 @@ struct Job {
     chunks: HashMap<Key, Arc<Chunk>>,
     /// A la surface : la graine et le chunk dans le monde, pour les teintes des pays.
     tint: Option<(shared::gen::Seed, Key)>,
+    /// La lumiere gardee des neuf chunks (n° 85) : elle n'est alors pas recalculee.
+    lights: Option<[Arc<Vec<u8>>; 9]>,
 }
 
 /// Le maillage d'un travail, avec les teintes de ses pays.
 fn build(job: &Job) -> Option<MeshData> {
     let tints = job.tint.map(|(seed, w)| mesh::Tints::new(seed, w.0, w.1));
-    let mut m = mesh::mesh_chunk(&job.chunks, job.key.0, job.key.1, tints.as_ref())?;
+    let lights: Option<[&[u8]; 9]> = job.lights.as_ref().map(|l| std::array::from_fn(|k| l[k].as_slice()));
+    let mut m = mesh::mesh_sections(&job.chunks, job.key.0, job.key.1, tints.as_ref(), lights, mesh::ALL_SECTIONS)?;
     // Pret pour la carte (sommets compacts) ici, plutot que sur le fil de l'image.
     m.packed = Some(crate::gfx::pack(&m, job.key.0 as f32 * 16.0, job.key.1 as f32 * 16.0));
     Some(m)
@@ -98,7 +101,7 @@ impl Mesher {
     }
 
     /// Confie un chunk aux fils de travail. `urgent` : il passe devant les autres (un bloc vient de changer).
-    pub fn submit(&mut self, key: Key, epoch: u32, world: &HashMap<Key, Arc<Chunk>>, urgent: bool, tint: Option<(shared::gen::Seed, Key)>) {
+    pub fn submit(&mut self, key: Key, epoch: u32, world: &HashMap<Key, Arc<Chunk>>, urgent: bool, tint: Option<(shared::gen::Seed, Key)>, lights: Option<[Arc<Vec<u8>>; 9]>) {
         let mut chunks = HashMap::with_capacity(9);
         for dz in -1..=1 {
             for dx in -1..=1 {
@@ -109,7 +112,7 @@ impl Mesher {
                 }
             }
         }
-        let job = Job { key, epoch, chunks, tint };
+        let job = Job { key, epoch, chunks, tint, lights };
         let (lock, wake) = &*self.queue;
         if let Ok(mut q) = lock.lock() {
             if urgent {
@@ -122,7 +125,24 @@ impl Mesher {
         }
     }
 
-    /// Un maillage termine, s'il y en a un.
+    /// n° 96 : un chunk decharge (ou un monde quitte) n'est plus a mailler : ses travaux encore en file sont retires
+    /// avant qu'un fil ne s'en charge. Ceux deja pris finissent et sont jetes a leur arrivee.
+    pub fn cancel(&mut self, keep: impl Fn(Key) -> bool) {
+        let (lock, _) = &*self.queue;
+        if let Ok(mut q) = lock.lock() {
+            let flying = &mut self.flying;
+            q.retain(|j| {
+                let k = keep(j.key);
+                if !k {
+                    flying.remove(&j.key);
+                }
+                k
+            });
+        }
+    }
+
+    /// Un maillage termine, s'il y en a un. Le canal ne fait jamais attendre (n° 98) : il est sans verrou depuis
+    /// Rust 1.67, et `try_recv` rend la main tout de suite.
     pub fn poll(&mut self) -> Option<Done> {
         let done = self.rx.try_recv().ok()?;
         self.flying.remove(&done.key);

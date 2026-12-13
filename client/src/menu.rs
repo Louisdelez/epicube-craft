@@ -1815,6 +1815,11 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 st.chunk_fade = (v * 6.0).round() / 4.0;
                 wd.toggle(x2, row(7.0), cw, bh, "Feuilles découpées", &mut st.cutout_leaves);
                 wd.toggle(x2, row(8.0), cw, bh, "Transparence améliorée", &mut st.improved_transparency);
+                // n° 45 : le terrain lointain, au-dela de la distance de vue (0 : sans).
+                let mut v = st.far_view as f32 / 128.0;
+                let far = if st.far_view <= st.view { "non".to_string() } else { format!("{} chunks", st.far_view) };
+                wd.slider(48, x2, row(9.0), cw, bh, &format!("Terrain lointain : {far}"), &mut v, &mut sh.drag);
+                st.far_view = ((v * 16.0).round() as i32) * 8;
                 let res = match st.res {
                     0 => "auto".to_string(),
                     r => format!("{r} %"),

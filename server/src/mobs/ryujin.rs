@@ -656,6 +656,7 @@ impl Server {
             for cx in -4..=3 {
                 let src = shared::gen::generate(2, seed, cx, cz);
                 self.world.ensure((bx + cx, bz + cz));
+                self.world.encoded.remove(&(bx + cx, bz + cz));
                 let Some(sc) = self.world.chunks.get_mut(&(bx + cx, bz + cz)) else { continue };
                 for lz in 0..16 {
                     for lx in 0..16 {

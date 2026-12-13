@@ -37,7 +37,7 @@ struct U {
 @group(1) @binding(1) var near_samp: sampler;
 
 const NEAR: f32 = 0.08;
-const FAR: f32 = 600.0;
+const FAR: f32 = 4096.0;
 
 // La taille d'une couche de l'atlas : 2048, ou 4096 pour les textures en 128.
 fn atlas_size() -> f32 {
@@ -141,7 +141,8 @@ fn vs_sky(
         t = NEUTRAL;
     }
     var o = vertex(p + u.cam.xyz, uv, c, vec4<f32>(light.xyz, 0.0), t);
-    o.pos.z = o.pos.w * 0.9999995;
+    // Au plan le plus lointain (0 en profondeur inversee).
+    o.pos.z = o.pos.w * 0.0000005;
     return o;
 }
 
@@ -673,8 +674,9 @@ fn waves(p: vec2<f32>, t: f32) -> vec3<f32> {
     return normalize(vec3<f32>(-dx, 1.0, -dz));
 }
 
+// La distance d'une profondeur (inversee : 1 tout pres, 0 au loin).
 fn lin_depth(z: f32) -> f32 {
-    return NEAR * FAR / (FAR - z * (FAR - NEAR));
+    return NEAR * FAR / (FAR - (1.0 - z) * (FAR - NEAR));
 }
 
 @fragment
@@ -755,4 +757,36 @@ fn vs_ui(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) c
 fn fs_ui(i: UO) -> @location(0) vec4<f32> {
     let page = floor(i.uv.y);
     return textureSampleLevel(atlas, samp_ui, vec2<f32>(i.uv.x, i.uv.y - page), i32(page), 0.0) * i.color;
+}
+
+// n° 47 de l'audit Horizon : le terrain lointain, en tuiles simplifiees au-dela des vrais chunks (voir `lointain.rs`).
+// Sa couleur porte deja la pente ; la lumiere du jour et le brouillard s'y ajoutent ici. u.sun.w : le rayon des vrais
+// chunks, en deca duquel il ne se dessine pas.
+struct FarO {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) color: vec3<f32>,
+    @location(1) rel: vec3<f32>,
+};
+
+@vertex
+fn vs_far(@location(0) pos: vec3<f32>, @location(1) color: vec4<f32>, @location(2) origin: vec4<f32>) -> FarO {
+    var o: FarO;
+    let w = pos + origin.xyz;
+    o.pos = u.view_proj * vec4<f32>(w, 1.0);
+    o.color = color.rgb;
+    o.rel = w - u.cam.xyz;
+    return o;
+}
+
+@fragment
+fn fs_far(i: FarO) -> @location(0) vec4<f32> {
+    let flat_d = length(i.rel.xz);
+    if (flat_d < u.sun.w) {
+        discard;
+    }
+    var sky = gamma(pow(0.8, 15.0 * (1.0 - u.params.x))) * u.sun.rgb;
+    let lit = max(sky, vec3<f32>(u.params.w));
+    let f = clamp((length(i.rel) - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
+    let c = mix(i.color * lit, u.fog.rgb, f * f * (3.0 - 2.0 * f));
+    return vec4<f32>(c, 0.0);
 }

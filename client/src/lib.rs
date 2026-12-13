@@ -8,6 +8,8 @@ mod account;
 mod invitations;
 mod assets;
 mod panorama;
+mod relight;
+mod lointain;
 mod atlas;
 mod audio;
 mod browser;
@@ -1990,8 +1992,13 @@ pub struct App {
     markers: HashMap<IVec3, (B, u8, f32)>,
     marker_rng: u64,
     marker_due: f32,
-    /// Lumiere calculee avec les maillages, pour eclairer les entites.
-    light: HashMap<(i32, i32), Vec<u8>>,
+    /// La lumiere de chaque chunk, calculee une fois par le fil de maillage puis tenue a jour bloc par bloc
+    /// (`relight`) : elle eclaire les entites et sert aux maillages suivants, qui ne la recalculent plus (n° 82, 85).
+    light: HashMap<(i32, i32), Arc<Vec<u8>>>,
+    /// Les tranches a remailler ici, dans la meme image, apres un bloc change (n° 93, 94), par chunk.
+    sections: HashMap<(i32, i32), u32>,
+    /// Les tranches remaillees ici pendant qu'un fil maillait le chunk entier : a refaire quand son resultat arrive.
+    since: HashMap<(i32, i32), u32>,
     air: f32,
     hit_cd: f32,
     /// Secondes ecoulees depuis le dernier coup : l'arme revient en garde.
@@ -2123,6 +2130,8 @@ pub struct App {
     send_acc: f32,
     /// Secondes ecoulees depuis le debut de la partie (animations).
     clock: f32,
+    /// Aide au developpement : les commandes de la demo a envoyer plus tard (heure de `clock`, commande).
+    demo_later: Vec<(f32, String)>,
     /// G41 : dans une colonne de bulles au dernier pas (pour le bruit d'entree).
     in_awa: bool,
     /// Intensite de la nausee a l'ecran (0 a 1) : elle monte en 7,5 s sous l'effet et retombe en 1 s.
@@ -2324,6 +2333,8 @@ impl App {
             world: World { chunks: HashMap::new() },
             dirty: HashSet::new(),
             urgent: HashSet::new(),
+            sections: HashMap::new(),
+            since: HashMap::new(),
             mesher: mesher::Mesher::new(),
             chat: chatbox::Chat::default(),
             mic_live: false,
@@ -2531,6 +2542,7 @@ impl App {
             border: Default::default(),
             send_acc: 0.0,
             clock: 0.0,
+            demo_later: Vec::new(),
             in_awa: true,
             spin: 0.0,
             inv: vec![None; 36],
@@ -2867,17 +2879,19 @@ impl App {
                             }
                         }
                         self.world.chunks.insert((cx, cz), Arc::new(c));
-                        // La lumiere deborde sur les voisins : on les reconstruit aussi.
+                        // La lumiere deborde sur les voisins : on les reconstruit aussi, leur lumiere recalculee.
                         for dz in -1..=1 {
                             for dx in -1..=1 {
                                 self.dirty.insert((cx + dx, cz + dz));
+                                self.light.remove(&(cx + dx, cz + dz));
                             }
                         }
                     }
                 }
                 ServerMsg::Unload { cx, cz } => {
                     let (cx, cz) = self.loc_chunk(cx, cz);
-                    self.world.chunks.remove(&(cx, cz));
+                    // n° 83 : le chunk et sa lumiere sont liberes par un fil a part.
+                    shared::fils::jeter((self.world.chunks.remove(&(cx, cz)), self.light.remove(&(cx, cz))));
                     self.banners.remove(&(cx, cz));
                     self.signs.remove(&(cx, cz));
                     self.tanas.remove(&(cx, cz));
@@ -2889,6 +2903,9 @@ impl App {
                     gfx.remove_mesh((cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
+                    self.mesher.cancel(|k| k != (cx, cz));
+                    self.sections.remove(&(cx, cz));
+                    self.since.remove(&(cx, cz));
                     self.light.remove(&(cx, cz));
                 }
                 ServerMsg::BlockChange { pos, b, m } => self.block_change(self.loc_cell(pos), b, m),
@@ -3556,7 +3573,7 @@ impl App {
                     self.rebasing = false;
                     self.pos = self.loc(pos);
                     self.vel = Vec3::ZERO;
-                    self.world.chunks.clear();
+                    shared::fils::jeter((std::mem::take(&mut self.world.chunks), std::mem::take(&mut self.light)));
                     self.banners.clear();
                     self.signs.clear();
                     self.tanas.clear();
@@ -3579,6 +3596,9 @@ impl App {
                     gfx.clear_meshes();
                     self.dirty.clear();
                     self.urgent.clear();
+                    self.mesher.cancel(|_| false);
+                    self.sections.clear();
+                    self.since.clear();
                     self.epoch += 1;
                     self.light.clear();
                     self.mobs.clear();
@@ -3832,6 +3852,8 @@ impl App {
                     }
                     Err(why) => self.lost = Some(why),
                 },
+                // Ne vient jamais du reseau (voir `proto`).
+                ServerMsg::Encoded(_) => {}
             }
         }
     }
@@ -4030,8 +4052,16 @@ impl App {
         // changer (le bloc arrete ou donne la lumiere autrement) : une pousse de ble, un fil qui s'allume sans
         // briller, un niveau d'eau ne remaillent plus les neuf chunks d'alentour.
         let light = blocks::opacity(old) != blocks::opacity(b) || blocks::emit(old, old_m) != blocks::emit(b, m);
+        let done_here = self.relight_here(key, (lx, pos[1], lz), (old, old_m), light);
         for dz in -1..=1 {
             for dx in -1..=1 {
+                if done_here {
+                    break;
+                }
+                // La lumiere n'a pas pu etre tenue a jour : elle sera recalculee avec les maillages.
+                if light {
+                    self.light.remove(&(key.0 + dx, key.1 + dz));
+                }
                 let near = (dx == 0 || (dx < 0 && lx == 0) || (dx > 0 && lx == 15))
                     && (dz == 0 || (dz < 0 && lz == 0) || (dz > 0 && lz == 15));
                 let k = (key.0 + dx, key.1 + dz);
@@ -6488,26 +6518,135 @@ impl App {
         sprint && wish != Vec3::ZERO
     }
 
-    /// Maillages : on recupere ceux que les fils de travail ont termines, puis on leur confie les chunks
-    /// a refaire, les blocs modifies d'abord, les plus proches du joueur ensuite.
-    fn remesh(&mut self, gfx: &mut Gfx) {
+    /// Les neuf chunks autour de `key`, dans l'ordre de `relight::Area` et de `mesh::mesh_sections`.
+    fn around(key: (i32, i32)) -> [(i32, i32); 9] {
+        std::array::from_fn(|k| (key.0 + k as i32 % 3 - 1, key.1 + k as i32 / 3 - 1))
+    }
+
+    /// La lumiere gardee des neuf chunks autour de `key`, si elle est toute la.
+    fn lights_around(&self, key: (i32, i32)) -> Option<[Arc<Vec<u8>>; 9]> {
+        let around = Self::around(key);
+        if around.iter().any(|k| !self.light.contains_key(k)) {
+            return None;
+        }
+        Some(std::array::from_fn(|k| Arc::clone(&self.light[&around[k]])))
+    }
+
+    /// Un bloc vient de changer en (`lx`, `y`, `lz`) du chunk `key` (n° 85, 86, 93) : sa lumiere est tenue a jour sur
+    /// place, et les tranches qu'il touche (lui, ses voisins et les cases dont la lumiere change) seront remaillees
+    /// dans cette image (`remesh`). Faux si la lumiere des neuf chunks n'est pas toute la : ils sont alors refaits en
+    /// entier par les fils de maillage.
+    fn relight_here(&mut self, key: (i32, i32), (lx, y, lz): (i32, i32, i32), old: (B, u8), light: bool) -> bool {
+        // Aide au developpement : EPICUBE_TRANCHES=non garde l'ancien chemin (tout refait par les fils), pour comparer.
+        static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *OFF.get_or_init(|| std::env::var("EPICUBE_TRANCHES").is_ok_and(|v| v == "non")) {
+            return false;
+        }
+        let around = Self::around(key);
+        if around.iter().any(|k| !self.light.contains_key(k) || !self.world.chunks.contains_key(k)) {
+            return false;
+        }
+        let mut touched = Vec::new();
+        if light {
+            let mut taken: Vec<Arc<Vec<u8>>> = around.iter().filter_map(|k| self.light.remove(k)).collect();
+            {
+                let mut it = taken.iter_mut().map(Arc::make_mut);
+                let lights: [&mut Vec<u8>; 9] = std::array::from_fn(|_| it.next().expect("neuf lumieres"));
+                let chunks: [&Chunk; 9] = std::array::from_fn(|k| &*self.world.chunks[&around[k]]);
+                touched = relight::relight(&mut relight::Area { chunks, light: lights }, (lx, y, lz), old);
+            }
+            for (k, l) in around.iter().zip(taken) {
+                self.light.insert(*k, l);
+            }
+        }
+        // Une case touche sa tranche, et celles d'a cote quand elle en borde une (le maillage lit un bloc autour).
+        let sections = &mut self.sections;
+        let mut mark = |x: i32, y: i32, z: i32| {
+            let side = |v: i32, m: i32| -> [Option<i32>; 3] { [Some(0), (v.rem_euclid(m) == 0).then_some(-1), (v.rem_euclid(m) == m - 1).then_some(1)] };
+            for dx in side(x, 16).into_iter().flatten() {
+                for dy in side(y, 16).into_iter().flatten() {
+                    for dz in side(z, 16).into_iter().flatten() {
+                        let (ax, ay, az) = (x + dx, y + dy, z + dz);
+                        if !(0..H as i32).contains(&ay) {
+                            continue;
+                        }
+                        let k = (key.0 + ax.div_euclid(16), key.1 + az.div_euclid(16));
+                        *sections.entry(k).or_default() |= 1 << (ay / 16);
+                    }
+                }
+            }
+        };
+        mark(lx, y, lz);
+        for (x, y, z) in touched {
+            mark(x, y, z);
+        }
+        true
+    }
+
+    /// Maillages : on recupere ceux que les fils de travail ont termines, on remaille ici les tranches touchees par
+    /// un bloc, puis on confie aux fils les chunks a refaire, les blocs modifies d'abord, les plus proches du joueur
+    /// ensuite.
+    fn remesh(&mut self, gfx: &mut Gfx, dt: f32) {
         let start = Instant::now();
+        // n° 30 : l'envoi a la carte prend au plus un quart de l'image (entre 0,25 et 2 ms) ; 6 ms quand beaucoup de
+        // chunks attendent (arrivee dans le monde, teleportation).
+        let budget = if self.dirty.len() > 64 { Duration::from_millis(6) } else { Duration::from_secs_f32((dt / 4.0).clamp(0.000_25, 0.002)) };
         while let Some(done) = self.mesher.poll() {
             // Resultat d'un autre monde, ou d'un chunk decharge entre-temps : il ne sert plus.
             if done.epoch == self.epoch && self.world.chunks.contains_key(&done.key) {
                 if let Some(m) = done.mesh {
                     gfx.upload(done.key, &m);
-                    self.light.insert(done.key, m.light);
+                    // Des tranches ont change ici pendant ce maillage : on les refait, avec la lumiere d'ici.
+                    let redo = self.since.remove(&done.key).unwrap_or(0);
+                    if !m.light.is_empty() && (redo == 0 || !self.light.contains_key(&done.key)) {
+                        self.light.insert(done.key, Arc::new(m.light));
+                    }
+                    if redo != 0 {
+                        *self.sections.entry(done.key).or_default() |= redo;
+                    }
                 }
             }
             // L'envoi a la carte graphique a un cout : on n'y passe pas plus d'une fraction d'image.
-            if start.elapsed() > Duration::from_micros(1500) {
+            if start.elapsed() > budget {
                 break;
             }
         }
         // A la surface, les teintes des pays se lisent dans le chunk du monde (le client dessine autour de son origine).
         let (seed, origin, surface) = (self.world_seed, self.origin, self.dim == 0);
         let tint = |k: (i32, i32)| surface.then_some((seed, (k.0 + origin[0] / 16, k.1 + origin[1] / 16)));
+        // n° 93 et 94 : les tranches touchees par un bloc, maillees ici dans la meme image, les plus proches d'abord,
+        // 2 ms au plus ; plus loin que trois chunks, ou sans la lumiere des voisins, le chunk entier part aux fils.
+        if !self.sections.is_empty() {
+            let (pcx, pcz) = chunk_of(self.pos);
+            let mut todo: Vec<(i32, (i32, i32), u32)> = self.sections.drain().map(|(k, m)| ((k.0 - pcx).pow(2) + (k.1 - pcz).pow(2), k, m)).collect();
+            todo.sort_unstable();
+            let t = Instant::now();
+            for (d, key, mask) in todo {
+                if t.elapsed() > Duration::from_millis(2) {
+                    *self.sections.entry(key).or_default() |= mask;
+                    continue;
+                }
+                if !self.world.chunks.contains_key(&key) {
+                    continue;
+                }
+                let around = Self::around(key);
+                let ready = d <= 9 && gfx.meshes.contains_key(&key) && around.iter().all(|k| self.world.chunks.contains_key(k) && self.light.contains_key(k));
+                if !ready {
+                    self.urgent.insert(key);
+                    continue;
+                }
+                let chunks: HashMap<(i32, i32), &Chunk> = around.iter().map(|k| (*k, &*self.world.chunks[k])).collect();
+                let lights: [&[u8]; 9] = std::array::from_fn(|k| self.light[&around[k]].as_slice());
+                let tints = tint(key).map(|(s, w)| mesh::Tints::new(s, w.0, w.1));
+                if let Some(mut m) = mesh::mesh_sections(&chunks, key.0, key.1, tints.as_ref(), Some(lights), mask) {
+                    m.packed = Some(gfx::pack(&m, key.0 as f32 * 16.0, key.1 as f32 * 16.0));
+                    gfx.upload_sections(key, &m, mask);
+                    if self.mesher.busy(key) {
+                        *self.since.entry(key).or_default() |= mask;
+                    }
+                }
+            }
+        }
         let chunks = &self.world.chunks;
         // Un chunk deja en cours de maillage attend son resultat avant de repartir, pour ne pas se doubler.
         let urgent: Vec<(i32, i32)> = self.urgent.iter().copied().filter(|k| !self.mesher.busy(*k)).collect();
@@ -6515,7 +6654,8 @@ impl App {
             self.urgent.remove(&key);
             self.dirty.remove(&key);
             if chunks.contains_key(&key) {
-                self.mesher.submit(key, self.epoch, chunks, true, tint(key));
+                let lights = self.lights_around(key);
+                self.mesher.submit(key, self.epoch, &self.world.chunks, true, tint(key), lights);
             }
         }
         if self.dirty.is_empty() || !self.mesher.has_room() {
@@ -6524,18 +6664,22 @@ impl App {
         let has_all = |&(cx, cz): &(i32, i32)| (-1..=1).all(|dz| (-1..=1).all(|dx| chunks.contains_key(&(cx + dx, cz + dz))));
         let (pcx, pcz) = chunk_of(self.pos);
         self.dirty.retain(|k| chunks.contains_key(k));
+        // n° 97 : un chunk a refaire hors de la vue attend le retour du joueur (il reste a refaire).
+        let reach = (self.view as i32 + 1).pow(2);
         let mut ready: Vec<(i32, (i32, i32))> = self
             .dirty
             .iter()
             .filter(|k| has_all(k) && !self.mesher.busy(**k))
             .map(|&(cx, cz)| ((cx - pcx).pow(2) + (cz - pcz).pow(2), (cx, cz)))
+            .filter(|&(d, _)| d <= reach)
             .collect();
         ready.sort_unstable();
         for (_, key) in ready {
             if !self.mesher.has_room() {
                 break;
             }
-            self.mesher.submit(key, self.epoch, chunks, false, tint(key));
+            let lights = self.lights_around(key);
+            self.mesher.submit(key, self.epoch, &self.world.chunks, false, tint(key), lights);
             self.dirty.remove(&key);
         }
     }
@@ -6862,10 +7006,18 @@ impl App {
                 // Vitrine de circuits : elle est construite en contrebas, on la regarde de haut.
                 Some("circuits") | Some("ferme") => self.pitch = -0.62,
                 Some("village") => self.pitch = -0.2,
-                // Des commandes au lancement, separees par des points-virgules : « commandes:/temps nuit;/meteo pluie ».
+                // Des commandes au lancement, separees par des points-virgules : « commandes:/temps nuit;/meteo pluie » ;
+                // « @8 » : les suivantes huit secondes apres le lancement.
                 Some(d) if d.starts_with("commandes:") => {
-                    for line in d["commandes:".len()..].split(';').filter(|l| !l.trim().is_empty()) {
-                        self.send_chat(line.trim().to_string());
+                    let mut at = 0.0f32;
+                    for line in d["commandes:".len()..].split(';').map(str::trim).filter(|l| !l.is_empty()) {
+                        if let Some(t) = line.strip_prefix('@').and_then(|t| t.parse::<f32>().ok()) {
+                            at = t;
+                        } else if at <= 0.0 {
+                            self.send_chat(line.to_string());
+                        } else {
+                            self.demo_later.push((self.clock + at, line.to_string()));
+                        }
                     }
                 }
                 _ => {}
@@ -6887,7 +7039,9 @@ impl App {
                 || mesh::VARIED.load(Relaxed) != st.variants
                 || mesh::TUFTS.load(Relaxed) != st.tufts
                 || mesh::CONNECTED.load(Relaxed) != st.connected_glass
+                || mesh::CUT_LEAVES.load(Relaxed) != st.cutout_leaves
             {
+                mesh::CUT_LEAVES.store(st.cutout_leaves, Relaxed);
                 mesh::SMOOTH.store(st.smooth_light, Relaxed);
                 mesh::VARIED.store(st.variants, Relaxed);
                 mesh::TUFTS.store(st.tufts, Relaxed);
@@ -7104,8 +7258,16 @@ impl App {
             self.net.send(ClientMsg::Sprint(sprinting));
         }
         self.sprinting = sprinting;
+        if !self.demo_later.is_empty() {
+            let now = self.clock;
+            let due: Vec<String> = self.demo_later.iter().filter(|(t, _)| *t <= now).map(|(_, c)| c.clone()).collect();
+            self.demo_later.retain(|(t, _)| *t > now);
+            for c in due {
+                self.send_chat(c);
+            }
+        }
         prof::mark("maillage");
-        self.remesh(gfx);
+        self.remesh(gfx, dt);
         prof::mark("scene");
 
         self.time = (self.time + dt / DAY_SECONDS as f32).fract();
@@ -7624,7 +7786,8 @@ impl App {
         let fov = if self.scope > 0.0 { self.fov * shared::hoiban::ZOOM as f32 } else { self.fov };
         // Une vue panoramique couvre 90 degres, dessinee au carre (G109).
         let fov = if pano.is_some() { 90.0 } else { fov };
-        let mut proj = Mat4::perspective_rh(fov.to_radians(), w / h, gfx::NEAR, gfx::FAR);
+        // n° 16 : profondeur inversee (les plans proche et lointain echanges : 1 tout pres, 0 au loin).
+        let mut proj = Mat4::perspective_rh(fov.to_radians(), w / h, gfx::FAR, gfx::NEAR);
         // Nausee : l'image se tord en tournant, comme GameRenderer (intensite au carre, 7 degres par tick).
         if self.spin > 0.0 {
             let f1 = self.spin * self.spin * st.distortion;
@@ -7776,6 +7939,22 @@ impl App {
             fog[3] = 12.0;
             fog_end = fog_end.min(90.0);
         }
+        // n° 45 a 54 : le terrain lointain, a la surface : le brouillard recule jusqu'a son bord.
+        let far_on = self.dim == 0 && st.far_view > st.view && !self.world.chunks.is_empty() && std::env::var("EPICUBE_LOINTAIN").map_or(true, |v| v != "non");
+        if far_on {
+            let far = st.far_view as f32 * 16.0;
+            (fog[3], fog_end) = (fog[3].max(far * 0.45), far - 16.0);
+        }
+        let near_r = ((st.view - 1).max(1) * 16) as f32;
+        gfx.far_frame(
+            far_on.then(|| lointain::Wish {
+                seed: self.world_seed,
+                cam: [eye.x as f64 + self.origin[0] as f64, eye.z as f64 + self.origin[1] as f64],
+                far: st.far_view as f64 * 16.0,
+                near: near_r as f64,
+            }),
+            self.origin,
+        );
         if blind {
             (fog[3], fog_end) = (0.0, 5.0);
         } else if self.fx(shared::effects::DARKNESS).is_some() {
@@ -7857,7 +8036,7 @@ impl App {
             cam: [eye.x, eye.y, eye.z, self.clock],
             fog,
             params: [daylight, fog_end, st.brightness, ambient],
-            sun: [sun_tint[0], sun_tint[1], sun_tint[2], 0.0],
+            sun: [sun_tint[0], sun_tint[1], sun_tint[2], near_r],
             // Textures en 128 : l'atlas a un niveau de detail de plus, le dernier choisi se decale d'autant.
             opts: [st.filtering as f32, (1u32 << st.aniso) as f32, (st.mipmaps as usize + texres::scale() - 1) as f32, st.cutout_leaves as u8 as f32],
             look: [st.light_steps, if st.smooth_light { st.corner_shadows } else { 0.0 }, st.relief, rich as u8 as f32],
@@ -10221,6 +10400,8 @@ impl Shell {
         shared::mods::clear_content();
         audio::drop_mod_clips();
         self.screen = Screen::Title;
+        // n° 107 : la partie quittee, sa memoire retourne au systeme.
+        shared::memoire::rendre();
     }
 
     fn act(&mut self, action: Action, gfx: &mut Gfx) {
@@ -10562,6 +10743,7 @@ impl Shell {
                 gfx.keep(gfx::Kept::Sky, PANO_SKY, &panorama::cube(), &[], 0.0);
                 gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
                 gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
+                gfx.far_frame(None, [0, 0]);
                 gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &ui.v);
             }
         }

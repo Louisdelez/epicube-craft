@@ -1745,7 +1745,12 @@ impl Server {
             })
         };
 
+        // n° 121 : le budget de recherches de chemin, mis de cote pendant le tour d'une creature lointaine.
+        let mut saved_paths: Option<u32> = None;
         for m in mobs.iter_mut() {
+            if let Some(p) = saved_paths.take() {
+                paths = p;
+            }
             let c = cell(m.pos);
             // La patine du karakuri passe avec le temps du monde, meme loin des joueurs.
             if m.kind == mk::KARAKURI {
@@ -1793,6 +1798,14 @@ impl Server {
                     }
                 }
                 continue;
+            }
+            // n° 121 : loin des joueurs (plus de 12 blocs), une creature ne cherche un chemin qu'un tick sur 1 a 20
+            // selon la distance ; entre-temps elle suit celui qu'elle a, comme quand le budget du tick est epuise.
+            let far = players.iter().map(|p| p.1.distance(m.pos)).fold(f64::INFINITY, f64::min);
+            let every = if far.is_finite() && far > 12.0 { (((far - 12.0) / 6.0) as u64 + 1).min(20) } else { 1 };
+            if every > 1 && (self.tick + m.id as u64) % every != 0 {
+                saved_paths = Some(paths);
+                paths = 0;
             }
             // Le cristal reiseki ne bouge pas (voir `ryujin`).
             if m.kind == mk::REISEKI {

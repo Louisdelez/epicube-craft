@@ -917,6 +917,10 @@ pub enum ServerMsg {
     PlayerChat { line: String, name: String, text: String, time: u64, salt: u64, index: u32, sig: Vec<u8> },
     /// Une creature brule (feu, lave, Aura de feu) ou s'eteint : les joueurs la voient en flammes.
     MobFire { id: u32, on: bool },
+    /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
+    /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde.
+    #[serde(skip)]
+    Encoded(std::sync::Arc<Vec<u8>>),
 }
 
 /// G12 : les effets d'ecran de `/filtre` (les post_effect de Minecraft), a partir de 1 : nom, nom anglais.

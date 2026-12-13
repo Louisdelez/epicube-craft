@@ -86,6 +86,9 @@ pub static VARIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 pub static TUFTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 /// Les vitres et les shoji voisins se raccordent (Parametres > Textures).
 pub static CONNECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// n° 10 de l'audit : feuilles decoupees (comme Minecraft « fancy ») ; sans elles, le feuillage est dessine plein et
+/// les faces entre deux feuilles, de toutes especes, ne sont pas faites (bien moins de triangles en foret).
+pub static CUT_LEAVES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// La marque d'une vitre raccordee dans `light.w` : 16 + les cotes raccordes (1 a droite, 2 en bas de sa tuile).
 pub const GLASS_MARK: u8 = 16;
@@ -373,15 +376,28 @@ fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f3
     }
 }
 
-/// Construit le maillage du chunk (cx, cz). Renvoie None tant qu'un voisin manque.
+/// Construit le maillage du chunk (cx, cz). Renvoie None tant qu'un voisin manque. (Le jeu passe par
+/// `mesh_sections` ; les essais, par ici.)
+#[cfg(test)]
 pub fn mesh_chunk<C: std::borrow::Borrow<Chunk>>(chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>) -> Option<MeshData> {
+    mesh_sections(chunks, cx, cz, tint, None, ALL_SECTIONS)
+}
+
+/// Toutes les tranches d'un chunk, une par bit.
+pub const ALL_SECTIONS: u32 = (1 << crate::gfx::SECTIONS) - 1;
+
+/// Le maillage des tranches `mask` du chunk (n° 90) : les autres restent vides (leurs marques se suivent).
+/// `kept` : la lumiere gardee des neuf chunks (n° 82 et 85), dans l'ordre (dz + 1) * 3 + dx + 1 ; elle n'est alors
+/// pas recalculee, et le maillage ne la rend pas (`light` vide). Sans elle, elle est calculee de zero sur toute la
+/// hauteur.
+pub fn mesh_sections<C: std::borrow::Borrow<Chunk>>(chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>, kept: Option<[&[u8]; 9]>, mask: u32) -> Option<MeshData> {
     // Les grandes grilles de travail (pres de 4 Mo par chunk) restent d'un maillage a l'autre, dans chaque fil :
     // elles ne sont plus allouees ni remises a zero en entier a chaque fois.
     thread_local! {
         static GRILLES: std::cell::RefCell<Grilles> = std::cell::RefCell::new(Grilles::default());
     }
     let mut g = GRILLES.with(|g| std::mem::take(&mut *g.borrow_mut()));
-    let out = mesh_with(&mut g, chunks, cx, cz, tint);
+    let out = mesh_with(&mut g, chunks, cx, cz, tint, kept, mask);
     GRILLES.with(|cell| *cell.borrow_mut() = g);
     out
 }
@@ -397,8 +413,21 @@ struct Grilles {
     q: Vec<u32>,
 }
 
-fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>) -> Option<MeshData> {
-    // Toutes les cases de `bl` et `me` sont recopiees des neuf chunks ci-dessous : pas besoin de les vider.
+fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>, kept: Option<[&[u8]; 9]>, mask: u32) -> Option<MeshData> {
+    let mask = mask & ALL_SECTIONS;
+    if mask == 0 {
+        return None;
+    }
+    // Les couches a recopier : toutes pour calculer la lumiere, sinon celles des tranches demandees et deux de plus
+    // de chaque cote (ce que le maillage d'un bloc lit autour de lui).
+    let (ylo, yhi) = if kept.is_none() {
+        (0, H)
+    } else {
+        let first = mask.trailing_zeros() as usize;
+        let last = 31 - mask.leading_zeros() as usize;
+        ((first * 16).saturating_sub(2), ((last + 1) * 16 + 2).min(H))
+    };
+    // Toutes les cases utiles de `bl` et `me` sont recopiees des neuf chunks ci-dessous : pas besoin de les vider.
     g.bl.resize(LAYER * H, 0);
     g.me.resize(LAYER * H, 0);
     let (bl, me) = (&mut g.bl, &mut g.me);
@@ -414,7 +443,7 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                     wet.insert((y * P + dz * 16 + z) * P + dx * 16 + x);
                 }
             }
-            for y in 0..H {
+            for y in ylo..yhi {
                 for z in 0..16 {
                     let s = idx(0, y, z);
                     let d = (y * P + dz * 16 + z) * P + dx * 16;
@@ -425,6 +454,49 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
         }
     }
 
+    let mut out = MeshData::default();
+    if let Some(kept) = kept {
+        // La lumiere gardee des neuf chunks, recopiee dans les couches utiles : rien a recalculer.
+        g.sky.resize(LAYER * H, 0);
+        g.blk.resize(LAYER * H, 0);
+        for dz in 0..3usize {
+            for dx in 0..3usize {
+                let l = kept[dz * 3 + dx];
+                if l.len() < 16 * 16 * H {
+                    return None;
+                }
+                for y in ylo..yhi {
+                    for z in 0..16 {
+                        let s = idx(0, y, z);
+                        let d = (y * P + dz * 16 + z) * P + dx * 16;
+                        for x in 0..16 {
+                            let v = l[s + x];
+                            g.sky[d + x] = v >> 4;
+                            g.blk[d + x] = v & 15;
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        light_from_scratch(g);
+        out.light = vec![0u8; 16 * 16 * H];
+        for y in 0..H {
+            for z in 0..16usize {
+                for x in 0..16usize {
+                    let i = (y * P + z + 16) * P + x + 16;
+                    out.light[idx(x, y, z)] = g.sky[i] << 4 | g.blk[i];
+                }
+            }
+        }
+    }
+    let (bl, me): (&[B], &[u8]) = (&g.bl, &g.me);
+    let (sky, blk): (&[u8], &[u8]) = (&g.sky, &g.blk);
+    mesh_body(out, bl, me, sky, blk, &wet, cx, cz, tint, mask)
+}
+
+/// La lumiere des neuf chunks de `g`, calculee de zero (ciel puis blocs).
+fn light_from_scratch(g: &mut Grilles) {
     // Lumiere du ciel : plein jour au-dessus du premier obstacle de chaque colonne.
     g.sky.clear();
     g.sky.resize(LAYER * H, 0);
@@ -485,17 +557,11 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
         }
     }
     flood(blk, bl, q);
+}
 
-    let mut out = MeshData::default();
-    out.light = vec![0u8; 16 * 16 * H];
-    for y in 0..H {
-        for z in 0..16usize {
-            for x in 0..16usize {
-                let i = (y * P + z + 16) * P + x + 16;
-                out.light[idx(x, y, z)] = sky[i] << 4 | blk[i];
-            }
-        }
-    }
+/// Les carres des tranches `mask` du chunk du milieu des grilles.
+#[allow(clippy::too_many_arguments)]
+fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet: &std::collections::HashSet<usize>, cx: i32, cz: i32, tint: Option<&Tints>, mask: u32) -> Option<MeshData> {
     // Les faces a une seule face visible d'un bloc qui n'est pas plein et opaque (feuilles, dalles, vitres...) passent
     // de `oi` a `oc` une fois le bloc fini : `oi` ne garde que les blocs sans trou, dessines sans `discard`.
     let mut cut: Option<usize> = None;
@@ -506,6 +572,9 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
             cut_out(&mut out, &mut cut);
             out.marks[y / 16] = [out.oi.len() as u32, out.oc.len() as u32, out.oi2.len() as u32, out.ti.len() as u32];
         }
+        if mask >> (y / 16) & 1 == 0 {
+            continue;
+        }
         for z in 0..16usize {
             for x in 0..16usize {
                 let (px, pz) = (x + 16, z + 16);
@@ -513,6 +582,10 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                 let b = bl[i];
                 cut_out(&mut out, &mut cut);
                 if b == AIR {
+                    continue;
+                }
+                // n° 91 : un bloc plein entoure de blocs pleins n'a rien a montrer.
+                if y > 0 && y + 1 < H && opaque(b) && [i - 1, i + 1, i - P, i + P, i - LAYER, i + LAYER].iter().all(|&j| opaque(bl[j])) && (wet.is_empty() || !wet.contains(&i)) {
                     continue;
                 }
                 // Les blocs de mods gardent le `discard` : leur texture peut avoir des trous.
@@ -751,6 +824,7 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                         };
                         // G39 : les parois shoji se dessinent avec l'eau, translucides : on voit au travers de leur papier.
                         let trans = b == WATER || shared::dyes::is_glass(b);
+                        let solid_leaves = shared::woods::is_leaves(b) && !CUT_LEAVES.load(std::sync::atomic::Ordering::Relaxed);
                         for (f, (n, corners)) in FACES.iter().enumerate() {
                             let ny = y as i32 + n[1];
                             if ny < 0 {
@@ -762,6 +836,8 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                             let nb = if b == WATER && ny < H as i32 && wet.contains(&j) { WATER } else { nb };
                             let visible = if opaque(b) {
                                 !opaque(nb)
+                            } else if solid_leaves {
+                                !opaque(nb) && !shared::woods::is_leaves(nb)
                             } else {
                                 (!opaque(nb) && nb != b) || (f == 2 && hgt < 1.0 && nb != b)
                             };
@@ -1007,7 +1083,7 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
     }
     cut_out(&mut out, &mut cut);
     out.marks[H / 16] = [out.oi.len() as u32, out.oc.len() as u32, out.oi2.len() as u32, out.ti.len() as u32];
-    out.links = section_links(bl);
+    out.links = section_links(bl, mask);
     Some(out)
 }
 
@@ -1022,12 +1098,15 @@ fn cut_out(out: &mut MeshData, cut: &mut Option<usize>) {
 /// Pour chaque tranche de 16 couches du chunk du milieu de `bl`, les paires de faces (0 : -x, 1 : +x, 2 : -y,
 /// 3 : +y, 4 : -z, 5 : +z) reliees par des cases qu'on voit a travers : le bit `a * 6 + b` (et `b * 6 + a`).
 /// Le rendu s'en sert pour ne pas dessiner les grottes qu'aucun passage ne laisse voir (`gfx`).
-pub fn section_links(bl: &[B]) -> [u64; crate::gfx::SECTIONS] {
+pub fn section_links(bl: &[B], mask: u32) -> [u64; crate::gfx::SECTIONS] {
     const ALL: u64 = (1 << 36) - 1;
     let mut out = [0u64; crate::gfx::SECTIONS];
     let mut seen = vec![false; 4096];
     let mut stack: Vec<u16> = Vec::with_capacity(4096);
     for (s, links_of) in out.iter_mut().enumerate() {
+        if mask >> s & 1 == 0 {
+            continue;
+        }
         // Les cases de la tranche qui arretent la vue, une fois chacune.
         let mut solid = [false; 4096];
         let mut any = false;
@@ -1282,6 +1361,37 @@ mod tests {
             }
         }
         println!("maillage : {:.2} ms par chunk, {} triangles en moyenne", t.elapsed().as_secs_f64() * 1000.0 / n as f64, tris / n);
+    }
+
+    /// Mesure : `cargo test --profile verif -p client -- --ignored --nocapture vitesse_d_une_tranche`.
+    #[test]
+    #[ignore]
+    fn vitesse_d_une_tranche() {
+        let mut chunks = HashMap::new();
+        for cz in -2..3 {
+            for cx in -2..3 {
+                chunks.insert((cx, cz), shared::gen::generate(0, shared::gen::Seed::current(5), cx, cz));
+            }
+        }
+        let mut lights = HashMap::new();
+        for cz in -1..2 {
+            for cx in -1..2 {
+                lights.insert((cx, cz), mesh_chunk(&chunks, cx, cz, None).unwrap().light);
+            }
+        }
+        let around: Vec<(i32, i32)> = (-1..2).flat_map(|dz| (-1..2).map(move |dx| (dx, dz))).collect();
+        let kept: [&[u8]; 9] = std::array::from_fn(|k| lights[&around[k]].as_slice());
+        let t = web_time::Instant::now();
+        let full = mesh_sections(&chunks, 0, 0, None, Some(kept), ALL_SECTIONS).unwrap();
+        println!("chunk entier, lumiere gardee : {:?} ({} carres)", t.elapsed(), full.ov.len() / 4);
+        let t = web_time::Instant::now();
+        mesh_chunk(&chunks, 0, 0, None).unwrap();
+        println!("chunk entier, lumiere calculee : {:?}", t.elapsed());
+        for s in 0..crate::gfx::SECTIONS {
+            let t = web_time::Instant::now();
+            let m = mesh_sections(&chunks, 0, 0, None, Some(kept), 1 << s).unwrap();
+            println!("tranche {s} : {:?} ({} carres)", t.elapsed(), m.ov.len() / 4 + m.tv.len() / 4);
+        }
     }
 
     /// E2b : le dessus de l'herbe, l'eau et le feuillage prennent la teinte de leur pays ; les flancs de l'herbe et

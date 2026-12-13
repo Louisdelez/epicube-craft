@@ -8,6 +8,8 @@ const OLD_FILE: &str = "voxterra.cfg";
 pub struct Settings {
     /// Distance de vue en chunks.
     pub view: i32,
+    /// n° 45 : le terrain lointain, en chunks (0 : sans) ; au-dela de `view`, des tuiles simplifiees.
+    pub far_view: i32,
     /// Champ de vision vertical, en degres.
     pub fov: f32,
     /// Sensibilite de la souris (1 = normale).
@@ -187,6 +189,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             view: 12,
+            far_view: if cfg!(any(target_os = "windows", target_os = "macos", target_os = "linux")) { 64 } else { 0 },
             fov: 70.0,
             sens: 1.0,
             gui: 0,
@@ -372,6 +375,7 @@ impl Settings {
             let flag = v == "1" || v == "true";
             match k {
                 "vue" => s.view = v.parse().unwrap_or(s.view).clamp(2, 32),
+                "terrain_lointain" => s.far_view = v.parse().unwrap_or(s.far_view).clamp(0, 128),
                 "champ" => s.fov = v.parse().unwrap_or(s.fov).clamp(30.0, 110.0),
                 "sensibilite" => s.sens = v.parse().unwrap_or(s.sens).clamp(0.0, 2.0),
                 "luminosite" => s.brightness = v.parse().unwrap_or(s.brightness).clamp(0.0, 1.0),
@@ -582,6 +586,7 @@ impl Settings {
                 self.toast_time
             )
             + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
+            + &format!("terrain_lointain={}\n", self.far_view)
             + "rendu_version=2\n"
             + &format!("textures_resolution={}\nvariantes_blocs={}\nrelief_blocs={}\nombres_coins={}\naplats_lumiere={}\npacks={}\n", self.tex_res, self.variants as u8, self.relief, self.corner_shadows, self.light_steps, self.packs.join(","))
             + &format!(

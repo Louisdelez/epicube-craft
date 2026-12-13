@@ -30,6 +30,7 @@ impl Server {
         for cz in (o[2] - r).div_euclid(16)..=(o[2] + r).div_euclid(16) {
             for cx in (o[0] - r).div_euclid(16)..=(o[0] + r).div_euclid(16) {
                 self.world.ensure((cx, cz));
+                self.world.encoded.remove(&(cx, cz));
                 let Some(sc) = self.world.chunks.get_mut(&(cx, cz)) else { continue };
                 for lz in 0..16 {
                     for lx in 0..16 {
@@ -69,6 +70,7 @@ impl Server {
         for cz in lo[1].div_euclid(16)..=hi[1].div_euclid(16) {
             for cx in lo[0].div_euclid(16)..=hi[0].div_euclid(16) {
                 self.world.ensure((cx, cz));
+                self.world.encoded.remove(&(cx, cz));
                 let Some(sc) = self.world.chunks.get_mut(&(cx, cz)) else { continue };
                 for lz in 0..16 {
                     for lx in 0..16 {
