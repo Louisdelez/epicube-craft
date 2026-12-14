@@ -31,6 +31,46 @@ impl Rng {
     }
 }
 
+/// n° 112 : un hachage rapide pour les caches de la generation (cles de quelques entiers, jamais choisies par un
+/// joueur) : celui de la bibliotheque standard (SipHash, fait contre les cles hostiles) y prenait un temps notable.
+#[derive(Default, Clone, Copy)]
+pub struct Rapide(u64);
+
+impl std::hash::Hasher for Rapide {
+    fn finish(&self) -> u64 {
+        // Un dernier melange : les bits du haut choisissent la case de la table.
+        let mut z = self.0;
+        z = (z ^ (z >> 32)).wrapping_mul(0xD6E8_FEB8_6659_FD93);
+        z ^ (z >> 32)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.write_u64(*b as u64);
+        }
+    }
+    fn write_u8(&mut self, v: u8) {
+        self.write_u64(v as u64);
+    }
+    fn write_u16(&mut self, v: u16) {
+        self.write_u64(v as u64);
+    }
+    fn write_u32(&mut self, v: u32) {
+        self.write_u64(v as u64);
+    }
+    fn write_i32(&mut self, v: i32) {
+        self.write_u64(v as u32 as u64);
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517C_C1B7_2722_0A95);
+    }
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+}
+
+/// Une table au hachage rapide (`Rapide`).
+pub type TableRapide<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<Rapide>>;
+
 pub fn hash(x: i32, y: i32, z: i32, seed: u32) -> u32 {
     let mut h = seed
         ^ (x as u32).wrapping_mul(0x85EB_CA6B)

@@ -334,7 +334,7 @@ pub fn natural_pays(seed: Seed, x: i32, z: i32) -> Pays {
 /// son coin ; les terres volcaniques prennent la moitie des pics de pierre (en generations 2 et 3).
 pub fn quart_pays(seed: Seed, qx: i32, qz: i32) -> Pays {
     thread_local! {
-        static CACHE: std::cell::RefCell<std::collections::HashMap<(Seed, i32, i32), Pays>> = std::cell::RefCell::new(std::collections::HashMap::new());
+        static CACHE: std::cell::RefCell<crate::util::TableRapide<(Seed, i32, i32), Pays>> = std::cell::RefCell::new(Default::default());
     }
     if let Some(p) = CACHE.with(|m| m.borrow().get(&(seed, qx, qz)).copied()) {
         return p;
@@ -1679,7 +1679,9 @@ fn ores_deep(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) 
                         _ => {}
                     }
                     let mut sub = Rng::new(sub);
-                    for d in rock_blob(&mut sub, size) {
+                    // n° 114 : seulement les cases de ce chunk.
+                    let clip = ([x0 - at[0], 1 - at[1], z0 - at[2]], [x0 + 15 - at[0], H as i32 - 2 - at[1], z0 + 15 - at[2]]);
+                    for d in rock_blob_dans(&mut sub, size, Some(clip)) {
                         let p = [at[0] + d[0], at[1] + d[1], at[2] + d[2]];
                         if !here(p) {
                             continue;
@@ -1752,24 +1754,21 @@ fn ore_vein(seed: Seed, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
 /// ni structures), pour les ouvrages qui touchent les chunks voisins : chaque chunk en tire les memes decisions.
 pub(crate) struct Relief {
     seed: Seed,
-    cols: std::collections::HashMap<(i32, i32), (Vec<f32>, i32)>,
+    /// n° 114 : chaque colonne n'est lue qu'aux blocs demandes.
+    cols: std::collections::HashMap<(i32, i32), crate::chikei::Colonne>,
 }
 
 impl Relief {
     pub(crate) fn new(seed: Seed) -> Self {
         Relief { seed, cols: std::collections::HashMap::new() }
     }
-    fn col(&mut self, x: i32, z: i32) -> &(Vec<f32>, i32) {
+    fn col(&mut self, x: i32, z: i32) -> &crate::chikei::Colonne {
         let seed = self.seed;
-        self.cols.entry((x, z)).or_insert_with(|| {
-            let d = crate::chikei::column_density(seed, x, z);
-            let h = crate::chikei::top(&d);
-            (d, h)
-        })
+        self.cols.entry((x, z)).or_insert_with(|| crate::chikei::Colonne::new(seed, x, z))
     }
     /// Le plus haut bloc plein.
     pub(crate) fn top(&mut self, x: i32, z: i32) -> i32 {
-        self.col(x, z).1
+        self.col(x, z).top()
     }
     pub(crate) fn get(&mut self, x: i32, y: i32, z: i32) -> B {
         if !(0..H as i32).contains(&y) {
@@ -1779,9 +1778,9 @@ impl Relief {
         if crate::chikei::bedrock(seed.n, x, y, z) {
             return BEDROCK;
         }
-        let (d, h) = self.col(x, z);
-        let h = *h;
-        if d[y as usize] > 0.0 {
+        let col = self.col(x, z);
+        let (d, h) = (col.d(y as usize), col.top());
+        if d > 0.0 {
             if y == h {
                 GRASS
             } else if y > h - 4 {
@@ -1796,7 +1795,7 @@ impl Relief {
                 AIR
             }
         } else {
-            match crate::chikei::aquifer_mc(seed, x, y, z, d[y as usize] as f64) {
+            match crate::chikei::aquifer_mc(seed, x, y, z, d as f64) {
                 0 => AIR,
                 1 => WATER,
                 2 => LAVA,
@@ -2566,22 +2565,20 @@ fn lush_patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, ceiling: bool) {
         ((0..16).contains(&lx) && (0..16).contains(&lz) && (0..H as i32).contains(&y)).then(|| (c.get(lx as usize, y as usize, lz as usize), c.m[idx(lx as usize, y as usize, lz as usize)]))
     };
     // Le relief tel que le voient tous les chunks : la densite, la mer et les nappes (ni galeries ni structures).
-    let mut cols: HashMap<(i32, i32), (Vec<f32>, i32)> = HashMap::new();
+    // n° 114 : les colonnes autour du chunk ne sont lues qu'aux blocs demandes.
+    let mut cols: HashMap<(i32, i32), crate::chikei::Colonne> = HashMap::new();
     let mut world = |x: i32, y: i32, z: i32| -> u8 {
         if !(0..H as i32).contains(&y) {
             return 3;
         }
-        let (d, h) = cols.entry((x, z)).or_insert_with(|| {
-            let d = crate::chikei::column_density(seed, x, z);
-            let h = crate::chikei::top(&d);
-            (d, h)
-        });
-        if d[y as usize] > 0.0 {
+        let col = cols.entry((x, z)).or_insert_with(|| crate::chikei::Colonne::new(seed, x, z));
+        let (d, h) = (col.d(y as usize), col.top());
+        if d > 0.0 {
             SOLID
-        } else if y > *h {
+        } else if y > h {
             (y <= sea) as u8
         } else {
-            match crate::chikei::aquifer_mc(seed, x, y, z, d[y as usize] as f64) {
+            match crate::chikei::aquifer_mc(seed, x, y, z, d as f64) {
                 0 => AIRY,
                 3 => SOLID,
                 _ => 1,
@@ -3036,6 +3033,111 @@ fn infested_veins(c: &mut Chunk, rng: &mut Rng) {
 /// `size` / 4, tourne au hasard et un peu penche ; le long de lui, `size` boules dont le rayon gonfle au milieu.
 /// Rend les cases prises, autour de (0, 0, 0).
 pub fn rock_blob(rng: &mut Rng, size: i32) -> Vec<[i32; 3]> {
+    rock_blob_dans(rng, size, None)
+}
+
+/// n° 114 : `rock_blob`, seulement les cases de la boite `clip` (bornes comprises, autour du centre de l'amas) : celles
+/// d'un chunk, pour l'amas d'un voisin qui n'y deborde qu'en partie. Le hasard est tire en entier, les cases sortent
+/// triees (x, y, z) comme celles de l'amas entier.
+pub fn rock_blob_dans(rng: &mut Rng, size: i32, clip: Option<([i32; 3], [i32; 3])>) -> Vec<[i32; 3]> {
+    let turn = rng.f() * std::f32::consts::PI;
+    let reach = size as f32 / 8.0;
+    let (sx, sz) = (turn.sin() * reach, turn.cos() * reach);
+    let (ya, yb) = ((rng.range(0, 3) - 2) as f32, (rng.range(0, 3) - 2) as f32);
+    // n° 112 : les boules d'abord (le hasard tire dans le meme ordre), puis leurs cases marquees dans une grille de
+    // bits a leur mesure, lue dans l'ordre (x, y, z) : les cases sortent triees et uniques, comme avant, sans table
+    // hachee ni tri (la moitie du temps de la generation passait la).
+    let balls: Vec<([f32; 3], f32)> = (0..size)
+        .map(|i| {
+            let t = i as f32 / size as f32;
+            let c = [sx - 2.0 * sx * t, ya + (yb - ya) * t, sz - 2.0 * sz * t];
+            let r = (((std::f32::consts::PI * t).sin() + 1.0) * rng.f() * size as f32 / 16.0 + 1.0) / 2.0;
+            (c, r)
+        })
+        .collect();
+    let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
+    for (c, r) in &balls {
+        for a in 0..3 {
+            lo[a] = lo[a].min((c[a] - r).floor() as i32);
+            hi[a] = hi[a].max((c[a] + r).floor() as i32);
+        }
+    }
+    if let Some((a, b)) = clip {
+        for k in 0..3 {
+            lo[k] = lo[k].max(a[k]);
+            hi[k] = hi[k].min(b[k]);
+        }
+    }
+    if balls.is_empty() || (0..3).any(|k| lo[k] > hi[k]) {
+        return Vec::new();
+    }
+    let n = [(hi[0] - lo[0] + 1) as usize, (hi[1] - lo[1] + 1) as usize, (hi[2] - lo[2] + 1) as usize];
+    let mut grid = vec![false; n[0] * n[1] * n[2]];
+    for (c, r) in &balls {
+        let (a, b) = (c.map(|v| (v - r).floor() as i32), c.map(|v| (v + r).floor() as i32));
+        let rr = r * r;
+        // La case est dans la boule si (dx² + dy²) + dz² < r², comme avant. La somme ne fait que croitre avec |dz| :
+        // une rangee (x, y) dont dx² + dy² atteint deja r² est vide, et une rangee pleine se parcourt depuis son
+        // centre jusqu'a la premiere case dehors, de chaque cote.
+        for x in a[0].max(lo[0])..=b[0].min(hi[0]) {
+            let dx = x as f32 + 0.5 - c[0];
+            for y in a[1].max(lo[1])..=b[1].min(hi[1]) {
+                let dy = y as f32 + 0.5 - c[1];
+                let s = dx * dx + dy * dy;
+                if s >= rr {
+                    continue;
+                }
+                let row = ((x - lo[0]) as usize * n[1] + (y - lo[1]) as usize) * n[2];
+                let inside = |z: i32| {
+                    let dz = z as f32 + 0.5 - c[2];
+                    s + dz * dz < rr
+                };
+                // La case du centre de la rangee (celle dont |dz| est le plus petit), puis vers chaque bout.
+                let mid = (c[2] - 0.5).round() as i32;
+                let mid = mid.clamp(a[2], b[2]);
+                let (zlo, zhi) = (a[2].max(lo[2]), b[2].min(hi[2]));
+                let mut z = mid;
+                while z <= b[2] && inside(z) {
+                    if z >= zlo && z <= zhi {
+                        grid[row + (z - lo[2]) as usize] = true;
+                    }
+                    z += 1;
+                }
+                let mut z = mid - 1;
+                while z >= a[2] && inside(z) {
+                    if z >= zlo && z <= zhi {
+                        grid[row + (z - lo[2]) as usize] = true;
+                    }
+                    z -= 1;
+                }
+            }
+        }
+    }
+    let mut v = Vec::with_capacity(grid.iter().filter(|b| **b).count());
+    for x in 0..n[0] {
+        for y in 0..n[1] {
+            for z in 0..n[2] {
+                if grid[(x * n[1] + y) * n[2] + z] {
+                    v.push([x as i32 + lo[0], y as i32 + lo[1], z as i32 + lo[2]]);
+                }
+            }
+        }
+    }
+    v
+}
+
+/// Le hasard d'un amas (`rock_blob`) tire sans le construire.
+fn rock_blob_passe(rng: &mut Rng, size: i32) {
+    let _ = rng.f();
+    let _ = (rng.range(0, 3), rng.range(0, 3));
+    for _ in 0..size {
+        let _ = rng.f();
+    }
+}
+
+/// L'ancienne facon (table hachee puis tri), gardee pour verifier la nouvelle.
+#[cfg(test)]
+fn rock_blob_ancien(rng: &mut Rng, size: i32) -> Vec<[i32; 3]> {
     let turn = rng.f() * std::f32::consts::PI;
     let reach = size as f32 / 8.0;
     let (sx, sz) = (turn.sin() * reach, turn.cos() * reach);
@@ -3081,7 +3183,15 @@ fn rock_blobs(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
                 let rock = block(fam);
                 for _ in 0..n {
                     let at = [ncx * 16 + rng.range(0, 16), rng.range(lo, hi + 1), ncz * 16 + rng.range(0, 16)];
-                    for d in rock_blob(&mut rng, 64) {
+                    // n° 114 : un amas trop loin pour deborder dans ce chunk n'est pas construit ; son hasard est
+                    // tire quand meme, pour que les suivants restent les memes.
+                    let reach = 64 / 8 + 64 / 16 + 3;
+                    if at[0] < cx * 16 - reach || at[0] >= cx * 16 + 16 + reach || at[2] < cz * 16 - reach || at[2] >= cz * 16 + 16 + reach {
+                        rock_blob_passe(&mut rng, 64);
+                        continue;
+                    }
+                    let clip = ([cx * 16 - at[0], 1 - at[1], cz * 16 - at[2]], [cx * 16 + 15 - at[0], H as i32 - 2 - at[1], cz * 16 + 15 - at[2]]);
+                    for d in rock_blob_dans(&mut rng, 64, Some(clip)) {
                         let (x, y, z) = (at[0] + d[0] - cx * 16, at[1] + d[1], at[2] + d[2] - cz * 16);
                         if !(0..16).contains(&x) || !(0..16).contains(&z) || !(1..H as i32 - 1).contains(&y) {
                             continue;
@@ -7033,25 +7143,29 @@ mod tests {
         }
     }
 
-    /// n° 112-114 : la generation actuelle (relief, grottes, nappes, decor), sur des chunks neufs a chaque tour, pour
-    /// la mesurer et l'observer au profileur. `EPICUBE_CHRONO_S` : la duree (3 s par defaut).
-    /// `cargo test --profile verif -p shared -- --ignored chrono_actuel --nocapture`.
+    /// n° 112 : les amas de roche sortent de la grille de bits tels qu'ils sortaient de la table hachee triee, et le
+    /// hasard en ressort au meme point.
     #[test]
-    #[ignore]
-    fn chrono_actuel() {
-        let secs: f64 = std::env::var("EPICUBE_CHRONO_S").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
-        let seed = Seed::current(424242);
-        let began = std::time::Instant::now();
-        let mut n = 0u32;
-        let mut cx = 0;
-        while began.elapsed().as_secs_f64() < secs {
-            for cz in 0..8 {
-                std::hint::black_box(generate(0, seed, cx, cz));
-                n += 1;
+    fn amas_de_roche_identiques() {
+        for s in 0..400u64 {
+            for size in [8, 16, 33, 64] {
+                let (mut a, mut b) = (Rng::new(s * 7919 + 1), Rng::new(s * 7919 + 1));
+                assert_eq!(rock_blob(&mut a, size), rock_blob_ancien(&mut b, size), "amas {s}, taille {size}");
+                assert_eq!(a.f(), b.f());
+                // Decoupe dans une boite : les memes cases, celles de la boite.
+                let clip = ([-3, -1, -5], [4, 2, 1]);
+                let (mut e, mut f) = (Rng::new(s * 7919 + 1), Rng::new(s * 7919 + 1));
+                let want: Vec<[i32; 3]> = rock_blob_ancien(&mut f, size).into_iter().filter(|p| (0..3).all(|k| p[k] >= clip.0[k] && p[k] <= clip.1[k])).collect();
+                assert_eq!(rock_blob_dans(&mut e, size, Some(clip)), want, "amas {s} decoupe");
+                assert_eq!(e.f(), f.f());
+                // Sans le construire, le hasard en ressort au meme point.
+                let mut c = Rng::new(s * 7919 + 1);
+                rock_blob_passe(&mut c, size);
+                let mut d = Rng::new(s * 7919 + 1);
+                rock_blob(&mut d, size);
+                assert_eq!(c.f(), d.f());
             }
-            cx += 1;
         }
-        println!("generation actuelle : {:.2} ms par chunk ({n} chunks)", began.elapsed().as_secs_f64() * 1000.0 / n as f64);
     }
 
     /// Les bois : la place de chacun parmi les terres boisees, et ses arbres par chunk (les essais gardes, puis ceux

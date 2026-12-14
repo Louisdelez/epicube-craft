@@ -261,7 +261,7 @@ struct Levels {
 
 fn corner(world: Seed, ix: i32, iz: i32) -> Rc<Levels> {
     thread_local! {
-        static CACHE: RefCell<HashMap<(Seed, i32, i32), Rc<Levels>>> = RefCell::new(HashMap::new());
+        static CACHE: RefCell<crate::util::TableRapide<(Seed, i32, i32), Rc<Levels>>> = RefCell::new(Default::default());
     }
     if let Some(c) = CACHE.with(|m| m.borrow().get(&(world, ix, iz)).cloned()) {
         return c;
@@ -356,6 +356,47 @@ pub fn column_density(seed: Seed, x: i32, z: i32) -> Vec<f32> {
     (0..H).map(|y| at(&col, y)).collect()
 }
 
+/// n° 114 : une colonne lue a la demande : la densite des seuls blocs demandes, et son sol (`top`), sans calculer ses
+/// 384 blocs. Pour qui n'en lit que quelques-uns (les grottes luxuriantes, le relief vu des chunks voisins) ; les
+/// valeurs sont celles de `column_density`.
+pub struct Colonne {
+    col: Option<Levels>,
+    /// Monde tatami : son sol.
+    flat: i32,
+    top: i32,
+}
+
+impl Colonne {
+    pub fn new(seed: Seed, x: i32, z: i32) -> Colonne {
+        if let Some(f) = crate::sekai::flat_of(seed) {
+            let g = if f.layers.is_empty() { -1 } else { crate::sekai::flat_ground(f) };
+            return Colonne { col: None, flat: g, top: g.clamp(0, H as i32 - 1) * (g >= 0) as i32 };
+        }
+        let col = levels(seed, x, z);
+        let top = top_of(&col);
+        Colonne { col: Some(col), flat: 0, top }
+    }
+
+    /// La densite du bloc `y` (comme `column_density(..)[y]`).
+    pub fn d(&self, y: usize) -> f32 {
+        match &self.col {
+            Some(col) => at(col, y),
+            None => {
+                if y as i32 <= self.flat {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+        }
+    }
+
+    /// Le plus haut bloc plein (comme `top(&column_density(..))`).
+    pub fn top(&self) -> i32 {
+        self.top
+    }
+}
+
 /// Le plus haut bloc plein d'une colonne (0 s'il n'y en a pas).
 pub fn top(dens: &[f32]) -> i32 {
     dens.iter().rposition(|d| *d > 0.0).unwrap_or(0) as i32
@@ -367,7 +408,29 @@ pub fn top_at(seed: Seed, x: i32, z: i32) -> i32 {
         return crate::sekai::flat_ground(f);
     }
     let col = levels(seed, x, z);
-    (0..H).rev().find(|y| at(&col, *y) > 0.0).unwrap_or(0) as i32
+    top_of(&col)
+}
+
+/// Le plus haut bloc plein d'une colonne de niveaux (0 s'il n'y en a pas). n° 114 : une cellule dont les deux niveaux
+/// sont nettement negatifs est de l'air d'un bout a l'autre (la densite d'un bloc y est entre les deux, et les nouilles
+/// ne creusent que la pierre) : on la saute sans lire ses blocs. « Nettement » laisse de la place aux arrondis de
+/// l'interpolation ; une cellule douteuse est lue bloc par bloc, comme avant.
+fn top_of(col: &Levels) -> i32 {
+    let mut k = (H - 1) / CELL_H as usize;
+    loop {
+        let (a, b) = (col.d[k], col.d[(k + 1).min(LEVELS - 1)]);
+        let air = a.max(b) < -(a.abs() + b.abs()) * 1.0e-4;
+        if !air {
+            let (lo, hi) = (k * CELL_H as usize, ((k + 1) * CELL_H as usize).min(H));
+            if let Some(y) = (lo..hi).rev().find(|y| at(col, *y) > 0.0) {
+                return y as i32;
+            }
+        }
+        if k == 0 {
+            return 0;
+        }
+        k -= 1;
+    }
 }
 
 /// G81 : le bloc (x, y, z) du relief est-il plein (avant l'eau et les grottes creusees) ?
@@ -470,8 +533,8 @@ fn global_fluid(y: i32) -> Fluid {
 const SURFACE_SAMPLES: [[i32; 2]; 13] = [[0, 0], [-2, -1], [-1, -1], [0, -1], [1, -1], [-3, 0], [-2, 0], [-1, 0], [1, 0], [-2, 1], [-1, 1], [0, 1], [1, 1]];
 
 thread_local! {
-    static PRELIM: RefCell<HashMap<(Seed, i32, i32), i32>> = RefCell::new(HashMap::new());
-    static AQUIFERS: RefCell<HashMap<(Seed, i32, i32, i32), Fluid>> = RefCell::new(HashMap::new());
+    static PRELIM: RefCell<crate::util::TableRapide<(Seed, i32, i32), i32>> = RefCell::new(Default::default());
+    static AQUIFERS: RefCell<crate::util::TableRapide<(Seed, i32, i32, i32), Fluid>> = RefCell::new(Default::default());
 }
 
 /// La surface preliminaire (en Y de Minecraft), lue par quarts de bloc comme le NoiseChunk.
@@ -686,6 +749,35 @@ pub fn density_at(seed: Seed, x: i32, y: i32, z: i32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    /// n° 114 : une colonne lue a la demande donne les memes densites et le meme sol que la colonne entiere.
+    #[test]
+    fn colonne_a_la_demande() {
+        for seed in [Seed::current(424242), Seed::current(3).with_kind(crate::sekai::GROTTE)] {
+            for i in 0..200 {
+                let (x, z) = (i * 41 - 4000, (i * 67) % 3001 - 1500);
+                let full = column_density(seed, x, z);
+                let col = Colonne::new(seed, x, z);
+                assert_eq!(col.top(), top(&full), "colonne {x} {z}");
+                for (y, d) in full.iter().enumerate() {
+                    assert_eq!(col.d(y).to_bits(), d.to_bits(), "colonne {x} {z}, bloc {y}");
+                }
+            }
+        }
+    }
+
+    /// n° 114 : sauter les cellules d'air trouve le meme sol que la lecture bloc par bloc.
+    #[test]
+    fn sol_trouve_en_sautant_l_air() {
+        for seed in [Seed::current(424242), Seed::current(7), Seed::current(3).with_kind(crate::sekai::GROTTE)] {
+            for i in 0..600 {
+                let (x, z) = (i * 37 - 9000, (i * 53) % 4001 - 2000);
+                let col = levels(seed, x, z);
+                let naive = (0..H).rev().find(|y| at(&col, *y) > 0.0).unwrap_or(0) as i32;
+                assert_eq!(top_of(&col), naive, "colonne {x} {z}");
+            }
+        }
+    }
+
     use super::*;
 
     /// G66 : les nappes de Minecraft : la lave sous −54, la mer au-dessus du fond, des nappes noyees et seches sous
