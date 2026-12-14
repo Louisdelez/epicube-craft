@@ -27,13 +27,13 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 1 | Sommets de terrain de 24 octets | Fait le 13/12 (`gfx.rs`, `TVtx`) | ✅ |
-| 2 | Une face de cube entière en **un seul** enregistrement de 24 octets, déployé par le shader (4 × moins que 4 sommets), gardé seulement s'il redonne les sommets à l'identique | 4 sommets par face | ❌ |
+| 2 | Une face de cube entière en **un seul** enregistrement de 24 octets, déployé par le shader (4 × moins que 4 sommets), gardé seulement s'il redonne les sommets à l'identique | Pas fait (14/12) : nos sommets de terrain font déjà 24 octets (96 par face) ; une face en un seul enregistrement demande un second chemin de dessin complet (le coin du chunk passe aujourd'hui par le numéro d'instance, que les faces prendraient), ses ombres et son occlusion. C'est le plus gros gain de mémoire qui reste (161 Mo de terrain pour 349 chunks sur notre Mac) | ❌ |
 | 3 | Un seul grand tampon pour tout le terrain | Fait le 13/12 (`terrain.rs`) | ✅ |
 | 4 | Ce tampon grandit de 1,5 × (plafonné), se compacte (32 Mo par image au plus), libère ses pages sur un autre fil 4 images plus tard | Grandit de moitié, sans dépasser ce que la carte permet ; tampons aussi grands que la carte le permet (13/12 ; avant, il doublait et dépassait les 256 Mo permis dès 24 chunks de vue : **tout le terrain disparaissait**). Pas encore de compactage ni de libération sur un autre fil | 🟡 |
 | 5 | Un tableau d'indices partagé par tous les carrés | Fait le 13/12 | ✅ |
 | 6 | Un seul appel de dessin par sorte de terrain (`multi_draw_indexed_indirect`) | Fait le 13/12 | ✅ |
 | 7 | **Faces rangées par orientation** (6 directions + « autres ») : les faces tournées dos à la caméra ne sont pas dessinées (≈ la moitié du terrain), ordre en Z (Morton) dans chaque plan | Fait le 13/12 : faces pleines et découpées rangées par orientation (6 + autres), tranche par tranche ; une orientation tournée dos à la caméra pour tout le chunk (ou toute la tranche, en hauteur) n'est pas envoyée. Pas d'ordre Morton | 🟡 |
-| 8 | Paquets de 64 carrés (« meshlets ») avec leur petite boîte, pour un tri plus fin | Non | ❌ |
+| 8 | Paquets de 64 carrés (« meshlets ») avec leur petite boîte, pour un tri plus fin | Pas fait (14/12) : dépend du n° 2 ; nos tranches de 16 × 16 × 16 sont déjà écartées une à une par la carte (n° 17) | ❌ |
 | 9 | Passe des blocs pleins sans `discard` (garde le test de profondeur anticipé, surtout sur les puces Apple) | `fs_solid` pour toutes les cartes | ✅ |
 | 10 | Feuilles : faces intérieures retirées, ou feuilles intérieures rendues pleines (plusieurs modes) | Fait le 13/12 : sans « feuilles découpées », le feuillage est plein et les faces entre deux feuilles, de toutes espèces, ne sont pas faites | ✅ |
 | 11 | Glace opaque en option (moins de translucide) | Déjà le cas : notre glace est un bloc plein et opaque, dessinée avec les blocs pleins (vérifié le 13/12) | ✅ |
@@ -43,9 +43,9 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 15 | Colonnes rangées en tableau dense (une colonne hors champ rejette ses 24 tranches d'un coup), tri par seaux | En partie : un chunk hors champ écarte toutes ses tranches d'un coup (test du chunk, puis des tranches) ; table de hachage et tri comparatif gardés : 0,15 ms par image à 24 chunks de vue, le gain possible est faible | 🟡 |
 | 16 | **Profondeur inversée** (Z inversé) : meilleure précision au loin, nécessaire au n° 17 | Fait le 13/12 : profondeur inversée (1 tout près, 0 au loin), plan lointain repoussé à 4 096 blocs | ✅ |
 | 17 | **Occlusion par la carte graphique** en deux passes (pyramide de profondeur Hi-Z) : ce qui est caché derrière une colline n'est pas dessiné ; + 8 à 48 % d'images à 32 chunks sur un Mac M4 Pro | Écrite le 13/12 (`occlusion.wgsl`) : pyramide de profondeur après le terrain, appels retirés par la carte à l'image suivante, boîtes grossies du chemin de la caméra ; une passe, pas deux. Allumée au-delà de 320 chunks visibles. Sur Mac Intel (Radeon Pro 5500M), pas de gain mesuré : la pyramide coûte ≈ 0,35 ms (la carte relit la profondeur au milieu de l'image) | 🟡 |
-| 18 | Tri des tranches **entièrement par la carte** (calcul + `multi_draw_indexed_indirect_count`) | Non (Vulkan seulement, donc Windows et Linux) | ❌ |
+| 18 | Tri des tranches **entièrement par la carte** (calcul + `multi_draw_indexed_indirect_count`) | Pas fait (14/12) : mesuré, le tri des tranches et le choix des visibles coûtent 0,05 ms de processeur par image (107 chunks dessinés), l'occlusion est déjà faite par la carte (n° 17) : le gain serait sous 0,1 ms ici ; utile à très grande distance | ❌ |
 | 19 | Réglage automatique du n° 18 : essayé, gardé seulement s'il fait gagner | Seuil fixe (chunks visibles), pas d'essai mesuré | 🟡 |
-| 20 | Quand la carte ne sait pas enchaîner les appels (Metal), un petit calcul recopie tous les indices et dessine **en un seul appel** (− 0,5 à 1,3 ms de processeur sur Mac) | Sur Metal, un appel par tranche (émulé) | ❌ |
+| 20 | Quand la carte ne sait pas enchaîner les appels (Metal), un petit calcul recopie tous les indices et dessine **en un seul appel** (− 0,5 à 1,3 ms de processeur sur Mac) | Pas fait (14/12) : sur Mac, le jeu prend Vulkan (MoltenVK), qui enchaîne les appels en un seul ; Metal n'est pris que sur demande (EPICUBE_BACKEND=metal), où les appels un par un coûtent 0,16 ms par image (107 chunks) | ❌ |
 | 21 | Validation des appels indirects de wgpu coupée en version publiée (un dixième du rendu sur Metal) | Cette validation n'existe pas encore dans notre wgpu 22 | ➖ |
 | 22 | Fondu d'apparition des chunks sans données en plus | Fait (grille des fondus) | ✅ |
 | 23 | **Ciel dessiné après le terrain**, au plan lointain : la carte saute tous les pixels de ciel cachés | Fait le 13/12 : ciel dessiné après tout l'opaque, au plan le plus lointain (`vs_sky`) | ✅ |
@@ -58,7 +58,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 |---|---|---|---|
 | 26 | Les carrés translucides de chaque tranche **retriés quand la caméra bouge** (indices seulement, tri par base, centres compacts, seulement au changement de point de vue) | Fait le 13/12 : les carrés translucides des chunks à moins de 48 blocs ont leurs indices à part, rangés du plus loin au plus proche quand la caméra change de case | ✅ |
 | 27 | Surfaces d'eau planes jamais retriées (0 octet de centres) | Fait le 13/12 : un chunk dont tous les carrés translucides sont à plat dans un même plan n'est jamais rangé ; ses centres restent gardés | 🟡 |
-| 28 | Transparence indépendante de l'ordre (« OIT » à ondelettes, celle de Minecraft 26.3) | Notre « transparence améliorée » dessine seulement nuages, pluie, bordure et fissures avant l'eau ; ni OIT, ni particules | ❌ |
+| 28 | Transparence indépendante de l'ordre (« OIT » à ondelettes, celle de Minecraft 26.3) | Pas fait (14/12) : nos blocs translucides sont triés (indices retriés quand la caméra bouge) ; l'OIT changerait l'aspect de l'eau, des vitres et des nuages, un chantier de rendu à part plutôt qu'un gain de vitesse | ❌ |
 
 ## C. Envoi à la carte graphique
 
@@ -138,7 +138,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 70 | Résolution dynamique (vise un nombre d'images, par pas de 5 %) | Fait le 13/12 : « Résolution : dynamique » ; chaque seconde, la scène perd 5 % de résolution (jusqu'à la moitié) si le travail d'une image dépasse 95 % du temps visé, et les reprend sous 70 % | ✅ |
 | 71 | Anticrénelage temporel (TAA), FXAA, mise à l'échelle 1,5 à 3 × | En partie le 13/12 : FXAA en option (Textures > effets : « Anticrénelage (FXAA) », non par défaut pour garder le pixel art net) ; ni TAA ni mise à l'échelle | 🟡 |
 | 72 | Anticrénelage MSAA 4 × du terrain seul | Fait le 14/12, en option (Réglages, « Arêtes lissées (MSAA 4×) », sur ordinateur) : toute la scène (terrain, créatures, ciel, nuages, eau, lueurs) à quatre échantillons, ramenée à un à la fin de chaque passe ; la profondeur suit (l'échantillon le plus proche) pour la pyramide d'occlusion, l'eau profonde, les effets et les contours. Les textures sont lues au centroïde (sans déborder sur la voisine de l'atlas) avec la taille du pixel prise au centre : les blocs restent nets, seules les arêtes s'adoucissent. Coût mesuré : 3,0 → 3,8 ms de carte par image (1280 × 720, Radeon Pro 5500M). Plus que le terrain seul : sinon un liseré clair bordait les blocs devant l'eau | ✅ |
-| 73 | Génération d'images intercalées (portage de FSR 3.1), en option | Non | ❌ |
+| 73 | Génération d'images intercalées (portage de FSR 3.1), en option | Pas fait (14/12) : un portage de FSR 3.1 (flux optique, interpolation, cadence des images) dépasse de loin le reste ; sans intérêt tant que le jeu tient le plafond de l'écran (120 i/s mesurées) | ❌ |
 | 74 | Flou des menus réduit sur les cartes logicielles | Pas de cible logicielle pour nous | ➖ |
 
 ## J. Rythme des images
