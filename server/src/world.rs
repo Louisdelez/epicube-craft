@@ -1432,6 +1432,8 @@ mod tests {
         // Deuxieme sauvegarde : la premiere version du fichier du monde est gardee de cote.
         w.time = 0.3;
         w.save(Vec::new());
+        // Les chunks partent au fil d'ecriture : on les attend sur le disque avant de l'abimer.
+        disque::attendre();
         assert!(d.join("monde.bin.prec").exists());
         assert!(fs::read_dir(&d).unwrap().flatten().all(|f| !f.file_name().to_string_lossy().ends_with(".tmp")));
 
