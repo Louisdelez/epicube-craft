@@ -819,6 +819,9 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     wd.ui.text((mx + (mw - Ui::text_width(text, s)) / 2.0).floor(), y3 + 40.0 * s, s, text, GREY);
                 }
                 let room = (((bottom - 8.0 * s - y3) / (rh + 2.0 * s)).floor().max(1.0)) as usize;
+                // n° 140 : la partie que survole la souris, sinon la plus recente, se prepare deja (voir
+                // `server::preparer`) : le clic sur « Reprendre » la trouvera prete.
+                let mut wanted: Option<String> = None;
                 for (k, save) in list.iter().take(room).enumerate() {
                     let y = y3 + k as f32 * (rh + 2.0 * s);
                     let hot = wd.over(lx, y, lw, rh);
@@ -847,6 +850,9 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         sh.doomed = None;
                         sh.field = 0;
                     }
+                    if hot {
+                        wanted = Some(save.world.clone());
+                    }
                     if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Reprendre") {
                         sh.host.pick = hostable.unwrap_or(0);
                         sh.host.world = save.world.clone();
@@ -857,12 +863,23 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     let sure = sh.doomed.as_deref() == Some(save.world.as_str());
                     if wd.button(lx + lw - 156.0 * s, y + 3.0 * s, 76.0 * s, bh, if sure { "Confirmer ?" } else { "Supprimer" }) {
                         if sure {
+                            // Un monde prepare d'avance (n° 140) est oublie avec lui.
+                            server::oublier_prepare();
                             crate::saves::delete(&save.world);
                             sh.doomed = None;
                         } else {
                             sh.doomed = Some(save.world.clone());
                         }
                     }
+                }
+                if let (Some(i), Some(w)) = (hostable, wanted.or_else(|| list.first().map(|s| s.world.clone()))) {
+                    crate::prepare_world(&w, || {
+                        let pack = sh.modes[i].pack.clone();
+                        move || match pack {
+                            Some(p) => vec![p],
+                            None => crate::modes::extras(),
+                        }
+                    });
                 }
                 if let Some((world, mut text)) = sh.renaming.take() {
                     use winit::keyboard::KeyCode;

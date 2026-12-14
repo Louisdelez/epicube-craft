@@ -127,7 +127,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 64 | Mise à jour sur plusieurs fils quand elles sont nombreuses | Fait le 13/12 : au-delà de 4 096 particules, leur mouvement se calcule sur plusieurs fils | ✅ |
 | 65 | Petit cache de lumière par bloc | Fait le 13/12 : la lumière de la dernière case lue est gardée pendant la construction des particules | ✅ |
 | 66 | Champ de vision (et, en option, occlusion et particules de moins d'un demi-pixel) | Champ de vision fait le 13/12 ; ni occlusion ni seuil d'un demi-pixel | 🟡 |
-| 67 | Particules sans état calculées par la carte | Non | ❌ |
+| 67 | Particules sans état calculées par la carte | En partie le 14/12 : chaque particule part vers la carte en une instance de 64 octets que le shader déploie (`vs_quad`, avec son ombre), au lieu de 6 sommets (192 octets) construits par le processeur ; l'image est identique. Leur mouvement reste calculé par le processeur (sur plusieurs fils au-delà de 4 096) : leur aspect suit leur âge (flammes, fumées, teintes), pas encore porté dans le shader | 🟡 |
 
 ## I. Ombres, image, effets
 
@@ -255,7 +255,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 137 | Sauvegarde : seulement ce qui a changé, écrite par un fil à part | Fait | ✅ |
 | 138 | Encodage et compression des chunks sauvés en parallèle, hors du fil du jeu ; format qui n'écrit que les tranches changées | En partie le 13/12 : chunks compressés dans le fil d'écriture ; l'encodage déjà fait pour le réseau resservi ; pas encore les seules tranches changées | 🟡 |
 | 139 | Textures décodées gardées sur disque entre deux lancements | En partie le 13/12 : pas de copie sur disque, mais le relief et les dessins par formules se font sur tous les cœurs : 3,1 s → 0,5 s ; la fenêtre s'ouvre à 2 s au lieu de 5,8 (premier rendu à 3,1 s au lieu de 8,5) | 🟡 |
-| 140 | Préchargement du monde pendant les menus (− 140 ms à l'ouverture) | Le serveur local démarre au clic sur Jouer | ❌ |
+| 140 | Préchargement du monde pendant les menus (− 140 ms à l'ouverture) | Fait le 14/12 : le monde du solo se prépare pendant les menus : dès le lancement (celui de « --world », ou « monde ») et, à l'écran Jouer, la partie la plus récente ou celle que survole la souris. Son serveur est construit d'avance sur son fil (monde et dimensions lus, point d'apparition trouvé, créatures remises), sans tourner ; au clic, il part. Un fichier du monde changé depuis le fait reconstruire. Connexion → accueil : 50 à 110 ms au lieu de 110 à 1 060 ms sur notre Mac. Un monde avec des mods n'a que ses programmes compilés et ses fichiers lus d'avance | ✅ |
 | 141 | Windows : shaders compilés gardés sur disque (2,6 s par lancement) ; compilateur DXC sur les puces intégrées (Iris Xe : 44 → 65 images/s) | En partie le 13/12 : les shaders compilés sont gardés sur disque (`wgpu_pipeline_cache_*`, Vulkan : Windows, Linux, et le Mac par MoltenVK : 372 Ko) ; pas encore DXC sous Direct3D 12 | 🟡 |
 
 ## T. Construction et mesure

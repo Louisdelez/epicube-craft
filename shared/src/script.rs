@@ -282,6 +282,12 @@ fn cache_dir() -> Option<std::path::PathBuf> {
 /// Compile un programme, ou le reprend tout compile : en memoire (le meme mod d'une partie a l'autre), sinon sur le
 /// disque (le lancement suivant). Compiler un programme Go prend une a deux secondes ; le relire, quelques
 /// millisecondes.
+/// n° 140 : compile (ou relit du disque) un programme a l'avance, pendant les menus, sans le lancer : son
+/// chargement ne fera plus que le trouver en memoire.
+pub fn preparer(bytes: &[u8]) {
+    let _ = compiled(engine(), bytes);
+}
+
 fn compiled(engine: &Engine, bytes: &[u8]) -> Result<Module, String> {
     use sha2::{Digest, Sha256};
     use std::hash::{Hash, Hasher};

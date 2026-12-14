@@ -290,6 +290,42 @@ fn vs_box(@builtin(vertex_index) vi: u32, b: BoxIn) -> VO {
     return vertex(v.pos, v.uv, color, b.light, vec4<f32>(128.0, 128.0, 128.0, 255.0) / 255.0);
 }
 
+// n° 67 : une particule par instance : un carre autour de son centre, deja tourne vers la camera (comme `push_sprite`).
+struct QuadIn {
+    @location(0) o: vec3<f32>,
+    @location(1) r: vec3<f32>,
+    @location(2) u: vec3<f32>,
+    @location(3) rect: vec4<f32>,
+    @location(4) color: vec4<f32>,
+    @location(5) light: vec4<f32>,
+};
+
+fn quad_vertex(vi: u32, q: QuadIn) -> BoxV {
+    var ab = array<vec2<f32>, 4>(vec2<f32>(0., 1.), vec2<f32>(1., 1.), vec2<f32>(1., 0.), vec2<f32>(0., 0.));
+    var order = array<u32, 6>(0u, 1u, 2u, 0u, 2u, 3u);
+    let t = ab[order[vi % 6u]];
+    var o: BoxV;
+    o.pos = q.o + q.r * (t.x * 2.0 - 1.0) + q.u * (1.0 - t.y * 2.0);
+    o.uv = vec2<f32>(q.rect.x + (q.rect.z - q.rect.x) * t.x, q.rect.y + (q.rect.w - q.rect.y) * t.y);
+    o.face = 0u;
+    return o;
+}
+
+@vertex
+fn vs_quad(@builtin(vertex_index) vi: u32, q: QuadIn) -> VO {
+    let v = quad_vertex(vi, q);
+    return vertex(v.pos, v.uv, q.color, q.light, vec4<f32>(128.0, 128.0, 128.0, 255.0) / 255.0);
+}
+
+@vertex
+fn vs_shadow_quad(@builtin(vertex_index) vi: u32, q: QuadIn) -> SO {
+    let v = quad_vertex(vi, q);
+    var o: SO;
+    o.pos = u.shadow_vp * vec4<f32>(v.pos, 1.0);
+    o.uv = v.uv;
+    return o;
+}
+
 @vertex
 fn vs_shadow_box(@builtin(vertex_index) vi: u32, b: BoxIn) -> SO {
     let v = box_vertex(vi, b);

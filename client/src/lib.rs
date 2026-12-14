@@ -678,6 +678,10 @@ trait Out {
     fn boxes(&mut self) -> Option<&mut Vec<gfx::BoxInst>> {
         None
     }
+    /// n° 67 : la liste des particules, si elle en garde.
+    fn quads(&mut self) -> Option<&mut Vec<gfx::QuadInst>> {
+        None
+    }
     /// Ou en sont les listes (sommets, boites), pour retoucher ensuite ce qui a ete ajoute (`affine_since`).
     fn mark(&mut self) -> (usize, usize) {
         let v = self.verts().len();
@@ -710,6 +714,7 @@ impl Out for Vec<Vtx> {
 pub struct Ents {
     v: Vec<Vtx>,
     boxes: Vec<gfx::BoxInst>,
+    quads: Vec<gfx::QuadInst>,
 }
 
 impl Out for Ents {
@@ -718,6 +723,9 @@ impl Out for Ents {
     }
     fn boxes(&mut self) -> Option<&mut Vec<gfx::BoxInst>> {
         Some(&mut self.boxes)
+    }
+    fn quads(&mut self) -> Option<&mut Vec<gfx::QuadInst>> {
+        Some(&mut self.quads)
     }
 }
 
@@ -786,9 +794,15 @@ fn push_box(out: &mut (impl Out + ?Sized), origin: Vec3, basis: [Vec3; 3], cente
 
 /// Une particule : un carre de cote `2 * half` tourne vers la camera (`right`, `up`), incline de `roll`, qui montre le
 /// rectangle `rect` de l'atlas (u0, v0, u1, v1).
-fn push_sprite(out: &mut Vec<Vtx>, at: Vec3, right: Vec3, up: Vec3, half: f32, roll: f32, color: [u8; 4], rect: [f32; 4], light: [u8; 4]) {
+fn push_sprite(out: &mut (impl Out + ?Sized), at: Vec3, right: Vec3, up: Vec3, half: f32, roll: f32, color: [u8; 4], rect: [f32; 4], light: [u8; 4]) {
     let (s, c) = roll.sin_cos();
     let (r, u) = ((right * c + up * s) * half, (up * c - right * s) * half);
+    // n° 67 : une instance, que le shader deploie.
+    if let Some(list) = out.quads() {
+        list.push(gfx::QuadInst { o: at.to_array(), r: r.to_array(), u: u.to_array(), uv: rect, color, light });
+        return;
+    }
+    let out = out.verts();
     let corner = |k: usize| {
         let (a, b) = [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)][k];
         let pos = at + r * (a * 2.0 - 1.0) + u * (1.0 - b * 2.0);
@@ -2049,6 +2063,7 @@ pub struct App {
     /// `recycle` apres le dessin pour resservir.
     spare: [Vec<Vtx>; 4],
     spare_boxes: Vec<gfx::BoxInst>,
+    spare_quads: Vec<gfx::QuadInst>,
     /// n° 140 : le nombre de chunks dans la carte deja note (mesure du demarrage).
     noted: usize,
     /// Le ciel, les nuages et la pluie gardes sur la carte (voir `gfx::Kept`) : ce dont ils dependent, la derniere
@@ -2532,6 +2547,7 @@ impl App {
             particles: Vec::new(),
             spare: Default::default(),
             spare_boxes: Vec::new(),
+            spare_quads: Vec::new(),
             noted: 0,
             kept_sky: 0,
             kept_clouds: None,
@@ -8215,8 +8231,9 @@ impl App {
 
         // Les listes de l'image precedente, videes : leur memoire resert (elles etaient refaites de zero a chaque image).
         let [ents_v, mut glow, mut through, mut overlay] = std::mem::take(&mut self.spare);
-        let mut ents = Ents { v: ents_v, boxes: std::mem::take(&mut self.spare_boxes) };
+        let mut ents = Ents { v: ents_v, boxes: std::mem::take(&mut self.spare_boxes), quads: std::mem::take(&mut self.spare_quads) };
         ents.boxes.clear();
+        ents.quads.clear();
         // Ce qui est hors du champ de la camera n'est pas construit (n° 56) ; avec les ombres du soleil, un peu de
         // marge : une creature juste hors champ porte encore son ombre dans le champ.
         let sight = gfx::Sight::new(&(proj * view), if u.fx[2] > 0.0 { 6.0 } else { 0.5 });
@@ -10583,6 +10600,10 @@ impl Shell {
         self.screen = Screen::Title;
         // n° 107 : la partie quittee, sa memoire retourne au systeme.
         shared::memoire::rendre();
+        // n° 140 : le monde quitte a change : il pourra se preparer de nouveau.
+        if let Ok(mut l) = LAST_PREPARED.lock() {
+            l.clear();
+        }
     }
 
     fn act(&mut self, action: Action, gfx: &mut Gfx) {
@@ -10591,6 +10612,8 @@ impl Shell {
             Action::Host => self.host_party(),
             Action::AskToJoin(server, host) => self.friends.parties.request(&server, &host),
             Action::JoinAt(addr) => {
+                // n° 140 : une partie ailleurs : le monde prepare du solo ne servira pas.
+                server::oublier_prepare();
                 shared::mods::clear_content();
                 self.browser = None;
                 self.connect(&addr);
@@ -10912,7 +10935,7 @@ impl Shell {
                 // les inventaires, eux, la laissent nette (isInGameUi).
                 let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx, fxaa: self.settings.fxaa };
-                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.overlay, &o.glow, &o.through, &ui.v)
+                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.ents.quads, &o.overlay, &o.glow, &o.through, &ui.v)
             }
             // G110 : hors partie, le panorama du titre tourne derriere les menus ; hors de l'ecran titre, flou comme
             // les autres ecrans de Minecraft (extractBlurredBackground).
@@ -10927,13 +10950,14 @@ impl Shell {
                 gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
                 gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
                 gfx.far_frame(None, [0, 0]);
-                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &[], &ui.v);
+                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &[], &[], &ui.v);
             }
         }
         demarrage::shown();
         if let (Some(o), Some(g)) = (out, self.game.as_mut()) {
             g.spare = [o.ents.v, o.glow, o.through, o.overlay];
             g.spare_boxes = o.ents.boxes;
+            g.spare_quads = o.ents.quads;
         }
         // G109 : le panorama fini (ou abandonne), retour a l'ecran.
         if gfx.in_pano() && !self.game.as_ref().is_some_and(|g| g.panorama.is_some()) {
@@ -11243,6 +11267,11 @@ pub fn run() {
         println!("Démarrage : le lancement précédent n'a montré aucune image ; le jeu repart en fenêtre.");
         settings.fullscreen = false;
         settings.save();
+    }
+    // n° 140 : pendant que la fenetre, les textures et les menus se preparent, le monde du solo que l'on reprendra
+    // (celui de « --world », ou « monde ») se prepare aussi : programmes des mods compiles, fichiers lus.
+    if arg("--connect").is_none() {
+        prepare_world(&arg("--world").unwrap_or_else(|| "monde".to_string()), || || shared::mods::load_mods(Path::new(shared::mods::DIR)).0);
     }
     demarrage::step("son");
     // Les packs de ressources allumes peuvent remplacer des sons.
@@ -11907,6 +11936,25 @@ pub(crate) fn decode_chunk(data: &[u8]) -> Option<Decoded> {
 }
 
 /// Les cases d'un chunk a dessiner a part (bannieres, panneaux...), cherchees hors du fil de l'image.
+/// n° 140 : le dernier monde confie a `server::preparer` (le menu demande le sien a chaque image).
+static LAST_PREPARED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// n° 140 : prepare un monde existant (rien pour un monde a creer) avant qu'on y entre ; `mods` : ceux de la
+/// partie, lus par le fil de preparation.
+/// `mods` ne se fait qu'une fois par monde : le menu l'appelle a chaque image.
+pub(crate) fn prepare_world<F: FnOnce() -> Vec<shared::mods::Pack> + Send + 'static>(name: &str, mods: impl FnOnce() -> F) {
+    if LAST_PREPARED.lock().map_or(true, |mut l| std::mem::replace(&mut *l, name.to_string()) == name) {
+        return;
+    }
+    let dir = PathBuf::from(saves::DIR).join(name);
+    if dir.join("monde.bin").exists() {
+        // La graine telle que la calculent `start_solo` et `host_party`.
+        let label = std::fs::read_to_string(dir.join("graine.txt")).ok();
+        let seed = label.as_deref().and_then(|t| t.trim().parse::<i64>().ok()).map(shared::seed::fold).unwrap_or(1337);
+        server::preparer(dir, seed, mods());
+    }
+}
+
 pub(crate) fn found_marks(chunk: Chunk) -> Decoded {
     let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
     let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));

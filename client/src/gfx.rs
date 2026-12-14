@@ -42,6 +42,38 @@ pub struct BoxInst {
     pub light: [u8; 4],
 }
 
+/// n° 67 : une particule (un carre tourne vers la camera) par instance, deployee par le shader (`vs_quad`) : 64 octets
+/// au lieu de ses 6 sommets (192 octets) refaits et envoyes a chaque image.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct QuadInst {
+    /// Le centre du carre.
+    pub o: [f32; 3],
+    /// Ses demi-axes : vers la droite et vers le haut de l'image (deja tournes et mis a sa taille).
+    pub r: [f32; 3],
+    pub u: [f32; 3],
+    /// Le rectangle de l'atlas : u0, v0, u1, v1.
+    pub uv: [f32; 4],
+    pub color: [u8; 4],
+    pub light: [u8; 4],
+}
+
+/// Les coins d'un carre de particule (comme `push_sprite`) : (a, b) de 0 a 1, puis l'ordre des deux triangles.
+const QUAD_CORNERS: [(f32, f32); 4] = [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)];
+
+impl QuadInst {
+    /// Les 6 sommets du carre, comme les deploie `vs_quad`.
+    pub fn expand(&self, out: &mut Vec<Vtx>) {
+        let (o, r, u) = (glam::Vec3::from(self.o), glam::Vec3::from(self.r), glam::Vec3::from(self.u));
+        let q = self.uv;
+        for k in BOX_ORDER {
+            let (a, b) = QUAD_CORNERS[k];
+            let pos = (o + r * (a * 2.0 - 1.0) + u * (1.0 - b * 2.0)).to_array();
+            out.push(Vtx { pos, uv: [q[0] + (q[2] - q[0]) * a, q[1] + (q[3] - q[1]) * b], color: self.color, light: self.light, tint: NO_TINT });
+        }
+    }
+}
+
 /// Les coins de chaque face (`mesh::FACES`), leur place dans la tuile (`mesh::UVS`), l'ordre des deux triangles.
 const BOX_ORDER: [usize; 6] = [0, 1, 2, 0, 2, 3];
 
@@ -1034,6 +1066,10 @@ pub struct Gfx {
     pipe_box: wgpu::RenderPipeline,
     pipe_shadow_box: wgpu::RenderPipeline,
     box_buf: Dyn,
+    /// n° 67 : les particules, une instance chacune.
+    pipe_quad: wgpu::RenderPipeline,
+    pipe_shadow_quad: wgpu::RenderPipeline,
+    quad_buf: Dyn,
     /// G23 : ce qui se voit a travers les murs, couleurs comprises (le texte `see_through` des kazari).
     pipe_through: wgpu::RenderPipeline,
     pipe_post: wgpu::RenderPipeline,
@@ -1303,6 +1339,8 @@ const BOX_ATTRS: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
     4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4,
     10 => Unorm8x4, 11 => Unorm8x4
 ];
+/// n° 67 : une particule par instance (`QuadInst`).
+const QUAD_ATTRS: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x4, 4 => Unorm8x4, 5 => Unorm8x4];
 const FAR_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4];
 const FAR_ORIGIN_ATTRS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x4];
 const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4];
@@ -2105,6 +2143,9 @@ impl Gfx {
         let box_layout = [wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<BoxInst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &BOX_ATTRS }];
         let pipe_shadow_box = shadow_pipe("ombres du soleil, boites", "vs_shadow_box", &box_layout, Some("fs_shadow"));
         let pipe_box = make("boites", &shader, &pl, "vs_box", "fs_opaque", &box_layout, None, Some(true), None);
+        let quad_layout = [wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<QuadInst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &QUAD_ATTRS }];
+        let pipe_shadow_quad = shadow_pipe("ombres du soleil, particules", "vs_shadow_quad", &quad_layout, Some("fs_shadow"));
+        let pipe_quad = make("particules", &shader, &pl, "vs_quad", "fs_opaque", &quad_layout, None, Some(true), None);
         // Les passes des effets, au quart de la scene.
         let fx_pipe = |label: &str, fs: &str| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -2146,6 +2187,7 @@ impl Gfx {
         let timer = device.features().contains(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS).then(|| GpuTimer::new(&device, &queue));
         let (ent_buf, over_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
         let box_buf = dynbuf();
+        let quad_buf = dynbuf();
         let kept = [(); 3].map(|_| KeptBuf { buf: dynbuf(), ver: u64::MAX, n: 0, parts: Vec::new(), shift: 0.0 });
 
         let nearest = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("au plus proche"), ..Default::default() });
@@ -2229,6 +2271,9 @@ impl Gfx {
             pipe_box,
             pipe_shadow_box,
             box_buf,
+            pipe_quad,
+            pipe_shadow_quad,
+            quad_buf,
             pipe_through,
             pipe_post,
             pipe_solid,
@@ -3001,6 +3046,7 @@ impl Gfx {
         fwd: Vec3,
         ents: &[Vtx],
         ent_boxes: &[BoxInst],
+        ent_quads: &[QuadInst],
         overlay: &[Vtx],
         glow: &[Vtx],
         through: &[Vtx],
@@ -3288,6 +3334,7 @@ impl Gfx {
         // Geometrie de l'image (ciel, creatures, effets, interface) : des tampons gardes d'une image a l'autre.
         let ent_n = self.ent_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ents);
         let box_n = self.box_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ent_boxes);
+        let quad_n = self.quad_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ent_quads);
         let over_n = self.over_buf.fill_belt(&self.device, &mut self.belt, &mut enc, overlay);
         let glow_n = self.glow_buf.fill_belt(&self.device, &mut self.belt, &mut enc, glow);
         let through_n = self.through_buf.fill_belt(&self.device, &mut self.belt, &mut enc, through);
@@ -3306,7 +3353,7 @@ impl Gfx {
         // terrain n'y est redessine que si le soleil, la place de la camera ou le terrain ont change (n° 68) ; il est
         // garde a part, recopie, puis les creatures sont ajoutees par-dessus.
         if shadows {
-            let ents_now = ent_n > 0 || box_n > 0;
+            let ents_now = ent_n > 0 || box_n > 0 || quad_n > 0;
             let shadow_pass = |enc: &mut wgpu::CommandEncoder, view: &'_ wgpu::TextureView, clear: bool| -> wgpu::RenderPass<'_> {
                 enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("ombres du soleil"),
@@ -3344,6 +3391,11 @@ impl Gfx {
                     pass.set_pipeline(&self.pipe_shadow_box);
                     pass.set_vertex_buffer(0, self.box_buf.buf.slice(..));
                     pass.draw(0..36, 0..box_n);
+                }
+                if quad_n > 0 {
+                    pass.set_pipeline(&self.pipe_shadow_quad);
+                    pass.set_vertex_buffer(0, self.quad_buf.buf.slice(..));
+                    pass.draw(0..6, 0..quad_n);
                 }
             }
             self.shadow_ents_was = ents_now;
@@ -3387,6 +3439,11 @@ impl Gfx {
                 pass.set_pipeline(&self.pipe_box);
                 pass.set_vertex_buffer(0, self.box_buf.buf.slice(..));
                 pass.draw(0..36, 0..box_n);
+            }
+            if quad_n > 0 {
+                pass.set_pipeline(&self.pipe_quad);
+                pass.set_vertex_buffer(0, self.quad_buf.buf.slice(..));
+                pass.draw(0..6, 0..quad_n);
             }
             // Le ciel, apres tout ce qui est opaque, au plan le plus lointain, sans ecrire la profondeur : seuls les
             // pixels encore vides sont colories (n° 23 ; avant, il etait dessine en entier puis recouvert).

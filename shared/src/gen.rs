@@ -7033,6 +7033,27 @@ mod tests {
         }
     }
 
+    /// n° 112-114 : la generation actuelle (relief, grottes, nappes, decor), sur des chunks neufs a chaque tour, pour
+    /// la mesurer et l'observer au profileur. `EPICUBE_CHRONO_S` : la duree (3 s par defaut).
+    /// `cargo test --profile verif -p shared -- --ignored chrono_actuel --nocapture`.
+    #[test]
+    #[ignore]
+    fn chrono_actuel() {
+        let secs: f64 = std::env::var("EPICUBE_CHRONO_S").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
+        let seed = Seed::current(424242);
+        let began = std::time::Instant::now();
+        let mut n = 0u32;
+        let mut cx = 0;
+        while began.elapsed().as_secs_f64() < secs {
+            for cz in 0..8 {
+                std::hint::black_box(generate(0, seed, cx, cz));
+                n += 1;
+            }
+            cx += 1;
+        }
+        println!("generation actuelle : {:.2} ms par chunk ({n} chunks)", began.elapsed().as_secs_f64() * 1000.0 / n as f64);
+    }
+
     /// Les bois : la place de chacun parmi les terres boisees, et ses arbres par chunk (les essais gardes, puis ceux
     /// qui tiennent debout sur le relief). A lancer pour mesurer :
     /// `cargo test --release -p shared -- --ignored census --nocapture`.

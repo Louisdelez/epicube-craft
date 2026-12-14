@@ -1146,10 +1146,18 @@ impl Server {
 
     /// `packs` : les mods de la partie. None laisse en l'etat les blocs de mods connus du programme.
     fn build(seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, packs: Option<Vec<shared::mods::Pack>>) -> Server {
+        Server::build_with(seed, dir, accounts, packs, true)
+    }
+
+    /// `contenu` : faux pour un serveur prepare d'avance (n° 140) : les blocs de ses mods ne deviennent ceux du
+    /// programme qu'a son depart.
+    fn build_with(seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, packs: Option<Vec<shared::mods::Pack>>, contenu: bool) -> Server {
         // Les blocs des mods doivent etre connus avant que le monde ne soit lu.
         let mods = packs.map(|p| {
             let host = mods::Host::load(p, dir.as_deref());
-            shared::mods::set_content(host.content.clone());
+            if contenu {
+                shared::mods::set_content(host.content.clone());
+            }
             host
         });
         // Regles : celles du fichier ; a defaut, un monde deja cree garde sa liberte d'avant, un monde neuf est en survie normale.
@@ -1918,6 +1926,126 @@ pub fn spawn_local(seed: u32, dir: Option<PathBuf>, mods: Vec<shared::mods::Pack
     launch(listener, seed, dir, accounts::Accounts::local(), Some(mods), None, true)
 }
 
+/// n° 140 : un monde du solo prepare pendant les menus. Son serveur est construit d'avance sur son propre fil
+/// (monde et dimensions lus, point d'apparition trouve, creatures remises), puis attend : au clic sur Jouer, il
+/// n'a plus qu'a partir. Il ne tourne pas avant (le temps du monde ne passe pas dans les menus) et n'ecrit rien
+/// de plus que son ouverture normale. Un monde dont un fichier a change depuis (reglages, renommage, sauvegarde
+/// d'une partie) est reconstruit au clic ; un monde avec des mods n'est pas construit d'avance (leurs programmes
+/// tourneraient deja), seulement ses programmes compiles et ses fichiers lus.
+mod pret {
+    use super::*;
+    use std::path::Path;
+    use std::sync::Mutex;
+
+    /// Ce qu'il reste a faire au depart : les reglages de la partie, puis la boucle du serveur.
+    pub(super) type Depart = Box<dyn FnOnce(&mut Server) + Send>;
+
+    pub(super) struct Pret {
+        pub dir: PathBuf,
+        pub seed: u32,
+        /// Les fichiers du dossier (hors chunks), tels qu'apres la construction.
+        pub empreinte: std::sync::Arc<Mutex<Option<Vec<(std::ffi::OsString, u64, Option<std::time::SystemTime>)>>>>,
+        pub go: Sender<Option<Depart>>,
+        pub join: JoinHandle<()>,
+    }
+
+    pub(super) static PRET: Mutex<Option<Pret>> = Mutex::new(None);
+
+    /// Les fichiers du monde qui comptent pour son ouverture : tous sauf les chunks, relus a la demande.
+    pub(super) fn empreinte(dir: &Path) -> Vec<(std::ffi::OsString, u64, Option<std::time::SystemTime>)> {
+        let mut v: Vec<_> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|f| {
+                let n = f.file_name();
+                let n = n.to_string_lossy();
+                !(n.starts_with("c_") || (n.starts_with('d') && n.contains("_c_")))
+            })
+            .map(|f| {
+                let m = f.metadata().ok();
+                (f.file_name(), m.as_ref().map_or(0, |m| m.len()), m.and_then(|m| m.modified().ok()))
+            })
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// Laisse tomber le serveur prepare (son fil le defait sans rien ecrire).
+    pub(super) fn annuler() {
+        if let Some(p) = PRET.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = p.go.send(None);
+        }
+    }
+
+    /// Le serveur prepare de ce monde, s'il est encore bon.
+    pub(super) fn prendre(dir: Option<&Path>, seed: u32) -> Option<Pret> {
+        let p = PRET.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+        // Encore en construction : on ne l'attend pas (la fenetre ne doit pas se figer) ; une construction neuve part.
+        let fait = p.empreinte.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if Some(p.dir.as_path()) == dir && p.seed == seed && fait.is_some_and(|f| f == empreinte(&p.dir)) {
+            Some(p)
+        } else {
+            let _ = p.go.send(None);
+            None
+        }
+    }
+}
+
+/// n° 140 : oublie le monde prepare (avant de supprimer un monde, par exemple).
+pub fn oublier_prepare() {
+    pret::annuler();
+}
+
+/// n° 140 : prepare le monde `dir` pendant les menus (voir `pret`). `seed` : celle que recevra `spawn_local` ou
+/// `start_party` ; `mods` : les mods de la partie, lus par le fil de preparation. Deja prepare : rien a faire.
+pub fn preparer(dir: PathBuf, seed: u32, mods: impl FnOnce() -> Vec<shared::mods::Pack> + Send + 'static) {
+    {
+        let pret = pret::PRET.lock().unwrap_or_else(|e| e.into_inner());
+        if pret.as_ref().is_some_and(|p| p.dir == dir && p.seed == seed) {
+            return;
+        }
+    }
+    pret::annuler();
+    let empreinte = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let (go, go_rx) = mpsc::channel::<Option<pret::Depart>>();
+    let (d, fait) = (dir.clone(), empreinte.clone());
+    let join = thread::Builder::new().name("serveur".into()).spawn(move || {
+        let t = Instant::now();
+        let mods = mods();
+        if !mods.is_empty() {
+            // Des mods : leurs programmes compiles d'avance, et les fichiers du monde lus (cache du systeme).
+            for pack in &mods {
+                let file = if pack.plugin { Some("plugin.wasm") } else { ["serveur.wasm", "mod.wasm"].into_iter().find(|f| pack.file(f).is_some()) };
+                if let Some(bytes) = file.and_then(|f| pack.file(f)) {
+                    shared::script::preparer(bytes);
+                }
+            }
+            for f in std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|f| f.file_name().to_string_lossy().starts_with("monde")) {
+                let _ = std::fs::read(f.path());
+            }
+            return;
+        }
+        let mut srv = Server::build_with(seed, Some(d.clone()), accounts::Accounts::local(), Some(mods), false);
+        // Ce que l'ouverture a confie au fil d'ecriture est sur le disque avant de relever l'empreinte.
+        disque::attendre();
+        *fait.lock().unwrap_or_else(|e| e.into_inner()) = Some(pret::empreinte(&d));
+        if std::env::var_os("EPICUBE_DEMARRAGE").is_some() {
+            println!("Serveur : monde prepare en {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+        }
+        if let Ok(Some(depart)) = go_rx.recv() {
+            if let Some(h) = &srv.mods {
+                shared::mods::set_content(h.content.clone());
+            }
+            shared::fils::priorite_haute();
+            depart(&mut srv);
+        }
+    });
+    if let Ok(join) = join {
+        *pret::PRET.lock().unwrap_or_else(|e| e.into_inner()) = Some(pret::Pret { dir, seed, empreinte, go, join });
+    }
+}
+
 /// Demarre le serveur sur `listener`. `dir` = dossier de sauvegarde, `accounts` = regles d'entree.
 pub fn start(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts) -> std::io::Result<ServerHandle> {
     launch(listener, seed, dir, accounts, None, None, false)
@@ -1947,16 +2075,39 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
     let (shared_status, max_players, mod_count) = (status.clone(), party.as_ref().map_or(0, |p| p.max_players), mods.as_ref().map_or(0, |m| m.iter().filter(|p| !p.plugin).count()) as u16);
     let (private, host_account) = (party.as_ref().is_some_and(|p| p.private), party.as_ref().and_then(|p| p.host));
     let hosted = (party.is_some() || local).then_some(port);
-    let join = thread::Builder::new().name("serveur".into()).spawn(move || {
-        // Le tick passe devant les fils d'aide (voir `shared::fils`).
-        shared::fils::priorite_haute();
-        let mut srv = Server::build(seed, dir, accounts, mods);
+    let depart: pret::Depart = Box::new(move |srv: &mut Server| {
         (srv.max_players, srv.status) = (max_players, shared_status);
         (srv.private, srv.host_account) = (private, host_account);
         (srv.door, srv.local) = (Some(own), solo);
         srv.hosted = hosted;
         srv.run(ev_rx);
-    })?;
+    });
+    // n° 140 : le serveur de ce monde, prepare pendant les menus (sans mods, entree libre comme en solo).
+    let prepared = if accounts == accounts::Accounts::local() && mods.as_ref().is_some_and(|m| m.is_empty()) {
+        pret::prendre(dir.as_deref(), seed)
+    } else {
+        pret::annuler();
+        None
+    };
+    let join = match prepared {
+        Some(p) => {
+            if std::env::var_os("EPICUBE_DEMARRAGE").is_some() {
+                println!("Serveur : monde deja prepare");
+            }
+            let _ = p.go.send(Some(depart));
+            p.join
+        }
+        None => thread::Builder::new().name("serveur".into()).spawn(move || {
+            // Le tick passe devant les fils d'aide (voir `shared::fils`).
+            shared::fils::priorite_haute();
+            let t = Instant::now();
+            let mut srv = Server::build(seed, dir, accounts, mods);
+            if std::env::var_os("EPICUBE_DEMARRAGE").is_some() {
+                println!("Serveur : monde ouvert en {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+            }
+            depart(&mut srv);
+        })?,
+    };
     let announcer = party.filter(|p| !p.annuaire.is_empty()).map(|p| party::announce(p, port, mod_count, status.clone(), door));
     Ok(ServerHandle { tx: ev_tx, join: Some(join), port, status, announcer })
 }
@@ -2998,7 +3149,11 @@ impl Server {
                 c.waiting = Some((account, verified, name, view));
             }
         } else {
+            let t = Instant::now();
             self.admit(id, account, verified, name, view);
+            if std::env::var_os("EPICUBE_DEMARRAGE").is_some() {
+                println!("Serveur : joueur admis en {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+            }
         }
     }
 
@@ -7752,6 +7907,51 @@ fn path_crushed_by(b: blocks::B, m: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// n° 140 : un monde prepare pendant les menus sert au depart s'il n'a pas change ; un fichier modifie depuis
+    /// (ici ses regles) le fait reconstruire.
+    #[test]
+    fn monde_prepare_pendant_les_menus() {
+        let dir = std::env::temp_dir().join(format!("epicube-pret-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut h = spawn_local(11, Some(dir.clone()), Vec::new()).unwrap();
+        h.stop();
+        assert!(dir.join("monde.bin").exists());
+        let attendre = || {
+            let t = Instant::now();
+            while pret::PRET.lock().unwrap().as_ref().is_some_and(|p| p.empreinte.lock().unwrap().is_none()) {
+                assert!(t.elapsed() < Duration::from_secs(60), "la preparation n'aboutit pas");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        preparer(dir.clone(), 11, Vec::new);
+        attendre();
+        // Une autre graine ou un autre monde : pas celui-la.
+        assert!(pret::prendre(Some(&dir), 12).is_none());
+        preparer(dir.clone(), 11, Vec::new);
+        attendre();
+        let p = pret::prendre(Some(&dir), 11).expect("le monde prepare sert");
+        let _ = p.go.send(None);
+        let _ = p.join.join();
+        // Ses regles changent dans les menus : le monde prepare ne sert plus.
+        preparer(dir.clone(), 11, Vec::new);
+        attendre();
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(dir.join("regles.txt"), "mode=1\n").unwrap();
+        assert!(pret::prendre(Some(&dir), 11).is_none());
+        // Et le depart complet par le monde prepare fonctionne : on y entre, on le quitte.
+        preparer(dir.clone(), 11, Vec::new);
+        attendre();
+        let mut h = spawn_local(11, Some(dir.clone()), Vec::new()).unwrap();
+        assert!(pret::PRET.lock().unwrap().is_none(), "le monde prepare a ete pris");
+        let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
+        shared::proto::write_msg(&mut s, &ClientMsg::Hello { version: PROTOCOL_VERSION, name: "Pret".into(), view: 2, account: None, platform: Default::default() }).unwrap();
+        let mut r = BufReader::new(s);
+        let welcomed = (0..200).any(|_| matches!(read_msg::<_, ServerMsg>(&mut r), Ok(ServerMsg::Welcome { .. })));
+        assert!(welcomed, "le serveur prepare accueille le joueur");
+        h.stop();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Un joueur qui s'eloigne fait oublier des chunks (`Unload`) : chacun compte dans sa file d'envoi, comme tout
     /// message. Le fil d'ecriture retire ce que chaque message pese ; un message non compte faisait passer la file

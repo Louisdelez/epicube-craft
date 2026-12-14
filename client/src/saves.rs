@@ -3,7 +3,7 @@
 //! une fiche `partie.txt` qui dit son mode, son nom et quand on y a joue.
 use std::path::{Path, PathBuf};
 
-const DIR: &str = "saves";
+pub(crate) const DIR: &str = "saves";
 const NOTE: &str = "partie.txt";
 
 #[derive(Clone, Debug, PartialEq)]
