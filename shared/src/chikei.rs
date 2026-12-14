@@ -14,7 +14,6 @@ use crate::chunk::H;
 use crate::gen::Seed;
 use crate::util::{fbm2, hash, noise2, noise3};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 pub mod splines;
