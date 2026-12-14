@@ -46,7 +46,9 @@ fn atlas_size() -> f32 {
 
 struct VO {
     @builtin(position) pos: vec4<f32>,
-    @location(0) uv: vec2<f32>,
+    // n° 72 : au centroide : en MSAA, un pixel du bord d'une face est colorie a un point qu'elle couvre, et non a son
+    // centre, qui peut tomber hors d'elle (la texture voisine de l'atlas deborderait). Sans MSAA, rien ne change.
+    @location(0) @interpolate(perspective, centroid) uv: vec2<f32>,
     @location(1) color: vec4<f32>,
     @location(2) light: vec3<f32>,
     @location(3) dist: f32,
@@ -54,6 +56,9 @@ struct VO {
     @location(5) wpos: vec3<f32>,
     // light.w tel quel : 1 = surface d'eau, 0.5 = vegetation, (16 + raccords) / 255 = vitre raccordee.
     @location(6) extra: f32,
+    // n° 72 : `uv` au centre du pixel, pour la taille du pixel dans la texture (ses derivees) : au centroide, elles
+    // sauteraient le long des aretes et la mipmap avec.
+    @location(7) uvd: vec2<f32>,
 };
 
 // light.w : 1 = surface d'eau (vagues), 0.5 = vegetation (balancement).
@@ -201,6 +206,7 @@ fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, 
     var o: VO;
     o.pos = u.view_proj * vec4<f32>(p, 1.0);
     o.uv = uv;
+    o.uvd = uv;
     o.color = color_out;
     o.light = light.xyz;
     o.dist = distance(p, u.cam.xyz);
@@ -519,8 +525,8 @@ fn deriv(i: VO) -> Deriv {
     var d: Deriv;
     d.dp1 = dpdx(i.wpos);
     d.dp2 = dpdy(i.wpos);
-    d.du1 = dpdx(i.uv);
-    d.du2 = dpdy(i.uv);
+    d.du1 = dpdx(i.uvd);
+    d.du2 = dpdy(i.uvd);
     return d;
 }
 
@@ -753,7 +759,7 @@ fn fs_solid(i: VO) -> @location(0) vec4<f32> {
 // Lueur : une silhouette blanche translucide, decoupee comme la texture.
 @fragment
 fn fs_glow(i: VO) -> @location(0) vec4<f32> {
-    let t = tex(i.uv);
+    let t = tex_d(i.uv, dpdx(i.uvd), dpdy(i.uvd));
     if (t.a < 0.3) {
         discard;
     }

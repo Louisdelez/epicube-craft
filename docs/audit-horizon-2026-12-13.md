@@ -137,7 +137,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 69 | Échelle de résolution | Fait (de 25 à 100 %) | ✅ |
 | 70 | Résolution dynamique (vise un nombre d'images, par pas de 5 %) | Fait le 13/12 : « Résolution : dynamique » ; chaque seconde, la scène perd 5 % de résolution (jusqu'à la moitié) si le travail d'une image dépasse 95 % du temps visé, et les reprend sous 70 % | ✅ |
 | 71 | Anticrénelage temporel (TAA), FXAA, mise à l'échelle 1,5 à 3 × | En partie le 13/12 : FXAA en option (Textures > effets : « Anticrénelage (FXAA) », non par défaut pour garder le pixel art net) ; ni TAA ni mise à l'échelle | 🟡 |
-| 72 | Anticrénelage MSAA 4 × du terrain seul | Non | ❌ |
+| 72 | Anticrénelage MSAA 4 × du terrain seul | Fait le 14/12, en option (Réglages, « Arêtes lissées (MSAA 4×) », sur ordinateur) : toute la scène (terrain, créatures, ciel, nuages, eau, lueurs) à quatre échantillons, ramenée à un à la fin de chaque passe ; la profondeur suit (l'échantillon le plus proche) pour la pyramide d'occlusion, l'eau profonde, les effets et les contours. Les textures sont lues au centroïde (sans déborder sur la voisine de l'atlas) avec la taille du pixel prise au centre : les blocs restent nets, seules les arêtes s'adoucissent. Coût mesuré : 3,0 → 3,8 ms de carte par image (1280 × 720, Radeon Pro 5500M). Plus que le terrain seul : sinon un liseré clair bordait les blocs devant l'eau | ✅ |
 | 73 | Génération d'images intercalées (portage de FSR 3.1), en option | Non | ❌ |
 | 74 | Flou des menus réduit sur les cartes logicielles | Pas de cible logicielle pour nous | ➖ |
 

@@ -1009,6 +1009,8 @@ struct Targets {
     blit_bind: wgpu::BindGroup,
     /// Les effets en quart de resolution (ordinateur seulement).
     fx: Option<FxTargets>,
+    /// n° 72 : quand l'anticrenelage MSAA est choisi.
+    ms: Option<MsTargets>,
 }
 
 /// Les images des effets, au quart de la scene : le halo (deux, pour le flou en deux temps), les rayons du soleil,
@@ -1036,6 +1038,35 @@ struct TargetCtx {
     dummy: wgpu::TextureView,
     /// Un ordinateur avec une vraie carte : les effets lourds y sont permis.
     rich: bool,
+    /// n° 72 : l'anticrenelage MSAA 4 x du terrain (reglage), et ce que lit la recopie de sa profondeur.
+    msaa: bool,
+    ms_layout: wgpu::BindGroupLayout,
+}
+
+/// n° 72 : le terrain (et le ciel) dessines a quatre echantillons par pixel, puis ramenes a un.
+struct MsTargets {
+    color: wgpu::TextureView,
+    depth: wgpu::TextureView,
+    /// La profondeur a quatre echantillons, lue par la recopie (`fs_ms_depth`).
+    bind: wgpu::BindGroup,
+}
+
+/// n° 72 : les pipelines de la scene a quatre echantillons, et la recopie de la profondeur.
+struct MsPipes {
+    full: wgpu::RenderPipeline,
+    solid: wgpu::RenderPipeline,
+    two: wgpu::RenderPipeline,
+    far: Option<wgpu::RenderPipeline>,
+    opaque: wgpu::RenderPipeline,
+    boxes: wgpu::RenderPipeline,
+    quad: wgpu::RenderPipeline,
+    sky: wgpu::RenderPipeline,
+    trans_depth: wgpu::RenderPipeline,
+    trans: wgpu::RenderPipeline,
+    ttrans: wgpu::RenderPipeline,
+    through: wgpu::RenderPipeline,
+    glow: wgpu::RenderPipeline,
+    depth: wgpu::RenderPipeline,
 }
 
 /// Le format des images des effets.
@@ -1081,6 +1112,8 @@ pub struct Gfx {
     /// Ciel, nuages, pluie : gardes tant que leur version ne change pas (voir `Kept`).
     kept: [KeptBuf; 3],
     pipe_sky: wgpu::RenderPipeline,
+    /// n° 72 : le terrain a quatre echantillons (ordinateur seulement).
+    ms_pipes: Option<MsPipes>,
     ent_buf: Dyn,
     over_buf: Dyn,
     glow_buf: Dyn,
@@ -1617,7 +1650,31 @@ fn make_targets(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, size
     // Scene plus petite que l'ecran : une image intermediaire recoit les contours, puis est agrandie.
     let ink = (size != (config.width, config.height)).then(|| tex("encre", config.format, size, none).1);
     let blit_bind = post_group(device, c, "agrandissement", ink.as_ref().unwrap_or(&color), &depth, d, d, d);
-    Targets { color, depth_tex, depth, depth_copy, scene_bind, post_bind, ink, blit_bind, fx }
+    let ms = c.msaa.then(|| {
+        let ms_tex = |label: &str, format: wgpu::TextureFormat, extra: wgpu::TextureUsages| {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 4,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | extra,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        };
+        let color = ms_tex("scene, 4 echantillons", config.format, none);
+        let depth = ms_tex("profondeur, 4 echantillons", DEPTH_FORMAT, wgpu::TextureUsages::TEXTURE_BINDING);
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("profondeur a recopier"),
+            layout: &c.ms_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&depth) }],
+        });
+        MsTargets { color, depth, bind }
+    });
+    Targets { color, depth_tex, depth, depth_copy, scene_bind, post_bind, ink, blit_bind, fx, ms }
 }
 
 impl Gfx {
@@ -2010,8 +2067,9 @@ impl Gfx {
             attributes: &V2_ATTRS,
         };
 
-        // `depth` : None = pas de tampon de profondeur ; Some(ecrit) sinon.
-        let make = |label: &str,
+        // `depth` : None = pas de tampon de profondeur ; Some(ecrit) sinon. `samples` : 1, ou 4 (n° 72).
+        let make_n = |samples: u32,
+                    label: &str,
                     module: &wgpu::ShaderModule,
                     layout: &wgpu::PipelineLayout,
                     vs: &str,
@@ -2041,11 +2099,20 @@ impl Gfx {
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
-                multisample: Default::default(),
+                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
                 multiview: None,
                 cache: pcache.as_ref(),
             })
         };
+        let make = |label: &str,
+                    module: &wgpu::ShaderModule,
+                    layout: &wgpu::PipelineLayout,
+                    vs: &str,
+                    fs: &str,
+                    buffers: &[wgpu::VertexBufferLayout],
+                    blend: Option<wgpu::BlendState>,
+                    depth: Option<bool>,
+                    cull: Option<wgpu::Face>| make_n(1, label, module, layout, vs, fs, buffers, blend, depth, cull);
         let alpha = Some(wgpu::BlendState::ALPHA_BLENDING);
         let world = std::slice::from_ref(&world_layout);
         // Le terrain : ses sommets compacts, et le coin du chunk, un par appel (numero d'instance).
@@ -2064,6 +2131,17 @@ impl Gfx {
         // Le ciel, dessine apres le terrain au plan le plus lointain : la carte saute les pixels deja couverts (n° 23).
         let pipe_sky = make("ciel", &shader, &pl, "vs_sky", "fs_trans", world, alpha, Some(false), None);
         let pipe_ui = make("interface", &shader, &ui_pl, "vs_ui", "fs_ui", &[ui_layout], alpha, None, None);
+        // n° 72 : le terrain et le ciel a quatre echantillons (ordinateur seulement), et la recopie de la profondeur :
+        // de chaque pixel, l'echantillon le plus proche (profondeur inversee : le plus grand).
+        let ms_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("profondeur a quatre echantillons"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: true },
+                count: None,
+            }],
+        });
         // n° 47 : le terrain lointain (pas sur WebGL, qui ne sait pas commencer les instances ailleurs qu'a 0).
         let far_layouts = [
             wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<crate::lointain::FarVtx>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &FAR_ATTRS },
@@ -2071,50 +2149,33 @@ impl Gfx {
         ];
         let pipe_far = (info.backend != wgpu::Backend::Gl).then(|| make("terrain lointain", &shader, &pl, "vs_far", "fs_far", &far_layouts, None, Some(true), None));
         // Lueur : sans tenir compte de la profondeur, pour se voir a travers les murs.
-        let pipe_glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("lueur"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState { module: &shader, entry_point: "vs_main", buffers: world, compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: "fs_glow",
-                targets: &[Some(wgpu::ColorTargetState { format, blend: alpha, write_mask: wgpu::ColorWrites::COLOR })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: false,
-                depth_compare: wgpu::CompareFunction::Always,
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview: None,
-            cache: pcache.as_ref(),
-        });
-        let pipe_through = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("a travers"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState { module: &shader, entry_point: "vs_main", buffers: world, compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: "fs_trans",
-                targets: &[Some(wgpu::ColorTargetState { format, blend: alpha, write_mask: wgpu::ColorWrites::COLOR })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: false,
-                depth_compare: wgpu::CompareFunction::Always,
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview: None,
-            cache: pcache.as_ref(),
-        });
+        // Par-dessus tout, sans tenir compte de la profondeur : la lueur (`fs_glow`) et le texte vu a travers (`fs_trans`).
+        let over_all = |samples: u32, label: &str, fs: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pl),
+                vertex: wgpu::VertexState { module: &shader, entry_point: "vs_main", buffers: world, compilation_options: Default::default() },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: fs,
+                    targets: &[Some(wgpu::ColorTargetState { format, blend: alpha, write_mask: wgpu::ColorWrites::COLOR })],
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: false,
+                    depth_compare: wgpu::CompareFunction::Always,
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
+                multiview: None,
+                cache: pcache.as_ref(),
+            })
+        };
+        let pipe_glow = over_all(1, "lueur", "fs_glow");
+        let pipe_through = over_all(1, "a travers", "fs_trans");
         let pipe_post = make("passe finale", &post_shader, &post_pl, "vs_post", "fs_post", &[], None, None, None);
         let pipe_blit = make("agrandissement", &post_shader, &post_pl, "vs_post", "fs_blit", &[], None, None, None);
         // La carte des ombres : la profondeur seule, vue du soleil ; les faces decoupees (feuilles) gardent leurs trous.
@@ -2146,6 +2207,56 @@ impl Gfx {
         let quad_layout = [wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<QuadInst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &QUAD_ATTRS }];
         let pipe_shadow_quad = shadow_pipe("ombres du soleil, particules", "vs_shadow_quad", &quad_layout, Some("fs_shadow"));
         let pipe_quad = make("particules", &shader, &pl, "vs_quad", "fs_opaque", &quad_layout, None, Some(true), None);
+        let ms_pipes = rich.then(|| {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("recopie de la profondeur"),
+                source: wgpu::ShaderSource::Wgsl(
+                    "@group(0) @binding(0) var ms: texture_depth_multisampled_2d;
+@vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    return vec4<f32>(f32(i32(i & 1u) * 4 - 1), f32(i32(i >> 1u) * 4 - 1), 0.0, 1.0);
+}
+@fragment fn fs_ms_depth(@builtin(position) p: vec4<f32>) -> @builtin(frag_depth) f32 {
+    let c = vec2<i32>(p.xy);
+    return max(max(textureLoad(ms, c, 0), textureLoad(ms, c, 1)), max(textureLoad(ms, c, 2), textureLoad(ms, c, 3)));
+}"
+                    .into(),
+                ),
+            });
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[&ms_layout], push_constant_ranges: &[] });
+            let depth = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("recopie de la profondeur"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState { module: &module, entry_point: "vs_full", buffers: &[], compilation_options: Default::default() },
+                fragment: Some(wgpu::FragmentState { module: &module, entry_point: "fs_ms_depth", targets: &[], compilation_options: Default::default() }),
+                primitive: Default::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: true,
+                    depth_compare: wgpu::CompareFunction::Always,
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                multiview: None,
+                cache: pcache.as_ref(),
+            });
+            MsPipes {
+                full: make_n(4, "blocs pleins, 4 echantillons", &shader, &pl, "vs_terrain", "fs_solid", terrain, None, Some(true), Some(wgpu::Face::Back)),
+                solid: make_n(4, "faces decoupees, 4 echantillons", &shader, &pl, "vs_terrain", "fs_opaque", terrain, None, Some(true), Some(wgpu::Face::Back)),
+                two: make_n(4, "terrain vu des deux cotes, 4 echantillons", &shader, &pl, "vs_terrain", "fs_opaque", terrain, None, Some(true), None),
+                far: pipe_far.is_some().then(|| make_n(4, "terrain lointain, 4 echantillons", &shader, &pl, "vs_far", "fs_far", &far_layouts, None, Some(true), None)),
+                opaque: make_n(4, "opaque, 4 echantillons", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), None),
+                boxes: make_n(4, "boites, 4 echantillons", &shader, &pl, "vs_box", "fs_opaque", &box_layout, None, Some(true), None),
+                quad: make_n(4, "particules, 4 echantillons", &shader, &pl, "vs_quad", "fs_opaque", &quad_layout, None, Some(true), None),
+                sky: make_n(4, "ciel, 4 echantillons", &shader, &pl, "vs_sky", "fs_trans", world, alpha, Some(false), None),
+                trans_depth: make_n(4, "transparent, profondeur ecrite, 4 echantillons", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None),
+                trans: make_n(4, "transparent, 4 echantillons", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(false), None),
+                ttrans: make_n(4, "terrain transparent, 4 echantillons", &shader, &pl, "vs_terrain", "fs_trans", terrain, alpha, Some(false), None),
+                through: over_all(4, "a travers, 4 echantillons", "fs_trans"),
+                glow: over_all(4, "lueur, 4 echantillons", "fs_glow"),
+                depth,
+            }
+        });
         // Les passes des effets, au quart de la scene.
         let fx_pipe = |label: &str, fs: &str| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -2209,7 +2320,7 @@ impl Gfx {
                 view_formats: &[],
             })
             .create_view(&Default::default());
-        let ctx = TargetCtx { post_layout, scene_layout, pbuf, nearest, linear, dummy, rich };
+        let ctx = TargetCtx { post_layout, scene_layout, pbuf, nearest, linear, dummy, rich, msaa: false, ms_layout };
         let targets = make_targets(&device, &config, (w, h), &ctx);
         let queue = Arc::new(queue);
         // Le fil d'envoi, en priorite haute comme celui de l'image.
@@ -2281,6 +2392,7 @@ impl Gfx {
             pipe_blit,
             kept,
             pipe_sky,
+            ms_pipes,
             ent_buf,
             over_buf,
             glow_buf,
@@ -2517,6 +2629,16 @@ impl Gfx {
         }
     }
 
+    /// n° 72 : l'anticrenelage MSAA 4 x du terrain (sur ordinateur, quand la carte le permet).
+    pub fn set_msaa(&mut self, on: bool) {
+        let on = on && self.ms_pipes.is_some() && self.ctx.rich;
+        if on != self.ctx.msaa {
+            self.sync();
+            self.ctx.msaa = on;
+            self.remake_targets();
+        }
+    }
+
     pub fn set_vsync(&mut self, on: bool) {
         let free = match std::env::var("EPICUBE_PRESENT").as_deref() {
             Ok("immediate") => wgpu::PresentMode::Immediate,
@@ -2734,7 +2856,11 @@ impl Gfx {
     }
 
     fn draw_far<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
-        let Some(pipe) = self.pipe_far.as_ref().filter(|_| self.far_n > 0) else { return };
+        let far = match self.ms() {
+            Some(m) => m.far.as_ref(),
+            None => self.pipe_far.as_ref(),
+        };
+        let Some(pipe) = far.filter(|_| self.far_n > 0) else { return };
         pass.set_pipeline(pipe);
         pass.set_vertex_buffer(1, self.far_origins.buf.slice(..));
         pass.set_index_buffer(self.far_ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -2767,15 +2893,18 @@ impl Gfx {
     /// enchainer, un par un sinon.
     /// La passe de la scene : `clear` la commence (avec la couleur du fond), sinon elle reprend ce qui est dessine.
     fn scene_pass<'e>(&'e self, enc: &'e mut wgpu::CommandEncoder, clear: Option<wgpu::Color>) -> wgpu::RenderPass<'e> {
+        // n° 72 : en MSAA, on dessine dans les images a quatre echantillons, ramenees a un dans l'image de la scene a
+        // la fin de chaque passe.
+        let ms = self.targets.ms.as_ref().filter(|_| self.ms_pipes.is_some());
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &self.targets.color,
-                resolve_target: None,
+                view: ms.map_or(&self.targets.color, |m| &m.color),
+                resolve_target: ms.map(|_| &self.targets.color),
                 ops: wgpu::Operations { load: clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear), store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &self.targets.depth,
+                view: ms.map_or(&self.targets.depth, |m| &m.depth),
                 depth_ops: Some(wgpu::Operations { load: if clear.is_some() { wgpu::LoadOp::Clear(0.0) } else { wgpu::LoadOp::Load }, store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
@@ -2785,6 +2914,31 @@ impl Gfx {
         pass.set_bind_group(0, &self.bind, &[]);
         pass.set_bind_group(1, &self.targets.scene_bind, &[]);
         pass
+    }
+
+    /// n° 72 : les pipelines a quatre echantillons, quand la scene l'est.
+    fn ms(&self) -> Option<&MsPipes> {
+        self.ms_pipes.as_ref().filter(|_| self.targets.ms.is_some())
+    }
+
+    /// n° 72 : en MSAA, la profondeur de la scene ramenee a un echantillon par pixel (le plus proche), dans
+    /// `targets.depth` : la pyramide d'occlusion, l'eau profonde, les effets et les contours la lisent.
+    fn resolve_depth(&self, enc: &mut wgpu::CommandEncoder) {
+        let (Some(mt), Some(mp)) = (self.targets.ms.as_ref(), self.ms_pipes.as_ref()) else { return };
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("recopie de la profondeur"),
+            color_attachments: &[],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &self.targets.depth,
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        pass.set_pipeline(&mp.depth);
+        pass.set_bind_group(0, &mt.bind, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     fn draw_kind<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], range: std::ops::Range<usize>) {
@@ -2989,9 +3143,10 @@ impl Gfx {
     /// Les blocs translucides du plus loin au plus proche, les particules, ce qui se voit a travers les murs, les lueurs.
     #[allow(clippy::too_many_arguments)]
     fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], trans: std::ops::Range<usize>, over_n: u32, through_n: u32, glow_n: u32, planes: &[glam::Vec4; 6]) {
-        pass.set_pipeline(&self.tpipe_trans);
+        let ms = self.ms();
+        pass.set_pipeline(ms.map_or(&self.tpipe_trans, |m| &m.ttrans));
         self.draw_kind_with(pass, cmds, trans, &self.trans_ib.buf);
-        pass.set_pipeline(&self.pipe_trans);
+        pass.set_pipeline(ms.map_or(&self.pipe_trans, |m| &m.trans));
         if !self.improved {
             if over_n > 0 {
                 pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
@@ -3002,13 +3157,13 @@ impl Gfx {
         }
         // G23 : le texte vu a travers les murs (Font.DisplayMode.SEE_THROUGH).
         if through_n > 0 {
-            pass.set_pipeline(&self.pipe_through);
+            pass.set_pipeline(ms.map_or(&self.pipe_through, |m| &m.through));
             pass.set_vertex_buffer(0, self.through_buf.buf.slice(..));
             pass.draw(0..through_n, 0..1);
         }
         // Lueur : la silhouette, par-dessus tout, meme derriere un mur.
         if glow_n > 0 {
-            pass.set_pipeline(&self.pipe_glow);
+            pass.set_pipeline(ms.map_or(&self.pipe_glow, |m| &m.glow));
             pass.set_vertex_buffer(0, self.glow_buf.buf.slice(..));
             pass.draw(0..glow_n, 0..1);
         }
@@ -3405,22 +3560,26 @@ impl Gfx {
         let split = u.fx[3] > 1.5 && self.targets.depth_copy.is_some();
         {
             // Passe 1 : la scene, hors ecran. L'alpha de l'image garde la lueur des blocs (le halo de la passe finale).
-            let mut pass = self.scene_pass(&mut enc, Some(wgpu::Color { a: 0.0, ..color(clear) }));
+            let bg = wgpu::Color { a: 0.0, ..color(clear) };
+            // n° 72 : en MSAA, toute la scene se dessine a quatre echantillons (voir `scene_pass`).
+            let ms = self.ms();
+            let mut pass = self.scene_pass(&mut enc, Some(bg));
 
             // Blocs pleins, du plus proche au plus lointain : les faces tournees vers l'arriere ne sont pas dessinees,
             // et ce qui est cache derriere un bloc deja trace est ecarte avant d'etre colorie.
             // Les blocs pleins et opaques d'abord, sans `discard`, puis les faces decoupees (feuilles, dalles...).
-            for (pipe, kind) in [(&self.pipe_full, Kind::Full), (&self.pipe_solid, Kind::Cut)] {
+            for (pipe, kind) in [(ms.map_or(&self.pipe_full, |m| &m.full), Kind::Full), (ms.map_or(&self.pipe_solid, |m| &m.solid), Kind::Cut)] {
                 pass.set_pipeline(pipe);
                 self.draw_kind(&mut pass, &cmds, kinds[kind as usize].clone());
             }
             // Formes vues des deux cotes (plantes, rails, fils), puis creatures et objets.
-            pass.set_pipeline(&self.tpipe_two);
+            pass.set_pipeline(ms.map_or(&self.tpipe_two, |m| &m.two));
             self.draw_kind(&mut pass, &cmds, kinds[Kind::TwoSided as usize].clone());
             // n° 17 : la pyramide de profondeur du terrain seul (les creatures bougent, les nuages sont translucides),
             // pour l'image suivante ; la scene reprend ensuite.
             if hiz {
                 drop(pass);
+                self.resolve_depth(&mut enc);
                 if let Some(occ) = &self.occ {
                     occ.build(&mut enc);
                 }
@@ -3430,30 +3589,30 @@ impl Gfx {
             if self.pano.is_none() {
                 self.draw_far(&mut pass);
             }
-            pass.set_pipeline(&self.pipe_opaque);
+            pass.set_pipeline(ms.map_or(&self.pipe_opaque, |m| &m.opaque));
             if ent_n > 0 {
                 pass.set_vertex_buffer(0, self.ent_buf.buf.slice(..));
                 pass.draw(0..ent_n, 0..1);
             }
             if box_n > 0 {
-                pass.set_pipeline(&self.pipe_box);
+                pass.set_pipeline(ms.map_or(&self.pipe_box, |m| &m.boxes));
                 pass.set_vertex_buffer(0, self.box_buf.buf.slice(..));
                 pass.draw(0..36, 0..box_n);
             }
             if quad_n > 0 {
-                pass.set_pipeline(&self.pipe_quad);
+                pass.set_pipeline(ms.map_or(&self.pipe_quad, |m| &m.quad));
                 pass.set_vertex_buffer(0, self.quad_buf.buf.slice(..));
                 pass.draw(0..6, 0..quad_n);
             }
             // Le ciel, apres tout ce qui est opaque, au plan le plus lointain, sans ecrire la profondeur : seuls les
             // pixels encore vides sont colories (n° 23 ; avant, il etait dessine en entier puis recouvert).
-            pass.set_pipeline(&self.pipe_sky);
+            pass.set_pipeline(ms.map_or(&self.pipe_sky, |m| &m.sky));
             self.draw_kept(&mut pass, Kept::Sky, &planes);
 
             // G21 : transparence amelioree : particules et meteo avant les blocs translucides, en ecrivant la
             // profondeur : l'eau passe devant ce qui est derriere elle, et derriere ce qui est devant.
             if self.improved {
-                pass.set_pipeline(&self.pipe_trans_depth);
+                pass.set_pipeline(ms.map_or(&self.pipe_trans_depth, |m| &m.trans_depth));
                 if over_n > 0 {
                     pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
                     pass.draw(0..over_n, 0..1);
@@ -3465,6 +3624,8 @@ impl Gfx {
                 self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
             }
         }
+        // n° 72 : la profondeur a quatre echantillons ramenee a un, pour l'eau profonde, les effets et les contours.
+        self.resolve_depth(&mut enc);
         if let Some(occ) = self.occ.as_mut().filter(|_| hiz) {
             occ.prev = Some((Mat4::from_cols_array_2d(&u.view_proj), cam));
         }
@@ -3472,23 +3633,8 @@ impl Gfx {
             if let Some(copy) = &self.targets.depth_copy {
                 enc.copy_texture_to_texture(self.targets.depth_tex.as_image_copy(), copy.as_image_copy(), copy.size());
             }
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("scene, translucide"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.targets.color,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.targets.depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            pass.set_bind_group(0, &self.bind, &[]);
-            pass.set_bind_group(1, &self.targets.scene_bind, &[]);
+            // La scene reprend (a quatre echantillons en MSAA), pour les blocs translucides.
+            let mut pass = self.scene_pass(&mut enc, None);
             self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
         }
         // Les effets, au quart de la scene : les lumieres qui rayonnent (et le ciel autour du soleil), les rayons qui

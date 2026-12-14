@@ -10690,6 +10690,7 @@ impl Shell {
         crisp_scaling(window);
         if self.settings != self.applied && self.drag.is_none() {
             gfx.set_vsync(self.settings.vsync);
+            gfx.set_msaa(self.settings.msaa);
             if self.settings.fullscreen != self.applied.fullscreen || (self.settings.fullscreen && self.settings.fs_mode != self.applied.fs_mode) {
                 window.set_fullscreen(fullscreen_for(window, &self.settings));
             }
@@ -11320,6 +11321,7 @@ pub fn run() {
     crisp_scaling(&window);
     demarrage::step("synchronisation verticale");
     gfx.set_vsync(settings.vsync);
+    gfx.set_msaa(settings.msaa || std::env::var("EPICUBE_MSAA").is_ok());
     demarrage::step("modes vidéo");
     read_video_modes(&window);
     if settings.fullscreen {
