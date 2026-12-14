@@ -558,7 +558,7 @@ fn shows_items(b: B) -> bool {
 /// G105 : une entite accrochee (voir `shared::kakeru`) : la peinture du kakejiku, sa part dans chaque case, contre
 /// son mur ; la tokonoma (sauf invisible), son fond et ses baguettes, et l'objet expose, tourne par huitiemes (l'ezu
 /// dessine montre sa carte, tournee par quarts, de tout le cadre) ; l'objet de la hotaru-tokonoma luit.
-fn push_hanging(ents: &mut Vec<Vtx>, kind: u8, d: &shared::kazari::Data, shapes: &items3d::Shapes, light: impl Fn(Vec3) -> [u8; 4]) {
+fn push_hanging(ents: &mut impl Out, kind: u8, d: &shared::kazari::Data, shapes: &items3d::Shapes, light: impl Fn(Vec3) -> [u8; 4]) {
     let rect = |tile: u16, q: Option<u8>| {
         let (u, v) = atlas::tile_uv(tile);
         match q {
@@ -670,8 +670,93 @@ fn push_shadow(out: &mut Vec<Vtx>, center: Vec3, radius: f32, alpha: f32) {
     }
 }
 
-fn push_box(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], center: Vec3, half: Vec3, color: [u8; 4], tex: Tex, light: [u8; 4]) {
+/// Ou vont les formes d'une creature, d'un objet... : une liste de sommets, ou la liste des entites de l'image, qui
+/// garde ses boites entieres (n° 58 : la carte graphique les deploie, `gfx::BoxInst`).
+trait Out {
+    fn verts(&mut self) -> &mut Vec<Vtx>;
+    /// La liste des boites, si elle en garde.
+    fn boxes(&mut self) -> Option<&mut Vec<gfx::BoxInst>> {
+        None
+    }
+    /// Ou en sont les listes (sommets, boites), pour retoucher ensuite ce qui a ete ajoute (`affine_since`).
+    fn mark(&mut self) -> (usize, usize) {
+        let v = self.verts().len();
+        (v, self.boxes().map_or(0, |b| b.len()))
+    }
+    /// Deplace ce qui a ete ajoute depuis `mark` : p -> pivot + m (p - pivot) + add (rotation, echelle).
+    fn affine_since(&mut self, mark: (usize, usize), pivot: Vec3, m: Mat3, add: Vec3) {
+        for v in &mut self.verts()[mark.0..] {
+            v.pos = (pivot + m * (Vec3::from(v.pos) - pivot) + add).to_array();
+        }
+        if let Some(b) = self.boxes() {
+            for b in &mut b[mark.1..] {
+                b.o = (pivot + m * (Vec3::from(b.o) - pivot) + add).to_array();
+                b.ax = (m * Vec3::from(b.ax)).to_array();
+                b.ay = (m * Vec3::from(b.ay)).to_array();
+                b.az = (m * Vec3::from(b.az)).to_array();
+            }
+        }
+    }
+}
+
+impl Out for Vec<Vtx> {
+    fn verts(&mut self) -> &mut Vec<Vtx> {
+        self
+    }
+}
+
+/// La liste des entites opaques de l'image : des sommets, et des boites entieres.
+#[derive(Default)]
+pub struct Ents {
+    v: Vec<Vtx>,
+    boxes: Vec<gfx::BoxInst>,
+}
+
+impl Out for Ents {
+    fn verts(&mut self) -> &mut Vec<Vtx> {
+        &mut self.v
+    }
+    fn boxes(&mut self) -> Option<&mut Vec<gfx::BoxInst>> {
+        Some(&mut self.boxes)
+    }
+}
+
+impl std::ops::Deref for Ents {
+    type Target = Vec<Vtx>;
+    fn deref(&self) -> &Vec<Vtx> {
+        &self.v
+    }
+}
+
+impl std::ops::DerefMut for Ents {
+    fn deref_mut(&mut self) -> &mut Vec<Vtx> {
+        &mut self.v
+    }
+}
+
+fn push_box(out: &mut (impl Out + ?Sized), origin: Vec3, basis: [Vec3; 3], center: Vec3, half: Vec3, color: [u8; 4], tex: Tex, light: [u8; 4]) {
     let (wu, wv) = atlas::tile_uv(t::WHITE);
+    if let Some(list) = out.boxes() {
+        let rect = |f: usize| match tex {
+            Tex::Flat => [wu + 0.5 / 32.0, wv + 0.5 / 32.0, wu + 0.5 / 32.0, wv + 0.5 / 32.0],
+            Tex::Tile(tile) => {
+                let (u, v) = atlas::tile_uv(tile);
+                [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
+            }
+            Tex::Faces(r) => r[f],
+        };
+        list.push(gfx::BoxInst {
+            o: (origin + basis[0] * center.x + basis[1] * center.y + basis[2] * center.z).to_array(),
+            ax: (basis[0] * half.x).to_array(),
+            ay: (basis[1] * half.y).to_array(),
+            az: (basis[2] * half.z).to_array(),
+            uv: [rect(0), rect(1), rect(2), rect(3), rect(4), rect(5)],
+            color,
+            light,
+        });
+        return;
+    }
+    let out = out.verts();
     for (f, (_, corners)) in mesh::FACES.iter().enumerate() {
         let s = mesh::SHADE[f] as u32;
         let col = [
@@ -744,7 +829,7 @@ fn push_flames(out: &mut Vec<Vtx>, feet: Vec3, hw: f32, h: f32, eye: Vec3) {
 /// Le bloc que porte un chariot ou une barque derives (`models::cargo_boxes`) : coffre, entonnoir, poudre ou
 /// four. Le four montre sa gueule rougeoyante quand le kikansha a du charbon ; la poudre clignote de blanc tous
 /// les 5 ticks une fois la meche allumee, et enfle dans ses 10 derniers ticks.
-fn push_cargo(out: &mut Vec<Vtx>, m: &MobView, b: B, col: [u8; 4], light: [u8; 4]) {
+fn push_cargo(out: &mut impl Out, m: &MobView, b: B, col: [u8; 4], light: [u8; 4]) {
     let basis = yaw_basis(m.yaw);
     let lit = m.kind == mk::FURNACE_CART && m.state > 0.0;
     let meta = if lit { 1 } else { 0 };
@@ -774,7 +859,7 @@ fn push_cargo(out: &mut Vec<Vtx>, m: &MobView, b: B, col: [u8; 4], light: [u8; 4
 }
 
 /// Dessine un objet en volume : `size` est sa largeur en blocs, `origin` son centre.
-fn push_item(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, basis: [Vec3; 3], size: f32, light: [u8; 4]) {
+fn push_item(out: &mut impl Out, m: &Model, origin: Vec3, basis: [Vec3; 3], size: f32, light: [u8; 4]) {
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     for p in &m.parts {
         let q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
@@ -786,7 +871,7 @@ fn push_item(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, basis: [Vec3; 3], size
 
 /// Dessine un modele ; `walk` balance les membres autour de leur pivot, `k` est l'echelle.
 #[allow(clippy::too_many_arguments)]
-fn push_model(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
+fn push_model(out: &mut impl Out, m: &Model, origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
     push_parts(out, &m.parts, origin, yaw, k, walk, color, light);
 }
 
@@ -820,7 +905,7 @@ fn yoroi_limb(c: Vec3, arms: bool) -> (usize, Vec3) {
 /// ses bras (ShowArms) et ce qu'ils tiennent, son armure qui suit chaque membre ; invisible, seuls l'armure et ses
 /// objets se voient ; petit, moitie moins grand.
 #[allow(clippy::too_many_arguments)]
-fn push_yoroi(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, m: &MobView, origin: Vec3, k: f32, col: [u8; 4], light: [u8; 4]) {
+fn push_yoroi(out: &mut impl Out, model: &Model, shapes: &items3d::Shapes, m: &MobView, origin: Vec3, k: f32, col: [u8; 4], light: [u8; 4]) {
     use shared::yoroikake as yk;
     let (flags, pose, off) = m.stand.as_deref().copied().unwrap_or((0, [[0, 0, 0], [0, 0, 0], [350, 0, 350], [345, 0, 10], [359, 0, 359], [1, 0, 1]], 0));
     let k = k * if flags & yk::SMALL != 0 { 0.5 } else { 1.0 };
@@ -828,7 +913,7 @@ fn push_yoroi(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, m: &M
     let quats = pose.map(pose_quat);
     let basis = yaw_basis(m.yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-    let put = |out: &mut Vec<Vtx>, c: Vec3, q: Quat, h: Vec3, color: [u8; 4], tex: Tex| {
+    let put = |out: &mut dyn Out, c: Vec3, q: Quat, h: Vec3, color: [u8; 4], tex: Tex| {
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(c * k), axes, Vec3::ZERO, h * k, color, tex, light);
     };
@@ -883,7 +968,7 @@ fn push_yoroi(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, m: &M
 /// Les marques d'une carte posee en `at` (axes `right`, `mn` sa normale, `md` vers le bas de la carte), de
 /// demi-cote `half` : tenue en main, ou exposee dans une tokonoma (`framed`).
 #[allow(clippy::too_many_arguments)]
-fn push_map_marks(ents: &mut Vec<Vtx>, mid: u32, at: Vec3, right: Vec3, mn: Vec3, md: Vec3, half: f32, l: [u8; 4], framed: bool) {
+fn push_map_marks(ents: &mut impl Out, mid: u32, at: Vec3, right: Vec3, mn: Vec3, md: Vec3, half: f32, l: [u8; 4], framed: bool) {
     let basis = [right, mn, md];
     let s = half / 64.0;
     for [kind, x, z, rot] in ezu::marks(mid) {
@@ -1009,7 +1094,7 @@ fn push_kazari_text(out: &mut Vec<Vtx>, back: &mut Vec<Vtx>, d: &shared::kazari:
 
 /// Comme `push_model`, pour une partie des pieces d'un modele.
 #[allow(clippy::too_many_arguments)]
-fn push_parts(out: &mut Vec<Vtx>, parts: &[models::Part], origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
+fn push_parts(out: &mut impl Out, parts: &[models::Part], origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     for p in parts.iter().filter(|p| p.plain()) {
@@ -1294,7 +1379,7 @@ fn head_parts(b: shared::blocks::B, t: f32) -> Vec<(Vec3, Quat, Vec3, Vec3)> {
 
 /// G44 : les pieces mobiles d'une tete animee posee, autour du centre de sa boite (`at`), tournee de `turn`, `px`
 /// etant la taille d'un de ses pixels.
-fn push_head_parts(out: &mut Vec<Vtx>, at: Vec3, turn: Quat, px: f32, b: shared::blocks::B, t: f32, tile: u16, light: [u8; 4]) {
+fn push_head_parts(out: &mut impl Out, at: Vec3, turn: Quat, px: f32, b: shared::blocks::B, t: f32, tile: u16, light: [u8; 4]) {
     for (hinge, rot, c, h) in head_parts(b, t) {
         let q = turn * rot;
         let pos = at + turn * (hinge * px) + q * (c * px);
@@ -1303,28 +1388,22 @@ fn push_head_parts(out: &mut Vec<Vtx>, at: Vec3, turn: Quat, px: f32, b: shared:
 }
 
 /// Dessine un joueur entier : son corps dans sa posture, son armure, l'objet qu'il tient.
-fn push_person(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
-    let start = out.len();
+fn push_person(out: &mut impl Out, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
+    let start = out.mark();
     push_person_standing(out, model, shapes, p, light);
     // Couche dans un futon : tout le corps bascule sur le dos, la tete vers le chevet (`body_yaw` est alors l'angle du
     // futon, voir `bed_yaw`).
     if p.lying {
         let right = Vec3::new(p.body_yaw.cos(), 0.0, -p.body_yaw.sin());
         let q = Quat::from_axis_angle(right, std::f32::consts::FRAC_PI_2);
-        for v in &mut out[start..] {
-            let d = Vec3::from(v.pos) - p.feet;
-            v.pos = (p.feet + q * d + Vec3::Y * 0.22).to_array();
-        }
+        out.affine_since(start, p.feet, Mat3::from_quat(q), Vec3::Y * 0.22);
     }
     if p.scale != 1.0 {
-        for v in &mut out[start..] {
-            let d = Vec3::from(v.pos) - p.feet;
-            v.pos = (p.feet + d * p.scale).to_array();
-        }
+        out.affine_since(start, p.feet, Mat3::from_diagonal(Vec3::splat(p.scale)), Vec3::ZERO);
     }
 }
 
-fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
+fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
     let pi = std::f32::consts::PI;
     // Les membres balancent selon l'allure, s'ecartent en l'air ; le bras droit porte les gestes.
     let stride = p.walk.sin() * 0.6 * (p.speed / 4.3).clamp(0.0, 1.35);
@@ -1381,7 +1460,7 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
         let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
         let axes = [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)];
         push_item(out, parts, feet + world(center), axes, size, light);
-        nobori::push_item_cloth(out, feet + world(center), axes, size, p.held, p.art[0], light);
+        nobori::push_item_cloth(out.verts(), feet + world(center), axes, size, p.held, p.art[0], light);
     }
     // Ce que tient la main gauche : le bouclier se leve quand on pare et que la droite n'en a pas.
     if let Some(parts) = shapes.get(&p.off).filter(|_| p.off != 0) {
@@ -1401,12 +1480,12 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
         let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
         let axes = [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)];
         push_item(out, parts, feet + world(center), axes, size, light);
-        nobori::push_item_cloth(out, feet + world(center), axes, size, p.off, p.art[1], light);
+        nobori::push_item_cloth(out.verts(), feet + world(center), axes, size, p.off, p.art[1], light);
     }
 }
 
 /// Dessine un joueur dans sa posture.
-fn push_player(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, st: &Stance, color: [u8; 4], light: [u8; 4]) {
+fn push_player(out: &mut impl Out, m: &Model, origin: Vec3, yaw: f32, st: &Stance, color: [u8; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     for p in &m.parts {
@@ -1440,7 +1519,7 @@ fn push_player(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, st: &Stanc
 }
 
 /// Armure portee par un joueur : des plaques posees sur son modele, qui suivent sa posture.
-fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, mut gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], head_skin: Option<usize>, light: [u8; 4]) {
+fn push_gear(out: &mut impl Out, origin: Vec3, yaw: f32, st: &Stance, mut gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], head_skin: Option<usize>, light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     // G49 : la tete de joueur a profil portee : la tete de ce joueur, sa peau et son chapeau, a la place de la sienne.
@@ -1768,7 +1847,7 @@ pub struct FrameOut {
     clear: [f32; 3],
     eye: Vec3,
     dir: Vec3,
-    ents: Vec<Vtx>,
+    ents: Ents,
     overlay: Vec<Vtx>,
     /// Silhouettes lumineuses (effet de lueur), vues a travers les murs.
     glow: Vec<Vtx>,
@@ -1969,6 +2048,7 @@ pub struct App {
     /// Les listes de sommets de la derniere image (ciel, entites, lueurs, a travers, premier plan), rendues par
     /// `recycle` apres le dessin pour resservir.
     spare: [Vec<Vtx>; 4],
+    spare_boxes: Vec<gfx::BoxInst>,
     /// Le ciel, les nuages et la pluie gardes sur la carte (voir `gfx::Kept`) : ce dont ils dependent, la derniere
     /// fois qu'ils ont ete faits.
     kept_sky: u64,
@@ -2449,6 +2529,7 @@ impl App {
             me: 0,
             particles: Vec::new(),
             spare: Default::default(),
+            spare_boxes: Vec::new(),
             kept_sky: 0,
             kept_clouds: None,
             kept_clouds_ver: 0,
@@ -8120,7 +8201,9 @@ impl App {
         let vol_clouds = fx.clouds > 0.0 && rich;
 
         // Les listes de l'image precedente, videes : leur memoire resert (elles etaient refaites de zero a chaque image).
-        let [mut ents, mut glow, mut through, mut overlay] = std::mem::take(&mut self.spare);
+        let [ents_v, mut glow, mut through, mut overlay] = std::mem::take(&mut self.spare);
+        let mut ents = Ents { v: ents_v, boxes: std::mem::take(&mut self.spare_boxes) };
+        ents.boxes.clear();
         // Ce qui est hors du champ de la camera n'est pas construit (n° 56) ; avec les ombres du soleil, un peu de
         // marge : une creature juste hors champ porte encore son ombre dans le champ.
         let sight = gfx::Sight::new(&(proj * view), if u.fx[2] > 0.0 { 6.0 } else { 0.5 });
@@ -8537,6 +8620,7 @@ impl App {
         let mut shadows: Vec<(Vec3, f32, f32)> = Vec::new();
         // G23 : les usagi nommes « Toast ».
         let toasts: std::collections::HashSet<*const MobView> = self.mobs.iter().filter(|(id, m)| m.kind == mk::USAGI && self.mob_names.get(*id).is_some_and(|n| n == mk::USAGI_TOAST)).map(|(_, m)| m as *const MobView).collect();
+        prof::mark("creatures");
         for m in self.mobs.values().filter(|m| !veiled(m)).chain(doubles.iter()) {
             // G21 : la distance des entites (Entity.shouldRenderAtSqrDistance) : 64 blocs fois la taille moyenne de
             // sa boite, fois le reglage (50 a 500 %).
@@ -8548,6 +8632,12 @@ impl App {
             // Le rayon : la plus grande des demi-tailles de sa boite, et de quoi deborder (ailes, queue, cou).
             let span = (sw.max(sh * 0.5) as f32) * if m.baby { mk::baby_k(m.kind) } else { 1.0 } * 1.5 + 1.0;
             if !sight.sees(m.shown + Vec3::Y * (sh as f32 * 0.5), span) {
+                continue;
+            }
+            // n° 57 : dans une tranche que la recherche des grottes n'a pas vue (une caverne derriere la roche), elle
+            // n'est pas construite ; celle qui luit (vue a travers les murs) l'est toujours.
+            let reach = Vec3::new(span, 0.0, span);
+            if m.glow <= 0.0 && !gfx.may_see(m.shown - reach - Vec3::Y, m.shown + reach + Vec3::Y * (sh as f32 * 1.5 + 1.0)) {
                 continue;
             }
             if st.entity_shadows && !shared::kazari::is(m.kind) {
@@ -8576,7 +8666,7 @@ impl App {
             if mk::spider_kind(m.kind) && m.state > 0.0 && (m.state as i16) & 1 != 0 {
                 continue;
             }
-            let first = ents.len();
+            let first = ents.mark();
             // Le Braisier brille de lui-meme.
             let mut l = if m.kind == mk::BRAISIER { [0, 255, 0, 0] } else { self.light_at(m.shown + Vec3::Y * 0.5) };
             // La lanterne hantee luit dans le noir.
@@ -9165,10 +9255,7 @@ impl App {
                     let turn = Quat::from_rotation_y(bed - m.yaw);
                     let right = Vec3::new(bed.cos(), 0.0, -bed.sin());
                     let q = Quat::from_axis_angle(right, std::f32::consts::FRAC_PI_2) * turn;
-                    for v in &mut ents[first..] {
-                        let d = Vec3::from(v.pos) - m.shown;
-                        v.pos = (m.shown + q * d + Vec3::Y * 0.22).to_array();
-                    }
+                    ents.affine_since(first, m.shown, Mat3::from_quat(q), Vec3::Y * 0.22);
                 }
             }
             // G41 : la barque se balance au-dessus d'une colonne de bulles, de dix degres au plus, autour de sa
@@ -9177,16 +9264,17 @@ impl App {
                 let basis = yaw_basis(m.yaw);
                 let angle = (10.0 * (self.clock * 20.0 * 0.5).sin() * m.rock).to_radians();
                 let q = Quat::from_axis_angle((basis[0] + basis[2]).normalize(), angle);
-                for v in &mut ents[first..] {
-                    let d = Vec3::from(v.pos) - m.shown;
-                    v.pos = (m.shown + q * d).to_array();
-                }
+                ents.affine_since(first, m.shown, Mat3::from_quat(q), Vec3::ZERO);
             }
             // Elle luit : sa silhouette se voit a travers les murs, comme celle d'un joueur en Surbrillance.
             if m.glow > 0.0 {
-                glow.extend_from_slice(&ents[first..]);
+                glow.extend_from_slice(&ents.v[first.0..]);
+                for b in &ents.boxes[first.1..] {
+                    b.expand(&mut glow);
+                }
             }
         }
+        prof::mark("scene");
         for p in self.projs.values().filter(|p| sight.sees(p.pos, 2.0)) {
             let basis = yaw_basis(p.vel.x.atan2(p.vel.z));
             if p.kind == 1 {
@@ -10801,7 +10889,7 @@ impl Shell {
                 // les inventaires, eux, la laissent nette (isInGameUi).
                 let blur = if self.screen != Screen::Game { self.settings.menu_blur as f32 } else { 0.0 };
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 }, filter, blur, fx: o.fx, fxaa: self.settings.fxaa };
-                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents, &o.overlay, &o.glow, &o.through, &ui.v)
+                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.ents.v, &o.ents.boxes, &o.overlay, &o.glow, &o.through, &ui.v)
             }
             // G110 : hors partie, le panorama du titre tourne derriere les menus ; hors de l'ecran titre, flou comme
             // les autres ecrans de Minecraft (extractBlurredBackground).
@@ -10816,12 +10904,13 @@ impl Shell {
                 gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
                 gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
                 gfx.far_frame(None, [0, 0]);
-                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &ui.v);
+                gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &[], &ui.v);
             }
         }
         demarrage::shown();
         if let (Some(o), Some(g)) = (out, self.game.as_mut()) {
-            g.spare = [o.ents, o.glow, o.through, o.overlay];
+            g.spare = [o.ents.v, o.glow, o.through, o.overlay];
+            g.spare_boxes = o.ents.boxes;
         }
         // G109 : le panorama fini (ou abandonne), retour a l'ecran.
         if gfx.in_pano() && !self.game.as_ref().is_some_and(|g| g.panorama.is_some()) {

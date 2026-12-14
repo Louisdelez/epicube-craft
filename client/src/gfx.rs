@@ -24,6 +24,46 @@ pub struct Vtx {
 /// Pas de teinte.
 pub const NO_TINT: [u8; 4] = [128, 128, 128, 255];
 
+/// n° 58 et 59 de l'audit Horizon : une boite orientee (piece de creature, d'objet porte...) en un seul
+/// enregistrement de 152 octets, deployee en 36 sommets par le shader (`vs_box`) ; avant, le processeur ecrivait et
+/// envoyait les 36 sommets (1 152 octets) de chaque boite a chaque image.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct BoxInst {
+    /// Le centre de la boite.
+    pub o: [f32; 3],
+    /// Ses trois demi-axes (l'axe fois la demi-taille).
+    pub ax: [f32; 3],
+    pub ay: [f32; 3],
+    pub az: [f32; 3],
+    /// Le rectangle de l'atlas de chaque face (+x, -x, +y, -y, +z, -z) : u0, v0, u1, v1.
+    pub uv: [[f32; 4]; 6],
+    pub color: [u8; 4],
+    pub light: [u8; 4],
+}
+
+/// Les coins de chaque face (`mesh::FACES`), leur place dans la tuile (`mesh::UVS`), l'ordre des deux triangles.
+const BOX_ORDER: [usize; 6] = [0, 1, 2, 0, 2, 3];
+
+impl BoxInst {
+    /// Les 36 sommets de la boite, comme les deploie `vs_box` (pour les listes qui restent en sommets : la lueur).
+    pub fn expand(&self, out: &mut Vec<Vtx>) {
+        let (o, ax, ay, az) = (glam::Vec3::from(self.o), glam::Vec3::from(self.ax), glam::Vec3::from(self.ay), glam::Vec3::from(self.az));
+        for (f, (_, corners)) in crate::mesh::FACES.iter().enumerate() {
+            let s = crate::mesh::SHADE[f] as u32;
+            let c = self.color;
+            let color = [(c[0] as u32 * s / 255) as u8, (c[1] as u32 * s / 255) as u8, (c[2] as u32 * s / 255) as u8, c[3]];
+            let r = self.uv[f];
+            for k in BOX_ORDER {
+                let q = glam::Vec3::from(corners[k]) * 2.0 - glam::Vec3::ONE;
+                let [a, b] = crate::mesh::UVS[k];
+                let pos = (o + ax * q.x + ay * q.y + az * q.z).to_array();
+                out.push(Vtx { pos, uv: [r[0] + a * (r[2] - r[0]), r[1] + b * (r[3] - r[1])], color, light: self.light, tint: NO_TINT });
+            }
+        }
+    }
+}
+
 /// Un sommet du terrain, compact (24 octets au lieu de 32) : sa position dans le chunk et sa place dans l'atlas en
 /// entiers, decodees par le shader (`vs_terrain`). Les quatre sommets d'un carre se suivent ; les indices sont
 /// les memes pour tous les carres (`quad_indices`).
@@ -990,6 +1030,10 @@ pub struct Gfx {
     pipe_trans: wgpu::RenderPipeline,
     pipe_ui: wgpu::RenderPipeline,
     pipe_glow: wgpu::RenderPipeline,
+    /// n° 58 : les boites des creatures, deployees par le shader ; et leur ombre.
+    pipe_box: wgpu::RenderPipeline,
+    pipe_shadow_box: wgpu::RenderPipeline,
+    box_buf: Dyn,
     /// G23 : ce qui se voit a travers les murs, couleurs comprises (le texte `see_through` des kazari).
     pipe_through: wgpu::RenderPipeline,
     pipe_post: wgpu::RenderPipeline,
@@ -1253,6 +1297,12 @@ const VTX_ATTRS: [wgpu::VertexAttribute; 5] =
 const TVTX_ATTRS: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![0 => Uint16x4, 1 => Uint16x2, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Unorm8x4];
 const ORIGIN_ATTRS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![5 => Sint32x2];
+/// n° 58 : une boite par instance (`BoxInst`).
+const BOX_ATTRS: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
+    0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3,
+    4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4,
+    10 => Unorm8x4, 11 => Unorm8x4
+];
 const FAR_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4];
 const FAR_ORIGIN_ATTRS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x4];
 const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4];
@@ -2052,6 +2102,9 @@ impl Gfx {
         let pipe_shadow = shadow_pipe("ombres du soleil", "vs_shadow_terrain", terrain, None);
         let tpipe_shadow_cut = shadow_pipe("ombres du soleil, terrain decoupe", "vs_shadow_terrain", terrain, Some("fs_shadow"));
         let pipe_shadow_cut = shadow_pipe("ombres du soleil, decoupees", "vs_shadow", world, Some("fs_shadow"));
+        let box_layout = [wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<BoxInst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &BOX_ATTRS }];
+        let pipe_shadow_box = shadow_pipe("ombres du soleil, boites", "vs_shadow_box", &box_layout, Some("fs_shadow"));
+        let pipe_box = make("boites", &shader, &pl, "vs_box", "fs_opaque", &box_layout, None, Some(true), None);
         // Les passes des effets, au quart de la scene.
         let fx_pipe = |label: &str, fs: &str| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -2092,6 +2145,7 @@ impl Gfx {
         let trans_ib = crate::terrain::Arena::new(&device, "terrain : indices translucides", 4, 1 << 18, wgpu::BufferUsages::INDEX);
         let timer = device.features().contains(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS).then(|| GpuTimer::new(&device, &queue));
         let (ent_buf, over_buf, ui_buf, glow_buf, through_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf(), dynbuf());
+        let box_buf = dynbuf();
         let kept = [(); 3].map(|_| KeptBuf { buf: dynbuf(), ver: u64::MAX, n: 0, parts: Vec::new(), shift: 0.0 });
 
         let nearest = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("au plus proche"), ..Default::default() });
@@ -2172,6 +2226,9 @@ impl Gfx {
             pipe_trans,
             pipe_ui,
             pipe_glow,
+            pipe_box,
+            pipe_shadow_box,
+            box_buf,
             pipe_through,
             pipe_post,
             pipe_solid,
@@ -2914,6 +2971,27 @@ impl Gfx {
 
     /// `sky`, `ents`, `overlay` (transparent) et `ui` sont des listes de triangles non indexees.
     #[allow(clippy::too_many_arguments)]
+    /// n° 57 de l'audit Horizon : une creature dans la boite `lo`..`hi` peut-elle se voir, d'apres la derniere
+    /// recherche des grottes (l'image precedente) ? Oui si l'on ne sait pas : sans recherche, hors du monde, ou si
+    /// une seule des tranches qu'elle touche se voit. Celles des grottes et des cavernes cachees ne sont pas construites.
+    pub fn may_see(&self, lo: Vec3, hi: Vec3) -> bool {
+        let Some(c) = self.cave.as_ref().filter(|_| self.cave_culling) else { return true };
+        let sec = |v: f32| (v / 16.0).floor() as i32;
+        let (y0, y1) = (sec(lo.y).max(0), sec(hi.y).min(SECTIONS as i32 - 1));
+        if y0 > y1 {
+            return true;
+        }
+        let mask = ((1u64 << (y1 + 1)) - (1u64 << y0)) as u32;
+        for cx in sec(lo.x)..=sec(hi.x) {
+            for cz in sec(lo.z)..=sec(hi.z) {
+                if c.3.get(cx, cz) & mask != 0 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     pub fn render(
         &mut self,
         u: &Uniforms,
@@ -2922,6 +3000,7 @@ impl Gfx {
         cam: Vec3,
         fwd: Vec3,
         ents: &[Vtx],
+        ent_boxes: &[BoxInst],
         overlay: &[Vtx],
         glow: &[Vtx],
         through: &[Vtx],
@@ -3208,6 +3287,7 @@ impl Gfx {
 
         // Geometrie de l'image (ciel, creatures, effets, interface) : des tampons gardes d'une image a l'autre.
         let ent_n = self.ent_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ents);
+        let box_n = self.box_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ent_boxes);
         let over_n = self.over_buf.fill_belt(&self.device, &mut self.belt, &mut enc, overlay);
         let glow_n = self.glow_buf.fill_belt(&self.device, &mut self.belt, &mut enc, glow);
         let through_n = self.through_buf.fill_belt(&self.device, &mut self.belt, &mut enc, through);
@@ -3226,7 +3306,7 @@ impl Gfx {
         // terrain n'y est redessine que si le soleil, la place de la camera ou le terrain ont change (n° 68) ; il est
         // garde a part, recopie, puis les creatures sont ajoutees par-dessus.
         if shadows {
-            let ents_now = ent_n > 0;
+            let ents_now = ent_n > 0 || box_n > 0;
             let shadow_pass = |enc: &mut wgpu::CommandEncoder, view: &'_ wgpu::TextureView, clear: bool| -> wgpu::RenderPass<'_> {
                 enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("ombres du soleil"),
@@ -3255,9 +3335,16 @@ impl Gfx {
             if ents_now {
                 let mut pass = shadow_pass(&mut enc, &self.views.shadow, false);
                 pass.set_bind_group(0, &self.shadow_bind, &[]);
-                pass.set_pipeline(&self.pipe_shadow_cut);
-                pass.set_vertex_buffer(0, self.ent_buf.buf.slice(..));
-                pass.draw(0..ent_n, 0..1);
+                if ent_n > 0 {
+                    pass.set_pipeline(&self.pipe_shadow_cut);
+                    pass.set_vertex_buffer(0, self.ent_buf.buf.slice(..));
+                    pass.draw(0..ent_n, 0..1);
+                }
+                if box_n > 0 {
+                    pass.set_pipeline(&self.pipe_shadow_box);
+                    pass.set_vertex_buffer(0, self.box_buf.buf.slice(..));
+                    pass.draw(0..36, 0..box_n);
+                }
             }
             self.shadow_ents_was = ents_now;
         }
@@ -3295,6 +3382,11 @@ impl Gfx {
             if ent_n > 0 {
                 pass.set_vertex_buffer(0, self.ent_buf.buf.slice(..));
                 pass.draw(0..ent_n, 0..1);
+            }
+            if box_n > 0 {
+                pass.set_pipeline(&self.pipe_box);
+                pass.set_vertex_buffer(0, self.box_buf.buf.slice(..));
+                pass.draw(0..36, 0..box_n);
             }
             // Le ciel, apres tout ce qui est opaque, au plan le plus lointain, sans ecrire la profondeur : seuls les
             // pixels encore vides sont colories (n° 23 ; avant, il etait dessine en entier puis recouvert).

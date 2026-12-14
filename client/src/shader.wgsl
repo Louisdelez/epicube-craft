@@ -233,6 +233,72 @@ fn vs_shadow_terrain(@location(0) p: vec4<u32>, @location(1) uv: vec2<u32>, @loc
     return o;
 }
 
+// ---- n° 58 : une boite par instance (`gfx::BoxInst`), deployee en 36 sommets : les coins de `mesh::FACES`, leur
+// place dans la tuile (`mesh::UVS`), l'ombrage de chaque face (`mesh::SHADE`), comme `push_box` le faisait.
+struct BoxIn {
+    @location(0) o: vec3<f32>,
+    @location(1) ax: vec3<f32>,
+    @location(2) ay: vec3<f32>,
+    @location(3) az: vec3<f32>,
+    @location(4) r0: vec4<f32>,
+    @location(5) r1: vec4<f32>,
+    @location(6) r2: vec4<f32>,
+    @location(7) r3: vec4<f32>,
+    @location(8) r4: vec4<f32>,
+    @location(9) r5: vec4<f32>,
+    @location(10) color: vec4<f32>,
+    @location(11) light: vec4<f32>,
+};
+
+struct BoxV {
+    pos: vec3<f32>,
+    uv: vec2<f32>,
+    face: u32,
+};
+
+fn box_vertex(vi: u32, b: BoxIn) -> BoxV {
+    var corners = array<vec3<f32>, 24>(
+        vec3<f32>(1., 0., 1.), vec3<f32>(1., 0., 0.), vec3<f32>(1., 1., 0.), vec3<f32>(1., 1., 1.),
+        vec3<f32>(0., 0., 0.), vec3<f32>(0., 0., 1.), vec3<f32>(0., 1., 1.), vec3<f32>(0., 1., 0.),
+        vec3<f32>(0., 1., 1.), vec3<f32>(1., 1., 1.), vec3<f32>(1., 1., 0.), vec3<f32>(0., 1., 0.),
+        vec3<f32>(0., 0., 0.), vec3<f32>(1., 0., 0.), vec3<f32>(1., 0., 1.), vec3<f32>(0., 0., 1.),
+        vec3<f32>(0., 0., 1.), vec3<f32>(1., 0., 1.), vec3<f32>(1., 1., 1.), vec3<f32>(0., 1., 1.),
+        vec3<f32>(1., 0., 0.), vec3<f32>(0., 0., 0.), vec3<f32>(0., 1., 0.), vec3<f32>(1., 1., 0.),
+    );
+    var uvs = array<vec2<f32>, 4>(vec2<f32>(0., 1.), vec2<f32>(1., 1.), vec2<f32>(1., 0.), vec2<f32>(0., 0.));
+    var order = array<u32, 6>(0u, 1u, 2u, 0u, 2u, 3u);
+    var rects = array<vec4<f32>, 6>(b.r0, b.r1, b.r2, b.r3, b.r4, b.r5);
+    let f = vi / 6u;
+    let k = order[vi % 6u];
+    let q = corners[f * 4u + k] * 2.0 - 1.0;
+    let r = rects[f];
+    let t = uvs[k];
+    var o: BoxV;
+    o.pos = b.o + b.ax * q.x + b.ay * q.y + b.az * q.z;
+    o.uv = vec2<f32>(r.x + t.x * (r.z - r.x), r.y + t.y * (r.w - r.y));
+    o.face = f;
+    return o;
+}
+
+@vertex
+fn vs_box(@builtin(vertex_index) vi: u32, b: BoxIn) -> VO {
+    var shade = array<u32, 6>(214u, 190u, 255u, 120u, 178u, 154u);
+    let v = box_vertex(vi, b);
+    // Comme `push_box` : la couleur entiere fois l'ombrage de la face, divise par 255, arrondi vers le bas.
+    let c = vec3<u32>(round(b.color.rgb * 255.0)) * shade[v.face] / 255u;
+    let color = vec4<f32>(vec3<f32>(c) / 255.0, b.color.a);
+    return vertex(v.pos, v.uv, color, b.light, vec4<f32>(128.0, 128.0, 128.0, 255.0) / 255.0);
+}
+
+@vertex
+fn vs_shadow_box(@builtin(vertex_index) vi: u32, b: BoxIn) -> SO {
+    let v = box_vertex(vi, b);
+    var o: SO;
+    o.pos = u.shadow_vp * vec4<f32>(v.pos, 1.0);
+    o.uv = v.uv;
+    return o;
+}
+
 // Les feuilles et les plantes gardent leurs trous : leur ombre est ajouree.
 @fragment
 fn fs_shadow(i: SO) {
