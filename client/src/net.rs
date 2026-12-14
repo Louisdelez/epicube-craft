@@ -13,6 +13,8 @@ pub struct Net {
     /// Les chunks decodes par le fil de lecture, dans l'ordre de leurs messages `Chunk` (dont les octets sont alors
     /// vides). Absent dans le navigateur : le jeu les decode lui-meme.
     pub decoded: Option<Receiver<Option<crate::Decoded>>>,
+    /// Pourquoi le fil de lecture s'est arrete (fin de connexion, message illisible) : dit a l'ecran de la coupure.
+    pub why: Arc<Mutex<Option<String>>>,
 }
 
 impl Net {
@@ -41,9 +43,25 @@ impl Net {
         let (dec_tx, dec_rx) = mpsc::channel();
         let pong_at = Arc::new(Mutex::new(None));
         let stamp = pong_at.clone();
+        let why = Arc::new(Mutex::new(None));
+        let note = why.clone();
         thread::spawn(move || {
             let mut r = BufReader::new(read_half);
-            while let Ok(mut msg) = read_msg::<_, ServerMsg>(&mut r) {
+            loop {
+                let mut msg = match read_msg::<_, ServerMsg>(&mut r) {
+                    Ok(msg) => msg,
+                    Err(e) => {
+                        let text = match e.kind() {
+                            std::io::ErrorKind::UnexpectedEof | std::io::ErrorKind::ConnectionReset => "le serveur a fermé la connexion".to_string(),
+                            _ => e.to_string(),
+                        };
+                        eprintln!("Connexion au serveur perdue : {e} ({:?})", e.kind());
+                        if let Ok(mut w) = note.lock() {
+                            *w = Some(text);
+                        }
+                        break;
+                    }
+                };
                 if matches!(msg, ServerMsg::Pong { .. }) {
                     if let Ok(mut at) = stamp.lock() {
                         *at = Some(Instant::now());
@@ -71,7 +89,7 @@ impl Net {
             }
         });
 
-        Ok(Net { tx: out_tx, rx: in_rx, pong_at, decoded: Some(dec_rx) })
+        Ok(Net { tx: out_tx, rx: in_rx, pong_at, decoded: Some(dec_rx), why })
     }
 
     pub fn send(&self, msg: ClientMsg) {

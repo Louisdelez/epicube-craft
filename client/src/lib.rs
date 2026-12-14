@@ -2765,7 +2765,8 @@ impl App {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     if self.lost.is_none() {
-                        self.lost = Some("Connexion au serveur perdue".into());
+                        let why = self.net.why.lock().ok().and_then(|w| w.clone());
+                        self.lost = Some(why.map_or("Connexion au serveur perdue".into(), |w| format!("Connexion au serveur perdue : {w}")));
                     }
                     break;
                 }

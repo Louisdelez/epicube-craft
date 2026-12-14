@@ -2237,19 +2237,29 @@ impl Server {
                         let mut next = Some(first);
                         let mut ok = true;
                         while let Some(msg) = next {
-                            count.fetch_sub(weight(&msg), std::sync::atomic::Ordering::Relaxed);
+                            // Jamais sous zero : la file passerait pour immense et le joueur serait deconnecte.
+                            let size = weight(&msg);
+                            let _ = count.fetch_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |q| Some(q.saturating_sub(size)));
                             // Les chunks se compressent ici, dans le fil de ce joueur, pas dans celui du jeu.
                             let msg = match msg {
                                 ServerMsg::Chunk { cx, cz, data } => ServerMsg::Chunk { cx, cz, data: wire_shared(&data) },
                                 other => other,
                             };
-                            ok = match &msg {
-                                ServerMsg::Encoded(f) => w.write_all(f).is_ok(),
-                                _ => queue_msg(&mut w, &msg).is_ok(),
+                            let sent = match &msg {
+                                ServerMsg::Encoded(f) => w.write_all(f),
+                                _ => queue_msg(&mut w, &msg),
                             };
+                            if let Err(e) = &sent {
+                                eprintln!("Envoi au joueur {id} arrete : {e}");
+                            }
+                            ok = sent.is_ok();
                             next = if ok { rx.try_recv().ok() } else { None };
                         }
-                        if !ok || w.flush().is_err() {
+                        if !ok {
+                            break;
+                        }
+                        if let Err(e) = w.flush() {
+                            eprintln!("Envoi au joueur {id} arrete : {e}");
                             break;
                         }
                     }
@@ -2462,7 +2472,8 @@ impl Server {
                 let _ = s.shutdown(std::net::Shutdown::Both);
             }
             if ready {
-                println!("{} ne recevait plus rien : déconnecté", self.clients.get(&id).map_or(String::new(), |c| c.name.clone()));
+                let (name, queued) = self.clients.get(&id).map_or((String::new(), 0), |c| (c.name.clone(), c.queued.load(std::sync::atomic::Ordering::Relaxed)));
+                println!("{name} ne recevait plus rien ({} Mo en attente) : déconnecté", queued >> 20);
                 self.leave(id);
             } else {
                 self.clients.remove(&id);
@@ -7226,15 +7237,21 @@ impl Server {
             }
             let c = self.clients.get_mut(&id).unwrap();
             let far = (view + 2) * (view + 2);
-            let tx = c.tx.clone();
+            // Les chunks trop loin s'oublient. Comptes dans la file comme tout message (`Client::send`) : le fil
+            // d'ecriture les en retire, et un message non compte faisait passer la file sous zero, donc a une taille
+            // immense, et le joueur etait deconnecte (« Connexion au serveur perdue » en se deplacant).
+            let mut gone = Vec::new();
             c.sent.retain(|&(cx, cz)| {
                 let (dx, dz) = (cx - center.0, cz - center.1);
                 let keep = dx * dx + dz * dz <= far;
                 if !keep {
-                    let _ = tx.send(ServerMsg::Unload { cx, cz });
+                    gone.push((cx, cz));
                 }
                 keep
             });
+            for (cx, cz) in gone {
+                c.send(ServerMsg::Unload { cx, cz });
+            }
         }
 
         if self.tick % TPS as u64 == 0 {
@@ -7699,6 +7716,31 @@ fn path_crushed_by(b: blocks::B, m: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un joueur qui s'eloigne fait oublier des chunks (`Unload`) : chacun compte dans sa file d'envoi, comme tout
+    /// message. Le fil d'ecriture retire ce que chaque message pese ; un message non compte faisait passer la file
+    /// sous zero, donc a une taille immense, et le joueur etait deconnecte (« Connexion au serveur perdue »).
+    #[test]
+    fn la_file_compte_les_chunks_oublies() {
+        let mut srv = Server::new(7, None);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [0.5, 120.0, 0.5]);
+        c.ready = true;
+        c.view = 2;
+        srv.clients.insert(1, c);
+        for _ in 0..20 {
+            srv.tick_presence();
+        }
+        // Loin : les premiers chunks s'oublient.
+        srv.clients.get_mut(&1).unwrap().pos = [400.5, 120.0, 0.5];
+        for _ in 0..20 {
+            srv.tick_presence();
+        }
+        let msgs: Vec<ServerMsg> = rx.try_iter().collect();
+        assert!(msgs.iter().any(|m| matches!(m, ServerMsg::Unload { .. })), "des chunks oublies");
+        let weighed: usize = msgs.iter().map(weight).sum();
+        assert_eq!(srv.clients[&1].queued.load(std::sync::atomic::Ordering::Relaxed), weighed);
+    }
 
     /// Lot F6 : la pipette prend dans le sac en survie, cree en creatif, ne cree rien en survie.
     #[test]
