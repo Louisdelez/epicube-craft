@@ -129,7 +129,10 @@ use world::World;
 
 /// Chunks envoyes a chaque joueur par tick, au maximum.
 const CHUNKS_PER_TICK: usize = 12;
-const MAX_VIEW: i32 = 32;
+/// Comme Horizon : jusqu'a 128 chunks de vrais chunks autour du joueur d'une partie solo et de l'hote ; un serveur
+/// dedie, ou chacun charge ses chunks, garde 32 par joueur.
+const MAX_VIEW: i32 = 128;
+const SHARED_VIEW: i32 = 32;
 /// Dans une partie hebergee par un joueur (souvent un portable ou un telephone), les visiteurs voient et font vivre
 /// au plus ces distances : un visiteur a 32 chargeait a lui seul 3 600 chunks (pres d'un gigaoctet) chez l'hote.
 const HOSTED_VIEW: i32 = 12;
@@ -4002,12 +4005,15 @@ impl Server {
     }
 
     /// Les distances de vue et de simulation permises a ce joueur : un visiteur d'une partie hebergee est plafonne
-    /// (`HOSTED_VIEW`, `HOSTED_SIM`) ; l'hote et les serveurs dedies vont jusqu'a 32.
+    /// (`HOSTED_VIEW`, `HOSTED_SIM`) ; l'hote (le joueur d'une partie solo) va jusqu'a 128 chunks de vue, les autres
+    /// (serveur dedie, visiteurs d'une partie solo ouverte) jusqu'a 32 ; tous jusqu'a 32 de simulation.
     fn distance_caps(&self, id: u32) -> (i32, i32) {
-        if self.hosted.is_some() && !self.local && !self.is_host(id) {
+        if self.is_host(id) {
+            (MAX_VIEW, 32)
+        } else if self.hosted.is_some() && !self.local {
             (HOSTED_VIEW, HOSTED_SIM)
         } else {
-            (MAX_VIEW, 32)
+            (SHARED_VIEW, 32)
         }
     }
 

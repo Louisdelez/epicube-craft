@@ -37,7 +37,7 @@ struct U {
 @group(1) @binding(1) var near_samp: sampler;
 
 const NEAR: f32 = 0.08;
-const FAR: f32 = 4096.0;
+const FAR: f32 = 100000000.0;
 
 // La taille d'une couche de l'atlas : 2048, ou 4096 pour les textures en 128.
 fn atlas_size() -> f32 {
@@ -147,7 +147,7 @@ fn vs_sky(
     }
     var o = vertex(p + u.cam.xyz, uv, c, vec4<f32>(light.xyz, 0.0), t);
     // Au plan le plus lointain (0 en profondeur inversee).
-    o.pos.z = o.pos.w * 0.0000005;
+    o.pos.z = o.pos.w * 1e-12;
     return o;
 }
 
@@ -437,7 +437,7 @@ fn fade(i: VO) -> f32 {
     if (i.light.z > 0.5) {
         return 1.0;
     }
-    let c = vec2<i32>(floor(i.wpos.xz / 16.0)) & vec2<i32>(127);
+    let c = vec2<i32>(floor(i.wpos.xz / 16.0)) & vec2<i32>(511);
     return textureLoad(fades, c, 0).r;
 }
 
@@ -784,7 +784,7 @@ fn waves(p: vec2<f32>, t: f32) -> vec3<f32> {
 
 // La distance d'une profondeur (inversee : 1 tout pres, 0 au loin).
 fn lin_depth(z: f32) -> f32 {
-    return NEAR * FAR / (FAR - (1.0 - z) * (FAR - NEAR));
+    return NEAR * FAR / (NEAR + z * (FAR - NEAR));
 }
 
 @fragment
@@ -867,34 +867,229 @@ fn fs_ui(i: UO) -> @location(0) vec4<f32> {
     return textureSampleLevel(atlas, samp_ui, vec2<f32>(i.uv.x, i.uv.y - page), i32(page), 0.0) * i.color;
 }
 
-// n° 47 de l'audit Horizon : le terrain lointain, en tuiles simplifiees au-dela des vrais chunks (voir `lointain.rs`).
-// Sa couleur porte deja la pente ; la lumiere du jour et le brouillard s'y ajoutent ici. u.sun.w : le rayon des vrais
-// chunks, en deca duquel il ne se dessine pas.
-struct FarO {
+// ---- n° 45 a 54 de l'audit Horizon : le terrain lointain, en cubes (voir `lointain.rs`) : un quad par instance, la
+// texture des blocs repetee bloc par bloc, la meme lumiere et le meme brouillard que de pres.
+struct FarU {
+    org: vec4<i32>,  // xy = le coin de l'affichage, en blocs du monde
+    near: vec4<i32>, // xy = le chunk de la camera (affichage), z = la portee des vrais chunks (en chunks), w = 1
+};
+// Par tuile : son coin (blocs du monde), son niveau (une case = 2^niveau blocs), 1 si elle se dessine.
+@group(2) @binding(0) var<storage, read> far_slots: array<vec4<i32>>;
+@group(2) @binding(1) var<uniform> fu: FarU;
+// Les chunks dessines de pres (512 x 512, replie) : le terrain lointain s'y efface.
+@group(2) @binding(2) var near_grid: texture_2d<f32>;
+
+// Les coins des faces, dans l'ordre de `mesh::FACES` (+x, -x, +y, -y, +z, -z) : 3 bits par coin (x, y, z), 12 par
+// face, deux faces par mot. Des calculs plutot que des tableaux indexes au vol (que la carte recopie en memoire lente
+// a chaque sommet : 8 ms pour un million de quads).
+fn far_corner(face: u32, c: u32) -> vec3<f32> {
+    let word = select(select(0x681decu, 0x9484feu, face < 4u), 0x5a0ecdu, face < 2u);
+    let b = (word >> ((face & 1u) * 12u + c * 3u)) & 7u;
+    return vec3<f32>(f32(b & 1u), f32((b >> 1u) & 1u), f32(b >> 2u));
+}
+
+fn far_normal(face: u32) -> vec3<f32> {
+    let axis = face >> 1u;
+    let n = vec3<f32>(f32(axis == 0u), f32(axis == 1u), f32(axis == 2u));
+    return select(n, -n, (face & 1u) != 0u);
+}
+
+// L'ombrage de chaque face, comme `mesh::SHADE`.
+fn far_shade(face: u32) -> f32 {
+    switch face {
+        case 0u: { return 214.0 / 255.0; }
+        case 1u: { return 190.0 / 255.0; }
+        case 2u: { return 1.0; }
+        case 3u: { return 120.0 / 255.0; }
+        case 4u: { return 178.0 / 255.0; }
+        default: { return 154.0 / 255.0; }
+    }
+}
+
+struct FarV {
     @builtin(position) pos: vec4<f32>,
-    @location(0) color: vec3<f32>,
-    @location(1) rel: vec3<f32>,
+    // La place dans la tuile, en blocs (la texture s'y repete) ; la place dans l'affichage.
+    @location(0) local: vec3<f32>,
+    @location(1) wpos: vec3<f32>,
+    @location(2) @interpolate(flat) tile: u32,
+    @location(3) @interpolate(flat) info: u32,
+    @location(4) tint: vec4<f32>,
+    @location(5) @interpolate(flat) corner: vec2<i32>,
+    @location(6) dist: f32,
 };
 
+// Les quads (`lointain::FarQuad`, 5 mots chacun) : la place, la hauteur, la tuile et ses marques, la teinte, la tuile
+// de la carte a laquelle il appartient.
+@group(2) @binding(3) var<storage, read> far_quads: array<u32>;
+
 @vertex
-fn vs_far(@location(0) pos: vec3<f32>, @location(1) color: vec4<f32>, @location(2) origin: vec4<f32>) -> FarO {
-    var o: FarO;
-    let w = pos + origin.xyz;
+fn vs_far(@builtin(vertex_index) index: u32) -> FarV {
+    var o: FarV;
+    // Le sommet n° 4 x quad + coin (`Gfx::draw_far`).
+    let q = (index >> 2u) * 5u;
+    let vi = index & 3u;
+    let w0 = far_quads[q];
+    let w1 = far_quads[q + 1u];
+    let w2 = far_quads[q + 2u];
+    let w3 = far_quads[q + 3u];
+    let slot = far_quads[q + 4u];
+    let a = vec4<u32>(w0 & 255u, (w0 >> 8u) & 255u, (w0 >> 16u) & 255u, w0 >> 24u);
+    let y = vec2<i32>(i32(w1 << 16u) >> 16u, i32(w1) >> 16u);
+    let ti = vec2<u32>(w2 & 0xffffu, w2 >> 16u);
+    let tint = vec4<f32>(vec4<u32>(w3 & 255u, (w3 >> 8u) & 255u, (w3 >> 16u) & 255u, w3 >> 24u)) / 255.0;
+    let s = far_slots[slot];
+    if (s.w == 0) {
+        o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return o;
+    }
+    let cell = f32(1u << u32(s.z));
+    let face = ti.y & 7u;
+    let base = vec3<f32>(f32(a.x) * cell, f32(y.x) / 8.0, f32(a.y) * cell);
+    let size = vec3<f32>(f32(a.z) * cell, f32(y.y - y.x) / 8.0, f32(a.w) * cell);
+    let local = base + far_corner(face, vi) * size;
+    let w = local + vec3<f32>(f32(s.x - fu.org.x), 0.0, f32(s.y - fu.org.y));
     o.pos = u.view_proj * vec4<f32>(w, 1.0);
-    o.color = color.rgb;
-    o.rel = w - u.cam.xyz;
+    o.local = local;
+    o.wpos = w;
+    o.tile = ti.x;
+    o.info = ti.y;
+    // a : la profondeur de l'eau sous une face du dessus, en blocs.
+    o.tint = vec4<f32>(tint.rgb * (255.0 / 128.0), tint.a * 255.0);
+    o.corner = s.xy;
+    o.dist = distance(w, u.cam.xyz);
     return o;
 }
 
+// La variante d'un bloc (`mesh::variant`) : sa texture tourne et se retourne selon sa place.
+fn far_variant(x: i32, y: i32, z: i32, f: u32) -> u32 {
+    var h = (u32(x) * 0x9E3779B1u) ^ (u32(y) * 0x85EBCA77u) ^ (u32(z) * 0xC2B2AE3Du) ^ (f * 0x27D4EB2Fu);
+    h ^= h >> 15u;
+    h *= 0x2C1B3C6Du;
+    return (h ^ (h >> 12u)) & 7u;
+}
+
+// La texture d'une face lointaine en ce point : sa tuile repetee bloc par bloc (tournee comme de pres), et, au-dela du
+// dernier mipmap, la couleur moyenne de la tuile (pas de fourmillement au loin).
+fn far_texel(i: FarV, top: f32) -> vec4<f32> {
+    let face = i.info & 7u;
+    var uvb: vec2<f32>;
+    switch face {
+        case 0u: { uvb = vec2<f32>(-i.local.z, -i.local.y); }
+        case 1u: { uvb = vec2<f32>(i.local.z, -i.local.y); }
+        case 2u: { uvb = vec2<f32>(i.local.x, i.local.z); }
+        case 3u: { uvb = vec2<f32>(i.local.x, -i.local.z); }
+        case 4u: { uvb = vec2<f32>(i.local.x, -i.local.y); }
+        default: { uvb = vec2<f32>(-i.local.x, -i.local.y); }
+    }
+    var dx = dpdx(uvb) / 32.0;
+    var dy = dpdy(uvb) / 32.0;
+    var f = fract(uvb);
+    if ((i.info & 16u) != 0u) {
+        let b = floor(i.local - far_normal(face) * 0.5);
+        let r = far_variant(i.corner.x + i32(b.x), i32(b.y), i.corner.y + i32(b.z), face);
+        for (var k = 0u; k < (r & 3u); k++) {
+            f = vec2<f32>(f.y, 1.0 - f.x);
+            dx = vec2<f32>(dx.y, -dx.x);
+            dy = vec2<f32>(dy.y, -dy.x);
+        }
+        if ((r & 4u) != 0u) {
+            f.x = 1.0 - f.x;
+            dx.x = -dx.x;
+            dy.x = -dy.x;
+        }
+    }
+    let o = vec2<f32>(f32(i.tile % 32u) / 32.0, f32(i.tile / 32u) / 32.0);
+    let inset = 0.5 / atlas_size() * 32.0;
+    var t = tex_d(o + clamp(f, vec2<f32>(inset), vec2<f32>(1.0 - inset)) / 32.0, dx, dy);
+    let page = floor(o.y);
+    let mid = vec2<f32>(o.x + 0.5 / 32.0, o.y - page + 0.5 / 32.0);
+    let avg = textureSampleLevel(atlas, samp, mid, i32(page), log2(atlas_size() / 32.0));
+    // Le feuillage : ses trous prennent sa couleur sombre (comme les feuilles pleines).
+    if (t.a < 0.3) {
+        t = vec4<f32>(avg.rgb * 0.45, 1.0);
+    }
+    let lod = log2(max(max(length(dx), length(dy)) * atlas_size(), 1e-6));
+    let k = clamp(lod - top, 0.0, 1.0);
+    return vec4<f32>(mix(t.rgb, avg.rgb * select(1.0, 0.8, avg.a < 0.9), k), t.a);
+}
+
+// La lumiere d'une face lointaine (comme `shade`, sans ombres de coin) : le ciel `sky` (0 a 1), la lueur `blk`.
+fn far_lit(sky: f32, blk: f32) -> vec3<f32> {
+    let s = gamma(pow(0.8, 15.0 * (1.0 - sky * u.params.x))) * u.sun.rgb;
+    let b = gamma(pow(0.8, 15.0 * (1.0 - blk))) * vec3<f32>(1.0, 0.85, 0.62);
+    var lit = max(s, b);
+    let peak = max(max(lit.r, lit.g), max(lit.b, 0.001));
+    lit = mix(lit, lit * (floor(peak * 6.0 + 0.5) / 6.0 / peak), u.look.x);
+    return max(lit, vec3<f32>(u.params.w));
+}
+
+// Le terrain lointain s'efface la ou les vrais chunks sont dessines.
+fn far_hidden(i: FarV) -> bool {
+    let p = i.wpos - far_normal(i.info & 7u) * 0.01;
+    let c = vec2<i32>(floor(p.xz / 16.0));
+    let d = abs(c - fu.near.xy);
+    if (max(d.x, d.y) > fu.near.z) {
+        return false;
+    }
+    return textureLoad(near_grid, c & vec2<i32>(511), 0).r > 0.5;
+}
+
+fn far_fog(i: FarV) -> f32 {
+    let f = clamp((i.dist - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
+    return f * f * (3.0 - 2.0 * f);
+}
+
 @fragment
-fn fs_far(i: FarO) -> @location(0) vec4<f32> {
-    let flat_d = length(i.rel.xz);
-    if (flat_d < u.sun.w) {
+fn fs_far(i: FarV) -> @location(0) vec4<f32> {
+    let t = far_texel(i, u.opts.z);
+    if (far_hidden(i)) {
         discard;
     }
-    var sky = gamma(pow(0.8, 15.0 * (1.0 - u.params.x))) * u.sun.rgb;
-    let lit = max(sky, vec3<f32>(u.params.w));
-    let f = clamp((length(i.rel) - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
-    let c = mix(i.color * lit, u.fog.rgb, f * f * (3.0 - 2.0 * f));
+    // La bordure d'herbe des flancs (alpha 254) seule prend la teinte du pays.
+    var tint = i.tint.rgb;
+    if ((i.info & 8u) != 0u && t.a > 0.998) {
+        tint = vec3<f32>(1.0);
+    }
+    let face = i.info & 7u;
+    let base = t.rgb * far_shade(face) * tint;
+    let sky = f32((i.info >> 8u) & 15u) / 15.0;
+    let blk = select(0.0, 1.0, (i.info & 64u) != 0u);
+    let c = mix(base * far_lit(sky, blk), u.fog.rgb, far_fog(i));
     return vec4<f32>(c, 0.0);
+}
+
+// L'eau lointaine, comme l'eau de pres (`fs_trans`) : sa texture (qui bouge), sa teinte, plus sombre au large, le
+// ciel qui s'y reflete vu de biais ; sans fourmillement au loin (la couleur moyenne de sa tuile).
+@fragment
+fn fs_far_water(i: FarV) -> @location(0) vec4<f32> {
+    let t = far_texel(i, min(u.opts.z, 1.0));
+    if (far_hidden(i)) {
+        discard;
+    }
+    let face = i.info & 7u;
+    var col = t.rgb * far_shade(face) * i.tint.rgb * far_lit(1.0, 0.0);
+    var a = 0.82;
+    let fg = far_fog(i);
+    // Plus sombre et plus opaque a mesure que le fond s'eloigne, comme l'eau profonde de pres (`fs_trans`).
+    var k = 0.6;
+    if (face == 2u) {
+        k = 1.0 - exp(-i.tint.a * 0.16);
+    }
+    if (u.fx.w > 1.5) {
+        col = mix(col, col * vec3<f32>(0.3, 0.5, 0.62), k * 0.65 * (1.0 - fg));
+        a = clamp(mix(0.3, 0.96, k), a * 0.6, 1.0);
+    }
+    if (face == 2u) {
+        let v = normalize(u.cam.xyz - i.wpos);
+        var n = vec3<f32>(0.0, 1.0, 0.0);
+        if (u.fx.w > 0.5) {
+            n = normalize(mix(waves(i.wpos.xz, u.cam.w), n, clamp(i.dist / 160.0, 0.0, 1.0)));
+        }
+        let fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        let r = reflect(-v, n);
+        let sky = mix(u.fog.rgb, u.zenith.rgb, clamp(r.y * 1.6, 0.0, 1.0));
+        col = mix(col, sky, fres * 0.8 * (1.0 - fg));
+        a = mix(a, 1.0, fres * 0.55);
+    }
+    return vec4<f32>(mix(col, u.fog.rgb, fg), mix(a, 1.0, fg));
 }

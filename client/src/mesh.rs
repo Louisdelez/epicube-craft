@@ -105,7 +105,7 @@ pub static CUT_LEAVES: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 pub const GLASS_MARK: u8 = 16;
 
 /// Les tuiles qui peuvent tourner : leur dessin n'a ni haut ni bas.
-fn turnable(tile: u16) -> bool {
+pub(crate) fn turnable(tile: u16) -> bool {
     static SET: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
     let set = SET.get_or_init(|| {
         let mut tiles = vec![

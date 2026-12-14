@@ -8074,22 +8074,30 @@ impl App {
             let far = st.far_view as f32 * 16.0;
             (fog[3], fog_end) = (fog[3].max(far * 0.45), far - 16.0);
         }
-        // Les vrais chunks sont charges dans un cercle de `view` chunks autour de celui du joueur : en deca d'un
-        // demi-chunk de son bord, ils sont tous la.
-        let near_r = (st.view as f32 - 0.5).max(1.0) * 16.0;
+        // Les vrais chunks sont charges dans un cercle de `view` chunks autour de celui du joueur, mais le dernier anneau
+        // n'est pas maille (il lui manque ses voisins), d'autres arrivent encore, ou la carte n'a plus de place : le
+        // terrain lointain commence au bord du disque vraiment dessine (un chunk et demi plus tot), et s'efface la ou un
+        // vrai chunk est dessine (comme Horizon : la tuile grossiere reste tant que le detail manque).
+        let meshed = gfx.meshed_radius(((eye.x / 16.0).floor() as i32, (eye.z / 16.0).floor() as i32), st.view);
+        let near_r = (meshed as f32 - 1.5).max(0.0) * 16.0;
         if self.debug {
             self.gpu_mem = [gfx.terrain_bytes().0 as u64, gfx.far_bytes()];
         }
+        prof::mark("lointain");
         gfx.far_frame(
             far_on.then(|| lointain::Wish {
                 seed: self.world_seed,
                 cam: [eye.x as f64 + self.origin[0] as f64, eye.z as f64 + self.origin[1] as f64],
                 far: st.far_view as f64 * 16.0,
                 near: near_r as f64,
+                view: st.view,
                 detail: 1.0,
             }),
             self.origin,
+            eye.to_array(),
+            proj * view,
         );
+        prof::mark("scene");
         if blind {
             (fog[3], fog_end) = (0.0, 5.0);
         } else if self.fx(shared::effects::DARKNESS).is_some() {
@@ -10950,7 +10958,7 @@ impl Shell {
                 gfx.keep(gfx::Kept::Sky, PANO_SKY, &panorama::cube(), &[], 0.0);
                 gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
                 gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
-                gfx.far_frame(None, [0, 0]);
+                gfx.far_frame(None, [0, 0], [0.0; 3], Mat4::IDENTITY);
                 gfx.render(&u, post, [0.05, 0.05, 0.07], Vec3::ZERO, panorama::forward(self.pano_spin), &[], &[], &[], &[], &[], &[], &ui.v);
             }
         }
@@ -11846,6 +11854,8 @@ pub fn run() {
                                 }
                                 let (used, kept) = gfx.terrain_bytes();
                                 println!("Terrain dans la carte : {:.1} Mo utilises, {:.1} Mo reserves", used as f64 / 1e6, kept as f64 / 1e6);
+                                let (tiles, quads, runs) = gfx.far_stats();
+                                println!("Terrain lointain : {tiles} tuiles, {quads} quads dessines en {runs} appels, {:.1} Mo, {} en attente", gfx.far_bytes() as f64 / 1e6, gfx.far.pending());
                                 shell.stop_local();
                                 std::process::exit(0);
                             }

@@ -1835,10 +1835,17 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 wd.toggle(x2, row(7.0), cw, bh, "Feuilles découpées", &mut st.cutout_leaves);
                 wd.toggle(x2, row(8.0), cw, bh, "Transparence améliorée", &mut st.improved_transparency);
                 // n° 45 : le terrain lointain, au-dela de la distance de vue (0 : sans).
-                let mut v = st.far_view as f32 / 128.0;
-                let far = if st.far_view <= st.view { "non".to_string() } else { format!("{} chunks", st.far_view) };
+                // Comme Horizon : de 64 chunks au monde entier (4 194 304), chaque cran double la portee.
+                const STEPS: f32 = 17.0;
+                let mut v = if st.far_view < 64 { 0.0 } else { ((st.far_view as f32 / 64.0).log2() + 1.0) / STEPS };
+                let far = match st.far_view {
+                    f if f <= st.view => "non".to_string(),
+                    f if f as i64 >= crate::lointain::MAX_CHUNKS => "le monde entier".to_string(),
+                    f => format!("{f} chunks"),
+                };
                 wd.slider(48, x2, row(9.0), cw, bh, &format!("Terrain lointain : {far}"), &mut v, &mut sh.drag);
-                st.far_view = ((v * 16.0).round() as i32) * 8;
+                let step = (v * STEPS).round() as i32;
+                st.far_view = if step <= 0 { 0 } else { 64 << (step - 1).min(16) };
                 let res = match st.res {
                     0 => "auto".to_string(),
                     1 => "dynamique".to_string(),
@@ -1865,9 +1872,9 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     };
                 }
                 wd.toggle(xm, row(2.0), cw, bh, "Synchro verticale", &mut st.vsync);
-                let mut v = (st.view - 2) as f32 / 30.0;
+                let mut v = (st.view - 2) as f32 / 126.0;
                 wd.slider(9, xm, row(3.0), cw, bh, &format!("Distance de vue : {} chunks", st.view), &mut v, &mut sh.drag);
-                st.view = 2 + (v * 30.0).round() as i32;
+                st.view = 2 + (v * 126.0).round() as i32;
                 let parts = ["toutes", "réduites", "minimales"][st.particles.min(2) as usize];
                 if wd.button(xm, row(4.0), cw, bh, &format!("Particules : {parts}")) {
                     st.particles = (st.particles + 1) % 3;
@@ -1914,9 +1921,9 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.perf_page = true;
             }
 
-            let mut v = (st.view - 2) as f32 / 30.0;
+            let mut v = (st.view - 2) as f32 / 126.0;
             wd.slider(1, x1, row(0.0), cw, bh, &format!("Distance de vue : {} chunks", st.view), &mut v, &mut sh.drag);
-            st.view = 2 + (v * 30.0).round() as i32;
+            st.view = 2 + (v * 126.0).round() as i32;
 
             let mut v = (st.fov - 30.0) / 80.0;
             wd.slider(2, x1, row(1.0), cw, bh, &format!("Champ de vision : {:.0}", st.fov), &mut v, &mut sh.drag);

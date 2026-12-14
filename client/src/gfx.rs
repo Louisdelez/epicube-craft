@@ -448,9 +448,9 @@ struct PostU {
 pub const NEAR: f32 = 0.08;
 /// Jusqu'ou portent les ombres du soleil autour de la camera (en blocs).
 pub const SHADOW_REACH: f32 = 72.0;
-/// Le plan le plus lointain : assez loin pour le terrain lointain (n° 47), la profondeur inversee garde la
-/// precision.
-pub const FAR: f32 = 4096.0;
+/// Le plan le plus lointain : assez loin pour le terrain lointain jusqu'au bout du monde (n° 47 : 4 194 304 chunks,
+/// 67 millions de blocs) ; la profondeur inversee, en nombres a virgule, garde la precision.
+pub const FAR: f32 = 1.0e8;
 
 #[derive(Default)]
 pub struct MeshData {
@@ -678,7 +678,7 @@ fn runs_span(marks: &[[u32; GROUPS]; SECTIONS + 1], col: usize, mask: u32) -> im
 }
 
 /// G21 : la grille des fondus, un octet par chunk, repliee sur 128 × 128 chunks.
-const FADE_GRID: u32 = 128;
+const FADE_GRID: u32 = 512;
 
 /// n° 17 : l'occlusion par la carte graphique (voir `occlusion.wgsl`) : la pyramide de profondeur faite apres le
 /// terrain de chaque image, et le calcul qui retire, a l'image suivante, les appels du terrain caches derriere.
@@ -1057,6 +1057,7 @@ struct MsPipes {
     solid: wgpu::RenderPipeline,
     two: wgpu::RenderPipeline,
     far: Option<wgpu::RenderPipeline>,
+    far_water: Option<wgpu::RenderPipeline>,
     opaque: wgpu::RenderPipeline,
     boxes: wgpu::RenderPipeline,
     quad: wgpu::RenderPipeline,
@@ -1201,11 +1202,43 @@ pub struct Gfx {
     /// n° 45 a 54 : le terrain lointain (voir `lointain`) : le choix des tuiles, leurs sommets dans la carte, les
     /// indices communs, et le coin de chaque tuile dessinee (un par appel, numero d'instance).
     pub far: crate::lointain::Far,
-    far_tiles: HashMap<crate::lointain::Key, wgpu::Buffer>,
+    far_tiles: HashMap<crate::lointain::Key, FarTile>,
+    far_solid: Option<FarArena>,
+    far_water: Option<FarArena>,
+    /// La plus grande place des quads lointains (opaques ; l'eau en a le quart), et si elle a deja manque.
+    far_max: u32,
+    far_full: bool,
     far_ib: wgpu::Buffer,
-    far_origins: Dyn,
-    far_n: u32,
+    far_slots: Option<wgpu::Buffer>,
+    far_slot_data: Vec<[i32; 4]>,
+    far_slot_free: Vec<u32>,
+    far_slots_sent: usize,
+    far_u: Option<wgpu::Buffer>,
+    near_tex: Option<wgpu::Texture>,
+    /// Le groupe 2 du terrain lointain, pour ses quads opaques puis son eau (refait quand une place grandit).
+    far_bind: Option<[wgpu::BindGroup; 2]>,
+    far_layout: Option<wgpu::BindGroupLayout>,
+    near_view: Option<wgpu::TextureView>,
+    /// Les plages a dessiner cette image : opaques, eau.
+    far_draw: (Vec<(u32, u32)>, Vec<(u32, u32)>),
+    /// Leurs appels, lus par la carte d'un coup (`multi_draw_indexed_indirect`) : le tampon, combien d'opaques, en
+    /// tout.
+    far_cmd: Option<wgpu::Buffer>,
+    far_cmds: Vec<u32>,
+    /// Les tuiles a dessiner, rangees par place (voir `far_frame`), et ce qui les a faites ; les vues cette image.
+    far_list: Vec<FarItem>,
+    far_water_order: Vec<u32>,
+    far_list_at: Option<(u64, u64, (u64, u64), [i32; 2])>,
+    far_seen: Vec<bool>,
+    /// Change a chaque tuile envoyee ou retiree.
+    far_gen: u64,
+    far_cmd_n: (u32, u32),
+    /// Les maillages retires depuis le lancement, et l'etat des vrais chunks lors du dernier trace de `near_tex`.
+    mesh_drops: u64,
+    near_at: (u64, u64),
+    meshed_at: Option<((u64, u64, (i32, i32), i32), i32)>,
     pipe_far: Option<wgpu::RenderPipeline>,
+    pipe_far_water: Option<wgpu::RenderPipeline>,
     /// Les maillages envoyes depuis le lancement : la recherche des grottes visibles se refait quand il en vient.
     uploads: u64,
     /// La derniere recherche des tranches visibles a travers les grottes : depuis quelle tranche, apres combien
@@ -1374,8 +1407,123 @@ const BOX_ATTRS: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
 ];
 /// n° 67 : une particule par instance (`QuadInst`).
 const QUAD_ATTRS: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x4, 4 => Unorm8x4, 5 => Unorm8x4];
-const FAR_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4];
-const FAR_ORIGIN_ATTRS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x4];
+/// n° 47 : les quads du terrain lointain par paquets d'au plus tant : leurs indices (4 sommets chacun) sont communs.
+const FAR_BATCH: u32 = 1 << 16;
+/// La grille des chunks dessines de pres (repliee) : le terrain lointain ne se dessine pas sur eux. Assez grande
+/// pour 128 chunks de distance de vue de chaque cote.
+pub const NEAR_GRID: u32 = 512;
+/// Les places des tuiles lointaines dans la carte (leur coin, leur niveau, si elles se dessinent).
+const FAR_SLOTS: u32 = 32768;
+
+/// Un grand tampon de quads du terrain lointain, partage par toutes les tuiles (comme le terrain des vrais chunks,
+/// n° 4) : chaque tuile y a sa plage ; les plages libres se recollent.
+struct FarArena {
+    buf: wgpu::Buffer,
+    cap: u32,
+    free: Vec<(u32, u32)>,
+}
+
+impl FarArena {
+    fn new(device: &wgpu::Device, label: &str, cap: u32) -> FarArena {
+        let size = cap as u64 * std::mem::size_of::<crate::lointain::FarQuad>() as u64;
+        let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        FarArena { buf, cap, free: vec![(0, cap)] }
+    }
+
+    /// Double la place (au moins `need` de plus, au plus `max`), en recopiant les quads deja la. Faux si elle est
+    /// deja au plus grand.
+    fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, need: u32, max: u32) -> bool {
+        let cap = (self.cap * 2).max(self.cap + need).min(max);
+        if cap <= self.cap {
+            return false;
+        }
+        let size = std::mem::size_of::<crate::lointain::FarQuad>() as u64;
+        let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain lointain : quads"), size: cap as u64 * size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("terrain lointain : agrandi") });
+        // Les envois deja demandes vers l'ancien tampon passent avant la copie (au meme `submit`).
+        enc.copy_buffer_to_buffer(&self.buf, 0, &buf, 0, self.cap as u64 * size);
+        queue.submit([enc.finish()]);
+        let old = self.cap;
+        self.buf = buf;
+        self.cap = cap;
+        self.release(old, cap - old);
+        true
+    }
+
+    /// La premiere plage libre assez grande.
+    fn alloc(&mut self, n: u32) -> Option<u32> {
+        if n == 0 {
+            return Some(0);
+        }
+        let i = self.free.iter().position(|f| f.1 >= n)?;
+        let start = self.free[i].0;
+        if self.free[i].1 == n {
+            self.free.remove(i);
+        } else {
+            self.free[i] = (start + n, self.free[i].1 - n);
+        }
+        Some(start)
+    }
+
+    fn release(&mut self, start: u32, n: u32) {
+        if n == 0 {
+            return;
+        }
+        let i = self.free.partition_point(|f| f.0 < start);
+        self.free.insert(i, (start, n));
+        // Recolle avec la suivante, puis la precedente.
+        if i + 1 < self.free.len() && self.free[i].0 + self.free[i].1 == self.free[i + 1].0 {
+            self.free[i].1 += self.free[i + 1].1;
+            self.free.remove(i + 1);
+        }
+        if i > 0 && self.free[i - 1].0 + self.free[i - 1].1 == self.free[i].0 {
+            self.free[i - 1].1 += self.free[i].1;
+            self.free.remove(i);
+        }
+    }
+
+    fn used(&self) -> u32 {
+        self.cap - self.free.iter().map(|f| f.1).sum::<u32>()
+    }
+}
+
+/// Une tuile lointaine dans la carte : sa place (`far_slots`), ses plages de quads opaques et d'eau, sa hauteur.
+struct FarTile {
+    slot: u32,
+    solid: (u32, u32),
+    water: (u32, u32),
+    y: (i32, i32),
+    /// Les quads opaques de chaque direction (`lointain::FACE_ORDER`).
+    faces: [u32; 6],
+}
+
+/// Le plus grand trou recolle entre deux plages a dessiner (en quads) : ses quads passent par le shader pour rien.
+const FAR_GAP: u32 = 64;
+
+/// Une tuile a dessiner, telle que `far_frame` la regarde a chaque image : sa boite (affichage), sa place, ses quads.
+struct FarItem {
+    lo: [f32; 3],
+    hi: [f32; 3],
+    slot: u32,
+    solid: u32,
+    faces: [u32; 6],
+    water: (u32, u32),
+}
+
+/// Les plages de quads a dessiner, voisines recollees : (debut, fin).
+fn far_runs(mut r: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
+    r.retain(|x| x.1 > 0);
+    r.sort_unstable();
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for (s, n) in r {
+        match out.last_mut() {
+            // Un petit trou entre deux plages (des tuiles qu'on ne dessine pas) : un seul appel, le shader les saute.
+            Some(last) if s <= last.1 + FAR_GAP => last.1 = last.1.max(s + n),
+            _ => out.push((s, s + n)),
+        }
+    }
+    out
+}
 const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4];
 
 /// Niveaux de detail de l'atlas : chaque tuile de 64 px se reduit jusqu'a 1 px.
@@ -2142,12 +2290,43 @@ impl Gfx {
                 count: None,
             }],
         });
-        // n° 47 : le terrain lointain (pas sur WebGL, qui ne sait pas commencer les instances ailleurs qu'a 0).
-        let far_layouts = [
-            wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<crate::lointain::FarVtx>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &FAR_ATTRS },
-            wgpu::VertexBufferLayout { array_stride: 16, step_mode: wgpu::VertexStepMode::Instance, attributes: &FAR_ORIGIN_ATTRS },
-        ];
-        let pipe_far = (info.backend != wgpu::Backend::Gl).then(|| make("terrain lointain", &shader, &pl, "vs_far", "fs_far", &far_layouts, None, Some(true), None));
+        // n° 47 : le terrain lointain, en cubes (pas sur WebGL, qui ne lit pas de tampon de stockage dans les
+        // sommets) : un quad par instance ; le groupe 2 donne le coin de chaque tuile et la grille des vrais chunks.
+        let far_ok = info.backend != wgpu::Backend::Gl;
+        let far_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("terrain lointain"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
+                    count: None,
+                },
+            ],
+        });
+        let far_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("terrain lointain"), bind_group_layouts: &[&layout, &scene_layout, &far_layout], push_constant_ranges: &[] });
+        // Pas de tampon de sommets : le shader lit chaque quad dans `far_quads` (4 sommets par quad, un indice commun).
+        let far_layouts: [wgpu::VertexBufferLayout; 0] = [];
+        let pipe_far = far_ok.then(|| make("terrain lointain", &shader, &far_pl, "vs_far", "fs_far", &far_layouts, None, Some(true), Some(wgpu::Face::Back)));
+        let pipe_far_water = far_ok.then(|| make("eau lointaine", &shader, &far_pl, "vs_far", "fs_far_water", &far_layouts, alpha, Some(false), Some(wgpu::Face::Back)));
         // Lueur : sans tenir compte de la profondeur, pour se voir a travers les murs.
         // Par-dessus tout, sans tenir compte de la profondeur : la lueur (`fs_glow`) et le texte vu a travers (`fs_trans`).
         let over_all = |samples: u32, label: &str, fs: &str| {
@@ -2244,7 +2423,8 @@ impl Gfx {
                 full: make_n(4, "blocs pleins, 4 echantillons", &shader, &pl, "vs_terrain", "fs_solid", terrain, None, Some(true), Some(wgpu::Face::Back)),
                 solid: make_n(4, "faces decoupees, 4 echantillons", &shader, &pl, "vs_terrain", "fs_opaque", terrain, None, Some(true), Some(wgpu::Face::Back)),
                 two: make_n(4, "terrain vu des deux cotes, 4 echantillons", &shader, &pl, "vs_terrain", "fs_opaque", terrain, None, Some(true), None),
-                far: pipe_far.is_some().then(|| make_n(4, "terrain lointain, 4 echantillons", &shader, &pl, "vs_far", "fs_far", &far_layouts, None, Some(true), None)),
+                far: far_ok.then(|| make_n(4, "terrain lointain, 4 echantillons", &shader, &far_pl, "vs_far", "fs_far", &far_layouts, None, Some(true), Some(wgpu::Face::Back))),
+                far_water: far_ok.then(|| make_n(4, "eau lointaine, 4 echantillons", &shader, &far_pl, "vs_far", "fs_far_water", &far_layouts, alpha, Some(false), Some(wgpu::Face::Back))),
                 opaque: make_n(4, "opaque, 4 echantillons", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), None),
                 boxes: make_n(4, "boites, 4 echantillons", &shader, &pl, "vs_box", "fs_opaque", &box_layout, None, Some(true), None),
                 quad: make_n(4, "particules, 4 echantillons", &shader, &pl, "vs_quad", "fs_opaque", &quad_layout, None, Some(true), None),
@@ -2286,7 +2466,10 @@ impl Gfx {
         // respecte dans les appels enchaines.
         let multi_draw = device.features().contains(wgpu::Features::MULTI_DRAW_INDIRECT | wgpu::Features::INDIRECT_FIRST_INSTANCE);
         // De quoi tenir une vingtaine de chunks au depart ; le tampon grandit avec la distance de vue.
-        let terrain_v = crate::terrain::Arena::new(&device, "terrain : sommets", std::mem::size_of::<TVtx>() as u64, 1 << 20, wgpu::BufferUsages::VERTEX);
+        let mut terrain_v = crate::terrain::Arena::new(&device, "terrain : sommets", std::mem::size_of::<TVtx>() as u64, 1 << 20, wgpu::BufferUsages::VERTEX);
+        // Les grandes distances de vue (jusqu'a 128 chunks) : les sommets des vrais chunks gardent au plus 1,5 Go
+        // (768 Mo sur une puce integree) ; au-dela, le terrain lointain tient la place des chunks en trop.
+        terrain_v.budget(if info.device_type == wgpu::DeviceType::IntegratedGpu { 768 << 20 } else { 1536 << 20 });
         let quad_cap = 1 << 16;
         let quad_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain : indices des carres"), contents: bytemuck::cast_slice(&quad_indices(quad_cap)), usage: wgpu::BufferUsages::INDEX });
         let origins_cap = 1024;
@@ -2359,8 +2542,32 @@ impl Gfx {
                 });
             }
         }
-        let far_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain lointain : indices"), contents: bytemuck::cast_slice(&crate::lointain::indices()), usage: wgpu::BufferUsages::INDEX });
-        let far_origins = Dyn::new(&device, 4096);
+        // n° 47 : les quads du terrain lointain (60 Mo d'opaques, 16 d'eau ; moitie moins sur une puce integree), les
+        // places des tuiles, la grille des vrais chunks.
+        let small = info.device_type == wgpu::DeviceType::IntegratedGpu;
+        let far_solid = far_ok.then(|| FarArena::new(&device, "terrain lointain : quads", 1 << 20));
+        let far_water = far_ok.then(|| FarArena::new(&device, "terrain lointain : eau", 1 << 18));
+        // Elles doublent au besoin : jusqu'a 12 millions de quads (240 Mo) sur une carte a elle, 4 sur une puce
+        // integree, jamais plus qu'un tampon de la carte.
+        let far_idx: Vec<u32> = (0..FAR_BATCH).flat_map(|q| [0, 1, 2, 0, 2, 3].map(|c| q * 4 + c)).collect();
+        let far_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain lointain : indices"), contents: bytemuck::cast_slice(&far_idx), usage: wgpu::BufferUsages::INDEX });
+        let quad = std::mem::size_of::<crate::lointain::FarQuad>() as u64;
+        let far_max = ((device.limits().max_buffer_size.min(device.limits().max_storage_buffer_binding_size as u64) / quad) as u32).min(if small { 4 << 20 } else { 12 << 20 });
+        let far_slots = far_ok.then(|| device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain lointain : tuiles"), size: FAR_SLOTS as u64 * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
+        let far_u = far_ok.then(|| device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain lointain : reglages"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
+        let near_tex = far_ok.then(|| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("vrais chunks"),
+                size: wgpu::Extent3d { width: NEAR_GRID, height: NEAR_GRID, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::R8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        });
+        let near_view = near_tex.as_ref().map(|t| t.create_view(&Default::default()));
         Gfx {
             integrated: info.device_type == wgpu::DeviceType::IntegratedGpu,
             software,
@@ -2453,10 +2660,34 @@ impl Gfx {
             cave_worker: CaveWorker::new(),
             far: crate::lointain::Far::new(),
             far_tiles: HashMap::new(),
+            far_solid,
+            far_water,
+            far_max,
+            far_full: false,
             far_ib,
-            far_origins,
-            far_n: 0,
+            far_slots,
+            far_slot_data: Vec::new(),
+            far_slot_free: Vec::new(),
+            far_slots_sent: 0,
+            far_u,
+            near_tex,
+            far_bind: None,
+            far_layout: far_ok.then_some(far_layout),
+            near_view,
+            far_draw: (Vec::new(), Vec::new()),
+            far_cmd: None,
+            far_cmds: Vec::new(),
+            far_list: Vec::new(),
+            far_water_order: Vec::new(),
+            far_list_at: None,
+            far_seen: Vec::new(),
+            far_gen: 0,
+            far_cmd_n: (0, 0),
+            mesh_drops: 0,
+            near_at: (u64::MAX, u64::MAX),
+            meshed_at: None,
             pipe_far,
+            pipe_far_water,
             backend,
             atlas_tex: tex,
             atlas_k: k,
@@ -2793,6 +3024,7 @@ impl Gfx {
         self.sync();
         if let Some(m) = self.meshes.remove(&key) {
             self.free_mesh(m);
+            self.mesh_drops += 1;
         }
     }
 
@@ -2813,62 +3045,367 @@ impl Gfx {
     }
 
     /// n° 45 a 54 : le terrain lointain de cette image : `wish` None quand il n'y en a pas (reglage, dimension,
-    /// menu) ; `origin` : le coin de l'affichage, en blocs du monde.
-    pub fn far_frame(&mut self, wish: Option<crate::lointain::Wish>, origin: [i32; 2]) {
-        let Some(mut w) = wish.filter(|_| self.pipe_far.is_some()) else {
+    /// menu) ; `origin` : le coin de l'affichage, en blocs du monde ; `eye` : la camera (affichage) ; `vp` : sa vue
+    /// (les tuiles hors du champ ne se dessinent pas).
+    pub fn far_frame(&mut self, wish: Option<crate::lointain::Wish>, origin: [i32; 2], eye: [f32; 3], vp: glam::Mat4) {
+        self.far_draw.0.clear();
+        self.far_draw.1.clear();
+        if self.far_bind.is_none() {
+            self.far_rebind();
+        }
+        let Some(mut w) = wish.filter(|_| self.far_bind.is_some()) else {
             if self.far.clear() || !self.far_tiles.is_empty() {
-                self.far_tiles.clear();
+                self.far_forget();
             }
-            self.far_n = 0;
             return;
         };
         if self.integrated {
             w.detail = 0.5;
         }
+        let view = w.view;
         if self.far.update(&w) {
-            self.far_tiles.clear();
+            self.far_forget();
         }
-        // Quelques tuiles envoyees par image (une tuile : 20 Ko).
-        let n = self.far.ready.len().min(12);
-        for (key, v) in self.far.ready.drain(..n) {
-            let buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain lointain"), contents: bytemuck::cast_slice(&v), usage: wgpu::BufferUsages::VERTEX });
-            self.far_tiles.insert(key, buf);
-            self.far.have.insert(key);
+        // Les tuiles faites, quelques Mo par image ; une tuile refaite (des vrais chunks) remplace l'ancienne.
+        let (mut n, mut bytes) = (0, 0usize);
+        for r in &self.far.ready {
+            n += 1;
+            bytes += (r.mesh.solid.len() + r.mesh.water.len()) * std::mem::size_of::<crate::lointain::FarQuad>();
+            if bytes > 4 << 20 {
+                break;
+            }
         }
-        for k in self.far.evict(w.cam) {
-            self.far_tiles.remove(&k);
+        let batch: Vec<crate::lointain::Ready> = self.far.ready.drain(..n).collect();
+        for r in batch {
+            self.far_upload(r);
         }
-        let origins: Vec<[f32; 4]> = self
-            .far
-            .draw
-            .iter()
-            .map(|&k| {
-                let c = crate::lointain::corner(k);
-                [(c[0] - origin[0]) as f32, 0.0, (c[1] - origin[1]) as f32, 0.0]
-            })
-            .collect();
-        self.far_n = self.far_origins.fill(&self.device, &self.queue, &origins);
+        // Pas plus de 2 000 tuiles gardees en plus de celles qu'on dessine (au moins 6 000 en tout) : les plus
+        // lointaines qu'on ne dessine pas partent, par paquets (le tri coute : pas a chaque image).
+        let extra = self.far_tiles.len().saturating_sub(self.far.draw.len().max(4000) + 2000);
+        let extra = if extra >= 256 { extra } else { 0 };
+        for k in self.far.evict(extra) {
+            if let Some(t) = self.far_tiles.remove(&k) {
+                self.far_free(t);
+            }
+        }
+        // Les vrais chunks dessines : la grille ou le terrain lointain s'efface.
+        if self.near_at != (self.uploads, self.mesh_drops) {
+            self.near_at = (self.uploads, self.mesh_drops);
+            let g = NEAR_GRID as i32;
+            let mut grid = vec![0u8; (NEAR_GRID * NEAR_GRID) as usize];
+            for &(cx, cz) in self.meshes.keys() {
+                grid[(cz.rem_euclid(g) * g + cx.rem_euclid(g)) as usize] = 255;
+            }
+            if let Some(tex) = &self.near_tex {
+                self.queue.write_texture(
+                    wgpu::ImageCopyTexture { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                    &grid,
+                    wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(NEAR_GRID), rows_per_image: Some(NEAR_GRID) },
+                    wgpu::Extent3d { width: NEAR_GRID, height: NEAR_GRID, depth_or_array_layers: 1 },
+                );
+            }
+        }
+        let pc = [(eye[0] / 16.0).floor() as i32, (eye[2] / 16.0).floor() as i32];
+        if let Some(fu) = &self.far_u {
+            let data: [i32; 8] = [origin[0], origin[1], 0, 0, pc[0], pc[1], view + 1, 1];
+            self.queue.write_buffer(fu, 0, bytemuck::cast_slice(&data));
+        }
+        // La liste de ce qui se dessine, rangee par place dans la carte (les plages se suivent, sans tri ni hachage a
+        // chaque image) : refaite quand les tuiles, ce qu'on dessine ou les vrais chunks changent.
+        let sig = (self.far_gen, self.far.version, self.near_at, origin);
+        if self.far_list_at != Some(sig) {
+            self.far_list_at = Some(sig);
+            self.far_list.clear();
+            for k in &self.far.draw {
+                let Some(t) = self.far_tiles.get(k) else { continue };
+                let [ox, oz] = k.origin();
+                let (x0, z0) = (ox - origin[0] as i64, oz - origin[1] as i64);
+                // Une tuile toute entiere sous les vrais chunks ne se dessine pas.
+                let covered = k.level <= 1 && {
+                    let n = 1 << k.level;
+                    let (cx, cz) = ((x0 / 16) as i32, (z0 / 16) as i32);
+                    (0..n * n).all(|i| self.meshes.contains_key(&(cx + i % n, cz + i / n)))
+                };
+                if covered {
+                    continue;
+                }
+                let size = k.size() as f32;
+                self.far_list.push(FarItem { lo: [x0 as f32, t.y.0 as f32, z0 as f32], hi: [x0 as f32 + size, t.y.1 as f32 + 1.0, z0 as f32 + size], slot: t.slot, solid: t.solid.0, faces: t.faces, water: t.water });
+            }
+            self.far_list.sort_unstable_by_key(|it| it.solid);
+            let list = &self.far_list;
+            self.far_water_order = (0..list.len() as u32).filter(|&i| list[i as usize].water.1 > 0).collect();
+            self.far_water_order.sort_unstable_by_key(|&i| list[i as usize].water.0);
+        }
+        // Dans le champ de la camera ; seules les directions tournees vers elle (une face +x ne se voit que de plus
+        // loin en x qu'elle).
+        let planes = [vp.row(3) + vp.row(0), vp.row(3) - vp.row(0), vp.row(3) + vp.row(1), vp.row(3) - vp.row(1)];
+        for d in self.far_slot_data.iter_mut() {
+            d[3] = 0;
+        }
+        let mut seen_list = std::mem::take(&mut self.far_seen);
+        seen_list.clear();
+        seen_list.resize(self.far_list.len(), false);
+        let mut solid: Vec<(u32, u32)> = Vec::with_capacity(self.far_list.len() * 2);
+        for (i, it) in self.far_list.iter().enumerate() {
+            let (lo, hi) = (it.lo, it.hi);
+            let seen = planes.iter().all(|p| {
+                let v = glam::Vec3::new(if p.x > 0.0 { hi[0] } else { lo[0] }, if p.y > 0.0 { hi[1] } else { lo[1] }, if p.z > 0.0 { hi[2] } else { lo[2] });
+                p.x * v.x + p.y * v.y + p.z * v.z + p.w >= 0.0
+            });
+            if !seen {
+                continue;
+            }
+            seen_list[i] = true;
+            if let Some(d) = self.far_slot_data.get_mut(it.slot as usize) {
+                d[3] = 1;
+            }
+            let mut at = it.solid;
+            for (f, &face) in crate::lointain::FACE_ORDER.iter().enumerate() {
+                let n = it.faces[f];
+                let toward = match face {
+                    0 => eye[0] > lo[0],
+                    1 => eye[0] < hi[0],
+                    2 => eye[1] > lo[1],
+                    3 => eye[1] < hi[1],
+                    4 => eye[2] > lo[2],
+                    _ => eye[2] < hi[2],
+                };
+                if toward && n > 0 {
+                    solid.push((at, n));
+                }
+                at += n;
+            }
+        }
+        let water: Vec<(u32, u32)> = self.far_water_order.iter().filter(|&&i| seen_list[i as usize]).map(|&i| self.far_list[i as usize].water).collect();
+        self.far_seen = seen_list;
+        self.far_draw = (far_runs(solid), far_runs(water));
+        // Les appels, par paquets de `FAR_BATCH` quads : le sommet n° 4 x quad + coin (5 mots par appel, comme
+        // `DrawIndexedIndirectArgs`).
+        self.far_cmds.clear();
+        for (k, runs) in [&self.far_draw.0, &self.far_draw.1].into_iter().enumerate() {
+            for &(s, e) in runs {
+                let mut q = s;
+                while q < e {
+                    let n = (e - q).min(FAR_BATCH);
+                    self.far_cmds.extend_from_slice(&[n * 6, 1, 0, q * 4, 0]);
+                    q += n;
+                }
+            }
+            if k == 0 {
+                self.far_cmd_n.0 = (self.far_cmds.len() / 5) as u32;
+            }
+        }
+        self.far_cmd_n.1 = (self.far_cmds.len() / 5) as u32;
+        if self.multi_draw && !self.far_cmds.is_empty() {
+            let size = (self.far_cmds.len() * 4) as u64;
+            if self.far_cmd.as_ref().map_or(true, |b| b.size() < size) {
+                self.far_cmd = Some(self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain lointain : appels"), size: size.next_power_of_two().max(4096), usage: wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
+            }
+            if let Some(b) = &self.far_cmd {
+                self.queue.write_buffer(b, 0, bytemuck::cast_slice(&self.far_cmds));
+            }
+        }
+        if let Some(buf) = &self.far_slots {
+            let n = self.far_slot_data.len().max(self.far_slots_sent);
+            self.far_slots_sent = self.far_slot_data.len();
+            if n > 0 {
+                let mut data = self.far_slot_data.clone();
+                data.resize(n, [0; 4]);
+                self.queue.write_buffer(buf, 0, bytemuck::cast_slice(&data));
+            }
+        }
     }
 
-    /// n° 109 : la memoire du terrain lointain dans la carte (sommets des tuiles).
+    /// Envoie une tuile faite a la carte (a la place de l'ancienne). Faux s'il n'y a plus de place.
+    fn far_upload(&mut self, r: crate::lointain::Ready) -> bool {
+        if let Some(old) = self.far_tiles.remove(&r.key) {
+            self.far_free(old);
+        }
+        let (ns, nw) = (r.mesh.solid.len() as u32, r.mesh.water.len() as u32);
+        let mut tries = 0;
+        let (s, wa, slot) = loop {
+            let (Some(sa), Some(wb)) = (self.far_solid.as_mut(), self.far_water.as_mut()) else { return false };
+            let a = sa.alloc(ns);
+            let b = wb.alloc(nw);
+            let slot = self.far_slot_free.last().copied().or_else(|| ((self.far_slot_data.len() as u32) < FAR_SLOTS).then_some(self.far_slot_data.len() as u32));
+            if let (Some(a), Some(b), Some(slot)) = (a, b, slot) {
+                break (a, b, slot);
+            }
+            if let Some(a) = a {
+                sa.release(a, ns);
+            }
+            if let Some(b) = b {
+                wb.release(b, nw);
+            }
+            // Plus de place : les tuiles les plus lointaines qu'on ne dessine pas partent ; s'il n'y en a pas, la
+            // place double.
+            let gone = self.far.evict(256);
+            tries += 1;
+            if gone.is_empty() {
+                let (dev, q, max) = (&self.device, &self.queue, self.far_max);
+                let grown = match (a, b, self.far_solid.as_mut(), self.far_water.as_mut()) {
+                    (None, _, Some(sa), _) => sa.grow(dev, q, ns, max),
+                    (_, None, _, Some(wb)) => wb.grow(dev, q, nw, max / 4),
+                    _ => false,
+                };
+                if grown {
+                    self.far_rebind();
+                }
+                if !grown || tries > 16 {
+                    if !self.far_full {
+                        self.far_full = true;
+                        eprintln!("Terrain lointain : la carte graphique est pleine ({:.0} Mo) ; les tuiles en trop attendront", self.far_bytes() as f64 / 1e6);
+                    }
+                    return false;
+                }
+                continue;
+            }
+            for k in gone {
+                if let Some(t) = self.far_tiles.remove(&k) {
+                    self.far_free(t);
+                }
+            }
+        };
+        if self.far_slot_free.last() == Some(&slot) {
+            self.far_slot_free.pop();
+        } else {
+            self.far_slot_data.push([0; 4]);
+        }
+        let [ox, oz] = r.key.origin();
+        let clamp = |v: i64| v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+        self.far_slot_data[slot as usize] = [clamp(ox), clamp(oz), r.key.level as i32, 0];
+        let size = std::mem::size_of::<crate::lointain::FarQuad>() as u64;
+        let mut m = r.mesh;
+        for q in m.solid.iter_mut().chain(m.water.iter_mut()) {
+            q.slot = slot;
+        }
+        if let (Some(sa), Some(wb)) = (&self.far_solid, &self.far_water) {
+            if ns > 0 {
+                self.queue.write_buffer(&sa.buf, s as u64 * size, bytemuck::cast_slice(&m.solid));
+            }
+            if nw > 0 {
+                self.queue.write_buffer(&wb.buf, wa as u64 * size, bytemuck::cast_slice(&m.water));
+            }
+        }
+        self.far_tiles.insert(r.key, FarTile { slot, solid: (s, ns), water: (wa, nw), y: m.y, faces: m.faces });
+        self.far.have.insert(r.key, r.detailed);
+        self.far.dirty = true;
+        self.far_gen += 1;
+        true
+    }
+
+    /// Refait les groupes du terrain lointain (au debut, et quand une de ses places a grandi : nouveau tampon).
+    fn far_rebind(&mut self) {
+        let (Some(layout), Some(slots), Some(fu), Some(view), Some(sa), Some(wa)) = (&self.far_layout, &self.far_slots, &self.far_u, &self.near_view, &self.far_solid, &self.far_water) else { return };
+        let make = |quads: &wgpu::Buffer| {
+            self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("terrain lointain"),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: slots.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 1, resource: fu.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(view) },
+                    wgpu::BindGroupEntry { binding: 3, resource: quads.as_entire_binding() },
+                ],
+            })
+        };
+        self.far_bind = Some([make(&sa.buf), make(&wa.buf)]);
+    }
+
+    /// Rend la place d'une tuile lointaine. Ses quads sont effaces (tout a zero : un quad sans surface) : une plage
+    /// libre peut se trouver dans une plage dessinee (`far_runs`), et sa place reprise par une autre tuile.
+    fn far_free(&mut self, t: FarTile) {
+        let size = std::mem::size_of::<crate::lointain::FarQuad>();
+        for (arena, (start, n)) in [(&mut self.far_solid, t.solid), (&mut self.far_water, t.water)] {
+            if let Some(a) = arena.as_mut().filter(|_| n > 0) {
+                self.queue.write_buffer(&a.buf, start as u64 * size as u64, &vec![0u8; n as usize * size]);
+                a.release(start, n);
+            }
+        }
+        if let Some(d) = self.far_slot_data.get_mut(t.slot as usize) {
+            *d = [0; 4];
+        }
+        self.far_slot_free.push(t.slot);
+        self.far_gen += 1;
+    }
+
+    /// Oublie tout le terrain lointain de la carte (le monde a change).
+    fn far_forget(&mut self) {
+        let all: Vec<FarTile> = self.far_tiles.drain().map(|(_, t)| t).collect();
+        for t in all {
+            self.far_free(t);
+        }
+        self.far.have.clear();
+        self.far.dirty = true;
+    }
+
+    /// n° 109 : la memoire du terrain lointain dans la carte (ses quads).
     pub fn far_bytes(&self) -> u64 {
-        self.far_tiles.values().map(|b| b.size()).sum()
+        let q = std::mem::size_of::<crate::lointain::FarQuad>() as u64;
+        self.far_solid.as_ref().map_or(0, |a| a.used() as u64 * q) + self.far_water.as_ref().map_or(0, |a| a.used() as u64 * q)
+    }
+
+    /// Le rayon (en chunks, au plus `max`) du disque autour du chunk `c` dont tous les chunks sont dessines : le
+    /// terrain lointain commence la. Refait seulement quand des chunks arrivent ou partent.
+    pub fn meshed_radius(&mut self, c: (i32, i32), max: i32) -> i32 {
+        let at = (self.uploads, self.mesh_drops, c, max);
+        if let Some((k, r)) = self.meshed_at.filter(|m| m.0 == at) {
+            let _ = k;
+            return r;
+        }
+        let mut hole = (max + 1) * (max + 1);
+        for dz in -max..=max {
+            for dx in -max..=max {
+                let d2 = dx * dx + dz * dz;
+                if d2 < hole && !self.meshes.contains_key(&(c.0 + dx, c.1 + dz)) {
+                    hole = d2;
+                }
+            }
+        }
+        // Le plus grand rayon entier dont le disque n'a pas de trou.
+        let mut r = 0;
+        while (r + 1) * (r + 1) < hole && r < max {
+            r += 1;
+        }
+        self.meshed_at = Some((at, r));
+        r
+    }
+
+    /// Les tuiles lointaines dans la carte, et les quads dessines cette image (pour le banc d'essai).
+    pub fn far_stats(&self) -> (usize, u32, usize) {
+        (self.far_tiles.len(), self.far_draw.0.iter().chain(&self.far_draw.1).map(|r| r.1 - r.0).sum(), self.far_draw.0.len() + self.far_draw.1.len())
     }
 
     fn draw_far<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
-        let far = match self.ms() {
-            Some(m) => m.far.as_ref(),
-            None => self.pipe_far.as_ref(),
+        let Some([bind_solid, bind_water]) = &self.far_bind else { return };
+        if self.far_draw.0.is_empty() && self.far_draw.1.is_empty() {
+            return;
+        }
+        let (solid, water) = match self.ms() {
+            Some(m) => (m.far.as_ref(), m.far_water.as_ref()),
+            None => (self.pipe_far.as_ref(), self.pipe_far_water.as_ref()),
         };
-        let Some(pipe) = far.filter(|_| self.far_n > 0) else { return };
-        pass.set_pipeline(pipe);
-        pass.set_vertex_buffer(1, self.far_origins.buf.slice(..));
+        // Comme Horizon : pas une instance par quad (des groupes de 4 sommets occupent mal la carte), mais des
+        // paquets de quads lus dans le tampon par le shader : le sommet n° `4 x quad + coin`.
         pass.set_index_buffer(self.far_ib.slice(..), wgpu::IndexFormat::Uint32);
-        let n = (crate::lointain::N * crate::lointain::N * 6 + 4 * crate::lointain::N * 6) as u32;
-        for (i, k) in self.far.draw.iter().enumerate().take(self.far_n as usize) {
-            if let Some(b) = self.far_tiles.get(k) {
-                pass.set_vertex_buffer(0, b.slice(..));
-                pass.draw_indexed(0..n, 0, i as u32..i as u32 + 1);
+        let (ns, n) = self.far_cmd_n;
+        let stride = std::mem::size_of::<wgpu::util::DrawIndexedIndirectArgs>() as u64;
+        for (pipe, bind, range) in [(solid, bind_solid, 0..ns), (water, bind_water, ns..n)] {
+            let Some(pipe) = pipe else { continue };
+            if range.is_empty() {
+                continue;
+            }
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(2, bind, &[]);
+            match (&self.far_cmd, self.multi_draw) {
+                // Tous les appels d'un coup, lus par la carte.
+                (Some(buf), true) => pass.multi_draw_indexed_indirect(buf, range.start as u64 * stride, range.len() as u32),
+                _ => {
+                    for c in self.far_cmds[range.start as usize * 5..range.end as usize * 5].chunks_exact(5) {
+                        pass.draw_indexed(0..c[0], c[3] as i32, 0..1);
+                    }
+                }
             }
         }
     }
@@ -2876,6 +3413,7 @@ impl Gfx {
     pub fn clear_meshes(&mut self) {
         self.sync();
         self.meshes.clear();
+        self.mesh_drops += 1;
         self.terrain_v.clear();
         self.trans_ib.clear();
         self.origins_free.clear();
@@ -2984,6 +3522,15 @@ impl Gfx {
         };
         let origin = self.origin_slot(key);
         let (opaque, mut trans) = (self.gpu_mesh(&p.ov, p.n, origin), self.gpu_mesh(&p.tv, [0; 3], origin));
+        // Plus de place dans la carte (tres grandes distances de vue) : le chunk n'est pas garde, le terrain lointain
+        // le remplace.
+        if (opaque.is_none() && !p.ov.is_empty()) || (trans.is_none() && !p.tv.is_empty()) {
+            for g in [opaque, trans].into_iter().flatten() {
+                self.terrain_v.release(g.v);
+            }
+            self.mesh_drops += 1;
+            return;
+        }
         if let Some(t) = trans.as_mut() {
             t.ib = self.trans_indices((p.tv.len() / 4) as u32);
         }

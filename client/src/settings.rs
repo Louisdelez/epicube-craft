@@ -381,8 +381,8 @@ impl Settings {
             let (k, v) = (k.trim(), v.trim());
             let flag = v == "1" || v == "true";
             match k {
-                "vue" => s.view = v.parse().unwrap_or(s.view).clamp(2, 32),
-                "terrain_lointain" => s.far_view = v.parse().unwrap_or(s.far_view).clamp(0, 128),
+                "vue" => s.view = v.parse().unwrap_or(s.view).clamp(2, 128),
+                "terrain_lointain" => s.far_view = v.parse().unwrap_or(s.far_view).clamp(0, crate::lointain::MAX_CHUNKS as i32),
                 "champ" => s.fov = v.parse().unwrap_or(s.fov).clamp(30.0, 110.0),
                 "sensibilite" => s.sens = v.parse().unwrap_or(s.sens).clamp(0.0, 2.0),
                 "luminosite" => s.brightness = v.parse().unwrap_or(s.brightness).clamp(0.0, 1.0),

@@ -4698,6 +4698,71 @@ fn hoodoo(seed: Seed, x: i32, z: i32, h: i32) -> i32 {
     }
 }
 
+/// Les regles de surface d'une colonne au sol `h` : son dessus, son remplissage et l'epaisseur du remplissage (sous
+/// la pierre). `steep` : la pente raide de Minecraft (voir `surface_upto`). Partagees avec le terrain lointain du
+/// client, qui dessine ainsi les memes blocs que les vrais chunks.
+pub fn ground_of(seed: Seed, x: i32, z: i32, h: i32, pays: Pays, steep: bool) -> (B, B, i32) {
+    let biome = pays.family();
+    let shore = h <= seed.sea() + 1;
+    // La mangrove : de la boue jusqu'a quatre cases sous le sol, sous l'eau comme au sec.
+    let mud = biome == Biome::Swamp && mangrove_warmth(seed, x, z);
+    // Les sols propres aux pays de la generation 2 : (dessus, remplissage).
+    let mut own = if seed.deep() { pays_ground(seed, pays, x, z, h) } else { None };
+    // G15 : le monde-grotte : de la pierre sous son toit.
+    if seed.kind() == crate::sekai::GROTTE {
+        own = Some((STONE, STONE));
+    }
+    // G14 : les pentes raides des montagnes : de la glace tassee sous les sommets geles, la roche nue ailleurs.
+    if seed.mc() && matches!(pays, Pays::FrozenPeaks | Pays::JaggedPeaks | Pays::SnowySlopes) && h >= seed.sea() && steep {
+        own = Some(if pays == Pays::FrozenPeaks { (crate::kori::ASSHUKU, crate::kori::ASSHUKU) } else { (STONE, STONE) });
+    }
+    let top = match biome {
+        _ if own.is_some() => own.unwrap().0,
+        Biome::Swamp if mud => DORO,
+        Biome::Cedar if !shore => old_growth_floor(seed, x, z).unwrap_or(GRASS),
+        Biome::Swamp => {
+            if h >= seed.sea() {
+                GRASS
+            } else {
+                DIRT
+            }
+        }
+        _ if shore => {
+            if h > seed.sea() - 4 {
+                SAND
+            } else {
+                GRAVEL
+            }
+        }
+        Biome::Desert => SAND,
+        // G14 : les champs et la taiga de neige gardent leur herbe sous une couche de neige ; seule la foret de
+        // juhyo pose des blocs de neige.
+        Biome::Snow if seed.mc() && pays != Pays::IceSpikes => GRASS,
+        Biome::Snow => SNOW,
+        Biome::Volcano => BASALT,
+        Biome::Mountain => {
+            if h > 200 {
+                SNOW
+            } else {
+                STONE
+            }
+        }
+        _ => GRASS,
+    };
+    let filler = match biome {
+        _ if own.is_some() => own.unwrap().1,
+        Biome::Swamp if mud => DORO,
+        Biome::Swamp => DIRT,
+        _ if shore => SAND,
+        Biome::Desert => SAND,
+        Biome::Mountain => STONE,
+        Biome::Volcano => BASALT,
+        _ => DIRT,
+    };
+    let fill = if seed.mc() { 1 + seed.noises().surface_depth(x, z, (hash(x, 0, z, seed.n.wrapping_add(62)) % 1000) as f64 / 1000.0) } else { 4 };
+    (top, filler, fill)
+}
+
 fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     surface_upto(seed, cx, cz, false)
 }
@@ -4791,64 +4856,10 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
             lands[lz][lx] = pays;
             let ent = entrance(seed, x, z);
             let shore = h <= seed.sea() + 1;
-            // La mangrove : de la boue jusqu'a quatre cases sous le sol, sous l'eau comme au sec.
-            let mud = biome == Biome::Swamp && mangrove_warmth(seed, x, z);
-            // Les sols propres aux pays de la generation 2 : (dessus, remplissage).
-            let mut own = if seed.deep() { pays_ground(seed, pays, x, z, h) } else { None };
-            // G15 : le monde-grotte : de la pierre sous son toit.
-            if seed.kind() == crate::sekai::GROTTE {
-                own = Some((STONE, STONE));
-            }
-            // G14 : les pentes raides des montagnes : de la glace tassee sous les sommets geles, la roche nue ailleurs.
-            if seed.mc() && matches!(pays, Pays::FrozenPeaks | Pays::JaggedPeaks | Pays::SnowySlopes) && h >= seed.sea() && steep(lx, lz) {
-                own = Some(if pays == Pays::FrozenPeaks { (crate::kori::ASSHUKU, crate::kori::ASSHUKU) } else { (STONE, STONE) });
-            }
+            let (top, filler, fill) = ground_of(seed, x, z, h, pays, steep(lx, lz));
             let mesa = seed.deep() && matches!(pays, Pays::Badlands | Pays::ErodedBadlands | Pays::WoodedBadlands);
             // G58 : les regles de surface ne descendent que huit blocs sous la surface preliminaire.
             let prelim = if mesa && seed.gen() >= 4 { crate::chikei::preliminary(&crate::chikei::shape_of(seed, &crate::chikei::climate(seed, x, z))) } else { 0 };
-            let top = match biome {
-                _ if own.is_some() => own.unwrap().0,
-                Biome::Swamp if mud => DORO,
-                Biome::Cedar if !shore => old_growth_floor(seed, x, z).unwrap_or(GRASS),
-                Biome::Swamp => {
-                    if h >= seed.sea() {
-                        GRASS
-                    } else {
-                        DIRT
-                    }
-                }
-                _ if shore => {
-                    if h > seed.sea() - 4 {
-                        SAND
-                    } else {
-                        GRAVEL
-                    }
-                }
-                Biome::Desert => SAND,
-                // G14 : les champs et la taiga de neige gardent leur herbe sous une couche de neige ; seule la foret de
-                // juhyo pose des blocs de neige.
-                Biome::Snow if seed.mc() && pays != Pays::IceSpikes => GRASS,
-                Biome::Snow => SNOW,
-                Biome::Volcano => BASALT,
-                Biome::Mountain => {
-                    if h > 200 {
-                        SNOW
-                    } else {
-                        STONE
-                    }
-                }
-                _ => GRASS,
-            };
-            let filler = match biome {
-                _ if own.is_some() => own.unwrap().1,
-                Biome::Swamp if mud => DORO,
-                Biome::Swamp => DIRT,
-                _ if shore => SAND,
-                Biome::Desert => SAND,
-                Biome::Mountain => STONE,
-                Biome::Volcano => BASALT,
-                _ => DIRT,
-            };
             // Sous le sable des plages et du desert, du sagan (le gres) : jusqu'a 6 blocs sous les plages, 30 sous le
             // desert, selon un bruit (la profondeur secondaire des regles de surface de Minecraft).
             let sandstone = match (filler, biome) {
@@ -4859,7 +4870,6 @@ fn surface_upto(seed: Seed, cx: i32, cz: i32, raw: bool) -> Chunk {
             let sandstone = ((noise2(x as f64 * 0.07, z as f64 * 0.07, seed.wrapping_add(61)) * 0.5 + 0.5).clamp(0.0, 1.0) * sandstone as f32) as i32;
             let sagan = crate::ishi::block(crate::ishi::SAGAN);
             // G14 : l'epaisseur du remplissage suit le bruit de surface (de 0 a 6 blocs, 3 en moyenne).
-            let fill = if seed.mc() { 1 + seed.noises().surface_depth(x, z, (hash(x, 0, z, seed.n.wrapping_add(62)) % 1000) as f64 / 1000.0) } else { 4 };
             let table = water_table(seed, x, z);
             // La generation 2 lit sa densite : pierre la ou elle est positive, de haut en bas, chaque masse pleine avec son
             // dessus ; la generation 1 remplit jusqu'a sa hauteur.

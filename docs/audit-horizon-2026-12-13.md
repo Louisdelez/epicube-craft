@@ -95,16 +95,16 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 45 | Distance de vue jusqu'à 128 chunks (protocole : 127) | Fait le 13/12 : « Terrain lointain » jusqu'à 128 chunks (64 par défaut sur ordinateur), au-delà de la distance de vue (qui reste à 32 au plus) | 🟡 |
+| 45 | Distance de vue jusqu'à 128 chunks (protocole : 127) | Le 14/12 : la distance de vue va jusqu'à 128 chunks (réglage, menu et serveur), le terrain lointain jusqu'au monde entier (4 194 304 chunks, chaque cran du réglage double la portée ; 64 par défaut, comme le préréglage Qualité d'Horizon). Mais nos chunks proches pèsent 96 octets par face (Horizon : 24, n° 2) et ≈ 570 Ko de carte chacun : à 64 chunks de vue, le terrain proche plafonne à 1,5 Go (768 Mo sur puce intégrée) et le terrain lointain prend la place des chunks en trop ; la génération du serveur ne suit pas encore (2 800 chunks en 2 min, 2,6 ticks/s) | 🟡 |
 | 46 | « Anneau lointain » côté serveur : chunks déjà sauvés envoyés au-delà de la vue, jamais simulés | Le client calcule le relief lointain depuis la graine du monde, sans le serveur ; ce que les joueurs ont bâti au loin n'y est pas | 🟡 |
-| 47 | **Terrain lointain** : tuiles simplifiées par niveaux (de 64 chunks au monde entier, 22 niveaux) | Fait le 13/12 (`lointain.rs`) : tuiles de 32 × 32 cases, six niveaux (un échantillon tous les 4 à 128 blocs, de 128 à 4 096 blocs de côté), découpées en arbre de quatre selon la distance | ✅ |
-| 48 | Tuiles en colonnes de matériaux, faces fusionnées, texture répétée | En partie : une hauteur et une couleur par colonne (sol du pays, eau, sable des rives, neige, cime des forêts), éclairées par la pente ; pas de colonnes de matériaux ni de texture | 🟡 |
-| 49 | Pas de va-et-vient (hystérésis), plus de détail au zoom | Fait le 13/12 : une tuile se coupe à 1,5 fois sa taille et ne se recolle qu'à 1,8 ; la sélection se refait tous les 32 blocs | ✅ |
+| 47 | **Terrain lointain** : tuiles simplifiées par niveaux (de 64 chunks au monde entier, 22 niveaux) | Fait le 14/12, comme Horizon (`lointain.rs`) : tuiles de 16 × 16 cases, 23 niveaux (une case de 1 à 4 194 304 blocs), arbre de quatre ; une tuile se coupe sous 8 fois sa taille (10 si elle l'était déjà), au-delà de 16 384 blocs sous 3 fois ; le monde entier tient en ≈ 8 000 tuiles | ✅ |
+| 48 | Tuiles en colonnes de matériaux, faces fusionnées, texture répétée | Fait le 14/12 : chaque case est une pile de blocs (matière, bas, haut) ; jusqu'au niveau 2 elle vient des vrais chunks générés (la matière la plus présente, les troncs gardés sous les cimes), au-delà du relief, du sol des pays et d'arbres approchés ; faces visibles fusionnées, la texture du bloc répétée bloc par bloc (tournée comme de près), bordure d'herbe teintée, eau plus sombre selon sa profondeur ; à partir du niveau 6 (cases de 64 blocs), la surface seule, comme Horizon | ✅ |
+| 49 | Pas de va-et-vient (hystérésis), plus de détail au zoom | Fait : les seuils d'Horizon (8 → 10 pour une tuile déjà coupée ; 20/19 au-delà de 16 384 blocs) | ✅ |
 | 50 | Fondu croisé tramé, l'ancienne tuile gardée jusqu'à la nouvelle complète (jamais de trou) | En partie : jamais de trou (l'ancêtre prêt, ou les quatre enfants, tiennent la place) ; pas de fondu tramé | 🟡 |
-| 51 | Tuiles gardées en mémoire (512 Mo) et sur disque pour le retour | En partie : 1 500 tuiles gardées dans la carte graphique (≈ 30 Mo) ; pas sur disque | 🟡 |
+| 51 | Tuiles gardées en mémoire (512 Mo) et sur disque pour le retour | En partie : jusqu'à 6 000 tuiles gardées dans la carte graphique, dans une place qui double au besoin (jusqu'à 12 millions de quads, 240 Mo ; 4 millions sur puce intégrée) ; pas sur disque | 🟡 |
 | 52 | Fils d'échantillonnage et de maillage équilibrés ; un seul fil pendant l'arrivée dans le monde (les chunks proches arrivent 104 s plus tôt) ; 3 ms par image au plus | En partie : jusqu'à trois fils derrière le jeu, les tuiles les plus proches d'abord, douze envoyées par image au plus | 🟡 |
 | 53 | Détail « réduit » : un quart des carrés (− 2 à 4 ms sur puce intégrée) | Fait le 13/12 : sur une puce graphique intégrée, les tuiles lointaines se coupent deux fois plus près (un quart des carrés) | ✅ |
-| 54 | Les tuiles lointaines dans le même tampon, la même passe et la même occlusion que le terrain | En partie : dans la même passe que le terrain, mais ses propres tampons, un appel par tuile, sans occlusion | 🟡 |
+| 54 | Les tuiles lointaines dans le même tampon, la même passe et la même occlusion que le terrain | En partie le 14/12 : toutes les tuiles dans un seul tampon (un pour l'eau), lues par le shader (20 octets et 4 sommets par quad, plus d'instance par quad), dessinées en un appel indirect ; écartées hors du champ de la caméra, et dans chaque tuile, les directions tournées à l'opposé de la caméra ne sont pas envoyées (quads rangés par direction, comme Horizon) : 1,3 million de quads dessinés sur 4,3 pour le monde entier ; pas d'occlusion par la carte | 🟡 |
 
 ## G. Créatures et entités de bloc
 
@@ -358,6 +358,35 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 14/12, étape 12 : le terrain lointain en cubes, comme Horizon
+
+Le terrain lointain du 13/12 était une surface lisse, une couleur par colonne : de loin, il ne ressemblait pas au
+jeu. Il est refait sur le modèle d'Horizon (`client/src/lointain.rs`, `vs_far`/`fs_far` dans `shader.wgsl`) :
+
+- **Des tuiles en arbre de quatre**, de 16 × 16 cases ; une case fait 1 bloc au niveau 0, 2 au niveau 1… jusqu'au
+  monde entier (niveau 22). Plus une tuile est loin, plus elle est grosse ; elle se coupe en quatre sous 8 fois sa
+  taille. Une tuile absente est remplacée par son ancêtre prêt : jamais de trou.
+- **Des colonnes de blocs**, pas des hauteurs : chaque case est une pile (matière, bas, haut). Jusqu'au niveau 2,
+  elle vient de vrais chunks générés ; au-delà, du relief et du sol des pays, avec des arbres approchés. Dès le
+  niveau 6, seule la surface reste.
+- **Des faces de blocs** : seules les faces visibles, fusionnées en grands rectangles, avec la texture du bloc
+  répétée bloc par bloc : de loin, ce sont les mêmes cubes que de près.
+- **La couture** : le terrain lointain commence au bord du disque vraiment dessiné et s'efface pixel par pixel
+  là où un vrai chunk l'est (une grille des chunks dessinés).
+- **La profondeur** : le plan lointain passe de 4 096 blocs à 100 millions (profondeur inversée en nombres à
+  virgule), le ciel reste derrière tout.
+
+Pour la vitesse : les quads sont lus par le shader dans un seul tampon (une instance par quad occupait mal la carte),
+dessinés en un appel indirect ; les tuiles hors du champ et, dans chacune, les faces tournées à l'opposé de la caméra
+ne sont pas envoyées ; ce qui se dessine n'est refait que quand les tuiles changent.
+
+Mesures (Mac Intel, Radeon Pro 5500M, 1280 × 720, machine chargée) : à 12 chunks de vue et 64 de terrain
+lointain (le défaut), 2 500 tuiles, 345 000 quads dessinés, 32 Mo ; 150 images/s, 3,9 ms de carte par image (2,3
+sans terrain lointain), 0,8 ms de processeur. Le monde entier (4 194 304 chunks) : 8 000 tuiles, 1,3 million de
+quads dessinés, 137 Mo ; 57 images/s, 9 à 13 ms de carte. Pas encore : l'occlusion des tuiles par la carte, le
+fondu tramé, les tuiles sur disque, et les chunks proches en un enregistrement par face (n° 2), sans lequel 128
+chunks de vue ne tiennent pas en mémoire.
 
 ### 13/12, étape 11 : le reste, au fil
 

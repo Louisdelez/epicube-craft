@@ -65,8 +65,9 @@ fn depth_at(c: vec2<i32>) -> f32 {
 // Distance a la camera, en blocs.
 fn lin(c: vec2<i32>) -> f32 {
     // Profondeur inversee : 1 tout pres, 0 au loin.
-    let d = 1.0 - depth_at(c);
-    return p.a.x * p.a.y / (p.a.y - d * (p.a.y - p.a.x));
+    // (forme stable quand le plan lointain est tres loin)
+    let d = depth_at(c);
+    return p.a.x * p.a.y / (p.a.x + d * (p.a.y - p.a.x));
 }
 
 // Position dans le repere de la camera.

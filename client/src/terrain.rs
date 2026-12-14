@@ -38,6 +38,11 @@ impl Arena {
         Arena { buf, label, usage, stride, cap, max, full_told: false, free: BTreeMap::from([(0, cap)]) }
     }
 
+    /// Ne grandit pas au-dela de `bytes` (la memoire de la carte n'est pas a lui seul : grandes distances de vue).
+    pub fn budget(&mut self, bytes: u64) {
+        self.max = self.max.min(bytes / self.stride).max(self.cap);
+    }
+
     /// Ce qui est loue (elements).
     pub fn used(&self) -> u64 {
         self.cap - self.free.values().sum::<u64>()
@@ -63,7 +68,26 @@ impl Arena {
             }
             return None;
         }
+        // La carte peut manquer de memoire avant la limite d'un tampon : on le sait tout de suite, et on s'arrete la
+        // (les chunks en trop ne sont pas dessines ; le terrain lointain les remplace).
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+            device.push_error_scope(wgpu::ErrorFilter::Validation);
+        }
         let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some(self.label), size: cap * self.stride, usage: self.usage, mapped_at_creation: false });
+        #[cfg(not(target_arch = "wasm32"))]
+        let bad = pollster::block_on(device.pop_error_scope()).is_some() | pollster::block_on(device.pop_error_scope()).is_some();
+        #[cfg(target_arch = "wasm32")]
+        let bad = false;
+        if bad {
+            self.max = self.cap;
+            if !self.full_told {
+                self.full_told = true;
+                eprintln!("{} : la carte graphique n'a plus de memoire ({} Mo) ; des chunks ne sont pas dessines", self.label, self.cap * self.stride >> 20);
+            }
+            return None;
+        }
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("terrain : le tampon grandit") });
         enc.copy_buffer_to_buffer(&self.buf, 0, &buf, 0, self.cap * self.stride);
         queue.submit(Some(enc.finish()));
