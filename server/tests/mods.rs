@@ -6,7 +6,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 fn wait<T>(stream: &mut TcpStream, what: &str, mut pick: impl FnMut(ServerMsg) -> Option<T>) -> T {
-    let end = Instant::now() + Duration::from_secs(5);
+    // Large : les machines de compilation lentes (Mac Intel de GitHub) chargent les mods en plusieurs secondes.
+    let end = Instant::now() + Duration::from_secs(20);
     while Instant::now() < end {
         let Ok(msg) = read_msg::<_, ServerMsg>(stream) else { continue };
         if let Some(v) = pick(msg) {
