@@ -1621,7 +1621,8 @@ pub mod t {
         #[test]
         fn noms_des_tuiles() {
             // Chaque constante du module a son nom dans la liste, une seule fois.
-            let source = include_str!("blocks.rs");
+            // Sous Windows, git peut rendre le fichier avec des fins de ligne CRLF.
+            let source = include_str!("blocks.rs").replace("\r\n", "\n");
             let start = source.find("pub mod t {").unwrap();
             let body = &source[start..start + source[start..].find("\n}\n").unwrap()];
             let consts: Vec<String> = body.lines().filter_map(|l| l.trim().strip_prefix("pub const ")?.split_once(": u16 =").map(|(n, _)| n.to_lowercase())).collect();
