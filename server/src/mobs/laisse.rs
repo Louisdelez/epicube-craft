@@ -498,15 +498,23 @@ impl Server {
                 }
             }
         }
+        // n° 120 : une kamoshika ne se joint qu'a une tete de caravane ou a une kamoshika menee, sans personne
+        // derriere : s'il n'y en a aucune, inutile que chacune parcoure toutes les creatures.
+        let lead = |o: &Mob| o.kind == mk::KAMOSHIKA && o.hp > 0.0 && !o.dead && o.leash.tail.is_none() && (o.leash.head.is_some() || o.leash.to.is_some());
+        let mut leads = self.mobs.iter().any(lead);
         for i in 0..self.mobs.len() {
             if !llama(&self.mobs[i]) {
                 continue;
             }
             if self.mobs[i].leash.trailing && !self.keep_trailing(i) {
                 self.leave_caravan(i);
+                leads = self.mobs.iter().any(lead);
             }
-            if !self.mobs[i].leash.trailing {
+            if !self.mobs[i].leash.trailing && leads {
                 self.join_caravan(i);
+                if self.mobs[i].leash.head.is_some() {
+                    leads = self.mobs.iter().any(lead);
+                }
             }
         }
     }

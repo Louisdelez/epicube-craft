@@ -629,7 +629,7 @@ impl Server {
         for _ in 0..20 {
             let (x, z) = (base[0].floor() as i32 + self.rng.range(-r, r + 1), base[2].floor() as i32 + self.rng.range(-r, r + 1));
             self.world.ensure((x >> 4, z >> 4));
-            let top = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR));
+            let top = self.world.column_find(x, z, |b, _| b != AIR);
             let Some(y) = top else { continue };
             let ground = self.world.get([x, y, z]).map_or(AIR, |g| g.0);
             if blocks::solid(ground, 0) && !matches!(ground, WATER | LAVA) {

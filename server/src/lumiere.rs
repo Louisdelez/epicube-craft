@@ -26,6 +26,48 @@ pub(crate) fn damp(b: B) -> u8 {
     }
 }
 
+/// La grille de `light_levels`, gardee par fil.
+#[derive(Default)]
+struct Grid {
+    stamp: Vec<u32>,
+    cost: Vec<u8>,
+    buckets: Vec<Vec<[i32; 3]>>,
+    gen: u32,
+    /// Par colonne (31 x 31), ce qu'on sait deja du ciel pendant l'appel : de `clear` a H, rien n'attenue (15) ; a
+    /// `block` il y a un bloc opaque (0 en dessous).
+    col_stamp: Vec<u32>,
+    col: Vec<(i16, i16)>,
+}
+
+/// Les chunks lus par un calcul de lumiere : le dernier est garde sous la main.
+struct Lecteur<'a> {
+    world: &'a crate::world::World,
+    last: Option<((i32, i32), Option<&'a crate::world::SChunk>)>,
+}
+
+impl<'a> Lecteur<'a> {
+    fn chunk(&mut self, x: i32, z: i32) -> Option<&'a crate::world::SChunk> {
+        let key = (x.div_euclid(16), z.div_euclid(16));
+        match self.last {
+            Some((k, c)) if k == key => c,
+            _ => {
+                let c = self.world.chunks.get(&key);
+                self.last = Some((key, c));
+                c
+            }
+        }
+    }
+
+    fn get(&mut self, p: [i32; 3]) -> Option<(B, u8)> {
+        if p[1] < 0 || p[1] >= H as i32 {
+            return None;
+        }
+        let c = self.chunk(p[0], p[2])?;
+        let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+        Some((c.c.b[i], c.c.m[i]))
+    }
+}
+
 impl Server {
     /// Lumiere du ciel qui tombe tout droit sur `p` : 15 a ciel ouvert, un cran de moins par case d'eau, de
     /// glace ou de feuillage (celle de `p` comprise), rien sous un bloc plein.
@@ -55,16 +97,95 @@ impl Server {
     /// (ciel, blocs) en `p`. On ne cherche pas plus loin que ce qui pourrait encore atteindre `need`, et l'on
     /// s'arrete des qu'on l'atteint (`need` = 0 : la valeur exacte). Sans `sky`, le ciel n'est pas calcule.
     pub(crate) fn light_levels(&self, p: [i32; 3], sky: bool, need: u8) -> (u8, u8) {
-        let mut best_sky = if sky { self.sky_straight(p) } else { 0 };
-        let mut best_blk = self.world.get(p).map_or(0, |(b, m)| blocks::emit(b, m));
+        // n° 120 : la grille de 31 x 31 x 31 et les files sont reprises d'un appel a l'autre (l'herbe, au tick au
+        // hasard, en demande deux par bloc) : une case ne vaut que si elle porte le numero de l'appel en cours.
+        thread_local! {
+            static GRID: std::cell::RefCell<Grid> = std::cell::RefCell::new(Grid::default());
+        }
+        GRID.with(|g| match g.try_borrow_mut() {
+            Ok(mut g) => self.light_levels_in(&mut g, p, sky, need),
+            Err(_) => self.light_levels_in(&mut Grid::default(), p, sky, need),
+        })
+    }
+
+    fn light_levels_in(&self, g: &mut Grid, p: [i32; 3], sky: bool, need: u8) -> (u8, u8) {
+        let mut rd = Lecteur { world: &self.world, last: None };
+        let sky_dim = self.dim == 0;
+        let mut best_blk = rd.get(p).map_or(0, |(b, m)| blocks::emit(b, m));
         let reach = 15 - need.min(15) as usize;
         // File par cout (0 a 15) : chaque case n'y est gardee qu'a son meilleur cout, dans une grille locale de
         // 31 x 31 x 31 autour de `p` (rien ne compte plus loin que 15 pas).
         const SIDE: usize = 31;
         let slot = |c: [i32; 3]| -> usize { ((c[0] - p[0] + 15) as usize * SIDE + (c[1] - p[1] + 15) as usize) * SIDE + (c[2] - p[2] + 15) as usize };
-        let mut cost = vec![u8::MAX; SIDE * SIDE * SIDE];
-        let mut buckets: Vec<Vec<[i32; 3]>> = vec![Vec::new(); 16];
-        cost[slot(p)] = 0;
+        if g.stamp.is_empty() {
+            g.stamp = vec![0; SIDE * SIDE * SIDE];
+            g.cost = vec![u8::MAX; SIDE * SIDE * SIDE];
+            g.buckets = vec![Vec::new(); 16];
+        }
+        g.gen = g.gen.wrapping_add(1);
+        if g.gen == 0 {
+            g.stamp.fill(0);
+            g.gen = 1;
+        }
+        for b in &mut g.buckets {
+            b.clear();
+        }
+        if g.col_stamp.is_empty() {
+            g.col_stamp = vec![0; SIDE * SIDE];
+            g.col = vec![(0, 0); SIDE * SIDE];
+        }
+        let Grid { stamp, cost, buckets, gen, col_stamp, col } = g;
+        let gen = *gen;
+        // La lumiere du ciel tombee tout droit en `c` (comme `sky_straight`), en s'aidant de ce qu'on sait deja de sa
+        // colonne.
+        let mut straight = |rd: &mut Lecteur, c: [i32; 3]| -> u8 {
+            if !sky_dim || c[1] < 0 {
+                return 0;
+            }
+            if c[1] >= H as i32 {
+                return 15;
+            }
+            let Some(ch) = rd.chunk(c[0], c[2]) else { return 0 };
+            let k = (c[0] - p[0] + 15) as usize * SIDE + (c[2] - p[2] + 15) as usize;
+            if col_stamp[k] != gen {
+                col_stamp[k] = gen;
+                col[k] = (H as i16, -1);
+            }
+            let (clear, block) = col[k];
+            let y0 = c[1] as i16;
+            if y0 >= clear {
+                return 15;
+            }
+            if y0 <= block {
+                return 0;
+            }
+            let (x, z) = ((c[0] & 15) as usize, (c[2] & 15) as usize);
+            let mut v = 15u8;
+            let mut dimmed = false;
+            for y in c[1] as usize..clear as usize {
+                let d = damp(ch.c.b[idx(x, y, z)]);
+                if d >= 15 {
+                    col[k].1 = col[k].1.max(y as i16);
+                    return 0;
+                }
+                if d > 0 {
+                    dimmed = true;
+                }
+                v = v.saturating_sub(d);
+                if v == 0 {
+                    return 0;
+                }
+            }
+            if !dimmed {
+                col[k].0 = y0;
+            }
+            v
+        };
+        let mut best_sky = if sky { straight(&mut rd, p) } else { 0 };
+        let cost_of = |stamp: &[u32], cost: &[u8], k: usize| if stamp[k] == gen { cost[k] } else { u8::MAX };
+        let k0 = slot(p);
+        stamp[k0] = gen;
+        cost[k0] = 0;
         buckets[0].push(p);
         for d in 0..=reach.min(15) {
             let cap = 15 - d as u8;
@@ -74,16 +195,17 @@ impl Server {
             if need > 0 && best_sky.max(best_blk) >= need {
                 break;
             }
-            for c in std::mem::take(&mut buckets[d]) {
-                if cost[slot(c)] != d as u8 {
+            let list = std::mem::take(&mut buckets[d]);
+            for &c in &list {
+                if cost_of(stamp, cost, slot(c)) != d as u8 {
                     continue;
                 }
-                let Some((b, m)) = self.world.get(c) else { continue };
+                let Some((b, m)) = rd.get(c) else { continue };
                 let dc = damp(b);
                 if d > 0 {
                     best_blk = best_blk.max(blocks::emit(b, m).saturating_sub(d as u8));
                     if sky && dc < 15 && best_sky < cap {
-                        best_sky = best_sky.max(self.sky_straight(c).saturating_sub(d as u8));
+                        best_sky = best_sky.max(straight(&mut rd, c).saturating_sub(d as u8));
                     }
                     if dc >= 15 {
                         continue;
@@ -101,13 +223,15 @@ impl Server {
                         continue;
                     }
                     let k = slot(n);
-                    if cost[k] as usize <= nd {
+                    if cost_of(stamp, cost, k) as usize <= nd {
                         continue;
                     }
+                    stamp[k] = gen;
                     cost[k] = nd as u8;
                     buckets[nd].push(n);
                 }
             }
+            buckets[d] = list;
         }
         (best_sky, best_blk)
     }
@@ -160,6 +284,101 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Server {
+        /// La lumiere calculee comme avant le n° 120 (sans grille gardee ni memoire des colonnes).
+        fn light_levels_ancien(&self, p: [i32; 3], sky: bool, need: u8) -> (u8, u8) {
+            let mut best_sky = if sky { self.sky_straight(p) } else { 0 };
+            let mut best_blk = self.world.get(p).map_or(0, |(b, m)| blocks::emit(b, m));
+            let reach = 15 - need.min(15) as usize;
+            // File par cout (0 a 15) : chaque case n'y est gardee qu'a son meilleur cout, dans une grille locale de
+            // 31 x 31 x 31 autour de `p` (rien ne compte plus loin que 15 pas).
+            const SIDE: usize = 31;
+            let slot = |c: [i32; 3]| -> usize { ((c[0] - p[0] + 15) as usize * SIDE + (c[1] - p[1] + 15) as usize) * SIDE + (c[2] - p[2] + 15) as usize };
+            let mut cost = vec![u8::MAX; SIDE * SIDE * SIDE];
+            let mut buckets: Vec<Vec<[i32; 3]>> = vec![Vec::new(); 16];
+            cost[slot(p)] = 0;
+            buckets[0].push(p);
+            for d in 0..=reach.min(15) {
+                let cap = 15 - d as u8;
+                if (!sky || best_sky >= cap) && best_blk >= cap {
+                    break;
+                }
+                if need > 0 && best_sky.max(best_blk) >= need {
+                    break;
+                }
+                for c in std::mem::take(&mut buckets[d]) {
+                    if cost[slot(c)] != d as u8 {
+                        continue;
+                    }
+                    let Some((b, m)) = self.world.get(c) else { continue };
+                    let dc = damp(b);
+                    if d > 0 {
+                        best_blk = best_blk.max(blocks::emit(b, m).saturating_sub(d as u8));
+                        if sky && dc < 15 && best_sky < cap {
+                            best_sky = best_sky.max(self.sky_straight(c).saturating_sub(d as u8));
+                        }
+                        if dc >= 15 {
+                            continue;
+                        }
+                    }
+                    // Sortir d'une case coute ce qu'elle attenue (un cran au moins) ; la case de depart compte pour
+                    // de l'air, sa propre attenuation est deja dans ce qu'on lui demande.
+                    let nd = d + if d == 0 { 1 } else { dc.max(1) as usize };
+                    if nd > reach {
+                        continue;
+                    }
+                    for dir in DIRS6 {
+                        let n = [c[0] + dir[0], c[1] + dir[1], c[2] + dir[2]];
+                        if n[1] < 0 || n[1] >= H as i32 {
+                            continue;
+                        }
+                        let k = slot(n);
+                        if cost[k] as usize <= nd {
+                            continue;
+                        }
+                        cost[k] = nd as u8;
+                        buckets[nd].push(n);
+                    }
+                }
+            }
+            (best_sky, best_blk)
+        }
+    }
+
+    /// n° 120 : la grille reprise et la memoire des colonnes donnent la meme lumiere, ciel et blocs, partout.
+    #[test]
+    fn lumiere_identique_a_l_ancienne() {
+        let mut srv = Server::new(11, None);
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        // De quoi eclairer et attenuer : des lanternes, de l'eau, des feuilles, une voute.
+        for i in 0..40 {
+            let (x, z) = ((i * 7) % 40 - 20, (i * 13) % 40 - 20);
+            let top = srv.world.column_find(x, z, |b, _| b != AIR).unwrap_or(64);
+            let (b, dy) = match i % 4 {
+                0 => (LANTERN, 1),
+                1 => (WATER, 1),
+                2 => (LEAVES, 3),
+                _ => (STONE, 4),
+            };
+            srv.world.set([x, top + dy, z], b, 0);
+        }
+        let mut rng = shared::util::Rng::new(5);
+        for t in 0..4000 {
+            let x = rng.range(-24, 24);
+            let z = rng.range(-24, 24);
+            let top = srv.world.column_find(x, z, |b, _| b != AIR).unwrap_or(64);
+            let y = top + rng.range(-40, 6);
+            let p = [x, y, z];
+            for (sky, need) in [(true, 0), (false, 9), (true, 9), (true, 3 + (t % 12) as u8)] {
+                assert_eq!(srv.light_levels(p, sky, need), srv.light_levels_ancien(p, sky, need), "{p:?} ciel {sky} besoin {need}");
+            }
+        }
+    }
 
     /// Une salle de pierre fermee, vide, au-dessus du sol : renvoie le serveur et le centre.
     fn room() -> (Server, [i32; 3]) {

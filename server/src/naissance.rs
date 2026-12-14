@@ -556,7 +556,7 @@ impl Server {
     fn spawn_bats(&mut self, key: (i32, i32), players: &[Vec3], budget: &mut usize) -> usize {
         let x = key.0 * 16 + self.rng.range(0, 16);
         let z = key.1 * 16 + self.rng.range(0, 16);
-        let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
+        let Some(top) = self.world.column_find(x, z, |b, _| b != AIR) else { return 0 };
         let y = self.rng.range(1, top + 1);
         let mut born = 0;
         let (mut px, mut pz) = (x, z);
@@ -587,7 +587,7 @@ impl Server {
         if !seed.deep() && shared::gen::cavern(seed, x, z) != shared::gen::Cavern::Mossy {
             return 0;
         }
-        let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
+        let Some(top) = self.world.column_find(x, z, |b, _| b != AIR) else { return 0 };
         let y = self.rng.range(1, top + 1);
         if seed.deep() && shared::gen::cavern_at(seed, x, y, z, top) != shared::gen::Cavern::Mossy {
             return 0;
@@ -642,7 +642,7 @@ impl Server {
     fn spawn_in_chunk(&mut self, key: (i32, i32), list: &[Entry], monster: bool, players: &[Vec3], budget: &mut usize) -> usize {
         let x = key.0 * 16 + self.rng.range(0, 16);
         let z = key.1 * 16 + self.rng.range(0, 16);
-        let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
+        let Some(top) = self.world.column_find(x, z, |b, _| b != AIR) else { return 0 };
         let y = self.rng.range(1, top + 2);
         if self.world.get([x, y, z]).is_none_or(|(b, _)| opaque(b)) {
             return 0;
@@ -870,7 +870,7 @@ impl Server {
         }
         let x = key.0 * 16 + self.rng.range(0, 16);
         let z = key.1 * 16 + self.rng.range(0, 16);
-        let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
+        let Some(top) = self.world.column_find(x, z, |b, _| b != AIR) else { return 0 };
         let y = self.rng.range(1, top + 2);
         if self.world.get([x, y, z]).is_none_or(|(b, _)| b != WATER) {
             return 0;

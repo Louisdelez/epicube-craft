@@ -147,7 +147,7 @@ impl Server {
     pub(crate) fn spawn_striders(&mut self, key: (i32, i32), players: &[Vec3], budget: &mut usize) -> usize {
         let x = key.0 * 16 + self.rng.range(0, 16);
         let z = key.1 * 16 + self.rng.range(0, 16);
-        let Some(top) = (1..shared::chunk::H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
+        let Some(top) = self.world.column_find(x, z, |b, _| b != AIR) else { return 0 };
         let y = self.rng.range(1, top + 2);
         let group = self.rng.range(1, 3);
         let mut born = 0;

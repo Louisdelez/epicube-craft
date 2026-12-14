@@ -1143,6 +1143,17 @@ impl World {
         Some((c.c.b[i], c.c.m[i]))
     }
 
+    /// Le plus haut bloc de la colonne (x, z), de H - 1 a 1, qui satisfait `f` : n° 120, le chunk n'est cherche
+    /// qu'une fois (et non a chaque bloc, comme le ferait `get`).
+    pub fn column_find(&self, x: i32, z: i32, f: impl Fn(blocks::B, u8) -> bool) -> Option<i32> {
+        let c = self.chunks.get(&key_of([x, 0, z]))?;
+        let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
+        (1..H).rev().find(|&y| {
+            let i = idx(lx, y, lz);
+            f(c.c.b[i], c.c.m[i])
+        }).map(|y| y as i32)
+    }
+
     pub fn set(&mut self, p: [i32; 3], b: blocks::B, m: u8) -> bool {
         if p[1] < 1 || p[1] >= H as i32 {
             return false;

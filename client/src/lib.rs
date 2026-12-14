@@ -11839,6 +11839,9 @@ pub fn run() {
                                     let p99 = g[(g.len() * 99 / 100).min(g.len() - 1)];
                                     println!("Carte graphique : {avg:.2} ms par image en moyenne, 1 % les plus lentes {p99:.2} ms, pire {:.2} ms ({} images)", g[g.len() - 1], g.len());
                                 }
+                                if let Some(g) = shell.game.as_ref() {
+                                    println!("Serveur : {:.1} ticks/s, {:.2} ms par tick", g.server_tps, g.server_mspt);
+                                }
                                 let (used, kept) = gfx.terrain_bytes();
                                 println!("Terrain dans la carte : {:.1} Mo utilises, {:.1} Mo reserves", used as f64 / 1e6, kept as f64 / 1e6);
                                 shell.stop_local();

@@ -126,7 +126,7 @@ impl Server {
 
     /// Le bloc le plus haut qui arrete la pluie (tout bloc sauf l'air).
     pub(crate) fn top_solid_any(&self, x: i32, z: i32) -> Option<i32> {
-        (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR))
+        self.world.column_find(x, z, |b, _| b != AIR)
     }
 
     /// Gel et foudre, sur les chunks proches des joueurs (avec les ticks au hasard).
