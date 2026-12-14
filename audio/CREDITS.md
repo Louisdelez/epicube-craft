@@ -17,13 +17,10 @@ Les fichiers en `.mp3` aux noms propres a Epicube (`pas_ardoise_*`, `casse_bois_
 | asianoriental1 | Tozan | CC0 | musique de la surface | https://opengameart.org/content/asianoriental1 |
 | asianoriental2 | Tozan | CC0 | musique de la surface | https://opengameart.org/content/asianoriental2 |
 | jaoan | Tozan | CC0 | musique de la surface | https://opengameart.org/content/jaoan |
-| treacherous-path-loop | beardalaxy | CC0 | musique du menu | https://opengameart.org/content/treacherous-path-loop |
 | hot-springs-town | Kistol | CC0 | musique de la surface | https://opengameart.org/content/hot-springs-town |
-| zen-theme | beardalaxy | CC0 | musique de Takamagahara | https://opengameart.org/content/zen-theme |
 | dark-zen | Tsorthan Grove | CC0 | musique de Yomi | https://opengameart.org/content/dark-zen |
 | orient-peace-valley | Tozan | CC0 | musique de la surface | https://opengameart.org/content/orient-peace-valley |
 | bosskoto | G_P | CC0 | musique du Ryujin | https://opengameart.org/content/bosskoto |
-| death-of-a-ninja-game-over | Joth | CC0 | musique de la mort | https://opengameart.org/content/death-of-a-ninja-game-over |
 | koto-short | Tozan | CC0 | musique de la surface | https://opengameart.org/content/koto-short |
 | 80-cc0-creature-sfx | rubberduck | CC0 | voix des creatures | https://opengameart.org/content/80-cc0-creature-sfx |
 | 40-cc0-water-splash-slime-sfx | rubberduck | CC0 | eclaboussures, eau, lave, sous l'eau | https://opengameart.org/content/40-cc0-water-splash-slime-sfx |

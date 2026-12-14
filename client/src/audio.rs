@@ -122,11 +122,8 @@ pub fn track_title(path: &Path) -> String {
         return format!("{t} — Epicube");
     }
     match n.as_str() {
-        "menu_1" => "Treacherous Path — beardalaxy",
-        "ciel_1" => "Zen Theme — beardalaxy",
         "yomi_1" => "Dark Zen — Tsorthan Grove",
         "boss_1" => "Bosskoto — G_P",
-        "mort_1" => "Death of a Ninja — Joth",
         "jour_5" => "Hot Spring Town — Kistol",
         n if n.starts_with("jour_") => "Airs de la surface — Tozan",
         _ => return n,
