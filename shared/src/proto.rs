@@ -635,6 +635,9 @@ pub enum ClientMsg {
     /// G111 : une ligne du chat signee de la cle de session (`shared::shuin`) : l'heure (ms), le sel, le rang du
     /// message dans la session et la signature.
     SignedChat { text: String, time: u64, salt: u64, index: u32, sig: Vec<u8> },
+    /// n° 84 : la fenetre est dans le meme programme que le serveur (le jeton de `solo::jeton`) : ses chunks
+    /// passeront par la memoire. Seulement vers le serveur local (le meme programme, donc la meme version).
+    SameProcess { token: u64 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -917,8 +920,11 @@ pub enum ServerMsg {
     PlayerChat { line: String, name: String, text: String, time: u64, salt: u64, index: u32, sig: Vec<u8> },
     /// Une creature brule (feu, lave, Aura de feu) ou s'eteint : les joueurs la voient en flammes.
     MobFire { id: u32, on: bool },
+    /// n° 84 : un chunk depose en memoire (`solo::deposer`), pour la fenetre du meme programme.
+    ChunkShared { cx: i32, cz: i32, ticket: u64 },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
-    /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde.
+    /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
+    /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).
     #[serde(skip)]
     Encoded(std::sync::Arc<Vec<u8>>),
 }
@@ -1084,4 +1090,22 @@ pub fn read_msg<R: Read, T: DeserializeOwned>(r: &mut R) -> io::Result<T> {
     let mut buf = vec![0u8; len];
     r.read_exact(&mut buf)?;
     bincode::deserialize(&buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// La derniere variante envoyee se relit : `Encoded`, que serde ne compte pas en lisant, reste apres elle.
+    #[test]
+    fn derniere_variante_relue() {
+        let mut f = Vec::new();
+        queue_msg(&mut f, &ServerMsg::ChunkShared { cx: -3, cz: 7, ticket: 99 }).expect("ecrit");
+        let back: ServerMsg = read_msg(&mut f.as_slice()).expect("relu");
+        assert!(matches!(back, ServerMsg::ChunkShared { cx: -3, cz: 7, ticket: 99 }));
+        let mut f = Vec::new();
+        queue_msg(&mut f, &ClientMsg::SameProcess { token: 5 }).expect("ecrit");
+        let back: ClientMsg = read_msg(&mut f.as_slice()).expect("relu");
+        assert!(matches!(back, ClientMsg::SameProcess { token: 5 }));
+    }
 }

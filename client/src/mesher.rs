@@ -9,7 +9,7 @@ use crate::mesh;
 use shared::chunk::Chunk;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 
 type Key = (i32, i32);
 
@@ -40,10 +40,11 @@ pub struct Done {
     pub mesh: Option<MeshData>,
 }
 
-type Queue = Arc<(Mutex<VecDeque<Job>>, Condvar)>;
+type Queue = Arc<Mutex<VecDeque<Job>>>;
 
 pub struct Mesher {
     queue: Queue,
+    tx: Sender<Done>,
     rx: Receiver<Done>,
     flying: HashSet<Key>,
     threads: usize,
@@ -51,41 +52,16 @@ pub struct Mesher {
 
 impl Mesher {
     pub fn new() -> Mesher {
-        // On laisse deux coeurs rapides au jeu et au serveur local ; jamais sur les coeurs lents (voir `shared::fils`).
-        let threads = shared::fils::aides(2, 6);
-        let queue: Queue = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
+        // n° 100 : les fils de la reserve commune (`shared::fils`), en tete des urgences ; la file reste ici (pour
+        // retirer un chunk decharge, faire passer un bloc change devant) : chaque travail confie prend le premier
+        // de la file.
         let (tx, rx): (Sender<Done>, Receiver<Done>) = mpsc::channel();
-        for k in 0..threads {
-            let (queue, tx) = (queue.clone(), tx.clone());
-            let _ = std::thread::Builder::new().name(format!("maillage-{k}")).spawn(move || {
-                shared::fils::priorite_basse();
-                loop {
-                    let job = {
-                        let (lock, wake) = &*queue;
-                        let Ok(mut q) = lock.lock() else { return };
-                        loop {
-                            if let Some(j) = q.pop_front() {
-                                break j;
-                            }
-                            q = match wake.wait(q) {
-                                Ok(q) => q,
-                                Err(_) => return,
-                            };
-                        }
-                    };
-                    let mesh = build(&job);
-                    // Le jeu est ferme : plus personne n'attend le resultat.
-                    if tx.send(Done { key: job.key, epoch: job.epoch, mesh }).is_err() {
-                        return;
-                    }
-                }
-            });
-        }
         Mesher {
-            queue,
+            queue: Arc::new(Mutex::new(VecDeque::new())),
+            tx,
             rx,
             flying: HashSet::new(),
-            threads,
+            threads: shared::fils::reserve_fils().clamp(1, 8),
         }
     }
 
@@ -113,23 +89,35 @@ impl Mesher {
             }
         }
         let job = Job { key, epoch, chunks, tint, lights };
-        let (lock, wake) = &*self.queue;
-        if let Ok(mut q) = lock.lock() {
+        if let Ok(mut q) = self.queue.lock() {
             if urgent {
                 q.push_front(job);
             } else {
                 q.push_back(job);
             }
             self.flying.insert(key);
-            wake.notify_one();
+        }
+        let (queue, tx) = (self.queue.clone(), self.tx.clone());
+        let ticket = move || {
+            // Le premier de la file : un chunk retire entre-temps (`cancel`) laisse la file plus courte.
+            let job = queue.lock().ok().and_then(|mut q| q.pop_front());
+            if let Some(job) = job {
+                let mesh = build(&job);
+                let _ = tx.send(Done { key: job.key, epoch: job.epoch, mesh });
+            }
+        };
+        let u = shared::fils::Urgence::Urgent;
+        let given = if urgent { shared::fils::confier_devant(u, ticket.clone()) } else { shared::fils::confier(u, ticket.clone()) };
+        // Sans fils (le web) : maille tout de suite.
+        if !given {
+            ticket();
         }
     }
 
     /// n° 96 : un chunk decharge (ou un monde quitte) n'est plus a mailler : ses travaux encore en file sont retires
     /// avant qu'un fil ne s'en charge. Ceux deja pris finissent et sont jetes a leur arrivee.
     pub fn cancel(&mut self, keep: impl Fn(Key) -> bool) {
-        let (lock, _) = &*self.queue;
-        if let Ok(mut q) = lock.lock() {
+        if let Ok(mut q) = self.queue.lock() {
             let flying = &mut self.flying;
             q.retain(|j| {
                 let k = keep(j.key);

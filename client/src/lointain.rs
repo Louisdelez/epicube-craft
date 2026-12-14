@@ -180,7 +180,8 @@ pub struct Wish {
 /// Le choix et la fabrication des tuiles (le cote processeur).
 pub struct Far {
     seed: Option<Seed>,
-    jobs: Option<Sender<(Seed, Key, f64)>>,
+    /// Ou les fils rendent les tuiles faites ; rien sans fils (essais, web).
+    jobs: Option<Sender<(Seed, Key, Vec<FarVtx>)>>,
     done: Receiver<(Seed, Key, Vec<FarVtx>)>,
     /// Demandees, pas encore faites.
     asked: HashSet<Key>,
@@ -199,30 +200,12 @@ pub struct Far {
 
 impl Far {
     pub fn new() -> Far {
-        let (jobs, rx) = channel::<(Seed, Key, f64)>();
+        // n° 100 : les fils de la reserve commune (`shared::fils`), au rang le moins urgent : jamais tous a la fois.
         let (tx, done) = channel();
-        let rx = std::sync::Arc::new(std::sync::Mutex::new(rx));
-        let workers = shared::fils::aides(3, 3);
-        let mut ok = false;
-        for i in 0..workers {
-            let (rx, tx) = (rx.clone(), tx.clone());
-            ok |= std::thread::Builder::new()
-                .name(format!("lointain {i}"))
-                .spawn(move || {
-                    shared::fils::priorite_basse();
-                    loop {
-                        let job = { rx.lock().ok().and_then(|r| r.recv().ok()) };
-                        let Some((seed, key, _)) = job else { return };
-                        if tx.send((seed, key, build(seed, key))).is_err() {
-                            return;
-                        }
-                    }
-                })
-                .is_ok();
-        }
+        let ok = shared::fils::reserve_fils() > 0;
         Far {
             seed: None,
-            jobs: ok.then_some(jobs),
+            jobs: ok.then_some(tx),
             done,
             asked: HashSet::new(),
             ready: Vec::new(),
@@ -272,8 +255,11 @@ impl Far {
         if let Some(jobs) = &self.jobs {
             let mut miss: Vec<(f64, Key)> = self.wanted.iter().filter(|k| !self.have.contains(k) && !self.asked.contains(k) && !self.ready.iter().any(|r| r.0 == **k)).map(|&k| (dist(k, w.cam), k)).collect();
             miss.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for (d, k) in miss.into_iter().take(24usize.saturating_sub(self.asked.len())) {
-                if jobs.send((w.seed, k, d)).is_ok() {
+            for (_, k) in miss.into_iter().take(24usize.saturating_sub(self.asked.len())) {
+                let (tx, seed) = (jobs.clone(), w.seed);
+                if shared::fils::confier(shared::fils::Urgence::Lointain, move || {
+                    let _ = tx.send((seed, k, build(seed, k)));
+                }) {
                     self.asked.insert(k);
                 }
             }

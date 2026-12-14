@@ -44,6 +44,108 @@ pub fn jeter<T: Send + 'static>(x: T) {
     }
 }
 
+/// L'urgence d'un travail confie a la reserve (`confier`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Urgence {
+    /// Ce que le joueur attend tout de suite : le maillage d'un chunk (un bloc change passe meme devant).
+    Urgent = 0,
+    /// Ce qui arrive bientot : la generation des chunks demandes.
+    Proche = 1,
+    /// Ce qui peut attendre : le terrain lointain, l'ecriture des sauvegardes. Il ne prend jamais tous les fils.
+    Lointain = 2,
+}
+
+type Travail = Box<dyn FnOnce() + Send>;
+
+struct Reserve {
+    /// Les trois files, de la plus urgente a la moins urgente ; et combien de fils font un travail lointain.
+    files: std::sync::Mutex<([std::collections::VecDeque<Travail>; 3], usize)>,
+    reveil: std::sync::Condvar,
+    fils: std::sync::atomic::AtomicUsize,
+}
+
+/// n° 100 et 104 de l'audit Horizon : une seule reserve de fils pour tout le programme (generation, maillage,
+/// terrain lointain, ecriture), sur les coeurs rapides, en priorite basse ; avant, chacun avait ses fils (17 sur un
+/// processeur de 16), qui se disputaient les coeurs. En solo, le serveur et la fenetre la partagent : les fils que
+/// la generation n'occupe pas maillent, et inversement.
+fn reserve() -> &'static Reserve {
+    use std::sync::{Arc, OnceLock};
+    static RESERVE: OnceLock<Arc<Reserve>> = OnceLock::new();
+    RESERVE.get_or_init(|| {
+        let n = aides(2, 16);
+        let r = Arc::new(Reserve { files: std::sync::Mutex::new((Default::default(), 0)), reveil: std::sync::Condvar::new(), fils: std::sync::atomic::AtomicUsize::new(0) });
+        let mut ok = 0;
+        for i in 0..n {
+            let r = r.clone();
+            let lance = std::thread::Builder::new().name(format!("reserve-{i}")).spawn(move || {
+                priorite_basse();
+                loop {
+                    let (travail, loin) = {
+                        let mut f = r.files.lock().unwrap_or_else(|e| e.into_inner());
+                        loop {
+                            if let Some(t) = f.0[0].pop_front().or_else(|| f.0[1].pop_front()) {
+                                break (t, false);
+                            }
+                            // Le lointain laisse toujours un fil libre pour ce qui presse (sauf s'il n'y en a qu'un).
+                            if f.1 + 1 < r.fils.load(std::sync::atomic::Ordering::Relaxed).max(2) {
+                                if let Some(t) = f.0[2].pop_front() {
+                                    f.1 += 1;
+                                    break (t, true);
+                                }
+                            }
+                            f = r.reveil.wait(f).unwrap_or_else(|e| e.into_inner());
+                        }
+                    };
+                    // Un travail qui panique ne tue pas le fil.
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(travail));
+                    if loin {
+                        let mut f = r.files.lock().unwrap_or_else(|e| e.into_inner());
+                        f.1 -= 1;
+                        if !f.0[2].is_empty() {
+                            r.reveil.notify_one();
+                        }
+                    }
+                }
+            });
+            ok += lance.is_ok() as usize;
+        }
+        // Le nombre de fils lances (zero sur le web).
+        r.fils.store(ok, std::sync::atomic::Ordering::Relaxed);
+        r
+    })
+}
+
+/// Combien de fils a la reserve (zero : pas de fils, sur le web).
+pub fn reserve_fils() -> usize {
+    reserve().fils.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Confie un travail a la reserve. Faux s'il n'y a pas de fils (le web) : a l'appelant de le faire lui-meme.
+pub fn confier(u: Urgence, travail: impl FnOnce() + Send + 'static) -> bool {
+    confier_box(u, Box::new(travail), false)
+}
+
+/// Comme `confier`, en tete de sa file (un bloc vient de changer).
+pub fn confier_devant(u: Urgence, travail: impl FnOnce() + Send + 'static) -> bool {
+    confier_box(u, Box::new(travail), true)
+}
+
+fn confier_box(u: Urgence, travail: Travail, devant: bool) -> bool {
+    let r = reserve();
+    if r.fils.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        return false;
+    }
+    let mut f = r.files.lock().unwrap_or_else(|e| e.into_inner());
+    if devant {
+        f.0[u as usize].push_front(travail);
+    } else {
+        f.0[u as usize].push_back(travail);
+    }
+    drop(f);
+    r.reveil.notify_one();
+    true
+}
+
 /// Le fil courant passe devant les autres : celui de l'image, celui du serveur.
 pub fn priorite_haute() {
     os::set(Priorite::Haute);

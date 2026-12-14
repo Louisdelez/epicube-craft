@@ -67,6 +67,14 @@ impl Net {
                         *at = Some(Instant::now());
                     }
                 }
+                // n° 84 : un chunk passe par la memoire (le solo) : repris tel quel, il part comme un chunk lu.
+                if let ServerMsg::ChunkShared { cx, cz, ticket } = msg {
+                    let got = shared::solo::prendre(ticket).map(crate::found_marks);
+                    if dec_tx.send(got).is_err() {
+                        break;
+                    }
+                    msg = ServerMsg::Chunk { cx, cz, data: Vec::new() };
+                } else
                 // Le chunk se decode ici, avant que son message parte : le jeu le trouve pret, a son tour.
                 if let ServerMsg::Chunk { data, .. } = &mut msg {
                     if dec_tx.send(crate::decode_chunk(&std::mem::take(data))).is_err() {

@@ -31,6 +31,10 @@ ctrlc = "3"
 [dev-dependencies]
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
+# n° 131 : la reserve fixe de fils reseau surveille les connexions (epoll, kqueue, IOCP).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+polling = "3"
+
 # Ordinateurs et serveurs : mimalloc, un allocateur plus rapide que celui du systeme.
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 mimalloc = { version = "0.1", default-features = false }

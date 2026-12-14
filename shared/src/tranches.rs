@@ -57,6 +57,28 @@ impl<T: Copy + PartialEq> Sections<T> {
         self.parts.len()
     }
 
+    /// Les plages de valeurs egales, dans l'ordre des cases : `f(valeur, longueur)`. Une tranche uniforme est une
+    /// seule plage (deux plages voisines peuvent avoir la meme valeur : a l'appelant de les joindre).
+    pub fn runs(&self, mut f: impl FnMut(T, usize)) {
+        for p in &self.parts {
+            match p {
+                Part::Uniform(a) => f(a[0], SECTION),
+                Part::Full(b) => {
+                    let mut i = 0;
+                    while i < b.len() {
+                        let v = b[i];
+                        let mut j = i + 1;
+                        while j < b.len() && b[j] == v {
+                            j += 1;
+                        }
+                        f(v, j - i);
+                        i = j;
+                    }
+                }
+            }
+        }
+    }
+
     /// La valeur de la tranche `s` si elle est uniforme (repliee).
     pub fn uniform(&self, s: usize) -> Option<T> {
         match &self.parts[s] {

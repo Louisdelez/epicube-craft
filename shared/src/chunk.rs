@@ -145,8 +145,10 @@ impl Chunk {
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(4096);
         out.extend_from_slice(MAGIC16);
-        rle16(self.b.iter().copied(), &mut out);
-        rle(self.m.iter().copied(), &mut out);
+        // Plage par plage, tranche par tranche (une tranche uniforme d'un coup) : les memes octets qu'une case
+        // apres l'autre, cinq fois plus vite.
+        runs(&self.b, &mut out, |v, out| out.extend_from_slice(&v.to_le_bytes()));
+        runs(&self.m, &mut out, |v, out| out.push(v));
         // Les parures, s'il y en a : leur nombre, puis l'indice et la parure de chacune.
         if !self.art.is_empty() || !self.text.is_empty() {
             out.extend_from_slice(&(self.art.len() as u32).to_le_bytes());
@@ -373,6 +375,37 @@ pub fn wire(encoded: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Les plages de `s` (valeur, longueur u16), comme `rle16` et `rle` : une plage de plus de 65 535 cases est coupee.
+fn runs<T: Copy + PartialEq>(s: &crate::tranches::Sections<T>, out: &mut Vec<u8>, put: impl Fn(T, &mut Vec<u8>)) {
+    let mut run: Option<(T, usize)> = None;
+    let emit = |w: T, n: usize, out: &mut Vec<u8>| {
+        put(w, out);
+        out.extend_from_slice(&(n as u16).to_le_bytes());
+    };
+    s.runs(|v, len| match &mut run {
+        Some((w, n)) if *w == v => *n += len,
+        _ => {
+            if let Some((w, n)) = run.take() {
+                let mut n = n;
+                while n > 65535 {
+                    emit(w, 65535, out);
+                    n -= 65535;
+                }
+                emit(w, n, out);
+            }
+            run = Some((v, len));
+        }
+    });
+    if let Some((w, mut n)) = run {
+        while n > 65535 {
+            emit(w, 65535, out);
+            n -= 65535;
+        }
+        emit(w, n, out);
+    }
+}
+
+#[allow(dead_code)]
 fn rle16(src: impl Iterator<Item = B>, out: &mut Vec<u8>) {
     let mut run: Option<(B, usize)> = None;
     for v in src {
@@ -411,6 +444,7 @@ fn unrle16(data: &[u8], mut pos: usize, dst: &mut [B]) -> Option<usize> {
     Some(pos)
 }
 
+#[allow(dead_code)]
 fn rle(src: impl Iterator<Item = u8>, out: &mut Vec<u8>) {
     let mut run: Option<(u8, usize)> = None;
     for v in src {
@@ -452,6 +486,31 @@ fn unrle(data: &[u8], mut pos: usize, dst: &mut [u8]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// L'encodage par plages de tranches donne les memes octets que l'ancien, case par case : chunks generes, chunk
+    /// vide, plages de plus de 65 535 cases, tranche depliee mais uniforme.
+    #[test]
+    fn encodage_par_plages_identique() {
+        let old = |c: &Chunk| {
+            let mut out = Vec::new();
+            out.extend_from_slice(MAGIC16);
+            rle16(c.b.iter().copied(), &mut out);
+            rle(c.m.iter().copied(), &mut out);
+            out
+        };
+        let mut cases = vec![Chunk::new()];
+        for (k, (x, z)) in [(0, 0), (5, -3), (40, 17)].into_iter().enumerate() {
+            cases.push(crate::gen::generate(0, crate::gen::Seed::current(7 + k as u32), x, z));
+        }
+        let mut odd = Chunk::new();
+        odd.b[5] = 3;
+        odd.b[5] = 0;
+        odd.m[70000] = 2;
+        cases.push(odd);
+        for c in &cases {
+            assert_eq!(c.encode(), old(c));
+        }
+    }
 
     /// Un chunk compresse pour le voyage se relit tel quel, et prend bien moins de place.
     #[test]

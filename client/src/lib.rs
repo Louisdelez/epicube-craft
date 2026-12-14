@@ -2049,6 +2049,8 @@ pub struct App {
     /// `recycle` apres le dessin pour resservir.
     spare: [Vec<Vtx>; 4],
     spare_boxes: Vec<gfx::BoxInst>,
+    /// n° 140 : le nombre de chunks dans la carte deja note (mesure du demarrage).
+    noted: usize,
     /// Le ciel, les nuages et la pluie gardes sur la carte (voir `gfx::Kept`) : ce dont ils dependent, la derniere
     /// fois qu'ils ont ete faits.
     kept_sky: u64,
@@ -2530,6 +2532,7 @@ impl App {
             particles: Vec::new(),
             spare: Default::default(),
             spare_boxes: Vec::new(),
+            noted: 0,
             kept_sky: 0,
             kept_clouds: None,
             kept_clouds_ver: 0,
@@ -2930,6 +2933,7 @@ impl App {
                     self.dim = dim;
                     self.time = time as f32;
                     self.joined = true;
+                    demarrage::note("accueilli par le serveur");
                     // Les autres joueurs recoivent notre skin.
                     self.net.send(ClientMsg::Skin { data: skin::encode(&skin::load()) });
                 }
@@ -2940,6 +2944,8 @@ impl App {
                         self.net.send(ClientMsg::Proof { address: self.address.clone(), sig });
                     }
                 }
+                // Change en chunk lu par le fil reseau (`net`) : n'arrive jamais ici.
+                ServerMsg::ChunkShared { .. } => {}
                 ServerMsg::Chunk { cx, cz, data } => {
                     let (cx, cz) = self.loc_chunk(cx, cz);
                     // Decode et parcouru dans le fil reseau (voir `net`) ; dans le navigateur, ici.
@@ -6673,6 +6679,13 @@ impl App {
     /// un bloc, puis on confie aux fils les chunks a refaire, les blocs modifies d'abord, les plus proches du joueur
     /// ensuite.
     fn remesh(&mut self, gfx: &mut Gfx, dt: f32) {
+        // n° 140 : quand les premiers chunks sont dans la carte (mesure du demarrage).
+        for (n, what) in [(1usize, "premier chunk dans la carte"), (100, "cent chunks dans la carte")] {
+            if self.noted < n && gfx.meshes.len() >= n {
+                self.noted = n;
+                demarrage::note(what);
+            }
+        }
         let start = Instant::now();
         // n° 30 : l'envoi a la carte prend au plus un quart de l'image (entre 0,25 et 2 ms) ; 6 ms quand beaucoup de
         // chunks attendent (arrivee dans le monde, teleportation).
@@ -10294,6 +10307,7 @@ impl Shell {
     }
 
     fn connect(&mut self, addr: &str) {
+        demarrage::note("connexion");
         match Net::connect(addr) {
             Ok(net) => {
                 let st = &self.settings;
@@ -10398,6 +10412,10 @@ impl Shell {
                 self.connect(&addr);
                 if let Some(g) = self.game.as_mut() {
                     g.seed_label = label;
+                    // n° 84 : ce serveur est dans ce programme : les chunks passeront par la memoire.
+                    if std::env::var_os("EPICUBE_SOLO_RESEAU").is_none() {
+                        g.net.send(ClientMsg::SameProcess { token: shared::solo::jeton() });
+                    }
                 }
             }
             Err(e) => self.error = Some(format!("Impossible de demarrer la partie : {e}")),
@@ -10408,6 +10426,7 @@ impl Shell {
     fn stop_local(&mut self) {
         if let Some(mut s) = self.local.take() {
             s.stop();
+            shared::solo::vider();
         }
         self.party = None;
         // Le monde d'une partie sans lendemain part avec elle.
@@ -10526,6 +10545,10 @@ impl Shell {
                 self.connect(&addr);
                 if let Some(g) = self.game.as_mut() {
                     g.seed_label = label;
+                    // n° 84 : ce serveur est dans ce programme : les chunks passeront par la memoire.
+                    if std::env::var_os("EPICUBE_SOLO_RESEAU").is_none() {
+                        g.net.send(ClientMsg::SameProcess { token: shared::solo::jeton() });
+                    }
                 }
             }
             Err(e) => self.error = Some(format!("Impossible d'héberger la partie : {e}")),
@@ -11880,33 +11903,44 @@ pub(crate) struct Decoded {
 
 /// Decode un chunk recu et releve ses cases a suivre : assez long (un tiers de milliseconde), d'ou le fil reseau.
 pub(crate) fn decode_chunk(data: &[u8]) -> Option<Decoded> {
-    let chunk = Chunk::decode(data)?;
+    Chunk::decode(data).map(found_marks)
+}
+
+/// Les cases d'un chunk a dessiner a part (bannieres, panneaux...), cherchees hors du fil de l'image.
+pub(crate) fn found_marks(chunk: Chunk) -> Decoded {
     let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
     let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
-    let mut marks: [Vec<u32>; 8] = Default::default();
-    for (i, b) in chunk.b.iter().enumerate() {
-        let k = if (lo..=hi).contains(b) {
+    let kind = |b: B| {
+        Some(if (lo..=hi).contains(&b) {
             0
-        } else if (slo..=shi).contains(b) && shared::woods::is_sign(*b) {
+        } else if (slo..=shi).contains(&b) && shared::woods::is_sign(b) {
             1
-        } else if shows_items(*b) {
+        } else if shows_items(b) {
             2
-        } else if *b == shared::flowers::KUSUDAMA {
+        } else if b == shared::flowers::KUSUDAMA {
             3
-        } else if *b == blocks::HOTARUBUKURO {
+        } else if b == blocks::HOTARUBUKURO {
             4
-        } else if *b == shared::toro::TORO {
+        } else if b == shared::toro::TORO {
             5
-        } else if shared::jubako::is(*b) {
+        } else if shared::jubako::is(b) {
             6
-        } else if shared::dokuro::is(*b) {
+        } else if shared::dokuro::is(b) {
             7
         } else {
-            continue;
-        };
-        marks[k].push(i as u32);
-    }
-    Some(Decoded { chunk, marks })
+            return None;
+        })
+    };
+    let mut marks: [Vec<u32>; 8] = Default::default();
+    // Plage par plage : une tranche d'air ou de pierre se saute d'un coup, une plage d'un meme bloc ne se juge qu'une fois.
+    let mut i = 0u32;
+    chunk.b.runs(|b, len| {
+        if let Some(k) = kind(b) {
+            marks[k].extend(i..i + len as u32);
+        }
+        i += len as u32;
+    });
+    Decoded { chunk, marks }
 }
 
 /// Fait tourner la boucle d'evenements jusqu'a la fermeture du jeu.
@@ -11917,6 +11951,52 @@ fn drive(event_loop: EventLoop<()>, handler: impl FnMut(Event<()>, &winit::event
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Les cases a dessiner a part se trouvent plage par plage comme case par case : bannieres, panneaux, et une
+    /// tranche entiere d'un meme bloc.
+    #[test]
+    fn marques_par_plages() {
+        let mut c = shared::gen::generate(0, shared::gen::Seed::current(3), 2, 5);
+        c.b[idx(3, 140, 4)] = shared::dyes::banner(2);
+        c.b[idx(4, 140, 4)] = shared::dyes::banner(2);
+        c.b[idx(9, 200, 1)] = shared::woods::sign(0);
+        c.b[idx(0, 2, 0)] = shared::toro::TORO;
+        for i in 16 * 4096..17 * 4096 {
+            c.b[i] = blocks::HOTARUBUKURO;
+        }
+        // Case par case, comme avant.
+        let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
+        let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
+        let mut want: [Vec<u32>; 8] = Default::default();
+        for (i, b) in c.b.iter().enumerate() {
+            let k = if (lo..=hi).contains(b) {
+                0
+            } else if (slo..=shi).contains(b) && shared::woods::is_sign(*b) {
+                1
+            } else if shows_items(*b) {
+                2
+            } else if *b == shared::flowers::KUSUDAMA {
+                3
+            } else if *b == blocks::HOTARUBUKURO {
+                4
+            } else if *b == shared::toro::TORO {
+                5
+            } else if shared::jubako::is(*b) {
+                6
+            } else if shared::dokuro::is(*b) {
+                7
+            } else {
+                continue;
+            };
+            want[k].push(i as u32);
+        }
+        let got = found_marks(c);
+        assert_eq!(got.marks, want);
+        assert_eq!(got.marks[0].len(), 2);
+        assert_eq!(got.marks[1].len(), 1);
+        assert_eq!(got.marks[4].len(), 4096);
+        assert_eq!(got.marks[5].len(), 1);
+    }
 
     /// Lot F6 : une capture d'ecran porte sa date et son heure, et ne recouvre jamais la precedente.
     #[test]

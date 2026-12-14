@@ -9,34 +9,7 @@ use shared::physics::BlockSource;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{mpsc, Arc, Mutex, OnceLock};
-
-/// Un chunk a generer, et ou rendre le resultat.
-type GenJob = (u8, gen::Seed, (i32, i32), mpsc::Sender<((i32, i32), Chunk)>);
-
-/// La reserve de fils de generation, commune a tout le programme : des fils permanents (leurs caches de
-/// generation restent chauds d'un chunk a l'autre), autant que de coeurs rapides moins un, huit au plus.
-fn gen_pool() -> &'static Mutex<mpsc::Sender<GenJob>> {
-    static POOL: OnceLock<Mutex<mpsc::Sender<GenJob>>> = OnceLock::new();
-    POOL.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<GenJob>();
-        let rx = Arc::new(Mutex::new(rx));
-        // Les coeurs rapides seulement (voir `shared::fils`), en priorite basse : l'image et le tick passent devant.
-        let n = shared::fils::aides(1, 8);
-        for i in 0..n {
-            let rx = rx.clone();
-            let _ = std::thread::Builder::new().name(format!("generation-{i}")).spawn(move || {
-                shared::fils::priorite_basse();
-                loop {
-                    let job = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
-                    let Ok((dim, seed, key, back)) = job else { break };
-                    let _ = back.send((key, gen::generate(dim, seed, key.0, key.1)));
-                }
-            });
-        }
-        Mutex::new(tx)
-    })
-}
+use std::sync::{mpsc, Mutex};
 
 /// Les chunks demandes a la reserve de generation par un monde, et leur retour.
 pub struct Generation {
@@ -915,8 +888,12 @@ impl World {
     /// Demande ce chunk a la reserve de generation, sans attendre : il arrive dans `pregen` (`take_generated`).
     pub fn ask(&mut self, key: (i32, i32)) {
         if self.generation.asked.insert(key) {
-            let job = (self.dim, self.graine(), key, self.generation.back.clone());
-            if gen_pool().lock().unwrap_or_else(|e| e.into_inner()).send(job).is_err() {
+            // n° 100 : la reserve de fils commune (`shared::fils`), ou les fils gardent leurs caches de generation
+            // chauds d'un chunk a l'autre. Sans fils (le web), le chunk sera genere sur place par `ensure`.
+            let (dim, seed, back) = (self.dim, self.graine(), self.generation.back.clone());
+            if !shared::fils::confier(shared::fils::Urgence::Proche, move || {
+                let _ = back.send((key, gen::generate(dim, seed, key.0, key.1)));
+            }) {
                 self.generation.asked.remove(&key);
             }
         }

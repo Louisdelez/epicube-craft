@@ -62,6 +62,13 @@ pub fn begin() -> bool {
 }
 
 /// La premiere image est montree : le demarrage est reussi.
+/// n° 140 : les etapes de l'entree en partie (connexion, accueil, premiers chunks), avec `EPICUBE_DEMARRAGE=1`.
+pub fn note(what: &str) {
+    if std::env::var_os("EPICUBE_DEMARRAGE").is_some() {
+        println!("Partie : {what} à {:.2} s", since().as_secs_f32());
+    }
+}
+
 pub fn shown() {
     if !SHOWN.swap(true, Ordering::Relaxed) {
         let _ = std::fs::remove_file(FILE);

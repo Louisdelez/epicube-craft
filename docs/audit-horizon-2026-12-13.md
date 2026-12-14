@@ -159,7 +159,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 81 | Une seule copie de chaque sorte de tranche uniforme | Fait (tranche uniforme = une valeur) | ✅ |
 | 82 | **Lumière gardée par tranche**, dans la forme la plus petite (1 octet si uniforme, jusqu'à 4 Ko) | Fait le 13/12 : chaque chunk garde sa lumière (1 octet par case, ciel et blocs), calculée une fois par le fil de maillage ; pas encore la forme la plus petite par tranche | 🟡 |
 | 83 | Beaucoup de chunks libérés d'un coup sur un fil à part (sinon 15 à 20 ms d'à-coup) | Fait le 13/12 : chunks et lumières quittés (un à un, ou tous au changement de monde) libérés par un fil à part | ✅ |
-| 84 | En solo, le serveur et la fenêtre partagent les mêmes tranches en mémoire | Le serveur local envoie et le client décode une copie | ❌ |
+| 84 | En solo, le serveur et la fenêtre partagent les mêmes tranches en mémoire | En partie le 14/12 : la fenêtre se fait connaître du serveur local par un jeton tiré au lancement ; ses chunks passent alors par la mémoire (une copie de 0,1 ms, les tranches uniformes ne sont qu'une valeur) au lieu d'être encodés, compressés, envoyés et décodés ; les deux gardent chacun leur copie (pas encore les mêmes tranches partagées) | 🟡 |
 
 ## L. Lumière
 
@@ -190,11 +190,11 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 100 | **Une seule réserve de fils** pour génération, lumière, maillage, sauvegarde, avec trois urgences (urgent, proche, lointain) ; le lointain ne prend jamais tous les fils | Maillage, génération, disque et réseau séparés | ❌ |
+| 100 | **Une seule réserve de fils** pour génération, lumière, maillage, sauvegarde, avec trois urgences (urgent, proche, lointain) ; le lointain ne prend jamais tous les fils | Fait le 14/12 : une seule réserve de fils (`shared::fils::confier`) pour la génération, le maillage, le terrain lointain et l'écriture des sauvegardes, avec trois urgences (urgent : maillage ; proche : génération et écriture ; lointain : terrain lointain, qui laisse toujours un fil libre) ; avant, 17 fils propres sur un processeur de 16 | ✅ |
 | 101 | **Pas de fils de travail sur les cœurs d'efficacité** des puces Apple (pire image 20 → 7 ms sur un M4) ; cœurs rapides détectés aussi sous Linux | Fait le 13/12 (`shared/src/fils.rs`) : cœurs rapides seulement sous macOS (puces Apple) et Linux (Intel hybride, big.LITTLE) ; sous Windows, le planificateur range les fils de basse priorité | ✅ |
 | 102 | **Fil de rendu et fil serveur en priorité haute** (macOS : QoS interactive ; Windows : au-dessus de la normale) : une image qui perd son cœur attendait 10 à 200 ms | Fait le 13/12 : fil de l'image et fil du serveur en priorité haute (macOS : QoS interactive ; Windows : au-dessus de la normale ; Linux : impossible sans droits) | ✅ |
 | 103 | Fils d'aide en priorité basse (génération, maillage, écriture) | Fait le 13/12 : génération, maillage, écriture en priorité basse (macOS : QoS « initiée par l'utilisateur », qui reste sur les cœurs rapides) | ✅ |
-| 104 | Fils d'aide du tick prêtés aux images quand le tick n'en a pas besoin | Non | ❌ |
+| 104 | Fils d'aide du tick prêtés aux images quand le tick n'en a pas besoin | Fait le 14/12 : en solo, le serveur et la fenêtre partagent la même réserve : les fils que la génération n'occupe pas maillent, et inversement | ✅ |
 
 ## O. Mémoire
 
@@ -241,7 +241,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 128 | **Chunk encodé une seule fois** pour tous les joueurs (cache là où leurs vues se recouvrent) : tick de 50 joueurs de 281 à 31 ms | Fait le 13/12 : encodé une fois, gardé tant qu'il ne change pas, partagé entre joueurs et repris par la sauvegarde | ✅ |
 | 129 | Gros messages compressés une fois, partagés entre connexions | Fait le 13/12 : un chunk compressé dans le fil d'un joueur sert aux autres (les 512 derniers, retrouvés à leur contenu) | ✅ |
 | 130 | **Compresseur gardé par fil** (en créer un coûte plus que compresser un petit paquet) | Fait le 13/12 : un compresseur par fil, remis à zéro à chaque chunk | ✅ |
-| 131 | **Réserve fixe de fils réseau** (un pour deux cœurs) | 2 fils système par joueur | ❌ |
+| 131 | **Réserve fixe de fils réseau** (un pour deux cœurs) | Fait le 14/12 : une réserve fixe de fils réseau (un pour deux cœurs) lit et écrit pour tous les joueurs (epoll, kqueue ou IOCP par `polling`), au lieu de deux fils par joueur ; la file d'envoi garde son poids, le joueur qui ne lit plus est toujours déconnecté | ✅ |
 | 132 | Envois d'un tick remis en un seul geste par joueur | Fait le 12/12 | ✅ |
 | 133 | Mises à jour d'une créature encodées une fois, partagées entre tous ceux qui la voient | Fait le 13/12 : un message pour plusieurs joueurs (positions des créatures…) est encodé une fois ; tous reçoivent les mêmes octets | ✅ |
 | 134 | Créatures immobiles sautées | Fait (seuil de mouvement) | ✅ |

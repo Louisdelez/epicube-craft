@@ -3,6 +3,7 @@ pub mod accounts;
 mod akagane;
 mod arbres;
 mod banniere;
+mod reseau;
 mod bateau;
 mod blessure;
 mod chat;
@@ -646,6 +647,10 @@ struct Client {
     /// Octets en attente d'envoi (voir `weight`), et la connexion, pour la couper si le joueur ne lit plus.
     queued: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     stream: Option<TcpStream>,
+    /// Le fil reseau qui lui ecrit, a reveiller a chaque message (n° 131) ; rien avec un fil a lui.
+    sortie: Option<reseau::Sortie>,
+    /// n° 84 : la fenetre de ce programme (le solo) : ses chunks passent par la memoire (`shared::solo`).
+    same_process: bool,
     /// Arrivee de la connexion : sans s'etre presente a temps (`GREETING`), on la ferme.
     born: Instant,
     name: String,
@@ -927,6 +932,9 @@ impl Client {
     fn send(&self, msg: ServerMsg) {
         self.queued.fetch_add(weight(&msg), std::sync::atomic::Ordering::Relaxed);
         let _ = self.tx.send(msg);
+        if let Some(s) = &self.sortie {
+            s.reveiller();
+        }
     }
 }
 
@@ -1727,6 +1735,8 @@ impl Client {
                         tx,
                         queued: Default::default(),
                         stream: None,
+                        sortie: None,
+                        same_process: false,
                         born: now,
                         name: String::new(),
                         score: 0,
@@ -2033,6 +2043,12 @@ impl Door {
             return false;
         }
         let tx = self.tx.clone();
+        // n° 131 : la reserve de fils reseau lit pour tous les joueurs ; sinon (web), un fil a lui.
+        let to = tx.clone();
+        let stream = match reseau::lire(id, stream, move |id, msg| to.send(msg.map_or(Event::Leave(id), |m| Event::Msg(id, m))).is_ok()) {
+            Ok(()) => return true,
+            Err(s) => s,
+        };
         thread::spawn(move || {
             let mut reader = BufReader::new(stream);
             loop {
@@ -2230,6 +2246,12 @@ impl Server {
                 let (tx, rx) = mpsc::channel::<ServerMsg>();
                 let queued = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
                 let (count, cut) = (queued.clone(), stream.try_clone().ok());
+                // n° 131 : la reserve de fils reseau ecrit pour tous les joueurs ; sinon (web), un fil a lui.
+                let (sortie, stream, rx, count) = match reseau::ecrire(id, stream, rx, count) {
+                    Ok(s) => (Some(s), None, None, None),
+                    Err((s, rx, count)) => (None, Some(s), Some(rx), Some(count)),
+                };
+                if let (Some(stream), Some(rx), Some(count)) = (stream, rx, count) {
                 thread::spawn(move || {
                     // Les messages en attente partent ensemble : un seul envoi pour tout ce qui est deja la.
                     let mut w = BufWriter::with_capacity(64 << 10, stream);
@@ -2264,8 +2286,9 @@ impl Server {
                         }
                     }
                 });
+                }
                 let mut c = Client::new(tx, self.spawn);
-                (c.queued, c.stream) = (queued, cut);
+                (c.queued, c.stream, c.sortie) = (queued, cut, sortie);
                 self.clients.insert(id, c);
             }
             Event::Msg(id, msg) => self.on_msg(id, msg),
@@ -2494,6 +2517,13 @@ impl Server {
         if let ClientMsg::Ping { t } = msg {
             if let Some(c) = self.clients.get(&id) {
                 c.send(ServerMsg::Pong { t, tps: self.tps, mspt: self.mspt });
+            }
+            return;
+        }
+        // n° 84 : la fenetre du meme programme se fait connaitre (avant ou apres s'etre presentee).
+        if let ClientMsg::SameProcess { token } = msg {
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.same_process = token == shared::solo::jeton();
             }
             return;
         }
@@ -2866,7 +2896,7 @@ impl Server {
             }
             ClientMsg::Trade { index } => self.trade(id, index),
             ClientMsg::Rebase => self.resync(id),
-            ClientMsg::Ping { .. } => {}
+            ClientMsg::Ping { .. } | ClientMsg::SameProcess { .. } => {}
             ClientMsg::Glide(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     // La robe se deploie portee sur le torse, encore bonne, hors de l'eau, sans monture ni levitation
@@ -7224,10 +7254,16 @@ impl Server {
                 }
             }
             for (_, key) in ready {
-                let data = Vec::clone(&self.world.encoded(key));
+                // n° 84 : la fenetre du meme programme recoit une copie en memoire, ni encodee ni compressee.
+                let msg = if self.clients.get(&id).is_some_and(|c| c.same_process) {
+                    let ticket = shared::solo::deposer(self.world.ensure(key).c.clone());
+                    ServerMsg::ChunkShared { cx: key.0, cz: key.1, ticket }
+                } else {
+                    ServerMsg::Chunk { cx: key.0, cz: key.1, data: Vec::clone(&self.world.encoded(key)) }
+                };
                 let c = self.clients.get_mut(&id).unwrap();
                 c.sent.insert(key);
-                c.send(ServerMsg::Chunk { cx: key.0, cz: key.1, data });
+                c.send(msg);
                 // Ses creatures a leur place du moment : leurs pas n'etaient pas envoyes tant que le joueur n'avait
                 // pas le chunk.
                 let c = &self.clients[&id];
