@@ -100,7 +100,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 47 | **Terrain lointain** : tuiles simplifiées par niveaux (de 64 chunks au monde entier, 22 niveaux) | Fait le 14/12, comme Horizon (`lointain.rs`) : tuiles de 16 × 16 cases, 23 niveaux (une case de 1 à 4 194 304 blocs), arbre de quatre ; une tuile se coupe sous 8 fois sa taille (10 si elle l'était déjà), au-delà de 16 384 blocs sous 3 fois ; le monde entier tient en ≈ 8 000 tuiles | ✅ |
 | 48 | Tuiles en colonnes de matériaux, faces fusionnées, texture répétée | Fait le 14/12 : chaque case est une pile de blocs (matière, bas, haut) ; jusqu'au niveau 2 elle vient des vrais chunks générés (la matière la plus présente, les troncs gardés sous les cimes), au-delà du relief, du sol des pays et d'arbres approchés ; faces visibles fusionnées, la texture du bloc répétée bloc par bloc (tournée comme de près), bordure d'herbe teintée, eau plus sombre selon sa profondeur ; à partir du niveau 6 (cases de 64 blocs), la surface seule, comme Horizon | ✅ |
 | 49 | Pas de va-et-vient (hystérésis), plus de détail au zoom | Fait : les seuils d'Horizon (8 → 10 pour une tuile déjà coupée ; 20/19 au-delà de 16 384 blocs) | ✅ |
-| 50 | Fondu croisé tramé, l'ancienne tuile gardée jusqu'à la nouvelle complète (jamais de trou) | En partie : jamais de trou (l'ancêtre prêt, ou les quatre enfants, tiennent la place) ; pas de fondu tramé | 🟡 |
+| 50 | Fondu croisé tramé, l'ancienne tuile gardée jusqu'à la nouvelle complète (jamais de trou) | Fait le 15/12 : une tuile qui apparaît se fond en 0,6 s, chunk par chunk, en trame 4 × 4 fixée au terrain (`far_faded`), un cheveu devant celles qu'elle remplace, qui restent entières dessous jusqu'au bout ; une tuile refaite des vrais chunks apparaît sur l'ancienne ; une tuile que rien ne remplace s'efface de même. Les vrais chunks aussi : ils apparaissent en trame sur le terrain lointain, qui reste dessous jusqu'à ce qu'ils soient entiers, et s'effacent de même quand ils sortent de la vue (sans terrain lointain, le fondu depuis le brouillard de Minecraft reste) | ✅ |
 | 51 | Tuiles gardées en mémoire (512 Mo) et sur disque pour le retour | En partie : jusqu'à 6 000 tuiles gardées dans la carte graphique, dans une place qui double au besoin (jusqu'à 12 millions de quads, 240 Mo ; 4 millions sur puce intégrée) ; pas sur disque | 🟡 |
 | 52 | Fils d'échantillonnage et de maillage équilibrés ; un seul fil pendant l'arrivée dans le monde (les chunks proches arrivent 104 s plus tôt) ; 3 ms par image au plus | En partie : jusqu'à trois fils derrière le jeu, les tuiles les plus proches d'abord, douze envoyées par image au plus | 🟡 |
 | 53 | Détail « réduit » : un quart des carrés (− 2 à 4 ms sur puce intégrée) | Fait le 13/12 : sur une puce graphique intégrée, les tuiles lointaines se coupent deux fois plus près (un quart des carrés) | ✅ |
@@ -359,6 +359,26 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
 
+### 15/12, étape 14 : le fondu tramé, comme Horizon (n° 50)
+
+Une tuile lointaine qui arrivait, ou qui se coupait en quatre, sautait d'un coup à l'écran ; un vrai chunk qui
+arrivait remplaçait d'un coup le terrain lointain. Comme Horizon, tout se fond maintenant en trame :
+
+- **Une tuile qui apparaît** (`lointain::Far::fade`, `far_faded` dans `shader.wgsl`) se fond en 0,6 s : chaque
+  colonne de sa grille (un chunk, plus pour les grosses cases) commence à son tour sur la première moitié, puis se
+  remplit sur la seconde, en trame de Bayer 4 × 4 dans le plan de la face, à l'échelle d'un pixel et demi : la trame
+  reste collée au terrain quand la caméra bouge. Elle se dessine un cheveu devant celles qu'elle remplace, qui restent
+  entières dessous jusqu'au bout : jamais de trou, jamais de pixel disputé.
+- **Une tuile refaite des vrais chunks** apparaît de même sur l'ancienne, gardée le temps du fondu ; **une tuile que
+  rien ne remplace** (hors de portée) s'efface de même.
+- **Un vrai chunk qui arrive** apparaît en trame sur le terrain lointain, qui reste dessous tant qu'il n'est pas
+  entier ; ses blocs pleins passent le temps du fondu par le pipeline des faces découpées. **Un chunk qui sort de la
+  vue** s'efface de même, le terrain lointain revenant dessous tout de suite. Sans terrain lointain, le fondu de
+  Minecraft (depuis la couleur du brouillard) reste. La durée est celle du réglage « fondu des chunks ».
+
+Une fois les fondus finis, l'image est la même qu'avant au pixel près. Au chargement du monde, une tuile qui
+apparaît sur le vide laisse voir un instant le fond de la mer par les trous de son eau, comme chez Horizon.
+
 ### 15/12, étape 13 : une face en 24 octets, comme Horizon (n° 2)
 
 Chaque face d'un vrai chunk tenait en quatre sommets de 24 octets, 96 octets : à 32 chunks de vue, le terrain
@@ -410,8 +430,8 @@ Mesures (Mac Intel, Radeon Pro 5500M, 1280 × 720, machine chargée) : à 12 chu
 lointain (le défaut), 2 500 tuiles, 345 000 quads dessinés, 32 Mo ; 150 images/s, 3,9 ms de carte par image (2,3
 sans terrain lointain), 0,8 ms de processeur. Le monde entier (4 194 304 chunks) : 8 000 tuiles, 1,3 million de
 quads dessinés, 137 Mo ; 57 images/s, 9 à 13 ms de carte. Pas encore : l'occlusion des tuiles par la carte, le
-fondu tramé, les tuiles sur disque, et les chunks proches en un enregistrement par face (n° 2), sans lequel 128
-chunks de vue ne tiennent pas en mémoire.
+fondu tramé (fait le 15/12, étape 14), les tuiles sur disque, et les chunks proches en un enregistrement par face
+(n° 2, fait le 15/12, étape 13), sans lequel 128 chunks de vue ne tiennent pas en mémoire.
 
 ### 13/12, étape 11 : le reste, au fil
 

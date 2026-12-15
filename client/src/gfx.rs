@@ -1311,10 +1311,18 @@ pub struct Gfx {
     /// Les tuiles a dessiner, rangees par place (voir `far_frame`), et ce qui les a faites ; les vues cette image.
     far_list: Vec<FarItem>,
     far_water_order: Vec<u32>,
-    far_list_at: Option<(u64, u64, (u64, u64), [i32; 2])>,
+    far_list_at: Option<(u64, u64, (u64, u64), [i32; 2], u64)>,
     far_seen: Vec<bool>,
     /// Change a chaque tuile envoyee ou retiree.
     far_gen: u64,
+    /// n° 50 : les anciennes des tuiles reprises, entieres sous les nouvelles le temps qu'elles apparaissent.
+    far_prev: Vec<(FarTile, std::time::Instant)>,
+    /// Le terrain lointain se dessine (les chunks qui apparaissent s'y fondent en trame, n° 50).
+    far_on: bool,
+    /// Les chunks qui apparaissent (une empreinte, `render`).
+    fading_sig: u64,
+    /// n° 50 : les chunks dechargés qui s'effacent sur le terrain lointain, et depuis quand.
+    leaving: HashMap<(i32, i32), (ChunkMesh, f32)>,
     far_cmd_n: (u32, u32),
     /// Les maillages retires depuis le lancement, et l'etat des vrais chunks lors du dernier trace de `near_tex`.
     mesh_drops: u64,
@@ -1576,6 +1584,7 @@ impl FarArena {
 
 /// Une tuile lointaine dans la carte : sa place (`far_slots`), ses plages de quads opaques et d'eau, sa hauteur.
 struct FarTile {
+    key: crate::lointain::Key,
     slot: u32,
     solid: (u32, u32),
     water: (u32, u32),
@@ -1589,6 +1598,8 @@ const FAR_GAP: u32 = 64;
 
 /// Une tuile a dessiner, telle que `far_frame` la regarde a chaque image : sa boite (affichage), sa place, ses quads.
 struct FarItem {
+    /// Sa tuile (rien : une ancienne, entiere le temps que sa remplacante apparaisse).
+    key: Option<crate::lointain::Key>,
     lo: [f32; 3],
     hi: [f32; 3],
     slot: u32,
@@ -2149,7 +2160,8 @@ impl Gfx {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
-                texture_entry(4, wgpu::TextureSampleType::Float { filterable: false }),
+                // G21 et n° 50 : la grille des fondus, lue aussi par les sommets du terrain (`chunk_nudged`).
+                wgpu::BindGroupLayoutEntry { visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ..texture_entry(4, wgpu::TextureSampleType::Float { filterable: false }) },
                 wgpu::BindGroupLayoutEntry {
                     binding: 5,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -2803,6 +2815,10 @@ impl Gfx {
             far_list_at: None,
             far_seen: Vec::new(),
             far_gen: 0,
+            far_prev: Vec::new(),
+            far_on: false,
+            fading_sig: 0,
+            leaving: HashMap::new(),
             far_cmd_n: (0, 0),
             mesh_drops: 0,
             near_at: (u64::MAX, u64::MAX),
@@ -3192,8 +3208,31 @@ impl Gfx {
     pub fn remove_mesh(&mut self, key: (i32, i32)) {
         self.sync();
         if let Some(m) = self.meshes.remove(&key) {
-            self.free_mesh(m);
+            // n° 50, comme Horizon : sur le terrain lointain, il s'efface en trame (le terrain lointain revient dessous
+            // tout de suite).
+            if self.far_on && self.fade_secs > 0.0 {
+                if let Some((old, _)) = self.leaving.insert(key, (m, self.t0.elapsed().as_secs_f32())) {
+                    self.free_mesh(old);
+                }
+            } else {
+                self.free_mesh(m);
+            }
             self.mesh_drops += 1;
+        }
+    }
+
+    /// Les chunks qui ont fini de s'effacer (ou tous, sans terrain lointain).
+    fn drop_leaving(&mut self, all: bool) {
+        if self.leaving.is_empty() {
+            return;
+        }
+        let now = self.t0.elapsed().as_secs_f32();
+        let fade = self.fade_secs;
+        let done: Vec<(i32, i32)> = self.leaving.iter().filter(|(_, (_, t))| all || now - t >= fade).map(|(k, _)| *k).collect();
+        for k in done {
+            if let Some((m, _)) = self.leaving.remove(&k) {
+                self.free_mesh(m);
+            }
         }
     }
 
@@ -3217,6 +3256,7 @@ impl Gfx {
     /// menu) ; `origin` : le coin de l'affichage, en blocs du monde ; `eye` : la camera (affichage) ; `vp` : sa vue
     /// (les tuiles hors du champ ne se dessinent pas).
     pub fn far_frame(&mut self, wish: Option<crate::lointain::Wish>, origin: [i32; 2], eye: [f32; 3], vp: glam::Mat4) {
+        self.far_on = wish.is_some();
         self.far_draw.0.clear();
         self.far_draw.1.clear();
         if self.far_bind.is_none() {
@@ -3274,6 +3314,15 @@ impl Gfx {
                 );
             }
         }
+        // Les anciennes des tuiles reprises partent quand les nouvelles sont entieres.
+        let now = std::time::Instant::now();
+        if self.far_prev.iter().any(|(_, t)| now.saturating_duration_since(*t) >= crate::lointain::FADE) {
+            let (gone, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.far_prev).into_iter().partition(|(_, t)| now.saturating_duration_since(*t) >= crate::lointain::FADE);
+            self.far_prev = keep;
+            for (t, _) in gone {
+                self.far_free(t);
+            }
+        }
         let pc = [(eye[0] / 16.0).floor() as i32, (eye[2] / 16.0).floor() as i32];
         if let Some(fu) = &self.far_u {
             let data: [i32; 8] = [origin[0], origin[1], 0, 0, pc[0], pc[1], view + 1, 1];
@@ -3281,25 +3330,30 @@ impl Gfx {
         }
         // La liste de ce qui se dessine, rangee par place dans la carte (les plages se suivent, sans tri ni hachage a
         // chaque image) : refaite quand les tuiles, ce qu'on dessine ou les vrais chunks changent.
-        let sig = (self.far_gen, self.far.version, self.near_at, origin);
+        let sig = (self.far_gen, self.far.version, self.near_at, origin, self.fading_sig);
         if self.far_list_at != Some(sig) {
             self.far_list_at = Some(sig);
             self.far_list.clear();
-            for k in &self.far.draw {
-                let Some(t) = self.far_tiles.get(k) else { continue };
+            // n° 50 : celles qui apparaissent, celles qui partent le temps du fondu, et les anciennes d'une tuile
+            // reprise, entieres dessous.
+            let tiles = self.far.draw.iter().chain(self.far.leaving.keys()).filter_map(|k| self.far_tiles.get(k).map(|t| (true, t)));
+            for (fades, t) in tiles.chain(self.far_prev.iter().map(|(t, _)| (false, t))) {
+                let k = &t.key;
                 let [ox, oz] = k.origin();
                 let (x0, z0) = (ox - origin[0] as i64, oz - origin[1] as i64);
                 // Une tuile toute entiere sous les vrais chunks ne se dessine pas.
                 let covered = k.level <= 1 && {
                     let n = 1 << k.level;
                     let (cx, cz) = ((x0 / 16) as i32, (z0 / 16) as i32);
-                    (0..n * n).all(|i| self.meshes.contains_key(&(cx + i % n, cz + i / n)))
+                    // Un chunk qui apparait encore laisse voir la tuile (n° 50).
+                    let now_s = self.t0.elapsed().as_secs_f32();
+                    (0..n * n).all(|i| self.meshes.get(&(cx + i % n, cz + i / n)).is_some_and(|m| now_s - m.born >= self.fade_secs))
                 };
                 if covered {
                     continue;
                 }
                 let size = k.size() as f32;
-                self.far_list.push(FarItem { lo: [x0 as f32, t.y.0 as f32, z0 as f32], hi: [x0 as f32 + size, t.y.1 as f32 + 1.0, z0 as f32 + size], slot: t.slot, solid: t.solid.0, faces: t.faces, water: t.water });
+                self.far_list.push(FarItem { key: fades.then_some(*k), lo: [x0 as f32, t.y.0 as f32, z0 as f32], hi: [x0 as f32 + size, t.y.1 as f32 + 1.0, z0 as f32 + size], slot: t.slot, solid: t.solid.0, faces: t.faces, water: t.water });
             }
             self.far_list.sort_unstable_by_key(|it| it.solid);
             let list = &self.far_list;
@@ -3312,6 +3366,7 @@ impl Gfx {
         for d in self.far_slot_data.iter_mut() {
             d[3] = 0;
         }
+        let fading = self.far.fading();
         let mut seen_list = std::mem::take(&mut self.far_seen);
         seen_list.clear();
         seen_list.resize(self.far_list.len(), false);
@@ -3326,8 +3381,13 @@ impl Gfx {
                 continue;
             }
             seen_list[i] = true;
+            // 1 + son fondu (`lointain::Far::fade`).
+            let fade = match it.key {
+                Some(k) if fading => self.far.fade(k, now),
+                _ => 0,
+            };
             if let Some(d) = self.far_slot_data.get_mut(it.slot as usize) {
-                d[3] = 1;
+                d[3] = 1 + fade as i32;
             }
             let mut at = it.solid;
             for (f, &face) in crate::lointain::FACE_ORDER.iter().enumerate() {
@@ -3389,7 +3449,13 @@ impl Gfx {
     /// Envoie une tuile faite a la carte (a la place de l'ancienne). Faux s'il n'y a plus de place.
     fn far_upload(&mut self, r: crate::lointain::Ready) -> bool {
         if let Some(old) = self.far_tiles.remove(&r.key) {
-            self.far_free(old);
+            // Dessinee : l'ancienne reste entiere dessous le temps que la nouvelle apparaisse (n° 50).
+            if self.far.draw.contains(&r.key) && self.far_prev.len() < 512 {
+                self.far_prev.push((old, std::time::Instant::now()));
+                self.far.restart(r.key);
+            } else {
+                self.far_free(old);
+            }
         }
         let (ns, nw) = (r.mesh.solid.len() as u32, r.mesh.water.len() as u32);
         let mut tries = 0;
@@ -3457,7 +3523,7 @@ impl Gfx {
                 self.queue.write_buffer(&wb.buf, wa as u64 * size, bytemuck::cast_slice(&m.water));
             }
         }
-        self.far_tiles.insert(r.key, FarTile { slot, solid: (s, ns), water: (wa, nw), y: m.y, faces: m.faces });
+        self.far_tiles.insert(r.key, FarTile { key: r.key, slot, solid: (s, ns), water: (wa, nw), y: m.y, faces: m.faces });
         self.far.have.insert(r.key, r.detailed);
         self.far.dirty = true;
         self.far_gen += 1;
@@ -3501,7 +3567,8 @@ impl Gfx {
 
     /// Oublie tout le terrain lointain de la carte (le monde a change).
     fn far_forget(&mut self) {
-        let all: Vec<FarTile> = self.far_tiles.drain().map(|(_, t)| t).collect();
+        let mut all: Vec<FarTile> = self.far_tiles.drain().map(|(_, t)| t).collect();
+        all.extend(self.far_prev.drain(..).map(|(t, _)| t));
         for t in all {
             self.far_free(t);
         }
@@ -3582,6 +3649,7 @@ impl Gfx {
     pub fn clear_meshes(&mut self) {
         self.sync();
         self.meshes.clear();
+        self.leaving.clear();
         self.mesh_drops += 1;
         self.terrain_v.clear();
         self.trans_ib.clear();
@@ -3688,7 +3756,11 @@ impl Gfx {
             lo = lo.min(v.pos[1]);
             hi = hi.max(v.pos[1]);
         }
-        // Un chunk remaille (un bloc qui change) ne refait pas son fondu.
+        // Un chunk remaille (un bloc qui change) ne refait pas son fondu ; un chunk qui revient pendant qu'il s'efface
+        // le refait.
+        if let Some((m, _)) = self.leaving.remove(&key) {
+            self.free_mesh(m);
+        }
         let born = self.meshes.get(&key).map_or(self.t0.elapsed().as_secs_f32(), |m| m.born);
         if let Some(old) = self.meshes.remove(&key) {
             self.free_mesh(old);
@@ -3949,6 +4021,8 @@ impl Gfx {
             return;
         }
         self.sync();
+        let far_off = !self.far_on;
+        self.drop_leaving(far_off);
         crate::prof::mark("gpu:image");
         // G109 : une vue panoramique se dessine dans sa propre image, pas a l'ecran.
         let frame = match &self.pano {
@@ -4052,6 +4126,7 @@ impl Gfx {
         let mut visible: Vec<(f32, &ChunkMesh, u32, (i32, i32))> = self
             .meshes
             .iter()
+            .chain(self.leaving.iter().map(|(k, (m, _))| (k, m)))
             .filter_map(|(&(cx, cz), m)| {
                 let lo = Vec3::new(cx as f32 * 16.0, m.lo, cz as f32 * 16.0);
                 let hi = Vec3::new(lo.x + 16.0, m.hi, lo.z + 16.0);
@@ -4080,19 +4155,32 @@ impl Gfx {
             let now = self.t0.elapsed().as_secs_f32();
             let mut grid = vec![255u8; (FADE_GRID * FADE_GRID) as usize];
             let mut fading = false;
+            // Les chunks qui apparaissent (ce qui change quand l'un a fini : la liste du terrain lointain).
+            let mut sig = 0u64;
+            // Sans terrain lointain, de 0 a 255 (du brouillard a sa couleur) ; avec (n° 50), de 0 a 127 en apparaissant,
+            // de 128 a 254 en s'effacant (`chunk_shown` dans le shader).
             if self.fade_secs > 0.0 {
+                let far = self.far_on;
                 for (&(cx, cz), m) in self.meshes.iter() {
                     let k = ((now - m.born) / self.fade_secs).clamp(0.0, 1.0);
                     if k < 1.0 {
+                        sig ^= (cx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (cz as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F).rotate_left(17);
                         let (x, z) = (cx.rem_euclid(FADE_GRID as i32) as u32, cz.rem_euclid(FADE_GRID as i32) as u32);
-                        grid[(z * FADE_GRID + x) as usize] = (k * 255.0) as u8;
+                        grid[(z * FADE_GRID + x) as usize] = if far { (k * 127.0) as u8 } else { (k * 255.0) as u8 };
                         fading = true;
                     }
+                }
+                for (&(cx, cz), (_, t)) in self.leaving.iter() {
+                    let k = ((now - t) / self.fade_secs).clamp(0.0, 1.0);
+                    let (x, z) = (cx.rem_euclid(FADE_GRID as i32) as u32, cz.rem_euclid(FADE_GRID as i32) as u32);
+                    grid[(z * FADE_GRID + x) as usize] = 128 + (k * 126.0) as u8;
+                    fading = true;
                 }
             }
             // Rien ne s'estompe, ni maintenant ni a l'image d'avant : la grille, toute pleine, est deja la.
             let send = fading || self.fade_was;
             self.fade_was = fading;
+            self.fading_sig = sig;
             if send {
                 self.queue.write_texture(
                     wgpu::ImageCopyTexture { texture: &self.fade_tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
@@ -4118,6 +4206,7 @@ impl Gfx {
         let shadows = self.shadow_size > 0 && u.fx[2] > 0.0;
         let shadow_key = (bytemuck::cast::<[[f32; 4]; 4], [u32; 16]>(u.shadow_vp), self.uploads, self.meshes.len(), self.shadow_size);
         let shadow_fresh = shadows && self.shadow_key != Some(shadow_key);
+        let (dither, now_s) = (self.far_on, self.t0.elapsed().as_secs_f32());
         for kind in [Kind::ShadowFull, Kind::ShadowCut, Kind::Full, Kind::Cut, Kind::TwoSided, Kind::Trans] {
             let start = cmds.len();
             match kind {
@@ -4134,9 +4223,18 @@ impl Gfx {
                 }
                 Kind::ShadowFull | Kind::ShadowCut => {}
                 Kind::Full | Kind::Cut | Kind::TwoSided => {
-                    let col = kind as usize - Kind::Full as usize;
+                    let kcol = kind as usize - Kind::Full as usize;
                     for (_, m, mask, (cx, cz)) in visible.iter() {
                         let Some(g) = &m.opaque else { continue };
+                        // n° 50 : un chunk qui apparait sur le terrain lointain se fond en trame (`chunk_faded`) : ses
+                        // blocs pleins passent avec les faces decoupees (`fs_opaque`, qui peut laisser des pixels).
+                        let fading = dither && (now_s - m.born < self.fade_secs || (!self.leaving.is_empty() && self.leaving.contains_key(&(*cx, *cz))));
+                        let cols: &[usize] = match (kcol, fading) {
+                            (0, true) => &[],
+                            (1, true) => &[1, 0],
+                            _ => std::slice::from_ref(&kcol),
+                        };
+                        for &col in cols {
                         let base = [0, g.n, g.n + g.nc][col];
                         // n° 7 : les faces d'une orientation ne se voient que du bon cote de leur plan ; tout le chunk
                         // (ou toute la tranche, en hauteur) est du mauvais cote : elles ne sont pas envoyees. Deux
@@ -4164,6 +4262,7 @@ impl Gfx {
                                     boxes.push([x0 - 2.0, y0, z0 - 2.0, 0.0, x0 + 18.0, y1, z0 + 18.0, 0.0]);
                                 }
                             }
+                        }
                         }
                     }
                 }

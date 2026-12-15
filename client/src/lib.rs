@@ -8200,7 +8200,8 @@ impl App {
             // w : jusqu'ou les nuages se voient (en carre autour de la camera, comme quand ils etaient refaits a chaque
             // image) ; ceux construits d'avance au-dela attendent que la camera approche.
             right: [right.x, right.y, right.z, ((fog_end.min(st.cloud_dist as f32 * 16.0) / CLOUD_CELL).ceil() + 1.5) * CLOUD_CELL],
-            up: [up.x, up.y, up.z, 0.0],
+            // w : le terrain lointain se dessine (les chunks qui apparaissent s'y fondent en trame, n° 50).
+            up: [up.x, up.y, up.z, if far_on { 1.0 } else { 0.0 }],
             ..Default::default()
         };
         // La passe finale : le soleil a l'ecran (ses rayons), le halo, l'ambiance de la contree, les nuages en volume.

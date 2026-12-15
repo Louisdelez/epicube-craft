@@ -18,6 +18,9 @@
 //!   touchent avec la meme apparence (`mesh`) ; la texture s'y repete bloc par bloc (le shader).
 //! - Jamais de trou : tant qu'une tuile n'est pas prete, son ancetre pret le plus proche la remplace (`pick`) ; au
 //!   bord d'une tuile, les flancs descendent un peu plus bas (une jupe) pour cacher les fentes entre deux niveaux.
+//! - Jamais de saut (n° 50) : une tuile qui apparait se fond sur `FADE`, chunk par chunk, en trame fine fixee au
+//!   terrain (`far_faded` dans le shader) ; celles qu'elle remplace restent entieres dessous jusqu'au bout, et une
+//!   tuile que rien ne remplace s'efface de meme (`Far::fade`).
 //!
 //! Ce que les joueurs ont change n'y est pas : le terrain lointain est celui de la generation.
 use shared::blocks::{self, Shape, AIR, B, GRASS, ICE, LAVA, SNOW, SNOW_LAYER, STONE, WATER};
@@ -26,6 +29,10 @@ use shared::gen::{Pays, Seed};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Le temps qu'une tuile met a apparaitre (ou a s'effacer), comme Horizon.
+pub const FADE: Duration = Duration::from_millis(600);
 
 /// Cases par cote d'une tuile.
 pub const CELLS: usize = 16;
@@ -825,6 +832,11 @@ pub struct Far {
     pub dirty: bool,
     /// Change a chaque fois que `draw` est refait.
     pub version: u64,
+    /// Depuis quand une tuile de `draw` apparait (oubliee une fois entiere).
+    shown: HashMap<Key, Instant>,
+    /// Les tuiles sorties de `draw`, gardees le temps du fondu : depuis quand, et si rien ne les remplace (elles
+    /// s'effacent ; sinon elles restent entieres sous celles qui apparaissent a leur place).
+    pub leaving: HashMap<Key, (Instant, bool)>,
 }
 
 impl Default for Far {
@@ -853,6 +865,8 @@ impl Far {
             cam: [0.0; 2],
             dirty: true,
             version: 0,
+            shown: HashMap::new(),
+            leaving: HashMap::new(),
         }
     }
 
@@ -866,6 +880,8 @@ impl Far {
         self.split.clear();
         self.wanted.clear();
         self.draw.clear();
+        self.shown.clear();
+        self.leaving.clear();
         self.at = None;
         self.dirty = true;
         *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = ChunkCache::default();
@@ -881,6 +897,14 @@ impl Far {
             self.seed = Some(w.seed);
         }
         self.cam = w.cam;
+        // Les fondus finis : une tuile entiere, une tuile partie (ce qui se dessine est a refaire).
+        let now = Instant::now();
+        self.shown.retain(|_, t| now.saturating_duration_since(*t) < FADE);
+        let before = self.leaving.len();
+        self.leaving.retain(|k, (t, _)| now.saturating_duration_since(*t) < FADE && self.have.contains_key(k));
+        if self.leaving.len() != before {
+            self.version += 1;
+        }
         while let Ok((seed, key, detailed, mesh)) = self.done.try_recv() {
             self.dirty = true;
             self.asked.remove(&key);
@@ -993,8 +1017,70 @@ impl Far {
         let mut draw: Vec<Key> = self.wanted.iter().copied().filter(|k| have.contains_key(k) && !under(k)).collect();
         draw.extend(kids.into_iter().filter(|k| !under(k)));
         draw.extend(cover.iter().copied());
+        self.fades(&draw, Instant::now());
         self.draw = draw;
         self.version += 1;
+    }
+
+    /// n° 50 : ce qui entre dans `draw` apparait, ce qui en sort reste le temps du fondu.
+    fn fades(&mut self, draw: &[Key], now: Instant) {
+        let new: HashSet<Key> = draw.iter().copied().collect();
+        let old: HashSet<Key> = self.draw.iter().copied().collect();
+        for k in draw {
+            if !old.contains(k) {
+                self.shown.insert(*k, now);
+                self.leaving.remove(k);
+            }
+        }
+        let gone: HashSet<Key> = old.iter().copied().filter(|k| !new.contains(k) && self.have.contains_key(k)).collect();
+        if gone.is_empty() {
+            return;
+        }
+        // Remplacee : par un ancetre, ou par des descendantes (vues en remontant de chacune).
+        let top = gone.iter().map(|k| k.level).max().unwrap_or(0);
+        let mut replaced: HashSet<Key> = HashSet::new();
+        for &n in draw {
+            let mut a = n;
+            while a.level < top {
+                a = a.parent();
+                if gone.contains(&a) {
+                    replaced.insert(a);
+                }
+            }
+        }
+        for k in gone {
+            let mut alone = !replaced.contains(&k);
+            let mut a = k;
+            while alone && a.level < MAX_LEVEL {
+                a = a.parent();
+                alone = !new.contains(&a);
+            }
+            self.leaving.insert(k, (now, alone));
+        }
+    }
+
+    /// Une tuile reprise (refaite des vrais chunks) : la nouvelle apparait sur l'ancienne.
+    pub fn restart(&mut self, k: Key) {
+        self.shown.insert(k, Instant::now());
+    }
+
+    /// Le fondu d'une tuile dessinee (`far_faded` dans le shader), comme Horizon : 0 entiere ; sinon
+    /// 1 + niveau x 129 + soixante-quatriemes de `FADE` (1 a 63 en apparaissant, 65 a 128 en s'effacant).
+    pub fn fade(&self, k: Key, now: Instant) -> u32 {
+        let part = |t: Instant| ((now.saturating_duration_since(t).as_secs_f32() / FADE.as_secs_f32()) * 64.0) as u32 + 1;
+        let base = 1 + k.level as u32 * 129;
+        if let Some(&(t, alone)) = self.leaving.get(&k) {
+            return if alone { base + 64 + part(t).min(64) } else { 0 };
+        }
+        match self.shown.get(&k) {
+            Some(&t) if part(t) < 64 => base + part(t),
+            _ => 0,
+        }
+    }
+
+    /// S'il y a des fondus en cours (sinon toutes les tuiles sont entieres).
+    pub fn fading(&self) -> bool {
+        !self.shown.is_empty() || !self.leaving.is_empty()
     }
 
     /// Les tuiles a retirer de la carte : `n` des plus lointaines qu'on ne dessine ni ne veut.
@@ -1002,7 +1088,7 @@ impl Far {
         if n == 0 {
             return Vec::new();
         }
-        let keep: HashSet<Key> = self.draw.iter().chain(&self.wanted).copied().collect();
+        let keep: HashSet<Key> = self.draw.iter().chain(&self.wanted).chain(self.leaving.keys()).copied().collect();
         let cam = [self.cam[0].floor() as i64, self.cam[1].floor() as i64];
         let mut spare: Vec<(i64, Key)> = self.have.keys().filter(|k| !keep.contains(k)).map(|&k| (k.reach(cam), k)).collect();
         spare.sort_unstable_by_key(|s| std::cmp::Reverse(s.0));
@@ -1152,6 +1238,34 @@ mod tests {
         f.have.insert(k(1, 0, 0), false);
         f.pick();
         assert_eq!(f.draw, vec![k(1, 0, 0)]);
+    }
+
+    #[test]
+    fn a_tile_fades_in_over_the_one_it_replaces() {
+        let mut f = Far { jobs: None, ..Far::new() };
+        let k = |level, x, z| Key { level, x, z };
+        f.wanted = vec![k(0, 0, 0), k(0, 1, 0), k(0, 0, 1), k(0, 1, 1), k(3, 5, 5)];
+        f.have.insert(k(1, 0, 0), false);
+        f.have.insert(k(3, 5, 5), false);
+        f.pick();
+        let t0 = Instant::now();
+        assert!(f.fade(k(1, 0, 0), t0) > 0, "le parent apparait");
+        assert_eq!(f.fade(k(1, 0, 0), t0 + FADE), 0, "puis il est entier");
+        // Les quatre enfants arrivent : ils apparaissent, le parent reste entier dessous.
+        for c in k(1, 0, 0).children() {
+            f.have.insert(c, false);
+        }
+        f.wanted.pop();
+        f.pick();
+        let t1 = Instant::now();
+        assert_eq!(f.leaving.get(&k(1, 0, 0)).map(|l| l.1), Some(false));
+        assert_eq!(f.fade(k(1, 0, 0), t1), 0);
+        let c = f.fade(k(0, 1, 1), t1 + FADE / 2);
+        assert!(c > 1 && (c - 1) % 129 < 64 && (c - 1) / 129 == 0, "{c}");
+        // La tuile lointaine qui n'est plus voulue, sans remplacante : elle s'efface.
+        assert_eq!(f.leaving.get(&k(3, 5, 5)).map(|l| l.1), Some(true));
+        let out = f.fade(k(3, 5, 5), t1 + FADE);
+        assert_eq!(((out - 1) / 129, (out - 1) % 129), (3, 128));
     }
 }
 

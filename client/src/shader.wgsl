@@ -93,7 +93,21 @@ fn vs_terrain(
     @location(4) tint: vec4<f32>,
     @location(5) origin: vec2<i32>,
 ) -> VO {
-    return vertex(terrain_pos(p, origin), terrain_uv(p, uv), color, light, tint);
+    return chunk_nudged(vertex(terrain_pos(p, origin), terrain_uv(p, uv), color, light, tint), origin);
+}
+
+// Un chunk qui apparait sur le terrain lointain se dessine un cheveu plus pres (profondeur inversee), comme une tuile
+// qui apparait (`vs_far`) : il passe devant les memes blocs du terrain lointain, sans pixel dispute.
+fn chunk_nudged(o: VO, origin: vec2<i32>) -> VO {
+    var r = o;
+    if (u.up.w > 0.5) {
+        let v = textureLoad(fades, (origin >> vec2<u32>(4u)) & vec2<i32>(511), 0).r * 255.0;
+        if (v < 254.5) {
+            // En s'effacant, un peu plus encore, comme Horizon : le terrain lointain, plus grossier, depasse un peu.
+            r.pos.z *= select(1.0 + 5e-6 * 64.0 * (1.0 - v / 127.0), 1.02, v > 127.5);
+        }
+    }
+    return r;
 }
 
 // n° 2 de l'audit Horizon : les faces du terrain en enregistrements de 24 octets (`faces.rs`), lus ici dans le tampon
@@ -225,7 +239,7 @@ fn tw_uv(t: TW) -> vec2<u32> {
 fn vs_terrain_packed(@builtin(vertex_index) index: u32, @location(5) origin: vec4<i32>) -> VO {
     let t = terrain_words(index, u32(origin.z));
     let p = tw_p(t);
-    return vertex(terrain_pos(p, origin.xy), terrain_uv(p, tw_uv(t)), unpack4x8unorm(t.color), unpack4x8unorm(t.light), unpack4x8unorm(t.tint));
+    return chunk_nudged(vertex(terrain_pos(p, origin.xy), terrain_uv(p, tw_uv(t)), unpack4x8unorm(t.color), unpack4x8unorm(t.light), unpack4x8unorm(t.tint)), origin.xy);
 }
 
 // Les sommets animes par le shader (light.w, en 255e), gardes sur la carte d'une image a l'autre (gfx::Kept) :
@@ -583,6 +597,37 @@ fn fade(i: VO) -> f32 {
     return textureLoad(fades, c, 0).r;
 }
 
+// n° 50, comme Horizon : avec le terrain lointain dessous, un chunk qui apparait se fond par-dessus, en trame (voir
+// `far_faded`) ; il passe dans le pipeline des faces decoupees le temps de son fondu (`Kind::Cut`).
+fn chunk_faded(i: VO, dx: vec3<f32>, dy: vec3<f32>) -> bool {
+    if (u.up.w < 0.5) {
+        return false;
+    }
+    let v = fade(i) * 255.0;
+    if (v > 254.5) {
+        return false;
+    }
+    let c = vec2<i32>(floor(i.wpos.xz / 16.0));
+    let shown = chunk_shown(v, fade_start(bitcast<vec2<u32>>(c)));
+    let n = abs(cross(dx, dy));
+    var plane = i.wpos.xy;
+    if (n.x >= n.y && n.x >= n.z) {
+        plane = i.wpos.yz;
+    } else if (n.y >= n.z) {
+        plane = i.wpos.xz;
+    }
+    return dither_hidden(shown, plane, max(length(dx), length(dy)));
+}
+
+// La part montree d'un chunk dont la case de la grille des fondus vaut `v` (0 a 127 : il apparait ; 128 a 254 : il
+// s'efface, `Gfx::render`), sa colonne commencant a `start`.
+fn chunk_shown(v: f32, start: f32) -> f32 {
+    let out = v > 127.5;
+    let k = select(v / 127.0, (v - 128.0) / 126.0, out);
+    let ramp = clamp((k - start) * 2.0, 0.0, 1.0);
+    return select(ramp, 1.0 - ramp, out);
+}
+
 // La luminosite reglee (params.z, 0,5 par defaut) : au-dessus, la courbe claire de Minecraft (1 - (1 - v)^4) ;
 // au-dessous, des ombres plus profondes.
 fn gamma(v: f32) -> f32 {
@@ -624,7 +669,10 @@ fn shade(i: VO, t: vec4<f32>, sunlit: f32) -> vec3<f32> {
         lit *= 1.0 - u.look.y * 0.5 * occ;
     }
     lit = max(lit, vec3<f32>(u.params.w));
-    return mix(u.fog.rgb, mix(base * lit, u.fog.rgb, fog_of(i)), fade(i));
+    // Sans terrain lointain, le chunk qui apparait sort du brouillard (G21) ; avec, il apparait en trame par-dessus
+    // (`chunk_faded`).
+    let f = select(fade(i), 1.0, u.up.w > 0.5);
+    return mix(u.fog.rgb, mix(base * lit, u.fog.rgb, fog_of(i)), f);
 }
 
 // La clarte d'un point de la tuile ou tombe `uv`, decale de `d` (en tuile) : on reste dans la tuile, qui se repete.
@@ -862,6 +910,11 @@ fn tangents(n: vec3<f32>, d: Deriv) -> array<vec3<f32>, 2> {
 @fragment
 fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     let d = deriv(i);
+    let wdx = dpdx(i.wpos);
+    let wdy = dpdy(i.wpos);
+    if (chunk_faded(i, wdx, wdy)) {
+        discard;
+    }
     let s = surface(i, d);
     var t = tex_d(s.uv, d.du1, d.du2);
     // G79 : le flanc du bloc d'herbe (teinte marquee a 250) : seule sa bordure d'herbe (alpha 254) prend la teinte du
@@ -932,6 +985,11 @@ fn lin_depth(z: f32) -> f32 {
 @fragment
 fn fs_trans(i: VO) -> @location(0) vec4<f32> {
     let d = deriv(i);
+    let wdx = dpdx(i.wpos);
+    let wdy = dpdy(i.wpos);
+    if (chunk_faded(i, wdx, wdy)) {
+        discard;
+    }
     var uv = i.uv;
     // Vitres et shoji raccordes (Parametres > Textures) : la ou le voisin est une vitre pareille, le cadre du bord
     // droit (et du bas) disparait ; celui du voisin sert pour les deux, et le treillis continue d'un bloc a l'autre.
@@ -1058,6 +1116,8 @@ struct FarV {
     @location(4) tint: vec4<f32>,
     @location(5) @interpolate(flat) corner: vec2<i32>,
     @location(6) dist: f32,
+    // n° 50 : son fondu (`lointain::Far::fade`), 0 : entiere.
+    @location(7) @interpolate(flat) fade: u32,
 };
 
 // Les quads (`lointain::FarQuad`, 5 mots chacun) : la place, la hauteur, la tuile et ses marques, la teinte, la tuile
@@ -1091,6 +1151,13 @@ fn vs_far(@builtin(vertex_index) index: u32) -> FarV {
     let local = base + far_corner(face, vi) * size;
     let w = local + vec3<f32>(f32(s.x - fu.org.x), 0.0, f32(s.y - fu.org.y));
     o.pos = u.view_proj * vec4<f32>(w, 1.0);
+    o.fade = u32(s.w - 1);
+    // Une tuile qui apparait se dessine un cheveu plus pres (profondeur inversee : plus pres, plus grand), la plus
+    // recente le plus : elle passe devant celles qu'elle remplace, sans pixel dispute.
+    let step = (o.fade + 128u) % 129u;
+    if (o.fade != 0u && step < 64u) {
+        o.pos.z *= 1.0 + 5e-6 * f32(64u - step);
+    }
     o.local = local;
     o.wpos = w;
     o.tile = ti.x;
@@ -1173,7 +1240,50 @@ fn far_hidden(i: FarV) -> bool {
     if (max(d.x, d.y) > fu.near.z) {
         return false;
     }
-    return textureLoad(near_grid, c & vec2<i32>(511), 0).r > 0.5;
+    // Sous un chunk qui apparait encore, le terrain lointain reste (n° 50).
+    return textureLoad(near_grid, c & vec2<i32>(511), 0).r > 0.5 && textureLoad(fades, c & vec2<i32>(511), 0).r > 0.999;
+}
+
+// n° 50, comme Horizon : si un pixel d'une tuile qui apparait (ou s'efface) est encore laisse de cote. Chaque colonne
+// de sa grille (un chunk ; 2^niveau blocs pour les grosses cases) commence a son tour sur la premiere moitie du fondu
+// et se fond sur la seconde, en trame ordonnee 4 x 4 dans le plan de la face, a l'echelle de la puissance de deux de
+// bloc la plus proche d'un pixel et demi : la trame reste collee au terrain quand la camera bouge.
+fn far_faded(code: u32, local: vec3<f32>, face: u32, dx: vec3<f32>, dy: vec3<f32>) -> bool {
+    if (code == 0u) {
+        return false;
+    }
+    let step = (code - 1u) % 129u;
+    let out = step >= 64u;
+    let progress = f32(select(step, step - 64u, out)) / 64.0;
+    let size = exp2(f32(max((code - 1u) / 129u, 4u)));
+    let start = fade_start(bitcast<vec2<u32>>(vec2<i32>(floor(local.xz / size))));
+    let ramp = clamp((progress - start) * 2.0, 0.0, 1.0);
+    let shown = select(ramp, 1.0 - ramp, out);
+    var plane = local.xy;
+    if (face < 2u) {
+        plane = local.yz;
+    } else if (face < 4u) {
+        plane = local.xz;
+    }
+    return dither_hidden(shown, plane, max(length(dx), length(dy)));
+}
+
+// Le debut du fondu d'une colonne (un chunk), tire de sa place : sur la premiere moitie du fondu.
+fn fade_start(cell: vec2<u32>) -> f32 {
+    var h = (cell.x * 73856093u) ^ (cell.y * 19349663u);
+    h = (h ^ (h >> 13u)) * 0x5bd1e995u;
+    return f32((h ^ (h >> 15u)) & 1023u) / 2048.0;
+}
+
+// La trame d'un fondu : laisse de cote si la part montree `shown` ne couvre pas ce point du plan de la face (trame
+// ordonnee 4 x 4, a l'echelle de la puissance de deux de bloc la plus proche d'un pixel et demi, `pixel` en blocs).
+fn dither_hidden(shown: f32, plane: vec2<f32>, pixel: f32) -> bool {
+    let unit = exp2(ceil(log2(max(pixel * 1.5, 1.0 / 16.0))));
+    let p = bitcast<vec2<u32>>(vec2<i32>(floor(plane / unit))) & vec2<u32>(3u);
+    // La matrice de Bayer 4 x 4 par lignes (0 8 2 10, 12 4 14 6, 3 11 1 9, 15 7 13 5), quatre bits chacun.
+    let rows = select(0x6e4ca280u, 0x5d7f91b3u, p.y >= 2u);
+    let bayer = (rows >> (((p.y & 1u) * 4u + p.x) * 4u)) & 15u;
+    return (f32(bayer) + 0.5) / 16.0 >= shown;
 }
 
 fn far_fog(i: FarV) -> f32 {
@@ -1184,7 +1294,9 @@ fn far_fog(i: FarV) -> f32 {
 @fragment
 fn fs_far(i: FarV) -> @location(0) vec4<f32> {
     let t = far_texel(i, u.opts.z);
-    if (far_hidden(i)) {
+    let ldx = dpdx(i.local);
+    let ldy = dpdy(i.local);
+    if (far_hidden(i) || far_faded(i.fade, i.local, i.info & 7u, ldx, ldy)) {
         discard;
     }
     // La bordure d'herbe des flancs (alpha 254) seule prend la teinte du pays.
@@ -1205,7 +1317,9 @@ fn fs_far(i: FarV) -> @location(0) vec4<f32> {
 @fragment
 fn fs_far_water(i: FarV) -> @location(0) vec4<f32> {
     let t = far_texel(i, min(u.opts.z, 1.0));
-    if (far_hidden(i)) {
+    let ldx = dpdx(i.local);
+    let ldy = dpdy(i.local);
+    if (far_hidden(i) || far_faded(i.fade, i.local, i.info & 7u, ldx, ldy)) {
         discard;
     }
     let face = i.info & 7u;
