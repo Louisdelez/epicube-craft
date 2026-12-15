@@ -711,6 +711,25 @@ pub fn host_time() -> Duration {
     HOST.with(|h| h.get()).min(HOST_MAX)
 }
 
+thread_local! {
+    /// Un script repart de zero (voir `script::Script`) : son demarrage refait ses declarations.
+    static RESTARTING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Un script coupe en route repart-il de zero ? Son demarrage refait alors les declarations du chargement
+/// (commandes, blocs, regles...) : le jeu les a deja, il rend les memes reponses sans rien changer.
+pub fn restarting() -> bool {
+    RESTARTING.with(|r| r.get())
+}
+
+/// Execute `f` (le redemarrage d'un script) avec `restarting` vrai.
+pub(crate) fn restarting_during<R>(f: impl FnOnce() -> R) -> R {
+    let was = RESTARTING.with(|r| r.replace(true));
+    let out = f();
+    RESTARTING.with(|r| r.set(was));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

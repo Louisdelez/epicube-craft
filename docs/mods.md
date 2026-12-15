@@ -358,7 +358,7 @@ Publier le même mod avec une nouvelle version le met à jour ; les joueurs voie
 
 ## Sécurité
 
-Un mod reçu d'un serveur s'exécute sur l'ordinateur du joueur : il tourne donc dans un **bac à sable** WebAssembly. Il n'a accès ni aux fichiers, ni au réseau, ni au système, ni aux variables d'environnement. Il ne peut agir que par les fonctions de cette page. Sa mémoire est bornée à 512 Mo. Un programme qui met trop de temps à répondre est interrompu : 100 ms par événement côté serveur, 1 s par commande, 20 ms côté écran. L'archive reçue est vérifiée par son empreinte SHA-256 avant d'être lue.
+Un mod reçu d'un serveur s'exécute sur l'ordinateur du joueur : il tourne donc dans un **bac à sable** WebAssembly. Il n'a accès ni aux fichiers, ni au réseau, ni au système, ni aux variables d'environnement. Il ne peut agir que par les fonctions de cette page. Sa mémoire est bornée à 512 Mo. Un programme qui met trop de temps à répondre est interrompu : 100 ms par événement côté serveur, 1 s par commande, 20 ms côté écran. Interrompu en route, il est relancé de zéro à l'appel suivant (ses variables repartent de leur valeur de départ ; sa mémoire enregistrée, `StoreGet`, reste), sans refaire ses déclarations de commandes, de blocs ou d'objets ; interrompu trois fois de suite sans un appel réussi, il reste arrêté. L'archive reçue est vérifiée par son empreinte SHA-256 avant d'être lue.
 
 Un mod qui échoue est signalé dans le journal (`[mod nom] ...`) et le jeu continue. Le programme compilé est gardé en cache (dossier de cache du système, `epicube-craft/wasm`) : le premier chargement d'un mod prend quelques secondes, les suivants sont immédiats.
 

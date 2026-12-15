@@ -88,12 +88,35 @@ impl Ctx {
     }
 }
 
+/// Un script : son programme, et l'instance qui tourne.
+///
+/// Un appel coupe en route (trop long, ou arrete par le moteur) laisse l'instance dans un etat quelconque : un
+/// module Go peut avoir ete coupe au milieu de son ramasse-miettes ou d'une ecriture dans une table, avec ses verrous
+/// pris. La reutiliser, c'est le voir mourir plus loin (« bad sweepgen », « unlock of unlocked lock », « concurrent
+/// map writes »). Elle est donc jetee, et le script repart de zero (une nouvelle instance, son demarrage refait) a
+/// l'appel suivant ; apres `RESTART_MAX` reprises sans un appel reussi, il reste arrete.
 pub struct Script {
+    live: Option<Live>,
+    module: Module,
+    linker: Linker<Ctx>,
+    api: Api,
+    side: Side,
+    /// Reprises depuis le dernier appel reussi.
+    restarts: u32,
+    /// Pourquoi l'instance a ete jetee.
+    broken: String,
+}
+
+/// Une instance du script, prete a recevoir des appels.
+struct Live {
     store: Store<Ctx>,
     memory: Memory,
     alloc: TypedFunc<u32, u32>,
     handle: TypedFunc<(u32, u32, u32), u64>,
 }
+
+/// Reprises d'un script coupe en route, sans un appel reussi entre elles, avant qu'il reste arrete.
+pub const RESTART_MAX: u32 = 3;
 
 /// Le moteur WebAssembly, partage par tous les scripts, et son horloge.
 fn engine() -> &'static Engine {
@@ -377,49 +400,30 @@ impl Script {
             })
             .map_err(|e| e.to_string())?;
         wasi(&mut linker, &module).map_err(|e| e.to_string())?;
-        let limits = StoreLimitsBuilder::new().memory_size(WASM_MEMORY).instances(1).memories(1).tables(4).build();
-        let seed = {
-            use std::hash::{BuildHasher, Hasher};
-            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-            h.write_u64(origin().elapsed().as_nanos() as u64);
-            h.finish() | 1
-        };
-        let ctx = Ctx { api, side, limits, last_error: None, until: Instant::now() + Duration::from_millis(INIT_MS), host: Duration::ZERO, out: Vec::new(), rng: seed, failed: None };
-        let mut store = Store::new(engine, ctx);
-        store.limiter(|c| &mut c.limits);
-        store.set_epoch_deadline(INIT_MS / EPOCH_MS);
-        let fail = |store: &mut Store<Ctx>, e: wasmtime::Error| {
-            store.data_mut().flush(true);
-            store.data_mut().last_error.take().unwrap_or_else(|| explain(&e))
-        };
-        let instance: Instance = match linker.instantiate(&mut store, &module) {
-            Ok(i) => i,
-            Err(e) => return Err(format!("le script demande une fonction que le jeu n'a pas : {}", fail(&mut store, e))),
-        };
-        let memory = instance.get_memory(&mut store, "memory").ok_or("mémoire du script absente")?;
-        let missing = |what: &str| format!("{what} absent : le script doit utiliser le kit d'Epicube Craft (Go ou Rust)");
-        let alloc = instance.get_typed_func::<u32, u32>(&mut store, "ec_alloc").map_err(|_| missing("ec_alloc"))?;
-        let handle = instance.get_typed_func::<(u32, u32, u32), u64>(&mut store, "ec_handle").map_err(|_| missing("ec_handle"))?;
-        let init = instance.get_typed_func::<(), ()>(&mut store, "ec_init").map_err(|_| missing("ec_init"))?;
-        // Un module Go se met d'abord en route (son moteur, ses `init`).
-        if let Some(Extern::Func(start)) = instance.get_export(&mut store, "_initialize") {
-            if let Err(e) = start.typed::<(), ()>(&store).and_then(|f| f.call(&mut store, ())) {
-                return Err(fail(&mut store, e));
-            }
-        }
-        if let Err(e) = init.call(&mut store, ()) {
-            return Err(fail(&mut store, e));
-        }
-        store.data_mut().flush(true);
-        if let Some(e) = store.data_mut().failed.take() {
-            return Err(e);
-        }
-        Ok(Script { store, memory, alloc, handle })
+        let live = start(&module, &linker, api.clone(), side)?;
+        Ok(Script { live: Some(live), module, linker, api, side, restarts: 0, broken: String::new() })
     }
 
     /// Donne au script un evenement ou une commande (`kind`), avec `ms` millisecondes pour repondre.
     pub fn handle(&mut self, kind: u32, args: &[Val], ms: u64) -> Result<Vec<Val>, String> {
-        let Script { store, memory, alloc, handle } = self;
+        if self.live.is_none() {
+            if self.restarts >= RESTART_MAX {
+                return Err(format!("le script est arrêté ({})", self.broken));
+            }
+            // Une nouvelle instance : le jeu sait que ses declarations (commandes, blocs...) sont celles du
+            // chargement, deja faites (`crate::mods::restarting`).
+            self.restarts += 1;
+            let again = crate::mods::restarting_during(|| start(&self.module, &self.linker, self.api.clone(), self.side));
+            match again {
+                Ok(live) => self.live = Some(live),
+                Err(e) => {
+                    self.restarts = RESTART_MAX;
+                    self.broken = format!("il n'a pas pu repartir : {e}");
+                    return Err(format!("le script est arrêté ({})", self.broken));
+                }
+            }
+        }
+        let Some(Live { store, memory, alloc, handle }) = self.live.as_mut() else { unreachable!() };
         let data = encode(args);
         {
             let cx = store.data_mut();
@@ -430,22 +434,86 @@ impl Script {
         }
         crate::mods::host_reset();
         store.set_epoch_deadline(ms / EPOCH_MS + 1);
-        let run = (|| -> wasmtime::Result<Vec<Val>> {
+        // Une erreur du moteur (`Err` ici) coupe l'instance en route ; une reponse illisible la laisse entiere.
+        let run = (|| -> wasmtime::Result<Option<Vec<u8>>> {
             let at = alloc.call(&mut *store, data.len() as u32)?;
             memory.write(&mut *store, at as usize, &data)?;
             let packed = handle.call(&mut *store, (kind, at, data.len() as u32))?;
             let (ptr, len) = ((packed >> 32) as u32, packed as u32);
             if len == 0 {
-                return Ok(Vec::new());
+                return Ok(Some(Vec::new()));
             }
-            read(memory, &*store, ptr, len).and_then(|d| decode(&d)).ok_or_else(|| wasmtime::Error::msg("réponse illisible"))
+            Ok(read(memory, &*store, ptr, len))
         })();
         store.data_mut().flush(true);
-        if let Some(e) = store.data_mut().failed.take() {
-            return Err(e);
-        }
-        run.map_err(|e| store.data_mut().last_error.take().unwrap_or_else(|| explain(&e)))
+        let failed = store.data_mut().failed.take();
+        let out = match run {
+            Ok(reply) => {
+                self.restarts = 0;
+                if let Some(e) = failed {
+                    return Err(e);
+                }
+                return match reply {
+                    Some(d) if d.is_empty() => Ok(Vec::new()),
+                    Some(d) => decode(&d).ok_or_else(|| "réponse illisible".to_string()),
+                    None => Err("réponse illisible".to_string()),
+                };
+            }
+            Err(e) => failed.or_else(|| store.data_mut().last_error.take()).unwrap_or_else(|| explain(&e)),
+        };
+        // L'instance est jetee : elle ne sert plus, quoi qu'elle ait en memoire.
+        self.live = None;
+        self.broken = out.clone();
+        Err(if self.restarts >= RESTART_MAX { format!("{out} ; le script est arrêté après {RESTART_MAX} reprises") } else { format!("{out} ; le script repart de zéro") })
     }
+
+    /// Le script tourne-t-il encore (ou repartira-t-il au prochain appel) ?
+    pub fn alive(&self) -> bool {
+        self.live.is_some() || self.restarts < RESTART_MAX
+    }
+}
+
+/// Lance une instance du script : son moteur (Go), puis sa fonction de demarrage.
+fn start(module: &Module, linker: &Linker<Ctx>, api: Api, side: Side) -> Result<Live, String> {
+    let engine = engine();
+    let limits = StoreLimitsBuilder::new().memory_size(WASM_MEMORY).instances(1).memories(1).tables(4).build();
+    let seed = {
+        use std::hash::{BuildHasher, Hasher};
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(origin().elapsed().as_nanos() as u64);
+        h.finish() | 1
+    };
+    let ctx = Ctx { api, side, limits, last_error: None, until: Instant::now() + Duration::from_millis(INIT_MS), host: Duration::ZERO, out: Vec::new(), rng: seed, failed: None };
+    let mut store = Store::new(engine, ctx);
+    store.limiter(|c| &mut c.limits);
+    store.set_epoch_deadline(INIT_MS / EPOCH_MS);
+    let fail = |store: &mut Store<Ctx>, e: wasmtime::Error| {
+        store.data_mut().flush(true);
+        store.data_mut().last_error.take().unwrap_or_else(|| explain(&e))
+    };
+    let instance: Instance = match linker.instantiate(&mut store, module) {
+        Ok(i) => i,
+        Err(e) => return Err(format!("le script demande une fonction que le jeu n'a pas : {}", fail(&mut store, e))),
+    };
+    let memory = instance.get_memory(&mut store, "memory").ok_or("mémoire du script absente")?;
+    let missing = |what: &str| format!("{what} absent : le script doit utiliser le kit d'Epicube Craft (Go ou Rust)");
+    let alloc = instance.get_typed_func::<u32, u32>(&mut store, "ec_alloc").map_err(|_| missing("ec_alloc"))?;
+    let handle = instance.get_typed_func::<(u32, u32, u32), u64>(&mut store, "ec_handle").map_err(|_| missing("ec_handle"))?;
+    let init = instance.get_typed_func::<(), ()>(&mut store, "ec_init").map_err(|_| missing("ec_init"))?;
+    // Un module Go se met d'abord en route (son moteur, ses `init`).
+    if let Some(Extern::Func(start)) = instance.get_export(&mut store, "_initialize") {
+        if let Err(e) = start.typed::<(), ()>(&store).and_then(|f| f.call(&mut store, ())) {
+            return Err(fail(&mut store, e));
+        }
+    }
+    if let Err(e) = init.call(&mut store, ()) {
+        return Err(fail(&mut store, e));
+    }
+    store.data_mut().flush(true);
+    if let Some(e) = store.data_mut().failed.take() {
+        return Err(e);
+    }
+    Ok(Live { store, memory, alloc, handle })
 }
 
 /// Une erreur du moteur, sur une ligne.
@@ -458,5 +526,88 @@ fn explain(e: &wasmtime::Error) -> String {
         "le script s'est arrêté sur une erreur (panic) : voir les lignes au-dessus".to_string()
     } else {
         text.lines().next().unwrap_or("erreur").to_string()
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// Une extension Go (images-ping) coupee au hasard de ses appels (y compris en plein ramasse-miettes ou dans
+    /// une ecriture de table) : chaque coupure jette l'instance, et l'appel suivant trouve un script sain. Avant,
+    /// l'instance coupee resservait et le moteur de Go finissait par mourir (« concurrent map writes », « bad
+    /// sweepgen », « unlock of unlocked lock »), tous les appels suivants echouant.
+    #[test]
+    fn a_go_script_cut_short_starts_again_from_scratch() {
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../extensions-du-jeu/images-ping/extension.wasm")).unwrap();
+        let journal = Rc::new(RefCell::new(Vec::<String>::new()));
+        let starts = Rc::new(std::cell::Cell::new(0));
+        let (j, n) = (journal.clone(), starts.clone());
+        let api: Api = Rc::new(move |code, a: &[Val]| {
+            if code == op::C_LOG {
+                if let Some(Val::Str(s)) = a.first() {
+                    j.borrow_mut().push(s.clone());
+                }
+                return Ok(Vec::new());
+            }
+            if code == op::LISTEN {
+                n.set(n.get() + 1);
+            }
+            Ok(vec![Val::Num(42.0)])
+        });
+        let mut script = Script::wasm(&bytes, api, Side::Extension).unwrap();
+        assert_eq!(starts.get(), 1);
+        let hud = [Val::Str("hud".into()), Val::Nil, Val::Nil];
+        let (mut cuts, mut i) = (0, 0);
+        while cuts < 40 && i < 20_000 {
+            i += 1;
+            // Un appel sans temps : coupe a la prochaine graduation de l'horloge, la ou il en est.
+            if let Err(e) = script.handle(kind::EVENT, &hud, 0) {
+                assert!(e.contains("interrompu") && e.contains("repart"), "{e}");
+                cuts += 1;
+            }
+            // Le suivant, avec tout son temps, reussit toujours.
+            script.handle(kind::EVENT, &hud, 2000).unwrap_or_else(|e| panic!("après {cuts} coupures : {e} ; {:?}", journal.borrow()));
+        }
+        assert!(cuts > 0, "aucune coupure en {i} appels");
+        assert_eq!(starts.get(), 1 + cuts, "une reprise par coupure");
+        assert!(journal.borrow().is_empty(), "{:?}", journal.borrow());
+        assert!(script.alive());
+    }
+
+    /// Un script coupe a chaque appel (une boucle sans fin) reprend `RESTART_MAX` fois, puis reste arrete : il ne
+    /// coute plus rien au jeu.
+    #[test]
+    fn a_script_cut_every_time_stops() {
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../essais-go/essai/mod.wasm")).unwrap();
+        let starts = Rc::new(std::cell::Cell::new(0));
+        let n = starts.clone();
+        let api: Api = Rc::new(move |code, a: &[Val]| match code {
+            // Le role « boucle » : un tick qui ne rend jamais la main.
+            op::CONFIG => Ok(vec![Val::Str("boucle".into())]),
+            op::COMMAND => {
+                n.set(n.get() + 1);
+                Ok(a[..1].to_vec())
+            }
+            _ => Ok(Vec::new()),
+        });
+        let mut script = Script::wasm(&bytes, api, Side::Server).unwrap();
+        let tick = [Val::Str("tick".into()), Val::Nil, Val::Nil];
+        for i in 0..RESTART_MAX {
+            let e = script.handle(kind::EVENT, &tick, 10).unwrap_err();
+            assert!(e.contains("interrompu") && e.contains("repart"), "{i} : {e}");
+            assert!(script.alive());
+        }
+        let e = script.handle(kind::EVENT, &tick, 10).unwrap_err();
+        assert!(e.contains("arrêté après"), "{e}");
+        assert!(!script.alive());
+        assert_eq!(starts.get(), 1 + RESTART_MAX);
+        // Arrete, il ne tourne plus du tout.
+        let began = Instant::now();
+        let e = script.handle(kind::EVENT, &tick, 1000).unwrap_err();
+        assert!(e.contains("le script est arrêté") && began.elapsed() < Duration::from_millis(5), "{e}");
+        assert_eq!(starts.get(), 1 + RESTART_MAX);
     }
 }

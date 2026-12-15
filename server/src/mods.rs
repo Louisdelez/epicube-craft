@@ -134,6 +134,9 @@ struct Reg {
     config: serde_json::Map<String, serde_json::Value>,
     /// Mods et plugins de la partie : (identifiant, version).
     loaded: Rc<Vec<(String, String)>>,
+    /// Les declarations du chargement et leurs reponses (fonction, valeurs donnees) : ce qu'un script qui repart
+    /// de zero se voit rendre (voir `api`).
+    declared: HashMap<(u32, Vec<u8>), Vec<Val>>,
 }
 
 /// Ce que dit un mod ou un plugin dans le journal.
@@ -284,8 +287,37 @@ fn read_block(a: &[Val]) -> Result<NewBlock, String> {
     })
 }
 
+/// Les declarations du chargement d'un mod : faites une fois, avant que la partie commence.
+const DECLARATIONS: [u32; 8] = [op::COMMAND, op::BLOCK, op::ITEM, op::RECIPE, op::SMELT, op::ORE, op::MOB, op::RULE];
+
 /// Les fonctions du jeu offertes au script du mod `mod_id` (numeros : `epicube_mod::op`).
+///
+/// Un script coupe en route repart de zero (voir `shared::script::Script`) et refait son demarrage : ses
+/// declarations rendent alors ce qu'elles ont rendu au chargement, sans rien changer (pas de recette en double, pas
+/// de regle remise a sa valeur de depart en pleine partie).
 fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
+    let calls = calls(mod_id, reg);
+    let reg = reg.clone();
+    Rc::new(move |code: u32, a: &[Val]| -> Result<Vec<Val>, String> {
+        if !DECLARATIONS.contains(&code) {
+            return calls(code, a);
+        }
+        let key = (code, shared::script::encode(a));
+        if sm::restarting() {
+            return reg.borrow().declared.get(&key).cloned().ok_or_else(|| "en repartant, le mod déclare ce qu'il n'avait pas déclaré au chargement".to_string());
+        }
+        let out = calls(code, a);
+        if let Ok(vals) = &out {
+            let mut r = reg.borrow_mut();
+            if r.loading {
+                r.declared.insert(key, vals.clone());
+            }
+        }
+        out
+    })
+}
+
+fn calls(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
     let (id, reg) = (mod_id.to_string(), reg.clone());
     let nothing = || Ok(Vec::new());
     Rc::new(move |code: u32, a: &[Val]| -> Result<Vec<Val>, String> {
@@ -1448,6 +1480,48 @@ mod tests {
         let (srv, _rx) = server(vec![pack("curieux", "curieux", &[])]);
         assert_eq!(script_errors(), before);
         assert!(srv.mods.as_ref().unwrap().mods[0].script.is_some());
+        sm::clear_content();
+    }
+
+    /// Un script coupe en route (trop long) est jete et repart de zero : son demarrage refait ses declarations, que
+    /// le jeu a deja ; elles rendent les memes reponses sans rien changer, et le mod continue de servir. Avant, la
+    /// meme instance resservait, et un mod Go coupe en plein ramasse-miettes mourait plus loin (« bad sweepgen »).
+    #[test]
+    fn a_mod_cut_short_starts_again_from_scratch() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut srv, rx) = server(vec![pack("essai", "objets", &[("textures/a.png", b"png")]), pack("lent", "boucle", &[])]);
+        let gem = srv.mods.as_ref().unwrap().content.items.iter().find(|d| d.key == "essai:gemme").unwrap().id;
+        let declared = |srv: &Server| {
+            let r = srv.mods.as_ref().unwrap().mods[0].reg.borrow();
+            (r.blocks.len(), r.items.len(), r.recipes.len(), r.smelts.len(), r.ores.len(), r.commands.len(), r.listens.len())
+        };
+        let first = declared(&srv);
+        // Un evenement trop gros pour son temps : le script est coupe en route, dans le moteur de Go (il copie ce
+        // qu'il recoit). Le suivant trouve un script tout neuf.
+        let heavy = [Val::Str("rien".into()), Val::Nil, Val::Nil, Val::Str("x".repeat(32 << 20))];
+        let mut cuts = 0;
+        for _ in 0..5 {
+            let script = srv.mods.as_mut().unwrap().mods[0].script.as_mut().unwrap();
+            if let Err(e) = script.handle(kind::EVENT, &heavy, 0) {
+                assert!(e.contains("interrompu"), "{e}");
+                cuts += 1;
+            }
+            srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(gem, 5));
+            srv.chat(1, "/sac".into());
+            assert_eq!(chat_lines(&rx), ["5 true 3 essai:gemme"]);
+        }
+        assert!(cuts > 0);
+        assert_eq!(declared(&srv), first, "rien n'est declare deux fois");
+        // Une boucle sans fin : coupee, puis la commande du meme mod repond encore (le mod est reparti).
+        srv.mod_event("tick", None, &[]);
+        srv.chat(1, "/boum".into());
+        assert!(chat_lines(&rx)[0].contains("aie"));
+        assert!(srv.mods.as_ref().unwrap().mods[1].script.as_ref().unwrap().alive());
+        // Coupee a chaque fois sans un appel reussi, elle finit arretee.
+        for _ in 0..=shared::script::RESTART_MAX {
+            srv.mod_event("tick", None, &[]);
+        }
+        assert!(!srv.mods.as_ref().unwrap().mods[1].script.as_ref().unwrap().alive());
         sm::clear_content();
     }
 
