@@ -4,7 +4,8 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
 /// 52 : les chunks voyagent compresses (`chunk::wire`).
-pub const PROTOCOL_VERSION: u32 = 52;
+/// 53 : les lots de chunks et leurs accuses (`ServerMsg::ChunkBatch`, `ClientMsg::ChunkAck`).
+pub const PROTOCOL_VERSION: u32 = 53;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -638,6 +639,9 @@ pub enum ClientMsg {
     /// n° 84 : la fenetre est dans le meme programme que le serveur (le jeton de `solo::jeton`) : ses chunks
     /// passeront par la memoire. Seulement vers le serveur local (le meme programme, donc la meme version).
     SameProcess { token: u64 },
+    /// n° 135 de l'audit Horizon : la reponse a un lot de chunks (`ServerMsg::ChunkBatch`), une fois ses chunks
+    /// ranges : combien de chunks par tick le client peut prendre (selon ce qu'il lui reste a mailler).
+    ChunkAck { per_tick: u16 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -922,6 +926,8 @@ pub enum ServerMsg {
     MobFire { id: u32, on: bool },
     /// n° 84 : un chunk depose en memoire (`solo::deposer`), pour la fenetre du meme programme.
     ChunkShared { cx: i32, cz: i32, ticket: u64 },
+    /// n° 135 : la fin d'un lot de `n` chunks ; le client y repond (`ClientMsg::ChunkAck`).
+    ChunkBatch { n: u16 },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

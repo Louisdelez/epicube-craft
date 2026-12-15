@@ -245,7 +245,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 132 | Envois d'un tick remis en un seul geste par joueur | Fait le 12/12 | ✅ |
 | 133 | Mises à jour d'une créature encodées une fois, partagées entre tous ceux qui la voient | Fait le 13/12 : un message pour plusieurs joueurs (positions des créatures…) est encodé une fois ; tous reçoivent les mêmes octets | ✅ |
 | 134 | Créatures immobiles sautées | Fait (seuil de mouvement) | ✅ |
-| 135 | Rythme d'envoi des chunks réglé par les accusés de réception du client | Fait le 13/12 par la file d'envoi : 36 chunks par tick quand elle est vide, 12 sous 1 Mo, 4 sous 4 Mo, 1 au-delà (une connexion qui n'avance pas retient) ; pas d'accusés du client | 🟡 |
+| 135 | Rythme d'envoi des chunks réglé par les accusés de réception du client | Fait le 13/12 par la file d'envoi (36 chunks par tick quand elle est vide, 12 sous 1 Mo, 4 sous 4 Mo, 1 au-delà) ; le 15/12, avec les accusés, comme les lots de Minecraft : chaque lot de chunks se termine par une marque (`ChunkBatch`), à laquelle le client répond, une fois ses chunks rangés, combien il peut en prendre par tick selon ce qui lui reste à mailler (`ChunkAck` : 36, 12, 4 ou 1) ; le serveur n'a jamais plus de deux lots sans réponse (protocole 53). Arrivée dans le monde : 14 lots, tout reçu en 2,7 s, image identique | ✅ |
 | 136 | Plafond de file par joueur | Fait (48 Mo) | ✅ |
 
 ## S. Sauvegarde et démarrage

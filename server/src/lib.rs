@@ -657,6 +657,10 @@ struct Client {
     sortie: Option<reseau::Sortie>,
     /// n° 84 : la fenetre de ce programme (le solo) : ses chunks passent par la memoire (`shared::solo`).
     same_process: bool,
+    /// n° 135 : les lots de chunks sans accuse du client, et ce qu'il dit pouvoir prendre par tick ; None tant
+    /// qu'il n'a jamais repondu (un client qui ne repond pas n'est pas retenu).
+    batches_out: u32,
+    chunk_rate: Option<u16>,
     /// Arrivee de la connexion : sans s'etre presente a temps (`GREETING`), on la ferme.
     born: Instant,
     name: String,
@@ -1758,6 +1762,8 @@ impl Client {
                         stream: None,
                         sortie: None,
                         same_process: false,
+                        batches_out: 0,
+                        chunk_rate: None,
                         born: now,
                         name: String::new(),
                         score: 0,
@@ -2697,6 +2703,14 @@ impl Server {
             return;
         }
         // n° 84 : la fenetre du meme programme se fait connaitre (avant ou apres s'etre presentee).
+        // n° 135 : un lot de chunks est range ; le client dit ce qu'il peut prendre.
+        if let ClientMsg::ChunkAck { per_tick } = msg {
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.batches_out = c.batches_out.saturating_sub(1);
+                c.chunk_rate = Some(per_tick.clamp(1, 3 * CHUNKS_PER_TICK as u16));
+            }
+            return;
+        }
         if let ClientMsg::SameProcess { token } = msg {
             if let Some(c) = self.clients.get_mut(&id) {
                 c.same_process = token == shared::solo::jeton();
@@ -3072,7 +3086,7 @@ impl Server {
             }
             ClientMsg::Trade { index } => self.trade(id, index),
             ClientMsg::Rebase => self.resync(id),
-            ClientMsg::Ping { .. } | ClientMsg::SameProcess { .. } => {}
+            ClientMsg::Ping { .. } | ClientMsg::SameProcess { .. } | ClientMsg::ChunkAck { .. } => {}
             ClientMsg::Glide(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     // La robe se deploie portee sur le torse, encore bonne, hors de l'eau, sans monture ni levitation
@@ -7450,6 +7464,12 @@ impl Server {
                     _ => 1,
                 },
             };
+            // Et, comme Horizon (les lots de Minecraft), ce que le client dit pouvoir ranger : deux lots au plus sans
+            // reponse, de la taille qu'il a demandee.
+            let budget = match &self.clients[&id] {
+                c if c.batches_out >= 2 && c.chunk_rate.is_some() => 0,
+                c => c.chunk_rate.map_or(budget, |r| budget.min(r.max(1) as usize)),
+            };
             let mut ready = Vec::with_capacity(budget);
             let mut looked = 0;
             for &(d, key) in &wanted {
@@ -7466,6 +7486,11 @@ impl Server {
                     self.world.ask(key);
                 }
             }
+            if !ready.is_empty() {
+                let c = self.clients.get_mut(&id).unwrap();
+                c.batches_out += 1;
+            }
+            let batch = ready.len() as u16;
             for (_, key) in ready {
                 // n° 84 : la fenetre du meme programme recoit une copie en memoire, ni encodee ni compressee.
                 let msg = if self.clients.get(&id).is_some_and(|c| c.same_process) {
@@ -7485,6 +7510,9 @@ impl Server {
                 }
             }
             let c = self.clients.get_mut(&id).unwrap();
+            if batch > 0 {
+                c.send(ServerMsg::ChunkBatch { n: batch });
+            }
             let far = (view + 2) * (view + 2);
             // Les chunks trop loin s'oublient. Comptes dans la file comme tout message (`Client::send`) : le fil
             // d'ecriture les en retire, et un message non compte faisait passer la file sous zero, donc a une taille
@@ -8034,6 +8062,35 @@ mod tests {
         assert!(msgs.iter().any(|m| matches!(m, ServerMsg::Unload { .. })), "des chunks oublies");
         let weighed: usize = msgs.iter().map(weight).sum();
         assert_eq!(srv.clients[&1].queued.load(std::sync::atomic::Ordering::Relaxed), weighed);
+    }
+
+    /// n° 135 de l'audit Horizon : les chunks partent par lots, chacun suivi de sa fin ; un client qui a repondu une
+    /// fois recoit la taille demandee, et rien de plus tant que deux lots attendent sa reponse.
+    #[test]
+    fn les_chunks_partent_par_lots_accuses() {
+        let mut srv = Server::new(7, None);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [0.5, 120.0, 0.5]);
+        c.ready = true;
+        // Les cinq chunks autour du joueur, faits sur place a la demande.
+        c.view = 1;
+        srv.clients.insert(1, c);
+        let chunks = |rx: &std::sync::mpsc::Receiver<ServerMsg>| {
+            let msgs: Vec<ServerMsg> = rx.try_iter().collect();
+            let n = msgs.iter().filter(|m| matches!(m, ServerMsg::Chunk { .. } | ServerMsg::ChunkShared { .. })).count();
+            let ends: Vec<u16> = msgs.iter().filter_map(|m| if let ServerMsg::ChunkBatch { n } = m { Some(*n) } else { None }).collect();
+            (n, ends)
+        };
+        srv.on_msg(1, ClientMsg::ChunkAck { per_tick: 2 });
+        srv.tick_presence();
+        assert_eq!(chunks(&rx), (2, vec![2]), "un lot de la taille demandee, et sa fin");
+        srv.tick_presence();
+        assert_eq!(chunks(&rx), (2, vec![2]));
+        srv.tick_presence();
+        assert_eq!(chunks(&rx), (0, vec![]), "deux lots sans reponse : on attend");
+        srv.on_msg(1, ClientMsg::ChunkAck { per_tick: 2 });
+        srv.tick_presence();
+        assert_eq!(chunks(&rx), (1, vec![1]), "le dernier chunk");
     }
 
     /// Lot F6 : la pipette prend dans le sac en survie, cree en creatif, ne cree rien en survie.

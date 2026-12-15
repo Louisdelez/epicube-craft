@@ -2972,6 +2972,22 @@ impl App {
                 }
                 // Change en chunk lu par le fil reseau (`net`) : n'arrive jamais ici.
                 ServerMsg::ChunkShared { .. } => {}
+                // n° 135 de l'audit Horizon : un lot de chunks est range (les messages arrivent dans l'ordre) ; on dit au
+                // serveur combien en prendre par tick, selon ce qui attend encore d'etre maille.
+                ServerMsg::ChunkBatch { .. } => {
+                    // Ce qui attend : les chunks a mailler qui ont tous leurs voisins (ceux du bord de la vue attendent les
+                    // leurs, ce n'est pas du travail en retard), et ceux encore a ranger.
+                    let chunks = &self.world.chunks;
+                    let has_all = |&(cx, cz): &(i32, i32)| (-1..=1).all(|dz| (-1..=1).all(|dx| chunks.contains_key(&(cx + dx, cz + dz))));
+                    let waiting = self.dirty.iter().filter(|k| has_all(k)).count() + self.inbox.iter().filter(|m| matches!(m, ServerMsg::Chunk { .. })).count();
+                    let per_tick = match waiting {
+                        0..=24 => 36,
+                        25..=64 => 12,
+                        65..=160 => 4,
+                        _ => 1,
+                    };
+                    self.net.send(ClientMsg::ChunkAck { per_tick });
+                }
                 ServerMsg::Chunk { cx, cz, data } => {
                     let (cx, cz) = self.loc_chunk(cx, cz);
                     // Decode et parcouru dans le fil reseau (voir `net`) ; dans le navigateur, ici.
