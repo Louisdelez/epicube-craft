@@ -15,6 +15,66 @@ fn add(p: [i32; 3], d: [i32; 3]) -> [i32; 3] {
 }
 
 
+/// Les blocs qui reagissent a un tick au hasard (`Server::random_tick`), quelle que soit leur metadonnee ; l'eau qui
+/// porte du kombu a part. Une tranche qui n'en tient aucun est sautee (n° 120, comme Minecraft).
+pub(crate) fn ticks_randomly(b: B) -> bool {
+    static TABLE: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        (0..=B::MAX)
+            .map(|b| {
+                matches!(
+                    b,
+                    LAVA | ABYSS_PORTAL
+                        | blocks::UMIGAME_TAMAGO
+                        | blocks::GAMA_TAMAGO
+                        | blocks::BAKU_TAMAGO
+                        | shared::momen::HOSHI_MOMEN
+                        | shared::glycine::BUD
+                        | shared::yomi::SHIDARE
+                        | shared::yomi::NEJIRE
+                        | SNOW_LAYER
+                        | ICE
+                        | STALACTITE
+                        | shared::kanketsu::TOGE
+                        | shared::kanketsu::FUNKI
+                        | shared::suisho::BUDDING
+                        | blocks::KODAMA
+                        | blocks::HIRUGI_TSURI
+                        | blocks::VOLT_ORE_LIT
+                        | blocks::REISHI
+                        | shared::flowers::GEKKA
+                        | shared::flowers::GEKKA_TOJI
+                        | WHEAT
+                        | CARROT
+                        | SOY
+                        | KABU
+                        | STEM
+                        | SUIKA_STEM
+                        | TEA
+                        | KOKEMOMO
+                        | KAGARI_NAE
+                        | UTSUBO_NAE
+                        | BAMBOO
+                        | TAKENOKO
+                        | TSUTA
+                        | HOZUKI
+                        | GRASS
+                        | KINSHI
+                        | FARMLAND
+                        | CACTUS
+                        | SATOKIBI
+                        | SHIITAKE
+                        | BENITENGU
+                        | KAKAO
+                ) || shared::yomi::is_nylium(b)
+                    || shared::copper::next(b).is_some()
+                    || shared::woods::is_leaves(b)
+                    || shared::woods::is_sapling(b)
+            })
+            .collect()
+    })[b as usize]
+}
+
 impl Server {
     pub(crate) fn is_day(&self) -> bool {
         self.dim == 0 && (self.time * std::f64::consts::TAU).sin() * 3.0 + 0.5 > 0.3
@@ -655,7 +715,7 @@ impl Server {
 
     /// Quelques blocs tires au hasard dans chaque chunk proche d'un joueur.
     pub(crate) fn random_ticks(&mut self) {
-        let mut keys: HashSet<(i32, i32)> = HashSet::new();
+        let mut keys: rustc_hash::FxHashSet<(i32, i32)> = Default::default();
         // G21 : autour de chaque joueur, sa distance de simulation (sans depasser ce qu'il voit charge).
         for c in self.clients.values().filter(|c| c.ready && c.dim == self.dim) {
             let (cx, cz) = c.chunk();
@@ -679,8 +739,10 @@ impl Server {
         let speed = self.game.get(shared::gamerules::RANDOM_TICK_SPEED);
         for key in keys {
             let Some(sc) = self.world.chunks.get(&key) else { continue };
-            // n° 123 : les tranches toutes d'air ou toutes de pierre, ou rien ne reagit, sont sautees.
-            let inert = (0..H / 16).filter(|&s| matches!(sc.c.b.uniform(s), Some(AIR) | Some(blocks::STONE))).fold(0u32, |a, s| a | 1 << s);
+            // n° 120 et 123, comme Minecraft (LevelChunkSection.isRandomlyTicking) : les tranches sans aucun bloc qui
+            // reagisse au hasard (`ticks_randomly`, ou de l'eau qui porte du kombu) sont sautees ; leur palette suffit.
+            let lively = |s: usize| sc.c.b.may_hold(s, ticks_randomly) || (sc.c.b.may_hold(s, |b| b == WATER) && sc.c.m.may_hold(s, |m| (blocks::KELP..=blocks::KELP + 25).contains(&m)));
+            let inert = (0..H / 16).filter(|&s| !lively(s)).fold(0u32, |a, s| a | 1 << s);
             // Comme Minecraft : trois blocs tires au hasard par cube de 16 x 16 x 16 et par tick (24 cubes).
             // La regle vitesse_des_ticks_au_hasard (3) : tant de blocs au hasard par section et par tick.
             for s in 0..H / 16 {
@@ -727,6 +789,8 @@ impl Server {
 
     pub(crate) fn random_tick(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p) else { return };
+        // Tout bloc traite ici est dans `ticks_randomly` (l'eau, pour le kombu, a part) : sinon sa tranche peut etre
+        // sautee (test `ticks_randomly_names_every_block_that_reacts`).
         if b == LAVA {
             return self.lava_ignites(p);
         }
@@ -903,6 +967,63 @@ impl Server {
 #[cfg(test)]
 mod parked_tests {
     use super::*;
+
+    /// n° 120 : le temps des ticks au hasard autour d'un joueur (15 x 15 chunks generes). A lancer pour mesurer :
+    /// `CARGO_PROFILE_VERIF_OPT_LEVEL=3 cargo test --profile verif -p server chrono_ticks_au_hasard -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn chrono_ticks_au_hasard() {
+        let mut srv = Server::new(7, None);
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [8.5, 120.0, 8.5]);
+        c.ready = true;
+        c.view = 7;
+        c.sim = 7;
+        srv.clients.insert(1, c);
+        for x in -7..=7 {
+            for z in -7..=7 {
+                srv.world.ensure((x, z));
+            }
+        }
+        srv.world.updates.clear();
+        let t = std::time::Instant::now();
+        for _ in 0..200 {
+            srv.random_ticks();
+            srv.world.updates.clear();
+            srv.world.changes.clear();
+        }
+        println!("ticks au hasard : {:.3} ms par tick", t.elapsed().as_secs_f64() * 1000.0 / 200.0);
+    }
+
+    /// n° 120 : un bloc absent de `ticks_randomly` (l'eau a part) ne reagit jamais a un tick au hasard : sa tranche
+    /// peut etre sautee sans rien changer.
+    #[test]
+    fn ticks_randomly_names_every_block_that_reacts() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let p = [8, 300, 8];
+        let mobs = srv.mobs.len();
+        for b in 1..4096 {
+            if ticks_randomly(b) || b == WATER {
+                continue;
+            }
+            for m in [0u8, 1, 2, 3, 7, 15, 48, 255] {
+                srv.world.set(p, b, m);
+                let before = srv.world.get(p);
+                srv.world.changes.clear();
+                srv.world.updates.clear();
+                srv.world.ticks.clear();
+                srv.world.ticked.clear();
+                for _ in 0..8 {
+                    srv.random_tick(p);
+                }
+                assert_eq!(srv.world.get(p), before, "bloc {b}, meta {m}");
+                assert!(srv.world.changes.is_empty() && srv.world.ticks.is_empty() && srv.mobs.len() == mobs, "bloc {b}, meta {m}");
+            }
+        }
+        // Et une tranche sans eux est sautee : la pierre, les minerais, l'air.
+        assert!(!ticks_randomly(STONE) && !ticks_randomly(AIR) && ticks_randomly(GRASS) && ticks_randomly(WHEAT));
+    }
 
     /// N° 118 de l'audit : un tick qui arrive dans un chunk decharge est mis de cote, ne tient plus le monde eveille,
     /// et reprend quand le chunk revient.

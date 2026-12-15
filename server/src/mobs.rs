@@ -1732,10 +1732,10 @@ impl Server {
         let crystals: Vec<(u32, Vec3)> = mobs.iter().filter(|m| m.kind == mk::REISEKI && m.hp > 0.0).map(|m| (m.id, m.pos)).collect();
         // G29 : les creatures ne vivent que dans la distance de simulation d'un joueur (ou dans un chunk garde charge),
         // comme les entites de Minecraft ; sans joueur dans la dimension, tout ce qui est charge vit.
-        let sim: Option<HashSet<(i32, i32)>> = {
+        let sim: Option<rustc_hash::FxHashSet<(i32, i32)>> = {
             let near: Vec<((i32, i32), i32)> = self.clients.values().filter(|c| c.ready && c.dim == self.dim).map(|c| (c.chunk(), c.sim.min(c.view.max(5)))).collect();
             (!near.is_empty()).then(|| {
-                let mut keys = HashSet::new();
+                let mut keys = rustc_hash::FxHashSet::default();
                 for ((cx, cz), r) in near {
                     for dz in -r..=r {
                         for dx in -r..=r {

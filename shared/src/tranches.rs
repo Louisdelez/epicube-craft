@@ -243,6 +243,17 @@ impl<T: Copy + PartialEq> Sections<T> {
         }
     }
 
+    /// La tranche `s` peut-elle tenir une valeur pour laquelle `f` est vrai ? Sans rien parcourir : sa palette
+    /// suffit (elle peut garder une valeur qui n'y est plus), et une tranche depliee (`Full`, qui vient de changer)
+    /// est supposee le pouvoir. Vrai parfois a tort, jamais faux a tort.
+    pub fn may_hold(&self, s: usize, mut f: impl FnMut(T) -> bool) -> bool {
+        match &self.parts[s] {
+            Part::Uniform(a) => f(a[0]),
+            Part::Full(_) => true,
+            Part::Packed { pal, .. } => pal.iter().any(|x| f(*x)),
+        }
+    }
+
     /// Une case de `r` a-t-elle une valeur pour laquelle `f` est vrai ? (Une tranche uniforme ne se lit qu'une
     /// fois.)
     pub fn any_in(&self, r: Range<usize>, mut f: impl FnMut(T) -> bool) -> bool {
