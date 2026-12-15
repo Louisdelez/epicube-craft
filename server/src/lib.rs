@@ -637,12 +637,17 @@ fn shared_frame(msg: &ServerMsg, n: usize) -> Option<ServerMsg> {
     Some(ServerMsg::Encoded(std::sync::Arc::new(f)))
 }
 
+/// n° 46 : l'anneau lointain, en chunks autour du joueur (le terrain lointain detaille va jusqu'a 1 024 blocs), et
+/// les chunks qui en partent par tick quand rien ne presse.
+const FAR_RING: i32 = 64;
+const FAR_PER_TICK: usize = 4;
+
 /// Au-dela de tant de blocs changes dans un chunk en un tick, le chunk part en entier (n° 127).
 const BULK_CHANGES: usize = 256;
 
 fn weight(msg: &ServerMsg) -> usize {
     64 + match msg {
-        ServerMsg::Chunk { data, .. } | ServerMsg::ModPart { data, .. } | ServerMsg::PlayerSkin { data, .. } => data.len(),
+        ServerMsg::Chunk { data, .. } | ServerMsg::FarChunk { data, .. } | ServerMsg::ModPart { data, .. } | ServerMsg::PlayerSkin { data, .. } => data.len(),
         ServerMsg::Encoded(f) => f.len(),
         _ => 0,
     }
@@ -661,6 +666,11 @@ struct Client {
     /// qu'il n'a jamais repondu (un client qui ne repond pas n'est pas retenu).
     batches_out: u32,
     chunk_rate: Option<u16>,
+    /// n° 46 : l'anneau lointain : les chunks sauves deja envoyes au loin, ceux qui restent a envoyer (le plus proche
+    /// a la fin), et le chunk d'ou la liste a ete faite.
+    far_sent: HashSet<(i32, i32)>,
+    far_queue: Vec<(i32, i32)>,
+    far_at: Option<(i32, i32)>,
     /// Arrivee de la connexion : sans s'etre presente a temps (`GREETING`), on la ferme.
     born: Instant,
     name: String,
@@ -881,6 +891,12 @@ struct Client {
 }
 
 impl Client {
+    /// n° 46 : l'anneau lointain repart de zero (une autre dimension).
+    fn forget_far(&mut self) {
+        self.far_sent.clear();
+        self.far_queue.clear();
+        self.far_at = None;
+    }
     /// Encaisse un coup de `dmg` a travers l'armure : les pieces s'usent (et cassent), le reste passe.
     /// Renvoie les degats subis. `roll` : un tirage de 0 a 1, pour la Solidite.
     /// Somme des niveaux de l'enchantement `e` sur les pieces portees.
@@ -1764,6 +1780,9 @@ impl Client {
                         same_process: false,
                         batches_out: 0,
                         chunk_rate: None,
+                        far_sent: HashSet::new(),
+                        far_queue: Vec::new(),
+                        far_at: None,
                         born: now,
                         name: String::new(),
                         score: 0,
@@ -5071,6 +5090,7 @@ impl Server {
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.sent.clear();
+        c.forget_far();
         c.send(ServerMsg::Dimension { dim, pos: c.pos });
         for m in msgs {
             c.send(m);
@@ -5099,6 +5119,7 @@ impl Server {
         c.on_ground = true;
         c.air = 10.0;
         c.sent.clear();
+        c.forget_far();
         c.moved = true;
         c.stats_dirty = true;
         c.send(ServerMsg::Dimension { dim: to, pos });
@@ -7530,14 +7551,69 @@ impl Server {
             match gone.len() {
                 0 => {}
                 1 => c.send(ServerMsg::Unload { cx: gone[0].0, cz: gone[0].1 }),
-                _ => c.send(ServerMsg::UnloadMany { list: gone }),
+                _ => c.send(ServerMsg::UnloadMany { list: gone.clone() }),
+            }
+            // n° 46 : l'anneau lointain, quand les vrais chunks ne pressent pas (rien parti ce tick, la file courte).
+            if dim == 0 {
+                // Un chunk sorti de la vue peut avoir change pendant que le joueur l'avait : il repart au loin.
+                for k in gone {
+                    c.far_sent.remove(&k);
+                    c.far_queue.push(k);
+                }
+                let idle = batch == 0 && c.queued.load(std::sync::atomic::Ordering::Relaxed) < 256 << 10;
+                self.far_ring(id, center, view, idle);
             }
         }
+        self.world.far_changed.clear();
 
         if self.tick % TPS as u64 == 0 {
             let clients = &self.clients;
             let forced = &self.ordres.forced;
             self.world.unload_unused(|key| forced.contains(&(dim, key.0, key.1)) || clients.values().any(|c| c.dim == dim && c.sent.contains(key)));
+        }
+    }
+
+    /// n° 46 de l'audit Horizon, l'anneau lointain : les chunks sauves (ceux que le monde a changes) au-dela de la
+    /// vue du joueur, jusqu'a `FAR_RING` chunks, les plus proches d'abord, `FAR_PER_TICK` par tick quand rien ne
+    /// presse ; lus tels quels, jamais charges ni simules. Son terrain lointain les montre a la place de la graine.
+    fn far_ring(&mut self, id: u32, center: (i32, i32), view: i32, idle: bool) {
+        let outside = |k: &(i32, i32)| {
+            let (dx, dz) = (k.0 - center.0, k.1 - center.1);
+            let d = dx * dx + dz * dz;
+            d > view * view && d <= FAR_RING * FAR_RING
+        };
+        let changed = std::mem::take(&mut self.world.far_changed);
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        for &k in &changed {
+            if c.far_sent.remove(&k) || (c.far_at.is_some() && outside(&k)) {
+                c.far_queue.push(k);
+            }
+        }
+        let moved = c.far_at.map_or(true, |a| (a.0 - center.0).abs().max((a.1 - center.1).abs()) > 8);
+        if moved {
+            let sent = c.far_sent.clone();
+            let mut list: Vec<(i32, (i32, i32))> =
+                self.world.saved_chunks().iter().filter(|k| outside(k) && !sent.contains(k)).map(|&k| ((k.0 - center.0).pow(2) + (k.1 - center.1).pow(2), k)).collect();
+            list.sort_unstable_by_key(|e| std::cmp::Reverse(*e));
+            let c = self.clients.get_mut(&id).unwrap();
+            c.far_queue = list.into_iter().map(|e| e.1).collect();
+            c.far_at = Some(center);
+        }
+        self.world.far_changed = changed;
+        if !idle {
+            return;
+        }
+        for _ in 0..FAR_PER_TICK {
+            let Some(c) = self.clients.get_mut(&id) else { return };
+            let Some(k) = c.far_queue.pop() else { return };
+            if c.far_sent.contains(&k) || c.sent.contains(&k) || !outside(&k) || !self.world.saved_chunks().contains(&k) {
+                continue;
+            }
+            let c = self.clients.get_mut(&id).unwrap();
+            c.far_sent.insert(k);
+            if let Some(data) = self.world.far_data(k) {
+                self.clients[&id].send(ServerMsg::FarChunk { cx: k.0, cz: k.1, data });
+            }
         }
     }
 
@@ -8094,6 +8170,46 @@ mod tests {
         srv.on_msg(1, ClientMsg::ChunkAck { per_tick: 2 });
         srv.tick_presence();
         assert_eq!(chunks(&rx), (1, vec![1]), "le dernier chunk");
+    }
+
+    /// n° 46 de l'audit Horizon : les chunks sauves au-dela de la vue partent au loin, une fois, et de nouveau quand
+    /// ils changent ; jamais ceux de la vue, ni ceux que le monde n'a pas touches.
+    #[test]
+    fn l_anneau_lointain_envoie_les_chunks_sauves() {
+        let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../target/essais-anneau-lointain"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut srv = Server::new(7, Some(dir.clone()));
+        let mark = |srv: &mut Server, key: (i32, i32), b: blocks::B| {
+            srv.world.ensure(key);
+            srv.world.set([key.0 * 16 + 3, 300, key.1 * 16 + 5], b, 0);
+            srv.world.unload_unused(|k| *k != key);
+        };
+        mark(&mut srv, (20, 0), blocks::STONE);
+        mark(&mut srv, (1, 0), blocks::STONE);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [0.5, 120.0, 0.5]);
+        c.ready = true;
+        c.view = 2;
+        srv.clients.insert(1, c);
+        let far = |srv: &mut Server| {
+            let mut got = Vec::new();
+            for _ in 0..30 {
+                srv.tick_presence();
+                for m in rx.try_iter() {
+                    if let ServerMsg::FarChunk { cx, cz, data } = m {
+                        got.push(((cx, cz), shared::chunk::Chunk::decode(&data).map(|c| c.get(3, 300, 5))));
+                    }
+                }
+            }
+            got
+        };
+        assert_eq!(far(&mut srv), vec![((20, 0), Some(blocks::STONE))], "le chunk sauve au loin, pas celui de la vue");
+        assert_eq!(far(&mut srv), vec![], "une seule fois");
+        mark(&mut srv, (20, 0), blocks::GOLD_BLOCK);
+        assert_eq!(far(&mut srv), vec![((20, 0), Some(blocks::GOLD_BLOCK))], "de nouveau quand il change");
+        disque::attendre();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Lot F6 : la pipette prend dans le sac en survie, cree en creatif, ne cree rien en survie.

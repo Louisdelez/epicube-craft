@@ -578,6 +578,11 @@ pub struct World {
     /// Les chunks encodes pour le reseau, gardes tant qu'ils ne changent pas : un chunk n'est encode qu'une fois
     /// pour tous les joueurs qui le recoivent (n° 128). Tout ce qui change un chunk l'oublie ici.
     pub encoded: HashMap<(i32, i32), std::sync::Arc<Vec<u8>>>,
+    /// n° 46 de l'audit Horizon (l'anneau lointain) : les chunks sauves sur le disque, ceux que le monde a changes
+    /// (batis, creuses, peuples) ; lus du dossier au premier usage. Et ceux qui viennent d'etre ecrits : les joueurs
+    /// qui les ont au loin les recoivent de nouveau.
+    saved: Option<HashSet<(i32, i32)>>,
+    pub far_changed: Vec<(i32, i32)>,
     /// Ordre d'arrivee du prochain tick planifie.
     pub tick_seq: u64,
     /// Tick en cours (pour planifier).
@@ -710,6 +715,8 @@ impl World {
             ticked: HashSet::new(),
             parked: HashMap::new(),
             encoded: HashMap::new(),
+            saved: None,
+            far_changed: Vec::new(),
             tick_seq: 0,
             now: 0,
             falling: Vec::new(),
@@ -854,6 +861,53 @@ impl World {
     /// Un chunk deja sauve sur le disque (sans le charger).
     pub fn on_disk(&self, key: (i32, i32)) -> bool {
         self.chunk_path(key).is_some_and(|p| p.exists())
+    }
+
+    /// n° 46 : les chunks sauves sur le disque (lus du dossier la premiere fois).
+    pub fn saved_chunks(&mut self) -> &HashSet<(i32, i32)> {
+        if self.saved.is_none() {
+            let prefix = if self.dim == 0 { "c_".to_string() } else { format!("d{}_c_", self.dim) };
+            let mut set = HashSet::new();
+            if let Some(entries) = self.dir.as_ref().and_then(|d| std::fs::read_dir(d).ok()) {
+                for e in entries.flatten() {
+                    let name = e.file_name();
+                    let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(prefix.as_str())).and_then(|n| n.strip_suffix(".bin")) else { continue };
+                    let mut it = rest.split('_');
+                    if let (Some(Ok(x)), Some(Ok(z)), None) = (it.next().map(str::parse), it.next().map(str::parse), it.next()) {
+                        set.insert((x, z));
+                    }
+                }
+            }
+            self.saved = Some(set);
+        }
+        self.saved.get_or_insert_with(HashSet::new)
+    }
+
+    /// n° 46 : un chunk tel que le monde le garde, compresse pour le reseau, sans le charger ni le simuler : de la
+    /// memoire s'il y est (la version la plus recente), sinon du disque.
+    pub fn far_data(&mut self, key: (i32, i32)) -> Option<Vec<u8>> {
+        if self.chunks.contains_key(&key) {
+            return Some(shared::chunk::wire(&self.encoded(key)));
+        }
+        let data = disque::lire_seulement(&self.chunk_path(key)?)?;
+        if shared::chunk::is_wire(&data) {
+            return Some(data);
+        }
+        let shift = if self.dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
+        let c = Chunk::decode(&data).or_else(|| Chunk::decode_legacy(&data, shift))?;
+        Some(shared::chunk::wire(&c.encode()))
+    }
+
+    /// Un chunk vient d'etre ecrit : il est sauve, et ceux qui l'ont au loin le recevront de nouveau.
+    fn note_written(&mut self, key: (i32, i32)) {
+        if self.dir.is_some() {
+            // La liste d'abord (le fichier n'est peut-etre pas encore sur le disque).
+            self.saved_chunks();
+            if let Some(s) = self.saved.as_mut() {
+                s.insert(key);
+            }
+            self.far_changed.push(key);
+        }
     }
 
     fn chunk_path(&self, key: (i32, i32)) -> Option<PathBuf> {
@@ -1335,6 +1389,7 @@ impl World {
             if let Some(c) = self.chunks.remove(&key) {
                 if c.modified {
                     self.write_chunk(key, &c);
+                    self.note_written(key);
                 }
             }
         }
@@ -1350,6 +1405,7 @@ impl World {
                 c.c.compact();
             }
             self.write_chunk(key, &self.chunks[&key]);
+            self.note_written(key);
             if let Some(c) = self.chunks.get_mut(&key) {
                 c.modified = false;
             }

@@ -332,6 +332,11 @@ const MAGIC16: &[u8; 4] = b"\xFFB16";
 /// Un chunk encode puis compresse pour le reseau (voir `wire`).
 const MAGIC_Z: &[u8; 4] = b"\xFFZ16";
 
+/// Deja compresse par `wire` (tel que le serveur le garde sur le disque) ?
+pub fn is_wire(data: &[u8]) -> bool {
+    data.starts_with(MAGIC_Z)
+}
+
 /// Compresse un chunk encode (`Chunk::encode`) pour l'envoyer : `Chunk::decode` lit les deux formes.
 pub fn wire(encoded: &[u8]) -> Vec<u8> {
     use miniz_oxide::deflate::core::{compress, create_comp_flags_from_zip_params, CompressorOxide, TDEFLFlush, TDEFLStatus};

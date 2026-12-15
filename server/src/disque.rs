@@ -82,6 +82,16 @@ fn confier(path: PathBuf, data: Vec<u8>, z: bool) {
     }
 }
 
+/// Les octets de `path` tels que `lire` les verrait (la version confiee au fil d'ecriture d'abord), sans rien
+/// mettre de cote : pour un simple coup d'oeil (n° 46, l'anneau lointain), un fichier illisible reste a sa place.
+pub fn lire_seulement(path: &Path) -> Option<Vec<u8>> {
+    let attente = en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned();
+    match attente {
+        Some(d) => Some(Vec::clone(&d)),
+        None => fs::read(path).ok(),
+    }
+}
+
 /// Attend que tout ce qui a ete confie au fil d'ecriture soit sur le disque (avant d'arreter le jeu).
 pub fn attendre() {
     let attente = en_attente();

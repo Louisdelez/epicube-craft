@@ -22,7 +22,10 @@
 //!   terrain (`far_faded` dans le shader) ; celles qu'elle remplace restent entieres dessous jusqu'au bout, et une
 //!   tuile que rien ne remplace s'efface de meme (`Far::fade`).
 //!
-//! Ce que les joueurs ont change n'y est pas : le terrain lointain est celui de la generation.
+//! - Ce que les joueurs ont change (n° 46, l'anneau lointain d'Horizon) : le serveur envoie, au-dela de la vue, les
+//!   chunks qu'il a sauves (`ServerMsg::FarChunk`) ; leurs resumes passent avant ceux de la generation
+//!   (`ChunkCache::edited`), et les tuiles fines qui les couvrent sont refaites (`Far::edited`). Plus loin que le
+//!   detail (1 024 blocs), le terrain reste celui de la graine.
 use shared::blocks::{self, Shape, AIR, B, GRASS, ICE, LAVA, SNOW, SNOW_LAYER, STONE, WATER};
 use shared::chunk::{Chunk, H};
 use shared::gen::{Pays, Seed};
@@ -140,9 +143,16 @@ fn fluid(b: B) -> bool {
 }
 
 /// Le resume d'un chunk genere : ses 256 colonnes (x + 16 z). Sous le sol, les grottes sont comblees (on ne les voit
-/// pas de loin) ; a plus de 48 blocs sous le sol, tout est de la pierre.
+/// pas de loin) ; a plus de 48 blocs sous le sol le plus bas du chunk, tout est de la pierre. Le plus bas du chunk,
+/// pas celui de la colonne : ce qui depasse du sol, une falaise ou une tour batie (n° 46), garde ses blocs sur toute
+/// sa hauteur.
 pub fn summarize(c: &Chunk) -> Vec<Column> {
     let mut out = Vec::with_capacity(256);
+    let solid_ground = |x: usize, y: usize, z: usize| {
+        let b = c.get(x, y, z);
+        far_block(b).is_some_and(|f| !grows(f) && !fluid(f) && f != LAVA) && !c.wet_at(x, y, z)
+    };
+    let low = (0..256).filter_map(|i| (0..=c.top(i % 16, i / 16).unwrap_or(0)).rev().find(|&y| solid_ground(i % 16, y, i / 16))).min().unwrap_or(0);
     let mut mat: Vec<Option<B>> = vec![None; H];
     for z in 0..16 {
         for x in 0..16 {
@@ -162,7 +172,7 @@ pub fn summarize(c: &Chunk) -> Vec<Column> {
             let mut col = Column::new();
             let mut from = 0usize;
             if let Some(g) = ground {
-                let deep = g.saturating_sub(48);
+                let deep = g.min(low).saturating_sub(48);
                 push(&mut col, 0, deep as i32, STONE);
                 let mut last = STONE;
                 for (y, m) in mat.iter().enumerate().take(g + 1).skip(deep) {
@@ -400,11 +410,14 @@ fn clamp_i32(v: i64) -> i32 {
 pub struct ChunkCache {
     map: HashMap<(i32, i32), Arc<Vec<Column>>>,
     order: VecDeque<(i32, i32)>,
+    /// n° 46 : les resumes des chunks que le serveur a envoyes au loin (changes par le monde) : ils passent avant
+    /// ceux de la generation, et ne partent jamais (ni du cache, ni quand le terrain lointain s'arrete).
+    edited: HashMap<(i32, i32), Arc<Vec<Column>>>,
 }
 
 impl ChunkCache {
     fn get(&self, k: (i32, i32)) -> Option<Arc<Vec<Column>>> {
-        self.map.get(&k).cloned()
+        self.edited.get(&k).or_else(|| self.map.get(&k)).cloned()
     }
     fn put(&mut self, k: (i32, i32), v: Arc<Vec<Column>>) {
         if self.map.insert(k, v).is_none() {
@@ -816,6 +829,24 @@ pub struct Ready {
 
 type Done = (Seed, Key, bool, Mesh);
 
+/// n° 46 : les tuiles fines (niveaux 0 a `DETAIL_LEVEL`) dont les colonnes lisent le chunk `k` (le sien, et la
+/// bordure d'une case autour).
+fn tiles_over(k: (i32, i32)) -> Vec<Key> {
+    let mut out = Vec::new();
+    for level in 0..=DETAIL_LEVEL {
+        let probe = Key { level, x: 0, z: 0 };
+        let (size, cell) = (probe.size(), probe.cell() as i64);
+        let span = |c: i32| ((c as i64 * 16 - cell).div_euclid(size), (c as i64 * 16 + 16 + cell - 1).div_euclid(size));
+        let ((x0, x1), (z0, z1)) = (span(k.0), span(k.1));
+        for x in x0..=x1 {
+            for z in z0..=z1 {
+                out.push(Key { level, x: x as i32, z: z as i32 });
+            }
+        }
+    }
+    out
+}
+
 /// Le choix et la fabrication des tuiles (le cote processeur).
 pub struct Far {
     seed: Option<Seed>,
@@ -852,6 +883,11 @@ pub struct Far {
     /// attente, au moins une tuile des vrais chunks).
     since: Option<Instant>,
     pub complete: Option<f32>,
+    /// n° 46 : les chunks venus du serveur, resumes sur les fils, et les tuiles fines a refaire a cause d'eux (une
+    /// tuile deja en route quand un chunk arrive sera refaite encore : `stale_again`).
+    edits: (Sender<(i32, i32)>, Receiver<(i32, i32)>),
+    stale: HashSet<Key>,
+    stale_again: HashSet<Key>,
 }
 
 impl Default for Far {
@@ -885,7 +921,37 @@ impl Far {
             leaving: HashMap::new(),
             since: None,
             complete: None,
+            edits: channel(),
+            stale: HashSet::new(),
+            stale_again: HashSet::new(),
         }
+    }
+
+    /// n° 46 : un chunk sauve envoye par le serveur au-dela de la vue (`ServerMsg::FarChunk`, coordonnees du monde) :
+    /// resume sur un fil, il remplace celui de la generation, et les tuiles fines qui le lisent seront refaites.
+    pub fn edited(&mut self, cx: i32, cz: i32, data: Vec<u8>) {
+        let (cache, tx) = (self.cache.clone(), self.edits.0.clone());
+        let job = move || {
+            if let Some(c) = Chunk::decode(&data) {
+                let s = Arc::new(summarize(&c));
+                cache.lock().unwrap_or_else(|e| e.into_inner()).edited.insert((cx, cz), s);
+                let _ = tx.send((cx, cz));
+            }
+        };
+        // Sans fils (le web), sur place ; la reserve n'en refuse pas tant qu'elle a des fils.
+        if self.jobs.is_none() {
+            job();
+        } else {
+            shared::fils::confier(shared::fils::Urgence::Lointain, job);
+        }
+    }
+
+    /// Un autre monde : les chunks envoyes au loin par l'ancien serveur ne valent plus.
+    pub fn forget_edits(&mut self) {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).edited.clear();
+        while self.edits.1.try_recv().is_ok() {}
+        self.stale.clear();
+        self.stale_again.clear();
     }
 
     /// Plus rien (on quitte le monde, ou on n'en veut plus) ; renvoie vrai si la carte doit tout oublier.
@@ -903,7 +969,11 @@ impl Far {
         self.leaving.clear();
         self.at = None;
         self.dirty = true;
-        *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = ChunkCache::default();
+        self.stale.clear();
+        self.stale_again.clear();
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        let edited = std::mem::take(&mut cache.edited);
+        *cache = ChunkCache { edited, ..ChunkCache::default() };
         had
     }
 
@@ -926,9 +996,21 @@ impl Far {
         if self.leaving.len() != before {
             self.version += 1;
         }
+        while let Ok(k) = self.edits.1.try_recv() {
+            for t in tiles_over(k) {
+                if self.asked.get(&t) == Some(&true) {
+                    self.stale_again.insert(t);
+                }
+                self.stale.insert(t);
+            }
+            self.dirty = true;
+        }
         while let Ok((seed, key, detailed, mesh)) = self.done.try_recv() {
             self.dirty = true;
             self.asked.remove(&key);
+            if detailed && !self.stale_again.remove(&key) {
+                self.stale.remove(&key);
+            }
             // Une tuile echantillonnee ne remplace pas celle des vrais chunks.
             if Some(seed) == self.seed && (detailed || self.made(&key) != Some(true)) {
                 self.ready.retain(|r| r.key != key);
@@ -982,6 +1064,7 @@ impl Far {
             match self.made(&k) {
                 None => miss.push((false, k.reach(cam), k)),
                 Some(false) if k.level <= DETAIL_LEVEL && !inside(k, cam, coming * coming) => miss.push((true, k.reach(cam), k)),
+                Some(true) if self.stale.contains(&k) && !inside(k, cam, coming * coming) => miss.push((true, k.reach(cam), k)),
                 _ => {}
             }
         }
@@ -1237,6 +1320,57 @@ mod tests {
             assert!(col.last().unwrap().max <= top + 1);
             assert!(col.windows(2).all(|p| p[0].max <= p[1].min));
         }
+    }
+
+    /// n° 46 : un chunk change par le monde passe avant celui de la generation dans les tuiles fines.
+    #[test]
+    fn an_edited_chunk_shows_in_the_detailed_tiles() {
+        let seed = Seed::current(7);
+        let mut c = shared::gen::generate(0, seed, 1, 0);
+        for y in 200..240 {
+            c.set(3, y, 5, blocks::GOLD_BLOCK);
+        }
+        let cache = Mutex::new(ChunkCache::default());
+        cache.lock().unwrap().edited.insert((1, 0), Arc::new(summarize(&c)));
+        // La tuile du chunk (niveau 0, un bloc par case) : la colonne d'or y est, bordure comprise.
+        let grid = detail_grid(seed, Key { level: 0, x: 1, z: 0 }, &cache, None);
+        assert!(grid[(3 + 1) + (5 + 1) * SIDE].iter().any(|s| s.b == blocks::GOLD_BLOCK && s.max >= 240));
+        // Les tuiles a refaire : celles qui le couvrent, et leurs voisines dont la bordure le lit.
+        let t = tiles_over((1, 0));
+        assert_eq!(t.iter().filter(|k| k.level == 0).count(), 9);
+        assert!(t.contains(&Key { level: 0, x: 1, z: 0 }) && t.contains(&Key { level: 2, x: 0, z: 0 }) && t.contains(&Key { level: 2, x: 0, z: -1 }));
+        assert!(!t.contains(&Key { level: 0, x: 3, z: 0 }));
+    }
+
+    /// n° 46 : une tuile fine deja faite est redemandee quand un chunk qu'elle lit arrive du serveur.
+    #[test]
+    fn an_edited_chunk_remakes_its_tiles() {
+        let w = wish(4096.0);
+        let mut f = Far::new();
+        f.update(&w);
+        let cam = [w.cam[0] as i64, w.cam[1] as i64];
+        let coming = (w.view as i64 - 1) * 16;
+        let k = *f.wanted.iter().filter(|k| k.level == DETAIL_LEVEL && !inside(**k, cam, coming * coming)).min_by_key(|k| k.reach(cam)).unwrap();
+        // Toutes faites, des vrais chunks : plus rien a demander.
+        let all: Vec<Key> = f.wanted.clone();
+        for t in all {
+            f.have.insert(t, true);
+        }
+        f.asked.clear();
+        f.dirty = true;
+        f.update(&w);
+        assert!(f.asked.is_empty());
+        let [x, z] = k.origin();
+        let ck = ((x / 16) as i32, (z / 16) as i32);
+        let c = shared::gen::generate(0, w.seed, ck.0, ck.1);
+        f.edited(ck.0, ck.1, c.encode());
+        let t = Instant::now();
+        while f.asked.get(&k) != Some(&true) && t.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(20));
+            f.update(&w);
+        }
+        assert_eq!(f.asked.get(&k), Some(&true), "la tuile est refaite des chunks");
+        assert!(f.cache.lock().unwrap().edited.contains_key(&ck));
     }
 
     #[test]

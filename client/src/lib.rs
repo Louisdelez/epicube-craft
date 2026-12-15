@@ -2954,6 +2954,7 @@ impl App {
                         self.seed_label = Some(seed.to_string());
                     }
                     self.world_seed = shared::gen::Seed::new(seed, gen);
+                    gfx.far.forget_edits();
                     self.set_origin(spawn);
                     self.pos = self.loc(spawn);
                     self.dim = dim;
@@ -3032,6 +3033,8 @@ impl App {
                     let keys: Vec<(i32, i32)> = list.iter().map(|&(cx, cz)| self.loc_chunk(cx, cz)).collect();
                     self.unload_chunks(gfx, &keys);
                 }
+                // n° 46 : un chunk change par le monde, au-dela de la vue, pour le terrain lointain seulement.
+                ServerMsg::FarChunk { cx, cz, data } => gfx.far.edited(cx, cz, data),
                 ServerMsg::BlockChange { pos, b, m } => {
                     let p = self.loc_cell(pos);
                     // La reponse a un bloc casse d'avance : deja a jour, rien a refaire.

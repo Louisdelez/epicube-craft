@@ -18,7 +18,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 const MAGIC: &[u8; 4] = b"ELOD";
-const FORMAT: u32 = 1;
+/// 2 : les resumes gardent tout ce qui depasse du sol le plus bas du chunk (n° 46).
+const FORMAT: u32 = 2;
 const HEADER: u64 = 16;
 /// Un enregistrement : x et z du chunk, puis la longueur des colonnes compressees.
 const RECORD: u64 = 12;

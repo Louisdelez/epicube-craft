@@ -6,7 +6,8 @@ use std::io::{self, Read, Write};
 /// 52 : les chunks voyagent compresses (`chunk::wire`).
 /// 53 : les lots de chunks et leurs accuses (`ServerMsg::ChunkBatch`, `ClientMsg::ChunkAck`), les chunks oublies
 /// ensemble (`ServerMsg::UnloadMany`).
-pub const PROTOCOL_VERSION: u32 = 53;
+/// 54 : l'anneau lointain (`ServerMsg::FarChunk`).
+pub const PROTOCOL_VERSION: u32 = 54;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -931,6 +932,10 @@ pub enum ServerMsg {
     ChunkBatch { n: u16 },
     /// n° 32 : des chunks a oublier, tous ceux d'un tick (une teleportation en oublie des centaines).
     UnloadMany { list: Vec<(i32, i32)> },
+    /// n° 46 de l'audit Horizon, l'anneau lointain : un chunk sauve (que le monde a change), au-dela de la vue, pour
+    /// le terrain lointain seulement (jamais simule, jamais dessine en vrai). Compresse (`chunk::wire`), en
+    /// coordonnees du monde.
+    FarChunk { cx: i32, cz: i32, data: Vec<u8> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).
