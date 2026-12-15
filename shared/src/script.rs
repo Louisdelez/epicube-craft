@@ -94,7 +94,9 @@ impl Ctx {
 /// module Go peut avoir ete coupe au milieu de son ramasse-miettes ou d'une ecriture dans une table, avec ses verrous
 /// pris. La reutiliser, c'est le voir mourir plus loin (« bad sweepgen », « unlock of unlocked lock », « concurrent
 /// map writes »). Elle est donc jetee, et le script repart de zero (une nouvelle instance, son demarrage refait) a
-/// l'appel suivant ; apres `RESTART_MAX` reprises sans un appel reussi, il reste arrete.
+/// l'appel suivant ; apres `RESTART_MAX` reprises sans un appel reussi, il se repose (`rest`) : 15 s, puis le double a
+/// chaque fois, jusqu'a 10 min. Un ordinateur un moment trop charge ne coupe donc pas pour toute la partie une
+/// extension comme la mini-carte, et un script qui boucle sans fin ne coute presque plus rien.
 pub struct Script {
     live: Option<Live>,
     module: Module,
@@ -103,6 +105,9 @@ pub struct Script {
     side: Side,
     /// Reprises depuis le dernier appel reussi.
     restarts: u32,
+    /// Arrete jusque-la (apres `RESTART_MAX` reprises), et combien de fois il s'est deja repose.
+    rest_until: Option<Instant>,
+    rests: u32,
     /// Pourquoi l'instance a ete jetee.
     broken: String,
 }
@@ -115,8 +120,13 @@ struct Live {
     handle: TypedFunc<(u32, u32, u32), u64>,
 }
 
-/// Reprises d'un script coupe en route, sans un appel reussi entre elles, avant qu'il reste arrete.
+/// Reprises d'un script coupe en route, sans un appel reussi entre elles, avant qu'il se repose.
 pub const RESTART_MAX: u32 = 3;
+
+/// Le repos d'un script apres sa `n`-ieme serie de reprises ratees : 15 s, 30 s, 1 min... jusqu'a 10 min.
+fn rest(n: u32) -> Duration {
+    Duration::from_secs((15u64 << n.min(6)).min(600))
+}
 
 /// Le moteur WebAssembly, partage par tous les scripts, et son horloge.
 fn engine() -> &'static Engine {
@@ -401,14 +411,19 @@ impl Script {
             .map_err(|e| e.to_string())?;
         wasi(&mut linker, &module).map_err(|e| e.to_string())?;
         let live = start(&module, &linker, api.clone(), side)?;
-        Ok(Script { live: Some(live), module, linker, api, side, restarts: 0, broken: String::new() })
+        Ok(Script { live: Some(live), module, linker, api, side, restarts: 0, rest_until: None, rests: 0, broken: String::new() })
     }
 
     /// Donne au script un evenement ou une commande (`kind`), avec `ms` millisecondes pour repondre.
     pub fn handle(&mut self, kind: u32, args: &[Val], ms: u64) -> Result<Vec<Val>, String> {
         if self.live.is_none() {
             if self.restarts >= RESTART_MAX {
-                return Err(format!("le script est arrêté ({})", self.broken));
+                // Au repos ; le repos fini, une nouvelle serie de reprises.
+                if self.rest_until.is_some_and(|t| Instant::now() < t) {
+                    return Err(format!("le script est arrêté ({})", self.broken));
+                }
+                self.restarts = 0;
+                self.rest_until = None;
             }
             // Une nouvelle instance : le jeu sait que ses declarations (commandes, blocs...) sont celles du
             // chargement, deja faites (`crate::mods::restarting`).
@@ -419,7 +434,8 @@ impl Script {
                 Err(e) => {
                     self.restarts = RESTART_MAX;
                     self.broken = format!("il n'a pas pu repartir : {e}");
-                    return Err(format!("le script est arrêté ({})", self.broken));
+                    let pause = self.rest_now();
+                    return Err(format!("le script est arrêté ({}) ; il réessaiera dans {} s", self.broken, pause.as_secs()));
                 }
             }
         }
@@ -450,6 +466,7 @@ impl Script {
         let out = match run {
             Ok(reply) => {
                 self.restarts = 0;
+                self.rests = 0;
                 if let Some(e) = failed {
                     return Err(e);
                 }
@@ -464,7 +481,20 @@ impl Script {
         // L'instance est jetee : elle ne sert plus, quoi qu'elle ait en memoire.
         self.live = None;
         self.broken = out.clone();
-        Err(if self.restarts >= RESTART_MAX { format!("{out} ; le script est arrêté après {RESTART_MAX} reprises") } else { format!("{out} ; le script repart de zéro") })
+        Err(if self.restarts >= RESTART_MAX {
+            let pause = self.rest_now();
+            format!("{out} ; le script est arrêté après {RESTART_MAX} reprises, il réessaiera dans {} s", pause.as_secs())
+        } else {
+            format!("{out} ; le script repart de zéro")
+        })
+    }
+
+    /// Le script se repose (apres `RESTART_MAX` reprises ratees) : combien de temps.
+    fn rest_now(&mut self) -> Duration {
+        let pause = rest(self.rests);
+        self.rests += 1;
+        self.rest_until = Some(Instant::now() + pause);
+        pause
     }
 
     /// Le script tourne-t-il encore (ou repartira-t-il au prochain appel) ?
@@ -577,8 +607,8 @@ mod tests {
         assert!(script.alive());
     }
 
-    /// Un script coupe a chaque appel (une boucle sans fin) reprend `RESTART_MAX` fois, puis reste arrete : il ne
-    /// coute plus rien au jeu.
+    /// Un script coupe a chaque appel (une boucle sans fin) reprend `RESTART_MAX` fois, puis se repose : il ne coute
+    /// plus rien au jeu ; le repos fini, il reessaie, et se repose ensuite deux fois plus longtemps.
     #[test]
     fn a_script_cut_every_time_stops() {
         let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../essais-go/essai/mod.wasm")).unwrap();
@@ -609,5 +639,14 @@ mod tests {
         let e = script.handle(kind::EVENT, &tick, 1000).unwrap_err();
         assert!(e.contains("le script est arrêté") && began.elapsed() < Duration::from_millis(5), "{e}");
         assert_eq!(starts.get(), 1 + RESTART_MAX);
+        // Le repos fini : une nouvelle serie de reprises, puis un repos deux fois plus long.
+        script.rest_until = Some(Instant::now());
+        for _ in 1..RESTART_MAX {
+            assert!(script.handle(kind::EVENT, &tick, 10).unwrap_err().contains("repart"));
+        }
+        let e = script.handle(kind::EVENT, &tick, 10).unwrap_err();
+        assert!(e.contains("réessaiera dans 30 s"), "{e}");
+        assert_eq!(starts.get(), 1 + 2 * RESTART_MAX);
+        assert_eq!((rest(0).as_secs(), rest(1).as_secs(), rest(10).as_secs()), (15, 30, 600));
     }
 }

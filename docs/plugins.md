@@ -138,4 +138,4 @@ Prenez l'habitude de préfixer le nom d'un événement par l'identifiant de celu
 
 ## Sécurité
 
-Un plugin tourne dans le même bac à sable WebAssembly qu'un mod : pas d'accès aux fichiers, au réseau ni au système, 512 Mo de mémoire au plus, 100 ms par événement et 1 s par commande. Un plugin interrompu en route est relancé de zéro à l'appel suivant (sa mémoire enregistrée reste), et reste arrêté après trois interruptions de suite. Un plugin qui échoue est signalé dans le journal (`[plugin nom] ...`) et le serveur continue.
+Un plugin tourne dans le même bac à sable WebAssembly qu'un mod : pas d'accès aux fichiers, au réseau ni au système, 512 Mo de mémoire au plus, 100 ms par événement et 1 s par commande. Un plugin interrompu en route est relancé de zéro à l'appel suivant (sa mémoire enregistrée reste), et se repose après trois interruptions de suite (15 s, puis deux fois plus longtemps à chaque nouvel échec, 10 min au plus). Un plugin qui échoue est signalé dans le journal (`[plugin nom] ...`) et le serveur continue.
