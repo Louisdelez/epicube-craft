@@ -1,6 +1,7 @@
 //! Calcul de la lumiere et construction du maillage d'un chunk.
 use crate::atlas::tile_uv;
 use crate::gfx::{MeshData, Vtx};
+use crate::lumiere::Light;
 use shared::blocks::*;
 use shared::chunk::{idx, Chunk, H};
 use std::collections::HashMap;
@@ -406,7 +407,7 @@ pub const ALL_SECTIONS: u32 = (1 << crate::gfx::SECTIONS) - 1;
 /// `kept` : la lumiere gardee des neuf chunks (n° 82 et 85), dans l'ordre (dz + 1) * 3 + dx + 1 ; elle n'est alors
 /// pas recalculee, et le maillage ne la rend pas (`light` vide). Sans elle, elle est calculee de zero sur toute la
 /// hauteur.
-pub fn mesh_sections<C: std::borrow::Borrow<Chunk>>(chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>, kept: Option<[&[u8]; 9]>, mask: u32) -> Option<MeshData> {
+pub fn mesh_sections<C: std::borrow::Borrow<Chunk>>(chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>, kept: Option<[&Light; 9]>, mask: u32) -> Option<MeshData> {
     // Les grandes grilles de travail (pres de 4 Mo par chunk) restent d'un maillage a l'autre, dans chaque fil :
     // elles ne sont plus allouees ni remises a zero en entier a chaque fois.
     thread_local! {
@@ -429,7 +430,7 @@ struct Grilles {
     q: Vec<u32>,
 }
 
-fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>, kept: Option<[&[u8]; 9]>, mask: u32) -> Option<MeshData> {
+fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>, kept: Option<[&Light; 9]>, mask: u32) -> Option<MeshData> {
     let mask = mask & ALL_SECTIONS;
     if mask == 0 {
         return None;
@@ -478,15 +479,15 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
         for dz in 0..3usize {
             for dx in 0..3usize {
                 let l = kept[dz * 3 + dx];
-                if l.len() < 16 * 16 * H {
+                if l.is_empty() {
                     return None;
                 }
                 for y in ylo..yhi {
                     for z in 0..16 {
-                        let s = idx(0, y, z);
+                        let row = l.row(idx(0, y, z));
                         let d = (y * P + dz * 16 + z) * P + dx * 16;
                         for x in 0..16 {
-                            let v = l[s + x];
+                            let v = row[x];
                             g.sky[d + x] = v >> 4;
                             g.blk[d + x] = v & 15;
                         }
@@ -496,15 +497,16 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
         }
     } else {
         light_from_scratch(g);
-        out.light = vec![0u8; 16 * 16 * H];
+        let mut flat = vec![0u8; 16 * 16 * H];
         for y in 0..H {
             for z in 0..16usize {
                 for x in 0..16usize {
                     let i = (y * P + z + 16) * P + x + 16;
-                    out.light[idx(x, y, z)] = g.sky[i] << 4 | g.blk[i];
+                    flat[idx(x, y, z)] = g.sky[i] << 4 | g.blk[i];
                 }
             }
         }
+        out.light = Light::from_flat(&flat);
     }
     let (bl, me): (&[B], &[u8]) = (&g.bl, &g.me);
     let (sky, blk): (&[u8], &[u8]) = (&g.sky, &g.blk);
@@ -606,7 +608,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
             continue;
         }
         // n° 91 : une tranche toute d'air, ou pleine et entouree de plein, n'a rien a montrer : sautee en entier.
-        if y % 16 == 0 && !cfg!(test) | tests::SKIP.load(std::sync::atomic::Ordering::Relaxed) && section_hidden(bl, wet, y / 16) {
+        if y % 16 == 0 && SKIP.load(std::sync::atomic::Ordering::Relaxed) && section_hidden(bl, wet, y / 16) {
             skip = y + 16;
         }
         if y < skip {
@@ -1146,6 +1148,9 @@ fn section_hidden(bl: &[B], wet: &std::collections::HashSet<usize>, s: usize) ->
     around(&solid) && (wet.is_empty() || !wet.iter().any(|&i| (y0 * LAYER..y1 * LAYER).contains(&i)))
 }
 
+/// n° 91 : les tranches cachees sont sautees ; les essais le coupent pour comparer.
+static SKIP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 fn cut_out(out: &mut MeshData, cut: &mut Option<usize>) {
     if let Some(from) = cut.take() {
         let moved: Vec<u32> = out.oi.drain(from..).collect();
@@ -1399,8 +1404,6 @@ mod tests {
         assert!(holes.is_empty(), "blocs pleins a texture trouee : {holes:?}");
     }
 
-    /// Les essais qui comparent avec et sans le raccourci par tranche (n° 91).
-    pub(super) static SKIP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
     /// n° 91 : sauter les tranches toutes d'air ou pleines entourees de plein ne change rien au maillage.
     #[test]
@@ -1438,7 +1441,7 @@ mod tests {
             SKIP.store(false, Relaxed);
             let without = mesh_chunk(&chunks, ox, oz, None).unwrap();
             SKIP.store(true, Relaxed);
-            let bytes = |m: &MeshData| (bytemuck::cast_slice::<Vtx, u8>(&m.ov).to_vec(), bytemuck::cast_slice::<Vtx, u8>(&m.tv).to_vec(), m.oi.clone(), m.oc.clone(), m.oi2.clone(), m.ti.clone(), m.marks, m.links, m.light.clone());
+            let bytes = |m: &MeshData| (bytemuck::cast_slice::<Vtx, u8>(&m.ov).to_vec(), bytemuck::cast_slice::<Vtx, u8>(&m.tv).to_vec(), m.oi.clone(), m.oc.clone(), m.oi2.clone(), m.ti.clone(), m.marks, m.links, (0..16 * 16 * H).map(|i| if m.light.is_empty() { 0 } else { m.light.get(i) }).collect::<Vec<u8>>());
             assert!(bytes(&with) == bytes(&without), "chunk {ox}, {oz}");
         }
         assert!(skipped > 20 && wet > 0, "{skipped} tranches sautees, dont {wet} d'eau");
@@ -1489,7 +1492,9 @@ mod tests {
             }
         }
         let around: Vec<(i32, i32)> = (-1..2).flat_map(|dz| (-1..2).map(move |dx| (dx, dz))).collect();
-        let kept: [&[u8]; 9] = std::array::from_fn(|k| lights[&around[k]].as_slice());
+        let kept: [&Light; 9] = std::array::from_fn(|k| &lights[&around[k]]);
+        let avg = lights.values().map(|l: &Light| l.bytes()).sum::<usize>() / lights.len();
+        println!("lumiere gardee : {avg} octets par chunk en moyenne, au lieu de {}", 16 * 16 * H);
         let t = web_time::Instant::now();
         let full = mesh_sections(&chunks, 0, 0, None, Some(kept), ALL_SECTIONS).unwrap();
         println!("chunk entier, lumiere gardee : {:?} ({} carres)", t.elapsed(), full.ov.len() / 4);

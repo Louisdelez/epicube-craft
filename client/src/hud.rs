@@ -1548,7 +1548,7 @@ impl App {
             {
                 let mo = |b: usize| b as f64 / 1e6;
                 let world: usize = self.world.chunks.values().map(|c| c.heap_bytes()).sum();
-                let light: usize = self.light.values().map(|l| l.len()).sum();
+                let light: usize = self.light.values().map(|l| l.bytes()).sum();
                 format!(
                     "Mémoire : monde {:.0} Mo, lumière {:.0} Mo, terrain (carte) {:.0} Mo, lointain {:.0} Mo",
                     mo(world),

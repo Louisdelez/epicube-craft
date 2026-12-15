@@ -13,7 +13,7 @@ use std::collections::{HashMap, VecDeque};
 /// coin du chunk du milieu, de -16 a 31 en x et z.
 pub struct Area<'a> {
     pub chunks: [&'a Chunk; 9],
-    pub light: [&'a mut Vec<u8>; 9],
+    pub light: [&'a mut crate::lumiere::Light; 9],
 }
 
 const SKY: usize = 0;
@@ -29,7 +29,7 @@ impl Area<'_> {
     }
 
     fn get(&self, ch: usize, (k, i): (usize, usize)) -> u8 {
-        let v = self.light[k][i];
+        let v = self.light[k].get(i);
         if ch == SKY {
             v >> 4
         } else {
@@ -38,8 +38,8 @@ impl Area<'_> {
     }
 
     fn set(&mut self, ch: usize, (k, i): (usize, usize), l: u8) {
-        let v = &mut self.light[k][i];
-        *v = if ch == SKY { (*v & 15) | l << 4 } else { (*v & 0xF0) | l };
+        let v = self.light[k].get(i);
+        self.light[k].set(i, if ch == SKY { (v & 15) | l << 4 } else { (v & 0xF0) | l });
     }
 
     fn block(&self, (k, i): (usize, usize)) -> (B, u8) {
@@ -96,7 +96,7 @@ pub fn relight(a: &mut Area, (x, y, z): (i32, i32, i32), old: (B, u8)) -> Vec<(i
     let mut tops: HashMap<(i32, i32), i32> = HashMap::from([((x, z), t_new)]);
     let mut first: HashMap<(usize, usize), (u8, (i32, i32, i32))> = HashMap::new();
     fn touch(a: &Area, c: (usize, usize), p: (i32, i32, i32), first: &mut HashMap<(usize, usize), (u8, (i32, i32, i32))>) {
-        first.entry(c).or_insert((a.light[c.0][c.1], p));
+        first.entry(c).or_insert((a.light[c.0].get(c.1), p));
     }
     for ch in [SKY, BLK] {
         // Le ciel ne change que si l'opacite change.
@@ -174,7 +174,7 @@ pub fn relight(a: &mut Area, (x, y, z): (i32, i32, i32), old: (B, u8)) -> Vec<(i
             }
         }
     }
-    first.into_iter().filter(|(c, (was, _))| a.light[c.0][c.1] != *was).map(|(_, (_, p))| p).collect()
+    first.into_iter().filter(|(c, (was, _))| a.light[c.0].get(c.1) != *was).map(|(_, (_, p))| p).collect()
 }
 
 #[cfg(test)]
@@ -200,7 +200,7 @@ mod tests {
                 chunks.insert((cx, cz), c);
             }
         }
-        let lights = |chunks: &HashMap<(i32, i32), Chunk>| -> HashMap<(i32, i32), Vec<u8>> {
+        let lights = |chunks: &HashMap<(i32, i32), Chunk>| -> HashMap<(i32, i32), crate::lumiere::Light> {
             let mut out = HashMap::new();
             for cz in -2..3 {
                 for cx in -2..3 {
@@ -242,10 +242,10 @@ mod tests {
             if around.iter().any(|k| !kept.contains_key(k)) {
                 continue;
             }
-            let mut taken: Vec<Vec<u8>> = around.iter().map(|k| kept.remove(k).unwrap()).collect();
+            let mut taken: Vec<crate::lumiere::Light> = around.iter().map(|k| kept.remove(k).unwrap()).collect();
             {
                 let mut it = taken.iter_mut();
-                let light: [&mut Vec<u8>; 9] = std::array::from_fn(|_| it.next().unwrap());
+                let light: [&mut crate::lumiere::Light; 9] = std::array::from_fn(|_| it.next().unwrap());
                 let refs: [&Chunk; 9] = std::array::from_fn(|k| &chunks[&around[k]]);
                 let mut a = Area { chunks: refs, light };
                 relight(&mut a, (lx as i32, y, lz as i32), old);
@@ -256,10 +256,10 @@ mod tests {
             let fresh = lights(&chunks);
             for (k, l) in &fresh {
                 if let Some(had) = kept.get(k) {
-                    let diff = had.iter().zip(l.iter()).position(|(a, b)| a != b);
+                    let diff = (0..16 * 16 * H).position(|i| had.get(i) != l.get(i));
                     if let Some(i) = diff {
                         let (x, y, z) = (i % 16, i / 256, (i / 16) % 16);
-                        panic!("apres {nb} en ({x}, {y}, {z}) : chunk {k:?}, case ({x}, {y}, {z}) : {} au lieu de {}", had[i], l[i]);
+                        panic!("apres {nb} en ({x}, {y}, {z}) : chunk {k:?}, case ({x}, {y}, {z}) : {} au lieu de {}", had.get(i), l.get(i));
                     }
                 }
             }
@@ -267,7 +267,7 @@ mod tests {
         // Le maillage fait avec la lumiere gardee est celui fait en la recalculant.
         for key in [(0, 0), (1, 0), (-1, -1)] {
             let around: Vec<(i32, i32)> = (-1..2).flat_map(|dz| (-1..2).map(move |dx| (key.0 + dx, key.1 + dz))).collect();
-            let lights: [&[u8]; 9] = std::array::from_fn(|k| kept[&around[k]].as_slice());
+            let lights: [&crate::lumiere::Light; 9] = std::array::from_fn(|k| &kept[&around[k]]);
             let with = crate::mesh::mesh_sections(&chunks, key.0, key.1, None, Some(lights), crate::mesh::ALL_SECTIONS).unwrap();
             let whole = crate::mesh::mesh_chunk(&chunks, key.0, key.1, None).unwrap();
             let (a, b) = (crate::gfx::pack(&with, 0.0, 0.0), crate::gfx::pack(&whole, 0.0, 0.0));

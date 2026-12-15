@@ -533,8 +533,8 @@ pub struct MeshData {
     pub oi2: Vec<u32>,
     pub tv: Vec<Vtx>,
     pub ti: Vec<u32>,
-    /// Lumiere de chaque bloc du chunk : ciel dans les 4 bits hauts, blocs dans les 4 bas.
-    pub light: Vec<u8>,
+    /// Lumiere de chaque bloc du chunk : ciel dans les 4 bits hauts, blocs dans les 4 bas (n° 82 : par tranche).
+    pub light: crate::lumiere::Light,
     /// Debut de chaque tranche de 16 couches dans `oi`, `oc`, `oi2` et `ti` (et leur fin, en dernier).
     pub marks: [[u32; 4]; SECTIONS + 1],
     /// Les faces de chaque tranche reliees par ce qu'on voit a travers (voir `mesh::section_links`).

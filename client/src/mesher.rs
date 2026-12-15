@@ -21,13 +21,13 @@ struct Job {
     /// A la surface : la graine et le chunk dans le monde, pour les teintes des pays.
     tint: Option<(shared::gen::Seed, Key)>,
     /// La lumiere gardee des neuf chunks (n° 85) : elle n'est alors pas recalculee.
-    lights: Option<[Arc<Vec<u8>>; 9]>,
+    lights: Option<[Arc<crate::lumiere::Light>; 9]>,
 }
 
 /// Le maillage d'un travail, avec les teintes de ses pays.
 fn build(job: &Job) -> Option<MeshData> {
     let tints = job.tint.map(|(seed, w)| mesh::Tints::new(seed, w.0, w.1));
-    let lights: Option<[&[u8]; 9]> = job.lights.as_ref().map(|l| std::array::from_fn(|k| l[k].as_slice()));
+    let lights: Option<[&crate::lumiere::Light; 9]> = job.lights.as_ref().map(|l| std::array::from_fn(|k| &*l[k]));
     let mut m = mesh::mesh_sections(&job.chunks, job.key.0, job.key.1, tints.as_ref(), lights, mesh::ALL_SECTIONS)?;
     // Pret pour la carte (sommets compacts) ici, plutot que sur le fil de l'image.
     m.packed = Some(crate::gfx::pack(&m, job.key.0 as f32 * 16.0, job.key.1 as f32 * 16.0));
@@ -77,7 +77,7 @@ impl Mesher {
     }
 
     /// Confie un chunk aux fils de travail. `urgent` : il passe devant les autres (un bloc vient de changer).
-    pub fn submit(&mut self, key: Key, epoch: u32, world: &HashMap<Key, Arc<Chunk>>, urgent: bool, tint: Option<(shared::gen::Seed, Key)>, lights: Option<[Arc<Vec<u8>>; 9]>) {
+    pub fn submit(&mut self, key: Key, epoch: u32, world: &HashMap<Key, Arc<Chunk>>, urgent: bool, tint: Option<(shared::gen::Seed, Key)>, lights: Option<[Arc<crate::lumiere::Light>; 9]>) {
         let mut chunks = HashMap::with_capacity(9);
         for dz in -1..=1 {
             for dx in -1..=1 {

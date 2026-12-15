@@ -11,6 +11,7 @@ mod panorama;
 mod relight;
 mod lointain;
 mod lointain_disque;
+mod lumiere;
 mod atlas;
 mod audio;
 mod browser;
@@ -2095,7 +2096,8 @@ pub struct App {
     marker_due: f32,
     /// La lumiere de chaque chunk, calculee une fois par le fil de maillage puis tenue a jour bloc par bloc
     /// (`relight`) : elle eclaire les entites et sert aux maillages suivants, qui ne la recalculent plus (n° 82, 85).
-    light: HashMap<(i32, i32), Arc<Vec<u8>>>,
+    /// n° 82 : la lumiere gardee de chaque chunk, par tranche dans la forme la plus petite.
+    light: HashMap<(i32, i32), Arc<lumiere::Light>>,
     /// Les tranches a remailler ici, dans la meme image, apres un bloc change (n° 93, 94), par chunk.
     sections: HashMap<(i32, i32), u32>,
     /// Les tranches remaillees ici pendant qu'un fil maillait le chunk entier : a refaire quand son resultat arrive.
@@ -4590,7 +4592,7 @@ impl App {
         }
         match self.light.get(&(x >> 4, z >> 4)) {
             Some(l) => {
-                let v = l[idx((x & 15) as usize, y as usize, (z & 15) as usize)];
+                let v = l.get(idx((x & 15) as usize, y as usize, (z & 15) as usize));
                 [(v >> 4) * 17, (v & 15) * 17, 0, 0]
             }
             None => [255, 0, 0, 0],
@@ -6634,7 +6636,7 @@ impl App {
     }
 
     /// La lumiere gardee des neuf chunks autour de `key`, si elle est toute la.
-    fn lights_around(&self, key: (i32, i32)) -> Option<[Arc<Vec<u8>>; 9]> {
+    fn lights_around(&self, key: (i32, i32)) -> Option<[Arc<lumiere::Light>; 9]> {
         let around = Self::around(key);
         if around.iter().any(|k| !self.light.contains_key(k)) {
             return None;
@@ -6658,10 +6660,10 @@ impl App {
         }
         let mut touched = Vec::new();
         if light {
-            let mut taken: Vec<Arc<Vec<u8>>> = around.iter().filter_map(|k| self.light.remove(k)).collect();
+            let mut taken: Vec<Arc<lumiere::Light>> = around.iter().filter_map(|k| self.light.remove(k)).collect();
             {
                 let mut it = taken.iter_mut().map(Arc::make_mut);
-                let lights: [&mut Vec<u8>; 9] = std::array::from_fn(|_| it.next().expect("neuf lumieres"));
+                let lights: [&mut lumiere::Light; 9] = std::array::from_fn(|_| it.next().expect("neuf lumieres"));
                 let chunks: [&Chunk; 9] = std::array::from_fn(|k| &*self.world.chunks[&around[k]]);
                 touched = relight::relight(&mut relight::Area { chunks, light: lights }, (lx, y, lz), old);
             }
@@ -6753,7 +6755,7 @@ impl App {
                     continue;
                 }
                 let chunks: HashMap<(i32, i32), &Chunk> = around.iter().map(|k| (*k, &*self.world.chunks[k])).collect();
-                let lights: [&[u8]; 9] = std::array::from_fn(|k| self.light[&around[k]].as_slice());
+                let lights: [&lumiere::Light; 9] = std::array::from_fn(|k| &*self.light[&around[k]]);
                 let tints = tint(key).map(|(s, w)| mesh::Tints::new(s, w.0, w.1));
                 if let Some(mut m) = mesh::mesh_sections(&chunks, key.0, key.1, tints.as_ref(), Some(lights), mask) {
                     m.packed = Some(gfx::pack(&m, key.0 as f32 * 16.0, key.1 as f32 * 16.0));

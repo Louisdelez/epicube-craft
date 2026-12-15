@@ -157,7 +157,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 79 | **Palette par tranche** : 0 bit (une seule sorte de bloc) à 4, puis 5 à 8 bits, puis 16 bits | Une valeur par tranche uniforme, sinon 16 bits + 8 bits de métadonnées par bloc (`tranches.rs`) | 🟡 |
 | 80 | Tranches partagées en copie sur écriture (`Arc` par tranche) : les fils de maillage lisent pendant que le jeu modifie | `Arc` par chunk entier : poser un bloc pendant un maillage copie tout le chunk dans le fil principal (`lib.rs:3911`) | 🟡 |
 | 81 | Une seule copie de chaque sorte de tranche uniforme | Fait (tranche uniforme = une valeur) | ✅ |
-| 82 | **Lumière gardée par tranche**, dans la forme la plus petite (1 octet si uniforme, jusqu'à 4 Ko) | Fait le 13/12 : chaque chunk garde sa lumière (1 octet par case, ciel et blocs), calculée une fois par le fil de maillage ; pas encore la forme la plus petite par tranche | 🟡 |
+| 82 | **Lumière gardée par tranche**, dans la forme la plus petite (1 octet si uniforme, jusqu'à 4 Ko) | Fait le 15/12 (`client/src/lumiere.rs`) : chaque chunk garde sa lumière tranche par tranche, un octet pour une tranche uniforme (l'air en plein jour, la roche dans le noir), 4 Ko sinon ; une tranche changée par un bloc se déplie. 15,9 Ko par chunk en moyenne au lieu de 98 (6 fois moins ; à 128 chunks de vue, de l'ordre de 0,8 Go au lieu de 5) ; image identique au pixel près | ✅ |
 | 83 | Beaucoup de chunks libérés d'un coup sur un fil à part (sinon 15 à 20 ms d'à-coup) | Fait le 13/12 : chunks et lumières quittés (un à un, ou tous au changement de monde) libérés par un fil à part | ✅ |
 | 84 | En solo, le serveur et la fenêtre partagent les mêmes tranches en mémoire | En partie le 14/12 : la fenêtre se fait connaître du serveur local par un jeton tiré au lancement ; ses chunks passent alors par la mémoire (une copie de 0,1 ms, les tranches uniformes ne sont qu'une valeur) au lieu d'être encodés, compressés, envoyés et décodés ; les deux gardent chacun leur copie (pas encore les mêmes tranches partagées) | 🟡 |
 
@@ -358,6 +358,12 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 15/12, étape 19 : la lumière gardée par tranche (n° 82)
+
+La lumière gardée de chaque chunk (pour remailler sans la recalculer) prenait 98 Ko, un octet par case. Comme
+Horizon, elle se garde tranche par tranche : un octet pour une tranche uniforme, 4 Ko sinon. 15,9 Ko par chunk en
+moyenne, six fois moins ; l'image est la même au pixel près (essais de rallumage et de maillage inchangés).
 
 ### 15/12, étape 18 : la lumière d'un chunk qui arrive, deux fois et demie plus vite (n° 88, 91, 142)
 
