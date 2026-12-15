@@ -43,3 +43,22 @@ pub fn prendre(t: u64) -> Option<Chunk> {
 pub fn vider() {
     boite().lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
+
+#[cfg(test)]
+mod tests {
+    /// n° 84 de l'audit Horizon : en solo, la fenetre recoit les memes tranches que le serveur (partagees, copiees
+    /// seulement quand l'un des deux ecrit dans l'une).
+    #[test]
+    fn le_solo_partage_les_tranches() {
+        let server = crate::gen::generate(0, crate::gen::Seed::current(12345), 3, -2);
+        let window = super::prendre(super::deposer(server.clone())).expect("le chunk depose");
+        assert!(window.b.shares_memory(&server.b) && window.m.shares_memory(&server.m));
+        // Le serveur ecrit un bloc : sa tranche a lui est recopiee, la fenetre garde l'ancienne.
+        let mut server = server;
+        let i = crate::chunk::idx(4, 100, 4);
+        let was = window.b[i];
+        server.b[i] = crate::blocks::GLASS;
+        assert_eq!(window.b[i], was);
+        assert!(!window.b.shares_memory(&server.b));
+    }
+}

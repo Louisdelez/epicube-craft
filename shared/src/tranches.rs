@@ -86,6 +86,18 @@ pub struct Sections<T> {
 
 impl<T: Copy + PartialEq> Sections<T> {
     /// `len` cases (un multiple de `SECTION`), toutes a `v`.
+    /// n° 84 : les deux partagent-ils la memoire de chacune de leurs tranches (une copie que personne n'a encore
+    /// ecrite) ?
+    pub fn shares_memory(&self, other: &Self) -> bool {
+        self.parts.len() == other.parts.len()
+            && self.parts.iter().zip(&other.parts).all(|(a, b)| match (a, b) {
+                (Part::Uniform(x), Part::Uniform(y)) => x == y,
+                (Part::Full(x), Part::Full(y)) => Arc::ptr_eq(x, y),
+                (Part::Packed { data: x, .. }, Part::Packed { data: y, .. }) => Arc::ptr_eq(x, y),
+                _ => false,
+            })
+    }
+
     /// n° 109 : la memoire qu'il occupe (ses tranches pleines, et la liste des tranches).
     pub fn heap_bytes(&self) -> usize {
         let size = std::mem::size_of::<T>();
