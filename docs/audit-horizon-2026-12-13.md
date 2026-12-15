@@ -27,7 +27,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 1 | Sommets de terrain de 24 octets | Fait le 13/12 (`gfx.rs`, `TVtx`) | ✅ |
-| 2 | Une face de cube entière en **un seul** enregistrement de 24 octets, déployé par le shader (4 × moins que 4 sommets), gardé seulement s'il redonne les sommets à l'identique | Pas fait (14/12) : nos sommets de terrain font déjà 24 octets (96 par face) ; une face en un seul enregistrement demande un second chemin de dessin complet (le coin du chunk passe aujourd'hui par le numéro d'instance, que les faces prendraient), ses ombres et son occlusion. C'est le plus gros gain de mémoire qui reste (161 Mo de terrain pour 349 chunks sur notre Mac) | ❌ |
+| 2 | Une face de cube entière en **un seul** enregistrement de 24 octets, déployé par le shader (4 × moins que 4 sommets), gardé seulement s'il redonne les sommets à l'identique | Fait le 15/12 (`client/src/faces.rs`, `terrain_words` dans `shader.wgsl`) : deux sortes d'enregistrements, comme Horizon (faces sur la grille de 1/16 de bloc ; plantes en croix), chacun gardé seulement s'il redonne ses quatre sommets bit pour bit ; les autres faces (petites pièces de modèles) gardent leurs sommets, rangés après. Le coin du chunk et le début de ces sommets passent par le numéro d'instance. 97,7 % des faces de notre monde tiennent en un enregistrement : 44,7 Mo au lieu de 163,8 pour 349 chunks (3,7 ×), image identique au pixel. Pas sur OpenGL (sommets gardés) | ✅ |
 | 3 | Un seul grand tampon pour tout le terrain | Fait le 13/12 (`terrain.rs`) | ✅ |
 | 4 | Ce tampon grandit de 1,5 × (plafonné), se compacte (32 Mo par image au plus), libère ses pages sur un autre fil 4 images plus tard | Grandit de moitié, sans dépasser ce que la carte permet ; tampons aussi grands que la carte le permet (13/12 ; avant, il doublait et dépassait les 256 Mo permis dès 24 chunks de vue : **tout le terrain disparaissait**). Pas encore de compactage ni de libération sur un autre fil | 🟡 |
 | 5 | Un tableau d'indices partagé par tous les carrés | Fait le 13/12 | ✅ |
@@ -95,7 +95,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 45 | Distance de vue jusqu'à 128 chunks (protocole : 127) | Le 14/12 : la distance de vue va jusqu'à 128 chunks (réglage, menu et serveur), le terrain lointain jusqu'au monde entier (4 194 304 chunks, chaque cran du réglage double la portée ; 64 par défaut, comme le préréglage Qualité d'Horizon). Mais nos chunks proches pèsent 96 octets par face (Horizon : 24, n° 2) et ≈ 570 Ko de carte chacun : à 64 chunks de vue, le terrain proche plafonne à 1,5 Go (768 Mo sur puce intégrée) et le terrain lointain prend la place des chunks en trop ; la génération du serveur ne suit pas encore (2 800 chunks en 2 min, 2,6 ticks/s) | 🟡 |
+| 45 | Distance de vue jusqu'à 128 chunks (protocole : 127) | Le 14/12 : la distance de vue va jusqu'à 128 chunks (réglage, menu et serveur), le terrain lointain jusqu'au monde entier (4 194 304 chunks, chaque cran du réglage double la portée ; 64 par défaut, comme le préréglage Qualité d'Horizon). Nos chunks proches pèsent depuis le 15/12 24 octets par face, comme Horizon (n° 2), ≈ 180 Ko de carte chacun (570 avant) : le plafond de 1,5 Go (768 Mo sur puce intégrée) en tient environ 8 500, une vue d'une cinquantaine de chunks ; au-delà, le terrain lointain prend la place des chunks en trop ; la génération du serveur ne suit pas encore (2 800 chunks en 2 min, 2,6 ticks/s) | 🟡 |
 | 46 | « Anneau lointain » côté serveur : chunks déjà sauvés envoyés au-delà de la vue, jamais simulés | Le client calcule le relief lointain depuis la graine du monde, sans le serveur ; ce que les joueurs ont bâti au loin n'y est pas | 🟡 |
 | 47 | **Terrain lointain** : tuiles simplifiées par niveaux (de 64 chunks au monde entier, 22 niveaux) | Fait le 14/12, comme Horizon (`lointain.rs`) : tuiles de 16 × 16 cases, 23 niveaux (une case de 1 à 4 194 304 blocs), arbre de quatre ; une tuile se coupe sous 8 fois sa taille (10 si elle l'était déjà), au-delà de 16 384 blocs sous 3 fois ; le monde entier tient en ≈ 8 000 tuiles | ✅ |
 | 48 | Tuiles en colonnes de matériaux, faces fusionnées, texture répétée | Fait le 14/12 : chaque case est une pile de blocs (matière, bas, haut) ; jusqu'au niveau 2 elle vient des vrais chunks générés (la matière la plus présente, les troncs gardés sous les cimes), au-delà du relief, du sol des pays et d'arbres approchés ; faces visibles fusionnées, la texture du bloc répétée bloc par bloc (tournée comme de près), bordure d'herbe teintée, eau plus sombre selon sa profondeur ; à partir du niveau 6 (cases de 64 blocs), la surface seule, comme Horizon | ✅ |
@@ -358,6 +358,31 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 15/12, étape 13 : une face en 24 octets, comme Horizon (n° 2)
+
+Chaque face d'un vrai chunk tenait en quatre sommets de 24 octets, 96 octets : à 32 chunks de vue, le terrain
+proche butait sur son plafond de 1,5 Go et des chunks n'étaient pas dessinés. Comme Horizon, une face tient
+maintenant en **un seul enregistrement de 24 octets**, que le shader redéploie en ses quatre sommets
+(`client/src/faces.rs`, `terrain_words` dans `shader.wgsl`) :
+
+- **Une face de bloc** : son coin sur la grille de 1/16 de bloc, l'axe auquel elle est perpendiculaire, son
+  étendue, l'ordre de ses coins, sa tuile et le rectangle qu'elle en montre, son gris, sa teinte, la lumière du
+  ciel et des blocs de chaque coin, l'ombre de chaque coin, son mouvement.
+- **Une plante en croix** : ses deux pieds, ses deux hauteurs, une seule lumière.
+- **Un enregistrement n'est gardé que s'il redonne les quatre sommets bit pour bit** (`expand`, le même calcul que
+  le shader) : l'image ne peut pas changer. Les faces qu'aucun ne redonne (petites pièces de modèles, en 1/32 de
+  bloc) gardent leurs sommets, rangés après les enregistrements de leur chunk.
+- Les tranches refaites quand on pose ou casse un bloc se recomposent toujours dans la carte graphique, sans
+  repasser par le processeur ; au bout de huit fois, le chunk repart en entier.
+- Sur OpenGL (qui ne lit pas de tampon de stockage dans les sommets), les sommets restent ; `EPICUBE_COMPACT=non`
+  les garde aussi, pour comparer.
+
+Mesures (Mac Intel, Radeon Pro 5500M) : à 12 chunks de vue, 1,7 million de faces, 97,7 % en un enregistrement ;
+44,7 Mo au lieu de 163,8 (3,7 fois moins). À 32 chunks de vue, l'ancien format butait sur 1,5 Go à 2 800 chunks
+chargés ; le nouveau prend 179 Ko par chunk au lieu de 573. Les photos des deux formats sont identiques au pixel
+près partout où rien ne bouge (l'eau, les nuages et les plantes bougent d'une photo à l'autre, quel que soit le
+format). La carte graphique met le même temps par image dans les deux formats (6,8 ms, machine très chargée).
 
 ### 14/12, étape 12 : le terrain lointain en cubes, comme Horizon
 

@@ -96,6 +96,138 @@ fn vs_terrain(
     return vertex(terrain_pos(p, origin), terrain_uv(p, uv), color, light, tint);
 }
 
+// n° 2 de l'audit Horizon : les faces du terrain en enregistrements de 24 octets (`faces.rs`), lus ici dans le tampon
+// du terrain ; un enregistrement redonne les mots memes de chacun des quatre sommets (`faces::expand`). Le sommet n°
+// 4 x place + coin ; le coin du chunk et le debut des sommets des faces gardees entieres viennent de l'appel.
+@group(2) @binding(4) var<storage, read> tq: array<u32>;
+
+// Les mots d'un sommet compact (`gfx::TVtx`) : position (2), place dans l'atlas, couleur, lumiere, teinte.
+struct TW {
+    a: u32,
+    b: u32,
+    uv: u32,
+    color: u32,
+    light: u32,
+    tint: u32,
+};
+
+// Le bord du k-ieme seizieme d'une tuile, en dedans de sa marge (`mesh::INSET`), ou au ras (`raw`).
+fn tw_edge(k: u32, raw: bool) -> u32 {
+    return select((262144u + k * 1247232u + 5000u) / 10000u, k * 128u, raw);
+}
+
+// Le coin c d'un tour qui part de `start` dans le sens `dir` : (du, dw).
+fn tw_corner(start: u32, dir: u32, c: u32) -> vec2<u32> {
+    let s = (start + select(c, 4u - c, dir == 1u)) & 3u;
+    return vec2<u32>(select(0u, 1u, s == 1u || s == 2u), select(0u, 1u, s >= 2u));
+}
+
+fn tw_texel(t: u32, sel: u32, c: u32, raw: bool) -> u32 {
+    let su = (sel >> (2u * c)) & 1u;
+    let sv = (sel >> (2u * c + 1u)) & 1u;
+    let u = (t & 31u) * 2048u + tw_edge(select((t >> 10u) & 15u, ((t >> 14u) & 15u) + 1u, su == 1u), raw);
+    let v = ((t >> 5u) & 31u) * 2048u + tw_edge(select((t >> 18u) & 15u, ((t >> 22u) & 15u) + 1u, sv == 1u), raw);
+    return u | (v << 16u);
+}
+
+// `faces::SHADE_CODES` et `MOVE_CODES`, quatre par mot.
+fn tw_code(t0: u32, t1: u32, k: u32) -> u32 {
+    return (select(t1, t0, k < 4u) >> ((k & 3u) * 8u)) & 255u;
+}
+
+fn tw_light(sky: u32, block: u32, shade: u32, mov: u32) -> u32 {
+    return ((sky * 17u) >> 2u) | (((block * 17u) >> 2u) << 8u) | (tw_code(0x3C230A00u, 0x0000FF55u, shade) << 16u) | (tw_code(0x60401000u, 0x00FFFA80u, mov) << 24u);
+}
+
+// La teinte, et sa marque (`faces::TINT_MARKS`) en alpha.
+fn tw_tint(rgb: u32, mark: u32) -> u32 {
+    return (rgb & 0xFFFFFFu) | (((0x00FAFEFFu >> (mark * 8u)) & 255u) << 24u);
+}
+
+fn tw_grey(g: u32) -> u32 {
+    return g | (g << 8u) | (g << 16u) | 0xFF000000u;
+}
+
+fn terrain_words(index: u32, fulls: u32) -> TW {
+    let s = (index >> 2u) * 6u;
+    let c = index & 3u;
+    let w5 = tq[s + 5u];
+    var o: TW;
+    if ((w5 & 0x80000000u) != 0u) {
+        // Gardee entiere : ses quatre sommets.
+        let v = (fulls + tq[s] + c) * 6u;
+        o.a = tq[v];
+        o.b = tq[v + 1u];
+        o.uv = tq[v + 2u];
+        o.color = tq[v + 3u];
+        o.light = tq[v + 4u];
+        o.tint = tq[v + 5u];
+        return o;
+    }
+    let w0 = tq[s];
+    let w1 = tq[s + 1u];
+    let w2 = tq[s + 2u];
+    let w3 = tq[s + 3u];
+    let w4 = tq[s + 4u];
+    if ((w5 & 0x40000000u) != 0u) {
+        // Une plante en croix : deux pieds, deux hauteurs, une lumiere.
+        let d = tw_corner((w2 >> 29u) & 3u, w2 >> 31u, c);
+        let dx = bitcast<u32>(bitcast<i32>(w2 << 20u) >> 20u);
+        let dz = bitcast<u32>(bitcast<i32>((w2 >> 12u) << 20u) >> 20u);
+        let x = (w0 & 0xFFFFu) + d.x * dx;
+        let z = (w0 >> 16u) + d.x * dz;
+        let y20 = (w1 & 0xFFFFFu) + d.y * (w1 >> 20u);
+        o.a = x | ((y20 >> 4u) << 16u);
+        o.b = z | (((y20 & 15u) | (((w2 >> 24u) & 31u) << 4u)) << 16u);
+        o.uv = tw_texel(w3, w4 & 255u, c, (w4 >> 31u) == 1u);
+        o.color = tw_grey((w4 >> 8u) & 255u);
+        o.light = tw_light((w4 >> 16u) & 63u, (w4 >> 22u) & 63u, (w3 >> (26u + 3u * d.y)) & 7u, select((w4 >> 28u) & 7u, (w5 >> 24u) & 7u, d.y == 1u));
+        o.tint = tw_tint(w5, (w5 >> 27u) & 3u);
+        return o;
+    }
+    // Une face sur la grille de 1/16 de bloc, perpendiculaire a un axe.
+    let axis = w1 & 3u;
+    let d = tw_corner((w1 >> 10u) & 3u, (w1 >> 12u) & 1u, c);
+    let du = d.x * (((w1 >> 2u) & 15u) + 1u);
+    let dw = d.y * (((w1 >> 6u) & 15u) + 1u);
+    var g = vec3<u32>(w0 & 511u, (w0 >> 18u) & 8191u, (w0 >> 9u) & 511u);
+    if (axis == 0u) {
+        g.y += du;
+        g.z += dw;
+    } else if (axis == 1u) {
+        g.z += du;
+        g.x += dw;
+    } else {
+        g.x += du;
+        g.y += dw;
+    }
+    let y20 = g.y * 128u;
+    o.a = (g.x * 128u) | ((y20 >> 4u) << 16u);
+    o.b = (g.z * 128u) | (((y20 & 15u) | (((w1 >> 13u) & 31u) << 4u)) << 16u);
+    o.uv = tw_texel(w3, w4 >> 24u, c, (w0 >> 31u) == 1u);
+    o.color = tw_grey((w1 >> 18u) & 255u);
+    let shade = select(select((w3 >> 26u) & 7u, (w3 >> 29u) & 7u, c == 1u), select((w5 >> 24u) & 7u, (w5 >> 27u) & 7u, c == 3u), c >= 2u);
+    let mov = select(select((w1 >> 26u) & 7u, (w1 >> 29u) & 7u, c == 1u), select((w2 >> 24u) & 7u, (w2 >> 27u) & 7u, c == 3u), c >= 2u);
+    o.light = tw_light((w4 >> (6u * c)) & 63u, (w5 >> (6u * c)) & 63u, shade, mov);
+    o.tint = tw_tint(w2, w2 >> 30u);
+    return o;
+}
+
+fn tw_p(t: TW) -> vec4<u32> {
+    return vec4<u32>(t.a & 0xFFFFu, t.a >> 16u, t.b & 0xFFFFu, t.b >> 16u);
+}
+
+fn tw_uv(t: TW) -> vec2<u32> {
+    return vec2<u32>(t.uv & 0xFFFFu, t.uv >> 16u);
+}
+
+@vertex
+fn vs_terrain_packed(@builtin(vertex_index) index: u32, @location(5) origin: vec4<i32>) -> VO {
+    let t = terrain_words(index, u32(origin.z));
+    let p = tw_p(t);
+    return vertex(terrain_pos(p, origin.xy), terrain_uv(p, tw_uv(t)), unpack4x8unorm(t.color), unpack4x8unorm(t.light), unpack4x8unorm(t.tint));
+}
+
 // Les sommets animes par le shader (light.w, en 255e), gardes sur la carte d'une image a l'autre (gfx::Kept) :
 const DOME_LOW: u32 = 40u;  // voute, couleur de l'horizon
 const DOME_HIGH: u32 = 41u; // voute, couleur du zenith
@@ -236,6 +368,16 @@ fn vs_shadow_terrain(@location(0) p: vec4<u32>, @location(1) uv: vec2<u32>, @loc
     var o: SO;
     o.pos = u.shadow_vp * vec4<f32>(terrain_pos(p, origin), 1.0);
     o.uv = terrain_uv(p, uv);
+    return o;
+}
+
+@vertex
+fn vs_shadow_terrain_packed(@builtin(vertex_index) index: u32, @location(5) origin: vec4<i32>) -> SO {
+    let t = terrain_words(index, u32(origin.z));
+    let p = tw_p(t);
+    var o: SO;
+    o.pos = u.shadow_vp * vec4<f32>(terrain_pos(p, origin.xy), 1.0);
+    o.uv = terrain_uv(p, tw_uv(t));
     return o;
 }
 

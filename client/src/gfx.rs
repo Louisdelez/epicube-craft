@@ -157,7 +157,24 @@ pub struct Packed {
     /// Tous les carres translucides sont a plat, dans un meme plan (une eau calme) : ils ne se recouvrent jamais a
     /// l'ecran et ne sont jamais ranges (n° 27).
     pub flat: bool,
+    /// n° 2 : quand la carte lit les faces en enregistrements (`COMPACT`), ceux des opaques puis des translucides, un
+    /// par carre dans le meme ordre, et les sommets des carres qu'aucun ne redonne (`faces`) ; `ov` et `tv` sont
+    /// alors vides.
+    pub rec: [Vec<[u32; 6]>; 2],
+    pub full: [Vec<TVtx>; 2],
 }
+
+impl Packed {
+    /// Les carres de la liste `list` (0 : opaques, 1 : translucides).
+    pub fn quads(&self, list: usize) -> usize {
+        let v = if list == 0 { &self.ov } else { &self.tv };
+        v.len() / 4 + self.rec[list].len()
+    }
+}
+
+/// n° 2 : les maillages se font en enregistrements de 24 octets (`faces`) ; mis par `Gfx` quand ses shaders les
+/// lisent (pas sur OpenGL).
+pub static COMPACT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Les sortes de carres d'un maillage pret pour la carte (n° 7) : dans les blocs pleins puis dans les faces
 /// decoupees, les carres sont ranges par orientation (les six de `DIRS6`, puis les autres) ; puis les faces vues des
@@ -219,7 +236,60 @@ pub fn pack(m: &MeshData, ox: f32, oz: f32) -> Packed {
             p.marks[SECTIONS][g] = at;
         }
     }
+    if COMPACT.load(std::sync::atomic::Ordering::Relaxed) {
+        p.compact();
+    }
     p
+}
+
+impl Packed {
+    /// n° 2 : les sommets en enregistrements (`faces`).
+    pub fn compact(&mut self) {
+        for (list, v) in [std::mem::take(&mut self.ov), std::mem::take(&mut self.tv)].into_iter().enumerate() {
+            (self.rec[list], self.full[list]) = crate::faces::compact(&v);
+        }
+    }
+}
+
+/// Une etape de la recomposition d'une liste d'un maillage dans le tampon du terrain, en places de 24 octets :
+/// recopier une place de l'ancien maillage, ou ecrire.
+#[derive(Debug, PartialEq)]
+enum SpliceOp {
+    Copy { from: u64, to: u64, len: u64 },
+    Write { to: u64, data: Vec<[u32; 6]> },
+}
+
+/// Comment recomposer une liste a la place `dst` (n° 90 et 93) : ses morceaux (`splice_plan`), une place par carre
+/// (n° 2 : son enregistrement) ou quatre (ses sommets). Avec les enregistrements, apres les `total` carres : tous les
+/// sommets entiers de l'ancien maillage (ses carres gardes y renvoient), puis ceux des nouvelles tranches, auxquels
+/// renvoient leurs enregistrements, decales d'autant. `old` : (debut, carres, sommets entiers) de l'ancienne.
+fn splice_list(old: Option<(u64, u32, u32)>, dst: u64, total: u32, segs: &[Seg], compact: bool, rec: &[[u32; 6]], verts: &[TVtx], full: &[TVtx]) -> Vec<SpliceOp> {
+    let per = if compact { 1 } else { 4 };
+    let old_full = if compact { old.map_or(0, |o| o.2) } else { 0 };
+    let mut ops = Vec::new();
+    for &(at, from_old, src, len) in segs {
+        let (to, n) = (dst + at as u64 * per, len as u64 * per);
+        if from_old {
+            if let Some((start, ..)) = old {
+                ops.push(SpliceOp::Copy { from: start + src as u64 * per, to, len: n });
+            }
+        } else if compact {
+            let data = rec[src as usize..(src + len) as usize].iter().map(|r| if r[5] & crate::faces::FULL != 0 { [r[0] + old_full, r[1], r[2], r[3], r[4], r[5]] } else { *r }).collect();
+            ops.push(SpliceOp::Write { to, data });
+        } else {
+            ops.push(SpliceOp::Write { to, data: verts[src as usize * 4..(src + len) as usize * 4].iter().map(crate::faces::words).collect() });
+        }
+    }
+    if compact {
+        let fulls = dst + total as u64;
+        if let Some((start, quads, n)) = old.filter(|o| o.2 > 0) {
+            ops.push(SpliceOp::Copy { from: start + quads as u64, to: fulls, len: n as u64 });
+        }
+        if !full.is_empty() {
+            ops.push(SpliceOp::Write { to: fulls + old_full as u64, data: full.iter().map(crate::faces::words).collect() });
+        }
+    }
+    ops
 }
 
 /// Un morceau d'un maillage recompose : (debut dans le nouveau, vient de l'ancien ?, debut dans sa source, carres),
@@ -481,7 +551,13 @@ struct GpuMesh {
     v: crate::terrain::Lease,
     /// Les translucides : leurs indices a eux dans `Gfx::trans_ib`, reranges quand la camera bouge (n° 26).
     ib: Option<crate::terrain::Lease>,
+    /// Sa place dans `Gfx::origins` : le coin du chunk et le debut de ses sommets entiers (n° 2).
     origin: u32,
+    /// Le sommet de son premier carre (n° 2 : 4 x sa place, un enregistrement par carre).
+    base: i32,
+    /// Ses carres, et les sommets des carres gardes entiers, apres eux (n° 2).
+    quads: u32,
+    nfull: u32,
     /// Carres des blocs pleins, puis des faces decoupees, puis de celles qui se voient des deux cotes.
     n: u32,
     nc: u32,
@@ -492,7 +568,7 @@ impl GpuMesh {
     /// L'appel qui dessine les carres `r` (comptes depuis le premier du maillage).
     fn cmd(&self, r: std::ops::Range<u32>) -> wgpu::util::DrawIndexedIndirectArgs {
         let first = self.ib.map_or(0, |ib| ib.start as u32);
-        wgpu::util::DrawIndexedIndirectArgs { index_count: (r.end - r.start) * 6, instance_count: 1, first_index: first + r.start * 6, base_vertex: self.v.start as i32, first_instance: self.origin }
+        wgpu::util::DrawIndexedIndirectArgs { index_count: (r.end - r.start) * 6, instance_count: 1, first_index: first + r.start * 6, base_vertex: self.base, first_instance: self.origin }
     }
 }
 
@@ -520,8 +596,9 @@ pub struct ChunkMesh {
     born: f32,
     /// Debut des tranches, en carres (voir `Packed::marks`).
     marks: [[u32; GROUPS]; SECTIONS + 1],
-    /// La place du coin du chunk dans `Gfx::origins`.
-    origin: u32,
+    /// Recompose par tranches depuis son dernier envoi entier (n° 2 : les sommets entiers des tranches remplacees
+    /// restent, jusqu'au prochain).
+    splices: u32,
     /// Les faces de chaque tranche reliees par ce qu'on voit a travers (voir `MeshData::links`).
     links: [u64; SECTIONS],
     /// Le centre de chaque carre translucide (voir `Packed::tc`), et la case de la camera quand ils ont ete ranges.
@@ -1170,6 +1247,12 @@ pub struct Gfx {
     pub meshes: HashMap<(i32, i32), ChunkMesh>,
     /// Les sommets de tout le terrain, chaque chunk a sa place (voir `terrain`).
     terrain_v: crate::terrain::Arena,
+    /// n° 2 : les faces du terrain en enregistrements (voir `faces`), lus par les shaders dans `terrain_v` ; le groupe
+    /// qui le leur donne, et le groupe vide des ombres.
+    compact: bool,
+    terrain_layout: Option<wgpu::BindGroupLayout>,
+    terrain_bind: Option<wgpu::BindGroup>,
+    terrain_empty: wgpu::BindGroup,
     /// Les indices des carres translucides de chaque chunk, ranges du plus loin au plus proche des qu'il est pres.
     trans_ib: crate::terrain::Arena,
     /// Le tampon de passage des tranches recopiees d'une place a l'autre (`upload_sections`).
@@ -1399,6 +1482,10 @@ const VTX_ATTRS: [wgpu::VertexAttribute; 5] =
 const TVTX_ATTRS: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![0 => Uint16x4, 1 => Uint16x2, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Unorm8x4];
 const ORIGIN_ATTRS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![5 => Sint32x2];
+/// n° 2 : avec les enregistrements, le debut des sommets entiers de la liste aussi.
+const ORIGIN_ATTRS_PACKED: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![5 => Sint32x4];
+/// Une place de `Gfx::origins` : le coin du chunk (x, z), le debut des sommets entiers de la liste, rien.
+const ORIGIN_SIZE: u64 = 16;
 /// n° 58 : une boite par instance (`BoxInst`).
 const BOX_ATTRS: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3,
@@ -2198,6 +2285,29 @@ impl Gfx {
             bind_group_layouts: &[&shadow_layout],
             push_constant_ranges: &[],
         });
+        // n° 2 de l'audit Horizon : les faces du terrain en enregistrements de 24 octets, lus par le shader dans le
+        // tampon du terrain (groupe 2 ; groupe 1 vide pour les ombres). Pas sur OpenGL, qui ne lit pas de tampon de
+        // stockage dans les sommets ; EPICUBE_COMPACT=non garde les sommets.
+        let compact = info.backend != wgpu::Backend::Gl && std::env::var("EPICUBE_COMPACT").map_or(true, |v| v != "non");
+        COMPACT.store(compact, std::sync::atomic::Ordering::Relaxed);
+        let terrain_layout = compact.then(|| {
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("terrain : enregistrements"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
+                    count: None,
+                }],
+            })
+        });
+        let empty_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("vide"), entries: &[] });
+        let terrain_empty = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("vide"), layout: &empty_layout, entries: &[] });
+        let tpl_own = terrain_layout.as_ref().map(|t| device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("terrain"), bind_group_layouts: &[&layout, &scene_layout, t], push_constant_ranges: &[] }));
+        let tshadow_own = terrain_layout.as_ref().map(|t| device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("ombres du terrain"), bind_group_layouts: &[&shadow_layout, &empty_layout, t], push_constant_ranges: &[] }));
+        let tpl = tpl_own.as_ref().unwrap_or(&pl);
+        let tshadow_pl = tshadow_own.as_ref().unwrap_or(&shadow_pl);
+        let (tvs, tsvs) = if compact { ("vs_terrain_packed", "vs_shadow_terrain_packed") } else { ("vs_terrain", "vs_shadow_terrain") };
         let post_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[&post_layout],
@@ -2263,17 +2373,19 @@ impl Gfx {
                     cull: Option<wgpu::Face>| make_n(1, label, module, layout, vs, fs, buffers, blend, depth, cull);
         let alpha = Some(wgpu::BlendState::ALPHA_BLENDING);
         let world = std::slice::from_ref(&world_layout);
-        // Le terrain : ses sommets compacts, et le coin du chunk, un par appel (numero d'instance).
+        // Le terrain : ses sommets compacts (ou, n° 2, rien : le shader lit ses enregistrements), et le coin du chunk,
+        // un par appel (numero d'instance).
         let terrain_layouts = [
             wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<TVtx>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &TVTX_ATTRS },
-            wgpu::VertexBufferLayout { array_stride: 8, step_mode: wgpu::VertexStepMode::Instance, attributes: &ORIGIN_ATTRS },
+            wgpu::VertexBufferLayout { array_stride: ORIGIN_SIZE, step_mode: wgpu::VertexStepMode::Instance, attributes: &ORIGIN_ATTRS },
         ];
-        let terrain = &terrain_layouts[..];
+        let packed_layouts = [wgpu::VertexBufferLayout { array_stride: ORIGIN_SIZE, step_mode: wgpu::VertexStepMode::Instance, attributes: &ORIGIN_ATTRS_PACKED }];
+        let terrain = if compact { &packed_layouts[..] } else { &terrain_layouts[..] };
         let pipe_opaque = make("opaque", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), None);
-        let pipe_solid = make("faces decoupees", &shader, &pl, "vs_terrain", "fs_opaque", terrain, None, Some(true), Some(wgpu::Face::Back));
-        let pipe_full = make("blocs pleins", &shader, &pl, "vs_terrain", "fs_solid", terrain, None, Some(true), Some(wgpu::Face::Back));
-        let tpipe_two = make("terrain vu des deux cotes", &shader, &pl, "vs_terrain", "fs_opaque", terrain, None, Some(true), None);
-        let tpipe_trans = make("terrain transparent", &shader, &pl, "vs_terrain", "fs_trans", terrain, alpha, Some(false), None);
+        let pipe_solid = make("faces decoupees", &shader, tpl, tvs, "fs_opaque", terrain, None, Some(true), Some(wgpu::Face::Back));
+        let pipe_full = make("blocs pleins", &shader, tpl, tvs, "fs_solid", terrain, None, Some(true), Some(wgpu::Face::Back));
+        let tpipe_two = make("terrain vu des deux cotes", &shader, tpl, tvs, "fs_opaque", terrain, None, Some(true), None);
+        let tpipe_trans = make("terrain transparent", &shader, tpl, tvs, "fs_trans", terrain, alpha, Some(false), None);
         let pipe_trans = make("transparent", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(false), None);
         let pipe_trans_depth = make("transparent, profondeur ecrite", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None);
         // Le ciel, dessine apres le terrain au plan le plus lointain : la carte saute les pixels deja couverts (n° 23).
@@ -2358,10 +2470,10 @@ impl Gfx {
         let pipe_post = make("passe finale", &post_shader, &post_pl, "vs_post", "fs_post", &[], None, None, None);
         let pipe_blit = make("agrandissement", &post_shader, &post_pl, "vs_post", "fs_blit", &[], None, None, None);
         // La carte des ombres : la profondeur seule, vue du soleil ; les faces decoupees (feuilles) gardent leurs trous.
-        let shadow_pipe = |label: &str, vs: &str, buffers: &[wgpu::VertexBufferLayout], fs: Option<&str>| {
+        let shadow_pipe_in = |layout: &wgpu::PipelineLayout, label: &str, vs: &str, buffers: &[wgpu::VertexBufferLayout], fs: Option<&str>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
-                layout: Some(&shadow_pl),
+                layout: Some(layout),
                 vertex: wgpu::VertexState { module: &shader, entry_point: vs, buffers, compilation_options: Default::default() },
                 fragment: fs.map(|fs| wgpu::FragmentState { module: &shader, entry_point: fs, targets: &[], compilation_options: Default::default() }),
                 primitive: wgpu::PrimitiveState::default(),
@@ -2377,8 +2489,9 @@ impl Gfx {
                 cache: pcache.as_ref(),
             })
         };
-        let pipe_shadow = shadow_pipe("ombres du soleil", "vs_shadow_terrain", terrain, None);
-        let tpipe_shadow_cut = shadow_pipe("ombres du soleil, terrain decoupe", "vs_shadow_terrain", terrain, Some("fs_shadow"));
+        let shadow_pipe = |label: &str, vs: &str, buffers: &[wgpu::VertexBufferLayout], fs: Option<&str>| shadow_pipe_in(&shadow_pl, label, vs, buffers, fs);
+        let pipe_shadow = shadow_pipe_in(tshadow_pl, "ombres du soleil", tsvs, terrain, None);
+        let tpipe_shadow_cut = shadow_pipe_in(tshadow_pl, "ombres du soleil, terrain decoupe", tsvs, terrain, Some("fs_shadow"));
         let pipe_shadow_cut = shadow_pipe("ombres du soleil, decoupees", "vs_shadow", world, Some("fs_shadow"));
         let box_layout = [wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<BoxInst>() as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &BOX_ATTRS }];
         let pipe_shadow_box = shadow_pipe("ombres du soleil, boites", "vs_shadow_box", &box_layout, Some("fs_shadow"));
@@ -2420,9 +2533,9 @@ impl Gfx {
                 cache: pcache.as_ref(),
             });
             MsPipes {
-                full: make_n(4, "blocs pleins, 4 echantillons", &shader, &pl, "vs_terrain", "fs_solid", terrain, None, Some(true), Some(wgpu::Face::Back)),
-                solid: make_n(4, "faces decoupees, 4 echantillons", &shader, &pl, "vs_terrain", "fs_opaque", terrain, None, Some(true), Some(wgpu::Face::Back)),
-                two: make_n(4, "terrain vu des deux cotes, 4 echantillons", &shader, &pl, "vs_terrain", "fs_opaque", terrain, None, Some(true), None),
+                full: make_n(4, "blocs pleins, 4 echantillons", &shader, tpl, tvs, "fs_solid", terrain, None, Some(true), Some(wgpu::Face::Back)),
+                solid: make_n(4, "faces decoupees, 4 echantillons", &shader, tpl, tvs, "fs_opaque", terrain, None, Some(true), Some(wgpu::Face::Back)),
+                two: make_n(4, "terrain vu des deux cotes, 4 echantillons", &shader, tpl, tvs, "fs_opaque", terrain, None, Some(true), None),
                 far: far_ok.then(|| make_n(4, "terrain lointain, 4 echantillons", &shader, &far_pl, "vs_far", "fs_far", &far_layouts, None, Some(true), Some(wgpu::Face::Back))),
                 far_water: far_ok.then(|| make_n(4, "eau lointaine, 4 echantillons", &shader, &far_pl, "vs_far", "fs_far_water", &far_layouts, alpha, Some(false), Some(wgpu::Face::Back))),
                 opaque: make_n(4, "opaque, 4 echantillons", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), None),
@@ -2431,7 +2544,7 @@ impl Gfx {
                 sky: make_n(4, "ciel, 4 echantillons", &shader, &pl, "vs_sky", "fs_trans", world, alpha, Some(false), None),
                 trans_depth: make_n(4, "transparent, profondeur ecrite, 4 echantillons", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None),
                 trans: make_n(4, "transparent, 4 echantillons", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(false), None),
-                ttrans: make_n(4, "terrain transparent, 4 echantillons", &shader, &pl, "vs_terrain", "fs_trans", terrain, alpha, Some(false), None),
+                ttrans: make_n(4, "terrain transparent, 4 echantillons", &shader, tpl, tvs, "fs_trans", terrain, alpha, Some(false), None),
                 through: over_all(4, "a travers, 4 echantillons", "fs_trans"),
                 glow: over_all(4, "lueur, 4 echantillons", "fs_glow"),
                 depth,
@@ -2466,14 +2579,18 @@ impl Gfx {
         // respecte dans les appels enchaines.
         let multi_draw = device.features().contains(wgpu::Features::MULTI_DRAW_INDIRECT | wgpu::Features::INDIRECT_FIRST_INSTANCE);
         // De quoi tenir une vingtaine de chunks au depart ; le tampon grandit avec la distance de vue.
-        let mut terrain_v = crate::terrain::Arena::new(&device, "terrain : sommets", std::mem::size_of::<TVtx>() as u64, 1 << 20, wgpu::BufferUsages::VERTEX);
-        // Les grandes distances de vue (jusqu'a 128 chunks) : les sommets des vrais chunks gardent au plus 1,5 Go
-        // (768 Mo sur une puce integree) ; au-dela, le terrain lointain tient la place des chunks en trop.
+        let mut terrain_v = crate::terrain::Arena::new(&device, "terrain : sommets", std::mem::size_of::<TVtx>() as u64, 1 << 20, if compact { wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::VERTEX });
+        // Les grandes distances de vue (jusqu'a 128 chunks) : les vrais chunks gardent au plus 1,5 Go (768 Mo sur une
+        // puce integree) ; au-dela, le terrain lointain tient la place des chunks en trop. Lu par les shaders (n° 2) :
+        // pas plus que ce qu'ils peuvent lire d'un coup.
         terrain_v.budget(if info.device_type == wgpu::DeviceType::IntegratedGpu { 768 << 20 } else { 1536 << 20 });
+        if compact {
+            terrain_v.budget(device.limits().max_storage_buffer_binding_size as u64);
+        }
         let quad_cap = 1 << 16;
         let quad_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain : indices des carres"), contents: bytemuck::cast_slice(&quad_indices(quad_cap)), usage: wgpu::BufferUsages::INDEX });
         let origins_cap = 1024;
-        let origins = device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : coins des chunks"), size: origins_cap as u64 * 8, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let origins = device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : coins des chunks"), size: origins_cap as u64 * ORIGIN_SIZE, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
         let computes = adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS) && info.backend != wgpu::Backend::Gl;
         let occ = (multi_draw && computes && !software && std::env::var("EPICUBE_OCCLUSION").map_or(true, |v| v != "non")).then(|| Occlusion::new(&device));
         let cmd_buf = Dyn::with_usage(&device, 1 << 16, wgpu::BufferUsages::INDIRECT | if occ.is_some() { wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::empty() });
@@ -2639,6 +2756,10 @@ impl Gfx {
             meshes: HashMap::new(),
             splice_tmp: None,
             terrain_v,
+            compact,
+            terrain_layout,
+            terrain_bind: None,
+            terrain_empty,
             trans_ib,
             quad_ib,
             quad_cap,
@@ -2966,21 +3087,65 @@ impl Gfx {
         self.pano.is_some()
     }
 
-    /// `i2` : triangles a dessiner des deux cotes, ranges a la suite de `i` dans le meme tampon.
-    /// Loue la place d'un maillage dans le tampon du terrain et l'y ecrit.
-    fn gpu_mesh(&mut self, v: &[TVtx], n: [u32; 3], origin: u32) -> Option<GpuMesh> {
-        if v.is_empty() {
+    /// Loue la place d'une liste d'un maillage (0 : opaques, 1 : translucides) dans le tampon du terrain et l'y
+    /// ecrit : ses sommets, ou (n° 2) un enregistrement par carre puis les sommets des carres gardes entiers. `n` :
+    /// carres des blocs pleins, des faces decoupees, puis de ceux qui se voient des deux cotes.
+    fn gpu_mesh(&mut self, key: (i32, i32), p: &Packed, list: usize, n: [u32; 3]) -> Option<GpuMesh> {
+        let quads = p.quads(list) as u32;
+        if quads == 0 {
             return None;
         }
-        let quads = (v.len() / 4) as u32;
+        self.quad_room(quads);
+        let full = &p.full[list];
+        let len = if self.compact { quads as u64 + full.len() as u64 } else { quads as u64 * 4 };
+        let vl = self.terrain_lease(len)?;
+        if self.compact {
+            self.terrain_v.write(&self.queue, vl, &p.rec[list]);
+            self.terrain_v.write_at(&self.queue, vl.start + quads as u64, full);
+        } else {
+            self.terrain_v.write(&self.queue, vl, if list == 0 { &p.ov } else { &p.tv });
+        }
+        let origin = self.origin_slot(key, (vl.start + quads as u64) as i32);
+        Some(GpuMesh { v: vl, ib: None, origin, base: self.base_of(vl), quads, nfull: full.len() as u32, n: n[0], nc: n[1], n2: n[2] })
+    }
+
+    /// Le sommet du premier carre d'une place : avec des enregistrements, 4 sommets par place.
+    fn base_of(&self, l: crate::terrain::Lease) -> i32 {
+        if self.compact {
+            (l.start * 4) as i32
+        } else {
+            l.start as i32
+        }
+    }
+
+    /// Les indices des carres vont jusqu'a `quads` carres.
+    fn quad_room(&mut self, quads: u32) {
         if quads > self.quad_cap {
             // Un chunk tres charge : les indices des carres s'allongent.
             self.quad_cap = quads.next_power_of_two();
             self.quad_ib = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain : indices des carres"), contents: bytemuck::cast_slice(&quad_indices(self.quad_cap)), usage: wgpu::BufferUsages::INDEX });
         }
-        let vl = self.terrain_v.lease(&self.device, &self.queue, v.len() as u64)?;
-        self.terrain_v.write(&self.queue, vl, v);
-        Some(GpuMesh { v: vl, ib: None, origin, n: n[0], nc: n[1], n2: n[2] })
+    }
+
+    /// Une place dans le tampon du terrain ; s'il a grandi, les shaders le relisent la (n° 2).
+    fn terrain_lease(&mut self, n: u64) -> Option<crate::terrain::Lease> {
+        let cap = self.terrain_v.capacity();
+        let l = self.terrain_v.lease(&self.device, &self.queue, n);
+        if self.terrain_v.capacity() != cap || self.terrain_bind.is_none() {
+            self.terrain_rebind();
+        }
+        l
+    }
+
+    /// Le groupe qui donne le tampon du terrain aux shaders (n° 2).
+    fn terrain_rebind(&mut self) {
+        if let Some(layout) = &self.terrain_layout {
+            self.terrain_bind = Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("terrain : enregistrements"),
+                layout,
+                entries: &[wgpu::BindGroupEntry { binding: 4, resource: self.terrain_v.buf.as_entire_binding() }],
+            }));
+        }
     }
 
     /// Une place pour les indices translucides de `quads` carres, dans l'ordre du maillage.
@@ -2990,33 +3155,37 @@ impl Gfx {
         Some(l)
     }
 
-    /// Une place pour le coin d'un chunk.
-    fn origin_slot(&mut self, key: (i32, i32)) -> u32 {
+    /// Une place pour le coin d'un chunk, et le debut des sommets entiers d'une liste (n° 2).
+    fn origin_slot(&mut self, key: (i32, i32), fulls: i32) -> u32 {
         let slot = self.origins_free.pop().unwrap_or_else(|| {
             self.origins_next += 1;
             self.origins_next - 1
         });
         if slot >= self.origins_cap {
             let cap = self.origins_cap * 2;
-            let buf = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : coins des chunks"), size: cap as u64 * 8, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+            let buf = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : coins des chunks"), size: cap as u64 * ORIGIN_SIZE, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
             let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("terrain : coins") });
-            enc.copy_buffer_to_buffer(&self.origins, 0, &buf, 0, self.origins_cap as u64 * 8);
+            enc.copy_buffer_to_buffer(&self.origins, 0, &buf, 0, self.origins_cap as u64 * ORIGIN_SIZE);
             self.queue.submit(Some(enc.finish()));
             (self.origins, self.origins_cap) = (buf, cap);
         }
-        self.queue.write_buffer(&self.origins, slot as u64 * 8, bytemuck::cast_slice(&[key.0 * 16, key.1 * 16]));
+        self.queue.write_buffer(&self.origins, slot as u64 * ORIGIN_SIZE, bytemuck::cast_slice(&[key.0 * 16, key.1 * 16, fulls, 0]));
         slot
     }
 
     /// Rend la place d'un maillage.
     fn free_mesh(&mut self, m: ChunkMesh) {
         for g in [m.opaque, m.trans].into_iter().flatten() {
-            self.terrain_v.release(g.v);
-            if let Some(ib) = g.ib {
-                self.trans_ib.release(ib);
-            }
+            self.free_gpu(g);
         }
-        self.origins_free.push(m.origin);
+    }
+
+    fn free_gpu(&mut self, g: GpuMesh) {
+        self.terrain_v.release(g.v);
+        if let Some(ib) = g.ib {
+            self.trans_ib.release(ib);
+        }
+        self.origins_free.push(g.origin);
     }
 
     /// Le chunk n'est plus dessine (il s'est decharge).
@@ -3427,6 +3596,12 @@ impl Gfx {
         (self.terrain_v.used() * v, self.terrain_v.capacity() * v + self.quad_cap as u64 * 24)
     }
 
+    /// n° 2 : les carres du terrain dans la carte, et combien gardent leurs quatre sommets.
+    pub fn terrain_faces(&self) -> (u64, u64) {
+        let gs = self.meshes.values().flat_map(|m| [m.opaque.as_ref(), m.trans.as_ref()]).flatten();
+        gs.fold((0, 0), |(q, f), g| (q + g.quads as u64, f + g.nfull as u64 / 4))
+    }
+
     /// Dessine les appels `range` de `cmds` (deja copies dans `cmd_buf`) : en un seul appel si la carte sait les
     /// enchainer, un par un sinon.
     /// La passe de la scene : `clear` la commence (avec la couleur du fond), sinon elle reprend ce qui est dessine.
@@ -3488,8 +3663,14 @@ impl Gfx {
         if range.is_empty() {
             return;
         }
-        pass.set_vertex_buffer(0, self.terrain_v.buf.slice(..));
-        pass.set_vertex_buffer(1, self.origins.slice(..));
+        if self.compact {
+            let Some(b) = &self.terrain_bind else { return };
+            pass.set_bind_group(2, b, &[]);
+            pass.set_vertex_buffer(0, self.origins.slice(..));
+        } else {
+            pass.set_vertex_buffer(0, self.terrain_v.buf.slice(..));
+            pass.set_vertex_buffer(1, self.origins.slice(..));
+        }
         pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
         if self.multi_draw {
             pass.multi_draw_indexed_indirect(&self.cmd_buf.buf, (range.start * std::mem::size_of::<wgpu::util::DrawIndexedIndirectArgs>()) as u64, range.len() as u32);
@@ -3520,31 +3701,32 @@ impl Gfx {
                 &made
             }
         };
-        let origin = self.origin_slot(key);
-        let (opaque, mut trans) = (self.gpu_mesh(&p.ov, p.n, origin), self.gpu_mesh(&p.tv, [0; 3], origin));
+        let (opaque, mut trans) = (self.gpu_mesh(key, p, 0, p.n), self.gpu_mesh(key, p, 1, [0; 3]));
         // Plus de place dans la carte (tres grandes distances de vue) : le chunk n'est pas garde, le terrain lointain
         // le remplace.
-        if (opaque.is_none() && !p.ov.is_empty()) || (trans.is_none() && !p.tv.is_empty()) {
+        if (opaque.is_none() && p.quads(0) > 0) || (trans.is_none() && p.quads(1) > 0) {
             for g in [opaque, trans].into_iter().flatten() {
-                self.terrain_v.release(g.v);
+                self.free_gpu(g);
             }
             self.mesh_drops += 1;
             return;
         }
         if let Some(t) = trans.as_mut() {
-            t.ib = self.trans_indices((p.tv.len() / 4) as u32);
+            t.ib = self.trans_indices(p.quads(1) as u32);
         }
-        let mesh = ChunkMesh { opaque, trans, lo, hi, born, marks: p.marks, links: m.links, origin, centers: p.tc.clone(), sorted: None, flat: p.flat };
+        let mesh = ChunkMesh { opaque, trans, lo, hi, born, marks: p.marks, links: m.links, splices: 0, centers: p.tc.clone(), sorted: None, flat: p.flat };
         self.uploads += 1;
         self.meshes.insert(key, mesh);
     }
 
     /// Remplace les tranches `mask` du maillage du chunk par celles de `m` (n° 90 et 93) : le reste est recopie
-    /// d'une place a l'autre dans la carte graphique, sans repasser par le processeur.
-    pub fn upload_sections(&mut self, key: (i32, i32), m: &MeshData, mask: u32) {
+    /// d'une place a l'autre dans la carte graphique, sans repasser par le processeur. Renvoie vrai quand le chunk
+    /// gagnerait a etre refait en entier (n° 2 : les sommets entiers des tranches remplacees s'accumulent).
+    pub fn upload_sections(&mut self, key: (i32, i32), m: &MeshData, mask: u32) -> bool {
         let mask = mask & crate::mesh::ALL_SECTIONS;
         if mask == crate::mesh::ALL_SECTIONS || !self.meshes.contains_key(&key) {
-            return self.upload(key, m);
+            self.upload(key, m);
+            return false;
         }
         self.sync();
         let made;
@@ -3555,21 +3737,23 @@ impl Gfx {
                 &made
             }
         };
-        let Some(old) = self.meshes.remove(&key) else { return };
+        let Some(old) = self.meshes.remove(&key) else { return false };
         let (marks, segs) = splice_plan(&old.marks, p, mask);
         let t = list_totals(&marks);
         let new_n = [t[0], t[1], t[2]];
         let totals = [new_n.iter().sum::<u32>(), t[3]];
-        if totals[0].max(totals[1]) > self.quad_cap {
-            self.quad_cap = totals[0].max(totals[1]).next_power_of_two();
-            self.quad_ib = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("terrain : indices des carres"), contents: bytemuck::cast_slice(&quad_indices(self.quad_cap)), usage: wgpu::BufferUsages::INDEX });
-        }
+        self.quad_room(totals[0].max(totals[1]));
+        // Une place par carre (n° 2 : son enregistrement), 4 sinon ; puis, avec les enregistrements, les sommets
+        // entiers de l'ancien maillage, tous (ses carres gardes y renvoient), et ceux des nouvelles tranches.
+        let compact = self.compact;
+        let per = if compact { 1 } else { 4 };
+        let olds = [old.opaque.as_ref(), old.trans.as_ref()];
+        let old_full = olds.map(|g| if compact { g.map_or(0, |g| g.nfull) } else { 0 });
+        let new_full = [0, 1].map(|l| if compact { p.full[l].len() as u32 } else { 0 });
         // Les places d'abord (le tampon peut grandir), puis les ecritures et les copies dans le tampon du moment.
-        let leases = totals.map(|n| (n > 0).then(|| self.terrain_v.lease(&self.device, &self.queue, n as u64 * 4)).flatten());
+        let leases: [Option<crate::terrain::Lease>; 2] = std::array::from_fn(|l| (totals[l] > 0).then(|| self.terrain_lease(totals[l] as u64 * per + (old_full[l] + new_full[l]) as u64)).flatten());
         let stride = std::mem::size_of::<TVtx>() as u64;
-        let olds = [old.opaque.as_ref().map(|g| g.v), old.trans.as_ref().map(|g| g.v)];
-        let fresh = [&p.ov, &p.tv];
-        let need: u64 = segs.iter().flatten().filter(|g| g.1).map(|g| g.3 as u64 * 4 * stride).sum();
+        let need: u64 = segs.iter().flatten().filter(|g| g.1).map(|g| g.3 as u64 * per * stride).sum::<u64>() + old_full.iter().map(|&n| n as u64 * stride).sum::<u64>();
         if need > self.splice_tmp.as_ref().map_or(0, |b| b.size()) {
             self.splice_tmp = Some(self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : tranches recopiees"), size: need.next_power_of_two(), usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }));
         }
@@ -3578,16 +3762,17 @@ impl Gfx {
         let mut at = 0u64;
         for list in 0..2 {
             let Some(l) = leases[list] else { continue };
-            for &(dst, from_old, src, len) in &segs[list] {
-                let (dst_b, len_b) = ((l.start + dst as u64 * 4) * stride, len as u64 * 4 * stride);
-                if from_old {
-                    let (Some(o), Some(tmp)) = (olds[list], &self.splice_tmp) else { continue };
-                    enc.copy_buffer_to_buffer(&self.terrain_v.buf, (o.start + src as u64 * 4) * stride, tmp, at, len_b);
-                    back.push((at, dst_b, len_b));
-                    at += len_b;
-                } else {
-                    let v = &fresh[list][src as usize * 4..(src + len) as usize * 4];
-                    self.queue.write_buffer(&self.terrain_v.buf, dst_b, bytemuck::cast_slice(v));
+            let old = olds[list].map(|g| (g.v.start, g.quads, g.nfull));
+            let (rec, verts) = if list == 0 { (&p.rec[0], &p.ov) } else { (&p.rec[1], &p.tv) };
+            for op in splice_list(old, l.start, totals[list], &segs[list], compact, rec, verts, &p.full[list]) {
+                match op {
+                    SpliceOp::Copy { from, to, len } => {
+                        let Some(tmp) = &self.splice_tmp else { continue };
+                        enc.copy_buffer_to_buffer(&self.terrain_v.buf, from * stride, tmp, at, len * stride);
+                        back.push((at, to * stride, len * stride));
+                        at += len * stride;
+                    }
+                    SpliceOp::Write { to, data } => self.terrain_v.write_at(&self.queue, to, &data),
                 }
             }
         }
@@ -3608,24 +3793,30 @@ impl Gfx {
                 *l = m.links[s];
             }
         }
-        let origin = old.origin;
-        let opaque = leases[0].map(|v| GpuMesh { v, ib: None, origin, n: new_n[0], nc: new_n[1], n2: new_n[2] });
-        let trans = leases[1].map(|v| GpuMesh { v, ib: self.trans_indices(totals[1]), origin, n: 0, nc: 0, n2: 0 });
+        let mut gpu: [Option<GpuMesh>; 2] = [None, None];
+        for list in 0..2 {
+            let Some(v) = leases[list] else { continue };
+            let origin = self.origin_slot(key, (v.start + totals[list] as u64) as i32);
+            let ib = if list == 1 { self.trans_indices(totals[1]) } else { None };
+            let n = if list == 0 { new_n } else { [0; 3] };
+            gpu[list] = Some(GpuMesh { v, ib, origin, base: self.base_of(v), quads: totals[list], nfull: old_full[list] + new_full[list], n: n[0], nc: n[1], n2: n[2] });
+        }
+        let [opaque, trans] = gpu;
         let mut centers = vec![[0f32; 3]; totals[1] as usize];
         for &(dst, from_old, src, len) in &segs[1] {
             let from = if from_old { &old.centers } else { &p.tc };
             centers[dst as usize..(dst + len) as usize].copy_from_slice(&from[src as usize..(src + len) as usize]);
         }
+        let splices = old.splices + 1;
         for g in [old.opaque, old.trans].into_iter().flatten() {
-            self.terrain_v.release(g.v);
-            if let Some(ib) = g.ib {
-                self.trans_ib.release(ib);
-            }
+            self.free_gpu(g);
         }
         let flat = old.flat && p.flat && centers.iter().all(|c| c[1] == centers[0][1]);
-        let mesh = ChunkMesh { opaque, trans, lo, hi, born: old.born, marks, links, origin, centers, sorted: None, flat };
+        let stale = splices >= 8 && [&opaque, &trans].iter().any(|g| g.as_ref().is_some_and(|g| g.nfull > 0));
+        let mesh = ChunkMesh { opaque, trans, lo, hi, born: old.born, marks, links, splices, centers, sorted: None, flat };
         self.uploads += 1;
         self.meshes.insert(key, mesh);
+        stale
     }
 
     /// Attend que l'image precedente soit partie par le fil d'envoi : rien ne doit etre ecrit dans la file avant
@@ -4073,6 +4264,7 @@ impl Gfx {
                 self.shadow_key = Some(shadow_key);
                 let mut pass = shadow_pass(&mut enc, &self.shadow_static_view, true);
                 pass.set_bind_group(0, &self.shadow_bind, &[]);
+                pass.set_bind_group(1, &self.terrain_empty, &[]);
                 pass.set_pipeline(&self.pipe_shadow);
                 self.draw_kind(&mut pass, &cmds, kinds[Kind::ShadowFull as usize].clone());
                 pass.set_pipeline(&self.tpipe_shadow_cut);
@@ -4446,6 +4638,74 @@ mod tests {
                 v[dst as usize * 4..(dst + len) as usize * 4].copy_from_slice(&from[src as usize * 4..(src + len) as usize * 4]);
             }
             assert!(v == *w, "liste {list}");
+        }
+    }
+
+    /// n° 2 : recompose par tranches, en enregistrements, deux fois de suite, le maillage redonne les sommets de celui
+    /// qu'on aurait refait en entier.
+    #[test]
+    fn une_tranche_remplacee_en_enregistrements_redonne_tout_le_maillage() {
+        use super::{list_totals, pack, splice_list, splice_plan, SpliceOp};
+        use crate::faces::{expand, words, FULL};
+        use shared::blocks::*;
+        use std::collections::HashMap;
+        let mut chunks = HashMap::new();
+        for cz in -1..2 {
+            for cx in -1..2 {
+                chunks.insert((cx, cz), shared::gen::generate(0, shared::gen::Seed::current(3), cx, cz));
+            }
+        }
+        let mut old = pack(&crate::mesh::mesh_chunk(&chunks, 0, 0, None).unwrap(), 0.0, 0.0);
+        old.compact();
+        let c = chunks.get_mut(&(0, 0)).unwrap();
+        let top = (0..shared::chunk::H).rev().find(|&y| c.get(5, y, 5) != AIR).unwrap();
+        c.set(5, top, 5, AIR);
+        c.set(6, top, 5, TORCH);
+        c.set(5, 47, 5, GLASS);
+        c.set(5, 48, 5, AIR);
+        let whole = pack(&crate::mesh::mesh_chunk(&chunks, 0, 0, None).unwrap(), 0.0, 0.0);
+        let near = |y: usize| (0..super::SECTIONS).filter(move |s| s * 16 + 15 + 16 >= y && s * 16 <= y + 16).fold(0u32, |m, s| m | 1 << s);
+        let mask = near(top) | near(47) | near(48);
+        let mut part = pack(&crate::mesh::mesh_sections(&chunks, 0, 0, None, None, mask).unwrap(), 0.0, 0.0);
+        part.compact();
+        for list in 0..2 {
+            // L'ancien maillage a la place 100 : ses enregistrements, puis ses sommets entiers.
+            let mut arena = vec![[0u32; 6]; 1 << 20];
+            let n = old.rec[list].len();
+            arena[100..100 + n].copy_from_slice(&old.rec[list]);
+            for (k, v) in old.full[list].iter().enumerate() {
+                arena[100 + n + k] = words(v);
+            }
+            let mut at = (100u64, n as u32, old.full[list].len() as u32);
+            let mut marks = old.marks;
+            for round in 0..2 {
+                let (m2, segs) = splice_plan(&marks, &part, mask);
+                let t = list_totals(&m2);
+                let total = if list == 0 { t[0] + t[1] + t[2] } else { t[3] };
+                let dst = 200_000 * (round + 1);
+                let ops = splice_list(Some(at), dst, total, &segs[list], true, &part.rec[list], &[], &part.full[list]);
+                for op in ops {
+                    match op {
+                        SpliceOp::Copy { from, to, len } => {
+                            let tmp: Vec<[u32; 6]> = arena[from as usize..(from + len) as usize].to_vec();
+                            arena[to as usize..(to + len) as usize].copy_from_slice(&tmp);
+                        }
+                        SpliceOp::Write { to, data } => arena[to as usize..to as usize + data.len()].copy_from_slice(&data),
+                    }
+                }
+                let want = if list == 0 { &whole.ov } else { &whole.tv };
+                assert_eq!(want.len(), total as usize * 4);
+                let fulls = dst + total as u64;
+                for q in 0..total as usize {
+                    let r = arena[dst as usize + q];
+                    for c in 0..4u32 {
+                        let got = if r[5] & FULL != 0 { arena[(fulls + (r[0] + c) as u64) as usize] } else { expand(&r, c) };
+                        assert_eq!(got, words(&want[q * 4 + c as usize]), "liste {list}, tour {round}, carre {q}");
+                    }
+                }
+                at = (dst, total, at.2 + part.full[list].len() as u32);
+                marks = m2;
+            }
         }
     }
 

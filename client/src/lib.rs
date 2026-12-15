@@ -22,6 +22,7 @@ mod controls;
 mod font;
 mod friends;
 mod sounds;
+mod faces;
 mod gfx;
 mod hud;
 mod itemdefs;
@@ -6755,7 +6756,10 @@ impl App {
                 let tints = tint(key).map(|(s, w)| mesh::Tints::new(s, w.0, w.1));
                 if let Some(mut m) = mesh::mesh_sections(&chunks, key.0, key.1, tints.as_ref(), Some(lights), mask) {
                     m.packed = Some(gfx::pack(&m, key.0 as f32 * 16.0, key.1 as f32 * 16.0));
-                    gfx.upload_sections(key, &m, mask);
+                    // n° 2 : refait plusieurs fois par tranches, le chunk repart en entier (ses sommets en trop s'en vont).
+                    if gfx.upload_sections(key, &m, mask) {
+                        self.urgent.insert(key);
+                    }
                     if self.mesher.busy(key) {
                         *self.since.entry(key).or_default() |= mask;
                     }
@@ -11854,6 +11858,8 @@ pub fn run() {
                                 }
                                 let (used, kept) = gfx.terrain_bytes();
                                 println!("Terrain dans la carte : {:.1} Mo utilises, {:.1} Mo reserves", used as f64 / 1e6, kept as f64 / 1e6);
+                                let (quads, full) = gfx.terrain_faces();
+                                println!("Faces du terrain : {quads}, dont {:.1} % en quatre sommets", full as f64 * 100.0 / quads.max(1) as f64);
                                 let (tiles, quads, runs) = gfx.far_stats();
                                 println!("Terrain lointain : {tiles} tuiles, {quads} quads dessines en {runs} appels, {:.1} Mo, {} en attente", gfx.far_bytes() as f64 / 1e6, gfx.far.pending());
                                 shell.stop_local();

@@ -112,6 +112,14 @@ impl Arena {
         }
     }
 
+    /// Ecrit `data` a l'element `at`.
+    pub fn write_at<T: bytemuck::Pod>(&self, queue: &wgpu::Queue, at: u64, data: &[T]) {
+        debug_assert!(std::mem::size_of::<T>() as u64 == self.stride);
+        if !data.is_empty() {
+            queue.write_buffer(&self.buf, at * self.stride, bytemuck::cast_slice(data));
+        }
+    }
+
     /// Tout est rendu (on quitte la partie) ; le tampon garde sa taille.
     pub fn clear(&mut self) {
         self.free = BTreeMap::from([(0, self.cap)]);
