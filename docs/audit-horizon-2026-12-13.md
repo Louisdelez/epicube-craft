@@ -9,8 +9,11 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 ## En bref
 
-- **142 points** comparés : **28 faits**, **21 en partie**, **91 à faire**, **2 qui ne nous concernent pas** (plus les
-  sujets propres à Minecraft Java, listés à la fin).
+- **142 points** comparés. Le 13/12, au départ : 28 faits, 21 en partie, 91 à faire. **Le 15/12 : 107 faits, 24 en
+  partie, 8 pas faits, 3 qui ne nous concernent pas** (plus les sujets propres à Minecraft Java, listés à la fin).
+  Chaque point en partie ou pas fait dit pourquoi : mesuré sans gain sur nos machines (n° 15, 17, 18, 34, 35, 113),
+  contraire au pixel art net (n° 28, 71), propre à une autre carte ou un autre système (n° 20, 141), ou un chantier
+  à part (n° 46, 73, 89, 120, 138).
 - **Un bug trouvé en chemin** (n° 118) : un monde vide (Yomi, Takamagahara) peut tourner pour toujours.
 - **Ce qui nous coûte le plus aujourd'hui**, d'après les mesures :
   1. la lumière recalculée de zéro sur 48 × 384 × 48 blocs à chaque maillage, et le maillage d'une colonne
