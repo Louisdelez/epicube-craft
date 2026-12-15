@@ -11390,8 +11390,14 @@ pub fn run() {
         prepare_world(&arg("--world").unwrap_or_else(|| "monde".to_string()), || || shared::mods::load_mods(Path::new(shared::mods::DIR)).0);
     }
     demarrage::step("son");
-    // Les packs de ressources allumes peuvent remplacer des sons.
+    // Les packs de ressources allumes peuvent remplacer des sons, des textures.
     packs::set_enabled(&settings.packs);
+    // n° 139 de l'audit Horizon : les textures se font sur un autre fil pendant que le son s'ouvre (1,3 s chacun
+    // sur notre Mac, l'un apres l'autre jusqu'ici). La resolution des textures ; le 128 demande un atlas double,
+    // cree avec le moteur graphique.
+    texres::set_level(settings.tex_res);
+    texres::set_scale(if settings.tex_res == texres::HD { 2 } else { 1 });
+    let assets = std::thread::Builder::new().name("textures".into()).spawn(build_assets);
     match audio::init(Path::new(audio::DIR), settings.volumes(), &settings.sound_device) {
         Some(report) => println!("{report}"),
         None => println!("Son : aucune sortie audio, le jeu sera muet"),
@@ -11412,11 +11418,16 @@ pub fn run() {
         }
     };
     demarrage::step("textures");
-    // La resolution des textures et les packs allumes ; le 128 demande un atlas double, cree avec le moteur graphique.
-    texres::set_level(settings.tex_res);
-    texres::set_scale(if settings.tex_res == texres::HD { 2 } else { 1 });
-    packs::set_enabled(&settings.packs);
-    let (img, models, shapes, log) = build_assets();
+    // Sans fil (il n'a pas pu partir), ici.
+    let (img, models, shapes, log) = match assets {
+        Ok(h) => {
+            let out = h.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+            // La palette des cartes ezu est gardee par fil : celui du jeu la veut aussi.
+            ezu::set_palette(&out.0);
+            out
+        }
+        Err(_) => build_assets(),
+    };
     for l in &log {
         println!("{l}");
     }
