@@ -23,6 +23,31 @@ Copy-Item -Recurse "audio" (Join-Path $out "audio")
 Copy-Item -Recurse "modes" (Join-Path $out "modes")
 Copy-Item -Recurse "extensions-du-jeu" (Join-Path $out "extensions-du-jeu")
 Copy-Item -Recurse "modeles" (Join-Path $out "modeles") -Exclude "target", "Cargo.lock"
+
+# DirectX 12 : le compilateur de shaders DXC de Microsoft (n° 141 de l'audit Horizon), a cote de l'executable ; le jeu
+# le prend quand il le trouve, FXC sinon. L'archive est verifiee a son empreinte avant usage.
+$dxcUrl = "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip"
+$dxcSha = "c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113"
+$dxcZip = Join-Path "target" "dxc_2026_11_26.zip"
+if (-not (Test-Path $dxcZip) -or (Get-FileHash $dxcZip -Algorithm SHA256).Hash -ne $dxcSha) {
+    Invoke-WebRequest -Uri $dxcUrl -OutFile $dxcZip
+}
+if ((Get-FileHash $dxcZip -Algorithm SHA256).Hash -ne $dxcSha) {
+    Remove-Item $dxcZip
+    throw "L'archive de DXC n'a pas l'empreinte attendue."
+}
+$dxcDir = Join-Path "target" "dxc"
+if (Test-Path $dxcDir) { Remove-Item -Recurse -Force $dxcDir }
+Expand-Archive -Path $dxcZip -DestinationPath $dxcDir
+foreach ($dll in "dxcompiler.dll", "dxil.dll") {
+    $found = Get-ChildItem -Recurse -Path $dxcDir -Filter $dll | Where-Object { $_.FullName -match "\\x64\\" } | Select-Object -First 1
+    if (-not $found) { throw "$dll introuvable dans l'archive de DXC." }
+    Copy-Item $found.FullName $out
+}
+# Leurs licences les accompagnent.
+$lic = Join-Path $out "licences-dxc"
+New-Item -ItemType Directory -Force $lic | Out-Null
+Get-ChildItem -Path $dxcDir -Filter "LICENSE*" | Copy-Item -Destination $lic
 @"
 Epicube Craft
 
