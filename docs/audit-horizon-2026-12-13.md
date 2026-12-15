@@ -222,15 +222,15 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 117 | Un monde n'est simulé que s'il est occupé ; un monde vide se ferme après 300 ticks | Simulé s'il a un joueur **ou** des chunks, des mises à jour ou des ticks programmés en attente | 🟡 |
+| 117 | Un monde n'est simulé que s'il est occupé ; un monde vide se ferme après 300 ticks | Fait le 15/12 : une dimension n'est simulée que si elle a un joueur, des chunks chargés (sans joueur, ils se déchargent en une seconde, sauf les chunks forcés) ou des mises à jour en attente ; et, comme Minecraft et Horizon, sans joueur depuis 300 ticks (des chunks forcés la gardent chargée), ses entités dorment, ses blocs continuent (fours, circuits, ticks programmés et aléatoires) ; essai `an_empty_world_sleeps_after_300_ticks` | ✅ |
 | 118 | — | Corrigé le 13/12 : le tick d'un chunk déchargé est mis de côté et rendu à son retour (`sim.rs`, `world.rs`), avec un essai | ✅ |
 | 119 | Mémoire rendue 5 s et 30 s après le départ du dernier joueur | Fait le 13/12 : serveur sans joueur : la mémoire libre est rendue 5 s puis 30 s après le départ du dernier | ✅ |
 | 120 | Tick partagé entre fils quand il dépasse 25 ms, gardé seulement s'il fait gagner | Pas partagé entre fils (14/12) : le tick touche tout le serveur à la fois, il faudrait le découper par régions. Il a en revanche été rendu bien moins cher, à comportement identique (tests `lumiere_identique_a_l_ancienne` et des créatures) : la lumière calculée à la demande reprend sa grille au lieu d'en allouer une de 30 000 cases à chaque appel, garde le dernier chunk lu et ce qu'elle sait du ciel de chaque colonne ; le haut d'une colonne se trouve sans chercher le chunk à chaque bloc ; les kamoshika ne parcourent plus toutes les créatures quand aucune caravane ne les attend. En solo, monde ordinaire : le fil du serveur travaille 16 % du temps au lieu de 55 % | ❌ |
-| 121 | **IA ralentie au loin** : au-delà de 12 blocs, l'IA tourne tous les 1 à 20 ticks selon la distance | En partie le 13/12 : au-delà de 12 blocs d'un joueur, une créature ne cherche un chemin qu'un tick sur 1 à 20 selon la distance ; le reste de son IA tourne à chaque tick | 🟡 |
+| 121 | **IA ralentie au loin** : au-delà de 12 blocs, l'IA tourne tous les 1 à 20 ticks selon la distance | Le 15/12 : chez Horizon, c'est une option du serveur (`dab`), **éteinte par défaut** (ce n'est pas le comportement de Minecraft). Chez nous, au-delà de 12 blocs d'un joueur, une créature ne cherche un chemin qu'un tick sur 1 à 20 selon la distance (le plus cher), et suit celui qu'elle a ; le reste de son IA, mêlé à son mouvement, tourne à chaque tick | ✅ |
 | 122 | **Apparitions** : carré des candidats refait seulement quand un joueur change de chunk, partagé entre joueurs proches ; propositions en parallèle | En partie le 13/12 : la liste des chunks où l'on fait naître est gardée tant que les joueurs restent dans leur chunk et que les chunks chargés ne changent pas ; ni propositions en parallèle | 🟡 |
 | 123 | **Ticks aléatoires** : tranches où rien ne peut réagir sautées (masque gardé) | Fait le 13/12 : les tranches toutes d'air ou toutes de pierre (où rien ne réagit) sont sautées | ✅ |
 | 124 | Ticks programmés rangés par échéance | Fait (`BTreeMap`) | ✅ |
-| 125 | **Grilles spatiales** : plus proche joueur, objets au sol, obstacles, poussées, ramassage | Entassement en grille, fusion par balayage ; plus proche joueur et ramassage en parcours complet | 🟡 |
+| 125 | **Grilles spatiales** : plus proche joueur, objets au sol, obstacles, poussées, ramassage | Fait le 15/12 : entassement en grille, fusion des objets par balayage ; le joueur le plus proche de chaque créature (deux fois par créature et par tick) et le ramassage passent par une grille des joueurs refaite à chaque tick (`server/src/grille.rs`, parcours simple sous 9 joueurs), au résultat identique (essai `la_grille_trouve_comme_un_parcours`) | ✅ |
 | 126 | Cache partagé des types de cases pour la recherche de chemin | Fait le 13/12 : pendant un tick, les cases examinées par une recherche de chemin (où l'on tient debout, ce qu'elles coûtent) servent aux suivantes, par taille de créature ; oubliées à la fin du tick | ✅ |
 | 127 | Modifications en masse (remplissage, explosion) envoyées comme un chunk entier | Fait le 13/12 : 256 blocs changés ou plus dans un chunk en un tick : le chunk part en entier, encodé une fois | ✅ |
 
@@ -358,6 +358,21 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 15/12, étape 17 : le serveur, monde vide, IA au loin, grille des joueurs (n° 117, 121, 125)
+
+Une dimension sans joueur depuis 300 ticks, que des chunks forcés gardent chargée, ne fait plus vivre ses entités
+(créatures, objets, projectiles, véhicules) ; ses blocs continuent : fours, alambics, ruches, circuits, ticks
+programmés et aléatoires. Le joueur le plus proche de chaque créature et le ramassage des objets passent par une
+grille des joueurs (`server/src/grille.rs`) au lieu d'un parcours de tous, au résultat identique. L'IA ralentie au
+loin, chez Horizon, est une option éteinte par défaut ; notre recherche de chemin espacée au loin la couvre.
+
+### 15/12, étape 16 : rythme des images, mode batterie (n° 76, 77)
+
+Réglages « Rythme » et « Batterie » de la page Performances. Le rythme efficace (le défaut) dort toute l'attente et
+cale les images sur une grille fixe : 60 images/s tenues comme avec l'attente active de Minecraft (« précis »), sans
+faire tourner un cœur pour rien. Le mode batterie plafonne à 60 images/s en partie, 30 dans les menus et au second
+plan, et ne laisse travailler que la moitié des fils.
 
 ### 15/12, étape 15 : le terrain lointain gardé sur disque (n° 51)
 

@@ -3,6 +3,7 @@ pub mod accounts;
 mod akagane;
 mod arbres;
 mod banniere;
+mod grille;
 mod reseau;
 mod bateau;
 mod blessure;
@@ -129,6 +130,8 @@ use world::World;
 
 /// Chunks envoyes a chaque joueur par tick, au maximum.
 const CHUNKS_PER_TICK: usize = 12;
+/// n° 117 : les ticks sans joueur apres lesquels les entites d'une dimension dorment (Minecraft, Horizon : 300).
+const EMPTY_TICKS: u32 = 300;
 /// Comme Horizon : jusqu'a 128 chunks de vrais chunks autour du joueur d'une partie solo et de l'hote ; un serveur
 /// dedie, ou chacun charge ses chunks, garde 32 par joueur.
 const MAX_VIEW: i32 = 128;
@@ -964,6 +967,11 @@ struct Server {
     tick: u64,
     /// G12 : ce tick est gele (`/rythme geler`).
     frozen: bool,
+    /// n° 117 de l'audit Horizon : depuis combien de ticks chaque dimension n'a plus de joueur ; au-dela de
+    /// `EMPTY_TICKS` (des chunks forces la gardent chargee), ses entites dorment, comme dans Minecraft.
+    empty: [u32; 3],
+    /// La dimension active dort (voir `empty`).
+    asleep: bool,
     /// Cadence mesuree (ticks par seconde) et duree moyenne d'un tick (ms), pour l'ecran d'informations des joueurs.
     tps: f64,
     mspt: f64,
@@ -1197,6 +1205,8 @@ impl Server {
             world,
             tick: 0,
             frozen: false,
+            empty: [0; 3],
+            asleep: false,
             tps: TPS as f64,
             mspt: 0.0,
             clients: HashMap::new(),
@@ -4084,6 +4094,9 @@ impl Server {
 
     fn tick_drops(&mut self) {
         let dim = self.dim;
+        // n° 125 : les joueurs qui peuvent ramasser, en grille (dans l'ordre de `clients`).
+        let taker_ids: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && shared::rules::touches(c.mode)).map(|(id, _)| *id).collect();
+        let takers = grille::Grille::new(8.0, taker_ids.iter().enumerate().map(|(k, id)| (k, Vec3::from(self.clients[id].pos))));
         let mut removed = Vec::new();
         let mut spilled: Vec<(Vec3, Stack)> = Vec::new();
         let mut drops = std::mem::take(&mut self.drops);
@@ -4130,10 +4143,9 @@ impl Server {
             if d.age < d.delay {
                 continue;
             }
-            for c in self.clients.values_mut() {
-                if !c.ready || c.dead || c.dim != dim || !shared::rules::touches(c.mode) {
-                    continue;
-                }
+            // n° 125 : seuls les joueurs proches (la grille), dans l'ordre ou on les parcourait tous.
+            for k in takers.near(d.pos, 1.425) {
+                let Some(c) = self.clients.get_mut(&taker_ids[k]) else { continue };
                 // La boite du joueur elargie d'un bloc de cote et d'un demi en hauteur touche celle de l'objet
                 // (Player.aiStep, touch) : un quart de bloc de cote et de haut.
                 let p = Vec3::from(c.pos);
@@ -7182,6 +7194,8 @@ impl Server {
         self.tick_sleep();
         for dim in 0..3u8 {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
+            self.empty[dim as usize] = if used { 0 } else { self.empty[dim as usize].saturating_add(1) };
+            self.asleep = self.empty[dim as usize] >= EMPTY_TICKS;
             self.enter(dim);
             if used || !self.world.chunks.is_empty() || !self.world.updates.is_empty() || !self.world.ticks.is_empty() {
                 self.tick_realm();
@@ -7225,6 +7239,12 @@ impl Server {
 
     /// Ce qui vit dans la dimension active : vehicules, blocs, creatures, objets (ce que gele `/rythme geler`).
     fn tick_sim(&mut self) {
+        // n° 117 : une dimension sans joueur depuis `EMPTY_TICKS` ne fait plus vivre ses entites ; ses blocs (fours,
+        // circuits, ticks programmes et aleatoires) continuent.
+        if self.asleep {
+            self.tick_blocks();
+            return;
+        }
         self.tick_rockets();
         self.tick_eyes();
         self.tick_dojo();
@@ -7270,6 +7290,32 @@ impl Server {
         self.random_ticks();
         self.tick_updates();
         self.tick_falling();
+        self.tick_circuits();
+        self.tick_primed();
+        if self.tick % TPS as u64 == 0 {
+            self.tick_sundials();
+            self.spawn_cycle();
+            self.send_waypoints();
+            self.breed_cycle();
+        }
+    }
+
+    /// n° 117 : ce qui vit encore dans une dimension qui dort : ses blocs.
+    fn tick_blocks(&mut self) {
+        self.gear_tick();
+        self.tick_furnaces();
+        self.tick_brewers();
+        self.tick_irori();
+        self.tick_hives();
+        self.random_ticks();
+        self.tick_updates();
+        self.tick_circuits();
+        if self.tick % TPS as u64 == 0 {
+            self.tick_sundials();
+        }
+    }
+
+    fn tick_circuits(&mut self) {
         if self.tick % 2 != 0 {
             // Entre deux battements, ce qui a change (un levier, un bloc pose) se propage aussitot dans les fils.
             let rt = self.world.rt;
@@ -7279,14 +7325,8 @@ impl Server {
             self.tick_signal();
         }
         self.tick_shoves();
-        self.tick_primed();
-        if self.tick % TPS as u64 == 0 {
-            self.tick_sundials();
-            self.spawn_cycle();
-            self.send_waypoints();
-            self.breed_cycle();
-        }
     }
+
 
     /// Ce qui suit les joueurs de la dimension active : fenetres, positions, chunks.
     fn tick_presence(&mut self) {
@@ -8056,6 +8096,35 @@ mod tests {
         srv.spawn_drop(Vec3::new(9.5, 301.0, 8.5), Vec3::ZERO, Stack::new(items::OROCHI_HOSHI, 1), 5.0);
         srv.explode(Vec3::new(8.5, 301.5, 8.5), 1.0);
         assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<_>>(), vec![items::OROCHI_HOSHI]);
+    }
+
+    /// n° 117 : sans joueur depuis 300 ticks, une dimension gardee chargee (chunk force) ne fait plus vivre ses
+    /// entites ; ses blocs, si.
+    #[test]
+    fn an_empty_world_sleeps_after_300_ticks() {
+        let mut srv = Server::new(7, None);
+        srv.ordres.forced.insert((0, 0, 0));
+        srv.world.ensure((0, 0));
+        srv.world.set([8, 300, 8], blocks::STONE, 0);
+        srv.world.set([8, 301, 8], AIR, 0);
+        srv.spawn_drop(Vec3::new(8.5, 301.0, 8.5), Vec3::ZERO, Stack::new(blocks::COBBLE as items::Id, 1), 5.0);
+        for _ in 0..200 {
+            srv.tick();
+        }
+        srv.enter(0);
+        let young = srv.drops[0].age;
+        assert!(young > 0.0, "l'objet vit tant que le monde ne dort pas");
+        for _ in 0..200 {
+            srv.tick();
+        }
+        srv.enter(0);
+        let old = srv.drops[0].age;
+        assert!(old > young && old < young + 150.0, "{young} puis {old} : il dort apres 300 ticks");
+        for _ in 0..50 {
+            srv.tick();
+        }
+        srv.enter(0);
+        assert_eq!(srv.drops[0].age, old);
     }
 
     #[test]

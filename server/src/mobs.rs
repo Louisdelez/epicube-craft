@@ -1630,6 +1630,8 @@ impl Server {
             .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim)
             .map(|(id, c)| (*id, Vec3::from(c.pos), c.held(), shared::rules::invulnerable(c.mode)))
             .collect();
+        // n° 125 : les joueurs en grille, pour le plus proche de chaque creature.
+        let near = crate::grille::Grille::new(16.0, players.iter().enumerate().map(|(k, p)| (k, p.1)));
         // Ou regardent les joueurs (le yurei se fache qu'on le fixe) : leur oeil et leur regard.
         let gazes: HashMap<u32, (Vec3, Vec3)> = self
             .clients
@@ -1789,7 +1791,7 @@ impl Server {
                     m.dead = true;
                 } else if m.leash.to.is_none() && m.raid.is_none() && m.name.is_none() && monster && !m.pet.kept && !m.jockey && m.steed.trap.is_none() {
                     let gone = if mk::is_fish(m.kind) { 64.0 } else { 128.0 };
-                    let d = players.iter().map(|p| p.1.distance(m.pos)).fold(f64::INFINITY, f64::min);
+                    let d = near.nearest(m.pos, 128.0).unwrap_or(f64::INFINITY);
                     if d.is_finite() && d > gone {
                         m.dead = true;
                     } else if d.is_finite() && d > 32.0 && !(m.kind == mk::NOBUSHI && m.nob.patrolling) {
@@ -1803,7 +1805,7 @@ impl Server {
             }
             // n° 121 : loin des joueurs (plus de 12 blocs), une creature ne cherche un chemin qu'un tick sur 1 a 20
             // selon la distance ; entre-temps elle suit celui qu'elle a, comme quand le budget du tick est epuise.
-            let far = players.iter().map(|p| p.1.distance(m.pos)).fold(f64::INFINITY, f64::min);
+            let far = near.nearest(m.pos, 128.0).unwrap_or(f64::INFINITY);
             let every = if far.is_finite() && far > 12.0 { (((far - 12.0) / 6.0) as u64 + 1).min(20) } else { 1 };
             if every > 1 && (self.tick + m.id as u64) % every != 0 {
                 saved_paths = Some(paths);
