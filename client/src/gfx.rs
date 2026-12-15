@@ -1265,6 +1265,8 @@ pub struct Gfx {
     origins_cap: u32,
     /// Les places libres dans `origins`.
     origins_free: Vec<u32>,
+    /// n° 4 : le tampon de passage du compactage du terrain (`compact_terrain`), fait au premier besoin.
+    compact_scratch: Option<wgpu::Buffer>,
     origins_next: u32,
     tpipe_two: wgpu::RenderPipeline,
     tpipe_trans: wgpu::RenderPipeline,
@@ -2778,6 +2780,7 @@ impl Gfx {
             origins,
             origins_cap,
             origins_free: Vec::new(),
+            compact_scratch: None,
             origins_next: 0,
             tpipe_two,
             tpipe_trans,
@@ -3187,6 +3190,59 @@ impl Gfx {
         }
         self.queue.write_buffer(&self.origins, slot as u64 * ORIGIN_SIZE, bytemuck::cast_slice(&[key.0 * 16, key.1 * 16, fulls, 0]));
         slot
+    }
+
+    /// n° 4 de l'audit Horizon : le tampon du terrain se compacte. Les chunks qui partent laissent des trous ; quand
+    /// ils font plus d'un huitieme du tampon, les maillages qui suivent le premier trou y glissent, 32 Mo par image au
+    /// plus (recopies par la carte, par un tampon de passage). Le tampon n'a plus a grandir pour des places eparses.
+    fn compact_terrain(&mut self) {
+        const BUDGET: u64 = 32 << 20;
+        let stride = self.terrain_v.stride();
+        let holes = self.terrain_v.holes();
+        if holes * stride < 4 << 20 || holes < self.terrain_v.capacity() / 8 {
+            return;
+        }
+        // Quel maillage commence ou : les chunks dessines et ceux qui s'effacent.
+        let mut by_start: HashMap<u64, ((i32, i32), bool, usize)> = HashMap::new();
+        for (k, m) in &self.meshes {
+            for (list, g) in [&m.opaque, &m.trans].into_iter().enumerate() {
+                if let Some(g) = g {
+                    by_start.insert(g.v.start, (*k, false, list));
+                }
+            }
+        }
+        for (k, (m, _)) in &self.leaving {
+            for (list, g) in [&m.opaque, &m.trans].into_iter().enumerate() {
+                if let Some(g) = g {
+                    by_start.insert(g.v.start, (*k, true, list));
+                }
+            }
+        }
+        let scratch = self.compact_scratch.get_or_insert_with(|| {
+            self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain : passage du compactage"), size: BUDGET, usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
+        });
+        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("terrain : compactage") });
+        let mut moved = 0u64;
+        while let Some(next) = self.terrain_v.after_first_hole() {
+            let Some(&(key, leaving, list)) = by_start.get(&next) else { break };
+            let mesh = if leaving { self.leaving.get_mut(&key).map(|(m, _)| m) } else { self.meshes.get_mut(&key) };
+            let Some(g) = mesh.and_then(|m| if list == 0 { m.opaque.as_mut() } else { m.trans.as_mut() }) else { break };
+            let bytes = g.v.len * stride;
+            if moved + bytes > BUDGET {
+                break;
+            }
+            let old = g.v;
+            let new = self.terrain_v.slide_down(old);
+            enc.copy_buffer_to_buffer(&self.terrain_v.buf, old.start * stride, scratch, 0, bytes);
+            enc.copy_buffer_to_buffer(scratch, 0, &self.terrain_v.buf, new.start * stride, bytes);
+            g.v = new;
+            g.base = if self.compact { (new.start * 4) as i32 } else { new.start as i32 };
+            self.queue.write_buffer(&self.origins, g.origin as u64 * ORIGIN_SIZE, bytemuck::cast_slice(&[key.0 * 16, key.1 * 16, (new.start + g.quads as u64) as i32, 0]));
+            moved += bytes;
+        }
+        if moved > 0 {
+            self.queue.submit(Some(enc.finish()));
+        }
     }
 
     /// Rend la place d'un maillage.
@@ -4023,6 +4079,7 @@ impl Gfx {
         self.sync();
         let far_off = !self.far_on;
         self.drop_leaving(far_off);
+        self.compact_terrain();
         crate::prof::mark("gpu:image");
         // G109 : une vue panoramique se dessine dans sa propre image, pas a l'ecran.
         let frame = match &self.pano {

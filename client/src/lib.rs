@@ -2001,6 +2001,10 @@ pub struct App {
     /// Les blocs qu'un poussoir deplace : leur case d'arrivee, cachee le temps qu'ils y glissent (sens, bloc, meta,
     /// debut).
     slides: HashMap<[i32; 3], (Vec3, B, u8, f32)>,
+    /// n° 93 de l'audit Horizon : les blocs qu'on vient de casser, effaces sans attendre le serveur : ce qu'ils etaient
+    /// et jusqu'a quand on attend sa reponse (il renvoie toujours l'etat de la case, voir `Server::on_msg`).
+    predicted: HashMap<[i32; 3], (B, u8, f32)>,
+    predict_now: Option<[i32; 3]>,
     mobs: HashMap<u32, MobView>,
     /// Vehicule (chariot, barque) dans lequel on est assis, notre place et le nombre de passagers.
     riding: Option<u32>,
@@ -2513,6 +2517,8 @@ impl App {
             orbs: HashMap::new(),
             falling: HashMap::new(),
             slides: HashMap::new(),
+            predicted: HashMap::new(),
+            predict_now: None,
             mobs: HashMap::new(),
             riding: None,
             seat: (0, 1),
@@ -3020,7 +3026,14 @@ impl App {
                     self.since.remove(&(cx, cz));
                     self.light.remove(&(cx, cz));
                 }
-                ServerMsg::BlockChange { pos, b, m } => self.block_change(self.loc_cell(pos), b, m),
+                ServerMsg::BlockChange { pos, b, m } => {
+                    let p = self.loc_cell(pos);
+                    // La reponse a un bloc casse d'avance : deja a jour, rien a refaire.
+                    let same = self.predicted.remove(&p).is_some() && self.world.block(p[0], p[1], p[2]) == (b, m);
+                    if !same {
+                        self.block_change(p, b, m);
+                    }
+                }
                 // Les motifs d'une banniere posee (ou leur retrait).
                 ServerMsg::Art { pos, art } => {
                     let p = self.loc_cell(pos);
@@ -5628,6 +5641,16 @@ impl App {
         self.marker_tick(dt, held, eye);
         self.hit = self.target.map_or([128; 3], |(p, _)| entry_point(eye, dir, p));
         self.dig_cd -= dt;
+        // n° 93 : un bloc casse d'avance sans reponse du serveur revient (une connexion perdue en route).
+        if self.predicted.values().any(|e| e.2 < self.clock) {
+            let late: Vec<_> = self.predicted.iter().filter(|e| e.1 .2 < self.clock).map(|(p, e)| (*p, e.0, e.1)).collect();
+            for (p, b, m) in late {
+                self.predicted.remove(&p);
+                if self.world.block(p[0], p[1], p[2]).0 == blocks::AIR {
+                    self.block_change(p, b, m);
+                }
+            }
+        }
         self.use_cd -= dt;
         self.hit_cd -= dt;
         self.since_hit += dt;
@@ -5904,6 +5927,13 @@ impl App {
                         }
                         if prog >= time && self.dig_cd <= 0.0 {
                             self.net.send(ClientMsg::Dig { pos: self.abs_cell(p.to_array()) });
+                            // n° 93 : comme Horizon (et Minecraft), le bloc disparait dans l'image meme ; le serveur
+                            // confirme ou rend le bloc. L'eau gardee dans le bloc reste a sa place : il suit.
+                            let wet = self.world.chunks.get(&(p.x >> 4, p.z >> 4)).map_or(true, |c| c.wet_at((p.x & 15) as usize, p.y.clamp(0, H as i32 - 1) as usize, (p.z & 15) as usize));
+                            if !wet && !shared::sango::is_wet(b, meta) {
+                                self.predicted.insert(p.to_array(), (b, meta, self.clock + 3.0));
+                                self.predict_now = Some(p.to_array());
+                            }
                             self.dig = None;
                             self.dig_cd = 0.22;
                         } else {
@@ -7315,6 +7345,9 @@ impl App {
                 let before = self.swing;
                 self.swing_told = false;
                 self.interact(dt, inp, self.pos + Vec3::Y * self.eye_h(), look);
+                if let Some(p) = self.predict_now.take() {
+                    self.block_change(p, blocks::AIR, 0);
+                }
                 // Clic molette : la pipette prend l'objet du bloc vise ; en spectateur, il ouvre sa barre.
                 if inp.mmb_click && self.mode == shared::rules::SPECTATOR {
                     if self.spec_menu.is_none() {

@@ -2677,6 +2677,18 @@ impl Server {
     }
 
     fn on_msg(&mut self, id: u32, msg: ClientMsg) {
+        // n° 93 de l'audit Horizon : le client efface le bloc qu'il casse sans attendre ; il recoit toujours l'etat de
+        // la case, qu'on l'ait cassee ou non (un refus, un mode, une protection la lui rendent).
+        let dug = if let ClientMsg::Dig { pos } = msg { Some(pos) } else { None };
+        self.on_msg_inner(id, msg);
+        if let Some(pos) = dug {
+            if let (Some(c), Some((b, m))) = (self.clients.get(&id), self.world.get(pos)) {
+                c.send(ServerMsg::BlockChange { pos, b, m });
+            }
+        }
+    }
+
+    fn on_msg_inner(&mut self, id: u32, msg: ClientMsg) {
         // Le ping se mesure aussi depuis la liste des parties, sans etre entre.
         if let ClientMsg::Ping { t } = msg {
             if let Some(c) = self.clients.get(&id) {
@@ -8617,6 +8629,8 @@ mod sim_tests {
         srv.clients.get_mut(&id).unwrap().last_dig = Instant::now() - Duration::from_secs(60);
         srv.on_msg(id, ClientMsg::Dig { pos: stone });
         assert_eq!(srv.world.get(stone).map(|x| x.0), Some(STONE));
+        // n° 93 : le client, qui l'avait effacee d'avance, recoit la pierre restee.
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::BlockChange { pos, b: STONE, .. } if pos == stone)), "la case est rendue");
         give(&mut srv, Stack::new(DIRT as u16, 4));
         assert!(!srv.place(id, stone, [stone[0], stone[1] + 1, stone[2]]));
         // Avec des droits (G11, can_break et can_place_on) : la pioche qui peut casser la pierre la casse, pas la

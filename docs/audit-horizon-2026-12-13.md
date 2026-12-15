@@ -29,7 +29,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 1 | Sommets de terrain de 24 octets | Fait le 13/12 (`gfx.rs`, `TVtx`) | ✅ |
 | 2 | Une face de cube entière en **un seul** enregistrement de 24 octets, déployé par le shader (4 × moins que 4 sommets), gardé seulement s'il redonne les sommets à l'identique | Fait le 15/12 (`client/src/faces.rs`, `terrain_words` dans `shader.wgsl`) : deux sortes d'enregistrements, comme Horizon (faces sur la grille de 1/16 de bloc ; plantes en croix), chacun gardé seulement s'il redonne ses quatre sommets bit pour bit ; les autres faces (petites pièces de modèles) gardent leurs sommets, rangés après. Le coin du chunk et le début de ces sommets passent par le numéro d'instance. 97,7 % des faces de notre monde tiennent en un enregistrement : 44,7 Mo au lieu de 163,8 pour 349 chunks (3,7 ×), image identique au pixel. Pas sur OpenGL (sommets gardés) | ✅ |
 | 3 | Un seul grand tampon pour tout le terrain | Fait le 13/12 (`terrain.rs`) | ✅ |
-| 4 | Ce tampon grandit de 1,5 × (plafonné), se compacte (32 Mo par image au plus), libère ses pages sur un autre fil 4 images plus tard | Grandit de moitié, sans dépasser ce que la carte permet ; tampons aussi grands que la carte le permet (13/12 ; avant, il doublait et dépassait les 256 Mo permis dès 24 chunks de vue : **tout le terrain disparaissait**). Pas encore de compactage ni de libération sur un autre fil | 🟡 |
+| 4 | Ce tampon grandit de 1,5 × (plafonné), se compacte (32 Mo par image au plus), libère ses pages sur un autre fil 4 images plus tard | Grandit de moitié, sans dépasser ce que la carte permet (13/12 ; avant, il doublait et dépassait les 256 Mo permis dès 24 chunks de vue : **tout le terrain disparaissait**). Le 15/12 : il se compacte, 32 Mo par image au plus, quand les trous laissés par les chunks partis font plus d'un huitième du tampon (les maillages qui suivent le premier trou y glissent, recopiés par la carte) ; l'ancien tampon, quand il grandit, est libéré par un autre fil. Essai : compactage forcé à chaque trou, image identique au bit près sur la terre | ✅ |
 | 5 | Un tableau d'indices partagé par tous les carrés | Fait le 13/12 | ✅ |
 | 6 | Un seul appel de dessin par sorte de terrain (`multi_draw_indexed_indirect`) | Fait le 13/12 | ✅ |
 | 7 | **Faces rangées par orientation** (6 directions + « autres ») : les faces tournées dos à la caméra ne sont pas dessinées (≈ la moitié du terrain), ordre en Z (Morton) dans chaque plan | Fait le 13/12 : faces pleines et découpées rangées par orientation (6 + autres), tranche par tranche ; une orientation tournée dos à la caméra pour tout le chunk (ou toute la tranche, en hauteur) n'est pas envoyée. Pas d'ordre Morton | 🟡 |
@@ -178,13 +178,13 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 90 | **Une tâche = une tranche de 16³** | Fait le 13/12 pour les blocs changés : seules leurs tranches de 16³ sont remaillées et remplacées sur la carte (le reste est recopié d'une place à l'autre par la carte) ; un chunk qui arrive est encore maillé en entier | 🟡 |
 | 91 | Tranche vide : rien ; tranche pleine entourée de pleines : rien ; eau entourée d'eau : rien | Fait le 15/12 : une tranche toute d'air, pleine et entourée de plein, ou toute d'eau et entourée d'eau, est sautée en entier, au maillage identique (essai `sauter_les_tranches_cachees_ne_change_rien`, terres, mers et une mer toute d'eau) ; le bloc plein entouré de pleins ne montre rien (13/12). Gain faible ici (1 à 3 %) : la lumière coûtait plus que les tranches | ✅ |
 | 92 | Mémoire de maillage réutilisée, bord de 2 blocs, voisins par simple décalage | Fait | ✅ |
-| 93 | **Bloc posé ou cassé visible dans la même image** : jusqu'à 8 tranches maillées tout de suite dans le fil de rendu | Fait le 13/12 : les tranches touchées sont maillées sur le fil de l'image dans l'image où le bloc arrive du serveur ; pas de prédiction avant sa réponse | 🟡 |
+| 93 | **Bloc posé ou cassé visible dans la même image** : jusqu'à 8 tranches maillées tout de suite dans le fil de rendu | Fait le 13/12 : les tranches touchées sont maillées sur le fil de l'image dans l'image où le bloc arrive du serveur. Le 15/12, un bloc cassé disparaît dans l'image même où le coup part, sans attendre le serveur (comme Minecraft) : le serveur renvoie toujours l'état de la case, qui rend le bloc si le coup est refusé (mode, protection, mod) ; sans réponse en 3 s, le client le remet. Un bloc posé attend encore la réponse du serveur (un tick) | 🟡 |
 | 94 | Tranches proches maillées tout de suite, dans un budget de 2 ms par image | Fait le 13/12 : 2 ms au plus par image, les plus proches d'abord ; au-delà de trois chunks, aux fils | ✅ |
 | 95 | Le plus proche d'abord | Fait (`lib.rs:6467`) | ✅ |
 | 96 | Tâches en attente annulées quand elles sont périmées ; seules les plus proches sont confiées aux fils | Fait le 13/12 : les travaux en file d'un chunk déchargé (ou d'un monde quitté) sont retirés avant qu'un fil ne les prenne | ✅ |
 | 97 | Chunks à refaire hors de portée mis de côté jusqu'au retour du joueur | Fait le 13/12 : un chunk à refaire au-delà de la vue attend le retour du joueur | ✅ |
 | 98 | Résultats repris sans canal qui peut faire attendre 10 à 30 ms | Vérifié le 13/12 : le canal `mpsc` de Rust est sans verrou depuis 1.67 ; `try_recv` ne fait jamais attendre | ✅ |
-| 99 | Table d'un octet par sorte de bloc (30 Ko, tient dans le cache du processeur) | Non vérifié en détail | 🟡 |
+| 99 | Table d'un octet par sorte de bloc (30 Ko, tient dans le cache du processeur) | Vérifié le 15/12 : `blocks::fast` lit une fois, pour chaque sorte de bloc du jeu, sa forme et un octet (plein opaque, peut luire, opacité), au lieu de grands `match` ; le maillage et la lumière les lisent (n° 88, `light_table`). Les blocs des mods, qui vont et viennent, se lisent à chaque fois | ✅ |
 
 ## N. Fils et cœurs
 
@@ -202,7 +202,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 |---|---|---|---|
 | 105 | mimalloc | Fait | ✅ |
 | 106 | Réglages de mimalloc : pages rendues tout de suite, mémoire engagée à la demande (− 500 Mo inactif, même vitesse) | Fait le 13/12 : mimalloc rend la mémoire libérée tout de suite et ne l'engage qu'à l'usage (jeu et serveur) ; gain pas encore mesuré | ✅ |
-| 107 | Chaque fil rend sa mémoire libre après 5 s d'inactivité | En partie le 13/12 : mémoire rendue tout de suite (n° 106), et toute la mémoire libre rendue au retour au menu ; pas de minuterie par fil | 🟡 |
+| 107 | Chaque fil rend sa mémoire libre après 5 s d'inactivité | Fait le 15/12 : chaque fil de la réserve (génération, maillage, terrain lointain, écriture) qui a travaillé puis reste 5 s sans travail rend la mémoire libre qu'il garde (`mi_collect` de son seul tas, `shared::memoire::rendre_fil`) ; en plus de la mémoire rendue tout de suite (n° 106) et de toute la mémoire libre rendue au retour au menu | ✅ |
 | 108 | Plafond de mémoire, comme `-Xmx` | Fait le 13/12 : `EPICUBE_MEMOIRE_MAX` (en Mo) plafonne la mémoire du jeu ou du serveur | ✅ |
 | 109 | Recensement de la mémoire par partie du jeu | Fait le 13/12 : une ligne de F3 donne la mémoire du monde, de la lumière, du terrain et du terrain lointain dans la carte (`EPICUBE_F3=1` ouvre F3 au lancement) | ✅ |
 
@@ -358,6 +358,14 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 15/12, étape 22 : particules, blocs cassés, mémoire, tampon du terrain (n° 4, 66, 93, 99, 107)
+
+- Les particules de moins d'un demi-pixel, ou dans une grotte que la caméra ne voit pas, ne sont plus construites.
+- Un bloc cassé disparaît dans l'image même où le coup part ; le serveur renvoie toujours l'état de la case.
+- Chaque fil de travail au repos depuis 5 s rend sa mémoire libre.
+- Le tampon du terrain se compacte (32 Mo par image) et l'ancien est libéré sur un autre fil quand il grandit.
+- La table d'un octet par sorte de bloc existait déjà (`blocks::fast`).
 
 ### 15/12, étape 21 : la génération, caches partagés entre les fils (n° 113, 116)
 

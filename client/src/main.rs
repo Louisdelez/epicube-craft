@@ -41,6 +41,8 @@ mod reglages_memoire {
             }
         }
         shared::memoire::brancher(|| unsafe { mi_collect(true) });
+        // n° 107 : un fil au repos rend ce qu'il garde de libre (son seul tas, sans forcer).
+        shared::memoire::brancher_fil(|| unsafe { mi_collect(false) });
     }
 }
 

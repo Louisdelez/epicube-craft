@@ -79,6 +79,8 @@ fn reserve() -> &'static Reserve {
             let r = r.clone();
             let lance = std::thread::Builder::new().name(format!("reserve-{i}")).spawn(move || {
                 priorite_basse();
+                // n° 107 : le fil a travaille depuis qu'il a rendu sa memoire libre.
+                let mut sale = false;
                 loop {
                     let (travail, loin) = {
                         let mut f = r.files.lock().unwrap_or_else(|e| e.into_inner());
@@ -98,9 +100,22 @@ fn reserve() -> &'static Reserve {
                                     break (t, true);
                                 }
                             }
-                            f = r.reveil.wait(f).unwrap_or_else(|e| e.into_inner());
+                            // n° 107 de l'audit Horizon : au repos depuis 5 s, le fil rend la memoire libre qu'il garde.
+                            if sale {
+                                let (g, fin) = r.reveil.wait_timeout(f, std::time::Duration::from_secs(5)).unwrap_or_else(|e| e.into_inner());
+                                f = g;
+                                if fin.timed_out() {
+                                    drop(f);
+                                    crate::memoire::rendre_fil();
+                                    sale = false;
+                                    f = r.files.lock().unwrap_or_else(|e| e.into_inner());
+                                }
+                            } else {
+                                f = r.reveil.wait(f).unwrap_or_else(|e| e.into_inner());
+                            }
                         }
                     };
+                    sale = true;
                     // Un travail qui panique ne tue pas le fil.
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(travail));
                     if loin {
