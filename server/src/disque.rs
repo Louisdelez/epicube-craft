@@ -16,8 +16,24 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 /// Les ecritures confiees au fil d'ecriture (`ecrire_chunk_plus_tard`), pas encore sur le disque : la derniere
 /// version de chaque fichier. `lire` les voit avant le disque.
 struct EnAttente {
-    fichiers: Mutex<HashMap<PathBuf, Arc<Vec<u8>>>>,
+    fichiers: Mutex<HashMap<PathBuf, Arc<Contenu>>>,
     vide: Condvar,
+}
+
+/// Ce qu'un fichier en attente contiendra : des octets, ou un chunk que le fil d'ecriture encodera lui-meme (n° 138 :
+/// l'encodage hors du fil du jeu ; la copie d'un chunk partage ses tranches, elle ne coute presque rien).
+enum Contenu {
+    Octets(Arc<Vec<u8>>),
+    Chunk(shared::chunk::Chunk),
+}
+
+impl Contenu {
+    fn octets(&self) -> std::borrow::Cow<'_, [u8]> {
+        match self {
+            Contenu::Octets(d) => std::borrow::Cow::Borrowed(d),
+            Contenu::Chunk(c) => std::borrow::Cow::Owned(c.encode()),
+        }
+    }
 }
 
 fn en_attente() -> &'static EnAttente {
@@ -32,7 +48,8 @@ fn voie() -> &'static Mutex<(std::collections::VecDeque<(PathBuf, bool)>, bool)>
 }
 
 /// L'ecriture : chaque fichier confie, dans l'ordre, la derniere version seulement. Avec chaque fichier : faut-il le
-/// compresser (les chunks, n° 138 de l'audit Horizon) ? La compression se fait ici, pas dans le fil du jeu. Elle
+/// compresser (les chunks, n° 138 de l'audit Horizon) ? L'encodage et la compression se font ici, pas dans le fil du
+/// jeu. Elle
 /// tourne sur un fil de la reserve commune (n° 100, `shared::fils`), un fichier apres l'autre, tant qu'il en reste.
 fn ecrire_la_file() {
     let attente = en_attente();
@@ -47,7 +64,8 @@ fn ecrire_la_file() {
         };
         let Some((path, z)) = item else { return };
         let Some(data) = attente.fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(&path).cloned() else { continue };
-        let ecrit = if z { ecrire(&path, &shared::chunk::wire(&data)) } else { ecrire(&path, &data) };
+        let octets = data.octets();
+        let ecrit = if z { ecrire(&path, &shared::chunk::wire(&octets)) } else { ecrire(&path, &octets) };
         if let Err(e) = ecrit {
             eprintln!("Echec de l'ecriture de {} : {e}", path.display());
         }
@@ -65,11 +83,16 @@ fn ecrire_la_file() {
 /// Confie `data` au fil d'ecriture : le jeu n'attend pas le disque. Meme surete que `ecrire` ; `lire` voit
 /// la nouvelle version tout de suite, et `attendre` la sait sur le disque. `data` est un chunk encode : le fil
 /// d'ecriture le compresse (`Chunk::decode` lit les deux formes).
-pub fn ecrire_chunk_plus_tard(path: PathBuf, data: Vec<u8>) {
-    confier(path, data, true);
+pub fn ecrire_chunk_plus_tard(path: PathBuf, data: Arc<Vec<u8>>) {
+    confier(path, Contenu::Octets(data), true);
 }
 
-fn confier(path: PathBuf, data: Vec<u8>, z: bool) {
+/// Comme `ecrire_chunk_plus_tard`, avec le chunk lui-meme (une copie) : le fil d'ecriture l'encode.
+pub fn ecrire_chunk_copie_plus_tard(path: PathBuf, c: shared::chunk::Chunk) {
+    confier(path, Contenu::Chunk(c), true);
+}
+
+fn confier(path: PathBuf, data: Contenu, z: bool) {
     en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).insert(path.clone(), Arc::new(data));
     let lancer = {
         let mut v = voie().lock().unwrap_or_else(|e| e.into_inner());
@@ -87,7 +110,7 @@ fn confier(path: PathBuf, data: Vec<u8>, z: bool) {
 pub fn lire_seulement(path: &Path) -> Option<Vec<u8>> {
     let attente = en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned();
     match attente {
-        Some(d) => Some(Vec::clone(&d)),
+        Some(d) => Some(d.octets().into_owned()),
         None => fs::read(path).ok(),
     }
 }
@@ -209,7 +232,7 @@ impl<T> Lu<T> {
 pub fn lire<T>(path: &Path, decoder: impl Fn(&[u8]) -> Option<T>) -> Lu<T> {
     // Une version confiee au fil d'ecriture, pas encore sur le disque, est la bonne.
     let attente = en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned();
-    if let Some(v) = attente.and_then(|d| decoder(&d)) {
+    if let Some(v) = attente.and_then(|d| decoder(&d.octets())) {
         return Lu::Bon(v);
     }
     let mut perdu = false;
@@ -284,6 +307,25 @@ mod tests {
         assert_eq!(fs::read(voisin(&g, "illisible")).unwrap(), b"casse 1");
         assert_eq!(fs::read(voisin(&g, "illisible2")).unwrap(), b"casse 2");
         assert!(!g.exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// n° 138 : un chunk confie en copie est encode par le fil d'ecriture ; `lire` le voit avant, le disque apres.
+    #[test]
+    fn un_chunk_confie_en_copie_se_relit_pareil() {
+        let d = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../target/essais-disque-copie"));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let f = d.join("c_3_4.bin");
+        let mut c = shared::gen::generate(0, shared::gen::Seed::current(7), 3, 4);
+        c.set(1, 200, 2, shared::blocks::GOLD_BLOCK);
+        let attendu = c.encode();
+        ecrire_chunk_copie_plus_tard(f.clone(), c.clone());
+        let relu = |d: &[u8]| shared::chunk::Chunk::decode(d).map(|c| c.encode());
+        assert_eq!(lire(&f, relu).ok().as_deref(), Some(attendu.as_slice()));
+        attendre();
+        assert!(shared::chunk::is_wire(&fs::read(&f).unwrap()), "compresse sur le disque");
+        assert_eq!(lire(&f, relu).ok().as_deref(), Some(attendu.as_slice()));
         let _ = fs::remove_dir_all(&d);
     }
 }

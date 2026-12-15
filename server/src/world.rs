@@ -13,17 +13,76 @@ use std::sync::{mpsc, Mutex};
 
 /// Les chunks demandes a la reserve de generation par un monde, et leur retour.
 pub struct Generation {
-    back: mpsc::Sender<((i32, i32), Chunk)>,
-    done: Mutex<mpsc::Receiver<((i32, i32), Chunk)>>,
+    back: mpsc::Sender<((i32, i32), Prepared)>,
+    done: Mutex<mpsc::Receiver<((i32, i32), Prepared)>>,
     /// Demandes en cours.
     pub asked: HashSet<(i32, i32)>,
+    /// Demandes depassees : le chunk a ete charge sur place entre-temps (et peut-etre change, puis sauve) ; ce qui
+    /// arrivera pour lui ne vaut plus.
+    stale: HashSet<(i32, i32)>,
 }
 
 impl Default for Generation {
     fn default() -> Self {
         let (back, done) = mpsc::channel();
-        Generation { back, done: Mutex::new(done), asked: HashSet::new() }
+        Generation { back, done: Mutex::new(done), asked: HashSet::new(), stale: HashSet::new() }
     }
+}
+
+/// Un chunk prepare hors du fil du jeu (n° 120 et 138 de l'audit Horizon, comme les chargements d'Horizon) : lu du
+/// disque et repare (`saved`), ou genere ; avec les cases qu'`ensure` doit examiner (`marks_of`).
+pub struct Prepared {
+    pub c: Chunk,
+    saved: bool,
+    marks: Vec<u32>,
+}
+
+/// Les blocs qu'`ensure` examine a l'arrivee d'un chunk (circuits, lieux, coffres a garnir, sources, blocs
+/// accroches) : une table, quelle que soit la metadonnee (elle ne fait que restreindre).
+fn worth_a_look(b: blocks::B) -> bool {
+    static TABLE: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    let t = TABLE.get_or_init(|| {
+        (0..=blocks::B::MAX)
+            .map(|b| {
+                b != blocks::AIR
+                    && ((shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b)
+                        || matches!(b, blocks::WATER | blocks::LAVA | blocks::CHEST | blocks::BED | blocks::YAKUEN | blocks::TARU | shared::haniwa::HANIWA)
+                        || blocks::is_signal(b)
+                        || poi_block(b))
+            })
+            .collect()
+    });
+    t[b as usize]
+}
+
+/// Les cases d'un chunk a examiner en arrivant (voir `worth_a_look`), dans l'ordre ; les tranches uniformes d'un
+/// bloc sans interet passent d'un coup.
+pub fn marks_of(c: &Chunk) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut at = 0u32;
+    c.b.runs(|v, len| {
+        if worth_a_look(v) {
+            out.extend(at..at + len as u32);
+        }
+        at += len as u32;
+    });
+    out
+}
+
+/// Lit le chunk sauve (repare), ou le genere ; et le parcourt (voir `Prepared`).
+fn prepare(path: Option<PathBuf>, dim: u8, seed: gen::Seed, key: (i32, i32)) -> Prepared {
+    let shift = if dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
+    let saved = path.and_then(|p| disque::lire(&p, |d| Chunk::decode(d).or_else(|| Chunk::decode_legacy(d, shift))).ok());
+    let (c, saved) = match saved {
+        Some(mut c) => {
+            c.mend_doors();
+            c.mend_beds();
+            (c, true)
+        }
+        None => (gen::generate(dim, seed, key.0, key.1), false),
+    };
+    let marks = marks_of(&c);
+    Prepared { c, saved, marks }
 }
 
 /// Fichier qui signale un monde deja au format de 384 blocs de haut.
@@ -551,7 +610,7 @@ pub struct World {
     /// Les chunks charges : un hachage rapide (FxHash), la table etant lue a chaque acces a un bloc.
     pub chunks: rustc_hash::FxHashMap<(i32, i32), SChunk>,
     /// Chunks generes d'avance, en attente d'etre charges par `ensure`.
-    pub pregen: HashMap<(i32, i32), Chunk>,
+    pub pregen: rustc_hash::FxHashMap<(i32, i32), Prepared>,
     /// Les chunks generes en fond, par la reserve de fils (`ask`, `take_generated`).
     pub generation: Generation,
     pub furnaces: HashMap<[i32; 3], Furnace>,
@@ -574,10 +633,10 @@ pub struct World {
     pub ticked: HashSet<([i32; 3], blocks::B)>,
     /// Ticks arrives a echeance dans un chunk decharge : mis de cote avec leur priorite, rendus quand le chunk revient
     /// (voir `ensure`). Avant, ils etaient repousses de 20 ticks pour toujours et tenaient le monde eveille.
-    pub parked: HashMap<(i32, i32), Vec<(i8, [i32; 3], blocks::B)>>,
+    pub parked: rustc_hash::FxHashMap<(i32, i32), Vec<(i8, [i32; 3], blocks::B)>>,
     /// Les chunks encodes pour le reseau, gardes tant qu'ils ne changent pas : un chunk n'est encode qu'une fois
     /// pour tous les joueurs qui le recoivent (n° 128). Tout ce qui change un chunk l'oublie ici.
-    pub encoded: HashMap<(i32, i32), std::sync::Arc<Vec<u8>>>,
+    pub encoded: rustc_hash::FxHashMap<(i32, i32), std::sync::Arc<Vec<u8>>>,
     /// n° 46 de l'audit Horizon (l'anneau lointain) : les chunks sauves sur le disque, ceux que le monde a changes
     /// (batis, creuses, peuples) ; lus du dossier au premier usage. Et ceux qui viennent d'etre ecrits : les joueurs
     /// qui les ont au loin les recoivent de nouveau.
@@ -614,7 +673,7 @@ pub struct World {
     pub extra: Vec<(u8, i64)>,
     /// G24 : le temps passe dans chaque chunk (InhabitedTime), en ticks, jusqu'a 50 heures (au-dela, rien ne
     /// change) ; garde dans `extra` sous la cle `INHABITED`.
-    pub inhabited: HashMap<(i32, i32), u32>,
+    pub inhabited: rustc_hash::FxHashMap<(i32, i32), u32>,
     pub day: u64,
     /// Animaux lus dans la sauvegarde, a faire reapparaitre au demarrage ; les numeros qu'ils ont pris, dans l'ordre
     /// (pour renouer les laisses d'une creature a l'autre).
@@ -662,7 +721,7 @@ pub struct World {
     pub omen_drops: Vec<crate::shiren::OmenDrop>,
     /// Les lieux que les villageois recherchent (postes de travail, futons), par chunk charge (le PoiManager de
     /// Minecraft) : recenses au chargement, tenus a jour a chaque bloc pose ou retire.
-    pub pois: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    pub pois: rustc_hash::FxHashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Chunks neufs du monde d'en haut : ils peuvent naitre avec un troupeau.
     pub new_chunks: Vec<(i32, i32)>,
     /// Explosifs amorces : (position, secondes restantes).
@@ -702,7 +761,7 @@ impl World {
             time: 0.05,
             dir,
             chunks: Default::default(),
-            pregen: HashMap::new(),
+            pregen: Default::default(),
             generation: Generation::default(),
             furnaces: HashMap::new(),
             chests: HashMap::new(),
@@ -713,8 +772,8 @@ impl World {
             updates: std::collections::VecDeque::new(),
             ticks: std::collections::BTreeMap::new(),
             ticked: HashSet::new(),
-            parked: HashMap::new(),
-            encoded: HashMap::new(),
+            parked: Default::default(),
+            encoded: Default::default(),
             saved: None,
             far_changed: Vec::new(),
             tick_seq: 0,
@@ -730,7 +789,7 @@ impl World {
             brewers: HashMap::new(),
             hives: HashMap::new(),
             extra: Vec::new(),
-            inhabited: HashMap::new(),
+            inhabited: Default::default(),
             cargo: HashMap::new(),
             weather: Default::default(),
             day: 0,
@@ -757,7 +816,7 @@ impl World {
             trials: HashMap::new(),
             vault_runs: HashMap::new(),
             omen_drops: Vec::new(),
-            pois: HashMap::new(),
+            pois: Default::default(),
             new_chunks: Vec::new(),
             primed: Vec::new(),
             boss_dead: false,
@@ -939,14 +998,15 @@ impl World {
     /// Charge le chunk depuis le disque, ou le genere.
     /// Genere d'avance, sur plusieurs coeurs, ceux de ces chunks qui n'existent pas encore (ni en memoire,
     /// ni sur le disque). `ensure` les trouvera prets : le tick du serveur n'attend plus la generation.
-    /// Demande ce chunk a la reserve de generation, sans attendre : il arrive dans `pregen` (`take_generated`).
+    /// Demande ce chunk a la reserve, sans attendre : lu du disque, ou genere, il arrive dans `pregen`
+    /// (`take_generated`).
     pub fn ask(&mut self, key: (i32, i32)) {
         if self.generation.asked.insert(key) {
             // n° 100 : la reserve de fils commune (`shared::fils`), ou les fils gardent leurs caches de generation
-            // chauds d'un chunk a l'autre. Sans fils (le web), le chunk sera genere sur place par `ensure`.
-            let (dim, seed, back) = (self.dim, self.graine(), self.generation.back.clone());
+            // chauds d'un chunk a l'autre. Sans fils (le web), le chunk sera lu ou genere sur place par `ensure`.
+            let (dim, seed, back, path) = (self.dim, self.graine(), self.generation.back.clone(), self.chunk_path(key));
             if !shared::fils::confier(shared::fils::Urgence::Proche, move || {
-                let _ = back.send((key, gen::generate(dim, seed, key.0, key.1)));
+                let _ = back.send((key, prepare(path, dim, seed, key)));
             }) {
                 self.generation.asked.remove(&key);
             }
@@ -955,18 +1015,18 @@ impl World {
 
     /// Range les chunks que la reserve a finis de generer.
     pub fn take_generated(&mut self) {
-        let done: Vec<((i32, i32), Chunk)> = self.generation.done.lock().unwrap_or_else(|e| e.into_inner()).try_iter().collect();
+        let done: Vec<((i32, i32), Prepared)> = self.generation.done.lock().unwrap_or_else(|e| e.into_inner()).try_iter().collect();
         for (key, c) in done {
             self.generation.asked.remove(&key);
-            if !self.chunks.contains_key(&key) {
+            if !self.generation.stale.remove(&key) && !self.chunks.contains_key(&key) {
                 self.pregen.insert(key, c);
             }
         }
     }
 
-    /// Le chunk est la tout de suite : charge, genere d'avance, ou sur le disque.
+    /// Le chunk est la tout de suite : charge, ou prepare d'avance (lu ou genere).
     pub fn at_hand(&self, key: (i32, i32)) -> bool {
-        self.chunks.contains_key(&key) || self.pregen.contains_key(&key) || self.chunk_path(key).is_some_and(|p| p.exists())
+        self.chunks.contains_key(&key) || self.pregen.contains_key(&key)
     }
 
     pub fn pregenerate(&mut self, keys: &[(i32, i32)]) {
@@ -979,8 +1039,8 @@ impl World {
             return;
         }
         let (dim, seed) = (self.dim, self.graine());
-        let made: Vec<((i32, i32), Chunk)> = std::thread::scope(|s| {
-            let jobs: Vec<_> = missing.iter().map(|&k| s.spawn(move || (k, gen::generate(dim, seed, k.0, k.1)))).collect();
+        let made: Vec<((i32, i32), Prepared)> = std::thread::scope(|s| {
+            let jobs: Vec<_> = missing.iter().map(|&k| s.spawn(move || (k, prepare(None, dim, seed, k)))).collect();
             jobs.into_iter().filter_map(|j| j.join().ok()).collect()
         });
         self.pregen.extend(made);
@@ -998,22 +1058,36 @@ impl World {
 
     pub fn ensure(&mut self, key: (i32, i32)) -> &SChunk {
         if !self.chunks.contains_key(&key) {
-            // Sauvegarde d'avant le monde de 384 blocs : la surface est remontee de 64, pas les autres mondes.
-            let shift = if self.dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
-            // Un chunk illisible est mis de cote (jamais ecrase) avant d'etre regenere.
-            let saved = self.chunk_path(key).and_then(|p| disque::lire(&p, |d| Chunk::decode(d).or_else(|| Chunk::decode_legacy(d, shift))).ok());
-            let fresh = saved.is_none();
+            // Prepare d'avance par la reserve (lu du disque ou genere, et parcouru) : rien a lire ni a parcourir ici.
+            // Ce qui arrivera encore pour lui ne vaut plus (il peut changer, puis etre sauve).
+            let ahead = self.pregen.remove(&key);
+            if self.generation.asked.contains(&key) {
+                self.generation.stale.insert(key);
+            }
+            let (mut c, fresh, marks) = match ahead {
+                Some(p) if p.saved => (p.c, false, Some(p.marks)),
+                ahead => {
+                    // Sauvegarde d'avant le monde de 384 blocs : la surface est remontee de 64, pas les autres mondes.
+                    let shift = if self.dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
+                    // Un chunk illisible est mis de cote (jamais ecrase) avant d'etre regenere.
+                    let saved = self.chunk_path(key).and_then(|p| disque::lire(&p, |d| Chunk::decode(d).or_else(|| Chunk::decode_legacy(d, shift))).ok());
+                    match (saved, ahead) {
+                        // Les portes d'une ancienne sauvegarde prennent leurs deux moities.
+                        (Some(mut c), _) => {
+                            c.mend_doors();
+                            c.mend_beds();
+                            (c, false, None)
+                        }
+                        // Genere d'avance, en parallele (`pregenerate`, `ask`).
+                        (None, Some(p)) => (p.c, true, Some(p.marks)),
+                        (None, None) => (gen::generate(self.dim, self.graine(), key.0, key.1), true, None),
+                    }
+                }
+            };
             if fresh && self.dim == 0 {
                 self.new_chunks.push(key);
             }
-            // Le chunk a pu etre genere d'avance, en parallele, par `pregenerate`.
-            let ahead = self.pregen.remove(&key);
-            let mut c = saved.or(ahead).unwrap_or_else(|| gen::generate(self.dim, self.graine(), key.0, key.1));
-            // Les portes d'une ancienne sauvegarde prennent leurs deux moities.
-            if !fresh {
-                c.mend_doors();
-                c.mend_beds();
-            }
+            let marks = marks.unwrap_or_else(|| marks_of(&c));
             // On recense les blocs de circuit, et sur un chunk neuf on garnit ce que la generation a pose :
             // coffres (leur metadonnee dit quel butin), distributeurs des pieges, maisons a peupler.
             let (seed, dim) = (self.graine(), self.dim);
@@ -1021,7 +1095,8 @@ impl World {
             let mut pois = Vec::new();
             let mut springs = Vec::new();
             // G105 : les anciens blocs accroches (et ceux que pose la generation) deviennent des entites.
-            for i in 0..c.b.len() {
+            for &i in &marks {
+                let i = i as usize;
                 let b = c.b[i];
                 if (shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b) {
                     let p = [key.0 * 16 + (i % 16) as i32, (i / 256) as i32, key.1 * 16 + ((i / 16) % 16) as i32];
@@ -1032,7 +1107,9 @@ impl World {
                     settled = true;
                 }
             }
-            for (i, &b) in c.b.iter().enumerate() {
+            for &i in &marks {
+                let i = i as usize;
+                let b = c.b[i];
                 // Une source posee par la generation (E4) : elle coulera des le prochain tick.
                 if fresh && matches!(b, blocks::WATER | blocks::LAVA) && c.m[i] == gen::SPRING {
                     springs.push(i);
@@ -1366,9 +1443,12 @@ impl World {
     /// Confie le chunk au fil d'ecriture : le jeu n'attend pas le disque (voir `disque::ecrire_chunk_plus_tard`).
     fn write_chunk(&self, key: (i32, i32), c: &SChunk) {
         if let Some(p) = self.chunk_path(key) {
-            // L'encodage deja fait pour le reseau sert aussi ; la compression se fait dans le fil d'ecriture.
-            let data = self.encoded.get(&key).map_or_else(|| c.c.encode(), |e| Vec::clone(e));
-            disque::ecrire_chunk_plus_tard(p, data);
+            // L'encodage deja fait pour le reseau sert aussi ; sinon (n° 138), le fil d'ecriture encode une copie du
+            // chunk (ses tranches partagees) ; la compression se fait la-bas aussi.
+            match self.encoded.get(&key) {
+                Some(e) => disque::ecrire_chunk_plus_tard(p, e.clone()),
+                None => disque::ecrire_chunk_copie_plus_tard(p, c.c.clone()),
+            }
         }
     }
 
@@ -1461,6 +1541,65 @@ impl BlockSource for World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// n° 120 : les cases qu'`ensure` examine (`marks_of`) couvrent tout ce que son ancien parcours de chaque bloc
+    /// retenait, quelle que soit la metadonnee.
+    #[test]
+    fn les_cases_a_examiner_couvrent_l_ancien_parcours() {
+        let old = |b: blocks::B, m: u8| {
+            (shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b)
+                || (matches!(b, blocks::WATER | blocks::LAVA) && m == gen::SPRING)
+                || (b != 0
+                    && (is_poi(b, m)
+                        || blocks::is_signal(b)
+                        || matches!(b, blocks::CHEST | blocks::BED | blocks::YAKUEN)
+                        || (b == shared::haniwa::HANIWA && m & shared::shiren::POT_LOOT != 0)
+                        || (b == blocks::TARU && matches!(m >> 4, shared::nojuku::BARREL_LOOT | shared::dojo::BARREL_CORRIDOR | shared::dojo::BARREL_INTERSECTION))))
+        };
+        for b in 0..4096 {
+            for m in 0..=255u8 {
+                assert!(!old(b, m) || worth_a_look(b), "bloc {b}, meta {m}");
+            }
+        }
+        // Et dans un chunk : les cases retenues, dans l'ordre.
+        let mut c = gen::generate(0, gen::Seed::current(7), 2, 3);
+        c.set(4, 150, 6, blocks::LEVER);
+        let m = marks_of(&c);
+        assert!(m.windows(2).all(|w| w[0] < w[1]));
+        let all: Vec<u32> = (0..c.b.len() as u32).filter(|&i| old(c.b[i as usize], c.m[i as usize])).collect();
+        assert!(!all.is_empty() && all.iter().all(|i| m.binary_search(i).is_ok()));
+    }
+
+    /// n° 120 : un chunk sauve, lu par la reserve hors du fil du jeu, arrive comme lu sur place.
+    #[test]
+    fn un_chunk_lu_par_la_reserve_arrive_comme_lu_sur_place() {
+        let d = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../target/essais-chunk-reserve"));
+        let _ = fs::remove_dir_all(&d);
+        let mut w = World::open(1234, Some(d.clone()), 0);
+        w.ensure((1, 1));
+        assert!(w.set([20, 150, 21], blocks::LEVER, 0));
+        assert!(w.set([22, 150, 21], blocks::GOLD_BLOCK, 0));
+        w.unload_unused(|_| false);
+        disque::attendre();
+        // Sur place.
+        let mut a = World::open(1234, Some(d.clone()), 0);
+        a.ensure((1, 1));
+        // Par la reserve.
+        let mut b = World::open(1234, Some(d.clone()), 0);
+        b.ask((1, 1));
+        let t = std::time::Instant::now();
+        while !b.at_hand((1, 1)) && t.elapsed().as_secs() < 30 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            b.take_generated();
+        }
+        assert!(b.at_hand((1, 1)), "prepare par la reserve");
+        b.ensure((1, 1));
+        assert_eq!(b.get([22, 150, 21]), Some((blocks::GOLD_BLOCK, 0)));
+        assert_eq!(a.chunks[&(1, 1)].c.encode(), b.chunks[&(1, 1)].c.encode());
+        assert_eq!(a.signal, b.signal);
+        assert!(b.signal.contains(&[20, 150, 21]));
+        let _ = fs::remove_dir_all(&d);
+    }
 
     /// Un monde sauve, abime sur le disque puis rouvert : rien n'est ecrase sans laisser de trace, et le
     /// fichier du monde repart de sa version precedente.
@@ -1581,6 +1720,11 @@ mod tests {
 /// Un lieu que les villageois recherchent : un poste de travail, la tete d'un futon (la meta de l'ancien bloc
 /// n'est plus connue quand il est remplace : 255 laisse passer tout futon) ; et le phare tōrō, qui agit dans les
 /// chunks charges (voir `toro`).
+/// Un bloc qui peut etre un lieu (`is_poi`), quelle que soit sa metadonnee.
+fn poi_block(b: blocks::B) -> bool {
+    shared::trade::profession_of_site(b).is_some() || b == blocks::ABYSS_PORTAL || b == blocks::BONSHO || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || shared::dyes::futon_color(b).is_some() || b == blocks::BED
+}
+
 pub fn is_poi(b: blocks::B, m: u8) -> bool {
     // Le voile des torii aussi, que l'on cherche en arrivant d'un autre monde (PoiTypes.NETHER_PORTAL).
     shared::trade::profession_of_site(b).is_some() || b == blocks::ABYSS_PORTAL || b == blocks::BONSHO || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0)

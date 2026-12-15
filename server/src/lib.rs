@@ -668,7 +668,7 @@ struct Client {
     chunk_rate: Option<u16>,
     /// n° 46 : l'anneau lointain : les chunks sauves deja envoyes au loin, ceux qui restent a envoyer (le plus proche
     /// a la fin), et le chunk d'ou la liste a ete faite.
-    far_sent: HashSet<(i32, i32)>,
+    far_sent: rustc_hash::FxHashSet<(i32, i32)>,
     far_queue: Vec<(i32, i32)>,
     far_at: Option<(i32, i32)>,
     /// Arrivee de la connexion : sans s'etre presente a temps (`GREETING`), on la ferme.
@@ -713,7 +713,8 @@ struct Client {
     sim: i32,
     ready: bool,
     moved: bool,
-    sent: HashSet<(i32, i32)>,
+    /// Les chunks qu'il a (un hachage rapide : lu a chaque pas de creature, `broadcast_near`).
+    sent: rustc_hash::FxHashSet<(i32, i32)>,
     inv: [Slot; 36],
     /// Equipement porte : tete, torse, jambes, pieds.
     armor: [Slot; 4],
@@ -1780,7 +1781,7 @@ impl Client {
                         same_process: false,
                         batches_out: 0,
                         chunk_rate: None,
-                        far_sent: HashSet::new(),
+                        far_sent: Default::default(),
                         far_queue: Vec::new(),
                         far_at: None,
                         born: now,
@@ -1810,7 +1811,7 @@ impl Client {
                         sim: 12,
                         ready: false,
                         moved: false,
-                        sent: HashSet::new(),
+                        sent: Default::default(),
                         inv: [None; 36],
                         armor: [None; 4],
                         offhand: None,
@@ -7469,8 +7470,8 @@ impl Server {
             }
             wanted.sort_unstable();
             // Les chunks tout autour du joueur viennent tout de suite (generes en parallele, on les attend) ; les
-            // autres sont demandes a la reserve de generation et partent des qu'ils sont prets, sans faire attendre
-            // le jeu.
+            // autres sont demandes a la reserve, qui les lit du disque ou les genere (n° 120 : jamais dans le fil du
+            // jeu), et partent des qu'ils sont prets, sans faire attendre le jeu.
             self.world.take_generated();
             let near: Vec<(i32, i32)> = wanted.iter().filter(|w| w.0 <= 2).map(|w| w.1).take(CHUNKS_PER_TICK).collect();
             self.world.pregenerate(&near);
