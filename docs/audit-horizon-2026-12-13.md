@@ -168,7 +168,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 85 | **Lumière calculée une fois, gardée, et mise à jour par modification** (rallumage incrémental, comme Minecraft) | Fait le 13/12 (`relight.rs`) : un bloc changé éteint puis rallume seulement ce qu'il touche, comme Minecraft ; les maillages suivants reprennent la lumière gardée (essai : même résultat que le calcul de zéro) | ✅ |
 | 86 | Petites modifications (≤ 4 096 blocs) rallumées dans la même image | Fait le 13/12 : rallumées sur le fil de l'image, à l'arrivée du bloc | ✅ |
 | 87 | Seules les tranches dont la lumière a vraiment changé sont remaillées (27 classes par tranche) | Fait le 13/12 : seules les tranches dont une case a vraiment changé de lumière (et leurs voisines au bord) sont remaillées | ✅ |
-| 88 | Remplissage par seaux de niveau (14 seaux), 2 octets par case, seulement jusqu'à la plus haute tranche non vide | En partie le 13/12 : remplissage par seaux de niveau (chaque case propagée une fois), lumières des blocs cherchées seulement sous le plus haut bloc ; pas de gain mesurable ici (12,2 ms par chunk contre 12,3) ; toujours 2 tableaux d'un octet | 🟡 |
+| 88 | Remplissage par seaux de niveau (14 seaux), 2 octets par case, seulement jusqu'à la plus haute tranche non vide | Fait le 15/12 : remplissage par seaux de niveau (chaque case propagée une fois) ; au-dessus de la plus haute couche non vide, le plein jour est rempli d'un coup et rien n'y est cherché ; l'opacité et « peut éclairer » se lisent dans une table au lieu des grandes fonctions. Maillage d'un chunk qui arrive (lumière comprise) : de 15,6 à 6,6 ms, identique au bit près (empreinte de 50 chunks). Deux tableaux d'un octet plutôt qu'un de deux : même place | ✅ |
 | 89 | Lumière sauvée ou reçue utilisée telle quelle, sans recalcul | La lumière gardée sert aux remaillages (réglages, pays, bloc) sans recalcul ; elle n'est ni sauvée ni reçue du serveur | 🟡 |
 
 ## M. Maillage
@@ -176,7 +176,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 90 | **Une tâche = une tranche de 16³** | Fait le 13/12 pour les blocs changés : seules leurs tranches de 16³ sont remaillées et remplacées sur la carte (le reste est recopié d'une place à l'autre par la carte) ; un chunk qui arrive est encore maillé en entier | 🟡 |
-| 91 | Tranche vide : rien ; tranche pleine entourée de pleines : rien ; eau entourée d'eau : rien | Bloc plein entouré de pleins : rien (13/12) ; tranche vide : presque rien (0,1 ms) ; pas encore de raccourci par tranche entière | 🟡 |
+| 91 | Tranche vide : rien ; tranche pleine entourée de pleines : rien ; eau entourée d'eau : rien | Fait le 15/12 : une tranche toute d'air, pleine et entourée de plein, ou toute d'eau et entourée d'eau, est sautée en entier, au maillage identique (essai `sauter_les_tranches_cachees_ne_change_rien`, terres, mers et une mer toute d'eau) ; le bloc plein entouré de pleins ne montre rien (13/12). Gain faible ici (1 à 3 %) : la lumière coûtait plus que les tranches | ✅ |
 | 92 | Mémoire de maillage réutilisée, bord de 2 blocs, voisins par simple décalage | Fait | ✅ |
 | 93 | **Bloc posé ou cassé visible dans la même image** : jusqu'à 8 tranches maillées tout de suite dans le fil de rendu | Fait le 13/12 : les tranches touchées sont maillées sur le fil de l'image dans l'image où le bloc arrive du serveur ; pas de prédiction avant sa réponse | 🟡 |
 | 94 | Tranches proches maillées tout de suite, dans un budget de 2 ms par image | Fait le 13/12 : 2 ms au plus par image, les plus proches d'abord ; au-delà de trois chunks, aux fils | ✅ |
@@ -262,7 +262,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 142 | Version publiée : ThinLTO **et une seule unité de compilation** | ThinLTO, 16 unités | 🟡 |
+| 142 | Version publiée : ThinLTO **et une seule unité de compilation** | Fait le 15/12 : version publiée en ThinLTO avec une seule unité de compilation par caisse, comme Horizon : 24 minutes de construction comme avec seize unités, programme de 46 Mo au lieu de 53 ; la vitesse en jeu n'a pas pu être départagée (machine trop chargée : 31 à 102 images/s pour le même programme) | ✅ |
 | — | Hachage rapide (FxHash) dans les tables chaudes | Seulement la table des chunks du serveur | 🟡 (compté au n° 15) |
 | — | Banc d'essai serveur avec bots (marcher, explorer, construire, combattre) et comparaison à Paper et Vanilla | Aucun | ❌ (outil, pas une optimisation) |
 | — | Profilage intégré et charges de référence suivies à chaque changement | `EPICUBE_BENCH` et le temps de la carte | 🟡 (outil) |
@@ -358,6 +358,15 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 15/12, étape 18 : la lumière d'un chunk qui arrive, deux fois et demie plus vite (n° 88, 91, 142)
+
+Un chunk qui arrive se maille avec sa lumière, calculée de zéro sur lui et ses huit voisins : les deux tiers du temps.
+Au-dessus de la plus haute couche non vide, le plein jour est rempli d'un coup ; l'opacité et « peut éclairer »
+se lisent dans une table (`shared::blocks::light_table`) au lieu des grandes fonctions appelées pour chaque case.
+Maillage complet : de 15,6 à 6,6 ms par chunk, identique au bit près. Les tranches sans rien à montrer (air, plein
+entouré de plein, eau entourée d'eau) sont sautées. La version publiée se compile en une unité par caisse, comme
+Horizon.
 
 ### 15/12, étape 17 : le serveur, monde vide, IA au loin, grille des joueurs (n° 117, 121, 125)
 

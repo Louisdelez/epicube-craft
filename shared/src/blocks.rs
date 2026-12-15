@@ -1703,8 +1703,18 @@ pub enum Shape {
 /// de la lumiere. Les blocs des mods, qui vont et viennent, sont lus a chaque fois.
 struct Fast {
     shape: Box<[Shape]>,
-    /// Le plein opaque (bit 7) et l'opacite (4 bits bas).
+    /// Le plein opaque (bit 7), `MAY_EMIT` (bit 4) et l'opacite (4 bits bas).
     flags: Box<[u8]>,
+}
+
+/// Dans `light_table` : le bloc peut emettre de la lumiere (pour au moins une de ses metadonnees).
+pub const MAY_EMIT: u8 = 16;
+
+/// n° 88 de l'audit Horizon : l'opacite (4 bits bas) et `MAY_EMIT` des blocs du jeu, pour les boucles de la lumiere
+/// qui en lisent des centaines de milliers ; les blocs au-dela de la table et ceux des mods se lisent par `opacity`
+/// et `emit`.
+pub fn light_table() -> Option<&'static [u8]> {
+    fast(AIR).map(|f| &f.flags[..])
 }
 
 static FAST: std::sync::OnceLock<Fast> = std::sync::OnceLock::new();
@@ -1729,7 +1739,8 @@ fn fast(b: B) -> Option<&'static Fast> {
             continue;
         }
         shape[id as usize] = shape_slow(id);
-        flags[id as usize] = (opaque_slow(id) as u8) << 7 | opacity_slow(id);
+        let glows = (0..=255u8).any(|m| emit(id, m) > 0);
+        flags[id as usize] = (opaque_slow(id) as u8) << 7 | (glows as u8) << 4 | opacity_slow(id);
     }
     let _ = FAST.set(Fast { shape: shape.into(), flags: flags.into() });
     FAST.get()

@@ -28,6 +28,7 @@ const INSET: f32 = 0.0004;
 fn flood(light: &mut [u8], bl: &[B], q: &mut Vec<u32>) {
     // n° 88 de l'audit Horizon : par seaux de niveau, du plus clair au plus sombre : chaque case ne se propage
     // qu'une fois, a sa lumiere definitive (une file simple repropageait une case chaque fois qu'elle s'eclairait plus).
+    let table = shared::blocks::light_table().unwrap_or(&[]);
     let mut buckets: [Vec<u32>; 16] = Default::default();
     for &i in q.iter() {
         let l = light[i as usize].min(15);
@@ -44,7 +45,11 @@ fn flood(light: &mut [u8], bl: &[B], q: &mut Vec<u32>) {
             }
             let (x, z, y) = (i % P, (i / P) % P, i / LAYER);
             let mut visit = |n: usize| {
-                let op = opacity(bl[n]);
+                let b = bl[n];
+                let op = match table.get(b as usize) {
+                    Some(&f) if !shared::mods::is_mod_block(b) => f & 15,
+                    _ => opacity(b),
+                };
                 if op < 15 {
                     let nl = (lvl as u8).saturating_sub(1 + op);
                     if nl > light[n] {
@@ -518,18 +523,21 @@ fn light_from_scratch(g: &mut Grilles) {
     g.q.clear();
     let (bl, me): (&[B], &[u8]) = (&g.bl, &g.me);
     let (sky, blk, tops, q) = (&mut g.sky, &mut g.blk, &mut g.tops, &mut g.q);
-    // n° 88 : au-dessus du plus haut bloc qui n'est pas de l'air, rien n'eclaire : les lumieres des blocs ne se
-    // cherchent qu'en dessous.
-    let mut ceiling = 0;
+    let table = shared::blocks::light_table().unwrap_or(&[]);
+    let op = |b: B| match table.get(b as usize) {
+        Some(&f) if !shared::mods::is_mod_block(b) => f & 15,
+        _ => opacity(b),
+    };
+    // n° 88 : au-dessus du plus haut bloc qui n'est pas de l'air, tout est de l'air en plein jour, rempli d'un coup ;
+    // les colonnes ne se parcourent qu'en dessous, et les lumieres des blocs ne s'y cherchent qu'en dessous.
+    let ceiling = (0..H).rev().find(|&y| bl[y * LAYER..(y + 1) * LAYER].iter().any(|&b| b != AIR)).map_or(0, |y| y + 1);
+    sky[ceiling * LAYER..].fill(15);
     for z in 0..P {
         for x in 0..P {
-            let mut y = H;
+            let mut y = ceiling;
             while y > 0 {
                 let i = ((y - 1) * P + z) * P + x;
-                if bl[i] != AIR {
-                    ceiling = ceiling.max(y);
-                }
-                if opacity(bl[i]) != 0 {
+                if op(bl[i]) != 0 {
                     break;
                 }
                 sky[i] = 15;
@@ -565,7 +573,11 @@ fn light_from_scratch(g: &mut Grilles) {
     // Lumiere des blocs.
     q.clear();
     for (i, &b) in bl[..ceiling * LAYER].iter().enumerate() {
-        if b != AIR {
+        let maybe = match table.get(b as usize) {
+            Some(&f) if !shared::mods::is_mod_block(b) => f & shared::blocks::MAY_EMIT != 0,
+            _ => true,
+        };
+        if b != AIR && maybe {
             let e = emit(b, me[i]);
             if e > 0 {
                 blk[i] = e;
@@ -582,6 +594,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
     // Les faces a une seule face visible d'un bloc qui n'est pas plein et opaque (feuilles, dalles, vitres...) passent
     // de `oi` a `oc` une fois le bloc fini : `oi` ne garde que les blocs sans trou, dessines sans `discard`.
     let mut cut: Option<usize> = None;
+    let mut skip = 0;
     for y in 0..H {
         // Ou commence chaque tranche de 16 couches dans les listes d'indices : la carte graphique ne dessine que
         // les tranches visibles (voir `gfx::ChunkMesh`).
@@ -590,6 +603,13 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
             out.marks[y / 16] = [out.oi.len() as u32, out.oc.len() as u32, out.oi2.len() as u32, out.ti.len() as u32];
         }
         if mask >> (y / 16) & 1 == 0 {
+            continue;
+        }
+        // n° 91 : une tranche toute d'air, ou pleine et entouree de plein, n'a rien a montrer : sautee en entier.
+        if y % 16 == 0 && !cfg!(test) | tests::SKIP.load(std::sync::atomic::Ordering::Relaxed) && section_hidden(bl, wet, y / 16) {
+            skip = y + 16;
+        }
+        if y < skip {
             continue;
         }
         for z in 0..16usize {
@@ -1105,6 +1125,27 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
 }
 
 /// Passe a `oc` les faces de `oi` ajoutees depuis `cut` (le bloc qui vient d'etre maille n'est pas plein).
+/// n° 91 : la tranche `s` du chunk du milieu de `bl` n'a aucune face a montrer : toute d'air, ou de blocs pleins
+/// et opaques (sans eau gardee) jusqu'a une case autour, comme le bloc entoure de pleins, ou toute d'eau jusqu'a une
+/// case autour (l'eau ne se dessine pas contre l'eau).
+fn section_hidden(bl: &[B], wet: &std::collections::HashSet<usize>, s: usize) -> bool {
+    let (y0, y1) = (s * 16, s * 16 + 16);
+    let all_air = (y0..y1).all(|y| (16..32).all(|z| bl[(y * P + z) * P + 16..(y * P + z) * P + 32].iter().all(|&b| b == AIR)));
+    if all_air {
+        return true;
+    }
+    if y0 == 0 || y1 >= H {
+        return false;
+    }
+    let solid = |b: B| opaque(b) && !shared::mods::is_mod_block(b);
+    let around = |keep: &dyn Fn(B) -> bool| (y0 - 1..y1 + 1).all(|y| (15..33).all(|z| bl[(y * P + z) * P + 15..(y * P + z) * P + 33].iter().all(|&b| keep(b))));
+    let first = bl[(y0 * P + 16) * P + 16];
+    if first == WATER {
+        return around(&|b| b == WATER);
+    }
+    around(&solid) && (wet.is_empty() || !wet.iter().any(|&i| (y0 * LAYER..y1 * LAYER).contains(&i)))
+}
+
 fn cut_out(out: &mut MeshData, cut: &mut Option<usize>) {
     if let Some(from) = cut.take() {
         let moved: Vec<u32> = out.oi.drain(from..).collect();
@@ -1358,6 +1399,51 @@ mod tests {
         assert!(holes.is_empty(), "blocs pleins a texture trouee : {holes:?}");
     }
 
+    /// Les essais qui comparent avec et sans le raccourci par tranche (n° 91).
+    pub(super) static SKIP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+    /// n° 91 : sauter les tranches toutes d'air ou pleines entourees de plein ne change rien au maillage.
+    #[test]
+    fn sauter_les_tranches_cachees_ne_change_rien() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (mut skipped, mut wet) = (0, 0);
+        // Des terres et des mers : des tranches d'air, de pierre et d'eau a sauter.
+        for (ox, oz) in [(0, 0), (40, 0), (0, 40), (90, -90), (-60, 30)] {
+            let mut chunks = HashMap::new();
+            for cz in -1..2 {
+                for cx in -1..2 {
+                    let mut c = shared::gen::generate(0, shared::gen::Seed::current(5), ox + cx, oz + cz);
+                    // Les mers generees ont des herbes : une mer posee en l'air, toute d'eau, sur trois tranches.
+                    if ox == 0 && oz == 0 {
+                        for y in 200..250 {
+                            for z in 0..16 {
+                                for x in 0..16 {
+                                    c.set(x, y, z, WATER);
+                                }
+                            }
+                        }
+                    }
+                    chunks.insert((ox + cx, oz + cz), c);
+                }
+            }
+            let mut g = Grilles::default();
+            mesh_with(&mut g, &chunks, ox, oz, None, None, ALL_SECTIONS);
+            for s in 0..crate::gfx::SECTIONS {
+                if section_hidden(&g.bl, &Default::default(), s) {
+                    skipped += 1;
+                    wet += (g.bl[(s * 16 * P + 16) * P + 16] == WATER) as usize;
+                }
+            }
+            let with = mesh_chunk(&chunks, ox, oz, None).unwrap();
+            SKIP.store(false, Relaxed);
+            let without = mesh_chunk(&chunks, ox, oz, None).unwrap();
+            SKIP.store(true, Relaxed);
+            let bytes = |m: &MeshData| (bytemuck::cast_slice::<Vtx, u8>(&m.ov).to_vec(), bytemuck::cast_slice::<Vtx, u8>(&m.tv).to_vec(), m.oi.clone(), m.oc.clone(), m.oi2.clone(), m.ti.clone(), m.marks, m.links, m.light.clone());
+            assert!(bytes(&with) == bytes(&without), "chunk {ox}, {oz}");
+        }
+        assert!(skipped > 20 && wet > 0, "{skipped} tranches sautees, dont {wet} d'eau");
+    }
+
     /// Mesure, pas un vrai test : `cargo test --release -p client -- --ignored --nocapture vitesse`.
     #[test]
     #[ignore]
@@ -1368,16 +1454,22 @@ mod tests {
                 chunks.insert((cx, cz), shared::gen::generate(0, shared::gen::Seed::current(5), cx, cz));
             }
         }
-        let t = web_time::Instant::now();
-        let (mut n, mut tris) = (0, 0);
-        for cz in -2..3 {
-            for cx in -2..3 {
-                let m = mesh_chunk(&chunks, cx, cz, None).unwrap();
-                tris += (m.oi.len() + m.oc.len() + m.oi2.len() + m.ti.len()) / 3;
-                n += 1;
+        for round in 0..6 {
+            // n° 91 : une fois sur deux sans sauter les tranches cachees, pour comparer.
+            SKIP.store(round % 2 == 0, std::sync::atomic::Ordering::Relaxed);
+            let t = web_time::Instant::now();
+            let (mut n, mut tris) = (0, 0);
+            for cz in -2..3 {
+                for cx in -2..3 {
+                    let m = mesh_chunk(&chunks, cx, cz, None).unwrap();
+                    tris += (m.oi.len() + m.oc.len() + m.oi2.len() + m.ti.len()) / 3;
+                    n += 1;
+                }
             }
+            let what = if round % 2 == 0 { "tranches cachees sautees" } else { "sans raccourci" };
+            println!("maillage ({what}) : {:.2} ms par chunk, {} triangles en moyenne", t.elapsed().as_secs_f64() * 1000.0 / n as f64, tris / n);
         }
-        println!("maillage : {:.2} ms par chunk, {} triangles en moyenne", t.elapsed().as_secs_f64() * 1000.0 / n as f64, tris / n);
+        SKIP.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Mesure : `cargo test --profile verif -p client -- --ignored --nocapture vitesse_d_une_tranche`.
