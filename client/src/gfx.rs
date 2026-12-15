@@ -2000,9 +2000,16 @@ impl Gfx {
             "" | "vulkan" => &[wgpu::Backends::VULKAN, wgpu::Backends::PRIMARY, wgpu::Backends::GL],
             _ => &[wgpu::Backends::PRIMARY, wgpu::Backends::GL],
         };
+        // n° 141 de l'audit Horizon : sous DirectX 12, le compilateur DXC (bien plus rapide que FXC sur les puces
+        // integrees) quand ses deux bibliotheques sont livrees a cote du jeu ; sinon FXC, comme avant.
+        let dx12_shader_compiler = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|d| d.to_path_buf()))
+            .filter(|d| cfg!(windows) && d.join("dxcompiler.dll").exists() && d.join("dxil.dll").exists())
+            .map_or(wgpu::Dx12Compiler::Fxc, |d| wgpu::Dx12Compiler::Dxc { dxil_path: Some(d.clone()), dxc_path: Some(d) });
         let (mut found, mut fallback) = (None, None);
         for &backends in tries {
-            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..Default::default() });
+            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, dx12_shader_compiler: dx12_shader_compiler.clone(), ..Default::default() });
             let Ok(surface) = instance.create_surface(window.clone()) else { continue };
             let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
