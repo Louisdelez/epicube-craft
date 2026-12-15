@@ -126,7 +126,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 63 | Plafond de 16 384 particules | Fait le 13/12 : 16 384 au plus, les plus anciennes partent | ✅ |
 | 64 | Mise à jour sur plusieurs fils quand elles sont nombreuses | Fait le 13/12 : au-delà de 4 096 particules, leur mouvement se calcule sur plusieurs fils | ✅ |
 | 65 | Petit cache de lumière par bloc | Fait le 13/12 : la lumière de la dernière case lue est gardée pendant la construction des particules | ✅ |
-| 66 | Champ de vision (et, en option, occlusion et particules de moins d'un demi-pixel) | Champ de vision fait le 13/12 ; ni occlusion ni seuil d'un demi-pixel | 🟡 |
+| 66 | Champ de vision (et, en option, occlusion et particules de moins d'un demi-pixel) | Champ de vision fait le 13/12 ; le 15/12, une particule de moins d'un demi-pixel à l'écran n'est plus construite, ni celle d'une grotte que la caméra ne peut pas voir (la recherche des grottes de l'image d'avant, comme les créatures du n° 57). Toujours actifs, sans option : ils ne retirent que ce qui ne se verrait pas | ✅ |
 | 67 | Particules sans état calculées par la carte | En partie le 14/12 : chaque particule part vers la carte en une instance de 64 octets que le shader déploie (`vs_quad`, avec son ombre), au lieu de 6 sommets (192 octets) construits par le processeur ; l'image est identique. Leur mouvement reste calculé par le processeur (sur plusieurs fils au-delà de 4 096) : leur aspect suit leur âge (flammes, fumées, teintes), pas encore porté dans le shader | 🟡 |
 
 ## I. Ombres, image, effets

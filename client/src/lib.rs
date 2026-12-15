@@ -9639,7 +9639,11 @@ impl App {
         // n° 65 : la lumiere de la derniere case lue est gardee : les particules d'un meme jet tombent souvent dans la
         // meme (jusqu'a 16 384 particules par image).
         let mut last_light: Option<([i32; 3], [u8; 4])> = None;
-        for p in self.particles.iter().filter(|p| sight.sees(p.pos, 0.5)) {
+        // n° 66 : comme l'option d'Horizon, une particule de moins d'un demi-pixel a l'ecran ne se dessine pas.
+        let px = h as f32 / (2.0 * (fov.to_radians() * 0.5).tan());
+        let tiny = |pos: Vec3, half: f32| 2.0 * half * px < 0.5 * pos.distance(eye);
+        // Et, comme son option d'occlusion, celles d'une grotte que la camera ne peut pas voir (n° 57).
+        for p in self.particles.iter().filter(|p| sight.sees(p.pos, 0.5) && gfx.may_see(p.pos - Vec3::splat(0.25), p.pos + Vec3::splat(0.25))) {
             let cell = [p.pos.x.floor() as i32, p.pos.y.floor() as i32, p.pos.z.floor() as i32];
             let l = match last_light {
                 Some((c, l)) if c == cell => l,
@@ -9651,6 +9655,9 @@ impl App {
             };
             // Une bulle sous l'eau.
             if p.tile == t::BUBBLE {
+                if tiny(p.pos, 0.07) {
+                    continue;
+                }
                 push_sprite(&mut ents, p.pos, right, up, 0.07, 0.0, [215, 240, 255, 255], sprite_uv(pixels::fx::s::BUBBLE), [0, 255, 0, 0]);
                 continue;
             }
@@ -9659,11 +9666,17 @@ impl App {
             }
             // Les etincelles d'un coup critique et la fumee du kikansha.
             if p.tile == t::SUN {
+                if tiny(p.pos, 0.06 * p.life.clamp(0.4, 1.0) / 0.75) {
+                    continue;
+                }
                 push_sprite(&mut ents, p.pos, right, up, 0.06 * p.life.clamp(0.4, 1.0) / 0.75, 0.0, [255, 236, 170, 255], sprite_uv(pixels::fx::s::SPARK), [0, 0, 255, 0]);
                 continue;
             }
             if p.tile == t::BASALT {
                 let k = pixels::fx::s::PUFF + (p.life / 1.4 * 7.0).round().clamp(0.0, 7.0) as u16;
+                if tiny(p.pos, 0.16) {
+                    continue;
+                }
                 push_sprite(&mut ents, p.pos, right, up, 0.16, 0.0, [96, 96, 100, 255], sprite_uv(k), l);
                 continue;
             }
@@ -9678,6 +9691,9 @@ impl App {
                 let size = half.max_element() * if k <= pixels::fx::s::PUFF + 7 { 2.2 } else { 2.4 };
                 // Les flammes : la taille de FlameParticle (voir tsubu::flame_half).
                 let size = tsubu::flame_half(p.tile, p.var, p.life, p.start).map_or(size, |h| h * p.tint.map_or(1.0, |t| t.size));
+                if tiny(p.pos, size) {
+                    continue;
+                }
                 // La flamme d'une torche se tient comme son baton : tournee vers nous, mais penchee comme lui.
                 let cell = p.pos.floor().as_ivec3();
                 let (tb, tm) = self.world.block(cell.x, cell.y, cell.z);
@@ -9704,6 +9720,9 @@ impl App {
                     tsubu::DRIP_WATER | tsubu::DRIP_LAVA | tsubu::GLYPH => 0.0,
                     _ => p.life * 7.0,
                 };
+                if tiny(p.pos, half.max_element()) {
+                    continue;
+                }
                 push_box(&mut ents, p.pos, yaw_basis(turn), Vec3::ZERO, half, col, Tex::Flat, if glow { [0, 0, 255, 0] } else { l });
                 continue;
             }
@@ -9723,6 +9742,9 @@ impl App {
                 [u + a / 32.0, v + b / 32.0, u + (a + 0.25) / 32.0, v + (b + 0.25) / 32.0]
             };
             let half = if p.tile == t::HEART || p.tile == t::ONPU { half * 2.0 } else { half };
+            if tiny(p.pos, half) {
+                continue;
+            }
             push_sprite(&mut ents, p.pos, right, up, half, 0.0, col, rect, l);
         }
         // Les faisceaux des phares tōrō allumes (BeaconRenderer) : une colonne de lumiere qui tourne lentement,
