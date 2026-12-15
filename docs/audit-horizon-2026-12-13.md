@@ -49,7 +49,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 21 | Validation des appels indirects de wgpu coupée en version publiée (un dixième du rendu sur Metal) | Cette validation n'existe pas encore dans notre wgpu 22 | ➖ |
 | 22 | Fondu d'apparition des chunks sans données en plus | Fait (grille des fondus) | ✅ |
 | 23 | **Ciel dessiné après le terrain**, au plan lointain : la carte saute tous les pixels de ciel cachés | Fait le 13/12 : ciel dessiné après tout l'opaque, au plan le plus lointain (`vs_sky`) | ✅ |
-| 24 | Peu de valeurs passées du shader de sommets au shader de pixels (5 emplacements ; 12 coûtaient 2 × plus) | 7 sorties, 18 nombres (`shader.wgsl:43`) | 🟡 |
+| 24 | Peu de valeurs passées du shader de sommets au shader de pixels (5 emplacements ; 12 coûtaient 2 × plus) | Fait le 15/12 : les valeurs regroupées, au rendu identique : le terrain proche passe de 8 emplacements à 6 (la marque de la surface avec la lumière, la distance avec la place au centre du pixel), le terrain lointain de 8 à 5 (la distance avec la place dans la tuile ; tuile, marques, fondu et coin dans un seul mot de quatre entiers) | ✅ |
 | 25 | Pipelines créés une seule fois | Fait (`gfx.rs:1295`) | ✅ |
 
 ## B. Transparence (eau, verre)

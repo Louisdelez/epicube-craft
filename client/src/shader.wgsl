@@ -50,15 +50,14 @@ struct VO {
     // centre, qui peut tomber hors d'elle (la texture voisine de l'atlas deborderait). Sans MSAA, rien ne change.
     @location(0) @interpolate(perspective, centroid) uv: vec2<f32>,
     @location(1) color: vec4<f32>,
-    @location(2) light: vec3<f32>,
-    @location(3) dist: f32,
-    @location(4) tint: vec4<f32>,
-    @location(5) wpos: vec3<f32>,
+    // n° 24 de l'audit Horizon : peu d'emplacements entre les deux shaders (6 au lieu de 8), les valeurs regroupees.
     // light.w tel quel : 1 = surface d'eau, 0.5 = vegetation, (16 + raccords) / 255 = vitre raccordee.
-    @location(6) extra: f32,
-    // n° 72 : `uv` au centre du pixel, pour la taille du pixel dans la texture (ses derivees) : au centroide, elles
-    // sauteraient le long des aretes et la mipmap avec.
-    @location(7) uvd: vec2<f32>,
+    @location(2) light: vec4<f32>,
+    @location(3) tint: vec4<f32>,
+    @location(4) wpos: vec3<f32>,
+    // n° 72 : `uv` au centre du pixel (xy), pour la taille du pixel dans la texture (ses derivees) : au centroide,
+    // elles sauteraient le long des aretes et la mipmap avec. z : la distance a la camera.
+    @location(5) uvd: vec3<f32>,
 };
 
 // light.w : 1 = surface d'eau (vagues), 0.5 = vegetation (balancement).
@@ -352,14 +351,12 @@ fn vertex(pos: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, light_in: vec4<f32>, 
     var o: VO;
     o.pos = u.view_proj * vec4<f32>(p, 1.0);
     o.uv = uv;
-    o.uvd = uv;
+    o.uvd = vec3<f32>(uv, distance(p, u.cam.xyz));
     o.color = color_out;
-    o.light = light.xyz;
-    o.dist = distance(p, u.cam.xyz);
+    o.light = light;
     // La teinte du pays : 128/255 laisse la couleur telle quelle.
     o.tint = vec4<f32>(tint.rgb * (255.0 / 128.0), tint.a);
     o.wpos = p;
-    o.extra = light.w;
     return o;
 }
 
@@ -640,7 +637,7 @@ fn gamma(v: f32) -> f32 {
 
 // La part du brouillard en ce point (0 pres, 1 au loin).
 fn fog_of(i: VO) -> f32 {
-    let f = clamp((i.dist - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
+    let f = clamp((i.uvd.z - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
     return f * f * (3.0 - 2.0 * f);
 }
 
@@ -715,8 +712,8 @@ fn deriv(i: VO) -> Deriv {
     var d: Deriv;
     d.dp1 = dpdx(i.wpos);
     d.dp2 = dpdy(i.wpos);
-    d.du1 = dpdx(i.uvd);
-    d.du2 = dpdy(i.uvd);
+    d.du1 = dpdx(i.uvd.xy);
+    d.du2 = dpdy(i.uvd.xy);
     return d;
 }
 
@@ -790,7 +787,7 @@ fn surface(i: VO, d: Deriv) -> Surf {
     s.sun = 1.0;
     if (!unlit) {
         // Les plantes en croix se voient des deux cotes : elles ne s'ombrent pas d'etre tournees.
-        s.sun = sun_shadow(i.wpos, n, i.extra < 0.3);
+        s.sun = sun_shadow(i.wpos, n, i.light.w < 0.3);
     }
     let lod = log2(max(max(length(d.du1), length(d.du2)) * 2048.0, 1e-6));
     if (u.look.w < 0.5) {
@@ -836,7 +833,7 @@ fn surface(i: VO, d: Deriv) -> Surf {
     var shadow = 1.0;
     let scale = 0.06 * k;
     // Relief profond : on suit le regard dans l'epaisseur de la texture jusqu'a toucher le relief (parallaxe).
-    if (u.fx.x > 0.5 && i.dist < 28.0 && k > 0.0) {
+    if (u.fx.x > 0.5 && i.uvd.z < 28.0 && k > 0.0) {
         let vt = vec3<f32>(dot(v, tg), dot(v, bt), dot(v, n));
         let steps = mix(28.0, 10.0, clamp(vt.z, 0.0, 1.0));
         let delta = -vt.xy / max(vt.z, 0.2) * scale / steps;
@@ -862,7 +859,7 @@ fn surface(i: VO, d: Deriv) -> Surf {
         let before = prev_d - prev_layer;
         let w = clamp(after / min(after - before, -1e-4), 0.0, 1.0);
         let hit = mix(cur, prev, w);
-        let near = 1.0 - smoothstep(18.0, 28.0, i.dist);
+        let near = 1.0 - smoothstep(18.0, 28.0, i.uvd.z);
         f = mix(f, hit, near * fade);
         depth = depth_at(o, f, lod);
         // Ses ombres : du point touche vers la lumiere, une bosse plus haute le cache.
@@ -954,7 +951,7 @@ fn fs_solid(i: VO) -> @location(0) vec4<f32> {
 // Lueur : une silhouette blanche translucide, decoupee comme la texture.
 @fragment
 fn fs_glow(i: VO) -> @location(0) vec4<f32> {
-    let t = tex_d(i.uv, dpdx(i.uvd), dpdy(i.uvd));
+    let t = tex_d(i.uv, dpdx(i.uvd.xy), dpdy(i.uvd.xy));
     if (t.a < 0.3) {
         discard;
     }
@@ -993,8 +990,8 @@ fn fs_trans(i: VO) -> @location(0) vec4<f32> {
     var uv = i.uv;
     // Vitres et shoji raccordes (Parametres > Textures) : la ou le voisin est une vitre pareille, le cadre du bord
     // droit (et du bas) disparait ; celui du voisin sert pour les deux, et le treillis continue d'un bloc a l'autre.
-    if (i.extra > 0.05 && i.extra < 0.2) {
-        let mask = u32(round(i.extra * 255.0)) - 16u;
+    if (i.light.w > 0.05 && i.light.w < 0.2) {
+        let mask = u32(round(i.light.w * 255.0)) - 16u;
         let o = floor(uv * 32.0) / 32.0;
         var f = fract(uv * 32.0);
         if ((mask & 1u) != 0u && f.x > 0.93) {
@@ -1019,7 +1016,7 @@ fn fs_trans(i: VO) -> @location(0) vec4<f32> {
     var col = shade(i, t, sunlit);
     // L'eau (Parametres > Textures) : des vagues qui bougent, le ciel qui s'y reflete (plus fort vu de biais), l'eclat
     // du soleil ; profonde, plus sombre et plus opaque a mesure que le fond s'eloigne, une ecume claire au bord.
-    if (u.fx.w > 0.5 && i.extra > 0.9 && n.y > 0.5 && !unlit) {
+    if (u.fx.w > 0.5 && i.light.w > 0.9 && n.y > 0.5 && !unlit) {
         let v = normalize(u.cam.xyz - i.wpos);
         let w = waves(i.wpos.xz, u.cam.w);
         let fres = 0.02 + 0.98 * pow(1.0 - max(dot(w, v), 0.0), 5.0);
@@ -1109,16 +1106,30 @@ fn far_shade(face: u32) -> f32 {
 struct FarV {
     @builtin(position) pos: vec4<f32>,
     // La place dans la tuile, en blocs (la texture s'y repete) ; la place dans l'affichage.
-    @location(0) local: vec3<f32>,
+    // xyz : la place dans la tuile ; w : la distance a la camera (n° 24 : 5 emplacements au lieu de 8).
+    @location(0) local: vec4<f32>,
     @location(1) wpos: vec3<f32>,
-    @location(2) @interpolate(flat) tile: u32,
-    @location(3) @interpolate(flat) info: u32,
-    @location(4) tint: vec4<f32>,
-    @location(5) @interpolate(flat) corner: vec2<i32>,
-    @location(6) dist: f32,
-    // n° 50 : son fondu (`lointain::Far::fade`), 0 : entiere.
-    @location(7) @interpolate(flat) fade: u32,
+    // La tuile (16 bits bas) et ses marques (16 hauts) ; son fondu (`lointain::Far::fade`, n° 50 ; 0 : entiere) ;
+    // le coin de la tuile de la carte (x, z).
+    @location(2) @interpolate(flat) ids: vec4<u32>,
+    @location(3) tint: vec4<f32>,
 };
+
+fn far_tile(i: FarV) -> u32 {
+    return i.ids.x & 0xffffu;
+}
+
+fn far_info(i: FarV) -> u32 {
+    return i.ids.x >> 16u;
+}
+
+fn far_fade_code(i: FarV) -> u32 {
+    return i.ids.y;
+}
+
+fn far_origin(i: FarV) -> vec2<i32> {
+    return vec2<i32>(bitcast<i32>(i.ids.z), bitcast<i32>(i.ids.w));
+}
 
 // Les quads (`lointain::FarQuad`, 5 mots chacun) : la place, la hauteur, la tuile et ses marques, la teinte, la tuile
 // de la carte a laquelle il appartient.
@@ -1151,21 +1162,18 @@ fn vs_far(@builtin(vertex_index) index: u32) -> FarV {
     let local = base + far_corner(face, vi) * size;
     let w = local + vec3<f32>(f32(s.x - fu.org.x), 0.0, f32(s.y - fu.org.y));
     o.pos = u.view_proj * vec4<f32>(w, 1.0);
-    o.fade = u32(s.w - 1);
+    let fade = u32(s.w - 1);
+    o.ids = vec4<u32>(w2, fade, bitcast<u32>(s.x), bitcast<u32>(s.y));
     // Une tuile qui apparait se dessine un cheveu plus pres (profondeur inversee : plus pres, plus grand), la plus
     // recente le plus : elle passe devant celles qu'elle remplace, sans pixel dispute.
-    let step = (o.fade + 128u) % 129u;
-    if (o.fade != 0u && step < 64u) {
+    let step = (fade + 128u) % 129u;
+    if (fade != 0u && step < 64u) {
         o.pos.z *= 1.0 + 5e-6 * f32(64u - step);
     }
-    o.local = local;
+    o.local = vec4<f32>(local, distance(w, u.cam.xyz));
     o.wpos = w;
-    o.tile = ti.x;
-    o.info = ti.y;
     // a : la profondeur de l'eau sous une face du dessus, en blocs.
     o.tint = vec4<f32>(tint.rgb * (255.0 / 128.0), tint.a * 255.0);
-    o.corner = s.xy;
-    o.dist = distance(w, u.cam.xyz);
     return o;
 }
 
@@ -1180,7 +1188,7 @@ fn far_variant(x: i32, y: i32, z: i32, f: u32) -> u32 {
 // La texture d'une face lointaine en ce point : sa tuile repetee bloc par bloc (tournee comme de pres), et, au-dela du
 // dernier mipmap, la couleur moyenne de la tuile (pas de fourmillement au loin).
 fn far_texel(i: FarV, top: f32) -> vec4<f32> {
-    let face = i.info & 7u;
+    let face = far_info(i) & 7u;
     var uvb: vec2<f32>;
     switch face {
         case 0u: { uvb = vec2<f32>(-i.local.z, -i.local.y); }
@@ -1193,9 +1201,9 @@ fn far_texel(i: FarV, top: f32) -> vec4<f32> {
     var dx = dpdx(uvb) / 32.0;
     var dy = dpdy(uvb) / 32.0;
     var f = fract(uvb);
-    if ((i.info & 16u) != 0u) {
-        let b = floor(i.local - far_normal(face) * 0.5);
-        let r = far_variant(i.corner.x + i32(b.x), i32(b.y), i.corner.y + i32(b.z), face);
+    if ((far_info(i) & 16u) != 0u) {
+        let b = floor(i.local.xyz - far_normal(face) * 0.5);
+        let r = far_variant(far_origin(i).x + i32(b.x), i32(b.y), far_origin(i).y + i32(b.z), face);
         for (var k = 0u; k < (r & 3u); k++) {
             f = vec2<f32>(f.y, 1.0 - f.x);
             dx = vec2<f32>(dx.y, -dx.x);
@@ -1207,7 +1215,7 @@ fn far_texel(i: FarV, top: f32) -> vec4<f32> {
             dy.x = -dy.x;
         }
     }
-    let o = vec2<f32>(f32(i.tile % 32u) / 32.0, f32(i.tile / 32u) / 32.0);
+    let o = vec2<f32>(f32(far_tile(i) % 32u) / 32.0, f32(far_tile(i) / 32u) / 32.0);
     let inset = 0.5 / atlas_size() * 32.0;
     var t = tex_d(o + clamp(f, vec2<f32>(inset), vec2<f32>(1.0 - inset)) / 32.0, dx, dy);
     let page = floor(o.y);
@@ -1234,7 +1242,7 @@ fn far_lit(sky: f32, blk: f32) -> vec3<f32> {
 
 // Le terrain lointain s'efface la ou les vrais chunks sont dessines.
 fn far_hidden(i: FarV) -> bool {
-    let p = i.wpos - far_normal(i.info & 7u) * 0.01;
+    let p = i.wpos - far_normal(far_info(i) & 7u) * 0.01;
     let c = vec2<i32>(floor(p.xz / 16.0));
     let d = abs(c - fu.near.xy);
     if (max(d.x, d.y) > fu.near.z) {
@@ -1287,27 +1295,27 @@ fn dither_hidden(shown: f32, plane: vec2<f32>, pixel: f32) -> bool {
 }
 
 fn far_fog(i: FarV) -> f32 {
-    let f = clamp((i.dist - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
+    let f = clamp((i.local.w - u.fog.a) / (u.params.y - u.fog.a), 0.0, 1.0);
     return f * f * (3.0 - 2.0 * f);
 }
 
 @fragment
 fn fs_far(i: FarV) -> @location(0) vec4<f32> {
     let t = far_texel(i, u.opts.z);
-    let ldx = dpdx(i.local);
-    let ldy = dpdy(i.local);
-    if (far_hidden(i) || far_faded(i.fade, i.local, i.info & 7u, ldx, ldy)) {
+    let ldx = dpdx(i.local.xyz);
+    let ldy = dpdy(i.local.xyz);
+    if (far_hidden(i) || far_faded(far_fade_code(i), i.local.xyz, far_info(i) & 7u, ldx, ldy)) {
         discard;
     }
     // La bordure d'herbe des flancs (alpha 254) seule prend la teinte du pays.
     var tint = i.tint.rgb;
-    if ((i.info & 8u) != 0u && t.a > 0.998) {
+    if ((far_info(i) & 8u) != 0u && t.a > 0.998) {
         tint = vec3<f32>(1.0);
     }
-    let face = i.info & 7u;
+    let face = far_info(i) & 7u;
     let base = t.rgb * far_shade(face) * tint;
-    let sky = f32((i.info >> 8u) & 15u) / 15.0;
-    let blk = select(0.0, 1.0, (i.info & 64u) != 0u);
+    let sky = f32((far_info(i) >> 8u) & 15u) / 15.0;
+    let blk = select(0.0, 1.0, (far_info(i) & 64u) != 0u);
     let c = mix(base * far_lit(sky, blk), u.fog.rgb, far_fog(i));
     return vec4<f32>(c, 0.0);
 }
@@ -1317,12 +1325,12 @@ fn fs_far(i: FarV) -> @location(0) vec4<f32> {
 @fragment
 fn fs_far_water(i: FarV) -> @location(0) vec4<f32> {
     let t = far_texel(i, min(u.opts.z, 1.0));
-    let ldx = dpdx(i.local);
-    let ldy = dpdy(i.local);
-    if (far_hidden(i) || far_faded(i.fade, i.local, i.info & 7u, ldx, ldy)) {
+    let ldx = dpdx(i.local.xyz);
+    let ldy = dpdy(i.local.xyz);
+    if (far_hidden(i) || far_faded(far_fade_code(i), i.local.xyz, far_info(i) & 7u, ldx, ldy)) {
         discard;
     }
-    let face = i.info & 7u;
+    let face = far_info(i) & 7u;
     var col = t.rgb * far_shade(face) * i.tint.rgb * far_lit(1.0, 0.0);
     var a = 0.82;
     let fg = far_fog(i);
@@ -1339,7 +1347,7 @@ fn fs_far_water(i: FarV) -> @location(0) vec4<f32> {
         let v = normalize(u.cam.xyz - i.wpos);
         var n = vec3<f32>(0.0, 1.0, 0.0);
         if (u.fx.w > 0.5) {
-            n = normalize(mix(waves(i.wpos.xz, u.cam.w), n, clamp(i.dist / 160.0, 0.0, 1.0)));
+            n = normalize(mix(waves(i.wpos.xz, u.cam.w), n, clamp(i.local.w / 160.0, 0.0, 1.0)));
         }
         let fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         let r = reflect(-v, n);
