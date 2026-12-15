@@ -67,7 +67,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 29 | Ceinture de transfert réutilisée pour les envois de chaque image | Fait le 13/12 : ceinture de transfert pour tous les envois de l'image | ✅ |
 | 30 | Budget d'envoi des maillages = un quart du temps d'image (0,25 à 2 ms, 6 ms à l'arrivée dans un monde) | Fait le 13/12 : un quart du temps de l'image (entre 0,25 et 2 ms), 6 ms quand plus de 64 chunks attendent | ✅ |
 | 31 | Les plus proches envoyés d'abord | Fait | ✅ |
-| 32 | Retrait en une passe de centaines de chunks (téléportation) | En partie le 13/12 : les chunks quittés sont libérés par un fil à part (n° 83) ; le reste du retrait se fait encore message par message | 🟡 |
+| 32 | Retrait en une passe de centaines de chunks (téléportation) | Fait le 15/12 : le serveur envoie en un message tous les chunks oubliés d'un tick (`UnloadMany`) ; le client les retire en une passe (une seule recherche dans la file du maillage au lieu d'une par chunk) et les confie ensemble au fil de libération (n° 83). Essai : téléportation à 3 000 blocs et retour, terrain revenu intact | ✅ |
 | 33 | Mémoire vidéo pleine : les effets facultatifs sautent au lieu de planter | Fait le 13/12 : si la mémoire de la carte manque en refaisant les images de la scène, les effets lourds (halo, rayons, nuages en volume, eau profonde) sont coupés au lieu de planter | ✅ |
 | 34 | **Envoi (`submit`) sur un fil à part** | Écrit le 13/12 (fil d'envoi), mais éteint par défaut : sur Mac Intel, 1 % des images les plus lentes de 9,5 à 11,5 ms ; à mesurer sous Windows et Linux (`EPICUBE_ENVOI=fil`) | 🟡 |
 | 35 | Fin d'encodage hors du fil de rendu | Écrit le 13/12 avec le n° 34 (même fil), éteint par défaut pour la même raison | 🟡 |

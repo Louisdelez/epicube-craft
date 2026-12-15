@@ -3023,24 +3023,14 @@ impl App {
                     }
                 }
                 ServerMsg::Unload { cx, cz } => {
-                    let (cx, cz) = self.loc_chunk(cx, cz);
-                    // n° 83 : le chunk et sa lumiere sont liberes par un fil a part.
-                    shared::fils::jeter((self.world.chunks.remove(&(cx, cz)), self.light.remove(&(cx, cz))));
-                    self.banners.remove(&(cx, cz));
-                    self.signs.remove(&(cx, cz));
-                    self.tanas.remove(&(cx, cz));
-                    self.spores.remove(&(cx, cz));
-                    self.bushes.remove(&(cx, cz));
-                    self.toros.remove(&(cx, cz));
-                    self.jubakos.remove(&(cx, cz));
-                    self.heads.remove(&(cx, cz));
-                    gfx.remove_mesh((cx, cz));
-                    self.dirty.remove(&(cx, cz));
-                    self.urgent.remove(&(cx, cz));
-                    self.mesher.cancel(|k| k != (cx, cz));
-                    self.sections.remove(&(cx, cz));
-                    self.since.remove(&(cx, cz));
-                    self.light.remove(&(cx, cz));
+                    let key = self.loc_chunk(cx, cz);
+                    self.unload_chunks(gfx, &[key]);
+                }
+                // n° 32 de l'audit Horizon : tous les chunks oublies d'un tick (une teleportation en oublie des
+                // centaines), retires en une passe.
+                ServerMsg::UnloadMany { list } => {
+                    let keys: Vec<(i32, i32)> = list.iter().map(|&(cx, cz)| self.loc_chunk(cx, cz)).collect();
+                    self.unload_chunks(gfx, &keys);
                 }
                 ServerMsg::BlockChange { pos, b, m } => {
                     let p = self.loc_cell(pos);
@@ -4110,6 +4100,37 @@ impl App {
 
     fn fx_all(&self) -> shared::effects::Effects {
         shared::effects::Effects { list: self.effects.iter().map(|e| shared::effects::Effect::new(e.0, e.1, e.2 as i32)).collect() }
+    }
+
+    /// Oublie ces chunks : leurs blocs, leur lumiere, leurs listes, leur maillage, leurs travaux en attente.
+    fn unload_chunks(&mut self, gfx: &mut Gfx, keys: &[(i32, i32)]) {
+        // n° 83 : les chunks et leur lumiere sont liberes par un fil a part, tous ensemble.
+        let mut trash = Vec::with_capacity(keys.len());
+        for key in keys {
+            trash.push((self.world.chunks.remove(key), self.light.remove(key)));
+            self.banners.remove(key);
+            self.signs.remove(key);
+            self.tanas.remove(key);
+            self.spores.remove(key);
+            self.bushes.remove(key);
+            self.toros.remove(key);
+            self.jubakos.remove(key);
+            self.heads.remove(key);
+            gfx.remove_mesh(*key);
+            self.dirty.remove(key);
+            self.urgent.remove(key);
+            self.sections.remove(key);
+            self.since.remove(key);
+        }
+        shared::fils::jeter(trash);
+        // Une seule passe dans la file du maillage.
+        if keys.len() == 1 {
+            let k0 = keys[0];
+            self.mesher.cancel(|k| k != k0);
+        } else {
+            let gone: HashSet<(i32, i32)> = keys.iter().copied().collect();
+            self.mesher.cancel(|k| !gone.contains(&k));
+        }
     }
 
     fn block_change(&mut self, pos: [i32; 3], b: B, m: u8) {

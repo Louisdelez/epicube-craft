@@ -4,7 +4,8 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
 /// 52 : les chunks voyagent compresses (`chunk::wire`).
-/// 53 : les lots de chunks et leurs accuses (`ServerMsg::ChunkBatch`, `ClientMsg::ChunkAck`).
+/// 53 : les lots de chunks et leurs accuses (`ServerMsg::ChunkBatch`, `ClientMsg::ChunkAck`), les chunks oublies
+/// ensemble (`ServerMsg::UnloadMany`).
 pub const PROTOCOL_VERSION: u32 = 53;
 
 /// Nature d'une ligne de chat.
@@ -928,6 +929,8 @@ pub enum ServerMsg {
     ChunkShared { cx: i32, cz: i32, ticket: u64 },
     /// n° 135 : la fin d'un lot de `n` chunks ; le client y repond (`ClientMsg::ChunkAck`).
     ChunkBatch { n: u16 },
+    /// n° 32 : des chunks a oublier, tous ceux d'un tick (une teleportation en oublie des centaines).
+    UnloadMany { list: Vec<(i32, i32)> },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

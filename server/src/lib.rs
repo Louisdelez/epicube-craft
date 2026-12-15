@@ -7526,8 +7526,11 @@ impl Server {
                 }
                 keep
             });
-            for (cx, cz) in gone {
-                c.send(ServerMsg::Unload { cx, cz });
+            // n° 32 de l'audit Horizon : tous ceux du tick en un message.
+            match gone.len() {
+                0 => {}
+                1 => c.send(ServerMsg::Unload { cx: gone[0].0, cz: gone[0].1 }),
+                _ => c.send(ServerMsg::UnloadMany { list: gone }),
             }
         }
 
@@ -8059,7 +8062,7 @@ mod tests {
             srv.tick_presence();
         }
         let msgs: Vec<ServerMsg> = rx.try_iter().collect();
-        assert!(msgs.iter().any(|m| matches!(m, ServerMsg::Unload { .. })), "des chunks oublies");
+        assert!(msgs.iter().any(|m| matches!(m, ServerMsg::Unload { .. } | ServerMsg::UnloadMany { .. })), "des chunks oublies");
         let weighed: usize = msgs.iter().map(weight).sum();
         assert_eq!(srv.clients[&1].queued.load(std::sync::atomic::Ordering::Relaxed), weighed);
     }
