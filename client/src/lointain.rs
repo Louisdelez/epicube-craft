@@ -30,6 +30,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use crate::lointain_disque::DiskCache;
 
 /// Le temps qu'une tuile met a apparaitre (ou a s'effacer), comme Horizon.
 pub const FADE: Duration = Duration::from_millis(600);
@@ -417,26 +418,34 @@ impl ChunkCache {
     }
 }
 
-/// Le resume d'un chunk : du cache, ou genere (une vingtaine de millisecondes).
-fn chunk_summary(seed: Seed, cache: &Mutex<ChunkCache>, k: (i32, i32)) -> Arc<Vec<Column>> {
+/// Le resume d'un chunk : du cache, du disque (n° 51), ou genere (une vingtaine de millisecondes) et garde.
+fn chunk_summary(seed: Seed, cache: &Mutex<ChunkCache>, disk: Option<&DiskCache>, k: (i32, i32)) -> Arc<Vec<Column>> {
     if let Some(s) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(k) {
         return s;
     }
-    let c = shared::gen::generate(0, seed, k.0, k.1);
-    let s = Arc::new(summarize(&c));
+    let s = match disk.and_then(|d| d.get(k.0, k.1)).filter(|c| c.len() == 256) {
+        Some(c) => Arc::new(c),
+        None => {
+            let s = Arc::new(summarize(&shared::gen::generate(0, seed, k.0, k.1)));
+            if let Some(d) = disk {
+                d.put(k.0, k.1, &s);
+            }
+            s
+        }
+    };
     cache.lock().unwrap_or_else(|e| e.into_inner()).put(k, s.clone());
     s
 }
 
 /// Les colonnes d'une tuile fine (niveau 0 a `DETAIL_LEVEL`), des vrais chunks : ceux de la tuile sont generes ; la
 /// bordure vient des chunks voisins deja faits, sinon de la graine.
-pub fn detail_grid(seed: Seed, key: Key, cache: &Mutex<ChunkCache>) -> Grid {
+pub fn detail_grid(seed: Seed, key: Key, cache: &Mutex<ChunkCache>, disk: Option<&DiskCache>) -> Grid {
     let w = key.cell();
     let [ox, oz] = key.origin();
     let (ox, oz) = (ox as i32, oz as i32);
     let n = (key.size() / 16) as i32;
     let (c0x, c0z) = (ox.div_euclid(16), oz.div_euclid(16));
-    let mine: HashMap<(i32, i32), Arc<Vec<Column>>> = (0..n * n).map(|i| (c0x + i % n, c0z + i / n)).map(|k| (k, chunk_summary(seed, cache, k))).collect();
+    let mine: HashMap<(i32, i32), Arc<Vec<Column>>> = (0..n * n).map(|i| (c0x + i % n, c0z + i / n)).map(|k| (k, chunk_summary(seed, cache, disk, k))).collect();
     let mut border: Option<Grid> = None;
     (0..SIDE * SIDE)
         .map(|i| {
@@ -813,6 +822,8 @@ pub struct Far {
     jobs: Option<Sender<Done>>,
     done: Receiver<Done>,
     cache: Arc<Mutex<ChunkCache>>,
+    /// n° 51 : les resumes des chunks generes, gardes sur disque (`saves/.lointain`), par graine.
+    disk: Option<Arc<DiskCache>>,
     /// Demandees, pas encore faites (vrai : depuis les vrais chunks).
     asked: HashMap<Key, bool>,
     /// Faites, pas encore envoyees a la carte.
@@ -837,6 +848,10 @@ pub struct Far {
     /// Les tuiles sorties de `draw`, gardees le temps du fondu : depuis quand, et si rien ne les remplace (elles
     /// s'effacent ; sinon elles restent entieres sous celles qui apparaissent a leur place).
     pub leaving: HashMap<Key, (Instant, bool)>,
+    /// Le banc d'essai : depuis quand le monde est la, et le temps qu'il a fallu pour que tout soit fait (rien en
+    /// attente, au moins une tuile des vrais chunks).
+    since: Option<Instant>,
+    pub complete: Option<f32>,
 }
 
 impl Default for Far {
@@ -855,6 +870,7 @@ impl Far {
             jobs: ok.then_some(tx),
             done,
             cache: Arc::new(Mutex::new(ChunkCache::default())),
+            disk: None,
             asked: HashMap::new(),
             ready: Vec::new(),
             have: HashMap::new(),
@@ -867,6 +883,8 @@ impl Far {
             version: 0,
             shown: HashMap::new(),
             leaving: HashMap::new(),
+            since: None,
+            complete: None,
         }
     }
 
@@ -874,6 +892,7 @@ impl Far {
     pub fn clear(&mut self) -> bool {
         let had = !self.have.is_empty();
         self.seed = None;
+        self.disk = None;
         self.asked.clear();
         self.ready.clear();
         self.have.clear();
@@ -895,6 +914,8 @@ impl Far {
         if self.seed != Some(w.seed) {
             reset = self.clear();
             self.seed = Some(w.seed);
+            self.disk = self.jobs.is_some().then(|| DiskCache::new(std::path::PathBuf::from(crate::saves::DIR).join(".lointain"), w.seed));
+            (self.since, self.complete) = (Some(Instant::now()), None);
         }
         self.cam = w.cam;
         // Les fondus finis : une tuile entiere, une tuile partie (ce qui se dessine est a refaire).
@@ -926,6 +947,9 @@ impl Far {
         if std::mem::take(&mut self.dirty) {
             self.pick();
             self.ask(w);
+            if self.complete.is_none() && self.asked.is_empty() && self.ready.is_empty() && self.have.values().any(|&d| d) {
+                self.complete = self.since.map(|t| t.elapsed().as_secs_f32());
+            }
         }
         reset
     }
@@ -963,9 +987,9 @@ impl Far {
         }
         miss.sort_unstable_by_key(|m| (m.0, m.1));
         for (detail, _, k) in miss.into_iter().take(IN_FLIGHT - self.asked.len()) {
-            let (tx, seed, cache) = (jobs.clone(), w.seed, self.cache.clone());
+            let (tx, seed, cache, disk) = (jobs.clone(), w.seed, self.cache.clone(), self.disk.clone());
             if shared::fils::confier(shared::fils::Urgence::Lointain, move || {
-                let grid = if detail { detail_grid(seed, k, &cache) } else { sample_grid(seed, k) };
+                let grid = if detail { detail_grid(seed, k, &cache, disk.as_deref()) } else { sample_grid(seed, k) };
                 let _ = tx.send((seed, k, detail, mesh(seed, k, &grid)));
             }) {
                 self.asked.insert(k, detail);
@@ -1223,7 +1247,7 @@ mod tests {
         let key = Key { level: 0, x: 5, z: -3 };
         let a = sample_grid(seed, key);
         let cache = Mutex::new(ChunkCache::default());
-        let b = detail_grid(seed, key, &cache);
+        let b = detail_grid(seed, key, &cache, None);
         let ground = |c: &Column| c.iter().rev().find(|s| !grows(s.b) && !fluid(s.b)).map_or(0, |s| s.max);
         let same = (0..SIDE * SIDE).filter(|&i| (ground(&a[i]) - ground(&b[i])).abs() <= 1).count();
         assert!(same * 10 >= SIDE * SIDE * 8, "{same} sur {}", SIDE * SIDE);

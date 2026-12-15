@@ -557,6 +557,7 @@ dependencies = [
  "glam",
  "log",
  "mimalloc",
+ "miniz_oxide 0.8.9",
  "naga",
  "objc",
  "png",

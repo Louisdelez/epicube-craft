@@ -101,7 +101,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 48 | Tuiles en colonnes de matériaux, faces fusionnées, texture répétée | Fait le 14/12 : chaque case est une pile de blocs (matière, bas, haut) ; jusqu'au niveau 2 elle vient des vrais chunks générés (la matière la plus présente, les troncs gardés sous les cimes), au-delà du relief, du sol des pays et d'arbres approchés ; faces visibles fusionnées, la texture du bloc répétée bloc par bloc (tournée comme de près), bordure d'herbe teintée, eau plus sombre selon sa profondeur ; à partir du niveau 6 (cases de 64 blocs), la surface seule, comme Horizon | ✅ |
 | 49 | Pas de va-et-vient (hystérésis), plus de détail au zoom | Fait : les seuils d'Horizon (8 → 10 pour une tuile déjà coupée ; 20/19 au-delà de 16 384 blocs) | ✅ |
 | 50 | Fondu croisé tramé, l'ancienne tuile gardée jusqu'à la nouvelle complète (jamais de trou) | Fait le 15/12 : une tuile qui apparaît se fond en 0,6 s, chunk par chunk, en trame 4 × 4 fixée au terrain (`far_faded`), un cheveu devant celles qu'elle remplace, qui restent entières dessous jusqu'au bout ; une tuile refaite des vrais chunks apparaît sur l'ancienne ; une tuile que rien ne remplace s'efface de même. Les vrais chunks aussi : ils apparaissent en trame sur le terrain lointain, qui reste dessous jusqu'à ce qu'ils soient entiers, et s'effacent de même quand ils sortent de la vue (sans terrain lointain, le fondu depuis le brouillard de Minecraft reste) | ✅ |
-| 51 | Tuiles gardées en mémoire (512 Mo) et sur disque pour le retour | En partie : jusqu'à 6 000 tuiles gardées dans la carte graphique, dans une place qui double au besoin (jusqu'à 12 millions de quads, 240 Mo ; 4 millions sur puce intégrée) ; pas sur disque | 🟡 |
+| 51 | Tuiles gardées en mémoire (512 Mo) et sur disque pour le retour | Fait le 15/12 : jusqu'à 6 000 tuiles gardées dans la carte graphique (place qui double au besoin, jusqu'à 12 millions de quads, 240 Mo ; 4 millions sur puce intégrée) ; et, comme Horizon, les résumés des chunks générés pour le terrain lointain gardés sur disque (`client/src/lointain_disque.rs`, `saves/.lointain`, un fichier par région de 32 × 32 chunks, vidé si la génération change) : un monde rouvert a son terrain lointain complet en 6,7 s au lieu de 24 (38 Mo pour notre monde, 8 graines gardées au plus) | ✅ |
 | 52 | Fils d'échantillonnage et de maillage équilibrés ; un seul fil pendant l'arrivée dans le monde (les chunks proches arrivent 104 s plus tôt) ; 3 ms par image au plus | En partie : jusqu'à trois fils derrière le jeu, les tuiles les plus proches d'abord, douze envoyées par image au plus | 🟡 |
 | 53 | Détail « réduit » : un quart des carrés (− 2 à 4 ms sur puce intégrée) | Fait le 13/12 : sur une puce graphique intégrée, les tuiles lointaines se coupent deux fois plus près (un quart des carrés) | ✅ |
 | 54 | Les tuiles lointaines dans le même tampon, la même passe et la même occlusion que le terrain | En partie le 14/12 : toutes les tuiles dans un seul tampon (un pour l'eau), lues par le shader (20 octets et 4 sommets par quad, plus d'instance par quad), dessinées en un appel indirect ; écartées hors du champ de la caméra, et dans chaque tuile, les directions tournées à l'opposé de la caméra ne sont pas envoyées (quads rangés par direction, comme Horizon) : 1,3 million de quads dessinés sur 4,3 pour le monde entier ; pas d'occlusion par la carte | 🟡 |
@@ -359,6 +359,16 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
 
+### 15/12, étape 15 : le terrain lointain gardé sur disque (n° 51)
+
+Le détail du terrain lointain, jusqu'à 1 024 blocs, vient de vrais chunks générés à part, une vingtaine de
+millisecondes chacun : à chaque ouverture d'un monde, des milliers étaient refaits. Comme Horizon, leurs résumés
+(les colonnes de blocs) sont gardés sur disque (`client/src/lointain_disque.rs`) : un dossier par graine sous
+`saves/.lointain`, un fichier par région de 32 × 32 chunks, où l'on ne fait qu'ajouter ; un enregistrement coupé
+par un arrêt est oublié. La clé des fichiers (format, version du jeu, graine, empreinte d'un chunk généré) les vide si
+la génération change ; au plus 8 graines sont gardées. Mesuré sur notre monde : terrain lointain complet en 6,7 s au
+lieu de 24 à la réouverture, 38 Mo sur disque. Les colonnes relues sont les mêmes au bit près.
+
 ### 15/12, étape 14 : le fondu tramé, comme Horizon (n° 50)
 
 Une tuile lointaine qui arrivait, ou qui se coupait en quatre, sautait d'un coup à l'écran ; un vrai chunk qui
@@ -430,7 +440,7 @@ Mesures (Mac Intel, Radeon Pro 5500M, 1280 × 720, machine chargée) : à 12 chu
 lointain (le défaut), 2 500 tuiles, 345 000 quads dessinés, 32 Mo ; 150 images/s, 3,9 ms de carte par image (2,3
 sans terrain lointain), 0,8 ms de processeur. Le monde entier (4 194 304 chunks) : 8 000 tuiles, 1,3 million de
 quads dessinés, 137 Mo ; 57 images/s, 9 à 13 ms de carte. Pas encore : l'occlusion des tuiles par la carte, le
-fondu tramé (fait le 15/12, étape 14), les tuiles sur disque, et les chunks proches en un enregistrement par face
+fondu tramé (fait le 15/12, étape 14), les tuiles sur disque (étape 15), et les chunks proches en un enregistrement par face
 (n° 2, fait le 15/12, étape 13), sans lequel 128 chunks de vue ne tiennent pas en mémoire.
 
 ### 13/12, étape 11 : le reste, au fil

@@ -10,6 +10,7 @@ mod assets;
 mod panorama;
 mod relight;
 mod lointain;
+mod lointain_disque;
 mod atlas;
 mod audio;
 mod browser;
@@ -11863,6 +11864,9 @@ pub fn run() {
                                 println!("Faces du terrain : {quads}, dont {:.1} % en quatre sommets", full as f64 * 100.0 / quads.max(1) as f64);
                                 let (tiles, quads, runs) = gfx.far_stats();
                                 println!("Terrain lointain : {tiles} tuiles, {quads} quads dessines en {runs} appels, {:.1} Mo, {} en attente", gfx.far_bytes() as f64 / 1e6, gfx.far.pending());
+                                if let Some(t) = gfx.far.complete {
+                                    println!("Terrain lointain complet en {t:.1} s");
+                                }
                                 shell.stop_local();
                                 std::process::exit(0);
                             }

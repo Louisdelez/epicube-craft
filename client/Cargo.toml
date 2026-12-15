@@ -16,6 +16,8 @@ winresource = "0.1"
 [dependencies]
 # G108 : l'archive du profilage (F3 + L).
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# n° 51 : les resumes du terrain lointain gardes sur disque, compresses.
+miniz_oxide = "0.8"
 shared = { path = "../shared" }
 # Le serveur du jeu : partie solo et parties hebergees.
 server = { path = "../server" }
