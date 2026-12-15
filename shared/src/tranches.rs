@@ -5,7 +5,12 @@
 //!
 //! Les indices restent ceux d'un tableau plat (`c.b[i]`) : lire ne change rien ; ecrire dans une tranche
 //! uniforme la deplie (`compact` la replie quand elle redevient uniforme).
+//!
+//! n° 79 de l'audit Horizon : une tranche de peu de sortes de valeurs se garde en palette (comme Minecraft et
+//! Horizon) : la liste de ses valeurs, et pour chaque case le rang de la sienne sur 1, 2, 4 ou 8 bits, quand c'est
+//! plus petit que la tranche pleine. `compact` les fait ; ecrire dans l'une la deplie.
 use std::ops::{Index, IndexMut, Range};
+use std::sync::Arc;
 
 /// Cases d'une tranche.
 pub const SECTION: usize = 4096;
@@ -14,7 +19,63 @@ pub const SECTION: usize = 4096;
 enum Part<T> {
     /// Toute la tranche a la meme valeur (repetee seize fois, pour qu'une rangee se lise comme une tranche pleine).
     Uniform([T; 16]),
-    Full(Box<[T]>),
+    /// n° 80 : les tranches sont partagees entre les copies d'un chunk (le jeu et les fils de maillage) ; ecrire
+    /// dans l'une ne recopie qu'elle (voir `unfold`).
+    Full(Arc<[T]>),
+    /// n° 79 : les valeurs de la tranche (`pal`), et le rang de celle de chaque case sur `bits` bits.
+    Packed { pal: Arc<[T]>, bits: u8, data: Arc<[u64]> },
+}
+
+/// La valeur de la case `o` d'une tranche.
+#[inline]
+fn get_in<T>(p: &Part<T>, o: usize) -> &T {
+    match p {
+        Part::Uniform(a) => &a[0],
+        Part::Full(b) => &b[o],
+        Part::Packed { pal, bits, data } => &pal[rank(data, *bits, o)],
+    }
+}
+
+#[inline]
+fn rank(data: &[u64], bits: u8, o: usize) -> usize {
+    let bit = o * bits as usize;
+    ((data[bit / 64] >> (bit % 64)) & ((1u64 << bits) - 1)) as usize
+}
+
+/// La tranche pleine `b` en palette, si c'est plus petit.
+fn pack<T: Copy + PartialEq>(b: &[T]) -> Option<Part<T>> {
+    let mut pal: Vec<T> = Vec::new();
+    let mut ranks = vec![0u8; SECTION];
+    let mut last = 0usize;
+    for (o, v) in b.iter().enumerate() {
+        if pal.get(last) != Some(v) {
+            last = match pal.iter().position(|x| x == v) {
+                Some(k) => k,
+                None if pal.len() < 256 => {
+                    pal.push(*v);
+                    pal.len() - 1
+                }
+                None => return None,
+            };
+        }
+        ranks[o] = last as u8;
+    }
+    let bits: u8 = match pal.len() {
+        0..=2 => 1,
+        3..=4 => 2,
+        5..=16 => 4,
+        _ => 8,
+    };
+    let size = std::mem::size_of::<T>();
+    if SECTION * bits as usize / 8 + pal.len() * size >= SECTION * size {
+        return None;
+    }
+    let mut data = vec![0u64; SECTION * bits as usize / 64];
+    for (o, &k) in ranks.iter().enumerate() {
+        let bit = o * bits as usize;
+        data[bit / 64] |= (k as u64) << (bit % 64);
+    }
+    Some(Part::Packed { pal: pal.into(), bits, data: data.into() })
 }
 
 /// Un tableau de cases range par tranches (voir le module).
@@ -27,8 +88,17 @@ impl<T: Copy + PartialEq> Sections<T> {
     /// `len` cases (un multiple de `SECTION`), toutes a `v`.
     /// n° 109 : la memoire qu'il occupe (ses tranches pleines, et la liste des tranches).
     pub fn heap_bytes(&self) -> usize {
-        let full: usize = self.parts.iter().map(|p| if let Part::Full(b) = p { b.len() } else { 0 }).sum();
-        full * std::mem::size_of::<T>() + self.parts.capacity() * std::mem::size_of::<Part<T>>()
+        let size = std::mem::size_of::<T>();
+        let held: usize = self
+            .parts
+            .iter()
+            .map(|p| match p {
+                Part::Uniform(_) => 0,
+                Part::Full(b) => b.len() * size,
+                Part::Packed { pal, data, .. } => pal.len() * size + data.len() * 8,
+            })
+            .sum();
+        held + self.parts.capacity() * std::mem::size_of::<Part<T>>()
     }
 
     pub fn filled(len: usize, v: T) -> Self {
@@ -63,12 +133,12 @@ impl<T: Copy + PartialEq> Sections<T> {
         for p in &self.parts {
             match p {
                 Part::Uniform(a) => f(a[0], SECTION),
-                Part::Full(b) => {
+                _ => {
                     let mut i = 0;
-                    while i < b.len() {
-                        let v = b[i];
+                    while i < SECTION {
+                        let v = *get_in(p, i);
                         let mut j = i + 1;
-                        while j < b.len() && b[j] == v {
+                        while j < SECTION && *get_in(p, j) == v {
                             j += 1;
                         }
                         f(v, j - i);
@@ -83,11 +153,12 @@ impl<T: Copy + PartialEq> Sections<T> {
     pub fn uniform(&self, s: usize) -> Option<T> {
         match &self.parts[s] {
             Part::Uniform(a) => Some(a[0]),
-            Part::Full(_) => None,
+            _ => None,
         }
     }
 
-    /// Replie les tranches redevenues uniformes. Renvoie le nombre de tranches repliees.
+    /// Replie les tranches redevenues uniformes, et met en palette celles qui y tiennent (n° 79). Renvoie le
+    /// nombre de tranches repliees en une seule valeur.
     pub fn compact(&mut self) -> usize {
         let mut n = 0;
         for p in &mut self.parts {
@@ -96,10 +167,28 @@ impl<T: Copy + PartialEq> Sections<T> {
                 if b.iter().all(|x| *x == v) {
                     *p = Part::Uniform([v; 16]);
                     n += 1;
+                } else if let Some(packed) = pack(b) {
+                    *p = packed;
                 }
             }
         }
         n
+    }
+
+    /// Recopie les cases a partir de `start` dans `out`, sans sortir de leur tranche (une rangee de 16...).
+    #[inline]
+    pub fn copy_to(&self, start: usize, out: &mut [T]) {
+        let (s, o) = (start / SECTION, start % SECTION);
+        assert!(o + out.len() <= SECTION, "{start} + {} : hors d'une tranche", out.len());
+        match &self.parts[s] {
+            Part::Uniform(a) => out.fill(a[0]),
+            Part::Full(b) => out.copy_from_slice(&b[o..o + out.len()]),
+            Part::Packed { pal, bits, data } => {
+                for (k, x) in out.iter_mut().enumerate() {
+                    *x = pal[rank(data, *bits, o + k)];
+                }
+            }
+        }
     }
 
     /// Les cases, dans l'ordre.
@@ -119,6 +208,7 @@ impl<T: Copy + PartialEq> Sections<T> {
             match p {
                 Part::Uniform(a) => out.extend(std::iter::repeat_n(a[0], SECTION)),
                 Part::Full(b) => out.extend_from_slice(b),
+                Part::Packed { .. } => out.extend((0..SECTION).map(|o| *get_in(p, o))),
             }
         }
         out
@@ -151,6 +241,8 @@ impl<T: Copy + PartialEq> Sections<T> {
             let hit = match &self.parts[s] {
                 Part::Uniform(a) => f(a[0]),
                 Part::Full(b) => b[o..o + n].iter().any(|x| f(*x)),
+                // Aucune valeur de la palette ne convient : rien a lire.
+                p @ Part::Packed { pal, .. } => pal.iter().any(|x| f(*x)) && (o..o + n).any(|k| f(*get_in(p, k))),
             };
             if hit {
                 return true;
@@ -163,12 +255,16 @@ impl<T: Copy + PartialEq> Sections<T> {
 
 /// Deplie une tranche et renvoie ses cases.
 fn unfold<T: Copy>(p: &mut Part<T>) -> &mut [T] {
-    if let Part::Uniform(a) = p {
-        *p = Part::Full(vec![a[0]; SECTION].into_boxed_slice());
+    match p {
+        Part::Uniform(a) => *p = Part::Full(vec![a[0]; SECTION].into()),
+        Part::Packed { .. } => *p = Part::Full((0..SECTION).map(|o| *get_in(p, o)).collect()),
+        // Partagee avec une autre copie du chunk : on prend la sienne (n° 80).
+        Part::Full(b) if Arc::strong_count(b) + Arc::weak_count(b) > 1 => *p = Part::Full(b.to_vec().into()),
+        Part::Full(_) => {}
     }
     match p {
-        Part::Full(b) => b,
-        Part::Uniform(_) => unreachable!(),
+        Part::Full(b) => Arc::get_mut(b).expect("a soi"),
+        _ => unreachable!(),
     }
 }
 
@@ -178,7 +274,7 @@ impl<T: Copy + PartialEq> PartialEq for Sections<T> {
             && self.parts.iter().zip(&other.parts).all(|(a, b)| match (a, b) {
                 (Part::Uniform(x), Part::Uniform(y)) => x[0] == y[0],
                 (Part::Full(x), Part::Full(y)) => x == y,
-                (Part::Uniform(x), Part::Full(y)) | (Part::Full(y), Part::Uniform(x)) => y.iter().all(|v| *v == x[0]),
+                _ => (0..SECTION).all(|o| get_in(a, o) == get_in(b, o)),
             })
     }
 }
@@ -189,10 +285,7 @@ impl<T: Copy> Index<usize> for Sections<T> {
     type Output = T;
     #[inline]
     fn index(&self, i: usize) -> &T {
-        match &self.parts[i / SECTION] {
-            Part::Uniform(a) => &a[0],
-            Part::Full(b) => &b[i % SECTION],
-        }
+        get_in(&self.parts[i / SECTION], i % SECTION)
     }
 }
 
@@ -203,31 +296,10 @@ impl<T: Copy> IndexMut<usize> for Sections<T> {
     }
 }
 
-/// Une suite de cases dans une seule tranche (une rangee de 16, une couche de 256...). Dans une tranche
-/// uniforme, seize cases au plus.
-impl<T: Copy> Index<Range<usize>> for Sections<T> {
-    type Output = [T];
-    fn index(&self, r: Range<usize>) -> &[T] {
-        let (s, o) = (r.start / SECTION, r.start % SECTION);
-        assert!(r.end <= (s + 1) * SECTION && r.start <= r.end, "{r:?} : hors d'une tranche");
-        match &self.parts[s] {
-            Part::Uniform(a) => &a[..r.len()],
-            Part::Full(b) => &b[o..o + r.len()],
-        }
-    }
-}
-
-impl<T: Copy> IndexMut<Range<usize>> for Sections<T> {
-    fn index_mut(&mut self, r: Range<usize>) -> &mut [T] {
-        let (s, o) = (r.start / SECTION, r.start % SECTION);
-        assert!(r.end <= (s + 1) * SECTION && r.start <= r.end, "{r:?} : hors d'une tranche");
-        &mut unfold(&mut self.parts[s])[o..o + r.len()]
-    }
-}
-
 enum Cur<'a, T> {
     Slice(std::slice::Iter<'a, T>),
     Same(Option<&'a T>, usize),
+    Packed(&'a Part<T>, usize),
 }
 
 /// Les cases d'un `Sections`, dans l'ordre.
@@ -256,10 +328,19 @@ impl<'a, T> Iterator for Iter<'a, T> {
                         return *v;
                     }
                 }
+                Cur::Packed(p, o) => {
+                    if *o < SECTION {
+                        let x = get_in(*p, *o);
+                        *o += 1;
+                        self.left -= 1;
+                        return Some(x);
+                    }
+                }
             }
             self.cur = match self.parts.next()? {
                 Part::Uniform(a) => Cur::Same(Some(&a[0]), SECTION),
                 Part::Full(b) => Cur::Slice(b.iter()),
+                p @ Part::Packed { .. } => Cur::Packed(p, 0),
             };
         }
     }
@@ -307,7 +388,9 @@ mod tests {
         assert_eq!(s.to_vec(), v);
         assert!(s.iter().copied().eq(v.iter().copied()));
         assert_eq!(s.iter().len(), v.len());
-        assert_eq!(&s[16..32], &v[16..32]);
+        let mut row = [0u16; 16];
+        s.copy_to(16, &mut row);
+        assert_eq!(&row[..], &v[16..32]);
         assert_eq!(s.uniform(2), Some(3));
         // Une tranche remise a une seule valeur se replie.
         s[4096] = 0;
@@ -320,6 +403,54 @@ mod tests {
         assert!(s.any_in(0..4096, |x| x == 7));
         assert!(!s.any_in(4096..8192, |x| x != 0));
         // Une rangee lue dans une tranche uniforme.
-        assert_eq!(&s[8192..8208], &[3u16; 16]);
+        s.copy_to(8192, &mut row);
+        assert_eq!(row, [3u16; 16]);
+    }
+
+    /// n° 80 : une copie partage les tranches ; ecrire dans l'une ne recopie qu'elle, et ne touche pas l'autre.
+    #[test]
+    fn copie_sur_ecriture() {
+        let v: Vec<u16> = (0..3 * SECTION).map(|i| (i % 1000) as u16).collect();
+        let a = Sections::from_vec(v.clone());
+        let mut b = a.clone();
+        b[SECTION + 5] = 4242;
+        assert_eq!(a.to_vec(), v);
+        assert_eq!(b[SECTION + 5], 4242);
+        let same = |s: usize| match (&a.parts[s], &b.parts[s]) {
+            (Part::Full(x), Part::Full(y)) => Arc::ptr_eq(x, y),
+            _ => false,
+        };
+        assert!(same(0) && !same(1) && same(2));
+    }
+
+    /// n° 79 : une tranche de peu de valeurs se met en palette, se lit comme avant, se deplie a l'ecriture.
+    #[test]
+    fn en_palette() {
+        for kinds in [2usize, 3, 5, 17, 200, 300] {
+            let v: Vec<u16> = (0..2 * SECTION).map(|i| ((i * 7919 + i / 3) % kinds) as u16 * 11).collect();
+            let mut s = Sections::from_vec(v.clone());
+            let packed = s.heap_bytes() < 2 * SECTION * 2;
+            assert_eq!(packed, kinds <= 256, "{kinds} sortes");
+            assert_eq!(s.to_vec(), v);
+            assert!(s.iter().copied().eq(v.iter().copied()));
+            assert!((0..v.len()).all(|i| s[i] == v[i]));
+            let mut runs = Vec::new();
+            s.runs(|x, n| runs.extend(std::iter::repeat_n(x, n)));
+            assert_eq!(runs, v);
+            let mut row = [0u16; 16];
+            s.copy_to(4096 + 32, &mut row);
+            assert_eq!(&row[..], &v[4128..4144]);
+            assert!(s.any_in(0..4096, |x| x == 11) && !s.any_in(0..4096, |x| x == 1));
+            assert_eq!(s, Sections::from_vec(v.clone()));
+            s[5000] = 9999;
+            let mut w = v.clone();
+            w[5000] = 9999;
+            assert_eq!(s.to_vec(), w);
+        }
+        // Les metadonnees d'un octet : 4 bits au plus valent la peine.
+        let m: Vec<u8> = (0..SECTION).map(|i| (i % 3) as u8).collect();
+        assert!(Sections::from_vec(m.clone()).heap_bytes() < SECTION);
+        let m: Vec<u8> = (0..SECTION).map(|i| (i % 40) as u8).collect();
+        assert!(Sections::from_vec(m).heap_bytes() >= SECTION);
     }
 }

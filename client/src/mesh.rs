@@ -464,8 +464,8 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
                 for z in 0..16 {
                     let s = idx(0, y, z);
                     let d = (y * P + dz * 16 + z) * P + dx * 16;
-                    bl[d..d + 16].copy_from_slice(&c.b[s..s + 16]);
-                    me[d..d + 16].copy_from_slice(&c.m[s..s + 16]);
+                    c.b.copy_to(s, &mut bl[d..d + 16]);
+                    c.m.copy_to(s, &mut me[d..d + 16]);
                 }
             }
         }

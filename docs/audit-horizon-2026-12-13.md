@@ -154,8 +154,8 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
-| 79 | **Palette par tranche** : 0 bit (une seule sorte de bloc) à 4, puis 5 à 8 bits, puis 16 bits | Une valeur par tranche uniforme, sinon 16 bits + 8 bits de métadonnées par bloc (`tranches.rs`) | 🟡 |
-| 80 | Tranches partagées en copie sur écriture (`Arc` par tranche) : les fils de maillage lisent pendant que le jeu modifie | `Arc` par chunk entier : poser un bloc pendant un maillage copie tout le chunk dans le fil principal (`lib.rs:3911`) | 🟡 |
+| 79 | **Palette par tranche** : 0 bit (une seule sorte de bloc) à 4, puis 5 à 8 bits, puis 16 bits | Fait le 15/12 (`tranches.rs`) : une tranche uniforme garde une valeur ; une tranche de 256 sortes au plus se garde en palette, 1, 2, 4 ou 8 bits par case, quand c'est plus petit que la tranche pleine (blocs sur 16 bits, métadonnées sur 8) ; écrire dans une tranche la déplie, `compact` (après la génération, à l'arrivée, à la sauvegarde) la remet en palette. Un chunk généré : 23 Ko au lieu de 90 (3,9 fois moins), génération et maillage aussi rapides (essais `en_palette`, et tous les essais du jeu) | ✅ |
+| 80 | Tranches partagées en copie sur écriture (`Arc` par tranche) : les fils de maillage lisent pendant que le jeu modifie | Fait le 15/12 (`tranches.rs`) : chaque tranche pleine ou en palette est un `Arc` ; les copies d'un chunk (le jeu, les fils de maillage) se les partagent, et poser un bloc pendant un maillage ne recopie que sa tranche, plus tout le chunk (essai `copie_sur_ecriture`) | ✅ |
 | 81 | Une seule copie de chaque sorte de tranche uniforme | Fait (tranche uniforme = une valeur) | ✅ |
 | 82 | **Lumière gardée par tranche**, dans la forme la plus petite (1 octet si uniforme, jusqu'à 4 Ko) | Fait le 15/12 (`client/src/lumiere.rs`) : chaque chunk garde sa lumière tranche par tranche, un octet pour une tranche uniforme (l'air en plein jour, la roche dans le noir), 4 Ko sinon ; une tranche changée par un bloc se déplie. 15,9 Ko par chunk en moyenne au lieu de 98 (6 fois moins ; à 128 chunks de vue, de l'ordre de 0,8 Go au lieu de 5) ; image identique au pixel près | ✅ |
 | 83 | Beaucoup de chunks libérés d'un coup sur un fil à part (sinon 15 à 20 ms d'à-coup) | Fait le 13/12 : chunks et lumières quittés (un à un, ou tous au changement de monde) libérés par un fil à part | ✅ |
@@ -358,6 +358,13 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 15/12, étape 20 : les blocs en palette, les tranches partagées (n° 79, 80)
+
+Comme Minecraft et Horizon, une tranche de blocs qui n'est pas uniforme se garde en palette : la liste de ses
+sortes de blocs, et pour chaque case son rang sur 1, 2, 4 ou 8 bits. Un chunk généré prend 23 Ko au lieu de 90 ;
+la génération (6,5 ms par chunk) et le maillage (6,3 ms) ne ralentissent pas. Les tranches sont partagées entre
+les copies d'un chunk : un bloc posé pendant un maillage ne recopie que sa tranche.
 
 ### 15/12, étape 19 : la lumière gardée par tranche (n° 82)
 
