@@ -146,8 +146,8 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 75 | 2 images d'avance au plus avec la synchro verticale | Fait (`gfx.rs:1067`) | ✅ |
-| 76 | Limiteur « efficace » : dort toute l'attente, images calées sur une grille fixe | Dort, puis attend activement les 300 dernières µs (`lib.rs:11307`) | 🟡 |
-| 77 | Mode batterie : 60 images/s (30 dans les menus), moitié des fils | Seulement 10 images/s caché ou inactif, 30 après une minute d'inactivité | 🟡 |
+| 76 | Limiteur « efficace » : dort toute l'attente, images calées sur une grille fixe | Fait le 15/12 : réglage « Rythme » (Performances) : efficace par défaut, comme Horizon (on dort toute l'attente ; les images tombent sur une grille fixe, un réveil en retard ne décale pas la suivante, une image trop longue prend la case suivante de la grille) ; « précis » garde celui de Minecraft (on dort, puis on attend activement les 300 dernières µs) | ✅ |
+| 77 | Mode batterie : 60 images/s (30 dans les menus), moitié des fils | Fait le 15/12 : réglage « Batterie » (Performances) : 60 images/s en partie au premier plan, 30 dans les menus ou au second plan (seulement une baisse de la limite choisie), et la moitié des fils de la réserve au travail (`shared::fils::batterie`) ; en plus, 10 images/s caché, 30 puis 10 sans rien toucher | ✅ |
 | 78 | Mesure de l'énergie sur un fil à part, une fois par seconde | Ne nous concerne pas : le jeu ne mesure pas l'énergie consommée | ➖ |
 
 ## K. Rangement du monde

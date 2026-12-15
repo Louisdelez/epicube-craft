@@ -136,6 +136,12 @@ pub struct Settings {
     pub fxaa: bool,
     /// n° 72 : l'anticrenelage MSAA 4 x du terrain (les aretes des blocs ; les textures restent nettes).
     pub msaa: bool,
+    /// n° 76 de l'audit Horizon : le rythme des images sous une limite : efficace (on dort toute l'attente, les images
+    /// tombent sur une grille fixe) ou precis (on dort, puis on attend activement la fin, comme Minecraft).
+    pub precise_pacing: bool,
+    /// n° 77 : le mode batterie : 60 images par seconde en partie (30 dans les menus et fenetre au second plan), la
+    /// moitie des fils de travail.
+    pub battery: bool,
     pub sound_device: String,
     pub wheel_sens: f32,
     pub discrete_scroll: bool,
@@ -277,6 +283,8 @@ impl Default for Settings {
             improved_transparency: false,
             fxaa: false,
             msaa: false,
+            precise_pacing: false,
+            battery: false,
             sound_device: String::new(),
             wheel_sens: 1.0,
             discrete_scroll: false,
@@ -436,6 +444,8 @@ impl Settings {
                 "transparence_amelioree" => s.improved_transparency = flag,
                 "anticrenelage" => s.fxaa = flag,
                 "msaa" => s.msaa = flag,
+                "rythme_images" => s.precise_pacing = v == "precis",
+                "mode_batterie" => s.battery = flag,
                 "sortie_son" => s.sound_device = v.chars().take(80).collect(),
                 "molette" => s.wheel_sens = v.parse().unwrap_or(1.0f32).clamp(0.01, 10.0),
                 "molette_discrete" => s.discrete_scroll = flag,
@@ -596,6 +606,7 @@ impl Settings {
             )
             + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
             + &format!("terrain_lointain={}\nanticrenelage={}\nmsaa={}\n", self.far_view, self.fxaa as u8, self.msaa as u8)
+            + &format!("rythme_images={}\nmode_batterie={}\n", if self.precise_pacing { "precis" } else { "efficace" }, self.battery as u8)
             + "rendu_version=2\n"
             + &format!("textures_resolution={}\nvariantes_blocs={}\nrelief_blocs={}\nombres_coins={}\naplats_lumiere={}\npacks={}\n", self.tex_res, self.variants as u8, self.relief, self.corner_shadows, self.light_steps, self.packs.join(","))
             + &format!(

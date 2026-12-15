@@ -1860,8 +1860,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         _ => 0,
                     };
                 }
-                let cap = if st.fps_max == 0 { "illimitées".to_string() } else { st.fps_max.to_string() };
-                if wd.button(xm, row(1.0), cw, bh, &format!("Images par seconde : {cap}")) {
+                let cap = if st.fps_max == 0 { "aucune".to_string() } else { format!("{} i/s", st.fps_max) };
+                // n° 76 et 77 de l'audit Horizon : le rythme des images sous une limite, et le mode batterie.
+                let hw = (cw / 2.0 - 2.0 * s).floor();
+                let pace = if st.precise_pacing { "précis" } else { "efficace" };
+                if wd.button(xm + cw - hw, row(1.0), hw, bh, &format!("Rythme : {pace}")) {
+                    st.precise_pacing = !st.precise_pacing;
+                }
+                if wd.button(xm, row(1.0), hw, bh, &format!("Limite : {cap}")) {
                     st.fps_max = match st.fps_max {
                         0 => 30,
                         30 => 60,
@@ -1871,7 +1877,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         _ => 0,
                     };
                 }
-                wd.toggle(xm, row(2.0), cw, bh, "Synchro verticale", &mut st.vsync);
+                wd.toggle(xm, row(2.0), hw, bh, "VSync", &mut st.vsync);
+                wd.toggle(xm + cw - hw, row(2.0), hw, bh, "Batterie", &mut st.battery);
                 let mut v = (st.view - 2) as f32 / 126.0;
                 wd.slider(9, xm, row(3.0), cw, bh, &format!("Distance de vue : {} chunks", st.view), &mut v, &mut sh.drag);
                 st.view = 2 + (v * 126.0).round() as i32;
@@ -1886,8 +1893,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     5.0
                 };
                 // G16 : la limite d'images quand on ne joue plus (InactivityFpsLimit : reduite, ou absent).
-                let idle = if st.idle_afk { "absent (30 puis 10)" } else { "réduite seulement (10)" };
-                if wd.button(xm, row(lines_at), cw, bh, &format!("Images à l'inactivité : {idle}")) {
+                let idle = if st.idle_afk { "30 puis 10 i/s" } else { "10 i/s si cachée" };
+                if wd.button(xm, row(lines_at), cw, bh, &format!("Inactivité : {idle}")) {
                     st.idle_afk = !st.idle_afk;
                 }
                 // G29 : le lissage de la lumiere et le melange des biomes (remaillent les chunks).

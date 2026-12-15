@@ -11004,6 +11004,34 @@ impl Shell {
     }
 }
 
+/// n° 77 : la limite d'images du mode batterie, comme Horizon : 60 en partie, au premier plan ; 30 ailleurs (0 :
+/// pas de limite).
+fn battery_cap(cap: u32, playing: bool) -> u32 {
+    let b = if playing { 60 } else { 30 };
+    if cap == 0 {
+        b
+    } else {
+        cap.min(b)
+    }
+}
+
+/// n° 76 : la prochaine echeance d'une image, sur la grille de pas `frame` : la suivante de la grille si l'image est
+/// a l'heure, sinon la premiere apres `now` ; une grille perdue de plus de quatre pas (un arret, une autre limite)
+/// repart de `start`, le debut de l'image.
+fn next_slot(prev: Option<Instant>, now: Instant, frame: Duration, start: Instant) -> Instant {
+    let Some(prev) = prev else { return start + frame };
+    let next = prev + frame;
+    if next > now {
+        return next;
+    }
+    let late = now - prev;
+    if late > frame * 4 {
+        return (start + frame).max(now);
+    }
+    let steps = (late.as_secs_f64() / frame.as_secs_f64()).floor() as u32 + 1;
+    prev + frame * steps
+}
+
 fn set_grab(window: &Window, on: bool) -> bool {
     if on {
         let ok = window
@@ -11438,7 +11466,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-reglages") && !d.starts_with("reglages")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "performances" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-reglages") && !d.starts_with("reglages")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -11537,6 +11565,10 @@ pub fn run() {
         }
         Some("pause") => shell.screen = Screen::Pause,
         Some("parametres") => shell.screen = Screen::Settings,
+        Some("performances") => {
+            shell.screen = Screen::Settings;
+            shell.perf_page = true;
+        }
         Some("extensions") => {
             shell.screen = Screen::Settings;
             shell.ext_page = Some(extensions::Page::open());
@@ -11594,6 +11626,11 @@ pub fn run() {
     // G16 : la limite d'images quand on ne joue plus : la derniere action du joueur, et la fenetre cachee.
     let mut idle_since = Instant::now();
     let mut hidden = false;
+    // n° 76 et 77 : la fenetre au premier plan, la grille des images (la prochaine echeance) et le mode batterie
+    // applique aux fils.
+    let mut focused = true;
+    let mut deadline: Option<Instant> = None;
+    let mut battery_on = false;
     // EPICUBE_TACTILE=1 : la souris tient lieu de doigt, pour essayer les commandes tactiles sur un ordinateur.
     let mouse_finger = std::env::var_os("EPICUBE_TACTILE").is_some();
     let mut pointer = (0.0f32, 0.0f32);
@@ -11623,7 +11660,9 @@ pub fn run() {
                         gfx.resize(s.width, s.height);
                         crisp_scaling(&window);
                     }
+                    WindowEvent::Focused(true) => focused = true,
                     WindowEvent::Focused(false) => {
+                        focused = false;
                         if shell.screen == Screen::Game && !shell.showcase && shell.settings.pause_focus {
                             shell.screen = Screen::Pause;
                         }
@@ -11894,21 +11933,45 @@ pub fn run() {
                         } else {
                             0
                         };
-                        let fps_cap = match (shell.settings.fps_max, rest) {
+                        let mut fps_cap = match (shell.settings.fps_max, rest) {
                             (0, r) => r,
                             (f, 0) => f,
                             (f, r) => f.min(r),
                         };
+                        // n° 77, comme Horizon : le mode batterie, 60 images en partie, 30 dans les menus ou au second
+                        // plan, et la moitie des fils de travail.
+                        if shell.settings.battery {
+                            fps_cap = battery_cap(fps_cap, shell.screen == Screen::Game && focused);
+                        }
+                        if battery_on != shell.settings.battery {
+                            battery_on = shell.settings.battery;
+                            shared::fils::batterie(battery_on);
+                        }
                         shell.dyn_res.frame(now.elapsed().as_secs_f32(), if fps_cap > 0 { fps_cap } else { 60 });
                         if fps_cap > 0 && bench.is_none() {
                             let frame = Duration::from_secs_f64(1.0 / fps_cap as f64);
-                            let spent = now.elapsed();
-                            if spent + Duration::from_micros(300) < frame {
-                                std::thread::sleep(frame - spent - Duration::from_micros(300));
+                            if shell.settings.precise_pacing {
+                                // Comme Minecraft : on dort, puis on attend activement les 300 dernieres µs.
+                                deadline = None;
+                                let spent = now.elapsed();
+                                if spent + Duration::from_micros(300) < frame {
+                                    std::thread::sleep(frame - spent - Duration::from_micros(300));
+                                }
+                                while now.elapsed() < frame {
+                                    std::hint::spin_loop();
+                                }
+                            } else {
+                                // n° 76, comme Horizon : on dort toute l'attente, sans faire tourner un coeur pour
+                                // rien ; les images tombent sur une grille fixe, et un reveil en retard ne fait pas
+                                // baisser la cadence.
+                                let next = next_slot(deadline, Instant::now(), frame, now);
+                                if let Some(wait) = next.checked_duration_since(Instant::now()) {
+                                    std::thread::sleep(wait);
+                                }
+                                deadline = Some(next);
                             }
-                            while now.elapsed() < frame {
-                                std::hint::spin_loop();
-                            }
+                        } else {
+                            deadline = None;
                         }
                         if shell.quit {
                             shell.settings.save();
@@ -12025,6 +12088,32 @@ fn drive(event_loop: EventLoop<()>, handler: impl FnMut(Event<()>, &winit::event
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// n° 76 : les images tombent sur une grille fixe ; un reveil en retard ne decale pas la suivante.
+    #[test]
+    fn images_sur_une_grille() {
+        let t = Instant::now();
+        let f = Duration::from_millis(10);
+        let a = next_slot(None, t, f, t);
+        assert_eq!(a, t + f);
+        // Reveil 2 ms en retard, image courte : la suivante reste sur la grille.
+        assert_eq!(next_slot(Some(a), a + Duration::from_millis(3), f, a + Duration::from_millis(2)), t + f * 2);
+        // Une image trop longue (25 ms) : la premiere case de la grille apres maintenant.
+        assert_eq!(next_slot(Some(a), a + Duration::from_millis(25), f, a), t + f * 4);
+        // Un arret d'une seconde : la grille repart.
+        let late = a + Duration::from_secs(1);
+        assert_eq!(next_slot(Some(a), late, f, late), late + f);
+    }
+
+    /// n° 77 : le mode batterie ne fait que baisser la limite.
+    #[test]
+    fn mode_batterie() {
+        assert_eq!(battery_cap(0, true), 60);
+        assert_eq!(battery_cap(144, true), 60);
+        assert_eq!(battery_cap(30, true), 30);
+        assert_eq!(battery_cap(144, false), 30);
+        assert_eq!(battery_cap(10, false), 10);
+    }
 
     /// Les cases a dessiner a part se trouvent plage par plage comme case par case : bannieres, panneaux, et une
     /// tranche entiere d'un meme bloc.

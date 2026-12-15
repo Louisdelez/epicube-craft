@@ -83,6 +83,11 @@ fn reserve() -> &'static Reserve {
                     let (travail, loin) = {
                         let mut f = r.files.lock().unwrap_or_else(|e| e.into_inner());
                         loop {
+                            // n° 77 : en mode batterie, la moitie des fils seulement travaille.
+                            if i >= ACTIFS.load(std::sync::atomic::Ordering::Relaxed) {
+                                f = r.reveil.wait(f).unwrap_or_else(|e| e.into_inner());
+                                continue;
+                            }
                             if let Some(t) = f.0[0].pop_front().or_else(|| f.0[1].pop_front()) {
                                 break (t, false);
                             }
@@ -102,7 +107,7 @@ fn reserve() -> &'static Reserve {
                         let mut f = r.files.lock().unwrap_or_else(|e| e.into_inner());
                         f.1 -= 1;
                         if !f.0[2].is_empty() {
-                            r.reveil.notify_one();
+                            reveiller(&r.reveil);
                         }
                     }
                 }
@@ -113,6 +118,28 @@ fn reserve() -> &'static Reserve {
         r.fils.store(ok, std::sync::atomic::Ordering::Relaxed);
         r
     })
+}
+
+/// Reveille un fil pour un travail ; en mode batterie, tous (celui qui serait reveille pourrait etre au repos).
+fn reveiller(c: &std::sync::Condvar) {
+    if ACTIFS.load(std::sync::atomic::Ordering::Relaxed) == usize::MAX {
+        c.notify_one();
+    } else {
+        c.notify_all();
+    }
+}
+
+/// n° 77 : les fils de la reserve qui travaillent (les autres attendent) : tous, ou la moitie en mode batterie.
+static ACTIFS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(usize::MAX);
+
+/// n° 77 de l'audit Horizon : le mode batterie : la moitie des fils de la reserve (au moins un) ; sinon tous.
+pub fn batterie(on: bool) {
+    let r = reserve();
+    let n = r.fils.load(std::sync::atomic::Ordering::Relaxed);
+    ACTIFS.store(if on { (n / 2).max(1) } else { usize::MAX }, std::sync::atomic::Ordering::Relaxed);
+    // Sous le verrou : un fil qui allait attendre voit la nouvelle limite, ou est reveille.
+    drop(r.files.lock().unwrap_or_else(|e| e.into_inner()));
+    r.reveil.notify_all();
 }
 
 /// Combien de fils a la reserve (zero : pas de fils, sur le web).
@@ -142,7 +169,7 @@ fn confier_box(u: Urgence, travail: Travail, devant: bool) -> bool {
         f.0[u as usize].push_back(travail);
     }
     drop(f);
-    r.reveil.notify_one();
+    reveiller(&r.reveil);
     true
 }
 
