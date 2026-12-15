@@ -773,6 +773,63 @@ struct Occlusion {
     prev: Option<(Mat4, Vec3)>,
     /// Allumee pour cette image (voir `render`).
     wanted: bool,
+    /// Assez de chunks visibles pour qu'elle puisse servir.
+    eligible: bool,
+    /// n° 19 : l'essai qui decide si elle fait gagner.
+    tune: Tune,
+}
+
+/// n° 19 de l'audit Horizon : l'occlusion essayee, gardee seulement si elle fait gagner. Quand il y a assez de chunks
+/// visibles pour qu'elle puisse servir : 90 images avec, 90 sans (les 10 premieres de chaque ne comptent pas, le
+/// temps que la pyramide se refasse), et le temps de travail moyen d'une image decide ; l'essai est refait chaque
+/// minute (la vue change).
+#[derive(Default)]
+struct Tune {
+    /// L'essai en cours : allumee ou non, images vues, temps cumule (secondes).
+    trial: Option<(bool, u32, f32)>,
+    /// La moyenne de l'essai allume, en attendant celle de l'essai eteint.
+    on_avg: Option<f32>,
+    /// Le verdict, et quand il a ete rendu.
+    verdict: Option<(bool, std::time::Instant)>,
+}
+
+impl Tune {
+    const SKIP: u32 = 10;
+    const FRAMES: u32 = 90;
+    const RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// Allumee pour cette image ?
+    fn want(&mut self) -> bool {
+        if let Some((v, at)) = self.verdict {
+            if at.elapsed() < Self::RETRY {
+                return v;
+            }
+            self.verdict = None;
+        }
+        self.trial.get_or_insert((true, 0, 0.0)).0
+    }
+
+    /// Le temps de travail de l'image qui vient d'etre faite.
+    fn note(&mut self, work: f32) {
+        let Some((on, n, sum)) = self.trial.as_mut() else { return };
+        *n += 1;
+        if *n > Self::SKIP {
+            *sum += work;
+        }
+        if *n < Self::SKIP + Self::FRAMES {
+            return;
+        }
+        let avg = *sum / Self::FRAMES as f32;
+        if *on {
+            self.on_avg = Some(avg);
+            self.trial = Some((false, 0, 0.0));
+        } else {
+            // Gardee si elle fait gagner au moins 3 % (le reste est du bruit).
+            let keep = self.on_avg.take().is_some_and(|with| with < avg * 0.97);
+            self.verdict = Some((keep, std::time::Instant::now()));
+            self.trial = None;
+        }
+    }
 }
 
 /// La pyramide de profondeur, faite pour une texture de profondeur de la scene (son numero).
@@ -835,6 +892,8 @@ impl Occlusion {
             pyramid: None,
             prev: None,
             wanted: false,
+            eligible: false,
+            tune: Tune::default(),
         }
     }
 
@@ -2990,6 +3049,13 @@ impl Gfx {
         (((self.config.width as f32 * self.scale).round() as u32).max(1), ((self.config.height as f32 * self.scale).round() as u32).max(1))
     }
 
+    /// n° 19 : le temps de travail de l'image qui vient d'etre faite (sans l'attente de la limite d'images).
+    pub fn note_work(&mut self, secs: f32) {
+        if let Some(occ) = self.occ.as_mut().filter(|o| o.eligible) {
+            occ.tune.note(secs);
+        }
+    }
+
     /// Change la resolution a laquelle la scene est calculee ; l'interface reste a la resolution de la fenetre.
     pub fn set_scale(&mut self, scale: f32) {
         let scale = scale.clamp(0.25, 1.0);
@@ -4345,8 +4411,13 @@ impl Gfx {
         // Elle ne sert que s'il y a beaucoup a cacher : la pyramide coute environ 0,35 ms (la carte doit relire la
         // profondeur au milieu de l'image) ; sur un Mac Intel, a 8 chunks de vue, elle ne retirait rien. Allumee
         // au-dela de 320 chunks visibles, eteinte en dessous de 240.
+        // n° 19 : et, au-dela, seulement si l'essai montre qu'elle fait gagner (voir `Tune`).
         if let Some(occ) = self.occ.as_mut() {
-            occ.wanted = if occ.wanted { visible.len() >= 240 } else { visible.len() > 320 };
+            occ.eligible = if occ.eligible { visible.len() >= 240 } else { visible.len() > 320 };
+            occ.wanted = occ.eligible && occ.tune.want();
+            if !occ.eligible {
+                occ.tune = Tune::default();
+            }
             if !occ.wanted {
                 occ.prev = None;
             }
@@ -4739,6 +4810,26 @@ pub fn save_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// n° 19 : l'occlusion est essayee allumee puis eteinte, et gardee seulement si elle fait gagner.
+    #[test]
+    fn l_occlusion_n_est_gardee_que_si_elle_fait_gagner() {
+        let run = |with: f32, without: f32| {
+            let mut t = super::Tune::default();
+            let mut seen = Vec::new();
+            for _ in 0..2 * (super::Tune::SKIP + super::Tune::FRAMES) {
+                let on = t.want();
+                seen.push(on);
+                t.note(if on { with } else { without });
+            }
+            (t.want(), seen)
+        };
+        let (keep, seen) = run(0.010, 0.012);
+        assert!(keep, "plus rapide allumee : gardee");
+        assert!(seen[0] && !seen[seen.len() - 1], "essayee allumee, puis eteinte");
+        assert!(!run(0.012, 0.010).0, "plus lente : eteinte");
+        assert!(!run(0.0099, 0.010).0, "1 % : du bruit, eteinte");
+    }
+
     /// G109 : chaque vue d'un panorama en 4096 reduite quatre fois (1024 sur 1024), comme Minecraft ; moins sur une
     /// carte limitee, la meme image au bout.
     #[test]

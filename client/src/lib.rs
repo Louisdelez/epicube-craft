@@ -12053,6 +12053,7 @@ pub fn run() {
                             shared::fils::batterie(battery_on);
                         }
                         shell.dyn_res.frame(now.elapsed().as_secs_f32(), if fps_cap > 0 { fps_cap } else { 60 });
+                        gfx.note_work(now.elapsed().as_secs_f32());
                         if fps_cap > 0 && bench.is_none() {
                             let frame = Duration::from_secs_f64(1.0 / fps_cap as f64);
                             if shell.settings.precise_pacing {
