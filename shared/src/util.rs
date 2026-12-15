@@ -71,6 +71,43 @@ impl std::hash::Hasher for Rapide {
 /// Une table au hachage rapide (`Rapide`).
 pub type TableRapide<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<Rapide>>;
 
+/// n° 116 de l'audit Horizon : un cache partage entre les fils de la generation, en 64 eclats (chacun sa table et
+/// son verrou) : ce qu'un fil a calcule (le climat d'une colonne, les coins du relief) sert aux autres, qui
+/// generent les chunks voisins. Chaque eclat se vide au-dela de `max` entrees.
+pub struct Eclats<K, V> {
+    shards: std::sync::OnceLock<Box<[std::sync::Mutex<TableRapide<K, V>>]>>,
+    max: usize,
+}
+
+impl<K: std::hash::Hash + Eq, V: Clone> Eclats<K, V> {
+    pub const fn new(max: usize) -> Self {
+        Eclats { shards: std::sync::OnceLock::new(), max }
+    }
+
+    fn shard(&self, key: &K) -> &std::sync::Mutex<TableRapide<K, V>> {
+        use std::hash::BuildHasher;
+        let shards = self.shards.get_or_init(|| (0..64).map(|_| Default::default()).collect());
+        let h = std::hash::BuildHasherDefault::<Rapide>::default().hash_one(key);
+        &shards[(h >> 58) as usize]
+    }
+
+    /// La valeur gardee pour `key`, ou celle que `make` calcule (hors du verrou : deux fils peuvent la calculer
+    /// ensemble, elle est la meme).
+    pub fn get_or(&self, key: K, make: impl FnOnce() -> V) -> V {
+        let shard = self.shard(&key);
+        if let Some(v) = shard.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return v.clone();
+        }
+        let v = make();
+        let mut m = shard.lock().unwrap_or_else(|e| e.into_inner());
+        if m.len() >= self.max {
+            m.clear();
+        }
+        m.insert(key, v.clone());
+        v
+    }
+}
+
 pub fn hash(x: i32, y: i32, z: i32, seed: u32) -> u32 {
     let mut h = seed
         ^ (x as u32).wrapping_mul(0x85EB_CA6B)

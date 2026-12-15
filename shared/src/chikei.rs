@@ -14,7 +14,7 @@ use crate::chunk::H;
 use crate::gen::Seed;
 use crate::util::{fbm2, hash, noise2, noise3};
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::Arc;
 
 pub mod splines;
 
@@ -65,6 +65,13 @@ pub fn peaks_valleys(w: f32) -> f32 {
 }
 
 pub fn climate(world: Seed, x: i32, z: i32) -> Climate {
+    // n° 116 de l'audit Horizon : le climat d'une colonne ne depend que d'elle ; la generation le relit pour chaque
+    // bloc d'une grotte (`cavern_at`), de la surface et du decor : il est garde, partage entre les fils.
+    static CACHE: crate::util::Eclats<(Seed, i32, i32), Climate> = crate::util::Eclats::new(1024);
+    CACHE.get_or((world, x, z), || climate_of(world, x, z))
+}
+
+fn climate_of(world: Seed, x: i32, z: i32) -> Climate {
     // G14 : la generation 3 lit les bruits normalises de Minecraft, sur la graine de 64 bits.
     if world.mc() {
         let [c, e, w, t, h] = world.noises().climate(x as f64, z as f64).map(|v| v as f32);
@@ -258,13 +265,14 @@ struct Levels {
     tube: [f32; LEVELS],
 }
 
-fn corner(world: Seed, ix: i32, iz: i32) -> Rc<Levels> {
-    thread_local! {
-        static CACHE: RefCell<crate::util::TableRapide<(Seed, i32, i32), Rc<Levels>>> = RefCell::new(Default::default());
-    }
-    if let Some(c) = CACHE.with(|m| m.borrow().get(&(world, ix, iz)).cloned()) {
-        return c;
-    }
+fn corner(world: Seed, ix: i32, iz: i32) -> Arc<Levels> {
+    // n° 116 : les coins du relief, partages entre les fils : les chunks voisins, generes par d'autres fils, se
+    // partagent leurs coins.
+    static CACHE: crate::util::Eclats<(Seed, i32, i32), Arc<Levels>> = crate::util::Eclats::new(256);
+    CACHE.get_or((world, ix, iz), || Arc::new(corner_of(world, ix, iz)))
+}
+
+fn corner_of(world: Seed, ix: i32, iz: i32) -> Levels {
     let seed = world.n;
     let (x, z) = (ix * CELL_W, iz * CELL_W);
     let s = shape_of(world, &climate(world, x, z));
@@ -295,14 +303,6 @@ fn corner(world: Seed, ix: i32, iz: i32) -> Rc<Levels> {
             d.d[k] = density(seed, x, k as i32 * CELL_H, z, &s, jag);
         }
     }
-    let d = Rc::new(d);
-    CACHE.with(|m| {
-        let mut m = m.borrow_mut();
-        if m.len() > 1 << 14 {
-            m.clear();
-        }
-        m.insert((world, ix, iz), d.clone());
-    });
     d
 }
 

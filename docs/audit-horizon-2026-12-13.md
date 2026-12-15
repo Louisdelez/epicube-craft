@@ -213,10 +213,10 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | 110 | Réserve de fils permanente | Fait le 12/12 | ✅ |
 | 111 | Densité aux coins de cellules puis interpolée ; caches par colonne | Fait (`chikei.rs:262`) | ✅ |
 | 112 | Interpolation vectorisée, 4 colonnes côte à côte (SIMD) | Pas fait (14/12) : l'interpolation reste colonne par colonne. La génération a pourtant gagné 53 % autrement (45 → 21 ms par chunk sur notre Mac, test `chrono_generation`) : amas de roche et filons sans table hachée ni tri (grille de bits), caches de la génération au hachage rapide, voir n° 114 ; le monde produit est identique (test `empreinte_generation`) | ❌ |
-| 113 | Bruit de Perlin 4 valeurs à la fois | Pas fait (14/12) : essayé sans SIMD (les deux jeux d'octaves menés de front) : aucun gain mesurable, retiré. Reste à faire en vraies instructions vectorielles (AVX2 détecté au lancement, NEON) ; le bruit ne pèse plus qu'environ 20 % de la génération | ❌ |
+| 113 | Bruit de Perlin 4 valeurs à la fois | Pas fait : essayé deux fois. Le 14/12, sans SIMD, les deux jeux d'octaves menés de front ; le 15/12, le bruit mélangé du relief en quatre hauteurs d'une même verticale (ce qui ne dépend que de x et z calculé une fois), au résultat identique au bit près : aucun gain mesurable (12,0 à 12,4 ms par chunk contre 12,0 à 12,1), retiré. Le profil l'explique : ce bruit ne pèse que 7 % de la génération (ses coins sont gardés), le reste du bruit se répartit entre grottes et climat ; le climat, lui, est maintenant gardé (n° 116) | ❌ |
 | 114 | Cellules prouvées entièrement pleines ou vides sautées (analyse d'intervalles) | En partie le 14/12 : sautés sans être calculés, à résultat identique (test `empreinte_generation`, et tests bloc par bloc) : les cellules sûrement d'air quand on cherche le sol d'une colonne, les cases d'un amas ou d'un filon hors du chunk (et l'amas entier s'il ne peut l'atteindre), les rangées hors de chaque boule ; les colonnes autour du chunk ne sont lues qu'aux blocs demandés. Pas encore : le remplissage bloc par bloc des cellules pleines ou vides | 🟡 |
 | 115 | Seules les hauteurs utiles calculées (masque de 64 bits par colonne) | Cavernes seulement dans la pierre | 🟡 |
-| 116 | Caches partagés entre fils, en 64 éclats | Caches par fil, vidés à 16 000 entrées | 🟡 |
+| 116 | Caches partagés entre fils, en 64 éclats | Fait le 15/12 (`util::Eclats`) : le climat de chaque colonne (relu jusqu'ici pour chaque bloc de grotte) et les coins du relief sont gardés dans des caches partagés entre les fils de la génération, en 64 éclats chacun sous son verrou ; les chunks voisins, faits par d'autres fils, s'en servent. Avec 8 fils : 2,8 à 3,2 ms par chunk au lieu de 4,3 à 5,5 (−38 %) ; seul : 9,8 au lieu de 10. Monde identique (`empreinte_generation`). Les caches lus bloc par bloc (nappes, surface préliminaire, pays) restent par fil : partagés, leur verrou coûtait plus qu'il n'épargnait (3,6 ms) | ✅ |
 
 ## Q. Serveur : le tick
 
@@ -358,6 +358,13 @@ matériaux et les textures, le fondu tramé, la sauvegarde des tuiles sur disque
 
 Aussi : feuilles « rapides » sans faces entre feuilles (n° 10), budget d'envoi des maillages qui suit la durée de
 l'image (n° 30), chunks quittés libérés sur un fil à part (n° 83).
+
+### 15/12, étape 21 : la génération, caches partagés entre les fils (n° 113, 116)
+
+Un profil de la génération 2 montrait le climat d'une colonne recalculé pour chaque bloc de grotte (près de 10 %
+du temps). Il est maintenant gardé, comme les coins du relief, dans des caches partagés entre les fils en 64 éclats :
+les chunks voisins, faits par d'autres fils, s'en servent. Avec 8 fils, un chunk revient à 3 ms au lieu de 5 ;
+monde identique au bit près. Le bruit en quatre valeurs à la fois, essayé, ne gagnait rien et a été retiré.
 
 ### 15/12, étape 20 : les blocs en palette, les tranches partagées (n° 79, 80)
 
