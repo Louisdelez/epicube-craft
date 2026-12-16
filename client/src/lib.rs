@@ -7968,6 +7968,7 @@ impl App {
                 p.life = 0.0;
             }
         };
+        prof::mark("particules");
         // n° 64 : nombreuses (plus de 4 096), elles avancent sur plusieurs fils.
         if self.particles.len() > 4096 {
             let n = shared::fils::aides(1, 4);
@@ -8016,6 +8017,7 @@ impl App {
         self.part_mark = self.particles.len();
         self.tick_sparks(dt);
 
+        prof::mark("scene");
         // G21 : la capture panoramique : quatre vues de cote, puis le ciel et le sol (comme Minecraft).
         let pano = self.panorama.as_ref().map(|p| p.0);
         let (look, cam_yaw) = match pano {
@@ -8370,6 +8372,7 @@ impl App {
         };
         let vol_clouds = fx.clouds > 0.0 && rich;
 
+        prof::mark("blocs animes");
         // Les listes de l'image precedente, videes : leur memoire resert (elles etaient refaites de zero a chaque image).
         let [ents_v, mut glow, mut through, mut overlay] = std::mem::take(&mut self.spare);
         let mut ents = Ents { v: ents_v, boxes: std::mem::take(&mut self.spare_boxes), quads: std::mem::take(&mut self.spare_quads) };
@@ -9754,6 +9757,7 @@ impl App {
                 }
             }
         }
+        prof::mark("particules");
         // Les particules : des dessins toujours tournes vers la camera (comme dans les jeux de blocs), teintes de leur
         // couleur ; les eclats de bloc montrent un quart de la texture du bloc.
         let sprite_uv = |k: u16| {
@@ -9872,6 +9876,7 @@ impl App {
             }
             push_sprite(&mut ents, p.pos, right, up, half, 0.0, col, rect, l);
         }
+        prof::mark("scene");
         // Les faisceaux des phares tōrō allumes (BeaconRenderer) : une colonne de lumiere qui tourne lentement,
         // troncon par troncon de la couleur des parois shoji qu'elle traverse, jusqu'en haut du monde.
         let toros: Vec<[i32; 3]> = self.toros.values().flatten().copied().filter(|p| IVec3::from(*p).as_vec3().distance(self.pos) < 256.0).collect();
@@ -9999,6 +10004,7 @@ impl App {
             }
         }
 
+        prof::mark("main");
         // Objet tenu en main, en bas a droite de l'ecran : il suit le coup de bras, s'abaisse quand on en
         // change ou que l'arme revient en garde, traine un peu derriere le regard.
         if grabbed && self.cam == 0 && !self.hide_hud && !self.dead() && self.mode != shared::rules::SPECTATOR && self.scope == 0.0 {
@@ -10149,6 +10155,7 @@ impl App {
             }
         }
 
+        prof::mark("noms");
         // Pseudos : la tete de chaque joueur projetee a l'ecran.
         self.labels.clear();
         let vp = proj * view;
@@ -10199,6 +10206,7 @@ impl App {
             }
         }
 
+        prof::mark("interface");
         let mut ui = Ui::new(w, h);
         ui.dials = Some(self.dials());
         // G49 : les peaux que montrent les icones des tetes de joueur a profil.
@@ -10235,11 +10243,13 @@ impl App {
                 }
             }
         }
+        prof::mark("extensions");
         // Les extensions installees dessinent par-dessus le jeu (pas quand l'interface est masquee par F1).
         if !(self.hide_hud && grabbed) {
             let keys: Vec<String> = if active && grabbed && !self.typing() { inp.pressed.iter().filter(|k| **k != KeyCode::Escape).map(|k| format!("{k:?}")).collect() } else { Vec::new() };
             self.run_extensions(&keys);
         }
+        prof::mark("scene");
         // G21 : la vue panoramique de cette image sera photographiee ; apres la sixieme, l'interface revient.
         if let Some((k, folder, hud)) = self.panorama.take() {
             self.pano_shot = Some(std::path::PathBuf::from(format!("{folder}/panorama_{k}.png")));

@@ -726,7 +726,10 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                         return Err("map(x, z, largeur, profondeur, plafond) : des nombres sont attendus".into());
                     };
                     let (w, d) = (w.clamp(1.0, 256.0) as i32, d.clamp(1.0, 256.0) as i32);
-                    vec![Val::Str(app.map_cols(x.floor() as i32, z.floor() as i32, w, d, num(a, 4).map(|c| c.floor() as i32)))]
+                    // Le sixieme argument : le numero de la derniere carte recue. Si c'est toujours elle, le texte
+                    // ne repart pas (rien a la place) ; le numero suit toujours.
+                    let (text, ver) = app.map_cols(x.floor() as i32, z.floor() as i32, w, d, num(a, 4).map(|c| c.floor() as i32), num(a, 5));
+                    vec![text.map_or(Val::Nil, Val::Str), Val::Num(ver as f64)]
                 }
                 _ => return Err(format!("fonction n° {code} inconnue de cette version du jeu")),
             })
@@ -741,6 +744,8 @@ struct Running {
     script: Script,
     /// L'echelle de son dessin : celle de l'interface fois son reglage de taille.
     scale: Rc<Cell<f32>>,
+    /// Son etape dans la mesure de l'image (`EPICUBE_BENCH`, F3 + 1) : son dessin a part du reste de l'interface.
+    step: &'static str,
 }
 
 /// Les programmes des extensions allumees, dans la partie en cours.
@@ -785,7 +790,9 @@ impl Runtime {
                     if !i.builtin {
                         println!("Extension chargée : {} {}", i.name, i.version);
                     }
-                    self.running.push(Running { id: i.id.clone(), state, script, scale });
+                    // Une etiquette par extension et par lancement du jeu : la memoire qu'elle garde est minuscule.
+                    let step: &'static str = Box::leak(format!("ext. {}", i.id).into_boxed_str());
+                    self.running.push(Running { id: i.id.clone(), state, script, scale, step });
                 }
                 Err(e) => eprintln!("[extension {}] extension.wasm n'a pas pu être chargé : {e}", i.id),
             }
@@ -801,6 +808,9 @@ impl Runtime {
             }
             let mut vals = vec![Val::Str(event.to_string()), Val::Nil, Val::Nil];
             vals.extend_from_slice(args);
+            if event == "hud" {
+                crate::prof::mark(r.step);
+            }
             if let Err(e) = r.script.handle(kind::EVENT, &vals, EVENT_MS) {
                 let mut st = r.state.borrow_mut();
                 st.errors += 1;
@@ -808,6 +818,9 @@ impl Runtime {
                     eprintln!("[extension {}] événement « {event} » : {e}", r.id);
                 }
             }
+        }
+        if event == "hud" {
+            crate::prof::mark("interface");
         }
     }
 }
@@ -828,6 +841,8 @@ struct MapCache {
     /// La derniere carte rendue, et ce qui l'a demandee : rendue telle quelle si rien n'a change (avant, les 4 000
     /// colonnes etaient remises en texte a chaque image).
     last: Option<((i32, i32, i32, i32), String)>,
+    /// Le numero de `last`, qui change avec elle.
+    version: u64,
 }
 
 /// Colonnes manquantes lues par image (on arrive dans un endroit neuf), et colonnes vieillies relues par image :
@@ -953,7 +968,10 @@ impl App {
     /// Les colonnes d'un rectangle du monde vues du ciel, rangee apres rangee : « rrggbbhhhh » chacune (hhhh, la
     /// hauteur plus 64), « ---------- » pour une colonne pas encore lue. Les colonnes sont gardees d'une image a
     /// l'autre ; il en est lu de neuves et relu de vieilles un peu a chaque image.
-    fn map_cols(&self, x0: i32, z0: i32, w: i32, d: i32, cave: Option<i32>) -> String {
+    ///
+    /// Avec `since`, le numero de la carte que l'appelant a deja : rien si elle n'a pas change (les 40 000 signes de
+    /// la mini-carte ne sont plus recopies a chaque image), sinon la carte et son numero.
+    fn map_cols(&self, x0: i32, z0: i32, w: i32, d: i32, cave: Option<i32>, since: Option<f64>) -> (Option<String>, u64) {
         use std::fmt::Write;
         let (ox, oz) = (x0 - self.origin[0], z0 - self.origin[1]);
         let now = self.clock;
@@ -999,7 +1017,8 @@ impl App {
             }
             if !changed {
                 if let Some((_, text)) = &cache.last {
-                    return text.clone();
+                    let ver = cache.version;
+                    return (since.is_none_or(|v| v != ver as f64).then(|| text.clone()), ver);
                 }
             }
             let mut out = String::with_capacity((w * d) as usize * 10);
@@ -1012,11 +1031,12 @@ impl App {
                 }
             }
             cache.last = Some(((ox, oz, w, d), out.clone()));
+            cache.version += 1;
             if cache.cols.len() > 4 * (w * d).max(64 * 64) as usize {
                 let (cx, cz, r) = (ox + w / 2, oz + d / 2, w.max(d));
                 cache.cols.retain(|(x, z), _| (x - cx).abs() <= r && (z - cz).abs() <= r);
             }
-            out
+            (Some(out), cache.version)
         })
     }
 

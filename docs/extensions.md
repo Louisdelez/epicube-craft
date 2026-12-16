@@ -125,7 +125,7 @@ Pour lire ce que voit le joueur :
 | `GameTime()` | l'heure du jeu, de 0 à 24 |
 | `Dimension()`, `GameMode()` | le monde (0 surface, 1 Yomi, 2 Takamagahara), le mode de jeu |
 | `Debug()` | l'écran de débogage (F3) est ouvert |
-| `Map(x, z, l, p, plafond)` | les colonnes du monde vues du ciel (couleur, hauteur), 256 × 256 au plus ; `MapRaw` et `ParseMap` pour la garder d'une image à l'autre |
+| `Map(x, z, l, p, plafond)` | les colonnes du monde vues du ciel (couleur, hauteur), 256 × 256 au plus ; `MapRaw` et `ParseMap` pour la garder d'une image à l'autre (`MapRaw` garde la dernière carte reçue : quand elle n'a pas changé, le jeu ne la renvoie pas) |
 | `Cave()` | sous terre : la hauteur du plafond |
 | `Nearby(rayon)` | les joueurs et les créatures autour (`"joueur"`, `"hostile"`, `"creature"`, x, z) |
 | `Setting(clé)`, `Flag(clé)` | ses propres réglages |

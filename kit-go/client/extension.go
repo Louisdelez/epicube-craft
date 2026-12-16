@@ -97,13 +97,30 @@ func Map(x, z, w, d, cave int) []Column { return ParseMap(MapRaw(x, z, w, d, cav
 
 // MapRaw rend les colonnes comme le jeu les donne : « rrggbbhhhh » chacune (hhhh, la hauteur plus 64, en
 // hexadécimal), « ---------- » pour une colonne pas encore chargée. Utile pour ne relire que ce qui a changé.
+// La dernière carte reçue est gardée : quand elle n'a pas changé, le jeu ne la renvoie pas (rien n'est recopié).
 func MapRaw(x, z, w, d, cave int) string {
 	var c any
 	if cave != math.MinInt {
 		c = cave
 	}
-	return first(call(epicube.OpEMap, x, z, w, d, c)).Text()
+	v := call(epicube.OpEMap, x, z, w, d, c, mapVer)
+	// Un jeu d'avant ne rend pas de numéro : la carte vient toujours entière.
+	if len(v) < 2 || v[1].Kind != epicube.Num {
+		mapVer = -1
+		return first(v).Text()
+	}
+	if !v[0].IsNil() {
+		mapLast = v[0].Text()
+	}
+	mapVer = v[1].N
+	return mapLast
 }
+
+// La dernière carte reçue et son numéro (-1 : aucune).
+var (
+	mapLast string
+	mapVer  = -1.0
+)
 
 // ParseMap lit ce que rend MapRaw, dans out s'il est assez grand.
 func ParseMap(s string, out []Column) []Column {
