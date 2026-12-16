@@ -951,6 +951,10 @@ impl Occlusion {
 
 /// Le temps que la carte graphique passe sur chaque image (mode mesure, `EPICUBE_BENCH`) : deux horodatages,
 /// au debut et a la fin de ses commandes, lus deux images plus tard pour ne jamais l'attendre.
+/// Les etapes que le chrono de la carte separe (mode mesure) : un horodatage avant la premiere, et apres chacune.
+pub const GPU_STEPS: [&str; 8] = ["ombres", "terrain proche", "pyramide", "lointain", "creatures, ciel, eau", "eau (2e passe)", "effets", "ecran et interface"];
+const STAMPS: u32 = GPU_STEPS.len() as u32 + 1;
+
 struct GpuTimer {
     set: wgpu::QuerySet,
     resolve: wgpu::Buffer,
@@ -958,20 +962,36 @@ struct GpuTimer {
     frame: usize,
     /// Nanosecondes par tic de l'horloge de la carte.
     period: f32,
+    /// Le temps cumule de chaque etape (`GPU_STEPS`), en millisecondes, et le nombre d'images mesurees.
+    pub parts: ([f64; GPU_STEPS.len()], u32),
 }
 
 const READ_FREE: u8 = 0;
 const READ_WAIT: u8 = 1;
 const READ_DONE: u8 = 2;
 
+impl Gfx {
+    /// Le temps moyen de chaque etape de la carte (`GPU_STEPS`) depuis le dernier releve, en millisecondes ; le
+    /// releve repart de zero.
+    pub fn gpu_steps(&mut self) -> Vec<(&'static str, f64)> {
+        let Some(t) = self.timer.as_mut() else { return Vec::new() };
+        let (sum, n) = std::mem::replace(&mut t.parts, ([0.0; GPU_STEPS.len()], 0));
+        if n == 0 {
+            return Vec::new();
+        }
+        GPU_STEPS.iter().zip(sum).map(|(name, v)| (*name, v / n as f64)).collect()
+    }
+}
+
 impl GpuTimer {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> GpuTimer {
-        let set = device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("chrono"), ty: wgpu::QueryType::Timestamp, count: 2 });
-        let resolve = device.create_buffer(&wgpu::BufferDescriptor { label: Some("chrono"), size: 16, usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let set = device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("chrono"), ty: wgpu::QueryType::Timestamp, count: STAMPS });
+        let size = 8 * STAMPS as u64;
+        let resolve = device.create_buffer(&wgpu::BufferDescriptor { label: Some("chrono"), size, usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
         let reads = (0..4)
-            .map(|_| (device.create_buffer(&wgpu::BufferDescriptor { label: Some("chrono"), size: 16, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }), Arc::new(std::sync::atomic::AtomicU8::new(READ_FREE))))
+            .map(|_| (device.create_buffer(&wgpu::BufferDescriptor { label: Some("chrono"), size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }), Arc::new(std::sync::atomic::AtomicU8::new(READ_FREE))))
             .collect();
-        GpuTimer { set, resolve, reads, frame: 0, period: queue.get_timestamp_period() }
+        GpuTimer { set, resolve, reads, frame: 0, period: queue.get_timestamp_period(), parts: ([0.0; GPU_STEPS.len()], 0) }
     }
 
     /// Les mesures arrivees (millisecondes).
@@ -982,8 +1002,13 @@ impl GpuTimer {
                 {
                     let d = b.slice(..).get_mapped_range();
                     let t: &[u64] = bytemuck::cast_slice(&d);
-                    if t[1] > t[0] {
-                        out.push((t[1] - t[0]) as f32 * self.period / 1e6);
+                    let last = STAMPS as usize - 1;
+                    if t[last] > t[0] && t.windows(2).all(|w| w[1] >= w[0]) {
+                        out.push((t[last] - t[0]) as f32 * self.period / 1e6);
+                        for (i, w) in t.windows(2).enumerate() {
+                            self.parts.0[i] += (w[1] - w[0]) as f64 * self.period as f64 / 1e6;
+                        }
+                        self.parts.1 += 1;
                     }
                 }
                 b.unmap();
@@ -4511,9 +4536,13 @@ impl Gfx {
             t.collect(&self.device, &mut self.gpu_times);
             t.slot()
         });
-        if let (Some(t), Some(_)) = (&self.timer, timing) {
-            enc.write_timestamp(&t.set, 0);
-        }
+        // Le chrono de chaque etape (mode mesure) : l'horodatage `i` clot l'etape `i - 1` de `GPU_STEPS`.
+        let stamp = |enc: &mut wgpu::CommandEncoder, timer: &Option<GpuTimer>, i: u32| {
+            if let (Some(t), Some(_)) = (timer, timing) {
+                enc.write_timestamp(&t.set, i);
+            }
+        };
+        stamp(&mut enc, &self.timer, 0);
         // Passe 0 : les ombres du soleil, la profondeur de tout ce qui est autour de la camera, vue du soleil. Le
         // terrain n'y est redessine que si le soleil, la place de la camera ou le terrain ont change (n° 68) ; il est
         // garde a part, recopie, puis les creatures sont ajoutees par-dessus.
@@ -4566,6 +4595,7 @@ impl Gfx {
             }
             self.shadow_ents_was = ents_now;
         }
+        stamp(&mut enc, &self.timer, 1);
         // L'eau profonde lit la profondeur des blocs deja dessines : la scene se fait alors en deux passes, avec une
         // copie de la profondeur entre les deux. Sinon (telephones surtout), une seule passe.
         let split = u.fx[3] > 1.5 && self.targets.depth_copy.is_some();
@@ -4588,17 +4618,28 @@ impl Gfx {
             self.draw_kind(&mut pass, &cmds, kinds[Kind::TwoSided as usize].clone());
             // n° 17 : la pyramide de profondeur du terrain seul (les creatures bougent, les nuages sont translucides),
             // pour l'image suivante ; la scene reprend ensuite.
-            if hiz {
+            // En mode mesure, la passe s'interrompt aussi pour les horodatages des etapes.
+            let timed = timing.is_some() && self.timer.is_some();
+            if hiz || timed {
                 drop(pass);
-                self.resolve_depth(&mut enc);
-                if let Some(occ) = &self.occ {
-                    occ.build(&mut enc);
+                stamp(&mut enc, &self.timer, 2);
+                if hiz {
+                    self.resolve_depth(&mut enc);
+                    if let Some(occ) = &self.occ {
+                        occ.build(&mut enc);
+                    }
                 }
+                stamp(&mut enc, &self.timer, 3);
                 pass = self.scene_pass(&mut enc, None);
             }
             // n° 47 : le terrain lointain, au-dela des vrais chunks.
             if self.pano.is_none() {
                 self.draw_far(&mut pass);
+            }
+            if timed {
+                drop(pass);
+                stamp(&mut enc, &self.timer, 4);
+                pass = self.scene_pass(&mut enc, None);
             }
             pass.set_pipeline(ms.map_or(&self.pipe_opaque, |m| &m.opaque));
             if ent_n > 0 {
@@ -4635,6 +4676,7 @@ impl Gfx {
                 self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
             }
         }
+        stamp(&mut enc, &self.timer, 5);
         // n° 72 : la profondeur a quatre echantillons ramenee a un, pour l'eau profonde, les effets et les contours.
         self.resolve_depth(&mut enc);
         if let Some(occ) = self.occ.as_mut().filter(|_| hiz) {
@@ -4648,6 +4690,7 @@ impl Gfx {
             let mut pass = self.scene_pass(&mut enc, None);
             self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
         }
+        stamp(&mut enc, &self.timer, 6);
         // Les effets, au quart de la scene : les lumieres qui rayonnent (et le ciel autour du soleil), les rayons qui
         // en partent, le flou du halo en deux temps, les nuages en volume.
         if let Some(fx) = &self.targets.fx {
@@ -4681,6 +4724,7 @@ impl Gfx {
                 run(&fx.clouds, &self.pipe_clouds, &fx.clouds_bind);
             }
         }
+        stamp(&mut enc, &self.timer, 7);
         if let Some(ink) = &self.targets.ink {
             // Scene calculee en petit : les contours le sont aussi, avant l'agrandissement.
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -4747,9 +4791,9 @@ impl Gfx {
             b
         });
         if let (Some(t), Some(k)) = (&self.timer, timing) {
-            enc.write_timestamp(&t.set, 1);
-            enc.resolve_query_set(&t.set, 0..2, &t.resolve, 0);
-            enc.copy_buffer_to_buffer(&t.resolve, 0, &t.reads[k].0, 0, 16);
+            enc.write_timestamp(&t.set, STAMPS - 1);
+            enc.resolve_query_set(&t.set, 0..STAMPS, &t.resolve, 0);
+            enc.copy_buffer_to_buffer(&t.resolve, 0, &t.reads[k].0, 0, 8 * STAMPS as u64);
         }
         self.belt.finish();
         // Sans photo a lire, l'image part par le fil d'envoi (fin de l'encodage, envoi, presentation) ; le fil

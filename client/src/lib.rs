@@ -12049,6 +12049,7 @@ pub fn run() {
                                 if bench_frames.is_empty() {
                                     prof::start();
                                     gfx.gpu_times.clear();
+                                    gfx.gpu_steps();
                                 }
                                 bench_frames.push((now - bench_last).as_secs_f32());
                             }
@@ -12063,6 +12064,9 @@ pub fn run() {
                                     let avg = g.iter().sum::<f32>() / g.len() as f32;
                                     let p99 = g[(g.len() * 99 / 100).min(g.len() - 1)];
                                     println!("Carte graphique : {avg:.2} ms par image en moyenne, 1 % les plus lentes {p99:.2} ms, pire {:.2} ms ({} images)", g[g.len() - 1], g.len());
+                                }
+                                for (name, ms) in gfx.gpu_steps() {
+                                    println!("  carte : {name:<22} {ms:.3} ms");
                                 }
                                 if let Some(g) = shell.game.as_ref() {
                                     println!("Serveur : {:.1} ticks/s, {:.2} ms par tick", g.server_tps, g.server_mspt);
