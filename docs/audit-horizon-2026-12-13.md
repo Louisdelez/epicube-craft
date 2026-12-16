@@ -61,7 +61,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 26 | Les carrés translucides de chaque tranche **retriés quand la caméra bouge** (indices seulement, tri par base, centres compacts, seulement au changement de point de vue) | Fait le 13/12 : les carrés translucides des chunks à moins de 48 blocs ont leurs indices à part, rangés du plus loin au plus proche quand la caméra change de case | ✅ |
-| 27 | Surfaces d'eau planes jamais retriées (0 octet de centres) | Fait le 13/12 : un chunk dont tous les carrés translucides sont à plat dans un même plan n'est jamais rangé ; ses centres restent gardés | 🟡 |
+| 27 | Surfaces d'eau planes jamais retriées (0 octet de centres) | Fait le 13/12 : un chunk dont tous les carrés translucides sont à plat dans un même plan n'est jamais rangé. Le 16/12, il ne garde plus qu'un centre, qui dit son plan (12 octets au lieu de 12 par carré) ; un bloc changé qui le rend inégal le fait refaire en entier (`gfx.rs`, `kept_centers`). Image identique | ✅ |
 | 28 | Transparence indépendante de l'ordre (« OIT » à ondelettes, celle de Minecraft 26.3) | Pas fait (14/12) : nos blocs translucides sont triés (indices retriés quand la caméra bouge) ; l'OIT changerait l'aspect de l'eau, des vitres et des nuages, un chantier de rendu à part plutôt qu'un gain de vitesse | ❌ |
 
 ## C. Envoi à la carte graphique

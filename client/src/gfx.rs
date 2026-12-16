@@ -602,6 +602,7 @@ pub struct ChunkMesh {
     /// Les faces de chaque tranche reliees par ce qu'on voit a travers (voir `MeshData::links`).
     links: [u64; SECTIONS],
     /// Le centre de chaque carre translucide (voir `Packed::tc`), et la case de la camera quand ils ont ete ranges.
+    /// n° 27 : un chunk plat (`flat`), jamais range, n'en garde qu'un, qui dit son plan.
     centers: Vec<[f32; 3]>,
     sorted: Option<[i32; 3]>,
     /// Voir `Packed::flat`.
@@ -1122,6 +1123,15 @@ impl Sight {
 }
 
 /// La boite [lo, hi] touche-t-elle la pyramide de vue ?
+/// n° 27 : les centres a garder d'un maillage : tous, ou celui qui dit le plan d'un maillage plat (jamais range).
+fn kept_centers(tc: &[[f32; 3]], flat: bool) -> Vec<[f32; 3]> {
+    if flat {
+        tc.first().copied().into_iter().collect()
+    } else {
+        tc.to_vec()
+    }
+}
+
 fn in_frustum(planes: &[glam::Vec4; 6], lo: Vec3, hi: Vec3) -> bool {
     planes.iter().all(|p| {
         // Le coin de la boite le plus avance dans le sens du plan.
@@ -3915,7 +3925,7 @@ impl Gfx {
         if let Some(t) = trans.as_mut() {
             t.ib = self.trans_indices(p.quads(1) as u32);
         }
-        let mesh = ChunkMesh { opaque, trans, lo, hi, born, marks: p.marks, links: m.links, splices: 0, centers: p.tc.clone(), sorted: None, flat: p.flat };
+        let mesh = ChunkMesh { opaque, trans, lo, hi, born, marks: p.marks, links: m.links, splices: 0, centers: kept_centers(&p.tc, p.flat), sorted: None, flat: p.flat };
         self.uploads += 1;
         self.meshes.insert(key, mesh);
     }
@@ -4004,16 +4014,26 @@ impl Gfx {
         }
         let [opaque, trans] = gpu;
         let mut centers = vec![[0f32; 3]; totals[1] as usize];
+        // n° 27 : les centres d'un ancien maillage plat ne sont pas gardes : celui de son plan les remplace (le chunk
+        // est refait en entier aussitot si le nouveau ne l'est plus).
+        let mut guessed = false;
         for &(dst, from_old, src, len) in &segs[1] {
-            let from = if from_old { &old.centers } else { &p.tc };
-            centers[dst as usize..(dst + len) as usize].copy_from_slice(&from[src as usize..(src + len) as usize]);
+            let to = &mut centers[dst as usize..(dst + len) as usize];
+            if from_old && old.flat {
+                to.fill(old.centers.first().copied().unwrap_or([0.0; 3]));
+                guessed = true;
+            } else {
+                let from = if from_old { &old.centers } else { &p.tc };
+                to.copy_from_slice(&from[src as usize..(src + len) as usize]);
+            }
         }
         let splices = old.splices + 1;
         for g in [old.opaque, old.trans].into_iter().flatten() {
             self.free_gpu(g);
         }
         let flat = old.flat && p.flat && centers.iter().all(|c| c[1] == centers[0][1]);
-        let stale = splices >= 8 && [&opaque, &trans].iter().any(|g| g.as_ref().is_some_and(|g| g.nfull > 0));
+        let stale = (splices >= 8 && [&opaque, &trans].iter().any(|g| g.as_ref().is_some_and(|g| g.nfull > 0))) || (guessed && !flat);
+        let centers = kept_centers(&centers, flat);
         let mesh = ChunkMesh { opaque, trans, lo, hi, born: old.born, marks, links, splices, centers, sorted: None, flat };
         self.uploads += 1;
         self.meshes.insert(key, mesh);
@@ -4210,7 +4230,7 @@ impl Gfx {
             for (&(cx, cz), m) in self.meshes.iter_mut() {
                 let Some(l) = m.trans.as_ref().and_then(|g| g.ib) else { continue };
                 let (dx, dz) = (cx as f32 * 16.0 + 8.0 - cam.x, cz as f32 * 16.0 + 8.0 - cam.z);
-                if m.flat || m.sorted == Some(cell) || dx * dx + dz * dz > 48.0 * 48.0 || m.centers.len() < 2 {
+                if m.flat || m.sorted == Some(cell) || dx * dx + dz * dz > 48.0 * 48.0 || m.centers.len() < 2 || m.centers.len() as u32 != m.trans.as_ref().map_or(0, |g| g.quads) {
                     continue;
                 }
                 m.sorted = Some(cell);
@@ -4401,7 +4421,7 @@ impl Gfx {
                     // l'autre.
                     for (_, m, _, _) in visible.iter().rev() {
                         let Some(g) = &m.trans else { continue };
-                        cmds.push(g.cmd(0..m.centers.len() as u32));
+                        cmds.push(g.cmd(0..g.quads));
                     }
                 }
             }
