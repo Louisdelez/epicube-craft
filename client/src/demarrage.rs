@@ -63,6 +63,11 @@ pub fn begin() -> bool {
 
 /// La premiere image est montree : le demarrage est reussi.
 /// n° 140 : les etapes de l'entree en partie (connexion, accueil, premiers chunks), avec `EPICUBE_DEMARRAGE=1`.
+/// Les mesures du demarrage sont-elles demandees (`EPICUBE_DEMARRAGE`) ?
+pub fn on() -> bool {
+    std::env::var_os("EPICUBE_DEMARRAGE").is_some()
+}
+
 pub fn note(what: &str) {
     if std::env::var_os("EPICUBE_DEMARRAGE").is_some() {
         println!("Partie : {what} à {:.2} s", since().as_secs_f32());

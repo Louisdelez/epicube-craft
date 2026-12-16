@@ -6811,6 +6811,7 @@ impl App {
                 demarrage::note(what);
             }
         }
+
         let start = Instant::now();
         // n° 30 : l'envoi a la carte prend au plus un quart de l'image (entre 0,25 et 2 ms) ; 6 ms quand beaucoup de
         // chunks attendent (arrivee dans le monde, teleportation).
@@ -6885,10 +6886,16 @@ impl App {
                 self.mesher.submit(key, self.epoch, &self.world.chunks, true, tint(key), lights);
             }
         }
+        let has_all = |&(cx, cz): &(i32, i32)| (-1..=1).all(|dz| (-1..=1).all(|dx| chunks.contains_key(&(cx + dx, cz + dz))));
+        // n° 52 (mesure du demarrage) : la vue entiere recue, et plus aucun chunk qui pourrait etre maille n'attend
+        // (ceux du bord attendent un voisin).
+        if self.noted == 100 && demarrage::on() && chunks.len() >= 3 * (self.view as usize).pow(2) && !self.dirty.iter().any(has_all) {
+            self.noted = 101;
+            demarrage::note(&format!("{} chunks recus, tous maillés", chunks.len()));
+        }
         if self.dirty.is_empty() || !self.mesher.has_room() {
             return;
         }
-        let has_all = |&(cx, cz): &(i32, i32)| (-1..=1).all(|dz| (-1..=1).all(|dx| chunks.contains_key(&(cx + dx, cz + dz))));
         let (pcx, pcz) = chunk_of(self.pos);
         self.dirty.retain(|k| chunks.contains_key(k));
         // n° 97 : un chunk a refaire hors de la vue attend le retour du joueur (il reste a refaire).
