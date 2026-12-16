@@ -364,6 +364,32 @@ mod tests {
         }
     }
 
+    /// n° 120 : la lumiere du ciel ne vaut 15 que tombee tout droit (l'abri du kitsune).
+    #[test]
+    fn le_ciel_plein_ne_tombe_que_tout_droit() {
+        // La lumiere du ciel ne vaut 15 que tombee tout droit : venue d'une voisine, elle a perdu un cran au moins.
+        // Le kitsune s'en sert pour savoir s'il est a l'abri (Level.canSeeSky) sans calculer la lumiere autour de lui.
+        let mut srv = Server::new(11, None);
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for i in 0..40 {
+            let (x, z) = ((i * 7) % 40 - 20, (i * 13) % 40 - 20);
+            let top = srv.world.column_find(x, z, |b, _| b != AIR).unwrap_or(64);
+            let b = [WATER, LEAVES, STONE, GLASS][i as usize % 4];
+            srv.world.set([x, top + 2 + i % 3, z], b, 0);
+        }
+        let mut rng = shared::util::Rng::new(9);
+        for _ in 0..4000 {
+            let (x, z) = (rng.range(-24, 24), rng.range(-24, 24));
+            let top = srv.world.column_find(x, z, |b, _| b != AIR).unwrap_or(64);
+            let p = [x, top + rng.range(-6, 6), z];
+            assert_eq!(srv.light_levels(p, true, 0).0 == 15, srv.sky_straight(p) == 15, "{p:?}");
+        }
+    }
+
     /// n° 120 : la grille reprise et la memoire des colonnes donnent la meme lumiere, ciel et blocs, partout.
     #[test]
     fn lumiere_identique_a_l_ancienne() {

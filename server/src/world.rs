@@ -1274,6 +1274,30 @@ impl World {
         Some((c.c.b[i], c.c.m[i]))
     }
 
+    /// Un bloc de la boite de `lo` a `hi` (bornes comprises) satisfait-il `f` ? Une case hors du monde ou d'un chunk
+    /// absent compte pour de l'air, comme `get(..).unwrap_or(AIR)`. n° 120 : le chunk n'est cherche qu'une fois par
+    /// colonne.
+    pub fn any_in_box(&self, lo: [i32; 3], hi: [i32; 3], f: impl Fn(blocks::B, u8) -> bool) -> bool {
+        for x in lo[0]..=hi[0] {
+            for z in lo[2]..=hi[2] {
+                let c = self.chunks.get(&key_of([x, 0, z]));
+                for y in lo[1]..=hi[1] {
+                    let v = match c {
+                        Some(c) if (0..H as i32).contains(&y) => {
+                            let i = idx((x & 15) as usize, y as usize, (z & 15) as usize);
+                            (c.c.b[i], c.c.m[i])
+                        }
+                        _ => (blocks::AIR, 0),
+                    };
+                    if f(v.0, v.1) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// Le plus haut bloc de la colonne (x, z), de H - 1 a 1, qui satisfait `f` : n° 120, le chunk n'est cherche
     /// qu'une fois (et non a chaque bloc, comme le ferait `get`).
     pub fn column_find(&self, x: i32, z: i32, f: impl Fn(blocks::B, u8) -> bool) -> Option<i32> {
