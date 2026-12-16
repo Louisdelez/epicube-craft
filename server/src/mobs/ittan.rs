@@ -125,199 +125,6 @@ impl Server {
         })
     }
 
-    /// Un tick d'ittan-momen ; `rider` : le joueur assis a sa premiere place.
-    pub(super) fn ittan_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, rider: Option<&montures::Rider>, acts: &mut Vec<Act>) {
-        let baby = m.age < 0.0;
-        let (hw, h) = m.dims();
-        m.ittan.lived += 1;
-        // Son soin : un point toutes les 600 ticks, toutes les 20 sous la pluie ou dans les nuages.
-        if m.hp > 0.0 && m.hp < m.max_hp() {
-            let fast = (CLOUDS.0..=CLOUDS.1).contains(&m.pos.y) || self.precip_at(cell(m.pos)) != crate::meteo::Precip::None;
-            if m.ittan.lived.is_multiple_of(if fast { 20 } else { 600 }) {
-                m.hp = (m.hp + 1.0).min(m.max_hp());
-            }
-        }
-        // Frappe, le petit panique (AnimalPanic).
-        if m.ittan.seen_hp <= 0.0 {
-            m.ittan.seen_hp = m.hp;
-        }
-        if m.hp < m.ittan.seen_hp && baby {
-            m.ittan.panic = 100;
-        }
-        m.ittan.seen_hp = m.hp;
-        m.ittan.panic = (m.ittan.panic - 1).max(0);
-        // G23 : l'adulte la tete sous l'eau perd son air (300 ticks), puis 2 points par seconde ; a l'air, il le
-        // reprend, 4 par tick.
-        if !baby && self.world.water(cell(m.pos + Vec3::Y * (h * 0.65))) {
-            m.ittan.spent += 1;
-            if m.ittan.spent >= LUNGS + 20 {
-                m.ittan.spent = LUNGS;
-                m.hp -= 2.0;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        } else {
-            m.ittan.spent = (m.ittan.spent - 4).max(0);
-        }
-        // Monte ou descendu : ses lunettes ; on s'y assied sans le bloquer, on en descend, il reste un peu immobile.
-        let carried = !m.ride.seats.is_empty();
-        if carried != m.ittan.carried {
-            m.ittan.carried = carried;
-            if carried {
-                if !self.player_above(m) {
-                    m.ittan.still = 0;
-                } else {
-                    m.ittan.still = m.ittan.still.min(STILL);
-                }
-                self.sound(cell(m.pos), sound::ITTAN, S_GOGGLES_DOWN);
-            } else {
-                m.ittan.still = STILL;
-                m.ittan.home = None;
-                self.sound(cell(m.pos), sound::ITTAN, S_GOGGLES_UP);
-            }
-        }
-        // Immobile tant qu'un joueur se tient dessus (l'adulte seulement).
-        if baby {
-            m.ittan.still = 0;
-        } else {
-            if m.ittan.still > 0 && m.ittan.lived > GRACE {
-                m.ittan.still -= 1;
-            }
-            if self.player_above(m) {
-                m.ittan.still = STILL;
-            }
-        }
-        // Son domaine (checkRestriction), s'il ne porte personne.
-        if !carried && m.leash.to.is_none() {
-            let r = if m.ittan.harness.is_some() || baby { 32.0 } else { 64.0 };
-            if m.ittan.home.is_none_or(|c| c.distance(m.pos) > r + 16.0) {
-                m.ittan.home = Some(m.pos);
-            }
-        }
-        let wet = self.world.water(cell(m.pos + Vec3::Y * (h * 0.5)));
-        let mut v = m.vel * DT;
-        if m.ittan.still > 0 {
-            // Il s'arrete net et se range au quart de tour.
-            m.vel = Vec3::ZERO;
-            m.yaw = square(m.yaw);
-            return;
-        }
-        let controlled = rider.filter(|_| !baby && m.ittan.harness.is_some());
-        if let Some(r) = controlled {
-            // Mene : la ou regarde le cavalier ; a reculons, moitie moins ; la touche de saut le fait monter.
-            use shared::proto::steer::*;
-            let axis = |a: u8, b: u8| (r.keys & a != 0) as i32 as f64 - (r.keys & b != 0) as i32 as f64;
-            let strafe = axis(LEFT, RIGHT);
-            let (mut fwd, mut up) = (0.0, 0.0);
-            let z = axis(FORWARD, BACK);
-            if z != 0.0 {
-                let (mut f, mut u) = (r.pitch.cos(), r.pitch.sin());
-                if z < 0.0 {
-                    f *= -0.5;
-                    u *= -0.5;
-                }
-                fwd = f;
-                up = u;
-            }
-            if r.keys & UP != 0 {
-                up += 0.5;
-            }
-            m.yaw += wrap(r.yaw - m.yaw) * 0.08;
-            let ahead = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
-            let left = Vec3::new(m.yaw.cos(), 0.0, -m.yaw.sin());
-            let mut input = (left * strafe + Vec3::Y * up + ahead * fwd) * RIDDEN;
-            if input.length() > 1.0 {
-                input = input.normalize();
-            }
-            v += input * FLY;
-        } else if baby {
-            v = self.ittan_baby(m, scene, wet) * DT;
-        } else {
-            self.ittan_adult(m, scene, wet, hw, h, &mut v);
-        }
-        m.vel = v / DT;
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-        if r.hit_wall {
-            m.ittan.want = None;
-        }
-        // L'air le freine (l'adulte et le mene ; le petit va a son allure).
-        if !baby {
-            m.vel *= DRAG;
-        }
-        if controlled.is_none() && m.vel.x.abs() + m.vel.z.abs() > 0.05 {
-            m.yaw = m.vel.x.atan2(m.vel.z);
-        }
-        let _ = acts;
-    }
-
-    /// L'adulte sans cavalier : il remonte de l'eau, suit qui le tente, flotte au hasard pres du relief.
-    fn ittan_adult(&mut self, m: &mut Mob, scene: &compagnons::Scene, wet: bool, hw: f64, h: f64, v: &mut Vec3) {
-        // Dans l'eau, il remonte (FloatGoal).
-        if wet {
-            v.y += 0.04;
-        }
-        let center = m.pos + Vec3::Y * h * 0.5;
-        let lure = scene
-            .poses
-            .iter()
-            .filter(|(id, _)| scene.hands.get(id).is_some_and(|h| tempted_by(m, h.0) || tempted_by(m, h.1)))
-            .map(|(_, p)| p.0 + Vec3::Y * 1.6)
-            .filter(|p| p.distance(center) < TEMPT_ADULT + hw)
-            .min_by(|a, b| a.distance(center).total_cmp(&b.distance(center)));
-        if let Some(p) = lure {
-            m.ittan.want = (p.distance(center) > hw + 2.5).then_some(p - Vec3::Y * h * 0.5);
-            m.yaw = (p.x - m.pos.x).atan2(p.z - m.pos.z);
-        } else {
-            let need = m.ittan.want.is_none_or(|w| {
-                let d = w.distance_squared(m.pos);
-                !(1.0..=3600.0).contains(&d)
-            });
-            if need && self.rng.range(0, 10) == 0 {
-                m.ittan.want = Some(self.ittan_wander(m));
-            }
-        }
-        let Some(w) = m.ittan.want else { return };
-        m.ittan.float_cd -= 1;
-        if m.ittan.float_cd <= 0 {
-            m.ittan.float_cd += self.rng.range(2, 7);
-            let travel = w - m.pos;
-            if self.ittan_can_reach(m.pos, travel, hw, h) {
-                *v += travel.normalize_or_zero() * FLY;
-            } else {
-                m.ittan.want = None;
-            }
-        }
-    }
-
-    /// Le point ou flotter (RandomFloatAroundGoal) : a 16 blocs au plus, dans son domaine, de l'air pres du relief
-    /// (un bloc a moins de 16 dans l'un des six sens) ; au-dessus du relief, il redescend d'autant.
-    fn ittan_wander(&mut self, m: &Mob) -> Vec3 {
-        let r = if m.ittan.harness.is_some() { 32.0 } else { 64.0 };
-        let mut last = m.pos;
-        for _ in 0..64 {
-            let t = m.pos + Vec3::new(self.rng.d() * 2.0 - 1.0, self.rng.d() * 2.0 - 1.0, self.rng.d() * 2.0 - 1.0) * 16.0;
-            last = t;
-            if m.ittan.home.is_some_and(|c| c.distance(t) > r) {
-                continue;
-            }
-            let c = cell(t);
-            if self.world.get(c).is_none_or(|(b, _)| b != AIR) {
-                continue;
-            }
-            let near = shared::signal::DIRS6.iter().any(|d| (1..16).any(|i| self.world.get([c[0] + d[0] * i, c[1] + d[1] * i, c[2] + d[2] * i]).is_some_and(|(b, _)| b != AIR)));
-            if near {
-                return t;
-            }
-        }
-        let c = cell(last);
-        if let Some(top) = self.top_solid(c[0], c[2]) {
-            if (top as f64) < last.y {
-                last.y = m.pos.y - (m.pos.y - last.y).abs();
-            }
-        }
-        last
-    }
-
     /// Il peut aller vers ce point (GhastMoveControl.canReach, prudent) : rien de solide dans sa boite a l'arrivee,
     /// elargie d'un bloc, ni sur le chemin.
     fn ittan_can_reach(&self, from: Vec3, travel: Vec3, hw: f64, h: f64) -> bool {
@@ -328,41 +135,6 @@ impl Server {
             let step = if k == steps { 1 } else { 2 };
             (lo[0]..=hi[0]).step_by(step).all(|x| (lo[1]..=hi[1]).step_by(step).all(|y| (lo[2]..=hi[2]).step_by(step).all(|z| self.world.get([x, y, z]).is_none_or(|(b, mm)| !shared::blocks::solid(b, mm)))))
         })
-    }
-
-    /// Le petit : il fuit s'il a mal, suit la boule de neige, le joueur, un adulte, ou flotte au hasard ; sa vitesse
-    /// voulue (blocs par seconde).
-    fn ittan_baby(&mut self, m: &mut Mob, scene: &compagnons::Scene, wet: bool) -> Vec3 {
-        let nearest = |f: &dyn Fn(u32) -> bool| scene.poses.iter().filter(|(id, _)| f(**id)).map(|(_, p)| p.0 + Vec3::Y * 1.2).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)));
-        let goal: Option<(Vec3, f64)> = if m.ittan.panic > 0 {
-            if m.ittan.want.is_none_or(|w| w.distance(m.pos) < 1.0) || self.rng.range(0, 40) == 0 {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                m.ittan.want = Some(m.pos + Vec3::new(a.sin() * 8.0, self.rng.d() * 4.0 - 1.0, a.cos() * 8.0));
-            }
-            m.ittan.want.map(|w| (w, 2.0))
-        } else if let Some(p) = nearest(&|id| scene.hands.get(&id).is_some_and(|h| tempted_by(m, h.0) || tempted_by(m, h.1))).filter(|p| p.distance(m.pos) < TEMPT_BABY) {
-            (p.distance(m.pos) > CLOSE).then_some((p, 1.25))
-        } else if let Some(p) = nearest(&|_| true).filter(|p| p.distance(m.pos) < TEMPT_BABY) {
-            (p.distance(m.pos) > CLOSE).then_some((p, 1.1))
-        } else if let Some(b) = scene.bodies.iter().filter(|b| b.kind == mk::ITTAN_MOMEN && !b.baby && b.id != m.id && b.pos.distance(m.pos) < TEMPT_BABY).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))) {
-            (b.pos.distance(m.pos) > CLOSE + b.hw).then_some((b.pos + Vec3::Y * b.h * 0.5, 1.1))
-        } else {
-            if m.ittan.want.is_none_or(|w| w.distance(m.pos) < 1.0) && self.rng.range(0, 120) == 0 {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                let r = self.rng.d() * 10.0;
-                m.ittan.want = Some(m.pos + Vec3::new(a.sin() * r, self.rng.d() * 6.0 - 3.0, a.cos() * r));
-            }
-            m.ittan.want.map(|w| (w, 1.0))
-        };
-        let mut want = match goal {
-            Some((to, k)) => (to - m.pos).normalize_or_zero() * BABY_PACE * k,
-            None => Vec3::ZERO,
-        };
-        // Dans l'eau, il remonte doucement (Swim).
-        if wet {
-            want.y = want.y.max(1.0);
-        }
-        m.vel + (want - m.vel) * 0.15
     }
 
     /// Le furoshiki, les cisailles, la boule de neige, la montee et la descente. Vrai si le geste lui revient.
@@ -487,6 +259,236 @@ impl Server {
             m.yaw = momen::facing_yaw(face);
         }
         self.sound(p, sound::ITTAN, S_HATCH);
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'ittan-momen ; `rider` : le joueur assis a sa premiere place.
+    pub(super) fn ittan_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, rider: Option<&montures::Rider>, acts: &mut Vec<Act>) {
+        let baby = m.age < 0.0;
+        let (hw, h) = m.dims();
+        m.ittan.lived += 1;
+        // Son soin : un point toutes les 600 ticks, toutes les 20 sous la pluie ou dans les nuages.
+        if m.hp > 0.0 && m.hp < m.max_hp() {
+            let fast = (CLOUDS.0..=CLOUDS.1).contains(&m.pos.y) || self.precip_at(cell(m.pos)) != crate::meteo::Precip::None;
+            if m.ittan.lived.is_multiple_of(if fast { 20 } else { 600 }) {
+                m.hp = (m.hp + 1.0).min(m.max_hp());
+            }
+        }
+        // Frappe, le petit panique (AnimalPanic).
+        if m.ittan.seen_hp <= 0.0 {
+            m.ittan.seen_hp = m.hp;
+        }
+        if m.hp < m.ittan.seen_hp && baby {
+            m.ittan.panic = 100;
+        }
+        m.ittan.seen_hp = m.hp;
+        m.ittan.panic = (m.ittan.panic - 1).max(0);
+        // G23 : l'adulte la tete sous l'eau perd son air (300 ticks), puis 2 points par seconde ; a l'air, il le
+        // reprend, 4 par tick.
+        if !baby && self.srv.world.water(cell(m.pos + Vec3::Y * (h * 0.65))) {
+            m.ittan.spent += 1;
+            if m.ittan.spent >= LUNGS + 20 {
+                m.ittan.spent = LUNGS;
+                m.hp -= 2.0;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        } else {
+            m.ittan.spent = (m.ittan.spent - 4).max(0);
+        }
+        // Monte ou descendu : ses lunettes ; on s'y assied sans le bloquer, on en descend, il reste un peu immobile.
+        let carried = !m.ride.seats.is_empty();
+        if carried != m.ittan.carried {
+            m.ittan.carried = carried;
+            if carried {
+                if !self.player_above(m) {
+                    m.ittan.still = 0;
+                } else {
+                    m.ittan.still = m.ittan.still.min(STILL);
+                }
+                self.sound(cell(m.pos), sound::ITTAN, S_GOGGLES_DOWN);
+            } else {
+                m.ittan.still = STILL;
+                m.ittan.home = None;
+                self.sound(cell(m.pos), sound::ITTAN, S_GOGGLES_UP);
+            }
+        }
+        // Immobile tant qu'un joueur se tient dessus (l'adulte seulement).
+        if baby {
+            m.ittan.still = 0;
+        } else {
+            if m.ittan.still > 0 && m.ittan.lived > GRACE {
+                m.ittan.still -= 1;
+            }
+            if self.player_above(m) {
+                m.ittan.still = STILL;
+            }
+        }
+        // Son domaine (checkRestriction), s'il ne porte personne.
+        if !carried && m.leash.to.is_none() {
+            let r = if m.ittan.harness.is_some() || baby { 32.0 } else { 64.0 };
+            if m.ittan.home.is_none_or(|c| c.distance(m.pos) > r + 16.0) {
+                m.ittan.home = Some(m.pos);
+            }
+        }
+        let wet = self.srv.world.water(cell(m.pos + Vec3::Y * (h * 0.5)));
+        let mut v = m.vel * DT;
+        if m.ittan.still > 0 {
+            // Il s'arrete net et se range au quart de tour.
+            m.vel = Vec3::ZERO;
+            m.yaw = square(m.yaw);
+            return;
+        }
+        let controlled = rider.filter(|_| !baby && m.ittan.harness.is_some());
+        if let Some(r) = controlled {
+            // Mene : la ou regarde le cavalier ; a reculons, moitie moins ; la touche de saut le fait monter.
+            use shared::proto::steer::*;
+            let axis = |a: u8, b: u8| (r.keys & a != 0) as i32 as f64 - (r.keys & b != 0) as i32 as f64;
+            let strafe = axis(LEFT, RIGHT);
+            let (mut fwd, mut up) = (0.0, 0.0);
+            let z = axis(FORWARD, BACK);
+            if z != 0.0 {
+                let (mut f, mut u) = (r.pitch.cos(), r.pitch.sin());
+                if z < 0.0 {
+                    f *= -0.5;
+                    u *= -0.5;
+                }
+                fwd = f;
+                up = u;
+            }
+            if r.keys & UP != 0 {
+                up += 0.5;
+            }
+            m.yaw += wrap(r.yaw - m.yaw) * 0.08;
+            let ahead = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
+            let left = Vec3::new(m.yaw.cos(), 0.0, -m.yaw.sin());
+            let mut input = (left * strafe + Vec3::Y * up + ahead * fwd) * RIDDEN;
+            if input.length() > 1.0 {
+                input = input.normalize();
+            }
+            v += input * FLY;
+        } else if baby {
+            v = self.ittan_baby(m, scene, wet) * DT;
+        } else {
+            self.ittan_adult(m, scene, wet, hw, h, &mut v);
+        }
+        m.vel = v / DT;
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+        if r.hit_wall {
+            m.ittan.want = None;
+        }
+        // L'air le freine (l'adulte et le mene ; le petit va a son allure).
+        if !baby {
+            m.vel *= DRAG;
+        }
+        if controlled.is_none() && m.vel.x.abs() + m.vel.z.abs() > 0.05 {
+            m.yaw = m.vel.x.atan2(m.vel.z);
+        }
+        let _ = acts;
+    }
+
+    /// L'adulte sans cavalier : il remonte de l'eau, suit qui le tente, flotte au hasard pres du relief.
+    fn ittan_adult(&mut self, m: &mut Mob, scene: &compagnons::Scene, wet: bool, hw: f64, h: f64, v: &mut Vec3) {
+        // Dans l'eau, il remonte (FloatGoal).
+        if wet {
+            v.y += 0.04;
+        }
+        let center = m.pos + Vec3::Y * h * 0.5;
+        let lure = scene
+            .poses
+            .iter()
+            .filter(|(id, _)| scene.hands.get(id).is_some_and(|h| tempted_by(m, h.0) || tempted_by(m, h.1)))
+            .map(|(_, p)| p.0 + Vec3::Y * 1.6)
+            .filter(|p| p.distance(center) < TEMPT_ADULT + hw)
+            .min_by(|a, b| a.distance(center).total_cmp(&b.distance(center)));
+        if let Some(p) = lure {
+            m.ittan.want = (p.distance(center) > hw + 2.5).then_some(p - Vec3::Y * h * 0.5);
+            m.yaw = (p.x - m.pos.x).atan2(p.z - m.pos.z);
+        } else {
+            let need = m.ittan.want.is_none_or(|w| {
+                let d = w.distance_squared(m.pos);
+                !(1.0..=3600.0).contains(&d)
+            });
+            if need && self.rng.range(0, 10) == 0 {
+                m.ittan.want = Some(self.ittan_wander(m));
+            }
+        }
+        let Some(w) = m.ittan.want else { return };
+        m.ittan.float_cd -= 1;
+        if m.ittan.float_cd <= 0 {
+            m.ittan.float_cd += self.rng.range(2, 7);
+            let travel = w - m.pos;
+            if self.ittan_can_reach(m.pos, travel, hw, h) {
+                *v += travel.normalize_or_zero() * FLY;
+            } else {
+                m.ittan.want = None;
+            }
+        }
+    }
+
+    /// Le point ou flotter (RandomFloatAroundGoal) : a 16 blocs au plus, dans son domaine, de l'air pres du relief
+    /// (un bloc a moins de 16 dans l'un des six sens) ; au-dessus du relief, il redescend d'autant.
+    fn ittan_wander(&mut self, m: &Mob) -> Vec3 {
+        let r = if m.ittan.harness.is_some() { 32.0 } else { 64.0 };
+        let mut last = m.pos;
+        for _ in 0..64 {
+            let t = m.pos + Vec3::new(self.rng.d() * 2.0 - 1.0, self.rng.d() * 2.0 - 1.0, self.rng.d() * 2.0 - 1.0) * 16.0;
+            last = t;
+            if m.ittan.home.is_some_and(|c| c.distance(t) > r) {
+                continue;
+            }
+            let c = cell(t);
+            if self.srv.world.get(c).is_none_or(|(b, _)| b != AIR) {
+                continue;
+            }
+            let near = shared::signal::DIRS6.iter().any(|d| (1..16).any(|i| self.srv.world.get([c[0] + d[0] * i, c[1] + d[1] * i, c[2] + d[2] * i]).is_some_and(|(b, _)| b != AIR)));
+            if near {
+                return t;
+            }
+        }
+        let c = cell(last);
+        if let Some(top) = self.top_solid(c[0], c[2]) {
+            if (top as f64) < last.y {
+                last.y = m.pos.y - (m.pos.y - last.y).abs();
+            }
+        }
+        last
+    }
+
+    /// Le petit : il fuit s'il a mal, suit la boule de neige, le joueur, un adulte, ou flotte au hasard ; sa vitesse
+    /// voulue (blocs par seconde).
+    fn ittan_baby(&mut self, m: &mut Mob, scene: &compagnons::Scene, wet: bool) -> Vec3 {
+        let nearest = |f: &dyn Fn(u32) -> bool| scene.poses.iter().filter(|(id, _)| f(**id)).map(|(_, p)| p.0 + Vec3::Y * 1.2).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)));
+        let goal: Option<(Vec3, f64)> = if m.ittan.panic > 0 {
+            if m.ittan.want.is_none_or(|w| w.distance(m.pos) < 1.0) || self.rng.range(0, 40) == 0 {
+                let a = self.rng.d() * std::f64::consts::TAU;
+                m.ittan.want = Some(m.pos + Vec3::new(a.sin() * 8.0, self.rng.d() * 4.0 - 1.0, a.cos() * 8.0));
+            }
+            m.ittan.want.map(|w| (w, 2.0))
+        } else if let Some(p) = nearest(&|id| scene.hands.get(&id).is_some_and(|h| tempted_by(m, h.0) || tempted_by(m, h.1))).filter(|p| p.distance(m.pos) < TEMPT_BABY) {
+            (p.distance(m.pos) > CLOSE).then_some((p, 1.25))
+        } else if let Some(p) = nearest(&|_| true).filter(|p| p.distance(m.pos) < TEMPT_BABY) {
+            (p.distance(m.pos) > CLOSE).then_some((p, 1.1))
+        } else if let Some(b) = scene.bodies.iter().filter(|b| b.kind == mk::ITTAN_MOMEN && !b.baby && b.id != m.id && b.pos.distance(m.pos) < TEMPT_BABY).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))) {
+            (b.pos.distance(m.pos) > CLOSE + b.hw).then_some((b.pos + Vec3::Y * b.h * 0.5, 1.1))
+        } else {
+            if m.ittan.want.is_none_or(|w| w.distance(m.pos) < 1.0) && self.rng.range(0, 120) == 0 {
+                let a = self.rng.d() * std::f64::consts::TAU;
+                let r = self.rng.d() * 10.0;
+                m.ittan.want = Some(m.pos + Vec3::new(a.sin() * r, self.rng.d() * 6.0 - 3.0, a.cos() * r));
+            }
+            m.ittan.want.map(|w| (w, 1.0))
+        };
+        let mut want = match goal {
+            Some((to, k)) => (to - m.pos).normalize_or_zero() * BABY_PACE * k,
+            None => Vec3::ZERO,
+        };
+        // Dans l'eau, il remonte doucement (Swim).
+        if wet {
+            want.y = want.y.max(1.0);
+        }
+        m.vel + (want - m.vel) * 0.15
     }
 }
 

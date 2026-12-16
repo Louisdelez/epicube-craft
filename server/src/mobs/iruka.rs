@@ -76,242 +76,6 @@ pub(crate) fn treasure_near(seed: shared::gen::Seed, at: Vec3) -> Option<Vec3> {
 }
 
 impl Server {
-    /// Un tick d'iruka.
-    pub(super) fn iruka_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        let k = if m.age < 0.0 { 0.65 } else { 1.0 };
-        let wet = water(&self.world, m.pos + Vec3::Y * (h * k * 0.5));
-        let under = water(&self.world, m.pos + Vec3::Y * (h * k * 0.9));
-        // Frappe par un joueur : il le mord, et sa bande avec lui.
-        if m.iruka.seen_hp < 0.0 {
-            m.iruka.seen_hp = m.hp;
-        }
-        if m.hp < m.iruka.seen_hp && self.rules.difficulty != shared::rules::PEACEFUL {
-            if let Some((who, _)) = m.slayer {
-                m.iruka.foe = Some(who);
-                acts.push(Act::Pod(m.pos, who));
-            }
-        }
-        m.iruka.seen_hp = m.hp;
-        m.iruka.jump_cd -= 1;
-        m.iruka.play_cd -= 1;
-        m.iruka.grace_cd -= 1;
-        // L'air, sous l'eau ; l'humidite, hors de l'eau et de la pluie.
-        if under {
-            m.iruka.air -= 1;
-            if m.iruka.air <= -20 {
-                m.iruka.air = 0;
-                m.hp -= 2.0;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        } else {
-            m.iruka.air = MAX_AIR;
-        }
-        let rained = self.weather.rain && self.light_levels(cell(m.pos + Vec3::Y * h), true, 0).0 >= 15;
-        if wet || rained {
-            m.iruka.moist = MOIST;
-        } else {
-            m.iruka.moist -= 1;
-            if m.iruka.moist <= 0 && self.tick % 10 == 0 {
-                m.hp -= 1.0;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-                self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_DRY);
-            }
-        }
-        if !wet {
-            self.iruka_ashore(m, hw * k, h * k);
-            return;
-        }
-        // Ce qu'il tient : il le lance devant lui apres un moment.
-        if let Some(st) = m.hand {
-            m.iruka.hold_t += 1;
-            if m.iruka.hold_t > 40 + self.rng.range(0, 60) {
-                let dir = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
-                self.spawn_drop(m.pos + dir * 0.6 + Vec3::Y * 0.4, dir * 6.0 + Vec3::Y * 2.0, st, 2.0);
-                m.hand = None;
-                m.iruka.hold_t = 0;
-                m.iruka.play_cd = self.rng.range(0, 100);
-                self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_PLAY);
-            }
-        }
-        let mut goal: Option<(Vec3, f64)> = None;
-        // Peu d'air : droit vers la surface.
-        if m.iruka.air < LOW_AIR {
-            goal = Some((m.pos + Vec3::Y * 4.0, CHASE));
-        }
-        // G23 : nourri de poisson, il mene a l'epave ou aux torii engloutis les plus proches (50 chunks, le tag
-        // dolphin_located), tant qu'il a 100 ticks d'air ; a 4 blocs (a plat) du but, ou sans but, il a fini.
-        if goal.is_none() && m.iruka.fed && m.iruka.air >= 100 {
-            if m.iruka.treasure.is_none() {
-                m.iruka.treasure = treasure_near(self.world.graine(), m.pos);
-                if m.iruka.treasure.is_some() {
-                    acts.push(Act::Send(ServerMsg::Particles { kind: 17, pos: [m.pos.x, m.pos.y + 0.6, m.pos.z], delta: [0.4, 0.4, 0.4], speed: 0.0, count: 7 }));
-                } else {
-                    m.iruka.fed = false;
-                }
-            }
-            if let Some(t) = m.iruka.treasure {
-                let flat = Vec3::new(t.x - m.pos.x, 0.0, t.z - m.pos.z);
-                if flat.length() < 4.0 {
-                    (m.iruka.fed, m.iruka.treasure) = (false, None);
-                } else {
-                    let dive = (t.y - m.pos.y).clamp(-2.0, 2.0);
-                    goal = Some((m.pos + flat.normalize() * 8.0 + Vec3::Y * dive, CRUISE * 1.3));
-                }
-            }
-        }
-        // Son agresseur : il le poursuit et le mord.
-        if m.iruka.foe.is_some() && (self.rules.difficulty == shared::rules::PEACEFUL || !players.iter().any(|p| Some(p.0) == m.iruka.foe && !p.3 && p.1.distance(m.pos) < 32.0)) {
-            m.iruka.foe = None;
-        }
-        if let (None, Some(p)) = (goal, m.iruka.foe.and_then(|f| players.iter().find(|p| p.0 == f))) {
-            let to = p.1 + Vec3::Y * 0.8;
-            let d = to - m.pos;
-            if d.length() < hw + 1.2 && m.atk_cd <= 0.0 {
-                m.atk_cd = 1.0;
-                acts.push(Act::Hurt(p.0, m.melee(), d.normalize_or_zero() * 6.0 + Vec3::Y * 3.0, m.id));
-                self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_BITE);
-            }
-            goal = Some((to, CHASE));
-        }
-        // Un joueur qui nage a 10 blocs : il nage avec lui, et lui donne sa grace.
-        if goal.is_none() {
-            let swimmer = self
-                .clients
-                .iter()
-                .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && c.sprinting && c.mode != shared::rules::SPECTATOR)
-                .map(|(id, c)| (*id, Vec3::from(c.pos)))
-                .filter(|(_, p)| p.distance(m.pos) < 10.0 && water(&self.world, *p + Vec3::Y * 0.5))
-                .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
-            if let Some((pid, p)) = swimmer {
-                goal = Some((p + Vec3::Y * 0.5, ESCORT));
-                if m.iruka.grace_cd <= 0 && self.rng.range(0, 6) == 0 {
-                    m.iruka.grace_cd = 20;
-                    self.give_effect(pid, shared::effects::Effect::new(shared::effects::DOLPHINS_GRACE, 0, 100));
-                }
-            }
-        }
-        // Un joueur en barque a 5 blocs : il le suit.
-        if goal.is_none() {
-            let boater = self
-                .clients
-                .values()
-                .filter(|c| c.ready && !c.dead && c.dim == self.dim && c.riding.is_some())
-                .map(|c| Vec3::from(c.pos))
-                .filter(|p| p.distance(m.pos) < 5.0 && water(&self.world, *p - Vec3::Y * 0.3))
-                .min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)));
-            if let Some(p) = boater {
-                goal = Some((p - Vec3::Y * 0.5, CHASE));
-            }
-        }
-        // Ce qui flotte a 8 blocs : il va le prendre.
-        if goal.is_none() && m.hand.is_none() && m.iruka.play_cd <= 0 && m.age >= 0.0 {
-            let seek = m.iruka.seek.and_then(|id| self.drops.iter().find(|d| d.id == id)).or_else(|| {
-                if self.rng.range(0, 10) != 0 {
-                    return None;
-                }
-                self.drops
-                    .iter()
-                    .filter(|d| d.delay <= 0.0 && d.pos.distance(m.pos) <= 8.0 && water(&self.world, d.pos))
-                    .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-            });
-            match seek.map(|d| (d.id, d.pos, d.stack)) {
-                Some((id, pos, stack)) if pos.distance(m.pos) < 1.4 => {
-                    self.drops.retain(|x| x.id != id);
-                    self.broadcast(ServerMsg::DropRemove { id }, None);
-                    if stack.n > 1 {
-                        self.spawn_drop(pos, Vec3::ZERO, Stack { n: stack.n - 1, ..stack }, 0.5);
-                    }
-                    m.hand = Some(Stack { n: 1, ..stack });
-                    m.iruka.hold_t = 0;
-                    m.iruka.seek = None;
-                    self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_PLAY);
-                }
-                Some((id, pos, _)) => {
-                    m.iruka.seek = Some(id);
-                    goal = Some((pos, CRUISE));
-                }
-                None => m.iruka.seek = None,
-            }
-        }
-        // Il siffle de temps en temps.
-        if self.rng.range(0, 400) == 0 {
-            self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_WHISTLE);
-        }
-        // Sinon, au hasard : un point d'eau a 10 blocs et 7 de haut, une fois sur dix quand il n'a plus de but.
-        let want = match goal {
-            Some((to, pace)) => (to - m.pos).normalize_or_zero() * pace,
-            None => {
-                if m.iruka.want == Vec3::ZERO || self.rng.range(0, 60) == 0 {
-                    let c = cell(m.pos);
-                    for _ in 0..10 {
-                        let p = [c[0] + self.rng.range(-10, 11), c[1] + self.rng.range(-3, 4), c[2] + self.rng.range(-10, 11)];
-                        let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-                        if water(&self.world, at) {
-                            m.iruka.want = (at - m.pos).normalize_or_zero() * CRUISE;
-                            break;
-                        }
-                    }
-                }
-                m.iruka.want
-            }
-        };
-        m.vel += (want - m.vel) * 0.1;
-        // Pres de la surface, il saute (DolphinJumpGoal) : en elan, de l'eau devant, de l'air dessus.
-        let flat = Vec3::new(m.vel.x, 0.0, m.vel.z);
-        if !under && m.iruka.jump_cd <= 0 && flat.length() > 2.0 && self.rng.range(0, 10) == 0 {
-            let ahead = m.pos + flat.normalize_or_zero() * 2.0;
-            if water(&self.world, ahead) && !water(&self.world, ahead + Vec3::Y * 1.2) {
-                m.vel = flat.normalize_or_zero() * 6.0 + Vec3::Y * 9.0;
-                m.iruka.jump_cd = 80 + self.rng.range(0, 80);
-                self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_JUMP);
-            }
-        }
-        if m.vel.x.abs() + m.vel.z.abs() > 0.2 {
-            let goal = m.vel.x.atan2(m.vel.z);
-            let turn = (goal - m.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
-            m.yaw += turn * 0.25;
-        }
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw * k, h * k, 0.0, DT);
-        m.on_ground = r.on_ground;
-        if r.hit_wall {
-            m.iruka.want = Vec3::ZERO;
-        }
-    }
-
-    /// A terre (TryFindWaterGoal) : il tombe, cherche l'eau a 8 blocs et s'y jette par bonds.
-    fn iruka_ashore(&mut self, m: &mut Mob, hw: f64, h: f64) {
-        m.vel.x *= 0.8;
-        m.vel.z *= 0.8;
-        m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
-        if m.on_ground && self.rng.range(0, 10) == 0 {
-            let c = cell(m.pos);
-            let mut best: Option<(Vec3, f64)> = None;
-            for dz in -8..=8 {
-                for dx in -8..=8 {
-                    for dy in -2..=1 {
-                        let p = Vec3::new((c[0] + dx) as f64 + 0.5, (c[1] + dy) as f64 + 0.5, (c[2] + dz) as f64 + 0.5);
-                        let d = p.distance(m.pos);
-                        if best.is_none_or(|b| d < b.1) && water(&self.world, p) {
-                            best = Some((p, d));
-                        }
-                    }
-                }
-            }
-            let dir = match best {
-                Some((p, _)) => Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).normalize_or_zero(),
-                None => {
-                    let a = self.rng.d() * std::f64::consts::TAU;
-                    Vec3::new(a.sin(), 0.0, a.cos())
-                }
-            };
-            m.vel = dir * 4.0 + Vec3::Y * 6.0;
-            m.yaw = dir.x.atan2(dir.z);
-        }
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-    }
-
     /// Un iruka frappe : sa bande, a 16 blocs (10 de haut), mord le meme agresseur (HurtByTargetGoal.setAlertOthers).
     pub(super) fn iruka_pod(&mut self, at: Vec3, who: u32) {
         for m in self.mobs.iter_mut().filter(|m| m.kind == mk::IRUKA && m.age >= 0.0 && m.iruka.foe.is_none()) {
@@ -382,6 +146,241 @@ impl Server {
                 m.yaw = std::f64::consts::PI * 0.6;
             }
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'iruka.
+    pub(super) fn iruka_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        let k = if m.age < 0.0 { 0.65 } else { 1.0 };
+        let wet = water(&self.srv.world, m.pos + Vec3::Y * (h * k * 0.5));
+        let under = water(&self.srv.world, m.pos + Vec3::Y * (h * k * 0.9));
+        // Frappe par un joueur : il le mord, et sa bande avec lui.
+        if m.iruka.seen_hp < 0.0 {
+            m.iruka.seen_hp = m.hp;
+        }
+        if m.hp < m.iruka.seen_hp && self.srv.rules.difficulty != shared::rules::PEACEFUL {
+            if let Some((who, _)) = m.slayer {
+                m.iruka.foe = Some(who);
+                acts.push(Act::Pod(m.pos, who));
+            }
+        }
+        m.iruka.seen_hp = m.hp;
+        m.iruka.jump_cd -= 1;
+        m.iruka.play_cd -= 1;
+        m.iruka.grace_cd -= 1;
+        // L'air, sous l'eau ; l'humidite, hors de l'eau et de la pluie.
+        if under {
+            m.iruka.air -= 1;
+            if m.iruka.air <= -20 {
+                m.iruka.air = 0;
+                m.hp -= 2.0;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        } else {
+            m.iruka.air = MAX_AIR;
+        }
+        let rained = self.srv.weather.rain && self.light_levels(cell(m.pos + Vec3::Y * h), true, 0).0 >= 15;
+        if wet || rained {
+            m.iruka.moist = MOIST;
+        } else {
+            m.iruka.moist -= 1;
+            if m.iruka.moist <= 0 && self.srv.tick % 10 == 0 {
+                m.hp -= 1.0;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+                self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_DRY);
+            }
+        }
+        if !wet {
+            self.iruka_ashore(m, hw * k, h * k);
+            return;
+        }
+        // Ce qu'il tient : il le lance devant lui apres un moment.
+        if let Some(st) = m.hand {
+            m.iruka.hold_t += 1;
+            if m.iruka.hold_t > 40 + self.rng.range(0, 60) {
+                let dir = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
+                self.spawn_drop(m.pos + dir * 0.6 + Vec3::Y * 0.4, dir * 6.0 + Vec3::Y * 2.0, st, 2.0);
+                m.hand = None;
+                m.iruka.hold_t = 0;
+                m.iruka.play_cd = self.rng.range(0, 100);
+                self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_PLAY);
+            }
+        }
+        let mut goal: Option<(Vec3, f64)> = None;
+        // Peu d'air : droit vers la surface.
+        if m.iruka.air < LOW_AIR {
+            goal = Some((m.pos + Vec3::Y * 4.0, CHASE));
+        }
+        // G23 : nourri de poisson, il mene a l'epave ou aux torii engloutis les plus proches (50 chunks, le tag
+        // dolphin_located), tant qu'il a 100 ticks d'air ; a 4 blocs (a plat) du but, ou sans but, il a fini.
+        if goal.is_none() && m.iruka.fed && m.iruka.air >= 100 {
+            if m.iruka.treasure.is_none() {
+                m.iruka.treasure = treasure_near(self.srv.world.graine(), m.pos);
+                if m.iruka.treasure.is_some() {
+                    acts.push(Act::Send(ServerMsg::Particles { kind: 17, pos: [m.pos.x, m.pos.y + 0.6, m.pos.z], delta: [0.4, 0.4, 0.4], speed: 0.0, count: 7 }));
+                } else {
+                    m.iruka.fed = false;
+                }
+            }
+            if let Some(t) = m.iruka.treasure {
+                let flat = Vec3::new(t.x - m.pos.x, 0.0, t.z - m.pos.z);
+                if flat.length() < 4.0 {
+                    (m.iruka.fed, m.iruka.treasure) = (false, None);
+                } else {
+                    let dive = (t.y - m.pos.y).clamp(-2.0, 2.0);
+                    goal = Some((m.pos + flat.normalize() * 8.0 + Vec3::Y * dive, CRUISE * 1.3));
+                }
+            }
+        }
+        // Son agresseur : il le poursuit et le mord.
+        if m.iruka.foe.is_some() && (self.srv.rules.difficulty == shared::rules::PEACEFUL || !players.iter().any(|p| Some(p.0) == m.iruka.foe && !p.3 && p.1.distance(m.pos) < 32.0)) {
+            m.iruka.foe = None;
+        }
+        if let (None, Some(p)) = (goal, m.iruka.foe.and_then(|f| players.iter().find(|p| p.0 == f))) {
+            let to = p.1 + Vec3::Y * 0.8;
+            let d = to - m.pos;
+            if d.length() < hw + 1.2 && m.atk_cd <= 0.0 {
+                m.atk_cd = 1.0;
+                acts.push(Act::Hurt(p.0, m.melee(), d.normalize_or_zero() * 6.0 + Vec3::Y * 3.0, m.id));
+                self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_BITE);
+            }
+            goal = Some((to, CHASE));
+        }
+        // Un joueur qui nage a 10 blocs : il nage avec lui, et lui donne sa grace.
+        if goal.is_none() {
+            let swimmer = self
+                .clients
+                .iter()
+                .filter(|(_, c)| c.ready && !c.dead && c.dim == self.srv.dim && c.sprinting && c.mode != shared::rules::SPECTATOR)
+                .map(|(id, c)| (*id, Vec3::from(c.pos)))
+                .filter(|(_, p)| p.distance(m.pos) < 10.0 && water(&self.srv.world, *p + Vec3::Y * 0.5))
+                .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
+            if let Some((pid, p)) = swimmer {
+                goal = Some((p + Vec3::Y * 0.5, ESCORT));
+                if m.iruka.grace_cd <= 0 && self.rng.range(0, 6) == 0 {
+                    m.iruka.grace_cd = 20;
+                    self.give_effect(pid, shared::effects::Effect::new(shared::effects::DOLPHINS_GRACE, 0, 100));
+                }
+            }
+        }
+        // Un joueur en barque a 5 blocs : il le suit.
+        if goal.is_none() {
+            let boater = self
+                .clients
+                .values()
+                .filter(|c| c.ready && !c.dead && c.dim == self.srv.dim && c.riding.is_some())
+                .map(|c| Vec3::from(c.pos))
+                .filter(|p| p.distance(m.pos) < 5.0 && water(&self.srv.world, *p - Vec3::Y * 0.3))
+                .min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)));
+            if let Some(p) = boater {
+                goal = Some((p - Vec3::Y * 0.5, CHASE));
+            }
+        }
+        // Ce qui flotte a 8 blocs : il va le prendre.
+        if goal.is_none() && m.hand.is_none() && m.iruka.play_cd <= 0 && m.age >= 0.0 {
+            let srv = self.srv;
+            let seek = m.iruka.seek.and_then(|id| srv.drops.iter().find(|d| d.id == id && self.reste(d) > 0)).or_else(|| {
+                if self.rng.range(0, 10) != 0 {
+                    return None;
+                }
+                srv.drops
+                    .iter()
+                    .filter(|d| d.delay <= 0.0 && self.reste(d) > 0 && d.pos.distance(m.pos) <= 8.0 && water(&srv.world, d.pos))
+                    .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+            });
+            match seek.map(|d| (d.id, d.pos, Stack { n: self.reste(d), ..d.stack })) {
+                Some((id, pos, stack)) if pos.distance(m.pos) < 1.4 => {
+                    self.ramasser(id, pos, stack);
+                    m.hand = Some(Stack { n: 1, ..stack });
+                    m.iruka.hold_t = 0;
+                    m.iruka.seek = None;
+                    self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_PLAY);
+                }
+                Some((id, pos, _)) => {
+                    m.iruka.seek = Some(id);
+                    goal = Some((pos, CRUISE));
+                }
+                None => m.iruka.seek = None,
+            }
+        }
+        // Il siffle de temps en temps.
+        if self.rng.range(0, 400) == 0 {
+            self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_WHISTLE);
+        }
+        // Sinon, au hasard : un point d'eau a 10 blocs et 7 de haut, une fois sur dix quand il n'a plus de but.
+        let want = match goal {
+            Some((to, pace)) => (to - m.pos).normalize_or_zero() * pace,
+            None => {
+                if m.iruka.want == Vec3::ZERO || self.rng.range(0, 60) == 0 {
+                    let c = cell(m.pos);
+                    for _ in 0..10 {
+                        let p = [c[0] + self.rng.range(-10, 11), c[1] + self.rng.range(-3, 4), c[2] + self.rng.range(-10, 11)];
+                        let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+                        if water(&self.srv.world, at) {
+                            m.iruka.want = (at - m.pos).normalize_or_zero() * CRUISE;
+                            break;
+                        }
+                    }
+                }
+                m.iruka.want
+            }
+        };
+        m.vel += (want - m.vel) * 0.1;
+        // Pres de la surface, il saute (DolphinJumpGoal) : en elan, de l'eau devant, de l'air dessus.
+        let flat = Vec3::new(m.vel.x, 0.0, m.vel.z);
+        if !under && m.iruka.jump_cd <= 0 && flat.length() > 2.0 && self.rng.range(0, 10) == 0 {
+            let ahead = m.pos + flat.normalize_or_zero() * 2.0;
+            if water(&self.srv.world, ahead) && !water(&self.srv.world, ahead + Vec3::Y * 1.2) {
+                m.vel = flat.normalize_or_zero() * 6.0 + Vec3::Y * 9.0;
+                m.iruka.jump_cd = 80 + self.rng.range(0, 80);
+                self.sound(cell(m.pos), shared::proto::sound::IRUKA, S_JUMP);
+            }
+        }
+        if m.vel.x.abs() + m.vel.z.abs() > 0.2 {
+            let goal = m.vel.x.atan2(m.vel.z);
+            let turn = (goal - m.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            m.yaw += turn * 0.25;
+        }
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw * k, h * k, 0.0, DT);
+        m.on_ground = r.on_ground;
+        if r.hit_wall {
+            m.iruka.want = Vec3::ZERO;
+        }
+    }
+
+    /// A terre (TryFindWaterGoal) : il tombe, cherche l'eau a 8 blocs et s'y jette par bonds.
+    fn iruka_ashore(&mut self, m: &mut Mob, hw: f64, h: f64) {
+        m.vel.x *= 0.8;
+        m.vel.z *= 0.8;
+        m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+        if m.on_ground && self.rng.range(0, 10) == 0 {
+            let c = cell(m.pos);
+            let mut best: Option<(Vec3, f64)> = None;
+            for dz in -8..=8 {
+                for dx in -8..=8 {
+                    for dy in -2..=1 {
+                        let p = Vec3::new((c[0] + dx) as f64 + 0.5, (c[1] + dy) as f64 + 0.5, (c[2] + dz) as f64 + 0.5);
+                        let d = p.distance(m.pos);
+                        if best.is_none_or(|b| d < b.1) && water(&self.srv.world, p) {
+                            best = Some((p, d));
+                        }
+                    }
+                }
+            }
+            let dir = match best {
+                Some((p, _)) => Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).normalize_or_zero(),
+                None => {
+                    let a = self.rng.d() * std::f64::consts::TAU;
+                    Vec3::new(a.sin(), 0.0, a.cos())
+                }
+            };
+            m.vel = dir * 4.0 + Vec3::Y * 6.0;
+            m.yaw = dir.x.atan2(dir.z);
+        }
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
     }
 }
 

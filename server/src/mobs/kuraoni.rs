@@ -178,15 +178,93 @@ impl Server {
         }
     }
 
+    /// Son cri touche `id` : 10 points (selon la difficulte) qu'aucune armure ne retient, un grand recul.
+    pub(super) fn kuraoni_sonic(&mut self, id: u32, from: Vec3, to: Vec3, by: u32) {
+        let dir = (to - from).normalize_or_zero();
+        self.sound(cell(from), shared::proto::sound::KURAONI, 5);
+        let knock = Vec3::new(dir.x * 2.5, dir.y * 0.5, dir.z * 2.5) * 20.0;
+        // G22 : une creature prend les 10 points, sans armure, et le recul selon sa resistance.
+        if id & MOB != 0 {
+            if let Some(v) = self.mobs.iter_mut().find(|v| v.id == id & !MOB && v.hp > 0.0) {
+                let d = taken(v, SONIC_DAMAGE);
+                v.hp -= d;
+                v.vel += knock * v.knock_k();
+                self.broadcast(ServerMsg::MobHurt { id: id & !MOB }, None);
+            }
+            return;
+        }
+        self.blame = Some(crate::sommeil::mob_label(mk::KURAONI));
+        let dmg = shared::rules::scale_damage(SONIC_DAMAGE, self.rules.difficulty);
+        if dmg > 0.0 {
+            self.hurt(id, dmg, crate::blessure::Dmg::Sonic, knock, false, shared::proto::blow::PLAIN);
+        }
+        let _ = by;
+    }
+
+    /// Kuraoni rode-t-il a `r` blocs de `at` ?
+    pub(crate) fn kuraoni_near(&self, at: Vec3, r: f64) -> bool {
+        self.mobs.iter().any(|m| m.kind == mk::KURAONI && !m.dead && m.pos.distance(at) <= r)
+    }
+
+    /// Fait sortir Kuraoni de terre pres du sakebi-goke en `p` (SpawnUtil.trySpawnMob : 20 essais, 5 blocs autour,
+    /// 6 de haut ou de bas, debout sur un bloc plein, la place libre pour son corps) ; faux s'il n'a pas de place.
+    pub(crate) fn kuraoni_summon(&mut self, p: [i32; 3]) -> bool {
+        for _ in 0..20 {
+            let x = p[0] + self.rng.range(-5, 6);
+            let z = p[2] + self.rng.range(-5, 6);
+            for dy in (-6..=6).rev() {
+                let y = p[1] + dy;
+                if !self.world.get([x, y - 1, z]).is_some_and(|(b, m)| blocks::solid(b, m)) {
+                    continue;
+                }
+                let pos = Vec3::new(x as f64 + 0.5, y as f64, z as f64 + 0.5);
+                if !self.fits(mk::KURAONI, pos) {
+                    continue;
+                }
+                let id = self.next_drop;
+                self.spawn_mob(mk::KURAONI, pos, 0.0, mk::max_hp(mk::KURAONI));
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    m.kuraoni.emerge = EMERGE;
+                    m.kuraoni.sniff_rest = 100;
+                }
+                self.sound([x, y, z], shared::proto::sound::KURAONI, 0);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// La demo de Kuraoni : il se dresse sur la sasayaki-goke, un autre sort de terre, un troisieme charge son cri.
+    pub(crate) fn demo_kuraoni(&mut self) {
+        self.demo_sasayaki();
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for (x, z, pose) in [(-3.0, 9.5, 0), (2.5, 8.5, 1), (0.0, 12.5, 2)] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::KURAONI, Vec3::new(o[0] as f64 + x, o[1] as f64, o[2] as f64 + z), 0.0, mk::max_hp(mk::KURAONI));
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.pet.kept = true;
+                m.yaw = std::f64::consts::PI;
+                m.kuraoni.still = true;
+                match pose {
+                    1 => m.kuraoni.emerge = EMERGE / 2,
+                    2 => m.kuraoni.sonic = 20,
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
     /// Un tick de Kuraoni, avant sa marche : sous terre, ses oreilles, son flair, sa colere, son rugissement, son cri,
     /// l'obscurite. Il choisit sa proie lui-meme (`m.target`).
     pub(super) fn kuraoni_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], scene: &super::compagnons::Scene, acts: &mut Vec<Act>) {
-        let tick = self.tick;
+        let tick = self.srv.tick;
         let at = cell(m.pos);
         m.unseen = 0;
         m.hunt = None;
         let me = m.id;
-        if self.rules.difficulty == shared::rules::PEACEFUL {
+        if self.srv.rules.difficulty == shared::rules::PEACEFUL {
             m.dead = true;
             return;
         }
@@ -372,84 +450,8 @@ impl Server {
             m.kuraoni.disturbance = None;
             return None;
         }
-        let want = steer(&self.world, m, spot, speed * mk::pace(0.7), self.rules.difficulty, &mut self.rng, paths);
+        let want = steer(&self.srv.world, m, spot, speed * mk::pace(0.7), self.srv.rules.difficulty, &mut self.rng, paths);
         Some((want, Some(want)))
-    }
-
-    /// Son cri touche `id` : 10 points (selon la difficulte) qu'aucune armure ne retient, un grand recul.
-    pub(super) fn kuraoni_sonic(&mut self, id: u32, from: Vec3, to: Vec3, by: u32) {
-        let dir = (to - from).normalize_or_zero();
-        self.sound(cell(from), shared::proto::sound::KURAONI, 5);
-        let knock = Vec3::new(dir.x * 2.5, dir.y * 0.5, dir.z * 2.5) * 20.0;
-        // G22 : une creature prend les 10 points, sans armure, et le recul selon sa resistance.
-        if id & MOB != 0 {
-            if let Some(v) = self.mobs.iter_mut().find(|v| v.id == id & !MOB && v.hp > 0.0) {
-                let d = taken(v, SONIC_DAMAGE);
-                v.hp -= d;
-                v.vel += knock * v.knock_k();
-                self.broadcast(ServerMsg::MobHurt { id: id & !MOB }, None);
-            }
-            return;
-        }
-        self.blame = Some(crate::sommeil::mob_label(mk::KURAONI));
-        let dmg = shared::rules::scale_damage(SONIC_DAMAGE, self.rules.difficulty);
-        if dmg > 0.0 {
-            self.hurt(id, dmg, crate::blessure::Dmg::Sonic, knock, false, shared::proto::blow::PLAIN);
-        }
-        let _ = by;
-    }
-
-    /// Kuraoni rode-t-il a `r` blocs de `at` ?
-    pub(crate) fn kuraoni_near(&self, at: Vec3, r: f64) -> bool {
-        self.mobs.iter().any(|m| m.kind == mk::KURAONI && !m.dead && m.pos.distance(at) <= r)
-    }
-
-    /// Fait sortir Kuraoni de terre pres du sakebi-goke en `p` (SpawnUtil.trySpawnMob : 20 essais, 5 blocs autour,
-    /// 6 de haut ou de bas, debout sur un bloc plein, la place libre pour son corps) ; faux s'il n'a pas de place.
-    pub(crate) fn kuraoni_summon(&mut self, p: [i32; 3]) -> bool {
-        for _ in 0..20 {
-            let x = p[0] + self.rng.range(-5, 6);
-            let z = p[2] + self.rng.range(-5, 6);
-            for dy in (-6..=6).rev() {
-                let y = p[1] + dy;
-                if !self.world.get([x, y - 1, z]).is_some_and(|(b, m)| blocks::solid(b, m)) {
-                    continue;
-                }
-                let pos = Vec3::new(x as f64 + 0.5, y as f64, z as f64 + 0.5);
-                if !self.fits(mk::KURAONI, pos) {
-                    continue;
-                }
-                let id = self.next_drop;
-                self.spawn_mob(mk::KURAONI, pos, 0.0, mk::max_hp(mk::KURAONI));
-                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
-                    m.kuraoni.emerge = EMERGE;
-                    m.kuraoni.sniff_rest = 100;
-                }
-                self.sound([x, y, z], shared::proto::sound::KURAONI, 0);
-                return true;
-            }
-        }
-        false
-    }
-
-    /// La demo de Kuraoni : il se dresse sur la sasayaki-goke, un autre sort de terre, un troisieme charge son cri.
-    pub(crate) fn demo_kuraoni(&mut self) {
-        self.demo_sasayaki();
-        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
-        for (x, z, pose) in [(-3.0, 9.5, 0), (2.5, 8.5, 1), (0.0, 12.5, 2)] {
-            let id = self.next_drop;
-            self.spawn_mob(mk::KURAONI, Vec3::new(o[0] as f64 + x, o[1] as f64, o[2] as f64 + z), 0.0, mk::max_hp(mk::KURAONI));
-            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
-                m.pet.kept = true;
-                m.yaw = std::f64::consts::PI;
-                m.kuraoni.still = true;
-                match pose {
-                    1 => m.kuraoni.emerge = EMERGE / 2,
-                    2 => m.kuraoni.sonic = 20,
-                    _ => {}
-                }
-            }
-        }
     }
 }
 

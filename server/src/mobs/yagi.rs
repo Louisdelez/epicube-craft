@@ -117,198 +117,6 @@ impl Server {
         }
     }
 
-    /// Un tick de yagi, avant la vie animale commune : la charge, le grand saut. Renvoie sa vitesse voulue et son
-    /// regard quand l'un l'emporte.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn yagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
-        // En l'air, le grand saut l'emporte.
-        if let Some(v) = m.yagi.leap {
-            if m.on_ground && m.vel.y <= 0.0 {
-                m.yagi.leap = None;
-            } else {
-                return Some((v, Some(v.normalize_or_zero())));
-            }
-        }
-        m.yagi.ram_cd -= 1;
-        m.yagi.jump_cd -= 1;
-        if busy {
-            m.yagi.ram = None;
-            return None;
-        }
-        if let Some(w) = self.ram_step(m, scene, players, speed, paths, acts) {
-            return Some(w);
-        }
-        if m.yagi.jump_cd <= 0 && m.on_ground && m.panic <= 0.0 {
-            m.yagi.jump_cd = self.rng.range(600, 1201);
-            if let Some(v) = self.long_jump(m) {
-                m.vel = v;
-                let flat = Vec3::new(v.x, 0.0, v.z);
-                m.yagi.leap = Some(flat);
-                self.sound(cell(m.pos), shared::proto::sound::YAGI, S_JUMP);
-                return Some((flat, Some(flat.normalize_or_zero())));
-            }
-        }
-        None
-    }
-
-    /// La charge (PrepareRamNearestTarget, RamTarget).
-    fn ram_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        if m.yagi.ram.is_none() {
-            if m.yagi.ram_cd > 0 || m.panic > 0.0 || m.love > 0.0 {
-                return None;
-            }
-            let eye = m.pos + Vec3::Y * 1.1;
-            let seen = |p: Vec3, h: f64| shared::path::sees(&self.world, eye, p + Vec3::Y * h * 0.8);
-            let mut best: Option<(Cible, f64)> = None;
-            for p in players.iter().filter(|p| !p.3) {
-                let d = p.1.distance(m.pos);
-                if d < 16.0 && best.is_none_or(|b| d < b.1) && seen(p.1, 1.8) {
-                    best = Some((Cible::Player(p.0), d));
-                }
-            }
-            for b in scene.bodies.iter().filter(|b| b.id != m.id && b.kind != mk::YAGI && !mk::vehicle(b.kind)) {
-                let d = b.pos.distance(m.pos);
-                if d < 16.0 && best.is_none_or(|x| d < x.1) && seen(b.pos, b.h) {
-                    best = Some((Cible::Mob(b.id), d));
-                }
-            }
-            let (c, _) = best?;
-            m.yagi.ram = Some(Ram::Prepare(c, 0));
-        }
-        let ram = m.yagi.ram?;
-        match ram {
-            Ram::Prepare(c, t) => {
-                let Some((at, _)) = self.ram_target(c, players, scene) else {
-                    m.yagi.ram = None;
-                    return None;
-                };
-                let to = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
-                let d = to.length();
-                let dir = to.normalize_or_zero();
-                if t == 0 && !(RAM_MIN..=RAM_MAX).contains(&d) {
-                    // Se placer a 4 a 7 blocs, dans l'axe.
-                    if d > 16.0 {
-                        m.yagi.ram = None;
-                        return None;
-                    }
-                    let spot = at - dir * ((RAM_MIN + RAM_MAX) * 0.5);
-                    let want = steer(&self.world, m, Vec3::new(spot.x, m.pos.y, spot.z), speed * mk::pace(1.25), self.rules.difficulty, &mut self.rng, paths);
-                    return Some((want, Some(dir)));
-                }
-                if t == 0 {
-                    self.sound(cell(m.pos), shared::proto::sound::YAGI, S_PREPARE);
-                }
-                if t + 1 >= RAM_PREPARE {
-                    m.yagi.ram = Some(Ram::Charge(c, Vec3::new(at.x, m.pos.y, at.z), dir, 0));
-                } else {
-                    m.yagi.ram = Some(Ram::Prepare(c, t + 1));
-                }
-                Some((Vec3::ZERO, Some(dir)))
-            }
-            Ram::Charge(c, goal, dir, t) => {
-                let hw = m.dims().0;
-                let baby = m.age < 0.0;
-                // Ce qu'il touche, la cible ou une autre creature.
-                let hit_player = players.iter().find(|p| !p.3 && flat(p.1 - m.pos) < hw + 0.6 && (p.1.y - m.pos.y).abs() < 1.6).map(|p| p.0);
-                let hit_mob = scene.bodies.iter().find(|b| b.id != m.id && b.kind != mk::YAGI && !mk::vehicle(b.kind) && flat(b.pos - m.pos) < hw + b.hw + 0.3 && (b.pos.y - m.pos.y).abs() < 1.3).map(|b| b.id);
-                let (dmg, push) = if baby { (1.0, 1.0) } else { (mk::melee(mk::YAGI), 2.5) };
-                // Le recul : la force du coup (ici l'elan du yagi lance) en blocs par tick, 0,4 vers le haut.
-                let knock = dir * push * 17.5 + Vec3::Y * 8.0;
-                if let Some(p) = hit_player {
-                    acts.push(Act::Hurt(p, dmg, knock, m.id));
-                } else if let Some(v) = hit_mob {
-                    acts.push(Act::Ram(v, dmg, knock, m.id));
-                }
-                let ahead = cell(m.pos + dir * (hw + 0.4));
-                let wall = [ahead, [ahead[0], ahead[1] + 1, ahead[2]]].into_iter().find_map(|q| self.world.get(q).map(|x| x.0).filter(|b| blocks::solid(*b, 0)));
-                let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-                let arrived = flat.length() < 0.6 || flat.dot(dir) < 0.0;
-                if hit_player.is_some() || hit_mob.is_some() || wall.is_some() || arrived || t >= RAM_LIMIT {
-                    if hit_player.is_some() || hit_mob.is_some() {
-                        self.sound(cell(m.pos), shared::proto::sound::YAGI, S_RAM);
-                    } else if wall.is_some_and(snaps_horn) && m.age >= 0.0 {
-                        self.snap_horn(m, dir);
-                    }
-                    m.yagi.ram = None;
-                    m.yagi.ram_cd = ram_rest(m, &mut self.rng);
-                    return Some((Vec3::ZERO, Some(dir)));
-                }
-                let _ = c;
-                m.yagi.ram = Some(Ram::Charge(c, goal, dir, t + 1));
-                Some((dir * speed * RAM_SPEED, Some(dir)))
-            }
-        }
-    }
-
-    /// Une corne se brise contre ce qu'il a heurte (Goat.dropHorn) : l'une des deux qu'il a encore, au hasard ; elle
-    /// tombe, horagai de l'un de ses quatre airs.
-    fn snap_horn(&mut self, m: &mut Mob, dir: Vec3) {
-        let v = m.pet.variant as i16;
-        let horns: Vec<i16> = [st::LEFT_HORN, st::RIGHT_HORN].into_iter().filter(|h| v & h != 0).collect();
-        if horns.is_empty() {
-            return;
-        }
-        let h = horns[self.rng.range(0, horns.len() as i32) as usize];
-        m.pet.variant = (v & !h) as u8;
-        let tune = self.rng.range(0, 4) as u64 + if screaming(m) { 4 } else { 0 };
-        let at = m.pos + Vec3::Y * 1.0;
-        self.spawn_drop(at, -dir * 2.0 + Vec3::Y * 3.0, Stack { art: tune, ..Stack::new(items::HORAGAI, 1) }, 0.5);
-        self.sound(cell(m.pos), shared::proto::sound::YAGI, S_HORN);
-    }
-
-    /// Le grand saut (LongJumpToRandomPos) : un point a 5 blocs alentour, ou il tient debout, qu'il atteint d'un
-    /// bond sans rien heurter. Renvoie l'elan du saut.
-    fn long_jump(&mut self, m: &Mob) -> Option<Vec3> {
-        let (hw, h) = m.dims();
-        let from = m.pos;
-        let c = cell(from);
-        // Les points ou il tiendrait debout (findJumpCandidates), puis vingt essais au hasard parmi eux.
-        let mut spots = Vec::new();
-        for dy in -JUMP_REACH..=JUMP_REACH {
-            for dz in -JUMP_REACH..=JUMP_REACH {
-                for dx in -JUMP_REACH..=JUMP_REACH {
-                    if dx.abs() <= 1 && dz.abs() <= 1 {
-                        continue;
-                    }
-                    let foot = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    let below = self.world.get([foot[0], foot[1] - 1, foot[2]]);
-                    if below.is_some_and(|(b, bm)| blocks::solid(b, bm) && b != WATER && b != LAVA) && self.world.get(foot).is_some_and(|(b, _)| b == AIR) {
-                        spots.push(foot);
-                    }
-                }
-            }
-        }
-        for _ in 0..20 {
-            if spots.is_empty() {
-                break;
-            }
-            let foot = spots.swap_remove(self.rng.range(0, spots.len() as i32) as usize);
-            let to = Vec3::new(foot[0] as f64 + 0.5, foot[1] as f64, foot[2] as f64 + 0.5);
-            if overlaps(&self.world, to, hw, h) {
-                continue;
-            }
-            // Le bond le moins vif qui y mene, sous la pesanteur du jeu (28 blocs par seconde par seconde).
-            let d = to - from;
-            let flat = Vec3::new(d.x, 0.0, d.z);
-            let best = (4..=12)
-                .map(|k| k as f64 * 0.1)
-                .map(|t| (t, flat / t + Vec3::Y * (d.y / t + 14.0 * t)))
-                .filter(|(_, v)| v.length() <= JUMP_MAX_SPEED && v.y > 0.0)
-                .min_by(|a, b| a.1.length().total_cmp(&b.1.length()));
-            let Some((t, v)) = best else { continue };
-            // Rien sur sa trajectoire.
-            let clear = (1..10).all(|i| {
-                let s = t * i as f64 / 10.0;
-                let p = from + Vec3::new(v.x * s, v.y * s - 14.0 * s * s, v.z * s);
-                !overlaps(&self.world, p + Vec3::Y * 0.05, hw * 0.9, h * 0.95)
-            });
-            if clear {
-                return Some(v);
-            }
-        }
-        None
-    }
-
     /// Le coup de tete d'un yagi sur une creature : ses points, son recul ; un animal s'enfuit.
     pub(super) fn mob_rammed(&mut self, victim: u32, dmg: f64, knock: Vec3, by: u32) {
         let from = self.mobs.iter().find(|m| m.id == by).map(|m| m.pos);
@@ -411,6 +219,200 @@ impl Server {
                 m.yagi.jump_cd = 100_000;
             }
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de yagi, avant la vie animale commune : la charge, le grand saut. Renvoie sa vitesse voulue et son
+    /// regard quand l'un l'emporte.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn yagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+        // En l'air, le grand saut l'emporte.
+        if let Some(v) = m.yagi.leap {
+            if m.on_ground && m.vel.y <= 0.0 {
+                m.yagi.leap = None;
+            } else {
+                return Some((v, Some(v.normalize_or_zero())));
+            }
+        }
+        m.yagi.ram_cd -= 1;
+        m.yagi.jump_cd -= 1;
+        if busy {
+            m.yagi.ram = None;
+            return None;
+        }
+        if let Some(w) = self.ram_step(m, scene, players, speed, paths, acts) {
+            return Some(w);
+        }
+        if m.yagi.jump_cd <= 0 && m.on_ground && m.panic <= 0.0 {
+            m.yagi.jump_cd = self.rng.range(600, 1201);
+            if let Some(v) = self.long_jump(m) {
+                m.vel = v;
+                let flat = Vec3::new(v.x, 0.0, v.z);
+                m.yagi.leap = Some(flat);
+                self.sound(cell(m.pos), shared::proto::sound::YAGI, S_JUMP);
+                return Some((flat, Some(flat.normalize_or_zero())));
+            }
+        }
+        None
+    }
+
+    /// La charge (PrepareRamNearestTarget, RamTarget).
+    fn ram_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        if m.yagi.ram.is_none() {
+            if m.yagi.ram_cd > 0 || m.panic > 0.0 || m.love > 0.0 {
+                return None;
+            }
+            let eye = m.pos + Vec3::Y * 1.1;
+            let seen = |p: Vec3, h: f64| shared::path::sees(&self.srv.world, eye, p + Vec3::Y * h * 0.8);
+            let mut best: Option<(Cible, f64)> = None;
+            for p in players.iter().filter(|p| !p.3) {
+                let d = p.1.distance(m.pos);
+                if d < 16.0 && best.is_none_or(|b| d < b.1) && seen(p.1, 1.8) {
+                    best = Some((Cible::Player(p.0), d));
+                }
+            }
+            for b in scene.bodies.iter().filter(|b| b.id != m.id && b.kind != mk::YAGI && !mk::vehicle(b.kind)) {
+                let d = b.pos.distance(m.pos);
+                if d < 16.0 && best.is_none_or(|x| d < x.1) && seen(b.pos, b.h) {
+                    best = Some((Cible::Mob(b.id), d));
+                }
+            }
+            let (c, _) = best?;
+            m.yagi.ram = Some(Ram::Prepare(c, 0));
+        }
+        let ram = m.yagi.ram?;
+        match ram {
+            Ram::Prepare(c, t) => {
+                let Some((at, _)) = self.ram_target(c, players, scene) else {
+                    m.yagi.ram = None;
+                    return None;
+                };
+                let to = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
+                let d = to.length();
+                let dir = to.normalize_or_zero();
+                if t == 0 && !(RAM_MIN..=RAM_MAX).contains(&d) {
+                    // Se placer a 4 a 7 blocs, dans l'axe.
+                    if d > 16.0 {
+                        m.yagi.ram = None;
+                        return None;
+                    }
+                    let spot = at - dir * ((RAM_MIN + RAM_MAX) * 0.5);
+                    let want = steer(&self.srv.world, m, Vec3::new(spot.x, m.pos.y, spot.z), speed * mk::pace(1.25), self.srv.rules.difficulty, &mut self.rng, paths);
+                    return Some((want, Some(dir)));
+                }
+                if t == 0 {
+                    self.sound(cell(m.pos), shared::proto::sound::YAGI, S_PREPARE);
+                }
+                if t + 1 >= RAM_PREPARE {
+                    m.yagi.ram = Some(Ram::Charge(c, Vec3::new(at.x, m.pos.y, at.z), dir, 0));
+                } else {
+                    m.yagi.ram = Some(Ram::Prepare(c, t + 1));
+                }
+                Some((Vec3::ZERO, Some(dir)))
+            }
+            Ram::Charge(c, goal, dir, t) => {
+                let hw = m.dims().0;
+                let baby = m.age < 0.0;
+                // Ce qu'il touche, la cible ou une autre creature.
+                let hit_player = players.iter().find(|p| !p.3 && flat(p.1 - m.pos) < hw + 0.6 && (p.1.y - m.pos.y).abs() < 1.6).map(|p| p.0);
+                let hit_mob = scene.bodies.iter().find(|b| b.id != m.id && b.kind != mk::YAGI && !mk::vehicle(b.kind) && flat(b.pos - m.pos) < hw + b.hw + 0.3 && (b.pos.y - m.pos.y).abs() < 1.3).map(|b| b.id);
+                let (dmg, push) = if baby { (1.0, 1.0) } else { (mk::melee(mk::YAGI), 2.5) };
+                // Le recul : la force du coup (ici l'elan du yagi lance) en blocs par tick, 0,4 vers le haut.
+                let knock = dir * push * 17.5 + Vec3::Y * 8.0;
+                if let Some(p) = hit_player {
+                    acts.push(Act::Hurt(p, dmg, knock, m.id));
+                } else if let Some(v) = hit_mob {
+                    acts.push(Act::Ram(v, dmg, knock, m.id));
+                }
+                let ahead = cell(m.pos + dir * (hw + 0.4));
+                let wall = [ahead, [ahead[0], ahead[1] + 1, ahead[2]]].into_iter().find_map(|q| self.srv.world.get(q).map(|x| x.0).filter(|b| blocks::solid(*b, 0)));
+                let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+                let arrived = flat.length() < 0.6 || flat.dot(dir) < 0.0;
+                if hit_player.is_some() || hit_mob.is_some() || wall.is_some() || arrived || t >= RAM_LIMIT {
+                    if hit_player.is_some() || hit_mob.is_some() {
+                        self.sound(cell(m.pos), shared::proto::sound::YAGI, S_RAM);
+                    } else if wall.is_some_and(snaps_horn) && m.age >= 0.0 {
+                        self.snap_horn(m, dir);
+                    }
+                    m.yagi.ram = None;
+                    m.yagi.ram_cd = ram_rest(m, &mut self.rng);
+                    return Some((Vec3::ZERO, Some(dir)));
+                }
+                let _ = c;
+                m.yagi.ram = Some(Ram::Charge(c, goal, dir, t + 1));
+                Some((dir * speed * RAM_SPEED, Some(dir)))
+            }
+        }
+    }
+
+    /// Une corne se brise contre ce qu'il a heurte (Goat.dropHorn) : l'une des deux qu'il a encore, au hasard ; elle
+    /// tombe, horagai de l'un de ses quatre airs.
+    fn snap_horn(&mut self, m: &mut Mob, dir: Vec3) {
+        let v = m.pet.variant as i16;
+        let horns: Vec<i16> = [st::LEFT_HORN, st::RIGHT_HORN].into_iter().filter(|h| v & h != 0).collect();
+        if horns.is_empty() {
+            return;
+        }
+        let h = horns[self.rng.range(0, horns.len() as i32) as usize];
+        m.pet.variant = (v & !h) as u8;
+        let tune = self.rng.range(0, 4) as u64 + if screaming(m) { 4 } else { 0 };
+        let at = m.pos + Vec3::Y * 1.0;
+        self.spawn_drop(at, -dir * 2.0 + Vec3::Y * 3.0, Stack { art: tune, ..Stack::new(items::HORAGAI, 1) }, 0.5);
+        self.sound(cell(m.pos), shared::proto::sound::YAGI, S_HORN);
+    }
+
+    /// Le grand saut (LongJumpToRandomPos) : un point a 5 blocs alentour, ou il tient debout, qu'il atteint d'un
+    /// bond sans rien heurter. Renvoie l'elan du saut.
+    fn long_jump(&mut self, m: &Mob) -> Option<Vec3> {
+        let (hw, h) = m.dims();
+        let from = m.pos;
+        let c = cell(from);
+        // Les points ou il tiendrait debout (findJumpCandidates), puis vingt essais au hasard parmi eux.
+        let mut spots = Vec::new();
+        for dy in -JUMP_REACH..=JUMP_REACH {
+            for dz in -JUMP_REACH..=JUMP_REACH {
+                for dx in -JUMP_REACH..=JUMP_REACH {
+                    if dx.abs() <= 1 && dz.abs() <= 1 {
+                        continue;
+                    }
+                    let foot = [c[0] + dx, c[1] + dy, c[2] + dz];
+                    let below = self.srv.world.get([foot[0], foot[1] - 1, foot[2]]);
+                    if below.is_some_and(|(b, bm)| blocks::solid(b, bm) && b != WATER && b != LAVA) && self.srv.world.get(foot).is_some_and(|(b, _)| b == AIR) {
+                        spots.push(foot);
+                    }
+                }
+            }
+        }
+        for _ in 0..20 {
+            if spots.is_empty() {
+                break;
+            }
+            let foot = spots.swap_remove(self.rng.range(0, spots.len() as i32) as usize);
+            let to = Vec3::new(foot[0] as f64 + 0.5, foot[1] as f64, foot[2] as f64 + 0.5);
+            if overlaps(&self.srv.world, to, hw, h) {
+                continue;
+            }
+            // Le bond le moins vif qui y mene, sous la pesanteur du jeu (28 blocs par seconde par seconde).
+            let d = to - from;
+            let flat = Vec3::new(d.x, 0.0, d.z);
+            let best = (4..=12)
+                .map(|k| k as f64 * 0.1)
+                .map(|t| (t, flat / t + Vec3::Y * (d.y / t + 14.0 * t)))
+                .filter(|(_, v)| v.length() <= JUMP_MAX_SPEED && v.y > 0.0)
+                .min_by(|a, b| a.1.length().total_cmp(&b.1.length()));
+            let Some((t, v)) = best else { continue };
+            // Rien sur sa trajectoire.
+            let clear = (1..10).all(|i| {
+                let s = t * i as f64 / 10.0;
+                let p = from + Vec3::new(v.x * s, v.y * s - 14.0 * s * s, v.z * s);
+                !overlaps(&self.srv.world, p + Vec3::Y * 0.05, hw * 0.9, h * 0.95)
+            });
+            if clear {
+                return Some(v);
+            }
+        }
+        None
     }
 }
 
@@ -519,7 +521,7 @@ mod tests {
         for _ in 0..40 {
             let goat = srv.mobs.iter().position(|m| m.id == y).unwrap();
             let me = srv.mobs.remove(goat);
-            let found = srv.long_jump(&me);
+            let found = srv.en_tour(0, |t| t.long_jump(&me));
             srv.mobs.push(me);
             if let Some(v) = found {
                 jumped = Some(v);

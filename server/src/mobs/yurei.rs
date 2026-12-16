@@ -48,10 +48,23 @@ fn first_hit(world: &World, from: Vec3, to: Vec3) -> Option<[i32; 3]> {
     (0..=n).map(|k| cell(from + d * (k as f64 / n as f64))).find(|q| world.get(*q).is_some_and(|(b, _)| b != AIR))
 }
 
-impl Server {
+
+/// Ce regard (oeil, direction) fixe-t-il la tete `head` (EnderMan.isLookingAtMe) ?
+pub(crate) fn stares(world: &World, eye: Vec3, look: Vec3, head: Vec3) -> bool {
+    let to = head - eye;
+    let d = to.length();
+    d > 0.0 && look.dot(to / d) > 1.0 - 0.025 / d && shared::path::sees(world, eye, head)
+}
+
+/// Le joueur porte-t-il une kabocha sculptee sur la tete (EnderMan.isLookingAtMe) ?
+pub(crate) fn masked(c: &crate::Client) -> bool {
+    c.armor[items::HEAD as usize].is_some_and(|st| st.id == CARVED_KABOCHA as u16)
+}
+
+impl crate::tour::Tour<'_> {
     /// Le yurei emporte ou repose un bloc.
     pub(super) fn yurei_blocks(&mut self, m: &mut Mob) {
-        if m.kind != mk::SHADE || m.hp <= 0.0 || !self.game.on(shared::gamerules::MOB_GRIEFING) {
+        if m.kind != mk::SHADE || m.hp <= 0.0 || !self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
             return;
         }
         let base = cell(m.pos);
@@ -65,11 +78,11 @@ impl Server {
                     (m.pos.y + self.rng.d() * 3.0).floor() as i32,
                     (m.pos.z - 2.0 + self.rng.d() * 4.0).floor() as i32,
                 ];
-                let Some((b, _)) = self.world.get(p) else { return };
+                let Some((b, _)) = self.srv.world.get(p) else { return };
                 let from = Vec3::new(base[0] as f64 + 0.5, p[1] as f64 + 0.5, base[2] as f64 + 0.5);
                 let to = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-                if holdable(b) && first_hit(&self.world, from, to) == Some(p) {
-                    self.world.set(p, AIR, 0);
+                if holdable(b) && !self.touche(p) && first_hit(&self.srv.world, from, to) == Some(p) {
+                    self.poser(p, AIR, 0);
                     m.hand = Some(Stack::new(b as u16, 1));
                 }
             }
@@ -83,14 +96,14 @@ impl Server {
                     (m.pos.z - 1.0 + self.rng.d() * 2.0).floor() as i32,
                 ];
                 let b = st.id as B;
-                let free = self.world.get(p).is_some_and(|(x, _)| x == AIR);
-                let floor = self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|(x, xm)| x != AIR && x != BEDROCK && blocks::solid(x, xm) && shape(x) == Shape::Cube);
+                let free = self.srv.world.get(p).is_some_and(|(x, _)| x == AIR);
+                let floor = self.srv.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|(x, xm)| x != AIR && x != BEDROCK && blocks::solid(x, xm) && shape(x) == Shape::Cube);
                 // Personne d'autre que lui dans la case.
                 let inside = |q: Vec3, hw: f64, h: f64| q.x + hw > p[0] as f64 && q.x - hw < p[0] as f64 + 1.0 && q.z + hw > p[2] as f64 && q.z - hw < p[2] as f64 + 1.0 && q.y + h > p[1] as f64 && q.y < p[1] as f64 + 1.0;
-                let clear = !self.mobs.iter().any(|o| o.hp > 0.0 && { let (ohw, oh) = o.dims(); inside(o.pos, ohw, oh) })
-                    && !self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && inside(Vec3::from(c.pos), 0.3, 1.8));
-                if free && floor && clear && survives(&self.world, b, p) {
-                    self.world.set(p, b, 0);
+                let clear = !self.srv.mobs.iter().any(|o| o.hp > 0.0 && { let (ohw, oh) = o.dims(); inside(o.pos, ohw, oh) })
+                    && !self.srv.clients.values().any(|c| c.ready && !c.dead && c.dim == self.srv.dim && inside(Vec3::from(c.pos), 0.3, 1.8));
+                if free && floor && clear && !self.touche(p) && survives(&self.srv.world, b, p) {
+                    self.poser(p, b, 0);
                     m.hand = None;
                 }
             }
@@ -136,34 +149,22 @@ impl Server {
         let (cx, cz) = (x.floor() as i32, z.floor() as i32);
         let mut cy = y.floor() as i32;
         for _ in 0..64 {
-            match self.world.get([cx, cy - 1, cz]) {
+            match self.srv.world.get([cx, cy - 1, cz]) {
                 Some((b, bm)) if blocks::solid(b, bm) => break,
                 Some(_) => cy -= 1,
                 None => return false,
             }
         }
         let dest = Vec3::new(cx as f64 + 0.5, cy as f64, cz as f64 + 0.5);
-        let dry = (0..3).all(|dy| self.world.get([cx, cy + dy, cz]).is_some_and(|(b, _)| b != WATER && b != LAVA));
-        let floor = self.world.get([cx, cy - 1, cz]).is_some_and(|(b, bm)| blocks::solid(b, bm));
-        if !dry || !floor || overlaps(&self.world, dest, hw, h) {
+        let dry = (0..3).all(|dy| self.srv.world.get([cx, cy + dy, cz]).is_some_and(|(b, _)| b != WATER && b != LAVA));
+        let floor = self.srv.world.get([cx, cy - 1, cz]).is_some_and(|(b, bm)| blocks::solid(b, bm));
+        if !dry || !floor || overlaps(&self.srv.world, dest, hw, h) {
             return false;
         }
         (m.pos, m.vel, m.tp_cd, m.seat) = (dest, Vec3::ZERO, 1.0, None);
         m.path.clear();
         true
     }
-}
-
-/// Ce regard (oeil, direction) fixe-t-il la tete `head` (EnderMan.isLookingAtMe) ?
-pub(crate) fn stares(world: &World, eye: Vec3, look: Vec3, head: Vec3) -> bool {
-    let to = head - eye;
-    let d = to.length();
-    d > 0.0 && look.dot(to / d) > 1.0 - 0.025 / d && shared::path::sees(world, eye, head)
-}
-
-/// Le joueur porte-t-il une kabocha sculptee sur la tete (EnderMan.isLookingAtMe) ?
-pub(crate) fn masked(c: &crate::Client) -> bool {
-    c.armor[items::HEAD as usize].is_some_and(|st| st.id == CARVED_KABOCHA as u16)
 }
 
 #[cfg(test)]
@@ -203,8 +204,9 @@ mod tests {
         }
         let id = srv.next_drop;
         srv.spawn_mob(mk::SHADE, Vec3::new(0.5, y, 0.5), 0.0, 40.0);
+        // Une chance sur vingt par tick de tenter, et la case tiree au hasard dans 60 : une prise attendue en 500 ticks.
         let mut taken = false;
-        for _ in 0..400 {
+        for _ in 0..5000 {
             if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == id) {
                 m.pos = Vec3::new(0.5, y, 0.5);
             }
@@ -222,7 +224,7 @@ mod tests {
         srv.game.set(shared::gamerules::MOB_GRIEFING, "faux").unwrap();
         let mut m = srv.mobs.iter().position(|m| m.id == id).map(|k| srv.mobs.swap_remove(k)).unwrap();
         for _ in 0..5000 {
-            srv.yurei_blocks(&mut m);
+            srv.en_tour(0, |t| t.yurei_blocks(&mut m));
         }
         assert!(m.hand.is_some());
         srv.game.set(shared::gamerules::MOB_GRIEFING, "vrai").unwrap();
@@ -230,7 +232,7 @@ mod tests {
         let mut put = false;
         for _ in 0..40_000 {
             m.pos = Vec3::new(0.5, y, 0.5);
-            srv.yurei_blocks(&mut m);
+            srv.en_tour(0, |t| t.yurei_blocks(&mut m));
             if m.hand.is_none() {
                 put = true;
                 break;
@@ -250,14 +252,14 @@ mod tests {
         (m.pos, m.target, m.hand) = (Vec3::new(-3.5, y, 0.5), Some(1), None);
         let start = m.pos.distance(Vec3::new(36.5, y, 0.5));
         for _ in 0..40 {
-            srv.yurei_step(&mut m, Some((Vec3::new(36.5, y, 0.5), false)));
+            srv.en_tour(0, |t| t.yurei_step(&mut m, Some((Vec3::new(36.5, y, 0.5), false))));
         }
         assert!(m.pos.distance(Vec3::new(36.5, y, 0.5)) < start - 8.0, "il s'est rapproche : {:?}", m.pos);
         // Fixe a 10 blocs, il se fige ; a 3 blocs, il s'eclipse.
         m.pos = Vec3::new(26.5, y, 0.5);
-        assert!(srv.yurei_step(&mut m, Some((Vec3::new(36.5, y, 0.5), true))));
+        assert!(srv.en_tour(0, |t| t.yurei_step(&mut m, Some((Vec3::new(36.5, y, 0.5), true)))));
         m.pos = Vec3::new(33.5, y, 0.5);
-        assert!(!srv.yurei_step(&mut m, Some((Vec3::new(36.5, y, 0.5), true))));
+        assert!(!srv.en_tour(0, |t| t.yurei_step(&mut m, Some((Vec3::new(36.5, y, 0.5), true)))));
         assert!(m.pos.distance(Vec3::new(33.5, y, 0.5)) > 1.0, "eclipse");
     }
 }

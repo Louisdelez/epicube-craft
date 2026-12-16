@@ -79,50 +79,6 @@ pub(super) fn rolls_instead(world: &World, m: &mut Mob) -> bool {
 }
 
 impl Server {
-    /// Un tick de senzankō : ses ecailles, la menace, sa boule. `bodies` : les creatures alentour.
-    pub(super) fn senzanko_step(&mut self, m: &mut Mob, bodies: &[(u8, Vec3)]) -> Option<(Vec3, Option<Vec3>)> {
-        // Adulte, il perd une ecaille de temps en temps.
-        if m.age >= 0.0 {
-            if m.senzanko.scute <= 0 {
-                m.senzanko.scute = self.rng.range(SCUTE_MIN, SCUTE_MAX + 1);
-            } else {
-                m.senzanko.scute -= 1;
-                if m.senzanko.scute == 0 {
-                    self.spawn_drop(m.pos + Vec3::Y * 0.3, Vec3::ZERO, Stack::new(items::SENZANKO_UROKO, 1), 0.5);
-                    self.sound(cell(m.pos), shared::proto::sound::SENZANKO, S_SCUTE);
-                }
-            }
-        }
-        let (hw, h) = m.dims();
-        let near = |p: Vec3| (p.x - m.pos.x).abs() <= hw + 7.0 && (p.z - m.pos.z).abs() <= hw + 7.0 && p.y >= m.pos.y - 2.0 && p.y <= m.pos.y + h + 2.0;
-        let threat = bodies.iter().any(|(k, p)| undead(*k) && near(*p))
-            || self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR && (c.sprinting || c.riding.is_some()) && near(Vec3::from(c.pos)));
-        if m.senzanko.rolled {
-            if !can_roll(&self.world, m) && (m.on_ground || in_water(&self.world, m)) {
-                m.senzanko.rolled = false;
-            } else if threat {
-                m.senzanko.calm = 0;
-            } else {
-                m.senzanko.calm += 1;
-                if m.senzanko.calm >= CALM_TICKS {
-                    m.senzanko.rolled = false;
-                }
-            }
-            if !m.senzanko.rolled {
-                self.sound(cell(m.pos), shared::proto::sound::SENZANKO, S_UNROLL);
-                return None;
-            }
-            return Some((Vec3::ZERO, None));
-        }
-        if threat && can_roll(&self.world, m) {
-            m.senzanko.rolled = true;
-            m.senzanko.calm = 0;
-            self.sound(cell(m.pos), shared::proto::sound::SENZANKO, S_ROLL);
-            return Some((Vec3::ZERO, None));
-        }
-        None
-    }
-
     /// EPICUBE_DEMO=senzanko : un coin de terre seche devant le joueur ; deux senzankō, l'un roule en boule, un
     /// petit ; des ecailles a terre.
     pub(crate) fn demo_senzanko(&mut self) {
@@ -177,6 +133,52 @@ impl Server {
                 m.yaw = std::f64::consts::PI;
             }
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de senzankō : ses ecailles, la menace, sa boule. `bodies` : les creatures alentour.
+    pub(super) fn senzanko_step(&mut self, m: &mut Mob, bodies: &[(u8, Vec3)]) -> Option<(Vec3, Option<Vec3>)> {
+        // Adulte, il perd une ecaille de temps en temps.
+        if m.age >= 0.0 {
+            if m.senzanko.scute <= 0 {
+                m.senzanko.scute = self.rng.range(SCUTE_MIN, SCUTE_MAX + 1);
+            } else {
+                m.senzanko.scute -= 1;
+                if m.senzanko.scute == 0 {
+                    self.spawn_drop(m.pos + Vec3::Y * 0.3, Vec3::ZERO, Stack::new(items::SENZANKO_UROKO, 1), 0.5);
+                    self.sound(cell(m.pos), shared::proto::sound::SENZANKO, S_SCUTE);
+                }
+            }
+        }
+        let (hw, h) = m.dims();
+        let near = |p: Vec3| (p.x - m.pos.x).abs() <= hw + 7.0 && (p.z - m.pos.z).abs() <= hw + 7.0 && p.y >= m.pos.y - 2.0 && p.y <= m.pos.y + h + 2.0;
+        let threat = bodies.iter().any(|(k, p)| undead(*k) && near(*p))
+            || self.srv.clients.values().any(|c| c.ready && !c.dead && c.dim == self.srv.dim && c.mode != shared::rules::SPECTATOR && (c.sprinting || c.riding.is_some()) && near(Vec3::from(c.pos)));
+        if m.senzanko.rolled {
+            if !can_roll(&self.srv.world, m) && (m.on_ground || in_water(&self.srv.world, m)) {
+                m.senzanko.rolled = false;
+            } else if threat {
+                m.senzanko.calm = 0;
+            } else {
+                m.senzanko.calm += 1;
+                if m.senzanko.calm >= CALM_TICKS {
+                    m.senzanko.rolled = false;
+                }
+            }
+            if !m.senzanko.rolled {
+                self.sound(cell(m.pos), shared::proto::sound::SENZANKO, S_UNROLL);
+                return None;
+            }
+            return Some((Vec3::ZERO, None));
+        }
+        if threat && can_roll(&self.srv.world, m) {
+            m.senzanko.rolled = true;
+            m.senzanko.calm = 0;
+            self.sound(cell(m.pos), shared::proto::sound::SENZANKO, S_ROLL);
+            return Some((Vec3::ZERO, None));
+        }
+        None
     }
 }
 

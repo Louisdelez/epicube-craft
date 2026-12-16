@@ -117,102 +117,6 @@ impl Server {
         best.map(|b| b.1)
     }
 
-    /// Un tick de sanglier de Yomi : sa conversion, sa cible, sa fuite, sa charge.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn boar_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        let yama = m.kind == mk::YAMA_INOSHISHI;
-        let baby = m.age < 0.0;
-        m.ino.hit_cd -= 1;
-        // Hors de Yomi, le yama-inoshishi devient tatari-gami.
-        if yama && self.dim != 1 {
-            m.ino.away += 1;
-            if m.ino.away > CONVERT {
-                m.kind = mk::TATARIGAMI;
-                m.hp = m.max_hp();
-                (m.target, m.nob.foe, m.panic, m.love) = (None, None, 0.0, 0.0);
-                acts.push(Act::Send(Self::mob_msg(m)));
-                self.sound(cell(m.pos), shared::proto::sound::INOSHISHI, 2);
-                return None;
-            }
-        } else {
-            m.ino.away = 0;
-        }
-        // Le petit qui a peur fuit (voir `boar_struck`).
-        if m.panic > 0.0 {
-            return None;
-        }
-        if let Some(p) = m.target.take() {
-            m.nob.foe = Some(Foe::Player(p));
-        }
-        let at = |f: Foe| match f {
-            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
-            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
-        };
-        let range = m.follow_range();
-        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > range * 2.0)) {
-            m.nob.foe = None;
-        }
-        // Le voile d'un portail : il le fuit, et n'attaque pas.
-        if yama {
-            m.ino.scan -= 1;
-            if m.ino.scan <= 0 {
-                m.ino.scan = 20;
-                m.ino.repel = self.boar_repellent(m.pos);
-            }
-            if let Some(r) = m.ino.repel {
-                m.nob.foe = None;
-                let away = Vec3::new(m.pos.x - r.x, 0.0, m.pos.z - r.z).normalize_or_zero();
-                return Some((away * speed, Some(away)));
-            }
-        }
-        // Le petit yama-inoshishi n'attaque pas.
-        if yama && baby {
-            m.nob.foe = None;
-            return None;
-        }
-        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
-        if m.nob.foe.is_none() && self.rng.range(0, 10) == 0 {
-            let sees = |p: Vec3, h: f64| shared::path::sees(&self.world, eye, p + Vec3::Y * h * 0.85);
-            let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
-            let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= SIGHT && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| (Foe::Player(p.0), p.1));
-            // Le tatari-gami s'en prend aussi a toute creature, sauf les siens et la lanterne hantee.
-            let mob = (!yama)
-                .then(|| {
-                    scene
-                        .bodies
-                        .iter()
-                        .filter(|b| b.id != m.id && !matches!(b.kind, mk::TATARIGAMI | mk::BOMBYX) && !mk::spectral(b.kind) && !mk::vehicle(b.kind))
-                        .filter(|b| b.pos.distance(m.pos) <= SIGHT && sees(b.pos, b.h))
-                        .min_by(|a, b| near(&a.pos, &b.pos))
-                        .map(|b| (Foe::Mob(b.id), b.pos))
-                })
-                .flatten();
-            m.nob.foe = match (player, mob) {
-                (Some(p), Some(b)) => Some(if p.1.distance(m.pos) <= b.1.distance(m.pos) { p.0 } else { b.0 }),
-                (p, b) => p.or(b).map(|x| x.0),
-            };
-        }
-        let foe = m.nob.foe?;
-        let (goal, h, thw) = at(foe)?;
-        let (hw, mh) = m.dims();
-        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-        let dir = flat.normalize_or_zero();
-        let reach = flat.x.abs() < hw + thw + 0.8 && flat.z.abs() < hw + thw + 0.8 && goal.y < m.pos.y + mh && goal.y + h > m.pos.y;
-        let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-        if reach && m.ino.hit_cd <= 0 && shared::path::sees(&self.world, eye, goal + Vec3::Y * h * 0.85) {
-            m.ino.hit_cd = HIT_CD;
-            let dmg = blow(baby, &mut self.rng);
-            let fling = if baby { Vec3::ZERO } else { throw(dir, 0.0, &mut self.rng) };
-            let knock = dir * 7.0 + Vec3::Y * 4.5 + fling;
-            acts.push(match foe {
-                Foe::Player(p) => Act::Hurt(p, dmg, knock, m.id),
-                Foe::Mob(v) => Act::Hack(v, dmg, knock, m.id),
-            });
-            self.sound(cell(m.pos), shared::proto::sound::INOSHISHI, if yama { 0 } else { 1 });
-        }
-        Some((want, Some(dir)))
-    }
-
     /// Un sanglier de Yomi frappe par un joueur (HoglinAi.wasHurtBy) : le petit s'enfuit 5 a 20 s, et les adultes qui
     /// le voient chargent ; l'adulte charge, et y entraine les adultes qui le voient.
     pub(crate) fn boar_struck(&mut self, mob_id: u32, player: u32) {
@@ -274,6 +178,104 @@ impl Server {
                 }
             }
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de sanglier de Yomi : sa conversion, sa cible, sa fuite, sa charge.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn boar_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        let yama = m.kind == mk::YAMA_INOSHISHI;
+        let baby = m.age < 0.0;
+        m.ino.hit_cd -= 1;
+        // Hors de Yomi, le yama-inoshishi devient tatari-gami.
+        if yama && self.srv.dim != 1 {
+            m.ino.away += 1;
+            if m.ino.away > CONVERT {
+                m.kind = mk::TATARIGAMI;
+                m.hp = m.max_hp();
+                (m.target, m.nob.foe, m.panic, m.love) = (None, None, 0.0, 0.0);
+                acts.push(Act::Send(Server::mob_msg(m)));
+                self.sound(cell(m.pos), shared::proto::sound::INOSHISHI, 2);
+                return None;
+            }
+        } else {
+            m.ino.away = 0;
+        }
+        // Le petit qui a peur fuit (voir `boar_struck`).
+        if m.panic > 0.0 {
+            return None;
+        }
+        if let Some(p) = m.target.take() {
+            m.nob.foe = Some(Foe::Player(p));
+        }
+        let at = |f: Foe| match f {
+            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
+            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
+        };
+        let range = m.follow_range();
+        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > range * 2.0)) {
+            m.nob.foe = None;
+        }
+        // Le voile d'un portail : il le fuit, et n'attaque pas.
+        if yama {
+            m.ino.scan -= 1;
+            if m.ino.scan <= 0 {
+                m.ino.scan = 20;
+                m.ino.repel = self.boar_repellent(m.pos);
+            }
+            if let Some(r) = m.ino.repel {
+                m.nob.foe = None;
+                let away = Vec3::new(m.pos.x - r.x, 0.0, m.pos.z - r.z).normalize_or_zero();
+                return Some((away * speed, Some(away)));
+            }
+        }
+        // Le petit yama-inoshishi n'attaque pas.
+        if yama && baby {
+            m.nob.foe = None;
+            return None;
+        }
+        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
+        if m.nob.foe.is_none() && self.rng.range(0, 10) == 0 {
+            let sees = |p: Vec3, h: f64| shared::path::sees(&self.srv.world, eye, p + Vec3::Y * h * 0.85);
+            let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
+            let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= SIGHT && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| (Foe::Player(p.0), p.1));
+            // Le tatari-gami s'en prend aussi a toute creature, sauf les siens et la lanterne hantee.
+            let mob = (!yama)
+                .then(|| {
+                    scene
+                        .bodies
+                        .iter()
+                        .filter(|b| b.id != m.id && !matches!(b.kind, mk::TATARIGAMI | mk::BOMBYX) && !mk::spectral(b.kind) && !mk::vehicle(b.kind))
+                        .filter(|b| b.pos.distance(m.pos) <= SIGHT && sees(b.pos, b.h))
+                        .min_by(|a, b| near(&a.pos, &b.pos))
+                        .map(|b| (Foe::Mob(b.id), b.pos))
+                })
+                .flatten();
+            m.nob.foe = match (player, mob) {
+                (Some(p), Some(b)) => Some(if p.1.distance(m.pos) <= b.1.distance(m.pos) { p.0 } else { b.0 }),
+                (p, b) => p.or(b).map(|x| x.0),
+            };
+        }
+        let foe = m.nob.foe?;
+        let (goal, h, thw) = at(foe)?;
+        let (hw, mh) = m.dims();
+        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        let reach = flat.x.abs() < hw + thw + 0.8 && flat.z.abs() < hw + thw + 0.8 && goal.y < m.pos.y + mh && goal.y + h > m.pos.y;
+        let want = if flat.length() > hw + thw + 0.3 { steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+        if reach && m.ino.hit_cd <= 0 && shared::path::sees(&self.srv.world, eye, goal + Vec3::Y * h * 0.85) {
+            m.ino.hit_cd = HIT_CD;
+            let dmg = blow(baby, &mut self.rng);
+            let fling = if baby { Vec3::ZERO } else { throw(dir, 0.0, &mut self.rng) };
+            let knock = dir * 7.0 + Vec3::Y * 4.5 + fling;
+            acts.push(match foe {
+                Foe::Player(p) => Act::Hurt(p, dmg, knock, m.id),
+                Foe::Mob(v) => Act::Hack(v, dmg, knock, m.id),
+            });
+            self.sound(cell(m.pos), shared::proto::sound::INOSHISHI, if yama { 0 } else { 1 });
+        }
+        Some((want, Some(dir)))
     }
 }
 

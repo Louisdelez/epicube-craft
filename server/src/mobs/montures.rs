@@ -514,199 +514,6 @@ impl Server {
         }
     }
 
-    /// Un tick de monture, avant ses buts ordinaires : cabrage, broutage, soin, elan du sanglier, posture du rakuda ;
-    /// l'equide sauvage monte court en tous sens et finit par faire confiance ou desarconner ; la kamoshika vise ;
-    /// le cavalier qui tient les renes.
-    pub(super) fn steed_step(&mut self, m: &mut Mob, rider: Option<&Rider>, scene: &compagnons::Scene, speed: f64, acts: &mut Vec<Act>) -> Lead {
-        let equine = mk::equine(m.kind);
-        let s = &mut m.steed;
-        s.rear = (s.rear - 1).max(0);
-        if s.rear == 0 {
-            s.slide = false;
-        }
-        s.dash = (s.dash - 1).max(0);
-        s.pose = s.pose.saturating_add(1);
-        if equine && self.rng.range(0, 900) == 0 && m.hp < m.max_hp() {
-            m.hp = (m.hp + 1.0).min(m.max_hp());
-        }
-        let saddle = saddled(&self.world, m.id);
-        let tame = tamed(m);
-        let controlled = rider.is_some_and(|r| if equine { tame && saddle } else { saddle && r.stick });
-        // Il broute (une chance sur 300 par tick, sur l'herbe, sans cavalier), 50 ticks durant.
-        let carried = !m.ride.seats.is_empty();
-        let s = &mut m.steed;
-        if mk::grazes(m.kind) && s.eat == 0 && !carried && self.rng.range(0, 300) == 0 && self.world.get(cell(m.pos - Vec3::Y * 0.5)).is_some_and(|x| x.0 == GRASS) {
-            s.eat = 1;
-        }
-        if s.eat > 0 {
-            s.eat += 1;
-            if s.eat > 50 || carried {
-                s.eat = 0;
-            }
-        }
-        // Montee par une creature (l'oni sur son kusare-uma, le samourai squelette sur son hone-uma) : elle va ou la
-        // mene son cavalier, a sa propre vitesse (Mob.getControllingPassenger, getNavigation).
-        if matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Mob(_))) {
-            let s = &mut m.steed;
-            s.crazy = None;
-            if s.rear > 0 {
-                return Lead::Still;
-            }
-            let pace = walk_speed(m);
-            return match m.steed.led.take() {
-                Some((w, f)) => Lead::Aim(w * pace, f.unwrap_or(Vec3::ZERO)),
-                None => Lead::Still,
-            };
-        }
-        if mk::camel_kind(m.kind) {
-            self.camel_pose(m, rider.filter(|_| controlled));
-        }
-        let s = &mut m.steed;
-        if controlled {
-            let r = rider.expect("cavalier");
-            if let Some((t, total)) = s.boost {
-                s.boost = (t + 1 <= total).then_some((t + 1, total));
-            }
-            s.crazy = None;
-            return Lead::Reins { yaw: r.yaw, keys: r.keys };
-        }
-        s.boost = None;
-        if let (Some(r), true, false) = (rider, equine, tame) {
-            // RunAroundLikeCrazyGoal : il file vers un point a 5 blocs, a 1,2.
-            if s.crazy.is_none_or(|to| Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).length() < 1.0) {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                let d = 1.0 + self.rng.d() * 4.0;
-                s.crazy = Some(m.pos + Vec3::new(a.sin() * d, 0.0, a.cos() * d));
-            }
-            let to = s.crazy.unwrap_or(m.pos);
-            let want = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero() * speed * mk::pace(1.2);
-            if self.rng.range(0, 50) == 0 {
-                let max = mk::max_temper(m.kind);
-                if s.temper > 0 && self.rng.range(0, max) < s.temper {
-                    // Il fait confiance a son cavalier.
-                    m.pet.owner = Some(r.key.clone());
-                    s.crazy = None;
-                    let text = match m.kind {
-                        mk::UMA => "L'uma vous fait confiance",
-                        mk::ROBA => "La roba vous fait confiance",
-                        mk::KAMOSHIKA => "La kamoshika vous fait confiance",
-                        mk::KUSARE_UMA => "Le kusare-uma vous fait confiance",
-                        mk::HONE_UMA => "Le hone-uma vous fait confiance",
-                        _ => "Le raba vous fait confiance",
-                    };
-                    self.info(r.id, text);
-                    self.emaki_due.push((r.id, shared::emaki::ev::TAMED));
-                    return Lead::Free;
-                }
-                s.temper = (s.temper + 5).min(max);
-                s.crazy = None;
-                s.rear = 20;
-                acts.push(Act::Eject(m.id));
-                return Lead::Still;
-            }
-            return Lead::Crazy(want);
-        }
-        s.crazy = None;
-        if s.eat > 0 || s.rear > 0 || settled(m) {
-            return Lead::Still;
-        }
-        // En caravane, elle ne crache pas (le but de la caravane passe avant celui du tir).
-        if m.kind == mk::KAMOSHIKA && !m.leash.trailing {
-            if let Some(lead) = self.llama_aim(m, scene, speed, acts) {
-                return lead;
-            }
-        }
-        Lead::Free
-    }
-
-    /// La posture du rakuda (Camel, CamelAi.RandomSitting) : frappe ou dans l'eau, il se leve d'un coup ; mene, il se
-    /// leve quand son conducteur pousse en avant ; sinon, au sol, apres 20 s dans sa posture, il s'assied ou se leve
-    /// de lui-meme de temps en temps (il ne s'assied pas en fuyant).
-    fn camel_pose(&mut self, m: &mut Mob, driver: Option<&Rider>) {
-        let wet = self.world.get(cell(m.pos + Vec3::Y * 0.2)).is_some_and(|(b, _)| b == WATER);
-        let s = &mut m.steed;
-        if s.sit && (wet || m.panic > 0.0) {
-            s.sit = false;
-            s.pose = mk::STAND_UP;
-            return;
-        }
-        if let Some(r) = driver {
-            if s.sit && s.pose >= mk::SIT_DOWN && r.keys & shared::proto::steer::FORWARD != 0 {
-                s.sit = false;
-                s.pose = 0;
-            }
-            return;
-        }
-        if !m.on_ground || wet || s.pose < mk::SIT_MIN {
-            return;
-        }
-        if s.sit {
-            if self.rng.range(0, 80) == 0 {
-                s.sit = false;
-                s.pose = 0;
-            }
-        } else if m.panic <= 0.0 && self.rng.range(0, 320) == 0 {
-            s.sit = true;
-            s.pose = 0;
-        }
-    }
-
-    /// La kamoshika vise (LlamaHurtByTargetGoal, LlamaAttackWolfGoal, RangedAttackGoal) : qui l'a frappee, sinon un
-    /// okami sauvage a 10 blocs (un essai sur 16 par tick). Elle approche a 1,25 tant qu'elle est a plus de 20 blocs
-    /// ou ne voit pas sa cible depuis 5 ticks, la regarde, crache 40 ticks apres l'avoir prise pour cible puis toutes
-    /// les 40 ticks ; une vengeance s'arrete au premier crachat.
-    fn llama_aim(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, acts: &mut Vec<Act>) -> Option<Lead> {
-        use compagnons::Foe;
-        let s = &mut m.steed;
-        if s.foe.is_none() && self.rng.range(0, 16) == 0 {
-            s.foe = scene
-                .bodies
-                .iter()
-                .filter(|b| b.kind == mk::OKAMI && !b.tame && b.pos.distance(m.pos) <= 10.0)
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                .map(|b| (Foe::Mob(b.id), false));
-        }
-        let (foe, revenge) = s.foe?;
-        let reach = if revenge { mk::follow_range(mk::KAMOSHIKA) } else { 10.0 };
-        let target = match foe {
-            Foe::Player(p) => scene.poses.get(&p).map(|x| (x.0, 1.8)),
-            Foe::Mob(o) => scene.body(o).filter(|b| revenge || !b.tame).map(|b| (b.pos, b.h)),
-        };
-        let Some((at, th)) = target.filter(|(at, _)| at.distance(m.pos) <= reach) else {
-            (s.foe, s.spit, s.seen) = (None, -1, 0);
-            return None;
-        };
-        let (_, h) = mk::size(mk::KAMOSHIKA);
-        let eye = m.pos + Vec3::Y * h * 0.85;
-        let sees = shared::path::sees(&self.world, eye, at + Vec3::Y * th * 0.85);
-        s.seen = if sees { s.seen + 1 } else { 0 };
-        let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
-        let dir = flat.normalize_or_zero();
-        let near = at.distance(m.pos) <= SPIT_RANGE && s.seen >= 5;
-        let want = if near { Vec3::ZERO } else { dir * speed * mk::pace(1.25) };
-        s.spit -= 1;
-        if s.spit == 0 {
-            if sees {
-                // Le crachat part devant elle, sous ses yeux, vers le tiers de la hauteur de sa cible, releve de 0,2
-                // par bloc (Llama.spit, LlamaSpit).
-                let from = m.pos + dir * (2.0 * mk::size(mk::KAMOSHIKA).0 + 1.0) * 0.5 + Vec3::Y * (h * 0.85 - 0.1);
-                let mut aim = Vec3::new(at.x - from.x, at.y + th / 3.0 - from.y, at.z - from.z);
-                aim.y += (aim.x * aim.x + aim.z * aim.z).sqrt() * 0.2;
-                let w = 0.0172275 * SPIT_SPREAD;
-                let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * w;
-                acts.push(Act::Spit(from, (aim.normalize_or_zero() + noise) * SPIT_SPEED, m.id));
-                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_KAMOSHIKA_CRACHE }));
-                s.spit = 40;
-                if revenge {
-                    (s.foe, s.spit, s.seen) = (None, -1, 0);
-                }
-            }
-        } else if s.spit < 0 {
-            s.spit = 40;
-        }
-        Some(Lead::Aim(want, dir))
-    }
-
     /// La foudre qui tombe en piege (ServerLevel.tickThunder) : un hone-uma piege, sans blessure ni feu.
     pub(crate) fn trap_horse(&mut self, at: Vec3) {
         self.broadcast(ServerMsg::Lightning { pos: at.to_array() }, None);
@@ -1143,6 +950,202 @@ impl Server {
             0
         };
         (kind, Steed::new(stats, 0), variant)
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de monture, avant ses buts ordinaires : cabrage, broutage, soin, elan du sanglier, posture du rakuda ;
+    /// l'equide sauvage monte court en tous sens et finit par faire confiance ou desarconner ; la kamoshika vise ;
+    /// le cavalier qui tient les renes.
+    pub(super) fn steed_step(&mut self, m: &mut Mob, rider: Option<&Rider>, scene: &compagnons::Scene, speed: f64, acts: &mut Vec<Act>) -> Lead {
+        let equine = mk::equine(m.kind);
+        let s = &mut m.steed;
+        s.rear = (s.rear - 1).max(0);
+        if s.rear == 0 {
+            s.slide = false;
+        }
+        s.dash = (s.dash - 1).max(0);
+        s.pose = s.pose.saturating_add(1);
+        if equine && self.rng.range(0, 900) == 0 && m.hp < m.max_hp() {
+            m.hp = (m.hp + 1.0).min(m.max_hp());
+        }
+        let saddle = saddled(&self.srv.world, m.id);
+        let tame = tamed(m);
+        let controlled = rider.is_some_and(|r| if equine { tame && saddle } else { saddle && r.stick });
+        // Il broute (une chance sur 300 par tick, sur l'herbe, sans cavalier), 50 ticks durant.
+        let carried = !m.ride.seats.is_empty();
+        let s = &mut m.steed;
+        if mk::grazes(m.kind) && s.eat == 0 && !carried && self.rng.range(0, 300) == 0 && self.srv.world.get(cell(m.pos - Vec3::Y * 0.5)).is_some_and(|x| x.0 == GRASS) {
+            s.eat = 1;
+        }
+        if s.eat > 0 {
+            s.eat += 1;
+            if s.eat > 50 || carried {
+                s.eat = 0;
+            }
+        }
+        // Montee par une creature (l'oni sur son kusare-uma, le samourai squelette sur son hone-uma) : elle va ou la
+        // mene son cavalier, a sa propre vitesse (Mob.getControllingPassenger, getNavigation).
+        if matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Mob(_))) {
+            let s = &mut m.steed;
+            s.crazy = None;
+            if s.rear > 0 {
+                return Lead::Still;
+            }
+            let pace = walk_speed(m);
+            return match m.steed.led.take() {
+                Some((w, f)) => Lead::Aim(w * pace, f.unwrap_or(Vec3::ZERO)),
+                None => Lead::Still,
+            };
+        }
+        if mk::camel_kind(m.kind) {
+            self.camel_pose(m, rider.filter(|_| controlled));
+        }
+        let s = &mut m.steed;
+        if controlled {
+            let r = rider.expect("cavalier");
+            if let Some((t, total)) = s.boost {
+                s.boost = (t + 1 <= total).then_some((t + 1, total));
+            }
+            s.crazy = None;
+            return Lead::Reins { yaw: r.yaw, keys: r.keys };
+        }
+        s.boost = None;
+        if let (Some(r), true, false) = (rider, equine, tame) {
+            // RunAroundLikeCrazyGoal : il file vers un point a 5 blocs, a 1,2.
+            if s.crazy.is_none_or(|to| Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).length() < 1.0) {
+                let a = self.rng.d() * std::f64::consts::TAU;
+                let d = 1.0 + self.rng.d() * 4.0;
+                s.crazy = Some(m.pos + Vec3::new(a.sin() * d, 0.0, a.cos() * d));
+            }
+            let to = s.crazy.unwrap_or(m.pos);
+            let want = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero() * speed * mk::pace(1.2);
+            if self.rng.range(0, 50) == 0 {
+                let max = mk::max_temper(m.kind);
+                if s.temper > 0 && self.rng.range(0, max) < s.temper {
+                    // Il fait confiance a son cavalier.
+                    m.pet.owner = Some(r.key.clone());
+                    s.crazy = None;
+                    let text = match m.kind {
+                        mk::UMA => "L'uma vous fait confiance",
+                        mk::ROBA => "La roba vous fait confiance",
+                        mk::KAMOSHIKA => "La kamoshika vous fait confiance",
+                        mk::KUSARE_UMA => "Le kusare-uma vous fait confiance",
+                        mk::HONE_UMA => "Le hone-uma vous fait confiance",
+                        _ => "Le raba vous fait confiance",
+                    };
+                    self.info(r.id, text);
+                    let id = r.id;
+                    self.plus(move |s| s.emaki_due.push((id, shared::emaki::ev::TAMED)));
+                    return Lead::Free;
+                }
+                s.temper = (s.temper + 5).min(max);
+                s.crazy = None;
+                s.rear = 20;
+                acts.push(Act::Eject(m.id));
+                return Lead::Still;
+            }
+            return Lead::Crazy(want);
+        }
+        s.crazy = None;
+        if s.eat > 0 || s.rear > 0 || settled(m) {
+            return Lead::Still;
+        }
+        // En caravane, elle ne crache pas (le but de la caravane passe avant celui du tir).
+        if m.kind == mk::KAMOSHIKA && !m.leash.trailing {
+            if let Some(lead) = self.llama_aim(m, scene, speed, acts) {
+                return lead;
+            }
+        }
+        Lead::Free
+    }
+
+    /// La posture du rakuda (Camel, CamelAi.RandomSitting) : frappe ou dans l'eau, il se leve d'un coup ; mene, il se
+    /// leve quand son conducteur pousse en avant ; sinon, au sol, apres 20 s dans sa posture, il s'assied ou se leve
+    /// de lui-meme de temps en temps (il ne s'assied pas en fuyant).
+    fn camel_pose(&mut self, m: &mut Mob, driver: Option<&Rider>) {
+        let wet = self.srv.world.get(cell(m.pos + Vec3::Y * 0.2)).is_some_and(|(b, _)| b == WATER);
+        let s = &mut m.steed;
+        if s.sit && (wet || m.panic > 0.0) {
+            s.sit = false;
+            s.pose = mk::STAND_UP;
+            return;
+        }
+        if let Some(r) = driver {
+            if s.sit && s.pose >= mk::SIT_DOWN && r.keys & shared::proto::steer::FORWARD != 0 {
+                s.sit = false;
+                s.pose = 0;
+            }
+            return;
+        }
+        if !m.on_ground || wet || s.pose < mk::SIT_MIN {
+            return;
+        }
+        if s.sit {
+            if self.rng.range(0, 80) == 0 {
+                s.sit = false;
+                s.pose = 0;
+            }
+        } else if m.panic <= 0.0 && self.rng.range(0, 320) == 0 {
+            s.sit = true;
+            s.pose = 0;
+        }
+    }
+
+    /// La kamoshika vise (LlamaHurtByTargetGoal, LlamaAttackWolfGoal, RangedAttackGoal) : qui l'a frappee, sinon un
+    /// okami sauvage a 10 blocs (un essai sur 16 par tick). Elle approche a 1,25 tant qu'elle est a plus de 20 blocs
+    /// ou ne voit pas sa cible depuis 5 ticks, la regarde, crache 40 ticks apres l'avoir prise pour cible puis toutes
+    /// les 40 ticks ; une vengeance s'arrete au premier crachat.
+    fn llama_aim(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, acts: &mut Vec<Act>) -> Option<Lead> {
+        use compagnons::Foe;
+        let s = &mut m.steed;
+        if s.foe.is_none() && self.rng.range(0, 16) == 0 {
+            s.foe = scene
+                .bodies
+                .iter()
+                .filter(|b| b.kind == mk::OKAMI && !b.tame && b.pos.distance(m.pos) <= 10.0)
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|b| (Foe::Mob(b.id), false));
+        }
+        let (foe, revenge) = s.foe?;
+        let reach = if revenge { mk::follow_range(mk::KAMOSHIKA) } else { 10.0 };
+        let target = match foe {
+            Foe::Player(p) => scene.poses.get(&p).map(|x| (x.0, 1.8)),
+            Foe::Mob(o) => scene.body(o).filter(|b| revenge || !b.tame).map(|b| (b.pos, b.h)),
+        };
+        let Some((at, th)) = target.filter(|(at, _)| at.distance(m.pos) <= reach) else {
+            (s.foe, s.spit, s.seen) = (None, -1, 0);
+            return None;
+        };
+        let (_, h) = mk::size(mk::KAMOSHIKA);
+        let eye = m.pos + Vec3::Y * h * 0.85;
+        let sees = shared::path::sees(&self.srv.world, eye, at + Vec3::Y * th * 0.85);
+        s.seen = if sees { s.seen + 1 } else { 0 };
+        let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        let near = at.distance(m.pos) <= SPIT_RANGE && s.seen >= 5;
+        let want = if near { Vec3::ZERO } else { dir * speed * mk::pace(1.25) };
+        s.spit -= 1;
+        if s.spit == 0 {
+            if sees {
+                // Le crachat part devant elle, sous ses yeux, vers le tiers de la hauteur de sa cible, releve de 0,2
+                // par bloc (Llama.spit, LlamaSpit).
+                let from = m.pos + dir * (2.0 * mk::size(mk::KAMOSHIKA).0 + 1.0) * 0.5 + Vec3::Y * (h * 0.85 - 0.1);
+                let mut aim = Vec3::new(at.x - from.x, at.y + th / 3.0 - from.y, at.z - from.z);
+                aim.y += (aim.x * aim.x + aim.z * aim.z).sqrt() * 0.2;
+                let w = 0.0172275 * SPIT_SPREAD;
+                let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * w;
+                acts.push(Act::Spit(from, (aim.normalize_or_zero() + noise) * SPIT_SPEED, m.id));
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_KAMOSHIKA_CRACHE }));
+                s.spit = 40;
+                if revenge {
+                    (s.foe, s.spit, s.seen) = (None, -1, 0);
+                }
+            }
+        } else if s.spit < 0 {
+            s.spit = 40;
+        }
+        Some(Lead::Aim(want, dir))
     }
 }
 

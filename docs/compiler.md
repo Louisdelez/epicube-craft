@@ -86,6 +86,7 @@ Le jeu laisse le monde se charger, mesure pendant dix secondes en cadence libre,
 | `EPICUBE_BENCH=<secondes>` | mode mesure (voir ci-dessus) |
 | `EPICUBE_FULL=1` | avec la mesure : passe en plein écran |
 | `EPICUBE_CHRONO_SERVEUR=1` | toutes les 200 ticks, le serveur écrit le temps moyen de chaque étape de son tick, et combien de créatures vivent dans la distance de simulation |
+| `EPICUBE_TICK_PARTAGE=1` (ou `0`) | partage la boucle des créatures entre plusieurs fils (ou jamais), quoi que dise le réglage « Tick partagé » ; seul moyen de l'activer pour un serveur seul. Le résultat est le même sur un fil ou sur plusieurs |
 | `EPICUBE_BACKEND=vulkan` \| `metal` \| `auto` | choisit le moteur graphique (Vulkan d'abord par défaut, puis celui du système) |
 | `RUST_LOG=warn` | affiche les journaux du moteur graphique |
 

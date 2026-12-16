@@ -73,133 +73,6 @@ pub(crate) fn launch(m: &mut Mob, from: Vec3, dmg: f64, kb: f64) {
 }
 
 impl Server {
-    /// Un tick d'io-mochi : son repas, sa meche, ses sauts ou sa physique de ballon.
-    pub(super) fn io_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        let big = m.age >= 0.0;
-        let wet = self.world.get(cell(m.pos + Vec3::Y * h * 0.5)).is_some_and(|(b, _)| b == WATER);
-        // Il avale un bloc jete a ses pieds.
-        if big && m.io.block.is_none() && self.game.on(shared::gamerules::MOB_GRIEFING) {
-            let near = |d: &crate::Drop| d.delay <= 0.0 && swallows(d.stack.id) && (d.pos.x - m.pos.x).abs() < hw + 0.3 && (d.pos.z - m.pos.z).abs() < hw + 0.3 && d.pos.y > m.pos.y - 0.5 && d.pos.y < m.pos.y + h + 0.5;
-            if let Some(i) = self.drops.iter().position(near) {
-                let b = self.drops[i].stack.id as B;
-                if self.drops[i].stack.n > 1 {
-                    self.drops[i].stack.n -= 1;
-                } else {
-                    let d = self.drops.swap_remove(i);
-                    acts.push(Act::Send(ServerMsg::DropRemove { id: d.id }));
-                }
-                m.io.block = Some(b);
-                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 0 }));
-            }
-        }
-        // G23 : chaud (la roche ardente avalee), il brule d'un point ce qui le touche (doPush, sulfur_cube_hot).
-        if m.io.block.and_then(arch) == Some(shared::iomochi::Arch::Hot) {
-            let touch = |p: Vec3, w: f64, tall: f64| (p.x - m.pos.x).abs() < hw + w && (p.z - m.pos.z).abs() < hw + w && p.y < m.pos.y + h && p.y + tall > m.pos.y;
-            for p in players.iter().filter(|p| !p.3 && touch(p.1, 0.3, 1.8)) {
-                acts.push(Act::Scald(p.0, false, m.id));
-            }
-            for v in self.mobs.iter().filter(|v| v.id != m.id && v.hp > 0.0 && !mk::spectral(v.kind)) {
-                let (vw, vh) = v.dims();
-                if touch(v.pos, vw, vh) {
-                    acts.push(Act::Scald(v.id, true, m.id));
-                }
-            }
-        }
-        // La meche : le feu, la lave l'allument ; brulee, il saute.
-        let explosive = m.io.block == Some(EXPLOSIVE);
-        if explosive && m.io.fuse == 0 && (m.fire > 0 || self.world.get(cell(m.pos)).is_some_and(|(b, _)| matches!(b, FIRE | LAVA))) {
-            m.io.fuse = FUSE;
-        }
-        if m.io.fuse > 0 {
-            m.io.fuse -= 1;
-            if m.io.fuse == 0 {
-                m.io.blown = true;
-                m.dead = true;
-                acts.push(Act::Explode(m.pos + Vec3::Y * h * 0.5, 3.0));
-            }
-        }
-        let mut v = m.vel / 20.0;
-        match m.io.block.and_then(arch).map(phys) {
-            Some(ph) => {
-                if wet {
-                    v *= 0.8;
-                    v.y += if ph.floats { 0.04 } else { -0.02 };
-                } else {
-                    v.y -= 0.08;
-                    if m.on_ground {
-                        let keep = (1.0 - 0.454 * ph.friction).max(0.0);
-                        v.x *= keep;
-                        v.z *= keep;
-                    } else {
-                        let keep = (1.0 - 0.09 * ph.drag).max(0.0);
-                        v.x *= keep;
-                        v.z *= keep;
-                        v.y *= (1.0 - 0.02 * ph.drag).max(0.0);
-                    }
-                }
-            }
-            None => {
-                if wet {
-                    v *= 0.8;
-                    v.y += 0.04;
-                } else if m.on_ground {
-                    v.x *= 0.546;
-                    v.z *= 0.546;
-                    m.io.hop -= 1;
-                    if m.io.hop <= 0 {
-                        // Le gros suit qui tient un bloc qu'il avalerait.
-                        let lure = big.then(|| players.iter().filter(|p| !p.3 && p.2.is_some_and(swallows) && p.1.distance(m.pos) < 10.0).map(|p| p.1).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))).flatten();
-                        let dir = match lure {
-                            Some(p) => Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).normalize_or_zero(),
-                            None => {
-                                let a = self.rng.d() * std::f64::consts::TAU;
-                                Vec3::new(a.sin(), 0.0, a.cos())
-                            }
-                        };
-                        let pace = if big { 0.24 } else { 0.18 };
-                        v = Vec3::new(dir.x * pace, 0.42, dir.z * pace);
-                        if dir != Vec3::ZERO {
-                            m.yaw = dir.x.atan2(dir.z);
-                        }
-                        m.io.hop = if lure.is_some() { self.rng.range(10, 21) } else { self.rng.range(10, 41) };
-                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: if big { 2 } else { 7 } }));
-                    }
-                    v.y -= 0.08;
-                } else {
-                    v.x *= 0.91;
-                    v.z *= 0.91;
-                    v.y = (v.y - 0.08) * 0.98;
-                }
-            }
-        }
-        let falling = v.y;
-        m.vel = v * 20.0;
-        let was = m.on_ground;
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-        // Le petit retombe d'un saut : un bruit mou.
-        if r.on_ground && !was && !big && falling < -0.2 {
-            acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 6 }));
-        }
-        // Le rebond : ce qu'il garde de sa chute en touchant le sol.
-        if let Some(ph) = m.io.block.and_then(arch).map(phys) {
-            let up = -falling * ph.bounce;
-            if r.on_ground && !was && up > 0.08 {
-                m.vel.y = up * 20.0;
-                m.on_ground = false;
-                if up > 0.15 {
-                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 3 }));
-                }
-            }
-        }
-        let state = m.io.state();
-        if state != m.io.shown {
-            m.io.shown = state;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
-        }
-    }
-
     /// Clic droit sur un io-mochi : le seau, les cisailles, le briquet, le mochi au petit, un bloc a avaler. Vrai si
     /// c'est traite.
     pub(crate) fn io_interact(&mut self, id: u32, mob_id: u32) -> bool {
@@ -319,6 +192,130 @@ impl Server {
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                 (m.pet.kept, m.yaw, m.io.block, m.io.hop) = (true, std::f64::consts::PI, block, 400);
             }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'io-mochi : son repas, sa meche, ses sauts ou sa physique de ballon.
+    pub(super) fn io_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        let big = m.age >= 0.0;
+        let wet = self.srv.world.get(cell(m.pos + Vec3::Y * h * 0.5)).is_some_and(|(b, _)| b == WATER);
+        // Il avale un bloc jete a ses pieds.
+        if big && m.io.block.is_none() && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            let near = |d: &crate::Drop| d.delay <= 0.0 && self.reste(d) > 0 && swallows(d.stack.id) && (d.pos.x - m.pos.x).abs() < hw + 0.3 && (d.pos.z - m.pos.z).abs() < hw + 0.3 && d.pos.y > m.pos.y - 0.5 && d.pos.y < m.pos.y + h + 0.5;
+            if let Some(i) = self.srv.drops.iter().position(near) {
+                let b = self.srv.drops[i].stack.id as B;
+                self.prendre(self.srv.drops[i].id, 1);
+                m.io.block = Some(b);
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 0 }));
+            }
+        }
+        // G23 : chaud (la roche ardente avalee), il brule d'un point ce qui le touche (doPush, sulfur_cube_hot).
+        if m.io.block.and_then(arch) == Some(shared::iomochi::Arch::Hot) {
+            let touch = |p: Vec3, w: f64, tall: f64| (p.x - m.pos.x).abs() < hw + w && (p.z - m.pos.z).abs() < hw + w && p.y < m.pos.y + h && p.y + tall > m.pos.y;
+            for p in players.iter().filter(|p| !p.3 && touch(p.1, 0.3, 1.8)) {
+                acts.push(Act::Scald(p.0, false, m.id));
+            }
+            for v in self.srv.mobs.iter().filter(|v| v.id != m.id && v.hp > 0.0 && !mk::spectral(v.kind)) {
+                let (vw, vh) = v.dims();
+                if touch(v.pos, vw, vh) {
+                    acts.push(Act::Scald(v.id, true, m.id));
+                }
+            }
+        }
+        // La meche : le feu, la lave l'allument ; brulee, il saute.
+        let explosive = m.io.block == Some(EXPLOSIVE);
+        if explosive && m.io.fuse == 0 && (m.fire > 0 || self.srv.world.get(cell(m.pos)).is_some_and(|(b, _)| matches!(b, FIRE | LAVA))) {
+            m.io.fuse = FUSE;
+        }
+        if m.io.fuse > 0 {
+            m.io.fuse -= 1;
+            if m.io.fuse == 0 {
+                m.io.blown = true;
+                m.dead = true;
+                acts.push(Act::Explode(m.pos + Vec3::Y * h * 0.5, 3.0));
+            }
+        }
+        let mut v = m.vel / 20.0;
+        match m.io.block.and_then(arch).map(phys) {
+            Some(ph) => {
+                if wet {
+                    v *= 0.8;
+                    v.y += if ph.floats { 0.04 } else { -0.02 };
+                } else {
+                    v.y -= 0.08;
+                    if m.on_ground {
+                        let keep = (1.0 - 0.454 * ph.friction).max(0.0);
+                        v.x *= keep;
+                        v.z *= keep;
+                    } else {
+                        let keep = (1.0 - 0.09 * ph.drag).max(0.0);
+                        v.x *= keep;
+                        v.z *= keep;
+                        v.y *= (1.0 - 0.02 * ph.drag).max(0.0);
+                    }
+                }
+            }
+            None => {
+                if wet {
+                    v *= 0.8;
+                    v.y += 0.04;
+                } else if m.on_ground {
+                    v.x *= 0.546;
+                    v.z *= 0.546;
+                    m.io.hop -= 1;
+                    if m.io.hop <= 0 {
+                        // Le gros suit qui tient un bloc qu'il avalerait.
+                        let lure = big.then(|| players.iter().filter(|p| !p.3 && p.2.is_some_and(swallows) && p.1.distance(m.pos) < 10.0).map(|p| p.1).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))).flatten();
+                        let dir = match lure {
+                            Some(p) => Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).normalize_or_zero(),
+                            None => {
+                                let a = self.rng.d() * std::f64::consts::TAU;
+                                Vec3::new(a.sin(), 0.0, a.cos())
+                            }
+                        };
+                        let pace = if big { 0.24 } else { 0.18 };
+                        v = Vec3::new(dir.x * pace, 0.42, dir.z * pace);
+                        if dir != Vec3::ZERO {
+                            m.yaw = dir.x.atan2(dir.z);
+                        }
+                        m.io.hop = if lure.is_some() { self.rng.range(10, 21) } else { self.rng.range(10, 41) };
+                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: if big { 2 } else { 7 } }));
+                    }
+                    v.y -= 0.08;
+                } else {
+                    v.x *= 0.91;
+                    v.z *= 0.91;
+                    v.y = (v.y - 0.08) * 0.98;
+                }
+            }
+        }
+        let falling = v.y;
+        m.vel = v * 20.0;
+        let was = m.on_ground;
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+        // Le petit retombe d'un saut : un bruit mou.
+        if r.on_ground && !was && !big && falling < -0.2 {
+            acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 6 }));
+        }
+        // Le rebond : ce qu'il garde de sa chute en touchant le sol.
+        if let Some(ph) = m.io.block.and_then(arch).map(phys) {
+            let up = -falling * ph.bounce;
+            if r.on_ground && !was && up > 0.08 {
+                m.vel.y = up * 20.0;
+                m.on_ground = false;
+                if up > 0.15 {
+                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::IO_MOCHI, pitch: 3 }));
+                }
+            }
+        }
+        let state = m.io.state();
+        if state != m.io.shown {
+            m.io.shown = state;
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
         }
     }
 }

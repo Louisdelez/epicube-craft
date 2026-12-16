@@ -115,125 +115,6 @@ fn free_spot(world: &World, c: [i32; 3], busy: &[Vec3]) -> Option<u8> {
 }
 
 impl Server {
-    /// Un tick de sazae-oni. `busy` : ou se tiennent les autres creatures.
-    pub(super) fn sazae_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], busy: &[Vec3], acts: &mut Vec<Act>) {
-        m.vel = Vec3::ZERO;
-        if self.rules.difficulty == shared::rules::PEACEFUL {
-            m.dead = true;
-            return;
-        }
-        // Son appui disparu, elle s'accroche a une autre face de sa case, sinon elle va ailleurs
-        // (Shulker.findNewAttachment).
-        let c = cell(m.pos);
-        let d = FACES[m.sazae.face.min(5) as usize];
-        if m.hp > 0.0 && !self.world.get([c[0] + d[0], c[1] + d[1], c[2] + d[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm)) {
-            match attach(&self.world, c) {
-                Some(f) => m.sazae.face = f,
-                None => {
-                    self.sazae_blink(m, busy);
-                }
-            }
-        }
-        // Blessee : la teleportation, sinon le dedoublement ; et sa riposte.
-        let struck = std::mem::take(&mut m.sazae.struck);
-        if m.sazae.last_hp > 0.0 && m.hp < m.sazae.last_hp && m.hp > 0.0 {
-            let from = m.pos;
-            if m.hp < m.max_hp() * 0.5 && self.rng.range(0, 4) == 0 {
-                self.sazae_blink(m, busy);
-            } else if struck && m.sazae.peek > 0 && self.sazae_blink(m, busy) {
-                acts.push(Act::SazaeBud(from, m.pet.variant));
-            }
-            if let Some((who, _)) = m.slayer.filter(|(w, _)| players.iter().any(|p| p.0 == *w && !p.3)) {
-                m.target = Some(who);
-                m.unseen = 0;
-            }
-        }
-        m.sazae.last_hp = m.hp;
-        let eye = m.pos + Vec3::Y * 0.5;
-        // Sa cible : a portee, vue au moins toutes les trois secondes.
-        if let Some(t) = m.target {
-            match players.iter().find(|p| p.0 == t && !p.3 && p.1.distance(m.pos) <= SIGHT) {
-                Some(p) => {
-                    if shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62) {
-                        m.unseen = 0;
-                    } else {
-                        m.unseen += 1;
-                    }
-                    if m.unseen > 60 {
-                        m.target = None;
-                    }
-                }
-                None => m.target = None,
-            }
-        }
-        if m.target.is_none() && self.rng.range(0, 10) == 0 {
-            m.target = players
-                .iter()
-                .filter(|p| !p.3 && (p.1.x - m.pos.x).abs() <= SIGHT + 0.5 && (p.1.z - m.pos.z).abs() <= SIGHT + 0.5 && (p.1.y - m.pos.y).abs() <= SIGHT_Y + 1.0)
-                .filter(|p| shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
-                .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
-                .map(|p| p.0);
-            m.unseen = 0;
-        }
-        let before = m.sazae.peek;
-        let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
-        match prey {
-            Some(at) => {
-                // Elle s'ouvre grand et tire (ShulkerAttackGoal).
-                if m.sazae.peek != OPEN {
-                    m.sazae.peek = OPEN;
-                    m.sazae.peek_t = 0;
-                    m.sazae.attack_t = 20;
-                }
-                m.yaw = (at.x - m.pos.x).atan2(at.z - m.pos.z);
-                m.sazae.attack_t -= 1;
-                if at.distance(m.pos) < LOSE {
-                    if m.sazae.attack_t <= 0 {
-                        m.sazae.attack_t = 20 + self.rng.range(0, 10) * 10;
-                        acts.push(Act::SazaeShot(m.pos + Vec3::Y * 0.5, m.id, m.target.unwrap_or(0)));
-                    }
-                } else {
-                    m.target = None;
-                }
-            }
-            None => {
-                if m.sazae.peek == OPEN {
-                    m.sazae.peek = 0;
-                }
-                // Elle s'entrouvre un moment (ShulkerPeekGoal).
-                if m.sazae.peek_t > 0 {
-                    m.sazae.peek_t -= 1;
-                    if m.sazae.peek_t == 0 {
-                        m.sazae.peek = 0;
-                    }
-                } else if self.rng.range(0, 40) == 0 {
-                    m.sazae.peek_t = 20 * (self.rng.range(0, 3) + 1);
-                    m.sazae.peek = PEEK;
-                }
-            }
-        }
-        if (before == 0) != (m.sazae.peek == 0) {
-            self.sound(cell(eye), shared::proto::sound::SAZAE, if before == 0 { 0 } else { 1 });
-        }
-    }
-
-    /// Se teleporte : cinq essais a 8 blocs au plus (Shulker.teleportSomewhere). Vrai si elle est partie.
-    pub(super) fn sazae_blink(&mut self, m: &mut Mob, busy: &[Vec3]) -> bool {
-        let c = cell(m.pos);
-        for _ in 0..5 {
-            let t = [c[0] + self.rng.range(-8, 9), c[1] + self.rng.range(-8, 9), c[2] + self.rng.range(-8, 9)];
-            let Some(face) = free_spot(&self.world, t, busy).filter(|_| t != c) else { continue };
-            m.sazae.face = face;
-            m.pos = Vec3::new(t[0] as f64 + 0.5, t[1] as f64, t[2] as f64 + 0.5);
-            m.sazae.peek = 0;
-            m.sazae.peek_t = 0;
-            m.target = None;
-            self.sound(t, shared::proto::sound::SAZAE, 3);
-            return true;
-        }
-        false
-    }
-
     /// Une petite soeur nait la ou se tenait la sazae-oni dedoublee, sauf avec une chance de (n - 1) / 5.
     pub(super) fn sazae_bud(&mut self, at: Vec3, variant: u8) {
         let n = self.mobs.iter().filter(|m| m.kind == mk::SAZAE_ONI && m.hp > 0.0 && (m.pos - at).abs().max_element() <= 8.5).count();
@@ -403,6 +284,127 @@ impl Server {
     }
 }
 
+impl crate::tour::Tour<'_> {
+    /// Un tick de sazae-oni. `busy` : ou se tiennent les autres creatures.
+    pub(super) fn sazae_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], busy: &[Vec3], acts: &mut Vec<Act>) {
+        m.vel = Vec3::ZERO;
+        if self.srv.rules.difficulty == shared::rules::PEACEFUL {
+            m.dead = true;
+            return;
+        }
+        // Son appui disparu, elle s'accroche a une autre face de sa case, sinon elle va ailleurs
+        // (Shulker.findNewAttachment).
+        let c = cell(m.pos);
+        let d = FACES[m.sazae.face.min(5) as usize];
+        if m.hp > 0.0 && !self.srv.world.get([c[0] + d[0], c[1] + d[1], c[2] + d[2]]).is_some_and(|(b, bm)| blocks::solid(b, bm)) {
+            match attach(&self.srv.world, c) {
+                Some(f) => m.sazae.face = f,
+                None => {
+                    self.sazae_blink(m, busy);
+                }
+            }
+        }
+        // Blessee : la teleportation, sinon le dedoublement ; et sa riposte.
+        let struck = std::mem::take(&mut m.sazae.struck);
+        if m.sazae.last_hp > 0.0 && m.hp < m.sazae.last_hp && m.hp > 0.0 {
+            let from = m.pos;
+            if m.hp < m.max_hp() * 0.5 && self.rng.range(0, 4) == 0 {
+                self.sazae_blink(m, busy);
+            } else if struck && m.sazae.peek > 0 && self.sazae_blink(m, busy) {
+                acts.push(Act::SazaeBud(from, m.pet.variant));
+            }
+            if let Some((who, _)) = m.slayer.filter(|(w, _)| players.iter().any(|p| p.0 == *w && !p.3)) {
+                m.target = Some(who);
+                m.unseen = 0;
+            }
+        }
+        m.sazae.last_hp = m.hp;
+        let eye = m.pos + Vec3::Y * 0.5;
+        // Sa cible : a portee, vue au moins toutes les trois secondes.
+        if let Some(t) = m.target {
+            match players.iter().find(|p| p.0 == t && !p.3 && p.1.distance(m.pos) <= SIGHT) {
+                Some(p) => {
+                    if shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62) {
+                        m.unseen = 0;
+                    } else {
+                        m.unseen += 1;
+                    }
+                    if m.unseen > 60 {
+                        m.target = None;
+                    }
+                }
+                None => m.target = None,
+            }
+        }
+        if m.target.is_none() && self.rng.range(0, 10) == 0 {
+            m.target = players
+                .iter()
+                .filter(|p| !p.3 && (p.1.x - m.pos.x).abs() <= SIGHT + 0.5 && (p.1.z - m.pos.z).abs() <= SIGHT + 0.5 && (p.1.y - m.pos.y).abs() <= SIGHT_Y + 1.0)
+                .filter(|p| shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62))
+                .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+                .map(|p| p.0);
+            m.unseen = 0;
+        }
+        let before = m.sazae.peek;
+        let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
+        match prey {
+            Some(at) => {
+                // Elle s'ouvre grand et tire (ShulkerAttackGoal).
+                if m.sazae.peek != OPEN {
+                    m.sazae.peek = OPEN;
+                    m.sazae.peek_t = 0;
+                    m.sazae.attack_t = 20;
+                }
+                m.yaw = (at.x - m.pos.x).atan2(at.z - m.pos.z);
+                m.sazae.attack_t -= 1;
+                if at.distance(m.pos) < LOSE {
+                    if m.sazae.attack_t <= 0 {
+                        m.sazae.attack_t = 20 + self.rng.range(0, 10) * 10;
+                        acts.push(Act::SazaeShot(m.pos + Vec3::Y * 0.5, m.id, m.target.unwrap_or(0)));
+                    }
+                } else {
+                    m.target = None;
+                }
+            }
+            None => {
+                if m.sazae.peek == OPEN {
+                    m.sazae.peek = 0;
+                }
+                // Elle s'entrouvre un moment (ShulkerPeekGoal).
+                if m.sazae.peek_t > 0 {
+                    m.sazae.peek_t -= 1;
+                    if m.sazae.peek_t == 0 {
+                        m.sazae.peek = 0;
+                    }
+                } else if self.rng.range(0, 40) == 0 {
+                    m.sazae.peek_t = 20 * (self.rng.range(0, 3) + 1);
+                    m.sazae.peek = PEEK;
+                }
+            }
+        }
+        if (before == 0) != (m.sazae.peek == 0) {
+            self.sound(cell(eye), shared::proto::sound::SAZAE, if before == 0 { 0 } else { 1 });
+        }
+    }
+
+    /// Se teleporte : cinq essais a 8 blocs au plus (Shulker.teleportSomewhere). Vrai si elle est partie.
+    pub(super) fn sazae_blink(&mut self, m: &mut Mob, busy: &[Vec3]) -> bool {
+        let c = cell(m.pos);
+        for _ in 0..5 {
+            let t = [c[0] + self.rng.range(-8, 9), c[1] + self.rng.range(-8, 9), c[2] + self.rng.range(-8, 9)];
+            let Some(face) = free_spot(&self.srv.world, t, busy).filter(|_| t != c) else { continue };
+            m.sazae.face = face;
+            m.pos = Vec3::new(t[0] as f64 + 0.5, t[1] as f64, t[2] as f64 + 0.5);
+            m.sazae.peek = 0;
+            m.sazae.peek_t = 0;
+            m.target = None;
+            self.sound(t, shared::proto::sound::SAZAE, 3);
+            return true;
+        }
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,6 +460,7 @@ mod tests {
         assert_eq!(cell(find(&srv, id).pos), cell(at));
         // Un joueur a 6 blocs : elle s'ouvre et tire.
         let (p, rx) = join(&mut srv, [6.5, y, 0.5]);
+        let hp = srv.clients[&p].hp;
         let mut shots = 0;
         for _ in 0..120 {
             srv.tick += 1;
@@ -468,8 +471,7 @@ mod tests {
         assert_eq!(find(&srv, id).sazae.peek, OPEN);
         assert!(montures::defense(&srv.world, find(&srv, id)).0 < 1.0, "ouverte, elle n'a plus son armure");
         assert!(shots >= 1);
-        // La balle finit par le toucher : blesse, il levite.
-        let hp = srv.clients[&p].hp;
+        // La balle finit par le toucher (parfois des le premier tir) : blesse, il levite.
         let mut levitating = false;
         for _ in 0..400 {
             srv.tick += 1;

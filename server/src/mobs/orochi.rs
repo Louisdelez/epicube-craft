@@ -152,187 +152,6 @@ impl Server {
         true
     }
 
-    /// Un tick d'Orochi. `prey` : les creatures qu'il peut prendre pour cibles (id, pieds, hauteur).
-    pub(super) fn orochi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], prey: &[(u32, Vec3, f64)], acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        // En paisible, il s'en va (WitherBoss.checkDespawn).
-        if self.rules.difficulty == shared::rules::PEACEFUL {
-            m.dead = true;
-            return;
-        }
-        let tick = self.tick as i64;
-        // L'eveil : immobile, il regagne sa vie, puis explose.
-        if m.orochi.wake > 0 {
-            let left = m.orochi.wake - 1;
-            if left <= 0 {
-                acts.push(Act::OrochiWake(m.pos + Vec3::Y * EYE));
-            }
-            m.orochi.wake = left;
-            if tick % 10 == 0 {
-                m.hp = (m.hp + 10.0).min(HP);
-            }
-            m.vel = Vec3::ZERO;
-            return;
-        }
-        // Blesse : il brisera les blocs autour de lui, ses tetes s'impatientent ; qui l'a blesse devient sa cible.
-        if std::mem::take(&mut m.orochi.struck) {
-            if m.orochi.destroy <= 0 {
-                m.orochi.destroy = 20;
-            }
-            for k in m.orochi.idle.iter_mut() {
-                *k += 3;
-            }
-            if let Some((p, _)) = m.slayer.filter(|(p, _)| players.iter().any(|q| q.0 == *p && !q.3)) {
-                m.orochi.heads[0] = Some(Foe::Player(p));
-            }
-        }
-        // Ou est une proie (ses pieds, la hauteur de ses yeux) ; None si elle n'est plus la.
-        let locate = |f: Foe| -> Option<(Vec3, f64)> {
-            match f {
-                Foe::Player(id) => players.iter().find(|p| p.0 == id && !p.3).map(|p| (p.1, 1.62)),
-                Foe::Mob(id) => prey.iter().find(|q| q.0 == id).map(|q| (q.1, q.2 * 0.85)),
-            }
-        };
-        let eye = m.pos + Vec3::Y * EYE;
-        // Sa cible : gardee a 40 blocs, sinon la plus proche (NearestAttackableTargetGoal).
-        let range = m.follow_range();
-        if m.orochi.heads[0].and_then(locate).is_none_or(|(p, _)| p.distance(m.pos) > range) {
-            let near_player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= range).map(|p| (Foe::Player(p.0), p.1.distance(m.pos)));
-            let near_mob = prey.iter().filter(|q| q.1.distance(m.pos) <= range).map(|q| (Foe::Mob(q.0), q.1.distance(m.pos)));
-            m.orochi.heads[0] = near_player.chain(near_mob).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
-        }
-        m.target = match m.orochi.heads[0] {
-            Some(Foe::Player(p)) => Some(p),
-            _ => None,
-        };
-        let main = m.orochi.heads[0].and_then(locate);
-        // Les deux tetes de cote (customServerAiStep).
-        let hard = matches!(self.rules.difficulty, shared::rules::NORMAL | shared::rules::HARD);
-        for i in 1..3 {
-            if tick < m.orochi.next[i - 1] {
-                continue;
-            }
-            m.orochi.next[i - 1] = tick + 10 + self.rng.range(0, 10) as i64;
-            if hard {
-                let k = m.orochi.idle[i - 1];
-                m.orochi.idle[i - 1] += 1;
-                if k > 15 {
-                    let mut r = |span: f64| (self.rng.d() * 2.0 - 1.0) * span;
-                    let spot = m.pos + Vec3::new(r(10.0), r(5.0), r(10.0));
-                    acts.push(Act::OrochiSkull(head(m, i), spot, m.id, true));
-                    m.orochi.idle[i - 1] = 0;
-                }
-            }
-            match m.orochi.heads[i] {
-                Some(f) => {
-                    let from = head(m, i);
-                    match locate(f).filter(|(p, e)| p.distance_squared(m.pos) <= 900.0 && shared::path::sees(&self.world, eye, *p + Vec3::Y * *e)) {
-                        Some((p, e)) => {
-                            acts.push(Act::OrochiSkull(from, p + Vec3::Y * e * 0.5, m.id, false));
-                            m.orochi.next[i - 1] = tick + 40 + self.rng.range(0, 20) as i64;
-                            m.orochi.idle[i - 1] = 0;
-                        }
-                        None => m.orochi.heads[i] = None,
-                    }
-                }
-                None => {
-                    let near = |p: Vec3| (p.x - m.pos.x).abs() <= 20.0 && (p.y - m.pos.y).abs() <= 8.0 && (p.z - m.pos.z).abs() <= 20.0 && p.distance(m.pos) <= 20.0;
-                    let list: Vec<Foe> = players.iter().filter(|p| !p.3 && near(p.1)).map(|p| Foe::Player(p.0)).chain(prey.iter().filter(|q| near(q.1)).map(|q| Foe::Mob(q.0))).collect();
-                    if !list.is_empty() {
-                        m.orochi.heads[i] = Some(list[self.rng.range(0, list.len() as i32) as usize]);
-                    }
-                }
-            }
-        }
-        // La tete du milieu (RangedAttackGoal : toutes les 40 ticks, si elle voit sa cible).
-        match main {
-            Some((p, e)) => {
-                let sees = shared::path::sees(&self.world, eye, p + Vec3::Y * e);
-                m.orochi.seen = if sees { m.orochi.seen + 1 } else { 0 };
-                m.orochi.attack -= 1;
-                if m.orochi.attack == 0 {
-                    if sees {
-                        let blue = self.rng.d() < 0.001;
-                        acts.push(Act::OrochiSkull(head(m, 0), p + Vec3::Y * e * 0.5, m.id, blue));
-                        m.orochi.attack = 40;
-                    }
-                } else if m.orochi.attack < 0 {
-                    m.orochi.attack = 40;
-                }
-            }
-            None => (m.orochi.attack, m.orochi.seen) = (-1, 0),
-        }
-        // Son vol (WitherBoss.aiStep), en blocs par tick.
-        if m.orochi.still {
-            m.vel = Vec3::ZERO;
-            return;
-        }
-        let powered = armored(m);
-        let mut v = m.vel / 20.0;
-        v.y *= 0.6;
-        match main {
-            Some((p, _)) => {
-                if m.pos.y < p.y || (!powered && m.pos.y < p.y + 5.0) {
-                    let dy = v.y.max(0.0);
-                    v.y = dy + 0.3 - dy * 0.6;
-                } else if powered || m.orochi.seen < 5 {
-                    // Il redescend vers elle (FlyingMoveControl).
-                    v.y -= 0.02;
-                }
-                let d = Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z);
-                if d.length_squared() > 9.0 {
-                    let n = d.normalize();
-                    v.x += n.x * 0.3 - v.x * 0.6;
-                    v.z += n.z * 0.3 - v.z * 0.6;
-                }
-                m.orochi.roam = None;
-            }
-            None => {
-                // La flanerie (WaterAvoidingRandomFlyingGoal) : un point a 8 blocs, une fois sur 120.
-                if m.orochi.roam.is_none() && self.rng.range(0, 120) == 0 {
-                    let mut r = |span: f64| (self.rng.d() * 2.0 - 1.0) * span;
-                    m.orochi.roam = Some(m.pos + Vec3::new(r(8.0), r(4.0), r(8.0)));
-                }
-                if let Some(w) = m.orochi.roam {
-                    let d = w - m.pos;
-                    if d.length() < 1.0 {
-                        m.orochi.roam = None;
-                    } else {
-                        v += d.normalize() * 0.02;
-                    }
-                }
-            }
-        }
-        if v.x * v.x + v.z * v.z > 0.05 {
-            m.yaw = v.x.atan2(v.z);
-        }
-        if let Some((p, _)) = main {
-            m.yaw = (p.x - m.pos.x).atan2(p.z - m.pos.z);
-        }
-        m.vel = v * 20.0;
-        let before = m.vel;
-        move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        if m.vel.x != before.x || m.vel.z != before.z {
-            m.orochi.roam = None;
-        }
-        m.vel.x *= 0.91;
-        m.vel.z *= 0.91;
-        m.vel.y *= 0.98;
-        // Les blocs qu'il brise, 20 ticks apres la blessure.
-        if m.orochi.destroy > 0 {
-            m.orochi.destroy -= 1;
-            if m.orochi.destroy == 0 && self.game.on(shared::gamerules::MOB_GRIEFING) {
-                acts.push(Act::OrochiBreak(m.pos));
-            }
-        }
-        if tick % 20 == 0 {
-            m.hp = (m.hp + 1.0).min(HP);
-        }
-        if self.rng.range(0, 160) == 0 {
-            self.sound(cell(eye), shared::proto::sound::OROCHI, 0);
-        }
-    }
-
     /// L'explosion de son eveil : puissance 7, sans feu, qu'il ne craint pas ; son cri de partout.
     pub(super) fn orochi_wake(&mut self, at: Vec3) {
         self.blast = 2;
@@ -536,6 +355,189 @@ impl Server {
         self.rules.mode = shared::rules::CREATIVE;
         self.world.updates.clear();
         self.time = 6000.0 / 24000.0;
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'Orochi. `prey` : les creatures qu'il peut prendre pour cibles (id, pieds, hauteur).
+    pub(super) fn orochi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], prey: &[(u32, Vec3, f64)], acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        // En paisible, il s'en va (WitherBoss.checkDespawn).
+        if self.srv.rules.difficulty == shared::rules::PEACEFUL {
+            m.dead = true;
+            return;
+        }
+        let tick = self.srv.tick as i64;
+        // L'eveil : immobile, il regagne sa vie, puis explose.
+        if m.orochi.wake > 0 {
+            let left = m.orochi.wake - 1;
+            if left <= 0 {
+                acts.push(Act::OrochiWake(m.pos + Vec3::Y * EYE));
+            }
+            m.orochi.wake = left;
+            if tick % 10 == 0 {
+                m.hp = (m.hp + 10.0).min(HP);
+            }
+            m.vel = Vec3::ZERO;
+            return;
+        }
+        // Blesse : il brisera les blocs autour de lui, ses tetes s'impatientent ; qui l'a blesse devient sa cible.
+        if std::mem::take(&mut m.orochi.struck) {
+            if m.orochi.destroy <= 0 {
+                m.orochi.destroy = 20;
+            }
+            for k in m.orochi.idle.iter_mut() {
+                *k += 3;
+            }
+            if let Some((p, _)) = m.slayer.filter(|(p, _)| players.iter().any(|q| q.0 == *p && !q.3)) {
+                m.orochi.heads[0] = Some(Foe::Player(p));
+            }
+        }
+        // Ou est une proie (ses pieds, la hauteur de ses yeux) ; None si elle n'est plus la.
+        let locate = |f: Foe| -> Option<(Vec3, f64)> {
+            match f {
+                Foe::Player(id) => players.iter().find(|p| p.0 == id && !p.3).map(|p| (p.1, 1.62)),
+                Foe::Mob(id) => prey.iter().find(|q| q.0 == id).map(|q| (q.1, q.2 * 0.85)),
+            }
+        };
+        let eye = m.pos + Vec3::Y * EYE;
+        // Sa cible : gardee a 40 blocs, sinon la plus proche (NearestAttackableTargetGoal).
+        let range = m.follow_range();
+        if m.orochi.heads[0].and_then(locate).is_none_or(|(p, _)| p.distance(m.pos) > range) {
+            let near_player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= range).map(|p| (Foe::Player(p.0), p.1.distance(m.pos)));
+            let near_mob = prey.iter().filter(|q| q.1.distance(m.pos) <= range).map(|q| (Foe::Mob(q.0), q.1.distance(m.pos)));
+            m.orochi.heads[0] = near_player.chain(near_mob).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
+        }
+        m.target = match m.orochi.heads[0] {
+            Some(Foe::Player(p)) => Some(p),
+            _ => None,
+        };
+        let main = m.orochi.heads[0].and_then(locate);
+        // Les deux tetes de cote (customServerAiStep).
+        let hard = matches!(self.srv.rules.difficulty, shared::rules::NORMAL | shared::rules::HARD);
+        for i in 1..3 {
+            if tick < m.orochi.next[i - 1] {
+                continue;
+            }
+            m.orochi.next[i - 1] = tick + 10 + self.rng.range(0, 10) as i64;
+            if hard {
+                let k = m.orochi.idle[i - 1];
+                m.orochi.idle[i - 1] += 1;
+                if k > 15 {
+                    let mut r = |span: f64| (self.rng.d() * 2.0 - 1.0) * span;
+                    let spot = m.pos + Vec3::new(r(10.0), r(5.0), r(10.0));
+                    acts.push(Act::OrochiSkull(head(m, i), spot, m.id, true));
+                    m.orochi.idle[i - 1] = 0;
+                }
+            }
+            match m.orochi.heads[i] {
+                Some(f) => {
+                    let from = head(m, i);
+                    match locate(f).filter(|(p, e)| p.distance_squared(m.pos) <= 900.0 && shared::path::sees(&self.srv.world, eye, *p + Vec3::Y * *e)) {
+                        Some((p, e)) => {
+                            acts.push(Act::OrochiSkull(from, p + Vec3::Y * e * 0.5, m.id, false));
+                            m.orochi.next[i - 1] = tick + 40 + self.rng.range(0, 20) as i64;
+                            m.orochi.idle[i - 1] = 0;
+                        }
+                        None => m.orochi.heads[i] = None,
+                    }
+                }
+                None => {
+                    let near = |p: Vec3| (p.x - m.pos.x).abs() <= 20.0 && (p.y - m.pos.y).abs() <= 8.0 && (p.z - m.pos.z).abs() <= 20.0 && p.distance(m.pos) <= 20.0;
+                    let list: Vec<Foe> = players.iter().filter(|p| !p.3 && near(p.1)).map(|p| Foe::Player(p.0)).chain(prey.iter().filter(|q| near(q.1)).map(|q| Foe::Mob(q.0))).collect();
+                    if !list.is_empty() {
+                        m.orochi.heads[i] = Some(list[self.rng.range(0, list.len() as i32) as usize]);
+                    }
+                }
+            }
+        }
+        // La tete du milieu (RangedAttackGoal : toutes les 40 ticks, si elle voit sa cible).
+        match main {
+            Some((p, e)) => {
+                let sees = shared::path::sees(&self.srv.world, eye, p + Vec3::Y * e);
+                m.orochi.seen = if sees { m.orochi.seen + 1 } else { 0 };
+                m.orochi.attack -= 1;
+                if m.orochi.attack == 0 {
+                    if sees {
+                        let blue = self.rng.d() < 0.001;
+                        acts.push(Act::OrochiSkull(head(m, 0), p + Vec3::Y * e * 0.5, m.id, blue));
+                        m.orochi.attack = 40;
+                    }
+                } else if m.orochi.attack < 0 {
+                    m.orochi.attack = 40;
+                }
+            }
+            None => (m.orochi.attack, m.orochi.seen) = (-1, 0),
+        }
+        // Son vol (WitherBoss.aiStep), en blocs par tick.
+        if m.orochi.still {
+            m.vel = Vec3::ZERO;
+            return;
+        }
+        let powered = armored(m);
+        let mut v = m.vel / 20.0;
+        v.y *= 0.6;
+        match main {
+            Some((p, _)) => {
+                if m.pos.y < p.y || (!powered && m.pos.y < p.y + 5.0) {
+                    let dy = v.y.max(0.0);
+                    v.y = dy + 0.3 - dy * 0.6;
+                } else if powered || m.orochi.seen < 5 {
+                    // Il redescend vers elle (FlyingMoveControl).
+                    v.y -= 0.02;
+                }
+                let d = Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z);
+                if d.length_squared() > 9.0 {
+                    let n = d.normalize();
+                    v.x += n.x * 0.3 - v.x * 0.6;
+                    v.z += n.z * 0.3 - v.z * 0.6;
+                }
+                m.orochi.roam = None;
+            }
+            None => {
+                // La flanerie (WaterAvoidingRandomFlyingGoal) : un point a 8 blocs, une fois sur 120.
+                if m.orochi.roam.is_none() && self.rng.range(0, 120) == 0 {
+                    let mut r = |span: f64| (self.rng.d() * 2.0 - 1.0) * span;
+                    m.orochi.roam = Some(m.pos + Vec3::new(r(8.0), r(4.0), r(8.0)));
+                }
+                if let Some(w) = m.orochi.roam {
+                    let d = w - m.pos;
+                    if d.length() < 1.0 {
+                        m.orochi.roam = None;
+                    } else {
+                        v += d.normalize() * 0.02;
+                    }
+                }
+            }
+        }
+        if v.x * v.x + v.z * v.z > 0.05 {
+            m.yaw = v.x.atan2(v.z);
+        }
+        if let Some((p, _)) = main {
+            m.yaw = (p.x - m.pos.x).atan2(p.z - m.pos.z);
+        }
+        m.vel = v * 20.0;
+        let before = m.vel;
+        move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        if m.vel.x != before.x || m.vel.z != before.z {
+            m.orochi.roam = None;
+        }
+        m.vel.x *= 0.91;
+        m.vel.z *= 0.91;
+        m.vel.y *= 0.98;
+        // Les blocs qu'il brise, 20 ticks apres la blessure.
+        if m.orochi.destroy > 0 {
+            m.orochi.destroy -= 1;
+            if m.orochi.destroy == 0 && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+                acts.push(Act::OrochiBreak(m.pos));
+            }
+        }
+        if tick % 20 == 0 {
+            m.hp = (m.hp + 1.0).min(HP);
+        }
+        if self.rng.range(0, 160) == 0 {
+            self.sound(cell(eye), shared::proto::sound::OROCHI, 0);
+        }
     }
 }
 

@@ -105,262 +105,10 @@ pub(crate) fn kusare_loot(by_player: bool, looting: i32, rng: &mut Rng) -> Vec<S
 }
 
 impl Server {
-    /// Un tick d'omugai ; `rider` : son cavalier, s'il en a un.
-    pub(super) fn omugai_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<&montures::Rider>, acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        let k = if m.age < 0.0 { 0.5 } else { 1.0 };
-        let (hw, h) = (hw * k, h * k);
-        let wet = water(&self.world, m.pos + Vec3::Y * (h * 0.5));
-        let undead = mk::kusare_omugai(m.kind);
-        if undead {
-            self.kusare_sun(m, wet, h, acts);
-        }
-        let o = &mut m.omugai;
-        o.dash_cd -= 1;
-        if o.dash_cd == 0 && rider.is_some() {
-            self.sound(cell(m.pos), shared::proto::sound::OMUGAI, S_READY);
-        }
-        let tame = m.pet.owner.is_some();
-        // Frappe par un joueur : il se rue sur lui (adulte sauvage, hors paisible).
-        if o.seen_hp < 0.0 {
-            o.seen_hp = m.hp;
-        }
-        if m.hp < o.seen_hp && !tame && m.age >= 0.0 && self.rules.difficulty != shared::rules::PEACEFUL {
-            if let Some((who, _)) = m.slayer {
-                o.foe = Some(who);
-            }
-        }
-        o.seen_hp = m.hp;
-        // L'air, comme les betes de la mer (le mort-vivant n'en a pas besoin).
-        if wet || undead {
-            o.air = MAX_AIR;
-        } else {
-            o.air -= 1;
-            if o.air <= -20 {
-                o.air = 0;
-                m.hp -= 2.0;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        }
-        // La ruee blesse ce qu'elle traverse, une fois chacun.
-        if m.omugai.dash_t > 0 {
-            m.omugai.dash_t -= 1;
-            let reach = hw + 0.6;
-            let center = m.pos + Vec3::Y * h * 0.5;
-            let dir = m.vel.normalize_or_zero();
-            let hit: Vec<u32> = players.iter().filter(|p| !p.3 && rider.is_none_or(|r| r.id != p.0) && !m.omugai.struck.contains(&p.0) && (p.1 + Vec3::Y * 0.9).distance(center) < reach + 0.5).map(|p| p.0).collect();
-            for p in hit {
-                m.omugai.struck.push(p);
-                acts.push(Act::Hurt(p, m.melee(), dir * 6.0 + Vec3::Y * 2.0, m.id));
-            }
-            let bodies: Vec<u32> = scene.bodies.iter().filter(|b| b.id != m.id && (b.pos + Vec3::Y * b.h * 0.5).distance(center) < reach + b.hw).map(|b| b.id).collect();
-            for b in bodies {
-                if !m.omugai.struck.contains(&(b | 1 << 31)) {
-                    m.omugai.struck.push(b | 1 << 31);
-                    acts.push(Act::Bite(b, m.melee(), dir, m.id));
-                }
-            }
-        }
-        // Mene par son cavalier : il garde son souffle, et va ou il regarde.
-        if let Some(r) = rider.filter(|_| tame && m.age >= 0.0 && saddled(&self.world, m.id)) {
-            let left = self.clients.get(&r.id).and_then(|c| c.effects.get(shared::effects::BREATH)).map_or(0, |e| e.ticks);
-            if (0..20).contains(&left) {
-                self.give_effect(r.id, shared::effects::Effect::new(shared::effects::BREATH, 0, 40));
-            }
-            self.omugai_ridden(m, r, wet, hw, h);
-            return;
-        }
-        // Monte par un funayurei : il va ou le mene son cavalier.
-        if matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Mob(_))) {
-            let (w, f) = m.steed.led.take().unwrap_or((Vec3::ZERO, None));
-            // G23 : sa propre cervelle tourne toujours (ZombieNautilusAi) : dans l'eau, il se rue a 6 blocs sur qui l'a
-            // frappe, que son cavalier le mene ou non.
-            if m.omugai.foe.is_some() && (self.rules.difficulty == shared::rules::PEACEFUL || !players.iter().any(|p| Some(p.0) == m.omugai.foe && !p.3 && p.1.distance(m.pos) < 32.0)) {
-                m.omugai.foe = None;
-            }
-            if let Some(to) = m.omugai.foe.and_then(|fo| players.iter().find(|p| p.0 == fo)).map(|p| p.1 + Vec3::Y * 0.9).filter(|_| wet) {
-                let d = to - (m.pos + Vec3::Y * h * 0.5);
-                if d.length() < 6.0 && m.omugai.dash_cd <= 0 {
-                    self.omugai_rush(m, d.normalize_or_zero(), 0.7);
-                }
-            }
-            if m.omugai.dash_t > 0 {
-                m.vel *= 0.9;
-                self.omugai_turn(m);
-                let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
-                m.on_ground = r.on_ground;
-                return;
-            }
-            let want = if wet { w * FOLLOW * 1.6 } else { Vec3::new(w.x, 0.0, w.z) * LAND_MAX * 1.1 };
-            m.vel += (want - m.vel) * if wet { 0.25 } else { 0.5 };
-            if !wet {
-                m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
-            }
-            if let Some(f) = f.filter(|f| f.length() > 0.1) {
-                m.yaw = f.x.atan2(f.z);
-            } else {
-                self.omugai_turn(m);
-            }
-            let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
-            m.on_ground = r.on_ground;
-            return;
-        }
-        m.omugai.pace = 0.0;
-        if !wet {
-            // A terre, il ne bouge plus (il tombe).
-            m.vel.x *= 0.5;
-            m.vel.z *= 0.5;
-            m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
-            let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-            m.on_ground = r.on_ground;
-            return;
-        }
-        let speed = mk::speed(m.kind);
-        let mut goal: Option<(Vec3, f64)> = None;
-        // Son agresseur : il le suit et se rue sur lui a 6 blocs.
-        if m.omugai.foe.is_some() && (tame || self.rules.difficulty == shared::rules::PEACEFUL || !players.iter().any(|p| Some(p.0) == m.omugai.foe && !p.3 && p.1.distance(m.pos) < 32.0)) {
-            m.omugai.foe = None;
-        }
-        let target = m.omugai.foe.and_then(|f| players.iter().find(|p| p.0 == f)).map(|p| p.1 + Vec3::Y * 0.9).or_else(|| {
-            // Adulte, il se rue parfois sur un fugu a 8 blocs.
-            if m.omugai.prey.is_some_and(|id| scene.body(id).is_none_or(|b| b.pos.distance(m.pos) > 16.0)) {
-                m.omugai.prey = None;
-            }
-            if m.omugai.prey.is_none() && m.age >= 0.0 && !tame && self.rng.range(0, 400) == 0 {
-                m.omugai.prey = scene.bodies.iter().filter(|b| b.kind == mk::FUGU && b.pos.distance(m.pos) < 8.0).map(|b| b.id).next();
-            }
-            m.omugai.prey.and_then(|id| scene.body(id)).map(|b| b.pos + Vec3::Y * b.h * 0.5)
-        });
-        if let Some(to) = target {
-            let d = to - (m.pos + Vec3::Y * h * 0.5);
-            if d.length() < 6.0 && m.omugai.dash_cd <= 0 {
-                self.omugai_rush(m, d.normalize_or_zero(), 0.7);
-                if m.omugai.prey.is_some() {
-                    m.omugai.prey = None;
-                }
-            }
-            goal = Some((to, FOLLOW));
-        }
-        // Un poisson tenu a 10 blocs : il le suit.
-        if goal.is_none() {
-            // Le mort-vivant ne suit que le fugu.
-            let fishy = |h: Option<u16>| h.is_some_and(|h| if undead { matches!(h, items::FUGU | items::FUGU_BUCKET) } else { mk::food(mk::OMUGAI, h) });
-            if let Some(p) = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < 10.0 && scene.hands.get(&p.0).is_some_and(|h| fishy(h.0) || fishy(h.1))).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))) {
-                goal = Some((p.1 + Vec3::Y * 0.6, if p.1.distance(m.pos) > 2.5 { FOLLOW } else { 0.0 }));
-            }
-        }
-        if self.rng.range(0, 500) == 0 {
-            self.sound(cell(m.pos), shared::proto::sound::OMUGAI, S_CLACK);
-        }
-        let want = match goal {
-            Some((to, pace)) => (to - m.pos).normalize_or_zero() * pace * speed / 6.0,
-            None => {
-                if self.rng.range(0, 80) == 0 {
-                    m.omugai.want = Vec3::ZERO;
-                    let c = cell(m.pos);
-                    for _ in 0..10 {
-                        let p = [c[0] + self.rng.range(-10, 11), c[1] + self.rng.range(-3, 4), c[2] + self.rng.range(-10, 11)];
-                        let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-                        if water(&self.world, at) && water(&self.world, at + Vec3::Y) {
-                            m.omugai.want = (at - m.pos).normalize_or_zero() * CRUISE;
-                            break;
-                        }
-                    }
-                }
-                m.omugai.want
-            }
-        };
-        if m.omugai.dash_t > 0 {
-            m.vel *= 0.9;
-        } else {
-            m.vel += (want - m.vel) * 0.1;
-        }
-        self.omugai_turn(m);
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-        if r.hit_wall {
-            m.omugai.want = Vec3::ZERO;
-        }
-    }
-
-    /// Le nautile mort-vivant brule au soleil, comme l'oni (isSunBurnTick), sauf sous l'eau ou sous la pluie ; son
-    /// armure l'abrite. En feu, un point par seconde ; l'eau l'eteint.
-    fn kusare_sun(&mut self, m: &mut Mob, wet: bool, h: f64, acts: &mut Vec<Act>) {
-        let c = cell(m.pos);
-        let head = cell(m.pos + Vec3::Y * h);
-        if self.is_day() && !wet && self.precip_at(c) != crate::meteo::Precip::Rain && self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 && armor_tier(&self.world, m.id) == 0 {
-            m.fire = m.fire.max(160);
-        }
-        if m.fire > 0 {
-            m.fire -= 1;
-            if wet {
-                m.fire = 0;
-            } else if m.fire % 20 == 0 {
-                let d = taken(m, 1.0);
-                m.hp -= d;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        }
-    }
-
-    fn omugai_turn(&mut self, m: &mut Mob) {
-        if m.vel.x.abs() + m.vel.z.abs() > 0.2 {
-            let goal = m.vel.x.atan2(m.vel.z);
-            let turn = (goal - m.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
-            m.yaw += turn * 0.3;
-        }
-    }
-
     /// La ruee : un elan dans cette direction (`power` de 0 a 1), 2 secondes de repos.
     fn omugai_rush(&mut self, m: &mut Mob, dir: Vec3, power: f64) {
-        m.vel = dir * DASH_SPEED * power.clamp(0.0, 1.0);
-        m.omugai.dash_cd = DASH_REST;
-        m.omugai.dash_t = DASH_TICKS;
-        m.omugai.struck.clear();
+        rush(m, dir, power);
         self.sound(cell(m.pos), shared::proto::sound::OMUGAI, S_DASH);
-    }
-
-    /// Mene : sous l'eau, vers le regard de son cavalier, l'elan croissant en ligne droite ; a terre, lentement.
-    fn omugai_ridden(&mut self, m: &mut Mob, r: &montures::Rider, wet: bool, hw: f64, h: f64) {
-        use shared::proto::steer::*;
-        let axis = |a: u8, b: u8| (r.keys & a != 0) as i32 as f64 - (r.keys & b != 0) as i32 as f64;
-        let (strafe, mut fwd) = (axis(LEFT, RIGHT) * 0.5, axis(FORWARD, BACK));
-        if fwd < 0.0 {
-            fwd *= 0.25;
-        }
-        m.yaw = r.yaw;
-        let ahead = look(r.yaw, if wet { r.pitch } else { 0.0 });
-        let side = Vec3::new(r.yaw.cos(), 0.0, -r.yaw.sin());
-        let mut dir = ahead * fwd + side * strafe;
-        if dir.length() > 1.0 {
-            dir = dir.normalize();
-        }
-        let o = &mut m.omugai;
-        if wet {
-            // L'elan monte en ligne droite et retombe quand il tourne ou qu'on le lache.
-            let straight = o.heading == Vec3::ZERO || dir.normalize_or_zero().dot(o.heading) > 0.95;
-            let top = SWIM_MAX * if mk::kusare_omugai(m.kind) { 1.1 } else { 1.0 };
-            o.pace = if dir.length() < 0.1 { o.pace * 0.8 } else if straight { (o.pace + SWIM_GAIN).min(top) } else { (o.pace * 0.85).max(1.0) };
-            o.heading = dir.normalize_or_zero();
-            let want = dir * o.pace.max(if dir.length() > 0.1 { 1.0 } else { 0.0 });
-            if o.dash_t > 0 {
-                m.vel *= 0.9;
-            } else {
-                m.vel += (want - m.vel) * 0.25;
-            }
-        } else {
-            o.pace = 0.0;
-            o.heading = Vec3::ZERO;
-            let want = Vec3::new(dir.x, 0.0, dir.z) * LAND_MAX * if mk::kusare_omugai(m.kind) { 1.1 } else { 1.0 };
-            m.vel.x += (want.x - m.vel.x) * 0.5;
-            m.vel.z += (want.z - m.vel.z) * 0.5;
-            m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
-        }
-        let res = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
-        m.on_ground = res.on_ground;
-        if res.hit_wall {
-            m.omugai.pace *= 0.5;
-        }
     }
 
     /// Le cavalier lache la touche de saut : la ruee, vers son regard, d'autant plus forte qu'elle a ete preparee.
@@ -553,6 +301,270 @@ impl Server {
             }
         }
     }
+}
+
+impl crate::tour::Tour<'_> {
+    fn omugai_rush(&mut self, m: &mut Mob, dir: Vec3, power: f64) {
+        rush(m, dir, power);
+        self.sound(cell(m.pos), shared::proto::sound::OMUGAI, S_DASH);
+    }
+
+    /// Un tick d'omugai ; `rider` : son cavalier, s'il en a un.
+    pub(super) fn omugai_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<&montures::Rider>, acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        let k = if m.age < 0.0 { 0.5 } else { 1.0 };
+        let (hw, h) = (hw * k, h * k);
+        let wet = water(&self.srv.world, m.pos + Vec3::Y * (h * 0.5));
+        let undead = mk::kusare_omugai(m.kind);
+        if undead {
+            self.kusare_sun(m, wet, h, acts);
+        }
+        let o = &mut m.omugai;
+        o.dash_cd -= 1;
+        if o.dash_cd == 0 && rider.is_some() {
+            self.sound(cell(m.pos), shared::proto::sound::OMUGAI, S_READY);
+        }
+        let tame = m.pet.owner.is_some();
+        // Frappe par un joueur : il se rue sur lui (adulte sauvage, hors paisible).
+        if o.seen_hp < 0.0 {
+            o.seen_hp = m.hp;
+        }
+        if m.hp < o.seen_hp && !tame && m.age >= 0.0 && self.srv.rules.difficulty != shared::rules::PEACEFUL {
+            if let Some((who, _)) = m.slayer {
+                o.foe = Some(who);
+            }
+        }
+        o.seen_hp = m.hp;
+        // L'air, comme les betes de la mer (le mort-vivant n'en a pas besoin).
+        if wet || undead {
+            o.air = MAX_AIR;
+        } else {
+            o.air -= 1;
+            if o.air <= -20 {
+                o.air = 0;
+                m.hp -= 2.0;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        }
+        // La ruee blesse ce qu'elle traverse, une fois chacun.
+        if m.omugai.dash_t > 0 {
+            m.omugai.dash_t -= 1;
+            let reach = hw + 0.6;
+            let center = m.pos + Vec3::Y * h * 0.5;
+            let dir = m.vel.normalize_or_zero();
+            let hit: Vec<u32> = players.iter().filter(|p| !p.3 && rider.is_none_or(|r| r.id != p.0) && !m.omugai.struck.contains(&p.0) && (p.1 + Vec3::Y * 0.9).distance(center) < reach + 0.5).map(|p| p.0).collect();
+            for p in hit {
+                m.omugai.struck.push(p);
+                acts.push(Act::Hurt(p, m.melee(), dir * 6.0 + Vec3::Y * 2.0, m.id));
+            }
+            let bodies: Vec<u32> = scene.bodies.iter().filter(|b| b.id != m.id && (b.pos + Vec3::Y * b.h * 0.5).distance(center) < reach + b.hw).map(|b| b.id).collect();
+            for b in bodies {
+                if !m.omugai.struck.contains(&(b | 1 << 31)) {
+                    m.omugai.struck.push(b | 1 << 31);
+                    acts.push(Act::Bite(b, m.melee(), dir, m.id));
+                }
+            }
+        }
+        // Mene par son cavalier : il garde son souffle, et va ou il regarde.
+        if let Some(r) = rider.filter(|_| tame && m.age >= 0.0 && saddled(&self.srv.world, m.id)) {
+            let left = self.srv.clients.get(&r.id).and_then(|c| c.effects.get(shared::effects::BREATH)).map_or(0, |e| e.ticks);
+            if (0..20).contains(&left) {
+                self.give_effect(r.id, shared::effects::Effect::new(shared::effects::BREATH, 0, 40));
+            }
+            self.omugai_ridden(m, r, wet, hw, h);
+            return;
+        }
+        // Monte par un funayurei : il va ou le mene son cavalier.
+        if matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Mob(_))) {
+            let (w, f) = m.steed.led.take().unwrap_or((Vec3::ZERO, None));
+            // G23 : sa propre cervelle tourne toujours (ZombieNautilusAi) : dans l'eau, il se rue a 6 blocs sur qui l'a
+            // frappe, que son cavalier le mene ou non.
+            if m.omugai.foe.is_some() && (self.srv.rules.difficulty == shared::rules::PEACEFUL || !players.iter().any(|p| Some(p.0) == m.omugai.foe && !p.3 && p.1.distance(m.pos) < 32.0)) {
+                m.omugai.foe = None;
+            }
+            if let Some(to) = m.omugai.foe.and_then(|fo| players.iter().find(|p| p.0 == fo)).map(|p| p.1 + Vec3::Y * 0.9).filter(|_| wet) {
+                let d = to - (m.pos + Vec3::Y * h * 0.5);
+                if d.length() < 6.0 && m.omugai.dash_cd <= 0 {
+                    self.omugai_rush(m, d.normalize_or_zero(), 0.7);
+                }
+            }
+            if m.omugai.dash_t > 0 {
+                m.vel *= 0.9;
+                self.omugai_turn(m);
+                let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
+                m.on_ground = r.on_ground;
+                return;
+            }
+            let want = if wet { w * FOLLOW * 1.6 } else { Vec3::new(w.x, 0.0, w.z) * LAND_MAX * 1.1 };
+            m.vel += (want - m.vel) * if wet { 0.25 } else { 0.5 };
+            if !wet {
+                m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+            }
+            if let Some(f) = f.filter(|f| f.length() > 0.1) {
+                m.yaw = f.x.atan2(f.z);
+            } else {
+                self.omugai_turn(m);
+            }
+            let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
+            m.on_ground = r.on_ground;
+            return;
+        }
+        m.omugai.pace = 0.0;
+        if !wet {
+            // A terre, il ne bouge plus (il tombe).
+            m.vel.x *= 0.5;
+            m.vel.z *= 0.5;
+            m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+            let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+            m.on_ground = r.on_ground;
+            return;
+        }
+        let speed = mk::speed(m.kind);
+        let mut goal: Option<(Vec3, f64)> = None;
+        // Son agresseur : il le suit et se rue sur lui a 6 blocs.
+        if m.omugai.foe.is_some() && (tame || self.srv.rules.difficulty == shared::rules::PEACEFUL || !players.iter().any(|p| Some(p.0) == m.omugai.foe && !p.3 && p.1.distance(m.pos) < 32.0)) {
+            m.omugai.foe = None;
+        }
+        let target = m.omugai.foe.and_then(|f| players.iter().find(|p| p.0 == f)).map(|p| p.1 + Vec3::Y * 0.9).or_else(|| {
+            // Adulte, il se rue parfois sur un fugu a 8 blocs.
+            if m.omugai.prey.is_some_and(|id| scene.body(id).is_none_or(|b| b.pos.distance(m.pos) > 16.0)) {
+                m.omugai.prey = None;
+            }
+            if m.omugai.prey.is_none() && m.age >= 0.0 && !tame && self.rng.range(0, 400) == 0 {
+                m.omugai.prey = scene.bodies.iter().filter(|b| b.kind == mk::FUGU && b.pos.distance(m.pos) < 8.0).map(|b| b.id).next();
+            }
+            m.omugai.prey.and_then(|id| scene.body(id)).map(|b| b.pos + Vec3::Y * b.h * 0.5)
+        });
+        if let Some(to) = target {
+            let d = to - (m.pos + Vec3::Y * h * 0.5);
+            if d.length() < 6.0 && m.omugai.dash_cd <= 0 {
+                self.omugai_rush(m, d.normalize_or_zero(), 0.7);
+                if m.omugai.prey.is_some() {
+                    m.omugai.prey = None;
+                }
+            }
+            goal = Some((to, FOLLOW));
+        }
+        // Un poisson tenu a 10 blocs : il le suit.
+        if goal.is_none() {
+            // Le mort-vivant ne suit que le fugu.
+            let fishy = |h: Option<u16>| h.is_some_and(|h| if undead { matches!(h, items::FUGU | items::FUGU_BUCKET) } else { mk::food(mk::OMUGAI, h) });
+            if let Some(p) = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < 10.0 && scene.hands.get(&p.0).is_some_and(|h| fishy(h.0) || fishy(h.1))).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))) {
+                goal = Some((p.1 + Vec3::Y * 0.6, if p.1.distance(m.pos) > 2.5 { FOLLOW } else { 0.0 }));
+            }
+        }
+        if self.rng.range(0, 500) == 0 {
+            self.sound(cell(m.pos), shared::proto::sound::OMUGAI, S_CLACK);
+        }
+        let want = match goal {
+            Some((to, pace)) => (to - m.pos).normalize_or_zero() * pace * speed / 6.0,
+            None => {
+                if self.rng.range(0, 80) == 0 {
+                    m.omugai.want = Vec3::ZERO;
+                    let c = cell(m.pos);
+                    for _ in 0..10 {
+                        let p = [c[0] + self.rng.range(-10, 11), c[1] + self.rng.range(-3, 4), c[2] + self.rng.range(-10, 11)];
+                        let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+                        if water(&self.srv.world, at) && water(&self.srv.world, at + Vec3::Y) {
+                            m.omugai.want = (at - m.pos).normalize_or_zero() * CRUISE;
+                            break;
+                        }
+                    }
+                }
+                m.omugai.want
+            }
+        };
+        if m.omugai.dash_t > 0 {
+            m.vel *= 0.9;
+        } else {
+            m.vel += (want - m.vel) * 0.1;
+        }
+        self.omugai_turn(m);
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+        if r.hit_wall {
+            m.omugai.want = Vec3::ZERO;
+        }
+    }
+
+    /// Le nautile mort-vivant brule au soleil, comme l'oni (isSunBurnTick), sauf sous l'eau ou sous la pluie ; son
+    /// armure l'abrite. En feu, un point par seconde ; l'eau l'eteint.
+    fn kusare_sun(&mut self, m: &mut Mob, wet: bool, h: f64, acts: &mut Vec<Act>) {
+        let c = cell(m.pos);
+        let head = cell(m.pos + Vec3::Y * h);
+        if self.is_day() && !wet && self.precip_at(c) != crate::meteo::Precip::Rain && self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 && armor_tier(&self.srv.world, m.id) == 0 {
+            m.fire = m.fire.max(160);
+        }
+        if m.fire > 0 {
+            m.fire -= 1;
+            if wet {
+                m.fire = 0;
+            } else if m.fire % 20 == 0 {
+                let d = taken(m, 1.0);
+                m.hp -= d;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        }
+    }
+
+    fn omugai_turn(&mut self, m: &mut Mob) {
+        if m.vel.x.abs() + m.vel.z.abs() > 0.2 {
+            let goal = m.vel.x.atan2(m.vel.z);
+            let turn = (goal - m.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            m.yaw += turn * 0.3;
+        }
+    }
+
+    /// Mene : sous l'eau, vers le regard de son cavalier, l'elan croissant en ligne droite ; a terre, lentement.
+    fn omugai_ridden(&mut self, m: &mut Mob, r: &montures::Rider, wet: bool, hw: f64, h: f64) {
+        use shared::proto::steer::*;
+        let axis = |a: u8, b: u8| (r.keys & a != 0) as i32 as f64 - (r.keys & b != 0) as i32 as f64;
+        let (strafe, mut fwd) = (axis(LEFT, RIGHT) * 0.5, axis(FORWARD, BACK));
+        if fwd < 0.0 {
+            fwd *= 0.25;
+        }
+        m.yaw = r.yaw;
+        let ahead = look(r.yaw, if wet { r.pitch } else { 0.0 });
+        let side = Vec3::new(r.yaw.cos(), 0.0, -r.yaw.sin());
+        let mut dir = ahead * fwd + side * strafe;
+        if dir.length() > 1.0 {
+            dir = dir.normalize();
+        }
+        let o = &mut m.omugai;
+        if wet {
+            // L'elan monte en ligne droite et retombe quand il tourne ou qu'on le lache.
+            let straight = o.heading == Vec3::ZERO || dir.normalize_or_zero().dot(o.heading) > 0.95;
+            let top = SWIM_MAX * if mk::kusare_omugai(m.kind) { 1.1 } else { 1.0 };
+            o.pace = if dir.length() < 0.1 { o.pace * 0.8 } else if straight { (o.pace + SWIM_GAIN).min(top) } else { (o.pace * 0.85).max(1.0) };
+            o.heading = dir.normalize_or_zero();
+            let want = dir * o.pace.max(if dir.length() > 0.1 { 1.0 } else { 0.0 });
+            if o.dash_t > 0 {
+                m.vel *= 0.9;
+            } else {
+                m.vel += (want - m.vel) * 0.25;
+            }
+        } else {
+            o.pace = 0.0;
+            o.heading = Vec3::ZERO;
+            let want = Vec3::new(dir.x, 0.0, dir.z) * LAND_MAX * if mk::kusare_omugai(m.kind) { 1.1 } else { 1.0 };
+            m.vel.x += (want.x - m.vel.x) * 0.5;
+            m.vel.z += (want.z - m.vel.z) * 0.5;
+            m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+        }
+        let res = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
+        m.on_ground = res.on_ground;
+        if res.hit_wall {
+            m.omugai.pace *= 0.5;
+        }
+    }
+}
+
+/// La ruee : un elan dans cette direction (`power` de 0 a 1), 2 secondes de repos.
+fn rush(m: &mut Mob, dir: Vec3, power: f64) {
+    m.vel = dir * DASH_SPEED * power.clamp(0.0, 1.0);
+    m.omugai.dash_cd = DASH_REST;
+    m.omugai.dash_t = DASH_TICKS;
+    m.omugai.struck.clear();
 }
 
 #[cfg(test)]

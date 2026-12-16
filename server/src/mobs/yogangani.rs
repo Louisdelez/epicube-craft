@@ -101,47 +101,6 @@ impl Server {
         }
     }
 
-    /// Avant ses buts : a-t-il chaud ? Il se met a grelotter, ou s'en remet ; son passager petit a chaud comme lui.
-    pub(super) fn gani_tick(&mut self, m: &mut Mob, carrier_warm: Option<bool>) {
-        let cold = !carrier_warm.unwrap_or_else(|| warm(&self.world, m.pos));
-        if cold != m.gani.cold {
-            m.gani.cold = cold;
-            self.sound(cell(m.pos), shared::proto::sound::GANI, if cold { 1 } else { 2 });
-        }
-    }
-
-    /// StriderGoToLavaGoal : il grelotte, il cherche la lave a 8 blocs (2 en hauteur), toutes les secondes, et y va.
-    pub(super) fn gani_seek(&mut self, m: &mut Mob, speed: f64) -> Option<(Vec3, Option<Vec3>)> {
-        if !m.gani.cold {
-            m.gani.goal = None;
-            return None;
-        }
-        m.gani.scan -= 1;
-        if m.gani.scan <= 0 {
-            m.gani.scan = 20;
-            let c = cell(m.pos);
-            let mut best: Option<(f64, Vec3)> = None;
-            for dy in -2..=2 {
-                for dz in -SEEK..=SEEK {
-                    for dx in -SEEK..=SEEK {
-                        let p = [c[0] + dx, c[1] + dy, c[2] + dz];
-                        if lava(&self.world, p) && self.world.get([p[0], p[1] + 1, p[2]]).is_some_and(|(b, _)| b == AIR) {
-                            let v = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-                            let d = v.distance_squared(m.pos);
-                            if best.is_none_or(|(bd, _)| d < bd) {
-                                best = Some((d, v));
-                            }
-                        }
-                    }
-                }
-            }
-            m.gani.goal = best.map(|b| b.1);
-        }
-        let to = m.gani.goal?;
-        let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
-        Some((dir * speed, Some(dir)))
-    }
-
     /// Des yōgan-gani dans la lave a ciel ouvert d'un chunk de Yomi : par un ou deux, a plus de 24 blocs des joueurs
     /// (Strider.checkStriderSpawnRules : de la lave, et de l'air au-dessus de la colonne de lave).
     pub(crate) fn spawn_striders(&mut self, key: (i32, i32), players: &[Vec3], budget: &mut usize) -> usize {
@@ -230,6 +189,49 @@ impl Server {
         if let Some(g) = self.mobs.iter_mut().find(|m| m.id == ids[1]) {
             g.ride.seats.push(crate::bateau::Seat::Mob(kid));
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Avant ses buts : a-t-il chaud ? Il se met a grelotter, ou s'en remet ; son passager petit a chaud comme lui.
+    pub(super) fn gani_tick(&mut self, m: &mut Mob, carrier_warm: Option<bool>) {
+        let cold = !carrier_warm.unwrap_or_else(|| warm(&self.srv.world, m.pos));
+        if cold != m.gani.cold {
+            m.gani.cold = cold;
+            self.sound(cell(m.pos), shared::proto::sound::GANI, if cold { 1 } else { 2 });
+        }
+    }
+
+    /// StriderGoToLavaGoal : il grelotte, il cherche la lave a 8 blocs (2 en hauteur), toutes les secondes, et y va.
+    pub(super) fn gani_seek(&mut self, m: &mut Mob, speed: f64) -> Option<(Vec3, Option<Vec3>)> {
+        if !m.gani.cold {
+            m.gani.goal = None;
+            return None;
+        }
+        m.gani.scan -= 1;
+        if m.gani.scan <= 0 {
+            m.gani.scan = 20;
+            let c = cell(m.pos);
+            let mut best: Option<(f64, Vec3)> = None;
+            for dy in -2..=2 {
+                for dz in -SEEK..=SEEK {
+                    for dx in -SEEK..=SEEK {
+                        let p = [c[0] + dx, c[1] + dy, c[2] + dz];
+                        if lava(&self.srv.world, p) && self.srv.world.get([p[0], p[1] + 1, p[2]]).is_some_and(|(b, _)| b == AIR) {
+                            let v = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+                            let d = v.distance_squared(m.pos);
+                            if best.is_none_or(|(bd, _)| d < bd) {
+                                best = Some((d, v));
+                            }
+                        }
+                    }
+                }
+            }
+            m.gani.goal = best.map(|b| b.1);
+        }
+        let to = m.gani.goal?;
+        let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
+        Some((dir * speed, Some(dir)))
     }
 }
 

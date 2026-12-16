@@ -82,6 +82,8 @@ mod meteo;
 mod naissance;
 mod peche;
 mod mobs;
+mod tour;
+pub mod partage;
 mod mods;
 mod orbes;
 mod remedes;
@@ -966,7 +968,7 @@ impl Client {
     }
 }
 
-struct Drop {
+pub(crate) struct Drop {
     id: u32,
     pos: Vec3,
     vel: Vec3,
@@ -1082,6 +1084,8 @@ struct Server {
     mod_deaths: Vec<(u8, u8, u8, Vec3)>,
     /// Experience a repandre en orbes : (ou, points).
     xp_due: Vec<(Vec3, u32)>,
+    /// n° 120 : les passages de la boucle des creatures, d'ou vient le hasard de chaque tour (voir `tour`).
+    tours: u64,
     /// Les panneaux a ouvrir a leur joueur (lui, la case, le derriere ?) : l'invitation part apres le bloc et son
     /// ecrit, pour que le client sache deja ce qu'il ouvre.
     sign_due: Vec<(u32, [i32; 3], bool)>,
@@ -1248,6 +1252,7 @@ impl Server {
             mod_bus_busy: false,
             mod_deaths: Vec::new(),
             xp_due: Vec::new(),
+            tours: 0,
             sign_due: Vec::new(),
             hinagata: HashMap::new(),
             trials: Vec::new(),
@@ -7221,6 +7226,7 @@ impl Server {
     // ---------------------------------------------------------------- boucle
 
     fn tick(&mut self) {
+        let start = std::time::Instant::now();
         crate::chrono::debut();
         self.tick += 1;
         // G12 : `/rythme geler` : ni le temps, ni la meteo, ni les creatures, ni les blocs n'avancent (sauf un pas).
@@ -7307,6 +7313,8 @@ impl Server {
         }
         crate::chrono::mark("sauvegarde et heure");
         crate::chrono::fin();
+        // n° 120 : en auto, le partage du tick suivant se decide ici (voir `partage`).
+        crate::partage::apres_tick(start.elapsed().as_secs_f32() * 1000.0);
     }
 
     /// Un tick de la dimension active.

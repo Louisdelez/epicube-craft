@@ -95,52 +95,6 @@ impl Server {
         }
     }
 
-    /// Ses bonds : au sol il attend, puis saute droit devant ; il frappe qui le touche. Le yogan-nuppeppo attend quatre
-    /// fois plus, bondit plus haut et frappe plus fort.
-    pub(super) fn nuppe_hop(&mut self, m: &mut Mob, prey: Option<(u32, Vec3)>, want: &mut Vec3, face: &mut Option<Vec3>, acts: &mut Vec<Act>) {
-        let size = m.size.max(1);
-        let magma = m.kind == mk::YOGAN_NUPPE;
-        let speed = nuppe::speed(size) * m.fx.speed_factor();
-        // Son cap : vers sa proie, sinon au hasard, renouvele toutes les 40 a 99 ticks.
-        let dir = match prey {
-            Some((_, at)) => Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).normalize_or_zero(),
-            None => {
-                m.phase_t -= DT;
-                if m.phase_t <= 0.0 {
-                    m.phase_t = (40 + self.rng.range(0, 60)) as f64 / 20.0;
-                    m.yaw = self.rng.d() * std::f64::consts::TAU;
-                }
-                Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos())
-            }
-        };
-        *face = Some(dir);
-        if m.on_ground {
-            if m.hop > 0 {
-                m.hop -= 1;
-                *want = Vec3::ZERO;
-            } else {
-                m.hop = (10 + self.rng.range(0, 20)) * if magma { 4 } else { 1 };
-                if prey.is_some() {
-                    m.hop /= 3;
-                }
-                m.vel.y = if magma { 8.4 + 2.0 * size as f64 } else { 8.4 };
-                *want = dir * speed;
-                self.sound(cell(m.pos), if magma { shared::proto::sound::YOGAN_NUPPE } else { shared::proto::sound::NUPPE }, size);
-            }
-        } else {
-            *want = dir * speed;
-        }
-        // Le contact : sa taille en degats, tous les dix ticks au plus.
-        let Some((pid, at)) = prey else { return };
-        let (hw, h) = m.dims();
-        let d = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
-        let damage = if magma { nuppe::magma_damage(size) } else { nuppe::damage(size) };
-        if damage > 0.0 && m.atk_cd <= 0.0 && d.length() < hw + 0.3 + 0.83 && at.y < m.pos.y + h && at.y + 1.8 > m.pos.y && m.unseen == 0 {
-            m.atk_cd = 0.5;
-            acts.push(Act::Hurt(pid, damage, d.normalize_or_zero() * 7.0 + Vec3::Y * 4.5, m.id));
-        }
-    }
-
     /// Sa mort : 2 a 4 nuppeppo (de son genre) de taille moitie, en carre autour de lui.
     pub(crate) fn nuppe_split(&mut self, kind: u8, at: Vec3, size: u8, target: Option<u32>) {
         if size <= 1 {
@@ -200,6 +154,54 @@ impl Server {
                 m.yaw = std::f64::consts::PI;
                 m.hop = 1_000_000;
             }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Ses bonds : au sol il attend, puis saute droit devant ; il frappe qui le touche. Le yogan-nuppeppo attend quatre
+    /// fois plus, bondit plus haut et frappe plus fort.
+    pub(super) fn nuppe_hop(&mut self, m: &mut Mob, prey: Option<(u32, Vec3)>, want: &mut Vec3, face: &mut Option<Vec3>, acts: &mut Vec<Act>) {
+        let size = m.size.max(1);
+        let magma = m.kind == mk::YOGAN_NUPPE;
+        let speed = nuppe::speed(size) * m.fx.speed_factor();
+        // Son cap : vers sa proie, sinon au hasard, renouvele toutes les 40 a 99 ticks.
+        let dir = match prey {
+            Some((_, at)) => Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).normalize_or_zero(),
+            None => {
+                m.phase_t -= DT;
+                if m.phase_t <= 0.0 {
+                    m.phase_t = (40 + self.rng.range(0, 60)) as f64 / 20.0;
+                    m.yaw = self.rng.d() * std::f64::consts::TAU;
+                }
+                Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos())
+            }
+        };
+        *face = Some(dir);
+        if m.on_ground {
+            if m.hop > 0 {
+                m.hop -= 1;
+                *want = Vec3::ZERO;
+            } else {
+                m.hop = (10 + self.rng.range(0, 20)) * if magma { 4 } else { 1 };
+                if prey.is_some() {
+                    m.hop /= 3;
+                }
+                m.vel.y = if magma { 8.4 + 2.0 * size as f64 } else { 8.4 };
+                *want = dir * speed;
+                self.sound(cell(m.pos), if magma { shared::proto::sound::YOGAN_NUPPE } else { shared::proto::sound::NUPPE }, size);
+            }
+        } else {
+            *want = dir * speed;
+        }
+        // Le contact : sa taille en degats, tous les dix ticks au plus.
+        let Some((pid, at)) = prey else { return };
+        let (hw, h) = m.dims();
+        let d = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
+        let damage = if magma { nuppe::magma_damage(size) } else { nuppe::damage(size) };
+        if damage > 0.0 && m.atk_cd <= 0.0 && d.length() < hw + 0.3 + 0.83 && at.y < m.pos.y + h && at.y + 1.8 > m.pos.y && m.unseen == 0 {
+            m.atk_cd = 0.5;
+            acts.push(Act::Hurt(pid, damage, d.normalize_or_zero() * 7.0 + Vec3::Y * 4.5, m.id));
         }
     }
 }

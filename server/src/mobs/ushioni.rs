@@ -42,84 +42,6 @@ pub(crate) fn strong_knock(from: Vec3, to: Vec3) -> Vec3 {
 }
 
 impl Server {
-    /// L'ushi-oni : choisir sa cible, y courir, frapper ; fige apres un coup, etourdi, ou rugissant.
-    #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn ushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<Foe>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        m.panic = 0.0;
-        if let Some(p) = m.target.take() {
-            m.nob.foe = Some(Foe::Player(p));
-        }
-        let u = &mut m.ushi;
-        u.hit_cd -= 1;
-        u.attack = (u.attack - 1).max(0);
-        if u.roar > 0 {
-            u.roar -= 1;
-            if u.roar == 10 {
-                acts.push(Act::Roar(m.id));
-                self.sound(cell(m.pos), shared::proto::sound::USHI_ONI, 0);
-            }
-        }
-        if u.stun > 0 {
-            u.stun -= 1;
-            if u.stun == 0 {
-                u.roar = ROAR;
-            }
-        }
-        let still = u.attack > 0 || u.stun > 0 || u.roar > 0;
-        // Les feuillages qui le genent : il les brise.
-        if self.game.on(shared::gamerules::MOB_GRIEFING) {
-            let (hw, h) = m.dims();
-            let (lo, hi) = (m.pos - Vec3::new(hw + 0.2, 0.0, hw + 0.2), m.pos + Vec3::new(hw + 0.2, h + 0.2, hw + 0.2));
-            for x in lo.x.floor() as i32..=hi.x.floor() as i32 {
-                for y in lo.y.floor() as i32..=hi.y.floor() as i32 {
-                    for z in lo.z.floor() as i32..=hi.z.floor() as i32 {
-                        if self.world.get([x, y, z]).is_some_and(|(b, _)| blocks::foliage(b)) {
-                            acts.push(Act::Crush([x, y, z]));
-                        }
-                    }
-                }
-            }
-        }
-        let at = |f: Foe| match f {
-            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
-            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
-        };
-        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > FOLLOW)) {
-            m.nob.foe = None;
-        }
-        // Monte, il prend la cible de son cavalier (le cavalier le mene).
-        if m.nob.foe.is_none() {
-            m.nob.foe = rider;
-        }
-        if m.nob.foe.is_none() {
-            m.nob.foe = self.raider_pick(m, scene, players, FOLLOW, true).filter(|f| !matches!(f, Foe::Mob(id) if scene.body(*id).is_some_and(|b| b.baby)));
-        }
-        let Some(foe) = m.nob.foe else {
-            return if still { Some((Vec3::ZERO, None)) } else { self.raid_walk(m, speed * mk::pace(0.35 / 0.3), paths) };
-        };
-        let (goal, h, thw) = at(foe)?;
-        let (hw, mh) = m.dims();
-        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-        let dir = flat.normalize_or_zero();
-        if still {
-            return Some((Vec3::ZERO, Some(dir)));
-        }
-        let reach = flat.x.abs() < hw + thw + 0.78 && flat.z.abs() < hw + thw + 0.78 && goal.y < m.pos.y + mh && goal.y + h > m.pos.y;
-        let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed * mk::pace(0.35 / 0.3), self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-        if reach && m.ushi.hit_cd <= 0 && shared::path::sees(&self.world, m.pos + Vec3::Y * mh * 0.85, goal + Vec3::Y * h * 0.85) {
-            m.ushi.hit_cd = SWING;
-            m.ushi.attack = AFTER_HIT;
-            let knock = (dir * 7.0 + Vec3::Y * 4.5) * 1.5;
-            acts.push(match foe {
-                Foe::Player(p) => Act::Hurt(p, m.melee(), knock, m.id),
-                Foe::Mob(v) => Act::Hack(v, m.melee(), knock, m.id),
-            });
-            self.sound(cell(m.pos), shared::proto::sound::USHI_ONI, 1);
-        }
-        Some((want, Some(dir)))
-    }
-
     /// Son coup pare au bouclier (Ravager.blockedByItem) : s'il ne rugit pas, une fois sur deux il est etourdi,
     /// sinon il projette le porteur.
     pub(super) fn ushi_blocked(&mut self, mob: u32, player: u32) {
@@ -187,6 +109,86 @@ impl Server {
             m.yaw = std::f64::consts::PI * 0.8;
             m.ushi.stun = 1_000_000;
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// L'ushi-oni : choisir sa cible, y courir, frapper ; fige apres un coup, etourdi, ou rugissant.
+    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn ushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<Foe>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        m.panic = 0.0;
+        if let Some(p) = m.target.take() {
+            m.nob.foe = Some(Foe::Player(p));
+        }
+        let u = &mut m.ushi;
+        u.hit_cd -= 1;
+        u.attack = (u.attack - 1).max(0);
+        if u.roar > 0 {
+            u.roar -= 1;
+            if u.roar == 10 {
+                acts.push(Act::Roar(m.id));
+                self.sound(cell(m.pos), shared::proto::sound::USHI_ONI, 0);
+            }
+        }
+        if u.stun > 0 {
+            u.stun -= 1;
+            if u.stun == 0 {
+                u.roar = ROAR;
+            }
+        }
+        let still = u.attack > 0 || u.stun > 0 || u.roar > 0;
+        // Les feuillages qui le genent : il les brise.
+        if self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            let (hw, h) = m.dims();
+            let (lo, hi) = (m.pos - Vec3::new(hw + 0.2, 0.0, hw + 0.2), m.pos + Vec3::new(hw + 0.2, h + 0.2, hw + 0.2));
+            for x in lo.x.floor() as i32..=hi.x.floor() as i32 {
+                for y in lo.y.floor() as i32..=hi.y.floor() as i32 {
+                    for z in lo.z.floor() as i32..=hi.z.floor() as i32 {
+                        if self.srv.world.get([x, y, z]).is_some_and(|(b, _)| blocks::foliage(b)) {
+                            acts.push(Act::Crush([x, y, z]));
+                        }
+                    }
+                }
+            }
+        }
+        let at = |f: Foe| match f {
+            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
+            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
+        };
+        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > FOLLOW)) {
+            m.nob.foe = None;
+        }
+        // Monte, il prend la cible de son cavalier (le cavalier le mene).
+        if m.nob.foe.is_none() {
+            m.nob.foe = rider;
+        }
+        if m.nob.foe.is_none() {
+            m.nob.foe = self.raider_pick(m, scene, players, FOLLOW, true).filter(|f| !matches!(f, Foe::Mob(id) if scene.body(*id).is_some_and(|b| b.baby)));
+        }
+        let Some(foe) = m.nob.foe else {
+            return if still { Some((Vec3::ZERO, None)) } else { self.raid_walk(m, speed * mk::pace(0.35 / 0.3), paths) };
+        };
+        let (goal, h, thw) = at(foe)?;
+        let (hw, mh) = m.dims();
+        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        if still {
+            return Some((Vec3::ZERO, Some(dir)));
+        }
+        let reach = flat.x.abs() < hw + thw + 0.78 && flat.z.abs() < hw + thw + 0.78 && goal.y < m.pos.y + mh && goal.y + h > m.pos.y;
+        let want = if flat.length() > hw + thw + 0.3 { steer(&self.srv.world, m, goal, speed * mk::pace(0.35 / 0.3), self.srv.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+        if reach && m.ushi.hit_cd <= 0 && shared::path::sees(&self.srv.world, m.pos + Vec3::Y * mh * 0.85, goal + Vec3::Y * h * 0.85) {
+            m.ushi.hit_cd = SWING;
+            m.ushi.attack = AFTER_HIT;
+            let knock = (dir * 7.0 + Vec3::Y * 4.5) * 1.5;
+            acts.push(match foe {
+                Foe::Player(p) => Act::Hurt(p, m.melee(), knock, m.id),
+                Foe::Mob(v) => Act::Hack(v, m.melee(), knock, m.id),
+            });
+            self.sound(cell(m.pos), shared::proto::sound::USHI_ONI, 1);
+        }
+        Some((want, Some(dir)))
     }
 }
 

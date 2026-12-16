@@ -95,93 +95,6 @@ impl Server {
         self.world.water(cell(pos + Vec3::Y * 0.2))
     }
 
-    /// Un tick d'umigame. Renvoie sa vitesse voulue (avec sa part verticale, dans l'eau) et son regard quand l'un
-    /// de ses buts l'emporte ; `busy` : un partenaire ou l'amamo tenu l'appellent.
-    pub(super) fn umigame_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
-        let wet = self.wet(m.pos);
-        let home = m.umigame.home;
-        let flat_home = Vec3::new(home.x - m.pos.x, 0.0, home.z - m.pos.z).length();
-        // Elle porte ses oeufs : pres de chez elle, elle cherche un sable, y va et y creuse.
-        if m.umigame.egg && m.age >= 0.0 {
-            if flat_home < NEST_RANGE && !wet {
-                if m.umigame.nest.is_none_or(|p| !self.nest_ok(p)) {
-                    m.umigame.nest = self.find_nest(m.pos, home);
-                }
-                if let Some(p) = m.umigame.nest {
-                    let goal = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 1.0, p[2] as f64 + 0.5);
-                    if Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z).length() < 0.8 && (m.pos.y - goal.y).abs() < 1.0 {
-                        let u = &mut m.umigame;
-                        u.dig += 1;
-                        if u.dig % 20 == 1 {
-                            self.sound(cell(m.pos), shared::proto::sound::UMIGAME, S_DIG);
-                        }
-                        if u.dig > LAY_TICKS {
-                            u.dig = 0;
-                            u.egg = false;
-                            u.nest = None;
-                            m.love = 0.0;
-                            m.breed_cd = m.breed_cd.max(30.0);
-                            let n = 1 + self.rng.range(0, 4) as u8;
-                            let at = [p[0], p[1] + 1, p[2]];
-                            self.world.set(at, UMIGAME_TAMAGO, egg::meta(n, 0));
-                            self.sound(at, shared::proto::sound::UMIGAME, S_LAY);
-                        }
-                        return Some((Vec3::ZERO, None));
-                    }
-                    m.umigame.dig = 0;
-                    return Some((steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), None));
-                }
-            }
-            m.umigame.dig = 0;
-            return Some(self.toward(m, home, speed, wet, paths));
-        }
-        m.umigame.dig = 0;
-        if busy {
-            return None;
-        }
-        // Loin de chez elle, il lui prend parfois de rentrer.
-        let u = &mut m.umigame;
-        if !u.going_home && m.age >= 0.0 && flat_home > HOME_FAR && self.rng.range(0, 700) == 0 {
-            u.going_home = true;
-        }
-        if u.going_home {
-            if flat_home < HOME_NEAR {
-                u.going_home = false;
-            } else {
-                return Some(self.toward(m, home, speed, wet, paths));
-            }
-        }
-        // A terre, l'eau la plus proche ; dans l'eau, un point au hasard.
-        let u = &mut m.umigame;
-        u.goal_t += 1;
-        u.goal_cd -= 1;
-        if u.goal.is_some_and(|g| g.distance(m.pos) < 1.2 || u.goal_t > 1200 || (!wet && self.at(cell(g)).0 != WATER)) {
-            u.goal = None;
-        }
-        if u.goal.is_some_and(|_| wet) && m.umigame.goal_t > 0 && !self.wet(m.umigame.goal.unwrap_or(m.pos)) {
-            m.umigame.goal = None;
-        }
-        if m.umigame.goal.is_none() && m.umigame.goal_cd <= 0 {
-            m.umigame.goal_cd = if wet { 100 + self.rng.range(0, 100) } else { 200 + self.rng.range(0, 200) };
-            m.umigame.goal_t = 0;
-            m.umigame.goal = if wet { self.swim_spot(m.pos) } else { self.near_water(m.pos) };
-        }
-        let goal = m.umigame.goal?;
-        Some(self.toward(m, goal, speed, wet, paths))
-    }
-
-    /// Aller vers `goal` : a la nage tout droit (en montant ou descendant), a pied par le chemin.
-    fn toward(&mut self, m: &mut Mob, goal: Vec3, speed: f64, wet: bool, paths: &mut u32) -> (Vec3, Option<Vec3>) {
-        if wet {
-            let d = (goal - m.pos).normalize_or_zero();
-            let flat = Vec3::new(d.x, 0.0, d.z).normalize_or_zero();
-            let pace = speed * SWIM * if m.age < 0.0 { 0.5 } else { 1.0 };
-            (Vec3::new(d.x, d.y.clamp(-0.5, 0.5), d.z) * pace, (flat.length_squared() > 0.0).then_some(flat))
-        } else {
-            (steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), None)
-        }
-    }
-
     /// Un sable ou pondre : du sable, libre au-dessus.
     fn nest_ok(&self, p: [i32; 3]) -> bool {
         sandy(self.at(p).0) && self.at([p[0], p[1] + 1, p[2]]).0 == AIR
@@ -229,15 +142,6 @@ impl Server {
             }
         }
         best.map(|b| b.0)
-    }
-
-    /// Un point d'eau au hasard, a 16 blocs alentour et 3 de haut ou de bas (dix essais).
-    fn swim_spot(&mut self, pos: Vec3) -> Option<Vec3> {
-        let c = cell(pos);
-        (0..10).find_map(|_| {
-            let p = [c[0] + self.rng.range(-16, 17), c[1] + self.rng.range(-3, 4), c[2] + self.rng.range(-16, 17)];
-            (self.at(p).0 == WATER).then(|| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.3, p[2] as f64 + 0.5))
-        })
     }
 
     /// Les oeufs au tick aleatoire : sur le sable, ils se fendent (toujours avant l'aube, une fois sur 500 sinon),
@@ -331,6 +235,104 @@ impl Server {
             }
         }
         self.world.updates.clear();
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'umigame. Renvoie sa vitesse voulue (avec sa part verticale, dans l'eau) et son regard quand l'un
+    /// de ses buts l'emporte ; `busy` : un partenaire ou l'amamo tenu l'appellent.
+    pub(super) fn umigame_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+        let wet = self.wet(m.pos);
+        let home = m.umigame.home;
+        let flat_home = Vec3::new(home.x - m.pos.x, 0.0, home.z - m.pos.z).length();
+        // Elle porte ses oeufs : pres de chez elle, elle cherche un sable, y va et y creuse.
+        if m.umigame.egg && m.age >= 0.0 {
+            if flat_home < NEST_RANGE && !wet {
+                if m.umigame.nest.is_none_or(|p| !self.nest_ok(p)) {
+                    m.umigame.nest = self.find_nest(m.pos, home);
+                }
+                if let Some(p) = m.umigame.nest {
+                    let goal = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 1.0, p[2] as f64 + 0.5);
+                    if Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z).length() < 0.8 && (m.pos.y - goal.y).abs() < 1.0 {
+                        let u = &mut m.umigame;
+                        u.dig += 1;
+                        if u.dig % 20 == 1 {
+                            self.sound(cell(m.pos), shared::proto::sound::UMIGAME, S_DIG);
+                        }
+                        if u.dig > LAY_TICKS {
+                            u.dig = 0;
+                            u.egg = false;
+                            u.nest = None;
+                            m.love = 0.0;
+                            m.breed_cd = m.breed_cd.max(30.0);
+                            let n = 1 + self.rng.range(0, 4) as u8;
+                            let at = [p[0], p[1] + 1, p[2]];
+                            self.poser(at, UMIGAME_TAMAGO, egg::meta(n, 0));
+                            self.sound(at, shared::proto::sound::UMIGAME, S_LAY);
+                        }
+                        return Some((Vec3::ZERO, None));
+                    }
+                    m.umigame.dig = 0;
+                    return Some((steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths), None));
+                }
+            }
+            m.umigame.dig = 0;
+            return Some(self.toward(m, home, speed, wet, paths));
+        }
+        m.umigame.dig = 0;
+        if busy {
+            return None;
+        }
+        // Loin de chez elle, il lui prend parfois de rentrer.
+        let u = &mut m.umigame;
+        if !u.going_home && m.age >= 0.0 && flat_home > HOME_FAR && self.rng.range(0, 700) == 0 {
+            u.going_home = true;
+        }
+        if u.going_home {
+            if flat_home < HOME_NEAR {
+                u.going_home = false;
+            } else {
+                return Some(self.toward(m, home, speed, wet, paths));
+            }
+        }
+        // A terre, l'eau la plus proche ; dans l'eau, un point au hasard.
+        let u = &mut m.umigame;
+        u.goal_t += 1;
+        u.goal_cd -= 1;
+        if u.goal.is_some_and(|g| g.distance(m.pos) < 1.2 || u.goal_t > 1200 || (!wet && self.at(cell(g)).0 != WATER)) {
+            u.goal = None;
+        }
+        if u.goal.is_some_and(|_| wet) && m.umigame.goal_t > 0 && !self.wet(m.umigame.goal.unwrap_or(m.pos)) {
+            m.umigame.goal = None;
+        }
+        if m.umigame.goal.is_none() && m.umigame.goal_cd <= 0 {
+            m.umigame.goal_cd = if wet { 100 + self.rng.range(0, 100) } else { 200 + self.rng.range(0, 200) };
+            m.umigame.goal_t = 0;
+            m.umigame.goal = if wet { self.swim_spot(m.pos) } else { self.near_water(m.pos) };
+        }
+        let goal = m.umigame.goal?;
+        Some(self.toward(m, goal, speed, wet, paths))
+    }
+
+    /// Aller vers `goal` : a la nage tout droit (en montant ou descendant), a pied par le chemin.
+    fn toward(&mut self, m: &mut Mob, goal: Vec3, speed: f64, wet: bool, paths: &mut u32) -> (Vec3, Option<Vec3>) {
+        if wet {
+            let d = (goal - m.pos).normalize_or_zero();
+            let flat = Vec3::new(d.x, 0.0, d.z).normalize_or_zero();
+            let pace = speed * SWIM * if m.age < 0.0 { 0.5 } else { 1.0 };
+            (Vec3::new(d.x, d.y.clamp(-0.5, 0.5), d.z) * pace, (flat.length_squared() > 0.0).then_some(flat))
+        } else {
+            (steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths), None)
+        }
+    }
+
+    /// Un point d'eau au hasard, a 16 blocs alentour et 3 de haut ou de bas (dix essais).
+    fn swim_spot(&mut self, pos: Vec3) -> Option<Vec3> {
+        let c = cell(pos);
+        (0..10).find_map(|_| {
+            let p = [c[0] + self.rng.range(-16, 17), c[1] + self.rng.range(-3, 4), c[2] + self.rng.range(-16, 17)];
+            (self.at(p).0 == WATER).then(|| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.3, p[2] as f64 + 0.5))
+        })
     }
 }
 

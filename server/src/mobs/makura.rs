@@ -69,186 +69,12 @@ fn wrap(a: f64) -> f64 {
 }
 
 impl Server {
-    /// Un tick de makura-gaeshi.
-    pub(super) fn makura_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], day: bool, acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        // La proie : gardee tant qu'elle peut etre attaquee ; sinon, une recherche tous les 60 ticks.
-        let had = m.target;
-        m.target = m.target.filter(|t| players.iter().any(|p| p.0 == *t && !p.3));
-        if m.target.is_none() {
-            if m.makura.scan > 0 {
-                m.makura.scan -= 1;
-            } else {
-                m.makura.scan = SCAN;
-                let eye = m.pos + Vec3::Y * h * 0.5;
-                let mut near: Vec<&(u32, Vec3, Option<u16>, bool)> = players
-                    .iter()
-                    .filter(|p| !p.3 && (p.1.x - m.pos.x).abs() <= 16.0 + hw && (p.1.z - m.pos.z).abs() <= 16.0 + hw && (p.1.y - m.pos.y).abs() <= 64.0 + h)
-                    .filter(|p| p.1.distance(m.pos) <= 64.0 && shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
-                    .collect();
-                near.sort_by(|a, b| b.1.y.total_cmp(&a.1.y));
-                m.target = near.first().map(|p| p.0);
-            }
-        }
-        let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p.0, p.1));
-        // La strategie : une proie trouvee, un premier pique bientot ; perdue, l'ancrage redescend.
-        match (had.is_some() && had == m.target, prey) {
-            (false, Some((_, at))) => {
-                (m.makura.sweep, m.makura.swoop, m.makura.circling) = (FIRST_SWEEP, false, false);
-                m.makura.anchor = Some(self.makura_above(at));
-            }
-            (_, None) if had.is_some() => {
-                m.makura.swoop = false;
-                let a = m.makura.anchor.unwrap_or(m.pos);
-                let (x, z) = (a.x.floor() as i32, a.z.floor() as i32);
-                let ground = self.top_solid_any(x, z).map_or(a.y, |y| y as f64 + 1.0);
-                m.makura.anchor = Some(Vec3::new(x as f64, ground + 10.0 + self.rng.range(0, 20) as f64, z as f64));
-            }
-            _ => {}
-        }
-        if let Some((_, at)) = prey {
-            if !m.makura.swoop {
-                m.makura.sweep -= 1;
-                if m.makura.sweep <= 0 {
-                    m.makura.swoop = true;
-                    m.makura.circling = false;
-                    m.makura.anchor = Some(self.makura_above(at));
-                    m.makura.sweep = (8 + self.rng.range(0, 4)) * 20;
-                    self.sound(cell(m.pos), shared::proto::sound::MAKURA, 1);
-                }
-            }
-        }
-        // Le pique : droit sur la proie ; un neko a 16 blocs d'elle l'en detourne (une recherche par seconde).
-        if let (true, Some((pid, at))) = (m.makura.swoop, prey) {
-            m.makura.cats -= 1;
-            if m.makura.cats <= 0 {
-                m.makura.cats = 20;
-                m.makura.scared = self.mobs.iter().any(|c| c.kind == mk::NEKO && c.hp > 0.0 && (c.pos.x - at.x).abs() <= 16.3 && (c.pos.z - at.z).abs() <= 16.3 && (c.pos.y - at.y).abs() <= 17.8);
-            }
-            if m.makura.scared {
-                m.makura.swoop = false;
-            } else {
-                m.makura.point = at + Vec3::Y * 0.9;
-                let touch = (m.pos.x - at.x).abs() < hw + 0.2 + 0.3 && (m.pos.z - at.z).abs() < hw + 0.2 + 0.3 && m.pos.y - 0.2 < at.y + 1.8 && m.pos.y + h + 0.2 > at.y;
-                if touch {
-                    let dir = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).normalize_or_zero();
-                    acts.push(Act::Hurt(pid, m.melee(), dir * 7.0 + Vec3::Y * 4.5, m.id));
-                    self.sound(cell(m.pos), shared::proto::sound::MAKURA, 2);
-                    m.makura.swoop = false;
-                } else if m.makura.bumped || m.hurt_cd > 0.0 {
-                    m.makura.swoop = false;
-                }
-            }
-        }
-        if !m.makura.swoop {
-            self.makura_circle(m);
-        }
-        self.makura_fly(m, hw, h);
-        // Au soleil, il prend feu (8 s) ; il brule d'un point par seconde, l'eau et la pluie l'eteignent.
-        let c = cell(m.pos);
-        let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
-        let rain = self.precip_at(c) == crate::meteo::Precip::Rain;
-        let wet = rain || self.world.get(head).is_some_and(|(b, _)| b == WATER);
-        if day && !wet && self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 {
-            m.fire = m.fire.max(160);
-        }
-        if m.fire > 0 {
-            m.fire -= 1;
-            if wet {
-                m.fire = 0;
-            } else if m.fire % 20 == 0 {
-                let d = taken(m, 1.0);
-                m.hp -= d;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        }
-    }
-
-    /// Un ancrage a 20 a 39 blocs au-dessus de la proie, jamais sous la mer.
-    fn makura_above(&mut self, at: Vec3) -> Vec3 {
-        let y = (at.y.floor() + 20.0 + self.rng.range(0, 20) as f64).max(self.world.graine().sea() as f64 + 1.0);
-        Vec3::new(at.x.floor(), y, at.z.floor())
-    }
-
-    /// Le cercle autour de l'ancrage : rayon, hauteur et sens changent de loin en loin.
-    fn makura_circle(&mut self, m: &mut Mob) {
-        let k = &mut m.makura;
-        if !k.circling {
-            k.circling = true;
-            k.distance = 5.0 + self.rng.d() * 10.0;
-            k.height = -4.0 + self.rng.d() * 9.0;
-            k.clockwise = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
-            Self::makura_next(m);
-            return;
-        }
-        if self.rng.range(0, 350) == 0 {
-            k.height = -4.0 + self.rng.d() * 9.0;
-        }
-        if self.rng.range(0, 250) == 0 {
-            k.distance += 1.0;
-            if k.distance > 15.0 {
-                k.distance = 5.0;
-                k.clockwise = -k.clockwise;
-            }
-        }
-        if self.rng.range(0, 450) == 0 {
-            k.angle = self.rng.d() * std::f64::consts::TAU;
-            Self::makura_next(m);
-        }
-        if m.makura.point.distance_squared(m.pos) < 16.0 {
-            Self::makura_next(m);
-        }
-        let c = cell(m.pos);
-        if m.makura.point.y < m.pos.y && self.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, _)| b != AIR) {
-            m.makura.height = m.makura.height.max(1.0);
-            Self::makura_next(m);
-        }
-        if m.makura.point.y > m.pos.y && self.world.get([c[0], c[1] + 1, c[2]]).is_some_and(|(b, _)| b != AIR) {
-            m.makura.height = m.makura.height.min(-1.0);
-            Self::makura_next(m);
-        }
-    }
-
     /// Le point suivant du cercle : quinze degres plus loin.
     fn makura_next(m: &mut Mob) {
         let at = *m.makura.anchor.get_or_insert(Vec3::new(m.pos.x.floor(), m.pos.y.floor(), m.pos.z.floor()));
         let k = &mut m.makura;
         k.angle += k.clockwise * 15f64.to_radians();
         k.point = at + Vec3::new(k.distance * k.angle.cos(), -4.0 + k.height, k.distance * k.angle.sin());
-    }
-
-    /// Le vol (PhantomMoveControl) : il tourne de 4 degres au plus par tick, file plus vite quand il va droit, et
-    /// fait demi-tour contre un mur.
-    fn makura_fly(&mut self, m: &mut Mob, hw: f64, h: f64) {
-        let k = &mut m.makura;
-        if k.speed <= 0.0 {
-            k.speed = 0.1;
-        }
-        if k.bumped {
-            m.yaw += std::f64::consts::PI;
-            k.speed = 0.1;
-        }
-        let (mut dx, dy, mut dz) = (k.point.x - m.pos.x, k.point.y - m.pos.y, k.point.z - m.pos.z);
-        let hd = (dx * dx + dz * dz).sqrt();
-        if hd.abs() > 1e-5 {
-            let f = 1.0 - (dy * 0.7).abs() / hd;
-            dx *= f;
-            dz *= f;
-            let hd = (dx * dx + dz * dz).sqrt();
-            let dist = (dx * dx + dz * dz + dy * dy).sqrt();
-            let want = dx.atan2(dz);
-            let before = m.yaw;
-            m.yaw += wrap(want - m.yaw).clamp(-TURN, TURN);
-            k.speed = if wrap(before - m.yaw).abs() < 3f64.to_radians() { approach(k.speed, 1.8, 0.005 * (1.8 / k.speed)) } else { approach(k.speed, 0.2, 0.025) };
-            let pitch = dy.atan2(hd);
-            let v = Vec3::new(k.speed * m.yaw.sin() * (dx / dist).abs(), k.speed * pitch.sin() * (dy / dist).abs(), k.speed * m.yaw.cos() * (dz / dist).abs());
-            let dm = m.vel * DT;
-            m.vel = (dm + (v - dm) * 0.2) / DT;
-        }
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.makura.bumped = r.hit_wall;
-        m.vel *= 0.91;
-        m.on_ground = false;
     }
 
     /// La venue des makura-gaeshi (PhantomSpawner), a appeler a chaque tick du monde du dessus.
@@ -290,6 +116,182 @@ impl Server {
                 self.spawn_mob(mk::MAKURA, Vec3::new(at[0] as f64 + 0.5, at[1] as f64, at[2] as f64 + 0.5), 0.0, mk::max_hp(mk::MAKURA));
             }
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de makura-gaeshi.
+    pub(super) fn makura_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], day: bool, acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        // La proie : gardee tant qu'elle peut etre attaquee ; sinon, une recherche tous les 60 ticks.
+        let had = m.target;
+        m.target = m.target.filter(|t| players.iter().any(|p| p.0 == *t && !p.3));
+        if m.target.is_none() {
+            if m.makura.scan > 0 {
+                m.makura.scan -= 1;
+            } else {
+                m.makura.scan = SCAN;
+                let eye = m.pos + Vec3::Y * h * 0.5;
+                let mut near: Vec<&(u32, Vec3, Option<u16>, bool)> = players
+                    .iter()
+                    .filter(|p| !p.3 && (p.1.x - m.pos.x).abs() <= 16.0 + hw && (p.1.z - m.pos.z).abs() <= 16.0 + hw && (p.1.y - m.pos.y).abs() <= 64.0 + h)
+                    .filter(|p| p.1.distance(m.pos) <= 64.0 && shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62))
+                    .collect();
+                near.sort_by(|a, b| b.1.y.total_cmp(&a.1.y));
+                m.target = near.first().map(|p| p.0);
+            }
+        }
+        let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p.0, p.1));
+        // La strategie : une proie trouvee, un premier pique bientot ; perdue, l'ancrage redescend.
+        match (had.is_some() && had == m.target, prey) {
+            (false, Some((_, at))) => {
+                (m.makura.sweep, m.makura.swoop, m.makura.circling) = (FIRST_SWEEP, false, false);
+                m.makura.anchor = Some(self.makura_above(at));
+            }
+            (_, None) if had.is_some() => {
+                m.makura.swoop = false;
+                let a = m.makura.anchor.unwrap_or(m.pos);
+                let (x, z) = (a.x.floor() as i32, a.z.floor() as i32);
+                let ground = self.top_solid_any(x, z).map_or(a.y, |y| y as f64 + 1.0);
+                m.makura.anchor = Some(Vec3::new(x as f64, ground + 10.0 + self.rng.range(0, 20) as f64, z as f64));
+            }
+            _ => {}
+        }
+        if let Some((_, at)) = prey {
+            if !m.makura.swoop {
+                m.makura.sweep -= 1;
+                if m.makura.sweep <= 0 {
+                    m.makura.swoop = true;
+                    m.makura.circling = false;
+                    m.makura.anchor = Some(self.makura_above(at));
+                    m.makura.sweep = (8 + self.rng.range(0, 4)) * 20;
+                    self.sound(cell(m.pos), shared::proto::sound::MAKURA, 1);
+                }
+            }
+        }
+        // Le pique : droit sur la proie ; un neko a 16 blocs d'elle l'en detourne (une recherche par seconde).
+        if let (true, Some((pid, at))) = (m.makura.swoop, prey) {
+            m.makura.cats -= 1;
+            if m.makura.cats <= 0 {
+                m.makura.cats = 20;
+                m.makura.scared = self.srv.mobs.iter().any(|c| c.kind == mk::NEKO && c.hp > 0.0 && (c.pos.x - at.x).abs() <= 16.3 && (c.pos.z - at.z).abs() <= 16.3 && (c.pos.y - at.y).abs() <= 17.8);
+            }
+            if m.makura.scared {
+                m.makura.swoop = false;
+            } else {
+                m.makura.point = at + Vec3::Y * 0.9;
+                let touch = (m.pos.x - at.x).abs() < hw + 0.2 + 0.3 && (m.pos.z - at.z).abs() < hw + 0.2 + 0.3 && m.pos.y - 0.2 < at.y + 1.8 && m.pos.y + h + 0.2 > at.y;
+                if touch {
+                    let dir = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).normalize_or_zero();
+                    acts.push(Act::Hurt(pid, m.melee(), dir * 7.0 + Vec3::Y * 4.5, m.id));
+                    self.sound(cell(m.pos), shared::proto::sound::MAKURA, 2);
+                    m.makura.swoop = false;
+                } else if m.makura.bumped || m.hurt_cd > 0.0 {
+                    m.makura.swoop = false;
+                }
+            }
+        }
+        if !m.makura.swoop {
+            self.makura_circle(m);
+        }
+        self.makura_fly(m, hw, h);
+        // Au soleil, il prend feu (8 s) ; il brule d'un point par seconde, l'eau et la pluie l'eteignent.
+        let c = cell(m.pos);
+        let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
+        let rain = self.precip_at(c) == crate::meteo::Precip::Rain;
+        let wet = rain || self.srv.world.get(head).is_some_and(|(b, _)| b == WATER);
+        if day && !wet && self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 {
+            m.fire = m.fire.max(160);
+        }
+        if m.fire > 0 {
+            m.fire -= 1;
+            if wet {
+                m.fire = 0;
+            } else if m.fire % 20 == 0 {
+                let d = taken(m, 1.0);
+                m.hp -= d;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        }
+    }
+
+    /// Un ancrage a 20 a 39 blocs au-dessus de la proie, jamais sous la mer.
+    fn makura_above(&mut self, at: Vec3) -> Vec3 {
+        let y = (at.y.floor() + 20.0 + self.rng.range(0, 20) as f64).max(self.srv.world.graine().sea() as f64 + 1.0);
+        Vec3::new(at.x.floor(), y, at.z.floor())
+    }
+
+    /// Le cercle autour de l'ancrage : rayon, hauteur et sens changent de loin en loin.
+    fn makura_circle(&mut self, m: &mut Mob) {
+        let k = &mut m.makura;
+        if !k.circling {
+            k.circling = true;
+            k.distance = 5.0 + self.rng.d() * 10.0;
+            k.height = -4.0 + self.rng.d() * 9.0;
+            k.clockwise = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+            Server::makura_next(m);
+            return;
+        }
+        if self.rng.range(0, 350) == 0 {
+            k.height = -4.0 + self.rng.d() * 9.0;
+        }
+        if self.rng.range(0, 250) == 0 {
+            k.distance += 1.0;
+            if k.distance > 15.0 {
+                k.distance = 5.0;
+                k.clockwise = -k.clockwise;
+            }
+        }
+        if self.rng.range(0, 450) == 0 {
+            k.angle = self.rng.d() * std::f64::consts::TAU;
+            Server::makura_next(m);
+        }
+        if m.makura.point.distance_squared(m.pos) < 16.0 {
+            Server::makura_next(m);
+        }
+        let c = cell(m.pos);
+        if m.makura.point.y < m.pos.y && self.srv.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, _)| b != AIR) {
+            m.makura.height = m.makura.height.max(1.0);
+            Server::makura_next(m);
+        }
+        if m.makura.point.y > m.pos.y && self.srv.world.get([c[0], c[1] + 1, c[2]]).is_some_and(|(b, _)| b != AIR) {
+            m.makura.height = m.makura.height.min(-1.0);
+            Server::makura_next(m);
+        }
+    }
+
+    /// Le vol (PhantomMoveControl) : il tourne de 4 degres au plus par tick, file plus vite quand il va droit, et
+    /// fait demi-tour contre un mur.
+    fn makura_fly(&mut self, m: &mut Mob, hw: f64, h: f64) {
+        let k = &mut m.makura;
+        if k.speed <= 0.0 {
+            k.speed = 0.1;
+        }
+        if k.bumped {
+            m.yaw += std::f64::consts::PI;
+            k.speed = 0.1;
+        }
+        let (mut dx, dy, mut dz) = (k.point.x - m.pos.x, k.point.y - m.pos.y, k.point.z - m.pos.z);
+        let hd = (dx * dx + dz * dz).sqrt();
+        if hd.abs() > 1e-5 {
+            let f = 1.0 - (dy * 0.7).abs() / hd;
+            dx *= f;
+            dz *= f;
+            let hd = (dx * dx + dz * dz).sqrt();
+            let dist = (dx * dx + dz * dz + dy * dy).sqrt();
+            let want = dx.atan2(dz);
+            let before = m.yaw;
+            m.yaw += wrap(want - m.yaw).clamp(-TURN, TURN);
+            k.speed = if wrap(before - m.yaw).abs() < 3f64.to_radians() { approach(k.speed, 1.8, 0.005 * (1.8 / k.speed)) } else { approach(k.speed, 0.2, 0.025) };
+            let pitch = dy.atan2(hd);
+            let v = Vec3::new(k.speed * m.yaw.sin() * (dx / dist).abs(), k.speed * pitch.sin() * (dy / dist).abs(), k.speed * m.yaw.cos() * (dz / dist).abs());
+            let dm = m.vel * DT;
+            m.vel = (dm + (v - dm) * 0.2) / DT;
+        }
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.makura.bumped = r.hit_wall;
+        m.vel *= 0.91;
+        m.on_ground = false;
     }
 }
 

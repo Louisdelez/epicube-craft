@@ -59,97 +59,6 @@ pub(crate) fn shown_state(m: &Mob) -> Option<i16> {
 }
 
 impl Server {
-    /// Le Nio : choisir sa cible, la poursuivre, frapper ; sinon garder le village.
-    pub(super) fn nio_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], grudges: &[(u32, Vec3)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        // Il ne fuit jamais.
-        m.panic = 0.0;
-        m.nio.swing -= 1;
-        // G22 : au bout des 400 ticks, le karakuri qu'il regardait, tout pres, garde le lycoris sur son antenne
-        // (OfferFlowerGoal.stop : ACCEPTS_IRON_GOLEM_GIFT, la boite du Nio grandie de 6, 2, 6).
-        if m.nio.flower == 1 {
-            let (nhw, nh) = m.dims();
-            let close = |b: &compagnons::Body| (b.pos.x - m.pos.x).abs() < nhw + 6.0 + b.hw && (b.pos.z - m.pos.z).abs() < nhw + 6.0 + b.hw && b.pos.y < m.pos.y + nh + 2.0 && b.pos.y + b.h > m.pos.y - 2.0;
-            if let Some(g) = m.nio.gift.and_then(|g| scene.body(g)).filter(|b| b.kind == mk::KARAKURI && close(b)) {
-                acts.push(Act::Gift(g.id));
-            }
-        }
-        m.nio.flower -= 1;
-        let s = shown_state(m).unwrap_or(0);
-        if s != m.nio.shown {
-            m.nio.shown = s;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
-        }
-        // La cible tient-elle ? Un joueur present et vulnerable, une creature vivante, a sa portee.
-        let at = |f: Foe| match f {
-            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 0.3)),
-            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.hw)),
-        };
-        if m.nio.foe.is_some_and(|f| at(f).is_none_or(|(p, _)| p.distance(m.pos) > FOLLOW * 1.5)) {
-            m.nio.foe = None;
-        }
-        // Une nouvelle cible, deux fois par seconde : le monstre le plus proche, sinon le joueur deteste.
-        if m.nio.foe.is_none() && (self.tick + m.id as u64) % 10 == 0 {
-            let monster = scene
-                .bodies
-                .iter()
-                .filter(|b| mk::hostile(b.kind) && b.kind != mk::BOMBYX && b.pos.distance(m.pos) <= FOLLOW)
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                .map(|b| Foe::Mob(b.id));
-            let hated = (!m.nio.made)
-                .then(|| grudges.iter().filter(|g| g.1.distance(m.pos) <= 10.0).filter_map(|g| players.iter().find(|p| p.0 == g.0 && !p.3)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))).map(|p| Foe::Player(p.0)))
-                .flatten();
-            m.nio.foe = monster.or(hated);
-        }
-        if let Some(foe) = m.nio.foe {
-            let (goal, hw) = at(foe)?;
-            m.nio.flower = 0;
-            let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-            let dir = flat.normalize_or_zero();
-            if flat.length() < 0.7 + hw + 1.0 && (goal.y - m.pos.y).abs() < 2.5 {
-                if m.nio.swing <= 0 {
-                    m.nio.swing = SWING;
-                    // IronGolem.doHurtTarget : 15 / 2 + un tirage de 0 a 14 ; la cible s'envole (0,4 bloc par tick).
-                    let dmg = 7.5 + self.rng.range(0, 15) as f64;
-                    let knock = dir * 2.0 + Vec3::Y * 8.0;
-                    match foe {
-                        Foe::Player(p) => acts.push(Act::Hurt(p, dmg, knock, m.id)),
-                        Foe::Mob(v) => acts.push(Act::Smash(v, dmg, knock, m.id)),
-                    }
-                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::NIO, pitch: 0 }));
-                }
-                return Some((Vec3::ZERO, Some(dir)));
-            }
-            return Some((steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), Some(dir)));
-        }
-        // Le lycoris tendu : il se tient face a celui a qui il le tend.
-        if m.nio.flower > 0 {
-            let child = m.nio.gift.and_then(|g| scene.body(g)).filter(|b| b.pos.distance(m.pos) < 8.0);
-            return match child {
-                Some(c) => Some((Vec3::ZERO, Some(Vec3::new(c.pos.x - m.pos.x, 0.0, c.pos.z - m.pos.z).normalize_or_zero()))),
-                None => {
-                    m.nio.flower = 0;
-                    None
-                }
-            };
-        }
-        // OfferFlowerGoal : le jour, une chance sur 8 000 par tick, un villageois a 6 blocs.
-        let t = (self.time * 24000.0).rem_euclid(24000.0);
-        // G22 : le plus proche des villageois et des karakuri (CANDIDATE_FOR_IRON_GOLEM_GIFT).
-        if t < 12000.0 && self.rng.range(0, 8000) == 0 {
-            let near = scene.bodies.iter().filter(|b| matches!(b.kind, mk::VILLAGER | mk::KARAKURI) && b.pos.distance(m.pos) < 6.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
-            if let Some(b) = near {
-                m.nio.flower = FLOWER;
-                m.nio.gift = Some(b.id);
-            }
-        }
-        // Trop loin du village : il y revient.
-        if m.pos.distance(m.home) > LEASH {
-            let home = m.home;
-            return Some((steer(&self.world, m, home, speed, self.rules.difficulty, &mut self.rng, paths), None));
-        }
-        None
-    }
-
     /// DefendVillageTargetGoal : les joueurs que deteste un villageois (reputation de -100 ou moins) a 10 blocs de lui,
     /// et ou est ce villageois. Rien a calculer sans Nio.
     pub(super) fn grudges(&self) -> Vec<(u32, Vec3)> {
@@ -369,6 +278,99 @@ pub(crate) fn loot(rng: &mut Rng) -> Vec<Stack> {
 
 fn cell(p: Vec3) -> [i32; 3] {
     [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
+}
+
+impl crate::tour::Tour<'_> {
+    /// Le Nio : choisir sa cible, la poursuivre, frapper ; sinon garder le village.
+    pub(super) fn nio_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], grudges: &[(u32, Vec3)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        // Il ne fuit jamais.
+        m.panic = 0.0;
+        m.nio.swing -= 1;
+        // G22 : au bout des 400 ticks, le karakuri qu'il regardait, tout pres, garde le lycoris sur son antenne
+        // (OfferFlowerGoal.stop : ACCEPTS_IRON_GOLEM_GIFT, la boite du Nio grandie de 6, 2, 6).
+        if m.nio.flower == 1 {
+            let (nhw, nh) = m.dims();
+            let close = |b: &compagnons::Body| (b.pos.x - m.pos.x).abs() < nhw + 6.0 + b.hw && (b.pos.z - m.pos.z).abs() < nhw + 6.0 + b.hw && b.pos.y < m.pos.y + nh + 2.0 && b.pos.y + b.h > m.pos.y - 2.0;
+            if let Some(g) = m.nio.gift.and_then(|g| scene.body(g)).filter(|b| b.kind == mk::KARAKURI && close(b)) {
+                acts.push(Act::Gift(g.id));
+            }
+        }
+        m.nio.flower -= 1;
+        let s = shown_state(m).unwrap_or(0);
+        if s != m.nio.shown {
+            m.nio.shown = s;
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
+        }
+        // La cible tient-elle ? Un joueur present et vulnerable, une creature vivante, a sa portee.
+        let at = |f: Foe| match f {
+            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 0.3)),
+            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.hw)),
+        };
+        if m.nio.foe.is_some_and(|f| at(f).is_none_or(|(p, _)| p.distance(m.pos) > FOLLOW * 1.5)) {
+            m.nio.foe = None;
+        }
+        // Une nouvelle cible, deux fois par seconde : le monstre le plus proche, sinon le joueur deteste.
+        if m.nio.foe.is_none() && (self.srv.tick + m.id as u64) % 10 == 0 {
+            let monster = scene
+                .bodies
+                .iter()
+                .filter(|b| mk::hostile(b.kind) && b.kind != mk::BOMBYX && b.pos.distance(m.pos) <= FOLLOW)
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|b| Foe::Mob(b.id));
+            let hated = (!m.nio.made)
+                .then(|| grudges.iter().filter(|g| g.1.distance(m.pos) <= 10.0).filter_map(|g| players.iter().find(|p| p.0 == g.0 && !p.3)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))).map(|p| Foe::Player(p.0)))
+                .flatten();
+            m.nio.foe = monster.or(hated);
+        }
+        if let Some(foe) = m.nio.foe {
+            let (goal, hw) = at(foe)?;
+            m.nio.flower = 0;
+            let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+            let dir = flat.normalize_or_zero();
+            if flat.length() < 0.7 + hw + 1.0 && (goal.y - m.pos.y).abs() < 2.5 {
+                if m.nio.swing <= 0 {
+                    m.nio.swing = SWING;
+                    // IronGolem.doHurtTarget : 15 / 2 + un tirage de 0 a 14 ; la cible s'envole (0,4 bloc par tick).
+                    let dmg = 7.5 + self.rng.range(0, 15) as f64;
+                    let knock = dir * 2.0 + Vec3::Y * 8.0;
+                    match foe {
+                        Foe::Player(p) => acts.push(Act::Hurt(p, dmg, knock, m.id)),
+                        Foe::Mob(v) => acts.push(Act::Smash(v, dmg, knock, m.id)),
+                    }
+                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::NIO, pitch: 0 }));
+                }
+                return Some((Vec3::ZERO, Some(dir)));
+            }
+            return Some((steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths), Some(dir)));
+        }
+        // Le lycoris tendu : il se tient face a celui a qui il le tend.
+        if m.nio.flower > 0 {
+            let child = m.nio.gift.and_then(|g| scene.body(g)).filter(|b| b.pos.distance(m.pos) < 8.0);
+            return match child {
+                Some(c) => Some((Vec3::ZERO, Some(Vec3::new(c.pos.x - m.pos.x, 0.0, c.pos.z - m.pos.z).normalize_or_zero()))),
+                None => {
+                    m.nio.flower = 0;
+                    None
+                }
+            };
+        }
+        // OfferFlowerGoal : le jour, une chance sur 8 000 par tick, un villageois a 6 blocs.
+        let t = (self.srv.time * 24000.0).rem_euclid(24000.0);
+        // G22 : le plus proche des villageois et des karakuri (CANDIDATE_FOR_IRON_GOLEM_GIFT).
+        if t < 12000.0 && self.rng.range(0, 8000) == 0 {
+            let near = scene.bodies.iter().filter(|b| matches!(b.kind, mk::VILLAGER | mk::KARAKURI) && b.pos.distance(m.pos) < 6.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
+            if let Some(b) = near {
+                m.nio.flower = FLOWER;
+                m.nio.gift = Some(b.id);
+            }
+        }
+        // Trop loin du village : il y revient.
+        if m.pos.distance(m.home) > LEASH {
+            let home = m.home;
+            return Some((steer(&self.srv.world, m, home, speed, self.srv.rules.difficulty, &mut self.rng, paths), None));
+        }
+        None
+    }
 }
 
 #[cfg(test)]

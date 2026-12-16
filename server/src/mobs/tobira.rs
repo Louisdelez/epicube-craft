@@ -25,7 +25,7 @@ fn door_at(world: &World, c: [i32; 3]) -> Option<([i32; 3], B, u8)> {
     None
 }
 
-impl Server {
+impl crate::tour::Tour<'_> {
     /// Un tick de portes pour qui les ouvre.
     pub(crate) fn door_open_step(&mut self, m: &mut Mob) {
         if !opener(m.kind) || m.hp <= 0.0 {
@@ -36,7 +36,7 @@ impl Server {
         let to = m.path.first().map(|p| cell(*p));
         let mut here = Vec::new();
         for c in std::iter::once(from).chain(to) {
-            if let Some((low, b, bm)) = door_at(&self.world, c) {
+            if let Some((low, b, bm)) = door_at(&self.srv.world, c) {
                 here.push(low);
                 if bm & blocks::DOOR_OPEN == 0 {
                     self.toggle_door(low, b, bm);
@@ -56,15 +56,15 @@ impl Server {
             if center(d).distance(m.pos) >= 3.0 {
                 continue;
             }
-            let Some((b, bm)) = self.world.get(d).filter(|(b, _)| pushable(*b)) else { continue };
+            let Some((b, bm)) = self.srv.world.get(d).filter(|(b, _)| pushable(*b)) else { continue };
             if bm & blocks::DOOR_OPEN == 0 {
                 continue;
             }
             // Un autre de son espece y passe : il la laisse ouverte.
-            let passing = self.mobs.iter().any(|o| {
+            let passing = self.srv.mobs.iter().any(|o| {
                 o.id != m.id && o.kind == m.kind && center(d).distance(o.pos) < 2.0 && {
                     let (oc, on) = (cell(o.pos), o.path.first().map(|p| cell(*p)));
-                    door_at(&self.world, oc).is_some_and(|x| x.0 == d) || on.and_then(|n| door_at(&self.world, n)).is_some_and(|x| x.0 == d)
+                    door_at(&self.srv.world, oc).is_some_and(|x| x.0 == d) || on.and_then(|n| door_at(&self.srv.world, n)).is_some_and(|x| x.0 == d)
                 }
             });
             if !passing {
@@ -100,13 +100,13 @@ mod tests {
         let k = srv.mobs.iter().position(|m| m.id == id).unwrap();
         let mut m = srv.mobs.remove(k);
         m.path = vec![Vec3::new(5.5, y as f64, 0.5), Vec3::new(6.5, y as f64, 0.5)];
-        srv.door_open_step(&mut m);
+        srv.en_tour(0, |t| t.door_open_step(&mut m));
         assert!(srv.world.get([5, y, 0]).unwrap().1 & blocks::DOOR_OPEN != 0, "ouverte");
         assert_eq!(m.doors, vec![[5, y, 0]]);
         // Passee : il la referme derriere lui.
         m.pos = Vec3::new(6.5, y as f64, 0.5);
         m.path = vec![Vec3::new(7.5, y as f64, 0.5)];
-        srv.door_open_step(&mut m);
+        srv.en_tour(0, |t| t.door_open_step(&mut m));
         assert!(srv.world.get([5, y, 0]).unwrap().1 & blocks::DOOR_OPEN == 0, "refermee");
         assert!(m.doors.is_empty());
         // La porte de fer lui resiste.
@@ -114,7 +114,7 @@ mod tests {
         srv.world.set([5, y + 1, 0], blocks::IRON_DOOR, blocks::DOOR_UPPER);
         m.pos = Vec3::new(4.5, y as f64, 0.5);
         m.path = vec![Vec3::new(5.5, y as f64, 0.5)];
-        srv.door_open_step(&mut m);
+        srv.en_tour(0, |t| t.door_open_step(&mut m));
         assert!(srv.world.get([5, y, 0]).unwrap().1 & blocks::DOOR_OPEN == 0);
     }
 }

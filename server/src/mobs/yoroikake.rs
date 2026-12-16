@@ -203,68 +203,6 @@ impl Server {
         self.sound(at, shared::proto::sound::YOROI_KAKE, S_BREAK);
     }
 
-    /// Un tick du yoroi-kake : il tombe, glisse a peine, brule ; le vide l'emporte.
-    pub(super) fn yoroi_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
-        if m.pos.y < -64.0 {
-            m.dead = true;
-            return;
-        }
-        let c = cell(m.pos);
-        let body = self.world.get(c).map_or(AIR, |x| x.0);
-        let wet = body == WATER;
-        m.vel.x *= 0.5;
-        m.vel.z *= 0.5;
-        m.vel.y = if wet { (m.vel.y - 4.0 * DT).max(-2.0) } else { (m.vel.y - 28.0 * DT).max(-50.0) };
-        let (hw, h) = m.dims();
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-        // Le feu et la lave l'allument, puis le blessent (ArmorStand.hurtServer : IGNITES, BURNS) ; l'eau et la pluie
-        // l'eteignent.
-        if matches!(body, FIRE | LAVA) {
-            if m.fire > 0 {
-                m.hp -= yk::IN_FIRE;
-            }
-            m.fire = m.fire.max(100);
-        }
-        if m.fire > 0 {
-            m.fire -= 1;
-            if wet || self.precip_at(c) == crate::meteo::Precip::Rain {
-                m.fire = 0;
-            } else if m.fire % 20 == 0 && m.hp > yk::DIES_BELOW {
-                m.hp -= yk::BURN;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        }
-        if m.hp <= yk::DIES_BELOW {
-            // Il se consume : son armure tombe, pas l'objet.
-            m.dead = true;
-            for st in all_gear(m) {
-                acts.push(Act::Drop(m.pos + Vec3::Y * 1.2, st));
-            }
-            acts.push(Act::Send(ServerMsg::Sound { pos: c, kind: shared::proto::sound::YOROI_KAKE, pitch: S_BREAK }));
-            return;
-        }
-        // Ce qu'il porte, aux joueurs, quand cela change.
-        let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
-        if gear != m.shown_gear {
-            m.shown_gear = gear;
-            acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
-        }
-        // G23 : son allure, quand elle change.
-        let look = shown(m);
-        if m.stand.as_ref().map_or(look != (0, yk::Look::default().shown_pose(), 0), |s| s.shown != Some(look)) {
-            m.stand.get_or_insert_with(Default::default).shown = Some(look);
-            acts.push(Act::Send(ServerMsg::Yoroi { id: m.id, flags: look.0, pose: look.1, off: look.2 }));
-        }
-        super::trims_change(m, acts);
-        super::tints_change(m, None, acts);
-        if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.02 {
-            m.sent = m.pos;
-            m.sent_yaw = m.yaw;
-            acts.push(Act::Send(ServerMsg::MobPos { id: m.id, pos: m.pos.to_array(), yaw: m.yaw }));
-        }
-    }
-
     /// EPICUBE_DEMO=yoroi-kake : une rangee de yoroi-kake, du nu au tout de tamahagane ; un coffre d'armures.
     pub(crate) fn demo_yoroi_kake(&mut self) {
         let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
@@ -330,6 +268,70 @@ impl Server {
         slots.resize(27, None);
         self.world.chests.insert(chest, slots);
         self.time = 6000.0 / 24000.0;
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick du yoroi-kake : il tombe, glisse a peine, brule ; le vide l'emporte.
+    pub(super) fn yoroi_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
+        if m.pos.y < -64.0 {
+            m.dead = true;
+            return;
+        }
+        let c = cell(m.pos);
+        let body = self.srv.world.get(c).map_or(AIR, |x| x.0);
+        let wet = body == WATER;
+        m.vel.x *= 0.5;
+        m.vel.z *= 0.5;
+        m.vel.y = if wet { (m.vel.y - 4.0 * DT).max(-2.0) } else { (m.vel.y - 28.0 * DT).max(-50.0) };
+        let (hw, h) = m.dims();
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+        // Le feu et la lave l'allument, puis le blessent (ArmorStand.hurtServer : IGNITES, BURNS) ; l'eau et la pluie
+        // l'eteignent.
+        if matches!(body, FIRE | LAVA) {
+            if m.fire > 0 {
+                m.hp -= yk::IN_FIRE;
+            }
+            m.fire = m.fire.max(100);
+        }
+        if m.fire > 0 {
+            m.fire -= 1;
+            if wet || self.precip_at(c) == crate::meteo::Precip::Rain {
+                m.fire = 0;
+            } else if m.fire % 20 == 0 && m.hp > yk::DIES_BELOW {
+                m.hp -= yk::BURN;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        }
+        if m.hp <= yk::DIES_BELOW {
+            // Il se consume : son armure tombe, pas l'objet.
+            m.dead = true;
+            for st in all_gear(m) {
+                acts.push(Act::Drop(m.pos + Vec3::Y * 1.2, st));
+            }
+            acts.push(Act::Send(ServerMsg::Sound { pos: c, kind: shared::proto::sound::YOROI_KAKE, pitch: S_BREAK }));
+            return;
+        }
+        // Ce qu'il porte, aux joueurs, quand cela change.
+        let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
+        if gear != m.shown_gear {
+            m.shown_gear = gear;
+            acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
+        }
+        // G23 : son allure, quand elle change.
+        let look = shown(m);
+        if m.stand.as_ref().map_or(look != (0, yk::Look::default().shown_pose(), 0), |s| s.shown != Some(look)) {
+            m.stand.get_or_insert_with(Default::default).shown = Some(look);
+            acts.push(Act::Send(ServerMsg::Yoroi { id: m.id, flags: look.0, pose: look.1, off: look.2 }));
+        }
+        super::trims_change(m, acts);
+        super::tints_change(m, None, acts);
+        if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.02 {
+            m.sent = m.pos;
+            m.sent_yaw = m.yaw;
+            acts.push(Act::Send(ServerMsg::MobPos { id: m.id, pos: m.pos.to_array(), yaw: m.yaw }));
+        }
     }
 }
 
@@ -422,7 +424,7 @@ mod tests {
         let mut acts = Vec::new();
         let mut m = srv.mobs.iter().position(|m| m.id == mob).map(|i| srv.mobs.remove(i)).unwrap();
         for _ in 0..200 {
-            srv.yoroi_step(&mut m, &mut acts);
+            srv.en_tour(0, |t| t.yoroi_step(&mut m, &mut acts));
             if m.dead {
                 break;
             }
@@ -436,7 +438,7 @@ mod tests {
         srv.spawn_mob(mk::YOROI_KAKE, Vec3::new(12.5, y as f64 + 3.0, 7.5), 0.0, yk::HP);
         let mut m = srv.mobs.iter().position(|m| m.id == mob).map(|i| srv.mobs.remove(i)).unwrap();
         for _ in 0..60 {
-            srv.yoroi_step(&mut m, &mut acts);
+            srv.en_tour(0, |t| t.yoroi_step(&mut m, &mut acts));
         }
         assert!((m.pos.y - y as f64).abs() < 1e-6);
     }

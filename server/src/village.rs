@@ -95,7 +95,7 @@ const HIDE: u64 = 600;
 const AT_MEETING: f64 = 6.0;
 
 /// Les postes et les futons tenus pendant le tick des creatures.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct Held {
     pub(crate) jobs: Vec<(u32, [i32; 3])>,
     pub(crate) beds: Vec<(u32, [i32; 3])>,
@@ -311,196 +311,6 @@ impl Server {
         }
     }
 
-    /// Le metier d'un villageois : prendre un poste, le perdre, y travailler, monter de niveau. Rend ou il veut
-    /// aller (vers son poste aux heures de travail).
-    pub(crate) fn folk_step(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, held: &mut Held) -> Option<(Vec3, Option<Vec3>)> {
-        let t = (self.time * 24000.0).rem_euclid(24000.0);
-        let adult = m.age >= 0.0;
-        // Un nouveau jour : les reassorts du jour repartent, la demande rattrape ceux qui n'ont pas eu lieu
-        // (Villager.catchUpDemand).
-        if m.folk.day != self.day {
-            if m.folk.day != 0 && m.folk.works() {
-                let missed = 2u8.saturating_sub(m.folk.restocks);
-                for _ in 0..missed {
-                    for o in m.folk.offers.iter_mut() {
-                        o.restock();
-                    }
-                }
-            }
-            if m.folk.day != 0 {
-                m.folk.forget();
-            }
-            m.folk.day = self.day;
-            m.folk.restocks = 0;
-        }
-
-        // G7 : son type vient du pays ou on le voit la premiere fois (celui de sa naissance, VillagerType.byBiome).
-        if !m.folk.typed() {
-            let p = shared::gen::pays_at(self.world.graine(), m.pos.x.floor() as i32, m.pos.z.floor() as i32);
-            m.folk.set_vtype(trade::villager_type(p));
-        }
-        // La montee de niveau, deux secondes apres l'echange qui l'a value.
-        if m.folk.level_up > 0 {
-            m.folk.level_up -= 1;
-            if m.folk.level_up == 0 && m.folk.level < trade::MAX_LEVEL {
-                m.folk.level += 1;
-                let more = trade::new_offers_of(m.folk.prof, m.folk.level, m.folk.seed, m.folk.vtype());
-                m.folk.ensure_offers();
-                m.folk.offers.extend(more);
-                m.hp = (m.hp + 4.0).min(m.max_hp());
-                self.sound(cell(m.pos), shared::proto::sound::FOLK, 1);
-            }
-        }
-        // Le poste tient-il toujours ? (une fois par seconde)
-        if (self.tick + m.id as u64) % 20 == 0 {
-            if let Some(j) = m.folk.job {
-                let here = self.world.get(j).map(|(b, _)| b);
-                let gone = here.is_some_and(|b| trade::profession_of_site(b) != Some(m.folk.prof) && !(m.folk.prof == trade::NONE && trade::profession_of_site(b).is_some()));
-                if gone {
-                    m.folk.job = None;
-                }
-            }
-            // ResetProfession : sans poste, le novice qui n'a jamais commerce redevient sans metier.
-            if m.folk.job.is_none() && m.folk.works() && m.folk.level <= 1 && m.folk.xp == 0 {
-                m.folk.prof = trade::NONE;
-                m.folk.offers.clear();
-            }
-            // Chercher un poste : n'importe lequel sans metier, le sien sinon.
-            if adult && m.folk.job.is_none() && m.folk.prof != trade::NITWIT {
-                m.folk.job = self.free_job_site(m.pos, if m.folk.prof == trade::NONE { None } else { Some(m.folk.prof) }, &held.jobs);
-            }
-            // Son futon tient-il ? Sinon, en prendre un libre a 48 blocs.
-            if let Some(b) = m.folk.bed {
-                if self.bed_halves(b).map(|h| h.0) != Some(b) {
-                    m.folk.bed = None;
-                }
-            }
-            if m.folk.bed.is_none() {
-                m.folk.bed = self.free_bed(m.pos, &held.beds);
-            }
-            // Les postes et les futons tenus, pour les suivants de ce tick (les creatures sont hors de `self.mobs`).
-            held.jobs.retain(|j| j.0 != m.id);
-            if let Some(j) = m.folk.job {
-                held.jobs.push((m.id, j));
-            }
-            held.beds.retain(|j| j.0 != m.id);
-            if let Some(b) = m.folk.bed {
-                held.beds.push((m.id, b));
-            }
-            // Le bonsho du rassemblement le plus proche.
-            m.folk.meet = self.meeting_point(m.pos);
-        }
-        let act = activity(t, !adult);
-        // Il dort jusqu'a l'aube, a moins qu'un coup, la peur ou le bonsho ne le reveillent.
-        if m.folk.asleep {
-            let keep = act == Activity::Rest && m.hurt_cd <= 0.0 && m.panic <= 0.0 && m.folk.hide <= self.tick && m.folk.bed.and_then(|b| self.bed_halves(b)).is_some();
-            if keep {
-                m.vel = Vec3::ZERO;
-            } else {
-                self.wake_villager(m);
-            }
-        }
-        let state = m.folk.state();
-        if state != m.folk.shown {
-            m.folk.shown = state;
-            self.broadcast(ServerMsg::MobState { id: m.id, state }, None);
-        }
-        if m.folk.asleep {
-            return Some((Vec3::ZERO, None));
-        }
-        if m.panic > 0.0 {
-            return None;
-        }
-        // Le bonsho a sonne : il court a son futon et y reste.
-        if m.folk.hide > self.tick {
-            return self.go_to_bed(m, speed, paths, false);
-        }
-        // G9 : avant chaque vague d'un raid sur son village, il court au bonsho de son rassemblement et le sonne
-        // (l'activite PRE_RAID : RingBell, une chance sur vingt par tick a moins de 3 blocs).
-        if adult {
-            let raid_near = self.raids.list.iter().any(|r| r.between_waves() && r.center.distance(m.pos) <= 96.0);
-            if let Some(bell) = m.folk.meet.filter(|_| raid_near) {
-                let at = Vec3::new(bell[0] as f64 + 0.5, bell[1] as f64, bell[2] as f64 + 0.5);
-                if Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length() <= 3.0 {
-                    if self.rng.d() > 0.95 {
-                        self.ring_bell(bell);
-                        // Il l'a entendu lui aussi : il va se cacher.
-                        m.folk.hide = self.tick + HIDE;
-                    }
-                    return Some((Vec3::ZERO, None));
-                }
-                return Some((mobs::steer(&self.world, m, at, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), None));
-            }
-        }
-        // Le heros du village en vue : il lui fait un present (voir `mobs::raid`).
-        if let Some(go) = self.gift_to_hero(m, speed, paths) {
-            return Some(go);
-        }
-        // Il rejoint le villageois avec qui il aura un petit (voir `nouka`).
-        if let Some(partner) = m.folk.mate.and_then(|(p, _)| held.at.iter().find(|x| x.0 == p)).map(|x| x.1) {
-            return Some(self.folk_mate_step(m, partner, speed, paths));
-        }
-        match act {
-            Activity::Rest => return self.go_to_bed(m, speed, paths, true),
-            Activity::Meet => {
-                let bell = m.folk.meet?;
-                let at = Vec3::new(bell[0] as f64 + 0.5, bell[1] as f64, bell[2] as f64 + 0.5);
-                if Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length() <= AT_MEETING {
-                    return None;
-                }
-                return Some((mobs::steer(&self.world, m, at, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), None));
-            }
-            _ => {}
-        }
-        let job = m.folk.job?;
-        if !adult {
-            return None;
-        }
-        let site = Vec3::new(job[0] as f64 + 0.5, job[1] as f64, job[2] as f64 + 0.5);
-        // Sans metier, il va prendre celui du poste qu'il a retenu ; puis il y travaille de 2 000 a 9 000.
-        let claiming = m.folk.prof == trade::NONE;
-        if !claiming && act != Activity::Work {
-            return None;
-        }
-        // Le paysan va d'abord aux champs (voir `nouka`).
-        if m.folk.prof == trade::FARMER && !claiming {
-            if let Some(go) = self.farmer_step(m, job, speed, paths) {
-                return Some(go);
-            }
-        }
-        let d = Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z).length();
-        if d <= AT_WORK + 0.5 && (site.y - m.pos.y).abs() < 2.0 {
-            if claiming {
-                if let Some(p) = self.world.get(job).and_then(|(b, _)| trade::profession_of_site(b)) {
-                    m.folk.prof = p;
-                    m.folk.level = m.folk.level.max(1);
-                    m.folk.offers.clear();
-                    m.folk.ensure_offers();
-                    self.sound(cell(m.pos), shared::proto::sound::FOLK, 2);
-                }
-            } else if m.folk.prof == trade::FARMER && (self.tick + m.id as u64) % 300 == 0 && self.game.on(shared::gamerules::MOB_GRIEFING) {
-                // WorkAtComposter : le pain, le compost, l'engrais.
-                self.farmer_compost(m, job);
-            }
-            // Il a travaille : de quoi vouloir un Nio (voir `nio`).
-            if !claiming && self.tick % 20 == 0 {
-                m.folk.set_worked(self.tick);
-            }
-            if !claiming && m.folk.offers.iter().any(|o| o.uses > 0) && (m.folk.restocks == 0 || (m.folk.restocks < 2 && self.tick > m.folk.last_restock + 2400)) {
-                // WorkAtPoi : le reassort.
-                for o in m.folk.offers.iter_mut() {
-                    o.restock();
-                }
-                m.folk.restocks += 1;
-                m.folk.last_restock = self.tick;
-                self.sound(job, shared::proto::sound::FOLK, 3);
-            }
-            return Some((Vec3::ZERO, Some(Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z))));
-        }
-        let goal = site;
-        Some((mobs::steer(&self.world, m, goal, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), None))
-    }
-
     /// Les postes que tiennent les villageois et les tsukimono, les futons des villageois, au debut du tick des
     /// creatures.
     pub(crate) fn held(&self) -> Held {
@@ -543,27 +353,6 @@ impl Server {
         self.pois_near(at, JOB_RANGE, |p, b, _| b == blocks::BONSHO && (p[1] as f64 - at.y).abs() <= 6.0).first().map(|x| x.0)
     }
 
-    /// Va a son futon ; arrive, s'y couche (`sleep`) ou s'y tient cache. Sans futon : rien de particulier.
-    fn go_to_bed(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, sleep: bool) -> Option<(Vec3, Option<Vec3>)> {
-        let (head, foot) = self.bed_halves(m.folk.bed?)?;
-        if self.clients.values().any(|c| c.sleeping.is_some_and(|(h, _)| h == head)) {
-            return None;
-        }
-        let at = Vec3::new(foot[0] as f64 + 0.5, foot[1] as f64, foot[2] as f64 + 0.5);
-        let d = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length();
-        if d < 1.5 && (m.pos.y - at.y).abs() < 1.5 {
-            if sleep {
-                let goza = self.world.get(head).is_some_and(|(b, _)| b == blocks::GOZA);
-                m.pos = Vec3::from(crate::sommeil::sleep_spot(head, foot, goza));
-                m.vel = Vec3::ZERO;
-                m.folk.asleep = true;
-                m.folk.slept = self.tick;
-            }
-            return Some((Vec3::ZERO, None));
-        }
-        Some((mobs::steer(&self.world, m, at, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), None))
-    }
-
     /// Le reveil : il se releve sur le pied de son futon.
     pub(crate) fn wake_villager(&self, m: &mut mobs::Mob) {
         m.folk.asleep = false;
@@ -600,34 +389,6 @@ impl Server {
                 self.mobs.push(m);
             }
         }
-    }
-
-    /// GiveGiftToHero : le heros du village en vue a 16 blocs ; passe le delai (600 ticks, puis 600 a 6 600, comptes
-    /// tant qu'il le voit), il va a 5 blocs de lui et lui lance un present de son metier.
-    fn gift_to_hero(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        let eye = m.pos + Vec3::Y * 1.62;
-        let hero = self
-            .clients
-            .values()
-            .filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR && c.effects.has(shared::effects::HERO_OF_THE_VILLAGE))
-            .map(|c| Vec3::from(c.pos))
-            .filter(|p| p.distance(m.pos) <= 16.0 && shared::path::sees(&self.world, eye, *p + Vec3::Y * 1.62))
-            .min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))?;
-        let wait = m.folk.gift.get_or_insert(600);
-        if *wait > 0 {
-            *wait -= 1;
-            return None;
-        }
-        let to = Vec3::new(hero.x - m.pos.x, 0.0, hero.z - m.pos.z);
-        if hero.distance(m.pos) > 5.0 {
-            return Some((mobs::steer(&self.world, m, hero, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), Some(to)));
-        }
-        let gift = mobs::raid::hero_gift(m.folk.prof, m.age < 0.0, &mut self.rng);
-        m.folk.gift = Some(600 + self.rng.range(0, 6001));
-        let from = m.pos + Vec3::Y * 1.32;
-        let vel = (hero + Vec3::Y - from).normalize_or_zero() * 6.0;
-        self.spawn_drop(from, vel, gift, 0.5);
-        Some((Vec3::ZERO, Some(to)))
     }
 
     /// Un joueur se couche dans ce futon : le villageois qui y dort se releve.
@@ -890,6 +651,247 @@ impl Server {
             }
         }
         self.world.updates.clear();
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Le metier d'un villageois : prendre un poste, le perdre, y travailler, monter de niveau. Rend ou il veut
+    /// aller (vers son poste aux heures de travail).
+    pub(crate) fn folk_step(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, held: &mut Held) -> Option<(Vec3, Option<Vec3>)> {
+        let t = (self.srv.time * 24000.0).rem_euclid(24000.0);
+        let adult = m.age >= 0.0;
+        // Un nouveau jour : les reassorts du jour repartent, la demande rattrape ceux qui n'ont pas eu lieu
+        // (Villager.catchUpDemand).
+        if m.folk.day != self.srv.day {
+            if m.folk.day != 0 && m.folk.works() {
+                let missed = 2u8.saturating_sub(m.folk.restocks);
+                for _ in 0..missed {
+                    for o in m.folk.offers.iter_mut() {
+                        o.restock();
+                    }
+                }
+            }
+            if m.folk.day != 0 {
+                m.folk.forget();
+            }
+            m.folk.day = self.srv.day;
+            m.folk.restocks = 0;
+        }
+
+        // G7 : son type vient du pays ou on le voit la premiere fois (celui de sa naissance, VillagerType.byBiome).
+        if !m.folk.typed() {
+            let p = shared::gen::pays_at(self.srv.world.graine(), m.pos.x.floor() as i32, m.pos.z.floor() as i32);
+            m.folk.set_vtype(trade::villager_type(p));
+        }
+        // La montee de niveau, deux secondes apres l'echange qui l'a value.
+        if m.folk.level_up > 0 {
+            m.folk.level_up -= 1;
+            if m.folk.level_up == 0 && m.folk.level < trade::MAX_LEVEL {
+                m.folk.level += 1;
+                let more = trade::new_offers_of(m.folk.prof, m.folk.level, m.folk.seed, m.folk.vtype());
+                m.folk.ensure_offers();
+                m.folk.offers.extend(more);
+                m.hp = (m.hp + 4.0).min(m.max_hp());
+                self.sound(cell(m.pos), shared::proto::sound::FOLK, 1);
+            }
+        }
+        // Le poste tient-il toujours ? (une fois par seconde)
+        if (self.srv.tick + m.id as u64) % 20 == 0 {
+            if let Some(j) = m.folk.job {
+                let here = self.srv.world.get(j).map(|(b, _)| b);
+                let gone = here.is_some_and(|b| trade::profession_of_site(b) != Some(m.folk.prof) && !(m.folk.prof == trade::NONE && trade::profession_of_site(b).is_some()));
+                if gone {
+                    m.folk.job = None;
+                }
+            }
+            // ResetProfession : sans poste, le novice qui n'a jamais commerce redevient sans metier.
+            if m.folk.job.is_none() && m.folk.works() && m.folk.level <= 1 && m.folk.xp == 0 {
+                m.folk.prof = trade::NONE;
+                m.folk.offers.clear();
+            }
+            // Chercher un poste : n'importe lequel sans metier, le sien sinon.
+            if adult && m.folk.job.is_none() && m.folk.prof != trade::NITWIT {
+                m.folk.job = self.free_job_site(m.pos, if m.folk.prof == trade::NONE { None } else { Some(m.folk.prof) }, &held.jobs);
+            }
+            // Son futon tient-il ? Sinon, en prendre un libre a 48 blocs.
+            if let Some(b) = m.folk.bed {
+                if self.bed_halves(b).map(|h| h.0) != Some(b) {
+                    m.folk.bed = None;
+                }
+            }
+            if m.folk.bed.is_none() {
+                m.folk.bed = self.free_bed(m.pos, &held.beds);
+            }
+            // Les postes et les futons tenus, pour les suivants de ce tick (les creatures sont hors de `self.srv.mobs`).
+            held.jobs.retain(|j| j.0 != m.id);
+            if let Some(j) = m.folk.job {
+                held.jobs.push((m.id, j));
+            }
+            held.beds.retain(|j| j.0 != m.id);
+            if let Some(b) = m.folk.bed {
+                held.beds.push((m.id, b));
+            }
+            // Le bonsho du rassemblement le plus proche.
+            m.folk.meet = self.meeting_point(m.pos);
+        }
+        let act = activity(t, !adult);
+        // Il dort jusqu'a l'aube, a moins qu'un coup, la peur ou le bonsho ne le reveillent.
+        if m.folk.asleep {
+            let keep = act == Activity::Rest && m.hurt_cd <= 0.0 && m.panic <= 0.0 && m.folk.hide <= self.srv.tick && m.folk.bed.and_then(|b| self.bed_halves(b)).is_some();
+            if keep {
+                m.vel = Vec3::ZERO;
+            } else {
+                self.wake_villager(m);
+            }
+        }
+        let state = m.folk.state();
+        if state != m.folk.shown {
+            m.folk.shown = state;
+            self.broadcast(ServerMsg::MobState { id: m.id, state }, None);
+        }
+        if m.folk.asleep {
+            return Some((Vec3::ZERO, None));
+        }
+        if m.panic > 0.0 {
+            return None;
+        }
+        // Le bonsho a sonne : il court a son futon et y reste.
+        if m.folk.hide > self.srv.tick {
+            return self.go_to_bed(m, speed, paths, false);
+        }
+        // G9 : avant chaque vague d'un raid sur son village, il court au bonsho de son rassemblement et le sonne
+        // (l'activite PRE_RAID : RingBell, une chance sur vingt par tick a moins de 3 blocs).
+        if adult {
+            let raid_near = self.srv.raids.list.iter().any(|r| r.between_waves() && r.center.distance(m.pos) <= 96.0);
+            if let Some(bell) = m.folk.meet.filter(|_| raid_near) {
+                let at = Vec3::new(bell[0] as f64 + 0.5, bell[1] as f64, bell[2] as f64 + 0.5);
+                if Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length() <= 3.0 {
+                    if self.rng.d() > 0.95 {
+                        self.ring_bell(bell);
+                        // Il l'a entendu lui aussi : il va se cacher.
+                        m.folk.hide = self.srv.tick + HIDE;
+                    }
+                    return Some((Vec3::ZERO, None));
+                }
+                return Some((mobs::steer(&self.srv.world, m, at, speed * mk::pace(0.5), self.srv.rules.difficulty, &mut self.rng, paths), None));
+            }
+        }
+        // Le heros du village en vue : il lui fait un present (voir `mobs::raid`).
+        if let Some(go) = self.gift_to_hero(m, speed, paths) {
+            return Some(go);
+        }
+        // Il rejoint le villageois avec qui il aura un petit (voir `nouka`).
+        if let Some(partner) = m.folk.mate.and_then(|(p, _)| held.at.iter().find(|x| x.0 == p)).map(|x| x.1) {
+            return Some(self.folk_mate_step(m, partner, speed, paths));
+        }
+        match act {
+            Activity::Rest => return self.go_to_bed(m, speed, paths, true),
+            Activity::Meet => {
+                let bell = m.folk.meet?;
+                let at = Vec3::new(bell[0] as f64 + 0.5, bell[1] as f64, bell[2] as f64 + 0.5);
+                if Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length() <= AT_MEETING {
+                    return None;
+                }
+                return Some((mobs::steer(&self.srv.world, m, at, speed * mk::pace(0.5), self.srv.rules.difficulty, &mut self.rng, paths), None));
+            }
+            _ => {}
+        }
+        let job = m.folk.job?;
+        if !adult {
+            return None;
+        }
+        let site = Vec3::new(job[0] as f64 + 0.5, job[1] as f64, job[2] as f64 + 0.5);
+        // Sans metier, il va prendre celui du poste qu'il a retenu ; puis il y travaille de 2 000 a 9 000.
+        let claiming = m.folk.prof == trade::NONE;
+        if !claiming && act != Activity::Work {
+            return None;
+        }
+        // Le paysan va d'abord aux champs (voir `nouka`).
+        if m.folk.prof == trade::FARMER && !claiming {
+            if let Some(go) = self.farmer_step(m, job, speed, paths) {
+                return Some(go);
+            }
+        }
+        let d = Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z).length();
+        if d <= AT_WORK + 0.5 && (site.y - m.pos.y).abs() < 2.0 {
+            if claiming {
+                if let Some(p) = self.srv.world.get(job).and_then(|(b, _)| trade::profession_of_site(b)) {
+                    m.folk.prof = p;
+                    m.folk.level = m.folk.level.max(1);
+                    m.folk.offers.clear();
+                    m.folk.ensure_offers();
+                    self.sound(cell(m.pos), shared::proto::sound::FOLK, 2);
+                }
+            } else if m.folk.prof == trade::FARMER && (self.srv.tick + m.id as u64) % 300 == 0 && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+                // WorkAtComposter : le pain, le compost, l'engrais.
+                self.farmer_compost(m, job);
+            }
+            // Il a travaille : de quoi vouloir un Nio (voir `nio`).
+            if !claiming && self.srv.tick % 20 == 0 {
+                m.folk.set_worked(self.srv.tick);
+            }
+            if !claiming && m.folk.offers.iter().any(|o| o.uses > 0) && (m.folk.restocks == 0 || (m.folk.restocks < 2 && self.srv.tick > m.folk.last_restock + 2400)) {
+                // WorkAtPoi : le reassort.
+                for o in m.folk.offers.iter_mut() {
+                    o.restock();
+                }
+                m.folk.restocks += 1;
+                m.folk.last_restock = self.srv.tick;
+                self.sound(job, shared::proto::sound::FOLK, 3);
+            }
+            return Some((Vec3::ZERO, Some(Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z))));
+        }
+        let goal = site;
+        Some((mobs::steer(&self.srv.world, m, goal, speed * mk::pace(0.5), self.srv.rules.difficulty, &mut self.rng, paths), None))
+    }
+
+    /// Va a son futon ; arrive, s'y couche (`sleep`) ou s'y tient cache. Sans futon : rien de particulier.
+    fn go_to_bed(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, sleep: bool) -> Option<(Vec3, Option<Vec3>)> {
+        let (head, foot) = self.bed_halves(m.folk.bed?)?;
+        if self.srv.clients.values().any(|c| c.sleeping.is_some_and(|(h, _)| h == head)) {
+            return None;
+        }
+        let at = Vec3::new(foot[0] as f64 + 0.5, foot[1] as f64, foot[2] as f64 + 0.5);
+        let d = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length();
+        if d < 1.5 && (m.pos.y - at.y).abs() < 1.5 {
+            if sleep {
+                let goza = self.srv.world.get(head).is_some_and(|(b, _)| b == blocks::GOZA);
+                m.pos = Vec3::from(crate::sommeil::sleep_spot(head, foot, goza));
+                m.vel = Vec3::ZERO;
+                m.folk.asleep = true;
+                m.folk.slept = self.srv.tick;
+            }
+            return Some((Vec3::ZERO, None));
+        }
+        Some((mobs::steer(&self.srv.world, m, at, speed * mk::pace(0.5), self.srv.rules.difficulty, &mut self.rng, paths), None))
+    }
+
+    /// GiveGiftToHero : le heros du village en vue a 16 blocs ; passe le delai (600 ticks, puis 600 a 6 600, comptes
+    /// tant qu'il le voit), il va a 5 blocs de lui et lui lance un present de son metier.
+    fn gift_to_hero(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        let eye = m.pos + Vec3::Y * 1.62;
+        let hero = self
+            .clients
+            .values()
+            .filter(|c| c.ready && !c.dead && c.dim == self.srv.dim && c.mode != shared::rules::SPECTATOR && c.effects.has(shared::effects::HERO_OF_THE_VILLAGE))
+            .map(|c| Vec3::from(c.pos))
+            .filter(|p| p.distance(m.pos) <= 16.0 && shared::path::sees(&self.srv.world, eye, *p + Vec3::Y * 1.62))
+            .min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))?;
+        let wait = m.folk.gift.get_or_insert(600);
+        if *wait > 0 {
+            *wait -= 1;
+            return None;
+        }
+        let to = Vec3::new(hero.x - m.pos.x, 0.0, hero.z - m.pos.z);
+        if hero.distance(m.pos) > 5.0 {
+            return Some((mobs::steer(&self.srv.world, m, hero, speed * mk::pace(0.5), self.srv.rules.difficulty, &mut self.rng, paths), Some(to)));
+        }
+        let gift = mobs::raid::hero_gift(m.folk.prof, m.age < 0.0, &mut self.rng);
+        m.folk.gift = Some(600 + self.rng.range(0, 6001));
+        let from = m.pos + Vec3::Y * 1.32;
+        let vel = (hero + Vec3::Y - from).normalize_or_zero() * 6.0;
+        self.spawn_drop(from, vel, gift, 0.5);
+        Some((Vec3::ZERO, Some(to)))
     }
 }
 

@@ -110,231 +110,6 @@ fn edible(id: u16) -> bool {
 }
 
 impl Server {
-    /// Un tick de kitsune ; `busy` : un partenaire l'appelle.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn kitsune_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
-        m.kitsune.sitting -= 1;
-        m.kitsune.berry_cd -= 1;
-        m.kitsune.sleep_cd -= 1;
-        // Ce qu'il tient : de la nourriture, il la mange au bout de 30 secondes, et s'en soigne.
-        let held = m.hand.map(|s| s.id);
-        if held.is_some_and(edible) && m.on_ground && m.pet.prey.is_none() && !m.kitsune.sleeping {
-            m.kitsune.eat_t += 1;
-            if m.kitsune.eat_t > EAT_TICKS {
-                m.kitsune.eat_t = 0;
-                let heal = held.and_then(items::food).unwrap_or(0.0);
-                m.hp = (m.hp + heal).min(m.max_hp());
-                m.hand = None;
-                self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_EAT);
-            }
-        } else {
-            m.kitsune.eat_t = 0;
-        }
-        let (keys, poses) = (&scene.keys, &scene.poses);
-        // « * » : la confiance de tous (les demonstrations).
-        let trusts = |pid: &u32| keys.get(pid).is_some_and(|key| m.kitsune.trusted.iter().any(|t| t == key || t == "*"));
-        // Les joueurs alentour : leur place, accroupis ou non, en confiance ou non.
-        let watchers: Vec<(Vec3, bool, bool)> = self
-            .clients
-            .iter()
-            .filter(|(id, c)| c.ready && !c.dead && c.dim == self.dim && !shared::rules::invulnerable(c.mode) && poses.contains_key(id))
-            .map(|(id, c)| (Vec3::from(c.pos), c.sneaking, trusts(id)))
-            .collect();
-        let beasts: Vec<Vec3> = scene.bodies.iter().filter(|b| (b.kind == mk::OKAMI && !b.tame) || (b.kind == mk::HIGUMA && !b.baby)).map(|b| b.pos).collect();
-        let near = |p: Vec3, r: f64| (p.x - m.pos.x).abs() <= r && (p.z - m.pos.z).abs() <= r && (p.y - m.pos.y).abs() <= 6.0;
-        let alert = watchers.iter().any(|(p, sneak, trusted)| !trusted && near(*p, if *sneak { ALERT_SNEAK } else { ALERT }))
-            || beasts.iter().any(|p| near(*p, ALERT))
-            || scene.bodies.iter().any(|b| mk::hostile(b.kind) && near(b.pos, ALERT));
-        // Le sommeil : le jour, a l'abri du ciel, sans orage, rien d'inquietant.
-        let head = cell(m.pos + Vec3::Y * m.dims().1);
-        // L'abri : la lumiere du ciel sous 15 (Level.canSeeSky). Elle ne vaut 15 que tombee tout droit, si bien que la
-        // colonne au-dessus de sa tete suffit (n° 120 : la lumiere calculee autour d'elle etait la moitie du temps des
-        // creatures, avec des centaines de kitsune ; test `le_ciel_plein_ne_tombe_que_tout_droit`).
-        let sheltered = || self.sky_straight(head) < 15;
-        let can_sleep = self.is_day() && !(self.weather.rain && self.weather.thunder) && !alert && m.on_ground && m.pet.prey.is_none() && m.leash.head.is_none() && sheltered();
-        if m.kitsune.sleeping {
-            if can_sleep {
-                if self.rng.range(0, 200) == 0 {
-                    self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_SNORE);
-                }
-                return Some((Vec3::ZERO, None));
-            }
-            m.kitsune.sleeping = false;
-            m.kitsune.sleep_cd = self.rng.range(0, 141);
-        } else if can_sleep && !busy && m.kitsune.sleep_cd <= 0 {
-            m.kitsune.sleeping = true;
-            m.kitsune.sitting = 0;
-            return Some((Vec3::ZERO, None));
-        }
-        // La nuit, de loin en loin, il crie s'il n'y a personne a 16 blocs.
-        if !self.is_day() && self.rng.range(0, 1200) == 0 && !watchers.iter().any(|w| w.0.distance(m.pos) < 16.0) {
-            self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_SCREECH);
-        }
-        // Il fuit les joueurs (pas ceux qui s'accroupissent, ni ceux en qui il a confiance), les okami sauvages, les
-        // higuma : a 1,6 fois son pas tout pres (7 blocs), 1,4 plus loin.
-        let threat = watchers
-            .iter()
-            .filter(|(p, sneak, trusted)| !sneak && !trusted && p.distance(m.pos) < FLEE_PLAYER)
-            .map(|w| w.0)
-            .chain(beasts.iter().copied().filter(|p| p.distance(m.pos) < FLEE_BEAST))
-            .min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)));
-        if let Some(t) = threat.filter(|_| !busy) {
-            m.kitsune.sitting = 0;
-            let away = Vec3::new(m.pos.x - t.x, 0.0, m.pos.z - t.z).normalize_or_zero();
-            let pace = if t.distance(m.pos) < 7.0 { 1.6 } else { 1.4 };
-            return Some((away * speed * mk::pace(pace), Some(away)));
-        }
-        if busy {
-            return None;
-        }
-        // La chasse : une chance sur dix par tick (pas assis) de choisir sa proie, la plus a son gout, puis la plus proche.
-        if m.pet.prey.is_some_and(|p| scene.body(p).is_none_or(|b| b.pos.distance(m.pos) > mk::follow_range(m.kind))) {
-            m.pet.prey = None;
-        }
-        if m.pet.prey.is_none() && m.age >= 0.0 && m.kitsune.sitting <= 0 && self.rng.range(0, 10) == 0 {
-            let range = mk::follow_range(m.kind);
-            m.pet.prey = scene
-                .bodies
-                .iter()
-                .filter(|b| b.id != m.id && b.pos.distance(m.pos) <= range)
-                .filter_map(|b| prey_rank(m.pet.variant, b.kind, b.baby).map(|r| (r, b)))
-                .min_by(|a, b| a.0.cmp(&b.0).then(a.1.pos.distance(m.pos).total_cmp(&b.1.pos.distance(m.pos))))
-                .map(|(_, b)| b.id);
-        }
-        if let Some(b) = m.pet.prey.and_then(|id| scene.body(id)) {
-            m.kitsune.sitting = 0;
-            let to = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z);
-            let flat = to.length();
-            let dir = to.normalize_or_zero();
-            // Il bondit sur sa proie, de 2 a 4 blocs.
-            if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
-                m.vel = dir * 8.0 + Vec3::Y * 8.0;
-                self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_POUNCE);
-            }
-            let (hw, h) = m.dims();
-            let reach = hw + b.hw + 0.83;
-            let d = b.pos - m.pos;
-            if d.x.abs() < reach && d.z.abs() < reach && d.y < h && d.y > -b.h && m.atk_cd <= 0.0 {
-                m.atk_cd = 1.0;
-                let bite = if self.rules.difficulty >= shared::rules::HARD { 3.0 } else { m.melee() };
-                acts.push(Act::Bite(b.id, bite, dir, m.id));
-            }
-            // FoxMeleeAttackGoal : 1,2.
-            let want = if flat > 0.5 { steer(&self.world, m, b.pos, speed * mk::pace(1.2), self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-            return Some((want, Some(dir)));
-        }
-        // Les baies d'un buisson de kokemomo mur.
-        if let Some(w) = self.kitsune_berries(m, speed, paths) {
-            return Some(w);
-        }
-        // Ce qui traine a terre.
-        if let Some(w) = self.kitsune_seek(m, speed, paths) {
-            return Some(w);
-        }
-        // Assis un moment.
-        if m.kitsune.sitting > 0 {
-            return Some((Vec3::ZERO, None));
-        }
-        if m.on_ground && self.rng.range(0, 400) == 0 {
-            m.kitsune.sitting = self.rng.range(100, 201);
-        }
-        None
-    }
-
-    /// FoxEatBerriesGoal : un buisson de kokemomo d'age 2 ou 3 a 16 blocs ; arrive, il cueille.
-    fn kitsune_berries(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        let ripe = |w: &World, p: [i32; 3]| w.get(p).is_some_and(|(b, bm)| b == KOKEMOMO && bm >= 2);
-        if m.kitsune.bush.is_some_and(|p| !ripe(&self.world, p)) {
-            m.kitsune.bush = None;
-        }
-        if m.kitsune.bush.is_none() {
-            if m.kitsune.berry_cd > 0 {
-                return None;
-            }
-            m.kitsune.berry_cd = 200 + self.rng.range(0, 200);
-            let c = cell(m.pos);
-            let mut best: Option<([i32; 3], i32)> = None;
-            for dy in -2..=2 {
-                for dz in -BERRY_RANGE..=BERRY_RANGE {
-                    for dx in -BERRY_RANGE..=BERRY_RANGE {
-                        let p = [c[0] + dx, c[1] + dy, c[2] + dz];
-                        let d = dx * dx + dz * dz + dy * dy;
-                        if best.is_none_or(|b| d < b.1) && ripe(&self.world, p) {
-                            best = Some((p, d));
-                        }
-                    }
-                }
-            }
-            m.kitsune.bush = best.map(|b| b.0);
-        }
-        let p = m.kitsune.bush?;
-        let goal = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
-        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-        if flat.length() < 1.2 && (goal.y - m.pos.y).abs() < 2.5 {
-            // Une baie en gueule s'il a la gueule vide ; les autres a terre ; le buisson revient a l'age 1.
-            let age = self.world.get(p).map_or(0, |x| x.1);
-            let mut n = 1 + self.rng.range(0, 2) as u8 + (age == 3) as u8;
-            if m.hand.is_none() {
-                m.hand = Some(Stack::new(items::KOKEMOMO_MI, 1));
-                n -= 1;
-            }
-            if n > 0 {
-                self.drop_at_block(p, Stack::new(items::KOKEMOMO_MI, n));
-            }
-            self.world.set(p, KOKEMOMO, 1);
-            self.sound(p, shared::proto::sound::KITSUNE, S_PICK);
-            m.kitsune.bush = None;
-            return Some((Vec3::ZERO, Some(flat.normalize_or_zero())));
-        }
-        // FoxEatBerriesGoal : 1,2.
-        Some((steer(&self.world, m, goal, speed * mk::pace(1.2), self.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())))
-    }
-
-    /// FoxSearchForItemsGoal et Fox.pickUpItem : la gueule vide, il va prendre ce qui traine a 8 blocs ; tenant
-    /// autre chose que de la nourriture, il la crache pour de la nourriture.
-    fn kitsune_seek(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        if !self.game.on(shared::gamerules::MOB_GRIEFING) {
-            return None;
-        }
-        let holding_food = m.hand.is_some_and(|s| edible(s.id));
-        let empty = m.hand.is_none();
-        if holding_food {
-            m.kitsune.seek = None;
-            return None;
-        }
-        let wants = |s: &Stack| empty || edible(s.id);
-        let seek = m.kitsune.seek.and_then(|id| self.drops.iter().find(|d| d.id == id && wants(&d.stack))).map(|d| (d.id, d.pos, d.stack)).or_else(|| {
-            if self.rng.range(0, 10) != 0 {
-                return None;
-            }
-            self.drops
-                .iter()
-                .filter(|d| d.delay <= 0.0 && wants(&d.stack) && (d.pos - m.pos).abs().max_element() <= ITEM_RANGE)
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                .map(|d| (d.id, d.pos, d.stack))
-        });
-        let Some((id, pos, stack)) = seek else {
-            m.kitsune.seek = None;
-            return None;
-        };
-        m.kitsune.seek = Some(id);
-        if pos.distance(m.pos) < 1.4 {
-            self.drops.retain(|x| x.id != id);
-            self.broadcast(ServerMsg::DropRemove { id }, None);
-            if stack.n > 1 {
-                self.spawn_drop(pos, Vec3::ZERO, Stack { n: stack.n - 1, ..stack }, 0.5);
-            }
-            if let Some(old) = m.hand.take() {
-                self.spawn_drop(m.pos + Vec3::Y * 0.4, Vec3::Y * 2.0, old, 2.0);
-                self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_SPIT);
-            }
-            m.hand = Some(Stack { n: 1, ..stack });
-            m.kitsune.seek = None;
-            return Some((Vec3::ZERO, None));
-        }
-        Some((steer(&self.world, m, pos, speed, self.rules.difficulty, &mut self.rng, paths), None))
-    }
-
     /// Un joueur est frappe par une creature : les kitsune qui ont confiance en lui, a 16 blocs, s'en prennent a
     /// elle (FoxDefendTrustedTargetGoal).
     pub(crate) fn kitsune_defend(&mut self, player: u32, foe: u32) {
@@ -405,6 +180,229 @@ impl Server {
                 m.hand = (pose == 0).then(|| Stack::new(items::WHEAT_ITEM, 1));
             }
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de kitsune ; `busy` : un partenaire l'appelle.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn kitsune_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+        m.kitsune.sitting -= 1;
+        m.kitsune.berry_cd -= 1;
+        m.kitsune.sleep_cd -= 1;
+        // Ce qu'il tient : de la nourriture, il la mange au bout de 30 secondes, et s'en soigne.
+        let held = m.hand.map(|s| s.id);
+        if held.is_some_and(edible) && m.on_ground && m.pet.prey.is_none() && !m.kitsune.sleeping {
+            m.kitsune.eat_t += 1;
+            if m.kitsune.eat_t > EAT_TICKS {
+                m.kitsune.eat_t = 0;
+                let heal = held.and_then(items::food).unwrap_or(0.0);
+                m.hp = (m.hp + heal).min(m.max_hp());
+                m.hand = None;
+                self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_EAT);
+            }
+        } else {
+            m.kitsune.eat_t = 0;
+        }
+        let (keys, poses) = (&scene.keys, &scene.poses);
+        // « * » : la confiance de tous (les demonstrations).
+        let trusts = |pid: &u32| keys.get(pid).is_some_and(|key| m.kitsune.trusted.iter().any(|t| t == key || t == "*"));
+        // Les joueurs alentour : leur place, accroupis ou non, en confiance ou non.
+        let watchers: Vec<(Vec3, bool, bool)> = self
+            .clients
+            .iter()
+            .filter(|(id, c)| c.ready && !c.dead && c.dim == self.srv.dim && !shared::rules::invulnerable(c.mode) && poses.contains_key(id))
+            .map(|(id, c)| (Vec3::from(c.pos), c.sneaking, trusts(id)))
+            .collect();
+        let beasts: Vec<Vec3> = scene.bodies.iter().filter(|b| (b.kind == mk::OKAMI && !b.tame) || (b.kind == mk::HIGUMA && !b.baby)).map(|b| b.pos).collect();
+        let near = |p: Vec3, r: f64| (p.x - m.pos.x).abs() <= r && (p.z - m.pos.z).abs() <= r && (p.y - m.pos.y).abs() <= 6.0;
+        let alert = watchers.iter().any(|(p, sneak, trusted)| !trusted && near(*p, if *sneak { ALERT_SNEAK } else { ALERT }))
+            || beasts.iter().any(|p| near(*p, ALERT))
+            || scene.bodies.iter().any(|b| mk::hostile(b.kind) && near(b.pos, ALERT));
+        // Le sommeil : le jour, a l'abri du ciel, sans orage, rien d'inquietant.
+        let head = cell(m.pos + Vec3::Y * m.dims().1);
+        // L'abri : la lumiere du ciel sous 15 (Level.canSeeSky). Elle ne vaut 15 que tombee tout droit, si bien que la
+        // colonne au-dessus de sa tete suffit (n° 120 : la lumiere calculee autour d'elle etait la moitie du temps des
+        // creatures, avec des centaines de kitsune ; test `le_ciel_plein_ne_tombe_que_tout_droit`).
+        let sheltered = || self.sky_straight(head) < 15;
+        let can_sleep = self.is_day() && !(self.srv.weather.rain && self.srv.weather.thunder) && !alert && m.on_ground && m.pet.prey.is_none() && m.leash.head.is_none() && sheltered();
+        if m.kitsune.sleeping {
+            if can_sleep {
+                if self.rng.range(0, 200) == 0 {
+                    self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_SNORE);
+                }
+                return Some((Vec3::ZERO, None));
+            }
+            m.kitsune.sleeping = false;
+            m.kitsune.sleep_cd = self.rng.range(0, 141);
+        } else if can_sleep && !busy && m.kitsune.sleep_cd <= 0 {
+            m.kitsune.sleeping = true;
+            m.kitsune.sitting = 0;
+            return Some((Vec3::ZERO, None));
+        }
+        // La nuit, de loin en loin, il crie s'il n'y a personne a 16 blocs.
+        if !self.is_day() && self.rng.range(0, 1200) == 0 && !watchers.iter().any(|w| w.0.distance(m.pos) < 16.0) {
+            self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_SCREECH);
+        }
+        // Il fuit les joueurs (pas ceux qui s'accroupissent, ni ceux en qui il a confiance), les okami sauvages, les
+        // higuma : a 1,6 fois son pas tout pres (7 blocs), 1,4 plus loin.
+        let threat = watchers
+            .iter()
+            .filter(|(p, sneak, trusted)| !sneak && !trusted && p.distance(m.pos) < FLEE_PLAYER)
+            .map(|w| w.0)
+            .chain(beasts.iter().copied().filter(|p| p.distance(m.pos) < FLEE_BEAST))
+            .min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)));
+        if let Some(t) = threat.filter(|_| !busy) {
+            m.kitsune.sitting = 0;
+            let away = Vec3::new(m.pos.x - t.x, 0.0, m.pos.z - t.z).normalize_or_zero();
+            let pace = if t.distance(m.pos) < 7.0 { 1.6 } else { 1.4 };
+            return Some((away * speed * mk::pace(pace), Some(away)));
+        }
+        if busy {
+            return None;
+        }
+        // La chasse : une chance sur dix par tick (pas assis) de choisir sa proie, la plus a son gout, puis la plus proche.
+        if m.pet.prey.is_some_and(|p| scene.body(p).is_none_or(|b| b.pos.distance(m.pos) > mk::follow_range(m.kind))) {
+            m.pet.prey = None;
+        }
+        if m.pet.prey.is_none() && m.age >= 0.0 && m.kitsune.sitting <= 0 && self.rng.range(0, 10) == 0 {
+            let range = mk::follow_range(m.kind);
+            m.pet.prey = scene
+                .bodies
+                .iter()
+                .filter(|b| b.id != m.id && b.pos.distance(m.pos) <= range)
+                .filter_map(|b| prey_rank(m.pet.variant, b.kind, b.baby).map(|r| (r, b)))
+                .min_by(|a, b| a.0.cmp(&b.0).then(a.1.pos.distance(m.pos).total_cmp(&b.1.pos.distance(m.pos))))
+                .map(|(_, b)| b.id);
+        }
+        if let Some(b) = m.pet.prey.and_then(|id| scene.body(id)) {
+            m.kitsune.sitting = 0;
+            let to = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z);
+            let flat = to.length();
+            let dir = to.normalize_or_zero();
+            // Il bondit sur sa proie, de 2 a 4 blocs.
+            if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
+                m.vel = dir * 8.0 + Vec3::Y * 8.0;
+                self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_POUNCE);
+            }
+            let (hw, h) = m.dims();
+            let reach = hw + b.hw + 0.83;
+            let d = b.pos - m.pos;
+            if d.x.abs() < reach && d.z.abs() < reach && d.y < h && d.y > -b.h && m.atk_cd <= 0.0 {
+                m.atk_cd = 1.0;
+                let bite = if self.srv.rules.difficulty >= shared::rules::HARD { 3.0 } else { m.melee() };
+                acts.push(Act::Bite(b.id, bite, dir, m.id));
+            }
+            // FoxMeleeAttackGoal : 1,2.
+            let want = if flat > 0.5 { steer(&self.srv.world, m, b.pos, speed * mk::pace(1.2), self.srv.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+            return Some((want, Some(dir)));
+        }
+        // Les baies d'un buisson de kokemomo mur.
+        if let Some(w) = self.kitsune_berries(m, speed, paths) {
+            return Some(w);
+        }
+        // Ce qui traine a terre.
+        if let Some(w) = self.kitsune_seek(m, speed, paths) {
+            return Some(w);
+        }
+        // Assis un moment.
+        if m.kitsune.sitting > 0 {
+            return Some((Vec3::ZERO, None));
+        }
+        if m.on_ground && self.rng.range(0, 400) == 0 {
+            m.kitsune.sitting = self.rng.range(100, 201);
+        }
+        None
+    }
+
+    /// FoxEatBerriesGoal : un buisson de kokemomo d'age 2 ou 3 a 16 blocs ; arrive, il cueille.
+    fn kitsune_berries(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        let ripe = |w: &World, p: [i32; 3]| w.get(p).is_some_and(|(b, bm)| b == KOKEMOMO && bm >= 2);
+        if m.kitsune.bush.is_some_and(|p| !ripe(&self.srv.world, p)) {
+            m.kitsune.bush = None;
+        }
+        if m.kitsune.bush.is_none() {
+            if m.kitsune.berry_cd > 0 {
+                return None;
+            }
+            m.kitsune.berry_cd = 200 + self.rng.range(0, 200);
+            let c = cell(m.pos);
+            let mut best: Option<([i32; 3], i32)> = None;
+            for dy in -2..=2 {
+                for dz in -BERRY_RANGE..=BERRY_RANGE {
+                    for dx in -BERRY_RANGE..=BERRY_RANGE {
+                        let p = [c[0] + dx, c[1] + dy, c[2] + dz];
+                        let d = dx * dx + dz * dz + dy * dy;
+                        if best.is_none_or(|b| d < b.1) && ripe(&self.srv.world, p) {
+                            best = Some((p, d));
+                        }
+                    }
+                }
+            }
+            m.kitsune.bush = best.map(|b| b.0);
+        }
+        let p = m.kitsune.bush?;
+        let goal = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+        if flat.length() < 1.2 && (goal.y - m.pos.y).abs() < 2.5 && !self.touche(p) {
+            // Une baie en gueule s'il a la gueule vide ; les autres a terre ; le buisson revient a l'age 1.
+            let age = self.srv.world.get(p).map_or(0, |x| x.1);
+            let mut n = 1 + self.rng.range(0, 2) as u8 + (age == 3) as u8;
+            if m.hand.is_none() {
+                m.hand = Some(Stack::new(items::KOKEMOMO_MI, 1));
+                n -= 1;
+            }
+            if n > 0 {
+                self.drop_at_block(p, Stack::new(items::KOKEMOMO_MI, n));
+            }
+            self.poser(p, KOKEMOMO, 1);
+            self.sound(p, shared::proto::sound::KITSUNE, S_PICK);
+            m.kitsune.bush = None;
+            return Some((Vec3::ZERO, Some(flat.normalize_or_zero())));
+        }
+        // FoxEatBerriesGoal : 1,2.
+        Some((steer(&self.srv.world, m, goal, speed * mk::pace(1.2), self.srv.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())))
+    }
+
+    /// FoxSearchForItemsGoal et Fox.pickUpItem : la gueule vide, il va prendre ce qui traine a 8 blocs ; tenant
+    /// autre chose que de la nourriture, il la crache pour de la nourriture.
+    fn kitsune_seek(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        if !self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            return None;
+        }
+        let holding_food = m.hand.is_some_and(|s| edible(s.id));
+        let empty = m.hand.is_none();
+        if holding_food {
+            m.kitsune.seek = None;
+            return None;
+        }
+        let wants = |s: &Stack| empty || edible(s.id);
+        let seek = m.kitsune.seek.and_then(|id| self.srv.drops.iter().find(|d| d.id == id && wants(&d.stack) && self.reste(d) > 0)).map(|d| (d.id, d.pos, Stack { n: self.reste(d), ..d.stack })).or_else(|| {
+            if self.rng.range(0, 10) != 0 {
+                return None;
+            }
+            self.srv.drops
+                .iter()
+                .filter(|d| d.delay <= 0.0 && wants(&d.stack) && self.reste(d) > 0 && (d.pos - m.pos).abs().max_element() <= ITEM_RANGE)
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|d| (d.id, d.pos, Stack { n: self.reste(d), ..d.stack }))
+        });
+        let Some((id, pos, stack)) = seek else {
+            m.kitsune.seek = None;
+            return None;
+        };
+        m.kitsune.seek = Some(id);
+        if pos.distance(m.pos) < 1.4 {
+            self.ramasser(id, pos, stack);
+            if let Some(old) = m.hand.take() {
+                self.spawn_drop(m.pos + Vec3::Y * 0.4, Vec3::Y * 2.0, old, 2.0);
+                self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_SPIT);
+            }
+            m.hand = Some(Stack { n: 1, ..stack });
+            m.kitsune.seek = None;
+            return Some((Vec3::ZERO, None));
+        }
+        Some((steer(&self.srv.world, m, pos, speed, self.srv.rules.difficulty, &mut self.rng, paths), None))
     }
 }
 

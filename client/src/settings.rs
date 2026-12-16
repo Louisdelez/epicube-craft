@@ -133,6 +133,8 @@ pub struct Settings {
     pub cutout_leaves: bool,
     /// Les faces entre deux feuilles decoupees (`mesh::LEAVES_*`) : toutes, cachees, creux.
     pub leaf_faces: u8,
+    /// n° 120 : le tick des creatures sur plusieurs fils (`server::partage` : non, auto, oui).
+    pub tick_shared: u8,
     pub improved_transparency: bool,
     /// n° 71 : l'anticrenelage FXAA de la passe finale (non par defaut : le pixel art reste net).
     pub fxaa: bool,
@@ -283,6 +285,7 @@ impl Default for Settings {
             chunk_fade: 0.75,
             cutout_leaves: true,
             leaf_faces: crate::mesh::LEAVES_HOLLOW,
+            tick_shared: server::partage::NON,
             improved_transparency: false,
             fxaa: false,
             msaa: false,
@@ -445,6 +448,7 @@ impl Settings {
                 "fondu_chunks" => s.chunk_fade = v.parse().unwrap_or(0.75f32).clamp(0.0, 2.0),
                 "feuilles_decoupees" => s.cutout_leaves = flag,
                 "faces_feuilles" => s.leaf_faces = v.parse().unwrap_or(crate::mesh::LEAVES_HOLLOW).min(2),
+                "tick_partage" => s.tick_shared = v.parse().unwrap_or(server::partage::NON).min(2),
                 "transparence_amelioree" => s.improved_transparency = flag,
                 "anticrenelage" => s.fxaa = flag,
                 "msaa" => s.msaa = flag,
@@ -608,7 +612,7 @@ impl Settings {
                 self.idle_afk as u8,
                 self.toast_time
             )
-            + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\nfaces_feuilles={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.leaf_faces, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
+            + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\nfaces_feuilles={}\ntick_partage={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.leaf_faces, self.tick_shared, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
             + &format!("terrain_lointain={}\nanticrenelage={}\nmsaa={}\n", self.far_view, self.fxaa as u8, self.msaa as u8)
             + &format!("rythme_images={}\nmode_batterie={}\n", if self.precise_pacing { "precis" } else { "efficace" }, self.battery as u8)
             + "rendu_version=2\n"

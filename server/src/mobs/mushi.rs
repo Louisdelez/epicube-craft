@@ -39,33 +39,6 @@ impl Mob {
 }
 
 impl Server {
-    /// Un tick d'ishi-mushi : le reveil attendu, ou la pierre ou se glisser.
-    pub(super) fn mushi_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
-        if m.kind != mk::ISHI_MUSHI || m.hp <= 0.0 {
-            return;
-        }
-        if m.mushi.call > 0 {
-            m.mushi.call -= 1;
-            if m.mushi.call == 0 {
-                acts.push(Act::Wake(cell(m.pos)));
-            }
-        }
-        // Sans proie, a l'arret, au sol : une chance sur dix de se glisser dans la pierre d'un cote tire au hasard.
-        if m.target.is_some() || m.wander != Vec3::ZERO || !m.on_ground || !self.game.on(shared::gamerules::MOB_GRIEFING) {
-            return;
-        }
-        if self.rng.range(0, 10) != 0 {
-            return;
-        }
-        let d = SIDES[self.rng.range(0, 6) as usize];
-        let base = cell(m.pos + Vec3::Y * 0.5);
-        let p = [base[0] + d[0], base[1] + d[1], base[2] + d[2]];
-        if self.world.get(p).is_some_and(|(b, _)| shared::mushi::infested(b).is_some()) {
-            m.dead = true;
-            acts.push(Act::Infest(p));
-        }
-    }
-
     /// L'ishi-mushi entre dans la pierre `p` : elle devient pierre a ishi-mushi.
     pub(super) fn mushi_merge(&mut self, p: [i32; 3]) {
         if let Some(i) = self.world.get(p).and_then(|(b, _)| shared::mushi::infested(b)) {
@@ -120,6 +93,35 @@ impl Server {
                 m.vel = Vec3::new(-a.sin(), 0.0, a.cos()) * 6.0;
                 m.yaw = a;
             }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'ishi-mushi : le reveil attendu, ou la pierre ou se glisser.
+    pub(super) fn mushi_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
+        if m.kind != mk::ISHI_MUSHI || m.hp <= 0.0 {
+            return;
+        }
+        if m.mushi.call > 0 {
+            m.mushi.call -= 1;
+            if m.mushi.call == 0 {
+                acts.push(Act::Wake(cell(m.pos)));
+            }
+        }
+        // Sans proie, a l'arret, au sol : une chance sur dix de se glisser dans la pierre d'un cote tire au hasard.
+        if m.target.is_some() || m.wander != Vec3::ZERO || !m.on_ground || !self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            return;
+        }
+        if self.rng.range(0, 10) != 0 {
+            return;
+        }
+        let d = SIDES[self.rng.range(0, 6) as usize];
+        let base = cell(m.pos + Vec3::Y * 0.5);
+        let p = [base[0] + d[0], base[1] + d[1], base[2] + d[2]];
+        if self.srv.world.get(p).is_some_and(|(b, _)| shared::mushi::infested(b).is_some()) {
+            m.dead = true;
+            acts.push(Act::Infest(p));
         }
     }
 }

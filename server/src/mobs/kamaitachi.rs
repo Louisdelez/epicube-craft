@@ -101,117 +101,6 @@ pub(crate) fn leap_vector(from: Vec3, to: Vec3) -> Option<Vec3> {
 }
 
 impl Server {
-    /// Un tick de kamaitachi. Renvoie le pas voulu quand il le decide (en l'air, en inspirant, en glissant).
-    pub(super) fn kama_step(&mut self, m: &mut Mob, target: Option<(Vec3, f64)>, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Option<Vec3> {
-        if m.kind != mk::KAMAITACHI || m.hp <= 0.0 {
-            return None;
-        }
-        let want = self.kama_decide(m, target, speed, difficulty, paths, acts);
-        let state = m.kama.state();
-        if state != m.kama.shown {
-            m.kama.shown = state;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
-        }
-        want
-    }
-
-    fn kama_decide(&mut self, m: &mut Mob, target: Option<(Vec3, f64)>, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Option<Vec3> {
-        let k = &mut m.kama;
-        k.cd -= 1;
-        // En l'air d'un bond : il garde son elan jusqu'au sol.
-        if let Some(v) = k.leap {
-            k.air += 1;
-            if m.on_ground && k.air > 2 {
-                k.leap = None;
-                k.jump_cd = JUMP_CD;
-                self.sound(cell(m.pos), shared::proto::sound::KAMAITACHI, 3);
-                return Some(Vec3::ZERO);
-            }
-            return Some(v);
-        }
-        if m.on_ground {
-            k.jump_cd -= 1;
-        }
-        let Some((ppos, dist)) = target else {
-            (k.charge, k.inhale, k.slide) = (0, 0, None);
-            return None;
-        };
-        let seen = m.unseen == 0;
-        // Il inspire, puis souffle s'il la voit encore.
-        if k.charge > 0 {
-            k.charge -= 1;
-            if k.charge == 0 {
-                k.cd = COOLDOWN;
-                if seen && dist <= 16.0 {
-                    let from = m.pos + Vec3::Y * 1.2;
-                    let aim = (ppos + Vec3::Y * 0.54 - from).normalize_or_zero();
-                    let spread = 0.0075 * (5.0 - 4.0 * difficulty as f64).abs();
-                    let noise = Vec3::new(gauss(&mut self.rng), gauss(&mut self.rng), gauss(&mut self.rng)) * spread;
-                    acts.push(Act::Gust(from, (aim + noise).normalize_or_zero() * GUST_SPEED, m.id));
-                    self.sound(cell(m.pos), shared::proto::sound::KAMAITACHI, 1);
-                }
-            }
-            return Some(Vec3::ZERO);
-        }
-        // Il inspire, puis bondit.
-        if k.inhale > 0 {
-            k.inhale -= 1;
-            if k.inhale == 0 {
-                if let Some(v) = k.goal.take().and_then(|g| leap_vector(m.pos, g)) {
-                    k.leap = Some(Vec3::new(v.x, 0.0, v.z));
-                    k.air = 0;
-                    m.vel = v;
-                    m.on_ground = false;
-                    self.sound(cell(m.pos), shared::proto::sound::KAMAITACHI, 2);
-                    return Some(Vec3::new(v.x, 0.0, v.z));
-                }
-            }
-            return Some(Vec3::ZERO);
-        }
-        // Souffler : la proie en vue, a 4 a 16 blocs.
-        if k.cd <= 0 && seen && (4.0..=16.0).contains(&dist) {
-            k.charge = CHARGE;
-            k.slide = None;
-            self.sound(cell(m.pos), shared::proto::sound::KAMAITACHI, 0);
-            return Some(Vec3::ZERO);
-        }
-        // Bondir : au sol, a 4 blocs ou plus, vers un point a 4 a 8 blocs d'elle, sur un sol qui le porte.
-        if m.on_ground && k.jump_cd <= 0 && dist >= 4.0 {
-            let a = self.rng.d() * std::f64::consts::TAU;
-            let r = 4.0 + self.rng.d() * 4.0;
-            let (x, z) = ((ppos.x + a.cos() * r).floor() as i32, (ppos.z + a.sin() * r).floor() as i32);
-            let y0 = ppos.y.floor() as i32;
-            let spot = (y0 - 8..=y0 + 4).rev().find(|y| {
-                let solid = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, bm)| blocks::solid(b, bm));
-                let open = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, bm)| !blocks::solid(b, bm) && b != WATER && b != LAVA);
-                solid([x, y - 1, z]) && open([x, *y, z]) && open([x, y + 1, z]) && self.world.get([x, y - 1, z]).is_some_and(|(b, _)| b != FIRE && b != LAVA)
-            });
-            if let Some(y) = spot {
-                let g = Vec3::new(x as f64 + 0.5, y as f64, z as f64 + 0.5);
-                let k = &mut m.kama;
-                if leap_vector(m.pos, g).is_some() && shared::path::sees(&self.world, m.pos + Vec3::Y * 1.2, g + Vec3::Y * 0.5) {
-                    k.goal = Some(g);
-                    k.inhale = INHALE;
-                    k.slide = None;
-                    return Some(Vec3::ZERO);
-                }
-            }
-        }
-        // Glisser : vers un point a 4 a 8 blocs d'elle (de trop pres, a l'oppose).
-        let k = &mut m.kama;
-        k.slide_t -= 1;
-        let arrived = k.slide.is_none_or(|g| Vec3::new(g.x - m.pos.x, 0.0, g.z - m.pos.z).length() < 1.0);
-        if arrived || k.slide_t <= 0 {
-            let away = Vec3::new(m.pos.x - ppos.x, 0.0, m.pos.z - ppos.z).normalize_or_zero();
-            let a = if dist < 4.0 { away.z.atan2(away.x) + (self.rng.d() - 0.5) * 1.5 } else { self.rng.d() * std::f64::consts::TAU };
-            let r = 4.0 + self.rng.d() * 4.0;
-            m.kama.slide = Some(Vec3::new(ppos.x + a.cos() * r, m.pos.y, ppos.z + a.sin() * r));
-            m.kama.slide_t = 40;
-        }
-        let goal = m.kama.slide.unwrap_or(ppos);
-        Some(steer(&self.world, m, goal, speed * mk::pace(0.6), difficulty, &mut self.rng, paths))
-    }
-
     /// Une rafale eclate en `at` : celle d'un kazedama (`gust` faux) ou d'un kamaitachi. Elle n'abime rien et ne blesse
     /// pas : elle repousse, et fait jouer les portes, les leviers, les sceaux et les bougies (WindCharge.explode).
     pub(crate) fn wind_burst(&mut self, at: Vec3, gust: bool) {
@@ -339,6 +228,119 @@ pub(crate) fn exposure(world: &World, centre: Vec3, pos: Vec3, hw: f64, h: f64) 
         x += sx;
     }
     if total == 0 { 0.0 } else { hits as f64 / total as f64 }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de kamaitachi. Renvoie le pas voulu quand il le decide (en l'air, en inspirant, en glissant).
+    pub(super) fn kama_step(&mut self, m: &mut Mob, target: Option<(Vec3, f64)>, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Option<Vec3> {
+        if m.kind != mk::KAMAITACHI || m.hp <= 0.0 {
+            return None;
+        }
+        let want = self.kama_decide(m, target, speed, difficulty, paths, acts);
+        let state = m.kama.state();
+        if state != m.kama.shown {
+            m.kama.shown = state;
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+        }
+        want
+    }
+
+    fn kama_decide(&mut self, m: &mut Mob, target: Option<(Vec3, f64)>, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Option<Vec3> {
+        let k = &mut m.kama;
+        k.cd -= 1;
+        // En l'air d'un bond : il garde son elan jusqu'au sol.
+        if let Some(v) = k.leap {
+            k.air += 1;
+            if m.on_ground && k.air > 2 {
+                k.leap = None;
+                k.jump_cd = JUMP_CD;
+                self.sound(cell(m.pos), shared::proto::sound::KAMAITACHI, 3);
+                return Some(Vec3::ZERO);
+            }
+            return Some(v);
+        }
+        if m.on_ground {
+            k.jump_cd -= 1;
+        }
+        let Some((ppos, dist)) = target else {
+            (k.charge, k.inhale, k.slide) = (0, 0, None);
+            return None;
+        };
+        let seen = m.unseen == 0;
+        // Il inspire, puis souffle s'il la voit encore.
+        if k.charge > 0 {
+            k.charge -= 1;
+            if k.charge == 0 {
+                k.cd = COOLDOWN;
+                if seen && dist <= 16.0 {
+                    let from = m.pos + Vec3::Y * 1.2;
+                    let aim = (ppos + Vec3::Y * 0.54 - from).normalize_or_zero();
+                    let spread = 0.0075 * (5.0 - 4.0 * difficulty as f64).abs();
+                    let noise = Vec3::new(gauss(&mut self.rng), gauss(&mut self.rng), gauss(&mut self.rng)) * spread;
+                    acts.push(Act::Gust(from, (aim + noise).normalize_or_zero() * GUST_SPEED, m.id));
+                    self.sound(cell(m.pos), shared::proto::sound::KAMAITACHI, 1);
+                }
+            }
+            return Some(Vec3::ZERO);
+        }
+        // Il inspire, puis bondit.
+        if k.inhale > 0 {
+            k.inhale -= 1;
+            if k.inhale == 0 {
+                if let Some(v) = k.goal.take().and_then(|g| leap_vector(m.pos, g)) {
+                    k.leap = Some(Vec3::new(v.x, 0.0, v.z));
+                    k.air = 0;
+                    m.vel = v;
+                    m.on_ground = false;
+                    self.sound(cell(m.pos), shared::proto::sound::KAMAITACHI, 2);
+                    return Some(Vec3::new(v.x, 0.0, v.z));
+                }
+            }
+            return Some(Vec3::ZERO);
+        }
+        // Souffler : la proie en vue, a 4 a 16 blocs.
+        if k.cd <= 0 && seen && (4.0..=16.0).contains(&dist) {
+            k.charge = CHARGE;
+            k.slide = None;
+            self.sound(cell(m.pos), shared::proto::sound::KAMAITACHI, 0);
+            return Some(Vec3::ZERO);
+        }
+        // Bondir : au sol, a 4 blocs ou plus, vers un point a 4 a 8 blocs d'elle, sur un sol qui le porte.
+        if m.on_ground && k.jump_cd <= 0 && dist >= 4.0 {
+            let a = self.rng.d() * std::f64::consts::TAU;
+            let r = 4.0 + self.rng.d() * 4.0;
+            let (x, z) = ((ppos.x + a.cos() * r).floor() as i32, (ppos.z + a.sin() * r).floor() as i32);
+            let y0 = ppos.y.floor() as i32;
+            let spot = (y0 - 8..=y0 + 4).rev().find(|y| {
+                let solid = |q: [i32; 3]| self.srv.world.get(q).is_some_and(|(b, bm)| blocks::solid(b, bm));
+                let open = |q: [i32; 3]| self.srv.world.get(q).is_some_and(|(b, bm)| !blocks::solid(b, bm) && b != WATER && b != LAVA);
+                solid([x, y - 1, z]) && open([x, *y, z]) && open([x, y + 1, z]) && self.srv.world.get([x, y - 1, z]).is_some_and(|(b, _)| b != FIRE && b != LAVA)
+            });
+            if let Some(y) = spot {
+                let g = Vec3::new(x as f64 + 0.5, y as f64, z as f64 + 0.5);
+                let k = &mut m.kama;
+                if leap_vector(m.pos, g).is_some() && shared::path::sees(&self.srv.world, m.pos + Vec3::Y * 1.2, g + Vec3::Y * 0.5) {
+                    k.goal = Some(g);
+                    k.inhale = INHALE;
+                    k.slide = None;
+                    return Some(Vec3::ZERO);
+                }
+            }
+        }
+        // Glisser : vers un point a 4 a 8 blocs d'elle (de trop pres, a l'oppose).
+        let k = &mut m.kama;
+        k.slide_t -= 1;
+        let arrived = k.slide.is_none_or(|g| Vec3::new(g.x - m.pos.x, 0.0, g.z - m.pos.z).length() < 1.0);
+        if arrived || k.slide_t <= 0 {
+            let away = Vec3::new(m.pos.x - ppos.x, 0.0, m.pos.z - ppos.z).normalize_or_zero();
+            let a = if dist < 4.0 { away.z.atan2(away.x) + (self.rng.d() - 0.5) * 1.5 } else { self.rng.d() * std::f64::consts::TAU };
+            let r = 4.0 + self.rng.d() * 4.0;
+            m.kama.slide = Some(Vec3::new(ppos.x + a.cos() * r, m.pos.y, ppos.z + a.sin() * r));
+            m.kama.slide_t = 40;
+        }
+        let goal = m.kama.slide.unwrap_or(ppos);
+        Some(steer(&self.srv.world, m, goal, speed * mk::pace(0.6), difficulty, &mut self.rng, paths))
+    }
 }
 
 #[cfg(test)]

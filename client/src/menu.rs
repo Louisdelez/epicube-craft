@@ -1891,8 +1891,13 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 wd.slider(9, xm, row(3.0), cw, bh, &format!("Distance de vue : {} chunks", st.view), &mut v, &mut sh.drag);
                 st.view = 2 + (v * 126.0).round() as i32;
                 let parts = ["toutes", "réduites", "minimales"][st.particles.min(2) as usize];
-                if wd.button(xm, row(4.0), cw, bh, &format!("Particules : {parts}")) {
+                if wd.button(xm, row(4.0), hw, bh, &format!("Particules : {parts}")) {
                     st.particles = (st.particles + 1) % 3;
+                }
+                // n° 120 : comme le « Parallel Tick » d'Horizon, le tick des creatures sur plusieurs fils.
+                let shared = ["non", "auto", "oui"][st.tick_shared.min(2) as usize];
+                if wd.button(xm + cw - hw, row(4.0), hw, bh, &format!("Tick partagé : {shared}")) {
+                    st.tick_shared = (st.tick_shared + 1) % 3;
                 }
                 let lines_at = if cfg!(target_os = "macos") {
                     wd.toggle(xm, row(5.0), cw, bh, "Interface basse résolution", &mut st.lowres);

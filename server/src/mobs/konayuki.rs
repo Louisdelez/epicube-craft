@@ -14,13 +14,13 @@ pub(crate) struct Chill {
     convert: Option<i32>,
 }
 
-impl Server {
+impl crate::tour::Tour<'_> {
     /// Un tick de la creature `m` face a la neige poudreuse ; vrai si elle y est.
     pub(super) fn powder_step(&mut self, m: &mut Mob, hw: f64, h: f64, acts: &mut Vec<Act>) -> bool {
-        let at = kori::powder_at(|q| self.world.get(q).map_or(AIR, |x| x.0), [m.pos.x, m.pos.y, m.pos.z], hw, h);
+        let at = kori::powder_at(|q| self.srv.world.get(q).map_or(AIR, |x| x.0), [m.pos.x, m.pos.y, m.pos.z], hw, h);
         let warm = kori::leather(m.head) || m.wear.iter().any(|s| kori::leather(*s));
         m.chill.frozen = kori::chill(m.chill.frozen, at.is_some(), !kori::frost_immune(m.kind) && !warm && m.hp > 0.0);
-        if kori::frozen(m.chill.frozen) && self.tick % kori::FREEZE_EVERY == 0 && m.hp > 0.0 {
+        if kori::frozen(m.chill.frozen) && self.srv.tick % kori::FREEZE_EVERY == 0 && m.hp > 0.0 {
             let d = if kori::frost_sensitive(m.kind) { kori::FREEZE_DAMAGE_HOT } else { kori::FREEZE_DAMAGE };
             m.hp -= taken(m, d);
             acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
@@ -28,8 +28,8 @@ impl Server {
         // En feu, elle s'y eteint, et la neige fond si la regle des degats des creatures le permet.
         if let Some(q) = at.filter(|_| m.fire > 0) {
             m.fire = 0;
-            if self.game.on(shared::gamerules::MOB_GRIEFING) {
-                self.world.set(q, AIR, 0);
+            if self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+                self.poser(q, AIR, 0);
             }
         }
         if m.kind == mk::SKELETON && m.hp > 0.0 {
@@ -45,7 +45,7 @@ impl Server {
                 m.chill = Chill::default();
                 (m.target, m.fire) = (None, 0);
                 m.hp = m.max_hp();
-                acts.push(Act::Send(Self::mob_msg(m)));
+                acts.push(Act::Send(Server::mob_msg(m)));
                 m.shown_gear = (0, 0, [0; 3]);
             } else {
                 m.chill.convert = Some(t - 1);

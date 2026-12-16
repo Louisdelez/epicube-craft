@@ -48,70 +48,6 @@ impl Server {
         self.dim == 0 && matches!(shared::gen::column(self.world.graine(), p.x.floor() as i32, p.z.floor() as i32).1, shared::gen::Biome::Desert | shared::gen::Biome::Volcano)
     }
 
-    /// Le yuki-daruma : fondre, semer sa neige, viser un monstre et lui lancer ses boules.
-    pub(super) fn daruma_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        m.panic = 0.0;
-        m.daruma.cd -= 1;
-        let s = shown_state(m).unwrap_or(0);
-        if s != m.daruma.shown {
-            m.daruma.shown = s;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
-        }
-        // La chaleur, l'eau et la pluie le font fondre : 1 PV a chaque fois qu'il peut etre blesse.
-        let feet = cell(m.pos);
-        let wet = [0, 1].iter().any(|dy| self.world.get([feet[0], feet[1] + dy, feet[2]]).is_some_and(|(b, _)| b == WATER)) || self.precip_at([feet[0], feet[1] + 1, feet[2]]) == crate::meteo::Precip::Rain;
-        if (wet || self.melts_snow(m.pos)) && m.hurt_cd <= 0.0 && m.hp > 0.0 {
-            m.hp -= 1.0;
-            m.hurt_cd = 0.5;
-            acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-        }
-        // Sa trainee de neige : les quatre cases sous les coins de ses pieds, si l'air y est et que la neige y tient.
-        if self.game.on(shared::gamerules::MOB_GRIEFING) {
-            for i in 0..4 {
-                let x = (m.pos.x + ((i % 2) * 2 - 1) as f64 * 0.25).floor() as i32;
-                let z = (m.pos.z + ((i / 2 % 2) * 2 - 1) as f64 * 0.25).floor() as i32;
-                let p = [x, m.pos.y.floor() as i32, z];
-                let below = self.world.get([p[0], p[1] - 1, p[2]]).map(|x| x.0);
-                if self.world.get(p).is_some_and(|(b, _)| b == AIR) && below.is_some_and(|b| items::support_ok(SNOW_LAYER, b) && b != SNOW_LAYER) {
-                    self.world.set(p, SNOW_LAYER, 0);
-                }
-            }
-        }
-        // Sa cible : un monstre vivant a portee ; sinon, une fois sur dix, le plus proche qu'il voit.
-        let eye = m.pos + Vec3::Y * 1.7;
-        if m.daruma.foe.is_some_and(|f| scene.body(f).is_none_or(|b| b.pos.distance(m.pos) > RANGE * 1.5)) {
-            m.daruma.foe = None;
-        }
-        if m.daruma.foe.is_none() && self.rng.range(0, 10) == 0 {
-            m.daruma.foe = scene
-                .bodies
-                .iter()
-                .filter(|b| mk::hostile(b.kind) && b.pos.distance(m.pos) <= RANGE && shared::path::sees(&self.world, eye, b.pos + Vec3::Y * b.h * 0.85))
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                .map(|b| b.id);
-            m.daruma.seen = 0;
-        }
-        let foe = scene.body(m.daruma.foe?)?;
-        let target = foe.pos + Vec3::Y * foe.h * 0.85;
-        let flat = Vec3::new(foe.pos.x - m.pos.x, 0.0, foe.pos.z - m.pos.z);
-        let dir = flat.normalize_or_zero();
-        let sees = shared::path::sees(&self.world, eye, target);
-        m.daruma.seen = if sees { m.daruma.seen + 1 } else { 0 };
-        if sees && m.daruma.cd <= 0 && flat.length() <= RANGE {
-            m.daruma.cd = THROW;
-            // SnowGolem.performRangedAttack : vers ses yeux moins 1,1, un peu plus haut de loin ; dispersion 12.
-            let aim = Vec3::new(target.x - eye.x, target.y - 1.1 - eye.y + flat.length() * 0.2, target.z - eye.z).normalize_or_zero();
-            let spread = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.09;
-            acts.push(Act::Snowball(eye + dir * 0.4, (aim + spread).normalize_or_zero() * SPEED, m.id));
-            acts.push(Act::Send(ServerMsg::Sound { pos: feet, kind: shared::proto::sound::YUKI_DARUMA, pitch: 0 }));
-        }
-        // A portee et en vue depuis une seconde, il s'arrete ; sinon il s'approche (a 1,25 de son pas).
-        if sees && flat.length() <= RANGE && m.daruma.seen >= 20 {
-            return Some((Vec3::ZERO, Some(dir)));
-        }
-        Some((steer(&self.world, m, foe.pos, speed * mk::pace(1.25), self.rules.difficulty, &mut self.rng, paths), Some(dir)))
-    }
-
     /// Les cisailles lui otent sa kabocha sculptee, qui tombe de sa tete (SnowGolem.shear).
     pub(crate) fn daruma_shear(&mut self, id: u32, mob_id: u32) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
@@ -176,6 +112,72 @@ impl Server {
 
 fn cell(p: Vec3) -> [i32; 3] {
     [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
+}
+
+impl crate::tour::Tour<'_> {
+    /// Le yuki-daruma : fondre, semer sa neige, viser un monstre et lui lancer ses boules.
+    pub(super) fn daruma_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        m.panic = 0.0;
+        m.daruma.cd -= 1;
+        let s = shown_state(m).unwrap_or(0);
+        if s != m.daruma.shown {
+            m.daruma.shown = s;
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
+        }
+        // La chaleur, l'eau et la pluie le font fondre : 1 PV a chaque fois qu'il peut etre blesse.
+        let feet = cell(m.pos);
+        let wet = [0, 1].iter().any(|dy| self.srv.world.get([feet[0], feet[1] + dy, feet[2]]).is_some_and(|(b, _)| b == WATER)) || self.precip_at([feet[0], feet[1] + 1, feet[2]]) == crate::meteo::Precip::Rain;
+        if (wet || self.melts_snow(m.pos)) && m.hurt_cd <= 0.0 && m.hp > 0.0 {
+            m.hp -= 1.0;
+            m.hurt_cd = 0.5;
+            acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+        }
+        // Sa trainee de neige : les quatre cases sous les coins de ses pieds, si l'air y est et que la neige y tient.
+        if self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            for i in 0..4 {
+                let x = (m.pos.x + ((i % 2) * 2 - 1) as f64 * 0.25).floor() as i32;
+                let z = (m.pos.z + ((i / 2 % 2) * 2 - 1) as f64 * 0.25).floor() as i32;
+                let p = [x, m.pos.y.floor() as i32, z];
+                let below = self.srv.world.get([p[0], p[1] - 1, p[2]]).map(|x| x.0);
+                if self.srv.world.get(p).is_some_and(|(b, _)| b == AIR) && below.is_some_and(|b| items::support_ok(SNOW_LAYER, b) && b != SNOW_LAYER) {
+                    self.poser(p, SNOW_LAYER, 0);
+                }
+            }
+        }
+        // Sa cible : un monstre vivant a portee ; sinon, une fois sur dix, le plus proche qu'il voit.
+        let eye = m.pos + Vec3::Y * 1.7;
+        if m.daruma.foe.is_some_and(|f| scene.body(f).is_none_or(|b| b.pos.distance(m.pos) > RANGE * 1.5)) {
+            m.daruma.foe = None;
+        }
+        if m.daruma.foe.is_none() && self.rng.range(0, 10) == 0 {
+            m.daruma.foe = scene
+                .bodies
+                .iter()
+                .filter(|b| mk::hostile(b.kind) && b.pos.distance(m.pos) <= RANGE && shared::path::sees(&self.srv.world, eye, b.pos + Vec3::Y * b.h * 0.85))
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|b| b.id);
+            m.daruma.seen = 0;
+        }
+        let foe = scene.body(m.daruma.foe?)?;
+        let target = foe.pos + Vec3::Y * foe.h * 0.85;
+        let flat = Vec3::new(foe.pos.x - m.pos.x, 0.0, foe.pos.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        let sees = shared::path::sees(&self.srv.world, eye, target);
+        m.daruma.seen = if sees { m.daruma.seen + 1 } else { 0 };
+        if sees && m.daruma.cd <= 0 && flat.length() <= RANGE {
+            m.daruma.cd = THROW;
+            // SnowGolem.performRangedAttack : vers ses yeux moins 1,1, un peu plus haut de loin ; dispersion 12.
+            let aim = Vec3::new(target.x - eye.x, target.y - 1.1 - eye.y + flat.length() * 0.2, target.z - eye.z).normalize_or_zero();
+            let spread = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.09;
+            acts.push(Act::Snowball(eye + dir * 0.4, (aim + spread).normalize_or_zero() * SPEED, m.id));
+            acts.push(Act::Send(ServerMsg::Sound { pos: feet, kind: shared::proto::sound::YUKI_DARUMA, pitch: 0 }));
+        }
+        // A portee et en vue depuis une seconde, il s'arrete ; sinon il s'approche (a 1,25 de son pas).
+        if sees && flat.length() <= RANGE && m.daruma.seen >= 20 {
+            return Some((Vec3::ZERO, Some(dir)));
+        }
+        Some((steer(&self.srv.world, m, foe.pos, speed * mk::pace(1.25), self.srv.rules.difficulty, &mut self.rng, paths), Some(dir)))
+    }
 }
 
 #[cfg(test)]

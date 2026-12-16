@@ -7277,6 +7277,8 @@ impl App {
         // G29 : lissage de la lumiere et melange des biomes : un changement remaille tout (comme Minecraft).
         {
             use std::sync::atomic::Ordering::Relaxed;
+            // n° 120 : le partage du tick des creatures, des le tick suivant.
+            server::partage::regler(st.tick_shared);
             let blend = st.biome_blend.min(7);
             if mesh::SMOOTH.load(Relaxed) != st.smooth_light
                 || mesh::BLEND.load(Relaxed) != blend

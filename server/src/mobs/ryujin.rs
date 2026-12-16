@@ -136,218 +136,6 @@ fn immune(b: B) -> bool {
 }
 
 impl Server {
-    /// Un tick du Ryujin. `crystals` : les cristaux de ce monde.
-    pub(super) fn wyrm_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], crystals: &[(u32, Vec3)], acts: &mut Vec<Act>) {
-        let pod = gen::podium(self.world.graine());
-        let center = Vec3::new(0.5, pod[1] as f64, 0.5);
-        m.ryu.clock += 1;
-        let lost = (m.ryu.last - m.hp).max(0.0);
-        m.ryu.last = m.hp;
-        if m.hp <= 0.0 && m.ryu.phase != Phase::Dying {
-            set(m, Phase::Dying);
-            m.hp = 0.0;
-        }
-        if m.ryu.phase == Phase::Dying {
-            return self.wyrm_dying(m);
-        }
-        // Le cristal le plus proche a 32 blocs le soigne d'un point tous les dix ticks.
-        if m.ryu.clock % 10 == 0 {
-            if !m.ryu.crystal.is_some_and(|id| crystals.iter().any(|c| c.0 == id)) {
-                let within = |c: &&(u32, Vec3)| (c.1 - m.pos).abs().max_element() <= 32.0;
-                m.ryu.crystal = crystals.iter().filter(within).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))).map(|c| c.0);
-            }
-            if m.ryu.crystal.is_some() && m.hp < mk::WYRM_HP {
-                m.hp = (m.hp + 1.0).min(mk::WYRM_HP);
-                m.ryu.last = m.hp;
-            }
-        }
-        let alive = crystals.len() as i32;
-        let prey_of = |id: u32| players.iter().find(|p| p.0 == id && !p.3).map(|p| p.1);
-        let nearest = |r: f64, from: Vec3| players.iter().filter(|p| !p.3 && p.1.distance(from) <= r).min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from))).map(|p| (p.0, p.1));
-        let forward = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
-        let head = m.pos + forward * 3.5 + Vec3::Y;
-        m.ryu.t += 1;
-        // Pose, il compte ce qu'il encaisse : au-dela du quart de sa vie, il s'envole.
-        if sitting(m) {
-            m.ryu.sat += lost;
-            if m.ryu.sat > SIT_LIMIT {
-                m.ryu.sat = 0.0;
-                set(m, Phase::Takeoff);
-            }
-        }
-        let ground = pod[1] as f64 - 1.0;
-        let (goal, speed) = match m.ryu.phase {
-            Phase::Holding => {
-                if node(m.ryu.node, ground).distance(m.pos) < 10.0 {
-                    m.ryu.node = (m.ryu.node + if m.ryu.back { 11 } else { 1 }) % 12;
-                    m.ryu.hops += 1;
-                    if m.ryu.hops >= 3 {
-                        m.ryu.hops = 0;
-                        if self.rng.range(0, alive + 3) == 0 {
-                            set(m, Phase::Approach);
-                        } else if let Some((id, p)) = nearest(150.0, center) {
-                            let d = (p.distance_squared(m.pos) / 512.0) as i32;
-                            if self.rng.range(0, d.abs() + 2) == 0 || self.rng.range(0, alive + 2) == 0 {
-                                set(m, Phase::Strafe);
-                                m.ryu.prey = Some(id);
-                            }
-                        }
-                    }
-                }
-                (node(m.ryu.node, ground), 16.0)
-            }
-            Phase::Strafe => match m.ryu.prey.and_then(prey_of) {
-                Some(p) if m.ryu.t <= 400 && p.distance(m.pos) <= 150.0 => {
-                    let aim = p + Vec3::Y;
-                    let to = aim - head;
-                    let facing = forward.dot(Vec3::new(to.x, 0.0, to.z).normalize_or_zero()) > 10f64.to_radians().cos();
-                    if to.length() <= 64.0 && facing && shared::path::sees(&self.world, head, aim) {
-                        m.ryu.seen += 1;
-                    } else if m.ryu.seen > 0 {
-                        m.ryu.seen -= 1;
-                    }
-                    if m.ryu.seen >= 5 {
-                        acts.push(Act::Shoot(head, to.normalize_or_zero() * 2.0, RYU_FIREBALL));
-                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(head), kind: shared::proto::sound::RYU, pitch: 0 }));
-                        set(m, Phase::Holding);
-                    }
-                    (aim + Vec3::Y * (to.length() * 0.15).min(10.0), 16.0)
-                }
-                _ => {
-                    set(m, Phase::Holding);
-                    (node(m.ryu.node, ground), 16.0)
-                }
-            },
-            Phase::Approach => {
-                let above = center + Vec3::Y * 20.0;
-                if above.distance(m.pos) < 10.0 {
-                    set(m, Phase::Landing);
-                }
-                (above, 16.0)
-            }
-            Phase::Landing => {
-                let perch = center + Vec3::Y * 4.0;
-                if perch.distance(m.pos) < 1.5 {
-                    set(m, Phase::Scanning);
-                    m.pos = perch;
-                    m.vel = Vec3::ZERO;
-                    m.ryu.flames = 0;
-                    m.ryu.sat = 0.0;
-                }
-                (perch, 8.0)
-            }
-            Phase::Scanning => {
-                let near = nearest(20.0, m.pos).filter(|(_, p)| shared::path::sees(&self.world, head, *p + Vec3::Y));
-                if let Some((_, p)) = near {
-                    m.yaw = (p.x - m.pos.x).atan2(p.z - m.pos.z);
-                    if m.ryu.t >= 25 {
-                        set(m, Phase::Roaring);
-                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::RYU, pitch: 1 }));
-                    }
-                } else if m.ryu.t >= 100 {
-                    set(m, Phase::Takeoff);
-                    if let Some((id, p)) = nearest(150.0, center) {
-                        set(m, Phase::Charging);
-                        m.ryu.prey = Some(id);
-                        m.ryu.aim = p + Vec3::Y;
-                    }
-                }
-                (m.pos, 0.0)
-            }
-            Phase::Roaring => {
-                if m.ryu.t >= 40 {
-                    set(m, Phase::Flaming);
-                }
-                (m.pos, 0.0)
-            }
-            Phase::Flaming => {
-                // Dix ticks pour prendre son souffle, puis une nappe de brume de 5 blocs sur le sol devant lui.
-                if m.ryu.t == 10 {
-                    let spot = head + forward * 1.5;
-                    let floor = (0..12).map(|k| spot - Vec3::Y * k as f64).find(|p| self.world.get(cell(*p - Vec3::Y)).is_some_and(|(b, s)| blocks::solid(b, s))).unwrap_or(spot);
-                    acts.push(Act::Breath(floor, 5.0, 0.0, 200));
-                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(floor), kind: shared::proto::sound::RYU, pitch: 2 }));
-                }
-                if m.ryu.t >= 200 {
-                    m.ryu.flames += 1;
-                    set(m, if m.ryu.flames >= 4 { Phase::Takeoff } else { Phase::Scanning });
-                }
-                (m.pos, 0.0)
-            }
-            Phase::Takeoff => {
-                let up = center + Vec3::Y * 24.0 + forward * 12.0;
-                if m.pos.y > center.y + 18.0 {
-                    set(m, Phase::Holding);
-                    m.ryu.node = (0..12).min_by(|a, b| node(*a, ground).distance(m.pos).total_cmp(&node(*b, ground).distance(m.pos))).unwrap_or(0);
-                }
-                (up, 12.0)
-            }
-            Phase::Charging => {
-                if m.ryu.aim.distance(m.pos) < 10.0 || m.ryu.t > 200 {
-                    set(m, Phase::Holding);
-                }
-                (m.ryu.aim, 22.0)
-            }
-            Phase::Dying => (m.pos, 0.0),
-        };
-        if sitting(m) {
-            m.vel = Vec3::ZERO;
-            m.pos = center + Vec3::Y * 4.0;
-            return;
-        }
-        let dir = (goal - m.pos).normalize_or_zero();
-        m.vel += (dir * speed - m.vel) * (2.5 * DT).min(1.0);
-        m.pos += m.vel * DT;
-        if m.vel.length_squared() > 0.01 {
-            m.yaw = m.vel.x.atan2(m.vel.z);
-        }
-        // En vol : sa tete mord, ses ailes repoussent, une fois par demi-seconde.
-        m.ryu.bite -= 1;
-        if m.ryu.bite <= 0 {
-            for p in players.iter().filter(|p| !p.3) {
-                let body = Vec3::new(p.1.x - m.pos.x, 0.0, p.1.z - m.pos.z);
-                if (p.1 + Vec3::Y).distance(head) < 3.0 {
-                    m.ryu.bite = 10;
-                    acts.push(Act::Hurt(p.0, 10.0, forward * 10.0 + Vec3::Y * 4.0, m.id));
-                } else if body.length() < 4.5 && (p.1.y - m.pos.y).abs() < 3.0 {
-                    m.ryu.bite = 10;
-                    acts.push(Act::Hurt(p.0, 5.0, body.normalize_or_zero() * 20.0 + Vec3::Y * 4.0, m.id));
-                }
-            }
-        }
-        // Il brise ce qu'il traverse.
-        if self.dim == 2 && self.game.on(shared::gamerules::MOB_GRIEFING) {
-            let c = cell(m.pos);
-            for y in 0..=2 {
-                for z in -2..=2 {
-                    for x in -2..=2 {
-                        let p = [c[0] + x, c[1] + y, c[2] + z];
-                        if self.world.get(p).is_some_and(|(b, _)| !immune(b)) {
-                            self.world.set(p, AIR, 0);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Sa mort : il s'eleve de 0,1 bloc par tick et seme son experience (8 % tous les cinq ticks passe 150, et 20 %
-    /// a la fin).
-    fn wyrm_dying(&mut self, m: &mut Mob) {
-        m.ryu.t += 1;
-        m.vel = Vec3::ZERO;
-        m.pos.y += 0.1;
-        let total = if self.world.boss_dead { 500.0 } else { 12_000.0 };
-        if self.game.on(shared::gamerules::MOB_DROPS) {
-            if m.ryu.t > 150 && m.ryu.t % 5 == 0 {
-                self.spawn_xp(m.pos, (total * 0.08) as u32);
-            }
-            if m.ryu.t == DEATH_TICKS {
-                self.spawn_xp(m.pos, (total * 0.2) as u32);
-            }
-        }
-    }
-
     /// Le Ryujin est mort : l'autel s'emplit du voile du retour, la porte celeste suivante s'ouvre.
     pub(super) fn ryujin_slain(&mut self) {
         // L'emaki de chacun de ceux qui etaient la-haut (EndDragonFight : tous les joueurs du combat).
@@ -430,19 +218,6 @@ impl Server {
                 set(w, Phase::Strafe);
                 w.ryu.prey = Some(p);
             }
-        }
-    }
-
-    /// Un tick de cristal : il ne bouge pas ; a Takamagahara, un feu brule sous lui.
-    pub(super) fn crystal_tick(&mut self, m: &mut Mob) {
-        if m.hp <= 0.0 {
-            m.dead = true;
-            return;
-        }
-        m.vel = Vec3::ZERO;
-        let c = cell(m.pos);
-        if self.dim == 2 && self.world.get(c).is_some_and(|(b, _)| b == AIR) && self.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, _)| b == BEDROCK) {
-            self.world.set(c, FIRE, 0);
         }
     }
 
@@ -692,6 +467,233 @@ impl Server {
         self.world.set([eye[0] - 1, eye[1], eye[2] + 3], RYU_TAMA, 0);
         self.world.updates.clear();
         self.time = 6000.0 / 24000.0;
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick du Ryujin. `crystals` : les cristaux de ce monde.
+    pub(super) fn wyrm_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], crystals: &[(u32, Vec3)], acts: &mut Vec<Act>) {
+        let pod = gen::podium(self.srv.world.graine());
+        let center = Vec3::new(0.5, pod[1] as f64, 0.5);
+        m.ryu.clock += 1;
+        let lost = (m.ryu.last - m.hp).max(0.0);
+        m.ryu.last = m.hp;
+        if m.hp <= 0.0 && m.ryu.phase != Phase::Dying {
+            set(m, Phase::Dying);
+            m.hp = 0.0;
+        }
+        if m.ryu.phase == Phase::Dying {
+            return self.wyrm_dying(m);
+        }
+        // Le cristal le plus proche a 32 blocs le soigne d'un point tous les dix ticks.
+        if m.ryu.clock % 10 == 0 {
+            if !m.ryu.crystal.is_some_and(|id| crystals.iter().any(|c| c.0 == id)) {
+                let within = |c: &&(u32, Vec3)| (c.1 - m.pos).abs().max_element() <= 32.0;
+                m.ryu.crystal = crystals.iter().filter(within).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))).map(|c| c.0);
+            }
+            if m.ryu.crystal.is_some() && m.hp < mk::WYRM_HP {
+                m.hp = (m.hp + 1.0).min(mk::WYRM_HP);
+                m.ryu.last = m.hp;
+            }
+        }
+        let alive = crystals.len() as i32;
+        let prey_of = |id: u32| players.iter().find(|p| p.0 == id && !p.3).map(|p| p.1);
+        let nearest = |r: f64, from: Vec3| players.iter().filter(|p| !p.3 && p.1.distance(from) <= r).min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from))).map(|p| (p.0, p.1));
+        let forward = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
+        let head = m.pos + forward * 3.5 + Vec3::Y;
+        m.ryu.t += 1;
+        // Pose, il compte ce qu'il encaisse : au-dela du quart de sa vie, il s'envole.
+        if sitting(m) {
+            m.ryu.sat += lost;
+            if m.ryu.sat > SIT_LIMIT {
+                m.ryu.sat = 0.0;
+                set(m, Phase::Takeoff);
+            }
+        }
+        let ground = pod[1] as f64 - 1.0;
+        let (goal, speed) = match m.ryu.phase {
+            Phase::Holding => {
+                if node(m.ryu.node, ground).distance(m.pos) < 10.0 {
+                    m.ryu.node = (m.ryu.node + if m.ryu.back { 11 } else { 1 }) % 12;
+                    m.ryu.hops += 1;
+                    if m.ryu.hops >= 3 {
+                        m.ryu.hops = 0;
+                        if self.rng.range(0, alive + 3) == 0 {
+                            set(m, Phase::Approach);
+                        } else if let Some((id, p)) = nearest(150.0, center) {
+                            let d = (p.distance_squared(m.pos) / 512.0) as i32;
+                            if self.rng.range(0, d.abs() + 2) == 0 || self.rng.range(0, alive + 2) == 0 {
+                                set(m, Phase::Strafe);
+                                m.ryu.prey = Some(id);
+                            }
+                        }
+                    }
+                }
+                (node(m.ryu.node, ground), 16.0)
+            }
+            Phase::Strafe => match m.ryu.prey.and_then(prey_of) {
+                Some(p) if m.ryu.t <= 400 && p.distance(m.pos) <= 150.0 => {
+                    let aim = p + Vec3::Y;
+                    let to = aim - head;
+                    let facing = forward.dot(Vec3::new(to.x, 0.0, to.z).normalize_or_zero()) > 10f64.to_radians().cos();
+                    if to.length() <= 64.0 && facing && shared::path::sees(&self.srv.world, head, aim) {
+                        m.ryu.seen += 1;
+                    } else if m.ryu.seen > 0 {
+                        m.ryu.seen -= 1;
+                    }
+                    if m.ryu.seen >= 5 {
+                        acts.push(Act::Shoot(head, to.normalize_or_zero() * 2.0, RYU_FIREBALL));
+                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(head), kind: shared::proto::sound::RYU, pitch: 0 }));
+                        set(m, Phase::Holding);
+                    }
+                    (aim + Vec3::Y * (to.length() * 0.15).min(10.0), 16.0)
+                }
+                _ => {
+                    set(m, Phase::Holding);
+                    (node(m.ryu.node, ground), 16.0)
+                }
+            },
+            Phase::Approach => {
+                let above = center + Vec3::Y * 20.0;
+                if above.distance(m.pos) < 10.0 {
+                    set(m, Phase::Landing);
+                }
+                (above, 16.0)
+            }
+            Phase::Landing => {
+                let perch = center + Vec3::Y * 4.0;
+                if perch.distance(m.pos) < 1.5 {
+                    set(m, Phase::Scanning);
+                    m.pos = perch;
+                    m.vel = Vec3::ZERO;
+                    m.ryu.flames = 0;
+                    m.ryu.sat = 0.0;
+                }
+                (perch, 8.0)
+            }
+            Phase::Scanning => {
+                let near = nearest(20.0, m.pos).filter(|(_, p)| shared::path::sees(&self.srv.world, head, *p + Vec3::Y));
+                if let Some((_, p)) = near {
+                    m.yaw = (p.x - m.pos.x).atan2(p.z - m.pos.z);
+                    if m.ryu.t >= 25 {
+                        set(m, Phase::Roaring);
+                        acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::RYU, pitch: 1 }));
+                    }
+                } else if m.ryu.t >= 100 {
+                    set(m, Phase::Takeoff);
+                    if let Some((id, p)) = nearest(150.0, center) {
+                        set(m, Phase::Charging);
+                        m.ryu.prey = Some(id);
+                        m.ryu.aim = p + Vec3::Y;
+                    }
+                }
+                (m.pos, 0.0)
+            }
+            Phase::Roaring => {
+                if m.ryu.t >= 40 {
+                    set(m, Phase::Flaming);
+                }
+                (m.pos, 0.0)
+            }
+            Phase::Flaming => {
+                // Dix ticks pour prendre son souffle, puis une nappe de brume de 5 blocs sur le sol devant lui.
+                if m.ryu.t == 10 {
+                    let spot = head + forward * 1.5;
+                    let floor = (0..12).map(|k| spot - Vec3::Y * k as f64).find(|p| self.srv.world.get(cell(*p - Vec3::Y)).is_some_and(|(b, s)| blocks::solid(b, s))).unwrap_or(spot);
+                    acts.push(Act::Breath(floor, 5.0, 0.0, 200));
+                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(floor), kind: shared::proto::sound::RYU, pitch: 2 }));
+                }
+                if m.ryu.t >= 200 {
+                    m.ryu.flames += 1;
+                    set(m, if m.ryu.flames >= 4 { Phase::Takeoff } else { Phase::Scanning });
+                }
+                (m.pos, 0.0)
+            }
+            Phase::Takeoff => {
+                let up = center + Vec3::Y * 24.0 + forward * 12.0;
+                if m.pos.y > center.y + 18.0 {
+                    set(m, Phase::Holding);
+                    m.ryu.node = (0..12).min_by(|a, b| node(*a, ground).distance(m.pos).total_cmp(&node(*b, ground).distance(m.pos))).unwrap_or(0);
+                }
+                (up, 12.0)
+            }
+            Phase::Charging => {
+                if m.ryu.aim.distance(m.pos) < 10.0 || m.ryu.t > 200 {
+                    set(m, Phase::Holding);
+                }
+                (m.ryu.aim, 22.0)
+            }
+            Phase::Dying => (m.pos, 0.0),
+        };
+        if sitting(m) {
+            m.vel = Vec3::ZERO;
+            m.pos = center + Vec3::Y * 4.0;
+            return;
+        }
+        let dir = (goal - m.pos).normalize_or_zero();
+        m.vel += (dir * speed - m.vel) * (2.5 * DT).min(1.0);
+        m.pos += m.vel * DT;
+        if m.vel.length_squared() > 0.01 {
+            m.yaw = m.vel.x.atan2(m.vel.z);
+        }
+        // En vol : sa tete mord, ses ailes repoussent, une fois par demi-seconde.
+        m.ryu.bite -= 1;
+        if m.ryu.bite <= 0 {
+            for p in players.iter().filter(|p| !p.3) {
+                let body = Vec3::new(p.1.x - m.pos.x, 0.0, p.1.z - m.pos.z);
+                if (p.1 + Vec3::Y).distance(head) < 3.0 {
+                    m.ryu.bite = 10;
+                    acts.push(Act::Hurt(p.0, 10.0, forward * 10.0 + Vec3::Y * 4.0, m.id));
+                } else if body.length() < 4.5 && (p.1.y - m.pos.y).abs() < 3.0 {
+                    m.ryu.bite = 10;
+                    acts.push(Act::Hurt(p.0, 5.0, body.normalize_or_zero() * 20.0 + Vec3::Y * 4.0, m.id));
+                }
+            }
+        }
+        // Il brise ce qu'il traverse.
+        if self.srv.dim == 2 && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            let c = cell(m.pos);
+            for y in 0..=2 {
+                for z in -2..=2 {
+                    for x in -2..=2 {
+                        let p = [c[0] + x, c[1] + y, c[2] + z];
+                        if self.srv.world.get(p).is_some_and(|(b, _)| !immune(b)) {
+                            self.poser(p, AIR, 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sa mort : il s'eleve de 0,1 bloc par tick et seme son experience (8 % tous les cinq ticks passe 150, et 20 %
+    /// a la fin).
+    fn wyrm_dying(&mut self, m: &mut Mob) {
+        m.ryu.t += 1;
+        m.vel = Vec3::ZERO;
+        m.pos.y += 0.1;
+        let total = if self.srv.world.boss_dead { 500.0 } else { 12_000.0 };
+        if self.srv.game.on(shared::gamerules::MOB_DROPS) {
+            if m.ryu.t > 150 && m.ryu.t % 5 == 0 {
+                self.spawn_xp(m.pos, (total * 0.08) as u32);
+            }
+            if m.ryu.t == DEATH_TICKS {
+                self.spawn_xp(m.pos, (total * 0.2) as u32);
+            }
+        }
+    }
+
+    /// Un tick de cristal : il ne bouge pas ; a Takamagahara, un feu brule sous lui.
+    pub(super) fn crystal_tick(&mut self, m: &mut Mob) {
+        if m.hp <= 0.0 {
+            m.dead = true;
+            return;
+        }
+        m.vel = Vec3::ZERO;
+        let c = cell(m.pos);
+        if self.srv.dim == 2 && self.srv.world.get(c).is_some_and(|(b, _)| b == AIR) && self.srv.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, _)| b == BEDROCK) {
+            self.poser(c, FIRE, 0);
+        }
     }
 }
 

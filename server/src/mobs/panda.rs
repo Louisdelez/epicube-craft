@@ -108,12 +108,72 @@ impl Server {
         }
     }
 
+    /// Un eternuement : les pandas adultes a 10 blocs sursautent.
+    pub(super) fn panda_startle(&mut self, at: Vec3) {
+        for m in self.mobs.iter_mut().filter(|m| m.kind == mk::PANDA && m.age >= 0.0 && m.on_ground && m.pos.distance(at) < 10.0) {
+            m.vel.y = 8.4;
+        }
+    }
+
+    /// EPICUBE_DEMO=panda : dans un bosquet de bambou, les sept caracteres (le brun et le faible, de genes doubles),
+    /// un panda assis qui mange, un paresseux couche, un petit.
+    pub(crate) fn demo_panda(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for z in -3..=14 {
+            for x in -10i32..=10 {
+                let p = [o[0] + x, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[1] >> 4));
+                for dy in -3..30 {
+                    let b = match dy {
+                        _ if dy >= 0 => AIR,
+                        -1 => GRASS,
+                        _ => DIRT,
+                    };
+                    self.world.set([p[0], o[1] + dy, p[1]], b, 0);
+                }
+                if z >= 11 && (x * 3 + z) % 2 == 0 {
+                    for dy in 0..(5 + (x.abs() % 4)) {
+                        self.world.set([p[0], o[1] + dy, p[1]], BAMBOO, shared::blocks::bamboo_meta(false, shared::blocks::BAMBOO_LARGE, false));
+                    }
+                }
+            }
+        }
+        self.world.updates.clear();
+        let genes = [(pg::NORMAL, pg::NORMAL), (pg::LAZY, pg::NORMAL), (pg::WORRIED, pg::NORMAL), (pg::PLAYFUL, pg::NORMAL), (pg::BROWN, pg::BROWN), (pg::WEAK, pg::WEAK), (pg::AGGRESSIVE, pg::NORMAL)];
+        for (k, (a, b)) in genes.into_iter().enumerate() {
+            let id = self.next_drop;
+            self.spawn_mob(mk::PANDA, Vec3::new(o[0] as f64 - 7.5 + 2.5 * k as f64, o[1] as f64, o[2] as f64 + 6.5), 0.0, 20.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.pet.variant = pg::pack(a, b);
+                m.yaw = std::f64::consts::PI;
+                m.panda.sit_cd = 100_000;
+                m.panda.lie_cd = 100_000;
+                m.hp = m.max_hp();
+            }
+        }
+        for (x, sit, lie, baby) in [(-3.0, true, false, false), (0.0, false, true, false), (3.0, false, false, true)] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::PANDA, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + 9.5), if baby { -mk::BABY_TIME } else { 0.0 }, 20.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.pet.variant = pg::pack(if lie { pg::LAZY } else { pg::NORMAL }, pg::NORMAL);
+                m.yaw = std::f64::consts::PI;
+                m.panda.sit = sit;
+                m.panda.lie = lie;
+                if sit {
+                    m.hand = Some(Stack::new(BAMBOO, 1));
+                }
+            }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
     /// Un tick de panda. Renvoie sa vitesse voulue et son regard quand l'un de ses gestes l'emporte ; `busy` : un
     /// partenaire ou le bambou tenu l'appellent.
     pub(super) fn panda_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
         let t = temper(m);
         let speed = if t == pg::LAZY { speed * mk::pace(0.07 / 0.15) } else { speed };
-        let wet = self.world.get(cell(m.pos + Vec3::Y * 0.3)).is_some_and(|(b, _)| b == WATER);
+        let wet = self.srv.world.get(cell(m.pos + Vec3::Y * 0.3)).is_some_and(|(b, _)| b == WATER);
         let p = &mut m.panda;
         p.sit_cd -= 1;
         p.lie_cd -= 1;
@@ -151,7 +211,7 @@ impl Server {
                 }
                 return Some((Vec3::ZERO, Some(dir)));
             }
-            return Some((steer(&self.world, m, to, speed * mk::pace(1.2), self.rules.difficulty, &mut self.rng, paths), Some(dir)));
+            return Some((steer(&self.srv.world, m, to, speed * mk::pace(1.2), self.srv.rules.difficulty, &mut self.rng, paths), Some(dir)));
         }
         // L'inquiet dans l'orage : il s'assied et se cache les yeux.
         if self.panda_scared(m) {
@@ -233,85 +293,23 @@ impl Server {
                 p.sit = true;
                 return Some((Vec3::ZERO, None));
             }
-            let seek = p.seek.and_then(|id| self.drops.iter().find(|d| d.id == id)).or_else(|| {
-                self.drops.iter().filter(|d| d.stack.id == BAMBOO && d.delay <= 0.0 && (d.pos - m.pos).abs().max_element() <= 6.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+            let seek = p.seek.and_then(|id| self.srv.drops.iter().find(|d| d.id == id && self.reste(d) > 0)).or_else(|| {
+                self.srv.drops.iter().filter(|d| d.stack.id == BAMBOO && d.delay <= 0.0 && self.reste(d) > 0 && (d.pos - m.pos).abs().max_element() <= 6.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
             });
-            if let Some(d) = seek.map(|d| (d.id, d.pos, d.stack)) {
+            if let Some(d) = seek.map(|d| (d.id, d.pos, Stack { n: self.reste(d), ..d.stack })) {
                 m.panda.seek = Some(d.0);
                 if d.1.distance(m.pos) < 1.4 {
-                    self.drops.retain(|x| x.id != d.0);
-                    self.broadcast(ServerMsg::DropRemove { id: d.0 }, None);
-                    if d.2.n > 1 {
-                        self.spawn_drop(d.1, Vec3::ZERO, Stack { n: d.2.n - 1, ..d.2 }, 0.5);
-                    }
+                    self.ramasser(d.0, d.1, d.2);
                     m.hand = Some(Stack { n: 1, ..d.2 });
                     m.panda.seek = None;
                     m.panda.sit = true;
                     return Some((Vec3::ZERO, None));
                 }
-                return Some((steer(&self.world, m, d.1, speed, self.rules.difficulty, &mut self.rng, paths), None));
+                return Some((steer(&self.srv.world, m, d.1, speed, self.srv.rules.difficulty, &mut self.rng, paths), None));
             }
             m.panda.seek = None;
         }
         None
-    }
-
-    /// Un eternuement : les pandas adultes a 10 blocs sursautent.
-    pub(super) fn panda_startle(&mut self, at: Vec3) {
-        for m in self.mobs.iter_mut().filter(|m| m.kind == mk::PANDA && m.age >= 0.0 && m.on_ground && m.pos.distance(at) < 10.0) {
-            m.vel.y = 8.4;
-        }
-    }
-
-    /// EPICUBE_DEMO=panda : dans un bosquet de bambou, les sept caracteres (le brun et le faible, de genes doubles),
-    /// un panda assis qui mange, un paresseux couche, un petit.
-    pub(crate) fn demo_panda(&mut self) {
-        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
-        for z in -3..=14 {
-            for x in -10i32..=10 {
-                let p = [o[0] + x, o[2] + z];
-                self.world.ensure((p[0] >> 4, p[1] >> 4));
-                for dy in -3..30 {
-                    let b = match dy {
-                        _ if dy >= 0 => AIR,
-                        -1 => GRASS,
-                        _ => DIRT,
-                    };
-                    self.world.set([p[0], o[1] + dy, p[1]], b, 0);
-                }
-                if z >= 11 && (x * 3 + z) % 2 == 0 {
-                    for dy in 0..(5 + (x.abs() % 4)) {
-                        self.world.set([p[0], o[1] + dy, p[1]], BAMBOO, shared::blocks::bamboo_meta(false, shared::blocks::BAMBOO_LARGE, false));
-                    }
-                }
-            }
-        }
-        self.world.updates.clear();
-        let genes = [(pg::NORMAL, pg::NORMAL), (pg::LAZY, pg::NORMAL), (pg::WORRIED, pg::NORMAL), (pg::PLAYFUL, pg::NORMAL), (pg::BROWN, pg::BROWN), (pg::WEAK, pg::WEAK), (pg::AGGRESSIVE, pg::NORMAL)];
-        for (k, (a, b)) in genes.into_iter().enumerate() {
-            let id = self.next_drop;
-            self.spawn_mob(mk::PANDA, Vec3::new(o[0] as f64 - 7.5 + 2.5 * k as f64, o[1] as f64, o[2] as f64 + 6.5), 0.0, 20.0);
-            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
-                m.pet.variant = pg::pack(a, b);
-                m.yaw = std::f64::consts::PI;
-                m.panda.sit_cd = 100_000;
-                m.panda.lie_cd = 100_000;
-                m.hp = m.max_hp();
-            }
-        }
-        for (x, sit, lie, baby) in [(-3.0, true, false, false), (0.0, false, true, false), (3.0, false, false, true)] {
-            let id = self.next_drop;
-            self.spawn_mob(mk::PANDA, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + 9.5), if baby { -mk::BABY_TIME } else { 0.0 }, 20.0);
-            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
-                m.pet.variant = pg::pack(if lie { pg::LAZY } else { pg::NORMAL }, pg::NORMAL);
-                m.yaw = std::f64::consts::PI;
-                m.panda.sit = sit;
-                m.panda.lie = lie;
-                if sit {
-                    m.hand = Some(Stack::new(BAMBOO, 1));
-                }
-            }
-        }
     }
 }
 

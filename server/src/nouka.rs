@@ -297,23 +297,48 @@ impl Server {
         self.free_bed(at, beds)
     }
 
+    /// Une case de culture qui demande les soins du paysan : mure, vide avec des graines a planter, ou en pousse
+    /// avec de l'engrais en poche.
+    fn needs_care(&self, p: [i32; 3], folk: &crate::village::Folk) -> bool {
+        let below = self.world.get([p[0], p[1] - 1, p[2]]).map(|x| x.0);
+        if below != Some(FARMLAND) {
+            return false;
+        }
+        match self.world.get(p) {
+            Some((AIR, _)) => [SEEDS, CARROT_ITEM, SOY_BEANS, KABU_SEEDS].iter().any(|s| folk.count(*s) > 0),
+            Some((b, m)) if ripe(b, m) => true,
+            Some((b @ (WHEAT | CARROT | SOY), m)) => {
+                let _ = b;
+                folk.count(FERTILIZER) > 0 && crop_stage(m) < CROP_RIPE && self.tick >= folk.more.iter().find(|x| x.0 == 2).map_or(0, |x| x.1 as u64)
+            }
+            _ => false,
+        }
+    }
+
+}
+
+fn cell_of(p: Vec3) -> [i32; 3] {
+    [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
+}
+
+impl crate::tour::Tour<'_> {
     /// Le villageois rejoint son partenaire (rend ou aller), s'il en a un.
     pub(crate) fn folk_mate_step(&mut self, m: &mut mobs::Mob, partner: Vec3, speed: f64, paths: &mut u32) -> (Vec3, Option<Vec3>) {
         let d = Vec3::new(partner.x - m.pos.x, 0.0, partner.z - m.pos.z).length();
         if d < 1.5 {
             return (Vec3::ZERO, Some(partner + Vec3::Y * 1.5));
         }
-        (mobs::steer(&self.world, m, partner, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None)
+        (mobs::steer(&self.srv.world, m, partner, speed * 0.5, self.srv.rules.difficulty, &mut self.rng, paths), None)
     }
 
     /// Le travail du paysan aux champs : rend ou il va, s'il a a faire. Une action par seconde a un bloc de lui ;
     /// sinon, le champ le plus proche a 16 blocs de son poste qui demande ses soins.
     pub(crate) fn farmer_step(&mut self, m: &mut mobs::Mob, job: [i32; 3], speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        if !self.game.on(shared::gamerules::MOB_GRIEFING) {
+        if !self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
             return None;
         }
         let feet = cell_of(m.pos + Vec3::Y * 0.2);
-        let now = self.tick;
+        let now = self.srv.tick;
         // Ce qui demande ses soins a un bloc de lui.
         let mut here: Vec<[i32; 3]> = Vec::new();
         for dy in -1..=1 {
@@ -356,49 +381,39 @@ impl Server {
         }
         let f = m.folk.field?;
         let goal = Vec3::new(f[0] as f64 + 0.5, f[1] as f64, f[2] as f64 + 0.5);
-        Some((mobs::steer(&self.world, m, goal, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None))
-    }
-
-    /// Une case de culture qui demande les soins du paysan : mure, vide avec des graines a planter, ou en pousse
-    /// avec de l'engrais en poche.
-    fn needs_care(&self, p: [i32; 3], folk: &crate::village::Folk) -> bool {
-        let below = self.world.get([p[0], p[1] - 1, p[2]]).map(|x| x.0);
-        if below != Some(FARMLAND) {
-            return false;
-        }
-        match self.world.get(p) {
-            Some((AIR, _)) => [SEEDS, CARROT_ITEM, SOY_BEANS, KABU_SEEDS].iter().any(|s| folk.count(*s) > 0),
-            Some((b, m)) if ripe(b, m) => true,
-            Some((b @ (WHEAT | CARROT | SOY), m)) => {
-                let _ = b;
-                folk.count(FERTILIZER) > 0 && crop_stage(m) < CROP_RIPE && self.tick >= folk.more.iter().find(|x| x.0 == 2).map_or(0, |x| x.1 as u64)
-            }
-            _ => false,
-        }
+        Some((mobs::steer(&self.srv.world, m, goal, speed * 0.5, self.srv.rules.difficulty, &mut self.rng, paths), None))
     }
 
     /// Recolte, replante ou nourrit d'engrais.
     fn tend(&mut self, p: [i32; 3], m: &mut mobs::Mob) {
-        let Some((b, meta)) = self.world.get(p) else { return };
+        let Some((b, meta)) = self.srv.world.get(p) else { return };
         if ripe(b, meta) {
             self.break_block(p, true);
         }
-        if self.world.get(p).is_some_and(|x| x.0 == AIR) {
+        if !self.touche(p) && self.srv.world.get(p).is_some_and(|x| x.0 == AIR) {
             // Il replante la premiere graine qu'il porte.
             let seed = m.folk.pack.iter().map(|s| s.id).find(|id| crop_of(*id).is_some());
             if let Some(id) = seed {
                 m.folk.take(id, 1);
-                self.world.set(p, crop_of(id).unwrap_or(WHEAT), crop_meta(0));
+                self.poser(p, crop_of(id).unwrap_or(WHEAT), crop_meta(0));
                 self.sound(p, shared::proto::sound::FOLK, 7);
             }
             return;
         }
         // UseBonemeal : une culture en pousse, toutes les 8 secondes.
-        if let Some((b, meta)) = self.world.get(p) {
-            if m.folk.count(FERTILIZER) > 0 && self.fertilize(p, b, meta) {
-                m.folk.take(FERTILIZER, 1);
-                m.folk.more.retain(|x| x.0 != 2);
-                m.folk.more.push((2, (self.tick + 160) as i64));
+        if let Some((b, meta)) = self.srv.world.get(p) {
+            // L'engrais agit apres la boucle ; le fermier ne le paie que s'il a pris.
+            if m.folk.count(FERTILIZER) > 0 {
+                let (id, due) = (m.id, (self.srv.tick + 160) as i64);
+                self.plus(move |s| {
+                    if s.fertilize(p, b, meta) {
+                        if let Some(m) = s.mobs.iter_mut().find(|m| m.id == id) {
+                            m.folk.take(FERTILIZER, 1);
+                            m.folk.more.retain(|x| x.0 != 2);
+                            m.folk.more.push((2, due));
+                        }
+                    }
+                });
             }
         }
     }
@@ -416,12 +431,12 @@ impl Server {
             }
             made += 1;
         }
-        let Some((COMPOSTER, mut level)) = self.world.get(job) else { return };
+        let Some((COMPOSTER, mut level)) = self.srv.world.get(job) else { return };
         // Le composteur plein rend son engrais.
         if level >= 8 {
             if m.folk.stow(Stack::new(FERTILIZER, 1)).is_none() {
                 level = 0;
-                self.world.set(job, COMPOSTER, 0);
+                self.poser(job, COMPOSTER, 0);
                 self.sound(job, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
             } else {
                 return;
@@ -438,15 +453,11 @@ impl Server {
                 }
             }
         }
-        if self.world.get(job).map(|x| x.1) != Some(level) {
+        if self.srv.world.get(job).map(|x| x.1) != Some(level) {
             self.compost_to(job, level);
             self.sound(job, shared::proto::sound::FOLK, 7);
         }
     }
-}
-
-fn cell_of(p: Vec3) -> [i32; 3] {
-    [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
 }
 
 #[cfg(test)]
@@ -581,7 +592,7 @@ mod tests {
         let bin = srv.world.get(site).unwrap().0;
         srv.world.set(site, bin, 0);
         let mut m = srv.mobs.swap_remove(srv.mobs.iter().position(|m| m.id == v).unwrap());
-        srv.farmer_compost(&mut m, site);
+        srv.en_tour(0, |t| t.farmer_compost(&mut m, site));
         // (Il s'arrete plus tot si le composteur se remplit, selon le hasard des graines.)
         assert_eq!((m.folk.count(BREAD), m.folk.count(WHEAT_ITEM)), (3, 1));
         let seeds = m.folk.count(SEEDS);

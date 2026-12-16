@@ -60,46 +60,6 @@ pub(crate) fn fireproof(m: &Mob) -> bool {
 }
 
 impl Server {
-    /// Un tick des effets d'une creature : ce qu'ils font, et leur usure.
-    pub(super) fn kusuri_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
-        if m.fx.list.is_empty() {
-            return;
-        }
-        let undead = crate::undead(m.kind);
-        let keep = m.fx.resistance_keep();
-        let mut hurt = false;
-        for e in m.fx.list.iter() {
-            if !e.acts_now() {
-                continue;
-            }
-            match e.kind {
-                fx::POISON if !undead && m.hp > 1.0 => {
-                    m.hp = (m.hp - keep).max(1.0);
-                    hurt = true;
-                }
-                fx::WITHER => {
-                    m.hp -= keep;
-                    hurt = true;
-                }
-                fx::REGENERATION if !undead && m.hp > 0.0 => m.hp = (m.hp + 1.0).min(m.max_hp()),
-                _ => {}
-            }
-        }
-        if hurt {
-            m.shaken = true;
-            acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-        }
-        let mut ended = false;
-        m.fx.list.retain_mut(|e| {
-            let (alive, _) = e.tick_down();
-            ended |= !alive && e.kind == fx::GLOWING;
-            alive
-        });
-        if ended {
-            acts.push(Act::Send(ServerMsg::MobGlow { id: m.id, ticks: 0 }));
-        }
-    }
-
     /// La creature `id` recoit un effet durable (deja mis a sa duree).
     pub(crate) fn mob_take_effect(&mut self, id: u32, e: Effect) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
@@ -165,6 +125,48 @@ impl Server {
                     m.yaw = self.rng.d() * std::f64::consts::TAU;
                 }
             }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick des effets d'une creature : ce qu'ils font, et leur usure.
+    pub(super) fn kusuri_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
+        if m.fx.list.is_empty() {
+            return;
+        }
+        let undead = crate::undead(m.kind);
+        let keep = m.fx.resistance_keep();
+        let mut hurt = false;
+        for e in m.fx.list.iter() {
+            if !e.acts_now() {
+                continue;
+            }
+            match e.kind {
+                fx::POISON if !undead && m.hp > 1.0 => {
+                    m.hp = (m.hp - keep).max(1.0);
+                    hurt = true;
+                }
+                fx::WITHER => {
+                    m.hp -= keep;
+                    hurt = true;
+                }
+                fx::REGENERATION if !undead && m.hp > 0.0 => m.hp = (m.hp + 1.0).min(m.max_hp()),
+                _ => {}
+            }
+        }
+        if hurt {
+            m.shaken = true;
+            acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+        }
+        let mut ended = false;
+        m.fx.list.retain_mut(|e| {
+            let (alive, _) = e.tick_down();
+            ended |= !alive && e.kind == fx::GLOWING;
+            alive
+        });
+        if ended {
+            acts.push(Act::Send(ServerMsg::MobGlow { id: m.id, ticks: 0 }));
         }
     }
 }

@@ -104,105 +104,6 @@ impl Baku {
 }
 
 impl Server {
-    /// Un tick de baku ; `busy` : un partenaire, une graine tenue.
-    pub(super) fn baku_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
-        m.baku.cooldown = (m.baku.cooldown - 1).max(0);
-        let wet = self.world.get(cell(m.pos + Vec3::Y * 0.2)).is_some_and(|(b, _)| b == WATER);
-        if m.age < 0.0 || wet || busy || m.leash.head.is_some() || (!m.on_ground && m.baku.phase <= SEARCH) {
-            m.baku.stop();
-            return None;
-        }
-        let target = m.baku.target.unwrap_or([0; 3]);
-        let goal = Vec3::new(target[0] as f64 + 0.5, target[1] as f64 + 1.0, target[2] as f64 + 0.5);
-        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-        let face = Some(flat.normalize_or_zero()).filter(|d| d.length_squared() > 0.0);
-        match m.baku.phase {
-            SEARCH => {
-                m.baku.timer -= 1;
-                if m.baku.timer % 40 == 20 {
-                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_BAKU_CHERCHE);
-                }
-                if m.baku.timer <= 0 || !dig_spot(&self.world, target) {
-                    m.baku.stop();
-                    return None;
-                }
-                // Le museau au-dessus du coin : il le renifle.
-                if flat.length() <= HEAD + 0.3 {
-                    m.baku.phase = SNIFF;
-                    m.baku.timer = SNIFF_TICKS;
-                    self.sound(cell(m.pos), shared::proto::sound::BAKU, S_SNIFF);
-                    return Some((Vec3::ZERO, face));
-                }
-                let stand = goal - flat.normalize_or_zero() * HEAD;
-                Some((steer(&self.world, m, stand, speed, self.rules.difficulty, &mut self.rng, paths), face))
-            }
-            SNIFF => {
-                m.baku.timer -= 1;
-                if m.baku.timer <= 0 {
-                    m.baku.phase = DIG;
-                    m.baku.timer = DIG_TICKS;
-                    self.sound(cell(m.pos), shared::proto::sound::BAKU, S_DIG);
-                }
-                Some((Vec3::ZERO, face))
-            }
-            DIG => {
-                m.baku.timer -= 1;
-                if m.baku.timer % 40 == 20 {
-                    self.sound(target, shared::proto::sound::BAKU, S_DIG);
-                }
-                if m.baku.timer <= 0 {
-                    // La terre est toujours la, et neuve pour lui : une graine ancienne.
-                    if dig_spot(&self.world, target) && !m.baku.explored.contains(&target) {
-                        let seed = if self.rng.chance(0.5) { items::KAGARI_TANE } else { items::UTSUBO_SAYA };
-                        self.spawn_drop(goal + Vec3::Y * 0.1, Vec3::Y * 2.0 - flat.normalize_or_zero(), Stack::new(seed, 1), 0.5);
-                        self.sound(target, shared::proto::sound::BAKU, S_FIND);
-                        m.baku.remember(target);
-                        m.baku.cooldown = COOLDOWN;
-                    }
-                    m.baku.phase = RISE;
-                    m.baku.timer = RISE_TICKS;
-                    self.sound(cell(m.pos), shared::proto::sound::BAKU, S_HAPPY);
-                }
-                Some((Vec3::ZERO, face))
-            }
-            RISE => {
-                m.baku.timer -= 1;
-                if m.baku.timer <= 0 {
-                    m.baku.stop();
-                }
-                Some((Vec3::ZERO, face))
-            }
-            _ => {
-                if m.baku.cooldown > 0 || self.rng.range(0, SEARCH_CHANCE) != 0 {
-                    return None;
-                }
-                m.baku.target = self.dig_target(m);
-                if m.baku.target.is_some() {
-                    m.baku.phase = SEARCH;
-                    m.baku.timer = SEARCH_TICKS;
-                    // Il hume l'air : un coin a fouiller.
-                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_BAKU_HUME);
-                }
-                None
-            }
-        }
-    }
-
-    /// Un coin de terre a 10 blocs alentour, qu'il n'a pas encore fouille.
-    fn dig_target(&mut self, m: &Mob) -> Option<[i32; 3]> {
-        let c = cell(m.pos);
-        for _ in 0..10 {
-            let (dx, dz) = (self.rng.range(-10, 11), self.rng.range(-10, 11));
-            for dy in (-4..=2).rev() {
-                let p = [c[0] + dx, c[1] + dy, c[2] + dz];
-                if dig_spot(&self.world, p) && !m.baku.explored.contains(&p) {
-                    return Some(p);
-                }
-            }
-        }
-        None
-    }
-
     /// Deux baku se sont accouples : l'un pond son oeuf, a terre (Sniffer.spawnChildFromBreeding).
     pub(super) fn baku_lays(&mut self, at: Vec3) {
         self.spawn_drop(at + Vec3::Y * 0.5, Vec3::ZERO, Stack::new(BAKU_TAMAGO as u16, 1), 0.5);
@@ -276,6 +177,107 @@ impl Server {
                 }
             }
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de baku ; `busy` : un partenaire, une graine tenue.
+    pub(super) fn baku_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+        m.baku.cooldown = (m.baku.cooldown - 1).max(0);
+        let wet = self.srv.world.get(cell(m.pos + Vec3::Y * 0.2)).is_some_and(|(b, _)| b == WATER);
+        if m.age < 0.0 || wet || busy || m.leash.head.is_some() || (!m.on_ground && m.baku.phase <= SEARCH) {
+            m.baku.stop();
+            return None;
+        }
+        let target = m.baku.target.unwrap_or([0; 3]);
+        let goal = Vec3::new(target[0] as f64 + 0.5, target[1] as f64 + 1.0, target[2] as f64 + 0.5);
+        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+        let face = Some(flat.normalize_or_zero()).filter(|d| d.length_squared() > 0.0);
+        match m.baku.phase {
+            SEARCH => {
+                m.baku.timer -= 1;
+                if m.baku.timer % 40 == 20 {
+                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_BAKU_CHERCHE);
+                }
+                if m.baku.timer <= 0 || !dig_spot(&self.srv.world, target) {
+                    m.baku.stop();
+                    return None;
+                }
+                // Le museau au-dessus du coin : il le renifle.
+                if flat.length() <= HEAD + 0.3 {
+                    m.baku.phase = SNIFF;
+                    m.baku.timer = SNIFF_TICKS;
+                    self.sound(cell(m.pos), shared::proto::sound::BAKU, S_SNIFF);
+                    return Some((Vec3::ZERO, face));
+                }
+                let stand = goal - flat.normalize_or_zero() * HEAD;
+                Some((steer(&self.srv.world, m, stand, speed, self.srv.rules.difficulty, &mut self.rng, paths), face))
+            }
+            SNIFF => {
+                m.baku.timer -= 1;
+                if m.baku.timer <= 0 {
+                    m.baku.phase = DIG;
+                    m.baku.timer = DIG_TICKS;
+                    self.sound(cell(m.pos), shared::proto::sound::BAKU, S_DIG);
+                }
+                Some((Vec3::ZERO, face))
+            }
+            DIG => {
+                m.baku.timer -= 1;
+                if m.baku.timer % 40 == 20 {
+                    self.sound(target, shared::proto::sound::BAKU, S_DIG);
+                }
+                if m.baku.timer <= 0 {
+                    // La terre est toujours la, et neuve pour lui : une graine ancienne.
+                    if dig_spot(&self.srv.world, target) && !m.baku.explored.contains(&target) {
+                        let seed = if self.rng.chance(0.5) { items::KAGARI_TANE } else { items::UTSUBO_SAYA };
+                        self.spawn_drop(goal + Vec3::Y * 0.1, Vec3::Y * 2.0 - flat.normalize_or_zero(), Stack::new(seed, 1), 0.5);
+                        self.sound(target, shared::proto::sound::BAKU, S_FIND);
+                        m.baku.remember(target);
+                        m.baku.cooldown = COOLDOWN;
+                    }
+                    m.baku.phase = RISE;
+                    m.baku.timer = RISE_TICKS;
+                    self.sound(cell(m.pos), shared::proto::sound::BAKU, S_HAPPY);
+                }
+                Some((Vec3::ZERO, face))
+            }
+            RISE => {
+                m.baku.timer -= 1;
+                if m.baku.timer <= 0 {
+                    m.baku.stop();
+                }
+                Some((Vec3::ZERO, face))
+            }
+            _ => {
+                if m.baku.cooldown > 0 || self.rng.range(0, SEARCH_CHANCE) != 0 {
+                    return None;
+                }
+                m.baku.target = self.dig_target(m);
+                if m.baku.target.is_some() {
+                    m.baku.phase = SEARCH;
+                    m.baku.timer = SEARCH_TICKS;
+                    // Il hume l'air : un coin a fouiller.
+                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_BAKU_HUME);
+                }
+                None
+            }
+        }
+    }
+
+    /// Un coin de terre a 10 blocs alentour, qu'il n'a pas encore fouille.
+    fn dig_target(&mut self, m: &Mob) -> Option<[i32; 3]> {
+        let c = cell(m.pos);
+        for _ in 0..10 {
+            let (dx, dz) = (self.rng.range(-10, 11), self.rng.range(-10, 11));
+            for dy in (-4..=2).rev() {
+                let p = [c[0] + dx, c[1] + dy, c[2] + dz];
+                if dig_spot(&self.srv.world, p) && !m.baku.explored.contains(&p) {
+                    return Some(p);
+                }
+            }
+        }
+        None
     }
 }
 

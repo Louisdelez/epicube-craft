@@ -115,176 +115,6 @@ impl Server {
         !sky || self.rng.range(0, 20) == 0
     }
 
-    /// Un tick de shachihoko : l'aura de l'aine, la cible, le rayon, la nage ou le bond hors de l'eau.
-    pub(super) fn shachi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
-        let elder = m.kind == mk::O_SHACHIHOKO;
-        let (hw, h) = m.dims();
-        let eye = m.pos + Vec3::Y * h * 0.5;
-        let wet = water(&self.world, eye);
-        if elder && (self.tick + m.id as u64) % 1200 == 0 {
-            self.elder_curse(m.pos);
-        }
-        m.shachi.rest = (m.shachi.rest - 1).max(0);
-        // La cible : celle qu'il tient, tant qu'il la voit, a portee (et, pour le shachihoko, pas trop pres).
-        let where_is = |t: Tether| -> Option<Vec3> {
-            match t {
-                Tether::Player(p) => players.iter().find(|q| q.0 == p && !q.3).map(|q| q.1 + Vec3::Y * 1.62),
-                Tether::Mob(o) => scene.body(o).filter(|b| prey(b.kind)).map(|b| b.pos + Vec3::Y * b.h * 0.5),
-                Tether::Knot(_) => None,
-            }
-        };
-        let ok = |at: Vec3, world: &World| {
-            let d = at.distance(eye);
-            d <= RANGE && (elder || d > TOO_CLOSE) && shared::path::sees(world, eye, at)
-        };
-        let held = m.shachi.beam.and_then(|t| where_is(t).map(|at| (t, at))).filter(|(_, at)| ok(*at, &self.world));
-        if held.is_none() && m.shachi.beam.is_some() {
-            m.shachi.beam = None;
-            m.shachi.t = -LEAD_IN;
-        }
-        // Une nouvelle cible, une fois sur dix ticks, apres le repos.
-        if m.shachi.beam.is_none() && m.shachi.rest == 0 && (self.tick + m.id as u64) % 10 == 0 {
-            let mut best: Option<(Tether, f64)> = None;
-            for p in players.iter().filter(|p| !p.3) {
-                let at = p.1 + Vec3::Y * 1.62;
-                if ok(at, &self.world) && best.is_none_or(|b| at.distance(eye) < b.1) {
-                    best = Some((Tether::Player(p.0), at.distance(eye)));
-                }
-            }
-            for b in scene.bodies.iter().filter(|b| prey(b.kind) && b.id != m.id) {
-                let at = b.pos + Vec3::Y * b.h * 0.5;
-                if ok(at, &self.world) && best.is_none_or(|x| at.distance(eye) < x.1) {
-                    best = Some((Tether::Mob(b.id), at.distance(eye)));
-                }
-            }
-            if let Some((t, _)) = best {
-                m.shachi.beam = Some(t);
-                m.shachi.t = -LEAD_IN;
-            }
-        }
-        // Le rayon se charge ; au bout, il frappe.
-        let mut aim = None;
-        if let Some(t) = m.shachi.beam {
-            let at = where_is(t).unwrap_or(eye);
-            aim = Some(at);
-            m.shachi.goal = None;
-            m.shachi.t += 1;
-            if m.shachi.t == 0 {
-                self.sound(cell(m.pos), shared::proto::sound::SHACHI, 0);
-            }
-            if m.shachi.t >= beam_ticks(m.kind) {
-                let magic = 1.0 + if self.rules.difficulty == shared::rules::HARD { 2.0 } else { 0.0 } + if elder { 2.0 } else { 0.0 };
-                let attack = m.melee();
-                match t {
-                    Tether::Player(p) => {
-                        self.blame = Some(crate::sommeil::mob_label(m.kind));
-                        self.hurt(p, magic, crate::blessure::Dmg::Magic, Vec3::ZERO, false, shared::proto::blow::PLAIN);
-                        acts.push(Act::Hurt(p, attack, Vec3::ZERO, m.id));
-                    }
-                    Tether::Mob(o) => acts.push(Act::Bite(o, magic + attack, Vec3::ZERO, m.id)),
-                    Tether::Knot(_) => {}
-                }
-                m.shachi.beam = None;
-                m.shachi.t = -LEAD_IN;
-                m.shachi.rest = REST;
-            }
-        }
-        // Le shachihoko s'ecarte de ce qui l'approche a 3 blocs.
-        if !elder && m.shachi.beam.is_none() && wet {
-            let close = players.iter().filter(|p| !p.3).map(|p| p.1 + Vec3::Y * 1.62).find(|at| at.distance(eye) <= TOO_CLOSE);
-            if let Some(at) = close {
-                let away = (eye - at).normalize_or_zero();
-                let to = eye + away * 6.0;
-                if water(&self.world, to) {
-                    m.shachi.goal = Some(to);
-                }
-            }
-        }
-        let mut v = m.vel / 20.0;
-        if wet {
-            if m.shachi.goal.is_some_and(|g| g.distance(eye) < 1.0) {
-                m.shachi.goal = None;
-            }
-            if m.shachi.goal.is_none() && m.shachi.beam.is_none() && self.rng.range(0, 80) == 0 {
-                m.shachi.goal = self.shachi_goal(eye);
-            }
-            let top = mk::speed(m.kind) / 18.0;
-            let want = if m.shachi.goal.is_some() { top } else { 0.0 };
-            m.shachi.pace += (want - m.shachi.pace) * 0.125;
-            if let Some(g) = m.shachi.goal {
-                v += (g - eye).normalize_or_zero() * 0.1 * m.shachi.pace;
-            } else if m.shachi.beam.is_none() {
-                v.y -= 0.005;
-            }
-            v *= 0.9;
-        } else {
-            // Hors de l'eau, il se debat.
-            m.shachi.goal = None;
-            m.shachi.pace = 0.0;
-            if m.on_ground {
-                v = Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.4, 0.5, (self.rng.d() * 2.0 - 1.0) * 0.4);
-                m.yaw = self.rng.d() * std::f64::consts::TAU;
-                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::SHACHI, pitch: 2 }));
-            }
-            v.y -= 0.08;
-            v *= 0.98;
-        }
-        // Il regarde sa cible, ou la ou il nage.
-        let look = aim.map(|a| a - eye).or(m.shachi.goal.map(|g| g - eye)).unwrap_or(Vec3::new(v.x, 0.0, v.z));
-        if look.x.abs() + look.z.abs() > 1e-4 {
-            let goal = look.x.atan2(look.z);
-            let turn = (goal - m.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
-            m.yaw += turn * 0.3;
-        }
-        m.vel = v * 20.0;
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-        // Ce qu'en voient les joueurs.
-        let state = shown_state(m).unwrap_or(0);
-        let beam = m.shachi.beam.filter(|_| m.shachi.t >= 0);
-        if (state, beam) != m.shachi.shown {
-            if state != m.shachi.shown.0 {
-                acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
-            }
-            if beam != m.shachi.shown.1 {
-                acts.push(Act::Send(ServerMsg::Beam { id: m.id, to: beam }));
-            }
-            m.shachi.shown = (state, beam);
-        }
-    }
-
-    /// Un point d'eau ou nager (RandomStrollGoal : 4 blocs alentour, 3 de haut), s'il en trouve un en dix essais.
-    fn shachi_goal(&mut self, from: Vec3) -> Option<Vec3> {
-        for _ in 0..10 {
-            let p = from + Vec3::new(self.rng.range(-4, 5) as f64, self.rng.range(-3, 4) as f64, self.rng.range(-4, 5) as f64);
-            if water(&self.world, p) {
-                let c = cell(p);
-                return Some(Vec3::new(c[0] as f64 + 0.5, c[1] as f64 + 0.5, c[2] as f64 + 0.5));
-            }
-        }
-        None
-    }
-
-    /// L'aine maudit les joueurs a 50 blocs : la fatigue de minage III pour 5 minutes (MobEffectUtil.addEffectToPlayersAround).
-    fn elder_curse(&mut self, at: Vec3) {
-        let fatigue = shared::effects::MINING_FATIGUE;
-        let who: Vec<u32> = self
-            .clients
-            .iter()
-            .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && matches!(c.mode, shared::rules::SURVIVAL | shared::rules::ADVENTURE))
-            .filter(|(_, c)| Vec3::from(c.pos).distance(at) < 50.0)
-            .filter(|(_, c)| c.effects.get(fatigue).is_none_or(|e| e.amp < 2 || (e.ticks >= 0 && e.ticks < 1200)))
-            .map(|(id, _)| *id)
-            .collect();
-        for id in who {
-            self.give_effect(id, shared::effects::Effect::new(fatigue, 2, 6000));
-            if let Some(c) = self.clients.get(&id) {
-                let p = c.pos;
-                self.sound([p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32], shared::proto::sound::SHACHI, 3);
-            }
-        }
-    }
-
     /// Un joueur frappe un shachihoko aux epines sorties : elles le piquent (Guardian.hurtServer, 2 points).
     pub(crate) fn shachi_spikes(&mut self, mob_id: u32, player: u32) {
         let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && mk::shachi_kind(m.kind) && m.shachi.goal.is_none()) else { return };
@@ -335,6 +165,181 @@ fn prey(kind: u8) -> bool {
 /// De l'eau la.
 fn water(world: &World, p: Vec3) -> bool {
     world.get(cell(p)).is_some_and(|(b, _)| b == WATER)
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de shachihoko : l'aura de l'aine, la cible, le rayon, la nage ou le bond hors de l'eau.
+    pub(super) fn shachi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
+        let elder = m.kind == mk::O_SHACHIHOKO;
+        let (hw, h) = m.dims();
+        let eye = m.pos + Vec3::Y * h * 0.5;
+        let wet = water(&self.srv.world, eye);
+        if elder && (self.srv.tick + m.id as u64) % 1200 == 0 {
+            self.elder_curse(m.pos);
+        }
+        m.shachi.rest = (m.shachi.rest - 1).max(0);
+        // La cible : celle qu'il tient, tant qu'il la voit, a portee (et, pour le shachihoko, pas trop pres).
+        let where_is = |t: Tether| -> Option<Vec3> {
+            match t {
+                Tether::Player(p) => players.iter().find(|q| q.0 == p && !q.3).map(|q| q.1 + Vec3::Y * 1.62),
+                Tether::Mob(o) => scene.body(o).filter(|b| prey(b.kind)).map(|b| b.pos + Vec3::Y * b.h * 0.5),
+                Tether::Knot(_) => None,
+            }
+        };
+        let ok = |at: Vec3, world: &World| {
+            let d = at.distance(eye);
+            d <= RANGE && (elder || d > TOO_CLOSE) && shared::path::sees(world, eye, at)
+        };
+        let held = m.shachi.beam.and_then(|t| where_is(t).map(|at| (t, at))).filter(|(_, at)| ok(*at, &self.srv.world));
+        if held.is_none() && m.shachi.beam.is_some() {
+            m.shachi.beam = None;
+            m.shachi.t = -LEAD_IN;
+        }
+        // Une nouvelle cible, une fois sur dix ticks, apres le repos.
+        if m.shachi.beam.is_none() && m.shachi.rest == 0 && (self.srv.tick + m.id as u64) % 10 == 0 {
+            let mut best: Option<(Tether, f64)> = None;
+            for p in players.iter().filter(|p| !p.3) {
+                let at = p.1 + Vec3::Y * 1.62;
+                if ok(at, &self.srv.world) && best.is_none_or(|b| at.distance(eye) < b.1) {
+                    best = Some((Tether::Player(p.0), at.distance(eye)));
+                }
+            }
+            for b in scene.bodies.iter().filter(|b| prey(b.kind) && b.id != m.id) {
+                let at = b.pos + Vec3::Y * b.h * 0.5;
+                if ok(at, &self.srv.world) && best.is_none_or(|x| at.distance(eye) < x.1) {
+                    best = Some((Tether::Mob(b.id), at.distance(eye)));
+                }
+            }
+            if let Some((t, _)) = best {
+                m.shachi.beam = Some(t);
+                m.shachi.t = -LEAD_IN;
+            }
+        }
+        // Le rayon se charge ; au bout, il frappe.
+        let mut aim = None;
+        if let Some(t) = m.shachi.beam {
+            let at = where_is(t).unwrap_or(eye);
+            aim = Some(at);
+            m.shachi.goal = None;
+            m.shachi.t += 1;
+            if m.shachi.t == 0 {
+                self.sound(cell(m.pos), shared::proto::sound::SHACHI, 0);
+            }
+            if m.shachi.t >= beam_ticks(m.kind) {
+                let magic = 1.0 + if self.srv.rules.difficulty == shared::rules::HARD { 2.0 } else { 0.0 } + if elder { 2.0 } else { 0.0 };
+                let attack = m.melee();
+                match t {
+                    Tether::Player(p) => {
+                        let kind = m.kind;
+                        self.plus(move |s| {
+                            s.blame = Some(crate::sommeil::mob_label(kind));
+                            s.hurt(p, magic, crate::blessure::Dmg::Magic, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+                        });
+                        acts.push(Act::Hurt(p, attack, Vec3::ZERO, m.id));
+                    }
+                    Tether::Mob(o) => acts.push(Act::Bite(o, magic + attack, Vec3::ZERO, m.id)),
+                    Tether::Knot(_) => {}
+                }
+                m.shachi.beam = None;
+                m.shachi.t = -LEAD_IN;
+                m.shachi.rest = REST;
+            }
+        }
+        // Le shachihoko s'ecarte de ce qui l'approche a 3 blocs.
+        if !elder && m.shachi.beam.is_none() && wet {
+            let close = players.iter().filter(|p| !p.3).map(|p| p.1 + Vec3::Y * 1.62).find(|at| at.distance(eye) <= TOO_CLOSE);
+            if let Some(at) = close {
+                let away = (eye - at).normalize_or_zero();
+                let to = eye + away * 6.0;
+                if water(&self.srv.world, to) {
+                    m.shachi.goal = Some(to);
+                }
+            }
+        }
+        let mut v = m.vel / 20.0;
+        if wet {
+            if m.shachi.goal.is_some_and(|g| g.distance(eye) < 1.0) {
+                m.shachi.goal = None;
+            }
+            if m.shachi.goal.is_none() && m.shachi.beam.is_none() && self.rng.range(0, 80) == 0 {
+                m.shachi.goal = self.shachi_goal(eye);
+            }
+            let top = mk::speed(m.kind) / 18.0;
+            let want = if m.shachi.goal.is_some() { top } else { 0.0 };
+            m.shachi.pace += (want - m.shachi.pace) * 0.125;
+            if let Some(g) = m.shachi.goal {
+                v += (g - eye).normalize_or_zero() * 0.1 * m.shachi.pace;
+            } else if m.shachi.beam.is_none() {
+                v.y -= 0.005;
+            }
+            v *= 0.9;
+        } else {
+            // Hors de l'eau, il se debat.
+            m.shachi.goal = None;
+            m.shachi.pace = 0.0;
+            if m.on_ground {
+                v = Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.4, 0.5, (self.rng.d() * 2.0 - 1.0) * 0.4);
+                m.yaw = self.rng.d() * std::f64::consts::TAU;
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::SHACHI, pitch: 2 }));
+            }
+            v.y -= 0.08;
+            v *= 0.98;
+        }
+        // Il regarde sa cible, ou la ou il nage.
+        let look = aim.map(|a| a - eye).or(m.shachi.goal.map(|g| g - eye)).unwrap_or(Vec3::new(v.x, 0.0, v.z));
+        if look.x.abs() + look.z.abs() > 1e-4 {
+            let goal = look.x.atan2(look.z);
+            let turn = (goal - m.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            m.yaw += turn * 0.3;
+        }
+        m.vel = v * 20.0;
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+        // Ce qu'en voient les joueurs.
+        let state = shown_state(m).unwrap_or(0);
+        let beam = m.shachi.beam.filter(|_| m.shachi.t >= 0);
+        if (state, beam) != m.shachi.shown {
+            if state != m.shachi.shown.0 {
+                acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+            }
+            if beam != m.shachi.shown.1 {
+                acts.push(Act::Send(ServerMsg::Beam { id: m.id, to: beam }));
+            }
+            m.shachi.shown = (state, beam);
+        }
+    }
+
+    /// Un point d'eau ou nager (RandomStrollGoal : 4 blocs alentour, 3 de haut), s'il en trouve un en dix essais.
+    fn shachi_goal(&mut self, from: Vec3) -> Option<Vec3> {
+        for _ in 0..10 {
+            let p = from + Vec3::new(self.rng.range(-4, 5) as f64, self.rng.range(-3, 4) as f64, self.rng.range(-4, 5) as f64);
+            if water(&self.srv.world, p) {
+                let c = cell(p);
+                return Some(Vec3::new(c[0] as f64 + 0.5, c[1] as f64 + 0.5, c[2] as f64 + 0.5));
+            }
+        }
+        None
+    }
+
+    /// L'aine maudit les joueurs a 50 blocs : la fatigue de minage III pour 5 minutes (MobEffectUtil.addEffectToPlayersAround).
+    fn elder_curse(&mut self, at: Vec3) {
+        let fatigue = shared::effects::MINING_FATIGUE;
+        let who: Vec<u32> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == self.srv.dim && matches!(c.mode, shared::rules::SURVIVAL | shared::rules::ADVENTURE))
+            .filter(|(_, c)| Vec3::from(c.pos).distance(at) < 50.0)
+            .filter(|(_, c)| c.effects.get(fatigue).is_none_or(|e| e.amp < 2 || (e.ticks >= 0 && e.ticks < 1200)))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in who {
+            self.give_effect(id, shared::effects::Effect::new(fatigue, 2, 6000));
+            if let Some(c) = self.srv.clients.get(&id) {
+                let p = c.pos;
+                self.sound([p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32], shared::proto::sound::SHACHI, 3);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

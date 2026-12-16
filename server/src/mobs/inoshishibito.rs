@@ -324,320 +324,6 @@ impl Server {
         best.map(|b| b.1)
     }
 
-    /// Il a fini d'admirer : l'adulte jette ce qu'il troque vers qui lui a donne l'or (ou le joueur le plus proche qu'il
-    /// voit), le petit garde le lingot ; son arme reprend sa main.
-    fn hito_done(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
-        let held = m.hand.take();
-        m.hand = m.hito.weapon.take();
-        // G23 : ce qui n'est pas le lingot, il le garde (et rend ce qui ne tient plus) ; le petit garde aussi le lingot.
-        if m.age < 0.0 || held.is_some_and(|st| st.id != items::GOLD_INGOT) {
-            if let Some(st) = held.and_then(|st| stow(m, st)) {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                self.spawn_drop(m.pos + Vec3::Y * 1.2, Vec3::new(a.sin(), 0.6, a.cos()) * 3.0, st, 0.5);
-            }
-            m.hito.giver = None;
-            return;
-        }
-        let from = m.pos + Vec3::Y * (m.dims().1 * 0.85 - 0.3);
-        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
-        let to = m
-            .hito
-            .giver
-            .and_then(|g| players.iter().find(|p| p.0 == g && p.1.distance(m.pos) <= SIGHT))
-            .or_else(|| players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= SIGHT && shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.5)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))))
-            .map(|p| p.1);
-        let dir = match to {
-            Some(t) => Vec3::new(t.x - m.pos.x, 0.0, t.z - m.pos.z).normalize_or_zero(),
-            None => {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                Vec3::new(a.sin(), 0.0, a.cos())
-            }
-        };
-        let st = barter(&mut self.rng);
-        self.spawn_drop(from, dir * 6.0 + Vec3::Y * 2.0, st, 0.5);
-        self.sound(cell(m.pos), shared::proto::sound::HITO, 1);
-        m.hito.giver = None;
-    }
-
-    /// Un tick du peuple sanglier : sa conversion hors de Yomi, l'or, la fuite, le combat, la chasse.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn hito_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        let brute = m.kind == mk::INOSHISHI_MUSHA;
-        let baby = m.age < 0.0;
-        m.hito.hit_cd -= 1;
-        m.hito.anger -= 1;
-        m.hito.admire_off -= 1;
-        m.hito.hunted -= 1;
-        m.hito.party -= 1;
-        m.hito.ride_cd -= 1;
-        // G23 : sa danse se voit (Piglin.DATA_IS_DANCING).
-        let dancing = m.hito.party > 0 && m.hito.dance;
-        if dancing != m.hito.shown_dance {
-            m.hito.shown_dance = dancing;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: dancing as i16 }));
-        }
-        // Hors de Yomi, il devient gaki, avec ce qu'il porte (AbstractPiglin.finishConversion).
-        if self.dim != 1 {
-            m.hito.away += 1;
-            if m.hito.away > CONVERT {
-                if let Some(st) = stop_admiring(m) {
-                    acts.push(Act::Drop(m.pos + Vec3::Y, st));
-                }
-                let musha = m.kind == mk::INOSHISHI_MUSHA;
-                m.kind = mk::GAKI;
-                m.hp = m.max_hp();
-                (m.target, m.nob.foe, m.panic) = (None, None, 0.0);
-                m.nob.bow = nobushi::Bow::Empty;
-                acts.push(Act::Send(Self::mob_msg(m)));
-                if musha {
-                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_MUSHA_GAKI);
-                } else {
-                    self.sound(cell(m.pos), shared::proto::sound::HITO, 3);
-                }
-                return None;
-            }
-        } else {
-            m.hito.away = 0;
-        }
-        if let Some(p) = m.target.take() {
-            m.nob.foe = Some(Foe::Player(p));
-        }
-        // Le petit frappe s'enfuit (voir `hito_struck`).
-        if m.panic > 0.0 {
-            return None;
-        }
-        let (hw, mh) = m.dims();
-        let eye = m.pos + Vec3::Y * mh * 0.85;
-        // Il admire l'or qu'il tient, sans bouger.
-        if m.hito.admire > 0 {
-            m.hito.admire -= 1;
-            if m.hito.admire == 0 {
-                self.hito_done(m, players);
-            }
-            return Some((Vec3::ZERO, None));
-        }
-        if !brute && m.hito.admire_off <= 0 && self.game.on(shared::gamerules::MOB_GRIEFING) {
-            // G23 : tout ce qu'il aime, pas seulement le lingot (PiglinAi.wantsToPickup) ; il le prend un a un.
-            let gold = |d: &&crate::Drop| loved(d.stack.id) && d.age >= d.delay;
-            // Le lingot qu'il touche : il le prend (sa boite elargie d'un bloc sur les cotes).
-            let touched = self.drops.iter().filter(gold).find(|d| (d.pos.x - m.pos.x).abs() <= hw + 1.0 && (d.pos.z - m.pos.z).abs() <= hw + 1.0 && d.pos.y >= m.pos.y - 0.1 && d.pos.y <= m.pos.y + mh + 0.1).map(|d| d.id);
-            if let Some(id) = touched {
-                let mut took = Stack::new(items::GOLD_INGOT, 1);
-                if let Some(d) = self.drops.iter_mut().find(|d| d.id == id) {
-                    took = Stack { n: 1, ..d.stack };
-                    d.stack.n -= 1;
-                }
-                if self.drops.iter().any(|d| d.id == id && d.stack.n == 0) {
-                    self.drops.retain(|d| d.id != id);
-                    self.broadcast(ServerMsg::DropRemove { id }, None);
-                }
-                hold_loved(m, took, None);
-                self.sound(cell(m.pos), shared::proto::sound::HITO, 0);
-                return Some((Vec3::ZERO, None));
-            }
-            // Celui qu'il voit a 9 blocs : il y court (10 s au plus, puis il y renonce 10 s).
-            let seen = self.drops.iter().filter(gold).filter(|d| d.pos.distance(m.pos) <= WANT && shared::path::sees(&self.world, eye, d.pos + Vec3::Y * 0.2)).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))).map(|d| (d.id, d.pos));
-            match seen {
-                Some((id, at)) => {
-                    if m.hito.seek != Some(id) {
-                        (m.hito.seek, m.hito.seek_t) = (Some(id), 0);
-                    }
-                    m.hito.seek_t += 1;
-                    if m.hito.seek_t > 200 {
-                        (m.hito.seek, m.hito.admire_off) = (None, 200);
-                    } else {
-                        let want = steer(&self.world, m, at, speed, self.rules.difficulty, &mut self.rng, paths);
-                        let dir = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).normalize_or_zero();
-                        return Some((want, Some(dir)));
-                    }
-                }
-                None => m.hito.seek = None,
-            }
-        }
-        // Il fuit le gaki et le tatari-gami a moins de 6 blocs, 5 a 7 s.
-        if !brute {
-            let scary = scene.bodies.iter().filter(|b| matches!(b.kind, mk::GAKI | mk::TATARIGAMI) && b.pos.distance(m.pos) < 6.0).find(|b| shared::path::sees(&self.world, eye, b.pos + Vec3::Y * b.h * 0.85)).map(|b| b.pos);
-            if let Some(p) = scary {
-                (m.hito.flee, m.hito.from) = (self.rng.range(100, 141), p);
-                m.nob.foe = None;
-            }
-            if m.hito.flee > 0 {
-                m.hito.flee -= 1;
-                let away = Vec3::new(m.pos.x - m.hito.from.x, 0.0, m.pos.z - m.hito.from.z).normalize_or_zero();
-                return Some((away * speed, Some(away)));
-            }
-        }
-        // Le petit ne se bat pas ; il fete, puis chevauche un marcassin (ou un autre petit) de temps en temps.
-        if baby {
-            m.nob.foe = None;
-            if let Some(w) = self.hito_party(m, speed, paths) {
-                return Some(w);
-            }
-            return self.hito_ride(m, scene, eye, speed, paths, acts);
-        }
-        let at = |f: Foe| match f {
-            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
-            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
-        };
-        // G23 : sa cible tombee, il va feter sur place 15 s (StartCelebratingIfTargetDead) ; un yama-inoshishi abattu,
-        // il danse une fois sur dix (PiglinAi.wantsToDance).
-        if let Some(f) = m.nob.foe {
-            let fell = match f {
-                Foe::Player(p) => !players.iter().any(|x| x.0 == p),
-                Foe::Mob(id) => scene.body(id).is_none(),
-            };
-            if fell {
-                if let Some((p, boar)) = m.hito.last.take() {
-                    (m.hito.party, m.hito.party_at, m.hito.party_to) = (300, p, None);
-                    m.hito.dance = boar && self.rng.d() < 0.1;
-                    self.sound(cell(m.pos), shared::proto::sound::HITO, 4);
-                }
-                m.nob.foe = None;
-            } else if let Some((p, _, _)) = at(f) {
-                m.hito.last = Some((p, matches!(f, Foe::Mob(id) if scene.body(id).is_some_and(|b| b.kind == mk::YAMA_INOSHISHI))));
-            }
-        }
-        let range = m.follow_range();
-        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > range * 2.0)) {
-            m.nob.foe = None;
-        }
-        // Sa colere passee, il laisse en paix qui porte de l'or.
-        if !brute && m.hito.anger <= 0 && matches!(m.nob.foe, Some(Foe::Player(p)) if self.wears_gold(p)) {
-            m.nob.foe = None;
-        }
-        // Sa cible, une fois sur dix : le gashadokuro qu'il voit, sinon le joueur sans or (le musha : tout joueur).
-        if m.nob.foe.is_none() && self.rng.range(0, 10) == 0 {
-            let sees = |p: Vec3, h: f64| shared::path::sees(&self.world, eye, p + Vec3::Y * h * 0.85);
-            let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
-            let nemesis = scene.bodies.iter().filter(|b| b.kind == mk::GASHADOKURO && b.pos.distance(m.pos) <= SIGHT && sees(b.pos, b.h)).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
-            let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= SIGHT && (brute || !self.wears_gold(p.0)) && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
-            m.nob.foe = nemesis.or(player);
-            m.nob.seen = 0;
-            // Le musha qui prend quelqu'un pour cible se fache (PiglinBrute : angry).
-            if brute && m.nob.foe.is_some() {
-                self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_MUSHA_FACHE);
-            }
-        }
-        // Sinon il chasse le yama-inoshishi adulte qu'il voit, si nul des siens n'a chasse depuis peu.
-        if m.nob.foe.is_none() && !brute && m.hito.hunted <= 0 && self.rng.range(0, 10) == 0 {
-            let prey = scene
-                .bodies
-                .iter()
-                .filter(|b| b.kind == mk::YAMA_INOSHISHI && !b.baby && b.pos.distance(m.pos) <= SIGHT)
-                .filter(|b| shared::path::sees(&self.world, eye, b.pos + Vec3::Y * b.h * 0.85))
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
-            if let Some(b) = prey {
-                m.nob.foe = Some(Foe::Mob(b.id));
-                m.hito.hunted = self.rng.range(600, 2401);
-                acts.push(Act::Hunted(m.pos, m.id));
-            }
-        }
-        let Some(foe) = m.nob.foe else {
-            if m.nob.bow != nobushi::Bow::Empty && !matches!(m.nob.bow, nobushi::Bow::Charged(_) | nobushi::Bow::Ready) {
-                m.nob.bow = nobushi::Bow::Empty;
-            }
-            // Les onibi : il s'en eloigne.
-            m.hito.scan -= 1;
-            if m.hito.scan <= 0 && !brute {
-                m.hito.scan = 20;
-                m.hito.repel = self.hito_repellent(m.pos);
-            }
-            if let Some(r) = m.hito.repel.filter(|_| !brute) {
-                let away = Vec3::new(m.pos.x - r.x, 0.0, m.pos.z - r.z).normalize_or_zero();
-                return Some((away * speed, Some(away)));
-            }
-            m.hito.last = None;
-            return self.hito_party(m, speed, paths);
-        };
-        let (goal, h, thw) = at(foe)?;
-        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-        let dir = flat.normalize_or_zero();
-        let sees = shared::path::sees(&self.world, eye, goal + Vec3::Y * h * 0.85);
-        // Au dokyu : il approche, recule a moins de 5 blocs, bande et tire.
-        if m.hand.is_some_and(|st| st.id == items::DOKYU) {
-            if sees != (m.nob.seen > 0) {
-                m.nob.seen = 0;
-            }
-            m.nob.seen += if sees { 1 } else { -1 };
-            let waiting = matches!(m.nob.bow, nobushi::Bow::Charged(_));
-            let far = (m.pos.distance_squared(goal) > 64.0 || m.nob.seen < 5) && !waiting;
-            let want = if far {
-                let k = if m.nob.bow == nobushi::Bow::Empty { 1.0 } else { 0.5 };
-                steer(&self.world, m, goal, speed * mk::pace(k), self.rules.difficulty, &mut self.rng, paths)
-            } else if flat.length() < BACK_OFF {
-                -dir * speed * mk::pace(0.75)
-            } else {
-                Vec3::ZERO
-            };
-            self.dokyu_tick(m, goal, h, flat, sees, far, acts);
-            return Some((want, Some(dir)));
-        }
-        // Au corps a corps : il court et frappe une fois par seconde.
-        let reach = flat.x.abs() < hw + thw + 0.8 && flat.z.abs() < hw + thw + 0.8 && goal.y < m.pos.y + mh && goal.y + h > m.pos.y;
-        let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-        if reach && m.hito.hit_cd <= 0 && sees {
-            m.hito.hit_cd = HIT_CD;
-            let dmg = m.melee() + m.hand.as_ref().map_or(0.0, oni::weapon_bonus);
-            let knock = dir * 4.0 + Vec3::Y * 2.0;
-            acts.push(match foe {
-                Foe::Player(p) => Act::Hurt(p, dmg, knock, m.id),
-                Foe::Mob(v) => Act::Hack(v, dmg, knock, m.id),
-            });
-        }
-        Some((want, Some(dir)))
-    }
-
-    /// G23 : il fete (CELEBRATE) : il va au lieu de la chute, a 2 blocs pres ; s'il danse, il y tourne a 4 blocs pres,
-    /// plus lentement (0,6).
-    fn hito_party(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        if m.hito.party <= 0 {
-            m.hito.party_to = None;
-            return None;
-        }
-        let near = if m.hito.dance { 4.0 } else { 2.0 };
-        let flat = |a: Vec3, b: Vec3| Vec3::new(a.x - b.x, 0.0, a.z - b.z).length();
-        if m.hito.party_to.is_none_or(|t| flat(t, m.pos) < 0.8 && m.hito.dance) {
-            let (dx, dz) = ((self.rng.d() * 2.0 - 1.0) * near, (self.rng.d() * 2.0 - 1.0) * near);
-            m.hito.party_to = Some(m.hito.party_at + Vec3::new(dx, 0.0, dz));
-        }
-        let to = m.hito.party_to?;
-        if flat(m.hito.party_at, m.pos) <= near && !m.hito.dance {
-            return Some((Vec3::ZERO, None));
-        }
-        let pace = if m.hito.dance { 0.6 } else { 1.0 };
-        let want = steer(&self.world, m, to, speed * mk::pace(pace), self.rules.difficulty, &mut self.rng, paths);
-        let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
-        Some((want, Some(dir)))
-    }
-
-    /// G23 : le petit chevauche (PiglinAi RIDE) : toutes les 10 a 40 s, il va au marcassin (yama-inoshishi petit) qu'il
-    /// voit a 16 blocs, y monte (sur le plus haut des petits deja perches, trois au plus), et y reste 10 a 30 s.
-    fn hito_ride(&mut self, m: &mut Mob, scene: &compagnons::Scene, eye: Vec3, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        if m.hito.ride_to.is_some_and(|id| scene.body(id).is_none_or(|b| !b.baby || b.pos.distance(m.pos) > SIGHT)) {
-            m.hito.ride_to = None;
-        }
-        if m.hito.ride_to.is_none() && m.hito.ride_cd <= 0 {
-            m.hito.ride_cd = self.rng.range(200, 801);
-            m.hito.ride_to = scene
-                .bodies
-                .iter()
-                .filter(|b| b.kind == mk::YAMA_INOSHISHI && b.baby && b.pos.distance(m.pos) <= SIGHT)
-                .filter(|b| shared::path::sees(&self.world, eye, b.pos + Vec3::Y * b.h * 0.85))
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                .map(|b| b.id);
-        }
-        let b = scene.body(m.hito.ride_to?)?;
-        if Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z).length() < b.hw + m.dims().0 + 0.6 {
-            acts.push(Act::HitoRide(m.id, b.id));
-            m.hito.ride_to = None;
-            m.hito.ride_t = self.rng.range(200, 601);
-            return Some((Vec3::ZERO, None));
-        }
-        let want = steer(&self.world, m, b.pos, speed * mk::pace(0.8), self.rules.difficulty, &mut self.rng, paths);
-        let dir = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z).normalize_or_zero();
-        Some((want, Some(dir)))
-    }
-
     /// G23 : le petit se hisse sur le marcassin, ou sur le plus haut des petits qui y sont deja (Piglin.startRiding,
     /// trois etages au plus).
     pub(super) fn hito_mount(&mut self, rider: u32, base: u32) {
@@ -661,14 +347,6 @@ impl Server {
             r.seat = Some(top);
         }
         self.announce_seats(top);
-    }
-
-    /// G23 : le petit perche compte son temps de monte, puis descend.
-    pub(super) fn hito_seated(&mut self, m: &mut Mob) {
-        m.hito.ride_t -= 1;
-        if m.hito.ride_t <= 0 || m.age >= 0.0 {
-            m.seat = None;
-        }
     }
 
     /// Un inoshishi-bito a lance une chasse : les adultes des siens a 16 blocs ne chasseront plus de 30 a 120 s
@@ -826,6 +504,323 @@ impl Server {
                     _ => m.hand = Some(axe()),
                 }
             }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Il a fini d'admirer : l'adulte jette ce qu'il troque vers qui lui a donne l'or (ou le joueur le plus proche qu'il
+    /// voit), le petit garde le lingot ; son arme reprend sa main.
+    fn hito_done(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
+        let held = m.hand.take();
+        m.hand = m.hito.weapon.take();
+        // G23 : ce qui n'est pas le lingot, il le garde (et rend ce qui ne tient plus) ; le petit garde aussi le lingot.
+        if m.age < 0.0 || held.is_some_and(|st| st.id != items::GOLD_INGOT) {
+            if let Some(st) = held.and_then(|st| stow(m, st)) {
+                let a = self.rng.d() * std::f64::consts::TAU;
+                self.spawn_drop(m.pos + Vec3::Y * 1.2, Vec3::new(a.sin(), 0.6, a.cos()) * 3.0, st, 0.5);
+            }
+            m.hito.giver = None;
+            return;
+        }
+        let from = m.pos + Vec3::Y * (m.dims().1 * 0.85 - 0.3);
+        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
+        let to = m
+            .hito
+            .giver
+            .and_then(|g| players.iter().find(|p| p.0 == g && p.1.distance(m.pos) <= SIGHT))
+            .or_else(|| players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= SIGHT && shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.5)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))))
+            .map(|p| p.1);
+        let dir = match to {
+            Some(t) => Vec3::new(t.x - m.pos.x, 0.0, t.z - m.pos.z).normalize_or_zero(),
+            None => {
+                let a = self.rng.d() * std::f64::consts::TAU;
+                Vec3::new(a.sin(), 0.0, a.cos())
+            }
+        };
+        let st = barter(&mut self.rng);
+        self.spawn_drop(from, dir * 6.0 + Vec3::Y * 2.0, st, 0.5);
+        self.sound(cell(m.pos), shared::proto::sound::HITO, 1);
+        m.hito.giver = None;
+    }
+
+    /// Un tick du peuple sanglier : sa conversion hors de Yomi, l'or, la fuite, le combat, la chasse.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn hito_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        let brute = m.kind == mk::INOSHISHI_MUSHA;
+        let baby = m.age < 0.0;
+        m.hito.hit_cd -= 1;
+        m.hito.anger -= 1;
+        m.hito.admire_off -= 1;
+        m.hito.hunted -= 1;
+        m.hito.party -= 1;
+        m.hito.ride_cd -= 1;
+        // G23 : sa danse se voit (Piglin.DATA_IS_DANCING).
+        let dancing = m.hito.party > 0 && m.hito.dance;
+        if dancing != m.hito.shown_dance {
+            m.hito.shown_dance = dancing;
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: dancing as i16 }));
+        }
+        // Hors de Yomi, il devient gaki, avec ce qu'il porte (AbstractPiglin.finishConversion).
+        if self.srv.dim != 1 {
+            m.hito.away += 1;
+            if m.hito.away > CONVERT {
+                if let Some(st) = stop_admiring(m) {
+                    acts.push(Act::Drop(m.pos + Vec3::Y, st));
+                }
+                let musha = m.kind == mk::INOSHISHI_MUSHA;
+                m.kind = mk::GAKI;
+                m.hp = m.max_hp();
+                (m.target, m.nob.foe, m.panic) = (None, None, 0.0);
+                m.nob.bow = nobushi::Bow::Empty;
+                acts.push(Act::Send(Server::mob_msg(m)));
+                if musha {
+                    self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_MUSHA_GAKI);
+                } else {
+                    self.sound(cell(m.pos), shared::proto::sound::HITO, 3);
+                }
+                return None;
+            }
+        } else {
+            m.hito.away = 0;
+        }
+        if let Some(p) = m.target.take() {
+            m.nob.foe = Some(Foe::Player(p));
+        }
+        // Le petit frappe s'enfuit (voir `hito_struck`).
+        if m.panic > 0.0 {
+            return None;
+        }
+        let (hw, mh) = m.dims();
+        let eye = m.pos + Vec3::Y * mh * 0.85;
+        // Il admire l'or qu'il tient, sans bouger.
+        if m.hito.admire > 0 {
+            m.hito.admire -= 1;
+            if m.hito.admire == 0 {
+                self.hito_done(m, players);
+            }
+            return Some((Vec3::ZERO, None));
+        }
+        if !brute && m.hito.admire_off <= 0 && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            // G23 : tout ce qu'il aime, pas seulement le lingot (PiglinAi.wantsToPickup) ; il le prend un a un.
+            let gold = |d: &&crate::Drop| loved(d.stack.id) && d.age >= d.delay && self.reste(d) > 0;
+            // Le lingot qu'il touche : il le prend (sa boite elargie d'un bloc sur les cotes).
+            let touched = self.srv.drops.iter().filter(gold).find(|d| (d.pos.x - m.pos.x).abs() <= hw + 1.0 && (d.pos.z - m.pos.z).abs() <= hw + 1.0 && d.pos.y >= m.pos.y - 0.1 && d.pos.y <= m.pos.y + mh + 0.1).map(|d| d.id);
+            if let Some(id) = touched {
+                let took = self.srv.drops.iter().find(|d| d.id == id).map_or(Stack::new(items::GOLD_INGOT, 1), |d| Stack { n: 1, ..d.stack });
+                self.prendre(id, 1);
+                hold_loved(m, took, None);
+                self.sound(cell(m.pos), shared::proto::sound::HITO, 0);
+                return Some((Vec3::ZERO, None));
+            }
+            // Celui qu'il voit a 9 blocs : il y court (10 s au plus, puis il y renonce 10 s).
+            let seen = self.srv.drops.iter().filter(gold).filter(|d| d.pos.distance(m.pos) <= WANT && shared::path::sees(&self.srv.world, eye, d.pos + Vec3::Y * 0.2)).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))).map(|d| (d.id, d.pos));
+            match seen {
+                Some((id, at)) => {
+                    if m.hito.seek != Some(id) {
+                        (m.hito.seek, m.hito.seek_t) = (Some(id), 0);
+                    }
+                    m.hito.seek_t += 1;
+                    if m.hito.seek_t > 200 {
+                        (m.hito.seek, m.hito.admire_off) = (None, 200);
+                    } else {
+                        let want = steer(&self.srv.world, m, at, speed, self.srv.rules.difficulty, &mut self.rng, paths);
+                        let dir = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).normalize_or_zero();
+                        return Some((want, Some(dir)));
+                    }
+                }
+                None => m.hito.seek = None,
+            }
+        }
+        // Il fuit le gaki et le tatari-gami a moins de 6 blocs, 5 a 7 s.
+        if !brute {
+            let scary = scene.bodies.iter().filter(|b| matches!(b.kind, mk::GAKI | mk::TATARIGAMI) && b.pos.distance(m.pos) < 6.0).find(|b| shared::path::sees(&self.srv.world, eye, b.pos + Vec3::Y * b.h * 0.85)).map(|b| b.pos);
+            if let Some(p) = scary {
+                (m.hito.flee, m.hito.from) = (self.rng.range(100, 141), p);
+                m.nob.foe = None;
+            }
+            if m.hito.flee > 0 {
+                m.hito.flee -= 1;
+                let away = Vec3::new(m.pos.x - m.hito.from.x, 0.0, m.pos.z - m.hito.from.z).normalize_or_zero();
+                return Some((away * speed, Some(away)));
+            }
+        }
+        // Le petit ne se bat pas ; il fete, puis chevauche un marcassin (ou un autre petit) de temps en temps.
+        if baby {
+            m.nob.foe = None;
+            if let Some(w) = self.hito_party(m, speed, paths) {
+                return Some(w);
+            }
+            return self.hito_ride(m, scene, eye, speed, paths, acts);
+        }
+        let at = |f: Foe| match f {
+            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
+            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
+        };
+        // G23 : sa cible tombee, il va feter sur place 15 s (StartCelebratingIfTargetDead) ; un yama-inoshishi abattu,
+        // il danse une fois sur dix (PiglinAi.wantsToDance).
+        if let Some(f) = m.nob.foe {
+            let fell = match f {
+                Foe::Player(p) => !players.iter().any(|x| x.0 == p),
+                Foe::Mob(id) => scene.body(id).is_none(),
+            };
+            if fell {
+                if let Some((p, boar)) = m.hito.last.take() {
+                    (m.hito.party, m.hito.party_at, m.hito.party_to) = (300, p, None);
+                    m.hito.dance = boar && self.rng.d() < 0.1;
+                    self.sound(cell(m.pos), shared::proto::sound::HITO, 4);
+                }
+                m.nob.foe = None;
+            } else if let Some((p, _, _)) = at(f) {
+                m.hito.last = Some((p, matches!(f, Foe::Mob(id) if scene.body(id).is_some_and(|b| b.kind == mk::YAMA_INOSHISHI))));
+            }
+        }
+        let range = m.follow_range();
+        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > range * 2.0)) {
+            m.nob.foe = None;
+        }
+        // Sa colere passee, il laisse en paix qui porte de l'or.
+        if !brute && m.hito.anger <= 0 && matches!(m.nob.foe, Some(Foe::Player(p)) if self.wears_gold(p)) {
+            m.nob.foe = None;
+        }
+        // Sa cible, une fois sur dix : le gashadokuro qu'il voit, sinon le joueur sans or (le musha : tout joueur).
+        if m.nob.foe.is_none() && self.rng.range(0, 10) == 0 {
+            let sees = |p: Vec3, h: f64| shared::path::sees(&self.srv.world, eye, p + Vec3::Y * h * 0.85);
+            let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
+            let nemesis = scene.bodies.iter().filter(|b| b.kind == mk::GASHADOKURO && b.pos.distance(m.pos) <= SIGHT && sees(b.pos, b.h)).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
+            let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= SIGHT && (brute || !self.wears_gold(p.0)) && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
+            m.nob.foe = nemesis.or(player);
+            m.nob.seen = 0;
+            // Le musha qui prend quelqu'un pour cible se fache (PiglinBrute : angry).
+            if brute && m.nob.foe.is_some() {
+                self.sound(cell(m.pos), shared::proto::sound::BETE, shared::proto::sound::BETE_MUSHA_FACHE);
+            }
+        }
+        // Sinon il chasse le yama-inoshishi adulte qu'il voit, si nul des siens n'a chasse depuis peu.
+        if m.nob.foe.is_none() && !brute && m.hito.hunted <= 0 && self.rng.range(0, 10) == 0 {
+            let prey = scene
+                .bodies
+                .iter()
+                .filter(|b| b.kind == mk::YAMA_INOSHISHI && !b.baby && b.pos.distance(m.pos) <= SIGHT)
+                .filter(|b| shared::path::sees(&self.srv.world, eye, b.pos + Vec3::Y * b.h * 0.85))
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
+            if let Some(b) = prey {
+                m.nob.foe = Some(Foe::Mob(b.id));
+                m.hito.hunted = self.rng.range(600, 2401);
+                acts.push(Act::Hunted(m.pos, m.id));
+            }
+        }
+        let Some(foe) = m.nob.foe else {
+            if m.nob.bow != nobushi::Bow::Empty && !matches!(m.nob.bow, nobushi::Bow::Charged(_) | nobushi::Bow::Ready) {
+                m.nob.bow = nobushi::Bow::Empty;
+            }
+            // Les onibi : il s'en eloigne.
+            m.hito.scan -= 1;
+            if m.hito.scan <= 0 && !brute {
+                m.hito.scan = 20;
+                m.hito.repel = self.hito_repellent(m.pos);
+            }
+            if let Some(r) = m.hito.repel.filter(|_| !brute) {
+                let away = Vec3::new(m.pos.x - r.x, 0.0, m.pos.z - r.z).normalize_or_zero();
+                return Some((away * speed, Some(away)));
+            }
+            m.hito.last = None;
+            return self.hito_party(m, speed, paths);
+        };
+        let (goal, h, thw) = at(foe)?;
+        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        let sees = shared::path::sees(&self.srv.world, eye, goal + Vec3::Y * h * 0.85);
+        // Au dokyu : il approche, recule a moins de 5 blocs, bande et tire.
+        if m.hand.is_some_and(|st| st.id == items::DOKYU) {
+            if sees != (m.nob.seen > 0) {
+                m.nob.seen = 0;
+            }
+            m.nob.seen += if sees { 1 } else { -1 };
+            let waiting = matches!(m.nob.bow, nobushi::Bow::Charged(_));
+            let far = (m.pos.distance_squared(goal) > 64.0 || m.nob.seen < 5) && !waiting;
+            let want = if far {
+                let k = if m.nob.bow == nobushi::Bow::Empty { 1.0 } else { 0.5 };
+                steer(&self.srv.world, m, goal, speed * mk::pace(k), self.srv.rules.difficulty, &mut self.rng, paths)
+            } else if flat.length() < BACK_OFF {
+                -dir * speed * mk::pace(0.75)
+            } else {
+                Vec3::ZERO
+            };
+            self.dokyu_tick(m, goal, h, flat, sees, far, acts);
+            return Some((want, Some(dir)));
+        }
+        // Au corps a corps : il court et frappe une fois par seconde.
+        let reach = flat.x.abs() < hw + thw + 0.8 && flat.z.abs() < hw + thw + 0.8 && goal.y < m.pos.y + mh && goal.y + h > m.pos.y;
+        let want = if flat.length() > hw + thw + 0.3 { steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+        if reach && m.hito.hit_cd <= 0 && sees {
+            m.hito.hit_cd = HIT_CD;
+            let dmg = m.melee() + m.hand.as_ref().map_or(0.0, oni::weapon_bonus);
+            let knock = dir * 4.0 + Vec3::Y * 2.0;
+            acts.push(match foe {
+                Foe::Player(p) => Act::Hurt(p, dmg, knock, m.id),
+                Foe::Mob(v) => Act::Hack(v, dmg, knock, m.id),
+            });
+        }
+        Some((want, Some(dir)))
+    }
+
+    /// G23 : il fete (CELEBRATE) : il va au lieu de la chute, a 2 blocs pres ; s'il danse, il y tourne a 4 blocs pres,
+    /// plus lentement (0,6).
+    fn hito_party(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        if m.hito.party <= 0 {
+            m.hito.party_to = None;
+            return None;
+        }
+        let near = if m.hito.dance { 4.0 } else { 2.0 };
+        let flat = |a: Vec3, b: Vec3| Vec3::new(a.x - b.x, 0.0, a.z - b.z).length();
+        if m.hito.party_to.is_none_or(|t| flat(t, m.pos) < 0.8 && m.hito.dance) {
+            let (dx, dz) = ((self.rng.d() * 2.0 - 1.0) * near, (self.rng.d() * 2.0 - 1.0) * near);
+            m.hito.party_to = Some(m.hito.party_at + Vec3::new(dx, 0.0, dz));
+        }
+        let to = m.hito.party_to?;
+        if flat(m.hito.party_at, m.pos) <= near && !m.hito.dance {
+            return Some((Vec3::ZERO, None));
+        }
+        let pace = if m.hito.dance { 0.6 } else { 1.0 };
+        let want = steer(&self.srv.world, m, to, speed * mk::pace(pace), self.srv.rules.difficulty, &mut self.rng, paths);
+        let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
+        Some((want, Some(dir)))
+    }
+
+    /// G23 : le petit chevauche (PiglinAi RIDE) : toutes les 10 a 40 s, il va au marcassin (yama-inoshishi petit) qu'il
+    /// voit a 16 blocs, y monte (sur le plus haut des petits deja perches, trois au plus), et y reste 10 a 30 s.
+    fn hito_ride(&mut self, m: &mut Mob, scene: &compagnons::Scene, eye: Vec3, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        if m.hito.ride_to.is_some_and(|id| scene.body(id).is_none_or(|b| !b.baby || b.pos.distance(m.pos) > SIGHT)) {
+            m.hito.ride_to = None;
+        }
+        if m.hito.ride_to.is_none() && m.hito.ride_cd <= 0 {
+            m.hito.ride_cd = self.rng.range(200, 801);
+            m.hito.ride_to = scene
+                .bodies
+                .iter()
+                .filter(|b| b.kind == mk::YAMA_INOSHISHI && b.baby && b.pos.distance(m.pos) <= SIGHT)
+                .filter(|b| shared::path::sees(&self.srv.world, eye, b.pos + Vec3::Y * b.h * 0.85))
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|b| b.id);
+        }
+        let b = scene.body(m.hito.ride_to?)?;
+        if Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z).length() < b.hw + m.dims().0 + 0.6 {
+            acts.push(Act::HitoRide(m.id, b.id));
+            m.hito.ride_to = None;
+            m.hito.ride_t = self.rng.range(200, 601);
+            return Some((Vec3::ZERO, None));
+        }
+        let want = steer(&self.srv.world, m, b.pos, speed * mk::pace(0.8), self.srv.rules.difficulty, &mut self.rng, paths);
+        let dir = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z).normalize_or_zero();
+        Some((want, Some(dir)))
+    }
+
+    /// G23 : le petit perche compte son temps de monte, puis descend.
+    pub(super) fn hito_seated(&mut self, m: &mut Mob) {
+        m.hito.ride_t -= 1;
+        if m.hito.ride_t <= 0 || m.age >= 0.0 {
+            m.seat = None;
         }
     }
 }

@@ -100,6 +100,40 @@ impl Server {
         }
     }
 
+    /// EPICUBE_DEMO=higuma : une plaine de neige devant le joueur, deux adultes (l'un fige, dresse) a plus de 10 blocs,
+    /// et deux oursons.
+    pub(crate) fn demo_higuma(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for z in -3..=14 {
+            for x in -10i32..=10 {
+                let p = [o[0] + x, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[1] >> 4));
+                for dy in -3..30 {
+                    let b = match dy {
+                        _ if dy >= 0 => AIR,
+                        -1 => SNOW,
+                        _ => DIRT,
+                    };
+                    self.world.set([p[0], o[1] + dy, p[1]], b, 0);
+                }
+            }
+        }
+        self.world.updates.clear();
+        for (x, z, baby, stand) in [(-3.0, 11.5, false, false), (3.0, 12.5, false, true), (-1.0, 9.5, true, false), (5.0, 10.0, true, false)] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::HIGUMA, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + z), if baby { -mk::BABY_TIME } else { 0.0 }, 30.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.yaw = std::f64::consts::PI;
+                m.higuma.standing = stand;
+                m.higuma.still = stand;
+                m.wander = Vec3::ZERO;
+                m.timer = 1e9;
+            }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
     /// Un tick de higuma adulte. Renvoie sa vitesse voulue et son regard quand il poursuit quelqu'un.
     pub(super) fn higuma_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         if m.age < 0.0 {
@@ -150,7 +184,7 @@ impl Server {
         } else {
             m.higuma.standing = false;
         }
-        Some((steer(&self.world, m, to, speed * mk::pace(1.25), self.rules.difficulty, &mut self.rng, paths), Some(dir)))
+        Some((steer(&self.srv.world, m, to, speed * mk::pace(1.25), self.srv.rules.difficulty, &mut self.rng, paths), Some(dir)))
     }
 
     /// Sans joueur a poursuivre, l'adulte chasse le kitsune : une chance sur dix par tick de choisir le plus proche
@@ -171,39 +205,7 @@ impl Server {
             m.atk_cd = 1.0;
             acts.push(Act::Bite(b.id, mk::melee(mk::HIGUMA), dir, m.id));
         }
-        Some((steer(&self.world, m, b.pos, speed * mk::pace(1.25), self.rules.difficulty, &mut self.rng, paths), Some(dir)))
-    }
-
-    /// EPICUBE_DEMO=higuma : une plaine de neige devant le joueur, deux adultes (l'un fige, dresse) a plus de 10 blocs,
-    /// et deux oursons.
-    pub(crate) fn demo_higuma(&mut self) {
-        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
-        for z in -3..=14 {
-            for x in -10i32..=10 {
-                let p = [o[0] + x, o[2] + z];
-                self.world.ensure((p[0] >> 4, p[1] >> 4));
-                for dy in -3..30 {
-                    let b = match dy {
-                        _ if dy >= 0 => AIR,
-                        -1 => SNOW,
-                        _ => DIRT,
-                    };
-                    self.world.set([p[0], o[1] + dy, p[1]], b, 0);
-                }
-            }
-        }
-        self.world.updates.clear();
-        for (x, z, baby, stand) in [(-3.0, 11.5, false, false), (3.0, 12.5, false, true), (-1.0, 9.5, true, false), (5.0, 10.0, true, false)] {
-            let id = self.next_drop;
-            self.spawn_mob(mk::HIGUMA, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + z), if baby { -mk::BABY_TIME } else { 0.0 }, 30.0);
-            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
-                m.yaw = std::f64::consts::PI;
-                m.higuma.standing = stand;
-                m.higuma.still = stand;
-                m.wander = Vec3::ZERO;
-                m.timer = 1e9;
-            }
-        }
+        Some((steer(&self.srv.world, m, b.pos, speed * mk::pace(1.25), self.srv.rules.difficulty, &mut self.rng, paths), Some(dir)))
     }
 }
 
@@ -256,6 +258,10 @@ mod tests {
         }
         assert_eq!(srv.clients[&1].hp, 20.0, "seul, il est neutre");
         assert!(mob(&srv, a).higuma.anger.is_none());
+        // Il a pu s'eloigner en flanant (le champ de neige est suspendu) : il revient pres de l'endroit de l'ourson.
+        if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == a) {
+            (m.pos, m.vel) = (at, Vec3::ZERO);
+        }
         bear(&mut srv, at + Vec3::new(-2.0, 0.0, 0.0), true);
         let mut stood = false;
         let mut hit = false;

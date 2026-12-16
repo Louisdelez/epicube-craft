@@ -116,205 +116,6 @@ impl Server {
         keeps.then(|| (shoulder(c.pos, c.yaw, side), c.hp))
     }
 
-    /// LandOnOwnersShoulderGoal : son corps touche celui de son maitre, au sol ; une epaule libre, la gauche d'abord.
-    fn mejiro_lands(&mut self, m: &mut Mob, oid: u32) -> bool {
-        if m.pet.sitting || m.leash.to.is_some() || m.mejiro.cooldown > 0 {
-            return false;
-        }
-        let (hw, h) = m.dims();
-        let Some(c) = self.clients.get(&oid) else { return false };
-        let p = Vec3::from(c.pos);
-        if !c.ready || c.dead || !c.on_ground || c.fly || c.mode == shared::rules::SPECTATOR || c.riding.is_some() || c.sleeping.is_some() || self.in_water_at(p) {
-            return false;
-        }
-        let touch = (m.pos.x - p.x).abs() < hw + 0.3 && (m.pos.z - p.z).abs() < hw + 0.3 && m.pos.y < p.y + 1.8 && m.pos.y + h > p.y;
-        if !touch {
-            return false;
-        }
-        let Some(side) = c.shoulders.iter().position(|s| s.is_none()) else { return false };
-        let (hp, at) = (c.hp, shoulder(c.pos, c.yaw, side));
-        if let Some(c) = self.clients.get_mut(&oid) {
-            c.shoulders[side] = Some(m.id);
-        }
-        m.mejiro.perch = Some((oid, side));
-        m.mejiro.owner_hp = hp;
-        m.mejiro.goal = None;
-        m.mejiro.flying = false;
-        m.pet.following = false;
-        m.pos = at;
-        m.vel = Vec3::ZERO;
-        self.sound(cell(at), shared::proto::sound::MEJIRO, S_LAND);
-        true
-    }
-
-    /// Parrot.imitateNearbyMobs et getAmbient : la voix d'un monstre proche, rarement celle d'un absent.
-    fn mejiro_imitate(&mut self, m: &Mob, scene: &compagnons::Scene) {
-        if self.rules.difficulty == shared::rules::PEACEFUL {
-            return;
-        }
-        let kind = if self.rng.range(0, 800) == 0 {
-            let near: Vec<u8> = scene.bodies.iter().filter(|b| imitates(b.kind) && b.pos.distance(m.pos) <= 20.0).map(|b| b.kind).collect();
-            (!near.is_empty()).then(|| near[self.rng.range(0, near.len() as i32) as usize])
-        } else if self.rng.range(0, 100_000) == 0 {
-            Some(IMITATED[self.rng.range(0, IMITATED.len() as i32) as usize])
-        } else {
-            None
-        };
-        if let Some(k) = kind {
-            self.sound(cell(m.pos), shared::proto::sound::MEJIRO, S_IMITATE + k);
-        }
-    }
-
-    /// Un lieu ou voler : la cime d'un arbre a 8 blocs si l'on en trouve une, sinon un point au-dessus du sol.
-    fn mejiro_spot(&mut self, at: Vec3) -> Option<Vec3> {
-        let c = cell(at);
-        let mut plain = None;
-        for _ in 0..10 {
-            let (x, z) = (c[0] + self.rng.range(-8, 9), c[2] + self.rng.range(-8, 9));
-            for y in (c[1] - 6..=c[1] + 6).rev() {
-                let Some((b, bm)) = self.world.get([x, y, z]) else { break };
-                if b == AIR {
-                    continue;
-                }
-                if matches!(b, WATER | LAVA) || !blocks::solid(b, bm) {
-                    break;
-                }
-                let top = Vec3::new(x as f64 + 0.5, y as f64 + 1.0, z as f64 + 0.5);
-                if shared::woods::is_leaves(b) || shared::woods::is_log(b) {
-                    return Some(top);
-                }
-                if plain.is_none() {
-                    plain = Some(top + Vec3::Y * self.rng.range(0, 4) as f64);
-                }
-                break;
-            }
-        }
-        plain
-    }
-
-    /// Un tick de mejiro.
-    pub(super) fn mejiro_step(&mut self, m: &mut Mob, scene: &compagnons::Scene) {
-        let (hw, h) = m.dims();
-        m.mejiro.cooldown -= 1;
-        self.mejiro_imitate(m, scene);
-        // Sur l'epaule : il y reste tant que son maitre l'y garde.
-        if let Some((pid, side)) = m.mejiro.perch {
-            if let Some((at, hp)) = self.mejiro_held(m, pid, side) {
-                m.mejiro.owner_hp = hp;
-                m.pos = at;
-                m.vel = Vec3::ZERO;
-                m.on_ground = false;
-                m.yaw = self.clients.get(&pid).map_or(m.yaw, |c| c.yaw);
-                return;
-            }
-            m.mejiro.perch = None;
-            m.mejiro.cooldown = LAND_COOLDOWN;
-            m.mejiro.flying = true;
-            if let Some(c) = self.clients.get_mut(&pid) {
-                c.shoulders[side.min(1)] = None;
-            }
-            self.sound(cell(m.pos), shared::proto::sound::MEJIRO, S_LEAVE);
-        }
-        let owner = m.pet.owner.as_ref().and_then(|k| scene.owners.get(k)).map(|o| (o.id, o.pos));
-        let mut want: Option<(Vec3, f64)> = None;
-        if m.panic > 0.0 {
-            // Frappe : il s'envole plus haut, loin de qui l'a frappe.
-            m.panic -= DT;
-            if m.mejiro.goal.is_none_or(|g| g.y < m.pos.y) {
-                let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
-                m.mejiro.goal = Some(m.pos + away * 5.0 + Vec3::Y * 4.0);
-            }
-            m.pet.sitting = false;
-        } else if !m.pet.sitting {
-            if let Some((oid, opos)) = owner {
-                if self.mejiro_lands(m, oid) {
-                    return;
-                }
-                // FollowOwnerGoal (1, 5, 1) : des 5 blocs jusqu'a 1 ; au-dela de 12, d'un bond.
-                let d = opos.distance(m.pos);
-                if !m.pet.following && d > 5.0 && m.leash.to.is_none() {
-                    m.pet.following = true;
-                }
-                if m.pet.following {
-                    if d < 1.0 {
-                        m.pet.following = false;
-                    } else if d > 12.0 {
-                        if compagnons::leap_to(&self.world, m, opos, &mut self.rng) {
-                            m.vel = Vec3::ZERO;
-                        }
-                    } else {
-                        want = Some((opos + Vec3::Y * 0.5, FLY));
-                        m.mejiro.goal = None;
-                    }
-                }
-            }
-            // FollowMobGoal (1, 3, 7) : une autre creature a 7 blocs, jusqu'a 3.
-            if want.is_none() {
-                if m.mejiro.follow.is_some_and(|f| scene.body(f).is_none_or(|b| b.pos.distance(m.pos) > 7.0)) {
-                    m.mejiro.follow = None;
-                }
-                if m.mejiro.follow.is_none() && self.rng.range(0, 40) == 0 {
-                    m.mejiro.follow = scene
-                        .bodies
-                        .iter()
-                        .filter(|b| b.id != m.id && b.kind != mk::MEJIRO && b.pos.distance(m.pos) <= 7.0)
-                        .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                        .map(|b| b.id);
-                }
-                if let Some(b) = m.mejiro.follow.and_then(|f| scene.body(f)) {
-                    if b.pos.distance(m.pos) > 3.0 {
-                        want = Some((b.pos + Vec3::Y * b.h, WANDER));
-                        m.mejiro.goal = None;
-                    }
-                }
-            }
-            // Sinon, de temps en temps, il s'envole vers un arbre.
-            if want.is_none() && m.mejiro.goal.is_none() && m.on_ground && self.rng.range(0, 120) == 0 {
-                m.mejiro.goal = self.mejiro_spot(m.pos);
-            }
-        } else {
-            m.mejiro.goal = None;
-        }
-        if m.mejiro.goal.is_some_and(|g| g.distance(m.pos) < 0.8) {
-            m.mejiro.goal = None;
-        }
-        let target = want.or(m.mejiro.goal.map(|g| (g, WANDER)));
-        if let Some((t, speed)) = target {
-            let d = t - m.pos;
-            let v = if d.length() < 0.6 { Vec3::ZERO } else { d.normalize_or_zero() * speed };
-            m.vel += (v - m.vel) * 0.15;
-            m.mejiro.flying = true;
-            if self.rng.range(0, 30) == 0 {
-                self.sound(cell(m.pos), shared::proto::sound::MEJIRO, S_FLAP);
-            }
-        } else {
-            // Il plane en tombant.
-            m.vel.x *= 0.8;
-            m.vel.z *= 0.8;
-            m.vel.y = (m.vel.y - 9.8 * DT).max(-1.8);
-        }
-        // Il fuit l'eau vers le haut.
-        if self.in_water_at(m.pos) {
-            m.vel.y = m.vel.y.max(2.0);
-        }
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-        if m.on_ground && target.is_none() {
-            m.mejiro.flying = false;
-        }
-        if r.hit_wall && m.mejiro.goal.is_some() && self.rng.range(0, 20) == 0 {
-            m.mejiro.goal = None;
-        }
-        if m.vel.x.abs() + m.vel.z.abs() > 0.1 {
-            m.yaw = m.vel.x.atan2(m.vel.z);
-        } else if let Some((_, opos)) = owner.filter(|_| !m.pet.sitting) {
-            let d = opos - m.pos;
-            if d.length() < 8.0 && d.length() > 0.1 {
-                m.yaw = d.x.atan2(d.z);
-            }
-        }
-    }
-
     /// Clic droit sur un mejiro (Parrot.mobInteract). Vrai s'il a ete traite.
     pub(crate) fn mejiro_interact(&mut self, id: u32, mob_id: u32) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
@@ -400,6 +201,213 @@ impl Server {
                 m.mejiro.flying = v == 3;
                 m.mejiro.goal = (v == 3).then(|| m.pos + Vec3::new(1.0, 5.0, 4.0));
                 m.mejiro.cooldown = i32::MAX;
+            }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// LandOnOwnersShoulderGoal : son corps touche celui de son maitre, au sol ; une epaule libre, la gauche d'abord.
+    fn mejiro_lands(&mut self, m: &mut Mob, oid: u32) -> bool {
+        if m.pet.sitting || m.leash.to.is_some() || m.mejiro.cooldown > 0 {
+            return false;
+        }
+        let (hw, h) = m.dims();
+        let Some(c) = self.srv.clients.get(&oid) else { return false };
+        let p = Vec3::from(c.pos);
+        if !c.ready || c.dead || !c.on_ground || c.fly || c.mode == shared::rules::SPECTATOR || c.riding.is_some() || c.sleeping.is_some() || self.in_water_at(p) {
+            return false;
+        }
+        let touch = (m.pos.x - p.x).abs() < hw + 0.3 && (m.pos.z - p.z).abs() < hw + 0.3 && m.pos.y < p.y + 1.8 && m.pos.y + h > p.y;
+        if !touch {
+            return false;
+        }
+        let Some(side) = (0..c.shoulders.len()).find(|i| c.shoulders[*i].is_none() && !self.part.epaules.contains(&(oid, *i))) else { return false };
+        let (hp, at) = (c.hp, shoulder(c.pos, c.yaw, side));
+        self.part.epaules.insert((oid, side));
+        let id = m.id;
+        self.plus(move |s| {
+            if let Some(c) = s.clients.get_mut(&oid) {
+                c.shoulders[side] = Some(id);
+            }
+        });
+        m.mejiro.perch = Some((oid, side));
+        m.mejiro.owner_hp = hp;
+        m.mejiro.goal = None;
+        m.mejiro.flying = false;
+        m.pet.following = false;
+        m.pos = at;
+        m.vel = Vec3::ZERO;
+        self.sound(cell(at), shared::proto::sound::MEJIRO, S_LAND);
+        true
+    }
+
+    /// Parrot.imitateNearbyMobs et getAmbient : la voix d'un monstre proche, rarement celle d'un absent.
+    fn mejiro_imitate(&mut self, m: &Mob, scene: &compagnons::Scene) {
+        if self.srv.rules.difficulty == shared::rules::PEACEFUL {
+            return;
+        }
+        let kind = if self.rng.range(0, 800) == 0 {
+            let near: Vec<u8> = scene.bodies.iter().filter(|b| imitates(b.kind) && b.pos.distance(m.pos) <= 20.0).map(|b| b.kind).collect();
+            (!near.is_empty()).then(|| near[self.rng.range(0, near.len() as i32) as usize])
+        } else if self.rng.range(0, 100_000) == 0 {
+            Some(IMITATED[self.rng.range(0, IMITATED.len() as i32) as usize])
+        } else {
+            None
+        };
+        if let Some(k) = kind {
+            self.sound(cell(m.pos), shared::proto::sound::MEJIRO, S_IMITATE + k);
+        }
+    }
+
+    /// Un lieu ou voler : la cime d'un arbre a 8 blocs si l'on en trouve une, sinon un point au-dessus du sol.
+    fn mejiro_spot(&mut self, at: Vec3) -> Option<Vec3> {
+        let c = cell(at);
+        let mut plain = None;
+        for _ in 0..10 {
+            let (x, z) = (c[0] + self.rng.range(-8, 9), c[2] + self.rng.range(-8, 9));
+            for y in (c[1] - 6..=c[1] + 6).rev() {
+                let Some((b, bm)) = self.srv.world.get([x, y, z]) else { break };
+                if b == AIR {
+                    continue;
+                }
+                if matches!(b, WATER | LAVA) || !blocks::solid(b, bm) {
+                    break;
+                }
+                let top = Vec3::new(x as f64 + 0.5, y as f64 + 1.0, z as f64 + 0.5);
+                if shared::woods::is_leaves(b) || shared::woods::is_log(b) {
+                    return Some(top);
+                }
+                if plain.is_none() {
+                    plain = Some(top + Vec3::Y * self.rng.range(0, 4) as f64);
+                }
+                break;
+            }
+        }
+        plain
+    }
+
+    /// Un tick de mejiro.
+    pub(super) fn mejiro_step(&mut self, m: &mut Mob, scene: &compagnons::Scene) {
+        let (hw, h) = m.dims();
+        m.mejiro.cooldown -= 1;
+        self.mejiro_imitate(m, scene);
+        // Sur l'epaule : il y reste tant que son maitre l'y garde.
+        if let Some((pid, side)) = m.mejiro.perch {
+            if let Some((at, hp)) = self.mejiro_held(m, pid, side) {
+                m.mejiro.owner_hp = hp;
+                m.pos = at;
+                m.vel = Vec3::ZERO;
+                m.on_ground = false;
+                m.yaw = self.srv.clients.get(&pid).map_or(m.yaw, |c| c.yaw);
+                return;
+            }
+            m.mejiro.perch = None;
+            m.mejiro.cooldown = LAND_COOLDOWN;
+            m.mejiro.flying = true;
+            self.plus(move |s| {
+                if let Some(c) = s.clients.get_mut(&pid) {
+                    c.shoulders[side.min(1)] = None;
+                }
+            });
+            self.sound(cell(m.pos), shared::proto::sound::MEJIRO, S_LEAVE);
+        }
+        let owner = m.pet.owner.as_ref().and_then(|k| scene.owners.get(k)).map(|o| (o.id, o.pos));
+        let mut want: Option<(Vec3, f64)> = None;
+        if m.panic > 0.0 {
+            // Frappe : il s'envole plus haut, loin de qui l'a frappe.
+            m.panic -= DT;
+            if m.mejiro.goal.is_none_or(|g| g.y < m.pos.y) {
+                let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
+                m.mejiro.goal = Some(m.pos + away * 5.0 + Vec3::Y * 4.0);
+            }
+            m.pet.sitting = false;
+        } else if !m.pet.sitting {
+            if let Some((oid, opos)) = owner {
+                if self.mejiro_lands(m, oid) {
+                    return;
+                }
+                // FollowOwnerGoal (1, 5, 1) : des 5 blocs jusqu'a 1 ; au-dela de 12, d'un bond.
+                let d = opos.distance(m.pos);
+                if !m.pet.following && d > 5.0 && m.leash.to.is_none() {
+                    m.pet.following = true;
+                }
+                if m.pet.following {
+                    if d < 1.0 {
+                        m.pet.following = false;
+                    } else if d > 12.0 {
+                        if compagnons::leap_to(&self.srv.world, m, opos, &mut self.rng) {
+                            m.vel = Vec3::ZERO;
+                        }
+                    } else {
+                        want = Some((opos + Vec3::Y * 0.5, FLY));
+                        m.mejiro.goal = None;
+                    }
+                }
+            }
+            // FollowMobGoal (1, 3, 7) : une autre creature a 7 blocs, jusqu'a 3.
+            if want.is_none() {
+                if m.mejiro.follow.is_some_and(|f| scene.body(f).is_none_or(|b| b.pos.distance(m.pos) > 7.0)) {
+                    m.mejiro.follow = None;
+                }
+                if m.mejiro.follow.is_none() && self.rng.range(0, 40) == 0 {
+                    m.mejiro.follow = scene
+                        .bodies
+                        .iter()
+                        .filter(|b| b.id != m.id && b.kind != mk::MEJIRO && b.pos.distance(m.pos) <= 7.0)
+                        .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                        .map(|b| b.id);
+                }
+                if let Some(b) = m.mejiro.follow.and_then(|f| scene.body(f)) {
+                    if b.pos.distance(m.pos) > 3.0 {
+                        want = Some((b.pos + Vec3::Y * b.h, WANDER));
+                        m.mejiro.goal = None;
+                    }
+                }
+            }
+            // Sinon, de temps en temps, il s'envole vers un arbre.
+            if want.is_none() && m.mejiro.goal.is_none() && m.on_ground && self.rng.range(0, 120) == 0 {
+                m.mejiro.goal = self.mejiro_spot(m.pos);
+            }
+        } else {
+            m.mejiro.goal = None;
+        }
+        if m.mejiro.goal.is_some_and(|g| g.distance(m.pos) < 0.8) {
+            m.mejiro.goal = None;
+        }
+        let target = want.or(m.mejiro.goal.map(|g| (g, WANDER)));
+        if let Some((t, speed)) = target {
+            let d = t - m.pos;
+            let v = if d.length() < 0.6 { Vec3::ZERO } else { d.normalize_or_zero() * speed };
+            m.vel += (v - m.vel) * 0.15;
+            m.mejiro.flying = true;
+            if self.rng.range(0, 30) == 0 {
+                self.sound(cell(m.pos), shared::proto::sound::MEJIRO, S_FLAP);
+            }
+        } else {
+            // Il plane en tombant.
+            m.vel.x *= 0.8;
+            m.vel.z *= 0.8;
+            m.vel.y = (m.vel.y - 9.8 * DT).max(-1.8);
+        }
+        // Il fuit l'eau vers le haut.
+        if self.in_water_at(m.pos) {
+            m.vel.y = m.vel.y.max(2.0);
+        }
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+        if m.on_ground && target.is_none() {
+            m.mejiro.flying = false;
+        }
+        if r.hit_wall && m.mejiro.goal.is_some() && self.rng.range(0, 20) == 0 {
+            m.mejiro.goal = None;
+        }
+        if m.vel.x.abs() + m.vel.z.abs() > 0.1 {
+            m.yaw = m.vel.x.atan2(m.vel.z);
+        } else if let Some((_, opos)) = owner.filter(|_| !m.pet.sitting) {
+            let d = opos - m.pos;
+            if d.length() < 8.0 && d.length() > 0.1 {
+                m.yaw = d.x.atan2(d.z);
             }
         }
     }

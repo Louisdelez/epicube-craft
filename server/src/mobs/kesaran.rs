@@ -122,158 +122,6 @@ impl Server {
             .map(|d| (d.id, d.pos))
     }
 
-    /// Il ramasse ce qui est a sa portee.
-    fn kesaran_pick(&mut self, m: &mut Mob) {
-        let Some(held) = m.hand else { return };
-        let (_, h) = m.dims();
-        let center = m.pos + Vec3::Y * h * 0.5;
-        let mut gone = Vec::new();
-        for d in self.drops.iter_mut() {
-            if d.age < d.delay || !alike(&held, &d.stack) || d.pos.distance(center) > REACH + h * 0.5 {
-                continue;
-            }
-            let n = room(&m.kesaran.bag, &d.stack).min(d.stack.n);
-            if n == 0 {
-                continue;
-            }
-            match &mut m.kesaran.bag {
-                Some(b) => b.n += n,
-                None => m.kesaran.bag = Some(Stack { n, ..d.stack }),
-            }
-            d.stack.n -= n;
-            if d.stack.n == 0 {
-                gone.push(d.id);
-            }
-        }
-        if !gone.is_empty() {
-            self.drops.retain(|d| !gone.contains(&d.id));
-            for id in gone {
-                self.broadcast(ServerMsg::DropRemove { id }, None);
-            }
-        }
-    }
-
-    /// Il lance son sac vers sa cible.
-    fn kesaran_throw(&mut self, m: &mut Mob, to: Vec3) {
-        let Some(st) = m.kesaran.bag.take() else { return };
-        let from = m.pos + Vec3::Y * 0.3;
-        let d = to - from;
-        let flat = Vec3::new(d.x, 0.0, d.z);
-        let vel = flat.normalize_or_zero() * (flat.length() * 1.5).min(4.0) + Vec3::Y * 2.0;
-        self.spawn_drop(from, vel, st, 0.5);
-        m.kesaran.pickup_cd = PICKUP_REST;
-        self.sound(cell(m.pos), shared::proto::sound::KESARAN, S_THROW);
-    }
-
-    /// Un tick de kesaran.
-    pub(super) fn kesaran_step(&mut self, m: &mut Mob, scene: &compagnons::Scene) {
-        let (hw, h) = m.dims();
-        m.kesaran.pickup_cd -= 1;
-        m.kesaran.dup_cd = (m.kesaran.dup_cd - 1).max(0);
-        if let Some((_, t)) = &mut m.kesaran.note {
-            *t -= 1;
-            if *t <= 0 {
-                m.kesaran.note = None;
-            }
-        }
-        // Il se soigne d'un point tous les 10 ticks.
-        m.timer += 1.0;
-        if m.timer >= 10.0 {
-            m.timer = 0.0;
-            m.hp = (m.hp + 1.0).min(m.max_hp());
-        }
-        if self.rng.range(0, 160) == 0 {
-            self.sound(cell(m.pos), shared::proto::sound::KESARAN, if m.hand.is_some() { S_AMBIENT_ITEM } else { S_AMBIENT });
-        }
-        let friend = m.kesaran.liked.as_ref().and_then(|k| scene.owners.get(k)).map(|o| o.pos).filter(|p| p.distance(m.pos) <= LIKED_RANGE);
-        let mut want: Option<(Vec3, f64)> = None;
-        if m.panic > 0.0 {
-            // Frappe : il s'envole, loin de qui l'a frappe.
-            m.panic -= DT;
-            let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
-            want = Some((m.pos + away * 4.0 + Vec3::Y * 2.0, FLY));
-        } else {
-            self.kesaran_pick(m);
-            let full = m.kesaran.bag.is_some_and(|b| b.n >= items::max_stack(b.id));
-            let seek = if full { None } else { self.kesaran_wanted(m, friend) };
-            if let Some((_, at)) = seek {
-                want = Some((at, FETCH));
-            } else if m.kesaran.bag.is_some() {
-                // Son sac a porter.
-                if let Some(t) = self.kesaran_target(m, scene) {
-                    if t.distance(m.pos + Vec3::Y * h * 0.5) <= THROW_RANGE {
-                        // Exploits de son ami : un objet rapporte, ou un kagami-mochi porte au taiko.
-                        let to_note = m.kesaran.note.is_some_and(|(p, t)| t > 0 && self.world.get(p).is_some_and(|(b, _)| b == blocks::NOTE));
-                        let cake = m.kesaran.bag.is_some_and(|b| b.id == shared::kagami::KAGAMI as u16);
-                        if let Some(f) = m.kesaran.liked.as_ref().and_then(|k| scene.owners.get(k)).map(|o| o.id) {
-                            use shared::emaki::ev;
-                            match (to_note, cake) {
-                                (false, _) => self.emaki_due.push((f, ev::ALLAY_DELIVER)),
-                                (true, true) => self.emaki_due.push((f, ev::ALLAY_CAKE)),
-                                _ => {}
-                            }
-                        }
-                        self.kesaran_throw(m, t);
-                    } else {
-                        want = Some((t, FLY));
-                    }
-                }
-            } else if let Some(p) = friend {
-                if p.distance(m.pos) > CLOSE {
-                    want = Some((p + Vec3::Y, FLY));
-                }
-            }
-        }
-        // Sans rien a faire, il vole au hasard, pres du sol.
-        if want.is_none() {
-            if m.kesaran.goal.is_some_and(|g| g.distance(m.pos) < 0.8) {
-                m.kesaran.goal = None;
-            }
-            if m.kesaran.goal.is_none() && self.rng.range(0, 80) == 0 {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                let r = 2.0 + self.rng.d() * 5.0;
-                let around = friend.unwrap_or(m.pos);
-                let mut g = around + Vec3::new(a.sin() * r, 0.0, a.cos() * r);
-                let c = cell(g);
-                let mut y = c[1] + 4;
-                while y > c[1] - 8 && self.world.get([c[0], y - 1, c[2]]).is_some_and(|(b, bm)| !blocks::solid(b, bm) && b != WATER && b != LAVA) {
-                    y -= 1;
-                }
-                g.y = y as f64 + 0.5 + self.rng.d() * 2.0;
-                m.kesaran.goal = Some(g);
-            }
-            want = m.kesaran.goal.map(|g| (g, WANDER));
-        } else {
-            m.kesaran.goal = None;
-        }
-        match want {
-            Some((t, speed)) => {
-                let d = t - m.pos;
-                let v = if d.length() < 0.5 { Vec3::ZERO } else { d.normalize_or_zero() * speed.min(d.length() * 4.0) };
-                m.vel += (v - m.vel) * 0.15;
-            }
-            // Il flotte sur place.
-            None => m.vel *= 0.8,
-        }
-        // Il fuit l'eau vers le haut.
-        if self.world.get(cell(m.pos)).is_some_and(|(b, _)| matches!(b, WATER | LAVA)) {
-            m.vel.y = m.vel.y.max(2.0);
-        }
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-        if r.hit_wall && m.kesaran.goal.is_some() && self.rng.range(0, 10) == 0 {
-            m.kesaran.goal = None;
-        }
-        if m.vel.x.abs() + m.vel.z.abs() > 0.1 {
-            m.yaw = m.vel.x.atan2(m.vel.z);
-        } else if let Some(p) = friend {
-            let d = p - m.pos;
-            if d.length() > 0.1 {
-                m.yaw = d.x.atan2(d.z);
-            }
-        }
-    }
-
     /// Celui qu'il aime ne peut pas le blesser.
     pub(crate) fn kesaran_spares(&self, m: &Mob, player: u32) -> bool {
         m.kind == mk::KESARAN && m.kesaran.liked.as_ref().is_some_and(|k| self.clients.get(&player).is_some_and(|c| owner_key(&c.account) == *k))
@@ -368,6 +216,151 @@ impl Server {
                 if k == 0 {
                     m.hand = Some(Stack::new(items::APPLE, 1));
                 }
+            }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Il ramasse ce qui est a sa portee.
+    fn kesaran_pick(&mut self, m: &mut Mob) {
+        let Some(held) = m.hand else { return };
+        let (_, h) = m.dims();
+        let center = m.pos + Vec3::Y * h * 0.5;
+        let srv = self.srv;
+        for d in srv.drops.iter() {
+            if d.age < d.delay || !alike(&held, &d.stack) || d.pos.distance(center) > REACH + h * 0.5 {
+                continue;
+            }
+            let n = room(&m.kesaran.bag, &d.stack).min(self.reste(d));
+            if n == 0 {
+                continue;
+            }
+            match &mut m.kesaran.bag {
+                Some(b) => b.n += n,
+                None => m.kesaran.bag = Some(Stack { n, ..d.stack }),
+            }
+            self.prendre(d.id, n);
+        }
+    }
+
+    /// Il lance son sac vers sa cible.
+    fn kesaran_throw(&mut self, m: &mut Mob, to: Vec3) {
+        let Some(st) = m.kesaran.bag.take() else { return };
+        let from = m.pos + Vec3::Y * 0.3;
+        let d = to - from;
+        let flat = Vec3::new(d.x, 0.0, d.z);
+        let vel = flat.normalize_or_zero() * (flat.length() * 1.5).min(4.0) + Vec3::Y * 2.0;
+        self.spawn_drop(from, vel, st, 0.5);
+        m.kesaran.pickup_cd = PICKUP_REST;
+        self.sound(cell(m.pos), shared::proto::sound::KESARAN, S_THROW);
+    }
+
+    /// Un tick de kesaran.
+    pub(super) fn kesaran_step(&mut self, m: &mut Mob, scene: &compagnons::Scene) {
+        let (hw, h) = m.dims();
+        m.kesaran.pickup_cd -= 1;
+        m.kesaran.dup_cd = (m.kesaran.dup_cd - 1).max(0);
+        if let Some((_, t)) = &mut m.kesaran.note {
+            *t -= 1;
+            if *t <= 0 {
+                m.kesaran.note = None;
+            }
+        }
+        // Il se soigne d'un point tous les 10 ticks.
+        m.timer += 1.0;
+        if m.timer >= 10.0 {
+            m.timer = 0.0;
+            m.hp = (m.hp + 1.0).min(m.max_hp());
+        }
+        if self.rng.range(0, 160) == 0 {
+            self.sound(cell(m.pos), shared::proto::sound::KESARAN, if m.hand.is_some() { S_AMBIENT_ITEM } else { S_AMBIENT });
+        }
+        let friend = m.kesaran.liked.as_ref().and_then(|k| scene.owners.get(k)).map(|o| o.pos).filter(|p| p.distance(m.pos) <= LIKED_RANGE);
+        let mut want: Option<(Vec3, f64)> = None;
+        if m.panic > 0.0 {
+            // Frappe : il s'envole, loin de qui l'a frappe.
+            m.panic -= DT;
+            let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
+            want = Some((m.pos + away * 4.0 + Vec3::Y * 2.0, FLY));
+        } else {
+            self.kesaran_pick(m);
+            let full = m.kesaran.bag.is_some_and(|b| b.n >= items::max_stack(b.id));
+            let seek = if full { None } else { self.kesaran_wanted(m, friend) };
+            if let Some((_, at)) = seek {
+                want = Some((at, FETCH));
+            } else if m.kesaran.bag.is_some() {
+                // Son sac a porter.
+                if let Some(t) = self.kesaran_target(m, scene) {
+                    if t.distance(m.pos + Vec3::Y * h * 0.5) <= THROW_RANGE {
+                        // Exploits de son ami : un objet rapporte, ou un kagami-mochi porte au taiko.
+                        let to_note = m.kesaran.note.is_some_and(|(p, t)| t > 0 && self.srv.world.get(p).is_some_and(|(b, _)| b == blocks::NOTE));
+                        let cake = m.kesaran.bag.is_some_and(|b| b.id == shared::kagami::KAGAMI as u16);
+                        if let Some(f) = m.kesaran.liked.as_ref().and_then(|k| scene.owners.get(k)).map(|o| o.id) {
+                            use shared::emaki::ev;
+                            match (to_note, cake) {
+                                (false, _) => self.plus(move |s| s.emaki_due.push((f, ev::ALLAY_DELIVER))),
+                                (true, true) => self.plus(move |s| s.emaki_due.push((f, ev::ALLAY_CAKE))),
+                                _ => {}
+                            }
+                        }
+                        self.kesaran_throw(m, t);
+                    } else {
+                        want = Some((t, FLY));
+                    }
+                }
+            } else if let Some(p) = friend {
+                if p.distance(m.pos) > CLOSE {
+                    want = Some((p + Vec3::Y, FLY));
+                }
+            }
+        }
+        // Sans rien a faire, il vole au hasard, pres du sol.
+        if want.is_none() {
+            if m.kesaran.goal.is_some_and(|g| g.distance(m.pos) < 0.8) {
+                m.kesaran.goal = None;
+            }
+            if m.kesaran.goal.is_none() && self.rng.range(0, 80) == 0 {
+                let a = self.rng.d() * std::f64::consts::TAU;
+                let r = 2.0 + self.rng.d() * 5.0;
+                let around = friend.unwrap_or(m.pos);
+                let mut g = around + Vec3::new(a.sin() * r, 0.0, a.cos() * r);
+                let c = cell(g);
+                let mut y = c[1] + 4;
+                while y > c[1] - 8 && self.srv.world.get([c[0], y - 1, c[2]]).is_some_and(|(b, bm)| !blocks::solid(b, bm) && b != WATER && b != LAVA) {
+                    y -= 1;
+                }
+                g.y = y as f64 + 0.5 + self.rng.d() * 2.0;
+                m.kesaran.goal = Some(g);
+            }
+            want = m.kesaran.goal.map(|g| (g, WANDER));
+        } else {
+            m.kesaran.goal = None;
+        }
+        match want {
+            Some((t, speed)) => {
+                let d = t - m.pos;
+                let v = if d.length() < 0.5 { Vec3::ZERO } else { d.normalize_or_zero() * speed.min(d.length() * 4.0) };
+                m.vel += (v - m.vel) * 0.15;
+            }
+            // Il flotte sur place.
+            None => m.vel *= 0.8,
+        }
+        // Il fuit l'eau vers le haut.
+        if self.srv.world.get(cell(m.pos)).is_some_and(|(b, _)| matches!(b, WATER | LAVA)) {
+            m.vel.y = m.vel.y.max(2.0);
+        }
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+        if r.hit_wall && m.kesaran.goal.is_some() && self.rng.range(0, 10) == 0 {
+            m.kesaran.goal = None;
+        }
+        if m.vel.x.abs() + m.vel.z.abs() > 0.1 {
+            m.yaw = m.vel.x.atan2(m.vel.z);
+        } else if let Some(p) = friend {
+            let d = p - m.pos;
+            if d.length() > 0.1 {
+                m.yaw = d.x.atan2(d.z);
             }
         }
     }

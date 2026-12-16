@@ -88,118 +88,6 @@ impl Server {
         [player, wolf, monster].into_iter().flatten().min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))
     }
 
-    /// Un tick d'usagi, quand ni un partenaire ni la nourriture tenue ne l'appellent : la fuite, puis le daikon.
-    /// Renvoie sa vitesse voulue et son regard quand l'un l'emporte.
-    pub(super) fn usagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        if m.pet.variant == mk::USAGI_KILLER {
-            if let Some(hunt) = self.usagi_kill(m, scene, players, speed, acts) {
-                return Some(hunt);
-            }
-        }
-        if let Some(from) = self.usagi_threat(m, scene, players) {
-            let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
-            m.usagi.fast = true;
-            m.usagi.raid = None;
-            return Some((away * speed * 2.2, Some(away)));
-        }
-        let griefing = self.game.on(shared::gamerules::MOB_GRIEFING);
-        let u = &mut m.usagi;
-        if !griefing {
-            u.raid = None;
-            return None;
-        }
-        if u.raid.is_none() {
-            u.raid_cd -= 1;
-            if u.carrot > 0 || u.raid_cd > 0 {
-                return None;
-            }
-            u.raid_cd = 200 + self.rng.range(0, 200);
-            u.raid = ripe_carrot(&self.world, cell(m.pos));
-            u.raid_t = 0;
-        }
-        let p = u.raid?;
-        u.raid_t += 1;
-        if u.raid_t > RAID_GIVE_UP || !is_ripe(&self.world, p) {
-            u.raid = None;
-            return None;
-        }
-        let goal = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
-        if goal.distance(m.pos) < 1.0 {
-            // Il grignote : un stade de moins (une pousse nue disparait).
-            let stage = self.world.get(p).map_or(0, |(_, cm)| shared::blocks::crop_stage(cm));
-            if stage == 0 {
-                self.world.set(p, AIR, 0);
-            } else {
-                self.world.set(p, CARROT, shared::blocks::crop_meta(stage - 1));
-            }
-            let u = &mut m.usagi;
-            u.carrot = CARROT_TICKS;
-            u.raid = None;
-            u.raid_cd = 10;
-            return Some((Vec3::ZERO, None));
-        }
-        let want = steer(&self.world, m, goal, speed * mk::pace(0.7), self.rules.difficulty, &mut self.rng, paths);
-        Some((want, None))
-    }
-
-    /// G23 : le kubikiri-usagi (Rabbit.Variant.EVIL) : il riposte a qui le frappe, et sinon chasse le joueur ou l'okami
-    /// le plus proche a 16 blocs (sa portee de suivi), qu'il voit ; il bondit vers lui a 1,4 fois son pas et mord
-    /// une fois par seconde (MeleeAttackGoal). En paisible, ses coups ne portent pas : il ne chasse pas.
-    fn usagi_kill(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        if self.rules.difficulty == shared::rules::PEACEFUL {
-            return None;
-        }
-        let range = m.attrs.value(shared::zokusei::FOLLOW_RANGE, 16.0);
-        let eye = m.pos + Vec3::Y * 0.47;
-        let foe = m.slayer.map(|s| s.0).and_then(|who| players.iter().find(|p| p.0 == who && !p.3 && p.1.distance(m.pos) < 32.0)).map(|p| (Some(p.0), None, p.1));
-        let player = players
-            .iter()
-            .filter(|p| !p.3 && p.1.distance(m.pos) < range && shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
-            .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
-            .map(|p| (Some(p.0), None, p.1));
-        let wolf = scene.bodies.iter().filter(|b| b.kind == mk::OKAMI && b.pos.distance(m.pos) < range).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))).map(|b| (None, Some(b.id), b.pos));
-        let (pid, wid, at) = foe.or_else(|| [player, wolf].into_iter().flatten().min_by(|a, b| a.2.distance(m.pos).total_cmp(&b.2.distance(m.pos))))?;
-        let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
-        let dir = flat.normalize_or_zero();
-        m.target = pid;
-        m.usagi.fast = true;
-        m.usagi.raid = None;
-        if flat.length() < 1.0 && (at.y - m.pos.y).abs() < 1.5 && m.atk_cd <= 0.0 {
-            m.atk_cd = 1.0;
-            let knock = dir * 4.0 + Vec3::Y * 2.0;
-            match (pid, wid) {
-                (Some(p), _) => acts.push(Act::Hurt(p, m.melee(), knock, m.id)),
-                (_, Some(w)) => acts.push(Act::Bite(w, m.melee(), knock, m.id)),
-                _ => {}
-            }
-            self.sound(cell(m.pos), shared::proto::sound::HOP, S_HOP);
-        }
-        Some((dir * speed * 1.4, Some(dir)))
-    }
-
-    /// Le bond de l'usagi, juste avant qu'il bouge : au sol, il attend ; puis il saute s'il veut avancer. L'envie
-    /// de daikon passe aussi.
-    pub(super) fn usagi_hop(&mut self, m: &mut Mob, want: &mut Vec3, panic: bool) {
-        let u = &mut m.usagi;
-        if u.carrot > 0 {
-            u.carrot = (u.carrot - self.rng.range(0, 3)).max(0);
-        }
-        let fast = std::mem::take(&mut u.fast) || panic;
-        if !m.on_ground {
-            return;
-        }
-        if u.delay > 0 {
-            u.delay -= 1;
-            *want = Vec3::ZERO;
-            return;
-        }
-        if want.length_squared() > 0.01 {
-            // 0,3 bloc par tick ; 0,5 pour gravir une marche.
-            m.vel.y = if m.leap || m.stuck > 0.0 { 10.0 } else { 6.0 };
-            u.delay = if fast { 1 } else { 10 };
-            self.sound(cell(m.pos), shared::proto::sound::HOP, S_HOP);
-        }
-    }
 }
 
 impl Server {
@@ -256,6 +144,121 @@ fn ripe_carrot(world: &World, at: [i32; 3]) -> Option<[i32; 3]> {
         }
     }
     best.map(|b| b.0)
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'usagi, quand ni un partenaire ni la nourriture tenue ne l'appellent : la fuite, puis le daikon.
+    /// Renvoie sa vitesse voulue et son regard quand l'un l'emporte.
+    pub(super) fn usagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        if m.pet.variant == mk::USAGI_KILLER {
+            if let Some(hunt) = self.usagi_kill(m, scene, players, speed, acts) {
+                return Some(hunt);
+            }
+        }
+        if let Some(from) = self.usagi_threat(m, scene, players) {
+            let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
+            m.usagi.fast = true;
+            m.usagi.raid = None;
+            return Some((away * speed * 2.2, Some(away)));
+        }
+        let griefing = self.srv.game.on(shared::gamerules::MOB_GRIEFING);
+        let u = &mut m.usagi;
+        if !griefing {
+            u.raid = None;
+            return None;
+        }
+        if u.raid.is_none() {
+            u.raid_cd -= 1;
+            if u.carrot > 0 || u.raid_cd > 0 {
+                return None;
+            }
+            u.raid_cd = 200 + self.rng.range(0, 200);
+            u.raid = ripe_carrot(&self.srv.world, cell(m.pos));
+            u.raid_t = 0;
+        }
+        let p = u.raid?;
+        u.raid_t += 1;
+        if u.raid_t > RAID_GIVE_UP || !is_ripe(&self.srv.world, p) {
+            u.raid = None;
+            return None;
+        }
+        let goal = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+        if goal.distance(m.pos) < 1.0 && !self.touche(p) {
+            // Il grignote : un stade de moins (une pousse nue disparait).
+            let stage = self.srv.world.get(p).map_or(0, |(_, cm)| shared::blocks::crop_stage(cm));
+            if stage == 0 {
+                self.poser(p, AIR, 0);
+            } else {
+                self.poser(p, CARROT, shared::blocks::crop_meta(stage - 1));
+            }
+            let u = &mut m.usagi;
+            u.carrot = CARROT_TICKS;
+            u.raid = None;
+            u.raid_cd = 10;
+            return Some((Vec3::ZERO, None));
+        }
+        let want = steer(&self.srv.world, m, goal, speed * mk::pace(0.7), self.srv.rules.difficulty, &mut self.rng, paths);
+        Some((want, None))
+    }
+
+    /// G23 : le kubikiri-usagi (Rabbit.Variant.EVIL) : il riposte a qui le frappe, et sinon chasse le joueur ou l'okami
+    /// le plus proche a 16 blocs (sa portee de suivi), qu'il voit ; il bondit vers lui a 1,4 fois son pas et mord
+    /// une fois par seconde (MeleeAttackGoal). En paisible, ses coups ne portent pas : il ne chasse pas.
+    fn usagi_kill(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        if self.srv.rules.difficulty == shared::rules::PEACEFUL {
+            return None;
+        }
+        let range = m.attrs.value(shared::zokusei::FOLLOW_RANGE, 16.0);
+        let eye = m.pos + Vec3::Y * 0.47;
+        let foe = m.slayer.map(|s| s.0).and_then(|who| players.iter().find(|p| p.0 == who && !p.3 && p.1.distance(m.pos) < 32.0)).map(|p| (Some(p.0), None, p.1));
+        let player = players
+            .iter()
+            .filter(|p| !p.3 && p.1.distance(m.pos) < range && shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62))
+            .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+            .map(|p| (Some(p.0), None, p.1));
+        let wolf = scene.bodies.iter().filter(|b| b.kind == mk::OKAMI && b.pos.distance(m.pos) < range).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))).map(|b| (None, Some(b.id), b.pos));
+        let (pid, wid, at) = foe.or_else(|| [player, wolf].into_iter().flatten().min_by(|a, b| a.2.distance(m.pos).total_cmp(&b.2.distance(m.pos))))?;
+        let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        m.target = pid;
+        m.usagi.fast = true;
+        m.usagi.raid = None;
+        if flat.length() < 1.0 && (at.y - m.pos.y).abs() < 1.5 && m.atk_cd <= 0.0 {
+            m.atk_cd = 1.0;
+            let knock = dir * 4.0 + Vec3::Y * 2.0;
+            match (pid, wid) {
+                (Some(p), _) => acts.push(Act::Hurt(p, m.melee(), knock, m.id)),
+                (_, Some(w)) => acts.push(Act::Bite(w, m.melee(), knock, m.id)),
+                _ => {}
+            }
+            self.sound(cell(m.pos), shared::proto::sound::HOP, S_HOP);
+        }
+        Some((dir * speed * 1.4, Some(dir)))
+    }
+
+    /// Le bond de l'usagi, juste avant qu'il bouge : au sol, il attend ; puis il saute s'il veut avancer. L'envie
+    /// de daikon passe aussi.
+    pub(super) fn usagi_hop(&mut self, m: &mut Mob, want: &mut Vec3, panic: bool) {
+        let u = &mut m.usagi;
+        if u.carrot > 0 {
+            u.carrot = (u.carrot - self.rng.range(0, 3)).max(0);
+        }
+        let fast = std::mem::take(&mut u.fast) || panic;
+        if !m.on_ground {
+            return;
+        }
+        if u.delay > 0 {
+            u.delay -= 1;
+            *want = Vec3::ZERO;
+            return;
+        }
+        if want.length_squared() > 0.01 {
+            // 0,3 bloc par tick ; 0,5 pour gravir une marche.
+            m.vel.y = if m.leap || m.stuck > 0.0 { 10.0 } else { 6.0 };
+            u.delay = if fast { 1 } else { 10 };
+            self.sound(cell(m.pos), shared::proto::sound::HOP, S_HOP);
+        }
+    }
 }
 
 #[cfg(test)]

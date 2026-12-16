@@ -347,59 +347,7 @@ impl Server {
     /// Zombie.handleAttributes : la chance de renforts, la resistance au recul, la portee, et le chef (ses PV multiplies
     /// par 2 a 5, plus de renforts, et les portes). Tire a la naissance, et de nouveau quand un oni change de sorte.
     fn roll_horde(&mut self, horde: &mut Horde, kind: u8, special: f64) {
-        horde.reinforce = self.rng.d() * 0.1;
-        horde.steady = self.rng.d() * 0.05;
-        let d = self.rng.d() * 1.5 * special;
-        horde.range_x = if d > 1.0 { d } else { 0.0 };
-        horde.hp = 0.0;
-        if self.rng.d() < 0.05 * special {
-            horde.reinforce += self.rng.d() * 0.25 + 0.5;
-            horde.hp = mk::max_hp(kind) * (2.0 + self.rng.d() * 3.0);
-            horde.doors = true;
-        }
-    }
-
-    /// Zombie.tick : le suna-oni ou l'oni dont les yeux sont sous l'eau depuis 600 ticks se met a changer, et 300
-    /// ticks plus tard devient un oni (Husk.doUnderWaterConversion) ou un funayurei (Zombie.doUnderWaterConversion), en
-    /// pleine sante, avec ce qu'il portait ; plus rien ne l'arrete une fois commence. Ses qualites de horde sont tirees
-    /// de nouveau.
-    pub(super) fn oni_drown_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
-        // L'oni devient funayurei (Zombie.doUnderWaterConversion) ; le funayurei ne change plus.
-        let (into, sound) = match m.kind {
-            mk::SUNA_ONI => (mk::ZOMBIE, 3),
-            mk::ZOMBIE => (mk::FUNAYUREI, 4),
-            _ => return,
-        };
-        if m.hp <= 0.0 {
-            return;
-        }
-        if let Some(t) = m.horde.convert {
-            m.horde.convert = Some(t - 1);
-            if t - 1 < 0 {
-                m.kind = into;
-                let special = self.special_multiplier(m.pos);
-                let mut horde = Horde { doors: m.horde.doors, range: m.horde.range, ..Horde::default() };
-                self.roll_horde(&mut horde, into, special);
-                m.horde = horde;
-                m.hp = m.max_hp();
-                (m.target, m.fire) = (None, 0);
-                acts.push(Act::Send(Self::mob_msg(m)));
-                // Les joueurs le voient de nouveau, avec ce qu'il porte.
-                m.shown_gear = (0, 0, [0; 3]);
-                self.sound(cell(m.pos), shared::proto::sound::ONI, sound);
-            }
-            return;
-        }
-        let (_, h) = m.dims();
-        let eye = cell(m.pos + Vec3::Y * h * 0.85);
-        if self.world.get(eye).is_some_and(|(b, _)| b == WATER) {
-            m.horde.wet += 1;
-            if m.horde.wet >= 600 {
-                m.horde.convert = Some(300);
-            }
-        } else {
-            m.horde.wet = -1;
-        }
+        roll_horde(&mut self.rng, horde, kind, special);
     }
 
     /// Le petit oni monte une poule : la premiere qui n'est pas montee dans sa boite elargie de 5 blocs (3 en hauteur),
@@ -427,152 +375,6 @@ impl Server {
         }
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
             m.seat = Some(hen);
-        }
-    }
-
-    /// BreakDoorGoal : l'oni qui en a le droit, en difficile, enfonce la porte en bois fermee qui barre les deux
-    /// prochaines etapes de son chemin (a 1,5 bloc) : 240 ticks, un coup une fois sur vingt ; il renonce a 2 blocs du
-    /// centre de la porte, ou si elle s'ouvre. Elle tombe sans rien laisser. Le sanzoku d'un raid en fait autant, des
-    /// la difficulte normale (VindicatorBreakDoorGoal).
-    pub(super) fn oni_door_step(&mut self, m: &mut Mob) {
-        if !m.horde.doors || m.hp <= 0.0 || m.seat.is_some() {
-            return;
-        }
-        let level = if m.kind == mk::SANZOKU && m.raid.is_some() { shared::rules::NORMAL } else { shared::rules::HARD };
-        let allowed = self.rules.difficulty >= level && (mk::oni_kind(m.kind) || m.kind == mk::GAKI || m.raid.is_some()) && self.game.on(shared::gamerules::MOB_GRIEFING);
-        let closed = |w: &World, p: [i32; 3]| w.get(p).is_some_and(|(b, bm)| b == DOOR && blocks::closed_door(b, bm));
-        let center = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-        if let Some((p, t)) = m.horde.door {
-            if !allowed || !closed(&self.world, p) || center(p).distance(m.pos) >= 2.0 || t > DOOR_BREAK {
-                m.horde.door = None;
-            }
-        }
-        if m.horde.door.is_none() && allowed {
-            let near = |c: [i32; 3]| Vec3::new(c[0] as f64 + 0.5 - m.pos.x, 0.0, c[2] as f64 + 0.5 - m.pos.z).length_squared() <= 2.25;
-            let found = m.path.iter().take(2).map(|n| cell(*n)).flat_map(|c| [c, [c[0], c[1] + 1, c[2]]]).find(|&c| closed(&self.world, c) && near(c));
-            m.horde.door = found.map(|c| {
-                let upper = self.world.get(c).is_some_and(|(_, bm)| bm & DOOR_UPPER != 0);
-                ([c[0], c[1] - upper as i32, c[2]], 0)
-            });
-        }
-        let Some((p, t)) = m.horde.door.as_mut() else { return };
-        *t += 1;
-        let (p, t) = (*p, *t);
-        if self.rng.range(0, 20) == 0 {
-            self.sound(p, shared::proto::sound::ONI, 0);
-        }
-        if t == DOOR_BREAK {
-            self.break_block(p, false);
-            self.sound(p, shared::proto::sound::ONI, 1);
-            m.horde.door = None;
-        }
-    }
-
-    /// ZombieAttackTurtleEggGoal : sans cible, l'oni cherche des oeufs d'umigame a 24 blocs (3 en hauteur), les
-    /// rejoint, y trepigne trois secondes (un saut tous les deux ticks) puis les ecrase tous. Il cherche toutes les
-    /// 10 a 20 secondes s'il n'en trouve pas, une seconde apres en avoir trouve ; il renonce apres une minute de route.
-    pub(super) fn oni_egg_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        if !mk::oni_kind(m.kind) || m.target.is_some() || m.seat.is_some() || !self.game.on(shared::gamerules::MOB_GRIEFING) {
-            m.horde.egg = None;
-            return None;
-        }
-        if let Some(e) = m.horde.egg.filter(|e| egg_spot(&self.world, *e)) {
-            m.horde.egg_try += 1;
-            if m.horde.egg_try <= 1200 {
-                let goal = Vec3::new(e[0] as f64 + 0.5, e[1] as f64 + 1.0, e[2] as f64 + 0.5);
-                let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-                if flat.length() <= 1.0 && (goal.y - m.pos.y).abs() <= 1.0 {
-                    m.horde.egg_t += 1;
-                    if m.horde.egg_t % 2 == 0 && m.on_ground {
-                        m.vel.y = 6.0;
-                    }
-                    if m.horde.egg_t % 6 == 0 {
-                        self.sound(e, shared::proto::sound::ONI, 2);
-                    }
-                    if m.horde.egg_t > 60 {
-                        self.world.set(e, AIR, 0);
-                        self.sound(e, shared::proto::sound::UMIGAME, super::umigame::S_BREAK);
-                        m.horde.egg = None;
-                    }
-                    return Some((Vec3::ZERO, None));
-                }
-                m.horde.egg_t = 0;
-                return Some((steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())));
-            }
-        }
-        m.horde.egg = None;
-        m.horde.egg_cd -= 1;
-        if m.horde.egg_cd > 0 {
-            return None;
-        }
-        // Couche par couche (0, 1, -1, 2, -2, 3, -3), anneau par anneau, comme MoveToBlockGoal.findNearestBlock.
-        let c = cell(m.pos);
-        let mut found = None;
-        'search: for dy in [0, 1, -1, 2, -2, 3, -3] {
-            for r in 0..=24i32 {
-                for dx in -r..=r {
-                    for dz in -r..=r {
-                        if dx.abs() != r && dz.abs() != r {
-                            continue;
-                        }
-                        let p = [c[0] + dx, c[1] + dy - 1, c[2] + dz];
-                        if egg_spot(&self.world, p) {
-                            found = Some(p);
-                            break 'search;
-                        }
-                    }
-                }
-            }
-        }
-        m.horde.egg = found;
-        (m.horde.egg_t, m.horde.egg_try) = (0, 0);
-        m.horde.egg_cd = if found.is_some() { 20 } else { 200 + self.rng.range(0, 200) };
-        None
-    }
-
-    /// Mob.aiStep : la creature qui a le droit de ramasser prend ce qu'elle touche, si elle le prefere.
-    pub(super) fn monster_pick_up(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
-        if !m.loot.can_pick || m.hp <= 0.0 || !self.game.on(shared::gamerules::MOB_GRIEFING) {
-            return;
-        }
-        let (hw, h) = m.dims();
-        let mut taken = None;
-        for d in self.drops.iter().filter(|d| d.age >= d.delay) {
-            // Sa boite elargie d'un bloc de chaque cote (pas en hauteur).
-            let near = (d.pos.x - m.pos.x).abs() <= hw + 1.0 && (d.pos.z - m.pos.z).abs() <= hw + 1.0 && d.pos.y >= m.pos.y - 0.1 && d.pos.y <= m.pos.y + h + 0.1;
-            if !near {
-                continue;
-            }
-            // G23 : le samourai squelette a son arc en main (implicite tant qu'il n'a rien d'autre) : il ne le lache que
-            // pour un sabre (Mob.canReplaceCurrentItem), et se bat alors au corps a corps.
-            let slot = slot_for(d.stack.id);
-            let cur = super::bushi::held_or_bow(m, slot);
-            let prefers = if m.kind == mk::FUNAYUREI { super::funayurei::better_for_funa(&d.stack, cur.as_ref()) } else { None };
-            if prefers.unwrap_or_else(|| better(&d.stack, cur.as_ref())) {
-                taken = Some((d.id, slot, d.stack));
-                break;
-            }
-        }
-        let Some((drop_id, slot, st)) = taken else { return };
-        // Il en prend un seul, s'il s'agit d'une pile.
-        let one = Stack { n: 1, ..st };
-        if let Some(old) = super::bushi::held_or_bow(m, slot) {
-            // Ce qu'il lache tombe toujours s'il l'avait ramasse, sinon une fois sur douze environ.
-            let kept = m.loot.picked & (1 << slot) != 0;
-            if kept || (self.rng.d() - 0.1).max(0.0) < NATURAL_DROP {
-                acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, old));
-            }
-        }
-        m.set_gear(slot, Some(one));
-        m.loot.picked |= 1 << slot;
-        // Il ne s'en ira plus.
-        m.pet.kept = true;
-        if let Some(d) = self.drops.iter_mut().find(|d| d.id == drop_id) {
-            d.stack.n -= 1;
-        }
-        if self.drops.iter().any(|d| d.id == drop_id && d.stack.n == 0) {
-            self.drops.retain(|d| d.id != drop_id);
-            self.broadcast(ServerMsg::DropRemove { id: drop_id }, None);
         }
     }
 
@@ -855,6 +657,208 @@ impl Server {
     }
 }
 
+impl crate::tour::Tour<'_> {
+    fn roll_horde(&mut self, horde: &mut Horde, kind: u8, special: f64) {
+        roll_horde(&mut self.rng, horde, kind, special);
+    }
+
+    /// Zombie.tick : le suna-oni ou l'oni dont les yeux sont sous l'eau depuis 600 ticks se met a changer, et 300
+    /// ticks plus tard devient un oni (Husk.doUnderWaterConversion) ou un funayurei (Zombie.doUnderWaterConversion), en
+    /// pleine sante, avec ce qu'il portait ; plus rien ne l'arrete une fois commence. Ses qualites de horde sont tirees
+    /// de nouveau.
+    pub(super) fn oni_drown_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
+        // L'oni devient funayurei (Zombie.doUnderWaterConversion) ; le funayurei ne change plus.
+        let (into, sound) = match m.kind {
+            mk::SUNA_ONI => (mk::ZOMBIE, 3),
+            mk::ZOMBIE => (mk::FUNAYUREI, 4),
+            _ => return,
+        };
+        if m.hp <= 0.0 {
+            return;
+        }
+        if let Some(t) = m.horde.convert {
+            m.horde.convert = Some(t - 1);
+            if t - 1 < 0 {
+                m.kind = into;
+                let special = self.special_multiplier(m.pos);
+                let mut horde = Horde { doors: m.horde.doors, range: m.horde.range, ..Horde::default() };
+                self.roll_horde(&mut horde, into, special);
+                m.horde = horde;
+                m.hp = m.max_hp();
+                (m.target, m.fire) = (None, 0);
+                acts.push(Act::Send(Server::mob_msg(m)));
+                // Les joueurs le voient de nouveau, avec ce qu'il porte.
+                m.shown_gear = (0, 0, [0; 3]);
+                self.sound(cell(m.pos), shared::proto::sound::ONI, sound);
+            }
+            return;
+        }
+        let (_, h) = m.dims();
+        let eye = cell(m.pos + Vec3::Y * h * 0.85);
+        if self.srv.world.get(eye).is_some_and(|(b, _)| b == WATER) {
+            m.horde.wet += 1;
+            if m.horde.wet >= 600 {
+                m.horde.convert = Some(300);
+            }
+        } else {
+            m.horde.wet = -1;
+        }
+    }
+
+    /// BreakDoorGoal : l'oni qui en a le droit, en difficile, enfonce la porte en bois fermee qui barre les deux
+    /// prochaines etapes de son chemin (a 1,5 bloc) : 240 ticks, un coup une fois sur vingt ; il renonce a 2 blocs du
+    /// centre de la porte, ou si elle s'ouvre. Elle tombe sans rien laisser. Le sanzoku d'un raid en fait autant, des
+    /// la difficulte normale (VindicatorBreakDoorGoal).
+    pub(super) fn oni_door_step(&mut self, m: &mut Mob) {
+        if !m.horde.doors || m.hp <= 0.0 || m.seat.is_some() {
+            return;
+        }
+        let level = if m.kind == mk::SANZOKU && m.raid.is_some() { shared::rules::NORMAL } else { shared::rules::HARD };
+        let allowed = self.srv.rules.difficulty >= level && (mk::oni_kind(m.kind) || m.kind == mk::GAKI || m.raid.is_some()) && self.srv.game.on(shared::gamerules::MOB_GRIEFING);
+        let closed = |w: &World, p: [i32; 3]| w.get(p).is_some_and(|(b, bm)| b == DOOR && blocks::closed_door(b, bm));
+        let center = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+        if let Some((p, t)) = m.horde.door {
+            if !allowed || !closed(&self.srv.world, p) || center(p).distance(m.pos) >= 2.0 || t > DOOR_BREAK {
+                m.horde.door = None;
+            }
+        }
+        if m.horde.door.is_none() && allowed {
+            let near = |c: [i32; 3]| Vec3::new(c[0] as f64 + 0.5 - m.pos.x, 0.0, c[2] as f64 + 0.5 - m.pos.z).length_squared() <= 2.25;
+            let found = m.path.iter().take(2).map(|n| cell(*n)).flat_map(|c| [c, [c[0], c[1] + 1, c[2]]]).find(|&c| closed(&self.srv.world, c) && near(c));
+            m.horde.door = found.map(|c| {
+                let upper = self.srv.world.get(c).is_some_and(|(_, bm)| bm & DOOR_UPPER != 0);
+                ([c[0], c[1] - upper as i32, c[2]], 0)
+            });
+        }
+        let Some((p, t)) = m.horde.door.as_mut() else { return };
+        *t += 1;
+        let (p, t) = (*p, *t);
+        if self.rng.range(0, 20) == 0 {
+            self.sound(p, shared::proto::sound::ONI, 0);
+        }
+        if t == DOOR_BREAK {
+            self.break_block(p, false);
+            self.sound(p, shared::proto::sound::ONI, 1);
+            m.horde.door = None;
+        }
+    }
+
+    /// ZombieAttackTurtleEggGoal : sans cible, l'oni cherche des oeufs d'umigame a 24 blocs (3 en hauteur), les
+    /// rejoint, y trepigne trois secondes (un saut tous les deux ticks) puis les ecrase tous. Il cherche toutes les
+    /// 10 a 20 secondes s'il n'en trouve pas, une seconde apres en avoir trouve ; il renonce apres une minute de route.
+    pub(super) fn oni_egg_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        if !mk::oni_kind(m.kind) || m.target.is_some() || m.seat.is_some() || !self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            m.horde.egg = None;
+            return None;
+        }
+        if let Some(e) = m.horde.egg.filter(|e| egg_spot(&self.srv.world, *e)) {
+            m.horde.egg_try += 1;
+            if m.horde.egg_try <= 1200 {
+                let goal = Vec3::new(e[0] as f64 + 0.5, e[1] as f64 + 1.0, e[2] as f64 + 0.5);
+                let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+                if flat.length() <= 1.0 && (goal.y - m.pos.y).abs() <= 1.0 {
+                    m.horde.egg_t += 1;
+                    if m.horde.egg_t % 2 == 0 && m.on_ground {
+                        m.vel.y = 6.0;
+                    }
+                    if m.horde.egg_t % 6 == 0 {
+                        self.sound(e, shared::proto::sound::ONI, 2);
+                    }
+                    if m.horde.egg_t > 60 {
+                        self.poser(e, AIR, 0);
+                        self.sound(e, shared::proto::sound::UMIGAME, super::umigame::S_BREAK);
+                        m.horde.egg = None;
+                    }
+                    return Some((Vec3::ZERO, None));
+                }
+                m.horde.egg_t = 0;
+                return Some((steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())));
+            }
+        }
+        m.horde.egg = None;
+        m.horde.egg_cd -= 1;
+        if m.horde.egg_cd > 0 {
+            return None;
+        }
+        // Couche par couche (0, 1, -1, 2, -2, 3, -3), anneau par anneau, comme MoveToBlockGoal.findNearestBlock.
+        let c = cell(m.pos);
+        let mut found = None;
+        'search: for dy in [0, 1, -1, 2, -2, 3, -3] {
+            for r in 0..=24i32 {
+                for dx in -r..=r {
+                    for dz in -r..=r {
+                        if dx.abs() != r && dz.abs() != r {
+                            continue;
+                        }
+                        let p = [c[0] + dx, c[1] + dy - 1, c[2] + dz];
+                        if egg_spot(&self.srv.world, p) {
+                            found = Some(p);
+                            break 'search;
+                        }
+                    }
+                }
+            }
+        }
+        m.horde.egg = found;
+        (m.horde.egg_t, m.horde.egg_try) = (0, 0);
+        m.horde.egg_cd = if found.is_some() { 20 } else { 200 + self.rng.range(0, 200) };
+        None
+    }
+
+    /// Mob.aiStep : la creature qui a le droit de ramasser prend ce qu'elle touche, si elle le prefere.
+    pub(super) fn monster_pick_up(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
+        if !m.loot.can_pick || m.hp <= 0.0 || !self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+            return;
+        }
+        let (hw, h) = m.dims();
+        let mut taken = None;
+        for d in self.srv.drops.iter().filter(|d| d.age >= d.delay && self.reste(d) > 0) {
+            // Sa boite elargie d'un bloc de chaque cote (pas en hauteur).
+            let near = (d.pos.x - m.pos.x).abs() <= hw + 1.0 && (d.pos.z - m.pos.z).abs() <= hw + 1.0 && d.pos.y >= m.pos.y - 0.1 && d.pos.y <= m.pos.y + h + 0.1;
+            if !near {
+                continue;
+            }
+            // G23 : le samourai squelette a son arc en main (implicite tant qu'il n'a rien d'autre) : il ne le lache que
+            // pour un sabre (Mob.canReplaceCurrentItem), et se bat alors au corps a corps.
+            let slot = slot_for(d.stack.id);
+            let cur = super::bushi::held_or_bow(m, slot);
+            let prefers = if m.kind == mk::FUNAYUREI { super::funayurei::better_for_funa(&d.stack, cur.as_ref()) } else { None };
+            if prefers.unwrap_or_else(|| better(&d.stack, cur.as_ref())) {
+                taken = Some((d.id, slot, d.stack));
+                break;
+            }
+        }
+        let Some((drop_id, slot, st)) = taken else { return };
+        // Il en prend un seul, s'il s'agit d'une pile.
+        let one = Stack { n: 1, ..st };
+        if let Some(old) = super::bushi::held_or_bow(m, slot) {
+            // Ce qu'il lache tombe toujours s'il l'avait ramasse, sinon une fois sur douze environ.
+            let kept = m.loot.picked & (1 << slot) != 0;
+            if kept || (self.rng.d() - 0.1).max(0.0) < NATURAL_DROP {
+                acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, old));
+            }
+        }
+        m.set_gear(slot, Some(one));
+        m.loot.picked |= 1 << slot;
+        // Il ne s'en ira plus.
+        m.pet.kept = true;
+        self.prendre(drop_id, 1);
+    }
+}
+
+fn roll_horde(rng: &mut shared::util::Rng, horde: &mut Horde, kind: u8, special: f64) {
+    horde.reinforce = rng.d() * 0.1;
+    horde.steady = rng.d() * 0.05;
+    let d = rng.d() * 1.5 * special;
+    horde.range_x = if d > 1.0 { d } else { 0.0 };
+    horde.hp = 0.0;
+    if rng.d() < 0.05 * special {
+        horde.reinforce += rng.d() * 0.25 + 0.5;
+        horde.hp = mk::max_hp(kind) * (2.0 + rng.d() * 3.0);
+        horde.doors = true;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1120,15 +1124,15 @@ mod tests {
         m.path = vec![Vec3::new(8.5, 300.0, 12.5)];
         srv.rules.difficulty = shared::rules::NORMAL;
         for _ in 0..300 {
-            srv.oni_door_step(&mut m);
+            srv.en_tour(0, |t| t.oni_door_step(&mut m));
         }
         assert_eq!(srv.world.get(door).map(|x| x.0), Some(DOOR), "pas en normal");
         srv.rules.difficulty = shared::rules::HARD;
         for _ in 0..DOOR_BREAK - 1 {
-            srv.oni_door_step(&mut m);
+            srv.en_tour(0, |t| t.oni_door_step(&mut m));
         }
         assert_eq!(srv.world.get(door).map(|x| x.0), Some(DOOR));
-        srv.oni_door_step(&mut m);
+        srv.en_tour(0, |t| t.oni_door_step(&mut m));
         assert_eq!(srv.world.get(door).map(|x| x.0), Some(AIR));
         assert_eq!(srv.world.get([8, 301, 12]).map(|x| x.0), Some(AIR));
         assert!(srv.drops.is_empty(), "la porte enfoncee ne laisse rien");
@@ -1143,12 +1147,12 @@ mod tests {
         v.horde.doors = true;
         v.path = vec![Vec3::new(8.5, 300.0, 12.5)];
         for _ in 0..DOOR_BREAK + 5 {
-            srv.oni_door_step(&mut v);
+            srv.en_tour(0, |t| t.oni_door_step(&mut v));
         }
         assert_eq!(srv.world.get(door).map(|x| x.0), Some(DOOR), "hors d'un raid");
         v.raid = Some(1);
         for _ in 0..DOOR_BREAK {
-            srv.oni_door_step(&mut v);
+            srv.en_tour(0, |t| t.oni_door_step(&mut v));
         }
         assert_eq!(srv.world.get(door).map(|x| x.0), Some(AIR), "en raid");
         // Le jockey : sa poule a lui, puis une poule voisine.
@@ -1265,10 +1269,10 @@ mod tests {
         m.hp = 7.0;
         let mut acts = Vec::new();
         for _ in 0..901 {
-            srv.oni_drown_step(&mut m, &mut acts);
+            srv.en_tour(0, |t| t.oni_drown_step(&mut m, &mut acts));
         }
         assert_eq!(m.kind, mk::SUNA_ONI);
-        srv.oni_drown_step(&mut m, &mut acts);
+        srv.en_tour(0, |t| t.oni_drown_step(&mut m, &mut acts));
         assert_eq!((m.kind, m.hp, m.head.map(|s| s.id)), (mk::ZOMBIE, m.max_hp(), Some(items::armor_id(0, 2))));
         // Hors de l'eau, le compte repart de zero.
         let id = srv.next_drop;
@@ -1277,7 +1281,7 @@ mod tests {
         let mut srv2 = Server::new(7, None);
         srv2.world.ensure((0, 0));
         for _ in 0..500 {
-            srv2.oni_drown_step(&mut s, &mut acts);
+            srv2.en_tour(0, |t| t.oni_drown_step(&mut s, &mut acts));
         }
         assert_eq!((s.kind, s.horde.convert), (mk::SUNA_ONI, None));
     }

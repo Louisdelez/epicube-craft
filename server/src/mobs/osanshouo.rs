@@ -103,183 +103,6 @@ pub(crate) fn from_bucket(art: u64) -> Option<(u8, f64, f64)> {
 }
 
 impl Server {
-    /// Un tick d'osanshouo.
-    pub(super) fn osanshouo_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        let k = if m.age < 0.0 { 0.5 } else { 1.0 };
-        let (hw, h) = (hw * k, h * k);
-        let wet = water(&self.world, m.pos + Vec3::Y * (h * 0.5));
-        let top = m.max_hp();
-        let o = &mut m.osanshouo;
-        o.hunt_cd -= 1;
-        m.love -= DT;
-        m.breed_cd -= DT;
-        // Blesse dans l'eau par quelqu'un : il fait parfois le mort (Axolotl.hurtServer).
-        if o.seen_hp < 0.0 {
-            o.seen_hp = m.hp;
-        }
-        let dmg = o.seen_hp - m.hp;
-        if dmg > 0.0 && m.hp > 0.0 && wet && o.dead_t <= 0 && self.rng.range(0, 3) == 0 && ((self.rng.range(0, 3) as f64) < dmg || o.seen_hp / top < 0.5) {
-            o.dead_t = PLAY_DEAD;
-            o.regen_t = 0;
-            o.prey = None;
-            self.sound(cell(m.pos), shared::proto::sound::OSANSHOUO, S_DEAD);
-        }
-        // L'air hors de l'eau et de la pluie (Axolotl.handleAirSupply).
-        let rained = self.weather.rain && self.light_levels(cell(m.pos + Vec3::Y * h), true, 0).0 >= 15;
-        if wet || rained {
-            o.air = MAX_AIR;
-        } else {
-            o.air -= 1;
-            if o.air <= -20 {
-                o.air = 0;
-                m.hp -= 2.0;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        }
-        // Faire le mort : immobile au fond, la regeneration I (un point toutes les 50 ticks).
-        if o.dead_t > 0 {
-            o.dead_t -= 1;
-            o.regen_t += 1;
-            if o.regen_t % 50 == 0 {
-                m.hp = (m.hp + 1.0).min(top);
-            }
-            o.seen_hp = m.hp;
-            m.vel.x *= 0.8;
-            m.vel.z *= 0.8;
-            m.vel.y = if wet { (m.vel.y - 2.0 * DT).max(-1.0) } else { (m.vel.y - 32.0 * DT).max(-60.0) };
-            let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-            m.on_ground = r.on_ground;
-            return;
-        }
-        o.seen_hp = m.hp;
-        if !wet {
-            o.prey = None;
-            self.osanshouo_ashore(m, hw, h);
-            return;
-        }
-        let speed = mk::speed(m.kind);
-        let mut goal: Option<(Vec3, f64)> = None;
-        // La chasse : la proie la plus proche, dans l'eau, a 8 blocs.
-        if m.osanshouo.prey.is_some_and(|p| scene.body(p).is_none_or(|b| b.pos.distance(m.pos) > HUNT_RANGE * 2.0 || !water(&self.world, b.pos + Vec3::Y * 0.1))) {
-            // Disparue pendant qu'il la combattait : il l'a tuee (ou un autre), il se repose de chasser.
-            if m.osanshouo.prey.is_some_and(|p| scene.body(p).is_none()) {
-                m.osanshouo.hunt_cd = HUNT_REST;
-            }
-            m.osanshouo.prey = None;
-        }
-        if m.osanshouo.prey.is_none() && self.rng.range(0, 10) == 0 {
-            let rested = m.osanshouo.hunt_cd <= 0;
-            m.osanshouo.prey = scene
-                .bodies
-                .iter()
-                .filter(|b| (always(b.kind) || (rested && hunted(b.kind))) && b.pos.distance(m.pos) <= HUNT_RANGE && water(&self.world, b.pos + Vec3::Y * 0.1))
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                .map(|b| b.id);
-        }
-        if let Some(b) = m.osanshouo.prey.and_then(|id| scene.body(id)) {
-            let to = b.pos + Vec3::Y * (b.h * 0.5);
-            let d = to - (m.pos + Vec3::Y * h * 0.5);
-            if d.length() < hw * 2.0 + b.hw + 0.4 && m.atk_cd <= 0.0 {
-                m.atk_cd = 1.0;
-                acts.push(Act::Bite(b.id, m.melee(), d.normalize_or_zero(), m.id));
-                self.sound(cell(m.pos), shared::proto::sound::OSANSHOUO, S_BITE);
-            }
-            goal = Some((to, CHASE));
-        }
-        // L'amour : vers l'autre osanshouo pret, a 8 blocs.
-        if goal.is_none() && m.love > 0.0 && m.age >= 0.0 {
-            if let Some(b) = scene.bodies.iter().filter(|b| b.kind == mk::OSANSHOUO && b.id != m.id && !b.baby && b.pos.distance(m.pos) < 8.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))) {
-                goal = Some((b.pos, SWIM));
-            }
-        }
-        // Le seau de nettaigyo, tenu a 10 blocs : il le suit.
-        if goal.is_none() {
-            let lure = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < 10.0 && scene.hands.get(&p.0).is_some_and(|h| h.0 == Some(items::NETTAIGYO_BUCKET) || h.1 == Some(items::NETTAIGYO_BUCKET))).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
-            if let Some(p) = lure {
-                if p.1.distance(m.pos) > 2.0 {
-                    goal = Some((p.1 + Vec3::Y * 0.5, TEMPT));
-                } else {
-                    goal = Some((m.pos, 0.0));
-                }
-            }
-        }
-        if self.rng.range(0, 600) == 0 {
-            self.sound(cell(m.pos), shared::proto::sound::OSANSHOUO, S_IDLE);
-        }
-        // Sinon, au hasard : un point d'eau a 8 blocs, ou il se repose un moment.
-        let want = match goal {
-            Some((to, pace)) => (to - m.pos).normalize_or_zero() * speed * pace,
-            None => {
-                if self.rng.range(0, 80) == 0 {
-                    m.osanshouo.want = Vec3::ZERO;
-                    if self.rng.chance(0.6) {
-                        let c = cell(m.pos);
-                        for _ in 0..10 {
-                            let p = [c[0] + self.rng.range(-8, 9), c[1] + self.rng.range(-3, 4), c[2] + self.rng.range(-8, 9)];
-                            let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
-                            if water(&self.world, at) {
-                                m.osanshouo.want = (at - m.pos).normalize_or_zero() * speed * SWIM;
-                                break;
-                            }
-                        }
-                    }
-                }
-                m.osanshouo.want
-            }
-        };
-        m.vel += (want - m.vel) * 0.1;
-        if m.vel.x.abs() + m.vel.z.abs() > 0.2 {
-            let goal = m.vel.x.atan2(m.vel.z);
-            let turn = (goal - m.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
-            m.yaw += turn * 0.25;
-        }
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
-        m.on_ground = r.on_ground;
-        if r.hit_wall {
-            m.osanshouo.want = Vec3::ZERO;
-        }
-    }
-
-    /// A terre : il tombe, et marche lentement vers l'eau a 8 blocs (ou au hasard s'il n'en voit pas).
-    fn osanshouo_ashore(&mut self, m: &mut Mob, hw: f64, h: f64) {
-        if self.rng.range(0, 40) == 0 || m.osanshouo.want == Vec3::ZERO {
-            let c = cell(m.pos);
-            let mut best: Option<(Vec3, f64)> = None;
-            for dz in -8..=8 {
-                for dx in -8..=8 {
-                    for dy in -3..=1 {
-                        let p = Vec3::new((c[0] + dx) as f64 + 0.5, (c[1] + dy) as f64 + 0.5, (c[2] + dz) as f64 + 0.5);
-                        let d = p.distance(m.pos);
-                        if best.is_none_or(|b| d < b.1) && water(&self.world, p) {
-                            best = Some((p, d));
-                        }
-                    }
-                }
-            }
-            m.osanshouo.want = match best {
-                Some((p, _)) => Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).normalize_or_zero(),
-                None => {
-                    let a = self.rng.d() * std::f64::consts::TAU;
-                    Vec3::new(a.sin(), 0.0, a.cos())
-                }
-            };
-        }
-        let dir = m.osanshouo.want;
-        let pace = mk::speed(m.kind) * WALK;
-        m.vel.x = dir.x * pace;
-        m.vel.z = dir.z * pace;
-        m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
-        if dir.length_squared() > 0.0 {
-            m.yaw = dir.x.atan2(dir.z);
-        }
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.6, DT);
-        m.on_ground = r.on_ground;
-        if r.hit_wall {
-            m.osanshouo.want = Vec3::ZERO;
-        }
-    }
-
     /// Un joueur a tue la creature `victim` : chaque osanshouo qui la combattait lui donne 100 ticks de regeneration
     /// I (2 400 au plus), et lui ote sa fatigue (Axolotl.applySupportingEffects).
     pub(super) fn osanshouo_support(&mut self, victim: u32, who: u32) {
@@ -381,6 +204,185 @@ impl Server {
                 m.yaw = std::f64::consts::PI;
                 m.osanshouo.hunt_cd = 1200;
             }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'osanshouo.
+    pub(super) fn osanshouo_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        let k = if m.age < 0.0 { 0.5 } else { 1.0 };
+        let (hw, h) = (hw * k, h * k);
+        let wet = water(&self.srv.world, m.pos + Vec3::Y * (h * 0.5));
+        let top = m.max_hp();
+        let o = &mut m.osanshouo;
+        o.hunt_cd -= 1;
+        m.love -= DT;
+        m.breed_cd -= DT;
+        // Blesse dans l'eau par quelqu'un : il fait parfois le mort (Axolotl.hurtServer).
+        if o.seen_hp < 0.0 {
+            o.seen_hp = m.hp;
+        }
+        let dmg = o.seen_hp - m.hp;
+        if dmg > 0.0 && m.hp > 0.0 && wet && o.dead_t <= 0 && self.rng.range(0, 3) == 0 && ((self.rng.range(0, 3) as f64) < dmg || o.seen_hp / top < 0.5) {
+            o.dead_t = PLAY_DEAD;
+            o.regen_t = 0;
+            o.prey = None;
+            self.sound(cell(m.pos), shared::proto::sound::OSANSHOUO, S_DEAD);
+        }
+        // L'air hors de l'eau et de la pluie (Axolotl.handleAirSupply).
+        let rained = self.srv.weather.rain && self.light_levels(cell(m.pos + Vec3::Y * h), true, 0).0 >= 15;
+        if wet || rained {
+            o.air = MAX_AIR;
+        } else {
+            o.air -= 1;
+            if o.air <= -20 {
+                o.air = 0;
+                m.hp -= 2.0;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        }
+        // Faire le mort : immobile au fond, la regeneration I (un point toutes les 50 ticks).
+        if o.dead_t > 0 {
+            o.dead_t -= 1;
+            o.regen_t += 1;
+            if o.regen_t % 50 == 0 {
+                m.hp = (m.hp + 1.0).min(top);
+            }
+            o.seen_hp = m.hp;
+            m.vel.x *= 0.8;
+            m.vel.z *= 0.8;
+            m.vel.y = if wet { (m.vel.y - 2.0 * DT).max(-1.0) } else { (m.vel.y - 32.0 * DT).max(-60.0) };
+            let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+            m.on_ground = r.on_ground;
+            return;
+        }
+        o.seen_hp = m.hp;
+        if !wet {
+            o.prey = None;
+            self.osanshouo_ashore(m, hw, h);
+            return;
+        }
+        let speed = mk::speed(m.kind);
+        let mut goal: Option<(Vec3, f64)> = None;
+        // La chasse : la proie la plus proche, dans l'eau, a 8 blocs.
+        if m.osanshouo.prey.is_some_and(|p| scene.body(p).is_none_or(|b| b.pos.distance(m.pos) > HUNT_RANGE * 2.0 || !water(&self.srv.world, b.pos + Vec3::Y * 0.1))) {
+            // Disparue pendant qu'il la combattait : il l'a tuee (ou un autre), il se repose de chasser.
+            if m.osanshouo.prey.is_some_and(|p| scene.body(p).is_none()) {
+                m.osanshouo.hunt_cd = HUNT_REST;
+            }
+            m.osanshouo.prey = None;
+        }
+        if m.osanshouo.prey.is_none() && self.rng.range(0, 10) == 0 {
+            let rested = m.osanshouo.hunt_cd <= 0;
+            m.osanshouo.prey = scene
+                .bodies
+                .iter()
+                .filter(|b| (always(b.kind) || (rested && hunted(b.kind))) && b.pos.distance(m.pos) <= HUNT_RANGE && water(&self.srv.world, b.pos + Vec3::Y * 0.1))
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|b| b.id);
+        }
+        if let Some(b) = m.osanshouo.prey.and_then(|id| scene.body(id)) {
+            let to = b.pos + Vec3::Y * (b.h * 0.5);
+            let d = to - (m.pos + Vec3::Y * h * 0.5);
+            if d.length() < hw * 2.0 + b.hw + 0.4 && m.atk_cd <= 0.0 {
+                m.atk_cd = 1.0;
+                acts.push(Act::Bite(b.id, m.melee(), d.normalize_or_zero(), m.id));
+                self.sound(cell(m.pos), shared::proto::sound::OSANSHOUO, S_BITE);
+            }
+            goal = Some((to, CHASE));
+        }
+        // L'amour : vers l'autre osanshouo pret, a 8 blocs.
+        if goal.is_none() && m.love > 0.0 && m.age >= 0.0 {
+            if let Some(b) = scene.bodies.iter().filter(|b| b.kind == mk::OSANSHOUO && b.id != m.id && !b.baby && b.pos.distance(m.pos) < 8.0).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))) {
+                goal = Some((b.pos, SWIM));
+            }
+        }
+        // Le seau de nettaigyo, tenu a 10 blocs : il le suit.
+        if goal.is_none() {
+            let lure = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < 10.0 && scene.hands.get(&p.0).is_some_and(|h| h.0 == Some(items::NETTAIGYO_BUCKET) || h.1 == Some(items::NETTAIGYO_BUCKET))).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
+            if let Some(p) = lure {
+                if p.1.distance(m.pos) > 2.0 {
+                    goal = Some((p.1 + Vec3::Y * 0.5, TEMPT));
+                } else {
+                    goal = Some((m.pos, 0.0));
+                }
+            }
+        }
+        if self.rng.range(0, 600) == 0 {
+            self.sound(cell(m.pos), shared::proto::sound::OSANSHOUO, S_IDLE);
+        }
+        // Sinon, au hasard : un point d'eau a 8 blocs, ou il se repose un moment.
+        let want = match goal {
+            Some((to, pace)) => (to - m.pos).normalize_or_zero() * speed * pace,
+            None => {
+                if self.rng.range(0, 80) == 0 {
+                    m.osanshouo.want = Vec3::ZERO;
+                    if self.rng.chance(0.6) {
+                        let c = cell(m.pos);
+                        for _ in 0..10 {
+                            let p = [c[0] + self.rng.range(-8, 9), c[1] + self.rng.range(-3, 4), c[2] + self.rng.range(-8, 9)];
+                            let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+                            if water(&self.srv.world, at) {
+                                m.osanshouo.want = (at - m.pos).normalize_or_zero() * speed * SWIM;
+                                break;
+                            }
+                        }
+                    }
+                }
+                m.osanshouo.want
+            }
+        };
+        m.vel += (want - m.vel) * 0.1;
+        if m.vel.x.abs() + m.vel.z.abs() > 0.2 {
+            let goal = m.vel.x.atan2(m.vel.z);
+            let turn = (goal - m.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            m.yaw += turn * 0.25;
+        }
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
+        m.on_ground = r.on_ground;
+        if r.hit_wall {
+            m.osanshouo.want = Vec3::ZERO;
+        }
+    }
+
+    /// A terre : il tombe, et marche lentement vers l'eau a 8 blocs (ou au hasard s'il n'en voit pas).
+    fn osanshouo_ashore(&mut self, m: &mut Mob, hw: f64, h: f64) {
+        if self.rng.range(0, 40) == 0 || m.osanshouo.want == Vec3::ZERO {
+            let c = cell(m.pos);
+            let mut best: Option<(Vec3, f64)> = None;
+            for dz in -8..=8 {
+                for dx in -8..=8 {
+                    for dy in -3..=1 {
+                        let p = Vec3::new((c[0] + dx) as f64 + 0.5, (c[1] + dy) as f64 + 0.5, (c[2] + dz) as f64 + 0.5);
+                        let d = p.distance(m.pos);
+                        if best.is_none_or(|b| d < b.1) && water(&self.srv.world, p) {
+                            best = Some((p, d));
+                        }
+                    }
+                }
+            }
+            m.osanshouo.want = match best {
+                Some((p, _)) => Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).normalize_or_zero(),
+                None => {
+                    let a = self.rng.d() * std::f64::consts::TAU;
+                    Vec3::new(a.sin(), 0.0, a.cos())
+                }
+            };
+        }
+        let dir = m.osanshouo.want;
+        let pace = mk::speed(m.kind) * WALK;
+        m.vel.x = dir.x * pace;
+        m.vel.z = dir.z * pace;
+        m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+        if dir.length_squared() > 0.0 {
+            m.yaw = dir.x.atan2(dir.z);
+        }
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.6, DT);
+        m.on_ground = r.on_ground;
+        if r.hit_wall {
+            m.osanshouo.want = Vec3::ZERO;
         }
     }
 }

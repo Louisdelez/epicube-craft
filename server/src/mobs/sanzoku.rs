@@ -34,74 +34,6 @@ pub(crate) fn loot(by_player: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
 }
 
 impl Server {
-    /// Une cible pour un assaillant, une fois sur dix (NearestAttackableTargetGoal) : le joueur en vue, sinon un
-    /// villageois ou le gyoshonin, sinon le Nio ; `sight` : les creatures aussi doivent etre en vue.
-    pub(super) fn raider_pick(&mut self, m: &Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], follow: f64, sight: bool) -> Option<Foe> {
-        if self.rng.range(0, 10) != 0 {
-            return None;
-        }
-        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
-        let sees = |p: Vec3, h: f64| shared::path::sees(&self.world, eye, p + Vec3::Y * h * 0.85);
-        let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
-        let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= follow && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
-        let mob = |kinds: &[u8]| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= follow && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
-        let any = || {
-            // Johnny : toute creature qu'on peut frapper (LivingEntity.attackable : pas le yoroi-kake).
-            scene
-                .bodies
-                .iter()
-                .filter(|b| johnny(m) && b.id != m.id && !matches!(b.kind, mk::YOROI_KAKE | mk::REISEKI) && b.pos.distance(m.pos) <= follow && (!sight || sees(b.pos, b.h)))
-                .min_by(|a, b| near(&a.pos, &b.pos))
-                .map(|b| Foe::Mob(b.id))
-        };
-        player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN])).or_else(|| mob(&[mk::NIO])).or_else(any)
-    }
-
-    /// Le sanzoku : choisir sa cible, y courir, frapper.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn sanzoku_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        m.panic = 0.0;
-        if let Some(p) = m.target.take() {
-            m.nob.foe = Some(Foe::Player(p));
-        }
-        let at = |f: Foe| match f {
-            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
-            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
-        };
-        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > FOLLOW)) {
-            m.nob.foe = None;
-        }
-        if m.nob.foe.is_none() {
-            m.nob.foe = self.raider_pick(m, scene, players, FOLLOW, true);
-            if m.nob.foe.is_some() {
-                self.sound(cell(m.pos), shared::proto::sound::SANZOKU, 0);
-            }
-        }
-        m.ill.hit_cd -= 1;
-        let Some(foe) = m.nob.foe else { return self.raid_walk(m, speed, paths) };
-        let (goal, h, thw) = at(foe)?;
-        let (hw, mh) = m.dims();
-        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-        let dir = flat.normalize_or_zero();
-        // A portee de bras : sa boite elargie de 0,83 de chaque cote touche celle de sa cible ; du dos de l'ushi-oni,
-        // la largeur de sa monture (VindicatorMeleeAttackGoal.getAttackReachSqr).
-        let arm = if m.seat.is_some() { 0.83 + mk::size(mk::USHI_ONI).0 * 2.0 - 0.1 } else { 0.83 };
-        let lift = if m.seat.is_some() { 1.6 } else { 0.0 };
-        let reach = flat.x.abs() < hw + thw + arm && flat.z.abs() < hw + thw + arm && goal.y < m.pos.y + mh && goal.y + h > m.pos.y - lift;
-        let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-        if reach && m.ill.hit_cd <= 0 && shared::path::sees(&self.world, m.pos + Vec3::Y * mh * 0.85, goal + Vec3::Y * h * 0.85) {
-            m.ill.hit_cd = SWING;
-            let dmg = m.melee() + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st));
-            let knock = dir * 7.0 + Vec3::Y * 4.5;
-            acts.push(match foe {
-                Foe::Player(p) => Act::Hurt(p, dmg, knock, m.id),
-                Foe::Mob(v) => Act::Hack(v, dmg, knock, m.id),
-            });
-            self.sound(cell(m.pos), shared::proto::sound::SANZOKU, 1);
-        }
-        Some((want, Some(dir)))
-    }
-
     /// Le coup d'un assaillant (sanzoku, shikigami) sur une creature : le villageois fuit, le Nio et le gyoshonin se
     /// retournent contre lui.
     pub(super) fn raider_hack(&mut self, victim: u32, dmg: f64, knock: Vec3, by: u32) {
@@ -216,5 +148,75 @@ pub(crate) mod tests {
         let p = srv.mobs.iter().find(|m| m.id == id).unwrap().pos;
         srv.mobs.iter_mut().find(|m| m.id == pig).unwrap().pos = p + Vec3::new(0.0, 0.0, 3.0);
         assert!(run(&mut srv), "Johnny le frappe");
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Une cible pour un assaillant, une fois sur dix (NearestAttackableTargetGoal) : le joueur en vue, sinon un
+    /// villageois ou le gyoshonin, sinon le Nio ; `sight` : les creatures aussi doivent etre en vue.
+    pub(super) fn raider_pick(&mut self, m: &Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], follow: f64, sight: bool) -> Option<Foe> {
+        if self.rng.range(0, 10) != 0 {
+            return None;
+        }
+        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
+        let sees = |p: Vec3, h: f64| shared::path::sees(&self.srv.world, eye, p + Vec3::Y * h * 0.85);
+        let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
+        let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= follow && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
+        let mob = |kinds: &[u8]| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= follow && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
+        let any = || {
+            // Johnny : toute creature qu'on peut frapper (LivingEntity.attackable : pas le yoroi-kake).
+            scene
+                .bodies
+                .iter()
+                .filter(|b| johnny(m) && b.id != m.id && !matches!(b.kind, mk::YOROI_KAKE | mk::REISEKI) && b.pos.distance(m.pos) <= follow && (!sight || sees(b.pos, b.h)))
+                .min_by(|a, b| near(&a.pos, &b.pos))
+                .map(|b| Foe::Mob(b.id))
+        };
+        player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN])).or_else(|| mob(&[mk::NIO])).or_else(any)
+    }
+
+    /// Le sanzoku : choisir sa cible, y courir, frapper.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn sanzoku_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        m.panic = 0.0;
+        if let Some(p) = m.target.take() {
+            m.nob.foe = Some(Foe::Player(p));
+        }
+        let at = |f: Foe| match f {
+            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8, 0.3)),
+            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h, b.hw)),
+        };
+        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > FOLLOW)) {
+            m.nob.foe = None;
+        }
+        if m.nob.foe.is_none() {
+            m.nob.foe = self.raider_pick(m, scene, players, FOLLOW, true);
+            if m.nob.foe.is_some() {
+                self.sound(cell(m.pos), shared::proto::sound::SANZOKU, 0);
+            }
+        }
+        m.ill.hit_cd -= 1;
+        let Some(foe) = m.nob.foe else { return self.raid_walk(m, speed, paths) };
+        let (goal, h, thw) = at(foe)?;
+        let (hw, mh) = m.dims();
+        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        // A portee de bras : sa boite elargie de 0,83 de chaque cote touche celle de sa cible ; du dos de l'ushi-oni,
+        // la largeur de sa monture (VindicatorMeleeAttackGoal.getAttackReachSqr).
+        let arm = if m.seat.is_some() { 0.83 + mk::size(mk::USHI_ONI).0 * 2.0 - 0.1 } else { 0.83 };
+        let lift = if m.seat.is_some() { 1.6 } else { 0.0 };
+        let reach = flat.x.abs() < hw + thw + arm && flat.z.abs() < hw + thw + arm && goal.y < m.pos.y + mh && goal.y + h > m.pos.y - lift;
+        let want = if flat.length() > hw + thw + 0.3 { steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+        if reach && m.ill.hit_cd <= 0 && shared::path::sees(&self.srv.world, m.pos + Vec3::Y * mh * 0.85, goal + Vec3::Y * h * 0.85) {
+            m.ill.hit_cd = SWING;
+            let dmg = m.melee() + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st));
+            let knock = dir * 7.0 + Vec3::Y * 4.5;
+            acts.push(match foe {
+                Foe::Player(p) => Act::Hurt(p, dmg, knock, m.id),
+                Foe::Mob(v) => Act::Hack(v, dmg, knock, m.id),
+            });
+            self.sound(cell(m.pos), shared::proto::sound::SANZOKU, 1);
+        }
+        Some((want, Some(dir)))
     }
 }

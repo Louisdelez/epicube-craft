@@ -49,6 +49,24 @@ pub(crate) fn struck(m: &mut Mob) {
 }
 
 impl Server {
+    /// Le briquet tendu a une lanterne hantee : elle s'allume pour de bon, le briquet s'use.
+    pub(crate) fn chochin_ignite(&mut self, id: u32, mob_id: u32) -> bool {
+        if self.clients.get(&id).and_then(|c| c.held()) != Some(items::LIGHTER) {
+            return false;
+        }
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.kind == mk::BOMBYX && m.hp > 0.0) else { return false };
+        if m.chochin.ignited {
+            return false;
+        }
+        m.chochin.ignited = true;
+        let at = cell(m.pos);
+        self.sound(at, shared::proto::sound::CHOCHIN, 1);
+        self.wear_held(id);
+        true
+    }
+}
+
+impl crate::tour::Tour<'_> {
     /// Un tick de lanterne hantee : sa chute, sa meche. Renvoie vrai si elle brule (elle ne bouge plus).
     pub(super) fn chochin_step(&mut self, m: &mut Mob, target: Option<(Vec3, f64)>, acts: &mut Vec<Act>) -> bool {
         if m.kind != mk::BOMBYX || m.hp <= 0.0 {
@@ -92,22 +110,6 @@ impl Server {
             acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
         }
         lit
-    }
-
-    /// Le briquet tendu a une lanterne hantee : elle s'allume pour de bon, le briquet s'use.
-    pub(crate) fn chochin_ignite(&mut self, id: u32, mob_id: u32) -> bool {
-        if self.clients.get(&id).and_then(|c| c.held()) != Some(items::LIGHTER) {
-            return false;
-        }
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.kind == mk::BOMBYX && m.hp > 0.0) else { return false };
-        if m.chochin.ignited {
-            return false;
-        }
-        m.chochin.ignited = true;
-        let at = cell(m.pos);
-        self.sound(at, shared::proto::sound::CHOCHIN, 1);
-        self.wear_held(id);
-        true
     }
 }
 

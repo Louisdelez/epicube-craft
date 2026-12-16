@@ -118,6 +118,9 @@ impl Server {
         self.sound(cell(pos), shared::proto::sound::ZABUTON, S_BREAK);
     }
 
+}
+
+impl crate::tour::Tour<'_> {
     /// Un tick du zabuton : le feu, la lave ou un coup (la foudre, une explosion, une fleche) le defont ; tous les
     /// cent ticks, il verifie son appui (BlockAttachedEntity.tick, Cushion.tickAtCheckInterval).
     pub(super) fn zabuton_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
@@ -125,16 +128,16 @@ impl Server {
             return;
         }
         let c = cell(m.pos + Vec3::Y * 0.1);
-        let burning = self.world.get(c).is_some_and(|(b, _)| matches!(b, FIRE | LAVA | blocks::ONIBI));
-        let check = (self.world.rt + m.id as u64) % zb::CHECK == 0;
-        let fallen = check && (!anchored(&self.world, m.pos) || buried(&self.world, m.pos));
+        let burning = self.srv.world.get(c).is_some_and(|(b, _)| matches!(b, FIRE | LAVA | blocks::ONIBI));
+        let check = (self.srv.world.rt + m.id as u64) % zb::CHECK == 0;
+        let fallen = check && (!anchored(&self.srv.world, m.pos) || buried(&self.srv.world, m.pos));
         if m.hp > 0.0 && !burning && !fallen && m.pos.y > -64.0 {
             return;
         }
         m.dead = true;
         m.hp = 0.0;
         acts.push(Act::Eject(m.id));
-        if self.game.on(shared::gamerules::ENTITY_DROPS) {
+        if self.srv.game.on(shared::gamerules::ENTITY_DROPS) {
             acts.push(Act::Drop(m.pos + Vec3::Y * 0.2, Stack::new(zb::of_color(m.pet.variant), 1)));
         }
         acts.push(Act::Send(ServerMsg::Sound { pos: c, kind: shared::proto::sound::ZABUTON, pitch: S_BREAK }));

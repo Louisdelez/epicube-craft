@@ -35,78 +35,6 @@ pub(crate) struct Yamaneko {
 }
 
 impl Server {
-    /// Un tick de yamaneko ; `busy` : un partenaire l'appelle.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn yamaneko_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], offhands: &HashMap<u32, u16>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
-        m.yamaneko.lived = m.yamaneko.lived.saturating_add(1);
-        m.yamaneko.calm -= 1;
-        // La chasse passe avant tout : une chance sur dix par tick de choisir sa proie, a 15 blocs.
-        if m.yamaneko.prey.is_some_and(|p| scene.body(p).is_none_or(|b| b.pos.distance(m.pos) > 15.0)) {
-            m.yamaneko.prey = None;
-        }
-        if m.yamaneko.prey.is_none() && m.age >= 0.0 && !busy && self.rng.range(0, 10) == 0 {
-            m.yamaneko.prey = scene
-                .bodies
-                .iter()
-                .filter(|b| (b.kind == mk::CHICKEN || (b.kind == mk::UMIGAME && b.baby)) && b.pos.distance(m.pos) <= 15.0)
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                .map(|b| b.id);
-        }
-        if let Some(b) = m.yamaneko.prey.and_then(|id| scene.body(id)) {
-            let to = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z);
-            let (flat, dir) = (to.length(), to.normalize_or_zero());
-            // LeapAtTargetGoal (0,3) : de 2 a 4 blocs, une fois sur cinq.
-            if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
-                m.vel = dir * 6.0 + Vec3::Y * 6.0;
-            }
-            let reach = m.dims().0 * 2.0 + b.hw;
-            if flat < reach && (b.pos.y - m.pos.y).abs() < 1.5 && m.atk_cd <= 0.0 {
-                m.atk_cd = 1.0;
-                acts.push(Act::Bite(b.id, m.melee(), dir, m.id));
-                self.sound(cell(m.pos), shared::proto::sound::YAMANEKO, S_HISS);
-            }
-            // OcelotAttackGoal : il bondit (1,33) a moins de 4 blocs, hors de portee de griffe ; a pas de loup (0,6)
-            // a 15 blocs ; plus loin, au pas (0,8).
-            let pace = if flat > reach && flat < 4.0 { 1.33 } else if flat < 15.0 { 0.6 } else { 0.8 };
-            return Some((steer(&self.world, m, b.pos, speed * mk::pace(pace), self.rules.difficulty, &mut self.rng, paths), Some(dir)));
-        }
-        if m.yamaneko.trusting || busy {
-            return None;
-        }
-        // Le joueur qui le tente : du poisson cru en main, a 10 blocs, immobile a moins de 6.
-        let holds = |pid: u32, held: Option<u16>| held.is_some_and(|h| mk::food(mk::YAMANEKO, h)) || offhands.get(&pid).is_some_and(|h| mk::food(mk::YAMANEKO, *h));
-        let tempter = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < m.tempt_range() && holds(p.0, p.2)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
-        if let (Some(p), true) = (tempter, m.yamaneko.calm <= 0) {
-            let (yaw, pitch) = scene.poses.get(&p.0).map_or((0.0, 0.0), |q| (q.1, q.2));
-            let near = p.1.distance(m.pos) < 6.0;
-            let scared = match m.yamaneko.seen {
-                Some((id, at, y, x)) if near && id == p.0 => at.distance_squared(p.1) > 0.01 || (y - yaw).to_degrees().abs() > 5.0 || (x - pitch).to_degrees().abs() > 5.0,
-                _ => false,
-            };
-            if scared {
-                m.yamaneko.calm = CALM_DOWN;
-                m.yamaneko.seen = None;
-            } else {
-                if !near || m.yamaneko.seen.is_none_or(|s| s.0 != p.0) {
-                    m.yamaneko.seen = Some((p.0, p.1, yaw, pitch));
-                }
-                let dir = Vec3::new(p.1.x - m.pos.x, 0.0, p.1.z - m.pos.z).normalize_or_zero();
-                let want = if p.1.distance(m.pos) > 2.5 { steer(&self.world, m, p.1, speed * mk::pace(0.6), self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-                return Some((want, Some(dir)));
-            }
-        } else {
-            m.yamaneko.seen = None;
-        }
-        // OcelotAvoidEntityGoal : il fuit les joueurs (ni creatifs ni spectateurs) a 16 blocs.
-        let threat = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < 16.0).map(|p| p.1).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)));
-        if let Some(t) = threat {
-            let away = Vec3::new(m.pos.x - t.x, 0.0, m.pos.z - t.z).normalize_or_zero();
-            let pace = if t.distance(m.pos) < 7.0 { 1.33 } else { 0.8 };
-            return Some((away * speed * mk::pace(pace), Some(away)));
-        }
-        None
-    }
-
     /// Le poisson cru donne a un yamaneko mefiant (Ocelot.mobInteract) : a 3 blocs au plus, une chance sur trois
     /// qu'il fasse confiance. Vrai s'il a ete traite.
     pub(crate) fn yamaneko_interact(&mut self, id: u32, mob_id: u32) -> bool {
@@ -166,6 +94,80 @@ impl Server {
                 m.timer = 1e9;
             }
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de yamaneko ; `busy` : un partenaire l'appelle.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn yamaneko_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], offhands: &HashMap<u32, u16>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+        m.yamaneko.lived = m.yamaneko.lived.saturating_add(1);
+        m.yamaneko.calm -= 1;
+        // La chasse passe avant tout : une chance sur dix par tick de choisir sa proie, a 15 blocs.
+        if m.yamaneko.prey.is_some_and(|p| scene.body(p).is_none_or(|b| b.pos.distance(m.pos) > 15.0)) {
+            m.yamaneko.prey = None;
+        }
+        if m.yamaneko.prey.is_none() && m.age >= 0.0 && !busy && self.rng.range(0, 10) == 0 {
+            m.yamaneko.prey = scene
+                .bodies
+                .iter()
+                .filter(|b| (b.kind == mk::CHICKEN || (b.kind == mk::UMIGAME && b.baby)) && b.pos.distance(m.pos) <= 15.0)
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|b| b.id);
+        }
+        if let Some(b) = m.yamaneko.prey.and_then(|id| scene.body(id)) {
+            let to = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z);
+            let (flat, dir) = (to.length(), to.normalize_or_zero());
+            // LeapAtTargetGoal (0,3) : de 2 a 4 blocs, une fois sur cinq.
+            if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
+                m.vel = dir * 6.0 + Vec3::Y * 6.0;
+            }
+            let reach = m.dims().0 * 2.0 + b.hw;
+            if flat < reach && (b.pos.y - m.pos.y).abs() < 1.5 && m.atk_cd <= 0.0 {
+                m.atk_cd = 1.0;
+                acts.push(Act::Bite(b.id, m.melee(), dir, m.id));
+                self.sound(cell(m.pos), shared::proto::sound::YAMANEKO, S_HISS);
+            }
+            // OcelotAttackGoal : il bondit (1,33) a moins de 4 blocs, hors de portee de griffe ; a pas de loup (0,6)
+            // a 15 blocs ; plus loin, au pas (0,8).
+            let pace = if flat > reach && flat < 4.0 { 1.33 } else if flat < 15.0 { 0.6 } else { 0.8 };
+            return Some((steer(&self.srv.world, m, b.pos, speed * mk::pace(pace), self.srv.rules.difficulty, &mut self.rng, paths), Some(dir)));
+        }
+        if m.yamaneko.trusting || busy {
+            return None;
+        }
+        // Le joueur qui le tente : du poisson cru en main, a 10 blocs, immobile a moins de 6.
+        let holds = |pid: u32, held: Option<u16>| held.is_some_and(|h| mk::food(mk::YAMANEKO, h)) || offhands.get(&pid).is_some_and(|h| mk::food(mk::YAMANEKO, *h));
+        let tempter = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < m.tempt_range() && holds(p.0, p.2)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
+        if let (Some(p), true) = (tempter, m.yamaneko.calm <= 0) {
+            let (yaw, pitch) = scene.poses.get(&p.0).map_or((0.0, 0.0), |q| (q.1, q.2));
+            let near = p.1.distance(m.pos) < 6.0;
+            let scared = match m.yamaneko.seen {
+                Some((id, at, y, x)) if near && id == p.0 => at.distance_squared(p.1) > 0.01 || (y - yaw).to_degrees().abs() > 5.0 || (x - pitch).to_degrees().abs() > 5.0,
+                _ => false,
+            };
+            if scared {
+                m.yamaneko.calm = CALM_DOWN;
+                m.yamaneko.seen = None;
+            } else {
+                if !near || m.yamaneko.seen.is_none_or(|s| s.0 != p.0) {
+                    m.yamaneko.seen = Some((p.0, p.1, yaw, pitch));
+                }
+                let dir = Vec3::new(p.1.x - m.pos.x, 0.0, p.1.z - m.pos.z).normalize_or_zero();
+                let want = if p.1.distance(m.pos) > 2.5 { steer(&self.srv.world, m, p.1, speed * mk::pace(0.6), self.srv.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+                return Some((want, Some(dir)));
+            }
+        } else {
+            m.yamaneko.seen = None;
+        }
+        // OcelotAvoidEntityGoal : il fuit les joueurs (ni creatifs ni spectateurs) a 16 blocs.
+        let threat = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < 16.0).map(|p| p.1).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)));
+        if let Some(t) = threat {
+            let away = Vec3::new(m.pos.x - t.x, 0.0, m.pos.z - t.z).normalize_or_zero();
+            let pace = if t.distance(m.pos) < 7.0 { 1.33 } else { 0.8 };
+            return Some((away * speed * mk::pace(pace), Some(away)));
+        }
+        None
     }
 }
 

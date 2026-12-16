@@ -62,174 +62,6 @@ impl Server {
         m.target = Some(who);
     }
 
-    /// Un pas de la vie d'une abeille dehors (dans la boucle des creatures, hors de `self.mobs`).
-    pub(super) fn bee_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], lovers: &[(u32, u8, Vec3)], acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        let day = self.is_day();
-        let rain = self.weather.rain;
-        m.bee.out -= DT;
-        m.bee.search -= DT;
-        m.lock_cd = (m.lock_cd - DT).max(0.0);
-        m.love -= DT;
-        m.breed_cd -= DT;
-        if m.age < 0.0 && !m.age_lock {
-            m.age += DT;
-            if m.age >= 0.0 {
-                acts.push(Act::Send(Self::mob_msg(m)));
-            }
-        }
-        // Apres la piqure : une chance sur (1200 - ticks) toutes les 5 ticks d'en mourir.
-        if m.bee.stung {
-            m.bee.since_sting += 1;
-            if m.bee.since_sting % 5 == 0 && self.rng.range(0, (1200 - m.bee.since_sting as i32).max(1)) == 0 {
-                m.hp = 0.0;
-            }
-        }
-        if m.bee.anger > 0.0 {
-            m.bee.anger -= DT;
-            if m.bee.anger <= 0.0 {
-                m.target = None;
-            }
-        }
-        // La ruche existe-t-elle encore ? Sans ruche, en chercher une a 20 blocs qui ait de la place.
-        if let Some(hv) = m.bee.hive {
-            if !self.world.get(hv).is_some_and(|(b, _)| matches!(b, BEE_NEST | BEEHIVE)) {
-                m.bee.hive = None;
-            }
-        }
-        if m.bee.hive.is_none() && m.bee.search <= 0.0 {
-            m.bee.search = 10.0;
-            m.bee.hive = self.world.hives.iter().filter(|(p, occ)| occ.len() < ROOM && Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5).distance(m.pos) < 20.0).map(|(p, _)| *p).min_by_key(|p| (Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64).distance(m.pos) * 10.0) as i64);
-        }
-        let speed = mk::speed(m.kind);
-        let mut want = Vec3::ZERO;
-        let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t && !p.3));
-        if let (Some(&(pid, ppos, _, _)), true) = (target, m.bee.anger > 0.0 && !m.bee.stung) {
-            // En colere : droit sur la tete du joueur, et piquer.
-            let aim = ppos + Vec3::Y * 1.2;
-            want = (aim - m.pos).normalize_or_zero() * speed * 1.4;
-            if aim.distance(m.pos + Vec3::Y * 0.3) < 1.1 && m.atk_cd <= 0.0 {
-                m.atk_cd = 1.0;
-                acts.push(Act::Sting(pid, m.id));
-                m.bee.stung = true;
-                m.bee.anger = 0.0;
-                m.target = None;
-            }
-        } else if let Some(hv) = m.bee.hive.filter(|_| m.bee.out <= 0.0 && !m.bee.stung && (m.bee.nectar || !day || rain)) {
-            // Rentrer : jusqu'a l'entree, puis dedans s'il y a de la place.
-            let hm = self.world.get(hv).map_or(0, |x| x.1);
-            let door = front(hv, hm);
-            let at = Vec3::new(door[0] as f64 + 0.5, door[1] as f64 + 0.2, door[2] as f64 + 0.5);
-            want = (at - m.pos).clamp_length_max(1.0) * speed;
-            if at.distance(m.pos) < 1.2 {
-                let room = self.world.hives.get(&hv).map_or(0, |o| o.len()) < ROOM;
-                if room {
-                    let min = if m.bee.nectar { 2400 } else { 600 };
-                    self.world.hives.entry(hv).or_default().push(Occupant { nectar: m.bee.nectar, ticks: 0, min, hp: m.hp });
-                    self.sound(hv, shared::proto::sound::BLOC, shared::proto::sound::BLOC_RUCHE_ENTREE);
-                    m.dead = true;
-                    return;
-                }
-                m.bee.hive = None;
-            }
-        } else if let Some(other) = (m.love > 0.0 && m.age >= 0.0).then(|| lovers.iter().find(|(id, kind, pos)| *kind == mk::BEE && *id != m.id && pos.distance(m.pos) < mk::MATE_RANGE).map(|l| l.2)).flatten() {
-            want = (other - m.pos).clamp_length_max(1.0) * speed;
-        } else if let Some(&(_, ppos, _, _)) = players.iter().find(|p| p.1.distance(m.pos) < m.tempt_range() && p.2.is_some_and(|h| mk::food(m.kind, h))) {
-            // Une fleur dans la main l'attire.
-            let to = ppos + Vec3::Y * 1.2;
-            if to.distance(m.pos) > 2.5 {
-                want = (to - m.pos).normalize_or_zero() * speed;
-            }
-        } else if !m.bee.nectar && m.bee.flower.is_some() {
-            // Butiner : au-dessus de la fleur, 400 ticks.
-            let f = m.bee.flower.unwrap();
-            if !self.world.get(f).is_some_and(|(b, _)| shared::flowers::bee_food(b)) {
-                m.bee.flower = None;
-                m.bee.pollen = 0.0;
-            } else {
-                let at = Vec3::new(f[0] as f64 + 0.5, f[1] as f64 + 0.6, f[2] as f64 + 0.5);
-                want = (at - m.pos).clamp_length_max(1.0) * speed;
-                if at.distance(m.pos) < 0.6 {
-                    m.bee.pollen += DT;
-                    if m.bee.pollen >= 20.0 {
-                        m.bee.nectar = true;
-                        m.bee.crops = 0;
-                        m.bee.flower = None;
-                        m.bee.pollen = 0.0;
-                    }
-                }
-            }
-        } else {
-            if !m.bee.nectar && m.bee.search <= 0.0 {
-                m.bee.search = 3.0;
-                m.bee.flower = self.find_flower(m.pos);
-            }
-            // Chargee de nectar, elle aide les cultures qu'elle survole.
-            if m.bee.nectar && m.bee.crops < 10 && self.rng.range(0, 30) == 0 {
-                for dy in 1..=2 {
-                    let q = cell(m.pos - Vec3::Y * dy as f64);
-                    if let Some((b, cm)) = self.world.get(q) {
-                        if matches!(b, WHEAT | CARROT | SOY | STEM | SUIKA_STEM) && crop_stage(cm) < CROP_RIPE || b == KABU && crop_stage(cm) < KABU_RIPE || b == KOKEMOMO && cm < 3 {
-                            self.world.set(q, b, if b == KOKEMOMO { cm + 1 } else { crop_meta(crop_stage(cm) + 1) });
-                            m.bee.crops += 1;
-                            break;
-                        }
-                    }
-                }
-            }
-            // Flaner : un point a 8 blocs, sans s'eloigner a plus de 22 blocs de la ruche.
-            let reached = m.bee.goal.is_none_or(|g| g.distance(m.pos) < 1.0);
-            if reached || self.rng.range(0, 200) == 0 {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                let r = 2.0 + self.rng.d() * 6.0;
-                let mut g = m.pos + Vec3::new(a.sin() * r, self.rng.d() * 4.0 - 2.0, a.cos() * r);
-                if let Some(hv) = m.bee.hive {
-                    let home = Vec3::new(hv[0] as f64 + 0.5, hv[1] as f64 + 0.5, hv[2] as f64 + 0.5);
-                    if g.distance(home) > 22.0 {
-                        g = m.pos + (home - m.pos).normalize_or_zero() * r;
-                    }
-                }
-                // Pas trop haut au-dessus du sol : a deux ou trois blocs.
-                let ground = (1..8).find(|dy| self.world.get(cell(g - Vec3::Y * *dy as f64)).is_some_and(|(b, bm)| blocks::solid(b, bm) || b == WATER)).unwrap_or(4);
-                if ground > 3 {
-                    g.y -= (ground - 3) as f64;
-                }
-                m.bee.goal = Some(g);
-            }
-            if let Some(g) = m.bee.goal {
-                want = (g - m.pos).clamp_length_max(1.0) * speed;
-            }
-        }
-        m.atk_cd -= DT;
-        // Le vol : pas de chute, un leger flottement.
-        let bob = Vec3::Y * ((self.tick as f64 * 0.2 + m.id as f64).sin() * 0.15);
-        m.vel += (want + bob - m.vel) * (6.0 * DT).min(1.0);
-        move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        if m.vel.x.abs() + m.vel.z.abs() > 0.05 {
-            m.yaw = m.vel.x.atan2(m.vel.z);
-        }
-    }
-
-    /// Une fleur a 5 blocs au plus, au hasard parmi les plus proches.
-    fn find_flower(&mut self, pos: Vec3) -> Option<[i32; 3]> {
-        let c = cell(pos);
-        let mut found = Vec::new();
-        for dy in -5..=5 {
-            for dz in -5..=5 {
-                for dx in -5..=5 {
-                    let q = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    if self.world.get(q).is_some_and(|(b, _)| shared::flowers::bee_food(b)) && Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5).distance(pos) <= 5.0 {
-                        found.push(q);
-                    }
-                }
-            }
-        }
-        if found.is_empty() {
-            return None;
-        }
-        Some(found[self.rng.range(0, found.len() as i32) as usize])
-    }
-
     /// Les ruches, a chaque tick : les abeilles qui ont assez attendu sortent, le jour et sans pluie.
     pub(crate) fn tick_hives(&mut self) {
         if self.world.hives.is_empty() {
@@ -396,6 +228,181 @@ impl Server {
             self.emaki_event(id, shared::emaki::ev::HONEY);
         }
         true
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un pas de la vie d'une abeille dehors (dans la boucle des creatures, hors de `self.srv.mobs`).
+    pub(super) fn bee_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], lovers: &[(u32, u8, Vec3)], acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        let day = self.is_day();
+        let rain = self.srv.weather.rain;
+        m.bee.out -= DT;
+        m.bee.search -= DT;
+        m.lock_cd = (m.lock_cd - DT).max(0.0);
+        m.love -= DT;
+        m.breed_cd -= DT;
+        if m.age < 0.0 && !m.age_lock {
+            m.age += DT;
+            if m.age >= 0.0 {
+                acts.push(Act::Send(Server::mob_msg(m)));
+            }
+        }
+        // Apres la piqure : une chance sur (1200 - ticks) toutes les 5 ticks d'en mourir.
+        if m.bee.stung {
+            m.bee.since_sting += 1;
+            if m.bee.since_sting % 5 == 0 && self.rng.range(0, (1200 - m.bee.since_sting as i32).max(1)) == 0 {
+                m.hp = 0.0;
+            }
+        }
+        if m.bee.anger > 0.0 {
+            m.bee.anger -= DT;
+            if m.bee.anger <= 0.0 {
+                m.target = None;
+            }
+        }
+        // La ruche existe-t-elle encore ? Sans ruche, en chercher une a 20 blocs qui ait de la place.
+        if let Some(hv) = m.bee.hive {
+            if !self.srv.world.get(hv).is_some_and(|(b, _)| matches!(b, BEE_NEST | BEEHIVE)) {
+                m.bee.hive = None;
+            }
+        }
+        if m.bee.hive.is_none() && m.bee.search <= 0.0 {
+            m.bee.search = 10.0;
+            m.bee.hive = self.srv.world.hives.iter().filter(|(p, occ)| occ.len() < ROOM && Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5).distance(m.pos) < 20.0).map(|(p, _)| *p).min_by_key(|p| (Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64).distance(m.pos) * 10.0) as i64);
+        }
+        let speed = mk::speed(m.kind);
+        let mut want = Vec3::ZERO;
+        let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t && !p.3));
+        if let (Some(&(pid, ppos, _, _)), true) = (target, m.bee.anger > 0.0 && !m.bee.stung) {
+            // En colere : droit sur la tete du joueur, et piquer.
+            let aim = ppos + Vec3::Y * 1.2;
+            want = (aim - m.pos).normalize_or_zero() * speed * 1.4;
+            if aim.distance(m.pos + Vec3::Y * 0.3) < 1.1 && m.atk_cd <= 0.0 {
+                m.atk_cd = 1.0;
+                acts.push(Act::Sting(pid, m.id));
+                m.bee.stung = true;
+                m.bee.anger = 0.0;
+                m.target = None;
+            }
+        } else if let Some(hv) = m.bee.hive.filter(|_| m.bee.out <= 0.0 && !m.bee.stung && (m.bee.nectar || !day || rain)) {
+            // Rentrer : jusqu'a l'entree, puis dedans s'il y a de la place.
+            let hm = self.srv.world.get(hv).map_or(0, |x| x.1);
+            let door = front(hv, hm);
+            let at = Vec3::new(door[0] as f64 + 0.5, door[1] as f64 + 0.2, door[2] as f64 + 0.5);
+            want = (at - m.pos).clamp_length_max(1.0) * speed;
+            if at.distance(m.pos) < 1.2 {
+                let inside = self.srv.world.hives.get(&hv).map_or(0, |o| o.len()) + self.part.ruches.get(&hv).copied().unwrap_or(0);
+                if inside < ROOM {
+                    let min = if m.bee.nectar { 2400 } else { 600 };
+                    *self.part.ruches.entry(hv).or_insert(0) += 1;
+                    let bee = Occupant { nectar: m.bee.nectar, ticks: 0, min, hp: m.hp };
+                    self.plus(move |s| s.world.hives.entry(hv).or_default().push(bee));
+                    self.sound(hv, shared::proto::sound::BLOC, shared::proto::sound::BLOC_RUCHE_ENTREE);
+                    m.dead = true;
+                    return;
+                }
+                m.bee.hive = None;
+            }
+        } else if let Some(other) = (m.love > 0.0 && m.age >= 0.0).then(|| lovers.iter().find(|(id, kind, pos)| *kind == mk::BEE && *id != m.id && pos.distance(m.pos) < mk::MATE_RANGE).map(|l| l.2)).flatten() {
+            want = (other - m.pos).clamp_length_max(1.0) * speed;
+        } else if let Some(&(_, ppos, _, _)) = players.iter().find(|p| p.1.distance(m.pos) < m.tempt_range() && p.2.is_some_and(|h| mk::food(m.kind, h))) {
+            // Une fleur dans la main l'attire.
+            let to = ppos + Vec3::Y * 1.2;
+            if to.distance(m.pos) > 2.5 {
+                want = (to - m.pos).normalize_or_zero() * speed;
+            }
+        } else if !m.bee.nectar && m.bee.flower.is_some() {
+            // Butiner : au-dessus de la fleur, 400 ticks.
+            let f = m.bee.flower.unwrap();
+            if !self.srv.world.get(f).is_some_and(|(b, _)| shared::flowers::bee_food(b)) {
+                m.bee.flower = None;
+                m.bee.pollen = 0.0;
+            } else {
+                let at = Vec3::new(f[0] as f64 + 0.5, f[1] as f64 + 0.6, f[2] as f64 + 0.5);
+                want = (at - m.pos).clamp_length_max(1.0) * speed;
+                if at.distance(m.pos) < 0.6 {
+                    m.bee.pollen += DT;
+                    if m.bee.pollen >= 20.0 {
+                        m.bee.nectar = true;
+                        m.bee.crops = 0;
+                        m.bee.flower = None;
+                        m.bee.pollen = 0.0;
+                    }
+                }
+            }
+        } else {
+            if !m.bee.nectar && m.bee.search <= 0.0 {
+                m.bee.search = 3.0;
+                m.bee.flower = self.find_flower(m.pos);
+            }
+            // Chargee de nectar, elle aide les cultures qu'elle survole.
+            if m.bee.nectar && m.bee.crops < 10 && self.rng.range(0, 30) == 0 {
+                for dy in 1..=2 {
+                    let q = cell(m.pos - Vec3::Y * dy as f64);
+                    if let Some((b, cm)) = self.srv.world.get(q) {
+                        if self.touche(q) {
+                            break;
+                        }
+                        if matches!(b, WHEAT | CARROT | SOY | STEM | SUIKA_STEM) && crop_stage(cm) < CROP_RIPE || b == KABU && crop_stage(cm) < KABU_RIPE || b == KOKEMOMO && cm < 3 {
+                            self.poser(q, b, if b == KOKEMOMO { cm + 1 } else { crop_meta(crop_stage(cm) + 1) });
+                            m.bee.crops += 1;
+                            break;
+                        }
+                    }
+                }
+            }
+            // Flaner : un point a 8 blocs, sans s'eloigner a plus de 22 blocs de la ruche.
+            let reached = m.bee.goal.is_none_or(|g| g.distance(m.pos) < 1.0);
+            if reached || self.rng.range(0, 200) == 0 {
+                let a = self.rng.d() * std::f64::consts::TAU;
+                let r = 2.0 + self.rng.d() * 6.0;
+                let mut g = m.pos + Vec3::new(a.sin() * r, self.rng.d() * 4.0 - 2.0, a.cos() * r);
+                if let Some(hv) = m.bee.hive {
+                    let home = Vec3::new(hv[0] as f64 + 0.5, hv[1] as f64 + 0.5, hv[2] as f64 + 0.5);
+                    if g.distance(home) > 22.0 {
+                        g = m.pos + (home - m.pos).normalize_or_zero() * r;
+                    }
+                }
+                // Pas trop haut au-dessus du sol : a deux ou trois blocs.
+                let ground = (1..8).find(|dy| self.srv.world.get(cell(g - Vec3::Y * *dy as f64)).is_some_and(|(b, bm)| blocks::solid(b, bm) || b == WATER)).unwrap_or(4);
+                if ground > 3 {
+                    g.y -= (ground - 3) as f64;
+                }
+                m.bee.goal = Some(g);
+            }
+            if let Some(g) = m.bee.goal {
+                want = (g - m.pos).clamp_length_max(1.0) * speed;
+            }
+        }
+        m.atk_cd -= DT;
+        // Le vol : pas de chute, un leger flottement.
+        let bob = Vec3::Y * ((self.srv.tick as f64 * 0.2 + m.id as f64).sin() * 0.15);
+        m.vel += (want + bob - m.vel) * (6.0 * DT).min(1.0);
+        move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        if m.vel.x.abs() + m.vel.z.abs() > 0.05 {
+            m.yaw = m.vel.x.atan2(m.vel.z);
+        }
+    }
+
+    /// Une fleur a 5 blocs au plus, au hasard parmi les plus proches.
+    fn find_flower(&mut self, pos: Vec3) -> Option<[i32; 3]> {
+        let c = cell(pos);
+        let mut found = Vec::new();
+        for dy in -5..=5 {
+            for dz in -5..=5 {
+                for dx in -5..=5 {
+                    let q = [c[0] + dx, c[1] + dy, c[2] + dz];
+                    if self.srv.world.get(q).is_some_and(|(b, _)| shared::flowers::bee_food(b)) && Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5).distance(pos) <= 5.0 {
+                        found.push(q);
+                    }
+                }
+            }
+        }
+        if found.is_empty() {
+            return None;
+        }
+        Some(found[self.rng.range(0, found.len() as i32) as usize])
     }
 }
 

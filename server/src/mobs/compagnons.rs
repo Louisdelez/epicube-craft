@@ -360,263 +360,6 @@ impl Server {
         }
     }
 
-    /// Un tick de compagnon. Renvoie ce qu'il veut faire (vitesse voulue, regard) quand l'un de ses buts propres
-    /// l'emporte ; sinon la vie animale commune suit (partenaire, flanerie), et le combat commun quand il a un
-    /// joueur pour cible.
-    pub(super) fn pet_step(&mut self, m: &mut Mob, scene: &Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        let difficulty = self.rules.difficulty;
-        let okami = m.kind == mk::OKAMI;
-        m.pet.lived = m.pet.lived.saturating_add(1);
-        m.pet.calm = (m.pet.calm - 1).max(0);
-        m.pet.lie_cd -= 1;
-        m.pet.sit_cd -= 1;
-        m.pet.recalc -= 1;
-        let owner = m.pet.owner.as_ref().and_then(|k| scene.owners.get(k));
-        let range = mk::follow_range(m.kind);
-        // Le joueur combattu : present, vulnerable, a portee de suivi.
-        if let Some(t) = m.target {
-            if !players.iter().any(|p| p.0 == t && !p.3 && p.1.distance(m.pos) <= range) {
-                m.target = None;
-                m.path.clear();
-            }
-        }
-        // La creature combattue : vivante et a portee ; morte, la colere tombe.
-        if let Some(prey) = m.pet.prey {
-            match scene.body(prey) {
-                None => {
-                    m.pet.prey = None;
-                    m.pet.anger = 0;
-                    m.path.clear();
-                }
-                Some(b) if b.pos.distance(m.pos) > range => {
-                    m.pet.prey = None;
-                    m.path.clear();
-                }
-                _ => {}
-            }
-        }
-        // La colere dure tant qu'il a une cible, puis retombe ; tant qu'elle dure, il reprend en chasse le joueur
-        // qui l'a fache des qu'il le revoit a 16 blocs.
-        if m.target.is_none() && m.pet.prey.is_none() && m.pet.anger > 0 {
-            m.pet.anger -= 1;
-            if m.pet.anger == 0 {
-                m.pet.anger_at = None;
-            } else if let Some(a) = m.pet.anger_at.filter(|_| !m.pet.sitting) {
-                let eye = m.pos + Vec3::Y * 0.7;
-                if players.iter().any(|p| p.0 == a && !p.3 && p.1.distance(m.pos) <= range && shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62)) {
-                    m.target = Some(a);
-                }
-            }
-        }
-        if m.pet.sitting {
-            // Assis : il ne bouge plus.
-            m.path.clear();
-            m.pet.following = false;
-            m.pet.relax = false;
-            m.pet.perch = None;
-            return Some((Vec3::ZERO, None));
-        }
-        if m.target.is_some() {
-            return None;
-        }
-        // La chasse (une cible a part, qui passe avant le maitre) : une chance sur dix par tick de choisir la proie la
-        // plus proche a 16 blocs : le tanuki et l'usagi pour l'okami sauvage, le samourai squelette pour tous les
-        // okami ; l'usagi pour le neko sauvage (NonTameRandomTargetGoal).
-        if m.pet.prey.is_none() && self.rng.range(0, 10) == 0 {
-            let wild = m.pet.owner.is_none();
-            // L'okami sauvage chasse aussi le petit umigame sur la plage (Wolf : NonTameRandomTargetGoal, Turtle).
-            let hunts = |b: &Body| {
-                let k = b.kind;
-                if okami { (wild && (matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE) || (k == mk::UMIGAME && b.baby && b.land))) || mk::bone_kind(k) } else { wild && k == mk::USAGI }
-            };
-            let prey = scene
-                .bodies
-                .iter()
-                .filter(|b| b.id != m.id && hunts(b) && b.pos.distance(m.pos) <= range)
-                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
-                .map(|b| b.id);
-            if let Some(prey) = prey {
-                m.pet.prey = Some(prey);
-                m.pet.anger = if okami { self.rng.range(400, 781) } else { 0 };
-                m.pet.following = false;
-                m.path.clear();
-            }
-        }
-        // La creature combattue : il la poursuit, bondit, mord.
-        if let Some(b) = m.pet.prey.and_then(|id| scene.body(id)) {
-            let to = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z);
-            let flat = to.length();
-            let dir = to.normalize_or_zero();
-            let want = if flat > 0.5 { steer(&self.world, m, b.pos, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-            if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
-                m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
-            }
-            // L'allonge : la boite elargie de 0,83 de chaque cote (isWithinMeleeAttackRange).
-            let (hw, h) = m.dims();
-            let reach = hw + b.hw + 0.83;
-            let d = b.pos - m.pos;
-            if d.x.abs() < reach && d.z.abs() < reach && d.y < h && d.y > -b.h && m.atk_cd <= 0.0 {
-                m.atk_cd = 1.0;
-                acts.push(Act::Bite(b.id, m.melee(), dir, m.id));
-            }
-            return Some((want, Some(dir)));
-        }
-        if !okami {
-            return self.neko_step(m, scene, owner, speed, paths);
-        }
-        // Suivre le maitre.
-        if let Some(o) = owner {
-            if let Some(w) = self.follow_owner(m, o, 2.0, speed, paths) {
-                return Some(w);
-            }
-        }
-        None
-    }
-
-    /// FollowOwnerGoal : des 10 blocs, il marche vers son maitre jusqu'a `stop` ; toutes les 10 ticks, au-dela
-    /// de 12 blocs, il le rejoint d'un bond.
-    fn follow_owner(&mut self, m: &mut Mob, o: &Owner, stop: f64, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        // En laisse, il ne suit ni ne rejoint son maitre (TamableAnimal.unableToMoveToOwner).
-        if m.leash.to.is_some() {
-            m.pet.following = false;
-            return None;
-        }
-        let d2 = m.pos.distance_squared(o.pos);
-        if !m.pet.following && d2 >= 100.0 {
-            m.pet.following = true;
-            m.pet.recalc = 0;
-        }
-        if !m.pet.following {
-            return None;
-        }
-        if d2 <= stop * stop {
-            m.pet.following = false;
-            m.path.clear();
-            return None;
-        }
-        if m.pet.recalc <= 0 {
-            m.pet.recalc = 10;
-            if d2 >= 144.0 && leap_to(&self.world, m, o.pos, &mut self.rng) {
-                return Some((Vec3::ZERO, None));
-            }
-        }
-        let want = steer(&self.world, m, o.pos, speed, self.rules.difficulty, &mut self.rng, paths);
-        Some((want, None))
-    }
-
-    /// Le neko : fuir ou approcher le joueur (sauvage), rejoindre son maitre endormi, se coucher, suivre, s'asseoir.
-    fn neko_step(&mut self, m: &mut Mob, scene: &Scene, owner: Option<&Owner>, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        let difficulty = self.rules.difficulty;
-        if m.pet.owner.is_none() {
-            // Le poisson cru le tente (TemptGoal, a 10 blocs) ; le moindre geste a moins de 6 blocs l'effarouche.
-            m.pet.tempted = false;
-            if m.pet.calm == 0 {
-                let lure = scene
-                    .hands
-                    .iter()
-                    .filter(|(_, (a, b))| a.is_some_and(|h| mk::food(mk::NEKO, h)) || b.is_some_and(|h| mk::food(mk::NEKO, h)))
-                    .filter_map(|(id, _)| scene.poses.get(id).map(|p| (*id, *p)))
-                    .filter(|(id, p)| p.0.distance(m.pos) < m.tempt_range() && scene.owners.values().any(|o| o.id == *id))
-                    .min_by(|a, b| a.1 .0.distance(m.pos).total_cmp(&b.1 .0.distance(m.pos)));
-                if let Some((_, (at, yaw, pitch))) = lure {
-                    let five = 5f64.to_radians();
-                    let spooked = match m.pet.bait {
-                        Some((p0, y0, x0)) if at.distance_squared(m.pos) < 36.0 => {
-                            at.distance_squared(p0) > 0.01 || turn(yaw, y0).abs() > five || (pitch - x0).abs() > five
-                        }
-                        _ => false,
-                    };
-                    if spooked {
-                        m.pet.calm = 100;
-                        m.pet.bait = None;
-                    } else {
-                        let p0 = match m.pet.bait {
-                            Some((p0, _, _)) if at.distance_squared(m.pos) < 36.0 => p0,
-                            _ => at,
-                        };
-                        m.pet.bait = Some((p0, yaw, pitch));
-                        m.pet.tempted = true;
-                        // L'approche elle-meme suit la vie animale commune (TemptGoal, 0,6).
-                        return None;
-                    }
-                } else {
-                    m.pet.bait = None;
-                }
-            }
-            // Sinon il fuit le joueur qu'il voit a 16 blocs (ni createur ni spectateur).
-            let eye = m.pos + Vec3::Y * 0.6;
-            let threat = scene
-                .owners
-                .values()
-                .filter(|o| self.clients.get(&o.id).is_some_and(|c| !shared::rules::invulnerable(c.mode)))
-                .map(|o| (o.pos, o.pos.distance(m.pos)))
-                .filter(|(p, d)| *d < 16.0 && shared::path::sees(&self.world, eye, *p + Vec3::Y * 1.62))
-                .min_by(|a, b| a.1.total_cmp(&b.1));
-            if let Some((p, d)) = threat {
-                let away = Vec3::new(m.pos.x - p.x, 0.0, m.pos.z - p.z).normalize_or_zero();
-                return Some((away * speed * mk::pace(if d < 7.0 { 1.33 } else { 0.8 }), None));
-            }
-            return None;
-        }
-        // Le maitre dort a 10 blocs : il le rejoint sur son futon (s'il n'y a pas deja un autre neko), le regarde,
-        // puis se couche (CatRelaxOnOwnerGoal).
-        if let Some((o, bed)) = owner.and_then(|o| o.bed.map(|b| (o, b))) {
-            let taken = scene.bodies.iter().any(|b| b.id != m.id && b.on_bed == Some(bed));
-            if (m.pet.relax || m.pos.distance_squared(o.pos) <= 100.0) && !taken {
-                m.pet.relax = true;
-                m.pet.perch = None;
-                m.pet.following = false;
-                let to = Vec3::new(o.pos.x - m.pos.x, 0.0, o.pos.z - m.pos.z).normalize_or_zero();
-                if m.pos.distance_squared(o.pos) < 2.5 {
-                    m.pet.on_bed += 1;
-                    return Some((Vec3::ZERO, (m.pet.on_bed <= 16).then_some(to)));
-                }
-                m.pet.on_bed = 0;
-                let want = steer(&self.world, m, o.pos, speed * mk::pace(1.1), difficulty, &mut self.rng, paths);
-                return Some((want, None));
-            }
-        }
-        if owner.and_then(|o| o.bed).is_none() {
-            m.pet.relax = false;
-            m.pet.on_bed = 0;
-        }
-        // Se coucher sur un futon (essaye toutes les 40 ticks), avant de suivre son maitre.
-        if m.pet.perch.is_none_or(|q| !q.lie) && m.pet.lie_cd <= 0 {
-            m.pet.lie_cd = 40;
-            if let Some(at) = self.find_perch(m.pos, true) {
-                m.pet.perch = Some(self.new_perch(at, true));
-            }
-        }
-        if m.pet.perch.is_some_and(|q| q.lie) {
-            if let Some(w) = self.perch_step(m, speed * mk::pace(1.1), paths) {
-                return Some(w);
-            }
-        }
-        if let Some(o) = owner {
-            if let Some(w) = self.follow_owner(m, o, 5.0, speed, paths) {
-                m.pet.perch = None;
-                return Some(w);
-            }
-        }
-        // S'asseoir sur un coffre, un four allume, un futon (toutes les 200 a 400 ticks).
-        if m.pet.perch.is_none() && m.pet.sit_cd <= 0 {
-            m.pet.sit_cd = 200 + self.rng.range(0, 200);
-            if let Some(at) = self.find_perch(m.pos, false) {
-                m.pet.perch = Some(self.new_perch(at, false));
-            }
-        }
-        if m.pet.perch.is_some() {
-            return self.perch_step(m, speed * mk::pace(0.8), paths);
-        }
-        None
-    }
-
-    fn new_perch(&mut self, at: [i32; 3], lie: bool) -> Perch {
-        // MoveToBlockGoal : il y reste de 1200 a 3600 ticks.
-        let r = self.rng.range(0, 1200) + 1200;
-        Perch { at, lie, t: 0, stay: self.rng.range(0, r) + 1200, reached: false }
-    }
-
     /// Le neko peut-il se coucher (un futon) ou s'asseoir (coffre ferme, four allume, futon) sur ce bloc : il faut
     /// de l'air au-dessus.
     fn perch_ok(&self, at: [i32; 3], lie: bool) -> bool {
@@ -647,32 +390,6 @@ impl Server {
             }
         }
         best.map(|b| b.0)
-    }
-
-    /// Aller au bloc choisi et y rester (MoveToBlockGoal : arrive a moins d'un bloc du dessus, abandon apres 1200
-    /// ticks d'essai).
-    fn perch_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        let mut q = m.pet.perch?;
-        if !self.perch_ok(q.at, q.lie) {
-            m.pet.perch = None;
-            return None;
-        }
-        let top = Vec3::new(q.at[0] as f64 + 0.5, q.at[1] as f64 + 1.0, q.at[2] as f64 + 0.5);
-        // Pose dessus : a moins d'un bloc du centre de la case au-dessus, les pieds au sol (pas en plein saut).
-        q.reached = m.on_ground && m.pos.distance(top + Vec3::Y * 0.5) < 1.0;
-        let want = if q.reached {
-            q.t -= 1;
-            Vec3::ZERO
-        } else {
-            q.t += 1;
-            steer(&self.world, m, top, speed, self.rules.difficulty, &mut self.rng, paths)
-        };
-        if q.t > 1200 || q.t < -q.stay {
-            m.pet.perch = None;
-            return None;
-        }
-        m.pet.perch = Some(q);
-        Some((want, None))
     }
 
     /// Un neko assis ou couche sur ce coffre l'empeche de s'ouvrir (ChestBlock.isCatSittingOnChest).
@@ -1071,6 +788,291 @@ impl Server {
         let Some((id, _)) = self.clients.iter().find(|(_, c)| owner_key(&c.account) == *key) else { return };
         let what = if m.kind == mk::OKAMI { "Votre ōkami est mort" } else { "Votre neko est mort" };
         self.info(*id, what);
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de compagnon. Renvoie ce qu'il veut faire (vitesse voulue, regard) quand l'un de ses buts propres
+    /// l'emporte ; sinon la vie animale commune suit (partenaire, flanerie), et le combat commun quand il a un
+    /// joueur pour cible.
+    pub(super) fn pet_step(&mut self, m: &mut Mob, scene: &Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        let difficulty = self.srv.rules.difficulty;
+        let okami = m.kind == mk::OKAMI;
+        m.pet.lived = m.pet.lived.saturating_add(1);
+        m.pet.calm = (m.pet.calm - 1).max(0);
+        m.pet.lie_cd -= 1;
+        m.pet.sit_cd -= 1;
+        m.pet.recalc -= 1;
+        let owner = m.pet.owner.as_ref().and_then(|k| scene.owners.get(k));
+        let range = mk::follow_range(m.kind);
+        // Le joueur combattu : present, vulnerable, a portee de suivi.
+        if let Some(t) = m.target {
+            if !players.iter().any(|p| p.0 == t && !p.3 && p.1.distance(m.pos) <= range) {
+                m.target = None;
+                m.path.clear();
+            }
+        }
+        // La creature combattue : vivante et a portee ; morte, la colere tombe.
+        if let Some(prey) = m.pet.prey {
+            match scene.body(prey) {
+                None => {
+                    m.pet.prey = None;
+                    m.pet.anger = 0;
+                    m.path.clear();
+                }
+                Some(b) if b.pos.distance(m.pos) > range => {
+                    m.pet.prey = None;
+                    m.path.clear();
+                }
+                _ => {}
+            }
+        }
+        // La colere dure tant qu'il a une cible, puis retombe ; tant qu'elle dure, il reprend en chasse le joueur
+        // qui l'a fache des qu'il le revoit a 16 blocs.
+        if m.target.is_none() && m.pet.prey.is_none() && m.pet.anger > 0 {
+            m.pet.anger -= 1;
+            if m.pet.anger == 0 {
+                m.pet.anger_at = None;
+            } else if let Some(a) = m.pet.anger_at.filter(|_| !m.pet.sitting) {
+                let eye = m.pos + Vec3::Y * 0.7;
+                if players.iter().any(|p| p.0 == a && !p.3 && p.1.distance(m.pos) <= range && shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62)) {
+                    m.target = Some(a);
+                }
+            }
+        }
+        if m.pet.sitting {
+            // Assis : il ne bouge plus.
+            m.path.clear();
+            m.pet.following = false;
+            m.pet.relax = false;
+            m.pet.perch = None;
+            return Some((Vec3::ZERO, None));
+        }
+        if m.target.is_some() {
+            return None;
+        }
+        // La chasse (une cible a part, qui passe avant le maitre) : une chance sur dix par tick de choisir la proie la
+        // plus proche a 16 blocs : le tanuki et l'usagi pour l'okami sauvage, le samourai squelette pour tous les
+        // okami ; l'usagi pour le neko sauvage (NonTameRandomTargetGoal).
+        if m.pet.prey.is_none() && self.rng.range(0, 10) == 0 {
+            let wild = m.pet.owner.is_none();
+            // L'okami sauvage chasse aussi le petit umigame sur la plage (Wolf : NonTameRandomTargetGoal, Turtle).
+            let hunts = |b: &Body| {
+                let k = b.kind;
+                if okami { (wild && (matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE) || (k == mk::UMIGAME && b.baby && b.land))) || mk::bone_kind(k) } else { wild && k == mk::USAGI }
+            };
+            let prey = scene
+                .bodies
+                .iter()
+                .filter(|b| b.id != m.id && hunts(b) && b.pos.distance(m.pos) <= range)
+                .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
+                .map(|b| b.id);
+            if let Some(prey) = prey {
+                m.pet.prey = Some(prey);
+                m.pet.anger = if okami { self.rng.range(400, 781) } else { 0 };
+                m.pet.following = false;
+                m.path.clear();
+            }
+        }
+        // La creature combattue : il la poursuit, bondit, mord.
+        if let Some(b) = m.pet.prey.and_then(|id| scene.body(id)) {
+            let to = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z);
+            let flat = to.length();
+            let dir = to.normalize_or_zero();
+            let want = if flat > 0.5 { steer(&self.srv.world, m, b.pos, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+            if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
+                m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
+            }
+            // L'allonge : la boite elargie de 0,83 de chaque cote (isWithinMeleeAttackRange).
+            let (hw, h) = m.dims();
+            let reach = hw + b.hw + 0.83;
+            let d = b.pos - m.pos;
+            if d.x.abs() < reach && d.z.abs() < reach && d.y < h && d.y > -b.h && m.atk_cd <= 0.0 {
+                m.atk_cd = 1.0;
+                acts.push(Act::Bite(b.id, m.melee(), dir, m.id));
+            }
+            return Some((want, Some(dir)));
+        }
+        if !okami {
+            return self.neko_step(m, scene, owner, speed, paths);
+        }
+        // Suivre le maitre.
+        if let Some(o) = owner {
+            if let Some(w) = self.follow_owner(m, o, 2.0, speed, paths) {
+                return Some(w);
+            }
+        }
+        None
+    }
+
+    /// FollowOwnerGoal : des 10 blocs, il marche vers son maitre jusqu'a `stop` ; toutes les 10 ticks, au-dela
+    /// de 12 blocs, il le rejoint d'un bond.
+    fn follow_owner(&mut self, m: &mut Mob, o: &Owner, stop: f64, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        // En laisse, il ne suit ni ne rejoint son maitre (TamableAnimal.unableToMoveToOwner).
+        if m.leash.to.is_some() {
+            m.pet.following = false;
+            return None;
+        }
+        let d2 = m.pos.distance_squared(o.pos);
+        if !m.pet.following && d2 >= 100.0 {
+            m.pet.following = true;
+            m.pet.recalc = 0;
+        }
+        if !m.pet.following {
+            return None;
+        }
+        if d2 <= stop * stop {
+            m.pet.following = false;
+            m.path.clear();
+            return None;
+        }
+        if m.pet.recalc <= 0 {
+            m.pet.recalc = 10;
+            if d2 >= 144.0 && leap_to(&self.srv.world, m, o.pos, &mut self.rng) {
+                return Some((Vec3::ZERO, None));
+            }
+        }
+        let want = steer(&self.srv.world, m, o.pos, speed, self.srv.rules.difficulty, &mut self.rng, paths);
+        Some((want, None))
+    }
+
+    /// Le neko : fuir ou approcher le joueur (sauvage), rejoindre son maitre endormi, se coucher, suivre, s'asseoir.
+    fn neko_step(&mut self, m: &mut Mob, scene: &Scene, owner: Option<&Owner>, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        let difficulty = self.srv.rules.difficulty;
+        if m.pet.owner.is_none() {
+            // Le poisson cru le tente (TemptGoal, a 10 blocs) ; le moindre geste a moins de 6 blocs l'effarouche.
+            m.pet.tempted = false;
+            if m.pet.calm == 0 {
+                let lure = scene
+                    .hands
+                    .iter()
+                    .filter(|(_, (a, b))| a.is_some_and(|h| mk::food(mk::NEKO, h)) || b.is_some_and(|h| mk::food(mk::NEKO, h)))
+                    .filter_map(|(id, _)| scene.poses.get(id).map(|p| (*id, *p)))
+                    .filter(|(id, p)| p.0.distance(m.pos) < m.tempt_range() && scene.owners.values().any(|o| o.id == *id))
+                    .min_by(|a, b| a.1 .0.distance(m.pos).total_cmp(&b.1 .0.distance(m.pos)));
+                if let Some((_, (at, yaw, pitch))) = lure {
+                    let five = 5f64.to_radians();
+                    let spooked = match m.pet.bait {
+                        Some((p0, y0, x0)) if at.distance_squared(m.pos) < 36.0 => {
+                            at.distance_squared(p0) > 0.01 || turn(yaw, y0).abs() > five || (pitch - x0).abs() > five
+                        }
+                        _ => false,
+                    };
+                    if spooked {
+                        m.pet.calm = 100;
+                        m.pet.bait = None;
+                    } else {
+                        let p0 = match m.pet.bait {
+                            Some((p0, _, _)) if at.distance_squared(m.pos) < 36.0 => p0,
+                            _ => at,
+                        };
+                        m.pet.bait = Some((p0, yaw, pitch));
+                        m.pet.tempted = true;
+                        // L'approche elle-meme suit la vie animale commune (TemptGoal, 0,6).
+                        return None;
+                    }
+                } else {
+                    m.pet.bait = None;
+                }
+            }
+            // Sinon il fuit le joueur qu'il voit a 16 blocs (ni createur ni spectateur).
+            let eye = m.pos + Vec3::Y * 0.6;
+            let threat = scene
+                .owners
+                .values()
+                .filter(|o| self.srv.clients.get(&o.id).is_some_and(|c| !shared::rules::invulnerable(c.mode)))
+                .map(|o| (o.pos, o.pos.distance(m.pos)))
+                .filter(|(p, d)| *d < 16.0 && shared::path::sees(&self.srv.world, eye, *p + Vec3::Y * 1.62))
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((p, d)) = threat {
+                let away = Vec3::new(m.pos.x - p.x, 0.0, m.pos.z - p.z).normalize_or_zero();
+                return Some((away * speed * mk::pace(if d < 7.0 { 1.33 } else { 0.8 }), None));
+            }
+            return None;
+        }
+        // Le maitre dort a 10 blocs : il le rejoint sur son futon (s'il n'y a pas deja un autre neko), le regarde,
+        // puis se couche (CatRelaxOnOwnerGoal).
+        if let Some((o, bed)) = owner.and_then(|o| o.bed.map(|b| (o, b))) {
+            let taken = scene.bodies.iter().any(|b| b.id != m.id && b.on_bed == Some(bed));
+            if (m.pet.relax || m.pos.distance_squared(o.pos) <= 100.0) && !taken {
+                m.pet.relax = true;
+                m.pet.perch = None;
+                m.pet.following = false;
+                let to = Vec3::new(o.pos.x - m.pos.x, 0.0, o.pos.z - m.pos.z).normalize_or_zero();
+                if m.pos.distance_squared(o.pos) < 2.5 {
+                    m.pet.on_bed += 1;
+                    return Some((Vec3::ZERO, (m.pet.on_bed <= 16).then_some(to)));
+                }
+                m.pet.on_bed = 0;
+                let want = steer(&self.srv.world, m, o.pos, speed * mk::pace(1.1), difficulty, &mut self.rng, paths);
+                return Some((want, None));
+            }
+        }
+        if owner.and_then(|o| o.bed).is_none() {
+            m.pet.relax = false;
+            m.pet.on_bed = 0;
+        }
+        // Se coucher sur un futon (essaye toutes les 40 ticks), avant de suivre son maitre.
+        if m.pet.perch.is_none_or(|q| !q.lie) && m.pet.lie_cd <= 0 {
+            m.pet.lie_cd = 40;
+            if let Some(at) = self.find_perch(m.pos, true) {
+                m.pet.perch = Some(self.new_perch(at, true));
+            }
+        }
+        if m.pet.perch.is_some_and(|q| q.lie) {
+            if let Some(w) = self.perch_step(m, speed * mk::pace(1.1), paths) {
+                return Some(w);
+            }
+        }
+        if let Some(o) = owner {
+            if let Some(w) = self.follow_owner(m, o, 5.0, speed, paths) {
+                m.pet.perch = None;
+                return Some(w);
+            }
+        }
+        // S'asseoir sur un coffre, un four allume, un futon (toutes les 200 a 400 ticks).
+        if m.pet.perch.is_none() && m.pet.sit_cd <= 0 {
+            m.pet.sit_cd = 200 + self.rng.range(0, 200);
+            if let Some(at) = self.find_perch(m.pos, false) {
+                m.pet.perch = Some(self.new_perch(at, false));
+            }
+        }
+        if m.pet.perch.is_some() {
+            return self.perch_step(m, speed * mk::pace(0.8), paths);
+        }
+        None
+    }
+
+    fn new_perch(&mut self, at: [i32; 3], lie: bool) -> Perch {
+        // MoveToBlockGoal : il y reste de 1200 a 3600 ticks.
+        let r = self.rng.range(0, 1200) + 1200;
+        Perch { at, lie, t: 0, stay: self.rng.range(0, r) + 1200, reached: false }
+    }
+
+    /// Aller au bloc choisi et y rester (MoveToBlockGoal : arrive a moins d'un bloc du dessus, abandon apres 1200
+    /// ticks d'essai).
+    fn perch_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        let mut q = m.pet.perch?;
+        if !self.perch_ok(q.at, q.lie) {
+            m.pet.perch = None;
+            return None;
+        }
+        let top = Vec3::new(q.at[0] as f64 + 0.5, q.at[1] as f64 + 1.0, q.at[2] as f64 + 0.5);
+        // Pose dessus : a moins d'un bloc du centre de la case au-dessus, les pieds au sol (pas en plein saut).
+        q.reached = m.on_ground && m.pos.distance(top + Vec3::Y * 0.5) < 1.0;
+        let want = if q.reached {
+            q.t -= 1;
+            Vec3::ZERO
+        } else {
+            q.t += 1;
+            steer(&self.srv.world, m, top, speed, self.srv.rules.difficulty, &mut self.rng, paths)
+        };
+        if q.t > 1200 || q.t < -q.stay {
+            m.pet.perch = None;
+            return None;
+        }
+        m.pet.perch = Some(q);
+        Some((want, None))
     }
 }
 

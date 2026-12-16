@@ -582,32 +582,6 @@ impl Server {
         Some(id)
     }
 
-    /// Le pas d'un assaillant sans cible : hors du village, il y va ; dedans, il va d'un lieu a l'autre
-    /// (PathfindToRaidGoal, RaiderMoveThroughVillageGoal) ; apres la defaite du village, il fete.
-    pub(super) fn raid_walk(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        let r = self.raids.list.iter().find(|r| Some(r.id) == m.raid)?;
-        let (status, center) = (r.status, r.center);
-        if status == Status::Loss {
-            return Some((Vec3::ZERO, None));
-        }
-        if status != Status::Ongoing || m.seat.is_some() {
-            return None;
-        }
-        if !self.raids.is_village(m.pos) {
-            m.nob.goal = None;
-            return Some((steer(&self.world, m, center, speed, self.rules.difficulty, &mut self.rng, paths), None));
-        }
-        if m.nob.goal.is_none_or(|g| Vec3::new(g.x - m.pos.x, 0.0, g.z - m.pos.z).length() < 2.0) {
-            let near: Vec<[i32; 3]> = self.raids.pois.iter().filter(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64).distance(m.pos) < 48.0).copied().collect();
-            m.nob.goal = (!near.is_empty()).then(|| {
-                let p = near[self.rng.range(0, near.len() as i32) as usize];
-                Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5)
-            });
-        }
-        let goal = m.nob.goal?;
-        Some((steer(&self.world, m, goal, speed * mk::pace(1.05), self.rules.difficulty, &mut self.rng, paths), None))
-    }
-
     /// Le bonsho sonne : des assaillants a 32 blocs, il resonne, et deux secondes plus tard les fait luire.
     pub(crate) fn bell_rung(&mut self, p: [i32; 3]) {
         let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
@@ -630,11 +604,6 @@ impl Server {
                 self.broadcast(ServerMsg::MobGlow { id, ticks: 60 }, None);
             }
         }
-    }
-
-    /// La fiole du mauvais presage d'un chef qui meurt hors d'un raid : son presage, de I a V.
-    pub(crate) fn captain_bottle(&mut self) -> Stack {
-        Stack { art: self.rng.range(0, 5) as u64, ..Stack::new(items::OMINOUS_BOTTLE, 1) }
     }
 
     /// EPICUBE_DEMO=raid : un village de trois futons, une vague du raid au loin.
@@ -688,6 +657,39 @@ pub(crate) fn hero_gift(prof: u8, baby: bool, rng: &mut Rng) -> Stack {
         _ => items::SEEDS,
     };
     Stack::new(id, 1)
+}
+
+impl crate::tour::Tour<'_> {
+    /// Le pas d'un assaillant sans cible : hors du village, il y va ; dedans, il va d'un lieu a l'autre
+    /// (PathfindToRaidGoal, RaiderMoveThroughVillageGoal) ; apres la defaite du village, il fete.
+    pub(super) fn raid_walk(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        let r = self.srv.raids.list.iter().find(|r| Some(r.id) == m.raid)?;
+        let (status, center) = (r.status, r.center);
+        if status == Status::Loss {
+            return Some((Vec3::ZERO, None));
+        }
+        if status != Status::Ongoing || m.seat.is_some() {
+            return None;
+        }
+        if !self.srv.raids.is_village(m.pos) {
+            m.nob.goal = None;
+            return Some((steer(&self.srv.world, m, center, speed, self.srv.rules.difficulty, &mut self.rng, paths), None));
+        }
+        if m.nob.goal.is_none_or(|g| Vec3::new(g.x - m.pos.x, 0.0, g.z - m.pos.z).length() < 2.0) {
+            let near: Vec<[i32; 3]> = self.srv.raids.pois.iter().filter(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64).distance(m.pos) < 48.0).copied().collect();
+            m.nob.goal = (!near.is_empty()).then(|| {
+                let p = near[self.rng.range(0, near.len() as i32) as usize];
+                Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5)
+            });
+        }
+        let goal = m.nob.goal?;
+        Some((steer(&self.srv.world, m, goal, speed * mk::pace(1.05), self.srv.rules.difficulty, &mut self.rng, paths), None))
+    }
+
+    /// La fiole du mauvais presage d'un chef qui meurt hors d'un raid : son presage, de I a V.
+    pub(crate) fn captain_bottle(&mut self) -> Stack {
+        Stack { art: self.rng.range(0, 5) as u64, ..Stack::new(items::OMINOUS_BOTTLE, 1) }
+    }
 }
 
 #[cfg(test)]
@@ -946,7 +948,7 @@ mod tests {
         let i = srv.mobs.iter().position(|m| members.contains(&m.id) && m.seat.is_none()).unwrap();
         let mut m = srv.mobs.swap_remove(i);
         let mut paths = 0;
-        assert_eq!(srv.raid_walk(&mut m, 0.3, &mut paths), Some((Vec3::ZERO, None)));
+        assert_eq!(srv.en_tour(0, |t| t.raid_walk(&mut m, 0.3, &mut paths)), Some((Vec3::ZERO, None)));
         assert!(m.raid.is_some());
     }
 

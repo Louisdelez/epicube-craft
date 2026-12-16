@@ -48,58 +48,6 @@ pub(crate) fn sword() -> Stack {
 }
 
 impl Server {
-    /// Le gaki, chaque tick (NeutralMob.updatePersistentAnger, ZombifiedPiglin.customServerAiStep) : une cible le met
-    /// en colere ; sans cible, la colere s'ecoule ; fache, il reprend qui l'a fache des qu'il le voit, et rappelle la
-    /// bande.
-    pub(super) fn gaki_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        // Un joueur mort (ou parti) est pardonne.
-        if let Some(p) = m.gaki.at {
-            if !players.iter().any(|x| x.0 == p) && self.game.on(shared::gamerules::FORGIVE_DEAD_PLAYERS) {
-                m.gaki = Gaki::default();
-                m.target = None;
-                return;
-            }
-        }
-        if let Some(t) = m.target {
-            if m.gaki.at != Some(t) {
-                let first = m.gaki.at.is_none();
-                m.gaki.at = Some(t);
-                m.gaki.anger = self.rng.range(ANGER.0, ANGER.1 + 1);
-                if first {
-                    m.gaki.alert = self.rng.range(ALERT.0, ALERT.1 + 1);
-                    self.sound(cell(m.pos), shared::proto::sound::GAKI, 0);
-                }
-            }
-        } else if m.gaki.anger > 0 {
-            m.gaki.anger -= 1;
-            if m.gaki.anger == 0 {
-                m.gaki = Gaki::default();
-                return;
-            }
-        }
-        let Some(at) = m.gaki.at else { return };
-        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
-        // Fache, il reprend sa proie des qu'il la voit, une fois sur dix (NearestAttackableTargetGoal, isAngryAt).
-        if m.target.is_none() && self.rng.range(0, 10) == 0 {
-            if let Some(p) = players.iter().find(|p| p.0 == at && !p.3 && p.1.distance(m.pos) <= m.follow_range()) {
-                if shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62) {
-                    (m.target, m.unseen, m.path_cd) = (Some(at), 0, 0);
-                }
-            }
-        }
-        // Le rappel de la bande, tant qu'il voit sa cible.
-        if let Some(t) = m.target {
-            if m.gaki.alert > 0 {
-                m.gaki.alert -= 1;
-            } else {
-                if players.iter().any(|p| p.0 == t && shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62)) {
-                    acts.push(Act::GakiAlert(m.id, m.pos, m.follow_range(), t));
-                }
-                m.gaki.alert = self.rng.range(ALERT.0, ALERT.1 + 1);
-            }
-        }
-    }
-
     /// Les gaki a portee de suivi (dix blocs en hauteur) sans cible prennent celle de leur frere.
     pub(crate) fn gaki_alert(&mut self, from: u32, at: Vec3, range: f64, player: u32) {
         for o in self.mobs.iter_mut().filter(|o| o.id != from && o.kind == mk::GAKI && o.hp > 0.0 && o.target.is_none()) {
@@ -215,6 +163,60 @@ impl Server {
                 (m.wander, m.timer) = (Vec3::ZERO, 1000.0);
                 m.age = if baby { -mk::BABY_TIME } else { 0.0 };
                 m.seat = None;
+            }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Le gaki, chaque tick (NeutralMob.updatePersistentAnger, ZombifiedPiglin.customServerAiStep) : une cible le met
+    /// en colere ; sans cible, la colere s'ecoule ; fache, il reprend qui l'a fache des qu'il le voit, et rappelle la
+    /// bande.
+    pub(super) fn gaki_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+        // Un joueur mort (ou parti) est pardonne.
+        if let Some(p) = m.gaki.at {
+            if !players.iter().any(|x| x.0 == p) && self.srv.game.on(shared::gamerules::FORGIVE_DEAD_PLAYERS) {
+                m.gaki = Gaki::default();
+                m.target = None;
+                return;
+            }
+        }
+        if let Some(t) = m.target {
+            if m.gaki.at != Some(t) {
+                let first = m.gaki.at.is_none();
+                m.gaki.at = Some(t);
+                m.gaki.anger = self.rng.range(ANGER.0, ANGER.1 + 1);
+                if first {
+                    m.gaki.alert = self.rng.range(ALERT.0, ALERT.1 + 1);
+                    self.sound(cell(m.pos), shared::proto::sound::GAKI, 0);
+                }
+            }
+        } else if m.gaki.anger > 0 {
+            m.gaki.anger -= 1;
+            if m.gaki.anger == 0 {
+                m.gaki = Gaki::default();
+                return;
+            }
+        }
+        let Some(at) = m.gaki.at else { return };
+        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
+        // Fache, il reprend sa proie des qu'il la voit, une fois sur dix (NearestAttackableTargetGoal, isAngryAt).
+        if m.target.is_none() && self.rng.range(0, 10) == 0 {
+            if let Some(p) = players.iter().find(|p| p.0 == at && !p.3 && p.1.distance(m.pos) <= m.follow_range()) {
+                if shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62) {
+                    (m.target, m.unseen, m.path_cd) = (Some(at), 0, 0);
+                }
+            }
+        }
+        // Le rappel de la bande, tant qu'il voit sa cible.
+        if let Some(t) = m.target {
+            if m.gaki.alert > 0 {
+                m.gaki.alert -= 1;
+            } else {
+                if players.iter().any(|p| p.0 == t && shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62)) {
+                    acts.push(Act::GakiAlert(m.id, m.pos, m.follow_range(), t));
+                }
+                m.gaki.alert = self.rng.range(ALERT.0, ALERT.1 + 1);
             }
         }
     }

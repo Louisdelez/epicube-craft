@@ -66,6 +66,16 @@ fn gauss(rng: &mut Rng) -> f64 {
 }
 
 impl Server {
+    /// Une petite boule de feu de wanyudo.
+    pub(super) fn wanyudo_ember(&mut self, pos: Vec3, vel: Vec3, by: u32) {
+        let id = self.next_drop;
+        self.next_drop += 1;
+        self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 1 }, None);
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 1, dmg: 5.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+    }
+}
+
+impl crate::tour::Tour<'_> {
     /// Chaque tick : son ecart de hauteur, et sa montee vers les yeux de sa cible (Blaze.customServerAiStep).
     pub(super) fn wanyudo_rise(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
         m.wanyudo.offset_t -= 1;
@@ -86,10 +96,10 @@ impl Server {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn wanyudo_fight(&mut self, m: &mut Mob, pid: u32, at: Vec3, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Vec3 {
         m.wanyudo.time -= 1;
-        let seen = shared::path::sees(&self.world, m.pos + Vec3::Y * EYE, at + Vec3::Y * 1.62);
+        let seen = shared::path::sees(&self.srv.world, m.pos + Vec3::Y * EYE, at + Vec3::Y * 1.62);
         m.wanyudo.last_seen = if seen { 0 } else { m.wanyudo.last_seen + 1 };
         let d = at.distance(m.pos);
-        let toward = |srv: &mut Server, m: &mut Mob, paths: &mut u32| steer(&srv.world, m, at, speed, difficulty, &mut srv.rng, paths);
+        let toward = |t: &mut crate::tour::Tour, m: &mut Mob, paths: &mut u32| steer(&t.srv.world, m, at, speed, difficulty, &mut t.rng, paths);
         if d < 2.0 {
             if !seen {
                 return toward(self, m, paths);
@@ -132,14 +142,6 @@ impl Server {
             return toward(self, m, paths);
         }
         Vec3::ZERO
-    }
-
-    /// Une petite boule de feu de wanyudo.
-    pub(super) fn wanyudo_ember(&mut self, pos: Vec3, vel: Vec3, by: u32) {
-        let id = self.next_drop;
-        self.next_drop += 1;
-        self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 1 }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 1, dmg: 5.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
     }
 }
 

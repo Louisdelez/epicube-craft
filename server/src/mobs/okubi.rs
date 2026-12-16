@@ -72,85 +72,6 @@ pub(crate) fn loot(looting: i32, rng: &mut Rng) -> Vec<Stack> {
 }
 
 impl Server {
-    /// Un tick d'okubi : sa cible, son tir, sa flanerie.
-    pub(super) fn okubi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        let range = m.follow_range();
-        let eye = m.pos + Vec3::Y * EYE;
-        // La cible, gardee a portee tant qu'elle n'est pas perdue de vue trois secondes.
-        if let Some(t) = m.target {
-            match players.iter().find(|p| p.0 == t && !p.3 && p.1.distance(m.pos) <= range) {
-                Some(p) => {
-                    if shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62) {
-                        m.unseen = 0;
-                    } else {
-                        m.unseen += 1;
-                    }
-                    if m.unseen > 60 {
-                        m.target = None;
-                    }
-                }
-                None => m.target = None,
-            }
-        }
-        if m.target.is_none() && self.rng.range(0, 10) == 0 {
-            m.target = players
-                .iter()
-                .filter(|p| !p.3 && p.1.distance(m.pos) <= range && (p.1.y - m.pos.y).abs() <= 4.0)
-                .filter(|p| shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
-                .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
-                .map(|p| p.0);
-            m.unseen = 0;
-        }
-        // Le tir (GhastShootFireballGoal).
-        let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
-        match prey {
-            Some(at) if at.distance(m.pos) < SHOOT_RANGE && shared::path::sees(&self.world, eye, at + Vec3::Y * 1.62) => {
-                m.okubi.charge += 1;
-                if m.okubi.charge == 10 {
-                    self.sound(cell(eye), shared::proto::sound::OKUBI, 0);
-                }
-                if m.okubi.charge == 20 {
-                    let view = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
-                    let from = Vec3::new(m.pos.x + view.x * 4.0, m.pos.y + h * 0.5 + 0.5, m.pos.z + view.z * 4.0);
-                    let dir = (at + Vec3::Y * 0.9 - from).normalize_or_zero();
-                    acts.push(Act::Fireball(from, dir * ACCEL, m.id));
-                    self.sound(cell(eye), shared::proto::sound::OKUBI, 1);
-                    m.okubi.charge = -40;
-                }
-            }
-            Some(_) if m.okubi.charge > 0 => m.okubi.charge -= 1,
-            Some(_) => {}
-            None => m.okubi.charge = 0,
-        }
-        // Le regard (GhastLookGoal) : sa proie a 64 blocs, sinon ou il va.
-        match prey.filter(|at| at.distance(m.pos) < SHOOT_RANGE) {
-            Some(at) => m.yaw = (at.x - m.pos.x).atan2(at.z - m.pos.z),
-            None if m.vel.x.abs() + m.vel.z.abs() > 0.01 => m.yaw = m.vel.x.atan2(m.vel.z),
-            None => {}
-        }
-        // La flanerie (RandomFloatAroundGoal, GhastMoveControl).
-        if !m.okubi.wanted.is_some_and(|w| (1.0..=3600.0).contains(&w.distance_squared(m.pos))) {
-            let mut r = || (self.rng.d() * 2.0 - 1.0) * ROAM;
-            m.okubi.wanted = Some(m.pos + Vec3::new(r(), r(), r()));
-        }
-        if let Some(w) = m.okubi.wanted {
-            m.okubi.float -= 1;
-            if m.okubi.float < 0 {
-                m.okubi.float += self.rng.range(0, 5) + 2;
-                let delta = w - m.pos;
-                let dir = delta.normalize_or_zero();
-                if self.okubi_can_reach(m.pos, hw, h, dir, delta.length().ceil() as i32) {
-                    m.vel += dir * ACCEL;
-                } else {
-                    m.okubi.wanted = None;
-                }
-            }
-        }
-        move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.vel *= 0.91;
-    }
-
     /// La voie est-elle libre, bloc a bloc, jusqu'a son but ?
     fn okubi_can_reach(&self, from: Vec3, hw: f64, h: f64, dir: Vec3, steps: i32) -> bool {
         let mut p = from;
@@ -219,6 +140,87 @@ impl Server {
             m.yaw = std::f64::consts::PI;
             m.okubi.float = 1_000_000;
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick d'okubi : sa cible, son tir, sa flanerie.
+    pub(super) fn okubi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        let range = m.follow_range();
+        let eye = m.pos + Vec3::Y * EYE;
+        // La cible, gardee a portee tant qu'elle n'est pas perdue de vue trois secondes.
+        if let Some(t) = m.target {
+            match players.iter().find(|p| p.0 == t && !p.3 && p.1.distance(m.pos) <= range) {
+                Some(p) => {
+                    if shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62) {
+                        m.unseen = 0;
+                    } else {
+                        m.unseen += 1;
+                    }
+                    if m.unseen > 60 {
+                        m.target = None;
+                    }
+                }
+                None => m.target = None,
+            }
+        }
+        if m.target.is_none() && self.rng.range(0, 10) == 0 {
+            m.target = players
+                .iter()
+                .filter(|p| !p.3 && p.1.distance(m.pos) <= range && (p.1.y - m.pos.y).abs() <= 4.0)
+                .filter(|p| shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62))
+                .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+                .map(|p| p.0);
+            m.unseen = 0;
+        }
+        // Le tir (GhastShootFireballGoal).
+        let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
+        match prey {
+            Some(at) if at.distance(m.pos) < SHOOT_RANGE && shared::path::sees(&self.srv.world, eye, at + Vec3::Y * 1.62) => {
+                m.okubi.charge += 1;
+                if m.okubi.charge == 10 {
+                    self.sound(cell(eye), shared::proto::sound::OKUBI, 0);
+                }
+                if m.okubi.charge == 20 {
+                    let view = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
+                    let from = Vec3::new(m.pos.x + view.x * 4.0, m.pos.y + h * 0.5 + 0.5, m.pos.z + view.z * 4.0);
+                    let dir = (at + Vec3::Y * 0.9 - from).normalize_or_zero();
+                    acts.push(Act::Fireball(from, dir * ACCEL, m.id));
+                    self.sound(cell(eye), shared::proto::sound::OKUBI, 1);
+                    m.okubi.charge = -40;
+                }
+            }
+            Some(_) if m.okubi.charge > 0 => m.okubi.charge -= 1,
+            Some(_) => {}
+            None => m.okubi.charge = 0,
+        }
+        // Le regard (GhastLookGoal) : sa proie a 64 blocs, sinon ou il va.
+        match prey.filter(|at| at.distance(m.pos) < SHOOT_RANGE) {
+            Some(at) => m.yaw = (at.x - m.pos.x).atan2(at.z - m.pos.z),
+            None if m.vel.x.abs() + m.vel.z.abs() > 0.01 => m.yaw = m.vel.x.atan2(m.vel.z),
+            None => {}
+        }
+        // La flanerie (RandomFloatAroundGoal, GhastMoveControl).
+        if !m.okubi.wanted.is_some_and(|w| (1.0..=3600.0).contains(&w.distance_squared(m.pos))) {
+            let mut r = || (self.rng.d() * 2.0 - 1.0) * ROAM;
+            m.okubi.wanted = Some(m.pos + Vec3::new(r(), r(), r()));
+        }
+        if let Some(w) = m.okubi.wanted {
+            m.okubi.float -= 1;
+            if m.okubi.float < 0 {
+                m.okubi.float += self.rng.range(0, 5) + 2;
+                let delta = w - m.pos;
+                let dir = delta.normalize_or_zero();
+                if self.okubi_can_reach(m.pos, hw, h, dir, delta.length().ceil() as i32) {
+                    m.vel += dir * ACCEL;
+                } else {
+                    m.okubi.wanted = None;
+                }
+            }
+        }
+        move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.vel *= 0.91;
     }
 }
 

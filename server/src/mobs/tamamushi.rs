@@ -33,6 +33,9 @@ impl Server {
         }
     }
 
+}
+
+impl crate::tour::Tour<'_> {
     /// Le yurei sans cible chasse la tama-mushi la plus proche qu'il voit.
     pub(super) fn yurei_hunt(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         m.tama.hit_cd -= 1;
@@ -41,12 +44,12 @@ impl Server {
             .bodies
             .iter()
             .filter(|b| b.kind == mk::TAMA_MUSHI && b.pos.distance(m.pos) <= SIGHT)
-            .filter(|b| shared::path::sees(&self.world, eye, b.pos + Vec3::Y * b.h * 0.5))
+            .filter(|b| shared::path::sees(&self.srv.world, eye, b.pos + Vec3::Y * b.h * 0.5))
             .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))?;
         let flat = Vec3::new(prey.pos.x - m.pos.x, 0.0, prey.pos.z - m.pos.z);
         let dir = flat.normalize_or_zero();
         let hw = mk::size(m.kind).0;
-        let want = if flat.length() > hw + prey.hw + 0.3 { steer(&self.world, m, prey.pos, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+        let want = if flat.length() > hw + prey.hw + 0.3 { steer(&self.srv.world, m, prey.pos, speed, self.srv.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if flat.length() < hw + prey.hw + 0.8 && (prey.pos.y - m.pos.y).abs() < 2.0 && m.tama.hit_cd <= 0 {
             m.tama.hit_cd = HIT_CD;
             acts.push(Act::Hack(prey.id, m.melee(), dir * 4.0 + Vec3::Y * 2.0, m.id));

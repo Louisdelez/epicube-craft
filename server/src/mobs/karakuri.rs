@@ -149,224 +149,6 @@ fn sees_side(world: &World, at: Vec3, t: [i32; 3]) -> bool {
 }
 
 impl Server {
-    /// La patine qui passe, meme loin des joueurs (le temps du monde court pour lui comme dans Minecraft).
-    pub(crate) fn karakuri_weather(&mut self, m: &mut Mob) {
-        let k = &mut m.karakuri;
-        match k.weather {
-            WAXED => {}
-            UNSET => k.weather = self.rng.range(WEATHER_FROM as i32, WEATHER_TO as i32 + 1) as i64,
-            0 => {}
-            _ => {
-                k.weather -= 1;
-                if k.weather == 0 && k.age < 3 {
-                    k.age += 1;
-                    k.weather = if k.age == 3 { 0 } else { self.rng.range(WEATHER_FROM as i32, WEATHER_TO as i32 + 1) as i64 };
-                }
-            }
-        }
-    }
-
-    /// Un tick de karakuri : la statue qu'il devient, le rangement, le repos. Renvoie ou il veut aller et ou
-    /// regarder ; None quand il a peur ou qu'on le mene en laisse (le reste du jeu s'en occupe).
-    pub(crate) fn karakuri_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], busy: &[(u32, [i32; 3])], speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        // Rokusho et pas cire : il se fige parfois, sur une case d'air.
-        let here = cell(m.pos);
-        if m.karakuri.age == 3 && m.karakuri.weather >= 0 && self.world.get(here).is_some_and(|(b, _)| b == AIR) && self.rng.f() <= STATUE_CHANCE {
-            self.karakuri_to_statue(m, here);
-            return Some((Vec3::ZERO, None));
-        }
-        let k = &mut m.karakuri;
-        if k.memory_until <= self.tick {
-            k.visited.clear();
-            k.unreachable.clear();
-        }
-        // Le tour de tete, au repos.
-        if k.action == kk::IDLE {
-            k.spin_cd -= 1;
-            if k.spin_cd <= 0 {
-                k.spin_cd = self.rng.range(200, 241);
-                self.sound(here, shared::proto::sound::KARAKURI, 5);
-            }
-        }
-        // La peur et la laisse arretent tout.
-        if m.panic > 0.0 || m.leash.to.is_some() {
-            self.karakuri_close(m);
-            m.karakuri.phase = Phase::Travelling;
-            m.karakuri.ticks = 0;
-            return None;
-        }
-        if m.karakuri.cooldown > 0 {
-            m.karakuri.cooldown -= 1;
-            return Some(self.karakuri_rest(m, players, speed, paths));
-        }
-        // La cible : encore bonne, ou une autre ; sinon le repos.
-        if !self.karakuri_target_ok(m) {
-            self.karakuri_drop_target(m);
-            match self.karakuri_find(m) {
-                Some(t) => {
-                    m.karakuri.target = Some(t);
-                    self.karakuri_travel(m);
-                    let k = &mut m.karakuri;
-                    k.visited.push(t);
-                    if k.visited.len() > 10 {
-                        self.karakuri_cooldown(m);
-                    } else {
-                        k.memory_until = self.tick + MEMORY;
-                    }
-                }
-                None => self.karakuri_cooldown(m),
-            }
-            return Some((Vec3::ZERO, None));
-        }
-        let t = m.karakuri.target.unwrap_or(here);
-        let goal = Vec3::new(t[0] as f64 + 0.5, t[1] as f64, t[2] as f64 + 0.5);
-        let toward = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z).normalize_or_zero();
-        let other = busy.iter().any(|(id, p)| *id != m.id && *p == t) || self.clients.values().any(|c| c.dim == self.dim && c.window == Win::Chest(t));
-        let mut want = Vec3::ZERO;
-        if m.karakuri.phase == Phase::Queuing && !other {
-            m.karakuri.phase = Phase::Travelling;
-        }
-        if m.karakuri.phase == Phase::Travelling {
-            let range = if m.path.is_empty() && m.path_goal.distance(goal) < 0.01 { 1.0 } else { 0.5 };
-            if within(m.pos, t, 3.0) && other {
-                m.karakuri.phase = Phase::Queuing;
-                m.path.clear();
-            } else if within(m.pos, t, range) {
-                // Arrive : ce qu'il fera est decide maintenant.
-                let content = self.world.chests.get(&t).cloned().unwrap_or_default();
-                m.karakuri.plan = match m.hand {
-                    None if content.iter().any(|s| s.is_some()) => kk::GETTING,
-                    None => kk::GETTING_NONE,
-                    Some(st) if content.iter().all(|s| s.is_none()) || content.iter().flatten().any(|s| s.id == st.id) => kk::DROPPING,
-                    Some(_) => kk::DROPPING_NONE,
-                };
-                m.karakuri.phase = Phase::Interacting;
-                m.path.clear();
-            } else {
-                want = steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths);
-            }
-        }
-        if m.karakuri.phase == Phase::Interacting {
-            if !within(m.pos, t, 2.0) {
-                self.karakuri_travel(m);
-            } else {
-                m.karakuri.ticks += 1;
-                let ticks = m.karakuri.ticks;
-                want = Vec3::ZERO;
-                if ticks == 1 {
-                    // Il ouvre le coffre : le couvercle grince, s'il etait ferme.
-                    if !other {
-                        let tone = self.chest_tone(t);
-                        self.sound(t, shared::proto::sound::CHEST_OPEN, tone);
-                    }
-                    m.karakuri.opened = Some(t);
-                    m.karakuri.action = m.karakuri.plan;
-                }
-                if ticks == 9 {
-                    self.sound(here, shared::proto::sound::KARAKURI, m.karakuri.plan);
-                }
-                if ticks >= INTERACTION {
-                    self.karakuri_close(m);
-                    self.karakuri_exchange(m, t);
-                    self.karakuri_travel(m);
-                }
-            }
-        }
-        Some((want, Some(toward)))
-    }
-
-    /// Le repos : il flane a deux blocs, ou ne fait rien un moment, et regarde parfois un joueur a 6 blocs.
-    fn karakuri_rest(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32) -> (Vec3, Option<Vec3>) {
-        let k = &mut m.karakuri;
-        k.look_cd -= 1;
-        if k.look_cd <= 0 {
-            k.look_cd = self.rng.range(40, 81);
-            k.look = players
-                .iter()
-                .filter(|p| !p.3 && p.1.distance(m.pos) <= 6.0)
-                .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
-                .map(|p| (p.0, self.rng.range(45, 91)));
-        }
-        let mut face = None;
-        if let Some((pid, t)) = k.look {
-            match players.iter().find(|p| p.0 == pid).filter(|_| t > 0) {
-                Some(p) => {
-                    face = Some(Vec3::new(p.1.x - m.pos.x, 0.0, p.1.z - m.pos.z).normalize_or_zero());
-                    k.look = Some((pid, t - 1));
-                }
-                None => k.look = None,
-            }
-        }
-        if let Some(dest) = m.karakuri.stroll {
-            m.karakuri.stroll_t -= 1;
-            let flat = Vec3::new(dest.x - m.pos.x, 0.0, dest.z - m.pos.z).length();
-            if flat < 0.5 || m.karakuri.stroll_t <= 0 || m.stuck > 2.0 {
-                m.karakuri.stroll = None;
-                m.path.clear();
-            } else {
-                return (steer(&self.world, m, dest, speed, self.rules.difficulty, &mut self.rng, paths), None);
-            }
-        }
-        if m.karakuri.idle > 0 {
-            m.karakuri.idle -= 1;
-            return (Vec3::ZERO, face);
-        }
-        // RandomStroll a 2 blocs (2 en hauteur), ou DoNothing de 30 a 60 ticks, une chance sur deux.
-        if self.rng.chance(0.5) {
-            let c = cell(m.pos);
-            for _ in 0..10 {
-                let q = [c[0] + self.rng.range(-2, 3), c[1] + self.rng.range(-2, 3), c[2] + self.rng.range(-2, 3)];
-                let get = |p: [i32; 3]| self.world.get(p).unwrap_or((AIR, 0));
-                let (fb, fm) = get(q);
-                let (ub, um) = get([q[0], q[1] - 1, q[2]]);
-                if !blocks::solid(fb, fm) && !blocks::solid(get([q[0], q[1] + 1, q[2]]).0, 0) && blocks::solid(ub, um) && fb != WATER && fb != LAVA {
-                    m.karakuri.stroll = Some(Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5));
-                    m.karakuri.stroll_t = 200;
-                    m.path.clear();
-                    m.path_cd = 0;
-                    break;
-                }
-            }
-        } else {
-            m.karakuri.idle = self.rng.range(30, 61);
-        }
-        (Vec3::ZERO, face)
-    }
-
-    /// La cible tient-elle encore : le bon genre de coffre, pas bloque, et joignable tant qu'il y marche
-    /// (TransportItemsBetweenContainers.hasValidTarget) ? Sinon, une cible injoignable est notee.
-    fn karakuri_target_ok(&mut self, m: &mut Mob) -> bool {
-        let Some(t) = m.karakuri.target else { return false };
-        let ok = self.world.get(t).is_some_and(|(b, _)| wanted(b, m.hand.is_some())) && !self.chest_blocked(t);
-        if !ok {
-            return false;
-        }
-        if m.karakuri.phase != Phase::Travelling {
-            return true;
-        }
-        let goal = Vec3::new(t[0] as f64 + 0.5, t[1] as f64, t[2] as f64 + 0.5);
-        // Pas encore de chemin pour elle : on verra.
-        if m.path_goal.distance(goal) > 0.01 {
-            return true;
-        }
-        let end = m.path.last().copied().unwrap_or(m.pos);
-        let range = if m.path.is_empty() { 1.0 } else { 0.5 };
-        let reach = within(end, t, range) && sees_side(&self.world, end, t);
-        // Sans chemin qui mene au coffre, et coince : injoignable.
-        if reach || (m.path.is_empty() && m.stuck < 2.0) {
-            return true;
-        }
-        let k = &mut m.karakuri;
-        k.visited.retain(|p| *p != t);
-        k.unreachable.push(t);
-        if k.unreachable.len() > 50 {
-            self.karakuri_cooldown(m);
-        } else {
-            k.memory_until = self.tick + MEMORY;
-        }
-        false
-    }
-
     /// Le coffre le plus proche qu'il veut, ni visite, ni injoignable, dans sa zone de recherche.
     fn karakuri_find(&self, m: &Mob) -> Option<[i32; 3]> {
         let c = cell(m.pos);
@@ -405,105 +187,6 @@ impl Server {
             }
         }
         best.map(|(p, _)| p)
-    }
-
-    /// Il repart (onStartTravelling) : plus rien d'ouvert, il ne fait plus rien de special.
-    fn karakuri_travel(&mut self, m: &mut Mob) {
-        self.karakuri_close(m);
-        let k = &mut m.karakuri;
-        k.phase = Phase::Travelling;
-        k.action = kk::IDLE;
-        k.ticks = 0;
-    }
-
-    /// Il oublie sa cible (stopTargetingCurrentTarget).
-    fn karakuri_drop_target(&mut self, m: &mut Mob) {
-        m.karakuri.ticks = 0;
-        m.karakuri.target = None;
-        m.path.clear();
-        m.path_goal = Vec3::splat(f64::MAX);
-        m.path_cd = 0;
-    }
-
-    /// Le repos de sept secondes, et la memoire effacee.
-    fn karakuri_cooldown(&mut self, m: &mut Mob) {
-        self.karakuri_drop_target(m);
-        let k = &mut m.karakuri;
-        k.cooldown = IDLE_COOLDOWN;
-        k.visited.clear();
-        k.unreachable.clear();
-    }
-
-    /// Il referme le coffre qu'il tient ouvert : le couvercle retombe, si personne d'autre ne l'a ouvert.
-    fn karakuri_close(&mut self, m: &mut Mob) {
-        if let Some(t) = m.karakuri.opened.take() {
-            let still = self.mobs.iter().any(|o| o.karakuri.opened == Some(t)) || self.clients.values().any(|c| c.dim == self.dim && c.window == Win::Chest(t));
-            if !still {
-                let tone = self.chest_tone(t);
-                self.sound(t, shared::proto::sound::CHEST_CLOSE, tone);
-            }
-        }
-        m.karakuri.action = kk::IDLE;
-    }
-
-    /// Au bout des trois secondes : il prend (la premiere case pleine, 16 au plus) ou range (sur les piles
-    /// pareilles, puis dans la premiere case vide) ; apres un succes il oublie ses visites.
-    fn karakuri_exchange(&mut self, m: &mut Mob, t: [i32; 3]) {
-        let slots = self.world.chests.entry(t).or_insert_with(|| vec![None; 27]);
-        let mut done = false;
-        match m.hand {
-            None => {
-                if let Some(slot) = slots.iter_mut().find(|s| s.is_some()) {
-                    let st = slot.unwrap_or_else(|| Stack::new(0, 0));
-                    let n = st.n.min(CARRY);
-                    m.hand = Some(Stack { n, ..st });
-                    *slot = (st.n > n).then_some(Stack { n: st.n - n, ..st });
-                    done = true;
-                }
-            }
-            Some(st) => {
-                let fits = slots.iter().all(|s| s.is_none()) || slots.iter().flatten().any(|s| s.id == st.id);
-                if fits {
-                    // Les piles pareilles d'abord, puis la premiere case vide.
-                    let mut left = st;
-                    for s in slots.iter_mut().flatten().filter(|s| crate::mains::same(s, &st)) {
-                        let add = items::max_stack(s.id).saturating_sub(s.n).min(left.n);
-                        s.n += add;
-                        left.n -= add;
-                    }
-                    if left.n > 0 {
-                        if let Some(slot) = slots.iter_mut().find(|s| s.is_none()) {
-                            *slot = Some(left);
-                            left.n = 0;
-                        }
-                    }
-                    m.hand = (left.n > 0).then_some(left);
-                    done = m.hand.is_none();
-                }
-            }
-        }
-        self.world.signal_dirty = true;
-        if done {
-            self.karakuri_drop_target(m);
-            m.karakuri.visited.clear();
-            m.karakuri.unreachable.clear();
-        } else {
-            self.karakuri_drop_target(m);
-        }
-    }
-
-    /// Rokusho, il se fige en statue la ou il est, tourne comme lui, dans une pose au hasard ; ce qu'il tenait
-    /// tombe.
-    fn karakuri_to_statue(&mut self, m: &mut Mob, at: [i32; 3]) {
-        let facing = shared::signal::index4([m.yaw.sin(), 0.0, m.yaw.cos()]);
-        let pose = self.rng.range(0, 4) as u8;
-        self.world.set(at, copper::id(copper::STATUE, 3, false), facing | pose << 2);
-        if let Some(st) = m.hand.take() {
-            self.spawn_drop(m.pos + Vec3::Y * 0.4, Vec3::ZERO, st, 0.5);
-        }
-        self.karakuri_close(m);
-        self.sound(at, shared::proto::sound::KARAKURI, 6);
-        m.dead = true;
     }
 
     /// Le clic droit sur un karakuri : la main vide reprend ce qu'il tient (il le lance vers le joueur) ; le
@@ -616,6 +299,330 @@ impl Server {
     }
 }
 
+impl crate::tour::Tour<'_> {
+    /// La patine qui passe, meme loin des joueurs (le temps du monde court pour lui comme dans Minecraft).
+    pub(crate) fn karakuri_weather(&mut self, m: &mut Mob) {
+        let k = &mut m.karakuri;
+        match k.weather {
+            WAXED => {}
+            UNSET => k.weather = self.rng.range(WEATHER_FROM as i32, WEATHER_TO as i32 + 1) as i64,
+            0 => {}
+            _ => {
+                k.weather -= 1;
+                if k.weather == 0 && k.age < 3 {
+                    k.age += 1;
+                    k.weather = if k.age == 3 { 0 } else { self.rng.range(WEATHER_FROM as i32, WEATHER_TO as i32 + 1) as i64 };
+                }
+            }
+        }
+    }
+
+    /// Un tick de karakuri : la statue qu'il devient, le rangement, le repos. Renvoie ou il veut aller et ou
+    /// regarder ; None quand il a peur ou qu'on le mene en laisse (le reste du jeu s'en occupe).
+    pub(crate) fn karakuri_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], busy: &[(u32, [i32; 3])], speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        // Rokusho et pas cire : il se fige parfois, sur une case d'air.
+        let here = cell(m.pos);
+        if m.karakuri.age == 3 && m.karakuri.weather >= 0 && self.srv.world.get(here).is_some_and(|(b, _)| b == AIR) && self.rng.f() <= STATUE_CHANCE {
+            self.karakuri_to_statue(m, here);
+            return Some((Vec3::ZERO, None));
+        }
+        let k = &mut m.karakuri;
+        if k.memory_until <= self.srv.tick {
+            k.visited.clear();
+            k.unreachable.clear();
+        }
+        // Le tour de tete, au repos.
+        if k.action == kk::IDLE {
+            k.spin_cd -= 1;
+            if k.spin_cd <= 0 {
+                k.spin_cd = self.rng.range(200, 241);
+                self.sound(here, shared::proto::sound::KARAKURI, 5);
+            }
+        }
+        // La peur et la laisse arretent tout.
+        if m.panic > 0.0 || m.leash.to.is_some() {
+            self.karakuri_close(m);
+            m.karakuri.phase = Phase::Travelling;
+            m.karakuri.ticks = 0;
+            return None;
+        }
+        if m.karakuri.cooldown > 0 {
+            m.karakuri.cooldown -= 1;
+            return Some(self.karakuri_rest(m, players, speed, paths));
+        }
+        // La cible : encore bonne, ou une autre ; sinon le repos.
+        if !self.karakuri_target_ok(m) {
+            self.karakuri_drop_target(m);
+            match self.karakuri_find(m) {
+                Some(t) => {
+                    m.karakuri.target = Some(t);
+                    self.karakuri_travel(m);
+                    let k = &mut m.karakuri;
+                    k.visited.push(t);
+                    if k.visited.len() > 10 {
+                        self.karakuri_cooldown(m);
+                    } else {
+                        k.memory_until = self.srv.tick + MEMORY;
+                    }
+                }
+                None => self.karakuri_cooldown(m),
+            }
+            return Some((Vec3::ZERO, None));
+        }
+        let t = m.karakuri.target.unwrap_or(here);
+        let goal = Vec3::new(t[0] as f64 + 0.5, t[1] as f64, t[2] as f64 + 0.5);
+        let toward = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z).normalize_or_zero();
+        let other = busy.iter().any(|(id, p)| *id != m.id && *p == t) || self.srv.clients.values().any(|c| c.dim == self.srv.dim && c.window == Win::Chest(t));
+        let mut want = Vec3::ZERO;
+        if m.karakuri.phase == Phase::Queuing && !other {
+            m.karakuri.phase = Phase::Travelling;
+        }
+        if m.karakuri.phase == Phase::Travelling {
+            let range = if m.path.is_empty() && m.path_goal.distance(goal) < 0.01 { 1.0 } else { 0.5 };
+            if within(m.pos, t, 3.0) && other {
+                m.karakuri.phase = Phase::Queuing;
+                m.path.clear();
+            } else if within(m.pos, t, range) {
+                // Arrive : ce qu'il fera est decide maintenant.
+                let content = self.srv.world.chests.get(&t).cloned().unwrap_or_default();
+                m.karakuri.plan = match m.hand {
+                    None if content.iter().any(|s| s.is_some()) => kk::GETTING,
+                    None => kk::GETTING_NONE,
+                    Some(st) if content.iter().all(|s| s.is_none()) || content.iter().flatten().any(|s| s.id == st.id) => kk::DROPPING,
+                    Some(_) => kk::DROPPING_NONE,
+                };
+                m.karakuri.phase = Phase::Interacting;
+                m.path.clear();
+            } else {
+                want = steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths);
+            }
+        }
+        if m.karakuri.phase == Phase::Interacting {
+            if !within(m.pos, t, 2.0) {
+                self.karakuri_travel(m);
+            } else {
+                m.karakuri.ticks += 1;
+                let ticks = m.karakuri.ticks;
+                want = Vec3::ZERO;
+                if ticks == 1 {
+                    // Il ouvre le coffre : le couvercle grince, s'il etait ferme.
+                    if !other {
+                        let tone = self.chest_tone(t);
+                        self.sound(t, shared::proto::sound::CHEST_OPEN, tone);
+                    }
+                    m.karakuri.opened = Some(t);
+                    m.karakuri.action = m.karakuri.plan;
+                }
+                if ticks == 9 {
+                    self.sound(here, shared::proto::sound::KARAKURI, m.karakuri.plan);
+                }
+                if ticks >= INTERACTION {
+                    self.karakuri_close(m);
+                    self.karakuri_exchange(m, t);
+                    self.karakuri_travel(m);
+                }
+            }
+        }
+        Some((want, Some(toward)))
+    }
+
+    /// Le repos : il flane a deux blocs, ou ne fait rien un moment, et regarde parfois un joueur a 6 blocs.
+    fn karakuri_rest(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32) -> (Vec3, Option<Vec3>) {
+        let k = &mut m.karakuri;
+        k.look_cd -= 1;
+        if k.look_cd <= 0 {
+            k.look_cd = self.rng.range(40, 81);
+            k.look = players
+                .iter()
+                .filter(|p| !p.3 && p.1.distance(m.pos) <= 6.0)
+                .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+                .map(|p| (p.0, self.rng.range(45, 91)));
+        }
+        let mut face = None;
+        if let Some((pid, t)) = k.look {
+            match players.iter().find(|p| p.0 == pid).filter(|_| t > 0) {
+                Some(p) => {
+                    face = Some(Vec3::new(p.1.x - m.pos.x, 0.0, p.1.z - m.pos.z).normalize_or_zero());
+                    k.look = Some((pid, t - 1));
+                }
+                None => k.look = None,
+            }
+        }
+        if let Some(dest) = m.karakuri.stroll {
+            m.karakuri.stroll_t -= 1;
+            let flat = Vec3::new(dest.x - m.pos.x, 0.0, dest.z - m.pos.z).length();
+            if flat < 0.5 || m.karakuri.stroll_t <= 0 || m.stuck > 2.0 {
+                m.karakuri.stroll = None;
+                m.path.clear();
+            } else {
+                return (steer(&self.srv.world, m, dest, speed, self.srv.rules.difficulty, &mut self.rng, paths), None);
+            }
+        }
+        if m.karakuri.idle > 0 {
+            m.karakuri.idle -= 1;
+            return (Vec3::ZERO, face);
+        }
+        // RandomStroll a 2 blocs (2 en hauteur), ou DoNothing de 30 a 60 ticks, une chance sur deux.
+        if self.rng.chance(0.5) {
+            let c = cell(m.pos);
+            for _ in 0..10 {
+                let q = [c[0] + self.rng.range(-2, 3), c[1] + self.rng.range(-2, 3), c[2] + self.rng.range(-2, 3)];
+                let get = |p: [i32; 3]| self.srv.world.get(p).unwrap_or((AIR, 0));
+                let (fb, fm) = get(q);
+                let (ub, um) = get([q[0], q[1] - 1, q[2]]);
+                if !blocks::solid(fb, fm) && !blocks::solid(get([q[0], q[1] + 1, q[2]]).0, 0) && blocks::solid(ub, um) && fb != WATER && fb != LAVA {
+                    m.karakuri.stroll = Some(Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5));
+                    m.karakuri.stroll_t = 200;
+                    m.path.clear();
+                    m.path_cd = 0;
+                    break;
+                }
+            }
+        } else {
+            m.karakuri.idle = self.rng.range(30, 61);
+        }
+        (Vec3::ZERO, face)
+    }
+
+    /// La cible tient-elle encore : le bon genre de coffre, pas bloque, et joignable tant qu'il y marche
+    /// (TransportItemsBetweenContainers.hasValidTarget) ? Sinon, une cible injoignable est notee.
+    fn karakuri_target_ok(&mut self, m: &mut Mob) -> bool {
+        let Some(t) = m.karakuri.target else { return false };
+        let ok = self.srv.world.get(t).is_some_and(|(b, _)| wanted(b, m.hand.is_some())) && !self.chest_blocked(t);
+        if !ok {
+            return false;
+        }
+        if m.karakuri.phase != Phase::Travelling {
+            return true;
+        }
+        let goal = Vec3::new(t[0] as f64 + 0.5, t[1] as f64, t[2] as f64 + 0.5);
+        // Pas encore de chemin pour elle : on verra.
+        if m.path_goal.distance(goal) > 0.01 {
+            return true;
+        }
+        let end = m.path.last().copied().unwrap_or(m.pos);
+        let range = if m.path.is_empty() { 1.0 } else { 0.5 };
+        let reach = within(end, t, range) && sees_side(&self.srv.world, end, t);
+        // Sans chemin qui mene au coffre, et coince : injoignable.
+        if reach || (m.path.is_empty() && m.stuck < 2.0) {
+            return true;
+        }
+        let k = &mut m.karakuri;
+        k.visited.retain(|p| *p != t);
+        k.unreachable.push(t);
+        if k.unreachable.len() > 50 {
+            self.karakuri_cooldown(m);
+        } else {
+            k.memory_until = self.srv.tick + MEMORY;
+        }
+        false
+    }
+
+    /// Il repart (onStartTravelling) : plus rien d'ouvert, il ne fait plus rien de special.
+    fn karakuri_travel(&mut self, m: &mut Mob) {
+        self.karakuri_close(m);
+        let k = &mut m.karakuri;
+        k.phase = Phase::Travelling;
+        k.action = kk::IDLE;
+        k.ticks = 0;
+    }
+
+    /// Il oublie sa cible (stopTargetingCurrentTarget).
+    fn karakuri_drop_target(&mut self, m: &mut Mob) {
+        m.karakuri.ticks = 0;
+        m.karakuri.target = None;
+        m.path.clear();
+        m.path_goal = Vec3::splat(f64::MAX);
+        m.path_cd = 0;
+    }
+
+    /// Le repos de sept secondes, et la memoire effacee.
+    fn karakuri_cooldown(&mut self, m: &mut Mob) {
+        self.karakuri_drop_target(m);
+        let k = &mut m.karakuri;
+        k.cooldown = IDLE_COOLDOWN;
+        k.visited.clear();
+        k.unreachable.clear();
+    }
+
+    /// Il referme le coffre qu'il tient ouvert : le couvercle retombe, si personne d'autre ne l'a ouvert.
+    fn karakuri_close(&mut self, m: &mut Mob) {
+        if let Some(t) = m.karakuri.opened.take() {
+            let still = self.srv.mobs.iter().any(|o| o.karakuri.opened == Some(t)) || self.srv.clients.values().any(|c| c.dim == self.srv.dim && c.window == Win::Chest(t));
+            if !still {
+                let tone = self.chest_tone(t);
+                self.sound(t, shared::proto::sound::CHEST_CLOSE, tone);
+            }
+        }
+        m.karakuri.action = kk::IDLE;
+    }
+
+    /// Au bout des trois secondes : il prend (la premiere case pleine, 16 au plus) ou range (sur les piles
+    /// pareilles, puis dans la premiere case vide) ; apres un succes il oublie ses visites.
+    fn karakuri_exchange(&mut self, m: &mut Mob, t: [i32; 3]) {
+        // Le coffre tel que les karakuri d'avant l'ont laisse ce tick ; il est range apres la boucle.
+        let mut slots = self.part.coffres.get(&t).or_else(|| self.srv.world.chests.get(&t)).cloned().unwrap_or_else(|| vec![None; 27]);
+        let mut done = false;
+        match m.hand {
+            None => {
+                if let Some(slot) = slots.iter_mut().find(|s| s.is_some()) {
+                    let st = slot.unwrap_or_else(|| Stack::new(0, 0));
+                    let n = st.n.min(CARRY);
+                    m.hand = Some(Stack { n, ..st });
+                    *slot = (st.n > n).then_some(Stack { n: st.n - n, ..st });
+                    done = true;
+                }
+            }
+            Some(st) => {
+                let fits = slots.iter().all(|s| s.is_none()) || slots.iter().flatten().any(|s| s.id == st.id);
+                if fits {
+                    // Les piles pareilles d'abord, puis la premiere case vide.
+                    let mut left = st;
+                    for s in slots.iter_mut().flatten().filter(|s| crate::mains::same(s, &st)) {
+                        let add = items::max_stack(s.id).saturating_sub(s.n).min(left.n);
+                        s.n += add;
+                        left.n -= add;
+                    }
+                    if left.n > 0 {
+                        if let Some(slot) = slots.iter_mut().find(|s| s.is_none()) {
+                            *slot = Some(left);
+                            left.n = 0;
+                        }
+                    }
+                    m.hand = (left.n > 0).then_some(left);
+                    done = m.hand.is_none();
+                }
+            }
+        }
+        self.part.coffres.insert(t, slots.clone());
+        self.plus(move |s| {
+            s.world.chests.insert(t, slots);
+        });
+        self.circuits();
+        if done {
+            self.karakuri_drop_target(m);
+            m.karakuri.visited.clear();
+            m.karakuri.unreachable.clear();
+        } else {
+            self.karakuri_drop_target(m);
+        }
+    }
+
+    /// Rokusho, il se fige en statue la ou il est, tourne comme lui, dans une pose au hasard ; ce qu'il tenait
+    /// tombe.
+    fn karakuri_to_statue(&mut self, m: &mut Mob, at: [i32; 3]) {
+        let facing = shared::signal::index4([m.yaw.sin(), 0.0, m.yaw.cos()]);
+        let pose = self.rng.range(0, 4) as u8;
+        self.poser(at, copper::id(copper::STATUE, 3, false), facing | pose << 2);
+        if let Some(st) = m.hand.take() {
+            self.spawn_drop(m.pos + Vec3::Y * 0.4, Vec3::ZERO, st, 0.5);
+        }
+        self.karakuri_close(m);
+        self.sound(at, shared::proto::sound::KARAKURI, 6);
+        m.dead = true;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -725,14 +732,14 @@ mod tests {
         let i = srv.mobs.iter().position(|m| m.kind == mk::KARAKURI).unwrap();
         // Le temps passe : au premier tick, la prochaine patine est tiree, puis elle tombe a zero.
         let mut m = srv.mobs.remove(i);
-        srv.karakuri_weather(&mut m);
+        srv.en_tour(0, |t| t.karakuri_weather(&mut m));
         assert!((WEATHER_FROM..=WEATHER_TO).contains(&m.karakuri.weather));
         m.karakuri.weather = 1;
-        srv.karakuri_weather(&mut m);
+        srv.en_tour(0, |t| t.karakuri_weather(&mut m));
         assert_eq!((m.karakuri.age, m.karakuri.weather >= WEATHER_FROM), (1, true));
         m.karakuri.age = 2;
         m.karakuri.weather = 1;
-        srv.karakuri_weather(&mut m);
+        srv.en_tour(0, |t| t.karakuri_weather(&mut m));
         assert_eq!((m.karakuri.age, m.karakuri.weather), (3, 0));
         m.hand = Some(Stack::new(items::STRING, 3));
         srv.mobs.push(m);
@@ -838,7 +845,7 @@ mod tests {
         assert!(golem(&srv).karakuri.waxed());
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
         let mut m = srv.mobs.remove(0);
-        srv.karakuri_weather(&mut m);
+        srv.en_tour(0, |t| t.karakuri_weather(&mut m));
         assert_eq!(m.karakuri.weather, WAXED, "cire, il ne verdit plus");
         srv.mobs.push(m);
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::tool_id(items::AXE, 1), 1));

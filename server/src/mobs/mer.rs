@@ -189,256 +189,6 @@ pub(super) fn fish_loot(kind: u8, burning: bool, rng: &mut Rng) -> Vec<Stack> {
 }
 
 impl Server {
-    /// Un tick de calmar : ses bras, sa nage ou sa fuite dans l'eau, sa chute et son etouffement dehors.
-    pub(super) fn squid_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        let (hw, h) = m.dims();
-        let k = if m.age < 0.0 { 0.5 } else { 1.0 };
-        let wet = water(&self.world, m.pos + Vec3::Y * (h * k * 0.5));
-        let s = &mut m.swim;
-        if s.seen_hp < 0.0 {
-            s.seen_hp = m.hp;
-        }
-        // Frappe : l'encre, la lueur eteinte, la fuite (le coup a deja note d'ou il venait).
-        if m.hp < s.seen_hp {
-            s.dark = DARK_TICKS;
-            if m.slayer.is_some() {
-                let glow = (m.kind == mk::HOTARU_IKA) as u8;
-                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos + Vec3::Y * 0.4), kind: shared::proto::sound::INK, pitch: glow }));
-                m.panic = 5.0;
-            }
-        }
-        s.dark = (s.dark - 1).max(0);
-        // Les bras battent : un nouveau rythme une fois sur dix, a chaque tour.
-        s.phase += s.rate;
-        if s.phase > TAU {
-            s.phase -= TAU;
-            if self.rng.range(0, 10) == 0 {
-                s.rate = 1.0 / (self.rng.d() + 1.0) * 0.2;
-            }
-        }
-        m.panic = (m.panic - DT).max(0.0);
-        if wet {
-            s.air = MAX_AIR;
-            if s.phase < PI {
-                if s.phase / PI > 0.75 {
-                    s.speed = 1.0;
-                }
-            } else {
-                s.speed *= 0.9;
-            }
-            // L'agresseur, la ou il est (ou d'ou il a frappe), s'il est encore a moins de dix blocs.
-            let from = m.slayer.and_then(|(who, _)| players.iter().find(|p| p.0 == who).map(|p| p.1)).unwrap_or(m.flee_from);
-            let gap = m.pos - from;
-            if m.panic > 0.0 && gap.length() < FLEE_RANGE {
-                let d = gap.length();
-                let mut away = gap.normalize_or_zero();
-                let pace = 3.0 - ((d - 5.0) / 5.0).max(0.0);
-                if pace > 0.0 {
-                    away *= pace;
-                }
-                s.want = away / 20.0;
-            } else if m.quiet > 100 {
-                s.want = Vec3::ZERO;
-            } else if self.rng.range(0, 50) == 0 || !s.was_wet || s.want == Vec3::ZERO {
-                let a = self.rng.d() * TAU;
-                s.want = Vec3::new(a.cos() * 0.2, -0.1 + self.rng.d() * 0.2, a.sin() * 0.2);
-            }
-            m.vel = s.want * s.speed * 20.0;
-            if s.want.x.abs() + s.want.z.abs() > 1e-6 {
-                let goal = s.want.x.atan2(s.want.z);
-                let turn = (goal - m.yaw + PI).rem_euclid(TAU) - PI;
-                m.yaw += turn * 0.1;
-            }
-        } else {
-            // Dehors : il tombe, sans avancer.
-            m.vel = Vec3::new(0.0, (m.vel.y - 1.6) * 0.98, 0.0);
-            s.air -= 1;
-            if s.air <= -20 {
-                s.air = 0;
-                m.hp -= 2.0;
-                s.dark = DARK_TICKS;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        }
-        s.was_wet = wet;
-        s.seen_hp = m.hp;
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw * k, h * k, 0.0, DT);
-        m.on_ground = r.on_ground;
-    }
-
-    /// Un tick de poisson : sa nage, son banc, sa fuite ; dehors, il fretille et etouffe ; le fugu se gonfle et pique.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn fish_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], shoal: &Shoal, bodies: &[(u8, Vec3)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
-        let state = fish_state(m).unwrap_or(0);
-        let k = mk::fish_scale(m.kind, state);
-        let (hw, h) = m.dims();
-        let (hw, h) = (hw * k, h * k);
-        let center = m.pos + Vec3::Y * (h * 0.5);
-        let wet = water(&self.world, center);
-        let mut v = m.vel / 20.0;
-        if m.kind == mk::FUGU {
-            self.puff_step(m, players, bodies, scene, hw, h, acts);
-        }
-        if wet {
-            m.swim.air = MAX_AIR;
-            // Le chef : encore la, et a 11 blocs au plus.
-            if let Some(l) = m.swim.leader {
-                if !shoal.iter().any(|f| f.0 == l && f.2.distance(m.pos) <= 11.0) {
-                    m.swim.leader = None;
-                }
-            }
-            if let Some(max) = mk::school(m.kind) {
-                self.join_school(m, shoal, max, acts);
-            }
-            // Ou aller, et a quel pas.
-            let threat = !matches!(m.kind, mk::FUGU | mk::OTAMA);
-            let threat = threat.then(|| players.iter().map(|p| (p.1, p.1.distance(m.pos))).filter(|p| p.1 < 8.0).min_by(|a, b| a.1.total_cmp(&b.1))).flatten();
-            let leader = m.swim.leader.and_then(|l| shoal.iter().find(|f| f.0 == l)).map(|f| f.2);
-            let mut aim: Option<(Vec3, f64)> = None;
-            // L'otamajakushi suit le mochi tenu a 10 blocs.
-            let tempt = (m.kind == mk::OTAMA).then(|| players.iter().filter(|p| !p.3 && p.2 == Some(items::MOCHI) && p.1.distance(m.pos) < 10.0).map(|p| p.1).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))).flatten();
-            if let Some(p) = tempt {
-                m.swim.goal = None;
-                if p.distance(m.pos) > 1.5 {
-                    aim = Some(((p - m.pos).normalize_or_zero(), 1.0));
-                }
-            } else if let Some((p, d)) = threat {
-                m.swim.goal = None;
-                aim = Some(((m.pos - p).normalize_or_zero(), if d < 7.0 { 1.4 } else { 1.6 }));
-            } else if let Some(l) = leader {
-                m.swim.goal = None;
-                if l.distance(m.pos) > 1.5 {
-                    aim = Some(((l - m.pos).normalize_or_zero(), 1.0));
-                }
-            } else {
-                if m.swim.goal.is_some_and(|g| g.distance(m.pos) < 1.0) {
-                    m.swim.goal = None;
-                }
-                if m.swim.goal.is_none() && self.rng.range(0, 40) == 0 {
-                    m.swim.goal = self.swim_goal(m.pos);
-                }
-                aim = m.swim.goal.map(|g| ((g - m.pos).normalize_or_zero(), 1.0));
-            }
-            match aim {
-                Some((dir, pace)) => v += dir * 0.007 * pace,
-                None => v.y -= 0.005,
-            }
-            v *= 0.9;
-            if v.x.abs() + v.z.abs() > 1e-4 {
-                let goal = v.x.atan2(v.z);
-                let turn = (goal - m.yaw + PI).rem_euclid(TAU) - PI;
-                m.yaw += turn * 0.3;
-            }
-        } else {
-            // Dehors : il tombe ; au sol, il fretille.
-            if m.on_ground {
-                v += Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.05, 0.4, (self.rng.d() * 2.0 - 1.0) * 0.05);
-                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FISH, pitch: FLOP }));
-            }
-            v.y -= 0.08;
-            v *= 0.98;
-            m.swim.air -= 1;
-            if m.swim.air <= -20 {
-                m.swim.air = 0;
-                m.hp -= 2.0;
-                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-            }
-        }
-        m.vel = v * 20.0;
-        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        m.on_ground = r.on_ground;
-    }
-
-    /// Un point d'eau ou nager (RandomSwimmingGoal : 10 blocs alentour, 7 de haut), s'il en trouve un en dix essais.
-    fn swim_goal(&mut self, from: Vec3) -> Option<Vec3> {
-        for _ in 0..10 {
-            let p = from + Vec3::new(self.rng.range(-10, 11) as f64, self.rng.range(-7, 8) as f64, self.rng.range(-10, 11) as f64);
-            let c = cell(p);
-            if water(&self.world, p) {
-                return Some(Vec3::new(c[0] as f64 + 0.5, c[1] as f64 + 0.3, c[2] as f64 + 0.5));
-            }
-        }
-        None
-    }
-
-    /// Le banc (FollowFlockLeaderGoal) : un poisson seul, sans suiveurs, cherche de temps en temps a 8 blocs un chef
-    /// qui a de la place, ou le devient, et recrute les poissons seuls alentour.
-    fn join_school(&mut self, m: &mut Mob, shoal: &Shoal, max: usize, acts: &mut Vec<Act>) {
-        let followers = |id: u32| shoal.iter().filter(|f| f.3 == Some(id)).count();
-        if m.swim.leader.is_some() || followers(m.id) > 0 {
-            return;
-        }
-        m.swim.school_cd -= 1;
-        if m.swim.school_cd > 0 {
-            return;
-        }
-        m.swim.school_cd = 200 + self.rng.range(0, 20);
-        let near: Vec<&(u32, u8, Vec3, Option<u32>)> = shoal.iter().filter(|f| f.0 != m.id && f.1 == m.kind && (f.2 - m.pos).abs().max_element() <= 8.0).collect();
-        let chief = near.iter().find(|f| f.3.is_none() && (1..max - 1).contains(&followers(f.0))).map(|f| f.0).unwrap_or(m.id);
-        let mut size = followers(chief) + 1;
-        for f in near.iter().filter(|f| f.3.is_none() && f.0 != chief && followers(f.0) == 0) {
-            if size >= max {
-                break;
-            }
-            acts.push(Act::School(f.0, chief));
-            size += 1;
-        }
-        if chief != m.id {
-            m.swim.leader = Some(chief);
-        }
-    }
-
-    /// Le fugu (Pufferfish.tick, PufferfishPuffGoal, Pufferfish.aiStep) : il se gonfle a l'approche, se degonfle
-    /// seul, et pique ce qui le touche.
-    #[allow(clippy::too_many_arguments)]
-    fn puff_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], bodies: &[(u8, Vec3)], scene: &compagnons::Scene, hw: f64, h: f64, acts: &mut Vec<Act>) {
-        let reach = |p: Vec3, r: f64| {
-            let d = p - m.pos;
-            d.x.abs() <= hw + r + 0.3 && d.z.abs() <= hw + r + 0.3 && d.y >= -1.8 - r && d.y <= h + r
-        };
-        let near = players.iter().any(|p| !p.3 && reach(p.1, 2.0)) || bodies.iter().any(|b| (!mk::aquatic(b.0) || b.0 == mk::OSANSHOUO) && reach(b.1, 2.0));
-        let s = &mut m.swim;
-        if near {
-            if s.inflate == 0 {
-                s.deflate = 0;
-                s.inflate = 1;
-            }
-        } else {
-            s.inflate = 0;
-        }
-        let before = s.puff;
-        if s.inflate > 0 {
-            if s.puff == 0 {
-                s.puff = 1;
-            } else if s.inflate > 40 && s.puff == 1 {
-                s.puff = 2;
-            }
-            s.inflate += 1;
-        } else if s.puff != 0 {
-            if s.deflate > 60 && s.puff == 2 {
-                s.puff = 1;
-            } else if s.deflate > 100 && s.puff == 1 {
-                s.puff = 0;
-            }
-            s.deflate += 1;
-        }
-        if s.puff != before {
-            let pitch = if s.puff > before { PUFF_UP } else { PUFF_DOWN };
-            acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FISH, pitch }));
-        }
-        // Gonfle, il pique les joueurs qui le touchent (sa boite grandie de 0,3), et les creatures aussi, sauf celles
-        // de l'eau qui ne le craignent pas (EntityTypeTags.NOT_SCARY_FOR_PUFFERFISH).
-        if s.puff > 0 {
-            let puff = s.puff;
-            for p in players.iter().filter(|p| !p.3 && reach(p.1, 0.0)) {
-                acts.push(Act::Puff(p.0, 1.0 + puff as f64, 60 * puff as i32));
-            }
-            for b in scene.bodies.iter().filter(|b| b.id != m.id && (!mk::aquatic(b.kind) || b.kind == mk::OSANSHOUO) && reach(b.pos, 0.0)) {
-                acts.push(Act::PuffMob(b.id, 1.0 + puff as f64, 60 * puff as i32, m.id));
-            }
-        }
-    }
-
     /// Le seau d'eau sur un poisson vivant : il le prend dans le seau (Bucketable.bucketMobPickup) ; en creatif, le
     /// seau d'eau reste en main et le seau de poisson s'ajoute au sac.
     pub(crate) fn fish_bucket_interact(&mut self, id: u32, mob_id: u32) -> bool {
@@ -798,5 +548,257 @@ pub(crate) mod tests {
         srv.mobs.clear();
         srv.restore_mob(saved[0].clone());
         assert_eq!((srv.mobs[0].swim.robe, srv.mobs[0].pet.kept), (robe, true));
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de calmar : ses bras, sa nage ou sa fuite dans l'eau, sa chute et son etouffement dehors.
+    pub(super) fn squid_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+        let (hw, h) = m.dims();
+        let k = if m.age < 0.0 { 0.5 } else { 1.0 };
+        let wet = water(&self.srv.world, m.pos + Vec3::Y * (h * k * 0.5));
+        let s = &mut m.swim;
+        if s.seen_hp < 0.0 {
+            s.seen_hp = m.hp;
+        }
+        // Frappe : l'encre, la lueur eteinte, la fuite (le coup a deja note d'ou il venait).
+        if m.hp < s.seen_hp {
+            s.dark = DARK_TICKS;
+            if m.slayer.is_some() {
+                let glow = (m.kind == mk::HOTARU_IKA) as u8;
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos + Vec3::Y * 0.4), kind: shared::proto::sound::INK, pitch: glow }));
+                m.panic = 5.0;
+            }
+        }
+        s.dark = (s.dark - 1).max(0);
+        // Les bras battent : un nouveau rythme une fois sur dix, a chaque tour.
+        s.phase += s.rate;
+        if s.phase > TAU {
+            s.phase -= TAU;
+            if self.rng.range(0, 10) == 0 {
+                s.rate = 1.0 / (self.rng.d() + 1.0) * 0.2;
+            }
+        }
+        m.panic = (m.panic - DT).max(0.0);
+        if wet {
+            s.air = MAX_AIR;
+            if s.phase < PI {
+                if s.phase / PI > 0.75 {
+                    s.speed = 1.0;
+                }
+            } else {
+                s.speed *= 0.9;
+            }
+            // L'agresseur, la ou il est (ou d'ou il a frappe), s'il est encore a moins de dix blocs.
+            let from = m.slayer.and_then(|(who, _)| players.iter().find(|p| p.0 == who).map(|p| p.1)).unwrap_or(m.flee_from);
+            let gap = m.pos - from;
+            if m.panic > 0.0 && gap.length() < FLEE_RANGE {
+                let d = gap.length();
+                let mut away = gap.normalize_or_zero();
+                let pace = 3.0 - ((d - 5.0) / 5.0).max(0.0);
+                if pace > 0.0 {
+                    away *= pace;
+                }
+                s.want = away / 20.0;
+            } else if m.quiet > 100 {
+                s.want = Vec3::ZERO;
+            } else if self.rng.range(0, 50) == 0 || !s.was_wet || s.want == Vec3::ZERO {
+                let a = self.rng.d() * TAU;
+                s.want = Vec3::new(a.cos() * 0.2, -0.1 + self.rng.d() * 0.2, a.sin() * 0.2);
+            }
+            m.vel = s.want * s.speed * 20.0;
+            if s.want.x.abs() + s.want.z.abs() > 1e-6 {
+                let goal = s.want.x.atan2(s.want.z);
+                let turn = (goal - m.yaw + PI).rem_euclid(TAU) - PI;
+                m.yaw += turn * 0.1;
+            }
+        } else {
+            // Dehors : il tombe, sans avancer.
+            m.vel = Vec3::new(0.0, (m.vel.y - 1.6) * 0.98, 0.0);
+            s.air -= 1;
+            if s.air <= -20 {
+                s.air = 0;
+                m.hp -= 2.0;
+                s.dark = DARK_TICKS;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        }
+        s.was_wet = wet;
+        s.seen_hp = m.hp;
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw * k, h * k, 0.0, DT);
+        m.on_ground = r.on_ground;
+    }
+
+    /// Un tick de poisson : sa nage, son banc, sa fuite ; dehors, il fretille et etouffe ; le fugu se gonfle et pique.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn fish_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], shoal: &Shoal, bodies: &[(u8, Vec3)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
+        let state = fish_state(m).unwrap_or(0);
+        let k = mk::fish_scale(m.kind, state);
+        let (hw, h) = m.dims();
+        let (hw, h) = (hw * k, h * k);
+        let center = m.pos + Vec3::Y * (h * 0.5);
+        let wet = water(&self.srv.world, center);
+        let mut v = m.vel / 20.0;
+        if m.kind == mk::FUGU {
+            self.puff_step(m, players, bodies, scene, hw, h, acts);
+        }
+        if wet {
+            m.swim.air = MAX_AIR;
+            // Le chef : encore la, et a 11 blocs au plus.
+            if let Some(l) = m.swim.leader {
+                if !shoal.iter().any(|f| f.0 == l && f.2.distance(m.pos) <= 11.0) {
+                    m.swim.leader = None;
+                }
+            }
+            if let Some(max) = mk::school(m.kind) {
+                self.join_school(m, shoal, max, acts);
+            }
+            // Ou aller, et a quel pas.
+            let threat = !matches!(m.kind, mk::FUGU | mk::OTAMA);
+            let threat = threat.then(|| players.iter().map(|p| (p.1, p.1.distance(m.pos))).filter(|p| p.1 < 8.0).min_by(|a, b| a.1.total_cmp(&b.1))).flatten();
+            let leader = m.swim.leader.and_then(|l| shoal.iter().find(|f| f.0 == l)).map(|f| f.2);
+            let mut aim: Option<(Vec3, f64)> = None;
+            // L'otamajakushi suit le mochi tenu a 10 blocs.
+            let tempt = (m.kind == mk::OTAMA).then(|| players.iter().filter(|p| !p.3 && p.2 == Some(items::MOCHI) && p.1.distance(m.pos) < 10.0).map(|p| p.1).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))).flatten();
+            if let Some(p) = tempt {
+                m.swim.goal = None;
+                if p.distance(m.pos) > 1.5 {
+                    aim = Some(((p - m.pos).normalize_or_zero(), 1.0));
+                }
+            } else if let Some((p, d)) = threat {
+                m.swim.goal = None;
+                aim = Some(((m.pos - p).normalize_or_zero(), if d < 7.0 { 1.4 } else { 1.6 }));
+            } else if let Some(l) = leader {
+                m.swim.goal = None;
+                if l.distance(m.pos) > 1.5 {
+                    aim = Some(((l - m.pos).normalize_or_zero(), 1.0));
+                }
+            } else {
+                if m.swim.goal.is_some_and(|g| g.distance(m.pos) < 1.0) {
+                    m.swim.goal = None;
+                }
+                if m.swim.goal.is_none() && self.rng.range(0, 40) == 0 {
+                    m.swim.goal = self.swim_goal(m.pos);
+                }
+                aim = m.swim.goal.map(|g| ((g - m.pos).normalize_or_zero(), 1.0));
+            }
+            match aim {
+                Some((dir, pace)) => v += dir * 0.007 * pace,
+                None => v.y -= 0.005,
+            }
+            v *= 0.9;
+            if v.x.abs() + v.z.abs() > 1e-4 {
+                let goal = v.x.atan2(v.z);
+                let turn = (goal - m.yaw + PI).rem_euclid(TAU) - PI;
+                m.yaw += turn * 0.3;
+            }
+        } else {
+            // Dehors : il tombe ; au sol, il fretille.
+            if m.on_ground {
+                v += Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.05, 0.4, (self.rng.d() * 2.0 - 1.0) * 0.05);
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FISH, pitch: FLOP }));
+            }
+            v.y -= 0.08;
+            v *= 0.98;
+            m.swim.air -= 1;
+            if m.swim.air <= -20 {
+                m.swim.air = 0;
+                m.hp -= 2.0;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        }
+        m.vel = v * 20.0;
+        let r = move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+    }
+
+    /// Un point d'eau ou nager (RandomSwimmingGoal : 10 blocs alentour, 7 de haut), s'il en trouve un en dix essais.
+    fn swim_goal(&mut self, from: Vec3) -> Option<Vec3> {
+        for _ in 0..10 {
+            let p = from + Vec3::new(self.rng.range(-10, 11) as f64, self.rng.range(-7, 8) as f64, self.rng.range(-10, 11) as f64);
+            let c = cell(p);
+            if water(&self.srv.world, p) {
+                return Some(Vec3::new(c[0] as f64 + 0.5, c[1] as f64 + 0.3, c[2] as f64 + 0.5));
+            }
+        }
+        None
+    }
+
+    /// Le banc (FollowFlockLeaderGoal) : un poisson seul, sans suiveurs, cherche de temps en temps a 8 blocs un chef
+    /// qui a de la place, ou le devient, et recrute les poissons seuls alentour.
+    fn join_school(&mut self, m: &mut Mob, shoal: &Shoal, max: usize, acts: &mut Vec<Act>) {
+        let followers = |id: u32| shoal.iter().filter(|f| f.3 == Some(id)).count();
+        if m.swim.leader.is_some() || followers(m.id) > 0 {
+            return;
+        }
+        m.swim.school_cd -= 1;
+        if m.swim.school_cd > 0 {
+            return;
+        }
+        m.swim.school_cd = 200 + self.rng.range(0, 20);
+        let near: Vec<&(u32, u8, Vec3, Option<u32>)> = shoal.iter().filter(|f| f.0 != m.id && f.1 == m.kind && (f.2 - m.pos).abs().max_element() <= 8.0).collect();
+        let chief = near.iter().find(|f| f.3.is_none() && (1..max - 1).contains(&followers(f.0))).map(|f| f.0).unwrap_or(m.id);
+        let mut size = followers(chief) + 1;
+        for f in near.iter().filter(|f| f.3.is_none() && f.0 != chief && followers(f.0) == 0) {
+            if size >= max {
+                break;
+            }
+            acts.push(Act::School(f.0, chief));
+            size += 1;
+        }
+        if chief != m.id {
+            m.swim.leader = Some(chief);
+        }
+    }
+
+    /// Le fugu (Pufferfish.tick, PufferfishPuffGoal, Pufferfish.aiStep) : il se gonfle a l'approche, se degonfle
+    /// seul, et pique ce qui le touche.
+    #[allow(clippy::too_many_arguments)]
+    fn puff_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], bodies: &[(u8, Vec3)], scene: &compagnons::Scene, hw: f64, h: f64, acts: &mut Vec<Act>) {
+        let reach = |p: Vec3, r: f64| {
+            let d = p - m.pos;
+            d.x.abs() <= hw + r + 0.3 && d.z.abs() <= hw + r + 0.3 && d.y >= -1.8 - r && d.y <= h + r
+        };
+        let near = players.iter().any(|p| !p.3 && reach(p.1, 2.0)) || bodies.iter().any(|b| (!mk::aquatic(b.0) || b.0 == mk::OSANSHOUO) && reach(b.1, 2.0));
+        let s = &mut m.swim;
+        if near {
+            if s.inflate == 0 {
+                s.deflate = 0;
+                s.inflate = 1;
+            }
+        } else {
+            s.inflate = 0;
+        }
+        let before = s.puff;
+        if s.inflate > 0 {
+            if s.puff == 0 {
+                s.puff = 1;
+            } else if s.inflate > 40 && s.puff == 1 {
+                s.puff = 2;
+            }
+            s.inflate += 1;
+        } else if s.puff != 0 {
+            if s.deflate > 60 && s.puff == 2 {
+                s.puff = 1;
+            } else if s.deflate > 100 && s.puff == 1 {
+                s.puff = 0;
+            }
+            s.deflate += 1;
+        }
+        if s.puff != before {
+            let pitch = if s.puff > before { PUFF_UP } else { PUFF_DOWN };
+            acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FISH, pitch }));
+        }
+        // Gonfle, il pique les joueurs qui le touchent (sa boite grandie de 0,3), et les creatures aussi, sauf celles
+        // de l'eau qui ne le craignent pas (EntityTypeTags.NOT_SCARY_FOR_PUFFERFISH).
+        if s.puff > 0 {
+            let puff = s.puff;
+            for p in players.iter().filter(|p| !p.3 && reach(p.1, 0.0)) {
+                acts.push(Act::Puff(p.0, 1.0 + puff as f64, 60 * puff as i32));
+            }
+            for b in scene.bodies.iter().filter(|b| b.id != m.id && (!mk::aquatic(b.kind) || b.kind == mk::OSANSHOUO) && reach(b.pos, 0.0)) {
+                acts.push(Act::PuffMob(b.id, 1.0 + puff as f64, 60 * puff as i32, m.id));
+            }
+        }
     }
 }

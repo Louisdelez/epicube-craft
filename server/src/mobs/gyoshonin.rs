@@ -224,6 +224,48 @@ impl Server {
         self.send_trades(id, mob);
     }
 
+    /// On frappe le gyoshonin : ses kamoshika crachent sur l'agresseur (TraderLlamaDefendWanderingTraderGoal).
+    pub(crate) fn trader_struck(&mut self, mob: u32, foe: Foe) {
+        if !self.mobs.iter().any(|m| m.id == mob && m.kind == mk::GYOSHONIN) {
+            return;
+        }
+        let llamas: Vec<u32> = self.mobs.iter().filter(|m| m.peddle.llama && m.leash.to == Some(Tether::Mob(mob))).map(|m| m.id).collect();
+        for l in llamas {
+            self.steed_struck(l, foe);
+        }
+    }
+
+    /// La demonstration « gyoshonin » : le marchand et ses deux kamoshika, en plein jour.
+    pub(crate) fn demo_trader(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for z in -3..=14 {
+            for x in -12i32..=12 {
+                let p = [o[0] + x, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[1] >> 4));
+                for dy in -3..30 {
+                    self.world.set([p[0], o[1] + dy, p[1]], if dy < 0 { GRASS } else { AIR }, 0);
+                }
+            }
+        }
+        self.time = 6000.0 / 24000.0;
+        let at = Vec3::new(o[0] as f64 + 0.5, o[1] as f64, o[2] as f64 + 5.0);
+        let id = self.trader_arrives(at, at, false);
+        for (k, m) in self.mobs.iter_mut().filter(|m| m.id == id || m.leash.to == Some(Tether::Mob(id))).enumerate() {
+            if m.id != id {
+                m.pos = Vec3::new(o[0] as f64 + if k == 1 { 2.6 } else { -2.0 }, o[1] as f64, o[2] as f64 + 6.5);
+            }
+            m.yaw = std::f64::consts::PI;
+            (m.wander, m.timer) = (Vec3::ZERO, 1000.0);
+        }
+        self.world.updates.clear();
+    }
+}
+
+fn cell(p: Vec3) -> [i32; 3] {
+    [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
+}
+
+impl crate::tour::Tour<'_> {
     /// Ce que fait le gyoshonin a ce tick : partir, boire, commercer, fuir, revenir a son but.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn trader_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, buyers: &HashMap<u32, Vec3>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
@@ -248,7 +290,7 @@ impl Server {
             (m.peddle.scared, m.peddle.from) = (m.panic, m.flee_from);
             m.panic = 0.0;
         }
-        let t = (self.time * 24000.0).rem_euclid(24000.0);
+        let t = (self.srv.time * 24000.0).rem_euclid(24000.0);
         let night = (13_000.0..23_000.0).contains(&t);
         // La gorgee en cours : il ne bouge pas.
         if m.peddle.drink > 0 {
@@ -294,7 +336,7 @@ impl Server {
         }
         // Trop loin de son but : il y revient.
         if let Some(h) = m.peddle.home.filter(|h| h.distance(m.pos) > ROAM) {
-            return Some((steer(&self.world, m, h, speed, self.rules.difficulty, &mut self.rng, paths), None));
+            return Some((steer(&self.srv.world, m, h, speed, self.srv.rules.difficulty, &mut self.rng, paths), None));
         }
         None
     }
@@ -318,46 +360,6 @@ impl Server {
             }
         }
     }
-
-    /// On frappe le gyoshonin : ses kamoshika crachent sur l'agresseur (TraderLlamaDefendWanderingTraderGoal).
-    pub(crate) fn trader_struck(&mut self, mob: u32, foe: Foe) {
-        if !self.mobs.iter().any(|m| m.id == mob && m.kind == mk::GYOSHONIN) {
-            return;
-        }
-        let llamas: Vec<u32> = self.mobs.iter().filter(|m| m.peddle.llama && m.leash.to == Some(Tether::Mob(mob))).map(|m| m.id).collect();
-        for l in llamas {
-            self.steed_struck(l, foe);
-        }
-    }
-
-    /// La demonstration « gyoshonin » : le marchand et ses deux kamoshika, en plein jour.
-    pub(crate) fn demo_trader(&mut self) {
-        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
-        for z in -3..=14 {
-            for x in -12i32..=12 {
-                let p = [o[0] + x, o[2] + z];
-                self.world.ensure((p[0] >> 4, p[1] >> 4));
-                for dy in -3..30 {
-                    self.world.set([p[0], o[1] + dy, p[1]], if dy < 0 { GRASS } else { AIR }, 0);
-                }
-            }
-        }
-        self.time = 6000.0 / 24000.0;
-        let at = Vec3::new(o[0] as f64 + 0.5, o[1] as f64, o[2] as f64 + 5.0);
-        let id = self.trader_arrives(at, at, false);
-        for (k, m) in self.mobs.iter_mut().filter(|m| m.id == id || m.leash.to == Some(Tether::Mob(id))).enumerate() {
-            if m.id != id {
-                m.pos = Vec3::new(o[0] as f64 + if k == 1 { 2.6 } else { -2.0 }, o[1] as f64, o[2] as f64 + 6.5);
-            }
-            m.yaw = std::f64::consts::PI;
-            (m.wander, m.timer) = (Vec3::ZERO, 1000.0);
-        }
-        self.world.updates.clear();
-    }
-}
-
-fn cell(p: Vec3) -> [i32; 3] {
-    [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
 }
 
 #[cfg(test)]

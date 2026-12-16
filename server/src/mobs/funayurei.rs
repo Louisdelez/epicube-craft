@@ -56,6 +56,36 @@ impl Server {
         !day || self.wet_body(at, 1.8)
     }
 
+    /// Drowned.checkDrownedSpawnRules : de l'eau la et dessous, le noir, une fois sur quarante, et 5 blocs au moins
+    /// sous la mer.
+    pub(crate) fn funa_spawn_rule(&mut self, p: [i32; 3]) -> bool {
+        let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
+        if !wet(p) || !wet([p[0], p[1] - 1, p[2]]) {
+            return false;
+        }
+        let (hw, h) = mk::size(mk::FUNAYUREI);
+        let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+        if overlaps(&self.world, pos, hw, h) || !self.dark_enough(p) {
+            return false;
+        }
+        self.rng.range(0, 40) == 0 && (p[1] as f64) < sea(&self.world) - 5.0
+    }
+}
+
+/// Drowned.canReplaceCurrentItem : jamais la coquille ; son yari, seulement pour un yari moins use ; un yari avant
+/// tout le reste.
+pub(crate) fn better_for_funa(new: &Stack, cur: Option<&Stack>) -> Option<bool> {
+    if new.id == items::OMUGAI_KARA {
+        return Some(false);
+    }
+    match cur {
+        Some(c) if c.id == items::YARI => Some(new.id == items::YARI && new.dur > c.dur),
+        _ if new.id == items::YARI => Some(true),
+        _ => None,
+    }
+}
+
+impl crate::tour::Tour<'_> {
     /// Vers sa cible : a la nage si elle est dans l'eau et lui aussi (wantsToSwim), sinon a pied, au fond.
     pub(super) fn funa_move(&mut self, m: &mut Mob, ppos: Vec3, speed: f64, paths: &mut u32) -> Vec3 {
         let (_, h) = m.dims();
@@ -63,7 +93,7 @@ impl Server {
             m.path.clear();
             return (ppos + Vec3::Y * 0.5 - m.pos).normalize_or_zero() * speed;
         }
-        steer(&self.world, m, ppos, speed, self.rules.difficulty, &mut self.rng, paths)
+        steer(&self.srv.world, m, ppos, speed, self.srv.rules.difficulty, &mut self.rng, paths)
     }
 
     /// DrownedTridentAttackGoal (RangedAttackGoal 1,0, 40, 10) : il approche tant qu'il est a plus de 10 blocs ou ne
@@ -72,7 +102,7 @@ impl Server {
     pub(super) fn funa_throw(&mut self, m: &mut Mob, ppos: Vec3, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Vec3 {
         let (_, h) = m.dims();
         let eye = m.pos + Vec3::Y * h * 0.85;
-        let seen = shared::path::sees(&self.world, eye, ppos + Vec3::Y * 1.62);
+        let seen = shared::path::sees(&self.srv.world, eye, ppos + Vec3::Y * 1.62);
         m.funa.see = if seen { m.funa.see + 1 } else { 0 };
         let d = m.pos.distance(ppos);
         let want = if d <= THROW_RANGE && m.funa.see >= 5 {
@@ -124,7 +154,7 @@ impl Server {
                 let c = cell(m.pos);
                 for _ in 0..10 {
                     let p = [c[0] + self.rng.range(0, 20) - 10, c[1] + 2 - self.rng.range(0, 8), c[2] + self.rng.range(0, 20) - 10];
-                    if self.world.get(p).is_some_and(|(b, _)| b == WATER) {
+                    if self.srv.world.get(p).is_some_and(|(b, _)| b == WATER) {
                         m.funa.goal = Some(Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5));
                         break;
                     }
@@ -132,14 +162,14 @@ impl Server {
             }
             let g = m.funa.goal?;
             let dir = Vec3::new(g.x - m.pos.x, 0.0, g.z - m.pos.z).normalize_or_zero();
-            return Some((steer(&self.world, m, g, speed, self.rules.difficulty, &mut self.rng, paths), Some(dir)));
+            return Some((steer(&self.srv.world, m, g, speed, self.srv.rules.difficulty, &mut self.rng, paths), Some(dir)));
         }
         if !wet {
             m.funa.goal = None;
             return None;
         }
         // DrownedSwimUpGoal : plus de 2 blocs sous la mer, il remonte.
-        if m.pos.y < sea(&self.world) - 2.0 {
+        if m.pos.y < sea(&self.srv.world) - 2.0 {
             return Some((Vec3::Y * speed, None));
         }
         // DrownedGoToBeachGoal : depuis 3 blocs sous la mer, la terre la plus proche a 8 blocs (2 en hauteur), un sol
@@ -151,7 +181,7 @@ impl Server {
                 for dz in -8..=8 {
                     for dx in -8..=8 {
                         let p = [c[0] + dx, c[1] + dy, c[2] + dz];
-                        let land = self.world.get(p).is_some_and(|(b, bm)| blocks::full_block(b, bm)) && (1..=2).all(|k| self.world.get([p[0], p[1] + k, p[2]]).is_some_and(|(b, _)| b == AIR));
+                        let land = self.srv.world.get(p).is_some_and(|(b, bm)| blocks::full_block(b, bm)) && (1..=2).all(|k| self.srv.world.get([p[0], p[1] + k, p[2]]).is_some_and(|(b, _)| b == AIR));
                         let top = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 1.0, p[2] as f64 + 0.5);
                         let d = top.distance(m.pos);
                         if land && best.is_none_or(|b| d < b.1) {
@@ -170,34 +200,6 @@ impl Server {
             m.leap = true;
         }
         Some((to.normalize_or_zero() * speed, Some(Vec3::new(to.x, 0.0, to.z).normalize_or_zero())))
-    }
-
-    /// Drowned.checkDrownedSpawnRules : de l'eau la et dessous, le noir, une fois sur quarante, et 5 blocs au moins
-    /// sous la mer.
-    pub(crate) fn funa_spawn_rule(&mut self, p: [i32; 3]) -> bool {
-        let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
-        if !wet(p) || !wet([p[0], p[1] - 1, p[2]]) {
-            return false;
-        }
-        let (hw, h) = mk::size(mk::FUNAYUREI);
-        let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
-        if overlaps(&self.world, pos, hw, h) || !self.dark_enough(p) {
-            return false;
-        }
-        self.rng.range(0, 40) == 0 && (p[1] as f64) < sea(&self.world) - 5.0
-    }
-}
-
-/// Drowned.canReplaceCurrentItem : jamais la coquille ; son yari, seulement pour un yari moins use ; un yari avant
-/// tout le reste.
-pub(crate) fn better_for_funa(new: &Stack, cur: Option<&Stack>) -> Option<bool> {
-    if new.id == items::OMUGAI_KARA {
-        return Some(false);
-    }
-    match cur {
-        Some(c) if c.id == items::YARI => Some(new.id == items::YARI && new.dur > c.dur),
-        _ if new.id == items::YARI => Some(true),
-        _ => None,
     }
 }
 
@@ -295,7 +297,7 @@ mod tests {
         let (mut acts, mut paths, mut throws) = (Vec::new(), 8, Vec::new());
         for t in 0..200 {
             let n = acts.len();
-            srv.funa_throw(&mut m, Vec3::new(8.5, sea - 3.0, 16.5), 2.4, shared::rules::HARD, &mut paths, &mut acts);
+            srv.en_tour(0, |t| t.funa_throw(&mut m, Vec3::new(8.5, sea - 3.0, 16.5), 2.4, shared::rules::HARD, &mut paths, &mut acts));
             if acts.len() > n {
                 throws.push(t);
             }
@@ -310,10 +312,10 @@ mod tests {
         i = srv.mobs.iter().position(|m| m.id == id).unwrap();
         let mut z = srv.mobs.swap_remove(i);
         for _ in 0..900 {
-            srv.oni_drown_step(&mut z, &mut acts);
+            srv.en_tour(0, |t| t.oni_drown_step(&mut z, &mut acts));
         }
         assert_eq!(z.kind, mk::ZOMBIE);
-        srv.oni_drown_step(&mut z, &mut acts);
+        srv.en_tour(0, |t| t.oni_drown_step(&mut z, &mut acts));
         assert_eq!(z.kind, mk::FUNAYUREI);
         // La naissance : dans l'eau profonde seulement.
         assert!(!(0..400).any(|_| srv.funa_spawn_rule([8, sea as i32 - 2, 8])), "trop pres de la surface");

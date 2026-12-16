@@ -102,115 +102,6 @@ fn landing(world: &World, p: [i32; 3]) -> Option<bool> {
 }
 
 impl Server {
-    /// Un tick de gama. Renvoie sa vitesse voulue et son regard quand il saute ou va pondre ; `busy` : un partenaire
-    /// ou le mochi tenu l'appellent.
-    pub(super) fn gama_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
-        let wet = self.world.get(cell(m.pos + Vec3::Y * 0.2)).is_some_and(|(b, _)| b == WATER);
-        // En l'air, il garde son elan.
-        if m.gama.leaping {
-            if m.on_ground || wet {
-                m.gama.leaping = false;
-            } else {
-                return Some((Vec3::new(m.vel.x, 0.0, m.vel.z), None));
-            }
-        }
-        // Il porte son frai : il va le pondre sur une source d'eau bordee de terre.
-        if m.gama.pregnant {
-            let still = m.gama.nest.is_some_and(|n| nest_spot(&self.world, n));
-            if !still {
-                m.gama.nest = None;
-                m.gama.nest_cd -= 1;
-                if m.gama.nest_cd <= 0 {
-                    m.gama.nest_cd = 20;
-                    let c = cell(m.pos);
-                    let mut best: Option<([i32; 3], i32)> = None;
-                    for dy in -2..=1 {
-                        for dz in -8..=8 {
-                            for dx in -8..=8 {
-                                let p = [c[0] + dx, c[1] + dy, c[2] + dz];
-                                let d = dx * dx + dz * dz + dy * dy;
-                                if best.is_none_or(|b| d < b.1) && nest_spot(&self.world, p) {
-                                    best = Some((p, d));
-                                }
-                            }
-                        }
-                    }
-                    m.gama.nest = best.map(|b| b.0);
-                }
-            }
-            if let Some(n) = m.gama.nest {
-                let goal = Vec3::new(n[0] as f64 + 0.5, n[1] as f64 + 1.0, n[2] as f64 + 0.5);
-                let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-                if flat.length() < 1.4 && (goal.y - m.pos.y).abs() < 1.6 {
-                    let at = [n[0], n[1] + 1, n[2]];
-                    self.world.set(at, GAMA_TAMAGO, 0);
-                    self.world.schedule(at, GAMA_TAMAGO, 3600 + self.rng.range(0, 8401) as u64, 0);
-                    self.sound(at, shared::proto::sound::GAMA, S_LAY);
-                    m.gama.pregnant = false;
-                    m.gama.nest = None;
-                    return Some((Vec3::ZERO, None));
-                }
-                let dir = flat.normalize_or_zero();
-                return Some((steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), Some(dir)));
-            }
-        }
-        if busy {
-            return None;
-        }
-        // Il va vers sa proie, jusqu'a portee de langue.
-        if let Some((_, at)) = m.gama.prey {
-            let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
-            if m.gama.tongue > 0 || m.pos.distance(at) < TONGUE_REACH {
-                return Some((Vec3::ZERO, Some(flat.normalize_or_zero())));
-            }
-            return Some((steer(&self.world, m, at, speed, self.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())));
-        }
-        if wet {
-            return None;
-        }
-        // A terre, il saute : vers un lotus s'il en voit un, sinon vers un sol libre.
-        m.gama.jump_cd -= 1;
-        if m.gama.jump_cd > 0 || !m.on_ground {
-            return None;
-        }
-        m.gama.jump_cd = 100 + self.rng.range(0, 41);
-        let c = cell(m.pos);
-        let mut pads = Vec::new();
-        let mut ground = Vec::new();
-        for dy in -2..=2 {
-            for dz in -4..=4 {
-                for dx in -4..=4 {
-                    let d2 = dx * dx + dz * dz;
-                    if d2 < 4 || d2 > 16 {
-                        continue;
-                    }
-                    let p = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    match landing(&self.world, p) {
-                        Some(true) => pads.push(p),
-                        Some(false) => ground.push(p),
-                        None => {}
-                    }
-                }
-            }
-        }
-        let pick = if pads.is_empty() { &ground } else { &pads };
-        if pick.is_empty() {
-            return None;
-        }
-        let p = pick[self.rng.range(0, pick.len() as i32) as usize];
-        let goal = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + if self.world.get(p).is_some_and(|(b, _)| b == LOTUS) { 0.1 } else { 0.0 }, p[2] as f64 + 0.5);
-        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-        let d = flat.length();
-        let t = 0.45 + 0.08 * d;
-        let g = 28.0;
-        let vy = ((goal.y - m.pos.y) + 0.5 * g * t * t) / t;
-        let vh = flat.normalize_or_zero() * (d / t);
-        m.vel = Vec3::new(vh.x, vy, vh.z);
-        m.gama.leaping = true;
-        self.sound(c, shared::proto::sound::GAMA, S_JUMP);
-        Some((Vec3::new(vh.x, 0.0, vh.z), Some(flat.normalize_or_zero())))
-    }
-
     /// La chasse des gama (FrogAttackablesSensor, ShootTongue) : chacun vise le petit nuppeppo le plus proche a dix
     /// blocs, s'en approche, et a portee lui lance sa langue ; la proie est tiree vers lui, et six ticks plus tard il
     /// l'avale. Le yogan-nuppeppo avale laisse un gama-tōrō de la robe du gama (voir `eaten_loot`).
@@ -259,18 +150,6 @@ impl Server {
         for (at, s) in sounds {
             self.sound(at, shared::proto::sound::GAMA, s);
         }
-    }
-
-    /// L'otamajakushi devient gama, a la robe du climat ou il a grandi (Tadpole.ageUp).
-    pub(super) fn otama_grows_up(&mut self, m: &mut Mob) {
-        let c = cell(m.pos);
-        m.kind = mk::GAMA;
-        m.pet.variant = climate(self.world.graine(), c[0], c[2]);
-        m.pet.kept = true;
-        m.hp = mk::max_hp(mk::GAMA);
-        m.vel = Vec3::ZERO;
-        m.gama = Gama::default();
-        self.sound(c, shared::proto::sound::GAMA, S_GROW);
     }
 
     /// Le tick au hasard d'un frai : il se planifie son eclosion (s'il ne l'a deja), dans 3 600 a 12 000 ticks.
@@ -334,6 +213,130 @@ impl Server {
         for k in 0..4 {
             self.spawn_mob(mk::OTAMA, Vec3::new(o[0] as f64 - 2.0 + 1.3 * k as f64, o[1] as f64 - 1.6, o[2] as f64 + 7.5), -mk::BABY_TIME, 6.0);
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de gama. Renvoie sa vitesse voulue et son regard quand il saute ou va pondre ; `busy` : un partenaire
+    /// ou le mochi tenu l'appellent.
+    pub(super) fn gama_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+        let wet = self.srv.world.get(cell(m.pos + Vec3::Y * 0.2)).is_some_and(|(b, _)| b == WATER);
+        // En l'air, il garde son elan.
+        if m.gama.leaping {
+            if m.on_ground || wet {
+                m.gama.leaping = false;
+            } else {
+                return Some((Vec3::new(m.vel.x, 0.0, m.vel.z), None));
+            }
+        }
+        // Il porte son frai : il va le pondre sur une source d'eau bordee de terre.
+        if m.gama.pregnant {
+            let still = m.gama.nest.is_some_and(|n| nest_spot(&self.srv.world, n));
+            if !still {
+                m.gama.nest = None;
+                m.gama.nest_cd -= 1;
+                if m.gama.nest_cd <= 0 {
+                    m.gama.nest_cd = 20;
+                    let c = cell(m.pos);
+                    let mut best: Option<([i32; 3], i32)> = None;
+                    for dy in -2..=1 {
+                        for dz in -8..=8 {
+                            for dx in -8..=8 {
+                                let p = [c[0] + dx, c[1] + dy, c[2] + dz];
+                                let d = dx * dx + dz * dz + dy * dy;
+                                if best.is_none_or(|b| d < b.1) && nest_spot(&self.srv.world, p) {
+                                    best = Some((p, d));
+                                }
+                            }
+                        }
+                    }
+                    m.gama.nest = best.map(|b| b.0);
+                }
+            }
+            if let Some(n) = m.gama.nest {
+                let goal = Vec3::new(n[0] as f64 + 0.5, n[1] as f64 + 1.0, n[2] as f64 + 0.5);
+                let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+                if flat.length() < 1.4 && (goal.y - m.pos.y).abs() < 1.6 {
+                    let at = [n[0], n[1] + 1, n[2]];
+                    self.poser(at, GAMA_TAMAGO, 0);
+                    let due = 3600 + self.rng.range(0, 8401) as u64;
+                    self.programmer(at, GAMA_TAMAGO, due, 0);
+                    self.sound(at, shared::proto::sound::GAMA, S_LAY);
+                    m.gama.pregnant = false;
+                    m.gama.nest = None;
+                    return Some((Vec3::ZERO, None));
+                }
+                let dir = flat.normalize_or_zero();
+                return Some((steer(&self.srv.world, m, goal, speed, self.srv.rules.difficulty, &mut self.rng, paths), Some(dir)));
+            }
+        }
+        if busy {
+            return None;
+        }
+        // Il va vers sa proie, jusqu'a portee de langue.
+        if let Some((_, at)) = m.gama.prey {
+            let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
+            if m.gama.tongue > 0 || m.pos.distance(at) < TONGUE_REACH {
+                return Some((Vec3::ZERO, Some(flat.normalize_or_zero())));
+            }
+            return Some((steer(&self.srv.world, m, at, speed, self.srv.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())));
+        }
+        if wet {
+            return None;
+        }
+        // A terre, il saute : vers un lotus s'il en voit un, sinon vers un sol libre.
+        m.gama.jump_cd -= 1;
+        if m.gama.jump_cd > 0 || !m.on_ground {
+            return None;
+        }
+        m.gama.jump_cd = 100 + self.rng.range(0, 41);
+        let c = cell(m.pos);
+        let mut pads = Vec::new();
+        let mut ground = Vec::new();
+        for dy in -2..=2 {
+            for dz in -4..=4 {
+                for dx in -4..=4 {
+                    let d2 = dx * dx + dz * dz;
+                    if d2 < 4 || d2 > 16 {
+                        continue;
+                    }
+                    let p = [c[0] + dx, c[1] + dy, c[2] + dz];
+                    match landing(&self.srv.world, p) {
+                        Some(true) => pads.push(p),
+                        Some(false) => ground.push(p),
+                        None => {}
+                    }
+                }
+            }
+        }
+        let pick = if pads.is_empty() { &ground } else { &pads };
+        if pick.is_empty() {
+            return None;
+        }
+        let p = pick[self.rng.range(0, pick.len() as i32) as usize];
+        let goal = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + if self.srv.world.get(p).is_some_and(|(b, _)| b == LOTUS) { 0.1 } else { 0.0 }, p[2] as f64 + 0.5);
+        let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+        let d = flat.length();
+        let t = 0.45 + 0.08 * d;
+        let g = 28.0;
+        let vy = ((goal.y - m.pos.y) + 0.5 * g * t * t) / t;
+        let vh = flat.normalize_or_zero() * (d / t);
+        m.vel = Vec3::new(vh.x, vy, vh.z);
+        m.gama.leaping = true;
+        self.sound(c, shared::proto::sound::GAMA, S_JUMP);
+        Some((Vec3::new(vh.x, 0.0, vh.z), Some(flat.normalize_or_zero())))
+    }
+
+    /// L'otamajakushi devient gama, a la robe du climat ou il a grandi (Tadpole.ageUp).
+    pub(super) fn otama_grows_up(&mut self, m: &mut Mob) {
+        let c = cell(m.pos);
+        m.kind = mk::GAMA;
+        m.pet.variant = climate(self.srv.world.graine(), c[0], c[2]);
+        m.pet.kept = true;
+        m.hp = mk::max_hp(mk::GAMA);
+        m.vel = Vec3::ZERO;
+        m.gama = Gama::default();
+        self.sound(c, shared::proto::sound::GAMA, S_GROW);
     }
 }
 

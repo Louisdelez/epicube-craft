@@ -111,149 +111,9 @@ impl Server {
         self.top_solid_any(x.floor() as i32, z.floor() as i32).map_or(or, |y| (y + 1) as f64)
     }
 
-    /// Le dokyu d'une creature (CrossbowAttack, RangedCrossbowAttackGoal) : il bande quand la cible est a portee, attend
-    /// 20 a 39 ticks, puis tire la cible en vue.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn dokyu_tick(&mut self, m: &mut Mob, goal: Vec3, h: f64, flat: Vec3, sees: bool, far: bool, acts: &mut Vec<Act>) {
-        m.nob.bow = match m.nob.bow {
-            Bow::Empty if !far => {
-                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 0 }));
-                Bow::Charging(0)
-            }
-            Bow::Empty => Bow::Empty,
-            // Charge rapide : 5 ticks de moins par niveau (CrossbowItem.getChargeDuration).
-            Bow::Charging(t) if t + 1 >= CHARGE - 5 * m.hand.map_or(0, |st| st.ench.level(shared::ench::QUICK_CHARGE)) as i32 => {
-                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 1 }));
-                Bow::Charged(20 + self.rng.range(0, 20))
-            }
-            Bow::Charging(t) => Bow::Charging(t + 1),
-            Bow::Charged(d) if d <= 1 => Bow::Ready,
-            Bow::Charged(d) => Bow::Charged(d - 1),
-            Bow::Ready if sees => {
-                // Vise le tiers de sa hauteur, releve de 0,2 par bloc.
-                let from = m.pos + Vec3::Y * 1.5;
-                let mut aim = goal + Vec3::Y * h / 3.0 - from;
-                aim.y += flat.length() * 0.2;
-                let difficulty = self.rules.difficulty;
-                let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
-                let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
-                acts.push(Act::Bolt(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * BOLT_SPEED, m.id));
-                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 2 }));
-                Bow::Empty
-            }
-            Bow::Ready => Bow::Ready,
-        };
-    }
-
-    /// Le nobushi : choisir sa cible, bander et tirer ; sinon marcher avec sa bande.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn nobushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
-        // Il ne fuit pas ; le joueur qui l'a frappe (designe ailleurs) devient sa cible.
-        m.panic = 0.0;
-        if let Some(p) = m.target.take() {
-            m.nob.foe = Some(Foe::Player(p));
-        }
-        let s = shown_state(m).unwrap_or(0);
-        if s != m.nob.shown {
-            m.nob.shown = s;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
-        }
-        let eye = m.pos + Vec3::Y * 1.62;
-        let at = |f: Foe| match f {
-            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8)),
-            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h)),
-        };
-        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _)| p.distance(m.pos) > FOLLOW)) {
-            m.nob.foe = None;
-        }
-        // Une cible, une fois sur dix : le joueur en vue, sinon un villageois ou le gyoshonin, sinon le Nio en vue.
-        if m.nob.foe.is_none() && self.rng.range(0, 10) == 0 {
-            let sees = |p: Vec3, h: f64| shared::path::sees(&self.world, eye, p + Vec3::Y * h * 0.85);
-            let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
-            let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= FOLLOW && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
-            let mob = |kinds: &[u8], sight: bool| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= FOLLOW && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
-            m.nob.foe = player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN], false)).or_else(|| mob(&[mk::NIO], true));
-            m.nob.seen = 0;
-        }
-        if let Some(foe) = m.nob.foe {
-            let (goal, h) = at(foe)?;
-            let sees = shared::path::sees(&self.world, eye, goal + Vec3::Y * h * 0.85);
-            if sees != (m.nob.seen > 0) {
-                m.nob.seen = 0;
-            }
-            m.nob.seen += if sees { 1 } else { -1 };
-            let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
-            let dir = flat.normalize_or_zero();
-            // Trop loin, ou a peine en vue, et sans attendre de tirer : il approche (a mi-pas s'il a commence a bander).
-            let waiting = matches!(m.nob.bow, Bow::Charged(_));
-            let far = (m.pos.distance_squared(goal) > RANGE * RANGE || m.nob.seen < 5) && !waiting;
-            let want = if far {
-                let k = if m.nob.bow == Bow::Empty { 1.0 } else { 0.5 };
-                steer(&self.world, m, goal, speed * mk::pace(k), self.rules.difficulty, &mut self.rng, paths)
-            } else {
-                Vec3::ZERO
-            };
-            self.dokyu_tick(m, goal, h, flat, sees, far, acts);
-            return Some((want, Some(dir)));
-        }
-        // Sans cible, il ne bande plus ; un dokyu deja bande le reste.
-        if matches!(m.nob.bow, Bow::Charging(_)) {
-            m.nob.bow = Bow::Empty;
-        }
-        m.nob.seen = 0;
-        if m.raid.is_some() {
-            return self.raid_walk(m, speed, paths);
-        }
-        self.patrol_step(m, scene, speed, paths)
-    }
-
-    /// La marche d'une bande (LongDistancePatrolGoal) : le chef tire son but et ses pas ; les siens prennent ses pas.
-    fn patrol_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        if !m.nob.patrolling {
-            return None;
-        }
-        let mates: Vec<u32> = scene.bodies.iter().filter(|b| b.id != m.id && mk::raider(b.kind) && b.pos.distance(m.pos) <= BAND).map(|b| b.id).collect();
-        // Un homme sans chef prend le pas que son chef lui a donne.
-        if !m.nob.leader {
-            if let Some((_, step)) = self.patrol_marks.iter().filter(|(id, _)| mates.contains(id)).map(|(_, v)| *v).find(|v| v.0.distance(m.pos) <= BAND) {
-                m.nob.goal = Some(step);
-            }
-        }
-        let goal = m.nob.goal?;
-        // Le pas en cours, tant qu'il n'est pas atteint.
-        let done = m.nob.step.is_none_or(|s| Vec3::new(s.x - m.pos.x, 0.0, s.z - m.pos.z).length() < 1.5 || m.stuck > 2.0);
-        if done {
-            if mates.is_empty() {
-                // Seul : il cesse de marcher.
-                m.nob.patrolling = false;
-                m.nob.step = None;
-                self.patrol_marks.remove(&m.id);
-                return None;
-            }
-            if m.nob.leader && Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z).length() < 10.0 {
-                m.nob.goal = Some(self.patrol_goal(m.pos));
-                m.nob.step = None;
-                return Some((Vec3::ZERO, None));
-            }
-            let next = next_step(m.pos, goal);
-            let step = Vec3::new(next.x, self.surface(next.x, next.z, m.pos.y), next.z);
-            m.nob.step = Some(step);
-            m.stuck = 0.0;
-            if m.nob.leader {
-                self.patrol_marks.insert(m.id, (m.pos, step));
-            }
-        }
-        let step = m.nob.step?;
-        let k = if m.nob.leader { 0.595 } else { 0.7 };
-        let want = steer(&self.world, m, step, speed * mk::pace(k), self.rules.difficulty, &mut self.rng, paths);
-        Some((want, Some(Vec3::new(step.x - m.pos.x, 0.0, step.z - m.pos.z).normalize_or_zero())))
-    }
-
     /// Un but de marche, a 500 blocs a la ronde (PatrollingMonster.findPatrolTarget).
     fn patrol_goal(&mut self, from: Vec3) -> Vec3 {
-        let dx = -PATROL_REACH + self.rng.range(0, 2 * PATROL_REACH);
-        let dz = -PATROL_REACH + self.rng.range(0, 2 * PATROL_REACH);
-        Vec3::new(from.x + dx as f64, from.y, from.z + dz as f64)
+        patrol_goal(&mut self.rng, from)
     }
 
     /// Un assaillant frappe (nobushi, sanzoku, onmyoji, shikigami) se retourne contre qui l'a frappe, et ceux de son
@@ -379,6 +239,162 @@ impl Server {
             }
         }
     }
+}
+
+impl crate::tour::Tour<'_> {
+    fn patrol_goal(&mut self, from: Vec3) -> Vec3 {
+        patrol_goal(&mut self.rng, from)
+    }
+
+    /// Le dokyu d'une creature (CrossbowAttack, RangedCrossbowAttackGoal) : il bande quand la cible est a portee, attend
+    /// 20 a 39 ticks, puis tire la cible en vue.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn dokyu_tick(&mut self, m: &mut Mob, goal: Vec3, h: f64, flat: Vec3, sees: bool, far: bool, acts: &mut Vec<Act>) {
+        m.nob.bow = match m.nob.bow {
+            Bow::Empty if !far => {
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 0 }));
+                Bow::Charging(0)
+            }
+            Bow::Empty => Bow::Empty,
+            // Charge rapide : 5 ticks de moins par niveau (CrossbowItem.getChargeDuration).
+            Bow::Charging(t) if t + 1 >= CHARGE - 5 * m.hand.map_or(0, |st| st.ench.level(shared::ench::QUICK_CHARGE)) as i32 => {
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 1 }));
+                Bow::Charged(20 + self.rng.range(0, 20))
+            }
+            Bow::Charging(t) => Bow::Charging(t + 1),
+            Bow::Charged(d) if d <= 1 => Bow::Ready,
+            Bow::Charged(d) => Bow::Charged(d - 1),
+            Bow::Ready if sees => {
+                // Vise le tiers de sa hauteur, releve de 0,2 par bloc.
+                let from = m.pos + Vec3::Y * 1.5;
+                let mut aim = goal + Vec3::Y * h / 3.0 - from;
+                aim.y += flat.length() * 0.2;
+                let difficulty = self.srv.rules.difficulty;
+                let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
+                let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
+                acts.push(Act::Bolt(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * BOLT_SPEED, m.id));
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 2 }));
+                Bow::Empty
+            }
+            Bow::Ready => Bow::Ready,
+        };
+    }
+
+    /// Le nobushi : choisir sa cible, bander et tirer ; sinon marcher avec sa bande.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn nobushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        // Il ne fuit pas ; le joueur qui l'a frappe (designe ailleurs) devient sa cible.
+        m.panic = 0.0;
+        if let Some(p) = m.target.take() {
+            m.nob.foe = Some(Foe::Player(p));
+        }
+        let s = shown_state(m).unwrap_or(0);
+        if s != m.nob.shown {
+            m.nob.shown = s;
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
+        }
+        let eye = m.pos + Vec3::Y * 1.62;
+        let at = |f: Foe| match f {
+            Foe::Player(p) => players.iter().find(|x| x.0 == p && !x.3).map(|x| (x.1, 1.8)),
+            Foe::Mob(id) => scene.body(id).map(|b| (b.pos, b.h)),
+        };
+        if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _)| p.distance(m.pos) > FOLLOW)) {
+            m.nob.foe = None;
+        }
+        // Une cible, une fois sur dix : le joueur en vue, sinon un villageois ou le gyoshonin, sinon le Nio en vue.
+        if m.nob.foe.is_none() && self.rng.range(0, 10) == 0 {
+            let sees = |p: Vec3, h: f64| shared::path::sees(&self.srv.world, eye, p + Vec3::Y * h * 0.85);
+            let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
+            let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= FOLLOW && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
+            let mob = |kinds: &[u8], sight: bool| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= FOLLOW && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
+            m.nob.foe = player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN], false)).or_else(|| mob(&[mk::NIO], true));
+            m.nob.seen = 0;
+        }
+        if let Some(foe) = m.nob.foe {
+            let (goal, h) = at(foe)?;
+            let sees = shared::path::sees(&self.srv.world, eye, goal + Vec3::Y * h * 0.85);
+            if sees != (m.nob.seen > 0) {
+                m.nob.seen = 0;
+            }
+            m.nob.seen += if sees { 1 } else { -1 };
+            let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+            let dir = flat.normalize_or_zero();
+            // Trop loin, ou a peine en vue, et sans attendre de tirer : il approche (a mi-pas s'il a commence a bander).
+            let waiting = matches!(m.nob.bow, Bow::Charged(_));
+            let far = (m.pos.distance_squared(goal) > RANGE * RANGE || m.nob.seen < 5) && !waiting;
+            let want = if far {
+                let k = if m.nob.bow == Bow::Empty { 1.0 } else { 0.5 };
+                steer(&self.srv.world, m, goal, speed * mk::pace(k), self.srv.rules.difficulty, &mut self.rng, paths)
+            } else {
+                Vec3::ZERO
+            };
+            self.dokyu_tick(m, goal, h, flat, sees, far, acts);
+            return Some((want, Some(dir)));
+        }
+        // Sans cible, il ne bande plus ; un dokyu deja bande le reste.
+        if matches!(m.nob.bow, Bow::Charging(_)) {
+            m.nob.bow = Bow::Empty;
+        }
+        m.nob.seen = 0;
+        if m.raid.is_some() {
+            return self.raid_walk(m, speed, paths);
+        }
+        self.patrol_step(m, scene, speed, paths)
+    }
+
+    /// La marche d'une bande (LongDistancePatrolGoal) : le chef tire son but et ses pas ; les siens prennent ses pas.
+    fn patrol_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        if !m.nob.patrolling {
+            return None;
+        }
+        let mates: Vec<u32> = scene.bodies.iter().filter(|b| b.id != m.id && mk::raider(b.kind) && b.pos.distance(m.pos) <= BAND).map(|b| b.id).collect();
+        // Un homme sans chef prend le pas que son chef lui a donne.
+        if !m.nob.leader {
+            if let Some((_, step)) = self.srv.patrol_marks.iter().filter(|(id, _)| mates.contains(id)).map(|(_, v)| *v).find(|v| v.0.distance(m.pos) <= BAND) {
+                m.nob.goal = Some(step);
+            }
+        }
+        let goal = m.nob.goal?;
+        // Le pas en cours, tant qu'il n'est pas atteint.
+        let done = m.nob.step.is_none_or(|s| Vec3::new(s.x - m.pos.x, 0.0, s.z - m.pos.z).length() < 1.5 || m.stuck > 2.0);
+        if done {
+            if mates.is_empty() {
+                // Seul : il cesse de marcher.
+                m.nob.patrolling = false;
+                m.nob.step = None;
+                let id = m.id;
+                self.plus(move |s| {
+                    s.patrol_marks.remove(&id);
+                });
+                return None;
+            }
+            if m.nob.leader && Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z).length() < 10.0 {
+                m.nob.goal = Some(self.patrol_goal(m.pos));
+                m.nob.step = None;
+                return Some((Vec3::ZERO, None));
+            }
+            let next = next_step(m.pos, goal);
+            let step = Vec3::new(next.x, self.surface(next.x, next.z, m.pos.y), next.z);
+            m.nob.step = Some(step);
+            m.stuck = 0.0;
+            if m.nob.leader {
+                let (id, at) = (m.id, m.pos);
+                self.plus(move |s| {
+                    s.patrol_marks.insert(id, (at, step));
+                });
+            }
+        }
+        let step = m.nob.step?;
+        let k = if m.nob.leader { 0.595 } else { 0.7 };
+        let want = steer(&self.srv.world, m, step, speed * mk::pace(k), self.srv.rules.difficulty, &mut self.rng, paths);
+        Some((want, Some(Vec3::new(step.x - m.pos.x, 0.0, step.z - m.pos.z).normalize_or_zero())))
+    }
+}
+
+fn patrol_goal(rng: &mut shared::util::Rng, from: Vec3) -> Vec3 {
+    let dx = -PATROL_REACH + rng.range(0, 2 * PATROL_REACH);
+    let dz = -PATROL_REACH + rng.range(0, 2 * PATROL_REACH);
+    Vec3::new(from.x + dx as f64, from.y, from.z + dz as f64)
 }
 
 #[cfg(test)]

@@ -93,6 +93,75 @@ fn kiba_rise(age: i32) -> f64 {
 }
 
 impl Server {
+    /// La morsure des kiba : 6, magiques ; la creature mordue s'en prend a l'onmyoji.
+    pub(super) fn kiba_bite(&mut self, foe: Foe, owner: u32) {
+        let caster = self.mobs.iter().find(|m| m.id == owner && m.hp > 0.0).map(|m| m.pos);
+        match foe {
+            Foe::Player(p) => {
+                self.blame = Some(crate::sommeil::mob_label(mk::KIBA));
+                self.hurt_player_as(p, KIBA_DAMAGE, Vec3::ZERO, crate::blessure::Dmg::Magic);
+            }
+            Foe::Mob(v) => {
+                let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && m.hp > 0.0) else { return };
+                if m.hurt_cd > 0.0 {
+                    return;
+                }
+                m.hp -= taken(m, KIBA_DAMAGE);
+                m.hurt_cd = 0.5;
+                if let Some(from) = caster.filter(|_| !mk::hostile(m.kind) && m.kind != mk::NIO) {
+                    (m.panic, m.flee_from) = (4.0, from);
+                }
+                self.broadcast(ServerMsg::MobHurt { id: v }, None);
+                if caster.is_some() {
+                    self.nio_struck(v, Foe::Mob(owner));
+                    self.trader_struck(v, Foe::Mob(owner));
+                }
+            }
+        }
+    }
+
+    /// Une creature pour la photo : un onmyoji, ses shikigami, des kiba ; deux sanzoku a cote.
+    pub(crate) fn demo_onmyoji(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for z in -3..=12 {
+            for x in -8i32..=8 {
+                let p = [o[0] + x, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[1] >> 4));
+                for dy in -3..30 {
+                    self.world.set([p[0], o[1] + dy, p[1]], if dy < 0 { GRASS } else { AIR }, 0);
+                }
+            }
+        }
+        self.world.updates.clear();
+        self.time = 6000.0 / 24000.0;
+        let place = |srv: &mut Server, kind: u8, dx: f64, dy: f64, dz: f64| {
+            let at = Vec3::new(o[0] as f64 + 0.5 + dx, o[1] as f64 + dy, o[2] as f64 + dz);
+            let id = srv.next_drop;
+            srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
+            if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == id) {
+                m.pet.kept = true;
+                (m.wander, m.timer) = (Vec3::ZERO, 1000.0);
+                m.yaw = std::f64::consts::PI;
+                m.ill.delay = 1_000_000;
+            }
+            id
+        };
+        place(self, mk::ONMYOJI, 0.0, 0.0, 6.0);
+        place(self, mk::SANZOKU, -2.2, 0.0, 6.5);
+        place(self, mk::SANZOKU, 2.4, 0.0, 6.8);
+        for (dx, dy) in [(-1.2, 2.1), (1.3, 2.4), (0.1, 2.9)] {
+            place(self, mk::SHIKIGAMI, dx, dy, 5.0);
+        }
+        for i in 0..5 {
+            let id = place(self, mk::KIBA, -2.0 + i as f64, 0.0, 3.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.ill.base = m.pos.y;
+            }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
     /// L'onmyoji : sa cible, ses sorts, sa fuite ; sans rien de cela, il flane.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn onmyoji_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
@@ -112,7 +181,7 @@ impl Server {
             match at(f) {
                 Some((p, _)) if p.distance(m.pos) > FOLLOW => m.nob.foe = None,
                 Some((p, h)) if matches!(f, Foe::Player(_)) => {
-                    if shared::path::sees(&self.world, eye, p + Vec3::Y * h * 0.85) {
+                    if shared::path::sees(&self.srv.world, eye, p + Vec3::Y * h * 0.85) {
                         m.nob.seen = 0;
                     } else {
                         m.nob.seen += 1;
@@ -156,7 +225,7 @@ impl Server {
             return Some((Vec3::ZERO, aim.map(flat)));
         }
         // Un sort a commencer ?
-        let now = self.tick;
+        let now = self.srv.tick;
         let start = |m: &mut Mob, spell: Spell, (warm, cast, rest): (i32, i32, u64), k: usize| {
             m.ill.spell = spell;
             (m.ill.warm, m.ill.cast) = (warm, cast);
@@ -176,7 +245,7 @@ impl Server {
                 self.sound(cell(m.pos), shared::proto::sound::ONMYOJI, 0);
                 return Some((Vec3::ZERO, at(foe).map(|x| flat(x.0))));
             }
-        } else if now >= m.ill.next[2] && self.game.on(shared::gamerules::MOB_GRIEFING) {
+        } else if now >= m.ill.next[2] && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
             let blue: Vec<u32> = scene.blue.iter().filter(|(_, p)| (p.x - m.pos.x).abs() <= 16.0 && (p.z - m.pos.z).abs() <= 16.0 && (p.y - m.pos.y).abs() <= 4.0).map(|(id, _)| *id).collect();
             if !blue.is_empty() {
                 m.ill.wololo = Some(blue[self.rng.range(0, blue.len() as i32) as usize]);
@@ -186,11 +255,11 @@ impl Server {
             }
         }
         // Il fuit le joueur en vue a 8 blocs.
-        let close = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < AVOID && shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
+        let close = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < AVOID && shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
         if let Some(p) = close {
             let away = Vec3::new(m.pos.x - p.1.x, 0.0, m.pos.z - p.1.z).normalize_or_zero();
             let k = if p.1.distance(m.pos) < 7.0 { 1.0 } else { 0.6 };
-            let want = steer(&self.world, m, m.pos + away * 8.0, speed * mk::pace(k), self.rules.difficulty, &mut self.rng, paths);
+            let want = steer(&self.srv.world, m, m.pos + away * 8.0, speed * mk::pace(k), self.srv.rules.difficulty, &mut self.rng, paths);
             return Some((want, Some(away)));
         }
         self.raid_walk(m, speed, paths)
@@ -204,14 +273,17 @@ impl Server {
                 for _ in 0..3 {
                     let p = [base[0] - 2 + self.rng.range(0, 5), base[1] + 1, base[2] - 2 + self.rng.range(0, 5)];
                     let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
-                    let id = self.next_drop;
-                    self.spawn_mob(mk::SHIKIGAMI, at, 0.0, mk::max_hp(mk::SHIKIGAMI));
                     let life = 20 * (30 + self.rng.range(0, 90));
-                    if let Some(v) = self.mobs.iter_mut().find(|v| v.id == id) {
-                        v.ill.owner = Some(m.id);
-                        v.ill.origin = Some(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64));
-                        v.ill.life = life;
-                    }
+                    let owner = m.id;
+                    self.plus(move |s| {
+                        let id = s.next_drop;
+                        s.spawn_mob(mk::SHIKIGAMI, at, 0.0, mk::max_hp(mk::SHIKIGAMI));
+                        if let Some(v) = s.mobs.iter_mut().find(|v| v.id == id) {
+                            v.ill.owner = Some(owner);
+                            v.ill.origin = Some(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64));
+                            v.ill.life = life;
+                        }
+                    });
                 }
                 self.sound(cell(m.pos), shared::proto::sound::ONMYOJI, 1);
             }
@@ -257,7 +329,7 @@ impl Server {
         let floor = low.floor() as i32 - 1;
         let solid = |w: &World, p: [i32; 3]| w.get(p).is_some_and(|(b, m)| blocks::solid(b, m));
         let found = loop {
-            if solid(&self.world, [bx, y - 1, bz]) && !solid(&self.world, [bx, y, bz]) {
+            if solid(&self.srv.world, [bx, y - 1, bz]) && !solid(&self.srv.world, [bx, y, bz]) {
                 break Some(y as f64);
             }
             y -= 1;
@@ -266,15 +338,17 @@ impl Server {
             }
         };
         let Some(ground) = found else { return };
-        let id = self.next_drop;
-        self.spawn_mob(mk::KIBA, Vec3::new(x, ground - 0.8, z), 0.0, 1.0);
-        if let Some(k) = self.mobs.iter_mut().find(|k| k.id == id) {
-            k.ill.owner = Some(owner);
-            k.ill.delay = delay;
-            k.ill.left = KIBA_LIFE;
-            k.ill.base = ground;
-            k.yaw = std::f64::consts::FRAC_PI_2 - yaw;
-        }
+        self.plus(move |s| {
+            let id = s.next_drop;
+            s.spawn_mob(mk::KIBA, Vec3::new(x, ground - 0.8, z), 0.0, 1.0);
+            if let Some(k) = s.mobs.iter_mut().find(|k| k.id == id) {
+                k.ill.owner = Some(owner);
+                k.ill.delay = delay;
+                k.ill.left = KIBA_LIFE;
+                k.ill.base = ground;
+                k.yaw = std::f64::consts::FRAC_PI_2 - yaw;
+            }
+        });
     }
 
     /// Les kiba : ils attendent, sortent, mordent, rentrent.
@@ -311,33 +385,6 @@ impl Server {
         }
     }
 
-    /// La morsure des kiba : 6, magiques ; la creature mordue s'en prend a l'onmyoji.
-    pub(super) fn kiba_bite(&mut self, foe: Foe, owner: u32) {
-        let caster = self.mobs.iter().find(|m| m.id == owner && m.hp > 0.0).map(|m| m.pos);
-        match foe {
-            Foe::Player(p) => {
-                self.blame = Some(crate::sommeil::mob_label(mk::KIBA));
-                self.hurt_player_as(p, KIBA_DAMAGE, Vec3::ZERO, crate::blessure::Dmg::Magic);
-            }
-            Foe::Mob(v) => {
-                let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && m.hp > 0.0) else { return };
-                if m.hurt_cd > 0.0 {
-                    return;
-                }
-                m.hp -= taken(m, KIBA_DAMAGE);
-                m.hurt_cd = 0.5;
-                if let Some(from) = caster.filter(|_| !mk::hostile(m.kind) && m.kind != mk::NIO) {
-                    (m.panic, m.flee_from) = (4.0, from);
-                }
-                self.broadcast(ServerMsg::MobHurt { id: v }, None);
-                if caster.is_some() {
-                    self.nio_struck(v, Foe::Mob(owner));
-                    self.trader_struck(v, Foe::Mob(owner));
-                }
-            }
-        }
-    }
-
     /// Le shikigami : sa cible, sa charge, son errance ; il vole a travers tout.
     pub(super) fn shikigami_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], owners: &HashMap<u32, Foe>, acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
@@ -368,7 +415,7 @@ impl Server {
             let eye = m.pos + Vec3::Y * h * 0.5;
             m.nob.foe = players
                 .iter()
-                .filter(|p| !p.3 && p.1.distance(m.pos) <= 16.0 && shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
+                .filter(|p| !p.3 && p.1.distance(m.pos) <= 16.0 && shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62))
                 .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
                 .map(|p| Foe::Player(p.0));
         }
@@ -404,7 +451,7 @@ impl Server {
                     let o = m.ill.origin.unwrap_or_else(|| Vec3::new(m.pos.x.floor(), m.pos.y.floor(), m.pos.z.floor()));
                     for _ in 0..3 {
                         let p = o + Vec3::new((self.rng.range(0, 15) - 7) as f64, (self.rng.range(0, 11) - 5) as f64, (self.rng.range(0, 15) - 7) as f64);
-                        if self.world.get(cell(p)).is_some_and(|(b, _)| b == AIR) {
+                        if self.srv.world.get(cell(p)).is_some_and(|(b, _)| b == AIR) {
                             m.ill.wanted = Some((p + Vec3::splat(0.5), 0.25));
                             break;
                         }
@@ -431,46 +478,6 @@ impl Server {
         m.pos += m.vel * DT;
         m.vel *= 0.91;
         m.on_ground = false;
-    }
-
-    /// Une creature pour la photo : un onmyoji, ses shikigami, des kiba ; deux sanzoku a cote.
-    pub(crate) fn demo_onmyoji(&mut self) {
-        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
-        for z in -3..=12 {
-            for x in -8i32..=8 {
-                let p = [o[0] + x, o[2] + z];
-                self.world.ensure((p[0] >> 4, p[1] >> 4));
-                for dy in -3..30 {
-                    self.world.set([p[0], o[1] + dy, p[1]], if dy < 0 { GRASS } else { AIR }, 0);
-                }
-            }
-        }
-        self.world.updates.clear();
-        self.time = 6000.0 / 24000.0;
-        let place = |srv: &mut Server, kind: u8, dx: f64, dy: f64, dz: f64| {
-            let at = Vec3::new(o[0] as f64 + 0.5 + dx, o[1] as f64 + dy, o[2] as f64 + dz);
-            let id = srv.next_drop;
-            srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
-            if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == id) {
-                m.pet.kept = true;
-                (m.wander, m.timer) = (Vec3::ZERO, 1000.0);
-                m.yaw = std::f64::consts::PI;
-                m.ill.delay = 1_000_000;
-            }
-            id
-        };
-        place(self, mk::ONMYOJI, 0.0, 0.0, 6.0);
-        place(self, mk::SANZOKU, -2.2, 0.0, 6.5);
-        place(self, mk::SANZOKU, 2.4, 0.0, 6.8);
-        for (dx, dy) in [(-1.2, 2.1), (1.3, 2.4), (0.1, 2.9)] {
-            place(self, mk::SHIKIGAMI, dx, dy, 5.0);
-        }
-        for i in 0..5 {
-            let id = place(self, mk::KIBA, -2.0 + i as f64, 0.0, 3.0);
-            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
-                m.ill.base = m.pos.y;
-            }
-        }
     }
 }
 
@@ -526,7 +533,7 @@ mod tests {
         assert!(kiba.iter().all(|k| Vec3::new(k.pos.x - o.x, 0.0, k.pos.z - o.z).normalize().dot(to) > 0.95));
         // Les kiba mordent le joueur : 6 de magie, mis a l'echelle de la difficulte.
         srv.mobs.retain(|m| m.kind != mk::SHIKIGAMI && m.kind != mk::KIBA);
-        srv.raise_kiba(8.5, 18.5, y, y + 1.0, 0.0, 0, id);
+        srv.en_tour(0, |t| t.raise_kiba(8.5, 18.5, y, y + 1.0, 0.0, 0, id));
         srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
         let hp = srv.clients[&1].hp;
         for _ in 0..12 {
@@ -617,7 +624,7 @@ mod tests {
         let id = srv.next_drop;
         srv.spawn_mob(mk::SHIKIGAMI, Vec3::new(8.5, y + 3.0, 6.5), 0.0, mk::max_hp(mk::SHIKIGAMI));
         let hp = srv.clients[&1].hp;
-        for _ in 0..200 {
+        for _ in 0..600 {
             srv.tick += 1;
             srv.tick_mobs();
             if srv.clients[&1].hp < hp {

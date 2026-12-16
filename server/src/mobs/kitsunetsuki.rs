@@ -10,7 +10,7 @@ use super::*;
 use compagnons::Foe;
 use shared::kyojin as kj;
 
-impl Server {
+impl crate::tour::Tour<'_> {
     /// Le kitsune-tsuki : ce qu'il veut faire ce tick (son pas, son regard).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn kitsune_tsuki_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
@@ -60,7 +60,7 @@ impl Server {
             return Some((Vec3::ZERO, Some(dir)));
         }
         // Un sort à commencer : le miroir, puis la cécité.
-        let now = self.tick;
+        let now = self.srv.tick;
         let key = match foe {
             Foe::Player(p) | Foe::Mob(p) => p,
         };
@@ -83,14 +83,14 @@ impl Server {
             return Some((Vec3::ZERO, Some(dir)));
         }
         // L'arc.
-        let seen = shared::path::sees(&self.world, eye, goal + Vec3::Y * h * 0.85);
+        let seen = shared::path::sees(&self.srv.world, eye, goal + Vec3::Y * h * 0.85);
         if seen != (m.nob.seen > 0) {
             m.nob.seen = 0;
         }
         m.nob.seen += if seen { 1 } else { -1 };
         let dist = flat.length();
         let want = if dist > kj::BOW_RANGE || m.nob.seen < 20 {
-            steer(&self.world, m, goal, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths)
+            steer(&self.srv.world, m, goal, speed * mk::pace(0.5), self.srv.rules.difficulty, &mut self.rng, paths)
         } else {
             // Il tourne autour de sa cible, change de sens trois fois sur dix par seconde, recule sous 11,25 blocs.
             m.phase_t -= DT;
@@ -109,7 +109,7 @@ impl Server {
             if m.fuse >= 1.0 && m.atk_cd <= 0.0 {
                 m.fuse = 0.0;
                 m.atk_cd = kj::BOW_TICKS as f64 * DT;
-                let difficulty = self.rules.difficulty;
+                let difficulty = self.srv.rules.difficulty;
                 let from = m.pos + Vec3::Y * 1.5;
                 let mut aim = goal + Vec3::Y * h / 3.0 - from;
                 aim.y += dist * 0.2;

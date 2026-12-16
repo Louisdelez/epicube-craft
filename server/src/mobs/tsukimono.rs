@@ -55,88 +55,6 @@ pub(crate) fn hunter(kind: u8) -> bool {
 }
 
 impl Server {
-    /// Un oni sans joueur en vue cherche un villageois : il garde celui qu'il chasse tant qu'il est a sa portee de
-    /// traque, sinon une fois sur dix ticks il prend le plus proche qu'il voit.
-    pub(super) fn oni_hunt(&mut self, m: &mut Mob, scene: &compagnons::Scene, day: bool) -> Option<(u32, Vec3)> {
-        // La tsuchigumo ne chasse le Nio que dans le noir (SpiderTargetGoal : luminosite sous 0,5).
-        let dark_ok = !mk::spider_kind(m.kind) || !self.bright_now(cell(m.pos), 12);
-        if !hunter(m.kind) || !dark_ok || m.target.is_some() || self.rules.difficulty == shared::rules::PEACEFUL {
-            m.hunt = None;
-            return None;
-        }
-        let range = m.follow_range();
-        let (_, h) = m.dims();
-        let eye = m.pos + Vec3::Y * h * 0.85;
-        let funa = m.kind == mk::FUNAYUREI;
-        // Ses proies (voir `quarry`).
-        let kind = m.kind;
-        let prey = |b: &compagnons::Body| b.id != m.id && quarry(kind, b);
-        // Le yuki-daruma qui l'a bombarde, il le poursuit aussi.
-        // Le gaki fache garde celle qui l'a blesse (voir `gaki`).
-        let revenge = m.kind == mk::GAKI && m.gaki.anger > 0;
-        if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| (prey(b) || b.kind == mk::YUKI_DARUMA || revenge) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
-            return Some((v.id, v.pos));
-        }
-        m.hunt = None;
-        if !scene.bodies.iter().any(prey) || self.rng.range(0, 10) != 0 {
-            return None;
-        }
-        let v = scene
-            .bodies
-            .iter()
-            .filter(|b| prey(b) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos)))
-            .filter(|b| shared::path::sees(&self.world, eye, b.pos + Vec3::Y * 1.62))
-            .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))?;
-        m.hunt = Some(v.id);
-        m.path_cd = 0;
-        Some((v.id, v.pos))
-    }
-
-    /// L'oni marche sur le villageois qu'il chasse et le frappe a portee (une fois par seconde).
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn oni_hunt_step(&mut self, m: &mut Mob, victim: u32, at: Vec3, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> (Vec3, Vec3) {
-        let (hw, _) = m.dims();
-        let to = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
-        let (flat, dir) = (to.length(), to.normalize_or_zero());
-        // Le samourai squelette tire a l'arc a 15 blocs, comme sur un joueur (RangedBowAttackGoal).
-        if mk::bone_kind(m.kind) {
-            let seen = shared::path::sees(&self.world, m.pos + Vec3::Y * 1.5, at + Vec3::Y * 0.5);
-            let want = if flat > 15.0 || !seen { steer(&self.world, m, at, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-            if seen && flat <= 15.0 {
-                m.fuse += DT;
-                if m.fuse >= 1.0 && m.atk_cd <= 0.0 {
-                    m.fuse = 0.0;
-                    m.atk_cd = bushi::interval(m.kind, difficulty >= shared::rules::HARD);
-                    let from = m.pos + Vec3::Y * 1.5;
-                    let mut aim = at + Vec3::Y * 0.4 - from;
-                    aim.y += flat * 0.2;
-                    let base = bushi::arrow_base(&mut self.rng, difficulty);
-                    acts.push(Act::Arrow(from, aim.normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id, m.hand.map_or(shared::ench::Ench::NONE, |st| st.ench)));
-                }
-            }
-            return (want, dir);
-        }
-        // G22 : Kuraoni court a 1,2 sur la creature qui l'a fache et la frappe de 30 toutes les 18 ticks ; son coup
-        // repousse son cri (Warden.doHurtTarget).
-        if m.kind == mk::KURAONI {
-            let busy = super::kuraoni::busy(m);
-            let want = if flat > 0.8 && !busy { steer(&self.world, m, at, speed * mk::pace(1.2), difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-            if !busy && (at.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0 && m.atk_cd <= 0.0 {
-                m.atk_cd = 0.9;
-                m.kuraoni.sonic_rest = super::kuraoni::SONIC_REST;
-                acts.push(Act::Bite(victim, m.melee(), dir, m.id));
-            }
-            return (want, dir);
-        }
-        let want = if flat > 0.8 { steer(&self.world, m, at, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
-        if (at.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0 && m.atk_cd <= 0.0 {
-            m.atk_cd = 1.0;
-            let dmg = m.melee() + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st)) + if m.tsuki.cure > 0 { CURE_STRENGTH } else { 0.0 };
-            acts.push(Act::Strike(victim, dmg, dir, m.id));
-        }
-        (want, dir)
-    }
-
     /// Le coup d'un oni sur un villageois : il panique ; tue, il devient tsukimono selon la difficulte.
     pub(super) fn oni_strike(&mut self, victim: u32, dmg: f64, dir: Vec3, by: u32) {
         let Some(from) = self.mobs.iter().find(|m| m.id == by && m.hp > 0.0).map(|m| m.pos) else { return };
@@ -222,43 +140,6 @@ impl Server {
         true
     }
 
-    /// Un tick d'exorcisme : un de plus par koshi de fer ou futon trouve (30 % chacun), une recherche sur cent.
-    pub(super) fn tsuki_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
-        if m.tsuki.weak > 0 {
-            m.tsuki.weak -= 1;
-        }
-        if m.kind != mk::TSUKIMONO || m.tsuki.cure <= 0 || m.hp <= 0.0 {
-            return;
-        }
-        let mut step = 1;
-        if self.rng.d() < 0.01 {
-            let c = cell(m.pos);
-            let mut found = 0;
-            'search: for x in c[0] - 4..c[0] + 4 {
-                for y in c[1] - 4..c[1] + 4 {
-                    for z in c[2] - 4..c[2] + 4 {
-                        if found >= 14 {
-                            break 'search;
-                        }
-                        if self.world.get([x, y, z]).is_some_and(|(b, _)| b == IRON_BARS || is_bed(b)) {
-                            if self.rng.d() < 0.3 {
-                                step += 1;
-                            }
-                            found += 1;
-                        }
-                    }
-                }
-            }
-        }
-        m.tsuki.cure -= step;
-        if m.tsuki.cure <= 0 {
-            m.tsuki.cure = 0;
-            m.dead = true;
-            let gear: Vec<Stack> = (0..5).filter_map(|k| m.gear(k)).collect();
-            acts.push(Act::Cured(m.pos, m.yaw, Box::new(m.folk.clone()), gear, m.tsuki.by));
-        }
-    }
-
     /// L'exorcisme acheve : le villageois revient, ce que portait le tsukimono tombe.
     pub(super) fn tsuki_cured(&mut self, at: Vec3, yaw: f64, folk: Box<crate::village::Folk>, gear: Vec<Stack>, by: Option<u32>) {
         let id = self.next_drop;
@@ -283,6 +164,127 @@ impl Server {
             }
         }
         self.sound(cell(at), shared::proto::sound::TSUKI, 1);
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un oni sans joueur en vue cherche un villageois : il garde celui qu'il chasse tant qu'il est a sa portee de
+    /// traque, sinon une fois sur dix ticks il prend le plus proche qu'il voit.
+    pub(super) fn oni_hunt(&mut self, m: &mut Mob, scene: &compagnons::Scene, day: bool) -> Option<(u32, Vec3)> {
+        // La tsuchigumo ne chasse le Nio que dans le noir (SpiderTargetGoal : luminosite sous 0,5).
+        let dark_ok = !mk::spider_kind(m.kind) || !self.bright_now(cell(m.pos), 12);
+        if !hunter(m.kind) || !dark_ok || m.target.is_some() || self.srv.rules.difficulty == shared::rules::PEACEFUL {
+            m.hunt = None;
+            return None;
+        }
+        let range = m.follow_range();
+        let (_, h) = m.dims();
+        let eye = m.pos + Vec3::Y * h * 0.85;
+        let funa = m.kind == mk::FUNAYUREI;
+        // Ses proies (voir `quarry`).
+        let kind = m.kind;
+        let prey = |b: &compagnons::Body| b.id != m.id && quarry(kind, b);
+        // Le yuki-daruma qui l'a bombarde, il le poursuit aussi.
+        // Le gaki fache garde celle qui l'a blesse (voir `gaki`).
+        let revenge = m.kind == mk::GAKI && m.gaki.anger > 0;
+        if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| (prey(b) || b.kind == mk::YUKI_DARUMA || revenge) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
+            return Some((v.id, v.pos));
+        }
+        m.hunt = None;
+        if !scene.bodies.iter().any(prey) || self.rng.range(0, 10) != 0 {
+            return None;
+        }
+        let v = scene
+            .bodies
+            .iter()
+            .filter(|b| prey(b) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos)))
+            .filter(|b| shared::path::sees(&self.srv.world, eye, b.pos + Vec3::Y * 1.62))
+            .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))?;
+        m.hunt = Some(v.id);
+        m.path_cd = 0;
+        Some((v.id, v.pos))
+    }
+
+    /// L'oni marche sur le villageois qu'il chasse et le frappe a portee (une fois par seconde).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn oni_hunt_step(&mut self, m: &mut Mob, victim: u32, at: Vec3, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> (Vec3, Vec3) {
+        let (hw, _) = m.dims();
+        let to = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
+        let (flat, dir) = (to.length(), to.normalize_or_zero());
+        // Le samourai squelette tire a l'arc a 15 blocs, comme sur un joueur (RangedBowAttackGoal).
+        if mk::bone_kind(m.kind) {
+            let seen = shared::path::sees(&self.srv.world, m.pos + Vec3::Y * 1.5, at + Vec3::Y * 0.5);
+            let want = if flat > 15.0 || !seen { steer(&self.srv.world, m, at, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+            if seen && flat <= 15.0 {
+                m.fuse += DT;
+                if m.fuse >= 1.0 && m.atk_cd <= 0.0 {
+                    m.fuse = 0.0;
+                    m.atk_cd = bushi::interval(m.kind, difficulty >= shared::rules::HARD);
+                    let from = m.pos + Vec3::Y * 1.5;
+                    let mut aim = at + Vec3::Y * 0.4 - from;
+                    aim.y += flat * 0.2;
+                    let base = bushi::arrow_base(&mut self.rng, difficulty);
+                    acts.push(Act::Arrow(from, aim.normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id, m.hand.map_or(shared::ench::Ench::NONE, |st| st.ench)));
+                }
+            }
+            return (want, dir);
+        }
+        // G22 : Kuraoni court a 1,2 sur la creature qui l'a fache et la frappe de 30 toutes les 18 ticks ; son coup
+        // repousse son cri (Warden.doHurtTarget).
+        if m.kind == mk::KURAONI {
+            let busy = super::kuraoni::busy(m);
+            let want = if flat > 0.8 && !busy { steer(&self.srv.world, m, at, speed * mk::pace(1.2), difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+            if !busy && (at.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0 && m.atk_cd <= 0.0 {
+                m.atk_cd = 0.9;
+                m.kuraoni.sonic_rest = super::kuraoni::SONIC_REST;
+                acts.push(Act::Bite(victim, m.melee(), dir, m.id));
+            }
+            return (want, dir);
+        }
+        let want = if flat > 0.8 { steer(&self.srv.world, m, at, speed, difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+        if (at.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0 && m.atk_cd <= 0.0 {
+            m.atk_cd = 1.0;
+            let dmg = m.melee() + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st)) + if m.tsuki.cure > 0 { CURE_STRENGTH } else { 0.0 };
+            acts.push(Act::Strike(victim, dmg, dir, m.id));
+        }
+        (want, dir)
+    }
+
+    /// Un tick d'exorcisme : un de plus par koshi de fer ou futon trouve (30 % chacun), une recherche sur cent.
+    pub(super) fn tsuki_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
+        if m.tsuki.weak > 0 {
+            m.tsuki.weak -= 1;
+        }
+        if m.kind != mk::TSUKIMONO || m.tsuki.cure <= 0 || m.hp <= 0.0 {
+            return;
+        }
+        let mut step = 1;
+        if self.rng.d() < 0.01 {
+            let c = cell(m.pos);
+            let mut found = 0;
+            'search: for x in c[0] - 4..c[0] + 4 {
+                for y in c[1] - 4..c[1] + 4 {
+                    for z in c[2] - 4..c[2] + 4 {
+                        if found >= 14 {
+                            break 'search;
+                        }
+                        if self.srv.world.get([x, y, z]).is_some_and(|(b, _)| b == IRON_BARS || is_bed(b)) {
+                            if self.rng.d() < 0.3 {
+                                step += 1;
+                            }
+                            found += 1;
+                        }
+                    }
+                }
+            }
+        }
+        m.tsuki.cure -= step;
+        if m.tsuki.cure <= 0 {
+            m.tsuki.cure = 0;
+            m.dead = true;
+            let gear: Vec<Stack> = (0..5).filter_map(|k| m.gear(k)).collect();
+            acts.push(Act::Cured(m.pos, m.yaw, Box::new(m.folk.clone()), gear, m.tsuki.by));
+        }
     }
 }
 

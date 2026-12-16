@@ -73,6 +73,26 @@ pub(crate) fn loot(looting: i32, rng: &mut Rng) -> Vec<Stack> {
 }
 
 impl Server {
+    /// La foudre sur un villageois : il devient yamauba (pas en paisible).
+    pub(crate) fn villager_struck(&mut self, ids: &[u32]) {
+        if self.rules.difficulty == shared::rules::PEACEFUL {
+            return;
+        }
+        for id in ids {
+            let Some(i) = self.mobs.iter().position(|m| m.id == *id && m.kind == mk::VILLAGER) else { continue };
+            let (pos, yaw) = (self.mobs[i].pos, self.mobs[i].yaw);
+            self.mobs.swap_remove(i);
+            self.broadcast(ServerMsg::MobRemove { id: *id }, None);
+            let witch = self.next_drop;
+            self.spawn_mob(mk::YAMAUBA, pos, 0.0, mk::max_hp(mk::YAMAUBA));
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == witch) {
+                (m.yaw, m.pet.kept) = (yaw, true);
+            }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
     /// G9 : pendant un raid, sans joueur a viser, elle soigne l'assaillant blesse le plus proche qu'elle voit
     /// (NearestHealableRaiderTargetGoal, puis Witch.performRangedAttack : soin s'il n'a plus que 4 PV, sinon
     /// regeneration), puis attend 200 ticks.
@@ -84,7 +104,7 @@ impl Server {
         let eye = m.pos + Vec3::Y * (m.dims().1 - 0.1);
         let Some(&(_, at, hp)) = hurt
             .iter()
-            .filter(|(id, p, _)| *id != m.id && p.distance(m.pos) <= HEAL_RANGE && shared::path::sees(&self.world, eye, *p + Vec3::Y))
+            .filter(|(id, p, _)| *id != m.id && p.distance(m.pos) <= HEAL_RANGE && shared::path::sees(&self.srv.world, eye, *p + Vec3::Y))
             .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
         else {
             return;
@@ -128,7 +148,7 @@ impl Server {
         } else {
             let (_, h) = m.dims();
             let eyes = cell(m.pos + Vec3::Y * (h * 0.85));
-            let wet = self.world.get(eyes).is_some_and(|(b, _)| b == WATER);
+            let wet = self.srv.world.get(eyes).is_some_and(|(b, _)| b == WATER);
             let far = target.is_some_and(|t| t.distance_squared(m.pos) > 121.0);
             let choice = if self.rng.d() < 0.15 && wet && m.yama.breath_t == 0 {
                 Some(pot::WATER_BREATHING)
@@ -162,7 +182,7 @@ impl Server {
         let dist = ppos.distance(m.pos);
         let seen = m.unseen == 0;
         m.yama.see = if seen { m.yama.see.max(0) + 1 } else { m.yama.see.min(0) - 1 };
-        let want = if dist <= RANGE && m.yama.see >= 5 { Vec3::ZERO } else { steer(&self.world, m, ppos, speed, difficulty, &mut self.rng, paths) };
+        let want = if dist <= RANGE && m.yama.see >= 5 { Vec3::ZERO } else { steer(&self.srv.world, m, ppos, speed, difficulty, &mut self.rng, paths) };
         let t = m.yama.throw.unwrap_or(-1) - 1;
         m.yama.throw = Some(t);
         if t == 0 {
@@ -173,7 +193,7 @@ impl Server {
             if m.yama.drink.is_some() {
                 return want;
             }
-            let Some(c) = self.clients.get(&pid) else { return want };
+            let Some(c) = self.srv.clients.get(&pid) else { return want };
             let (slowed, poisoned, weak) = (c.effects.get(shared::effects::SLOWNESS).is_some(), c.effects.get(shared::effects::POISON).is_some(), c.effects.get(shared::effects::WEAKNESS).is_some());
             let flat = Vec3::new(ppos.x - m.pos.x, 0.0, ppos.z - m.pos.z).length();
             let potion = pick_throw(dist, c.hp, slowed, poisoned, weak, &mut self.rng);
@@ -190,24 +210,6 @@ impl Server {
             m.yama.throw = Some(EVERY);
         }
         want
-    }
-
-    /// La foudre sur un villageois : il devient yamauba (pas en paisible).
-    pub(crate) fn villager_struck(&mut self, ids: &[u32]) {
-        if self.rules.difficulty == shared::rules::PEACEFUL {
-            return;
-        }
-        for id in ids {
-            let Some(i) = self.mobs.iter().position(|m| m.id == *id && m.kind == mk::VILLAGER) else { continue };
-            let (pos, yaw) = (self.mobs[i].pos, self.mobs[i].yaw);
-            self.mobs.swap_remove(i);
-            self.broadcast(ServerMsg::MobRemove { id: *id }, None);
-            let witch = self.next_drop;
-            self.spawn_mob(mk::YAMAUBA, pos, 0.0, mk::max_hp(mk::YAMAUBA));
-            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == witch) {
-                (m.yaw, m.pet.kept) = (yaw, true);
-            }
-        }
     }
 }
 
@@ -267,7 +269,7 @@ mod tests {
         m.hp = 10.0;
         let mut drank = None;
         for t in 0..400 {
-            let k = srv.yama_step(&mut m, None);
+            let k = srv.en_tour(0, |t| t.yama_step(&mut m, None));
             if m.yama.drink.is_some() && drank.is_none() {
                 drank = Some(t);
                 assert_eq!(k, 0.0);
@@ -281,18 +283,18 @@ mod tests {
         // Sa cible loin : de la rapidite (3 min), 20 % plus vite.
         m.hp = 26.0;
         for _ in 0..200 {
-            srv.yama_step(&mut m, Some(Vec3::new(8.5, yf, 30.5)));
+            srv.en_tour(0, |t| t.yama_step(&mut m, Some(Vec3::new(8.5, yf, 30.5))));
             if m.yama.speed_t > 0 {
                 break;
             }
         }
-        assert!(m.yama.speed_t > 3500 && srv.yama_step(&mut m, None) > 1.19);
+        assert!(m.yama.speed_t > 3500 && srv.en_tour(0, |t| t.yama_step(&mut m, None)) > 1.19);
         // Les jets : toutes les 60 ticks, une fiole de lenteur sur la cible a 9 blocs.
         let (mut acts, mut paths, mut throws) = (Vec::new(), 8, Vec::new());
         m.target = Some(1);
         for t in 0..200 {
             let n = acts.len();
-            srv.yama_throw(&mut m, 1, Vec3::new(8.5, yf, 17.5), 2.0, 2, &mut paths, &mut acts);
+            srv.en_tour(0, |t| t.yama_throw(&mut m, 1, Vec3::new(8.5, yf, 17.5), 2.0, 2, &mut paths, &mut acts));
             if acts.len() > n {
                 throws.push(t);
             }

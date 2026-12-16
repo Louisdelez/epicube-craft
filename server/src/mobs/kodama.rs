@@ -59,52 +59,6 @@ fn watched(world: &World, eye: Vec3, look: Vec3, m: &Mob) -> bool {
 }
 
 impl Server {
-    /// Un tick de kodama : son coeur, le regard des joueurs. Renvoie vrai s'il est fige.
-    pub(super) fn kodama_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) -> bool {
-        if m.kind != mk::KODAMA_MOB || m.hp <= 0.0 {
-            return false;
-        }
-        if let Some(h) = m.kodama.heart {
-            let beats = self.world.get(h).is_some_and(|(b, bm)| b == KODAMA && shared::kodama::state(bm) == shared::kodama::AWAKE);
-            let near = Vec3::new(h[0] as f64 + 0.5, h[1] as f64 + 0.5, h[2] as f64 + 0.5).distance(m.pos) <= 34.0;
-            if !beats || !near {
-                // Il tombe en poussiere, sans rien laisser ; son coeur ne donne plus rien au kanshi.
-                if self.kodama_out.remove(&h).is_some_and(|s| s > 0) {
-                    self.world.signal_dirty = true;
-                }
-                m.dead = true;
-                self.sound(cell(m.pos), shared::proto::sound::KODAMA, 2);
-                return true;
-            }
-            // Invulnerable : rien ne l'entame.
-            m.hp = mk::max_hp(mk::KODAMA_MOB);
-            // Son coeur donne au kanshi 15 moins sa distance sur 32 blocs.
-            let foot = Vec3::new(h[0] as f64 + 0.5, h[1] as f64, h[2] as f64 + 0.5);
-            let s = 15 - ((foot.distance(m.pos).clamp(0.0, 32.0) / 32.0) * 15.0).floor() as u8;
-            if self.kodama_out.insert(h, s) != Some(s) {
-                self.world.signal_dirty = true;
-            }
-        }
-        m.kodama.twitch = (m.kodama.twitch - 1).max(0);
-        let range = m.follow_range();
-        let me = &*m;
-        m.kodama.frozen = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).any(|c| {
-            let eye = c.eye();
-            let look = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
-            eye.distance(me.pos) <= range && watched(&self.world, eye, look, me)
-        });
-        if m.kodama.frozen {
-            // Fige, il ne frappe pas non plus.
-            m.atk_cd = m.atk_cd.max(DT);
-        }
-        let state = m.kodama.state();
-        if state != m.kodama.shown {
-            m.kodama.shown = state;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
-        }
-        m.kodama.frozen
-    }
-
     /// Le coeur eveille en `p` fait naitre son kodama, s'il n'en a pas (CreakingHeartBlockEntity.spawnProtector).
     pub(crate) fn kodama_guard(&mut self, p: [i32; 3]) {
         if self.mobs.iter().any(|m| m.kind == mk::KODAMA_MOB && m.kodama.heart == Some(p)) {
@@ -162,6 +116,60 @@ impl Server {
             let Some((q, meta)) = shared::kodama::spread_resin(&get, heart, &mut self.rng) else { break };
             self.world.set(q, URUSHI_KAI, meta);
         }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de kodama : son coeur, le regard des joueurs. Renvoie vrai s'il est fige.
+    pub(super) fn kodama_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) -> bool {
+        if m.kind != mk::KODAMA_MOB || m.hp <= 0.0 {
+            return false;
+        }
+        if let Some(h) = m.kodama.heart {
+            let beats = self.srv.world.get(h).is_some_and(|(b, bm)| b == KODAMA && shared::kodama::state(bm) == shared::kodama::AWAKE);
+            let near = Vec3::new(h[0] as f64 + 0.5, h[1] as f64 + 0.5, h[2] as f64 + 0.5).distance(m.pos) <= 34.0;
+            if !beats || !near {
+                // Il tombe en poussiere, sans rien laisser ; son coeur ne donne plus rien au kanshi.
+                if self.srv.kodama_out.get(&h).is_some_and(|s| *s > 0) {
+                    self.circuits();
+                }
+                self.plus(move |s| {
+                    s.kodama_out.remove(&h);
+                });
+                m.dead = true;
+                self.sound(cell(m.pos), shared::proto::sound::KODAMA, 2);
+                return true;
+            }
+            // Invulnerable : rien ne l'entame.
+            m.hp = mk::max_hp(mk::KODAMA_MOB);
+            // Son coeur donne au kanshi 15 moins sa distance sur 32 blocs.
+            let foot = Vec3::new(h[0] as f64 + 0.5, h[1] as f64, h[2] as f64 + 0.5);
+            let s = 15 - ((foot.distance(m.pos).clamp(0.0, 32.0) / 32.0) * 15.0).floor() as u8;
+            if self.srv.kodama_out.get(&h) != Some(&s) {
+                self.circuits();
+                self.plus(move |srv| {
+                    srv.kodama_out.insert(h, s);
+                });
+            }
+        }
+        m.kodama.twitch = (m.kodama.twitch - 1).max(0);
+        let range = m.follow_range();
+        let me = &*m;
+        m.kodama.frozen = self.srv.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.srv.dim && c.mode != shared::rules::SPECTATOR).any(|c| {
+            let eye = c.eye();
+            let look = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
+            eye.distance(me.pos) <= range && watched(&self.srv.world, eye, look, me)
+        });
+        if m.kodama.frozen {
+            // Fige, il ne frappe pas non plus.
+            m.atk_cd = m.atk_cd.max(DT);
+        }
+        let state = m.kodama.state();
+        if state != m.kodama.shown {
+            m.kodama.shown = state;
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+        }
+        m.kodama.frozen
     }
 }
 

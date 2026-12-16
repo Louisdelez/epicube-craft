@@ -40,55 +40,6 @@ fn ceiling(world: &World, p: [i32; 3]) -> bool {
 }
 
 impl Server {
-    /// Un tick de komori.
-    pub(super) fn komori_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
-        let (hw, h) = m.dims();
-        let top = cell(m.pos + Vec3::Y * (h + 0.05));
-        if m.komori.hanging {
-            let near = players.iter().any(|p| p.1.distance(m.pos) < 4.0);
-            if !ceiling(&self.world, top) || near {
-                m.komori.hanging = false;
-                self.sound(cell(m.pos), shared::proto::sound::KOMORI, S_TAKEOFF);
-            } else {
-                if self.rng.range(0, 200) == 0 {
-                    m.yaw = self.rng.d() * std::f64::consts::TAU;
-                }
-                m.vel = Vec3::ZERO;
-                m.pos.y = top[1] as f64 - h;
-                return;
-            }
-        }
-        // Son but : libre, pas encore atteint ; une fois sur trente, un autre.
-        let free = |w: &World, g: Vec3| w.get(cell(g)).is_some_and(|(b, _)| b == AIR) && w.get(cell(g + Vec3::Y)).is_some_and(|(b, _)| b == AIR);
-        let stale = match m.komori.goal {
-            None => true,
-            Some(g) => !free(&self.world, g) || g.distance(m.pos) < 2.0 || self.rng.range(0, 30) == 0,
-        };
-        if stale {
-            let c = cell(m.pos);
-            let r = |rng: &mut Rng| rng.range(0, 7) - rng.range(0, 7);
-            let (dx, dz) = (r(&mut self.rng), r(&mut self.rng));
-            let dy = self.rng.range(0, 6) - 2;
-            m.komori.goal = Some(Vec3::new((c[0] + dx) as f64 + 0.5, (c[1] + dy) as f64 + 0.1, (c[2] + dz) as f64 + 0.5));
-        }
-        let g = m.komori.goal.unwrap_or(m.pos);
-        let d = g - m.pos;
-        let sign = |x: f64| if x.abs() < 0.05 { 0.0 } else { x.signum() };
-        let want = Vec3::new(sign(d.x) * 4.0, sign(d.y) * 3.0, sign(d.z) * 4.0);
-        m.vel += (want - m.vel) * 0.1;
-        move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
-        if m.vel.x.abs() + m.vel.z.abs() > 0.05 {
-            m.yaw = m.vel.x.atan2(m.vel.z);
-        }
-        // Sous un bloc plein, une fois sur cent : elle s'y suspend.
-        let top = cell(m.pos + Vec3::Y * (h + 0.05));
-        if self.rng.range(0, 100) == 0 && ceiling(&self.world, top) {
-            m.komori.hanging = true;
-            m.vel = Vec3::ZERO;
-            m.pos.y = top[1] as f64 - h;
-        }
-    }
-
     /// Le noir des grottes ou nait une komori : lumiere 3 au plus, a l'abri du ciel, sur la pierre, de l'air pour
     /// son corps.
     pub(crate) fn bat_spot(&mut self, p: [i32; 3]) -> bool {
@@ -133,6 +84,57 @@ impl Server {
                 m.komori.hanging = hang;
                 m.yaw = std::f64::consts::PI;
             }
+        }
+    }
+}
+
+impl crate::tour::Tour<'_> {
+    /// Un tick de komori.
+    pub(super) fn komori_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
+        let (hw, h) = m.dims();
+        let top = cell(m.pos + Vec3::Y * (h + 0.05));
+        if m.komori.hanging {
+            let near = players.iter().any(|p| p.1.distance(m.pos) < 4.0);
+            if !ceiling(&self.srv.world, top) || near {
+                m.komori.hanging = false;
+                self.sound(cell(m.pos), shared::proto::sound::KOMORI, S_TAKEOFF);
+            } else {
+                if self.rng.range(0, 200) == 0 {
+                    m.yaw = self.rng.d() * std::f64::consts::TAU;
+                }
+                m.vel = Vec3::ZERO;
+                m.pos.y = top[1] as f64 - h;
+                return;
+            }
+        }
+        // Son but : libre, pas encore atteint ; une fois sur trente, un autre.
+        let free = |w: &World, g: Vec3| w.get(cell(g)).is_some_and(|(b, _)| b == AIR) && w.get(cell(g + Vec3::Y)).is_some_and(|(b, _)| b == AIR);
+        let stale = match m.komori.goal {
+            None => true,
+            Some(g) => !free(&self.srv.world, g) || g.distance(m.pos) < 2.0 || self.rng.range(0, 30) == 0,
+        };
+        if stale {
+            let c = cell(m.pos);
+            let r = |rng: &mut Rng| rng.range(0, 7) - rng.range(0, 7);
+            let (dx, dz) = (r(&mut self.rng), r(&mut self.rng));
+            let dy = self.rng.range(0, 6) - 2;
+            m.komori.goal = Some(Vec3::new((c[0] + dx) as f64 + 0.5, (c[1] + dy) as f64 + 0.1, (c[2] + dz) as f64 + 0.5));
+        }
+        let g = m.komori.goal.unwrap_or(m.pos);
+        let d = g - m.pos;
+        let sign = |x: f64| if x.abs() < 0.05 { 0.0 } else { x.signum() };
+        let want = Vec3::new(sign(d.x) * 4.0, sign(d.y) * 3.0, sign(d.z) * 4.0);
+        m.vel += (want - m.vel) * 0.1;
+        move_body(&self.srv.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        if m.vel.x.abs() + m.vel.z.abs() > 0.05 {
+            m.yaw = m.vel.x.atan2(m.vel.z);
+        }
+        // Sous un bloc plein, une fois sur cent : elle s'y suspend.
+        let top = cell(m.pos + Vec3::Y * (h + 0.05));
+        if self.rng.range(0, 100) == 0 && ceiling(&self.srv.world, top) {
+            m.komori.hanging = true;
+            m.vel = Vec3::ZERO;
+            m.pos.y = top[1] as f64 - h;
         }
     }
 }
