@@ -9,22 +9,22 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 
 ## En bref
 
-- **142 points** comparés. Le 13/12, au départ : 28 faits, 21 en partie, 91 à faire. **Le 16/12 : 110 faits, 22 en
+- **142 points** comparés. Le 13/12, au départ : 28 faits, 21 en partie, 91 à faire. **Le 16/12 : 115 faits, 17 en
   partie, 7 pas faits, 3 qui ne nous concernent pas** (plus les sujets propres à Minecraft Java, listés à la fin).
-  Chaque point en partie ou pas fait dit pourquoi : mesuré sans gain sur nos machines (n° 15, 17, 18, 34, 35, 113),
-  contraire au pixel art net (n° 28, 71), propre à une autre carte ou un autre système (n° 20), ou un chantier à
-  part (n° 73, 89, 120 : le tick du serveur va de 377 à 43 ms par tick dans notre monde, mais n'est pas découpé
-  par régions entre plusieurs fils).
+  Chaque point en partie ou pas fait dit pourquoi : mesuré sans gain sur nos machines (n° 7, 8, 15, 17, 18, 34, 35,
+  52, 54, 59, 60, 67, 113, 122, 139), contraire au pixel art net (n° 28, 71), propre à une autre carte ou un autre
+  système (n° 20), ou un chantier à part (n° 73, 89, 112, 114, 115, 120 : le tick du serveur va de 377 à 45 ms dans
+  notre monde, 18,6 ticks/s avec 5 000 créatures, mais il n'est pas découpé par régions entre plusieurs fils).
 - **Un bug trouvé en chemin** (n° 118) : un monde vide (Yomi, Takamagahara) peut tourner pour toujours.
-- **Ce qui nous coûte le plus aujourd'hui**, d'après les mesures :
-  1. la lumière recalculée de zéro sur 48 × 384 × 48 blocs à chaque maillage, et le maillage d'une colonne
-     entière au lieu d'une tranche (n° 85, 90) ;
-  2. tout ce qui est refait sur le processeur à chaque image : ciel, étoiles, nuages, pluie (≈ 23 000 sommets),
-     créatures, coffres, panneaux (n° 41 à 44, 55 à 61) ;
-  3. l'envoi à la carte graphique dans le fil principal (4,7 ms par image sous MoltenVK) (n° 34, 35) ;
-  4. aucun ordre de priorité entre les fils, et des fils de travail sur les cœurs lents des Mac Apple (n° 100 à 103).
-- **Ce qui se verrait le plus à l'écran** : le terrain lointain (n° 47 à 54) et le bloc posé visible dans la même
-  image (n° 93).
+- **Ce qui nous coûte le plus aujourd'hui** (16/12, copie de notre monde, vue de 24 chunks, mode mesure
+  `EPICUBE_BENCH` avec le chrono de chaque passe de la carte) :
+  1. la carte graphique, sur le terrain proche : 5,6 à 8,3 ms par image pour 1,58 million de faces, limitée par ses
+     sommets et non par ses pixels (n° 7) ; l'image attend la carte ou l'écran, pas le processeur ;
+  2. les extensions écrites en Go, sur le fil de l'image : la mini-carte 0,8 à 1,5 ms par image, la boussole 0,2 à
+     0,4 ms ;
+  3. le tick du serveur quand des milliers de créatures vivent autour du joueur (45 ms par tick à 5 000).
+- **Ce qui se voyait le plus à l'écran** au départ, le terrain lointain (n° 47 à 54) et le bloc posé visible dans la
+  même image (n° 93), est fait.
 
 ## A. Rendu du terrain
 
