@@ -461,13 +461,8 @@ pub fn speak(kind: u8, baby: bool, at: Vec3, stress: u8) {
 }
 
 /// Les pas d'une creature : un par demi-balancement de sa marche (`walk`), dans l'eau sa nage, a moins de 16 blocs.
-pub fn pas_bete(id: u32, kind: u8, baby: bool, walk: f32, at: Vec3, ear: Vec3, wet: bool) {
-    thread_local! {
-        static VU: std::cell::RefCell<std::collections::HashMap<u32, i32>> = Default::default();
-    }
-    let n = (walk / std::f32::consts::PI).floor() as i32;
-    let neuf = VU.with(|v| v.borrow_mut().insert(id, n).is_some_and(|o| o != n));
-    if !neuf || at.distance_squared(ear) > 16.0 * 16.0 {
+pub fn pas_bete(kind: u8, baby: bool, at: Vec3, ear: Vec3, wet: bool) {
+    if at.distance_squared(ear) > 16.0 * 16.0 {
         return;
     }
     let mouille = || ["swim", "step_water", "gallop_water"].iter().find_map(|e| bete(kind, baby, e));

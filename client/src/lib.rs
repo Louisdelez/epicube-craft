@@ -379,6 +379,8 @@ struct Remote {
 
 #[derive(Clone)]
 struct MobView {
+    /// Le demi-pas ou en etait sa marche a l'image d'avant (voir `sounds::pas_bete`) ; `i32::MIN` : pas encore vu.
+    step_n: i32,
     kind: u8,
     /// Creature de mod dont elle a la taille et la teinte (0 : aucune).
     skin: u8,
@@ -3503,7 +3505,7 @@ impl App {
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, stand });
+                    self.mobs.insert(id, MobView { step_n: i32::MIN, kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, stand });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -4719,8 +4721,16 @@ impl App {
         }
         // Creatures : chacune pousse son cri de temps en temps.
         for (id, m) in self.mobs.iter_mut().filter(|(_, m)| !shared::kazari::is(m.kind)) {
-            let wet = self.world.water_at(m.shown + Vec3::Y * 0.5);
-            sounds::pas_bete(*id, m.kind, m.baby, m.walk, m.shown, eye, wet);
+            // L'eau ne compte qu'a portee d'oreille (pas a 16 blocs, cris a 20) : le monde n'est pas lu pour les
+            // milliers de creatures plus loin.
+            let near = m.shown.distance_squared(eye) < 20.0 * 20.0;
+            let wet = near && self.world.water_at(m.shown + Vec3::Y * 0.5);
+            let n = (m.walk / std::f32::consts::PI).floor() as i32;
+            let stepped = m.step_n != i32::MIN && m.step_n != n;
+            m.step_n = n;
+            if stepped {
+                sounds::pas_bete(m.kind, m.baby, m.shown, eye, wet);
+            }
             m.voice -= dt;
             if m.voice <= 0.0 {
                 m.voice = 7.0 + ((*id as f32 * 7.31 + self.clock * 3.7).sin().abs()) * 16.0;
