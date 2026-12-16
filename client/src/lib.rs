@@ -2001,10 +2001,14 @@ pub struct App {
     /// Les blocs qu'un poussoir deplace : leur case d'arrivee, cachee le temps qu'ils y glissent (sens, bloc, meta,
     /// debut).
     slides: HashMap<[i32; 3], (Vec3, B, u8, f32)>,
-    /// n° 93 de l'audit Horizon : les blocs qu'on vient de casser, effaces sans attendre le serveur : ce qu'ils etaient
-    /// et jusqu'a quand on attend sa reponse (il renvoie toujours l'etat de la case, voir `Server::on_msg`).
-    predicted: HashMap<[i32; 3], (B, u8, f32)>,
-    predict_now: Option<[i32; 3]>,
+    /// n° 93 de l'audit Horizon : les blocs qu'on vient de casser, et les cubes simples qu'on vient de poser, montres
+    /// sans attendre le serveur : ce que la case etait, ce qu'on y a mis, et jusqu'a quand on attend sa reponse (il
+    /// renvoie toujours l'etat de la case, voir `Server::on_msg`).
+    predicted: HashMap<[i32; 3], (B, u8, B, u8, f32)>,
+    predict_now: Option<([i32; 3], B, u8)>,
+    /// Les cases dont le serveur va renvoyer l'etat (casse, clic droit), et jusqu'a quand : un etat deja montre n'y
+    /// est pas remaille (le renvoi, puis le changement annonce a tous, arrivent l'un apres l'autre).
+    echoes: HashMap<[i32; 3], f32>,
     mobs: HashMap<u32, MobView>,
     /// Vehicule (chariot, barque) dans lequel on est assis, notre place et le nombre de passagers.
     riding: Option<u32>,
@@ -2519,6 +2523,7 @@ impl App {
             slides: HashMap::new(),
             predicted: HashMap::new(),
             predict_now: None,
+            echoes: HashMap::new(),
             mobs: HashMap::new(),
             riding: None,
             seat: (0, 1),
@@ -3037,8 +3042,9 @@ impl App {
                 ServerMsg::FarChunk { cx, cz, data } => gfx.far.edited(cx, cz, data),
                 ServerMsg::BlockChange { pos, b, m } => {
                     let p = self.loc_cell(pos);
-                    // La reponse a un bloc casse d'avance : deja a jour, rien a refaire.
-                    let same = self.predicted.remove(&p).is_some() && self.world.block(p[0], p[1], p[2]) == (b, m);
+                    // La reponse a un bloc casse ou pose d'avance, ou a un clic : deja a jour, rien a refaire.
+                    let guessed = self.predicted.remove(&p).is_some();
+                    let same = (guessed || self.echoes.contains_key(&p)) && self.world.block(p[0], p[1], p[2]) == (b, m);
                     if !same {
                         self.block_change(p, b, m);
                     }
@@ -5682,14 +5688,18 @@ impl App {
         self.hit = self.target.map_or([128; 3], |(p, _)| entry_point(eye, dir, p));
         self.dig_cd -= dt;
         // n° 93 : un bloc casse d'avance sans reponse du serveur revient (une connexion perdue en route).
-        if self.predicted.values().any(|e| e.2 < self.clock) {
-            let late: Vec<_> = self.predicted.iter().filter(|e| e.1 .2 < self.clock).map(|(p, e)| (*p, e.0, e.1)).collect();
-            for (p, b, m) in late {
+        if self.predicted.values().any(|e| e.4 < self.clock) {
+            let late: Vec<_> = self.predicted.iter().filter(|e| e.1 .4 < self.clock).map(|(p, e)| (*p, *e)).collect();
+            for (p, (b, m, nb, nm, _)) in late {
                 self.predicted.remove(&p);
-                if self.world.block(p[0], p[1], p[2]).0 == blocks::AIR {
+                if self.world.block(p[0], p[1], p[2]) == (nb, nm) {
                     self.block_change(p, b, m);
                 }
             }
+        }
+        if self.echoes.values().any(|t| *t < self.clock) {
+            let now = self.clock;
+            self.echoes.retain(|_, t| *t >= now);
         }
         self.use_cd -= dt;
         self.hit_cd -= dt;
@@ -5967,12 +5977,13 @@ impl App {
                         }
                         if prog >= time && self.dig_cd <= 0.0 {
                             self.net.send(ClientMsg::Dig { pos: self.abs_cell(p.to_array()) });
+                            self.echoes.insert(p.to_array(), self.clock + 1.0);
                             // n° 93 : comme Horizon (et Minecraft), le bloc disparait dans l'image meme ; le serveur
                             // confirme ou rend le bloc. L'eau gardee dans le bloc reste a sa place : il suit.
                             let wet = self.world.chunks.get(&(p.x >> 4, p.z >> 4)).map_or(true, |c| c.wet_at((p.x & 15) as usize, p.y.clamp(0, H as i32 - 1) as usize, (p.z & 15) as usize));
                             if !wet && !shared::sango::is_wet(b, meta) {
-                                self.predicted.insert(p.to_array(), (b, meta, self.clock + 3.0));
-                                self.predict_now = Some(p.to_array());
+                                self.predicted.insert(p.to_array(), (b, meta, blocks::AIR, 0, self.clock + 3.0));
+                                self.predict_now = Some((p.to_array(), blocks::AIR, 0));
                             }
                             self.dig = None;
                             self.dig_cd = 0.22;
@@ -6034,7 +6045,31 @@ impl App {
             // Le serveur parle en coordonnees du monde.
             let target = self.target.map(|(p, prev)| (self.abs_cell(p.to_array()), self.abs_cell(prev.to_array())));
             self.net.send(ClientMsg::Use { target, hit: self.hit });
+            if let Some((p, prev)) = self.target {
+                self.echoes.insert(prev.to_array(), self.clock + 1.0);
+                self.predict_place(p, prev, held);
+            }
         }
+    }
+
+    /// n° 93 : comme Minecraft, un cube simple (`blocks::plain_cube`) pose contre un autre apparait dans l'image meme ;
+    /// le serveur renvoie l'etat de la case, qui le retire s'il refuse (protection, mod, un autre joueur dans la case).
+    fn predict_place(&mut self, p: IVec3, prev: IVec3, held: Option<u16>) {
+        let Some(nb) = held.and_then(items::place_block) else { return };
+        if self.use_off || !shared::rules::builds(self.mode) || !blocks::plain_cube(nb) || !blocks::plain_cube(self.world.block(p.x, p.y, p.z).0) {
+            return;
+        }
+        if (prev - p).abs().element_sum() != 1 || !(0..H as i32).contains(&prev.y) || self.world.block(prev.x, prev.y, prev.z) != (blocks::AIR, 0) || self.predicted.contains_key(&prev.to_array()) {
+            return;
+        }
+        // Pas dans notre corps (le serveur refuse un bloc dans un joueur).
+        let (lo, hi) = (prev.as_vec3(), prev.as_vec3() + Vec3::ONE);
+        let (a, z) = (self.pos - Vec3::new(0.3, 0.0, 0.3), self.pos + Vec3::new(0.3, 1.8, 0.3));
+        if a.x < hi.x && z.x > lo.x && a.y < hi.y && z.y > lo.y && a.z < hi.z && z.z > lo.z {
+            return;
+        }
+        self.predicted.insert(prev.to_array(), (blocks::AIR, 0, nb, 0, self.clock + 3.0));
+        self.predict_now = Some((prev.to_array(), nb, 0));
     }
 
     /// Renvoie vrai si le joueur court.
@@ -7385,8 +7420,8 @@ impl App {
                 let before = self.swing;
                 self.swing_told = false;
                 self.interact(dt, inp, self.pos + Vec3::Y * self.eye_h(), look);
-                if let Some(p) = self.predict_now.take() {
-                    self.block_change(p, blocks::AIR, 0);
+                if let Some((p, b, m)) = self.predict_now.take() {
+                    self.block_change(p, b, m);
                 }
                 // Clic molette : la pipette prend l'objet du bloc vise ; en spectateur, il ouvre sa barre.
                 if inp.mmb_click && self.mode == shared::rules::SPECTATOR {

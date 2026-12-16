@@ -2703,9 +2703,14 @@ impl Server {
     }
 
     fn on_msg(&mut self, id: u32, msg: ClientMsg) {
-        // n° 93 de l'audit Horizon : le client efface le bloc qu'il casse sans attendre ; il recoit toujours l'etat de
-        // la case, qu'on l'ait cassee ou non (un refus, un mode, une protection la lui rendent).
-        let dug = if let ClientMsg::Dig { pos } = msg { Some(pos) } else { None };
+        // n° 93 de l'audit Horizon : le client efface le bloc qu'il casse, et pose un cube simple, sans attendre ; il
+        // recoit toujours l'etat de la case, qu'on l'ait changee ou non (un refus, un mode, une protection la lui
+        // rendent).
+        let dug = match msg {
+            ClientMsg::Dig { pos } => Some(pos),
+            ClientMsg::Use { target: Some((_, place)), .. } => Some(place),
+            _ => None,
+        };
         self.on_msg_inner(id, msg);
         if let Some(pos) = dug {
             if let (Some(c), Some((b, m))) = (self.clients.get(&id), self.world.get(pos)) {
@@ -8482,6 +8487,71 @@ mod sim_tests {
         c.name = "Test".into();
         srv.clients.insert(1, c);
         (1, rx)
+    }
+
+    /// n° 93 : chaque cube simple (`blocks::plain_cube`) que le client pose d'avance, le serveur le pose exactement
+    /// ainsi (meme bloc, metadonnee 0, rien d'autre autour), quel que soit le regard et la face visee ; et vise avec
+    /// un bloc en main, il ne fait rien d'autre que laisser poser contre lui. Le serveur renvoie l'etat de la case.
+    #[test]
+    fn les_cubes_simples_se_posent_comme_le_client_le_predit() {
+        let (mut srv, c) = lab();
+        let (id, rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 2.5]);
+        srv.clients.get_mut(&id).unwrap().mode = shared::rules::CREATIVE;
+        let mut items_of: Vec<(items::Id, B)> = (0..=items::Id::MAX).filter_map(|i| items::place_block(i).filter(|&b| plain_cube(b)).map(|b| (i, b))).collect();
+        items_of.sort();
+        assert!(items_of.len() > 50, "{} cubes simples", items_of.len());
+        let stone_item = (0..=items::Id::MAX).find(|&i| items::place_block(i) == Some(STONE)).unwrap();
+        let mut wrong = Vec::new();
+        // Dessus de la dalle, et le flanc de son bord.
+        let tries = [([c[0], c[1], c[2]], [c[0], c[1] + 1, c[2]]), ([c[0] + 3, c[1], c[2]], [c[0] + 4, c[1], c[2]])];
+        for &(item, b) in &items_of {
+            for (k, &(pos, place)) in tries.iter().enumerate() {
+                for yaw in [0.0f64, 1.6, 3.1, 4.7] {
+                    {
+                        let cl = srv.clients.get_mut(&id).unwrap();
+                        cl.inv[cl.sel] = Some(Stack::new(item, 64));
+                        (cl.yaw, cl.pitch, cl.window) = (yaw, -0.6, Win::None);
+                    }
+                    srv.world.updates.clear();
+                    while rx.try_recv().is_ok() {}
+                    let hit = [128u8, if k == 0 { 255 } else { 64 }, 128];
+                    srv.on_msg(id, ClientMsg::Use { target: Some((pos, place)), hit });
+                    let got = srv.world.get(place);
+                    let echoed = rx.try_iter().any(|m| matches!(m, ServerMsg::BlockChange { pos: q, .. } if q == place));
+                    let neighbours_ok = shared::signal::DIRS6.iter().all(|d| {
+                        let q = shared::signal::add(place, *d);
+                        q == pos || srv.world.get(q).is_some_and(|(x, _)| x == AIR || x == STONE)
+                    });
+                    if got != Some((b, 0)) || !echoed || !neighbours_ok || srv.clients[&id].window != Win::None {
+                        wrong.push(format!("{b} ({}) : {got:?}, renvoi {echoed}, voisins {neighbours_ok}", items::name(item)));
+                    }
+                    srv.world.set(place, AIR, 0);
+                    for d in shared::signal::DIRS6 {
+                        let q = shared::signal::add(place, d);
+                        if q != pos && srv.world.get(q).is_some_and(|(x, _)| x != STONE) {
+                            srv.world.set(q, AIR, 0);
+                        }
+                    }
+                }
+            }
+            // Vise avec un bloc en main, il laisse poser contre lui (pas de fenetre, pas d'usage).
+            let target = [c[0] + 1, c[1] + 1, c[2]];
+            srv.world.set(target, b, 0);
+            {
+                let cl = srv.clients.get_mut(&id).unwrap();
+                cl.inv[cl.sel] = Some(Stack::new(stone_item, 64));
+                cl.window = Win::None;
+            }
+            let above = [target[0], target[1] + 1, target[2]];
+            srv.on_msg(id, ClientMsg::Use { target: Some((target, above)), hit: [128, 255, 128] });
+            if srv.world.get(above) != Some((STONE, 0)) || srv.world.get(target) != Some((b, 0)) || srv.clients[&id].window != Win::None {
+                wrong.push(format!("{b} ({}) vise : {:?} dessus", items::name(item), srv.world.get(above)));
+            }
+            srv.world.set(above, AIR, 0);
+            srv.world.set(target, AIR, 0);
+        }
+        wrong.dedup();
+        assert!(wrong.is_empty(), "{} : {}", wrong.len(), wrong.join("\n"));
     }
 
     /// Le pseudo d'un compte deja venu est reserve : un joueur sans compte qui le prend est renomme, et n'a donc pas

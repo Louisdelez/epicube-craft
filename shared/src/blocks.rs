@@ -2543,6 +2543,49 @@ pub fn opens_by_hand(b: B) -> bool {
     matches!(shape(b), Shape::Door | Shape::Trapdoor | Shape::Gate) && !matches!(b, IRON_DOOR | IRON_TRAPDOOR)
 }
 
+/// n° 93 de l'audit Horizon : un cube simple, que le client pose d'avance sans attendre le serveur (comme Minecraft) :
+/// plein, opaque, sans lumiere, pose tel quel (metadonnee 0, rien autour) et sans usage au clic droit. Le serveur
+/// renvoie toujours l'etat de la case, qui corrige un refus (mode, protection, mod). Le test du serveur
+/// `les_cubes_simples_se_posent_comme_le_client_le_predit` les pose tous.
+pub fn plain_cube(b: B) -> bool {
+    static TABLE: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    let t = TABLE.get_or_init(|| {
+        (0..=B::MAX)
+            .map(|b| {
+                b != AIR
+                    && shape(b) == Shape::Cube
+                    && opaque(b)
+                    && emit(b, 0) == 0
+                    && !opens_by_hand(b)
+                    && !is_chest(b)
+                    && !placed_otherwise(b)
+            })
+            .collect()
+    });
+    t.get(b as usize).copied().unwrap_or(false) && !crate::mods::is_mod_block(b)
+}
+
+/// Les cubes pleins que le serveur pose autrement (tournes vers le joueur, ranges selon la face visee, allumes) ou
+/// qui servent au clic droit (`Server::place`, `Server::use_hand`).
+fn placed_otherwise(b: B) -> bool {
+    // Tournes vers le joueur ou la face visee, allumes, ou lies a ce qui les entoure.
+    crate::woods::is_pillar(b)
+        || crate::ishi::is_pillar(b)
+        || crate::tsuika::is_froglight(b)
+        || crate::ro::is_oven(b)
+        || crate::dyes::glazed_color(b).is_some()
+        || crate::sango::is(b)
+        || crate::tamashii::is_irori(b)
+        || crate::meirei::is(b)
+        || crate::kensa::is(b)
+        || matches!(
+            b,
+            PISTON | STICKY_PISTON | OBSERVER | DROPPER | DISPENSER | ARTISAN | HOPPER | BEE_NEST | BEEHIVE | BASALT | WARA | DORO_NE | KODAMA | CARVED_KABOCHA | TARU | crate::hinagata::HINAGATA | crate::kumiki::KUMIKI
+        )
+        // Ce qui sert au clic droit : on l'utilise au lieu de poser contre lui.
+        || matches!(b, VOLT_ORE | CRAFT | NOTE | ANVIL | LOOM | TATARA | ISHIKIRI | KAJIBA | SHODANA | crate::ezu::EZUDAI)
+}
+
 /// Un coffre de 27 cases : le tansu, le tansu a clochette, celui d'akagane.
 pub fn is_chest(b: B) -> bool {
     matches!(b, CHEST | TRAPPED_CHEST) || crate::copper::form(b) == Some(crate::copper::CHEST)
