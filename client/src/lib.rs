@@ -7284,8 +7284,10 @@ impl App {
                 || mesh::TUFTS.load(Relaxed) != st.tufts
                 || mesh::CONNECTED.load(Relaxed) != st.connected_glass
                 || mesh::CUT_LEAVES.load(Relaxed) != st.cutout_leaves
+                || mesh::LEAF_FACES.load(Relaxed) != st.leaf_faces
             {
                 mesh::CUT_LEAVES.store(st.cutout_leaves, Relaxed);
+                mesh::LEAF_FACES.store(st.leaf_faces, Relaxed);
                 mesh::SMOOTH.store(st.smooth_light, Relaxed);
                 mesh::VARIED.store(st.variants, Relaxed);
                 mesh::TUFTS.store(st.tufts, Relaxed);

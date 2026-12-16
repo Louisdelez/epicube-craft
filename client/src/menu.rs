@@ -1832,7 +1832,15 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 let fade = if st.chunk_fade <= 0.0 { "aucun".to_string() } else { format!("{:.2} s", st.chunk_fade) };
                 wd.slider(47, x2, row(6.0), cw, bh, &format!("Fondu des chunks : {fade}"), &mut v, &mut sh.drag);
                 st.chunk_fade = (v * 6.0).round() / 4.0;
-                wd.toggle(x2, row(7.0), cw, bh, "Feuilles découpées", &mut st.cutout_leaves);
+                // Comme le « leafCulling » d'Horizon : les faces entre deux feuilles découpées.
+                let hl = (cw / 2.0 - 2.0 * s).floor();
+                wd.toggle(x2, row(7.0), if st.cutout_leaves { hl } else { cw }, bh, "Feuilles découpées", &mut st.cutout_leaves);
+                if st.cutout_leaves {
+                    let faces = ["toutes", "cachées", "creux"][st.leaf_faces.min(2) as usize];
+                    if wd.button(x2 + cw - hl, row(7.0), hl, bh, &format!("Faces : {faces}")) {
+                        st.leaf_faces = (st.leaf_faces + 1) % 3;
+                    }
+                }
                 wd.toggle(x2, row(8.0), cw, bh, "Transparence améliorée", &mut st.improved_transparency);
                 // n° 45 : le terrain lointain, au-dela de la distance de vue (0 : sans).
                 // Comme Horizon : de 64 chunks au monde entier (4 194 304), chaque cran double la portee.

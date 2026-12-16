@@ -106,6 +106,15 @@ pub static CONNECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// n° 10 de l'audit : feuilles decoupees (comme Minecraft « fancy ») ; sans elles, le feuillage est dessine plein et
 /// les faces entre deux feuilles, de toutes especes, ne sont pas faites (bien moins de triangles en foret).
 pub static CUT_LEAVES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// Les faces entre deux feuilles decoupees, comme le « leafCulling » d'Horizon : `LEAVES_ALL` les dessine toutes
+/// (son defaut, le feuillage « fancy » de Minecraft) ; `LEAVES_HIDDEN` retire celles qu'on ne verrait qu'a travers
+/// deux couches de feuilles (la feuille d'en face a une feuille ou un bloc plein derriere elle) : une couronne vue du
+/// dehors reste la meme ; `LEAVES_HOLLOW` (le notre depuis le debut) retire toutes celles entre deux feuilles de la
+/// meme espece.
+pub static LEAF_FACES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(LEAVES_HOLLOW);
+pub const LEAVES_ALL: u8 = 0;
+pub const LEAVES_HIDDEN: u8 = 1;
+pub const LEAVES_HOLLOW: u8 = 2;
 
 /// La marque d'une vitre raccordee dans `light.w` : 16 + les cotes raccordes (1 a droite, 2 en bas de sa tuile).
 pub const GLASS_MARK: u8 = 16;
@@ -888,6 +897,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         // G39 : les parois shoji se dessinent avec l'eau, translucides : on voit au travers de leur papier.
                         let trans = b == WATER || shared::dyes::is_glass(b);
                         let solid_leaves = shared::woods::is_leaves(b) && !CUT_LEAVES.load(std::sync::atomic::Ordering::Relaxed);
+                        let leaf_faces = if shared::woods::is_leaves(b) { LEAF_FACES.load(std::sync::atomic::Ordering::Relaxed) } else { LEAVES_HOLLOW };
                         for (f, (n, corners)) in FACES.iter().enumerate() {
                             let ny = y as i32 + n[1];
                             if ny < 0 {
@@ -901,6 +911,18 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                                 !opaque(nb)
                             } else if solid_leaves {
                                 !opaque(nb) && !shared::woods::is_leaves(nb)
+                            } else if leaf_faces != LEAVES_HOLLOW && shared::woods::is_leaves(nb) {
+                                // Comme Horizon, la feuille d'en face doit etre dans la meme tranche de 16 blocs du chunk :
+                                // ce qu'il y a derriere elle est alors au plus au bord de la voisine, dont les changements
+                                // remaillent celle-ci.
+                                let (nx, nz) = (x as i32 + n[0], z as i32 + n[2]);
+                                let inside = (0..16).contains(&nx) && (0..16).contains(&nz) && ny < H as i32 && ny / 16 == y as i32 / 16;
+                                let by = ny + n[1];
+                                let backed = inside && (0..H as i32).contains(&by) && {
+                                    let k = bl[(by as usize * P + (pz as i32 + 2 * n[2]) as usize) * P + (px as i32 + 2 * n[0]) as usize];
+                                    shared::woods::is_leaves(k) || opaque(k)
+                                };
+                                leaf_faces == LEAVES_ALL || !backed
                             } else {
                                 (!opaque(nb) && nb != b) || (f == 2 && hgt < 1.0 && nb != b)
                             };
@@ -1560,6 +1582,36 @@ mod tests {
             println!("tranche {s} : {:?} ({} carres)", t.elapsed() / N, m.ov.len() / 4 + m.tv.len() / 4);
         }
         println!("les {} tranches une a une : {sum:?}", crate::gfx::SECTIONS);
+    }
+
+    /// Les trois modes des faces entre deux feuilles, comme le « leafCulling » d'Horizon.
+    #[test]
+    fn leaf_faces_follow_horizon_modes() {
+        let mut chunks = HashMap::new();
+        for cz in -1..2 {
+            for cx in -1..2 {
+                chunks.insert((cx, cz), Chunk::new());
+            }
+        }
+        // Un cube de 4 x 4 x 4 feuilles, dans une seule tranche (16 a 31).
+        let c = chunks.get_mut(&(0, 0)).unwrap();
+        for y in 20..24 {
+            for z in 2..6 {
+                for x in 2..6 {
+                    c.set(x, y, z, shared::woods::leaves(shared::woods::HINOKI));
+                }
+            }
+        }
+        let count = |mode: u8| {
+            LEAF_FACES.store(mode, std::sync::atomic::Ordering::Relaxed);
+            let m = mesh_chunk(&chunks, 0, 0, None).unwrap();
+            m.ov.iter().filter(|v| (2.0..=6.0).contains(&v.pos[0]) && (20.0..=24.0).contains(&v.pos[1]) && (2.0..=6.0).contains(&v.pos[2])).count() / 4
+        };
+        let (all, hidden, hollow) = (count(LEAVES_ALL), count(LEAVES_HIDDEN), count(LEAVES_HOLLOW));
+        LEAF_FACES.store(LEAVES_HOLLOW, std::sync::atomic::Ordering::Relaxed);
+        // Toutes : 6 faces par feuille ; creux : la seule enveloppe ; cachees : l'enveloppe, et la premiere couche
+        // de faces derriere elle (dans chaque rangee de 4, deux faces par direction).
+        assert_eq!((all, hidden, hollow), (64 * 6, 16 * 6 * 2, 16 * 6));
     }
 
     /// E2b : le dessus de l'herbe, l'eau et le feuillage prennent la teinte de leur pays ; les flancs de l'herbe et
