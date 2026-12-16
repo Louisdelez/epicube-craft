@@ -11493,6 +11493,16 @@ pub fn run() {
             None
         }
     };
+    // n° 139 : la fenetre se fait pendant que les textures finissent (0,6 s sur notre Mac), elle ne les attend plus.
+    let event_loop = make_loop();
+    let builder = WindowBuilder::new()
+        .with_title("Epicube Craft")
+        // Fenetre et barre des taches (Windows, Linux).
+        .with_window_icon(Icon::from_rgba(ICON_RGBA.to_vec(), ICON_SIZE, ICON_SIZE).ok());
+    let builder = builder.with_inner_size(LogicalSize::new(1280.0, 720.0));
+    demarrage::step("fenêtre");
+    let window = Arc::new(builder.build(&event_loop).expect("fenetre"));
+    dock_icon();
     demarrage::step("textures");
     // Sans fil (il n'a pas pu partir), ici.
     let (img, models, shapes, log) = match assets {
@@ -11507,16 +11517,6 @@ pub fn run() {
     for l in &log {
         println!("{l}");
     }
-
-    let event_loop = make_loop();
-    let builder = WindowBuilder::new()
-        .with_title("Epicube Craft")
-        // Fenetre et barre des taches (Windows, Linux).
-        .with_window_icon(Icon::from_rgba(ICON_RGBA.to_vec(), ICON_SIZE, ICON_SIZE).ok());
-    let builder = builder.with_inner_size(LogicalSize::new(1280.0, 720.0));
-    demarrage::step("fenêtre");
-    let window = Arc::new(builder.build(&event_loop).expect("fenetre"));
-    dock_icon();
     demarrage::step("moteur graphique");
     let mut gfx = Gfx::new(window.clone(), &img.0);
     panorama::load(&mut gfx);
@@ -12249,6 +12249,42 @@ fn drive(event_loop: EventLoop<()>, handler: impl FnMut(Event<()>, &winit::event
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// n° 139 : le temps de chaque etape de la fabrication des textures (ignore : `--ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn chrono_textures() {
+        for _ in 0..2 {
+            let t = Instant::now();
+            let mut lap = |what: &str, t: &mut Instant| {
+                println!("{what} : {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+                *t = Instant::now();
+            };
+            let mut t0 = t;
+            let mut img = atlas::build();
+            lap("atlas", &mut t0);
+            let mut models = models::build(&mut img);
+            lap("modeles", &mut t0);
+            texres::clear_hd();
+            let _ = packs::apply(&mut img, &mut models);
+            let _ = assets::load(Path::new(assets::DIR), &mut img, &mut models);
+            lap("packs et fichiers", &mut t0);
+            let mut shapes = items3d::build(&mut img);
+            let _ = items3d::load(Path::new(assets::DIR), &mut img, &mut shapes);
+            lap("objets", &mut t0);
+            items3d::icons(&mut img, &shapes);
+            lap("icones", &mut t0);
+            nobori::set_shield_icon(&shapes);
+            ezu::set_palette(&img);
+            ema::set_colors(&img, &models);
+            lap("palettes", &mut t0);
+            texres::make_relief(&img);
+            lap("relief", &mut t0);
+            texres::apply(&mut img);
+            lap("resolution", &mut t0);
+            println!("en tout : {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
 
     /// n° 76 : les images tombent sur une grille fixe ; un reveil en retard ne decale pas la suivante.
     #[test]

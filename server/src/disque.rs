@@ -41,9 +41,18 @@ fn en_attente() -> &'static EnAttente {
     ATTENTE.get_or_init(|| EnAttente { fichiers: Mutex::new(HashMap::new()), vide: Condvar::new() })
 }
 
+/// Comment le fil d'ecriture ecrit un fichier.
+#[derive(Clone, Copy, PartialEq)]
+enum Facon {
+    /// Un chunk : compresse.
+    Compresse,
+    /// Tel quel, en gardant la version en place sous `.prec` (`ecrire_en_gardant`).
+    EnGardant,
+}
+
 /// Les fichiers a ecrire, dans l'ordre, et si une ecriture est en cours (une seule a la fois).
-fn voie() -> &'static Mutex<(std::collections::VecDeque<(PathBuf, bool)>, bool)> {
-    static VOIE: OnceLock<Mutex<(std::collections::VecDeque<(PathBuf, bool)>, bool)>> = OnceLock::new();
+fn voie() -> &'static Mutex<(std::collections::VecDeque<(PathBuf, Facon)>, bool)> {
+    static VOIE: OnceLock<Mutex<(std::collections::VecDeque<(PathBuf, Facon)>, bool)>> = OnceLock::new();
     VOIE.get_or_init(Default::default)
 }
 
@@ -65,7 +74,10 @@ fn ecrire_la_file() {
         let Some((path, z)) = item else { return };
         let Some(data) = attente.fichiers.lock().unwrap_or_else(|e| e.into_inner()).get(&path).cloned() else { continue };
         let octets = data.octets();
-        let ecrit = if z { ecrire(&path, &shared::chunk::wire(&octets)) } else { ecrire(&path, &octets) };
+        let ecrit = match z {
+            Facon::Compresse => ecrire(&path, &shared::chunk::wire(&octets)),
+            Facon::EnGardant => ecrire_en_gardant(&path, &octets),
+        };
         if let Err(e) = ecrit {
             eprintln!("Echec de l'ecriture de {} : {e}", path.display());
         }
@@ -84,15 +96,22 @@ fn ecrire_la_file() {
 /// la nouvelle version tout de suite, et `attendre` la sait sur le disque. `data` est un chunk encode : le fil
 /// d'ecriture le compresse (`Chunk::decode` lit les deux formes).
 pub fn ecrire_chunk_plus_tard(path: PathBuf, data: Arc<Vec<u8>>) {
-    confier(path, Contenu::Octets(data), true);
+    confier(path, Contenu::Octets(data), Facon::Compresse);
 }
 
 /// Comme `ecrire_chunk_plus_tard`, avec le chunk lui-meme (une copie) : le fil d'ecriture l'encode.
 pub fn ecrire_chunk_copie_plus_tard(path: PathBuf, c: shared::chunk::Chunk) {
-    confier(path, Contenu::Chunk(c), true);
+    confier(path, Contenu::Chunk(c), Facon::Compresse);
 }
 
-fn confier(path: PathBuf, data: Contenu, z: bool) {
+/// n° 120 de l'audit Horizon : `ecrire_en_gardant` sur le fil d'ecriture. Le jeu n'attend plus que le disque ait
+/// copie l'ancienne version et force la nouvelle (le monde et ses creatures : 200 ms d'un tick a chaque
+/// sauvegarde). A ne lire qu'avec `lire` ou `lire_seulement`, qui voient la version en attente.
+pub fn ecrire_en_gardant_plus_tard(path: PathBuf, data: Vec<u8>) {
+    confier(path, Contenu::Octets(Arc::new(data)), Facon::EnGardant);
+}
+
+fn confier(path: PathBuf, data: Contenu, z: Facon) {
     en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).insert(path.clone(), Arc::new(data));
     let lancer = {
         let mut v = voie().lock().unwrap_or_else(|e| e.into_inner());
@@ -113,6 +132,11 @@ pub fn lire_seulement(path: &Path) -> Option<Vec<u8>> {
         Some(d) => Some(d.octets().into_owned()),
         None => fs::read(path).ok(),
     }
+}
+
+/// Le fichier existe, sur le disque ou confie au fil d'ecriture.
+pub fn existe(path: &Path) -> bool {
+    en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).contains_key(path) || path.exists()
 }
 
 /// Attend que tout ce qui a ete confie au fil d'ecriture soit sur le disque (avant d'arreter le jeu).
@@ -283,6 +307,19 @@ mod tests {
         assert_eq!(fs::read(&f).unwrap(), b"ok 2");
         assert!(!voisin(&f, "tmp").exists(), "le fichier temporaire doit disparaitre");
         assert!(matches!(lire(&d.join("autre.bin"), texte), Lu::Absent));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ecrire_en_gardant_plus_tard_se_lit_tout_de_suite_et_garde_la_precedente() {
+        let d = dossier("plus-tard");
+        let f = d.join("monde.bin");
+        ecrire_en_gardant(&f, b"ok ancien").unwrap();
+        ecrire_en_gardant_plus_tard(f.clone(), b"ok recent".to_vec());
+        assert_eq!(lire(&f, texte).ok().as_deref(), Some("ok recent"));
+        attendre();
+        assert_eq!(fs::read(&f).unwrap(), b"ok recent");
+        assert_eq!(fs::read(voisin(&f, "prec")).unwrap(), b"ok ancien");
         let _ = fs::remove_dir_all(&d);
     }
 

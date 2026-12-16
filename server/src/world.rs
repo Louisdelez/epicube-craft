@@ -875,7 +875,7 @@ impl World {
             // La version de generation : celle qu'il a gardee ; un monde d'avant est de la premiere ; un neuf, de
             // la derniere.
             let known = std::fs::read_to_string(d.join(GEN_MARK)).ok().and_then(|t| t.trim().parse::<u8>().ok());
-            let old = d.join(Self::meta_name(0)).exists();
+            let old = disque::existe(&d.join(Self::meta_name(0)));
             w.gen = known.unwrap_or(if old { 1 } else { shared::gen::GEN });
             if known.is_none() && w.dir.is_some() {
                 let _ = disque::ecrire(&d.join(GEN_MARK), w.gen.to_string().as_bytes());
@@ -1509,9 +1509,7 @@ impl World {
             Ok(body) => {
                 let mut data = MAGIC.to_vec();
                 data.extend(body);
-                if let Err(e) = disque::ecrire_en_gardant(&dir.join(Self::meta_name(self.dim)), &data) {
-                    eprintln!("Echec de la sauvegarde du monde : {e}");
-                }
+                disque::ecrire_en_gardant_plus_tard(dir.join(Self::meta_name(self.dim)), data);
             }
             Err(e) => eprintln!("Echec de la sauvegarde du monde : {e}"),
         }
@@ -1612,6 +1610,8 @@ mod tests {
         let p = [3, 200, 5];
         assert!(w.set(p, blocks::STONE, 0));
         w.save(Vec::new());
+        // Le fil d'ecriture n'ecrit que la derniere version d'un fichier : la premiere doit etre sur le disque.
+        disque::attendre();
         // Deuxieme sauvegarde : la premiere version du fichier du monde est gardee de cote.
         w.time = 0.3;
         w.save(Vec::new());

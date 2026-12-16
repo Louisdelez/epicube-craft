@@ -1193,7 +1193,7 @@ impl Server {
             host
         });
         // Regles : celles du fichier ; a defaut, un monde deja cree garde sa liberte d'avant, un monde neuf est en survie normale.
-        let rules = match dir.as_ref().map(|d| (d.join("regles.txt"), d.join("monde.bin").exists())) {
+        let rules = match dir.as_ref().map(|d| (d.join("regles.txt"), disque::existe(&d.join("monde.bin")))) {
             Some((file, old)) => match std::fs::read_to_string(&file) {
                 Ok(text) => shared::rules::Rules::parse(&text),
                 Err(_) if old => shared::rules::Rules::legacy(),
@@ -7888,11 +7888,7 @@ impl Server {
             }
         };
         match encode_player(&save) {
-            Some(data) => {
-                if let Err(e) = disque::ecrire_en_gardant(&path, &data) {
-                    eprintln!("Echec de la sauvegarde de {} : {e}", c.name);
-                }
-            }
+            Some(data) => disque::ecrire_en_gardant_plus_tard(path, data),
             None => eprintln!("Echec de la sauvegarde de {}", c.name),
         }
     }

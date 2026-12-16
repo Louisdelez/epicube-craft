@@ -147,8 +147,10 @@ impl Server {
             || scene.bodies.iter().any(|b| mk::hostile(b.kind) && near(b.pos, ALERT));
         // Le sommeil : le jour, a l'abri du ciel, sans orage, rien d'inquietant.
         let head = cell(m.pos + Vec3::Y * m.dims().1);
-        let sheltered = self.light_levels(head, true, 0).0 <= 14;
-        let can_sleep = self.is_day() && !(self.weather.rain && self.weather.thunder) && sheltered && !alert && m.on_ground && m.pet.prey.is_none() && m.leash.head.is_none();
+        // L'abri (la lumiere du ciel sous 15) n'est cherche qu'en dernier, et pas quand le ciel tombe tout droit sur
+        // sa tete (n° 120 : c'etait la moitie du temps des creatures, avec des centaines de kitsune).
+        let sheltered = || self.sky_straight(head) < 15 && self.light_levels(head, true, 0).0 <= 14;
+        let can_sleep = self.is_day() && !(self.weather.rain && self.weather.thunder) && !alert && m.on_ground && m.pet.prey.is_none() && m.leash.head.is_none() && sheltered();
         if m.kitsune.sleeping {
             if can_sleep {
                 if self.rng.range(0, 200) == 0 {
