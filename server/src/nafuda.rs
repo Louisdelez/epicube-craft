@@ -9,7 +9,7 @@ const FILE: &str = "noms.bin";
 
 /// Les noms gardes dans la sauvegarde (aucun si elle n'en a pas, ou s'il est illisible).
 pub(crate) fn load(dir: &Option<PathBuf>) -> HashMap<u64, String> {
-    let Some(data) = dir.as_ref().and_then(|d| std::fs::read(d.join(FILE)).ok()) else { return HashMap::new() };
+    let Some(data) = dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(FILE))) else { return HashMap::new() };
     bincode::deserialize::<Vec<(u64, String)>>(&data).map(|v| v.into_iter().collect()).unwrap_or_default()
 }
 
@@ -62,9 +62,7 @@ impl Server {
         let Some(dir) = &self.save_dir else { return };
         let list: Vec<(&u64, &String)> = self.names.iter().collect();
         if let Ok(body) = bincode::serialize(&list) {
-            if let Err(e) = disque::ecrire_en_gardant(&dir.join(FILE), &body) {
-                eprintln!("Echec de la sauvegarde des noms : {e}");
-            }
+            disque::ecrire_en_gardant_plus_tard(dir.join(FILE), body);
         }
     }
 

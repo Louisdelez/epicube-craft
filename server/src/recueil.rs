@@ -21,7 +21,7 @@ impl Server {
 
     pub(crate) fn load_recueil(&mut self, id: u32) {
         let Some(account) = self.clients.get(&id).map(|c| c.account) else { return };
-        let keys: Vec<u64> = self.recueil_path(&account).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let keys: Vec<u64> = self.recueil_path(&account).and_then(|p| crate::disque::lire_seulement(&p).and_then(|d| String::from_utf8(d).ok())).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         if let Some(c) = self.clients.get_mut(&id) {
             c.recueil = keys.into_iter().collect();
             c.recueil_seen.clear();
@@ -39,9 +39,7 @@ impl Server {
         let mut keys: Vec<u64> = c.recueil.iter().copied().collect();
         keys.sort_unstable();
         let text = serde_json::to_string(&keys).unwrap_or_default();
-        if let Err(e) = crate::disque::ecrire_en_gardant(&path, text.as_bytes()) {
-            eprintln!("Echec de l'ecriture du recueil de {} : {e}", c.name);
-        }
+        crate::disque::ecrire_en_gardant_plus_tard(path, text.into_bytes());
     }
 
     /// Tout le recueil part au joueur (a l'arrivee, ou quand on lui en retire).

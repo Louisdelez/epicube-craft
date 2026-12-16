@@ -30,7 +30,7 @@ pub(crate) struct Maps {
 
 /// Les cartes gardees dans la sauvegarde.
 pub(crate) fn load(dir: &Option<PathBuf>) -> Maps {
-    let Some(data) = dir.as_ref().and_then(|d| std::fs::read(d.join(FILE)).ok()) else { return Maps::default() };
+    let Some(data) = dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(FILE))) else { return Maps::default() };
     let (next, list) = bincode::deserialize::<(u32, Vec<(u32, MapData)>)>(&data).unwrap_or_default();
     Maps { next, all: list.into_iter().filter(|(_, m)| m.px.len() == ezu::SIZE * ezu::SIZE).map(|(k, m)| (k, Map::new(m))).collect() }
 }
@@ -58,9 +58,7 @@ impl Server {
         let mut list: Vec<(u32, &MapData)> = self.maps.all.iter().map(|(k, m)| (*k, &m.data)).collect();
         list.sort_by_key(|x| x.0);
         if let Ok(body) = bincode::serialize(&(self.maps.next, list)) {
-            if let Err(e) = disque::ecrire_en_gardant(&dir.join(FILE), &body) {
-                eprintln!("Echec de la sauvegarde des ezu : {e}");
-            }
+            disque::ecrire_en_gardant_plus_tard(dir.join(FILE), body);
         }
     }
 

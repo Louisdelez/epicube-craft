@@ -32,7 +32,7 @@ fn cell_of(p: Vec3) -> [i32; 3] {
 
 /// Le registre garde dans la sauvegarde rejoint celui du jeu.
 pub(crate) fn load(dir: &Option<PathBuf>) {
-    let Some(data) = dir.as_ref().and_then(|d| std::fs::read(d.join(FILE)).ok()) else { return };
+    let Some(data) = dir.as_ref().and_then(|d| crate::disque::lire_seulement(&d.join(FILE))) else { return };
     for (k, v) in bincode::deserialize::<Vec<(u64, Vec<u64>)>>(&data).unwrap_or_default() {
         hanabi::insert(k, v);
     }
@@ -47,9 +47,7 @@ impl Server {
             return;
         }
         if let Ok(body) = bincode::serialize(&list) {
-            if let Err(e) = disque::ecrire_en_gardant(&dir.join(FILE), &body) {
-                eprintln!("Echec de la sauvegarde des hanabi : {e}");
-            }
+            disque::ecrire_en_gardant_plus_tard(dir.join(FILE), body);
         }
     }
 

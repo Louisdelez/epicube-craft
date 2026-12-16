@@ -14,7 +14,7 @@ impl Server {
 
     pub(crate) fn load_kiroku(&mut self, id: u32) {
         let Some(account) = self.clients.get(&id).map(|c| c.account) else { return };
-        let stats = self.kiroku_path(&account).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| Stats::from_json(&t)).unwrap_or_default();
+        let stats = self.kiroku_path(&account).and_then(|p| crate::disque::lire_seulement(&p).and_then(|d| String::from_utf8(d).ok())).map(|t| Stats::from_json(&t)).unwrap_or_default();
         if let Some(c) = self.clients.get_mut(&id) {
             c.kiroku = stats;
         }
@@ -26,9 +26,7 @@ impl Server {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = crate::disque::ecrire_en_gardant(&path, c.kiroku.to_json().as_bytes()) {
-            eprintln!("Echec de l'ecriture du carnet de {} : {e}", c.name);
-        }
+        crate::disque::ecrire_en_gardant_plus_tard(path, c.kiroku.to_json().into_bytes());
     }
 
     /// Ajoute `n` a un compteur general du joueur.
