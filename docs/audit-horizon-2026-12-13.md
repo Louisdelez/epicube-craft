@@ -82,7 +82,7 @@ Légende : ✅ fait · 🟡 en partie · ❌ à faire · ➖ ne nous concerne pa
 | # | Ce que fait Horizon | Chez nous | État |
 |---|---|---|---|
 | 37 | Textures en couches (tableau de textures) | Fait (8 couches de 2048²) | ✅ |
-| 38 | Budget de mémoire vidéo pour les textures (256 Mo, moins sur les petites machines) ; packs haute définition réduits automatiquement | En partie le 13/12 : sur une puce graphique intégrée, l'atlas double du 128 × 128 n'est pas créé (≈ 700 Mo évités ; `EPICUBE_HD=oui` le force) ; pas de budget chiffré ni de réduction des packs | 🟡 |
+| 38 | Budget de mémoire vidéo pour les textures (256 Mo, moins sur les petites machines) ; packs haute définition réduits automatiquement | En partie le 13/12 : sur une puce graphique intégrée, l'atlas double du 128 × 128 n'est pas créé (≈ 700 Mo évités ; `EPICUBE_HD=oui` le force) ; Le 16/12, le budget est chiffré (`gfx::atlas_budget`) : 256 Mo sur une puce intégrée, comme Horizon, 1 Go sur une carte à elle ; l'atlas ordinaire en prend ≈ 180 Mo, le double ≈ 720 Mo, créé seulement s'il tient. Un pack plus fin que le 128 (256, 512… jusqu'à 4096) n'est plus refusé : il est réduit au 128 à sa lecture, chaque pixel pesé par son opacité (`assets::reduce`, test `un_pack_trop_fin_se_reduit_au_128`) | ✅ |
 | 39 | Mipmaps qui gardent la couverture des feuilles et grilles au loin, moyennes en lumière linéaire | Fait le 13/12 : dans les tuiles découpées (feuilles, grilles, plantes), chaque niveau réduit garde la part de pixels opaques du niveau 0 ; moyennes faites en lumière linéaire | ✅ |
 | 40 | Textures animées sans renvoi d'images | Fait (eau, lave, feu dans le shader) | ✅ |
 

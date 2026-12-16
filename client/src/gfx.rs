@@ -1703,6 +1703,23 @@ fn mips_for(k: usize) -> u32 {
     MIPS + k.max(1).trailing_zeros()
 }
 
+/// n° 38 de l'audit Horizon : la memoire graphique que les textures peuvent prendre. Comme Horizon, 256 Mo sur une
+/// puce integree (elle la prend dans celle de l'ordinateur) ; 1 Go sur une carte a elle. Un pack plus fin que le 128
+/// est reduit au 128 a sa lecture (`assets::reduce`).
+pub fn atlas_budget(integrated: bool) -> u64 {
+    if integrated {
+        256 << 20
+    } else {
+        1 << 30
+    }
+}
+
+/// La memoire de l'atlas `k` fois plus grand que celui du jeu, avec ses niveaux de detail (≈ 180 Mo, 720 en 128).
+pub fn atlas_bytes(k: usize) -> u64 {
+    let side = (k * AT) as u64;
+    (0..mips_for(k)).map(|m| (side >> m).max(1).pow(2) * 4).sum::<u64>() * ATLAS_LAYERS as u64
+}
+
 /// Reduit une image RGBA carree de moitie ; la couleur est ponderee par l'opacite pour eviter les franges sombres.
 fn halve(src: &[u8], w: usize) -> Vec<u8> {
     halve_rect(src, w, w)
@@ -2119,12 +2136,13 @@ impl Gfx {
         crate::demarrage::step("surface");
         surface.configure(&device, &config);
 
-        // Atlas de textures ; en 128 (`texres`), deux fois plus grand, si la carte le permet. n° 38 : pas sur une puce
-        // integree, qui prend sa memoire graphique dans celle de l'ordinateur (pres de 700 Mo en 128) : l'atlas y garde
-        // sa taille ordinaire.
-        let small = info.device_type == wgpu::DeviceType::IntegratedGpu && std::env::var("EPICUBE_HD").map_or(true, |v| v != "oui");
+        // Atlas de textures ; en 128 (`texres`), deux fois plus grand, si la carte le permet et s'il tient dans son
+        // budget (n° 38, `atlas_budget`) : pas sur une puce integree, qui prend sa memoire graphique dans celle de
+        // l'ordinateur ; l'atlas y garde sa taille ordinaire.
+        let integrated = info.device_type == wgpu::DeviceType::IntegratedGpu;
+        let small = atlas_bytes(2) > atlas_budget(integrated) && std::env::var("EPICUBE_HD").map_or(true, |v| v != "oui");
         if small && crate::texres::scale() == 2 {
-            println!("Textures 128 x 128 : puce graphique integree, l'atlas garde sa taille ordinaire (EPICUBE_HD=oui pour forcer).");
+            println!("Textures 128 x 128 : l'atlas double ({} Mo) depasse le budget de cette carte ({} Mo), il garde sa taille ordinaire (EPICUBE_HD=oui pour forcer).", atlas_bytes(2) >> 20, atlas_budget(integrated) >> 20);
         }
         let k = if crate::texres::scale() == 2 && !small && device.limits().max_texture_dimension_2d >= 2 * AT as u32 { 2 } else { 1 };
         crate::texres::set_scale(k);

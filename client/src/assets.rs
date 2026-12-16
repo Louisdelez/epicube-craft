@@ -302,6 +302,33 @@ fn put_texture(img: &mut Img, tile: u16, rgba: &[u8], side: usize) {
     crate::texres::put_hd(tile, rgba.to_vec());
 }
 
+/// Reduit une image carree de `side` pixels a `to` (une puissance de deux plus petite) : chaque carre de pixels en
+/// donne un, pese par son opacite (un bord transparent ne fonce pas la couleur).
+fn reduce(rgba: &[u8], side: usize, to: usize) -> Vec<u8> {
+    let k = side / to;
+    let mut out = vec![0u8; to * to * 4];
+    for y in 0..to {
+        for x in 0..to {
+            let (mut c, mut a) = ([0u64; 3], 0u64);
+            for dy in 0..k {
+                for dx in 0..k {
+                    let i = ((y * k + dy) * side + x * k + dx) * 4;
+                    let al = rgba[i + 3] as u64;
+                    a += al;
+                    for n in 0..3 {
+                        c[n] += rgba[i + n] as u64 * al;
+                    }
+                }
+            }
+            let o = (y * to + x) * 4;
+            if a > 0 {
+                out[o..o + 4].copy_from_slice(&[(c[0] / a) as u8, (c[1] / a) as u8, (c[2] / a) as u8, (a / (k * k) as u64) as u8]);
+            }
+        }
+    }
+    out
+}
+
 pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
     let mut log = Vec::new();
     let atlas = dir.join("textures").join("atlas.png");
@@ -382,7 +409,13 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
                     put_texture(img, tile, &rgba, w);
                     files += 1;
                 }
-                Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels (il faut un carre de 8, 16, 32, 64 ou 128)", path.display())),
+                // n° 38 de l'audit Horizon : un pack plus fin que le 128 (256, 512...) est reduit au 128, le plus fin que
+                // garde l'atlas : la memoire graphique des textures reste bornee (voir `gfx::ATLAS_BUDGET`).
+                Ok((rgba, w, h)) if w == h && w > 128 && w <= 4096 && w.is_power_of_two() && (tile as usize) < crate::atlas::PAGES * 1024 => {
+                    put_texture(img, tile, &reduce(&rgba, w, 128), 128);
+                    files += 1;
+                }
+                Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels (il faut un carre de 8, 16, 32, 64, 128 pixels ou plus, en puissance de deux)", path.display())),
                 Err(e) => log.push(format!("{} illisible : {e}", path.display())),
             }
         }
@@ -439,6 +472,29 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::{atlas, models};
+
+    /// n° 38 : une texture plus fine que le 128 se reduit au 128 ; un pixel transparent ne fonce pas sa couleur, et
+    /// le budget de la memoire graphique ne laisse l'atlas double qu'aux cartes qui ont la leur.
+    #[test]
+    fn un_pack_trop_fin_se_reduit_au_128() {
+        let side = 512;
+        let mut px = vec![0u8; side * side * 4];
+        for y in 0..side {
+            for x in 0..side {
+                let i = (y * side + x) * 4;
+                // Des carres de 4 pixels, rouges ou bleus ; dans les rouges, un pixel sur deux est transparent.
+                let red = (x / 4 + y / 4) % 2 == 0;
+                px[i..i + 4].copy_from_slice(&if red { if x % 2 == 0 { [255, 0, 0, 255] } else { [0, 0, 0, 0] } } else { [0, 0, 255, 255] });
+            }
+        }
+        let out = reduce(&px, side, 128);
+        assert_eq!(out.len(), 128 * 128 * 4);
+        assert_eq!(&out[0..4], &[255, 0, 0, 127]);
+        assert_eq!(&out[4..8], &[0, 0, 255, 255]);
+        assert!(crate::gfx::atlas_bytes(1) <= crate::gfx::atlas_budget(true));
+        assert!(crate::gfx::atlas_bytes(2) > crate::gfx::atlas_budget(true));
+        assert!(crate::gfx::atlas_bytes(2) <= crate::gfx::atlas_budget(false));
+    }
 
     /// Un atlas exporte avant l'arrivee d'un bloc garde la texture que le code lui dessine, et rien ne la recouvre.
     #[test]
