@@ -788,6 +788,14 @@ impl Server {
     }
 
     pub(crate) fn random_tick(&mut self, p: [i32; 3]) {
+        // n° 120 : un bloc qui ne reagit pas s'en va tout de suite, sans passer devant chaque cas.
+        if self.world.get(p).is_some_and(|(b, _)| ticks_randomly(b) || b == WATER) {
+            self.random_tick_cases(p);
+        }
+    }
+
+    /// Le tick au hasard, cas par cas.
+    fn random_tick_cases(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p) else { return };
         // Tout bloc traite ici est dans `ticks_randomly` (l'eau, pour le kombu, a part) : sinon sa tranche peut etre
         // sautee (test `ticks_randomly_names_every_block_that_reacts`).
@@ -1015,7 +1023,7 @@ mod parked_tests {
                 srv.world.ticks.clear();
                 srv.world.ticked.clear();
                 for _ in 0..8 {
-                    srv.random_tick(p);
+                    srv.random_tick_cases(p);
                 }
                 assert_eq!(srv.world.get(p), before, "bloc {b}, meta {m}");
                 assert!(srv.world.changes.is_empty() && srv.world.ticks.is_empty() && srv.mobs.len() == mobs, "bloc {b}, meta {m}");

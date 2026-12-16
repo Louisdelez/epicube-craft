@@ -568,7 +568,7 @@ impl Server {
         let (x0, x1) = ((pos.x - hw + E).floor() as i32, (pos.x + hw - E).floor() as i32);
         let (y0, y1) = ((pos.y + E).floor() as i32, (pos.y + h - E).floor() as i32);
         let (z0, z1) = ((pos.z - hw + E).floor() as i32, (pos.z + hw - E).floor() as i32);
-        self.world.any_in_box([x0, y0, z0], [x1, y1, z1], |k, _| k == b)
+        self.world.box_has([x0, y0, z0], [x1, y1, z1], b)
     }
 
     /// Une culture ancienne grandit d'un age (TorchflowerCropBlock, PitcherCropBlock.grow) : la pousse de kagaribibana

@@ -85,6 +85,7 @@ Le jeu laisse le monde se charger, mesure pendant dix secondes en cadence libre,
 | `EPICUBE_PHOTO=<fichier.png>` | enregistre l'image du jeu après `EPICUBE_PHOTO_DELAI` secondes (10 par défaut), puis quitte |
 | `EPICUBE_BENCH=<secondes>` | mode mesure (voir ci-dessus) |
 | `EPICUBE_FULL=1` | avec la mesure : passe en plein écran |
+| `EPICUBE_CHRONO_SERVEUR=1` | toutes les 200 ticks, le serveur écrit le temps moyen de chaque étape de son tick, et combien de créatures vivent dans la distance de simulation |
 | `EPICUBE_BACKEND=vulkan` \| `metal` \| `auto` | choisit le moteur graphique (Vulkan d'abord par défaut, puis celui du système) |
 | `RUST_LOG=warn` | affiche les journaux du moteur graphique |
 

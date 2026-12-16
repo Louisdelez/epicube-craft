@@ -1,5 +1,6 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
+mod chrono;
 mod akagane;
 mod arbres;
 mod banniere;
@@ -6768,7 +6769,9 @@ impl Server {
         // gekka bijin eclos s'empoisonne si elle ne l'est pas deja (EyeblossomBlock.entityInside) ; rien en paisible.
         if self.rules.difficulty != shared::rules::PEACEFUL {
             let mut hit: Vec<(u32, fx::Effect)> = Vec::new();
-            for m in self.mobs.iter().filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind) && !matches!(m.kind, shared::mobs::YOROI_KAKE | shared::mobs::REISEKI)) {
+            // Seules celles qui vivent ce tick (Entity.checkInsideBlocks, dans son tick).
+            let sim = self.simulated();
+            for m in self.mobs.iter().filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind) && !matches!(m.kind, shared::mobs::YOROI_KAKE | shared::mobs::REISEKI) && Self::lives_in(&sim, m.pos)) {
                 let (hw, h) = m.dims();
                 if self.touches_block(m.pos, hw, h, shared::flowers::KURO_HIGANBANA) {
                     hit.push((m.id, fx::Effect::new(fx::WITHER, 0, 40)));
@@ -7218,6 +7221,7 @@ impl Server {
     // ---------------------------------------------------------------- boucle
 
     fn tick(&mut self) {
+        crate::chrono::debut();
         self.tick += 1;
         // G12 : `/rythme geler` : ni le temps, ni la meteo, ni les creatures, ni les blocs n'avancent (sauf un pas).
         self.frozen = self.frozen_now();
@@ -7231,24 +7235,35 @@ impl Server {
         }
         if !self.frozen {
             self.tick_weather();
+            crate::chrono::mark("tick_weather");
         }
         self.border_tick();
+        crate::chrono::mark("border_tick");
         self.functions_tick();
+        crate::chrono::mark("functions_tick");
         self.swirl_tick();
+        crate::chrono::mark("swirl_tick");
         self.tab_tick();
+        crate::chrono::mark("tab_tick");
         self.spectate_tick();
+        crate::chrono::mark("spectate_tick");
         if self.tick % TPS as u64 == 5 {
             self.idle_tick();
+            crate::chrono::mark("idle_tick");
         }
         // G12 : les criteres du tableau, le decor des noms.
         if self.tick % TPS as u64 == 3 {
             self.scores_tick();
+            crate::chrono::mark("scores_tick");
         }
         if self.tick % TPS as u64 == 11 {
             self.check_connections();
+            crate::chrono::mark("check_connections");
         }
         self.decor_tick();
+        crate::chrono::mark("decor_tick");
         self.tick_sleep();
+        crate::chrono::mark("tick_sleep");
         for dim in 0..3u8 {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
             self.empty[dim as usize] = if used { 0 } else { self.empty[dim as usize].saturating_add(1) };
@@ -7256,16 +7271,23 @@ impl Server {
             self.enter(dim);
             if used || !self.world.chunks.is_empty() || !self.world.updates.is_empty() || !self.world.ticks.is_empty() {
                 self.tick_realm();
+                crate::chrono::mark("tick_realm");
                 self.flush();
+                crate::chrono::mark("flush");
             }
         }
         self.tick_hooks();
+        crate::chrono::mark("tick_hooks");
         self.tick_gliders();
+        crate::chrono::mark("tick_gliders");
         if self.tick % TPS as u64 == 7 {
             self.tell_hanabi();
+            crate::chrono::mark("tell_hanabi");
             self.tell_bearings();
+            crate::chrono::mark("tell_bearings");
         }
         self.tick_veils();
+        crate::chrono::mark("tick_veils");
         if self.mods.is_some() {
             for (dim, kind, skin, pos) in std::mem::take(&mut self.mod_deaths) {
                 self.enter(dim);
@@ -7281,7 +7303,10 @@ impl Server {
         }
         if self.tick % (30 * TPS as u64) == 0 && !self.ordres.autosave_off {
             self.save_all();
+            crate::chrono::mark("save_all");
         }
+        crate::chrono::mark("sauvegarde et heure");
+        crate::chrono::fin();
     }
 
     /// Un tick de la dimension active.
@@ -7300,60 +7325,105 @@ impl Server {
         // circuits, ticks programmes et aleatoires) continuent.
         if self.asleep {
             self.tick_blocks();
+            crate::chrono::mark("tick_blocks");
             return;
         }
         self.tick_rockets();
+        crate::chrono::mark("tick_rockets");
         self.tick_eyes();
+        crate::chrono::mark("tick_eyes");
         self.tick_dojo();
+        crate::chrono::mark("tick_dojo");
         self.gear_tick();
+        crate::chrono::mark("gear_tick");
         // G105 : les anciens blocs accroches deviennent des entites ; chacune verifie qu'elle tient.
         self.settle_hangings();
+        crate::chrono::mark("settle_hangings");
         self.tick_hanging();
+        crate::chrono::mark("tick_hanging");
         if self.tick % TPS as u64 == 7 {
             self.check_lodestones();
+            crate::chrono::mark("check_lodestones");
         }
         self.tick_ezu();
+        crate::chrono::mark("tick_ezu");
         self.tick_furnaces();
+        crate::chrono::mark("tick_furnaces");
         self.tick_brewers();
+        crate::chrono::mark("tick_brewers");
         self.tick_clouds();
+        crate::chrono::mark("tick_clouds");
         self.tick_irori();
+        crate::chrono::mark("tick_irori");
         self.tick_drops();
+        crate::chrono::mark("tick_drops");
         self.tick_orbs();
+        crate::chrono::mark("tick_orbs");
         self.tick_survival();
+        crate::chrono::mark("tick_survival");
         self.tick_leashes();
+        crate::chrono::mark("tick_leashes");
         self.tick_mobs();
+        crate::chrono::mark("tick_mobs");
         self.cram();
+        crate::chrono::mark("cram");
         self.cart_push();
+        crate::chrono::mark("cart_push");
         self.orochi_bar();
+        crate::chrono::mark("orochi_bar");
         self.tick_toro();
+        crate::chrono::mark("tick_toro");
         self.tick_kanju();
+        crate::chrono::mark("tick_kanju");
         self.tick_vibrations();
+        crate::chrono::mark("tick_vibrations");
         self.tick_goke();
+        crate::chrono::mark("tick_goke");
         self.tick_funki();
+        crate::chrono::mark("tick_funki");
         self.tick_raids();
+        crate::chrono::mark("tick_raids");
         self.tick_charges();
+        crate::chrono::mark("tick_charges");
         self.tick_seats();
+        crate::chrono::mark("tick_seats");
         self.steed_hud();
+        crate::chrono::mark("steed_hud");
         self.tick_wagons();
+        crate::chrono::mark("tick_wagons");
         self.tick_hives();
+        crate::chrono::mark("tick_hives");
         if !self.trials.is_empty() {
             self.tick_trials();
+            crate::chrono::mark("tick_trials");
         }
         if self.series.is_some() {
             self.tick_series();
+            crate::chrono::mark("tick_series");
         }
         self.natural_spawn();
+        crate::chrono::mark("natural_spawn");
         self.tick_projs();
+        crate::chrono::mark("tick_projs");
         self.random_ticks();
+        crate::chrono::mark("random_ticks");
         self.tick_updates();
+        crate::chrono::mark("tick_updates");
         self.tick_falling();
+        crate::chrono::mark("tick_falling");
         self.tick_circuits();
+        crate::chrono::mark("tick_circuits");
         self.tick_primed();
+        crate::chrono::mark("tick_primed");
         if self.tick % TPS as u64 == 0 {
             self.tick_sundials();
+            crate::chrono::mark("tick_sundials");
             self.spawn_cycle();
+            crate::chrono::mark("spawn_cycle");
             self.send_waypoints();
+            crate::chrono::mark("send_waypoints");
             self.breed_cycle();
+            crate::chrono::mark("breed_cycle");
         }
     }
 

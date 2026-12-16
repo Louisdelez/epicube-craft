@@ -1274,23 +1274,25 @@ impl World {
         Some((c.c.b[i], c.c.m[i]))
     }
 
-    /// Un bloc de la boite de `lo` a `hi` (bornes comprises) satisfait-il `f` ? Une case hors du monde ou d'un chunk
-    /// absent compte pour de l'air, comme `get(..).unwrap_or(AIR)`. n° 120 : le chunk n'est cherche qu'une fois par
-    /// colonne.
-    pub fn any_in_box(&self, lo: [i32; 3], hi: [i32; 3], f: impl Fn(blocks::B, u8) -> bool) -> bool {
+    /// Le bloc `b` (pas l'air) est-il dans la boite de `lo` a `hi` (bornes comprises) ? n° 120 : le chunk n'est cherche qu'une fois par colonne, et une tranche dont la palette ne tient pas
+    /// `b` n'est pas lue.
+    pub fn box_has(&self, lo: [i32; 3], hi: [i32; 3], b: blocks::B) -> bool {
+        debug_assert!(b != blocks::AIR, "l'air hors du monde n'est pas compte");
+        let (y0, y1) = (lo[1].max(0), hi[1].min(H as i32 - 1));
+        if y0 > y1 {
+            return false;
+        }
         for x in lo[0]..=hi[0] {
             for z in lo[2]..=hi[2] {
-                let c = self.chunks.get(&key_of([x, 0, z]));
-                for y in lo[1]..=hi[1] {
-                    let v = match c {
-                        Some(c) if (0..H as i32).contains(&y) => {
-                            let i = idx((x & 15) as usize, y as usize, (z & 15) as usize);
-                            (c.c.b[i], c.c.m[i])
+                let Some(c) = self.chunks.get(&key_of([x, 0, z])) else { continue };
+                for s in y0 as usize / 16..=y1 as usize / 16 {
+                    if !c.c.b.may_hold(s, |k| k == b) {
+                        continue;
+                    }
+                    for y in (s * 16).max(y0 as usize)..=(s * 16 + 15).min(y1 as usize) {
+                        if c.c.b[idx((x & 15) as usize, y, (z & 15) as usize)] == b {
+                            return true;
                         }
-                        _ => (blocks::AIR, 0),
-                    };
-                    if f(v.0, v.1) {
-                        return true;
                     }
                 }
             }
@@ -1563,6 +1565,35 @@ impl BlockSource for World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// n° 120 : `box_has`, qui saute les tranches dont la palette ne tient pas le bloc, trouve ce que trouve la
+    /// lecture de chaque case.
+    #[test]
+    fn box_has_trouve_ce_que_trouve_chaque_case() {
+        let mut w = World::open(77, None, 0);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                w.ensure((dx, dz));
+            }
+        }
+        let rare = shared::flowers::KURO_HIGANBANA;
+        for i in 0..30 {
+            let (x, z) = ((i * 7) % 40 - 20, (i * 11) % 40 - 20);
+            let top = w.column_find(x, z, |b, _| b != blocks::AIR).unwrap_or(64);
+            w.set([x, top + 1, z], rare, 0);
+        }
+        let mut rng = shared::util::Rng::new(3);
+        for _ in 0..3000 {
+            let (x, z) = (rng.range(-24, 24), rng.range(-24, 24));
+            let top = w.column_find(x, z, |b, _| b != blocks::AIR).unwrap_or(64);
+            let lo = [x, top + rng.range(-3, 3), z];
+            let hi = [x + rng.range(0, 3), lo[1] + rng.range(0, 3), z + rng.range(0, 3)];
+            for b in [rare, blocks::STONE, blocks::WATER] {
+                let naive = (lo[1]..=hi[1]).any(|y| (lo[2]..=hi[2]).any(|z| (lo[0]..=hi[0]).any(|x| w.get([x, y, z]).unwrap_or((blocks::AIR, 0)).0 == b)));
+                assert_eq!(w.box_has(lo, hi, b), naive, "{lo:?} {hi:?} {b}");
+            }
+        }
+    }
 
     /// n° 120 : les cases qu'`ensure` examine (`marks_of`) couvrent tout ce que son ancien parcours de chaque bloc
     /// retenait, quelle que soit la metadonnee.

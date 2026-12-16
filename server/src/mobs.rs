@@ -1615,6 +1615,31 @@ impl Server {
         self.world.get(c).is_some_and(|(b, _)| b == AIR) && !overlaps(&self.world, pos, hw, h)
     }
 
+    /// G29 : les chunks ou les creatures vivent : la distance de simulation de chaque joueur (sans depasser ce qu'il
+    /// voit), et les chunks gardes charges, comme les entites de Minecraft ; None sans joueur dans la dimension, ou
+    /// tout ce qui est charge vit.
+    pub(crate) fn simulated(&self) -> Option<rustc_hash::FxHashSet<(i32, i32)>> {
+        let near: Vec<((i32, i32), i32)> = self.clients.values().filter(|c| c.ready && c.dim == self.dim).map(|c| (c.chunk(), c.sim.min(c.view.max(5)))).collect();
+        (!near.is_empty()).then(|| {
+            let mut keys = rustc_hash::FxHashSet::default();
+            for ((cx, cz), r) in near {
+                for dz in -r..=r {
+                    for dx in -r..=r {
+                        keys.insert((cx + dx, cz + dz));
+                    }
+                }
+            }
+            let dim = self.dim;
+            keys.extend(self.ordres.forced.iter().filter(|f| f.0 == dim).map(|f| (f.1, f.2)));
+            keys
+        })
+    }
+
+    /// La creature vit-elle ce tick (voir `simulated`) ?
+    pub(crate) fn lives_in(sim: &Option<rustc_hash::FxHashSet<(i32, i32)>>, pos: Vec3) -> bool {
+        sim.as_ref().is_none_or(|k| k.contains(&((pos.x.floor() as i32) >> 4, (pos.z.floor() as i32) >> 4)))
+    }
+
     pub(crate) fn tick_mobs(&mut self) {
         // n° 126 : les cases examinees par une recherche de chemin servent aux autres pendant ce tick.
         let _paths = shared::path::SharedTick::begin();
@@ -1690,11 +1715,14 @@ impl Server {
         let mut paths = PATHS_PER_TICK;
         // Ce que les compagnons consultent : maitres, joueurs, autres creatures.
         self.mejiro_shoulders();
+        crate::chrono::mark("avant : debut");
         let scene = self.pet_scene();
+        crate::chrono::mark("avant : pet_scene");
         // Les coffres que tiennent ouverts les karakuri : un autre y fait la queue.
         let golem_busy: Vec<(u32, [i32; 3])> = self.mobs.iter().filter_map(|m| m.karakuri.opened.map(|t| (m.id, t))).collect();
         // Les poissons les uns pour les autres (leurs bancs), et les corps qui font gonfler le fugu.
         let shoal = mer::shoal(&self.mobs);
+        crate::chrono::mark("avant : shoal");
         let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && !mk::spectral(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
         // Ou se tiennent les creatures : la sazae-oni ne s'y teleporte pas.
         let spots: Vec<Vec3> = self.mobs.iter().filter(|m| m.hp > 0.0).map(|m| m.pos).collect();
@@ -1702,13 +1730,16 @@ impl Server {
         self.folk_chat();
         self.folk_pickup();
         self.folk_love();
+        crate::chrono::mark("avant : folk");
         let mut held = self.held();
         self.folk_see_nio();
         let grudges = self.grudges();
+        crate::chrono::mark("avant : held grudges");
         // Le marchand ambulant : qui commerce avec lui (et d'ou), le delai de chacun pour ses kamoshika.
         self.trader_spawner();
         // Les bandes de nobushi (voir `nobushi`).
         self.patrol_spawner();
+        crate::chrono::mark("avant : spawners");
         let buyers: HashMap<u32, Vec3> = self.clients.values().filter_map(|c| self.trade_partner(c).map(|m| (m, Vec3::from(c.pos)))).collect();
         let peddlers: HashMap<u32, i64> = self.mobs.iter().filter(|m| m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| (m.id, m.peddle.left)).collect();
         // La cible de chaque onmyoji, que prennent ses shikigami.
@@ -1723,6 +1754,7 @@ impl Server {
         };
         // Les gama chassent les petits nuppeppo (voir `gama`).
         self.gama_hunt();
+        crate::chrono::mark("avant : raids quarry gama");
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1730,27 +1762,15 @@ impl Server {
         let hens: Vec<u32> = mobs.iter().filter(|m| m.kind == mk::CHICKEN && m.jockey && m.hp > 0.0).map(|m| m.id).collect();
         // Les cristaux reiseki, que le Ryujin voit (voir `ryujin`).
         let crystals: Vec<(u32, Vec3)> = mobs.iter().filter(|m| m.kind == mk::REISEKI && m.hp > 0.0).map(|m| (m.id, m.pos)).collect();
-        // G29 : les creatures ne vivent que dans la distance de simulation d'un joueur (ou dans un chunk garde charge),
-        // comme les entites de Minecraft ; sans joueur dans la dimension, tout ce qui est charge vit.
-        let sim: Option<rustc_hash::FxHashSet<(i32, i32)>> = {
-            let near: Vec<((i32, i32), i32)> = self.clients.values().filter(|c| c.ready && c.dim == self.dim).map(|c| (c.chunk(), c.sim.min(c.view.max(5)))).collect();
-            (!near.is_empty()).then(|| {
-                let mut keys = rustc_hash::FxHashSet::default();
-                for ((cx, cz), r) in near {
-                    for dz in -r..=r {
-                        for dx in -r..=r {
-                            keys.insert((cx + dx, cz + dz));
-                        }
-                    }
-                }
-                let dim = self.dim;
-                keys.extend(self.ordres.forced.iter().filter(|f| f.0 == dim).map(|f| (f.1, f.2)));
-                keys
-            })
-        };
+        let sim = self.simulated();
 
         // n° 121 : le budget de recherches de chemin, mis de cote pendant le tour d'une creature lointaine.
         let mut saved_paths: Option<u32> = None;
+        if crate::chrono::on() && self.tick % 200 == 0 {
+            let inside = sim.as_ref().map_or(mobs.len(), |k| mobs.iter().filter(|m| k.contains(&((m.pos.x.floor() as i32) >> 4, (m.pos.z.floor() as i32) >> 4))).count());
+            eprintln!("creatures : {} dont {inside} dans la distance de simulation", mobs.len());
+        }
+        crate::chrono::mark("creatures : avant la boucle");
         for m in mobs.iter_mut() {
             if let Some(p) = saved_paths.take() {
                 paths = p;
@@ -3051,6 +3071,7 @@ impl Server {
             }
         }
 
+        crate::chrono::mark("creatures : la boucle");
         // Le gyoshonin qui s'en va emmene les kamoshika qu'il tient.
         let gone: Vec<u32> = mobs.iter().filter(|m| m.dead && m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| m.id).collect();
         for m in mobs.iter_mut().filter(|m| m.peddle.llama && matches!(m.leash.to, Some(shared::proto::Tether::Mob(t)) if gone.contains(&t))) {

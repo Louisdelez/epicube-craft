@@ -116,29 +116,50 @@ impl Server {
         if max <= 0 {
             return;
         }
+        // Comme dans Minecraft (LivingEntity.pushEntities, dans le tick de l'entite) : seules les creatures qui vivent
+        // ce tick (dans la distance de simulation) s'ecrasent ; les autres comptent parmi les corps qui les serrent,
+        // s'ils sont assez pres : dans un chunk qui vit, ou juste a cote (un corps ne serre qu'a 2 blocs au plus).
+        let sim = self.simulated();
+        let around: Option<rustc_hash::FxHashSet<(i32, i32)>> = sim.as_ref().map(|k| k.iter().flat_map(|&(x, z)| (-1..=1).flat_map(move |dz| (-1..=1).map(move |dx| (x + dx, z + dz)))).collect());
+        let near_life = |p: Vec3| around.as_ref().is_none_or(|k| k.contains(&((p.x.floor() as i32) >> 4, (p.z.floor() as i32) >> 4)));
         let seated: rustc_hash::FxHashSet<u32> = self.mobs.iter().flat_map(|m| m.ride.seats.iter()).filter_map(|s| if let crate::bateau::Seat::Mob(id) = s { Some(*id) } else { None }).collect();
         // Les boites des corps (creatures vivantes, hors passagers) : (centre au sol, demi-largeur, hauteur).
-        let bodies: Vec<(u32, Vec3, f64, f64)> = self.mobs.iter().filter(|m| m.hp > 0.0 && !m.dead && !seated.contains(&m.id)).map(|m| {
+        let bodies: Vec<(u32, Vec3, f64, f64)> = self.mobs.iter().filter(|m| m.hp > 0.0 && !m.dead && near_life(m.pos) && !seated.contains(&m.id)).map(|m| {
             let (hw, h) = m.dims();
             (m.id, m.pos, hw, h)
         }).collect();
+        // n° 120 : les corps ranges par carres de 8 blocs ; un corps regarde, comme avant, ceux dont la case (le bloc
+        // sous ses pieds) est a 2 cases au plus de la sienne en x et en z, et s'arrete de compter a `max`.
+        const CELL: i32 = 8;
+        let foot = |p: Vec3| (p.x.floor() as i32, p.z.floor() as i32);
         let mut grid: rustc_hash::FxHashMap<(i32, i32), Vec<usize>> = Default::default();
         for (i, b) in bodies.iter().enumerate() {
-            grid.entry((b.1.x.floor() as i32, b.1.z.floor() as i32)).or_default().push(i);
+            let (x, z) = foot(b.1);
+            grid.entry((x.div_euclid(CELL), z.div_euclid(CELL))).or_default().push(i);
         }
         let touching = |at: Vec3, hw: f64, h: f64, me: Option<u32>| {
-            let (cx, cz) = (at.x.floor() as i32, at.z.floor() as i32);
+            let (cx, cz) = foot(at);
+            let (gx0, gx1, gz0, gz1) = ((cx - 2).div_euclid(CELL), (cx + 2).div_euclid(CELL), (cz - 2).div_euclid(CELL), (cz + 2).div_euclid(CELL));
+            // Moins de `max` corps dans les carres voisins : la limite ne peut pas etre atteinte.
+            let near: usize = (gz0..=gz1).flat_map(|gz| (gx0..=gx1).map(move |gx| (gx, gz))).map(|k| grid.get(&k).map_or(0, |v| v.len())).sum();
+            if (near as i32) < max {
+                return 0;
+            }
             let mut n = 0;
-            for dz in -2..=2 {
-                for dx in -2..=2 {
-                    for &j in grid.get(&(cx + dx, cz + dz)).into_iter().flatten() {
+            for gz in gz0..=gz1 {
+                for gx in gx0..=gx1 {
+                    for &j in grid.get(&(gx, gz)).into_iter().flatten() {
                         let o = &bodies[j];
-                        if Some(o.0) == me {
+                        let (ox, oz) = foot(o.1);
+                        if Some(o.0) == me || (ox - cx).abs() > 2 || (oz - cz).abs() > 2 {
                             continue;
                         }
                         let apart = (o.1.x - at.x).abs() >= o.2 + hw || (o.1.z - at.z).abs() >= o.2 + hw || o.1.y >= at.y + h || at.y >= o.1.y + o.3;
                         if !apart {
                             n += 1;
+                            if n >= max {
+                                return n;
+                            }
                         }
                     }
                 }
@@ -146,7 +167,7 @@ impl Server {
             n
         };
         let mut hurt = Vec::new();
-        for b in &bodies {
+        for b in bodies.iter().filter(|b| Self::lives_in(&sim, b.1)) {
             if touching(b.1, b.2, b.3, Some(b.0)) >= max && self.rng.range(0, 4) == 0 {
                 hurt.push(b.0);
             }
