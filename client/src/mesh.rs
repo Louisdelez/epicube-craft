@@ -431,18 +431,34 @@ struct Grilles {
 }
 
 fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i32, i32), C>, cx: i32, cz: i32, tint: Option<&Tints>, kept: Option<[&Light; 9]>, mask: u32) -> Option<MeshData> {
-    let mask = mask & ALL_SECTIONS;
-    if mask == 0 {
+    let asked = mask & ALL_SECTIONS;
+    if asked == 0 {
         return None;
     }
+    // Au-dessus de la plus haute tranche qui n'est pas toute d'air dans les neuf chunks, tout est de l'air : ces
+    // couches ne sont ni recopiees ni lues (n° 88 et 90), sauf une tranche d'air au-dessus, que lisent les faces du
+    // haut. Le chunk n'y a rien a dessiner, et ses tranches y sont ouvertes de toutes parts.
+    let mut used = 0usize;
+    for dz in -1..=1 {
+        for dx in -1..=1 {
+            let c: &Chunk = chunks.get(&(cx + dx, cz + dz))?.borrow();
+            if let Some(s) = (0..H / 16).rev().find(|&s| c.b.uniform(s) != Some(AIR)) {
+                used = used.max(s + 1);
+            }
+        }
+    }
+    let used = if SKIP.load(std::sync::atomic::Ordering::Relaxed) { ((used + 1) * 16).min(H) } else { H };
+    let mask = asked & if used >= H { ALL_SECTIONS } else { (1u32 << (used / 16)) - 1 };
     // Les couches a recopier : toutes pour calculer la lumiere, sinon celles des tranches demandees et deux de plus
     // de chaque cote (ce que le maillage d'un bloc lit autour de lui).
     let (ylo, yhi) = if kept.is_none() {
-        (0, H)
+        (0, used)
+    } else if mask == 0 {
+        (0, 0)
     } else {
         let first = mask.trailing_zeros() as usize;
         let last = 31 - mask.leading_zeros() as usize;
-        ((first * 16).saturating_sub(2), ((last + 1) * 16 + 2).min(H))
+        ((first * 16).saturating_sub(2), ((last + 1) * 16 + 2).min(used))
     };
     // Toutes les cases utiles de `bl` et `me` sont recopiees des neuf chunks ci-dessous : pas besoin de les vider.
     g.bl.resize(LAYER * H, 0);
@@ -496,7 +512,7 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
             }
         }
     } else {
-        light_from_scratch(g);
+        light_from_scratch(g, used);
         let mut flat = vec![0u8; 16 * 16 * H];
         for y in 0..H {
             for z in 0..16usize {
@@ -510,11 +526,19 @@ fn mesh_with<C: std::borrow::Borrow<Chunk>>(g: &mut Grilles, chunks: &HashMap<(i
     }
     let (bl, me): (&[B], &[u8]) = (&g.bl, &g.me);
     let (sky, blk): (&[u8], &[u8]) = (&g.sky, &g.blk);
-    mesh_body(out, bl, me, sky, blk, &wet, cx, cz, tint, mask)
+    let mut out = mesh_body(out, bl, me, sky, blk, &wet, cx, cz, tint, mask)?;
+    // Les tranches d'air laissees de cote : ouvertes de toutes parts.
+    for s in 0..crate::gfx::SECTIONS {
+        if asked >> s & 1 == 1 && mask >> s & 1 == 0 {
+            out.links[s] = (1 << 36) - 1;
+        }
+    }
+    Some(out)
 }
 
-/// La lumiere des neuf chunks de `g`, calculee de zero (ciel puis blocs).
-fn light_from_scratch(g: &mut Grilles) {
+/// La lumiere des neuf chunks de `g`, calculee de zero (ciel puis blocs) ; au-dessus de la couche `used`, tout est de
+/// l'air (pas recopie dans `g`).
+fn light_from_scratch(g: &mut Grilles, used: usize) {
     // Lumiere du ciel : plein jour au-dessus du premier obstacle de chaque colonne.
     g.sky.clear();
     g.sky.resize(LAYER * H, 0);
@@ -532,7 +556,7 @@ fn light_from_scratch(g: &mut Grilles) {
     };
     // n° 88 : au-dessus du plus haut bloc qui n'est pas de l'air, tout est de l'air en plein jour, rempli d'un coup ;
     // les colonnes ne se parcourent qu'en dessous, et les lumieres des blocs ne s'y cherchent qu'en dessous.
-    let ceiling = (0..H).rev().find(|&y| bl[y * LAYER..(y + 1) * LAYER].iter().any(|&b| b != AIR)).map_or(0, |y| y + 1);
+    let ceiling = (0..used).rev().find(|&y| bl[y * LAYER..(y + 1) * LAYER].iter().any(|&b| b != AIR)).map_or(0, |y| y + 1);
     sky[ceiling * LAYER..].fill(15);
     for z in 0..P {
         for x in 0..P {
@@ -1443,6 +1467,20 @@ mod tests {
             SKIP.store(true, Relaxed);
             let bytes = |m: &MeshData| (bytemuck::cast_slice::<Vtx, u8>(&m.ov).to_vec(), bytemuck::cast_slice::<Vtx, u8>(&m.tv).to_vec(), m.oi.clone(), m.oc.clone(), m.oi2.clone(), m.ti.clone(), m.marks, m.links, (0..16 * 16 * H).map(|i| if m.light.is_empty() { 0 } else { m.light.get(i) }).collect::<Vec<u8>>());
             assert!(bytes(&with) == bytes(&without), "chunk {ox}, {oz}");
+            // Avec la lumiere gardee, en entier ou quelques tranches (n° 90) : les couches d'air du haut laissees de
+            // cote ne changent rien non plus (les grilles du fil gardent ce que le maillage d'avant y a mis).
+            let light = with.light.clone();
+            let kept: [&Light; 9] = [&light; 9];
+            for mask in [ALL_SECTIONS, 1 << 5, 0b111 << 10, 1 << 13, 1 << 23] {
+                let with = mesh_sections(&chunks, ox, oz, None, Some(kept), mask);
+                SKIP.store(false, Relaxed);
+                let without = mesh_sections(&chunks, ox, oz, None, Some(kept), mask);
+                SKIP.store(true, Relaxed);
+                assert_eq!(with.is_some(), without.is_some(), "chunk {ox}, {oz}, tranches {mask:b}");
+                if let (Some(a), Some(b)) = (with, without) {
+                    assert!(bytes(&a) == bytes(&b), "chunk {ox}, {oz}, tranches {mask:b}");
+                }
+            }
         }
         assert!(skipped > 20 && wet > 0, "{skipped} tranches sautees, dont {wet} d'eau");
     }
@@ -1495,17 +1533,33 @@ mod tests {
         let kept: [&Light; 9] = std::array::from_fn(|k| &lights[&around[k]]);
         let avg = lights.values().map(|l: &Light| l.bytes()).sum::<usize>() / lights.len();
         println!("lumiere gardee : {avg} octets par chunk en moyenne, au lieu de {}", 16 * 16 * H);
+        // Une fois pour rien : les grilles de travail du fil sont allouees.
+        mesh_sections(&chunks, 0, 0, None, Some(kept), ALL_SECTIONS).unwrap();
+        const N: u32 = 20;
         let t = web_time::Instant::now();
-        let full = mesh_sections(&chunks, 0, 0, None, Some(kept), ALL_SECTIONS).unwrap();
-        println!("chunk entier, lumiere gardee : {:?} ({} carres)", t.elapsed(), full.ov.len() / 4);
+        let mut full = None;
+        for _ in 0..N {
+            full = mesh_sections(&chunks, 0, 0, None, Some(kept), ALL_SECTIONS);
+        }
+        let full = full.unwrap();
+        println!("chunk entier, lumiere gardee : {:?} ({} carres)", t.elapsed() / N, full.ov.len() / 4);
         let t = web_time::Instant::now();
-        mesh_chunk(&chunks, 0, 0, None).unwrap();
-        println!("chunk entier, lumiere calculee : {:?}", t.elapsed());
+        for _ in 0..N {
+            mesh_chunk(&chunks, 0, 0, None).unwrap();
+        }
+        println!("chunk entier, lumiere calculee : {:?}", t.elapsed() / N);
+        let mut sum = std::time::Duration::ZERO;
         for s in 0..crate::gfx::SECTIONS {
             let t = web_time::Instant::now();
-            let m = mesh_sections(&chunks, 0, 0, None, Some(kept), 1 << s).unwrap();
-            println!("tranche {s} : {:?} ({} carres)", t.elapsed(), m.ov.len() / 4 + m.tv.len() / 4);
+            let mut m = None;
+            for _ in 0..N {
+                m = mesh_sections(&chunks, 0, 0, None, Some(kept), 1 << s);
+            }
+            let m = m.unwrap();
+            sum += t.elapsed() / N;
+            println!("tranche {s} : {:?} ({} carres)", t.elapsed() / N, m.ov.len() / 4 + m.tv.len() / 4);
         }
+        println!("les {} tranches une a une : {sum:?}", crate::gfx::SECTIONS);
     }
 
     /// E2b : le dessus de l'herbe, l'eau et le feuillage prennent la teinte de leur pays ; les flancs de l'herbe et
