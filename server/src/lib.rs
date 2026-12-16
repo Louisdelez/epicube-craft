@@ -1110,6 +1110,9 @@ struct Server {
     /// `#minecraft:load` est parti.
     fonctions: HashMap<String, Vec<String>>,
     fonction_tags: HashMap<String, Vec<String>>,
+    /// Les etiquettes de fonctions qu'aucun paquet ne donne : `#minecraft:tick` est cherchee a chaque tick, et ses
+    /// fichiers absents ne se recherchent plus sur le disque avant le rechargement des paquets.
+    fonction_tags_absentes: std::collections::HashSet<String>,
     /// G101 : les paquets de donnees actifs et desactives.
     packs: paquets::Packs,
     fn_ret: Option<Result<i32, ()>>,
@@ -1255,6 +1258,7 @@ impl Server {
             blame_msg: None,
             fonctions: HashMap::new(),
             fonction_tags: HashMap::new(),
+            fonction_tags_absentes: Default::default(),
             packs: Default::default(),
             fn_ret: None,
             fn_depth: 0,

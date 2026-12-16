@@ -130,6 +130,7 @@ impl Server {
     pub(crate) fn packs_reload(&mut self) {
         self.fonctions.clear();
         self.fonction_tags.clear();
+        self.fonction_tags_absentes.clear();
         self.fn_loaded = false;
     }
 

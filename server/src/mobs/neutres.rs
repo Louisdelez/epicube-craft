@@ -116,13 +116,13 @@ impl Server {
         if max <= 0 {
             return;
         }
-        let seated: std::collections::HashSet<u32> = self.mobs.iter().flat_map(|m| m.ride.seats.iter()).filter_map(|s| if let crate::bateau::Seat::Mob(id) = s { Some(*id) } else { None }).collect();
+        let seated: rustc_hash::FxHashSet<u32> = self.mobs.iter().flat_map(|m| m.ride.seats.iter()).filter_map(|s| if let crate::bateau::Seat::Mob(id) = s { Some(*id) } else { None }).collect();
         // Les boites des corps (creatures vivantes, hors passagers) : (centre au sol, demi-largeur, hauteur).
         let bodies: Vec<(u32, Vec3, f64, f64)> = self.mobs.iter().filter(|m| m.hp > 0.0 && !m.dead && !seated.contains(&m.id)).map(|m| {
             let (hw, h) = m.dims();
             (m.id, m.pos, hw, h)
         }).collect();
-        let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        let mut grid: rustc_hash::FxHashMap<(i32, i32), Vec<usize>> = Default::default();
         for (i, b) in bodies.iter().enumerate() {
             grid.entry((b.1.x.floor() as i32, b.1.z.floor() as i32)).or_default().push(i);
         }

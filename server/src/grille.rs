@@ -1,7 +1,7 @@
 //! n° 125 de l'audit Horizon : une grille de points (les joueurs d'une dimension), refaite a chaque tick, pour
 //! trouver ce qui est pres d'une place sans parcourir tous les points.
 use glam::DVec3 as Vec3;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 /// Au-dela, la grille ; en dessous, un parcours de tous les points est aussi rapide.
 const FEW: usize = 8;
@@ -16,7 +16,7 @@ impl Grille {
     /// Les points (numero, place), ranges par cases de `cell` blocs en x et z.
     pub fn new(cell: f64, points: impl IntoIterator<Item = (usize, Vec3)>) -> Grille {
         let points: Vec<(usize, Vec3)> = points.into_iter().collect();
-        let mut map: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        let mut map: HashMap<(i32, i32), Vec<usize>> = HashMap::default();
         if points.len() > FEW {
             for (i, p) in points.iter().enumerate() {
                 map.entry(Self::key(cell, p.1)).or_default().push(i);

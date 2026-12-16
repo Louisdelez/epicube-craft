@@ -108,6 +108,7 @@ impl Server {
             }
             let values = match self.fonction_tags.get(&tag) {
                 Some(v) => v.clone(),
+                None if self.fonction_tags_absentes.contains(&tag) => continue,
                 None => {
                     let Some((ns, path)) = tag.split_once(':') else { continue };
                     // G101 : les valeurs de tous les paquets actifs, du moins prioritaire au plus prioritaire ;
@@ -124,6 +125,7 @@ impl Server {
                         list.extend(v.get("values").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|e| e.as_str().or_else(|| e.get("id").and_then(|i| i.as_str())).map(str::to_string)).collect::<Vec<_>>()).unwrap_or_default());
                     }
                     if !any {
+                        self.fonction_tags_absentes.insert(tag);
                         continue;
                     }
                     self.fonction_tags.insert(tag.clone(), list.clone());
