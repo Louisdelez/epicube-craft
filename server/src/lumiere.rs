@@ -81,8 +81,15 @@ impl Server {
         let Some(ch) = self.world.chunks.get(&(p[0].div_euclid(16), p[2].div_euclid(16))) else { return 0 };
         let (x, z) = ((p[0] & 15) as usize, (p[2] & 15) as usize);
         let mut v = 15u8;
-        for y in p[1] as usize..H {
+        let mut y = p[1] as usize;
+        while y < H {
+            // n° 120 : une tranche toute d'air ne retient rien : sautee d'un coup.
+            if y % 16 == 0 && ch.c.b.uniform(y / 16) == Some(AIR) {
+                y += 16;
+                continue;
+            }
             let d = damp(ch.c.b[idx(x, y, z)]);
+            y += 1;
             if d >= 15 {
                 return 0;
             }
@@ -162,7 +169,12 @@ impl Server {
             let (x, z) = ((c[0] & 15) as usize, (c[2] & 15) as usize);
             let mut v = 15u8;
             let mut dimmed = false;
-            for y in c[1] as usize..clear as usize {
+            let mut y = c[1] as usize;
+            while y < clear as usize {
+                if y % 16 == 0 && ch.c.b.uniform(y / 16) == Some(AIR) {
+                    y += 16;
+                    continue;
+                }
                 let d = damp(ch.c.b[idx(x, y, z)]);
                 if d >= 15 {
                     col[k].1 = col[k].1.max(y as i16);
@@ -175,6 +187,7 @@ impl Server {
                 if v == 0 {
                     return 0;
                 }
+                y += 1;
             }
             if !dimmed {
                 col[k].0 = y0;
@@ -250,10 +263,15 @@ impl Server {
     /// La lumiere de l'instant (getMaxLocalRawBrightness : le ciel assombri par l'heure et la pluie) atteint-elle
     /// `need` en `p` ?
     pub(crate) fn bright_now(&self, p: [i32; 3], need: u8) -> bool {
+        let want = need + self.sky_darken();
+        // n° 120 : a ciel ouvert (l'herbe au soleil, le cas courant), le ciel tombe tout droit suffit : la lumiere
+        // des blocs n'est pas cherchee (meme reponse, dans l'autre ordre).
+        if want <= 15 && self.sky_straight(p) >= want {
+            return true;
+        }
         if self.block_lit(p, need) {
             return true;
         }
-        let want = need + self.sky_darken();
         want <= 15 && self.light_levels(p, true, want).0 >= want
     }
 

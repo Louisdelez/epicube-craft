@@ -320,7 +320,9 @@ impl Server {
             .map(|m| {
                 let (hw, h) = m.dims();
                 let on_bed = m.pet.relax.then(|| m.pet.owner.as_ref().and_then(|k| scene.owners.get(k)).and_then(|o| o.bed)).flatten();
-                Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some(), baby: m.age < 0.0, land: self.world.get(cell(m.pos)).is_none_or(|(b, _)| b != WATER) }
+                // `land` ne sert qu'aux petites umigame (n° 120 : le monde n'est plus lu pour les milliers d'autres).
+                let land = m.kind != mk::UMIGAME || m.age >= 0.0 || self.world.get(cell(m.pos)).is_none_or(|(b, _)| b != WATER);
+                Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some(), baby: m.age < 0.0, land }
             })
             .collect();
         scene.blue = self.mobs.iter().filter(|m| m.kind == mk::SHEEP && m.hp > 0.0 && m.pet.variant & 15 == shared::dyes::BLUE).map(|m| (m.id, m.pos)).collect();
