@@ -3,7 +3,7 @@
 //! et l'interface.
 use glam::{Mat4, Vec3};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
@@ -1444,11 +1444,20 @@ pub struct Gfx {
     window: Arc<Window>,
     /// L'application est a l'arriere-plan : rien ne se dessine.
     pub asleep: bool,
-    /// F2 : l'image a enregistrer apres la prochaine trame, et ce qu'il en est advenu.
+    /// F2 : l'image a enregistrer apres la prochaine trame.
     pub capture: Option<std::path::PathBuf>,
     /// G109 : la vue panoramique en cours, dessinee hors ecran au carre puis reduite (grabPanoramixScreenshot).
     pano: Option<Pano>,
-    pub captured: Option<(std::path::PathBuf, bool)>,
+    /// Les captures enregistrees (ou ratees) : l'image est convertie et ecrite en PNG par un fil a part, pour ne pas
+    /// arreter le jeu (une capture en 16K prend plusieurs secondes) ; voir `take_captured`.
+    saver: mpsc::Sender<SaveJob>,
+    saved_tx: mpsc::Sender<(std::path::PathBuf, bool)>,
+    saved_rx: mpsc::Receiver<(std::path::PathBuf, bool)>,
+    /// C18 : la page des images de la galerie des captures (`shashin`), creee a sa premiere image et rendue a la
+    /// fermeture de la galerie ; et les sommets de l'interface qui la lisent (a la place de l'atlas), pour l'image a
+    /// dessiner.
+    photos: Option<(wgpu::Texture, wgpu::TextureView)>,
+    pub ui_photos: Vec<std::ops::Range<u32>>,
     /// Premiere erreur signalee par le moteur graphique depuis la derniere lecture.
     fault: Arc<Mutex<Option<String>>>,
     atlas_tex: wgpu::Texture,
@@ -1512,6 +1521,11 @@ fn shadow_texture(device: &wgpu::Device, side: u32) -> wgpu::Texture {
 }
 
 fn scene_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, ubuf: &wgpu::Buffer, v: &SceneViews) -> wgpu::BindGroup {
+    scene_group_with(device, layout, ubuf, v, &v.atlas)
+}
+
+/// Le groupe 0, l'atlas remplace par une autre texture (C18 : la page des images de la galerie des captures).
+fn scene_group_with(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, ubuf: &wgpu::Buffer, v: &SceneViews, atlas: &wgpu::TextureView) -> wgpu::BindGroup {
     fn view(b: u32, t: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
         wgpu::BindGroupEntry { binding: b, resource: wgpu::BindingResource::TextureView(t) }
     }
@@ -1523,7 +1537,7 @@ fn scene_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, ubuf: &wgp
         layout,
         entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
-            view(1, &v.atlas),
+            view(1, atlas),
             samp(2, &v.sampler),
             samp(3, &v.ui),
             view(4, &v.fade),
@@ -1541,10 +1555,16 @@ pub const PANO_RENDER: u32 = 4096;
 pub const PANO_SIDE: u32 = 1024;
 
 /// G109 : la cible hors ecran d'une vue panoramique, sa reduction, et la taille de l'ecran a rendre ensuite.
+/// C18 : aussi celle d'une capture en tres haute definition (`begin_shot`) : avec l'interface ou sans, la taille
+/// que voit le jeu (celle de la fenetre : la scene et l'interface s'y calculent comme a l'ecran, puis se dessinent
+/// plus grand), et l'anticrenelage MSAA a remettre ensuite.
 struct Pano {
     tex: wgpu::Texture,
     factor: u32,
     saved: (u32, u32, f32),
+    ui: bool,
+    shown: Option<(u32, u32)>,
+    msaa: bool,
 }
 
 /// G109 : la taille de rendu d'une vue panoramique et sa reduction, selon la plus grande texture de la carte :
@@ -2114,6 +2134,8 @@ impl Gfx {
                 } else {
                     wgpu::Limits {
                         max_buffer_size: adapter.limits().max_buffer_size.max(wgpu::Limits::default().max_buffer_size),
+                        // C18 : les captures en tres haute definition (16K) demandent les plus grandes textures de la carte.
+                        max_texture_dimension_2d: adapter.limits().max_texture_dimension_2d.max(wgpu::Limits::default().max_texture_dimension_2d),
                         max_storage_buffer_binding_size: adapter.limits().max_storage_buffer_binding_size.max(wgpu::Limits::default().max_storage_buffer_binding_size),
                         ..wgpu::Limits::default()
                     }
@@ -2818,6 +2840,8 @@ impl Gfx {
             })
         });
         let near_view = near_tex.as_ref().map(|t| t.create_view(&Default::default()));
+        let (saved_tx, saved_rx) = mpsc::channel();
+        let saver = spawn_saver(saved_tx.clone());
         Gfx {
             integrated: info.device_type == wgpu::DeviceType::IntegratedGpu,
             software,
@@ -2955,7 +2979,11 @@ impl Gfx {
             asleep: false,
             capture: None,
             pano: None,
-            captured: None,
+            saver,
+            saved_tx,
+            saved_rx,
+            photos: None,
+            ui_photos: Vec::new(),
         }
     }
 
@@ -3116,6 +3144,12 @@ impl Gfx {
         }
     }
 
+    /// C18 : la plus grande texture de la carte et son plus grand tampon (la taille des captures).
+    pub fn limits(&self) -> (u32, u64) {
+        let l = self.device.limits();
+        (l.max_texture_dimension_2d, l.max_buffer_size)
+    }
+
     /// Change la resolution a laquelle la scene est calculee ; l'interface reste a la resolution de la fenetre.
     pub fn set_scale(&mut self, scale: f32) {
         let scale = scale.clamp(0.25, 1.0);
@@ -3129,7 +3163,8 @@ impl Gfx {
     /// n° 72 : l'anticrenelage MSAA 4 x du terrain (sur ordinateur, quand la carte le permet).
     pub fn set_msaa(&mut self, on: bool) {
         let on = on && self.ms_pipes.is_some() && self.ctx.rich;
-        if on != self.ctx.msaa {
+        // Une capture en cours garde le sien (voir `begin_shot`) ; il revient avec l'ecran.
+        if on != self.ctx.msaa && self.pano.is_none() {
             self.sync();
             self.ctx.msaa = on;
             self.remake_targets();
@@ -3150,8 +3185,12 @@ impl Gfx {
         }
     }
 
+    /// La taille de l'image que voit le jeu ; pendant une capture en tres haute definition, celle de la fenetre.
     pub fn size(&self) -> (f32, f32) {
-        (self.config.width as f32, self.config.height as f32)
+        match self.pano.as_ref().and_then(|p| p.shown) {
+            Some((w, h)) => (w as f32, h as f32),
+            None => (self.config.width as f32, self.config.height as f32),
+        }
     }
 
     /// Part de la resolution de la fenetre a laquelle tout est dessine (0,25 a 1) ; le systeme agrandit le reste.
@@ -3216,15 +3255,97 @@ impl Gfx {
         self.config.height = side;
         self.scale = 1.0;
         self.remake_targets();
-        self.pano = Some(Pano { tex, factor, saved });
+        self.pano = Some(Pano { tex, factor, saved, ui: false, shown: None, msaa: self.ctx.msaa });
     }
 
-    /// G109 : le panorama est fini : retour a l'ecran.
+    /// C18 : la prochaine image se dessine hors ecran, a `w` x `h` pixels (la capture en tres haute definition,
+    /// comme Fabrishot), avec l'interface (`ui`, agrandie avec l'image) ou sans. Le jeu continue de voir la taille de
+    /// la fenetre. Faux si la carte n'a pas la memoire : rien ne change, la capture se fait a la taille de l'ecran.
+    pub fn begin_shot(&mut self, (w, h): (u32, u32), ui: bool) -> bool {
+        self.sync();
+        if self.pano.is_some() || w == 0 || h == 0 {
+            return false;
+        }
+        let (saved, msaa) = ((self.config.width, self.config.height, self.scale), self.ctx.msaa);
+        self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("capture"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        (self.config.width, self.config.height, self.scale) = (w, h, 1.0);
+        self.ctx.msaa = msaa && (w as u64 * h as u64) <= crate::shashin::MSAA_PIXELS;
+        let targets = make_targets(&self.device, &self.config, self.scene_size(), &self.ctx);
+        let invalid = pollster::block_on(self.device.pop_error_scope());
+        let full = pollster::block_on(self.device.pop_error_scope());
+        if let Some(e) = invalid.or(full) {
+            eprintln!("Capture de {w} x {h} impossible : {e}");
+            (self.config.width, self.config.height, self.scale) = saved;
+            self.ctx.msaa = msaa;
+            return false;
+        }
+        self.targets = targets;
+        self.pano = Some(Pano { tex, factor: 1, saved, ui, shown: Some((saved.0, saved.1)), msaa });
+        true
+    }
+
+    /// G109 : le panorama (ou la capture) est fini : retour a l'ecran.
     pub fn end_pano(&mut self) {
         self.sync();
         if let Some(p) = self.pano.take() {
             (self.config.width, self.config.height, self.scale) = p.saved;
+            self.ctx.msaa = p.msaa;
             self.remake_targets();
+        }
+    }
+
+    /// Les captures enregistrees depuis la derniere fois (ou ratees), dans l'ordre.
+    pub fn take_captured(&mut self) -> Option<(std::path::PathBuf, bool)> {
+        self.saved_rx.try_recv().ok()
+    }
+
+    /// C18 : ecrit une image de la galerie des captures dans la page des images, a (x, y) ; la page nait a la
+    /// premiere image.
+    pub fn write_photo(&mut self, x: u32, y: u32, w: u32, h: u32, rgba: &[u8]) {
+        use crate::shashin::SIDE;
+        if w == 0 || h == 0 || x + w > SIDE || y + h > SIDE || rgba.len() < (w * h * 4) as usize {
+            return;
+        }
+        self.sync();
+        let (tex, _) = self.photos.get_or_insert_with(|| {
+            let t = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("galerie"),
+                size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            // Comme l'atlas, un tableau de couches (ici une seule) : le shader de l'interface lit la couche dans v.
+            let v = t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+            (t, v)
+        });
+        self.queue.write_texture(
+            wgpu::ImageCopyTexture { texture: tex, mip_level: 0, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
+            &rgba[..(w * h * 4) as usize],
+            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(4 * w), rows_per_image: Some(h) },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+    }
+
+    /// C18 : la galerie est fermee : sa page des images est rendue.
+    pub fn drop_photos(&mut self) {
+        if self.photos.is_some() {
+            self.sync();
+            self.photos = None;
         }
     }
 
@@ -4235,7 +4356,8 @@ impl Gfx {
             (None, Some(p)) => p.tex.create_view(&wgpu::TextureViewDescriptor::default()),
             (None, None) => return,
         };
-        let (w, h) = self.size();
+        // La taille de l'image dessinee (pendant une capture, la sienne, pas celle que voit le jeu).
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
         let mut enc = self.device.create_command_encoder(&Default::default());
         write_belt(&self.device, &mut self.belt, &mut enc, &self.ubuf, bytemuck::bytes_of(u));
         let (sw, sh) = self.scene_size();
@@ -4528,7 +4650,9 @@ impl Gfx {
         let over_n = self.over_buf.fill_belt(&self.device, &mut self.belt, &mut enc, overlay);
         let glow_n = self.glow_buf.fill_belt(&self.device, &mut self.belt, &mut enc, glow);
         let through_n = self.through_buf.fill_belt(&self.device, &mut self.belt, &mut enc, through);
-        let ui_n = if self.pano.is_some() { 0 } else { self.ui_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ui) };
+        let ui_n = if self.pano.as_ref().is_some_and(|p| !p.ui) { 0 } else { self.ui_buf.fill_belt(&self.device, &mut self.belt, &mut enc, ui) };
+        // C18 : les images de la galerie des captures se lisent dans leur page, a la place de l'atlas.
+        let photo_bind = self.photos.as_ref().filter(|_| !self.ui_photos.is_empty() && ui_n > 0).map(|(_, v)| scene_group_with(&self.device, &self.layout, &self.ubuf, &self.views, v));
         let color = |c: [f32; 3]| wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 };
         let scaled = self.targets.ink.is_some();
 
@@ -4632,8 +4756,9 @@ impl Gfx {
                 stamp(&mut enc, &self.timer, 3);
                 pass = self.scene_pass(&mut enc, None);
             }
-            // n° 47 : le terrain lointain, au-dela des vrais chunks.
-            if self.pano.is_none() {
+            // n° 47 : le terrain lointain, au-dela des vrais chunks (pas dans les vues d'un panorama ; dans une
+            // capture, comme a l'ecran).
+            if self.pano.as_ref().is_none_or(|p| p.shown.is_some()) {
                 self.draw_far(&mut pass);
             }
             if timed {
@@ -4765,9 +4890,25 @@ impl Gfx {
             pass.draw(0..3, 0..1);
             if ui_n > 0 {
                 pass.set_pipeline(&self.pipe_ui);
-                pass.set_bind_group(0, &self.bind, &[]);
                 pass.set_vertex_buffer(0, self.ui_buf.buf.slice(..));
-                pass.draw(0..ui_n, 0..1);
+                // Dans l'ordre : l'interface ordinaire, les images de la galerie, l'interface par-dessus...
+                let mut at = 0;
+                for r in &self.ui_photos {
+                    let (a, b) = (r.start.clamp(at, ui_n), r.end.min(ui_n));
+                    if a > at {
+                        pass.set_bind_group(0, &self.bind, &[]);
+                        pass.draw(at..a, 0..1);
+                    }
+                    if let Some(bind) = photo_bind.as_ref().filter(|_| b > a) {
+                        pass.set_bind_group(0, bind, &[]);
+                        pass.draw(a..b, 0..1);
+                    }
+                    at = at.max(b);
+                }
+                if at < ui_n {
+                    pass.set_bind_group(0, &self.bind, &[]);
+                    pass.draw(at..ui_n, 0..1);
+                }
             }
         }
         crate::prof::mark("gpu:envoi");
@@ -4828,23 +4969,26 @@ impl Gfx {
         if let Some(b) = buf {
             b.slice(..).map_async(wgpu::MapMode::Read, |_| ());
             self.device.poll(wgpu::Maintain::Wait);
-            let rgba = to_rgba(&b.slice(..).get_mapped_range(), bw, bh, row, self.config.format);
             if dev {
+                let rgba = to_rgba(&b.slice(..).get_mapped_range(), bw, bh, row, self.config.format);
                 let path = photo_path().unwrap_or_default();
                 let ok = save_png(std::path::Path::new(&path), &rgba, bw, bh);
                 eprintln!("Photo {} : {path}", if ok { "enregistree" } else { "ratee" });
                 std::process::exit(0);
             }
             if let Some(path) = asked {
-                let (rgba, bw, bh) = match &self.pano {
-                    Some(p) => downscale(&rgba, bw, bh, p.factor),
-                    None => (rgba, bw, bh),
-                };
-                let ok = path.parent().is_none_or(|d| std::fs::create_dir_all(d).is_ok()) && save_png(&path, &rgba, bw, bh);
-                self.captured = Some((path, ok));
+                // C18 : la conversion, la reduction (panorama) et l'ecriture du PNG se font sur un fil a part : le jeu
+                // repart aussitot, meme pour une capture en 16K. Au-dela de la 4K, la compression rapide.
+                // Les captures attendent leur tour (les six vues d'un panorama) : une seule a la fois en memoire.
+                let job = SaveJob { buf: b, w: bw, h: bh, row, format: self.config.format, factor: self.pano.as_ref().map_or(1, |p| p.factor), path };
+                SAVING.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                if let Err(mpsc::SendError(job)) = self.saver.send(job) {
+                    SAVING.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+                    let _ = self.saved_tx.send((job.path, false));
+                }
             }
         } else if let Some(path) = asked {
-            self.captured = Some((path, false));
+            let _ = self.saved_tx.send((path, false));
         }
         crate::prof::mark("gpu:present");
         if let Some(f) = frame {
@@ -4873,6 +5017,50 @@ fn photo_due() -> bool {
     start.elapsed().as_secs_f32() >= wait
 }
 
+/// C18 : une image lue sur la carte, a enregistrer : son tampon (deja lisible), sa taille, sa reduction (les vues
+/// d'un panorama) et son fichier.
+struct SaveJob {
+    buf: wgpu::Buffer,
+    w: u32,
+    h: u32,
+    row: u32,
+    format: wgpu::TextureFormat,
+    factor: u32,
+    path: std::path::PathBuf,
+}
+
+/// C18 : le fil qui convertit, reduit et ecrit les captures en PNG, une a une, et dit lesquelles ont reussi. Le jeu
+/// n'attend pas : une capture en 16K prend plusieurs secondes. Au-dela de la 4K, la compression rapide.
+/// Les captures en cours d'enregistrement : le jeu les attend avant de quitter (`wait_saves`).
+static SAVING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Attend, au plus `max`, que les captures en cours soient ecrites : une capture en 16K prise juste avant de
+/// quitter ne reste pas coupee.
+pub fn wait_saves(max: std::time::Duration) {
+    let end = std::time::Instant::now() + max;
+    while SAVING.load(std::sync::atomic::Ordering::Acquire) > 0 && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+fn spawn_saver(done: mpsc::Sender<(std::path::PathBuf, bool)>) -> mpsc::Sender<SaveJob> {
+    let (tx, jobs) = mpsc::channel::<SaveJob>();
+    let _ = std::thread::Builder::new().name("captures".into()).spawn(move || {
+        for j in jobs {
+            let rgba = to_rgba(&j.buf.slice(..).get_mapped_range(), j.w, j.h, j.row, j.format);
+            drop(j.buf);
+            let (rgba, w, h) = if j.factor > 1 { downscale(&rgba, j.w, j.h, j.factor) } else { (rgba, j.w, j.h) };
+            let fast = w as u64 * h as u64 > crate::shashin::MSAA_PIXELS;
+            let ok = j.path.parent().is_none_or(|d| std::fs::create_dir_all(d).is_ok()) && write_png(&j.path, &rgba, w, h, fast);
+            SAVING.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+            if done.send((j.path, ok)).is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
 /// L'image lue sur la carte, en RVBA sans les octets de bourrage des lignes.
 fn to_rgba(data: &[u8], w: u32, h: u32, row: u32, format: wgpu::TextureFormat) -> Vec<u8> {
     let bgra = matches!(format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
@@ -4886,12 +5074,20 @@ fn to_rgba(data: &[u8], w: u32, h: u32, row: u32, format: wgpu::TextureFormat) -
 }
 
 pub fn save_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) -> bool {
+    write_png(path, rgba, w, h, false)
+}
+
+/// `fast` : la compression la plus rapide (les tres grandes captures), un fichier un peu plus lourd.
+fn write_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32, fast: bool) -> bool {
     std::fs::File::create(path)
         .ok()
         .and_then(|f| {
             let mut e = png::Encoder::new(std::io::BufWriter::new(f), w, h);
             e.set_color(png::ColorType::Rgba);
             e.set_depth(png::BitDepth::Eight);
+            if fast {
+                e.set_compression(png::Compression::Fast);
+            }
             e.write_header().ok()?.write_image_data(rgba).ok()
         })
         .is_some()

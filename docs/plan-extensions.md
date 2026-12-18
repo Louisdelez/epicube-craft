@@ -233,9 +233,11 @@ Extensions : *Souris d'inventaire*, *Tri de l'inventaire*, *Artisanat rapide*, *
 
 Ces mods comblent des manques de Minecraft qu'Epicube a déjà comblés, ou qui seraient bancals en extension :
 
-- **Contrôles** : la recherche (Controlling) et les touches combinées (Amecs).
+- **Contrôles** : la recherche (Controlling) et les touches combinées (Amecs). **Faite** (décembre 2026) : un champ de recherche (l'action ou sa touche), la molette pour la suite ; Ctrl, Maj ou Alt tenus en choisissant la touche en font une touche combinée ; les touches des extensions allumées suivent celles du jeu.
 - **Manette** : déjà là ; vérifier qu'elle va aussi loin que Controlify (vibrations, menu radial, liaisons par manette). **Faite** (décembre 2026) : les vibrations (coup reçu, bloc cassé, explosion proche, omamori, arc bandé, touche à la pêche ; réglage *Vibrations*, sans effet sur macOS où gilrs ne fait pas vibrer), le menu radial (croix haut tenue, manche droit pour choisir : vue, chat, capture, interface, exploits, amis, actions rapides, jeter) et la page *Manette* des Contrôles (un bouton par action, changé en appuyant sur la manette).
-- **Captures** : une capture en très haute définition (Fabrishot), une galerie (Screenshot Viewer).
+- **Captures** : une capture en très haute définition (Fabrishot), une galerie (Screenshot Viewer). **Fait** ([`shashin.rs`](../client/src/shashin.rs)) :
+  - « Taille des captures » (Écran, 2×, 4×, 8K, 16K sur le grand côté) : F2 dessine l'image suivante hors écran à cette taille, l'interface agrandie avec elle, ou sans elle (« Capture sans interface », comme F1). La taille tient dans la plus grande texture et le plus grand tampon de la carte, et dans 16K ; sans la mémoire, la capture se fait à la taille de l'écran. Le PNG s'écrit sur un fil à part : le jeu ne s'arrête que le temps de l'image.
+  - La galerie « Captures » (écran titre et pause) : les captures du dossier, de la plus récente à la plus ancienne, douze vignettes par page ; une capture en grand avec son nom, sa taille, son poids et sa date, ouvrir, le dossier, supprimer (après confirmation, sans corbeille), précédente et suivante (flèches, Suppr, Échap). Les réglages de la capture sont en haut de la galerie. Les images sont lues ligne à ligne et réduites sur deux fils ; seules les vignettes de la page et une image en grand tiennent en mémoire, dans une page à part (16 Mo), rendue à la fermeture.
 - **Relecture** : enregistrer les paquets reçus, puis rejouer avec une caméra libre et des trajectoires de caméra (ReplayMod, Flashback). C'est la fonction la plus lourde du plan.
 
 ## Décisions à prendre
