@@ -21,6 +21,8 @@ pub enum Action {
     JoinAt(String),
     /// Demander a entrer dans une partie privee d'un ami (son identifiant a l'annuaire, son hote).
     AskToJoin(String, String),
+    /// Vague 6 : regarder cette relecture.
+    Replay(std::path::PathBuf),
 }
 
 struct W<'a> {
@@ -151,6 +153,155 @@ impl W<'_> {
         }
         hit
     }
+}
+
+/// Un texte trop long, coupe a la largeur donnee (trois points a la fin : la police n'a pas de points de suspension).
+fn coupe(text: &str, width: f32, s: f32) -> String {
+    if Ui::text_width(text, s) <= width {
+        return text.to_string();
+    }
+    let mut out: String = text.to_string();
+    while !out.is_empty() && Ui::text_width(&format!("{out}..."), s) > width {
+        out.pop();
+    }
+    format!("{}...", out.trim_end())
+}
+
+/// Vague 6 : l'ecran « Relectures » : enregistrer ses parties ou non, puis la liste des enregistrements (nom, date,
+/// duree, taille), avec Regarder, Renommer et Supprimer.
+fn relectures_page(sh: &mut Shell, wd: &mut W, inp: &Input, blink: bool, (w, h): (f32, f32)) -> Action {
+    use crate::relecture as rel;
+    use winit::keyboard::KeyCode;
+    let s = wd.s;
+    let mut action = Action::None;
+    let bh = 20.0 * s;
+    let (pw, top) = ((w - 24.0 * s).min(460.0 * s), (h * 0.04).floor() + 32.0 * s);
+    let px = ((w - pw) / 2.0).floor();
+    let bottom = h - 30.0 * s;
+    // Enregistrer ses parties : un interrupteur, et ce qu'il fait.
+    let label = "Enregistrer mes parties";
+    wd.ui.text(px, top + 3.0 * s, s, label, WHITE);
+    let sx = px + Ui::text_width(label, s) + 8.0 * s;
+    if wd.switch(sx, top, &mut sh.settings.record) {
+        crate::audio::play("clic", 0.6);
+        sh.settings.save();
+    }
+    let note = if sh.settings.record { "Chaque partie s'enregistre dès son début (voyant REC)." } else { "Les parties ne s'enregistrent pas." };
+    wd.ui.text(sx + 36.0 * s, top + 3.0 * s, s, note, GREY);
+    let Some(l) = sh.relectures.as_mut() else { return action };
+    let y0 = top + 22.0 * s;
+    if let Some(m) = &l.message {
+        let lines = crate::chatbox::wrap(m, s, pw - 8.0 * s);
+        for (k, line) in lines.iter().enumerate() {
+            wd.ui.text(px, y0 + k as f32 * 10.0 * s, s, line, [1.0, 0.45, 0.4, 1.0]);
+        }
+    }
+    let list_top = y0 + 24.0 * s;
+    wd.ui.bevel(px, list_top, pw, bottom - 8.0 * s - list_top, s, [0.07, 0.07, 0.1, 0.9], [0.04, 0.04, 0.06, 1.0], [0.3, 0.31, 0.38, 1.0]);
+    let (lx, lw) = (px + 6.0 * s, pw - 12.0 * s);
+    let rh = 26.0 * s;
+    let room = (((bottom - 14.0 * s - list_top - 6.0 * s) / (rh + 2.0 * s)).floor().max(1.0)) as usize;
+    let most = l.fiches.len().saturating_sub(room);
+    if inp.scroll != 0.0 && wd.over(px, list_top, pw, bottom - list_top) {
+        l.scroll = (l.scroll as i32 - inp.scroll.signum() as i32).clamp(0, most as i32) as usize;
+    }
+    l.scroll = l.scroll.min(most);
+    if l.fiches.is_empty() {
+        let text = if sh.settings.record { "Aucune relecture pour l'instant : jouez une partie." } else { "Aucune relecture. Allumez « Enregistrer mes parties », puis jouez." };
+        wd.ui.text((px + (pw - Ui::text_width(text, s)) / 2.0).floor(), list_top + 30.0 * s, s, text, GREY);
+    }
+    let now = crate::saves::now();
+    let mut refresh = false;
+    let fiches = l.fiches.clone();
+    for (k, f) in fiches.iter().enumerate().skip(l.scroll).take(room) {
+        let y = list_top + 6.0 * s + (k - l.scroll) as f32 * (rh + 2.0 * s);
+        let hot = wd.over(lx, y, lw, rh);
+        wd.ui.rect(lx, y, lw, rh, if hot { [0.2, 0.2, 0.28, 1.0] } else { [0.12, 0.12, 0.16, 1.0] });
+        let editing = l.renommer.as_ref().filter(|r| r.0 == f.chemin).map(|r| r.1.clone());
+        let name_w = lw - 250.0 * s;
+        match &editing {
+            Some(text) => {
+                wd.field(lx + 4.0 * s, y + 3.0 * s, name_w, bh, "", text, true, blink);
+            }
+            None => {
+                wd.ui.text(lx + 6.0 * s, y + 4.0 * s, s, &coupe(&f.nom, name_w - 4.0 * s, s), WHITE);
+                let info = match (&f.entete, &f.erreur) {
+                    (Some(e), _) => {
+                        let mut t = format!("{} - {} - {}", crate::saves::ago(e.debut, now), rel::temps(e.duree_ms), rel::taille(f.taille));
+                        if !e.joueur.is_empty() {
+                            t += &format!(" - {}", e.joueur);
+                        }
+                        t
+                    }
+                    (None, Some(err)) => err.clone(),
+                    (None, None) => String::new(),
+                };
+                let color = if f.erreur.is_some() { [1.0, 0.45, 0.4, 1.0] } else { GREY };
+                wd.ui.text(lx + 6.0 * s, y + 15.0 * s, s, &coupe(&info, name_w - 4.0 * s, s), color);
+            }
+        }
+        let rx = lx + lw - 240.0 * s;
+        if editing.is_some() {
+            if wd.button(rx, y + 3.0 * s, 80.0 * s, bh, "OK") {
+                if let Some((p, text)) = l.renommer.take() {
+                    l.message = rel::renommer(&p, &text).err();
+                    refresh = true;
+                }
+            }
+        } else if wd.button(rx, y + 3.0 * s, 80.0 * s, bh, "Renommer") {
+            l.renommer = Some((f.chemin.clone(), f.nom.clone()));
+            l.condamnee = None;
+        }
+        // Supprimer demande deux clics : le second confirme.
+        let sure = l.condamnee.as_ref() == Some(&f.chemin);
+        if wd.button(lx + lw - 156.0 * s, y + 3.0 * s, 76.0 * s, bh, if sure { "Confirmer ?" } else { "Supprimer" }) {
+            if sure {
+                if !rel::supprimer(&f.chemin) {
+                    l.message = Some(format!("Impossible de supprimer « {} »", f.nom));
+                }
+                l.condamnee = None;
+                refresh = true;
+            } else {
+                l.condamnee = Some(f.chemin.clone());
+            }
+        }
+        if wd.button(lx + lw - 76.0 * s, y + 3.0 * s, 72.0 * s, bh, "Regarder") {
+            match &f.erreur {
+                Some(err) => l.message = Some(err.clone()),
+                None => action = Action::Replay(f.chemin.clone()),
+            }
+        }
+    }
+    if most > 0 {
+        let track = room as f32 * (rh + 2.0 * s) - 2.0 * s;
+        let knob = (track * room as f32 / l.fiches.len() as f32).max(8.0 * s);
+        let ty = list_top + 6.0 * s;
+        wd.ui.rect(px + pw - 4.0 * s, ty, 2.0 * s, track, [0.1, 0.1, 0.14, 1.0]);
+        wd.ui.rect(px + pw - 4.0 * s, ty + (track - knob) * l.scroll as f32 / most as f32, 2.0 * s, knob, [0.85, 0.65, 0.16, 1.0]);
+    }
+    if let Some((p, mut text)) = l.renommer.take() {
+        type_into(&mut text, inp, rel::NOM_MAX, seed_char);
+        if inp.pressed.contains(&KeyCode::Enter) || inp.pressed.contains(&KeyCode::NumpadEnter) {
+            l.message = rel::renommer(&p, &text).err();
+            refresh = true;
+        } else {
+            l.renommer = Some((p, text));
+        }
+    }
+    if refresh {
+        l.relire();
+    }
+    let half = ((200.0 * s - 4.0 * s) / 2.0).floor();
+    let bx = ((w - 200.0 * s) / 2.0).floor();
+    if wd.button(bx, bottom, half, bh, "Actualiser") {
+        l.relire();
+        l.message = None;
+    }
+    if wd.button(bx + half + 4.0 * s, bottom, half, bh, "Retour") {
+        sh.relectures = None;
+        sh.screen = Screen::Title;
+    }
+    action
 }
 
 /// Saisie clavier dans le champ actif : lettres, chiffres, ponctuation simple, retour arriere.
@@ -657,10 +808,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::Settings;
             }
             y += bh + gap;
-            // C18 : la galerie des captures (Screenshot Viewer).
-            if wd.button(x, y, bw, bh, "Captures") {
+            // C18 : la galerie des captures (Screenshot Viewer) ; vague 6 : les parties enregistrees, a revoir d'une
+            // camera libre.
+            if wd.button(x, y, half, bh, "Captures") {
                 sh.galerie = Some(crate::shashin::Galerie::open(Screen::Title));
                 sh.screen = Screen::Captures;
+            }
+            if wd.button(x + bw - half, y, half, bh, "Relectures") {
+                sh.open_relectures();
             }
             // Sous quel nom on joue : le compte du launcher, ou hors ligne.
             let who = match &sh.account {
@@ -2270,6 +2425,13 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::Captures;
             }
             y += bh + gap;
+            // Vague 6 : une relecture n'a ni exploits ni regles : on la quitte, et l'on revient a la liste.
+            if sh.game.as_ref().is_some_and(|g| g.relecture.is_some()) {
+                if wd.button(x, y, bw, bh, "Quitter la relecture") {
+                    action = Action::Leave;
+                }
+                return action;
+            }
             // L'emaki des exploits et le carnet du pelerin (AdvancementsScreen, StatsScreen) : le serveur les envoie a
             // l'ouverture.
             if let Some(g) = sh.game.as_mut() {
@@ -2304,6 +2466,13 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 (None, true) => "Sauvegarder et quitter",
                 (None, false) => "Se déconnecter",
             };
+            // Vague 6 : la partie s'enregistre : on peut arreter (le fichier est termine aussitot).
+            if let Some(g) = sh.game.as_mut().filter(|g| g.rec.is_some()) {
+                if wd.button(x, y, bw, bh, "Arrêter l'enregistrement") {
+                    g.rec = None;
+                }
+                y += bh + gap;
+            }
             if wd.button(x, y, bw, bh, leave) {
                 action = Action::Leave;
             }
@@ -2411,6 +2580,10 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if wd.button(x, h - bh - 8.0 * s, bw, bh, "Retour") {
                 sh.screen = Screen::Game;
             }
+        }
+        Screen::Relectures => {
+            title(&mut wd, "Relectures", (h * 0.04).floor(), 3.0 * s);
+            return relectures_page(sh, &mut wd, inp, blink, (w, h));
         }
         Screen::Game => {}
     }

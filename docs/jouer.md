@@ -130,6 +130,14 @@ Les mêmes règles valent contre les créatures et, quand la partie l'autorise, 
 
 **Paramètres → Extensions** allume et éteint ce qui ne change que votre affichage : boussole en haut, mini-carte en haut à droite, images par seconde et ping en haut à gauche, vision nocturne (touche **N**), armure et objet tenu avec leur usure en bas à droite. On y télécharge, ajoute et crée d'autres extensions : voir [Extensions](extensions.md).
 
+### Captures
+
+**F2** prend une capture d'écran, rangée dans le dossier `captures`. Le bouton **Captures** (écran titre, menu de pause) ouvre leur galerie : les plus récentes d'abord, douze par page ; un clic en montre une en grand, avec sa taille, son poids et sa date, et des boutons pour passer à la suivante, l'ouvrir, ouvrir le dossier ou la supprimer (après confirmation : elle ne se récupère pas). En haut de la galerie, **Taille des captures** (Écran, 2×, 4×, 8K, 16K) fait prendre à F2 une image plus grande que l'écran, l'interface agrandie avec elle ; **Capture sans interface** la retire de l'image.
+
+### Relectures
+
+Le bouton **Relectures** de l'écran titre liste les parties enregistrées (dossier `relectures`). En haut, **Enregistrer mes parties** enregistre chaque partie dès qu'on la rejoint ; un **REC** rouge clignote alors en haut à droite, et le menu de pause peut arrêter l'enregistrement. **Regarder** rejoue la partie avec une caméra libre : la souris et les touches de déplacement la guident (**E** monte, Maj descend, la touche pour courir accélère, la molette règle sa vitesse), **Espace** met en pause, **haut** et **bas** changent la vitesse (de ×0,25 à ×8), **gauche** et **droite** sautent de 10 secondes, **Tab** libère la souris pour cliquer sur la barre du temps, **N** éclaire la nuit, **H** cache les commandes. Le joueur enregistré y paraît avec sa skin. Une relecture d'une autre version du jeu ne se lit pas.
+
 ### Textures et packs de ressources
 
 **Paramètres → Textures** choisit la résolution des blocs (16, 32, 64 ou 128 pixels de côté), les variantes des blocs, leur relief (simple, profond, profond avec ses ombres), les arêtes adoucies, les ombres des coins, les aplats de lumière, les touffes d'herbe et les vitres raccordées. Son onglet **Lumière et eau** règle les ombres du soleil, le halo des lumières, les rayons du soleil, les nuages en volume, l'eau (vagues, reflets, profondeur) et l'ambiance des contrées. **Paramètres → Packs** allume les packs de ressources du dossier `packs/` et en crée. Voir [Modifier les ressources](ressources.md#textures).

@@ -15,6 +15,9 @@ pub struct Net {
     pub decoded: Option<Receiver<Option<crate::Decoded>>>,
     /// Pourquoi le fil de lecture s'est arrete (fin de connexion, message illisible) : dit a l'ecran de la coupure.
     pub why: Arc<Mutex<Option<String>>>,
+    /// Vague 6 : l'enregistrement de la partie (la relecture), s'il y en a un : le fil de lecture y copie ce qui
+    /// arrive.
+    pub rec: crate::relecture::Branche,
 }
 
 impl Net {
@@ -45,6 +48,8 @@ impl Net {
         let stamp = pong_at.clone();
         let why = Arc::new(Mutex::new(None));
         let note = why.clone();
+        let rec: crate::relecture::Branche = Default::default();
+        let branche = rec.clone();
         thread::spawn(move || {
             let mut r = BufReader::new(read_half);
             loop {
@@ -67,9 +72,19 @@ impl Net {
                         *at = Some(Instant::now());
                     }
                 }
+                // Vague 6 : la partie s'enregistre : le message y part tel qu'il est arrive (un chunk passe par la
+                // memoire, ci-dessous, comme s'il avait voyage).
+                let prise = branche.lock().ok().and_then(|b| b.clone());
+                if let Some(p) = prise.as_ref().filter(|_| !matches!(msg, ServerMsg::ChunkShared { .. })) {
+                    p.serveur(&msg);
+                }
                 // n° 84 : un chunk passe par la memoire (le solo) : repris tel quel, il part comme un chunk lu.
                 if let ServerMsg::ChunkShared { cx, cz, ticket } = msg {
-                    let got = shared::solo::prendre(ticket).map(crate::found_marks);
+                    let chunk = shared::solo::prendre(ticket);
+                    if let (Some(p), Some(c)) = (&prise, &chunk) {
+                        p.chunk(cx, cz, c.clone());
+                    }
+                    let got = chunk.map(crate::found_marks);
                     if dec_tx.send(got).is_err() {
                         break;
                     }
@@ -97,7 +112,7 @@ impl Net {
             }
         });
 
-        Ok(Net { tx: out_tx, rx: in_rx, pong_at, decoded: Some(dec_rx), why })
+        Ok(Net { tx: out_tx, rx: in_rx, pong_at, decoded: Some(dec_rx), why, rec })
     }
 
     pub fn send(&self, msg: ClientMsg) {
