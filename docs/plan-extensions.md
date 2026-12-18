@@ -234,7 +234,7 @@ Extensions : *Souris d'inventaire*, *Tri de l'inventaire*, *Artisanat rapide*, *
 Ces mods comblent des manques de Minecraft qu'Epicube a déjà comblés, ou qui seraient bancals en extension :
 
 - **Contrôles** : la recherche (Controlling) et les touches combinées (Amecs).
-- **Manette** : déjà là ; vérifier qu'elle va aussi loin que Controlify (vibrations, menu radial, liaisons par manette).
+- **Manette** : déjà là ; vérifier qu'elle va aussi loin que Controlify (vibrations, menu radial, liaisons par manette). **Faite** (décembre 2026) : les vibrations (coup reçu, bloc cassé, explosion proche, omamori, arc bandé, touche à la pêche ; réglage *Vibrations*, sans effet sur macOS où gilrs ne fait pas vibrer), le menu radial (croix haut tenue, manche droit pour choisir : vue, chat, capture, interface, exploits, amis, actions rapides, jeter) et la page *Manette* des Contrôles (un bouton par action, changé en appuyant sur la manette).
 - **Captures** : une capture en très haute définition (Fabrishot), une galerie (Screenshot Viewer).
 - **Relecture** : enregistrer les paquets reçus, puis rejouer avec une caméra libre et des trajectoires de caméra (ReplayMod, Flashback). C'est la fonction la plus lourde du plan.
 

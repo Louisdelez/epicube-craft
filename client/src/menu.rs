@@ -992,6 +992,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     "Packs de ressources"
                 } else if sh.tex_page {
                     "Textures"
+                } else if sh.keys_page && sh.pad_page {
+                    "Manette"
                 } else if sh.keys_page {
                     "Contrôles"
                 } else {
@@ -1636,6 +1638,74 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 return action;
             }
+            if sh.keys_page && sh.pad_page {
+                // Page de la manette, comme Controlify : un bouton par action, que l'on change d'un clic puis d'un
+                // bouton de la manette ; et la force des vibrations.
+                use crate::pad::{Binds, PAD_COUNT};
+                let kw = 78.0 * s;
+                let colw = 232.0 * s;
+                let cols = [(w / 2.0 - colw - 6.0 * s).floor(), (w / 2.0 + 6.0 * s).floor()];
+                let per_col = PAD_COUNT.div_ceil(2);
+                let top = y0 - 8.0 * s;
+                let step = ((h - top - 44.0 * s - 2.0 * bh) / per_col as f32).clamp(12.0 * s, 19.0 * s).floor();
+                let rh = step - 2.0 * s;
+                // Le bouton enfonce va a l'action qui l'attend ; au clavier, Suppr la laisse sans bouton.
+                if let Some(index) = sh.pad_rebinding {
+                    if let Some(b) = sh.pad.caught.take() {
+                        st.pad.set(index, Some(b));
+                        sh.pad_rebinding = None;
+                    } else if inp.pressed.contains(&winit::keyboard::KeyCode::Delete) || inp.backspace > 0 {
+                        st.pad.set(index, None);
+                        sh.pad_rebinding = None;
+                    }
+                }
+                for index in 0..PAD_COUNT {
+                    let (cx, y) = (cols[index / per_col], top + (index % per_col) as f32 * step);
+                    wd.ui.rect(cx, y, colw, rh, [0.07, 0.07, 0.1, 0.85]);
+                    wd.ui.text(cx + 5.0 * s, (y + (rh - 8.0 * s) / 2.0).floor(), s, Binds::title(index), WHITE);
+                    let waiting = sh.pad_rebinding == Some(index);
+                    let (kx, hot) = (cx + colw - kw - 2.0 * s, wd.over(cx + colw - kw - 2.0 * s, y + s, kw, rh - 2.0 * s));
+                    let fill = match (waiting, hot) {
+                        (true, _) => [0.85, 0.65, 0.16, 1.0],
+                        (false, true) => [0.36, 0.37, 0.48, 1.0],
+                        (false, false) => [0.2, 0.2, 0.27, 1.0],
+                    };
+                    wd.ui.rect(kx, y + s, kw, rh - 2.0 * s, fill);
+                    // Un bouton donne a deux actions est ecrit en rouge.
+                    let (text, color) = if waiting {
+                        ("> ? <", WHITE)
+                    } else if st.pad.clash(index) {
+                        (st.pad.shown(index), [1.0, 0.45, 0.45, 1.0])
+                    } else {
+                        (st.pad.shown(index), WHITE)
+                    };
+                    wd.label(kx, y + s, kw, rh - 2.0 * s, text, color);
+                    if hot && wd.click {
+                        crate::audio::play("clic", 0.6);
+                        sh.pad_rebinding = if waiting { None } else { Some(index) };
+                    }
+                }
+                let by = top + per_col as f32 * step + 2.0 * s;
+                // La force des vibrations (sans effet sur les manettes et les systemes qui ne vibrent pas, comme macOS).
+                let mut v = st.vibrations;
+                let shown = if v <= 0.0 { "non".to_string() } else { format!("{:.0} %", v * 100.0) };
+                wd.slider(90, x, by, bw, bh, &format!("Vibrations : {shown}"), &mut v, &mut sh.drag);
+                st.vibrations = (v * 20.0).round() / 20.0;
+                let note = if sh.pad_rebinding.is_some() { "Appuyez sur un bouton de la manette (Échap : annuler, Suppr : aucun)" } else { "" };
+                wd.ui.text(((w - Ui::text_width(note, s)) / 2.0).floor(), by + bh + 3.0 * s, s, note, GREY);
+                let half = (bw / 2.0 - 2.0 * s).floor();
+                let by = by + bh + 14.0 * s;
+                if wd.button(x, by, half, bh, "Réinitialiser") {
+                    st.pad.reset();
+                    st.vibrations = 1.0;
+                    sh.pad_rebinding = None;
+                }
+                if wd.button(x + bw - half, by, half, bh, "Retour") {
+                    sh.pad_page = false;
+                    sh.pad_rebinding = None;
+                }
+                return action;
+            }
             if sh.keys_page {
                 // Page des controles : une touche par action, que l'on change d'un clic puis d'une touche ; Ctrl,
                 // Maj ou Alt tenus avec elle en font une touche combinee. Vague 6 : une recherche, et les touches des
@@ -1769,12 +1839,18 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     String::new()
                 };
                 wd.ui.text(((w - Ui::text_width(&note, s)) / 2.0).floor(), by, s, &note, GREY);
-                let half = (bw / 2.0 - 2.0 * s).floor();
-                if wd.button(x, by + 12.0 * s, half, bh, "Réinitialiser") {
+                // Trois boutons : remettre les touches, la page de la manette, revenir.
+                let third = 96.0 * s;
+                let bx = ((w - 3.0 * third - 8.0 * s) / 2.0).floor();
+                if wd.button(bx, by + 12.0 * s, third, bh, "Réinitialiser") {
                     st.controls.reset();
                     (sh.rebinding, sh.rebinding_ext, sh.rebind_mod) = (None, None, None);
                 }
-                if wd.button(x + bw - half, by + 12.0 * s, half, bh, "Retour") {
+                if wd.button(bx + third + 4.0 * s, by + 12.0 * s, third, bh, "Manette") {
+                    sh.pad_page = true;
+                    (sh.rebinding, sh.rebinding_ext, sh.rebind_mod) = (None, None, None);
+                }
+                if wd.button(bx + 2.0 * third + 8.0 * s, by + 12.0 * s, third, bh, "Retour") {
                     sh.keys_page = false;
                     (sh.rebinding, sh.rebinding_ext, sh.rebind_mod) = (None, None, None);
                     sh.keys_query.clear();

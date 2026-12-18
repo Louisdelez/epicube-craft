@@ -88,8 +88,15 @@ Une manette branchée est reconnue toute seule.
 | Y | inventaire | inventaire |
 | Gâchette droite / gauche | frapper / utiliser | clic / clic droit |
 | LB / RB | case précédente / suivante | faire défiler |
+| Clic du manche gauche / droit | courir / choisir le bloc visé | |
+| Croix vers le haut (tenue) | menu radial | pousser le curseur |
 | Croix vers le bas | échanger les deux mains | pousser le curseur |
+| Croix vers la droite | jeter l'objet tenu | pousser le curseur |
 | Start, Select | pause, chat | retour |
+
+Le **menu radial** s'ouvre tant que la croix vers le haut reste enfoncée : le manche droit montre l'une de ses huit actions (changer de vue, chat, capture d'écran, masquer l'interface, emaki des exploits, amis, actions rapides, jeter l'objet), et la lâcher la fait.
+
+Les boutons des actions se changent dans **Paramètres → Contrôles → Manette** : cliquez sur une action, puis appuyez sur le bouton de la manette voulu (`Échap` annule, `Suppr` la laisse sans bouton). La même page règle la force des **vibrations** : la manette vibre quand on est blessé (d'autant plus fort que le coup fait mal), quand un bloc cède, quand une explosion éclate tout près, quand l'omamori vous sauve, quand l'arc est bandé à fond et quand un poisson mord. Sur macOS, les manettes ne vibrent pas.
 
 Quand un champ attend du texte, un clavier monte à l'écran : on y tape avec le curseur et A.
 
