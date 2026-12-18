@@ -79,6 +79,8 @@ pub enum Knob {
     Range { min: f32, max: f32, step: f32, default: f32, unit: String },
     /// Oui ou non (1 ou 0 dans le fichier).
     Flag { default: bool },
+    /// C12 : une touche, que le joueur change (sa place dans `controls::candidates`, -1 : aucune).
+    Key { default: f32 },
 }
 
 impl Knob {
@@ -86,8 +88,19 @@ impl Knob {
         match *self {
             Knob::Range { default, .. } => default,
             Knob::Flag { default } => default as u8 as f32,
+            Knob::Key { default } => default,
         }
     }
+}
+
+/// La place d'une touche (`KeyC`, `F7`) parmi celles que l'on peut donner a une action ; -1 : aucune.
+pub fn key_index(name: &str) -> f32 {
+    crate::controls::candidates().iter().position(|k| format!("{k:?}") == name).map_or(-1.0, |i| i as f32)
+}
+
+/// La touche a cette place, s'il y en a une.
+pub fn key_at(v: f32) -> Option<winit::keyboard::KeyCode> {
+    (v >= 0.0).then(|| crate::controls::candidates().get(v as usize).copied()).flatten()
 }
 
 /// La taille, que toute extension a (sauf `"taille": false` dans son extension.json).
@@ -107,6 +120,7 @@ pub fn param(st: &Settings, id: &str, key: &str) -> f32 {
     match p.kind {
         Knob::Range { min, max, .. } => v.clamp(min, max),
         Knob::Flag { .. } => (v >= 0.5) as u8 as f32,
+        Knob::Key { .. } => v,
     }
 }
 
@@ -138,6 +152,7 @@ pub fn shown(kind: &Knob, v: f32) -> String {
         Knob::Range { unit, .. } if unit == "%" => format!("{:.0} %", v * 100.0),
         Knob::Range { unit, .. } => format!("{v:.0}{unit}"),
         Knob::Flag { .. } => (if v >= 0.5 { "oui" } else { "non" }).to_string(),
+        Knob::Key { .. } => key_at(v).map_or_else(|| "aucune".to_string(), crate::controls::place_name),
     }
 }
 
@@ -167,6 +182,11 @@ pub struct Installed {
     /// Allumee tant que le joueur n'a rien choisi.
     pub on: bool,
     pub params: Vec<Param>,
+    /// Vague 5 : elle agit comme le joueur (`"actions": true`), elle triche (`"triche": true`).
+    pub actions: bool,
+    pub cheat: bool,
+    /// Les extensions dont elle lit la memoire et les fichiers (`"lit": ["plans"]`).
+    pub reads: Vec<String>,
 }
 
 struct Manifest {
@@ -177,6 +197,9 @@ struct Manifest {
     version: String,
     on: bool,
     params: Vec<Param>,
+    actions: bool,
+    cheat: bool,
+    reads: Vec<String>,
 }
 
 /// Lit un extension.json. Ses reglages s'ecrivent comme ceux des mods :
@@ -202,6 +225,7 @@ fn manifest(text: &str) -> Result<Manifest, String> {
         let name = clean(r["nom"].as_str().unwrap_or(&key), 48);
         let kind = match r["type"].as_str().unwrap_or("nombre") {
             "interrupteur" => Knob::Flag { default: r["defaut"].as_bool().unwrap_or(false) },
+            "touche" => Knob::Key { default: key_index(r["defaut"].as_str().unwrap_or_default()) },
             "nombre" => {
                 let f = |k: &str, d: f64| r[k].as_f64().unwrap_or(d) as f32;
                 let (min, max) = (f("min", 0.0), f("max", 1.0));
@@ -211,7 +235,7 @@ fn manifest(text: &str) -> Result<Manifest, String> {
                 let step = f("pas", ((max - min) / 10.0) as f64).max((max - min) / 1000.0);
                 Knob::Range { min, max, step, default: f("defaut", min as f64).clamp(min, max), unit: clean(r["unite"].as_str().unwrap_or_default(), 12) }
             }
-            t => return Err(format!("extension.json : réglage « {key} » : type « {t} » inconnu (nombre ou interrupteur)")),
+            t => return Err(format!("extension.json : réglage « {key} » : type « {t} » inconnu (nombre, interrupteur ou touche)")),
         };
         params.push(Param { key, name, kind });
     }
@@ -224,6 +248,9 @@ fn manifest(text: &str) -> Result<Manifest, String> {
         version: field("version", 16),
         on: v["allumee"].as_bool().unwrap_or(true),
         params,
+        actions: v["actions"].as_bool().unwrap_or(false),
+        cheat: v["triche"].as_bool().unwrap_or(false),
+        reads: v["lit"].as_array().map(|l| l.iter().filter_map(|x| x.as_str()).map(crate::ext_monde::clean_name).filter(|x| !x.is_empty()).take(8).collect()).unwrap_or_default(),
     })
 }
 
@@ -274,6 +301,9 @@ fn scan_dir(dir: &Path, builtin: bool) -> Vec<Installed> {
                 builtin,
                 on: m.on,
                 params: m.params,
+                actions: m.actions,
+                cheat: m.cheat,
+                reads: m.reads,
             }),
             Ok(_) => {}
             Err(e) => eprintln!("[extension] {name} : {e}"),
@@ -294,7 +324,11 @@ thread_local! {
         // Les suivantes lisent la place que prennent les premieres (`Taken`) : elles passent apres.
         let order = ["boussole", MINIMAP, "images-ping", NIGHT, "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos",
             // Vague 2 : les info-bulles dans cet ordre (une ligne de chacune, de la plus courte a la plus longue), puis les fenetres.
-            "faim-detaillee", "barre-armure-detaillee", "objet-tenu", "objets-nouveaux", "usure-chiffres", "enchantements-expliques", "fiche-outil", "comparer-equipement", "contenu-boites", "recettes", "exploits", "statistiques"];
+            "faim-detaillee", "barre-armure-detaillee", "objet-tenu", "objets-nouveaux", "usure-chiffres", "enchantements-expliques", "fiche-outil", "comparer-equipement", "contenu-boites", "recettes", "exploits", "statistiques",
+            // Vagues 3 et 4 : la memoire, les touches, le monde, la camera.
+            "carte-du-monde", "barres-de-vie", "etat-creatures", "monstres-du-sommeil", "objets-disparaissent", "plans", "surcouches", "compteur-totems", "zoom", "troisieme-personne", "camera-libre",
+            // Vague 5 : celles qui agissent, le chat, puis les triches.
+            "souris-inventaire", "tri-inventaire", "artisanat-rapide", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"];
         let mut v = scan_dir(Path::new(GAME_DIR), true);
         v.sort_by_key(|i| order.iter().position(|o| *o == i.id).unwrap_or(order.len()));
         v
@@ -304,6 +338,19 @@ thread_local! {
 }
 
 /// Les extensions livrees avec le jeu.
+/// Vague 5 : ce que la Bibliotheque dit d'une extension avant qu'on l'allume : elle agit a la place du joueur
+/// (`"actions": true`), elle triche (`"triche": true` : un serveur peut la refuser).
+pub fn tags(i: &Installed) -> String {
+    let mut t = String::new();
+    if i.actions {
+        t.push_str("  [agit]");
+    }
+    if i.cheat {
+        t.push_str("  [triche]");
+    }
+    t
+}
+
 pub fn builtins() -> Vec<Installed> {
     BUILTINS.with(|b| b.clone())
 }
@@ -459,6 +506,8 @@ pub struct Page {
     /// Les reglages ouverts (la roue d'une extension), et le curseur que l'on tire.
     pub settings: Option<String>,
     pub drag: Option<u8>,
+    /// C12 : le reglage « touche » qui attend sa nouvelle touche.
+    pub key_wait: Option<String>,
     rx: Receiver<Reply>,
     tx: Sender<Reply>,
 }
@@ -466,7 +515,7 @@ pub struct Page {
 impl Page {
     pub fn open() -> Page {
         let (tx, rx) = mpsc::channel();
-        Page { installed: scan(), hub: None, asked: false, tab: 0, busy: None, note: None, page: 0, settings: None, drag: None, rx, tx }
+        Page { installed: scan(), hub: None, asked: false, tab: 0, busy: None, note: None, page: 0, settings: None, drag: None, key_wait: None, rx, tx }
     }
 
     /// Montre la bibliotheque (et demande sa liste la premiere fois).
@@ -557,7 +606,7 @@ impl Page {
 // Les programmes des extensions allumees.
 
 /// Fonctions propres aux extensions (les autres sont celles des scripts d'ecran des mods).
-mod eop {
+pub(crate) mod eop {
     pub const FPS: u32 = 500;
     pub const PING: u32 = 501;
     pub const TIME: u32 = 502;
@@ -619,6 +668,63 @@ mod eop {
     pub const TABS: u32 = 554;
     pub const SLOTS: u32 = 555;
     pub const ABOVE: u32 = 556;
+    // Vague 3 : C11, la memoire et les fichiers ; C12, les touches ; C13, le dessin dans le monde.
+    pub const LOAD: u32 = 557;
+    pub const STORE: u32 = 558;
+    pub const KEYS: u32 = 559;
+    pub const FILES: u32 = 560;
+    pub const READ_FILE: u32 = 561;
+    pub const WRITE_FILE: u32 = 562;
+    pub const OPEN_FILES: u32 = 563;
+    pub const PLACE: u32 = 564;
+    pub const KEY_DOWN: u32 = 565;
+    pub const MODIFIERS: u32 = 566;
+    pub const PRESSED: u32 = 567;
+    pub const HOLD_WHEEL: u32 = 568;
+    pub const PROJECT: u32 = 569;
+    pub const VISIBLE: u32 = 570;
+    pub const W_BOX: u32 = 571;
+    pub const W_LINE: u32 = 572;
+    pub const W_FACE: u32 = 573;
+    pub const W_GHOST: u32 = 574;
+    // Vague 4 : C14, la camera.
+    pub const ZOOM: u32 = 575;
+    pub const ORBIT: u32 = 576;
+    pub const FREE_CAM: u32 = 577;
+    pub const ROLL: u32 = 578;
+    pub const FREEZE: u32 = 579;
+    pub const LOCK_LOOK: u32 = 580;
+    pub const MOUSE_LOOK: u32 = 581;
+    // Vague 5 : C15, agir comme le joueur ; C16, le chat ; C17, les effets montres chez soi.
+    pub const PRESS: u32 = 600;
+    pub const HOLD: u32 = 601;
+    pub const CLICK_SLOT: u32 = 602;
+    pub const SWAP_SLOT: u32 = 603;
+    pub const SELECT: u32 = 604;
+    pub const LOOK_AT: u32 = 605;
+    pub const PUT: u32 = 606;
+    pub const ATTACK: u32 = 607;
+    pub const SAY: u32 = 608;
+    pub const TRADE: u32 = 609;
+    pub const LOCK: u32 = 610;
+    pub const WALK: u32 = 611;
+    pub const THROUGH_PLANTS: u32 = 612;
+    pub const CAN_ACT: u32 = 613;
+    pub const PENDING: u32 = 614;
+    pub const CHAT_REWRITE: u32 = 615;
+    pub const CHAT_HIDE: u32 = 616;
+    pub const CHAT_INPUT: u32 = 617;
+    pub const SET_CHAT_INPUT: u32 = 618;
+    pub const CHAT_HEADS: u32 = 619;
+    pub const HIDE_ENTITY: u32 = 620;
+    pub const LOCAL_HIT: u32 = 621;
+    pub const CRAFT: u32 = 622;
+    pub const KEY_NAME: u32 = 623;
+    pub const LOAD_OF: u32 = 624;
+    pub const FILES_OF: u32 = 625;
+    pub const READ_FILE_OF: u32 = 626;
+    pub const IN_GAME: u32 = 627;
+    pub const MY_NAME: u32 = 628;
 }
 
 /// Ce que les extensions partagent avec le jeu hors du dessin d'une image : leurs demandes au serveur, les boutons
@@ -631,6 +737,26 @@ pub(crate) struct Io {
     /// Vrai pendant l'evenement « tooltip » ; ses lignes.
     tipping: Cell<bool>,
     tips: RefCell<Vec<String>>,
+    /// C11 : la memoire des extensions, par extension et par monde.
+    pub(crate) stores: RefCell<crate::ext_monde::Stores>,
+    /// C13 : ce qu'elles dessinent dans le monde a cette image, et la camera de l'image.
+    pub(crate) world: RefCell<Vec<crate::ext_monde::W3>>,
+    pub(crate) cam: Cell<Option<crate::ext_monde::Cam>>,
+    /// C12 : les touches tenues en jeu (`KeyC`, `ShiftLeft`...) ; les extensions qui gardent la molette en jeu.
+    down: RefCell<Vec<String>>,
+    pub(crate) wheel: RefCell<Vec<String>>,
+    /// C14 : ce que la souris a tourne a cette image (cap, inclinaison ; degres).
+    pub(crate) look: Cell<(f32, f32)>,
+    /// C15 : la file des actions ; le serveur refuse-t-il les extensions qui agissent (et celles qui trichent) ?
+    pub(crate) acts: RefCell<crate::ext_actions::Acts>,
+    pub(crate) blocked: Cell<bool>,
+    pub(crate) in_game: Cell<bool>,
+    /// C16 : la ligne du chat en cours de lecture (reecrite, cachee) ; la saisie a remplacer ; la derniere vue.
+    pub(crate) chat_line: RefCell<Option<(String, bool)>>,
+    pub(crate) chat_set: RefCell<Option<String>>,
+    /// C17 : les entites cachees chez soi (jusqu'a quand), les coups a montrer.
+    pub(crate) hidden: RefCell<HashMap<u32, std::time::Instant>>,
+    pub(crate) hits: RefCell<Vec<u32>>,
 }
 
 /// Les lignes qu'une info-bulle recoit des extensions, au plus.
@@ -645,6 +771,11 @@ pub(crate) struct Pointer {
     pub click: Option<u8>,
     pub wheel: f32,
     pub text: String,
+    /// C12 : les touches tenues en jeu, et la molette en jeu (hors des fenetres).
+    pub down: Vec<String>,
+    pub game_wheel: f32,
+    /// C15 : le jeu a la souris (aucun menu, aucun ecran, pas le chat).
+    pub in_game: bool,
 }
 
 /// Les elements du HUD du jeu qu'une extension peut masquer pour dessiner les siens (`Hide`).
@@ -702,6 +833,44 @@ pub(crate) struct Layout {
     pub night: Option<f32>,
     /// Les elements du HUD du jeu que les extensions masquent (`hide`).
     pub hide: u16,
+    /// C14 : la camera que demandent les extensions pour cette image.
+    pub cam: CamAsk,
+    /// C15 : les gestes tenus a cette image (un bit par `ext_actions::GESTURES`), le regard a donner au joueur, les
+    /// cases verrouillees, marcher dans les ecrans, viser a travers les plantes ; C16 : les tetes dans le chat.
+    pub hold: u16,
+    pub look: Option<(f32, f32)>,
+    pub locked: Vec<String>,
+    pub walk: bool,
+    pub through_plants: bool,
+    pub chat_heads: bool,
+}
+
+/// C14 : ce que les extensions font de la camera, image par image (rien : la camera du jeu).
+#[derive(Clone, Default, Debug, PartialEq)]
+pub(crate) struct CamAsk {
+    /// Le champ de vision multiplie (un zoom : moins de 1).
+    pub fov: Option<f32>,
+    /// La camera autour du joueur : recul, cap et inclinaison ajoutes (radians), decalage de cote (vue d'epaule).
+    pub orbit: Option<[f32; 4]>,
+    /// La camera detachee : sa position dans le monde, son cap et son inclinaison (radians, comme `App::yaw`).
+    pub free: Option<([f64; 3], f32, f32)>,
+    /// Le roulis, en radians.
+    pub roll: f32,
+    /// Le joueur ne bouge plus (les touches de deplacement vont a l'extension), ou ne tourne plus la tete.
+    pub freeze: bool,
+    pub lock_look: bool,
+}
+
+impl CamAsk {
+    /// La camera n'est plus aux yeux du joueur.
+    pub fn detached(&self) -> bool {
+        self.orbit.is_some() || self.free.is_some()
+    }
+}
+
+/// Un cap a la boussole (degres, comme `Look`) -> le cap du jeu (radians).
+pub(crate) fn yaw_of(heading: f64) -> f32 {
+    std::f32::consts::PI - (heading as f32).to_radians()
 }
 
 thread_local! {
@@ -710,10 +879,10 @@ thread_local! {
 }
 
 /// Prete le jeu aux extensions jusqu'a ce que la valeur rendue disparaisse.
-struct Lend;
+pub(crate) struct Lend;
 
 impl Lend {
-    fn new(app: &App) -> Lend {
+    pub(crate) fn new(app: &App) -> Lend {
         LENT.set(app as *const App);
         Lend
     }
@@ -732,7 +901,7 @@ fn with_app<R>(f: impl FnOnce(&App) -> R) -> Option<R> {
     (!p.is_null()).then(|| f(unsafe { &*p }))
 }
 
-fn num(a: &[Val], i: usize) -> Option<f64> {
+pub(crate) fn num(a: &[Val], i: usize) -> Option<f64> {
     match a.get(i) {
         Some(Val::Num(n)) if n.is_finite() => Some(*n),
         _ => None,
@@ -763,6 +932,42 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
             eop::NIGHT => {
                 next.borrow_mut().night = Some(num(a, 0).unwrap_or(1.0).clamp(0.0, 1.0) as f32);
                 return Ok(Vec::new());
+            }
+            eop::ZOOM => {
+                let z = num(a, 0).unwrap_or(1.0).clamp(0.02, 1.5) as f32;
+                let mut l = next.borrow_mut();
+                l.cam.fov = Some(l.cam.fov.map_or(z, |f| f.min(z)));
+                return Ok(Vec::new());
+            }
+            eop::ORBIT => {
+                let dist = num(a, 0).unwrap_or(4.0).clamp(0.0, 32.0) as f32;
+                let (yaw, pitch, side) = (num(a, 1).unwrap_or(0.0) as f32, num(a, 2).unwrap_or(0.0) as f32, num(a, 3).unwrap_or(0.0).clamp(-4.0, 4.0) as f32);
+                next.borrow_mut().cam.orbit = Some([dist, -yaw.to_radians(), pitch.to_radians().clamp(-1.5, 1.5), side]);
+                return Ok(Vec::new());
+            }
+            eop::FREE_CAM => {
+                let (Some(x), Some(y), Some(z)) = (num(a, 0), num(a, 1), num(a, 2)) else {
+                    return Err("freeCam(x, y, z, cap, inclinaison) : des nombres sont attendus".into());
+                };
+                let pitch = (num(a, 4).unwrap_or(0.0) as f32).to_radians().clamp(-1.55, 1.55);
+                next.borrow_mut().cam.free = Some(([x, y.clamp(-512.0, 1024.0), z], yaw_of(num(a, 3).unwrap_or(0.0)), pitch));
+                return Ok(Vec::new());
+            }
+            eop::ROLL => {
+                next.borrow_mut().cam.roll = (num(a, 0).unwrap_or(0.0) as f32).to_radians();
+                return Ok(Vec::new());
+            }
+            eop::FREEZE => {
+                next.borrow_mut().cam.freeze |= !matches!(a.first(), Some(Val::Bool(false)));
+                return Ok(Vec::new());
+            }
+            eop::LOCK_LOOK => {
+                next.borrow_mut().cam.lock_look |= !matches!(a.first(), Some(Val::Bool(false)));
+                return Ok(Vec::new());
+            }
+            eop::MOUSE_LOOK => {
+                let (h, p) = io.look.get();
+                return Ok(vec![n(h), n(p)]);
             }
             eop::HIDE => {
                 let Some(Val::Str(name)) = a.first() else {
@@ -817,6 +1022,56 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                 return Ok(Vec::new());
             }
             eop::TABS => return Ok(shared::creatif::TABS.iter().map(|t| Val::Str(t.to_string())).collect()),
+            eop::FILES => return Ok(crate::ext_monde::files(&id)),
+            // La memoire et les fichiers d'une autre extension, qu'elle nomme dans `"lit"` (en lecture seule).
+            eop::LOAD_OF | eop::FILES_OF | eop::READ_FILE_OF => {
+                let Some(Val::Str(other)) = a.first() else { return Err("le nom d'une extension est attendu".into()) };
+                if !with_catalog(|c| c.iter().any(|i| i.id == id && i.reads.contains(other))) {
+                    return Err(format!("« {other} » n'est pas dans \"lit\" de son extension.json"));
+                }
+                return match code {
+                    eop::FILES_OF => Ok(crate::ext_monde::files(other)),
+                    eop::READ_FILE_OF => crate::ext_monde::read_file(other, &a[1..]),
+                    _ => with_app(|app| crate::ext_monde::store_get(&mut io.stores.borrow_mut(), other, &app.place, &a[1..])).unwrap_or(Ok(vec![Val::Nil])),
+                };
+            }
+            eop::READ_FILE => return crate::ext_monde::read_file(&id, a),
+            eop::WRITE_FILE => return crate::ext_monde::write_file(&id, a),
+            eop::OPEN_FILES => {
+                crate::ext_monde::open_files(&id);
+                return Ok(Vec::new());
+            }
+            eop::KEY_DOWN => {
+                let Some(Val::Str(key)) = a.first() else { return Err("keyDown(touche) : un nom de touche est attendu (KeyC, F7...)".into()) };
+                return Ok(vec![Val::Bool(io.down.borrow().iter().any(|d| d == key))]);
+            }
+            eop::MODIFIERS => {
+                let down = io.down.borrow();
+                let any = |a: &str, b: &str| Val::Bool(down.iter().any(|d| d == a || d == b));
+                return Ok(vec![any("ShiftLeft", "ShiftRight"), any("ControlLeft", "ControlRight"), any("AltLeft", "AltRight")]);
+            }
+            eop::HOLD_WHEEL => {
+                let mut w = io.wheel.borrow_mut();
+                w.retain(|x| *x != id);
+                if matches!(a.first(), Some(Val::Bool(true))) {
+                    w.push(id.clone());
+                }
+                return Ok(Vec::new());
+            }
+            eop::W_BOX | eop::W_LINE | eop::W_FACE | eop::W_GHOST => {
+                let kind = match code {
+                    eop::W_BOX => "box",
+                    eop::W_LINE => "line",
+                    eop::W_FACE => "face",
+                    _ => "ghost",
+                };
+                let d = crate::ext_monde::parse(kind, a)?;
+                let mut w = io.world.borrow_mut();
+                if w.len() < crate::ext_monde::MAX_WORLD {
+                    w.push(d);
+                }
+                return Ok(Vec::new());
+            }
             // Une icone se demande aussi par le numero de l'objet (celui que rendent Held et Armor).
             op::C_ICON if matches!(a.get(3), Some(Val::Num(_))) => {
                 let mut st = state.borrow_mut();
@@ -827,7 +1082,40 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                 }
                 return Ok(Vec::new());
             }
-            500..=599 => {}
+            eop::PRESS..=eop::TRADE | eop::LOCK | eop::WALK | eop::THROUGH_PLANTS | eop::HIDE_ENTITY | eop::LOCAL_HIT | eop::CRAFT => {
+                // Agir : seulement les extensions qui le disent, sur un serveur qui le permet.
+                if !with_catalog(|c| c.iter().any(|i| i.id == id && i.actions)) {
+                    return Err("cette extension n'agit pas : ajoutez \"actions\": true à son extension.json".into());
+                }
+                if io.blocked.get() {
+                    return Err("ce serveur refuse les extensions qui agissent".into());
+                }
+                return crate::ext_actions::op(code, a, &io, &next);
+            }
+            eop::CAN_ACT => return Ok(vec![Val::Bool(with_catalog(|c| c.iter().any(|i| i.id == id && i.actions)) && !io.blocked.get())]),
+            eop::PENDING => return Ok(vec![Val::Num(io.acts.borrow().queue.len() as f64)]),
+            eop::IN_GAME => return Ok(vec![Val::Bool(io.in_game.get())]),
+            eop::CHAT_REWRITE | eop::CHAT_HIDE => {
+                let mut line = io.chat_line.borrow_mut();
+                let Some(l) = line.as_mut() else { return Err("seulement pendant OnChat".into()) };
+                if code == eop::CHAT_HIDE {
+                    l.1 = true;
+                } else if let Some(Val::Str(t)) = a.first() {
+                    l.0 = t.chars().filter(|c| !c.is_control()).take(512).collect();
+                }
+                return Ok(Vec::new());
+            }
+            eop::SET_CHAT_INPUT => {
+                if let Some(Val::Str(t)) = a.first() {
+                    *io.chat_set.borrow_mut() = Some(t.chars().filter(|c| !c.is_control()).take(256).collect());
+                }
+                return Ok(Vec::new());
+            }
+            eop::CHAT_HEADS => {
+                next.borrow_mut().chat_heads = true;
+                return Ok(Vec::new());
+            }
+            500..=699 => {}
             _ => return base(code, a),
         }
         // Ce qui se lit dans le jeu ; rien hors d'une partie (les essais).
@@ -853,6 +1141,17 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                 }
                 eop::COUNT => vec![Val::Num(num(a, 0).map_or(0, |i| app.count_of(i as u16)) as f64)],
                 eop::PLAYER_POS => app.abs(app.pos).map(Val::Num).to_vec(),
+                // Le nom de la touche d'un reglage « touche » : sa place sur le clavier, et le nom qu'attend `KeyDown`.
+                eop::KEY_NAME => {
+                    let key = match a.first() {
+                        Some(Val::Str(key)) => key,
+                        _ => return Err("keyName(clé) : un texte est attendu".into()),
+                    };
+                    match key_at(param(&app.opts, &id, key)) {
+                        Some(k) => vec![Val::Str(crate::controls::place_name(k)), Val::Str(format!("{k:?}"))],
+                        None => vec![Val::Str("aucune".into()), Val::Str(String::new())],
+                    }
+                }
                 eop::SETTING => {
                     let key = match a.first() {
                         Some(Val::Str(key)) => key,
@@ -962,6 +1261,31 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                     .flat_map(|(name, platform, ping, mode)| [Val::Str(name.clone()), Val::Num(*ping as f64), Val::Num(*mode as f64), Val::Num(*platform as f64)])
                     .collect(),
                 eop::TARGET => app.target_vals(),
+                eop::LOAD => crate::ext_monde::store_get(&mut io.stores.borrow_mut(), &id, &app.place, a)?,
+                eop::STORE => crate::ext_monde::store_set(&mut io.stores.borrow_mut(), &id, &app.place, a)?,
+                eop::KEYS => crate::ext_monde::store_keys(&mut io.stores.borrow_mut(), &id, &app.place, a),
+                eop::PLACE => vec![Val::Str(app.place.clone())],
+                eop::MY_NAME => vec![Val::Str(app.my_name.clone())],
+                eop::CHAT_INPUT => vec![if app.chat.open { Val::Str(app.chat.text.clone()) } else { Val::Nil }],
+                eop::PRESSED => {
+                    let Some(Val::Str(key)) = a.first() else { return Err("pressed(clé) : la clé d'un réglage « touche »".into()) };
+                    let bound = params(&id).iter().any(|p| p.key == *key && matches!(p.kind, Knob::Key { .. }));
+                    if !bound {
+                        return Err(format!("pressed : « {key} » n'est pas un réglage « touche » de l'extension"));
+                    }
+                    let name = key_at(param(&app.opts, &id, key)).map(|k| format!("{k:?}"));
+                    vec![Val::Bool(name.is_some_and(|n| io.down.borrow().contains(&n)))]
+                }
+                eop::PROJECT | eop::VISIBLE => {
+                    let (Some(x), Some(y), Some(z)) = (num(a, 0), num(a, 1), num(a, 2)) else {
+                        return Err("project(x, y, z) : trois nombres sont attendus".into());
+                    };
+                    match io.cam.get() {
+                        None => vec![Val::Nil],
+                        Some(cam) if code == eop::VISIBLE => vec![Val::Bool(app.ext_visible(&cam, [x, y, z]))],
+                        Some(cam) => app.ext_project(&cam, [x, y, z], k).map_or(vec![Val::Nil], |(sx, sy, d)| vec![n(sx), n(sy), n(d)]),
+                    }
+                }
                 eop::ENTITIES => {
                     let r = num(a, 0).unwrap_or(32.0).clamp(1.0, 128.0) as f32;
                     app.entity_vals(r)
@@ -1025,7 +1349,7 @@ pub struct Runtime {
     /// La place prise a la derniere image, et celle que prend l'image en cours.
     pub(crate) layout: Layout,
     next: Rc<RefCell<Layout>>,
-    io: Rc<Io>,
+    pub(crate) io: Rc<Io>,
     /// Les boutons de la souris tenus a l'image d'avant (pour « release »), et quand l'emaki et le carnet ont ete
     /// demandes au serveur pour la derniere fois.
     held: [bool; 2],
@@ -1036,6 +1360,8 @@ pub struct Runtime {
     pub(crate) queued: Vec<(&'static str, Vec<Val>)>,
     /// L'heure (`App::clock`) du dernier « tick » envoye : vingt par seconde, comme le jeu.
     tick_clock: f32,
+    /// Quand la memoire des extensions a ete ecrite pour la derniere fois.
+    saved_at: f32,
     /// La derniere contree annoncee (monde, nom), relue toutes les demi-secondes ; l'heure de la relecture.
     biome: Option<(u8, String)>,
     biome_clock: f32,
@@ -1053,7 +1379,9 @@ impl Runtime {
         let generation = GENERATION.load(Ordering::Relaxed);
         // Le choix du joueur, sinon l'etat d'origine lu dans le catalogue deja ouvert (`on` le relirait : le
         // catalogue serait emprunte deux fois et le jeu s'arreterait).
-        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| forced().contains(&i.id) || st.extensions.get(&i.id).copied().unwrap_or(i.on)).map(|i| i.id.clone()).collect());
+        // Vague 5 : sur un serveur qui refuse les extensions qui agissent, celles qui trichent ne tournent pas.
+        let blocked = self.io.blocked.get();
+        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| !(blocked && i.cheat)).filter(|i| forced().contains(&i.id) || st.extensions.get(&i.id).copied().unwrap_or(i.on)).map(|i| i.id.clone()).collect());
         if self.loaded.as_ref().is_some_and(|(g, ids)| *g == generation && *ids == wanted) {
             return;
         }
@@ -1089,6 +1417,28 @@ impl Runtime {
 
     fn emit(&mut self, event: &str, args: &[Val]) {
         self.emit_to(None, event, args);
+    }
+
+    /// C16 : une ligne du chat passe d'extension en extension : chacune lit ce que les precedentes en ont fait (une
+    /// heure ajoutee, un mot souligne) ; une seule qui la cache, et elle disparait.
+    pub(crate) fn chat_chain(&mut self, text: String, kind: u8) -> Option<String> {
+        let ids: Vec<String> = self.running.iter().filter(|r| r.state.borrow().listens.contains("chat")).map(|r| r.id.clone()).collect();
+        let mut line = text;
+        for id in ids {
+            *self.io.chat_line.borrow_mut() = Some((line.clone(), false));
+            self.emit_to(Some(std::slice::from_ref(&id)), "chat", &[Val::Str(line.clone()), Val::Num(kind as f64)]);
+            let (next, hidden) = self.io.chat_line.borrow_mut().take()?;
+            if hidden {
+                return None;
+            }
+            line = next;
+        }
+        Some(line)
+    }
+
+    /// Une extension qui tourne ecoute-t-elle cet evenement ?
+    pub(crate) fn listens(&self, event: &str) -> bool {
+        self.running.iter().any(|r| r.state.borrow().listens.contains(event))
     }
 
     /// Les extensions dont la fenetre est ouverte (`OpenScreen`).
@@ -1409,7 +1759,17 @@ impl App {
             return vec![Val::Nil];
         }
         let (b, m) = self.world.block(lx, ly, lz);
-        vec![Val::Str(shared::commands::item_word(b)), Val::Str(shared::items::name(b)), Val::Num(m as f64)]
+        // Le mot du bloc : « air », « eau », « lave » ; un bloc sans nom propre (« bloc ») garde son numero.
+        let word = match b {
+            shared::blocks::AIR => "air".to_string(),
+            shared::blocks::WATER => "eau".to_string(),
+            shared::blocks::LAVA => "lave".to_string(),
+            _ => match shared::commands::item_word(b) {
+                w if w == "bloc" || w == "objet" || w.is_empty() => format!("bloc_{b}"),
+                w => w,
+            },
+        };
+        vec![Val::Str(word), Val::Str(shared::items::name(b)), Val::Num(m as f64)]
     }
 
     /// Un objet au sol vient de disparaitre tout pres du joueur : s'il arrive dans son sac, c'est un ramassage
@@ -1592,6 +1952,7 @@ impl App {
         rt.sync(&self.opts);
         let _lent = Lend::new(self);
         *rt.next.borrow_mut() = Layout::default();
+        rt.io.world.borrow_mut().clear();
         let here = self.abs(self.pos);
         for r in &rt.running {
             // Chacune a son reglage de taille : son ecran est d'autant plus petit (en points) qu'elle dessine gros.
@@ -1715,12 +2076,16 @@ impl App {
             self.ext_watch();
             let mut rt = self.ext.borrow_mut();
             rt.sync(&self.opts);
+            // La molette d'une extension eteinte lui est reprise.
+            let ids: Vec<String> = rt.running.iter().map(|r| r.id.clone()).collect();
+            rt.io.wheel.borrow_mut().retain(|x| ids.contains(x));
             let _lent = Lend::new(self);
             for r in &rt.running {
                 let k = r.scale.get().max(1e-3);
                 r.state.borrow_mut().mouse = (p.mouse.0 / k, p.mouse.1 / k);
             }
             rt.io.buttons.set(p.held);
+            rt.io.in_game.set(p.in_game);
             let open = rt.open_screens();
             if open.is_empty() {
                 for k in keys {
@@ -1750,6 +2115,33 @@ impl App {
                 }
             }
             rt.held = p.held;
+            // C12 : les touches des extensions (leurs reglages « touche ») : enfoncee (« action »), lachee (« action-up »).
+            let before = rt.io.down.replace(p.down.clone());
+            let mut acts: Vec<(String, &'static str, String)> = Vec::new();
+            // La fenetre d'une extension ouverte garde le clavier : les touches des autres ne partent pas.
+            let open = rt.open_screens();
+            for r in rt.running.iter().filter(|r| open.is_empty() || open.contains(&r.id)) {
+                for prm in params(&r.id).into_iter().filter(|q| matches!(q.kind, Knob::Key { .. })) {
+                    let Some(name) = key_at(param(&self.opts, &r.id, &prm.key)).map(|k| format!("{k:?}")) else { continue };
+                    let (was, is) = (before.contains(&name), p.down.contains(&name));
+                    if is && !was {
+                        acts.push((r.id.clone(), "action", prm.key.clone()));
+                    } else if was && !is {
+                        acts.push((r.id.clone(), "action-up", prm.key.clone()));
+                    }
+                }
+            }
+            for (to, event, key) in acts {
+                rt.emit_to(Some(std::slice::from_ref(&to)), event, &[Val::Str(key)]);
+            }
+            if p.game_wheel != 0.0 {
+                rt.emit("scroll", &[Val::Num(p.game_wheel as f64)]);
+            }
+            // La memoire des extensions s'ecrit sur le disque toutes les trois secondes au plus.
+            if rt.saved_at > self.clock || self.clock - rt.saved_at >= 3.0 {
+                rt.saved_at = self.clock;
+                rt.io.stores.borrow_mut().save_all();
+            }
             for (name, args) in std::mem::take(&mut rt.queued) {
                 rt.emit(name, &args);
             }
@@ -1789,7 +2181,7 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -1802,7 +2194,7 @@ mod tests {
     }
 
     /// Les essais tournent dans le dossier du client : les extensions du jeu sont un cran plus haut.
-    fn at_root() {
+    pub(crate) fn at_root() {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).unwrap());
     }
@@ -1827,7 +2219,9 @@ mod tests {
             ids,
             [
                 "boussole", "mini-carte", "images-ping", "vision-nocturne", "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos",
-                "faim-detaillee", "barre-armure-detaillee", "objet-tenu", "objets-nouveaux", "usure-chiffres", "enchantements-expliques", "fiche-outil", "comparer-equipement", "contenu-boites", "recettes", "exploits", "statistiques"
+                "faim-detaillee", "barre-armure-detaillee", "objet-tenu", "objets-nouveaux", "usure-chiffres", "enchantements-expliques", "fiche-outil", "comparer-equipement", "contenu-boites", "recettes", "exploits", "statistiques",
+                "carte-du-monde", "barres-de-vie", "etat-creatures", "monstres-du-sommeil", "objets-disparaissent", "plans", "surcouches", "compteur-totems", "zoom", "troisieme-personne", "camera-libre",
+                "souris-inventaire", "tri-inventaire", "artisanat-rapide", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"
             ]
         );
         let st = Settings::default();
@@ -1835,10 +2229,22 @@ mod tests {
         // qu'on les allume. Toutes ont des reglages.
         assert!(on(&st, "boussole") && on(&st, "visee") && !on(&st, NIGHT) && !on(&st, "ecran-infos") && on(&st, "une-extension-installee"));
         // Toutes ont des reglages (la taille au moins), sauf la vision nocturne ; celles de la vague 2 sont eteintes.
-        assert!(builtins().iter().all(|b| b.params.len() >= 2 || b.id == NIGHT || b.id == "comparer-equipement" || b.id == "statistiques"));
+        let bare = [NIGHT, "comparer-equipement", "statistiques", "frapper-a-travers", "tetes-chat"];
+        assert!(builtins().iter().all(|b| b.params.len() >= 2 || bare.contains(&b.id.as_str())));
         assert!(["recettes", "exploits", "faim-detaillee"].iter().all(|id| !on(&st, id)));
+        // Celles des vagues suivantes attendent aussi qu'on les allume ; la camera libre triche.
+        assert!(["carte-du-monde", "barres-de-vie", "etat-creatures", "monstres-du-sommeil", "objets-disparaissent", "plans", "surcouches", "compteur-totems", "zoom", "troisieme-personne", "camera-libre"].iter().all(|id| !on(&st, id)));
+        assert!(["souris-inventaire", "tri-inventaire", "artisanat-rapide", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"].iter().all(|id| !on(&st, id)));
+        let cheats = ["camera-libre", "plans-imprimante", "peche-automatique", "cristaux-instantanes"];
+        assert!(builtins().iter().all(|b| b.cheat == cheats.contains(&b.id.as_str())));
+        // Vague 5 : celles qui agissent le disent, les triches aussi ; les autres n'agissent pas.
+        let readers = ["tetes-chat", "chat-ameliore", "outils-chat"];
+        for b in builtins() {
+            let wave5 = ["souris-inventaire", "tri-inventaire", "artisanat-rapide", "commerce-rapide", "objets-verrouilles", "marcher-inventaire", "frapper-a-travers", "pose-bedrock", "outils-construction", "ouvrir-a-travers", "touches-commandes", "vol-elytre", "tetes-chat", "chat-ameliore", "outils-chat", "plans-imprimante", "peche-automatique", "cristaux-instantanes"].contains(&b.id.as_str());
+            assert_eq!(b.actions, wave5 && !readers.contains(&b.id.as_str()), "{} : \"actions\"", b.id);
+        }
         // Chacune se charge, passe une image et recoit chaque evenement sans partie (rien a lire du jeu) sans erreur.
-        let events: [(&str, Vec<Val>); 21] = [
+        let events: [(&str, Vec<Val>); 26] = [
             ("tick", vec![]),
             ("pickup", vec![Val::Str("riz".into()), Val::Str("Riz".into()), Val::Num(3.0), Val::Num(300.0)]),
             ("hurt", vec![Val::Num(2.0), Val::Num(18.0)]),
@@ -1860,6 +2266,11 @@ mod tests {
             ("text", vec![Val::Str("riz".into())]),
             ("key", vec![Val::Str("Backspace".into())]),
             ("close", vec![]),
+            ("action", vec![Val::Str("touche".into())]),
+            ("action-up", vec![Val::Str("touche".into())]),
+            ("scroll", vec![Val::Num(1.0)]),
+            ("info", vec![Val::Str("Impossible de dormir".into())]),
+            ("chat", vec![Val::Str("<Aiko> bonjour".into()), Val::Num(0.0)]),
         ];
         for b in builtins() {
             let state = Rc::new(RefCell::new(State::default()));

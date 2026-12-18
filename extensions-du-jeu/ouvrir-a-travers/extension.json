@@ -1,0 +1,14 @@
+{
+  "id": "ouvrir-a-travers",
+  "name": "Ouvrir à travers",
+  "version": "1.0.0",
+  "description": "En visant un panneau kanban, un ema, une tokonoma ou un kakejiku posé sur un coffre (ou un autre rangement), la touche U ouvre le rangement de derrière ; le clic droit aussi, sur un kakejiku.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "reglages": [
+    {"cle": "ouvrir", "nom": "Ouvrir le rangement derrière", "type": "touche", "defaut": "KeyU"},
+    {"cle": "clic", "nom": "Le clic droit sur un kakejiku ouvre aussi", "type": "interrupteur", "defaut": true},
+    {"cle": "indice", "nom": "Indice sous le viseur", "type": "interrupteur", "defaut": true}
+  ]
+}

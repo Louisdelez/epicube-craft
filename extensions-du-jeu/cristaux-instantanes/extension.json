@@ -1,0 +1,16 @@
+{
+  "id": "cristaux-instantanes",
+  "name": "Cristaux et toro instantanés",
+  "version": "1.0.0",
+  "description": "Triche. Un cristal reiseki frappé disparaît tout de suite chez soi ; une touche pose un toro de rappel contre le bloc visé, le charge d'un bloc de braise et le fait exploser.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "triche": true,
+  "reglages": [
+    {"cle": "toro", "nom": "Poser, charger et faire exploser un toro", "type": "touche", "defaut": "Minus"},
+    {"cle": "cristaux", "nom": "Cacher tout de suite le cristal frappé", "type": "interrupteur", "defaut": true},
+    {"cle": "cacher", "nom": "Cacher le cristal pendant", "type": "nombre", "defaut": 0.5, "min": 0.1, "max": 2, "pas": 0.1, "unite": " s"},
+    {"cle": "exploser", "nom": "Faire exploser le toro (hors du Yomi)", "type": "interrupteur", "defaut": true}
+  ]
+}

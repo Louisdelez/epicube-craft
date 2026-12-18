@@ -200,15 +200,34 @@ C13 est la capacité la plus lourde côté rendu : des textes, des barres et des
 
 Extensions : *Mini-carte* (points de passage), *Carte du monde*, *Plans*, *Barres de vie*, *État des créatures*, *Monstres du sommeil*, *Surcouches*, *Compteur de totems*, *Objets qui vont disparaître*.
 
+**Faite** (décembre 2026). Ce qui diffère du plan :
+
+- La mémoire (`Store`) est gardée pour chaque monde, dans `extensions-donnees/<extension>/<monde>.txt` ; les fichiers d'une extension (ses plans) vont dans son dossier `fichiers`, le même partout, que `OpenFiles()` ouvre chez le joueur : pas de boîte de choix de fichier (décision 5).
+- Les touches des extensions sont des réglages `touche`, qu'on change dans la roue de l'extension, pas dans les Contrôles. Elles ne partent pas quand une autre extension a sa fenêtre ouverte.
+- Une extension peut lire la mémoire et les fichiers d'une autre qu'elle nomme (`"lit"`) : la *Carte du monde* montre les points de la *Mini-carte*, *Plans en imprimante* lit le plan posé par *Plans*.
+- `Block()` rend `"air"`, `"eau"` et `"lave"` ; un bloc sans nom propre rend `"bloc_<numéro>"`.
+- *Plans* s'ouvre par **[** (H est la liste des points de la *Mini-carte*), *Surcouches* par **F7**.
+
 ### Vague 4 : caméra (C14)
 
 Extensions : *Zoom* (5 mods), *Troisième personne* (5 mods), *Caméra libre*.
+
+**Faite** (décembre 2026). *Zoom* sur **C** (tenue, ou en bascule), *Troisième personne* sur **F4** (derrière, épaule) avec le regard libre sur **Alt**, *Caméra libre* sur **F8**. La caméra libre est marquée triche : un serveur qui refuse les extensions qui agissent la coupe aussi.
 
 ### Vague 5 : agir, le chat, les triches (C15 à C17)
 
 Cette vague change la règle des extensions : elles agissent comme le joueur. À ne commencer qu'après les décisions ci-dessous.
 
 Extensions : *Souris d'inventaire*, *Tri de l'inventaire*, *Artisanat rapide*, *Commerce rapide*, *Objets verrouillés*, *Marcher inventaire ouvert*, *Frapper à travers*, *Pose façon Bedrock*, *Outils de construction*, *Ouvrir à travers*, *Touches de commandes*, *Vol d'élytre*, *Têtes dans le chat*, *Chat amélioré*, *Outils de chat*. Les triches 🎯 : *Plans* en imprimante, *Pêche automatique*, *Cristaux et ancres instantanés*.
+
+**Faite** (décembre 2026), selon les décisions proposées plus bas :
+
+- Une extension n'agit qu'avec `"actions": true` ; la Bibliothèque l'écrit (`[agit]`, `[triche]`) avant qu'on l'allume. Ses actions passent dans une file, vingt par seconde au plus pour toutes les extensions (une ligne du chat en vaut dix), et le serveur juge chacune.
+- La règle du monde `extensions_agissantes` (vraie d'origine) part au joueur à son arrivée et quand elle change (`ExtPolicy`, protocole 57). Fausse, les fonctions qui agissent rendent une erreur et les triches ne tournent plus.
+- Les gestes (`Press`, `Hold`) sont des touches et des clics du joueur : le jeu les traite comme les siens (le retour en garde de l'arme, la portée, la prévision d'un bloc posé).
+- Une ligne du chat passe d'une extension à l'autre : chacune lit ce que les précédentes en ont fait.
+- Ce qui manque encore, faute de quoi certaines extensions font moins que leur mod : prendre dans le sac sans écran ouvert (le réapprovisionnement ne prend que dans la barre rapide), casser un bloc à une case donnée (le miroir ne casse pas), savoir si un bloc s'utilise au clic droit, annuler le clic du joueur (*Ouvrir à travers* passe par une touche sur les panneaux).
+- *Cristaux et ancres* : le cristal est le reiseki, l'ancre le toro de rappel.
 
 ### Vague 6 : dans le jeu lui-même (C18 et le reste)
 
@@ -220,6 +239,8 @@ Ces mods comblent des manques de Minecraft qu'Epicube a déjà comblés, ou qui 
 - **Relecture** : enregistrer les paquets reçus, puis rejouer avec une caméra libre et des trajectoires de caméra (ReplayMod, Flashback). C'est la fonction la plus lourde du plan.
 
 ## Décisions à prendre
+
+Les cinq décisions ont été prises comme proposé (décembre 2026), sauf la cinquième : pas de boîte de choix de fichier, un dossier de fichiers par extension.
 
 1. **Les extensions peuvent-elles agir ?** Proposition : oui, mais seulement avec une permission `"actions": true` dans `extension.json`, affichée au joueur à l'installation. Les actions sont limitées au rythme d'un humain (par exemple 20 par seconde), et le serveur reste seul juge de ce qu'elles font.
 2. **Un serveur peut-il refuser les extensions qui agissent ?** Proposition : oui. Le serveur envoie un drapeau, et le jeu officiel coupe C15 et C17 chez ceux qui le rejoignent. Un client trafiqué pourra passer outre, mais pas les joueurs ordinaires. Les extensions 🎯 sont ainsi permises en solo et sur les serveurs qui les acceptent.

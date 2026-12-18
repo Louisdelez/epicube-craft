@@ -1,0 +1,15 @@
+{
+  "id": "etat-creatures",
+  "name": "État des créatures",
+  "version": "1.0.0",
+  "description": "La vie de la créature que l'on combat et des blessées autour ; les points perdus montent en rouge à chaque coup, les soins en vert.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 16, "min": 4, "max": 48, "pas": 4, "unite": " blocs"},
+    {"cle": "duree", "nom": "Durée des chiffres", "type": "nombre", "defaut": 1.5, "min": 0.5, "max": 4, "pas": 0.5, "unite": " s"},
+    {"cle": "blesses", "nom": "Créatures blessées autour", "type": "interrupteur", "defaut": true},
+    {"cle": "soins", "nom": "Soins en vert", "type": "interrupteur", "defaut": true},
+    {"cle": "murs", "nom": "À travers les murs", "type": "interrupteur", "defaut": false}
+  ]
+}

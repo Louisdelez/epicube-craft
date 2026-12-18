@@ -275,6 +275,7 @@ impl App {
         // G97 : la bulle du morceau survole.
         let mut bubble: Option<String> = None;
         // Lignes, de la plus recente (en bas) a la plus ancienne ; cache, le chat ne montre rien.
+        let heads = self.ext.try_borrow().is_ok_and(|rt| rt.layout.chat_heads);
         let lines = c.log.iter().rev().filter(|l| o.chat_shown == 0 || (o.chat_shown == 1 && !matches!(l.1, chat::SAY | chat::WHISPER)));
         for (text, kind, age, tag) in lines.take_while(|_| o.chat_shown < 2 && k > 0.0) {
             if !c.open && *age > SHOWN {
@@ -290,11 +291,29 @@ impl App {
                 _ => [1.0, 1.0, 1.0, ta],
             };
             let text = if o.chat_colors { text.clone() } else { shared::texte::strip(text) };
-            for line in wrap(&text, k, width - 6.0 * k).iter().rev() {
+            // C16 : « Tetes dans le chat » (une extension le demande) : le visage de qui parle, devant sa ligne.
+            let head = heads.then(|| sender(&text, *kind)).flatten().map(|n| {
+                if n.eq_ignore_ascii_case(&self.my_name) {
+                    crate::skin::OWN
+                } else {
+                    self.others.values().find(|r| r.name.eq_ignore_ascii_case(n)).map_or(crate::skin::DEFAULT, |r| r.slot)
+                }
+            });
+            let pad = if head.is_some() { 10.0 * k } else { 0.0 };
+            let wrapped = wrap(&text, k, width - 6.0 * k - pad);
+            for (j, line) in wrapped.iter().enumerate().rev() {
                 if drawn >= limit {
                     break;
                 }
                 ui.rect(x, y, width, line_h, [0.0, 0.0, 0.02, self.text_bg * a]);
+                // Le visage (8 x 8) et le chapeau par-dessus, a la premiere ligne du message ; le texte se decale.
+                if let (Some(slot), true) = (head, j == 0) {
+                    for (over, d) in [(false, 0.5), (true, 0.0)] {
+                        let r = crate::skin::head_rects(slot, over)[4];
+                        ui.image(x + 3.0 * k + d * k, y + (line_h - 8.0 * k) / 2.0 + d * k, (8.0 - 2.0 * d) * k, (8.0 - 2.0 * d) * k, r, [1.0, 1.0, 1.0, ta]);
+                    }
+                }
+                let x = x + pad;
                 // G111 : la barre de la marque, au bord gauche (GuiMessageTag : non sur, modifie, erreur).
                 if *tag != shared::shuin::SECURE {
                     let bar = shared::shuin::COLORS[(*tag as usize).min(3)];

@@ -599,6 +599,10 @@ impl App {
         let l = self.layout(w, h, s);
         let right = button == 1;
         if let Some(slot) = self.hovered_slot(inp, w, h, s) {
+            // Vague 5 : une case qu'une extension verrouille (Objets verrouilles) ne se prend pas.
+            if self.ext_locked(slot) {
+                return;
+            }
             let creative = self.mode == shared::rules::CREATIVE;
             // Clic molette : en creatif, une pile pleine sur le curseur vide, ou la pile qu'on glisse.
             if button == 2 {
@@ -610,7 +614,8 @@ impl App {
                 return;
             }
             // Double-clic du bouton gauche, le curseur plein : il rassemble ce qui lui ressemble.
-            let double = button == 0 && !inp.shift() && self.cursor.is_some() && self.last_click.is_some_and(|(r, t)| r == slot && self.clock - t < 0.25);
+            // Rassembler prendrait aussi dans les cases verrouillees : pas tant qu'une extension en tient.
+            let double = button == 0 && !inp.shift() && self.cursor.is_some() && !self.ext_any_locked() && self.last_click.is_some_and(|(r, t)| r == slot && self.clock - t < 0.25);
             self.last_click = if double { None } else { Some((slot, self.clock)) };
             if double {
                 self.drag = None;
@@ -718,7 +723,7 @@ impl App {
             _ => inp.mmb,
         };
         if held {
-            if let Some(slot) = self.hovered_slot(inp, w, h, s).filter(|r| *r != SlotRef::CraftOut) {
+            if let Some(slot) = self.hovered_slot(inp, w, h, s).filter(|r| *r != SlotRef::CraftOut && !self.ext_locked(*r)) {
                 if let Some((_, v)) = self.drag.as_mut().filter(|(_, v)| !v.contains(&slot)) {
                     v.push(slot);
                 }
@@ -739,8 +744,11 @@ impl App {
     pub fn ui_keys(&mut self, inp: &Input, w: f32, h: f32, s: f32) {
         use crate::controls::Act;
         let Some(slot) = self.hovered_slot(inp, w, h, s) else { return };
+        if self.ext_locked(slot) {
+            return;
+        }
         for k in &inp.pressed {
-            let msg = if let Some(i) = self.keys.slot_of(*k) {
+            let msg = if let Some(i) = self.keys.slot_of(*k).filter(|i| !self.ext_locked(SlotRef::Inv(*i as u8))) {
                 ClientMsg::SlotKey { slot, key: i as u8 }
             } else if *k == self.keys.key(Act::SwapHands) {
                 ClientMsg::SlotKey { slot, key: shared::proto::KEY_OFFHAND }

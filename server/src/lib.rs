@@ -3547,6 +3547,7 @@ impl Server {
         }
         c.send(ServerMsg::Rules { mode: c.mode, rules });
         c.send(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) });
+        c.send(ServerMsg::ExtPolicy { actions: self.game.on(shared::gamerules::CLIENT_EXTENSION_ACTIONS) });
         c.send(ServerMsg::Time { time, day: self.day });
         c.send(ServerMsg::Weather { rain: self.weather.rain, thunder: self.weather.thunder && self.weather.rain });
         if !border.untouched() {

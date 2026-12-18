@@ -1,0 +1,19 @@
+{
+  "id": "vol-elytre",
+  "name": "Vol d'élytre",
+  "version": "1.0.0",
+  "description": "En vol plané, l'image penche dans les virages comme un avion. En pilotage façon avion, la souris fait rouler et cabrer : on tourne en penchant les ailes.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "taille": false,
+  "reglages": [
+    {"cle": "force", "nom": "Force du roulis", "type": "nombre", "defaut": 100, "min": 25, "max": 200, "pas": 25, "unite": " %"},
+    {"cle": "maximum", "nom": "Roulis le plus fort", "type": "nombre", "defaut": 45, "min": 10, "max": 90, "pas": 5, "unite": " degrés"},
+    {"cle": "douceur", "nom": "Douceur", "type": "nombre", "defaut": 50, "min": 0, "max": 100, "pas": 10, "unite": " %"},
+    {"cle": "avion", "nom": "Pilotage façon avion", "type": "interrupteur", "defaut": false},
+    {"cle": "bascule", "nom": "Allumer, éteindre le pilotage façon avion", "type": "touche", "defaut": ""},
+    {"cle": "virage", "nom": "Virage à pleine inclinaison (avion)", "type": "nombre", "defaut": 90, "min": 30, "max": 180, "pas": 10, "unite": " degrés/s"},
+    {"cle": "stabiliser", "nom": "Les ailes reviennent à plat (avion)", "type": "interrupteur", "defaut": true}
+  ]
+}

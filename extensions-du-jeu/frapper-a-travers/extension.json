@@ -1,0 +1,11 @@
+{
+  "id": "frapper-a-travers",
+  "name": "Frapper à travers",
+  "version": "1.0.0",
+  "description": "L'herbe, les fleurs et les autres plantes basses n'arrêtent plus les coups : on frappe la créature qui se tient derrière, sans faucher les herbes.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "taille": false,
+  "reglages": []
+}

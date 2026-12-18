@@ -1,0 +1,18 @@
+{
+  "id": "plans-imprimante",
+  "name": "Plans en imprimante",
+  "version": "1.0.0",
+  "description": "Triche. Pose seule les blocs qui manquent au plan posé par Plans, à portée de main, les plus proches d'abord, en prenant le bon bloc dans la barre rapide. Sa touche la met en marche.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "triche": true,
+  "lit": ["plans"],
+  "reglages": [
+    {"cle": "imprimer", "nom": "Mettre en marche, arrêter", "type": "touche", "defaut": "BracketRight"},
+    {"cle": "vitesse", "nom": "Blocs posés par seconde", "type": "nombre", "defaut": 4, "min": 1, "max": 10, "pas": 1, "unite": ""},
+    {"cle": "portee", "nom": "Portée depuis les yeux", "type": "nombre", "defaut": 4.5, "min": 2, "max": 6, "pas": 0.5, "unite": " blocs"},
+    {"cle": "accroupi", "nom": "S'accroupir pour poser (contre un coffre...)", "type": "interrupteur", "defaut": false},
+    {"cle": "indicateur", "nom": "État en haut à gauche", "type": "interrupteur", "defaut": true}
+  ]
+}

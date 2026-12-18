@@ -1,0 +1,15 @@
+{
+  "id": "objets-disparaissent",
+  "name": "Objets qui disparaissent",
+  "version": "1.0.0",
+  "description": "Un objet resté longtemps au sol clignote, de plus en plus vite, avec les secondes qui lui restent avant de disparaître.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "seuil", "nom": "Clignote à partir de", "type": "nombre", "defaut": 240, "min": 60, "max": 290, "pas": 10, "unite": " s"},
+    {"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 32, "min": 8, "max": 128, "pas": 8, "unite": " blocs"},
+    {"cle": "secondes", "nom": "Secondes qui restent", "type": "interrupteur", "defaut": true},
+    {"cle": "noms", "nom": "Nom de l'objet", "type": "interrupteur", "defaut": false},
+    {"cle": "murs", "nom": "À travers les murs", "type": "interrupteur", "defaut": false}
+  ]
+}

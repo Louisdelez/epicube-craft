@@ -1,0 +1,19 @@
+{
+  "id": "zoom",
+  "name": "Zoom",
+  "version": "1.0.0",
+  "description": "Tenir C rapproche la vue en douceur, comme une longue-vue ; la molette change le zoom tant qu'on zoome. En bascule, la touche allume et éteint le zoom.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "zoom", "nom": "Zoomer", "type": "touche", "defaut": "KeyC"},
+    {"cle": "bascule", "nom": "Bascule (sans tenir la touche)", "type": "interrupteur", "defaut": false},
+    {"cle": "niveau", "nom": "Zoom de départ", "type": "nombre", "defaut": 4, "min": 2, "max": 16, "pas": 1, "unite": "x"},
+    {"cle": "transition", "nom": "Transition", "type": "nombre", "defaut": 250, "min": 0, "max": 1000, "pas": 50, "unite": " ms"},
+    {"cle": "molette", "nom": "La molette change le zoom", "type": "interrupteur", "defaut": true},
+    {"cle": "maximum", "nom": "Zoom le plus fort", "type": "nombre", "defaut": 30, "min": 4, "max": 50, "pas": 2, "unite": "x"},
+    {"cle": "garder", "nom": "Garder le dernier zoom", "type": "interrupteur", "defaut": false},
+    {"cle": "vignette", "nom": "Bords assombris", "type": "interrupteur", "defaut": true},
+    {"cle": "indicateur", "nom": "Niveau du zoom à l'écran", "type": "interrupteur", "defaut": true}
+  ]
+}

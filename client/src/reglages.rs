@@ -115,6 +115,7 @@ const GAME: [(&str, usize, &str, &str); gamerules::COUNT] = [
     ("sources_d_eau", 7, "L'eau forme des sources", "Deux sources d'eau en créent une troisième."),
     ("rayon_des_chunks_d_apparition", 7, "Chunks gardés au point d'apparition", "Chunks toujours chargés autour du point du monde."),
     ("pousse_lianes", 7, "Les lianes poussent", "Les lianes s'étendent d'elles-mêmes."),
+    ("extensions_agissantes", 4, "Extensions qui agissent", "Les extensions des joueurs peuvent trier, poser, pêcher à leur place ; sinon, elles et celles qui trichent sont coupées."),
 ];
 
 /// Une rangee de la page : quoi, ou, et son reglage.

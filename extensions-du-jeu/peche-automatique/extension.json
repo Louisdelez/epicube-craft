@@ -1,0 +1,18 @@
+{
+  "id": "peche-automatique",
+  "name": "Pêche automatique",
+  "version": "1.0.0",
+  "description": "Triche. Une canne à pêche en main, la ligne se relève toute seule quand un poisson mord, puis se relance ; une autre canne de la barre rapide prend la relève quand elle casse.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "triche": true,
+  "reglages": [
+    {"cle": "reaction", "nom": "Relever la ligne après", "type": "nombre", "defaut": 200, "min": 0, "max": 1000, "pas": 50, "unite": " ms"},
+    {"cle": "relancer", "nom": "Relancer après", "type": "nombre", "defaut": 1, "min": 0.5, "max": 5, "pas": 0.25, "unite": " s"},
+    {"cle": "hasard", "nom": "Délais au hasard, à plus ou moins", "type": "nombre", "defaut": 20, "min": 0, "max": 50, "pas": 5, "unite": " %"},
+    {"cle": "changer", "nom": "Prendre une autre canne", "type": "interrupteur", "defaut": true},
+    {"cle": "epargner", "nom": "Épargner une canne presque cassée", "type": "interrupteur", "defaut": true},
+    {"cle": "indicateur", "nom": "Indication sous le viseur", "type": "interrupteur", "defaut": true}
+  ]
+}

@@ -107,7 +107,7 @@ impl Default for Controls {
 }
 
 /// Touches que l'on peut donner a une action.
-fn candidates() -> Vec<KeyCode> {
+pub fn candidates() -> Vec<KeyCode> {
     use KeyCode::*;
     vec![
         KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ,
@@ -126,7 +126,7 @@ pub fn bindable(key: KeyCode) -> bool {
 }
 
 /// Nom d'une touche d'apres sa place sur le clavier.
-fn place_name(key: KeyCode) -> String {
+pub fn place_name(key: KeyCode) -> String {
     use KeyCode::*;
     let fixed = match key {
         UNBOUND => "aucune",

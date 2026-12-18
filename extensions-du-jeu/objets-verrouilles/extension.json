@@ -1,0 +1,14 @@
+{
+  "id": "objets-verrouilles",
+  "name": "Objets verrouillés",
+  "version": "1.0.0",
+  "description": "Y sur une case de l'inventaire (ou, hors des écrans, sur la case tenue) la verrouille : ce qu'elle tient ne se prend, ne se jette ni ne s'échange plus par erreur. Un cadenas marque les cases verrouillées ; Y encore les libère. Gardé pour chaque monde.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "reglages": [
+    {"cle": "verrouiller", "nom": "Verrouiller ou libérer une case", "type": "touche", "defaut": "KeyY"},
+    {"cle": "barre", "nom": "Cadenas sur la barre rapide", "type": "interrupteur", "defaut": true},
+    {"cle": "infobulle", "nom": "Le dire dans l'info-bulle", "type": "interrupteur", "defaut": true}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "tri-inventaire",
+  "name": "Tri de l'inventaire",
+  "version": "1.0.0",
+  "description": "I range le coffre ouvert (ou le sac, la souris sur l'inventaire) : les piles pareilles se rassemblent, puis tout se range par catégorie ou par nom. Quand la pile tenue s'épuise, la case de la barre rapide qui tient la même chose est prise. L'extension clique pour toi : il faut la laisser agir.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "lit": ["objets-verrouilles"],
+  "taille": false,
+  "reglages": [
+    {"cle": "trier", "nom": "Trier", "type": "touche", "defaut": "KeyI"},
+    {"cle": "nom", "nom": "Par nom (sinon par catégorie)", "type": "interrupteur", "defaut": false},
+    {"cle": "barre", "nom": "Trier aussi la barre rapide", "type": "interrupteur", "defaut": false},
+    {"cle": "reappro", "nom": "Pile épuisée : prendre la même dans la barre rapide", "type": "interrupteur", "defaut": true}
+  ]
+}

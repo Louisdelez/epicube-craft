@@ -1,0 +1,15 @@
+{
+  "id": "plans",
+  "name": "Plans de construction",
+  "version": "1.0.0",
+  "description": "Enregistre une construction en plan (deux coins, au bloc visé ou aux pieds), puis la replace ailleurs en blocs fantômes : ce qui manque se dessine en transparence, ce qui est faux en rouge. Le plan se déplace bloc par bloc et se tourne ; sa fenêtre dit l'avancement et les matériaux qui manquent. Les plans sont des fichiers à partager.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "touche", "nom": "Ouvrir les plans", "type": "touche", "defaut": "BracketLeft"},
+    {"cle": "fantomes", "nom": "Blocs fantômes au plus", "type": "nombre", "defaut": 1500, "min": 250, "max": 3000, "pas": 250, "unite": ""},
+    {"cle": "opacite", "nom": "Opacité des fantômes", "type": "nombre", "defaut": 40, "min": 10, "max": 90, "pas": 10, "unite": " %"},
+    {"cle": "faux", "nom": "Montrer les blocs faux", "type": "interrupteur", "defaut": true},
+    {"cle": "travers", "nom": "Contour visible à travers les blocs", "type": "interrupteur", "defaut": true}
+  ]
+}

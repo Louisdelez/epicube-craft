@@ -1,0 +1,19 @@
+{
+  "id": "pose-bedrock",
+  "name": "Pose façon Bedrock",
+  "version": "1.0.0",
+  "description": "Un bloc en main, le clic droit dans le vide pose le bloc devant soi, au bord de ce sur quoi l'on marche, ou sous ses pieds en regardant en bas : on bâtit un pont en reculant, comme dans l'édition Bedrock. Un fantôme montre où il ira.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "taille": false,
+  "reglages": [
+    {"cle": "ligne", "nom": "Pose en ligne (la direction tient tant que le clic dure)", "type": "interrupteur", "defaut": true},
+    {"cle": "dessous", "nom": "Poser sous ses pieds en regardant en bas", "type": "interrupteur", "defaut": true},
+    {"cle": "fantome", "nom": "Fantôme du bloc à poser", "type": "interrupteur", "defaut": true},
+    {"cle": "cadence", "nom": "Poses par seconde (clic tenu)", "type": "nombre", "defaut": 5, "min": 1, "max": 10, "pas": 1, "unite": ""},
+    {"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 5, "min": 3, "max": 7, "pas": 1, "unite": " blocs"},
+    {"cle": "clic", "nom": "Le clic droit pose", "type": "interrupteur", "defaut": true},
+    {"cle": "touche", "nom": "Poser (tenir la touche)", "type": "touche", "defaut": ""}
+  ]
+}

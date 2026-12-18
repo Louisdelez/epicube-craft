@@ -1,0 +1,17 @@
+{
+  "id": "chat-ameliore",
+  "name": "Chat amélioré",
+  "version": "1.0.0",
+  "description": "L'heure au bout des lignes du chat, les lignes répétées regroupées, et l'historique du chat gardé d'une partie à l'autre dans chaque monde, à relire et fouiller dans sa fenêtre.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "historique", "nom": "Ouvrir l'historique", "type": "touche", "defaut": "Quote"},
+    {"cle": "heure", "nom": "Heure au bout des lignes", "type": "interrupteur", "defaut": true},
+    {"cle": "secondes", "nom": "Heure avec les secondes", "type": "interrupteur", "defaut": false},
+    {"cle": "fuseau", "nom": "Heure : écart avec l'heure universelle", "type": "nombre", "defaut": 1, "min": -12, "max": 14, "pas": 1, "unite": " h"},
+    {"cle": "regrouper", "nom": "Regrouper les lignes répétées", "type": "interrupteur", "defaut": true},
+    {"cle": "fenetre", "nom": "Répétition : même ligne revenue en moins de", "type": "nombre", "defaut": 60, "min": 5, "max": 600, "pas": 5, "unite": " s"},
+    {"cle": "lignes", "nom": "Lignes gardées par monde", "type": "nombre", "defaut": 500, "min": 50, "max": 2000, "pas": 50, "unite": ""}
+  ]
+}

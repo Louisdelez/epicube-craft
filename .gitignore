@@ -23,6 +23,7 @@ Thumbs.db
 /mods/
 # Extensions installees ou creees par le joueur
 /extensions/
+extensions-donnees/
 /packs/
 exemples/**/target/
 modeles/**/target/

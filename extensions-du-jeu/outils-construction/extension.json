@@ -1,0 +1,20 @@
+{
+  "id": "outils-construction",
+  "name": "Outils de construction",
+  "version": "1.0.0",
+  "description": "F10 change de mode : ligne, mur, sol, miroir. Z marque un coin puis bâtit la forme entre lui et le bloc visé, bloc à bloc, avec le bloc tenu ; en miroir, chaque bloc posé l'est aussi de l'autre côté. La main se réapprovisionne quand la pile tenue s'épuise.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "reglages": [
+    {"cle": "mode", "nom": "Changer de mode", "type": "touche", "defaut": "F10"},
+    {"cle": "point", "nom": "Marquer un coin, bâtir", "type": "touche", "defaut": "KeyZ"},
+    {"cle": "annuler", "nom": "Annuler, arrêter", "type": "touche", "defaut": ""},
+    {"cle": "maximum", "nom": "Blocs par forme, au plus", "type": "nombre", "defaut": 64, "min": 8, "max": 512, "pas": 8, "unite": ""},
+    {"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 5, "min": 3, "max": 7, "pas": 1, "unite": " blocs"},
+    {"cle": "contour", "nom": "Sol et mur : seulement le contour", "type": "interrupteur", "defaut": false},
+    {"cle": "double", "nom": "Miroir sur les deux axes", "type": "interrupteur", "defaut": false},
+    {"cle": "fantomes", "nom": "Fantômes des blocs à poser", "type": "interrupteur", "defaut": true},
+    {"cle": "reappro", "nom": "Main réapprovisionnée", "type": "interrupteur", "defaut": true}
+  ]
+}

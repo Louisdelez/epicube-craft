@@ -273,6 +273,7 @@ impl Server {
         }
         // L'ecran F3 de chacun suit la regle `informations_reduites`.
         self.broadcast_all(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) }, None);
+        self.broadcast_all(ServerMsg::ExtPolicy { actions: self.game.on(shared::gamerules::CLIENT_EXTENSION_ACTIONS) }, None);
     }
 
     /// /titre <joueurs> <texte>

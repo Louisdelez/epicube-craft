@@ -45,6 +45,8 @@ mod kinchaku;
 mod library;
 mod extensions;
 mod ext_contenu;
+mod ext_actions;
+mod ext_monde;
 mod packs;
 mod texres;
 mod menu;
@@ -162,7 +164,7 @@ fn demo_key(name: &str) -> Option<KeyCode> {
     use KeyCode::*;
     [
         KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ, Digit0, Digit1, Digit2, Digit3, Digit4,
-        Digit5, Digit6, Digit7, Digit8, Digit9, Escape, Backspace, Enter, Tab, Space, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, PageUp, PageDown, F1, F2, F3, F5,
+        Digit5, Digit6, Digit7, Digit8, Digit9, Escape, Backspace, Enter, Tab, Space, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, PageUp, PageDown, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, ShiftLeft, ControlLeft, AltLeft,
     ]
     .into_iter()
     .find(|k| format!("{k:?}") == name)
@@ -1900,6 +1902,8 @@ pub struct App {
     /// Compte du joueur : la cle de session, et l'adresse composee, que l'on signe au defi du serveur.
     session: Option<[u8; 32]>,
     address: String,
+    /// Le monde ou l'on joue, pour la memoire des extensions : « solo-<monde> » ou « serveur-<adresse> ».
+    pub(crate) place: String,
     world: World,
     dirty: HashSet<(i32, i32)>,
     /// Chunks a reconstruire tout de suite (un bloc y a change).
@@ -2473,6 +2477,7 @@ impl App {
             net,
             session: None,
             address: String::new(),
+            place: String::new(),
             world: World { chunks: HashMap::new() },
             dirty: HashSet::new(),
             urgent: HashSet::new(),
@@ -3532,7 +3537,10 @@ impl App {
                         self.ext_dropped(d.item);
                     }
                 }
-                ServerMsg::Info { text } => self.info = Some((text, 4.0)),
+                ServerMsg::Info { text } => {
+                    self.ext_event("info", vec![shared::script::Val::Str(text.clone())]);
+                    self.info = Some((text, 4.0));
+                }
                 ServerMsg::MobSpawn { id, kind, skin, pos, yaw, baby } => {
                     let (p, yaw) = (self.loc(pos), yaw as f32);
                     // Renvoye aussi quand un petit devient adulte : on garde alors ce qui est affiche.
@@ -3582,6 +3590,7 @@ impl App {
                     }
                 }
                 ServerMsg::DebugInfo { reduced } => self.reduced_debug = reduced,
+                ServerMsg::ExtPolicy { actions } => self.ext.borrow().io.blocked.set(!actions),
                 ServerMsg::Starving { empty } => self.sat_empty = empty,
                 ServerMsg::Satiety { saturation, exhaustion } => self.satiety = [saturation, exhaustion],
                 ServerMsg::Saving => self.saving_t = 1.5,
@@ -5018,6 +5027,8 @@ impl App {
     /// G21 : une ligne du chat recue : celles d'un joueur masque (ou qui le nomment, avec « noms masques ») sont
     /// jetees ; celles des joueurs attendent le delai du chat ; le narrateur les lit.
     fn receive_chat(&mut self, text: String, kind: u8, tag: u8) {
+        // C16 : les extensions qui lisent le chat peuvent reecrire la ligne, ou la cacher.
+        let Some(text) = self.ext_chat(text, kind) else { return };
         // G111 : « Seulement le chat signe » : les messages de joueurs non surs ne s'affichent pas.
         if self.opts.secure_only && tag == shared::shuin::NOT_SECURE {
             return;
@@ -5585,9 +5596,9 @@ impl App {
                         self.net.send(ClientMsg::OpenInventory);
                     }
                 }
-                k if *k == keys.key(Act::Drop) && grabbed => self.net.send(ClientMsg::DropItem { all: inp.down(KeyCode::ControlLeft) }),
+                k if *k == keys.key(Act::Drop) && grabbed && !self.ext_locked(shared::proto::SlotRef::Inv(self.sel as u8)) => self.net.send(ClientMsg::DropItem { all: inp.down(KeyCode::ControlLeft) }),
                 // F : les deux mains echangent ce qu'elles tiennent.
-                k if *k == keys.key(Act::SwapHands) && grabbed && self.mode != shared::rules::SPECTATOR => self.net.send(ClientMsg::SwapHands),
+                k if *k == keys.key(Act::SwapHands) && grabbed && self.mode != shared::rules::SPECTATOR && !self.ext_locked(shared::proto::SlotRef::Inv(self.sel as u8)) && !self.ext_locked(shared::proto::SlotRef::Offhand) => self.net.send(ClientMsg::SwapHands),
                 KeyCode::Enter | KeyCode::NumpadEnter if self.dead() => self.net.send(ClientMsg::Respawn),
                 k if grabbed => {
                     if let Some(i) = keys.slot_of(*k).filter(|_| self.mode == shared::rules::SPECTATOR) {
@@ -5737,7 +5748,8 @@ impl App {
             }
             return;
         }
-        if inp.scroll != 0.0 {
+        // C12 : une extension qui garde la molette (un zoom) : la barre rapide ne bouge pas.
+        if inp.scroll != 0.0 && self.ext.borrow().io.wheel.borrow().is_empty() {
             let step = if inp.scroll > 0.0 { 8 } else { 1 };
             self.select((self.sel + step) % 9);
         }
@@ -5873,9 +5885,16 @@ impl App {
             }
         }
 
-        // Une creature devant le bloc vise ? Elle prend le clic a sa place.
+        let gone_ids = self.ext_hidden();
+        // Une creature devant le bloc vise ? Elle prend le clic a sa place. C15 : « Frapper a travers » : une plante
+        // sans boite (herbe, fleur) ne l'arrete pas.
+        let plants = self.ext.borrow().layout.through_plants;
         let block_t = self
             .target
+            .filter(|(p, _)| {
+                let (b, m) = self.world.block(p.x, p.y, p.z);
+                !plants || shared::blocks::solid(b, m)
+            })
             .and_then(|(p, _)| ray_box(eye, dir, p.as_vec3(), p.as_vec3() + Vec3::ONE))
             .unwrap_or(mob_reach);
         // Le mejiro pose sur une epaule ne se vise pas.
@@ -5883,6 +5902,8 @@ impl App {
             .mobs
             .iter()
             .filter(|(_, m)| !(m.kind == mk::MEJIRO && m.state.max(0.0) as i16 & mk::mejiro::PERCHED != 0))
+            // C17 : une creature qu'une extension cache chez soi ne se vise plus (un cristal deja frappe).
+            .filter(|(id, _)| !gone_ids.contains(*id))
             .filter_map(|(id, m)| {
                 // G105 : l'entite accrochee se vise a sa boite, un seizieme contre son mur.
                 if shared::kakeru::is(m.kind) {
@@ -6172,7 +6193,7 @@ impl App {
         };
         if grabbed {
             // Dans la tōmegane, le regard se deplace huit fois moins vite (comme Minecraft).
-            let sens = st.sens * if self.scope > 0.0 { 0.125 } else { 1.0 };
+            let sens = st.sens * if self.scope > 0.0 { 0.125 } else { 1.0 } * self.ext.borrow().layout.cam.fov.unwrap_or(1.0).min(1.0);
             // G16 : la souris inversee de gauche a droite (invertMouseX).
             let mut dx = if st.invert_x { -inp.dx } else { inp.dx };
             let mut dy = if st.invert_y { -inp.dy } else { inp.dy };
@@ -7153,6 +7174,17 @@ impl App {
         }
         // La souris du script : la fenetre du jeu, sans le focus, garde le curseur capture ; on suit ce que le jeu veut.
         let grabbed = if self.demo_mouse.is_some() { grabbed && self.want_grab() } else { grabbed };
+        // Vague 5 des extensions : leurs actions en file, au rythme d'un joueur, et leurs gestes de cette image (des
+        // touches et des clics du joueur, que le jeu traite comme les siens).
+        self.ext_run_actions();
+        let injected;
+        let inp = match self.ext_inject(inp, grabbed && active) {
+            Some(t) => {
+                injected = t;
+                &injected
+            }
+            None => inp,
+        };
         prof::mark("reseau");
         self.poll_net(gfx);
         prof::mark("jeu");
@@ -7586,7 +7618,10 @@ impl App {
                 self.bag_sel = None;
                 self.net.send(ClientMsg::BagPick { slot: r, index: -1 });
             }
-            if let (Some(r), true) = (over_bag, inp.scroll != 0.0) {
+            // Une extension tient la molette (Souris d'inventaire) : le recueil et la palette ne defilent pas.
+            let wheel_held = !self.ext.borrow().io.wheel.borrow().is_empty();
+            if wheel_held {
+            } else if let (Some(r), true) = (over_bag, inp.scroll != 0.0) {
                 let len = self.slot_stack(r).map_or(0, |st| shared::kinchaku::shown(kinchaku::bag(&st).len()));
                 if len > 0 {
                     let cur = self.bag_sel.map(|(_, k)| k as i64).unwrap_or(-1);
@@ -7609,7 +7644,38 @@ impl App {
             self.dig_frac = None;
             self.target = None;
         }
-        let sprinting = self.update_player(dt, inp, grabbed && active, st);
+        // C14 : une extension tient la camera : le joueur ne bouge plus, ou ne tourne plus la tete ; ce que la souris
+        // tourne lui revient (`MouseLook`).
+        let cam_ask = self.ext.borrow().layout.cam.clone();
+        {
+            let sens = st.sens * 0.0025f32.to_degrees();
+            let (dx, dy) = (if st.invert_x { -inp.dx } else { inp.dx }, if st.invert_y { -inp.dy } else { inp.dy });
+            let look = if grabbed && active { (dx * sens * cam_ask.fov.unwrap_or(1.0), -dy * sens * cam_ask.fov.unwrap_or(1.0)) } else { (0.0, 0.0) };
+            self.ext.borrow().io.look.set(look);
+        }
+        // C15 : « Marcher inventaire ouvert » : dans un ecran du jeu (pas le chat), les touches font encore marcher.
+        let walk = !grabbed && active && self.ext.borrow().layout.walk && self.window != WindowKind::None && !self.chat.open && !self.ext_screen_open() && !self.window_typing();
+        let held;
+        let inp = if walk {
+            let mut t = inp.clone();
+            (t.dx, t.dy) = (0.0, 0.0);
+            t.pressed.clear();
+            held = t;
+            &held
+        } else if cam_ask.freeze || cam_ask.lock_look {
+            let mut t = inp.clone();
+            (t.dx, t.dy) = (0.0, 0.0);
+            if cam_ask.freeze {
+                t.keys.clear();
+                t.pressed.clear();
+                t.stick = None;
+            }
+            held = t;
+            &held
+        } else {
+            inp
+        };
+        let sprinting = self.update_player(dt, inp, (grabbed && active) || walk, st);
         // Le serveur en tient compte pour la faim : courir affame, marcher non.
         if sprinting != self.sprinting {
             self.net.send(ClientMsg::Sprint(sprinting));
@@ -8161,7 +8227,7 @@ impl App {
         // La tōmegane grossit dix fois (le champ de vision multiplie par 0,1).
         let fov = if self.scope > 0.0 { self.fov * shared::hoiban::ZOOM as f32 } else { self.fov };
         // Une vue panoramique couvre 90 degres, dessinee au carre (G109).
-        let fov = if pano.is_some() { 90.0 } else { fov };
+        let fov = if pano.is_some() { 90.0 } else { fov * cam_ask.fov.unwrap_or(1.0) };
         // n° 16 : profondeur inversee (les plans proche et lointain echanges : 1 tout pres, 0 au loin).
         let mut proj = Mat4::perspective_rh(fov.to_radians(), w / h, gfx::FAR, gfx::NEAR);
         // Nausee : l'image se tord en tournant, comme GameRenderer (intensite au carre, 7 degres par tick).
@@ -8175,7 +8241,24 @@ impl App {
         }
         // Vue exterieure : la camera recule derriere le joueur (ou passe devant lui), sans traverser les murs.
         let head = eye;
-        let (eye, dir, right, up) = if self.cam == 0 || pano.is_some() {
+        let dir_of = |yaw: f32, pitch: f32| Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
+        let (eye, dir, right, up) = if let (Some((p, yaw, pitch)), None) = (cam_ask.free, pano) {
+            // C14 : la camera libre d'une extension, ou qu'elle soit.
+            let d = dir_of(yaw, pitch);
+            let r = Vec3::new(-yaw.cos(), 0.0, yaw.sin());
+            (self.loc(p), d, r, r.cross(d).normalize_or(Vec3::Y))
+        } else if let (Some([reach, dyaw, dpitch, side]), None) = (cam_ask.orbit, pano) {
+            // C14 : la camera autour du joueur, sans traverser les murs, et de cote pour la vue d'epaule.
+            let (yaw, pitch) = (self.yaw + dyaw, (self.pitch + dpitch).clamp(-1.55, 1.55));
+            let d = dir_of(yaw, pitch);
+            let r = Vec3::new(-yaw.cos(), 0.0, yaw.sin());
+            let start = head + r * side;
+            let mut dist = 0.0;
+            while dist < reach && !shared::blocks::solid(self.world.block_at(start - d * (dist + 0.4)), 0) {
+                dist += 0.1;
+            }
+            (start - d * dist, d, r, r.cross(d).normalize_or(Vec3::Y))
+        } else if self.cam == 0 || pano.is_some() {
             (eye, dir, right, up)
         } else {
             let away = if self.cam == 1 { -dir } else { dir };
@@ -8191,7 +8274,7 @@ impl App {
         };
         // Un coup recu fait pencher la tete un instant.
         let jolt = (self.hurt_t / 0.4).clamp(0.0, 1.0);
-        let roll = ((1.0 - jolt).powi(2) * std::f32::consts::PI).sin() * 0.12 * st.damage_tilt * if jolt > 0.0 { 1.0 } else { 0.0 };
+        let roll = ((1.0 - jolt).powi(2) * std::f32::consts::PI).sin() * 0.12 * st.damage_tilt * if jolt > 0.0 { 1.0 } else { 0.0 } + cam_ask.roll;
         let pano_fwd = Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos());
         let up_hint = match pano {
             Some(4) => -pano_fwd,
@@ -8680,7 +8763,7 @@ impl App {
         }
         self.ent_cache = ent_cache;
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.
-        if self.cam != 0 && !self.dead() && self.mode != shared::rules::SPECTATOR {
+        if (self.cam != 0 || cam_ask.detached()) && !self.ext_cam_inside(&cam_ask) && !self.dead() && self.mode != shared::rules::SPECTATOR {
             let hit = if self.swing > 0.0 { ((1.0 - self.swing / SWING).sqrt() * std::f32::consts::PI).sin() } else { 0.0 };
             let gear = [0, 1, 2, 3].map(|i| self.armor.get(i).copied().flatten().map_or(0, |st| st.id));
             let hand = self.inv.get(self.sel).copied().flatten();
@@ -8908,7 +8991,12 @@ impl App {
         // G23 : les usagi nommes « Toast ».
         let toasts: std::collections::HashSet<*const MobView> = self.mobs.iter().filter(|(id, m)| m.kind == mk::USAGI && self.mob_names.get(*id).is_some_and(|n| n == mk::USAGI_TOAST)).map(|(_, m)| m as *const MobView).collect();
         prof::mark("creatures");
-        for m in self.mobs.values().filter(|m| !veiled(m)).chain(doubles.iter()) {
+        // C17 : les creatures qu'une extension cache chez soi (un cristal deja frappe, le temps que le serveur reponde).
+        let gone: std::collections::HashSet<*const MobView> = {
+            let ids = self.ext_hidden();
+            self.mobs.iter().filter(|(id, _)| ids.contains(id)).map(|(_, m)| m as *const MobView).collect()
+        };
+        for m in self.mobs.values().filter(|m| !veiled(m) && !gone.contains(&(*m as *const MobView))).chain(doubles.iter()) {
             // G21 : la distance des entites (Entity.shouldRenderAtSqrDistance) : 64 blocs fois la taille moyenne de
             // sa boite, fois le reglage (50 a 500 %).
             let (sw, sh) = mk::size(m.kind);
@@ -10030,7 +10118,7 @@ impl App {
         // G21 : les ombres (EntityRenderer.renderShadow) : sous 16 blocs de la camera, plus pales avec la distance ;
         // elles s'effacent quand l'entite s'eleve (deux blocs a pleine force).
         if st.entity_shadows {
-            if self.cam != 0 && !self.dead() && self.mode != shared::rules::SPECTATOR {
+            if (self.cam != 0 || cam_ask.detached()) && !self.ext_cam_inside(&cam_ask) && !self.dead() && self.mode != shared::rules::SPECTATOR {
                 player_shadows.push((self.pos, 0.5 * self.scale_of(self.me), 1.0));
             }
             for (at, radius, strength) in shadows.into_iter().chain(player_shadows) {
@@ -10120,7 +10208,7 @@ impl App {
         prof::mark("main");
         // Objet tenu en main, en bas a droite de l'ecran : il suit le coup de bras, s'abaisse quand on en
         // change ou que l'arme revient en garde, traine un peu derriere le regard.
-        if grabbed && self.cam == 0 && !self.hide_hud && !self.dead() && self.mode != shared::rules::SPECTATOR && self.scope == 0.0 {
+        if grabbed && self.cam == 0 && !cam_ask.detached() && !self.hide_hud && !self.dead() && self.mode != shared::rules::SPECTATOR && self.scope == 0.0 {
             let pi = std::f32::consts::PI;
             let p = frozen_swing().unwrap_or(if self.swing > 0.0 { 1.0 - self.swing / SWING } else { 0.0 });
             let (g, f) = ((p.sqrt() * pi).sin(), (p * p * pi).sin());
@@ -10272,6 +10360,8 @@ impl App {
         // Pseudos : la tete de chaque joueur projetee a l'ecran.
         self.labels.clear();
         let vp = proj * view;
+        // C13 : ou les extensions placent a l'ecran un point du monde.
+        self.ext.borrow().io.cam.set(Some(ext_monde::Cam { vp, eye, w, h }));
         for (rid, r) in self.others.iter() {
             let head = r.shown + Vec3::Y * 2.25;
             // G22 : son nom se lit jusqu'a sa distance de nom (64 blocs sans ecart), la ligne du dessous jusqu'a 10.
@@ -10327,6 +10417,7 @@ impl App {
         profiles.insert(shared::dokuro::profile_key(&self.my_name), skin::OWN);
         skin::set_profiles(profiles);
         self.draw_ui(&mut ui, inp, grabbed && active, &gfx.backend, gfx.meshes.len(), models, s);
+        self.ext_world_draw(&mut overlay, &mut through);
         let here = self.abs(self.pos);
         if let Some(m) = self.mods.as_mut() {
             if let Some((name, done, total, part)) = m.progress() {
@@ -10369,8 +10460,12 @@ impl App {
                 click: if !active || !ext_screen { None } else if inp.lmb_click { Some(0) } else if inp.rmb_click { Some(1) } else { None },
                 wheel: if active && ext_screen { inp.scroll } else { 0.0 },
                 text: if active && ext_screen { inp.text.clone() } else { String::new() },
+                down: if active && keyboard && !self.typing() { inp.keys.iter().chain(inp.pressed.iter()).map(|k| format!("{k:?}")).collect::<std::collections::BTreeSet<_>>().into_iter().collect() } else { Vec::new() },
+                game_wheel: if active && (grabbed || (self.window != WindowKind::None && !ext_screen)) { inp.scroll } else { 0.0 },
+                in_game: active && grabbed && self.window == WindowKind::None && !ext_screen && !self.chat.open,
             };
             self.run_extensions(&keys, &pointer);
+            self.ext_local_hits();
         }
         prof::mark("scene");
         // G21 : la vue panoramique de cette image sera photographiee ; apres la sixieme, l'interface revient.
@@ -10632,6 +10727,7 @@ impl Shell {
                 game.session = self.account.as_ref().map(|a| a.secret);
                 game.signer = self.account.as_ref().filter(|a| !a.expired).map(|a| (a.secret, a.id));
                 game.address = shared::account::normal_address(addr);
+                game.place = format!("serveur-{}", game.address);
                 self.game = Some(game);
                 self.screen = Screen::Game;
                 self.error = None;
@@ -10725,6 +10821,7 @@ impl Shell {
                 self.connect(&addr);
                 if let Some(g) = self.game.as_mut() {
                     g.seed_label = label;
+                    g.place = format!("solo-{}", self.world);
                     // n° 84 : ce serveur est dans ce programme : les chunks passeront par la memoire.
                     if std::env::var_os("EPICUBE_SOLO_RESEAU").is_none() {
                         g.net.send(ClientMsg::SameProcess { token: shared::solo::jeton() });
@@ -10858,6 +10955,7 @@ impl Shell {
                 self.connect(&addr);
                 if let Some(g) = self.game.as_mut() {
                     g.seed_label = label;
+                    g.place = format!("partie-{}", world);
                     // n° 84 : ce serveur est dans ce programme : les chunks passeront par la memoire.
                     if std::env::var_os("EPICUBE_SOLO_RESEAU").is_none() {
                         g.net.send(ClientMsg::SameProcess { token: shared::solo::jeton() });

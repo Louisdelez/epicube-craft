@@ -1,0 +1,19 @@
+{
+  "id": "marcher-inventaire",
+  "name": "Marcher inventaire ouvert",
+  "version": "1.0.0",
+  "description": "Les touches de déplacement font encore marcher, sauter et courir quand un écran du jeu est ouvert (pas le chat). Chaque famille d'écrans a son interrupteur ; l'enclume, où l'on écrit un nom, est laissée de côté.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "taille": false,
+  "reglages": [
+    {"cle": "inventaire", "nom": "Dans l'inventaire", "type": "interrupteur", "defaut": true},
+    {"cle": "creatif", "nom": "Dans l'inventaire créatif (sa recherche prend les lettres)", "type": "interrupteur", "defaut": false},
+    {"cle": "rangements", "nom": "Coffres, tansu, trémies, distributeurs", "type": "interrupteur", "defaut": true},
+    {"cle": "ateliers", "nom": "Établi, fours, alambic, autel et autres ateliers", "type": "interrupteur", "defaut": true},
+    {"cle": "marchands", "nom": "Chez les marchands", "type": "interrupteur", "defaut": true},
+    {"cle": "montures", "nom": "Harnachement des montures", "type": "interrupteur", "defaut": true},
+    {"cle": "enclume", "nom": "À l'enclume (les lettres du nom feraient marcher)", "type": "interrupteur", "defaut": false}
+  ]
+}

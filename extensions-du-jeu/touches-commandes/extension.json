@@ -1,0 +1,20 @@
+{
+  "id": "touches-commandes",
+  "name": "Touches de commandes",
+  "version": "1.0.0",
+  "description": "Jusqu'à six touches, chacune envoie sa ligne dans le chat : un message ou une commande (/spawn, /heure jour...). F12 ouvre la fenêtre où l'on écrit les lignes ; les touches se choisissent dans la roue.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "reglages": [
+    {"cle": "fenetre", "nom": "Écrire les lignes", "type": "touche", "defaut": "F12"},
+    {"cle": "touche1", "nom": "Ligne 1", "type": "touche", "defaut": ""},
+    {"cle": "touche2", "nom": "Ligne 2", "type": "touche", "defaut": ""},
+    {"cle": "touche3", "nom": "Ligne 3", "type": "touche", "defaut": ""},
+    {"cle": "touche4", "nom": "Ligne 4", "type": "touche", "defaut": ""},
+    {"cle": "touche5", "nom": "Ligne 5", "type": "touche", "defaut": ""},
+    {"cle": "touche6", "nom": "Ligne 6", "type": "touche", "defaut": ""},
+    {"cle": "par_monde", "nom": "Des lignes propres à chaque monde", "type": "interrupteur", "defaut": false},
+    {"cle": "rappel", "nom": "Rappeler dans son chat la ligne envoyée", "type": "interrupteur", "defaut": false}
+  ]
+}

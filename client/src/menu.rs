@@ -1295,6 +1295,29 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                                     ex::set_param(&mut sh.settings, &id, &p.key, nv);
                                 }
                             }
+                            Knob::Key { .. } => {
+                                // C12 : la touche d'une action de l'extension ; un clic, puis la nouvelle touche.
+                                let waiting = pg.key_wait.as_deref() == Some(p.key.as_str());
+                                if waiting {
+                                    if let Some(key) = inp.pressed.iter().copied().find(|k| crate::controls::bindable(*k)) {
+                                        ex::set_param(&mut sh.settings, &id, &p.key, ex::key_index(&format!("{key:?}")));
+                                        pg.key_wait = None;
+                                    }
+                                }
+                                wd.ui.bevel(lx, y, lw, bh, s, [0.09, 0.09, 0.12, 0.92], [0.05, 0.05, 0.07, 1.0], [0.3, 0.31, 0.38, 1.0]);
+                                wd.ui.text(lx + 6.0 * s, y + 5.0 * s, s, &p.name, WHITE);
+                                let kw = 90.0 * s;
+                                let kx = lx + lw - kw - 2.0 * s;
+                                let hot = wd.over(kx, y + s, kw, bh - 2.0 * s);
+                                let fill = if waiting { [0.85, 0.65, 0.16, 1.0] } else if hot { [0.36, 0.37, 0.48, 1.0] } else { [0.2, 0.2, 0.27, 1.0] };
+                                wd.ui.rect(kx, y + s, kw, bh - 2.0 * s, fill);
+                                let shown = if waiting { "> ? <".to_string() } else { ex::shown(&p.kind, v) };
+                                wd.label(kx, y + s, kw, bh - 2.0 * s, &shown, WHITE);
+                                if hot && wd.click {
+                                    crate::audio::play("clic", 0.6);
+                                    pg.key_wait = if waiting { None } else { Some(p.key.clone()) };
+                                }
+                            }
                             Knob::Flag { .. } => {
                                 let row_h = bh;
                                 wd.ui.bevel(lx, y, lw, row_h, s, [0.09, 0.09, 0.12, 0.92], [0.05, 0.05, 0.07, 1.0], [0.3, 0.31, 0.38, 1.0]);
@@ -1332,12 +1355,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 if pg.tab == 0 {
                     for b in crate::extensions::builtins() {
                         let on = crate::extensions::on(&sh.settings, &b.id);
-                        rows.push((b.id, format!("{}  (du jeu)", b.name), b.description, Some(on), Btn::None));
+                        let tags = crate::extensions::tags(&b);
+                        rows.push((b.id, format!("{}  (du jeu){tags}", b.name), b.description, Some(on), Btn::None));
                     }
                     for i in &pg.installed {
                         let by = if i.author.is_empty() { String::new() } else { format!(" - {}", i.author) };
                         let kind = if i.file.is_some() { "" } else { "  (dossier)" };
-                        rows.push((i.id.clone(), format!("{} {}{by}{kind}", i.name, i.version), i.description.clone(), Some(crate::extensions::on(&sh.settings, &i.id)), if i.file.is_some() { Btn::Remove } else { Btn::None }));
+                        let tags = crate::extensions::tags(i);
+                        rows.push((i.id.clone(), format!("{} {}{by}{kind}{tags}", i.name, i.version), i.description.clone(), Some(crate::extensions::on(&sh.settings, &i.id)), if i.file.is_some() { Btn::Remove } else { Btn::None }));
                     }
                 } else {
                     let state = match &pg.hub {

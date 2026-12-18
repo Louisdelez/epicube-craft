@@ -1,0 +1,20 @@
+{
+  "id": "outils-chat",
+  "name": "Outils de chat",
+  "version": "1.0.0",
+  "description": "Cache les lignes où passent des mots choisis, alerte (son, bandeau) quand on écrit votre nom ou un mot ; « :sourire: » devient ^_^ ; « =2+3*4 » calcule, un « = » au bout met le résultat.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "fenetre", "nom": "Ouvrir les filtres et les alertes", "type": "touche", "defaut": "F9"},
+    {"cle": "filtres", "nom": "Cacher les lignes filtrées", "type": "interrupteur", "defaut": true},
+    {"cle": "alertes", "nom": "Alertes", "type": "interrupteur", "defaut": true},
+    {"cle": "nom", "nom": "Alerte quand on écrit votre nom", "type": "interrupteur", "defaut": true},
+    {"cle": "son", "nom": "Alerte : un son", "type": "interrupteur", "defaut": true},
+    {"cle": "volume", "nom": "Volume du son", "type": "nombre", "defaut": 70, "min": 10, "max": 100, "pas": 10, "unite": " %"},
+    {"cle": "bandeau", "nom": "Alerte : la ligne en bandeau", "type": "interrupteur", "defaut": true},
+    {"cle": "emojis", "nom": "Raccourcis d'émoticônes (:sourire:)", "type": "interrupteur", "defaut": true},
+    {"cle": "suggestions", "nom": "Proposer les raccourcis en tapant", "type": "interrupteur", "defaut": true},
+    {"cle": "calcul", "nom": "Calculatrice (=2+3*4)", "type": "interrupteur", "defaut": true}
+  ]
+}

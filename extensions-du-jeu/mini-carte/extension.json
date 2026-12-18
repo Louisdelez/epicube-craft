@@ -1,12 +1,16 @@
 {
   "id": "mini-carte",
   "name": "Mini-carte",
-  "version": "2.0.0",
-  "description": "En haut à droite : les environs vus du ciel (ou la grotte), les joueurs, les créatures hostiles et la position.",
+  "version": "2.1.0",
+  "description": "En haut à droite : les environs vus du ciel (ou la grotte), les joueurs, les créatures hostiles, la position, et des points de passage (B en pose un, H les liste) avec leur balise.",
   "author": "Epicube",
   "reglages": [
     {"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 64, "min": 32, "max": 128, "pas": 16, "unite": " blocs"},
     {"cle": "coordonnees", "nom": "Coordonnées", "type": "interrupteur", "defaut": true},
-    {"cle": "creatures", "nom": "Créatures hostiles", "type": "interrupteur", "defaut": true}
+    {"cle": "creatures", "nom": "Créatures hostiles", "type": "interrupteur", "defaut": true},
+    {"cle": "ajouter", "nom": "Ajouter un point", "type": "touche", "defaut": "KeyB"},
+    {"cle": "liste", "nom": "Liste des points", "type": "touche", "defaut": "KeyH"},
+    {"cle": "balises", "nom": "Balises dans le monde", "type": "interrupteur", "defaut": true},
+    {"cle": "distance", "nom": "Distance des balises", "type": "nombre", "defaut": 1000, "min": 100, "max": 5000, "pas": 100, "unite": " blocs"}
   ]
 }

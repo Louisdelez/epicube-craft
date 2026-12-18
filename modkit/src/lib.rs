@@ -190,6 +190,63 @@ pub mod op {
     pub const E_TABS: u32 = 554;
     pub const E_SLOTS: u32 = 555;
     pub const E_ABOVE: u32 = 556;
+    // Vague 3 : la mémoire et les fichiers, les touches, le dessin dans le monde.
+    pub const E_LOAD: u32 = 557;
+    pub const E_STORE: u32 = 558;
+    pub const E_KEYS: u32 = 559;
+    pub const E_FILES: u32 = 560;
+    pub const E_READ_FILE: u32 = 561;
+    pub const E_WRITE_FILE: u32 = 562;
+    pub const E_OPEN_FILES: u32 = 563;
+    pub const E_PLACE: u32 = 564;
+    pub const E_KEY_DOWN: u32 = 565;
+    pub const E_MODIFIERS: u32 = 566;
+    pub const E_PRESSED: u32 = 567;
+    pub const E_HOLD_WHEEL: u32 = 568;
+    pub const E_PROJECT: u32 = 569;
+    pub const E_VISIBLE: u32 = 570;
+    pub const E_W_BOX: u32 = 571;
+    pub const E_W_LINE: u32 = 572;
+    pub const E_W_FACE: u32 = 573;
+    pub const E_W_GHOST: u32 = 574;
+    // Vague 4 : la caméra.
+    pub const E_ZOOM: u32 = 575;
+    pub const E_ORBIT: u32 = 576;
+    pub const E_FREE_CAM: u32 = 577;
+    pub const E_ROLL: u32 = 578;
+    pub const E_FREEZE: u32 = 579;
+    pub const E_LOCK_LOOK: u32 = 580;
+    pub const E_MOUSE_LOOK: u32 = 581;
+    // Vague 5 : agir comme le joueur (C15), le chat (C16), les effets montrés chez soi (C17).
+    pub const E_PRESS: u32 = 600;
+    pub const E_HOLD: u32 = 601;
+    pub const E_CLICK_SLOT: u32 = 602;
+    pub const E_SWAP_SLOT: u32 = 603;
+    pub const E_SELECT: u32 = 604;
+    pub const E_LOOK_AT: u32 = 605;
+    pub const E_PUT: u32 = 606;
+    pub const E_ATTACK: u32 = 607;
+    pub const E_SAY: u32 = 608;
+    pub const E_TRADE: u32 = 609;
+    pub const E_LOCK: u32 = 610;
+    pub const E_WALK: u32 = 611;
+    pub const E_THROUGH_PLANTS: u32 = 612;
+    pub const E_CAN_ACT: u32 = 613;
+    pub const E_PENDING: u32 = 614;
+    pub const E_CHAT_REWRITE: u32 = 615;
+    pub const E_CHAT_HIDE: u32 = 616;
+    pub const E_CHAT_INPUT: u32 = 617;
+    pub const E_SET_CHAT_INPUT: u32 = 618;
+    pub const E_CHAT_HEADS: u32 = 619;
+    pub const E_HIDE_ENTITY: u32 = 620;
+    pub const E_LOCAL_HIT: u32 = 621;
+    pub const E_CRAFT: u32 = 622;
+    pub const E_KEY_NAME: u32 = 623;
+    pub const E_LOAD_OF: u32 = 624;
+    pub const E_FILES_OF: u32 = 625;
+    pub const E_READ_FILE_OF: u32 = 626;
+    pub const E_IN_GAME: u32 = 627;
+    pub const E_MY_NAME: u32 = 628;
 }
 
 /// Ce que le jeu demande au mod : traiter un événement, ou exécuter une commande.
@@ -2106,6 +2163,302 @@ pub mod client {
                 i += 3;
             }
             Some(st)
+        }
+
+        // ---------------------------------------------------------------- vague 3 : mémoire, touches, monde
+
+        fn texts(v: Vec<Val>) -> Vec<String> {
+            v.iter().enumerate().map(|(i, _)| s(&v, i)).collect()
+        }
+        /// Ce que l'extension a gardé sous cette clé dans le monde où l'on joue.
+        pub fn load(key: &str) -> Option<String> {
+            match call(op::E_LOAD, &[key.into()]).first() {
+                Some(Val::Str(t)) => Some(t.clone()),
+                _ => None,
+            }
+        }
+        /// Garde une valeur sous une clé, dans le monde où l'on joue (2 Mo par monde au plus).
+        pub fn store(key: &str, value: &str) {
+            call(op::E_STORE, &[key.into(), value.into()]);
+        }
+        /// Efface une clé.
+        pub fn forget(key: &str) {
+            call(op::E_STORE, &[key.into()]);
+        }
+        /// Les clés gardées qui commencent par `prefix`.
+        pub fn keys(prefix: &str) -> Vec<String> {
+            texts(call(op::E_KEYS, &[prefix.into()]))
+        }
+        /// Le monde où l'on joue : « solo-<monde> », « partie-<monde> » ou « serveur-<adresse> ».
+        pub fn place() -> String {
+            s(&call(op::E_PLACE, &[]), 0)
+        }
+        /// Les fichiers du dossier de l'extension (`extensions-donnees/<extension>/fichiers`).
+        pub fn files() -> Vec<String> {
+            texts(call(op::E_FILES, &[]))
+        }
+        /// Lit un fichier de ce dossier (8 Mo au plus).
+        pub fn read_file(name: &str) -> Option<String> {
+            match call(op::E_READ_FILE, &[name.into()]).first() {
+                Some(Val::Str(t)) => Some(t.clone()),
+                _ => None,
+            }
+        }
+        /// Écrit un fichier dans ce dossier.
+        pub fn write_file(name: &str, text: &str) {
+            call(op::E_WRITE_FILE, &[name.into(), text.into()]);
+        }
+        /// Ouvre ce dossier chez le joueur.
+        pub fn open_files() {
+            call(op::E_OPEN_FILES, &[]);
+        }
+        /// La touche d'un réglage « touche » vient d'être enfoncée en jeu (la clé du réglage).
+        pub fn on_action(f: impl Fn(&str) + 'static) {
+            on("action", move |a| {
+                f(&s(a, 0));
+                true
+            });
+        }
+        /// La touche d'un réglage « touche » vient d'être lâchée.
+        pub fn on_action_up(f: impl Fn(&str) + 'static) {
+            on("action-up", move |a| {
+                f(&s(a, 0));
+                true
+            });
+        }
+        /// La touche de ce réglage « touche » est-elle tenue ?
+        pub fn pressed(key: &str) -> bool {
+            b(&call(op::E_PRESSED, &[key.into()]), 0)
+        }
+        /// Une touche est-elle tenue en jeu (`KeyC`, `Space`, `ShiftLeft`...) ?
+        pub fn key_down(name: &str) -> bool {
+            b(&call(op::E_KEY_DOWN, &[name.into()]), 0)
+        }
+        /// Maj, Ctrl, Alt.
+        pub fn modifiers() -> (bool, bool, bool) {
+            let v = call(op::E_MODIFIERS, &[]);
+            (b(&v, 0), b(&v, 1), b(&v, 2))
+        }
+        /// La molette en jeu, hors des fenêtres.
+        pub fn on_scroll(f: impl Fn(f64) + 'static) {
+            on("scroll", move |a| {
+                f(n(a, 0));
+                true
+            });
+        }
+        /// Garde la molette : elle ne change plus la case de la barre rapide.
+        pub fn hold_wheel(on: bool) {
+            call(op::E_HOLD_WHEEL, &[on.into()]);
+        }
+        /// Un message du serveur au-dessus de la barre rapide.
+        pub fn on_info(f: impl Fn(&str) + 'static) {
+            on("info", move |a| {
+                f(&s(a, 0));
+                true
+            });
+        }
+        /// Un point du monde à l'écran (en points) et sa distance à l'œil ; `None` derrière la caméra.
+        pub fn project(x: f64, y: f64, z: f64) -> Option<(f64, f64, f64)> {
+            match &call(op::E_PROJECT, &[x.into(), y.into(), z.into()])[..] {
+                [Val::Num(a), Val::Num(b), Val::Num(d), ..] => Some((*a, *b, *d)),
+                _ => None,
+            }
+        }
+        /// Rien de plein ne cache-t-il ce point ?
+        pub fn visible(x: f64, y: f64, z: f64) -> bool {
+            b(&call(op::E_VISIBLE, &[x.into(), y.into(), z.into()]), 0)
+        }
+        fn world(code: u32, a: [f64; 6], c: [f64; 4], through: bool) {
+            call(code, &[a[0].into(), a[1].into(), a[2].into(), a[3].into(), a[4].into(), a[5].into(), c[0].into(), c[1].into(), c[2].into(), c[3].into(), through.into()]);
+        }
+        /// Les arêtes d'une boîte dans le monde (à refaire à chaque image, dans `on_hud`).
+        pub fn world_box(a: [f64; 6], color: [f64; 4], through: bool) {
+            world(op::E_W_BOX, a, color, through);
+        }
+        /// Un trait dans le monde.
+        pub fn world_line(a: [f64; 6], color: [f64; 4], through: bool) {
+            world(op::E_W_LINE, a, color, through);
+        }
+        /// Une face colorée : « haut », « bas », « nord », « sud », « est », « ouest ».
+        pub fn world_face(x: f64, y: f64, z: f64, face: &str, c: [f64; 4], through: bool) {
+            call(op::E_W_FACE, &[x.into(), y.into(), z.into(), face.into(), c[0].into(), c[1].into(), c[2].into(), c[3].into(), through.into()]);
+        }
+        /// Un bloc fantôme, par son mot, d'opacité `alpha`.
+        pub fn ghost(x: f64, y: f64, z: f64, block: &str, alpha: f64) {
+            call(op::E_W_GHOST, &[x.into(), y.into(), z.into(), block.into(), alpha.into()]);
+        }
+
+        // ---------------------------------------------------------------- vague 4 : la caméra (pour une image)
+
+        /// Le champ de vision multiplié (un zoom : moins de 1) ; la souris ralentit d'autant.
+        pub fn zoom(factor: f64) {
+            call(op::E_ZOOM, &[factor.into()]);
+        }
+        /// La caméra autour du joueur : recul, cap et inclinaison ajoutés (degrés), décalage de côté.
+        pub fn orbit(dist: f64, yaw: f64, pitch: f64, side: f64) {
+            call(op::E_ORBIT, &[dist.into(), yaw.into(), pitch.into(), side.into()]);
+        }
+        /// La caméra détachée du joueur : position, cap (degrés, comme `look`) et inclinaison.
+        pub fn free_cam(x: f64, y: f64, z: f64, heading: f64, pitch: f64) {
+            call(op::E_FREE_CAM, &[x.into(), y.into(), z.into(), heading.into(), pitch.into()]);
+        }
+        /// Le roulis de l'image, en degrés.
+        pub fn roll(deg: f64) {
+            call(op::E_ROLL, &[deg.into()]);
+        }
+        /// Le joueur ne bouge plus à cette image (touches et souris restent lisibles).
+        pub fn freeze() {
+            call(op::E_FREEZE, &[true.into()]);
+        }
+        /// La souris ne tourne plus le regard du joueur à cette image.
+        pub fn lock_look() {
+            call(op::E_LOCK_LOOK, &[true.into()]);
+        }
+        /// Ce que la souris a tourné à cette image, en degrés (cap, inclinaison).
+        pub fn mouse_look() -> (f64, f64) {
+            two(call(op::E_MOUSE_LOOK, &[]))
+        }
+
+        // Vague 5 : agir comme le joueur. Il faut `"actions": true` dans extension.json ; un serveur peut le refuser
+        // (`can_act`). Vingt actions par seconde au plus, toutes extensions comprises.
+
+        /// L'extension peut-elle agir ici ?
+        pub fn can_act() -> bool {
+            b(&call(op::E_CAN_ACT, &[]), 0)
+        }
+        /// Le jeu a-t-il la souris (aucun menu, aucun écran, pas le chat) ?
+        pub fn in_game() -> bool {
+            b(&call(op::E_IN_GAME, &[]), 0)
+        }
+        /// Le nom du joueur.
+        pub fn my_name() -> String {
+            s(&call(op::E_MY_NAME, &[]), 0)
+        }
+        /// Les actions encore en file.
+        pub fn pending() -> usize {
+            match call(op::E_PENDING, &[]).first() {
+                Some(Val::Num(v)) => *v as usize,
+                _ => 0,
+            }
+        }
+        /// Un geste d'une image : « avancer », « reculer », « gauche », « droite », « sauter », « courir »,
+        /// « accroupir », « attaquer », « utiliser », « jeter », « mains ».
+        pub fn press(gesture: &str) {
+            call(op::E_PRESS, &[gesture.into()]);
+        }
+        /// Un geste tenu pendant cette image.
+        pub fn hold(gesture: &str) {
+            call(op::E_HOLD, &[gesture.into(), true.into()]);
+        }
+        /// Clique une case de l'écran ouvert (« slot:4 », « cont:12 »...).
+        pub fn click_slot(slot: &str, right: bool, shift: bool) {
+            call(op::E_CLICK_SLOT, &[slot.into(), right.into(), shift.into()]);
+        }
+        /// Échange une case avec la case 0 à 8 de la barre rapide.
+        pub fn swap_slot(slot: &str, hotbar: u8) {
+            call(op::E_SWAP_SLOT, &[slot.into(), (hotbar as f64).into()]);
+        }
+        /// Échange une case avec la main gauche.
+        pub fn swap_offhand(slot: &str) {
+            call(op::E_SWAP_SLOT, &[slot.into(), "main-gauche".into()]);
+        }
+        /// Choisit la case 0 à 8 de la barre rapide.
+        pub fn select(i: u8) {
+            call(op::E_SELECT, &[(i as f64).into()]);
+        }
+        /// Tourne le regard pour cette image (cap et inclinaison en degrés, comme `look`).
+        pub fn look_at(heading: f64, pitch: f64) {
+            call(op::E_LOOK_AT, &[heading.into(), pitch.into()]);
+        }
+        /// Un clic droit sur une face (« est », « ouest », « haut », « bas », « sud », « nord ») du bloc en x, y, z.
+        pub fn put(x: f64, y: f64, z: f64, face: &str) {
+            call(op::E_PUT, &[x.into(), y.into(), z.into(), face.into()]);
+        }
+        /// Frappe une créature ou un joueur par son numéro.
+        pub fn attack(id: u32) {
+            call(op::E_ATTACK, &[(id as f64).into()]);
+        }
+        /// Envoie une ligne dans le chat (deux par seconde au plus).
+        pub fn say(text: &str) {
+            call(op::E_SAY, &[text.into()]);
+        }
+        /// Accepte l'offre numéro `i` du marchand.
+        pub fn trade(i: u8) {
+            call(op::E_TRADE, &[(i as f64).into()]);
+        }
+        /// Fabrique une recette depuis l'inventaire ; `fill` : la met dans la grille ouverte (`all` : autant que possible).
+        pub fn craft(recipe: u16, fill: bool, all: bool) {
+            call(op::E_CRAFT, &[(recipe as f64).into(), fill.into(), all.into()]);
+        }
+        /// Verrouille une case pour cette image.
+        pub fn lock(slot: &str) {
+            call(op::E_LOCK, &[slot.into()]);
+        }
+        /// Laisse marcher, un écran du jeu ouvert, pendant cette image.
+        pub fn walk_in_screens() {
+            call(op::E_WALK, &[]);
+        }
+        /// L'herbe et les fleurs n'arrêtent plus les coups pendant cette image.
+        pub fn through_plants() {
+            call(op::E_THROUGH_PLANTS, &[]);
+        }
+        /// Une ligne arrive dans le chat (le texte, sa nature) ; `chat_rewrite` et `chat_hide` y agissent.
+        pub fn on_chat(f: impl Fn(&str, u8) + 'static) {
+            on("chat", move |a| {
+                f(&s(a, 0), if let Some(Val::Num(k)) = a.get(1) { *k as u8 } else { 0 });
+                true
+            });
+        }
+        pub fn chat_rewrite(text: &str) {
+            call(op::E_CHAT_REWRITE, &[text.into()]);
+        }
+        pub fn chat_hide() {
+            call(op::E_CHAT_HIDE, &[]);
+        }
+        /// Ce que le joueur tape ; `None`, le chat fermé.
+        pub fn chat_input() -> Option<String> {
+            match call(op::E_CHAT_INPUT, &[]).first() {
+                Some(Val::Str(t)) => Some(t.clone()),
+                _ => None,
+            }
+        }
+        pub fn set_chat_input(text: &str) {
+            call(op::E_SET_CHAT_INPUT, &[text.into()]);
+        }
+        /// Le visage de qui parle devant ses lignes, pour cette image.
+        pub fn chat_heads() {
+            call(op::E_CHAT_HEADS, &[]);
+        }
+        /// Cache une créature chez soi (5 s au plus).
+        pub fn hide_entity(id: u32, secs: f64) {
+            call(op::E_HIDE_ENTITY, &[(id as f64).into(), secs.into()]);
+        }
+        /// Fait rougir une créature tout de suite.
+        pub fn local_hit(id: u32) {
+            call(op::E_LOCAL_HIT, &[(id as f64).into()]);
+        }
+        /// Le nom de la touche d'un réglage « touche », et celui qu'attend `key_down`.
+        pub fn key_name(setting: &str) -> (String, String) {
+            let v = call(op::E_KEY_NAME, &[setting.into()]);
+            (s(&v, 0), s(&v, 1))
+        }
+        /// La mémoire (dans ce monde) d'une autre extension, nommée dans `"lit"` de son extension.json.
+        pub fn load_of(ext: &str, key: &str) -> Option<String> {
+            match call(op::E_LOAD_OF, &[ext.into(), key.into()]).first() {
+                Some(Val::Str(t)) => Some(t.clone()),
+                _ => None,
+            }
+        }
+        /// Les fichiers d'une autre extension nommée dans `"lit"`.
+        pub fn files_of(ext: &str) -> Vec<String> {
+            texts(call(op::E_FILES_OF, &[ext.into()]))
+        }
+        /// Lit un fichier d'une autre extension nommée dans `"lit"`.
+        pub fn read_file_of(ext: &str, name: &str) -> Option<String> {
+            match call(op::E_READ_FILE_OF, &[ext.into(), name.into()]).first() {
+                Some(Val::Str(t)) => Some(t.clone()),
+                _ => None,
+            }
         }
     }
 }

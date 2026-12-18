@@ -1,0 +1,15 @@
+{
+  "id": "commerce-rapide",
+  "name": "Commerce rapide",
+  "version": "1.0.0",
+  "description": "Chez un marchand, la touche Répéter (Z en QWERTY, W en AZERTY) sur une offre, ou Maj + clic, la répète tant qu'on a de quoi payer, que l'offre n'est pas épuisée et qu'il reste de la place ; la touche encore, ou un clic, arrête. L'extension commerce pour toi : il faut la laisser agir.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "reglages": [
+    {"cle": "repeter", "nom": "Répéter l'offre survolée", "type": "touche", "defaut": "KeyZ"},
+    {"cle": "maj_clic", "nom": "Maj + clic sur une offre : la répéter", "type": "interrupteur", "defaut": true},
+    {"cle": "place", "nom": "S'arrêter avant que l'inventaire déborde", "type": "interrupteur", "defaut": true},
+    {"cle": "maximum", "nom": "Échanges au plus (0 : sans limite)", "type": "nombre", "defaut": 0, "min": 0, "max": 256, "pas": 8, "unite": ""}
+  ]
+}

@@ -9,7 +9,7 @@ use std::io::{self, Read, Write};
 /// 54 : l'anneau lointain (`ServerMsg::FarChunk`).
 /// 55 : la vie des creatures (`ServerMsg::MobHealth`), que lisent les extensions.
 /// 56 : la saturation et l'epuisement du joueur (`ServerMsg::Satiety`), que lisent les extensions.
-pub const PROTOCOL_VERSION: u32 = 56;
+pub const PROTOCOL_VERSION: u32 = 57;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -944,6 +944,9 @@ pub enum ServerMsg {
     /// La saturation et l'epuisement du joueur, au dixieme pres, quand ils changent (au plus quatre fois par
     /// seconde). Le jeu ne s'en sert pas (Minecraft ne les envoie pas) ; les extensions les montrent (faim detaillee).
     Satiety { saturation: f32, exhaustion: f32 },
+    /// Vague 5 des extensions : le serveur permet-il aux extensions de ses joueurs d'agir (trier, poser, pecher) et
+    /// celles marquees « triche » ? La regle `extensions_agissantes`.
+    ExtPolicy { actions: bool },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

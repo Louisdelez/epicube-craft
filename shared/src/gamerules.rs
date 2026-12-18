@@ -88,7 +88,9 @@ pub const UNIVERSAL_ANGER: usize = 56;
 pub const WATER_SOURCE_CONVERSION: usize = 57;
 pub const SPAWN_CHUNK_RADIUS: usize = 58;
 pub const SPREAD_VINES: usize = 59;
-pub const COUNT: usize = 60;
+/// Epicube : les extensions des joueurs peuvent agir et tricher (`docs/plan-extensions.md`, vague 5).
+pub const CLIENT_EXTENSION_ACTIONS: usize = 60;
+pub const COUNT: usize = 61;
 
 pub const DEFS: [Def; COUNT] = [
     b("cycle_du_jour", "advance_time", true, "Le soleil avance"),
@@ -151,6 +153,7 @@ pub const DEFS: [Def; COUNT] = [
     b("sources_d_eau", "water_source_conversion", true, "Deux sources d'eau en font une troisieme"),
     n("rayon_des_chunks_d_apparition", "spawn_chunk_radius", 2, 0, 32, "Chunks gardes charges autour du point d'apparition"),
     b("pousse_lianes", "spread_vines", true, "Les lianes tsuta s'etendent d'elles-memes"),
+    b("extensions_agissantes", "client_extension_actions", true, "Les extensions des joueurs peuvent agir (trier, poser, pecher...) et celles qui trichent marchent"),
 ];
 
 /// Une regle par son nom francais, son nom de Minecraft, ou l'ancien nom de Minecraft en chameau.
@@ -231,7 +234,7 @@ mod tests {
 
     #[test]
     fn sixty_rules_with_minecraft_defaults() {
-        assert_eq!(DEFS.len(), 60);
+        assert_eq!(DEFS.len(), 61);
         assert!(GameRules::default().on(SPREAD_VINES) && find("spread_vines") == Some(SPREAD_VINES));
         let r = GameRules::default();
         assert!(r.on(ADVANCE_TIME) && !r.on(KEEP_INVENTORY) && r.on(PVP));

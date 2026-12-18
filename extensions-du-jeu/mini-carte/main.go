@@ -1,5 +1,5 @@
 // Mini-carte : en haut à droite, les environs vus du ciel (ou la grotte, sous terre), les autres joueurs, les
-// créatures hostiles, et la position.
+// créatures hostiles, la position, et les points de passage (points.go, liste.go).
 package main
 
 import (
@@ -54,7 +54,9 @@ func shade(n int, cave bool) {
 
 func init() {
 	client.Start(func() {
+		startPoints()
 		client.OnHUD(func() {
+			defer func() { sawKey = false }()
 			t := client.Setting("taille")
 			w, _ := client.Screen()
 			// Sous la languette des amis (26 points de l'interface), contre le bord droit.
@@ -105,6 +107,8 @@ func init() {
 					client.Rect(math.Floor(mx-1), math.Floor(my-1), 2, 2, client.RGBA(0.95, 0.2, 0.15, 1))
 				}
 			}
+			// Les points de passage, sous la flèche du joueur.
+			pointsOnMap(x0, y0, half, cell, px, pz)
 			// Le joueur : une flèche qui tourne avec son regard, le nord en haut de la carte.
 			cx, cy := x0+size/2, y0+size/2
 			heading, _ := client.Look()
@@ -137,6 +141,8 @@ func init() {
 			}
 			client.Reserve("droite", size+8/t, 0)
 			client.Reserve("notifications", y0+size+below+4/t, 0)
+			beacons(px, py, pz)
+			drawList(px, py, pz)
 		})
 	})
 }

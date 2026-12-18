@@ -1,0 +1,18 @@
+{
+  "id": "souris-inventaire",
+  "name": "Souris d'inventaire",
+  "version": "1.0.0",
+  "description": "Dans les écrans du jeu, la molette sur une pile en pousse un objet de l'autre côté (vers le bas) ou en tire un (vers le haut) ; avec Ctrl, toute la pile. Maj tenue, glisser le bouton gauche sur des cases les déplace toutes. L'extension clique pour toi : il faut la laisser agir.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "lit": ["objets-verrouilles"],
+  "taille": false,
+  "reglages": [
+    {"cle": "molette", "nom": "La molette déplace les objets un par un", "type": "interrupteur", "defaut": true},
+    {"cle": "ctrl", "nom": "Ctrl + molette : toute la pile", "type": "interrupteur", "defaut": true},
+    {"cle": "inverser", "nom": "Inverser le sens de la molette", "type": "interrupteur", "defaut": false},
+    {"cle": "garder", "nom": "Le recueil ne défile pas sous la souris sur une pile", "type": "interrupteur", "defaut": true},
+    {"cle": "glisser", "nom": "Maj + glisser : déplacer chaque case survolée", "type": "interrupteur", "defaut": true}
+  ]
+}

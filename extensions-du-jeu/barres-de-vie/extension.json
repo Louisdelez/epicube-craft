@@ -1,0 +1,16 @@
+{
+  "id": "barres-de-vie",
+  "name": "Barres de vie",
+  "version": "1.0.0",
+  "description": "Une barre de vie au-dessus des créatures autour de soi, du vert au rouge, avec leur nom et leurs points si on le veut.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "portee", "nom": "Portée", "type": "nombre", "defaut": 24, "min": 8, "max": 64, "pas": 4, "unite": " blocs"},
+    {"cle": "noms", "nom": "Noms", "type": "interrupteur", "defaut": true},
+    {"cle": "chiffres", "nom": "Points en chiffres", "type": "interrupteur", "defaut": true},
+    {"cle": "hostiles", "nom": "Seulement les hostiles", "type": "interrupteur", "defaut": false},
+    {"cle": "pleine", "nom": "Créatures sans blessure", "type": "interrupteur", "defaut": true},
+    {"cle": "murs", "nom": "À travers les murs", "type": "interrupteur", "defaut": false}
+  ]
+}

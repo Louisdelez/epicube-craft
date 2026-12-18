@@ -1,0 +1,17 @@
+{
+  "id": "artisanat-rapide",
+  "name": "Artisanat rapide",
+  "version": "1.0.0",
+  "description": "À l'établi et dans l'inventaire, des boutons à côté de la grille, et leurs touches : tourner la grille, équilibrer les objets entre leurs cases, vider la grille, tout fabriquer. L'extension clique pour toi : il faut la laisser agir.",
+  "author": "Epicube",
+  "allumee": false,
+  "actions": true,
+  "lit": ["objets-verrouilles"],
+  "reglages": [
+    {"cle": "tourner", "nom": "Tourner la grille", "type": "touche", "defaut": "Comma"},
+    {"cle": "equilibrer", "nom": "Équilibrer la grille", "type": "touche", "defaut": "Period"},
+    {"cle": "vider", "nom": "Vider la grille", "type": "touche", "defaut": "Slash"},
+    {"cle": "tout", "nom": "Tout fabriquer", "type": "touche", "defaut": "KeyZ"},
+    {"cle": "boutons", "nom": "Boutons à côté de la grille", "type": "interrupteur", "defaut": true}
+  ]
+}

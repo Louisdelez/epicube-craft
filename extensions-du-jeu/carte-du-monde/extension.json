@@ -1,0 +1,12 @@
+{
+  "id": "carte-du-monde",
+  "name": "Carte du monde",
+  "version": "1.0.0",
+  "description": "M ouvre la carte de tout ce qu'on a exploré, gardée monde par monde : on la tire à la souris, la molette zoome, les coordonnées sous la souris s'écrivent en bas. Les repères de la mini-carte y paraissent aussi.",
+  "author": "Epicube",
+  "allumee": false,
+  "lit": ["mini-carte"],
+  "reglages": [
+    {"cle": "carte", "nom": "Ouvrir la carte", "type": "touche", "defaut": "KeyM"}
+  ]
+}

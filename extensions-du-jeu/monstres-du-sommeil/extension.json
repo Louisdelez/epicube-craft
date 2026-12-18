@@ -1,0 +1,12 @@
+{
+  "id": "monstres-du-sommeil",
+  "name": "Monstres du sommeil",
+  "version": "1.0.0",
+  "description": "Quand le futon refuse parce que des monstres rôdent, ils s'entourent de rouge à travers les murs, avec leur distance, et leur nombre s'affiche en haut.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "duree", "nom": "Durée", "type": "nombre", "defaut": 15, "min": 5, "max": 60, "pas": 5, "unite": " s"},
+    {"cle": "etiquettes", "nom": "Nom et distance", "type": "interrupteur", "defaut": true}
+  ]
+}

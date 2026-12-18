@@ -21,7 +21,7 @@ pub(crate) fn slot_word(r: SlotRef) -> String {
     }
 }
 
-fn slot_of(word: &str) -> Option<SlotRef> {
+pub(crate) fn slot_of(word: &str) -> Option<SlotRef> {
     if word == "main-gauche" {
         return Some(SlotRef::Offhand);
     }

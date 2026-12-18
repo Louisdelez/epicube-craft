@@ -1,0 +1,18 @@
+{
+  "id": "surcouches",
+  "name": "Surcouches",
+  "version": "1.0.0",
+  "description": "Dessine dans le monde ce qu'on ne voit pas : la lumière sur le dessus des blocs où une créature hostile peut naître (rouge : même le jour, jaune : la nuit), les bordures des chunks, et, si on le veut, une ligne avec la position, la lumière et la contrée. F7 montre et cache les niveaux de lumière.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "touche", "nom": "Montrer, cacher la lumière", "type": "touche", "defaut": "F7"},
+    {"cle": "lumiere", "nom": "Niveaux de lumière au départ", "type": "interrupteur", "defaut": true},
+    {"cle": "rayon", "nom": "Rayon de la lumière", "type": "nombre", "defaut": 12, "min": 4, "max": 24, "pas": 2, "unite": " blocs"},
+    {"cle": "surs", "nom": "Sols sûrs en vert", "type": "interrupteur", "defaut": false},
+    {"cle": "chiffres", "nom": "Chiffres de lumière tout près", "type": "interrupteur", "defaut": false},
+    {"cle": "bordures", "nom": "Bordures des chunks", "type": "interrupteur", "defaut": false},
+    {"cle": "touche_bordures", "nom": "Montrer, cacher les bordures", "type": "touche", "defaut": ""},
+    {"cle": "coordonnees", "nom": "Ligne de position et de lumière", "type": "interrupteur", "defaut": false}
+  ]
+}

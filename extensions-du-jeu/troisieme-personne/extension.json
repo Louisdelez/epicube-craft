@@ -1,0 +1,18 @@
+{
+  "id": "troisieme-personne",
+  "name": "Troisième personne",
+  "version": "1.0.0",
+  "description": "F4 passe de la vue normale à la vue de derrière, puis à la vue d'épaule. Tenir Alt tourne la caméra autour du joueur sans le tourner ; avec la molette, elle s'approche ou recule.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "vue", "nom": "Changer de vue", "type": "touche", "defaut": "F4"},
+    {"cle": "regard", "nom": "Regard libre (tenir)", "type": "touche", "defaut": "AltLeft"},
+    {"cle": "distance", "nom": "Distance derrière", "type": "nombre", "defaut": 4, "min": 2, "max": 12, "pas": 1, "unite": " blocs"},
+    {"cle": "distance_epaule", "nom": "Distance de la vue d'épaule", "type": "nombre", "defaut": 2, "min": 1, "max": 6, "pas": 1, "unite": " blocs"},
+    {"cle": "epaule", "nom": "Décalage d'épaule (négatif : gauche)", "type": "nombre", "defaut": 75, "min": -150, "max": 150, "pas": 5, "unite": " cm"},
+    {"cle": "douce", "nom": "Caméra douce", "type": "interrupteur", "defaut": true},
+    {"cle": "regard_normal", "nom": "Regard libre en vue normale", "type": "interrupteur", "defaut": true},
+    {"cle": "molette", "nom": "Regard libre et molette : distance", "type": "interrupteur", "defaut": true}
+  ]
+}

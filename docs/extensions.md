@@ -18,7 +18,7 @@ Ce n'est pas un [mod](mods.md) : un mod ajoute du contenu au jeu (blocs, objets,
 | Extension | Où | Ce qu'elle fait | Réglages (roue) | D'origine |
 |---|---|---|---|---|
 | Boussole | en haut, au milieu | le cap, les points cardinaux (N, NE, E...), les degrés ; les barres de boss descendent dessous | taille, cap en degrés | allumée |
-| Mini-carte | en haut, à droite, sous le bouton *Amis* | les blocs autour de soi vus du ciel, nord en haut, avec l'ombre du relief et la couleur des pays ; sous terre, la grotte autour de soi ; les joueurs en blanc, les créatures hostiles en rouge ; la position dessous. Les notifications (exploits, recettes, conseils) se rangent sous elle | taille (50 à 200 %), portée (32 à 128 blocs), coordonnées, créatures hostiles | allumée |
+| Mini-carte | en haut, à droite, sous le bouton *Amis* | les blocs autour de soi vus du ciel, nord en haut, avec l'ombre du relief et la couleur des pays ; sous terre, la grotte autour de soi ; les joueurs en blanc, les créatures hostiles en rouge ; la position dessous. Les notifications (exploits, recettes, conseils) se rangent sous elle. Des points de passage : **B** en pose un là où l'on est, **H** ouvre leur liste (les renommer, changer leur couleur, les cacher) ; ils se voient aussi dans le monde, en balise, avec leur distance ; le lieu de la dernière mort en est un. Gardés pour chaque monde | taille (50 à 200 %), portée (32 à 128 blocs), coordonnées, créatures hostiles, touches, balises, distance des balises | allumée |
 | Images par seconde et ping | en haut, à gauche | les images par seconde et la latence avec le serveur (ms), en vert, jaune ou rouge ; cachées quand F3 est ouvert ; si on le veut, la latence de chaque joueur de la partie dessous | taille, ping, ping des autres joueurs | allumée |
 | Vision nocturne | partout | on voit comme en plein jour, la nuit, sous terre, dans le Yomi ; la touche **N** (Contrôles → « Vision nocturne ») l'allume et l'éteint | intensité (25 à 100 %) | éteinte |
 | Équipement | en bas, à droite | l'armure portée en colonne (tête en haut), puis l'objet tenu et celui de la main gauche ; pour ce qui s'use, les blocs ou les coups qui restent sur le total (`245/250`), du vert au rouge ; pour le reste, combien on en porte. Ou bien l'armure en ligne au-dessus de la barre rapide, une jauge d'usure sous chaque pièce | taille, objet tenu, au-dessus de la barre rapide | allumée |
@@ -44,8 +44,39 @@ Ce n'est pas un [mod](mods.md) : un mod ajoute du contenu au jeu (blocs, objets,
 | Recettes | sa fenêtre (**R**, et **U** sur un objet) | tous les objets du jeu, par onglet, avec une recherche ; les recettes d'un objet (artisanat, cuisson, alambic, tailleur de pierre, forge) et ses usages ; un clic sur un ingrédient suit sa recette, Retour arrière revient ; des favoris pour la partie | taille, recettes pas encore apprises | éteinte |
 | Exploits | sa fenêtre (**J**) | tous les exploits de l'emaki, rouleau par rouleau, en arbre, avec une recherche ; leur description, où ils en sont, et ce qui manque encore | taille, exploits cachés | éteinte |
 | Statistiques | sa fenêtre (**K**) | le carnet : les statistiques générales, puis objet par objet et créature par créature, triables par colonne, avec une recherche | taille | éteinte |
+| Carte du monde | sa fenêtre (**M**) | tout ce qu'on a exploré, gardé monde par monde (surface, Yomi, Takamagahara) : on la tire à la souris, la molette zoome, les coordonnées sous la souris s'écrivent en bas ; les points de passage de la mini-carte y paraissent | touche | éteinte |
+| Barres de vie | au-dessus des créatures | une barre de vie au-dessus des créatures autour de soi, du vert au rouge, avec leur nom et leurs points si on le veut | taille, portée, noms, points, seulement les hostiles, créatures sans blessure, à travers les murs | éteinte |
+| État des créatures | au-dessus des créatures | la vie de la créature que l'on combat et des blessées autour ; les points perdus montent en rouge à chaque coup, les soins en vert | taille, portée, durée des chiffres, blessées autour, soins, à travers les murs | éteinte |
+| Monstres du sommeil | dans le monde, en haut | quand le futon refuse parce que des monstres rôdent, ils s'entourent de rouge à travers les murs, avec leur distance, et leur nombre s'écrit en haut | taille, durée, nom et distance | éteinte |
+| Objets qui disparaissent | sur les objets au sol | un objet resté longtemps au sol clignote, de plus en plus vite, avec les secondes qui lui restent | taille, seuil, portée, secondes, nom, à travers les murs | éteinte |
+| Plans de construction | sa fenêtre (**[**) et le monde | enregistre une construction en plan (deux coins), puis la replace ailleurs en blocs fantômes : ce qui manque en transparence, ce qui est faux en rouge ; le plan se déplace et se tourne ; l'avancement et les matériaux qui manquent. Les plans sont des fichiers à partager (`extensions-donnees/plans/fichiers`) | touche, fantômes au plus, opacité, blocs faux, contour à travers les blocs | éteinte |
+| Surcouches | dans le monde | la lumière sur le dessus des blocs où un monstre peut naître (rouge : même le jour, jaune : la nuit), les bordures des chunks, une ligne avec la position, la lumière et la contrée ; **F7** montre et cache la lumière | touches, rayon, sols sûrs, chiffres, bordures, ligne de position | éteinte |
+| Compteur d'omamori | à gauche de la barre rapide | combien d'omamori d'immortalité on porte (en rouge à zéro), combien ont été consumés dans la partie et dans ce monde, un message quand l'un d'eux sauve le joueur | taille, sans omamori, consumés, message, durée | éteinte |
+| Zoom | partout | tenir **C** rapproche la vue en douceur ; la molette change le zoom tant qu'on zoome ; en bascule, la touche l'allume et l'éteint | touche, bascule, zoom de départ, transition, molette, zoom le plus fort, garder le dernier, bords assombris, niveau à l'écran | éteinte |
+| Troisième personne | la caméra | **F4** passe de la vue normale à la vue de derrière, puis à la vue d'épaule ; tenir **Alt** tourne la caméra autour du joueur sans le tourner, et la molette l'approche ou la recule | touches, distances, décalage d'épaule, caméra douce, regard libre en vue normale, molette | éteinte |
+| Caméra libre (triche) | la caméra | **F8** détache la caméra, qui vole où l'on veut et traverse les blocs (déplacement, Espace, Maj, Ctrl) ; le joueur s'arrête. **F8** la ramène | touche, vitesses, douceur, regard doux, avancer où l'on regarde, rappel | éteinte |
+| Souris d'inventaire (agit) | les écrans du jeu | la molette sur une pile en pousse un objet de l'autre côté ou en tire un ; avec Ctrl, toute la pile ; Maj tenue, glisser sur des cases les déplace toutes | molette, Ctrl, sens, recueil, glisser | éteinte |
+| Tri de l'inventaire (agit) | les écrans du jeu (**I**) | range le coffre ouvert ou le sac : les piles pareilles se rassemblent, puis tout se range par catégorie ou par nom ; une pile tenue épuisée est remplacée par la même de la barre rapide | touche, par nom, barre rapide, réapprovisionnement | éteinte |
+| Artisanat rapide (agit) | à côté de la grille | des boutons et leurs touches : tourner la grille, équilibrer, vider, tout fabriquer | touches, boutons | éteinte |
+| Commerce rapide (agit) | chez un marchand | la touche (**Z** en QWERTY) ou Maj + clic sur une offre la répète tant qu'on peut payer et qu'il reste de la place | touche, Maj + clic, place, échanges au plus | éteinte |
+| Objets verrouillés (agit) | les cases | **Y** sur une case la verrouille : ce qu'elle tient ne se prend, ne se jette ni ne s'échange plus par erreur ; un cadenas la marque ; gardé pour chaque monde | touche, cadenas sur la barre rapide, info-bulle | éteinte |
+| Marcher inventaire ouvert (agit) | les écrans du jeu | on marche, saute et court avec un écran du jeu ouvert (pas le chat ni un champ où l'on écrit) | un interrupteur par famille d'écrans | éteinte |
+| Frapper à travers (agit) | en jeu | l'herbe et les fleurs n'arrêtent plus les coups : on frappe la créature derrière | aucun | éteinte |
+| Pose façon Bedrock (agit) | en jeu | le clic droit dans le vide pose le bloc devant soi, au bord de ce sur quoi l'on marche, ou sous ses pieds : un pont en reculant ; un fantôme montre où | ligne, dessous, fantôme, cadence, portée, clic, touche | éteinte |
+| Outils de construction (agit) | en jeu | **F10** change de mode (ligne, mur, sol, miroir), **Z** marque un coin puis bâtit la forme bloc à bloc ; en miroir, chaque bloc posé l'est aussi de l'autre côté ; la main se réapprovisionne | touches, blocs au plus, portée, contour, double miroir, fantômes, réapprovisionnement | éteinte |
+| Ouvrir à travers (agit) | en jeu | en visant un panneau, un ema, une tokonoma ou un kakejiku posé sur un rangement, **U** ouvre le rangement derrière | touche, clic droit sur un kakejiku, indice | éteinte |
+| Touches de commandes (agit) | sa fenêtre (**F12**) | jusqu'à six touches, chacune envoie sa ligne dans le chat (un message ou une commande, `{x}`, `{y}`, `{z}` remplacés par la position) | touches, lignes par monde, rappel | éteinte |
+| Vol d'élytre (agit) | la caméra | en vol plané, l'image penche dans les virages ; en pilotage façon avion, la souris fait rouler et cabrer | force, roulis maximal, douceur, avion, touche, virage, stabiliser | éteinte |
+| Têtes dans le chat | le chat | le visage de qui parle devant ses lignes | aucun | éteinte |
+| Chat amélioré | le chat, sa fenêtre (**'**) | l'heure au bout des lignes, les lignes répétées regroupées, l'historique gardé d'une partie à l'autre dans chaque monde, à relire et fouiller | touche, heure, secondes, fuseau, regrouper, lignes gardées | éteinte |
+| Outils de chat | le chat, sa fenêtre (**F9**) | cache les lignes où passent des mots choisis, alerte quand on écrit votre nom ou un mot ; « :sourire: » devient ^_^ ; « =2+3*4 » calcule | touche, filtres, alertes, son, bandeau, raccourcis, calculatrice | éteinte |
+| Plans en imprimante (agit, triche) | en jeu (**]**) | pose seule les blocs qui manquent au plan posé par *Plans de construction*, à portée de main, les plus proches d'abord | touche, cadence, portée, accroupi, état | éteinte |
+| Pêche automatique (agit, triche) | en jeu | une canne en main, la ligne se relève quand un poisson mord, puis se relance ; une autre canne prend la relève | délais, hasard, autre canne, épargner une canne usée, indication | éteinte |
+| Cristaux et toro instantanés (agit, triche) | en jeu | un cristal reiseki frappé disparaît tout de suite chez soi (et ne se vise plus) ; **-** pose un toro de rappel, le charge et le fait exploser | touche, cacher, durée, exploser | éteinte |
 
-Toute extension a le réglage de taille (sauf si son `extension.json` dit `"taille": false`) : elle dessine à cette échelle, et `client.Screen()` donne la taille de l'écran en conséquence.
+Toute extension a le réglage de taille (sauf si son `extension.json` dit `"taille": false`) : elle dessine à cette échelle, et `client.Screen()` donne la taille de l'écran en conséquence. Les touches des extensions se changent dans la roue de leurs réglages.
+
+Celles marquées *agit* cliquent, posent ou envoient des lignes à la place du joueur ; la Bibliothèque l'écrit (`[agit]`) avant qu'on les allume. Celles marquées *triche* (`[triche]`) donnent un avantage : un serveur peut les refuser par la règle `extensions_agissantes` (Paramètres du monde, rubrique *Joueurs*, ou `/regle extensions_agissantes faux`). Il refuse alors toutes les extensions qui agissent, et les triches ne tournent plus chez ses joueurs.
 
 Les extensions du jeu sont elles-mêmes écrites en Go, dans [`extensions-du-jeu`](../extensions-du-jeu) : de bons exemples, de la boussole (une cinquantaine de lignes) à la mini-carte.
 
@@ -83,7 +114,10 @@ On la laisse en dossier dans `extensions` pendant qu'on l'écrit ; pour la distr
 | Champ | Rôle |
 |---|---|
 | `id` | minuscules, chiffres et tirets, de 2 à 32 caractères, et pas le nom d'une extension du jeu |
-| `reglages` | (facultatif, 16 au plus) ses réglages, sous la roue à côté de son interrupteur. `type` : `nombre` (avec `min`, `max`, `pas`, `unite`) ou `interrupteur`. Le programme les lit par `client.Setting(clé)` (un nombre) ou `client.Flag(clé)` (oui ou non). |
+| `reglages` | (facultatif, 16 au plus) ses réglages, sous la roue à côté de son interrupteur. `type` : `nombre` (avec `min`, `max`, `pas`, `unite`), `interrupteur`, ou `touche` (avec `defaut`, le nom d'une touche : `"KeyC"`, `"F7"`, `""` pour aucune ; le joueur la change dans la roue). Le programme les lit par `client.Setting(clé)` (un nombre) ou `client.Flag(clé)` (oui ou non) ; une touche par `OnAction`, `Pressed` et `KeyName`. |
+| `actions` | (facultatif) `true` : elle agit à la place du joueur (voir *Agir*) ; sans lui, ces fonctions rendent une erreur |
+| `triche` | (facultatif) `true` : elle donne un avantage ; un serveur peut la refuser |
+| `lit` | (facultatif) les extensions dont elle lit la mémoire et les fichiers : `["plans"]` |
 | `allumee` | (facultatif) `false` : éteinte tant que le joueur ne l'allume pas |
 | `taille` | (facultatif) `false` : pas de réglage de taille (une extension qui ne dessine pas) |
 
@@ -137,6 +171,10 @@ Une extension utilise le kit du côté écran des mods, [`kit-go/client`](../kit
 | `OnWheel` | dans sa propre fenêtre : la molette (positif vers le haut) |
 | `OnText` | dans sa propre fenêtre : le texte tapé |
 | `OnClose` | sa fenêtre se ferme (Échap) |
+| `OnAction`, `OnActionUp` | la touche d'un de ses réglages `touche` vient d'être enfoncée, lâchée (la clé du réglage) ; en jeu et dans les écrans du jeu, pas quand une autre extension a sa fenêtre ouverte |
+| `OnScroll` | la molette en jeu et dans les écrans du jeu (hors de sa propre fenêtre) |
+| `OnInfo` | un message du serveur au-dessus de la barre rapide (« Impossible de dormir... ») |
+| `OnChat` | une ligne arrive dans le chat, et sa nature ; `ChatRewrite` et `ChatHide` y agissent. Chaque extension lit la ligne telle que les précédentes l'ont laissée |
 
 Pour dessiner et agir :
 
@@ -207,6 +245,48 @@ Et pour s'accorder avec le jeu :
 | `Above()` | dans `OnHUD` : ce qui se dessine ensuite, à cette image, passe par-dessus le HUD du jeu (la barre rapide, la vie, la faim), sous le chat. Sans lui, une extension dessine sous le HUD du jeu |
 | `Hide(élément)` | masque pour cette image un élément du HUD du jeu, que l'extension dessine à sa façon : `"viseur"`, `"vie"`, `"faim"`, `"armure"`, `"air"`, `"effets"`, `"monture"`, `"experience"`, `"f3"`, `"joueurs"`, `"indicateur"` (le retour en garde), `"nom-objet"`. À appeler dans `OnHUD`, à chaque image |
 
+Garder, toucher, dessiner dans le monde (vague 3 du plan) :
+
+| Fonction | Rôle |
+|---|---|
+| `Store(clé, valeur)`, `Load(clé)`, `Forget(clé)`, `Keys(début)` | sa mémoire, gardée d'une partie à l'autre pour chaque monde (`extensions-donnees/<extension>/<monde>.txt`) : 2 Mo au plus, une clé de 96 octets, une valeur de 256 Ko |
+| `Place()` | le monde où l'on joue : `"solo-<monde>"`, `"partie-<monde>"`, `"serveur-<adresse>"` |
+| `Files()`, `ReadFile(nom)`, `WriteFile(nom, texte)`, `OpenFiles()` | son dossier de fichiers, le même partout (`extensions-donnees/<extension>/fichiers`, 8 Mo par fichier) ; `OpenFiles` l'ouvre chez le joueur, pour y déposer ou partager des fichiers |
+| `LoadOf(extension, clé)`, `FilesOf(extension)`, `ReadFileOf(extension, nom)` | la mémoire et les fichiers d'une autre extension nommée dans `lit` (en lecture) |
+| `Pressed(clé)`, `KeyName(clé)` | la touche d'un réglage `touche` est-elle tenue ; son nom à l'écran, et celui qu'attend `KeyDown` |
+| `KeyDown(touche)`, `Modifiers()` | une touche du clavier tenue en jeu (`"KeyW"`, `"Space"`...) ; Maj, Ctrl, Alt |
+| `HoldWheel(oui)` | garde la molette : elle ne change plus la case de la barre rapide ni ne fait défiler le recueil |
+| `Project(x, y, z)`, `Visible(x, y, z)` | un point du monde à l'écran, et sa distance ; s'il se voit (aucun bloc devant) |
+| `WorldBox`, `WorldLine`, `WorldFace`, `Ghost` | dessinés dans le monde à cette image : le contour d'une boîte, un trait, une face colorée, un bloc fantôme (par son mot) ; à travers les murs si on le demande |
+
+La caméra (vague 4), à redemander à chaque image dans `OnHUD` :
+
+| Fonction | Rôle |
+|---|---|
+| `Zoom(facteur)` | multiplie le champ de vision (0,25 : quatre fois plus près) ; la souris ralentit d'autant |
+| `Orbit(distance, cap, inclinaison, côté)` | la caméra derrière le joueur (sans traverser les murs), tournée, décalée sur le côté (vue d'épaule) |
+| `FreeCam(x, y, z, cap, inclinaison)` | la caméra détachée du joueur |
+| `Roll(degrés)` | penche l'image |
+| `Freeze()`, `LockLook()`, `MouseLook()` | le joueur ne bouge plus ; la souris ne tourne plus son regard ; ce que la souris a tourné à cette image |
+
+### Agir (vague 5)
+
+Ces fonctions demandent `"actions": true` dans `extension.json`, et un serveur qui le permet (`CanAct()`). Elles passent dans une file, au rythme d'un joueur : vingt actions par seconde au plus, toutes extensions comprises (une ligne du chat en vaut dix). Le serveur juge chacune comme si le joueur l'avait faite : la portée, ce qu'il porte, le mode de jeu. Une extension ne suppose jamais qu'une action a réussi : elle relit le monde ou l'inventaire.
+
+| Fonction | Rôle |
+|---|---|
+| `CanAct()`, `Pending()`, `InGame()` | peut-elle agir ici ; les actions encore en file ; le jeu a-t-il la souris (aucun menu, aucun écran, pas le chat) |
+| `Press(geste)`, `Hold(geste)` | un geste d'une image, ou tenu à cette image : `"avancer"`, `"reculer"`, `"gauche"`, `"droite"`, `"sauter"`, `"courir"`, `"accroupir"`, `"attaquer"`, `"utiliser"`, `"jeter"`, `"mains"` ; le jeu les traite comme les touches du joueur |
+| `ClickSlot(case, droit, maj)`, `SwapSlot(case, 0 à 8)`, `SwapOffhand(case)` | un clic sur une case de l'écran ouvert (`"slot:4"`, `"cont:12"`, `"grille:0"`, `"resultat"`...), un échange avec la barre rapide ou la main gauche |
+| `Select(i)`, `LookAt(cap, inclinaison)` | la case tenue ; le regard, pour cette image |
+| `Put(x, y, z, face)` | un clic droit sur une face d'un bloc : pose le bloc tenu contre elle, ou ouvre et actionne le bloc |
+| `Attack(numéro)`, `Trade(i)`, `Craft(recette, grille, tout)` | frappe une créature ou un joueur ; prend l'offre d'un marchand ; fabrique une recette |
+| `Say(texte)` | une ligne dans le chat, ou une commande |
+| `Lock(case)`, `WalkInScreens()`, `ThroughPlants()` | pour cette image : la case ne se prend, ne se jette ni ne s'échange plus ; on marche un écran du jeu ouvert ; les plantes n'arrêtent plus les coups |
+| `HideEntity(numéro, secondes)`, `LocalHit(numéro)` | chez soi seulement : une créature cachée (elle ne se vise plus) le temps que le serveur réponde ; son flash rouge tout de suite |
+
+Le chat, sans permission : `ChatRewrite(texte)` et `ChatHide()` dans `OnChat` ; `ChatInput()` et `SetChatInput(texte)`, ce que le joueur tape ; `ChatHeads()`, le visage de qui parle devant ses lignes ; `MyName()`, le nom du joueur.
+
 ## Écrire une extension en Rust
 
 Pour une extension qui calcule beaucoup à chaque image. Partez du modèle [`modeles/extension-rust`](../modeles/extension-rust). C'est la même extension que le modèle Go (l'heure du jeu, la vie avec la touche K). Il faut [Rust](https://rustup.rs) et sa cible WebAssembly (`rustup target add wasm32-unknown-unknown`). `construire.sh` (ou `construire.bat`) fait `extension.wasm`. Le dossier garde le même `extension.json`.
@@ -225,7 +305,7 @@ fn init() {
 }
 ```
 
-Le dessin est dans `epicube_mod::client` (`on_hud`, `on_key`, `chat`, `sound`, `draw::text`, `draw::text_size`, `draw::rect`, `draw::icon`, `draw::icon_id`, `draw::quad`, `draw::grid`, `draw::screen`). Ce que voit le joueur est dans `epicube_mod::client::extension` (`fps`, `ping`, `game_time`, `health`, `food`, `look`, `player_pos`, `held`, `offhand`, `armor`, `count_of`, `map`, `map_raw`, `parse_map`, `cave`, `nearby`, `setting`, `flag`, `night_vision`, `reserve`, `taken`, `hide`, `xp`, `air`, `armor_points`, `absorption`, `effects`, `cooldown`, `using`, `slot`, `selected`, `motion`, `state`, `mount`, `biome`, `biome_at`, `light`, `light_at`, `players`, `target`, `entities`, `block`, `above`, `sheet_at`, `sheet_of`, `dig`, `satiety`, `hover`, `slots`, `window`, `tip`, `buttons`, `recipes_at`, `recipes_of`, `items`, `tabs`, `trades`, `exploits`, `missing`, `ask`, `stats`, et les événements `on_tick`, `on_pickup`, `on_hurt`, `on_hit`, `on_death`, `on_exploit`, `on_biome`, `on_screen`, `on_totem`, `on_bite`, `on_tooltip`, `on_window_draw`, `on_release`, `on_wheel` ; la fenêtre par `screen::open` et `screen::close`). Ce sont les fonctions du tableau ci-dessus, aux mêmes noms écrits à la manière de Rust.
+Le dessin est dans `epicube_mod::client` (`on_hud`, `on_key`, `chat`, `sound`, `draw::text`, `draw::text_size`, `draw::rect`, `draw::icon`, `draw::icon_id`, `draw::quad`, `draw::grid`, `draw::screen`). Ce que voit le joueur est dans `epicube_mod::client::extension` (`fps`, `ping`, `game_time`, `health`, `food`, `look`, `player_pos`, `held`, `offhand`, `armor`, `count_of`, `map`, `map_raw`, `parse_map`, `cave`, `nearby`, `setting`, `flag`, `night_vision`, `reserve`, `taken`, `hide`, `xp`, `air`, `armor_points`, `absorption`, `effects`, `cooldown`, `using`, `slot`, `selected`, `motion`, `state`, `mount`, `biome`, `biome_at`, `light`, `light_at`, `players`, `target`, `entities`, `block`, `above`, `sheet_at`, `sheet_of`, `dig`, `satiety`, `hover`, `slots`, `window`, `tip`, `buttons`, `recipes_at`, `recipes_of`, `items`, `tabs`, `trades`, `exploits`, `missing`, `ask`, `stats`, `load`, `store`, `forget`, `keys`, `place`, `files`, `read_file`, `write_file`, `open_files`, `load_of`, `files_of`, `read_file_of`, `pressed`, `key_down`, `key_name`, `modifiers`, `hold_wheel`, `project`, `visible`, `world_box`, `world_line`, `world_face`, `ghost`, `zoom`, `orbit`, `free_cam`, `roll`, `freeze`, `lock_look`, `mouse_look`, `can_act`, `pending`, `in_game`, `press`, `hold`, `click_slot`, `swap_slot`, `swap_offhand`, `select`, `look_at`, `put`, `attack`, `say`, `trade`, `craft`, `lock`, `walk_in_screens`, `through_plants`, `chat_rewrite`, `chat_hide`, `chat_input`, `set_chat_input`, `chat_heads`, `hide_entity`, `local_hit`, `my_name`, et les événements `on_tick`, `on_pickup`, `on_hurt`, `on_hit`, `on_death`, `on_exploit`, `on_biome`, `on_screen`, `on_totem`, `on_bite`, `on_tooltip`, `on_window_draw`, `on_release`, `on_wheel`, `on_action`, `on_action_up`, `on_scroll`, `on_info`, `on_chat` ; la fenêtre par `screen::open` et `screen::close`). Ce sont les fonctions du tableau ci-dessus, aux mêmes noms écrits à la manière de Rust.
 
 Un autre exemple : [`exemples/extensions/barre-de-vie`](../exemples/extensions/barre-de-vie). Pour l'essayer, construisez-le, copiez son dossier dans `extensions`, puis **Recharger**.
 
@@ -235,9 +315,10 @@ La bibliothèque lit `GET /api/games/epicube-craft/extensions` sur Epicube Hub (
 
 ## Limites
 
-- Une extension dessine et lit ; elle ne peut rien envoyer au serveur ni changer le monde.
-- La saturation et l'épuisement se lisent (`Satiety`) : le serveur les envoie au joueur au dixième près, quatre fois par seconde au plus quand ils changent (protocole 56). La vie des créatures aussi : le serveur la dit à ceux qui sont autour (protocole 55).
-- Une extension ne garde rien d'une partie à l'autre : les favoris de *Recettes* durent le temps de la partie. Ses touches sont fixes (R, U, J, K) : elles ne se changent pas encore dans les Contrôles.
+- Une extension dessine et lit. Celle qui agit (`"actions": true`) ne fait que ce que le joueur pourrait faire, au rythme d'un joueur, et le serveur juge chaque geste ; elle ne voit rien de plus que lui.
+- La saturation et l'épuisement se lisent (`Satiety`) : le serveur les envoie au joueur au dixième près, quatre fois par seconde au plus quand ils changent (protocole 56) ; la règle `extensions_agissantes` passe au joueur à son arrivée et quand elle change (protocole 57). La vie des créatures aussi : le serveur la dit à ceux qui sont autour (protocole 55).
+- Sa mémoire (`Store`) et ses fichiers restent sur l'ordinateur du joueur. Les touches de *Recettes*, *Exploits* et *Statistiques* (R, U, J, K) sont encore fixes ; celles des réglages `touche` se changent dans la roue de l'extension, pas dans les Contrôles.
+- Ce qui manque encore : prendre dans le sac sans écran ouvert (le serveur refuse un clic sans fenêtre), casser un bloc à une case donnée, savoir si un bloc s'utilise au clic droit, annuler le clic du joueur.
 - Les images (`client.Image`) des mods ne sont pas offertes aux extensions.
 - Chaque événement a 10 ms de calcul. Le temps compté est celui que l'extension calcule vraiment (le temps de son fil, pas l'horloge murale) : une image lente ou un ordinateur chargé ne lui est pas compté, ni le temps que le jeu met à répondre à ses fonctions. Restée sous ses 10 ms, elle met de côté le huitième de ce qu'elle n'a pas pris, jusqu'à 40 ms, où elle puise pour un événement plus long de temps en temps (un ramasse-miettes, une carte à relire) : 50 ms au plus. Toujours trop lente, elle épuise sa réserve ; une extension qui dépasse alors est interrompue et son erreur écrite dans le journal. Comme un mod, elle tourne dans un bac à sable WebAssembly, sans accès aux fichiers, au réseau ni au système.
 - Les extensions écrites en Lua avant le passage à Go ne sont plus lues : il faut les réécrire en Go.
