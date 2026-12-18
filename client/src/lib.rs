@@ -10571,6 +10571,12 @@ pub struct Shell {
     /// Page des controles, et l'action dont on attend la nouvelle touche.
     pub keys_page: bool,
     pub rebinding: Option<usize>,
+    /// Vague 6 : la recherche des Controles, le defilement, la touche d'extension attendue, le modificateur
+    /// enfonce seul pendant qu'on choisit (il compte s'il est lache sans autre touche).
+    pub keys_query: String,
+    pub keys_scroll: usize,
+    pub rebinding_ext: Option<(String, String)>,
+    pub rebind_mod: Option<KeyCode>,
     /// La page des mods, quand elle est ouverte.
     pub library: Option<library::Library>,
     /// Parametres -> Extensions, quand la page est ouverte.
@@ -11058,6 +11064,17 @@ impl Shell {
 
     fn frame(&mut self, dt: f32, inp: &Input, gfx: &mut Gfx, window: &Window, grabbed: bool) {
         self.t += dt;
+        // Vague 6 : les touches combinees (Ctrl + Q...) deviennent les touches que le jeu attend pour leurs actions ;
+        // pas pendant qu'on en choisit une dans les Controles.
+        let combined;
+        let inp = if self.settings.controls.has_combos() && self.rebinding.is_none() {
+            let mut t = inp.clone();
+            self.settings.controls.combine(&mut t.keys, &mut t.pressed);
+            combined = t;
+            &combined
+        } else {
+            inp
+        };
         // Textures : une autre resolution ou d'autres packs refont l'atlas (le 128 demande de relancer le jeu, voir
         // `texres`).
         if self.settings.tex_res != texres::level() || self.settings.packs != packs::enabled() {
@@ -11766,7 +11783,8 @@ pub fn run() {
         dyn_res: DynRes::default(),
         applied: settings.clone(),
         settings,
-        screen: Screen::Title,
+        // Pour les photos de verification : EPICUBE_CONTROLES=<recherche> ouvre la page des controles.
+        screen: if std::env::var_os("EPICUBE_CONTROLES").is_some() { Screen::Settings } else { Screen::Title },
         game: None,
         local: None,
         account,
@@ -11784,8 +11802,12 @@ pub fn run() {
         access_page: false,
         access_more: false,
         chat_page: false,
-        keys_page: false,
+        keys_page: std::env::var_os("EPICUBE_CONTROLES").is_some(),
         rebinding: None,
+        keys_query: std::env::var("EPICUBE_CONTROLES").unwrap_or_default(),
+        keys_scroll: 0,
+        rebinding_ext: None,
+        rebind_mod: None,
         mic: None,
         mic_error: None,
         mic_echo: false,

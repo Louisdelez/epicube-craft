@@ -203,7 +203,7 @@ Extensions : *Mini-carte* (points de passage), *Carte du monde*, *Plans*, *Barre
 **Faite** (décembre 2026). Ce qui diffère du plan :
 
 - La mémoire (`Store`) est gardée pour chaque monde, dans `extensions-donnees/<extension>/<monde>.txt` ; les fichiers d'une extension (ses plans) vont dans son dossier `fichiers`, le même partout, que `OpenFiles()` ouvre chez le joueur : pas de boîte de choix de fichier (décision 5).
-- Les touches des extensions sont des réglages `touche`, qu'on change dans la roue de l'extension, pas dans les Contrôles. Elles ne partent pas quand une autre extension a sa fenêtre ouverte.
+- Les touches des extensions sont des réglages `touche`, qu'on change dans la roue de l'extension ou dans les Contrôles (vague 6). Elles ne partent pas quand une autre extension a sa fenêtre ouverte.
 - Une extension peut lire la mémoire et les fichiers d'une autre qu'elle nomme (`"lit"`) : la *Carte du monde* montre les points de la *Mini-carte*, *Plans en imprimante* lit le plan posé par *Plans*.
 - `Block()` rend `"air"`, `"eau"` et `"lave"` ; un bloc sans nom propre rend `"bloc_<numéro>"`.
 - *Plans* s'ouvre par **[** (H est la liste des points de la *Mini-carte*), *Surcouches* par **F7**.

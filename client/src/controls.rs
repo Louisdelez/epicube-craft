@@ -98,11 +98,49 @@ pub struct Controls {
     keys: [KeyCode; COUNT],
     /// Lettre que porte la touche sur le clavier du joueur, quand on la connait.
     labels: [String; COUNT],
+    /// Vague 6 : les touches combinees (Amecs) : Ctrl, Maj, Alt a tenir avec la touche (`CTRL`, `SHIFT`, `ALT`).
+    mods: [u8; COUNT],
+}
+
+pub const CTRL: u8 = 1;
+pub const SHIFT: u8 = 2;
+pub const ALT: u8 = 4;
+
+/// Les touches que prend une action combinee : absentes des claviers, le jeu les enfonce lui-meme quand la
+/// combinaison l'est (`combine`). Onze au plus.
+const VIRTUAL: [KeyCode; 11] = [
+    KeyCode::F13,
+    KeyCode::F14,
+    KeyCode::F15,
+    KeyCode::F16,
+    KeyCode::F17,
+    KeyCode::F18,
+    KeyCode::F19,
+    KeyCode::F20,
+    KeyCode::F21,
+    KeyCode::F22,
+    KeyCode::F23,
+];
+
+/// Les modificateurs tenus.
+pub fn held_mods(keys: &std::collections::HashSet<KeyCode>) -> u8 {
+    let on = |a: KeyCode, b: KeyCode| keys.contains(&a) || keys.contains(&b);
+    (on(KeyCode::ControlLeft, KeyCode::ControlRight) as u8 * CTRL)
+        | (on(KeyCode::ShiftLeft, KeyCode::ShiftRight) as u8 * SHIFT)
+        | (on(KeyCode::AltLeft, KeyCode::AltRight) as u8 * ALT)
+}
+
+pub fn is_modifier(k: KeyCode) -> bool {
+    matches!(k, KeyCode::ControlLeft | KeyCode::ControlRight | KeyCode::ShiftLeft | KeyCode::ShiftRight | KeyCode::AltLeft | KeyCode::AltRight)
+}
+
+fn mods_name(m: u8) -> String {
+    [(CTRL, "Ctrl + "), (SHIFT, "Maj + "), (ALT, "Alt + ")].iter().filter(|(b, _)| m & b != 0).map(|(_, n)| *n).collect()
 }
 
 impl Default for Controls {
     fn default() -> Self {
-        Controls { keys: TABLE.map(|t| t.2), labels: std::array::from_fn(|_| String::new()) }
+        Controls { keys: TABLE.map(|t| t.2), labels: std::array::from_fn(|_| String::new()), mods: [0; COUNT] }
     }
 }
 
@@ -165,12 +203,47 @@ pub fn place_name(key: KeyCode) -> String {
 
 impl Controls {
     pub fn key(&self, act: Act) -> KeyCode {
-        self.keys[act as usize]
+        self.bound(act as usize)
+    }
+
+    /// La touche qu'attend le jeu pour une action : la sienne, ou celle que `combine` enfonce pour sa combinaison.
+    fn bound(&self, i: usize) -> KeyCode {
+        if self.mods[i] == 0 {
+            return self.keys[i];
+        }
+        let n = (0..i).filter(|j| self.mods[*j] != 0).count();
+        VIRTUAL.get(n).copied().unwrap_or(UNBOUND)
+    }
+
+    /// Y a-t-il des touches combinees ?
+    pub fn has_combos(&self) -> bool {
+        self.mods.iter().any(|m| *m != 0)
+    }
+
+    /// Les combinaisons tenues ou enfoncees deviennent les touches que le jeu attend pour leurs actions ; la
+    /// touche enfoncee seule ne compte plus (Ctrl + Q n'est pas aussi Q).
+    pub fn combine(&self, keys: &mut std::collections::HashSet<KeyCode>, pressed: &mut Vec<KeyCode>) {
+        let held = held_mods(keys);
+        let mut taken = Vec::new();
+        for i in (0..COUNT).filter(|i| self.mods[*i] != 0) {
+            let (k, m, v) = (self.keys[i], self.mods[i], self.bound(i));
+            if v == UNBOUND || held & m != m {
+                continue;
+            }
+            if keys.contains(&k) {
+                keys.insert(v);
+            }
+            if pressed.contains(&k) {
+                pressed.push(v);
+                taken.push(k);
+            }
+        }
+        pressed.retain(|k| !taken.contains(k));
     }
 
     /// Touche de la case `n` de la barre rapide (0 a 8).
     pub fn slot(&self, n: usize) -> KeyCode {
-        self.keys[Act::Slot1 as usize + n.min(8)]
+        self.bound(Act::Slot1 as usize + n.min(8))
     }
 
     /// Case de la barre rapide que cette touche choisit.
@@ -186,10 +259,11 @@ impl Controls {
     pub fn shown(&self, index: usize) -> String {
         let label = &self.labels[index];
         // Une lettre ou un chiffre appris ; les touches sans caractere gardent leur nom.
+        let mods = mods_name(self.mods[index]);
         if !label.is_empty() && place_name(self.keys[index]).chars().count() <= 2 {
-            return label.clone();
+            return format!("{mods}{label}");
         }
-        place_name(self.keys[index])
+        format!("{mods}{}", place_name(self.keys[index]))
     }
 
     pub fn shown_for(&self, act: Act) -> String {
@@ -198,8 +272,26 @@ impl Controls {
 
     /// Donne une touche a une action. `label` : la lettre qu'elle a produite, si elle en produit une.
     pub fn set(&mut self, index: usize, key: KeyCode, label: Option<&str>) {
+        self.set_combo(index, key, 0, label);
+    }
+
+    /// Donne une touche combinee (Ctrl, Maj, Alt a tenir avec elle) a une action. Onze au plus : au-dela, elle
+    /// garde la touche seule.
+    pub fn set_combo(&mut self, index: usize, key: KeyCode, mods: u8, label: Option<&str>) {
         self.keys[index] = key;
         self.labels[index] = label.unwrap_or("").to_string();
+        let others = (0..COUNT).filter(|i| *i != index && self.mods[*i] != 0).count();
+        self.mods[index] = if is_modifier(key) || others >= VIRTUAL.len() { 0 } else { mods & (CTRL | SHIFT | ALT) };
+    }
+
+    /// Les touches tenues avec celle d'une action.
+    pub fn mods_of(&self, index: usize) -> u8 {
+        self.mods[index]
+    }
+
+    /// La touche d'une action, sans ses modificateurs.
+    pub fn raw(&self, index: usize) -> KeyCode {
+        self.keys[index]
     }
 
     /// Retient la lettre que porte une touche, quand le joueur vient de l'enfoncer.
@@ -213,11 +305,11 @@ impl Controls {
 
     /// Deux actions partagent-elles cette touche ?
     pub fn clash(&self, index: usize) -> bool {
-        self.keys[index] != UNBOUND && (0..COUNT).any(|i| i != index && self.keys[i] == self.keys[index])
+        self.keys[index] != UNBOUND && (0..COUNT).any(|i| i != index && self.keys[i] == self.keys[index] && self.mods[i] == self.mods[index])
     }
 
     pub fn is_default(&self) -> bool {
-        (0..COUNT).all(|i| self.keys[i] == TABLE[i].2)
+        (0..COUNT).all(|i| self.keys[i] == TABLE[i].2 && self.mods[i] == 0)
     }
 
     pub fn reset(&mut self) {
@@ -231,17 +323,21 @@ impl Controls {
             return true;
         }
         let Some(index) = name.strip_prefix("touche_").and_then(|n| TABLE.iter().position(|t| t.0 == n)) else { return false };
-        let (code, label) = value.split_once('|').unwrap_or((value, ""));
+        // Vague 6 : un troisieme champ, les modificateurs d'une touche combinee (« KeyQ|Q|1 » : Ctrl + Q).
+        let mut parts = value.splitn(3, '|');
+        let (code, label, mods) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().and_then(|m| m.parse::<u8>().ok()).unwrap_or(0));
         if let Some(key) = candidates().into_iter().find(|k| format!("{k:?}") == code) {
-            self.keys[index] = key;
-            self.labels[index] = label.chars().filter(|c| !c.is_control()).take(3).collect();
+            let label: String = label.chars().filter(|c| !c.is_control()).take(3).collect();
+            self.set_combo(index, key, mods, Some(&label));
         }
         true
     }
 
     /// Lignes a ecrire dans le fichier de reglages (avec la version des touches par defaut).
     pub fn to_text(&self) -> String {
-        let keys: String = (0..COUNT).map(|i| format!("touche_{}={:?}|{}\n", TABLE[i].0, self.keys[i], self.labels[i])).collect();
+        let keys: String = (0..COUNT)
+            .map(|i| if self.mods[i] == 0 { format!("touche_{}={:?}|{}\n", TABLE[i].0, self.keys[i], self.labels[i]) } else { format!("touche_{}={:?}|{}|{}\n", TABLE[i].0, self.keys[i], self.labels[i], self.mods[i]) })
+            .collect();
         format!("touches_version=3\n{keys}")
     }
 
@@ -258,6 +354,7 @@ impl Controls {
         if version < 2 && self.keys[run] == KeyCode::ShiftLeft && self.keys[down] == KeyCode::ControlLeft {
             self.keys.swap(run, down);
             self.labels.swap(run, down);
+            self.mods.swap(run, down);
         }
     }
 }
@@ -265,6 +362,34 @@ impl Controls {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn touches_combinees() {
+        let mut c = Controls::default();
+        c.set_combo(Act::Drop as usize, KeyCode::KeyQ, CTRL, Some("Q"));
+        assert_eq!(c.shown_for(Act::Drop), "Ctrl + Q");
+        let v = c.key(Act::Drop);
+        assert_eq!(v, KeyCode::F13);
+        // Q seule ne jette plus ; Ctrl + Q enfonce la touche du jeu, et Q seule disparait des touches enfoncees.
+        let mut keys: std::collections::HashSet<KeyCode> = [KeyCode::KeyQ].into();
+        let mut pressed = vec![KeyCode::KeyQ];
+        c.combine(&mut keys, &mut pressed);
+        assert_eq!(pressed, vec![KeyCode::KeyQ]);
+        keys.insert(KeyCode::ControlLeft);
+        c.combine(&mut keys, &mut pressed);
+        assert_eq!(pressed, vec![v]);
+        assert!(keys.contains(&v));
+        // Elle passe par le fichier de reglages ; une autre touche seule ne la heurte pas.
+        let mut again = Controls::default();
+        for line in c.to_text().lines() {
+            let (n, v) = line.split_once('=').unwrap();
+            again.parse(n, v);
+        }
+        assert!(again == c && !again.clash(Act::Drop as usize) && !again.is_default());
+        // Un modificateur seul ne se combine pas.
+        c.set_combo(Act::Sprint as usize, KeyCode::ControlLeft, CTRL, None);
+        assert_eq!(c.mods_of(Act::Sprint as usize), 0);
+    }
 
     #[test]
     fn bindings_survive_the_settings_file() {

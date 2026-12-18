@@ -13,7 +13,7 @@
 
 Les touches sont données pour un clavier AZERTY ; elles occupent la même place sur un clavier QWERTY (`WASD`, `Q` pour jeter).
 
-Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique sur la touche d'une action, puis on appuie sur la nouvelle. Une touche donnée à deux actions s'affiche en rouge ; **Réinitialiser** remet les touches d'origine.
+Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique sur la touche d'une action, puis on appuie sur la nouvelle. En tenant Ctrl, Maj ou Alt avec elle, on en fait une touche combinée (« Ctrl + Q » : la touche seule ne fait plus rien). Une touche donnée à deux actions s'affiche en rouge ; **Réinitialiser** remet les touches d'origine. Le champ du haut cherche une action ou une touche (« saut », « F3 ») ; la molette fait défiler la liste. Les touches des extensions allumées suivent celles du jeu, et se changent de la même façon.
 
 | Action | Touche |
 |---|---|

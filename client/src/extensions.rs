@@ -338,6 +338,26 @@ thread_local! {
 }
 
 /// Les extensions livrees avec le jeu.
+/// Vague 6 : les touches des extensions allumees, pour la page des Controles : (extension, cle, titre).
+pub fn key_rows(st: &Settings) -> Vec<(String, String, String)> {
+    with_catalog(|c| {
+        c.iter()
+            .filter(|i| forced().contains(&i.id) || st.extensions.get(&i.id).copied().unwrap_or(i.on))
+            .flat_map(|i| i.params.iter().filter(|p| matches!(p.kind, Knob::Key { .. })).map(|p| (i.id.clone(), p.key.clone(), format!("{} : {}", i.name, p.name))).collect::<Vec<_>>())
+            .collect()
+    })
+}
+
+/// La touche d'un reglage « touche » d'une extension.
+pub fn ext_key(st: &Settings, id: &str, key: &str) -> Option<winit::keyboard::KeyCode> {
+    key_at(param(st, id, key))
+}
+
+/// Donne une touche (ou aucune) a un reglage « touche ».
+pub fn set_ext_key(st: &mut Settings, id: &str, key: &str, k: Option<winit::keyboard::KeyCode>) {
+    st.ext_opts.insert(format!("{id}.{key}"), k.map_or(-1.0, |k| key_index(&format!("{k:?}"))));
+}
+
 /// Vague 5 : ce que la Bibliotheque dit d'une extension avant qu'on l'allume : elle agit a la place du joueur
 /// (`"actions": true`), elle triche (`"triche": true` : un serveur peut la refuser).
 pub fn tags(i: &Installed) -> String {

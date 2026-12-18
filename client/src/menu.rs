@@ -1637,29 +1637,103 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 return action;
             }
             if sh.keys_page {
-                // Page des controles : une touche par action, que l'on change d'un clic puis d'une touche.
+                // Page des controles : une touche par action, que l'on change d'un clic puis d'une touche ; Ctrl,
+                // Maj ou Alt tenus avec elle en font une touche combinee. Vague 6 : une recherche, et les touches des
+                // extensions allumees.
                 use crate::controls::{self, Controls};
-                let kw = 78.0 * s;
-                let colw = 232.0 * s;
+                #[derive(Clone, PartialEq)]
+                enum Row {
+                    Game(usize),
+                    Ext(String, String, String),
+                }
+                let kw = 92.0 * s;
+                let colw = 240.0 * s;
                 let cols = [(w / 2.0 - colw - 6.0 * s).floor(), (w / 2.0 + 6.0 * s).floor()];
-                let per_col = controls::COUNT.div_ceil(2);
-                let top = y0 - 8.0 * s;
-                // Les rangees se serrent pour que les boutons du bas restent a l'ecran.
-                let step = ((h - top - 20.0 * s - bh) / per_col as f32).clamp(12.0 * s, 19.0 * s).floor();
-                let rh = step - 2.0 * s;
-                // La touche enfoncee va a l'action qui l'attend.
-                if let Some(index) = sh.rebinding {
-                    if let Some(key) = inp.pressed.iter().copied().find(|k| controls::bindable(*k)) {
+                let top = y0 + 8.0 * s;
+                let waiting_any = sh.rebinding.is_some() || sh.rebinding_ext.is_some();
+                // La recherche : le nom de l'action ou sa touche, sans les accents ni les majuscules.
+                if !waiting_any {
+                    type_into(&mut sh.keys_query, inp, 24, name_char);
+                }
+                let plain = |t: &str| shared::commands::plain(t);
+                let q = plain(&sh.keys_query);
+                let ext_rows = crate::extensions::key_rows(&st);
+                let ext_shown = |st: &crate::Settings, id: &str, key: &str| crate::extensions::ext_key(st, id, key).map_or_else(|| "aucune".to_string(), controls::place_name);
+                let mut rows: Vec<Row> = (0..controls::COUNT).map(Row::Game).collect();
+                rows.extend(ext_rows.iter().map(|(id, key, t)| Row::Ext(id.clone(), key.clone(), t.clone())));
+                rows.retain(|r| {
+                    q.is_empty()
+                        || match r {
+                            Row::Game(i) => plain(Controls::title(*i)).contains(&q) || plain(&st.controls.shown(*i)).contains(&q),
+                            Row::Ext(id, key, t) => plain(t).contains(&q) || plain(&ext_shown(st, id, key)).contains(&q),
+                        }
+                });
+                // La touche enfoncee va a l'action qui l'attend ; un modificateur seul attend d'etre lache.
+                if waiting_any {
+                    let mods = controls::held_mods(&inp.keys);
+                    let chosen = if let Some(key) = inp.pressed.iter().copied().find(|k| controls::bindable(*k) && !controls::is_modifier(*k)) {
+                        Some((key, mods))
+                    } else if let Some(m) = inp.pressed.iter().copied().find(|k| controls::is_modifier(*k)) {
+                        sh.rebind_mod = Some(m);
+                        None
+                    } else if let Some(m) = sh.rebind_mod.filter(|m| !inp.keys.contains(m)) {
+                        Some((m, 0))
+                    } else {
+                        None
+                    };
+                    if let Some((key, mods)) = chosen {
                         let label = inp.typed.iter().find(|t| t.0 == key).map(|t| t.1.as_str());
-                        st.controls.set(index, key, label);
-                        sh.rebinding = None;
+                        if let Some(index) = sh.rebinding {
+                            st.controls.set_combo(index, key, mods, label);
+                        } else if let Some((id, k)) = sh.rebinding_ext.clone() {
+                            crate::extensions::set_ext_key(st, &id, &k, Some(key));
+                        }
+                        (sh.rebinding, sh.rebinding_ext, sh.rebind_mod) = (None, None, None);
                     }
                 }
-                for index in 0..controls::COUNT {
-                    let (cx, y) = (cols[index / per_col], top + (index % per_col) as f32 * step);
-                    wd.ui.rect(cx, y, colw, rh, [0.07, 0.07, 0.1, 0.85]);
-                    wd.ui.text(cx + 5.0 * s, (y + (rh - 8.0 * s) / 2.0).floor(), s, Controls::title(index), WHITE);
-                    let waiting = sh.rebinding == Some(index);
+                // Le champ de recherche.
+                let fw = (colw * 2.0 + 12.0 * s).floor();
+                let fx = cols[0];
+                wd.ui.rect(fx, top - 16.0 * s, fw, 13.0 * s, [0.05, 0.05, 0.08, 0.9]);
+                let shown_q = if sh.keys_query.is_empty() { "Rechercher une action ou une touche".to_string() } else { format!("{}_", sh.keys_query) };
+                wd.ui.text(fx + 4.0 * s, top - 13.5 * s, s, &shown_q, if sh.keys_query.is_empty() { GREY } else { WHITE });
+                // Les rangees : deux colonnes, qui defilent a la molette quand elles ne tiennent pas.
+                let step = 17.0 * s;
+                let rh = step - 2.0 * s;
+                let per_col = (((h - top - 34.0 * s - bh) / step).floor() as usize).max(4);
+                let page = per_col * 2;
+                let max_scroll = rows.len().saturating_sub(page).div_ceil(2);
+                if inp.scroll != 0.0 && !waiting_any {
+                    sh.keys_scroll = if inp.scroll > 0.0 { sh.keys_scroll.saturating_sub(1) } else { sh.keys_scroll + 1 };
+                }
+                sh.keys_scroll = sh.keys_scroll.min(max_scroll);
+                let first = sh.keys_scroll * 2;
+                // Une touche donnee a deux choses est ecrite en rouge (les extensions comprises).
+                let ext_keys: Vec<winit::keyboard::KeyCode> = ext_rows.iter().filter_map(|(id, key, _)| crate::extensions::ext_key(&st, id, key)).collect();
+                let game_plain: Vec<winit::keyboard::KeyCode> = (0..controls::COUNT).filter(|i| st.controls.mods_of(*i) == 0).map(|i| st.controls.raw(i)).collect();
+                for (n, r) in rows.iter().skip(first).take(page).enumerate() {
+                    let (col, line) = (n / per_col, n % per_col);
+                    let (cx, y) = (cols[col], top + line as f32 * step);
+                    let (title, waiting, text, clash) = match r {
+                        Row::Game(i) => {
+                            let k = st.controls.raw(*i);
+                            let clash = st.controls.clash(*i) || (st.controls.mods_of(*i) == 0 && ext_keys.iter().filter(|e| **e == k).count() > 0);
+                            (Controls::title(*i).to_string(), sh.rebinding == Some(*i), st.controls.shown(*i), clash)
+                        }
+                        Row::Ext(id, key, t) => {
+                            let k = crate::extensions::ext_key(&st, id, key);
+                            let clash = k.is_some_and(|k| game_plain.contains(&k) || ext_keys.iter().filter(|e| **e == k).count() > 1);
+                            (t.clone(), sh.rebinding_ext.as_ref().is_some_and(|(a, b)| a == id && b == key), ext_shown(st, id, key), clash)
+                        }
+                    };
+                    let ext = matches!(r, Row::Ext(..));
+                    wd.ui.rect(cx, y, colw, rh, if ext { [0.07, 0.09, 0.08, 0.85] } else { [0.07, 0.07, 0.1, 0.85] });
+                    let tmax = colw - kw - 10.0 * s;
+                    let mut title: String = title.to_string();
+                    while Ui::text_width(&title, s) > tmax && title.chars().count() > 4 {
+                        title.pop();
+                    }
+                    wd.ui.text(cx + 5.0 * s, (y + (rh - 8.0 * s) / 2.0).floor(), s, &title, if ext { [0.75, 0.9, 0.78, 1.0] } else { WHITE });
                     let (kx, hot) = (cx + colw - kw - 2.0 * s, wd.over(cx + colw - kw - 2.0 * s, y + s, kw, rh - 2.0 * s));
                     let fill = match (waiting, hot) {
                         (true, _) => [0.85, 0.65, 0.16, 1.0],
@@ -1667,31 +1741,44 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         (false, false) => [0.2, 0.2, 0.27, 1.0],
                     };
                     wd.ui.rect(kx, y + s, kw, rh - 2.0 * s, fill);
-                    // Une touche donnee a deux actions est ecrite en rouge.
-                    let (text, color) = if waiting {
-                        ("> ? <".to_string(), WHITE)
-                    } else if st.controls.clash(index) {
-                        (st.controls.shown(index), [1.0, 0.45, 0.45, 1.0])
-                    } else {
-                        (st.controls.shown(index), WHITE)
-                    };
+                    let (text, color) = if waiting { ("> ? <".to_string(), WHITE) } else if clash { (text, [1.0, 0.45, 0.45, 1.0]) } else { (text, WHITE) };
                     wd.label(kx, y + s, kw, rh - 2.0 * s, &text, color);
                     if hot && wd.click {
                         crate::audio::play("clic", 0.6);
-                        sh.rebinding = if waiting { None } else { Some(index) };
+                        sh.rebind_mod = None;
+                        match r {
+                            Row::Game(i) => {
+                                sh.rebinding_ext = None;
+                                sh.rebinding = if waiting { None } else { Some(*i) };
+                            }
+                            Row::Ext(id, key, _) => {
+                                sh.rebinding = None;
+                                sh.rebinding_ext = if waiting { None } else { Some((id.clone(), key.clone())) };
+                            }
+                        }
                     }
                 }
                 let by = top + per_col as f32 * step + 2.0 * s;
-                let note = if sh.rebinding.is_some() { "Appuyez sur la nouvelle touche" } else { "" };
-                wd.ui.text(((w - Ui::text_width(note, s)) / 2.0).floor(), by, s, note, GREY);
+                let note = if waiting_any {
+                    "Appuyez sur la nouvelle touche (avec Ctrl, Maj ou Alt pour une touche combinée)".to_string()
+                } else if rows.is_empty() {
+                    "Aucune action ne correspond".to_string()
+                } else if max_scroll > 0 {
+                    format!("Molette : la suite ({} sur {})", (first + page).min(rows.len()), rows.len())
+                } else {
+                    String::new()
+                };
+                wd.ui.text(((w - Ui::text_width(&note, s)) / 2.0).floor(), by, s, &note, GREY);
                 let half = (bw / 2.0 - 2.0 * s).floor();
                 if wd.button(x, by + 12.0 * s, half, bh, "Réinitialiser") {
                     st.controls.reset();
-                    sh.rebinding = None;
+                    (sh.rebinding, sh.rebinding_ext, sh.rebind_mod) = (None, None, None);
                 }
                 if wd.button(x + bw - half, by + 12.0 * s, half, bh, "Retour") {
                     sh.keys_page = false;
-                    sh.rebinding = None;
+                    (sh.rebinding, sh.rebinding_ext, sh.rebind_mod) = (None, None, None);
+                    sh.keys_query.clear();
+                    sh.keys_scroll = 0;
                 }
                 return action;
             }
