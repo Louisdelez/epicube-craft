@@ -27,6 +27,8 @@ Toute extension a le réglage de taille (sauf si son `extension.json` dit `"tail
 
 Les cinq extensions du jeu sont elles-mêmes écrites en Go, dans [`extensions-du-jeu`](../extensions-du-jeu) : de bons exemples, de la boussole (une cinquantaine de lignes) à la mini-carte.
 
+Pour la suite, le [plan des extensions](plan-extensions.md) reprend les 100 mods client de Minecraft qui ajoutent de la jouabilité. Il dit ce qu'il faut ajouter au kit pour les recréer, et dans quel ordre.
+
 ## Écrire une extension en Go
 
 Le plus simple : **Paramètres → Extensions → Créer** écrit `extensions/mon-extension` à partir du modèle [`modeles/extension-go`](../modeles/extension-go), et ouvre son dossier. Modifiez `main.go`, lancez `construire.sh` (ou `construire.bat`) pour refaire `extension.wasm`, puis **Recharger**. Il faut [Go](https://go.dev/dl/) 1.24 ou plus.
