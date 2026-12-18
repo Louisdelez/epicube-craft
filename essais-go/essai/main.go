@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/Louisdelez/epicube-craft/kit-go"
 	"github.com/Louisdelez/epicube-craft/kit-go/client"
@@ -12,6 +13,9 @@ import (
 )
 
 func main() {}
+
+// Ce que calcule le rôle « calcul » (gardé pour que le calcul ne soit pas retiré).
+var sink uint64
 
 // refused : l'appel a été refusé par le jeu ; rend son message.
 func refused(f func()) (msg string) {
@@ -30,7 +34,18 @@ func refused(f func()) (msg string) {
 
 func init() {
 	server.Start(func() {
-		switch server.ConfigText("essai", "") {
+		role := server.ConfigText("essai", "")
+		// « calcul:N » : chaque tick fait N milliers de tours de calcul sans rendre la main.
+		if k, ok := strings.CutPrefix(role, "calcul:"); ok {
+			n, _ := strconv.Atoi(k)
+			server.OnTick(func() {
+				for i := 0; i < n*1000; i++ {
+					sink = sink*31 + uint64(i)
+				}
+			})
+			return
+		}
+		switch role {
 		case "evenements":
 			evenements()
 		case "boucle":

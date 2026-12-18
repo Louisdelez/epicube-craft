@@ -10,7 +10,7 @@ pub use epicube_mod::{kind, op};
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-use wasmtime::{AsContextMut, Caller, Config, Engine, Extern, ExternType, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc, Val as WVal, ValType};
+use wasmtime::{Caller, Config, Engine, Extern, ExternType, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc, UpdateDeadline, Val as WVal, ValType};
 
 /// Les fonctions du jeu, vues d'un script : numero de la fonction, valeurs donnees, valeurs rendues.
 pub type Api = Rc<dyn Fn(u32, &[Val]) -> Result<Vec<Val>, String>>;
@@ -50,6 +50,12 @@ impl Side {
 const WASM_MEMORY: usize = 512 << 20;
 /// Pas de l'horloge qui interrompt un script trop lent, en millisecondes.
 const EPOCH_MS: u64 = 5;
+/// Ce qu'un appel peut prendre en plus de son temps, en multiple de ce temps, sur ce que le script a mis de cote.
+const BURST: u32 = 4;
+/// La part du temps qu'un appel n'a pas pris qui est mise de cote.
+const REFILL: u32 = 8;
+/// Un appel est coupe a ce multiple de son temps a l'horloge murale, quoi que dise le temps de calcul du fil.
+const WALL_FACTOR: u32 = 10;
 /// Temps accorde au demarrage d'un script (le moteur de Go, puis la fonction de demarrage du mod).
 const INIT_MS: u64 = 3000;
 /// Ce que la sortie d'un script garde en attente d'une fin de ligne.
@@ -61,8 +67,11 @@ struct Ctx {
     limits: StoreLimits,
     /// Derniere erreur rendue par une fonction du jeu : c'est elle qui explique l'arret du script.
     last_error: Option<String>,
-    /// Fin du temps accorde a l'appel en cours, et temps rendu pour le travail du jeu.
-    until: Instant,
+    /// Le temps de calcul accorde a l'appel en cours, ou il commence (temps du fil, et horloge murale), et le
+    /// temps passe a repondre au script (les fonctions du jeu), qui ne lui est pas compte.
+    budget: Duration,
+    cpu0: Option<Duration>,
+    wall0: Instant,
     host: Duration,
     /// Ce que le script a ecrit sur sa sortie, en attente d'une fin de ligne.
     out: Vec<u8>,
@@ -110,6 +119,10 @@ pub struct Script {
     rests: u32,
     /// Pourquoi l'instance a ete jetee.
     broken: String,
+    /// Le temps que le script a mis de cote en restant sous son temps, ou il puise pour un appel plus long (au plus
+    /// `BURST` fois son temps) : un ramasse-miettes ou une carte a relire de temps en temps ne le coupent pas, un
+    /// script toujours trop lent epuise vite sa reserve.
+    credit: Duration,
 }
 
 /// Une instance du script, prete a recevoir des appels.
@@ -160,12 +173,90 @@ fn memory_of(caller: &mut Caller<'_, Ctx>) -> wasmtime::Result<Memory> {
     caller.get_export("memory").and_then(|e| e.into_memory()).ok_or_else(|| wasmtime::Error::msg("mémoire du script absente"))
 }
 
-/// Remet l'horloge de l'appel en cours : son temps a lui, plus celui que le jeu a pris pour lui repondre.
-fn rearm(store: &mut impl AsContextMut<Data = Ctx>) {
-    let mut cx = store.as_context_mut();
-    let (until, host) = (cx.data().until, cx.data().host.min(crate::mods::HOST_MAX));
-    let left = (until + host).saturating_duration_since(Instant::now());
-    cx.set_epoch_deadline(left.as_millis() as u64 / EPOCH_MS + 1);
+/// Le temps de calcul du fil qui tourne : ce qu'il a vraiment calcule, sans les moments ou le systeme l'a mis de
+/// cote (une image lente, un autre programme). `None` si le systeme ne le dit pas : l'horloge murale le remplace.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", target_os = "android"))]
+fn thread_cpu() -> Option<Duration> {
+    #[repr(C)]
+    struct Timespec {
+        sec: i64,
+        nsec: i64,
+    }
+    unsafe extern "C" {
+        fn clock_gettime(clock: i32, out: *mut Timespec) -> i32;
+    }
+    // CLOCK_THREAD_CPUTIME_ID
+    const CLOCK: i32 = if cfg!(any(target_os = "macos", target_os = "ios")) { 16 } else { 3 };
+    let mut t = Timespec { sec: 0, nsec: 0 };
+    (unsafe { clock_gettime(CLOCK, &mut t) } == 0).then(|| Duration::new(t.sec as u64, t.nsec as u32))
+}
+
+/// Windows ne compte le temps des fils qu'a la graduation du systeme (15,6 ms) : on compte ses cycles, convertis
+/// d'apres une mesure faite une fois.
+#[cfg(windows)]
+fn thread_cpu() -> Option<Duration> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThread() -> isize;
+        fn QueryThreadCycleTime(thread: isize, cycles: *mut u64) -> i32;
+    }
+    fn cycles() -> Option<u64> {
+        let mut n = 0u64;
+        (unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut n) } != 0).then_some(n)
+    }
+    static NS_PER_CYCLE: OnceLock<Option<f64>> = OnceLock::new();
+    let k = (*NS_PER_CYCLE.get_or_init(|| {
+        let (c0, t0) = (cycles()?, Instant::now());
+        while t0.elapsed() < Duration::from_millis(10) {
+            std::hint::spin_loop();
+        }
+        let n = cycles()?.checked_sub(c0).filter(|n| *n > 0)?;
+        Some(t0.elapsed().as_nanos() as f64 / n as f64)
+    }))?;
+    Some(Duration::from_nanos((cycles()? as f64 * k) as u64))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux", target_os = "android", windows)))]
+fn thread_cpu() -> Option<Duration> {
+    None
+}
+
+/// Le temps de calcul que l'appel en cours a pris au script, hors travail du jeu.
+fn spent(cx: &Ctx) -> Duration {
+    let ran = match (cx.cpu0, thread_cpu()) {
+        (Some(a), Some(b)) => b.saturating_sub(a),
+        _ => cx.wall0.elapsed(),
+    };
+    ran.saturating_sub(cx.host.min(crate::mods::HOST_MAX))
+}
+
+/// Au-dela de ce temps a l'horloge murale (hors travail du jeu), l'appel est coupe meme si son fil a peu calcule :
+/// au cas ou le systeme compterait mal.
+fn wall_cap(budget: Duration) -> Duration {
+    (budget * WALL_FACTOR).max(Duration::from_millis(100))
+}
+
+/// L'horloge atteint la limite de l'appel : il continue tant que le script n'a pas calcule tout son temps.
+fn deadline(cx: &Ctx) -> wasmtime::Result<UpdateDeadline> {
+    let used = spent(cx);
+    let wall = cx.wall0.elapsed().saturating_sub(cx.host.min(crate::mods::HOST_MAX));
+    if used >= cx.budget || wall >= wall_cap(cx.budget) {
+        return Ok(UpdateDeadline::Interrupt);
+    }
+    Ok(UpdateDeadline::Continue(ticks(cx.budget - used)))
+}
+
+/// Les graduations de l'horloge a attendre avant de regarder a nouveau : le temps de calcul ne passe pas plus vite
+/// que l'horloge murale.
+fn ticks(left: Duration) -> u64 {
+    left.as_millis() as u64 / EPOCH_MS + 1
+}
+
+/// Met en route l'horloge d'un appel.
+fn arm(store: &mut Store<Ctx>, budget: Duration) {
+    let cx = store.data_mut();
+    (cx.budget, cx.cpu0, cx.wall0, cx.host) = (budget, thread_cpu(), Instant::now(), Duration::ZERO);
+    store.set_epoch_deadline(ticks(budget));
 }
 
 /// Codes d'erreur WASI.
@@ -391,7 +482,6 @@ impl Script {
                     let began = Instant::now();
                     let out = api(op, &args);
                     caller.data_mut().host += began.elapsed();
-                    rearm(&mut caller);
                     out
                 };
                 // La reponse commence par 0 (valeurs) ou 1 (message d'erreur).
@@ -411,7 +501,7 @@ impl Script {
             .map_err(|e| e.to_string())?;
         wasi(&mut linker, &module).map_err(|e| e.to_string())?;
         let live = start(&module, &linker, api.clone(), side)?;
-        Ok(Script { live: Some(live), module, linker, api, side, restarts: 0, rest_until: None, rests: 0, broken: String::new() })
+        Ok(Script { live: Some(live), module, linker, api, side, restarts: 0, rest_until: None, rests: 0, broken: String::new(), credit: Duration::MAX })
     }
 
     /// Donne au script un evenement ou une commande (`kind`), avec `ms` millisecondes pour repondre.
@@ -441,15 +531,16 @@ impl Script {
         }
         let Some(Live { store, memory, alloc, handle }) = self.live.as_mut() else { unreachable!() };
         let data = encode(args);
+        // Le temps de l'appel, plus ce que le script a mis de cote (`credit`).
+        let budget = Duration::from_millis(ms);
+        let allowed = budget + self.credit.min(budget * BURST);
         {
             let cx = store.data_mut();
             cx.last_error = None;
             cx.failed = None;
-            cx.until = Instant::now() + Duration::from_millis(ms);
-            cx.host = Duration::ZERO;
         }
         crate::mods::host_reset();
-        store.set_epoch_deadline(ms / EPOCH_MS + 1);
+        arm(store, allowed);
         // Une erreur du moteur (`Err` ici) coupe l'instance en route ; une reponse illisible la laisse entiere.
         let run = (|| -> wasmtime::Result<Option<Vec<u8>>> {
             let at = alloc.call(&mut *store, data.len() as u32)?;
@@ -465,6 +556,10 @@ impl Script {
         let failed = store.data_mut().failed.take();
         let out = match run {
             Ok(reply) => {
+                // Moins que son temps : il en met de cote ; plus : il le prend sur ce qu'il avait mis de cote.
+                let used = spent(store.data());
+                let had = self.credit.min(budget * BURST);
+                self.credit = if used > budget { had.saturating_sub(used - budget) } else { (had + (budget - used) / REFILL).min(budget * BURST) };
                 self.restarts = 0;
                 self.rests = 0;
                 if let Some(e) = failed {
@@ -478,8 +573,10 @@ impl Script {
             }
             Err(e) => failed.or_else(|| store.data_mut().last_error.take()).unwrap_or_else(|| explain(&e)),
         };
-        // L'instance est jetee : elle ne sert plus, quoi qu'elle ait en memoire.
+        // L'instance est jetee : elle ne sert plus, quoi qu'elle ait en memoire. La nouvelle aura de nouveau tout son
+        // temps de cote (son premier appel refait ce que l'ancienne gardait d'une image a l'autre).
         self.live = None;
+        self.credit = Duration::MAX;
         self.broken = out.clone();
         Err(if self.restarts >= RESTART_MAX {
             let pause = self.rest_now();
@@ -513,10 +610,11 @@ fn start(module: &Module, linker: &Linker<Ctx>, api: Api, side: Side) -> Result<
         h.write_u64(origin().elapsed().as_nanos() as u64);
         h.finish() | 1
     };
-    let ctx = Ctx { api, side, limits, last_error: None, until: Instant::now() + Duration::from_millis(INIT_MS), host: Duration::ZERO, out: Vec::new(), rng: seed, failed: None };
+    let ctx = Ctx { api, side, limits, last_error: None, budget: Duration::ZERO, cpu0: None, wall0: Instant::now(), host: Duration::ZERO, out: Vec::new(), rng: seed, failed: None };
     let mut store = Store::new(engine, ctx);
     store.limiter(|c| &mut c.limits);
-    store.set_epoch_deadline(INIT_MS / EPOCH_MS);
+    store.epoch_deadline_callback(|s| deadline(s.data()));
+    arm(&mut store, Duration::from_millis(INIT_MS));
     let fail = |store: &mut Store<Ctx>, e: wasmtime::Error| {
         store.data_mut().flush(true);
         store.data_mut().last_error.take().unwrap_or_else(|| explain(&e))
@@ -649,4 +747,47 @@ mod tests {
         assert_eq!(starts.get(), 1 + 2 * RESTART_MAX);
         assert_eq!((rest(0).as_secs(), rest(1).as_secs(), rest(10).as_secs()), (15, 30, 600));
     }
+
+    /// Le temps compte est celui que le fil a calcule : un fil endormi (ou mis de cote par le systeme) ne le depense
+    /// pas, un fil qui calcule si.
+    #[test]
+    fn the_budget_counts_what_the_thread_computed() {
+        let Some(a) = thread_cpu() else { return };
+        std::thread::sleep(Duration::from_millis(30));
+        let b = thread_cpu().unwrap();
+        assert!(b - a < Duration::from_millis(5), "endormi : {:?}", b - a);
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(20) {
+            std::hint::spin_loop();
+        }
+        let c = thread_cpu().unwrap();
+        assert!(c - b > Duration::from_millis(10), "en calcul : {:?}", c - b);
+    }
+
+    /// Un script qui depasse son temps de loin en loin (un ramasse-miettes, une carte a relire) puise dans ce qu'il a
+    /// mis de cote ; toujours trop lent, il epuise sa reserve et il est coupe.
+    #[test]
+    fn a_script_slow_now_and_then_is_not_cut() {
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../essais-go/essai/mod.wasm")).unwrap();
+        let api: Api = Rc::new(|code, _: &[Val]| match code {
+            op::CONFIG => Ok(vec![Val::Str("calcul:20000".into())]),
+            _ => Ok(Vec::new()),
+        });
+        let mut script = Script::wasm(&bytes, api, Side::Server).unwrap();
+        let tick = [Val::Str("tick".into()), Val::Nil, Val::Nil];
+        // Le calcul d'un tick, en temps du fil : le temps accorde en sera les deux tiers.
+        let Some(c0) = thread_cpu() else { return };
+        script.handle(kind::EVENT, &tick, 5000).unwrap();
+        let work = thread_cpu().unwrap() - c0;
+        let ms = (work.as_millis() as u64 * 2 / 3).max(1);
+        // Une fois et demie son temps : la reserve (quatre fois son temps au plus) paie la difference.
+        script.handle(kind::EVENT, &tick, ms).unwrap();
+        script.handle(kind::EVENT, &tick, ms).unwrap();
+        // Toujours trop long : la reserve s'epuise, et l'appel est coupe.
+        let cut = (0..40).find_map(|_| script.handle(kind::EVENT, &tick, ms).err()).unwrap_or_else(|| panic!("jamais coupe ({work:?} pour {ms} ms)"));
+        assert!(cut.contains("interrompu"), "{cut}");
+        // La nouvelle instance a de nouveau sa reserve.
+        script.handle(kind::EVENT, &tick, ms).unwrap();
+    }
 }
+
