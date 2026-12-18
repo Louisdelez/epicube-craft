@@ -67,6 +67,7 @@ mod pixels;
 mod prof;
 mod saves;
 mod settings;
+mod shashin;
 mod touch;
 mod skin;
 mod skinlib;
@@ -2277,6 +2278,8 @@ pub struct App {
     demo_mouse: Option<(f32, f32)>,
     /// Une capture demandee par le script (`#photo fichier.png`).
     demo_shot: Option<String>,
+    /// C18 : une capture F2 demandee par le script (`#capture`), a la taille des reglages.
+    demo_capture: bool,
     /// G41 : dans une colonne de bulles au dernier pas (pour le bruit d'entree).
     in_awa: bool,
     /// Intensite de la nausee a l'ecran (0 a 1) : elle monte en 7,5 s sous l'effet et retombe en 1 s.
@@ -2704,6 +2707,7 @@ impl App {
             demo_later: Vec::new(),
             demo_acts: Vec::new(),
             demo_mouse: None,
+            demo_capture: false,
             demo_shot: None,
             in_awa: true,
             spin: 0.0,
@@ -7108,7 +7112,8 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     /// Aide au developpement : les gestes du script de demonstration (`EPICUBE_DEMO='commandes:@8;#touche KeyE'`) :
     /// `#touche <touche>` (`KeyE`, `Digit1`, `Escape`, `Backspace`, `F2` pour une capture...), `#souris <x>,<y>` (en
-    /// pixels, gardee ensuite), `#clic`, `#clic-droit`, `#molette <crans>`, `#texte <lettres>`, `#photo <fichier.png>` (une capture de l'image).
+    /// pixels, gardee ensuite), `#clic`, `#clic-droit`, `#molette <crans>`, `#texte <lettres>`, `#photo <fichier.png>` (une capture de l'image),
+    /// `#capture` (F2, a la taille des reglages, dans le dossier des captures).
     fn demo_input(&mut self, inp: &Input) -> Input {
         let mut t = inp.clone();
         for act in std::mem::take(&mut self.demo_acts) {
@@ -7129,6 +7134,7 @@ impl App {
                 "molette" => t.scroll += arg.parse::<f32>().unwrap_or(0.0),
                 "texte" => t.text.push_str(arg),
                 "photo" => self.demo_shot = Some(arg.to_string()),
+                "capture" => self.demo_capture = true,
                 _ => eprintln!("[demo] geste inconnu : {act}"),
             }
         }
@@ -10499,6 +10505,8 @@ pub enum Screen {
     Emaki,
     /// Les reglages de la partie a creer : la roue dentee de l'ecran Jouer, a cote du « + ».
     Reglages,
+    /// C18 : la galerie des captures (`shashin`), depuis l'ecran titre ou la pause.
+    Captures,
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
@@ -10557,6 +10565,13 @@ pub struct Shell {
     /// L'ecran des statistiques : l'onglet (general, objets, creatures) et la ligne du haut.
     pub stats_tab: u8,
     pub stats_scroll: usize,
+    /// C18 : la galerie des captures ouverte ; la capture en tres haute definition demandee (F2), prise a l'image
+    /// suivante, et l'etat de F1 a remettre apres une capture sans interface.
+    pub galerie: Option<shashin::Galerie>,
+    /// La plus grande texture de la carte et son plus grand tampon (`Gfx::limits`), pour la taille des captures.
+    pub shot_limits: (u32, u64),
+    shot_wait: Option<std::path::PathBuf>,
+    shot_hud: Option<bool>,
     /// L'emaki : le rouleau ouvert, son decalage (glisse a la souris) et le point d'ou l'on tire.
     pub emaki_tab: u8,
     pub emaki_pan: (f32, f32),
@@ -11158,6 +11173,19 @@ impl Shell {
                 Screen::Pause => Screen::Game,
                 Screen::PauseSettings | Screen::Stats => Screen::Pause,
                 Screen::Emaki => Screen::Game,
+                // C18 : Echap ferme d'abord la confirmation, puis l'image en grand, puis la galerie.
+                Screen::Captures => match self.galerie.as_mut() {
+                    Some(g) if g.confirm => {
+                        g.confirm = false;
+                        Screen::Captures
+                    }
+                    Some(g) if g.open.is_some() => {
+                        g.open = None;
+                        Screen::Captures
+                    }
+                    Some(g) => g.back,
+                    None => Screen::Title,
+                },
                 Screen::Settings | Screen::Multi => Screen::Title,
                 // Les reglages se gardent a chaque changement : Echap ramene a l'ecran Jouer.
                 Screen::Reglages => {
@@ -11221,9 +11249,36 @@ impl Shell {
             Screen::Stats => "Statistiques",
             Screen::Emaki => "Emaki des exploits",
             Screen::Reglages => "Réglages de la partie",
+            Screen::Captures => "Captures",
             Screen::Game => "",
         });
         narrateur::tick();
+        // C18 : la capture en tres haute definition demandee a l'image d'avant : celle-ci se dessine hors ecran, a sa
+        // taille, sans l'interface si on le veut (F1 le temps d'une image).
+        let (mut shot_now, mut shot_note) = (None, None);
+        self.shot_limits = gfx.limits();
+        if !gfx.in_pano() && !self.game.as_ref().is_some_and(|g| g.panorama.is_some()) {
+            if let Some(path) = self.shot_wait.take() {
+                let (w, h) = gfx.size();
+                let (side, bytes) = gfx.limits();
+                let size = shashin::shot_size((w as u32, h as u32), self.settings.shot_size, side, bytes);
+                if gfx.begin_shot(size, !self.settings.shot_bare) {
+                    if self.settings.shot_bare {
+                        if let Some(g) = self.game.as_mut() {
+                            self.shot_hud = Some(g.hide_hud);
+                            g.hide_hud = true;
+                        }
+                    }
+                    // Annoncee apres l'image, pour ne pas y figurer.
+                    if size != (w as u32, h as u32) {
+                        shot_note = Some(format!("Capture de {} x {} pixels...", size.0, size.1));
+                    }
+                } else {
+                    shot_note = Some(format!("Pas assez de mémoire graphique pour une capture de {} x {} : elle se fait à la taille de l'écran.", size.0, size.1));
+                }
+                shot_now = Some(path);
+            }
+        }
         let (w, h) = gfx.size();
         let s = self.settings.fit(w, h);
         let mut out = match &mut self.game {
@@ -11287,8 +11342,18 @@ impl Shell {
         let friends_key = self.settings.controls.key(controls::Act::Friends);
         // F2 : capture d'ecran dans le dossier « captures ». F11 : plein ecran, partout.
         let f3_held = self.game.as_ref().is_some_and(|g| g.f3.is_some());
-        if raw.pressed.contains(&self.settings.controls.key(controls::Act::Screenshot)) && !f3_held {
-            gfx.capture = Some(capture_path(std::path::Path::new("captures"), std::time::SystemTime::now()));
+        // C18 : en plus grand que l'ecran, ou sans l'interface, la capture se prend a l'image suivante (`begin_shot`).
+        let asked = self.game.as_mut().is_some_and(|g| std::mem::take(&mut g.demo_capture));
+        if (asked || raw.pressed.contains(&self.settings.controls.key(controls::Act::Screenshot))) && !f3_held {
+            let path = capture_path(std::path::Path::new(shashin::DIR), std::time::SystemTime::now());
+            if self.settings.shot_size == 0 && !self.settings.shot_bare {
+                gfx.capture = Some(path);
+            } else {
+                self.shot_wait = Some(path);
+            }
+        }
+        if let Some(p) = shot_now.take() {
+            gfx.capture = Some(p);
         }
         // G21, G109 : une vue de la capture panoramique (F3 + F2), dessinee hors ecran au carre.
         if let Some(p) = self.game.as_mut().and_then(|g| g.pano_shot.take()) {
@@ -11321,6 +11386,17 @@ impl Shell {
         if self.pad.on && !self.playing() {
             self.pad.draw(&mut ui, s, raw.mouse);
         }
+        // C18 : les images de la galerie arrivees entrent dans leur page ; la galerie fermee la rend.
+        if self.screen != Screen::Captures {
+            if self.galerie.take().is_some() {
+                gfx.drop_photos();
+            }
+        } else if let Some(g) = self.galerie.as_mut() {
+            for u in g.take_uploads() {
+                gfx.write_photo(u.x, u.y, u.w, u.h, &u.rgba);
+            }
+        }
+        gfx.ui_photos = std::mem::take(&mut ui.photos);
         prof::mark("rendu");
         match &out {
             Some(o) => {
@@ -11358,7 +11434,16 @@ impl Shell {
         if gfx.in_pano() && !self.game.as_ref().is_some_and(|g| g.panorama.is_some()) {
             gfx.end_pano();
         }
-        if let Some((path, ok)) = gfx.captured.take() {
+        // C18 : F1 revient tel qu'il etait avant la capture sans interface.
+        if let Some(hud) = self.shot_hud.take() {
+            if let Some(g) = self.game.as_mut() {
+                g.hide_hud = hud;
+            }
+        }
+        if let (Some(note), Some(g)) = (shot_note, self.game.as_mut()) {
+            g.chat.push(note, shared::proto::chat::INFO);
+        }
+        while let Some((path, ok)) = gfx.take_captured() {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             // G108 : le nom se clique pour ouvrir la capture (OPEN_FILE).
             let shown = shared::texte::event(shared::texte::EV_FILE, &path.to_string_lossy().replace('\\', "/"), &format!("§n{name}§r"));
@@ -11777,6 +11862,10 @@ pub fn run() {
         sound_page: false,
         stats_tab: 0,
         stats_scroll: 0,
+        galerie: None,
+        shot_limits: (8192, 256 << 20),
+        shot_wait: None,
+        shot_hud: None,
         emaki_tab: 0,
         emaki_pan: (0.0, 0.0),
         emaki_drag: None,
@@ -11857,7 +11946,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "performances" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-reglages") && !d.starts_with("reglages")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "performances" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-reglages" | "captures" | "captures-image" | "captures-supprimer") && !d.starts_with("reglages")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -11901,6 +11990,17 @@ pub fn run() {
             shell.stats_tab = match d { "stats-objets" => 1, "stats-creatures" => 2, _ => 0 };
         }
         Some("multijoueur") => shell.open_multi(),
+        // C18 : la galerie des captures, depuis l'ecran titre ; « captures-image » : la plus recente en grand ;
+        // « captures-supprimer » : et la confirmation de sa suppression.
+        Some(d @ ("captures" | "captures-image" | "captures-supprimer")) => {
+            let mut g = shashin::Galerie::open(Screen::Title);
+            if d != "captures" {
+                g.show(0);
+                g.confirm = d == "captures-supprimer";
+            }
+            shell.galerie = Some(g);
+            shell.screen = Screen::Captures;
+        }
         // L'ecran Jouer entier, tel que l'ouvre le bouton « Jouer » du titre.
         Some("jouer") => shell.open_play(),
         // Les reglages de la partie (la roue dentee), pour la survie ; « reglages-permissions » sur leur rubrique.
@@ -12193,6 +12293,10 @@ pub fn run() {
                             // « survol » : la souris sur la premiere case de la barre, dans l'inventaire ouvert (son infobulle).
                             if has("survol") && geste_t >= 2.0 {
                                 input.mouse = (gfx.size().0 * 0.276, gfx.size().1 * 0.704);
+                            }
+                            // « capture » : F2, a la taille des reglages, une fois les chunks apparus (8 s).
+                            if has("capture") && before < 8.0 && geste_t >= 8.0 {
+                                input.pressed.push(k.key(Act::Screenshot));
                             }
                             // « panorama » : F3 + F2, la capture panoramique, une fois les chunks apparus (8 s).
                             if has("panorama") && before < 8.0 && geste_t >= 8.0 {

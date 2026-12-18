@@ -161,6 +161,10 @@ pub struct Settings {
     pub rotate_cart: bool,
     /// G75 : « Police Unicode forcée » : tout le texte avec la police japonaise (l'ASCII en demi-chasse).
     pub unicode_font: bool,
+    /// Vague 6 des extensions (C18) : la taille des captures F2 (`shashin::SIZES` : l'ecran, 2x, 4x, 8K, 16K) et
+    /// les captures sans l'interface (ni barre, ni main, ni menu, comme F1).
+    pub shot_size: u8,
+    pub shot_bare: bool,
     /// Les extensions que le joueur a allumees ou eteintes (voir `extensions`) ; une extension absente garde son
     /// etat d'origine.
     pub extensions: std::collections::BTreeMap<String, bool>,
@@ -305,6 +309,8 @@ impl Default for Settings {
             hide_splash: false,
             rotate_cart: false,
             unicode_font: false,
+            shot_size: 0,
+            shot_bare: false,
             extensions: Default::default(),
             ext_opts: Default::default(),
             tex_res: crate::texres::DEFAULT,
@@ -468,6 +474,8 @@ impl Settings {
                 "phrases_masquees" => s.hide_splash = flag,
                 "tourner_chariot" => s.rotate_cart = flag,
                 "police_unicode" => s.unicode_font = flag,
+                "taille_captures" => s.shot_size = v.parse().unwrap_or(0u8).min(crate::shashin::SIZES.len() as u8 - 1),
+                "captures_sans_interface" => s.shot_bare = flag,
                 "interface" => s.gui = v.parse().unwrap_or(0).min(4),
                 "vsync" => s.vsync = flag,
                 "plein_ecran" => s.fullscreen = flag,
@@ -614,6 +622,7 @@ impl Settings {
             )
             + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\nfaces_feuilles={}\ntick_partage={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.leaf_faces, self.tick_shared, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
             + &format!("terrain_lointain={}\nanticrenelage={}\nmsaa={}\n", self.far_view, self.fxaa as u8, self.msaa as u8)
+            + &format!("taille_captures={}\ncaptures_sans_interface={}\n", self.shot_size, self.shot_bare as u8)
             + &format!("rythme_images={}\nmode_batterie={}\n", if self.precise_pacing { "precis" } else { "efficace" }, self.battery as u8)
             + "rendu_version=2\n"
             + &format!("textures_resolution={}\nvariantes_blocs={}\nrelief_blocs={}\nombres_coins={}\naplats_lumiere={}\npacks={}\n", self.tex_res, self.variants as u8, self.relief, self.corner_shadows, self.light_steps, self.packs.join(","))

@@ -17,6 +17,8 @@ pub struct Ui {
     pub h: f32,
     /// De quoi pointer les aiguilles des hōi-ban et du wadokei ; sans lui, leur icone simple.
     pub dials: Option<Dials>,
+    /// C18 : les sommets qui lisent la page des images de la galerie des captures plutot que l'atlas (`photo`).
+    pub photos: Vec<std::ops::Range<u32>>,
 }
 
 /// Ce que lisent les aiguilles (voir `shared::hoiban::needle`) : ou l'on est, ou l'on regarde, dans quel monde, le
@@ -58,7 +60,7 @@ pub fn contrast() -> bool {
 
 impl Ui {
     pub fn new(w: f32, h: f32) -> Ui {
-        Ui { v: Vec::new(), w, h, dials: None }
+        Ui { v: Vec::new(), w, h, dials: None, photos: Vec::new() }
     }
 
     fn ndc(&self, p: [f32; 2]) -> [f32; 2] {
@@ -101,6 +103,17 @@ impl Ui {
     /// G37 : une region de l'atlas (u, v du coin haut-gauche puis du coin bas-droit), etiree sur ce rectangle.
     pub fn image(&mut self, x: f32, y: f32, w: f32, h: f32, uv: [f32; 4], color: [f32; 4]) {
         self.quad(x, y, w, h, uv, color);
+    }
+
+    /// C18 : une region de la page des images de la galerie (`shashin::uv`), etiree sur ce rectangle.
+    pub fn photo(&mut self, x: f32, y: f32, w: f32, h: f32, uv: [f32; 4]) {
+        let start = self.v.len() as u32;
+        self.quad(x, y, w, h, uv, [1.0; 4]);
+        let end = self.v.len() as u32;
+        match self.photos.last_mut() {
+            Some(r) if r.end == start => r.end = end,
+            _ => self.photos.push(start..end),
+        }
     }
 
     pub fn white() -> [f32; 2] {

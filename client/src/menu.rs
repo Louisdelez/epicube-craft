@@ -656,6 +656,12 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.access_page = true;
                 sh.screen = Screen::Settings;
             }
+            y += bh + gap;
+            // C18 : la galerie des captures (Screenshot Viewer).
+            if wd.button(x, y, bw, bh, "Captures") {
+                sh.galerie = Some(crate::shashin::Galerie::open(Screen::Title));
+                sh.screen = Screen::Captures;
+            }
             // Sous quel nom on joue : le compte du launcher, ou hors ligne.
             let who = match &sh.account {
                 Some(a) if a.expired => format!("Compte : {} (session expirée, solo seulement)", a.name),
@@ -2091,8 +2097,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::Game;
             }
             y += bh + gap;
-            if wd.button(x, y, bw, bh, "Paramètres") {
+            let half = ((bw - gap) / 2.0).floor();
+            if wd.button(x, y, half, bh, "Paramètres") {
                 sh.screen = Screen::PauseSettings;
+            }
+            // C18 : la galerie des captures.
+            if wd.button(x + half + gap, y, bw - half - gap, bh, "Captures") {
+                sh.galerie = Some(crate::shashin::Galerie::open(Screen::Pause));
+                sh.screen = Screen::Captures;
             }
             y += bh + gap;
             // L'emaki des exploits et le carnet du pelerin (AdvancementsScreen, StatsScreen) : le serveur les envoie a
@@ -2145,6 +2157,10 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         Screen::Reglages => {
             let size = (w, h);
             return reglages_page(sh, &mut wd, inp, blink, size, gold);
+        }
+        Screen::Captures => {
+            title(&mut wd, "Captures", (h * 0.04).floor(), 2.0 * s);
+            captures_screen(sh, &mut wd, inp, (w, h), (h * 0.04 + 24.0 * s).floor());
         }
         Screen::Stats => {
             title(&mut wd, "Carnet du pèlerin", (h * 0.06).floor(), 2.0 * s);
@@ -2246,6 +2262,226 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         }
     }
     action
+}
+
+/// Un texte raccourci (« ... ») pour tenir dans `width`.
+fn clip(text: &str, width: f32, s: f32) -> String {
+    if Ui::text_width(text, s) <= width {
+        return text.to_string();
+    }
+    let mut out: String = text.to_string();
+    while !out.is_empty() && Ui::text_width(&format!("{out}..."), s) > width {
+        out.pop();
+    }
+    format!("{out}...")
+}
+
+/// C18 : la galerie des captures (Screenshot Viewer). Les vignettes de la page, quatre sur trois, de la plus
+/// recente a la plus ancienne ; un clic en ouvre une en grand, avec son nom, sa taille, son poids et sa date, et de
+/// quoi l'ouvrir, ouvrir le dossier, la supprimer (apres confirmation) ou passer a la voisine. En haut, la taille
+/// des prochaines captures F2 (Fabrishot) et l'interface qu'on y laisse ou non.
+fn captures_screen(sh: &mut Shell, wd: &mut W, inp: &Input, (w, h): (f32, f32), top: f32) {
+    use crate::shashin::{self as sn, State};
+    use winit::keyboard::KeyCode;
+    let s = wd.s;
+    let (bh, gap) = (20.0 * s, 4.0 * s);
+    let Some(g) = sh.galerie.as_mut() else {
+        sh.screen = Screen::Title;
+        return;
+    };
+    g.refresh(false);
+    g.poll();
+    let pw = (w - 24.0 * s).min(560.0 * s).floor();
+    let px = ((w - pw) / 2.0).floor();
+    let bottom = h - bh - 8.0 * s;
+    let back = |wd: &mut W| wd.button(((w - 200.0 * s) / 2.0).floor(), bottom, 200.0 * s, bh, "Retour");
+    // Ouvre le dossier avec le systeme (cree s'il n'existe pas).
+    fn open_dir() -> bool {
+        let _ = std::fs::create_dir_all(crate::shashin::DIR);
+        crate::plat::open_path(crate::shashin::DIR)
+    }
+
+    if let Some(index) = g.open {
+        // L'image en grand.
+        if !g.confirm {
+            if inp.pressed.contains(&KeyCode::ArrowLeft) {
+                g.step(-1);
+            } else if inp.pressed.contains(&KeyCode::ArrowRight) {
+                g.step(1);
+            } else if inp.pressed.contains(&KeyCode::Delete) {
+                g.confirm = true;
+            }
+        }
+        let Some(e) = g.items.get(index).cloned() else {
+            g.open = None;
+            return;
+        };
+        let nav = bottom - bh - gap;
+        let info = nav - 26.0 * s;
+        let (ax, ay, aw, ah) = (12.0 * s, top, w - 24.0 * s, info - top - 4.0 * s);
+        wd.ui.rect(ax, ay, aw, ah, [0.0, 0.0, 0.02, 0.55]);
+        let full = match g.view((aw.max(1.0) as u32, ah.max(1.0) as u32)) {
+            State::Ready(img) => {
+                let (dw, dh) = (img.size.0 as f32, img.size.1 as f32);
+                wd.ui.photo((ax + (aw - dw) / 2.0).floor(), (ay + (ah - dh) / 2.0).floor(), dw, dh, img.uv);
+                Some(img.full)
+            }
+            State::Loading => {
+                wd.label(ax, ay, aw, ah, "Chargement...", GREY);
+                None
+            }
+            State::Broken => {
+                wd.label(ax, ay, aw, ah, "Image illisible.", [1.0, 0.5, 0.45, 1.0]);
+                None
+            }
+        };
+        // Son nom, puis sa taille, son poids, sa date et sa place dans la galerie.
+        let name = clip(&e.name, aw, s);
+        wd.ui.text(((w - Ui::text_width(&name, s)) / 2.0).floor(), info, s, &name, WHITE);
+        let dims = full.map_or(String::new(), |(fw, fh)| format!("{fw} x {fh} pixels - "));
+        let line = format!("{dims}{} - {} - {} / {}", sn::weight(e.bytes), sn::date(e.secs), index + 1, g.items.len());
+        let line = clip(&line, aw, s);
+        wd.ui.text(((w - Ui::text_width(&line, s)) / 2.0).floor(), info + 12.0 * s, s, &line, GREY);
+        // Precedente, ouvrir, le dossier, supprimer, suivante.
+        let bw = ((pw - 4.0 * gap) / 5.0).floor();
+        let labels = ["< Précédente", "Ouvrir", "Dossier", "Supprimer", "Suivante >"];
+        for (k, label) in labels.iter().enumerate() {
+            if !wd.button(px + k as f32 * (bw + gap), nav, bw, bh, label) || g.confirm {
+                continue;
+            }
+            g.note = None;
+            match k {
+                0 => g.step(-1),
+                1 => {
+                    if !crate::plat::open_path(&format!("{}/{}", sn::DIR, e.name)) {
+                        g.note = Some("Impossible d'ouvrir la capture.".into());
+                    }
+                }
+                2 => {
+                    if !open_dir() {
+                        g.note = Some("Impossible d'ouvrir le dossier.".into());
+                    }
+                }
+                3 => g.confirm = true,
+                _ => g.step(1),
+            }
+        }
+        if g.confirm {
+            // La confirmation, par-dessus : la suppression est definitive.
+            wd.ui.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.02, 0.6]);
+            let (cw, ch) = (pw.min(320.0 * s), 70.0 * s);
+            let (cx, cy) = (((w - cw) / 2.0).floor(), ((h - ch) / 2.0).floor());
+            wd.ui.bevel(cx, cy, cw, ch, s, [0.09, 0.09, 0.12, 0.97], [0.3, 0.31, 0.38, 1.0], [0.04, 0.04, 0.06, 1.0]);
+            let ask = clip(&format!("Supprimer {} ?", e.name), cw - 12.0 * s, s);
+            wd.ui.text(((w - Ui::text_width(&ask, s)) / 2.0).floor(), cy + 8.0 * s, s, &ask, WHITE);
+            let warn = "Elle ne pourra pas être récupérée.";
+            wd.ui.text(((w - Ui::text_width(warn, s)) / 2.0).floor(), cy + 20.0 * s, s, warn, [1.0, 0.6, 0.5, 1.0]);
+            let half = ((cw - 3.0 * gap) / 2.0).floor();
+            if wd.button(cx + gap, cy + ch - bh - gap, half, bh, "Supprimer") {
+                g.delete_current();
+            }
+            if wd.button(cx + cw - gap - half, cy + ch - bh - gap, half, bh, "Annuler") {
+                g.confirm = false;
+            }
+        } else if back(wd) {
+            g.open = None;
+        }
+        if let Some(note) = &g.note {
+            wd.ui.text(12.0 * s, bottom + 6.0 * s, s, note, [0.6, 1.0, 0.6, 1.0]);
+        }
+        return;
+    }
+
+    // Les reglages des captures F2, puis le dossier.
+    let st = &mut sh.settings;
+    let third = ((pw - 2.0 * gap) / 3.0).floor();
+    let size = sn::SIZES[(st.shot_size as usize).min(sn::SIZES.len() - 1)];
+    if wd.button(px, top, third, bh, &format!("Taille des captures : {size}")) {
+        st.shot_size = (st.shot_size + 1) % sn::SIZES.len() as u8;
+    }
+    let mut bare = st.shot_bare;
+    wd.toggle(px + third + gap, top, third, bh, "Capture sans interface", &mut bare);
+    st.shot_bare = bare;
+    if wd.button(px + pw - third, top, pw - 2.0 * (third + gap), bh, "Ouvrir le dossier") && !open_dir() {
+        g.note = Some("Impossible d'ouvrir le dossier.".into());
+    }
+    // La taille de la prochaine capture, telle que la carte la permet.
+    let shot = sn::shot_size((w as u32, h as u32), st.shot_size, sh.shot_limits.0, sh.shot_limits.1);
+    let key = st.controls.shown_for(crate::controls::Act::Screenshot);
+    let hint = format!("{key} : capture de {} x {} pixels{}", shot.0, shot.1, if st.shot_bare { ", sans l'interface" } else { "" });
+    wd.ui.text(((w - Ui::text_width(&hint, s)) / 2.0).floor(), top + bh + 5.0 * s, s, &hint, GREY);
+
+    // Les vignettes de la page : la grille tient entre les reglages et les boutons du bas.
+    let (gy, gb) = (top + bh + 20.0 * s, bottom - bh - 2.0 * gap);
+    let label_h = 11.0 * s;
+    let cols = sn::COLS as f32;
+    let rows = sn::ROWS as f32;
+    let mut tw = ((pw - (cols - 1.0) * gap) / cols).floor();
+    let mut th = (tw * 9.0 / 16.0).floor();
+    let room = gb - gy - (rows - 1.0) * gap - rows * label_h;
+    if th * rows > room {
+        th = (room / rows).floor().max(9.0);
+        tw = (th * 16.0 / 9.0).floor();
+    }
+    let gw = cols * tw + (cols - 1.0) * gap;
+    let gx = ((w - gw) / 2.0).floor();
+    let gh = rows * (th + label_h) + (rows - 1.0) * gap;
+    wd.ui.rect(gx - 4.0 * s, gy - 4.0 * s, gw + 8.0 * s, gh + 6.0 * s, [0.0, 0.0, 0.02, 0.55]);
+    if g.items.is_empty() {
+        let msg = format!("Aucune capture pour l'instant : {key} en prend une.");
+        wd.ui.text(((w - Ui::text_width(&msg, s)) / 2.0).floor(), gy + 30.0 * s, s, &msg, GREY);
+    }
+    if wd.over(gx, gy, gw, gh) && inp.scroll != 0.0 {
+        let page = if inp.scroll > 0.0 { g.page.saturating_sub(1) } else { g.page + 1 };
+        g.set_page(page);
+    }
+    let range = sn::page_range(g.page, g.items.len());
+    for (slot, index) in range.enumerate() {
+        let (c, r) = ((slot % sn::COLS) as f32, (slot / sn::COLS) as f32);
+        let (x, y) = (gx + c * (tw + gap), gy + r * (th + label_h + gap));
+        let hot = wd.over(x, y, tw, th + label_h);
+        let edge = if hot { [0.85, 0.65, 0.16, 1.0] } else { [0.3, 0.31, 0.38, 1.0] };
+        wd.ui.bevel(x, y, tw, th, s, [0.04, 0.04, 0.06, 0.95], edge, edge);
+        let (iw, ih) = (tw - 2.0 * s, th - 2.0 * s);
+        match g.thumb(slot, (iw.max(1.0) as u32, ih.max(1.0) as u32)) {
+            State::Ready(img) => {
+                let (dw, dh) = (img.size.0 as f32, img.size.1 as f32);
+                wd.ui.photo((x + (tw - dw) / 2.0).floor(), (y + (th - dh) / 2.0).floor(), dw, dh, img.uv);
+            }
+            State::Loading => wd.label(x, y, tw, th, "...", GREY),
+            State::Broken => wd.label(x, y, tw, th, "?", [1.0, 0.5, 0.45, 1.0]),
+        }
+        // Le nom, sans l'extension : la date et l'heure de la capture.
+        let e = &g.items[index];
+        let stem = e.name.strip_suffix(".png").or_else(|| e.name.strip_suffix(".PNG")).unwrap_or(&e.name);
+        let name = clip(stem, tw, s);
+        wd.ui.text((x + (tw - Ui::text_width(&name, s)) / 2.0).floor(), y + th + 2.0 * s, s, &name, if hot { WHITE } else { GREY });
+        if hot && wd.click {
+            crate::audio::play("clic", 0.6);
+            g.note = None;
+            g.show(index);
+        }
+    }
+    // Les pages.
+    let nav = bottom - bh - gap;
+    let n = g.items.len();
+    if g.pages() > 1 {
+        if wd.button(px, nav, 90.0 * s, bh, "Précédente") {
+            g.set_page(g.page.saturating_sub(1));
+        }
+        if wd.button(px + pw - 90.0 * s, nav, 90.0 * s, bh, "Suivante") {
+            g.set_page(g.page + 1);
+        }
+    }
+    let count = format!("Page {} / {} - {n} capture{}", g.page + 1, g.pages(), if n > 1 { "s" } else { "" });
+    wd.ui.text(((w - Ui::text_width(&count, s)) / 2.0).floor(), nav + 6.0 * s, s, &count, GREY);
+    if let Some(note) = &g.note {
+        wd.ui.text(12.0 * s, bottom + 6.0 * s, s, note, [0.6, 1.0, 0.6, 1.0]);
+    }
+    let to = g.back;
+    if back(wd) {
+        sh.screen = to;
+    }
 }
 
 /// La place de chaque exploit d'un rouleau : (colonne, rangee), l'arbre couche de gauche a droite ; un parent
