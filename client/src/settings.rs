@@ -88,6 +88,8 @@ pub struct Settings {
     /// droite ; fenetre du double appui pour courir, en ticks (0 a 10, 7 par defaut) ; infos de debogage reduites ;
     /// attaquer et utiliser a bascule ; limite d'images quand on ne joue plus ; duree des notifications (facteur).
     pub pause_focus: bool,
+    /// Vague 6 : enregistrer chaque partie pour la revoir (l'ecran « Relectures »).
+    pub record: bool,
     pub adv_tips: bool,
     pub invert_x: bool,
     pub sprint_window: u8,
@@ -251,6 +253,7 @@ impl Default for Settings {
             attack_indicator: 0,
             outline: false,
             pause_focus: true,
+            record: false,
             adv_tips: false,
             invert_x: false,
             sprint_window: 7,
@@ -414,6 +417,7 @@ impl Settings {
                 "indicateur" => s.attack_indicator = v.parse().unwrap_or(0).min(2),
                 "contour_contraste" => s.outline = flag,
                 "pause_focus" => s.pause_focus = flag,
+                "enregistrer_parties" => s.record = flag,
                 "infobulles_avancees" => s.adv_tips = flag,
                 "souris_inversee_x" => s.invert_x = flag,
                 "fenetre_course" => s.sprint_window = v.parse().unwrap_or(7u8).min(10),
@@ -615,6 +619,7 @@ impl Settings {
             + &format!("narrateur={}\nraccourci_narrateur={}\nlangue={}\nchat_visible={}\nchat_couleurs={}\nchat_liens={}\nchat_liens_confirmer={}\nchat_opacite={}\nchat_taille={}\nchat_interligne={}\nchat_delai={}\nchat_largeur={}\nchat_hauteur_ouvert={}\nchat_hauteur_ferme={}\nnoms_masques={}\nchat_signe={}\nchat_brouillon={}\nsimulation={}\nombres={}\ndistance_entites={}\nmipmaps={}\nfiltrage={}\nanisotropie={}\nfondu_chunks={}\nfeuilles_decoupees={}\nfaces_feuilles={}\ntick_partage={}\ntransparence_amelioree={}\nsortie_son={}\nmolette={}\nmolette_discrete={}\nctrl_clic={}\nonglet_operateur={}\ncontraste_eleve={}\nflou_menus={}\nlueur_vitesse={}\nlueur_force={}\nvitesse_panorama={}\nlogo_monochrome={}\nphrases_masquees={}\ntourner_chariot={}\npolice_unicode={}\n", self.narrator, self.narrator_hotkey as u8, crate::langue::LANGS[self.lang as usize].0, self.chat_shown, self.chat_colors as u8, self.chat_links as u8, self.chat_link_prompt as u8, self.chat_opacity, self.chat_scale, self.chat_spacing, self.chat_delay, self.chat_width, self.chat_focused, self.chat_unfocused, self.hide_matched as u8, self.secure_only as u8, self.chat_drafts as u8, self.sim_distance, self.entity_shadows as u8, self.entity_distance, self.mipmaps, self.filtering, self.aniso, self.chunk_fade, self.cutout_leaves as u8, self.leaf_faces, self.tick_shared, self.improved_transparency as u8, self.sound_device, self.wheel_sens, self.discrete_scroll as u8, self.ctrl_click as u8, self.op_tab as u8, self.high_contrast as u8, self.menu_blur, self.glint_speed, self.glint_strength, self.panorama_speed, self.mono_logo as u8, self.hide_splash as u8, self.rotate_cart as u8, self.unicode_font as u8)
             + &format!("terrain_lointain={}\nanticrenelage={}\nmsaa={}\n", self.far_view, self.fxaa as u8, self.msaa as u8)
             + &format!("rythme_images={}\nmode_batterie={}\n", if self.precise_pacing { "precis" } else { "efficace" }, self.battery as u8)
+            + &format!("enregistrer_parties={}\n", self.record as u8)
             + "rendu_version=2\n"
             + &format!("textures_resolution={}\nvariantes_blocs={}\nrelief_blocs={}\nombres_coins={}\naplats_lumiere={}\npacks={}\n", self.tex_res, self.variants as u8, self.relief, self.corner_shadows, self.light_steps, self.packs.join(","))
             + &format!(

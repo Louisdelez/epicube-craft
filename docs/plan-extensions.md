@@ -237,6 +237,10 @@ Ces mods comblent des manques de Minecraft qu'Epicube a déjà comblés, ou qui 
 - **Manette** : déjà là ; vérifier qu'elle va aussi loin que Controlify (vibrations, menu radial, liaisons par manette).
 - **Captures** : une capture en très haute définition (Fabrishot), une galerie (Screenshot Viewer).
 - **Relecture** : enregistrer les paquets reçus, puis rejouer avec une caméra libre et des trajectoires de caméra (ReplayMod, Flashback). C'est la fonction la plus lourde du plan.
+  - Faite sans les trajectoires de caméra ([`client/src/relecture.rs`](../client/src/relecture.rs)). L'écran titre ouvre **Relectures** : l'interrupteur *Enregistrer mes parties*, puis la liste (nom, date, durée, taille) avec *Regarder*, *Renommer* et *Supprimer*.
+  - L'enregistrement part avec la connexion (voyant **REC** en jeu, *Arrêter l'enregistrement* dans la pause) : tout ce que le serveur envoie, à l'heure de son arrivée, et vingt fois par seconde l'état du joueur (position, regard, coup de bras, objets tenus, armure, accroupi...). Le fichier `relectures/<date>.relecture` s'écrit par blocs compressés de cinq secondes au plus ; il porte la version du protocole, et une relecture d'une autre version est refusée avec un message clair.
+  - La relecture remplace le serveur : le joueur enregistré devient un autre joueur, on regarde d'une caméra libre qui traverse tout (la souris, les touches de déplacement, E et Maj pour monter et descendre, la course plus vite, la molette règle sa vitesse). Espace met en pause, Haut et Bas changent la vitesse (de x0,25 à x8), Gauche et Droite reculent ou avancent de dix secondes, Tab rend la souris pour cliquer sur la frise, N donne la vision nocturne, H masque les commandes. Reculer reprend la relecture du début et rejoue vite jusqu'au point voulu, la caméra restant où elle est.
+  - Reste à faire : les trajectoires de caméra (images clés), et commencer un enregistrement au milieu d'une partie (il faudrait d'abord recevoir tout ce qui entoure le joueur).
 
 ## Décisions à prendre
 

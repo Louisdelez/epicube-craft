@@ -72,6 +72,7 @@ mod skin;
 mod skinlib;
 mod tsubu;
 mod ui;
+mod relecture;
 
 use gfx::{Gfx, Post, Uniforms, Vtx};
 use glam::{EulerRot, IVec3, Mat3, Mat4, Quat, Vec3};
@@ -1899,6 +1900,10 @@ pub struct FrameOut {
 /// Une partie en cours : l'etat recu du serveur et le joueur local.
 pub struct App {
     net: Net,
+    /// Vague 6 : l'enregistrement de cette partie (la relecture), s'il est en cours.
+    rec: Option<relecture::Enregistrement>,
+    /// Vague 6 : cette partie est une relecture : ce qui arrive vient d'un fichier, on regarde d'une camera libre.
+    relecture: Option<relecture::Vue>,
     /// Compte du joueur : la cle de session, et l'adresse composee, que l'on signe au defi du serveur.
     session: Option<[u8; 32]>,
     address: String,
@@ -2475,6 +2480,8 @@ impl App {
             .collect();
         App {
             net,
+            rec: None,
+            relecture: None,
             session: None,
             address: String::new(),
             place: String::new(),
@@ -2825,7 +2832,7 @@ impl App {
 
     /// La souris doit-elle etre capturee (mode jeu) ?
     fn want_grab(&self) -> bool {
-        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && !self.ext_screen_open() && self.dialog.is_none() && self.boite.is_none()
+        self.joined && self.lost.is_none() && !self.relecture.as_ref().is_some_and(|v| v.souris_libre) && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && !self.ext_screen_open() && self.dialog.is_none() && self.boite.is_none()
     }
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
@@ -2919,6 +2926,10 @@ impl App {
 
     fn poll_net(&mut self, gfx: &mut Gfx) {
         loop {
+            // Une relecture qui saute en avant envoie tout d'un coup : on prend au rythme ou l'on range.
+            if self.relecture.is_some() && self.inbox.len() >= 1024 {
+                break;
+            }
             match self.net.rx.try_recv() {
                 Ok(m) => self.inbox.push_back(m),
                 Err(TryRecvError::Empty) => break,
@@ -2934,7 +2945,7 @@ impl App {
         // Decoder un chunk coute un tiers de milliseconde et le serveur en envoie douze d'un coup : on en
         // prend quelques-uns par image. Les messages qui suivent attendent leur tour, pour garder l'ordre.
         // Decodes d'avance par le fil reseau, ils ne coutent plus que leur rangement : davantage par image.
-        let most = if self.net.decoded.is_some() { 8 } else { 3 };
+        let most = if self.relecture.is_some() { 24 } else if self.net.decoded.is_some() { 8 } else { 3 };
         let mut decoded = 0;
         while let Some(msg) = self.inbox.pop_front() {
             if matches!(msg, ServerMsg::Chunk { .. }) {
@@ -7186,7 +7197,9 @@ impl App {
             None => inp,
         };
         prof::mark("reseau");
+        let cam = self.relecture_avant();
         self.poll_net(gfx);
+        self.relecture_apres(cam);
         prof::mark("jeu");
         self.clock += dt;
         self.border.tick((dt * 1000.0) as i64);
@@ -7495,7 +7508,10 @@ impl App {
                 self.book_outcome(out);
             }
         }
-        if active {
+        if active && self.relecture.is_some() {
+            // Vague 6 : la relecture : ses touches et la camera libre ; rien d'autre n'agit sur le monde.
+            pause = self.relecture_frame(dt, inp, grabbed, st);
+        } else if active {
             pause = self.handle_keys(inp, grabbed);
             // Le bouton « Terminé » de l'ecran d'ecriture.
             if self.sign_edit.is_some() && inp.lmb_click && kanban::Editor::done_hit(inp.mouse, w, h, s) {
@@ -7675,7 +7691,8 @@ impl App {
         } else {
             inp
         };
-        let sprinting = self.update_player(dt, inp, (grabbed && active) || walk, st);
+        let sprinting = if self.relecture.is_some() { false } else { self.update_player(dt, inp, (grabbed && active) || walk, st) };
+        self.rec_tick(dt);
         // Le serveur en tient compte pour la faim : courir affame, marcher non.
         if sprinting != self.sprinting {
             self.net.send(ClientMsg::Sprint(sprinting));
@@ -10449,7 +10466,7 @@ impl App {
         }
         prof::mark("extensions");
         // Les extensions installees dessinent par-dessus le jeu (pas quand l'interface est masquee par F1).
-        if !(self.hide_hud && grabbed) {
+        if !(self.hide_hud && (grabbed || self.relecture.is_some())) {
             // Les touches en jeu, dans un ecran du jeu (sauf quand on y ecrit) ou dans la fenetre d'une extension.
             let ext_screen = self.ext_screen_open();
             let keyboard = grabbed || ext_screen || (self.window != WindowKind::None && !self.window_typing());
@@ -10499,6 +10516,8 @@ pub enum Screen {
     Emaki,
     /// Les reglages de la partie a creer : la roue dentee de l'ecran Jouer, a cote du « + ».
     Reglages,
+    /// Vague 6 : les parties enregistrees, a revoir.
+    Relectures,
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
@@ -10602,6 +10621,8 @@ pub struct Shell {
     pub host: HostForm,
     /// La page des reglages de la partie, quand elle est ouverte (`Screen::Reglages`).
     pub reglages: Option<ReglagesPage>,
+    /// Vague 6 : l'ecran « Relectures », quand il est ouvert.
+    pub relectures: Option<relecture::Liste>,
     /// La partie que l'on heberge : qui peut la voir (comme `HostForm::visibility`), et le nom de son mode.
     pub party: Option<(u8, String)>,
     /// G97 : la partie solo est ouverte au reseau local ; ce que l'ecran d'ouverture propose (commandes, port).
@@ -10721,8 +10742,22 @@ impl Shell {
                 let st = &self.settings;
                 let name = self.account.as_ref().map_or(st.name.clone(), |a| a.name.clone());
                 let token = self.account.as_ref().map(|a| a.token.clone());
+                // Vague 6 : la partie s'enregistre des avant l'accueil du serveur (la relecture commence au meme point).
+                let rec = if st.record {
+                    let lieu = if self.local.is_some() { "Partie locale".to_string() } else { addr.to_string() };
+                    match relecture::Enregistrement::commencer(&net.rec, &name, &lieu, skin::encode(&skin::load())) {
+                        Ok(r) => Some(r),
+                        Err(e) => {
+                            eprintln!("Relecture : enregistrement impossible : {e}");
+                            None
+                        }
+                    }
+                } else {
+                    None
+                };
                 net.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.clone(), view: st.view as u8, account: token, platform: shared::proto::platform::here() });
                 let mut game = App::new(net, st);
+                game.rec = rec;
                 game.my_name = name;
                 game.session = self.account.as_ref().map(|a| a.secret);
                 game.signer = self.account.as_ref().filter(|a| !a.expired).map(|a| (a.secret, a.id));
@@ -10834,6 +10869,10 @@ impl Shell {
 
     /// Arrete le serveur local, qui sauvegarde le monde avant de rendre la main.
     fn stop_local(&mut self) {
+        // Vague 6 : l'enregistrement en cours se termine avant le serveur (le jeu se ferme, ou la partie).
+        if let Some(g) = self.game.as_mut() {
+            g.rec = None;
+        }
         if let Some(mut s) = self.local.take() {
             s.stop();
             shared::solo::vider();
@@ -10984,7 +11023,55 @@ impl Shell {
         Some(lines)
     }
 
+    /// Vague 6 : ouvre l'ecran des relectures.
+    pub fn open_relectures(&mut self) {
+        self.relectures = Some(relecture::Liste::ouvrir());
+        self.screen = Screen::Relectures;
+        self.field = 0;
+    }
+
+    /// Vague 6 : regarde une relecture, a partir de `depart` (ms) ; `garde` : le spectateur d'avant un retour en
+    /// arriere (sa camera, sa vitesse...).
+    pub fn start_replay(&mut self, chemin: &Path, depart: u64, garde: Option<relecture::Garde>) {
+        match relecture::ouvrir(chemin, depart) {
+            Ok((net, pilote, entete)) => {
+                // Une partie d'ailleurs : le monde prepare du solo ne servira pas.
+                server::oublier_prepare();
+                shared::mods::clear_content();
+                let mut game = App::new(net, &self.settings);
+                game.mode = shared::rules::SPECTATOR;
+                game.place = "relecture".to_string();
+                game.my_name = self.settings.name.clone();
+                let nom = chemin.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let mut vue = relecture::Vue { chemin: chemin.to_path_buf(), nom, pilote, vitesse_cam: 10.0, souris_libre: false, cache: false, relancer: None, garde_cam: None, glisse: None, joueur: if entete.joueur.is_empty() { "Joueur".into() } else { entete.joueur.clone() }, placer: None, nuit: false };
+                if let Some(g) = garde {
+                    (vue.vitesse_cam, vue.cache, vue.nuit, vue.garde_cam) = (g.vitesse_cam, g.cache, g.nuit, Some(g.cam));
+                    if let Ok(mut c) = vue.pilote.lock() {
+                        (c.pause, c.vitesse) = (g.pause, g.vitesse);
+                    }
+                }
+                println!("Relecture : {} ({}, {})", chemin.display(), entete.joueur, relecture::temps(entete.duree_ms));
+                game.relecture = Some(vue);
+                self.game = Some(game);
+                self.screen = Screen::Game;
+                self.error = None;
+            }
+            Err(e) => {
+                let text = e.to_string();
+                eprintln!("{text}");
+                match self.relectures.as_mut() {
+                    Some(l) => l.message = Some(text),
+                    None => {
+                        self.relectures = Some(relecture::Liste { message: Some(text), ..relecture::Liste::ouvrir() });
+                    }
+                }
+                self.screen = Screen::Relectures;
+            }
+        }
+    }
+
     fn leave(&mut self, gfx: &mut Gfx) {
+        let replay = self.game.as_ref().is_some_and(|g| g.relecture.is_some());
         self.game = None;
         self.stop_local();
         gfx.clear_meshes();
@@ -10992,6 +11079,11 @@ impl Shell {
         shared::mods::clear_content();
         audio::drop_mod_clips();
         self.screen = Screen::Title;
+        // Vague 6 : une relecture quittee ramene a la liste des relectures.
+        if replay {
+            self.relectures = Some(relecture::Liste::ouvrir());
+            self.screen = Screen::Relectures;
+        }
         // n° 107 : la partie quittee, sa memoire retourne au systeme.
         shared::memoire::rendre();
         // n° 140 : le monde quitte a change : il pourra se preparer de nouveau.
@@ -11005,6 +11097,7 @@ impl Shell {
             Action::None => {}
             Action::Host => self.host_party(),
             Action::AskToJoin(server, host) => self.friends.parties.request(&server, &host),
+            Action::Replay(path) => self.start_replay(&path, 0, None),
             Action::JoinAt(addr) => {
                 // n° 140 : une partie ailleurs : le monde prepare du solo ne servira pas.
                 server::oublier_prepare();
@@ -11159,6 +11252,17 @@ impl Shell {
                 Screen::PauseSettings | Screen::Stats => Screen::Pause,
                 Screen::Emaki => Screen::Game,
                 Screen::Settings | Screen::Multi => Screen::Title,
+                // Vague 6 : Echap oublie le nom qu'on tapait, sinon ramene au titre.
+                Screen::Relectures => match self.relectures.as_mut().filter(|l| l.renommer.is_some()) {
+                    Some(l) => {
+                        l.renommer = None;
+                        Screen::Relectures
+                    }
+                    None => {
+                        self.relectures = None;
+                        Screen::Title
+                    }
+                },
                 // Les reglages se gardent a chaque changement : Echap ramene a l'ecran Jouer.
                 Screen::Reglages => {
                     self.reglages = None;
@@ -11183,6 +11287,13 @@ impl Shell {
             }
         }
 
+        // Vague 6 : revenir en arriere dans une relecture : elle repart du debut, et rejoue vite jusque-la.
+        if let Some(t) = self.game.as_mut().and_then(|g| g.relecture.as_mut()).and_then(|v| v.relancer.take()) {
+            let garde = self.game.as_ref().and_then(|g| g.relecture_garde());
+            let chemin = self.game.as_ref().and_then(|g| g.relecture.as_ref()).map(|v| v.chemin.clone()).unwrap_or_default();
+            self.leave(gfx);
+            self.start_replay(&chemin, t, garde);
+        }
         // L'ecran de mort mene a l'ecran titre.
         if self.game.as_ref().is_some_and(|g| g.to_title) {
             self.leave(gfx);
@@ -11221,6 +11332,7 @@ impl Shell {
             Screen::Stats => "Statistiques",
             Screen::Emaki => "Emaki des exploits",
             Screen::Reglages => "Réglages de la partie",
+            Screen::Relectures => "Relectures",
             Screen::Game => "",
         });
         narrateur::tick();
@@ -11274,6 +11386,16 @@ impl Shell {
             None => Ui::new(w, h),
         };
         ui.dials = self.game.as_ref().map(|g| g.dials());
+        // Vague 6 : les commandes de la relecture ; le voyant « REC » d'une partie qui s'enregistre.
+        if self.screen == Screen::Game {
+            if let Some(g) = self.game.as_mut() {
+                if g.relecture.is_some() {
+                    relecture::dessiner(g, &mut ui, inp, s);
+                } else if g.rec.is_some() && !g.hide_hud {
+                    relecture::voyant(&mut ui, s, self.t);
+                }
+            }
+        }
         if out.as_ref().is_some_and(|o| o.pause) && active {
             self.screen = Screen::Pause;
         }
@@ -11827,6 +11949,7 @@ pub fn run() {
         friends: friends::Friends::new(None),
         host: HostForm { pick: 0, visibility: 0, world: String::new() },
         reglages: None,
+        relectures: None,
         party: None,
         party_dir: None,
     };
@@ -11857,7 +11980,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "performances" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-reglages") && !d.starts_with("reglages")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "performances" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "renommer" | "prive" | "amis" | "heberger" | "pause-partie" | "titre" | "jouer" | "extensions" | "extensions-reglages" | "relectures") && !d.starts_with("reglages") && !d.starts_with("relecture")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -11901,6 +12024,21 @@ pub fn run() {
             shell.stats_tab = match d { "stats-objets" => 1, "stats-creatures" => 2, _ => 0 };
         }
         Some("multijoueur") => shell.open_multi(),
+        // Vague 6 : l'ecran des relectures ; « relecture » regarde la plus recente (« relecture:commandes:... » y joue
+        // des gestes, comme une partie).
+        Some("relectures") => shell.open_relectures(),
+        Some(d) if d.starts_with("relecture") => {
+            shell.open_relectures();
+            let first = shell.relectures.as_ref().and_then(|l| l.fiches.first()).map(|f| f.chemin.clone());
+            match first {
+                Some(p) => shell.start_replay(&p, 0, None),
+                None => eprintln!("Aucune relecture dans le dossier {}", relecture::DIR),
+            }
+            if let Some(g) = shell.game.as_mut() {
+                g.demo = d.strip_prefix("relecture:").map(str::to_string);
+            }
+            shell.showcase = true;
+        }
         // L'ecran Jouer entier, tel que l'ouvre le bouton « Jouer » du titre.
         Some("jouer") => shell.open_play(),
         // Les reglages de la partie (la roue dentee), pour la survie ; « reglages-permissions » sur leur rubrique.

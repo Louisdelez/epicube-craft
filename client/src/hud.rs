@@ -2018,7 +2018,7 @@ impl App {
         let (w, h) = (ui.w, ui.h);
         self.draw_overlays(ui);
         // F1 : en jeu, plus rien par-dessus le monde (ni barre, ni viseur, ni pseudos, ni chat).
-        let bare = self.hide_hud && grabbed;
+        let bare = self.hide_hud && (grabbed || self.relecture.is_some());
         if !bare && !self.ext_hides(crate::extensions::hide::EFFECTS) {
             self.draw_effects(ui, s);
         }
