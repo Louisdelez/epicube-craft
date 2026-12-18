@@ -2992,6 +2992,8 @@ impl App {
                         if bite && !self.hooks.get(&id).is_some_and(|h| h.1) {
                             audio::play_at("plouf", at, 0.7);
                             if id == self.me {
+                                // Ca mord : deux coups secs dans la main.
+                                pad::rumble(0.6, 220);
                                 self.ext_event("bite", Vec::new());
                             }
                         }
@@ -3419,6 +3421,8 @@ impl App {
                     if hp < self.hp - 0.01 && self.joined {
                         self.hurt_t = 0.4;
                         audio::play("blessure", 0.9);
+                        // La manette vibre, d'autant plus fort que le coup fait mal.
+                        pad::rumble(pad::hurt_force(self.hp - hp), 260);
                         self.ext_event("hurt", vec![shared::script::Val::Num((self.hp - hp) as f64), shared::script::Val::Num(hp as f64)]);
                     }
                     if hunger > self.hunger + 0.4 && self.joined {
@@ -3903,9 +3907,12 @@ impl App {
                     sounds::server(kind, pitch, at);
                     if kind == shared::proto::sound::OMAMORI && at.distance(self.pos) < 3.0 {
                         self.ext_event("totem", Vec::new());
+                        // L'omamori sauve : une longue secousse.
+                        pad::rumble(1.0, 900);
                     }
                     if kind == shared::proto::sound::EXPLOSION {
                         self.tsubu_with(|r, out| tsubu::explosion(at, r, out));
+                        pad::rumble(pad::blast_force(at.distance(self.pos)), 450);
                     }
                     // Le bonsho frappe se balance (voir `shared::bonsho::swing`).
                     if kind == shared::proto::sound::BONSHO {
@@ -5809,6 +5816,10 @@ impl App {
             Some(items::YUMI) => {
                 // On tend la corde en maintenant le clic, on tire en relachant.
                 if inp.rmb {
+                    // L'arc bande a fond : la manette le fait sentir.
+                    if self.draw_t < 1.0 && self.draw_t + dt >= 1.0 {
+                        pad::rumble(0.35, 90);
+                    }
                     self.draw_t += dt;
                 } else if self.draw_t > 0.0 {
                     self.net.send(ClientMsg::Shoot { charge: self.draw_t.min(1.0) as f64 });
@@ -5830,6 +5841,10 @@ impl App {
                 } else if inp.rmb {
                     if self.draw_t == 0.0 {
                         audio::play("levier", 0.4);
+                    }
+                    let need = items::dokyu_charge(st.map_or(0, |s| s.ench.level(shared::ench::QUICK_CHARGE))) as f32;
+                    if self.draw_t < need && self.draw_t + dt >= need {
+                        pad::rumble(0.35, 90);
                     }
                     self.draw_t += dt;
                 } else if self.draw_t > 0.0 {
@@ -6067,6 +6082,8 @@ impl App {
                         }
                         if prog >= time && self.dig_cd <= 0.0 {
                             self.net.send(ClientMsg::Dig { pos: self.abs_cell(p.to_array()) });
+                            // Le bloc cede : une impulsion breve et legere.
+                            pad::rumble(0.25, 60);
                             self.echoes.insert(p.to_array(), self.clock + 1.0);
                             // n° 93 : comme Horizon (et Minecraft), le bloc disparait dans l'image meme ; le serveur
                             // confirme ou rend le bloc. L'eau gardee dans le bloc reste a sa place : il suit.
@@ -10571,6 +10588,9 @@ pub struct Shell {
     /// Page des controles, et l'action dont on attend la nouvelle touche.
     pub keys_page: bool,
     pub rebinding: Option<usize>,
+    /// La page « Manette » des controles, et l'action dont on attend le nouveau bouton.
+    pub pad_page: bool,
+    pub pad_rebinding: Option<usize>,
     /// La page des mods, quand elle est ouverte.
     pub library: Option<library::Library>,
     /// Parametres -> Extensions, quand la page est ouverte.
@@ -11150,6 +11170,9 @@ impl Shell {
         if !active && inp.pressed.contains(&KeyCode::Escape) && self.rebinding.is_some() {
             // Echap annule le choix d'une touche, sans quitter la page.
             self.rebinding = None;
+        } else if !active && inp.pressed.contains(&KeyCode::Escape) && self.pad_rebinding.is_some() {
+            // Et celui d'un bouton de la manette.
+            self.pad_rebinding = None;
         } else if !active && inp.pressed.contains(&KeyCode::Escape) && self.renaming.is_some() {
             // Echap oublie le nom qu'on tapait, sans quitter l'ecran Jouer.
             self.renaming = None;
@@ -11173,6 +11196,7 @@ impl Shell {
             self.ext_page = None;
             self.packs_page = None;
             self.tex_page = false;
+            self.pad_page = false;
             self.close_skin();
             self.field = 0;
         }
@@ -11320,6 +11344,10 @@ impl Shell {
         self.osk.draw(&mut ui, s, raw.mouse);
         if self.pad.on && !self.playing() {
             self.pad.draw(&mut ui, s, raw.mouse);
+        }
+        // Le menu radial de la manette, tant que son bouton est tenu.
+        if self.playing() {
+            self.pad.draw_radial(&mut ui, s, w, h);
         }
         prof::mark("rendu");
         match &out {
@@ -11786,6 +11814,8 @@ pub fn run() {
         chat_page: false,
         keys_page: false,
         rebinding: None,
+        pad_page: false,
+        pad_rebinding: None,
         mic: None,
         mic_error: None,
         mic_echo: false,
@@ -11953,6 +11983,11 @@ pub fn run() {
         Some("controles") => {
             shell.screen = Screen::Settings;
             shell.keys_page = true;
+        }
+        Some("manette") => {
+            shell.screen = Screen::Settings;
+            shell.keys_page = true;
+            shell.pad_page = true;
         }
         Some("pause") => shell.screen = Screen::Pause,
         Some("parametres") => shell.screen = Screen::Settings,
@@ -12237,8 +12272,12 @@ pub fn run() {
                             let keys = shell.settings.controls.clone();
                             shell.touch.apply(&mut input, &keys, playing, s);
                             let (w, h) = gfx.size();
+                            // La page « Manette » attend un bouton : il ne doit rien faire d'autre.
+                            shell.pad.set_capture(shell.pad_rebinding.is_some() && shell.pad_page && shell.keys_page);
+                            shell.pad.strength = shell.settings.vibrations;
                             shell.pad.poll();
-                            shell.pad.apply(&mut input, &keys, playing, dt, w, h, s, &mut shell.osk);
+                            let binds = shell.settings.pad.clone();
+                            shell.pad.apply(&mut input, &keys, &binds, playing, dt, w, h, s, &mut shell.osk);
                         }
                         // Au doigt, on joue sans capturer de curseur.
                         let playing = grabbed || (shell.touch.on && shell.playing());

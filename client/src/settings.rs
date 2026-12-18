@@ -63,6 +63,9 @@ pub struct Settings {
     pub address: String,
     /// Touches du jeu.
     pub controls: crate::controls::Controls,
+    /// Les boutons de la manette (page « Manette » des controles) et la force de ses vibrations, de 0 a 1.
+    pub pad: crate::pad::Binds,
+    pub vibrations: f32,
     /// Luminosite (le gamma de Minecraft) : 0 sombre, 1 lumineux.
     pub brightness: f32,
     /// Particules : 0 toutes, 1 reduites, 2 minimales.
@@ -236,6 +239,8 @@ impl Default for Settings {
             name: "Joueur".to_string(),
             address: "127.0.0.1".to_string(),
             controls: Default::default(),
+            pad: Default::default(),
+            vibrations: 1.0,
             brightness: 0.5,
             particles: 0,
             invert_y: false,
@@ -519,6 +524,10 @@ impl Settings {
                 "rayons_soleil" => s.god_rays = flag,
                 "nuages_volume" => s.vol_clouds = flag,
                 "ambiance_contrees" => s.grading = flag,
+                "vibrations" => s.vibrations = v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0),
+                k if k.starts_with("manette_") => {
+                    s.pad.parse(k, v);
+                }
                 k if k.starts_with("reglage_") => {
                     if let (Some((id, key)), Ok(x)) = (k["reglage_".len()..].split_once('.'), v.parse::<f32>()) {
                         if shared::mods::valid_id(id) && !key.is_empty() && key.bytes().all(|c| c.is_ascii_lowercase()) && x.is_finite() {
@@ -624,6 +633,8 @@ impl Settings {
             + &self.extensions.iter().map(|(id, on)| format!("extension_{id}={}\n", *on as u8)).collect::<String>()
             + &self.ext_opts.iter().map(|(k, v)| format!("reglage_{k}={v}\n")).collect::<String>()
             + &crate::audio::CATS.iter().zip(self.vol_cats).map(|(c, v)| format!("{}={v}\n", c.1)).collect::<String>()
+            + &format!("vibrations={}\n", self.vibrations)
+            + &self.pad.to_text()
             + &self.controls.to_text();
         text
     }
