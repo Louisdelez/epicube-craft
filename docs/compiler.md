@@ -81,6 +81,7 @@ Le jeu laisse le monde se charger, mesure pendant dix secondes en cadence libre,
 | Variable | Effet |
 |---|---|
 | `EPICUBE_DEMO=<nom>` | ouvre la partie dans une situation préparée : `inventaire`, `armes`, `armure`, `creatif`, `chat`, `infos`, `village`, `circuits`, `ferme`, `grotte`, `abime`, `zenith`, `lointain`, `marche`, `construction`, `lave`, `effets`, `feu`, `orage`, `neige`, `parametres`, `bannieres`, `metier`... |
+| `EPICUBE_DEMO='commandes:/a;@8;/b'` | des commandes au lancement ; `@8` : les suivantes huit secondes après l'arrivée dans la partie. Après un `@`, des gestes du joueur aussi : `#touche KeyE` (`Digit1`, `Escape`, `Backspace`...), `#souris 640,360` (en pixels, gardée ensuite), `#clic`, `#clic-droit`, `#molette 1`, `#texte lingot`, `#photo fichier.png` (une capture de l'image). De quoi regarder un écran ou une extension sans les mains |
 | `EPICUBE_EXTENSIONS=<id>,<id>` | allume ces extensions pour la session (`visee,effets,inventaire`), sans rien écrire dans les réglages |
 | `EPICUBE_REGARD=<lacet>,<tangage>` | oriente le regard au départ, en degrés (`0,-20` : droit devant, un peu vers le bas) |
 | `EPICUBE_PHOTO=<fichier.png>` | enregistre l'image du jeu après `EPICUBE_PHOTO_DELAI` secondes (10 par défaut), puis quitte |

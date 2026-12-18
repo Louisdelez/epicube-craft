@@ -839,11 +839,15 @@ impl App {
         };
         ui.text(px + 8.0 * s, py + 6.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
 
+        *self.ext_slots.borrow_mut() = l.slots.iter().map(|(r, x, y)| (*r, *x, *y, cell)).collect();
         let mut tip: Vec<String> = Vec::new();
         // G46 : la couleur de la premiere ligne, celle du nom (sa rarete).
         let mut tip_col = WHITE;
         for (r, x, y) in &l.slots {
             let hover = inside(inp.mouse, *x, *y, cell);
+            if hover {
+                self.ext_hover.set(Some((*r, *x, *y, cell)));
+            }
             slot(ui, x + s, y + s, cell - 2.0 * s, s, hover);
             if let Some(st) = self.slot_stack(*r) {
                 ui.item(x + s, y + s, cell - 2.0 * s, &st);
@@ -958,6 +962,8 @@ impl App {
                         let key = items::place_block(st.id).and_then(shared::props::key).map(str::to_string).unwrap_or_else(|| shared::commands::plain(&items::name(st.id)).replace(' ', "_"));
                         tip.push(format!("epicube:{key} (n° {})", st.id));
                     }
+                    // Les lignes des extensions (`OnTooltip`).
+                    tip.extend(self.ext_tooltip(*r));
                     // Une info-bulle cachee toute entiere ne se montre pas.
                     if rights.hide_tooltip {
                         tip.truncate(first);
@@ -1502,6 +1508,12 @@ impl App {
             }
         }
 
+        // Ce que les extensions dessinent sur l'ecran (l'usure, les objets nouveaux), sous l'objet tenu et l'info-bulle.
+        self.draw_window_overlays(ui, s);
+        // Une fenetre d'extension couvre l'ecran : pas d'info-bulle de l'ecran du dessous.
+        if self.ext_screen_open() {
+            tip.clear();
+        }
         if let Some(st) = self.cursor {
             ui.item(inp.mouse.0 - 8.0 * s, inp.mouse.1 - 8.0 * s, 16.0 * s, &st);
         }
@@ -2381,6 +2393,7 @@ impl App {
     fn draw_end(&self, ui: &mut Ui, inp: &Input, grabbed: bool, backend: &str, meshes: usize, models: &[Model], s: f32) {
         let (w, h) = (ui.w, ui.h);
         let _ = grabbed;
+        self.draw_extensions_late(ui);
         self.draw_chat(ui, inp.mouse, s);
         // L'ecran d'ecriture d'un panneau, par-dessus le jeu.
         if let Some(ed) = &self.sign_edit {
@@ -2427,9 +2440,13 @@ impl App {
             self.draw_debug(ui, backend, meshes, s, false);
         }
 
+        self.ext_hover.set(None);
+        self.ext_slots.borrow_mut().clear();
         if self.window != WindowKind::None {
             self.draw_window(ui, inp, models, s);
         }
+        // Les extensions dessinent par-dessus l'ecran du jeu ouvert, et leurs propres fenetres.
+        self.draw_extensions_over(ui, s);
         // G21 : le generique de fin, par-dessus tout : il monte du bas de l'ecran, Echap le passe.
         if let Some(t) = self.credits {
             ui.rect(0.0, 0.0, w, h, [0.02, 0.01, 0.05, 1.0]);

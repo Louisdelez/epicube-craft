@@ -247,6 +247,56 @@ pub fn roman(level: u8) -> &'static str {
     ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"].get(level as usize).copied().unwrap_or("X+")
 }
 
+/// Ce que fait un enchantement, en une ligne (les « Enchantment Descriptions » de Minecraft, pour les extensions).
+pub fn desc(e: u8) -> &'static str {
+    const DESC: [&str; COUNT as usize] = [
+        "Augmente les dégâts au corps à corps.",
+        "Repousse plus loin la cible frappée.",
+        "Les créatures tuées laissent plus de butin.",
+        "Mine plus vite.",
+        "L'objet s'use moins vite.",
+        "Certains blocs donnent plus de ressources.",
+        "Les blocs minés tombent tels quels.",
+        "Réduit la plupart des dégâts subis.",
+        "Réduit les dégâts de chute.",
+        "Blesse ceux qui vous frappent.",
+        "Les flèches font plus de dégâts.",
+        "Le coup balayé blesse davantage les cibles voisines.",
+        "Tire sans consommer de flèche (il en faut une).",
+        "L'expérience ramassée répare l'objet.",
+        "Respire plus longtemps sous l'eau.",
+        "Réduit les dégâts du feu et de la lave.",
+        "Réduit les dégâts des explosions.",
+        "Réduit les dégâts des projectiles.",
+        "Mine à vitesse normale sous l'eau.",
+        "Se déplace plus vite dans l'eau.",
+        "Gèle l'eau sous les pas.",
+        "Une fois portée, la pièce ne s'enlève plus.",
+        "Plus rapide sur le sable et la terre des âmes.",
+        "Plus rapide accroupi.",
+        "Plus de dégâts aux morts-vivants.",
+        "Plus de dégâts aux araignées et aux insectes, qu'il ralentit.",
+        "Enflamme la cible frappée.",
+        "Les flèches repoussent plus loin.",
+        "Les flèches enflamment leur cible.",
+        "Pêche de meilleurs trésors.",
+        "Le poisson mord plus vite.",
+        "Le trident revient après avoir été lancé.",
+        "Le trident blesse davantage dans l'eau et sous la pluie.",
+        "Lancé dans l'eau ou sous la pluie, le trident vous emporte.",
+        "Le trident lancé appelle la foudre pendant l'orage.",
+        "Tire trois flèches à la fois.",
+        "Arme l'arbalète plus vite.",
+        "Les flèches traversent plusieurs cibles.",
+        "Plus de dégâts selon la hauteur de la chute.",
+        "Le coup perce une partie de l'armure.",
+        "Un coup en tombant relance vers le haut.",
+        "L'objet disparaît à la mort.",
+        "La lance projette en avant à l'attaque.",
+    ];
+    DESC.get(e as usize).copied().unwrap_or("")
+}
+
 /// « Tranchant III » ; un enchantement a un seul niveau se nomme sans chiffre.
 pub fn label(e: u8, level: u8) -> String {
     let d = &DEFS[e as usize];

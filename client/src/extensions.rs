@@ -292,7 +292,9 @@ thread_local! {
     static BUILTINS: Vec<Installed> = {
         // Les extensions du jeu, dans l'ordre ou le joueur les connait.
         // Les suivantes lisent la place que prennent les premieres (`Taken`) : elles passent apres.
-        let order = ["boussole", MINIMAP, "images-ping", NIGHT, "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos"];
+        let order = ["boussole", MINIMAP, "images-ping", NIGHT, "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos",
+            // Vague 2 : les info-bulles dans cet ordre (une ligne de chacune, de la plus courte a la plus longue), puis les fenetres.
+            "faim-detaillee", "barre-armure-detaillee", "objet-tenu", "objets-nouveaux", "usure-chiffres", "enchantements-expliques", "fiche-outil", "comparer-equipement", "contenu-boites", "recettes", "exploits", "statistiques"];
         let mut v = scan_dir(Path::new(GAME_DIR), true);
         v.sort_by_key(|i| order.iter().position(|o| *o == i.id).unwrap_or(order.len()));
         v
@@ -598,6 +600,51 @@ mod eop {
     pub const BLOCK: u32 = 537;
     pub const HIDE: u32 = 538;
     pub const LAYOUT: u32 = 539;
+    // Vague 2 : C7, la fiche d'un objet ; C8, les ecrans du jeu et leurs info-bulles ; C10, le contenu du jeu ;
+    // C9 (les fenetres des extensions) passe par C_OPEN, C_CLOSE et C_MOUSE, comme pour les mods.
+    pub const ITEM: u32 = 540;
+    pub const DIG: u32 = 541;
+    pub const HOVER: u32 = 542;
+    pub const WINDOW: u32 = 543;
+    pub const TIP: u32 = 544;
+    pub const RECIPES: u32 = 545;
+    pub const ITEMS: u32 = 546;
+    pub const TRADES: u32 = 547;
+    pub const EXPLOITS: u32 = 548;
+    pub const MISSING: u32 = 549;
+    pub const STATS: u32 = 550;
+    pub const ASK: u32 = 551;
+    pub const SATIETY: u32 = 552;
+    pub const BUTTONS: u32 = 553;
+    pub const TABS: u32 = 554;
+    pub const SLOTS: u32 = 555;
+    pub const ABOVE: u32 = 556;
+}
+
+/// Ce que les extensions partagent avec le jeu hors du dessin d'une image : leurs demandes au serveur, les boutons
+/// de la souris, et les lignes qu'elles ajoutent a l'info-bulle en cours.
+#[derive(Default)]
+pub(crate) struct Io {
+    /// L'emaki (1) et le carnet (2), a demander au serveur.
+    asks: Cell<u8>,
+    buttons: Cell<[bool; 2]>,
+    /// Vrai pendant l'evenement « tooltip » ; ses lignes.
+    tipping: Cell<bool>,
+    tips: RefCell<Vec<String>>,
+}
+
+/// Les lignes qu'une info-bulle recoit des extensions, au plus.
+const MAX_TIPS: usize = 24;
+
+/// La souris et le clavier, pour les fenetres des extensions : position en pixels, boutons tenus, clic (0
+/// gauche, 1 droit), molette, texte tape.
+#[derive(Default)]
+pub(crate) struct Pointer {
+    pub mouse: (f32, f32),
+    pub held: [bool; 2],
+    pub click: Option<u8>,
+    pub wheel: f32,
+    pub text: String,
 }
 
 /// Les elements du HUD du jeu qu'une extension peut masquer pour dessiner les siens (`Hide`).
@@ -706,9 +753,9 @@ fn item_vals(st: Option<Stack>) -> Vec<Val> {
     }
 }
 
-fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<RefCell<Layout>>) -> Api {
+fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<RefCell<Layout>>, io: &Rc<Io>) -> Api {
     let base = cm::api(id, state);
-    let (id, state, scale, next) = (id.to_string(), state.clone(), scale.clone(), next.clone());
+    let (id, state, scale, next, io) = (id.to_string(), state.clone(), scale.clone(), next.clone(), io.clone());
     Rc::new(move |code: u32, a: &[Val]| -> Result<Vec<Val>, String> {
         let n = |v: f32| Val::Num(v as f64);
         let k = scale.get();
@@ -744,6 +791,32 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                 }
                 return Ok(Vec::new());
             }
+            eop::TIP => {
+                if !io.tipping.get() {
+                    return Err("tip : seulement pendant OnTooltip".into());
+                }
+                let mut tips = io.tips.borrow_mut();
+                if let (Some(Val::Str(line)), true) = (a.first(), tips.len() < MAX_TIPS) {
+                    tips.push(line.chars().filter(|c| !c.is_control()).take(120).collect());
+                }
+                return Ok(Vec::new());
+            }
+            eop::ASK => {
+                let bit = match a.first() {
+                    Some(Val::Str(w)) if w == "exploits" => 1,
+                    Some(Val::Str(w)) if w == "statistiques" => 2,
+                    _ => return Err("ask : « exploits » ou « statistiques »".into()),
+                };
+                io.asks.set(io.asks.get() | bit);
+                return Ok(Vec::new());
+            }
+            eop::BUTTONS => return Ok(io.buttons.get().map(Val::Bool).to_vec()),
+            eop::ABOVE => {
+                let mut st = state.borrow_mut();
+                st.above = Some(st.draws.len());
+                return Ok(Vec::new());
+            }
+            eop::TABS => return Ok(shared::creatif::TABS.iter().map(|t| Val::Str(t.to_string())).collect()),
             // Une icone se demande aussi par le numero de l'objet (celui que rendent Held et Armor).
             op::C_ICON if matches!(a.get(3), Some(Val::Num(_))) => {
                 let mut st = state.borrow_mut();
@@ -899,6 +972,33 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                     };
                     app.block_vals(x.floor() as i32, y.floor() as i32, z.floor() as i32)
                 }
+                eop::ITEM => app.ext_item_arg(a, 0).map_or(vec![Val::Nil], |st| crate::ext_contenu::sheet_vals(&st)),
+                eop::DIG => {
+                    let (Some(st), Some(Val::Str(b))) = (app.ext_item_arg(a, 0), a.last()) else {
+                        return Ok(vec![Val::Nil]);
+                    };
+                    app.ext_dig(st, b)?
+                }
+                eop::HOVER => app.ext_hover_vals(k),
+                eop::SLOTS => app.ext_slots.borrow().iter().flat_map(|&(r, x, y, size)| [Val::Str(crate::ext_contenu::slot_word(r)), n(x / k), n(y / k), n(size / k)]).collect(),
+                eop::WINDOW => app.ext_window_vals(),
+                eop::RECIPES => {
+                    let uses = match a.first() {
+                        Some(Val::Str(m)) if m == "pour" => false,
+                        Some(Val::Str(m)) if m == "usages" => true,
+                        _ => return Err("recipes : « pour » ou « usages », puis l'objet".into()),
+                    };
+                    app.ext_item_arg(a, 1).map_or(Vec::new(), |st| app.ext_recipes(st, uses))
+                }
+                eop::ITEMS => app.ext_items(num(a, 0)),
+                eop::TRADES => app.ext_trades(),
+                eop::EXPLOITS => app.ext_exploits(),
+                eop::MISSING => match a.first() {
+                    Some(Val::Str(key)) => app.ext_missing(key),
+                    _ => return Err("missing(clé) : un texte est attendu".into()),
+                },
+                eop::STATS => app.ext_stats(),
+                eop::SATIETY => vec![n(app.satiety[0]), n(app.satiety[1])],
                 _ => return Err(format!("fonction n° {code} inconnue de cette version du jeu")),
             })
         });
@@ -925,6 +1025,11 @@ pub struct Runtime {
     /// La place prise a la derniere image, et celle que prend l'image en cours.
     pub(crate) layout: Layout,
     next: Rc<RefCell<Layout>>,
+    io: Rc<Io>,
+    /// Les boutons de la souris tenus a l'image d'avant (pour « release »), et quand l'emaki et le carnet ont ete
+    /// demandes au serveur pour la derniere fois.
+    held: [bool; 2],
+    asked: [f32; 2],
     /// Lignes a ecrire dans le chat du joueur.
     chat: Vec<String>,
     /// Les evenements du jeu en attente (voir `App::ext_event`), envoyes a la prochaine image.
@@ -966,7 +1071,7 @@ impl Runtime {
             };
             let state = Rc::new(RefCell::new(State::default()));
             let scale = Rc::new(Cell::new(1.0));
-            match Script::wasm(&bytes, api(&i.id, &state, &scale, &self.next), Side::Extension) {
+            match Script::wasm(&bytes, api(&i.id, &state, &scale, &self.next, &self.io), Side::Extension) {
                 Ok(script) => {
                     if !i.builtin {
                         println!("Extension chargée : {} {}", i.name, i.version);
@@ -983,8 +1088,18 @@ impl Runtime {
     }
 
     fn emit(&mut self, event: &str, args: &[Val]) {
+        self.emit_to(None, event, args);
+    }
+
+    /// Les extensions dont la fenetre est ouverte (`OpenScreen`).
+    fn open_screens(&self) -> Vec<String> {
+        self.running.iter().filter(|r| r.state.borrow().screen_open).map(|r| r.id.clone()).collect()
+    }
+
+    /// Un evenement pour toutes les extensions qui l'ecoutent, ou seulement pour celles-ci.
+    fn emit_to(&mut self, only: Option<&[String]>, event: &str, args: &[Val]) {
         for r in &mut self.running {
-            if !r.state.borrow().listens.contains(event) {
+            if !r.state.borrow().listens.contains(event) || only.is_some_and(|o| !o.contains(&r.id)) {
                 continue;
             }
             let mut vals = vec![Val::Str(event.to_string()), Val::Nil, Val::Nil];
@@ -1490,7 +1605,14 @@ impl App {
         let mut lines = Vec::new();
         for r in &rt.running {
             let mut st = r.state.borrow_mut();
-            if show {
+            let above = st.above.take();
+            if st.screen_open {
+                // Sa fenetre paraitra par-dessus l'ecran du jeu (`draw_extensions_over`).
+            } else if show {
+                // Ce qui suit `Above` attend que le HUD du jeu soit dessine (`draw_extensions_late`).
+                if let Some(i) = above.filter(|i| *i < st.draws.len()) {
+                    st.late = st.draws.split_off(i);
+                }
                 cm::flush(&mut st, ui, r.scale.get());
             } else {
                 st.draws.clear();
@@ -1503,17 +1625,131 @@ impl App {
         rt.layout = next;
     }
 
-    /// Les touches enfoncees en jeu, les evenements en file et les ticks, pour les extensions ; puis ce qu'elles ont
-    /// ecrit dans le chat.
-    pub(crate) fn run_extensions(&mut self, keys: &[String]) {
+    /// Apres le HUD du jeu (la barre rapide, la vie, la faim), sous le chat : ce que les extensions ont dessine apres
+    /// `Above` (l'usure sur les cases de la barre rapide).
+    pub(crate) fn draw_extensions_late(&self, ui: &mut Ui) {
+        let Ok(rt) = self.ext.try_borrow() else { return };
+        for r in &rt.running {
+            let mut st = r.state.borrow_mut();
+            if st.late.is_empty() {
+                continue;
+            }
+            let mut late = std::mem::take(&mut st.late);
+            std::mem::swap(&mut st.draws, &mut late);
+            cm::flush(&mut st, ui, r.scale.get());
+            st.draws = late;
+        }
+    }
+
+    /// Dans l'ecran du jeu ouvert, avant l'objet tenu par la souris et l'info-bulle : ce que les extensions dessinent
+    /// sur ses cases (`OnWindowDraw`).
+    pub(crate) fn draw_window_overlays(&self, ui: &mut Ui, s: f32) {
+        let _ = s;
+        let Ok(mut rt) = self.ext.try_borrow_mut() else { return };
+        if !self.joined || rt.running.is_empty() {
+            return;
+        }
+        let _lent = Lend::new(self);
+        rt.emit("over", &[]);
+        for r in &rt.running {
+            let mut st = r.state.borrow_mut();
+            // Une fenetre d'extension ouverte garde ses dessins pour `draw_extensions_over`, par-dessus tout l'ecran.
+            if !st.screen_open {
+                cm::flush(&mut st, ui, r.scale.get());
+            }
+        }
+    }
+
+    /// Apres l'ecran du jeu : les fenetres des extensions.
+    pub(crate) fn draw_extensions_over(&self, ui: &mut Ui, s: f32) {
+        let Ok(rt) = self.ext.try_borrow_mut() else { return };
+        if !self.joined || rt.running.is_empty() {
+            return;
+        }
+        let _ = s;
+        for r in &rt.running {
+            let mut st = r.state.borrow_mut();
+            cm::flush(&mut st, ui, r.scale.get());
+        }
+    }
+
+    /// Une fenetre d'extension est-elle ouverte ?
+    pub(crate) fn ext_screen_open(&self) -> bool {
+        self.ext.try_borrow().is_ok_and(|rt| rt.running.iter().any(|r| r.state.borrow().screen_open))
+    }
+
+    /// Echap ferme les fenetres des extensions, comme celles du jeu.
+    pub(crate) fn close_ext_screens(&mut self) {
+        let mut rt = self.ext.borrow_mut();
+        let open = rt.open_screens();
+        for r in &rt.running {
+            r.state.borrow_mut().screen_open = false;
+        }
+        let _lent = Lend::new(self);
+        rt.emit_to(Some(&open), "close", &[]);
+    }
+
+    /// Les lignes que les extensions ajoutent a l'info-bulle d'une case d'un ecran du jeu (`OnTooltip`).
+    pub(crate) fn ext_tooltip(&self, r: shared::proto::SlotRef) -> Vec<String> {
+        let Ok(mut rt) = self.ext.try_borrow_mut() else { return Vec::new() };
+        if !rt.running.iter().any(|x| x.state.borrow().listens.contains("tooltip")) {
+            return Vec::new();
+        }
+        let _lent = Lend::new(self);
+        rt.io.tipping.set(true);
+        rt.emit("tooltip", &[Val::Str(crate::ext_contenu::slot_word(r))]);
+        rt.io.tipping.set(false);
+        let tips = std::mem::take(&mut *rt.io.tips.borrow_mut());
+        tips
+    }
+
+    /// Le clavier ecrit-il dans un champ de l'ecran du jeu ouvert (le nom a l'enclume, la recherche creative) ?
+    pub(crate) fn window_typing(&self) -> bool {
+        self.window == shared::proto::WindowKind::Anvil || (self.window == shared::proto::WindowKind::Inventory && self.mode == shared::rules::CREATIVE && self.creative_tab == shared::creatif::SEARCH)
+    }
+
+    /// Les touches enfoncees, les evenements en file et les ticks, pour les extensions ; la souris et le texte pour
+    /// leurs fenetres ; puis ce qu'elles ont ecrit dans le chat et demande au serveur.
+    pub(crate) fn run_extensions(&mut self, keys: &[String], p: &Pointer) {
         if self.joined {
             self.ext_watch();
             let mut rt = self.ext.borrow_mut();
             rt.sync(&self.opts);
             let _lent = Lend::new(self);
-            for k in keys {
-                rt.emit("key", &[Val::Str(k.clone())]);
+            for r in &rt.running {
+                let k = r.scale.get().max(1e-3);
+                r.state.borrow_mut().mouse = (p.mouse.0 / k, p.mouse.1 / k);
             }
+            rt.io.buttons.set(p.held);
+            let open = rt.open_screens();
+            if open.is_empty() {
+                for k in keys {
+                    rt.emit("key", &[Val::Str(k.clone())]);
+                }
+            } else {
+                // Une fenetre d'extension ouverte : le clavier et la souris ne vont qu'a elle.
+                let only = Some(open.as_slice());
+                for k in keys {
+                    rt.emit_to(only, "key", &[Val::Str(k.clone())]);
+                }
+                let k = rt.running.iter().find(|r| open.contains(&r.id)).map_or(1.0, |r| r.scale.get().max(1e-3));
+                let (x, y) = (Val::Num((p.mouse.0 / k) as f64), Val::Num((p.mouse.1 / k) as f64));
+                if let Some(b) = p.click {
+                    rt.emit_to(only, "click", &[x.clone(), y.clone(), Val::Num(b as f64)]);
+                }
+                for b in 0..2 {
+                    if rt.held[b] && !p.held[b] {
+                        rt.emit_to(only, "release", &[x.clone(), y.clone(), Val::Num(b as f64)]);
+                    }
+                }
+                if p.wheel != 0.0 {
+                    rt.emit_to(only, "wheel", &[Val::Num(p.wheel as f64)]);
+                }
+                if !p.text.is_empty() {
+                    rt.emit_to(only, "text", &[Val::Str(p.text.clone())]);
+                }
+            }
+            rt.held = p.held;
             for (name, args) in std::mem::take(&mut rt.queued) {
                 rt.emit(name, &args);
             }
@@ -1527,6 +1763,23 @@ impl App {
             }
             let lines: Vec<String> = rt.running.iter().flat_map(|r| std::mem::take(&mut r.state.borrow_mut().chat)).collect();
             rt.chat.extend(lines);
+            // L'emaki et le carnet demandes : une fois par seconde au plus chacun.
+            let asks = rt.io.asks.replace(0);
+            let mut send = [false; 2];
+            for (i, sent) in send.iter_mut().enumerate() {
+                if asks & (1 << i) != 0 && (self.clock - rt.asked[i] >= 1.0 || self.clock < rt.asked[i]) {
+                    rt.asked[i] = self.clock;
+                    *sent = true;
+                }
+            }
+            drop(_lent);
+            drop(rt);
+            if send[0] {
+                self.ask_emaki();
+            }
+            if send[1] {
+                self.ask_stats();
+            }
         }
         let lines = std::mem::take(&mut self.ext.borrow_mut().chat);
         for line in lines {
@@ -1572,15 +1825,20 @@ mod tests {
         let ids: Vec<String> = builtins().into_iter().map(|b| b.id).collect();
         assert_eq!(
             ids,
-            ["boussole", "mini-carte", "images-ping", "vision-nocturne", "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos"]
+            [
+                "boussole", "mini-carte", "images-ping", "vision-nocturne", "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos",
+                "faim-detaillee", "barre-armure-detaillee", "objet-tenu", "objets-nouveaux", "usure-chiffres", "enchantements-expliques", "fiche-outil", "comparer-equipement", "contenu-boites", "recettes", "exploits", "statistiques"
+            ]
         );
         let st = Settings::default();
         // Les cinq premieres et la visee sont allumees, sauf la vision nocturne ; les autres de la vague 1 attendent
         // qu'on les allume. Toutes ont des reglages.
         assert!(on(&st, "boussole") && on(&st, "visee") && !on(&st, NIGHT) && !on(&st, "ecran-infos") && on(&st, "une-extension-installee"));
-        assert!(builtins().iter().all(|b| b.params.len() >= 2 || b.id == NIGHT));
+        // Toutes ont des reglages (la taille au moins), sauf la vision nocturne ; celles de la vague 2 sont eteintes.
+        assert!(builtins().iter().all(|b| b.params.len() >= 2 || b.id == NIGHT || b.id == "comparer-equipement" || b.id == "statistiques"));
+        assert!(["recettes", "exploits", "faim-detaillee"].iter().all(|id| !on(&st, id)));
         // Chacune se charge, passe une image et recoit chaque evenement sans partie (rien a lire du jeu) sans erreur.
-        let events: [(&str, Vec<Val>); 11] = [
+        let events: [(&str, Vec<Val>); 21] = [
             ("tick", vec![]),
             ("pickup", vec![Val::Str("riz".into()), Val::Str("Riz".into()), Val::Num(3.0), Val::Num(300.0)]),
             ("hurt", vec![Val::Num(2.0), Val::Num(18.0)]),
@@ -1592,12 +1850,22 @@ mod tests {
             ("totem", vec![]),
             ("bite", vec![]),
             ("key", vec![Val::Str("KeyK".into())]),
+            ("key", vec![Val::Str("KeyJ".into())]),
+            ("key", vec![Val::Str("KeyR".into())]),
+            ("tooltip", vec![Val::Str("survol".into())]),
+            ("over", vec![]),
+            ("click", vec![Val::Num(320.0), Val::Num(180.0), Val::Num(0.0)]),
+            ("release", vec![Val::Num(320.0), Val::Num(180.0), Val::Num(0.0)]),
+            ("wheel", vec![Val::Num(-1.0)]),
+            ("text", vec![Val::Str("riz".into())]),
+            ("key", vec![Val::Str("Backspace".into())]),
+            ("close", vec![]),
         ];
         for b in builtins() {
             let state = Rc::new(RefCell::new(State::default()));
             let next = Rc::new(RefCell::new(Layout::default()));
             let bytes = program_of(&b).unwrap_or_else(|| panic!("{} : extension.wasm absent", b.id));
-            let mut script = Script::wasm(&bytes, api(&b.id, &state, &Rc::new(Cell::new(1.0)), &next), Side::Extension).unwrap();
+            let mut script = Script::wasm(&bytes, api(&b.id, &state, &Rc::new(Cell::new(1.0)), &next, &Rc::default()), Side::Extension).unwrap();
             state.borrow_mut().screen = (640.0, 360.0);
             for (name, args) in &events {
                 let mut a = vec![Val::Str((*name).into()), Val::Nil, Val::Nil];
@@ -1605,6 +1873,17 @@ mod tests {
                 script.handle(kind::EVENT, &a, 500).unwrap_or_else(|e| panic!("{} ({name}) : {e}", b.id));
             }
             script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 500).unwrap_or_else(|e| panic!("{} : {e}", b.id));
+            // Les fenetres : leur touche les ouvre (et la souris se libere), puis elles se dessinent.
+            if let Some(key) = [("recettes", "KeyR"), ("exploits", "KeyJ"), ("statistiques", "KeyK")].iter().find(|w| w.0 == b.id).map(|w| w.1) {
+                state.borrow_mut().screen_open = false;
+                state.borrow_mut().draws.clear();
+                script.handle(kind::EVENT, &[Val::Str("key".into()), Val::Nil, Val::Nil, Val::Str(key.into())], 500).unwrap();
+                assert!(state.borrow().screen_open, "{} : sa touche n'ouvre pas sa fenetre", b.id);
+                script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 500).unwrap();
+                assert!(state.borrow().draws.iter().any(|d| matches!(d, Draw::Text { .. })), "{} : fenetre vide", b.id);
+                script.handle(kind::EVENT, &[Val::Str("wheel".into()), Val::Nil, Val::Nil, Val::Num(-1.0)], 500).unwrap();
+                script.handle(kind::EVENT, &[Val::Str("click".into()), Val::Nil, Val::Nil, Val::Num(320.0), Val::Num(180.0), Val::Num(0.0)], 500).unwrap();
+            }
             // Hors partie, le mode de jeu se lit 0 (survie) : la vie au-dela de 20 prend la place des coeurs.
             if b.id == "vie-armure" {
                 assert_eq!(next.borrow().hide, hide::HEALTH | hide::ARMOR);
@@ -1624,7 +1903,7 @@ mod tests {
         // Un element inconnu est une erreur ; un connu se range dans la mise en page de l'image.
         let state = Rc::new(RefCell::new(State::default()));
         let next = Rc::new(RefCell::new(Layout::default()));
-        let f = api("essai", &state, &Rc::new(Cell::new(2.0)), &next);
+        let f = api("essai", &state, &Rc::new(Cell::new(2.0)), &next, &Rc::default());
         assert!(f(eop::HIDE, &[Val::Str("rien".into())]).is_err());
         f(eop::HIDE, &[Val::Str("faim".into())]).unwrap();
         f(eop::RESERVE, &[Val::Str("haut".into()), Val::Num(24.0)]).unwrap();
@@ -1691,7 +1970,7 @@ mod tests {
         // dans le chat a la touche K.
         let state = Rc::new(RefCell::new(State::default()));
         let next = Rc::new(RefCell::new(Layout::default()));
-        let mut script = Script::wasm(TEMPLATE_WASM, api("essai", &state, &Rc::new(Cell::new(1.0)), &next), Side::Extension).unwrap();
+        let mut script = Script::wasm(TEMPLATE_WASM, api("essai", &state, &Rc::new(Cell::new(1.0)), &next, &Rc::default()), Side::Extension).unwrap();
         state.borrow_mut().screen = (480.0, 270.0);
         script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 500).unwrap();
         assert!(state.borrow().draws.iter().any(|d| matches!(d, Draw::Text { .. })));
@@ -1700,12 +1979,45 @@ mod tests {
     }
 
     #[test]
+    fn info_bulles_et_demandes() {
+        // Une ligne d'info-bulle ne s'ajoute que pendant l'evenement « tooltip », et le nombre en est borne.
+        let state = Rc::new(RefCell::new(State::default()));
+        let next = Rc::new(RefCell::new(Layout::default()));
+        let io: Rc<Io> = Rc::default();
+        let f = api("essai", &state, &Rc::new(Cell::new(1.0)), &next, &io);
+        assert!(f(eop::TIP, &[Val::Str("hors bulle".into())]).is_err());
+        assert!(io.tips.borrow().is_empty());
+        io.tipping.set(true);
+        for k in 0..40 {
+            f(eop::TIP, &[Val::Str(format!("ligne {k}"))]).unwrap();
+        }
+        assert_eq!(io.tips.borrow().len(), MAX_TIPS);
+        // Les demandes au serveur se notent ; une demande inconnue est une erreur.
+        f(eop::ASK, &[Val::Str("exploits".into())]).unwrap();
+        f(eop::ASK, &[Val::Str("statistiques".into())]).unwrap();
+        assert!(f(eop::ASK, &[Val::Str("autre".into())]).is_err());
+        assert_eq!(io.asks.get(), 3);
+        // `Above` marque ou commencent les dessins qui passent par-dessus le HUD du jeu.
+        f(op::C_RECT, &[Val::Num(0.0), Val::Num(0.0), Val::Num(4.0), Val::Num(4.0), Val::Num(1.0), Val::Num(1.0), Val::Num(1.0), Val::Num(1.0)]).unwrap();
+        f(eop::ABOVE, &[]).unwrap();
+        assert_eq!(state.borrow().above, Some(1));
+        // Les boutons de la souris se lisent tels que le jeu les a vus.
+        io.buttons.set([true, false]);
+        assert_eq!(f(eop::BUTTONS, &[]).unwrap(), vec![Val::Bool(true), Val::Bool(false)]);
+        // Hors partie, la fiche d'un objet, ses recettes, l'emaki et le carnet ne rendent rien, sans erreur.
+        for op in [eop::ITEM, eop::HOVER, eop::EXPLOITS, eop::STATS, eop::TRADES] {
+            let v = f(op, &[Val::Str("main".into())]).unwrap();
+            assert!(v.is_empty() || v == vec![Val::Nil], "{op} : {v:?}");
+        }
+    }
+
+    #[test]
     fn extension_en_rust() {
         // Le modele en Rust fait la meme chose que celui en Go, par le meme jeu de fonctions.
         let wasm = include_bytes!("../../modeles/extension-rust/extension.wasm");
         let state = Rc::new(RefCell::new(State::default()));
         let next = Rc::new(RefCell::new(Layout::default()));
-        let mut script = Script::wasm(wasm, api("essai", &state, &Rc::new(Cell::new(1.0)), &next), Side::Extension).unwrap();
+        let mut script = Script::wasm(wasm, api("essai", &state, &Rc::new(Cell::new(1.0)), &next, &Rc::default()), Side::Extension).unwrap();
         state.borrow_mut().screen = (480.0, 270.0);
         script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 500).unwrap();
         assert!(state.borrow().draws.iter().any(|d| matches!(d, Draw::Text { .. })));

@@ -1,0 +1,11 @@
+{
+  "id": "enchantements-expliques",
+  "name": "Enchantements expliqués",
+  "version": "1.0.0",
+  "description": "L'info-bulle d'un objet enchanté (ou d'un livre) dit ce que fait chaque enchantement, et jusqu'à quel niveau il peut monter.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "max", "nom": "Niveau maximal", "type": "interrupteur", "defaut": true}
+  ]
+}

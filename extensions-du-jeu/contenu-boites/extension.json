@@ -1,0 +1,11 @@
+{
+  "id": "contenu-boites",
+  "name": "Contenu des boîtes",
+  "version": "1.0.0",
+  "description": "Survoler une bourse kinchaku ou un jūbako dans un écran du jeu montre ce qu'il contient, en icônes, sans l'ouvrir. La bourse tenue en main peut aussi montrer son contenu au-dessus de la barre rapide.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "main", "nom": "Contenu de la bourse tenue", "type": "interrupteur", "defaut": false}
+  ]
+}

@@ -44,6 +44,7 @@ mod kensa;
 mod kinchaku;
 mod library;
 mod extensions;
+mod ext_contenu;
 mod packs;
 mod texres;
 mod menu;
@@ -155,6 +156,17 @@ const PANO_SKY: u64 = u64::MAX - 1;
 
 /// G16 : le fichier des barres sauvegardees du creatif (hotbar.nbt).
 const BARS_FILE: &str = "barres.json";
+
+/// Une touche par son nom (`KeyE`, `Digit3`, `Escape`...), pour le script de demonstration.
+fn demo_key(name: &str) -> Option<KeyCode> {
+    use KeyCode::*;
+    [
+        KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ, Digit0, Digit1, Digit2, Digit3, Digit4,
+        Digit5, Digit6, Digit7, Digit8, Digit9, Escape, Backspace, Enter, Tab, Space, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, PageUp, PageDown, F1, F2, F3, F5,
+    ]
+    .into_iter()
+    .find(|k| format!("{k:?}") == name)
+}
 
 /// Les durees d'un titre par defaut (10, 70 et 20 ticks).
 const TITLE_TIMES: [f32; 3] = [0.5, 3.5, 1.0];
@@ -1983,6 +1995,11 @@ pub struct App {
     pub mods: Option<mods::Mods>,
     /// Les scripts des extensions installees (voir `extensions`) ; la vision nocturne eteinte par sa touche.
     pub(crate) ext: std::cell::RefCell<extensions::Runtime>,
+    /// La case sous la souris dans l'ecran du jeu ouvert, a la derniere image : la case, sa position et sa taille
+    /// en pixels (pour les extensions).
+    pub(crate) ext_hover: std::cell::Cell<Option<(shared::proto::SlotRef, f32, f32, f32)>>,
+    /// Toutes les cases de l'ecran du jeu ouvert, a la derniere image (vide : aucun ecran).
+    pub(crate) ext_slots: std::cell::RefCell<Vec<(shared::proto::SlotRef, f32, f32, f32)>>,
     pub(crate) night_off: bool,
     /// Touches du joueur, recopiees des parametres a chaque image.
     keys: controls::Controls,
@@ -2240,6 +2257,8 @@ pub struct App {
     pub(crate) hp_blink: f32,
     pub(crate) hp_lost: f32,
     pub(crate) sat_empty: bool,
+    /// La saturation et l'epuisement (`ServerMsg::Satiety`), que lisent les extensions.
+    pub(crate) satiety: [f32; 2],
     pub(crate) saving_t: f32,
     /// La bordure reglable du monde (`/bordure`), a l'echelle de la dimension ; son mur avance de lui-meme.
     pub border: shared::kyokai::Border,
@@ -2248,6 +2267,12 @@ pub struct App {
     clock: f32,
     /// Aide au developpement : les commandes de la demo a envoyer plus tard (heure de `clock`, commande).
     demo_later: Vec<(f32, String)>,
+    /// Les gestes du script de demonstration (`#touche KeyE`, `#souris 640,360`...), joues a l'image suivante.
+    demo_acts: Vec<String>,
+    /// La souris que le script a posee (en pixels), gardee jusqu'au geste suivant.
+    demo_mouse: Option<(f32, f32)>,
+    /// Une capture demandee par le script (`#photo fichier.png`).
+    demo_shot: Option<String>,
     /// G41 : dans une colonne de bulles au dernier pas (pour le bruit d'entree).
     in_awa: bool,
     /// Intensite de la nausee a l'ecran (0 a 1) : elle monte en 7,5 s sous l'effet et retombe en 1 s.
@@ -2510,6 +2535,8 @@ impl App {
             gpu_mem: [0; 2],
             mods: None,
             ext: Default::default(),
+            ext_hover: std::cell::Cell::new(None),
+            ext_slots: Default::default(),
             night_off: false,
             keys: st.controls.clone(),
             lost: None,
@@ -2664,11 +2691,15 @@ impl App {
             hp_blink: 0.0,
             hp_lost: 0.0,
             sat_empty: false,
+            satiety: [0.0; 2],
             saving_t: 0.0,
             border: Default::default(),
             send_acc: 0.0,
             clock: 0.0,
             demo_later: Vec::new(),
+            demo_acts: Vec::new(),
+            demo_mouse: None,
+            demo_shot: None,
             in_awa: true,
             spin: 0.0,
             inv: vec![None; 36],
@@ -2789,7 +2820,7 @@ impl App {
 
     /// La souris doit-elle etre capturee (mode jeu) ?
     fn want_grab(&self) -> bool {
-        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && self.dialog.is_none() && self.boite.is_none()
+        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open()) && !self.ext_screen_open() && self.dialog.is_none() && self.boite.is_none()
     }
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
@@ -3552,6 +3583,7 @@ impl App {
                 }
                 ServerMsg::DebugInfo { reduced } => self.reduced_debug = reduced,
                 ServerMsg::Starving { empty } => self.sat_empty = empty,
+                ServerMsg::Satiety { saturation, exhaustion } => self.satiety = [saturation, exhaustion],
                 ServerMsg::Saving => self.saving_t = 1.5,
                 ServerMsg::Look { yaw, pitch } => (self.yaw, self.pitch) = (yaw as f32, pitch as f32),
                 ServerMsg::Decor { names } => self.decor = names.into_iter().map(|(n, tab, head, below)| (n, (tab, head, below))).collect(),
@@ -5532,7 +5564,10 @@ impl App {
                 // Couche : Echap fait se relever plutot qu'ouvrir le menu.
                 KeyCode::Escape if self.sleep_at.is_some() => self.net.send(ClientMsg::LeaveBed),
                 KeyCode::Escape => {
-                    if self.mods.as_ref().is_some_and(|m| m.screen_open()) {
+                    if self.ext_screen_open() {
+                        // La fenetre d'une extension aussi.
+                        self.close_ext_screens();
+                    } else if self.mods.as_ref().is_some_and(|m| m.screen_open()) {
                         // La fenetre d'un mod se ferme comme celles du jeu.
                         if let Some(m) = self.mods.as_mut() {
                             m.close_screens();
@@ -7050,6 +7085,38 @@ impl App {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// Aide au developpement : les gestes du script de demonstration (`EPICUBE_DEMO='commandes:@8;#touche KeyE'`) :
+    /// `#touche <touche>` (`KeyE`, `Digit1`, `Escape`, `Backspace`, `F2` pour une capture...), `#souris <x>,<y>` (en
+    /// pixels, gardee ensuite), `#clic`, `#clic-droit`, `#molette <crans>`, `#texte <lettres>`, `#photo <fichier.png>` (une capture de l'image).
+    fn demo_input(&mut self, inp: &Input) -> Input {
+        let mut t = inp.clone();
+        for act in std::mem::take(&mut self.demo_acts) {
+            let (verb, arg) = act.split_once(' ').unwrap_or((act.as_str(), ""));
+            match verb {
+                "touche" => match demo_key(arg) {
+                    Some(k) => t.pressed.push(k),
+                    None => eprintln!("[demo] touche inconnue : {arg}"),
+                },
+                "souris" => {
+                    let xy: Vec<f32> = arg.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+                    if let [x, y] = xy[..] {
+                        self.demo_mouse = Some((x, y));
+                    }
+                }
+                "clic" => (t.lmb_click, t.lmb) = (true, true),
+                "clic-droit" => (t.rmb_click, t.rmb) = (true, true),
+                "molette" => t.scroll += arg.parse::<f32>().unwrap_or(0.0),
+                "texte" => t.text.push_str(arg),
+                "photo" => self.demo_shot = Some(arg.to_string()),
+                _ => eprintln!("[demo] geste inconnu : {act}"),
+            }
+        }
+        if let Some(m) = self.demo_mouse {
+            t.mouse = m;
+        }
+        t
+    }
+
     fn frame(&mut self, dt: f32, inp: &Input, gfx: &mut Gfx, grabbed: bool, active: bool, st: &Settings, models: &[Model], shapes: &items3d::Shapes) -> FrameOut {
         if self.keys != st.controls {
             self.keys = st.controls.clone();
@@ -7073,6 +7140,19 @@ impl App {
             (self.attack_on, self.use_on) = (false, false);
             inp
         };
+        // Le script de demonstration joue des gestes du joueur : touches, souris, clics, molette, texte.
+        let acted;
+        let inp = if self.demo_acts.is_empty() && self.demo_mouse.is_none() {
+            inp
+        } else {
+            acted = self.demo_input(inp);
+            &acted
+        };
+        if let Some(p) = self.demo_shot.take() {
+            gfx.capture = Some(p.into());
+        }
+        // La souris du script : la fenetre du jeu, sans le focus, garde le curseur capture ; on suit ce que le jeu veut.
+        let grabbed = if self.demo_mouse.is_some() { grabbed && self.want_grab() } else { grabbed };
         prof::mark("reseau");
         self.poll_net(gfx);
         prof::mark("jeu");
@@ -7483,6 +7563,8 @@ impl App {
                 if self.swing > before && !self.swing_told {
                     self.net.send(ClientMsg::Swing { miss: false });
                 }
+            } else if self.window != WindowKind::None && self.ext_screen_open() {
+                // La fenetre d'une extension couvre l'ecran du jeu : la souris est a elle.
             } else if self.window != WindowKind::None {
                 if inp.lmb_click || inp.rmb_click || inp.mmb_click {
                     let button = if inp.lmb_click { 0 } else if inp.rmb_click { 1 } else { 2 };
@@ -7495,7 +7577,7 @@ impl App {
             }
             // G7 : la molette sur un kinchaku choisit l'objet que l'on en reprendra (BundleMouseActions) ; la souris
             // ailleurs, le choix s'oublie.
-            let over_bag = if !grabbed && self.window != WindowKind::None {
+            let over_bag = if !grabbed && self.window != WindowKind::None && !self.ext_screen_open() {
                 self.hovered_slot(inp, w, h, s).filter(|r| self.slot_stack(*r).is_some_and(|st| shared::kinchaku::is(st.id) && st.art != 0))
             } else {
                 None
@@ -7538,7 +7620,10 @@ impl App {
             let due: Vec<String> = self.demo_later.iter().filter(|(t, _)| *t <= now).map(|(_, c)| c.clone()).collect();
             self.demo_later.retain(|(t, _)| *t > now);
             for c in due {
-                self.send_chat(c);
+                match c.strip_prefix('#') {
+                    Some(act) => self.demo_acts.push(act.trim().to_string()),
+                    None => self.send_chat(c),
+                }
             }
         }
         prof::mark("maillage");
@@ -10274,8 +10359,18 @@ impl App {
         prof::mark("extensions");
         // Les extensions installees dessinent par-dessus le jeu (pas quand l'interface est masquee par F1).
         if !(self.hide_hud && grabbed) {
-            let keys: Vec<String> = if active && grabbed && !self.typing() { inp.pressed.iter().filter(|k| **k != KeyCode::Escape).map(|k| format!("{k:?}")).collect() } else { Vec::new() };
-            self.run_extensions(&keys);
+            // Les touches en jeu, dans un ecran du jeu (sauf quand on y ecrit) ou dans la fenetre d'une extension.
+            let ext_screen = self.ext_screen_open();
+            let keyboard = grabbed || ext_screen || (self.window != WindowKind::None && !self.window_typing());
+            let keys: Vec<String> = if active && keyboard && !self.typing() { inp.pressed.iter().filter(|k| **k != KeyCode::Escape).map(|k| format!("{k:?}")).collect() } else { Vec::new() };
+            let pointer = extensions::Pointer {
+                mouse: inp.mouse,
+                held: [inp.lmb, inp.rmb],
+                click: if !active || !ext_screen { None } else if inp.lmb_click { Some(0) } else if inp.rmb_click { Some(1) } else { None },
+                wheel: if active && ext_screen { inp.scroll } else { 0.0 },
+                text: if active && ext_screen { inp.text.clone() } else { String::new() },
+            };
+            self.run_extensions(&keys, &pointer);
         }
         prof::mark("scene");
         // G21 : la vue panoramique de cette image sera photographiee ; apres la sixieme, l'interface revient.

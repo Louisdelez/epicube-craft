@@ -803,6 +803,8 @@ struct Client {
     stats_dirty: bool,
     /// G16 : ce qu'on a dit au client de sa saturation (vide ou non).
     sat_empty: bool,
+    /// La saturation et l'epuisement dits au joueur (au dixieme pres), pour les extensions.
+    told_satiety: [f32; 2],
     /// G17 : la propriete choisie au shirabe-bo, par bloc.
     shirabe: HashMap<blocks::B, u8>,
     /// Dimension ou se trouve le joueur.
@@ -1879,6 +1881,7 @@ impl Client {
                         inv_dirty: false,
                         stats_dirty: false,
                         sat_empty: false,
+                        told_satiety: [f32::NAN; 2],
                         shirabe: HashMap::new(),
                         dim: 0,
                         air: 10.0,
@@ -7861,6 +7864,14 @@ impl Server {
             if empty != c.sat_empty {
                 c.sat_empty = empty;
                 c.send(ServerMsg::Starving { empty });
+            }
+            // La saturation et l'epuisement, pour les extensions : au dixieme pres, quatre fois par seconde au plus.
+            if self.tick % 5 == 0 {
+                let now = [(c.saturation as f32 * 10.0).round() / 10.0, (c.exhaustion as f32 * 10.0).round() / 10.0];
+                if now != c.told_satiety {
+                    c.told_satiety = now;
+                    c.send(ServerMsg::Satiety { saturation: now[0], exhaustion: now[1] });
+                }
             }
             if c.stats_dirty {
                 c.stats_dirty = false;

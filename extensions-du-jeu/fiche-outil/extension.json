@@ -1,0 +1,11 @@
+{
+  "id": "fiche-outil",
+  "name": "Fiche d'outil",
+  "version": "1.0.0",
+  "description": "L'info-bulle d'un outil dit combien de temps il met à casser les blocs de son métier, et s'il les récolte ; celle d'une arme, ses dégâts par seconde.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "armes", "nom": "Dégâts par seconde des armes", "type": "interrupteur", "defaut": true}
+  ]
+}

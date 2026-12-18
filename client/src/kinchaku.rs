@@ -58,6 +58,14 @@ pub fn box_lines(st: &Stack) -> Vec<String> {
     out
 }
 
+/// Le contenu d'une bourse ou d'un jūbako-objet (vide s'il n'est pas encore venu), pour les extensions.
+pub fn contents(st: &Stack) -> Vec<Stack> {
+    if !(kc::is(st.id) || shared::jubako::is_item(st.id)) || st.art == 0 {
+        return Vec::new();
+    }
+    STORE.with(|s| s.borrow().bags.get(&st.art).cloned().unwrap_or_default())
+}
+
 /// Le contenu d'une bourse (vide s'il n'est pas encore venu).
 pub fn bag(st: &Stack) -> Vec<Stack> {
     if !kc::is(st.id) || st.art == 0 {

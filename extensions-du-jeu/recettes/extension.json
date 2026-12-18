@@ -1,0 +1,11 @@
+{
+  "id": "recettes",
+  "name": "Recettes",
+  "version": "1.0.0",
+  "description": "Un livre de tous les objets du jeu et de leurs recettes : artisanat, cuisson, alambic, tailleur de pierre et forge. R ouvre la liste (avec recherche et onglets) ; dans un écran du jeu, R sur un objet montre comment le faire, U à quoi il sert. Un clic sur un ingrédient suit sa propre recette ; Retour arrière revient en arrière.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "inconnues", "nom": "Montrer les recettes pas encore apprises", "type": "interrupteur", "defaut": true}
+  ]
+}

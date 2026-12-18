@@ -182,6 +182,18 @@ Le plus gros morceau est *Recettes* : il remplace JEI, EMI, REI et le livre de r
 
 Extensions : *Faim détaillée*, *Recettes*, *Contenu des boîtes*, *Enchantements expliqués*, *Exploits*, *Statistiques*, *Objets nouveaux*, *Usure en chiffres*, *Fiche d'outil*, *Objet tenu*, *Barre d'armure détaillée*, *Comparer l'équipement*.
 
+18 mods couverts (n° 3, 4, 11, 12, 14, 17, 18, 24, 28, 29, 33, 34, 58, 61, 63, 70, 98, 100).
+
+**Faite** (décembre 2026). Ce qui diffère du plan :
+
+- La saturation et l'épuisement arrivent du serveur, au dixième près et seulement quand ils changent (`Satiety`, protocole 56). Comme pour la vague 1, le prochain déploiement doit partir avec la version du jeu.
+- *Recettes* n'attend pas C11 et C12 : ses favoris durent le temps de la partie, et ses touches sont fixes (**R** la liste, **R** et **U** sur un objet d'un écran du jeu). *Exploits* s'ouvre par **J**, *Statistiques* par **K**. Toutes trois passeront aux Contrôles et à la mémoire avec la vague 3.
+- La liste des objets ne coûte rien à chaque image : elle est lue une fois, à l'ouverture, et la recherche ne filtre que les noms. La borne des 10 ms n'a pas été un problème.
+- Les fenêtres d'extension s'ouvrent aussi par-dessus un écran du jeu (*Recettes* sur l'inventaire) : tant qu'elles sont ouvertes, l'écran du dessous ne reçoit ni clic, ni molette, ni touche, et Échap ferme d'abord la fenêtre de l'extension.
+- Deux fonctions de plus : `Slots()`, toutes les cases de l'écran ouvert, pour dessiner sur elles (*Usure en chiffres*, *Objets nouveaux*) ; `Above()`, pour dessiner par-dessus le HUD du jeu (les chiffres sur la barre rapide, la barre de *Faim détaillée*).
+- *Objets nouveaux* regarde l'inventaire deux fois par seconde plutôt que les ramassages : un objet fabriqué, sorti d'un coffre ou donné par une commande est nouveau lui aussi.
+- Les extensions de la vague sont livrées avec le jeu, éteintes.
+
 ### Vague 3 : mémoire, touches, dessin dans le monde (C11 à C13)
 
 C13 est la capacité la plus lourde côté rendu : des textes, des barres et des blocs fantômes dessinés dans la scène 3D, avec la profondeur. Elle ouvre les barres de vie, les surcouches et *Plans*.

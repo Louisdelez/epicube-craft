@@ -1,0 +1,11 @@
+{
+  "id": "objets-nouveaux",
+  "name": "Objets nouveaux",
+  "version": "1.0.0",
+  "description": "Un objet que tu n'avais pas encore porté de la partie est marqué d'une étoile dans l'inventaire et sur la barre rapide, jusqu'à ce que la souris passe dessus.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "barre", "nom": "Aussi sur la barre rapide", "type": "interrupteur", "defaut": true}
+  ]
+}

@@ -53,6 +53,10 @@ pub(crate) struct State {
     pub(crate) errors: u32,
     /// La derniere grille recue, deja lue : la meme (la mini-carte, d'une image a l'autre) n'est pas relue.
     pub(crate) grid_memo: Option<(String, Rc<Vec<[f32; 4]>>)>,
+    /// Extensions : a partir de ce dessin, ceux de l'image passent par-dessus le HUD du jeu (`Above`).
+    pub(crate) above: Option<usize>,
+    /// Ces dessins-la, mis de cote jusqu'a ce que le HUD du jeu soit dessine.
+    pub(crate) late: Vec<Draw>,
 }
 
 struct Running {

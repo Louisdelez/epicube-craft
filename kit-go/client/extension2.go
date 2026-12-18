@@ -108,7 +108,9 @@ func BiomeAt(x, z float64) string { return first(call(epicube.OpEBiome, x, z)).T
 func Light() (block, sky int, ok bool) { return lightOf(call(epicube.OpELight)) }
 
 // LightAt rend la lumière en x, y, z.
-func LightAt(x, y, z float64) (block, sky int, ok bool) { return lightOf(call(epicube.OpELight, x, y, z)) }
+func LightAt(x, y, z float64) (block, sky int, ok bool) {
+	return lightOf(call(epicube.OpELight, x, y, z))
+}
 
 func lightOf(v []Val) (int, int, bool) {
 	if len(v) < 2 {

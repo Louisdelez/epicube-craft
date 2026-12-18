@@ -1,0 +1,13 @@
+{
+  "id": "usure-chiffres",
+  "name": "Usure en chiffres",
+  "version": "1.0.0",
+  "description": "L'usure qui reste aux outils, aux armes et aux armures s'écrit sur leur case, dans la barre rapide comme dans les écrans du jeu, et en entier dans l'info-bulle.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "pourcent", "nom": "En pourcentage", "type": "interrupteur", "defaut": false},
+    {"cle": "barre", "nom": "Sur la barre rapide", "type": "interrupteur", "defaut": true},
+    {"cle": "ecrans", "nom": "Dans les écrans du jeu", "type": "interrupteur", "defaut": true}
+  ]
+}

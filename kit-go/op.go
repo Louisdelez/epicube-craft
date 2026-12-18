@@ -122,4 +122,22 @@ const (
 	OpEBlock       uint32 = 537
 	OpEHide        uint32 = 538
 	OpELayout      uint32 = 539
+	// Vague 2 : la fiche d'un objet, les écrans du jeu et leurs info-bulles, le contenu du jeu.
+	OpEItem     uint32 = 540
+	OpEDig      uint32 = 541
+	OpEHover    uint32 = 542
+	OpEWindow   uint32 = 543
+	OpETip      uint32 = 544
+	OpERecipes  uint32 = 545
+	OpEItems    uint32 = 546
+	OpETrades   uint32 = 547
+	OpEExploits uint32 = 548
+	OpEMissing  uint32 = 549
+	OpEStats    uint32 = 550
+	OpEAsk      uint32 = 551
+	OpESatiety  uint32 = 552
+	OpEButtons  uint32 = 553
+	OpETabs     uint32 = 554
+	OpESlots    uint32 = 555
+	OpEAbove    uint32 = 556
 )

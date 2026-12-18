@@ -1,0 +1,9 @@
+{
+  "id": "statistiques",
+  "name": "Statistiques",
+  "version": "1.0.0",
+  "description": "K ouvre le carnet du joueur dans une fenêtre : les statistiques générales, puis, objet par objet, ce qui a été miné, fabriqué, utilisé, usé, ramassé et jeté, et les créatures tuées. Un clic sur le nom d'une colonne trie la liste ; une recherche filtre les lignes.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": []
+}

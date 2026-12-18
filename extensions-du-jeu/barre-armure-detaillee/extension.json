@@ -1,0 +1,12 @@
+{
+  "id": "barre-armure-detaillee",
+  "name": "Barre d'armure détaillée",
+  "version": "1.0.0",
+  "description": "Chaque point de la barre d'armure prend la couleur de la pièce qui le donne : cuir, bambou, fer, mailles, or, diamant, tamahagane, akagane. Une pièce enchantée scintille, et la robustesse s'écrit au bout de la barre.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "robustesse", "nom": "Robustesse en chiffres", "type": "interrupteur", "defaut": true},
+    {"cle": "scintille", "nom": "Scintillement des enchantements", "type": "interrupteur", "defaut": true}
+  ]
+}

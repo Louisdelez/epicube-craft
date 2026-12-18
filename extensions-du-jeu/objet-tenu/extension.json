@@ -1,0 +1,11 @@
+{
+  "id": "objet-tenu",
+  "name": "Objet tenu",
+  "version": "1.0.0",
+  "description": "Quand l'objet en main change, ses enchantements s'écrivent sous son nom, au-dessus de la barre rapide, puis s'effacent avec lui.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "duree", "nom": "Durée", "type": "nombre", "defaut": 3, "min": 1, "max": 10, "pas": 1, "unite": " s"}
+  ]
+}

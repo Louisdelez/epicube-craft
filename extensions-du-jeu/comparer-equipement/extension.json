@@ -1,0 +1,9 @@
+{
+  "id": "comparer-equipement",
+  "name": "Comparer l'équipement",
+  "version": "1.0.0",
+  "description": "L'info-bulle d'une armure ou d'une arme la compare à ce que tu portes ou tiens : armure, robustesse, résistance au recul, dégâts, vitesse et dégâts par seconde, en vert ce qui gagne, en rouge ce qui perd.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": []
+}

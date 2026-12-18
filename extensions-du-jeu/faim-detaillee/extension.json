@@ -1,0 +1,14 @@
+{
+  "id": "faim-detaillee",
+  "name": "Faim détaillée",
+  "version": "1.0.0",
+  "description": "La barre de faim montre aussi la saturation (un liseré doré) et l'épuisement (un trait sous la barre). Avec une nourriture en main, ce qu'elle rendra clignote sur la barre ; l'info-bulle d'une nourriture dit ce qu'elle rend et ses effets.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "saturation", "nom": "Saturation", "type": "interrupteur", "defaut": true},
+    {"cle": "epuisement", "nom": "Épuisement", "type": "interrupteur", "defaut": true},
+    {"cle": "apercu", "nom": "Aperçu de la nourriture tenue", "type": "interrupteur", "defaut": true},
+    {"cle": "bulle", "nom": "Détails dans l'info-bulle", "type": "interrupteur", "defaut": true}
+  ]
+}

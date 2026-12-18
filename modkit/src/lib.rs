@@ -172,6 +172,24 @@ pub mod op {
     pub const E_BLOCK: u32 = 537;
     pub const E_HIDE: u32 = 538;
     pub const E_LAYOUT: u32 = 539;
+    // Vague 2 : la fiche d'un objet, les ecrans du jeu et leurs info-bulles, le contenu du jeu.
+    pub const E_ITEM: u32 = 540;
+    pub const E_DIG: u32 = 541;
+    pub const E_HOVER: u32 = 542;
+    pub const E_WINDOW: u32 = 543;
+    pub const E_TIP: u32 = 544;
+    pub const E_RECIPES: u32 = 545;
+    pub const E_ITEMS: u32 = 546;
+    pub const E_TRADES: u32 = 547;
+    pub const E_EXPLOITS: u32 = 548;
+    pub const E_MISSING: u32 = 549;
+    pub const E_STATS: u32 = 550;
+    pub const E_ASK: u32 = 551;
+    pub const E_SATIETY: u32 = 552;
+    pub const E_BUTTONS: u32 = 553;
+    pub const E_TABS: u32 = 554;
+    pub const E_SLOTS: u32 = 555;
+    pub const E_ABOVE: u32 = 556;
 }
 
 /// Ce que le jeu demande au mod : traiter un événement, ou exécuter une commande.
@@ -1767,6 +1785,327 @@ pub mod client {
                 f();
                 true
             });
+        }
+
+        // ---------------------------------------------------------------------------------------------- vague 2
+
+        /// Un enchantement d'un objet.
+        #[derive(Clone, Debug, PartialEq, Default)]
+        pub struct Enchant {
+            pub name: String,
+            pub level: u32,
+            pub max_level: u32,
+            /// Ce qu'il fait, en une ligne.
+            pub desc: String,
+            pub curse: bool,
+        }
+        /// Un effet que donne une nourriture.
+        #[derive(Clone, Debug, PartialEq, Default)]
+        pub struct FoodEffect {
+            pub name: String,
+            pub level: u32,
+            pub seconds: f64,
+            /// De 0 à 1.
+            pub chance: f64,
+        }
+        /// Un objet rangé dans une bourse ou un jūbako.
+        #[derive(Clone, Debug, PartialEq, Default)]
+        pub struct Content {
+            pub word: String,
+            pub name: String,
+            pub count: u32,
+            pub id: u32,
+        }
+        /// La fiche d'un objet (voir `Sheet` dans le kit Go, champ pour champ).
+        #[derive(Clone, Debug, PartialEq, Default)]
+        pub struct Sheet {
+            pub word: String,
+            pub name: String,
+            pub count: u32,
+            pub max_stack: u32,
+            pub durability: u32,
+            pub max_durability: u32,
+            pub rarity: u32,
+            pub id: u32,
+            /// Le remède d'une fiole ; -1 : aucun.
+            pub potion: i32,
+            /// La faim rendue ; -1 : ne se mange pas.
+            pub food: f64,
+            pub saturation: f64,
+            /// « pioche », « hache », « pelle », « katana », « houe » ; vide : pas un outil.
+            pub tool: String,
+            pub tier: i32,
+            pub harvest_level: u32,
+            pub damage: f64,
+            pub attack_speed: f64,
+            /// 1 tête, 2 torse, 3 jambes, 4 pieds ; 0 : pas une armure.
+            pub armor_piece: u32,
+            pub armor: f64,
+            pub toughness: f64,
+            pub knockback_resistance: f64,
+            pub enchants: Vec<Enchant>,
+            pub food_effects: Vec<FoodEffect>,
+            pub contents: Vec<Content>,
+        }
+        fn sheet(v: Vec<Val>) -> Option<Sheet> {
+            if v.len() < 21 || !matches!(v[0], Val::Str(_)) {
+                return None;
+            }
+            let mut it = Sheet {
+                word: s(&v, 0),
+                name: s(&v, 1),
+                count: n(&v, 2) as u32,
+                max_stack: n(&v, 3) as u32,
+                durability: n(&v, 4) as u32,
+                max_durability: n(&v, 5) as u32,
+                rarity: n(&v, 6) as u32,
+                id: n(&v, 7) as u32,
+                potion: n(&v, 8) as i32,
+                food: n(&v, 9),
+                saturation: n(&v, 10),
+                tool: s(&v, 11),
+                tier: n(&v, 12) as i32,
+                harvest_level: n(&v, 13) as u32,
+                damage: n(&v, 14),
+                attack_speed: n(&v, 15),
+                armor_piece: n(&v, 16) as u32,
+                armor: n(&v, 17),
+                toughness: n(&v, 18),
+                knockback_resistance: n(&v, 19),
+                ..Default::default()
+            };
+            let mut i = 20;
+            for _ in 0..n(&v, i) as usize {
+                it.enchants.push(Enchant { name: s(&v, i + 1), level: n(&v, i + 2) as u32, max_level: n(&v, i + 3) as u32, desc: s(&v, i + 4), curse: b(&v, i + 5) });
+                i += 5;
+            }
+            i += 1;
+            for _ in 0..n(&v, i) as usize {
+                it.food_effects.push(FoodEffect { name: s(&v, i + 1), level: n(&v, i + 2) as u32, seconds: n(&v, i + 3), chance: n(&v, i + 4) });
+                i += 4;
+            }
+            i += 1;
+            for _ in 0..n(&v, i) as usize {
+                it.contents.push(Content { word: s(&v, i + 1), name: s(&v, i + 2), count: n(&v, i + 3) as u32, id: n(&v, i + 4) as u32 });
+                i += 4;
+            }
+            Some(it)
+        }
+        /// La fiche de l'objet d'une case : « main », « main-gauche », « curseur », « survol », « slot:0 » à
+        /// « slot:35 », « armure:1 » à « armure:4 », « cont:i », « grille:i », « resultat ».
+        pub fn sheet_at(slot: &str) -> Option<Sheet> {
+            sheet(call(op::E_ITEM, &[slot.into()]))
+        }
+        /// La fiche d'un genre d'objet (variant : le remède d'une fiole, sinon 0).
+        pub fn sheet_of(id: u32, variant: u32) -> Option<Sheet> {
+            sheet(call(op::E_ITEM, &[(id as f64).into(), (variant as f64).into()]))
+        }
+        /// Le temps pour casser un bloc (-1 : incassable) avec l'objet d'une case, si c'est le bon outil, et si le
+        /// bloc tombe.
+        pub fn dig(slot: &str, block: &str) -> Option<(f64, bool, bool)> {
+            match &call(op::E_DIG, &[slot.into(), block.into()])[..] {
+                [Val::Num(t), Val::Bool(r), Val::Bool(h), ..] => Some((*t, *r, *h)),
+                _ => None,
+            }
+        }
+        /// La saturation et l'épuisement (de 0 à 4).
+        pub fn satiety() -> (f64, f64) {
+            two(call(op::E_SATIETY, &[]))
+        }
+        /// La case sous la souris dans l'écran du jeu ouvert : son nom, sa position et sa taille.
+        pub fn hover() -> Option<(String, f64, f64, f64)> {
+            match &call(op::E_HOVER, &[])[..] {
+                [Val::Str(w), Val::Num(x), Val::Num(y), Val::Num(k), ..] => Some((w.clone(), *x, *y, *k)),
+                _ => None,
+            }
+        }
+        /// Toutes les cases de l'écran du jeu ouvert : nom, position, taille.
+        pub fn slots() -> Vec<(String, f64, f64, f64)> {
+            call(op::E_SLOTS, &[]).chunks_exact(4).map(|c| (s(c, 0), n(c, 1), n(c, 2), n(c, 3))).collect()
+        }
+        /// L'écran du jeu ouvert (« inventory », « chest »... vide : aucun) et le nombre de cases de son contenu.
+        pub fn window() -> (String, u32) {
+            let v = call(op::E_WINDOW, &[]);
+            (s(&v, 0), n(&v, 1) as u32)
+        }
+        /// Dans `on_hud` : ce qui se dessine ensuite, à cette image, passe par-dessus le HUD du jeu (la barre rapide,
+        /// la vie, la faim), sous le chat.
+        pub fn above() {
+            call(op::E_ABOVE, &[]);
+        }
+        /// Le jeu écrit l'info-bulle d'une case ; `tip` y ajoute des lignes.
+        pub fn on_tooltip(f: impl Fn(&str) + 'static) {
+            on("tooltip", move |a| {
+                f(&s(a, 0));
+                true
+            });
+        }
+        /// Ajoute une ligne à l'info-bulle en cours (seulement dans `on_tooltip`).
+        pub fn tip(line: &str) {
+            call(op::E_TIP, &[line.into()]);
+        }
+        /// Un écran du jeu est ouvert et vient d'être dessiné : ce qu'on dessine ici paraît par-dessus.
+        pub fn on_window_draw(f: impl Fn() + 'static) {
+            on("over", move |_| {
+                f();
+                true
+            });
+        }
+        /// Un bouton de la souris relâché dans la fenêtre de l'extension.
+        pub fn on_release(f: impl Fn(f64, f64, u8) + 'static) {
+            on("release", move |a| {
+                f(n(a, 0), n(a, 1), n(a, 2) as u8);
+                true
+            });
+        }
+        /// La molette dans la fenêtre de l'extension (positif : vers le haut).
+        pub fn on_wheel(f: impl Fn(f64) + 'static) {
+            on("wheel", move |a| {
+                f(n(a, 0));
+                true
+            });
+        }
+        /// Les boutons gauche et droit de la souris sont-ils enfoncés ?
+        pub fn buttons() -> (bool, bool) {
+            let v = call(op::E_BUTTONS, &[]);
+            (b(&v, 0), b(&v, 1))
+        }
+        /// Un objet, sa variante (le remède d'une fiole) et son nombre.
+        #[derive(Clone, Copy, Debug, PartialEq, Default)]
+        pub struct Stack {
+            pub id: u32,
+            pub variant: u32,
+            pub count: u32,
+        }
+        /// Une recette : « artisanat », « cuisson », « alambic », « tailleur » ou « forge ».
+        #[derive(Clone, Debug, PartialEq, Default)]
+        pub struct Recipe {
+            pub kind: String,
+            pub w: u32,
+            pub h: u32,
+            pub out: Stack,
+            pub known: bool,
+            /// w × h cases, rangée après rangée ; id 0 : vide.
+            pub cells: Vec<Stack>,
+        }
+        fn recipes(v: Vec<Val>) -> Vec<Recipe> {
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < v.len() {
+                let size = n(&v, i) as usize;
+                let r = &v[i + 1..(i + 1 + size).min(v.len())];
+                i += 1 + size;
+                if r.len() < 7 {
+                    break;
+                }
+                let cells = r[7..].chunks_exact(2).map(|c| Stack { id: n(c, 0) as u32, variant: n(c, 1) as u32, count: 1 }).collect();
+                out.push(Recipe { kind: s(r, 0), w: n(r, 1) as u32, h: n(r, 2) as u32, out: Stack { id: n(r, 3) as u32, variant: n(r, 4) as u32, count: n(r, 5) as u32 }, known: b(r, 6), cells });
+            }
+            out
+        }
+        /// Les recettes qui donnent l'objet d'une case (`uses` faux), ou qui s'en servent.
+        pub fn recipes_at(slot: &str, uses: bool) -> Vec<Recipe> {
+            recipes(call(op::E_RECIPES, &[if uses { "usages" } else { "pour" }.into(), slot.into()]))
+        }
+        /// La même chose pour un genre d'objet.
+        pub fn recipes_of(id: u32, variant: u32, uses: bool) -> Vec<Recipe> {
+            recipes(call(op::E_RECIPES, &[if uses { "usages" } else { "pour" }.into(), (id as f64).into(), (variant as f64).into()]))
+        }
+        /// Les objets du jeu (numéro, mot, nom) d'un onglet de l'inventaire créatif, ou tous (`None`).
+        pub fn items(tab: Option<u32>) -> Vec<(u32, String, String)> {
+            call(op::E_ITEMS, &[tab.map_or(-1.0, |t| t as f64).into()]).chunks_exact(3).map(|c| (n(c, 0) as u32, s(c, 1), s(c, 2))).collect()
+        }
+        /// Les noms des onglets de l'inventaire créatif.
+        pub fn tabs() -> Vec<String> {
+            call(op::E_TABS, &[]).iter().map(|v| if let Val::Str(t) = v { t.clone() } else { String::new() }).collect()
+        }
+        /// Une offre d'un marchand : prix, second prix (id 0 : aucun), objet, épuisée.
+        #[derive(Clone, Copy, Debug, PartialEq, Default)]
+        pub struct Offer {
+            pub cost: Stack,
+            pub cost2: Stack,
+            pub out: Stack,
+            pub sold_out: bool,
+        }
+        /// Le marchand ouvert : titre, niveau, offres.
+        pub fn trades() -> Option<(String, u32, Vec<Offer>)> {
+            let v = call(op::E_TRADES, &[]);
+            if !matches!(v.first(), Some(Val::Str(_))) {
+                return None;
+            }
+            let st = |c: &[Val], i: usize| Stack { id: n(c, i) as u32, variant: 0, count: n(c, i + 1) as u32 };
+            let offers = v[2..].chunks_exact(7).map(|c| Offer { cost: st(c, 0), cost2: st(c, 2), out: st(c, 4), sold_out: b(c, 6) }).collect();
+            Some((s(&v, 0), n(&v, 1) as u32, offers))
+        }
+        /// Un exploit de l'emaki.
+        #[derive(Clone, Debug, PartialEq, Default)]
+        pub struct Exploit {
+            pub key: String,
+            /// 0 Histoire, 1 Aventure, 2 Yomi, 3 Takamagahara, 4 Élevage.
+            pub tab: u32,
+            pub parent: String,
+            pub icon: u32,
+            pub title: String,
+            pub desc: String,
+            /// 0 ouvrage, 1 but, 2 épreuve.
+            pub frame: u32,
+            pub hidden: bool,
+            pub done: bool,
+            pub have: u32,
+            pub need: u32,
+        }
+        /// Tous les exploits ; `None` tant que l'emaki n'est pas venu du serveur (`ask("exploits")`).
+        pub fn exploits() -> Option<Vec<Exploit>> {
+            let v = call(op::E_EXPLOITS, &[]);
+            if v.len() < 11 {
+                return None;
+            }
+            Some(
+                v.chunks_exact(11)
+                    .map(|c| Exploit { key: s(c, 0), tab: n(c, 1) as u32, parent: s(c, 2), icon: n(c, 3) as u32, title: s(c, 4), desc: s(c, 5), frame: n(c, 6) as u32, hidden: b(c, 7), done: b(c, 8), have: n(c, 9) as u32, need: n(c, 10) as u32 })
+                    .collect(),
+            )
+        }
+        /// Ce qui manque encore à un exploit qui se coche un à un.
+        pub fn missing(key: &str) -> Vec<String> {
+            call(op::E_MISSING, &[key.into()]).iter().map(|v| if let Val::Str(t) = v { t.clone() } else { String::new() }).collect()
+        }
+        /// Demande au serveur l'emaki (« exploits ») ou le carnet (« statistiques »).
+        pub fn ask(what: &str) {
+            call(op::E_ASK, &[what.into()]);
+        }
+        /// Le carnet : (nom, valeur écrite, valeur) ; (numéro, nom, [minés, fabriqués, utilisés, usés, ramassés,
+        /// jetés]) ; (nom, tuées, qui ont tué le joueur).
+        #[derive(Clone, Debug, PartialEq, Default)]
+        pub struct Stats {
+            pub general: Vec<(String, String, f64)>,
+            pub items: Vec<(u32, String, [u32; 6])>,
+            pub mobs: Vec<(String, u32, u32)>,
+        }
+        /// Le carnet ; `None` tant qu'il n'est pas venu du serveur (`ask("statistiques")`).
+        pub fn stats() -> Option<Stats> {
+            let v = call(op::E_STATS, &[]);
+            if !matches!(v.first(), Some(Val::Num(_))) {
+                return None;
+            }
+            let mut st = Stats::default();
+            let mut i = 0;
+            for _ in 0..n(&v, i) as usize {
+                st.general.push((s(&v, i + 1), s(&v, i + 2), n(&v, i + 3)));
+                i += 3;
+            }
+            i += 1;
+            for _ in 0..n(&v, i) as usize {
+                let cols = [3, 4, 5, 6, 7, 8].map(|k| n(&v, i + k) as u32);
+                st.items.push((n(&v, i + 1) as u32, s(&v, i + 2), cols));
+                i += 8;
+            }
+            i += 1;
+            for _ in 0..n(&v, i) as usize {
+                st.mobs.push((s(&v, i + 1), n(&v, i + 2) as u32, n(&v, i + 3) as u32));
+                i += 3;
+            }
+            Some(st)
         }
     }
 }
