@@ -1,0 +1,12 @@
+{
+  "id": "effets",
+  "name": "Effets détaillés",
+  "version": "1.0.0",
+  "description": "En haut à droite : chaque effet avec son nom, son niveau, le temps qu'il lui reste et une barre qui se vide.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "barres", "nom": "Barres de durée", "type": "interrupteur", "defaut": true},
+    {"cle": "noms", "nom": "Noms", "type": "interrupteur", "defaut": true}
+  ]
+}

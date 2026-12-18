@@ -1,0 +1,13 @@
+{
+  "id": "inventaire",
+  "name": "Inventaire à l'écran",
+  "version": "1.0.0",
+  "description": "Le sac toujours visible : ses 27 cases en petit, avec les nombres, au-dessus de la barre rapide ou en bas à gauche.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "barre", "nom": "Au-dessus de la barre rapide", "type": "interrupteur", "defaut": true},
+    {"cle": "vides", "nom": "Cases vides", "type": "interrupteur", "defaut": true},
+    {"cle": "opacite", "nom": "Fond", "type": "nombre", "defaut": 0.45, "min": 0, "max": 1, "pas": 0.05, "unite": "%"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "objets-ramasses",
+  "name": "Objets ramassés",
+  "version": "1.0.0",
+  "description": "À droite : chaque objet ramassé apparaît un instant, avec son icône et combien on en a pris.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "duree", "nom": "Durée", "type": "nombre", "defaut": 5, "min": 2, "max": 15, "pas": 1, "unite": " s"},
+    {"cle": "total", "nom": "Total porté", "type": "interrupteur", "defaut": true}
+  ]
+}

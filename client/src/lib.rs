@@ -417,6 +417,9 @@ struct MobView {
     rock: f32,
     /// G23 : l'allure d'un yoroi-kake (drapeaux, pose en degres, main gauche), si elle n'est pas celle de depart.
     stand: Option<Box<(u8, [[i16; 3]; 6], u16)>>,
+    /// Sa vie et sa vie maximale (`ServerMsg::MobHealth`), pour les extensions ; rien tant que le serveur ne l'a
+    /// pas dite.
+    health: Option<[f32; 2]>,
 }
 
 struct ProjView {
@@ -2368,6 +2371,8 @@ pub struct App {
     bag_sel: Option<(shared::proto::SlotRef, usize)>,
     /// La creature sous le viseur (son nom s'y lit).
     aimed_mob: Option<u32>,
+    /// Le joueur vise, s'il passe devant le bloc ou la creature (lu par les extensions).
+    aimed_player: Option<u32>,
     cont: Vec<Slot>,
     cont_prog: [f32; 2],
     hp: f32,
@@ -2735,6 +2740,7 @@ impl App {
             unbag_t: 0.0,
             bag_sel: None,
             aimed_mob: None,
+            aimed_player: None,
             cont: Vec::new(),
             cont_prog: [0.0; 2],
             hp: 20.0,
@@ -2930,6 +2936,7 @@ impl App {
                 ServerMsg::Emaki { progress } => self.emaki = Some(progress),
                 ServerMsg::Exploit { key } => {
                     if let Some(e) = shared::emaki::find(&key) {
+                        self.ext_event("exploit", vec![shared::script::Val::Str(key.clone()), shared::script::Val::Str(e.title.into())]);
                         if let Some(p) = self.emaki.as_mut() {
                             p.done.insert(key.clone(), true);
                         }
@@ -2948,6 +2955,9 @@ impl App {
                         // Le flotteur plonge : ca mord.
                         if bite && !self.hooks.get(&id).is_some_and(|h| h.1) {
                             audio::play_at("plouf", at, 0.7);
+                            if id == self.me {
+                                self.ext_event("bite", Vec::new());
+                            }
                         }
                         self.hooks.insert(id, (at, bite));
                     }
@@ -3373,6 +3383,7 @@ impl App {
                     if hp < self.hp - 0.01 && self.joined {
                         self.hurt_t = 0.4;
                         audio::play("blessure", 0.9);
+                        self.ext_event("hurt", vec![shared::script::Val::Num((self.hp - hp) as f64), shared::script::Val::Num(hp as f64)]);
                     }
                     if hunger > self.hunger + 0.4 && self.joined {
                         audio::play("mange", 0.8);
@@ -3470,6 +3481,7 @@ impl App {
                 ServerMsg::Ping { n } => self.net.send(ClientMsg::Pong { n }),
                 ServerMsg::Tab { players } => self.tab = players,
                 ServerMsg::Died { message, score } => {
+                    self.ext_event("death", vec![shared::script::Val::Str(message.clone())]);
                     self.died = Some((message, score));
                     (self.death_t, self.death_confirm) = (0.0, false);
                 }
@@ -3484,8 +3496,9 @@ impl App {
                 }
                 ServerMsg::DropRemove { id } => {
                     // Disparu tout pres de nous : on vient de le ramasser.
-                    if self.drops.remove(&id).is_some_and(|d| d.pos.distance(self.pos + Vec3::Y * 0.8) < 2.2) {
+                    if let Some(d) = self.drops.remove(&id).filter(|d| d.pos.distance(self.pos + Vec3::Y * 0.8) < 2.2) {
                         audio::play("ramasse", 0.6);
+                        self.ext_dropped(d.item);
                     }
                 }
                 ServerMsg::Info { text } => self.info = Some((text, 4.0)),
@@ -3505,7 +3518,7 @@ impl App {
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { step_n: i32::MIN, kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, stand });
+                    self.mobs.insert(id, MobView { step_n: i32::MIN, kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, stand, health: None });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -3764,6 +3777,11 @@ impl App {
                 }
                 ServerMsg::Boss { hp, kind } => self.boss = hp.map(|h| (h as f32, kind)),
                 ServerMsg::RaidBar { bar } => self.raid = bar,
+                ServerMsg::MobHealth { id, hp, max } => {
+                    if let Some(m) = self.mobs.get_mut(&id) {
+                        m.health = Some([hp, max]);
+                    }
+                }
                 ServerMsg::MobFire { id, on } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
                         m.fire = on;
@@ -3842,6 +3860,9 @@ impl App {
                     let (b, m) = self.world.block(c.x, c.y, c.z);
                     sounds::lieu(b, m);
                     sounds::server(kind, pitch, at);
+                    if kind == shared::proto::sound::OMAMORI && at.distance(self.pos) < 3.0 {
+                        self.ext_event("totem", Vec::new());
+                    }
                     if kind == shared::proto::sound::EXPLOSION {
                         self.tsubu_with(|r, out| tsubu::explosion(at, r, out));
                     }
@@ -5865,6 +5886,7 @@ impl App {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|(t, _)| mob.is_none_or(|(mt, _)| *t < mt));
+        self.aimed_player = rival.map(|(_, id)| id);
         if let Some((_, id)) = rival {
             self.target = None;
             self.dig = None;
@@ -5882,6 +5904,7 @@ impl App {
                 self.swing = SWING;
                 self.swing_told = true;
                 self.net.send(ClientMsg::Hit { id, sprint });
+                self.ext_hit(id);
             }
             return;
         }
@@ -5903,6 +5926,7 @@ impl App {
                 self.swing = SWING;
                 self.swing_told = true;
                 self.net.send(ClientMsg::Attack { id, sprint });
+                self.ext_hit(id);
             }
             // G105 : l'arc, le kunai se posent aussi dans une tokonoma.
             if inp.rmb_click && (!ranged || self.mobs.get(&id).is_some_and(|m| shared::kakeru::frame(m.kind))) {

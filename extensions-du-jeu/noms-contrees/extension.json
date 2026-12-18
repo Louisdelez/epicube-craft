@@ -1,0 +1,12 @@
+{
+  "id": "noms-contrees",
+  "name": "Noms des contrées",
+  "version": "1.0.0",
+  "description": "En entrant dans une autre contrée ou un autre monde, son nom s'écrit en grand au milieu de l'écran, puis s'efface.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "mondes", "nom": "Seulement les mondes", "type": "interrupteur", "defaut": false},
+    {"cle": "duree", "nom": "Durée", "type": "nombre", "defaut": 4, "min": 2, "max": 10, "pas": 1, "unite": " s"}
+  ]
+}

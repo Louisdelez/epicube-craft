@@ -40,7 +40,14 @@ pub const NIGHT: &str = "vision-nocturne";
 /// Une extension est-elle allumee ? (Allumee tant qu'on ne l'a pas eteinte, sauf si son extension.json dit
 /// `"allumee": false`.)
 pub fn on(st: &Settings, id: &str) -> bool {
-    st.extensions.get(id).copied().unwrap_or_else(|| default_on(id))
+    forced().iter().any(|f| f == id) || st.extensions.get(id).copied().unwrap_or_else(|| default_on(id))
+}
+
+/// Aide au developpement : `EPICUBE_EXTENSIONS=visee,effets` allume ces extensions pour la session, sans rien
+/// ecrire dans les reglages.
+fn forced() -> &'static [String] {
+    static FORCED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    FORCED.get_or_init(|| std::env::var("EPICUBE_EXTENSIONS").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
 }
 
 fn default_on(id: &str) -> bool {
@@ -284,7 +291,8 @@ pub fn scan() -> Vec<Installed> {
 thread_local! {
     static BUILTINS: Vec<Installed> = {
         // Les extensions du jeu, dans l'ordre ou le joueur les connait.
-        let order = ["boussole", MINIMAP, "images-ping", NIGHT, "equipement"];
+        // Les suivantes lisent la place que prennent les premieres (`Taken`) : elles passent apres.
+        let order = ["boussole", MINIMAP, "images-ping", NIGHT, "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos"];
         let mut v = scan_dir(Path::new(GAME_DIR), true);
         v.sort_by_key(|i| order.iter().position(|o| *o == i.id).unwrap_or(order.len()));
         v
@@ -568,7 +576,67 @@ mod eop {
     pub const COUNT: u32 = 517;
     pub const OFFHAND: u32 = 518;
     pub const PLAYER_POS: u32 = 519;
+    // Vague 1 du plan des extensions (`docs/plan-extensions.md`) : C1, l'etat du joueur.
+    pub const XP: u32 = 520;
+    pub const AIR: u32 = 521;
+    pub const ARMOR_POINTS: u32 = 522;
+    pub const ABSORPTION: u32 = 523;
+    pub const EFFECTS: u32 = 524;
+    pub const COOLDOWN: u32 = 525;
+    pub const USING: u32 = 526;
+    pub const SLOT: u32 = 527;
+    pub const SELECTED: u32 = 528;
+    pub const MOTION: u32 = 529;
+    pub const STATE: u32 = 530;
+    pub const MOUNT: u32 = 531;
+    pub const BIOME: u32 = 532;
+    pub const LIGHT: u32 = 533;
+    pub const PLAYERS: u32 = 534;
+    // C2, la visee ; C3, les entites ; C4, les blocs ; C6, le HUD du jeu.
+    pub const TARGET: u32 = 535;
+    pub const ENTITIES: u32 = 536;
+    pub const BLOCK: u32 = 537;
+    pub const HIDE: u32 = 538;
+    pub const LAYOUT: u32 = 539;
 }
+
+/// Les elements du HUD du jeu qu'une extension peut masquer pour dessiner les siens (`Hide`).
+pub(crate) mod hide {
+    pub const CROSSHAIR: u16 = 1;
+    pub const HEALTH: u16 = 1 << 1;
+    pub const FOOD: u16 = 1 << 2;
+    pub const ARMOR: u16 = 1 << 3;
+    pub const AIR: u16 = 1 << 4;
+    pub const EFFECTS: u16 = 1 << 5;
+    pub const MOUNT: u16 = 1 << 6;
+    pub const XP: u16 = 1 << 7;
+    pub const DEBUG: u16 = 1 << 8;
+    pub const PLAYERS: u16 = 1 << 9;
+    pub const INDICATOR: u16 = 1 << 10;
+    pub const ITEM_NAME: u16 = 1 << 11;
+
+    /// Le nom d'un element, tel que l'extension l'ecrit.
+    pub fn by_name(name: &str) -> Option<u16> {
+        Some(match name {
+            "viseur" => CROSSHAIR,
+            "vie" => HEALTH,
+            "faim" => FOOD,
+            "armure" => ARMOR,
+            "air" => AIR,
+            "effets" => EFFECTS,
+            "monture" => MOUNT,
+            "experience" => XP,
+            "f3" => DEBUG,
+            "joueurs" => PLAYERS,
+            "indicateur" => INDICATOR,
+            "nom-objet" => ITEM_NAME,
+            _ => return None,
+        })
+    }
+}
+
+/// Les evenements qu'un jeu en cours peut mettre en file pour les extensions, au plus, entre deux images.
+const MAX_QUEUED: usize = 256;
 
 /// La place que les extensions ont prise a l'ecran (en pixels), et ce qu'elles demandent au jeu, pour une image.
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -585,6 +653,8 @@ pub(crate) struct Layout {
     pub corner: (f32, f32),
     /// La lumiere de la vision nocturne, si une extension l'allume.
     pub night: Option<f32>,
+    /// Les elements du HUD du jeu que les extensions masquent (`hide`).
+    pub hide: u16,
 }
 
 thread_local! {
@@ -646,6 +716,20 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
             eop::NIGHT => {
                 next.borrow_mut().night = Some(num(a, 0).unwrap_or(1.0).clamp(0.0, 1.0) as f32);
                 return Ok(Vec::new());
+            }
+            eop::HIDE => {
+                let Some(Val::Str(name)) = a.first() else {
+                    return Err("hide(élément) : un texte est attendu".into());
+                };
+                let bit = hide::by_name(name).ok_or_else(|| format!("hide : « {name} » inconnu (viseur, vie, faim, armure, air, effets, monture, experience, f3, joueurs, indicateur, nom-objet)"))?;
+                next.borrow_mut().hide |= bit;
+                return Ok(Vec::new());
+            }
+            // La place deja prise par les extensions passees avant elle a cette image (`Reserve`), en points.
+            eop::LAYOUT => {
+                let l = next.borrow();
+                let k = k.max(1e-3);
+                return Ok(vec![n(l.top / k), n(l.top_left / k), n(l.right / k), l.toasts.map_or(Val::Num(-1.0), |t| n(t / k)), n(l.corner.0 / k), n(l.corner.1 / k)]);
             }
             eop::RESERVE => {
                 let (x, y) = (num(a, 1).unwrap_or(0.0).clamp(0.0, 4096.0) as f32 * k, num(a, 2).unwrap_or(0.0).clamp(0.0, 4096.0) as f32 * k);
@@ -731,6 +815,90 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                     let (text, ver) = app.map_cols(x.floor() as i32, z.floor() as i32, w, d, num(a, 4).map(|c| c.floor() as i32), num(a, 5));
                     vec![text.map_or(Val::Nil, Val::Str), Val::Num(ver as f64)]
                 }
+                eop::XP => vec![Val::Num(app.xp_level as f64), n(app.xp_progress)],
+                eop::AIR => vec![n(app.air.clamp(0.0, 10.0)), Val::Num(10.0)],
+                eop::ARMOR_POINTS => {
+                    let (points, toughness) = app.armor_points();
+                    vec![n(points), n(toughness)]
+                }
+                eop::ABSORPTION => vec![n(app.absorb)],
+                eop::EFFECTS => app
+                    .effects
+                    .iter()
+                    .filter_map(|&(k, amp, ticks)| {
+                        let d = shared::effects::def_of(k)?;
+                        let secs = if ticks < 0.0 { -1.0 } else { (ticks / 20.0) as f64 };
+                        Some([Val::Str(d.name.to_string()), Val::Num(amp as f64 + 1.0), Val::Num(secs), Val::Num(d.color as f64), Val::Bool(d.category != shared::effects::Category::Bad)])
+                    })
+                    .flatten()
+                    .collect(),
+                eop::COOLDOWN => vec![n(app.attack_ready())],
+                eop::USING => match app.using() {
+                    Some((what, k)) => vec![Val::Str(what.into()), n(k)],
+                    None => vec![Val::Nil],
+                },
+                eop::SLOT => {
+                    let i = match num(a, 0) {
+                        Some(i) if (0.0..36.0).contains(&i) => i as usize,
+                        _ => return Err("slot(i) : i va de 0 à 35 (0 à 8 : la barre rapide)".into()),
+                    };
+                    item_vals(app.inv.get(i).copied().flatten())
+                }
+                eop::SELECTED => vec![Val::Num(app.sel as f64)],
+                eop::MOTION => vec![n(app.vel.x), n(app.vel.y), n(app.vel.z)],
+                eop::STATE => [
+                    app.on_ground,
+                    app.sneaking,
+                    app.sprinting,
+                    app.gliding,
+                    app.underwater,
+                    app.burning,
+                    app.sleep_at.is_some(),
+                    app.fly,
+                    app.riding.is_some(),
+                ]
+                .into_iter()
+                .map(Val::Bool)
+                .collect(),
+                eop::MOUNT => match app.mount() {
+                    Some((word, name, hp, jump)) => vec![
+                        Val::Str(word.into()),
+                        Val::Str(name),
+                        hp.map_or(Val::Num(-1.0), |h| n(h[0])),
+                        hp.map_or(Val::Num(-1.0), |h| n(h[1])),
+                        jump.map_or(Val::Num(-1.0), n),
+                    ],
+                    None => vec![Val::Nil],
+                },
+                eop::BIOME => {
+                    let here = app.abs(app.pos);
+                    let (x, z) = (num(a, 0).unwrap_or(here[0]), num(a, 1).unwrap_or(here[2]));
+                    vec![Val::Str(app.biome_name(x.floor() as i32, z.floor() as i32))]
+                }
+                eop::LIGHT => {
+                    let here = app.abs(app.pos + glam::Vec3::Y * 0.5);
+                    let p = [num(a, 0).unwrap_or(here[0]), num(a, 1).unwrap_or(here[1]), num(a, 2).unwrap_or(here[2])];
+                    match app.light_at(app.loc(p)) {
+                        [255, ..] => vec![Val::Nil],
+                        l => vec![Val::Num((l[0] / 17) as f64), Val::Num((l[1] / 17) as f64)],
+                    }
+                }
+                eop::PLAYERS => app
+                    .tab
+                    .iter()
+                    .flat_map(|(name, platform, ping, mode)| [Val::Str(name.clone()), Val::Num(*ping as f64), Val::Num(*mode as f64), Val::Num(*platform as f64)])
+                    .collect(),
+                eop::TARGET => app.target_vals(),
+                eop::ENTITIES => {
+                    let r = num(a, 0).unwrap_or(32.0).clamp(1.0, 128.0) as f32;
+                    app.entity_vals(r)
+                }
+                eop::BLOCK => {
+                    let (Some(x), Some(y), Some(z)) = (num(a, 0), num(a, 1), num(a, 2)) else {
+                        return Err("block(x, y, z) : des nombres sont attendus".into());
+                    };
+                    app.block_vals(x.floor() as i32, y.floor() as i32, z.floor() as i32)
+                }
                 _ => return Err(format!("fonction n° {code} inconnue de cette version du jeu")),
             })
         });
@@ -759,6 +927,19 @@ pub struct Runtime {
     next: Rc<RefCell<Layout>>,
     /// Lignes a ecrire dans le chat du joueur.
     chat: Vec<String>,
+    /// Les evenements du jeu en attente (voir `App::ext_event`), envoyes a la prochaine image.
+    pub(crate) queued: Vec<(&'static str, Vec<Val>)>,
+    /// L'heure (`App::clock`) du dernier « tick » envoye : vingt par seconde, comme le jeu.
+    tick_clock: f32,
+    /// La derniere contree annoncee (monde, nom), relue toutes les demi-secondes ; l'heure de la relecture.
+    biome: Option<(u8, String)>,
+    biome_clock: f32,
+    /// La fenetre du jeu ouverte a la derniere image (vide : aucune).
+    screen: String,
+    /// Les objets du sac a l'image d'avant (seulement si une extension ecoute « pickup »), et les ramassages
+    /// attendus : l'objet, jusqu'a quand, combien il y en avait.
+    counts: HashMap<u16, u32>,
+    pickups: Vec<(u16, f32, u32)>,
 }
 
 impl Runtime {
@@ -767,7 +948,7 @@ impl Runtime {
         let generation = GENERATION.load(Ordering::Relaxed);
         // Le choix du joueur, sinon l'etat d'origine lu dans le catalogue deja ouvert (`on` le relirait : le
         // catalogue serait emprunte deux fois et le jeu s'arreterait).
-        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| st.extensions.get(&i.id).copied().unwrap_or(i.on)).map(|i| i.id.clone()).collect());
+        let wanted: Vec<String> = with_catalog(|c| c.iter().filter(|i| forced().contains(&i.id) || st.extensions.get(&i.id).copied().unwrap_or(i.on)).map(|i| i.id.clone()).collect());
         if self.loaded.as_ref().is_some_and(|(g, ids)| *g == generation && *ids == wanted) {
             return;
         }
@@ -854,6 +1035,16 @@ thread_local! {
     static MAP_CACHE: RefCell<MapCache> = RefCell::new(MapCache::default());
 }
 
+/// Un nom sans son article (« un cerf » -> « cerf »), tel qu'une extension l'affiche.
+fn bare(label: &str) -> String {
+    for article in ["un ", "une ", "le ", "la ", "les ", "des ", "l'", "l’"] {
+        if let Some(rest) = label.strip_prefix(article) {
+            return rest.to_string();
+        }
+    }
+    label.to_string()
+}
+
 /// Le cap, en degres : 0 au nord (-Z), 90 a l'est (+X), comme les boussoles.
 fn bearing(yaw: f32) -> f32 {
     yaw.sin().atan2(-yaw.cos()).to_degrees().rem_euclid(360.0)
@@ -864,6 +1055,58 @@ fn mul(c: [u8; 3], k: f32) -> [u8; 3] {
 }
 
 impl App {
+    /// Les evenements qui se lisent dans l'etat du jeu : la contree ou l'on entre (« biome »), la fenetre qui
+    /// s'ouvre ou se ferme (« screen »). Lus seulement si une extension les ecoute.
+    fn ext_watch(&mut self) {
+        let listens = |e: &str| self.ext.borrow().running.iter().any(|r| r.state.borrow().listens.contains(e));
+        if listens("screen") {
+            let screen = if self.chat.open {
+                "chat".to_string()
+            } else if self.window != shared::proto::WindowKind::None {
+                format!("{:?}", self.window).to_lowercase()
+            } else {
+                String::new()
+            };
+            if self.ext.borrow().screen != screen {
+                self.ext.borrow_mut().screen = screen.clone();
+                self.ext_event("screen", vec![Val::Str(screen)]);
+            }
+        }
+        if listens("pickup") {
+            let pending = std::mem::take(&mut self.ext.borrow_mut().pickups);
+            let mut keep = Vec::new();
+            for (item, until, before) in pending {
+                let now = self.count_of(item);
+                if now > before {
+                    let word = shared::commands::item_word(item);
+                    self.ext_event("pickup", vec![Val::Str(word), Val::Str(shared::items::name(item)), Val::Num((now - before) as f64), Val::Num(item as f64)]);
+                } else if self.clock < until {
+                    keep.push((item, until, before));
+                }
+            }
+            let mut counts = HashMap::new();
+            for st in self.inv.iter().flatten().chain(self.offhand.iter()) {
+                *counts.entry(st.id).or_insert(0) += st.n as u32;
+            }
+            let mut rt = self.ext.borrow_mut();
+            rt.pickups = keep;
+            rt.counts = counts;
+        } else {
+            self.ext.borrow_mut().pickups.clear();
+        }
+        if listens("biome") && self.clock - self.ext.borrow().biome_clock >= 0.5 {
+            let here = self.abs(self.pos);
+            let now = (self.dim, self.biome_name(here[0].floor() as i32, here[2].floor() as i32));
+            let mut rt = self.ext.borrow_mut();
+            rt.biome_clock = self.clock;
+            if rt.biome.as_ref() != Some(&now) {
+                rt.biome = Some(now.clone());
+                drop(rt);
+                self.ext_event("biome", vec![Val::Str(now.1), Val::Num(now.0 as f64)]);
+            }
+        }
+    }
+
     /// La vision nocturne : une extension l'allume, et sa touche ne l'a pas eteinte.
     pub(crate) fn ext_night_vision(&self) -> bool {
         self.ext.borrow().layout.night.is_some() && !self.night_off
@@ -882,6 +1125,11 @@ impl App {
     /// La place que prennent les extensions en haut a gauche.
     pub(crate) fn ext_top_left(&self, _s: f32) -> f32 {
         self.ext.borrow().layout.top_left
+    }
+
+    /// Une extension masque-t-elle cet element du HUD du jeu (`hide`) ?
+    pub(crate) fn ext_hides(&self, bit: u16) -> bool {
+        self.ext.borrow().layout.hide & bit != 0
     }
 
     /// La place que prennent les extensions a droite (les effets se rangent a leur gauche).
@@ -903,6 +1151,184 @@ impl App {
     /// Combien le joueur en porte en tout (pour un objet sans usure : des blocs, des fleches...).
     fn count_of(&self, id: u16) -> u32 {
         self.inv.iter().flatten().chain(self.offhand.iter()).filter(|s| s.id == id).map(|s| s.n as u32).sum()
+    }
+
+    /// Le retour en garde de l'arme tenue, de 0 (on vient de frapper) a 1 (pret) ; 1 pour ce qui frappe sans attendre.
+    pub(crate) fn attack_ready(&self) -> f32 {
+        let held = self.inv.get(self.sel).copied().flatten().map(|st| st.id);
+        let mut weapon = shared::items::weapon(held);
+        weapon.speed = self.attack_speed(weapon.speed);
+        if weapon.speed >= 3.9 {
+            1.0
+        } else {
+            (self.since_hit * weapon.speed as f32).clamp(0.0, 1.0)
+        }
+    }
+
+    /// Ce que le joueur est en train d'utiliser, et ou il en est (0 a 1) : l'arc tendu, l'aliment entame, le hoko
+    /// charge, le bouclier leve ou abattu, la tōmegane.
+    pub(crate) fn using(&self) -> Option<(&'static str, f32)> {
+        let held = self.inv.get(self.sel).copied().flatten().map(|st| st.id);
+        Some(if self.draw_t > 0.0 {
+            ("arc", shared::items::draw_power(self.draw_t as f64) as f32)
+        } else if self.eat_t > 0.0 {
+            ("manger", (self.eat_t / 1.6).clamp(0.0, 1.0))
+        } else if self.charging {
+            ("hoko", 1.0)
+        } else if self.shield_off > 0.0 && held == Some(shared::items::SHIELD) {
+            ("bouclier-abattu", (1.0 - self.shield_off / 5.0).clamp(0.0, 1.0))
+        } else if self.blocking {
+            ("bouclier", 1.0)
+        } else if self.scope > 0.0 {
+            ("longue-vue", self.scope.clamp(0.0, 1.0))
+        } else {
+            return None;
+        })
+    }
+
+    /// La monture ou le vehicule ou l'on est assis : son mot, son nom, sa vie (vie, maximum) s'il en a une, et la
+    /// barre de saut (0 a 1) si elle saute.
+    pub(crate) fn mount(&self) -> Option<(&'static str, String, Option<[f32; 2]>, Option<f32>)> {
+        let id = self.riding?;
+        let m = self.mobs.get(&id)?;
+        let name = self.mob_names.get(&id).cloned().unwrap_or_else(|| bare(&shared::mobs::label(m.kind)));
+        let hp = self.steed_hp.or(m.health.filter(|_| !shared::mobs::vehicle(m.kind)));
+        let jump = self.steed_jumper.then(|| self.ride_charge.map_or(0.0, |t| shared::proto::ride_jump((t * shared::TPS as f32).ceil() as u32)));
+        Some((shared::commands::mob_word(m.kind), name, hp, jump))
+    }
+
+    /// Le nom du pays (surface), de la contree (Yomi) ou du ciel (Takamagahara) a cette colonne du monde.
+    pub(crate) fn biome_name(&self, x: i32, z: i32) -> String {
+        match self.dim {
+            0 => shared::gen::pays_at(self.world_seed, x, z).name().to_string(),
+            1 => shared::gen::yomi_biome(self.world_seed, x, z).name().to_string(),
+            _ => shared::takama::biome(self.world_seed, x, z).name().to_string(),
+        }
+    }
+
+    /// Ce que vise le joueur (voir `Target` dans le kit) : un joueur, une creature, un bloc, ou rien.
+    fn target_vals(&self) -> Vec<Val> {
+        if let Some((id, r)) = self.aimed_player.and_then(|id| self.others.get(&id).map(|r| (id, r))) {
+            return self.player_vals(id, r);
+        }
+        if let Some(id) = self.aimed_mob {
+            if let Some(v) = self.mob_vals(id) {
+                return v;
+            }
+        }
+        let Some((b, prev)) = self.target else { return vec![Val::Nil] };
+        let (blk, meta) = self.world.block(b.x, b.y, b.z);
+        let p = self.abs(b.as_vec3());
+        let n = prev - b;
+        let face = match (n.x, n.y, n.z) {
+            (0, 1, 0) => "haut",
+            (0, -1, 0) => "bas",
+            (0, 0, -1) => "nord",
+            (0, 0, 1) => "sud",
+            (1, 0, 0) => "est",
+            _ => "ouest",
+        };
+        let progress = self.dig.filter(|d| d.0 == b).and(self.dig_frac).unwrap_or(0.0);
+        let tool = match shared::items::best_tool(blk) {
+            Some(shared::items::PICK) => "pioche",
+            Some(shared::items::AXE) => "hache",
+            Some(shared::items::SHOVEL) => "pelle",
+            Some(shared::items::HOE) => "houe",
+            Some(shared::items::SWORD) => "katana",
+            _ => "",
+        };
+        let held = self.inv.get(self.sel).copied().flatten().map(|st| st.id);
+        vec![
+            Val::Str("bloc".into()),
+            Val::Str(shared::commands::item_word(blk)),
+            Val::Str(shared::items::name(blk)),
+            Val::Num(p[0].round()),
+            Val::Num(p[1].round()),
+            Val::Num(p[2].round()),
+            Val::Str(face.into()),
+            Val::Num(progress.clamp(0.0, 1.0) as f64),
+            Val::Str(tool.into()),
+            Val::Bool(shared::items::can_harvest_at(blk, meta, held)),
+            Val::Num(meta as f64),
+        ]
+    }
+
+    /// Une creature vue d'une extension : sorte, numero, mot, nom, position, vie et vie maximale.
+    fn mob_vals(&self, id: u32) -> Option<Vec<Val>> {
+        let m = self.mobs.get(&id)?;
+        let p = self.abs(m.shown);
+        let top = self.attr(true, id, shared::zokusei::MAX_HEALTH, shared::mobs::max_hp(m.kind));
+        let [hp, max] = m.health.map_or([top, top], |h| [h[0] as f64, h[1] as f64]);
+        let name = self.mob_names.get(&id).cloned().unwrap_or_else(|| bare(&shared::mobs::label(m.kind)));
+        let kind = if shared::mobs::hostile(m.kind) { "hostile" } else { "creature" };
+        Some(vec![Val::Str(kind.into()), Val::Num(id as f64), Val::Str(shared::commands::mob_word(m.kind).into()), Val::Str(name), Val::Num(p[0]), Val::Num(p[1]), Val::Num(p[2]), Val::Num(hp), Val::Num(max)])
+    }
+
+    /// Les joueurs, les creatures et les objets au sol a moins de `r` blocs, dix valeurs chacun (voir `Entities`).
+    fn entity_vals(&self, r: f32) -> Vec<Val> {
+        const MAX: usize = 512;
+        let mut out = Vec::new();
+        let near = |p: glam::Vec3| p.distance(self.pos) <= r;
+        for (id, o) in self.others.iter().filter(|(_, o)| near(o.shown)).take(MAX) {
+            let p = self.abs(o.shown);
+            out.extend([Val::Str("joueur".into()), Val::Num(*id as f64), Val::Str("joueur".into()), Val::Str(o.name.clone()), Val::Num(p[0]), Val::Num(p[1]), Val::Num(p[2]), Val::Num(-1.0), Val::Num(-1.0), Val::Num(-1.0)]);
+        }
+        for id in self.mobs.iter().filter(|(_, m)| near(m.shown)).map(|(id, _)| *id).take(MAX) {
+            if let Some(v) = self.mob_vals(id) {
+                out.extend(v);
+                out.push(Val::Num(-1.0));
+            }
+        }
+        for (id, d) in self.drops.iter().filter(|(_, d)| near(d.pos)).take(MAX) {
+            let p = self.abs(d.pos);
+            out.extend([Val::Str("objet".into()), Val::Num(*id as f64), Val::Str(shared::commands::item_word(d.item)), Val::Str(shared::items::name(d.item)), Val::Num(p[0]), Val::Num(p[1]), Val::Num(p[2]), Val::Num(-1.0), Val::Num(-1.0), Val::Num(d.age as f64)]);
+        }
+        out
+    }
+
+    /// Le bloc a cette case du monde : mot, nom, meta ; rien si son chunk n'est pas charge chez le joueur.
+    fn block_vals(&self, x: i32, y: i32, z: i32) -> Vec<Val> {
+        let p = self.loc([x as f64, y as f64, z as f64]);
+        let (lx, ly, lz) = (p.x.floor() as i32, y, p.z.floor() as i32);
+        if !self.world.chunks.contains_key(&(lx >> 4, lz >> 4)) {
+            return vec![Val::Nil];
+        }
+        let (b, m) = self.world.block(lx, ly, lz);
+        vec![Val::Str(shared::commands::item_word(b)), Val::Str(shared::items::name(b)), Val::Num(m as f64)]
+    }
+
+    /// Un objet au sol vient de disparaitre tout pres du joueur : s'il arrive dans son sac, c'est un ramassage
+    /// (« pickup »). Le compte d'avant est celui de l'image d'avant : le sac et l'objet changent au meme tick.
+    pub(crate) fn ext_dropped(&self, item: u16) {
+        let mut rt = self.ext.borrow_mut();
+        if rt.pickups.iter().all(|p| p.0 != item) {
+            let before = rt.counts.get(&item).copied().unwrap_or(0);
+            rt.pickups.push((item, self.clock + 1.0, before));
+        }
+    }
+
+    /// Le joueur frappe une creature ou un joueur (« hit »).
+    pub(crate) fn ext_hit(&self, id: u32) {
+        let vals = match self.others.get(&id) {
+            Some(r) => Some(self.player_vals(id, r)),
+            None => self.mob_vals(id),
+        };
+        if let Some(v) = vals {
+            self.ext_event("hit", v);
+        }
+    }
+
+    fn player_vals(&self, id: u32, r: &crate::Remote) -> Vec<Val> {
+        let p = self.abs(r.shown);
+        vec![Val::Str("joueur".into()), Val::Num(id as f64), Val::Str("joueur".into()), Val::Str(r.name.clone()), Val::Num(p[0]), Val::Num(p[1]), Val::Num(p[2]), Val::Num(-1.0), Val::Num(-1.0)]
+    }
+
+    /// Met un evenement en file pour les extensions qui l'ecoutent : il part a la prochaine image.
+    pub(crate) fn ext_event(&self, name: &'static str, args: Vec<Val>) {
+        let mut rt = self.ext.borrow_mut();
+        if self.joined && rt.queued.len() < MAX_QUEUED {
+            rt.queued.push((name, args));
+        }
     }
 
     /// La couleur et la hauteur d'une colonne vue d'en haut (ou du plafond `cave`, sous terre). None : pas chargee.
@@ -1077,13 +1503,27 @@ impl App {
         rt.layout = next;
     }
 
-    /// Les touches enfoncees en jeu, pour les extensions ; puis ce qu'elles ont ecrit dans le chat.
+    /// Les touches enfoncees en jeu, les evenements en file et les ticks, pour les extensions ; puis ce qu'elles ont
+    /// ecrit dans le chat.
     pub(crate) fn run_extensions(&mut self, keys: &[String]) {
-        if self.joined && !keys.is_empty() {
+        if self.joined {
+            self.ext_watch();
             let mut rt = self.ext.borrow_mut();
+            rt.sync(&self.opts);
             let _lent = Lend::new(self);
             for k in keys {
                 rt.emit("key", &[Val::Str(k.clone())]);
+            }
+            for (name, args) in std::mem::take(&mut rt.queued) {
+                rt.emit(name, &args);
+            }
+            // Vingt ticks par seconde ; apres une longue pause (chargement), on reprend sans rattraper.
+            if rt.tick_clock > self.clock || self.clock - rt.tick_clock > 1.0 {
+                rt.tick_clock = self.clock;
+            }
+            while self.clock - rt.tick_clock >= 0.05 {
+                rt.tick_clock += 0.05;
+                rt.emit("tick", &[]);
             }
             let lines: Vec<String> = rt.running.iter().flat_map(|r| std::mem::take(&mut r.state.borrow_mut().chat)).collect();
             rt.chat.extend(lines);
@@ -1130,20 +1570,71 @@ mod tests {
     fn les_extensions_du_jeu() {
         at_root();
         let ids: Vec<String> = builtins().into_iter().map(|b| b.id).collect();
-        assert_eq!(ids, ["boussole", "mini-carte", "images-ping", "vision-nocturne", "equipement"]);
+        assert_eq!(
+            ids,
+            ["boussole", "mini-carte", "images-ping", "vision-nocturne", "equipement", "visee", "effets", "objets-ramasses", "inventaire", "vie-armure", "monture", "recharge", "viseur", "noms-contrees", "ecran-infos"]
+        );
         let st = Settings::default();
-        // Toutes sont allumees, sauf la vision nocturne ; toutes ont des reglages.
-        assert!(on(&st, "boussole") && !on(&st, NIGHT) && on(&st, "une-extension-installee"));
+        // Les cinq premieres et la visee sont allumees, sauf la vision nocturne ; les autres de la vague 1 attendent
+        // qu'on les allume. Toutes ont des reglages.
+        assert!(on(&st, "boussole") && on(&st, "visee") && !on(&st, NIGHT) && !on(&st, "ecran-infos") && on(&st, "une-extension-installee"));
         assert!(builtins().iter().all(|b| b.params.len() >= 2 || b.id == NIGHT));
-        // Chacune se charge et passe une image sans partie (rien a lire du jeu) sans erreur.
+        // Chacune se charge, passe une image et recoit chaque evenement sans partie (rien a lire du jeu) sans erreur.
+        let events: [(&str, Vec<Val>); 11] = [
+            ("tick", vec![]),
+            ("pickup", vec![Val::Str("riz".into()), Val::Str("Riz".into()), Val::Num(3.0), Val::Num(300.0)]),
+            ("hurt", vec![Val::Num(2.0), Val::Num(18.0)]),
+            ("hit", vec![Val::Str("hostile".into()), Val::Num(7.0), Val::Str("oni".into()), Val::Str("oni".into()), Val::Num(0.0), Val::Num(64.0), Val::Num(0.0), Val::Num(12.0), Val::Num(20.0)]),
+            ("death", vec![Val::Str("Aiko tombe de trop haut".into())]),
+            ("exploit", vec![Val::Str("histoire/racine".into()), Val::Str("Le jeu".into())]),
+            ("biome", vec![Val::Str("Plaine".into()), Val::Num(0.0)]),
+            ("screen", vec![Val::Str("chest".into())]),
+            ("totem", vec![]),
+            ("bite", vec![]),
+            ("key", vec![Val::Str("KeyK".into())]),
+        ];
         for b in builtins() {
             let state = Rc::new(RefCell::new(State::default()));
             let next = Rc::new(RefCell::new(Layout::default()));
             let bytes = program_of(&b).unwrap_or_else(|| panic!("{} : extension.wasm absent", b.id));
             let mut script = Script::wasm(&bytes, api(&b.id, &state, &Rc::new(Cell::new(1.0)), &next), Side::Extension).unwrap();
             state.borrow_mut().screen = (640.0, 360.0);
+            for (name, args) in &events {
+                let mut a = vec![Val::Str((*name).into()), Val::Nil, Val::Nil];
+                a.extend(args.iter().cloned());
+                script.handle(kind::EVENT, &a, 500).unwrap_or_else(|e| panic!("{} ({name}) : {e}", b.id));
+            }
             script.handle(kind::EVENT, &[Val::Str("hud".into()), Val::Nil, Val::Nil], 500).unwrap_or_else(|e| panic!("{} : {e}", b.id));
+            // Hors partie, le mode de jeu se lit 0 (survie) : la vie au-dela de 20 prend la place des coeurs.
+            if b.id == "vie-armure" {
+                assert_eq!(next.borrow().hide, hide::HEALTH | hide::ARMOR);
+            }
+            // Le nom d'une contree s'ecrit en grand apres l'evenement « biome ».
+            if b.id == "noms-contrees" {
+                assert!(state.borrow().draws.iter().any(|d| matches!(d, Draw::Text { size, .. } if *size > 2.0)));
+            }
         }
+    }
+
+    #[test]
+    fn elements_du_hud() {
+        assert_eq!(hide::by_name("viseur"), Some(hide::CROSSHAIR));
+        assert_eq!(hide::by_name("f3"), Some(hide::DEBUG));
+        assert_eq!(hide::by_name("inconnu"), None);
+        // Un element inconnu est une erreur ; un connu se range dans la mise en page de l'image.
+        let state = Rc::new(RefCell::new(State::default()));
+        let next = Rc::new(RefCell::new(Layout::default()));
+        let f = api("essai", &state, &Rc::new(Cell::new(2.0)), &next);
+        assert!(f(eop::HIDE, &[Val::Str("rien".into())]).is_err());
+        f(eop::HIDE, &[Val::Str("faim".into())]).unwrap();
+        f(eop::RESERVE, &[Val::Str("haut".into()), Val::Num(24.0)]).unwrap();
+        assert_eq!(next.borrow().hide, hide::FOOD);
+        // La place prise se relit en points (l'echelle 2 la double a l'ecran).
+        let taken = f(eop::LAYOUT, &[]).unwrap();
+        assert_eq!(taken[0], Val::Num(24.0));
+        // Hors partie, ce qui se lit du jeu ne rend rien, sans erreur.
+        assert_eq!(f(eop::TARGET, &[]).unwrap(), vec![Val::Nil]);
+        assert!(f(eop::SLOT, &[Val::Num(40.0)]).is_err() || f(eop::SLOT, &[Val::Num(40.0)]).unwrap() == vec![Val::Nil]);
     }
 
     #[test]

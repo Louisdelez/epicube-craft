@@ -152,6 +152,26 @@ pub mod op {
     pub const E_OFFHAND: u32 = 518;
     /// Position exacte du joueur (x, y, z) et du monde chargé.
     pub const E_PLAYER_POS: u32 = 519;
+    pub const E_XP: u32 = 520;
+    pub const E_AIR: u32 = 521;
+    pub const E_ARMOR_POINTS: u32 = 522;
+    pub const E_ABSORPTION: u32 = 523;
+    pub const E_EFFECTS: u32 = 524;
+    pub const E_COOLDOWN: u32 = 525;
+    pub const E_USING: u32 = 526;
+    pub const E_SLOT: u32 = 527;
+    pub const E_SELECTED: u32 = 528;
+    pub const E_MOTION: u32 = 529;
+    pub const E_STATE: u32 = 530;
+    pub const E_MOUNT: u32 = 531;
+    pub const E_BIOME: u32 = 532;
+    pub const E_LIGHT: u32 = 533;
+    pub const E_PLAYERS: u32 = 534;
+    pub const E_TARGET: u32 = 535;
+    pub const E_ENTITIES: u32 = 536;
+    pub const E_BLOCK: u32 = 537;
+    pub const E_HIDE: u32 = 538;
+    pub const E_LAYOUT: u32 = 539;
 }
 
 /// Ce que le jeu demande au mod : traiter un événement, ou exécuter une commande.
@@ -1184,6 +1204,11 @@ pub mod client {
         pub fn text(x: f64, y: f64, text: &str, color: [f64; 4]) {
             call(op::C_TEXT, &[x.into(), y.into(), text.into(), color[0].into(), color[1].into(), color[2].into(), color[3].into()]);
         }
+        /// Un texte plus grand (ou plus petit) : `size` 1 pour la taille ordinaire, de 0,5 à 4. Sa largeur est
+        /// `text_width(text) * size`.
+        pub fn text_size(x: f64, y: f64, size: f64, text: &str, color: [f64; 4]) {
+            call(op::C_TEXT, &[x.into(), y.into(), text.into(), color[0].into(), color[1].into(), color[2].into(), color[3].into(), size.into()]);
+        }
         pub fn text_width(text: &str) -> f64 {
             match call(op::C_TEXT_WIDTH, &[text.into()])[..] {
                 [Val::Num(w)] => w,
@@ -1409,6 +1434,339 @@ pub mod client {
         /// « haut-gauche », « droite », « notifications », « bas-droite ».
         pub fn reserve(zone: &str, a: f64, b: f64) {
             call(op::E_RESERVE, &[zone.into(), a.into(), b.into()]);
+        }
+
+        // La vague 1 du plan des extensions : l'état du joueur, la visée, les entités, les blocs, le HUD du jeu
+        // et les événements.
+
+        fn n(v: &[Val], i: usize) -> f64 {
+            match v.get(i) {
+                Some(Val::Num(n)) => *n,
+                _ => 0.0,
+            }
+        }
+        fn s(v: &[Val], i: usize) -> String {
+            match v.get(i) {
+                Some(Val::Str(t)) => t.clone(),
+                _ => String::new(),
+            }
+        }
+        fn b(v: &[Val], i: usize) -> bool {
+            matches!(v.get(i), Some(Val::Bool(true)))
+        }
+
+        /// Le niveau d'expérience et l'avancée vers le suivant (0 à 1).
+        pub fn xp() -> (u32, f64) {
+            let (l, p) = two(call(op::E_XP, &[]));
+            (l as u32, p)
+        }
+        /// L'air qui reste sous l'eau, en bulles, et le plein (10).
+        pub fn air() -> (f64, f64) {
+            two(call(op::E_AIR, &[]))
+        }
+        /// Les points d'armure et la robustesse.
+        pub fn armor_points() -> (f64, f64) {
+            two(call(op::E_ARMOR_POINTS, &[]))
+        }
+        /// La vie dorée (absorption), en points.
+        pub fn absorption() -> f64 {
+            num(call(op::E_ABSORPTION, &[]))
+        }
+
+        /// Un effet sur le joueur.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Effect {
+            pub name: String,
+            /// 1 pour un effet de niveau I.
+            pub level: u32,
+            /// Ce qui reste, en secondes ; -1 : sans fin.
+            pub seconds: f64,
+            /// 0xRRGGBB.
+            pub color: u32,
+            /// Faux pour un effet néfaste.
+            pub good: bool,
+        }
+        /// Les effets du joueur.
+        pub fn effects() -> Vec<Effect> {
+            call(op::E_EFFECTS, &[])
+                .chunks_exact(5)
+                .map(|c| Effect { name: s(c, 0), level: n(c, 1) as u32, seconds: n(c, 2), color: n(c, 3) as u32, good: b(c, 4) })
+                .collect()
+        }
+        /// Le retour en garde de l'arme tenue : 0 juste après un coup, 1 prête.
+        pub fn cooldown() -> f64 {
+            num(call(op::E_COOLDOWN, &[]))
+        }
+        /// Ce que le joueur utilise (« arc », « manger », « hoko », « bouclier », « bouclier-abattu »,
+        /// « longue-vue ») et où il en est, de 0 à 1.
+        pub fn using() -> Option<(String, f64)> {
+            match &call(op::E_USING, &[])[..] {
+                [Val::Str(w), Val::Num(k), ..] => Some((w.clone(), *k)),
+                _ => None,
+            }
+        }
+        /// La case `i` de l'inventaire : 0 à 8 la barre rapide, 9 à 35 le sac.
+        pub fn slot(i: u8) -> Option<Item> {
+            item(call(op::E_SLOT, &[(i as f64).into()]))
+        }
+        /// La case tenue de la barre rapide (0 à 8).
+        pub fn selected() -> u8 {
+            num(call(op::E_SELECTED, &[])) as u8
+        }
+        /// La vitesse du joueur, en blocs par seconde.
+        pub fn motion() -> [f64; 3] {
+            let v = call(op::E_MOTION, &[]);
+            [n(&v, 0), n(&v, 1), n(&v, 2)]
+        }
+
+        /// Ce que fait le joueur.
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct PlayerState {
+            pub on_ground: bool,
+            pub sneaking: bool,
+            pub sprinting: bool,
+            pub gliding: bool,
+            pub underwater: bool,
+            pub burning: bool,
+            pub sleeping: bool,
+            pub flying: bool,
+            pub riding: bool,
+        }
+        /// Ce que fait le joueur.
+        pub fn state() -> PlayerState {
+            let v = call(op::E_STATE, &[]);
+            PlayerState { on_ground: b(&v, 0), sneaking: b(&v, 1), sprinting: b(&v, 2), gliding: b(&v, 3), underwater: b(&v, 4), burning: b(&v, 5), sleeping: b(&v, 6), flying: b(&v, 7), riding: b(&v, 8) }
+        }
+
+        /// La monture ou le véhicule du joueur.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Steed {
+            pub word: String,
+            pub name: String,
+            /// -1 : un véhicule sans vie.
+            pub hp: f64,
+            pub max_hp: f64,
+            /// La barre de saut, 0 à 1 ; -1 : elle ne saute pas.
+            pub jump: f64,
+        }
+        /// La monture du joueur ; None s'il ne monte rien.
+        pub fn mount() -> Option<Steed> {
+            let v = call(op::E_MOUNT, &[]);
+            matches!(v.first(), Some(Val::Str(_))).then(|| Steed { word: s(&v, 0), name: s(&v, 1), hp: n(&v, 2), max_hp: n(&v, 3), jump: n(&v, 4) })
+        }
+        /// Le nom de la contrée où est le joueur.
+        pub fn biome() -> String {
+            text(call(op::E_BIOME, &[])).unwrap_or_default()
+        }
+        /// Le nom de la contrée en `x`, `z`.
+        pub fn biome_at(x: f64, z: f64) -> String {
+            text(call(op::E_BIOME, &[x.into(), z.into()])).unwrap_or_default()
+        }
+        /// La lumière des blocs et celle du ciel (0 à 15) là où est le joueur ; None hors du monde chargé.
+        pub fn light() -> Option<(u8, u8)> {
+            light_of(call(op::E_LIGHT, &[]))
+        }
+        /// La lumière en `x`, `y`, `z`.
+        pub fn light_at(x: f64, y: f64, z: f64) -> Option<(u8, u8)> {
+            light_of(call(op::E_LIGHT, &[x.into(), y.into(), z.into()]))
+        }
+        fn light_of(v: Vec<Val>) -> Option<(u8, u8)> {
+            match v[..] {
+                [Val::Num(a), Val::Num(b), ..] => Some((a as u8, b as u8)),
+                _ => None,
+            }
+        }
+
+        /// Un joueur de la partie, comme dans la liste des joueurs.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Player {
+            pub name: String,
+            /// En ms.
+            pub ping: i32,
+            /// 0 survie, 1 créatif, 2 aventure, 3 spectateur.
+            pub mode: u8,
+            pub platform: u8,
+        }
+        /// Les joueurs de la partie.
+        pub fn players() -> Vec<Player> {
+            call(op::E_PLAYERS, &[]).chunks_exact(4).map(|c| Player { name: s(c, 0), ping: n(c, 1) as i32, mode: n(c, 2) as u8, platform: n(c, 3) as u8 }).collect()
+        }
+
+        /// Ce que vise le joueur : un bloc, une créature ou un joueur.
+        #[derive(Clone, Debug, Default, PartialEq)]
+        pub struct Aim {
+            /// « bloc », « hostile », « creature » ou « joueur ».
+            pub kind: String,
+            pub id: u32,
+            pub word: String,
+            pub name: String,
+            pub pos: [f64; 3],
+            /// La vie d'une créature ; -1 pour un joueur ou un bloc.
+            pub hp: f64,
+            pub max_hp: f64,
+            /// Pour un bloc : la face visée (« haut », « bas », « nord », « sud », « est », « ouest »).
+            pub face: String,
+            /// Pour un bloc : le minage en cours, 0 à 1.
+            pub progress: f64,
+            /// Pour un bloc : l'outil qui le mine vite (« pioche », « hache », « pelle », « houe », « katana » ou vide).
+            pub tool: String,
+            /// Pour un bloc : l'objet tenu le récolte.
+            pub harvest: bool,
+            pub meta: u8,
+        }
+        fn aim(v: &[Val]) -> Option<Aim> {
+            let Some(Val::Str(kind)) = v.first() else { return None };
+            if kind == "bloc" && v.len() >= 11 {
+                return Some(Aim { kind: kind.clone(), word: s(v, 1), name: s(v, 2), pos: [n(v, 3), n(v, 4), n(v, 5)], hp: -1.0, max_hp: -1.0, face: s(v, 6), progress: n(v, 7), tool: s(v, 8), harvest: b(v, 9), meta: n(v, 10) as u8, ..Default::default() });
+            }
+            (v.len() >= 9).then(|| Aim { kind: kind.clone(), id: n(v, 1) as u32, word: s(v, 2), name: s(v, 3), pos: [n(v, 4), n(v, 5), n(v, 6)], hp: n(v, 7), max_hp: n(v, 8), ..Default::default() })
+        }
+        /// Ce que vise le joueur ; None s'il ne vise rien.
+        pub fn target() -> Option<Aim> {
+            aim(&call(op::E_TARGET, &[]))
+        }
+
+        /// Un joueur, une créature ou un objet au sol.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Entity {
+            /// « joueur », « hostile », « creature » ou « objet ».
+            pub kind: String,
+            pub id: u32,
+            pub word: String,
+            pub name: String,
+            pub pos: [f64; 3],
+            /// -1 : sans vie connue (joueurs, objets).
+            pub hp: f64,
+            pub max_hp: f64,
+            /// L'âge d'un objet au sol, en secondes (il disparaît à 300) ; -1 sinon.
+            pub age: f64,
+        }
+        /// Les joueurs, les créatures et les objets au sol à moins de `r` blocs (128 au plus).
+        pub fn entities(r: f64) -> Vec<Entity> {
+            call(op::E_ENTITIES, &[r.into()])
+                .chunks_exact(10)
+                .map(|c| Entity { kind: s(c, 0), id: n(c, 1) as u32, word: s(c, 2), name: s(c, 3), pos: [n(c, 4), n(c, 5), n(c, 6)], hp: n(c, 7), max_hp: n(c, 8), age: n(c, 9) })
+                .collect()
+        }
+
+        /// Un bloc du monde.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct BlockInfo {
+            pub word: String,
+            pub name: String,
+            pub meta: u8,
+        }
+        /// Le bloc en `x`, `y`, `z` ; None si cette partie du monde n'est pas chargée.
+        pub fn block(x: f64, y: f64, z: f64) -> Option<BlockInfo> {
+            let v = call(op::E_BLOCK, &[x.into(), y.into(), z.into()]);
+            matches!(v.first(), Some(Val::Str(_))).then(|| BlockInfo { word: s(&v, 0), name: s(&v, 1), meta: n(&v, 2) as u8 })
+        }
+        /// Masque pour cette image un élément du HUD du jeu, que l'extension dessine à sa façon : « viseur », « vie »,
+        /// « faim », « armure », « air », « effets », « monture », « experience », « f3 », « joueurs »,
+        /// « indicateur », « nom-objet ». À appeler dans `on_hud`, à chaque image.
+        pub fn hide(element: &str) {
+            call(op::E_HIDE, &[element.into()]);
+        }
+
+        /// La place que prennent déjà les extensions passées avant celle-ci à cette image (`reserve`), en points.
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Taken {
+            /// La hauteur prise en haut au milieu.
+            pub top: f64,
+            /// La hauteur prise en haut à gauche.
+            pub top_left: f64,
+            /// La largeur prise à droite.
+            pub right: f64,
+            /// Où commencent les notifications en haut à droite ; -1 : à leur place.
+            pub toasts: f64,
+            /// La hauteur et la largeur prises en bas à droite.
+            pub corner: (f64, f64),
+        }
+        /// La place que prennent déjà les autres extensions (celles du jeu passent les premières).
+        pub fn taken() -> Taken {
+            let v = call(op::E_LAYOUT, &[]);
+            Taken { top: n(&v, 0), top_left: n(&v, 1), right: n(&v, 2), toasts: n(&v, 3), corner: (n(&v, 4), n(&v, 5)) }
+        }
+
+        /// Vingt fois par seconde, comme le jeu.
+        pub fn on_tick(f: impl Fn() + 'static) {
+            on("tick", move |_| {
+                f();
+                true
+            });
+        }
+        /// Un objet que le joueur vient de ramasser.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Pickup {
+            pub word: String,
+            pub name: String,
+            pub count: u32,
+            pub id: u32,
+        }
+        /// Le joueur ramasse un objet.
+        pub fn on_pickup(f: impl Fn(Pickup) + 'static) {
+            on("pickup", move |a| {
+                f(Pickup { word: s(a, 0), name: s(a, 1), count: n(a, 2) as u32, id: n(a, 3) as u32 });
+                true
+            });
+        }
+        /// Le joueur perd de la vie : ce qu'il perd, et ce qui reste.
+        pub fn on_hurt(f: impl Fn(f64, f64) + 'static) {
+            on("hurt", move |a| {
+                f(n(a, 0), n(a, 1));
+                true
+            });
+        }
+        /// Le joueur frappe une créature ou un joueur.
+        pub fn on_hit(f: impl Fn(Aim) + 'static) {
+            on("hit", move |a| {
+                if let Some(t) = aim(a) {
+                    f(t);
+                }
+                true
+            });
+        }
+        /// Le joueur meurt ; le message dit comment.
+        pub fn on_death(f: impl Fn(&str) + 'static) {
+            on("death", move |a| {
+                f(&s(a, 0));
+                true
+            });
+        }
+        /// Le joueur réussit un exploit : sa clé, son titre.
+        pub fn on_exploit(f: impl Fn(&str, &str) + 'static) {
+            on("exploit", move |a| {
+                f(&s(a, 0), &s(a, 1));
+                true
+            });
+        }
+        /// Le joueur entre dans une autre contrée ou un autre monde (0 la surface, 1 Yomi, 2 Takamagahara).
+        pub fn on_biome(f: impl Fn(&str, u8) + 'static) {
+            on("biome", move |a| {
+                f(&s(a, 0), n(a, 1) as u8);
+                true
+            });
+        }
+        /// Une fenêtre du jeu s'ouvre (« chest », « crafting », « chat »...) ou se ferme (texte vide).
+        pub fn on_screen(f: impl Fn(&str) + 'static) {
+            on("screen", move |a| {
+                f(&s(a, 0));
+                true
+            });
+        }
+        /// Un omamori d'immortalité sauve le joueur.
+        pub fn on_totem(f: impl Fn() + 'static) {
+            on("totem", move |_| {
+                f();
+                true
+            });
+        }
+        /// Un poisson mord à la ligne du joueur.
+        pub fn on_bite(f: impl Fn() + 'static) {
+            on("bite", move |_| {
+                f();
+                true
+            });
         }
     }
 }

@@ -1,0 +1,12 @@
+{
+  "id": "visee",
+  "name": "Visée",
+  "version": "1.0.0",
+  "description": "En haut au milieu : ce que l'on vise, bloc, créature ou joueur, avec sa vie, l'outil qu'il faut et le minage en cours.",
+  "author": "Epicube",
+  "reglages": [
+    {"cle": "plantes", "nom": "Ignorer les plantes", "type": "interrupteur", "defaut": false},
+    {"cle": "outil", "nom": "Outil à prendre", "type": "interrupteur", "defaut": true},
+    {"cle": "decalage", "nom": "Écart en haut", "type": "nombre", "defaut": 4, "min": 0, "max": 120, "pas": 2, "unite": " pt"}
+  ]
+}

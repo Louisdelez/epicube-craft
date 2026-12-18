@@ -1,4 +1,5 @@
-// Images par seconde et ping : en haut à gauche, les images par seconde et la latence avec le serveur.
+// Images par seconde et ping : en haut à gauche, les images par seconde et la latence avec le serveur ; si on le
+// veut, celle de chaque joueur de la partie dessous.
 package main
 
 import (
@@ -42,7 +43,20 @@ func init() {
 				client.Rect(6+wa+gap/2, 5, 1, 6, client.White.Alpha(0.3))
 				client.Text(6+wa+gap, 4, b, grade(ping <= 80, ping <= 200))
 			}
-			client.Reserve("haut-gauche", 14, w+2)
+			bottom := 14.0
+			// Le ping des autres joueurs, sous le sien (Better Ping Display).
+			if client.Flag("joueurs") {
+				for _, p := range client.Players() {
+					line := p.Name + "  " + strconv.Itoa(p.Ping) + " ms"
+					lw := client.TextWidth(line)
+					client.Rect(2, 2+bottom, lw+8, 11, client.Shadow)
+					client.Text(6, 4+bottom, p.Name, client.White)
+					client.Text(6+client.TextWidth(p.Name+"  "), 4+bottom, strconv.Itoa(p.Ping)+" ms", grade(p.Ping <= 80, p.Ping <= 200))
+					bottom += 11
+					w = max(w, lw+8)
+				}
+			}
+			client.Reserve("haut-gauche", bottom, w+2)
 		})
 	})
 }

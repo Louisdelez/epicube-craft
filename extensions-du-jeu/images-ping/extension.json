@@ -1,10 +1,11 @@
 {
   "id": "images-ping",
   "name": "Images par seconde et ping",
-  "version": "2.0.0",
-  "description": "En haut à gauche : les images par seconde et la latence avec le serveur, en ms.",
+  "version": "2.1.0",
+  "description": "En haut à gauche : les images par seconde et la latence avec le serveur, en ms ; celle des autres joueurs si on le veut.",
   "author": "Epicube",
   "reglages": [
-    {"cle": "ping", "nom": "Ping", "type": "interrupteur", "defaut": true}
+    {"cle": "ping", "nom": "Ping", "type": "interrupteur", "defaut": true},
+    {"cle": "joueurs", "nom": "Ping des autres joueurs", "type": "interrupteur", "defaut": false}
   ]
 }

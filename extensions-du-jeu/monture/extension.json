@@ -1,0 +1,11 @@
+{
+  "id": "monture",
+  "name": "Monture",
+  "version": "1.0.0",
+  "description": "En selle : la vie de la monture au-dessus de la faim, sa vitesse et la barre de saut, sans cacher la faim ni l'expérience.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "vitesse", "nom": "Vitesse", "type": "interrupteur", "defaut": true}
+  ]
+}

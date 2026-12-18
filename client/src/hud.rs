@@ -1934,6 +1934,16 @@ impl App {
     /// Les effets en cours, en haut a droite : un ofuda par effet (une rangee pour les bienfaits, une autre pour les
     /// maux), son mon de la couleur de l'effet, son niveau ; il palit quand il lui reste moins de dix secondes. Avec
     /// l'inventaire ouvert, la liste ecrite (nom, niveau, temps).
+    /// Les points d'armure et la robustesse du joueur. G99 : les pieces aux modificateurs propres comptent par les
+    /// attributs du joueur.
+    pub(crate) fn armor_points(&self) -> (f32, f32) {
+        let plain: Vec<items::Slot> = self.armor.iter().map(|s| s.filter(|st| crate::kinchaku::rights(st).is_none_or(|r| r.attributes.is_empty()))).collect();
+        let (points, toughness, _) = items::defense(&plain);
+        let points = points + self.attr(false, self.me, shared::zokusei::ARMOR, 0.0);
+        let toughness = toughness + self.attr(false, self.me, shared::zokusei::ARMOR_TOUGHNESS, 0.0);
+        (points as f32, toughness as f32)
+    }
+
     fn draw_effects(&self, ui: &mut Ui, s: f32) {
         if self.window == WindowKind::None {
             // La mini-carte (extension) occupe le coin : les ofuda se rangent a sa gauche.
@@ -1989,7 +1999,7 @@ impl App {
         self.draw_overlays(ui);
         // F1 : en jeu, plus rien par-dessus le monde (ni barre, ni viseur, ni pseudos, ni chat).
         let bare = self.hide_hud && grabbed;
-        if !bare {
+        if !bare && !self.ext_hides(crate::extensions::hide::EFFECTS) {
             self.draw_effects(ui, s);
         }
 
@@ -2032,10 +2042,12 @@ impl App {
         if bare {
             return;
         }
+        use crate::extensions::hide;
         if grabbed && self.scope == 0.0 {
-            // Viseur : croix blanche cernee de noir, lisible sur tous les fonds.
+            // Viseur : croix blanche cernee de noir, lisible sur tous les fonds (sauf si une extension le redessine).
             let (cx, cy) = ((w / 2.0).floor(), (h / 2.0).floor());
-            for (o, col) in [(s, [0.0, 0.0, 0.0, 0.5]), (0.0, [1.0, 1.0, 1.0, 0.9])] {
+            let cross: &[(f32, [f32; 4])] = if self.ext_hides(hide::CROSSHAIR) { &[] } else { &[(s, [0.0, 0.0, 0.0, 0.5]), (0.0, [1.0, 1.0, 1.0, 0.9])] };
+            for &(o, col) in cross {
                 ui.rect(cx - 5.0 * s + o, cy - 0.5 * s + o, 10.0 * s, s, col);
                 ui.rect(cx - 0.5 * s + o, cy - 5.0 * s + o, s, 10.0 * s, col);
             }
@@ -2053,7 +2065,7 @@ impl App {
                 (weapon.speed < 3.9 && k < 1.0).then_some(k)
             };
             // L'indicateur d'attaque : sous le viseur (reglage 0) ; a cote de la barre rapide (1) ; aucun (2).
-            let gauge = gauge.filter(|_| self.attack_indicator == 0);
+            let gauge = gauge.filter(|_| self.attack_indicator == 0 && !self.ext_hides(hide::INDICATOR));
             if let Some(k) = gauge {
                 let (gx, gy) = (cx - 8.0 * s, cy + 8.0 * s);
                 ui.rect(gx - s, gy - s, 18.0 * s, 4.0 * s, [0.07, 0.06, 0.13, 0.8]);
@@ -2101,7 +2113,7 @@ impl App {
             }
         }
         // L'indicateur d'attaque a cote de la barre rapide : une petite epee qui se remplit.
-        if self.attack_indicator == 1 {
+        if self.attack_indicator == 1 && !self.ext_hides(hide::INDICATOR) {
             let held = self.inv.get(self.sel).copied().flatten().map(|st| st.id);
             let mut weapon = shared::items::weapon(held);
             weapon.speed = self.attack_speed(weapon.speed);
@@ -2133,7 +2145,9 @@ impl App {
         }
         // En selle sur une monture qui saute, la barre de saut remplace l'experience : elle se remplit tant que la
         // touche est tenue.
-        if self.steed_jumper {
+        // Une extension qui dessine la monture rend sa place a l'experience et a la faim (Better Mount HUD).
+        let own_steed = self.ext_hides(hide::MOUNT);
+        if self.steed_jumper && !own_steed {
             let (xw, xy) = (9.0 * cell, by - 5.0 * s);
             let charge = self.ride_charge.map_or(0.0, |t| shared::proto::ride_jump((t * shared::TPS as f32).ceil() as u32));
             ui.rect(bx, xy, xw, 2.0 * s, [0.08, 0.05, 0.04, 0.8]);
@@ -2148,7 +2162,7 @@ impl App {
                 ui.text(tx + s, xy - 8.0 * s + s, s, &text, [0.0, 0.0, 0.0, 0.8]);
                 ui.text(tx, xy - 8.0 * s, s, &text, [0.5, 1.0, 0.3, 1.0]);
             }
-        } else if !shared::rules::invulnerable(self.mode) && (self.xp_level > 0 || self.xp_progress > 0.0) {
+        } else if !shared::rules::invulnerable(self.mode) && (self.xp_level > 0 || self.xp_progress > 0.0) && !self.ext_hides(hide::XP) {
             let (xw, xy) = (9.0 * cell, by - 5.0 * s);
             ui.rect(bx, xy, xw, 2.0 * s, [0.05, 0.08, 0.05, 0.8]);
             ui.rect(bx, xy, (xw * self.xp_progress.clamp(0.0, 1.0)).floor(), 2.0 * s, [0.5, 1.0, 0.3, 1.0]);
@@ -2175,8 +2189,7 @@ impl App {
         let mortal = !shared::rules::invulnerable(self.mode);
         // Armure au-dessus de la vie, seulement quand on en porte.
         // G99 : les pieces aux modificateurs propres comptent par les attributs du joueur.
-        let plain: Vec<items::Slot> = self.armor.iter().map(|s| s.filter(|st| crate::kinchaku::rights(st).is_none_or(|r| r.attributes.is_empty()))).collect();
-        let points = (items::defense(&plain).0 + self.attr(false, self.me, shared::zokusei::ARMOR, 0.0) as f64) as f32;
+        let points = self.armor_points().0;
         // La vie renforcee ajoute des coeurs, par rangees de dix empilees (plus serrees quand il y en a beaucoup).
         let boost = self.fx(shared::effects::HEALTH_BOOST).map_or(0.0, |a| 4.0 * (a as f32 + 1.0));
         // G20 : la vie maximale de ses attributs.
@@ -2187,7 +2200,8 @@ impl App {
         let lift = (rows - 1) as f32 * spacing;
         // Les coeurs dores de l'absorption, au-dessus de la vie (l'armure monte d'une rangee).
         let gold = if self.absorb > 0.0 && mortal { 10.0 * s + lift } else { lift };
-        if self.absorb > 0.0 && mortal {
+        let (no_health, no_armor) = (self.ext_hides(hide::HEALTH), self.ext_hides(hide::ARMOR));
+        if self.absorb > 0.0 && mortal && !no_health {
             for i in 0..((self.absorb / 2.0).ceil() as usize).min(10) {
                 let x = bx + i as f32 * 8.0 * s;
                 let fill = ((self.absorb - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
@@ -2195,7 +2209,7 @@ impl App {
                 ui.hud(x, iy - gold, s, t::HEART_GOLD, 0, if fill < 1.0 { 5 } else { 9 }, WHITE);
             }
         }
-        if points > 0.0 && mortal {
+        if points > 0.0 && mortal && !no_armor {
             for i in 0..10 {
                 let x = bx + i as f32 * 8.0 * s;
                 ui.hud(x, iy - 10.0 * s - gold, s, t::ARMOR_EMPTY, 0, 9, WHITE);
@@ -2210,7 +2224,7 @@ impl App {
         let ticks = (self.clock * 20.0) as i64;
         let regen_at = self.fx(shared::effects::REGENERATION).map(|_| (ticks % (20.0 + boost + 5.0).ceil() as i64) as usize);
         let blink = self.hp_blink > 0.0 && ((self.hp_blink * 20.0) as i32 / 3) % 2 == 1;
-        for k in (0..hearts).filter(|_| mortal) {
+        for k in (0..hearts).filter(|_| mortal && !no_health) {
             let (i, row) = (k % 10, k / 10);
             let y = iy - row as f32 * spacing - if regen_at == Some(k) { 2.0 * s } else { 0.0 };
             // Les coeurs tremblent quand la vie est basse : 4 points au plus (Gui.renderHearts).
@@ -2245,7 +2259,7 @@ impl App {
             }
         }
         // En selle sur une monture vivante, ses coeurs remplacent la faim, par rangees de dix vers le haut.
-        if let Some([hp, max]) = self.steed_hp {
+        if let Some([hp, max]) = self.steed_hp.filter(|_| !own_steed) {
             for k in 0..((max / 2.0).ceil() as usize).min(30) {
                 let fx = bx + 9.0 * cell - 8.0 * s - (k % 10) as f32 * 8.0 * s;
                 let fy = iy - (k / 10) as f32 * 10.0 * s;
@@ -2259,7 +2273,7 @@ impl App {
         // G16 : sans saturation, les onigiris tremblent d'un point, d'autant plus souvent que la faim est basse
         // (tickCount % (faim * 3 + 1) == 0, Gui.renderFood).
         let jitter = self.sat_empty && ticks % (self.hunger.max(0.0) as i64 * 3 + 1) == 0;
-        for i in (0..10).filter(|_| mortal && self.steed_hp.is_none()) {
+        for i in (0..10).filter(|_| mortal && (self.steed_hp.is_none() || own_steed) && !self.ext_hides(hide::FOOD)) {
             let fx = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
             let iy = if jitter { iy + ((shared::util::hash(ticks as i32, i as i32, 77, 16) % 3) as f32 - 1.0) * s } else { iy };
             ui.hud(fx, iy, s, t::FOOD_EMPTY, 0, 9, WHITE);
@@ -2275,13 +2289,13 @@ impl App {
             }
         }
         // Bulles d'air sous l'eau.
-        if self.air < 10.0 && mortal {
+        if self.air < 10.0 && mortal && !self.ext_hides(hide::AIR) {
             for i in 0..self.air.ceil().max(0.0) as usize {
                 let x = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
                 ui.hud(x, iy - 10.0 * s, s, t::BUBBLE, 0, 9, WHITE);
             }
         }
-        if self.name_t > 0.0 {
+        if self.name_t > 0.0 && !self.ext_hides(hide::ITEM_NAME) {
             if let Some(st) = self.inv.get(self.sel).copied().flatten() {
                 let name = crate::kinchaku::label(&st);
                 let a = (self.name_t / 0.5).min(1.0);
@@ -2404,7 +2418,9 @@ impl App {
             ui.rect(tx - 3.0 * s, ty - 2.0 * s, Ui::text_width(&line, s) + 6.0 * s, 11.0 * s, [0.0, 0.0, 0.02, 0.5]);
             ui.text(tx, ty, s, &line, if name == "Vous" { [0.6, 1.0, 0.6, 1.0] } else { [1.0, 0.9, 0.5, 1.0] });
         }
-        if self.debug {
+        if self.debug && self.ext_hides(crate::extensions::hide::DEBUG) {
+            // Une extension remplace l'ecran d'informations.
+        } else if self.debug {
             self.draw_debug(ui, backend, meshes, s, true);
         } else if self.debug_rules.contains(&1) && !self.hide_hud {
             // G21 : les lignes « toujours » se montrent sans F3.
@@ -2508,7 +2524,7 @@ impl App {
         }
         // La liste des joueurs, tant qu'on tient Tab (le registre du temple) : vingt noms par colonne, le logo de la
         // plateforme, la latence en cinq barres ; les spectateurs en gris.
-        if (inp.down(winit::keyboard::KeyCode::Tab) || self.show_tab) && !self.typing() && self.joined && !self.tab.is_empty() {
+        if (inp.down(winit::keyboard::KeyCode::Tab) || self.show_tab) && !self.typing() && self.joined && !self.tab.is_empty() && !self.ext_hides(crate::extensions::hide::PLAYERS) {
             self.draw_tab(ui, s);
         }
         // Le tableau des scores, sur la droite : le titre, puis les joueurs du plus haut score au plus bas.

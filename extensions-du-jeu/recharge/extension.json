@@ -1,0 +1,11 @@
+{
+  "id": "recharge",
+  "name": "Indicateur de recharge",
+  "version": "1.0.0",
+  "description": "L'indicateur sous le viseur montre aussi l'arc qui se tend, l'aliment entamé, le bouclier abattu et le hoko qui se charge, avec l'objet en question.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "barre", "nom": "À côté de la barre rapide", "type": "interrupteur", "defaut": false}
+  ]
+}

@@ -1,5 +1,6 @@
 // Équipement : en bas à droite, l'armure portée (la tête en haut), puis l'objet tenu dans chaque main, avec
-// l'usure qui leur reste, ou le nombre qu'on en porte.
+// l'usure qui leur reste, ou le nombre qu'on en porte. Ou bien, au choix, l'armure en ligne au-dessus de la barre
+// rapide.
 package main
 
 import (
@@ -51,6 +52,10 @@ func init() {
 			if len(rows) == 0 {
 				return
 			}
+			if client.Flag("barre") {
+				aboveBar(rows, armor)
+				return
+			}
 			tw := 0.0
 			for _, r := range rows {
 				tw = math.Max(tw, client.TextWidth(r.text))
@@ -78,4 +83,27 @@ func init() {
 			client.Reserve("bas-droite", gh, gw)
 		})
 	})
+}
+
+// L'armure en ligne au-dessus de la barre rapide, à droite de la vie : chaque pièce avec une jauge d'usure dessous ;
+// l'objet tenu à part, avec son usure ou son nombre (Immersive Armor HUD).
+func aboveBar(rows []row, armor int) {
+	w, h := client.Screen()
+	bx := math.Floor((w + 180) / 2)
+	y := h - 23 - 12 - 10 - 22
+	// Les pièces d'armure de droite à gauche, au-dessus de la faim.
+	for k := 0; k < armor; k++ {
+		x := bx - 18 - float64(armor-1-k)*18
+		client.Rect(x-1, y-1, 18, 20, client.Black.Alpha(0.3))
+		client.IconID(x, y, 16, rows[k].id)
+		client.Rect(x, y+17, 16, 1, client.Black.Alpha(0.7))
+		client.Rect(x, y+17, 16, 1, rows[k].color)
+	}
+	// Ce que l'on tient, à droite de la barre rapide, avec son texte.
+	for k, r := range rows[armor:] {
+		x := bx + 8 + float64(k)*40
+		yy := h - 21
+		client.IconID(x, yy, 16, r.id)
+		client.Text(x+18, yy+5, r.text, r.color)
+	}
 }

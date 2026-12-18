@@ -7,7 +7,8 @@ use std::io::{self, Read, Write};
 /// 53 : les lots de chunks et leurs accuses (`ServerMsg::ChunkBatch`, `ClientMsg::ChunkAck`), les chunks oublies
 /// ensemble (`ServerMsg::UnloadMany`).
 /// 54 : l'anneau lointain (`ServerMsg::FarChunk`).
-pub const PROTOCOL_VERSION: u32 = 54;
+/// 55 : la vie des creatures (`ServerMsg::MobHealth`), que lisent les extensions.
+pub const PROTOCOL_VERSION: u32 = 55;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -936,6 +937,9 @@ pub enum ServerMsg {
     /// le terrain lointain seulement (jamais simule, jamais dessine en vrai). Compresse (`chunk::wire`), en
     /// coordonnees du monde.
     FarChunk { cx: i32, cz: i32, data: Vec<u8> },
+    /// La vie d'une creature et sa vie maximale : a sa naissance, quand elle change, et a qui arrive. Le jeu ne
+    /// s'en sert pas ; les extensions la montrent (barres de vie, ce que l'on vise).
+    MobHealth { id: u32, hp: f32, max: f32 },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

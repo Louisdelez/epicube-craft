@@ -168,6 +168,14 @@ Extensions : *Visée*, *Écran d'informations*, *Monture*, *Viseur dynamique*, *
 
 16 mods couverts (n° 5, 13, 19, 23, 31, 36, 40, 46, 47, 48, 50, 71, 73, 80, 92, 99).
 
+**Faite** (décembre 2026). Ce qui diffère du plan :
+
+- La saturation et l'épuisement ne sont pas lus : le serveur ne les envoie pas au joueur (Minecraft non plus). Ils reviennent à *Faim détaillée*, en vague 2, avec un message de plus.
+- La vie des créatures, elle, est envoyée : le serveur la dit à ceux qui sont autour quand elle change (`MobHealth`, protocole 55). Le prochain déploiement doit donc partir avec la version du jeu.
+- L'événement « entrée dans un monde » est le même que « entrée dans une contrée » (`OnBiome` donne aussi le monde) ; « coucher refusé » attend C9.
+- Deux lectures de plus : `Taken()`, la place déjà prise par les autres extensions (la *Visée* se range sous la boussole, les *Effets détaillés* à côté de la mini-carte), et `TextSize`, un texte plus grand ou plus petit.
+- Les extensions de la vague sont livrées avec le jeu, éteintes sauf la *Visée*.
+
 ### Vague 2 : objets, infobulles, fenêtres, recettes (C7 à C10)
 
 Le plus gros morceau est *Recettes* : il remplace JEI, EMI, REI et le livre de recettes amélioré, quatre mods parmi les plus téléchargés. Les fenêtres d'extension (C9) servent aussi aux *Exploits* et aux *Statistiques*.

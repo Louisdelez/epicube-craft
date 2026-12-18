@@ -89,6 +89,8 @@ pub struct Mob {
     pub vel: Vec3,
     pub yaw: f64,
     pub hp: f64,
+    /// La vie et la vie maximale deja dites aux joueurs (`ServerMsg::MobHealth`) ; NaN : rien encore.
+    pub(crate) told_hp: [f32; 2],
     on_ground: bool,
     /// Le chemin marche depuis son dernier pas qui fait vibrer ; un coup recu ce tick (voir `sasayaki`).
     stride: f64,
@@ -792,6 +794,34 @@ impl Server {
         }
     }
 
+    /// La vie d'une creature, pour les extensions des joueurs ; rien pour les vehicules et les entites techniques.
+    fn health_msg(m: &Mob) -> Option<ServerMsg> {
+        let quiet = mk::vehicle(m.kind) || shared::kakeru::is(m.kind) || shared::kazari::is(m.kind);
+        (!quiet).then(|| ServerMsg::MobHealth { id: m.id, hp: Self::tenth(m.hp), max: Self::tenth(m.max_hp()) })
+    }
+
+    /// Au dixieme de point : une vie qui remonte peu a peu ne se redit pas a chaque tick.
+    fn tenth(v: f64) -> f32 {
+        ((v * 10.0).round() / 10.0) as f32
+    }
+
+    /// Dit aux joueurs proches la vie des creatures qui a change depuis la derniere fois.
+    fn sync_mob_health(&mut self) {
+        let mut out = Vec::new();
+        for m in self.mobs.iter_mut() {
+            let Some(msg) = Self::health_msg(m) else { continue };
+            let ServerMsg::MobHealth { hp, max, .. } = msg else { continue };
+            // NaN ne vaut rien, pas meme lui-meme : une creature neuve est toujours dite.
+            if m.told_hp != [hp, max] {
+                m.told_hp = [hp, max];
+                out.push((msg, m.pos.to_array()));
+            }
+        }
+        for (msg, pos) in out {
+            self.broadcast_near(msg, pos);
+        }
+    }
+
     fn mob_msg(m: &Mob) -> ServerMsg {
         ServerMsg::MobSpawn { id: m.id, kind: m.kind, skin: m.skin, pos: m.pos.to_array(), yaw: m.yaw, baby: m.age < 0.0 }
     }
@@ -850,7 +880,8 @@ impl Server {
                 let name = m.name.clone().map(|n| ServerMsg::MobName { id: m.id, name: Some(n) });
                 let kazari = Self::kazari_msg(m);
                 let stand = yoroikake::stand_msg(m);
-                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name).chain(kazari).chain(stand)
+                let health = Self::health_msg(m);
+                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name).chain(kazari).chain(stand).chain(health)
             })
             .collect()
     }
@@ -928,6 +959,7 @@ impl Server {
             vel: Vec3::ZERO,
             yaw: self.rng.d() * 6.28,
             hp,
+            told_hp: [f32::NAN; 2],
             on_ground: false,
             stride: 0.0,
             shaken: false,
@@ -3347,6 +3379,7 @@ impl Server {
         if wyrm_dead {
             self.ryujin_slain();
         }
+        self.sync_mob_health();
     }
 
     pub(crate) fn tick_projs(&mut self) {

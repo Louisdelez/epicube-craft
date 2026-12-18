@@ -101,4 +101,25 @@ const (
 	OpECount     uint32 = 517
 	OpEOffhand   uint32 = 518
 	OpEPlayerPos uint32 = 519
+	// Vague 1 du plan des extensions : l'état du joueur, la visée, les entités, les blocs, le HUD du jeu.
+	OpEXp          uint32 = 520
+	OpEAir         uint32 = 521
+	OpEArmorPoints uint32 = 522
+	OpEAbsorption  uint32 = 523
+	OpEEffects     uint32 = 524
+	OpECooldown    uint32 = 525
+	OpEUsing       uint32 = 526
+	OpESlot        uint32 = 527
+	OpESelected    uint32 = 528
+	OpEMotion      uint32 = 529
+	OpEState       uint32 = 530
+	OpEMount       uint32 = 531
+	OpEBiome       uint32 = 532
+	OpELight       uint32 = 533
+	OpEPlayers     uint32 = 534
+	OpETarget      uint32 = 535
+	OpEEntities    uint32 = 536
+	OpEBlock       uint32 = 537
+	OpEHide        uint32 = 538
+	OpELayout      uint32 = 539
 )

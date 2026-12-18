@@ -1,0 +1,13 @@
+{
+  "id": "ecran-infos",
+  "name": "Écran d'informations",
+  "version": "1.0.0",
+  "description": "Remplace l'écran F3 par des modules en couleur : performances, position, monde, visée et joueur.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "monde", "nom": "Module monde", "type": "interrupteur", "defaut": true},
+    {"cle": "visee", "nom": "Module visée", "type": "interrupteur", "defaut": true},
+    {"cle": "joueur", "nom": "Module joueur", "type": "interrupteur", "defaut": true}
+  ]
+}

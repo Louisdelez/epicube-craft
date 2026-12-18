@@ -1,0 +1,11 @@
+{
+  "id": "vie-armure",
+  "name": "Vie et armure au-delà de 20",
+  "version": "1.0.0",
+  "description": "Une seule rangée de cœurs et d'armure, même au-delà de 20 points : chaque tour de plus prend une autre couleur, et le nombre de tours s'écrit à côté.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "nombre", "nom": "Points en chiffres", "type": "interrupteur", "defaut": true}
+  ]
+}

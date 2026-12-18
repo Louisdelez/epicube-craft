@@ -1,0 +1,12 @@
+{
+  "id": "viseur",
+  "name": "Viseur dynamique",
+  "version": "1.0.0",
+  "description": "Un viseur qui change selon ce que l'on vise : un point dans le vide, une croix sur un bloc, des crochets rouges sur une créature hostile, et l'arc qui s'ouvre en se tendant.",
+  "author": "Epicube",
+  "allumee": false,
+  "reglages": [
+    {"cle": "vide", "nom": "Point dans le vide", "type": "interrupteur", "defaut": true},
+    {"cle": "vie", "nom": "Vie de la cible", "type": "interrupteur", "defaut": true}
+  ]
+}

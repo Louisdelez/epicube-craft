@@ -141,6 +141,12 @@ func Screen() (w, h float64) {
 // Text écrit à l'écran (le haut du texte en y ; une ligne fait 8 points).
 func Text(x, y float64, text string, c Color) { call(epicube.OpCText, x, y, text, c.R, c.G, c.B, c.A) }
 
+// TextSize écrit un texte plus grand (ou plus petit) : size 1 pour la taille ordinaire, de 0,5 à 4. Sa largeur
+// est TextWidth(text) * size.
+func TextSize(x, y, size float64, text string, c Color) {
+	call(epicube.OpCText, x, y, text, c.R, c.G, c.B, c.A, size)
+}
+
 // TextWidth rend la largeur d'un texte.
 func TextWidth(text string) float64 { return first(call(epicube.OpCTextWidth, text)).Float() }
 

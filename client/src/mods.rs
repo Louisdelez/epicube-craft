@@ -21,7 +21,8 @@ pub(crate) enum Draw {
     Image { x: f32, y: f32, w: f32, h: f32, tile: u16, color: [f32; 4] },
     /// Icone d'un objet ou d'un bloc, comme dans l'inventaire.
     Icon { x: f32, y: f32, size: f32, id: u16 },
-    Text { x: f32, y: f32, text: String, color: [f32; 4] },
+    /// `size` : la taille du texte, 1 pour la taille ordinaire (de 0,5 a 4).
+    Text { x: f32, y: f32, text: String, color: [f32; 4], size: f32 },
     Rect { x: f32, y: f32, w: f32, h: f32, color: [f32; 4] },
     /// Un quadrilatere : quatre coins, une couleur par coin.
     Quad { pts: [[f32; 2]; 4], cols: [[f32; 4]; 4] },
@@ -122,7 +123,8 @@ pub(crate) fn api(id: &str, state: &Rc<RefCell<State>>) -> Api {
             op::C_SCREEN => return Ok(vec![Val::Num(st.screen.0 as f64), Val::Num(st.screen.1 as f64)]),
             op::C_TEXT_WIDTH => return Ok(vec![Val::Num(Ui::text_width(text(a, 0)?, 1.0) as f64)]),
             op::C_TEXT if st.draws.len() < MAX_DRAWS => {
-                let d = Draw::Text { x: num(a, 0)? as f32, y: num(a, 1)? as f32, text: text(a, 2)?.chars().take(200).collect(), color: color(a, 3) };
+                let size = num(a, 7).map_or(1.0, |v| v.clamp(0.5, 4.0) as f32);
+                let d = Draw::Text { x: num(a, 0)? as f32, y: num(a, 1)? as f32, text: text(a, 2)?.chars().take(200).collect(), color: color(a, 3), size };
                 st.draws.push(d);
             }
             op::C_RECT if st.draws.len() < MAX_DRAWS => {
@@ -446,7 +448,7 @@ pub(crate) fn flush(st: &mut State, ui: &mut Ui, s: f32) {
                 ui.quad4([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], [[u, v], [u + e, v], [u + e, v + e], [u, v + e]], [color; 4]);
             }
             Draw::Icon { x, y, size, id } => ui.icon((x * s).floor(), (y * s).floor(), (size * s).floor(), id, [1.0; 4]),
-            Draw::Text { x, y, text, color } => ui.text((x * s).floor(), (y * s).floor(), s, &text, color),
+            Draw::Text { x, y, text, color, size } => ui.text((x * s).floor(), (y * s).floor(), s * size, &text, color),
             Draw::Rect { x, y, w, h, color } => ui.rect((x * s).floor(), (y * s).floor(), (w * s).floor(), (h * s).floor(), color),
             Draw::Quad { pts, cols } => ui.quad4(pts.map(|p| [p[0] * s, p[1] * s]), [Ui::white(); 4], cols),
             Draw::Grid { x, y, cw, ch, cols, colors } => {
