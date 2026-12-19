@@ -291,7 +291,7 @@ impl crate::tour::Tour<'_> {
         let s = shown_state(m).unwrap_or(0);
         if s != m.nob.shown {
             m.nob.shown = s;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s, metier: 0 }));
         }
         let eye = m.pos + Vec3::Y * 1.62;
         let at = |f: Foe| match f {
@@ -307,7 +307,9 @@ impl crate::tour::Tour<'_> {
             let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
             let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= FOLLOW && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
             let mob = |kinds: &[shared::mobs::Espece], sight: bool| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= FOLLOW && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
-            m.nob.foe = player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN], false)).or_else(|| mob(&[mk::NIO], true));
+            // Le hors-la-loi fantome n'en veut qu'aux joueurs.
+            let seul = m.de_pays();
+            m.nob.foe = if seul { player } else { player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN], false)).or_else(|| mob(&[mk::NIO], true)) };
             m.nob.seen = 0;
         }
         if let Some(foe) = m.nob.foe {
@@ -322,7 +324,14 @@ impl crate::tour::Tour<'_> {
             // Trop loin, ou a peine en vue, et sans attendre de tirer : il approche (a mi-pas s'il a commence a bander).
             let waiting = matches!(m.nob.bow, Bow::Charged(_));
             let far = (m.pos.distance_squared(goal) > RANGE * RANGE || m.nob.seen < 5) && !waiting;
-            let want = if far {
+            // Le hors-la-loi fantome recule quand on l'approche, tant qu'il y a un sol derriere lui.
+            let recule = m.de_pays() && sees && flat.length() < 5.0 && {
+                let derriere = cell(m.pos - dir * 0.9 - Vec3::Y * 0.5);
+                self.srv.world.get(derriere).is_some_and(|(b, bm)| blocks::solid(b, bm)) && self.srv.world.get([derriere[0], derriere[1] + 1, derriere[2]]).is_some_and(|(b, bm)| !blocks::solid(b, bm))
+            };
+            let want = if recule {
+                -dir * speed * mk::pace(0.9)
+            } else if far {
                 let k = if m.nob.bow == Bow::Empty { 1.0 } else { 0.5 };
                 steer(&self.srv.world, m, goal, speed * mk::pace(k), self.srv.rules.difficulty, &mut self.rng, paths)
             } else {

@@ -152,6 +152,10 @@ impl Server {
     /// Le Nio d'un village tout neuf, pres de son bonsho.
     pub(crate) fn settle_nio(&mut self) {
         for bell in std::mem::take(&mut self.world.new_bells) {
+            // Les Nio ne gardent que les villages du Japon.
+            if self.dim != shared::terre::JAPON {
+                continue;
+            }
             if let Some(at) = self.nio_spot(Vec3::new(bell[0] as f64 + 0.5, bell[1] as f64, bell[2] as f64 + 0.5), 20) {
                 self.spawn_mob(mk::NIO, at, 0.0, mk::max_hp(mk::NIO));
             }
@@ -179,6 +183,9 @@ impl Server {
     /// ont dormi depuis moins d'un jour, travaille depuis moins d'un jour et demi, et n'ont pas vu de Nio depuis 30
     /// secondes), l'un apparait a 8 blocs et ils le voient.
     pub(crate) fn summon_nio(&mut self, near: Vec3, need: usize) -> bool {
+        if self.dim != shared::terre::JAPON {
+            return false;
+        }
         let now = self.tick;
         let wants = |v: &Mob| v.kind == mk::VILLAGER && v.age >= 0.0 && v.hp > 0.0 && v.folk.wants_nio(now);
         let callers: Vec<usize> = (0..self.mobs.len()).filter(|&i| wants(&self.mobs[i]) && (self.mobs[i].pos - near).abs().max_element() <= 10.0).collect();
@@ -299,7 +306,7 @@ impl crate::tour::Tour<'_> {
         let s = shown_state(m).unwrap_or(0);
         if s != m.nio.shown {
             m.nio.shown = s;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s, metier: 0 }));
         }
         // La cible tient-elle ? Un joueur present et vulnerable, une creature vivante, a sa portee.
         let at = |f: Foe| match f {

@@ -38,10 +38,22 @@ pub struct Fam {
     pub slab_hard: Option<(f32, f32)>,
     /// Ses tuiles : dessus, cotes, dessous.
     pub tiles: [crate::blocks::Tile; 3],
+    /// Une famille de bois (bardeaux, clin) : elle se taille a la hache et brule.
+    pub bois: bool,
+}
+
+/// Une famille d'un autre pays que le Japon : ses trois tuiles se dessinent a la demande.
+const fn usa(k: crate::blocks::Tile, key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32) -> Fam {
+    let t = crate::apport::T_PIERRES + k * 4;
+    Fam { key, name, legacy: [0; 4], forms, hard, resist, slab_hard: None, tiles: [t, t + 1, t + 2], bois: false }
+}
+
+const fn usa_bois(k: crate::blocks::Tile, key: &'static str, name: &'static str, forms: u8) -> Fam {
+    Fam { bois: true, ..usa(k, key, name, forms, 2.0, 3.0) }
 }
 
 const fn fam(key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32, top: crate::blocks::Tile, side: crate::blocks::Tile, bottom: crate::blocks::Tile) -> Fam {
-    Fam { key, name, legacy: [0; 4], forms, hard, resist, slab_hard: None, tiles: [t::ISHI0 + top, t::ISHI0 + side, t::ISHI0 + bottom] }
+    Fam { key, name, legacy: [0; 4], forms, hard, resist, slab_hard: None, bois: false, tiles: [t::ISHI0 + top, t::ISHI0 + side, t::ISHI0 + bottom] }
 }
 
 const fn one(key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32, k: crate::blocks::Tile) -> Fam {
@@ -49,14 +61,14 @@ const fn one(key: &'static str, name: &'static str, forms: u8, hard: f32, resist
 }
 
 const fn sandy(key: &'static str, name: &'static str, forms: u8, hard: f32, top: crate::blocks::Tile, side: crate::blocks::Tile, bottom: crate::blocks::Tile) -> Fam {
-    Fam { key, name, legacy: [0; 4], forms, hard, resist: hard, slab_hard: Some((2.0, 6.0)), tiles: [t::ISHI0 + top, t::ISHI0 + side, t::ISHI0 + bottom] }
+    Fam { key, name, legacy: [0; 4], forms, hard, resist: hard, slab_hard: Some((2.0, 6.0)), bois: false, tiles: [t::ISHI0 + top, t::ISHI0 + side, t::ISHI0 + bottom] }
 }
 
 /// Les familles, dans l'ordre des numeros. Valeurs de Minecraft (Blocks.java).
 pub const FAMS: &[Fam] = &[
     // 0, 1 : la pierre de muraille et les tuiles kawara, deja la, gagnent leur muret.
-    Fam { key: "pierre_de_muraille", name: "Pierre de muraille", legacy: [COBBLE, COBBLE_SLAB, COBBLE_STAIRS, 0], forms: B4, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [0; 3] },
-    Fam { key: "tuile_kawara", name: "Tuiles kawara", legacy: [BRICK, KAWARA_SLAB, KAWARA_STAIRS, 0], forms: B4, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [0; 3] },
+    Fam { key: "pierre_de_muraille", name: "Pierre de muraille", legacy: [COBBLE, COBBLE_SLAB, COBBLE_STAIRS, 0], forms: B4, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [0; 3], bois: false },
+    Fam { key: "tuile_kawara", name: "Tuiles kawara", legacy: [BRICK, KAWARA_SLAB, KAWARA_STAIRS, 0], forms: B4, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [0; 3], bois: false },
     // 2 a 7 : la muraille moussue, les pierres d'ishigaki et leurs variantes, la pierre lisse.
     one("muraille_moussue", "Pierre de muraille moussue", B4, 2.0, 6.0, 0),
     one("ishigaki", "Pierres d'ishigaki", B4, 1.5, 6.0, 1),
@@ -83,11 +95,11 @@ pub const FAMS: &[Fam] = &[
     sandy("sagan", "Sagan", B4, 0.8, 21, 22, 23),
     sandy("sagan_sculpte", "Sagan sculpté", B1, 0.8, 21, 24, 21),
     sandy("sagan_taille", "Sagan taillé", BS, 0.8, 21, 25, 21),
-    Fam { key: "sagan_lisse", name: "Sagan lisse", legacy: [0; 4], forms: B3, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [t::ISHI0 + 21; 3] },
+    Fam { key: "sagan_lisse", name: "Sagan lisse", legacy: [0; 4], forms: B3, hard: 2.0, resist: 6.0, slab_hard: None, bois: false, tiles: [t::ISHI0 + 21; 3] },
     sandy("akasagan", "Akasagan", B4, 0.8, 26, 27, 28),
     sandy("akasagan_sculpte", "Akasagan sculpté", B1, 0.8, 26, 29, 26),
     sandy("akasagan_taille", "Akasagan taillé", BS, 0.8, 26, 30, 26),
-    Fam { key: "akasagan_lisse", name: "Akasagan lisse", legacy: [0; 4], forms: B3, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [t::ISHI0 + 26; 3] },
+    Fam { key: "akasagan_lisse", name: "Akasagan lisse", legacy: [0; 4], forms: B3, hard: 2.0, resist: 6.0, slab_hard: None, bois: false, tiles: [t::ISHI0 + 26; 3] },
     // 28 a 30 : les briques de doro et d'urushi.
     one("briques_doro", "Briques de doro", B4, 1.5, 3.0, 32),
     one("briques_urushi", "Briques d'urushi", B4, 1.5, 6.0, 33),
@@ -142,6 +154,39 @@ pub const FAMS: &[Fam] = &[
     one("sekiei_lisse", "Sekiei lisse", B3, 2.0, 6.0, 441),
     fam("basalte_poli", "Basalte poli", B1, 1.25, 4.2, 447, 448, 447),
     one("basalte_lisse", "Basalte lisse", B1, 1.25, 4.2, 449),
+    // 69 et la suite : les pierres, les murs et les toits des USA (lots T8 et O2).
+    usa(0, "granite_gris", "Granite gris", B4, 1.5, 6.0),
+    usa(1, "granite_gris_taille", "Granite gris taillé", B4, 1.5, 6.0),
+    usa(2, "gres_rouge", "Grès rouge", B4, 0.8, 0.8),
+    usa(3, "gres_rouge_taille", "Grès rouge taillé", B4, 0.8, 0.8),
+    usa(4, "gres_creme", "Grès crème", B4, 0.8, 0.8),
+    usa(5, "calcaire", "Calcaire", B4, 1.0, 4.0),
+    usa(6, "calcaire_taille", "Calcaire taillé", B4, 1.0, 4.0),
+    usa(7, "ardoise_bleue", "Ardoise bleue", B4, 1.5, 6.0),
+    usa(8, "brique_rouge", "Brique rouge", B4, 2.0, 6.0),
+    usa(9, "adobe", "Adobe", B4, 1.0, 1.5),
+    usa(10, "stuc", "Stuc", B4, 1.0, 3.0),
+    usa(11, "platre", "Plâtre", B3, 0.8, 0.8),
+    usa(12, "toit_ardoise", "Toit d'ardoise", B3, 1.5, 6.0),
+    usa(13, "tole_ondulee", "Tôle ondulée", B3, 2.0, 6.0),
+    usa(14, "tuile_ronde", "Tuile ronde", B3, 1.5, 5.0),
+    usa_bois(15, "bardeaux", "Bardeaux de bois", B3),
+    usa_bois(16, "clin_blanc", "Clin blanc", B3),
+    usa_bois(17, "clin_orange", "Clin orange", B3),
+    usa_bois(18, "clin_magenta", "Clin magenta", B3),
+    usa_bois(19, "clin_bleu_clair", "Clin bleu clair", B3),
+    usa_bois(20, "clin_jaune", "Clin jaune", B3),
+    usa_bois(21, "clin_vert_clair", "Clin vert clair", B3),
+    usa_bois(22, "clin_rose", "Clin rose", B3),
+    usa_bois(23, "clin_gris", "Clin gris", B3),
+    usa_bois(24, "clin_gris_clair", "Clin gris clair", B3),
+    usa_bois(25, "clin_cyan", "Clin cyan", B3),
+    usa_bois(26, "clin_violet", "Clin violet", B3),
+    usa_bois(27, "clin_bleu", "Clin bleu", B3),
+    usa_bois(28, "clin_brun", "Clin brun", B3),
+    usa_bois(29, "clin_vert", "Clin vert", B3),
+    usa_bois(30, "clin_rouge", "Clin rouge", B3),
+    usa_bois(31, "clin_noir", "Clin noir", B3),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -214,6 +259,24 @@ pub const SEKIEI_BRIQUES: usize = 65;
 pub const SEKIEI_LISSE: usize = 66;
 pub const BASALTE_POLI: usize = 67;
 pub const BASALTE_LISSE: usize = 68;
+/// Les familles des USA ; le clin peint a seize couleurs a la suite, dans l'ordre de `dyes`.
+pub const GRANITE_GRIS: usize = 69;
+pub const GRANITE_GRIS_TAILLE: usize = 70;
+pub const GRES_ROUGE: usize = 71;
+pub const GRES_ROUGE_TAILLE: usize = 72;
+pub const GRES_CREME: usize = 73;
+pub const CALCAIRE: usize = 74;
+pub const CALCAIRE_TAILLE: usize = 75;
+pub const ARDOISE_BLEUE: usize = 76;
+pub const BRIQUE_ROUGE: usize = 77;
+pub const ADOBE: usize = 78;
+pub const STUC: usize = 79;
+pub const PLATRE: usize = 80;
+pub const TOIT_ARDOISE: usize = 81;
+pub const TOLE_ONDULEE: usize = 82;
+pub const TUILE_RONDE: usize = 83;
+pub const BARDEAUX: usize = 84;
+pub const CLIN: usize = 85;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;
@@ -241,7 +304,11 @@ pub const END6: B = START6 + (SIXTH - FIFTH) as B * FORMS as B;
 /// Les familles de la sixieme plage s'arretent ici ; la septieme vient apres les blocs de Yomi.
 pub const SIXTH: usize = 62;
 pub const START7: B = crate::yomi::END;
-pub const END7: B = START7 + (FAMS.len() - SIXTH) as B * FORMS as B;
+pub const END7: B = START7 + (SEVENTH - SIXTH) as B * FORMS as B;
+/// Les familles des autres pays, a partir de celle-ci : autant qu'on veut.
+pub const SEVENTH: usize = 69;
+pub const NEUVES: B = crate::apport::PIERRES;
+pub const NEUVES_END: B = NEUVES + (FAMS.len() - SEVENTH) as B * FORMS as B;
 
 /// Le numero de la premiere forme (le bloc) d'une famille.
 fn base(fam: usize) -> B {
@@ -257,8 +324,10 @@ fn base(fam: usize) -> B {
         START5 + (fam - FOURTH) as B * FORMS as B
     } else if fam < SIXTH {
         START6 + (fam - FIFTH) as B * FORMS as B
-    } else {
+    } else if fam < SEVENTH {
         START7 + (fam - SIXTH) as B * FORMS as B
+    } else {
+        NEUVES + (fam - SEVENTH) as B * FORMS as B
     }
 }
 
@@ -295,6 +364,8 @@ pub fn of(b: B) -> Option<(usize, u8)> {
         (FIFTH + ((b - START6) / FORMS as B) as usize, ((b - START6) % FORMS as B) as u8)
     } else if (START7..END7).contains(&b) {
         (SIXTH + ((b - START7) / FORMS as B) as usize, ((b - START7) % FORMS as B) as u8)
+    } else if (NEUVES..NEUVES_END).contains(&b) {
+        (SEVENTH + ((b - NEUVES) / FORMS as B) as usize, ((b - NEUVES) % FORMS as B) as u8)
     } else {
         return None;
     };
@@ -365,6 +436,26 @@ pub fn key(fam: usize, form: u8) -> String {
         STAIRS => format!("marches_{k}"),
         _ => format!("muret_{k}"),
     }
+}
+
+/// La fiche d'un bloc d'une famille d'un autre pays.
+pub fn fiche(b: B) -> Option<crate::props::Props> {
+    use crate::props::*;
+    let (fam, form) = of(b).filter(|(f, _)| *f >= SEVENTH)?;
+    let (hardness, resistance) = hardness(fam, form);
+    let bois = FAMS[fam].bois;
+    Some(Props {
+        key: crate::apport::mot(format!("usa:{}", self::key(fam, form))),
+        hardness,
+        resistance,
+        light: 0,
+        tool: if bois { T_HACHE } else { T_PIOCHE },
+        tier: !bois as u8,
+        needs_tool: !bois,
+        flame: if bois { (5, 20) } else { (0, 0) },
+        replaceable: false,
+        piston: P_NORMAL,
+    })
 }
 
 /// Durete et resistance d'une forme.
@@ -516,7 +607,7 @@ mod tests {
             for f in 0..FORMS {
                 if let Some(b) = id(k, f) {
                     let p = crate::props::props(b).unwrap_or_else(|| panic!("{} sans fiche", key(k, f)));
-                    assert!(p.tool == crate::props::T_PIOCHE && p.needs_tool, "{}", key(k, f));
+                    assert!(if FAMS[k].bois { p.tool == crate::props::T_HACHE } else { p.tool == crate::props::T_PIOCHE && p.needs_tool }, "{}", key(k, f));
                 }
             }
         }

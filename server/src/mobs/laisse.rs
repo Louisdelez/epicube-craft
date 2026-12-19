@@ -41,6 +41,8 @@ const LAG2: f64 = 676.0;
 pub(crate) struct Leash {
     /// Qui la tient.
     pub to: Option<Tether>,
+    /// C'est un lasso (voir `gestes`) : pas de tsuna, une corde plus longue, et seul un joueur le tient.
+    pub lasso: bool,
     /// L'elan de rotation que lui donne la laisse (degres par tick).
     pub spin: f64,
     /// Ou elle va, et a combien de fois sa vitesse, quand la laisse est lache (ce tick).
@@ -200,7 +202,7 @@ impl Server {
     /// La creature `i` peut-elle etre attachee a `t` (canHaveALeashAttachedTo) : pas a elle-meme, a 12 blocs au plus.
     fn can_tie(&self, i: usize, t: Tether) -> bool {
         let m = &self.mobs[i];
-        if t == Tether::Mob(m.id) || !leashable(m) {
+        if t == Tether::Mob(m.id) || !leashable(m) || (m.leash.lasso && !matches!(t, Tether::Player(_))) {
             return false;
         }
         self.hold_center(t).is_some_and(|c| c.distance(body(m).center()) <= reach(m.kind).1)
@@ -209,6 +211,7 @@ impl Server {
     /// Attache la creature `i` a `t` (setLeashedTo) ; assise dans un vehicule, elle en descend.
     pub(crate) fn tie(&mut self, i: usize, t: Tether) {
         let m = &mut self.mobs[i];
+        m.leash.lasso = false;
         m.leash.to = Some(t);
         m.leash.saved = None;
         m.seat = None;
@@ -222,7 +225,7 @@ impl Server {
         }
         m.leash.toward = None;
         let at = m.pos;
-        if drop {
+        if drop && !std::mem::take(&mut m.leash.lasso) {
             let (dx, dz) = (self.rng.d() - 0.5, self.rng.d() - 0.5);
             self.spawn_drop(at + Vec3::Y * 0.1, Vec3::new(dx, 2.0, dz), Stack::new(items::TSUNA, 1), 0.5);
         }
@@ -233,7 +236,7 @@ impl Server {
         (0..self.mobs.len()).filter(|&j| self.mobs[j].leash.to == Some(t) && in_area(body(&self.mobs[j]).center(), center)).collect()
     }
 
-    fn leash_sound(&self, at: Vec3, what: u8) {
+    pub(super) fn leash_sound(&self, at: Vec3, what: u8) {
         self.sound([at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32], shared::proto::sound::LEASH, what);
     }
 
@@ -382,7 +385,7 @@ impl Server {
             };
             let me = body(&self.mobs[i]);
             let d = me.center().distance(b.center());
-            let (slack, snap) = reach(self.mobs[i].kind);
+            let (slack, snap) = if self.mobs[i].leash.lasso { gestes::LASSO_CORDE } else { reach(self.mobs[i].kind) };
             if d > snap {
                 self.leash_sound(b.center(), 2);
                 self.untie(i, true);
@@ -478,6 +481,10 @@ impl Server {
     pub(crate) fn leash_save(&self, m: &Mob, rank: &HashMap<u32, u32>) -> Option<LeashSave> {
         if let Some(s) = &m.leash.saved {
             return Some(s.clone());
+        }
+        // Le lasso ne se garde pas : sa bete est libre au chargement.
+        if m.leash.lasso {
+            return None;
         }
         match m.leash.to? {
             Tether::Knot(p) => Some(LeashSave::Knot(p)),

@@ -19,13 +19,15 @@ pub fn pixels(tile: Tile) -> Option<Vec<u8>> {
         passage()
     } else if let Some(n) = NATIONS.iter().find(|n| pt::tile(n.voile) == Some(tile)) {
         voile(n)
+    } else if let Some(n) = NATIONS.iter().find(|n| pt::icon(n.sceau) == Some(tile)) {
+        sceau(n)
     } else {
-        sceau(NATIONS.iter().find(|n| pt::icon(n.sceau) == Some(tile))?)
+        crate::pixel_usa::art(tile)?
     };
     let k = TILE / N;
     Some((0..TILE * TILE).flat_map(|i| {
         let c = art.px[i / TILE / k * N + i % TILE / k];
-        if c == 0 { [0; 4] } else { [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255] }
+        if c >> 24 == 0 { [0; 4] } else { [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255] }
     }).collect())
 }
 

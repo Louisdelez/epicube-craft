@@ -35,7 +35,7 @@ impl Mob {
             let (hw, h) = mk::size(self.kind);
             (hw * shared::momen::BABY_SCALE, h * shared::momen::BABY_SCALE)
         } else {
-            mk::size(self.kind)
+            mk::size(self.espece())
         }
     }
 }

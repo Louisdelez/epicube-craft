@@ -300,7 +300,7 @@ impl crate::tour::Tour<'_> {
         let beam = m.shachi.beam.filter(|_| m.shachi.t >= 0);
         if (state, beam) != m.shachi.shown {
             if state != m.shachi.shown.0 {
-                acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+                acts.push(Act::Send(ServerMsg::MobState { id: m.id, state, metier: 0 }));
             }
             if beam != m.shachi.shown.1 {
                 acts.push(Act::Send(ServerMsg::Beam { id: m.id, to: beam }));

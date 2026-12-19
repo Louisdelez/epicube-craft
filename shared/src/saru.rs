@@ -52,7 +52,7 @@ pub fn boxes(m: u8) -> Vec<Box6> {
 }
 
 /// Les consoles d'un kaede (`kind`) aux buches `logs`, la plus basse au pied ; `air(q)` dit si la case est libre.
-pub fn shelves(kind: u8, logs: &[P3], rng: &mut Rng, air: &dyn Fn(P3) -> bool) -> Vec<(P3, u8)> {
+pub fn shelves(kind: crate::trees::Forme, logs: &[P3], rng: &mut Rng, air: &dyn Fn(P3) -> bool) -> Vec<(P3, u8)> {
     use crate::trees::{KAEDE, KAEDE_GOLD, KAEDE_ORANGE};
     if !matches!(kind, KAEDE | KAEDE_ORANGE | KAEDE_GOLD) || rng.f() >= 1.0 / 3.0 {
         return vec![];
@@ -78,7 +78,7 @@ pub fn shelves(kind: u8, logs: &[P3], rng: &mut Rng, air: &dyn Fn(P3) -> bool) -
 /// directions voisines tirees au hasard ; sur chaque buche de la premiere a la quatrieme au-dessus du pied, chacune
 /// a une chance sur quatre, et la premiere qui prend suffit ; jamais sur une autre console ; petit ou grand a
 /// parts egales.
-pub fn shelves_mc(kind: u8, logs: &[P3], rng: &mut Rng, air: &dyn Fn(P3) -> bool) -> Vec<(P3, u8)> {
+pub fn shelves_mc(kind: crate::trees::Forme, logs: &[P3], rng: &mut Rng, air: &dyn Fn(P3) -> bool) -> Vec<(P3, u8)> {
     use crate::trees::{KAEDE, KAEDE_GOLD, KAEDE_ORANGE};
     if !matches!(kind, KAEDE | KAEDE_ORANGE | KAEDE_GOLD) || rng.f() >= 0.4 {
         return vec![];

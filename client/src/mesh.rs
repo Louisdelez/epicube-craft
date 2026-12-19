@@ -1305,6 +1305,8 @@ pub fn tint_kind(b: B) -> Option<Tint> {
         TSUTA => Some(Tint::Foliage),
         WATER => Some(Tint::Water),
         _ if [woods::HINOKI, woods::KUSU, woods::MATSU, woods::KEYAKI, woods::HIRUGI].iter().any(|e| woods::leaves(*e) == b) => Some(Tint::Foliage),
+        // Le feuillage d'une essence d'un autre pays qui suit sa contree.
+        _ if b >= shared::apport::BOIS && woods::is_leaves(b) && woods::of(b).and_then(|f| woods::neuve(f.1)).is_some_and(|n| n.teinte) => Some(Tint::Foliage),
         _ => None,
     }
 }

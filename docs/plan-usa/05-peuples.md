@@ -170,3 +170,14 @@ Le Japon a ses sanctuaires, ses kofun et ses yagura. Voici leurs équivalents.
 | **H15** | Les jeux : baseball, rodéo, concours | H14 | une partie de baseball se finit à deux joueurs |
 | **H16** | Les conteurs et leurs quêtes ; le pont Japon et USA | H5, P5 | « Deux arbres » se joue du début à la fin |
 | **H17** | Le carnet de route, les sources, les trois langues | H16 | chaque objet américain a sa ligne |
+
+**Les choix faits en programmant (H1, H2 et H5) :**
+
+- Un village d'un pays se tire dans une grille de 34 chunks, comme ceux du Japon. La ville de la prairie se bâtit sur un plan (une grand-rue, ses boutiques, les maisons, les fermes derrière) et non pièce à pièce : elle a toujours ses treize postes, son école, sa grange et sa place. Elle se pose dans les hautes herbes, les herbes courtes, les dunes herbeuses, le Texas et la savane.
+- Le sol monte ou descend jusqu'à la ville : pas de falaise au bout de la rue, pas de maison en l'air.
+- Les métiers de cette étape sont ceux de la prairie : fermier, forgeron, marchand, menuisier, éleveur, meunier, tisserand, trappeur, orpailleur, docteur, instituteur, télégraphiste, cuisinier. Le pêcheur et le cheminot du tableau viendront avec les ports et les gares (H6, H11), comme le musicien.
+- Les cinq niveaux s'appellent novice, apprenti, compagnon, expert et maître. Tout se paie en dollars d'argent.
+- Le comptoir de change est chez le **marchand**, dès son premier niveau, un pour un dans les deux sens, au même prix pour tous. Un essai cherche, parmi toutes les offres des deux pays, une boucle qui rapporterait : il n'y en a pas.
+- Sous la ville, le sol reste plein : ni grotte, ni ravin, ni suintement de pétrole à moins de dix blocs. Au pied des maisons, l'herbe haute est fauchée. Une planche adoucit chaque ressaut de la rue.
+- Aucun Nio ne garde une ville américaine. Un tonneau y est un tonneau : il ne fait pas un pêcheur.
+- Les lots H3 et H4 ne sont pas commencés : ils attendent des lecteurs des nations.

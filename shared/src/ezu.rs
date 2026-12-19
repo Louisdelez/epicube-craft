@@ -222,6 +222,14 @@ pub struct MapData {
     pub banners: Vec<Banner>,
 }
 
+impl MapData {
+    /// Cette colonne est-elle sur la carte ?
+    pub fn contient(&self, x: f64, z: f64) -> bool {
+        let demi = (64i32 << self.scale) as f64;
+        (x - self.center[0] as f64).abs() < demi && (z - self.center[1] as f64).abs() < demi
+    }
+}
+
 /// Le centre de la carte d'echelle `scale` qui couvre `x` : les cartes forment une grille alignee sur -64.
 pub fn center(x: i32, scale: u8) -> i32 {
     let i = 128 << scale;

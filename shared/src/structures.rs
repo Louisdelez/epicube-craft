@@ -2180,7 +2180,7 @@ impl Style {
     }
 
     /// G76 : le bois du style (barrieres et portillons des enclos).
-    pub fn wood(self) -> u8 {
+    pub fn wood(self) -> crate::woods::Essence {
         use crate::woods as w;
         match self {
             Style::Plains => w::HINOKI,
@@ -2287,7 +2287,7 @@ pub enum Lodge {
     Medium,
     Big,
     /// L'atelier d'un metier (`trade::ARMORER`...). Le boucher et le berger travaillent dans un enclos abrite.
-    Work(u8),
+    Work(crate::trade::Metier),
     Stable,
     Pen,
 }

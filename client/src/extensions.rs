@@ -1676,10 +1676,10 @@ impl App {
     pub(crate) fn mount(&self) -> Option<(&'static str, String, Option<[f32; 2]>, Option<f32>)> {
         let id = self.riding?;
         let m = self.mobs.get(&id)?;
-        let name = self.mob_names.get(&id).cloned().unwrap_or_else(|| bare(&shared::mobs::label(m.kind)));
+        let name = self.mob_names.get(&id).cloned().unwrap_or_else(|| bare(&shared::mobs::label(m.espece())));
         let hp = self.steed_hp.or(m.health.filter(|_| !shared::mobs::vehicle(m.kind)));
         let jump = self.steed_jumper.then(|| self.ride_charge.map_or(0.0, |t| shared::proto::ride_jump((t * shared::TPS as f32).ceil() as u32)));
-        Some((shared::commands::mob_word(m.kind), name, hp, jump))
+        Some((shared::commands::mob_word(m.espece()), name, hp, jump))
     }
 
     /// Le nom du pays (surface), de la contree (Yomi) ou du ciel (Takamagahara) a cette colonne du monde.
@@ -1744,9 +1744,9 @@ impl App {
         let p = self.abs(m.shown);
         let top = self.attr(true, id, shared::zokusei::MAX_HEALTH, shared::mobs::max_hp(m.kind));
         let [hp, max] = m.health.map_or([top, top], |h| [h[0] as f64, h[1] as f64]);
-        let name = self.mob_names.get(&id).cloned().unwrap_or_else(|| bare(&shared::mobs::label(m.kind)));
+        let name = self.mob_names.get(&id).cloned().unwrap_or_else(|| bare(&shared::mobs::label(m.espece())));
         let kind = if shared::mobs::hostile(m.kind) { "hostile" } else { "creature" };
-        Some(vec![Val::Str(kind.into()), Val::Num(id as f64), Val::Str(shared::commands::mob_word(m.kind).into()), Val::Str(name), Val::Num(p[0]), Val::Num(p[1]), Val::Num(p[2]), Val::Num(hp), Val::Num(max)])
+        Some(vec![Val::Str(kind.into()), Val::Num(id as f64), Val::Str(shared::commands::mob_word(m.espece()).into()), Val::Str(name), Val::Num(p[0]), Val::Num(p[1]), Val::Num(p[2]), Val::Num(hp), Val::Num(max)])
     }
 
     /// Les joueurs, les creatures et les objets au sol a moins de `r` blocs, dix valeurs chacun (voir `Entities`).

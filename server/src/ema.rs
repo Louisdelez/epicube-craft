@@ -64,7 +64,7 @@ impl Server {
     pub(crate) fn ema_on_mob(&mut self, id: u32, mob_id: u32) -> bool {
         let Some(kind) = self.clients.get(&id).and_then(|c| c.inv[c.sel]).and_then(|st| ema::kind_of(st.id)) else { return false };
         let Some(m) = self.mobs.iter().find(|m| m.id == mob_id) else { return false };
-        if m.kind != kind || !ema::can_be_baby(kind) {
+        if m.espece() != kind || !ema::can_be_baby(kind) {
             return false;
         }
         let at = m.pos;

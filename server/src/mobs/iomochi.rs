@@ -315,7 +315,7 @@ impl crate::tour::Tour<'_> {
         let state = m.io.state();
         if state != m.io.shown {
             m.io.shown = state;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state, metier: 0 }));
         }
     }
 }

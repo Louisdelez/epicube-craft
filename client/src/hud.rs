@@ -964,6 +964,8 @@ impl App {
                     if let Some((bolt, n)) = items::dokyu_loaded(&st) {
                         tip.push(format!("  Bandé : {}{}", items::label(&bolt).to_lowercase(), if n > 1 { " ×3" } else { "" }));
                     }
+                    // Une graine : ou elle aime pousser.
+                    tip.extend(shared::usa::cultures::conseil(st.id).map(|c| format!("  {c}")));
                     // Une banniere, ou le bouclier qu'elle pare : ses motifs, du premier tisse au dernier.
                     if shared::nobori::banner(st.id).is_some() || st.id == items::SHIELD {
                         tip.extend(shared::nobori::lines(st.art).into_iter().map(|line| format!("  {line}")));
@@ -1620,6 +1622,11 @@ impl App {
                     left.push(format!("Sous-sol : {}", gen::cavern_at(self.graine(), bx, by, bz, ground).name()));
                 }
                 // La structure la plus proche, comme le ferait une commande de localisation.
+                let voisin = shared::terre::sol(d).and_then(|s| (s.village)(self.graine(), bx, bz, 400));
+                if let Some(p) = voisin {
+                    let d = ((p[0] - bx) as f64).hypot((p[2] - bz) as f64);
+                    left.push(format!("Structure proche : Village à {d:.0} blocs ({} {})", p[0], p[2]));
+                } else {
                 left.push(match shared::structures::nearest(self.graine(), bx, bz, 256) {
                     Some(site) => {
                         let d = ((site.x - bx) as f64).hypot((site.z - bz) as f64);
@@ -1627,6 +1634,7 @@ impl App {
                     }
                     None => "Structure proche : aucune".to_string(),
                 });
+                }
             }
             shared::terre::YOMI => left.push(format!("Contrée : {}", gen::yomi_biome(self.graine(), bx, bz).name())),
             _ => {}

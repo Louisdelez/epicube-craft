@@ -1662,7 +1662,7 @@ mod tests {
             }
         }
         assert!(sat.is_some_and(|t| t >= mk::SIT_MIN as usize - mk::STAND_UP as usize));
-        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == v && state as i16 & mk::steed::SIT != 0)));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state, .. } if id == v && state as i16 & mk::steed::SIT != 0)));
         assert_eq!(mk::seat_drop(mk::RAKUDA, mk::steed::SIT), 1.23);
         // Assis, il ne bouge pas ; frappe, il se leve d'un coup.
         let p = mob(&srv, v).pos;

@@ -172,7 +172,7 @@ impl Server {
             for kx in cx - n..=cx + n {
                 let Some(list) = self.world.pois.get(&(kx, kz)) else { continue };
                 for q in list {
-                    if self.world.get(*q).is_none_or(|(b, _)| b != BONSHO) {
+                    if self.world.get(*q).is_none_or(|(b, _)| !shared::bonsho::est(b)) {
                         continue;
                     }
                     let d = Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5).distance(p);
@@ -272,7 +272,7 @@ impl crate::tour::Tour<'_> {
         let s = shown_state(m).unwrap_or(0);
         if s != m.peddle.shown {
             m.peddle.shown = s;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s, metier: 0 }));
         }
         let buyer = buyers.get(&m.id).copied();
         // Son depart : le delai ne court pas pendant qu'on commerce avec lui.

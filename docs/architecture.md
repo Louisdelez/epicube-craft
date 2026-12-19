@@ -100,6 +100,8 @@ Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits (sur 3
 
 Un **pays** est un monde relié aux autres par un portail. Sa fiche (`terre::Nation`, dans la liste `NATIONS`) dit son nom, son sceau, son voile, ses couleurs, son avance sur l'heure du Japon, son générateur, et s'il entre dans le tirage du pays de départ (fichier `pays_depart` de la partie). Attention aux mots : dans le code, `pays` désigne une contrée (un biome), `terre` un monde.
 
+Le contenu d'un pays tient dans son dossier (`shared/src/usa/` : régions, relief, contrées, arbres, mines, cultures, bêtes, recettes, métiers, villages). Sa fiche y mène par `Sol` : le générateur de chunk, la colonne, l'habitant, le village le plus proche, les boîtes bâties et leurs bêtes. Ses blocs et objets sont des lignes de `shared/src/apport.rs`, ajoutées à la fin ; ses noms écrits, dans `registre_noms.txt`. Une créature d'un pays reprend la conduite d'un genre du Japon (`kind`) et garde son propre numéro (`skin`). Un métier est un numéro de 32 bits : ceux du Japon d'abord, ceux d'un pays à partir de `PAYS`. Les textures sont peintes dans `client/src/pixel_usa.rs`, à la demande.
+
 Les portails entre pays (`shared/src/portail.rs`, `server/src/portail.rs`) vont par paires, gardées dans `portails.txt`. Un passage touche deux mondes et le sac du joueur : la sauvegarde qui suit écrit tout d'un seul tenant, à travers un journal (`disque::debut_ensemble`, fichiers `passage-<n>.journal`). Si le jeu se coupe au milieu, l'ouverture suivante reprend le journal : rien n'est perdu ni doublé.
 
 ## Atlas de textures

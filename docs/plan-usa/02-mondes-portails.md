@@ -134,8 +134,7 @@ Le plan Astral du 17 décembre n'est pas commencé, et il touche les mêmes endr
 **Les choix faits en programmant :**
 
 - Le sceau japonais se fait d'un hōi-ban, de quatre lingots d'akagane et de quatre poudres de reiseki : rien que des matières communes à tous les pays.
-- Les USA n'entrent pas encore dans le tirage du pays de départ : ils y viendront à la fin de l'étape 3, quand on pourra y vivre. On peut déjà les choisir ; la liste les dit « en chantier ».
-- Aucune créature ne naît aux USA tant que l'étape 3 n'a pas apporté les siennes.
+- Les USA sont entrés dans le tirage du pays de départ à la fin de l'étape 3. Un pays encore en chantier se choisit, mais ne sort pas au hasard ; la liste le dit.
 - Si tout est bâti à 32 blocs à la ronde, le jumeau se pose au-dessus, sur sa dalle.
 - À l'arrivée, l'écran reste fermé, dans la couleur du pays, jusqu'à ce que les abords soient là (8 secondes au plus). Les USA jouent pour l'instant la musique du jour.
 

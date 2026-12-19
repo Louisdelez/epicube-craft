@@ -12,7 +12,7 @@ use shared::proto::KEY_OFFHAND;
 
 /// Les armes du clic droit tenu : arc, dokyu, lance, kunai.
 pub(crate) fn ranged(id: shared::items::Id) -> bool {
-    matches!(id, items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SPLASH_POTION | items::LINGERING_POTION)
+    matches!(id, items::YUMI | items::DOKYU | items::SPLASH_POTION | items::LINGERING_POTION) || items::jet(id)
 }
 
 /// Deux piles du meme objet, qui pourraient n'en faire qu'une.

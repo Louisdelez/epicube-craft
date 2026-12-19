@@ -44,7 +44,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("boule", "Ball", "玉"),
     ("boule de neige", "Snowball", "雪玉"),
     ("boussole", "Compass", "羅針盤"),
-    ("bouton", "Bud", "蕾"),
+    ("bouton", "Button", "ボタン"),
     ("braise", "Ember", "熾火"),
     ("brique", "Brick", "煉瓦片"),
     ("briques", "Brick|Bricks", "煉瓦"),
@@ -282,6 +282,60 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("voile", "Veil", "帳"),
     ("volaille", "Poultry", "鶏肉"),
     ("bordure", "Border", "縁"),
+    // Les mots des USA.
+    ("balle", "Bale", "俵"),
+    ("bardeaux", "Shingle", "こけら板"),
+    ("bardeaux de bois", "Wood Shingle", "木のこけら板"),
+    ("barque", "Boat", "小舟"),
+    ("borax", "Borax", "硼砂"),
+    ("cadre", "Frame", "枠"),
+    ("calcaire", "Limestone", "石灰岩"),
+    ("canneberge", "Cranberry Bush", "クランベリーの株"),
+    ("clin", "Clapboard", "下見板"),
+    ("clôture", "Picket Fence", "木柵"),
+    ("comptoir", "Counter", "カウンター"),
+    ("croûte de sel", "Salt Crust", "塩の殻"),
+    ("cuivre natif", "Native Copper", "自然銅"),
+    ("forge", "Forge", "鍛冶"),
+    ("granite", "Granite", "花崗岩"),
+    ("grès", "Sandstone", "砂岩の石"),
+    ("gypse", "Gypsum", "石膏"),
+    ("mur de rondins", "Log Wall", "丸太の壁"),
+    ("panneau", "Sign", "標識"),
+    ("panneau suspendu", "Hanging Sign", "吊り標識"),
+    ("plaque de pression", "Pressure Plate", "感圧板"),
+    ("plâtre", "Plaster", "石膏塗り"),
+    ("portillon", "Fence Gate", "柵の門"),
+    ("stuc", "Stucco", "化粧漆喰"),
+    ("suintement de pétrole", "Oil Seep", "石油の染み出し"),
+    ("toit d'ardoise", "Slate Roof", "石板葺き屋根"),
+    ("tourbe", "Peat", "泥炭"),
+    ("tuile ronde", "Barrel Tile", "丸瓦"),
+    ("tôle ondulée", "Corrugated Iron", "波板"),
+    ("turquoise", "Turquoise", "トルコ石"),
+    ("étagère", "Wall Shelf", "壁棚"),
+    ("bison", "Bison", "バイソン"),
+    ("maïs", "Corn", "玉蜀黍"),
+    ("coton", "Cotton", "綿花"),
+    ("blé", "Wheat", "小麦粒"),
+    ("haricots", "Beans", "隠元豆"),
+    ("courge", "Squash", "西洋南瓜"),
+    ("tournesol", "Sunflower", "ヒマワリ"),
+    ("topinambour", "Sunchoke", "菊芋"),
+    ("bœuf", "Beef", "牛肉"),
+    ("porc", "Pork", "豚肉"),
+    ("dinde", "Turkey Meat", "七面鳥の肉"),
+    ("batte", "Bat", "バット"),
+    ("dindon", "Turkey", "七面鳥"),
+    ("poule", "Hen", "雌鶏"),
+    ("cochon", "Pig", "豚"),
+    ("vache longhorn", "Longhorn Cow", "長角牛"),
+    ("épouvantail", "Scarecrow", "案山子"),
+    ("hors-la-loi fantôme", "Ghost Outlaw", "無法者の亡霊"),
+    ("feu des marais", "Swamp Light", "沼の怪火"),
+    ("mineur fantôme", "Ghost Miner", "坑夫の亡霊"),
+    ("habitant", "Townsfolk", "町の住人"),
+    ("mineur", "Miner", "坑夫"),
 ];
 
 /// Les adjectifs, qui suivent le nom en français : (français, anglais, japonais écrit devant le nom).
@@ -390,6 +444,8 @@ const ADJS: &[(&str, &str, &str)] = &[
     ("a ishi-mushi", "Infested", "石虫入りの"),
     ("engloutis", "Sunken", "沈んだ"),
     ("mort", "Dead", "枯れた"),
+    ("crème", "Cream", "象牙色の"),
+    ("de prairie", "Prairie", "草原の"),
 ];
 
 /// Les mots japonais en kanji (ou en kana) ; « + » devant : le mot qualifie le nom français qu'il suit (« Cloison
@@ -787,6 +843,7 @@ const KANJI: &[(&str, &str)] = &[
 
 /// Les noms entiers qui ne se lisent pas mot à mot.
 const WHOLE: &[(&str, &str, &str)] = &[
+    ("bouton de glycine céleste", "Celestial Wisteria Bud", "天の藤の蕾"),
     ("ema d'invocation", "Summoning Ema", "召喚の絵馬"),
     ("kabocha sculptee", "Carved Kabocha", "くり抜かれた南瓜"),
     ("riz cuit", "Cooked Rice", "ご飯"),
@@ -808,6 +865,96 @@ const WHOLE: &[(&str, &str, &str)] = &[
     ("sango-ōmugai", "Sango-ōmugai", "珊瑚大蛤"),
     ("ōmugai", "Ōmugai", "大蛤"),
     ("miira-rakuda", "Miira-rakuda", "木乃伊駱駝"),
+    // Les USA : essences, fleurs, postes, recoltes, outils.
+    ("bouleau a papier", "Paper Birch", "紙樺"),
+    ("chêne blanc", "White Oak", "白樫の木"),
+    ("cornouiller", "Dogwood", "花水木"),
+    ("cyprès chauve", "Bald Cypress", "沼杉"),
+    ("érable a sucre", "Sugar Maple", "砂糖楓"),
+    ("hickory", "Hickory", "ヒッコリー"),
+    ("mesquite", "Mesquite", "メスキート"),
+    ("pacanier", "Pecan", "ペカン"),
+    ("pin ponderosa", "Ponderosa Pine", "ポンデローサ松"),
+    ("pin a longues aiguilles", "Longleaf Pine", "大王松"),
+    ("sapin de douglas", "Douglas Fir", "米松"),
+    ("séquoia côtier", "Redwood", "セコイア"),
+    ("séquoia géant", "Giant Sequoia", "巨大セコイア"),
+    ("tremble", "Aspen", "ポプラ"),
+    ("ancolie bleue", "Blue Columbine", "青苧環"),
+    ("armoise", "Sagebrush", "山艾"),
+    ("balle de coton", "Cotton Bale", "綿花の俵"),
+    ("barbon de gérard", "Big Bluestem", "大きな青茎草"),
+    ("borax en croûte", "Borax Crust", "硼砂の殻"),
+    ("cadre a peaux", "Hide Frame", "皮張り枠"),
+    ("fougère-épée", "Sword Fern", "剣羊歯"),
+    ("gravier aurifère", "Gold-bearing Gravel", "砂金入りの砂利"),
+    ("lupin bleu du texas", "Texas Bluebonnet", "テキサスルピナス"),
+    ("mousse espagnole", "Spanish Moss", "スパニッシュモス"),
+    ("pavot de californie", "California Poppy", "花菱草"),
+    ("pinceau des prairies", "Prairie Paintbrush", "草原の絵筆草"),
+    ("poêle a bois", "Wood Stove", "薪ストーブ"),
+    ("pressoir a graines", "Seed Press", "種搾り機"),
+    ("pupitre d'école", "School Desk", "学校机"),
+    ("quenouille", "Cattail", "蒲"),
+    ("rampe de lavage", "Sluice Box", "砂金樋"),
+    ("rhododendron", "Rhododendron", "石楠花"),
+    ("rouet", "Spinning Wheel", "糸車"),
+    ("rudbeckie", "Black-eyed Susan", "大反魂草"),
+    ("sable de gypse", "Gypsum Sand", "石膏の砂"),
+    ("sarracénie", "Pitcher Plant", "瓶子草"),
+    ("spartine", "Cordgrass", "スパルティナ"),
+    ("table a télégraphe", "Telegraph Table", "電信機の机"),
+    ("trille blanc", "White Trillium", "白い延齢草"),
+    ("trousse du docteur", "Doctor's Bag", "医者の鞄"),
+    ("yucca", "Yucca", "ユッカ"),
+    ("échinacée", "Coneflower", "エキナセア"),
+    ("établi de menuisier", "Carpenter's Bench", "大工の作業台"),
+    ("barre d'attache", "Hitching Post", "繋ぎ棒"),
+    ("meule a grains", "Gristmill", "粉挽き臼"),
+    ("enclume de forge", "Blacksmith Anvil", "鍛冶屋の金床"),
+    ("botte de blé", "Wheat Bale", "小麦の束"),
+    ("gerbe de blé", "Wheat Sheaf", "小麦"),
+    ("grains de blé", "Wheat Seeds", "小麦の種"),
+    ("grains de maïs", "Corn Kernels", "玉蜀黍の粒"),
+    ("épi de maïs", "Ear of Corn", "玉蜀黍"),
+    ("graines de courge", "Squash Seeds", "西洋南瓜の種"),
+    ("graines de coton", "Cotton Seeds", "綿花の種"),
+    ("graines de tournesol", "Sunflower Seeds", "ヒマワリの種"),
+    ("sel", "Salt", "塩"),
+    ("pétrole brut", "Crude Oil", "原油"),
+    ("dollar d'argent", "Silver Dollar", "銀貨ドル"),
+    ("pain de froment", "Bread", "パン"),
+    ("maïs grillé", "Grilled Corn", "焼き玉蜀黍"),
+    ("topinambour cuit", "Cooked Sunchoke", "焼いた菊芋"),
+    ("courge rôtie", "Roasted Squash", "焼いた西洋南瓜"),
+    ("soupe des trois sœurs", "Three Sisters Soup", "三姉妹のスープ"),
+    ("pain de maïs", "Cornbread", "コーンブレッド"),
+    ("bœuf cru", "Raw Beef", "生の牛肉"),
+    ("bœuf grillé", "Steak", "ステーキ"),
+    ("porc cru", "Raw Pork", "生の豚肉"),
+    ("porc grillé", "Cooked Pork", "焼き豚"),
+    ("dinde crue", "Raw Turkey", "生の七面鳥"),
+    ("dinde rôtie", "Roast Turkey", "七面鳥の丸焼き"),
+    ("viande de bison", "Raw Bison", "バイソンの肉"),
+    ("bison grillé", "Bison Steak", "焼いたバイソン"),
+    ("cuir de bison", "Bison Hide", "バイソンの革"),
+    ("lasso", "Lasso", "投げ縄"),
+    ("batée", "Gold Pan", "砂金皿"),
+    ("hache de bûcheron", "Lumberjack Axe", "木こりの斧"),
+    ("tomahawk", "Tomahawk", "トマホーク"),
+    ("couteau de chasse", "Hunting Knife", "狩猟刀"),
+    ("harpon", "Harpoon", "銛"),
+    ("batte de hickory", "Hickory Bat", "ヒッコリーのバット"),
+    ("batte laquée", "Lacquered Bat", "漆塗りのバット"),
+    ("boussole des deux rives", "Compass of Two Shores", "両岸の羅針盤"),
+    ("lit à courtepointe", "Quilt Bed", "キルトのベッド"),
+    ("cloche d'école", "School Bell", "学校の鐘"),
+    ("atlas", "Atlas", "地図帳"),
+    ("sac de couchage", "Sleeping Bag", "寝袋"),
+    ("nécessaire de soudure", "Welding Kit", "鍛接道具"),
+    ("pop-corn au soja", "Soy Popcorn", "醤油ポップコーン"),
+    ("pemmican", "Pemmican", "ペミカン"),
+    ("canneberges", "Cranberries", "クランベリー"),
 ];
 
 /// Un nom traduit : en anglais (forme pleine et forme devant un autre nom) et en japonais.
@@ -1126,6 +1273,10 @@ fn proper(s: &str) -> T {
 
 /// Un nom du jeu dans l'autre langue (1 : anglais, 2 : japonais).
 fn translate(s: &str) -> T {
+    // La bête, pas sa viande.
+    if matches!(s, "Mouton" | "mouton") {
+        return T::new("Sheep", "羊");
+    }
     // « Ezu n° 3 », « Fiole du mauvais présage III » : le nombre reste.
     if let Some((a, n)) = s.rsplit_once(" n° ") {
         let t = translate(a);
@@ -1192,7 +1343,9 @@ fn known() -> &'static HashSet<String> {
         set.insert("Hōi-ban aimanté".to_string());
         for k in 0..=255u8 {
             set.insert(shared::ezu::explorer_name(k).to_string());
-            let label = shared::mobs::label(k as shared::mobs::Espece);
+        }
+        for k in (0..=255).chain(shared::usa::betes::toutes()) {
+            let label = shared::mobs::label(k);
             let bare = ["un ", "une ", "des ", "le ", "la ", "l'"].iter().find_map(|a| label.strip_prefix(a)).unwrap_or(&label).to_string();
             set.insert(cap(&bare));
             set.insert(bare);

@@ -60,6 +60,11 @@ fn soul_charged(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::SKELETON | mk::SHADE | mk::OKUBI)
 }
 
+/// Les listes des pays (voir `mobs::amerique`).
+fn entrees(v: Vec<crate::mobs::amerique::Naissance>) -> Vec<Entry> {
+    v.into_iter().map(|(kind, weight, min, max)| Entry { kind, weight, min, max }).collect()
+}
+
 /// Un genre dans la liste d'un biome : poids, taille de groupe.
 #[derive(Clone, Copy)]
 struct Entry {
@@ -162,6 +167,10 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
 
 /// Les animaux du biome au centre de ce chunk.
 fn creatures_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
+    let pays = shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8);
+    if pays.fiche().is_some() {
+        return entrees(crate::mobs::amerique::betes_de(pays));
+    }
     // Generation 2 : les animaux de chaque pays, comme ceux de son biome dans Minecraft.
     if seed.deep() {
         if let Some(list) = pays_creatures(shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8)) {
@@ -219,7 +228,7 @@ fn pays_creatures(p: shared::gen::Pays) -> Option<Vec<Entry>> {
 /// neige des Alpes (qui n'ont pas d'herbe) ; pour le rakuda, le sable seul ; pour l'usagi, l'herbe, la neige et le
 /// sable.
 fn animal_ground(kind: shared::mobs::Espece, b: B) -> bool {
-    match kind {
+    match mk::base(kind) {
         mk::RAKUDA => b == SAND,
         mk::UMIGAME => matches!(b, SAND | AKASUNA),
         mk::USAGI => matches!(b, GRASS | SNOW | SAND),
@@ -343,6 +352,9 @@ fn pays_monsters(p: shared::gen::Pays) -> Vec<Entry> {
 fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     // L'ile des shiitake : aucun monstre (MushroomFields n'en a pas).
     let pays = shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8);
+    if pays.fiche().is_some() {
+        return entrees(crate::mobs::amerique::monstres_de(pays));
+    }
     if seed.deep() && pays == shared::gen::Pays::MushroomFields {
         return vec![];
     }
@@ -448,19 +460,21 @@ fn is_creature(kind: shared::mobs::Espece) -> bool {
 impl Server {
     /// Un tick de naissances naturelles (monde d'en haut).
     pub(crate) fn natural_spawn(&mut self) {
-        // Un pays encore en chantier n'a pas ses animaux.
-        if !self.spawning || shared::terre::sol(self.dim).is_some() || shared::terre::vide(self.dim) || !self.game.on(shared::gamerules::SPAWN_MOBS) {
+        if !self.spawning || shared::terre::vide(self.dim) || !self.game.on(shared::gamerules::SPAWN_MOBS) {
             return;
         }
         // Les chunks neufs : un troupeau une fois sur dix.
         for key in std::mem::take(&mut self.world.new_chunks) {
-            if self.dim == shared::terre::JAPON && self.rng.d() < 0.1 {
+            if matches!(self.dim, shared::terre::JAPON | shared::terre::USA) && self.rng.d() < 0.1 {
                 self.herd_for_chunk(key);
             }
         }
         if self.dim == shared::terre::JAPON {
             self.cat_spawner();
             self.makura_spawner();
+        }
+        if self.dim == shared::terre::USA {
+            self.suivi_des_bisons();
         }
         let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         if players.is_empty() {
@@ -520,6 +534,20 @@ impl Server {
                 }
                 if friendly && creatures < creature_cap {
                     creatures += self.spawn_striders(key, &players, &mut budget);
+                }
+            }
+            return;
+        }
+        // Les USA : leurs betes et leurs creatures a eux (voir `mobs::amerique`) ; leurs eaux attendent les leurs.
+        if shared::terre::sol(self.dim).is_some() {
+            for key in chunks {
+                if hostile_on && monsters < monster_cap {
+                    let list = monsters_of(self.world.graine(), key);
+                    monsters += self.spawn_in_chunk(key, &list, true, &players, &mut budget);
+                }
+                if friendly && creatures < creature_cap {
+                    let list = self.betes_du_chunk(key);
+                    creatures += self.spawn_in_chunk(key, &list, false, &players, &mut budget);
                 }
             }
             return;
@@ -655,6 +683,9 @@ impl Server {
         let seed = self.world.graine();
         let cave = (self.dim == shared::terre::JAPON && monster && seed.deep()).then(|| cave_monsters(seed, [x, y, z], top)).flatten();
         let list = cave.as_deref().unwrap_or(list);
+        // Sous terre aux USA : ceux du fond.
+        let fond = (self.dim == shared::terre::USA && monster && y < top - 8).then(|| entrees(crate::mobs::amerique::monstres_du_fond()));
+        let list = fond.as_deref().unwrap_or(list);
         // Dans la cabane de la yamauba, seule la yamauba nait (spawn_overrides de la cabane de la sorciere).
         let witch = [Entry { kind: mk::YAMAUBA, weight: 1, min: 1, max: 1 }];
         let list = if self.dim == shared::terre::JAPON && monster && shared::structures::in_hut(seed, x, y, z) { &witch[..] } else { list };
@@ -970,9 +1001,18 @@ impl Server {
         sky.saturating_sub(darken).max(block) <= roll
     }
 
+    /// Les animaux d'un chunk : sans les bisons, la ou on les a trop chasses.
+    fn betes_du_chunk(&self, key: (i32, i32)) -> Vec<Entry> {
+        let mut list = creatures_of(self.world.graine(), key);
+        if list.iter().any(|e| e.kind == shared::usa::betes::BISON) && self.sans_bisons(Vec3::new(key.0 as f64 * 16.0 + 8.0, 0.0, key.1 as f64 * 16.0 + 8.0)) {
+            list.retain(|e| e.kind != shared::usa::betes::BISON);
+        }
+        list
+    }
+
     /// Un troupeau a la naissance d'un chunk : un genre tire au sort, quatre betes sur l'herbe a ciel ouvert.
     fn herd_for_chunk(&mut self, key: (i32, i32)) {
-        let list = creatures_of(self.world.graine(), key);
+        let list = self.betes_du_chunk(key);
         if list.is_empty() {
             return;
         }

@@ -16,7 +16,7 @@ pub(crate) struct Map {
 }
 
 impl Map {
-    fn new(data: MapData) -> Map {
+    pub(crate) fn new(data: MapData) -> Map {
         Map { data, cols: vec![1; ezu::SIZE], rev: 1 }
     }
 }
@@ -40,9 +40,11 @@ fn banner_color(b: shared::blocks::B) -> Option<u8> {
     shared::dyes::banner_color(b).or_else(|| shared::dyes::wall_banner_color(b))
 }
 
-/// Ce que porte un joueur : les numeros des ezu dessines de son sac et de sa main gauche.
-fn carried(c: &Client) -> Vec<u32> {
-    let mut ids: Vec<u32> = c.inv.iter().chain(std::iter::once(&c.offhand)).flatten().filter(|s| s.id == items::EZU && s.art & ezu::GROW == 0).map(|s| s.art as u32).collect();
+/// Ce que porte un joueur : les numeros des ezu dessines de son sac, de sa main gauche et de ses atlas.
+fn carried(c: &Client, bags: &HashMap<u64, Vec<Stack>>) -> Vec<u32> {
+    let sac = c.inv.iter().chain(std::iter::once(&c.offhand)).flatten();
+    let atlas = sac.clone().filter(|s| s.id == shared::apport::ATLAS).filter_map(|s| bags.get(&s.art)).flatten();
+    let mut ids: Vec<u32> = sac.chain(atlas).filter(|s| s.id == items::EZU && s.art & ezu::GROW == 0).map(|s| s.art as u32).collect();
     ids.sort_unstable();
     ids.dedup();
     ids
@@ -116,8 +118,10 @@ impl Server {
         for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim) {
             c.ezu_step = c.ezu_step.wrapping_add(1);
             let held = [c.inv[c.sel], c.offhand];
-            for st in held.into_iter().flatten().filter(|s| s.id == items::EZU && s.art & ezu::GROW == 0) {
-                let Some(m) = self.maps.all.get_mut(&(st.art as u32)).filter(|m| m.data.dim == dim) else { continue };
+            // L'atlas tenu dessine sa page ouverte.
+            let page = c.gestes.page.filter(|_| held.iter().flatten().any(|s| s.id == shared::apport::ATLAS));
+            for k in held.into_iter().flatten().filter(|s| s.id == items::EZU && s.art & ezu::GROW == 0).map(|s| s.art as u32).chain(page) {
+                let Some(m) = self.maps.all.get_mut(&k).filter(|m| m.data.dim == dim) else { continue };
                 let changed = ezu::explore(&mut m.data, c.pos[0], c.pos[2], c.ezu_step, ceiling, &ground);
                 // Les bannieres marquees qui ne sont plus la s'effacent (MapItemSavedData.checkBanners).
                 if c.ezu_step % 20 == 0 {
@@ -251,7 +255,7 @@ impl Server {
         let mut all: Vec<([i32; 3], u32, u8)> = Vec::new();
         let mut each = HashMap::new();
         for (id, c) in self.clients.iter().filter(|(_, c)| c.ready) {
-            let mut ids = carried(c);
+            let mut ids = carried(c, &self.bags);
             if c.dim == self.dim {
                 for f in self.framed_maps(c.pos, c.view.clamp(1, 10)) {
                     ids.push(f.1);
@@ -290,7 +294,7 @@ impl Server {
     /// Les marques des cartes que chacun porte : ceux qui portent la meme carte, dans son monde
     /// (MapItemSavedData.tickCarriedBy).
     fn send_marks(&mut self) {
-        let carriers: Vec<(Vec<u32>, shared::terre::Terre, [f64; 3], f64)> = self.clients.values().filter(|c| c.ready && !c.dead).map(|c| (carried(c), c.dim, c.pos, c.yaw)).collect();
+        let carriers: Vec<(Vec<u32>, shared::terre::Terre, [f64; 3], f64)> = self.clients.values().filter(|c| c.ready && !c.dead).map(|c| (carried(c, &self.bags), c.dim, c.pos, c.yaw)).collect();
         let tick = self.tick;
         let dim = self.dim;
         let (mut watched, frames) = self.watched_maps();
@@ -403,7 +407,7 @@ mod tests {
         let shown = srv.mobs.iter().find(|m| m.id == frame).and_then(|m| m.kazari.as_deref().cloned()).unwrap();
         assert_eq!((shown.item, shown.art), (items::EZU, mid as u64));
         assert_eq!(srv.framed_item(pos).map(|s| (s.id, s.art)), Some((items::EZU, mid as u64)));
-        assert!(carried(&srv.clients[&1]).is_empty(), "il ne la porte plus");
+        assert!(carried(&srv.clients[&1], &srv.bags).is_empty(), "il ne la porte plus");
         assert_eq!(srv.framed_maps([8.5, 200.0, 8.5], 2), vec![(pos, mid, meta)]);
         srv.send_maps();
         srv.send_marks();

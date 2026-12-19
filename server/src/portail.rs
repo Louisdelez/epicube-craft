@@ -118,6 +118,12 @@ impl Paires {
         Some(b)
     }
 
+    /// Le portail connu le plus proche de `p` dans ce monde (le milieu de son seuil), et le pays ou il mene.
+    pub(crate) fn proche(&self, terre: Terre, p: [f64; 3]) -> Option<([i32; 3], Terre)> {
+        let d = |q: &[i32; 3]| (0..3).map(|k| (q[k] as f64 - p[k]).powi(2)).sum::<f64>();
+        self.bouts.range((terre, [i32::MIN; 3])..=(terre, [i32::MAX; 3])).map(|(_, (a, b))| (a.case(a.w / 2, 0, 0), b.terre)).min_by(|a, b| d(&a.0).total_cmp(&d(&b.0)))
+    }
+
     /// Le portail connu dont l'ouverture contient `p`.
     fn de(&self, terre: Terre, p: [i32; 3]) -> Option<Bout> {
         self.bouts.range((terre, [i32::MIN; 3])..=(terre, [i32::MAX; 3])).map(|(_, (a, _))| *a).find(|a| (0..3).all(|k| (a.o[k]..=a.case(a.w - 1, a.h - 1, 0)[k]).contains(&p[k])))
@@ -382,6 +388,13 @@ impl Server {
         let touche = |x: &shared::haichi::Placed| (0..3).all(|k| x.lo[k] <= q[k] && x.hi[k] >= p[k]);
         if !refaire && shared::structures::near_area(intact.graine, p[0], p[2], q[0], q[2]).iter().any(|l| l.pieces.iter().any(touche)) {
             return false;
+        }
+        if !refaire {
+            if let Some(sol) = shared::terre::sol(intact.graine.terre) {
+                if (sol.boites)(intact.graine, [p[0].min(q[0]), p[2].min(q[2]), p[0].max(q[0]), p[2].max(q[2])]).iter().any(|(a, z)| a[1] <= q[1] && z[1] >= p[1]) {
+                    return false;
+                }
+            }
         }
         // Ce qui changera : l'ouverture et le cadre ; devant et derriere, le passage et son sol.
         let reste = |x: B| refaire && (x == PASSAGE || pt::mene(x).is_some());

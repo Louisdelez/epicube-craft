@@ -177,7 +177,7 @@ impl Server {
             }
             Ent::Mob(id) => {
                 if let Some(m) = self.mobs.iter().find(|m| m.id == id) {
-                    v["id"] = json!(cmd::mob_word(m.kind));
+                    v["id"] = json!(cmd::mob_word(m.espece()));
                     v["Health"] = json!(m.hp);
                     v["Motion"] = json!(m.vel.to_array());
                     v["Age"] = json!((m.age * 20.0).round());
@@ -302,7 +302,7 @@ impl Server {
                 let (pos, yaw) = (m.pos.to_array(), m.yaw);
                 self.broadcast(ServerMsg::MobPos { id, pos, yaw }, None);
                 if let Some(state) = robe_state {
-                    self.broadcast(ServerMsg::MobState { id, state }, None);
+                    self.broadcast(ServerMsg::MobState { id, state, metier: 0 }, None);
                 }
                 self.kazari_write(id, v)
             }

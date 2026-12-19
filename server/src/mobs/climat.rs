@@ -88,7 +88,9 @@ impl Server {
     /// Une grue éclôt d'un œuf : petite, du climat de l'œuf.
     pub(crate) fn hatch(&mut self, at: Vec3, egg: shared::items::Id) {
         let id = self.next_drop;
-        self.spawn_mob(mk::CHICKEN, at, -mk::BABY_TIME, mk::max_hp(mk::CHICKEN));
+        // Aux USA, c'est une poule.
+        let kind = if self.dim == shared::terre::USA { shared::usa::betes::POULE } else { mk::CHICKEN };
+        self.spawn_mob(kind, at, -mk::BABY_TIME, mk::max_hp(kind));
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::CHICKEN) {
             m.pet.variant = hatched_from(egg);
         }

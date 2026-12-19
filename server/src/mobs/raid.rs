@@ -634,7 +634,7 @@ impl Server {
 
 /// Les presents que les villageois font au heros du village (GiveGiftToHero, les tables hero_of_the_village) :
 /// selon le metier ; le petit, une fleur ; sans metier, des graines.
-pub(crate) fn hero_gift(prof: u8, baby: bool, rng: &mut Rng) -> Stack {
+pub(crate) fn hero_gift(prof: shared::trade::Metier, baby: bool, rng: &mut Rng) -> Stack {
     use shared::trade as t;
     if baby {
         return Stack::new(blocks::FLOWER as shared::items::Id, 1);
@@ -654,7 +654,7 @@ pub(crate) fn hero_gift(prof: u8, baby: bool, rng: &mut Rng) -> Stack {
         t::SHEPHERD => shared::dyes::wool(rng.range(0, 16) as u8) as shared::items::Id,
         t::TOOLSMITH => items::tool_id([items::PICK, items::AXE, items::HOE, items::SHOVEL][rng.range(0, 4) as usize], 1),
         t::WEAPONSMITH => items::tool_id(items::AXE, [1, 6, 2][rng.range(0, 3) as usize]),
-        _ => items::SEEDS,
+        _ => shared::usa::metiers::fiche(prof).map_or(items::SEEDS, |f| pick(f.cadeaux, rng)),
     };
     Stack::new(id, 1)
 }

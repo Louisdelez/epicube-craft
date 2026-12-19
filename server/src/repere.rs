@@ -162,7 +162,7 @@ impl Server {
                 let send = a.value(zk::WAYPOINT_TRANSMIT_RANGE, 0.0);
                 let d = m.pos.distance(at);
                 if send > 0.0 && (spectator || d < send.min(receive)) {
-                    let name = m.name.clone().unwrap_or_else(|| format!("{}{}", cmd::mob_word(m.kind), m.id));
+                    let name = m.name.clone().unwrap_or_else(|| format!("{}{}", cmd::mob_word(m.espece()), m.id));
                     out.push(Waypoint { id: m.id, mob: true, pos: [m.pos.x as f32, m.pos.y as f32, m.pos.z as f32], color: self.waypoint_color(&m.icon, &name), style: m.icon.style });
                 }
             }

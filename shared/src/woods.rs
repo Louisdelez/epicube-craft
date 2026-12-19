@@ -20,27 +20,117 @@
 //! feuillage et la pousse de sakura, le feuillage de sugi et le feuillage rouge de kaede.
 use crate::blocks::{self, B};
 
+/// Le numero d'une essence : 0 a 12 au Japon et a Yomi, 16 et la suite aux autres pays (`NEUVES`), autant qu'on veut.
+pub type Essence = u32;
+
 /// Les essences.
-pub const HINOKI: u8 = 0;
-pub const SUGI: u8 = 1;
-pub const SHIRAKABA: u8 = 2;
-pub const KUSU: u8 = 3;
-pub const MATSU: u8 = 4;
-pub const KEYAKI: u8 = 5;
-pub const HIRUGI: u8 = 6;
-pub const SAKURA: u8 = 7;
-pub const YANAGI: u8 = 8;
-pub const KAEDE: u8 = 9;
+pub const HINOKI: Essence = 0;
+pub const SUGI: Essence = 1;
+pub const SHIRAKABA: Essence = 2;
+pub const KUSU: Essence = 3;
+pub const MATSU: Essence = 4;
+pub const KEYAKI: Essence = 5;
+pub const HIRUGI: Essence = 6;
+pub const SAKURA: Essence = 7;
+pub const YANAGI: Essence = 8;
+pub const KAEDE: Essence = 9;
 /// Nombre d'essences d'arbres. Les places suivantes sont gardees au bambou et aux deux tiges de Yomi.
-pub const COUNT: u8 = 10;
+pub const COUNT: Essence = 10;
 /// Le bambou, l'essence qui suit les arbres ; et le nombre d'essences qui ont leur menuiserie (arbres et bambou).
-pub const TAKE: u8 = 10;
-pub const ALL: u8 = 11;
+pub const TAKE: Essence = 10;
+pub const ALL: Essence = 11;
 /// Les deux tiges de Yomi, apres le bambou.
-pub const KURENAI: u8 = 11;
-pub const ASAGI: u8 = 12;
+pub const KURENAI: Essence = 11;
+pub const ASAGI: Essence = 12;
 /// Toutes les essences qui ont leur menuiserie : arbres, bambou et tiges de Yomi.
-pub const EVERY: u8 = 13;
+pub const EVERY: Essence = 13;
+
+/// La premiere essence des autres pays (les places 13 a 15 restent libres).
+pub const PREMIERE: Essence = 16;
+
+/// Une essence d'un autre pays que le Japon. En ajouter une, c'est ajouter une ligne a `NEUVES` (a la fin : sa place
+/// est son numero) et son arbre (`usa::arbres`).
+pub struct Neuve {
+    /// Le pays qui l'apporte, et son mot : « usa », « chene_blanc ».
+    pub pays: &'static str,
+    pub mot: &'static str,
+    pub nom: &'static str,
+    /// L'ecorce (sombre, moyenne, claire), le bois (sombre, moyen, clair), le feuillage (sombre, moyen, clair).
+    pub ecorce: [u32; 3],
+    pub bois: [u32; 3],
+    pub feuilles: [u32; 3],
+    /// L'allure de l'ecorce : 0 crevassee, 1 lisse a lenticelles, 2 en longues fibres, 3 en plaques.
+    pub allure: u8,
+    /// Son feuillage prend la couleur du feuillage de sa contree.
+    pub teinte: bool,
+    /// Son bois ne brule pas (le sequoia geant).
+    pub ignifuge: bool,
+}
+
+const fn neuf(mot: &'static str, nom: &'static str, ecorce: [u32; 3], bois: [u32; 3], feuilles: [u32; 3], allure: u8) -> Neuve {
+    Neuve { pays: "usa", mot, nom, ecorce, bois, feuilles, allure, teinte: false, ignifuge: false }
+}
+
+/// Les quatorze essences des USA (lot T5).
+pub static NEUVES: &[Neuve] = &[
+    Neuve { teinte: true, ..neuf("chene_blanc", "chêne blanc", [0x6E675C, 0x8F8778, 0xABA392], [0xA98A5C, 0xC4A470, 0xD8BC8A], [0x3F6A28, 0x568A38, 0x72A84C], 0) },
+    neuf("erable_a_sucre", "érable à sucre", [0x584C40, 0x75675A, 0x908272], [0xC79F72, 0xDDBB8E, 0xECD2AA], [0xB0401C, 0xD8622A, 0xF08C3C], 0),
+    Neuve { teinte: true, ..neuf("hickory", "hickory", [0x5A5650, 0x7A756C, 0x989288], [0x8A5A38, 0xA87148, 0xC08A5C], [0x4C7226, 0x6A9434, 0x8CB048], 2) },
+    Neuve { teinte: true, ..neuf("pacanier", "pacanier", [0x57483A, 0x73614F, 0x8E7B66], [0x7C5234, 0x996844, 0xB48058], [0x3C6424, 0x527F30, 0x6C9A42], 3) },
+    neuf("bouleau_a_papier", "bouleau à papier", [0x4A4238, 0xD8D2C4, 0xF2EEE4], [0xCBB287, 0xDEC89F, 0xEEDDBB], [0x5A8A34, 0x7CAE48, 0x9CC862], 1),
+    neuf("pin_a_longues_aiguilles", "pin à longues aiguilles", [0x6A4632, 0x8C5F44, 0xA87A5A], [0xC08C4C, 0xD8A862, 0xE8C080], [0x3A6C34, 0x548C46, 0x74A85C], 3),
+    neuf("cypres_chauve", "cyprès chauve", [0x6C5A4C, 0x8A7666, 0xA49080], [0xB07C4C, 0xC89660, 0xDCB07C], [0x55803C, 0x729C50, 0x90B468], 2),
+    neuf("cornouiller", "cornouiller", [0x55493F, 0x6F6053, 0x8A7A6A], [0xC89A84, 0xDCB4A0, 0xECCDBC], [0xE0A8B8, 0xF4DCE0, 0xFFFFFF], 3),
+    neuf("tremble", "tremble", [0x5C5A4C, 0xC4C4AC, 0xDEDEC8], [0xD4CCB0, 0xE4DEC6, 0xF2EEDC], [0xD09418, 0xECB828, 0xFCD850], 1),
+    neuf("pin_ponderosa", "pin ponderosa", [0x7A3E22, 0xB0622F, 0xD08848], [0xCC9048, 0xE0AC62, 0xF0C684], [0x35602E, 0x4C7C3C, 0x689850], 3),
+    neuf("sapin_de_douglas", "sapin de Douglas", [0x463A32, 0x605044, 0x7A685A], [0xB0683C, 0xC88250, 0xDC9C6A], [0x22492C, 0x32603A, 0x467A4A], 0),
+    Neuve { ignifuge: true, ..neuf("sequoia_geant", "séquoia géant", [0x7C3C24, 0xA4532F, 0xC07046], [0x93442C, 0xB05A3A, 0xC8744E], [0x3A6636, 0x528246, 0x6E9E5A], 2) },
+    neuf("sequoia_cotier", "séquoia côtier", [0x5C362A, 0x7C4A38, 0x98604A], [0x7E3628, 0x9A4634, 0xB45E46], [0x24502C, 0x366A3A, 0x4C844C], 2),
+    neuf("mesquite", "mesquite", [0x3E332A, 0x56483B, 0x706050], [0x7A3C22, 0x94502E, 0xAE683E], [0x6C8040, 0x8A9C54, 0xA8B86E], 0),
+];
+
+pub const CHENE_BLANC: Essence = 16;
+pub const ERABLE: Essence = 17;
+pub const HICKORY: Essence = 18;
+pub const PACANIER: Essence = 19;
+pub const BOULEAU_PAPIER: Essence = 20;
+pub const PIN_LONG: Essence = 21;
+pub const CYPRES: Essence = 22;
+pub const CORNOUILLER: Essence = 23;
+pub const TREMBLE: Essence = 24;
+pub const PONDEROSA: Essence = 25;
+pub const DOUGLAS: Essence = 26;
+pub const SEQUOIA: Essence = 27;
+pub const SEQUOIA_COTIER: Essence = 28;
+pub const MESQUITE: Essence = 29;
+
+/// Les blocs des essences des autres pays : `FORMS` places par essence, l'une apres l'autre.
+pub const NEUVES_START: B = crate::apport::BOIS;
+pub const NEUVES_END: B = NEUVES_START + NEUVES.len() as B * FORMS as B;
+
+/// La fiche d'une essence d'un autre pays.
+#[inline]
+pub fn neuve(essence: Essence) -> Option<&'static Neuve> {
+    NEUVES.get(essence.checked_sub(PREMIERE)? as usize)
+}
+
+/// Les essences des autres pays ; toutes les essences d'arbres ; toutes celles qui ont une barque (les arbres et le
+/// bambou) ; toutes celles qui ont leur menuiserie.
+pub fn neuves() -> std::ops::Range<Essence> {
+    PREMIERE..PREMIERE + NEUVES.len() as Essence
+}
+
+pub fn arbres() -> impl Iterator<Item = Essence> {
+    (0..COUNT).chain(neuves())
+}
+
+pub fn flottantes() -> impl Iterator<Item = Essence> {
+    (0..ALL).chain(neuves())
+}
+
+pub fn toutes() -> impl Iterator<Item = Essence> {
+    (0..EVERY).chain(neuves())
+}
 
 /// Les formes ; celles qui n'existent pas encore gardent leur place.
 /// Le tronc (la buche) : couche ou debout, son axe dans la meta (voir `AXIS_X`).
@@ -115,7 +205,7 @@ pub const LEAF_REACH: u8 = 6;
 pub const NAMES: [&str; COUNT as usize] = ["hinoki", "sugi", "shirakaba", "kusu", "matsu", "keyaki", "hirugi", "sakura", "yanagi", "kaede"];
 
 /// Le bloc de cette forme et de cette essence. Les blocs d'avant gardent leur numero.
-pub fn id(form: u8, essence: u8) -> B {
+pub fn id(form: u8, essence: Essence) -> B {
     match (form, essence) {
         (LOG, HINOKI) => blocks::LOG,
         (PLANKS, HINOKI) => blocks::PLANKS,
@@ -129,7 +219,8 @@ pub fn id(form: u8, essence: u8) -> B {
         (TRAPDOOR, HINOKI) => blocks::TRAPDOOR,
         (PLATE, HINOKI) => blocks::PLATE,
         (BUTTON, HINOKI) => blocks::WOOD_BUTTON,
-        _ => START + form as B * 16 + (essence & 15) as B,
+        _ if essence >= PREMIERE => NEUVES_START + (essence - PREMIERE) * FORMS as B + form as B,
+        _ => START + form as B * 16 + (essence & 15),
     }
 }
 
@@ -143,26 +234,27 @@ const TAKE_MADE: [u8; 18] = [LOG, STRIPPED_LOG, PLANKS, SLAB, STAIRS, GATE, DOOR
 const YOMI_MADE: [u8; 18] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, SLAB, STAIRS, FENCE, GATE, DOOR, TRAPDOOR, PLATE, BUTTON, SIGN, WALL_SIGN, EMA, WALL_EMA, SHELF];
 
 /// Cette forme existe-t-elle pour cette essence ?
-pub fn made(form: u8, essence: u8) -> bool {
+pub fn made(form: u8, essence: Essence) -> bool {
     match essence {
         TAKE => TAKE_MADE.contains(&form),
         KURENAI | ASAGI => YOMI_MADE.contains(&form),
-        e if e < COUNT => MADE.contains(&form),
+        e if e < COUNT || neuve(e).is_some() => MADE.contains(&form),
         _ => false,
     }
 }
 
 /// Le nom d'une essence, tel qu'on l'ecrit dans le nom des blocs.
-pub fn essence_name(essence: u8) -> &'static str {
+pub fn essence_name(essence: Essence) -> &'static str {
     match essence {
         KURENAI => "kurenai",
         ASAGI => "asagi",
+        e if e >= PREMIERE => neuve(e).map_or("?", |n| n.nom),
         e => NAMES.get(e as usize).copied().unwrap_or("bambou"),
     }
 }
 
 /// Une tige de Yomi : l'essence est-elle l'un des deux champignons geants ?
-pub fn is_yomi(essence: u8) -> bool {
+pub fn is_yomi(essence: Essence) -> bool {
     matches!(essence, KURENAI | ASAGI)
 }
 
@@ -176,7 +268,7 @@ pub fn is_stem(b: B) -> bool {
 const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
 
 /// La forme et l'essence d'un bloc de bois (les feuillages de plus du kaede sont des `LEAVES` de kaede).
-pub fn of(b: B) -> Option<(u8, u8)> {
+pub fn of(b: B) -> Option<(u8, Essence)> {
     match b {
         blocks::LOG => Some((LOG, HINOKI)),
         blocks::PLANKS => Some((PLANKS, HINOKI)),
@@ -194,9 +286,14 @@ pub fn of(b: B) -> Option<(u8, u8)> {
         SATSUKI_LEAVES | SATSUKI_HANA_LEAVES => Some((LEAVES, HINOKI)),
         _ if (START..END).contains(&b) => {
             let k = b - START;
-            let (form, essence) = ((k / 16) as u8, (k % 16) as u8);
+            let (form, essence) = ((k / 16) as u8, k % 16);
             // Les places des blocs d'avant restent vides.
             (made(form, essence) && id(form, essence) == b).then_some((form, essence))
+        }
+        _ if (NEUVES_START..NEUVES_END).contains(&b) => {
+            let k = b - NEUVES_START;
+            let (form, essence) = ((k % FORMS as B) as u8, PREMIERE + k / FORMS as B);
+            made(form, essence).then_some((form, essence))
         }
         _ => None,
     }
@@ -204,33 +301,33 @@ pub fn of(b: B) -> Option<(u8, u8)> {
 
 /// Tous les blocs des essences qui ont leur numero dans la plage (ceux d'avant n'y sont pas).
 pub fn range_ids() -> impl Iterator<Item = B> {
-    (START..END).filter(|b| of(*b).is_some())
+    (START..END).chain(NEUVES_START..NEUVES_END).filter(|b| of(*b).is_some())
 }
 
-fn of_form(b: B, form: u8) -> Option<u8> {
+fn of_form(b: B, form: u8) -> Option<Essence> {
     of(b).filter(|(f, _)| *f == form).map(|(_, e)| e)
 }
 
 /// Le tronc, les planches, le feuillage et la pousse d'une essence.
-pub fn log(essence: u8) -> B {
+pub fn log(essence: Essence) -> B {
     id(LOG, essence)
 }
 
 /// Le tronc ecorce, le bois et le bois ecorce d'une essence.
-pub fn stripped_log(essence: u8) -> B {
+pub fn stripped_log(essence: Essence) -> B {
     id(STRIPPED_LOG, essence)
 }
 
-pub fn wood(essence: u8) -> B {
+pub fn wood(essence: Essence) -> B {
     id(WOOD, essence)
 }
 
-pub fn stripped_wood(essence: u8) -> B {
+pub fn stripped_wood(essence: Essence) -> B {
     id(STRIPPED_WOOD, essence)
 }
 
 /// Les quatre formes du tronc d'une essence : le tronc, le tronc ecorce, le bois, le bois ecorce.
-pub fn log_forms(essence: u8) -> [B; 4] {
+pub fn log_forms(essence: Essence) -> [B; 4] {
     LOG_FORMS.map(|form| id(form, essence))
 }
 
@@ -243,76 +340,76 @@ pub fn stripped(b: B) -> Option<B> {
     }
 }
 
-pub fn planks(essence: u8) -> B {
+pub fn planks(essence: Essence) -> B {
     id(PLANKS, essence)
 }
 
-pub fn leaves(essence: u8) -> B {
+pub fn leaves(essence: Essence) -> B {
     id(LEAVES, essence)
 }
 
-pub fn sapling(essence: u8) -> B {
+pub fn sapling(essence: Essence) -> B {
     id(SAPLING, essence)
 }
 
 /// Le demi-plancher, les marches, le kakine (la cloture) et le kido (le portillon) d'une essence.
-pub fn slab(essence: u8) -> B {
+pub fn slab(essence: Essence) -> B {
     id(SLAB, essence)
 }
 
-pub fn stairs(essence: u8) -> B {
+pub fn stairs(essence: Essence) -> B {
     id(STAIRS, essence)
 }
 
-pub fn fence(essence: u8) -> B {
+pub fn fence(essence: Essence) -> B {
     id(FENCE, essence)
 }
 
-pub fn gate(essence: u8) -> B {
+pub fn gate(essence: Essence) -> B {
     id(GATE, essence)
 }
 
 /// La porte fusuma, la trappe age-buta, le plancher rossignol et le sceau d'une essence.
-pub fn door(essence: u8) -> B {
+pub fn door(essence: Essence) -> B {
     id(DOOR, essence)
 }
 
-pub fn trapdoor(essence: u8) -> B {
+pub fn trapdoor(essence: Essence) -> B {
     id(TRAPDOOR, essence)
 }
 
-pub fn plate(essence: u8) -> B {
+pub fn plate(essence: Essence) -> B {
     id(PLATE, essence)
 }
 
-pub fn button(essence: u8) -> B {
+pub fn button(essence: Essence) -> B {
     id(BUTTON, essence)
 }
 
 /// Le kanban d'une essence, debout et plaque a un mur ; son ema, pendu et a sa potence.
-pub fn sign(essence: u8) -> B {
+pub fn sign(essence: Essence) -> B {
     id(SIGN, essence)
 }
 
-pub fn wall_sign(essence: u8) -> B {
+pub fn wall_sign(essence: Essence) -> B {
     id(WALL_SIGN, essence)
 }
 
-pub fn ema(essence: u8) -> B {
+pub fn ema(essence: Essence) -> B {
     id(EMA, essence)
 }
 
-pub fn wall_ema(essence: u8) -> B {
+pub fn wall_ema(essence: Essence) -> B {
     id(WALL_EMA, essence)
 }
 
 /// Le tana d'une essence.
-pub fn shelf(essence: u8) -> B {
+pub fn shelf(essence: Essence) -> B {
     id(SHELF, essence)
 }
 
 /// L'essence d'un tana ; rien pour les autres blocs.
-pub fn shelf_essence(b: B) -> Option<u8> {
+pub fn shelf_essence(b: B) -> Option<Essence> {
     of_form(b, SHELF)
 }
 
@@ -347,8 +444,8 @@ pub fn form(b: B) -> Option<u8> {
 
 /// L'essence d'un tronc, sous l'une de ses quatre formes (les etiquettes `*_logs`), de planches, d'un feuillage
 /// ou d'une pousse.
-pub fn log_of(b: B) -> Option<u8> {
-    of(b).filter(|(form, e)| LOG_FORMS.contains(form) && *e < COUNT).map(|(_, e)| e)
+pub fn log_of(b: B) -> Option<Essence> {
+    of(b).filter(|(form, e)| LOG_FORMS.contains(form) && (*e < COUNT || *e >= PREMIERE)).map(|(_, e)| e)
 }
 
 /// Un bloc qui se pose selon la face visee, son axe dans la meta : un tronc, un bois, la botte de bambou.
@@ -366,15 +463,15 @@ pub fn mosaic(form: u8) -> B {
     id(form, TAKE)
 }
 
-pub fn planks_of(b: B) -> Option<u8> {
+pub fn planks_of(b: B) -> Option<Essence> {
     of_form(b, PLANKS)
 }
 
-pub fn leaves_of(b: B) -> Option<u8> {
+pub fn leaves_of(b: B) -> Option<Essence> {
     of_form(b, LEAVES)
 }
 
-pub fn sapling_of(b: B) -> Option<u8> {
+pub fn sapling_of(b: B) -> Option<Essence> {
     of_form(b, SAPLING)
 }
 
@@ -482,10 +579,13 @@ pub const T_DOOR_ICON: crate::blocks::Tile = 12;
 /// La mosaique (au bambou seul).
 pub const T_MOSAIC: crate::blocks::Tile = 13;
 pub const T_ORANGE: crate::blocks::Tile = 14;
+/// Les vignettes du panneau et du panneau suspendu d'une essence d'un autre pays, aux places de la mosaique du bambou
+/// et du kaede orange.
+pub const T_SIGN_ICON: crate::blocks::Tile = T_MOSAIC;
 pub const T_GOLD: crate::blocks::Tile = 15;
 
 /// La tuile `k` d'une essence. Celles d'avant gardent leur place dans l'atlas.
-pub fn tile_of(essence: u8, k: crate::blocks::Tile) -> crate::blocks::Tile {
+pub fn tile_of(essence: Essence, k: crate::blocks::Tile) -> crate::blocks::Tile {
     use blocks::t;
     match (essence, k) {
         (HINOKI, T_BARK) => t::LOG_SIDE,
@@ -502,8 +602,9 @@ pub fn tile_of(essence: u8, k: crate::blocks::Tile) -> crate::blocks::Tile {
         // Le bambou a ses tuiles a part : les places qui suivent les dix essences sont prises. Les tiges de Yomi
         // aussi, seize chacune.
         (TAKE, k) => t::TAKE0 + k,
-        (KURENAI | ASAGI, k) => t::YOMI_WOOD + (essence - KURENAI) as crate::blocks::Tile * 16 + k,
-        _ => t::WOOD0 + essence as crate::blocks::Tile * 16 + k,
+        (KURENAI | ASAGI, k) => t::YOMI_WOOD + (essence - KURENAI) * 16 + k,
+        _ if essence >= PREMIERE => crate::apport::T_BOIS + (essence - PREMIERE) * 16 + k,
+        _ => t::WOOD0 + essence * 16 + k,
     }
 }
 
@@ -548,12 +649,43 @@ pub fn axis_meta(n: [i32; 3]) -> u8 {
     }
 }
 
+/// Le nom de chaque forme dans les pays qui n'ont pas la menuiserie du Japon, et son mot stable.
+const NOMS_OCCIDENT: [&str; 20] = [
+    "Tronc", "Tronc écorcé", "Bois", "Bois écorcé", "Planches", "Feuillage", "Pousse", "Demi-plancher", "Marches", "Clôture", "Portillon", "Porte", "Trappe", "Plaque de pression", "Bouton", "Panneau", "Panneau", "Panneau suspendu", "Panneau suspendu", "Étagère",
+];
+const MOTS_OCCIDENT: [&str; 20] = [
+    "tronc", "tronc_ecorce", "bois", "bois_ecorce", "planches", "feuillage", "pousse", "demi_plancher", "marches", "cloture", "portillon", "porte", "trappe", "plaque", "bouton", "panneau", "panneau_mural", "panneau_suspendu", "panneau_potence", "etagere",
+];
+
+/// La fiche d'un bloc de bois d'un autre pays : les nombres des memes formes au Japon.
+pub fn fiche(b: B) -> Option<crate::props::Props> {
+    use crate::props::*;
+    let (form, e) = of(b).filter(|(_, e)| *e >= PREMIERE)?;
+    let n = neuve(e)?;
+    let (hardness, resistance, tool, flame, piston) = match form {
+        LOG | STRIPPED_LOG | WOOD | STRIPPED_WOOD => (2.0, 2.0, T_HACHE, (5, 5), P_NORMAL),
+        PLANKS | SLAB | STAIRS | FENCE | GATE => (2.0, 3.0, T_HACHE, (5, 20), P_NORMAL),
+        LEAVES => (0.2, 0.2, T_HOUE, (30, 60), P_DETRUIT),
+        SAPLING => (0.0, 0.0, T_AUCUN, (0, 0), P_DETRUIT),
+        DOOR => (3.0, 3.0, T_HACHE, (0, 0), P_DETRUIT),
+        TRAPDOOR => (3.0, 3.0, T_HACHE, (0, 0), P_NORMAL),
+        PLATE | BUTTON => (0.5, 0.5, T_HACHE, (0, 0), P_DETRUIT),
+        SHELF => (2.0, 3.0, T_HACHE, (30, 20), P_BLOQUE),
+        _ => (1.0, 1.0, T_HACHE, (0, 0), P_DETRUIT),
+    };
+    let flame = if n.ignifuge { (0, 0) } else { flame };
+    Some(Props { key: crate::apport::mot(format!("{}:{}_{}", n.pays, MOTS_OCCIDENT[form as usize], n.mot)), hardness, resistance, light: 0, tool, tier: 0, needs_tool: false, flame, replaceable: false, piston })
+}
+
 /// Le nom d'un bloc de bois.
 pub fn name(b: B) -> Option<String> {
     let (form, essence) = of(b)?;
     let wood = essence_name(essence);
     // « d'asagi », « de kurenai ».
-    let de = if wood.starts_with(['a', 'e', 'i', 'o', 'u']) { "d'" } else { "de " };
+    let de = if wood.starts_with(['a', 'e', 'i', 'o', 'u', 'é']) { "d'" } else { "de " };
+    if essence >= PREMIERE {
+        return Some(format!("{} {de}{wood}", NOMS_OCCIDENT[form as usize]));
+    }
     Some(match form {
         LOG if essence == TAKE => "Botte de bambou".to_string(),
         LOG if is_yomi(essence) => format!("Tige {de}{wood}"),
@@ -619,7 +751,8 @@ mod tests {
         // 10 essences x 20 formes, moins les 12 blocs d'avant, plus les 4 feuillages de plus (kaede, satsuki), plus
         // les 18 formes du bambou.
         // Et les 18 formes de chacune des deux tiges de Yomi.
-        assert_eq!(range_ids().count(), 10 * 20 - 12 + 4 + 18 + 2 * 18);
+        // Les essences des autres pays ont les vingt formes d'un arbre.
+        assert_eq!(range_ids().count(), 10 * 20 - 12 + 4 + 18 + 2 * 18 + NEUVES.len() * 20);
         assert_eq!((name(log(KURENAI)).as_deref(), name(wood(ASAGI)).as_deref(), name(stripped_wood(KURENAI)).as_deref()), (Some("Tige de kurenai"), Some("Hyphes d'asagi"), Some("Hyphes écorcées de kurenai")));
         assert!(is_stem(stripped_log(ASAGI)) && !is_log(log(ASAGI)) && of(leaves(KURENAI)).is_none() && of(sapling(ASAGI)).is_none());
         assert_eq!((leaves_of(SATSUKI_LEAVES), name(SATSUKI_HANA_LEAVES).as_deref()), (Some(HINOKI), Some("Feuillage de satsuki en fleurs")));

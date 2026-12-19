@@ -437,7 +437,7 @@ mod tests {
         use shared::woods as w;
         let mut v: Vec<(String, Make, Canvas, bool)> = Vec::new();
         for (e, look) in WOOD_LOOKS.iter().enumerate() {
-            let e = e as u8;
+            let e = e as w::Essence;
             if e == w::TAKE {
                 continue;
             }

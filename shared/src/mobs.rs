@@ -368,7 +368,16 @@ pub const HOTARU_E: Espece = crate::kakeru::HOTARU;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: Espece) -> bool {
+    let kind = base(kind);
     (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI | SAZAE_ONI | OROCHI | KURAONI | DAIDARABOTCHI | KITSUNE_TSUKI)
+}
+
+/// Le genre dont une creature de pays a le comportement (voir `usa::betes`) ; les autres sont leur propre genre.
+pub fn base(kind: Espece) -> Espece {
+    if kind < crate::registre::PAYS {
+        return kind;
+    }
+    crate::usa::betes::fiche(kind).map_or(kind, |b| b.base)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
@@ -455,6 +464,10 @@ const fn sh(hp: f64, speed: f64, melee: f64, armor: f64, follow: f64, size: (f64
 /// 48 blocs), le Ryujin (le dragon : 200 PV), le villageois, la mitsubachi (l'abeille : 10 PV, 2 de piqure).
 /// Les animaux gardent la taille de leur dessin.
 pub fn sheet(kind: Espece) -> Sheet {
+    if let Some(b) = crate::usa::betes::fiche(kind) {
+        let s = sheet(b.base);
+        return Sheet { hp: b.hp, speed: s.speed * b.pas, melee: if b.degats > 0.0 { b.degats } else { s.melee }, size: b.taille, ..s };
+    }
     match kind {
         COW => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.4, 1.5)),
         PIG => sh(10.0, 1.3, 0.0, 0.0, 16.0, (0.42, 0.95)),
@@ -607,6 +620,9 @@ pub fn sheet(kind: Espece) -> Sheet {
 
 /// Le nom d'une creature dans les messages de mort.
 pub fn label(kind: Espece) -> String {
+    if let Some(b) = crate::usa::betes::fiche(kind) {
+        return b.nom.to_string();
+    }
     use crate::mobs as mk;
     match kind {
         mk::COW => "un cerf",
@@ -719,6 +735,7 @@ pub fn label(kind: Espece) -> String {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: Espece) -> bool {
+    let kind = base(kind);
     matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | IO_MOCHI | YOGAN_GANI | ITTAN_MOMEN)
 }
 
@@ -1222,11 +1239,16 @@ pub fn model(kind: Espece) -> Espece {
     }
 }
 
+/// L'essence d'une barque : celle d'un arbre qui n'existe pas (une vieille partie) redevient du hinoki.
+pub fn flotte(essence: crate::woods::Essence) -> crate::woods::Essence {
+    if essence < crate::woods::ALL || crate::woods::neuve(essence).is_some() { essence } else { crate::woods::HINOKI }
+}
+
 /// L'objet que redevient une barque brisee, selon le bois de son essence.
-pub fn boat_item(kind: Espece, essence: u8) -> Option<Id> {
+pub fn boat_item(kind: Espece, essence: crate::woods::Essence) -> Option<Id> {
     match kind {
-        BOAT => Some(items::fune(essence.min(crate::woods::TAKE))),
-        CHEST_BOAT => Some(items::chest_fune(essence.min(crate::woods::TAKE))),
+        BOAT => Some(items::fune(flotte(essence))),
+        CHEST_BOAT => Some(items::chest_fune(flotte(essence))),
         _ => None,
     }
 }
@@ -1360,6 +1382,9 @@ pub fn max_hp(kind: Espece) -> f64 {
 /// Vitesse de marche en blocs par seconde, au modificateur de but 1 : pour qui marche comme un mob de Minecraft,
 /// celle de son attribut (`attr`, `ground`) ; pour les autres (qui volent, nagent, bondissent), celle de sa fiche.
 pub fn speed(kind: Espece) -> f64 {
+    if let Some(b) = crate::usa::betes::fiche(kind) {
+        return speed(b.base) * b.pas;
+    }
     attr(kind).map_or(sheet(kind).speed, ground)
 }
 
@@ -1479,6 +1504,9 @@ pub fn lure(kind: Espece) -> Option<Id> {
 /// Ce qu'un animal mange (et suit) : le riz pour le cerf et le tanuki (le ble), le daikon pour le sanglier
 /// (la carotte), toutes les graines pour la grue (riz, kabocha, soja, comme les graines du poulet).
 pub fn food(kind: Espece, id: Id) -> bool {
+    if base(kind) != kind {
+        return crate::usa::betes::mange(kind, id) || food(base(kind), id);
+    }
     match kind {
         COW | SHEEP | YAGI | KOKE_SHIKA => id == items::WHEAT_ITEM,
         // Le sanglier, comme le cochon : le daikon, le soja (la pomme de terre) et le kabu (la betterave).
@@ -1532,6 +1560,9 @@ pub fn food(kind: Espece, id: Id) -> bool {
 /// Ce qui attire un equide (HORSE_TEMPT_ITEMS, a 1,25) : le daikon dore ; la kamoshika, la botte de wara. Le
 /// sanglier suit aussi le radis au bout d'un baton (a 1,2).
 pub fn tempts(kind: Espece, id: Id) -> bool {
+    if base(kind) != kind {
+        return crate::usa::betes::mange(kind, id) || tempts(base(kind), id);
+    }
     match kind {
         UMA | ROBA | RABA => id == items::GOLDEN_DAIKON,
         KAMOSHIKA => id == crate::blocks::WARA as Id,

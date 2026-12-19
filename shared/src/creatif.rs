@@ -59,7 +59,7 @@ pub fn tab_of(id: Id) -> u8 {
     if operator(id) {
         return OPERATOR;
     }
-    if (crate::ema::FIRST..crate::ema::END).contains(&id) {
+    if crate::ema::kind_of(id).is_some() {
         return EMA;
     }
     let sword = items::tool(id).is_some_and(|t| t.0 == items::SWORD);

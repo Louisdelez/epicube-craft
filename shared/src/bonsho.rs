@@ -14,6 +14,12 @@
 use crate::copper::facing;
 use crate::signal::{neg, DIRS4};
 
+/// Le bonsho, ou la cloche d'un autre pays : memes accroches, meme son de rassemblement.
+#[inline]
+pub fn est(b: crate::blocks::B) -> bool {
+    matches!(b, crate::blocks::BONSHO | crate::apport::CLOCHE)
+}
+
 /// Les boites en seiziemes, pour une cloche tournee vers le nord-sud (`m & 3` = 2) : montants, traverse, cloche, levre.
 pub const POSTS: [[f32; 6]; 2] = [[0.0, 0.0, 6.0, 2.0, 16.0, 10.0], [14.0, 0.0, 6.0, 16.0, 16.0, 10.0]];
 pub const BEAM: [f32; 6] = [2.0, 13.0, 7.0, 14.0, 15.0, 9.0];

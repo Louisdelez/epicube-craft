@@ -15,50 +15,60 @@ use crate::util::Rng;
 use crate::woods;
 use std::collections::HashMap;
 
+/// Une forme d'arbre : celles du Japon, puis, a partir d'`AILLEURS`, quatre par essence des autres pays.
+pub type Forme = u32;
+pub const AILLEURS: Forme = 0x100;
+pub const VARIANTES: Forme = 4;
+
+/// La variante `v` de l'arbre d'une essence d'un autre pays.
+pub const fn ailleurs(essence: woods::Essence, v: Forme) -> Forme {
+    AILLEURS + (essence - woods::PREMIERE) * VARIANTES + v
+}
+
 /// Le hinoki (le chene) : un fut de 4 a 6, une boule de feuillage.
-pub const HINOKI: u8 = 0;
+pub const HINOKI: Forme = 0;
 /// Le grand hinoki (le grand chene) : un fut et des branches qui portent chacune leur boule.
-pub const GREAT_HINOKI: u8 = 1;
+pub const GREAT_HINOKI: Forme = 1;
 /// Le hinoki des marais (le chene des marais) : plus haut, le houppier plus large.
-pub const MARSH_HINOKI: u8 = 2;
+pub const MARSH_HINOKI: Forme = 2;
 /// Le shirakaba (le bouleau) et le grand shirakaba (le grand bouleau).
-pub const SHIRAKABA: u8 = 3;
-pub const TALL_SHIRAKABA: u8 = 4;
+pub const SHIRAKABA: Forme = 3;
+pub const TALL_SHIRAKABA: Forme = 4;
 /// Le sugi (l'epicea) : des etages de branches qui s'elargissent vers le bas.
-pub const SUGI: u8 = 5;
+pub const SUGI: Forme = 5;
 /// Le sugi elance (le pin) : un long fut nu, un petit houppier tout en haut.
-pub const SLIM_SUGI: u8 = 6;
+pub const SLIM_SUGI: Forme = 6;
 /// Le sugi geant (l'epicea geant) et le sugi elance geant (le pin geant) : un tronc de quatre buches.
-pub const GIANT_SUGI: u8 = 7;
-pub const GIANT_SLIM_SUGI: u8 = 8;
+pub const GIANT_SUGI: Forme = 7;
+pub const GIANT_SLIM_SUGI: Forme = 8;
 /// Le kusu (l'arbre de la jungle), le kusu geant et le buisson de kusu (un tronc de kusu, un feuillage de hinoki).
-pub const KUSU: u8 = 9;
-pub const GIANT_KUSU: u8 = 10;
-pub const KUSU_BUSH: u8 = 11;
+pub const KUSU: Forme = 9;
+pub const GIANT_KUSU: Forme = 10;
+pub const KUSU_BUSH: Forme = 11;
 /// Le matsu (l'acacia) : un tronc qui penche et se fourche, deux houppiers plats.
-pub const MATSU: u8 = 12;
+pub const MATSU: Forme = 12;
 /// Le keyaki (le chene noir) : un tronc de quatre buches, un houppier large et bas.
-pub const KEYAKI: u8 = 13;
+pub const KEYAKI: Forme = 13;
 /// Le hirugi (le paletuvier) et le grand hirugi : des branches qui montent en biais, un feuillage epars.
-pub const HIRUGI: u8 = 14;
-pub const TALL_HIRUGI: u8 = 15;
+pub const HIRUGI: Forme = 14;
+pub const TALL_HIRUGI: Forme = 15;
 /// Le sakura (le cerisier) : une a trois branches qui s'ecartent, un houppier large aux feuilles pendantes.
-pub const SAKURA: u8 = 16;
+pub const SAKURA: Forme = 16;
 /// Le yanagi (le chene pale) : la forme du keyaki.
-pub const YANAGI: u8 = 17;
+pub const YANAGI: Forme = 17;
 /// Les trois kaede (les peupliers rouge, orange et jaune) : un houppier en losange autour du haut du tronc.
-pub const KAEDE: u8 = 18;
-pub const KAEDE_ORANGE: u8 = 19;
-pub const KAEDE_GOLD: u8 = 20;
-pub const KINDS: u8 = 21;
+pub const KAEDE: Forme = 18;
+pub const KAEDE_ORANGE: Forme = 19;
+pub const KAEDE_GOLD: Forme = 20;
+pub const KINDS: Forme = 21;
 /// Les champignons geants (voir `kinoko`) : ils poussent avec les arbres dans les bois sombres, sans tronc ni
 /// feuillage (leurs blocs sont dans `Tree::extra`).
-pub const HUGE_SHIITAKE: u8 = 21;
-pub const HUGE_BENITENGU: u8 = 22;
+pub const HUGE_SHIITAKE: Forme = 21;
+pub const HUGE_BENITENGU: Forme = 22;
 /// L'arbre-satsuki (azalea_tree) : un tronc de hinoki de 4 a 6 qui plie d'un cote et se couche sur une ou deux
 /// buches (BendingTrunkPlacer), un feuillage epars de satsuki, un sur quatre en fleurs (RandomSpreadFoliagePlacer),
 /// sur une terre nebari (forceDirt).
-pub const SATSUKI: u8 = 23;
+pub const SATSUKI: Forme = 23;
 
 /// Ce qu'un arbre trouve dans une case.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,7 +98,7 @@ pub enum Cell {
 /// Un arbre construit : ses blocs, depuis son pied.
 #[derive(Clone, Debug, Default)]
 pub struct Tree {
-    pub kind: u8,
+    pub kind: Forme,
     /// Sa hauteur (celle du tirage, ou celle qu'un obstacle lui a laissee).
     pub height: i32,
     /// Ses buches : la case et l'axe (la meta du bloc, voir `woods::AXIS_X`).
@@ -140,8 +150,9 @@ impl Tree {
 }
 
 /// L'essence du tronc d'un arbre.
-pub fn essence(kind: u8) -> u8 {
+pub fn essence(kind: Forme) -> woods::Essence {
     match kind {
+        k if k >= AILLEURS => woods::PREMIERE + (k - AILLEURS) / VARIANTES,
         HINOKI | GREAT_HINOKI | MARSH_HINOKI | SATSUKI => woods::HINOKI,
         SHIRAKABA | TALL_SHIRAKABA => woods::SHIRAKABA,
         SUGI | SLIM_SUGI | GIANT_SUGI | GIANT_SLIM_SUGI => woods::SUGI,
@@ -157,7 +168,7 @@ pub fn essence(kind: u8) -> u8 {
 
 /// Le feuillage d'un arbre : celui de son essence, sauf le buisson de kusu (feuillage de hinoki) et les kaede
 /// orange et dore.
-pub fn leaf(kind: u8) -> B {
+pub fn leaf(kind: Forme) -> B {
     match kind {
         KUSU_BUSH => woods::leaves(woods::HINOKI),
         SATSUKI => woods::SATSUKI_LEAVES,
@@ -168,13 +179,19 @@ pub fn leaf(kind: u8) -> B {
 }
 
 /// L'arbre a-t-il un tronc de quatre buches (deux sur deux, son pied au coin nord-ouest) ?
-pub fn wide(kind: u8) -> bool {
-    matches!(kind, GIANT_SUGI | GIANT_SLIM_SUGI | GIANT_KUSU | KEYAKI | YANAGI)
+pub fn wide(kind: Forme) -> bool {
+    matches!(kind, GIANT_SUGI | GIANT_SLIM_SUGI | GIANT_KUSU | KEYAKI | YANAGI) || kind >= AILLEURS && crate::usa::arbres::large(kind)
+}
+
+/// La hauteur et le rayon du houppier d'une forme d'un autre pays, a peu pres (le lointain) ; None pour le Japon.
+pub fn taille(kind: Forme) -> Option<(i32, i32)> {
+    (kind >= AILLEURS).then(|| crate::usa::arbres::taille(kind))
 }
 
 /// Jusqu'ou un arbre de cette sorte peut s'etendre autour de son pied, en cases.
-pub fn reach(kind: u8) -> i32 {
+pub fn reach(kind: Forme) -> i32 {
     match kind {
+        k if k >= AILLEURS => crate::usa::arbres::portee(k),
         HINOKI | SHIRAKABA | TALL_SHIRAKABA | KUSU | KUSU_BUSH | HUGE_BENITENGU => 2,
         MARSH_HINOKI | SUGI | SLIM_SUGI | HUGE_SHIITAKE => 3,
         GIANT_SUGI | GIANT_SLIM_SUGI | SATSUKI => 6,
@@ -190,8 +207,9 @@ pub const WIDEST_CROWN: i32 = 5;
 
 /// Jusqu'ou le houppier d'un arbre couvre le sol autour de son pied, en cases : rien d'autre ne pousse dessous
 /// quand le monde se genere (dans Minecraft, un essai d'arbre qui tombe sur un feuillage echoue).
-pub fn crown(kind: u8) -> i32 {
+pub fn crown(kind: Forme) -> i32 {
     match kind {
+        k if k >= AILLEURS => crate::usa::arbres::houppier(k),
         HINOKI | SHIRAKABA | TALL_SHIRAKABA | SUGI | SLIM_SUGI | KUSU | KUSU_BUSH => 2,
         MARSH_HINOKI | GIANT_SLIM_SUGI | HIRUGI => 3,
         GIANT_KUSU => WIDEST_CROWN,
@@ -202,7 +220,7 @@ pub fn crown(kind: u8) -> i32 {
 }
 
 /// Les arbres qui peuvent porter un nid de mitsubachi : les hinoki, les shirakaba et le sakura.
-pub fn bees(kind: u8) -> bool {
+pub fn bees(kind: Forme) -> bool {
     matches!(kind, HINOKI | GREAT_HINOKI | SHIRAKABA | TALL_SHIRAKABA | SAKURA)
 }
 
@@ -309,7 +327,7 @@ pub fn vines(tree: &Tree, rng: &mut Rng, grown: bool, air: &dyn Fn([i32; 3]) -> 
 }
 
 /// La hauteur d'un arbre : sa base, plus deux tirages (TrunkPlacer.getTreeHeight).
-fn heights(kind: u8) -> (i32, i32, i32) {
+fn heights(kind: Forme) -> (i32, i32, i32) {
     match kind {
         HINOKI | SATSUKI => (4, 2, 0),
         GREAT_HINOKI => (3, 11, 0),
@@ -333,7 +351,7 @@ fn heights(kind: u8) -> (i32, i32, i32) {
 
 /// La place qu'il faut autour du tronc, a la hauteur `y` d'un arbre haut de `h` (FeatureSize.getSizeAtHeight) :
 /// le rayon du carre que rien ne doit encombrer.
-fn room(kind: u8, h: i32, y: i32) -> i32 {
+fn room(kind: Forme, h: i32, y: i32) -> i32 {
     // (limite, rayon dessous, rayon dessus)
     let (limit, lower, upper) = match kind {
         GREAT_HINOKI | KUSU_BUSH => (0, 0, 0),
@@ -1064,7 +1082,10 @@ fn fancy_spread(height: i32, y: i32) -> f32 {
 /// Construit un arbre de la sorte `kind`, le pied en (0, 0, 0), a la hauteur `y0` du monde, qui en compte
 /// `world_top` ; `at` dit ce qu'il y a dans chaque case autour de lui (les cases de ses pousses comptent pour de
 /// l'air). None s'il n'a pas la place de pousser.
-pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32; 3]) -> Cell) -> Option<Tree> {
+pub fn build(kind: Forme, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32; 3]) -> Cell) -> Option<Tree> {
+    if kind >= AILLEURS {
+        return crate::usa::arbres::construire(kind, rng, y0, world_top, at);
+    }
     if matches!(kind, HUGE_SHIITAKE | HUGE_BENITENGU) {
         let extra = crate::kinoko::huge(kind == HUGE_BENITENGU, rng, y0, world_top, at)?;
         let height = extra.iter().map(|e| e.0[1]).max().unwrap_or(0);
@@ -1171,7 +1192,10 @@ pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32;
 
 /// L'arbre que donne une pousse (TreeGrower) : `essence` de la pousse, `four` si quatre pousses pareilles se
 /// touchent en carre. None : cette pousse ne grandit pas ainsi (le keyaki et le yanagi ne poussent qu'a quatre).
-pub fn grown(essence: u8, four: bool, rng: &mut Rng) -> Option<u8> {
+pub fn grown(essence: woods::Essence, four: bool, rng: &mut Rng) -> Option<Forme> {
+    if essence >= woods::PREMIERE {
+        return crate::usa::arbres::pousse(essence, four, rng);
+    }
     Some(match (essence, four) {
         (woods::SUGI, true) => [GIANT_SUGI, GIANT_SLIM_SUGI][rng.range(0, 2) as usize],
         (woods::KUSU, true) => GIANT_KUSU,
@@ -1248,8 +1272,9 @@ pub fn podzol(tree: &Tree, rng: &mut Rng, dirt: &dyn Fn([i32; 3]) -> bool, air: 
 }
 
 /// Les arbres qui poussent a quatre pousses : leurs essences.
-pub fn grows_by_four(essence: u8) -> bool {
-    matches!(essence, woods::SUGI | woods::KUSU | woods::KEYAKI | woods::YANAGI)
+pub fn grows_by_four(essence: woods::Essence) -> bool {
+    crate::usa::arbres::par_quatre(essence)
+        || matches!(essence, woods::SUGI | woods::KUSU | woods::KEYAKI | woods::YANAGI)
 }
 
 #[cfg(test)]
@@ -1258,7 +1283,7 @@ mod tests {
 
     /// Un arbre pousse sur un sol plat, a l'air libre (le houppier d'un geant descend jusqu'au sol, pas dessous). Le
     /// hirugi, dont les racines n'atteignent pas toujours le sol, essaie d'autres graines.
-    fn open(kind: u8, seed: u64) -> Tree {
+    fn open(kind: Forme, seed: u64) -> Tree {
         let flat = |p: [i32; 3]| if p[1] < 0 { Cell::Hard } else { Cell::Air };
         let tries = if matches!(kind, HIRUGI | TALL_HIRUGI) { 20 } else { 1 };
         (0..tries).find_map(|k| build(kind, &mut Rng::new(seed + 100_000 * k), 100, 384, &flat)).unwrap_or_else(|| panic!("l'arbre {kind} ne pousse pas en plein air"))
@@ -1316,7 +1341,7 @@ mod tests {
     /// Les hauteurs de Minecraft : le hinoki de 4 a 6 buches, le shirakaba de 5 a 7, le sugi de 5 a 8...
     #[test]
     fn heights_follow_minecraft() {
-        let range = |kind: u8| {
+        let range = |kind: Forme| {
             let hs: Vec<i32> = (0..400u64).map(|s| open(kind, s).height).collect();
             (*hs.iter().min().unwrap(), *hs.iter().max().unwrap())
         };
@@ -1452,12 +1477,12 @@ mod tests {
         assert_eq!(grown(woods::KEYAKI, true, &mut rng), Some(KEYAKI));
         assert_eq!(grown(woods::KUSU, true, &mut rng), Some(GIANT_KUSU));
         assert_eq!(grown(woods::SAKURA, false, &mut rng), Some(SAKURA));
-        let many: Vec<u8> = (0..300).filter_map(|_| grown(woods::HINOKI, false, &mut rng)).collect();
+        let many: Vec<Forme> = (0..300).filter_map(|_| grown(woods::HINOKI, false, &mut rng)).collect();
         let great = many.iter().filter(|k| **k == GREAT_HINOKI).count();
         assert!((10..=60).contains(&great), "{great} grands hinoki sur 300");
-        let giants: std::collections::HashSet<u8> = (0..50).filter_map(|_| grown(woods::SUGI, true, &mut rng)).collect();
+        let giants: std::collections::HashSet<Forme> = (0..50).filter_map(|_| grown(woods::SUGI, true, &mut rng)).collect();
         assert_eq!(giants.len(), 2);
-        let colors: std::collections::HashSet<u8> = (0..60).filter_map(|_| grown(woods::KAEDE, false, &mut rng)).collect();
+        let colors: std::collections::HashSet<Forme> = (0..60).filter_map(|_| grown(woods::KAEDE, false, &mut rng)).collect();
         assert_eq!(colors.len(), 3);
         assert!(grows_by_four(woods::SUGI) && !grows_by_four(woods::HINOKI));
         // Chaque essence a son arbre, du bon bois.

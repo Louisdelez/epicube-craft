@@ -7,7 +7,7 @@
 - **Jouer** : la liste des modes de jeu ; pour chacun, les parties à rejoindre et un « + » pour créer aussitôt la sienne, publique ou privée (voir [Jouer et serveurs](serveur.md)).
 - **Paramètres** : affichage, son, micro, performances, [textures et packs de ressources](ressources.md#textures), et les [extensions](extensions.md) (boussole, mini-carte, images par seconde et ping, vision nocturne, équipement), chacune avec son interrupteur.
 
-À la création d'un monde, vous réglez aussi le [mode de jeu](#modes-de-jeu), la [difficulté](#difficultés) le **pays de départ** (au hasard, sauf si vous en [choisissez un](monde.md#les-pays-et-leurs-portails)) et la **triche** (le droit de changer de mode et d'utiliser les commandes qui modifient la partie).
+À la création d'un monde, vous réglez aussi le [mode de jeu](#modes-de-jeu), la [difficulté](#difficultés), le **pays de départ** (au hasard, sauf si vous en [choisissez un](monde.md#les-pays-et-leurs-portails)) et la **triche** (le droit de changer de mode et d'utiliser les commandes qui modifient la partie).
 
 ## Commandes
 
@@ -332,7 +332,7 @@ Pendant la saisie d'une commande, le jeu propose la suite : noms de commandes, p
 | `/effet retirer [effet] [joueur]` | retire un effet, ou tous | oui |
 | `/vider [joueur]` | vide l'inventaire | oui |
 | `/tuer [joueur]` | tue un joueur (soi-même par défaut) | oui |
-| `/invoquer <créature>` | fait apparaître une créature devant soi | oui |
+| `/invoquer <créature>` | fait apparaître une créature devant soi (aussi celles des autres pays : `bison`, `habitant`…) | oui |
 | `/apparition` | fixe son point de réapparition | oui |
 | `/regle [règle] [valeur]` | montre les règles de jeu, ou en change une (voir plus bas) | pour changer |
 | `/titre <joueurs> <texte>` | affiche un titre en grand au milieu de l'écran | oui |

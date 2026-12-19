@@ -389,14 +389,21 @@ pub fn ids() -> Vec<shared::items::Id> {
         .chain(items::ARMOR_BASE..items::ARMOR_END)
         .chain(items::EXTRA_BASE..items::EXTRA_END)
         .chain(items::wood_funes())
-        // Les sceaux des pays se montrent par leur dessin, comme les objets des mods : leur texture n'est pas dans l'atlas.
-        .chain((items::LATE_BASE..items::LATE_END).filter(|id| shared::portail::icon(*id).is_none()))
+        // Les sceaux, les barques et les objets des pays se montrent par leur dessin, comme ceux des mods : leur
+        // texture n'est pas dans l'atlas.
+        .chain(items::LATE_BASE..items::LATE_END)
+        .filter(|id| crate::pages::fixe(items::icon(*id)))
         .collect()
 }
 
 /// Blocs qui ne sont pas des cubes : leur modele est leur dessin, en epaisseur.
 pub fn flat_ids() -> Vec<shared::items::Id> {
-    shared::blocks::all_ids().filter(|id| !matches!(shape(*id), Shape::Cube | Shape::None | Shape::Fluid) && !solid_shape(*id) && items::place_block(*id).is_some()).collect()
+    shared::blocks::all_ids().filter(|id| mince(*id) && crate::pages::fixe(items::icon(*id))).collect()
+}
+
+/// Un bloc qui n'est pas un cube et qui se montre par son dessin.
+fn mince(id: shared::items::Id) -> bool {
+    !matches!(shape(id), Shape::Cube | Shape::None | Shape::Fluid) && !solid_shape(id) && items::place_block(id).is_some()
 }
 
 /// Demi-blocs, marches, clotures, kido et nattes : tenus ou poses au sol, ils gardent leur forme.
@@ -598,13 +605,16 @@ impl std::ops::Deref for Forme<'_> {
 /// Le modele de l'objet `id`. Un objet de pays ou de mod n'en a pas d'avance : son dessin prend de l'epaisseur la
 /// premiere fois qu'on le voit hors d'une case. None : un bloc plein, ou un objet sans modele.
 pub fn forme(shapes: &Shapes, id: shared::items::Id) -> Option<Forme<'_>> {
-    type Dessins = HashMap<(shared::blocks::Tile, u16, u32), std::sync::Arc<Model>>;
+    type Dessins = HashMap<(shared::blocks::Tile, shared::items::Id, u16, u32), std::sync::Arc<Model>>;
     static DESSINS: std::sync::Mutex<Option<Dessins>> = std::sync::Mutex::new(None);
     if let Some(m) = shapes.get(&id) {
         return Some(Forme::Jeu(m));
     }
     let tile = items::icon(id);
-    if id == 0 || shared::blocks::is_block_item(id) || crate::pages::fixe(tile) {
+    let bloc = shared::blocks::is_block_item(id);
+    // Un bloc de pays ou de mod qui n'est pas un cube : ses boites, ou son dessin en epaisseur.
+    let boites = bloc && solid_shape(id);
+    if id == 0 || crate::pages::fixe(tile) || (bloc && !boites && !mince(id)) {
         return None;
     }
     // Sa case de l'atlas peut changer de place, et un autre mod prendre son numero : le modele suit.
@@ -614,7 +624,11 @@ pub fn forme(shapes: &Shapes, id: shared::items::Id) -> Option<Forme<'_>> {
     if d.len() > 512 {
         d.clear();
     }
-    let m = d.entry((tile, place, edition)).or_insert_with(|| {
+    // La forme d'un bloc compte autant que sa texture : un demi-bloc et ses marches ont la meme.
+    let m = d.entry((tile, if boites { id } else { 0 }, place, edition)).or_insert_with(|| {
+        if boites {
+            return std::sync::Arc::new(block_model(id));
+        }
         let px = crate::pages::pixels(tile);
         let k = TILE / N;
         let o = ((place as usize % 32) * TILE, (place as usize / 32) * TILE);
@@ -855,7 +869,7 @@ pub fn build(img: &mut Img) -> Shapes {
     for id in flat_ids() {
         shapes.insert(id, extrude(img, id));
     }
-    for id in shared::blocks::all_ids().filter(|id| solid_shape(*id) && items::place_block(*id).is_some()) {
+    for id in shared::blocks::all_ids().filter(|id| solid_shape(*id) && items::place_block(*id).is_some() && crate::pages::fixe(items::icon(*id))) {
         shapes.insert(id, block_model(id));
     }
     for id in ids() {

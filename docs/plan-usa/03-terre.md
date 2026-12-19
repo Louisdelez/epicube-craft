@@ -122,3 +122,10 @@ Une règle de partie, `tempetes_destructrices`, permet à un serveur de laisser 
 | **T12** | Le temps : orage géant, grêle, blizzard, poussière, brouillard | `server/src/meteo.rs`, client | P8, T4 | chaque temps a sa région et son ambiance |
 | **T13** | Tornades et ouragans | `server/src/meteo.rs` | T12 | une maison de joueur est intacte après leur passage |
 | **T14** | Le paysage lointain, la carte et les musiques par région | `client/src/lib.rs`, `client/src/audio.rs`, `shared/src/ezu.rs` | T4, L7 | l'horizon ne montre plus le relief du Japon |
+
+**Les choix faits en programmant (T1 à T5 et T8) :**
+
+- Une contrée d'un autre pays a son propre numéro, et sa fiche dans `shared/src/usa/contrees.rs` : couleurs, sol, herbes, arbres, climat. Le Japon reste identique : un essai compare mille chunks à leur empreinte d'avant.
+- La hauteur du terrain se calcule au même endroit que la contrée : deux régions voisines se fondent l'une dans l'autre, sans marche.
+- Les quatre mers et le Grand Lac sont des contrées sous l'eau ; aucun village ne s'y pose.
+- Les minerais communs (fer, charbon, cuivre, or, diamant) se trouvent aux deux pays, aussi souvent. Par chunk, en moyenne sur mille : 17 turquoises, 52 borax, 15 cuivres natifs, 33 suintements de pétrole, 2 536 gypses. Un à deux blocs de gravier aurifère, au bord des rivières.

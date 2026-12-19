@@ -9,10 +9,11 @@ impl Server {
     pub(crate) fn tell_bearings(&mut self) {
         let spawn = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
         for c in self.clients.values_mut().filter(|c| c.ready) {
-            let now = (spawn, c.death);
+            let rive = self.portails.proche(c.dim, c.pos).map(|x| x.0);
+            let now = (spawn, c.death, rive);
             if c.bearings != Some(now) {
                 c.bearings = Some(now);
-                c.send(ServerMsg::Bearings { spawn, terre: self.naissance, death: c.death });
+                c.send(ServerMsg::Bearings { spawn, terre: self.naissance, death: c.death, rive });
             }
         }
     }

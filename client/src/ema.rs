@@ -52,7 +52,7 @@ pub fn colors_of(img: &Img, model: &Model) -> [[u8; 3]; 2] {
 /// Retient les couleurs de chaque creature qui a un ema.
 pub fn set_colors(img: &Img, models: &[Model]) {
     let mut all = vec![[[200, 200, 200], [90, 90, 90]]; 256];
-    for kind in shared::ema::all_kinds() {
+    for kind in shared::ema::all_kinds().filter(|k| *k < 256) {
         if let Some(m) = models.get(crate::models::model_index(kind, 0)) {
             all[kind as usize] = colors_of(img, m);
         }
@@ -64,6 +64,9 @@ pub fn set_colors(img: &Img, models: &[Model]) {
 
 /// Les deux couleurs de l'ema d'une creature (0 a 1).
 pub fn colors(kind: shared::mobs::Espece) -> [[f32; 3]; 2] {
+    if let Some(c) = crate::betes_pays::couleurs(kind) {
+        return c.map(|v| v.map(|x| x as f32 / 255.0));
+    }
     let c = COLORS.read().ok().and_then(|c| c.get(kind as usize).copied()).unwrap_or([[200, 200, 200], [90, 90, 90]]);
     c.map(|v| v.map(|x| x as f32 / 255.0))
 }

@@ -130,3 +130,12 @@ Avec un troisième pays, une recette pourra demander des matières de trois mond
 | **O13** | La liste des sons et musiques dans Epicube Sons, puis leur pose | V, H, O | aucun son ne manque à l'essai |
 | **O14** | Inventaire créatif, recettes, kensa et traductions | O11, O12 | tout se trouve, dans les trois langues |
 | **O15** | L'équilibre entre les deux pays | tout | une partie commencée aux USA (P11) va aussi loin qu'une partie commencée au Japon, Yomi mis à part |
+
+**Les choix faits en programmant (O1, O2, O6 et O10) :**
+
+- Le lasso s'attrape à 14 blocs ; la corde se tend au-delà de 5 et casse à 20. Le harpon porte à 30 blocs et tire pendant deux secondes : la proie vient à vous, ou vous allez au bloc où il s'est fiché.
+- La batte renvoie ce qui arrive pendant qu'elle est levée (un tiers de seconde) ; laquée, une fois et demie plus loin et plus fort.
+- Le couteau de chasse vaut deux niveaux de Butin, sur les bêtes seulement.
+- La hache de bûcheron abat un arbre d'Amérique d'un coup, un cran d'usure par tronc ; pas une maison en bois : il lui faut des feuilles vivantes.
+- Un essai vérifie que chacune des six recettes croisées demande une matière introuvable dans l'autre pays, et qu'aucune recette neuve n'en cache une ancienne.
+- Les textures témoins attendent l'avis de Louis (O1).

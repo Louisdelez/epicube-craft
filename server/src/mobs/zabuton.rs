@@ -64,7 +64,7 @@ impl Server {
             m.timer = self.world.rt as f64;
         }
         if color > 0 {
-            self.broadcast(ServerMsg::MobState { id: mob, state: color as i16 }, None);
+            self.broadcast(ServerMsg::MobState { id: mob, state: color as i16, metier: 0 }, None);
         }
         self.broadcast(ServerMsg::MobPos { id: mob, pos: at.to_array(), yaw }, None);
         self.sound(place, shared::proto::sound::ZABUTON, S_PLACE);

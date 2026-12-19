@@ -240,7 +240,7 @@ impl crate::tour::Tour<'_> {
         let state = m.kama.state();
         if state != m.kama.shown {
             m.kama.shown = state;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state, metier: 0 }));
         }
         want
     }

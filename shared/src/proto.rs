@@ -12,7 +12,8 @@ use std::io::{self, Read, Write};
 /// Bit du genre d'un projectile (`ServerMsg::ProjSpawn`) deja fiche dans un bloc.
 pub const PLANTED: u32 = 1 << 31;
 
-pub const PROTOCOL_VERSION: u32 = 59;
+/// 60 : les bisons, les cordes et l'atlas des USA (`ServerMsg::Corde`, `ServerMsg::Page`, `ServerMsg::Bearings`).
+pub const PROTOCOL_VERSION: u32 = 60;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -774,13 +775,23 @@ pub enum ServerMsg {
     /// les ticks qui restent a sa meche (-1 : eteinte). Le client decompte de lui-meme entre deux. Celui d'un
     /// compagnon (`mobs::pet`) ou d'une monture (`mobs::steed`, le sanglier selle compris). Celui d'une creature
     /// armee d'un hoko : 1 quand elle charge.
-    MobState { id: u32, state: i16 },
+    MobState {
+        id: u32,
+        state: i16,
+        /// Le metier d'un villageois d'un autre pays (`trade::Metier`), 0 sinon.
+        #[serde(with = "crate::registre::court")]
+        metier: u32,
+    },
     /// La vie de la monture du joueur (vie, maximum), quand elle change ; None quand il en descend.
     Steed { hp: Option<[f32; 2]> },
     /// Ce que tient une creature dans sa main et porte sur la tete (0 : rien) : le hoko de l'oni cavalier, le
     /// kabuto de fer des cavaliers du piege.
     /// Ce que tient et porte une creature : sa main, sa tete, son torse, ses jambes, ses pieds.
     MobGear { id: u32, hand: crate::items::Id, head: crate::items::Id, wear: [crate::items::Id; 3] },
+    /// La corde du harpon `id` (un projectile), que tient `joueur`.
+    Corde { id: u32, joueur: u32 },
+    /// La page ou s'ouvre l'atlas que l'on tient : le numero de sa carte.
+    Page { carte: Option<u32> },
     /// La laisse d'une creature ou d'une barque : a qui elle est attachee (None : plus de laisse).
     Leash { id: u32, to: Option<Tether> },
     /// La parure d'un bloc pose (les motifs d'une banniere nobori, voir `nobori`) ; 0 : il n'en a plus.
@@ -808,8 +819,9 @@ pub enum ServerMsg {
     ToroState { levels: u8, meta: u8 },
     /// Une fusee hanabi eclate en `pos` : ses etoiles (`hanabi::Star::code`), une gerbe chacune.
     Hanabi { pos: [f64; 3], stars: Vec<u64> },
-    /// Ce que montrent les aiguilles : le point d'apparition du monde, le lieu de la derniere mort (x, y, z, monde).
-    Bearings { spawn: [i32; 3], terre: crate::terre::Terre, death: Option<[i32; 4]> },
+    /// Ce que montrent les aiguilles : le point d'apparition du monde, le lieu de la derniere mort (x, y, z, monde),
+    /// le portail entre pays le plus proche dans ce monde.
+    Bearings { spawn: [i32; 3], terre: crate::terre::Terre, death: Option<[i32; 4]>, rive: Option<[i32; 3]> },
     /// Une fusee attachee a la robe de `who` la pousse encore tant de ticks.
     HanabiBoost { who: u32, ticks: u16 },
     /// Des motifs de fusees (cle, etoiles), pour les decrire.
@@ -877,7 +889,7 @@ pub enum ServerMsg {
     StopSound { cat: u8, name: String },
     /// G12 : `/remplir_biome` : des cases de 4 x 4 colonnes de la surface changent de pays (rang dans `pays::ALL`,
     /// 255 : rendu a la graine) ; `reset` : oublier d'abord tout ce qui avait change.
-    Biomes { cells: Vec<(i32, i32, u8)>, reset: bool },
+    Biomes { cells: Vec<(i32, i32, u32)>, reset: bool },
     /// G12 : `/posseder` : voir par les yeux d'une creature (vrai) ou d'un joueur (faux) ; None : revenir a soi.
     Spectate { target: Option<(bool, u32)> },
     /// G12 : `/dialogue` : une boite (titre, lignes et boutons en texte riche) ; un titre vide la ferme.

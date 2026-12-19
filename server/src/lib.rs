@@ -9,6 +9,7 @@ mod grille;
 mod reseau;
 mod bateau;
 mod blessure;
+mod champs;
 mod chat;
 mod chaudron;
 mod chute;
@@ -907,7 +908,9 @@ struct Client {
     /// Le lieu de la derniere mort (x, y, z, monde).
     death: Option<[i32; 4]>,
     /// Le point d'apparition et le lieu de mort deja dits au client (pour ses aiguilles).
-    bearings: Option<([i32; 3], Option<[i32; 4]>)>,
+    bearings: Option<([i32; 3], Option<[i32; 4]>, Option<[i32; 3]>)>,
+    /// Les gestes des outils d'Amerique en cours (voir `mobs::gestes`).
+    gestes: mobs::gestes::Gestes,
     /// Le compteur de ses pas de dessin des cartes ; la revision de chaque carte qu'il a recue, et ses marques.
     ezu_step: u32,
     ezu_seen: HashMap<u32, u32>,
@@ -1075,6 +1078,8 @@ struct Server {
     names: HashMap<u64, String>,
     /// Le contenu des bourses kinchaku, sous leur cle (voir `kinchaku`).
     bags: HashMap<u64, Vec<Stack>>,
+    /// Les cordes de harpon tendues : le pecheur, sa proie, les ticks qui restent.
+    cordes: Vec<(u32, u32, i32)>,
     /// Les fusees hanabi en vol (voir `hanabi`).
     rockets: Vec<hanabi::Rocket>,
     /// Les Yeux de Ryūjin en vol (voir `ryujin_me`).
@@ -1101,6 +1106,8 @@ struct Server {
     /// (ou il est, ou aller).
     patrol_next: i32,
     patrol_marks: HashMap<u32, (glam::DVec3, glam::DVec3)>,
+    /// Quand chaque joueur pourra entendre de nouveau un mineur fantome (voir `mobs::amerique`).
+    mineur_next: HashMap<u32, u64>,
     /// Les raids des nobushi (voir `mobs::raid`).
     raids: mobs::raid::Raids,
     /// Partie privee : seuls y entrent celui qui l'heberge et ses amis.
@@ -1387,6 +1394,7 @@ impl Server {
             jubako: jubako::load(&save_dir_for_rules),
             names: nafuda::load(&save_dir_for_rules),
             bags: kinchaku::load(&save_dir_for_rules),
+            cordes: Vec::new(),
             rockets: {
                 hanabi::load(&save_dir_for_rules);
                 Vec::new()
@@ -1403,6 +1411,7 @@ impl Server {
             makura_tick: 0,
             patrol_next: 0,
             patrol_marks: HashMap::new(),
+            mineur_next: HashMap::new(),
             raids: Default::default(),
             private: false,
             host_account: None,
@@ -2011,6 +2020,7 @@ impl Client {
                         hanabi_known: 0,
                         death: None,
                         bearings: None,
+                        gestes: Default::default(),
                         ezu_step: 0,
                         ezu_seen: HashMap::new(),
                         ezu_marks: HashMap::new(),
@@ -3085,6 +3095,7 @@ impl Server {
                 // Un coup dans le vide renvoie la boule de feu d'un okubi (voir `mobs::okubi`).
                 if miss {
                     self.deflect_fireball(id);
+                    self.batte(id);
                     // Et detruit la balle d'une sazae-oni (voir `mobs::sazae`).
                     self.strike_bullet(id);
                 }
@@ -4563,6 +4574,7 @@ impl Server {
         self.digger = Some(id);
         self.break_block(pos, harvest);
         self.stat_item(id, b, shared::kiroku::MINED, 1);
+        self.abattre(id, pos, b);
         self.dig_ench = shared::ench::Ench::NONE;
         self.dig_tool = None;
         self.digger = None;
@@ -4588,6 +4600,8 @@ impl Server {
 
     /// Retire un bloc, fait tomber son butin et ce qui reposait dessus.
     fn break_block(&mut self, pos: [i32; 3], harvest: bool) {
+        // Un sac de couchage deroule n'est pas une natte a ramasser.
+        let harvest = harvest && !self.sac_ici(pos);
         let Some((b, m)) = self.world.get(pos) else { return };
         if b == AIR {
             return;
@@ -4673,7 +4687,7 @@ impl Server {
             }
             // Les deux moities d'une porte (ou d'une grande fleur) partent ensemble : la basse seule donne la porte,
             // qu'on ait casse le haut ou le bas ; en creatif (ou sans pouvoir la ramasser), rien ne tombe.
-            _ if blocks::shape(b) == blocks::Shape::Door || shared::kusa::double(b) => {
+            _ if blocks::shape(b) == blocks::Shape::Door || shared::kusa::double(b) || shared::usa::cultures::double_des(b).is_some() => {
                 let upper = m & blocks::DOOR_UPPER != 0;
                 let other = [pos[0], pos[1] + if upper { -1 } else { 1 }, pos[2]];
                 if self.world.get(other).is_some_and(|(ob, om)| ob == b && (om & blocks::DOOR_UPPER != 0) != upper) {
@@ -4799,7 +4813,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | KENDAI | BONSHO | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | KENDAI | BONSHO | shared::apport::CLOCHE | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
                 || b == shared::ezu::EZUDAI
                 || shared::woods::is_sign(b)
@@ -4835,6 +4849,9 @@ impl Server {
             if self.egg_hop(pos) {
                 return true;
             }
+        }
+        if !busy && self.geste(id, target) {
+            return true;
         }
         if !busy && self.don_held(id) {
             return true;
@@ -4974,7 +4991,7 @@ impl Server {
                 // Un kensa ou un shiken, en creatif : son ecran (voir `kensa`).
                 _ if shared::kensa::is(b) && self.kensa_use(id, pos, b) => return true,
                 // Le bonsho sonne, frappe la ou il le faut (BellBlock.isProperHit) ; ailleurs, rien.
-                blocks::BONSHO if place != pos => {
+                _ if shared::bonsho::est(b) && place != pos => {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
                     if shared::bonsho::proper_hit(bm, n, self.clients.get(&id).map_or(0.5, |c| c.hit[1])) {
                         self.ring_bell_from(pos, Some(n));
@@ -5662,7 +5679,7 @@ impl Server {
             shared::jingu::DAIZA => shared::jingu::meta(shared::signal::index4(back), false),
             shared::shiren::HOKO => shared::shiren::vault_meta(shared::signal::index4(back), false, 0),
             // Le bonsho : sur un sol, sous un plafond, contre un ou entre deux murs (BellBlock.getStateForPlacement).
-            blocks::BONSHO => {
+            b if shared::bonsho::est(b) => {
                 let l = shared::signal::DIRS4[shared::signal::index4(look) as usize];
                 let sturdy = |d: [i32; 3]| self.world.get(shared::signal::add(cell, d)).is_some_and(|(b, _)| blocks::opaque(b));
                 match shared::bonsho::placement(if cell == pos { [0, 1, 0] } else { normal }, l, sturdy) {
@@ -6008,6 +6025,13 @@ impl Server {
                     })
             });
             if blocked {
+                return false;
+            }
+        }
+        // Une terre trop froide, trop chaude ou trop seche : la graine reste en main, et la raison se dit.
+        if self.clients.get(&id).is_some_and(|c| c.mode != shared::rules::CREATIVE) {
+            if let Some(dit) = self.terre_refuse(cell, nb) {
+                self.tell(id, dit, shared::proto::chat::INFO);
                 return false;
             }
         }
@@ -7594,6 +7618,8 @@ impl Server {
         }
         self.natural_spawn();
         crate::chrono::mark("natural_spawn");
+        self.tick_gestes();
+        crate::chrono::mark("tick_gestes");
         self.tick_projs();
         crate::chrono::mark("tick_projs");
         self.random_ticks();

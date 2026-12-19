@@ -68,7 +68,7 @@ pub fn set_palette(img: &Img) {
         (n > 0).then(|| [(s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8])
     };
     let mut palette = Palette::default();
-    for b in blocks::base_ids().filter(|b| !shared::mods::is_mod_block(*b)) {
+    for b in blocks::base_ids().filter(|b| *b < shared::registre::PAYS) {
         if blocks::shape(b) != blocks::Shape::None {
             // Le dessus ; a defaut (une plante en croix dont le dessus est vide), le cote.
             palette.insert(b, mean(blocks::tile(b, 0, 2)).or_else(|| mean(blocks::tile(b, 0, 0))).unwrap_or([128; 3]));
@@ -89,7 +89,7 @@ fn teinte(palette: &mut Palette, b: blocks::B) -> [u8; 3] {
     if let Some(c) = palette.get(&b) {
         return *c;
     }
-    let c = if shared::mods::is_mod_block(b) { [2, 0].into_iter().find_map(|f| crate::pages::moyenne(blocks::tile(b, 0, f))) } else { None }.unwrap_or([128; 3]);
+    let c = if b >= shared::registre::PAYS { [2, 0].into_iter().find_map(|f| crate::pages::moyenne(blocks::tile(b, 0, f))) } else { None }.unwrap_or([128; 3]);
     palette.insert(b, c);
     c
 }

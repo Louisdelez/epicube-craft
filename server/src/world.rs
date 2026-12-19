@@ -1203,11 +1203,11 @@ impl World {
                         });
                     }
                     // Un foyer par futon : on le compte a son chevet.
-                    blocks::BED if dim == shared::terre::JAPON && c.m[i] & blocks::BED_HEAD != 0 => {
+                    b if (b == blocks::BED && dim == shared::terre::JAPON || shared::apport::lit_de(b) && shared::terre::sol(dim).is_some()) && c.m[i] & blocks::BED_HEAD != 0 => {
                         self.new_homes.push(p);
                         settled = true;
                     }
-                    blocks::BONSHO if dim == shared::terre::JAPON => {
+                    b if shared::bonsho::est(b) && shared::terre::nation(dim).is_some() => {
                         self.new_bells.push(p);
                         settled = true;
                     }
@@ -1226,6 +1226,12 @@ impl World {
                 let folk = shared::structures::residents(seed, key.0, key.1);
                 settled |= !folk.is_empty();
                 self.new_guards.extend(folk);
+            }
+            // Les betes des villages d'un autre pays.
+            if let Some(sol) = shared::terre::sol(dim).filter(|_| fresh) {
+                let betes = (sol.betes)(seed, key.0, key.1);
+                settled |= !betes.is_empty();
+                self.new_guards.extend(betes);
             }
             // Les gardes des bastions de Yomi.
             if fresh && dim == shared::terre::YOMI {
@@ -1790,12 +1796,12 @@ mod tests {
 /// chunks charges (voir `toro`).
 /// Un bloc qui peut etre un lieu (`is_poi`), quelle que soit sa metadonnee.
 fn poi_block(b: blocks::B) -> bool {
-    shared::trade::profession_of_site(b).is_some() || b == blocks::ABYSS_PORTAL || b == blocks::BONSHO || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || shared::dyes::futon_color(b).is_some() || b == blocks::BED
+    shared::trade::profession_of_site(b).is_some() || b == blocks::ABYSS_PORTAL || shared::bonsho::est(b) || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || shared::dyes::futon_color(b).is_some() || b == blocks::BED || shared::apport::lit_de(b)
 }
 
 pub fn is_poi(b: blocks::B, m: u8) -> bool {
     // Le voile des torii aussi, que l'on cherche en arrivant d'un autre monde (PoiTypes.NETHER_PORTAL).
-    shared::trade::profession_of_site(b).is_some() || b == blocks::ABYSS_PORTAL || b == blocks::BONSHO || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0)
+    shared::trade::profession_of_site(b).is_some() || b == blocks::ABYSS_PORTAL || shared::bonsho::est(b) || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || (shared::dyes::futon_color(b).is_some() || b == blocks::BED || shared::apport::lit_de(b)) && (m == 255 || m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0)
 }
 
 /// Un lieu de travail recense de ce bloc.

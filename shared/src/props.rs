@@ -1331,6 +1331,9 @@ fn row(b: B) -> usize {
 
 /// La fiche d'un bloc du jeu (None pour l'air, les blocs de mods et les numeros libres).
 pub fn props(b: B) -> Option<&'static Props> {
+    if b >= ORIGINE_END {
+        return crate::apport::props(b);
+    }
     if b == AIR || crate::mods::is_mod_block(b) || (b >= crate::mods::FIRST_BLOCK && !(HIGH.start..HIGH_END).contains(&b)) {
         return None;
     }
@@ -1345,7 +1348,7 @@ pub fn key(b: B) -> Option<&'static str> {
 /// Le bloc du jeu qui porte ce nom stable. Les blocs de bois d'avant les essences repondent aussi au nom de leur
 /// essence, comme les autres.
 pub fn by_key(key: &str) -> Option<B> {
-    ROWS.iter().find(|r| r.1 == key).map(|r| r.0).or(match key {
+    ROWS.iter().find(|r| r.1 == key).map(|r| r.0).or_else(|| crate::apport::par_mot(key)).or(match key {
         "tronc_hinoki" => Some(LOG),
         "planches_hinoki" => Some(PLANKS),
         "demi_plancher_hinoki" => Some(PLANK_SLAB),
@@ -1381,7 +1384,7 @@ mod tests {
             assert!(keys.insert(p.key), "nom en double : {}", p.key);
             assert_eq!(by_key(p.key), Some(b));
         }
-        assert_eq!(ROWS.len(), keys.len(), "une ligne de trop ou en double");
+        assert_eq!(ROWS.len(), keys.len() - crate::apport::blocs().count(), "une ligne de trop ou en double");
         assert!(props(AIR).is_none() && props(crate::mods::FIRST_BLOCK).is_none());
         // Les blocs de `HIGH` se suivent eux aussi sans trou.
         // L'akagane ouvrage, puis les blocs suivants ; entre les deux, des numeros gardes pour l'akagane.

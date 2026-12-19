@@ -601,39 +601,43 @@ pub fn bucket_of(kind: crate::mobs::Espece) -> Option<Id> {
 }
 
 /// La fune d'une essence, et sa fune a malle.
-pub fn fune(essence: u8) -> Id {
+pub fn fune(essence: crate::woods::Essence) -> Id {
     if essence == crate::woods::HINOKI {
         FUNE
+    } else if essence >= crate::woods::PREMIERE {
+        crate::apport::barque_de(essence, false)
     } else {
         FUNE_WOODS + essence as Id
     }
 }
 
-pub fn chest_fune(essence: u8) -> Id {
+pub fn chest_fune(essence: crate::woods::Essence) -> Id {
     if essence == crate::woods::HINOKI {
         CHEST_FUNE
+    } else if essence >= crate::woods::PREMIERE {
+        crate::apport::barque_de(essence, true)
     } else {
         FUNE_WOODS + 16 + essence as Id
     }
 }
 
 /// L'essence d'une barque, et si elle porte une malle ; rien pour un autre objet.
-pub fn fune_of(id: Id) -> Option<(u8, bool)> {
+pub fn fune_of(id: Id) -> Option<(crate::woods::Essence, bool)> {
     match id {
         FUNE => Some((crate::woods::HINOKI, false)),
         CHEST_FUNE => Some((crate::woods::HINOKI, true)),
         _ if (FUNE_WOODS..FUNE_WOODS_END).contains(&id) => {
             let k = id - FUNE_WOODS;
-            let essence = (k % 16) as u8;
+            let essence = k % 16;
             (essence != crate::woods::HINOKI && essence < crate::woods::ALL).then_some((essence, k >= 16))
         }
-        _ => None,
+        _ => crate::apport::barque(id),
     }
 }
 
 /// Les barques des autres essences que le hinoki : les funes, puis les funes a malle.
 pub fn wood_funes() -> impl Iterator<Item = Id> {
-    (1..crate::woods::ALL).map(fune).chain((1..crate::woods::ALL).map(chest_fune))
+    crate::woods::flottantes().skip(1).map(fune).chain(crate::woods::flottantes().skip(1).map(chest_fune))
 }
 
 /// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane, 5 akagane, 6 or).
@@ -735,6 +739,18 @@ pub fn bajo_defense(tier: u8) -> (f64, f64, f64) {
 /// fioles d'experience.
 pub fn throwable(id: Id) -> bool {
     matches!(id, SPLASH_POTION | LINGERING_POTION | SNOWBALL | EGG | AO_TAMAGO | CHA_TAMAGO | PEARL | XP_BOTTLE | KAZEDAMA)
+}
+
+/// Une lame : sabre, hache, lance ou couteau, que le necessaire de soudure repare.
+pub fn lame(id: Id) -> bool {
+    use crate::apport::{COUTEAU, HACHE_BUCHERON, HARPON, TOMAHAWK};
+    matches!(tool(id), Some((SWORD | AXE, t)) if t != 0) || hoko(id).is_some_and(|t| t != 0) || matches!(id, TANTO | NAGINATA | YARI | TOMAHAWK | COUTEAU | HARPON | HACHE_BUCHERON)
+}
+
+/// Les armes de jet que l'on tient : le yari, le kunai, et celles des autres pays (le genre de leur projectile est
+/// leur numero d'objet).
+pub fn jet(id: Id) -> bool {
+    matches!(id, YARI | KUNAI | crate::apport::TOMAHAWK | crate::apport::HARPON)
 }
 
 /// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
@@ -872,6 +888,9 @@ pub fn tool(id: Id) -> Option<(u8, u8)> {
         // Un outil de mod : son genre (decale d'un cran, 0 voulant dire « pas un outil ») et son niveau.
         return crate::mods::with_item(id, |d| (d.tool, d.tier)).filter(|(k, _)| (1..=5).contains(k)).map(|(k, t)| (k - 1, t.min(4)));
     }
+    if let Some(o) = crate::apport::objet_de(id) {
+        return o.outil;
+    }
     if (TOOL_BASE..TOOL_BASE + 20).contains(&id) {
         let k = id - TOOL_BASE;
         Some(((k / 4) as u8, (k % 4) as u8))
@@ -889,6 +908,9 @@ pub fn tool(id: Id) -> Option<(u8, u8)> {
 pub fn max_dur(id: Id) -> u16 {
     if let Some(d) = crate::mods::with_item(id, |d| d.durability) {
         return d;
+    }
+    if let Some(o) = crate::apport::objet_de(id) {
+        return o.usure;
     }
     if let Some((slot, tier)) = armor(id) {
         // Le plastron dure plus que le casque ; le diamant, six fois plus que le cuir ; la carapace de kappa, 275.
@@ -940,6 +962,10 @@ pub fn weapon(held: Option<Id>) -> Weapon {
     // Une arme de mod : ses degats, a la cadence d'un katana.
     if let Some(dmg) = crate::mods::with_item(id, |d| d.damage as f64).filter(|d| *d > 0.0) {
         return w(dmg, 1.6, 0.0, 1.0, 1);
+    }
+    if let Some(o) = crate::apport::objet_de(id).filter(|o| o.arme.0 > 0.0) {
+        let knock = if matches!(id, crate::apport::BATTE | crate::apport::BATTE_LAQUEE) { 1.5 } else { 1.0 };
+        return w(o.arme.0 as f64, o.arme.1 as f64, if id == crate::apport::HARPON { 0.7 } else { 0.0 }, knock, 1 + o.outil.is_some() as u16);
     }
     match tool(id) {
         Some((kind, tier)) => {
@@ -1024,6 +1050,9 @@ pub fn max_stack(id: Id) -> u8 {
     if let Some(n) = crate::mods::with_item(id, |d| if d.durability > 0 { 1 } else { d.stack.clamp(1, 64) }) {
         return n;
     }
+    if let Some(o) = crate::apport::objet_de(id) {
+        return o.pile;
+    }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
     if matches!(id, KUNAI | EGG | AO_TAMAGO | CHA_TAMAGO | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK | crate::yoroikake::YOROI_KAKE) || crate::zabuton::is(id) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
@@ -1040,6 +1069,9 @@ pub fn max_stack(id: Id) -> u8 {
 pub fn meal(id: Id) -> Option<(f64, f64)> {
     if crate::mods::is_mod_item(id) {
         return crate::mods::with_item(id, |d| (d.food as f64, d.saturation as f64)).filter(|m| m.0 > 0.0);
+    }
+    if let Some(o) = crate::apport::objet_de(id) {
+        return (o.repas.0 > 0.0).then_some((o.repas.0 as f64, o.repas.1 as f64));
     }
     Some(match id {
         APPLE | PEACH => (4.0, 2.4),
@@ -1166,10 +1198,13 @@ pub fn smash_bonus(fall: f64) -> f64 {
 }
 /// Les soupes et le the se servent dans un bol, qu'on recupere.
 pub fn served_in_bowl(id: Id) -> bool {
-    matches!(id, MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU)
+    matches!(id, crate::apport::SOUPE_TROIS_SOEURS | MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU)
 }
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {
+    if let Some(c) = crate::usa::cultures::compost(id) {
+        return c;
+    }
     match id {
         SEEDS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | KOKEMOMO_MI | KAGARI_TANE | UTSUBO_SAYA | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
         TEA_LEAF | KABOCHA_SLICE | SUIKA_SLICE => 0.5,
@@ -1215,6 +1250,9 @@ pub fn repair_item(id: Id) -> Option<Id> {
         // La robe hagoromo se repare au voile du makura-gaeshi (l'elytre, a la membrane de fantome).
         HAGOROMO => Some(YUREI_VEIL),
         OKAMI_YOROI => Some(SENZANKO_UROKO),
+        crate::apport::LASSO => Some(STRING),
+        crate::apport::TOMAHAWK | crate::apport::COUTEAU | crate::apport::HARPON => Some(IRON_INGOT),
+        crate::apport::BATTE | crate::apport::BATTE_LAQUEE => Some(crate::craft::ANY_PLANKS),
         _ => None,
     }
 }
@@ -1228,6 +1266,9 @@ pub fn icon(id: Id) -> Tile {
         return t;
     }
     if let Some(t) = crate::copper::icon(id as B) {
+        return t;
+    }
+    if let Some(t) = crate::apport::icone(id) {
         return t;
     }
     if let Some((e, chest)) = fune_of(id).filter(|f| f.0 != crate::woods::HINOKI) {
@@ -1263,6 +1304,9 @@ pub fn icon(id: Id) -> Tile {
         // Le kanban sur son pied, l'ema a ses chaines, dans le bois de leur essence.
         b if crate::woods::is_sign(b) => {
             let e = crate::woods::of(b).map_or(0, |f| f.1) as Tile;
+            if e >= crate::woods::PREMIERE {
+                return crate::woods::tile_of(e, crate::woods::T_SIGN_ICON + crate::woods::is_ema(b) as Tile);
+            }
             return t::SIGN_ICONS + crate::woods::is_ema(b) as Tile * 16 + e;
         }
         _ => {}
@@ -1380,6 +1424,12 @@ pub fn place_block(id: Id) -> Option<B> {
     if crate::mods::is_mod_block(id) {
         return crate::mods::with(id, |_| id);
     }
+    if let Some(b) = crate::usa::cultures::plant(id) {
+        return Some(b);
+    }
+    if crate::apport::culture_de(id) {
+        return None;
+    }
     match id {
         SEEDS => Some(WHEAT),
         CARROT_ITEM => Some(CARROT),
@@ -1437,7 +1487,7 @@ pub fn pick(b: B) -> Option<Id> {
     static PLANTED: std::sync::OnceLock<std::collections::HashMap<B, Id>> = std::sync::OnceLock::new();
     let map = PLANTED.get_or_init(|| {
         let mut m = std::collections::HashMap::new();
-        for id in 1..crate::blocks::HIGH_END {
+        for id in (1..crate::blocks::HIGH_END).chain(crate::apport::objets()) {
             if let Some(placed) = place_block(id).filter(|p| *p as Id != id) {
                 m.entry(placed).or_insert(id);
             }
@@ -1505,6 +1555,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if crate::woods::form(b) == Some(crate::woods::WALL_SIGN) => crate::signal::neg(crate::signal::DIRS4[(m & 3) as usize]),
         _ if crate::woods::form(b) == Some(crate::woods::EMA) => [0, 1, 0],
         // L'eventail de corail au mur tient au mur qu'il a dans le dos.
+        crate::apport::MOUSSE_ESPAGNOLE => [0, 1, 0],
         _ if crate::sango::is(b) && (1..=4).contains(&m) && b >= crate::sango::START + 20 => crate::signal::neg(crate::signal::DIRS4[(m - 1) as usize]),
         _ => [0, -1, 0],
     }
@@ -1512,6 +1563,9 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 
 /// Le bloc `b` peut-il tenir sur `below` ?
 pub fn support_ok(b: B, below: B) -> bool {
+    if let Some(g) = crate::apport::genre(b) {
+        return crate::usa::contrees::tient(b, g, below);
+    }
     match b {
         WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KAGARI_NAE => below == FARMLAND,
         // Le haut de la pousse d'utsubokazura tient sur son bas.
@@ -1640,7 +1694,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
+    matches!(b, AIR | WATER | LAVA | crate::apport::HERBE_BISON | crate::apport::BARBON | crate::apport::SPARTINE | crate::apport::ARMOISE | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA | crate::tsuika::DODAN) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1858,6 +1912,9 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     if let Some(essence) = crate::woods::leaves_of(b) {
         return leaf_drops(b, essence, rng, fortune as usize);
     }
+    if crate::apport::neuf(b).is_some() && !crate::apport::culture_de(b) {
+        return crate::usa::mines::rend(b, m, rng, fortune);
+    }
     if crate::mods::with(b, |_| ()).is_none() {
         if let Some(v) = crop_drops(b, m, rng, fortune) {
             return v;
@@ -1946,6 +2003,9 @@ pub fn rarity_of(st: &Stack) -> u8 {
 /// Ce que laisse le bloc casse avec l'objet `held` : la cisaille rend les feuillages tels quels (les tables de
 /// butin de Minecraft : `shears` ou Toucher de soie) ; pour le reste, `drops_with`.
 pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec<Stack> {
+    if held == Some(SHEARS) && crate::apport::plante_de(b) {
+        return if crate::apport::haute(b) && m & DOOR_UPPER != 0 { vec![] } else { vec![Stack::new(b as Id, 1)] };
+    }
     if held == Some(SHEARS) && (foliage(b) || b == TSUTA) {
         return vec![Stack::new(b as Id, 1)];
     }
@@ -2024,7 +2084,7 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
 /// pousse de son essence, 1 fois sur 20 (puis sur 16, 12 et 10) ; celle du kusu 1 fois sur 40 (puis sur 36, 32, 24
 /// et 10) ; jamais celle du hirugi, qui pend a ses branches. Un ou deux batons, 1 fois sur 50 (puis sur 45, 40, 30
 /// et 10). Une pomme pour le hinoki et le keyaki, 1 fois sur 200 (puis sur 180, 160, 120 et 40).
-pub fn leaf_drops(b: B, essence: u8, rng: &mut Rng, fortune: usize) -> Vec<Stack> {
+pub fn leaf_drops(b: B, essence: crate::woods::Essence, rng: &mut Rng, fortune: usize) -> Vec<Stack> {
     use crate::woods as w;
     let at = |table: &[f64]| table[fortune.min(table.len() - 1)];
     let mut v = Vec::new();
@@ -2137,6 +2197,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
     }
     if let Some(v) = crop_drops(b, m, rng, 0) {
         return v;
+    }
+    if crate::apport::neuf(b).is_some() {
+        return crate::usa::mines::rend(b, m, rng, 0);
     }
     match b {
         AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::HINAGATA | crate::meirei::MEIREI | crate::meirei::MEIREI_KURI | crate::meirei::MEIREI_RENSA | crate::hinagata::KUHAKU | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN | crate::kori::ASSHUKU | crate::kori::AOGORI | crate::kori::KONAYUKI | crate::kurayami::FUIN | crate::shiren::SHIREN | crate::shiren::HOKO => vec![],
@@ -2333,7 +2396,7 @@ pub fn name(id: Id) -> String {
     if let Some(n) = crate::chikuonki::name(id).or_else(|| crate::hakkutsu::name(id)).or_else(|| crate::yoroikake::name(id)).or_else(|| crate::makie::name(id)).or_else(|| crate::ema::name(id)) {
         return n;
     }
-    if let Some(n) = crate::copper::name(id) {
+    if let Some(n) = crate::copper::name(id).or_else(|| crate::apport::nom(id)) {
         return n;
     }
     if let Some(n) = crate::woods::name(id as B) {

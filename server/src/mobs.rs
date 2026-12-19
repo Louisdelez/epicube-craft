@@ -1,4 +1,5 @@
 //! Creatures : intelligence, combat, elevage, apparitions et projectiles.
+use shared::apport::{HARPON, TOMAHAWK};
 use super::*;
 use crate::world::MobSave;
 use shared::blocks::*;
@@ -50,6 +51,8 @@ pub(crate) mod iomochi;
 pub(crate) mod nio;
 pub(crate) mod yukidaruma;
 pub(crate) mod gyoshonin;
+pub(crate) mod amerique;
+pub(crate) mod gestes;
 pub(crate) mod nobushi;
 pub(crate) mod onmyoji;
 pub(crate) mod kitsunetsuki;
@@ -91,7 +94,7 @@ pub struct Mob {
     pub hp: f64,
     /// La vie et la vie maximale deja dites aux joueurs (`ServerMsg::MobHealth`) ; NaN : rien encore.
     pub(crate) told_hp: [f32; 2],
-    on_ground: bool,
+    pub(crate) on_ground: bool,
     /// Le chemin marche depuis son dernier pas qui fait vibrer ; un coup recu ce tick (voir `sasayaki`).
     stride: f64,
     pub(crate) shaken: bool,
@@ -145,7 +148,7 @@ pub struct Mob {
     pub(crate) target: Option<u32>,
     unseen: u32,
     /// Chemin a suivre (positions des pieds), sa destination, et ticks avant de le recalculer.
-    path: Vec<Vec3>,
+    pub(crate) path: Vec<Vec3>,
     path_goal: Vec3,
     path_cd: i32,
     /// Secondes sans avancer alors qu'elle le voudrait : le chemin est refait.
@@ -218,6 +221,8 @@ pub struct Mob {
     pub(crate) peddle: gyoshonin::Peddler,
     /// Ce que fait un nobushi (voir `nobushi`).
     pub(crate) nob: nobushi::Nobushi,
+    /// Ce que fait une creature des USA (voir `amerique`).
+    pub(crate) am: amerique::Amerique,
     /// Le sanzoku, l'onmyoji, ses shikigami et ses kiba (voir `onmyoji`).
     pub(crate) ill: onmyoji::Ill,
     /// L'ushi-oni (voir `ushioni`).
@@ -359,6 +364,11 @@ impl Mob {
         }
     }
 
+    /// Le bois d'une barque : l'essence de sa fune, garde dans `steed.temper` (une barque n'a pas d'humeur).
+    pub fn essence(&self) -> shared::woods::Essence {
+        self.steed.temper.max(0) as shared::woods::Essence
+    }
+
     /// La fourrure d'un tanuki, a sa couleur (gardee dans `pet.variant`).
     pub(crate) fn fleece(&self) -> B {
         shared::dyes::wool(self.pet.variant & 15)
@@ -368,7 +378,7 @@ impl Mob {
     /// son essence ; d'un usagi : sa robe.
     fn fleece_state(&self) -> Option<i16> {
         if mk::is_boat(self.kind) {
-            return Some(self.pet.variant as i16);
+            return Some(self.essence() as i16);
         }
         // La robe d'un usagi.
         if self.kind == mk::USAGI {
@@ -590,7 +600,8 @@ const PARTS: usize = 8;
 
 pub(crate) fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng: &mut Rng, budget: &mut u32) -> Vec3 {
     let (hw, h) = m.dims();
-    let range = m.follow_range();
+    // Le villageois cherche son chemin a 48 blocs (Villager : setRequiredPathLength), son poste et son lit y sont.
+    let range = if m.kind == mk::VILLAGER { m.follow_range().max(48.0) } else { m.follow_range() };
     m.path_cd -= 1;
     if ((m.path_cd <= 0 && (m.path.is_empty() || goal.distance(m.path_goal) > 1.0)) || m.stuck > 2.0) && *budget > 0 {
         *budget -= 1;
@@ -721,7 +732,7 @@ impl Server {
     /// sa propre direction, a un bloc par tick, et la fait sienne ; il brise la balle d'une sazae-oni. Dans les deux
     /// cas il s'y perd (AbstractHurtingProjectile.hurtServer, ShulkerBullet.hurtServer, AbstractArrow.onHitEntity).
     fn shots_meet(&mut self) {
-        let shots: Vec<(u32, Vec3, Vec3, Option<u32>)> = self.projs.iter().filter(|p| matches!(p.kind, 0 | 2 | 3) && p.planted.is_none()).map(|p| (p.id, p.pos, p.vel, p.owner)).collect();
+        let shots: Vec<(u32, Vec3, Vec3, Option<u32>)> = self.projs.iter().filter(|p| (matches!(p.kind, 0 | 2 | 3) || items::jet(p.kind)) && p.planted.is_none()).map(|p| (p.id, p.pos, p.vel, p.owner)).collect();
         if shots.is_empty() {
             return;
         }
@@ -887,7 +898,7 @@ impl Server {
             .or_else(|| m.shown_charge.then_some(1))
             .or_else(|| (mk::piglin_kind(m.kind) && m.hito.party > 0 && m.hito.dance).then_some(1))
             .filter(|s| *s > 0)
-            .map(|state| ServerMsg::MobState { id: m.id, state });
+            .map(|state| ServerMsg::MobState { id: m.id, state, metier: m.folk.metier_de_pays() });
         let gear = (m.shown_gear != (0, 0, [0; 3])).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1, wear: m.shown_gear.2 });
         let gear = gear.into_iter().chain((m.shown_trims != [0; 4]).then(|| ServerMsg::Trims { id: m.id, mob: true, trims: m.shown_trims })).chain((m.shown_tints != [0; 4]).then(|| ServerMsg::Tints { id: m.id, mob: true, tints: m.shown_tints }));
         let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
@@ -902,6 +913,18 @@ impl Server {
     /// Fait naitre une creature du jeu. Une part d'entre elles prend la forme d'une creature de mod
     /// batie sur ce genre, selon la rarete que le mod a fixee.
     pub(crate) fn spawn_mob(&mut self, kind: shared::mobs::Espece, pos: Vec3, age: f64, hp: f64) {
+        // Une creature de pays : son genre, sous sa forme a elle.
+        if let Some(b) = shared::usa::betes::fiche(kind) {
+            let id = self.next_drop;
+            self.spawn_skin(b.base, kind, pos, age, hp);
+            // L'habitant d'un pays sait d'ou il vient : ses metiers et ses offres en dependent.
+            if b.base == mk::VILLAGER {
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    m.folk.set_corps(kind);
+                }
+            }
+            return;
+        }
         let content = shared::mods::content();
         for d in content.mobs.iter().filter(|d| d.base == kind && d.rarity > 0.0) {
             if self.rng.d() < d.rarity as f64 {
@@ -936,6 +959,10 @@ impl Server {
         // G9 : le cerf, le sanglier et la grue naissent du climat de leur pays (voir `climat`).
         if climat::farm(kind) {
             variant = self.farm_climate(pos);
+        }
+        // Le mouton : blanc quatre fois sur cinq, sinon gris, brun ou noir.
+        if skin == shared::usa::betes::MOUTON {
+            variant = [shared::dyes::WHITE; 16].get(self.rng.range(0, 20) as usize).copied().unwrap_or([shared::dyes::GRAY, shared::dyes::BROWN, shared::dyes::BLACK][self.rng.range(0, 3) as usize]);
         }
         // L'usagi nait de la robe de son pays (son groupe la lui donne ensuite).
         if kind == mk::USAGI {
@@ -1048,6 +1075,7 @@ impl Server {
             daruma: yukidaruma::Daruma::default(),
             peddle: gyoshonin::Peddler::default(),
             nob: nobushi::Nobushi::default(),
+            am: amerique::Amerique::default(),
             ill: onmyoji::Ill::default(),
             ushi: ushioni::Ushi::default(),
             gaki: gaki::Gaki::default(),
@@ -1106,6 +1134,7 @@ impl Server {
         let mut m = m;
         if kind == mk::NOBUSHI {
             nobushi::arm(&mut m, &mut self.rng);
+            m.nob.captain &= skin == 0;
         }
         if kind == mk::SANZOKU {
             sanzoku::arm(&mut m);
@@ -1163,6 +1192,9 @@ impl Server {
         if s.age < -mk::BABY_TIME - 0.5 && mk::age_lockable(s.kind) {
             m.age_lock = true;
             m.age = -mk::BABY_TIME;
+        }
+        if skin == shared::usa::betes::BISON {
+            m.pet.kept |= s.fuel == 1;
         }
         // La couleur d'un tanuki.
         if s.kind == mk::SHEEP {
@@ -1254,7 +1286,8 @@ impl Server {
         }
         // Le bois d'une barque.
         if mk::is_boat(s.kind) {
-            m.pet.variant = s.variant.min(shared::woods::TAKE);
+            // Les barques d'avant l'ont dans leur robe.
+            m.steed.temper = mk::flotte(if s.temper > 0 { s.temper as u32 } else { s.variant as u32 }) as i32;
         }
         // L'omugai : son maitre, sa selle et son armure.
         if mk::omugai_kind(s.kind) {
@@ -1441,7 +1474,9 @@ impl Server {
                 yaw: m.yaw,
                 cargo: self.world.cargo.get(&m.id).cloned().unwrap_or_default(),
                 // Un poisson relache d'un seau ne s'en va plus : `fuel` le dit.
-                fuel: if m.kind == mk::KAMOSHIKA {
+                fuel: if m.skin == shared::usa::betes::BISON {
+                    m.pet.kept as i32
+                } else if m.kind == mk::KAMOSHIKA {
                     m.steed.strength as i32
                 } else if mk::is_fish(m.kind) {
                     m.pet.kept as i32
@@ -1621,9 +1656,11 @@ impl Server {
         let offhands: HashMap<u32, shared::items::Id> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
         // Les animaux prets a se reproduire : (id, genre, position).
         // Un compagnon ne s'accouple qu'apprivoise et debout.
-        let lovers: Vec<(u32, shared::mobs::Espece, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI) && m.can_mate()).map(|m| (m.id, m.kind, m.pos)).collect();
+        let lovers: Vec<(u32, shared::mobs::Espece, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI) && m.can_mate()).map(|m| (m.id, m.espece(), m.pos)).collect();
         // Les adultes, pour les petits qui suivent leurs parents.
-        let adults: Vec<(shared::mobs::Espece, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI)).map(|m| (m.kind, m.pos)).collect();
+        let adults: Vec<(shared::mobs::Espece, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI)).map(|m| (m.espece(), m.pos)).collect();
+        // Le milieu des troupeaux de bisons (voir `amerique`).
+        let herds = amerique::troupeaux(&self.mobs);
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
         // Coiffes d'un crane de gashadokuro : les gashadokuro les voient deux fois moins loin.
@@ -1803,7 +1840,7 @@ impl Server {
                     return;
                 }
                 if let Some(state) = crate::wagons::state_change(m) {
-                    lane.acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+                    lane.acts.push(Act::Send(ServerMsg::MobState { id: m.id, state, metier: 0 }));
                 }
                 if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.05 {
                     m.sent = m.pos;
@@ -1914,6 +1951,8 @@ impl Server {
                 ile.sazae_step(m, &players, &spots, &mut lane.acts);
             } else if m.kind == mk::OROCHI {
                 ile.orochi_step(m, &players, &quarry, &mut lane.acts);
+            } else if m.skin == shared::usa::betes::FEU_DES_MARAIS {
+                ile.feu_des_marais_step(m, &players, day);
             } else if m.kind == mk::SHIKIGAMI {
                 ile.shikigami_step(m, &scene, &players, &ill_foes, &mut lane.acts);
             } else if m.kind == mk::BEE {
@@ -1957,7 +1996,7 @@ impl Server {
             let attr_k = attr_k * m.attrs.factor(shared::zokusei::MOVEMENT_SPEED, shared::zokusei::mob_base(m.kind, shared::zokusei::MOVEMENT_SPEED));
             // G22 : ceux qui volent suivent aussi leur vitesse de vol (FlyingMoveControl, FLYING_SPEED).
             let attr_k = attr_k * if matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI | mk::OROCHI | mk::ITTAN_MOMEN) { m.attrs.factor(shared::zokusei::FLYING_SPEED, 0.4) } else { 1.0 };
-            let speed = mk::speed(m.kind) * mk::pace(attr_k);
+            let speed = mk::speed(m.espece()) * mk::pace(attr_k);
             let goals = mk::goals(m.kind);
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
             ile.mushi_step(m, &mut lane.acts);
@@ -2088,6 +2127,7 @@ impl Server {
             let pet = if m.kind == mk::YAMAUBA && m.target.is_none() && m.raid.is_some() && m.seat.is_none() { ile.raid_walk(m, speed, &mut lane.paths) } else { pet };
             // Kuraoni calme va voir d'ou vient le bruit (voir `kuraoni`).
             let pet = if m.kind == mk::KURAONI && m.seat.is_none() { ile.kuraoni_walk(m, speed, &mut lane.paths).or(pet) } else { pet };
+            let pet = if m.skin == shared::usa::betes::BISON { ile.bison_step(m, &players, &herds, speed, day, &mut lane.acts) } else { pet };
             // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
             let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { ile.boar_step(m, &scene, &players, speed, &mut lane.paths, &mut lane.acts) } else { pet };
             // La tama-mushi s'en va passe sa vie (voir `tamamushi`).
@@ -2119,6 +2159,12 @@ impl Server {
                 _ => None,
             };
             let fear = feared.and_then(|k| scene.nearest(k, m.pos, if m.afraid { 12.0 } else { 6.0 }).or_else(|| (k == mk::NEKO).then(|| scene.nearest(mk::YAMANEKO, m.pos, if m.afraid { 12.0 } else { 6.0 })).flatten())).filter(|_| m.kind != mk::BOMBYX || m.chochin.swell <= 0);
+            // L'epouvantail : fige le jour, il fuit le feu (voir `amerique`).
+            let (paille, fear) = if m.skin == shared::usa::betes::EPOUVANTAIL { ile.epouvantail_step(m, &players, day) } else { (false, fear) };
+            if ile.s_efface(m, day) {
+                m.dead = true;
+                return;
+            }
             m.afraid = fear.is_some();
             let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
             // La meche de la lanterne hantee (voir `chochin`) : tant qu'elle brule, elle ne bouge plus.
@@ -2134,7 +2180,12 @@ impl Server {
             // Le kodama regarde se fige ; loin de son coeur, il tombe en poussiere (voir `kodama`).
             let frozen = ile.kodama_step(m, &mut lane.acts) || frozen;
             // Kuraoni qui sort, rentre, rugit, flaire ou crie ne bouge pas (voir `kuraoni`).
-            let frozen = frozen || kuraoni::busy(m);
+            let frozen = frozen || kuraoni::busy(m) || paille;
+            // Le mineur fantome frappe la roche (voir `amerique`).
+            let frozen = frozen || m.skin == shared::usa::betes::MINEUR_FANTOME && ile.mineur_step(m, target.map(|(p, d)| (p.0, p.1, d)));
+            if m.dead {
+                return;
+            }
             // Le kamaitachi souffle, bondit, glisse (voir `kamaitachi`).
             let kama = ile.kama_step(m, target.map(|(p, d)| (p.1, d)), speed, difficulty, &mut lane.paths, &mut lane.acts);
             // Sans joueur a chasser, l'oni s'en prend aux villageois (voir `tsukimono`).
@@ -2303,21 +2354,21 @@ impl Server {
                 let partner = if tame_beast && m.love > 0.0 && m.age >= 0.0 && m.can_mate() {
                     lovers
                         .iter()
-                        .filter(|(id, kind, pos)| *id != m.id && mk::mates(*kind, m.kind) && pos.distance(m.pos) < mk::MATE_RANGE)
+                        .filter(|(id, kind, pos)| *id != m.id && mk::mates(*kind, m.espece()) && pos.distance(m.pos) < mk::MATE_RANGE)
                         .min_by(|a, b| a.2.distance(m.pos).total_cmp(&b.2.distance(m.pos)))
                         .map(|l| l.2)
                 } else {
                     None
                 };
                 let lured = near.filter(|((pid, _, held, _), d)| {
-                    let eats = |h: Option<shared::items::Id>| h.is_some_and(|h| mk::tempts(m.kind, h));
+                    let eats = |h: Option<shared::items::Id>| h.is_some_and(|h| mk::tempts(m.espece(), h));
                     // Seul le neko sauvage se laisse tenter, et a sa facon (voir `compagnons`).
                     tame_beast && *d < m.tempt_range() && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
                 });
                 let parent = if tame_beast && m.age < 0.0 && !mk::tamable(m.kind) {
                     adults
                         .iter()
-                        .filter(|(kind, pos)| *kind == m.kind && (pos.x - m.pos.x).abs() <= 8.0 && (pos.z - m.pos.z).abs() <= 8.0 && (pos.y - m.pos.y).abs() <= 4.0)
+                        .filter(|(kind, pos)| *kind == m.espece() && (pos.x - m.pos.x).abs() <= 8.0 && (pos.z - m.pos.z).abs() <= 8.0 && (pos.y - m.pos.y).abs() <= 4.0)
                         .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
                         .map(|a| a.1)
                 } else {
@@ -2432,14 +2483,14 @@ impl Server {
             }
             if charging != m.shown_charge {
                 m.shown_charge = charging;
-                lane.acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: charging as i16 }));
+                lane.acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: charging as i16, metier: 0 }));
             }
 
             // Oni, samourais squelettes et kusare-uma brulent au soleil (isSunBurnTick) : de jour, a ciel ouvert, hors de
             // l'eau et de la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s. Un kabuto les
             // abrite (et s'use de 0 ou 1 cran) ; le bajo abrite le kusare-uma (sunProtectionSlot).
             let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
-            if day && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::TSUKIMONO | mk::SKELETON | mk::YUKI_BUSHI | mk::DORO_BUSHI | mk::KUSARE_UMA) && ile.precip_at(c) != crate::meteo::Precip::Rain && ile.srv.world.get(head).is_none_or(|(b, _)| b != WATER) {
+            if day && !m.de_pays() && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::TSUKIMONO | mk::SKELETON | mk::YUKI_BUSHI | mk::DORO_BUSHI | mk::KUSARE_UMA) && ile.precip_at(c) != crate::meteo::Precip::Rain && ile.srv.world.get(head).is_none_or(|(b, _)| b != WATER) {
                 if ile.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && ile.rng.d() * 30.0 < 1.2 {
                     if m.kind == mk::KUSARE_UMA {
                         if montures::armor_tier(&ile.srv.world, m.id) == 0 {
@@ -2472,7 +2523,9 @@ impl Server {
             if mk::oni_kind(m.kind) {
                 ile.oni_door_step(m);
                 // Le suna-oni redevient oni sous l'eau (voir `oni`).
-                ile.oni_drown_step(m, &mut lane.acts);
+                if !m.de_pays() {
+                    ile.oni_drown_step(m, &mut lane.acts);
+                }
             }
             // Le yurei craint l'eau (1 point par demi-seconde dans l'eau ou sous la pluie) et s'enfuit en se teleportant ;
             // de jour, au soleil, il oublie sa proie et s'eclipse de meme.
@@ -2795,7 +2848,7 @@ impl Server {
             let scared = ile.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
             if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &ile.srv.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| climat::state_change(m)).or_else(|| ittan::state_change(m)).or_else(|| kumo::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or_else(|| orochi::state_change(m)).or_else(|| kuraoni::state_change(m)).or(fleece) {
-                lane.acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+                lane.acts.push(Act::Send(ServerMsg::MobState { id: m.id, state, metier: 0 }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
             if gear != m.shown_gear {
@@ -2841,7 +2894,9 @@ impl Server {
                 }
                 let dead = (ile.srv.dim, m.kind, m.skin, m.pos);
                 ile.plus(move |s| s.mod_deaths.push(dead));
-                let looting = m.slayer.map_or(0, |s| s.1 as i32);
+                // Le couteau de chasse depece : deux rangs de butin de plus sur une bete.
+                let depece = !mk::hostile(m.espece()) && m.slayer.is_some_and(|s| ile.srv.clients.get(&s.0).is_some_and(|c| c.held() == Some(shared::apport::COUTEAU)));
+                let looting = m.slayer.map_or(0, |s| s.1 as i32) + if depece { 2 } else { 0 };
                 let drops = ile.srv.game.on(shared::gamerules::MOB_DROPS);
                 if m.beheaded && drops {
                     if let Some(h) = shared::dokuro::head_of(m.kind) {
@@ -2862,7 +2917,11 @@ impl Server {
                 }
                 if let Some((who, _)) = m.slayer {
                     // Le carnet du tueur : une creature de plus, et laquelle.
-                    let kind = m.kind;
+                    let kind = m.espece();
+                    if kind == shared::usa::betes::BISON {
+                        let at = m.pos;
+                        ile.plus(move |s| s.bison_tue(who, at));
+                    }
                     ile.plus(move |s| {
                         if let Some(c) = s.clients.get_mut(&who) {
                             c.kiroku.add(shared::kiroku::MOB_KILLS, 1);
@@ -2870,7 +2929,7 @@ impl Server {
                         }
                     });
                     lane.acts.push(Act::Support(m.id, who));
-                    lane.acts.push(Act::Slain(who, m.kind, m.pos, m.kind == mk::NOBUSHI && m.nob.captain));
+                    lane.acts.push(Act::Slain(who, m.espece(), m.pos, m.kind == mk::NOBUSHI && m.nob.captain));
                     if m.kind == mk::VILLAGER {
                         lane.acts.push(Act::Murdered(m.pos, who));
                     }
@@ -3471,6 +3530,8 @@ impl Server {
         // G105 : les boites des entites accrochees, et celles qu'un tir touche (voir `kakeru`).
         let hung: Vec<(u32, [f64; 6])> = self.mobs.iter().filter(|m| shared::kakeru::is(m.kind) && !m.dead).filter_map(|m| Some((m.id, shared::kakeru::bounds(m.kind, m.kazari.as_deref()?)))).collect();
         let mut hung_hits: Vec<u32> = Vec::new();
+        // Ce que les harpons ont accroche (voir `gestes`).
+        let mut prises: Vec<(u32, gestes::Prise)> = Vec::new();
         for p in self.projs.iter_mut() {
             // Les cranes d'Orochi vont a part (voir `orochi`).
             if orochi::is_skull(p.kind) {
@@ -3557,6 +3618,9 @@ impl Server {
                     // Tout projectile touche le bloc (la cible, le bonsho, l'akita-buki) ; fleche et lance comptent
                     // comme des fleches.
                     struck.push((c, p.pos, p.owner, matches!(p.kind, 0 | 2)));
+                    if let Some(o) = p.owner.filter(|_| p.kind == HARPON) {
+                        prises.push((o, gestes::Prise::Bloc(before)));
+                    }
                     if p.kind == 1 || (p.kind == 0 && p.ench.level(shared::ench::FLAME) > 0) {
                         kindled.push(c);
                     }
@@ -3580,7 +3644,7 @@ impl Server {
                     }
                     // La fleche et la lance se plantent : leur pointe s'enfonce, la hampe depasse (on cherche le bord
                     // du bloc par petits pas). Le reste s'arrete juste devant.
-                    if p.kind == 0 || (p.kind == 2 && p.ench.level(shared::ench::LOYALTY) == 0) {
+                    if p.kind == 0 || p.kind == TOMAHAWK || (p.kind == 2 && p.ench.level(shared::ench::LOYALTY) == 0) {
                         let d = p.pos - before;
                         let mut edge = before;
                         for i in 1..=16 {
@@ -3606,6 +3670,9 @@ impl Server {
                     let d = p.pos - f;
                     let k = cl.scale();
                     if d.x.abs() < 0.3 * k + 0.1 && d.z.abs() < 0.3 * k + 0.1 && d.y > -0.1 && d.y < 1.8 * k + 0.1 {
+                        if let Some(o) = p.owner.filter(|_| p.kind == HARPON) {
+                            prises.push((o, gestes::Prise::Joueur(*id)));
+                        }
                         let dmg = impact(p, &mut crits);
                         // Frappe : 0,6 bloc par tick de recul de plus par niveau.
                         let punch = Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 12.0 * p.ench.level(shared::ench::PUNCH) as f64;
@@ -3895,6 +3962,9 @@ impl Server {
                                 }
                             }
                             hurt.push(m.id);
+                            if let Some(o) = p.owner.filter(|_| p.kind == HARPON) {
+                                prises.push((o, gestes::Prise::Bete(m.id)));
+                            }
                             if p.pierce > 0 && p.kind == 0 {
                                 p.pierce -= 1;
                                 p.pierced.push(m.id);
@@ -3932,7 +4002,7 @@ impl Server {
                 }
                 // Une fleche qui touche est perdue, un kunai une fois sur deux ; la lance se recupere toujours,
                 // et revient seule a son lanceur avec la Loyaute.
-                let keep = !in_flesh || p.kind == 2 || (p.kind == 3 && luck);
+                let keep = !in_flesh || p.kind == 2 || p.kind == TOMAHAWK || (p.kind == 3 && luck);
                 let loyal = p.kind == 2 && p.ench.level(shared::ench::LOYALTY) > 0;
                 if let Some(st) = p.stack.take().filter(|_| keep && (p.age <= 6.0 || loyal)) {
                     match p.owner.filter(|_| loyal) {
@@ -3943,6 +4013,9 @@ impl Server {
             }
         }
         self.projs.retain(|p| !gone.contains(&p.id));
+        for (id, prise) in prises {
+            self.harpon_tire(id, prise);
+        }
         self.shots_meet();
         for (id, pos, vel, kind) in replant {
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
@@ -4013,7 +4086,7 @@ impl Server {
                 }
             }
             // Le bonsho sonne sous la fleche qui le frappe la ou il le faut (BellBlock.onProjectileHit).
-            if let Some((shared::blocks::BONSHO, m)) = self.world.get(c) {
+            if let Some((_, m)) = self.world.get(c).filter(|(b, _)| shared::bonsho::est(*b)) {
                 let local = [at.x - c[0] as f64, at.y - c[1] as f64, at.z - c[2] as f64];
                 let n = shared::signal::DIRS6[shared::signal::index6([local[0] - 0.5, local[1] - 0.5, local[2] - 0.5]) as usize];
                 if shared::bonsho::proper_hit(m, n, local[1]) {
@@ -4725,6 +4798,10 @@ impl Server {
         if self.leash_interact(id, mob_id) {
             return;
         }
+        // Le lasso, la batte et le sac servent aussi quand une bete est sous le curseur.
+        if self.geste(id, None) {
+            return;
+        }
         // Puis la nafuda (Mob.checkAndHandleImportantInteractions).
         if self.name_tag(id, mob_id) {
             return;
@@ -4871,7 +4948,7 @@ impl Server {
             self.mob_take_effect(mid, e);
             return;
         }
-        if !mk::food(m.kind, st.id) {
+        if !mk::food(m.espece(), st.id) {
             return;
         }
         // Nourrir un petit le fait grandir plus vite : un dixieme du temps restant en moins ; pas s'il est garde petit.
@@ -4932,13 +5009,13 @@ impl Server {
                 let (a, b) = (&self.mobs[i], &self.mobs[j]);
                 // Les pandas ne s'accouplent qu'avec du bambou alentour (PandaBreedGoal.canFindBamboo).
                 let bamboo = a.kind != mk::PANDA || (self.panda_has_bamboo(a.pos) && self.panda_has_bamboo(b.pos));
-                if b.love > 0.0 && b.age >= 0.0 && b.can_mate() && mk::mates(a.kind, b.kind) && a.pos.distance(b.pos) < mk::MATE_CLOSE && bamboo {
+                if b.love > 0.0 && b.age >= 0.0 && b.can_mate() && mk::mates(a.espece(), b.espece()) && a.pos.distance(b.pos) < mk::MATE_CLOSE && bamboo {
                     close[i] = true;
                     close[j] = true;
                     self.mobs[i].mate += 1.0;
                     self.mobs[j].mate += 1.0;
                     if self.mobs[i].mate >= mk::MATE_TIME && self.mobs[j].mate >= mk::MATE_TIME {
-                        born.push((mk::offspring(self.mobs[i].kind, self.mobs[j].kind), (self.mobs[i].pos + self.mobs[j].pos) * 0.5, i, j));
+                        born.push((mk::offspring(self.mobs[i].espece(), self.mobs[j].espece()), (self.mobs[i].pos + self.mobs[j].pos) * 0.5, i, j));
                         for k in [i, j] {
                             self.mobs[k].love = 0.0;
                             self.mobs[k].mate = 0.0;
@@ -4994,7 +5071,7 @@ impl Server {
                 compagnons::Pet { owner: a.owner.clone(), collar: if c { a.collar } else { b.collar }, variant: if v { a.variant } else { b.variant }, kept: true, ..Default::default() }
             });
             // Le petit tanuki prend le melange des couleurs de ses parents s'il y en a un, sinon celle de l'un d'eux.
-            let fleece = (kind == mk::SHEEP).then(|| {
+            let fleece = (mk::base(kind) == mk::SHEEP).then(|| {
                 let (a, b) = (self.mobs[i].pet.variant & 15, self.mobs[j].pet.variant & 15);
                 shared::dyes::mix(a, b).unwrap_or(if self.rng.chance(0.5) { a } else { b })
             });
@@ -5033,7 +5110,13 @@ impl Server {
                 }
             }
             // G9 : le petit cerf, sanglier ou grue prend le climat de l'un de ses parents.
-            if climat::farm(kind) {
+            // Un bison ne a l'elevage ne charge pas, et ramene les troupeaux la ou on le relache (voir `amerique`).
+            if kind == shared::usa::betes::BISON {
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    m.pet.kept = true;
+                }
+            }
+            if climat::farm(mk::base(kind)) {
                 let robe = if self.rng.chance(0.5) { self.mobs[i].pet.variant } else { self.mobs[j].pet.variant };
                 if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                     m.pet.variant = robe;
@@ -5178,6 +5261,10 @@ fn shade_blink(world: &World, rng: &mut Rng, m: &mut Mob) {
 
 #[allow(clippy::too_many_arguments)]
 fn death_loot(rng: &mut Rng, m: &mut Mob, looting: i32, drops: bool, mount: Option<shared::mobs::Espece>, acts: &mut Vec<Act>) -> Vec<Stack> {
+            // Une creature de pays, celui de sa fiche (voir `amerique`).
+            if let Some(v) = amerique::butin(m, if m.slayer.is_some() { looting } else { 0 }, rng) {
+                return if drops { v } else { Vec::new() };
+            }
             // Une creature de mod laisse le butin que son mod a choisi.
             let own = shared::mods::with_mob(m.skin, |d| d.loot.clone());
             match own {

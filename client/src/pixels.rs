@@ -643,7 +643,10 @@ struct WoodLook {
 
 /// Les quatre couleurs des planches d'une essence, de la plus sombre a la plus claire puis l'intermediaire
 /// (`a`, `b`, `c`, `d` de sa palette) : pour ce qui se fabrique dans ce bois sans passer par une tuile (la barque).
-pub(crate) fn planks_rgb(essence: u8) -> [u32; 4] {
+pub(crate) fn planks_rgb(essence: shared::woods::Essence) -> [u32; 4] {
+    if let Some(t) = crate::pixel_usa::planches(essence) {
+        return t;
+    }
     let pal = WOOD_LOOKS[(essence as usize).min(WOOD_LOOKS.len() - 1)].planks;
     ['a', 'b', 'c', 'd'].map(|ch| color(pal, ch) & 0x00FF_FFFF)
 }
@@ -768,7 +771,7 @@ const KAEDE_GOLD_PAL: &Pal = &[('a', 0xB06A18), ('b', 0xD88A28), ('c', 0xF0AA3C)
 fn woods(img: &mut Img) {
     use shared::woods as w;
     for (e, look) in WOOD_LOOKS.iter().enumerate() {
-        let (e, seed) = (e as u8, 700 + e as u32 * 16);
+        let (e, seed) = (e as w::Essence, 700 + e as u32 * 16);
         let (_, pal, smooth) = look.bark;
         // Le hinoki garde le grain qu'il a toujours eu. Une ecorce lisse n'a pas de fibres : ses lenticelles la
         // barrent en travers.
@@ -1323,7 +1326,7 @@ fn bamboo_tiles(img: &mut Img) {
 
 /// Le feuillage d'une essence : des touffes claires, des creux sombres, et ce qui la distingue (les fleurs du
 /// sakura, les jeunes feuilles du kusu, les feuilles dorees du kaede).
-fn foliage(pal: &Pal, essence: u8, seed: u32, res: usize) -> natif::Art {
+fn foliage(pal: &Pal, essence: shared::woods::Essence, seed: u32, res: usize) -> natif::Art {
     use shared::woods as w;
     // Le feuillage seul (sans les fleurs du dessin du sakura), dessine par formules, puis les fleurs de l'essence,
     // dessinees en 32.
@@ -5240,7 +5243,7 @@ fn door_tiles(img: &mut Img) {
     // cadre dans le bois de l'essence, le papier a peine teinte par lui ; la trappe, dans ses planches.
     for (e, look) in WOOD_LOOKS.iter().enumerate().skip(1) {
         use shared::woods as w;
-        let e = e as u8;
+        let e = e as w::Essence;
         let wood = |ch: char| color(look.planks, ch) & 0x00FF_FFFF;
         let pal: Vec<(char, u32)> = vec![
             ('w', mix(wood('a'), 0x000000, 0.25) & 0x00FF_FFFF),
@@ -5310,6 +5313,13 @@ const EMA_ICON: Map = [
 
 /// Les icones des kanban et des ema de chaque essence, dans les couleurs de ses planches (`t::SIGN_ICONS` : les
 /// kanban, puis les ema).
+/// L'icone du panneau (ou du panneau pendu) d'une essence d'un autre pays, d'apres les couleurs de ses planches.
+pub(crate) fn sign_icon(planks: &Pal, hanging: bool) -> natif::Art {
+    let mut pal = planks.to_vec();
+    pal.extend([('h', mix(color(planks, 'a'), 0x000000, 0.4) & 0x00FF_FFFF), ('k', 0x2A2430), ('r', 0xC8382A), ('g', 0x6A7084), ('G', 0x3A3C4A)]);
+    art::sprite(if hanging { &EMA_ICON } else { &KANBAN_ICON }, &pal, N)
+}
+
 fn sign_icons(img: &mut Img) {
     for (e, look) in WOOD_LOOKS.iter().enumerate() {
         let wood = |ch: char| color(look.planks, ch) & 0x00FF_FFFF;

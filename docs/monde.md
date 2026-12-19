@@ -243,7 +243,7 @@ Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et 
 
 ## Les pays et leurs portails
 
-La surface est un **pays** : le Japon. D'autres pays existent dans la même partie, chacun dans son monde (le plan du premier : [les USA](plan-usa.md)). Tout ce que l'on porte passe de l'un à l'autre. La terre des USA est encore nue : un relief, de l'herbe, la mer, et rien qui y naisse.
+La surface est un **pays** : le Japon. D'autres pays existent dans la même partie, chacun dans son monde (le plan du premier : [les USA](plan-usa.md)). Tout ce que l'on porte passe de l'un à l'autre.
 
 **Ouvrir un portail.** Un cadre de **pierre de passage**, dressé comme un torii (2 × 3 à l'intérieur au moins, 21 × 21 au plus, les coins libres), puis un clic droit sur lui avec le **sceau** d'un pays : un voile à ses couleurs se lève. Le sceau ne s'use pas ; celui d'un autre pays change la destination.
 
@@ -260,6 +260,39 @@ La surface est un **pays** : le Japon. D'autres pays existent dans la même part
 **La vie d'un pays à l'autre.** Chaque pays a son heure (une demi-journée d'écart avec les USA) et sa météo. On dort dans chacun : la nuit passe quand tous les joueurs du même pays dorment, et l'autre pays change d'heure aussi. On réapparaît à son dernier futon, dans le pays où il est ; sans futon, dans le pays de départ. Le butin reste où l'on est mort. Le chat est commun ; la liste des joueurs (`Tab`) dit où est chacun dès que quelqu'un est ailleurs. Yomi et Takamagahara restent liés au Japon : un torii d'obsidienne ne s'allume pas aux USA.
 
 **Le pays de départ.** À la création d'un monde, le réglage « Pays de départ » est sur *Aléatoire* : la graine tire l'un des pays où l'on peut vivre. On peut aussi en choisir un. Un pays en chantier n'est pas dans le tirage, mais se choisit. Le pays de départ ne change plus ensuite ; les mondes d'avant ont commencé au Japon.
+
+## Les USA
+
+**La terre.** Le pays est infini. D'est en ouest, les régions se suivent toujours dans le même ordre, de l'Atlantique au Pacifique : vieilles montagnes, plaines, Rocheuses, déserts et mesas, Sierra, côte. Du nord au sud, on passe de la neige aux marais. Quarante-huit contrées, quatorze essences d'arbres avec leur menuiserie, et leurs pierres : granite gris, grès rouge et crème, calcaire, ardoise bleue, gypse. Sous terre, les minerais communs, plus la **turquoise**, le **borax**, le **cuivre natif** et le **pétrole** qui suinte ; au bord des rivières, le **gravier aurifère**, que l'on lave à la batée.
+
+**Les champs.** Maïs, haricot, courge, blé, coton, tournesol et topinambour. Chaque culture a son climat : elle s'y plaît, elle y survit (quatre fois plus lente), ou elle n'y prend pas. Maïs, haricot et courge côte à côte, les **Trois Sœurs**, poussent plus vite. Une culture japonaise pousse au Japon comme avant.
+
+**Les bêtes.** Vache longhorn, cochon, mouton, poule et dindon s'élèvent et passent le portail en laisse. Le **bison** vit en troupeaux qui migrent, vers le sud puis vers le nord ; il charge qui le frappe, et qui l'approche de trop près les mains vides. Trop chassé, il disparaît de la région ; élevé, il revient.
+
+**La nuit.** L'**épouvantail** fuit le feu et qui tient une torche ; les **hors-la-loi fantômes** vont par trois et tirent à l'arbalète ; le **feu des marais** s'éloigne de qui le suit et aveugle qui le touche ; le **mineur fantôme** frappe trois coups dans la roche : la voûte s'éboule, ou un filon paraît. Les nuits y sont aussi dangereuses qu'au Japon.
+
+**La ville de la prairie.** Une grand-rue de boutiques à fausse façade, un saloon à étage, une école et sa cloche, une grange, des fermes et leurs champs, un château d'eau, une éolienne. On y dort dans un **lit à courtepointe**, et treize métiers y commercent, chacun à son poste. On y paie en **dollars d'argent** ; le marchand change un koban contre un dollar, et l'inverse. `/sagasu structure village` donne la plus proche.
+
+| Outil | Ce qu'il fait |
+|---|---|
+| Lasso | attrape une bête à 14 blocs ; un second geste la tire, accroupi on la lâche |
+| Batée | lave le gravier et le sable au bord de l'eau : l'or de rivière |
+| Hache de bûcheron | abat d'un coup un arbre d'Amérique ; accroupi, un seul tronc |
+| Tomahawk | se lance et se ramasse |
+| Couteau de chasse | plus de cuir et de viande sur les bêtes |
+| Harpon | tire la proie au bout de sa corde, ou vous tire vers le bloc où il se fiche |
+| Batte de hickory | renvoie les projectiles |
+
+**Les recettes croisées** demandent une matière de chaque pays, et se font n'importe où.
+
+| Objet | Du Japon | Des USA | Ce qu'il fait |
+|---|---|---|---|
+| Boussole des deux rives | perle | quatre turquoises | montre le portail le plus proche |
+| Atlas | cinq washi | quatre cuirs de bison | range les cartes des deux pays |
+| Sac de couchage | trois goza | trois cotons | on y dort sans changer son lit de réapparition |
+| Batte laquée | urushi | batte de hickory | renvoie plus loin et plus fort |
+| Nécessaire de soudure (deux) | tamahagane | deux borax | répare une pièce de métal |
+| Pop-corn au soja (deux) | soja | deux grains de maïs | se mange en marchant |
 
 ## Les trois mondes
 

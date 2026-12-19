@@ -122,7 +122,7 @@ impl crate::tour::Tour<'_> {
         let s = shown_state(m).unwrap_or(0);
         if s != m.daruma.shown {
             m.daruma.shown = s;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s, metier: 0 }));
         }
         // La chaleur, l'eau et la pluie le font fondre : 1 PV a chaque fois qu'il peut etre blesse.
         let feet = cell(m.pos);

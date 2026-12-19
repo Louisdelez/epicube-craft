@@ -25,7 +25,7 @@ pub struct Falling {
 
 /// Les blocs qui tombent.
 pub fn falls(b: B) -> bool {
-    matches!(b, blocks::SAND | blocks::AKASUNA | blocks::GRAVEL | blocks::ANVIL | blocks::RYU_TAMA) || shared::dyes::powder_color(b).is_some() || shared::hakkutsu::is(b)
+    matches!(b, blocks::SAND | blocks::AKASUNA | blocks::GRAVEL | blocks::ANVIL | blocks::RYU_TAMA) || shared::dyes::powder_color(b).is_some() || shared::hakkutsu::is(b) || shared::apport::tombe(b)
 }
 
 /// Une case ou un bloc peut tomber (`FallingBlock.isFree`) : l'air, un fluide, ce qui se remplace.

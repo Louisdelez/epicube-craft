@@ -56,7 +56,7 @@ fn word(name: &str) -> String {
 /// Le pays de la surface que nomme un mot : son nom francais, ou celui de Minecraft.
 pub fn pays_from(w: &str) -> Option<shared::pays::Pays> {
     let w = word(shared::selecteur::bare(w));
-    shared::pays::ALL.iter().copied().find(|p| word(p.name()) == w || snake(&format!("{p:?}")) == w)
+    shared::pays::toutes().find(|p| word(&p.name()) == w || p.fiche().map_or_else(|| snake(&format!("{p:?}")) == w, |c| c.mot == w))
 }
 
 /// Les structures de `/sagasu` : mot, monde.
@@ -301,6 +301,11 @@ impl Server {
         let what = cmd::plain(args.first().ok_or(usage)?);
         let w = cmd::plain(shared::selecteur::bare(args.get(1).ok_or(usage)?));
         let (name, at) = match what.as_str() {
+            // Un pays qui a son propre sol a ses propres villages.
+            "structure" if w == "village" && shared::terre::sol(src.dim).is_some() => {
+                let trouve = shared::terre::sol(src.dim).and_then(|sol| (sol.village)(seed, x, z, 6400));
+                ("Village".to_string(), trouve.map(|p| (p[0], Some(p[1]), p[2])))
+            }
             "structure" => {
                 let (_, dim) = STRUCTURES.iter().find(|s| s.0 == w).ok_or_else(|| format!("Structure inconnue : {w}. Choix : {}", STRUCTURES.map(|s| s.0).join(", ")))?;
                 if *dim != src.dim {
@@ -424,7 +429,7 @@ impl Server {
         match what.as_str() {
             "arbre" | "feature" => {
                 let w = cmd::plain(shared::selecteur::bare(args.get(1).ok_or(usage)?));
-                let kind = TREES.iter().find(|t| t.0 == w).map(|t| t.1).ok_or_else(|| format!("Genre d'arbre inconnu : {w}. Choix : {}", TREES.map(|t| t.0).join(", ")))?;
+                let kind = tree_named(&w).ok_or_else(|| format!("Genre d'arbre inconnu : {w}. Choix : {}", tree_words().join(", ")))?;
                 let p = at(self, 2)?;
                 if !self.plant_tree(p, kind, &[], false) {
                     return Err("Pas la place pour cet arbre ici".into());
@@ -716,7 +721,7 @@ impl Server {
                 }
                 let natural = shared::gen::natural_pays(seed, x * 4, z * 4) == to;
                 shared::gen::set_pays(seed, (x, z), (!natural).then_some(to));
-                changed.push((x, z, if natural { 255 } else { shared::pays::ALL.iter().position(|p| *p == to).unwrap() as u8 }));
+                changed.push((x, z, if natural { u32::MAX } else { to.numero() }));
             }
         }
         if changed.is_empty() {
@@ -737,7 +742,7 @@ impl Server {
         let seed = self.world.graine();
         shared::gen::clear_pays(seed);
         for (x, z, k) in self.ordres.pays.clone() {
-            shared::gen::set_pays(seed, (x, z), shared::pays::ALL.get(k as usize).copied());
+            shared::gen::set_pays(seed, (x, z), shared::pays::Pays::du_numero(k));
         }
     }
 
@@ -1314,7 +1319,7 @@ impl Server {
 }
 
 /// Les arbres de `/batir arbre`.
-pub const TREES: [(&str, u8); 24] = [
+pub const TREES: [(&str, shared::trees::Forme); 24] = [
     ("hinoki", shared::trees::HINOKI),
     ("grand_hinoki", shared::trees::GREAT_HINOKI),
     ("hinoki_des_marais", shared::trees::MARSH_HINOKI),
@@ -1340,6 +1345,25 @@ pub const TREES: [(&str, u8); 24] = [
     ("benitengu_geant", shared::trees::HUGE_BENITENGU),
     ("satsuki", shared::trees::SATSUKI),
 ];
+
+/// L'arbre que nomme un mot : ceux du Japon (`TREES`), ou l'essence d'un autre pays (`sequoia_geant`), en quatre
+/// tailles (`sequoia_geant_2` : la troisieme).
+pub fn tree_named(w: &str) -> Option<shared::trees::Forme> {
+    use shared::woods;
+    if let Some(t) = TREES.iter().find(|t| t.0 == w) {
+        return Some(t.1);
+    }
+    woods::neuves().find_map(|e| {
+        let reste = w.strip_prefix(woods::neuve(e)?.mot)?;
+        let v = if reste.is_empty() { 0 } else { reste.strip_prefix('_')?.parse::<u32>().ok().filter(|v| *v < shared::trees::VARIANTES)? };
+        Some(shared::trees::ailleurs(e, v))
+    })
+}
+
+/// Tous les mots de `/batir arbre`.
+pub fn tree_words() -> Vec<&'static str> {
+    TREES.iter().map(|t| t.0).chain(shared::woods::neuves().filter_map(|e| shared::woods::neuve(e).map(|n| n.mot))).collect()
+}
 
 /// G97 : des coordonnees comme les montre Minecraft : vertes, entre crochets ; un clic propose `/tp @s x y z`, le
 /// survol le dit.

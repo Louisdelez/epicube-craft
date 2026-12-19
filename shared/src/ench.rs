@@ -635,9 +635,11 @@ pub fn anvil_named(left: Option<items::Stack>, right: Option<items::Stack>, crea
     let mut cost: u32 = 0;
     let mut used = 1u8;
     let base = left.ench.repair_cost() + right.map_or(0, |r| r.ench.repair_cost());
+    // X13 : le necessaire de soudure repare n'importe quelle lame, a moitie prix.
+    let soude = right.is_some_and(|r| r.id == crate::apport::SOUDURE) && items::lame(left.id);
     if let Some(right) = right {
     let book = right.id == items::MAKIMONO && !right.ench.is_empty();
-    if max > 0 && items::repair_item(left.id).is_some_and(|need| crate::craft::fits(need, right.id)) {
+    if max > 0 && (items::repair_item(left.id).is_some_and(|need| crate::craft::fits(need, right.id)) || soude) {
         // Reparer avec sa matiere : un quart de l'usure maximale par unite.
         let mut fix = (max - left.dur).min(max / 4);
         if fix == 0 {
@@ -709,7 +711,7 @@ pub fn anvil_named(left: Option<items::Stack>, right: Option<items::Stack>, crea
         return None;
     }
     let only_naming = naming == cost;
-    let mut total = base + cost;
+    let mut total = if soude { (base + cost).div_ceil(2) } else { base + cost };
     if only_naming {
         total = total.min(39);
         used = 0;

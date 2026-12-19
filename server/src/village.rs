@@ -23,7 +23,7 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use shared::blocks::{AIR, GRASS, STONE};
 use shared::mobs as mk;
-use shared::trade::{self, Offer};
+use shared::trade::{self, Metier, Offer};
 
 fn cell(p: Vec3) -> [i32; 3] {
     [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
@@ -103,8 +103,14 @@ pub(crate) struct Held {
     pub(crate) at: Vec<(u32, Vec3)>,
 }
 
-/// G7 : la cle de son type dans `Folk::more`.
+/// Les cles de `Folk::more` : son type (G7) ; son metier, quand c'est celui d'un autre pays ; la creature de pays qu'il
+/// est (un habitant des USA), que gardent le tsukimono et ses enfants.
 const K_TYPE: u8 = 11;
+const K_METIER: u8 = 12;
+const K_CORPS: u8 = 13;
+
+/// Dans la sauvegarde et dans l'etat envoye : « un metier d'un autre pays ».
+const DE_PAYS: u8 = 15;
 
 /// La vie d'un villageois d'avant les ragots (VX72).
 #[derive(Deserialize)]
@@ -124,14 +130,15 @@ pub(crate) struct FolkV72 {
 
 impl From<FolkV72> for Folk {
     fn from(f: FolkV72) -> Folk {
-        Folk { prof: f.prof, level: f.level, xp: f.xp, offers: f.offers, job: f.job, bed: f.bed, restocks: f.restocks, last_restock: f.last_restock, day: f.day, seed: f.seed, level_up: f.level_up, ..Default::default() }
+        Folk { prof: f.prof as Metier, level: f.level, xp: f.xp, offers: f.offers, job: f.job, bed: f.bed, restocks: f.restocks, last_restock: f.last_restock, day: f.day, seed: f.seed, level_up: f.level_up, ..Default::default() }
     }
 }
 
 /// La vie d'un villageois : son metier, son niveau, ses offres, son poste. Le tsukimono la garde.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "FolkSave", into = "FolkSave")]
 pub(crate) struct Folk {
-    pub(crate) prof: u8,
+    pub(crate) prof: Metier,
     pub(crate) level: u8,
     pub(crate) xp: u32,
     pub(crate) offers: Vec<Offer>,
@@ -155,23 +162,63 @@ pub(crate) struct Folk {
     pub(crate) golem_seen: u64,
     pub(crate) more: Vec<(u8, i64)>,
     /// Il dort ; cache jusqu'a ce tick (le bonsho) ; le bonsho de son rassemblement.
-    #[serde(skip)]
     pub(crate) asleep: bool,
-    #[serde(skip)]
     pub(crate) hide: u64,
-    #[serde(skip)]
     pub(crate) meet: Option<[i32; 3]>,
     /// Son partenaire et l'heure de la naissance (voir `nouka`) ; le champ ou va le paysan.
-    #[serde(skip)]
     pub(crate) mate: Option<(u32, u64)>,
-    #[serde(skip)]
     pub(crate) field: Option<[i32; 3]>,
     /// Ce qu'en voient les joueurs (metier et niveau).
-    #[serde(skip)]
-    pub(crate) shown: i16,
+    pub(crate) shown: (i16, u32),
+    /// Depuis quel tick il marche vers un poste qu'il n'a pas encore pris, et les postes qu'il a renonce a atteindre
+    /// (leur place, le tick ou il y repensera).
+    pub(crate) en_route: u64,
+    pub(crate) renonce: Vec<([i32; 3], u64)>,
     /// Les ticks, passes le heros du village en vue, avant son prochain present (None : 600, le premier).
-    #[serde(skip)]
     pub(crate) gift: Option<i32>,
+}
+
+/// La meme vie, telle qu'elle s'ecrit : le metier sur un octet ; celui d'un autre pays, tout entier, dans `more`.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct FolkSave {
+    prof: u8,
+    level: u8,
+    xp: u32,
+    offers: Vec<Offer>,
+    job: Option<[i32; 3]>,
+    bed: Option<[i32; 3]>,
+    restocks: u8,
+    last_restock: u64,
+    day: u64,
+    seed: u64,
+    level_up: i32,
+    gossip: Vec<Gossip>,
+    last_gossip: u64,
+    pack: Vec<Stack>,
+    slept: u64,
+    golem_seen: u64,
+    more: Vec<(u8, i64)>,
+}
+
+impl From<Folk> for FolkSave {
+    fn from(f: Folk) -> FolkSave {
+        let mut more = f.more;
+        more.retain(|(k, _)| *k != K_METIER);
+        let court = u8::try_from(f.prof).ok().filter(|p| *p != DE_PAYS);
+        if court.is_none() {
+            more.push((K_METIER, f.prof as i64));
+        }
+        FolkSave { prof: court.unwrap_or(DE_PAYS), level: f.level, xp: f.xp, offers: f.offers, job: f.job, bed: f.bed, restocks: f.restocks, last_restock: f.last_restock, day: f.day, seed: f.seed, level_up: f.level_up, gossip: f.gossip, last_gossip: f.last_gossip, pack: f.pack, slept: f.slept, golem_seen: f.golem_seen, more }
+    }
+}
+
+impl From<FolkSave> for Folk {
+    fn from(f: FolkSave) -> Folk {
+        let mut more = f.more;
+        let loin = more.iter().find(|(k, _)| *k == K_METIER).map(|(_, n)| *n as Metier);
+        more.retain(|(k, _)| *k != K_METIER);
+        Folk { prof: loin.unwrap_or(f.prof as Metier), level: f.level, xp: f.xp, offers: f.offers, job: f.job, bed: f.bed, restocks: f.restocks, last_restock: f.last_restock, day: f.day, seed: f.seed, level_up: f.level_up, gossip: f.gossip, last_gossip: f.last_gossip, pack: f.pack, slept: f.slept, golem_seen: f.golem_seen, more, ..Default::default() }
+    }
 }
 
 impl Folk {
@@ -183,20 +230,37 @@ impl Folk {
     }
 
     /// Un villageois de ce metier, de niveau 1.
-    pub(crate) fn of(prof: u8, seed: u64) -> Folk {
+    pub(crate) fn of(prof: Metier, seed: u64) -> Folk {
         Folk { prof, level: 1, seed, ..Default::default() }
     }
 
     /// Ce qu'en voient les joueurs : le metier (4 bits), le niveau (3 bits), le sommeil, la tenue de son pays (bits 8
     /// a 10).
     pub(crate) fn state(&self) -> i16 {
-        (self.prof as i16 & 15) | ((self.level.max(1) as i16) << 4) | if self.asleep { ASLEEP } else { 0 } | ((self.vtype() as i16 & 7) << 8)
+        self.prof.min(DE_PAYS as Metier) as i16 | ((self.level.max(1) as i16) << 4) | if self.asleep { ASLEEP } else { 0 } | ((self.vtype() as i16 & 7) << 8)
     }
 
 
     /// Un metier qui commerce.
     pub(crate) fn works(&self) -> bool {
-        (trade::ARMORER..=trade::WEAPONSMITH).contains(&self.prof)
+        trade::commerce(self.prof)
+    }
+
+    /// Son metier si c'est celui d'un autre pays, 0 sinon.
+    pub(crate) fn metier_de_pays(&self) -> Metier {
+        if self.prof >= shared::registre::PAYS { self.prof } else { 0 }
+    }
+
+    /// La creature qu'il est : le villageois du Japon, ou l'habitant d'un autre pays.
+    pub(crate) fn corps(&self) -> mk::Espece {
+        self.more.iter().find(|(k, _)| *k == K_CORPS).map_or(mk::VILLAGER, |(_, e)| *e as mk::Espece)
+    }
+
+    pub(crate) fn set_corps(&mut self, e: mk::Espece) {
+        self.more.retain(|(k, _)| *k != K_CORPS);
+        if e != mk::VILLAGER {
+            self.more.push((K_CORPS, e as i64));
+        }
     }
 
     /// Un ragot de plus sur ce joueur, sous le plafond de sa sorte (GossipContainer.add).
@@ -295,20 +359,32 @@ impl Server {
     pub(crate) fn settle_villagers(&mut self) {
         for bed in std::mem::take(&mut self.world.new_homes) {
             // Le futon est dans un coin : le villageois apparait au milieu de la piece.
-            let pos = Vec3::new(bed[0] as f64 - 1.5, bed[1] as f64, bed[2] as f64 - 1.5);
+            let coin = Vec3::new(bed[0] as f64 - 1.5, bed[1] as f64, bed[2] as f64 - 1.5);
+            let pos = if self.dim == shared::terre::JAPON { coin } else { self.pres_du_lit(bed).unwrap_or(coin) };
             let h = shared::util::hash(bed[0], bed[1], bed[2], self.world.seed);
             let id = self.next_drop;
-            self.spawn_mob(mk::VILLAGER, pos, 0.0, mk::max_hp(mk::VILLAGER));
+            // Les gens du pays : la fiche de son sol dit lesquels.
+            let corps = shared::terre::sol(self.dim).map_or(mk::VILLAGER, |s| s.habitant);
+            self.spawn_mob(corps, pos, 0.0, mk::max_hp(mk::VILLAGER));
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                 // Le pool « villagers » de Minecraft : un simplet, un enfant et dix sans metier sur douze.
                 let prof = if h % 12 == 11 { trade::NITWIT } else { trade::NONE };
                 m.folk = Folk { prof, seed: h as u64, ..Default::default() };
+                m.folk.set_corps(corps);
                 if h % 12 == 10 {
                     m.age = -mk::BABY_TIME;
                 }
                 m.folk.bed = Some(bed);
             }
         }
+    }
+
+    /// Ou se tenir debout a cote d'un lit : la case libre la plus proche de son chevet, au meme niveau.
+    fn pres_du_lit(&self, bed: [i32; 3]) -> Option<Vec3> {
+        let libre = |p: [i32; 3]| self.world.get(p).is_some_and(|(b, _)| b == AIR);
+        let mut cases: Vec<[i32; 2]> = (-3..=3).flat_map(|z| (-3..=3).map(move |x| [x, z])).collect();
+        cases.sort_by_key(|c| c[0] * c[0] + c[1] * c[1]);
+        cases.into_iter().map(|c| [bed[0] + c[0], bed[1], bed[2] + c[1]]).find(|p| libre(*p) && libre([p[0], p[1] + 1, p[2]]) && self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|(b, m)| blocks::solid(b, m))).map(|p| Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5))
     }
 
     /// Les postes que tiennent les villageois et les tsukimono, les futons des villageois, au debut du tick des
@@ -350,7 +426,7 @@ impl Server {
 
     /// Le bonsho le plus proche, a 48 blocs et 6 en hauteur : le rassemblement.
     fn meeting_point(&self, at: Vec3) -> Option<[i32; 3]> {
-        self.pois_near(at, JOB_RANGE, |p, b, _| b == blocks::BONSHO && (p[1] as f64 - at.y).abs() <= 6.0).first().map(|x| x.0)
+        self.pois_near(at, JOB_RANGE, |p, b, _| shared::bonsho::est(b) && (p[1] as f64 - at.y).abs() <= 6.0).first().map(|x| x.0)
     }
 
     /// Le reveil : il se releve sur le pied de son futon.
@@ -437,7 +513,8 @@ impl Server {
     }
 
     /// Le poste libre le plus proche a 48 blocs (de ce metier si `prof`), qu'aucun autre villageois ne tient.
-    fn free_job_site(&self, at: Vec3, prof: Option<u8>, jobs: &[(u32, [i32; 3])]) -> Option<[i32; 3]> {
+    fn free_job_site(&self, at: Vec3, f: &Folk, jobs: &[(u32, [i32; 3])]) -> Option<[i32; 3]> {
+        let prof = (f.prof != trade::NONE).then_some(f.prof);
         let taken: Vec<[i32; 3]> = jobs.iter().map(|j| j.1).collect();
         let r = (JOB_RANGE / 16.0).ceil() as i32 + 1;
         let (cx, cz) = ((at.x.floor() as i32) >> 4, (at.z.floor() as i32) >> 4);
@@ -448,7 +525,9 @@ impl Server {
                 for p in list {
                     let Some((b, _)) = self.world.get(*p) else { continue };
                     let Some(site_prof) = trade::profession_of_site(b) else { continue };
-                    if prof.is_some_and(|q| q != site_prof) || taken.contains(p) {
+                    // Dans une ville d'Amerique, un tonneau n'est qu'un tonneau.
+                    let decor = b == blocks::TARU && f.corps() != mk::VILLAGER;
+                    if decor || prof.is_some_and(|q| q != site_prof) || taken.contains(p) || f.renonce.iter().any(|r| r.0 == *p) {
                         continue;
                     }
                     let d = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5).distance(at);
@@ -492,7 +571,7 @@ impl Server {
         let lvl = m.folk.level.max(1);
         let lo = trade::LEVEL_XP[(lvl - 1) as usize];
         let hi = trade::LEVEL_XP.get(lvl as usize).copied().unwrap_or(lo);
-        let title = format!("{} - {}", trade::profession_name(m.folk.prof), trade::level_name(lvl));
+        let title = format!("{} - {}", trade::profession_name(m.folk.prof), trade::niveau(m.folk.prof, lvl));
         c.send(ServerMsg::Trades { title, level: lvl, xp: [m.folk.xp, lo, hi], offers });
     }
 
@@ -711,7 +790,10 @@ impl crate::tour::Tour<'_> {
             }
             // Chercher un poste : n'importe lequel sans metier, le sien sinon.
             if adult && m.folk.job.is_none() && m.folk.prof != trade::NITWIT {
-                m.folk.job = self.free_job_site(m.pos, if m.folk.prof == trade::NONE { None } else { Some(m.folk.prof) }, &held.jobs);
+                let now = self.srv.tick;
+                m.folk.renonce.retain(|r| r.1 > now);
+                m.folk.job = self.free_job_site(m.pos, &m.folk, &held.jobs);
+                m.folk.en_route = now;
             }
             // Son futon tient-il ? Sinon, en prendre un libre a 48 blocs.
             if let Some(b) = m.folk.bed {
@@ -744,10 +826,10 @@ impl crate::tour::Tour<'_> {
                 self.wake_villager(m);
             }
         }
-        let state = m.folk.state();
-        if state != m.folk.shown {
-            m.folk.shown = state;
-            self.broadcast(ServerMsg::MobState { id: m.id, state }, None);
+        let (state, metier) = (m.folk.state(), m.folk.metier_de_pays());
+        if (state, metier) != m.folk.shown {
+            m.folk.shown = (state, metier);
+            self.broadcast(ServerMsg::MobState { id: m.id, state, metier }, None);
         }
         if m.folk.asleep {
             return Some((Vec3::ZERO, None));
@@ -803,6 +885,12 @@ impl crate::tour::Tour<'_> {
         let site = Vec3::new(job[0] as f64 + 0.5, job[1] as f64, job[2] as f64 + 0.5);
         // Sans metier, il va prendre celui du poste qu'il a retenu ; puis il y travaille de 2 000 a 9 000.
         let claiming = m.folk.prof == trade::NONE;
+        // Une minute sans y arriver : il laisse ce poste a un autre et en cherche un ailleurs (GoToPotentialJobSite).
+        if claiming && self.srv.tick.saturating_sub(m.folk.en_route) > 1200 {
+            m.folk.renonce.push((job, self.srv.tick + 6000));
+            m.folk.job = None;
+            return None;
+        }
         if !claiming && act != Activity::Work {
             return None;
         }
@@ -1111,6 +1199,124 @@ mod tests {
         let back = saves.iter().find(|s| s.kind == mk::VILLAGER).and_then(|s| s.folk.clone()).unwrap();
         assert_eq!((back.prof, back.level, back.xp, back.offers.len()), (trade::LIBRARIAN, 3, 80, 6));
         assert_eq!(Folk::legacy(1.0).prof, trade::FISHERMAN);
+    }
+
+    /// Un metier d'un autre pays, et le corps de son villageois, passent par la sauvegarde ; ceux du Japon s'ecrivent
+    /// comme avant.
+    #[test]
+    fn un_metier_de_pays_se_garde() {
+        for (p, octet) in [(trade::LIBRARIAN, 9u8), (trade::NITWIT, 14), (shared::registre::PAYS + 12, 15), (3_000_000, 15)] {
+            let mut f = Folk::of(p, 5);
+            f.set_corps(shared::usa::betes::HABITANT);
+            f.set_vtype(3);
+            let data = bincode::serialize(&f).unwrap();
+            assert_eq!(data[0], octet);
+            let back: Folk = bincode::deserialize(&data).unwrap();
+            assert_eq!((back.prof, back.corps(), back.vtype()), (p, shared::usa::betes::HABITANT, 3));
+            assert_eq!(back.metier_de_pays(), if p >= shared::registre::PAYS { p } else { 0 });
+        }
+        assert_eq!(Folk::of(trade::LIBRARIAN, 1).corps(), mk::VILLAGER);
+    }
+
+    /// Un habitant appele par une commande est bien de son pays, et prend le poste que l'on pose pres de lui.
+    #[test]
+    fn un_habitant_invoque_prend_un_metier() {
+        let mut srv = Server::new(SEED.n, None);
+        srv.spawning = false;
+        srv.world.ensure((0, 0));
+        for z in 0..16 {
+            for x in 0..16 {
+                srv.world.set([x, 199, z], STONE, 0);
+            }
+        }
+        srv.world.set([4, 200, 3], shared::apport::POSTE_MARCHAND, 0);
+        let _rx = player(&mut srv, [8.5, 200.0, 8.5]);
+        let v = srv.next_drop;
+        srv.spawn_mob(shared::usa::betes::HABITANT, Vec3::new(4.5, 200.0, 5.5), 1.0, 20.0);
+        srv.time = 0.1;
+        for _ in 0..400 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        let f = &srv.mobs.iter().find(|m| m.id == v).unwrap().folk;
+        assert_eq!(f.corps(), shared::usa::betes::HABITANT);
+        assert_eq!(Some(f.prof), trade::profession_of_site(shared::apport::POSTE_MARCHAND));
+        srv.interact(1, v);
+        assert_eq!(srv.clients[&1].window, Win::Trade(v));
+    }
+
+    /// H2 et H5 : une ville de la prairie s'eveille : un habitant par lit, les treize postes pris en une journee, les
+    /// offres en dollars, le change au comptoir ; le soir, on dort dans les lits a courtepointe.
+    #[test]
+    fn une_ville_de_la_prairie_vit() {
+        use shared::terre::USA;
+        use shared::usa::{betes as bt, metiers, villages};
+        let mut srv = Server::new(SEED.n, None);
+        srv.spawning = false;
+        srv.enter(USA);
+        assert_eq!((srv.dim, srv.world.dim), (USA, USA));
+        let seed = srv.world.graine();
+        let site = villages::chercher(seed, -5000, 0, 6000).expect("une ville");
+        let ville = villages::autour(seed, site[0], site[2], site[0], site[2]).into_iter().find(|v| v.site == site).unwrap();
+        let (cx, cz) = (site[0] >> 4, site[2] >> 4);
+        for dz in -6..=6 {
+            for dx in -6..=6 {
+                srv.world.ensure((cx + dx, cz + dz));
+            }
+        }
+        let betes = srv.world.new_guards.len();
+        assert!(betes >= 8, "{betes} betes");
+        assert!(srv.world.new_bells.len() == 1);
+        srv.settle_nio();
+        srv.settle_villagers();
+        srv.world.updates.clear();
+        let (lits, _) = ville.compte();
+        assert_eq!(srv.mobs.len(), lits, "un habitant par lit, et pas de Nio");
+        assert!(srv.mobs.iter().all(|m| m.kind == mk::VILLAGER && m.skin == bt::HABITANT && m.folk.corps() == bt::HABITANT));
+        for m in &srv.mobs {
+            let p = cell(m.pos);
+            assert!(!srv.world.get(p).is_some_and(|(b, k)| blocks::solid(b, k)), "{p:?} : ne dans un mur");
+        }
+        // Pas de simplet ni d'enfant pour cet essai : chacun cherche un poste.
+        for m in srv.mobs.iter_mut() {
+            (m.age, m.folk.prof) = (0.0, trade::NONE);
+        }
+        let _rx = player(&mut srv, [site[0] as f64, 250.0, site[2] as f64]);
+        srv.clients.get_mut(&1).unwrap().dim = USA;
+        srv.time = 0.1;
+        let pris = |srv: &Server| metiers::tous().filter(|p| srv.mobs.iter().any(|m| m.folk.prof == *p)).count();
+        for _ in 0..6000 {
+            srv.tick += 1;
+            srv.tick_mobs();
+            if pris(&srv) == 13 {
+                break;
+            }
+        }
+        let manquent: Vec<_> = metiers::tous().filter(|p| !srv.mobs.iter().any(|m| m.folk.prof == *p)).map(trade::profession_name).collect();
+        assert!(manquent.len() <= 1, "postes vides : {manquent:?}");
+        // Le marchand change l'argent, un pour un ; le joueur y gagne un dollar, pas plus.
+        let marchand = trade::profession_of_site(shared::apport::POSTE_MARCHAND).unwrap();
+        let v = srv.mobs.iter().find(|m| m.folk.prof == marchand).expect("un marchand").id;
+        let at = srv.mobs.iter().find(|m| m.id == v).unwrap().pos;
+        srv.clients.get_mut(&1).unwrap().pos = [at.x + 0.6, at.y, at.z];
+        srv.interact(1, v);
+        assert_eq!(srv.clients[&1].window, Win::Trade(v));
+        let k = srv.mobs.iter().find(|m| m.id == v).unwrap().folk.offers.iter().position(|o| o.cost.id == items::KOBAN).expect("le change");
+        srv.clients.get_mut(&1).unwrap().inv = [None; 36];
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::KOBAN, 3));
+        srv.trade(1, k as u8);
+        let n = |srv: &Server, id| srv.clients[&1].inv.iter().flatten().filter(|s| s.id == id).map(|s| s.n as u32).sum::<u32>();
+        assert_eq!((n(&srv, items::KOBAN), n(&srv, shared::apport::DOLLAR)), (2, 1));
+        srv.clients.get_mut(&1).unwrap().window = Win::None;
+        srv.clients.get_mut(&1).unwrap().pos = [site[0] as f64, 250.0, site[2] as f64];
+        // La nuit.
+        srv.time = 0.55;
+        for _ in 0..4000 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        let dorment = srv.mobs.iter().filter(|m| m.folk.asleep).count();
+        assert!(dorment * 3 >= lits * 2, "{dorment} dorment sur {lits}");
     }
 
     /// L'emploi du temps de Minecraft, pour l'adulte et pour le petit.

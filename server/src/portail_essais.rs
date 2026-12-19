@@ -405,6 +405,9 @@ fn les_betes_passent_avec_leur_maitre() {
     mob(&mut srv, vache).leash.to = Some(Tether::Player(1));
     mob(&mut srv, vache).name = Some("Hana".into());
     // Une chevre tenue par la vache, un okami debout, un assis, un trop loin, un sauvage, un oni.
+    // Une longhorn des USA, en laisse elle aussi.
+    let longhorn = bete(&mut srv, shared::usa::betes::VACHE, la(3.5, 1.0));
+    mob(&mut srv, longhorn).leash.to = Some(Tether::Player(1));
     let chevre = bete(&mut srv, mk::YAGI, la(4.0, 2.0));
     mob(&mut srv, chevre).leash.to = Some(Tether::Mob(vache));
     let cle = mobs::compagnons::owner_key(&[1; 16]);
@@ -430,7 +433,7 @@ fn les_betes_passent_avec_leur_maitre() {
         let vers = if d == JAPON { USA } else { JAPON };
         assert_eq!(srv.clients[&1].dim, vers, "tour {tour}");
         srv.enter(vers);
-        for id in [vache, chevre, debout, cheval] {
+        for id in [vache, chevre, debout, cheval, longhorn] {
             assert!(srv.mobs.iter().any(|m| m.id == id), "tour {tour} : {id} est passe");
             assert_eq!(combien(&srv, id), 1);
         }

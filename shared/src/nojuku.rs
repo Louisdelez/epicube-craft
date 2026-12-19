@@ -84,8 +84,8 @@ pub fn tpl(id: u16) -> &'static Tpl {
 
 /// Les reservoirs d'arbres (trees/<nom>) : notre arbre, et la chance d'un nid de mitsubachi (`_bees_002` : 0,002).
 /// `BAMBOO_SHOOT` : une tige de bambou (bamboo_in_structure).
-pub const BAMBOO_SHOOT: u8 = u8::MAX;
-pub const TREES: [(u8, f32); 21] = {
+pub const BAMBOO_SHOOT: crate::trees::Forme = 255;
+pub const TREES: [(crate::trees::Forme, f32); 21] = {
     use crate::trees as t;
     [
         (t::MATSU, 0.0),
@@ -113,7 +113,7 @@ pub const TREES: [(u8, f32); 21] = {
 };
 
 /// Le bois et la toile de chaque pays (a nous).
-fn palette(v: usize) -> (u8, u8) {
+fn palette(v: usize) -> (crate::woods::Essence, u8) {
     use crate::dyes::*;
     use crate::woods as w;
     [

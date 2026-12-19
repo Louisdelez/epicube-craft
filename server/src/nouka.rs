@@ -40,8 +40,8 @@ const BREAD_STOCK: u32 = 36;
 /// La nourriture d'un objet pour un villageois (Villager.FOOD_POINTS).
 pub(crate) fn food_points(id: items::Id) -> u32 {
     match id {
-        BREAD => 4,
-        CARROT_ITEM | SOY_BEANS | KABU_ITEM => 1,
+        BREAD | shared::apport::PAIN | shared::apport::PAIN_MAIS => 4,
+        CARROT_ITEM | SOY_BEANS | KABU_ITEM | shared::apport::EPI_MAIS | shared::apport::HARICOTS | shared::apport::TOPINAMBOUR_TUBERCULE => 1,
         _ => 0,
     }
 }
@@ -53,7 +53,7 @@ fn crop_of(id: items::Id) -> Option<B> {
         CARROT_ITEM => Some(CARROT),
         SOY_BEANS => Some(SOY),
         KABU_SEEDS => Some(KABU),
-        _ => None,
+        _ => shared::usa::cultures::plant(id),
     }
 }
 
@@ -62,13 +62,13 @@ fn ripe(b: B, m: u8) -> bool {
     match b {
         WHEAT | CARROT | SOY => crop_stage(m) >= CROP_RIPE,
         KABU => crop_stage(m) >= KABU_RIPE,
-        _ => false,
+        _ => shared::apport::culture_de(b) && m & shared::blocks::DOOR_UPPER == 0 && crop_stage(m) >= CROP_RIPE,
     }
 }
 
 /// Ce qu'il ramasse (Villager.WANTED_ITEMS ; le paysan, aussi l'engrais).
-pub(crate) fn wants(prof: u8, id: items::Id) -> bool {
-    matches!(id, BREAD | CARROT_ITEM | SOY_BEANS | KABU_ITEM | WHEAT_ITEM | SEEDS | KABU_SEEDS) || (prof == trade::FARMER && id == FERTILIZER)
+pub(crate) fn wants(prof: trade::Metier, id: items::Id) -> bool {
+    matches!(id, BREAD | CARROT_ITEM | SOY_BEANS | KABU_ITEM | WHEAT_ITEM | SEEDS | KABU_SEEDS) || shared::usa::cultures::plant(id).is_some() || matches!(id, shared::apport::EPI_MAIS | shared::apport::GERBE_BLE | shared::apport::PAIN) || (prof == trade::FARMER && id == FERTILIZER)
 }
 
 impl crate::village::Folk {
@@ -244,7 +244,8 @@ impl Server {
                         self.mobs[k].breed_cd = mk::BREED_REST;
                     }
                     let id = self.next_drop;
-                    self.spawn_mob(mk::VILLAGER, at, -mk::BABY_TIME, mk::max_hp(mk::VILLAGER));
+                    let corps = self.mobs[i].folk.corps();
+                    self.spawn_mob(corps, at, -mk::BABY_TIME, mk::max_hp(mk::VILLAGER));
                     let seed = shared::util::hash(at.x as i32, at.z as i32, now as i32, self.world.seed) as u64;
                     // G9 : sa tenue, celle du pays ou il nait une fois sur deux, sinon celle de l'un de ses parents.
                     let here = shared::trade::villager_type(self.pays_here(at));
@@ -253,6 +254,7 @@ impl Server {
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                         m.folk = crate::village::Folk { seed, bed: Some(bed), ..Default::default() };
                         m.folk.set_vtype(vtype);
+                        m.folk.set_corps(corps);
                     }
                     self.sound(cell_of(at), shared::proto::sound::FOLK, 6);
                 }
@@ -305,7 +307,7 @@ impl Server {
             return false;
         }
         match self.world.get(p) {
-            Some((AIR, _)) => [SEEDS, CARROT_ITEM, SOY_BEANS, KABU_SEEDS].iter().any(|s| folk.count(*s) > 0),
+            Some((AIR, _)) => folk.pack.iter().any(|s| crop_of(s.id).is_some()),
             Some((b, m)) if ripe(b, m) => true,
             Some((b @ (WHEAT | CARROT | SOY), m)) => {
                 let _ = b;

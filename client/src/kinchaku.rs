@@ -84,7 +84,10 @@ fn inner_weight(key: u64, depth: u32) -> u32 {
 
 /// Le poids que porte une bourse, en parts.
 pub fn weight(st: &Stack) -> u32 {
-    if kc::is(st.id) {
+    if st.id == shared::apport::ATLAS {
+        // L'atlas se compte en pages.
+        (bag(st).len() as u32 * kc::CAPACITY).div_ceil(kc::CARTES as u32)
+    } else if kc::is(st.id) {
         inner_weight(st.art, 0)
     } else {
         0
@@ -109,6 +112,10 @@ pub fn lines(st: &Stack, chosen: Option<usize>) -> Vec<String> {
     if list.len() > n {
         out.push(format!("  et {} de plus…", list[n..].iter().map(|s| s.n as u32).sum::<u32>()));
     }
-    out.push(format!("  {}/{}", weight(st), kc::CAPACITY));
+    if st.id == shared::apport::ATLAS {
+        out.push(format!("  {}/{} cartes", list.len(), kc::CARTES));
+    } else {
+        out.push(format!("  {}/{}", weight(st), kc::CAPACITY));
+    }
     out
 }

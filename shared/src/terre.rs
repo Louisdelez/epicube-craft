@@ -52,8 +52,19 @@ pub struct Sol {
     pub chunk: fn(crate::gen::Seed, i32, i32) -> crate::chunk::Chunk,
     /// La hauteur du sol et la contree d'une colonne.
     pub colonne: fn(crate::gen::Seed, i32, i32) -> (i32, crate::pays::Pays),
-    /// Le dessus d'un sol a cette hauteur, son remplissage et l'epaisseur du remplissage.
-    pub dessus: fn(crate::gen::Seed, i32) -> (crate::blocks::B, crate::blocks::B, i32),
+    /// Le dessus de la colonne (x, z) au sol `h` dans cette contree (en pente raide ou non), son remplissage et son
+    /// epaisseur.
+    pub dessus: fn(crate::gen::Seed, i32, i32, i32, crate::pays::Pays, bool) -> (crate::blocks::B, crate::blocks::B, i32),
+    /// Les arbres d'une contree : essais pour dix mille colonnes, et leurs formes (forme, poids) ; pour le lointain.
+    pub arbres: fn(crate::pays::Pays) -> (u32, &'static [(crate::trees::Forme, u32)]),
+    /// Qui habite ses villages.
+    pub habitant: crate::mobs::Espece,
+    /// Le village le plus proche de (x, z), a `r` blocs au plus.
+    pub village: fn(crate::gen::Seed, i32, i32, i32) -> Option<[i32; 3]>,
+    /// Les boites des batiments qui touchent un rectangle (x0, z0, x1, z1).
+    pub boites: fn(crate::gen::Seed, [i32; 4]) -> Vec<([i32; 3], [i32; 3])>,
+    /// Les betes que portent les villages d'un chunk.
+    pub betes: fn(crate::gen::Seed, i32, i32) -> Vec<([f64; 3], crate::mobs::Espece)>,
 }
 
 /// La fiche d'un pays (le Japon, les USA...). Ajouter un pays, c'est ajouter une ligne a `NATIONS` et son contenu.
@@ -75,6 +86,8 @@ pub struct Nation {
     pub pret: bool,
     /// Son relief ; None : celui du Japon (`gen`).
     pub sol: Option<Sol>,
+    /// Ses contrees (celles du Japon sont `pays::ALL`).
+    pub contrees: &'static [crate::pays::Contree],
 }
 
 /// Les pays du jeu.
@@ -90,6 +103,7 @@ pub static NATIONS: &[Nation] = &[
         decalage: 0.0,
         pret: true,
         sol: None,
+        contrees: &[],
     },
     Nation {
         terre: USA,
@@ -100,8 +114,9 @@ pub static NATIONS: &[Nation] = &[
         voile: crate::portail::VOILE_USA,
         couleurs: [0x22408E, 0x4A78D0, 0xF4F6FF],
         decalage: 0.5,
-        pret: false,
-        sol: Some(Sol { chunk: crate::usa::chunk, colonne: crate::usa::colonne, dessus: crate::usa::dessus }),
+        pret: true,
+        sol: Some(Sol { chunk: crate::usa::chunk, colonne: crate::usa::colonne, dessus: crate::usa::dessus, arbres: |p| crate::usa::contrees::terrain(p).arbres, habitant: crate::usa::betes::HABITANT, village: crate::usa::villages::chercher, boites: crate::usa::villages::boites, betes: crate::usa::villages::habitants }),
+        contrees: crate::usa::contrees::CONTREES,
     },
 ];
 

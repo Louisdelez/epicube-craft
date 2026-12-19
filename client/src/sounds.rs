@@ -230,6 +230,24 @@ pub fn ancienne_matiere(b: B) -> (&'static str, &'static str) {
         _ if shared::yomi::is_nylium(b) || shared::yomi::is_floor_plant(b) || shared::yomi::is_vine(b) => ("herbe", "terre"),
         shared::yomi::TAMA_TSUCHI => ("sable", "terre"),
         shared::yomi::KOBU | shared::yomi::KOBU_ASAGI | shared::yomi::CHOCHIN => ("herbe", "bois"),
+        // Les blocs des autres pays, d'apres leur sorte et l'outil qui les casse.
+        shared::apport::BALLE_COTON => ("sable", "tissu"),
+        shared::apport::BOTTE_BLE => ("herbe", "terre"),
+        shared::apport::RONDINS => ("bois", "bois"),
+        _ if shared::ishi::of(b).is_some_and(|(f, _)| f == shared::ishi::TOLE_ONDULEE) => ("pierre", "metal"),
+        _ if shared::ishi::of(b).is_some_and(|(f, _)| f == shared::ishi::BARDEAUX || (shared::ishi::CLIN..shared::ishi::CLIN + 16).contains(&f)) => ("bois", "bois"),
+        _ if shared::apport::genre(b).is_some() => {
+            use shared::apport::Genre as G;
+            match (shared::apport::genre(b), shared::apport::neuf(b).map_or(0, |n| n.outil)) {
+                (Some(G::Sable), _) => ("sable", "terre"),
+                (Some(G::Terre), _) | (Some(G::Plante | G::Haute | G::Seche | G::Pendante | G::Culture), _) => ("herbe", "terre"),
+                (Some(G::Cube), shared::props::T_PELLE) => ("sable", "terre"),
+                (Some(G::Lit), _) => ("bois", "tissu"),
+                (Some(G::Cloche), _) => ("pierre", "metal"),
+                (Some(G::Poste), shared::props::T_HACHE) => ("bois", "bois"),
+                _ => ("pierre", "pierre"),
+            }
+        }
         // L'akagane ouvrage sonne le metal.
         _ if shared::copper::of(b).is_some() => ("pierre", "metal"),
         _ => ("pierre", "pierre"),

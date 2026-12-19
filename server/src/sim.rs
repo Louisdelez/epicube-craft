@@ -68,6 +68,7 @@ pub(crate) fn ticks_randomly(b: B) -> bool {
             || shared::copper::next(b).is_some()
             || shared::woods::is_leaves(b)
             || shared::woods::is_sapling(b)
+            || shared::apport::culture_de(b)
     })
 }
 
@@ -276,6 +277,7 @@ impl Server {
                     }
                 }
             }
+            _ if shared::apport::culture_de(b) => self.champ_reagit(p, b, m),
             CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KOKEMOMO | KAGARI_NAE => {
                 if self.plant_holds(p, b) == Some(false) {
                     self.break_block(p, true);
@@ -435,7 +437,7 @@ impl Server {
                 }
             }
             // Le bonsho tient a son appui ; entre deux murs, a celui qui reste (voir `shared::bonsho::update`).
-            blocks::BONSHO => {
+            _ if shared::bonsho::est(b) => {
                 let sturdy = |d: [i32; 3]| self.world.get(add(p, d)).is_some_and(|(u, _)| blocks::opaque(u));
                 match shared::bonsho::update(m, sturdy) {
                     None => self.break_block(p, true),
@@ -786,7 +788,7 @@ impl Server {
         if diagonal || ((same(1, 0) || same(-1, 0)) && (same(0, 1) || same(0, -1))) {
             points /= 2.0;
         }
-        1.0 / ((25.0 / points).floor() + 1.0)
+        self.vitesse(p, crop) / ((25.0 / points).floor() + 1.0)
     }
 
     pub(crate) fn random_tick(&mut self, p: [i32; 3]) {
@@ -897,6 +899,16 @@ impl Server {
         }
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
             return self.tick_blossom(p, b, true);
+        }
+        if shared::apport::culture_de(b) {
+            return self.tick_champ(p, b, m);
+        }
+        // Les plantes qui ne passent pas par `growth_chance` suivent aussi leur contree.
+        if matches!(b, TEA | KOKEMOMO | BAMBOO | TAKENOKO | SATOKIBI) {
+            let v = self.vitesse(p, b);
+            if v < 1.0 && !self.rng.chance(v) {
+                return;
+            }
         }
         if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;

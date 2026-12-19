@@ -13,8 +13,10 @@ mod lointain;
 mod lointain_disque;
 mod lumiere;
 mod atlas;
+mod betes_pays;
 mod pages;
 mod pixel_pays;
+mod pixel_usa;
 mod audio;
 mod browser;
 mod demarrage;
@@ -467,6 +469,8 @@ struct MobView {
     /// Etat d'un chariot : kikansha allume (1) ou non ; ticks de meche du chariot a poudre (-1 : eteinte). Celui
     /// d'un compagnon : assis, apprivoise, en colere, couche, son collier et sa robe (voir `shared::mobs::pet`).
     state: f32,
+    /// Le metier d'un villageois d'un autre pays (`trade::Metier`), 0 sinon.
+    metier: u32,
     /// Ce qu'elle tient en main et porte sur la tete (0 : rien).
     gear: (shared::items::Id, shared::items::Id, [shared::items::Id; 3]),
     /// Les garnitures maki-e de ce qu'elle porte (`makie::code`).
@@ -486,6 +490,13 @@ struct MobView {
     /// Sa vie et sa vie maximale (`ServerMsg::MobHealth`), pour les extensions ; rien tant que le serveur ne l'a
     /// pas dite.
     health: Option<[f32; 2]>,
+}
+
+impl MobView {
+    /// L'espece qui fait sa taille et son nom : la sienne si c'est une bete d'un pays, sinon celle du jeu.
+    pub(crate) fn espece(&self) -> shared::mobs::Espece {
+        shared::usa::betes::espece(self.kind, self.skin)
+    }
 }
 
 struct ProjView {
@@ -626,7 +637,7 @@ enum Tex<'a> {
 /// Ce qui se dessine a chaque image : ce que portent les tanas, la cloche des bonsho, les tessons des jarres haniwa
 /// (G105 : les kakejiku et les tokonoma sont des entites, voir `push_hanging`).
 fn shows_items(b: B) -> bool {
-    shared::woods::is_shelf(b) || b == blocks::BONSHO || b == shared::haniwa::HANIWA
+    shared::woods::is_shelf(b) || shared::bonsho::est(b) || b == shared::haniwa::HANIWA
 }
 
 /// G105 : une entite accrochee (voir `shared::kakeru`) : la peinture du kakejiku, sa part dans chaque case, contre
@@ -2055,6 +2066,8 @@ pub struct App {
     joined: bool,
     /// Mods de la partie : annonces par le serveur, telecharges au besoin, puis charges.
     pub mods: Option<mods::Mods>,
+    /// Les modeles des creatures de pays que l'on a vues.
+    betes: betes_pays::Betes,
     /// Les scripts des extensions installees (voir `extensions`) ; la vision nocturne eteinte par sa touche.
     pub(crate) ext: std::cell::RefCell<extensions::Runtime>,
     /// La case sous la souris dans l'ecran du jeu ouvert, a la derniere image : la case, sa position et sa taille
@@ -2139,6 +2152,11 @@ pub struct App {
     omens: Vec<(Vec3, shared::items::Id, f32)>,
     /// Le point d'apparition du monde et le lieu de la derniere mort, pour les aiguilles (`ServerMsg::Bearings`).
     bearings: (([i32; 3], shared::terre::Terre), Option<[i32; 4]>),
+    /// Le portail entre pays le plus proche (boussole des deux rives), la page ou s'ouvre l'atlas tenu, et les cordes
+    /// des harpons en vol : le projectile, qui le tient.
+    rive: Option<[i32; 3]>,
+    page_atlas: Option<u32>,
+    cordes: HashMap<u32, u32>,
     /// Le regard dans la tōmegane : de 0 (a l'oeil nu) a 1 (grossi dix fois).
     scope: f32,
     boosts: HashMap<u32, f32>,
@@ -2606,6 +2624,7 @@ impl App {
             joined: false,
             gpu_mem: [0; 2],
             mods: None,
+            betes: Default::default(),
             ext: Default::default(),
             ext_hover: std::cell::Cell::new(None),
             ext_slots: Default::default(),
@@ -2656,6 +2675,9 @@ impl App {
             sparks: Vec::new(),
             omens: Vec::new(),
             bearings: (([0, 64, 0], shared::terre::JAPON), None),
+            rive: None,
+            page_atlas: None,
+            cordes: HashMap::new(),
             scope: 0.0,
             boosts: HashMap::new(),
             spark_seed: 0x9E37_79B9,
@@ -3364,7 +3386,14 @@ impl App {
                     self.time = time as f32;
                     self.day = day;
                 }
-                ServerMsg::Bearings { spawn, terre, death } => self.bearings = ((spawn, terre), death),
+                ServerMsg::Bearings { spawn, terre, death, rive } => {
+                    self.bearings = ((spawn, terre), death);
+                    self.rive = rive;
+                }
+                ServerMsg::Page { carte } => self.page_atlas = carte,
+                ServerMsg::Corde { id, joueur } => {
+                    self.cordes.insert(id, joueur);
+                }
                 ServerMsg::Border { b } => self.border = b,
                 ServerMsg::Weather { rain, thunder } => {
                     (self.rain_on, self.thunder_on) = (rain, thunder);
@@ -3639,7 +3668,7 @@ impl App {
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { step_n: i32::MIN, kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, stand, health: None });
+                    self.mobs.insert(id, MobView { metier: 0, step_n: i32::MIN, kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, tints, glow: 0.0, fire: false, peek: 0.0, rock: 0.0, stand, health: None });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -3652,9 +3681,10 @@ impl App {
                         (m.target, m.yaw_goal) = (p, yaw as f32);
                     }
                 }
-                ServerMsg::MobState { id, state } => {
+                ServerMsg::MobState { id, state, metier } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
                         m.state = state as f32;
+                        m.metier = metier;
                     }
                 }
                 ServerMsg::MobGear { id, hand, head, wear } => {
@@ -3686,7 +3716,7 @@ impl App {
                     }
                     let mut keys = std::collections::HashSet::new();
                     for (x, z, k) in cells {
-                        shared::gen::set_pays(seed, (x, z), shared::pays::ALL.get(k as usize).copied());
+                        shared::gen::set_pays(seed, (x, z), shared::pays::Pays::du_numero(k));
                         keys.insert(((x * 4).div_euclid(16) - self.origin[0] / 16, (z * 4).div_euclid(16) - self.origin[1] / 16));
                     }
                     if reset {
@@ -3800,6 +3830,7 @@ impl App {
                     self.projs.insert(id, ProjView { pos: at, vel: v3(vel), kind, stuck: false });
                 }
                 ServerMsg::ProjRemove { id } => {
+                    self.cordes.remove(&id);
                     if let Some(p) = self.projs.remove(&id) {
                         let sound = match p.kind {
                             // Plantee, elle s'en va ramassee (ou trop vieille).
@@ -4180,7 +4211,7 @@ impl App {
     /// Position locale -> position du monde.
     /// Ce que lisent les aiguilles des hōi-ban et du wadokei.
     fn dials(&self) -> ui::Dials {
-        ui::Dials { pos: self.abs(self.pos), yaw: self.yaw as f64, dim: self.dim, spawn: self.bearings.0, death: self.bearings.1, time: self.time as f64, t: self.clock as f64 }
+        ui::Dials { pos: self.abs(self.pos), yaw: self.yaw as f64, dim: self.dim, spawn: self.bearings.0, death: self.bearings.1, rive: self.rive, time: self.time as f64, t: self.clock as f64 }
     }
 
     pub fn abs(&self, p: Vec3) -> [f64; 3] {
@@ -5817,7 +5848,7 @@ impl App {
                     .mobs
                     .iter()
                     .filter_map(|(id, m)| {
-                        let (hw, h) = mk::size(m.kind);
+                        let (hw, h) = mk::size(m.espece());
                         let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 };
                         ray_box(eye, dir, m.shown - Vec3::new(hw as f32, 0.0, hw as f32) * k, m.shown + Vec3::new(hw as f32, h as f32, hw as f32) * k).filter(|t| *t < mob_reach).map(|t| (t, *id))
                     })
@@ -5876,7 +5907,7 @@ impl App {
         let creative = self.mode == shared::rules::CREATIVE;
         // Un remede se boit toujours, le ventre plein ou non.
         let edible = |id: shared::items::Id| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
-        let special = |id: shared::items::Id| matches!(id, items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD | items::TOMEGANE) || items::throwable(id) || edible(id);
+        let special = |id: shared::items::Id| matches!(id, items::YUMI | items::DOKYU | items::SHIELD | items::TOMEGANE) || items::jet(id) || items::throwable(id) || edible(id);
         let main_acts = held.is_some_and(|id| special(id) || items::hoko(id).is_some() || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
         self.use_off = !main_acts && off.is_some_and(special);
@@ -5884,7 +5915,7 @@ impl App {
         // Arc, armes de jet et bouclier : le clic droit leur appartient.
         let mut weapon = items::weapon(held);
         weapon.speed = self.attack_speed(weapon.speed);
-        let ranged = matches!(use_id, Some(items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD | items::TOMEGANE)) || use_id.is_some_and(items::throwable);
+        let ranged = matches!(use_id, Some(items::YUMI | items::DOKYU | items::SHIELD | items::TOMEGANE)) || use_id.is_some_and(|id| items::jet(id) || items::throwable(id));
         // La tōmegane : tant que le clic droit est tenu, on regarde dedans (grossi dix fois).
         let scope = if use_id == Some(items::TOMEGANE) && inp.rmb && self.cam == 0 { 1.0 } else { 0.0 };
         if scope != self.scope {
@@ -5935,7 +5966,7 @@ impl App {
                     self.draw_t = 0.0;
                 }
             }
-            Some(id) if (matches!(id, items::YARI | items::KUNAI) || items::throwable(id)) && inp.rmb_click && self.use_cd <= 0.0 => {
+            Some(id) if (items::jet(id) || items::throwable(id)) && inp.rmb_click && self.use_cd <= 0.0 => {
                 self.use_cd = 0.35;
                 self.swing = SWING;
                 self.net.send(ClientMsg::Shoot { charge: 1.0 });
@@ -6011,7 +6042,7 @@ impl App {
                     let (a, b) = self.kazari.get(id).and_then(|d| d.hitbox(m.kind))?;
                     (a as f64, b as f64)
                 } else {
-                    mk::size(m.kind)
+                    mk::size(m.espece())
                 };
                 let (hw, h) = (hw as f32, h as f32);
                 let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 } * if mk::nuppe_kind(m.kind) { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 } * if yoroi_small(m) { 0.5 } else { 1.0 };
@@ -6330,7 +6361,7 @@ impl App {
             let leave = self.mode != shared::rules::SPECTATOR || inp.pressed.contains(&self.keys.key(controls::Act::Down));
             match self.mobs.get(&id).filter(|_| !leave) {
                 Some(m) => {
-                    let (_, h) = mk::size(m.kind);
+                    let (_, h) = mk::size(m.espece());
                     let k = if m.baby { mk::baby_k(m.kind) } else { 1.0 };
                     self.pos = m.shown + Vec3::Y * (h as f32 * k * 0.85 - 1.62);
                     self.yaw = m.yaw;
@@ -6591,7 +6622,10 @@ impl App {
                 speed *= 0.35;
             }
             // En mangeant ou l'oeil a la tōmegane, a 20 % (comme Minecraft).
-            if self.eat_t > 0.0 || self.scope > 0.0 {
+            // Le pop-corn au soja se mange en marchant.
+            let mange = if self.use_off { self.offhand } else { self.inv.get(self.sel).copied().flatten() };
+            let gene = self.eat_t > 0.0 && mange.map(|st| st.id) != Some(shared::apport::POP_CORN);
+            if gene || self.scope > 0.0 {
                 speed *= 0.2;
             }
             // Accroupi : 30 % de la vitesse, 15 % de plus par niveau de Furtivite.
@@ -8817,7 +8851,7 @@ impl App {
                 // La tokonoma : son objet a plat contre le fond, tourne de son huitieme ; celui de la
                 // hotaru-tokonoma luit.
                 // La cloche du bonsho, qui se balance quelques secondes apres le coup, autour du haut de la cloche.
-                if b == blocks::BONSHO {
+                if shared::bonsho::est(b) {
                     let (t, n) = self.bells.get(p).map_or((f32::MAX, None), |x| ((self.clock - x.0) * 20.0, x.1));
                     let n = n.unwrap_or(shared::bonsho::face(m));
                     let g = shared::bonsho::swing(t);
@@ -8828,7 +8862,7 @@ impl App {
                         let (u, v) = atlas::tile_uv(tile);
                         [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
                     };
-                    let faces: [[f32; 4]; 6] = std::array::from_fn(|f| rect(if f == 2 || f == 3 { t::BONSHO + 1 } else { t::BONSHO }));
+                    let faces: [[f32; 4]; 6] = std::array::from_fn(|f| rect(blocks::tile(b, 0, f)));
                     let l = self.light_at(corner + Vec3::splat(0.5));
                     for bx in shared::bonsho::bell() {
                         let center = corner + Vec3::new((bx[0] + bx[3]) / 2.0, (bx[1] + bx[4]) / 2.0, (bx[2] + bx[5]) / 2.0);
@@ -9102,6 +9136,7 @@ impl App {
         let veiled = |m: &MobView| m.kind == mk::KITSUNE_TSUKI && m.state > 0.0 && (m.state as i16) & shared::kyojin::SHOWN_INVISIBLE != 0;
         let mut doubles: Vec<MobView> = Vec::new();
         // Les modeles des creatures de mods que l'on a autour de soi.
+        self.betes.charger(self.mobs.values().map(|m| m.skin).filter(|s| *s != 0));
         if let Some(mods) = self.mods.as_mut() {
             mods.charger_modeles(self.mobs.values().map(|m| m.skin).filter(|s| *s != 0));
         }
@@ -9125,7 +9160,7 @@ impl App {
         for m in self.mobs.values().filter(|m| !veiled(m) && !gone.contains(&(*m as *const MobView))).chain(doubles.iter()) {
             // G21 : la distance des entites (Entity.shouldRenderAtSqrDistance) : 64 blocs fois la taille moyenne de
             // sa boite, fois le reglage (50 a 500 %).
-            let (sw, sh) = mk::size(m.kind);
+            let (sw, sh) = mk::size(m.espece());
             let reach = ((2.0 * sw + sh) / 3.0) as f32 * if m.baby { mk::baby_k(m.kind) } else { 1.0 } * 64.0 * st.entity_distance;
             if m.shown.distance_squared(eye) > reach * reach {
                 continue;
@@ -9254,7 +9289,11 @@ impl App {
             }
             // Une creature de mod peut avoir son propre modele ; sinon, celui de sa creature de base (les
             // chariots et les barques derives prennent celui du chariot ou de la barque).
-            let own = self.mods.as_ref().and_then(|mods| mods.modele(m.skin));
+            if betes_pays::fantome(m.skin) {
+                // Les fantomes luisent dans le noir, d'une paleur bleue ; le feu des marais, tout a fait.
+                l[1] = l[1].max(if betes_pays::luit(m.skin) { 255 } else { 120 });
+            }
+            let own = self.betes.modele(m.skin).or_else(|| self.mods.as_ref().and_then(|mods| mods.modele(m.skin)));
             // Un compagnon : sa robe teinte son pelage ; assis ou couche, il se tasse et ne marche plus ; l'okami en
             // colere s'assombrit.
             let pet = (mk::tamable(m.kind) && m.kind != mk::MEJIRO).then(|| m.state.max(0.0) as i16);
@@ -9338,7 +9377,12 @@ impl App {
             }
             // Le villageois porte son metier : tablier, ruban, accessoire, insigne de son niveau (son etat).
             if m.kind == mk::VILLAGER && m.state > 0.0 && !m.baby {
-                for (c, h, col) in models::folk_boxes(m.state as i16) {
+                let habitant = m.skin == shared::usa::betes::HABITANT;
+                let mut atours = betes_pays::atours(m.metier, ((m.state as i16) >> 4 & 7) as u8, !habitant);
+                if !habitant {
+                    atours.extend(models::folk_boxes(m.state as i16));
+                }
+                for (c, h, col) in atours {
                     push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
                 }
             }
@@ -9389,7 +9433,7 @@ impl App {
             // Une barque : le bois de son essence (son etat) teinte sa coque, pas ce qu'elle porte.
             let plain = col;
             if mk::is_boat(m.kind) && own.is_none() {
-                let tint = models::boat_tint(m.state.max(0.0) as u8);
+                let tint = models::boat_tint(m.state.max(0.0) as shared::woods::Essence);
                 for i in 0..3 {
                     col[i] = (col[i] as u32 * tint[i] as u32 / 255) as u8;
                 }
@@ -9737,8 +9781,15 @@ impl App {
                     }
                 }
             }
-            // La fourrure du tanuki, a sa couleur, tant qu'il n'est pas tondu (bit 4 de son etat).
-            if m.kind == mk::SHEEP && (m.state.max(0.0) as i16) & 16 == 0 {
+            // La fourrure du tanuki ou la laine du mouton, a sa couleur, tant qu'il n'est pas tondu (bit 4 de son etat).
+            if m.skin == shared::usa::betes::MOUTON && (m.state.max(0.0) as i16) & 16 == 0 {
+                let basis = yaw_basis(m.yaw);
+                let wool = shared::dyes::WOOL_RGB[(m.state.max(0.0) as usize) & 15];
+                for (c, h, shade) in betes_pays::toison() {
+                    let ch = |shift: u32, j: usize| ((((wool >> shift) & 0xFF) as f32 * shade).min(255.0) as u32 * col[j] as u32 / 255) as u8;
+                    push_box(&mut ents, origin, basis, Vec3::from(c) * k, Vec3::from(h) * k, [ch(16, 0), ch(8, 1), ch(0, 2), 255], Tex::Tile(t::DYED_WOOL), l);
+                }
+            } else if m.kind == mk::SHEEP && m.skin != shared::usa::betes::MOUTON && (m.state.max(0.0) as i16) & 16 == 0 {
                 let basis = yaw_basis(m.yaw);
                 let wool = shared::dyes::WOOL_RGB[(m.state.max(0.0) as usize) & 15];
                 for (c, h, shade) in models::fleece_boxes() {
@@ -9846,6 +9897,23 @@ impl App {
                 let spin = yaw_basis(self.clock * 9.0);
                 push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::new(0.11, 0.12, 0.11), [236, 228, 214, 255], Tex::Flat, l);
                 push_box(&mut ents, p.pos, spin, Vec3::Y * 0.16, Vec3::new(0.05, 0.06, 0.05), [58, 90, 138, 255], Tex::Flat, l);
+            } else if p.kind >= shared::registre::PAYS {
+                // L'arme de jet d'un pays : son propre modele, couche dans sa course ; le tomahawk tourne.
+                let l = self.light_at(p.pos);
+                let d = p.vel.normalize_or(Vec3::Z);
+                let side = d.cross(Vec3::Y).normalize_or(Vec3::X);
+                let up = side.cross(d);
+                let (d, up) = if p.kind == shared::apport::TOMAHAWK && !p.stuck {
+                    let a = -self.clock * 16.0;
+                    (d * a.cos() + up * a.sin(), up * a.cos() - d * a.sin())
+                } else {
+                    (d, up)
+                };
+                // L'icone penche de 45 degres, la pointe en haut a droite : on la redresse dans l'axe.
+                let k = std::f32::consts::FRAC_1_SQRT_2;
+                if let Some(parts) = items3d::forme(shapes, p.kind) {
+                    push_item(&mut ents, &parts, p.pos, [(d - up) * k, (d + up) * k, side], 0.8, l);
+                }
             } else {
                 // Fleche, lance (longue hampe de bois) ou kunai (courte lame sombre).
                 let l = self.light_at(p.pos);
@@ -9855,6 +9923,27 @@ impl App {
                     _ => (Vec3::new(0.03, 0.03, 0.3), [200, 190, 170, 255]),
                 };
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, half, col, Tex::Flat, l);
+            }
+        }
+        // Les cordes des harpons : de la main au fer.
+        for (p, who) in &self.cordes {
+            let Some(p) = self.projs.get(p) else { continue };
+            let hand = if *who == self.me {
+                let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
+                self.pos + Vec3::Y * (self.eye_h() - 0.35) + right * 0.35 + look * 0.4
+            } else if let Some(r) = self.others.get(who) {
+                r.shown + Vec3::Y * 1.2
+            } else {
+                continue;
+            };
+            let steps = 14;
+            let point = |s: f32| hand.lerp(p.pos, s) - Vec3::Y * 0.35 * (s * std::f32::consts::PI).sin();
+            for k in 0..steps {
+                let (a, b) = (point(k as f32 / steps as f32), point((k + 1) as f32 / steps as f32));
+                let len = (b - a).length().max(1e-4);
+                let fwd = (b - a) / len;
+                let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
+                push_box(&mut ents, (a + b) * 0.5, [side, side.cross(fwd), fwd], Vec3::ZERO, Vec3::new(0.018, 0.018, len * 0.5 + 0.01), [[206u8, 184, 140, 255], [168, 144, 102, 255]][k % 2], Tex::Flat, self.light_at(a));
             }
         }
         // Les flotteurs : un bouchon rouge et blanc (qui plonge quand ca mord), la ligne jusqu'a la main du pecheur.
@@ -9892,7 +9981,7 @@ impl App {
         let rope = [[150u8, 112, 66, 255], [112, 82, 46, 255]];
         for (id, to) in &self.leashes {
             let Some(m) = self.mobs.get(id) else { continue };
-            let (hw, h) = mk::size(m.kind);
+            let (hw, h) = mk::size(m.espece());
             let scale = if m.baby { 0.5 } else { 1.0 };
             let front = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
             let start = m.shown + Vec3::Y * (h as f32 * 0.85 * scale) + front * (hw as f32 * 2.0 * 0.4 * scale);
@@ -9906,7 +9995,7 @@ impl App {
                     None => continue,
                 },
                 shared::proto::Tether::Mob(o) => match self.mobs.get(&o) {
-                    Some(o) => o.shown + Vec3::Y * (mk::size(o.kind).1 as f32 * 0.85 * 0.7 * if o.baby { 0.5 } else { 1.0 }),
+                    Some(o) => o.shown + Vec3::Y * (mk::size(o.espece()).1 as f32 * 0.85 * 0.7 * if o.baby { 0.5 } else { 1.0 }),
                     None => continue,
                 },
                 shared::proto::Tether::Knot(k) => {
@@ -9933,7 +10022,7 @@ impl App {
                 }
             };
             let corners = |v: &MobView, o: [f32; 4]| -> [Vec3; 4] {
-                let (hw, h) = mk::size(v.kind);
+                let (hw, h) = mk::size(v.espece());
                 let s = if v.baby { mk::baby_k(v.kind) } else { 1.0 };
                 let (w, h) = (hw as f32 * 2.0 * s, h as f32 * s);
                 let left = Vec3::new(v.yaw.cos(), 0.0, -v.yaw.sin());
@@ -9968,7 +10057,7 @@ impl App {
         // mesure qu'il se charge, et bat de plus en plus vite.
         for (id, (to, age)) in &self.beams {
             let Some(m) = self.mobs.get(id) else { continue };
-            let h = mk::size(m.kind).1 as f32;
+            let h = mk::size(m.espece()).1 as f32;
             let front = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
             let start = m.shown + Vec3::Y * h * 0.6 + front * h * 0.55;
             let end = match *to {
@@ -9978,7 +10067,7 @@ impl App {
                     None => continue,
                 },
                 shared::proto::Tether::Mob(o) => match self.mobs.get(&o) {
-                    Some(o) => o.shown + Vec3::Y * (mk::size(o.kind).1 as f32 * 0.5),
+                    Some(o) => o.shown + Vec3::Y * (mk::size(o.espece()).1 as f32 * 0.5),
                     None => continue,
                 },
                 shared::proto::Tether::Knot(_) => continue,
@@ -10008,7 +10097,7 @@ impl App {
             });
             let Some(c) = link.and_then(|id| self.mobs.get(&id)) else { continue };
             let start = c.shown + Vec3::Y * 1.0;
-            let end = w.shown + Vec3::Y * (mk::size(w.kind).1 as f32 * 0.5);
+            let end = w.shown + Vec3::Y * (mk::size(w.espece()).1 as f32 * 0.5);
             let d = end - start;
             let len = d.length().max(1e-4);
             let fwd = d / len;
@@ -10287,7 +10376,7 @@ impl App {
             // (EntityRenderDispatcher.renderHitbox).
             let mut boxes: Vec<(Vec3, f32, f32, f32)> = Vec::new();
             for m in self.mobs.values() {
-                let (hw, hh) = mk::size(m.kind);
+                let (hw, hh) = mk::size(m.espece());
                 let k = if m.baby { 0.5 } else { 1.0 };
                 boxes.push((m.shown, hw as f32 * k, hh as f32 * k, m.yaw));
             }
@@ -10365,7 +10454,12 @@ impl App {
             // Legerement tourne vers l'interieur pour donner du volume.
             let (r2, f2) = ((right + dir * 0.45).normalize(), (dir - right * 0.45).normalize());
             // L'ezu dessine tenu en main : sa carte, deja peinte (sinon l'objet, le temps qu'elle le soit).
-            let held_map = self.inv.get(self.sel).copied().flatten().filter(|st| st.id == items::EZU && self.shown_held == Some(items::EZU) && st.art & shared::ezu::GROW == 0).and_then(|st| ezu::rect(st.art as u32).map(|r| (st.art as u32, r)));
+            let held_map = self.inv.get(self.sel).copied().flatten().filter(|st| self.shown_held == Some(st.id)).and_then(|st| match st.id {
+                items::EZU if st.art & shared::ezu::GROW == 0 => Some(st.art as u32),
+                // L'atlas s'ouvre a la page d'ou l'on est.
+                shared::apport::ATLAS => self.page_atlas,
+                _ => None,
+            }).and_then(|id| ezu::rect(id).map(|r| (id, r)));
             match self.shown_held {
                 Some(_) if held_map.is_some() => {
                     // Comme ItemInHandRenderer.renderTwoHandedMap : la main gauche libre, on la tient des deux mains,
@@ -10419,6 +10513,7 @@ impl App {
                             let top = axes[1] * ((2.5 - 8.0) / 16.0 * size);
                             let (tip, tail) = match id {
                                 items::TAMASHII_HOIBAN => ([112, 240, 224, 255], [42, 106, 112, 255]),
+                                shared::apport::BOUSSOLE_RIVES => ([176, 36, 56, 255], [42, 78, 154, 255]),
                                 items::WADOKEI => ([224, 176, 64, 255], [224, 176, 64, 255]),
                                 _ => ([208, 48, 48, 255], [232, 232, 236, 255]),
                             };
@@ -10526,7 +10621,7 @@ impl App {
         }
         // G7 : la creature nommee que l'on vise montre son nom au-dessus d'elle (shouldShowName).
         if let Some((m, name)) = self.aimed_mob.and_then(|id| Some((self.mobs.get(&id)?, self.mob_names.get(&id)?))) {
-            let tall = mk::size(m.kind).1 as f32 * if m.baby { mk::baby_k(m.kind) } else { 1.0 };
+            let tall = mk::size(m.espece()).1 as f32 * if m.baby { mk::baby_k(m.kind) } else { 1.0 };
             let clip = vp * (m.shown + Vec3::Y * (tall + 0.5)).extend(1.0);
             let tag = self.attr(true, self.aimed_mob.unwrap_or(0), shared::zokusei::NAME_TAG_DISTANCE, 64.0) as f32;
             if clip.w > 0.1 && m.shown.distance(eye) < tag {
@@ -12850,7 +12945,7 @@ pub(crate) fn found_marks(chunk: Chunk) -> Decoded {
     let kind = |b: B| {
         Some(if (lo..=hi).contains(&b) {
             0
-        } else if (slo..=shi).contains(&b) && shared::woods::is_sign(b) {
+        } else if ((slo..=shi).contains(&b) || b >= shared::registre::PAYS) && shared::woods::is_sign(b) {
             1
         } else if shows_items(b) {
             2
@@ -12970,7 +13065,7 @@ mod tests {
         for (i, b) in c.b.iter().enumerate() {
             let k = if (lo..=hi).contains(b) {
                 0
-            } else if (slo..=shi).contains(b) && shared::woods::is_sign(*b) {
+            } else if ((slo..=shi).contains(b) || *b >= shared::registre::PAYS) && shared::woods::is_sign(*b) {
                 1
             } else if shows_items(*b) {
                 2

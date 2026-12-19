@@ -13,26 +13,29 @@ use crate::blocks::*;
 use crate::items::*;
 use serde::{Deserialize, Serialize};
 
-pub const NONE: u8 = 0;
-pub const ARMORER: u8 = 1;
-pub const BUTCHER: u8 = 2;
-pub const CARTOGRAPHER: u8 = 3;
-pub const CLERIC: u8 = 4;
-pub const FARMER: u8 = 5;
-pub const FISHERMAN: u8 = 6;
-pub const FLETCHER: u8 = 7;
-pub const LEATHERWORKER: u8 = 8;
-pub const LIBRARIAN: u8 = 9;
-pub const MASON: u8 = 10;
-pub const SHEPHERD: u8 = 11;
-pub const TOOLSMITH: u8 = 12;
-pub const WEAPONSMITH: u8 = 13;
-pub const NITWIT: u8 = 14;
-pub const PROFESSIONS: u8 = 15;
+/// Le numero d'un metier : ceux du Japon d'abord, puis, a partir de `registre::PAYS`, ceux des autres pays, autant
+/// qu'on veut (voir `usa::metiers`).
+pub type Metier = u32;
 
+pub const NONE: Metier = 0;
+pub const ARMORER: Metier = 1;
+pub const BUTCHER: Metier = 2;
+pub const CARTOGRAPHER: Metier = 3;
+pub const CLERIC: Metier = 4;
+pub const FARMER: Metier = 5;
+pub const FISHERMAN: Metier = 6;
+pub const FLETCHER: Metier = 7;
+pub const LEATHERWORKER: Metier = 8;
+pub const LIBRARIAN: Metier = 9;
+pub const MASON: Metier = 10;
+pub const SHEPHERD: Metier = 11;
+pub const TOOLSMITH: Metier = 12;
+pub const WEAPONSMITH: Metier = 13;
+pub const NITWIT: Metier = 14;
+pub const PROFESSIONS: Metier = 15;
 
 /// Le nom d'un metier.
-pub fn profession_name(p: u8) -> &'static str {
+pub fn profession_name(p: Metier) -> &'static str {
     match p {
         ARMORER => "Katchushi",
         BUTCHER => "Hochonin",
@@ -48,25 +51,25 @@ pub fn profession_name(p: u8) -> &'static str {
         TOOLSMITH => "Kajiya",
         WEAPONSMITH => "Tosho",
         NITWIT => "Bonkura",
-        _ => "Mushoku",
+        _ => crate::usa::metiers::fiche(p).map_or("Mushoku", |f| f.nom),
     }
 }
 
 /// L'allure d'un metier chez le tsukimono, qui n'en a que cinq : le paysan (paysan, berger, boucher), le pecheur
 /// (pecheur, tanneur), le forgeron (armurier, outilleur, armurier d'armes, tailleur de pierre), le kannushi
 /// (pretre, libraire, arpenteur), le marchand (les autres).
-pub fn look(p: u8) -> u8 {
+pub fn look(p: Metier) -> u8 {
     match p {
         FARMER | SHEPHERD | BUTCHER => 0,
         FISHERMAN | LEATHERWORKER => 1,
         ARMORER | TOOLSMITH | WEAPONSMITH | MASON => 2,
         CLERIC | LIBRARIAN | CARTOGRAPHER => 3,
-        _ => 4,
+        _ => crate::usa::metiers::fiche(p).map_or(4, |f| f.allure),
     }
 }
 
 /// Le poste de travail d'un metier (le bloc auquel il se lie).
-pub fn job_site(p: u8) -> Option<B> {
+pub fn job_site(p: Metier) -> Option<B> {
     Some(match p {
         ARMORER => TATARA,
         BUTCHER => SMOKER,
@@ -81,12 +84,15 @@ pub fn job_site(p: u8) -> Option<B> {
         TOOLSMITH => KAJIBA,
         WEAPONSMITH => TOISHI,
         CARTOGRAPHER => crate::ezu::EZUDAI,
-        _ => return None,
+        _ => return crate::usa::metiers::fiche(p).map(|f| f.poste),
     })
 }
 
 /// Le metier qu'un bloc donne a qui le prend pour poste.
-pub fn profession_of_site(b: B) -> Option<u8> {
+pub fn profession_of_site(b: B) -> Option<Metier> {
+    if b >= crate::registre::PAYS {
+        return crate::usa::metiers::du_poste(b);
+    }
     (ARMORER..=WEAPONSMITH).find(|p| job_site(*p) == Some(b))
 }
 
@@ -97,6 +103,24 @@ pub const MAX_LEVEL: u8 = 5;
 /// Le nom d'un niveau (1 a 5).
 pub fn level_name(level: u8) -> &'static str {
     ["Minarai", "Deshi", "Shokunin", "Meijin", "Oyakata"][(level.clamp(1, 5) - 1) as usize]
+}
+
+/// Le nom d'un niveau chez ce metier : les metiers d'un autre pays ont les leurs.
+pub fn niveau(p: Metier, level: u8) -> &'static str {
+    if crate::usa::metiers::fiche(p).is_some() {
+        return ["Novice", "Apprenti", "Compagnon", "Expert", "Maître"][(level.clamp(1, 5) - 1) as usize];
+    }
+    level_name(level)
+}
+
+/// Un metier qui commerce : ni le sans-metier, ni le bon-a-rien.
+pub fn commerce(p: Metier) -> bool {
+    (ARMORER..=WEAPONSMITH).contains(&p) || crate::usa::metiers::fiche(p).is_some()
+}
+
+/// La monnaie de ce metier : le koban au Japon, le dollar d'argent aux USA.
+pub fn monnaie(p: Metier) -> Id {
+    if crate::usa::metiers::fiche(p).is_some() { crate::apport::DOLLAR } else { KOBAN }
 }
 
 /// Le niveau atteint avec `xp` points.
@@ -279,10 +303,10 @@ pub struct Deal {
     pub mult: f32,
 }
 
-const fn d(gen: Gen, uses: u8, xp: u8) -> Deal {
+pub(crate) const fn d(gen: Gen, uses: u8, xp: u8) -> Deal {
     Deal { gen, uses, xp, mult: 0.05 }
 }
-const fn g(gen: Gen, uses: u8, xp: u8) -> Deal {
+pub(crate) const fn g(gen: Gen, uses: u8, xp: u8) -> Deal {
     Deal { gen, uses, xp, mult: 0.2 }
 }
 
@@ -312,22 +336,22 @@ impl Pick {
 }
 
 const WOOL_PICK: Pick = Pick::Colors(crate::dyes::WOOL_FORM, &[0, 12, 15, 7]);
-const DYES_A: Pick = Pick::Dyes(&[15, 7, 5, 3, 0]);
-const DYES_J: Pick = Pick::Dyes(&[4, 8, 1, 14, 6]);
-const DYES_E: Pick = Pick::Dyes(&[12, 10, 11, 13, 2, 9]);
-const ANY_WOOL: Pick = Pick::AnyColor(crate::dyes::WOOL_FORM);
+pub(crate) const DYES_A: Pick = Pick::Dyes(&[15, 7, 5, 3, 0]);
+pub(crate) const DYES_J: Pick = Pick::Dyes(&[4, 8, 1, 14, 6]);
+pub(crate) const DYES_E: Pick = Pick::Dyes(&[12, 10, 11, 13, 2, 9]);
+pub(crate) const ANY_WOOL: Pick = Pick::AnyColor(crate::dyes::WOOL_FORM);
 const ANY_CARPET: Pick = Pick::AnyColor(crate::dyes::CARPET_FORM);
 const ANY_FUTON: Pick = Pick::AnyColor(crate::dyes::FUTON_FORM);
-const ANY_BANNER: Pick = Pick::AnyColor(crate::dyes::BANNER_FORM);
+pub(crate) const ANY_BANNER: Pick = Pick::AnyColor(crate::dyes::BANNER_FORM);
 const ANY_TERRACOTTA: Pick = Pick::AnyColor(crate::dyes::TERRACOTTA_FORM);
 const ANY_GLAZED: Pick = Pick::AnyColor(crate::dyes::GLAZED_FORM);
 const STONES: Pick = Pick::Stones(&[crate::ishi::MIKAGE, crate::ishi::SENRYOKU, crate::ishi::ANZAN]);
 const POLISHED: Pick = Pick::Stones(&[crate::ishi::MIKAGE_POLI, crate::ishi::SENRYOKU_POLI, crate::ishi::ANZAN_POLI]);
 
-const fn tool(kind: u8, tier: u8) -> Id {
+pub(crate) const fn tool(kind: u8, tier: u8) -> Id {
     TOOL_BASE + kind as Id * 4 + tier as Id
 }
-const fn worn(slot: u8, tier: u8) -> Id {
+pub(crate) const fn worn(slot: u8, tier: u8) -> Id {
     ARMOR_BASE + tier as Id * 4 + slot as Id
 }
 const fn kusari(slot: u8) -> Id {
@@ -337,8 +361,11 @@ const fn kusari(slot: u8) -> Id {
 /// Les offres possibles d'un metier a un niveau (1 a 5), dans l'ordre de Minecraft. Les articles qui n'existent
 /// pas encore (la carte, la boussole, l'horloge, le gateau, le quartz, le tableau, l'etiquette, l'arbalete) sont
 /// laisses de cote : voir docs/monde.md.
-pub fn deals(p: u8, level: u8) -> Vec<Deal> {
+pub fn deals(p: Metier, level: u8) -> Vec<Deal> {
     use Gen::*;
+    if let Some(f) = crate::usa::metiers::fiche(p) {
+        return (f.offres)(level);
+    }
     match (p, level) {
         (FARMER, 1) => vec![d(Buy(WHEAT_ITEM, 20), 16, 2), d(Buy(SOY_BEANS, 26), 16, 2), d(Buy(CARROT_ITEM, 22), 16, 2), d(Buy(KABU_ITEM, 15), 16, 2), d(Sell(1, BREAD, 6), 16, 1)],
         (FARMER, 2) => vec![d(Buy(KABOCHA as Id, 6), 12, 10), d(Sell(1, KABOCHA_PAI, 4), 12, 5), d(Sell(1, APPLE, 4), 16, 5)],
@@ -432,10 +459,15 @@ impl Dice {
 
 /// Tire une offre concrete d'une ligne de la table.
 pub fn roll(deal: &Deal, seed: u64) -> Offer {
+    roll_en(deal, seed, KOBAN)
+}
+
+/// De meme, payee dans cette monnaie (« koban », dans la table, veut dire la monnaie du metier).
+pub fn roll_en(deal: &Deal, seed: u64, monnaie: Id) -> Offer {
     use Gen::*;
     let mut dice = Dice(seed ^ 0x9E37_79B9_7F4A_7C15);
     let st = |id: Id, n: u8| Stack::new(id, n.min(max_stack(id)));
-    let koban = |n: u8| Stack::new(KOBAN, n);
+    let koban = |n: u8| Stack::new(monnaie, n);
     let (cost, cost2, out) = match deal.gen {
         Buy(id, n) => (st(id, n), None, koban(1)),
         BuyOne(pick, n) => {
@@ -491,12 +523,12 @@ pub fn roll(deal: &Deal, seed: u64) -> Offer {
 
 /// Les deux offres qu'un villageois de ce metier gagne en atteignant `level` (VillagerTrades : deux au hasard
 /// parmi celles du niveau, toutes s'il n'y en a pas plus).
-pub fn new_offers(p: u8, level: u8, seed: u64) -> Vec<Offer> {
+pub fn new_offers(p: Metier, level: u8, seed: u64) -> Vec<Offer> {
     new_offers_of(p, level, seed, VT_PLAINS)
 }
 
 /// De meme, pour un villageois de ce type (`villager_type`).
-pub fn new_offers_of(p: u8, level: u8, seed: u64, vtype: u8) -> Vec<Offer> {
+pub fn new_offers_of(p: Metier, level: u8, seed: u64, vtype: u8) -> Vec<Offer> {
     let mut pool = deals(p, level);
     if p == CARTOGRAPHER {
         pool.extend(cartographer_maps(level, vtype));
@@ -506,7 +538,7 @@ pub fn new_offers_of(p: u8, level: u8, seed: u64, vtype: u8) -> Vec<Offer> {
     while out.len() < 2 && !pool.is_empty() {
         let k = dice.below(pool.len() as u32) as usize;
         let deal = pool.remove(k);
-        out.push(roll(&deal, dice.0 ^ k as u64));
+        out.push(roll_en(&deal, dice.0 ^ k as u64, monnaie(p)));
     }
     out
 }
@@ -626,7 +658,7 @@ mod tests {
             let e = crate::ayashi::effect(o.out.art).expect("un effet");
             assert!(STEW_EFFECTS.iter().any(|(k, t)| *k == e.kind && *t as i32 == e.ticks));
         }
-        let has = |p: u8, lv: u8, id: Id| deals(p, lv).iter().any(|x| matches!(x.gen, Gen::Sell(_, i, _) if i == id));
+        let has = |p: Metier, lv: u8, id: Id| deals(p, lv).iter().any(|x| matches!(x.gen, Gen::Sell(_, i, _) if i == id));
         assert!(has(FARMER, 4, crate::kagami::KAGAMI as Id) && has(FARMER, 5, GOLDEN_KABOCHA));
         assert!(has(LIBRARIAN, 4, WADOKEI) && has(LIBRARIAN, 4, HOIBAN) && deals(LIBRARIAN, 5).len() == 2);
         assert!(has(SHEPHERD, 5, crate::kakejiku::KAKEJIKU as Id) && has(BUTCHER, 1, NABE));

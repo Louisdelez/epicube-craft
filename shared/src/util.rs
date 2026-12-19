@@ -177,3 +177,13 @@ pub fn fbm2(x: impl Into<f64>, y: impl Into<f64>, seed: u32, oct: u32) -> f32 {
     }
     sum / norm
 }
+
+/// Applique `f` a chaque element, sur tous les coeurs, et rend les resultats dans l'ordre (outil des essais longs).
+pub fn en_parallele<T: Sync, R: Send>(v: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let n = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let part = v.len().div_ceil(n).max(1);
+    std::thread::scope(|s| {
+        let fils: Vec<_> = v.chunks(part).map(|c| s.spawn(|| c.iter().map(&f).collect::<Vec<R>>())).collect();
+        fils.into_iter().flat_map(|t| t.join().expect("un essai a panique")).collect()
+    })
+}

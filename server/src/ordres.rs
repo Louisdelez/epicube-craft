@@ -72,7 +72,7 @@ pub struct State {
     pub forced: BTreeSet<(shared::terre::Terre, i32, i32)>,
     /// Les cases de pays changees par `/remplir_biome` (voir `gen::pays_cells`).
     #[serde(default)]
-    pub pays: Vec<(i32, i32, u8)>,
+    pub pays: Vec<(i32, i32, u32)>,
     /// L'etat des suites de tirages de `/omikuji`, et le depart des chronos de `/chrono` (ms depuis 1970).
     #[serde(default)]
     pub sequences: BTreeMap<String, u64>,
@@ -260,7 +260,7 @@ impl Server {
     pub(crate) fn ent_name(&self, e: Ent) -> String {
         match e {
             Ent::Player(id) => self.clients.get(&id).map(|c| c.name.clone()).unwrap_or_default(),
-            Ent::Mob(id) => self.mobs.iter().find(|m| m.id == id).map(|m| m.name.clone().unwrap_or_else(|| cmd::mob_word(m.kind).to_string())).unwrap_or_default(),
+            Ent::Mob(id) => self.mobs.iter().find(|m| m.id == id).map(|m| m.name.clone().unwrap_or_else(|| cmd::mob_word(m.espece()).to_string())).unwrap_or_default(),
             Ent::Drop(id) => self.drops.iter().find(|d| d.id == id).map(|d| self.shown_name(&d.stack)).unwrap_or_default(),
         }
     }
@@ -268,7 +268,7 @@ impl Server {
     fn ent_kind(&self, e: Ent) -> Option<Kind> {
         match e {
             Ent::Player(_) => Some(Kind::Player),
-            Ent::Mob(id) => self.mobs.iter().find(|m| m.id == id).map(|m| Kind::Mob(m.kind)),
+            Ent::Mob(id) => self.mobs.iter().find(|m| m.id == id).map(|m| Kind::Mob(m.espece())),
             Ent::Drop(_) => Some(Kind::Item),
         }
     }
@@ -747,7 +747,10 @@ impl Server {
             let v = shared::snbt::parse(&raw)?;
             self.ent_write_pub(Ent::Mob(mob), &v)?;
         }
-        Ok(format!("Un(e) {} apparaît", cmd::mob_word(kind)))
+        Ok(match shared::usa::betes::fiche(kind) {
+            Some(f) => format!("{}{} apparaît", f.nom[..1].to_uppercase(), &f.nom[1..]),
+            None => format!("Un(e) {} apparaît", cmd::mob_word(kind)),
+        })
     }
 
     /// /heure [fixer] <moment|duree> ; /heure ajouter <duree> ; /heure lire journee|temps|jour (TimeCommand) : un jour

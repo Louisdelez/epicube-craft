@@ -964,7 +964,7 @@ impl Server {
                             sets.push((p, b, m & !8));
                         }
                     }
-                    BONSHO => {
+                    _ if shared::bonsho::est(b) => {
                         // Le bonsho sonne quand le signal arrive (bit 2 : deja sonne).
                         let on = sg::powered(&get, p) > 0;
                         if on != (m & 4 != 0) {

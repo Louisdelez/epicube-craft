@@ -154,7 +154,7 @@ impl crate::tour::Tour<'_> {
         }
         if s != m.nob.shown {
             m.nob.shown = s;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: s, metier: 0 }));
         }
     }
 }

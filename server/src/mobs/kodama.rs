@@ -167,7 +167,7 @@ impl crate::tour::Tour<'_> {
         let state = m.kodama.state();
         if state != m.kodama.shown {
             m.kodama.shown = state;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state, metier: 0 }));
         }
         m.kodama.frozen
     }

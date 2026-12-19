@@ -218,7 +218,7 @@ impl Server {
 
     /// Mob.finalizeSpawn pour l'oni et le samourai squelette : armure, arme, ramassage, et le petit oni.
     pub(crate) fn monster_finalize(&mut self, id: u32) {
-        let Some(kind) = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind) else { return };
+        let Some(kind) = self.mobs.iter().find(|m| m.id == id && !m.de_pays()).map(|m| m.kind) else { return };
         // Le tsukimono : son metier (voir `tsukimono`), puis tout ce qu'a l'oni.
         if kind == mk::TSUKIMONO {
             self.tsuki_finalize(id);

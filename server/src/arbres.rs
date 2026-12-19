@@ -22,7 +22,7 @@ pub(crate) fn cell(b: B, m: u8) -> Cell {
         Cell::Roots
     } else if b == WATER && !is_kelp(b, m) {
         Cell::Water
-    } else if matches!(b, TALLGRASS | HIGENE) || shared::flowers::any(b) || (shared::kusa::any(b) && b != HOTARUBUKURO) {
+    } else if matches!(b, TALLGRASS | HIGENE) || shared::flowers::any(b) || (shared::kusa::any(b) && b != HOTARUBUKURO) || matches!(shared::apport::genre(b), Some(shared::apport::Genre::Plante | shared::apport::Genre::Haute | shared::apport::Genre::Seche | shared::apport::Genre::Pendante)) {
         Cell::Soft
     } else {
         Cell::Hard
@@ -56,7 +56,7 @@ impl Server {
 
     /// Fait pousser l'arbre `kind` au pied `origin` (les cases `own`, des pousses, lui cedent la place) ; `flowers` :
     /// des fleurs pres de la pousse (un nid d'abeilles possible). Aussi pour `/batir arbre` (G12).
-    pub(crate) fn plant_tree(&mut self, origin: [i32; 3], kind: u8, own: &[[i32; 3]], flowers: bool) -> bool {
+    pub(crate) fn plant_tree(&mut self, origin: [i32; 3], kind: trees::Forme, own: &[[i32; 3]], flowers: bool) -> bool {
         let essence = trees::essence(kind);
         let place = |q: [i32; 3]| [origin[0] + q[0], origin[1] + q[1], origin[2] + q[2]];
         let world = &self.world;
@@ -240,7 +240,7 @@ impl Server {
     /// tronc debout, couche de travers puis de face (ses cernes), et son feuillage ; devant, ses planches et sa
     /// pousse. EPICUBE_DEMO=arbres : une rangee d'arbres, ceux d'EPICUBE_ARBRES (leurs numeros
     /// dans `shared::trees`, separes par des virgules).
-    pub(crate) fn demo_woods(&mut self, kinds: Option<Vec<u8>>) {
+    pub(crate) fn demo_woods(&mut self, kinds: Option<Vec<trees::Forme>>) {
         let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
         let (wide, deep, high) = if kinds.is_some() { (50, 44, 44) } else { (10, 12, 9) };
         for z in -12..=deep {

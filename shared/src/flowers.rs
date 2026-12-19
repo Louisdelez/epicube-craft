@@ -136,7 +136,8 @@ pub fn any(b: B) -> bool {
 /// grandes, les petales et les nobana, le kusudama, la fleur de saboten, le feuillage du sakura et la pousse du
 /// hirugi ; pas le gekka bijin ferme.
 pub fn bee_food(b: B) -> bool {
-    (small(b) && b != GEKKA_TOJI) || tall(b) || petals(b) || matches!(b, CACTUS_FLOWER | KUSUDAMA) || b == crate::blocks::LEAVES || b == crate::woods::sapling(crate::woods::HIRUGI)
+    use crate::apport as ap;
+    matches!(b, ap::LUPIN | ap::RUDBECKIE | ap::CASTILLEJA | ap::ECHINACEE | ap::PAVOT | ap::TRILLE | ap::RHODODENDRON | ap::ANCOLIE | ap::CANNEBERGE) || (small(b) && b != GEKKA_TOJI) || tall(b) || petals(b) || matches!(b, CACTUS_FLOWER | KUSUDAMA) || b == crate::blocks::LEAVES || b == crate::woods::sapling(crate::woods::HIRUGI)
 }
 
 /// La teinture qu'une fleur donne a l'etabli.

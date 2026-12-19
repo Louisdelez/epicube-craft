@@ -102,7 +102,7 @@ impl Server {
 
     /// Un tsukimono ne naturellement : un metier au hasard.
     pub(super) fn tsuki_finalize(&mut self, id: u32) {
-        let prof = self.rng.range(0, shared::trade::PROFESSIONS as i32) as u8;
+        let prof = self.rng.range(0, shared::trade::PROFESSIONS as i32) as shared::trade::Metier;
         let seed = ((self.rng.next() as u64) << 32) | self.rng.next() as u64;
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::TSUKIMONO) {
             m.folk = crate::village::Folk::of(prof, seed);
@@ -124,7 +124,7 @@ impl Server {
         }
         (m.tsuki.cure, m.tsuki.by, m.tsuki.weak, m.pet.kept) = (ticks, Some(id), 0, true);
         let at = cell(m.pos);
-        self.broadcast(ServerMsg::MobState { id: mob_id, state: 1 }, None);
+        self.broadcast(ServerMsg::MobState { id: mob_id, state: 1, metier: 0 }, None);
         if !creative {
             if let Some(c) = self.clients.get_mut(&id) {
                 if let Some(st) = c.inv[c.sel].as_mut() {
@@ -148,7 +148,7 @@ impl Server {
         if let Some(b) = by {
             self.emaki_event(b, shared::emaki::ev::CURE_ZOMBIE);
         }
-        self.spawn_mob(mk::VILLAGER, at, 0.0, mk::max_hp(mk::VILLAGER));
+        self.spawn_mob(folk.corps(), at, 0.0, mk::max_hp(mk::VILLAGER));
         if let Some(v) = self.mobs.iter_mut().find(|m| m.id == id) {
             (v.yaw, v.home) = (yaw, at);
             v.folk = *folk;
@@ -173,7 +173,7 @@ impl crate::tour::Tour<'_> {
     pub(super) fn oni_hunt(&mut self, m: &mut Mob, scene: &compagnons::Scene, day: bool) -> Option<(u32, Vec3)> {
         // La tsuchigumo ne chasse le Nio que dans le noir (SpiderTargetGoal : luminosite sous 0,5).
         let dark_ok = !mk::spider_kind(m.kind) || !self.bright_now(cell(m.pos), 12);
-        if !hunter(m.kind) || !dark_ok || m.target.is_some() || self.srv.rules.difficulty == shared::rules::PEACEFUL {
+        if !hunter(m.kind) || m.de_pays() || !dark_ok || m.target.is_some() || self.srv.rules.difficulty == shared::rules::PEACEFUL {
             m.hunt = None;
             return None;
         }

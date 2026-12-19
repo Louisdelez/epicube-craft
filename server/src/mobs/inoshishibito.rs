@@ -559,7 +559,7 @@ impl crate::tour::Tour<'_> {
         let dancing = m.hito.party > 0 && m.hito.dance;
         if dancing != m.hito.shown_dance {
             m.hito.shown_dance = dancing;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: dancing as i16 }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: dancing as i16, metier: 0 }));
         }
         // Hors de Yomi, il devient gaki, avec ce qu'il porte (AbstractPiglin.finishConversion).
         if self.srv.dim != shared::terre::YOMI {

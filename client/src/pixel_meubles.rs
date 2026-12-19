@@ -1176,7 +1176,7 @@ mod tests {
                 ('r', 0xC8382A),
                 ('h', super::mix(wood('a'), 0x000000, 0.5)),
             ];
-            let name = shared::woods::essence_name(e as u8);
+            let name = shared::woods::essence_name(e as u32);
             let (p1, p2) = (pal.clone(), pal.clone());
             add(&format!("fusuma haut {name}"), Box::new(move |r| fusuma(&p1, true, r, 2)), Some(Canvas::tiled(&FUSUMA_TOP, &pal)), false);
             add(&format!("fusuma bas {name}"), Box::new(move |r| fusuma(&p2, false, r, 2)), Some(Canvas::tiled(&FUSUMA, &pal)), false);

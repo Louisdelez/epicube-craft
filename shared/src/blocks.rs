@@ -244,7 +244,7 @@ pub fn from_item(id: B) -> Option<B> {
 
 /// Les numeros des blocs du jeu, hors air et hors blocs de mods : ceux qui ont une fiche.
 pub fn base_ids() -> impl Iterator<Item = B> {
-    (1..crate::mods::FIRST_BLOCK).chain(HIGH.start..HIGH_END).filter(|b| crate::props::props(*b).is_some())
+    (1..crate::mods::FIRST_BLOCK).chain(HIGH.start..HIGH_END).filter(|b| crate::props::props(*b).is_some()).chain(crate::apport::blocs())
 }
 
 /// Tous les blocs de la partie : ceux du jeu, puis ceux que decrivent les pays et les mods.
@@ -568,7 +568,7 @@ pub const CANDLE_LIT: u8 = 4;
 
 /// Un futon de n'importe quelle couleur, ou une natte goza : ce sur quoi l'on dort.
 pub fn is_bed(b: B) -> bool {
-    b == GOZA || crate::dyes::futon_color(b).is_some()
+    b == GOZA || crate::dyes::futon_color(b).is_some() || crate::apport::lit_de(b)
 }
 
 /// D'une moitie de futon vers l'autre : vers le chevet depuis le pied, vers le pied depuis le chevet.
@@ -1723,7 +1723,7 @@ pub const MAY_EMIT: u8 = 16;
 /// qui en lisent des centaines de milliers ; les blocs au-dela de la table et ceux des mods se lisent par `opacity`
 /// et `emit`.
 pub fn light_table() -> Option<&'static [u8]> {
-    fast(AIR).map(|f| &f.flags[..])
+    fast(AIR).map(|(f, _)| &f.flags[..HIGH_END as usize])
 }
 
 static FAST: std::sync::OnceLock<Fast> = std::sync::OnceLock::new();
@@ -1731,33 +1731,40 @@ static FAST_BUILDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 
 /// La table, si elle est prete ; le premier appel la construit (les appels faits pendant ce temps, du meme fil ou
 /// d'un autre, lisent les fonctions telles quelles).
-fn fast(b: B) -> Option<&'static Fast> {
-    if b >= HIGH_END || crate::mods::is_mod_block(b) {
-        return None;
-    }
+fn fast(b: B) -> Option<(&'static Fast, usize)> {
+    let k = if b < HIGH_END {
+        if crate::mods::is_mod_block(b) {
+            return None;
+        }
+        b as usize
+    } else {
+        // Les blocs des pays suivent ceux du jeu d'origine.
+        HIGH_END as usize + crate::apport::place(b)?
+    };
     if let Some(f) = FAST.get() {
-        return Some(f);
+        return Some((f, k));
     }
     if FAST_BUILDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
         return None;
     }
-    let n = HIGH_END as usize;
-    let (mut shape, mut flags) = (vec![Shape::None; n], vec![0u8; n]);
-    for id in 0..HIGH_END {
+    let (mut shape, mut flags) = (Vec::new(), Vec::new());
+    for id in (0..HIGH_END).chain(crate::apport::places()) {
         if crate::mods::is_mod_block(id) {
+            shape.push(Shape::None);
+            flags.push(0);
             continue;
         }
-        shape[id as usize] = shape_slow(id);
+        shape.push(shape_slow(id));
         let glows = (0..=255u8).any(|m| emit(id, m) > 0);
-        flags[id as usize] = (opaque_slow(id) as u8) << 7 | (glows as u8) << 4 | opacity_slow(id);
+        flags.push((opaque_slow(id) as u8) << 7 | (glows as u8) << 4 | opacity_slow(id));
     }
     let _ = FAST.set(Fast { shape: shape.into(), flags: flags.into() });
-    FAST.get()
+    FAST.get().map(|f| (f, k))
 }
 
 pub fn shape(b: B) -> Shape {
     match fast(b) {
-        Some(f) => f.shape[b as usize],
+        Some((f, k)) => f.shape[k],
         None => shape_slow(b),
     }
 }
@@ -1765,6 +1772,9 @@ pub fn shape(b: B) -> Shape {
 fn shape_slow(b: B) -> Shape {
     if crate::mods::is_mod_block(b) {
         return if crate::mods::with(b, |d| d.shape) == Some(1) { Shape::Cross } else { Shape::Cube };
+    }
+    if let Some(s) = crate::apport::forme(b) {
+        return s;
     }
     match b {
         AIR => Shape::None,
@@ -1781,7 +1791,7 @@ fn shape_slow(b: B) -> Shape {
         KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU | crate::haniwa::HANIWA | crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::KUHAKU | crate::momen::HOSHI_MOMEN => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
-        _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
+        _ if crate::woods::of(b).is_some() && b >= crate::woods::START => match crate::woods::form(b) {
             Some(crate::woods::SAPLING) => Shape::Cross,
             Some(crate::woods::SLAB | crate::woods::MOSAIC_SLAB) => Shape::Slab,
             Some(crate::woods::STAIRS | crate::woods::MOSAIC_STAIRS) => Shape::Stairs,
@@ -2214,7 +2224,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if crate::kekkai::is(b) => crate::kekkai::hull(b),
         // Le kuhaku ne retient rien ; on vise son petit cube du milieu.
         Shape::Pod if b == crate::hinagata::KUHAKU => if collide { Vec::new() } else { vec![crate::hinagata::VOID_BOX] },
-        Shape::Pod if b == BONSHO => crate::bonsho::hull(m),
+        Shape::Pod if crate::bonsho::est(b) => crate::bonsho::hull(m),
         Shape::Pod if b == crate::toro::TORO => vec![crate::toro::SHELL],
         Shape::Pod if b == crate::hachi::HACHI => vec![crate::hachi::POT],
         Shape::Pod if b == crate::ashiba::ASHIBA => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
@@ -2375,8 +2385,9 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         return v;
     }
     // Le bonsho : le bois qui le porte ; sa cloche, qui se balance, se dessine a part (`bonsho::bell`).
-    if b == BONSHO {
-        return crate::bonsho::frame(m).into_iter().map(|bx| (bx, [t::KURA0 + 58; 6], false)).collect();
+    if crate::bonsho::est(b) {
+        let bois = if b == BONSHO { t::KURA0 + 58 } else { crate::woods::tile_of(crate::woods::CHENE_BLANC, crate::woods::T_PLANKS) };
+        return crate::bonsho::frame(m).into_iter().map(|bx| (bx, [bois; 6], false)).collect();
     }
     // La jarre haniwa : son corps, son col, sa levre (ses tessons se dessinent a part).
     if b == crate::haniwa::HANIWA {
@@ -2493,6 +2504,18 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         return v;
     }
     let quilt = [tile(b, m, 0); 6];
+    if crate::apport::lit_de(b) {
+        // Le lit a courtepointe : deux pieds et un cadre de bois, le matelas, la courtepointe qui retombe ; au chevet,
+        // une tete de lit, le drap rabattu et l'oreiller.
+        let bois = [quilt[0] + 1; 6];
+        let (white, pillow) = ([t::FUTON_MATTRESS; 6], pillow_tiles(t::FUTON_PILLOW, t::FUTON_PILLOW_END));
+        let v: &[([f32; 6], [Tile; 6])] = if m & BED_HEAD != 0 {
+            &[([0.0, 0.0, 14.0, 2.0, 14.0, 16.0], bois), ([14.0, 0.0, 14.0, 16.0, 14.0, 16.0], bois), ([2.0, 5.0, 14.5, 14.0, 13.0, 15.5], bois), ([0.0, 3.0, 0.0, 16.0, 5.0, 14.0], bois), ([0.5, 5.0, 0.0, 15.5, 8.0, 14.0], white), ([0.0, 4.5, 0.0, 16.0, 9.0, 5.0], quilt), ([2.5, 8.0, 8.0, 13.5, 10.5, 13.5], pillow)]
+        } else {
+            &[([0.0, 0.0, 0.0, 2.0, 9.0, 2.0], bois), ([14.0, 0.0, 0.0, 16.0, 9.0, 2.0], bois), ([0.0, 3.0, 0.0, 16.0, 5.0, 16.0], bois), ([0.5, 5.0, 1.0, 15.5, 8.0, 16.0], white), ([0.0, 4.5, 1.5, 16.0, 9.0, 16.0], quilt)]
+        };
+        return v.iter().map(|(px, tiles)| (turned(*px, dir), *tiles, false)).collect();
+    }
     let (white, pillow) = ([t::FUTON_MATTRESS; 6], pillow_tiles(t::FUTON_PILLOW, t::FUTON_PILLOW_END));
     let mut v = vec![(turned([0.0, 0.0, 0.0, 16.0, 5.0, 16.0], dir), white, false)];
     let top: &[([f32; 6], [Tile; 6])] = if m & BED_PAIR == 0 {
@@ -2562,6 +2585,7 @@ pub fn plain_cube(b: B) -> bool {
     static TABLE: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
     let t = TABLE.get_or_init(|| {
         (0..HIGH_END)
+            .chain(crate::apport::places())
             .map(|b| {
                 b != AIR
                     && shape(b) == Shape::Cube
@@ -2573,7 +2597,8 @@ pub fn plain_cube(b: B) -> bool {
             })
             .collect()
     });
-    t.get(b as usize).copied().unwrap_or(false) && !crate::mods::is_mod_block(b)
+    let k = if b < HIGH_END { Some(b as usize) } else { crate::apport::place(b).map(|k| HIGH_END as usize + k) };
+    k.and_then(|k| t.get(k)).copied().unwrap_or(false) && !crate::mods::is_mod_block(b)
 }
 
 /// Les cubes pleins que le serveur pose autrement (tournes vers le joueur, ranges selon la face visee, allumes) ou
@@ -2581,6 +2606,7 @@ pub fn plain_cube(b: B) -> bool {
 fn placed_otherwise(b: B) -> bool {
     // Tournes vers le joueur ou la face visee, allumes, ou lies a ce qui les entoure.
     crate::woods::is_pillar(b)
+        || crate::apport::poste_de(b)
         || crate::ishi::is_pillar(b)
         || crate::tsuika::is_froglight(b)
         || crate::ro::is_oven(b)
@@ -2707,7 +2733,7 @@ pub fn climbable(b: B) -> bool {
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
 pub fn opaque(b: B) -> bool {
     match fast(b) {
-        Some(f) => f.flags[b as usize] & 0x80 != 0,
+        Some((f, k)) => f.flags[k] & 0x80 != 0,
         None => opaque_slow(b),
     }
 }
@@ -2729,7 +2755,7 @@ fn opaque_slow(b: B) -> bool {
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
 pub fn opacity(b: B) -> u8 {
     match fast(b) {
-        Some(f) => f.flags[b as usize] & 15,
+        Some((f, k)) => f.flags[k] & 15,
         None => opacity_slow(b),
     }
 }
@@ -2758,7 +2784,7 @@ fn opacity_slow(b: B) -> u8 {
 /// La terre et ce qui en tient lieu (l'etiquette `dirt`) : ce qui porte les pousses, les fleurs, les champignons
 /// geants, et que l'humus fuyodo recouvre au pied des sugi geants.
 pub fn is_dirt(b: B) -> bool {
-    matches!(b, GRASS | DIRT | SNOW | MOSS | HAIGOKE | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI)
+    matches!(b, GRASS | DIRT | SNOW | MOSS | HAIGOKE | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI) || crate::apport::terre(b)
 }
 
 /// Lumiere emise par le bloc (0..=15).
@@ -2773,6 +2799,8 @@ pub fn washed_away(b: B) -> bool {
             | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
     ) || is_button(b)
         || crate::flowers::any(b)
+        || crate::apport::plante_de(b)
+        || crate::apport::culture_de(b)
         || crate::dyes::carpet_color(b).is_some()
         || crate::woods::is_sapling(b)
         || crate::yomi::is_floor_plant(b)
@@ -2844,6 +2872,7 @@ pub fn look_meta(b: B, m: u8) -> u8 {
     let table = TABLE.get_or_init(|| {
         (0..crate::mods::FIRST_BLOCK)
             .chain(HIGH.start..HIGH_END)
+            .chain(crate::apport::places())
             .map(|b| {
                 let mut first: std::collections::HashMap<([Tile; 6], u8), u8> = std::collections::HashMap::new();
                 let mut out = [0u8; 256];
@@ -2856,7 +2885,14 @@ pub fn look_meta(b: B, m: u8) -> u8 {
             .collect()
     });
     // Les blocs du jeu sont ranges a la suite : les premiers, puis ceux de `HIGH`.
-    let row = if b < crate::mods::FIRST_BLOCK { b as usize } else { crate::mods::FIRST_BLOCK as usize + (b - HIGH.start) as usize };
+    let jeu = crate::mods::FIRST_BLOCK as usize;
+    let row = if b < crate::mods::FIRST_BLOCK {
+        b as usize
+    } else if let Some(k) = crate::apport::place(b) {
+        jeu + (HIGH_END - HIGH.start) as usize + k
+    } else {
+        jeu + b.saturating_sub(HIGH.start) as usize
+    };
     table.get(row).map_or(m, |r| r[m as usize])
 }
 
@@ -2870,6 +2906,10 @@ pub fn tile(b: B, m: u8, f: usize) -> Tile {
             _ => 1,
         }])
         .unwrap_or(t::WHITE);
+    }
+    // Les blocs seuls des autres pays.
+    if let Some(tile) = crate::apport::tile(b, m, f) {
+        return tile;
     }
     // Les bois : troncs (debout ou couches), planches, feuillages et pousses de chaque essence.
     if let Some(tile) = crate::woods::tile(b, m, f) {

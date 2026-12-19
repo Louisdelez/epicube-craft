@@ -28,7 +28,7 @@ pub const ANY_LOG: Id = 60001;
 /// Les demi-blocs de bois (`#wooden_slabs`).
 pub const ANY_WOOD_SLAB: Id = 60002;
 /// Les pierres des outils et du four (`#stone_tool_materials`, `#stone_crafting_materials`) : la pierre de
-/// muraille, l'ardoise de muraille, le sumi-ishi.
+/// muraille, l'ardoise de muraille, le sumi-ishi, et les roches des autres pays.
 pub const ANY_STONE: Id = 60003;
 /// G8 : le charbon et le charbon de bois (`#coals`).
 pub const ANY_COAL: Id = 60004;
@@ -37,6 +37,8 @@ pub const ANY_EGG: Id = 60005;
 /// Le tronc d'une essence sous l'une de ses quatre formes, ecorce ou non, tronc ou bois (`#oak_logs` et les
 /// autres) : `LOGS_OF` + l'essence.
 pub const LOGS_OF: Id = 60016;
+/// Les memes familles pour les essences des autres pays, hors des numeros d'objets : autant qu'on veut.
+pub const LOGS_NEUFS: Id = 0x7000_0000;
 const FAMILIES: [Id; 18] = {
     let mut all = [ANY_PLANKS; 18];
     all[16] = ANY_COAL;
@@ -56,35 +58,44 @@ const FAMILIES: [Id; 18] = {
 };
 
 /// Les membres de `ANY_STONE`.
-fn stones() -> [Id; 3] {
+fn stones() -> Vec<Id> {
     use crate::ishi;
-    [COBBLE as Id, ishi::block(ishi::ARDOISE_MURAILLE) as Id, ishi::block(ishi::SUMI) as Id]
+    [COBBLE as Id, ishi::block(ishi::ARDOISE_MURAILLE) as Id, ishi::block(ishi::SUMI) as Id].into_iter().chain(crate::usa::recettes::ROCHES.iter().map(|k| ishi::block(*k) as Id)).collect()
 }
 
 /// L'essence d'une famille `LOGS_OF`.
-fn logs_essence(need: Id) -> Option<u8> {
+fn logs_essence(need: Id) -> Option<crate::woods::Essence> {
+    if let Some(e) = need.checked_sub(LOGS_NEUFS) {
+        return crate::woods::neuve(e).map(|_| e);
+    }
     let e = need.checked_sub(LOGS_OF)?;
-    (e < crate::woods::COUNT as Id || crate::woods::is_yomi(e as u8) && e < 256).then_some(e as u8)
+    (e < crate::woods::COUNT || crate::woods::is_yomi(e)).then_some(e)
+}
+
+/// La famille des troncs d'une essence.
+pub fn logs_of(e: crate::woods::Essence) -> Id {
+    if e >= crate::woods::PREMIERE { LOGS_NEUFS + e } else { LOGS_OF + e }
 }
 
 /// Le numero est-il celui d'une famille ?
 pub fn is_family(id: Id) -> bool {
-    FAMILIES.contains(&id)
+    FAMILIES.contains(&id) || id >= LOGS_NEUFS && logs_essence(id).is_some()
 }
 
 /// Toutes les familles, pour qui doit les connaitre d'avance (le client Roblox).
 pub fn families() -> &'static [Id] {
-    &FAMILIES
+    static T: std::sync::OnceLock<Vec<Id>> = std::sync::OnceLock::new();
+    T.get_or_init(|| FAMILIES.iter().copied().chain(crate::woods::neuves().map(logs_of)).collect())
 }
 
 /// Les membres d'une famille, celui que l'on montre en tete ; un objet seul est sa propre famille.
 pub fn members(need: Id) -> Vec<Id> {
     use crate::woods;
     match need {
-        ANY_PLANKS => (0..woods::EVERY).map(|e| woods::planks(e) as Id).collect(),
-        ANY_LOG => (0..4).flat_map(|form| (0..woods::COUNT).chain([woods::KURENAI, woods::ASAGI]).map(move |e| woods::log_forms(e)[form] as Id)).collect(),
-        ANY_WOOD_SLAB => (0..woods::EVERY).map(|e| woods::slab(e) as Id).collect(),
-        ANY_STONE => stones().to_vec(),
+        ANY_PLANKS => woods::toutes().map(|e| woods::planks(e) as Id).collect(),
+        ANY_LOG => (0..4).flat_map(|form| (0..woods::COUNT).chain([woods::KURENAI, woods::ASAGI]).chain(woods::neuves()).map(move |e| woods::log_forms(e)[form] as Id)).collect(),
+        ANY_WOOD_SLAB => woods::toutes().map(|e| woods::slab(e) as Id).collect(),
+        ANY_STONE => stones(),
         ANY_COAL => vec![COAL, CHARCOAL],
         ANY_EGG => vec![crate::items::EGG, crate::items::AO_TAMAGO, crate::items::CHA_TAMAGO],
         _ => match logs_essence(need) {
@@ -114,12 +125,12 @@ pub fn need_name(need: Id) -> String {
         ANY_PLANKS => "Planches (toutes essences)".to_string(),
         ANY_LOG => "Tronc ou bois (toutes essences)".to_string(),
         ANY_WOOD_SLAB => "Demi-bloc de bois".to_string(),
-        ANY_STONE => "Pierre de muraille (ou ardoise de muraille, sumi-ishi)".to_string(),
+        ANY_STONE => "Pierre de muraille (ou ardoise de muraille, sumi-ishi, roche d'Amérique)".to_string(),
         ANY_COAL => "Charbon ou charbon de bois".to_string(),
         ANY_EGG => "Oeuf (blanc, bleu ou brun)".to_string(),
         _ => match logs_essence(need) {
             Some(e) if crate::woods::is_yomi(e) => format!("Tige ou hyphes de {}", crate::woods::essence_name(e)),
-            Some(e) => format!("Tronc ou bois de {}", crate::woods::NAMES[e as usize]),
+            Some(e) => format!("Tronc ou bois de {}", crate::woods::essence_name(e)),
             None => name(need),
         },
     }
@@ -130,7 +141,7 @@ pub fn have(inv: &[Slot], need: Id) -> u32 {
     inv.iter().flatten().filter(|s| fits(need, s.id)).map(|s| s.n as u32).sum()
 }
 
-fn add(v: &mut Vec<Recipe>, rows: &[&str], map: &[(char, Id)], out: Id, n: u8) {
+pub(crate) fn add(v: &mut Vec<Recipe>, rows: &[&str], map: &[(char, Id)], out: Id, n: u8) {
     let w = rows[0].len();
     let cells = rows
         .iter()
@@ -141,7 +152,7 @@ fn add(v: &mut Vec<Recipe>, rows: &[&str], map: &[(char, Id)], out: Id, n: u8) {
 }
 
 /// Une recette sans forme : ces ingredients, ou qu'ils soient dans la grille.
-fn add_any(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8) {
+pub(crate) fn add_any(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8) {
     v.push(Recipe { w: ingredients.len(), h: 1, cells: ingredients.to_vec(), out, n, shapeless: true, group: 0 });
 }
 
@@ -338,9 +349,9 @@ fn builtin() -> &'static [Recipe] {
         // Un tronc donne quatre planches de son essence, ecorce ou non, tronc ou bois. Quatre troncs en carre
         // donnent trois bois, a l'ecorce sur six faces ; quatre troncs ecorces, trois bois ecorces.
         // Les tiges de Yomi comme les troncs : quatre planches, trois hyphes.
-        for e in (0..crate::woods::COUNT).chain([crate::woods::KURENAI, crate::woods::ASAGI]) {
+        for e in (0..crate::woods::COUNT).chain([crate::woods::KURENAI, crate::woods::ASAGI]).chain(crate::woods::neuves()) {
             use crate::woods as w;
-            add(&mut v, &["L"], &[('L', LOGS_OF + e as Id)], w::planks(e) as Id, 4);
+            add(&mut v, &["L"], &[('L', logs_of(e))], w::planks(e) as Id, 4);
             add(&mut v, &["LL", "LL"], &[('L', w::log(e) as Id)], w::wood(e) as Id, 3);
             add(&mut v, &["LL", "LL"], &[('L', w::stripped_log(e) as Id)], w::stripped_wood(e) as Id, 3);
         }
@@ -689,12 +700,13 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["H", "H"], &[('H', slab as Id)], mat as Id, 1);
         }
         stone_recipes(&mut v);
+        crate::usa::recettes::toutes(&mut v);
         // La menuiserie de chaque essence, taillee dans ses seules planches : le demi-plancher et les marches ; le
         // kakine (quatre planches autour de deux batons en donnent trois) ; le kido (quatre batons autour de deux
         // planches).
         // Le bambou n'a pas de kakine : ses planches et deux batons font la palissade de bambou ; ses deux
         // demi-planchers l'un sur l'autre, la mosaique, qui a son demi-plancher et ses marches.
-        for e in 0..crate::woods::EVERY {
+        for e in crate::woods::toutes() {
             use crate::woods as w;
             let m = [('W', w::planks(e) as Id), ('#', s)];
             add(&mut v, &["WWW"], &m, w::slab(e) as Id, 6);
@@ -738,7 +750,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
         // La fune : cinq planches d'une essence en creux, comme la barque de Minecraft ; avec une malle, n'importe
         // ou, la fune a malle de la meme essence.
-        for e in 0..crate::woods::ALL {
+        for e in crate::woods::flottantes() {
             add(&mut v, &["P P", "PPP"], &[('P', crate::woods::planks(e) as Id)], fune(e), 1);
             add_any(&mut v, &[CHEST as Id, fune(e)], chest_fune(e), 1);
         }
@@ -1171,6 +1183,9 @@ pub fn smelt(id: Id) -> Option<Id> {
     if let Some(n) = nugget_of(id) {
         return Some(n);
     }
+    if let Some(r) = crate::usa::recettes::cuit(id) {
+        return Some(r);
+    }
     Some(match id {
         x if x == IRON_ORE as Id => IRON_INGOT,
         // Le kaimen gorge d'eau seche au four.
@@ -1270,6 +1285,7 @@ pub fn fuel(id: Id) -> f64 {
     match id {
         // Le bois des tiges de Yomi ne brule pas.
         x if crate::woods::of(x as B).is_some_and(|(_, e)| crate::woods::is_yomi(e)) => 0.0,
+        x if crate::apport::objet_de(x).is_some() => crate::apport::objet_de(x).map_or(0.0, |o| o.feu as f64),
         COAL | CHARCOAL => 80.0,
         // G47 : le baton de braise du wanyūdō, comme le baton de blaze : 2 400 ticks.
         HONOO_BO => 120.0,
@@ -1455,8 +1471,8 @@ mod tests {
         }
         // Le hinoki garde la fune d'avant ; les autres bois ont leurs numeros a part, sans trou ni doublon.
         assert_eq!((fune(w::HINOKI), chest_fune(w::HINOKI)), (FUNE, CHEST_FUNE));
-        assert_eq!(wood_funes().count(), 20);
-        assert!(wood_funes().all(|id| (FUNE_WOODS..FUNE_WOODS_END).contains(&id) && icon(id) >= crate::blocks::t::ITEM_FUNE_WOODS));
+        assert_eq!(wood_funes().count(), 20 + 2 * w::neuves().count());
+        assert!(wood_funes().all(|id| ((FUNE_WOODS..FUNE_WOODS_END).contains(&id) || crate::apport::barque(id).is_some()) && icon(id) >= crate::blocks::t::ITEM_FUNE_WOODS));
         assert_eq!((fune_of(FUNE_WOODS), fune_of(FUNE_WOODS + 11), fune_of(STICK)), (None, None, None));
         // Le bambou : neuf tiges, une botte ; une botte, deux planches ; deux demi-planchers, une mosaique ; ses
         // planches et deux batons, la palissade ; cinq planches, l'ikada. Pas de charbon de bois de la botte.
@@ -1476,7 +1492,7 @@ mod tests {
         assert_eq!(out([0, 0, 0, WHEAT_ITEM, KAKAO_MAME, WHEAT_ITEM, 0, 0, 0]), Some((KUKKI, 8)));
         assert_eq!((name(INK_SAC).as_str(), name(GLOW_INK).as_str(), icon(GLOW_INK)), ("Poche d'encre sumi", "Encre de hotaru-ika", crate::blocks::t::ITEM_LATE + 1));
         // Les demi-planchers de toutes les essences font le cadran ; ceux de pierre, non.
-        assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (13, PLANK_SLAB as Id));
+        assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (13 + w::neuves().count(), PLANK_SLAB as Id));
         assert!(!fits(ANY_WOOD_SLAB, STONE_SLAB as Id));
         let (a, b) = (w::slab(w::SUGI) as Id, w::slab(w::KAEDE) as Id);
         let q = crate::yomi::SEKIEI;
@@ -1791,8 +1807,10 @@ mod tests {
             assert!(!fits(own, w::planks(e) as Id) && !fits(ANY_LOG, w::leaves(e) as Id));
             assert_eq!((members(own), need_name(own)), (forms.to_vec(), format!("Tronc ou bois de {}", w::NAMES[e as usize])));
         }
+        // Les essences des autres pays s'y ajoutent : une famille, quatre troncs, une planche chacune.
+        let n = w::neuves().count();
         // Seize familles (avec les tiges de Yomi) ; celle des troncs a quarante-huit membres, le tronc de hinoki en tete.
-        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (18, 48, LOG as Id, 13));
+        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (18 + n, 48 + 4 * n, LOG as Id, 13 + n));
         // Le four et la pioche de pierre se font de sumi-ishi comme de pierre de muraille.
         let su = crate::ishi::block(crate::ishi::SUMI) as Id;
         assert_eq!(out([su, su, su, su, 0, su, su, su, su]), Some((FURNACE as Id, 1)));

@@ -83,7 +83,7 @@ pub const VARIANTS: [Variant; 20] = [
 pub const BEACHED: [u8; 11] = [0, 4, 5, 6, 7, 8, 9, 10, 17, 18, 19];
 
 /// Les bois des épaves (les gabarits de Minecraft mêlent chêne, sapin, chêne noir, acajou, bouleau et acacia).
-const WOODS: [u8; 6] = [woods::HINOKI, woods::SUGI, woods::KEYAKI, woods::KUSU, woods::SHIRAKABA, woods::MATSU];
+const WOODS: [woods::Essence; 6] = [woods::HINOKI, woods::SUGI, woods::KEYAKI, woods::KUSU, woods::SHIRAKABA, woods::MATSU];
 
 /// La demi-largeur de la coque (le bordé) à la station `z` ; -1 hors du navire.
 fn half(z: i32) -> i32 {
@@ -126,7 +126,7 @@ pub const CHESTS: [([i32; 3], u8); 3] = [([0, 1, 20], LOOT_SUPPLY), ([1, 2, 2], 
 
 /// Une case du navire debout, en coordonnées du navire (x en travers, y vers le haut depuis la quille, z de la poupe
 /// à la proue). `Some(AIR)` : le vide de la coque (l'eau sous la mer).
-fn ship(x: i32, y: i32, z: i32, mast: bool, wood: u8, trim: u8, r: u32) -> Option<(B, u8)> {
+fn ship(x: i32, y: i32, z: i32, mast: bool, wood: woods::Essence, trim: woods::Essence, r: u32) -> Option<(B, u8)> {
     let planks = (woods::planks(wood), 0);
     let log_y = (woods::id(woods::LOG, trim), 0);
     let log_z = (woods::id(woods::LOG, trim), woods::AXIS_Z);

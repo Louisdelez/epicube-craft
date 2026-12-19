@@ -140,7 +140,7 @@ impl Server {
     /// Le seau sur un cerf ou un yagi adulte : il se remplit de lait (Cow.mobInteract, Goat.mobInteract). En creatif,
     /// le seau reste et le lait vient en plus, si l'on n'en a pas deja.
     pub(crate) fn milk_interact(&mut self, id: u32, mob_id: u32) -> bool {
-        let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && matches!(m.kind, mk::COW | mk::YAGI | mk::KOKE_SHIKA) && m.age >= 0.0 && m.hp > 0.0) else { return false };
+        let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && m.skin != shared::usa::betes::BISON && matches!(m.kind, mk::COW | mk::YAGI | mk::KOKE_SHIKA) && m.age >= 0.0 && m.hp > 0.0) else { return false };
         let at = cell(m.pos);
         let pos = m.pos;
         let kind = m.kind;

@@ -13,6 +13,7 @@
 //! - brule ou detruit au sol, il repand son contenu.
 //! Le serveur garde les contenus sous leur cle (la parure `art` de la bourse, 0 : vide) ; ils ne changent jamais
 //! sous une cle, une bourse qui change prend une autre cle.
+use crate::apport::ATLAS;
 use crate::items::{self, Id, Stack};
 
 /// La bourse nue, puis les seize teintes dans l'ordre des couleurs (`dyes`).
@@ -24,14 +25,17 @@ pub const CAPACITY: u32 = 64;
 /// Ce que pese une bourse vide dans une bourse.
 pub const BAG_WEIGHT: u32 = 4;
 
-/// Une bourse, nue ou teinte.
+/// Une bourse, nue ou teinte, ou l'atlas, qui range des cartes comme une bourse ses objets.
 pub fn is(id: Id) -> bool {
-    (KINCHAKU..END).contains(&id)
+    (KINCHAKU..END).contains(&id) || id == ATLAS
 }
+
+/// Les cartes que range l'atlas.
+pub const CARTES: usize = 27;
 
 /// Sa couleur (None : nue).
 pub fn color(id: Id) -> Option<u8> {
-    (is(id) && id > KINCHAKU).then(|| (id - KINCHAKU - 1) as u8)
+    (KINCHAKU + 1..END).contains(&id).then(|| (id - KINCHAKU - 1) as u8)
 }
 
 /// La bourse de cette couleur.
@@ -81,6 +85,20 @@ pub fn insert(list: &mut Vec<Stack>, st: &mut Stack, inner: &dyn Fn(u64) -> u32)
     list.insert(0, first);
     st.n -= n;
     n
+}
+
+/// Range `st` dans le contenu de `sac` : l'atlas ne prend que les ezu dessines, vingt-sept au plus, un par page ; la
+/// bourse, tout ce qui y tient.
+pub fn range(sac: Id, list: &mut Vec<Stack>, st: &mut Stack, inner: &dyn Fn(u64) -> u32) -> u8 {
+    if sac != ATLAS {
+        return insert(list, st, inner);
+    }
+    if st.id != items::EZU || st.n == 0 || list.len() >= CARTES || list.iter().any(|s| s.art == st.art) {
+        return 0;
+    }
+    list.insert(0, Stack { n: 1, ..*st });
+    st.n -= 1;
+    1
 }
 
 /// Reprend un objet (BundleContents.Mutable.removeOne) : le choisi s'il y en a un, sinon celui de tete.

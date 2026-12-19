@@ -220,6 +220,14 @@ impl Server {
                 }
                 (dir * 32.0, 3, 4.0, (!creative).then(|| Stack::new(items::KUNAI, 1)))
             }
+            shared::apport::TOMAHAWK => {
+                if !creative {
+                    c.inv[c.sel] = None;
+                }
+                let left = st.dur.saturating_sub(1);
+                (dir * 32.0, shared::apport::TOMAHAWK, 7.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
+            }
+            shared::apport::HARPON => return self.harpon(id),
             _ => return,
         };
         c.last_hit = now;

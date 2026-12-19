@@ -237,6 +237,9 @@ mod tests {
         for (mot, kind) in crate::commands::MOBS {
             v.push((Sorte::Creature, kind, mot.to_string()));
         }
+        for (e, b) in crate::usa::betes::toutes().zip(crate::usa::betes::BETES) {
+            v.push((Sorte::Creature, e, b.mot.to_string()));
+        }
         // Ce qui s'accroche aux murs n'a pas de nom de commande ; il se garde dans les mondes comme une creature.
         for (mot, kind) in [("kakejiku", crate::kakeru::KAKEJIKU), ("tokonoma", crate::kakeru::TOKONOMA), ("cadre_de_hotaru", crate::kakeru::HOTARU)] {
             v.push((Sorte::Creature, kind, mot.to_string()));

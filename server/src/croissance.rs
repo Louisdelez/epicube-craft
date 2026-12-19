@@ -27,7 +27,7 @@ fn up(p: [i32; 3], dy: i32) -> [i32; 3] {
 
 /// Les cultures que la terre labouree garde (la terre ne redevient pas terre sous elles).
 pub(crate) fn keeps_farmland(b: B) -> bool {
-    matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KAGARI_NAE | UTSUBO_NAE)
+    matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KAGARI_NAE | UTSUBO_NAE) || shared::apport::culture_de(b)
 }
 
 impl Server {

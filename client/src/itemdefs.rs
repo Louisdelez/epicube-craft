@@ -594,7 +594,7 @@ fn daihachi(k: &mut Kit) {
 
 /// La fune vue de flanc : coque de cedre, fond sombre, proue effilee qui se releve a droite, etrave, filet
 /// vermillon sous le plat-bord, une rame posee en travers.
-fn fune(k: &mut Kit, essence: u8) {
+fn fune(k: &mut Kit, essence: shared::woods::Essence) {
     // Le bambou ne fait pas une fune mais un radeau : cinq tiges liees de deux cordes, une rame posee en travers.
     if essence == shared::woods::TAKE {
         let (cane, deep, node, rope) = (mp(0xCEB854, Pat::Grain), mp(0xB09C42, Pat::Grain), mp(0x806E2C, Pat::Grain), mp(0x7C5C36, Pat::Grain));

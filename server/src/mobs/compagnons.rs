@@ -161,7 +161,7 @@ impl Mob {
     /// G20 : son coup et son armure, ceux de son espece corriges par ses attributs.
     pub(crate) fn melee(&self) -> f64 {
         // G23 : le kubikiri-usagi frappe de 8 : les 3 de l'usagi, et 5 de plus (EVIL_ATTACK_POWER_MODIFIER).
-        let base = if self.kind == mk::USAGI && self.pet.variant == mk::USAGI_KILLER { 3.0 + 5.0 } else { mk::melee(self.kind) };
+        let base = if self.kind == mk::USAGI && self.pet.variant == mk::USAGI_KILLER { 3.0 + 5.0 } else { mk::melee(self.espece()) };
         self.attrs.value(shared::zokusei::ATTACK_DAMAGE, base)
     }
 
@@ -185,7 +185,7 @@ impl Mob {
         } else if self.kind == mk::PANDA && super::panda::temper(self) == shared::panda::WEAK {
             10.0
         } else {
-            mk::max_hp(self.kind)
+            mk::max_hp(self.espece())
         }
     }
 
@@ -1214,7 +1214,7 @@ mod tests {
             srv.tick_mobs();
         }
         assert!(srv.clients[&1].hp < hp, "il mord");
-        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == a && state & mk::pet::ANGRY != 0)));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state, .. } if id == a && state & mk::pet::ANGRY != 0)));
     }
 
     #[test]
@@ -1466,7 +1466,7 @@ mod tests {
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1), "deja rouge, la teinture reste");
         // Les joueurs voient sa couleur.
         srv.tick_mobs();
-        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == t && state == dyes::RED as i16)));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state, .. } if id == t && state == dyes::RED as i16)));
         // En creatif, la teinture n'est pas prise.
         srv.clients.get_mut(&1).unwrap().mode = shared::rules::CREATIVE;
         hold(&mut srv, dyes::dye(dyes::BLUE), 1);
@@ -1480,7 +1480,7 @@ mod tests {
         let wool: Vec<_> = srv.drops.iter().map(|d| d.stack).collect();
         assert!(!wool.is_empty() && wool.iter().all(|s| s.id == dyes::wool(dyes::BLUE) as shared::items::Id && (1..=3).contains(&s.n)), "{wool:?}");
         srv.tick_mobs();
-        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == t && state == dyes::BLUE as i16 | 16)));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state, .. } if id == t && state == dyes::BLUE as i16 | 16)));
         hold(&mut srv, dyes::dye(dyes::YELLOW), 1);
         srv.interact(1, t);
         assert_eq!(mob(&srv, t).pet.variant, dyes::BLUE, "tondu, il ne prend pas la teinture");

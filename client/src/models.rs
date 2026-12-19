@@ -213,34 +213,34 @@ pub struct Raw {
     pub leg: i8,
 }
 
-type Col = [u8; 3];
-const WHITE: Col = [255, 255, 255];
-const BLACK: Col = [28, 24, 36];
+pub(crate) type Col = [u8; 3];
+pub(crate) const WHITE: Col = [255, 255, 255];
+pub(crate) const BLACK: Col = [28, 24, 36];
 
 /// Boite droite.
-fn b(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col) {
+pub(crate) fn b(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col) {
     v.push(Raw { c: Vec3::from(c), h: Vec3::from(h), color, rot: Vec3::ZERO, pivot: Vec3::from(c), leg: 0 });
 }
 
 /// Boite inclinee de `rot` degres autour de son centre.
-fn r(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, rot: [f32; 3]) {
+pub(crate) fn r(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, rot: [f32; 3]) {
     v.push(Raw { c: Vec3::from(c), h: Vec3::from(h), color, rot: Vec3::from(rot), pivot: Vec3::from(c), leg: 0 });
 }
 
 /// La meme boite de chaque cote (x et -x).
-fn pair(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col) {
+pub(crate) fn pair(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col) {
     b(v, c, h, color);
     b(v, [-c[0], c[1], c[2]], h, color);
 }
 
 /// Deux boites inclinees, en miroir de part et d'autre.
-fn pair_r(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, rot: [f32; 3]) {
+pub(crate) fn pair_r(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, rot: [f32; 3]) {
     r(v, c, h, color, rot);
     r(v, [-c[0], c[1], c[2]], h, color, [rot[0], -rot[1], -rot[2]]);
 }
 
 /// Deux membres opposes qui se balancent autour de leur sommet ; `phase` inverse le pas.
-fn legs(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, phase: i8) {
+pub(crate) fn legs(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, phase: i8) {
     for (x, leg) in [(c[0], phase), (-c[0], -phase)] {
         let top = Vec3::new(x, c[1] + h[1], c[2]);
         v.push(Raw { c: Vec3::new(x, c[1], c[2]), h: Vec3::from(h), color, rot: Vec3::ZERO, pivot: top, leg });
@@ -248,7 +248,7 @@ fn legs(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, phase: i8) {
 }
 
 /// Comme `legs`, pour une piece attachee plus bas (sabot, chaussure) : `hip` est la hauteur de la hanche.
-fn feet(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, phase: i8, hip: f32) {
+pub(crate) fn feet(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, phase: i8, hip: f32) {
     for (x, leg) in [(c[0], phase), (-c[0], -phase)] {
         let pivot = Vec3::new(x, hip, c[2]);
         v.push(Raw { c: Vec3::new(x, c[1], c[2]), h: Vec3::from(h), color, rot: Vec3::ZERO, pivot, leg });
@@ -256,7 +256,7 @@ fn feet(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, phase: i8, hip: 
 }
 
 /// Deux yeux de face : blanc, iris, pupille et reflet.
-fn eyes(v: &mut Vec<Raw>, x: f32, y: f32, z: f32, size: f32, iris: Col) {
+pub(crate) fn eyes(v: &mut Vec<Raw>, x: f32, y: f32, z: f32, size: f32, iris: Col) {
     pair(v, [x, y, z], [size, size * 1.1, 0.004], WHITE);
     pair(v, [x, y - size * 0.1, z + 0.004], [size * 0.68, size * 0.9, 0.004], iris);
     pair(v, [x, y - size * 0.2, z + 0.008], [size * 0.36, size * 0.56, 0.004], BLACK);
@@ -1309,8 +1309,8 @@ const BOAT_WOOD: [u8; 3] = [210, 200, 190];
 
 /// La teinte qui donne a la barque le bois de son essence (son etat) : celle qui amene son bois clair a la couleur
 /// des planches. Le hinoki garde la fune de toujours.
-pub fn boat_tint(essence: u8) -> [u8; 3] {
-    if essence == shared::woods::HINOKI || essence > shared::woods::TAKE {
+pub fn boat_tint(essence: shared::woods::Essence) -> [u8; 3] {
+    if essence == shared::woods::HINOKI || (essence > shared::woods::TAKE && shared::woods::neuve(essence).is_none()) {
         return [214, 156, 107];
     }
     // Le radeau de bambou est peint de ses vraies couleurs.
@@ -1992,7 +1992,7 @@ fn villager(v: &mut Vec<Raw>) {
 /// (centre, demi-tailles, couleur) dans le repere de son modele.
 pub fn folk_boxes(state: i16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     use shared::trade as t;
-    let (prof, level) = ((state & 15) as u8, ((state >> 4) & 7) as u8);
+    let (prof, level) = ((state & 15) as t::Metier, ((state >> 4) & 7) as u8);
     let mut out = Vec::new();
     let apron = |c: [u8; 3]| ([0.0, 1.02, 0.157], [0.2, 0.25, 0.006], c);
     let ribbon = |c: [u8; 3]| ([0.0, 2.02, 0.0], [0.245, 0.02, 0.245], c);
@@ -3868,14 +3868,18 @@ fn pack(parts: &[Raw], density: f32, tall: usize) -> Option<Vec<[[usize; 4]; 6]>
 
 /// Peint la texture d'un modele dans l'atlas et renvoie ses boites avec leurs coordonnees de texture.
 pub fn bake(img: &mut Img, index: usize, parts: &[Raw]) -> Model {
-    let (ox, oy) = cell_origin(index);
+    bake_at(img, cell_origin(index), cell_height(index), index, parts)
+}
+
+/// La meme, dans la case qu'on lui donne (son coin, sa hauteur) ; `index` seme ses meches.
+pub fn bake_at(img: &mut Img, (ox, oy): (usize, usize), tall: usize, index: usize, parts: &[Raw]) -> Model {
     // Meme finesse que les blocs (32 pixels par bloc) si le modele tient dans sa case, sinon moins.
     let rects = [32.0, 24.0, 16.0, 12.0, 8.0, 6.0, 4.0]
         .into_iter()
-        .find_map(|d| pack(parts, d, cell_height(index)))
+        .find_map(|d| pack(parts, d, tall))
         .unwrap_or_else(|| vec![[[0, 0, 1, 1]; 6]; parts.len()]);
     // Seul le haut de la case, celui que le modele peint, est efface : les tuiles du bas restent.
-    let bottom = rects.iter().flatten().map(|r| r[1] + r[3]).max().unwrap_or(0).min(cell_height(index));
+    let bottom = rects.iter().flatten().map(|r| r[1] + r[3]).max().unwrap_or(0).min(tall);
     for y in 0..bottom {
         for x in 0..CELL {
             img.set_px(ox + x, oy + y, [0, 0, 0, 0]);
@@ -3888,7 +3892,7 @@ pub fn bake(img: &mut Img, index: usize, parts: &[Raw]) -> Model {
             for py in 0..h {
                 for px in 0..w {
                     // Pixel art en quatre tons francs : reflet, teinte, ombre, ombre profonde.
-                    let seed = (index * 1000 + k * 6 + f) as u32;
+                    let seed = index.wrapping_mul(1000).wrapping_add(k * 6 + f) as u32;
                     let big = w >= 8 && h >= 8;
                     let edge = (h as f32 * 0.62) as usize;
                     let mut tone = 1i32;

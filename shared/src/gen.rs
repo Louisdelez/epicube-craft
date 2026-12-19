@@ -274,21 +274,21 @@ pub fn column_pays(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
 /// Le pays d'une colonne : en generation 2, celui de son climat (les terres volcaniques prennent la moitie des pics
 /// de pierre) ; en generation 1, le pays type de son biome.
 /// G12 : les pays changes par `/remplir_biome` (fillbiome), par cases de 4 x 4 colonnes comme les cellules de biome de
-/// Minecraft : (graine, case x, case z) -> rang dans `pays::ALL`. Partages par le serveur et le client d'un meme
+/// Minecraft : (graine, case x, case z) -> numero du pays (`Pays::numero`). Partages par le serveur et le client d'un meme
 /// programme ; le client distant les recoit du serveur (`ServerMsg::Biomes`).
-static PAYS_SET: std::sync::OnceLock<std::sync::RwLock<std::collections::HashMap<(u32, i32, i32), u8>>> = std::sync::OnceLock::new();
+static PAYS_SET: std::sync::OnceLock<std::sync::RwLock<std::collections::HashMap<(u32, i32, i32), u32>>> = std::sync::OnceLock::new();
 static PAYS_ANY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn pays_set() -> &'static std::sync::RwLock<std::collections::HashMap<(u32, i32, i32), u8>> {
+fn pays_set() -> &'static std::sync::RwLock<std::collections::HashMap<(u32, i32, i32), u32>> {
     PAYS_SET.get_or_init(Default::default)
 }
 
 /// Change le pays d'une case de 4 x 4 colonnes (None : rendu a la graine).
 pub fn set_pays(seed: Seed, cell: (i32, i32), pays: Option<Pays>) {
     let mut m = pays_set().write().unwrap_or_else(|e| e.into_inner());
-    match pays.and_then(|p| crate::pays::ALL.iter().position(|q| *q == p)) {
+    match pays.map(Pays::numero) {
         Some(k) => {
-            m.insert((seed.n, cell.0, cell.1), k as u8);
+            m.insert((seed.n, cell.0, cell.1), k);
         }
         None => {
             m.remove(&(seed.n, cell.0, cell.1));
@@ -304,10 +304,10 @@ pub fn clear_pays(seed: Seed) {
     PAYS_ANY.store(!m.is_empty(), std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Les cases changees d'une graine : (case x, case z, rang dans `pays::ALL`).
-pub fn pays_cells(seed: Seed) -> Vec<(i32, i32, u8)> {
+/// Les cases changees d'une graine : (case x, case z, numero du pays).
+pub fn pays_cells(seed: Seed) -> Vec<(i32, i32, u32)> {
     let m = pays_set().read().unwrap_or_else(|e| e.into_inner());
-    let mut v: Vec<(i32, i32, u8)> = m.iter().filter(|(k, _)| k.0 == seed.n).map(|(k, p)| (k.1, k.2, *p)).collect();
+    let mut v: Vec<(i32, i32, u32)> = m.iter().filter(|(k, _)| k.0 == seed.n).map(|(k, p)| (k.1, k.2, *p)).collect();
     v.sort();
     v
 }
@@ -316,8 +316,8 @@ pub fn pays_cells(seed: Seed) -> Vec<(i32, i32, u8)> {
 pub fn pays_at(seed: Seed, x: i32, z: i32) -> Pays {
     if PAYS_ANY.load(std::sync::atomic::Ordering::Relaxed) {
         let m = pays_set().read().unwrap_or_else(|e| e.into_inner());
-        if let Some(k) = m.get(&(seed.n, x.div_euclid(4), z.div_euclid(4))) {
-            return crate::pays::ALL[*k as usize];
+        if let Some(p) = m.get(&(seed.n, x.div_euclid(4), z.div_euclid(4))).and_then(|k| Pays::du_numero(*k)) {
+            return p;
         }
     }
     natural_pays(seed, x, z)
@@ -439,14 +439,14 @@ pub struct Wood {
     /// La part des arbres qui portent un nid de mitsubachi, pour mille.
     pub bees: u32,
     /// Les formes d'arbre et leur poids ; `BARE` : l'essai ne donne rien.
-    pub mix: &'static [(u8, u32)],
+    pub mix: &'static [(tr::Forme, u32)],
 }
 
 /// Un essai qui ne donne pas d'arbre (les champignons geants et les arbres tombes de Minecraft, a venir).
-const BARE: u8 = 255;
+const BARE: tr::Forme = 255;
 /// G82 : un essai de l'erabliere de la generation 4 qui donne un peuplier couche (fallen_poplar_tree), a part des
 /// arbres tombes que donnent, une fois sur quatre-vingts, les arbres des autres bois.
-const FALLEN_KAEDE: u8 = 254;
+const FALLEN_KAEDE: tr::Forme = 254;
 /// Le bois le plus serre : la jungle de kusu et ses 50 essais par chunk (51 une fois sur dix).
 const DENSEST: u32 = 1957;
 
@@ -531,7 +531,7 @@ fn wood_mc(p: Pays) -> Option<&'static Wood> {
 
 impl Wood {
     /// La forme d'arbre que donne un tirage.
-    fn pick(&self, r: u32) -> Option<u8> {
+    fn pick(&self, r: u32) -> Option<tr::Forme> {
         let total: u32 = self.mix.iter().map(|m| m.1).sum();
         let mut k = (r / 10000) % total;
         for &(kind, weight) in self.mix {
@@ -702,7 +702,7 @@ fn mangrove_warmth(seed: Seed, x: i32, z: i32) -> bool {
 
 /// Un essai d'arbre sur cette colonne : (hauteur du sol, forme, bois, tirage). Reste a voir s'il est a l'ombre
 /// d'un autre (`shaded`).
-fn sprout(seed: Seed, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
+fn sprout(seed: Seed, x: i32, z: i32) -> Option<(i32, tr::Forme, &'static Wood, u32)> {
     if let Some(h) = rooted_satsuki(seed, x, z) {
         return Some((h, tr::SATSUKI, &SATSUKI_ROOTS, hash(x, 7, z, seed.n)));
     }
@@ -798,7 +798,7 @@ fn shaded(seed: Seed, x: i32, z: i32, wood: &Wood, r: u32) -> bool {
 }
 
 /// (hauteur du sol, forme, nid de mitsubachi) si un arbre debout pousse sur cette colonne.
-pub fn tree_at(seed: Seed, x: i32, z: i32) -> Option<(i32, u8, bool)> {
+pub fn tree_at(seed: Seed, x: i32, z: i32) -> Option<(i32, tr::Forme, bool)> {
     let (h, kind, wood, r) = sprout(seed, x, z)?;
     (!shaded(seed, x, z, wood, r) && fallen_of(seed, x, z, kind).is_none()).then(|| (h, kind, nested(seed, x, z, kind, wood)))
 }
@@ -806,7 +806,7 @@ pub fn tree_at(seed: Seed, x: i32, z: i32) -> Option<(i32, u8, bool)> {
 /// Un arbre tombe (FallenTreeFeature de la 26.3) : son essence, la longueur de son tronc couche (de, a), des
 /// lianes sur sa souche, des champignons sur son tronc (beni-tengu, shiitake).
 struct Fallen {
-    essence: u8,
+    essence: crate::woods::Essence,
     length: (i32, i32),
     vines: bool,
     mushrooms: (bool, bool),
@@ -821,7 +821,7 @@ const FALLEN_REACH: i32 = 18;
 /// `fallen_*_tree` parmi les arbres de chaque biome) : le hinoki, le shirakaba (le grand shirakaba des vieux bois,
 /// de 5 a 15), le sugi et le kusu ; ni les geants, ni les arbres des marais, de la savane de matsu et des autres
 /// essences.
-fn fallen_of(seed: Seed, x: i32, z: i32, kind: u8) -> Option<Fallen> {
+fn fallen_of(seed: Seed, x: i32, z: i32, kind: tr::Forme) -> Option<Fallen> {
     // G82 : le peuplier couche de l'erabliere (fallen_poplar_tree) : de 4 a 7, des shiitake sur le tronc, des
     // saru-no-koshikake a ses flancs.
     if kind == FALLEN_KAEDE {
@@ -921,7 +921,7 @@ fn fallen_trees(c: &mut Chunk, seed: Seed, x0: i32, z0: i32, grounds: &Grounds) 
     }
 }
 
-fn nested(seed: Seed, x: i32, z: i32, kind: u8, wood: &Wood) -> bool {
+fn nested(seed: Seed, x: i32, z: i32, kind: tr::Forme, wood: &Wood) -> bool {
     tr::bees(kind) && hash(x, 11, z, seed.n) % 1000 < wood.bees
 }
 
@@ -962,7 +962,7 @@ impl Grounds {
 /// le relief tel que le dessine `column` (le sol, et l'eau jusqu'au niveau de la mer, que son tronc traverse),
 /// sans rien d'autre autour de lui : chaque chunk le retrouve ainsi tout pareil, et n'en garde que ce qui tombe
 /// chez lui, dans l'air. Comme dans Minecraft, il ne pousse pas la ou le terrain ne lui laisse pas sa place.
-fn grow(seed: Seed, x: i32, z: i32, h: i32, kind: u8, grounds: &Grounds) -> Option<(tr::Tree, Rng)> {
+fn grow(seed: Seed, x: i32, z: i32, h: i32, kind: tr::Forme, grounds: &Grounds) -> Option<(tr::Tree, Rng)> {
     let mut rng = Rng::new((hash(x, 13, z, seed.n) as u64) << 32 | hash(x, 17, z, seed.n) as u64);
     // Les racines du hirugi voient la boue de la mangrove, ses quatre cases sous le sol.
     let rooted = matches!(kind, tr::HIRUGI | tr::TALL_HIRUGI);
@@ -1012,7 +1012,7 @@ fn cave(seed: Seed, x: i32, y: i32, z: i32) -> bool {
 /// etages (un bruit de couche, rapide en hauteur, les resserre autour de quelques niveaux), plus nombreuses en
 /// profondeur, jamais a moins de huit cases du sol ; et dans ces salles, des piliers de pierre, la ou un bruit etire
 /// en hauteur et un bruit de rarete le veulent.
-fn cave_deep(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> bool {
+pub(crate) fn cave_deep(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> bool {
     let (fx, fy, fz) = (x as f64, y as f64, z as f64);
     let n1 = noise3(fx * 0.035, fy * 0.05, fz * 0.035, seed.wrapping_add(20));
     if n1.abs() < 0.12 && noise3(fx * 0.035, fy * 0.05, fz * 0.035, seed.wrapping_add(21)).abs() < 0.12 {
@@ -1663,7 +1663,7 @@ fn ore_height(rng: &mut Rng, lo: i32, hi: i32, tri: bool) -> i32 {
 /// un amas a la forme de Minecraft (`rock_blob`), ne prend que la pierre, l'ardoise et les roches (dans l'ardoise et
 /// l'oya-ishi, le minerai garde la roche sombre) ; une case qui toucherait l'air y renonce selon sa timidite. On
 /// rejoue les amas des huit chunks voisins qui debordent sur celui-ci.
-fn ores_deep(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+pub(crate) fn ores_deep(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     let (x0, z0) = (cx * 16, cz * 16);
     let here = |p: [i32; 3]| (0..16).contains(&(p[0] - x0)) && (0..16).contains(&(p[2] - z0)) && (1..H as i32 - 1).contains(&p[1]);
     let airy = |c: &Chunk, p: [i32; 3]| {
@@ -2826,7 +2826,7 @@ fn dripleaf(c: &mut Chunk, lx: usize, y: usize, lz: usize, r: u32) {
 }
 
 /// Ravin : longue entaille etroite, large en haut, qui se resserre vers le fond.
-fn ravine(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> bool {
+pub(crate) fn ravine(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> bool {
     let top = (h - 7).min(114);
     if y < 40 || y > top {
         return false;
@@ -2840,7 +2840,7 @@ fn ravine(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> bool {
 }
 
 /// Niveau de la nappe souterraine sous cette colonne (0 = terrain sec).
-fn water_table(seed: Seed, x: i32, z: i32) -> i32 {
+pub(crate) fn water_table(seed: Seed, x: i32, z: i32) -> i32 {
     let (fx, fz) = (x as f64, z as f64);
     if noise2(fx * 0.01, fz * 0.01, seed.wrapping_add(25)) < 0.25 {
         return 0;
@@ -2966,7 +2966,7 @@ pub fn cavern(seed: Seed, x: i32, z: i32) -> Cavern {
     }
 }
 
-fn set_m(c: &mut Chunk, x: usize, y: usize, z: usize, b: B, m: u8) {
+pub(crate) fn set_m(c: &mut Chunk, x: usize, y: usize, z: usize, b: B, m: u8) {
     let i = idx(x, y, z);
     c.b[i] = b;
     c.m[i] = m;
@@ -4011,12 +4011,33 @@ pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) 
         (TORCH as crate::items::Id, 2, 5, 0.4),
         (items::BREAD, 1, 3, 0.3),
     ];
+    // Le coffre d'une maison d'Amerique.
+    let usa = {
+        use crate::apport as a;
+        [
+            (a::PAIN, 1, 4, 0.7),
+            (a::EPI_MAIS, 2, 6, 0.6),
+            (a::DOLLAR, 1, 5, 0.6),
+            (a::HARICOTS, 2, 6, 0.4),
+            (a::GRAINS_BLE, 2, 5, 0.4),
+            (a::COTON_FIL, 2, 6, 0.4),
+            (a::CUIR_BISON, 1, 2, 0.3),
+            (a::SEL, 2, 5, 0.3),
+            (items::IRON_INGOT, 1, 3, 0.3),
+            (a::PEMMICAN, 1, 3, 0.25),
+            (items::BOOK, 1, 2, 0.2),
+            (a::TURQUOISE, 1, 2, 0.15),
+            (a::COUTEAU, 1, 1, 0.1),
+            (a::LASSO, 1, 1, 0.08),
+        ]
+    };
     let ancient = table == crate::kurayami::LOOT_CITY;
     let camp_chest = table == st::LOOT_CAMP && dim == SURFACE;
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
     let special: Option<&[(crate::items::Id, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
         (ZENITH, _) => Some(&sky),
+        (_, crate::usa::villages::COFFRE) => Some(&usa),
         (_, st::LOOT_HOUSE) => Some(&house),
         (_, st::LOOT_SHRINE) => Some(&shrine),
         (_, st::LOOT_TOMB) => Some(&tomb),
@@ -4728,7 +4749,7 @@ fn hoodoo(seed: Seed, x: i32, z: i32, h: i32) -> i32 {
 /// client, qui dessine ainsi les memes blocs que les vrais chunks.
 pub fn ground_of(seed: Seed, x: i32, z: i32, h: i32, pays: Pays, steep: bool) -> (B, B, i32) {
     if let Some(s) = crate::terre::sol(seed.terre) {
-        return (s.dessus)(seed, h);
+        return (s.dessus)(seed, x, z, h, pays, steep);
     }
     let biome = pays.family();
     let shore = h <= seed.sea() + 1;
@@ -5933,7 +5954,7 @@ fn ice_features(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, lands: &[[Pays; 16]
 /// La neige du dessus (FreezeTopLayerFeature) : dans les plaines enneigees et sur les sommets, une couche de neige
 /// sur ce qui depasse le sol enneige, la ou elle tient et ou l'air est libre (les feuillages, les troncs, la roche) ;
 /// pas sur les herbes, qui prennent la place.
-fn freeze_top(c: &mut Chunk, seed: Seed, biomes: &[[Biome; 16]; 16], lands: &[[Pays; 16]; 16], hs: &[[i32; 16]; 16], (x0, z0): (i32, i32)) {
+pub(crate) fn freeze_top(c: &mut Chunk, seed: Seed, biomes: &[[Biome; 16]; 16], lands: &[[Pays; 16]; 16], hs: &[[i32; 16]; 16], (x0, z0): (i32, i32)) {
     for lz in 0..16 {
         for lx in 0..16 {
             let Some(y) = (1..H - 1).rev().find(|y| c.get(lx, *y, lz) != AIR) else { continue };
@@ -7213,7 +7234,7 @@ mod tests {
     #[ignore]
     fn census() {
         use std::collections::BTreeMap;
-        let mut area: BTreeMap<&str, (u32, u32, BTreeMap<u8, (u32, u32)>)> = BTreeMap::new();
+        let mut area: BTreeMap<&str, (u32, u32, BTreeMap<tr::Forme, (u32, u32)>)> = BTreeMap::new();
         for cz in -150..150 {
             for cx in -150..150 {
                 let (x, z) = (cx * 16 * 3, cz * 16 * 3);
@@ -7877,7 +7898,7 @@ mod tests {
             .expect("une erabliere");
         assert!(wood(seed, x, z, column(seed, x, z).1).is_some_and(|w| std::ptr::eq(w, &KAEDE_WOOD4)));
         // Les poids de trees_dappled_forest, sur les essais de la generation 4.
-        let mut tally: std::collections::HashMap<u8, usize> = std::collections::HashMap::new();
+        let mut tally: std::collections::HashMap<tr::Forme, usize> = std::collections::HashMap::new();
         for dz in -128..128 {
             for dx in -128..128 {
                 if let Some((_, kind, w, _)) = sprout(seed, x + dx, z + dz) {
@@ -7889,7 +7910,7 @@ mod tests {
         }
         let total: usize = tally.values().sum();
         assert!(total > 300, "{total} essais");
-        let share = |k: u8| *tally.get(&k).unwrap_or(&0) as f64 / total as f64;
+        let share = |k: tr::Forme| *tally.get(&k).unwrap_or(&0) as f64 / total as f64;
         for (k, w) in [(tr::KAEDE, 200.0), (tr::KAEDE_ORANGE, 240.0), (tr::KAEDE_GOLD, 90.0), (FALLEN_KAEDE, 120.0)] {
             assert!((share(k) - w / 677.0).abs() < 0.05, "{k} : {:.3} au lieu de {:.3}", share(k), w / 677.0);
         }

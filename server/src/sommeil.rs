@@ -443,6 +443,7 @@ impl Server {
     pub(crate) fn wake(&mut self, id: u32) {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some((head, slept)) = c.sleeping.take() else { return };
+        c.gestes.attend = 0;
         c.send(ServerMsg::Sleep { bed: None });
         let lit = c.sleep_dim;
         let (yaw, gone) = (c.yaw, c.dead || c.dim != lit);
@@ -468,6 +469,7 @@ impl Server {
                 self.sound(head, shared::proto::sound::BLOC, shared::proto::sound::BLOC_GOZA_QUITTEE);
             }
         }
+        self.range_sac(id);
         self.enter(back);
         // Ses neko se levent du futon, et lui laissent parfois un cadeau (voir `compagnons`).
         self.cat_gifts(id, slept);

@@ -135,7 +135,7 @@ fn far_block(b: B) -> Option<B> {
 
 /// Le bois et le feuillage : ce qui pousse sur le sol, pas le sol.
 fn grows(b: B) -> bool {
-    shared::woods::is_leaves(b) || (0..shared::woods::COUNT).any(|e| shared::woods::log(e) == b)
+    shared::woods::is_leaves(b) || shared::woods::is_log(b)
 }
 
 fn fluid(b: B) -> bool {
@@ -245,8 +245,11 @@ fn unit(n: u64) -> f64 {
 }
 
 /// La hauteur et le rayon du houppier d'une forme d'arbre (`shared::trees`), a peu pres.
-fn tree_size(kind: u8) -> (i32, i32) {
+fn tree_size(kind: shared::trees::Forme) -> (i32, i32) {
     use shared::trees as tr;
+    if let Some(t) = shared::trees::taille(kind) {
+        return t;
+    }
     match kind {
         tr::GREAT_HINOKI => (11, 4),
         tr::MARSH_HINOKI => (7, 3),
@@ -273,29 +276,34 @@ fn tree_size(kind: u8) -> (i32, i32) {
 /// un arbre type de son bois la remplit, selon la part du sol que le bois couvre ; plus fine, chaque arbre a sa
 /// place, sur une grille de 4 blocs.
 fn trees(seed: Seed, col: &mut Column, x: i32, z: i32, w: i32, ground: i32, pays: Pays) {
-    let Some(wood) = shared::gen::wood(seed, x + w / 2, z + w / 2, pays.family()) else {
-        return;
+    // Les arbres du Japon suivent ses bois ; ceux d'un autre pays, sa contree.
+    let (tries, mix) = match shared::terre::sol(seed.terre) {
+        Some(s) => (s.arbres)(pays),
+        None => match shared::gen::wood(seed, x + w / 2, z + w / 2, pays.family()) {
+            Some(wood) => (wood.tries, wood.mix),
+            None => return,
+        },
     };
-    let real = |m: &&(u8, u32)| m.0 < shared::trees::KINDS;
-    let total: u32 = wood.mix.iter().filter(real).map(|m| m.1).sum();
-    let all: u32 = wood.mix.iter().map(|m| m.1).sum();
+    let real = |m: &&(shared::trees::Forme, u32)| m.0 < shared::trees::KINDS || m.0 >= shared::trees::AILLEURS;
+    let total: u32 = mix.iter().filter(real).map(|m| m.1).sum();
+    let all: u32 = mix.iter().map(|m| m.1).sum();
     if total == 0 || all == 0 {
         return;
     }
     // Les arbres par colonne (les essais qui donnent un arbre).
-    let density = wood.tries as f64 / 10_000.0 * total as f64 / all as f64;
-    let choose = |n: u64| -> u8 {
+    let density = tries as f64 / 10_000.0 * total as f64 / all as f64;
+    let choose = |n: u64| -> shared::trees::Forme {
         let mut k = (unit(n) * total as f64) as u32;
-        for &(kind, weight) in wood.mix.iter().filter(real) {
+        for &(kind, weight) in mix.iter().filter(real) {
             if k < weight {
                 return kind;
             }
             k -= weight;
         }
-        wood.mix[0].0
+        mix[0].0
     };
     let s = seed.n as u64 ^ 0x7ee5_f00d;
-    let mut best: Option<(i32, i32, u8, bool)> = None;
+    let mut best: Option<(i32, i32, shared::trees::Forme, bool)> = None;
     if w >= 8 {
         let n = hash(s, x.div_euclid(w), z.div_euclid(w));
         let kind = choose(n.rotate_left(17));

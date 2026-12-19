@@ -656,7 +656,7 @@ mod tests {
             if srv.mobs.iter().all(|m| m.id != v) {
                 let t0 = primed_at.expect("amorce avant de sauter");
                 assert!((80..=82).contains(&(t - t0)), "quatre secondes de meche : {}", t - t0);
-                assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == v && state > 0)));
+                assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state, .. } if id == v && state > 0)));
                 // Les rails et ce qui les porte ont resiste.
                 assert_eq!(srv.world.get([10, 301, 8]).map(|b| b.0), Some(ACTIVATOR_RAIL));
                 return;

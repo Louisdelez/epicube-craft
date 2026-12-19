@@ -11,7 +11,6 @@
 use crate::gen::Biome;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
-#[repr(u8)]
 pub enum Pays {
     Plains,
     SunflowerPlains,
@@ -69,9 +68,63 @@ pub enum Pays {
     Volcano,
     /// G18 : le vide celeste (the_void) : ni pluie, ni creature, ni decor ; le pays du monde tatami du meme nom.
     Void,
+    /// Une contree d'un autre pays que le Japon : son numero, a partir de `registre::PAYS`. Sa fiche (`Contree`) est
+    /// dans celle de son pays (`terre::Nation::contrees`) : autant de pays et de contrees qu'on veut, sans toucher ici.
+    Autre(u32),
 }
 
 use Pays::*;
+
+/// La fiche d'une contree : ce que le jeu demande a un pays de la surface. Son sol, ses arbres et ses plantes sont a
+/// son pays (`usa::contrees`).
+pub struct Contree {
+    pub numero: u32,
+    /// Le mot des commandes (« foret_de_trembles »).
+    pub mot: &'static str,
+    pub nom: &'static str,
+    /// La famille du Japon la plus proche : elle choisit la musique, les sons et les vieux reglages qui comptent par
+    /// famille.
+    pub famille: Biome,
+    pub temperature: f32,
+    pub humidite: f32,
+    /// Il y pleut (ou neige).
+    pub pluie: bool,
+    pub mer: bool,
+    pub herbe: u32,
+    pub feuillage: u32,
+    pub eau: u32,
+    /// Le brouillard sous l'eau.
+    pub fond: u32,
+}
+
+const fn octets(c: u32) -> [u8; 3] {
+    [(c >> 16) as u8, (c >> 8) as u8, c as u8]
+}
+
+/// Les fiches de toutes les contrees des autres pays, rangees par numero.
+fn fiches() -> &'static [Option<&'static Contree>] {
+    static T: std::sync::OnceLock<Vec<Option<&'static Contree>>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let toutes = || crate::terre::NATIONS.iter().flat_map(|n| n.contrees);
+        let n = toutes().map(|c| c.numero - crate::registre::PAYS + 1).max().unwrap_or(0);
+        let mut v = vec![None; n as usize];
+        for c in toutes() {
+            v[(c.numero - crate::registre::PAYS) as usize] = Some(c);
+        }
+        v
+    })
+}
+
+/// La fiche de la contree de ce numero.
+#[inline]
+pub fn contree(numero: u32) -> Option<&'static Contree> {
+    fiches().get(numero.checked_sub(crate::registre::PAYS)? as usize).copied().flatten()
+}
+
+/// Toutes les contrees du jeu : celles du Japon, puis celles des autres pays.
+pub fn toutes() -> impl Iterator<Item = Pays> {
+    ALL.into_iter().chain(fiches().iter().flatten().map(|c| Autre(c.numero)))
+}
 
 pub const ALL: [Pays; 54] = [
     Plains,
@@ -136,8 +189,31 @@ pub const COOLING_Y: i32 = 144;
 pub const FREEZING: f32 = 0.15;
 
 impl Pays {
+    /// Son numero, le meme pour toujours : son rang dans `ALL` pour le Japon, celui de sa fiche ailleurs.
+    pub fn numero(self) -> u32 {
+        match self {
+            Autre(n) => n,
+            p => ALL.iter().position(|q| *q == p).unwrap_or(0) as u32,
+        }
+    }
+
+    /// La contree de ce numero.
+    pub fn du_numero(n: u32) -> Option<Pays> {
+        ALL.get(n as usize).copied().or_else(|| contree(n).map(|c| Autre(c.numero)))
+    }
+
+    /// La fiche d'une contree d'un autre pays que le Japon.
+    #[inline]
+    pub fn fiche(self) -> Option<&'static Contree> {
+        match self {
+            Autre(n) => contree(n),
+            _ => None,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
+            Autre(_) => self.fiche().map_or("Contrée inconnue", |c| c.nom),
             Plains => "Plaine de susuki",
             SunflowerPlains => "Plaine de himawari",
             SnowyPlains => "Champs de neige",
@@ -198,6 +274,7 @@ impl Pays {
     /// La famille qui porte encore le sol, les plantes et les creatures.
     pub fn family(self) -> Biome {
         match self {
+            Autre(_) => self.fiche().map_or(Biome::Plains, |c| c.famille),
             Plains | SunflowerPlains | Meadow | Savanna | SavannaPlateau | WindsweptSavanna | River | Beach | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | MushroomFields | Void => Biome::Plains,
             Forest | FlowerForest | BirchForest | OldGrowthBirchForest | DarkForest | PaleGarden | CherryGrove => Biome::Forest,
             DappledForest => Biome::Maple,
@@ -240,6 +317,7 @@ impl Pays {
     /// bleute au jardin pale.
     pub fn water_fog(self) -> u32 {
         match self {
+            Autre(_) => self.fiche().map_or(0x050533, |c| c.fond),
             WarmOcean => 0x041F33,
             LukewarmOcean | DeepLukewarmOcean => 0x041633,
             Swamp => 0x232317,
@@ -253,6 +331,7 @@ impl Pays {
     /// La temperature de base.
     pub fn temperature(self) -> f32 {
         match self {
+            Autre(_) => self.fiche().map_or(0.8, |c| c.temperature),
             Desert | Savanna | SavannaPlateau | WindsweptSavanna | Badlands | ErodedBadlands | WoodedBadlands | Volcano => 2.0,
             StonyPeaks => 1.0,
             Jungle | SparseJungle | BambooJungle => 0.95,
@@ -276,6 +355,7 @@ impl Pays {
     /// L'humidite (downfall).
     pub fn downfall(self) -> f32 {
         match self {
+            Autre(_) => self.fiche().map_or(0.4, |c| c.humidite),
             Desert | Savanna | SavannaPlateau | WindsweptSavanna | Badlands | ErodedBadlands | WoodedBadlands | Volcano => 0.0,
             MushroomFields => 1.0,
             Swamp | MangroveSwamp | Jungle | SnowySlopes | FrozenPeaks | JaggedPeaks => 0.9,
@@ -289,6 +369,9 @@ impl Pays {
 
     /// Il pleut (ou neige) dans ce pays.
     pub fn rains(self) -> bool {
+        if let Some(c) = self.fiche() {
+            return c.pluie;
+        }
         !matches!(self, Desert | Savanna | SavannaPlateau | WindsweptSavanna | Badlands | ErodedBadlands | WoodedBadlands | Volcano | Void)
     }
 
@@ -312,6 +395,7 @@ impl Pays {
     /// vert vif, lu par la temperature et l'humidite ; quelques pays ont la leur.
     pub fn grass_color(self) -> [u8; 3] {
         match self {
+            Autre(_) => self.fiche().map_or([0x91, 0xbd, 0x59], |c| octets(c.herbe)),
             Swamp => [0x6a, 0x70, 0x39],
             MangroveSwamp => [0x6a, 0x70, 0x39],
             Badlands | ErodedBadlands | WoodedBadlands => [0x90, 0x81, 0x4d],
@@ -327,6 +411,7 @@ impl Pays {
     /// La couleur du feuillage (des hinoki, kusu, matsu, keyaki, hirugi et des lianes tsuta).
     pub fn foliage_color(self) -> [u8; 3] {
         match self {
+            Autre(_) => self.fiche().map_or([0x77, 0xab, 0x2f], |c| octets(c.feuillage)),
             Swamp => [0x6a, 0x70, 0x39],
             MangroveSwamp => [0x8d, 0xb1, 0x27],
             Badlands | ErodedBadlands | WoodedBadlands => [0x9e, 0x81, 0x4d],
@@ -340,6 +425,7 @@ impl Pays {
     /// La couleur de l'eau.
     pub fn water_color(self) -> [u8; 3] {
         match self {
+            Autre(_) => self.fiche().map_or([0x3f, 0x76, 0xe4], |c| octets(c.eau)),
             WarmOcean => [0x43, 0xd5, 0xee],
             LukewarmOcean | DeepLukewarmOcean => [0x45, 0xad, 0xf2],
             ColdOcean | DeepColdOcean | SnowyTaiga | SnowyBeach => [0x3d, 0x57, 0xd6],
@@ -367,7 +453,7 @@ impl Pays {
     }
 
     pub fn is_ocean(self) -> bool {
-        matches!(self, Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | FrozenOcean | DeepFrozenOcean)
+        self.fiche().is_some_and(|c| c.mer) || matches!(self, Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | FrozenOcean | DeepFrozenOcean)
     }
 }
 

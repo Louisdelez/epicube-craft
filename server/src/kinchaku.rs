@@ -59,7 +59,7 @@ pub(crate) fn click(bags: &mut HashMap<u64, Vec<Stack>>, t: &mut Slot, cur: &mut
                 let mut list = contents(bags, &bag);
                 let n = {
                     let w = |k: u64| weight_of(bags, k);
-                    kc::insert(&mut list, &mut st, &w)
+                    kc::range(bag.id, &mut list, &mut st, &w)
                 };
                 if n == 0 {
                     return Some(S_FAIL);
@@ -83,7 +83,7 @@ pub(crate) fn click(bags: &mut HashMap<u64, Vec<Stack>>, t: &mut Slot, cur: &mut
                 let mut list = contents(bags, &bag);
                 let n = {
                     let w = |k: u64| weight_of(bags, k);
-                    kc::insert(&mut list, &mut st, &w)
+                    kc::range(bag.id, &mut list, &mut st, &w)
                 };
                 if n == 0 {
                     return Some(S_FAIL);
@@ -120,7 +120,7 @@ impl Server {
     pub(crate) fn unbag(&mut self, id: u32) {
         let tick = self.tick;
         let Some(c) = self.clients.get_mut(&id) else { return };
-        let Some(bag) = c.inv[c.sel].filter(|s| kc::is(s.id) && s.art != 0) else { return };
+        let Some(bag) = c.inv[c.sel].filter(|s| kc::is(s.id) && s.id != shared::apport::ATLAS && s.art != 0) else { return };
         if c.dead {
             return;
         }

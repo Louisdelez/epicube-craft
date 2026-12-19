@@ -107,7 +107,7 @@ impl crate::tour::Tour<'_> {
         let state = m.chochin.state();
         if state != m.chochin.shown {
             m.chochin.shown = state;
-            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+            acts.push(Act::Send(ServerMsg::MobState { id: m.id, state, metier: 0 }));
         }
         lit
     }

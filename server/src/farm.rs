@@ -308,7 +308,17 @@ impl Server {
         if let Some(took) = self.yomi_fertilize(pos, b, m) {
             return took;
         }
+        // L'engrais hate une culture, il ne sauve pas celle dont la terre ne veut pas.
+        if matches!(b, WHEAT | CARROT | SOY | STEM | SUIKA_STEM | KABU | TEA | KOKEMOMO) && self.terre_refuse(pos, b).is_some() {
+            return false;
+        }
         match b {
+            _ if shared::apport::culture_de(b) => {
+                let gain = self.rng.range(2, 6) as u8;
+                if self.terre_refuse(pos, b).is_some() || !self.champ_grandit(pos, gain) {
+                    return false;
+                }
+            }
             // Comme la poudre d'os : 2 a 5 stades d'un coup.
             WHEAT | CARROT | SOY | STEM | SUIKA_STEM if crop_stage(m) < CROP_RIPE => {
                 let gain = self.rng.range(2, 6) as u8;

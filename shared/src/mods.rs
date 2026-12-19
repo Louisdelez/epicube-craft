@@ -43,16 +43,17 @@ pub const MORE_BLOCKS: crate::blocks::B = crate::registre::LIBRE;
 /// Les objets de mods suivants : a partir d'ici (un bloc et un objet n'ont jamais le meme numero).
 pub const MORE_ITEMS: crate::items::Id = crate::registre::BLOCS_END;
 
-/// Vrai si `b` est un bloc decrit par ses donnees (`BlockDef`) : celui d'un pays ou d'un mod.
+/// Vrai si `b` est un bloc decrit par ses donnees (`BlockDef`) : celui d'un mod, ou d'un pays ajoute par la partie. Les
+/// blocs des pays du jeu ont leurs tables (`apport`).
 #[inline]
 pub fn is_mod_block(b: crate::blocks::B) -> bool {
-    (FIRST_BLOCK..=LAST_BLOCK).contains(&b) || b >= crate::blocks::ORIGINE_END
+    (FIRST_BLOCK..=LAST_BLOCK).contains(&b) || b >= crate::blocks::ORIGINE_END && !crate::apport::est_bloc(b) && !crate::apport::est_objet(b)
 }
 
 /// Vrai si `id` peut etre un objet decrit par ses donnees (`ItemDef`) : celui d'un pays ou d'un mod.
 #[inline]
 pub fn is_mod_item(id: crate::items::Id) -> bool {
-    (FIRST_ITEM..FIRST_ITEM + ITEMS).contains(&id) || id >= crate::blocks::ORIGINE_END
+    (FIRST_ITEM..FIRST_ITEM + ITEMS).contains(&id) || id >= crate::blocks::ORIGINE_END && !crate::apport::est_objet(id) && !crate::apport::est_bloc(id)
 }
 /// Tuiles reservees aux textures des mods : elles occupent un second carre, sous l'atlas du jeu.
 pub const FIRST_TILE: crate::blocks::Tile = 1024;
@@ -746,6 +747,9 @@ pub fn with_item<R>(id: crate::items::Id, f: impl FnOnce(&ItemDef) -> R) -> Opti
 pub fn with_mob<R>(skin: u32, f: impl FnOnce(&MobDef) -> R) -> Option<R> {
     if skin == 0 {
         return None;
+    }
+    if let Some(d) = crate::usa::betes::def(skin) {
+        return Some(f(d));
     }
     catalogue(|c| c.content.mobs.get(*c.creatures.get(&skin)? as usize).map(f))
 }

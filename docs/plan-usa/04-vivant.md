@@ -140,3 +140,12 @@ Les bêtes des bûcherons viennent du livre de William T. Cox (1910), dans le do
 | **V17** | Les rares : Cavalier, Diable du New Jersey, Bigfoot, Snallygaster, automate d'acier, et le Mothman s'il est gardé | V15 | idem |
 | **V18** | Boss : la Baleine blanche | V12 | un combat seul ou à plusieurs |
 | **V19** | Boss : le Marteau à vapeur | T9 | idem ; sa défaite donne le marteau de John Henry |
+
+**Les choix faits en programmant (V1, V3, V8, V9 et V15) :**
+
+- Un climat est une température et une humidité. Une culture s'y **plaît** (vitesse entière), y **survit** (quatre fois plus lente) ou n'y **prend pas** (la graine reste en main). Au Japon, toute culture japonaise se plaît partout, comme avant.
+- Le bison charge qui le frappe, et qui l'approche à moins de 4 blocs et demi les mains vides. Une région de 512 blocs de côté perd ses troupeaux après 24 bêtes tuées ; quatre bisons nés d'un élevage les font revenir.
+- Les bêtes de ferme naissent sur leur terre, jamais seules au Japon ; elles passent le portail en laisse.
+- L'épouvantail fuit le feu, les torches et qui en tient une. Le mineur fantôme ne montre un filon qu'une fois toutes les cinq minutes par joueur.
+- Une nuit mesurée sur le même temps : 41 monstres au Japon, 40 aux USA. Deux cents bisons coûtent une milliseconde par tick.
+- Les eaux américaines n'ont pas encore de poissons : ils viennent au lot V12.

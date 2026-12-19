@@ -349,6 +349,13 @@ impl crate::tour::Tour<'_> {
                             m.bee.crops += 1;
                             break;
                         }
+                        // Une culture d'Amerique, sauf le mais qui va changer de taille.
+                        let st = crop_stage(cm);
+                        if shared::apport::culture_de(b) && cm & DOOR_UPPER == 0 && st < CROP_RIPE && shared::usa::cultures::double_des(b).is_none() && self.srv.terre_refuse(q, b).is_none() {
+                            self.poser(q, b, crop_meta(st + 1));
+                            m.bee.crops += 1;
+                            break;
+                        }
                     }
                 }
             }

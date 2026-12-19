@@ -31,6 +31,8 @@ pub struct Dials {
     /// Le point d'apparition, et son pays.
     pub spawn: ([i32; 3], shared::terre::Terre),
     pub death: Option<[i32; 4]>,
+    /// Le portail entre pays le plus proche, pour la boussole des deux rives.
+    pub rive: Option<[i32; 3]>,
     pub time: f64,
     pub t: f64,
 }
@@ -38,6 +40,10 @@ pub struct Dials {
 impl Dials {
     /// L'angle de l'aiguille de cette pile (0 en haut, positif vers la droite), si elle en a une.
     pub fn needle(&self, st: &Stack) -> Option<f32> {
+        if st.id == shared::apport::BOUSSOLE_RIVES {
+            use shared::hoiban::{bearing, spin};
+            return Some(self.rive.map_or_else(|| spin(self.t), |p| bearing(self.pos, self.yaw, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5])) as f32);
+        }
         shared::hoiban::needle(st.id, (st.art, st.plus), self.pos, self.yaw, self.dim, self.spawn, self.death, self.time, self.t).map(|a| a as f32)
     }
 }
@@ -280,6 +286,7 @@ impl Ui {
         let rgb = |c: u32| [((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0, 1.0];
         let (case, face, mark, tip, tail) = match id {
             items::TAMASHII_HOIBAN => (0x2A4A58, 0x14202A, 0x4A8A98, 0x70F0E0, 0x2A6A70),
+            shared::apport::BOUSSOLE_RIVES => (0x3FA7A0, 0xF2E8D0, 0x1F6E6A, 0xB02438, 0x2A4E9A),
             items::WADOKEI => (0x2A1A14, 0xF2E6C8, 0xB0303A, 0xE0B040, 0xE0B040),
             _ => (0xB8903A, 0xF2E8D0, 0x7A5A20, 0xD03030, 0xE8E8EC),
         };

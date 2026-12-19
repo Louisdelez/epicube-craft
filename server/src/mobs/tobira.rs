@@ -46,10 +46,14 @@ impl crate::tour::Tour<'_> {
                 }
             }
         }
+        // Le corps encore dans l'embrasure : refermer maintenant le repousserait d'ou il vient.
+        let (hw, _) = m.dims();
+        let at = m.pos;
+        let dedans = |d: [i32; 3]| (d[0] as f64) < at.x + hw && at.x - hw < d[0] as f64 + 1.0 && (d[2] as f64) < at.z + hw && at.z - hw < d[2] as f64 + 1.0 && (at.y - d[1] as f64).abs() < 2.0;
         let center = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
         let doors = std::mem::take(&mut m.doors);
         for d in doors {
-            if here.contains(&d) {
+            if here.contains(&d) || dedans(d) {
                 m.doors.push(d);
                 continue;
             }

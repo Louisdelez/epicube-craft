@@ -30,7 +30,7 @@ pub const END: Id = FIRST + KINDS.len() as Id;
 
 /// Toutes les creatures qui ont un ema : celles de `KINDS`, puis l'ittan-momen (G10).
 pub fn all_kinds() -> impl Iterator<Item = mk::Espece> {
-    KINDS.iter().copied().chain([ITTAN_MOMEN])
+    KINDS.iter().copied().chain([ITTAN_MOMEN]).chain(crate::usa::betes::toutes())
 }
 
 /// La creature d'un ema.
@@ -39,6 +39,9 @@ pub fn kind_of(id: Id) -> Option<mk::Espece> {
     if id == crate::momen::EMA {
         return Some(ITTAN_MOMEN);
     }
+    if id >= crate::registre::PAYS {
+        return crate::apport::ema(id);
+    }
     (FIRST..END).contains(&id).then(|| KINDS[(id - FIRST) as usize])
 }
 
@@ -46,6 +49,9 @@ pub fn kind_of(id: Id) -> Option<mk::Espece> {
 pub fn ema(kind: crate::mobs::Espece) -> Option<Id> {
     if kind == ITTAN_MOMEN {
         return Some(crate::momen::EMA);
+    }
+    if crate::usa::betes::fiche(kind).is_some() {
+        return Some(crate::apport::EMAS + kind - crate::registre::PAYS);
     }
     KINDS.iter().position(|k| *k == kind).map(|i| FIRST + i as Id)
 }
@@ -59,7 +65,7 @@ pub fn name(id: Id) -> Option<String> {
 
 /// Une creature qui peut etre petite (AgeableMob, et les morts-vivants et le peuple sanglier qui le peuvent aussi).
 pub fn can_be_baby(kind: crate::mobs::Espece) -> bool {
-    mk::age_lockable(kind) || matches!(kind, ITTAN_MOMEN | VILLAGER | HONE_UMA | KUSARE_UMA | ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO | INOSHISHI_BITO | YAMA_INOSHISHI)
+    mk::age_lockable(kind) || kind < crate::registre::PAYS && matches!(kind, ITTAN_MOMEN | VILLAGER | HONE_UMA | KUSARE_UMA | ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO | INOSHISHI_BITO | YAMA_INOSHISHI)
 }
 
 /// La case ou parait la creature : la case visee si on la traverse, sinon celle de devant la face visee.

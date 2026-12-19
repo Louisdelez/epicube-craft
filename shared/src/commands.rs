@@ -371,6 +371,8 @@ fn plain_items() -> impl Iterator<Item = Id> {
         .chain((items::EXTRA_BASE..items::EXTRA_END).filter(|id| *id != items::LOCKED_SLOT))
         .chain(items::wood_funes())
         .chain(items::LATE_BASE..items::LATE_END)
+        // Ceux des pays (voir `apport`).
+        .chain(crate::apport::objets())
 }
 
 /// Ce que le jeu lui-meme donne a tenir, sans les mods : ses blocs posables, puis ses objets.
@@ -404,13 +406,13 @@ pub fn item_from(word: &str) -> Option<Id> {
     if let Some(id) = game_words().0.get(&word) {
         return Some(*id);
     }
-    crate::mods::item_by_word(&word).or_else(|| old_word(&word))
+    crate::mods::item_by_word(&word).or_else(|| old_word(&word)).or_else(|| crate::apport::par_mot_nu(&word))
 }
 
 /// Le bloc du jeu designe par ce mot, posable ou non (l'eau, le feu) ; pas ceux des mods.
 pub fn block_from(word: &str) -> Option<crate::blocks::B> {
     let word = plain(word);
-    game_words().1.get(&word).copied().or_else(|| old_word(&word))
+    game_words().1.get(&word).copied().or_else(|| old_word(&word)).or_else(|| crate::apport::par_mot_nu(&word).filter(|b| crate::blocks::is_block_item(*b)))
 }
 
 /// Le mot de chaque objet et de chaque bloc du jeu, calcule une fois : chercher par son nom ne relit pas tout le
@@ -464,12 +466,12 @@ pub fn hour_from(word: &str) -> Option<f64> {
 
 /// Le mot d'une creature (celui de `/invoquer`), ou « creature ».
 pub fn mob_word(kind: crate::mobs::Espece) -> &'static str {
-    MOBS.iter().find(|m| m.1 == kind).map_or("creature", |m| m.0)
+    MOBS.iter().find(|m| m.1 == kind).map(|m| m.0).or_else(|| crate::usa::betes::fiche(kind).map(|b| b.mot)).unwrap_or("creature")
 }
 
 pub fn mob_from(word: &str) -> Option<crate::mobs::Espece> {
     let word = plain(word);
-    MOBS.iter().find(|m| m.0 == word).map(|m| m.1).or(match word.as_str() {
+    MOBS.iter().find(|m| m.0 == word).map(|m| m.1).or_else(|| crate::usa::betes::toutes().find(|e| crate::usa::betes::fiche(*e).is_some_and(|b| b.mot == word))).or(match word.as_str() {
         // G17 : les entites techniques gardent aussi leur nom de Minecraft, que les cartes ecrivent partout.
         "marker" => Some(mk::SHIRUSHI),
         "interaction" => Some(mk::SAWARI),
@@ -502,7 +504,7 @@ fn options(arg: Arg, players: &[String]) -> Vec<String> {
         Arg::Block => crate::blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).map(item_word).collect(),
         Arg::Rule => crate::gamerules::DEFS.iter().map(|d| d.key.to_string()).collect(),
         Arg::Coord => vec!["~".to_string()],
-        Arg::Mob => MOBS.iter().map(|m| m.0.to_string()).collect(),
+        Arg::Mob => MOBS.iter().map(|m| m.0.to_string()).chain(crate::usa::betes::BETES.iter().map(|b| b.mot.to_string())).collect(),
         Arg::Weather => own(&WEATHERS),
         Arg::Effect => std::iter::once("retirer".to_string()).chain(crate::effects::DEFS.iter().map(|d| d.key.to_string())).collect(),
         Arg::Place => players.to_vec(),
