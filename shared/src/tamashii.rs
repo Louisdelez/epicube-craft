@@ -58,7 +58,7 @@ pub fn emit(b: B, m: u8) -> Option<u8> {
 }
 
 /// La tuile d'une face d'un bloc des âmes. Faces : 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z.
-pub fn tile(b: B, m: u8, f: usize) -> Option<u16> {
+pub fn tile(b: B, m: u8, f: usize) -> Option<crate::blocks::Tile> {
     use crate::blocks::t;
     Some(match b {
         TORCH => t::TAMASHII0,
@@ -68,7 +68,7 @@ pub fn tile(b: B, m: u8, f: usize) -> Option<u16> {
         IRORI if f != 2 => t::IRORI_SIDE,
         IRORI if m & 1 == 1 => t::TAMASHII1,
         IRORI => t::IRORI_TOP,
-        ANCHOR if f == 2 => t::TAMASHII1 + 2 + charge(m) as u16,
+        ANCHOR if f == 2 => t::TAMASHII1 + 2 + charge(m) as crate::blocks::Tile,
         ANCHOR if f == 3 => t::TAMASHII1 + 7,
         ANCHOR => t::TAMASHII1 + 1,
         _ => return None,

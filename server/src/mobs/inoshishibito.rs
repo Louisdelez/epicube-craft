@@ -87,7 +87,7 @@ pub(crate) struct Hito {
 }
 
 /// L'inoshishi-bito et l'inoshishi-musha.
-pub(crate) fn piglin(kind: u8) -> bool {
+pub(crate) fn piglin(kind: shared::mobs::Espece) -> bool {
     mk::piglin_kind(kind)
 }
 
@@ -102,14 +102,14 @@ pub(crate) fn axe() -> Stack {
 }
 
 /// Une piece d'armure d'or.
-pub(crate) fn golden(id: u16) -> bool {
+pub(crate) fn golden(id: shared::items::Id) -> bool {
     items::armor(id).is_some_and(|(_, tier)| tier == 3)
 }
 
 /// G23 : ce qu'il aime (le mot-cle `piglin_loved`) : les minerais d'or, le bloc d'or, la sumi doree, le plateau de
 /// balance leger, le lingot, le bonsho, le wadokei, le daikon dore, le kabocha dore, les kin-ringo, l'armure, les
 /// outils, le hoko et le bajo d'or, l'armure d'omugai d'or, l'or brut et son bloc, le kin-tanpopo.
-pub(crate) fn loved(id: u16) -> bool {
+pub(crate) fn loved(id: shared::items::Id) -> bool {
     use shared::blocks as b;
     golden(id)
         || items::tool(id).is_some_and(|(_, tier)| tier == 6)
@@ -117,7 +117,7 @@ pub(crate) fn loved(id: u16) -> bool {
             id,
             items::GOLD_INGOT | items::RAW_GOLD | items::GOLDEN_DAIKON | items::GOLDEN_KABOCHA | items::KIN_RINGO | items::KIN_RINGO_KAMI | items::WADOKEI | items::BAJO_GOLD | items::HOKO_GOLD | items::OMUGAI_YOROI_GOLD
         )
-        || [b::GOLD_ORE, b::GOLD_BLOCK, b::RAW_GOLD_BLOCK, b::LIGHT_PLATE, b::BONSHO, shared::flowers::KIN_TANPOPO, shared::ishi::block(shared::ishi::SUMI_DORE)].iter().any(|&k| k as u16 == id)
+        || [b::GOLD_ORE, b::GOLD_BLOCK, b::RAW_GOLD_BLOCK, b::LIGHT_PLATE, b::BONSHO, shared::flowers::KIN_TANPOPO, shared::ishi::block(shared::ishi::SUMI_DORE)].iter().any(|&k| k as shared::items::Id == id)
 }
 
 /// G23 : il range ce qu'il a admire (PiglinAi.stopHoldingOffHandItem) : il revet la piece d'or qui manque a son
@@ -185,16 +185,16 @@ pub(crate) fn barter(rng: &mut Rng) -> Stack {
         6 => Stack::new(items::PEARL, n(rng, 2, 4)),
         7 => Stack::new(items::STRING, n(rng, 3, 9)),
         8 => Stack::new(shared::yomi::SEKIEI, n(rng, 5, 12)),
-        9 => Stack::new(OBSIDIAN as u16, 1),
-        10 => Stack::new(shared::tamashii::NAMIDA as u16, n(rng, 1, 3)),
+        9 => Stack::new(OBSIDIAN as shared::items::Id, 1),
+        10 => Stack::new(shared::tamashii::NAMIDA as shared::items::Id, n(rng, 1, 3)),
         11 => Stack::new(items::HIDAMA, 1),
         12 => Stack::new(items::LEATHER, n(rng, 2, 4)),
-        13 => Stack::new(SOUL_SAND as u16, n(rng, 2, 8)),
+        13 => Stack::new(SOUL_SAND as shared::items::Id, n(rng, 2, 8)),
         14 => Stack::new(items::KURO_HEN, n(rng, 2, 8)),
         15 => Stack::new(items::HOTARU_YA, n(rng, 6, 12)),
-        16 => Stack::new(GRAVEL as u16, n(rng, 8, 16)),
-        18 => Stack::new(shared::momen::HOSHI_MOMEN as u16, 1),
-        _ => Stack::new(shared::ishi::block(shared::ishi::SUMI) as u16, n(rng, 8, 16)),
+        16 => Stack::new(GRAVEL as shared::items::Id, n(rng, 8, 16)),
+        18 => Stack::new(shared::momen::HOSHI_MOMEN as shared::items::Id, 1),
+        _ => Stack::new(shared::ishi::block(shared::ishi::SUMI) as shared::items::Id, n(rng, 8, 16)),
     }
 }
 
@@ -511,7 +511,7 @@ impl Server {
 impl crate::tour::Tour<'_> {
     /// Il a fini d'admirer : l'adulte jette ce qu'il troque vers qui lui a donne l'or (ou le joueur le plus proche qu'il
     /// voit), le petit garde le lingot ; son arme reprend sa main.
-    fn hito_done(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
+    fn hito_done(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)]) {
         let held = m.hand.take();
         m.hand = m.hito.weapon.take();
         // G23 : ce qui n'est pas le lingot, il le garde (et rend ce qui ne tient plus) ; le petit garde aussi le lingot.
@@ -546,7 +546,7 @@ impl crate::tour::Tour<'_> {
 
     /// Un tick du peuple sanglier : sa conversion hors de Yomi, l'or, la fuite, le combat, la chasse.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn hito_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn hito_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         let brute = m.kind == mk::INOSHISHI_MUSHA;
         let baby = m.age < 0.0;
         m.hito.hit_cd -= 1;
@@ -562,7 +562,7 @@ impl crate::tour::Tour<'_> {
             acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: dancing as i16 }));
         }
         // Hors de Yomi, il devient gaki, avec ce qu'il porte (AbstractPiglin.finishConversion).
-        if self.srv.dim != 1 {
+        if self.srv.dim != shared::terre::YOMI {
             m.hito.away += 1;
             if m.hito.away > CONVERT {
                 if let Some(st) = stop_admiring(m) {
@@ -991,7 +991,7 @@ mod tests {
             } else if st.id == items::HOTARU_YA {
                 assert!((6..=12).contains(&st.n));
             }
-            if st.id == GRAVEL as u16 {
+            if st.id == GRAVEL as shared::items::Id {
                 gravel += 1;
                 assert!((8..=16).contains(&st.n));
             } else if st.id == items::IRON_NUGGET {
@@ -1069,7 +1069,7 @@ mod tests {
         let mut srv = Server::new(31, None);
         let (y, _rx) = yomi(&mut srv);
         srv.clients.get_mut(&1).unwrap().armor[0] = Some(Stack::new(items::armor_id(0, 3), 1));
-        assert!(loved(items::armor_id(0, 3)) && loved(items::KIN_RINGO) && loved(GOLD_BLOCK as u16) && loved(sword().id) && !loved(items::IRON_INGOT));
+        assert!(loved(items::armor_id(0, 3)) && loved(items::KIN_RINGO) && loved(GOLD_BLOCK as shared::items::Id) && loved(sword().id) && !loved(items::IRON_INGOT));
         let id = srv.next_drop;
         srv.spawn_mob(mk::INOSHISHI_BITO, Vec3::new(8.5, y, 6.5), 0.0, 16.0);
         srv.mobs.iter_mut().find(|m| m.id == id).unwrap().hand = Some(sword());

@@ -366,7 +366,7 @@ pub fn compost(id: Id) -> Option<f32> {
 }
 
 /// La tuile d'une face d'un bloc de Yomi.
-pub fn tile(b: B, _m: u8, f: usize) -> Option<u16> {
+pub fn tile(b: B, _m: u8, f: usize) -> Option<crate::blocks::Tile> {
     use crate::blocks::t;
     use crate::woods::{tile_of, ASAGI, KURENAI, T_GOLD, T_LEAVES, T_MOSAIC, T_ORANGE, T_SAPLING};
     Some(match b {
@@ -394,7 +394,7 @@ pub fn tile(b: B, _m: u8, f: usize) -> Option<u16> {
 }
 
 /// L'icone de l'eclat de sekiei.
-pub const SEKIEI_ICON: u16 = crate::blocks::t::YOMI0 + 7;
+pub const SEKIEI_ICON: crate::blocks::Tile = crate::blocks::t::YOMI0 + 7;
 
 /// Le nom d'un bloc de Yomi.
 pub fn name(b: B) -> Option<&'static str> {

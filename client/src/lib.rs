@@ -13,6 +13,7 @@ mod lointain;
 mod lointain_disque;
 mod lumiere;
 mod atlas;
+mod pages;
 mod audio;
 mod browser;
 mod demarrage;
@@ -21,6 +22,7 @@ mod langue;
 mod narrateur;
 mod ezu;
 mod controls;
+mod fond;
 mod font;
 mod friends;
 mod sounds;
@@ -344,7 +346,7 @@ struct Remote {
     /// Avancement du pas, pour animer les jambes.
     walk: f32,
     /// Pieces d'armure portees (tete, torse, jambes, pieds), 0 = rien.
-    gear: [u16; 4],
+    gear: [shared::items::Id; 4],
     /// Leurs garnitures maki-e (`makie::code`).
     trims: [u16; 4],
     /// Les couleurs de son cuir teint (`somekawa::code`).
@@ -362,9 +364,9 @@ struct Remote {
     yaw_goal: f32,
     pitch_goal: f32,
     /// Objet tenu (0 = rien), et gestes en cours : coup de bras, bouclier leve, arc tendu, accroupi.
-    held: u16,
+    held: shared::items::Id,
     /// Ce que tient sa main gauche.
-    off: u16,
+    off: shared::items::Id,
     /// Les motifs de ce que tiennent sa main droite puis sa gauche (une banniere), 0 sans.
     art: [u64; 2],
     /// G49 : le profil de la tete de joueur qu'il porte, 0 sans.
@@ -397,9 +399,9 @@ struct Remote {
 struct MobView {
     /// Le demi-pas ou en etait sa marche a l'image d'avant (voir `sounds::pas_bete`) ; `i32::MIN` : pas encore vu.
     step_n: i32,
-    kind: u8,
+    kind: shared::mobs::Espece,
     /// Creature de mod dont elle a la taille et la teinte (0 : aucune).
-    skin: u8,
+    skin: u32,
     target: Vec3,
     shown: Vec3,
     yaw: f32,
@@ -418,7 +420,7 @@ struct MobView {
     /// d'un compagnon : assis, apprivoise, en colere, couche, son collier et sa robe (voir `shared::mobs::pet`).
     state: f32,
     /// Ce qu'elle tient en main et porte sur la tete (0 : rien).
-    gear: (u16, u16, [u16; 3]),
+    gear: (shared::items::Id, shared::items::Id, [shared::items::Id; 3]),
     /// Les garnitures maki-e de ce qu'elle porte (`makie::code`).
     trims: [u16; 4],
     /// Les couleurs de son cuir teint (`somekawa::code`).
@@ -432,7 +434,7 @@ struct MobView {
     /// G41 : le balancement d'une barque au-dessus d'une colonne de bulles, de 0 a 1 (AbstractBoat.bubbleMultiplier).
     rock: f32,
     /// G23 : l'allure d'un yoroi-kake (drapeaux, pose en degres, main gauche), si elle n'est pas celle de depart.
-    stand: Option<Box<(u8, [[i16; 3]; 6], u16)>>,
+    stand: Option<Box<(u8, [[i16; 3]; 6], shared::items::Id)>>,
     /// Sa vie et sa vie maximale (`ServerMsg::MobHealth`), pour les extensions ; rien tant que le serveur ne l'a
     /// pas dite.
     health: Option<[f32; 2]>,
@@ -442,7 +444,7 @@ struct ProjView {
     pos: Vec3,
     vel: Vec3,
     /// 0 = fleche, 1 = boule de feu, 2 = lance, 3 = kunai, 4 = lance qui revient, 5 = fiole.
-    kind: u8,
+    kind: shared::mobs::Espece,
     /// Plantee dans un bloc : elle ne bouge plus.
     stuck: bool,
 }
@@ -458,7 +460,7 @@ struct CloudView {
 struct DropView {
     pos: Vec3,
     vel: Vec3,
-    item: u16,
+    item: shared::items::Id,
     /// Ses motifs (une banniere), 0 sans.
     art: u64,
     age: f32,
@@ -477,13 +479,13 @@ struct OrbView {
 
 /// Eclat projete quand un bloc casse.
 /// La tuile d'une gouttelette de geyser (pas une vraie tuile : une perle blanche, qui vit hors de l'eau).
-const SPRAY: u16 = u16::MAX - 1;
+const SPRAY: shared::items::Id = shared::items::Id::MAX - 1;
 
 struct Particle {
     pos: Vec3,
     vel: Vec3,
     life: f32,
-    tile: u16,
+    tile: shared::items::Id,
     /// Pesanteur (en blocs par seconde au carre) ; negative, la particule monte comme une fumee.
     grav: f32,
     /// G25 : ce que /particule lui donne en plus (sa couleur, sa taille, son attente).
@@ -566,7 +568,7 @@ enum Tex<'a> {
     /// Couleur unie.
     Flat,
     /// La meme tuile sur les six faces.
-    Tile(u16),
+    Tile(shared::items::Id),
     /// Un rectangle de l'atlas par face.
     Faces(&'a [[f32; 4]; 6]),
 }
@@ -582,8 +584,8 @@ fn shows_items(b: B) -> bool {
 /// G105 : une entite accrochee (voir `shared::kakeru`) : la peinture du kakejiku, sa part dans chaque case, contre
 /// son mur ; la tokonoma (sauf invisible), son fond et ses baguettes, et l'objet expose, tourne par huitiemes (l'ezu
 /// dessine montre sa carte, tournee par quarts, de tout le cadre) ; l'objet de la hotaru-tokonoma luit.
-fn push_hanging(ents: &mut impl Out, kind: u8, d: &shared::kazari::Data, shapes: &items3d::Shapes, light: impl Fn(Vec3) -> [u8; 4]) {
-    let rect = |tile: u16, q: Option<u8>| {
+fn push_hanging(ents: &mut impl Out, kind: shared::mobs::Espece, d: &shared::kazari::Data, shapes: &items3d::Shapes, light: impl Fn(Vec3) -> [u8; 4]) {
+    let rect = |tile: shared::items::Id, q: Option<u8>| {
         let (u, v) = atlas::tile_uv(tile);
         match q {
             Some(q) => {
@@ -1309,11 +1311,11 @@ struct Person {
     lying: bool,
     /// Assis dans un vehicule.
     sit: bool,
-    held: u16,
-    off: u16,
+    held: shared::items::Id,
+    off: shared::items::Id,
     /// Les motifs de ce que tiennent la main droite puis la gauche (une banniere), 0 sans.
     art: [u64; 2],
-    gear: [u16; 4],
+    gear: [shared::items::Id; 4],
     /// Les garnitures maki-e de sa tenue (`makie::code`).
     trims: [u16; 4],
     /// Les couleurs de son cuir teint (`somekawa::code`).
@@ -1417,7 +1419,7 @@ fn head_parts(b: shared::blocks::B, t: f32) -> Vec<(Vec3, Quat, Vec3, Vec3)> {
 
 /// G44 : les pieces mobiles d'une tete animee posee, autour du centre de sa boite (`at`), tournee de `turn`, `px`
 /// etant la taille d'un de ses pixels.
-fn push_head_parts(out: &mut impl Out, at: Vec3, turn: Quat, px: f32, b: shared::blocks::B, t: f32, tile: u16, light: [u8; 4]) {
+fn push_head_parts(out: &mut impl Out, at: Vec3, turn: Quat, px: f32, b: shared::blocks::B, t: f32, tile: shared::items::Id, light: [u8; 4]) {
     for (hinge, rot, c, h) in head_parts(b, t) {
         let q = turn * rot;
         let pos = at + turn * (hinge * px) + q * (c * px);
@@ -1557,11 +1559,11 @@ fn push_player(out: &mut impl Out, m: &Model, origin: Vec3, yaw: f32, st: &Stanc
 }
 
 /// Armure portee par un joueur : des plaques posees sur son modele, qui suivent sa posture.
-fn push_gear(out: &mut impl Out, origin: Vec3, yaw: f32, st: &Stance, mut gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], head_skin: Option<usize>, light: [u8; 4]) {
+fn push_gear(out: &mut impl Out, origin: Vec3, yaw: f32, st: &Stance, mut gear: [shared::items::Id; 4], trims: [u16; 4], tints: [u32; 4], head_skin: Option<usize>, light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     // G49 : la tete de joueur a profil portee : la tete de ce joueur, sa peau et son chapeau, a la place de la sienne.
-    if let Some(slot) = head_skin.filter(|_| gear[0] == shared::dokuro::HITO as u16) {
+    if let Some(slot) = head_skin.filter(|_| gear[0] == shared::dokuro::HITO as shared::items::Id) {
         gear[0] = 0;
         let (center, q) = st.upper(Vec3::new(0.0, 1.74, 0.0), Quat::IDENTITY, true);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
@@ -1585,14 +1587,14 @@ fn push_gear(out: &mut impl Out, origin: Vec3, yaw: f32, st: &Stance, mut gear: 
 
 /// Les plaques d'une tenue, dans le repere du modele du joueur : centre, orientation, demi-tailles, couleur. Les jambes
 /// balancent de 0,6 x sin(walk), raides (ou tendues devant soi, assis).
-pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
+pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [shared::items::Id; 4], trims: [u16; 4], tints: [u32; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
     let pose = |leg: i8, x: f32| (if sit { sit_leg(x) } else { Quat::from_rotation_x(walk.sin() * 0.6 * leg as f32) }, 0.0);
     gear_boxes_posed(walk, &pose, gear, trims, tints, emit)
 }
 
 /// Comme `gear_boxes`, chaque jambe posee par `pose` (sens du balancement, x de la hanche) : la rotation de la cuisse
 /// et le pli du genou ; ce qui est sous le genou (jambieres, sandales) suit le tibia.
-fn gear_boxes_posed(walk: f32, pose: &dyn Fn(i8, f32) -> (Quat, f32), gear: [u16; 4], trims: [u16; 4], tints: [u32; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
+fn gear_boxes_posed(walk: f32, pose: &dyn Fn(i8, f32) -> (Quat, f32), gear: [shared::items::Id; 4], trims: [u16; 4], tints: [u32; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
     // (plaques, lacage, garniture) de chaque matiere.
     const LOOK: [[[u8; 3]; 3]; 9] = [
         [[160, 106, 62], [228, 216, 180], [110, 70, 48]],
@@ -1624,7 +1626,7 @@ fn gear_boxes_posed(walk: f32, pose: &dyn Fn(i8, f32) -> (Quat, f32), gear: [u16
             emit(hip + thigh * (c - hip), thigh, h, col);
         }
     };
-    let look = |id: u16| items::armor(id).filter(|a| a.1 != items::KAPPA_TIER).map(|(_, tier)| LOOK[tier as usize]);
+    let look = |id: shared::items::Id| items::armor(id).filter(|a| a.1 != items::KAPPA_TIER).map(|(_, tier)| LOOK[tier as usize]);
     // Le cuir teint : ses plaques a sa couleur, sa garniture un peu plus sombre (`somekawa`).
     let look_at = |slot: usize| {
         look(gear[slot]).map(|mut l| {
@@ -1643,7 +1645,7 @@ fn gear_boxes_posed(walk: f32, pose: &dyn Fn(i8, f32) -> (Quat, f32), gear: [u16
         bx([0.0, 1.85, -0.01], [0.3, 0.02, 0.3], rim, 0);
         bx([0.0, 1.9, 0.29], [0.08, 0.03, 0.03], [226, 186, 72], 0);
     }
-    if gear[0] == shared::blocks::CARVED_KABOCHA as u16 {
+    if gear[0] == shared::blocks::CARVED_KABOCHA as shared::items::Id {
         // La kabocha sculptee coiffee : la courge orangee, sa queue, ses yeux et sa bouche creuses.
         let (rind, hole) = ([226, 132, 40], [58, 30, 12]);
         bx([0.0, 1.74, 0.0], [0.29, 0.29, 0.29], rind, 0);
@@ -1804,7 +1806,7 @@ fn push_edges(out: &mut Vec<Vtx>, c: Vec3, h: f32, th: f32, col: [u8; 4]) {
 }
 
 /// Carre face a la camera dans le ciel (soleil, lune, etoile), sans eclairage ni brouillard.
-fn push_sky_quad(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32, color: [u8; 4], tile: u16) {
+fn push_sky_quad(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32, color: [u8; 4], tile: shared::items::Id) {
     let r = dir.cross(Vec3::Z).normalize_or_zero() * size;
     let up = r.cross(dir).normalize_or_zero() * size;
     let c = cam + dir * dist;
@@ -1822,7 +1824,7 @@ fn push_sky_quad(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32,
 }
 
 /// Comme `push_sky_quad`, l'image retournee de gauche a droite si `mirror`.
-fn push_sky_quad_m(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32, color: [u8; 4], tile: u16, mirror: bool) {
+fn push_sky_quad_m(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32, color: [u8; 4], tile: shared::items::Id, mirror: bool) {
     let start = out.len();
     push_sky_quad(out, cam, dir, dist, size, color, tile);
     if mirror {
@@ -1982,19 +1984,21 @@ pub struct App {
     pub palette_row: usize,
     /// G13 : le recueil de recettes (rangs dans `craft::recipes`), son onglet, son filtre « fabricables », sa
     /// rangee de defilement, la recette fantome cliquee sans de quoi la faire, la banniere des recettes apprises.
-    pub recipes_known: HashSet<u16>,
+    pub recipes_known: HashSet<shared::items::Id>,
     /// G13 : les objets que l'on sait cuire, et tout ce qui se cuit (relu a l'ouverture d'un four).
-    pub smelts_known: HashSet<u16>,
-    pub smelt_list: Vec<u16>,
+    pub smelts_known: HashSet<shared::items::Id>,
+    pub smelt_list: Vec<shared::items::Id>,
     pub book_tab: u8,
     pub book_craftable: bool,
     pub book_row: usize,
     pub ghost: Option<usize>,
-    pub recipe_toast: Option<(Vec<u16>, f32)>,
+    pub recipe_toast: Option<(Vec<shared::items::Id>, f32)>,
     /// G13 : l'onglet du creatif, la recherche, et la liste qu'ils donnent (gardee d'une image a l'autre).
     pub creative_tab: u8,
     pub creative_search: String,
-    pub creative_cache: std::cell::RefCell<(u8, String, usize, Vec<u16>)>,
+    pub(crate) creative_cache: hud::CreativeCache,
+    /// La liste du recueil, gardee tant que rien de ce qui la fait ne change.
+    pub(crate) recipe_cache: hud::RecipeCache,
     /// Messages du serveur recus mais pas encore traites.
     inbox: std::collections::VecDeque<ServerMsg>,
     /// n° 109 : la memoire du terrain et du terrain lointain dans la carte graphique (pour F3).
@@ -2084,7 +2088,7 @@ pub struct App {
     /// Les eclats des hanabi ; les robes poussees par une fusee (secondes restantes) ; le tirage des eclats.
     sparks: Vec<Spark>,
     /// G23 : les objets des dōjō maudits qui attendent de tomber : ou, quoi, secondes restantes.
-    omens: Vec<(Vec3, u16, f32)>,
+    omens: Vec<(Vec3, shared::items::Id, f32)>,
     /// Le point d'apparition du monde et le lieu de la derniere mort, pour les aiguilles (`ServerMsg::Bearings`).
     bearings: ([i32; 3], Option<[i32; 4]>),
     /// Le regard dans la tōmegane : de 0 (a l'oeil nu) a 1 (grossi dix fois).
@@ -2153,7 +2157,7 @@ pub struct App {
     sneak_k: f32,
     /// L'objet montre en main et sa hauteur (0 : range, 1 : en main) : il s'abaisse quand on en change
     /// et pendant que l'arme revient en garde.
-    shown_held: Option<u16>,
+    shown_held: Option<shared::items::Id>,
     equip: f32,
     /// Le regard, avec un temps de retard : la main suit la tete en trainant un peu.
     lag_yaw: f32,
@@ -2180,9 +2184,9 @@ pub struct App {
     gliding: bool,
     jump_prev: bool,
     /// 0 surface, 1 Abime, 2 Zenith.
-    dim: u8,
+    dim: shared::terre::Terre,
     /// Vie du boss (0 a 1) quand il y en a un.
-    boss: Option<(f32, u8)>,
+    boss: Option<(f32, shared::mobs::Espece)>,
     /// La barre du raid ou l'on se tient : avancement (0 a 1), titre.
     raid: Option<(f32, String)>,
     /// G12 : le nom montre et la ligne sous le nom de chaque joueur (`ServerMsg::Decor`), et les barres de `/barre`.
@@ -2402,7 +2406,7 @@ pub struct App {
     xp_seen: f32,
     /// G7 : le champ du nom de l'enclume, et l'objet (genre, nom) pour lequel on l'a rempli.
     anvil_field: String,
-    anvil_for: Option<(u16, u64)>,
+    anvil_for: Option<(shared::items::Id, u64)>,
     unbag_t: f32,
     /// G7 : l'objet choisi a la molette dans la bourse survolee.
     bag_sel: Option<(shared::proto::SlotRef, usize)>,
@@ -2543,7 +2547,8 @@ impl App {
             recipe_toast: None,
             creative_tab: shared::creatif::SEARCH,
             creative_search: String::new(),
-            creative_cache: std::cell::RefCell::new((u8::MAX, String::new(), 0, Vec::new())),
+            creative_cache: Default::default(),
+            recipe_cache: Default::default(),
             inbox: std::collections::VecDeque::new(),
             epoch: 0,
             joined: false,
@@ -2966,11 +2971,12 @@ impl App {
                         self.recipes_known.clear();
                         self.smelts_known.clear();
                     }
-                    let fresh: Vec<u16> = list.into_iter().filter(|i| self.recipes_known.insert(*i)).collect();
-                    let cooked: Vec<u16> = smelts.into_iter().filter(|i| self.smelts_known.insert(*i)).collect();
+                    self.recipe_cache.take();
+                    let fresh: Vec<shared::items::Id> = list.into_iter().filter(|i| self.recipes_known.insert(*i)).collect();
+                    let cooked: Vec<shared::items::Id> = smelts.into_iter().filter(|i| self.smelts_known.insert(*i)).collect();
                     if toast && (!fresh.is_empty() || !cooked.is_empty()) {
                         let now = self.now();
-                        let icons: Vec<u16> = fresh.iter().filter_map(|i| shared::craft::recipes().get(*i as usize)).map(|r| r.out).chain(cooked.iter().filter_map(|i| shared::craft::smelt(*i))).collect();
+                        let icons: Vec<shared::items::Id> = fresh.iter().filter_map(|i| shared::craft::recipes().get(*i as usize)).map(|r| r.out).chain(cooked.iter().filter_map(|i| shared::craft::smelt(*i))).collect();
                         // Une banniere encore visible s'allonge des nouvelles recettes et repart pour cinq secondes.
                         match self.recipe_toast.as_mut().filter(|(_, t)| now - *t < 5.0) {
                             Some((all, t)) => {
@@ -3617,7 +3623,7 @@ impl App {
                 ServerMsg::Decor { names } => self.decor = names.into_iter().map(|(n, tab, head, below)| (n, (tab, head, below))).collect(),
                 ServerMsg::BossBars { bars } => self.bars = bars,
                 ServerMsg::Biomes { cells, reset } => {
-                    let seed = self.world_seed;
+                    let seed = self.graine();
                     if reset {
                         shared::gen::clear_pays(seed);
                     }
@@ -3710,7 +3716,7 @@ impl App {
                 }
                 ServerMsg::ProjSpawn { id, pos, vel, kind } if kind & 0x80 != 0 => {
                     // Une fleche ou une lance qui se plante : elle se fige, la pointe dans le bloc.
-                    let (at, kind) = (self.loc(pos), kind & 0x7f);
+                    let (at, kind) = (self.loc(pos), kind & !shared::proto::PLANTED);
                     audio::play_at(if kind == 0 { "fleche" } else { "casse_terre" }, at, 0.8);
                     self.projs.insert(id, ProjView { pos: at, vel: v3(vel), kind, stuck: true });
                 }
@@ -3809,6 +3815,7 @@ impl App {
                     self.kensa = None;
                     self.shiken = None;
                     gfx.clear_meshes();
+                    pages::nouveau_monde();
                     self.dirty.clear();
                     self.urgent.clear();
                     self.mesher.cancel(|_| false);
@@ -3829,7 +3836,14 @@ impl App {
                         r.target = Vec3::ZERO;
                         r.shown = Vec3::ZERO;
                     }
-                    let name = ["la surface", "Yomi, le pays des morts", "Takamagahara, la plaine celeste"][dim.min(2) as usize];
+                    let name = match dim {
+                        shared::terre::JAPON => "la surface".to_string(),
+                        shared::terre::YOMI => "Yomi, le pays des morts".into(),
+                        shared::terre::TAKAMA => "Takamagahara, la plaine celeste".into(),
+                        d => shared::terre::nom(d),
+                    };
+                    // Un monde plat pose ses couches avant que l'on demande ses contrees.
+                    shared::terre::preparer(self.world_seed, dim);
                     if arrived {
                         audio::play("gong", 0.9);
                         self.info = Some((format!("Vous entrez dans {name}"), 4.0));
@@ -3998,7 +4012,7 @@ impl App {
                 }
                 // Des tsubu de /particule : tirees dans l'ecart autour du lieu ; sans nombre, une seule, lancee selon l'ecart.
                 ServerMsg::Particles { kind, pos, delta, speed, count } => {
-                    let (tile, at, d) = (tsubu::BASE + kind as u16, self.loc(pos), Vec3::from(delta));
+                    let (tile, at, d) = (tsubu::BASE + kind as shared::items::Id, self.loc(pos), Vec3::from(delta));
                     let (life, grav) = tsubu::defaults(tile);
                     self.tsubu_with(|r, out| {
                         let mut gauss = || (r() + r() + r() - 1.5) * 1.15;
@@ -4015,7 +4029,7 @@ impl App {
                 ServerMsg::ParticlesWith { kind, pos, delta, speed, count, arg } => {
                     use shared::proto::particle::{self as pt, Arg};
                     let (at, d) = (self.loc(pos), Vec3::from(delta));
-                    let mut tile = tsubu::BASE + kind as u16;
+                    let mut tile = tsubu::BASE + kind as shared::items::Id;
                     let (mut life, mut grav) = tsubu::defaults(tile);
                     let mut tint = Tint { from: [255; 4], to: [255; 4], size: 1.0, start: life, wait: 0.0 };
                     let mut aim = None;
@@ -4096,6 +4110,11 @@ impl App {
     /// Place l'origine d'affichage pres de cette position du monde.
     fn set_origin(&mut self, p: [f64; 3]) {
         self.origin = [(p[0] / 1024.0).floor() as i32 * 1024, (p[2] / 1024.0).floor() as i32 * 1024];
+    }
+
+    /// La graine du monde ou se tient le joueur (celle du Japon donne celle de chaque monde : `terre::graine`).
+    pub(crate) fn graine(&self) -> shared::gen::Seed {
+        shared::terre::graine(self.world_seed, self.dim)
     }
 
     /// Position du monde -> position locale.
@@ -4359,7 +4378,7 @@ impl App {
         let top = self.world.column_top(x, z);
         // Le climat se lit en coordonnees du monde (le client dessine autour de son origine).
         let [ax, _, az] = self.abs_cell([x, 0, z]);
-        let kind = if top < 0 { 0 } else { shared::gen::precip_at(self.world_seed, ax, top + 1, az) };
+        let kind = if top < 0 { 0 } else { shared::gen::precip_at(self.graine(), ax, top + 1, az) };
         let c = ((top + 1) as f32, kind);
         self.sky_cols.insert((x, z), c);
         c
@@ -4575,7 +4594,7 @@ impl App {
         while self.anim_t >= 0.05 {
             self.anim_t -= 0.05;
             let me = self.pos.floor().as_ivec3();
-            let raining = self.dim == 0 && self.rain > 0.2;
+            let raining = shared::terre::jour(self.dim) && self.rain > 0.2;
             // Les colonnes de pluie : sous la pluie, la case au-dessus du plus haut bloc.
             let mut splash = Vec::new();
             if raining {
@@ -4601,7 +4620,7 @@ impl App {
             let world = &self.world;
             let get = |x: i32, y: i32, z: i32| world.block(x, y, z);
             let rain_at = |x: i32, y: i32, z: i32| raining && y > world.column_top(x, z);
-            let seed = self.world_seed;
+            let seed = self.graine();
             let yomi = |x: i32, z: i32| shared::gen::yomi_biome(seed, x, z) as u8;
             let around = tsubu::Around { get: &get, rain_at: &rain_at, dim: self.dim, yomi: &yomi };
             let mut out = Vec::new();
@@ -4692,8 +4711,8 @@ impl App {
     fn grade_target(&self, eye: Vec3, day: f32, dusk: f32) -> [f32; 5] {
         let mut tint = [1.0f32; 3];
         let (mut sat, mut con) = (1.0f32, 1.0f32);
-        if self.dim == 0 {
-            let p = shared::gen::pays_at(self.world_seed, eye.x.floor() as i32, eye.z.floor() as i32);
+        if shared::terre::jour(self.dim) {
+            let p = shared::gen::pays_at(self.graine(), eye.x.floor() as i32, eye.z.floor() as i32);
             let warm = (p.temperature() - 0.7).clamp(-0.9, 1.3);
             let wet = (p.downfall() - 0.4).clamp(-0.4, 0.6);
             tint = [1.0 + 0.045 * warm, 1.0 + 0.012 * wet, 1.0 - 0.06 * warm];
@@ -4720,10 +4739,10 @@ impl App {
             }
             sat = 1.0 + (sat - 1.0) * (1.0 - under) - 0.05 * under;
             con += 0.03 * under;
-        } else if self.dim == 1 {
+        } else if self.dim == shared::terre::YOMI {
             tint = [1.06, 0.97, 0.94];
             (sat, con) = (1.08, 1.06);
-        } else if self.dim == 2 {
+        } else if self.dim == shared::terre::TAKAMA {
             tint = [1.0, 0.97, 1.06];
             sat = 1.05;
         }
@@ -4748,7 +4767,7 @@ impl App {
     /// au plus ; s'il voit le ciel, l'humeur baisse un peu ; sinon elle monte d'autant plus qu'il est sombre (cinq
     /// minutes dans le noir complet). Pleine, un bruit inquietant sonne au-dela de ce bloc, et tout recommence.
     fn cave_sounds(&mut self, dt: f32, eye: Vec3) {
-        if self.dim == 2 || self.dead() {
+        if self.dim == shared::terre::TAKAMA || self.dead() {
             return;
         }
         self.cave_tick += dt.min(0.25);
@@ -4845,12 +4864,12 @@ impl App {
             // La contree, pour sa musique ; sous l'eau, est-on dans une mer ou une riviere ?
             let (bx, bz) = (eye.x.floor() as i32, eye.z.floor() as i32);
             let (region, sea) = match self.dim {
-                0 => {
-                    let p = shared::gen::pays_at(self.world_seed, bx, bz);
+                d if d != shared::terre::YOMI && !shared::terre::vide(d) => {
+                    let p = shared::gen::pays_at(self.graine(), bx, bz);
                     // Sous terre, dans un paysage souterrain, sa musique a lui (les biomes de grottes de Minecraft).
                     let by = eye.y.floor() as i32;
-                    let (ground, _) = shared::gen::column_pays(self.world_seed, bx, bz);
-                    let grotte = (by < ground - 4).then(|| match shared::gen::cavern_at(self.world_seed, bx, by, bz, ground) {
+                    let (ground, _) = shared::gen::column_pays(self.graine(), bx, bz);
+                    let grotte = (by < ground - 4).then(|| match shared::gen::cavern_at(self.graine(), bx, by, bz, ground) {
                         shared::gen::Cavern::Mossy => Some("grotte_luxuriante"),
                         shared::gen::Cavern::Dripstone => Some("grotte"),
                         shared::gen::Cavern::Io => Some("grotte_soufre"),
@@ -4859,7 +4878,7 @@ impl App {
                     }).flatten();
                     (Some(grotte.map_or_else(|| format!("{p:?}").to_lowercase(), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
                 }
-                1 => (Some(format!("{:?}", shared::gen::yomi_biome(self.world_seed, bx, bz)).to_lowercase()), false),
+                shared::terre::YOMI => (Some(format!("{:?}", shared::gen::yomi_biome(self.graine(), bx, bz)).to_lowercase()), false),
                 _ => (None, false),
             };
             audio::music_region(region);
@@ -4870,19 +4889,19 @@ impl App {
         // A ciel ouvert ou sous terre ? On regarde la lumiere du ciel qui arrive jusqu'a nous.
         let sky = self.light_at(eye)[0] as f32 / 255.0;
         let night = { let t = (self.time / shared::DAY_SECONDS as f32).fract(); !(0.23..0.77).contains(&t) };
-        let surface = self.dim == 0 && !under;
+        let surface = shared::terre::jour(self.dim) && !under;
         let high = ((eye.y - 170.0) / 60.0).clamp(0.0, 1.0);
         audio::ambience("jour", if surface && !night { sky * 0.7 } else { 0.0 });
         audio::ambience("nuit", if surface && night { sky * 0.6 } else { 0.0 });
-        audio::ambience("grotte", if self.dim == 0 && !under { (1.0 - sky * 1.6).max(0.0) * 0.7 } else { 0.0 });
-        audio::ambience("vent", if self.dim == 2 { 0.7 } else if surface { high * sky * 0.8 } else { 0.0 });
-        audio::ambience("yomi", if self.dim == 1 { 0.8 } else { 0.0 });
+        audio::ambience("grotte", if shared::terre::jour(self.dim) && !under { (1.0 - sky * 1.6).max(0.0) * 0.7 } else { 0.0 });
+        audio::ambience("vent", if self.dim == shared::terre::TAKAMA { 0.7 } else if surface { high * sky * 0.8 } else { 0.0 });
+        audio::ambience("yomi", if self.dim == shared::terre::YOMI { 0.8 } else { 0.0 });
         audio::ambience("sous_eau", if under { 0.8 } else { 0.0 });
         audio::ambience("feu", if under { 0.0 } else { self.near[0] });
         audio::ambience("eau", if under { 0.0 } else { self.near[1] });
         audio::ambience("lave", self.near[2]);
         // La pluie s'entend dehors, et moins sous un toit.
-        let rain = if self.dim == 0 && !under { self.rain * (0.35 + sky * 0.65) } else { 0.0 };
+        let rain = if shared::terre::jour(self.dim) && !under { self.rain * (0.35 + sky * 0.65) } else { 0.0 };
         audio::ambience("pluie", rain * 0.8);
         self.cave_sounds(dt, eye);
         audio::music(if dead {
@@ -4893,9 +4912,11 @@ impl App {
             audio::Mood::Boss
         } else {
             match self.dim {
-                0 if under && self.sea => audio::Mood::Water,
-                0 if self.mode == shared::rules::CREATIVE => audio::Mood::Creative,
-                d => [audio::Mood::Day, audio::Mood::Yomi, audio::Mood::Sky][d.min(2) as usize],
+                shared::terre::YOMI => audio::Mood::Yomi,
+                d if shared::terre::vide(d) => audio::Mood::Sky,
+                _ if under && self.sea => audio::Mood::Water,
+                _ if self.mode == shared::rules::CREATIVE => audio::Mood::Creative,
+                _ => audio::Mood::Day,
             }
         });
     }
@@ -4951,17 +4972,6 @@ impl App {
         if !self.rules.hardcore {
             self.net.send(ClientMsg::SetDifficulty((self.rules.difficulty + 1) % 4));
         }
-    }
-
-    /// Objets de l'inventaire creatif : tous les blocs que l'on peut poser, puis tous les objets.
-    pub fn palette() -> Vec<u16> {
-        let mods = shared::mods::content();
-        let mut all: Vec<u16> = blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).chain(items3d::ids()).chain(mods.items.iter().map(|d| d.id)).collect();
-        // Une plante de mod est a la fois un bloc posable et un objet plat : elle ne figure qu'une fois.
-        let mut seen = HashSet::new();
-        // Le verrou de l'artisan karakuri n'est pas un objet a prendre.
-        all.retain(|id| *id != items::LOCKED_SLOT && seen.insert(*id));
-        all
     }
 
     /// G7 : le champ du nom de l'enclume. Il reprend le nom de l'objet pose a gauche quand celui-ci change
@@ -5661,7 +5671,7 @@ impl App {
 
     /// Les reperes du kekkai et de l'akari : en creatif, l'un d'eux en main, a chaque tick 667 cases tirees a 16
     /// blocs et 667 a 32 ; chaque kekkai ou akari trouve se montre 80 ticks.
-    fn marker_tick(&mut self, dt: f32, held: Option<u16>, eye: Vec3) {
+    fn marker_tick(&mut self, dt: f32, held: Option<shared::items::Id>, eye: Vec3) {
         use shared::kekkai as kk;
         for m in self.markers.values_mut() {
             m.2 -= dt;
@@ -5781,7 +5791,7 @@ impl App {
             // La fune se pose sur toute eau.
             Some(id) if items::fune_of(id).is_some() => 2,
             _ => 0,
-        } | if held == Some(shared::kekkai::AKARI as u16) { 4 } else { 0 };
+        } | if held == Some(shared::kekkai::AKARI as shared::items::Id) { 4 } else { 0 };
         self.target = self.world.raycast(eye, dir, block_reach, fluids);
         // Un kekkai ou un akari en main, en creatif : leurs reperes (ClientLevel.animateTick et BLOCK_MARKER).
         self.marker_tick(dt, held, eye);
@@ -5810,8 +5820,8 @@ impl App {
         // un bouclier a gauche se leve quand on tient un sabre, un aliment a gauche se mange).
         let creative = self.mode == shared::rules::CREATIVE;
         // Un remede se boit toujours, le ventre plein ou non.
-        let edible = |id: u16| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
-        let special = |id: u16| matches!(id, items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD | items::TOMEGANE) || items::throwable(id) || edible(id);
+        let edible = |id: shared::items::Id| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
+        let special = |id: shared::items::Id| matches!(id, items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD | items::TOMEGANE) || items::throwable(id) || edible(id);
         let main_acts = held.is_some_and(|id| special(id) || items::hoko(id).is_some() || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
         self.use_off = !main_acts && off.is_some_and(special);
@@ -6176,7 +6186,7 @@ impl App {
 
     /// n° 93 : comme Minecraft, un cube simple (`blocks::plain_cube`) pose contre un autre apparait dans l'image meme ;
     /// le serveur renvoie l'etat de la case, qui le retire s'il refuse (protection, mod, un autre joueur dans la case).
-    fn predict_place(&mut self, p: IVec3, prev: IVec3, held: Option<u16>) {
+    fn predict_place(&mut self, p: IVec3, prev: IVec3, held: Option<shared::items::Id>) {
         let Some(nb) = held.and_then(items::place_block) else { return };
         if self.use_off || !shared::rules::builds(self.mode) || !blocks::plain_cube(nb) || !blocks::plain_cube(self.world.block(p.x, p.y, p.z).0) {
             return;
@@ -6581,7 +6591,7 @@ impl App {
                 let cells = [0.1f32, 1.2].map(|dy| shared::physics::fluid_flow(&self.world, self.pos.x.floor() as i32, (self.pos.y + dy).floor() as i32, self.pos.z.floor() as i32));
                 let n = cells.iter().filter(|f| f.length_squared() > 0.0).count().max(1) as f64;
                 let flow = (cells[0] + cells[1]) / n;
-                let push = if in_lava { if self.dim == 1 { 0.007 } else { 0.0023333 } } else { 0.014 };
+                let push = if in_lava { if self.dim == shared::terre::YOMI { 0.007 } else { 0.0023333 } } else { 0.014 };
                 (flow * push / (1.0 - friction as f64) * 20.0).as_vec3()
             } else {
                 Vec3::ZERO
@@ -6797,7 +6807,7 @@ impl App {
             }
             // Sur un futon, on rebondit des trois quarts de sa vitesse, si l'on tombait plus vite que la pesanteur ne tire
             // en un tick (sauf accroupi) ; la natte goza, elle, ne rend rien ; le saru-no-koshikake, comme le futon.
-            let springy = |b: u16| shared::dyes::futon_color(b).is_some() || b == shared::blocks::SARU;
+            let springy = |b: shared::items::Id| shared::dyes::futon_color(b).is_some() || b == shared::blocks::SARU;
             if r.on_ground && falling < -1.6 && !self.sneaking && springy(self.world.block_at(self.pos - Vec3::Y * 0.1)) {
                 if self.world.block_at(self.pos - Vec3::Y * 0.1) == shared::blocks::SARU {
                     sounds::evenement("block.shelf_mushroom.bounce", 0.7);
@@ -6959,7 +6969,7 @@ impl App {
             }
         }
         // A la surface, les teintes des pays se lisent dans le chunk du monde (le client dessine autour de son origine).
-        let (seed, origin, surface) = (self.world_seed, self.origin, self.dim == 0);
+        let (seed, origin, surface) = (self.graine(), self.origin, shared::terre::jour(self.dim));
         let tint = |k: (i32, i32)| surface.then_some((seed, (k.0 + origin[0] / 16, k.1 + origin[1] / 16)));
         // n° 93 et 94 : les tranches touchees par un bloc, maillees ici dans la meme image, les plus proches d'abord,
         // 2 ms au plus ; plus loin que trois chunks, ou sans la lumiere des voisins, le chunk entier part aux fils.
@@ -7119,7 +7129,7 @@ impl App {
                     v.tint = [(i % 256) as u8, (i / 256) as u8, 0, 255];
                 }
             }
-            if self.dim == 0 {
+            if shared::terre::jour(self.dim) {
                 let start = out.len();
                 let sun = Vec3::new(1.0, 0.0, 0.25).normalize();
                 push_sky_quad(&mut out, Vec3::ZERO, sun, 90.0, 11.0, [255, 255, 255, 255], t::SUN);
@@ -8129,7 +8139,7 @@ impl App {
         }
         // Les lucioles des hotarubukuro proches (FireflyBushBlock.animateTick) : quand la lumiere de leur case ne
         // depasse pas 13, sept fois sur dix par tick, une luciole nait dans le pave de 10 x 5 x 10 autour d'eux.
-        let darken = if self.dim == 0 { shared::kusa::sky_darken(self.time, self.rain, self.thunder) } else { 0 };
+        let darken = if shared::terre::jour(self.dim) { shared::kusa::sky_darken(self.time, self.rain, self.thunder) } else { 0 };
         let bushes: Vec<[i32; 3]> = self.bushes.values().flatten().copied().filter(|p| IVec3::from(*p).as_vec3().distance(self.pos) < 32.0).collect();
         for (k, p) in bushes.into_iter().enumerate() {
             let r = |j: i32| (hash(p[0] ^ k as i32, p[1] + j, p[2], seed ^ 0xF1) & 0xFFFF) as f32 / 65535.0;
@@ -8331,13 +8341,13 @@ impl App {
         // G60 : a la surface, le ciel de jour de la contree (sa temperature, comme Minecraft), lisse sur les contrees
         // voisines, et le brouillard de jour de Minecraft.
         let cell = (eye.x.floor() as i32 >> 2, eye.z.floor() as i32 >> 2);
-        let (sky_day, fog_day) = if self.dim == 0 && self.sky_day.0 == cell {
+        let (sky_day, fog_day) = if shared::terre::jour(self.dim) && self.sky_day.0 == cell {
             (self.sky_day.1, shared::pays::FOG)
-        } else if self.dim == 0 {
+        } else if shared::terre::jour(self.dim) {
             let mut acc = [0.0f32; 3];
             for i in -1..=1 {
                 for j in -1..=1 {
-                    let p = shared::gen::pays_at(self.world_seed, eye.x.floor() as i32 + i * 4, eye.z.floor() as i32 + j * 4);
+                    let p = shared::gen::pays_at(self.graine(), eye.x.floor() as i32 + i * 4, eye.z.floor() as i32 + j * 4);
                     let c = p.sky_color();
                     for k in 0..3 {
                         acc[k] += c[k] / 9.0;
@@ -8350,10 +8360,10 @@ impl App {
             ([0.26, 0.50, 0.92], [0.66, 0.82, 0.97])
         };
         // G83 : dans les grottes d'iō, la brume jaune-vert de leur biome (fog_color #8cb831).
-        let in_io = self.dim == 0 && {
+        let in_io = shared::terre::jour(self.dim) && {
             let col = (eye.x.floor() as i32 >> 2, eye.z.floor() as i32 >> 2);
             if self.io_eye.0 != col {
-                self.io_eye = (col, shared::gen::io_band(self.world_seed, col.0 * 4 + 2, col.1 * 4 + 2));
+                self.io_eye = (col, shared::gen::io_band(self.graine(), col.0 * 4 + 2, col.1 * 4 + 2));
             }
             self.io_eye.1.is_some_and(|(lo, hi)| (lo..=hi).contains(&(eye.y.floor() as i32)))
         };
@@ -8369,9 +8379,9 @@ impl App {
         match self.dim {
             // Abime : ni ciel ni jour, une lueur rouge permanente.
             // G60 : le brouillard de chaque contree de Yomi (le fog_color des biomes du Nether).
-            1 => {
+            shared::terre::YOMI => {
                 use shared::gen::Yomi;
-                let fog: u32 = match shared::gen::yomi_biome(self.world_seed, eye.x.floor() as i32, eye.z.floor() as i32) {
+                let fog: u32 = match shared::gen::yomi_biome(self.graine(), eye.x.floor() as i32, eye.z.floor() as i32) {
                     Yomi::Wastes => 0x330808,
                     Yomi::Crimson => 0x330303,
                     Yomi::Warped => 0x1A051A,
@@ -8384,18 +8394,26 @@ impl App {
                 ambient = 0.16;
             }
             // Zenith : crepuscule violet fige.
-            2 => {
+            shared::terre::TAKAMA => {
                 zenith = [0.03, 0.01, 0.07];
                 horizon = [0.10, 0.05, 0.16];
                 sun_tint = [0.82, 0.74, 1.0];
                 daylight = 0.8;
                 ambient = 0.10;
             }
+            // Un monde sans jour ni nuit : une penombre grise qui ne bouge pas.
+            d if !shared::terre::jour(d) => {
+                zenith = [0.05, 0.05, 0.09];
+                horizon = [0.12, 0.12, 0.18];
+                sun_tint = [0.8, 0.85, 1.0];
+                daylight = 0.5;
+                ambient = 0.10;
+            }
             _ => {}
         }
         // Pluie et orage, comme dans Minecraft : le ciel se ternit (jusqu'aux trois quarts vers le gris) et le
         // jour baisse de 5/16 pour la pluie, autant pour l'orage. Un eclair blanchit le ciel un instant.
-        if self.dim == 0 && (self.rain > 0.0 || self.flash > 0.0) {
+        if shared::terre::jour(self.dim) && (self.rain > 0.0 || self.flash > 0.0) {
             let dull = |c: [f32; 3], rain: f32, thunder: f32| -> [f32; 3] {
                 let grey = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) * 0.6;
                 let k = 1.0 - rain * 0.75;
@@ -8434,12 +8452,12 @@ impl App {
         }
         let mut fog = [horizon[0], horizon[1], horizon[2], range * 0.55];
         let mut fog_end = range - 8.0;
-        if self.dim == 1 {
+        if self.dim == shared::terre::YOMI {
             fog[3] = 12.0;
             fog_end = fog_end.min(90.0);
         }
         // n° 45 a 54 : le terrain lointain, a la surface : le brouillard recule jusqu'a son bord.
-        let far_on = self.dim == 0 && st.far_view > st.view && !self.world.chunks.is_empty() && std::env::var("EPICUBE_LOINTAIN").map_or(true, |v| v != "non");
+        let far_on = shared::terre::jour(self.dim) && st.far_view > st.view && !self.world.chunks.is_empty() && std::env::var("EPICUBE_LOINTAIN").map_or(true, |v| v != "non");
         if far_on {
             let far = st.far_view as f32 * 16.0;
             (fog[3], fog_end) = (fog[3].max(far * 0.45), far - 16.0);
@@ -8456,7 +8474,7 @@ impl App {
         prof::mark("lointain");
         gfx.far_frame(
             far_on.then(|| lointain::Wish {
-                seed: self.world_seed,
+                seed: self.graine(),
                 cam: [eye.x as f64 + self.origin[0] as f64, eye.z as f64 + self.origin[1] as f64],
                 far: st.far_view as f64 * 16.0,
                 near: near_r as f64,
@@ -8478,8 +8496,8 @@ impl App {
         self.sound_frame(dt, eye, right);
         if self.underwater {
             // G60 : le brouillard sous l'eau de la contree (water_fog_color), assombri la nuit comme le ciel.
-            horizon = if self.dim == 0 {
-                let c = if in_io { shared::gen::IO_WATER_FOG } else { shared::gen::pays_at(self.world_seed, eye.x.floor() as i32, eye.z.floor() as i32).water_fog() };
+            horizon = if shared::terre::jour(self.dim) {
+                let c = if in_io { shared::gen::IO_WATER_FOG } else { shared::gen::pays_at(self.graine(), eye.x.floor() as i32, eye.z.floor() as i32).water_fog() };
                 [(c >> 16) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0].map(|v| v * (0.25 + 0.75 * day))
             } else {
                 [0.06, 0.2, 0.5]
@@ -8513,12 +8531,12 @@ impl App {
         let sun_dir = Vec3::new(ang.cos(), ang.sin(), 0.25).normalize();
         let rise = |d: Vec3| ((d.y - 0.02) / 0.25).clamp(0.0, 1.0);
         let (light_dir, light_k) = match self.dim {
-            0 => {
+            d if shared::terre::jour(d) => {
                 let (ks, km) = (rise(sun_dir), 0.35 * rise(-sun_dir));
                 let k = if ks >= km { ks } else { km } * (1.0 - self.rain * 0.7);
                 (if ks >= km { sun_dir } else { -sun_dir }, k)
             }
-            2 => (Vec3::new(0.4, 0.85, 0.35).normalize(), 0.5),
+            shared::terre::TAKAMA => (Vec3::new(0.4, 0.85, 0.35).normalize(), 0.5),
             _ => (Vec3::Y, 0.0),
         };
         // Les ombres du soleil : sa vue, orthographique, centree sur la camera ; recalee sur les pixels de la carte
@@ -8559,9 +8577,9 @@ impl App {
             shadow_vp: shadow_vp.to_cols_array_2d(),
             // Le ciel garde : l'angle du soleil, les etoiles (seulement la nuit), la pluie.
             sky: [ang.cos(), ang.sin(), {
-                let night = if self.dim == 2 { 1.0 } else { (1.0 - day) * (1.0 - self.rain) };
+                let night = if self.dim == shared::terre::TAKAMA { 1.0 } else { (1.0 - day) * (1.0 - self.rain) };
                 if night > 0.05 { night } else { 0.0 }
-            }, if self.dim == 0 { self.rain } else { 0.0 }],
+            }, if shared::terre::jour(self.dim) { self.rain } else { 0.0 }],
             horizon: [horizon[0], horizon[1], horizon[2], 0.0],
             // w : jusqu'ou les nuages se voient (en carre autour de la camera, comme quand ils etaient refaits a chaque
             // image) ; ceux construits d'avance au-dela attendent que la camera approche.
@@ -8576,7 +8594,7 @@ impl App {
             let on_screen = clip.w > 0.0;
             let ndc = clip.truncate() / clip.w.max(1e-4);
             let sun_k = rise(sun_dir) * (1.0 - self.rain);
-            let surface = self.dim == 0 && !self.underwater && !self.underlava && !self.underpowder;
+            let surface = shared::terre::jour(self.dim) && !self.underwater && !self.underlava && !self.underpowder;
             let rays = if st.god_rays && surface && on_screen && pano.is_none() { 0.55 * sun_k } else { 0.0 };
             let target = if st.grading { self.grade_target(eye, day, dusk) } else { [1.0, 1.0, 1.0, 1.0, 1.0] };
             let k = 1.0 - (-dt * 1.2).exp();
@@ -8622,8 +8640,8 @@ impl App {
         }
         // Le ciel est garde sur la carte : refait seulement quand ce qu'il montre change (la phase de la lune, ou
         // le monde) ; le shader le fait tourner, lui donne ses couleurs et fait scintiller les etoiles (n° 41).
-        let celestial = !self.underwater && !self.underlava && self.dim != 1;
-        let sky_key = 1 + self.dim as u64 + ((celestial as u64) << 4) + ((self.day % 8) << 8);
+        let celestial = !self.underwater && !self.underlava && (self.dim == shared::terre::TAKAMA || shared::terre::jour(self.dim));
+        let sky_key = 1 + ((self.dim as u64) << 32) + ((celestial as u64) << 4) + ((self.day % 8) << 8);
         if self.kept_sky != sky_key {
             self.kept_sky = sky_key;
             gfx.keep(gfx::Kept::Sky, sky_key, &self.build_sky(celestial), &[], 0.0);
@@ -8742,7 +8760,7 @@ impl App {
                     let axis = Vec3::NEG_Y.cross(-Vec3::new(n[0] as f32, n[1] as f32, n[2] as f32));
                     let q = if g != 0.0 && axis.length_squared() > 0.0 { Quat::from_axis_angle(axis.normalize(), g) } else { Quat::IDENTITY };
                     let pivot = corner + Vec3::new(0.5, 0.75, 0.5);
-                    let rect = |tile: u16| {
+                    let rect = |tile: shared::items::Id| {
                         let (u, v) = atlas::tile_uv(tile);
                         [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
                     };
@@ -8757,7 +8775,7 @@ impl App {
                 }
                 // Une jarre haniwa : le tesson de chaque flanc orne, a fleur de son corps.
                 if b == shared::haniwa::HANIWA {
-                    let rect = |tile: u16| {
+                    let rect = |tile: shared::items::Id| {
                         let (u, v) = atlas::tile_uv(tile);
                         [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
                     };
@@ -8767,7 +8785,7 @@ impl App {
                         let d = shared::haniwa::side_dir(m, s);
                         let fwd = Vec3::new(d[0] as f32, 0.0, d[2] as f32);
                         let right = Vec3::Y.cross(fwd);
-                        let faces: [[f32; 4]; 6] = std::array::from_fn(|f| rect(if f == 4 { t::HANIWA_FACES + k as u16 } else { t::HANIWA }));
+                        let faces: [[f32; 4]; 6] = std::array::from_fn(|f| rect(if f == 4 { t::HANIWA_FACES + k as shared::items::Id } else { t::HANIWA }));
                         let at = corner + Vec3::new(0.5, 6.0 / 16.0, 0.5) + fwd * (7.0 / 16.0 + 0.002);
                         push_box(&mut ents, at, [right, Vec3::Y, fwd], Vec3::ZERO, Vec3::new(7.0 / 16.0, 6.0 / 16.0, 0.002), [255; 4], Tex::Faces(&faces), l);
                     }
@@ -8779,9 +8797,9 @@ impl App {
                 let f = shared::tana::front(m);
                 let (front, yaw) = (Vec3::new(f[0] as f32, 0.0, f[2] as f32), (f[0] as f32).atan2(f[2] as f32));
                 let l = self.light_at(corner + Vec3::splat(0.5) + front * 0.5);
-                let art = c.art_at(lx, ly, lz);
-                cached(&mut ent_cache, self.ent_frame, *p, key_of(&(b, m, art, l)), &mut ents, |out| {
-                    for (k, id) in shared::tana::ids(art).into_iter().enumerate() {
+                let ids = shared::tana::ids(c.art_at(lx, ly, lz), c.text_at(lx, ly, lz));
+                cached(&mut ent_cache, self.ent_frame, *p, key_of(&(b, m, ids, l)), &mut ents, |out| {
+                    for (k, id) in ids.into_iter().enumerate() {
                         if id == 0 {
                             continue;
                         }
@@ -8833,7 +8851,7 @@ impl App {
                 breath: self.clock,
                 veiled: false,
                 scale: self.scale_of(self.me),
-                head_skin: self.head_slot(self.armor.first().copied().flatten().filter(|s| s.id == shared::dokuro::HITO as u16).map_or(0, |s| s.art)),
+                head_skin: self.head_slot(self.armor.first().copied().flatten().filter(|s| s.id == shared::dokuro::HITO as shared::items::Id).map_or(0, |s| s.art)),
                 face: face_of(self.me, self.clock, self.hurt_t > 0.0, self.sleep_at.is_some(), hit > 0.05 || self.charging || self.draw_t > 0.0, self.eat_t > 0.0),
             };
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
@@ -8888,7 +8906,7 @@ impl App {
                 }
             }
             if !wall {
-                let tiles: [u16; 6] = std::array::from_fn(|f| blocks::tile(b, 0, f));
+                let tiles: [shared::items::Id; 6] = std::array::from_fn(|f| blocks::tile(b, 0, f));
                 let rects = mesh::face_rects(tiles, [0.25, 0.0, 0.25], [0.75, 0.5, 0.75]);
                 push_box(&mut ents, o, yaw_basis(yaw), Vec3::Y * 0.25, Vec3::splat(0.25), [255; 4], Tex::Faces(&rects), l);
             }
@@ -9019,6 +9037,10 @@ impl App {
         // minutes (IllusionerRenderer) ; lui-meme ne se voit pas.
         let veiled = |m: &MobView| m.kind == mk::KITSUNE_TSUKI && m.state > 0.0 && (m.state as i16) & shared::kyojin::SHOWN_INVISIBLE != 0;
         let mut doubles: Vec<MobView> = Vec::new();
+        // Les modeles des creatures de mods que l'on a autour de soi.
+        if let Some(mods) = self.mods.as_mut() {
+            mods.charger_modeles(self.mobs.values().map(|m| m.skin).filter(|s| *s != 0));
+        }
         for (id, m) in self.mobs.iter().filter(|(_, m)| veiled(m)) {
             for o in shared::kyojin::illusions(*id as u64 ^ ((self.clock as f64 / 60.0) as u64) << 32) {
                 doubles.push(MobView { shown: m.shown + Vec3::from(o), ..m.clone() });
@@ -9168,7 +9190,7 @@ impl App {
             }
             // Une creature de mod peut avoir son propre modele ; sinon, celui de sa creature de base (les
             // chariots et les barques derives prennent celui du chariot ou de la barque).
-            let own = self.mods.as_ref().and_then(|mods| mods.models.get(&m.skin));
+            let own = self.mods.as_ref().and_then(|mods| mods.modele(m.skin));
             // Un compagnon : sa robe teinte son pelage ; assis ou couche, il se tasse et ne marche plus ; l'okami en
             // colere s'assombrit.
             let pet = (mk::tamable(m.kind) && m.kind != mk::MEJIRO).then(|| m.state.max(0.0) as i16);
@@ -9568,7 +9590,7 @@ impl App {
             if m.kind == mk::KARAKURI && (m.state as i16) & mk::karakuri::FLOWER != 0 {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-                let id = shared::blocks::FLOWER as u16;
+                let id = shared::blocks::FLOWER as shared::items::Id;
                 let at = origin + world(Vec3::new(0.0, 1.06, 0.0) * k);
                 match shapes.get(&id) {
                     Some(parts) => push_item(&mut ents, parts, at, [world(Vec3::X), world(Vec3::Y), world(Vec3::Z)], 0.24 * k, l),
@@ -9641,7 +9663,7 @@ impl App {
                         // Teinte, l'armure prend sa couleur sur ses plaques (les fentes restent sombres).
                         let rgb = match shared::somekawa::rgb_of(m.tints[1]) {
                             Some(t) if rgb[0] > 100 || rgb[1] > 70 => {
-                                let k = (rgb[0] as u16 + rgb[1] as u16 + rgb[2] as u16) as f32 / (206.0 + 160.0 + 108.0);
+                                let k = (rgb[0] as shared::items::Id + rgb[1] as shared::items::Id + rgb[2] as shared::items::Id) as f32 / (206.0 + 160.0 + 108.0);
                                 t.map(|v| (v as f32 * k).min(255.0) as u8)
                             }
                             _ => rgb,
@@ -9837,7 +9859,7 @@ impl App {
                 shared::proto::Tether::Mob(o) => self.mobs.get(&o).filter(|o| o.kind == mk::ITTAN_MOMEN),
                 _ => None,
             };
-            let quad_of = |kind: u8| -> Option<[f32; 4]> {
+            let quad_of = |kind: shared::mobs::Espece| -> Option<[f32; 4]> {
                 match kind {
                     k if mk::is_boat(k) => Some([0.0, 0.64, 0.382, 0.88]),
                     mk::KAMOSHIKA => None,
@@ -10001,7 +10023,7 @@ impl App {
         prof::mark("particules");
         // Les particules : des dessins toujours tournes vers la camera (comme dans les jeux de blocs), teintes de leur
         // couleur ; les eclats de bloc montrent un quart de la texture du bloc.
-        let sprite_uv = |k: u16| {
+        let sprite_uv = |k: shared::items::Id| {
             let (u, v) = atlas::tile_uv(pixels::fx::SPRITE0 + k);
             [u, v, u + 1.0 / 32.0, v + 1.0 / 32.0]
         };
@@ -10043,7 +10065,7 @@ impl App {
                 continue;
             }
             if p.tile == t::BASALT {
-                let k = pixels::fx::s::PUFF + (p.life / 1.4 * 7.0).round().clamp(0.0, 7.0) as u16;
+                let k = pixels::fx::s::PUFF + (p.life / 1.4 * 7.0).round().clamp(0.0, 7.0) as shared::items::Id;
                 if tiny(p.pos, 0.16) {
                     continue;
                 }
@@ -10222,7 +10244,7 @@ impl App {
                 }
             }
         }
-        if st.clouds && self.dim == 0 && !self.underwater && !vol_clouds {
+        if st.clouds && shared::terre::jour(self.dim) && !self.underwater && !vol_clouds {
             self.keep_clouds(gfx, eye, fog_end.min(st.cloud_dist as f32 * 16.0), st.cloud_fast);
         } else if self.kept_clouds.take().is_some() {
             gfx.keep(gfx::Kept::Clouds, 0, &[], &[], 0.0);
@@ -10230,7 +10252,7 @@ impl App {
         if !self.border.untouched() {
             self.push_border(&mut overlay, fog_end);
         }
-        if self.rain > 0.0 && self.dim == 0 && !self.underwater && !self.underlava {
+        if self.rain > 0.0 && shared::terre::jour(self.dim) && !self.underwater && !self.underlava {
             self.keep_weather(gfx, eye);
         } else if self.kept_weather.take().is_some() {
             gfx.keep(gfx::Kept::Weather, 0, &[], &[], 0.0);
@@ -10239,7 +10261,7 @@ impl App {
             push_outline(&mut ents, p, st.outline);
             if let Some(frac) = self.dig_frac {
                 // Fissures de plus en plus marquees sur le bloc vise.
-                let stage = ((frac * 4.0) as u16).min(3);
+                let stage = ((frac * 4.0) as shared::items::Id).min(3);
                 let c = p.as_vec3() + Vec3::splat(0.5);
                 push_box(&mut overlay, c, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.503), [255; 4], Tex::Tile(t::CRACK0 + stage), [0, 0, 255, 0]);
             }
@@ -11119,6 +11141,9 @@ impl Shell {
         // Les blocs et les textures des mods de cette partie s'en vont avec elle.
         shared::mods::clear_content();
         audio::drop_mod_clips();
+        pages::sources(Default::default());
+        namae::ajouts(1, Default::default());
+        namae::ajouts(2, Default::default());
         self.screen = Screen::Title;
         // Vague 6 : une relecture quittee ramene a la liste des relectures.
         if replay {
@@ -11459,11 +11484,15 @@ impl Shell {
                 self.act(Action::Reload, gfx);
             }
         }
-        // Les mods viennent d'arriver : leurs textures entrent dans l'atlas.
-        if let Some(img) = self.game.as_mut().and_then(|g| g.mods.as_mut()).and_then(|m| m.paint.take()) {
-            gfx.set_mod_atlas(&img.0);
-            // Les skins partagent cette moitie de l'atlas : on les y remet.
-            self.skin_dirty = (0..skin::SLOTS).filter(|k| self.skins[*k].is_some()).collect();
+        // L'atlas porte plus de textures de pays qu'il n'a de cases : celles qu'on ne voit plus s'en vont, et tout ce qui
+        // est a l'ecran redemande les siennes.
+        if pages::pleine() {
+            pages::nouveau_monde();
+            if let Some(g) = self.game.as_mut() {
+                let tous: Vec<(i32, i32)> = g.world.chunks.keys().copied().collect();
+                g.dirty.extend(tous);
+                gfx.far_again();
+            }
         }
         // Les skins qui ont change (le notre, ceux des autres joueurs, ceux de la bibliotheque) rejoignent l'atlas.
         if let Some(g) = self.game.as_mut() {

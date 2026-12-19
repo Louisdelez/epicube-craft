@@ -274,7 +274,7 @@ pub fn cell(p: &Piece, q: [i32; 3], mesa: bool, r: u32) -> Option<(B, u8)> {
             // La stele du repaire, au milieu du couloir.
             let len = (p.hi[0] - p.lo[0]).max(p.hi[2] - p.lo[2]) + 1;
             if spider && dy == 0 && across == 0 && along == len / 2 {
-                return Some((SPAWNER, crate::mobs::JOROGUMO));
+                return Some((SPAWNER, crate::mobs::JOROGUMO as u8));
             }
             // Les toiles : serrees dans le repaire, rares ailleurs (en haut).
             let web = if spider { r % 10 < 6 && !(dy == 0 && across == 0) } else { dy == 2 && r % 10 == 0 };

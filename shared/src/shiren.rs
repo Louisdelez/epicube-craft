@@ -80,7 +80,7 @@ pub fn vault_ominous(m: u8) -> bool {
 /// vaincre et ce qu'ajoute chaque joueur de plus, combien a la fois et ce qu'ajoute chaque joueur, l'intervalle.
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
-    pub kind: u8,
+    pub kind: crate::mobs::Espece,
     pub baby: bool,
     pub total: f32,
     pub total_pp: f32,
@@ -89,7 +89,7 @@ pub struct Config {
     pub interval: u32,
 }
 
-const fn c(kind: u8, baby: bool, total: f32, total_pp: f32, simultaneous: f32, simultaneous_pp: f32, interval: u32) -> Config {
+const fn c(kind: crate::mobs::Espece, baby: bool, total: f32, total_pp: f32, simultaneous: f32, simultaneous_pp: f32, interval: u32) -> Config {
     Config { kind, baby, total, total_pp, simultaneous, simultaneous_pp, interval }
 }
 
@@ -135,7 +135,7 @@ pub const LOST: f64 = 47.0;
 pub const OMEN_TICKS_PER_LEVEL: u32 = 15 * 60 * 20;
 
 /// Les creatures qui portent une armure quand l'autel est maudit ; les autres viennent deux fois plus nombreuses.
-pub fn wears_gear(kind: u8) -> bool {
+pub fn wears_gear(kind: crate::mobs::Espece) -> bool {
     use crate::mobs as mk;
     matches!(kind, mk::ZOMBIE | mk::SUNA_ONI | mk::SKELETON | mk::YUKI_BUSHI | mk::DORO_BUSHI)
 }

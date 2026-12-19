@@ -30,6 +30,8 @@ pub struct Chat {
     /// G21 : le brouillon garde a la fermeture (l'option « brouillon du chat »), et si l'option est active.
     pub draft: String,
     pub drafts: bool,
+    /// Les suggestions de la ligne en cours (la ligne, les joueurs, la triche, le contenu de la partie).
+    propose: std::cell::RefCell<crate::fond::Fond<(String, Vec<String>, bool, u32), Vec<String>>>,
 }
 
 /// G21 : une boite propre au client, par-dessus le jeu : un lien du chat a confirmer (ConfirmLinkScreen), les
@@ -104,7 +106,13 @@ impl Chat {
     }
 
     fn suggestions(&self, cheats: bool) -> Vec<String> {
-        cmd::suggest(&self.text, &self.roster, cheats)
+        // Les noms d'objets peuvent etre cent mille : lus sur un fil a part, une fois par frappe. Rien de propose d'ici la.
+        let cle = (self.text.clone(), self.roster.clone(), cheats, shared::mods::edition());
+        let (texte, joueurs, ..) = cle.clone();
+        match self.propose.borrow_mut().demande(&cle, move || cmd::suggest(&texte, &joueurs, cheats)) {
+            (v, true) => v.clone(),
+            _ => Vec::new(),
+        }
     }
 
     /// Traite le clavier quand la saisie est ouverte. Renvoie la ligne a envoyer, s'il y en a une.

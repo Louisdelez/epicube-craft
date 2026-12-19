@@ -4,6 +4,7 @@
 //! Un script n'agit sur la partie que par les fonctions donnees ici. Pendant qu'il tourne, le serveur
 //! lui est prete par un pointeur : rien d'autre ne touche au serveur tant que l'appel n'est pas revenu.
 use super::*;
+use shared::registre::{Registre, Sorte};
 use shared::blocks::B;
 use shared::commands as cmd;
 use shared::mods::{self as sm, BlockDef, Pack, TileDef};
@@ -22,6 +23,8 @@ const STORE_KEY: usize = 64;
 const STORE_VALUE: usize = 64 << 10;
 /// Fichier du monde qui retient le numero donne a chaque bloc de mod.
 const PALETTE: &str = "mods_blocs.txt";
+/// Les noms et les numeros de tout ce que connait ce monde (voir `shared::registre`).
+const REGISTRE: &str = "registre";
 /// Evenements entre mods (`emit`) en attente, et traites d'affilee : au-dela, une boucle sans fin est coupee.
 const BUS_MAX: usize = 256;
 
@@ -99,7 +102,16 @@ struct NewRecipe {
 struct NewOre {
     block: String,
     replace: String,
+    /// Le mot de son monde, s'il n'est pas donne par son numero (`def.dim`).
+    monde: String,
     def: sm::OreDef,
+}
+
+/// Monde declare par un script : ses couches sont encore des mots.
+struct NewTerre {
+    id: String,
+    def: shared::terre::TerreDef,
+    couches: Vec<(String, u16)>,
 }
 
 /// Creature declaree par un script : son butin est encore fait de mots.
@@ -123,6 +135,7 @@ struct Reg {
     smelts: Vec<(String, String)>,
     ores: Vec<NewOre>,
     mobs: Vec<NewMob>,
+    terres: Vec<NewTerre>,
     /// Regles fixees au chargement du mod, appliquees une fois la partie prete : (regle, valeur).
     rules: Vec<(String, bool)>,
     store: HashMap<String, String>,
@@ -203,12 +216,12 @@ fn block_from(word: &str) -> Option<B> {
 }
 
 /// Objet designe par un mot : un bloc de mod, ou ce que `/donner` comprend.
-fn item_from(word: &str) -> Option<u16> {
+fn item_from(word: &str) -> Option<shared::items::Id> {
     sm::item_by_key(word).or_else(|| cmd::item_from(word))
 }
 
 /// Mot qui designe un objet dans un script.
-pub(crate) fn item_word(id: u16) -> String {
+pub(crate) fn item_word(id: shared::items::Id) -> String {
     if let Some(b) = shared::blocks::from_item(id) {
         return block_word(b);
     }
@@ -288,7 +301,7 @@ fn read_block(a: &[Val]) -> Result<NewBlock, String> {
 }
 
 /// Les declarations du chargement d'un mod : faites une fois, avant que la partie commence.
-const DECLARATIONS: [u32; 8] = [op::COMMAND, op::BLOCK, op::ITEM, op::RECIPE, op::SMELT, op::ORE, op::MOB, op::RULE];
+const DECLARATIONS: [u32; 9] = [op::COMMAND, op::BLOCK, op::ITEM, op::RECIPE, op::SMELT, op::ORE, op::MOB, op::RULE, op::WORLD];
 
 /// Les fonctions du jeu offertes au script du mod `mod_id` (numeros : `epicube_mod::op`).
 ///
@@ -460,10 +473,68 @@ fn calls(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                 let mut r = reg.borrow_mut();
                 content_ok(&r, "filon")?;
                 let f = |i: usize, default: f64, max: f64| num(a, i).unwrap_or(default).clamp(0.0, max);
-                let def = sm::OreDef { veins: f(2, 4.0, 64.0) as u8, size: f(3, 6.0, 64.0) as u8, min_y: f(4, 1.0, 383.0) as u16, max_y: f(5, 64.0, 383.0) as u16, dim: f(6, 0.0, 2.0) as u8, ..sm::OreDef::default() };
-                r.ores.push(NewOre { block: text(a, 0)?.to_string(), replace: text(a, 1).unwrap_or("roche").to_string(), def });
+                let def = sm::OreDef { veins: f(2, 4.0, 64.0) as u8, size: f(3, 6.0, 64.0) as u8, min_y: f(4, 1.0, 383.0) as u16, max_y: f(5, 64.0, 383.0) as u16, dim: f(6, 0.0, 2.0) as shared::terre::Terre, ..sm::OreDef::default() };
+                r.ores.push(NewOre { block: text(a, 0)?.to_string(), replace: text(a, 1).unwrap_or("roche").to_string(), monde: text(a, 6).unwrap_or("").to_string(), def });
                 nothing()
             }
+            op::WORLD => {
+                let mut r = reg.borrow_mut();
+                content_ok(&r, "monde")?;
+                let name = text(a, 0).map_err(|_| "monde : « id » manquant")?.to_string();
+                if name.is_empty() || !sm::valid_id(&format!("{name}x")) {
+                    return Err(format!("monde : id invalide « {name} » (minuscules, chiffres, tirets)"));
+                }
+                let oui = |i: usize, default: bool| if let Some(Val::Bool(b)) = a.get(i) { *b } else { default };
+                let shown = match a.get(1) {
+                    Some(Val::Str(n)) if !n.trim().is_empty() => n.chars().filter(|c| !c.is_control()).take(40).collect(),
+                    _ => name.clone(),
+                };
+                let def = shared::terre::TerreDef {
+                    name: shown,
+                    jour: oui(2, true),
+                    meteo: oui(3, true),
+                    lits: oui(4, true),
+                    chaud: oui(5, false),
+                    plafond: oui(6, false),
+                    echelle: num(a, 7).unwrap_or(1.0).clamp(1.0, 1024.0) as i32,
+                    ..Default::default()
+                };
+                let couches: Vec<(String, u16)> = a.get(8..).unwrap_or_default().chunks(2).filter_map(|c| match c {
+                    [Val::Str(b), n] => Some((b.clone(), if let Val::Num(n) = n { n.clamp(1.0, 384.0) as u16 } else { 1 })),
+                    _ => None,
+                }).collect();
+                let key = format!("{id}:{name}");
+                r.terres.retain(|o| o.id != name);
+                r.terres.push(NewTerre { id: name, def, couches });
+                Ok(vec![Val::Str(key)])
+            }
+            op::TRAVEL => srv(|s| {
+                let (p, mot) = (pid(a)?, text(a, 1)?);
+                let full = if mot.contains(':') { mot.to_string() } else { format!("{id}:{mot}") };
+                let to = shared::terre::du_mot(&full).or_else(|| shared::terre::du_mot(mot)).filter(|d| shared::terre::existe(*d)).ok_or_else(|| format!("monde inconnu : {mot}"))?;
+                let lieu = if a.len() > 2 { Some([num(a, 2)?, num(a, 3)?, num(a, 4)?]) } else { None };
+                let b = shared::WORLD_BORDER - 1.0;
+                if lieu.is_some_and(|[x, y, z]| !(x.is_finite() && y.is_finite() && z.is_finite()) || x.abs() > b || z.abs() > b || !(-64.0..=1024.0).contains(&y)) {
+                    return Err("voyage : coordonnées hors du monde".into());
+                }
+                let Some(de) = s.clients.get(&p).filter(|c| c.ready && !c.dead).map(|c| c.dim) else { return Ok(vec![Val::Bool(false)]) };
+                let ici = s.dim;
+                s.enter(de);
+                match lieu {
+                    Some(at) => {
+                        s.close_window(p);
+                        s.enter(to);
+                        if s.dim == to {
+                            s.move_to_dim(p, to, at);
+                        }
+                    }
+                    None if de != to => s.travel(p, to),
+                    None => {}
+                }
+                let ok = s.clients.get(&p).is_some_and(|c| c.dim == to);
+                s.enter(ici);
+                Ok(vec![Val::Bool(ok)])
+            }),
             op::MOB => {
                 let mut r = reg.borrow_mut();
                 content_ok(&r, "créature")?;
@@ -545,7 +616,7 @@ fn calls(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                         // La parure n'a de sens que sur une banniere.
                         let art = rest.get(1).map_or(Some(0), |x| x.parse::<u64>().ok())?;
                         let art = if shared::nobori::banner(id).is_some() { shared::nobori::pack(&shared::nobori::unpack(art)) } else { 0 };
-                        Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, more), art, name: 0, rights: 0 })
+                        Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, more), art, name: 0, rights: 0, plus: 0 })
                     }),
                     _ => None,
                 };
@@ -723,7 +794,7 @@ fn calls(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                     nothing()
                 })
             }
-            op::DIMENSION => srv(|s| Ok(s.clients.get(&pid(a)?).map(|c| Val::Num(c.dim as f64)).into_iter().collect())),
+            op::DIMENSION => srv(|s| Ok(s.clients.get(&pid(a)?).map(|c| vec![Val::Num(c.dim as f64), Val::Str(shared::terre::mot(c.dim))]).unwrap_or_default())),
             op::STORE_GET => Ok(reg.borrow().store.get(text(a, 0)?).map(|v| Val::Str(v.clone())).into_iter().collect()),
             op::STORE_SET => {
                 let key = text(a, 0)?.to_string();
@@ -1031,36 +1102,47 @@ impl Host {
         let loaded: Rc<Vec<(String, String)>> = Rc::new(packs.iter().chain(&plugins).map(|p| (p.manifest.id.clone(), p.manifest.version.clone())).collect());
         let mods: Vec<Loaded> = packs.into_iter().chain(plugins).map(|p| Loaded::new(p, save_dir, &loaded)).collect();
         // Les numeros deja donnes dans ce monde sont repris : un bloc pose, un objet range gardent leur sens.
-        let mut palette: Vec<(String, u16)> = save_dir
-            .and_then(|d| disque::lire(&d.join(PALETTE), |b| String::from_utf8(b.to_vec()).ok()).ok())
-            .map(|text| text.lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((k.trim().to_string(), v.trim().parse().ok()?))).collect())
-            .unwrap_or_default();
-        let known = palette.len();
+        let texte = |nom: &str| save_dir.and_then(|d| disque::lire(&d.join(nom), |b| String::from_utf8(b.to_vec()).ok()).ok()).unwrap_or_default();
+        let mut registre = Registre::lire(&texte(REGISTRE));
+        // Les mondes d'avant le registre : « mod:nom=numero », blocs et objets ensemble.
+        for (k, n) in texte(PALETTE).lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((k.trim(), v.trim().parse::<u32>().ok()?))) {
+            let _ = registre.inscrire(if n <= sm::LAST_BLOCK { Sorte::Bloc } else { Sorte::Objet }, k, n);
+        }
+        for e in registre.accorder(shared::registre::jeu()) {
+            eprintln!("Registre du monde : {e}");
+        }
+        // Les anciennes places des mods servent d'abord ; ensuite, autant qu'on veut.
+        let mut places = [registre.libres(Sorte::Bloc, sm::FIRST_BLOCK..=sm::LAST_BLOCK), registre.libres(Sorte::Objet, sm::FIRST_ITEM..=sm::FIRST_ITEM + sm::ITEMS - 1)].map(|v| v.into_iter());
         let mut content = sm::Content::default();
         let mut tiles: Vec<TileDef> = Vec::new();
-        // Numero d'un nom complet : celui du monde, ou le premier libre de la plage donnee.
-        let number = |palette: &mut Vec<(String, u16)>, key: &str, range: std::ops::RangeInclusive<u16>| -> Option<u16> {
-            if let Some((_, id)) = palette.iter().find(|(k, id)| k == key && range.contains(id)) {
-                return Some(*id);
+        // Numero d'un nom complet : celui du monde, ou le premier libre.
+        let mut number = |registre: &mut Registre, sorte: Sorte, key: &str| -> Option<u32> {
+            if let Some(n) = registre.numero(sorte, key) {
+                return Some(n);
             }
-            let id = range.clone().find(|id| !palette.iter().any(|(_, used)| used == id))?;
-            palette.push((key.to_string(), id));
-            Some(id)
+            let place = match sorte {
+                Sorte::Bloc => places[0].next(),
+                Sorte::Objet => places[1].next(),
+                _ => None,
+            };
+            if let Some(n) = place {
+                return registre.inscrire(sorte, key, n).ok().map(|_| n);
+            }
+            registre.donner(sorte, key, if sorte == Sorte::Objet { sm::MORE_ITEMS } else { shared::registre::LIBRE }).ok()
         };
-        let tile_of = |tiles: &mut Vec<TileDef>, m: &Loaded, file: &String| -> u16 {
+        // Le rang de chaque texture deja demandee.
+        let mut rangs: HashMap<(String, String), shared::blocks::Tile> = HashMap::new();
+        let mut tile_of = |tiles: &mut Vec<TileDef>, m: &Loaded, file: &String| -> shared::blocks::Tile {
             let mod_id = &m.pack.manifest.id;
-            if let Some(t) = tiles.iter().find(|t| t.mod_id == *mod_id && t.file == *file) {
-                return t.tile;
+            if let Some(t) = rangs.get(&(mod_id.clone(), file.clone())) {
+                return *t;
             }
             if m.pack.file(file).is_none() {
                 eprintln!("[mod {mod_id}] texture absente : {file}");
                 return blocks::t::WHITE;
             }
-            if tiles.len() >= sm::TILES as usize {
-                eprintln!("[mod {mod_id}] trop de textures de mods ({} au plus) : {file} ignorée", sm::TILES);
-                return blocks::t::WHITE;
-            }
-            let tile = sm::FIRST_TILE + tiles.len() as u16;
+            let tile = sm::tile_at(tiles.len());
+            rangs.insert((mod_id.clone(), file.clone()), tile);
             tiles.push(TileDef { tile, mod_id: mod_id.clone(), file: file.clone() });
             tile
         };
@@ -1071,8 +1153,8 @@ impl Host {
             let r = m.reg.borrow();
             for nb in &r.blocks {
                 let key = format!("{mod_id}:{}", nb.id);
-                let Some(id) = number(&mut palette, &key, sm::FIRST_BLOCK as u16..=255) else {
-                    eprintln!("[mod {mod_id}] bloc « {} » ignoré : ce monde a déjà {} blocs de mods", nb.id, 256 - sm::FIRST_BLOCK as usize);
+                let Some(id) = number(&mut registre, Sorte::Bloc, &key) else {
+                    eprintln!("[mod {mod_id}] bloc « {} » ignoré : nom impossible", nb.id);
                     continue;
                 };
                 let t = [tile_of(&mut tiles, m, &nb.files[0]), tile_of(&mut tiles, m, &nb.files[1]), tile_of(&mut tiles, m, &nb.files[2])];
@@ -1083,23 +1165,40 @@ impl Host {
             }
             for ni in &r.items {
                 let key = format!("{mod_id}:{}", ni.id);
-                let Some(id) = number(&mut palette, &key, sm::FIRST_ITEM..=sm::FIRST_ITEM + sm::ITEMS - 1) else {
-                    eprintln!("[mod {mod_id}] objet « {} » ignoré : ce monde a déjà {} objets de mods", ni.id, sm::ITEMS);
+                let Some(id) = number(&mut registre, Sorte::Objet, &key) else {
+                    eprintln!("[mod {mod_id}] objet « {} » ignoré : nom impossible", ni.id);
                     continue;
                 };
                 content.items.push(sm::ItemDef { id, key, name: ni.name.clone(), tile: tile_of(&mut tiles, m, &ni.file), ..ni.def.clone() });
             }
         }
+        // Les mondes des mods gardent leur numero avec la partie, comme les blocs : leurs fichiers portent ce numero.
+        let mut mondes: HashMap<String, shared::terre::Terre> = HashMap::new();
+        for m in &mods {
+            let mod_id = &m.pack.manifest.id;
+            for nt in &m.reg.borrow().terres {
+                let key = format!("{mod_id}:{}", nt.id);
+                match number(&mut registre, Sorte::Monde, &key) {
+                    Some(id) => {
+                        mondes.insert(key.clone(), id);
+                        content.terres.push(shared::terre::TerreDef { id, key, ..nt.def.clone() });
+                    }
+                    None => eprintln!("[mod {mod_id}] monde « {} » ignoré : nom impossible", nt.id),
+                }
+            }
+        }
         // Un mot designe un bloc ou un objet : « mod:nom », un nom du meme mod, ou un mot de /donner.
-        let find = |content: &sm::Content, mod_id: &str, word: &str| -> Option<u16> {
+        let mut noms: HashMap<String, shared::items::Id> = content.blocks.iter().rev().map(|d| (d.key.clone(), d.id)).collect();
+        noms.extend(content.items.iter().rev().map(|d| (d.key.clone(), d.id)));
+        let find = |mod_id: &str, word: &str| -> Option<shared::items::Id> {
             let full = if word.contains(':') { word.to_string() } else { format!("{mod_id}:{word}") };
-            content.items.iter().find(|d| d.key == full).map(|d| d.id).or_else(|| content.blocks.iter().find(|d| d.key == full).map(|d| d.id as u16)).or_else(|| cmd::item_from(word).filter(|id| *id < sm::FIRST_ITEM).or_else(|| cmd::block_from(word)))
+            noms.get(&full).copied().or_else(|| cmd::item_from(word).filter(|id| *id < sm::FIRST_ITEM).or_else(|| cmd::block_from(word)))
         };
         for (i, word, mod_id) in drops {
             content.blocks[i].drop = if word.is_empty() {
                 sm::DROP_NOTHING
             } else {
-                find(&content, &mod_id, &word).unwrap_or_else(|| {
+                find(&mod_id, &word).unwrap_or_else(|| {
                     eprintln!("[mod {mod_id}] {} : objet inconnu « {word} », le bloc se laissera lui-même", content.blocks[i].key);
                     0
                 })
@@ -1109,13 +1208,13 @@ impl Host {
             let mod_id = &m.pack.manifest.id;
             let r = m.reg.borrow();
             'recipes: for nr in &r.recipes {
-                let Some(out) = find(&content, mod_id, &nr.out) else {
+                let Some(out) = find(mod_id, &nr.out) else {
                     eprintln!("[mod {mod_id}] recette ignorée : objet inconnu « {} »", nr.out);
                     continue;
                 };
                 let mut cells = Vec::new();
                 for word in &nr.cells {
-                    match (word.is_empty(), find(&content, mod_id, word)) {
+                    match (word.is_empty(), find(mod_id, word)) {
                         (true, _) => cells.push(0),
                         (false, Some(id)) => cells.push(id),
                         (false, None) => {
@@ -1127,45 +1226,63 @@ impl Host {
                 content.recipes.push(sm::RecipeDef { w: nr.w, h: nr.h, cells, out, n: nr.n });
             }
             for (input, out) in &r.smelts {
-                match (find(&content, mod_id, input), find(&content, mod_id, out)) {
+                match (find(mod_id, input), find(mod_id, out)) {
                     (Some(input), Some(out)) => content.smelts.push(sm::SmeltDef { input, out }),
                     _ => eprintln!("[mod {mod_id}] cuisson ignorée : objet inconnu dans « {input} » -> « {out} »"),
                 }
             }
             for nm in &r.mobs {
-                let id = content.mobs.len() as u8 + 1;
-                if content.mobs.len() >= 250 {
-                    eprintln!("[mod {mod_id}] créature « {} » ignorée : trop de créatures de mods", nm.id);
+                let Some(id) = number(&mut registre, Sorte::Creature, &format!("{mod_id}:{}", nm.id)) else {
+                    eprintln!("[mod {mod_id}] créature « {} » ignorée : nom impossible", nm.id);
                     continue;
-                }
+                };
                 let loot = nm.loot.iter().filter_map(|(word, lo, hi)| {
-                    let item = find(&content, mod_id, word);
+                    let item = find(mod_id, word);
                     if item.is_none() {
                         eprintln!("[mod {mod_id}] créature « {} » : objet de butin inconnu « {word} »", nm.id);
                     }
                     Some((item?, *lo, *hi))
                 }).collect();
                 let mut def = sm::MobDef { id, key: format!("{mod_id}:{}", nm.id), loot, ..nm.def.clone() };
-                // Son modele : un fichier du mod, pour les premieres creatures qui en demandent un.
-                if !def.model.is_empty() && (m.pack.file(&def.model).is_none() || content.mobs.iter().filter(|d| !d.model.is_empty()).count() >= sm::MODELS) {
-                    eprintln!("[mod {mod_id}] créature « {} » : modèle {} absent, ou trop de modèles ({} au plus) ; elle garde la silhouette de sa base", nm.id, def.model, sm::MODELS);
+                // Son modele : un fichier du mod.
+                if !def.model.is_empty() && m.pack.file(&def.model).is_none() {
+                    eprintln!("[mod {mod_id}] créature « {} » : modèle {} absent ; elle garde la silhouette de sa base", nm.id, def.model);
                     def.model.clear();
                 }
                 content.mobs.push(def);
             }
+            for nt in &r.terres {
+                let key = format!("{mod_id}:{}", nt.id);
+                let Some(def) = content.terres.iter_mut().find(|d| d.key == key) else { continue };
+                for (mot, n) in &nt.couches {
+                    match if mot == "air" { Some(0) } else { find(mod_id, mot).and_then(shared::blocks::from_item) } {
+                        Some(b) => def.couches.push((b, *n)),
+                        None => eprintln!("[mod {mod_id}] monde « {} » : couche ignorée, bloc inconnu « {mot} »", nt.id),
+                    }
+                }
+            }
             for no in &r.ores {
-                let block = |word: &str| if word == "air" || word == "roche" { Some(0) } else { find(&content, mod_id, word).and_then(shared::blocks::from_item) };
+                let dim = match no.monde.as_str() {
+                    "" => Some(no.def.dim),
+                    mot => mondes.get(mot).or_else(|| mondes.get(&format!("{mod_id}:{mot}"))).copied().or_else(|| shared::terre::du_mot(mot)),
+                };
+                let Some(dim) = dim else {
+                    eprintln!("[mod {mod_id}] filon ignoré : monde inconnu « {} »", no.monde);
+                    continue;
+                };
+                let block = |word: &str| if word == "air" || word == "roche" { Some(0) } else { find(mod_id, word).and_then(shared::blocks::from_item) };
                 match (block(&no.block), block(&no.replace)) {
-                    (Some(b), Some(rep)) if b != 0 => content.ores.push(sm::OreDef { block: b, replace: rep, ..no.def.clone() }),
+                    (Some(b), Some(rep)) if b != 0 => content.ores.push(sm::OreDef { block: b, replace: rep, dim, ..no.def.clone() }),
                     _ => eprintln!("[mod {mod_id}] filon ignoré : bloc inconnu dans « {} » ou « {} »", no.block, no.replace),
                 }
             }
         }
-        if let Some(dir) = save_dir.filter(|_| palette.len() != known) {
-            let text: String = palette.iter().map(|(k, id)| format!("{k}={id}\n")).collect();
+        // (`ecrire_en_gardant` ne touche pas au disque quand rien n'a change.)
+        if let Some(dir) = save_dir {
+            let text = registre.ecrire();
             let _ = std::fs::create_dir_all(dir);
-            if let Err(e) = disque::ecrire_en_gardant(&dir.join(PALETTE), text.as_bytes()) {
-                eprintln!("Numéros des blocs et objets de mods non enregistrés : {e}");
+            if let Err(e) = disque::ecrire_en_gardant(&dir.join(REGISTRE), text.as_bytes()) {
+                eprintln!("Registre du monde non enregistré : {e}");
             }
         }
         for m in &mods {
@@ -1440,7 +1557,7 @@ mod tests {
         // Le bloc a pris le premier numero libre, et le jeu le connait.
         let def = srv.mods.as_ref().unwrap().content.blocks[0].clone();
         assert_eq!((def.id, def.key.as_str(), def.tiles[0], def.light), (sm::FIRST_BLOCK, "essai:rubis", sm::FIRST_TILE, 9));
-        assert_eq!(items::name(def.id as u16), "Bloc de rubis");
+        assert_eq!(items::name(def.id as shared::items::Id), "Bloc de rubis");
         assert_eq!(blocks::emit(def.id, 0), 9);
 
         srv.mod_event("join", Some(1), &[]);
@@ -1454,7 +1571,7 @@ mod tests {
         srv.chat(1, "/rubis vite".into());
         assert_eq!(chat_lines(&rx), ["ok vite essai:rubis"]);
         assert_eq!(srv.world.get([8, 100, 8]).map(|b| b.0), Some(def.id));
-        assert_eq!(items::count(&srv.clients[&1].inv, def.id as u16), 3);
+        assert_eq!(items::count(&srv.clients[&1].inv, def.id as shared::items::Id), 3);
         assert!(!srv.mod_event("break", Some(1), &[Arg::N(0.0), Arg::N(0.0), Arg::N(0.0), Arg::S("pierre".into())]));
         assert!(srv.mod_event("break", Some(1), &[Arg::N(0.0), Arg::N(0.0), Arg::N(0.0), Arg::S("terre".into())]));
         // Un message du script client revient par le script serveur.
@@ -1630,11 +1747,11 @@ mod tests {
         assert_eq!(items::drops(ore, 0, &mut srv.rng), vec![Stack::new(gem, 1)]);
         assert_eq!(cmd::item_from("rubis"), Some(gem));
         // Recettes et cuisson.
-        let grid = |cells: [u16; 9]| -> Vec<Slot> { cells.iter().map(|&id| if id == 0 { None } else { Some(Stack::new(id, 1)) }).collect() };
+        let grid = |cells: [shared::items::Id; 9]| -> Vec<Slot> { cells.iter().map(|&id| if id == 0 { None } else { Some(Stack::new(id, 1)) }).collect() };
         let s = items::STICK;
         assert_eq!(craft::result(&grid([gem, gem, gem, 0, s, 0, 0, s, 0])).map(|st| st.id), Some(pick));
-        assert_eq!(craft::result(&grid([0, 0, 0, 0, ore as u16, 0, 0, 0, 0])), Some(Stack::new(gem, 4)));
-        assert_eq!(craft::smelt(ore as u16), Some(gem));
+        assert_eq!(craft::result(&grid([0, 0, 0, 0, ore as shared::items::Id, 0, 0, 0, 0])), Some(Stack::new(gem, 4)));
+        assert_eq!(craft::smelt(ore as shared::items::Id), Some(gem));
         // La generation seme le minerai, toujours au meme endroit pour la meme graine.
         let count = |ch: &shared::chunk::Chunk| ch.b.iter().filter(|b| **b == ore).count();
         let (a, b) = (gen::generate(0, shared::gen::Seed::current(7), 3, 3), gen::generate(0, shared::gen::Seed::current(7), 3, 3));
@@ -1657,7 +1774,7 @@ mod tests {
         srv.chat(1, "/sac".into());
         assert_eq!(chat_lines(&rx), ["5 true 3 essai:gemme"]);
         sm::clear_content();
-        assert_eq!(craft::smelt(ore as u16), None);
+        assert_eq!(craft::smelt(ore as shared::items::Id), None);
     }
 
     #[test]
@@ -1687,6 +1804,43 @@ mod tests {
         assert!(srv.mobs.iter().all(|m| m.skin != c.mobs[0].id), "le golem est mort");
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == heart).map(|d| d.stack.n as u32).sum::<u32>(), 2);
         assert!(chat_lines(&rx).contains(&"mort : essai:golem".to_string()));
+        sm::clear_content();
+    }
+
+    /// L10 : un mod ajoute son monde ; on y va avec ses affaires, on y trouve ses couches, on en revient.
+    #[test]
+    fn a_mod_adds_a_world() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut srv, rx) = server(vec![pack("essai", "monde", &[("textures/a.png", b"png")])]);
+        let c = srv.mods.as_ref().unwrap().content.clone();
+        let (rubis, plaine) = (c.blocks[0].id, c.terres[0].id);
+        assert_eq!((c.terres[0].key.as_str(), c.terres[0].name.as_str()), ("essai:plaine", "Plaine rouge"));
+        assert!(plaine >= shared::registre::LIBRE && !shared::terre::jour(plaine) && !shared::terre::lits(plaine));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(rubis, 5));
+        srv.chat(1, "/plaine".into());
+        assert!(chat_lines(&rx).contains(&"true true".to_string()));
+        let cl = &srv.clients[&1];
+        assert_eq!((cl.dim, cl.inv[0]), (plaine, Some(Stack::new(rubis, 5))));
+        srv.enter(plaine);
+        srv.world.ensure((0, 0));
+        let colonne: Vec<_> = (0..=32).map(|y| srv.world.get([8, y, 8]).unwrap().0).collect();
+        assert_eq!((colonne[0], colonne[1], colonne[30], colonne[31], colonne[32]), (shared::blocks::BEDROCK, shared::blocks::STONE, shared::blocks::STONE, rubis, AIR));
+        srv.enter(shared::terre::JAPON);
+        srv.chat(1, "/plaine retour".into());
+        assert!(chat_lines(&rx).contains(&"true surface".to_string()));
+        assert_eq!(srv.clients[&1].dim, shared::terre::JAPON);
+        // Au-dessus de la mer, on revient sur la terre ferme la plus proche, jamais au fond de l'eau.
+        srv.enter(shared::terre::JAPON);
+        for dx in -2i32..=2 {
+            for dz in -2i32..=2 {
+                let b = if dx.abs().max(dz.abs()) < 2 { shared::blocks::WATER } else { shared::blocks::STONE };
+                srv.world.set([8 + dx, 300, 8 + dz], b, 0);
+            }
+        }
+        srv.chat(1, "/plaine".into());
+        srv.chat(1, "/plaine retour".into());
+        let p = srv.clients[&1].pos;
+        assert!((p[1] - 301.05).abs() < 0.01 && (p[0] - 8.5).abs().max((p[2] - 8.5).abs()) == 2.0, "{p:?}");
         sm::clear_content();
     }
 
@@ -2140,9 +2294,9 @@ mod tests {
         assert!(srv.mod_event("break", Some(2), &at([ax, 252, az], "fourrure")));
         // La boutique : le fer achete de la fourrure.
         srv.clients.get_mut(&1).unwrap().inv[5] = Some(Stack::new(items::IRON_INGOT, 4));
-        let before = items::count(&srv.clients[&1].inv, blocks::WOOL as u16);
+        let before = items::count(&srv.clients[&1].inv, blocks::WOOL as shared::items::Id);
         srv.on_msg(1, ClientMsg::ModMsg { mod_id: "bedwars".into(), name: "acheter".into(), data: "1".into() });
-        assert_eq!(items::count(&srv.clients[&1].inv, blocks::WOOL as u16), before + 16);
+        assert_eq!(items::count(&srv.clients[&1].inv, blocks::WOOL as shared::items::Id), before + 16);
         assert_eq!(items::count(&srv.clients[&1].inv, items::IRON_INGOT), 0);
         // Les generateurs donnent du fer.
         let drops = srv.drops.len();

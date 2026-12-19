@@ -27,7 +27,7 @@ pub struct Ui {
 pub struct Dials {
     pub pos: [f64; 3],
     pub yaw: f64,
-    pub dim: u8,
+    pub dim: shared::terre::Terre,
     pub spawn: [i32; 3],
     pub death: Option<[i32; 4]>,
     pub time: f64,
@@ -37,7 +37,7 @@ pub struct Dials {
 impl Dials {
     /// L'angle de l'aiguille de cette pile (0 en haut, positif vers la droite), si elle en a une.
     pub fn needle(&self, st: &Stack) -> Option<f32> {
-        shared::hoiban::needle(st.id, st.art, self.pos, self.yaw, self.dim, self.spawn, self.death, self.time, self.t).map(|a| a as f32)
+        shared::hoiban::needle(st.id, (st.art, st.plus), self.pos, self.yaw, self.dim, self.spawn, self.death, self.time, self.t).map(|a| a as f32)
     }
 }
 
@@ -94,7 +94,7 @@ impl Ui {
     }
 
     /// G21 : une case de l'atlas etiree sur un rectangle (le voile du torii, plein ecran).
-    pub fn sprite(&mut self, x: f32, y: f32, w: f32, h: f32, tile: u16, color: [f32; 4]) {
+    pub fn sprite(&mut self, x: f32, y: f32, w: f32, h: f32, tile: shared::items::Id, color: [f32; 4]) {
         let (u, v) = tile_uv(tile);
         let e = 1.0 / 32.0;
         self.quad(x, y, w, h, [u, v, u + e, v + e], color);
@@ -158,7 +158,7 @@ impl Ui {
     }
 
     /// Tuile de l'atlas ; `frac` < 1 n'en dessine que la partie gauche.
-    pub fn tile(&mut self, x: f32, y: f32, size: f32, tile: u16, frac: f32, color: [f32; 4]) {
+    pub fn tile(&mut self, x: f32, y: f32, size: f32, tile: shared::items::Id, frac: f32, color: [f32; 4]) {
         let (u, v) = tile_uv(tile);
         let e = 1.0 / 32.0;
         self.quad(x.floor(), y.floor(), (size * frac).floor(), size.floor(), [u, v, u + e * frac, v + e], color);
@@ -167,7 +167,7 @@ impl Ui {
     /// Icone du HUD (coeur, onigiri, cuirasse, bulle) : 9 x 9 points, un point par unite d'interface.
     /// `from`, `count` : colonnes a dessiner, pour n'en montrer que la moitie.
     #[allow(clippy::too_many_arguments)]
-    pub fn hud(&mut self, x: f32, y: f32, s: f32, tile: u16, from: usize, count: usize, color: [f32; 4]) {
+    pub fn hud(&mut self, x: f32, y: f32, s: f32, tile: shared::items::Id, from: usize, count: usize, color: [f32; 4]) {
         let (u, v) = tile_uv(tile);
         let dot = crate::pixels::HUD_PX as f32 / crate::atlas::AT as f32;
         let (from, count) = (from as f32, count as f32);
@@ -243,7 +243,7 @@ impl Ui {
     }
 
     /// Icone d'un objet, sans quantite.
-    pub fn icon(&mut self, x: f32, y: f32, size: f32, id: u16, tint: [f32; 4]) {
+    pub fn icon(&mut self, x: f32, y: f32, size: f32, id: shared::items::Id, tint: [f32; 4]) {
         // Un ema d'invocation : sa plaque et ses motifs, aux deux couleurs de sa creature.
         if let Some(kind) = shared::ema::kind_of(id) {
             let [a, b] = crate::ema::colors(kind);
@@ -273,7 +273,7 @@ impl Ui {
 
     /// Le cadran d'un hōi-ban, d'une boussole des ames ou d'un wadokei, son aiguille a l'angle `a` (0 en haut,
     /// positif vers la droite) : un boitier rond, sa face, ses quatre reperes, l'aiguille en losange.
-    pub fn dial(&mut self, x: f32, y: f32, size: f32, id: u16, a: f32) {
+    pub fn dial(&mut self, x: f32, y: f32, size: f32, id: shared::items::Id, a: f32) {
         let px = size / 16.0;
         let (cx, cy) = (x + size / 2.0, y + size / 2.0);
         let rgb = |c: u32| [((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0, 1.0];
@@ -322,7 +322,7 @@ impl Ui {
             }
         }
         // G49 : la tete de joueur a profil montre le visage de son joueur, et son chapeau.
-        if st.id == shared::dokuro::HITO as u16 && st.art != 0 {
+        if st.id == shared::dokuro::HITO as shared::items::Id && st.art != 0 {
             let slot = crate::skin::profile_slot(st.art);
             for (over, k) in [(false, 0.62), (true, 0.68)] {
                 let r = crate::skin::head_rects(slot, over)[4];

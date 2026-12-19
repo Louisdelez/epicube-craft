@@ -403,7 +403,7 @@ impl Server {
     /// Le daihachi-entonnoir avale : un objet du conteneur au-dessus de lui, ou, s'il n'y en a pas, une pile posee
     /// contre lui ou au-dessus (MinecartHopper.suckInItems).
     fn cart_suck(&mut self, v: u32, pos: Vec3) {
-        let room = |slots: &[Slot], id: u16| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
+        let room = |slots: &[Slot], id: shared::items::Id| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
         let above = [pos.x.floor() as i32, (pos.y + 1.5).floor() as i32, pos.z.floor() as i32];
         match self.hopper_source(above) {
             Some(Some(st)) => {
@@ -511,7 +511,7 @@ mod tests {
         assert!(roll.wet && roll.top == 4.0);
     }
 
-    fn cart(srv: &mut Server, kind: u8, x: f64) -> u32 {
+    fn cart(srv: &mut Server, kind: shared::mobs::Espece, x: f64) -> u32 {
         srv.spawn_vehicle(kind, Vec3::new(x, 301.0, 8.5), std::f64::consts::FRAC_PI_2).expect("chariot")
     }
 
@@ -521,18 +521,18 @@ mod tests {
 
     #[test]
     fn derived_carts_are_crafted_and_carry_their_block() {
-        let grid = |a: u16, b: u16, at: usize| {
+        let grid = |a: shared::items::Id, b: shared::items::Id, at: usize| {
             let mut g = [None; 9];
             g[at] = Some(Stack::new(a, 1));
             g[8 - at] = Some(Stack::new(b, 1));
             g
         };
         for (block, vehicle, item) in [
-            (CHEST as u16, items::CART, items::CHEST_CART),
-            (HOPPER as u16, items::CART, items::HOPPER_CART),
-            (EXPLOSIVE as u16, items::CART, items::TNT_CART),
-            (FURNACE as u16, items::CART, items::FURNACE_CART),
-            (CHEST as u16, items::FUNE, items::CHEST_FUNE),
+            (CHEST as shared::items::Id, items::CART, items::CHEST_CART),
+            (HOPPER as shared::items::Id, items::CART, items::HOPPER_CART),
+            (EXPLOSIVE as shared::items::Id, items::CART, items::TNT_CART),
+            (FURNACE as shared::items::Id, items::CART, items::FURNACE_CART),
+            (CHEST as shared::items::Id, items::FUNE, items::CHEST_FUNE),
         ] {
             // Sans forme : n'importe ou dans la grille.
             for at in [0, 2, 3] {

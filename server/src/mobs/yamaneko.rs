@@ -100,7 +100,7 @@ impl Server {
 impl crate::tour::Tour<'_> {
     /// Un tick de yamaneko ; `busy` : un partenaire l'appelle.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn yamaneko_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], offhands: &HashMap<u32, u16>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn yamaneko_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], offhands: &HashMap<u32, shared::items::Id>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
         m.yamaneko.lived = m.yamaneko.lived.saturating_add(1);
         m.yamaneko.calm -= 1;
         // La chasse passe avant tout : une chance sur dix par tick de choisir sa proie, a 15 blocs.
@@ -137,7 +137,7 @@ impl crate::tour::Tour<'_> {
             return None;
         }
         // Le joueur qui le tente : du poisson cru en main, a 10 blocs, immobile a moins de 6.
-        let holds = |pid: u32, held: Option<u16>| held.is_some_and(|h| mk::food(mk::YAMANEKO, h)) || offhands.get(&pid).is_some_and(|h| mk::food(mk::YAMANEKO, *h));
+        let holds = |pid: u32, held: Option<shared::items::Id>| held.is_some_and(|h| mk::food(mk::YAMANEKO, h)) || offhands.get(&pid).is_some_and(|h| mk::food(mk::YAMANEKO, *h));
         let tempter = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < m.tempt_range() && holds(p.0, p.2)).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)));
         if let (Some(p), true) = (tempter, m.yamaneko.calm <= 0) {
             let (yaw, pitch) = scene.poses.get(&p.0).map_or((0.0, 0.0), |q| (q.1, q.2));

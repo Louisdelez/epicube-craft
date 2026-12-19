@@ -22,7 +22,7 @@ use super::*;
 use shared::proto::Tether;
 
 /// La charge du rayon apres l'amorce : 80 ticks, 60 pour l'aine (getAttackDuration).
-pub(crate) fn beam_ticks(kind: u8) -> i32 {
+pub(crate) fn beam_ticks(kind: shared::mobs::Espece) -> i32 {
     if kind == mk::O_SHACHIHOKO {
         60
     } else {
@@ -69,7 +69,7 @@ pub(super) fn shown_beam(m: &Mob) -> Option<ServerMsg> {
 }
 
 /// Ce qu'il laisse : les eclats, puis le saba, la perle ou rien.
-pub(crate) fn loot(kind: u8, by_player: bool, burning: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
+pub(crate) fn loot(kind: shared::mobs::Espece, by_player: bool, burning: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
     if !by_player {
         return Vec::new();
     }
@@ -158,7 +158,7 @@ impl Server {
 
 /// Ce que vise un shachihoko, hors des joueurs : l'ika, la hotaru-ika, l'osanshouo qui ne fait pas le mort
 /// (GuardianAttackSelector).
-fn prey(kind: u8) -> bool {
+fn prey(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::IKA | mk::HOTARU_IKA | mk::OSANSHOUO)
 }
 
@@ -169,7 +169,7 @@ fn water(world: &World, p: Vec3) -> bool {
 
 impl crate::tour::Tour<'_> {
     /// Un tick de shachihoko : l'aura de l'aine, la cible, le rayon, la nage ou le bond hors de l'eau.
-    pub(super) fn shachi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
+    pub(super) fn shachi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
         let elder = m.kind == mk::O_SHACHIHOKO;
         let (hw, h) = m.dims();
         let eye = m.pos + Vec3::Y * h * 0.5;

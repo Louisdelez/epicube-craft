@@ -1328,6 +1328,7 @@ pub struct Gfx {
     shadow_ents_was: bool,
     pub shadow_size: u32,
     shadow_bind: wgpu::BindGroup,
+    shadow_layout: wgpu::BindGroupLayout,
     pipe_shadow: wgpu::RenderPipeline,
     pipe_shadow_cut: wgpu::RenderPipeline,
     /// Les passes des effets : les lumieres qui rayonnent, les rayons, le flou du halo, les nuages en volume.
@@ -1483,17 +1484,50 @@ struct SceneViews {
 const RELIEF_LAYERS: u32 = if crate::atlas::PAGES % 6 == 0 { crate::atlas::PAGES as u32 + 1 } else { crate::atlas::PAGES as u32 };
 
 /// La carte de relief d'un pixel (telephone, web : le relief se lit dans la clarte des textures).
-fn relief_texture(device: &wgpu::Device, rich: bool) -> wgpu::Texture {
+fn relief_texture(device: &wgpu::Device, rich: bool, couches: u32) -> wgpu::Texture {
     let side = if rich { AT as u32 } else { 1 };
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("relief"),
-        size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: if rich { RELIEF_LAYERS } else { 2 } },
+        size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: if rich { couches.max(RELIEF_LAYERS) } else { 2 } },
         mip_level_count: if rich { MIPS } else { 1 },
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+    })
+}
+
+/// L'atlas `k` fois plus grand que celui du jeu. Une couche par page : le jeu, puis le panorama et les skins, puis les
+/// textures des pays et des mods (`pages`). Chaque couche a ses niveaux de detail : une page ne deborde jamais sur
+/// l'autre.
+fn atlas_texture(device: &wgpu::Device, k: usize, couches: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("atlas"),
+        size: wgpu::Extent3d { width: (k * AT) as u32, height: (k * AT) as u32, depth_or_array_layers: couches.max(ATLAS_LAYERS) },
+        mip_level_count: mips_for(k),
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    })
+}
+
+fn vue_couches(tex: &wgpu::Texture) -> wgpu::TextureView {
+    tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() })
+}
+
+/// Le groupe de la passe des ombres : les uniformes et l'atlas.
+fn shadow_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, ubuf: &wgpu::Buffer, v: &SceneViews) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("ombres du soleil"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&v.atlas) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&v.sampler) },
+        ],
     })
 }
 
@@ -1919,6 +1953,36 @@ fn halve_linear(src: &[u8], w: usize) -> Vec<u8> {
     out
 }
 
+/// Les niveaux de detail d'un carre de `side` pixels fait de tuiles de `tile0` pixels (64, ou 128 en textures 128).
+pub fn niveaux(square: Vec<u8>, side: usize, tile0: usize) -> Vec<Vec<u8>> {
+    let cut = cutout_tiles(&square, side, tile0);
+    let mut out = vec![square];
+    let mut w = side;
+    for mip in 1..mips_for(tile0 / TILE) as usize {
+        let mut level = halve_linear(&out[mip - 1], w);
+        w /= 2;
+        if !cut.is_empty() {
+            keep_coverage(&mut level, w, (tile0 >> mip).max(1), &cut);
+        }
+        out.push(level);
+    }
+    out
+}
+
+/// Ecrit les niveaux d'un carre a sa place, (`x`, `y`) pixels du niveau 0, dans la couche `page`.
+fn write_niveaux(queue: &wgpu::Queue, tex: &wgpu::Texture, niveaux: &[Vec<u8>], (x, y): (usize, usize), page: usize) {
+    for (mip, level) in niveaux.iter().enumerate() {
+        let w = (level.len() / 4).isqrt();
+        let origin = wgpu::Origin3d { x: (x >> mip) as u32, y: (y >> mip) as u32, z: page as u32 };
+        queue.write_texture(
+            wgpu::ImageCopyTexture { texture: tex, mip_level: mip as u32, origin, aspect: wgpu::TextureAspect::All },
+            level,
+            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(4 * w as u32), rows_per_image: Some(w as u32) },
+            wgpu::Extent3d { width: w as u32, height: w as u32, depth_or_array_layers: 1 },
+        );
+    }
+}
+
 fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], side: usize, page: usize) {
     let mut level = square[..side * side * 4].to_vec();
     let mut w = side;
@@ -2193,22 +2257,11 @@ impl Gfx {
         }
         let k = if crate::texres::scale() == 2 && !small && device.limits().max_texture_dimension_2d >= 2 * AT as u32 { 2 } else { 1 };
         crate::texres::set_scale(k);
-        let tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("atlas"),
-            // Une couche par page : le jeu, les mods, puis la suite du jeu (la suite du jeu, les blocs teints, les
-            // pierres...). Chaque couche a ses niveaux de detail : une page ne deborde jamais sur l'autre.
-            size: wgpu::Extent3d { width: (k * AT) as u32, height: (k * AT) as u32, depth_or_array_layers: ATLAS_LAYERS },
-            mip_level_count: mips_for(k),
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+        let tex = atlas_texture(&device, k, ATLAS_LAYERS);
         crate::demarrage::step("atlas");
         write_game_pages(&queue, &tex, atlas, k);
         crate::demarrage::step("shaders");
-        let tex_view = tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+        let tex_view = vue_couches(&tex);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             // Pixel art : chaque pixel reste net de pres ; de loin, le melange entre niveaux
             // supprime le scintillement sans deborder sur la tuile voisine.
@@ -2225,7 +2278,7 @@ impl Gfx {
             ..Default::default()
         });
         // La carte de relief, lue en douceur : les bosses s'arrondissent d'un pixel a l'autre.
-        let relief_tex = relief_texture(&device, rich);
+        let relief_tex = relief_texture(&device, rich, RELIEF_LAYERS);
         if rich {
             if let Some(r) = crate::texres::relief_map() {
                 write_relief(&queue, &relief_tex, &r);
@@ -2343,7 +2396,7 @@ impl Gfx {
         let fade_view = fade_tex.create_view(&Default::default());
         let views = SceneViews {
             atlas: tex_view,
-            relief: relief_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() }),
+            relief: vue_couches(&relief_tex),
             fade: fade_view,
             shadow: shadow_tex.create_view(&Default::default()),
             sampler,
@@ -2406,15 +2459,7 @@ impl Gfx {
                 },
             ],
         });
-        let shadow_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("ombres du soleil"),
-            layout: &shadow_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&views.atlas) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&views.sampler) },
-            ],
-        });
+        let shadow_bind = shadow_group(&device, &shadow_layout, &ubuf, &views);
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene"),
@@ -2902,6 +2947,7 @@ impl Gfx {
             shadow_ents_was: false,
             shadow_size: 0,
             shadow_bind,
+            shadow_layout,
             pipe_shadow,
             pipe_shadow_cut,
             pipe_bright,
@@ -3039,13 +3085,49 @@ impl Gfx {
         self.bind = scene_group(&self.device, &self.layout, &self.ubuf, &self.views);
     }
 
-    /// Textures des mods de la partie : un carre de AT pixels, range sous l'atlas du jeu.
-    pub fn set_mod_atlas(&mut self, tiles: &[u8]) {
-        self.sync();
-        let k = self.atlas_k;
-        write_atlas(&self.queue, &self.atlas_tex, &crate::texres::upscale(&tiles[..AT * AT * 4], AT, AT, k), k * AT, 1);
-        if self.rich {
-            write_atlas(&self.queue, &self.relief_tex, &crate::texres::lum_page(&tiles[..AT * AT * 4]), AT, 1);
+    /// Le terrain lointain se refait en entier : les places des textures ont change dans l'atlas.
+    pub fn far_again(&mut self) {
+        self.far.clear();
+        self.far_forget();
+    }
+
+    /// Les textures des pays et des mods que l'image va montrer (`pages`) entrent dans l'atlas, qui prend des couches de
+    /// plus s'il le faut.
+    fn recevoir_textures(&mut self) {
+        let couches = crate::pages::couches() as u32;
+        let (a, r) = (self.atlas_tex.depth_or_array_layers(), self.relief_tex.depth_or_array_layers());
+        // L'atlas sert aussi de panorama et de skins : il ne descend pas sous ses couches de toujours.
+        if couches.max(ATLAS_LAYERS) != a || (self.rich && couches.max(RELIEF_LAYERS) != r) {
+            let mut enc = self.device.create_command_encoder(&Default::default());
+            let mut copie = |de: &wgpu::Texture, vers: &wgpu::Texture| {
+                for mip in 0..de.mip_level_count() {
+                    let un = |t| wgpu::ImageCopyTexture { texture: t, mip_level: mip, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All };
+                    let cote = (de.width() >> mip).max(1);
+                    let taille = wgpu::Extent3d { width: cote, height: cote, depth_or_array_layers: de.depth_or_array_layers().min(vers.depth_or_array_layers()) };
+                    enc.copy_texture_to_texture(un(de), un(vers), taille);
+                }
+            };
+            let atlas = atlas_texture(&self.device, self.atlas_k, couches);
+            copie(&self.atlas_tex, &atlas);
+            self.atlas_tex = atlas;
+            self.views.atlas = vue_couches(&self.atlas_tex);
+            if self.rich {
+                let relief = relief_texture(&self.device, true, couches);
+                copie(&self.relief_tex, &relief);
+                self.relief_tex = relief;
+                self.views.relief = vue_couches(&self.relief_tex);
+            }
+            self.queue.submit([enc.finish()]);
+            self.bind = scene_group(&self.device, &self.layout, &self.ubuf, &self.views);
+            self.shadow_bind = shadow_group(&self.device, &self.shadow_layout, &self.ubuf, &self.views);
+            self.shadow_key = None;
+        }
+        for e in crate::pages::prendre() {
+            let k = self.atlas_k;
+            write_niveaux(&self.queue, &self.atlas_tex, &e.niveaux, (e.x * k, e.y * k), e.page);
+            if self.rich && !e.relief.is_empty() {
+                write_niveaux(&self.queue, &self.relief_tex, &e.relief, (e.x, e.y), e.page);
+            }
         }
     }
 
@@ -3097,19 +3179,19 @@ impl Gfx {
 
     /// Ecrit l'etoffe d'une banniere (une tuile de large, deux de haut) dans l'atlas, a tous les niveaux de detail.
     /// `tile` : sa tuile du haut ; sa page est sa couche de la texture (voir `write_atlas`).
-    pub fn write_design(&mut self, tile: u16, px: &[u8]) {
+    pub fn write_design(&mut self, tile: shared::blocks::Tile, px: &[u8]) {
         self.sync();
         self.write_rect(tile, px, 1, 2);
     }
 
     /// Ecrit l'image d'une carte ezu (deux tuiles sur deux) dans l'atlas, a tous les niveaux de detail.
-    pub fn write_map(&mut self, tile: u16, px: &[u8]) {
+    pub fn write_map(&mut self, tile: shared::blocks::Tile, px: &[u8]) {
         self.sync();
         self.write_rect(tile, px, 2, 2);
     }
 
     /// Ecrit une image de `wt` tuiles sur `ht` dans l'atlas, a partir de la tuile `tile` (son coin haut-gauche).
-    fn write_rect(&mut self, tile: u16, px: &[u8], wt: usize, ht: usize) {
+    fn write_rect(&mut self, tile: shared::blocks::Tile, px: &[u8], wt: usize, ht: usize) {
         let tile = tile as usize;
         let k = self.atlas_k;
         let (tx, ty) = ((tile % 32) * TILE * k, (tile % 1024 / 32) * TILE * k);
@@ -4334,6 +4416,7 @@ impl Gfx {
             return;
         }
         self.sync();
+        self.recevoir_textures();
         let far_off = !self.far_on;
         self.drop_leaving(far_off);
         self.compact_terrain();

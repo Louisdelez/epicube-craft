@@ -45,7 +45,7 @@ pub fn set_scale(k: usize) {
 }
 
 /// Les cases d'un pack de ressources dessinees en 128 (cote 2 x TILE), par numero de tuile.
-static HD_TILES: Mutex<Option<HashMap<u16, Vec<u8>>>> = Mutex::new(None);
+static HD_TILES: Mutex<Option<HashMap<shared::blocks::Tile, Vec<u8>>>> = Mutex::new(None);
 
 pub fn clear_hd() {
     if let Ok(mut m) = HD_TILES.lock() {
@@ -57,10 +57,10 @@ pub fn clear_hd() {
 }
 
 /// Les cases du relief d'un pack (`textures/relief.png`) : 64 pixels de cote, RGBA (hauteur, brillance, lueur).
-static RELIEF_TILES: Mutex<Option<HashMap<u16, Vec<u8>>>> = Mutex::new(None);
+static RELIEF_TILES: Mutex<Option<HashMap<shared::blocks::Tile, Vec<u8>>>> = Mutex::new(None);
 
 /// Garde la case `tile` du relief d'un pack.
-pub fn put_relief(tile: u16, px: Vec<u8>) {
+pub fn put_relief(tile: shared::blocks::Tile, px: Vec<u8>) {
     if let Ok(mut m) = RELIEF_TILES.lock() {
         m.get_or_insert_with(HashMap::new).insert(tile, px);
     }
@@ -98,7 +98,7 @@ pub fn glow_tiles() -> &'static [bool] {
 }
 
 /// Les dessins par formules encore en place dans l'atlas (un pack ne les a pas recouverts), par tuile.
-fn live_natives(img: &[u8]) -> Vec<(u16, crate::pixels::Recipe)> {
+fn live_natives(img: &[u8]) -> Vec<(shared::blocks::Tile, crate::pixels::Recipe)> {
     let tiles = img.len() / (AT * 4) / TILE * 32;
     crate::pixels::natives()
         .into_iter()
@@ -116,14 +116,14 @@ pub fn make_relief(img: &Img) {
     let mut out = vec![0u8; AT * AT * pages * 4];
     let level = level();
     let res = if level >= 2 { TILE } else { TILE / 2 };
-    let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
+    let natives: HashMap<shared::blocks::Tile, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
     let packed = RELIEF_TILES.lock().ok().and_then(|m| m.clone()).unwrap_or_default();
     let glow = glow_tiles();
     // n° 139 : les tuiles se font sur tous les coeurs (3 s sur un seul au demarrage), puis s'ecrivent dans l'ordre.
     let todo: Vec<usize> = (0..pages * 1024).filter(|t| t / 1024 != 1).collect();
     let one = |t: usize| -> Vec<u8> {
         let px = read_tile(img, t);
-        let mut tile = match (packed.get(&(t as u16)), natives.get(&(t as u16))) {
+        let mut tile = match (packed.get(&(t as shared::blocks::Tile)), natives.get(&(t as shared::blocks::Tile))) {
             (Some(p), _) => p.clone(),
             (None, Some(recipe)) => {
                 let art = recipe(res);
@@ -177,27 +177,8 @@ pub fn lum_relief(px: &[u8]) -> Vec<u8> {
     }).collect()
 }
 
-/// Le relief d'une page entiere de tuiles (celle des mods), d'apres leur clarte.
-pub fn lum_page(page: &[u8]) -> Vec<u8> {
-    let mut out = vec![0u8; AT * AT * 4];
-    for t in 0..1024 {
-        let (ox, oy) = ((t % 32) * TILE, (t / 32) * TILE);
-        let mut px = Vec::with_capacity(TILE * TILE * 4);
-        for y in 0..TILE {
-            let i = ((oy + y) * AT + ox) * 4;
-            px.extend_from_slice(&page[i..i + TILE * 4]);
-        }
-        let r = lum_relief(&px);
-        for y in 0..TILE {
-            let i = ((oy + y) * AT + ox) * 4;
-            out[i..i + TILE * 4].copy_from_slice(&r[y * TILE * 4..(y + 1) * TILE * 4]);
-        }
-    }
-    out
-}
-
 /// Garde la case `tile` d'un atlas deux fois plus grand (pack de ressources en 128).
-pub fn put_hd(tile: u16, px: Vec<u8>) {
+pub fn put_hd(tile: shared::blocks::Tile, px: Vec<u8>) {
     if let Ok(mut m) = HD_TILES.lock() {
         m.get_or_insert_with(HashMap::new).insert(tile, px);
     }
@@ -262,19 +243,19 @@ pub fn apply(img: &mut Img) {
     // celle du dessin en 32).
     // Chaque bloc dessine par formules a son propre dessin a chaque resolution (16 ou 64) ; les autres blocs sont
     // reduits en 16, et gardent leur dessin de 32, agrandi au pixel pres, au-dela : pas de grain ajoute, qui scintille.
-    let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
+    let natives: HashMap<shared::blocks::Tile, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
     // Tout dessin par formules (blocs, plantes, feu, particules) prend son dessin a la resolution choisie, sur tous
     // les coeurs.
     let todo: Vec<usize> = natives.keys().map(|t| *t as usize).filter(|t| *t < tiles).collect();
     let drawn = on_all_cores(&todo, |t| {
-        let recipe = &natives[&(t as u16)];
+        let recipe = &natives[&(t as shared::blocks::Tile)];
         if level == 0 { upscale(&recipe(16).rgba(), 16, 16, TILE / 16) } else { recipe(TILE).rgba() }
     });
     for (t, out) in drawn {
         write_tile(img, t, &out);
     }
     for (t, on) in block_tiles().iter().enumerate() {
-        if !*on || t >= tiles || natives.contains_key(&(t as u16)) {
+        if !*on || t >= tiles || natives.contains_key(&(t as shared::blocks::Tile)) {
             continue;
         }
         if level == 0 {
@@ -351,12 +332,12 @@ pub fn page_hd(img: &[u8], page: usize) -> Vec<u8> {
     }
     let level = level();
     let hd = HD_TILES.lock().ok().and_then(|m| m.clone()).unwrap_or_default();
-    let natives: HashMap<u16, crate::pixels::Recipe> = if level == HD { live_natives(img).into_iter().filter(|(t, _)| *t as usize / 1024 == page).collect() } else { HashMap::new() };
+    let natives: HashMap<shared::blocks::Tile, crate::pixels::Recipe> = if level == HD { live_natives(img).into_iter().filter(|(t, _)| *t as usize / 1024 == page).collect() } else { HashMap::new() };
     for t in page * 1024..(page + 1) * 1024 {
-        let custom = if level >= 2 { hd.get(&(t as u16)).cloned() } else { None };
+        let custom = if level >= 2 { hd.get(&(t as shared::blocks::Tile)).cloned() } else { None };
         let tile = match custom {
             Some(px) => px,
-            None if natives.contains_key(&(t as u16)) => natives[&(t as u16)](2 * TILE).rgba(),
+            None if natives.contains_key(&(t as shared::blocks::Tile)) => natives[&(t as shared::blocks::Tile)](2 * TILE).rgba(),
             // Les autres blocs restent agrandis au pixel pres.
             None => continue,
         };
@@ -428,7 +409,7 @@ fn planche() {
     use shared::blocks::t;
     let Ok(path) = std::env::var("EPICUBE_PLANCHE") else { return };
     let img = crate::atlas::build();
-    let natives: HashMap<u16, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
+    let natives: HashMap<shared::blocks::Tile, crate::pixels::Recipe> = live_natives(&img.0).into_iter().collect();
     let wood = |k| shared::woods::tile_of(0, k);
     let tiles = [
         t::GRASS_TOP, t::GRASS_SIDE, t::DIRT, t::STONE, t::SAND, t::GRAVEL, wood(shared::woods::T_PLANKS), wood(shared::woods::T_BARK),
@@ -477,8 +458,8 @@ fn planche() {
 fn tuiles_a_redessiner() {
     use shared::blocks::{self, Shape};
     let img = crate::atlas::build();
-    let natives: std::collections::HashSet<u16> = live_natives(&img.0).into_iter().map(|(t, _)| t).collect();
-    let mut seen = std::collections::BTreeMap::<u16, (String, String)>::new();
+    let natives: std::collections::HashSet<shared::blocks::Tile> = live_natives(&img.0).into_iter().map(|(t, _)| t).collect();
+    let mut seen = std::collections::BTreeMap::<shared::blocks::Tile, (String, String)>::new();
     for b in blocks::base_ids() {
         let shape = blocks::shape(b);
         if b == blocks::AIR || matches!(shape, Shape::Fluid) {

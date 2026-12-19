@@ -2,13 +2,13 @@
 
 > La règle : autant de mondes, de blocs, d'objets, de créatures et de textures qu'on veut. Cette fiche dit d'où viennent les limites d'aujourd'hui et comment on les enlève, une fois pour tous les pays.
 >
-> Code lu au commit `871154d6`. Rien n'est encore programmé.
+> **Programmé en décembre 2026** (lots L1 à L11). Les limites ci-dessous sont celles d'avant ; les numéros et les fichiers d'aujourd'hui sont décrits dans [architecture.md](../architecture.md#numéros-des-blocs-et-des-objets).
 
-## Pourquoi il y a des limites aujourd'hui
+## Pourquoi il y avait des limites
 
 Chaque chose du jeu porte un numéro. La taille de ce numéro a été choisie quand il n'y avait qu'un Japon à remplir. Rien d'autre ne l'impose.
 
-| Chose | Limite actuelle | Où |
+| Chose | Limite d'avant | Où |
 |---|---|---|
 | Mondes | 3, écrits en dur : la liste des mondes, la boucle `0..3u8`, le compteur `[0; 3]` | `server/src/lib.rs:1220`, `:7277` |
 | Le monde d'une boussole aimantée | 4 (2 bits) | `shared/src/hoiban.rs:30` |
@@ -51,7 +51,7 @@ La place sur le disque, la mémoire de l'ordinateur, le débit du réseau, et su
 | **L8** | Conversion des sauvegardes et du protocole | `server/src/world.rs`, `server/src/lib.rs`, `shared/src/proto.rs` | L2, L3, L4 | une copie du monde de Louis s'ouvre : mêmes blocs, coffres, créatures et sac, comparés un à un |
 | **L9** | Recettes, recherche et inventaire créatif rangés par index et par pays | `shared/src/craft.rs`, `client/src/lib.rs` | L2 | chercher une recette parmi 100 000 ne fait pas sauter une image |
 | **L10** | Les mods sans limite, avec leurs mondes | `shared/src/mods.rs`, `modkit`, `kit-go` | L2 à L6 | les mods d'exemple marchent sans changement ; un mod ajoute un monde |
-| **L11** | L'essai géant : un faux pays de 100 000 blocs, 100 000 objets, 10 000 créatures et 1 000 mondes | `server/tests`, `client` | L2 à L9 | il se charge, se joue, se sauve et se relit |
+| **L11** | L'essai géant : un faux pays de 100 000 blocs, 100 000 objets, 10 000 créatures et 1 000 mondes | `server/src/geant.rs`, `client/src/pages.rs` | L2 à L9 | il se charge, se joue, se sauve et se relit |
 
 **Le point délicat est L8.** On travaille sur des copies rangées sur `/Volumes/Dev`, jamais sur `saves/monde`. La conversion garde l'ancien monde à côté du neuf.
 

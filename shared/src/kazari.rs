@@ -13,11 +13,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// Les cinq genres, après le meirei-guruma.
-pub const SHIRUSHI: u8 = 206;
-pub const SAWARI: u8 = 207;
-pub const KAZARI_BAN: u8 = 208;
-pub const KAZARI_MONO: u8 = 209;
-pub const KAZARI_MOJI: u8 = 210;
+pub const SHIRUSHI: crate::mobs::Espece = 206;
+pub const SAWARI: crate::mobs::Espece = 207;
+pub const KAZARI_BAN: crate::mobs::Espece = 208;
+pub const KAZARI_MONO: crate::mobs::Espece = 209;
+pub const KAZARI_MOJI: crate::mobs::Espece = 210;
 
 /// Tournés comme l'entité (fixed), debout vers soi (vertical), à plat vers soi (horizontal), face à soi (center).
 pub const FIXED: u8 = 0;
@@ -28,17 +28,17 @@ pub const BILLBOARDS: [&str; 4] = ["fixed", "vertical", "horizontal", "center"];
 pub const ALIGNS: [&str; 3] = ["center", "left", "right"];
 
 /// Ce qui porte des `Data` : les entités techniques et le wara-ningyō (G19).
-pub fn carries(kind: u8) -> bool {
+pub fn carries(kind: crate::mobs::Espece) -> bool {
     is(kind) || kind == crate::kyojin::WARA_NINGYO
 }
 
 /// Ce qui ne vit pas : les entités techniques, et (G105) les entités accrochées (voir `kakeru`).
-pub fn is(kind: u8) -> bool {
+pub fn is(kind: crate::mobs::Espece) -> bool {
     (SHIRUSHI..=KAZARI_MOJI).contains(&kind) || crate::kakeru::is(kind)
 }
 
 /// Un kazari : ce qui se dessine.
-pub fn display(kind: u8) -> bool {
+pub fn display(kind: crate::mobs::Espece) -> bool {
     (KAZARI_BAN..=KAZARI_MOJI).contains(&kind)
 }
 
@@ -317,7 +317,7 @@ impl Data {
     }
 
     /// Ses clés, comme les lit /donnees.
-    pub fn write(&self, kind: u8, v: &mut Value) {
+    pub fn write(&self, kind: crate::mobs::Espece, v: &mut Value) {
         let at = |who: &Option<(String, u64)>| who.as_ref().map(|(p, t)| json!({"player": p, "timestamp": t}));
         match kind {
             SHIRUSHI => {}
@@ -385,7 +385,7 @@ impl Data {
     }
 
     /// La boîte qu'on vise (demi-largeur, hauteur) : seul le sawari en a une.
-    pub fn hitbox(&self, kind: u8) -> Option<(f32, f32)> {
+    pub fn hitbox(&self, kind: crate::mobs::Espece) -> Option<(f32, f32)> {
         (kind == SAWARI && self.width > 0.0 && self.height > 0.0).then_some((self.width / 2.0, self.height))
     }
 

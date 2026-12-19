@@ -5,7 +5,7 @@ use crate::util::Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::ench::Ench;
-pub type Id = u16;
+pub type Id = u32;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Stack {
@@ -22,19 +22,21 @@ pub struct Stack {
     /// G11 : ce qu'il permet de casser et ce sur quoi il se pose en aventure (`can_break`, `can_place_on`, voir
     /// `aventure`) : la cle de leur liste. 0 : rien.
     pub rights: u64,
+    /// La suite de la parure, quand 64 bits ne suffisent pas (le monde d'un hoi-ban aimante, voir `hoiban`). 0 : aucune.
+    pub plus: u32,
 }
 
 pub type Slot = Option<Stack>;
 
 impl Stack {
     pub fn new(id: Id, n: u8) -> Stack {
-        Stack { id, n, dur: max_dur(id), ench: Ench::NONE, art: 0, name: 0, rights: 0 }
+        Stack { id, n, dur: max_dur(id), ench: Ench::NONE, art: 0, name: 0, rights: 0, plus: 0 }
     }
 }
 
 /// Deux piles du meme objet, qui peuvent se reunir : meme usure, memes enchantements, meme parure.
 pub fn same(a: &Stack, b: &Stack) -> bool {
-    a.id == b.id && a.dur == b.dur && a.ench == b.ench && a.art == b.art && a.name == b.name && a.rights == b.rights
+    a.id == b.id && a.dur == b.dur && a.ench == b.ench && a.art == b.art && a.name == b.name && a.rights == b.rights && a.plus == b.plus
 }
 
 /// Un objet s'ecrit en trois champs (objet, nombre, usure), comme il l'a toujours fait : les anciennes
@@ -50,6 +52,11 @@ const NAMED: u16 = 0x8000;
 const RIGHTS: u16 = 0x4000;
 const ADORNED: u8 = 0x40;
 const MORE: u64 = 1 << 63;
+/// Un numero d'objet au-dela de 32 767 : le bit fort du premier nombre l'annonce, ses quinze bits du bas y restent, et
+/// les autres suivent aussitot dans un nombre de 32 bits. Les numeros d'origine s'ecrivent comme toujours.
+const LARGE: u16 = 0x8000;
+/// Bit fort de la suite d'un grand numero : la suite de la parure (`plus`) vient juste apres.
+const SUITE: u32 = 1 << 31;
 
 /// Le nombre ecrit annonce-t-il une parure : le bit `ADORNED`, et un nombre d'objets a cote.
 fn adorned(n: u8) -> bool {
@@ -65,8 +72,18 @@ impl Serialize for Stack {
         let art = self.art != 0 && self.n & (ADORNED - 1) != 0 && self.n < ADORNED;
         let named = self.name != 0;
         let ruled = self.rights != 0;
-        let mut t = s.serialize_tuple((if plain { 3 } else if more { 6 } else { 4 }) + art as usize + named as usize + ruled as usize)?;
-        t.serialize_element(&self.id)?;
+        let suite = self.plus != 0;
+        let large = self.id >= LARGE as Id || suite;
+        let mut t = s.serialize_tuple(large as usize + suite as usize + (if plain { 3 } else if more { 6 } else { 4 }) + art as usize + named as usize + ruled as usize)?;
+        if large {
+            t.serialize_element(&(self.id as u16 | LARGE))?;
+            t.serialize_element(&(self.id >> 15 | if suite { SUITE } else { 0 }))?;
+            if suite {
+                t.serialize_element(&self.plus)?;
+            }
+        } else {
+            t.serialize_element(&(self.id as u16))?;
+        }
         t.serialize_element(&(self.n | if plain { 0 } else { ENCHANTED } | if art { ADORNED } else { 0 }))?;
         t.serialize_element(&(self.dur | if named { NAMED } else { 0 } | if ruled { RIGHTS } else { 0 }))?;
         if !plain {
@@ -99,7 +116,21 @@ impl<'de> Deserialize<'de> for Stack {
             }
             fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Stack, A::Error> {
                 let missing = || serde::de::Error::custom("objet tronque");
-                let id: Id = seq.next_element()?.ok_or_else(missing)?;
+                let court: u16 = seq.next_element()?.ok_or_else(missing)?;
+                let mut plus = 0u32;
+                let id = if court & LARGE != 0 {
+                    let mut reste: u32 = seq.next_element()?.ok_or_else(missing)?;
+                    if reste & SUITE != 0 {
+                        reste &= !SUITE;
+                        plus = seq.next_element()?.ok_or_else(missing)?;
+                    }
+                    if reste >> 17 != 0 {
+                        return Err(serde::de::Error::custom("numero d'objet impossible"));
+                    }
+                    reste << 15 | (court & !LARGE) as Id
+                } else {
+                    court as Id
+                };
                 let n: u8 = seq.next_element()?.ok_or_else(missing)?;
                 let dur: u16 = seq.next_element()?.ok_or_else(missing)?;
                 let ench = if n & ENCHANTED != 0 {
@@ -119,10 +150,10 @@ impl<'de> Deserialize<'de> for Stack {
                 let art: u64 = if adorned(count) { seq.next_element()?.ok_or_else(missing)? } else { 0 };
                 let name: u64 = if dur & NAMED != 0 { seq.next_element()?.ok_or_else(missing)? } else { 0 };
                 let rights: u64 = if dur & RIGHTS != 0 { seq.next_element()?.ok_or_else(missing)? } else { 0 };
-                Ok(Stack { id, n: if adorned(count) { count & !ADORNED } else { count }, dur: dur & !(NAMED | RIGHTS), ench, art, name, rights })
+                Ok(Stack { id, n: if adorned(count) { count & !ADORNED } else { count }, dur: dur & !(NAMED | RIGHTS), ench, art, name, rights, plus })
             }
         }
-        d.deserialize_tuple(9, V)
+        d.deserialize_tuple(11, V)
     }
 }
 
@@ -544,7 +575,7 @@ pub const HORAGAI_TUNES: [&str; 8] = ["Mokusō", "Uta", "Tansaku", "Kanjiru", "S
 pub const HORAGAI_REST: f64 = 7.0;
 
 /// Un seau ou nage un poisson : son genre de creature.
-pub fn fish_bucket(id: Id) -> Option<u8> {
+pub fn fish_bucket(id: Id) -> Option<crate::mobs::Espece> {
     match id {
         SABA_BUCKET => Some(crate::mobs::SABA),
         SAKE_BUCKET => Some(crate::mobs::SAKE),
@@ -557,7 +588,7 @@ pub fn fish_bucket(id: Id) -> Option<u8> {
 }
 
 /// Le seau qui prend un poisson de ce genre.
-pub fn bucket_of(kind: u8) -> Option<Id> {
+pub fn bucket_of(kind: crate::mobs::Espece) -> Option<Id> {
     match kind {
         crate::mobs::SABA => Some(SABA_BUCKET),
         crate::mobs::SAKE => Some(SAKE_BUCKET),
@@ -709,7 +740,7 @@ pub fn throwable(id: Id) -> bool {
 /// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
 /// lances, kunai et fioles, 0,03 pour les boules de neige, oeufs et perles, 0,07 pour la fiole d'experience ;
 /// aucune pour la boule de feu (genre 1) et la lance qui revient (4).
-pub fn proj_gravity(kind: u8) -> f64 {
+pub fn proj_gravity(kind: crate::mobs::Espece) -> f64 {
     match kind {
         // La boule de feu, la lance qui revient, le kazedama (11), la rafale du kamaitachi (12) et la boule de feu de
         // l'okubi (13) vont droit.
@@ -837,7 +868,7 @@ pub fn tool_speed(tier: u8) -> f64 {
 
 /// (genre, niveau) si l'objet est un outil. Niveaux : bois, pierre, fer, diamant, tamahagane, akagane, or.
 pub fn tool(id: Id) -> Option<(u8, u8)> {
-    if id >= crate::mods::FIRST_ITEM {
+    if crate::mods::is_mod_item(id) {
         // Un outil de mod : son genre (decale d'un cran, 0 voulant dire « pas un outil ») et son niveau.
         return crate::mods::with_item(id, |d| (d.tool, d.tier)).filter(|(k, _)| (1..=5).contains(k)).map(|(k, t)| (k - 1, t.min(4)));
     }
@@ -1007,7 +1038,7 @@ pub fn max_stack(id: Id) -> u8 {
 /// (faim, saturation) rendues par un aliment. La saturation est une reserve cachee :
 /// elle se vide avant la faim, et c'est elle qui fait la valeur d'un vrai repas.
 pub fn meal(id: Id) -> Option<(f64, f64)> {
-    if id >= crate::mods::FIRST_ITEM {
+    if crate::mods::is_mod_item(id) {
         return crate::mods::with_item(id, |d| (d.food as f64, d.saturation as f64)).filter(|m| m.0 > 0.0);
     }
     Some(match id {
@@ -1189,7 +1220,7 @@ pub fn repair_item(id: Id) -> Option<Id> {
 }
 
 /// Tuile de l'atlas qui represente l'objet dans l'inventaire.
-pub fn icon(id: Id) -> u16 {
+pub fn icon(id: Id) -> Tile {
     if let Some(t) = crate::mods::with_item(id, |d| d.tile) {
         return t;
     }
@@ -1200,7 +1231,7 @@ pub fn icon(id: Id) -> u16 {
         return t;
     }
     if let Some((e, chest)) = fune_of(id).filter(|f| f.0 != crate::woods::HINOKI) {
-        return t::ITEM_FUNE_WOODS + chest as u16 * 16 + e as u16;
+        return t::ITEM_FUNE_WOODS + chest as Tile * 16 + e as Tile;
     }
     // La porte fusuma de chaque essence se tient en main sous sa petite image.
     if let Some((crate::woods::DOOR, e)) = crate::woods::of(id as B) {
@@ -1215,24 +1246,24 @@ pub fn icon(id: Id) -> u16 {
         crate::kagami::KAGAMI => return t::KAGAMI_ICON,
         crate::kekkai::KEKKAI => return t::KEKKAI_ICON,
         crate::kekkai::AKARI => return t::AKARI_ICON,
-        crate::hinagata::HINAGATA => return t::HINAGATA + crate::hinagata::DATA as u16,
+        crate::hinagata::HINAGATA => return t::HINAGATA + crate::hinagata::DATA as Tile,
         crate::hinagata::KUHAKU => return t::KUHAKU_ICON,
         crate::kumiki::KUMIKI => return t::KUMIKI,
         crate::kensa::KENSA => return t::KENSA,
         crate::kensa::SHIKEN => return t::SHIKEN,
         // Le cristal de roche et les pousses de suishō, dresses.
-        CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => return t::BUD_ICONS + crate::suisho::stage(id as B).unwrap_or(0) as u16,
+        CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => return t::BUD_ICONS + crate::suisho::stage(id as B).unwrap_or(0) as Tile,
         // Le futon se montre plie, la natte goza roulee, la bougie seule sur sa coupelle.
         GOZA => return t::GOZA_ICON,
         ROSOKU => return t::ROSOKU_ICON,
-        b if crate::dyes::futon_color(b).is_some() => return t::FUTON_ICONS + crate::dyes::futon_color(b).unwrap_or(0) as u16,
-        b if crate::dyes::candle_color(b).is_some() => return t::CANDLE_ICONS + crate::dyes::candle_color(b).unwrap_or(0) as u16,
+        b if crate::dyes::futon_color(b).is_some() => return t::FUTON_ICONS + crate::dyes::futon_color(b).unwrap_or(0) as Tile,
+        b if crate::dyes::candle_color(b).is_some() => return t::CANDLE_ICONS + crate::dyes::candle_color(b).unwrap_or(0) as Tile,
         // La banniere nobori : sa hampe et son etoffe, de sa couleur (ses motifs se peignent par-dessus).
-        b if crate::blocks::is_banner(b) => return t::BANNER_ICONS + crate::dyes::banner_any(b).unwrap_or(0) as u16,
+        b if crate::blocks::is_banner(b) => return t::BANNER_ICONS + crate::dyes::banner_any(b).unwrap_or(0) as Tile,
         // Le kanban sur son pied, l'ema a ses chaines, dans le bois de leur essence.
         b if crate::woods::is_sign(b) => {
-            let e = crate::woods::of(b).map_or(0, |f| f.1) as u16;
-            return t::SIGN_ICONS + crate::woods::is_ema(b) as u16 * 16 + e;
+            let e = crate::woods::of(b).map_or(0, |f| f.1) as Tile;
+            return t::SIGN_ICONS + crate::woods::is_ema(b) as Tile * 16 + e;
         }
         _ => {}
     }
@@ -1257,7 +1288,7 @@ pub fn icon(id: Id) -> u16 {
         if tier >= 5 {
             t::ITEM_EXTRA + (id - EXTRA_BASE)
         } else if tier == 4 {
-            t::ITEM_TOOLS + 20 + kind as u16
+            t::ITEM_TOOLS + 20 + kind as Tile
         } else {
             t::ITEM_TOOLS + (id - TOOL_BASE)
         }
@@ -1287,7 +1318,7 @@ pub fn icon(id: Id) -> u16 {
             t::HOTARU_YA_ICON
         } else if let Some(c) = crate::zabuton::color(id) {
             // G7 : les seize zabuton, sur la rangee 11 de la troisieme page.
-            t::ZABUTON_ICONS + c as u16
+            t::ZABUTON_ICONS + c as Tile
         } else if (RAW_MUTTON..=CHARCOAL).contains(&id) {
             // G8 : le mouton cru, le mouton grille, le charbon de bois.
             t::G8_TILES + 3 + (id - RAW_MUTTON)
@@ -1312,7 +1343,7 @@ pub fn icon(id: Id) -> u16 {
             t::EMA_ICON
         } else if let Some(k) = crate::makie::pattern_of(id) {
             // Les gabarits maki-e, dans une rangee libre de la troisieme page.
-            t::MAKIE_ICON + k as u16
+            t::MAKIE_ICON + k as Tile
         } else if k >= 100 {
             t::ITEM_LATE7 + (k - 100)
         } else if k >= 77 {
@@ -1345,6 +1376,10 @@ pub fn fireproof(id: Id) -> bool {
 
 /// Bloc pose quand on utilise l'objet, s'il y en a un.
 pub fn place_block(id: Id) -> Option<B> {
+    // Un bloc decrit par ses donnees (pays, mod) n'existe que si la partie l'a.
+    if crate::mods::is_mod_block(id) {
+        return crate::mods::with(id, |_| id);
+    }
     match id {
         SEEDS => Some(WHEAT),
         CARROT_ITEM => Some(CARROT),
@@ -1357,8 +1392,6 @@ pub fn place_block(id: Id) -> Option<B> {
         KOKEMOMO_MI => Some(KOKEMOMO),
         KAGARI_TANE => Some(KAGARI_NAE),
         UTSUBO_SAYA => Some(UTSUBO_NAE),
-        // Les numeros reserves aux mods n'existent que si un mod de la partie les a pris.
-        _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
         // La banniere accrochee a un mur n'est pas un objet : c'est la banniere debout qui s'y pose.
         _ if crate::dyes::wall_banner_color(id as B).is_some() => None,
         // De meme le kanban plaque a un mur et l'ema a sa potence : on pose le kanban, l'ema.
@@ -1402,7 +1435,7 @@ pub fn pick(b: B) -> Option<Id> {
     static PLANTED: std::sync::OnceLock<std::collections::HashMap<B, Id>> = std::sync::OnceLock::new();
     let map = PLANTED.get_or_init(|| {
         let mut m = std::collections::HashMap::new();
-        for id in 1..crate::blocks::HIGH.end {
+        for id in 1..crate::blocks::HIGH_END {
             if let Some(placed) = place_block(id).filter(|p| *p as Id != id) {
                 m.entry(placed).or_insert(id);
             }
@@ -2261,7 +2294,7 @@ pub fn label(st: &Stack) -> String {
         return format!("{} {}", name(st.id), crate::effects::roman(st.art.min(4) as u8));
     }
     // Le hōi-ban aimante a une jishaku-ishi.
-    if st.id == HOIBAN && crate::hoiban::lodestone_of(st.art).is_some() {
+    if st.id == HOIBAN && crate::hoiban::lodestone_of(st.art, st.plus).is_some() {
         return "Hōi-ban aimanté".to_string();
     }
     // G7 : l'ezu d'explorateur, pas encore trace, dit deja ce qu'il cherche.
@@ -2978,7 +3011,7 @@ mod tests {
         let mut rng = Rng::new(3);
         assert_eq!((place_block(red as Id), place_block(wall as Id)), (Some(red), None));
         assert_eq!((drops(red, 7, &mut rng), drops(wall, 1, &mut rng)), (vec![Stack::new(red as Id, 1)], vec![Stack::new(red as Id, 1)]));
-        assert_eq!((max_stack(red as Id), icon(red as Id), icon(wall as Id)), (16, t::BANNER_ICONS + dyes::RED as u16, t::BANNER_ICONS + dyes::RED as u16));
+        assert_eq!((max_stack(red as Id), icon(red as Id), icon(wall as Id)), (16, t::BANNER_ICONS + dyes::RED as Tile, t::BANNER_ICONS + dyes::RED as Tile));
         assert_eq!((name(red as Id), name(dyes::banner(dyes::WHITE) as Id), name(LOOM as Id)), ("Nobori rouge".to_string(), "Nobori blanc".to_string(), "Métier hataori".to_string()));
         assert_eq!((hardness(red), hardness(wall), hardness(LOOM)), (1.0, 1.0, 2.5));
         assert_eq!((crate::craft::fuel(red as Id), crate::craft::fuel(LOOM as Id), crate::craft::fuel(wall as Id)), (15.0, 15.0, 0.0));
@@ -3032,7 +3065,7 @@ mod tests {
         // Le dessin : le pied porte le matelas et la couette ; le chevet y ajoute le col et l'oreiller.
         assert_eq!((parts(red, bed_meta(2, false)).len(), parts(red, bed_meta(2, true)).len(), parts(BED, 0).len()), (2, 4, 4));
         assert_eq!((parts(GOZA, bed_meta(1, false)).len(), parts(GOZA, bed_meta(1, true)).len()), (1, 2));
-        assert_eq!(parts(red, bed_meta(2, false))[1].1[2], t::FUTON_QUILT + dyes::RED as u16);
+        assert_eq!(parts(red, bed_meta(2, false))[1].1[2], t::FUTON_QUILT + dyes::RED as Tile);
         // Le futon ne tombe que de son chevet (ou d'un futon d'avant, d'une seule case) ; il ne s'empile pas, la
         // natte par seize ; la natte se composte et brule, pas le futon.
         let mut rng = Rng::new(3);
@@ -3053,13 +3086,13 @@ mod tests {
         assert_eq!(parts(ROSOKU, 3).len(), 8, "quatre colonnes de cire, quatre meches");
         assert!(parts(ROSOKU, 0).iter().any(|p| p.2 && p.1[0] == t::CANDLE_WICK));
         assert!(parts(blue, CANDLE_LIT).iter().any(|p| p.2 && p.1[0] == t::CANDLE_FLAME));
-        assert_eq!(parts(blue, 0)[0].1[0], t::CANDLES + dyes::BLUE as u16);
+        assert_eq!(parts(blue, 0)[0].1[0], t::CANDLES + dyes::BLUE as Tile);
         // Cassees, elles rendent autant de bougies ; il leur faut un appui dessous.
         assert_eq!(drops(blue, 2 | CANDLE_LIT, &mut rng), vec![Stack::new(blue as Id, 3)]);
         assert!(needs_support(ROSOKU) && needs_support(blue) && !needs_support(red));
         assert_eq!((name(ROSOKU as Id), name(blue as Id)), ("Bougie rōsoku".to_string(), "Bougie rōsoku bleue".to_string()));
         // Leurs icones sont des tuiles a elles.
-        assert_eq!((icon(red as Id), icon(GOZA as Id), icon(ROSOKU as Id), icon(blue as Id)), (t::FUTON_ICONS + dyes::RED as u16, t::GOZA_ICON, t::ROSOKU_ICON, t::CANDLE_ICONS + dyes::BLUE as u16));
+        assert_eq!((icon(red as Id), icon(GOZA as Id), icon(ROSOKU as Id), icon(blue as Id)), (t::FUTON_ICONS + dyes::RED as Tile, t::GOZA_ICON, t::ROSOKU_ICON, t::CANDLE_ICONS + dyes::BLUE as Tile));
     }
 
     #[test]
@@ -3340,7 +3373,7 @@ mod tests {
             assert_eq!((shape(r), shape(g), shape(p), shape(k), shape(slab), shape(stairs)), (Shape::Cube, Shape::Cube, Shape::Cube, Shape::Cube, Shape::Slab, Shape::Stairs));
             assert!(opaque(r) && opaque(g) && opaque(p) && opaque(k));
             assert_eq!((material(slab), material(stairs), material(k)), (k, k, k));
-            assert_eq!([tile(r, 0, 2), tile(g, 0, 2), tile(p, 0, 2), tile(k, 0, 2), tile(slab, 0, 4), tile(stairs, 0, 0)], [t::RAKU + c as u16, t::ARITA + c as u16, t::SHIKKUI_POWDER + c as u16, t::SHIKKUI + c as u16, t::SHIKKUI + c as u16, t::SHIKKUI + c as u16]);
+            assert_eq!([tile(r, 0, 2), tile(g, 0, 2), tile(p, 0, 2), tile(k, 0, 2), tile(slab, 0, 4), tile(stairs, 0, 0)], [t::RAKU + c as Tile, t::ARITA + c as Tile, t::SHIKKUI_POWDER + c as Tile, t::SHIKKUI + c as Tile, t::SHIKKUI + c as Tile, t::SHIKKUI + c as Tile]);
             for b in [r, g, p, k, stairs] {
                 assert_eq!(drops(b, 0, &mut rng), vec![Stack::new(b as Id, 1)]);
                 assert_eq!(place_block(b as Id), Some(b));

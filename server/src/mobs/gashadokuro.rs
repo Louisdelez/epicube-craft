@@ -26,7 +26,7 @@ pub(crate) fn loot(by_player: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
     let coal = rng.range(-1, 2) + extra(rng);
     let bones = rng.range(0, 3) + extra(rng);
     let skull = (by_player && rng.d() < 0.025 + 0.01 * looting as f64) as i32;
-    [(items::COAL, coal), (items::BONE, bones), (shared::dokuro::GASHA as u16, skull)].into_iter().filter(|(_, n)| *n > 0).map(|(id, n)| Stack::new(id, n as u8)).collect()
+    [(items::COAL, coal), (items::BONE, bones), (shared::dokuro::GASHA as shared::items::Id, skull)].into_iter().filter(|(_, n)| *n > 0).map(|(id, n)| Stack::new(id, n as u8)).collect()
 }
 
 impl Server {
@@ -191,7 +191,7 @@ mod tests {
     /// pose, adosse a un mur ; porte, il cache a demi des gashadokuro.
     #[test]
     fn the_gashadokuro_skull() {
-        let skull = shared::dokuro::GASHA as u16;
+        let skull = shared::dokuro::GASHA as shared::items::Id;
         let rate = |by: bool, looting: i32| {
             let mut rng = Rng::new(9);
             (0..40_000).filter(|_| loot(by, looting, &mut rng).iter().any(|st| st.id == skull)).count() as f64 / 40_000.0

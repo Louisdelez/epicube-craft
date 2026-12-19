@@ -80,7 +80,7 @@ pub(super) fn state_change(m: &mut Mob, scared: bool) -> Option<i16> {
 impl Server {
     /// L'inquiet a peur pendant l'orage.
     pub(super) fn panda_scared(&self, m: &Mob) -> bool {
-        m.kind == mk::PANDA && temper(m) == pg::WORRIED && self.weather.thunder && self.dim == 0
+        m.kind == mk::PANDA && temper(m) == pg::WORRIED && self.weather.thunder && shared::terre::meteo(self.dim)
     }
 
     /// Du bambou (pas une pousse) a 3 blocs alentour et 1 de haut ou de bas : le panda peut s'accoupler.
@@ -170,7 +170,7 @@ impl Server {
 impl crate::tour::Tour<'_> {
     /// Un tick de panda. Renvoie sa vitesse voulue et son regard quand l'un de ses gestes l'emporte ; `busy` : un
     /// partenaire ou le bambou tenu l'appellent.
-    pub(super) fn panda_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn panda_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
         let t = temper(m);
         let speed = if t == pg::LAZY { speed * mk::pace(0.07 / 0.15) } else { speed };
         let wet = self.srv.world.get(cell(m.pos + Vec3::Y * 0.3)).is_some_and(|(b, _)| b == WATER);

@@ -162,14 +162,14 @@ pub(super) fn shown_state(m: &Mob) -> Option<i16> {
 }
 
 /// Ce que les poissons savent les uns des autres, au debut du tick : (id, genre, position, chef).
-pub(super) type Shoal = Vec<(u32, u8, Vec3, Option<u32>)>;
+pub(super) type Shoal = Vec<(u32, shared::mobs::Espece, Vec3, Option<u32>)>;
 
 pub(super) fn shoal(mobs: &[Mob]) -> Shoal {
     mobs.iter().filter(|m| mk::is_fish(m.kind) && m.hp > 0.0).map(|m| (m.id, m.kind, m.pos, m.swim.leader)).collect()
 }
 
 /// Le butin d'un poisson : lui-meme, grille s'il brulait, et une fois sur vingt une poudre d'os.
-pub(super) fn fish_loot(kind: u8, burning: bool, rng: &mut Rng) -> Vec<Stack> {
+pub(super) fn fish_loot(kind: shared::mobs::Espece, burning: bool, rng: &mut Rng) -> Vec<Stack> {
     let body = match (kind, burning) {
         (mk::SABA, false) => items::RAW_FISH,
         (mk::SABA, true) => items::COOKED_SABA,
@@ -396,7 +396,7 @@ pub(crate) mod tests {
         assert_eq!(shown_state(ika(&srv)), None);
     }
 
-    fn fish<'a>(srv: &'a Server, kind: u8) -> Vec<&'a Mob> {
+    fn fish<'a>(srv: &'a Server, kind: shared::mobs::Espece) -> Vec<&'a Mob> {
         srv.mobs.iter().filter(|m| m.kind == kind).collect()
     }
 
@@ -553,7 +553,7 @@ pub(crate) mod tests {
 
 impl crate::tour::Tour<'_> {
     /// Un tick de calmar : ses bras, sa nage ou sa fuite dans l'eau, sa chute et son etouffement dehors.
-    pub(super) fn squid_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+    pub(super) fn squid_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         let k = if m.age < 0.0 { 0.5 } else { 1.0 };
         let wet = water(&self.srv.world, m.pos + Vec3::Y * (h * k * 0.5));
@@ -631,7 +631,7 @@ impl crate::tour::Tour<'_> {
 
     /// Un tick de poisson : sa nage, son banc, sa fuite ; dehors, il fretille et etouffe ; le fugu se gonfle et pique.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn fish_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], shoal: &Shoal, bodies: &[(u8, Vec3)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
+    pub(super) fn fish_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], shoal: &Shoal, bodies: &[(shared::mobs::Espece, Vec3)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
         let state = fish_state(m).unwrap_or(0);
         let k = mk::fish_scale(m.kind, state);
         let (hw, h) = m.dims();
@@ -736,7 +736,7 @@ impl crate::tour::Tour<'_> {
             return;
         }
         m.swim.school_cd = 200 + self.rng.range(0, 20);
-        let near: Vec<&(u32, u8, Vec3, Option<u32>)> = shoal.iter().filter(|f| f.0 != m.id && f.1 == m.kind && (f.2 - m.pos).abs().max_element() <= 8.0).collect();
+        let near: Vec<&(u32, shared::mobs::Espece, Vec3, Option<u32>)> = shoal.iter().filter(|f| f.0 != m.id && f.1 == m.kind && (f.2 - m.pos).abs().max_element() <= 8.0).collect();
         let chief = near.iter().find(|f| f.3.is_none() && (1..max - 1).contains(&followers(f.0))).map(|f| f.0).unwrap_or(m.id);
         let mut size = followers(chief) + 1;
         for f in near.iter().filter(|f| f.3.is_none() && f.0 != chief && followers(f.0) == 0) {
@@ -754,7 +754,7 @@ impl crate::tour::Tour<'_> {
     /// Le fugu (Pufferfish.tick, PufferfishPuffGoal, Pufferfish.aiStep) : il se gonfle a l'approche, se degonfle
     /// seul, et pique ce qui le touche.
     #[allow(clippy::too_many_arguments)]
-    fn puff_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], bodies: &[(u8, Vec3)], scene: &compagnons::Scene, hw: f64, h: f64, acts: &mut Vec<Act>) {
+    fn puff_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], bodies: &[(shared::mobs::Espece, Vec3)], scene: &compagnons::Scene, hw: f64, h: f64, acts: &mut Vec<Act>) {
         let reach = |p: Vec3, r: f64| {
             let d = p - m.pos;
             d.x.abs() <= hw + r + 0.3 && d.z.abs() <= hw + r + 0.3 && d.y >= -1.8 - r && d.y <= h + r

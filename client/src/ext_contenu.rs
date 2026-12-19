@@ -61,7 +61,7 @@ fn n(v: impl Into<f64>) -> Val {
 
 /// Un objet dont on ne demande que le genre (et, pour une fiole, son remede).
 fn of_id(id: f64, variant: Option<f64>) -> Option<Stack> {
-    if !(1.0..u16::MAX as f64).contains(&id) || items::name(id as Id).is_empty() {
+    if !(1.0..shared::items::Id::MAX as f64).contains(&id) || items::name(id as Id).is_empty() {
         return None;
     }
     let mut st = Stack::new(id as Id, 1);
@@ -151,10 +151,10 @@ impl App {
     /// Les objets du jeu (d'un onglet de l'inventaire creatif, ou tous : -1) : numero, mot, nom.
     pub(crate) fn ext_items(&self, tab: Option<f64>) -> Vec<Val> {
         let tab = tab.filter(|t| *t >= 0.0).map(|t| t as u8);
-        shared::commands::all_items()
-            .into_iter()
-            .filter(|&i| !shared::creatif::operator(i) && tab.is_none_or(|t| shared::creatif::tab_of(i) == t))
-            .flat_map(|i| [n(i), s(shared::commands::item_word(i)), s(items::name(i))])
+        shared::creatif::catalogue()
+            .iter()
+            .filter(|o| !o.operateur && tab.is_none_or(|t| o.onglet == t))
+            .flat_map(|o| [n(o.id), s(o.mot.clone()), s(items::name(o.id))])
             .collect()
     }
 
@@ -234,16 +234,16 @@ impl App {
 /// Les recettes qui donnent un objet (`pour`), ou qui s'en servent (`usages`) : artisanat, cuisson, alambic,
 /// tailleur de pierre, forge. Chacune est une suite de valeurs (voir `recipe`), precedee de sa longueur ; `known`
 /// et `smelts` sont le recueil du joueur (les recettes et les cuissons apprises).
-pub(crate) fn recipes_for(st: Stack, uses: bool, known: &std::collections::HashSet<u16>, smelts: &std::collections::HashSet<u16>) -> Vec<Val> {
+pub(crate) fn recipes_for(st: Stack, uses: bool, known: &std::collections::HashSet<shared::items::Id>, smelts: &std::collections::HashSet<shared::items::Id>) -> Vec<Val> {
     let mut out: Vec<Vec<Val>> = Vec::new();
     let id = st.id;
     let all = shared::craft::recipes();
     // L'artisanat.
-    let picked: Vec<usize> = if uses { shared::recueil::taught_by(id) } else { (0..all.len()).filter(|&i| all[i].out == id && shared::recueil::shown(&all[i])).collect() };
+    let picked: Vec<usize> = if uses { shared::recueil::taught_by(id) } else { shared::craft::pour(id).into_iter().filter(|&i| shared::recueil::shown(&all[i])).collect() };
     for i in picked {
         let r = &all[i];
         let cells: Vec<(Id, u16)> = r.cells.iter().map(|&c| (cell(c), 0)).collect();
-        out.push(recipe("artisanat", r.w as u8, r.h as u8, (r.out, 0, r.n), known.contains(&(i as u16)), &cells));
+        out.push(recipe("artisanat", r.w as u8, r.h as u8, (r.out, 0, r.n), known.contains(&(i as shared::items::Id)), &cells));
     }
     // La cuisson.
     if uses {

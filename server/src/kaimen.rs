@@ -12,7 +12,7 @@ impl Server {
             if kaimen::touches_water(p, get) {
                 self.kaimen_absorb(p);
             }
-        } else if b == NURE && self.dim == 1 {
+        } else if b == NURE && shared::terre::chaud(self.dim) {
             // A Yomi, l'eau s'evapore d'un coup.
             self.world.set(p, KAIMEN, 0);
             self.sound(p, shared::proto::sound::KAIMEN, 1);

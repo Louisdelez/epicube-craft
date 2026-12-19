@@ -15,7 +15,7 @@ use shared::mobs as mk;
 use shared::snbt;
 
 /// Les tables de coffre de `/butin ... table` : nom, monde, numero de table.
-pub const TABLES: [(&str, u8, u8); 29] = [
+pub const TABLES: [(&str, shared::terre::Terre, u8); 29] = [
     ("mine", 0, 0),
     ("maison", 0, 1),
     ("sanctuaire", 0, 2),
@@ -150,7 +150,7 @@ impl Server {
         let pos = self.ent_pos(e).unwrap_or_default();
         let rot = self.ent_rot(e);
         let tags: Vec<String> = self.ent_tags(e).into_iter().collect();
-        let dim = ["surface", "yomi", "takama"][self.ent_dim(e).min(2) as usize];
+        let dim = shared::terre::mot(self.ent_dim(e));
         let mut v = json!({"Pos": pos, "Rotation": rot, "Tags": tags, "Dimension": dim});
         if let Some(t) = self.ent_team(e) {
             v["Team"] = json!(t);
@@ -329,8 +329,8 @@ impl Server {
 
     fn block_data(&mut self, p: [i32; 3]) -> Result<Value, String> {
         let b = self.world.get(p).map_or(AIR, |x| x.0);
-        let items = self.world.chests.get(&p).ok_or_else(|| format!("Ce bloc ({}) n'a pas de données", items::name(b as u16)))?;
-        Ok(json!({"id": cmd::item_word(b as u16), "x": p[0], "y": p[1], "z": p[2], "Items": list_json(items, &self.names)}))
+        let items = self.world.chests.get(&p).ok_or_else(|| format!("Ce bloc ({}) n'a pas de données", items::name(b as shared::items::Id)))?;
+        Ok(json!({"id": cmd::item_word(b as shared::items::Id), "x": p[0], "y": p[1], "z": p[2], "Items": list_json(items, &self.names)}))
     }
 
     fn block_write(&mut self, p: [i32; 3], v: &Value) -> Result<(), String> {
@@ -1131,7 +1131,7 @@ mod tests {
         assert!((2..=4).contains(&held(&srv).unwrap().n));
         modify(&mut srv, r#"[{function:"limit_count",limit:{max:1}},{function:"furnace_smelt"}]"#).unwrap();
         assert_eq!(held(&srv).map(|s| (s.id, s.n)), shared::craft::smelt(items::RAW_FISH).map(|o| (o, 1)));
-        let stone = cmd::item_word(shared::blocks::STONE as u16);
+        let stone = cmd::item_word(shared::blocks::STONE as shared::items::Id);
         modify(&mut srv, &format!(r#"{{function:"filtered",item_filter:{{items:"{stone}"}},on_fail:{{function:"set_count",count:5}}}}"#)).unwrap();
         assert_eq!(held(&srv).unwrap().n, 5);
         modify(&mut srv, r#"{function:"sequence",functions:[{function:"set_count",count:{type:"binomial",n:3,p:1.0}},{function:"set_count",count:-1,add:true}]}"#).unwrap();
@@ -1140,7 +1140,7 @@ mod tests {
         modify(&mut srv, r#"{function:"enchant_randomly"}"#).unwrap();
         let b = held(&srv).unwrap();
         assert!(b.id == items::MAKIMONO && !b.ench.is_empty(), "un livre enchante");
-        let sword = items::TOOL_BASE + 4 * items::SWORD as u16 + 2;
+        let sword = items::TOOL_BASE + 4 * items::SWORD as items::Id + 2;
         give(&mut srv, Stack::new(sword, 1));
         modify(&mut srv, r#"{function:"enchant_with_levels",levels:30}"#).unwrap();
         assert!(!held(&srv).unwrap().ench.is_empty());

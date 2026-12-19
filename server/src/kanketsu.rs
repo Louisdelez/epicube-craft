@@ -34,7 +34,7 @@ impl Server {
         if self.funki.is_empty() {
             return;
         }
-        let keys: Vec<(u8, [i32; 3])> = self.funki.keys().copied().filter(|k| k.0 == self.dim).collect();
+        let keys: Vec<(shared::terre::Terre, [i32; 3])> = self.funki.keys().copied().filter(|k| k.0 == self.dim).collect();
         for key in keys {
             let p = key.1;
             let Some((b, m)) = self.world.get(p) else { continue };

@@ -20,7 +20,7 @@
 use super::*;
 
 /// Le genre de la balle de la sazae-oni.
-pub(crate) const BULLET: u8 = 15;
+pub(crate) const BULLET: shared::mobs::Espece = 15;
 /// Ses degats.
 const HIT: f64 = 4.0;
 /// Sa Levitation : 200 ticks.
@@ -286,7 +286,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick de sazae-oni. `busy` : ou se tiennent les autres creatures.
-    pub(super) fn sazae_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], busy: &[Vec3], acts: &mut Vec<Act>) {
+    pub(super) fn sazae_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], busy: &[Vec3], acts: &mut Vec<Act>) {
         m.vel = Vec3::ZERO;
         if self.srv.rules.difficulty == shared::rules::PEACEFUL {
             m.dead = true;

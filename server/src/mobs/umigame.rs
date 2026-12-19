@@ -150,7 +150,7 @@ impl Server {
         if !sandy(self.at([p[0], p[1] - 1, p[2]]).0) {
             return;
         }
-        let dawn = self.dim == 0 && DAWN.contains(&self.time.rem_euclid(1.0));
+        let dawn = shared::terre::jour(self.dim) && DAWN.contains(&self.time.rem_euclid(1.0));
         if !dawn && self.rng.range(0, 500) != 0 {
             return;
         }

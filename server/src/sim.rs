@@ -19,65 +19,61 @@ fn add(p: [i32; 3], d: [i32; 3]) -> [i32; 3] {
 /// porte du kombu a part. Une tranche qui n'en tient aucun est sautee (n° 120, comme Minecraft).
 pub(crate) fn ticks_randomly(b: B) -> bool {
     static TABLE: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
-    TABLE.get_or_init(|| {
-        (0..=B::MAX)
-            .map(|b| {
-                matches!(
-                    b,
-                    LAVA | ABYSS_PORTAL
-                        | blocks::UMIGAME_TAMAGO
-                        | blocks::GAMA_TAMAGO
-                        | blocks::BAKU_TAMAGO
-                        | shared::momen::HOSHI_MOMEN
-                        | shared::glycine::BUD
-                        | shared::yomi::SHIDARE
-                        | shared::yomi::NEJIRE
-                        | SNOW_LAYER
-                        | ICE
-                        | STALACTITE
-                        | shared::kanketsu::TOGE
-                        | shared::kanketsu::FUNKI
-                        | shared::suisho::BUDDING
-                        | blocks::KODAMA
-                        | blocks::HIRUGI_TSURI
-                        | blocks::VOLT_ORE_LIT
-                        | blocks::REISHI
-                        | shared::flowers::GEKKA
-                        | shared::flowers::GEKKA_TOJI
-                        | WHEAT
-                        | CARROT
-                        | SOY
-                        | KABU
-                        | STEM
-                        | SUIKA_STEM
-                        | TEA
-                        | KOKEMOMO
-                        | KAGARI_NAE
-                        | UTSUBO_NAE
-                        | BAMBOO
-                        | TAKENOKO
-                        | TSUTA
-                        | HOZUKI
-                        | GRASS
-                        | KINSHI
-                        | FARMLAND
-                        | CACTUS
-                        | SATOKIBI
-                        | SHIITAKE
-                        | BENITENGU
-                        | KAKAO
-                ) || shared::yomi::is_nylium(b)
-                    || shared::copper::next(b).is_some()
-                    || shared::woods::is_leaves(b)
-                    || shared::woods::is_sapling(b)
-            })
-            .collect()
-    })[b as usize]
+    shared::registre::rangee(&TABLE, b, |b| {
+        matches!(
+            b,
+            LAVA | ABYSS_PORTAL
+                | blocks::UMIGAME_TAMAGO
+                | blocks::GAMA_TAMAGO
+                | blocks::BAKU_TAMAGO
+                | shared::momen::HOSHI_MOMEN
+                | shared::glycine::BUD
+                | shared::yomi::SHIDARE
+                | shared::yomi::NEJIRE
+                | SNOW_LAYER
+                | ICE
+                | STALACTITE
+                | shared::kanketsu::TOGE
+                | shared::kanketsu::FUNKI
+                | shared::suisho::BUDDING
+                | blocks::KODAMA
+                | blocks::HIRUGI_TSURI
+                | blocks::VOLT_ORE_LIT
+                | blocks::REISHI
+                | shared::flowers::GEKKA
+                | shared::flowers::GEKKA_TOJI
+                | WHEAT
+                | CARROT
+                | SOY
+                | KABU
+                | STEM
+                | SUIKA_STEM
+                | TEA
+                | KOKEMOMO
+                | KAGARI_NAE
+                | UTSUBO_NAE
+                | BAMBOO
+                | TAKENOKO
+                | TSUTA
+                | HOZUKI
+                | GRASS
+                | KINSHI
+                | FARMLAND
+                | CACTUS
+                | SATOKIBI
+                | SHIITAKE
+                | BENITENGU
+                | KAKAO
+        ) || shared::yomi::is_nylium(b)
+            || shared::copper::next(b).is_some()
+            || shared::woods::is_leaves(b)
+            || shared::woods::is_sapling(b)
+    })
 }
 
 impl Server {
     pub(crate) fn is_day(&self) -> bool {
-        self.dim == 0 && (self.time * std::f64::consts::TAU).sin() * 3.0 + 0.5 > 0.3
+        shared::terre::jour(self.dim) && (self.time * std::f64::consts::TAU).sin() * 3.0 + 0.5 > 0.3
     }
 
     /// Amorce un explosif : il quitte sa place et devient une charge qui brille, saute un peu, tombe, se laisse
@@ -223,7 +219,7 @@ impl Server {
                 // Comme Minecraft, la lave fige des que l'eau la touche (dessus ou sur un cote) ; sur la terre des
                 // ames, l'aogori qui la touche en fait du basalte.
                 if !self.lava_sets(p, m) {
-                    self.world.schedule(p, b, if self.dim == 1 { 10 } else { 30 }, 0);
+                    self.world.schedule(p, b, if shared::terre::chaud(self.dim) { 10 } else { 30 }, 0);
                 }
             }
             // Voile de torii : il lui faut son cadre.
@@ -513,7 +509,7 @@ impl Server {
     ///    source, ou un fluide qui n'est pas au-dessus d'un trou, coule sur les cotes : seulement vers le trou
     ///    le plus proche (cherche a 4 blocs, 2 pour la lave hors de l'Abime), ou partout sur un sol plat.
     fn fluid(&mut self, p: [i32; 3], b: B, m: u8) {
-        let abyss = self.dim == 1;
+        let abyss = shared::terre::chaud(self.dim);
         let max = if b == WATER || abyss { 7 } else { 3 };
         // Un bloc gorge d'eau compte pour une source d'eau, sauf du cote ou sa forme ferme la face.
         let get = |w: &World, q: [i32; 3]| w.liquid(q).unwrap_or((BEDROCK, 0));
@@ -661,7 +657,7 @@ impl Server {
         if next > max {
             return;
         }
-        let limit = if b == WATER || self.dim == 1 { 4 } else { 2 };
+        let limit = if b == WATER || shared::terre::chaud(self.dim) { 4 } else { 2 };
         let mut best = u32::MAX;
         let mut dirs = Vec::new();
         for q in DIRS4 {
@@ -686,7 +682,7 @@ impl Server {
                 continue;
             }
             if b == WATER && tb == LAVA {
-                let height = if tm == 0 || tm >= 8 { 8 } else if self.dim == 1 { 8 - tm } else { 8 - 2 * tm };
+                let height = if tm == 0 || tm >= 8 { 8 } else if shared::terre::chaud(self.dim) { 8 - tm } else { 8 - 2 * tm };
                 if height < 4 {
                     continue;
                 }

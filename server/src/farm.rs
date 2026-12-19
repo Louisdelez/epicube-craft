@@ -73,7 +73,7 @@ impl Server {
         }
     }
 
-    fn held_id(&self, id: u32) -> Option<u16> {
+    fn held_id(&self, id: u32) -> Option<shared::items::Id> {
         self.clients.get(&id).and_then(|c| c.held())
     }
 
@@ -520,7 +520,7 @@ impl Server {
                     }
                     if self.world.get(q).is_some_and(|x| x.0 == AIR) {
                         let (plant, meta) = if self.rng.range(0, 8) == 0 {
-                            let kind = if self.dim == 0 { shared::flowers::bonemeal_here(self.world.graine(), q[0], q[2]) } else { Some(shared::flowers::Patch::Default) };
+                            let kind = if shared::terre::jour(self.dim) { shared::flowers::bonemeal_here(self.world.graine(), q[0], q[2]) } else { Some(shared::flowers::Patch::Default) };
                             let Some(kind) = kind else { continue };
                             shared::flowers::pick(kind, self.world.graine(), q[0], q[2], 0, self.rng.next(), self.rng.next())
                         } else {
@@ -939,7 +939,7 @@ mod tests {
         srv.world.set([u[0], u[1] + 1, u[2]], AIR, 0);
         srv.react(u);
         assert_eq!(srv.world.get(u).map(|x| x.0), Some(AIR));
-        assert!(srv.drops.iter().any(|d| d.stack.id == shared::flowers::UTSUBOKAZURA as u16));
+        assert!(srv.drops.iter().any(|d| d.stack.id == shared::flowers::UTSUBOKAZURA as shared::items::Id));
         // Le haut seul ne tient pas.
         srv.world.set([u[0], u[1] + 1, u[2]], UTSUBO_NAE, 3 | DOOR_UPPER);
         srv.react([u[0], u[1] + 1, u[2]]);
@@ -1023,10 +1023,10 @@ mod tests {
         let g = [c[0] + 4, c[1] - 1, c[2] - 4];
         srv.world.set(g, GRASS, 0);
         let shoot = [g[0], g[1] + 1, g[2]];
-        let _rx = player(&mut srv, [shoot[0], shoot[1], shoot[2] - 3], Some(Stack::new(BAMBOO as u16, 8)));
+        let _rx = player(&mut srv, [shoot[0], shoot[1], shoot[2] - 3], Some(Stack::new(BAMBOO as shared::items::Id, 8)));
         assert!(srv.place(1, g, shoot));
         assert_eq!(srv.world.get(shoot), Some((TAKENOKO, 0)));
-        assert_eq!(items::drops(TAKENOKO, 0, &mut shared::util::Rng::new(3)), vec![Stack::new(BAMBOO as u16, 1)]);
+        assert_eq!(items::drops(TAKENOKO, 0, &mut shared::util::Rng::new(3)), vec![Stack::new(BAMBOO as shared::items::Id, 1)]);
         assert_eq!(items::break_time(TAKENOKO, Some(items::tool_id(items::SWORD, 1))), Some(0.0));
         while srv.world.get(shoot) == Some((TAKENOKO, 0)) {
             srv.random_tick(shoot);
@@ -1055,7 +1055,7 @@ mod tests {
         use shared::hotaru::DOWN;
         let (mut srv, c) = lab();
         // Pose au sol (on regarde vers le bas) : la face du dessous ; il eclaire a 7.
-        let _rx = player(&mut srv, [c[0] + 3, c[1], c[2]], Some(Stack::new(HOTARU as u16, 8)));
+        let _rx = player(&mut srv, [c[0] + 3, c[1], c[2]], Some(Stack::new(HOTARU as shared::items::Id, 8)));
         srv.clients.get_mut(&1).unwrap().pitch = -1.4;
         assert!(srv.place(1, [c[0], c[1] - 1, c[2]], c));
         assert_eq!(srv.world.get(c), Some((HOTARU, DOWN)));
@@ -1204,7 +1204,7 @@ mod tests {
         let q = [c[0] - 4, c[1], c[2] + 4];
         srv.world.set(q, ONI_BENITENGU, 0);
         srv.world.updates.clear();
-        let _rx = player(&mut srv, [c[0] + 4, c[1], c[2] - 4], Some(Stack::new(ONI_BENITENGU as u16, 4)));
+        let _rx = player(&mut srv, [c[0] + 4, c[1], c[2] - 4], Some(Stack::new(ONI_BENITENGU as shared::items::Id, 4)));
         let r = [q[0] + 1, q[1], q[2]];
         assert!(srv.place(1, q, r));
         srv.run_updates(2);
@@ -1280,7 +1280,7 @@ mod tests {
         srv.run_updates(3);
         assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
         let leaves = shared::woods::leaves(shared::woods::KAEDE);
-        assert_eq!((shared::craft::smelt(leaves), shared::craft::fuel(OCHIBA as u16), items::compost_chance(OCHIBA as u16)), (Some(OCHIBA as u16), 5.0, 0.3));
+        assert_eq!((shared::craft::smelt(leaves), shared::craft::fuel(OCHIBA as shared::items::Id), items::compost_chance(OCHIBA as shared::items::Id)), (Some(OCHIBA as shared::items::Id), 5.0, 0.3));
         assert!(items::replaceable(OCHIBA));
     }
 
@@ -1332,7 +1332,7 @@ mod tests {
         assert!(srv.fertilize(block, HAIGOKE, 0));
         let spread = (-4..=4).flat_map(|dx| (-4..=4).map(move |dz| (dx, dz))).filter(|(dx, dz)| srv.world.get([block[0] + dx, block[1], block[2] + dz]).is_some_and(|x| x.0 == HAIGOKE)).count();
         assert!(spread > 6, "{spread}");
-        assert_eq!((items::compost_chance(HAIGOKE as u16), items::compost_chance(HAIGOKE_SHIKI as u16)), (0.65, 0.3));
+        assert_eq!((items::compost_chance(HAIGOKE as shared::items::Id), items::compost_chance(HAIGOKE_SHIKI as shared::items::Id)), (0.65, 0.3));
         // Son tapis tombe quand son sol s'en va.
         srv.break_block(floor, true);
         srv.run_updates(3);
@@ -1632,7 +1632,7 @@ mod tests {
         srv.break_block(c, true);
         srv.run_updates(4);
         assert!((0..=h).all(|k| srv.world.get(up(k)).unwrap().0 == AIR));
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == AKITABUKI as u16).map(|d| d.stack.n as i32).sum::<i32>(), h + 1);
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == AKITABUKI as shared::items::Id).map(|d| d.stack.n as i32).sum::<i32>(), h + 1);
         // Pose sur un akita-buki, un akita-buki fait de l'autre une tige.
         srv.world.set(c, AKITABUKI, 1);
         srv.world.set(up(1), AKITABUKI, 1);
@@ -1694,7 +1694,7 @@ mod tests {
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::HOZUKI_MI).count(), ripe);
         // Le fruit se mange : 2 points, 0,4 de satiete ; il se composte a 30 %.
         assert_eq!((items::meal(items::HOZUKI_MI), items::compost_chance(items::HOZUKI_MI)), (Some((2.0, 0.4)), 0.3));
-        assert!(shared::blocks::climbable(HOZUKI) && items::place_block(HOZUKI as u16).is_none());
+        assert!(shared::blocks::climbable(HOZUKI) && items::place_block(HOZUKI as shared::items::Id).is_none());
     }
 
     /// D5e : le mosen se pose sur tout sauf l'air et tombe en objet quand son support s'en va ; les parois et les
@@ -2014,7 +2014,7 @@ mod tests {
         assert_eq!(meta(&srv, bin), 7);
         srv.run_updates(1);
         assert_eq!(meta(&srv, bin), 8);
-        let _ = srv.clients.get_mut(&1).map(|cl| cl.inv[0] = Some(Stack::new(STONE as u16, 1)));
+        let _ = srv.clients.get_mut(&1).map(|cl| cl.inv[0] = Some(Stack::new(STONE as shared::items::Id, 1)));
         assert!(srv.farm_use(1, bin, bin, COMPOSTER, 8));
         assert_eq!(meta(&srv, bin), 0);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::FERTILIZER));
@@ -2093,11 +2093,11 @@ mod tests {
         assert!(srv.world.furnaces[&furnace].output.is_none());
         assert_eq!(meta(&srv, grill) & 1, 1);
         // Le gril refuse ce qui n'est pas de la cuisine.
-        srv.world.furnaces.get_mut(&grill).unwrap().input = Some(Stack::new(IRON_ORE as u16, 1));
+        srv.world.furnaces.get_mut(&grill).unwrap().input = Some(Stack::new(IRON_ORE as shared::items::Id, 1));
         for _ in 0..400 {
             srv.tick_furnaces();
         }
-        assert_eq!(srv.world.furnaces[&grill].input.map(|s| s.id), Some(IRON_ORE as u16));
+        assert_eq!(srv.world.furnaces[&grill].input.map(|s| s.id), Some(IRON_ORE as shared::items::Id));
         // D8b : le tatara fond le fer brut deux fois plus vite que le kamado, refuse la cuisine, et garde son sens
         // en s'allumant.
         let blast = [c[0] + 4, c[1], c[2]];

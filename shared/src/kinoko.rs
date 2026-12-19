@@ -175,13 +175,13 @@ mod tests {
         let mut seen = [0; 3];
         for _ in 0..9000 {
             let d = drops(ONI_BENITENGU, 0, &mut rng);
-            assert!(d.iter().all(|s| s.id == BENITENGU as u16));
+            assert!(d.iter().all(|s| s.id == BENITENGU as crate::items::Id));
             seen[d.first().map_or(0, |s| s.n as usize)] += 1;
         }
         assert!(seen[0] > 6600 && seen[0] < 7400 && seen[1] > 800 && seen[2] > 800, "{seen:?}");
         assert!(drops(KINOKO_E, 0, &mut rng).is_empty());
         let silk = crate::ench::Ench::NONE.with(crate::ench::SILK_TOUCH, 1);
-        assert_eq!(drops_with(KINOKO_E, 12, &mut rng, silk)[0].id, KINOKO_E as u16);
-        assert_eq!(crate::items::compost_chance(ONI_SHIITAKE as u16), 0.85);
+        assert_eq!(drops_with(KINOKO_E, 12, &mut rng, silk)[0].id, KINOKO_E as crate::items::Id);
+        assert_eq!(crate::items::compost_chance(ONI_SHIITAKE as crate::items::Id), 0.85);
     }
 }

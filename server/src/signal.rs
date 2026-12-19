@@ -199,7 +199,7 @@ impl Server {
         // le rend muet ; sinon l'instrument depend du bloc qui le porte.
         let above = self.world.get(add(pos, [0, 1, 0]));
         if let Some(kind) = above.and_then(|(b, _)| shared::dokuro::voice(b)) {
-            self.sound(pos, shared::proto::sound::HEAD_VOICE, kind);
+            self.sound(pos, shared::proto::sound::HEAD_VOICE, u8::try_from(kind).unwrap_or(u8::MAX));
             self.kesaran_hear(pos);
             return;
         }
@@ -273,7 +273,7 @@ impl Server {
                 }
             }
             let above = add(p, [0, 1, 0]);
-            let room = |slots: &[Slot], id: u16| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
+            let room = |slots: &[Slot], id: shared::items::Id| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
             let peek = self.hopper_source(above);
             if let Some(Some(st)) = peek {
                 if room(&self.world.chests[&p], st.id) {
@@ -1446,7 +1446,7 @@ impl Server {
         let chest = put(self, 0, 0, 9, CHEST, 0);
         let mut slots = vec![None; 27];
         for s in slots.iter_mut().take(13) {
-            *s = Some(Stack::new(DIRT as u16, 64));
+            *s = Some(Stack::new(DIRT as shared::items::Id, 64));
         }
         self.world.chests.insert(chest, slots);
         put(self, 1, 0, 9, COMPARATOR, 0);
@@ -1479,7 +1479,7 @@ impl Server {
         self.spawn_mob(shared::mobs::CART, cart, 0.0, 1.0);
         // Tremie sous un coffre, tambour taiko, cible, et corde shimenawa entre deux piquets.
         let top = put(self, 5, 1, 6, CHEST, 0);
-        self.world.chests.insert(top, vec![Some(Stack::new(DIRT as u16, 8)); 3]);
+        self.world.chests.insert(top, vec![Some(Stack::new(DIRT as shared::items::Id, 8)); 3]);
         if let Some(c) = self.world.chests.get_mut(&top) {
             c.resize(27, None);
         }
@@ -1700,12 +1700,12 @@ mod tests {
         srv.world.set(chest, CHEST, 0);
         srv.world.set(cmp, COMPARATOR, 0);
         let mut slots = vec![None; 27];
-        slots[0] = Some(Stack::new(DIRT as u16, 1));
+        slots[0] = Some(Stack::new(DIRT as shared::items::Id, 1));
         srv.world.chests.insert(chest, slots);
         beats(&mut srv, 4);
         assert_eq!(meta(&srv, cmp) >> 4, 1, "un seul objet : force 1");
 
-        srv.world.chests.insert(chest, vec![Some(Stack::new(DIRT as u16, 64)); 27]);
+        srv.world.chests.insert(chest, vec![Some(Stack::new(DIRT as shared::items::Id, 64)); 27]);
         srv.world.signal_dirty = true;
         beats(&mut srv, 4);
         assert_eq!(meta(&srv, cmp) >> 4, 15, "coffre plein : force 15");
@@ -1723,7 +1723,7 @@ mod tests {
         assert_eq!(meta(&srv, cmp) >> 4, 2);
 
         // Cote plus fort que l'arriere : la comparaison coupe.
-        srv.world.chests.insert(chest, { let mut s = vec![None; 27]; s[0] = Some(Stack::new(DIRT as u16, 1)); s });
+        srv.world.chests.insert(chest, { let mut s = vec![None; 27]; s[0] = Some(Stack::new(DIRT as shared::items::Id, 1)); s });
         srv.world.set(cmp, COMPARATOR, meta(&srv, cmp) & !4);
         beats(&mut srv, 4);
         assert_eq!(meta(&srv, cmp) >> 4, 0);
@@ -1927,20 +1927,20 @@ mod tests {
         srv.world.set(top, CHEST, 0);
         srv.world.set(dest, CHEST, 0);
         let mut slots = vec![None; 27];
-        slots[2] = Some(Stack::new(DIRT as u16, 3));
+        slots[2] = Some(Stack::new(DIRT as shared::items::Id, 3));
         srv.world.chests.insert(top, slots);
         // Alimentee, la tremie est bloquee.
         srv.world.set(lever, LEVER, 1);
         beats(&mut srv, 20);
         assert_eq!(meta(&srv, hopper) & 8, 8);
-        assert_eq!(items::count(&srv.world.chests[&top], DIRT as u16), 3);
+        assert_eq!(items::count(&srv.world.chests[&top], DIRT), 3);
         srv.world.set(lever, LEVER, 0);
         beats(&mut srv, 30);
-        assert_eq!(items::count(&srv.world.chests[&top], DIRT as u16), 0, "le coffre du dessus est vide");
-        assert_eq!(srv.world.chests.get(&dest).map(|s| items::count(s, DIRT as u16)), Some(3), "tout est arrive en face");
+        assert_eq!(items::count(&srv.world.chests[&top], DIRT), 0, "le coffre du dessus est vide");
+        assert_eq!(srv.world.chests.get(&dest).map(|s| items::count(s, DIRT as shared::items::Id)), Some(3), "tout est arrive en face");
 
         // Une balance lit le contenu de la tremie.
-        srv.world.chests.insert(hopper, vec![Some(Stack::new(DIRT as u16, 64)); 27]);
+        srv.world.chests.insert(hopper, vec![Some(Stack::new(DIRT as shared::items::Id, 64)); 27]);
         srv.world.set(dest, AIR, 0);
         srv.world.chests.remove(&dest);
         let cmp = at(c, -1, 0);
@@ -2021,7 +2021,7 @@ mod tests {
         srv.world.set(dropper, DROPPER, 0);
         srv.world.set(chest, CHEST, 0);
         let mut slots = vec![None; 27];
-        slots[4] = Some(Stack::new(DIRT as u16, 3));
+        slots[4] = Some(Stack::new(DIRT as shared::items::Id, 3));
         srv.world.chests.insert(dropper, slots);
         srv.world.set(lever, LEVER, 0);
         beats(&mut srv, 3);
@@ -2030,10 +2030,10 @@ mod tests {
             beats(&mut srv, 5);
             srv.world.set(lever, LEVER, 0);
             beats(&mut srv, 3);
-            let got = srv.world.chests.get(&chest).map(|s| items::count(s, DIRT as u16)).unwrap_or(0);
+            let got = srv.world.chests.get(&chest).map(|s| items::count(s, DIRT as shared::items::Id)).unwrap_or(0);
             assert_eq!(got, round, "un objet par front montant");
         }
-        assert_eq!(items::count(&srv.world.chests[&dropper], DIRT as u16), 1);
+        assert_eq!(items::count(&srv.world.chests[&dropper], DIRT as shared::items::Id), 1);
     }
 
     /// D5f : le carreau d'Arita (la terre cuite emaillee) se pousse en gardant son sens, mais un poussoir collant ne
@@ -2119,7 +2119,7 @@ mod tests {
         srv.world.set(at(c, -2, 0), CHEST, 0);
         let mut slots = vec![None; 27];
         for s in slots.iter_mut() {
-            *s = Some(Stack::new(DIRT as u16, 64));
+            *s = Some(Stack::new(DIRT as shared::items::Id, 64));
         }
         srv.world.chests.insert(at(c, -2, 0), slots);
         srv.world.signal_dirty = true;
@@ -2212,12 +2212,12 @@ mod tests {
         let mid = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.01, p[2] as f64 + 0.5);
         let still = Vec3::new(0.0, 0.0, 0.0);
         for _ in 0..3 {
-            srv.spawn_drop(mid(light), still, Stack::new(DIRT as u16, 1), 10.0);
+            srv.spawn_drop(mid(light), still, Stack::new(DIRT as shared::items::Id, 1), 10.0);
         }
         for _ in 0..11 {
-            srv.spawn_drop(mid(heavy), still, Stack::new(DIRT as u16, 1), 10.0);
+            srv.spawn_drop(mid(heavy), still, Stack::new(DIRT as shared::items::Id, 1), 10.0);
         }
-        srv.spawn_drop(mid(stone), still, Stack::new(DIRT as u16, 1), 10.0);
+        srv.spawn_drop(mid(stone), still, Stack::new(DIRT as shared::items::Id, 1), 10.0);
         beats(&mut srv, 1);
         assert_eq!(meta(&srv, light) & 15, 3, "trois objets : force 3");
         assert_eq!(meta(&srv, heavy) & 15, 2, "onze objets : force 2 sur le lourd");
@@ -2271,7 +2271,7 @@ mod tests {
             assert_eq!(meta(&srv, b_at) & 1, 0, "{} remonte apres 15", shared::items::name(button));
             srv.hit_target(b_at, mid(b_at));
             assert_eq!(meta(&srv, b_at) & 1, 1, "la fleche l'enfonce");
-            srv.spawn_drop(mid(p_at), Vec3::new(0.0, 0.0, 0.0), Stack::new(DIRT as u16, 1), 10.0);
+            srv.spawn_drop(mid(p_at), Vec3::new(0.0, 0.0, 0.0), Stack::new(DIRT as shared::items::Id, 1), 10.0);
             beats(&mut srv, 2);
             assert_eq!((meta(&srv, p_at) & 1, meta(&srv, lamp_p) & 1), (1, 1), "{} sent un objet", shared::items::name(plate));
             srv.drops.clear();

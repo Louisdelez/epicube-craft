@@ -133,7 +133,7 @@ pub const BLOCS: &[(&str, &str)] = &[
 ];
 
 /// Les creatures : [cri, blessure, mort, pas] (noms de fichier sans le numero de variante).
-pub const MOBS: &[(u8, [&str; 4])] = &[
+pub const MOBS: &[(shared::mobs::Espece, [&str; 4])] = &[
     (mk::BAKU, ["baku_somnole", "baku_blessure", "baku_mort", "baku_pas"]),
     (mk::BEE, ["", "mitsubachi_blessure", "mitsubachi_mort", ""]),
     (mk::BOMBYX, ["", "chochin_blessure", "chochin_mort", ""]),
@@ -224,7 +224,7 @@ pub const MOBS: &[(u8, [&str; 4])] = &[
 ];
 
 /// Les petits, quand ils ont leurs propres sons.
-pub const PETITS: &[(u8, [&str; 4])] = &[
+pub const PETITS: &[(shared::mobs::Espece, [&str; 4])] = &[
     (mk::CHICKEN, ["grue_petit_piaille", "grue_petit_blessure", "grue_petit_mort", "grue_petit_pas"]),
     (mk::ITTAN_MOMEN, ["ittan_petit_roucoule", "ittan_petit_blessure", "ittan_petit_mort", ""]),
     (mk::OKAMI, ["okami_petit_jappe", "okami_petit_blessure", "okami_petit_mort", "okami_petit_pas"]),
@@ -1848,7 +1848,7 @@ pub const EVENEMENTS: &[(&str, &str)] = &[
 ];
 
 /// Le nom Minecraft de chaque creature (et de ses petits) : (creature, petit, entite).
-pub const MOB_MC: &[(u8, bool, &str)] = &[
+pub const MOB_MC: &[(shared::mobs::Espece, bool, &str)] = &[
     (mk::BAKU, false, "sniffer"),
     (mk::BEE, false, "bee"),
     (mk::BOMBYX, false, "creeper"),

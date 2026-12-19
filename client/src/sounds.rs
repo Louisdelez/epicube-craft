@@ -127,13 +127,13 @@ fn meca(b: B, evt: &str) -> Option<&'static str> {
 }
 
 /// Le nom Minecraft d'une creature (celui de ses petits s'ils en ont un).
-fn entite(kind: u8, baby: bool) -> Option<&'static str> {
+fn entite(kind: shared::mobs::Espece, baby: bool) -> Option<&'static str> {
     let t = sonotheque::MOB_MC;
     t.iter().find(|(k, p, _)| *k == kind && *p == baby).or_else(|| t.iter().find(|(k, p, _)| *k == kind && !*p)).map(|(_, _, e)| *e)
 }
 
 /// Le son d'une creature pour un evenement Minecraft (« step », « eat »...) : celui des petits d'abord.
-pub fn bete(kind: u8, baby: bool, evt: &str) -> Option<&'static str> {
+pub fn bete(kind: shared::mobs::Espece, baby: bool, evt: &str) -> Option<&'static str> {
     let essai = |p: bool| entite(kind, p).and_then(|e| mc(&format!("entity.{e}.{evt}")));
     if baby { essai(true).or_else(|| essai(false)) } else { essai(false) }
 }
@@ -300,7 +300,7 @@ pub fn anime(b: B, m: u8, at: Vec3, pres: &dyn Fn(i32) -> (B, u8)) {
 }
 
 /// Voix d'une creature, et la hauteur a laquelle elle la pousse.
-pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
+pub fn voice(kind: shared::mobs::Espece, baby: bool) -> Option<(&'static str, f32)> {
     let (name, pitch) = match kind {
         mk::COW => ("cerf", 0.9),
         mk::PIG => ("sanglier", 1.0),
@@ -439,7 +439,7 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
 
 /// Une creature donne de la voix. `stress` : 0 au repos, 1 blessee, 2 mourante.
 /// Le son ElevenLabs d'une creature : 0 son cri, 1 sa blessure, 2 sa mort ; celui des petits s'ils en ont un.
-fn cri(kind: u8, baby: bool, stress: u8, wet: bool) -> Option<(&'static str, f32)> {
+fn cri(kind: shared::mobs::Espece, baby: bool, stress: u8, wet: bool) -> Option<(&'static str, f32)> {
     let i = stress.min(2) as usize;
     // Dans l'eau, ceux qui ont une voix noyee (le funayurei, le hone-uma).
     if wet {
@@ -447,7 +447,7 @@ fn cri(kind: u8, baby: bool, stress: u8, wet: bool) -> Option<(&'static str, f32
             return Some((n, 1.0));
         }
     }
-    let trouve = |t: &[(u8, [&'static str; 4])]| t.iter().find(|(k, _)| *k == kind).map(|(_, s)| s[i]).filter(|n| !n.is_empty() && audio::has(n));
+    let trouve = |t: &[(shared::mobs::Espece, [&'static str; 4])]| t.iter().find(|(k, _)| *k == kind).map(|(_, s)| s[i]).filter(|n| !n.is_empty() && audio::has(n));
     if baby {
         if let Some(n) = trouve(sonotheque::PETITS) {
             return Some((n, 1.0));
@@ -456,12 +456,12 @@ fn cri(kind: u8, baby: bool, stress: u8, wet: bool) -> Option<(&'static str, f32
     trouve(sonotheque::MOBS).map(|n| (n, if baby { 1.35 } else { 1.0 }))
 }
 
-pub fn speak(kind: u8, baby: bool, at: Vec3, stress: u8) {
+pub fn speak(kind: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8) {
     speak_in(kind, baby, at, stress, false);
 }
 
 /// Les pas d'une creature : un par demi-balancement de sa marche (`walk`), dans l'eau sa nage, a moins de 16 blocs.
-pub fn pas_bete(kind: u8, baby: bool, at: Vec3, ear: Vec3, wet: bool) {
+pub fn pas_bete(kind: shared::mobs::Espece, baby: bool, at: Vec3, ear: Vec3, wet: bool) {
     if at.distance_squared(ear) > 16.0 * 16.0 {
         return;
     }
@@ -511,7 +511,7 @@ fn note_taiko(instrument: u8, pitch: u8, at: Vec3) -> bool {
 }
 
 /// La tete posee sur le taiko imite sa creature (le son « imitate » de Minecraft), sinon sa voix.
-fn imite(kind: u8, at: Vec3) {
+fn imite(kind: shared::mobs::Espece, at: Vec3) {
     match entite(kind, false).and_then(|e| mc(&format!("block.note_block.imitate.{e}"))) {
         Some(n) => audio::play_tuned(n, Some(at), 1.0, 1.0, 48.0),
         None => speak(kind, false, at, 0),
@@ -519,7 +519,7 @@ fn imite(kind: u8, at: Vec3) {
 }
 
 /// Comme `speak`, en sachant si la creature est dans l'eau.
-pub fn speak_in(kind: u8, baby: bool, at: Vec3, stress: u8, wet: bool) {
+pub fn speak_in(kind: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, wet: bool) {
     if let Some((name, pitch)) = cri(kind, baby, stress, wet) {
         let (vol, range) = match stress {
             0 => (0.7, 18.0),
@@ -871,7 +871,7 @@ fn neufs(kind: u8, pitch: u8) -> Vec<(&'static str, f32, f32)> {
         kind::OSANSHOUO => (un(m(["entity.axolotl.idle_air", "entity.axolotl.attack", "entity.axolotl.idle_water", "entity.axolotl.splash"][pitch.min(3) as usize])), 0.6, r),
         kind::YAMANEKO => (un(m(["entity.cat.hiss", "entity.ocelot.ambient", "entity.cat.purreow"][pitch.min(2) as usize])), 0.6, r),
         kind::MEJIRO => (un(match pitch {
-            p if p >= 16 => entite(p - 16, false).and_then(|e| mc(&format!("entity.parrot.imitate.{e}"))),
+            p if p >= 16 => entite((p - 16) as shared::mobs::Espece, false).and_then(|e| mc(&format!("entity.parrot.imitate.{e}"))),
             1 => m("entity.parrot.eat"),
             2 | 3 => m("entity.parrot.fly"),
             5 => m("entity.parrot.death"),
@@ -1572,7 +1572,7 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         // Le mejiro : il mange, bat des ailes, quitte une epaule, s'y pose, meurt du biscuit ; il imite un monstre.
         kind::MEJIRO => match pitch {
             p if p >= 16 => {
-                if let Some((name, tone)) = voice(p - 16, false) {
+                if let Some((name, tone)) = voice((p - 16) as shared::mobs::Espece, false) {
                     audio::play_tuned(name, Some(at), 0.7, tone * 1.1, audio::RANGE);
                 }
             }
@@ -1617,7 +1617,7 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             _ => audio::play_tuned("coup_tissu", Some(at), 0.5, 1.6, audio::RANGE),
         },
         // G8 : la tete posee sur le taiko lui prete la voix de sa creature.
-        kind::HEAD_VOICE => imite(pitch, at),
+        kind::HEAD_VOICE => imite(pitch as shared::mobs::Espece, at),
         // G7 : le zabuton se pose, on s'y assied (un souffle d'etoffe), il se defait.
         kind::ZABUTON => match pitch {
             0 => audio::play_tuned("coup_tissu", Some(at), 0.6, 0.8, audio::RANGE),

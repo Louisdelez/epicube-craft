@@ -26,7 +26,7 @@ const fn hidden(e: Exploit) -> Exploit {
 }
 
 /// Les creatures hostiles de `kill_a_mob` et `kill_all_mobs` (celles de Minecraft, a nos couleurs).
-pub const MONSTERS: [u8; 39] = [
+pub const MONSTERS: [crate::mobs::Espece; 39] = [
     m::BRAISIER, m::DORO_BUSHI, m::KAMAITACHI, m::JOROGUMO, m::KODAMA_MOB, m::BOMBYX, m::FUNAYUREI, m::O_SHACHIHOKO, m::WYRM, m::SHADE, m::TAMA_MUSHI, m::ONMYOJI, m::OKUBI,
     m::SHACHIHOKO, m::YAMA_INOSHISHI, m::SUNA_ONI, m::YOGAN_NUPPE, m::MAKURA, m::INOSHISHI_BITO, m::INOSHISHI_MUSHA, m::NOBUSHI, m::USHI_ONI, m::SAZAE_ONI, m::ISHI_MUSHI,
     m::SKELETON, m::NUPPEPPO, m::SPIDER, m::YUKI_BUSHI, m::SHIKIGAMI, m::SANZOKU, m::YAMAUBA, m::OROCHI, m::GASHADOKURO, m::TATARIGAMI, m::ZOMBIE, m::TSUKIMONO, m::GAKI,
@@ -34,7 +34,7 @@ pub const MONSTERS: [u8; 39] = [
 ];
 
 /// Les animaux de `bred_all_animals`.
-pub const BREEDS: [u8; 25] = [
+pub const BREEDS: [crate::mobs::Espece; 25] = [
     m::UMA, m::ROBA, m::RABA, m::SHEEP, m::COW, m::KOKE_SHIKA, m::PIG, m::CHICKEN, m::OKAMI, m::YAMANEKO, m::USAGI, m::KAMOSHIKA, m::NEKO, m::PANDA, m::KITSUNE, m::BEE,
     m::YAMA_INOSHISHI, m::YOGAN_GANI, m::YAGI, m::OSANSHOUO, m::GAMA, m::RAKUDA, m::BAKU, m::SENZANKO, m::UMIGAME,
 ];

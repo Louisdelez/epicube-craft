@@ -134,7 +134,7 @@ impl Server {
         }
         self.world.updates.clear();
         self.time = 6000.0 / 24000.0;
-        let place = |srv: &mut Server, kind: u8, dx: f64, dy: f64, dz: f64| {
+        let place = |srv: &mut Server, kind: shared::mobs::Espece, dx: f64, dy: f64, dz: f64| {
             let at = Vec3::new(o[0] as f64 + 0.5 + dx, o[1] as f64 + dy, o[2] as f64 + dz);
             let id = srv.next_drop;
             srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
@@ -164,7 +164,7 @@ impl Server {
 impl crate::tour::Tour<'_> {
     /// L'onmyoji : sa cible, ses sorts, sa fuite ; sans rien de cela, il flane.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn onmyoji_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn onmyoji_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         m.panic = 0.0;
         if let Some(p) = m.target.take() {
             m.nob.foe = Some(Foe::Player(p));
@@ -352,7 +352,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// Les kiba : ils attendent, sortent, mordent, rentrent.
-    pub(super) fn kiba_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
+    pub(super) fn kiba_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], scene: &compagnons::Scene, acts: &mut Vec<Act>) {
         m.ill.delay -= 1;
         if m.ill.delay >= 0 {
             return;
@@ -386,7 +386,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// Le shikigami : sa cible, sa charge, son errance ; il vole a travers tout.
-    pub(super) fn shikigami_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], owners: &HashMap<u32, Foe>, acts: &mut Vec<Act>) {
+    pub(super) fn shikigami_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], owners: &HashMap<u32, Foe>, acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         // Son temps passe, il perd un point par seconde.
         if m.ill.life > 0 {

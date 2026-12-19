@@ -186,6 +186,9 @@ fn touch_and_prune(dir: &std::path::Path) {
     }
 }
 
+/// La marque d'un bloc dont le numero entier (quatre octets) suit.
+const GRAND: u16 = 0xFFFF;
+
 /// Les colonnes, a plat : par colonne, le nombre de piles, puis chaque pile (min, max, bloc).
 fn encode_raw(cols: &[Column]) -> Vec<u8> {
     let mut out = Vec::with_capacity(cols.len() * 16);
@@ -194,7 +197,14 @@ fn encode_raw(cols: &[Column]) -> Vec<u8> {
         for s in c {
             out.extend_from_slice(&s.min.to_le_bytes());
             out.extend_from_slice(&s.max.to_le_bytes());
-            out.extend_from_slice(&s.b.to_le_bytes());
+            // Un bloc d'un pays ne tient pas sur deux octets : une marque, puis son numero entier.
+            match u16::try_from(s.b) {
+                Ok(b) if b != GRAND => out.extend_from_slice(&b.to_le_bytes()),
+                _ => {
+                    out.extend_from_slice(&GRAND.to_le_bytes());
+                    out.extend_from_slice(&s.b.to_le_bytes());
+                }
+            }
         }
     }
     out
@@ -221,7 +231,12 @@ fn decode(bytes: &[u8]) -> Option<Vec<Column>> {
         let mut c = Column::with_capacity(m);
         for _ in 0..m {
             let s = take(6)?;
-            c.push(Span { min: i16::from_le_bytes([s[0], s[1]]), max: i16::from_le_bytes([s[2], s[3]]), b: u16::from_le_bytes([s[4], s[5]]) });
+            let (min, max) = (i16::from_le_bytes([s[0], s[1]]), i16::from_le_bytes([s[2], s[3]]));
+            let b = match u16::from_le_bytes([s[4], s[5]]) {
+                GRAND => shared::blocks::B::from_le_bytes(take(4)?.try_into().ok()?),
+                b => b as shared::blocks::B,
+            };
+            c.push(Span { min, max, b });
         }
         cols.push(c);
     }

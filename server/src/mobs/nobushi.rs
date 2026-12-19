@@ -139,7 +139,7 @@ impl Server {
 
     /// PatrolSpawner : le compte a rebours, puis l'essai.
     pub(crate) fn patrol_spawner(&mut self) {
-        if self.dim != 0 || !self.spawning || self.rules.difficulty == shared::rules::PEACEFUL || !self.game.on(shared::gamerules::SPAWN_PATROLS) {
+        if self.dim != shared::terre::JAPON || !self.spawning || self.rules.difficulty == shared::rules::PEACEFUL || !self.game.on(shared::gamerules::SPAWN_PATROLS) {
             return;
         }
         self.patrol_next -= 1;
@@ -152,7 +152,7 @@ impl Server {
         if self.day < 5 || self.sky_darken() >= 4 || self.rng.range(0, 5) != 0 {
             return;
         }
-        let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == 0 && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
+        let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == shared::terre::JAPON && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         if players.is_empty() {
             return;
         }
@@ -282,7 +282,7 @@ impl crate::tour::Tour<'_> {
 
     /// Le nobushi : choisir sa cible, bander et tirer ; sinon marcher avec sa bande.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn nobushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn nobushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         // Il ne fuit pas ; le joueur qui l'a frappe (designe ailleurs) devient sa cible.
         m.panic = 0.0;
         if let Some(p) = m.target.take() {
@@ -306,7 +306,7 @@ impl crate::tour::Tour<'_> {
             let sees = |p: Vec3, h: f64| shared::path::sees(&self.srv.world, eye, p + Vec3::Y * h * 0.85);
             let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
             let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= FOLLOW && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
-            let mob = |kinds: &[u8], sight: bool| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= FOLLOW && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
+            let mob = |kinds: &[shared::mobs::Espece], sight: bool| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= FOLLOW && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
             m.nob.foe = player.or_else(|| mob(&[mk::VILLAGER, mk::GYOSHONIN], false)).or_else(|| mob(&[mk::NIO], true));
             m.nob.seen = 0;
         }

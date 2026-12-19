@@ -154,7 +154,7 @@ pub(crate) mod tests {
 impl crate::tour::Tour<'_> {
     /// Une cible pour un assaillant, une fois sur dix (NearestAttackableTargetGoal) : le joueur en vue, sinon un
     /// villageois ou le gyoshonin, sinon le Nio ; `sight` : les creatures aussi doivent etre en vue.
-    pub(super) fn raider_pick(&mut self, m: &Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], follow: f64, sight: bool) -> Option<Foe> {
+    pub(super) fn raider_pick(&mut self, m: &Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], follow: f64, sight: bool) -> Option<Foe> {
         if self.rng.range(0, 10) != 0 {
             return None;
         }
@@ -162,7 +162,7 @@ impl crate::tour::Tour<'_> {
         let sees = |p: Vec3, h: f64| shared::path::sees(&self.srv.world, eye, p + Vec3::Y * h * 0.85);
         let near = |a: &Vec3, b: &Vec3| a.distance(m.pos).total_cmp(&b.distance(m.pos));
         let player = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) <= follow && sees(p.1, 1.8)).min_by(|a, b| near(&a.1, &b.1)).map(|p| Foe::Player(p.0));
-        let mob = |kinds: &[u8]| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= follow && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
+        let mob = |kinds: &[shared::mobs::Espece]| scene.bodies.iter().filter(|b| kinds.contains(&b.kind) && b.pos.distance(m.pos) <= follow && (!sight || sees(b.pos, b.h))).min_by(|a, b| near(&a.pos, &b.pos)).map(|b| Foe::Mob(b.id));
         let any = || {
             // Johnny : toute creature qu'on peut frapper (LivingEntity.attackable : pas le yoroi-kake).
             scene
@@ -177,7 +177,7 @@ impl crate::tour::Tour<'_> {
 
     /// Le sanzoku : choisir sa cible, y courir, frapper.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn sanzoku_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn sanzoku_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         m.panic = 0.0;
         if let Some(p) = m.target.take() {
             m.nob.foe = Some(Foe::Player(p));

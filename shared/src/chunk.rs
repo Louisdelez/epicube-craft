@@ -145,9 +145,19 @@ impl Chunk {
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(4096);
         out.extend_from_slice(MAGIC16);
+        // Un bloc au-dela de 65 535 : tout le chunk s'ecrit sur 32 bits (`MAGIC32`). Sinon, les octets de toujours.
+        let large = std::cell::Cell::new(false);
         // Plage par plage, tranche par tranche (une tranche uniforme d'un coup) : les memes octets qu'une case
         // apres l'autre, cinq fois plus vite.
-        runs(&self.b, &mut out, |v, out| out.extend_from_slice(&v.to_le_bytes()));
+        runs(&self.b, &mut out, |v, out| {
+            large.set(large.get() || v > u16::MAX as B);
+            out.extend_from_slice(&(v as u16).to_le_bytes());
+        });
+        if large.get() {
+            out.clear();
+            out.extend_from_slice(MAGIC32);
+            runs(&self.b, &mut out, |v, out| out.extend_from_slice(&v.to_le_bytes()));
+        }
         runs(&self.m, &mut out, |v, out| out.push(v));
         // Les parures, s'il y en a : leur nombre, puis l'indice et la parure de chacune.
         if !self.art.is_empty() || !self.text.is_empty() {
@@ -280,9 +290,10 @@ impl Chunk {
         }
         let mut c = Chunk::new();
         let mut pos;
-        if let Some(body) = data.strip_prefix(MAGIC16) {
+        let large = data.starts_with(MAGIC32);
+        if let Some(body) = data.strip_prefix(MAGIC16).or_else(|| data.strip_prefix(MAGIC32)) {
             let (mut b, mut m) = (vec![0; VOL], vec![0u8; VOL]);
-            pos = unrle16(body, 0, &mut b)?;
+            pos = unrle_blocs(body, 0, &mut b, if large { 4 } else { 2 })?;
             pos = unrle(body, pos, &mut m)?;
             (c.b, c.m) = (Sections::from_vec(b), Sections::from_vec(m));
             // Les parures suivent, dans les chunks qui en portent (ceux d'avant s'arretent ici).
@@ -329,6 +340,8 @@ impl Chunk {
 /// En-tete du format a blocs sur 16 bits. L'ancien format commence par la roche-mere (le bas du chunk) :
 /// jamais par l'octet 0xFF.
 const MAGIC16: &[u8; 4] = b"\xFFB16";
+/// Le meme, blocs sur 32 bits : seulement pour un chunk ou un numero depasse 65 535.
+const MAGIC32: &[u8; 4] = b"\xFFB32";
 /// Un chunk encode puis compresse pour le reseau (voir `wire`).
 const MAGIC_Z: &[u8; 4] = b"\xFFZ16";
 
@@ -418,7 +431,7 @@ fn rle16(src: impl Iterator<Item = B>, out: &mut Vec<u8>) {
             Some((w, n)) if *w == v && *n < 65535 => *n += 1,
             _ => {
                 if let Some((w, n)) = run {
-                    out.extend_from_slice(&w.to_le_bytes());
+                    out.extend_from_slice(&(w as u16).to_le_bytes());
                     out.extend_from_slice(&(n as u16).to_le_bytes());
                 }
                 run = Some((v, 1));
@@ -426,20 +439,19 @@ fn rle16(src: impl Iterator<Item = B>, out: &mut Vec<u8>) {
         }
     }
     if let Some((w, n)) = run {
-        out.extend_from_slice(&w.to_le_bytes());
+        out.extend_from_slice(&(w as u16).to_le_bytes());
         out.extend_from_slice(&(n as u16).to_le_bytes());
     }
 }
 
-fn unrle16(data: &[u8], mut pos: usize, dst: &mut [B]) -> Option<usize> {
+/// Relit les plages de blocs : `taille` octets par numero (2 ou 4), puis la longueur.
+fn unrle_blocs(data: &[u8], mut pos: usize, dst: &mut [B], taille: usize) -> Option<usize> {
     let mut filled = 0;
     while filled < dst.len() {
-        if pos + 4 > data.len() {
-            return None;
-        }
-        let v = u16::from_le_bytes([data[pos], data[pos + 1]]);
-        let n = u16::from_le_bytes([data[pos + 2], data[pos + 3]]) as usize;
-        pos += 4;
+        let case = data.get(pos..pos + taille + 2)?;
+        let v = case[..taille].iter().rev().fold(0, |v, o| v << 8 | *o as B);
+        let n = u16::from_le_bytes([case[taille], case[taille + 1]]) as usize;
+        pos += taille + 2;
         if n == 0 || filled + n > dst.len() {
             return None;
         }
@@ -515,6 +527,31 @@ mod tests {
         for c in &cases {
             assert_eq!(c.encode(), old(c));
         }
+    }
+
+    /// Un bloc numero 1 000 000 se pose, se sauve et se relit ; un chunk sans lui garde les octets de toujours.
+    #[test]
+    fn les_grands_numeros_se_relisent() {
+        let mut c = crate::gen::generate(0, crate::gen::Seed::v1(42), 3, -2);
+        assert!(c.encode().starts_with(MAGIC16));
+        c.set(3, 100, 4, 1_000_000);
+        c.set(4, 100, 4, 65_535);
+        c.set(5, 100, 4, B::MAX);
+        c.set_art(3, 100, 4, 77);
+        let raw = c.encode();
+        assert!(raw.starts_with(MAGIC32));
+        for lu in [Chunk::decode(&raw).unwrap(), Chunk::decode(&wire(&raw)).unwrap()] {
+            assert_eq!([3, 4, 5].map(|x| lu.get(x, 100, 4)), [1_000_000, 65_535, B::MAX]);
+            assert_eq!(lu.art_at(3, 100, 4), 77);
+            assert!(lu.b.iter().eq(c.b.iter()) && lu.m.iter().eq(c.m.iter()));
+        }
+        // Coupe n'importe ou : refuse, sans paniquer.
+        for n in [4, 5, 9, 10, raw.len() / 2] {
+            assert!(Chunk::decode(&raw[..n]).is_none());
+        }
+        c.set(3, 100, 4, 1);
+        c.set(5, 100, 4, 1);
+        assert!(c.encode().starts_with(MAGIC16));
     }
 
     /// Un chunk compresse pour le voyage se relit tel quel, et prend bien moins de place.

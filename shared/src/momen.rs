@@ -83,12 +83,12 @@ pub fn name(id: Id) -> Option<String> {
 
 /// La tuile d'une face du rouleau : un flanc et un dessus par degre. Faces : 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z ;
 /// le flanc de devant porte son visage.
-pub fn tile(b: B, m: u8, f: usize) -> Option<u16> {
+pub fn tile(b: B, m: u8, f: usize) -> Option<crate::blocks::Tile> {
     use crate::blocks::t;
     if b != HOSHI_MOMEN {
         return None;
     }
-    let k = hydration(m) as u16;
+    let k = hydration(m) as crate::blocks::Tile;
     // La face de devant : celle que regarde le rouleau.
     let front = [0, 1, 4, 5][facing(m) as usize];
     Some(match f {

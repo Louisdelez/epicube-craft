@@ -1501,7 +1501,7 @@ fn room(p: &Piece, x: i32, y: i32, z: i32, r: u32) -> Cell {
 
 /// Les habitants d'une salle, en coordonnees du gabarit : les onmyoji (les « Mage »), les sanzoku (les « Warrior »),
 /// les kesaran captifs (une a trois, le « Group of Allays »).
-pub fn dwellers(p: &Piece, r: u32) -> Vec<([i32; 3], u8)> {
+pub fn dwellers(p: &Piece, r: u32) -> Vec<([i32; 3], crate::mobs::Espece)> {
     use Theme::*;
     let [sx, _, sz] = p.size();
     if p.kind > R4S {
@@ -1530,7 +1530,7 @@ pub struct Mansion {
     /// Le bas de la maison.
     pub floor: i32,
     /// Ses gens, en cases du monde.
-    pub dwellers: Vec<([i32; 3], u8)>,
+    pub dwellers: Vec<([i32; 3], crate::mobs::Espece)>,
     pub lo: [i32; 3],
     pub hi: [i32; 3],
 }

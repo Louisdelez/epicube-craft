@@ -136,12 +136,12 @@ pub fn name(id: Id) -> Option<&'static str> {
 
 /// Les tuiles des blocs de commande : par mode, le devant, le dos, le flanc, le flanc conditionnel (sa flèche).
 /// Faces : 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z, comme `signal::DIRS6`.
-pub fn tile(b: B, m: u8, f: usize) -> Option<u16> {
+pub fn tile(b: B, m: u8, f: usize) -> Option<crate::blocks::Tile> {
     use crate::blocks::t;
     if !is(b) {
         return None;
     }
-    let base = mode(b) as u16 * 4;
+    let base = mode(b) as crate::blocks::Tile * 4;
     let front = facing(m) as usize;
     let back = front ^ 1;
     Some(t::g17(if f == front {
@@ -156,7 +156,7 @@ pub fn tile(b: B, m: u8, f: usize) -> Option<u16> {
 }
 
 /// La petite image du shirabe-bō et du meirei-guruma.
-pub fn icon(id: Id) -> Option<u16> {
+pub fn icon(id: Id) -> Option<crate::blocks::Tile> {
     use crate::blocks::t;
     match id {
         SHIRABE_BO => Some(t::g17(12)),

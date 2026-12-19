@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -67,6 +68,8 @@ func init() {
 			objets()
 		case "creatures":
 			creatures()
+		case "monde":
+			monde()
 		case "bus":
 			// Lance un événement à tous les mods et plugins.
 			server.Command("crier", "", func(p server.Player, args string) string {
@@ -152,6 +155,21 @@ func creatures() {
 }
 
 // Un plugin : il change les règles et le déroulement, sans contenu ni écran.
+// Un monde plat à trois couches, sans jour ni lit, avec son minerai ; une commande y mène et en revient.
+func monde() {
+	rubis := server.RegisterBlock(server.Block{ID: "rubis", Name: "Bloc de rubis", Texture: "a.png", Hardness: 2})
+	plaine := server.RegisterWorld(server.World{
+		ID: "plaine", Name: "Plaine rouge", NoDay: true, NoWeather: true, NoBeds: true,
+		Layers: []server.Layer{{Block: "roche_mere"}, {Block: "pierre", Thickness: 30}, {Block: rubis}},
+	})
+	server.Command("plaine", "", func(p server.Player, args string) string {
+		if args == "retour" {
+			return fmt.Sprint(p.Travel("surface"), " ", p.World())
+		}
+		return fmt.Sprint(p.TravelTo("plaine", 8.5, 40, 8.5), " ", p.World() == plaine)
+	})
+}
+
 func plugin() {
 	block := refused(func() { server.RegisterBlock(server.Block{ID: "interdit"}) })
 	server.OnJoin(func(p server.Player) {

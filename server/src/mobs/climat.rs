@@ -22,12 +22,12 @@ pub(crate) const WARM: u8 = 1;
 pub(crate) const COLD: u8 = 2;
 
 /// Les animaux qui ont une robe de climat.
-pub(crate) fn farm(kind: u8) -> bool {
+pub(crate) fn farm(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::COW | mk::PIG | mk::CHICKEN)
 }
 
 /// Le climat d'un pays pour les animaux de ferme.
-pub(crate) fn climate_of(dim: u8, pays: Pays) -> u8 {
+pub(crate) fn climate_of(dim: shared::terre::Terre, pays: Pays) -> u8 {
     match dim {
         shared::gen::ABYSS => return WARM,
         shared::gen::ZENITH => return COLD,
@@ -41,7 +41,7 @@ pub(crate) fn climate_of(dim: u8, pays: Pays) -> u8 {
 }
 
 /// L'œuf que pond une grue de ce climat.
-pub(crate) fn egg_of(climate: u8) -> u16 {
+pub(crate) fn egg_of(climate: u8) -> shared::items::Id {
     match climate {
         WARM => items::CHA_TAMAGO,
         COLD => items::AO_TAMAGO,
@@ -50,7 +50,7 @@ pub(crate) fn egg_of(climate: u8) -> u16 {
 }
 
 /// Le climat de la grue qui éclôt de cet œuf.
-pub(crate) fn hatched_from(egg: u16) -> u8 {
+pub(crate) fn hatched_from(egg: shared::items::Id) -> u8 {
     match egg {
         items::CHA_TAMAGO => WARM,
         items::AO_TAMAGO => COLD,
@@ -86,7 +86,7 @@ impl Server {
     }
 
     /// Une grue éclôt d'un œuf : petite, du climat de l'œuf.
-    pub(crate) fn hatch(&mut self, at: Vec3, egg: u16) {
+    pub(crate) fn hatch(&mut self, at: Vec3, egg: shared::items::Id) {
         let id = self.next_drop;
         self.spawn_mob(mk::CHICKEN, at, -mk::BABY_TIME, mk::max_hp(mk::CHICKEN));
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::CHICKEN) {

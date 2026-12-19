@@ -658,12 +658,8 @@ impl Server {
 }
 
 /// Le nom d'un monde, comme le chemin de sa dimension dans Minecraft.
-fn dim_name(dim: u8) -> &'static str {
-    match dim {
-        shared::gen::ABYSS => "yomi",
-        shared::gen::ZENITH => "takama",
-        _ => "surface",
-    }
+fn dim_name(dim: shared::terre::Terre) -> String {
+    shared::terre::mot(dim)
 }
 
 /// Le rayon `from` → `from + d` traverse-t-il la boite [lo, hi) ? (AABB.clip)

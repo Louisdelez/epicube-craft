@@ -90,7 +90,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick de komori.
-    pub(super) fn komori_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
+    pub(super) fn komori_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)]) {
         let (hw, h) = m.dims();
         let top = cell(m.pos + Vec3::Y * (h + 0.05));
         if m.komori.hanging {

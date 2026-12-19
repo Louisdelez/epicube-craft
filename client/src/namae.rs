@@ -6,7 +6,7 @@
 //!   ou du japonais (« 黄緑色の漆喰の階段 ») ;
 //! - les mots japonais gardent leur rōmaji en anglais, et s'écrivent en kanji en japonais (ou en katakana quand le
 //!   lexique ne les connaît pas) ;
-//! - seuls les noms du jeu sont traduits (pas ceux des mods, ni les lignes du chat).
+//! - les mods et les pays apportent leurs noms traduits (`ajouts`) ; les lignes du chat ne se traduisent pas.
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -1190,7 +1190,7 @@ fn known() -> &'static HashSet<String> {
         set.insert("Hōi-ban aimanté".to_string());
         for k in 0..=255u8 {
             set.insert(shared::ezu::explorer_name(k).to_string());
-            let label = shared::mobs::label(k);
+            let label = shared::mobs::label(k as shared::mobs::Espece);
             let bare = ["un ", "une ", "des ", "le ", "la ", "l'"].iter().find_map(|a| label.strip_prefix(a)).unwrap_or(&label).to_string();
             set.insert(cap(&bare));
             set.insert(bare);
@@ -1207,10 +1207,24 @@ thread_local! {
     static CACHE: RefCell<[HashMap<String, Option<String>>; 3]> = RefCell::new(Default::default());
 }
 
+thread_local! {
+    /// Les noms des pays et des mods de la partie, en anglais puis en japonais.
+    static AJOUTS: RefCell<[HashMap<String, String>; 2]> = RefCell::new(Default::default());
+}
+
+/// Les noms que les paquets de la partie traduisent (nom francais -> nom), dans la langue `lang` ; vide : plus aucun.
+pub fn ajouts(lang: u8, noms: HashMap<String, String>) {
+    AJOUTS.with(|a| a.borrow_mut()[(lang as usize).clamp(1, 2) - 1] = noms);
+    CACHE.with(|c| c.borrow_mut().iter_mut().for_each(|m| m.clear()));
+}
+
 /// Un nom du jeu dans la langue `lang` (1 : anglais, 2 : japonais) ; rien si ce n'est pas un nom du jeu.
 pub fn name(s: &str, lang: u8) -> Option<String> {
     if lang == 0 || s.is_empty() {
         return None;
+    }
+    if let Some(t) = AJOUTS.with(|a| a.borrow()[(lang as usize).min(2) - 1].get(s).cloned()) {
+        return Some(t);
     }
     // Un texte qui porte des chiffres change sans cesse (lignes de F3, compteurs) : on ne le garde pas.
     let keep = !s.bytes().any(|b| b.is_ascii_digit());

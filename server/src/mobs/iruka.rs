@@ -151,7 +151,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick d'iruka.
-    pub(super) fn iruka_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+    pub(super) fn iruka_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         let k = if m.age < 0.0 { 0.65 } else { 1.0 };
         let wet = water(&self.srv.world, m.pos + Vec3::Y * (h * k * 0.5));

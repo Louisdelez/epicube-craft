@@ -252,7 +252,7 @@ impl Server {
         let back = c.sneaking;
         let Some((b, m)) = self.world.get(pos) else { return true };
         let states = mr::states(b);
-        let name = items::name(b as u16);
+        let name = items::name(b as shared::items::Id);
         let say = |srv: &Server, text: String| {
             if let Some(c) = srv.clients.get(&id) {
                 c.send(ServerMsg::Titles { kind: titles::ACTIONBAR, text, times: [0; 3] });

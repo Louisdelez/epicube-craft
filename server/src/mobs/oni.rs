@@ -114,7 +114,7 @@ pub(crate) fn spawn_tier(roll: f64) -> u8 {
 
 /// Ce qu'une creature peut tenir ou porter : l'emplacement (0 la main, 1 la tete, 2 a 4 le torse, les jambes, les
 /// pieds) ou irait l'objet.
-pub(crate) fn slot_for(id: u16) -> usize {
+pub(crate) fn slot_for(id: shared::items::Id) -> usize {
     match items::armor(id) {
         Some((slot, _)) => 1 + slot as usize,
         None => 0,
@@ -122,7 +122,7 @@ pub(crate) fn slot_for(id: u16) -> usize {
 }
 
 /// Ce qu'un coup de l'arme ajoute (degats de l'objet moins ceux du poing).
-fn hit_of(id: u16) -> f64 {
+fn hit_of(id: shared::items::Id) -> f64 {
     let w = items::weapon(Some(id));
     let base = items::weapon(None).dmg;
     (w.dmg - base).max(0.0)
@@ -138,7 +138,7 @@ pub(crate) fn weapon_bonus(st: &Stack) -> f64 {
     }
 }
 
-fn is_sword(id: u16) -> bool {
+fn is_sword(id: shared::items::Id) -> bool {
     matches!(items::tool(id), Some((items::SWORD, _))) || matches!(id, items::TANTO | items::NAGINATA)
 }
 
@@ -346,7 +346,7 @@ impl Server {
 
     /// Zombie.handleAttributes : la chance de renforts, la resistance au recul, la portee, et le chef (ses PV multiplies
     /// par 2 a 5, plus de renforts, et les portes). Tire a la naissance, et de nouveau quand un oni change de sorte.
-    fn roll_horde(&mut self, horde: &mut Horde, kind: u8, special: f64) {
+    fn roll_horde(&mut self, horde: &mut Horde, kind: shared::mobs::Espece, special: f64) {
         roll_horde(&mut self.rng, horde, kind, special);
     }
 
@@ -421,7 +421,7 @@ impl Server {
         // L'oni appelle tous les oni (le suna-oni en est un) ; le suna-oni, les suna-oni seulement ; l'ishi-mushi, les
         // ishi-mushi.
         let (kind, at, range, chance) = (m.kind, m.pos, m.follow_range(), m.attrs.value(shared::zokusei::SPAWN_REINFORCEMENTS, m.horde.reinforce));
-        let answers = |k: u8| if kind == mk::ZOMBIE { mk::oni_kind(k) } else { k == kind };
+        let answers = |k: shared::mobs::Espece| if kind == mk::ZOMBIE { mk::oni_kind(k) } else { k == kind };
         if fair {
             for o in self.mobs.iter_mut().filter(|o| o.id != mob_id && answers(o.kind) && o.hp > 0.0 && o.target.is_none()) {
                 if (o.pos.x - at.x).abs() <= range && (o.pos.z - at.z).abs() <= range && (o.pos.y - at.y).abs() <= 10.0 {
@@ -441,7 +441,7 @@ impl Server {
     /// Un renfort : cinquante essais a 7 a 40 blocs sur chaque axe (ou sur place), dans le noir, sur un sol plein, a
     /// plus de 7 blocs de tout joueur, sans eau ni lave ; il nait equipe comme un autre et prend la meme cible. Le
     /// renfort est de la sorte de l'appelant ; un suna-oni ne vient qu'a ciel ouvert.
-    fn reinforce(&mut self, caller: u32, kind: u8, at: Vec3, target: u32) {
+    fn reinforce(&mut self, caller: u32, kind: shared::mobs::Espece, at: Vec3, target: u32) {
         let base = cell(at);
         let dim = self.dim;
         let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == dim).map(|c| Vec3::from(c.pos)).collect();
@@ -530,7 +530,7 @@ impl Server {
             }
         }
         self.world.updates.clear();
-        let looks: [(u8, u8, f64, f64, u16); 7] = [
+        let looks: [(shared::mobs::Espece, u8, f64, f64, shared::items::Id); 7] = [
             (mk::ZOMBIE, 0, -4.5, 6.0, 0),
             (mk::ZOMBIE, 6, -1.5, 7.0, items::tool_id(items::SWORD, 2)),
             (mk::ZOMBIE, items::KUSARI_TIER, 1.5, 7.0, items::tool_id(items::SHOVEL, 2)),
@@ -609,7 +609,7 @@ impl Server {
         let id = self.next_drop;
         self.spawn_mob(mk::SHADE, Vec3::new(o[0] as f64 - 4.5, o[1] as f64, o[2] as f64 + 5.0), 0.0, 40.0);
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
-            (m.yaw, m.pet.kept, m.hand) = (std::f64::consts::PI, true, Some(Stack::new(GRASS as u16, 1)));
+            (m.yaw, m.pet.kept, m.hand) = (std::f64::consts::PI, true, Some(Stack::new(GRASS as shared::items::Id, 1)));
         }
         // Un kamaitachi sur son tourbillon, au milieu.
         let id = self.next_drop;
@@ -658,7 +658,7 @@ impl Server {
 }
 
 impl crate::tour::Tour<'_> {
-    fn roll_horde(&mut self, horde: &mut Horde, kind: u8, special: f64) {
+    fn roll_horde(&mut self, horde: &mut Horde, kind: shared::mobs::Espece, special: f64) {
         roll_horde(&mut self.rng, horde, kind, special);
     }
 
@@ -846,7 +846,7 @@ impl crate::tour::Tour<'_> {
     }
 }
 
-fn roll_horde(rng: &mut shared::util::Rng, horde: &mut Horde, kind: u8, special: f64) {
+fn roll_horde(rng: &mut shared::util::Rng, horde: &mut Horde, kind: shared::mobs::Espece, special: f64) {
     horde.reinforce = rng.d() * 0.1;
     horde.steady = rng.d() * 0.05;
     let d = rng.d() * 1.5 * special;
@@ -882,7 +882,7 @@ mod tests {
 
     #[test]
     fn better_gear_is_preferred() {
-        let s = |id: u16| Stack::new(id, 1);
+        let s = |id: shared::items::Id| Stack::new(id, 1);
         let iron_sword = s(items::tool_id(items::SWORD, 2));
         let diamond_sword = s(items::tool_id(items::SWORD, 3));
         let shovel = s(items::tool_id(items::SHOVEL, 2));

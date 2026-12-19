@@ -27,8 +27,8 @@ impl Server {
         let dim = self.dim;
         let Some(c) = self.clients.get_mut(&id) else { return false };
         let Some(st) = c.inv[c.sel].filter(|s| s.id == items::HOIBAN) else { return false };
-        let art = hoiban::lodestone_art(pos, dim);
-        let one = Stack { n: 1, art, ..st };
+        let (art, plus) = hoiban::lodestone_art(pos, dim);
+        let one = Stack { n: 1, art, plus, ..st };
         c.inv_dirty = true;
         if st.n > 1 {
             // Une pile : un seul s'aimante (en creatif, les autres restent tels quels aussi).
@@ -74,7 +74,7 @@ impl Server {
             let mut changed = false;
             for slot in c.inv.iter_mut().chain(std::iter::once(&mut c.offhand)) {
                 let Some(st) = slot.as_mut().filter(|s| s.id == items::HOIBAN) else { continue };
-                let Some((p, d, true)) = hoiban::lodestone_of(st.art) else { continue };
+                let Some((p, d, true)) = hoiban::lodestone_of(st.art, st.plus) else { continue };
                 if d == dim && world.get(p).is_some_and(|(b, _)| b != hoiban::JISHAKU) {
                     st.art = hoiban::lost(st.art);
                     changed = true;
@@ -108,7 +108,7 @@ mod tests {
         let c = &srv.clients[&1];
         assert_eq!(c.inv[0].map(|s| s.n), Some(2));
         let locked = c.inv.iter().flatten().find(|s| s.art != 0).copied().unwrap();
-        assert_eq!(shared::hoiban::lodestone_of(locked.art), Some((stone, 0, true)));
+        assert_eq!(shared::hoiban::lodestone_of(locked.art, locked.plus), Some((stone, 0, true)));
         assert_eq!(items::label(&locked), "Hōi-ban aimanté");
         // Pas sur un autre bloc.
         assert!(!srv.hoiban_use(1, Some(([8, 199, 8], [0, 1, 0]))));
@@ -116,7 +116,7 @@ mod tests {
         srv.world.set(stone, AIR, 0);
         srv.check_lodestones();
         let lost = srv.clients[&1].inv.iter().flatten().find(|s| s.art != 0).copied().unwrap();
-        assert_eq!(shared::hoiban::lodestone_of(lost.art), Some((stone, 0, false)));
+        assert_eq!(shared::hoiban::lodestone_of(lost.art, lost.plus), Some((stone, 0, false)));
         // Les reperes : envoyes une fois, puis de nouveau quand on meurt.
         srv.tell_bearings();
         srv.tell_bearings();

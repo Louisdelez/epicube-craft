@@ -207,7 +207,7 @@ en_file! {
     mob_take_effect(id: u32, e: fx::Effect);
     ring_bell(p: [i32; 3]);
     spawn_drop(pos: Vec3, vel: Vec3, stack: Stack, delay: f64);
-    spawn_mob(kind: u8, pos: Vec3, age: f64, hp: f64);
+    spawn_mob(kind: shared::mobs::Espece, pos: Vec3, age: f64, hp: f64);
     spawn_xp(at: Vec3, xp: u32);
     step_on_eggs(p: [i32; 3], fall: bool, player: bool);
     step_on_sasayaki(under: [i32; 3], who: Who);
@@ -242,7 +242,7 @@ mod tests {
             let kind = kinds[n % kinds.len()];
             srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
             if n % 3 == 0 {
-                let item = [items::GOLD_INGOT, items::KOKEMOMO_MI, shared::blocks::BAMBOO as u16, items::IRON_INGOT][n % 4];
+                let item = [items::GOLD_INGOT, items::KOKEMOMO_MI, shared::blocks::BAMBOO as shared::items::Id, items::IRON_INGOT][n % 4];
                 srv.spawn_drop(at + Vec3::X * 0.6, Vec3::ZERO, Stack::new(item, 3), 0.0);
             }
             n += 1;

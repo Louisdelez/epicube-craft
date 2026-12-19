@@ -39,7 +39,9 @@ mon-mod/
   config.json     (facultatif) réglages de l'administrateur du serveur
   textures/       images PNG : blocs, objets, images de ses fenêtres
   sons/           bruitages (ogg, wav, mp3, flac)
+  musiques/       morceaux : jour_1.ogg, yomi_1.ogg, sakura_1.ogg... (le lieu, puis un numéro)
   modeles/        modèles Blockbench de ses créatures
+  noms/           en.json et ja.json : ses noms en anglais et en japonais, {"rubis": "Ruby"}
   main.go         les sources : elles ne sont pas envoyées aux joueurs
 ```
 
@@ -68,7 +70,7 @@ Le serveur lit `serveur.wasm` s'il existe, sinon `mod.wasm`. Le joueur lit `clie
 | `reglages` | (facultatif) ce que l'hôte règle avant d'ouvrir la partie (la roue dentée de l'écran **Jouer**). Le programme les lit par `server.SettingNum`, `SettingBool` ou `SettingText`. `type` : `nombre` ou `interrupteur`. |
 | `mode` | (facultatif) fait du mod un mode de jeu, voir plus bas |
 
-Un mod pèse 32 Mo au plus.
+Un mod pèse 1 Go au plus, et il n'y a pas de limite au nombre de ses fichiers.
 
 ## Un mod en Go
 
@@ -204,7 +206,7 @@ Recettes, cuisson et minerai :
 ```go
 server.Shaped("pioche", 1, []string{"GGG", " B ", " B "}, map[rune]string{'G': gemme, 'B': "baton"})
 server.Smelt(minerai, gemme)
-server.AddOre(server.Ore{Block: minerai, Veins: 5, Size: 6, MinY: 4, MaxY: 90}) // Dimension 1 : Yomi, 2 : Takamagahara
+server.AddOre(server.Ore{Block: minerai, Veins: 5, Size: 6, MinY: 4, MaxY: 90}) // Dimension 1 : Yomi, 2 : Takamagahara ; ou World: "mon-monde"
 ```
 
 Une créature reprend le comportement et la silhouette d'une créature du jeu, avec ses propres caractéristiques :
@@ -217,11 +219,25 @@ server.RegisterMob(server.Mob{ID: "golem", Name: "Golem de rubis", Base: "oni",
 	Loot:   []server.Loot{{Item: gemme, Min: 2, Max: 5}}})
 ```
 
-`Model` est un fichier [Blockbench](https://www.blockbench.net) du dossier `modeles` du mod, avec sa texture incorporée (256 × 256 pixels au plus). Le plus simple est de partir d'un modèle du jeu : **Paramètres → Exporter les ressources** les écrit dans `assets/models`. Sans `Model`, la créature garde la silhouette de sa base.
+`Model` est un fichier [Blockbench](https://www.blockbench.net) du dossier `modeles` du mod, avec sa texture incorporée (256 × 256 pixels au plus ; elle se charge quand on voit la créature). Le plus simple est de partir d'un modèle du jeu : **Paramètres → Exporter les ressources** les écrit dans `assets/models`. Sans `Model`, la créature garde la silhouette de sa base.
 
 `Base` : `cerf`, `sanglier`, `tanuki`, `grue`, `oni`, `squelette`, `araignee`, `lanterne`, `yurei` ou `wanyudo`.
 
-Les textures sont des PNG carrés (16, 32 ou 64 pixels de côté). Une partie accepte 96 blocs, 1000 objets, 250 créatures (dont 16 avec leur propre modèle) et 768 textures de mods. Les numéros donnés aux blocs et aux objets sont retenus avec le monde : un bloc posé garde son sens d'une partie à l'autre.
+Les textures sont des PNG carrés (16, 32 ou 64 pixels de côté). Il n'y a pas de limite au nombre de blocs, d'objets, de créatures, de recettes, de textures ni de mondes : une texture ou un modèle ne se charge que lorsqu'on le voit. Les numéros donnés aux blocs, aux objets et aux mondes sont retenus avec la partie (fichier `registre` du monde) : un bloc posé garde son sens d'une partie à l'autre.
+
+Un mod peut aussi ajouter ses mondes. On y va et on en revient avec tout ce que l'on porte :
+
+```go
+server.RegisterWorld(server.World{ID: "plaine", Name: "La plaine",
+	Layers: []server.Layer{{Block: "socle"}, {Block: "terre", Thickness: 20}, {Block: "herbe"}}})
+server.RegisterWorld(server.World{ID: "jumeau", Name: "L'autre Japon"}) // sans couches : le relief du jeu, sur une autre graine
+server.RegisterCommand("plaine", "va dans la plaine", func(p server.Player, _ string) string {
+	p.Travel("plaine") // p.TravelTo("plaine", x, y, z) : à un endroit précis ; p.Travel("surface") : le retour
+	return ""
+})
+```
+
+`Travel` pose le joueur sur la terre ferme la plus proche. `NoDay`, `NoWeather`, `NoBeds`, `Hot` (l'eau s'évapore), `Ceiling` et `Scale` (comme Yomi : 8) règlent le reste. Un monde ne s'ouvre que lorsqu'un joueur y entre, et se referme quand il est vide : on peut en déclarer mille.
 
 ### Côté écran (`kit-go/client`)
 
@@ -364,6 +380,6 @@ Un mod qui échoue est signalé dans le journal (`[mod nom] ...`) et le jeu cont
 
 ## Limites actuelles
 
-- Une créature de mod a le comportement d'une créature du jeu : elle n'a pas sa propre intelligence, et n'est pas enregistrée à l'arrêt du serveur.
+- Une créature de mod a le comportement d'une créature du jeu : elle n'a pas sa propre intelligence. Elle est enregistrée avec le monde ; si son mod n'est plus là, elle disparaît.
 - Un bloc de mod est un cube ou une plante ; il n'ouvre pas de fenêtre de rangement comme un coffre.
 - Les mods écrits en Lua avant le passage à Go ne sont plus lus (le journal dit qu'ils n'ont aucun programme) : il faut les réécrire en Go.

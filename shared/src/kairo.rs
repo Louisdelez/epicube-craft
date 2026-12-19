@@ -920,7 +920,7 @@ impl Drawer<'_> {
                         }
                     }
                 }
-                self.put(5, 3, 6, SPAWNER, crate::mobs::ISHI_MUSHI);
+                self.put(5, 3, 6, SPAWNER, crate::mobs::ISHI_MUSHI as u8);
             }
             Kind::Filler => {
                 for i in 0..p.steps {

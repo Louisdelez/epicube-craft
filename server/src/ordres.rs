@@ -27,7 +27,7 @@ pub struct Source {
     pub who: Option<Ent>,
     pub pos: [f64; 3],
     pub rot: [f64; 2],
-    pub dim: u8,
+    pub dim: shared::terre::Terre,
     pub eyes: bool,
 }
 
@@ -69,7 +69,7 @@ pub struct State {
     pub teams_sent: HashMap<u32, Vec<(String, String, Vec<String>)>>,
     /// Les chunks gardes charges (`/garder_charge`) : (monde, cx, cz).
     #[serde(default)]
-    pub forced: BTreeSet<(u8, i32, i32)>,
+    pub forced: BTreeSet<(shared::terre::Terre, i32, i32)>,
     /// Les cases de pays changees par `/remplir_biome` (voir `gen::pays_cells`).
     #[serde(default)]
     pub pays: Vec<(i32, i32, u8)>,
@@ -159,12 +159,14 @@ pub fn from_mc(rot: [f64; 2]) -> (f64, f64) {
 }
 
 /// Le nom d'un monde dans les commandes (`/executer dans`).
-pub fn dim_from(word: &str) -> Option<u8> {
-    match cmd::plain(sel::bare(word)).as_str() {
+pub fn dim_from(word: &str) -> Option<shared::terre::Terre> {
+    let mot = cmd::plain(sel::bare(word));
+    match mot.as_str() {
         "surface" | "overworld" | "0" => Some(gen::SURFACE),
         "yomi" | "abime" | "the_nether" | "nether" | "1" => Some(gen::ABYSS),
         "takama" | "zenith" | "the_end" | "end" | "2" => Some(gen::ZENITH),
-        _ => None,
+        // Un monde ajoute : son nom complet (« mod:monde »), ou son numero.
+        _ => shared::terre::du_mot(word).or_else(|| shared::terre::du_mot(&mot)).or_else(|| mot.parse().ok().filter(|d| shared::terre::existe(*d))),
     }
 }
 
@@ -222,7 +224,7 @@ impl Server {
         }
     }
 
-    pub(crate) fn ent_dim(&self, e: Ent) -> u8 {
+    pub(crate) fn ent_dim(&self, e: Ent) -> shared::terre::Terre {
         match e {
             Ent::Player(id) => self.clients.get(&id).map_or(self.dim, |c| c.dim),
             _ => self.dim,
@@ -297,7 +299,7 @@ impl Server {
     }
 
     /// Le monde d'une commande est-il celui qui est charge ? Sinon on le charge.
-    fn enter_src(&mut self, dim: u8) {
+    fn enter_src(&mut self, dim: shared::terre::Terre) {
         if self.dim != dim {
             self.enter(dim);
         }
@@ -514,7 +516,7 @@ impl Server {
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Spawns {
     /// `/apparition` : par joueur, le lieu, son monde et le regard (lacet, tangage a la Minecraft).
-    pub forced: BTreeMap<String, ([f64; 3], u8, [f64; 2])>,
+    pub forced: BTreeMap<String, ([f64; 3], shared::terre::Terre, [f64; 2])>,
     /// `/pointmonde ... <angle>` : le regard au point d'apparition du monde.
     pub world_rot: Option<[f64; 2]>,
 }
@@ -550,7 +552,7 @@ impl Server {
     }
 
     /// Deplace une entite (et la tourne si `rot`).
-    pub(crate) fn move_ent(&mut self, e: Ent, to: [f64; 3], dim: u8, rot: Option<[f64; 2]>) -> bool {
+    pub(crate) fn move_ent(&mut self, e: Ent, to: [f64; 3], dim: shared::terre::Terre, rot: Option<[f64; 2]>) -> bool {
         match e {
             Ent::Player(p) => {
                 let Some(c) = self.clients.get(&p) else { return false };
@@ -970,7 +972,7 @@ impl Server {
     }
 
     /// Le point de reapparition fixe par `/apparition`, s'il y en a un.
-    pub(crate) fn forced_spawn(&self, id: u32) -> Option<([f64; 3], u8, [f64; 2])> {
+    pub(crate) fn forced_spawn(&self, id: u32) -> Option<([f64; 3], shared::terre::Terre, [f64; 2])> {
         let name = &self.clients.get(&id)?.name;
         self.ordres.spawns.forced.get(name).copied()
     }
@@ -1030,7 +1032,7 @@ mod tests {
         rx
     }
 
-    fn mob(srv: &mut Server, kind: u8, at: [f64; 3]) -> u32 {
+    fn mob(srv: &mut Server, kind: shared::mobs::Espece, at: [f64; 3]) -> u32 {
         let id = srv.next_drop;
         srv.spawn_mob(kind, Vec3::from(at), 1.0, mk::max_hp(kind));
         id

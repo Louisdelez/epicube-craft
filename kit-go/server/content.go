@@ -113,6 +113,7 @@ type Ore struct {
 	Size       int    // blocs par amas (6 par défaut)
 	MinY, MaxY int    // hauteurs (1 à 64 par défaut)
 	Dimension  int    // 0 surface, 1 Yomi, 2 Takamagahara
+	World      string // ou le nom d'un monde, « mod:monde » ou le sien (passe devant Dimension)
 }
 
 // AddOre sème un minerai dans le monde.
@@ -123,7 +124,46 @@ func AddOre(o Ore) {
 		}
 		return v
 	}
-	call(epicube.OpOre, o.Block, or(o.Replace, "roche"), def(o.Veins, 4), def(o.Size, 6), def(o.MinY, 1), def(o.MaxY, 64), o.Dimension)
+	var world any = o.Dimension
+	if o.World != "" {
+		world = o.World
+	}
+	call(epicube.OpOre, o.Block, or(o.Replace, "roche"), def(o.Veins, 4), def(o.Size, 6), def(o.MinY, 1), def(o.MaxY, 64), world)
+}
+
+// Layer est une couche d'un monde plat : un bloc, et combien de blocs d'épaisseur (1 par défaut).
+type Layer struct {
+	Block     string
+	Thickness int
+}
+
+// World est un monde ajouté par le mod. Sans Layers, il a le relief du jeu, sur une graine à lui.
+type World struct {
+	ID, Name  string
+	Layers    []Layer // de bas en haut
+	NoDay     bool    // pas de jour ni de nuit
+	NoWeather bool    // ni pluie, ni neige, ni orage
+	NoBeds    bool    // on n'y dort pas, on n'y renaît pas
+	Hot       bool    // l'eau s'y évapore
+	Ceiling   bool    // un plafond de roche le ferme
+	Scale     int     // combien de blocs de la surface vaut un bloc d'ici (1 par défaut)
+}
+
+// RegisterWorld ajoute un monde à la partie ; rend son nom complet, « mod:monde ». On y va avec Player.Travel.
+func RegisterWorld(w World) string {
+	scale := w.Scale
+	if scale < 1 {
+		scale = 1
+	}
+	args := []any{w.ID, or(w.Name, w.ID), !w.NoDay, !w.NoWeather, !w.NoBeds, w.Hot, w.Ceiling, scale}
+	for _, l := range w.Layers {
+		n := l.Thickness
+		if n < 1 {
+			n = 1
+		}
+		args = append(args, l.Block, n)
+	}
+	return first(call(epicube.OpWorld, args...)).Text()
 }
 
 // Loot est un objet du butin d'une créature.

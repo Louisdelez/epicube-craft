@@ -130,7 +130,7 @@ impl Server {
                 let msg = Self::mob_msg(m);
                 self.broadcast(ServerMsg::MobRemove { id: mob_id }, None);
                 self.broadcast(msg, None);
-                self.spawn_drop(pos + Vec3::Y * 1.2, Vec3::Y * 2.5, Stack::new(mushroom(variant) as u16, 5), 0.5);
+                self.spawn_drop(pos + Vec3::Y * 1.2, Vec3::Y * 2.5, Stack::new(mushroom(variant) as shared::items::Id, 5), 0.5);
                 self.wear_held(id);
                 self.sound(cell(pos), shared::proto::sound::KOKE, S_SHEAR);
                 true
@@ -218,7 +218,7 @@ mod tests {
         srv.interact(1, id);
         let m = srv.mobs.iter().find(|m| m.id == id).unwrap();
         assert_eq!(m.kind, mk::COW, "un cerf ordinaire");
-        assert!(srv.drops.iter().any(|d| d.stack == Stack::new(SHIITAKE as u16, 5)), "cinq shiitake");
+        assert!(srv.drops.iter().any(|d| d.stack == Stack::new(SHIITAKE as shared::items::Id, 5)), "cinq shiitake");
         assert_eq!(srv.clients[&1].inv[2].map(|s| s.dur), Some(items::max_dur(items::SHEARS) - 1), "les ciseaux s'usent");
     }
 

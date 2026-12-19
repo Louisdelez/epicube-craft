@@ -41,7 +41,7 @@ impl Io {
 }
 
 /// Un bloc qu'il avalerait.
-pub(crate) fn swallows(id: u16) -> bool {
+pub(crate) fn swallows(id: shared::items::Id) -> bool {
     shared::blocks::is_block_item(id) && arch(id as B).is_some()
 }
 
@@ -117,7 +117,7 @@ impl Server {
             // Les cisailles lui otent son bloc.
             Some(items::SHEARS) if m.io.block.is_some() && !lit => {
                 let b = m.io.block.take().unwrap_or(AIR);
-                self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(b as u16, 1), 0.5);
+                self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(b as shared::items::Id, 1), 0.5);
                 self.wear_held(id);
                 self.sound(cell(at), shared::proto::sound::IO_MOCHI, 1);
                 true
@@ -139,7 +139,7 @@ impl Server {
             // Un bloc a avaler : l'ancien tombe.
             Some(h) if big && !lit && swallows(h) => {
                 if let Some(old) = m.io.block.replace(h as B) {
-                    self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(old as u16, 1), 0.5);
+                    self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(old as shared::items::Id, 1), 0.5);
                 }
                 spend(self, None);
                 self.sound(cell(at), shared::proto::sound::IO_MOCHI, 0);
@@ -198,7 +198,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick d'io-mochi : son repas, sa meche, ses sauts ou sa physique de ballon.
-    pub(super) fn io_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+    pub(super) fn io_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         let big = m.age >= 0.0;
         let wet = self.srv.world.get(cell(m.pos + Vec3::Y * h * 0.5)).is_some_and(|(b, _)| b == WATER);

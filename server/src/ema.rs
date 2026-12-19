@@ -6,7 +6,7 @@ use shared::mobs as mk;
 
 impl Server {
     /// Le paisible refuse-t-il cette creature ? (comme /invoquer)
-    fn ema_refused(&self, kind: u8) -> bool {
+    fn ema_refused(&self, kind: shared::mobs::Espece) -> bool {
         self.rules.difficulty == shared::rules::PEACEFUL && mk::hostile(kind) && kind != mk::WYRM
     }
 
@@ -19,7 +19,7 @@ impl Server {
     }
 
     /// Fait paraitre une creature adulte, comme /invoquer ; son numero.
-    pub(crate) fn ema_spawn(&mut self, kind: u8, at: Vec3, baby: bool) -> u32 {
+    pub(crate) fn ema_spawn(&mut self, kind: shared::mobs::Espece, at: Vec3, baby: bool) -> u32 {
         let mob = self.next_drop;
         self.spawn_mob(kind, at, if baby { -mk::BABY_TIME } else { 1.0 }, mk::max_hp(kind));
         if !baby {
@@ -30,12 +30,15 @@ impl Server {
 
     /// Un ema utilise sur le bloc `pos`, par sa face `place` (SpawnEggItem.useOn) : sur une stele maudite, en
     /// creatif, il change sa creature ; ailleurs, la creature parait.
-    pub(crate) fn ema_use(&mut self, id: u32, pos: [i32; 3], place: [i32; 3], kind: u8) -> bool {
+    pub(crate) fn ema_use(&mut self, id: u32, pos: [i32; 3], place: [i32; 3], kind: shared::mobs::Espece) -> bool {
         let Some((b, m)) = self.world.get(pos) else { return false };
         let creative = self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::CREATIVE);
         if b == blocks::SPAWNER {
-            if creative && m != kind {
-                self.world.set(pos, blocks::SPAWNER, kind);
+            // Un genre qui ne tient pas dans la metadonnee va dans la parure de la case.
+            let (meta, art) = u8::try_from(kind).map_or((0, kind as u64), |k| (k, 0));
+            if creative && (m != meta || self.world.art(pos) != art) {
+                self.world.set(pos, blocks::SPAWNER, meta);
+                self.world.set_art(pos, art);
             }
             return true;
         }
@@ -71,7 +74,7 @@ impl Server {
     }
 
     /// Le lanceur lance un ema : la creature parait devant lui (SpawnEggItem, DispenseItemBehavior).
-    pub(crate) fn ema_dispense(&mut self, front: [i32; 3], kind: u8, upward: bool) -> bool {
+    pub(crate) fn ema_dispense(&mut self, front: [i32; 3], kind: shared::mobs::Espece, upward: bool) -> bool {
         if self.ema_refused(kind) {
             return false;
         }
@@ -107,8 +110,8 @@ impl Server {
 }
 
 /// Les creatures de la vitrine des ema, et les ema de la barre.
-pub const DEMO_KINDS: [u8; 6] = [mk::COW, mk::SHEEP, mk::CHICKEN, mk::OKAMI, mk::KITSUNE, mk::PANDA];
-pub const DEMO_BAR: [u8; 9] = [mk::COW, mk::SHEEP, mk::CHICKEN, mk::ZOMBIE, mk::SKELETON, mk::BOMBYX, mk::OKAMI, mk::KITSUNE, mk::NIO];
+pub const DEMO_KINDS: [shared::mobs::Espece; 6] = [mk::COW, mk::SHEEP, mk::CHICKEN, mk::OKAMI, mk::KITSUNE, mk::PANDA];
+pub const DEMO_BAR: [shared::mobs::Espece; 9] = [mk::COW, mk::SHEEP, mk::CHICKEN, mk::ZOMBIE, mk::SKELETON, mk::BOMBYX, mk::OKAMI, mk::KITSUNE, mk::NIO];
 
 #[cfg(test)]
 mod tests {
@@ -169,14 +172,14 @@ mod tests {
         assert_eq!(srv.mobs.len(), n);
         srv.rules.difficulty = shared::rules::NORMAL;
         // La stele maudite : en survie, rien ; en creatif, elle change.
-        srv.world.set([2, y, 2], blocks::SPAWNER, mk::ZOMBIE);
+        srv.world.set([2, y, 2], blocks::SPAWNER, mk::ZOMBIE as u8);
         let fox = ema::ema(mk::KITSUNE).unwrap();
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(fox, 1));
         assert!(srv.ema_use(1, [2, y, 2], [2, y + 1, 2], mk::KITSUNE));
-        assert_eq!(srv.world.get([2, y, 2]), Some((blocks::SPAWNER, mk::ZOMBIE)));
+        assert_eq!(srv.world.get([2, y, 2]), Some((blocks::SPAWNER, mk::ZOMBIE as u8)));
         srv.clients.get_mut(&1).unwrap().mode = shared::rules::CREATIVE;
         assert!(srv.ema_use(1, [2, y, 2], [2, y + 1, 2], mk::KITSUNE));
-        assert_eq!(srv.world.get([2, y, 2]), Some((blocks::SPAWNER, mk::KITSUNE)));
+        assert_eq!(srv.world.get([2, y, 2]), Some((blocks::SPAWNER, mk::KITSUNE as u8)));
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1), "le creatif garde son ema");
         // Le lanceur : devant lui.
         let n = srv.mobs.len();

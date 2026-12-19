@@ -96,7 +96,7 @@ impl Server {
     }
 
     /// Sa mort : 2 a 4 nuppeppo (de son genre) de taille moitie, en carre autour de lui.
-    pub(crate) fn nuppe_split(&mut self, kind: u8, at: Vec3, size: u8, target: Option<u32>) {
+    pub(crate) fn nuppe_split(&mut self, kind: shared::mobs::Espece, at: Vec3, size: u8, target: Option<u32>) {
         if size <= 1 {
             return;
         }

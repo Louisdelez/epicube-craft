@@ -95,7 +95,7 @@ pub(crate) fn birth_item(rng: &mut Rng) -> Option<Stack> {
 
 /// Ce que le kitsune chasse, par ordre de gout : 0 la grue et l'usagi, 1 le petit de l'umigame, 2 les poissons
 /// (le blanc : les poissons d'abord).
-fn prey_rank(variant: u8, kind: u8, baby: bool) -> Option<u8> {
+fn prey_rank(variant: u8, kind: shared::mobs::Espece, baby: bool) -> Option<u8> {
     let r = match kind {
         mk::CHICKEN | mk::USAGI => 0,
         mk::UMIGAME if baby => 1,
@@ -105,7 +105,7 @@ fn prey_rank(variant: u8, kind: u8, baby: bool) -> Option<u8> {
     Some(if variant == st::SNOW { (r + 1) % 3 } else { r })
 }
 
-fn edible(id: u16) -> bool {
+fn edible(id: shared::items::Id) -> bool {
     items::food(id).is_some()
 }
 

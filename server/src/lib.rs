@@ -1,5 +1,6 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
+mod lieu;
 mod chrono;
 mod akagane;
 mod arbres;
@@ -110,10 +111,15 @@ mod equipes;
 mod donnees;
 mod outils;
 mod fonctions;
+#[cfg(test)]
+mod geant;
+#[cfg(test)]
+mod temoin;
 mod admin;
 
 use glam::DVec3 as Vec3;
 use serde::{Deserialize, Serialize};
+use shared::terre::{Terre, JAPON, TAKAMA, YOMI};
 use shared::blocks::{self, AIR, CRAFT, FURNACE, LAVA, WATER};
 use shared::chunk::H;
 use shared::craft;
@@ -233,7 +239,8 @@ struct PlayerSave {
     inv: Vec<Slot>,
     /// Point de reapparition choisi en dormant.
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     /// Points d'experience.
     xp: u32,
     /// Ce que Minecraft garde aussi : satiete, fatigue, souffle, effets, feu, coeurs dores.
@@ -252,7 +259,8 @@ struct PlayerSave {
     /// Le lieu de la derniere mort (x, y, z, monde), pour la boussole des ames, depuis VX70.
     death: Option<[i32; 4]>,
     /// Le monde du point de reapparition (0 : un futon a la surface ; 1 : un tōrō de rappel a Yomi), depuis VX71.
-    home_dim: u8,
+    #[serde(with = "shared::registre::court")]
+    home_dim: shared::terre::Terre,
     /// Ses attributs et son point de passage (`zokusei::Traits` en JSON, vide sans ecart), depuis VX72.
     traits: String,
     /// G21 : le generique de fin deja vu (seenCredits), depuis VX73.
@@ -267,7 +275,8 @@ struct PlayerSaveV12 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     xp: u32,
     saturation: f64,
     exhaustion: f64,
@@ -279,7 +288,8 @@ struct PlayerSaveV12 {
     warning: shared::sasayaki::Warning,
     ender: Vec<Slot>,
     death: Option<[i32; 4]>,
-    home_dim: u8,
+    #[serde(with = "shared::registre::court")]
+    home_dim: shared::terre::Terre,
     traits: String,
 }
 
@@ -291,7 +301,8 @@ struct PlayerSaveV11 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     xp: u32,
     saturation: f64,
     exhaustion: f64,
@@ -303,7 +314,8 @@ struct PlayerSaveV11 {
     warning: shared::sasayaki::Warning,
     ender: Vec<Slot>,
     death: Option<[i32; 4]>,
-    home_dim: u8,
+    #[serde(with = "shared::registre::court")]
+    home_dim: shared::terre::Terre,
 }
 
 /// Format d'avant le monde du point de reapparition (en-tete VX70).
@@ -314,7 +326,8 @@ struct PlayerSaveV10 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     xp: u32,
     saturation: f64,
     exhaustion: f64,
@@ -336,7 +349,8 @@ struct PlayerSaveV9 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     xp: u32,
     saturation: f64,
     exhaustion: f64,
@@ -357,7 +371,8 @@ struct PlayerSaveV8 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     xp: u32,
     saturation: f64,
     exhaustion: f64,
@@ -377,7 +392,8 @@ struct PlayerSaveV7 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     xp: u32,
     saturation: f64,
     exhaustion: f64,
@@ -396,7 +412,8 @@ struct PlayerSaveV6 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     xp: u32,
     saturation: f64,
     exhaustion: f64,
@@ -414,13 +431,14 @@ struct PlayerSaveV5 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
     xp: u32,
 }
 
 impl PlayerSave {
     /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
-    fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
+    fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: lieu::Lieu, xp: u32) -> PlayerSave {
         PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new(), death: None, home_dim: 0, traits: String::new(), credits: false }
     }
 }
@@ -433,7 +451,8 @@ struct PlayerSaveV4 {
     hunger: f64,
     inv: Vec<Slot>,
     home: Option<[f64; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
 }
 
 /// En-tete des mondes (monde.bin) en double precision.
@@ -463,7 +482,8 @@ struct PlayerSaveV3 {
     hunger: f32,
     inv: Vec<Slot>,
     home: Option<[f32; 3]>,
-    dim: u8,
+    #[serde(with = "lieu")]
+    dim: lieu::Lieu,
 }
 
 /// Format d'avant les dimensions.
@@ -513,7 +533,7 @@ fn lift_players(world: &World) {
     // Seulement les sauvegardes elles-memes, pas leurs copies (.prec, .illisible, .tmp).
     for f in files.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "bin")) {
         let Some(mut p) = std::fs::read(f.path()).ok().and_then(|d| read_player(&d)) else { continue };
-        if p.dim & 15 == 0 {
+        if lieu::monde(p.dim) == JAPON {
             p.pos[1] += up;
         }
         // Le point de reapparition (le futon) est toujours a la surface.
@@ -723,6 +743,8 @@ struct Client {
     armor: [Slot; 4],
     /// Couche dans ce futon, depuis tant de ticks.
     sleeping: Option<([i32; 3], u32)>,
+    /// Le monde de ce futon.
+    sleep_dim: Terre,
     /// Ce qui l'a blesse en dernier (pour le message de mort).
     cause: Option<sommeil::Cause>,
     /// G24 : ses combats recents, pour dire sa mort.
@@ -733,12 +755,12 @@ struct Client {
     emaki: shared::emaki::Progress,
     /// G13 : son recueil de recettes (les cles de `shared::recueil`), et les objets deja vus dans ses mains.
     recueil: HashSet<u64>,
-    recueil_seen: HashSet<u16>,
+    recueil_seen: HashSet<shared::items::Id>,
     /// La main secondaire (la gauche), et ce que les autres en ont vu.
     offhand: Slot,
-    off_sent: u16,
+    off_sent: shared::items::Id,
     /// Derniere tenue annoncee aux autres joueurs.
-    gear_sent: [u16; 4],
+    gear_sent: [shared::items::Id; 4],
     /// Les garnitures maki-e annoncees de sa tenue (`makie::code`).
     trims_sent: [u16; 4],
     /// Les couleurs annoncees de son cuir teint (`somekawa::code`).
@@ -749,7 +771,7 @@ struct Client {
     /// G22 : le tick du dernier gong de palier (lastLevelUpTime).
     level_up_at: u64,
     xp_seed: u64,
-    held_sent: u16,
+    held_sent: shared::items::Id,
     /// Les motifs (des bannieres tenues) annonces avec la tenue.
     art_sent: [u64; 2],
     head_sent: u64,
@@ -808,7 +830,7 @@ struct Client {
     /// G17 : la propriete choisie au shirabe-bo, par bloc.
     shirabe: HashMap<blocks::B, u8>,
     /// Dimension ou se trouve le joueur.
-    dim: u8,
+    dim: shared::terre::Terre,
     /// Secondes de souffle restantes sous l'eau.
     air: f64,
     /// Ticks de froid pris dans la neige poudreuse (voir `shared::kori`).
@@ -817,7 +839,7 @@ struct Client {
     inv_t: f64,
     home: Option<[f64; 3]>,
     /// Le monde de `home` : 0 pour un futon, 1 pour un tōrō de rappel a Yomi.
-    home_dim: u8,
+    home_dim: shared::terre::Terre,
     last_hit: Instant,
     /// Vehicule (chariot, barque) dans lequel le joueur est assis.
     riding: Option<u32>,
@@ -950,7 +972,7 @@ impl Client {
     fn h(&self) -> f64 {
         1.8 * self.scale()
     }
-    fn held(&self) -> Option<u16> {
+    fn held(&self) -> Option<shared::items::Id> {
         self.inv[self.sel].map(|s| s.id)
     }
     /// Les motifs de ce que tiennent la main droite puis la gauche (des bannieres) ; 0 sans.
@@ -959,7 +981,7 @@ impl Client {
     }
     /// G49 : le profil de la tete de joueur qu'il porte.
     fn head_art(&self) -> u64 {
-        self.armor[0].filter(|s| s.id == shared::dokuro::HITO as u16).map_or(0, |s| s.art)
+        self.armor[0].filter(|s| s.id == shared::dokuro::HITO as shared::items::Id).map_or(0, |s| s.art)
     }
     fn send(&self, msg: ServerMsg) {
         self.queued.fetch_add(weight(&msg), std::sync::atomic::Ordering::Relaxed);
@@ -995,7 +1017,7 @@ struct Server {
     frozen: bool,
     /// n° 117 de l'audit Horizon : depuis combien de ticks chaque dimension n'a plus de joueur ; au-dela de
     /// `EMPTY_TICKS` (des chunks forces la gardent chargee), ses entites dorment, comme dans Minecraft.
-    empty: [u32; 3],
+    empty: HashMap<Terre, u32>,
     /// La dimension active dort (voir `empty`).
     asleep: bool,
     /// Cadence mesuree (ticks par seconde) et duree moyenne d'un tick (ms), pour l'ecran d'informations des joueurs.
@@ -1020,9 +1042,9 @@ struct Server {
     /// La meteo change toute seule (regle de jeu).
     weather_cycle: bool,
     /// Dimension active : `world`, `drops`, `mobs`, `projs` et `cont_dirty` sont les siens.
-    dim: u8,
+    dim: shared::terre::Terre,
     /// Les autres dimensions, en attente de leur tour.
-    parked: Vec<Option<Realm>>,
+    parked: std::collections::BTreeMap<Terre, Realm>,
     /// Mods de la partie ; None le temps qu'un de leurs scripts s'execute.
     mods: Option<mods::Host>,
     /// Joueurs qu'un script vient d'exclure : ils sortent une fois le script revenu.
@@ -1083,7 +1105,7 @@ struct Server {
     max_players: u16,
     status: std::sync::Arc<party::Status>,
     /// Creatures mortes pendant ce tick, a annoncer aux mods : (dimension, genre, position).
-    mod_deaths: Vec<(u8, u8, u8, Vec3)>,
+    mod_deaths: Vec<(Terre, shared::mobs::Espece, u32, Vec3)>,
     /// Experience a repandre en orbes : (ou, points).
     xp_due: Vec<(Vec3, u32)>,
     /// n° 120 : les passages de la boucle des creatures, d'ou vient le hasard de chaque tour (voir `tour`).
@@ -1101,7 +1123,7 @@ struct Server {
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
     /// L'objet que tient celui qui casse le bloc en cours (les ciseaux rendent le feuillage tel quel).
-    dig_tool: Option<u16>,
+    dig_tool: Option<shared::items::Id>,
     /// Le joueur qui casse le bloc en cours (une ruche cassee le designe a ses abeilles).
     digger: Option<u32>,
     /// Breche du coup en cours (voir `blessure`).
@@ -1141,9 +1163,9 @@ struct Server {
     heard: HashMap<[i32; 3], sasayaki::Heard>,
     shrieks: HashMap<[i32; 3], sasayaki::Shriek>,
     /// Les charges de sasayaki-goke en route, par haha-goke (dimension, case ; voir `goke`). Non sauvees.
-    goke: HashMap<(u8, [i32; 3]), Vec<shared::goke::Cursor>>,
+    goke: HashMap<(Terre, [i32; 3]), Vec<shared::goke::Cursor>>,
     /// Les funki-ishi sous l'eau : le temps qui reste a leur somnolence ou a leur jet (voir `kanketsu`). Non sauvees.
-    funki: HashMap<(u8, [i32; 3]), u32>,
+    funki: HashMap<(Terre, [i32; 3]), u32>,
     /// L'explosion en cours epargne les rails et les blocs qui les portent (le daihachi a poudre).
     spare_rails: bool,
     /// Les regles de jeu (`/regle`), et le tableau des scores (`/tableau`).
@@ -1172,6 +1194,12 @@ struct Realm {
 impl Realm {
     fn new(world: World) -> Realm {
         Realm { world, drops: Vec::new(), mobs: Vec::new(), projs: Vec::new(), rockets: Vec::new(), eyes: Vec::new(), cont_dirty: HashSet::new() }
+    }
+
+    /// Plus rien n'y bouge : aucun chunk charge, rien par terre ni en l'air, aucune mise a jour en attente.
+    fn idle(&self) -> bool {
+        let w = &self.world;
+        w.chunks.is_empty() && w.updates.is_empty() && w.ticks.is_empty() && self.drops.is_empty() && self.projs.is_empty() && self.rockets.is_empty() && self.eyes.is_empty()
     }
 }
 
@@ -1217,11 +1245,8 @@ impl Server {
         if world.lifted {
             lift_players(&world);
         }
-        let parked = vec![
-            None,
-            Some(Realm::new(World::open(world.seed, dir.clone(), 1))),
-            Some(Realm::new(World::open(world.seed, dir, 2))),
-        ];
+        // Les autres mondes s'ouvrent a la premiere visite (voir `enter`).
+        let parked = Default::default();
         let mut srv = Server {
             rng: Rng::new(world.seed as u64 ^ 0xABCD),
             time: world.time,
@@ -1236,7 +1261,7 @@ impl Server {
             world,
             tick: 0,
             frozen: false,
-            empty: [0; 3],
+            empty: HashMap::new(),
             asleep: false,
             tps: TPS as f64,
             mspt: 0.0,
@@ -1326,18 +1351,11 @@ impl Server {
         }
         srv.install_pays();
         srv.spawn = srv.find_spawn();
-        for dim in 0..3 {
-            srv.enter(dim);
-            for m in std::mem::take(&mut srv.world.saved_mobs) {
-                srv.restore_mob(m);
-            }
-            srv.restore_marks();
-        }
-        srv.enter(0);
+        srv.wake_mobs();
         // Aide au developpement : EPICUBE_DEMO=zoo place une creature de chaque genre devant le joueur.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "zoo") {
             let o = Vec3::from(srv.spawn);
-            for kind in 0..9u8 {
+            for kind in 0..9 {
                 let pos = o + Vec3::new((kind as f64 - 4.0) * 1.6, 6.0, 7.0);
                 srv.spawn_mob(kind, pos, 0.0, shared::mobs::max_hp(kind));
             }
@@ -1829,6 +1847,7 @@ impl Client {
                         offhand: None,
                         off_sent: 0,
                         sleeping: None,
+                        sleep_dim: JAPON,
                         cause: None,
                         combat: Default::default(),
                         kiroku: Default::default(),
@@ -2169,19 +2188,19 @@ pub use shared::ench::anvil;
 
 /// Degats qu'ajoute le Tranchant d'une lame.
 /// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei, hone-uma et kusare-uma.
-pub(crate) fn undead(kind: u8) -> bool {
+pub(crate) fn undead(kind: shared::mobs::Espece) -> bool {
     matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::TSUKIMONO | shared::mobs::SHADE | shared::mobs::MAKURA | shared::mobs::GAKI | shared::mobs::GASHADOKURO | shared::mobs::TATARIGAMI | shared::mobs::OROCHI) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind) || shared::mobs::kusare_omugai(kind)
 }
 
 /// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).
-pub(crate) fn arthropod(kind: u8) -> bool {
+pub(crate) fn arthropod(kind: shared::mobs::Espece) -> bool {
     matches!(kind, shared::mobs::SPIDER | shared::mobs::JOROGUMO | shared::mobs::BOMBYX | shared::mobs::ISHI_MUSHI | shared::mobs::TAMA_MUSHI)
 }
 
 /// Le bonus d'une lame contre ce genre de creature : 2,5 par niveau de Chatiment contre les morts-vivants,
 /// de Fleau des arthropodes contre les arthropodes. (Empalement vise les creatures aquatiques : il n'y en
 /// a pas encore.)
-pub(crate) fn bonus_vs(ench: shared::ench::Ench, kind: u8) -> f64 {
+pub(crate) fn bonus_vs(ench: shared::ench::Ench, kind: shared::mobs::Espece) -> f64 {
     use shared::ench as e;
     let l = if undead(kind) {
         ench.level(e::SMITE)
@@ -3284,8 +3303,8 @@ impl Server {
         // joueur ne repart a zero qu'en dernier recours, et son ancien fichier reste sur le disque.
         let save: Option<PlayerSave> = self.world.player_file(&account).and_then(|p| disque::lire(&p, read_player).ok());
         // L'octet de dimension du fichier porte aussi le mode de jeu (quartet haut : mode + 1, 0 = jamais fixe).
-        let saved_mode = save.as_ref().map(|s| s.dim >> 4).filter(|m| *m > 0).map(|m| (m - 1).min(shared::rules::SPECTATOR));
-        let dim = save.as_ref().map(|s| s.dim & 15).filter(|d| *d < 3).unwrap_or(0);
+        let saved_mode = save.as_ref().and_then(|s| lieu::mode(s.dim));
+        let dim = save.as_ref().map_or(JAPON, |s| lieu::monde(s.dim));
         self.enter(dim);
         // Les joueurs deja la se presentent ; leur position suivra au prochain tick.
         for c in self.clients.values_mut() {
@@ -3456,7 +3475,7 @@ impl Server {
         // EPICUBE_DEMO=hoiban : les objets de l'orientation, le hōi-ban aimante a la pierre de la photo en main.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "hoiban") {
             let stone = [self.spawn[0].floor() as i32 + 6, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32 + 6];
-            c.inv[0] = Some(Stack { art: shared::hoiban::lodestone_art(stone, 0), ..Stack::new(items::HOIBAN, 1) });
+            c.inv[0] = Some(Stack { art: shared::hoiban::lodestone_art(stone, JAPON).0, ..Stack::new(items::HOIBAN, 1) });
             c.inv[1] = Some(Stack::new(items::HOIBAN, 1));
             c.inv[2] = Some(Stack::new(items::TAMASHII_HOIBAN, 1));
             c.inv[3] = Some(Stack::new(items::WADOKEI, 1));
@@ -3809,11 +3828,16 @@ impl Server {
     }
 
     /// Rend la dimension `dim` active en echangeant son contenu avec celui de la dimension courante.
-    fn enter(&mut self, dim: u8) {
+    fn enter(&mut self, dim: shared::terre::Terre) {
         if dim == self.dim {
             return;
         }
-        let Some(mut r) = self.parked.get_mut(dim as usize).and_then(|p| p.take()) else { return };
+        let mut r = match self.parked.remove(&dim) {
+            Some(r) => r,
+            // Premiere visite : le monde se lit sur le disque, ou nait.
+            None if shared::terre::existe(dim) => Realm::new(World::open(self.world.seed, self.save_dir.clone(), dim)),
+            None => return,
+        };
         std::mem::swap(&mut self.world, &mut r.world);
         std::mem::swap(&mut self.drops, &mut r.drops);
         std::mem::swap(&mut self.mobs, &mut r.mobs);
@@ -3821,8 +3845,56 @@ impl Server {
         std::mem::swap(&mut self.rockets, &mut r.rockets);
         std::mem::swap(&mut self.eyes, &mut r.eyes);
         std::mem::swap(&mut self.cont_dirty, &mut r.cont_dirty);
-        self.parked[self.dim as usize] = Some(r);
+        self.parked.insert(self.dim, r);
         self.dim = dim;
+        self.wake_mobs();
+    }
+
+    /// Les creatures sauvees du monde actif, a son ouverture, reprennent vie.
+    fn wake_mobs(&mut self) {
+        if self.world.saved_mobs.is_empty() {
+            return;
+        }
+        for m in std::mem::take(&mut self.world.saved_mobs) {
+            self.restore_mob(m);
+        }
+        self.restore_marks();
+    }
+
+    /// Les mondes ouverts, le Japon d'abord.
+    pub(crate) fn opened(&self) -> Vec<Terre> {
+        let mut all: Vec<Terre> = self.parked.keys().copied().chain([self.dim]).collect();
+        all.sort_unstable();
+        all
+    }
+
+    /// Ecrit le monde actif sur le disque.
+    fn save_realm(&mut self) {
+        if self.dim == JAPON {
+            self.world.time = self.time;
+            (self.world.weather, self.world.day) = (self.weather, self.day);
+        }
+        let mobs = self.mob_saves();
+        self.world.mob_marks = self.mob_marks();
+        self.world.mob_traits = self.mob_traits();
+        self.world.save(mobs);
+    }
+
+    /// Ferme les mondes ou plus rien ne se passe : sauves, ils quittent la memoire jusqu'a la prochaine visite. Le Japon,
+    /// qui porte l'heure et la meteo de la partie, reste ouvert. Sans dossier ou les ecrire, aucun ne se ferme.
+    fn close_realms(&mut self) {
+        if self.save_dir.is_none() {
+            return;
+        }
+        let idle: Vec<Terre> = self.parked.iter().filter(|(d, r)| **d != JAPON && self.empty.get(d).is_some_and(|n| *n >= EMPTY_TICKS) && r.idle()).map(|(d, _)| *d).collect();
+        for dim in idle {
+            let back = self.dim;
+            self.enter(dim);
+            self.save_realm();
+            self.enter(back);
+            self.parked.remove(&dim);
+            self.empty.remove(&dim);
+        }
     }
 
     /// Fait entendre un son a ceux qui sont assez pres pour l'entendre (voir `shared::proto::sound` ; le plus
@@ -4559,11 +4631,11 @@ impl Server {
                 st.art = art;
             }
             // G23 : la ruche emportee au Toucher de soie garde son miel et ses abeilles.
-            for st in won.iter_mut().filter(|st| hive_art != 0 && st.id == b as u16) {
+            for st in won.iter_mut().filter(|st| hive_art != 0 && st.id == b as shared::items::Id) {
                 st.art = hive_art;
             }
             // G49 : la tete de joueur garde son profil.
-            for st in won.iter_mut().filter(|st| b == shared::dokuro::HITO && st.id == b as u16) {
+            for st in won.iter_mut().filter(|st| b == shared::dokuro::HITO && st.id == b as shared::items::Id) {
                 st.art = art;
             }
             // La jarre haniwa eclate sous ce qui la brise, ou tombe entiere avec ses ornements.
@@ -4759,7 +4831,7 @@ impl Server {
                 return true;
             }
             // De la neige sur la neige : une couche de plus (huit au plus).
-            if b == blocks::SNOW_LAYER && bm & 7 < 7 && self.clients.get(&id).is_some_and(|c| c.held() == Some(blocks::SNOW_LAYER as u16) && shared::rules::builds(c.mode)) {
+            if b == blocks::SNOW_LAYER && bm & 7 < 7 && self.clients.get(&id).is_some_and(|c| c.held() == Some(blocks::SNOW_LAYER as shared::items::Id) && shared::rules::builds(c.mode)) {
                 self.world.set(pos, b, bm + 1);
                 if let Some(c) = self.clients.get_mut(&id) {
                     if c.mode != shared::rules::CREATIVE {
@@ -4947,18 +5019,18 @@ impl Server {
                     return true;
                 }
                 blocks::ABYSS_PORTAL => {
-                    self.travel(id, if self.dim == 1 { 0 } else { 1 });
+                    self.travel(id, if self.dim == YOMI { JAPON } else { YOMI });
                     return true;
                 }
                 blocks::ZENITH_PORTAL => {
                     // G21 : la premiere sortie de Takamagahara deroule le generique de fin.
-                    if self.dim == 2 {
+                    if self.dim == TAKAMA {
                         if let Some(c) = self.clients.get_mut(&id).filter(|c| !c.credits) {
                             c.credits = true;
                             c.send(ServerMsg::Credits);
                         }
                     }
-                    self.travel(id, if self.dim == 2 { 0 } else { 2 });
+                    self.travel(id, if self.dim == TAKAMA { JAPON } else { TAKAMA });
                     return true;
                 }
                 blocks::GATEWAY => {
@@ -5009,9 +5081,9 @@ impl Server {
     }
 
     /// Franchit un portail vers la dimension `to`.
-    fn travel(&mut self, id: u32, to: u8) {
+    fn travel(&mut self, id: u32, to: Terre) {
         // La regle entree_dans_yomi ferme les torii.
-        if to == 1 && !self.game.on(shared::gamerules::ALLOW_ENTERING_YOMI) {
+        if to == YOMI && !self.game.on(shared::gamerules::ALLOW_ENTERING_YOMI) {
             return;
         }
         let from = self.dim;
@@ -5024,12 +5096,13 @@ impl Server {
         }
         let (px, pz) = (p[0].floor() as i32, p[2].floor() as i32);
         let (x, z) = match (from, to) {
-            (_, 2) => (0, 12),
-            (2, _) => (home[0].floor() as i32, home[2].floor() as i32),
+            (_, TAKAMA) => (0, 12),
+            (TAKAMA, _) => (home[0].floor() as i32, home[2].floor() as i32),
             // Un pas dans Yomi en vaut huit a la surface.
-            (0, 1) => (px.div_euclid(realms::YOMI_SCALE), pz.div_euclid(realms::YOMI_SCALE)),
-            (1, 0) => (px * realms::YOMI_SCALE, pz * realms::YOMI_SCALE),
-            _ => (px, pz),
+            _ => {
+                let (a, b) = (shared::terre::echelle(from), shared::terre::echelle(to));
+                ((px * a).div_euclid(b), (pz * a).div_euclid(b))
+            }
         };
         for dz in -1..=1 {
             for dx in -1..=1 {
@@ -5038,7 +5111,7 @@ impl Server {
         }
         // Takamagahara de la generation 2 : on arrive sur la plate-forme d'obsidienne de cinq sur cinq, en (100, 49, 0),
         // degagee de trois cases d'air (ServerPlayer.createEndPlatform).
-        if to == 2 && self.world.graine().deep() {
+        if to == TAKAMA && self.world.graine().deep() {
             for dz in -2..=2 {
                 for dx in -2..=2 {
                     self.world.ensure(((100 + dx) >> 4, dz >> 4));
@@ -5052,7 +5125,7 @@ impl Server {
             return;
         }
         // Entre la surface et Yomi, on ressort par le torii le plus proche, ou par un torii neuf.
-        if to == 1 || from == 1 {
+        if to == YOMI || from == YOMI {
             let pos = self.arrive_torii(x, z);
             self.move_to_dim(id, to, pos);
             if let Some(c) = self.clients.get_mut(&id) {
@@ -5060,14 +5133,34 @@ impl Server {
             }
             return;
         }
-        let y = self.arrival_y(x, z);
+        let (x, z) = self.terre_ferme(x, z);
+        let y = self.dessus(x, z).map_or(80, |d| d.0);
         self.move_to_dim(id, to, [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5]);
+    }
+
+    /// Le dessus d'une colonne ou se poser : sa hauteur, et si c'est de l'eau (ou de la lave).
+    fn dessus(&mut self, x: i32, z: i32) -> Option<(i32, bool)> {
+        (1..H as i32).rev().find_map(|y| {
+            let (b, m) = self.world.get([x, y, z])?;
+            let fluide = blocks::shape(b) == blocks::Shape::Fluid;
+            (fluide || blocks::solid(b, m)).then_some((y + 1, fluide))
+        })
+    }
+
+    /// La colonne au sec la plus proche de (x, z), a seize blocs au plus ; (x, z) s'il n'y a que de l'eau.
+    fn terre_ferme(&mut self, x: i32, z: i32) -> (i32, i32) {
+        if self.dessus(x, z).is_none_or(|d| !d.1) {
+            return (x, z);
+        }
+        let mut autour: Vec<(i32, i32)> = (-16..=16).flat_map(|dx| (-16..=16).map(move |dz| (dx, dz))).collect();
+        autour.sort_by_key(|(dx, dz)| dx * dx + dz * dz);
+        autour.into_iter().map(|(dx, dz)| (x + dx, z + dz)).find(|&(a, b)| self.dessus(a, b).is_some_and(|d| !d.1)).unwrap_or((x, z))
     }
 
     /// Hauteur ou poser un voyageur dans la dimension active.
     fn arrival_y(&mut self, x: i32, z: i32) -> i32 {
         let air = |w: &World, y: i32| w.get([x, y, z]).is_some_and(|(b, _)| b == AIR);
-        if self.dim == 1 {
+        if self.dim == YOMI {
             let spot = (34..108).find(|&y| {
                 air(&self.world, y) && air(&self.world, y + 1) && self.world.get([x, y - 1, z]).is_some_and(|(b, m)| blocks::solid(b, m))
             });
@@ -5118,7 +5211,7 @@ impl Server {
     }
 
     /// Place le joueur dans la dimension active (deja rendue courante) et lui envoie son contenu.
-    fn move_to_dim(&mut self, id: u32, to: u8, pos: [f64; 3]) {
+    fn move_to_dim(&mut self, id: u32, to: Terre, pos: [f64; 3]) {
         self.broadcast_all(ServerMsg::PlayerHide { id }, Some(id));
         let mut msgs: Vec<ServerMsg> = self
             .drops
@@ -5157,7 +5250,7 @@ impl Server {
         let Some((head, foot)) = self.bed_halves(bed) else { return };
         // Hors de la surface, nul repos (la regle des lits de chaque monde) : le futon explose, la natte goza se
         // defait sans bruit.
-        if self.dim != 0 {
+        if !shared::terre::lits(self.dim) {
             let goza = self.world.get(head).is_some_and(|(b, _)| b == blocks::GOZA);
             self.world.set(head, AIR, 0);
             self.world.set(foot, AIR, 0);
@@ -5247,7 +5340,7 @@ impl Server {
                 self.sound(pos, shared::proto::sound::SPLASH, 0);
                 items::WATER_BUCKET
             }
-            items::WATER_BUCKET if self.dim != 1 && !self.world.wet(pos) && shared::mizu::holds(b, m) => {
+            items::WATER_BUCKET if !shared::terre::chaud(self.dim) && !self.world.wet(pos) && shared::mizu::holds(b, m) => {
                 self.waterlog(pos);
                 items::BUCKET
             }
@@ -5291,7 +5384,7 @@ impl Server {
                 if dist > 1 || !self.world.get(cell).is_some_and(|(cb, cm)| items::replaceable(cb) && !blocks::is_kelp(cb, cm)) {
                     return false;
                 }
-                if self.dim == 1 {
+                if shared::terre::chaud(self.dim) {
                     self.info(id, "L'eau s'evapore dans un sifflement");
                 } else {
                     self.world.set(cell, WATER, 0);
@@ -5305,7 +5398,7 @@ impl Server {
                 if dist > 1 || !self.world.get(cell).is_some_and(|(cb, cm)| items::replaceable(cb) && !blocks::is_kelp(cb, cm)) {
                     return false;
                 }
-                if st.id == items::WATER_BUCKET && self.dim == 1 {
+                if st.id == items::WATER_BUCKET && shared::terre::chaud(self.dim) {
                     // A Yomi, l'eau s'evapore avant de toucher le sol.
                     self.info(id, "L'eau s'evapore dans un sifflement");
                 } else {
@@ -6046,7 +6139,7 @@ impl Server {
     /// Pipette (clic molette) : l'objet voulu passe dans la case tenue (le client l'a deja choisie, voir
     /// `items::pick_slot`). Pris dans le sac, il y echange sa place ; en creatif, une piece neuve s'il manque,
     /// et ce que la case tenait part dans une case libre du sac (Inventory.addAndPickItem).
-    fn pick_item(&mut self, id: u32, item: u16) {
+    fn pick_item(&mut self, id: u32, item: shared::items::Id) {
         let Some(c) = self.clients.get_mut(&id).filter(|c| c.window == Win::None && !c.dead && item != 0) else { return };
         let sel = c.sel;
         match items::find_slot(&c.inv, item) {
@@ -6069,7 +6162,7 @@ impl Server {
     /// rien ne se perde a l'enregistrement. Chacun dans sa dimension, la ou ses objets tomberaient.
     fn close_all_windows(&mut self) {
         let back = self.dim;
-        let ids: Vec<(u32, u8)> = self.clients.iter().map(|(id, c)| (*id, c.dim)).collect();
+        let ids: Vec<(u32, Terre)> = self.clients.iter().map(|(id, c)| (*id, c.dim)).collect();
         for (id, dim) in ids {
             self.enter(dim);
             self.close_window(id);
@@ -6296,7 +6389,7 @@ impl Server {
                 }
                 c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
                 made = true;
-                if out.id == shared::haniwa::HANIWA as u16 && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
+                if out.id == shared::haniwa::HANIWA as shared::items::Id && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
                     self.emaki_due.push((id, shared::emaki::ev::DECORATED_POT_SHERDS));
                 }
                 // La banniere a motifs que l'on copie reste dans sa case.
@@ -7141,7 +7234,7 @@ impl Server {
         let killer = killer_id.and_then(|k| self.clients.get(&k)).map(|k| k.name.clone()).unwrap_or_default();
         // Le carnet : une mort de plus, le temps depuis la mort repart, et la creature qui l'a emporte ; le joueur qui
         // a frappe compte un joueur tue.
-        let by_mob = self.clients.get(&id).and_then(|c| c.cause.as_ref()).and_then(|c| c.who.clone()).and_then(|who| (0..=255u8).find(|k| sommeil::mob_label(*k) == who));
+        let by_mob = self.clients.get(&id).and_then(|c| c.cause.as_ref()).and_then(|c| c.who.clone()).and_then(|who| shared::commands::MOBS.iter().map(|m| m.1).chain(0..=255).find(|k| sommeil::mob_label(*k) == who));
         if let Some(c) = self.clients.get_mut(&id) {
             c.kiroku.add(shared::kiroku::DEATHS, 1);
             c.kiroku.set(shared::kiroku::TIME_SINCE_DEATH, 0);
@@ -7189,7 +7282,7 @@ impl Server {
             Some((p, d, _)) => (p, d),
             None => match self.anchor_respawn(id) {
                 Some(at) => (at, tamashii::ANCHOR_DIM),
-                None => (self.respawn_point(id), 0),
+                None => self.respawn_point(id),
             },
         };
         let look = forced.map(|f| f.2).or(self.ordres.spawns.world_rot.filter(|_| at_world));
@@ -7274,10 +7367,11 @@ impl Server {
         crate::chrono::mark("decor_tick");
         self.tick_sleep();
         crate::chrono::mark("tick_sleep");
-        for dim in 0..3u8 {
+        for dim in self.opened() {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
-            self.empty[dim as usize] = if used { 0 } else { self.empty[dim as usize].saturating_add(1) };
-            self.asleep = self.empty[dim as usize] >= EMPTY_TICKS;
+            let empty = self.empty.entry(dim).or_default();
+            *empty = if used { 0 } else { empty.saturating_add(1) };
+            self.asleep = *empty >= EMPTY_TICKS;
             self.enter(dim);
             if used || !self.world.chunks.is_empty() || !self.world.updates.is_empty() || !self.world.ticks.is_empty() {
                 self.tick_realm();
@@ -7305,8 +7399,12 @@ impl Server {
                     .unwrap_or_else(|| shared::commands::MOBS.iter().find(|m| m.1 == kind).map_or("creature", |m| m.0).to_string());
                 self.mod_event("mob_death", None, &[mods::Arg::S(word), mods::Arg::N(pos.x), mods::Arg::N(pos.y), mods::Arg::N(pos.z)]);
             }
-            self.enter(0);
+            self.enter(JAPON);
             self.mod_event("tick", None, &[]);
+        }
+        if self.tick % TPS as u64 == 13 {
+            self.close_realms();
+            crate::chrono::mark("close_realms");
         }
         if self.tick % TPS as u64 == 0 {
             self.broadcast_all(ServerMsg::Time { time: self.time, day: self.day }, None);
@@ -7646,7 +7744,7 @@ impl Server {
                 _ => c.send(ServerMsg::UnloadMany { list: gone.clone() }),
             }
             // n° 46 : l'anneau lointain, quand les vrais chunks ne pressent pas (rien parti ce tick, la file courte).
-            if dim == 0 {
+            if shared::terre::jour(dim) {
                 // Un chunk sorti de la vue peut avoir change pendant que le joueur l'avait : il repart au loin.
                 for k in gone {
                     c.far_sent.remove(&k);
@@ -7821,13 +7919,13 @@ impl Server {
         }
         let mut looks: Vec<(u32, u8, u8)> = Vec::new();
         // G13 : les objets nouveaux dans les mains de chacun, qui lui apprennent des recettes.
-        let mut taught: Vec<(u32, Vec<u16>)> = Vec::new();
+        let mut taught: Vec<(u32, Vec<shared::items::Id>)> = Vec::new();
         let limited = self.game.on(shared::gamerules::LIMITED_CRAFTING);
         for (id, c) in self.clients.iter_mut() {
             if c.inv_dirty {
                 c.inv_dirty = false;
                 let stacks: Vec<Slot> = c.inv.iter().chain(&c.craft).chain([&c.cursor, &c.offhand]).copied().collect();
-                let fresh: Vec<u16> = stacks.iter().chain(c.armor.iter()).flatten().map(|s| s.id).filter(|i| c.recueil_seen.insert(*i)).collect();
+                let fresh: Vec<shared::items::Id> = stacks.iter().chain(c.armor.iter()).flatten().map(|s| s.id).filter(|i| c.recueil_seen.insert(*i)).collect();
                 if !fresh.is_empty() {
                     taught.push((*id, fresh));
                 }
@@ -7930,7 +8028,7 @@ impl Server {
         }
         // Invisible, visible, lumineux ou non : les autres le voient.
         for (id, fresh) in taught {
-            let cooks: Vec<u16> = fresh.iter().copied().filter(|i| craft::smelt(*i).is_some()).collect();
+            let cooks: Vec<shared::items::Id> = fresh.iter().copied().filter(|i| craft::smelt(*i).is_some()).collect();
             let lessons: Vec<usize> = fresh.into_iter().flat_map(shared::recueil::taught_by).collect();
             self.recueil_learn(id, lessons, cooks, true);
         }
@@ -7953,10 +8051,10 @@ impl Server {
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
-            let dim = if c.home.is_some() { c.home_dim } else { 0 };
+            let dim = if c.home.is_some() { c.home_dim } else { JAPON };
             // Mort, il garde les bases de ses attributs, pas leurs modificateurs (ServerPlayer.restoreFrom).
             let traits = shared::zokusei::Traits { attrs: shared::zokusei::Attrs { base: c.attrs.base.clone(), mods: Default::default() }, icon: c.icon.clone() }.encode();
-            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, traits, credits: c.credits, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, dim | (c.mode + 1) << 4, 0) }
+            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, traits, credits: c.credits, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, lieu::de(dim, c.mode), 0) }
         } else {
             PlayerSave {
                 pos: c.pos,
@@ -7964,7 +8062,7 @@ impl Server {
                 hunger: c.hunger,
                 inv: c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(),
                 home: c.home,
-                dim: c.dim | (c.mode + 1) << 4,
+                dim: lieu::de(c.dim, c.mode),
                 xp: c.xp,
                 saturation: c.saturation,
                 exhaustion: c.exhaustion,
@@ -7998,16 +8096,9 @@ impl Server {
             self.save_player(*id);
         }
         let back = self.dim;
-        for dim in 0..3 {
+        for dim in self.opened() {
             self.enter(dim);
-            if dim == 0 {
-                self.world.time = self.time;
-                (self.world.weather, self.world.day) = (self.weather, self.day);
-            }
-            let mobs = self.mob_saves();
-            self.world.mob_marks = self.mob_marks();
-            self.world.mob_traits = self.mob_traits();
-            self.world.save(mobs);
+            self.save_realm();
         }
         self.enter(back);
         self.save_books();
@@ -8501,7 +8592,7 @@ mod tests {
         let data = encode_player(&far).unwrap();
         assert!(data.starts_with(PLAYER_MAGIC));
         // Le format d'avant les effets (VX65) se relit aussi.
-        let v5 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim, 7u32)).unwrap();
+        let v5 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim as u8, 7u32)).unwrap();
         let p5 = read_player(&[SAVE_MAGIC.to_vec(), v5].concat()).expect("format VX65");
         assert_eq!((p5.xp, p5.air, p5.effects.list.len()), (7, 10.0, 0));
         assert_eq!(read_player(&data).unwrap().pos, [29_999_900.125, 140.0, -29_999_900.875]);
@@ -8511,10 +8602,10 @@ mod tests {
         // L'avertissement des sakebi-goke se garde ; le format d'avant (VX67) se relit sans lui.
         let warned = PlayerSave { warning: shared::sasayaki::Warning { level: 3, cooldown: 0, calm: 40 }, ..read_player(&data).unwrap() };
         assert_eq!(read_player(&encode_player(&warned).unwrap()).map(|p| p.warning.level), Some(3));
-        let v7 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim, 7u32, 3.0f64, 1.0f64, 9.0f64, shared::effects::Effects::default(), 0i32, 2.0f64, 500u32)).unwrap();
+        let v7 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim as u8, 7u32, 3.0f64, 1.0f64, 9.0f64, shared::effects::Effects::default(), 0i32, 2.0f64, 500u32)).unwrap();
         let p7 = read_player(&[PLAYER_MAGIC_V7.to_vec(), v7].concat()).expect("format VX67");
         assert_eq!((p7.rest, p7.warning.level), (500, 0));
-        let v6 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim, 7u32, 3.0f64, 1.0f64, 9.0f64, shared::effects::Effects::default(), 0i32, 2.0f64)).unwrap();
+        let v6 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim as u8, 7u32, 3.0f64, 1.0f64, 9.0f64, shared::effects::Effects::default(), 0i32, 2.0f64)).unwrap();
         let p6 = read_player(&[PLAYER_MAGIC_V6.to_vec(), v6].concat()).expect("format VX66");
         assert_eq!((p6.xp, p6.saturation, p6.air, p6.absorb, p6.rest), (7, 3.0, 9.0, 2.0, 0));
         // Un fichier illisible n'est pas pris pour un joueur.
@@ -8531,7 +8622,7 @@ mod tests {
 
     #[test]
     fn click_rules() {
-        let dirt = |n| Some(Stack::new(blocks::DIRT as u16, n));
+        let dirt = |n| Some(Stack::new(blocks::DIRT as shared::items::Id, n));
         // Clic droit sur une pile : on en prend la moitie arrondie au-dessus.
         let (mut t, mut cur) = (dirt(5), None);
         slot_click(&mut t, &mut cur, true, false);
@@ -8587,10 +8678,10 @@ mod sim_tests {
         let (mut srv, c) = lab();
         let (id, rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 2.5]);
         srv.clients.get_mut(&id).unwrap().mode = shared::rules::CREATIVE;
-        let mut items_of: Vec<(items::Id, B)> = (0..=items::Id::MAX).filter_map(|i| items::place_block(i).filter(|&b| plain_cube(b)).map(|b| (i, b))).collect();
+        let mut items_of: Vec<(items::Id, B)> = (0..shared::registre::PAYS).filter_map(|i| items::place_block(i).filter(|&b| plain_cube(b)).map(|b| (i, b))).collect();
         items_of.sort();
         assert!(items_of.len() > 50, "{} cubes simples", items_of.len());
-        let stone_item = (0..=items::Id::MAX).find(|&i| items::place_block(i) == Some(STONE)).unwrap();
+        let stone_item = (0..shared::registre::PAYS).find(|&i| items::place_block(i) == Some(STONE)).unwrap();
         let mut wrong = Vec::new();
         // Dessus de la dalle, et le flanc de son bord.
         let tries = [([c[0], c[1], c[2]], [c[0], c[1] + 1, c[2]]), ([c[0] + 3, c[1], c[2]], [c[0] + 4, c[1], c[2]])];
@@ -8726,7 +8817,7 @@ mod sim_tests {
         assert_eq!(srv.world.get([stand[0], stand[1] + 1, stand[2]]).map(|x| x.0), Some(AIR));
 
         // La lave : 30 ticks par bloc ici, 10 dans l'Abime, ou elle va plus loin.
-        for (dim, step, reach) in [(0u8, 30u64, 3), (1, 10, 7)] {
+        for (dim, step, reach) in [(JAPON, 30u64, 3), (YOMI, 10, 7)] {
             let (mut srv, c) = lab();
             srv.dim = dim;
             // Un sol large : aucun trou a portee, la lave s'etale de tous les cotes.
@@ -8773,7 +8864,7 @@ mod sim_tests {
         let give = |srv: &mut Server, b: B| {
             let cl = srv.clients.get_mut(&id).unwrap();
             cl.sel = 0;
-            cl.inv[0] = Some(Stack::new(b as u16, 8));
+            cl.inv[0] = Some(Stack::new(b as shared::items::Id, 8));
         };
         // Un demi-bloc pose sur le sol, puis un second par-dessus : un bloc plein, pour deux demi-blocs.
         let floor = [c[0] + 2, c[1], c[2]];
@@ -8968,7 +9059,7 @@ mod sim_tests {
         assert_eq!(srv.world.get(stone).map(|x| x.0), Some(STONE));
         // n° 93 : le client, qui l'avait effacee d'avance, recoit la pierre restee.
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::BlockChange { pos, b: STONE, .. } if pos == stone)), "la case est rendue");
-        give(&mut srv, Stack::new(DIRT as u16, 4));
+        give(&mut srv, Stack::new(DIRT as shared::items::Id, 4));
         assert!(!srv.place(id, stone, [stone[0], stone[1] + 1, stone[2]]));
         // Avec des droits (G11, can_break et can_place_on) : la pioche qui peut casser la pierre la casse, pas la
         // terre ; la terre qui se pose sur la pierre s'y pose, pas sur la terre.
@@ -8982,13 +9073,13 @@ mod sim_tests {
             srv.on_msg(id, ClientMsg::Dig { pos: p });
         }
         assert_eq!((srv.world.get(rock).map(|x| x.0), srv.world.get(soil).map(|x| x.0)), (Some(AIR), Some(DIRT)));
-        let dirt = srv.with_rights(Stack::new(DIRT as u16, 4), &shared::aventure::parse("poser_sur=pierre").unwrap());
+        let dirt = srv.with_rights(Stack::new(DIRT as shared::items::Id, 4), &shared::aventure::parse("poser_sur=pierre").unwrap());
         give(&mut srv, dirt);
         assert!(!srv.place(id, soil, [soil[0], soil[1] + 1, soil[2]]));
         srv.world.set(rock, STONE, 0);
         assert!(srv.place(id, rock, [rock[0], rock[1] + 1, rock[2]]));
         assert_eq!(srv.world.get([rock[0], rock[1] + 1, rock[2]]).map(|x| x.0), Some(DIRT));
-        give(&mut srv, Stack::new(DIRT as u16, 4));
+        give(&mut srv, Stack::new(DIRT as shared::items::Id, 4));
 
         // Creatif : la pierre casse d'un coup et ne laisse rien ; poser ne coute rien ; on vole ; on ne craint rien.
         srv.on_msg(id, ClientMsg::SetMode(CREATIVE));
@@ -9187,7 +9278,7 @@ mod sim_tests {
         cycles(&mut srv, 30);
         assert_eq!(srv.world.get([c[0] + 1, y, c[2]]).map(|x| x.0), Some(WATER), "l'eau va vers le trou");
         assert_ne!(srv.world.get([c[0] - 1, y, c[2]]).map(|x| x.0), Some(WATER), "pas a l'oppose");
-        assert!(srv.drops.iter().any(|d| d.stack.id == blocks::TORCH as u16), "la lanterne est emportee en objet");
+        assert!(srv.drops.iter().any(|d| d.stack.id == blocks::TORCH as shared::items::Id), "la lanterne est emportee en objet");
 
         // La lave qui tombe dans l'eau : de la pierre lisse.
         let (mut srv, c) = lab();
@@ -9217,7 +9308,7 @@ mod sim_tests {
         srv.world.set([c[0], y + 4, c[2]], SAND, 0);
         srv.run_updates(60);
         assert_eq!(srv.world.get([c[0], y, c[2]]).map(|x| x.0), Some(blocks::TORCH));
-        assert!(srv.drops.iter().any(|d| d.stack.id == SAND as u16), "le sable tombe en objet");
+        assert!(srv.drops.iter().any(|d| d.stack.id == SAND as shared::items::Id), "le sable tombe en objet");
 
         let (mut srv, c) = lab();
         let (_, _rx) = player(&mut srv, [c[0] as f64 + 0.5, (c[1] + 1) as f64, c[2] as f64 + 0.5]);
@@ -9635,7 +9726,7 @@ mod dim_tests {
                 // Une taniere : sa stele et ses deux coffres (pas le repaire de jorogumo d'une galerie de mine).
                 let c = shared::gen::generate(0, SEED, *cx, *cz);
                 // G74 : une taniere d'oni (la stele tire son yokai au hasard, comme le donjon de Minecraft).
-                c.b.iter().zip(&c.m).any(|(b, m)| *b == SPAWNER && *m == mk::ZOMBIE) && c.b.iter().filter(|b| **b == shared::blocks::CHEST).count() >= 2
+                c.b.iter().zip(&c.m).any(|(b, m)| *b == SPAWNER && *m == mk::ZOMBIE as u8) && c.b.iter().filter(|b| **b == shared::blocks::CHEST).count() >= 2
             })
             .expect("une taniere");
         srv.world.ensure((cx, cz));
@@ -9688,7 +9779,7 @@ mod dim_tests {
         }
         let chest = *srv.world.chests.keys().find(|p| turn.inside(**p)).expect("le coffre du tournant");
         assert!((1..=4).contains(&srv.world.chests[&chest].iter().flatten().count()));
-        let stele = *srv.world.signal.iter().find(|p| srv.world.get(**p).is_some_and(|x| x.0 == SPAWNER && x.1 == mk::BRAISIER)).expect("stele du trone");
+        let stele = *srv.world.signal.iter().find(|p| srv.world.get(**p).is_some_and(|x| x.0 == SPAWNER && x.1 == mk::BRAISIER as u8)).expect("stele du trone");
         let at = Vec3::new(stele[0] as f64 + 0.5, stele[1] as f64, stele[2] as f64 + 0.5);
         let _rx = player(&mut srv, [at.x + 1.0, at.y, at.z]);
         srv.clients.get_mut(&1).unwrap().dim = 1;

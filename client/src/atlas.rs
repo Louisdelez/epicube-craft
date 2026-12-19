@@ -36,7 +36,8 @@ const INK: C = [0.10, 0.08, 0.17, 1.0];
 const PX: f32 = 1.0 / TILE as f32;
 
 /// Coin haut-gauche d'une tuile, en coordonnees UV.
-pub fn tile_uv(tile: u16) -> (f32, f32) {
+pub fn tile_uv(tile: shared::blocks::Tile) -> (f32, f32) {
+    let tile = crate::pages::place(tile);
     ((tile % 32) as f32 / 32.0, (tile / 32) as f32 / 32.0)
 }
 
@@ -94,7 +95,7 @@ impl Img {
     }
 
     /// Peint une tuile : `f(u, v)` recoit le centre de chaque pixel, de 0 a 1.
-    fn tile(&mut self, tile: u16, f: impl Fn(f32, f32) -> C) {
+    fn tile(&mut self, tile: shared::blocks::Tile, f: impl Fn(f32, f32) -> C) {
         let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
         for y in 0..TILE {
             for x in 0..TILE {
@@ -402,7 +403,7 @@ fn frame(u: f32, v: f32, w: f32) -> f32 {
 }
 
 /// Motif 8x8 transforme en autocollant : formes arrondies, contour a l'encre.
-fn sprite(img: &mut Img, tile: u16, rows: [&str; 8], pal: &[(char, [u8; 3])]) {
+fn sprite(img: &mut Img, tile: shared::blocks::Tile, rows: [&str; 8], pal: &[(char, [u8; 3])]) {
     let cell = |x: i32, y: i32| -> Option<C> {
         if !(0..8).contains(&x) || !(0..8).contains(&y) {
             return None;
@@ -883,7 +884,7 @@ fn paint_blocks(img: &mut Img) {
 /// Plantes, torches et autres tuiles a decoupe.
 fn paint_cutouts(img: &mut Img) {
     let tau = std::f32::consts::TAU;
-    for s in 0..4u16 {
+    for s in 0..4 {
         let k = s as f32;
         // Ble : brins de plus en plus hauts, dores et garnis d'epis au dernier stade.
         img.tile(t::WHEAT0 + s, move |u, v| {
@@ -917,7 +918,7 @@ fn paint_cutouts(img: &mut Img) {
         });
     }
     // Reishi : des chapeaux laques brun-rouge en eventail, de plus en plus grands, sur un pied court.
-    for s in 0..3u16 {
+    for s in 0..3 {
         let k = s as f32;
         img.tile(t::REISHI0 + s, move |u, v| {
             let mut c = CLEAR;
@@ -1006,7 +1007,7 @@ fn paint_cutouts(img: &mut Img) {
         }
         c
     });
-    for s in 0..4u16 {
+    for s in 0..4 {
         // Fissures : des branches de plus en plus nombreuses partent du centre.
         img.tile(t::CRACK0 + s, move |u, v| {
             let mut d = 1.0f32;
@@ -1036,11 +1037,11 @@ fn paint_icons(img: &mut Img) {
     let tiers = [[196, 146, 90], [160, 164, 178], [236, 240, 248], [96, 232, 236]];
     for kind in 0..5usize {
         for (tier, col) in tiers.iter().enumerate() {
-            let tile = t::ITEM_TOOLS + (kind * 4 + tier) as u16;
+            let tile = t::ITEM_TOOLS + (kind * 4 + tier) as shared::blocks::Tile;
             sprite(img, tile, TOOLS[kind], &[('h', *col), ('s', wood), ('g', [90, 76, 70])]);
         }
     }
-    let misc: [(u16, [&str; 8], [u8; 3], [u8; 3]); 29] = [
+    let misc: [(shared::blocks::Tile, [&str; 8], [u8; 3], [u8; 3]); 29] = [
         (items::STICK, STICK_S, wood, wood),
         (items::COAL, LUMP, [56, 56, 70], [96, 96, 112]),
         (items::IRON_INGOT, INGOT, [214, 218, 230], [250, 250, 255]),
@@ -1245,7 +1246,7 @@ mod outils_atlas {
     /// Les faces des blocs peintes dans l'atlas ne sont effacees ni par les modeles ni par les objets.
     #[test]
     fn block_tiles_survive_models_and_items() {
-        let center = |img: &super::Img, tile: u16| {
+        let center = |img: &super::Img, tile: shared::blocks::Tile| {
             let (page, k) = (tile as usize / 1024, tile as usize % 1024);
             let (ox, oy) = ((k % 32) * super::TILE, (k / 32) * super::TILE);
             (0..super::TILE).any(|y| (0..super::TILE).any(|x| img.0[((page * super::AT + oy + y) * super::AT + ox + x) * 4 + 3] > 0))

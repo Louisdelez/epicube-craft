@@ -465,27 +465,27 @@ pub fn log_lying(m: u8, face: usize) -> bool {
 /// Les tuiles d'une essence, seize a la suite dans l'atlas (voir `blocks::t::WOOD0`) : l'ecorce, les cernes,
 /// le bois ecorce et ses cernes, les planches, le feuillage, la pousse, le bas et le haut de la porte, la trappe,
 /// l'ecorce et le bois ecorce couches ; les deux dernieres sont les feuillages orange et dore du kaede.
-pub const T_BARK: u16 = 0;
-pub const T_RINGS: u16 = 1;
-pub const T_STRIPPED: u16 = 2;
-pub const T_STRIPPED_RINGS: u16 = 3;
-pub const T_PLANKS: u16 = 4;
-pub const T_LEAVES: u16 = 5;
-pub const T_SAPLING: u16 = 6;
-pub const T_DOOR_LOW: u16 = 7;
-pub const T_DOOR_HIGH: u16 = 8;
-pub const T_TRAPDOOR: u16 = 9;
-pub const T_BARK_LYING: u16 = 10;
-pub const T_STRIPPED_LYING: u16 = 11;
+pub const T_BARK: crate::blocks::Tile = 0;
+pub const T_RINGS: crate::blocks::Tile = 1;
+pub const T_STRIPPED: crate::blocks::Tile = 2;
+pub const T_STRIPPED_RINGS: crate::blocks::Tile = 3;
+pub const T_PLANKS: crate::blocks::Tile = 4;
+pub const T_LEAVES: crate::blocks::Tile = 5;
+pub const T_SAPLING: crate::blocks::Tile = 6;
+pub const T_DOOR_LOW: crate::blocks::Tile = 7;
+pub const T_DOOR_HIGH: crate::blocks::Tile = 8;
+pub const T_TRAPDOOR: crate::blocks::Tile = 9;
+pub const T_BARK_LYING: crate::blocks::Tile = 10;
+pub const T_STRIPPED_LYING: crate::blocks::Tile = 11;
 /// La porte telle qu'on la tient en main.
-pub const T_DOOR_ICON: u16 = 12;
+pub const T_DOOR_ICON: crate::blocks::Tile = 12;
 /// La mosaique (au bambou seul).
-pub const T_MOSAIC: u16 = 13;
-pub const T_ORANGE: u16 = 14;
-pub const T_GOLD: u16 = 15;
+pub const T_MOSAIC: crate::blocks::Tile = 13;
+pub const T_ORANGE: crate::blocks::Tile = 14;
+pub const T_GOLD: crate::blocks::Tile = 15;
 
 /// La tuile `k` d'une essence. Celles d'avant gardent leur place dans l'atlas.
-pub fn tile_of(essence: u8, k: u16) -> u16 {
+pub fn tile_of(essence: u8, k: crate::blocks::Tile) -> crate::blocks::Tile {
     use blocks::t;
     match (essence, k) {
         (HINOKI, T_BARK) => t::LOG_SIDE,
@@ -502,13 +502,13 @@ pub fn tile_of(essence: u8, k: u16) -> u16 {
         // Le bambou a ses tuiles a part : les places qui suivent les dix essences sont prises. Les tiges de Yomi
         // aussi, seize chacune.
         (TAKE, k) => t::TAKE0 + k,
-        (KURENAI | ASAGI, k) => t::YOMI_WOOD + (essence - KURENAI) as u16 * 16 + k,
-        _ => t::WOOD0 + essence as u16 * 16 + k,
+        (KURENAI | ASAGI, k) => t::YOMI_WOOD + (essence - KURENAI) as crate::blocks::Tile * 16 + k,
+        _ => t::WOOD0 + essence as crate::blocks::Tile * 16 + k,
     }
 }
 
 /// La tuile d'une face d'un bloc de bois.
-pub fn tile(b: B, m: u8, face: usize) -> Option<u16> {
+pub fn tile(b: B, m: u8, face: usize) -> Option<crate::blocks::Tile> {
     let (form, essence) = of(b)?;
     Some(match form {
         LOG if log_end(m, face) => tile_of(essence, T_RINGS),
@@ -789,7 +789,7 @@ mod tests {
         assert_eq!((axis_meta([1, 0, 0]), axis_meta([0, -1, 0]), axis_meta([0, 0, -1])), (AXIS_X, 0, AXIS_Z));
         // Le tronc ecorce montre ses cernes clairs a ses bouts ; le bois, son ecorce partout ; le bois ecorce, son
         // bois nu partout. Couches, leurs fibres suivent leur axe.
-        let at = |k: u16| Some(blocks::t::WOOD0 + 16 + k);
+        let at = |k: crate::blocks::Tile| Some(blocks::t::WOOD0 + 16 + k);
         let faces = |b: B, m: u8| [tile(b, m, 2), tile(b, m, 0), tile(b, m, 4)];
         assert_eq!(faces(stripped_log(SUGI), 0), [at(T_STRIPPED_RINGS), at(T_STRIPPED), at(T_STRIPPED)]);
         assert_eq!(faces(stripped_log(SUGI), AXIS_X), [at(T_STRIPPED_LYING), at(T_STRIPPED_RINGS), at(T_STRIPPED_LYING)]);

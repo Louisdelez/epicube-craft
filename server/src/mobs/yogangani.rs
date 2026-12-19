@@ -307,7 +307,7 @@ mod tests {
         tick(&mut srv, 20);
         assert!(srv.mobs.iter().find(|m| m.id == id).unwrap().hp < 20.0);
         // Le reishi le nourrit et l'appelle ; il laisse 2 a 5 ficelles.
-        assert!(mk::food(mk::YOGAN_GANI, REISHI as u16) && mk::tempts(mk::YOGAN_GANI, items::REISHI_STICK) && mk::saddleable(mk::YOGAN_GANI));
+        assert!(mk::food(mk::YOGAN_GANI, REISHI as shared::items::Id) && mk::tempts(mk::YOGAN_GANI, items::REISHI_STICK) && mk::saddleable(mk::YOGAN_GANI));
         let mut rng = Rng::new(5);
         for _ in 0..200 {
             let l = super::super::loot(mk::YOGAN_GANI, &mut rng);

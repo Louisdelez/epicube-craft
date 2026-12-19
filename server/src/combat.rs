@@ -16,7 +16,7 @@ impl Server {
     /// Lance la boule de neige, l'oeuf, la perle ou la fiole d'experience tenue (ThrowableItemProjectile) : 1,5 bloc
     /// par tick dans le regard (la fiole d'experience, 0,7 bloc par tick, vingt degres plus haut). La perle
     /// demande une seconde de repos entre deux lancers.
-    pub(crate) fn throw_held(&mut self, id: u32, item: u16) {
+    pub(crate) fn throw_held(&mut self, id: u32, item: shared::items::Id) {
         let now = Instant::now();
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead {
@@ -312,7 +312,7 @@ mod tests {
     }
 
     /// Fait apparaitre une creature a `dz` blocs devant le joueur et renvoie son identifiant.
-    fn target(srv: &mut Server, c: [i32; 3], dx: f64, dz: f64, kind: u8) -> u32 {
+    fn target(srv: &mut Server, c: [i32; 3], dx: f64, dz: f64, kind: shared::mobs::Espece) -> u32 {
         srv.spawn_mob(kind, Vec3::new(c[0] as f64 + 0.5 + dx, c[1] as f64, c[2] as f64 + 0.5 + dz), 0.0, 100.0);
         srv.mobs.last().unwrap().id
     }
@@ -1096,7 +1096,7 @@ mod tests {
         let offers = rx.try_iter().filter_map(|m| if let ServerMsg::Offers { offers, shelves: 15 } = m { Some(offers) } else { None }).last().expect("offres de l'autel");
         assert_eq!((offers.len(), offers[2].cost), (3, 30));
         // Le cristal de roche ne paie plus : il faut du gunjo, comme le lapis-lazuli de Minecraft.
-        srv.clients.get_mut(&1).unwrap().craft[1] = Some(Stack::new(CRYSTAL as u16, 3));
+        srv.clients.get_mut(&1).unwrap().craft[1] = Some(Stack::new(CRYSTAL as shared::items::Id, 3));
         srv.on_msg(1, ClientMsg::Enchant { index: 2 });
         assert_eq!(srv.clients[&1].craft[0].unwrap().ench, e::Ench::NONE, "le cristal de roche ne paie pas");
         srv.clients.get_mut(&1).unwrap().craft[1] = Some(Stack::new(items::GUNJO, 3));
@@ -1128,7 +1128,7 @@ mod tests {
         // Un objet enchante survit a la sauvegarde ; un objet ordinaire s'ecrit comme avant.
         let bytes = bincode::serialize(&Some(out)).unwrap();
         assert_eq!(bincode::deserialize::<Slot>(&bytes).unwrap(), Some(out));
-        assert_eq!(bincode::serialize(&pick).unwrap(), bincode::serialize(&(pick.id, pick.n, pick.dur)).unwrap());
+        assert_eq!(bincode::serialize(&pick).unwrap(), bincode::serialize(&(pick.id as u16, pick.n, pick.dur)).unwrap());
         // La mort emporte l'experience.
         srv.kill(1);
         assert_eq!(srv.clients[&1].xp, 0);
@@ -1157,7 +1157,7 @@ mod tests {
         assert_eq!((srv.clients[&1].craft[0].map(|st| st.n), srv.clients[&1].cursor.map(|st| st.n)), (Some(1), Some(4)), "un seul livre sur l'autel");
         click(&mut srv, SlotRef::Craft(1), false);
         assert!(srv.clients[&1].craft[1].is_none(), "un livre ne paie pas");
-        srv.clients.get_mut(&1).unwrap().cursor = Some(Stack::new(CRYSTAL as u16, 3));
+        srv.clients.get_mut(&1).unwrap().cursor = Some(Stack::new(CRYSTAL as shared::items::Id, 3));
         click(&mut srv, SlotRef::Craft(1), false);
         assert!(srv.clients[&1].craft[1].is_none(), "le cristal de roche non plus");
         srv.clients.get_mut(&1).unwrap().cursor = None;
@@ -1385,7 +1385,7 @@ mod tests {
         assert!(fast < slow / 4.0, "{fast} contre {slow}");
         assert_eq!(items::break_time_with(STONE, None, 5), items::break_time(STONE, None), "sans le bon outil, l'efficacite ne sert pas");
         let mut rng = shared::util::Rng::new(3);
-        assert_eq!(items::drops_with(DIAMOND_ORE, 0, &mut rng, e::Ench::NONE.with(e::SILK_TOUCH, 1)), vec![Stack::new(DIAMOND_ORE as u16, 1)]);
+        assert_eq!(items::drops_with(DIAMOND_ORE, 0, &mut rng, e::Ench::NONE.with(e::SILK_TOUCH, 1)), vec![Stack::new(DIAMOND_ORE as shared::items::Id, 1)]);
         let rich: u32 = (0..200).map(|_| items::drops_with(DIAMOND_ORE, 0, &mut rng, e::Ench::NONE.with(e::FORTUNE, 3)).iter().map(|s| s.n as u32).sum::<u32>()).sum();
         let poor: u32 = (0..200).map(|_| items::drops(DIAMOND_ORE, 0, &mut rng).iter().map(|s| s.n as u32).sum::<u32>()).sum();
         assert!(rich as f64 > poor as f64 * 1.7, "{rich} contre {poor}");
@@ -1437,7 +1437,7 @@ mod lancers_tests {
     use std::sync::mpsc;
 
     /// Une dalle de pierre en altitude ; le joueur au centre, regardant vers +Z, un peu vers le bas.
-    fn lab(item: u16, n: u8) -> (Server, mpsc::Receiver<ServerMsg>) {
+    fn lab(item: shared::items::Id, n: u8) -> (Server, mpsc::Receiver<ServerMsg>) {
         let mut srv = Server::new(7, None);
         for dz in -2..=2 {
             for dx in -2..=2 {

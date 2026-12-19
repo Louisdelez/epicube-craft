@@ -212,7 +212,7 @@ impl Server {
             Some(st) if st.id == items::SHEARS && m.karakuri.flower => {
                 m.karakuri.flower = false;
                 let from = m.pos + Vec3::Y * 1.5;
-                self.spawn_drop(from, Vec3::ZERO, Stack::new(blocks::FLOWER as u16, 1), 0.5);
+                self.spawn_drop(from, Vec3::ZERO, Stack::new(blocks::FLOWER as shared::items::Id, 1), 0.5);
                 self.wear_held(id);
                 true
             }
@@ -319,7 +319,7 @@ impl crate::tour::Tour<'_> {
 
     /// Un tick de karakuri : la statue qu'il devient, le rangement, le repos. Renvoie ou il veut aller et ou
     /// regarder ; None quand il a peur ou qu'on le mene en laisse (le reste du jeu s'en occupe).
-    pub(crate) fn karakuri_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], busy: &[(u32, [i32; 3])], speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+    pub(crate) fn karakuri_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], busy: &[(u32, [i32; 3])], speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
         // Rokusho et pas cire : il se fige parfois, sur une case d'air.
         let here = cell(m.pos);
         if m.karakuri.age == 3 && m.karakuri.weather >= 0 && self.srv.world.get(here).is_some_and(|(b, _)| b == AIR) && self.rng.f() <= STATUE_CHANCE {
@@ -427,7 +427,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// Le repos : il flane a deux blocs, ou ne fait rien un moment, et regarde parfois un joueur a 6 blocs.
-    fn karakuri_rest(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32) -> (Vec3, Option<Vec3>) {
+    fn karakuri_rest(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32) -> (Vec3, Option<Vec3>) {
         let k = &mut m.karakuri;
         k.look_cd -= 1;
         if k.look_cd <= 0 {
@@ -664,7 +664,7 @@ mod tests {
         let _rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 4.5]);
         let base = [c[0], c[1] + 1, c[2]];
         srv.world.set(base, COPPER_BLOCK + 5, 0);
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(CARVED_KABOCHA as u16, 2));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(CARVED_KABOCHA as shared::items::Id, 2));
         srv.use_item(1, Some((base, [base[0], base[1] + 1, base[2]])));
         assert_eq!(srv.world.get(base), Some((copper::id(copper::CHEST, 1, true), 0)));
         assert_eq!(srv.world.get([base[0], base[1] + 1, base[2]]).map(|x| x.0), Some(AIR));
@@ -893,8 +893,8 @@ mod tests {
         let before = srv.drops.len();
         assert!(srv.karakuri_interact(1, g));
         assert!(!golem(&srv).karakuri.flower);
-        assert!(srv.drops[before..].iter().any(|d| d.stack.id == blocks::FLOWER as u16));
+        assert!(srv.drops[before..].iter().any(|d| d.stack.id == blocks::FLOWER as shared::items::Id));
         let mut rng = Rng::new(3);
-        assert!((0..30).flat_map(|_| crate::mobs::nio::loot(&mut rng)).any(|s| s.id == blocks::FLOWER as u16));
+        assert!((0..30).flat_map(|_| crate::mobs::nio::loot(&mut rng)).any(|s| s.id == blocks::FLOWER as shared::items::Id));
     }
 }

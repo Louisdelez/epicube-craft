@@ -45,7 +45,7 @@ pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
 }
 
 /// Les morts-vivants qui le font se rouler.
-fn undead(kind: u8) -> bool {
+fn undead(kind: shared::mobs::Espece) -> bool {
     mk::bone_kind(kind) || matches!(kind, mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI | mk::HONE_UMA | mk::KUSARE_UMA | mk::MIIRA_RAKUDA | mk::GAKI)
 }
 
@@ -138,7 +138,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick de senzankō : ses ecailles, la menace, sa boule. `bodies` : les creatures alentour.
-    pub(super) fn senzanko_step(&mut self, m: &mut Mob, bodies: &[(u8, Vec3)]) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn senzanko_step(&mut self, m: &mut Mob, bodies: &[(shared::mobs::Espece, Vec3)]) -> Option<(Vec3, Option<Vec3>)> {
         // Adulte, il perd une ecaille de temps en temps.
         if m.age >= 0.0 {
             if m.senzanko.scute <= 0 {

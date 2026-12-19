@@ -11,35 +11,35 @@
 use glam::{IVec3, Vec3};
 use shared::blocks::{self as bk, B};
 
-pub const BASE: u16 = u16::MAX - 256;
-pub const SMOKE: u16 = BASE;
-pub const BIG_SMOKE: u16 = BASE + 1;
-pub const FLAME: u16 = BASE + 2;
+pub const BASE: shared::blocks::Tile = shared::blocks::Tile::MAX - 256;
+pub const SMOKE: shared::blocks::Tile = BASE;
+pub const BIG_SMOKE: shared::blocks::Tile = BASE + 1;
+pub const FLAME: shared::blocks::Tile = BASE + 2;
 /// La petite flamme des bougies (small_flame).
-pub const SMALL_FLAME: u16 = BASE + 105;
-pub const SOUL_FLAME: u16 = BASE + 3;
-pub const GREEN_FLAME: u16 = BASE + 4;
-pub const KI: u16 = BASE + 5;
-pub const DRIP_WATER: u16 = BASE + 6;
-pub const DRIP_LAVA: u16 = BASE + 7;
-pub const LAVA: u16 = BASE + 8;
-pub const PORTAL: u16 = BASE + 9;
-pub const GLYPH: u16 = BASE + 10;
-pub const ASH: u16 = BASE + 11;
-pub const WHITE_ASH: u16 = BASE + 12;
-pub const PETAL: u16 = BASE + 13;
-pub const CLOUD: u16 = BASE + 14;
-pub const SWEEP: u16 = BASE + 15;
-pub const DAMAGE: u16 = BASE + 16;
-pub const HAPPY: u16 = BASE + 17;
-pub const SPELL: u16 = BASE + 18;
-pub const SPLASH: u16 = BASE + 19;
-pub const CRUMB: u16 = BASE + 20;
-pub const LEAF: u16 = BASE + 21;
-pub const MAPLE: u16 = BASE + 22;
-pub const COUNT: u16 = shared::proto::particle::COUNT as u16;
+pub const SMALL_FLAME: shared::blocks::Tile = BASE + 105;
+pub const SOUL_FLAME: shared::blocks::Tile = BASE + 3;
+pub const GREEN_FLAME: shared::blocks::Tile = BASE + 4;
+pub const KI: shared::blocks::Tile = BASE + 5;
+pub const DRIP_WATER: shared::blocks::Tile = BASE + 6;
+pub const DRIP_LAVA: shared::blocks::Tile = BASE + 7;
+pub const LAVA: shared::blocks::Tile = BASE + 8;
+pub const PORTAL: shared::blocks::Tile = BASE + 9;
+pub const GLYPH: shared::blocks::Tile = BASE + 10;
+pub const ASH: shared::blocks::Tile = BASE + 11;
+pub const WHITE_ASH: shared::blocks::Tile = BASE + 12;
+pub const PETAL: shared::blocks::Tile = BASE + 13;
+pub const CLOUD: shared::blocks::Tile = BASE + 14;
+pub const SWEEP: shared::blocks::Tile = BASE + 15;
+pub const DAMAGE: shared::blocks::Tile = BASE + 16;
+pub const HAPPY: shared::blocks::Tile = BASE + 17;
+pub const SPELL: shared::blocks::Tile = BASE + 18;
+pub const SPLASH: shared::blocks::Tile = BASE + 19;
+pub const CRUMB: shared::blocks::Tile = BASE + 20;
+pub const LEAF: shared::blocks::Tile = BASE + 21;
+pub const MAPLE: shared::blocks::Tile = BASE + 22;
+pub const COUNT: shared::blocks::Tile = shared::proto::particle::COUNT as shared::blocks::Tile;
 /// Le premier des genres venus en G25 (tous ceux de Minecraft 26.3), decrits par `MORE`.
-pub const FIRST_MORE: u16 = BASE + 23;
+pub const FIRST_MORE: shared::blocks::Tile = BASE + 23;
 
 /// Les noms des tsubu pour la commande /particule (dans l'ordre des numeros).
 pub const NAMES: [&str; COUNT as usize] = shared::proto::particle::NAMES;
@@ -158,7 +158,7 @@ pub const MORE: [([u8; 3], [f32; 3], bool, f32, f32); (COUNT - 23) as usize] = [
 ];
 
 /// La duree et la pesanteur d'une tsubu lancee par /particule.
-pub fn defaults(tile: u16) -> (f32, f32) {
+pub fn defaults(tile: shared::blocks::Tile) -> (f32, f32) {
     match tile {
         SMOKE => (1.0, -0.4),
         BIG_SMOKE | CLOUD => (1.2, -0.4),
@@ -183,12 +183,12 @@ pub struct Puff {
     pub pos: Vec3,
     pub vel: Vec3,
     pub life: f32,
-    pub tile: u16,
+    pub tile: shared::blocks::Tile,
     pub grav: f32,
 }
 
 /// L'allure d'une tsubu : sa couleur, sa demi-taille (x, y, z), si elle luit, et si c'est le coeur (tuile) tinte.
-pub fn look(tile: u16, life: f32) -> Option<([u8; 4], Vec3, bool)> {
+pub fn look(tile: shared::blocks::Tile, life: f32) -> Option<([u8; 4], Vec3, bool)> {
     if !(BASE..BASE + COUNT).contains(&tile) {
         return None;
     }
@@ -227,10 +227,10 @@ pub fn look(tile: u16, life: f32) -> Option<([u8; 4], Vec3, bool)> {
 
 /// Le dessin d'une tsubu (voir `pixels::fx::s`) et s'il garde ses propres couleurs (sinon la couleur de la tsubu le
 /// teinte). `None` : elle reste un petit pave (le balayage, les ondes et ce qui est pose a plat).
-pub fn sprite(tile: u16, life: f32) -> Option<(u16, bool)> {
+pub fn sprite(tile: shared::blocks::Tile, life: f32) -> Option<(shared::blocks::Tile, bool)> {
     use crate::pixels::fx::s;
     // La fumee se dissipe : de sa plus grande taille a un point, dans sa derniere seconde et demie.
-    let puff = (s::PUFF + ((life / 1.5).clamp(0.0, 1.0) * 7.0).round() as u16, false);
+    let puff = (s::PUFF + ((life / 1.5).clamp(0.0, 1.0) * 7.0).round() as shared::blocks::Tile, false);
     Some(match tile {
         SMOKE | BIG_SMOKE | CLOUD | PORTAL => puff,
         FLAME => (s::FLAME, true),
@@ -297,7 +297,7 @@ pub struct Around<'a> {
     /// Pleut-il au-dessus de cette case ? (pour l'egouttement des feuillages)
     pub rain_at: &'a dyn Fn(i32, i32, i32) -> bool,
     /// La dimension (1 : Yomi, ou flottent les cendres).
-    pub dim: u8,
+    pub dim: shared::terre::Terre,
     /// G29 : la contree de Yomi d'une colonne (`gen::Yomi` en nombre), pour ses cendres ou ses spores.
     pub yomi: &'a dyn Fn(i32, i32) -> u8,
 }
@@ -326,7 +326,7 @@ fn spread(r: &mut dyn FnMut() -> f32) -> Vec3 {
 /// Une flamme (FlameParticle, une RisingParticle) nee en `pos` : deplacee d'au plus 0,05 sur chaque axe, elle ne
 /// bouge presque pas (sa vitesse est divisee par cent) et vit 12 a 44 ticks, surtout peu ; sa taille (0,1 a 0,2 de
 /// demi-cote, qui retrecit de moitie en vivant) se calcule a l'affichage (voir `flame_half`).
-pub fn flame(pos: Vec3, tile: u16, r: &mut dyn FnMut() -> f32) -> Puff {
+pub fn flame(pos: Vec3, tile: shared::blocks::Tile, r: &mut dyn FnMut() -> f32) -> Puff {
     let vel = spread(r) * 0.01 * 20.0;
     let pos = pos + Vec3::new(r() - r(), r() - r(), r() - r()) * 0.05;
     let life = ((8.0 / (r() * 0.8 + 0.2)).floor() + 4.0) / 20.0;
@@ -357,7 +357,7 @@ pub fn torch_axis(p: IVec3, m: u8) -> (Vec3, Vec3) {
 
 /// La demi-taille d'une flamme a l'ecran (FlameParticle.getQuadSize) : de 0,1 a 0,2 selon `var` (tire a sa naissance),
 /// puis `1 - s^2 / 2` ou `s` est la part de sa vie deja passee ; une petite flamme (bougies) moitie moins.
-pub fn flame_half(tile: u16, var: u8, life: f32, start: f32) -> Option<f32> {
+pub fn flame_half(tile: shared::blocks::Tile, var: u8, life: f32, start: f32) -> Option<f32> {
     let k = match tile {
         FLAME | SOUL_FLAME | GREEN_FLAME => 1.0,
         SMALL_FLAME => 0.5,
@@ -371,15 +371,15 @@ pub fn flame_half(tile: u16, var: u8, life: f32, start: f32) -> Option<f32> {
 pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
     let (b, m) = (a.get)(p.x, p.y, p.z);
     let c = p.as_vec3() + Vec3::splat(0.5);
-    let mut puff = |pos: Vec3, vel: Vec3, life: f32, tile: u16, grav: f32| out.push(Puff { pos, vel, life, tile, grav });
+    let mut puff = |pos: Vec3, vel: Vec3, life: f32, tile: shared::blocks::Tile, grav: f32| out.push(Puff { pos, vel, life, tile, grav });
     match b {
         bk::AIR => {
             // G29 : l'air de chaque contree de Yomi, aux chances de Minecraft (AmbientParticleSettings) : rien dans les
             // landes de braise, des spores rouges chez les higanbana (0,025), des cendres dans la vallee des ames
             // (0,00625), des cendres blanches sur les coulees de basalte (0,118), des spores bleues chez les asagi (0,0143).
-            let roll = if a.dim == 1 { r() } else { 1.0 };
+            let roll = if a.dim == shared::terre::YOMI { r() } else { 1.0 };
             if roll < 0.12 {
-                let spore = |w: &str| BASE + shared::proto::particle::find(w).unwrap_or(11) as u16;
+                let spore = |w: &str| BASE + shared::proto::particle::find(w).unwrap_or(11) as shared::blocks::Tile;
                 let (tile, chance) = match (a.yomi)(p.x, p.z) {
                     1 => (spore("crimson_spore"), 0.025),
                     2 => (ASH, 0.00625),
@@ -470,7 +470,7 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                 let pos = c + Vec3::new(j, k, l) + Vec3::new(dir[0] as f32, dir[1] as f32, dir[2] as f32) * d;
                 let mut g = || (r() + r() + r() - 1.5) * 0.2;
                 let vel = Vec3::new(g(), g(), g());
-                let tile = BASE + shared::proto::particle::find("end_rod").unwrap_or(11) as u16;
+                let tile = BASE + shared::proto::particle::find("end_rod").unwrap_or(11) as shared::blocks::Tile;
                 puff(pos, vel, 3.0 + r() * 0.6, tile, 0.2);
             }
         }
@@ -546,7 +546,7 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
 
 /// Une goutte sous un plafond : de l'eau ou de la lave posee sur un bloc plein qui surplombe le vide (une fois sur
 /// dix).
-fn drip(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>, tile: u16) {
+fn drip(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>, tile: shared::blocks::Tile) {
     if r() >= 0.1 {
         return;
     }
@@ -584,7 +584,7 @@ pub fn damage(at: Vec3, amount: f32, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
 }
 
 /// Les miettes d'un repas, devant la bouche.
-pub fn crumbs(mouth: Vec3, look: Vec3, tile: u16, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
+pub fn crumbs(mouth: Vec3, look: Vec3, tile: shared::blocks::Tile, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
     for _ in 0..5 {
         let d = look * 0.4 + Vec3::new(r() - 0.5, r() * 0.3, r() - 0.5) * 0.3;
         out.push(Puff { pos: mouth + look * 0.35, vel: d * 2.0 + Vec3::Y * 1.2, life: 0.5, tile, grav: 12.0 });
@@ -592,7 +592,7 @@ pub fn crumbs(mouth: Vec3, look: Vec3, tile: u16, r: &mut dyn FnMut() -> f32, ou
 }
 
 /// Un eclat du bloc que l'on mine, sur la face frappee.
-pub fn crack(p: IVec3, face: IVec3, tile: u16, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
+pub fn crack(p: IVec3, face: IVec3, tile: shared::blocks::Tile, r: &mut dyn FnMut() -> f32, out: &mut Vec<Puff>) {
     let f = face.as_vec3();
     let c = p.as_vec3() + Vec3::splat(0.5) + f * 0.55;
     let spread = (Vec3::ONE - f.abs()) * Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5) * 0.9;

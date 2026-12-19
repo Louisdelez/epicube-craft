@@ -1,13 +1,20 @@
 //! Registre des blocs : identifiants, formes, proprietes et textures.
 #![allow(dead_code)]
 
-/// Numero d'un bloc. Sur 16 bits : les blocs 0 a 255 gardent leur numero d'origine (et leur numero
+/// Numero d'un bloc. Sur 32 bits : les blocs 0 a 255 gardent leur numero d'origine (et leur numero
 /// d'objet, le meme) ; les blocs ajoutes ensuite prennent leur numero dans `HIGH`, ou numero de bloc et
 /// numero d'objet sont encore egaux. Les objets qui ne sont pas des blocs vivent entre les deux (256 a 1999).
-pub type B = u16;
+/// Voir `registre` : 32 bits, autant de blocs qu'on veut.
+pub type B = u32;
+
+/// Numero d'une tuile de texture (sa page, puis sa place dans la page : voir `client::atlas`).
+pub type Tile = u32;
 
 /// Plage des blocs ajoutes apres les 256 premiers (numero de bloc = numero d'objet).
-pub const HIGH: std::ops::Range<u16> = 2048..16384;
+pub const HIGH: std::ops::Range<B> = 2048..16384;
+
+/// Les numeros d'origine s'arretent ici (exclu) ; au-dela, les pays et les mods, decrits par leurs donnees.
+pub const ORIGINE_END: B = crate::registre::PAYS;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
 pub const HIGH_END: B = crate::kaseki::END;
@@ -231,7 +238,7 @@ pub fn bamboo_ground(b: B) -> bool {
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
 #[inline]
-pub fn from_item(id: u16) -> Option<B> {
+pub fn from_item(id: B) -> Option<B> {
     (crate::mods::is_mod_block(id) || crate::props::props(id).is_some()).then_some(id)
 }
 
@@ -240,14 +247,14 @@ pub fn base_ids() -> impl Iterator<Item = B> {
     (1..crate::mods::FIRST_BLOCK).chain(HIGH.start..HIGH_END).filter(|b| crate::props::props(*b).is_some())
 }
 
-/// Tous les numeros de blocs possibles : ceux du jeu, puis ceux reserves aux mods.
+/// Tous les blocs de la partie : ceux du jeu, puis ceux que decrivent les pays et les mods.
 pub fn all_ids() -> impl Iterator<Item = B> {
-    base_ids().chain(crate::mods::FIRST_BLOCK..=crate::mods::LAST_BLOCK)
+    base_ids().chain(crate::mods::content().blocks.iter().map(|d| d.id).collect::<Vec<_>>())
 }
 
 /// Vrai si l'objet `id` est un bloc.
 #[inline]
-pub fn is_block_item(id: u16) -> bool {
+pub fn is_block_item(id: B) -> bool {
     from_item(id).is_some()
 }
 
@@ -667,546 +674,548 @@ pub fn fluid_source(b: B, m: u8) -> bool {
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
-    pub const GRASS_TOP: u16 = 0;
-    pub const GRASS_SIDE: u16 = 1;
-    pub const DIRT: u16 = 2;
-    pub const STONE: u16 = 3;
-    pub const COBBLE: u16 = 4;
-    pub const SAND: u16 = 5;
-    pub const GRAVEL: u16 = 6;
-    pub const LOG_SIDE: u16 = 7;
-    pub const LOG_TOP: u16 = 8;
-    pub const LEAVES: u16 = 9;
-    pub const PLANKS: u16 = 10;
-    pub const BEDROCK: u16 = 11;
-    pub const WATER: u16 = 12;
-    pub const LAVA: u16 = 13;
-    pub const COAL_ORE: u16 = 14;
-    pub const IRON_ORE: u16 = 15;
-    pub const GOLD_ORE: u16 = 16;
-    pub const DIAMOND_ORE: u16 = 17;
-    pub const VOLT_ORE: u16 = 18;
-    pub const GLASS: u16 = 19;
-    pub const SNOW: u16 = 20;
-    pub const ICE: u16 = 21;
-    pub const CRAFT_TOP: u16 = 22;
-    pub const CRAFT_SIDE: u16 = 23;
-    pub const FURNACE_FRONT: u16 = 24;
-    pub const FURNACE_SIDE: u16 = 25;
-    pub const FURNACE_ON: u16 = 26;
-    pub const CHEST: u16 = 27;
-    pub const OBSIDIAN: u16 = 28;
-    pub const FARMLAND: u16 = 29;
-    pub const WHEAT0: u16 = 30; // 30..=33
-    pub const CARROT0: u16 = 34; // 34..=37
-    pub const SAPLING: u16 = 38;
-    pub const TORCH: u16 = 39;
-    pub const WIRE: u16 = 40;
-    pub const LEVER: u16 = 41;
-    pub const SIGTORCH_ON: u16 = 42;
-    pub const SIGTORCH_OFF: u16 = 43;
-    pub const LAMP_OFF: u16 = 44;
-    pub const LAMP_ON: u16 = 45;
-    pub const EXPLOSIVE: u16 = 46;
-    pub const BED: u16 = 47;
-    pub const WOOL: u16 = 48;
-    pub const ABYSS_ROCK: u16 = 49;
-    pub const EMBER: u16 = 50;
-    pub const ABYSS_PORTAL: u16 = 51;
-    pub const ZENITH_STONE: u16 = 52;
-    pub const ZENITH_PORTAL: u16 = 53;
-    pub const BRICK: u16 = 54;
-    pub const TALLGRASS: u16 = 55;
-    pub const FLOWER: u16 = 56;
-    pub const CACTUS: u16 = 57;
-    pub const IRON_BLOCK: u16 = 58;
-    pub const DOOR: u16 = 59;
-    pub const WHITE: u16 = 60;
-    pub const SNOW_SIDE: u16 = 61;
+    use super::Tile;
+
+    pub const GRASS_TOP: Tile = 0;
+    pub const GRASS_SIDE: Tile = 1;
+    pub const DIRT: Tile = 2;
+    pub const STONE: Tile = 3;
+    pub const COBBLE: Tile = 4;
+    pub const SAND: Tile = 5;
+    pub const GRAVEL: Tile = 6;
+    pub const LOG_SIDE: Tile = 7;
+    pub const LOG_TOP: Tile = 8;
+    pub const LEAVES: Tile = 9;
+    pub const PLANKS: Tile = 10;
+    pub const BEDROCK: Tile = 11;
+    pub const WATER: Tile = 12;
+    pub const LAVA: Tile = 13;
+    pub const COAL_ORE: Tile = 14;
+    pub const IRON_ORE: Tile = 15;
+    pub const GOLD_ORE: Tile = 16;
+    pub const DIAMOND_ORE: Tile = 17;
+    pub const VOLT_ORE: Tile = 18;
+    pub const GLASS: Tile = 19;
+    pub const SNOW: Tile = 20;
+    pub const ICE: Tile = 21;
+    pub const CRAFT_TOP: Tile = 22;
+    pub const CRAFT_SIDE: Tile = 23;
+    pub const FURNACE_FRONT: Tile = 24;
+    pub const FURNACE_SIDE: Tile = 25;
+    pub const FURNACE_ON: Tile = 26;
+    pub const CHEST: Tile = 27;
+    pub const OBSIDIAN: Tile = 28;
+    pub const FARMLAND: Tile = 29;
+    pub const WHEAT0: Tile = 30; // 30..=33
+    pub const CARROT0: Tile = 34; // 34..=37
+    pub const SAPLING: Tile = 38;
+    pub const TORCH: Tile = 39;
+    pub const WIRE: Tile = 40;
+    pub const LEVER: Tile = 41;
+    pub const SIGTORCH_ON: Tile = 42;
+    pub const SIGTORCH_OFF: Tile = 43;
+    pub const LAMP_OFF: Tile = 44;
+    pub const LAMP_ON: Tile = 45;
+    pub const EXPLOSIVE: Tile = 46;
+    pub const BED: Tile = 47;
+    pub const WOOL: Tile = 48;
+    pub const ABYSS_ROCK: Tile = 49;
+    pub const EMBER: Tile = 50;
+    pub const ABYSS_PORTAL: Tile = 51;
+    pub const ZENITH_STONE: Tile = 52;
+    pub const ZENITH_PORTAL: Tile = 53;
+    pub const BRICK: Tile = 54;
+    pub const TALLGRASS: Tile = 55;
+    pub const FLOWER: Tile = 56;
+    pub const CACTUS: Tile = 57;
+    pub const IRON_BLOCK: Tile = 58;
+    pub const DOOR: Tile = 59;
+    pub const WHITE: Tile = 60;
+    pub const SNOW_SIDE: Tile = 61;
     /// 20 outils : genre * 4 + niveau.
-    pub const ITEM_TOOLS: u16 = 64;
+    pub const ITEM_TOOLS: Tile = 64;
     /// Autres objets : ITEM_MISC + (id - 256).
-    pub const ITEM_MISC: u16 = 96;
-    pub const HEART: u16 = 160;
-    pub const HEART_EMPTY: u16 = 161;
-    pub const FOOD: u16 = 162;
-    pub const FOOD_EMPTY: u16 = 163;
-    pub const BUBBLE: u16 = 164;
-    pub const SUN: u16 = 165;
-    pub const MOON: u16 = 166;
+    pub const ITEM_MISC: Tile = 96;
+    pub const HEART: Tile = 160;
+    pub const HEART_EMPTY: Tile = 161;
+    pub const FOOD: Tile = 162;
+    pub const FOOD_EMPTY: Tile = 163;
+    pub const BUBBLE: Tile = 164;
+    pub const SUN: Tile = 165;
+    pub const MOON: Tile = 166;
     /// Quatre stades de fissure pendant le minage.
-    pub const CRACK0: u16 = 168;
+    pub const CRACK0: Tile = 168;
     /// Disque blanc aux bords doux : coins arrondis de l'interface.
-    pub const CIRCLE: u16 = 172;
+    pub const CIRCLE: Tile = 172;
     /// Boule de nuage, ombree par en dessous.
-    pub const PUFF: u16 = 173;
+    pub const PUFF: Tile = 173;
     /// Motif de vagues seigaiha, fond des menus.
-    pub const SEIGAIHA: u16 = 174;
-    pub const WIRE_DOT: u16 = 128;
+    pub const SEIGAIHA: Tile = 174;
+    pub const WIRE_DOT: Tile = 128;
     /// Bras de fil, du centre vers la droite.
-    pub const WIRE_ARM: u16 = 129;
+    pub const WIRE_ARM: Tile = 129;
     /// Fil qui grimpe le long d'un bloc.
-    pub const WIRE_V: u16 = 130;
+    pub const WIRE_V: Tile = 130;
     /// Dessus du relais : 4 retards eteints, puis 4 allumes.
-    pub const REPEATER0: u16 = 131;
+    pub const REPEATER0: Tile = 131;
     /// Dessus de la balance : eteinte, allumee, puis les memes en mode soustraction.
-    pub const COMPARATOR0: u16 = 139;
-    pub const BUTTON: u16 = 143;
-    pub const PLATE: u16 = 144;
-    pub const PISTON_FACE: u16 = 145;
-    pub const STICKY_FACE: u16 = 146;
-    pub const PISTON_SIDE: u16 = 147;
-    pub const PISTON_BACK: u16 = 148;
+    pub const COMPARATOR0: Tile = 139;
+    pub const BUTTON: Tile = 143;
+    pub const PLATE: Tile = 144;
+    pub const PISTON_FACE: Tile = 145;
+    pub const STICKY_FACE: Tile = 146;
+    pub const PISTON_SIDE: Tile = 147;
+    pub const PISTON_BACK: Tile = 148;
     /// Avant du corps quand la tete est sortie.
-    pub const PISTON_OPEN: u16 = 149;
-    pub const PISTON_ARM: u16 = 150;
-    pub const OBSERVER_FRONT: u16 = 151;
-    pub const OBSERVER_SIDE: u16 = 152;
-    pub const OBSERVER_BACK: u16 = 153;
-    pub const OBSERVER_BACK_ON: u16 = 154;
-    pub const VOLT_BLOCK: u16 = 155;
-    pub const SUNDIAL_TOP: u16 = 156;
-    pub const SUNDIAL_SIDE: u16 = 157;
-    pub const DROPPER_FRONT: u16 = 158;
-    pub const LEVER_ON: u16 = 159;
-    pub const SUNDIAL_NIGHT: u16 = 175;
-    pub const DROPPER_SIDE: u16 = 176;
+    pub const PISTON_OPEN: Tile = 149;
+    pub const PISTON_ARM: Tile = 150;
+    pub const OBSERVER_FRONT: Tile = 151;
+    pub const OBSERVER_SIDE: Tile = 152;
+    pub const OBSERVER_BACK: Tile = 153;
+    pub const OBSERVER_BACK_ON: Tile = 154;
+    pub const VOLT_BLOCK: Tile = 155;
+    pub const SUNDIAL_TOP: Tile = 156;
+    pub const SUNDIAL_SIDE: Tile = 157;
+    pub const DROPPER_FRONT: Tile = 158;
+    pub const LEVER_ON: Tile = 159;
+    pub const SUNDIAL_NIGHT: Tile = 175;
+    pub const DROPPER_SIDE: Tile = 176;
     /// Tranche des plaques minces (relais, balance).
-    pub const SLAB_SIDE: u16 = 177;
-    pub const HOPPER_TOP: u16 = 178;
-    pub const HOPPER_SIDE: u16 = 179;
-    pub const NOTE: u16 = 180;
+    pub const SLAB_SIDE: Tile = 177;
+    pub const HOPPER_TOP: Tile = 178;
+    pub const HOPPER_SIDE: Tile = 179;
+    pub const NOTE: Tile = 180;
     /// Rail droit, dessine le long de l'axe X.
-    pub const RAIL: u16 = 181;
+    pub const RAIL: Tile = 181;
     /// Virage qui relie +X et +Z.
-    pub const RAIL_CURVE: u16 = 182;
-    pub const POWERED_RAIL: u16 = 183;
-    pub const POWERED_RAIL_ON: u16 = 184;
-    pub const DETECTOR_RAIL: u16 = 185;
-    pub const DETECTOR_RAIL_ON: u16 = 186;
-    pub const ROPE: u16 = 187;
-    pub const HOOK: u16 = 188;
-    pub const TARGET: u16 = 189;
-    pub const NOTE_TOP: u16 = 191;
+    pub const RAIL_CURVE: Tile = 182;
+    pub const POWERED_RAIL: Tile = 183;
+    pub const POWERED_RAIL_ON: Tile = 184;
+    pub const DETECTOR_RAIL: Tile = 185;
+    pub const DETECTOR_RAIL_ON: Tile = 186;
+    pub const ROPE: Tile = 187;
+    pub const HOOK: Tile = 188;
+    pub const TARGET: Tile = 189;
+    pub const NOTE_TOP: Tile = 191;
     /// Objets de la cuisine et de la ferme : ITEM_MORE + (id - 320).
-    pub const ITEM_MORE: u16 = 192;
-    pub const SOY0: u16 = 224; // 224..=227
-    pub const TEA0: u16 = 228; // 228..=231
-    pub const STEM0: u16 = 232; // 232..=235
-    pub const KABOCHA_SIDE: u16 = 236;
-    pub const KABOCHA_TOP: u16 = 237;
-    pub const BAMBOO: u16 = 238;
-    pub const COMPOST_SIDE: u16 = 240;
-    pub const COMPOST_TOP: u16 = 241;
-    pub const COMPOST_FULL: u16 = 242;
-    pub const SMOKER_FRONT: u16 = 243;
-    pub const SMOKER_ON: u16 = 244;
-    pub const SMOKER_SIDE: u16 = 245;
-    pub const IRORI_TOP: u16 = 246;
-    pub const IRORI_ON: u16 = 247;
-    pub const IRORI_SIDE: u16 = 248;
-    pub const SLATE: u16 = 62;
-    pub const BASALT: u16 = 63;
-    pub const COBWEB: u16 = 190;
-    pub const CEDAR_LEAVES: u16 = 217;
-    pub const MAPLE_LEAVES: u16 = 218;
-    pub const MOSS: u16 = 219;
-    pub const GLOW_MOSS: u16 = 220;
-    pub const STALACTITE: u16 = 221;
-    pub const STALAGMITE: u16 = 222;
-    pub const CRYSTAL: u16 = 223;
-    pub const LOTUS: u16 = 249;
-    pub const SPAWNER: u16 = 250;
+    pub const ITEM_MORE: Tile = 192;
+    pub const SOY0: Tile = 224; // 224..=227
+    pub const TEA0: Tile = 228; // 228..=231
+    pub const STEM0: Tile = 232; // 232..=235
+    pub const KABOCHA_SIDE: Tile = 236;
+    pub const KABOCHA_TOP: Tile = 237;
+    pub const BAMBOO: Tile = 238;
+    pub const COMPOST_SIDE: Tile = 240;
+    pub const COMPOST_TOP: Tile = 241;
+    pub const COMPOST_FULL: Tile = 242;
+    pub const SMOKER_FRONT: Tile = 243;
+    pub const SMOKER_ON: Tile = 244;
+    pub const SMOKER_SIDE: Tile = 245;
+    pub const IRORI_TOP: Tile = 246;
+    pub const IRORI_ON: Tile = 247;
+    pub const IRORI_SIDE: Tile = 248;
+    pub const SLATE: Tile = 62;
+    pub const BASALT: Tile = 63;
+    pub const COBWEB: Tile = 190;
+    pub const CEDAR_LEAVES: Tile = 217;
+    pub const MAPLE_LEAVES: Tile = 218;
+    pub const MOSS: Tile = 219;
+    pub const GLOW_MOSS: Tile = 220;
+    pub const STALACTITE: Tile = 221;
+    pub const STALAGMITE: Tile = 222;
+    pub const CRYSTAL: Tile = 223;
+    pub const LOTUS: Tile = 249;
+    pub const SPAWNER: Tile = 250;
     /// Minerais pris dans l'ardoise : charbon, fer, or, diamant, reiseki.
-    pub const SLATE_ORE0: u16 = 251;
+    pub const SLATE_ORE0: Tile = 251;
     // Tuiles logees a droite des modeles (lignes 12 et 13 de l'atlas).
-    pub const CRIMSON_MOSS: u16 = 1011;
-    pub const SOUL_SAND: u16 = 1012;
-    pub const ONIBI: u16 = 1013;
-    pub const BONE_BLOCK: u16 = 1014;
-    pub const SATETSU: u16 = 408;
-    pub const ABYSS_GOLD: u16 = 409;
-    pub const WISTERIA: u16 = 410;
+    pub const CRIMSON_MOSS: Tile = 1011;
+    pub const SOUL_SAND: Tile = 1012;
+    pub const ONIBI: Tile = 1013;
+    pub const BONE_BLOCK: Tile = 1014;
+    pub const SATETSU: Tile = 408;
+    pub const ABYSS_GOLD: Tile = 409;
+    pub const WISTERIA: Tile = 410;
     /// Voile du torii allume.
-    pub const VEIL: u16 = 411;
-    pub const GATEWAY: u16 = 412;
-    pub const VERMILION: u16 = 413;
-    pub const ENCHANT_TOP: u16 = 414;
-    pub const ENCHANT_SIDE: u16 = 415;
-    pub const BOOKSHELF: u16 = 416;
-    pub const ANVIL: u16 = 417;
-    pub const PALISADE: u16 = 1015;
-    pub const LADDER: u16 = 1016;
-    pub const TATAMI: u16 = 1017;
+    pub const VEIL: Tile = 411;
+    pub const GATEWAY: Tile = 412;
+    pub const VERMILION: Tile = 413;
+    pub const ENCHANT_TOP: Tile = 414;
+    pub const ENCHANT_SIDE: Tile = 415;
+    pub const BOOKSHELF: Tile = 416;
+    pub const ANVIL: Tile = 417;
+    pub const PALISADE: Tile = 1015;
+    pub const LADDER: Tile = 1016;
+    pub const TATAMI: Tile = 1017;
     /// Coeurs teintes par les effets : poison (vert), malediction (noir), absorption (dore).
-    pub const HEART_POISON: u16 = 1018;
-    pub const HEART_WITHER: u16 = 1019;
-    pub const HEART_GOLD: u16 = 1020;
-    pub const FIRE: u16 = 1021;
+    pub const HEART_POISON: Tile = 1018;
+    pub const HEART_WITHER: Tile = 1019;
+    pub const HEART_GOLD: Tile = 1020;
+    pub const FIRE: Tile = 1021;
     /// Papier washi, livre, makimono.
-    pub const ITEM_LORE: [u16; 3] = [292, 293, 294];
+    pub const ITEM_LORE: [Tile; 3] = [292, 293, 294];
     // Les tuiles 320 a 383 restent vides : les textures des modeles d'objets y ont une rangee de plus.
     /// La meule : sa pierre (cotes) et son bati (dessus et dessous).
-    pub const TOISHI: u16 = 295;
-    pub const TOISHI_TOP: u16 = 296;
+    pub const TOISHI: Tile = 295;
+    pub const TOISHI_TOP: Tile = 296;
     /// L'enclume ebrechee puis endommagee.
-    pub const ANVIL_CHIPPED: u16 = 297;
-    pub const ANVIL_DAMAGED: u16 = 298;
+    pub const ANVIL_CHIPPED: Tile = 297;
+    pub const ANVIL_DAMAGED: Tile = 298;
     /// Remedes : dix-sept objets a la suite (tokkuri, fioles, ingredients).
-    pub const ITEM_ALCHEMY: u16 = 480;
-    pub const YAKUEN: u16 = 497;
-    pub const YAKUEN_TOP: u16 = 498;
+    pub const ITEM_ALCHEMY: Tile = 480;
+    pub const YAKUEN: Tile = 497;
+    pub const YAKUEN_TOP: Tile = 498;
     /// Le reishi a trois ages (petit, moyen, mur).
-    pub const REISHI0: u16 = 499;
-    pub const MOCHI_BLOCK: u16 = 502;
-    pub const MIZUAME_BLOCK: u16 = 503;
+    pub const REISHI0: Tile = 499;
+    pub const MOCHI_BLOCK: Tile = 502;
+    pub const MIZUAME_BLOCK: Tile = 503;
     /// Plateau leger (dore), tansu a clochette, porte de kura, minerai de reiseki allume (et dans l'ardoise).
-    pub const LIGHT_PLATE: u16 = 299;
-    pub const TRAPPED_CHEST: u16 = 300;
-    pub const IRON_DOOR: u16 = 301;
-    pub const VOLT_ORE_LIT: u16 = 302;
-    pub const VOLT_ORE_LIT_SLATE: u16 = 303;
+    pub const LIGHT_PLATE: Tile = 299;
+    pub const TRAPPED_CHEST: Tile = 300;
+    pub const IRON_DOOR: Tile = 301;
+    pub const VOLT_ORE_LIT: Tile = 302;
+    pub const VOLT_ORE_LIT_SLATE: Tile = 303;
     /// Satokibi, shiitake, beni-tengu-take, fleur de saboten, terre labouree humide.
-    pub const SATOKIBI: u16 = 421;
-    pub const SHIITAKE: u16 = 422;
-    pub const BENITENGU: u16 = 423;
-    pub const CACTUS_FLOWER: u16 = 448;
-    pub const FARMLAND_WET: u16 = 449;
+    pub const SATOKIBI: Tile = 421;
+    pub const SHIITAKE: Tile = 422;
+    pub const BENITENGU: Tile = 423;
+    pub const CACTUS_FLOWER: Tile = 448;
+    pub const FARMLAND_WET: Tile = 449;
     /// Kama : flanc et rebord.
-    pub const KAMA_SIDE: u16 = 450;
-    pub const KAMA_TOP: u16 = 451;
+    pub const KAMA_SIDE: Tile = 450;
+    pub const KAMA_TOP: Tile = 451;
     /// Kombu, et les flancs et le dessus du bloc de nori.
-    pub const KOMBU: u16 = 452;
-    pub const NORI_BLOCK_SIDE: u16 = 453;
-    pub const NORI_BLOCK_TOP: u16 = 454;
+    pub const KOMBU: Tile = 452;
+    pub const NORI_BLOCK_SIDE: Tile = 453;
+    pub const NORI_BLOCK_TOP: Tile = 454;
     /// Troisieme page de l'atlas : ses tuiles commencent a 2048. Les huit premieres rangees (2048 a 2303)
     /// portent les nouveaux blocs (2048 a 2175) et les icones des nouveaux objets (ITEM_EXTRA, 2176 a 2303).
-    pub const PAGE3: u16 = 2048;
-    pub const ITEM_EXTRA: u16 = PAGE3 + 128;
+    pub const PAGE3: Tile = 2048;
+    pub const ITEM_EXTRA: Tile = PAGE3 + 128;
     /// Nid de mitsubachi, su-bako et bloc de cire, sur la troisieme page.
-    pub const NEST_FRONT: u16 = PAGE3;
-    pub const NEST_FRONT_HONEY: u16 = PAGE3 + 1;
-    pub const NEST_SIDE: u16 = PAGE3 + 2;
-    pub const NEST_TOP: u16 = PAGE3 + 3;
-    pub const HIVE_FRONT: u16 = PAGE3 + 4;
-    pub const HIVE_FRONT_HONEY: u16 = PAGE3 + 5;
-    pub const HIVE_SIDE: u16 = PAGE3 + 6;
-    pub const HIVE_TOP: u16 = PAGE3 + 7;
-    pub const WAX_BLOCK: u16 = PAGE3 + 8;
-    pub const DISPENSER_FRONT: u16 = PAGE3 + 9;
-    pub const ARTISAN_FRONT: u16 = PAGE3 + 10;
-    pub const ARTISAN_SIDE: u16 = PAGE3 + 11;
-    pub const ARTISAN_TOP: u16 = PAGE3 + 12;
-    pub const ACTIVATOR_RAIL: u16 = PAGE3 + 13;
-    pub const ACTIVATOR_RAIL_ON: u16 = PAGE3 + 14;
+    pub const NEST_FRONT: Tile = PAGE3;
+    pub const NEST_FRONT_HONEY: Tile = PAGE3 + 1;
+    pub const NEST_SIDE: Tile = PAGE3 + 2;
+    pub const NEST_TOP: Tile = PAGE3 + 3;
+    pub const HIVE_FRONT: Tile = PAGE3 + 4;
+    pub const HIVE_FRONT_HONEY: Tile = PAGE3 + 5;
+    pub const HIVE_SIDE: Tile = PAGE3 + 6;
+    pub const HIVE_TOP: Tile = PAGE3 + 7;
+    pub const WAX_BLOCK: Tile = PAGE3 + 8;
+    pub const DISPENSER_FRONT: Tile = PAGE3 + 9;
+    pub const ARTISAN_FRONT: Tile = PAGE3 + 10;
+    pub const ARTISAN_SIDE: Tile = PAGE3 + 11;
+    pub const ARTISAN_TOP: Tile = PAGE3 + 12;
+    pub const ACTIVATOR_RAIL: Tile = PAGE3 + 13;
+    pub const ACTIVATOR_RAIL_ON: Tile = PAGE3 + 14;
     /// Botte de wara : flancs (les liens) et bouts.
-    pub const WARA_SIDE: u16 = PAGE3 + 15;
-    pub const WARA_TOP: u16 = PAGE3 + 16;
+    pub const WARA_SIDE: Tile = PAGE3 + 15;
+    pub const WARA_TOP: Tile = PAGE3 + 16;
     /// Minerai d'akagane, dans la pierre et dans l'ardoise.
-    pub const COPPER_ORE: u16 = PAGE3 + 17;
-    pub const SLATE_COPPER_ORE: u16 = PAGE3 + 18;
+    pub const COPPER_ORE: Tile = PAGE3 + 17;
+    pub const SLATE_COPPER_ORE: Tile = PAGE3 + 18;
     /// Blocs de minerai brut (fer, or, akagane), puis blocs d'or, de diamant et de charbon.
-    pub const RAW_IRON_BLOCK: u16 = PAGE3 + 19;
-    pub const RAW_GOLD_BLOCK: u16 = PAGE3 + 20;
-    pub const RAW_COPPER_BLOCK: u16 = PAGE3 + 21;
-    pub const GOLD_BLOCK: u16 = PAGE3 + 22;
-    pub const DIAMOND_BLOCK: u16 = PAGE3 + 23;
-    pub const COAL_BLOCK: u16 = PAGE3 + 24;
+    pub const RAW_IRON_BLOCK: Tile = PAGE3 + 19;
+    pub const RAW_GOLD_BLOCK: Tile = PAGE3 + 20;
+    pub const RAW_COPPER_BLOCK: Tile = PAGE3 + 21;
+    pub const GOLD_BLOCK: Tile = PAGE3 + 22;
+    pub const DIAMOND_BLOCK: Tile = PAGE3 + 23;
+    pub const COAL_BLOCK: Tile = PAGE3 + 24;
     /// L'akagane ouvrage : huit tuiles par etat de patine (bloc, taille, cisele, grille, puis l'ampoule eteinte,
     /// allumee, eteinte alimentee, allumee alimentee).
-    pub const COPPER0: u16 = PAGE3 + 25;
+    pub const COPPER0: Tile = PAGE3 + 25;
     /// Suite de l'akagane ouvrage : cinq tuiles par patine (koshi, maillons debout, maillons couches, face du
     /// tsuri-doro, icone du hiraishin).
-    pub const COPPER1: u16 = PAGE3 + 57;
-    pub const IRON_BARS: u16 = PAGE3 + 77;
-    pub const IRON_CHAIN: u16 = PAGE3 + 78;
-    pub const IRON_CHAIN_SIDE: u16 = PAGE3 + 79;
-    pub const LANTERN: u16 = PAGE3 + 80;
-    pub const COPPER_TORCH: u16 = PAGE3 + 81;
+    pub const COPPER1: Tile = PAGE3 + 57;
+    pub const IRON_BARS: Tile = PAGE3 + 77;
+    pub const IRON_CHAIN: Tile = PAGE3 + 78;
+    pub const IRON_CHAIN_SIDE: Tile = PAGE3 + 79;
+    pub const LANTERN: Tile = PAGE3 + 80;
+    pub const COPPER_TORCH: Tile = PAGE3 + 81;
     /// Hauts des portes fusuma et de kura (leurs bas sont DOOR et IRON_DOOR).
-    pub const DOOR_TOP: u16 = PAGE3 + 82;
-    pub const IRON_DOOR_TOP: u16 = PAGE3 + 83;
+    pub const DOOR_TOP: Tile = PAGE3 + 82;
+    pub const IRON_DOOR_TOP: Tile = PAGE3 + 83;
     /// Portes et trappe d'akagane : trois tuiles par patine (bas, haut, trappe).
-    pub const COPPER_DOOR0: u16 = PAGE3 + 84;
-    pub const TRAPDOOR: u16 = PAGE3 + 96;
-    pub const IRON_TRAPDOOR: u16 = PAGE3 + 97;
+    pub const COPPER_DOOR0: Tile = PAGE3 + 84;
+    pub const TRAPDOOR: Tile = PAGE3 + 96;
+    pub const IRON_TRAPDOOR: Tile = PAGE3 + 97;
     /// Icones des portes entieres : fusuma, kura, puis akagane par patine.
-    pub const DOOR_ICONS: u16 = PAGE3 + 98;
+    pub const DOOR_ICONS: Tile = PAGE3 + 98;
     /// Tansu d'akagane, une tuile par patine.
-    pub const COPPER_CHEST0: u16 = PAGE3 + 104;
+    pub const COPPER_CHEST0: Tile = PAGE3 + 104;
     /// Visage de la kabocha sculptee, eteint et allume (kabocha-chochin).
-    pub const KABOCHA_FACE: u16 = PAGE3 + 108;
-    pub const KABOCHA_LIT: u16 = PAGE3 + 109;
+    pub const KABOCHA_FACE: Tile = PAGE3 + 108;
+    pub const KABOCHA_LIT: Tile = PAGE3 + 109;
     /// Quatrieme page de l'atlas (tuiles 3072 a 4095) : les blocs teints. Ses seize premieres rangees (3072 a 3583)
     /// portent des tuiles ; le bas est aux modeles d'objets et a la police (voir `items3d` et `atlas` du client).
-    pub const PAGE4: u16 = 3072;
+    pub const PAGE4: Tile = 3072;
     /// La cinquieme page : les familles de pierre (`crate::ishi`), puis ce qui viendra.
-    pub const PAGE5: u16 = 4096;
+    pub const PAGE5: Tile = 4096;
     /// La fourrure, une tuile par couleur (la blanche comprise).
-    pub const DYED_WOOL: u16 = PAGE4;
+    pub const DYED_WOOL: Tile = PAGE4;
     /// Les petites fleurs (`flowers`), dans l'ordre de leur plage.
-    pub const FLOWERS: u16 = PAGE4 + 16;
+    pub const FLOWERS: Tile = PAGE4 + 16;
     /// Les grandes fleurs : bas puis haut de chacune.
-    pub const TALL_FLOWERS: u16 = PAGE4 + 28;
+    pub const TALL_FLOWERS: Tile = PAGE4 + 28;
     /// Les petales de sakura, un a quatre.
-    pub const PETALS: u16 = PAGE4 + 36;
+    pub const PETALS: Tile = PAGE4 + 36;
     /// La litiere ochiba : une, deux et trois feuilles (`OCHIBA`), quatre (`OCHIBA4`), dans des places libres.
-    pub const OCHIBA: u16 = PAGE4 + 45;
-    pub const OCHIBA4: u16 = PAGE4 + 159;
+    pub const OCHIBA: Tile = PAGE4 + 45;
+    pub const OCHIBA4: Tile = PAGE4 + 159;
     /// Minerai de gunjo, dans la pierre et dans l'ardoise, puis le bloc de gunjo.
-    pub const GUNJO_ORE: u16 = PAGE4 + 40;
-    pub const SLATE_GUNJO_ORE: u16 = PAGE4 + 41;
-    pub const GUNJO_BLOCK: u16 = PAGE4 + 42;
+    pub const GUNJO_ORE: Tile = PAGE4 + 40;
+    pub const SLATE_GUNJO_ORE: Tile = PAGE4 + 41;
+    pub const GUNJO_BLOCK: Tile = PAGE4 + 42;
     /// L'argile nendo et la terre cuite suyaki.
-    pub const NENDO: u16 = PAGE4 + 43;
-    pub const SUYAKI: u16 = PAGE4 + 44;
+    pub const NENDO: Tile = PAGE4 + 43;
+    pub const SUYAKI: Tile = PAGE4 + 44;
     /// La paroi shoji teinte, une tuile par couleur.
-    pub const DYED_GLASS: u16 = PAGE4 + 48;
+    pub const DYED_GLASS: Tile = PAGE4 + 48;
     /// Le raku, le carreau d'Arita, la poudre de shikkui et le shikkui : une tuile par couleur.
-    pub const RAKU: u16 = PAGE4 + 64;
-    pub const ARITA: u16 = PAGE4 + 80;
-    pub const SHIKKUI_POWDER: u16 = PAGE4 + 96;
-    pub const SHIKKUI: u16 = PAGE4 + 112;
+    pub const RAKU: Tile = PAGE4 + 64;
+    pub const ARITA: Tile = PAGE4 + 80;
+    pub const SHIKKUI_POWDER: Tile = PAGE4 + 96;
+    pub const SHIKKUI: Tile = PAGE4 + 112;
     /// Le futon : la couette kakebuton de chaque couleur, puis le matelas shikibuton et l'oreiller makura.
-    pub const FUTON_QUILT: u16 = PAGE4 + 128;
-    pub const FUTON_MATTRESS: u16 = PAGE4 + 144;
-    pub const FUTON_PILLOW: u16 = PAGE4 + 145;
+    pub const FUTON_QUILT: Tile = PAGE4 + 128;
+    pub const FUTON_MATTRESS: Tile = PAGE4 + 144;
+    pub const FUTON_PILLOW: Tile = PAGE4 + 145;
     /// La natte goza : sa paille tressee, et son oreiller de paille roulee.
-    pub const GOZA: u16 = PAGE4 + 146;
-    pub const GOZA_PILLOW: u16 = PAGE4 + 147;
+    pub const GOZA: Tile = PAGE4 + 146;
+    pub const GOZA_PILLOW: Tile = PAGE4 + 147;
     /// La meche d'une bougie, eteinte puis allumee (sa flamme).
-    pub const CANDLE_WICK: u16 = PAGE4 + 148;
-    pub const CANDLE_FLAME: u16 = PAGE4 + 149;
+    pub const CANDLE_WICK: Tile = PAGE4 + 148;
+    pub const CANDLE_FLAME: Tile = PAGE4 + 149;
     /// Les icones de la natte goza (roulee) et de la bougie de cire nue, puis la cire nue.
-    pub const GOZA_ICON: u16 = PAGE4 + 150;
-    pub const ROSOKU_ICON: u16 = PAGE4 + 151;
-    pub const ROSOKU: u16 = PAGE4 + 152;
+    pub const GOZA_ICON: Tile = PAGE4 + 150;
+    pub const ROSOKU_ICON: Tile = PAGE4 + 151;
+    pub const ROSOKU: Tile = PAGE4 + 152;
     /// Les bouts de l'oreiller makura et de l'oreiller de paille de la natte.
-    pub const FUTON_PILLOW_END: u16 = PAGE4 + 153;
-    pub const GOZA_PILLOW_END: u16 = PAGE4 + 154;
+    pub const FUTON_PILLOW_END: Tile = PAGE4 + 153;
+    pub const GOZA_PILLOW_END: Tile = PAGE4 + 154;
     /// Le metier hataori : son dessus, ses cotes et sa face ; puis la hampe laquee des bannieres nobori.
-    pub const LOOM_TOP: u16 = PAGE4 + 155;
-    pub const LOOM_SIDE: u16 = PAGE4 + 156;
-    pub const LOOM_FRONT: u16 = PAGE4 + 157;
-    pub const BANNER_POLE: u16 = PAGE4 + 158;
+    pub const LOOM_TOP: Tile = PAGE4 + 155;
+    pub const LOOM_SIDE: Tile = PAGE4 + 156;
+    pub const LOOM_FRONT: Tile = PAGE4 + 157;
+    pub const BANNER_POLE: Tile = PAGE4 + 158;
     /// Les icones des futons (plies), la cire des bougies teintes et leurs icones : une tuile par couleur.
-    pub const FUTON_ICONS: u16 = PAGE4 + 160;
-    pub const CANDLES: u16 = PAGE4 + 176;
-    pub const CANDLE_ICONS: u16 = PAGE4 + 192;
+    pub const FUTON_ICONS: Tile = PAGE4 + 160;
+    pub const CANDLES: Tile = PAGE4 + 176;
+    pub const CANDLE_ICONS: Tile = PAGE4 + 192;
     /// Les icones des bannieres nobori, une par couleur.
-    pub const BANNER_ICONS: u16 = PAGE4 + 208;
+    pub const BANNER_ICONS: Tile = PAGE4 + 208;
     /// Les essences de bois : seize tuiles par essence, a la suite (rangees 7 a 15 de la page ; voir
     /// `woods::tile_of`).
-    pub const WOOD0: u16 = PAGE4 + 224;
+    pub const WOOD0: Tile = PAGE4 + 224;
     /// Les etoffes des bannieres a motifs, que le client peint a mesure qu'il en voit : `DESIGN_SLOTS` cases d'une
     /// tuile de large et deux de haut, en quatre bandes de trente-deux (rangees de tuiles 22 a 29 de la page, sous
     /// les modeles d'objets).
     /// Les images des barques des autres essences : seize funes, puis seize funes a malle.
-    pub const ITEM_FUNE_WOODS: u16 = PAGE4 + 384;
+    pub const ITEM_FUNE_WOODS: Tile = PAGE4 + 384;
     /// Les images des panneaux : seize kanban, puis seize ema, par essence.
-    pub const SIGN_ICONS: u16 = PAGE4 + 416;
+    pub const SIGN_ICONS: Tile = PAGE4 + 416;
     /// Les images des objets ajoutes apres les barques (`items::LATE_BASE`) : seize places (la suite a `ITEM_LATE2`).
-    pub const ITEM_LATE: u16 = PAGE4 + 448;
+    pub const ITEM_LATE: Tile = PAGE4 + 448;
     /// Les seize tuiles du bambou (`woods::tile_of`) : sa botte, ses planches, sa mosaique, ses portes.
-    pub const TAKE0: u16 = PAGE4 + 464;
+    pub const TAKE0: Tile = PAGE4 + 464;
     /// Les plantes venues ensuite (rangee 15 de la page) : kuro-higanbana, kagaribibana, gekka bijin eclos et
     /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama, ses spores, la liane tsuta, le bout de
     /// la liane hozuki (nu, mur), la liane hozuki (nue, mure), la peau des chapeaux de shiitake et de beni-tengu geants, celle du pied, leur chair, le lichen hotaru, les herbes de `kusa` (warabi, kaya bas et haut, zenmai bas et haut, kareki, sasa,
     /// kareshiba, kare-susuki, hotarubukuro).
-    pub const FLORA0: u16 = PAGE4 + 480;
+    pub const FLORA0: Tile = PAGE4 + 480;
     /// La suite des plantes, au bout des nouveaux blocs de la troisieme page (18 places) : le satsuki (dessus,
     /// cotes), le satsuki en fleurs (dessus, cotes), leurs tiges, leurs feuillages (simple, en fleurs), la terre a
     /// racines et les racines pendantes ; le fuki (bas, haut), la feuille de l'akita-buki (dessus, dessous et
     /// tranche), sa tige ; la cabosse de kakao a ses trois ages, sa queue.
-    pub const FLORA1: u16 = PAGE3 + 110;
+    pub const FLORA1: Tile = PAGE3 + 110;
     /// Les plantes suivantes, sur la troisieme page juste apres les icones des objets `EXTRA_BASE..EXTRA_END`
     /// (`ITEM_EXTRA` + 76), jusqu'au bout de ses huit rangees de tuiles (52 places) : la haigoke (bloc, tapis, pan
     /// bas, pan haut, pan du tapis du haut, pendante, son bout).
-    pub const FLORA2: u16 = ITEM_EXTRA + 76;
+    pub const FLORA2: Tile = ITEM_EXTRA + 76;
     /// Les pierres des familles `ishi` : au bas de la troisieme page, sous les icones des objets (rangees 23 a 31,
     /// 288 places).
-    pub const ISHI0: u16 = PAGE5;
+    pub const ISHI0: Tile = PAGE5;
     /// La tama du Ryujin, apres les pierres des familles `ishi`.
-    pub const RYU_TAMA: u16 = ISHI0 + 61;
+    pub const RYU_TAMA: Tile = ISHI0 + 61;
     /// Les jūbako, nu puis teints : dix-sept tuiles de laque.
-    pub const JUBAKO: u16 = ISHI0 + 62;
+    pub const JUBAKO: Tile = ISHI0 + 62;
     /// Le crane de gashadokuro : son visage au sol, adosse, son crane nu.
-    pub const DOKURO: u16 = ISHI0 + 79;
+    pub const DOKURO: Tile = ISHI0 + 79;
     /// Le bloc de koban, celui de tamahagane, le coeur du phare tōrō, sa lanterne de cristal.
-    pub const TORO: u16 = ISHI0 + 82;
+    pub const TORO: Tile = ISHI0 + 82;
     /// La sasayaki-goke : la mousse ; le dessus et le flanc du mimi-goke, ses vrilles au repos, eveillees ; le
     /// cristal de l'accorde ; le flanc et les machoires du sakebi-goke ; le dessus et le flanc de la haha-goke.
-    pub const SASAYAKI: u16 = ISHI0 + 86;
+    pub const SASAYAKI: Tile = ISHI0 + 86;
     /// Le shinbitsu : sa face, son dessus, son flanc.
-    pub const SHINBITSU: u16 = ISHI0 + 96;
+    pub const SHINBITSU: Tile = ISHI0 + 96;
     /// Les briques celestes, le jade lilas, le pilier de jade lilas (bout, flanc), le shakujo celeste.
-    pub const CELESTE_BRIQUES: u16 = ISHI0 + 99;
-    pub const JADE: u16 = ISHI0 + 100;
-    pub const JADE_PILIER: u16 = ISHI0 + 101;
-    pub const SHAKUJO: u16 = ISHI0 + 103;
+    pub const CELESTE_BRIQUES: Tile = ISHI0 + 99;
+    pub const JADE: Tile = ISHI0 + 100;
+    pub const JADE_PILIER: Tile = ISHI0 + 101;
+    pub const SHAKUJO: Tile = ISHI0 + 103;
     /// La glycine celeste : sa tige, son bouton, son bouton fane.
-    pub const GLYCINE: u16 = ISHI0 + 104;
+    pub const GLYCINE: Tile = ISHI0 + 104;
     /// La jishaku-ishi : son dessus, son flanc.
-    pub const JISHAKU: u16 = ISHI0 + 107;
+    pub const JISHAKU: Tile = ISHI0 + 107;
     /// L'ezu-dai : dessus, flanc, facade.
-    pub const EZUDAI: u16 = ISHI0 + 109;
+    pub const EZUDAI: Tile = ISHI0 + 109;
     /// Les coraux sango, dans l'ordre de leurs blocs (`crate::sango`) : trente tuiles apres les cases des cartes.
-    pub const SANGO: u16 = ISHI0 + 192;
+    pub const SANGO: Tile = ISHI0 + 192;
     /// La lanterne de Ryugu (les pierres de Ryugu sont en ISHI0 + 112 a 114, voir `crate::ishi`).
-    pub const RYUGU_TORO: u16 = ISHI0 + 115;
+    pub const RYUGU_TORO: Tile = ISHI0 + 115;
     /// Le kaimen, sec et gorge d'eau.
-    pub const KAIMEN: u16 = ISHI0 + 116;
+    pub const KAIMEN: Tile = ISHI0 + 116;
     /// Le kanju, endormi et eveille.
-    pub const KANJU: u16 = ISHI0 + 118;
+    pub const KANJU: Tile = ISHI0 + 118;
     /// Les umi-hotaru : flanc, dessus ; la roche ardente.
-    pub const UMIHOTARU: u16 = ISHI0 + 120;
-    pub const ARDENT: u16 = ISHI0 + 122;
+    pub const UMIHOTARU: Tile = ISHI0 + 120;
+    pub const ARDENT: Tile = ISHI0 + 122;
     /// La roche de shōnyū, et les concretions qui en sont faites.
-    pub const SHONYU: u16 = ISHI0 + 123;
+    pub const SHONYU: Tile = ISHI0 + 123;
     /// Le suishō : son bloc, sa roche-mere, son cristal, le kage-shōji ; les images des trois pousses.
-    pub const SUISHO_BLOCK: u16 = ISHI0 + 124;
-    pub const BUDDING: u16 = ISHI0 + 125;
-    pub const SUISHO_CRYSTAL: u16 = ISHI0 + 126;
-    pub const KAGE_SHOJI: u16 = ISHI0 + 127;
+    pub const SUISHO_BLOCK: Tile = ISHI0 + 124;
+    pub const BUDDING: Tile = ISHI0 + 125;
+    pub const SUISHO_CRYSTAL: Tile = ISHI0 + 126;
+    pub const KAGE_SHOJI: Tile = ISHI0 + 127;
     /// Les images des trois pousses et du cristal de roche (ISHI0 + 224 a 227).
-    pub const BUD_ICONS: u16 = ISHI0 + 224;
+    pub const BUD_ICONS: Tile = ISHI0 + 224;
     /// La sasayaki-suji, les veines de la mousse des murmures.
-    pub const SUJI: u16 = ISHI0 + 228;
+    pub const SUJI: Tile = ISHI0 + 228;
     /// La funki-ishi : son flanc, son dessus ; l'iō-toge en main.
-    pub const FUNKI: u16 = ISHI0 + 229;
-    pub const TOGE_ICON: u16 = ISHI0 + 231;
+    pub const FUNKI: Tile = ISHI0 + 229;
+    pub const TOGE_ICON: Tile = ISHI0 + 231;
     /// Le hachi : son flanc, son dessus (le bord et la terre).
-    pub const HACHI: u16 = ISHI0 + 232;
+    pub const HACHI: Tile = ISHI0 + 232;
     /// L'ashiba : son plancher (dessus), son chant, ses croisillons.
-    pub const ASHIBA: u16 = ISHI0 + 234;
+    pub const ASHIBA: Tile = ISHI0 + 234;
     /// Les tetes (D16c) : pour chacune, son visage au sol, adosse, et le reste ; dans l'ordre de `dokuro::HONE`.
-    pub const HEADS: u16 = ISHI0 + 237;
+    pub const HEADS: Tile = ISHI0 + 237;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
-    pub const KURA0: u16 = PAGE5 + 256;
+    pub const KURA0: Tile = PAGE5 + 256;
     /// La suite des images des objets tardifs (`items::LATE_BASE` + 16 et au-dela) : vingt-quatre places, au
     /// rangement, entre le kendai et les facades du shodana (le kendai reprend `KURA0` + 56 a 58).
-    pub const ITEM_LATE2: u16 = KURA0 + 32;
+    pub const ITEM_LATE2: Tile = KURA0 + 32;
     /// L'amamo : le petit, le bas et le haut du grand, apres les facades du shodana (`KURA0` + 64 a 127) ; pas dans
     /// les places des objets tardifs, que les icones prennent.
-    pub const AMAMO: u16 = KURA0 + 131;
+    pub const AMAMO: Tile = KURA0 + 131;
     /// Les oeufs d'umigame : entiers, fendus une fois, deux fois.
-    pub const UMIGAME_EGG: u16 = KURA0 + 134;
+    pub const UMIGAME_EGG: Tile = KURA0 + 134;
     /// Le frai de gama, a plat sur l'eau.
-    pub const GAMA_TAMAGO: u16 = KURA0 + 137;
+    pub const GAMA_TAMAGO: Tile = KURA0 + 137;
     /// L'oeuf de baku : flanc puis dessus, entier, fendu une fois, deux fois.
-    pub const BAKU_TAMAGO: u16 = KURA0 + 138;
+    pub const BAKU_TAMAGO: Tile = KURA0 + 138;
     /// La suite des images des objets tardifs (`items::LATE_BASE` + 40 et au-dela) : seize places, apres l'oeuf de baku.
-    pub const ITEM_LATE3: u16 = KURA0 + 144;
+    pub const ITEM_LATE3: Tile = KURA0 + 144;
     /// Le bronze du bonsho : son flanc, son dessus.
-    pub const BONSHO: u16 = KURA0 + 160;
+    pub const BONSHO: Tile = KURA0 + 160;
     /// La suite encore (`items::LATE_BASE` + 56 et au-dela) : seize places, apres le bronze du bonsho.
-    pub const ITEM_LATE4: u16 = KURA0 + 162;
+    pub const ITEM_LATE4: Tile = KURA0 + 162;
     /// La suite encore (`items::LATE_BASE` + 72 et au-dela) : seize places, apres celles-ci.
-    pub const ITEM_LATE5: u16 = KURA0 + 178;
+    pub const ITEM_LATE5: Tile = KURA0 + 178;
     /// La decoration (D16), apres les objets tardifs : d'abord la tokonoma (son fond de cuir, son cadre ; ceux de la
     /// hotaru-tokonoma).
-    pub const DECOR0: u16 = KURA0 + 200;
-    pub const TOKONOMA: u16 = DECOR0;
+    pub const DECOR0: Tile = KURA0 + 200;
+    pub const TOKONOMA: Tile = DECOR0;
     /// Le dos et la tranche des kakejiku.
-    pub const KAKEJIKU: u16 = DECOR0 + 4;
+    pub const KAKEJIKU: Tile = DECOR0 + 4;
     /// Les peintures des kakejiku, quatre cases par tuile (seize pixels par bloc, comme dans Minecraft) : les
     /// soixante-quatre premieres tuiles dans la place libre des pierres, la suite apres le dos (`kakejiku::cell`).
-    pub const PAINTINGS: u16 = ISHI0 + 128;
-    pub const PAINTINGS2: u16 = DECOR0 + 5;
+    pub const PAINTINGS: Tile = ISHI0 + 128;
+    pub const PAINTINGS2: Tile = DECOR0 + 5;
     /// Les icones des rekōdo et de leur eclat (`items::LATE_BASE` + 77 et au-dela), apres les peintures.
-    pub const ITEM_LATE6: u16 = DECOR0 + 22;
+    pub const ITEM_LATE6: Tile = DECOR0 + 22;
     /// Le chikuonki : son flanc, son dessus ; puis la note de musique qui s'en echappe.
-    pub const CHIKUONKI: u16 = DECOR0 + 45;
-    pub const ONPU: u16 = DECOR0 + 47;
+    pub const CHIKUONKI: Tile = DECOR0 + 45;
+    pub const ONPU: Tile = DECOR0 + 47;
     /// Les icones du hake et des tessons (`items::LATE_BASE` + 100 et au-dela) : la rangee libre sous les etoffes
     /// des bannieres, au bas de la quatrieme page (sous 4096, comme les icones que l'experience Roblox lit).
-    pub const ITEM_LATE7: u16 = PAGE4 + 960;
+    pub const ITEM_LATE7: Tile = PAGE4 + 960;
     /// L'archeologie, au bas de la sixieme page (sous les modeles de creatures) : le sable a fouiller a ses quatre
     /// usures, puis le gravier.
-    pub const HORI: u16 = PAGE5 + 1024 + 28 * 32;
+    pub const HORI: Tile = PAGE5 + 1024 + 28 * 32;
     /// La jarre haniwa : son flanc nu, son dessus, son dessous ; puis ses vingt-trois flancs ornes, un par tesson.
-    pub const HANIWA: u16 = HORI + 8;
-    pub const HANIWA_FACES: u16 = HANIWA + 3;
+    pub const HANIWA: Tile = HORI + 8;
+    pub const HANIWA_FACES: Tile = HANIWA + 3;
     /// L'icone de la jarre, apres celles des tessons.
-    pub const HANIWA_ICON: u16 = ITEM_LATE7 + 24;
+    pub const HANIWA_ICON: Tile = ITEM_LATE7 + 24;
     /// Le kagami-mochi : son flanc, son dessus, sa coupe, son dessous (apres les flancs ornes de la jarre) ; son
     /// icone, apres celle de la jarre.
-    pub const KAGAMI: u16 = HANIWA_FACES + 23;
-    pub const KAGAMI_ICON: u16 = HANIWA_ICON + 1;
+    pub const KAGAMI: Tile = HANIWA_FACES + 23;
+    pub const KAGAMI_ICON: Tile = HANIWA_ICON + 1;
     /// L'icone du yoroi-kake (`items::LATE_BASE` + 124, dont la place ordinaire est celle de la jarre).
-    pub const YOROI_KAKE_ICON: u16 = ITEM_LATE7 + 26;
+    pub const YOROI_KAKE_ICON: Tile = ITEM_LATE7 + 26;
     /// Les dix-huit gabarits maki-e (`makie`) : la rangee libre de la troisieme page, entre les cases d'objets et les
     /// modeles de creatures qui les suivent (2528 a 2545).
-    pub const MAKIE_ICON: u16 = PAGE3 + 15 * 32;
+    pub const MAKIE_ICON: Tile = PAGE3 + 15 * 32;
     /// Les icones du kekkai et de l'akari (et leurs reperes), a la suite.
-    pub const KEKKAI_ICON: u16 = MAKIE_ICON + 18;
-    pub const AKARI_ICON: u16 = MAKIE_ICON + 19;
+    pub const KEKKAI_ICON: Tile = MAKIE_ICON + 18;
+    pub const AKARI_ICON: Tile = MAKIE_ICON + 19;
     /// L'ema d'invocation : sa plaque et ses motifs, que le client teinte aux couleurs de chaque creature.
-    pub const EMA_ICON: u16 = MAKIE_ICON + 20;
-    pub const EMA_SPOTS: u16 = MAKIE_ICON + 21;
+    pub const EMA_ICON: Tile = MAKIE_ICON + 20;
+    pub const EMA_SPOTS: Tile = MAKIE_ICON + 21;
     /// Le hinagata, une face par mode (Garder, Charger, Coin, Donnee) ; le kuhaku.
-    pub const HINAGATA: u16 = MAKIE_ICON + 22;
-    pub const KUHAKU_ICON: u16 = MAKIE_ICON + 26;
+    pub const HINAGATA: Tile = MAKIE_ICON + 22;
+    pub const KUHAKU_ICON: Tile = MAKIE_ICON + 26;
     /// Le kumiki : son devant (le tenon), ses flancs, son dos.
-    pub const KUMIKI: u16 = MAKIE_ICON + 27;
+    pub const KUMIKI: Tile = MAKIE_ICON + 27;
     /// Le kensa, une face par mode (Depart, Note, Echec, Reussite) ; le shiken, une par etat (pret, en cours, reussi,
     /// echoue) : au bas de la sixieme page, juste avant l'archeologie.
-    pub const KENSA: u16 = PAGE5 + 1024 + 26 * 32 + 12;
-    pub const SHIKEN: u16 = KENSA + 4;
+    pub const KENSA: Tile = PAGE5 + 1024 + 26 * 32 + 12;
+    pub const SHIKEN: Tile = KENSA + 4;
     /// La glace tassee, la glace bleue (voir `crate::kori`).
-    pub const ASSHUKU: u16 = KENSA + 8;
-    pub const AOGORI: u16 = KENSA + 9;
+    pub const ASSHUKU: Tile = KENSA + 8;
+    pub const AOGORI: Tile = KENSA + 9;
     /// La neige poudreuse, et l'image de son seau.
-    pub const KONAYUKI: u16 = KENSA + 10;
-    pub const KONAYUKI_BUCKET_ICON: u16 = KENSA + 11;
+    pub const KONAYUKI: Tile = KENSA + 10;
+    pub const KONAYUKI_BUCKET_ICON: Tile = KENSA + 11;
     /// Le maizōkin, dans la pierre et dans l'ardoise : la rangee libre sous les cases d'objets de la sixieme page,
     /// juste au-dessus de l'archeologie (`HORI`).
-    pub const MAIZOKIN: u16 = PAGE5 + 1024 + 27 * 32;
+    pub const MAIZOKIN: Tile = PAGE5 + 1024 + 27 * 32;
     /// Les blocs de Yomi (`crate::yomi`), dans la place libre de la troisieme page (rangee 22, colonnes 8 a 31) : la
     /// mousse asagi (dessus), les flancs des deux mousses, la terre des ames, le chōchin-take, les pousses, le
     /// minerai de sekiei ; l'icone de l'eclat de sekiei.
-    pub const YOMI0: u16 = PAGE3 + 712;
+    pub const YOMI0: Tile = PAGE3 + 712;
     /// Les tuiles des deux tiges de Yomi (`woods::tile_of`), seize chacune (rangee 23) : leurs places de feuillage, de
     /// pousse, de mosaique et de feuillages de plus portent leurs blocs de reishi (les chapeaux), leurs champignons, leurs racines,
     /// le bout et le corps de leurs lianes.
-    pub const YOMI_WOOD: u16 = PAGE3 + 736;
-    pub const SLATE_MAIZOKIN: u16 = MAIZOKIN + 1;
+    pub const YOMI_WOOD: Tile = PAGE3 + 736;
+    pub const SLATE_MAIZOKIN: Tile = MAIZOKIN + 1;
     /// Le daiza du Chika-jingū : son flanc, son dessus vide, son dessus a l'oeil, son dessous.
-    pub const DAIZA: u16 = MAIZOKIN + 2;
+    pub const DAIZA: Tile = MAIZOKIN + 2;
     /// L'ardoise scellee de la Cite de Kurayami : son dessus (et dessous), son flanc.
-    pub const FUIN: u16 = MAIZOKIN + 6;
+    pub const FUIN: Tile = MAIZOKIN + 6;
     /// L'autel des épreuves : ses flancs (en attente, en eveil, maudit, endormi), son dessus ; le coffre scellé : sa face
     /// (fermee, ouverte, maudite fermee, maudite ouverte), ses flancs (ordinaire, maudit), son dessus ; le cœur de fer.
-    pub const SHIREN: u16 = MAIZOKIN + 8;
-    pub const HOKO: u16 = MAIZOKIN + 13;
-    pub const KAKU: u16 = MAIZOKIN + 20;
+    pub const SHIREN: Tile = MAIZOKIN + 8;
+    pub const HOKO: Tile = MAIZOKIN + 13;
+    pub const KAKU: Tile = MAIZOKIN + 20;
     /// Les icones de la clé du dōjō et de la clé maudite, apres celle de l'Œil de Ryūjin.
-    pub const KAGI_ICON: u16 = ITEM_LATE7 + 28;
+    pub const KAGI_ICON: Tile = ITEM_LATE7 + 28;
     /// L'icone de la hotaru-ya, dans une tuile restee libre de la troisieme page (rangee 9, colonne 8).
-    pub const HOTARU_YA_ICON: u16 = PAGE3 + 296;
+    pub const HOTARU_YA_ICON: Tile = PAGE3 + 296;
     /// G7 : l'ayashii-jiru, la nafuda et les dix-sept bourses kinchaku (rangee 10, colonnes 0 a 18).
-    pub const G7_ICONS: u16 = PAGE3 + 320;
+    pub const G7_ICONS: Tile = PAGE3 + 320;
     /// G7 : le dōdan rouge, le dessus et le flanc du chemin de terre battue, les bouts des trois gama-tōrō, puis
     /// leurs flancs (rangee 10, colonnes 28 a 36).
-    pub const G7_TILES: u16 = PAGE3 + 348;
+    pub const G7_TILES: Tile = PAGE3 + 348;
     /// G7 : les icones des seize zabuton (rangee 11, colonnes 5 a 20).
-    pub const ZABUTON_ICONS: u16 = PAGE3 + 357;
+    pub const ZABUTON_ICONS: Tile = PAGE3 + 357;
     /// G8 : le bout du basalte, la face et le dos du coeur de l'himawari, puis les icones du mouton cru et cuit et du
     /// charbon de bois (rangee 11, colonnes 37 a 42).
-    pub const G8_TILES: u16 = PAGE3 + 373;
+    pub const G8_TILES: Tile = PAGE3 + 373;
     /// G9 : l'oeuf bleu et l'oeuf brun.
-    pub const G9_ICONS: u16 = PAGE3 + 379;
+    pub const G9_ICONS: Tile = PAGE3 + 379;
     /// G10 : le hoshi-momen, ses flancs, ses dessus et son visage a chaque degre (sixieme page, rangee 29, colonnes
     /// 6 a 17), puis l'icone du furoshiki (colonne 18).
-    pub const G10_TILES: u16 = PAGE5 + 1024 + 29 * 32 + 6;
-    pub const FUROSHIKI_ICON: u16 = G10_TILES + 12;
+    pub const G10_TILES: Tile = PAGE5 + 1024 + 29 * 32 + 6;
+    pub const FUROSHIKI_ICON: Tile = G10_TILES + 12;
     /// G17 : les blocs de commande (quatre faces par mode), le shirabe-bō et le meirei-guruma, au bout des deux
     /// dernieres rangees de la sixieme page (colonnes 24 a 31, a droite des cases d'objets) : voir `g17`.
-    pub const G17_TILES: u16 = PAGE5 + 1024 + 30 * 32 + 24;
+    pub const G17_TILES: Tile = PAGE5 + 1024 + 30 * 32 + 24;
     /// La tuile G17 numero `k` : huit sur la rangee 30, les suivantes sur la rangee 31.
-    pub const fn g17(k: u16) -> u16 {
+    pub const fn g17(k: Tile) -> Tile {
         if k < 8 {
             G17_TILES + k
         } else {
@@ -1216,27 +1225,27 @@ pub mod t {
     /// Les blocs des âmes : la lanterne d'onibi, le tsuri-dōrō d'onibi, l'obsidienne en larmes (rangee 9, colonnes
     /// 9 a 11) ; l'irori d'onibi allume, le flanc du tōrō de rappel, son dessus a chaque charge et son dessous
     /// (rangee 9, colonnes 16 a 23).
-    pub const TAMASHII0: u16 = PAGE3 + 297;
-    pub const TAMASHII1: u16 = PAGE3 + 304;
+    pub const TAMASHII0: Tile = PAGE3 + 297;
+    pub const TAMASHII1: Tile = PAGE3 + 304;
     /// L'icone de l'Œil de Ryūjin, apres celle du yoroi-kake.
-    pub const RYUJIN_ME_ICON: u16 = ITEM_LATE7 + 27;
-    pub const DESIGNS: u16 = PAGE4 + 704;
+    pub const RYUJIN_ME_ICON: Tile = ITEM_LATE7 + 27;
+    pub const DESIGNS: Tile = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
-    pub const MOON_GIBBOUS: u16 = 1022;
-    pub const MOON_QUARTER: u16 = 1023;
-    pub const MOON_CRESCENT: u16 = 167;
+    pub const MOON_GIBBOUS: Tile = 1022;
+    pub const MOON_QUARTER: Tile = 1023;
+    pub const MOON_CRESCENT: Tile = 167;
     /// Objets des autres mondes : ITEM_REALM + (id - 372).
-    pub const ITEM_REALM: u16 = 436;
+    pub const ITEM_REALM: Tile = 436;
     /// Pieces d'armure : trois rangees de huit tuiles, a droite des modeles de creatures.
-    pub const ITEM_ARMOR: [u16; 3] = [440, 472, 504];
+    pub const ITEM_ARMOR: [Tile; 3] = [440, 472, 504];
     /// Barre d'armure de l'interface : plastron plein, plastron vide.
-    pub const ARMOR: u16 = 1009;
-    pub const ARMOR_EMPTY: u16 = 1010;
+    pub const ARMOR: Tile = 1009;
+    pub const ARMOR_EMPTY: Tile = 1010;
 
     /// Les tuiles par leur nom, pour les packs de ressources (`textures/blocs/<nom>.png`) : le nom de la constante,
     /// en minuscules. Toute constante de ce module doit y etre (l'essai `noms_des_tuiles` y veille).
-    pub const NAMES: &[(&str, u16)] = &[
+    pub const NAMES: &[(&str, Tile)] = &[
         ("grass_top", GRASS_TOP),
         ("grass_side", GRASS_SIDE),
         ("dirt", DIRT),
@@ -1612,7 +1621,7 @@ pub mod t {
     ];
 
     /// La tuile d'un nom de `NAMES`.
-    pub fn by_name(name: &str) -> Option<u16> {
+    pub fn by_name(name: &str) -> Option<Tile> {
         NAMES.iter().find(|(n, _)| *n == name).map(|(_, t)| *t)
     }
 
@@ -1625,7 +1634,7 @@ pub mod t {
             let source = include_str!("blocks.rs").replace("\r\n", "\n");
             let start = source.find("pub mod t {").unwrap();
             let body = &source[start..start + source[start..].find("\n}\n").unwrap()];
-            let consts: Vec<String> = body.lines().filter_map(|l| l.trim().strip_prefix("pub const ")?.split_once(": u16 =").map(|(n, _)| n.to_lowercase())).collect();
+            let consts: Vec<String> = body.lines().filter_map(|l| l.trim().strip_prefix("pub const ")?.split_once(": Tile =").map(|(n, _)| n.to_lowercase())).collect();
             assert_eq!(consts.len(), super::NAMES.len());
             for c in &consts {
                 assert!(super::NAMES.iter().filter(|(n, _)| n == c).count() == 1, "{c} manque dans NAMES");
@@ -1754,6 +1763,9 @@ pub fn shape(b: B) -> Shape {
 }
 
 fn shape_slow(b: B) -> Shape {
+    if crate::mods::is_mod_block(b) {
+        return if crate::mods::with(b, |d| d.shape) == Some(1) { Shape::Cross } else { Shape::Cube };
+    }
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
@@ -1816,7 +1828,6 @@ fn shape_slow(b: B) -> Shape {
         _ if is_bed(b) => Shape::Bed,
         _ if is_candle(b) => Shape::Candle,
         _ if is_banner(b) => Shape::Banner,
-        _ if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,
         _ => Shape::Cube,
     }
 }
@@ -2243,7 +2254,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
 
 /// Une piece du dessin d'un bloc fait de plusieurs boites qui n'ont pas toutes la meme texture : la boite, ses six
 /// tuiles (dans l'ordre des faces), et vrai pour deux plans en croix (une meche, une flamme) plutot qu'un pave.
-pub type Piece = (Box6, [u16; 6], bool);
+pub type Piece = (Box6, [Tile; 6], bool);
 
 /// La boite d'une piece dessinee le chevet vers +z, en seiziemes, tournee vers le sens `dir` du bloc.
 fn turned(px: [f32; 6], dir: u8) -> Box6 {
@@ -2349,7 +2360,7 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
     // Le saru-no-koshikake : ses consoles, le chapeau dessus.
     // L'ishikiri-dai : son socle de neuf seiziemes, et la lame de sa scie, dans le sens de son regard.
     if b == ISHIKIRI {
-        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        let tiles: [Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
         let blade = if m & 3 < 2 { [1.0, 9.0, 8.0, 15.0, 16.0, 8.0] } else { [8.0, 9.0, 1.0, 8.0, 16.0, 15.0] };
         return vec![([0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0], tiles, false), (blade.map(|v| v / 16.0), [t::KURA0 + 19; 6], true)];
     }
@@ -2404,11 +2415,11 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
     // Le sakebi-goke : son demi-bloc, ses machoires dessus.
     if crate::sasayaki::is(b) {
         use crate::sasayaki as sk;
-        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        let tiles: [Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
         let mut v = vec![(sk::SLAB, tiles, false)];
         if sk::is_sensor(b) {
             let lit = sk::phase(m) == sk::ACTIVE;
-            v.push(([3.0 / 16.0, 0.5, 3.0 / 16.0, 13.0 / 16.0, 1.0, 13.0 / 16.0], [t::SASAYAKI + 3 + lit as u16; 6], true));
+            v.push(([3.0 / 16.0, 0.5, 3.0 / 16.0, 13.0 / 16.0, 1.0, 13.0 / 16.0], [t::SASAYAKI + 3 + lit as Tile; 6], true));
         }
         if b == sk::MIMI_CHOSEI {
             v.push(([6.0 / 16.0, 0.5, 6.0 / 16.0, 10.0 / 16.0, 14.0 / 16.0, 10.0 / 16.0], [t::SASAYAKI + 5; 6], false));
@@ -2417,32 +2428,32 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
     }
     // Le hoshi-momen : son pave, plus gonfle a chaque degre.
     if b == crate::momen::HOSHI_MOMEN {
-        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        let tiles: [Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
         return vec![(crate::momen::BOX.map(|v| v / 16.0), tiles, false)];
     }
     // L'oeuf de baku : son pave, plus fendu a chaque degre.
     if b == BAKU_TAMAGO {
-        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        let tiles: [Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
         return vec![(BAKU_EGG_BOX.map(|v| v / 16.0), tiles, false)];
     }
     // Les oeufs d'umigame : un pave par oeuf, plus fendu a chaque degre.
     if b == UMIGAME_TAMAGO {
-        let shell = [t::UMIGAME_EGG + crate::umigame::hatch(m) as u16; 6];
+        let shell = [t::UMIGAME_EGG + crate::umigame::hatch(m) as Tile; 6];
         return crate::umigame::egg_boxes(m).into_iter().map(|bx| (bx.map(|v| v / 16.0), shell, false)).collect();
     }
     if b == SARU {
-        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        let tiles: [Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
         return crate::saru::boxes(m).into_iter().map(|bx| (bx, tiles, false)).collect();
     }
     // La cabosse de kakao : son pave, et sa queue, un plan a plat jusqu'au tronc.
     if b == KAKAO {
-        let pod = [t::FLORA1 + 14 + crate::kakao::age(m) as u16; 6];
+        let pod = [t::FLORA1 + 14 + crate::kakao::age(m) as Tile; 6];
         return vec![(crate::kakao::pod_box(m), pod, false), (crate::kakao::stem_box(m), [t::FLORA1 + 17; 6], true)];
     }
     // Le satsuki : son pave de feuilles sur la moitie haute, et ses tiges, deux plans a plat en croix dessous.
     if shape(b) == Shape::Bush {
         let stems = [t::FLORA1 + 4; 6];
-        let leafy: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        let leafy: [Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
         return vec![
             ([0.0, 0.5, 0.0, 1.0, 1.0, 1.0], leafy, false),
             ([0.0, 0.0, 0.5, 1.0, 0.5, 0.5], stems, true),
@@ -2467,7 +2478,7 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
     }
     // Un oreiller est couche en travers : ses deux bouts regardent les cotes du futon (x du dessin), donc x ou z du
     // monde selon le sens ; le reste montre sa longueur.
-    let pillow_tiles = |long: u16, end: u16| -> [u16; 6] {
+    let pillow_tiles = |long: Tile, end: Tile| -> [Tile; 6] {
         if dir < 2 {
             [long, long, long, long, end, end]
         } else {
@@ -2484,7 +2495,7 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
     let quilt = [tile(b, m, 0); 6];
     let (white, pillow) = ([t::FUTON_MATTRESS; 6], pillow_tiles(t::FUTON_PILLOW, t::FUTON_PILLOW_END));
     let mut v = vec![(turned([0.0, 0.0, 0.0, 16.0, 5.0, 16.0], dir), white, false)];
-    let top: &[([f32; 6], [u16; 6])] = if m & BED_PAIR == 0 {
+    let top: &[([f32; 6], [Tile; 6])] = if m & BED_PAIR == 0 {
         // Le futon d'une seule case : la couette sur la moitie du pied, le col, l'oreiller.
         &[([0.0, 5.0, 0.0, 16.0, 9.0, 8.0], quilt), ([0.0, 5.0, 8.0, 16.0, 9.0, 10.0], white), ([3.0, 5.0, 11.0, 13.0, 8.0, 15.0], pillow)]
     } else if m & BED_HEAD != 0 {
@@ -2550,7 +2561,7 @@ pub fn opens_by_hand(b: B) -> bool {
 pub fn plain_cube(b: B) -> bool {
     static TABLE: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
     let t = TABLE.get_or_init(|| {
-        (0..=B::MAX)
+        (0..HIGH_END)
             .map(|b| {
                 b != AIR
                     && shape(b) == Shape::Cube
@@ -2702,8 +2713,8 @@ pub fn opaque(b: B) -> bool {
 }
 
 fn opaque_slow(b: B) -> bool {
-    if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
-        return false;
+    if crate::mods::is_mod_block(b) {
+        return crate::mods::with(b, |d| !d.clear && d.shape != 1).unwrap_or(true);
     }
     shape(b) == Shape::Cube
         && !matches!(b, GLASS | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA | HIRUGI_NE)
@@ -2723,6 +2734,9 @@ pub fn opacity(b: B) -> u8 {
 }
 
 fn opacity_slow(b: B) -> u8 {
+    if crate::mods::is_mod_block(b) {
+        return if opaque(b) { 15 } else { 0 };
+    }
     match b {
         WATER => 2,
         _ if foliage(b) => 1,
@@ -2791,6 +2805,9 @@ pub const CROP_RIPE: u8 = 7;
 /// Lumiere emise, comme dans Minecraft : les blocs qui s'allument (four, gril, lanterne andon, lanterne
 /// hitodama) n'eclairent qu'allumes ; les autres prennent la valeur de leur fiche (`props`).
 pub fn emit(b: B, m: u8) -> u8 {
+    if crate::mods::is_mod_block(b) {
+        return crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0);
+    }
     match b {
         FURNACE | SMOKER | TATARA | LAMP | SIGTORCH if m & 1 == 0 => 0,
         // Le foyer irori n'eclaire qu'allume (CampfireBlock.LIT) ; le tōrō de rappel selon sa charge.
@@ -2812,7 +2829,6 @@ pub fn emit(b: B, m: u8) -> u8 {
         KAMA => if (m >> 2) & 3 == 1 && m & 3 > 0 { 15 } else { 0 },
         // Les umi-hotaru luisent dans l'eau.
         WATER => crate::umihotaru::of(b, m).map_or(0, |(n, wet)| crate::umihotaru::light(n, wet)),
-        _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0),
         _ => crate::props::props(b).map_or(0, |p| p.light),
     }
 }
@@ -2828,7 +2844,7 @@ pub fn look_meta(b: B, m: u8) -> u8 {
         (0..crate::mods::FIRST_BLOCK)
             .chain(HIGH.start..HIGH_END)
             .map(|b| {
-                let mut first: std::collections::HashMap<([u16; 6], u8), u8> = std::collections::HashMap::new();
+                let mut first: std::collections::HashMap<([Tile; 6], u8), u8> = std::collections::HashMap::new();
                 let mut out = [0u8; 256];
                 for m in 0..=255u8 {
                     let key = (std::array::from_fn(|f| tile(b, m, f)), emit(b, m));
@@ -2844,7 +2860,16 @@ pub fn look_meta(b: B, m: u8) -> u8 {
 }
 
 /// Tuile de l'atlas pour une face. Faces : 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z.
-pub fn tile(b: B, m: u8, f: usize) -> u16 {
+pub fn tile(b: B, m: u8, f: usize) -> Tile {
+    // Un bloc decrit par ses donnees (pays, mod) : dessus, cotes, dessous.
+    if crate::mods::is_mod_block(b) {
+        return crate::mods::with(b, |d| d.tiles[match f {
+            2 => 0,
+            3 => 2,
+            _ => 1,
+        }])
+        .unwrap_or(t::WHITE);
+    }
     // Les bois : troncs (debout ou couches), planches, feuillages et pousses de chaque essence.
     if let Some(tile) = crate::woods::tile(b, m, f) {
         return tile;
@@ -2962,7 +2987,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         }
         TATARA => {
             if f == crate::ro::front(m) {
-                t::KURA0 + 12 + (m & 1) as u16
+                t::KURA0 + 12 + (m & 1) as Tile
             } else if f == 2 || f == 3 {
                 t::KURA0 + 15
             } else {
@@ -2977,7 +3002,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         // Le shodana : ses six cases en facade, pleines ou vides ; des planches ailleurs.
         SHODANA => {
             if f == [0, 1, 4, 5][crate::shodana::facing(m)] {
-                t::KURA0 + 64 + crate::shodana::filled(m) as u16
+                t::KURA0 + 64 + crate::shodana::filled(m) as Tile
             } else if f == 2 || f == 3 {
                 t::KURA0 + 28
             } else {
@@ -3015,7 +3040,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             },
         TARU => {
             let face = crate::kura::barrel_face(m);
-            t::KURA0 + if f == face { 8 + (m & crate::kura::OPEN != 0) as u16 } else if f == face ^ 1 { 11 } else { 10 }
+            t::KURA0 + if f == face { 8 + (m & crate::kura::OPEN != 0) as Tile } else if f == face ^ 1 { 11 } else { 10 }
         }
         OBSIDIAN => t::OBSIDIAN,
         // Humide (meta 1 a 7), la terre labouree fonce.
@@ -3035,18 +3060,18 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         CARROT => t::CARROT0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
         SOY => t::SOY0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
         // Le kabu : un age par image.
-        KABU => t::FLORA2 + 31 + crop_stage(m).min(KABU_RIPE) as u16,
-        TEA => t::TEA0 + m.min(3) as u16,
+        KABU => t::FLORA2 + 31 + crop_stage(m).min(KABU_RIPE) as Tile,
+        TEA => t::TEA0 + m.min(3) as Tile,
         // Accrochee a son fruit, la tige se courbe vers lui ; les deux tiges se ressemblent, comme dans Minecraft.
         STEM | SUIKA_STEM if m & STEM_ATTACHED != 0 => t::FLORA2 + 35,
         STEM | SUIKA_STEM => t::STEM0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
-        SUIKA => t::FLORA2 + 36 + matches!(f, 2 | 3) as u16,
-        KOKEMOMO => t::FLORA2 + 38 + m.min(3) as u16,
-        KAGARI_NAE => t::FLORA2 + 42 + m.min(1) as u16,
+        SUIKA => t::FLORA2 + 36 + matches!(f, 2 | 3) as Tile,
+        KOKEMOMO => t::FLORA2 + 38 + m.min(3) as Tile,
+        KAGARI_NAE => t::FLORA2 + 42 + m.min(1) as Tile,
         // Mure, la pousse d'utsubokazura a l'air de la plante.
-        UTSUBO_NAE if m & 7 >= UTSUBO_RIPE => t::FLORA0 + 4 + (m & DOOR_UPPER != 0) as u16,
+        UTSUBO_NAE if m & 7 >= UTSUBO_RIPE => t::FLORA0 + 4 + (m & DOOR_UPPER != 0) as Tile,
         UTSUBO_NAE if m & DOOR_UPPER != 0 => t::FLORA2 + 48,
-        UTSUBO_NAE => t::FLORA2 + 44 + (m & 7).min(3) as u16,
+        UTSUBO_NAE => t::FLORA2 + 44 + (m & 7).min(3) as Tile,
         KABOCHA => {
             if f == 2 || f == 3 {
                 t::KABOCHA_TOP
@@ -3071,48 +3096,48 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         TSUTA => t::FLORA0 + 12,
         HOTARU => t::FLORA0 + 21,
         WARABI => t::FLORA0 + 22,
-        KAYA => t::FLORA0 + 23 + (m & DOOR_UPPER != 0) as u16,
-        ZENMAI => t::FLORA0 + 25 + (m & DOOR_UPPER != 0) as u16,
+        KAYA => t::FLORA0 + 23 + (m & DOOR_UPPER != 0) as Tile,
+        ZENMAI => t::FLORA0 + 25 + (m & DOOR_UPPER != 0) as Tile,
         KAREKI => t::FLORA0 + 27,
         SASA => t::FLORA0 + 28,
         KARESHIBA => t::FLORA0 + 29,
         KARE_SUSUKI => t::FLORA0 + 30,
         HOTARUBUKURO => t::FLORA0 + 31,
-        SATSUKI | SATSUKI_HANA => t::FLORA1 + 2 * (b == SATSUKI_HANA) as u16 + (f != 2) as u16,
+        SATSUKI | SATSUKI_HANA => t::FLORA1 + 2 * (b == SATSUKI_HANA) as Tile + (f != 2) as Tile,
         NE_TSUCHI => t::FLORA1 + 7,
         HIGENE => t::FLORA1 + 8,
-        FUKI => t::FLORA1 + 9 + (m & DOOR_UPPER != 0) as u16,
+        FUKI => t::FLORA1 + 9 + (m & DOOR_UPPER != 0) as Tile,
         // La feuille : son dessus en haut ; pendante, partout.
-        AKITABUKI => t::FLORA1 + 11 + (f != 2 && crate::fuki::tilt(m) != crate::fuki::FULL) as u16,
+        AKITABUKI => t::FLORA1 + 11 + (f != 2 && crate::fuki::tilt(m) != crate::fuki::FULL) as Tile,
         AKITABUKI_E => t::FLORA1 + 13,
-        KAKAO => t::FLORA1 + 14 + crate::kakao::age(m) as u16,
+        KAKAO => t::FLORA1 + 14 + crate::kakao::age(m) as Tile,
         // Le saru-no-koshikake : son chapeau dessus, sa chair dessous et sur la tranche.
         SARU => t::FLORA2 + [50, 50, 49, 51, 50, 50][f.min(5)],
         HAIGOKE => t::FLORA2,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => t::FLORA2 + 1,
-        HAIGOKE_TARE => t::FLORA2 + 5 + (m & 1) as u16,
+        HAIGOKE_TARE => t::FLORA2 + 5 + (m & 1) as Tile,
         // Le coeur : ses bouts dans son axe, sa face ailleurs, selon qu'il est deracine, endormi ou eveille.
-        KODAMA => t::FLORA2 + 7 + crate::kodama::state(m).min(2) as u16 + if crate::woods::log_end(m, f) { 3 } else { 0 },
+        KODAMA => t::FLORA2 + 7 + crate::kodama::state(m).min(2) as Tile + if crate::woods::log_end(m, f) { 3 } else { 0 },
         URUSHI_KAI => t::FLORA2 + 13,
         URUSHI => t::FLORA2 + 14,
         DORO => t::FLORA2 + 15,
         DORO_KATAME => t::FLORA2 + 16,
-        HIRUGI_NE => t::FLORA2 + 17 + matches!(f, 2 | 3) as u16,
+        HIRUGI_NE => t::FLORA2 + 17 + matches!(f, 2 | 3) as Tile,
         // Les racines boueuses se couchent comme une buche : leurs bouts dans leur axe.
-        DORO_NE => t::FLORA2 + 19 + crate::woods::log_end(m, f) as u16,
-        HIRUGI_TSURI => t::FLORA2 + 21 + m.min(4) as u16,
+        DORO_NE => t::FLORA2 + 19 + crate::woods::log_end(m, f) as Tile,
+        HIRUGI_TSURI => t::FLORA2 + 21 + m.min(4) as Tile,
         ARETSUCHI => t::FLORA2 + 26,
         FUYODO | KINSHI => match f {
-            2 => t::FLORA2 + 27 + 2 * (b == KINSHI) as u16,
+            2 => t::FLORA2 + 27 + 2 * (b == KINSHI) as Tile,
             3 => t::DIRT,
-            _ => t::FLORA2 + 28 + 2 * (b == KINSHI) as u16,
+            _ => t::FLORA2 + 28 + 2 * (b == KINSHI) as Tile,
         },
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,
         KINOKO_E => t::FLORA0 + 19,
-        HOZUKI => t::FLORA0 + 13 + (m & HOZUKI_LIT != 0) as u16,
-        HOZUKI_PLANT => t::FLORA0 + 15 + (m & HOZUKI_LIT != 0) as u16,
+        HOZUKI => t::FLORA0 + 13 + (m & HOZUKI_LIT != 0) as Tile,
+        HOZUKI_PLANT => t::FLORA0 + 15 + (m & HOZUKI_LIT != 0) as Tile,
         SATOKIBI => t::SATOKIBI,
         SHIITAKE => t::SHIITAKE,
         BENITENGU => t::BENITENGU,
@@ -3120,40 +3145,40 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         SNOW_LAYER => t::SNOW,
         KOMBU => t::KOMBU,
         AMAMO => t::AMAMO,
-        UMIGAME_TAMAGO => t::UMIGAME_EGG + crate::umigame::hatch(m) as u16,
+        UMIGAME_TAMAGO => t::UMIGAME_EGG + crate::umigame::hatch(m) as Tile,
         GAMA_TAMAGO => t::GAMA_TAMAGO,
-        BAKU_TAMAGO => t::BAKU_TAMAGO + 2 * baku_cracks(m) as u16 + matches!(f, 2 | 3) as u16,
-        BONSHO => t::BONSHO + matches!(f, 2 | 3) as u16,
-        crate::chikuonki::CHIKUONKI => t::CHIKUONKI + (f == 2) as u16,
+        BAKU_TAMAGO => t::BAKU_TAMAGO + 2 * baku_cracks(m) as Tile + matches!(f, 2 | 3) as Tile,
+        BONSHO => t::BONSHO + matches!(f, 2 | 3) as Tile,
+        crate::chikuonki::CHIKUONKI => t::CHIKUONKI + (f == 2) as Tile,
         crate::haniwa::HANIWA => t::HANIWA + [0, 0, 1, 2, 0, 0][f.min(5)],
         crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU => t::KAGAMI + [0, 0, 1, 3, 0, 0][f.min(5)],
         crate::kekkai::KEKKAI => t::KEKKAI_ICON,
         crate::kekkai::AKARI => t::AKARI_ICON,
-        crate::hinagata::HINAGATA => t::HINAGATA + crate::hinagata::mode(m) as u16,
+        crate::hinagata::HINAGATA => t::HINAGATA + crate::hinagata::mode(m) as Tile,
         crate::hinagata::KUHAKU => t::KUHAKU_ICON,
-        crate::kensa::KENSA => t::KENSA + crate::kensa::mode(m) as u16,
-        crate::kensa::SHIKEN => t::SHIKEN + (m & 3) as u16,
+        crate::kensa::KENSA => t::KENSA + crate::kensa::mode(m) as Tile,
+        crate::kensa::SHIKEN => t::SHIKEN + (m & 3) as Tile,
         crate::kori::ASSHUKU => t::ASSHUKU,
         crate::kori::AOGORI => t::AOGORI,
         crate::kori::KONAYUKI => t::KONAYUKI,
-        crate::maizokin::MAIZOKIN => t::MAIZOKIN + (m & 1) as u16,
-        crate::kurayami::FUIN => t::FUIN + (f != 2 && f != 3) as u16,
+        crate::maizokin::MAIZOKIN => t::MAIZOKIN + (m & 1) as Tile,
+        crate::kurayami::FUIN => t::FUIN + (f != 2 && f != 3) as Tile,
         crate::shiren::SHIREN if f == 2 || f == 3 => t::SHIREN + 4,
         crate::shiren::SHIREN if crate::shiren::look(m) == crate::shiren::COOLDOWN => t::SHIREN + 3,
         crate::shiren::SHIREN if crate::shiren::ominous(m) => t::SHIREN + 2,
-        crate::shiren::SHIREN => t::SHIREN + (crate::shiren::look(m) != crate::shiren::WAITING) as u16,
+        crate::shiren::SHIREN => t::SHIREN + (crate::shiren::look(m) != crate::shiren::WAITING) as Tile,
         crate::shiren::HOKO if f == 2 || f == 3 => t::HOKO + 6,
         crate::shiren::HOKO => {
             let om = crate::shiren::vault_ominous(m);
             if f == [0, 1, 4, 5][(m & 3) as usize] {
-                t::HOKO + 2 * om as u16 + (crate::shiren::vault_state(m) != crate::shiren::V_INACTIVE) as u16
+                t::HOKO + 2 * om as Tile + (crate::shiren::vault_state(m) != crate::shiren::V_INACTIVE) as Tile
             } else {
-                t::HOKO + 4 + om as u16
+                t::HOKO + 4 + om as Tile
             }
         }
         crate::shiren::KAKU => t::KAKU,
         crate::jingu::DAIZA => t::DAIZA + match f {
-            2 => 1 + crate::jingu::has_eye(m) as u16,
+            2 => 1 + crate::jingu::has_eye(m) as Tile,
             3 => 3,
             _ => 0,
         },
@@ -3161,7 +3186,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             let front = crate::kumiki::front(m) as usize;
             t::KUMIKI + if f == front { 0 } else if f == (front ^ 1) { 2 } else { 1 }
         }
-        crate::hakkutsu::HORI_SUNA | crate::hakkutsu::HORI_JARI => t::HORI + 4 * (b == crate::hakkutsu::HORI_JARI) as u16 + crate::hakkutsu::dusted(m) as u16,
+        crate::hakkutsu::HORI_SUNA | crate::hakkutsu::HORI_JARI => t::HORI + 4 * (b == crate::hakkutsu::HORI_JARI) as Tile + crate::hakkutsu::dusted(m) as Tile,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {
             let nest = b == BEE_NEST;
@@ -3241,13 +3266,13 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BONE_BLOCK => t::BONE_BLOCK,
         SATETSU => t::SATETSU,
         WISTERIA => t::GLYCINE,
-        crate::hoiban::JISHAKU => t::JISHAKU + (f != 2 && f != 3) as u16,
+        crate::hoiban::JISHAKU => t::JISHAKU + (f != 2 && f != 3) as Tile,
         // L'ezu-dai : son plateau a la carte, son flanc aux rouleaux, sa facade aux tiroirs.
         b if crate::sango::is(b) => t::SANGO + (b - crate::sango::START),
         crate::ryugu::TORO => t::RYUGU_TORO,
         crate::kaimen::KAIMEN | crate::kaimen::NURE => t::KAIMEN + (b - crate::kaimen::KAIMEN),
-        crate::kanju::KANJU => t::KANJU + (m & crate::kanju::ACTIVE != 0) as u16,
-        crate::umihotaru::UMIHOTARU => t::UMIHOTARU + (f == 2) as u16,
+        crate::kanju::KANJU => t::KANJU + (m & crate::kanju::ACTIVE != 0) as Tile,
+        crate::umihotaru::UMIHOTARU => t::UMIHOTARU + (f == 2) as Tile,
         crate::awa::ARDENT => t::ARDENT,
         crate::shonyu::SHONYU => t::SHONYU,
         crate::ezu::EZUDAI => {
@@ -3418,18 +3443,18 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             _ => t::LOOM_SIDE,
         },
         // La banniere nobori : l'etoffe de sa couleur (ses motifs se peignent a part, voir le client).
-        _ if is_banner(b) => t::DYED_WOOL + crate::dyes::banner_any(b).unwrap_or(0) as u16,
+        _ if is_banner(b) => t::DYED_WOOL + crate::dyes::banner_any(b).unwrap_or(0) as Tile,
         // Le futon : sa couette (les pieces de son dessin sont dans `parts`) ; la natte goza ; la cire des bougies.
-        _ if crate::dyes::futon_color(b).is_some() => t::FUTON_QUILT + crate::dyes::futon_color(b).unwrap_or(0) as u16,
+        _ if crate::dyes::futon_color(b).is_some() => t::FUTON_QUILT + crate::dyes::futon_color(b).unwrap_or(0) as Tile,
         GOZA => t::GOZA,
         ROSOKU => t::ROSOKU,
-        _ if crate::dyes::candle_color(b).is_some() => t::CANDLES + crate::dyes::candle_color(b).unwrap_or(0) as u16,
+        _ if crate::dyes::candle_color(b).is_some() => t::CANDLES + crate::dyes::candle_color(b).unwrap_or(0) as Tile,
         WOOL => t::DYED_WOOL,
-        _ if crate::dyes::wool_color(b).is_some() => t::DYED_WOOL + crate::dyes::wool_color(b).unwrap_or(0) as u16,
-        _ if crate::dyes::wool_cut(b).is_some() => t::DYED_WOOL + crate::dyes::wool_cut(b).unwrap_or(0) as u16,
+        _ if crate::dyes::wool_color(b).is_some() => t::DYED_WOOL + crate::dyes::wool_color(b).unwrap_or(0) as Tile,
+        _ if crate::dyes::wool_cut(b).is_some() => t::DYED_WOOL + crate::dyes::wool_cut(b).unwrap_or(0) as Tile,
         // Le mosen a le dessin de la fourrure de sa couleur ; la paroi et la cloison teintes, le meme papier.
-        _ if crate::dyes::carpet_color(b).is_some() => t::DYED_WOOL + crate::dyes::carpet_color(b).unwrap_or(0) as u16,
-        _ if crate::dyes::glass_color(b).or(crate::dyes::pane_color(b)).is_some() => t::DYED_GLASS + crate::dyes::glass_color(b).or(crate::dyes::pane_color(b)).unwrap_or(0) as u16,
+        _ if crate::dyes::carpet_color(b).is_some() => t::DYED_WOOL + crate::dyes::carpet_color(b).unwrap_or(0) as Tile,
+        _ if crate::dyes::glass_color(b).or(crate::dyes::pane_color(b)).is_some() => t::DYED_GLASS + crate::dyes::glass_color(b).or(crate::dyes::pane_color(b)).unwrap_or(0) as Tile,
         ABYSS_ROCK => t::ABYSS_ROCK,
         EMBER => t::EMBER,
         ABYSS_PORTAL => {
@@ -3444,24 +3469,24 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BRICK => t::BRICK,
         TALLGRASS => t::TALLGRASS,
         FLOWER => t::FLOWER,
-        _ if crate::flowers::index(b).is_some_and(|i| i >= 12) => t::FLORA0 + crate::flowers::index(b).unwrap_or(0) as u16 - 12,
-        _ if crate::flowers::index(b).is_some() => t::FLOWERS + crate::flowers::index(b).unwrap_or(0) as u16,
-        crate::flowers::UTSUBOKAZURA => t::FLORA0 + 4 + (m & crate::flowers::UPPER != 0) as u16,
-        _ if crate::flowers::tall(b) => t::TALL_FLOWERS + 2 * crate::flowers::tall_index(b).unwrap_or(0) as u16 + (m & crate::flowers::UPPER != 0) as u16,
-        crate::flowers::HANABIRA => t::PETALS + (m & 3) as u16,
+        _ if crate::flowers::index(b).is_some_and(|i| i >= 12) => t::FLORA0 + crate::flowers::index(b).unwrap_or(0) as Tile - 12,
+        _ if crate::flowers::index(b).is_some() => t::FLOWERS + crate::flowers::index(b).unwrap_or(0) as Tile,
+        crate::flowers::UTSUBOKAZURA => t::FLORA0 + 4 + (m & crate::flowers::UPPER != 0) as Tile,
+        _ if crate::flowers::tall(b) => t::TALL_FLOWERS + 2 * crate::flowers::tall_index(b).unwrap_or(0) as Tile + (m & crate::flowers::UPPER != 0) as Tile,
+        crate::flowers::HANABIRA => t::PETALS + (m & 3) as Tile,
         // La litiere : une, deux, trois feuilles cote a cote, quatre a part.
         OCHIBA if m & 3 == 3 => t::OCHIBA4,
-        OCHIBA => t::OCHIBA + (m & 3) as u16,
-        crate::flowers::NOBANA => t::FLORA0 + 6 + (m & 3) as u16,
+        OCHIBA => t::OCHIBA + (m & 3) as Tile,
+        crate::flowers::NOBANA => t::FLORA0 + 6 + (m & 3) as Tile,
         crate::flowers::KUSUDAMA => t::FLORA0 + 10,
-        GUNJO_ORE => t::GUNJO_ORE + (m & 1) as u16,
+        GUNJO_ORE => t::GUNJO_ORE + (m & 1) as Tile,
         GUNJO_BLOCK => t::GUNJO_BLOCK,
         NENDO => t::NENDO,
         SUYAKI => t::SUYAKI,
-        _ if crate::dyes::terracotta_color(b).is_some() => t::RAKU + crate::dyes::terracotta_color(b).unwrap_or(0) as u16,
-        _ if crate::dyes::glazed_color(b).is_some() => t::ARITA + crate::dyes::glazed_color(b).unwrap_or(0) as u16,
-        _ if crate::dyes::powder_color(b).is_some() => t::SHIKKUI_POWDER + crate::dyes::powder_color(b).unwrap_or(0) as u16,
-        _ if crate::dyes::concrete_any(b).is_some() => t::SHIKKUI + crate::dyes::concrete_any(b).unwrap_or(0) as u16,
+        _ if crate::dyes::terracotta_color(b).is_some() => t::RAKU + crate::dyes::terracotta_color(b).unwrap_or(0) as Tile,
+        _ if crate::dyes::glazed_color(b).is_some() => t::ARITA + crate::dyes::glazed_color(b).unwrap_or(0) as Tile,
+        _ if crate::dyes::powder_color(b).is_some() => t::SHIKKUI_POWDER + crate::dyes::powder_color(b).unwrap_or(0) as Tile,
+        _ if crate::dyes::concrete_any(b).is_some() => t::SHIKKUI + crate::dyes::concrete_any(b).unwrap_or(0) as Tile,
         CACTUS => t::CACTUS,
         IRON_BLOCK => t::IRON_BLOCK,
         COPPER_ORE => {
@@ -3481,14 +3506,14 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         DOOR => t::DOOR,
         REPEATER => {
             if f == 2 {
-                t::REPEATER0 + ((m >> 2) & 3) as u16 + if m & 16 != 0 { 4 } else { 0 }
+                t::REPEATER0 + ((m >> 2) & 3) as Tile + if m & 16 != 0 { 4 } else { 0 }
             } else {
                 t::SLAB_SIDE
             }
         }
         COMPARATOR => {
             if f == 2 {
-                t::COMPARATOR0 + (m >> 4 != 0) as u16 + if m & 4 != 0 { 2 } else { 0 }
+                t::COMPARATOR0 + (m >> 4 != 0) as Tile + if m & 4 != 0 { 2 } else { 0 }
             } else {
                 t::SLAB_SIDE
             }
@@ -3605,13 +3630,6 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::DROPPER_SIDE
             }
         }
-        // Bloc de mod : dessus, cotes, dessous.
-        _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.tiles[match f {
-            2 => 0,
-            3 => 2,
-            _ => 1,
-        }])
-        .unwrap_or(t::WHITE),
         _ => t::WHITE,
     }
 }

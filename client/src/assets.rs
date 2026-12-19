@@ -270,7 +270,7 @@ pub(crate) fn read_bbmodel(text: &str, cell: (usize, usize, usize), lift: f32, i
 /// Renvoie une ligne par fichier pris en compte ou refuse.
 /// Pose une texture de `side` pixels de cote dans la case `tile` de l'atlas : agrandie au pixel pres si elle est
 /// plus petite que la case ; en 128, gardee pour la resolution 128 et reduite de moitie dans l'atlas.
-fn put_texture(img: &mut Img, tile: u16, rgba: &[u8], side: usize) {
+fn put_texture(img: &mut Img, tile: shared::items::Id, rgba: &[u8], side: usize) {
     let t = crate::atlas::TILE;
     let (ox, oy) = ((tile as usize % 32) * t, (tile as usize / 32) * t);
     if side <= t {
@@ -379,7 +379,7 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
                             img.set_px(tx * t + x, ty * t + y, rgba);
                         }
                     }
-                    crate::texres::put_hd((ty * 32 + tx) as u16, px);
+                    crate::texres::put_hd((ty * 32 + tx) as shared::items::Id, px);
                 }
                 log.push(format!("Textures en 128 : {}", atlas.display()));
             }
@@ -445,7 +445,7 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
                             px[(y * t + x) * 4..(y * t + x) * 4 + 4].copy_from_slice(&[rgba[i], rgba[i + 1], rgba[i + 2], 255]);
                         }
                     }
-                    crate::texres::put_relief((ty * 32 + tx) as u16, px);
+                    crate::texres::put_relief((ty * 32 + tx) as shared::items::Id, px);
                 }
                 log.push(format!("Relief : {}", relief.display()));
             }
@@ -597,7 +597,7 @@ mod free_tiles {
         load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets")), &mut img, &mut models);
         let shapes = crate::items3d::build(&mut img);
         crate::items3d::icons(&mut img, &shapes);
-        let free: Vec<u16> = (0..1024u16).filter(|t| {
+        let free: Vec<shared::items::Id> = (0..1024).filter(|t| {
             let (tx, ty) = ((t % 32) as usize * atlas::TILE, (t / 32) as usize * atlas::TILE);
             (0..atlas::TILE).all(|y| (0..atlas::TILE).all(|x| img.0[((ty + y) * AT + tx + x) * 4 + 3] == 0))
         }).collect();

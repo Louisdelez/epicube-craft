@@ -233,7 +233,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un pas de la vie d'une abeille dehors (dans la boucle des creatures, hors de `self.srv.mobs`).
-    pub(super) fn bee_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], lovers: &[(u32, u8, Vec3)], acts: &mut Vec<Act>) {
+    pub(super) fn bee_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], lovers: &[(u32, shared::mobs::Espece, Vec3)], acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         let day = self.is_day();
         let rain = self.srv.weather.rain;

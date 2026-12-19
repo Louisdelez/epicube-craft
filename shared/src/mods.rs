@@ -18,6 +18,8 @@ use std::path::Path;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
+use crate::util::TableRapide;
+
 /// Dossier des mods installes, a cote du jeu ou du serveur.
 pub const DIR: &str = "mods";
 /// Mods recus des serveurs rejoints, ranges sous leur empreinte.
@@ -27,26 +29,50 @@ pub const PLUGINS: &str = "plugins";
 /// Reglages des plugins modifiables par l'administrateur : `plugins/config/<id>.json`.
 pub const PLUGIN_CONFIG: &str = "plugins/config";
 /// Taille maximale d'un mod, et de ce qu'il contient une fois decompresse.
-pub const MAX_SIZE: usize = 32 << 20;
-const MAX_UNPACKED: u64 = 64 << 20;
-const MAX_FILES: usize = 512;
+pub const MAX_SIZE: usize = 1 << 30;
+/// Une archive piegee ne remplit pas la memoire.
+const MAX_UNPACKED: u64 = 4 << 30;
 /// Taille d'un morceau de mod envoye sur la connexion du jeu.
 pub const PART: usize = 128 << 10;
-/// Premier numero de bloc reserve aux mods ; les suivants vont jusqu'a 255.
+/// L'ancienne place des blocs de mods, de FIRST_BLOCK a LAST_BLOCK : les mondes qui s'en servent la gardent, et elle
+/// sert encore en premier.
 pub const FIRST_BLOCK: crate::blocks::B = 160;
-/// Les blocs de mods : de FIRST_BLOCK a 255.
 pub const LAST_BLOCK: crate::blocks::B = 255;
+/// Les blocs de mods suivants, sans fin ecrite : a partir d'ici.
+pub const MORE_BLOCKS: crate::blocks::B = crate::registre::LIBRE;
+/// Les objets de mods suivants : a partir d'ici (un bloc et un objet n'ont jamais le meme numero).
+pub const MORE_ITEMS: crate::items::Id = crate::registre::BLOCS_END;
 
-/// Vrai si `b` est un bloc de mod.
+/// Vrai si `b` est un bloc decrit par ses donnees (`BlockDef`) : celui d'un pays ou d'un mod.
 #[inline]
 pub fn is_mod_block(b: crate::blocks::B) -> bool {
-    (FIRST_BLOCK..=LAST_BLOCK).contains(&b)
+    (FIRST_BLOCK..=LAST_BLOCK).contains(&b) || b >= crate::blocks::ORIGINE_END
+}
+
+/// Vrai si `id` peut etre un objet decrit par ses donnees (`ItemDef`) : celui d'un pays ou d'un mod.
+#[inline]
+pub fn is_mod_item(id: crate::items::Id) -> bool {
+    (FIRST_ITEM..FIRST_ITEM + ITEMS).contains(&id) || id >= crate::blocks::ORIGINE_END
 }
 /// Tuiles reservees aux textures des mods : elles occupent un second carre, sous l'atlas du jeu.
-pub const FIRST_TILE: u16 = 1024;
-pub const TILES: u16 = 704;
-/// Modeles de creatures de mods par partie : leurs textures occupent le bas du carre des mods.
-pub const MODELS: usize = 16;
+pub const FIRST_TILE: crate::blocks::Tile = 1024;
+pub const TILES: crate::blocks::Tile = 704;
+/// Les tuiles suivantes, autant qu'on veut : a partir d'ici.
+pub const MORE_TILES: crate::blocks::Tile = crate::registre::LIBRE;
+
+/// La tuile de la `k`-ieme texture des mods de la partie.
+pub fn tile_at(k: usize) -> crate::blocks::Tile {
+    if k < TILES as usize { FIRST_TILE + k as crate::blocks::Tile } else { MORE_TILES + (k as crate::blocks::Tile - TILES) }
+}
+
+/// Le rang de cette tuile parmi les textures des mods, si c'en est une.
+pub fn tile_rank(t: crate::blocks::Tile) -> Option<usize> {
+    match t {
+        t if t >= MORE_TILES => Some((t - MORE_TILES + TILES) as usize),
+        t if (FIRST_TILE..FIRST_TILE + TILES).contains(&t) => Some((t - FIRST_TILE) as usize),
+        _ => None,
+    }
+}
 /// Longueur maximale du nom et du contenu d'un message entre le script serveur et le script client.
 pub const MSG_NAME: usize = 64;
 pub const MSG_DATA: usize = 16 << 10;
@@ -280,9 +306,6 @@ impl Pack {
             return Err(format!("mod trop gros ({} Mo au plus)", MAX_SIZE >> 20));
         }
         let mut zip = zip::ZipArchive::new(Cursor::new(&bytes[..])).map_err(|e| format!("archive illisible : {e}"))?;
-        if zip.len() > MAX_FILES {
-            return Err(format!("trop de fichiers dans le mod ({MAX_FILES} au plus)"));
-        }
         let mut files = BTreeMap::new();
         let mut total = 0u64;
         for i in 0..zip.len() {
@@ -347,7 +370,7 @@ impl Pack {
 }
 
 /// Dossiers d'un mod qui partent dans son archive ; le reste (sources, compilation) reste chez son createur.
-const FOLDERS: [&str; 4] = ["textures", "sons", "modeles", "donnees"];
+const FOLDERS: [&str; 6] = ["textures", "sons", "musiques", "modeles", "noms", "donnees"];
 /// Fichiers de la racine d'un mod qui partent dans son archive.
 const ROOT_FILES: [&str; 4] = [".json", ".wasm", ".png", ".txt"];
 
@@ -470,7 +493,7 @@ pub struct Info {
 /// Image a peindre dans une tuile de l'atlas : un fichier du mod.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TileDef {
-    pub tile: u16,
+    pub tile: crate::blocks::Tile,
     pub mod_id: String,
     pub file: String,
 }
@@ -493,24 +516,24 @@ pub struct BlockDef {
     /// Nom affiche.
     pub name: String,
     /// Tuiles du dessus, des cotes et du dessous.
-    pub tiles: [u16; 3],
+    pub tiles: [crate::blocks::Tile; 3],
     pub hardness: f32,
     /// Lumiere emise, de 0 a 15.
     pub light: u8,
     pub tool: u8,
     /// Laisse passer la lumiere (verre, grille...).
     pub clear: bool,
-    /// Objet laisse quand on le casse ; 0 = le bloc lui-meme, 65535 = rien.
-    pub drop: u16,    /// Forme : 0 un cube plein, 1 une plante (deux plans croises, que l'on traverse).
+    /// Objet laisse quand on le casse ; 0 = le bloc lui-meme, `DROP_NOTHING` = rien.
+    pub drop: crate::items::Id,    /// Forme : 0 un cube plein, 1 une plante (deux plans croises, que l'on traverse).
     #[serde(default)]
     pub shape: u8,
 }
 
-pub const DROP_NOTHING: u16 = u16::MAX;
+pub const DROP_NOTHING: crate::items::Id = crate::items::Id::MAX;
 
 /// Premier numero d'objet reserve aux mods, et leur nombre.
-pub const FIRST_ITEM: u16 = 1000;
-pub const ITEMS: u16 = 1000;
+pub const FIRST_ITEM: crate::items::Id = 1000;
+pub const ITEMS: crate::items::Id = 1000;
 
 /// Genre d'outil d'un objet de mod (0 : ce n'est pas un outil).
 pub mod kind {
@@ -526,12 +549,12 @@ pub mod kind {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct ItemDef {
     /// Numero de l'objet, a partir de FIRST_ITEM.
-    pub id: u16,
+    pub id: crate::items::Id,
     /// Nom complet : « mod:objet ».
     pub key: String,
     pub name: String,
     /// Tuile de son icone.
-    pub tile: u16,
+    pub tile: crate::blocks::Tile,
     /// Taille d'une pile, de 1 a 64.
     pub stack: u8,
     /// Faim et reserve rendues quand on le mange (0 : ne se mange pas).
@@ -553,16 +576,16 @@ pub struct ItemDef {
 pub struct RecipeDef {
     pub w: u8,
     pub h: u8,
-    pub cells: Vec<u16>,
-    pub out: u16,
+    pub cells: Vec<crate::items::Id>,
+    pub out: crate::items::Id,
     pub n: u8,
 }
 
 /// Une cuisson au four ajoutee par un mod.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct SmeltDef {
-    pub input: u16,
-    pub out: u16,
+    pub input: crate::items::Id,
+    pub out: crate::items::Id,
 }
 
 /// Un filon que la generation du monde seme : des amas de `block` a la place de `replace`.
@@ -572,7 +595,7 @@ pub struct OreDef {
     /// Bloc remplace ; 0 : la roche du lieu (pierre, ardoise, roche de Yomi ou de Takamagahara).
     pub replace: crate::blocks::B,
     /// Monde concerne : 0 le monde ordinaire, 1 Yomi, 2 Takamagahara.
-    pub dim: u8,
+    pub dim: crate::terre::Terre,
     /// Amas par chunk, et blocs par amas.
     pub veins: u8,
     pub size: u8,
@@ -584,13 +607,13 @@ pub struct OreDef {
 /// propres points de vie, degats, taille, couleur et butin.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct MobDef {
-    /// Numero de l'apparence, a partir de 1 (0 : une creature du jeu).
-    pub id: u8,
+    /// Son numero (voir `registre`), a partir de `registre::PAYS` ; 0 : une creature du jeu.
+    pub id: u32,
     /// Nom complet : « mod:creature ».
     pub key: String,
     pub name: String,
     /// Genre de la creature du jeu dont elle a le comportement et la silhouette.
-    pub base: u8,
+    pub base: crate::mobs::Espece,
     pub hp: f32,
     /// Degats au contact (0 : ceux de la creature de base).
     pub damage: f32,
@@ -601,7 +624,7 @@ pub struct MobDef {
     /// Part des creatures de base qui naissent sous cette forme, de 0 a 1.
     pub rarity: f32,
     /// Butin : (objet, minimum, maximum).
-    pub loot: Vec<(u16, u8, u8)>,
+    pub loot: Vec<(crate::items::Id, u8, u8)>,
     /// Son propre modele : un fichier Blockbench du mod (« modeles/golem.bbmodel »), ou vide pour
     /// garder la silhouette de la creature de base.
     pub model: String,
@@ -616,19 +639,81 @@ pub struct Content {
     pub smelts: Vec<SmeltDef>,
     pub ores: Vec<OreDef>,
     pub mobs: Vec<MobDef>,
+    /// Les mondes ajoutes (voir `terre`).
+    pub terres: Vec<crate::terre::TerreDef>,
     /// Commandes des mods, pour que le chat les propose : (nom, aide).
     pub commands: Vec<(String, String)>,
 }
 
-static CONTENT: RwLock<Option<std::sync::Arc<Content>>> = RwLock::new(None);
+/// Le contenu de la partie et ses index : un bloc parmi cent mille se trouve aussi vite qu'un parmi dix.
+struct Catalogue {
+    content: std::sync::Arc<Content>,
+    blocs: TableRapide<u32, u32>,
+    objets: TableRapide<u32, u32>,
+    creatures: TableRapide<u32, u32>,
+    terres: TableRapide<u32, u32>,
+    cuissons: TableRapide<u32, u32>,
+    /// Nom complet d'un objet, sinon d'un bloc.
+    noms: std::collections::HashMap<String, crate::items::Id>,
+    noms_blocs: std::collections::HashMap<String, crate::blocks::B>,
+    /// Le mot des commandes (tire du nom affiche) : un bloc, sinon un objet.
+    mots: std::collections::HashMap<String, crate::items::Id>,
+}
+
+impl Catalogue {
+    fn new(c: Content) -> Catalogue {
+        // Le premier de la liste garde la place, comme une recherche depuis le debut.
+        fn rangs(ids: impl DoubleEndedIterator<Item = (usize, u32)>) -> TableRapide<u32, u32> {
+            ids.rev().map(|(k, id)| (id, k as u32)).collect()
+        }
+        let noms_blocs: std::collections::HashMap<_, _> = c.blocks.iter().rev().map(|d| (d.key.clone(), d.id)).collect();
+        let mut noms = noms_blocs.clone();
+        noms.extend(c.items.iter().rev().map(|d| (d.key.clone(), d.id)));
+        let mots = c.items.iter().rev().map(|d| (&d.name, d.id)).chain(c.blocks.iter().rev().map(|d| (&d.name, d.id))).map(|(n, id)| (crate::commands::mot(n), id)).collect();
+        Catalogue {
+            blocs: rangs(c.blocks.iter().map(|d| d.id).enumerate()),
+            objets: rangs(c.items.iter().map(|d| d.id).enumerate()),
+            creatures: rangs(c.mobs.iter().map(|d| d.id).enumerate()),
+            terres: rangs(c.terres.iter().map(|d| d.id).enumerate()),
+            cuissons: rangs(c.smelts.iter().map(|d| d.input).enumerate()),
+            noms,
+            noms_blocs,
+            mots,
+            content: std::sync::Arc::new(c),
+        }
+    }
+}
+
+static CONTENT: RwLock<Option<std::sync::Arc<Catalogue>>> = RwLock::new(None);
+/// Change a chaque `set_content` : chaque fil garde le catalogue sous la main tant que l'edition est la sienne.
+static EDITION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Lit le catalogue de la partie, sans verrou tant qu'il n'a pas change : le dessin et la lumiere y passent a chaque
+/// case d'un bloc de pays ou de mod.
+fn catalogue<R>(f: impl FnOnce(&Catalogue) -> Option<R>) -> Option<R> {
+    thread_local! {
+        static ICI: std::cell::RefCell<(u32, Option<std::sync::Arc<Catalogue>>)> = const { std::cell::RefCell::new((0, None)) };
+    }
+    let edition = EDITION.load(std::sync::atomic::Ordering::Acquire);
+    let c = ICI.with(|ici| {
+        let mut ici = ici.borrow_mut();
+        if ici.0 != edition {
+            *ici = (edition, CONTENT.read().ok().and_then(|c| c.clone()));
+        }
+        // L'empruntee est rendue avant `f`, qui peut relire le catalogue a son tour.
+        ici.1.clone()
+    })?;
+    f(&c)
+}
 
 /// Remplace ce que les mods ajoutent au jeu (pour la partie en cours).
 pub fn set_content(mut c: Content) {
-    c.blocks.retain(|d| d.id >= FIRST_BLOCK);
-    c.items.retain(|d| d.id >= FIRST_ITEM);
+    c.blocks.retain(|d| is_mod_block(d.id));
+    c.items.retain(|d| is_mod_item(d.id));
     crate::craft::set_mod_recipes(&c.recipes);
     if let Ok(mut slot) = CONTENT.write() {
-        *slot = Some(std::sync::Arc::new(c));
+        *slot = Some(std::sync::Arc::new(Catalogue::new(c)));
+        EDITION.fetch_add(1, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -638,7 +723,7 @@ pub fn clear_content() {
 }
 
 pub fn content() -> std::sync::Arc<Content> {
-    CONTENT.read().ok().and_then(|c| c.clone()).unwrap_or_default()
+    catalogue(|c| Some(c.content.clone())).unwrap_or_default()
 }
 
 /// Lit le bloc de mod de numero `id`, s'il existe.
@@ -646,38 +731,53 @@ pub fn with<R>(id: crate::blocks::B, f: impl FnOnce(&BlockDef) -> R) -> Option<R
     if !is_mod_block(id) {
         return None;
     }
-    let all = CONTENT.read().ok()?;
-    all.as_ref()?.blocks.iter().find(|d| d.id == id).map(f)
+    catalogue(|c| c.content.blocks.get(*c.blocs.get(&id)? as usize).map(f))
 }
 
 /// Lit l'objet de mod de numero `id`, s'il existe.
-pub fn with_item<R>(id: u16, f: impl FnOnce(&ItemDef) -> R) -> Option<R> {
-    if id < FIRST_ITEM {
+pub fn with_item<R>(id: crate::items::Id, f: impl FnOnce(&ItemDef) -> R) -> Option<R> {
+    if !is_mod_item(id) {
         return None;
     }
-    let all = CONTENT.read().ok()?;
-    all.as_ref()?.items.iter().find(|d| d.id == id).map(f)
+    catalogue(|c| c.content.items.get(*c.objets.get(&id)? as usize).map(f))
 }
 
 /// Lit la creature de mod de numero `skin`, si elle existe.
-pub fn with_mob<R>(skin: u8, f: impl FnOnce(&MobDef) -> R) -> Option<R> {
+pub fn with_mob<R>(skin: u32, f: impl FnOnce(&MobDef) -> R) -> Option<R> {
     if skin == 0 {
         return None;
     }
-    let all = CONTENT.read().ok()?;
-    all.as_ref()?.mobs.iter().find(|d| d.id == skin).map(f)
+    catalogue(|c| c.content.mobs.get(*c.creatures.get(&skin)? as usize).map(f))
+}
+
+/// Lit le monde ajoute de numero `id`, s'il existe.
+pub fn with_terre<R>(id: crate::terre::Terre, f: impl FnOnce(&crate::terre::TerreDef) -> R) -> Option<R> {
+    catalogue(|c| c.content.terres.get(*c.terres.get(&id)? as usize).map(f))
+}
+
+/// Change chaque fois que le contenu de la partie change : de quoi savoir qu'une liste gardee est a refaire.
+pub fn edition() -> u32 {
+    EDITION.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// L'objet (ou le bloc) de mod que designe ce mot des commandes.
+pub fn item_by_word(mot: &str) -> Option<crate::items::Id> {
+    catalogue(|c| c.mots.get(mot).copied())
 }
 
 /// Numero du bloc de mod de ce nom complet.
 pub fn block_by_key(key: &str) -> Option<crate::blocks::B> {
-    CONTENT.read().ok()?.as_ref()?.blocks.iter().find(|d| d.key == key).map(|d| d.id)
+    catalogue(|c| c.noms_blocs.get(key).copied())
 }
 
 /// Numero de l'objet (ou du bloc) de mod de ce nom complet.
-pub fn item_by_key(key: &str) -> Option<u16> {
-    let all = CONTENT.read().ok()?;
-    let c = all.as_ref()?;
-    c.items.iter().find(|d| d.key == key).map(|d| d.id).or_else(|| c.blocks.iter().find(|d| d.key == key).map(|d| d.id as u16))
+pub fn item_by_key(key: &str) -> Option<crate::items::Id> {
+    catalogue(|c| c.noms.get(key).copied())
+}
+
+/// Ce que donne la cuisson de cet objet, d'apres les pays et les mods.
+pub fn smelt_of(id: crate::items::Id) -> Option<crate::items::Id> {
+    catalogue(|c| c.content.smelts.get(*c.cuissons.get(&id)? as usize).map(|d| d.out))
 }
 
 // ---------------------------------------------------------------- temps du jeu pendant un appel de script

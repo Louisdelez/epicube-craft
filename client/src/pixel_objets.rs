@@ -406,7 +406,7 @@ pub enum Kind {
 
 /// Une tuile de l'atlas, son nom (pour la planche), son dessin.
 pub struct Tile {
-    pub id: u16,
+    pub id: shared::blocks::Tile,
     #[cfg_attr(not(test), allow(dead_code))]
     pub name: String,
     #[cfg_attr(not(test), allow(dead_code))]
@@ -417,7 +417,7 @@ pub struct Tile {
 struct List(Vec<Tile>);
 
 impl List {
-    fn add(&mut self, id: u16, name: impl Into<String>, kind: Kind, f: impl Fn(usize) -> Art + Send + Sync + 'static) {
+    fn add(&mut self, id: shared::blocks::Tile, name: impl Into<String>, kind: Kind, f: impl Fn(usize) -> Art + Send + Sync + 'static) {
         self.0.push(Tile { id, name: name.into(), kind, make: std::sync::Arc::new(f) });
     }
 }
@@ -516,10 +516,10 @@ fn karakuri(l: &mut List) {
     l.add(t::BUTTON, "sceau hanko", Kind::Full, move |r| map_art(&super::HANKO, &hanko, true, r, 717));
 
     // Le relais ofuda : le talisman sur sa plaque laquee, la perle qui glisse d'un cran par battement de retard.
-    for on_ in 0..2u16 {
+    for on_ in 0..2u32 {
         let pal = if on_ == 1 { super::OFUDA_ON } else { super::OFUDA_OFF };
         let bead = if on_ == 1 { 0xD9C8FF } else { 0xC8382A };
-        for delay in 0..4u16 {
+        for delay in 0..4u32 {
             let mt = vec![
                 m('s', pc(pal, 's'), G::Stone, 1),
                 m('k', pc(pal, 'k'), G::Fine, 0),
@@ -541,7 +541,7 @@ fn karakuri(l: &mut List) {
             });
         }
         // La balance onmyo : le yin et le yang, le temoin de soustraction.
-        for sub in 0..2u16 {
+        for sub in 0..2u32 {
             let (white, black) = if on_ == 1 { (0xFFF6E0, 0x7A4AD0) } else { (0xB8B0A0, 0x3A3050) };
             let lamp = if sub == 1 { 0xE8322A } else { 0x4A3A3A };
             let mt = vec![
@@ -727,7 +727,7 @@ fn ateliers(l: &mut List) {
             m('j', c('j'), G::Flat, -1),
         ];
         let name = ["taru couvercle", "taru ouvert", "taru flanc", "taru fond"][j];
-        l.add(t::KURA0 + 8 + j as u16, name, if j == 2 { Kind::Full } else { Kind::Framed }, move |r| sharp(map, &mt, true, r, 747 + j as u32));
+        l.add(t::KURA0 + 8 + j as shared::blocks::Tile, name, if j == 2 { Kind::Full } else { Kind::Framed }, move |r| sharp(map, &mt, true, r, 747 + j as u32));
     }
 
     // Le bac a compost : cercle de fer ; vide (l'ouverture de la tremie), de terre, plein de terreau blanc.
@@ -972,7 +972,7 @@ fn maison(l: &mut List) {
     ];
     for (k, map) in [&super::BAKU_EGG_SIDE0, &super::BAKU_EGG_TOP0, &super::BAKU_EGG_SIDE1, &super::BAKU_EGG_TOP1, &super::BAKU_EGG_SIDE2, &super::BAKU_EGG_TOP2].into_iter().enumerate() {
         let mt = egg.clone();
-        l.add(t::BAKU_TAMAGO + k as u16, format!("oeuf de baku {k}"), Kind::Framed, move |r| map_art(map, &mt, false, r, 787 + k as u32));
+        l.add(t::BAKU_TAMAGO + k as shared::blocks::Tile, format!("oeuf de baku {k}"), Kind::Framed, move |r| map_art(map, &mt, false, r, 787 + k as u32));
     }
 
     // Le nid de mitsubachi et la su-bako : leurs flancs, leur entree, le miel qui coule quand ils sont pleins.
@@ -1091,8 +1091,8 @@ fn maison(l: &mut List) {
         let c = |ch: char| pc(pal, ch);
         let face = vec![m('k', c('k'), G::Flat, -1).of('k'), m('o', c('o'), if lit { G::Glow } else { G::Flat }, 0).of('k'), m('O', c('O'), if lit { G::Glow } else { G::Flat }, 0).of('k')];
         let core = face.clone();
-        l.add(t::FLORA2 + 7 + k as u16, format!("kodama {k}"), Kind::Framed, move |r| on(yanagi(r), map_art(&super::KODAMA_FACE, &face, false, r, 801)));
-        l.add(t::FLORA2 + 10 + k as u16, format!("kodama bout {k}"), Kind::Framed, move |r| on(super::art::rings(rings, "bcd", bark_pal, "abc", r, 802), map_art(&super::KODAMA_CORE, &core, false, r, 803)));
+        l.add(t::FLORA2 + 7 + k as shared::blocks::Tile, format!("kodama {k}"), Kind::Framed, move |r| on(yanagi(r), map_art(&super::KODAMA_FACE, &face, false, r, 801)));
+        l.add(t::FLORA2 + 10 + k as shared::blocks::Tile, format!("kodama bout {k}"), Kind::Framed, move |r| on(super::art::rings(rings, "bcd", bark_pal, "abc", r, 802), map_art(&super::KODAMA_CORE, &core, false, r, 803)));
     }
 
     // L'humus fuyodo : un dessus d'aiguilles de sugi rousses sur la terre ; son flanc borde d'humus.
@@ -1104,7 +1104,7 @@ fn maison(l: &mut List) {
     // patines.
     for age in 0..4usize {
         let [a, b, c, d, _, _] = super::COPPER_AGES[age];
-        for k in 0..4u16 {
+        for k in 0..4u32 {
             let (lit, powered) = (k & 1 == 1, k & 2 == 2);
             let glass = if lit { 0xFFD27A } else { 0x5C3B26 };
             let mt = vec![
@@ -1117,7 +1117,7 @@ fn maison(l: &mut List) {
                 m('v', if powered { 0xB48CFF } else { glass }, if powered { G::Flat } else { G::Fine }, 0).of('v'),
             ];
             let name = format!("ampoule {age} {}{}", if lit { "allumee" } else { "eteinte" }, if powered { " alimentee" } else { "" });
-            l.add(t::COPPER0 + age as u16 * 8 + 4 + k, name, Kind::Framed, move |r| map_art(&super::COPPER_BULB_MAP, &mt, true, r, 807 + age as u32));
+            l.add(t::COPPER0 + age as shared::blocks::Tile * 8 + 4 + k, name, Kind::Framed, move |r| map_art(&super::COPPER_BULB_MAP, &mt, true, r, 807 + age as u32));
         }
     }
 }
@@ -1219,7 +1219,7 @@ fn sanctuaires(l: &mut List) {
     // L'autel des epreuves : la cage de bronze a croisillons, la bande d'ofuda, et la flamme (braise en attente,
     // flamme orangee en eveil, violette maudite, rien endormi) ; dessus, le treillis et son sceau.
     let lattice = |x: f32, y: f32| x < 2.0 || y < 2.0 || x > 30.0 || y > 30.0 || x.rem_euclid(10.0) < 2.0 || y.rem_euclid(10.0) < 2.0;
-    for (k, flame) in [(0u16, Some((0x8A3A18u32, 0.45f32))), (1, Some((0xF09030, 1.0))), (2, Some((0x8A5AE8, 1.0))), (3, None)] {
+    for (k, flame) in [(0u32, Some((0x8A3A18u32, 0.45f32))), (1, Some((0xF09030, 1.0))), (2, Some((0x8A5AE8, 1.0))), (3, None)] {
         l.add(t::SHIREN + k, format!("autel des epreuves {k}"), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 821, true, move |x, y| {
@@ -1261,7 +1261,7 @@ fn sanctuaires(l: &mut List) {
     let brass = |om: bool| if om { 0x8A6AC8 } else { 0xD4A838 };
     let lacquer = |om: bool| if om { 0x24182E } else { 0x8E2420 };
     let band = |x: f32, y: f32, top: bool| x < 2.0 || x > 30.0 || y < 2.0 || y > 30.0 || if top { (14.5..17.5).contains(&x) } else { (14.5..17.5).contains(&y) };
-    for k in 0..7u16 {
+    for k in 0..7u32 {
         let (om, lit_, face, top) = (k >= 2 && k < 4 || k == 5, k % 2 == 1 && k < 4, k < 4, k == 6);
         l.add(t::HOKO + k, format!("coffre scelle {k}"), Kind::Framed, move |r| {
             let w = thin(r);
@@ -1314,7 +1314,7 @@ fn sanctuaires(l: &mut List) {
             }
         })
     });
-    for k in 0..2u16 {
+    for k in 0..2u32 {
         l.add(t::DAIZA + 1 + k, format!("daiza dessus {k}"), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 826, true, move |x, y| {
@@ -1414,11 +1414,11 @@ fn sanctuaires(l: &mut List) {
     });
     l.add(t::HANIWA + 2, "haniwa dessous", Kind::Full, move |r| shape(r, 834, true, move |_, _| px(tone(clay, 0.83), G::Fine)));
     for k in 0..shared::hakkutsu::MOTIFS.len() {
-        l.add(t::HANIWA_FACES + k as u16, format!("haniwa tesson {k}"), Kind::Full, move |r| side(r, Some(k)));
+        l.add(t::HANIWA_FACES + k as shared::blocks::Tile, format!("haniwa tesson {k}"), Kind::Full, move |r| side(r, Some(k)));
     }
 
     // Le hinagata : la laque indigo cernee d'or, son signe selon le mode.
-    for mode in 0..4u16 {
+    for mode in 0..4u32 {
         l.add(t::HINAGATA + mode, format!("hinagata {mode}"), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 835, false, move |x, y| {
@@ -1448,7 +1448,7 @@ fn sanctuaires(l: &mut List) {
 
     // Le kumiki : le hinoki clair veine ; devant, le tenon en queue d'aronde ; aux flancs, les traits des
     // assemblages ; derriere, la mortaise.
-    for face in 0..3u16 {
+    for face in 0..3u32 {
         l.add(t::KUMIKI + face, format!("kumiki {face}"), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 836, false, move |x, y| {
@@ -1472,7 +1472,7 @@ fn sanctuaires(l: &mut List) {
     }
 
     // Le kensa : la dalle d'ardoise cerclee de laque ; son sceau dit son mode.
-    for mode in 0..4u16 {
+    for mode in 0..4u32 {
         l.add(t::KENSA + mode, format!("kensa {mode}"), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 837, false, move |x, y| {
@@ -1500,7 +1500,7 @@ fn sanctuaires(l: &mut List) {
         });
     }
     // Le shiken : le cadre de bois sombre autour d'une ardoise ; le rouleau au milieu, son sceau dit l'etat.
-    for state in 0..4u16 {
+    for state in 0..4u32 {
         l.add(t::SHIKEN + state, format!("shiken {state}"), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 838, false, move |x, y| {
@@ -1537,7 +1537,7 @@ fn sanctuaires(l: &mut List) {
         // La laque ; l'ombre du cadre sur son bord d'en haut a gauche.
         let body = move |x: f32, y: f32, w: f32| if x < 2.0 + w || y < 2.0 + w { px(tone(c[1], 0.8), G::Flat) } else { px(c[1], G::Fine) };
         let names = ["meirei", "meirei rensa", "meirei kuri"];
-        l.add(t::g17(k as u16 * 4), format!("{} devant", names[k]), Kind::Framed, move |r| {
+        l.add(t::g17(k as shared::blocks::Tile * 4), format!("{} devant", names[k]), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 841 + k as u32, true, move |x, y| {
                 let (u, v) = (x - 15.5, y - 15.5);
@@ -1554,7 +1554,7 @@ fn sanctuaires(l: &mut List) {
                 }
             })
         });
-        l.add(t::g17(k as u16 * 4 + 1), format!("{} dos", names[k]), Kind::Framed, move |r| {
+        l.add(t::g17(k as shared::blocks::Tile * 4 + 1), format!("{} dos", names[k]), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 845 + k as u32, true, move |x, y| {
                 let vent = |x: f32, y: f32| (6.0..26.0).contains(&x) && (6.0..26.0).contains(&y) && y.rem_euclid(4.0) < 2.0;
@@ -1570,8 +1570,8 @@ fn sanctuaires(l: &mut List) {
                 }
             })
         });
-        for cond in 0..2u16 {
-            l.add(t::g17(k as u16 * 4 + 2 + cond), format!("{} flanc {cond}", names[k]), Kind::Framed, move |r| {
+        for cond in 0..2u32 {
+            l.add(t::g17(k as shared::blocks::Tile * 4 + 2 + cond), format!("{} flanc {cond}", names[k]), Kind::Framed, move |r| {
                 let w = thin(r);
                 shape(r, 849 + k as u32, true, move |x, y| {
                     let arrow = |x: f32, y: f32| {
@@ -1624,14 +1624,14 @@ fn sanctuaires(l: &mut List) {
                 2
             }
         };
-        l.add(t::G10_TILES + k as u16, format!("momen {k} flanc"), Kind::Framed, move |r| {
+        l.add(t::G10_TILES + k as shared::blocks::Tile, format!("momen {k} flanc"), Kind::Framed, move |r| {
             shape(r, 853 + k as u32, true, move |x, y| match fold(x, y, r) {
                 0 => px(c[1], G::Flat),
                 1 => px(c[3], G::Flat),
                 _ => px(c[2], G::Fine),
             })
         });
-        l.add(t::G10_TILES + 4 + k as u16, format!("momen {k} bout"), Kind::Framed, move |r| {
+        l.add(t::G10_TILES + 4 + k as shared::blocks::Tile, format!("momen {k} bout"), Kind::Framed, move |r| {
             let w = thin(r);
             shape(r, 857 + k as u32, true, move |x, y| {
                 let (u, v) = (x - 16.0, y - 16.0);
@@ -1641,7 +1641,7 @@ fn sanctuaires(l: &mut List) {
                 px(if turn { c[1] } else if d > 13.5 { c[2] } else { c[3] }, if turn { G::Flat } else { G::Fine })
             })
         });
-        l.add(t::G10_TILES + 8 + k as u16, format!("momen {k} visage"), Kind::Framed, move |r| {
+        l.add(t::G10_TILES + 8 + k as shared::blocks::Tile, format!("momen {k} visage"), Kind::Framed, move |r| {
             shape(r, 861 + k as u32, true, move |x, y| {
                 let (xi, yi) = (x as i32, y as i32);
                 for cx in [11, 21] {
@@ -1715,12 +1715,12 @@ fn sanctuaires(l: &mut List) {
         });
         on(on(on(obsidian(r), tears(r)), rim2(r)), slit)
     });
-    for charge in 0..=4u16 {
+    for charge in 0..=4u32 {
         l.add(t::TAMASHII1 + 2 + charge, format!("toro de rappel {charge}"), Kind::Framed, move |r| {
             let w = thin(r);
             let top = shape(r, 868, true, move |x, y| {
                 let edge = x.min(y).min(32.0 - x).min(32.0 - y);
-                let order = match ((x >= 16.0) as u16, (y >= 16.0) as u16) {
+                let order = match ((x >= 16.0) as shared::blocks::Tile, (y >= 16.0) as shared::blocks::Tile) {
                     (0, 0) => 0,
                     (1, 0) => 1,
                     (1, 1) => 2,
@@ -1766,13 +1766,13 @@ fn eye(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> Option<u32> {
 /// d'enchantement, l'enclume, l'alambic yakuen, la meule toishi.
 fn tresors(l: &mut List) {
     // Le crane du gashadokuro : son visage au sol (dans le bas de la tuile), adosse (au milieu), son crane nu.
-    for (k, top) in [(0u16, Some(16.0f32)), (1, Some(8.0)), (2, None)] {
+    for (k, top) in [(0u32, Some(16.0f32)), (1, Some(8.0)), (2, None)] {
         l.add(t::DOKURO + k, format!("crane gashadokuro {k}"), Kind::Framed, move |r| head(None, top, r));
     }
     // Les autres tetes, dans l'ordre de `dokuro::HONE` : le samourai, l'oni, le joueur, la chochin, Ryujin,
     // l'inoshishi.
-    for kind in 0..6u16 {
-        for (k, top) in [(0u16, Some(16.0f32)), (1, Some(8.0)), (2, None)] {
+    for kind in 0..6u32 {
+        for (k, top) in [(0u32, Some(16.0f32)), (1, Some(8.0)), (2, None)] {
             let name = ["crane samourai", "tete oni", "tete joueur", "tete chochin", "tete ryujin", "tete inoshishi"][kind as usize];
             l.add(t::HEADS + 3 * kind + k, format!("{name} {k}"), Kind::Framed, move |r| head(Some(kind), top, r));
         }
@@ -1811,7 +1811,7 @@ fn tresors(l: &mut List) {
     // Le shinbitsu : l'obsidienne violet-noir aux reflets, cerclee de jade ; la ligne du couvercle ; devant, le
     // fermoir de jade et son oeil d'ambre.
     for kind in 0..3u8 {
-        l.add(t::SHINBITSU + kind as u16, format!("shinbitsu {kind}"), Kind::Framed, move |r| {
+        l.add(t::SHINBITSU + kind as shared::blocks::Tile, format!("shinbitsu {kind}"), Kind::Framed, move |r| {
             let f = 8; // les amas suivent le dessin, pas la resolution
             let w = thin(r);
             shape(r, 873, true, move |x, y| {
@@ -1851,7 +1851,7 @@ fn tresors(l: &mut List) {
 
     // La glycine celeste : son bouton (quatre grappes de petales clairs au coeur dore), son bouton fane.
     for kind in 1..3u8 {
-        l.add(t::GLYCINE + kind as u16, format!("glycine {kind}"), Kind::Full, move |r| {
+        l.add(t::GLYCINE + kind as shared::blocks::Tile, format!("glycine {kind}"), Kind::Full, move |r| {
             shape(r, 876, true, move |x, y| {
                 let (u, v) = (x.rem_euclid(16.0) - 8.0, y.rem_euclid(16.0) - 8.0);
                 let d = (u * u + v * v).sqrt() / 8.0;
@@ -2060,7 +2060,7 @@ fn tresors(l: &mut List) {
 
 /// Une tete : `kind` (voir `pixels::head`) ou le crane du gashadokuro ; avec `face`, la rangee du haut de son
 /// visage (huit pixels de Minecraft, seize ici, au milieu de la tuile).
-fn head(kind: Option<u16>, face: Option<f32>, res: usize) -> Art {
+fn head(kind: Option<shared::blocks::Tile>, face: Option<f32>, res: usize) -> Art {
     let w = thin(res);
     let f = 8; // les amas suivent le dessin, pas la resolution
     let base: u32 = match kind {

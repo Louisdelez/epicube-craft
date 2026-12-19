@@ -1073,7 +1073,7 @@ mod tests {
         let f = &srv.mobs.iter().find(|m| m.id == v).unwrap().folk;
         // Deshi : le fer qu'il achete et le bonsho qu'il vend.
         assert_eq!((f.level, f.offers.len()), (2, 4), "deshi");
-        assert!(f.offers.iter().any(|o| o.out.id == BONSHO as u16 && o.cost.n == 36));
+        assert!(f.offers.iter().any(|o| o.out.id == BONSHO as shared::items::Id && o.cost.n == 36));
 
         // Un autre, novice et sans echange : son poste casse, il perd son metier.
         srv.world.set([4, y, 20], TOISHI, 0);

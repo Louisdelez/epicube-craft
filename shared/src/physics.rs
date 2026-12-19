@@ -426,8 +426,7 @@ mod raccourci {
     /// Le raccourci des cubes pleins (`hits`) donne exactement la boite de `blocks::boxes_in`, pour chaque bloc.
     #[test]
     fn les_cubes_pleins_ont_la_boite_entiere() {
-        for b in 0..=u16::MAX {
-            let b = b as blocks::B;
+        for b in 0..crate::registre::PAYS {
             if blocks::shape(b) != blocks::Shape::Cube || matches!(b, blocks::CACTUS | blocks::DORO | blocks::KAMA | blocks::SNOW_LAYER | crate::tsuika::MICHI) {
                 continue;
             }

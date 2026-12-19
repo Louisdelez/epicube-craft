@@ -35,7 +35,7 @@ pub(crate) fn job(m: &Mob) -> u8 {
 /// - les samourais squelettes (AbstractSkeleton) : le Nio et les petits umigame sur la plage ;
 /// - le gashadokuro (WitherSkeleton) : de meme, et les inoshishi-bito ;
 /// - les tsuchigumo (SpiderTargetGoal) : le Nio, dans le noir seulement.
-pub(crate) fn quarry(hunter: u8, b: &compagnons::Body) -> bool {
+pub(crate) fn quarry(hunter: shared::mobs::Espece, b: &compagnons::Body) -> bool {
     let turtle = b.kind == mk::UMIGAME && b.baby && b.land;
     if mk::oni_kind(hunter) {
         return matches!(b.kind, mk::VILLAGER | mk::NIO | mk::GYOSHONIN) || turtle || (hunter == mk::FUNAYUREI && b.kind == mk::OSANSHOUO);
@@ -50,7 +50,7 @@ pub(crate) fn quarry(hunter: u8, b: &compagnons::Body) -> bool {
 }
 
 /// Ceux qui chassent d'autres creatures que les joueurs (voir `quarry`).
-pub(crate) fn hunter(kind: u8) -> bool {
+pub(crate) fn hunter(kind: shared::mobs::Espece) -> bool {
     mk::oni_kind(kind) || mk::bone_kind(kind) || mk::spider_kind(kind) || matches!(kind, mk::GASHADOKURO | mk::GAKI)
 }
 

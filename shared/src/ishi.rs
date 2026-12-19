@@ -37,18 +37,18 @@ pub struct Fam {
     pub resist: f32,
     pub slab_hard: Option<(f32, f32)>,
     /// Ses tuiles : dessus, cotes, dessous.
-    pub tiles: [u16; 3],
+    pub tiles: [crate::blocks::Tile; 3],
 }
 
-const fn fam(key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32, top: u16, side: u16, bottom: u16) -> Fam {
+const fn fam(key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32, top: crate::blocks::Tile, side: crate::blocks::Tile, bottom: crate::blocks::Tile) -> Fam {
     Fam { key, name, legacy: [0; 4], forms, hard, resist, slab_hard: None, tiles: [t::ISHI0 + top, t::ISHI0 + side, t::ISHI0 + bottom] }
 }
 
-const fn one(key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32, k: u16) -> Fam {
+const fn one(key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32, k: crate::blocks::Tile) -> Fam {
     fam(key, name, forms, hard, resist, k, k, k)
 }
 
-const fn sandy(key: &'static str, name: &'static str, forms: u8, hard: f32, top: u16, side: u16, bottom: u16) -> Fam {
+const fn sandy(key: &'static str, name: &'static str, forms: u8, hard: f32, top: crate::blocks::Tile, side: crate::blocks::Tile, bottom: crate::blocks::Tile) -> Fam {
     Fam { key, name, legacy: [0; 4], forms, hard, resist: hard, slab_hard: Some((2.0, 6.0)), tiles: [t::ISHI0 + top, t::ISHI0 + side, t::ISHI0 + bottom] }
 }
 
@@ -323,7 +323,7 @@ pub fn form(b: B) -> Option<u8> {
 }
 
 /// La tuile d'une face (0 a 5, la face 2 dessus, 3 dessous) d'une famille a tuiles propres.
-pub fn tile(fam: usize, face: usize) -> u16 {
+pub fn tile(fam: usize, face: usize) -> crate::blocks::Tile {
     let f = &FAMS[fam];
     match face {
         2 => f.tiles[0],

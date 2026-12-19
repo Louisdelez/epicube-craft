@@ -72,7 +72,7 @@ impl Server {
     /// Lumiere du ciel qui tombe tout droit sur `p` : 15 a ciel ouvert, un cran de moins par case d'eau, de
     /// glace ou de feuillage (celle de `p` comprise), rien sous un bloc plein.
     pub(crate) fn sky_straight(&self, p: [i32; 3]) -> u8 {
-        if self.dim != 0 || p[1] < 0 {
+        if !shared::terre::jour(self.dim) || p[1] < 0 {
             return 0;
         }
         if p[1] >= H as i32 {
@@ -117,7 +117,7 @@ impl Server {
 
     fn light_levels_in(&self, g: &mut Grid, p: [i32; 3], sky: bool, need: u8) -> (u8, u8) {
         let mut rd = Lecteur { world: &self.world, last: None };
-        let sky_dim = self.dim == 0;
+        let sky_dim = shared::terre::jour(self.dim);
         let mut best_blk = rd.get(p).map_or(0, |(b, m)| blocks::emit(b, m));
         let reach = 15 - need.min(15) as usize;
         // File par cout (0 a 15) : chaque case n'y est gardee qu'a son meilleur cout, dans une grille locale de
@@ -287,7 +287,7 @@ impl Server {
     }
 
     pub(crate) fn sky_darken(&self) -> u8 {
-        if self.dim != 0 {
+        if !shared::terre::jour(self.dim) {
             return 0;
         }
         use std::f64::consts::TAU;

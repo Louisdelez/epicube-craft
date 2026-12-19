@@ -60,12 +60,12 @@ impl Default for Osanshouo {
 }
 
 /// Ce qu'il chasse (axolotl_hunt_targets).
-pub(crate) fn hunted(kind: u8) -> bool {
+pub(crate) fn hunted(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::IKA | mk::HOTARU_IKA) || mk::is_fish(kind) || always(kind)
 }
 
 /// Ceux qu'il attaque toujours, meme repu (axolotl_always_hostiles : le noye et les gardiens).
-pub(crate) fn always(kind: u8) -> bool {
+pub(crate) fn always(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::FUNAYUREI | mk::SHACHIHOKO | mk::O_SHACHIHOKO)
 }
 
@@ -210,7 +210,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick d'osanshouo.
-    pub(super) fn osanshouo_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+    pub(super) fn osanshouo_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         let k = if m.age < 0.0 { 0.5 } else { 1.0 };
         let (hw, h) = (hw * k, h * k);

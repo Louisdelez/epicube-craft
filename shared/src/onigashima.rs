@@ -198,7 +198,7 @@ pub fn paint(c: &mut Chunk, b: &Bastion, seed: crate::gen::Seed, cx: i32, cz: i3
 }
 
 /// Les gardes du bastion dont la place tombe dans ce chunk : (position, creature).
-pub fn guards(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+pub fn guards(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], crate::mobs::Espece)> {
     let (x0, z0) = (cx * 16, cz * 16);
     let mut out = Vec::new();
     if seed.gen() >= 4 {
@@ -236,7 +236,7 @@ fn world_of(p: &Piece, x: i32, y: i32, z: i32) -> [i32; 3] {
 }
 
 /// Les places des gardes de chaque forme, dans le repere du bastion.
-fn posts(v: Variant) -> Vec<(i32, i32, i32, u8)> {
+fn posts(v: Variant) -> Vec<(i32, i32, i32, crate::mobs::Espece)> {
     let (h, m, b) = (mk::INOSHISHI_BITO, mk::INOSHISHI_MUSHA, mk::YAMA_INOSHISHI);
     match v {
         Variant::Units => {
@@ -455,7 +455,7 @@ fn draw(p: &mut Painter, v: Variant, seed: crate::gen::Seed) {
             // Les deux steles de yogan-nuppeppo, dans les coins du fosse.
             for (x, z) in [(12, 12), (28, 28)] {
                 p.put(x, 0, z, poli, 0);
-                p.put(x, 1, z, SPAWNER, mk::YOGAN_NUPPE);
+                p.put(x, 1, z, SPAWNER, mk::YOGAN_NUPPE as u8);
             }
             p.put(9, 1, 31, CHEST, LOOT_OTHER);
             p.put(31, 1, 9, CHEST, LOOT_OTHER);
@@ -807,7 +807,7 @@ mod tests {
                         if c.b[i] == CHEST && (LOOT_TREASURE..=LOOT_STABLE).contains(&c.m[i]) {
                             chests += 1;
                         }
-                        spawners += (c.b[i] == SPAWNER && c.m[i] == mk::YOGAN_NUPPE) as i32;
+                        spawners += (c.b[i] == SPAWNER && c.m[i] as mk::Espece == mk::YOGAN_NUPPE) as i32;
                         if ishi::of(c.b[i]).is_some_and(|(f, _)| (ishi::SUMI..=ishi::SUMI_DORE).contains(&f)) {
                             sumi += 1;
                         }
@@ -827,7 +827,7 @@ mod tests {
         for cz in treasure.lo[2].div_euclid(16)..=treasure.hi[2].div_euclid(16) {
             for cx in treasure.lo[0].div_euclid(16)..=treasure.hi[0].div_euclid(16) {
                 let c = crate::gen::generate(1, seed, cx, cz);
-                found += c.b.iter().zip(&c.m).filter(|(b, m)| **b == SPAWNER && **m == mk::YOGAN_NUPPE).count();
+                found += c.b.iter().zip(&c.m).filter(|(b, m)| **b == SPAWNER && **m as mk::Espece == mk::YOGAN_NUPPE).count();
             }
         }
         assert!(found >= 1 && spawners >= 0, "{found}");

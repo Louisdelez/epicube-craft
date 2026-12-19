@@ -53,8 +53,8 @@ pub(crate) const INHALING: i16 = 2;
 pub(crate) const LEAPING: i16 = 4;
 
 /// Les genres de projectiles : le kazedama lance, la rafale du kamaitachi.
-pub(crate) const KAZEDAMA: u8 = 11;
-pub(crate) const GUST: u8 = 12;
+pub(crate) const KAZEDAMA: shared::mobs::Espece = 11;
+pub(crate) const GUST: shared::mobs::Espece = 12;
 
 impl Kama {
     fn state(&self) -> i16 {
@@ -67,7 +67,7 @@ pub(super) fn shown_state(m: &Mob) -> Option<i16> {
 }
 
 /// Le tir rebondit-il sur lui (Breeze.deflection : tout sauf les rafales ; les fioles passent) ?
-pub(crate) fn deflects(m: &Mob, proj_kind: u8) -> bool {
+pub(crate) fn deflects(m: &Mob, proj_kind: shared::mobs::Espece) -> bool {
     m.kind == mk::KAMAITACHI && !matches!(proj_kind, 5 | KAZEDAMA | GUST)
 }
 

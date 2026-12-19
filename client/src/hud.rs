@@ -27,11 +27,11 @@ const SLOT_HOT: [f32; 4] = [0.24, 0.31, 0.53, 1.0];
 /// Colonnes de la liste des recettes.
 const RCOLS: usize = 7;
 /// L'icone du filtre « fabricables » du recueil : l'etabli.
-const CRAFT_ICON: u16 = shared::blocks::CRAFT as u16;
+const CRAFT_ICON: shared::items::Id = shared::blocks::CRAFT as shared::items::Id;
 
 pub struct Layout {
     /// Inventaire creatif : (objet, x, y) des cases affichees.
-    pub palette: Vec<(u16, f32, f32)>,
+    pub palette: Vec<(shared::items::Id, f32, f32)>,
     pub cell: f32,
     pub panel: [f32; 4],
     pub slots: Vec<(SlotRef, f32, f32)>,
@@ -49,7 +49,7 @@ pub struct Layout {
     /// G13 : le champ de recherche du creatif : x, y, largeur, hauteur.
     pub search: Option<[f32; 4]>,
     /// G13 : les cuissons du recueil d'un four : (objet a cuire, x, y).
-    pub smelts: Vec<(u16, f32, f32)>,
+    pub smelts: Vec<(shared::items::Id, f32, f32)>,
 }
 
 fn inside(m: (f32, f32), x: f32, y: f32, size: f32) -> bool {
@@ -142,38 +142,56 @@ fn slot(ui: &mut Ui, x: f32, y: f32, size: f32, s: f32, hot: bool) {
     ui.bevel(x, y, size, size, s, if hot { SLOT_HOT } else { SLOT }, PANEL_DARK, PANEL_LIGHT);
 }
 
+/// Ce dont depend la liste du recueil : la liste des recettes, la fenetre, l'onglet, le filtre, et ce que l'on porte.
+type RecipeKey = (usize, WindowKind, u8, bool, Vec<Slot>);
+/// La liste du creatif : l'onglet, la recherche, le contenu de la partie, les objets d'operateur.
+pub(crate) type CreativeCache = std::cell::RefCell<crate::fond::Fond<(u8, String, u32, bool), Vec<shared::items::Id>>>;
+/// La liste du recueil et ce qui l'a faite.
+pub(crate) type RecipeCache = std::cell::RefCell<Option<(RecipeKey, Vec<(usize, &'static Recipe)>)>>;
+
 impl App {
     /// Recettes proposees dans la fenetre ouverte.
     /// G13 : le recueil n'en montre que les recettes apprises, de l'onglet choisi, et seulement celles que l'on
     /// peut faire si le filtre est mis (l'inventaire et la grille comptent).
     fn recipe_list(&self) -> Vec<(usize, &'static Recipe)> {
         let pool = self.craft_pool();
-        let all: Vec<(usize, &'static Recipe)> = craft::recipes()
+        let toutes = craft::recipes();
+        let cle = (toutes.as_ptr() as usize, self.window, self.book_tab, self.book_craftable, pool);
+        if let Some((_, v)) = self.recipe_cache.borrow().as_ref().filter(|(k, _)| *k == cle) {
+            return v.clone();
+        }
+        // Faisables avec ce que l'on porte : les index donnent les candidates, parmi cent mille s'il le faut.
+        let pool = &cle.4;
+        let porte: Vec<shared::items::Id> = pool.iter().flatten().map(|s| s.id).collect();
+        let faisables: std::collections::HashSet<usize> = craft::possibles(&porte).into_iter().filter(|i| craft::can_craft(&toutes[*i], pool)).collect();
+        let all: Vec<(usize, &'static Recipe)> = toutes
             .iter()
             .enumerate()
-            .filter(|(i, r)| shared::recueil::shown(r) && self.recipes_known.contains(&(*i as u16)))
+            .filter(|(i, r)| shared::recueil::shown(r) && self.recipes_known.contains(&(*i as shared::items::Id)))
             .filter(|(_, r)| match self.window {
                 WindowKind::Table => true,
                 WindowKind::Inventory => r.w <= 2 && r.h <= 2,
                 _ => false,
             })
             .filter(|(_, r)| self.book_tab == shared::recueil::ALL || shared::recueil::tab(r.out) == self.book_tab)
-            .filter(|(_, r)| !self.book_craftable || craft::can_craft(r, &pool))
+            .filter(|(i, _)| !self.book_craftable || faisables.contains(i))
             .collect();
         // Une seule variante par groupe : la premiere que l'inventaire permet, sinon la premiere.
         let mut shown = std::collections::HashMap::new();
         for (i, r) in &all {
             if r.group != 0 {
-                let ok = craft::can_craft(r, &pool);
+                let ok = faisables.contains(i);
                 shown.entry(r.group).and_modify(|e: &mut (usize, bool)| if ok && !e.1 { *e = (*i, true) }).or_insert((*i, ok));
             }
         }
-        all.into_iter().filter(|(i, r)| r.group == 0 || shown.get(&r.group).is_some_and(|e| e.0 == *i)).collect()
+        let v: Vec<(usize, &'static Recipe)> = all.into_iter().filter(|(i, r)| r.group == 0 || shown.get(&r.group).is_some_and(|e| e.0 == *i)).collect();
+        *self.recipe_cache.borrow_mut() = Some((cle, v.clone()));
+        v
     }
 
     /// G13 : les cuissons du recueil du four ouvert : celles que l'on sait, de l'onglet choisi, et seulement celles
     /// dont on porte l'objet si le filtre est mis.
-    fn smelt_list(&self) -> Vec<u16> {
+    fn smelt_list(&self) -> Vec<shared::items::Id> {
         self.smelt_list
             .iter()
             .copied()
@@ -200,27 +218,25 @@ impl App {
         (0.16 + 0.08 * (self.clock * 6.0 * self.opts.glint_speed + phase).sin()) * self.opts.glint_strength / 0.75
     }
 
-    pub(crate) fn creative_items(&self) -> Vec<u16> {
-        let all = App::palette();
-        let mut cache = self.creative_cache.borrow_mut();
-        // G21 : les objets d'operateur ne se montrent (ni dans leur onglet, ni a la recherche) qu'avec l'option.
-        let op = self.op_tab();
-        let key = all.len() * 2 + op as usize;
+    pub(crate) fn creative_items(&self) -> Vec<shared::items::Id> {
         // G24 : les barres gardees, a lire telles qu'elles sont (une case vide : 0).
         if self.creative_tab == shared::creatif::BARS {
             return self.saved_bars().iter().flatten().map(|s| s.map_or(0, |s| s.id)).collect();
         }
-        if cache.0 != self.creative_tab || cache.1 != self.creative_search || cache.2 != key {
-            let list: Vec<u16> = if self.creative_tab == shared::creatif::SEARCH {
-                all.iter().copied().filter(|id| (op || !shared::creatif::operator(*id)) && (self.creative_search.trim().is_empty() || shared::creatif::found(*id, &self.creative_search))).collect()
-            } else if self.creative_tab == shared::creatif::OPERATOR && !op {
+        // G21 : les objets d'operateur ne se montrent (ni dans leur onglet, ni a la recherche) qu'avec l'option.
+        let cle = (self.creative_tab, self.creative_search.clone(), shared::mods::edition(), self.op_tab());
+        let (onglet, recherche, _, op) = cle.clone();
+        let liste = move || -> Vec<shared::items::Id> {
+            let all = shared::creatif::catalogue();
+            if onglet == shared::creatif::SEARCH {
+                all.cherche(&shared::creatif::mots(&recherche)).into_iter().filter(|o| op || !o.operateur).map(|o| o.id).collect()
+            } else if onglet == shared::creatif::OPERATOR && !op {
                 Vec::new()
             } else {
-                all.iter().copied().filter(|id| shared::creatif::tab_of(*id) == self.creative_tab).collect()
-            };
-            *cache = (self.creative_tab, self.creative_search.clone(), key, list);
-        }
-        cache.3.clone()
+                all.iter().filter(|o| o.onglet == onglet).map(|o| o.id).collect()
+            }
+        };
+        self.creative_cache.borrow_mut().demande(&cle, liste).0.clone()
     }
 
     pub fn layout(&self, w: f32, h: f32, s: f32) -> Layout {
@@ -666,7 +682,7 @@ impl App {
             crate::audio::play("case", 0.5);
             let ok = craft::recipes().get(*idx).is_some_and(|r| craft::can_craft(r, &self.craft_pool()));
             self.ghost = (!ok).then_some(*idx);
-            self.net.send(ClientMsg::FillGrid { recipe: *idx as u16, all: inp.shift() });
+            self.net.send(ClientMsg::FillGrid { recipe: *idx as shared::items::Id, all: inp.shift() });
         } else if let Some((idx, _, _)) = l.trades.iter().find(|(_, x, y)| inp.mouse.0 >= *x && inp.mouse.0 < x + 4.0 * l.cell && inp.mouse.1 >= *y && inp.mouse.1 < y + l.cell) {
             crate::audio::play("pieces", 0.7);
             self.net.send(ClientMsg::Trade { index: *idx as u8 });
@@ -1559,7 +1575,12 @@ impl App {
             "ouest (-X)"
         };
         let light = self.light_at(self.pos + glam::Vec3::Y * 0.5);
-        let world = ["Surface", "Yomi, le pays des morts", "Takamagahara, la plaine céleste"][self.dim.min(2) as usize];
+        let world = match self.dim {
+            shared::terre::JAPON => "Surface".to_string(),
+            shared::terre::YOMI => "Yomi, le pays des morts".into(),
+            shared::terre::TAKAMA => "Takamagahara, la plaine céleste".into(),
+            d => shared::terre::nom(d),
+        };
         let mut left = vec![
             format!("Epicube Craft 0.12 - {:.0} images/s ({:.1} ms, pire {:.1} ms)", self.fps, last, worst),
             format!("Rendu : {backend} - {:.0} x {:.0}", w, h),
@@ -1593,15 +1614,15 @@ impl App {
             format!("Lumière : ciel {}, blocs {}", light[0] / 17, light[1] / 17),
         ];
         match self.dim {
-            0 => {
-                let (ground, _) = gen::column_pays(self.world_seed, bx, bz);
-                let pays = gen::pays_at(self.world_seed, bx, bz);
+            d if d != shared::terre::YOMI && !shared::terre::vide(d) => {
+                let (ground, _) = gen::column_pays(self.graine(), bx, bz);
+                let pays = gen::pays_at(self.graine(), bx, bz);
                 left.push(format!("Biome : {} - sol à {ground}", pays.name()));
                 if by < ground - 4 {
-                    left.push(format!("Sous-sol : {}", gen::cavern_at(self.world_seed, bx, by, bz, ground).name()));
+                    left.push(format!("Sous-sol : {}", gen::cavern_at(self.graine(), bx, by, bz, ground).name()));
                 }
                 // La structure la plus proche, comme le ferait une commande de localisation.
-                left.push(match shared::structures::nearest(self.world_seed, bx, bz, 256) {
+                left.push(match shared::structures::nearest(self.graine(), bx, bz, 256) {
                     Some(site) => {
                         let d = ((site.x - bx) as f64).hypot((site.z - bz) as f64);
                         format!("Structure proche : {} à {:.0} blocs ({} {})", site.kind.name(), d, site.x, site.z)
@@ -1609,7 +1630,7 @@ impl App {
                     None => "Structure proche : aucune".to_string(),
                 });
             }
-            1 => left.push(format!("Contrée : {}", gen::yomi_biome(self.world_seed, bx, bz).name())),
+            shared::terre::YOMI => left.push(format!("Contrée : {}", gen::yomi_biome(self.graine(), bx, bz).name())),
             _ => {}
         }
         left.push(format!("Heure : {:02}:{:02}", hours as u32, (hours.fract() * 60.0) as u32));
@@ -1644,7 +1665,7 @@ impl App {
         if let Some((t, _)) = self.target.filter(|_| !self.reduced()) {
             let (b, m) = self.world.block(t.x, t.y, t.z);
             right.push(String::new());
-            right.push(format!("Bloc visé : {} ({b}:{m})", items::name(b as u16)));
+            right.push(format!("Bloc visé : {} ({b}:{m})", items::name(b as shared::items::Id)));
             right.push(format!("en {} {} {}", t.x + self.origin[0], t.y, t.z + self.origin[1]));
         }
         right.push(String::new());
@@ -1823,9 +1844,9 @@ impl App {
     fn draw_mode_pick(&self, ui: &mut Ui, s: f32) {
         use shared::rules as r;
         let Some(pick) = self.mode_pick else { return };
-        let icons: [(u8, u16); 4] = [
-            (r::CREATIVE, shared::blocks::GRASS as u16),
-            (r::SURVIVAL, items::TOOL_BASE + 4 * items::SWORD as u16 + 2),
+        let icons: [(u8, shared::items::Id); 4] = [
+            (r::CREATIVE, shared::blocks::GRASS as shared::items::Id),
+            (r::SURVIVAL, items::TOOL_BASE + 4 * items::SWORD as shared::items::Id + 2),
             (r::ADVENTURE, items::EZU),
             (r::SPECTATOR, shared::jingu::RYUJIN_ME),
         ];
@@ -1873,7 +1894,7 @@ impl App {
         // ciel, selon l'heure, ou celle des blocs.
         let l = self.light_at(self.pos + Vec3::Y * 1.6);
         let day = (((self.time - 12.0) / 24.0 * std::f32::consts::TAU).cos() * 1.5 + 0.5).clamp(0.2, 1.0);
-        let bright = (l[0] as f32 / 255.0 * if self.dim == 0 { day } else { 1.0 }).max(l[1] as f32 / 255.0);
+        let bright = (l[0] as f32 / 255.0 * if shared::terre::jour(self.dim) { day } else { 1.0 }).max(l[1] as f32 / 255.0);
         let (e, c) = ([0.0, 0.0, 0.0, 0.16 + 0.3 * (1.0 - bright)], [0.0, 0.0, 0.0, 0.0]);
         let (bx, by) = (w * 0.2, h * 0.24);
         ui.gradient(0.0, 0.0, bx, h, [e, c, c, e]);
@@ -1881,7 +1902,7 @@ impl App {
         ui.gradient(0.0, 0.0, w, by, [e, e, c, c]);
         ui.gradient(0.0, h - by, w, by, [c, c, e, e]);
         // La kabocha sculptee sur la tete : on voit par ses yeux, le reste est d'une ecorce orangee.
-        let masked = self.armor.first().copied().flatten().is_some_and(|st| st.id == shared::blocks::CARVED_KABOCHA as u16);
+        let masked = self.armor.first().copied().flatten().is_some_and(|st| st.id == shared::blocks::CARVED_KABOCHA as shared::items::Id);
         if masked && self.cam == 0 {
             let (rind, soft) = ([0.78, 0.4, 0.06, 0.94], [0.78, 0.4, 0.06, 0.0]);
             let (bx, by) = (w * 0.16, h * 0.26);
@@ -1925,9 +1946,9 @@ impl App {
         // En feu : les flammes animees du feu montent des deux coins du bas de l'ecran (decalees d'une demi-boucle).
         if self.burning && !self.underlava {
             use crate::pixels::fx;
-            let frame = (self.clock * fx::FRAMES as f32) as u16;
+            let frame = (self.clock * fx::FRAMES as f32) as shared::items::Id;
             let (fw, fh) = (w * 0.56, h * 0.5);
-            for (k, x) in [(0u16, -w * 0.06), (fx::FRAMES / 2, w * 0.5)] {
+            for (k, x) in [(0, -w * 0.06), (fx::FRAMES / 2, w * 0.5)] {
                 ui.sprite(x, h - fh * 0.92, fw, fh, fx::FIRE0 + (frame + k) % fx::FRAMES, [1.0, 1.0, 1.0, 0.9]);
             }
         }
@@ -2322,7 +2343,7 @@ impl App {
                 ui.text((w - Ui::text_width(&name, s)) / 2.0, iy - 14.0 * s, s, &name, [1.0, 1.0, 1.0, a]);
                 // G11 : ce que l'objet permet de casser et ce sur quoi il se pose en aventure (can_break, can_place_on).
                 if let Some(r) = crate::kinchaku::rights(&st) {
-                    let list = |v: &[u16]| v.iter().map(|b| items::name(*b)).collect::<Vec<_>>().join(", ");
+                    let list = |v: &[shared::items::Id]| v.iter().map(|b| items::name(*b)).collect::<Vec<_>>().join(", ");
                     let mut lines = Vec::new();
                     if !r.can_break.is_empty() {
                         lines.push(format!("Peut casser : {}", list(&r.can_break)));
@@ -2689,13 +2710,13 @@ impl App {
         if self.tutorial < 5 && self.joined && self.mode == shared::rules::SURVIVAL && !self.dead() {
             use crate::controls::Act;
             let k = |a: Act| self.keys.shown_for(a);
-            let log = shared::woods::log(shared::woods::SUGI) as u16;
+            let log = shared::woods::log(shared::woods::SUGI) as shared::items::Id;
             let (icon, head, line) = match self.tutorial {
-                0 => (items::TOOL_BASE + 4 * items::SWORD as u16, "Se déplacer".to_string(), format!("{} {} {} {} et la souris", k(Act::Forward), k(Act::Left), k(Act::Back), k(Act::Right))),
+                0 => (items::TOOL_BASE + 4 * items::SWORD as shared::items::Id, "Se déplacer".to_string(), format!("{} {} {} {} et la souris", k(Act::Forward), k(Act::Left), k(Act::Back), k(Act::Right))),
                 1 => (log, "Trouver un arbre".to_string(), "Ses troncs donnent du bois".to_string()),
                 2 => (log, "Abattre l'arbre".to_string(), "Tenez le clic gauche".to_string()),
-                3 => (shared::blocks::CHEST as u16, "Ouvrir l'inventaire".to_string(), format!("Appuyez sur {}", k(Act::Inventory))),
-                _ => (shared::woods::planks(shared::woods::SUGI) as u16, "Fabriquer des planches".to_string(), "Avec un tronc, dans l'inventaire".to_string()),
+                3 => (shared::blocks::CHEST as shared::items::Id, "Ouvrir l'inventaire".to_string(), format!("Appuyez sur {}", k(Act::Inventory))),
+                _ => (shared::woods::planks(shared::woods::SUGI) as shared::items::Id, "Fabriquer des planches".to_string(), "Avec un tronc, dans l'inventaire".to_string()),
             };
             // Assez large pour sa ligne (les touches et les conseils ne tiennent pas toujours dans les 160).
             let tw = tw.max(Ui::text_width(&line, s).max(Ui::text_width(&head, s)) + 36.0 * s).floor();

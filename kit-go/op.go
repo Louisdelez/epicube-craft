@@ -57,6 +57,8 @@ const (
 	OpIsOp      uint32 = 51
 	OpConfig    uint32 = 52
 	OpLoaded    uint32 = 53
+	OpWorld     uint32 = 54
+	OpTravel    uint32 = 55
 
 	// Des deux côtés.
 	OpSide uint32 = 90

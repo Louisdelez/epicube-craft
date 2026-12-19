@@ -23,17 +23,17 @@ pub(crate) const S_FALL: u8 = 4;
 
 impl Server {
     /// Les entités accrochées : (numéro, genre, données).
-    pub(crate) fn hangings(&self) -> Vec<(u32, u8, Data)> {
+    pub(crate) fn hangings(&self) -> Vec<(u32, shared::mobs::Espece, Data)> {
         self.mobs.iter().filter(|m| kk::is(m.kind) && !m.dead).map(|m| (m.id, m.kind, m.kazari.as_deref().cloned().unwrap_or_default())).collect()
     }
 
     /// Tiendrait-elle là : ses blocs, et aucune autre (sauf `skip`) ne la chevauche.
-    fn hang_fits(&self, kind: u8, d: &Data, skip: Option<u32>) -> bool {
+    fn hang_fits(&self, kind: shared::mobs::Espece, d: &Data, skip: Option<u32>) -> bool {
         kk::survives(kind, d, |q| self.world.get(q)) && (kk::frame(kind) && d.fixed || !self.mobs.iter().any(|m| Some(m.id) != skip && kk::is(m.kind) && !m.dead && m.kazari.as_deref().is_some_and(|o| kk::clashes(kind, d, m.kind, o))))
     }
 
     /// Fait naître une entité accrochée, tenant `item` (une tokonoma) ; son numéro.
-    pub(crate) fn hang(&mut self, kind: u8, d: Data, item: Option<Stack>) -> u32 {
+    pub(crate) fn hang(&mut self, kind: shared::mobs::Espece, d: Data, item: Option<Stack>) -> u32 {
         let id = self.next_drop;
         let at = kk::center(kind, &d);
         self.spawn_mob(kind, Vec3::from(at), 0.0, 1.0);
@@ -222,7 +222,7 @@ impl Server {
     /// Toutes les cent ticks, chacune vérifie qu'elle tient ; sinon elle tombe (BlockAttachedEntity.tick).
     pub(crate) fn tick_hanging(&mut self) {
         let tick = self.tick;
-        let due: Vec<(u32, u8, Data)> = self.hangings().into_iter().filter(|(id, _, _)| (tick + *id as u64) % 100 == 0).collect();
+        let due: Vec<(u32, shared::mobs::Espece, Data)> = self.hangings().into_iter().filter(|(id, _, _)| (tick + *id as u64) % 100 == 0).collect();
         for (id, kind, d) in due {
             // Hors des chunks chargés, rien ne bouge.
             if self.world.get(d.cell).is_none() {
@@ -281,6 +281,8 @@ impl Server {
                     // parure ; un ezu dessiné garde le numéro de sa carte, plus un, au-dessus de seize bits.
                     None => match art & 0xFFFF {
                         0 => None,
+                        // Un objet de pays : son numero entier, au-dessus de seize bits.
+                        0xFFFF => Some(Stack::new((art >> 16) as items::Id, 1)),
                         a => Some(Stack { art: if a as items::Id == items::EZU { (art >> 16).saturating_sub(1) } else { 0 }, ..Stack::new(a as items::Id, 1) }),
                     },
                 };
@@ -387,7 +389,7 @@ mod tests {
         srv.clients.insert(1, c);
     }
 
-    fn of(srv: &Server, kind: u8) -> Vec<(u32, Data)> {
+    fn of(srv: &Server, kind: shared::mobs::Espece) -> Vec<(u32, Data)> {
         srv.hangings().into_iter().filter(|h| h.1 == kind).map(|h| (h.0, h.2)).collect()
     }
 

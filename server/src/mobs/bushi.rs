@@ -28,7 +28,7 @@ pub(crate) fn has_bow(m: &Mob) -> bool {
 }
 
 /// L'effet dont un samourai enduit ses fleches (genre, duree en ticks).
-fn arrow_effect(kind: u8) -> Option<(fx::Kind, i32)> {
+fn arrow_effect(kind: shared::mobs::Espece) -> Option<(fx::Kind, i32)> {
     match kind {
         mk::YUKI_BUSHI => Some((fx::SLOWNESS, 600)),
         mk::DORO_BUSHI => Some((fx::POISON, 100)),
@@ -38,7 +38,7 @@ fn arrow_effect(kind: u8) -> Option<(fx::Kind, i32)> {
 }
 
 /// La ya qu'il laisse : un remede de meme effet.
-fn arrow_potion(kind: u8) -> Option<shared::potion::Potion> {
+fn arrow_potion(kind: shared::mobs::Espece) -> Option<shared::potion::Potion> {
     match kind {
         mk::YUKI_BUSHI => Some(shared::potion::SLOWNESS),
         mk::DORO_BUSHI => Some(shared::potion::POISON),
@@ -48,7 +48,7 @@ fn arrow_potion(kind: u8) -> Option<shared::potion::Potion> {
 }
 
 /// Ce qu'une fleche porte, pour `Proj.tip` : l'effet seul de ce samourai.
-pub(crate) fn tip_of(kind: u8) -> Option<u16> {
+pub(crate) fn tip_of(kind: shared::mobs::Espece) -> Option<u16> {
     arrow_effect(kind).map(|(k, _)| OWN_EFFECT | k as u16)
 }
 
@@ -62,7 +62,7 @@ pub(crate) fn own_effect(tip: u16) -> Option<fx::Effect> {
 }
 
 /// L'attente apres un tir, en secondes.
-pub(crate) fn interval(kind: u8, hard: bool) -> f64 {
+pub(crate) fn interval(kind: shared::mobs::Espece, hard: bool) -> f64 {
     match (matches!(kind, mk::DORO_BUSHI | mk::KARE_BUSHI), hard) {
         (false, true) => 1.0,
         (false, false) => 2.0,
@@ -77,7 +77,7 @@ pub(crate) fn arrow_base(rng: &mut Rng, difficulty: u8) -> f64 {
 }
 
 /// Les ya enduites qu'il laisse, tue par un joueur : 0 ou 1, plus 0 a Butin, une au plus.
-pub(crate) fn tipped_loot(kind: u8, looting: i32, rng: &mut Rng) -> Option<Stack> {
+pub(crate) fn tipped_loot(kind: shared::mobs::Espece, looting: i32, rng: &mut Rng) -> Option<Stack> {
     let potion = arrow_potion(kind)?;
     let n = rng.range(0, 2) + rng.range(0, looting + 1);
     (n > 0).then(|| shared::potion::stack(items::TIPPED_ARROW, potion))
@@ -110,7 +110,7 @@ impl Server {
         self.sound(here, shared::proto::sound::BETE, shared::proto::sound::BETE_DORO_TONDU);
         for _ in 0..2 {
             let b = if self.rng.range(0, 2) == 0 { SHIITAKE } else { BENITENGU };
-            self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(b as u16, 1), 0.5);
+            self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(b as shared::items::Id, 1), 0.5);
         }
         self.wear_held(id);
         true
@@ -208,9 +208,9 @@ mod world_tests {
         srv.spawn_mob(mk::DORO_BUSHI, Vec3::new(8.5, y, 16.5), 0.0, 16.0);
         let before = srv.drops.len();
         assert!(srv.doro_shear(1, id));
-        let shrooms: Vec<u16> = srv.drops[before..].iter().map(|d| d.stack.id).collect();
+        let shrooms: Vec<shared::items::Id> = srv.drops[before..].iter().map(|d| d.stack.id).collect();
         assert_eq!(shrooms.len(), 2);
-        assert!(shrooms.iter().all(|b| *b == SHIITAKE as u16 || *b == BENITENGU as u16));
+        assert!(shrooms.iter().all(|b| *b == SHIITAKE as shared::items::Id || *b == BENITENGU as shared::items::Id));
         assert!(!srv.doro_shear(1, id), "une seule fois");
         assert_eq!(srv.mobs.iter().find(|m| m.id == id).and_then(|m| m.fleece_state()), Some(16));
         srv.mobs.clear();

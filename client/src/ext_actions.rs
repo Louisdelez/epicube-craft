@@ -40,7 +40,7 @@ pub enum Act {
     Say(String),
     Trade(u8),
     /// Fabriquer une recette depuis l'inventaire, ou en remplir la grille (`all` : autant que possible).
-    Craft { recipe: u16, fill: bool, all: bool },
+    Craft { recipe: shared::items::Id, fill: bool, all: bool },
 }
 
 impl Act {
@@ -321,7 +321,7 @@ pub fn op(code: u32, a: &[Val], io: &Io, next: &RefCell<Layout>) -> Result<Vec<V
         },
         eop::TRADE => push(Act::Trade(num(a, 0).filter(|i| (0.0..256.0).contains(i)).ok_or("trade(numéro de l'offre)")? as u8)),
         eop::CRAFT => {
-            let recipe = num(a, 0).filter(|r| (0.0..65536.0).contains(r)).ok_or("craft(recette)")? as u16;
+            let recipe = num(a, 0).filter(|r| (0.0..65536.0).contains(r)).ok_or("craft(recette)")? as shared::items::Id;
             push(Act::Craft { recipe, fill: flag(a, 1, false), all: flag(a, 2, false) })
         }
         eop::LOCK => {

@@ -92,6 +92,11 @@ pub mod op {
     /// Les mods et plugins chargés : rend, pour chacun, son identifiant et sa version ; ou, pour un identifiant
     /// donné, sa version (rien s'il n'est pas là).
     pub const LOADED: u32 = 53;
+    /// Déclare un monde : id, nom, jour, météo, lits, chaud, plafond, échelle, puis ses couches de bas en haut (bloc,
+    /// épaisseur) ; sans couches, le relief du jeu sur une autre graine. Rend son nom complet.
+    pub const WORLD: u32 = 54;
+    /// Envoie un joueur dans un monde : joueur, mot du monde, puis x, y, z s'il y a un endroit précis.
+    pub const TRAVEL: u32 = 55;
     /// Où tourne le script : « serveur », « plugin », « client » ou « extension » (un mod Go porte ses deux côtés
     /// dans un seul fichier, `mod.wasm`).
     pub const SIDE: u32 = 90;

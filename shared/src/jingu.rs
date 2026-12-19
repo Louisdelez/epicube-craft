@@ -549,7 +549,7 @@ fn room(j: &Jingu, h: Hall, corner: (i32, i32), gx: i32, ly: i32, gz: i32, side:
                     let f = crate::jingu::ring().iter().find(|(o, _)| *o == [dx, dz]).map_or(0, |e| e.1);
                     Some((DAIZA, meta(f, r % 10 == 0)))
                 }
-                (3, 3) if (dx, dz) == (3 * fx, 3 * fz) => Some((SPAWNER, crate::mobs::ISHI_MUSHI)),
+                (3, 3) if (dx, dz) == (3 * fx, 3 * fz) => Some((SPAWNER, crate::mobs::ISHI_MUSHI as u8)),
                 _ => air,
             }
         }
@@ -669,7 +669,7 @@ mod tests {
                 assert_eq!(get([p[0], 2, p[2]]), Some((LAVA, 0)));
             }
             let (fx, fz) = j.portal_door();
-            assert_eq!(get([c[0] + 3 * fx, 3, c[2] + 3 * fz]), Some((SPAWNER, crate::mobs::ISHI_MUSHI)));
+            assert_eq!(get([c[0] + 3 * fx, 3, c[2] + 3 * fz]), Some((SPAWNER, crate::mobs::ISHI_MUSHI as u8)));
             // Tous les daiza garnis et droits : le portail se reconnait.
             let full = |p: [i32; 3]| get(p).map(|(bk, m)| if bk == DAIZA { (bk, m | EYE) } else { (bk, m) });
             assert_eq!(portal_center(full, [c[0] - 2, 3, c[2]]), Some(c));
@@ -721,7 +721,7 @@ mod tests {
         assert_eq!(get([l.site.x, l.site.y + 1, l.site.z]).0, crate::ishi::block(crate::ishi::ISHIGAKI));
         assert_eq!(get([l.site.x + 2, l.site.y + 2, l.site.z]).0, AIR);
         // L'oeil et la porte de lune.
-        let grid = |a: u16, b: u16| [Some(crate::items::Stack::new(a, 1)), Some(crate::items::Stack::new(b, 1)), None, None, None, None, None, None, None];
+        let grid = |a: crate::items::Id, b: crate::items::Id| [Some(crate::items::Stack::new(a, 1)), Some(crate::items::Stack::new(b, 1)), None, None, None, None, None, None, None];
         assert_eq!(crate::craft::result(&grid(crate::items::PEARL, crate::items::HONOO_KONA)).map(|s| s.id), Some(RYUJIN_ME));
         assert_eq!(crate::craft::result(&grid(crate::items::PEARL, crate::items::EMBER_CRYSTAL)), None);
         let pe = Some(crate::items::Stack::new(crate::items::PEARL, 1));

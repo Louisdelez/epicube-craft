@@ -130,7 +130,7 @@ impl Server {
 
     /// La glace fond : de l'eau, sauf a Yomi ou elle s'evapore.
     pub(crate) fn melt_ice(&mut self, p: [i32; 3]) {
-        if self.dim == 1 {
+        if shared::terre::chaud(self.dim) {
             self.world.set(p, AIR, 0);
         } else {
             self.world.set(p, WATER, 0);
@@ -140,7 +140,7 @@ impl Server {
     /// Glace cassee a la main (sans Toucher de soie) : de l'eau si un bloc qui arrete les entites ou un liquide
     /// la portait.
     pub(crate) fn ice_broken(&mut self, p: [i32; 3]) {
-        if self.dim == 1 {
+        if shared::terre::chaud(self.dim) {
             return;
         }
         let (b, m) = self.world.get([p[0], p[1] - 1, p[2]]).unwrap_or((AIR, 0));
@@ -216,7 +216,7 @@ impl Server {
             return;
         }
         let roll = self.rng.d();
-        let yomi = self.dim == 1;
+        let yomi = shared::terre::chaud(self.dim);
         let drip = shonyu::dripping(p, yomi, |q| self.world.get(q).unwrap_or((AIR, 0)));
         if let Some((src, fluid)) = drip.filter(|(_, f)| roll < if *f == WATER { shonyu::WATER_DRIP } else { shonyu::LAVA_DRIP }) {
             if self.world.get(src).is_some_and(|x| x.0 == blocks::DORO) {
@@ -256,7 +256,7 @@ impl Server {
             match self.world.get(q) {
                 Some((AIR, _)) => continue,
                 Some((STALACTITE, sm)) if shared::shonyu::down(sm) => {
-                    let yomi = self.dim == 1;
+                    let yomi = shared::terre::chaud(self.dim);
                     let Some((_, fluid)) = shared::shonyu::dripping(q, yomi, |r| self.world.get(r).unwrap_or((AIR, 0))) else { return };
                     if !self.kama_accepts(m, fluid) {
                         return;

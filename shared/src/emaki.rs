@@ -21,25 +21,25 @@ pub enum Frame {
 #[derive(Clone, Copy, Debug)]
 pub enum Crit {
     /// Avoir en main ou dans le sac un de ces objets (`inventory_changed`).
-    Have(&'static [u16]),
+    Have(&'static [crate::items::Id]),
     /// Avoir eu chacun de ces objets.
-    HaveAll(&'static [u16]),
+    HaveAll(&'static [crate::items::Id]),
     /// Entrer dans cette dimension (`changed_dimension`).
-    Enter(u8),
+    Enter(crate::terre::Terre),
     /// Tuer une de ces creatures ; vide : n'importe laquelle (`player_killed_entity`).
-    Kill(&'static [u8]),
+    Kill(&'static [crate::mobs::Espece]),
     /// Tuer chacune de ces creatures.
-    KillAll(&'static [u8]),
+    KillAll(&'static [crate::mobs::Espece]),
     /// Manger ou boire un de ces objets ; vide : n'importe lequel (`consume_item`).
-    Eat(&'static [u16]),
+    Eat(&'static [crate::items::Id]),
     /// Manger chacun de ces objets.
-    EatAll(&'static [u16]),
+    EatAll(&'static [crate::items::Id]),
     /// Faire naitre un petit de ces creatures ; vide : n'importe lesquelles (`bred_animals`).
-    Breed(&'static [u8]),
+    Breed(&'static [crate::mobs::Espece]),
     /// Faire naitre un petit de chacune.
-    BreedAll(&'static [u8]),
+    BreedAll(&'static [crate::mobs::Espece]),
     /// Apprivoiser une de ces creatures ; vide : n'importe laquelle (`tame_animal`).
-    Tame(&'static [u8]),
+    Tame(&'static [crate::mobs::Espece]),
     /// Porter tous ces effets a la fois (`effects_changed`).
     Effects(&'static [u8]),
     /// Porter un de ces effets.
@@ -54,7 +54,7 @@ pub enum Crit {
     /// Un evenement que le serveur signale (voir `ev`).
     Event(u16),
     /// Poser un de ces blocs (`placed_block`).
-    Place(&'static [u16]),
+    Place(&'static [crate::items::Id]),
 }
 
 /// Les evenements que le serveur signale a l'emaki (`Server::emaki_event`).
@@ -201,8 +201,8 @@ pub fn yomi_bit(y: crate::gen::Yomi) -> usize {
 }
 
 /// Toutes les nourritures (ce qui nourrit, `items::meal`), pour `balanced_diet`.
-pub fn foods() -> &'static [u16] {
-    static F: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
+pub fn foods() -> &'static [crate::items::Id] {
+    static F: std::sync::OnceLock<Vec<crate::items::Id>> = std::sync::OnceLock::new();
     F.get_or_init(|| (0..crate::mods::FIRST_ITEM).filter(|i| crate::items::meal(*i).is_some_and(|m| m.0 > 0.0)).collect())
 }
 
@@ -216,7 +216,7 @@ pub struct Exploit {
     /// L'exploit dont il descend (rien : la racine du rouleau).
     pub parent: Option<&'static str>,
     /// L'objet dessine dans le cadre.
-    pub icon: u16,
+    pub icon: crate::items::Id,
     pub title: &'static str,
     pub desc: &'static str,
     pub frame: Frame,

@@ -158,6 +158,8 @@ pub mod ryujin;
 pub mod tsuta;
 pub mod bruit;
 pub mod recueil;
+pub mod registre;
+pub mod terre;
 pub mod creatif;
 pub mod umigame;
 pub mod util;

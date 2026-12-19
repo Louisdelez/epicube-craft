@@ -9,6 +9,7 @@
 //! Le contenu est un conteneur de trois cases (`World::chests` au serveur) ; ce qui s'y voit voyage avec le chunk
 //! dans la parure du bloc (`Chunk::art`, voir `art`). Les regles de jeu sont au serveur (`server::tana`).
 use crate::blocks::{Box6, B};
+use crate::items::Id;
 use crate::signal::DIRS4;
 
 /// Places d'un tana.
@@ -62,8 +63,8 @@ pub fn boxes(m: u8) -> Vec<Box6> {
 
 /// Le dessin : le dos (sa face avant en planches), les planches et, sans lien, les cloisons. Chaque boite porte
 /// sa tuile par face (+x, -x, +y, -y, +z, -z une fois tournee) : `bare` le bois ecorce, `planks` les planches.
-pub fn parts(m: u8, bare: u16, planks: u16) -> Vec<(Box6, [u16; 6], bool)> {
-    let mut v: Vec<(Box6, [u16; 6], bool)> = FRAME.iter().map(|b| (turned(*b, m), [bare; 6], false)).collect();
+pub fn parts(m: u8, bare: crate::blocks::Tile, planks: crate::blocks::Tile) -> Vec<(Box6, [crate::blocks::Tile; 6], bool)> {
+    let mut v: Vec<(Box6, [crate::blocks::Tile; 6], bool)> = FRAME.iter().map(|b| (turned(*b, m), [bare; 6], false)).collect();
     // La face avant du dos, sous les objets, montre les planches.
     let face = match m & 3 {
         0 => 0,
@@ -96,13 +97,29 @@ pub fn hotbar_slot(n: usize, i: usize, j: usize) -> usize {
     9 - (n - i) * SLOTS + j
 }
 
-/// La parure du tana : le numero de l'objet de chaque place, seize bits chacun.
-pub fn art(ids: [u16; SLOTS]) -> u64 {
-    ids.iter().enumerate().map(|(k, id)| (*id as u64) << (16 * k)).sum()
+/// La parure du tana : le numero de l'objet de chaque place, seize bits chacun. Un numero plus grand ne s'y loge pas :
+/// la place y porte `AILLEURS`, et l'ecrit de la case (voir `ecrit`) donne les trois numeros.
+pub fn art(ids: [Id; SLOTS]) -> u64 {
+    ids.iter().enumerate().map(|(k, id)| ((*id).min(AILLEURS) as u64) << (16 * k)).sum()
 }
 
-pub fn ids(art: u64) -> [u16; SLOTS] {
-    std::array::from_fn(|k| (art >> (16 * k)) as u16)
+const AILLEURS: Id = 0xFFFF;
+
+/// L'ecrit de la case : les trois numeros, si l'un d'eux ne tient pas dans la parure ; vide sinon.
+pub fn ecrit(ids: [Id; SLOTS]) -> String {
+    if ids.iter().all(|id| *id < AILLEURS) { String::new() } else { ids.map(|id| id.to_string()).join(",") }
+}
+
+/// Les objets d'un tana, d'apres sa parure et l'ecrit de sa case.
+pub fn ids(art: u64, ecrit: Option<&str>) -> [Id; SLOTS] {
+    let mut grands = ecrit.unwrap_or("").split(',');
+    std::array::from_fn(|k| {
+        let grand = grands.next().and_then(|n| n.parse().ok());
+        match (art >> (16 * k)) as u16 as Id {
+            AILLEURS => grand.unwrap_or(0),
+            id => id,
+        }
+    })
 }
 
 /// La rangee liee qui passe par le tana en `p`, de gauche a droite (lui seul s'il n'est pas lie). `get` donne le
@@ -168,8 +185,11 @@ mod tests {
         assert_eq!((signal::<u8>(&[None, None, None]), signal(&[Some(1), None, None]), signal(&[None, Some(1), None]), signal(&[Some(1), Some(1), Some(1)])), (0, 1, 2, 7));
         // Un tana seul : les cases 7 a 9 ; deux : 4 a 9 ; trois : toute la barre.
         assert_eq!((hotbar_slot(1, 0, 0), hotbar_slot(1, 0, 2), hotbar_slot(2, 0, 0), hotbar_slot(2, 1, 2), hotbar_slot(3, 0, 0), hotbar_slot(3, 2, 2)), (6, 8, 3, 8, 0, 8));
-        let a = art([5, 0, 65535]);
-        assert_eq!((ids(a), ids(0)), ([5, 0, 65535], [0, 0, 0]));
+        let a = art([5, 0, 65534]);
+        assert_eq!((ids(a, None), ids(0, None), ecrit([5, 0, 65534])), ([5, 0, 65534], [0, 0, 0], String::new()));
+        // Un objet d'un pays ne tient pas dans la parure : l'ecrit de la case le donne.
+        let grands = [5, crate::registre::PAYS + 7, crate::mods::MORE_ITEMS];
+        assert_eq!(ids(art(grands), Some(&ecrit(grands))), grands);
     }
 
     #[test]

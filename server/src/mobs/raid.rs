@@ -46,7 +46,7 @@ const POI_REACH: f64 = 64.0;
 pub(crate) const TITLE: &str = "Raid des nobushi";
 
 /// Les assaillants (Raid.RaiderType), dans l'ordre : sanzoku, onmyoji, nobushi, yamauba, ushi-oni.
-const KINDS: [u8; 5] = [mk::SANZOKU, mk::ONMYOJI, mk::NOBUSHI, mk::YAMAUBA, mk::USHI_ONI];
+const KINDS: [shared::mobs::Espece; 5] = [mk::SANZOKU, mk::ONMYOJI, mk::NOBUSHI, mk::YAMAUBA, mk::USHI_ONI];
 /// Combien de chacun a chaque vague (la vague de plus prend la colonne du nombre de vagues).
 const PER_WAVE: [[u8; 8]; 5] = [[0, 0, 2, 0, 1, 4, 2, 5], [0, 0, 0, 0, 0, 1, 1, 2], [0, 4, 3, 3, 4, 4, 4, 2], [0, 0, 0, 0, 3, 0, 0, 1], [0, 0, 0, 1, 0, 1, 0, 2]];
 
@@ -72,7 +72,7 @@ pub(crate) fn enchant_odds(level: u8) -> f32 {
 }
 
 /// Un assaillant pour le bonsho : les bandits et les yamauba (EntityTypeTags.RAIDERS).
-pub(crate) fn raider_like(kind: u8) -> bool {
+pub(crate) fn raider_like(kind: shared::mobs::Espece) -> bool {
     mk::raider(kind) || kind == mk::YAMAUBA
 }
 
@@ -178,7 +178,7 @@ impl Raids {
 impl Server {
     /// Un tick des raids (le monde d'en haut seulement).
     pub(crate) fn tick_raids(&mut self) {
-        if self.dim != 0 {
+        if self.dim != shared::terre::JAPON {
             return;
         }
         self.survey_villages();
@@ -222,7 +222,7 @@ impl Server {
         use shared::effects as fx;
         let peaceful = self.rules.difficulty == shared::rules::PEACEFUL;
         let mut calls = Vec::new();
-        let ids: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == 0 && c.mode != shared::rules::SPECTATOR).map(|(id, _)| *id).collect();
+        let ids: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == shared::terre::JAPON && c.mode != shared::rules::SPECTATOR).map(|(id, _)| *id).collect();
         for id in ids {
             let Some(c) = self.clients.get(&id) else { continue };
             let pos = Vec3::from(c.pos);
@@ -418,7 +418,7 @@ impl Server {
 
     /// La barre du raid, pour qui se tient a 96 blocs de son centre ; elle s'efface pour qui s'en va.
     fn raid_bar(&mut self, r: &mut Raid, progress: f32, title: String) {
-        let near: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == 0 && Vec3::from(c.pos).distance(r.center) < NEAR).map(|(id, _)| *id).collect();
+        let near: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == shared::terre::JAPON && Vec3::from(c.pos).distance(r.center) < NEAR).map(|(id, _)| *id).collect();
         let changed = (progress - r.bar.0).abs() >= 0.01 || title != r.bar.1 || (progress != r.bar.0 && (progress == 0.0 || progress == 1.0));
         if changed {
             r.bar = (progress, title);
@@ -470,7 +470,7 @@ impl Server {
     /// La conque des assaillants : pour qui est a 64 blocs de la vague (ou un heros), a 13 blocs de lui dans sa
     /// direction.
     fn raid_horn(&mut self, r: &Raid, at: Vec3) {
-        for (id, c) in self.clients.iter().filter(|(_, c)| c.ready && c.dim == 0) {
+        for (id, c) in self.clients.iter().filter(|(_, c)| c.ready && c.dim == shared::terre::JAPON) {
             let p = Vec3::from(c.pos);
             let flat = Vec3::new(at.x - p.x, 0.0, at.z - p.z);
             let d = flat.length();
@@ -525,7 +525,7 @@ impl Server {
     }
 
     /// Ceux de plus selon la difficulte (Raid.getPotentialBonusSpawns).
-    fn raid_extra(&mut self, kind: u8, wave: u8, bonus: bool) -> i32 {
+    fn raid_extra(&mut self, kind: shared::mobs::Espece, wave: u8, bonus: bool) -> i32 {
         let d = self.rules.difficulty;
         let (easy, normal) = (d == shared::rules::EASY, d == shared::rules::NORMAL);
         let j = match kind {
@@ -545,7 +545,7 @@ impl Server {
     }
 
     /// Un assaillant qui rejoint le raid (Raid.joinRaid, applyRaidBuffs).
-    fn raid_member(&mut self, r: &mut Raid, kind: u8, at: Vec3, wave: u8) -> Option<u32> {
+    fn raid_member(&mut self, r: &mut Raid, kind: shared::mobs::Espece, at: Vec3, wave: u8) -> Option<u32> {
         let id = self.next_drop;
         self.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
         let odds = enchant_odds(r.level);
@@ -637,11 +637,11 @@ impl Server {
 pub(crate) fn hero_gift(prof: u8, baby: bool, rng: &mut Rng) -> Stack {
     use shared::trade as t;
     if baby {
-        return Stack::new(blocks::FLOWER as u16, 1);
+        return Stack::new(blocks::FLOWER as shared::items::Id, 1);
     }
-    let pick = |list: &[u16], rng: &mut Rng| list[rng.range(0, list.len() as i32) as usize];
+    let pick = |list: &[shared::items::Id], rng: &mut Rng| list[rng.range(0, list.len() as i32) as usize];
     let id = match prof {
-        t::ARMORER => items::KUSARI_BASE + rng.range(0, 4) as u16,
+        t::ARMORER => items::KUSARI_BASE + rng.range(0, 4) as shared::items::Id,
         t::BUTCHER => pick(&[items::COOKED_USAGI, items::YAKITORI, items::COOKED_MEAT], rng),
         t::CARTOGRAPHER => items::WASHI,
         t::CLERIC => pick(&[items::VOLT_DUST, items::GUNJO], rng),
@@ -651,7 +651,7 @@ pub(crate) fn hero_gift(prof: u8, baby: bool, rng: &mut Rng) -> Stack {
         t::LEATHERWORKER => items::LEATHER,
         t::LIBRARIAN => items::BOOK,
         t::MASON => items::NENDO_BALL,
-        t::SHEPHERD => shared::dyes::wool(rng.range(0, 16) as u8) as u16,
+        t::SHEPHERD => shared::dyes::wool(rng.range(0, 16) as u8) as shared::items::Id,
         t::TOOLSMITH => items::tool_id([items::PICK, items::AXE, items::HOE, items::SHOVEL][rng.range(0, 4) as usize], 1),
         t::WEAPONSMITH => items::tool_id(items::AXE, [1, 6, 2][rng.range(0, 3) as usize]),
         _ => items::SEEDS,
@@ -798,12 +798,12 @@ mod tests {
         let at = Vec3::new(20.5, y, 20.5);
         srv.spawn_wave(&mut r, at);
         let kinds = |srv: &Server, r: &Raid| {
-            let mut k: Vec<u8> = r.members.iter().filter_map(|id| srv.mobs.iter().find(|m| m.id == *id)).map(|m| m.kind).collect();
+            let mut k: Vec<shared::mobs::Espece> = r.members.iter().filter_map(|id| srv.mobs.iter().find(|m| m.id == *id)).map(|m| m.kind).collect();
             k.sort();
             k
         };
         let first = kinds(&srv, &r);
-        let count = |list: &[u8], k: u8| list.iter().filter(|x| **x == k).count();
+        let count = |list: &[shared::mobs::Espece], k: shared::mobs::Espece| list.iter().filter(|x| **x == k).count();
         assert!((4..=5).contains(&count(&first, mk::NOBUSHI)) && count(&first, mk::SANZOKU) <= 1 && first.len() == count(&first, mk::NOBUSHI) + count(&first, mk::SANZOKU), "{first:?}");
         assert_eq!(srv.mobs.iter().filter(|m| m.raid == Some(9) && m.nob.captain).count(), 1);
         assert!(r.total_hp >= 4.0 * 24.0);
@@ -825,7 +825,7 @@ mod tests {
         assert_eq!((r.spawned, r.waves()), (5, 6));
         let before = r.members.len();
         srv.spawn_wave(&mut r, at);
-        let extra: Vec<u8> = r.members[before..].iter().filter_map(|id| srv.mobs.iter().find(|m| m.id == *id)).map(|m| m.kind).collect();
+        let extra: Vec<shared::mobs::Espece> = r.members[before..].iter().filter_map(|id| srv.mobs.iter().find(|m| m.id == *id)).map(|m| m.kind).collect();
         assert!(extra.iter().filter(|k| **k == mk::SANZOKU).count() >= 4, "{extra:?}");
         assert!(extra.iter().filter(|k| **k == mk::USHI_ONI).count() >= 1);
         assert!(!r.more_waves());
@@ -914,7 +914,7 @@ mod tests {
         }
         assert!(leather(&srv) > 0, "un present");
         let mut rng = Rng::new(3);
-        assert_eq!(hero_gift(shared::trade::NONE, true, &mut rng).id, blocks::FLOWER as u16);
+        assert_eq!(hero_gift(shared::trade::NONE, true, &mut rng).id, blocks::FLOWER as shared::items::Id);
         assert_eq!(hero_gift(shared::trade::NITWIT, false, &mut rng).id, items::SEEDS);
         assert!((0..20).all(|_| matches!(hero_gift(shared::trade::WEAPONSMITH, false, &mut rng).id, i if items::tool(i).is_some_and(|t| t.0 == items::AXE))));
     }

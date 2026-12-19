@@ -4,14 +4,13 @@
 //! allume au briquet, se remplit d'un voile ; y rester quatre secondes emporte dans l'autre monde.
 //! Un pas dans Yomi en vaut huit a la surface, et l'on ressort par le torii le plus proche, ou par
 //! un torii neuf si aucun n'attend la.
+use shared::terre::Terre;
 use super::*;
 use shared::blocks::*;
 use shared::signal::add;
 
 /// Bit de metadonnee du voile (le bit 0 donne son axe : 0 = X, 1 = Z).
 const VEIL: u8 = 2;
-/// Rapport des distances entre la surface et Yomi.
-pub(crate) const YOMI_SCALE: i32 = 8;
 
 fn mul(d: [i32; 3], k: i32) -> [i32; 3] {
     [d[0] * k, d[1] * k, d[2] * k]
@@ -149,7 +148,7 @@ impl Server {
     /// Allume le torii dont `inside` est une case interieure. Renvoie vrai si le voile s'est leve.
     pub(crate) fn light_torii(&mut self, inside: [i32; 3]) -> bool {
         // Rien ne s'allume a Takamagahara.
-        if self.dim == 2 || !self.is_block(inside, AIR) {
+        if self.dim == shared::terre::TAKAMA || !self.is_block(inside, AIR) {
             return false;
         }
         for axis in 0..2u8 {
@@ -175,8 +174,12 @@ impl Server {
 
     /// Emporte les joueurs restes assez longtemps dans un voile. A appeler une fois par tick, hors de toute dimension.
     pub(crate) fn tick_veils(&mut self) {
-        let mut go: Vec<(u32, u8)> = Vec::new();
-        for dim in 0..2u8 {
+        let mut go: Vec<(u32, Terre)> = Vec::new();
+        // Les mondes ou quelqu'un se tient : un voile n'emporte que des joueurs.
+        let mut mondes: Vec<Terre> = self.clients.values().filter(|c| c.ready && !c.dead).map(|c| c.dim).collect();
+        mondes.sort_unstable();
+        mondes.dedup();
+        for dim in mondes {
             self.enter(dim);
             // Ceux qui entrent dans un voile : il bruisse (block.portal.trigger).
             let mut entres: Vec<[i32; 3]> = Vec::new();
@@ -204,15 +207,17 @@ impl Server {
             }
         }
         for (id, from) in go {
+            // Le torii relie le Japon et son Yomi ; ailleurs, il n'a pas encore de jumeau.
+            let Some(to) = shared::terre::jumeau(from) else { continue };
             self.enter(from);
-            self.travel(id, 1 - from);
+            self.travel(id, to);
             if let Some(c) = self.clients.get_mut(&id) {
                 // Negatif : arrive dans un voile, on n'est pas remporte tant qu'on n'en est pas sorti.
                 c.veil_t = -1.0;
             }
             if let Some(c) = self.clients.get(&id) {
                 let p = [c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32];
-                self.enter(1 - from);
+                self.enter(to);
                 self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_TORII_VOYAGE);
             }
         }
@@ -224,7 +229,7 @@ impl Server {
         // On cherche a 128 blocs a la surface, a 16 a Yomi (PortalForcer.findClosestPortalPosition). Les chunks tout
         // pres sont charges, ou crees ; plus loin, seulement ceux qui existent deja (charges ou sauves) : un torii
         // ne se trouve pas dans un chunk que personne n'a vu.
-        let radius = if self.dim == 0 { 128 } else { 16 };
+        let radius = if self.dim == shared::terre::JAPON { 128 } else { 16 };
         let near = 16;
         for cz in (z - radius) >> 4..=(z + radius) >> 4 {
             for cx in (x - radius) >> 4..=(x + radius) >> 4 {

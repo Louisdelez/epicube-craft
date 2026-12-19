@@ -412,6 +412,10 @@ struct Audio {
     /// Les fichiers de chaque bruitage, pas encore decodes : on les lit la premiere fois qu'il joue (il y en a des
     /// milliers ; tous decodes d'avance, ils prendraient plus d'un gigaoctet).
     files: HashMap<String, Vec<PathBuf>>,
+    /// Les bruitages des paquets, lus et decodes quand on les entend pour la premiere fois.
+    paquets: HashMap<String, Vec<Lecteur>>,
+    /// Les morceaux des paquets, par leur nom (celui de `tracks`).
+    morceaux: HashMap<PathBuf, Lecteur>,
     loops: HashMap<String, Loop>,
     tracks: HashMap<String, Vec<PathBuf>>,
     music: Option<Sink>,
@@ -491,14 +495,30 @@ fn decode(path: &Path) -> Option<Clip> {
     Some(Clip { rate, data })
 }
 
-/// Ajoute le bruitage d'un mod, lu dans son archive. Son nom est « mod:fichier », sans extension.
-pub fn add_clip(name: &str, bytes: Vec<u8>) -> bool {
-    let Ok(src) = Decoder::new(std::io::Cursor::new(bytes)) else { return false };
+/// De quoi lire un fichier d'un paquet, le moment venu.
+pub type Lecteur = Box<dyn Fn() -> Option<Vec<u8>>>;
+
+/// Annonce le bruitage d'un mod. Son nom est « mod:fichier », sans extension. Il ne se lit qu'a son premier emploi.
+pub fn add_clip(name: &str, lire: Lecteur) {
+    with(|a| a.paquets.entry(name.to_string()).or_default().push(lire));
+}
+
+/// Annonce un morceau de musique d'un mod, pour le lieu que dit son nom (`sakura_1` : les sakura ; `jour`, `yomi`...).
+pub fn add_track(mod_id: &str, stem: &str, lire: Lecteur) {
+    let nom = PathBuf::from(format!("{mod_id}:{stem}"));
+    with(|a| {
+        a.tracks.entry(group(stem).to_string()).or_default().push(nom.clone());
+        a.morceaux.insert(nom, lire);
+    });
+}
+
+/// Decode un bruitage : une minute au plus, ce n'est pas un morceau.
+fn court(bytes: Vec<u8>) -> Option<Clip> {
+    let src = Decoder::new(std::io::Cursor::new(bytes)).ok()?;
     let (ch, rate) = (src.channels().max(1) as usize, src.sample_rate());
-    // Un bruitage, pas un morceau : une minute au plus.
     let all: Vec<f32> = src.convert_samples().take(rate as usize * ch * 60).collect();
     let data = all.chunks(ch).map(|c| c.iter().sum::<f32>() / ch as f32).collect();
-    with(|a| a.clips.entry(name.to_string()).or_default().push(Clip { rate, data })).is_some()
+    Some(Clip { rate, data })
 }
 
 /// G21 : la sortie du son choisie (son nom), sinon celle du systeme.
@@ -524,7 +544,16 @@ pub fn devices() -> Vec<String> {
 
 /// Retire les bruitages des mods (leur nom contient « : »).
 pub fn drop_mod_clips() {
-    with(|a| a.clips.retain(|name, _| !name.contains(':')));
+    with(|a| {
+        a.clips.retain(|name, _| !name.contains(':'));
+        a.paquets.clear();
+        a.morceaux.clear();
+        for v in a.tracks.values_mut() {
+            v.retain(|p| !p.to_string_lossy().contains(':') || crate::kyoku::parse(p).is_some() || p.is_absolute());
+        }
+        a.tracks.retain(|_, v| !v.is_empty());
+        a.queued = None;
+    });
 }
 
 /// Ouvre la sortie audio et charge le dossier `dir`. Renvoie un compte rendu, ou None si la machine est muette.
@@ -570,6 +599,8 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
             files,
             loops,
             tracks,
+            paquets: HashMap::new(),
+            morceaux: HashMap::new(),
             music: None,
             mood: Mood::Silence,
             playing: Mood::Silence,
@@ -674,6 +705,8 @@ impl Audio {
         if !self.clips.contains_key(name) {
             if let Some(paths) = self.files.remove(name) {
                 self.clips.insert(name.to_string(), paths.iter().filter_map(|p| decode(p)).collect());
+            } else if let Some(lus) = self.paquets.remove(name) {
+                self.clips.insert(name.to_string(), lus.iter().filter_map(|l| court(l()?)).collect());
             }
         }
         let Some(list) = self.clips.get(name).filter(|l| !l.is_empty()) else { return };
@@ -788,8 +821,11 @@ impl Audio {
                             if let Some((style, n)) = made {
                                 sink.append(crate::kyoku::Piece::new(style, n));
                             } else {
-                                let src = File::open(&path).ok().and_then(|f| Decoder::new(BufReader::new(f)).ok());
-                                if let Some(src) = src {
+                                if let Some(lire) = self.morceaux.get(&path) {
+                                    if let Some(src) = lire().and_then(|b| Decoder::new(std::io::Cursor::new(b)).ok()) {
+                                        sink.append(src);
+                                    }
+                                } else if let Some(src) = File::open(&path).ok().and_then(|f| Decoder::new(BufReader::new(f)).ok()) {
                                     sink.append(src);
                                 }
                             }
@@ -820,7 +856,7 @@ pub const SUB_TIME: f32 = 3.0;
 
 /// Le bruitage existe-t-il (un fichier du dossier audio, ou deja charge) ?
 pub fn has(name: &str) -> bool {
-    with(|a| a.clips.contains_key(name) || a.files.contains_key(name)).unwrap_or(false)
+    with(|a| a.clips.contains_key(name) || a.files.contains_key(name) || a.paquets.contains_key(name)).unwrap_or(false)
 }
 
 /// Bruitage sans position (interface, sons du joueur lui-meme).

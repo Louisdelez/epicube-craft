@@ -65,7 +65,7 @@ const SPARE3_CELLS: usize = 16;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
-pub type Shapes = HashMap<u16, Model>;
+pub type Shapes = HashMap<shared::items::Id, Model>;
 
 // ---------------------------------------------------------------------------------------------
 // Matieres
@@ -378,7 +378,7 @@ impl Pose {
 // Textures
 
 /// Objets qui ont un vrai modele : tout ce qui ne se pose pas comme un bloc.
-pub fn ids() -> Vec<u16> {
+pub fn ids() -> Vec<shared::items::Id> {
     (256..items::ITEM_END)
         .chain(items::TOOL_BASE..items::TOOL_BASE + 20)
         .chain(items::COOKED_RICE..items::MORE_END)
@@ -394,12 +394,12 @@ pub fn ids() -> Vec<u16> {
 }
 
 /// Blocs qui ne sont pas des cubes : leur modele est leur dessin, en epaisseur.
-pub fn flat_ids() -> Vec<u16> {
+pub fn flat_ids() -> Vec<shared::items::Id> {
     shared::blocks::all_ids().filter(|id| !matches!(shape(*id), Shape::Cube | Shape::None | Shape::Fluid) && !solid_shape(*id) && items::place_block(*id).is_some()).collect()
 }
 
 /// Demi-blocs, marches, clotures, kido et nattes : tenus ou poses au sol, ils gardent leur forme.
-fn solid_shape(id: u16) -> bool {
+fn solid_shape(id: shared::items::Id) -> bool {
     shared::blocks::is_block_item(id) && matches!(shape(id), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Mat | Shape::Trapdoor | Shape::Shelf)
 }
 
@@ -434,11 +434,11 @@ pub fn block_model(b: shared::blocks::B) -> Model {
 
 /// Case de texture d'un objet dans l'atlas : coin haut-gauche et cote.
 /// Les objets qui ont chacun leur case : tous, sauf les ema d'invocation, qui partagent celle du premier.
-fn cell_ids() -> Vec<u16> {
+fn cell_ids() -> Vec<shared::items::Id> {
     ids().into_iter().filter(|id| shared::ema::kind_of(*id).is_none() || *id == shared::ema::FIRST).collect()
 }
 
-pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
+pub fn cell(id: shared::items::Id) -> Option<(usize, usize, usize)> {
     let id = if shared::ema::kind_of(id).is_some() { shared::ema::FIRST } else { id };
     let k = cell_ids().iter().position(|i| *i == id)?;
     if k < MAIN_CELLS {
@@ -521,7 +521,7 @@ fn pack(v: &[Bx], density: f32) -> Option<Vec<[[usize; 4]; 6]>> {
 }
 
 /// Peint la texture d'un objet dans sa case et renvoie son modele ; `None` si la case deborde.
-pub fn bake(img: &mut Img, id: u16, kit: &Kit) -> Option<Model> {
+pub fn bake(img: &mut Img, id: shared::items::Id, kit: &Kit) -> Option<Model> {
     let (ox, oy, _) = cell(id)?;
     for y in 0..ICELL {
         for x in 0..ICELL {
@@ -557,7 +557,7 @@ pub fn bake(img: &mut Img, id: u16, kit: &Kit) -> Option<Model> {
 // Modeles plats des blocs minces
 
 /// Coin haut-gauche, dans l'atlas, de la tuile d'un objet.
-fn tile_origin(id: u16) -> (usize, usize) {
+fn tile_origin(id: shared::items::Id) -> (usize, usize) {
     let tile = items::icon(id) as usize;
     ((tile % 32) * TILE, (tile / 32) * TILE)
 }
@@ -572,7 +572,7 @@ fn rect(o: (usize, usize), x0: f32, y0: f32, x1: f32, y1: f32) -> [f32; 4] {
 }
 
 /// Donne de l'epaisseur au dessin d'un bloc mince : ses pixels opaques, regroupes en grands rectangles.
-pub fn extrude(img: &Img, id: u16) -> Model {
+pub fn extrude(img: &Img, id: shared::items::Id) -> Model {
     let o = tile_origin(id);
     let k = TILE / N;
     let n = N as f32;
@@ -640,7 +640,7 @@ fn placed(model: &Model) -> Vec<(Vec3, Quat, &Part)> {
 
 /// Le cadre de l'icone d'un objet : la rotation du modele devant l'oeil, le milieu de l'objet projete, et
 /// l'echelle qui lui fait remplir la case (points de l'icone par unite du modele).
-fn icon_frame(id: u16, model: &Model) -> (Mat3, Vec3, f32) {
+fn icon_frame(id: shared::items::Id, model: &Model) -> (Mat3, Vec3, f32) {
     let view = itemdefs::pose(id).view();
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
     for (c, q, p) in placed(model) {
@@ -656,14 +656,14 @@ fn icon_frame(id: u16, model: &Model) -> (Mat3, Vec3, f32) {
 }
 
 /// Ou tombe, sur l'icone d'un objet (N points de cote, l'origine en haut a gauche), un point de son modele.
-pub fn icon_point(id: u16, model: &Model, p: Vec3) -> [f32; 2] {
+pub fn icon_point(id: shared::items::Id, model: &Model, p: Vec3) -> [f32; 2] {
     let (view, mid, ppu) = icon_frame(id, model);
     let v = view * p;
     [(v.x - mid.x) * ppu + N as f32 / 2.0, N as f32 / 2.0 - (v.y - mid.y) * ppu]
 }
 
 /// Dessine l'icone d'un objet d'apres son modele : N x N pixels RGBA.
-pub fn draw_icon(img: &Img, id: u16, model: &Model) -> Vec<[u8; 4]> {
+pub fn draw_icon(img: &Img, id: shared::items::Id, model: &Model) -> Vec<[u8; 4]> {
     let (view, mid, ppu) = icon_frame(id, model);
     let inv = view.transpose();
     let parts = placed(model);
@@ -767,10 +767,10 @@ pub fn draw_icon(img: &Img, id: u16, model: &Model) -> Vec<[u8; 4]> {
 /// Refait l'icone de chaque objet d'apres son modele, dans sa tuile de l'atlas.
 pub fn icons(img: &mut Img, shapes: &Shapes) {
     // Les ema gardent leur icone dessinee, que l'on teinte.
-    let todo: Vec<(u16, &Model)> = ids().into_iter().filter(|id| shared::ema::kind_of(*id).is_none()).filter_map(|id| shapes.get(&id).map(|m| (id, m))).collect();
+    let todo: Vec<(shared::items::Id, &Model)> = ids().into_iter().filter(|id| shared::ema::kind_of(*id).is_none()).filter_map(|id| shapes.get(&id).map(|m| (id, m))).collect();
     // Chaque icone se dessine d'apres l'atlas tel qu'il est avant toutes les icones (aucun modele ne lit la case
     // d'un autre objet) : on les dessine en parallele, puis on les pose (plus d'une seconde au demarrage sinon).
-    let drawn: Vec<(u16, Vec<[u8; 4]>)> = {
+    let drawn: Vec<(shared::items::Id, Vec<[u8; 4]>)> = {
         let img: &Img = img;
         {
             let n = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 12);
@@ -785,7 +785,7 @@ pub fn icons(img: &mut Img, shapes: &Shapes) {
 }
 
 /// Pose les icones dessinees dans leurs cases de l'atlas.
-fn place_icons(img: &mut Img, drawn: Vec<(u16, Vec<[u8; 4]>)>) {
+fn place_icons(img: &mut Img, drawn: Vec<(shared::items::Id, Vec<[u8; 4]>)>) {
     let k = TILE / N;
     for (id, icon) in drawn {
         let o = tile_origin(id);
@@ -818,7 +818,7 @@ pub fn build(img: &mut Img) -> Shapes {
 }
 
 /// Nom de fichier d'un objet : son numero (qui fait foi a la relecture), puis son nom sans accents ni espaces.
-pub fn file_name(id: u16) -> String {
+pub fn file_name(id: shared::items::Id) -> String {
     let slug: String = items::name(id).to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
     format!("{id:03}_{}.bbmodel", slug.trim_matches('_'))
 }
@@ -847,7 +847,7 @@ pub fn load(dir: &Path, img: &mut Img, shapes: &mut Shapes) -> Vec<String> {
             continue;
         }
         // Le numero en tete du nom dit de quel objet il s'agit.
-        let Some((id, cell)) = name.split('_').next().and_then(|n| n.parse::<u16>().ok()).and_then(|id| Some((id, cell(id)?))) else {
+        let Some((id, cell)) = name.split('_').next().and_then(|n| n.parse::<shared::items::Id>().ok()).and_then(|id| Some((id, cell(id)?))) else {
             log.push(format!("{name} : numero d'objet inconnu, fichier ignore"));
             continue;
         };

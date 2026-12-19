@@ -14,7 +14,7 @@ pub struct Model {
     pub size: [i32; 3],
     pub author: String,
     pub cells: Vec<Cell>,
-    pub mobs: Vec<(u8, [f64; 3], f64, f64)>,
+    pub mobs: Vec<(shared::mobs::Espece, [f64; 3], f64, f64)>,
 }
 
 /// Ce que le joueur demande a son ecran.

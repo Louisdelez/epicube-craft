@@ -33,7 +33,7 @@ impl DeathFx {
 }
 
 /// La creature peut-elle recevoir cet effet (LivingEntity.canBeAffected) ?
-pub(crate) fn can_take(kind: u8, e: fx::Kind) -> bool {
+pub(crate) fn can_take(kind: shared::mobs::Espece, e: fx::Kind) -> bool {
     match e {
         fx::POISON | fx::REGENERATION => !crate::undead(kind),
         fx::INFESTED => kind != mk::ISHI_MUSHI,
@@ -193,7 +193,7 @@ mod tests {
         y
     }
 
-    fn mob(srv: &mut Server, kind: u8, at: Vec3) -> u32 {
+    fn mob(srv: &mut Server, kind: shared::mobs::Espece, at: Vec3) -> u32 {
         let id = srv.next_drop;
         srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
         id

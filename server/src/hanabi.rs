@@ -7,7 +7,7 @@ use shared::hanabi;
 /// Le fichier du registre, a cote du monde.
 const FILE: &str = "hanabi.bin";
 /// Le genre de projectile que voit le client.
-pub(crate) const KIND: u8 = 18;
+pub(crate) const KIND: shared::mobs::Espece = 18;
 
 /// Une fusee en vol.
 pub(crate) struct Rocket {

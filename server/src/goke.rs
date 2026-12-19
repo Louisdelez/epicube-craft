@@ -49,7 +49,7 @@ impl Server {
         if self.goke.is_empty() {
             return;
         }
-        let keys: Vec<(u8, [i32; 3])> = self.goke.keys().copied().filter(|k| k.0 == self.dim).collect();
+        let keys: Vec<(shared::terre::Terre, [i32; 3])> = self.goke.keys().copied().filter(|k| k.0 == self.dim).collect();
         for key in keys {
             if self.world.get(key.1).map(|x| x.0) != Some(HAHA) {
                 self.goke.remove(&key);

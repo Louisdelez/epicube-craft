@@ -41,7 +41,7 @@ pub fn froglight_of(variant: u8) -> B {
 }
 
 /// La tuile d'une face. Faces : 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z.
-pub fn tile(b: B, m: u8, f: usize) -> Option<u16> {
+pub fn tile(b: B, m: u8, f: usize) -> Option<crate::blocks::Tile> {
     use crate::blocks::t;
     let sumi = || crate::ishi::FAMS[crate::ishi::SUMI_POLI].tiles[0];
     Some(match b {
@@ -50,7 +50,7 @@ pub fn tile(b: B, m: u8, f: usize) -> Option<u16> {
         MICHI if f == 3 => t::DIRT,
         MICHI => t::G7_TILES + 2,
         DODAN => t::G7_TILES,
-        _ if is_froglight(b) => t::G7_TILES + 3 + (b - GAMA_TORO) as u16 + if crate::woods::log_end(m, f) { 0 } else { 3 },
+        _ if is_froglight(b) => t::G7_TILES + 3 + (b - GAMA_TORO) as crate::blocks::Tile + if crate::woods::log_end(m, f) { 0 } else { 3 },
         _ => return None,
     })
 }

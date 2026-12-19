@@ -9,7 +9,10 @@ use std::io::{self, Read, Write};
 /// 54 : l'anneau lointain (`ServerMsg::FarChunk`).
 /// 55 : la vie des creatures (`ServerMsg::MobHealth`), que lisent les extensions.
 /// 56 : la saturation et l'epuisement du joueur (`ServerMsg::Satiety`), que lisent les extensions.
-pub const PROTOCOL_VERSION: u32 = 57;
+/// Bit du genre d'un projectile (`ServerMsg::ProjSpawn`) deja fiche dans un bloc.
+pub const PLANTED: u32 = 1 << 31;
+
+pub const PROTOCOL_VERSION: u32 = 58;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -509,7 +512,7 @@ pub enum ClientMsg {
     /// Clic molette en creatif : une pile pleine de l'objet de la case, sur le curseur.
     CloneSlot { slot: SlotRef },
     /// Fabrique directement une recette a partir de l'inventaire.
-    Craft { recipe: u16 },
+    Craft { recipe: crate::items::Id },
     DropItem { all: bool },
     /// Coup porte a une creature. `sprint` : porte en courant, il repousse plus loin.
     Attack { id: u32, sprint: bool },
@@ -546,7 +549,7 @@ pub enum ClientMsg {
     /// Change la difficulte du monde (sauf en mode extreme).
     SetDifficulty(u8),
     /// Mode creatif : prend une pile de cet objet sur le curseur ; 0 jette ce que tient le curseur.
-    Pick { id: u16 },
+    Pick { id: crate::items::Id },
     /// Tire a l'arc (`charge` : secondes de tension, 0 a 1) ou jette l'arme de jet tenue.
     Shoot { charge: f64 },
     /// Leve ou baisse le bouclier.
@@ -603,7 +606,7 @@ pub enum ClientMsg {
     AskEmaki,
     /// Pipette (clic molette sur un bloc) : l'objet voulu dans la case tenue. Le joueur a deja choisi la case
     /// (`items::pick_slot`) ; le serveur y met l'objet pris dans le sac, ou, en creatif, une pile neuve.
-    PickItem { id: u16 },
+    PickItem { id: crate::items::Id },
     /// Le joueur regarde dans sa tōmegane, ou cesse (les exploits « observer au tōmegane »).
     Scope(bool),
     /// Le nom tape a l'enclume ouverte (G7, voir `nafuda`).
@@ -615,9 +618,9 @@ pub enum ClientMsg {
     /// G12 : le bouton choisi dans la boite de `/dialogue` (255 : fermee sans choisir).
     DialogChoice { button: u8 },
     /// G13 : une recette du recueil cliquee : la grille se remplit de ses ingredients (Maj : autant que possible).
-    FillGrid { recipe: u16, all: bool },
+    FillGrid { recipe: crate::items::Id, all: bool },
     /// G13 : une cuisson cliquee au recueil du four : l'objet passe dans sa case (Maj : une pile).
-    FillFurnace { input: u16, all: bool },
+    FillFurnace { input: crate::items::Id, all: bool },
     /// G16 : en creatif, une case de la barre rapide recoit cette pile (une barre sauvegardee qu'on recharge, X).
     CreativeSlot { slot: u8, stack: Option<crate::items::Stack> },
     /// G16 : un clic hors de la fenetre jette la pile du curseur (`all` : toute, clic gauche ; sinon une, clic droit).
@@ -651,7 +654,7 @@ pub enum ClientMsg {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ServerMsg {
     /// `gen` : la version de generation du monde (voir `gen::Seed`).
-    Welcome { id: u32, seed: u32, spawn: [f64; 3], time: f64, dim: u8, gen: u8 },
+    Welcome { id: u32, seed: u32, spawn: [f64; 3], time: f64, dim: crate::terre::Terre, gen: u8 },
     Refused { reason: String },
     /// Defi lance a un joueur qui presente un compte : il doit le signer avec sa cle de session.
     Challenge { nonce: [u8; 32] },
@@ -678,7 +681,7 @@ pub enum ServerMsg {
     /// `off` : ce que tient la main secondaire. `art` : les motifs de ce que tiennent la main droite puis la
     /// gauche (une banniere), 0 sans.
     /// G49 : `head`, le profil de la tete de joueur portee (`dokuro::profile_key`), 0 sans.
-    Gear { id: u32, armor: [u16; 4], held: u16, off: u16, art: [u64; 2], head: u64 },
+    Gear { id: u32, armor: [crate::items::Id; 4], held: crate::items::Id, off: crate::items::Id, art: [u64; 2], head: u64 },
     Window { kind: WindowKind },
     /// Contenu du conteneur ouvert ; `progress` = (flamme, cuisson) du four, de 0 a 1.
     Container { slots: Vec<Slot>, progress: [f64; 2] },
@@ -688,7 +691,7 @@ pub enum ServerMsg {
     Stats { hp: f64, hunger: f64, air: f64, absorb: f64, fire: bool, frozen: u16 },
     Teleport { pos: [f64; 3] },
     /// Un objet tombe au sol ; `art` : ses motifs (une banniere), 0 sans.
-    DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: u16, art: u64 },
+    DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: crate::items::Id, art: u64 },
     DropRemove { id: u32 },
     /// Une orbe d'experience (voir `shared::orb`) : ou elle est, sa vitesse, sa valeur.
     OrbSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], value: u32 },
@@ -707,22 +710,22 @@ pub enum ServerMsg {
     Sidebar { title: String, lines: Vec<(String, i32)> },
     Info { text: String },
     /// `skin` : numero de la creature de mod (0 : une creature du jeu, de genre `kind`).
-    MobSpawn { id: u32, kind: u8, skin: u8, pos: [f64; 3], yaw: f64, baby: bool },
+    MobSpawn { id: u32, kind: crate::mobs::Espece, skin: u32, pos: [f64; 3], yaw: f64, baby: bool },
     MobPos { id: u32, pos: [f64; 3], yaw: f64 },
     MobHurt { id: u32 },
     MobRemove { id: u32 },
     /// Projectile simule aussi par le client (gravite simple).
     /// `kind` : 0 = fleche (gravite), 1 = boule de feu (ligne droite).
-    ProjSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], kind: u8 },
+    ProjSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], kind: u32 },
     ProjRemove { id: u32 },
     /// Recul applique au joueur.
     Knock { vel: [f64; 3] },
     /// Changement de dimension : le client oublie tout le monde charge.
-    Dimension { dim: u8, pos: [f64; 3] },
+    Dimension { dim: crate::terre::Terre, pos: [f64; 3] },
     /// Ce joueur n'est plus dans la meme dimension.
     PlayerHide { id: u32 },
     /// Vie du boss de 0 a 1, ou None s'il n'y en a pas ; `kind` : son genre (le Ryujin, Orochi), pour son titre.
-    Boss { hp: Option<f64>, kind: u8 },
+    Boss { hp: Option<f64>, kind: crate::mobs::Espece },
     /// Le joueur monte dans ce chariot, ou en descend (None).
     Ride { id: Option<u32> },
     /// Le joueur `id` est assis dans le vehicule `vehicle` (ou en descend), a la place `seat` (0 : devant), sur
@@ -777,7 +780,7 @@ pub enum ServerMsg {
     /// Ce que tient une creature dans sa main et porte sur la tete (0 : rien) : le hoko de l'oni cavalier, le
     /// kabuto de fer des cavaliers du piege.
     /// Ce que tient et porte une creature : sa main, sa tete, son torse, ses jambes, ses pieds.
-    MobGear { id: u32, hand: u16, head: u16, wear: [u16; 3] },
+    MobGear { id: u32, hand: crate::items::Id, head: crate::items::Id, wear: [crate::items::Id; 3] },
     /// La laisse d'une creature ou d'une barque : a qui elle est attachee (None : plus de laisse).
     Leash { id: u32, to: Option<Tether> },
     /// La parure d'un bloc pose (les motifs d'une banniere nobori, voir `nobori`) ; 0 : il n'en a plus.
@@ -885,7 +888,7 @@ pub enum ServerMsg {
     Transfer { host: String, port: u16 },
     /// G13 : le recueil de recettes (rangs dans `craft::recipes`, et objets que l'on sait cuire) : toute la liste
     /// (`reset`) ou ce qui s'ajoute ; `toast` : la bannière « Nouvelles recettes ».
-    Recipes { list: Vec<u16>, smelts: Vec<u16>, reset: bool, toast: bool },
+    Recipes { list: Vec<crate::items::Id>, smelts: Vec<crate::items::Id>, reset: bool, toast: bool },
     /// G14 : la graine entiere de 64 bits (celle que l'on a saisie), dont se nourrissent les bruits de la generation 3.
     Seed64 { full: u64 },
     /// G15 : le pays du monde d'un seul pays (rang dans `pays::ALL`).
@@ -906,10 +909,10 @@ pub enum ServerMsg {
     Credits,
     /// G23 : l'objet qu'un dōjō maudit va laisser tomber, qui flotte la ou il tombera, `ticks` avant sa chute
     /// (ominous_item_spawner).
-    Omen { pos: [f64; 3], item: u16, ticks: u16 },
+    Omen { pos: [f64; 3], item: crate::items::Id, ticks: u16 },
     /// G23 : l'allure d'un yoroi-kake (voir `yoroikake::Look`) : ses drapeaux (bras, petit, sans socle, invisible),
     /// sa pose (six membres, en degres) et ce que tient sa main gauche.
-    Yoroi { id: u32, flags: u8, pose: [[i16; 3]; 6], off: u16 },
+    Yoroi { id: u32, flags: u8, pose: [[i16; 3]; 6], off: crate::items::Id },
     /// G25 : des tsubu qui ont des options (/particule poussiere{...}, bloc{...}, vibration{...}...) : comme
     /// `Particles`, et ce qu'elles demandent en plus.
     ParticlesWith { kind: u8, pos: [f64; 3], delta: [f32; 3], speed: f32, count: u16, arg: particle::Arg },
@@ -1053,9 +1056,9 @@ pub mod particle {
         /// D'une couleur vers l'autre, et la taille (poussiere changeante).
         Fade([u8; 4], [u8; 4], f32),
         /// Un bloc et sa meta, dont la tsubu prend l'image (bloc, marque, poussiere qui tombe, pilier, effritement).
-        Block(u16, u8),
+        Block(crate::blocks::B, u8),
         /// Un objet, dont elle prend l'image.
-        Item(u16),
+        Item(crate::items::Id),
         /// Vers un point, en tant de secondes, de cette couleur (vibration, trainee).
         Toward([f64; 3], f32, [u8; 4]),
         /// Une attente avant de paraitre, en secondes (cri).

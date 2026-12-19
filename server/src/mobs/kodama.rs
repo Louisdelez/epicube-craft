@@ -65,7 +65,7 @@ impl Server {
             return;
         }
         let on = self.spawning && self.game.on(shared::gamerules::SPAWN_MOBS) && self.game.on(shared::gamerules::SPAWN_MONSTERS);
-        if !on || self.rules.difficulty == shared::rules::PEACEFUL || self.dim != 0 {
+        if !on || self.rules.difficulty == shared::rules::PEACEFUL || self.dim != shared::terre::JAPON {
             return;
         }
         let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);

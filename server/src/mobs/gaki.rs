@@ -86,7 +86,7 @@ impl Server {
     }
 
     /// Un nouveau gaki : son tachi d'or (ZombifiedPiglin.populateDefaultEquipmentSlots).
-    pub(crate) fn gaki_born(&mut self, kind: u8, pos: Vec3, yaw: f64, keep: bool) -> u32 {
+    pub(crate) fn gaki_born(&mut self, kind: shared::mobs::Espece, pos: Vec3, yaw: f64, keep: bool) -> u32 {
         let id = self.next_drop;
         self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
         self.monster_finalize(id);
@@ -118,7 +118,7 @@ impl Server {
     /// Le voile d'un torii de Yomi, dans le monde d'en haut (NetherPortalBlock.randomTick) : une chance sur 2000 par
     /// niveau de difficulte, un gaki sort sur le sol au pied du voile.
     pub(crate) fn portal_tick(&mut self, p: [i32; 3]) {
-        if self.dim != 0 || !self.spawning || !self.game.on(shared::gamerules::SPAWN_MOBS) {
+        if self.dim != shared::terre::JAPON || !self.spawning || !self.game.on(shared::gamerules::SPAWN_MOBS) {
             return;
         }
         if self.rng.range(0, 2000) >= self.rules.difficulty as i32 {
@@ -172,7 +172,7 @@ impl crate::tour::Tour<'_> {
     /// Le gaki, chaque tick (NeutralMob.updatePersistentAnger, ZombifiedPiglin.customServerAiStep) : une cible le met
     /// en colere ; sans cible, la colere s'ecoule ; fache, il reprend qui l'a fache des qu'il le voit, et rappelle la
     /// bande.
-    pub(super) fn gaki_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+    pub(super) fn gaki_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], acts: &mut Vec<Act>) {
         // Un joueur mort (ou parti) est pardonne.
         if let Some(p) = m.gaki.at {
             if !players.iter().any(|x| x.0 == p) && self.srv.game.on(shared::gamerules::FORGIVE_DEAD_PLAYERS) {

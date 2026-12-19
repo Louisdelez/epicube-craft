@@ -7,275 +7,278 @@
 //! HOTARU_IKA = calmar luisant.
 use crate::items::{self, Id};
 
-pub const COW: u8 = 0;
-pub const PIG: u8 = 1;
-pub const SHEEP: u8 = 2;
-pub const CHICKEN: u8 = 3;
-pub const ZOMBIE: u8 = 4;
-pub const SKELETON: u8 = 5;
-pub const SPIDER: u8 = 6;
+/// Le genre d'une creature (ou d'un vehicule, d'une entite technique) : voir `registre`.
+pub type Espece = u32;
+
+pub const COW: Espece = 0;
+pub const PIG: Espece = 1;
+pub const SHEEP: Espece = 2;
+pub const CHICKEN: Espece = 3;
+pub const ZOMBIE: Espece = 4;
+pub const SKELETON: Espece = 5;
+pub const SPIDER: Espece = 6;
 /// Creature a spores qui explose pres du joueur.
-pub const BOMBYX: u8 = 7;
+pub const BOMBYX: Espece = 7;
 /// Ombre qui se teleporte.
-pub const SHADE: u8 = 8;
+pub const SHADE: Espece = 8;
 /// Esprit de feu volant de l'Abime.
-pub const BRAISIER: u8 = 9;
+pub const BRAISIER: Espece = 9;
 /// Dragon du Zenith.
-pub const WYRM: u8 = 10;
+pub const WYRM: Espece = 10;
 /// Chariot daihachi : roule sur les rails, se monte et se casse comme un objet. (11 est le modele du joueur.)
-pub const CART: u8 = 12;
+pub const CART: Espece = 12;
 /// Villageois : paisible, il commerce. Son metier tient dans son age (0 a 4).
-pub const VILLAGER: u8 = 13;
+pub const VILLAGER: Espece = 13;
 /// Mitsubachi, l'abeille.
-pub const BEE: u8 = 14;
+pub const BEE: Espece = 14;
 /// Fune, la barque de bois : elle flotte, se conduit et porte deux passagers.
-pub const BOAT: u8 = 15;
+pub const BOAT: Espece = 15;
 /// L'okami (le loup de Minecraft) : sauvage, il chasse les tanuki et les samourais squelettes et se fache en
 /// meute ; un os l'apprivoise une fois sur trois. Il suit alors son maitre, s'assied sur ordre, le defend.
-pub const OKAMI: u8 = 16;
+pub const OKAMI: Espece = 16;
 /// Le neko (le chat) : farouche, il s'approche du poisson cru et s'apprivoise une fois sur trois ; il suit son
 /// maitre, dort sur son futon et lui laisse parfois un cadeau au matin ; la lanterne hantee le fuit.
-pub const NEKO: u8 = 17;
+pub const NEKO: Espece = 17;
 /// L'uma (le cheval de Minecraft) : sauvage, il se laisse monter mais desarconne son cavalier tant qu'il ne lui
 /// fait pas confiance ; apprivoise, il prend une selle et un bajo (armure), et saute d'autant plus haut que le
 /// saut a ete prepare. Ses qualites (vie, vitesse, saut) lui sont propres et passent a ses petits.
-pub const UMA: u8 = 18;
+pub const UMA: Espece = 18;
 /// La roba (l'ane) : comme l'uma, plus lente, sans armure, mais elle porte une malle de quinze cases.
-pub const ROBA: u8 = 19;
+pub const ROBA: Espece = 19;
 /// Le raba (le mulet), ne d'un uma et d'une roba : il porte une malle et ne se reproduit pas.
-pub const RABA: u8 = 20;
+pub const RABA: Espece = 20;
 /// La kamoshika (le lama) : un equide de bat qui ne se mene pas ; sa force (1 a 5) fixe la taille de sa malle
 /// (3 cases par point) ; elle crache sur qui la frappe et sur les okami sauvages.
-pub const KAMOSHIKA: u8 = 21;
+pub const KAMOSHIKA: Espece = 21;
 /// Le rakuda (le chameau) : toujours apprivoise, deux places, un elan au lieu du saut ; il s'assied souvent.
-pub const RAKUDA: u8 = 22;
+pub const RAKUDA: Espece = 22;
 /// Le hone-uma (le cheval squelette) : un uma d'os blanchis. Il ne nait que de la foudre, en piege : quatre
 /// samourais squelettes en selle surgissent quand un joueur approche. Sauvage, il ne se laisse pas approcher ;
 /// apprivoise (ceux du piege le sont), il se monte comme un uma et file sous l'eau sans couler.
-pub const HONE_UMA: u8 = 23;
+pub const HONE_UMA: Espece = 23;
 /// Le kusare-uma (le cheval zombie) : un uma pourrissant. Il nait la nuit dans les plaines, un oni en selle qui
 /// tient un hoko de fer ; il brule au soleil sans bajo ; il s'apprivoise comme l'uma et mange le beni-tengu-take.
-pub const KUSARE_UMA: u8 = 24;
+pub const KUSARE_UMA: Espece = 24;
 /// Le karakuri, le golem d'akagane (CopperGolem) : une poupee mecanique nee d'une kabocha sculptee posee sur un
 /// bloc d'akagane. Il porte ce qu'il trouve dans les tansu d'akagane jusqu'aux tansu de bois, verdit avec les
 /// annees et, rokusho, finit en statue. Ses modeles suivants (25 a 28) sont ceux de ses quatre patines.
-pub const KARAKURI: u8 = 25;
+pub const KARAKURI: Espece = 25;
 /// L'ika, le calmar (Squid) : il nage au hasard a coups de bras, fuit qui le frappe en crachant son encre sumi, et
 /// etouffe hors de l'eau. (29 est le modele du radeau de bambou.)
-pub const IKA: u8 = 30;
+pub const IKA: Espece = 30;
 /// La hotaru-ika, le calmar luisant (GlowSquid) : l'ika des eaux noires des profondeurs. Elle luit, sauf cent ticks
 /// apres un coup, et laisse son encre qui luit.
-pub const HOTARU_IKA: u8 = 31;
+pub const HOTARU_IKA: Espece = 31;
 /// Les poissons (AbstractFish) : le saba (la morue) et le sake (le saumon, en trois tailles) nagent en bancs et
 /// fuient les joueurs ; le fugu (le poisson-globe) se gonfle quand on l'approche et pique.
-pub const SABA: u8 = 32;
-pub const SAKE: u8 = 33;
-pub const FUGU: u8 = 34;
+pub const SABA: Espece = 32;
+pub const SAKE: Espece = 33;
+pub const FUGU: Espece = 34;
 /// Le nettaigyo (le poisson tropical) : en bancs de sept, dans les eaux chaudes, a l'une des 3 072 robes de
 /// `nettaigyo` ; son modele suit sa forme (36 la petite, 37 la grande).
-pub const NETTAIGYO: u8 = 36;
-pub const NETTAIGYO_LARGE: u8 = 37;
+pub const NETTAIGYO: Espece = 36;
+pub const NETTAIGYO_LARGE: Espece = 37;
 /// L'usagi (le lapin) : il va par bonds, fuit les joueurs, l'okami et les monstres, grignote les daikon murs ; six
 /// robes selon son pays (`USAGI_ROBES`).
-pub const USAGI: u8 = 38;
+pub const USAGI: Espece = 38;
 /// Le yagi (la chevre) : des Alpes ; il charge tete baissee ce qui l'approche, fait de grands sauts, perd ses cornes
 /// contre la pierre et se trait ; deux sur cent crient (voir `yagi`).
-pub const YAGI: u8 = 39;
+pub const YAGI: Espece = 39;
 /// L'umigame (la tortue de mer) : elle nage, revient pondre sur sa plage natale, et son petit laisse une ecaille en
 /// grandissant (voir `umigame`).
-pub const UMIGAME: u8 = 40;
+pub const UMIGAME: Espece = 40;
 /// Le panda, des forets de bambou : sept caracteres herites de ses parents (voir `panda`) ; il mange le bambou
 /// assis, eternue petit, se roule, se couche, et riposte quand on le frappe. Ses modeles : debout (41), assis (42),
 /// couche sur le dos (43).
-pub const PANDA: u8 = 41;
-pub const PANDA_SITTING: u8 = 42;
-pub const PANDA_LYING: u8 = 43;
+pub const PANDA: Espece = 41;
+pub const PANDA_SITTING: Espece = 42;
+pub const PANDA_LYING: Espece = 43;
 /// Le higuma, l'ours d'Hokkaido (l'ours blanc) : neutre, il defend ses oursons et se dresse avant de frapper (voir
 /// `higuma`). Ses modeles : a quatre pattes (44), dresse (45).
-pub const HIGUMA: u8 = 44;
-pub const HIGUMA_STANDING: u8 = 45;
+pub const HIGUMA: Espece = 44;
+pub const HIGUMA_STANDING: Espece = 45;
 /// Le gama, la grenouille des marais : il saute, se nourrit de mochi, et pond son frai sur l'eau ; sa robe vient du
 /// climat ou il a grandi (voir `gama`). L'otamajakushi, son tetard, nage comme un poisson et devient gama.
-pub const GAMA: u8 = 46;
-pub const OTAMA: u8 = 47;
+pub const GAMA: Espece = 46;
+pub const OTAMA: Espece = 47;
 /// La komori, la chauve-souris des grottes : elle vole au hasard et se suspend au plafond (voir `komori`). Ses
 /// modeles : en vol (48), suspendue la tete en bas (49).
-pub const KOMORI: u8 = 48;
-pub const KOMORI_HANGING: u8 = 49;
+pub const KOMORI: Espece = 48;
+pub const KOMORI_HANGING: Espece = 49;
 /// Le koke-shika, le cerf moussu couvert de champignons (la vache-champignon) : beni-tengu-take ou shiitake
 /// (voir `koke`).
-pub const KOKE_SHIKA: u8 = 50;
+pub const KOKE_SHIKA: Espece = 50;
 /// Le baku, la grande bete ancienne qui renifle et fouille la terre (le renifleur) : il en deterre des graines
 /// anciennes ; il pond un oeuf (voir `baku`). Ses modeles : debout (51), le museau dans la terre (52).
-pub const BAKU: u8 = 51;
-pub const BAKU_DIGGING: u8 = 52;
+pub const BAKU: Espece = 51;
+pub const BAKU_DIGGING: Espece = 52;
 /// Le senzankō, le petit animal cuirasse des terres seches (le tatou) : il se roule en boule face au danger et perd
 /// ses ecailles (voir `senzanko`). Ses modeles : debout (53), roule en boule (54).
-pub const SENZANKO: u8 = 53;
-pub const SENZANKO_ROLLED: u8 = 54;
+pub const SENZANKO: Espece = 53;
+pub const SENZANKO_ROLLED: Espece = 54;
 /// Le kitsune, le renard roux ou blanc des forets et des neiges : il dort le jour, chasse la nuit, cueille les
 /// baies et garde un objet en gueule (voir `kitsune`). Ses modeles : debout (55), endormi en boule (56), assis (57).
-pub const KITSUNE: u8 = 55;
-pub const KITSUNE_SLEEPING: u8 = 56;
-pub const KITSUNE_SITTING: u8 = 57;
+pub const KITSUNE: Espece = 55;
+pub const KITSUNE_SLEEPING: Espece = 56;
+pub const KITSUNE_SITTING: Espece = 57;
 /// Le mejiro, l'oiseau compagnon (le perroquet) ; son modele en vol.
-pub const MEJIRO: u8 = 58;
-pub const MEJIRO_FLYING: u8 = 59;
+pub const MEJIRO: Espece = 58;
+pub const MEJIRO_FLYING: Espece = 59;
 /// Le yamaneko, le chat sauvage d'Iriomote (l'ocelot).
-pub const YAMANEKO: u8 = 60;
+pub const YAMANEKO: Espece = 60;
 /// L'iruka, le dauphin.
-pub const IRUKA: u8 = 61;
+pub const IRUKA: Espece = 61;
 /// L'osanshouo, la salamandre (l'axolotl) ; couche sur le flanc quand il fait le mort.
-pub const OSANSHOUO: u8 = 62;
-pub const OSANSHOUO_DEAD: u8 = 63;
+pub const OSANSHOUO: Espece = 62;
+pub const OSANSHOUO_DEAD: Espece = 63;
 /// L'omugai, le nautile : une monture sous l'eau.
-pub const OMUGAI: u8 = 64;
+pub const OMUGAI: Espece = 64;
 /// Le kesaran-pasaran, la boule de duvet qui porte bonheur et rapporte les objets (l'allay).
-pub const KESARAN: u8 = 65;
+pub const KESARAN: Espece = 65;
 /// Le suna-oni, l'oni des sables (le husk) : ne brule pas au soleil, affame qui il frappe, redevient oni dans l'eau.
-pub const SUNA_ONI: u8 = 66;
+pub const SUNA_ONI: Espece = 66;
 /// Le funayurei, le fantome des noyes (le drowned) : nage, lance son yari, brule au soleil ; l'oni noye le devient.
-pub const FUNAYUREI: u8 = 67;
+pub const FUNAYUREI: Espece = 67;
 /// Le yuki-bushi, le samourai squelette des neiges (le stray) : ses fleches ralentissent.
-pub const YUKI_BUSHI: u8 = 68;
+pub const YUKI_BUSHI: Espece = 68;
 /// Le doro-bushi, le samourai squelette des marais (le bogged) : 16 PV, fleches empoisonnees, des champignons
 /// sur le casque, qu'on tond.
-pub const DORO_BUSHI: u8 = 69;
+pub const DORO_BUSHI: Espece = 69;
 /// Le kare-bushi, le samourai squelette desseche des dunes (le parched) : 16 PV, fleches de faiblesse, ne brule
 /// pas au soleil.
-pub const KARE_BUSHI: u8 = 70;
+pub const KARE_BUSHI: Espece = 70;
 /// La jorogumo, l'araignee des galeries (l'araignee venimeuse) : petite, 12 PV, sa morsure empoisonne.
-pub const JOROGUMO: u8 = 71;
+pub const JOROGUMO: Espece = 71;
 /// Le nuppeppo, l'amas de chair qui saute (le slime) : de taille 1, 2 ou 4 (son etat), il se divise a sa mort.
-pub const NUPPEPPO: u8 = 72;
+pub const NUPPEPPO: Espece = 72;
 /// Le yamauba, la sorciere des montagnes (la sorciere) : jette des fioles, en boit, resiste a la magie.
-pub const YAMAUBA: u8 = 73;
+pub const YAMAUBA: Espece = 73;
 /// L'ishi-mushi, le ver de pierre (le poisson d'argent) : 8 PV, loge dans les pierres, reveille ses freres.
-pub const ISHI_MUSHI: u8 = 74;
+pub const ISHI_MUSHI: Espece = 74;
 /// Le makura-gaeshi, l'esprit des nuits sans sommeil (le fantome) : vole en cercle, pique sur qui ne dort pas.
-pub const MAKURA: u8 = 75;
+pub const MAKURA: Espece = 75;
 /// Le tsukimono, le villageois possede (le villageois zombie) : un oni qui garde son metier ; affaibli et nourri
 /// d'une kin-ringo, il redevient villageois.
-pub const TSUKIMONO: u8 = 76;
+pub const TSUKIMONO: Espece = 76;
 /// Le kodama, l'esprit des yanagi (le creaking) : le gardien que reveille le coeur de kodama ; fige sous le regard,
 /// invulnerable tant que son coeur bat.
-pub const KODAMA_MOB: u8 = 77;
+pub const KODAMA_MOB: Espece = 77;
 /// Le kamaitachi, la belette du vent (le breeze) : il bondit autour de sa proie et lui souffle des rafales ; les tirs
 /// rebondissent sur lui.
-pub const KAMAITACHI: u8 = 78;
+pub const KAMAITACHI: Espece = 78;
 /// Le kusare-omugai, le nautile mort-vivant (zombie nautilus) : un omugai qui ne craint pas l'air mais brule au soleil ;
 /// le funayurei arme d'un yari le monte parfois.
-pub const KUSARE_OMUGAI: u8 = 79;
+pub const KUSARE_OMUGAI: Espece = 79;
 /// Le sango-omugai, le kusare-omugai des mers chaudes, couvert de corail (la variante corail du zombie nautilus).
-pub const SANGO_OMUGAI: u8 = 80;
+pub const SANGO_OMUGAI: Espece = 80;
 /// Le miira-rakuda, le rakuda momifie (camel husk) : le suna-oni des dunes le monte, un kare-bushi en croupe ; sans
 /// cavalier, il se selle et se mene comme le rakuda.
-pub const MIIRA_RAKUDA: u8 = 81;
+pub const MIIRA_RAKUDA: Espece = 81;
 /// Le shachihoko, la carpe a tete de tigre des toits des chateaux (le guardian) : il garde les palais engloutis,
 /// charge un rayon sur sa proie et herisse ses epines.
-pub const SHACHIHOKO: u8 = 82;
+pub const SHACHIHOKO: Espece = 82;
 /// L'o-shachihoko, son aine (l'elder guardian) : plus grand, plus lent, il alourdit les bras de qui l'approche.
-pub const O_SHACHIHOKO: u8 = 83;
+pub const O_SHACHIHOKO: Espece = 83;
 /// L'io-mochi, le mochi de soufre des grottes d'io (le sulfur cube) : il saute au hasard, avale un bloc plein et en
 /// prend la physique ; on le frappe alors comme un ballon. Gros ou petit (le petit est son « petit »).
-pub const IO_MOCHI: u8 = 84;
+pub const IO_MOCHI: Espece = 84;
 /// Le modele de l'io-mochi qui a avale un bloc (son cadre, le bloc dedans).
-pub const IO_MOCHI_FULL: u8 = 85;
+pub const IO_MOCHI_FULL: Espece = 85;
 /// Le Nio, gardien de fer des temples (l'iron golem) : il garde les villages, ecrase les monstres et lance en l'air
 /// qui fache les villageois ; quatre blocs de fer et une kabocha sculptee l'eveillent.
-pub const NIO: u8 = 86;
+pub const NIO: Espece = 86;
 /// Le yuki-daruma, le bonhomme de neige coiffe d'une kabocha (le snow golem) : il lance des boules de neige aux
 /// monstres et seme la neige sous ses pas ; deux blocs de neige et une kabocha sculptee l'eveillent.
-pub const YUKI_DARUMA: u8 = 87;
+pub const YUKI_DARUMA: Espece = 87;
 /// Le modele du yuki-daruma sans sa kabocha.
-pub const YUKI_DARUMA_BARE: u8 = 88;
+pub const YUKI_DARUMA_BARE: Espece = 88;
 /// Le gyoshonin, le marchand ambulant (le wandering trader) : il passe avec deux kamoshika, vend des articles rares
 /// et rachete ce dont il a besoin, puis s'en va.
-pub const GYOSHONIN: u8 = 89;
+pub const GYOSHONIN: Espece = 89;
 /// Le nobushi, bandit des montagnes (le pillard, Pillager) : 24 PV, il tire au dokyu a 8 blocs sur les joueurs, les
 /// villageois, le Nio et le gyoshonin ; il va en bande, a la suite de son chef qui porte la hata dans son dos.
-pub const NOBUSHI: u8 = 90;
+pub const NOBUSHI: Espece = 90;
 /// Le modele du chef de bande, la hata des nobushi plantee dans le dos (son etat, bit 1).
-pub const NOBUSHI_TAISHO: u8 = 91;
+pub const NOBUSHI_TAISHO: Espece = 91;
 /// Le sanzoku, brigand a la hache (le vindicateur, Vindicator) : 24 PV, il fond sur les joueurs, les villageois et
 /// le Nio et frappe de sa masakari de fer, qui abat les boucliers.
-pub const SANZOKU: u8 = 92;
+pub const SANZOKU: Espece = 92;
 /// L'onmyoji renegat (l'evocateur, Evoker) : 24 PV, il fuit les joueurs a 8 blocs et jette ses sorts : trois
 /// shikigami, les kiba qui sortent du sol, et le tanuki bleu qu'il fait rouge.
-pub const ONMYOJI: u8 = 93;
+pub const ONMYOJI: Espece = 93;
 /// Le shikigami, l'esprit de papier qu'appelle l'onmyoji (le vex) : 14 PV, il vole a travers les murs, un tanto a
 /// la main, et se defait de lui-meme passe son temps.
-pub const SHIKIGAMI: u8 = 94;
+pub const SHIKIGAMI: Espece = 94;
 /// Les kiba, les crocs de l'onmyoji (les crocs d'evocateur, EvokerFangs) : ils sortent du sol, mordent de 6 et
 /// rentrent. Ce n'est pas une creature : on ne la frappe pas, elle ne se sauve pas.
-pub const KIBA: u8 = 95;
+pub const KIBA: Espece = 95;
 /// L'ushi-oni, le boeuf-demon des assaillants (le ravageur, Ravager) : 100 PV, 12 de coup ; pare au bouclier, il
 /// est etourdi puis rugit et rejette tout autour de lui ; il brise les feuillages.
-pub const USHI_ONI: u8 = 96;
+pub const USHI_ONI: Espece = 96;
 /// Le gaki, l'affame de Yomi (le piglin zombifie, ZombifiedPiglin) : 20 PV, 2 d'armure, 5 de coup et un tachi d'or ;
 /// neutre, il ne s'en prend qu'a qui le frappe, et toute la bande avec lui ; le feu ne le blesse pas.
-pub const GAKI: u8 = 97;
+pub const GAKI: Espece = 97;
 /// L'okubi, la tete geante qui flotte dans Yomi (le ghast, Ghast) : 10 PV, 4 x 4 x 4 ; il crache une grosse boule de
 /// feu qui explose, qu'un coup renvoie.
-pub const OKUBI: u8 = 98;
+pub const OKUBI: Espece = 98;
 /// Le modele de l'okubi qui va cracher (la bouche ouverte, les yeux rouges).
-pub const OKUBI_FIRE: u8 = 99;
+pub const OKUBI_FIRE: Espece = 99;
 /// Le yogan-nuppeppo, l'amas de lave de Yomi (le cube de magma, MagmaCube) : un nuppeppo de braise, de taille 1, 2 ou
 /// 4, 3 d'armure par taille, qui frappe de sa taille plus 2 ; il bondit quatre fois moins souvent mais plus haut,
 /// nage dans la lave, et ne craint pas le feu.
-pub const YOGAN_NUPPE: u8 = 100;
+pub const YOGAN_NUPPE: Espece = 100;
 /// Le gashadokuro, le grand squelette noir des forteresses de Yomi (le squelette wither, WitherSkeleton) : 20 PV,
 /// 2,4 blocs de haut, un katana de pierre (8 de coup) ; son coup fletrit (fletrissement, 10 s) ; le feu ne le
 /// blesse pas.
-pub const GASHADOKURO: u8 = 101;
+pub const GASHADOKURO: Espece = 101;
 /// Le modele du wanyudo embrase, qui va cracher ses boules de feu.
-pub const WANYUDO_LIT: u8 = 102;
+pub const WANYUDO_LIT: Espece = 102;
 /// Le yama-inoshishi, le grand sanglier du bois de higanbana (le hoglin, Hoglin) : 40 PV, il charge le joueur et le
 /// projette en l'air ; le lycoris rouge le fait s'accoupler ; hors de Yomi il devient tatari-gami.
-pub const YAMA_INOSHISHI: u8 = 103;
+pub const YAMA_INOSHISHI: Espece = 103;
 /// Le tatari-gami, le sanglier maudit (le zoglin, Zoglin) : il s'en prend a tout ce qui vit ; un mort-vivant.
-pub const TATARIGAMI: u8 = 104;
+pub const TATARIGAMI: Espece = 104;
 /// L'inoshishi-bito, le peuple sanglier de Yomi (le piglin, Piglin) : 16 PV, dokyu ou katana d'or ; il laisse en paix
 /// qui porte de l'or, troque un lingot d'or contre ce qu'il a, chasse le yama-inoshishi ; hors de Yomi il devient gaki.
-pub const INOSHISHI_BITO: u8 = 105;
+pub const INOSHISHI_BITO: Espece = 105;
 /// L'inoshishi-musha, le guerrier des bastions (la brute piglin, PiglinBrute) : 50 PV, hache d'or, toujours hostile.
-pub const INOSHISHI_MUSHA: u8 = 106;
+pub const INOSHISHI_MUSHA: Espece = 106;
 
 /// Le yōgan-gani, le crabe de lave de Yomi (l'arpenteur, Strider) : 20 PV, il marche sur la lave et grelotte hors
 /// d'elle ; le reishi le nourrit ; on le monte selle, le reishi au bout d'un baton a la main.
-pub const YOGAN_GANI: u8 = 107;
+pub const YOGAN_GANI: Espece = 107;
 /// Le modele du yōgan-gani qui grelotte, hors de la lave.
-pub const YOGAN_GANI_COLD: u8 = 108;
+pub const YOGAN_GANI_COLD: Espece = 108;
 
 /// La tama-mushi, le scarabee-joyau qui sort d'une perle d'esprit lancee (l'endermite, Endermite) : 8 PV, 2 de
 /// morsure ; elle s'en va au bout de deux minutes, et le yurei la chasse.
-pub const TAMA_MUSHI: u8 = 109;
+pub const TAMA_MUSHI: Espece = 109;
 
 /// Le cristal reiseki (l'EndCrystal) : il soigne le Ryujin et eclate au moindre coup (voir le serveur, `ryujin`).
-pub const REISEKI: u8 = 110;
+pub const REISEKI: Espece = 110;
 
 /// La sazae-oni, l'oni de la coquille turban des cites de Takamagahara (le shulker, Shulker) : 30 PV, une boite
 /// d'un bloc tenue au sol ; fermee, 20 d'armure et les fleches rebondissent ; ouverte, elle tire une balle qui suit
 /// sa proie et la fait leviter (voir le serveur, `sazae`).
-pub const SAZAE_ONI: u8 = 111;
+pub const SAZAE_ONI: Espece = 111;
 
 /// Orochi, le serpent-dragon a trois tetes qu'eveillent trois cranes de gashadokuro sur quatre sable des ames (le
 /// wither, WitherBoss) : 300 PV, 4 d'armure ; il vole, crache des cranes qui explosent et fletrissent, et casse les
 /// blocs autour de lui quand on le blesse (voir le serveur, `orochi`).
-pub const OROCHI: u8 = 112;
+pub const OROCHI: Espece = 112;
 /// L'etat visible d'Orochi sous son armure (sous la moitie de sa vie) ; de 1 a 220, son eveil.
 pub const OROCHI_ARMORED: i16 = 300;
 
 /// Kuraoni, l'oni aveugle des abimes qu'appelle le sakebi-goke (le gardien, Warden) : 500 PV, 30 de coup, 0,9 x 2,9 ;
 /// il entend, flaire, rugit, et crie a travers les murs (voir le serveur, `kuraoni`).
-pub const KURAONI: u8 = 113;
+pub const KURAONI: Espece = 113;
 /// Le yoroi-kake, le porte-armure (l'armor stand) : immobile, il porte ce qu'on lui donne (voir `yoroikake`).
-pub const YOROI_KAKE: u8 = 114;
+pub const YOROI_KAKE: Espece = 114;
 /// Le zabuton pose, le coussin ou l'on s'assied (voir `zabuton`) ; son etat est sa couleur.
-pub const ZABUTON: u8 = 115;
+pub const ZABUTON: Espece = 115;
 /// G10 : l'ittan-momen, le rouleau d'etoffe volant (le ghast heureux) : il nait d'un hoshi-momen regonfle, grandit a
 /// la boule de neige, prend un furoshiki et porte quatre passagers (voir `momen` et le serveur, `ittan`).
-pub const ITTAN_MOMEN: u8 = 116;
+pub const ITTAN_MOMEN: Espece = 116;
 /// Les postures visibles de Kuraoni : l'etat vaut la posture plus les ticks ecoules (sortir de terre, y rentrer,
 /// rugir, flairer, charger son cri).
 pub const KURAONI_EMERGE: i16 = 1000;
@@ -285,97 +288,97 @@ pub const KURAONI_SNIFF: i16 = 4000;
 pub const KURAONI_SONIC: i16 = 5000;
 
 /// Les montures qu'on mene d'un appat au bout d'un baton (ItemSteerable) : le sanglier et le yōgan-gani.
-pub fn stick_steed(kind: u8) -> bool {
+pub fn stick_steed(kind: Espece) -> bool {
     matches!(kind, PIG | YOGAN_GANI)
 }
 
 /// Le peuple sanglier de Yomi (AbstractPiglin) : l'inoshishi-bito et l'inoshishi-musha.
-pub fn piglin_kind(kind: u8) -> bool {
+pub fn piglin_kind(kind: Espece) -> bool {
     matches!(kind, INOSHISHI_BITO | INOSHISHI_MUSHA)
 }
 
 /// Les nuppeppo, a taille (la classe Slime) : le nuppeppo et le yogan-nuppeppo.
-pub fn nuppe_kind(kind: u8) -> bool {
+pub fn nuppe_kind(kind: Espece) -> bool {
     matches!(kind, NUPPEPPO | YOGAN_NUPPE)
 }
 
 /// Les assaillants des villages (Raider) : ils ne se blessent pas entre eux.
-pub fn raider(kind: u8) -> bool {
+pub fn raider(kind: Espece) -> bool {
     matches!(kind, NOBUSHI | SANZOKU | ONMYOJI | USHI_ONI | KITSUNE_TSUKI)
 }
 
 /// Les amis des assaillants (le tag illager_friends) : les crocs les epargnent.
-pub fn raider_friend(kind: u8) -> bool {
+pub fn raider_friend(kind: Espece) -> bool {
     raider(kind) || kind == SHIKIGAMI
 }
 
 /// Ce qui n'est qu'un effet, pas une creature : ni frappe, ni visee, ni sauvee.
-pub fn spectral(kind: u8) -> bool {
+pub fn spectral(kind: Espece) -> bool {
     kind == KIBA || crate::kazari::is(kind)
 }
 
 /// Le shachihoko et son aine (Guardian, ElderGuardian).
-pub fn shachi_kind(kind: u8) -> bool {
+pub fn shachi_kind(kind: Espece) -> bool {
     matches!(kind, SHACHIHOKO | O_SHACHIHOKO)
 }
 
 /// Le rakuda et sa momie (Camel, CamelHusk).
-pub fn camel_kind(kind: u8) -> bool {
+pub fn camel_kind(kind: Espece) -> bool {
     matches!(kind, RAKUDA | MIIRA_RAKUDA)
 }
 
 /// L'omugai et ses morts-vivants (AbstractNautilus).
-pub fn omugai_kind(kind: u8) -> bool {
+pub fn omugai_kind(kind: Espece) -> bool {
     matches!(kind, OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI)
 }
 
 /// Le nautile mort-vivant, nu ou couvert de corail (ZombieNautilus).
-pub fn kusare_omugai(kind: u8) -> bool {
+pub fn kusare_omugai(kind: Espece) -> bool {
     matches!(kind, KUSARE_OMUGAI | SANGO_OMUGAI)
 }
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
-pub const FUGU_PUFFED: u8 = 35;
+pub const FUGU_PUFFED: Espece = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
 /// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
 /// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
 /// numerotes a partir de 200 : en dessous, le numero d'une creature est aussi celui de son modele.
-pub const CHEST_CART: u8 = 200;
-pub const HOPPER_CART: u8 = 201;
-pub const TNT_CART: u8 = 202;
-pub const FURNACE_CART: u8 = 203;
+pub const CHEST_CART: Espece = 200;
+pub const HOPPER_CART: Espece = 201;
+pub const TNT_CART: Espece = 202;
+pub const FURNACE_CART: Espece = 203;
 /// Fune a malle : la barque, un coffre de 27 cases a l'arriere, une seule place.
-pub const CHEST_BOAT: u8 = 204;
+pub const CHEST_BOAT: Espece = 204;
 /// G17 : le meirei-guruma, le daihachi qui porte un bloc de commande (MinecartCommandBlock).
-pub const GURUMA: u8 = 205;
+pub const GURUMA: Espece = 205;
 /// G17 : les entites techniques (voir `kazari`).
-pub const SHIRUSHI: u8 = crate::kazari::SHIRUSHI;
-pub const SAWARI: u8 = crate::kazari::SAWARI;
-pub const KAZARI_BAN: u8 = crate::kazari::KAZARI_BAN;
-pub const KAZARI_MONO: u8 = crate::kazari::KAZARI_MONO;
-pub const KAZARI_MOJI: u8 = crate::kazari::KAZARI_MOJI;
+pub const SHIRUSHI: Espece = crate::kazari::SHIRUSHI;
+pub const SAWARI: Espece = crate::kazari::SAWARI;
+pub const KAZARI_BAN: Espece = crate::kazari::KAZARI_BAN;
+pub const KAZARI_MONO: Espece = crate::kazari::KAZARI_MONO;
+pub const KAZARI_MOJI: Espece = crate::kazari::KAZARI_MOJI;
 /// G19 : les creatures de commande (voir `kyojin`).
-pub const DAIDARABOTCHI: u8 = crate::kyojin::DAIDARABOTCHI;
-pub const KITSUNE_TSUKI: u8 = crate::kyojin::KITSUNE_TSUKI;
-pub const NOROI_GURUMA: u8 = crate::kyojin::NOROI_GURUMA;
-pub const WARA_NINGYO: u8 = crate::kyojin::WARA_NINGYO;
+pub const DAIDARABOTCHI: Espece = crate::kyojin::DAIDARABOTCHI;
+pub const KITSUNE_TSUKI: Espece = crate::kyojin::KITSUNE_TSUKI;
+pub const NOROI_GURUMA: Espece = crate::kyojin::NOROI_GURUMA;
+pub const WARA_NINGYO: Espece = crate::kyojin::WARA_NINGYO;
 /// G105 : les entités accrochées (voir `kakeru`).
-pub const KAKEJIKU_E: u8 = crate::kakeru::KAKEJIKU;
-pub const TOKONOMA_E: u8 = crate::kakeru::TOKONOMA;
-pub const HOTARU_E: u8 = crate::kakeru::HOTARU;
+pub const KAKEJIKU_E: Espece = crate::kakeru::KAKEJIKU;
+pub const TOKONOMA_E: Espece = crate::kakeru::TOKONOMA;
+pub const HOTARU_E: Espece = crate::kakeru::HOTARU;
 pub const WYRM_HP: f64 = 200.0;
 
-pub fn hostile(kind: u8) -> bool {
+pub fn hostile(kind: Espece) -> bool {
     (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI | SAZAE_ONI | OROCHI | KURAONI | DAIDARABOTCHI | KITSUNE_TSUKI)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
-pub fn fire_immune(kind: u8) -> bool {
+pub fn fire_immune(kind: Espece) -> bool {
     matches!(kind, BRAISIER | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YOGAN_GANI | OROCHI | KURAONI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
 /// doro-bushi et le kare-bushi.
-pub fn bone_kind(kind: u8) -> bool {
+pub fn bone_kind(kind: Espece) -> bool {
     matches!(kind, SKELETON | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI)
 }
 
@@ -415,12 +418,12 @@ pub mod nuppe {
 }
 
 /// Les araignees (la classe Spider) : la tsuchigumo et la jorogumo.
-pub fn spider_kind(kind: u8) -> bool {
+pub fn spider_kind(kind: Espece) -> bool {
     matches!(kind, SPIDER | JOROGUMO)
 }
 
 /// Les oni (la classe Zombie de Minecraft) : l'oni, le suna-oni, le funayurei.
-pub fn oni_kind(kind: u8) -> bool {
+pub fn oni_kind(kind: Espece) -> bool {
     matches!(kind, ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO)
 }
 
@@ -451,7 +454,7 @@ const fn sh(hp: f64, speed: f64, melee: f64, armor: f64, follow: f64, size: (f64
 /// (l'enderman : 40 PV, 7 de degats, 64 blocs, 2,9 de haut), le wanyudo (le blaze : 20 PV, 6 au contact,
 /// 48 blocs), le Ryujin (le dragon : 200 PV), le villageois, la mitsubachi (l'abeille : 10 PV, 2 de piqure).
 /// Les animaux gardent la taille de leur dessin.
-pub fn sheet(kind: u8) -> Sheet {
+pub fn sheet(kind: Espece) -> Sheet {
     match kind {
         COW => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.4, 1.5)),
         PIG => sh(10.0, 1.3, 0.0, 0.0, 16.0, (0.42, 0.95)),
@@ -603,7 +606,7 @@ pub fn sheet(kind: u8) -> Sheet {
 }
 
 /// Le nom d'une creature dans les messages de mort.
-pub fn label(kind: u8) -> String {
+pub fn label(kind: Espece) -> String {
     use crate::mobs as mk;
     match kind {
         mk::COW => "un cerf",
@@ -715,22 +718,22 @@ pub fn label(kind: u8) -> String {
 
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
-pub fn age_lockable(kind: u8) -> bool {
+pub fn age_lockable(kind: Espece) -> bool {
     matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | IO_MOCHI | YOGAN_GANI | ITTAN_MOMEN)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
-pub fn aquatic(kind: u8) -> bool {
+pub fn aquatic(kind: Espece) -> bool {
     matches!(kind, IKA | HOTARU_IKA | IRUKA | OSANSHOUO) || omugai_kind(kind) || is_fish(kind)
 }
 
 /// Un poisson (AbstractFish) : 3 PV, il frétille hors de l'eau et se prend au seau.
-pub fn is_fish(kind: u8) -> bool {
+pub fn is_fish(kind: Espece) -> bool {
     matches!(kind, SABA | SAKE | FUGU | NETTAIGYO | OTAMA)
 }
 
 /// Un poisson de banc (AbstractSchoolingFish) et la taille de son banc au plus (le saba neuf, le sake sept).
-pub fn school(kind: u8) -> Option<usize> {
+pub fn school(kind: Espece) -> Option<usize> {
     match kind {
         SABA => Some(9),
         SAKE => Some(7),
@@ -741,7 +744,7 @@ pub fn school(kind: u8) -> Option<usize> {
 
 /// La taille d'un poisson selon son etat : le sake petit, moyen ou grand (0,5, 1, 1,5), le fugu degonfle, a demi
 /// ou tout gonfle (1, 1,4, 2 fois sa taille degonflee).
-pub fn fish_scale(kind: u8, state: i16) -> f64 {
+pub fn fish_scale(kind: Espece, state: i16) -> f64 {
     match (kind, state) {
         (SAKE, 0) => 0.5,
         (SAKE, 2) => 1.5,
@@ -752,7 +755,7 @@ pub fn fish_scale(kind: u8, state: i16) -> f64 {
 }
 
 /// Un compagnon : il s'apprivoise, suit son maitre et s'assied sur ordre (TamableAnimal).
-pub fn tamable(kind: u8) -> bool {
+pub fn tamable(kind: Espece) -> bool {
     matches!(kind, OKAMI | NEKO | MEJIRO)
 }
 
@@ -924,23 +927,23 @@ pub mod pet {
 }
 
 /// Un equide : uma, roba, raba, kamoshika, rakuda, hone-uma, kusare-uma (AbstractHorse).
-pub fn equine(kind: u8) -> bool {
+pub fn equine(kind: Espece) -> bool {
     matches!(kind, UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA)
 }
 
 /// Les montures mortes-vivantes : le hone-uma, le kusare-uma et le miira-rakuda (SkeletonHorse, ZombieHorse,
 /// CamelHusk).
-pub fn undead_steed(kind: u8) -> bool {
+pub fn undead_steed(kind: Espece) -> bool {
     matches!(kind, HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA)
 }
 
 /// Ce qui porte un bajo (canUseSlot(BODY)) : l'uma, le hone-uma et le kusare-uma.
-pub fn wears_bajo(kind: u8) -> bool {
+pub fn wears_bajo(kind: Espece) -> bool {
     matches!(kind, UMA | HONE_UMA | KUSARE_UMA)
 }
 
 /// L'elan d'une monture menee par une creature qui charge (chargeSpeedModifier) : 1,4 pour le kusare-uma.
-pub fn charge_speed(kind: u8) -> f64 {
+pub fn charge_speed(kind: Espece) -> f64 {
     match kind {
         KUSARE_UMA => 1.4,
         // Le miira-rakuda, si lent, s'elance a 4 (CamelHusk.chargeSpeedModifier).
@@ -950,27 +953,27 @@ pub fn charge_speed(kind: u8) -> f64 {
 }
 
 /// Un equide qui peut porter une malle (AbstractChestedHorse).
-pub fn chested(kind: u8) -> bool {
+pub fn chested(kind: Espece) -> bool {
     matches!(kind, ROBA | RABA | KAMOSHIKA)
 }
 
 /// Ce qui prend une selle (can_equip_saddle) : les equides, sauf la kamoshika, et le sanglier.
-pub fn saddleable(kind: u8) -> bool {
+pub fn saddleable(kind: Espece) -> bool {
     matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | YOGAN_GANI | HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA) || omugai_kind(kind)
 }
 
 /// Un equide qui se cabre (canPerformRearing) : tous, sauf le rakuda.
-pub fn rears(kind: u8) -> bool {
+pub fn rears(kind: Espece) -> bool {
     equine(kind) && !camel_kind(kind)
 }
 
 /// Un equide qui broute l'herbe (canEatGrass) : tous, sauf la kamoshika.
-pub fn grazes(kind: u8) -> bool {
+pub fn grazes(kind: Espece) -> bool {
     equine(kind) && kind != KAMOSHIKA
 }
 
 /// La confiance qu'il faut gagner (getMaxTemper) : 100, 30 pour la kamoshika.
-pub fn max_temper(kind: u8) -> i32 {
+pub fn max_temper(kind: Espece) -> i32 {
     if kind == KAMOSHIKA {
         30
     } else {
@@ -979,7 +982,7 @@ pub fn max_temper(kind: u8) -> i32 {
 }
 
 /// Ce qui se monte : les vehicules, les equides et le sanglier sous sa selle.
-pub fn rideable(kind: u8) -> bool {
+pub fn rideable(kind: Espece) -> bool {
     vehicle(kind) || equine(kind) || stick_steed(kind) || omugai_kind(kind) || kind == ITTAN_MOMEN
 }
 
@@ -989,7 +992,7 @@ pub fn rideable(kind: u8) -> bool {
 /// meme, mais vont a 0,175 et sautent a 0,5 ; le rakuda a 32 PV, va a 0,09 et saute a 0,42 ; le hone-uma a 15 PV,
 /// va a 0,2 et saute comme le cheval ; le kusare-uma a 25 PV, va a (9 + 3 tirages) / 42,16 (0,213 a 0,285) et saute
 /// a 0,5 + 3 tirages de 0,0667 (0,5 a 0,7). `d` tire un nombre de [0, 1).
-pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
+pub fn steed_stats(kind: Espece, mut d: impl FnMut() -> f64) -> [f64; 3] {
     match kind {
         RAKUDA | MIIRA_RAKUDA => return [32.0, 0.09, 0.42],
         HONE_UMA => return [15.0, 0.2, 0.4 + d() * 0.2 + d() * 0.2 + d() * 0.2],
@@ -1012,7 +1015,7 @@ pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
 
 /// Deux animaux peuvent s'accoupler : de la meme espece, ou uma et roba (le raba est sterile, les montures
 /// mortes-vivantes aussi).
-pub fn mates(a: u8, b: u8) -> bool {
+pub fn mates(a: Espece, b: Espece) -> bool {
     match (a, b) {
         (UMA, ROBA) | (ROBA, UMA) => true,
         _ => a == b && !matches!(a, RABA | HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA | MEJIRO | IRUKA),
@@ -1020,7 +1023,7 @@ pub fn mates(a: u8, b: u8) -> bool {
 }
 
 /// L'espece du petit : un raba quand un uma et une roba s'accouplent, sinon celle des parents.
-pub fn offspring(a: u8, b: u8) -> u8 {
+pub fn offspring(a: Espece, b: Espece) -> Espece {
     if a != b && equine(a) && equine(b) {
         RABA
     } else {
@@ -1108,9 +1111,9 @@ pub mod karakuri {
 }
 
 /// Le modele d'une creature selon son etat visible : le karakuri a un modele par patine.
-pub fn model_of(kind: u8, state: i16) -> u8 {
+pub fn model_of(kind: Espece, state: i16) -> Espece {
     if kind == KARAKURI {
-        KARAKURI + karakuri::age(state.max(0))
+        KARAKURI + karakuri::age(state.max(0)) as Espece
     } else if kind == FUGU && state > 0 {
         FUGU_PUFFED
     } else if kind == PANDA && state > 0 && state & crate::panda::LIE != 0 {
@@ -1136,7 +1139,7 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
     } else if kind == IO_MOCHI && crate::iomochi::shown_block(state).is_some() {
         IO_MOCHI_FULL
     } else if kind == NETTAIGYO {
-        NETTAIGYO + crate::nettaigyo::shape(state.max(0) as u16)
+        NETTAIGYO + crate::nettaigyo::shape(state.max(0) as u16) as Espece
     } else if kind == YUKI_DARUMA && state > 0 && state & 1 != 0 {
         YUKI_DARUMA_BARE
     } else if kind == NOBUSHI && state > 0 && state & 1 != 0 {
@@ -1153,23 +1156,23 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
 }
 
 /// Un chariot : il roule sur les rails.
-pub fn is_cart(kind: u8) -> bool {
+pub fn is_cart(kind: Espece) -> bool {
     matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA | NOROI_GURUMA)
 }
 
 /// Une barque : elle flotte.
-pub fn is_boat(kind: u8) -> bool {
+pub fn is_boat(kind: Espece) -> bool {
     matches!(kind, BOAT | CHEST_BOAT)
 }
 
 /// Un vehicule : il ne vit pas, il se monte (ou s'ouvre) et se casse comme un objet.
-pub fn vehicle(kind: u8) -> bool {
+pub fn vehicle(kind: Espece) -> bool {
     is_cart(kind) || is_boat(kind)
 }
 
 /// Places d'un vehicule : une dans le chariot et dans la fune a malle, deux dans la barque, aucune dans un
 /// chariot qui porte un bloc.
-pub fn seats(kind: u8) -> usize {
+pub fn seats(kind: Espece) -> usize {
     match kind {
         BOAT => 2,
         RAKUDA | MIIRA_RAKUDA => 2,
@@ -1180,7 +1183,7 @@ pub fn seats(kind: u8) -> usize {
 }
 
 /// Cases du coffre que porte un vehicule : 27 pour la malle, 5 pour l'entonnoir.
-pub fn cargo_slots(kind: u8) -> usize {
+pub fn cargo_slots(kind: Espece) -> usize {
     match kind {
         CHEST_CART | CHEST_BOAT => 27,
         HOPPER_CART => 5,
@@ -1189,7 +1192,7 @@ pub fn cargo_slots(kind: u8) -> usize {
 }
 
 /// Le bloc que porte un vehicule : le coffre, la tremie, l'explosif ou le fourneau.
-pub fn cargo_block(kind: u8) -> Option<crate::blocks::B> {
+pub fn cargo_block(kind: Espece) -> Option<crate::blocks::B> {
     use crate::blocks::*;
     match kind {
         CHEST_CART | CHEST_BOAT => Some(CHEST),
@@ -1204,7 +1207,7 @@ pub fn cargo_block(kind: u8) -> Option<crate::blocks::B> {
 
 /// Le modele d'une creature : les chariots derives ont celui du chariot, la fune a malle celui de la barque
 /// (le bloc qu'ils portent est dessine par-dessus).
-pub fn model(kind: u8) -> u8 {
+pub fn model(kind: Espece) -> Espece {
     if is_cart(kind) {
         CART
     } else if is_boat(kind) {
@@ -1220,7 +1223,7 @@ pub fn model(kind: u8) -> u8 {
 }
 
 /// L'objet que redevient une barque brisee, selon le bois de son essence.
-pub fn boat_item(kind: u8, essence: u8) -> Option<Id> {
+pub fn boat_item(kind: Espece, essence: u8) -> Option<Id> {
     match kind {
         BOAT => Some(items::fune(essence.min(crate::woods::TAKE))),
         CHEST_BOAT => Some(items::chest_fune(essence.min(crate::woods::TAKE))),
@@ -1229,7 +1232,7 @@ pub fn boat_item(kind: u8, essence: u8) -> Option<Id> {
 }
 
 /// L'objet que redevient un vehicule brise, et le vehicule que pose un objet.
-pub fn vehicle_item(kind: u8) -> Option<Id> {
+pub fn vehicle_item(kind: Espece) -> Option<Id> {
     Some(match kind {
         CART => items::CART,
         CHEST_CART => items::CHEST_CART,
@@ -1246,7 +1249,7 @@ pub fn vehicle_item(kind: u8) -> Option<Id> {
 }
 
 /// Le vehicule que pose cet objet.
-pub fn vehicle_of_item(id: Id) -> Option<u8> {
+pub fn vehicle_of_item(id: Id) -> Option<Espece> {
     // Une barque de n'importe quelle essence.
     if let Some((_, chest)) = items::fune_of(id) {
         return Some(if chest { CHEST_BOAT } else { BOAT });
@@ -1258,7 +1261,7 @@ pub fn vehicle_of_item(id: Id) -> Option<u8> {
 /// pieds) : dans la barque, devant (0,2 bloc) et derriere (-0,6) quand ils sont deux, un animal 0,2 plus en avant,
 /// a 0,1875 du fond (un joueur, assis, 0,35 sous le vehicule : ses jambes reposent sur le plancher, au-dessus de
 /// l'eau) ; seul dans la fune a malle, 0,15 en avant de son coffre ; dans le chariot, sur son plancher.
-pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal: bool) -> [f64; 3] {
+pub fn seat_offset(kind: Espece, yaw: f64, k: usize, n: usize, player: bool, animal: bool) -> [f64; 3] {
     match kind {
         BOAT | CHEST_BOAT => {
             let single = if kind == CHEST_BOAT { 0.15 } else { 0.0 };
@@ -1313,7 +1316,7 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
 
 /// La taille d'un petit par rapport a l'adulte, a l'ecran : 0,55 pour tous, sauf le petit ittan-momen, a peine plus
 /// grand qu'un bloc (HappyGhast.BABY_SCALE).
-pub fn baby_k(kind: u8) -> f32 {
+pub fn baby_k(kind: Espece) -> f32 {
     if kind == ITTAN_MOMEN {
         crate::momen::BABY_SCALE as f32
     } else {
@@ -1337,7 +1340,7 @@ pub mod ittan {
 
 /// De combien s'abaisse la place d'un passager selon l'etat de sa monture : le rakuda assis pose son ventre au sol
 /// (1,23 bloc plus bas).
-pub fn seat_drop(kind: u8, state: i16) -> f64 {
+pub fn seat_drop(kind: Espece, state: i16) -> f64 {
     if camel_kind(kind) && state & steed::SIT != 0 {
         1.23
     } else {
@@ -1346,17 +1349,17 @@ pub fn seat_drop(kind: u8, state: i16) -> f64 {
 }
 
 /// (demi-largeur, hauteur) de la boite de collision d'un adulte.
-pub fn size(kind: u8) -> (f64, f64) {
+pub fn size(kind: Espece) -> (f64, f64) {
     sheet(kind).size
 }
 
-pub fn max_hp(kind: u8) -> f64 {
+pub fn max_hp(kind: Espece) -> f64 {
     sheet(kind).hp
 }
 
 /// Vitesse de marche en blocs par seconde, au modificateur de but 1 : pour qui marche comme un mob de Minecraft,
 /// celle de son attribut (`attr`, `ground`) ; pour les autres (qui volent, nagent, bondissent), celle de sa fiche.
-pub fn speed(kind: u8) -> f64 {
+pub fn speed(kind: Espece) -> f64 {
     attr(kind).map_or(sheet(kind).speed, ground)
 }
 
@@ -1374,7 +1377,7 @@ pub fn pace(k: f64) -> f64 {
 
 /// L'attribut de vitesse (MOVEMENT_SPEED de Minecraft) de ceux qui marchent ; None pour qui vole, nage ou bondit.
 /// La grenouille a terre : 1,0 × 0,1.
-pub fn attr(kind: u8) -> Option<f64> {
+pub fn attr(kind: Espece) -> Option<f64> {
     Some(match kind {
         COW | KOKE_SHIKA | HONE_UMA | KARAKURI | YUKI_DARUMA | YAGI => 0.2,
         PIG | CHICKEN | SKELETON | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | GASHADOKURO | BOMBYX | NIO | YAMAUBA | ISHI_MUSHI | TAMA_MUSHI | HIGUMA => 0.25,
@@ -1408,7 +1411,7 @@ pub struct Goals {
     pub attack: f64,
 }
 
-pub fn goals(kind: u8) -> Goals {
+pub fn goals(kind: Espece) -> Goals {
     let g = |wander, panic, tempt, parent, mate, attack| Goals { wander, panic, tempt, parent, mate, attack };
     match kind {
         COW | KOKE_SHIKA => g(1.0, 2.0, 1.25, 1.25, 1.0, 1.0),
@@ -1450,12 +1453,12 @@ pub fn goals(kind: u8) -> Goals {
 }
 
 /// Points d'armure.
-pub fn armor(kind: u8) -> f64 {
+pub fn armor(kind: Espece) -> f64 {
     sheet(kind).armor
 }
 
 /// Aliment qui attire l'animal et le met en mode reproduction.
-pub fn lure(kind: u8) -> Option<Id> {
+pub fn lure(kind: Espece) -> Option<Id> {
     match kind {
         COW | SHEEP | YAGI | KOKE_SHIKA => Some(items::WHEAT_ITEM),
         PIG => Some(items::CARROT_ITEM),
@@ -1475,7 +1478,7 @@ pub fn lure(kind: u8) -> Option<Id> {
 
 /// Ce qu'un animal mange (et suit) : le riz pour le cerf et le tanuki (le ble), le daikon pour le sanglier
 /// (la carotte), toutes les graines pour la grue (riz, kabocha, soja, comme les graines du poulet).
-pub fn food(kind: u8, id: Id) -> bool {
+pub fn food(kind: Espece, id: Id) -> bool {
     match kind {
         COW | SHEEP | YAGI | KOKE_SHIKA => id == items::WHEAT_ITEM,
         // Le sanglier, comme le cochon : le daikon, le soja (la pomme de terre) et le kabu (la betterave).
@@ -1528,7 +1531,7 @@ pub fn food(kind: u8, id: Id) -> bool {
 
 /// Ce qui attire un equide (HORSE_TEMPT_ITEMS, a 1,25) : le daikon dore ; la kamoshika, la botte de wara. Le
 /// sanglier suit aussi le radis au bout d'un baton (a 1,2).
-pub fn tempts(kind: u8, id: Id) -> bool {
+pub fn tempts(kind: Espece, id: Id) -> bool {
     match kind {
         UMA | ROBA | RABA => id == items::GOLDEN_DAIKON,
         KAMOSHIKA => id == crate::blocks::WARA as Id,
@@ -1546,7 +1549,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
 }
 
 /// Le modificateur d'un animal qui suit la nourriture (TemptGoal) : voir `goals`.
-pub fn tempt_speed(kind: u8) -> f64 {
+pub fn tempt_speed(kind: Espece) -> f64 {
     goals(kind).tempt
 }
 
@@ -1563,12 +1566,12 @@ pub const TEMPT_RANGE: f64 = 10.0;
 
 /// Portee de suivi (l'attribut `follow_range` de Minecraft) : a quelle distance un monstre repere un
 /// joueur, et jusqu'ou il le poursuit.
-pub fn follow_range(kind: u8) -> f64 {
+pub fn follow_range(kind: Espece) -> f64 {
     sheet(kind).follow
 }
 
 /// Degats infliges au joueur au contact.
-pub fn melee(kind: u8) -> f64 {
+pub fn melee(kind: Espece) -> f64 {
     sheet(kind).melee
 }
 
@@ -1584,7 +1587,7 @@ mod tests {
     #[test]
     fn walkers_follow_the_ground_law() {
         // Au flaner : vache 1,76, cochon et poule 2,75, mouton et oni 2,33, villageois 2,75, renard 3,96.
-        let wander = |k: u8| speed(k) * pace(goals(k).wander);
+        let wander = |k: Espece| speed(k) * pace(goals(k).wander);
         for (k, v) in [(COW, 1.76), (PIG, 2.75), (CHICKEN, 2.75), (SHEEP, 2.33), (ZOMBIE, 2.33), (VILLAGER, 2.75), (KITSUNE, 3.96), (YAMA_INOSHISHI, 0.63), (USHI_ONI, 0.63), (KODAMA_MOB, 0.63), (NIO, 0.99), (GYOSHONIN, 2.64), (RAKUDA, 1.43), (KAMAITACHI, 6.29)] {
             assert!(close(wander(k), v), "{k} {} {v}", wander(k));
         }

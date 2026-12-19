@@ -711,7 +711,7 @@ fn appearance(b: B, f: u8, t: &Tints) -> (u16, u16, [u8; 4]) {
     if crate::mesh::turnable(tile) {
         info |= TURN;
     }
-    (tile, info, tint)
+    (crate::pages::place(tile), info, tint)
 }
 
 /// Fusionne les rectangles qui se touchent (d'abord le long de u, puis de v), comme Horizon.

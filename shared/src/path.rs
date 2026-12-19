@@ -44,7 +44,7 @@ pub struct Query {
 }
 
 /// Le cout de la neige poudreuse pour une creature (Mob.setPathfindingMalus, PathType.POWDER_SNOW).
-pub fn powder_malus(kind: u8) -> f64 {
+pub fn powder_malus(kind: crate::mobs::Espece) -> f64 {
     if matches!(kind, crate::mobs::KURAONI | crate::mobs::KODAMA_MOB) { 8.0 } else { -1.0 }
 }
 

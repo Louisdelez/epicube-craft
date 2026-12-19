@@ -370,7 +370,7 @@ pub(crate) fn ominous_gear(rng: &mut Rng, melee: bool) -> (Option<Stack>, Option
     let mut piece = |slot: u8| (rng.d() < 0.5).then(|| Stack { ench, art: shared::makie::pack(pattern, copper), ..Stack::new(items::armor_id(slot, tier), 1) });
     let head = piece(items::HEAD);
     let body = piece(items::BODY);
-    let iron = items::TOOL_BASE + 4 * items::SWORD as u16 + 2;
+    let iron = items::TOOL_BASE + 4 * items::SWORD as shared::items::Id + 2;
     let hand = if melee {
         match rng.range(0, 7) {
             0..=3 => Stack::new(iron, 1),

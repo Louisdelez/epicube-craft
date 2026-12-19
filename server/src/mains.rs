@@ -11,7 +11,7 @@ use super::*;
 use shared::proto::KEY_OFFHAND;
 
 /// Les armes du clic droit tenu : arc, dokyu, lance, kunai.
-pub(crate) fn ranged(id: u16) -> bool {
+pub(crate) fn ranged(id: shared::items::Id) -> bool {
     matches!(id, items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SPLASH_POTION | items::LINGERING_POTION)
 }
 
@@ -104,7 +104,7 @@ impl Server {
 
     /// Apres un coup : la Rafale du tetsubo relance en l'air qui vient d'asséner un coup plongeant (environ 7,
     /// 12 puis 17 blocs) ; l'Elan de la naginata le projette en avant (et creuse la faim).
-    pub(crate) fn after_blow(&mut self, id: u32, held: Option<u16>, ench: shared::ench::Ench, smashed: bool, ready: bool) {
+    pub(crate) fn after_blow(&mut self, id: u32, held: Option<shared::items::Id>, ench: shared::ench::Ench, smashed: bool, ready: bool) {
         let Some(c) = self.clients.get(&id) else { return };
         let burst = ench.level(shared::ench::WIND_BURST) as usize;
         if smashed && held == Some(items::TETSUBO) && burst > 0 {
@@ -231,7 +231,7 @@ impl Server {
         }
         let out = craft::result_in(&c.craft, self.world.graine().deep())?;
         c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
-        if out.id == shared::haniwa::HANIWA as u16 && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
+        if out.id == shared::haniwa::HANIWA as shared::items::Id && shared::haniwa::sides(out.art).iter().all(|k| k.is_some()) {
             self.emaki_due.push((id, shared::emaki::ev::DECORATED_POT_SHERDS));
         }
         // La banniere a motifs que l'on copie reste dans sa case.
@@ -494,7 +494,7 @@ mod tests {
         let _rx = player(&mut srv, c);
         let pick = items::tool_id(items::PICK, 1);
         me(&mut srv).inv[0] = Some(Stack::new(pick, 1));
-        me(&mut srv).offhand = Some(Stack::new(TORCH as u16, 5));
+        me(&mut srv).offhand = Some(Stack::new(TORCH as shared::items::Id, 5));
         // Clic droit sur le sol avec une pioche : la lanterne de la main gauche se pose.
         let ground = [c[0] + 2, c[1] - 1, c[2]];
         srv.on_msg(1, ClientMsg::Use { target: Some((ground, [ground[0], ground[1] + 1, ground[2]])), hit: [128; 3] });
@@ -503,7 +503,7 @@ mod tests {
         assert_eq!(me(&mut srv).inv[0].map(|s| s.id), Some(pick), "la pioche reste dans la main droite");
         // F : les mains echangent.
         srv.on_msg(1, ClientMsg::SwapHands);
-        assert_eq!(me(&mut srv).inv[0].map(|s| s.id), Some(TORCH as u16));
+        assert_eq!(me(&mut srv).inv[0].map(|s| s.id), Some(TORCH as shared::items::Id));
         assert_eq!(me(&mut srv).offhand.map(|s| s.id), Some(pick));
     }
 
@@ -536,7 +536,7 @@ mod tests {
         // L'arc dans la main gauche tire aussi, quand la droite n'a pas d'arme de jet.
         let mut srv2 = lab().0;
         let _rx2 = player(&mut srv2, c);
-        me(&mut srv2).inv[0] = Some(Stack::new(TORCH as u16, 3));
+        me(&mut srv2).inv[0] = Some(Stack::new(TORCH as shared::items::Id, 3));
         me(&mut srv2).offhand = Some(Stack::new(items::YUMI, 1));
         me(&mut srv2).inv[5] = Some(Stack::new(items::ARROW, 4));
         me(&mut srv2).last_hit = Instant::now() - Duration::from_secs(2);

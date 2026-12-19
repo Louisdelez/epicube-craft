@@ -295,7 +295,7 @@ impl crate::tour::Tour<'_> {
                     if t.distance(m.pos + Vec3::Y * h * 0.5) <= THROW_RANGE {
                         // Exploits de son ami : un objet rapporte, ou un kagami-mochi porte au taiko.
                         let to_note = m.kesaran.note.is_some_and(|(p, t)| t > 0 && self.srv.world.get(p).is_some_and(|(b, _)| b == blocks::NOTE));
-                        let cake = m.kesaran.bag.is_some_and(|b| b.id == shared::kagami::KAGAMI as u16);
+                        let cake = m.kesaran.bag.is_some_and(|b| b.id == shared::kagami::KAGAMI as shared::items::Id);
                         if let Some(f) = m.kesaran.liked.as_ref().and_then(|k| scene.owners.get(k)).map(|o| o.id) {
                             use shared::emaki::ev;
                             match (to_note, cake) {

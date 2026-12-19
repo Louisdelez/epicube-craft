@@ -172,7 +172,7 @@ mod tests {
         let up = [c[0], c[1] + 1, c[2]];
         // Sur le sol, en regardant vers +z : debout, tournee vers le joueur (le sens 8, vers -z).
         look(&mut srv, 0.0, -0.3);
-        hold(&mut srv, Some(Stack { art, ..Stack::new(red as u16, 3) }));
+        hold(&mut srv, Some(Stack { art, ..Stack::new(red as shared::items::Id, 3) }));
         assert!(srv.place(1, c, up));
         assert_eq!(srv.world.get(up), Some((red, 8)));
         assert_eq!((srv.world.art(up), srv.clients[&1].inv[0].map(|s| (s.n, s.art))), (art, Some((2, art))));
@@ -190,7 +190,7 @@ mod tests {
         srv.break_block(up, true);
         assert_eq!(srv.world.get(up), Some((AIR, 0)));
         assert_eq!(srv.world.art(up), 0);
-        assert_eq!(srv.drops.iter().map(|d| (d.stack.id, d.stack.n, d.stack.art)).collect::<Vec<_>>(), vec![(red as u16, 1, art)]);
+        assert_eq!(srv.drops.iter().map(|d| (d.stack.id, d.stack.n, d.stack.art)).collect::<Vec<_>>(), vec![(red as shared::items::Id, 1, art)]);
         srv.drops.clear();
         // Contre un mur a +z : accrochee, dos au mur (elle regarde -z, le sens 3 de DIRS4).
         let (w1, w2) = ([c[0], c[1] + 2, c[2] + 3], [c[0], c[1] + 2, c[2] + 2]);
@@ -204,11 +204,11 @@ mod tests {
         srv.world.set(w1, AIR, 0);
         srv.run_updates(2);
         assert_eq!(srv.world.get(w2), Some((AIR, 0)));
-        assert_eq!(srv.drops.iter().map(|d| (d.stack.id, d.stack.art)).collect::<Vec<_>>(), vec![(red as u16, art)]);
+        assert_eq!(srv.drops.iter().map(|d| (d.stack.id, d.stack.art)).collect::<Vec<_>>(), vec![(red as shared::items::Id, art)]);
         srv.drops.clear();
         // Sous un plafond, sans mur ni sol a portee : elle ne tient pas. Avec un mur dans le sens du regard, elle
         // s'y accroche.
-        hold(&mut srv, Some(Stack::new(red as u16, 4)));
+        hold(&mut srv, Some(Stack::new(red as shared::items::Id, 4)));
         let (roof, under) = ([c[0], c[1] + 4, c[2]], [c[0], c[1] + 3, c[2]]);
         srv.world.set(roof, STONE, 0);
         assert!(!srv.place(1, roof, under));
@@ -242,7 +242,7 @@ mod tests {
         let rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 1.5]);
         let at = [c[0], c[1] + 1, c[2]];
         srv.world.set(at, LOOM, 2);
-        let white = dyes::banner(dyes::WHITE) as u16;
+        let white = dyes::banner(dyes::WHITE) as shared::items::Id;
         let click = |srv: &mut Server, slot: SlotRef, right: bool, shift: bool| srv.on_msg(1, ClientMsg::Click { slot, right, shift });
         let picks = |rx: &mpsc::Receiver<ServerMsg>| rx.try_iter().filter_map(|m| if let ServerMsg::LoomPick { pattern } = m { Some(pattern) } else { None }).collect::<Vec<_>>();
         let out = |srv: &mut Server, rx: &mpsc::Receiver<ServerMsg>| {
@@ -362,7 +362,7 @@ mod tests {
     fn banners_are_copied_and_washed() {
         let (mut srv, c) = lab();
         let _rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 1.5]);
-        let white = dyes::banner(dyes::WHITE) as u16;
+        let white = dyes::banner(dyes::WHITE) as shared::items::Id;
         let art = nobori::pack(&[(CIRCLE, dyes::RED), (BORDER, dyes::BLACK)]);
         srv.open_window(1, Win::Table);
         let cl = srv.clients.get_mut(&1).unwrap();
@@ -410,7 +410,7 @@ mod tests {
     fn a_shield_takes_a_banner() {
         let (mut srv, c) = lab();
         let rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 1.5]);
-        let white = dyes::banner(dyes::WHITE) as u16;
+        let white = dyes::banner(dyes::WHITE) as shared::items::Id;
         let art = nobori::pack(&[(CIRCLE, dyes::RED), (BORDER, dyes::BLACK)]);
         srv.open_window(1, Win::Table);
         let cl = srv.clients.get_mut(&1).unwrap();
@@ -454,7 +454,7 @@ mod tests {
         let (mut srv, c) = lab();
         let rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 2.5]);
         srv.cmd_give(1, &["tete_de_joueur[profile={name:\"Kuro\"}]"]).unwrap();
-        let head = srv.clients[&1].inv.iter().flatten().find(|s| s.id == shared::dokuro::HITO as u16).copied().unwrap();
+        let head = srv.clients[&1].inv.iter().flatten().find(|s| s.id == shared::dokuro::HITO as shared::items::Id).copied().unwrap();
         assert_eq!(head.art, shared::dokuro::profile_key("Kuro"));
         assert_eq!(srv.names.get(&head.art).and_then(|t| shared::dokuro::profile_label(t)).as_deref(), Some("Tête de Kuro"));
         srv.clients.get_mut(&1).unwrap().inv_dirty = true;
@@ -473,6 +473,6 @@ mod tests {
         assert_eq!(srv.drops.iter().map(|d| (d.stack.id, d.stack.art)).collect::<Vec<_>>(), vec![(head.id, head.art)]);
         // Sans profil, rien a garder ; le composant ne vaut que pour la tete de joueur.
         srv.cmd_give(1, &["crane_de_samourai_squelette[profile=\"Kuro\"]"]).unwrap();
-        assert!(srv.clients[&1].inv.iter().flatten().all(|s| s.id == shared::dokuro::HITO as u16 || s.art == 0));
+        assert!(srv.clients[&1].inv.iter().flatten().all(|s| s.id == shared::dokuro::HITO as shared::items::Id || s.art == 0));
     }
 }

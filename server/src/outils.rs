@@ -60,7 +60,7 @@ pub fn pays_from(w: &str) -> Option<shared::pays::Pays> {
 }
 
 /// Les structures de `/sagasu` : mot, monde.
-pub const STRUCTURES: [(&str, u8); 22] = [
+pub const STRUCTURES: [(&str, shared::terre::Terre); 22] = [
     ("village", 0),
     ("sanctuaire", 0),
     ("kofun", 0),
@@ -335,11 +335,11 @@ impl Server {
             }
             "biome" | "pays" => {
                 let test: Box<dyn Fn(i32, i32) -> bool> = match src.dim {
-                    0 => {
+                    d if d != shared::terre::YOMI && !shared::terre::vide(d) => {
                         let p = pays_from(&w).ok_or_else(|| format!("Pays inconnu : {w}"))?;
                         Box::new(move |a, b| shared::gen::pays_at(seed, a, b) == p)
                     }
-                    1 => {
+                    shared::terre::YOMI => {
                         let w2 = w.clone();
                         Box::new(move |a, b| {
                             let y = shared::gen::yomi_biome(seed, a, b);
@@ -689,7 +689,7 @@ impl Server {
         if args.len() < 7 {
             return Err(usage.into());
         }
-        if self.source(id).dim != 0 {
+        if self.source(id).dim != shared::terre::JAPON {
             return Err("Seuls les pays de la surface se changent".into());
         }
         let a = self.coords(id, &args[0..3])?;
@@ -1404,7 +1404,7 @@ mod tests_g97 {
         for r in &run {
             srv.command(1, "Kuro", r.trim_start_matches('/')).unwrap();
         }
-        let head = srv.clients[&1].inv.iter().flatten().find(|s| s.id == shared::dokuro::HITO as u16).copied().expect("la tete");
+        let head = srv.clients[&1].inv.iter().flatten().find(|s| s.id == shared::dokuro::HITO as shared::items::Id).copied().expect("la tete");
         assert_eq!(srv.names.get(&head.art).and_then(|t| shared::dokuro::profile_label(t)).as_deref(), Some("Tête de Kuro"));
         assert!(srv.mobs.iter().any(|m| m.kind == shared::mobs::WARA_NINGYO && m.kazari.as_ref().is_some_and(|d| d.profile == "Kuro")));
         assert!(srv.command(1, "Kuro", "profil entite @e[type=mannequin,limit=1]").is_ok());

@@ -124,7 +124,7 @@ impl Range {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Player,
-    Mob(u8),
+    Mob(crate::mobs::Espece),
     /// Un objet pose au sol.
     Item,
 }

@@ -800,21 +800,21 @@ pub(crate) struct Pointer {
 
 /// Les elements du HUD du jeu qu'une extension peut masquer pour dessiner les siens (`Hide`).
 pub(crate) mod hide {
-    pub const CROSSHAIR: u16 = 1;
-    pub const HEALTH: u16 = 1 << 1;
-    pub const FOOD: u16 = 1 << 2;
-    pub const ARMOR: u16 = 1 << 3;
-    pub const AIR: u16 = 1 << 4;
-    pub const EFFECTS: u16 = 1 << 5;
-    pub const MOUNT: u16 = 1 << 6;
-    pub const XP: u16 = 1 << 7;
-    pub const DEBUG: u16 = 1 << 8;
-    pub const PLAYERS: u16 = 1 << 9;
-    pub const INDICATOR: u16 = 1 << 10;
-    pub const ITEM_NAME: u16 = 1 << 11;
+    pub const CROSSHAIR: shared::items::Id = 1;
+    pub const HEALTH: shared::items::Id = 1 << 1;
+    pub const FOOD: shared::items::Id = 1 << 2;
+    pub const ARMOR: shared::items::Id = 1 << 3;
+    pub const AIR: shared::items::Id = 1 << 4;
+    pub const EFFECTS: shared::items::Id = 1 << 5;
+    pub const MOUNT: shared::items::Id = 1 << 6;
+    pub const XP: shared::items::Id = 1 << 7;
+    pub const DEBUG: shared::items::Id = 1 << 8;
+    pub const PLAYERS: shared::items::Id = 1 << 9;
+    pub const INDICATOR: shared::items::Id = 1 << 10;
+    pub const ITEM_NAME: shared::items::Id = 1 << 11;
 
     /// Le nom d'un element, tel que l'extension l'ecrit.
-    pub fn by_name(name: &str) -> Option<u16> {
+    pub fn by_name(name: &str) -> Option<shared::items::Id> {
         Some(match name {
             "viseur" => CROSSHAIR,
             "vie" => HEALTH,
@@ -852,12 +852,12 @@ pub(crate) struct Layout {
     /// La lumiere de la vision nocturne, si une extension l'allume.
     pub night: Option<f32>,
     /// Les elements du HUD du jeu que les extensions masquent (`hide`).
-    pub hide: u16,
+    pub hide: shared::items::Id,
     /// C14 : la camera que demandent les extensions pour cette image.
     pub cam: CamAsk,
     /// C15 : les gestes tenus a cette image (un bit par `ext_actions::GESTURES`), le regard a donner au joueur, les
     /// cases verrouillees, marcher dans les ecrans, viser a travers les plantes ; C16 : les tetes dans le chat.
-    pub hold: u16,
+    pub hold: shared::items::Id,
     pub look: Option<(f32, f32)>,
     pub locked: Vec<String>,
     pub walk: bool,
@@ -1096,8 +1096,8 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
             op::C_ICON if matches!(a.get(3), Some(Val::Num(_))) => {
                 let mut st = state.borrow_mut();
                 if let (Some(x), Some(y), Some(item)) = (num(a, 0), num(a, 1), num(a, 3)) {
-                    if st.draws.len() < 2000 && (0.0..u16::MAX as f64).contains(&item) {
-                        st.draws.push(Draw::Icon { x: x as f32, y: y as f32, size: num(a, 2).unwrap_or(16.0) as f32, id: item as u16 });
+                    if st.draws.len() < 2000 && (0.0..shared::items::Id::MAX as f64).contains(&item) {
+                        st.draws.push(Draw::Icon { x: x as f32, y: y as f32, size: num(a, 2).unwrap_or(16.0) as f32, id: item as shared::items::Id });
                     }
                 }
                 return Ok(Vec::new());
@@ -1159,7 +1159,7 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                     };
                     item_vals(app.armor.get(i).copied().flatten())
                 }
-                eop::COUNT => vec![Val::Num(num(a, 0).map_or(0, |i| app.count_of(i as u16)) as f64)],
+                eop::COUNT => vec![Val::Num(num(a, 0).map_or(0, |i| app.count_of(i as shared::items::Id)) as f64)],
                 eop::PLAYER_POS => app.abs(app.pos).map(Val::Num).to_vec(),
                 // Le nom de la touche d'un reglage « touche » : sa place sur le clavier, et le nom qu'attend `KeyDown`.
                 eop::KEY_NAME => {
@@ -1383,14 +1383,14 @@ pub struct Runtime {
     /// Quand la memoire des extensions a ete ecrite pour la derniere fois.
     saved_at: f32,
     /// La derniere contree annoncee (monde, nom), relue toutes les demi-secondes ; l'heure de la relecture.
-    biome: Option<(u8, String)>,
+    biome: Option<(shared::terre::Terre, String)>,
     biome_clock: f32,
     /// La fenetre du jeu ouverte a la derniere image (vide : aucune).
     screen: String,
     /// Les objets du sac a l'image d'avant (seulement si une extension ecoute « pickup »), et les ramassages
     /// attendus : l'objet, jusqu'a quand, combien il y en avait.
-    counts: HashMap<u16, u32>,
-    pickups: Vec<(u16, f32, u32)>,
+    counts: HashMap<shared::items::Id, u32>,
+    pickups: Vec<(shared::items::Id, f32, u32)>,
 }
 
 impl Runtime {
@@ -1499,7 +1499,7 @@ struct MapCache {
     /// (x, z) relatifs a l'origine du monde charge -> (couleur, hauteur, instant de la lecture).
     cols: HashMap<(i32, i32), ([u8; 3], i32, f32)>,
     /// Ce qui oblige a tout relire : l'origine, le monde, le plafond de la vue en grotte.
-    key: ([i32; 2], u8, Option<i32>),
+    key: ([i32; 2], shared::terre::Terre, Option<i32>),
     /// L'image pour laquelle les budgets ci-dessous valent, et ce qu'il en reste.
     frame: f32,
     new_left: usize,
@@ -1613,7 +1613,7 @@ impl App {
     }
 
     /// Une extension masque-t-elle cet element du HUD du jeu (`hide`) ?
-    pub(crate) fn ext_hides(&self, bit: u16) -> bool {
+    pub(crate) fn ext_hides(&self, bit: shared::items::Id) -> bool {
         self.ext.borrow().layout.hide & bit != 0
     }
 
@@ -1634,7 +1634,7 @@ impl App {
     }
 
     /// Combien le joueur en porte en tout (pour un objet sans usure : des blocs, des fleches...).
-    fn count_of(&self, id: u16) -> u32 {
+    fn count_of(&self, id: shared::items::Id) -> u32 {
         self.inv.iter().flatten().chain(self.offhand.iter()).filter(|s| s.id == id).map(|s| s.n as u32).sum()
     }
 
@@ -1685,9 +1685,9 @@ impl App {
     /// Le nom du pays (surface), de la contree (Yomi) ou du ciel (Takamagahara) a cette colonne du monde.
     pub(crate) fn biome_name(&self, x: i32, z: i32) -> String {
         match self.dim {
-            0 => shared::gen::pays_at(self.world_seed, x, z).name().to_string(),
-            1 => shared::gen::yomi_biome(self.world_seed, x, z).name().to_string(),
-            _ => shared::takama::biome(self.world_seed, x, z).name().to_string(),
+            shared::terre::YOMI => shared::gen::yomi_biome(self.graine(), x, z).name().to_string(),
+            d if shared::terre::vide(d) => shared::takama::biome(self.graine(), x, z).name().to_string(),
+            _ => shared::gen::pays_at(self.graine(), x, z).name().to_string(),
         }
     }
 
@@ -1794,7 +1794,7 @@ impl App {
 
     /// Un objet au sol vient de disparaitre tout pres du joueur : s'il arrive dans son sac, c'est un ramassage
     /// (« pickup »). Le compte d'avant est celui de l'image d'avant : le sac et l'objet changent au meme tick.
-    pub(crate) fn ext_dropped(&self, item: u16) {
+    pub(crate) fn ext_dropped(&self, item: shared::items::Id) {
         let mut rt = self.ext.borrow_mut();
         if rt.pickups.iter().all(|p| p.0 != item) {
             let before = rt.counts.get(&item).copied().unwrap_or(0);
@@ -1852,7 +1852,7 @@ impl App {
         };
         if let (Some(k), 0) = (which, self.dim) {
             let (ax, az) = (x + self.origin[0], z + self.origin[1]);
-            let seed = self.world_seed;
+            let seed = self.graine();
             let t = tints.entry((ax >> 2, az >> 2)).or_insert_with(|| {
                 use shared::pays::Pays;
                 let p = shared::gen::pays_at(seed, ax, az);
@@ -1875,7 +1875,7 @@ impl App {
     /// Sous terre ? Du solide au-dessus de la tete (pas un feuillage ni de l'eau), ou un monde a plafond.
     fn map_cave(&self) -> Option<i32> {
         let (x, y, z) = (self.pos.x.floor() as i32, self.pos.y.floor() as i32, self.pos.z.floor() as i32);
-        if self.dim == 1 {
+        if shared::terre::plafond(self.dim) {
             return Some(y + 2);
         }
         let top = self.world.column_top(x, z);

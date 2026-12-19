@@ -12,7 +12,7 @@
 //!   octets compresses (deflate). Un bloc tient au plus 256 Ko bruts ou cinq secondes : le fichier s'ecrit au fil de
 //!   la partie, rien n'est garde en memoire, et un arret brutal ne perd que le dernier bloc ;
 //! - dans un bloc, des entrees : heure (u32, ms depuis le debut), sorte (u8), longueur (u32) et contenu. Un message du
-//!   serveur est garde tel qu'il voyage (bincode) ; l'etat du joueur local tient en 61 octets (`Moi`).
+//!   serveur est garde tel qu'il voyage (bincode) ; l'etat du joueur local tient en 73 octets (`Moi`).
 //!
 //! Un fichier d'une autre version du protocole est refuse, avec un message clair : ses messages ne se reliraient pas.
 use crate::net::Net;
@@ -319,9 +319,9 @@ pub struct Moi {
     pub pitch: f32,
     /// Voir `drapeau`.
     pub drapeaux: u8,
-    pub tenu: u16,
-    pub second: u16,
-    pub armure: [u16; 4],
+    pub tenu: shared::items::Id,
+    pub second: shared::items::Id,
+    pub armure: [shared::items::Id; 4],
     pub motifs: [u64; 2],
 }
 
@@ -336,7 +336,7 @@ pub mod drapeau {
     pub const MANGE: u8 = 64;
 }
 
-const MOI_LEN: usize = 24 + 8 + 1 + 2 + 2 + 8 + 16;
+const MOI_LEN: usize = 24 + 8 + 1 + 4 + 4 + 16 + 16;
 
 impl Moi {
     pub fn encode(&self) -> Vec<u8> {
@@ -364,21 +364,21 @@ impl Moi {
         }
         let f64_at = |i: usize| f64::from_le_bytes(b[i..i + 8].try_into().unwrap_or_default());
         let f32_at = |i: usize| f32::from_le_bytes(b[i..i + 4].try_into().unwrap_or_default());
-        let u16_at = |i: usize| u16::from_le_bytes(b[i..i + 2].try_into().unwrap_or_default());
+        let id_at = |i: usize| shared::items::Id::from_le_bytes(b[i..i + 4].try_into().unwrap_or_default());
         let u64_at = |i: usize| u64::from_le_bytes(b[i..i + 8].try_into().unwrap_or_default());
         Some(Moi {
             pos: [f64_at(0), f64_at(8), f64_at(16)],
             yaw: f32_at(24),
             pitch: f32_at(28),
             drapeaux: b[32],
-            tenu: u16_at(33),
-            second: u16_at(35),
-            armure: [u16_at(37), u16_at(39), u16_at(41), u16_at(43)],
-            motifs: [u64_at(45), u64_at(53)],
+            tenu: id_at(33),
+            second: id_at(37),
+            armure: [id_at(41), id_at(45), id_at(49), id_at(53)],
+            motifs: [u64_at(57), u64_at(65)],
         })
     }
 
-    fn tenue(&self) -> ([u16; 4], u16, u16, [u64; 2]) {
+    fn tenue(&self) -> ([shared::items::Id; 4], shared::items::Id, shared::items::Id, [u64; 2]) {
         (self.armure, self.tenu, self.second, self.motifs)
     }
 }
@@ -959,10 +959,10 @@ impl App {
             return;
         }
         rec.pas = 0.0;
-        let id = |s: &shared::items::Slot| s.map_or(0, |st| st.id as u16);
+        let id = |s: &shared::items::Slot| s.map_or(0, |st| st.id);
         let art = |s: &shared::items::Slot| s.map_or(0, |st| st.art);
         let main = self.inv.get(self.sel).copied().flatten();
-        let mut armure = [0u16; 4];
+        let mut armure = [0; 4];
         for (k, a) in armure.iter_mut().enumerate() {
             *a = self.armor.get(k).map_or(0, id);
         }
@@ -988,13 +988,13 @@ impl App {
     }
 
     /// Avant les messages relus : la camera, dans le monde.
-    pub(crate) fn relecture_avant(&self) -> Option<(u8, [f64; 3])> {
+    pub(crate) fn relecture_avant(&self) -> Option<(shared::terre::Terre, [f64; 3])> {
         self.relecture.as_ref().filter(|_| self.joined).map(|_| (self.dim, self.abs(self.pos)))
     }
 
     /// Apres les messages relus : la camera reste ou elle est (un changement de monde l'emmene) ; apres un retour en
     /// arriere, elle reste a sa place jusqu'a ce que la relecture ait rattrape.
-    pub(crate) fn relecture_apres(&mut self, avant: Option<(u8, [f64; 3])>) {
+    pub(crate) fn relecture_apres(&mut self, avant: Option<(shared::terre::Terre, [f64; 3])>) {
         let Some(v) = self.relecture.as_mut() else { return };
         self.mode = shared::rules::SPECTATOR;
         self.hide_hud = true;

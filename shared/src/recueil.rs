@@ -96,7 +96,9 @@ pub fn index_of(k: u64) -> Option<usize> {
 
 /// Le rang d'une recette de la liste.
 pub fn index(r: &Recipe) -> Option<usize> {
-    craft::recipes().iter().position(|x| std::ptr::eq(x, r))
+    let all = craft::recipes();
+    let k = (r as *const Recipe as usize).checked_sub(all.as_ptr() as usize)? / std::mem::size_of::<Recipe>();
+    all.get(k).filter(|x| std::ptr::eq(*x, r)).map(|_| k)
 }
 
 /// Les recettes qu'apprend qui tient l'objet `id` : toutes celles dont il est l'un des ingredients (un membre
@@ -108,7 +110,7 @@ pub fn taught_by(id: Id) -> Vec<usize> {
     with_tables(|t, all| {
         t.taught
             .entry(id)
-            .or_insert_with(|| all.iter().enumerate().filter(|(_, r)| shown(r) && r.cells.iter().any(|&c| c != 0 && craft::fits(c, id))).map(|(i, _)| i).collect())
+            .or_insert_with(|| craft::avec(id).into_iter().filter(|i| shown(&all[*i])).collect())
             .clone()
     })
 }

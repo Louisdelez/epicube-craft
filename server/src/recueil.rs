@@ -45,25 +45,25 @@ impl Server {
     /// Tout le recueil part au joueur (a l'arrivee, ou quand on lui en retire).
     pub(crate) fn recueil_send_all(&self, id: u32) {
         let Some(c) = self.clients.get(&id) else { return };
-        let list: Vec<u16> = c.recueil.iter().filter_map(|k| rc::index_of(*k)).map(|i| i as u16).collect();
-        let smelts: Vec<u16> = rc::smelt_inputs().into_iter().filter(|i| c.recueil.contains(&rc::smelt_key(*i))).collect();
+        let list: Vec<shared::items::Id> = c.recueil.iter().filter_map(|k| rc::index_of(*k)).map(|i| i as shared::items::Id).collect();
+        let smelts: Vec<shared::items::Id> = rc::smelt_inputs().into_iter().filter(|i| c.recueil.contains(&rc::smelt_key(*i))).collect();
         c.send(ServerMsg::Recipes { list, smelts, reset: true, toast: false });
     }
 
     /// Inscrit ces recettes et ces cuissons au recueil du joueur ; celles qu'il ne connaissait pas partent au
     /// client, avec la banniere si `toast`. Renvoie leur nombre.
-    pub(crate) fn recueil_learn(&mut self, id: u32, lessons: Vec<usize>, smelts: Vec<u16>, toast: bool) -> usize {
+    pub(crate) fn recueil_learn(&mut self, id: u32, lessons: Vec<usize>, smelts: Vec<shared::items::Id>, toast: bool) -> usize {
         let all = craft::recipes();
         let Some(c) = self.clients.get_mut(&id) else { return 0 };
-        let mut fresh: Vec<u16> = Vec::new();
+        let mut fresh: Vec<shared::items::Id> = Vec::new();
         for i in lessons {
             if let Some(r) = all.get(i).filter(|r| rc::shown(r)) {
                 if c.recueil.insert(rc::key(r)) {
-                    fresh.push(i as u16);
+                    fresh.push(i as shared::items::Id);
                 }
             }
         }
-        let cooked: Vec<u16> = smelts.into_iter().filter(|i| craft::smelt(*i).is_some() && c.recueil.insert(rc::smelt_key(*i))).collect();
+        let cooked: Vec<shared::items::Id> = smelts.into_iter().filter(|i| craft::smelt(*i).is_some() && c.recueil.insert(rc::smelt_key(*i))).collect();
         let n = fresh.len() + cooked.len();
         if n > 0 {
             c.send(ServerMsg::Recipes { list: fresh, smelts: cooked, reset: false, toast });
@@ -72,7 +72,7 @@ impl Server {
     }
 
     /// Retire ces recettes et ces cuissons du recueil du joueur. Renvoie leur nombre.
-    pub(crate) fn recueil_forget(&mut self, id: u32, lessons: Vec<usize>, smelts: Vec<u16>) -> usize {
+    pub(crate) fn recueil_forget(&mut self, id: u32, lessons: Vec<usize>, smelts: Vec<shared::items::Id>) -> usize {
         let all = craft::recipes();
         let Some(c) = self.clients.get_mut(&id) else { return 0 };
         let n = lessons.iter().filter_map(|i| all.get(*i)).filter(|r| c.recueil.remove(&rc::key(r))).count() + smelts.iter().filter(|i| c.recueil.remove(&rc::smelt_key(**i))).count();
@@ -119,7 +119,7 @@ impl Server {
 
     /// Une cuisson cliquee au recueil du four : ce que porte sa case d'entree, si c'est autre chose, retourne a
     /// l'inventaire ; puis un objet de plus y passe (Maj : jusqu'a la pile pleine).
-    pub(crate) fn fill_furnace(&mut self, id: u32, input: u16, all: bool) {
+    pub(crate) fn fill_furnace(&mut self, id: u32, input: shared::items::Id, all: bool) {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Win::Furnace(p) = c.window else { return };
         if c.dead || craft::smelt(input).is_none() || !c.recueil.contains(&rc::smelt_key(input)) {
@@ -175,14 +175,14 @@ impl Server {
 }
 
 /// Les recettes et les cuissons qui donnent cet objet (`*` : toutes).
-fn recipes_of(what: &str) -> Result<(Vec<usize>, Vec<u16>), String> {
+fn recipes_of(what: &str) -> Result<(Vec<usize>, Vec<shared::items::Id>), String> {
     let all = craft::recipes();
     if what == "*" {
         return Ok(((0..all.len()).filter(|&i| rc::shown(&all[i])).collect(), rc::smelt_inputs()));
     }
     let item = shared::commands::item_from(shared::selecteur::bare(what)).ok_or_else(|| format!("Recette inconnue : {what}"))?;
-    let v: Vec<usize> = (0..all.len()).filter(|&i| all[i].out == item && rc::shown(&all[i])).collect();
-    let c: Vec<u16> = rc::smelt_inputs().into_iter().filter(|i| craft::smelt(*i) == Some(item)).collect();
+    let v: Vec<usize> = craft::pour(item).into_iter().filter(|&i| rc::shown(&all[i])).collect();
+    let c: Vec<shared::items::Id> = rc::smelt_inputs().into_iter().filter(|i| craft::smelt(*i) == Some(item)).collect();
     if v.is_empty() && c.is_empty() {
         return Err(format!("Aucune recette ne donne {}", shared::items::name(item)));
     }
@@ -233,9 +233,9 @@ mod tests {
         cl.name = "Ren".into();
         srv.clients.insert(1, cl);
         let all = craft::recipes();
-        let bench = all.iter().position(|r| r.out == CRAFT as u16).unwrap();
+        let bench = all.iter().position(|r| r.out == CRAFT as shared::items::Id).unwrap();
         let key = shared::recueil::key(&all[bench]);
-        let word = shared::commands::item_word(CRAFT as u16);
+        let word = shared::commands::item_word(CRAFT as shared::items::Id);
         assert!(run(&mut srv, &format!("/donner @s densho[recettes=[\"minecraft:{word}\"]]")).is_ok());
         let slot = srv.clients[&1].inv.iter().position(|s| s.is_some_and(|s| s.id == shared::kaseki::DENSHO)).unwrap();
         srv.clients.get_mut(&1).unwrap().sel = slot;
@@ -258,9 +258,9 @@ mod tests {
         cl.ready = true;
         cl.name = "Ren".into();
         srv.clients.insert(1, cl);
-        let planks = shared::woods::planks(0) as u16;
+        let planks = shared::woods::planks(0) as shared::items::Id;
         let all = craft::recipes();
-        let bench = all.iter().position(|r| r.out == CRAFT as u16).unwrap();
+        let bench = all.iter().position(|r| r.out == CRAFT as shared::items::Id).unwrap();
         let key = shared::recueil::key(&all[bench]);
         assert!(!srv.clients[&1].recueil.contains(&key));
         // Des planches en main : l'etabli s'apprend, et la banniere part au client.
@@ -268,7 +268,7 @@ mod tests {
         srv.clients.get_mut(&1).unwrap().inv_dirty = true;
         srv.flush();
         assert!(srv.clients[&1].recueil.contains(&key));
-        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Recipes { ref list, reset: false, toast: true, .. } if list.contains(&(bench as u16)))));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Recipes { ref list, reset: false, toast: true, .. } if list.contains(&(bench as shared::items::Id)))));
         // Un clic remplit la grille de l'inventaire ; un second ajoute un jeu ; Maj en met autant que possible.
         srv.clients.get_mut(&1).unwrap().window = Win::Inventory;
         srv.fill_grid(1, bench, false);
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(srv.clients[&1].inv.iter().flatten().map(|s| s.n).sum::<u8>(), 1);
         // La regle de fabrication limitee : une recette oubliee ne se fabrique plus.
         assert!(run(&mut srv, "/regle fabrication_limitee vrai").is_ok());
-        let word = shared::commands::item_word(CRAFT as u16);
+        let word = shared::commands::item_word(CRAFT as shared::items::Id);
         assert!(run(&mut srv, &format!("/recette retirer @s {word}")).is_ok());
         assert!(!srv.clients[&1].recueil.contains(&key));
         srv.click(1, SlotRef::CraftOut, false, false);
@@ -288,7 +288,7 @@ mod tests {
         assert!(run(&mut srv, "/recette donner @s *").is_ok());
         assert!(run(&mut srv, "/recette donner @s *").is_err());
         srv.click(1, SlotRef::CraftOut, false, false);
-        assert_eq!(srv.clients[&1].cursor.map(|s| s.id), Some(CRAFT as u16));
+        assert_eq!(srv.clients[&1].cursor.map(|s| s.id), Some(CRAFT as shared::items::Id));
         // La grille reprend ce qu'elle portait avant de recevoir les ingredients d'une autre recette.
         let stick = all.iter().position(|r| r.out == items::STICK && r.cells.contains(&craft::ANY_PLANKS)).unwrap();
         srv.clients.get_mut(&1).unwrap().cursor = None;
@@ -299,10 +299,10 @@ mod tests {
         // Sans de quoi la faire, la grille se vide dans l'inventaire.
         srv.clients.get_mut(&1).unwrap().inv = [None; 36];
         srv.clients.get_mut(&1).unwrap().craft = [None; 9];
-        srv.clients.get_mut(&1).unwrap().craft[0] = Some(Stack::new(blocks::COBBLE as u16, 1));
+        srv.clients.get_mut(&1).unwrap().craft[0] = Some(Stack::new(blocks::COBBLE as shared::items::Id, 1));
         srv.fill_grid(1, stick, false);
         assert!(srv.clients[&1].craft.iter().all(|s| s.is_none()));
-        assert_eq!(srv.clients[&1].inv[0].map(|s| s.id), Some(blocks::COBBLE as u16));
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.id), Some(blocks::COBBLE as shared::items::Id));
         // Le recueil du four : le fer brut tenu s'apprend, un clic en met un dans le four, Maj le reste.
         srv.world.ensure((0, 0));
         srv.world.set([1, 300, 1], FURNACE, 0);

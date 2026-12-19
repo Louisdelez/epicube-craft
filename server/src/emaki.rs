@@ -124,7 +124,7 @@ impl Server {
     }
 
     /// Le joueur a abattu une creature : les exploits de chasse, et ceux du lieu ou de la proie.
-    pub(crate) fn emaki_slain(&mut self, id: u32, kind: u8, at: glam::DVec3, captain: bool) {
+    pub(crate) fn emaki_slain(&mut self, id: u32, kind: shared::mobs::Espece, at: glam::DVec3, captain: bool) {
         self.emaki_kill(id, kind);
         if captain {
             self.emaki_event(id, em::ev::VOLUNTARY_EXILE);
@@ -150,7 +150,7 @@ impl Server {
         self.emaki_each(id, |c| matches!(c, Crit::Event(e) if *e == ev).then_some(0));
     }
 
-    pub(crate) fn emaki_kill(&mut self, id: u32, kind: u8) {
+    pub(crate) fn emaki_kill(&mut self, id: u32, kind: shared::mobs::Espece) {
         self.emaki_each(id, |c| match c {
             Crit::Kill(l) if l.is_empty() || l.contains(&kind) => Some(0),
             Crit::KillAll(l) => l.iter().position(|k| *k == kind),
@@ -159,7 +159,7 @@ impl Server {
         self.emaki_event(id, em::ev::KILL_ANY);
     }
 
-    pub(crate) fn emaki_eat(&mut self, id: u32, item: u16) {
+    pub(crate) fn emaki_eat(&mut self, id: u32, item: shared::items::Id) {
         self.emaki_each(id, |c| match c {
             Crit::Eat(l) if l.is_empty() || l.contains(&item) => Some(0),
             Crit::EatAll(l) => l.iter().position(|k| *k == item),
@@ -194,7 +194,7 @@ impl Server {
         self.emaki_each(id, |c| matches!(c, Crit::Biomes(r) if *r == realm).then_some(bit));
     }
 
-    pub(crate) fn emaki_breed(&mut self, id: u32, kind: u8) {
+    pub(crate) fn emaki_breed(&mut self, id: u32, kind: shared::mobs::Espece) {
         self.emaki_each(id, |c| match c {
             Crit::Breed(l) if l.is_empty() || l.contains(&kind) => Some(0),
             Crit::BreedAll(l) => l.iter().position(|k| *k == kind),
@@ -202,22 +202,22 @@ impl Server {
         });
     }
 
-    pub(crate) fn emaki_tame(&mut self, id: u32, kind: u8) {
+    pub(crate) fn emaki_tame(&mut self, id: u32, kind: shared::mobs::Espece) {
         self.emaki_each(id, |c| matches!(c, Crit::Tame(l) if l.is_empty() || l.contains(&kind)).then_some(0));
     }
 
-    pub(crate) fn emaki_enter(&mut self, id: u32, dim: u8) {
+    pub(crate) fn emaki_enter(&mut self, id: u32, dim: shared::terre::Terre) {
         self.emaki_each(id, |c| matches!(c, Crit::Enter(d) if *d == dim).then_some(0));
     }
 
-    pub(crate) fn emaki_place(&mut self, id: u32, block: u16) {
+    pub(crate) fn emaki_place(&mut self, id: u32, block: shared::items::Id) {
         self.emaki_each(id, |c| matches!(c, Crit::Place(l) if l.contains(&block)).then_some(0));
     }
 
     /// Ce que porte le joueur (sac, armure, main gauche, curseur) : les exploits « avoir ».
     pub(crate) fn emaki_inventory(&mut self, id: u32) {
         let Some(c) = self.clients.get(&id) else { return };
-        let mut held: Vec<u16> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand, &c.cursor]).flatten().map(|s| s.id).collect();
+        let mut held: Vec<shared::items::Id> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand, &c.cursor]).flatten().map(|s| s.id).collect();
         // Toute pierre a pioche compte pour `mine_stone`.
         if held.iter().any(|i| shared::craft::fits(shared::craft::ANY_STONE, *i)) {
             held.push(shared::craft::ANY_STONE);
@@ -241,7 +241,7 @@ impl Server {
 
     /// Chaque seconde, pour chaque joueur de cette dimension : la contree, les effets portes, les lieux (forteresses,
     /// cite celeste, dojo des epreuves, Chika-jingu), le yogan-gani promene dans la lave de la surface.
-    pub(crate) fn emaki_second(&mut self, dim: u8) {
+    pub(crate) fn emaki_second(&mut self, dim: shared::terre::Terre) {
         let ids: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim).map(|(id, _)| *id).collect();
         let seed = self.world.graine();
         for id in ids {
@@ -399,7 +399,7 @@ mod tests {
         let mut srv = Server::new(7, Some(dir.clone()));
         let rx = player(&mut srv, 1);
         // Un etabli en poche : la racine de l'histoire, sans annonce.
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(shared::blocks::CRAFT as u16, 1));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(shared::blocks::CRAFT as shared::items::Id, 1));
         srv.emaki_inventory(1);
         assert!(srv.clients[&1].emaki.has("story/root"));
         let msgs: Vec<ServerMsg> = rx.try_iter().collect();

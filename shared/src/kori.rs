@@ -83,19 +83,19 @@ pub fn boots_walk(feet: Option<Stack>) -> bool {
 }
 
 /// Le pied leger : l'usagi et le kitsune (l'etiquette `powder_snow_walkable_mobs`).
-pub fn light_foot(kind: u8) -> bool {
+pub fn light_foot(kind: crate::mobs::Espece) -> bool {
     use crate::mobs as mk;
     matches!(kind, mk::USAGI | mk::KITSUNE | mk::KITSUNE_SITTING | mk::KITSUNE_SLEEPING)
 }
 
 /// Ceux que le froid ne prend pas (`freeze_immune_entity_types`).
-pub fn frost_immune(kind: u8) -> bool {
+pub fn frost_immune(kind: crate::mobs::Espece) -> bool {
     use crate::mobs as mk;
     matches!(kind, mk::YUKI_BUSHI | mk::HIGUMA | mk::HIGUMA_STANDING | mk::YUKI_DARUMA | mk::YUKI_DARUMA_BARE)
 }
 
 /// Les creatures de feu, que le gel blesse cinq fois plus (`freeze_hurts_extra_types`).
-pub fn frost_sensitive(kind: u8) -> bool {
+pub fn frost_sensitive(kind: crate::mobs::Espece) -> bool {
     use crate::mobs as mk;
     matches!(kind, mk::BRAISIER | mk::YOGAN_GANI | mk::YOGAN_GANI_COLD | mk::YOGAN_NUPPE)
 }

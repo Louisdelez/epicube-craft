@@ -39,7 +39,7 @@ pub fn max_width(b: B) -> f32 {
 
 /// Les six faces d'une boite de `sx` x `sy` x `sz` seiziemes, decoupees dans une tuile a partir de (`x0`, `y0`) :
 /// chaque face prend la part de tuile qu'elle couvre, a peine rentree pour ne pas mordre sur ses voisines.
-fn faces(tile: u16, x0: f32, y0: f32, sx: f32, sy: f32, sz: f32) -> [[f32; 4]; 6] {
+fn faces(tile: shared::items::Id, x0: f32, y0: f32, sx: f32, sy: f32, sz: f32) -> [[f32; 4]; 6] {
     let (u, v) = atlas::tile_uv(tile);
     let rect = |w: f32, h: f32| {
         let (ex, ey) = (0.2f32.min(w * 0.25), 0.2f32.min(h * 0.25));

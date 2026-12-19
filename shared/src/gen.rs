@@ -3387,7 +3387,7 @@ fn dungeons(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
             }
         }
         let mob = [crate::mobs::SKELETON, crate::mobs::ZOMBIE, crate::mobs::ZOMBIE, crate::mobs::SPIDER][rng.range(0, 4) as usize];
-        set_m(c, ox as usize, oy as usize, oz as usize, SPAWNER, mob);
+        set_m(c, ox as usize, oy as usize, oz as usize, SPAWNER, mob as u8);
     }
 }
 
@@ -3618,7 +3618,7 @@ fn sea_patches(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]
 
 /// Contenu d'un coffre pose par la generation : toujours le meme pour un coffre donne.
 /// Chaque monde et chaque structure a son butin ; `table` est la metadonnee du coffre.
-pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
+pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     use crate::structures as st;
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
@@ -3642,19 +3642,19 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     }
     // Les coffres de la forteresse de Yomi (la table nether_bridge) : deux a quatre tirages, au poids, sur 73.
     if dim == ABYSS && table == crate::toride::LOOT {
-        let fort: [(u16, i32, i32, i32); 12] = [
+        let fort: [(crate::items::Id, i32, i32, i32); 12] = [
             (items::DIAMOND, 1, 3, 5),
             (items::IRON_INGOT, 1, 5, 5),
             (items::GOLD_INGOT, 1, 3, 15),
             (items::tool_id(items::SWORD, 6), 1, 1, 5),
             (items::armor_id(1, 3), 1, 1, 5),
             (items::LIGHTER, 1, 1, 5),
-            (crate::blocks::REISHI as u16, 3, 7, 5),
+            (crate::blocks::REISHI as crate::items::Id, 3, 7, 5),
             (items::SADDLE, 1, 1, 10),
             (items::BAJO_GOLD, 1, 1, 8),
             (items::BAJO_IRON, 1, 1, 5),
             (items::BAJO_DIAMOND, 1, 1, 3),
-            (OBSIDIAN as u16, 2, 4, 2),
+            (OBSIDIAN as crate::items::Id, 2, 4, 2),
         ];
         let total: i32 = fort.iter().map(|e| e.3).sum();
         for _ in 0..rng.range(2, 5) {
@@ -3681,11 +3681,11 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         }
     }
     // (objet, minimum, maximum, chance)
-    let yomi: [(u16, i32, i32, f32); 18] = [
-        (crate::blocks::REISHI as u16, 2, 6, 0.5),
+    let yomi: [(crate::items::Id, i32, i32, f32); 18] = [
+        (crate::blocks::REISHI as crate::items::Id, 2, 6, 0.5),
         (items::GOLD_INGOT, 1, 4, 0.7),
         (items::EMBER_CRYSTAL, 2, 6, 0.6),
-        (OBSIDIAN as u16, 2, 5, 0.4),
+        (OBSIDIAN as crate::items::Id, 2, 5, 0.4),
         (items::IRON_INGOT, 2, 6, 0.4),
         (items::KUNAI, 3, 8, 0.35),
         (items::ARROW, 6, 12, 0.35),
@@ -3705,23 +3705,23 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         // Le gabarit maki-e des cotes, comme dans la forteresse du Nether (une fois sur quinze).
         (crate::makie::template(crate::makie::RIB), 1, 1, 0.067),
     ];
-    let sky: [(u16, i32, i32, f32); 8] = [
+    let sky: [(crate::items::Id, i32, i32, f32); 8] = [
         (items::PEARL, 2, 5, 0.8),
         (items::DIAMOND, 2, 6, 0.7),
         (items::PEACH, 2, 5, 0.7),
         (items::GOLD_INGOT, 3, 7, 0.6),
         (items::TAMAHAGANE, 1, 2, 0.4),
-        (CRYSTAL as u16, 2, 4, 0.4),
+        (CRYSTAL as crate::items::Id, 2, 4, 0.4),
         // Comme le tresor de la cite de l'End : le hoko de diamant.
         (items::HOKO_DIAMOND, 1, 1, 0.1),
         // Le gabarit maki-e de la fleche, comme dans la cite de l'End (une fois sur quinze).
         (crate::makie::template(crate::makie::SPIRE), 1, 1, 0.067),
     ];
-    let house: [(u16, i32, i32, f32); 15] = [
+    let house: [(crate::items::Id, i32, i32, f32); 15] = [
         (items::BREAD, 1, 4, 0.7),
         (items::SEEDS, 2, 6, 0.5),
         (items::WHEAT_ITEM, 2, 6, 0.5),
-        (TORCH as u16, 2, 5, 0.4),
+        (TORCH as crate::items::Id, 2, 5, 0.4),
         (items::CARROT_ITEM, 1, 4, 0.4),
         (items::KOBAN, 1, 3, 0.4),
         (items::COAL, 2, 5, 0.3),
@@ -3735,16 +3735,16 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::HOKO_IRON, 1, 1, 0.05),
         (items::BAJO_COPPER, 1, 1, 0.05),
     ];
-    let shrine: [(u16, i32, i32, f32); 7] = [
+    let shrine: [(crate::items::Id, i32, i32, f32); 7] = [
         (items::KOBAN, 2, 6, 0.9),
         (items::DRIED_TEA, 2, 5, 0.5),
         (items::GOLD_INGOT, 1, 3, 0.5),
         (items::VOLT_DUST, 2, 5, 0.4),
-        (TORCH as u16, 2, 6, 0.4),
+        (TORCH as crate::items::Id, 2, 6, 0.4),
         (items::PEARL, 1, 1, 0.2),
         (items::MAKIMONO, 1, 1, 0.15),
     ];
-    let tomb: [(u16, i32, i32, f32); 17] = [
+    let tomb: [(crate::items::Id, i32, i32, f32); 17] = [
         (items::GOLD_INGOT, 2, 6, 0.7),
         (items::KOBAN, 3, 8, 0.7),
         (items::BONE, 2, 6, 0.6),
@@ -3767,7 +3767,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         // G7 : la nafuda, comme dans le donjon (20 sur 144, un a trois tirages).
         (items::NAFUDA, 1, 1, 0.26),
     ];
-    let temple: [(u16, i32, i32, f32); 17] = [
+    let temple: [(crate::items::Id, i32, i32, f32); 17] = [
         (items::GOLD_INGOT, 2, 5, 0.6),
         (items::KOBAN, 2, 6, 0.6),
         (items::KUNAI, 4, 8, 0.5),
@@ -3788,8 +3788,8 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         // Le gabarit maki-e de la foret, comme dans le temple de la jungle (un sur trois).
         (crate::makie::template(crate::makie::WILD), 1, 1, 0.333),
     ];
-    let ruin: [(u16, i32, i32, f32); 6] = [
-        (OBSIDIAN as u16, 1, 3, 0.8),
+    let ruin: [(crate::items::Id, i32, i32, f32); 6] = [
+        (OBSIDIAN as crate::items::Id, 1, 3, 0.8),
         (items::FLINT, 1, 3, 0.6),
         (items::LIGHTER, 1, 1, 0.5),
         (items::GOLD_INGOT, 1, 3, 0.4),
@@ -3797,7 +3797,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::KOBAN, 1, 3, 0.3),
     ];
     // La cave de la kamakura (igloo_chest) : la pomme doree a coup sur, de quoi guerir le tsukimono des geoles.
-    let igloo: [(u16, i32, i32, f32); 8] = [
+    let igloo: [(crate::items::Id, i32, i32, f32); 8] = [
         (items::KIN_RINGO, 1, 1, 1.0),
         (items::APPLE, 1, 3, 0.6),
         (items::COAL, 1, 4, 0.6),
@@ -3809,24 +3809,24 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     ];
     // La tour de la yagura (pillager_outpost) : le dokyu une fois sur deux, des vivres, du keyaki, du materiel d'archer,
     // un makimono parfois, deux gabarits maki-e de la sentinelle une fois sur quatre ; et toujours un horagai.
-    let outpost: [(u16, i32, i32, f32); 12] = [
+    let outpost: [(crate::items::Id, i32, i32, f32); 12] = [
         (items::DOKYU, 1, 1, 0.5),
         (items::WHEAT_ITEM, 3, 5, 0.6),
         (items::KABU_ITEM, 2, 5, 0.5),
         (items::CARROT_ITEM, 3, 5, 0.5),
-        (crate::woods::id(crate::woods::LOG, crate::woods::KEYAKI) as u16, 2, 3, 0.9),
+        (crate::woods::id(crate::woods::LOG, crate::woods::KEYAKI) as crate::items::Id, 2, 3, 0.9),
         (items::XP_BOTTLE, 1, 1, 0.6),
         (items::STRING, 1, 6, 0.4),
         (items::ARROW, 2, 7, 0.4),
-        (crate::blocks::HOOK as u16, 1, 3, 0.3),
+        (crate::blocks::HOOK as crate::items::Id, 1, 3, 0.3),
         (items::IRON_INGOT, 1, 3, 0.3),
         (items::MAKIMONO, 1, 1, 0.1),
         (crate::makie::template(crate::makie::SENTRY), 2, 2, 0.25),
     ];
     // Le torii en ruine de la generation 2 (ruined_portal) : obsidienne, silex, fer et or en pepites, briquet, l'or des
     // armes, des outils et des armures, la pomme doree, et, rares, le bajo d'or, un bloc d'or, une cloche, la pomme divine.
-    let ruin2: [(u16, i32, i32, f32); 17] = [
-        (OBSIDIAN as u16, 1, 2, 0.5),
+    let ruin2: [(crate::items::Id, i32, i32, f32); 17] = [
+        (OBSIDIAN as crate::items::Id, 1, 2, 0.5),
         (items::FLINT, 1, 4, 0.5),
         (items::IRON_NUGGET, 9, 18, 0.5),
         (items::LIGHTER, 1, 1, 0.5),
@@ -3840,17 +3840,17 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::GOLD_INGOT, 2, 8, 0.1),
         (items::BAJO_GOLD, 1, 1, 0.07),
         (items::CARROT_ITEM, 4, 12, 0.05),
-        (crate::blocks::GOLD_BLOCK as u16, 1, 2, 0.02),
-        (crate::blocks::BONSHO as u16, 1, 1, 0.02),
+        (crate::blocks::GOLD_BLOCK as crate::items::Id, 1, 2, 0.02),
+        (crate::blocks::BONSHO as crate::items::Id, 1, 1, 0.02),
         (items::KIN_RINGO_KAMI, 1, 1, 0.02),
     ];
     // Le campement de ronin abandonne : ce que les ronin ont laisse en partant.
-    let camp: [(u16, i32, i32, f32); 10] = [
+    let camp: [(crate::items::Id, i32, i32, f32); 10] = [
         (items::BREAD, 1, 3, 0.5),
         (items::COAL, 2, 6, 0.5),
         (items::STRING, 1, 4, 0.4),
         (items::ARROW, 3, 8, 0.4),
-        (TORCH as u16, 2, 5, 0.4),
+        (TORCH as crate::items::Id, 2, 5, 0.4),
         (items::FLINT, 1, 3, 0.3),
         (items::KOBAN, 1, 3, 0.3),
         (items::armor_id(0, 0), 1, 1, 0.2),
@@ -3860,7 +3860,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     // Les coffres du yashiki hante (woodland_mansion) : la tsuna, la pomme doree (et, rare, la divine), deux rekōdo, le
     // makimono, l'armure de fer ou de diamant, la houe de diamant ; des vivres et des graines, du fer, de l'or, un seau,
     // de la poudre de volt, du charbon ; des os, de la chair pourrie, du fil ; le gabarit maki-e du shikigami.
-    let mansion: [(u16, i32, i32, f32); 22] = [
+    let mansion: [(crate::items::Id, i32, i32, f32); 22] = [
         (items::TSUNA, 1, 1, 0.3),
         (items::KIN_RINGO, 1, 1, 0.25),
         (items::KIN_RINGO_KAMI, 1, 1, 0.03),
@@ -3888,7 +3888,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     // le diamant, le fer et l'or, les armes et armures de fer, la pomme doree, la selle et les bajo, un makimono, le
     // gabarit maki-e de l'oeil ; les croisements, de quoi tenir ; la bibliotheque, des livres, du washi, un ezu vierge,
     // un hōi-ban et des makimono.
-    let jingu_corridor: [(u16, i32, i32, f32); 18] = [
+    let jingu_corridor: [(crate::items::Id, i32, i32, f32); 18] = [
         (items::PEARL, 1, 1, 0.2),
         (items::DIAMOND, 1, 3, 0.15),
         (items::IRON_INGOT, 1, 5, 0.45),
@@ -3908,7 +3908,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::MAKIMONO, 1, 1, 0.1),
         (crate::makie::template(crate::makie::EYE), 1, 1, 0.1),
     ];
-    let jingu_crossing: [(u16, i32, i32, f32); 8] = [
+    let jingu_crossing: [(crate::items::Id, i32, i32, f32); 8] = [
         (items::IRON_INGOT, 1, 5, 0.5),
         (items::GOLD_INGOT, 1, 3, 0.25),
         (items::VOLT_DUST, 4, 9, 0.25),
@@ -3918,7 +3918,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::tool_id(items::PICK, 2), 1, 1, 0.1),
         (items::MAKIMONO, 1, 1, 0.1),
     ];
-    let jingu_library: [(u16, i32, i32, f32); 6] = [
+    let jingu_library: [(crate::items::Id, i32, i32, f32); 6] = [
         (items::BOOK, 1, 3, 0.7),
         (items::WASHI, 2, 7, 0.7),
         (items::EZU_SHIRO, 1, 1, 0.3),
@@ -3930,13 +3930,13 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     // l'eclat de rekōdo et les rekōdo « Jūsan », « Neko » et « Kanata », la pomme divine, les gabarits maki-e de la
     // garde et du silence, la mousse et ses capteurs, les jambieres enchantees ; dans les himuro, de quoi manger et de
     // la glace tassee.
-    let city: [(u16, i32, i32, f32); 26] = [
+    let city: [(crate::items::Id, i32, i32, f32); 26] = [
         (items::KIN_RINGO_KAMI, 1, 2, 0.03),
         (crate::chikuonki::id(13), 1, 1, 0.03),
         (crate::chikuonki::id(0), 1, 1, 0.06),
         (crate::chikuonki::id(1), 1, 1, 0.06),
         (items::HOIBAN, 1, 1, 0.06),
-        (crate::sasayaki::HAHA as u16, 1, 2, 0.06),
+        (crate::sasayaki::HAHA as crate::items::Id, 1, 2, 0.06),
         (items::TSUNA, 1, 1, 0.06),
         (items::tool_id(items::HOE, 3), 1, 1, 0.06),
         (items::BAJO_DIAMOND, 1, 1, 0.06),
@@ -3945,9 +3945,9 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::armor_id(items::LEGS, 2), 1, 1, 0.1),
         (items::HIBIKI, 1, 3, 0.15),
         (items::MAKIMONO, 1, 1, 0.15),
-        (crate::sasayaki::GOKE as u16, 4, 10, 0.1),
-        (crate::sasayaki::MIMI as u16, 1, 3, 0.1),
-        (ROSOKU as u16, 1, 4, 0.1),
+        (crate::sasayaki::GOKE as crate::items::Id, 4, 10, 0.1),
+        (crate::sasayaki::MIMI as crate::items::Id, 1, 3, 0.1),
+        (ROSOKU as crate::items::Id, 1, 4, 0.1),
         (items::SUISHO, 1, 15, 0.1),
         (items::XP_BOTTLE, 1, 3, 0.1),
         (crate::chikuonki::KAKERA, 1, 3, 0.15),
@@ -3958,39 +3958,39 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (crate::makie::template(crate::makie::SILENCE), 1, 1, 0.012),
         (items::BOOK, 1, 3, 0.1),
     ];
-    let icebox: [(u16, i32, i32, f32); 5] = [
+    let icebox: [(crate::items::Id, i32, i32, f32); 5] = [
         (items::CARROT_ITEM, 1, 10, 0.6),
         (items::BREAD, 1, 6, 0.5),
-        (crate::kori::ASSHUKU as u16, 2, 6, 0.6),
+        (crate::kori::ASSHUKU as crate::items::Id, 2, 6, 0.6),
         (items::SNOWBALL, 2, 6, 0.6),
         (items::APPLE, 1, 4, 0.4),
     ];
     // Le dōjō des épreuves (chests/trial_chambers/supply et entrance) : de quoi tenir, des ya, et parfois une clé.
-    let supply: [(u16, i32, i32, f32); 10] = [
+    let supply: [(crate::items::Id, i32, i32, f32); 10] = [
         (items::ARROW, 4, 14, 0.5),
         (items::BREAD, 1, 3, 0.3),
         (items::EDAMAME, 2, 4, 0.4),
         (items::YAKITORI, 1, 3, 0.2),
-        (TORCH as u16, 1, 3, 0.4),
-        (crate::blocks::ROPE_LADDER as u16, 1, 5, 0.2),
+        (TORCH as crate::items::Id, 1, 3, 0.4),
+        (crate::blocks::ROPE_LADDER as crate::items::Id, 1, 5, 0.2),
         (items::KAZEDAMA, 1, 3, 0.15),
         (items::GREEN_TEA, 1, 2, 0.15),
         (items::IRON_INGOT, 1, 2, 0.1),
         (crate::shiren::KAGI, 1, 1, 0.03),
     ];
-    let entrance: [(u16, i32, i32, f32); 7] = [
+    let entrance: [(crate::items::Id, i32, i32, f32); 7] = [
         (crate::shiren::KAGI, 1, 1, 0.068),
         (items::tool_id(items::AXE, 1), 1, 1, 0.2),
         (items::tool_id(items::PICK, 1), 1, 1, 0.2),
         (items::MITSURO, 1, 3, 0.3),
-        (crate::ishi::block(crate::ishi::OYA_BRIQUES) as u16, 2, 6, 0.4),
-        (TORCH as u16, 2, 5, 0.4),
+        (crate::ishi::block(crate::ishi::OYA_BRIQUES) as crate::items::Id, 2, 6, 0.4),
+        (TORCH as crate::items::Id, 2, 5, 0.4),
         (items::BREAD, 1, 3, 0.3),
     ];
     let ancient = table == crate::kurayami::LOOT_CITY;
     let camp_chest = table == st::LOOT_CAMP && dim == SURFACE;
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
-    let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
+    let special: Option<&[(crate::items::Id, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
         (ZENITH, _) => Some(&sky),
         (_, st::LOOT_HOUSE) => Some(&house),
@@ -4061,10 +4061,10 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         }
         return slots;
     }
-    let table: [(u16, i32, i32, f32); 20] = [
-        (RAIL as u16, 4, 9, 0.6),
+    let table: [(crate::items::Id, i32, i32, f32); 20] = [
+        (RAIL as crate::items::Id, 4, 9, 0.6),
         (items::COAL, 2, 7, 0.6),
-        (TORCH as u16, 2, 7, 0.5),
+        (TORCH as crate::items::Id, 2, 7, 0.5),
         (items::BREAD, 1, 4, 0.5),
         (items::IRON_INGOT, 1, 5, 0.45),
         (items::VOLT_DUST, 2, 7, 0.35),
@@ -4076,7 +4076,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::KUNAI, 2, 5, 0.2),
         (items::FERTILIZER, 2, 5, 0.2),
         (items::DRIED_TEA, 1, 4, 0.2),
-        (POWERED_RAIL as u16, 1, 4, 0.15),
+        (POWERED_RAIL as crate::items::Id, 1, 4, 0.15),
         (items::CART, 1, 1, 0.08),
         (items::DIAMOND, 1, 2, 0.08),
         (items::TANTO, 1, 1, 0.05),
@@ -4096,14 +4096,14 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     slots
 }
 
-pub const SURFACE: u8 = 0;
+pub const SURFACE: crate::terre::Terre = crate::terre::JAPON;
 /// Monde souterrain de roche ardente et de lave.
-pub const ABYSS: u8 = 1;
+pub const ABYSS: crate::terre::Terre = crate::terre::YOMI;
 /// Iles flottantes dans le vide, repaire du Wyrm.
-pub const ZENITH: u8 = 2;
+pub const ZENITH: crate::terre::Terre = crate::terre::TAKAMA;
 
 /// Genere un chunk de la dimension demandee.
-pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
+pub fn generate(dim: crate::terre::Terre, seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = match dim {
         ABYSS => abyss(seed, cx, cz),
         ZENITH => zenith(seed, cx, cz),
@@ -4130,7 +4130,7 @@ pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
 }
 
 /// Filons des mods : des amas semes dans le chunk, toujours les memes pour une meme graine.
-fn mod_ores(c: &mut Chunk, ores: &[crate::mods::OreDef], dim: u8, seed: Seed, cx: i32, cz: i32) {
+fn mod_ores(c: &mut Chunk, ores: &[crate::mods::OreDef], dim: crate::terre::Terre, seed: Seed, cx: i32, cz: i32) {
     for (k, ore) in ores.iter().enumerate().filter(|(_, o)| o.dim == dim) {
         let mut rng = crate::util::Rng::new(hash(cx, k as i32, cz, seed ^ 0x0E5_0E5) as u64 | 1 << 40);
         let top = (ore.max_y as i32).min(crate::chunk::H as i32 - 1);
@@ -4352,7 +4352,7 @@ pub const PAGODA: [i32; 2] = [0, 380];
 const PAGODA_SAZAE: [[i32; 3]; 4] = [[4, 6, 4], [-4, 6, -4], [4, 11, -4], [-1, 11, 1]];
 
 /// Les sazae-oni de la pagode qui tombent dans ce chunk : (position, creature).
-pub fn pagoda_guards(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+pub fn pagoda_guards(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], crate::mobs::Espece)> {
     if seed.deep() {
         return crate::takama::city_guards(seed, cx, cz);
     }
@@ -6698,7 +6698,7 @@ mod tests {
                     for z in 3..13 {
                         for x in 3..13 {
                             // (Les steles des galeries de mine sont celles des jorogumo.)
-                            if c.get(x, y, z) != SPAWNER || !matches!(c.m[idx(x, y, z)], crate::mobs::ZOMBIE | crate::mobs::SKELETON | crate::mobs::SPIDER) {
+                            if c.get(x, y, z) != SPAWNER || !matches!(c.m[idx(x, y, z)] as crate::mobs::Espece, crate::mobs::ZOMBIE | crate::mobs::SKELETON | crate::mobs::SPIDER) {
                                 continue;
                             }
                             rooms += 1;
@@ -7127,7 +7127,7 @@ mod tests {
     #[test]
     #[ignore]
     fn chrono() {
-        for dim in 0..3u8 {
+        for dim in [SURFACE, ABYSS, ZENITH] {
             let began = std::time::Instant::now();
             let mut worst = std::time::Duration::ZERO;
             for cz in -4..=4 {
@@ -7728,7 +7728,7 @@ mod tests {
         }
         assert!(joined, "un disque passe d'un chunk a l'autre");
         // Ni l'Abime ni le Zenith n'en ont.
-        assert!([1u8, 2].iter().all(|dim| count(&generate(*dim, seed, 3, 3), NENDO) == 0));
+        assert!([ABYSS, ZENITH].iter().all(|dim| count(&generate(*dim, seed, 3, 3), NENDO) == 0));
     }
 
     /// Les fleurs naissent par touffes, celles de leur biome : la plaine (tanpopo surtout), l'erabliere (la foret de

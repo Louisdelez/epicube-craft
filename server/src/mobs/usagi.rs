@@ -41,7 +41,7 @@ pub(crate) struct Usagi {
 /// La robe d'un usagi qui nait en `pos` (selon son biome).
 pub(super) fn birth_robe(srv: &mut Server, pos: Vec3) -> u8 {
     use shared::gen::Biome;
-    let biome = (srv.dim == 0).then(|| shared::gen::column(srv.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1);
+    let biome = (srv.dim == shared::terre::JAPON).then(|| shared::gen::column(srv.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1);
     let roll = srv.rng.range(0, 100) as u32;
     mk::usagi_robe(matches!(biome, Some(Biome::Snow | Biome::Mountain)), biome == Some(Biome::Desert), roll)
 }
@@ -49,7 +49,7 @@ pub(super) fn birth_robe(srv: &mut Server, pos: Vec3) -> u8 {
 /// Le butin d'un usagi : sa peau, sa chair (grillee s'il brulait), sa patte une fois sur dix.
 pub(super) fn loot(burning: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
     let mut out = Vec::new();
-    let mut some = |id: u16, rng: &mut Rng| {
+    let mut some = |id: shared::items::Id, rng: &mut Rng| {
         let n = rng.range(0, 2) + rng.range(0, looting + 1);
         if n > 0 {
             out.push(Stack::new(id, n as u8));
@@ -66,7 +66,7 @@ pub(super) fn loot(burning: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
 impl Server {
     /// Ce que fuit l'usagi : le plus proche des joueurs vulnerables qu'il voit a 8 blocs, des okami a 10, des
     /// monstres a 4.
-    fn usagi_threat(&self, m: &Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)]) -> Option<Vec3> {
+    fn usagi_threat(&self, m: &Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)]) -> Option<Vec3> {
         // G23 : le kubikiri-usagi ne fuit rien.
         if m.pet.variant == mk::USAGI_KILLER {
             return None;
@@ -149,7 +149,7 @@ fn ripe_carrot(world: &World, at: [i32; 3]) -> Option<[i32; 3]> {
 impl crate::tour::Tour<'_> {
     /// Un tick d'usagi, quand ni un partenaire ni la nourriture tenue ne l'appellent : la fuite, puis le daikon.
     /// Renvoie sa vitesse voulue et son regard quand l'un l'emporte.
-    pub(super) fn usagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn usagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         if m.pet.variant == mk::USAGI_KILLER {
             if let Some(hunt) = self.usagi_kill(m, scene, players, speed, acts) {
                 return Some(hunt);
@@ -204,7 +204,7 @@ impl crate::tour::Tour<'_> {
     /// G23 : le kubikiri-usagi (Rabbit.Variant.EVIL) : il riposte a qui le frappe, et sinon chasse le joueur ou l'okami
     /// le plus proche a 16 blocs (sa portee de suivi), qu'il voit ; il bondit vers lui a 1,4 fois son pas et mord
     /// une fois par seconde (MeleeAttackGoal). En paisible, ses coups ne portent pas : il ne chasse pas.
-    fn usagi_kill(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    fn usagi_kill(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         if self.srv.rules.difficulty == shared::rules::PEACEFUL {
             return None;
         }

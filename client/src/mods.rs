@@ -2,14 +2,16 @@
 //! par la connexion du jeu, verifies, ranges dans le cache, puis leurs textures et leurs scripts
 //! d'ecran sont charges. Le joueur n'a rien a installer.
 use crate::atlas::{Img, TILE};
+use crate::pages::Source;
 use crate::ui::Ui;
 use shared::mods::{self as sm, Info, Pack, TileDef};
 use shared::proto::{ClientMsg, ServerMsg};
 use shared::script::{kind, op, Api, Script, Side, Val};
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Temps accorde a un script d'ecran par evenement, en millisecondes.
 const EVENT_MS: u64 = 20;
@@ -18,9 +20,9 @@ const MAX_DRAWS: usize = 2000;
 
 pub(crate) enum Draw {
     /// Image d'un mod, etiree dans un rectangle.
-    Image { x: f32, y: f32, w: f32, h: f32, tile: u16, color: [f32; 4] },
+    Image { x: f32, y: f32, w: f32, h: f32, tile: shared::items::Id, color: [f32; 4] },
     /// Icone d'un objet ou d'un bloc, comme dans l'inventaire.
-    Icon { x: f32, y: f32, size: f32, id: u16 },
+    Icon { x: f32, y: f32, size: f32, id: shared::items::Id },
     /// `size` : la taille du texte, 1 pour la taille ordinaire (de 0,5 a 4).
     Text { x: f32, y: f32, text: String, color: [f32; 4], size: f32 },
     Rect { x: f32, y: f32, w: f32, h: f32, color: [f32; 4] },
@@ -42,7 +44,7 @@ pub(crate) struct State {
     /// Bruitages a jouer : (nom, volume).
     pub(crate) sounds: Vec<(String, f32)>,
     /// Images du mod : fichier -> tuile.
-    pub(crate) images: std::collections::HashMap<String, u16>,
+    pub(crate) images: HashMap<String, shared::items::Id>,
     /// Le mod affiche une fenetre : la souris est libre, le jeu ne recoit plus les gestes.
     pub(crate) screen_open: bool,
     /// Souris, en points d'interface.
@@ -69,17 +71,23 @@ struct Running {
 pub struct Mods {
     infos: Vec<Info>,
     tiles: Vec<TileDef>,
-    packs: Vec<Pack>,
+    packs: Vec<Arc<Pack>>,
     /// Mods a telecharger, puis celui en cours avec ce qui en est deja arrive.
     queue: VecDeque<Info>,
     current: Option<(Info, Vec<u8>)>,
     running: Vec<Running>,
     /// Tous les mods sont la, leurs scripts sont charges.
     pub ready: bool,
-    /// Le carre des textures des mods, a ranger sous l'atlas du jeu. Pris une fois par le jeu.
-    pub paint: Option<Img>,
-    /// Modeles des creatures de mods qui ont le leur, par numero de creature.
-    pub models: std::collections::HashMap<u8, crate::models::Model>,
+    /// Les creatures qui ont leur modele : il se charge quand on en voit une (`modeles`).
+    modeles: HashMap<u32, Modele>,
+}
+
+/// Le modele d'une creature de mod : son fichier, puis lui-meme une fois charge (sa texture tient une case de `pages`).
+struct Modele {
+    paquet: Arc<Pack>,
+    file: String,
+    fait: Option<crate::models::Model>,
+    rate: bool,
 }
 
 fn num(a: &[Val], i: usize) -> Result<f64, String> {
@@ -186,7 +194,7 @@ pub(crate) fn api(id: &str, state: &Rc<RefCell<State>>) -> Api {
 }
 
 /// Met une image de mod a la taille d'une tuile, sans la lisser : le pixel art reste net.
-fn tile_pixels(png: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn tile_pixels(png: &[u8]) -> Result<Vec<u8>, String> {
     let (rgba, w, h) = crate::assets::decode_png(png)?;
     if w == 0 || h == 0 || w > 1024 || h > 1024 {
         return Err("image vide ou trop grande".into());
@@ -202,22 +210,6 @@ fn tile_pixels(png: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Peint les textures des mods dans leur carre, celui qui se range sous l'atlas du jeu.
-pub fn paint(tiles: &[(u16, Vec<u8>)]) -> Img {
-    let mut img = Img(vec![0u8; crate::atlas::AT * crate::atlas::AT * 4]);
-    for (tile, px) in tiles {
-        let t = (*tile - sm::FIRST_TILE) as usize;
-        let (ox, oy) = ((t % 32) * TILE, (t / 32) * TILE);
-        for y in 0..TILE {
-            for x in 0..TILE {
-                let i = (y * TILE + x) * 4;
-                img.set_px(ox + x, oy + y, [px[i], px[i + 1], px[i + 2], px[i + 3]]);
-            }
-        }
-    }
-    img
-}
-
 impl Mods {
     /// Le serveur annonce ses mods. Renvoie ce qu'il faut lui repondre tout de suite.
     pub fn announced(infos: Vec<Info>, content: sm::Content, tiles: Vec<TileDef>) -> (Mods, Vec<ClientMsg>) {
@@ -226,11 +218,11 @@ impl Mods {
         let (mut installed, _) = sm::load_mods(Path::new(sm::DIR));
         // Les modes de jeu livres avec le jeu sont deja la, eux aussi.
         installed.extend(sm::load_mods(Path::new(crate::modes::DIR)).0);
-        let mut m = Mods { infos, tiles, packs: Vec::new(), queue: VecDeque::new(), current: None, running: Vec::new(), ready: false, paint: None, models: Default::default() };
+        let mut m = Mods { infos, tiles, packs: Vec::new(), queue: VecDeque::new(), current: None, running: Vec::new(), ready: false, modeles: HashMap::new() };
         for info in m.infos.clone() {
             let cached = || std::fs::read(Path::new(sm::CACHE).join(format!("{}.zip", sm::hex(&info.hash)))).ok().filter(|b| sm::hash_of(b) == info.hash).and_then(|b| Pack::from_zip(b).ok());
             match installed.iter().find(|p| p.hash == info.hash).cloned().or_else(cached) {
-                Some(p) => m.packs.push(p),
+                Some(p) => m.packs.push(Arc::new(p)),
                 None => m.queue.push_back(info),
             }
         }
@@ -275,7 +267,7 @@ impl Mods {
         let _ = std::fs::create_dir_all(sm::CACHE);
         let _ = std::fs::write(Path::new(sm::CACHE).join(format!("{}.zip", sm::hex(&info.hash))), &pack.bytes);
         println!("Mod reçu du serveur : {} {}", info.name, info.version);
-        self.packs.push(pack);
+        self.packs.push(Arc::new(pack));
         Ok(self.next())
     }
 
@@ -288,60 +280,55 @@ impl Mods {
 
     /// Tous les mods sont la : textures et scripts d'ecran.
     fn finish(&mut self) {
-        let mut paint = Vec::new();
+        // Une texture ne se lit que lorsqu'on la voit (`pages`) : ici, seulement d'ou elle vient.
+        let mut sources: HashMap<shared::blocks::Tile, Source> = HashMap::new();
+        let paquets: HashMap<&str, &Arc<Pack>> = self.packs.iter().map(|p| (p.manifest.id.as_str(), p)).collect();
         for t in &self.tiles {
-            let png = self.packs.iter().find(|p| p.manifest.id == t.mod_id).and_then(|p| p.file(&t.file));
-            match png.ok_or_else(|| "fichier absent".to_string()).and_then(tile_pixels) {
-                Ok(px) if (sm::FIRST_TILE..sm::FIRST_TILE + sm::TILES).contains(&t.tile) => paint.push((t.tile, px)),
-                Ok(_) => {}
-                Err(e) => eprintln!("[mod {}] texture {} : {e}", t.mod_id, t.file),
+            match paquets.get(t.mod_id.as_str()).filter(|p| p.file(&t.file).is_some()) {
+                Some(p) => drop(sources.insert(t.tile, Source::Paquet((*p).clone(), t.file.clone()))),
+                None => eprintln!("[mod {}] texture {} : fichier absent", t.mod_id, t.file),
             }
         }
-        // Les autres images des mods servent a leurs fenetres : elles prennent les tuiles encore libres.
-        let mut next = self.tiles.iter().map(|t| t.tile + 1).max().unwrap_or(sm::FIRST_TILE).max(sm::FIRST_TILE);
-        let mut images: Vec<(String, String, u16)> = self.tiles.iter().map(|t| (t.mod_id.clone(), t.file.clone(), t.tile)).collect();
+        // Les autres images des mods servent a leurs fenetres : elles prennent les tuiles suivantes.
+        let mut next = self.tiles.iter().filter_map(|t| sm::tile_rank(t.tile)).max().map_or(0, |k| k + 1);
+        let mut images: Vec<(String, String, shared::blocks::Tile)> = self.tiles.iter().map(|t| (t.mod_id.clone(), t.file.clone(), t.tile)).collect();
+        let deja: std::collections::HashSet<(&str, &str)> = self.tiles.iter().map(|t| (t.mod_id.as_str(), t.file.as_str())).collect();
         for p in &self.packs {
             for file in p.names().filter(|f| f.starts_with("textures/") && f.ends_with(".png")) {
-                if images.iter().any(|(m, f, _)| *m == p.manifest.id && f == file) || next >= sm::FIRST_TILE + sm::TILES {
+                if deja.contains(&(p.manifest.id.as_str(), file)) {
                     continue;
                 }
-                if let Some(px) = p.file(file).and_then(|d| tile_pixels(d).ok()) {
-                    paint.push((next, px));
-                    images.push((p.manifest.id.clone(), file.to_string(), next));
-                    next += 1;
-                }
+                let tile = sm::tile_at(next);
+                sources.insert(tile, Source::Paquet(p.clone(), file.to_string()));
+                images.push((p.manifest.id.clone(), file.to_string(), tile));
+                next += 1;
             }
             // Les bruitages du mod : « mod:fichier ».
             for file in p.names().filter(|f| f.starts_with("sons/")) {
                 let stem = file["sons/".len()..].rsplit_once('.').map_or("", |x| x.0);
-                if let (false, Some(data)) = (stem.is_empty(), p.file(file)) {
-                    crate::audio::add_clip(&format!("{}:{stem}", p.manifest.id), data.to_vec());
+                if !stem.is_empty() {
+                    let (p, f) = (p.clone(), file.to_string());
+                    crate::audio::add_clip(&format!("{}:{stem}", p.manifest.id), Box::new(move || p.file(&f).map(<[u8]>::to_vec)));
+                }
+            }
+            // Ses musiques : « musiques/sakura_1.ogg » passe dans les sakura, « musiques/jour_1.ogg » partout.
+            for file in p.names().filter(|f| f.starts_with("musiques/")) {
+                let stem = file["musiques/".len()..].rsplit_once('.').map_or("", |x| x.0);
+                if !stem.is_empty() {
+                    let (p, f) = (p.clone(), file.to_string());
+                    crate::audio::add_track(&p.manifest.id.clone(), stem, Box::new(move || p.file(&f).map(<[u8]>::to_vec)));
                 }
             }
         }
-        let mut img = self::paint(&paint);
-        // Modeles des creatures : leur texture prend une case de 256 pixels, en partant du bas du carre.
-        let content = sm::content();
-        for (n, d) in content.mobs.iter().filter(|d| !d.model.is_empty()).take(sm::MODELS).enumerate() {
-            let side = crate::models::CELL;
-            let cell = ((n % 8) * side, crate::atlas::AT - side * (1 + n / 8), side);
+        for d in sm::content().mobs.iter().filter(|d| !d.model.is_empty()) {
             let mod_id = d.key.split(':').next().unwrap_or("");
-            let text = self.packs.iter().find(|p| p.manifest.id == mod_id).and_then(|p| p.text(&d.model));
-            match text.ok_or_else(|| "fichier absent".to_string()).and_then(|t| crate::assets::read_bbmodel(t, cell, 0.0, &mut img)) {
-                Ok(mut model) => {
-                    // Le carre des mods est sous l'atlas du jeu : ses textures ont un v entre 1 et 2.
-                    for part in &mut model.parts {
-                        for uv in &mut part.uv {
-                            uv[1] += 1.0;
-                            uv[3] += 1.0;
-                        }
-                    }
-                    self.models.insert(d.id, model);
-                }
-                Err(e) => eprintln!("[mod {mod_id}] modèle {} : {e}", d.model),
+            match paquets.get(mod_id).filter(|p| p.file(&d.model).is_some()) {
+                Some(p) => drop(self.modeles.insert(d.id, Modele { paquet: (*p).clone(), file: d.model.clone(), fait: None, rate: false })),
+                None => eprintln!("[mod {mod_id}] modèle {} : fichier absent", d.model),
             }
         }
-        self.paint = Some(img);
+        crate::pages::sources(sources);
+        self.noms();
         for p in &self.packs {
             let id = p.manifest.id.clone();
             let state = Rc::new(RefCell::new(State::default()));
@@ -360,6 +347,61 @@ impl Mods {
             }
         }
         self.ready = true;
+    }
+
+    /// Les noms des blocs, des objets, des creatures et des mondes des mods en anglais et en japonais :
+    /// « noms/en.json » et « noms/ja.json », « nom complet » (ou nom dans le mod) -> nom.
+    fn noms(&self) {
+        let c = sm::content();
+        let defs: HashMap<&str, &str> = c.blocks.iter().map(|d| (d.key.as_str(), d.name.as_str())).chain(c.items.iter().map(|d| (d.key.as_str(), d.name.as_str()))).chain(c.mobs.iter().map(|d| (d.key.as_str(), d.name.as_str()))).chain(c.terres.iter().map(|d| (d.key.as_str(), d.name.as_str()))).collect();
+        for (lang, file) in [(1u8, "noms/en.json"), (2, "noms/ja.json")] {
+            let mut out = HashMap::new();
+            for p in &self.packs {
+                let Some(text) = p.text(file) else { continue };
+                match serde_json::from_str::<HashMap<String, String>>(text) {
+                    Ok(list) => out.extend(list.into_iter().filter_map(|(k, v)| {
+                        let full = if k.contains(':') { k } else { format!("{}:{k}", p.manifest.id) };
+                        Some((defs.get(full.as_str())?.to_string(), v))
+                    })),
+                    Err(e) => eprintln!("[mod {}] {file} : {e}", p.manifest.id),
+                }
+            }
+            crate::namae::ajouts(lang, out);
+        }
+    }
+
+    /// Les modeles des creatures qu'on voit, charges au besoin : `vues`, leurs numeros.
+    pub fn charger_modeles(&mut self, vues: impl Iterator<Item = u32>) {
+        for id in vues {
+            let Some(m) = self.modeles.get_mut(&id).filter(|m| !m.rate) else { continue };
+            let Some(((page, x, y), neuve)) = crate::pages::modele(id) else { continue };
+            if !neuve && m.fait.is_some() {
+                continue;
+            }
+            // Le modele se peint dans un carre a lui, puis sa texture rejoint sa case de l'atlas.
+            let side = crate::models::CELL;
+            let mut img = Img(vec![0u8; crate::atlas::AT * side * 4]);
+            match m.paquet.text(&m.file).ok_or_else(|| "fichier illisible".to_string()).and_then(|t| crate::assets::read_bbmodel(t, (0, 0, side), 0.0, &mut img)) {
+                Ok(mut model) => {
+                    let (du, dv) = (x as f32 / crate::atlas::AT as f32, page as f32 + y as f32 / crate::atlas::AT as f32);
+                    for uv in model.parts.iter_mut().flat_map(|p| &mut p.uv) {
+                        *uv = [uv[0] + du, uv[1] + dv, uv[2] + du, uv[3] + dv];
+                    }
+                    let px: Vec<u8> = (0..side).flat_map(|r| &img.0[r * crate::atlas::AT * 4..(r * crate::atlas::AT + side) * 4]).copied().collect();
+                    crate::pages::peindre(id, &px);
+                    m.fait = Some(model);
+                }
+                Err(e) => {
+                    eprintln!("[mod {}] modèle {} : {e}", m.paquet.manifest.id, m.file);
+                    m.rate = true;
+                }
+            }
+        }
+    }
+
+    /// Le modele propre a une creature de mod, si elle en a un (voir `charger_modeles`).
+    pub fn modele(&self, id: u32) -> Option<&crate::models::Model> {
+        self.modeles.get(&id)?.fait.as_ref()
     }
 
     /// Previent les scripts d'ecran (un seul mod si `only` est donne).
@@ -483,8 +525,8 @@ pub(crate) fn flush(st: &mut State, ui: &mut Ui, s: f32) {
 pub fn on_msg(mods: &mut Option<Mods>, msg: ServerMsg) -> Result<Vec<ClientMsg>, String> {
     match msg {
         ServerMsg::Mods { mods: infos, content, tiles } => {
-            if infos.len() > 256 || infos.iter().any(|i| i.size as usize > sm::MAX_SIZE) {
-                return Err("ce serveur annonce des mods trop nombreux ou trop gros".into());
+            if infos.iter().any(|i| i.size as usize > sm::MAX_SIZE) {
+                return Err("ce serveur annonce des mods trop gros".into());
             }
             let (m, out) = Mods::announced(infos, content, tiles);
             *mods = Some(m);
@@ -512,7 +554,7 @@ mod tests {
     static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn mods_of(packs: Vec<Pack>, tiles: Vec<TileDef>) -> Mods {
-        let mut m = Mods { infos: packs.iter().map(|p| p.info()).collect(), tiles, packs, queue: VecDeque::new(), current: None, running: Vec::new(), ready: false, paint: None, models: Default::default() };
+        let mut m = Mods { infos: packs.iter().map(|p| p.info()).collect(), tiles, packs: packs.into_iter().map(Arc::new).collect(), queue: VecDeque::new(), current: None, running: Vec::new(), ready: false, modeles: HashMap::new() };
         m.finish();
         m
     }
@@ -552,23 +594,22 @@ mod tests {
 
     #[test]
     fn textures_are_painted_where_the_blocks_look_for_them() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         // Une image de 2 x 2 pixels : rouge, vert / bleu, blanc.
         let png = crate::assets::encode_png(&[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255], 2, 2).unwrap();
         let tile = sm::FIRST_TILE + 3;
-        let mut m = mods_of(vec![folder("image", &[("textures/a.png", &png)])], vec![TileDef { tile, mod_id: "image".into(), file: "textures/a.png".into() }]);
-        let img = m.paint.take().unwrap();
-        let t = (tile - sm::FIRST_TILE) as usize;
-        let (ox, oy) = ((t % 32) * TILE, (t / 32) * TILE);
-        let px = |x: usize, y: usize| {
-            let i = ((oy + y) * crate::atlas::AT + ox + x) * 4;
-            [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
-        };
-        assert_eq!(px(0, 0), [255, 0, 0, 255]);
-        assert_eq!(px(TILE - 1, 0), [0, 255, 0, 255]);
-        assert_eq!(px(0, TILE - 1), [0, 0, 255, 255]);
-        // Le rendu lit cette tuile dans le second carre de l'atlas : son v depasse 1.
+        let _seul = crate::pages::essai();
+        mods_of(vec![folder("image", &[("textures/a.png", &png)])], vec![TileDef { tile, mod_id: "image".into(), file: "textures/a.png".into() }]);
+        // Personne ne l'a vue : elle n'est pas chargee.
+        assert!(crate::pages::prendre().is_empty());
         let (u, v) = crate::atlas::tile_uv(tile);
-        assert_eq!((u, v), (ox as f32 / crate::atlas::AT as f32, 1.0 + oy as f32 / crate::atlas::AT as f32));
+        let envois = crate::pages::prendre();
+        assert_eq!(envois.len(), 1);
+        let e = &envois[0];
+        let at = crate::atlas::AT as f32;
+        assert_eq!((u, v), (e.x as f32 / at, e.page as f32 + e.y as f32 / at));
+        let px = |x: usize, y: usize| e.niveaux[0][(y * TILE + x) * 4..][..4].to_vec();
+        assert_eq!((px(0, 0), px(TILE - 1, 0), px(0, TILE - 1)), (vec![255, 0, 0, 255], vec![0, 255, 0, 255], vec![0, 0, 255, 255]));
     }
 
     /// Le script d'ecran du mod d'exemple en Rust (compile par exemples/mods/rubis/construire.sh).
@@ -582,7 +623,7 @@ mod tests {
         let _ = crate::atlas::build();
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         // En partie, le serveur annonce les objets du mod avant que son script d'ecran ne tourne.
-        let item = |k: u16, name: &str| sm::ItemDef { id: sm::FIRST_ITEM + k, key: format!("rubis:{name}"), name: name.into(), tile: sm::FIRST_TILE, stack: 64, ..sm::ItemDef::default() };
+        let item = |k: shared::items::Id, name: &str| sm::ItemDef { id: sm::FIRST_ITEM + k, key: format!("rubis:{name}"), name: name.into(), tile: sm::FIRST_TILE, stack: 64, ..sm::ItemDef::default() };
         sm::set_content(sm::Content { items: vec![item(0, "gemme"), item(1, "tarte"), item(2, "fleur"), item(3, "pioche"), item(4, "lame")], ..sm::Content::default() });
         let mut m = mods_of(vec![Pack::from_dir(&dir).unwrap()], Vec::new());
         let mut ui = Ui::new(640.0, 360.0);
@@ -625,14 +666,20 @@ mod tests {
             mobs: vec![sm::MobDef { id: 3, key: "betes:golem".into(), base: 4, scale: 1.0, model: "modeles/golem.bbmodel".into(), ..sm::MobDef::default() }],
             ..sm::Content::default()
         });
+        let _seul = crate::pages::essai();
         let mut m = mods_of(vec![pack], Vec::new());
-        let model = m.models.get(&3).expect("modele charge");
+        assert!(m.modele(3).is_none(), "un modele ne se charge que si l'on voit la creature");
+        m.charger_modeles([3].into_iter());
+        let model = m.modele(3).expect("modele charge");
         assert_eq!(model.parts.len(), built[4].parts.len());
-        // Sa texture est dans le carre des mods : en bas de l'image, lue avec un v entre 1 et 2.
-        assert!(model.parts.iter().all(|p| p.uv.iter().all(|uv| uv[1] > 1.0 && uv[3] < 2.0)));
-        let img = m.paint.take().unwrap();
-        let side = crate::models::CELL;
-        let painted = (0..side * side).filter(|k| img.0[((crate::atlas::AT - side + k / side) * crate::atlas::AT + k % side) * 4 + 3] != 0).count();
+        // Sa texture a sa case dans les pages des paquets, et ses faces la lisent la.
+        let envois = crate::pages::prendre();
+        assert_eq!(envois.len(), 1);
+        let (e, at, side) = (&envois[0], crate::atlas::AT as f32, crate::models::CELL);
+        let (u0, v0) = (e.x as f32 / at, e.page as f32 + e.y as f32 / at);
+        let k = side as f32 / at + 1e-4;
+        assert!(model.parts.iter().all(|p| p.uv.iter().all(|uv| uv[0] >= u0 - 1e-4 && uv[1] >= v0 - 1e-4 && uv[2] <= u0 + k && uv[3] <= v0 + k)));
+        let painted = e.niveaux[0].chunks_exact(4).filter(|p| p[3] != 0).count();
         assert!(painted > 1000, "{painted} pixels de texture");
         sm::clear_content();
     }

@@ -64,7 +64,7 @@ mod tests {
         srv.use_item(1, Some((k2, [k2[0], k2[1] + 1, k2[2]])));
         assert_eq!(srv.world.get(k2), Some((CARVED_KABOCHA, 2)));
         // Posee, la kabocha-chochin regarde le joueur et eclaire de 15.
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(KABOCHA_LANTERN as u16, 1));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(KABOCHA_LANTERN as shared::items::Id, 1));
         let on = [c[0] - 2, c[1] + 1, c[2]];
         srv.use_item(1, Some(([on[0], on[1] - 1, on[2]], on)));
         assert_eq!(srv.world.get(on), Some((KABOCHA_LANTERN, 2)));

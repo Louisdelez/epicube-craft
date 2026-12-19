@@ -65,7 +65,7 @@ pub fn rank(b: B) -> usize {
 }
 
 /// La tete que laisse la creature `kind` tuee par le souffle d'une chōchin-obake chargee (Creeper.canDropMobsSkull).
-pub fn head_of(kind: u8) -> Option<B> {
+pub fn head_of(kind: crate::mobs::Espece) -> Option<B> {
     use crate::mobs as mk;
     match kind {
         mk::SKELETON => Some(HONE),
@@ -80,7 +80,7 @@ pub fn head_of(kind: u8) -> Option<B> {
 /// La creature que trompe la tete portee : elle voit deux fois moins loin qui la porte.
 /// La creature dont une tete prete la voix au taiko pose dessous (NoteBlockInstrument des tetes) : la tete de
 /// joueur n'en a pas.
-pub fn voice(head: B) -> Option<u8> {
+pub fn voice(head: B) -> Option<crate::mobs::Espece> {
     use crate::mobs as mk;
     Some(match head {
         GASHA => mk::GASHADOKURO,
@@ -93,7 +93,7 @@ pub fn voice(head: B) -> Option<u8> {
     })
 }
 
-pub fn fools(head: B, kind: u8) -> bool {
+pub fn fools(head: B, kind: crate::mobs::Espece) -> bool {
     use crate::mobs as mk;
     match head {
         GASHA => kind == mk::GASHADOKURO,

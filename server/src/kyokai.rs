@@ -16,11 +16,12 @@ pub(crate) fn load(dir: &Option<PathBuf>) -> Border {
 
 impl Server {
     /// La bordure dans une dimension.
-    pub(crate) fn border_in(&self, dim: u8) -> Border {
+    pub(crate) fn border_in(&self, dim: shared::terre::Terre) -> Border {
         let mut b = self.border;
-        if dim == 1 && !b.untouched() {
-            b.center = [b.center[0] / 8.0, b.center[1] / 8.0];
-            (b.from, b.to) = ((b.from / 8.0).max(1.0), (b.to / 8.0).max(1.0));
+        let k = shared::terre::echelle(dim) as f64;
+        if k != 1.0 && !b.untouched() {
+            b.center = [b.center[0] / k, b.center[1] / k];
+            (b.from, b.to) = ((b.from / k).max(1.0), (b.to / k).max(1.0));
         }
         b
     }
@@ -57,7 +58,7 @@ impl Server {
     }
 
     /// Le mur qu'on ne franchit pas : qui etait dedans et passerait dehors est ramene contre lui.
-    pub(crate) fn border_blocks(&self, dim: u8, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
+    pub(crate) fn border_blocks(&self, dim: shared::terre::Terre, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
         if self.border.untouched() {
             return None;
         }

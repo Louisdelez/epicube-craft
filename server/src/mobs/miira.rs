@@ -144,6 +144,6 @@ mod tests {
         assert!(m.fire <= 0 && m.hp >= 31.0, "{} {}", m.fire, m.hp);
         assert!(seats(&srv).is_empty());
         assert!(montures::tamed(m) && mk::saddleable(mk::MIIRA_RAKUDA) && mk::seats(mk::MIIRA_RAKUDA) == 2);
-        assert!(mk::food(mk::MIIRA_RAKUDA, items::USAGI_FOOT) && !mk::food(mk::MIIRA_RAKUDA, CACTUS as u16));
+        assert!(mk::food(mk::MIIRA_RAKUDA, items::USAGI_FOOT) && !mk::food(mk::MIIRA_RAKUDA, CACTUS as shared::items::Id));
     }
 }

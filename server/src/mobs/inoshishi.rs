@@ -35,12 +35,12 @@ pub(crate) struct Inoshishi {
 }
 
 /// Les deux sangliers de Yomi.
-pub(crate) fn boar(kind: u8) -> bool {
+pub(crate) fn boar(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::YAMA_INOSHISHI | mk::TATARIGAMI)
 }
 
 /// Ce qu'ils laissent.
-pub(crate) fn loot(kind: u8, fire: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
+pub(crate) fn loot(kind: shared::mobs::Espece, fire: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
     let extra = |rng: &mut Rng| (0..looting).map(|_| rng.range(0, 2)).sum::<i32>();
     let list = if kind == mk::TATARIGAMI {
         vec![(items::ROTTEN, rng.range(1, 4) + extra(rng))]
@@ -184,12 +184,12 @@ impl Server {
 impl crate::tour::Tour<'_> {
     /// Un tick de sanglier de Yomi : sa conversion, sa cible, sa fuite, sa charge.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn boar_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn boar_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         let yama = m.kind == mk::YAMA_INOSHISHI;
         let baby = m.age < 0.0;
         m.ino.hit_cd -= 1;
         // Hors de Yomi, le yama-inoshishi devient tatari-gami.
-        if yama && self.srv.dim != 1 {
+        if yama && self.srv.dim != shared::terre::YOMI {
             m.ino.away += 1;
             if m.ino.away > CONVERT {
                 m.kind = mk::TATARIGAMI;
@@ -364,7 +364,7 @@ mod tests {
         assert_eq!(srv.mobs.iter().find(|m| m.id == id).unwrap().kind, mk::TATARIGAMI);
         srv.mobs.clear();
         // Le lycoris rouge le nourrit ; un sur cinq nait petit ; son butin.
-        assert!(mk::food(mk::YAMA_INOSHISHI, FLOWER as u16) && mk::mates(mk::YAMA_INOSHISHI, mk::YAMA_INOSHISHI) && !mk::food(mk::TATARIGAMI, FLOWER as u16));
+        assert!(mk::food(mk::YAMA_INOSHISHI, FLOWER as shared::items::Id) && mk::mates(mk::YAMA_INOSHISHI, mk::YAMA_INOSHISHI) && !mk::food(mk::TATARIGAMI, FLOWER as shared::items::Id));
         let mut babies = 0;
         for _ in 0..1000 {
             let born = srv.next_drop;

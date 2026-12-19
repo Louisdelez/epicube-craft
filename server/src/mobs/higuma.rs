@@ -62,7 +62,7 @@ pub(super) fn loot(burning: bool, rng: &mut Rng) -> Vec<Stack> {
 }
 
 /// Le recul qu'il encaisse (60 % de resistance).
-pub(crate) fn knock_taken(kind: u8) -> f64 {
+pub(crate) fn knock_taken(kind: shared::mobs::Espece) -> f64 {
     if kind == mk::HIGUMA {
         0.4
     } else if kind == mk::USHI_ONI {
@@ -135,7 +135,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick de higuma adulte. Renvoie sa vitesse voulue et son regard quand il poursuit quelqu'un.
-    pub(super) fn higuma_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn higuma_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         if m.age < 0.0 {
             return None;
         }

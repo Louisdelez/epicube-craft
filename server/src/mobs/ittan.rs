@@ -74,7 +74,7 @@ pub(crate) struct Ittan {
 }
 
 /// Ce qui attire l'ittan-momen : la boule de neige ; l'adulte sans furoshiki, le furoshiki aussi.
-pub(crate) fn tempted_by(m: &Mob, item: Option<u16>) -> bool {
+pub(crate) fn tempted_by(m: &Mob, item: Option<shared::items::Id>) -> bool {
     item.is_some_and(|id| id == items::SNOWBALL || (m.age >= 0.0 && m.ittan.harness.is_none() && momen::is_harness(id)))
 }
 
@@ -537,7 +537,7 @@ mod tests {
         let _rx = join(&mut srv, 1, Vec3::new(0.5, 201.0, -3.5));
         let at = [0, 201, 0];
         srv.world.set(at, WATER, 0);
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(momen::HOSHI_MOMEN as u16, 1));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(momen::HOSHI_MOMEN as shared::items::Id, 1));
         assert!(srv.place(1, [0, 200, 0], at));
         let (b, meta) = srv.world.get(at).unwrap();
         assert_eq!(b, momen::HOSHI_MOMEN);

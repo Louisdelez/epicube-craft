@@ -42,10 +42,10 @@ pub(crate) fn loot(rng: &mut Rng) -> Vec<Stack> {
 impl Server {
     /// Fond-il la (BiomeTags.SNOW_GOLEM_MELTS) ? Dans les dunes, les terres volcaniques, a Yomi.
     pub(crate) fn melts_snow(&self, p: Vec3) -> bool {
-        if self.dim == 1 {
+        if shared::terre::chaud(self.dim) {
             return true;
         }
-        self.dim == 0 && matches!(shared::gen::column(self.world.graine(), p.x.floor() as i32, p.z.floor() as i32).1, shared::gen::Biome::Desert | shared::gen::Biome::Volcano)
+        shared::terre::jour(self.dim) && matches!(shared::gen::column(self.world.graine(), p.x.floor() as i32, p.z.floor() as i32).1, shared::gen::Biome::Desert | shared::gen::Biome::Volcano)
     }
 
     /// Les cisailles lui otent sa kabocha sculptee, qui tombe de sa tete (SnowGolem.shear).
@@ -62,7 +62,7 @@ impl Server {
         m.daruma.bare = true;
         m.pet.variant = 1;
         let at = m.pos + Vec3::Y * 1.7;
-        self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(CARVED_KABOCHA as u16, 1), 0.5);
+        self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(CARVED_KABOCHA as shared::items::Id, 1), 0.5);
         self.wear_held(id);
         self.sound(cell(at), shared::proto::sound::YUKI_DARUMA, 1);
         true
@@ -251,7 +251,7 @@ mod tests {
         srv.clients.insert(1, c);
         assert!(srv.daruma_shear(1, d));
         assert!(srv.mobs.iter().find(|m| m.id == d).unwrap().daruma.bare);
-        assert!(srv.drops.iter().any(|x| x.stack.id == CARVED_KABOCHA as u16));
+        assert!(srv.drops.iter().any(|x| x.stack.id == CARVED_KABOCHA as shared::items::Id));
         assert!(!srv.daruma_shear(1, d));
     }
 

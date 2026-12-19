@@ -19,11 +19,11 @@ use crate::kakejiku::VARIANTS;
 use crate::kazari::Data;
 
 /// Le kakejiku (Painting).
-pub const KAKEJIKU: u8 = 215;
+pub const KAKEJIKU: crate::mobs::Espece = 215;
 /// La tokonoma (ItemFrame).
-pub const TOKONOMA: u8 = 216;
+pub const TOKONOMA: crate::mobs::Espece = 216;
 /// La hotaru-tokonoma (GlowItemFrame).
-pub const HOTARU: u8 = 217;
+pub const HOTARU: crate::mobs::Espece = 217;
 
 /// Les sens de Minecraft : à plat (`facing` du tableau : sud, ouest, nord, est) et dans l'espace (`Facing` du
 /// cadre : bas, haut, nord, sud, ouest, est).
@@ -31,17 +31,17 @@ pub const FACING2: [[i32; 3]; 4] = [[0, 0, 1], [-1, 0, 0], [0, 0, -1], [1, 0, 0]
 pub const FACING3: [[i32; 3]; 6] = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 
 /// Une entité accrochée ?
-pub fn is(kind: u8) -> bool {
+pub fn is(kind: crate::mobs::Espece) -> bool {
     (KAKEJIKU..=HOTARU).contains(&kind)
 }
 
 /// Une tokonoma (lumineuse ou non) ?
-pub fn frame(kind: u8) -> bool {
+pub fn frame(kind: crate::mobs::Espece) -> bool {
     kind == TOKONOMA || kind == HOTARU
 }
 
 /// L'objet qui l'accroche, et qu'elle rend.
-pub fn item(kind: u8) -> Id {
+pub fn item(kind: crate::mobs::Espece) -> Id {
     match kind {
         KAKEJIKU => crate::kakejiku::KAKEJIKU as Id,
         TOKONOMA => crate::tokonoma::TOKONOMA as Id,
@@ -50,12 +50,12 @@ pub fn item(kind: u8) -> Id {
 }
 
 /// L'entité qu'accroche cet objet.
-pub fn of_item(id: Id) -> Option<u8> {
+pub fn of_item(id: Id) -> Option<crate::mobs::Espece> {
     [KAKEJIKU, TOKONOMA, HOTARU].into_iter().find(|k| item(*k) == id)
 }
 
 /// Celle que portait l'ancien bloc.
-pub fn of_block(b: B) -> Option<u8> {
+pub fn of_block(b: B) -> Option<crate::mobs::Espece> {
     of_item(b as Id)
 }
 
@@ -65,7 +65,7 @@ pub fn painting_meta(d: [i32; 3]) -> u8 {
 }
 
 /// Le sens où elle regarde (hors de son appui).
-pub fn face(kind: u8, d: &Data) -> [i32; 3] {
+pub fn face(kind: crate::mobs::Espece, d: &Data) -> [i32; 3] {
     if kind == KAKEJIKU {
         crate::kakejiku::face(d.meta)
     } else {
@@ -79,7 +79,7 @@ pub fn variant(d: &Data) -> usize {
 }
 
 /// Les cases qu'elle couvre (pour le kakejiku : (case, colonne, rangée) de sa peinture).
-pub fn cells(kind: u8, d: &Data) -> Vec<([i32; 3], u8, u8)> {
+pub fn cells(kind: crate::mobs::Espece, d: &Data) -> Vec<([i32; 3], u8, u8)> {
     if kind == KAKEJIKU {
         let v = VARIANTS[variant(d)];
         crate::kakejiku::cells(d.cell, face(kind, d), v.w, v.h)
@@ -89,13 +89,13 @@ pub fn cells(kind: u8, d: &Data) -> Vec<([i32; 3], u8, u8)> {
 }
 
 /// Les blocs qui la portent : derrière chacune de ses cases.
-pub fn support(kind: u8, d: &Data) -> Vec<[i32; 3]> {
+pub fn support(kind: crate::mobs::Espece, d: &Data) -> Vec<[i32; 3]> {
     let f = face(kind, d);
     cells(kind, d).into_iter().map(|(c, _, _)| [c[0] - f[0], c[1] - f[1], c[2] - f[2]]).collect()
 }
 
 /// Sa boîte dans le monde (x0, y0, z0, x1, y1, z1).
-pub fn bounds(kind: u8, d: &Data) -> [f64; 6] {
+pub fn bounds(kind: crate::mobs::Espece, d: &Data) -> [f64; 6] {
     if kind == KAKEJIKU {
         let f = face(kind, d);
         let mut b = [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN];
@@ -121,7 +121,7 @@ pub fn bounds(kind: u8, d: &Data) -> [f64; 6] {
 }
 
 /// Son centre : là où se tient l'entité.
-pub fn center(kind: u8, d: &Data) -> [f64; 3] {
+pub fn center(kind: crate::mobs::Espece, d: &Data) -> [f64; 3] {
     let b = bounds(kind, d);
     [(b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0, (b[2] + b[5]) / 2.0]
 }
@@ -174,14 +174,14 @@ pub fn touched(bb: &[f64; 6]) -> Vec<[i32; 3]> {
 
 /// `kind` (données `d`) ne peut pas tenir là où est `other` (canCoexist) : leurs boîtes se chevauchent, et elles
 /// regardent dans le même sens, ou ce sont deux kakejiku.
-pub fn clashes(kind: u8, d: &Data, other: u8, od: &Data) -> bool {
+pub fn clashes(kind: crate::mobs::Espece, d: &Data, other: crate::mobs::Espece, od: &Data) -> bool {
     let same = face(kind, d) == face(other, od) || (kind == KAKEJIKU && other == KAKEJIKU);
     same && overlap(&bounds(kind, d), &bounds(other, od))
 }
 
 /// Tient-elle là, d'après ses blocs (`at` : le bloc et sa meta, None hors du monde chargé) ? (Pas le
 /// chevauchement des autres : voir `clashes`.)
-pub fn survives(kind: u8, d: &Data, at: impl Fn([i32; 3]) -> Option<(B, u8)>) -> bool {
+pub fn survives(kind: crate::mobs::Espece, d: &Data, at: impl Fn([i32; 3]) -> Option<(B, u8)>) -> bool {
     if frame(kind) && d.fixed {
         return true;
     }

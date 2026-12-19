@@ -55,7 +55,7 @@ fn edible(m: &Mob) -> bool {
 }
 
 /// Ce que laisse une proie avalee : le nuppeppo une boule de mochi, le yogan-nuppeppo le gama-tōrō de la robe du gama.
-pub(crate) fn eaten_loot(kind: u8, variant: u8) -> Vec<Stack> {
+pub(crate) fn eaten_loot(kind: shared::mobs::Espece, variant: u8) -> Vec<Stack> {
     match kind {
         mk::YOGAN_NUPPE => vec![Stack::new(shared::tsuika::froglight_of(variant) as items::Id, 1)],
         _ => vec![Stack::new(items::MOCHI, 1)],

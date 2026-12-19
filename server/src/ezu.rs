@@ -110,7 +110,7 @@ impl Server {
     /// qu'il porte ; tous les cinq, leurs marques.
     pub(crate) fn tick_ezu(&mut self) {
         let dim = self.dim;
-        let ceiling = dim == 1;
+        let ceiling = shared::terre::plafond(dim);
         let world = &self.world;
         let ground = |x: i32, z: i32| world.map_column(x, z);
         for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim) {
@@ -176,13 +176,13 @@ impl Server {
     /// G7 : la carte d'explorateur d'un ezu vierge `art`, tracee depuis (x, z) vers le plus proche ouvrage de son
     /// genre a `reach` blocs, a l'echelle `scale`, marquee de son embleme (ou de `mark`) ; sans ouvrage, un ezu vierge
     /// (ExplorationMapFunction ; G100 : la fonction d'objet `exploration_map`).
-    pub(crate) fn chart_explorer(&mut self, art: u64, x: i32, z: i32, dim: u8, scale: u8, mark: Option<u8>, reach: i32) -> Stack {
+    pub(crate) fn chart_explorer(&mut self, art: u64, x: i32, z: i32, dim: shared::terre::Terre, scale: u8, mark: Option<u8>, reach: i32) -> Stack {
         let seed = self.world.graine();
         let kind = ezu::kind_of(art);
         let (set, style) = ezu::explorer_set(kind);
         // G92 : l'ezu d'un campement d'un pays cherche un campement de ce pays.
         let pays = ezu::camp_variant(art).map(|v| shared::nojuku::VARIANTS[v]);
-        let target = (dim == 0 && seed.deep()).then(|| shared::structures::sites_in(seed, &[set], x, z, reach).into_iter().find(|l| style.is_none_or(|s| l.style == s) && pays.is_none_or(|p| l.pays == p)).map(|l| l.site)).flatten();
+        let target = (dim == shared::terre::JAPON && seed.deep()).then(|| shared::structures::sites_in(seed, &[set], x, z, reach).into_iter().find(|l| style.is_none_or(|s| l.style == s) && pays.is_none_or(|p| l.pays == p)).map(|l| l.site)).flatten();
         match target {
             Some(t) => {
                 let mut data = MapData::fresh(t.x, t.z, scale, dim);
@@ -290,14 +290,14 @@ impl Server {
     /// Les marques des cartes que chacun porte : ceux qui portent la meme carte, dans son monde
     /// (MapItemSavedData.tickCarriedBy).
     fn send_marks(&mut self) {
-        let carriers: Vec<(Vec<u32>, u8, [f64; 3], f64)> = self.clients.values().filter(|c| c.ready && !c.dead).map(|c| (carried(c), c.dim, c.pos, c.yaw)).collect();
+        let carriers: Vec<(Vec<u32>, shared::terre::Terre, [f64; 3], f64)> = self.clients.values().filter(|c| c.ready && !c.dead).map(|c| (carried(c), c.dim, c.pos, c.yaw)).collect();
         let tick = self.tick;
         let dim = self.dim;
         let (mut watched, frames) = self.watched_maps();
         for (cid, c) in self.clients.iter_mut().filter(|(_, c)| c.ready) {
             for id in watched.remove(cid).unwrap_or_default() {
                 let Some(m) = self.maps.all.get(&id) else { continue };
-                let spin = (m.data.dim == 1).then_some(tick);
+                let spin = (shared::terre::plafond(m.data.dim)).then_some(tick);
                 let mut marks = m.data.banner_marks();
                 marks.extend(carriers.iter().filter(|k| k.1 == m.data.dim && k.0.contains(&id)).filter_map(|k| ezu::mark(&m.data, k.2[0], k.2[2], k.3, spin)));
                 // G24 : les tokonoma ou elle est exposee, tournees comme elles regardent (MapItemSavedData,
@@ -450,8 +450,8 @@ mod tests {
         let m = &srv.maps.all[&mid].data;
         let (o, p) = m.pixel(8, 8).unwrap();
         let top = srv.world.map_column(8, 8).unwrap();
-        assert_eq!(m.px[p * ezu::SIZE + o] & 0x3fff, top.0);
-        let mut px = vec![0u16; ezu::SIZE * ezu::SIZE];
+        assert_eq!(m.px[p * ezu::SIZE + o] & ezu::BLOC, top.0);
+        let mut px = vec![0; ezu::SIZE * ezu::SIZE];
         let mut marks = None;
         for msg in rx.try_iter() {
             match msg {

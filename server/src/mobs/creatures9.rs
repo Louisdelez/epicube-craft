@@ -28,7 +28,7 @@ fn ticks(srv: &mut Server, n: usize) {
     }
 }
 
-fn spawn(srv: &mut Server, kind: u8, at: Vec3) -> u32 {
+fn spawn(srv: &mut Server, kind: shared::mobs::Espece, at: Vec3) -> u32 {
     let id = srv.next_drop;
     srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
     id
@@ -217,10 +217,10 @@ fn robes_outfits_and_wares() {
     let mut f = crate::village::Folk::of(shared::trade::FARMER, 1);
     f.set_vtype(shared::trade::VT_SNOW);
     assert_eq!((f.state() >> 8) & 7, shared::trade::VT_SNOW as i16);
-    let wares: Vec<u16> = shared::trade::trader_pools().iter().flatten().filter_map(|d| match d.gen {
+    let wares: Vec<shared::items::Id> = shared::trade::trader_pools().iter().flatten().filter_map(|d| match d.gen {
         shared::trade::Gen::Sell(_, id, _) => Some(id),
         _ => None,
     }).collect();
-    assert!(wares.contains(&(shared::kori::AOGORI as u16)) && wares.contains(&(shared::umihotaru::UMIHOTARU as u16)));
-    assert!(wares.contains(&(shared::sango::block(shared::sango::Form::Block, 0, false) as u16)));
+    assert!(wares.contains(&(shared::kori::AOGORI as shared::items::Id)) && wares.contains(&(shared::umihotaru::UMIHOTARU as shared::items::Id)));
+    assert!(wares.contains(&(shared::sango::block(shared::sango::Form::Block, 0, false) as shared::items::Id)));
 }

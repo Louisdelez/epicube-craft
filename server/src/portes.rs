@@ -105,7 +105,7 @@ mod tests {
     }
 
     fn give(srv: &mut Server, id: u32, item: B) {
-        srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(item as u16, 8));
+        srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(item as shared::items::Id, 8));
     }
 
     /// La porte se pose sur deux cases, tournee comme le joueur, la charniere du cote du point vise ou du mur ;
@@ -135,8 +135,8 @@ mod tests {
         srv.break_block(high, true);
         srv.tick_updates();
         assert_eq!(srv.world.get(low).map(|x| x.0), Some(AIR));
-        let drops: Vec<u16> = srv.drops.iter().map(|d| d.stack.id).collect();
-        assert_eq!(drops, vec![DOOR as u16]);
+        let drops: Vec<shared::items::Id> = srv.drops.iter().map(|d| d.stack.id).collect();
+        assert_eq!(drops, vec![DOOR as shared::items::Id]);
         // Un bloc plein a droite (a l'est, +x) : la charniere passe a droite, quel que soit le point vise.
         srv.world.set([low[0] + 1, low[1], low[2]], STONE, 0);
         srv.world.set([high[0] + 1, high[1], high[2]], STONE, 0);
@@ -277,7 +277,7 @@ mod tests {
         srv.break_block(at, true);
         srv.tick_updates();
         assert_eq!(srv.world.get(at).map(|x| x.0), Some(AIR));
-        assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<u16>>(), vec![gate]);
+        assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<shared::items::Id>>(), vec![gate]);
     }
 
     /// D6c : la menuiserie de chaque essence se pose comme celle de hinoki : le demi-plancher en bas ou en haut,
@@ -316,7 +316,7 @@ mod tests {
             assert_eq!(shared::items::hardness(fence), shared::items::hardness(woods::planks(e)));
             srv.break_block(at, true);
             srv.tick_updates();
-            assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<u16>>(), vec![fence]);
+            assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<shared::items::Id>>(), vec![fence]);
             srv.drops.clear();
             // La fusuma de l'essence : deux moities, la main l'ouvre, et cassee par le haut elle se rend une fois.
             let (door, trap) = (woods::door(e), woods::trapdoor(e));
@@ -331,7 +331,7 @@ mod tests {
             srv.break_block(high, true);
             srv.tick_updates();
             assert_eq!(srv.world.get(at).map(|x| x.0), Some(AIR));
-            assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<u16>>(), vec![door]);
+            assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<shared::items::Id>>(), vec![door]);
             srv.drops.clear();
             // Son age-buta : posee sur le sol, en bas de la case ; la main la dresse, le ki aussi.
             give(&mut srv, id, trap);

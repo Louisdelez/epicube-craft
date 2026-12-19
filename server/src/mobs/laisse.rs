@@ -106,13 +106,13 @@ fn body(m: &Mob) -> Body {
 
 /// G23 : la longueur lache et la longueur de rupture de la laisse d'une creature (leashElasticDistance,
 /// leashSnapDistance) : 6 et 12 blocs, 10 et 16 pour l'ittan-momen.
-pub(crate) fn reach(kind: u8) -> (f64, f64) {
+pub(crate) fn reach(kind: shared::mobs::Espece) -> (f64, f64) {
     if kind == mk::ITTAN_MOMEN { (10.0, 16.0) } else { (SLACK, SNAP) }
 }
 
 /// G23 : ce qui s'attache par ses quatre coins a un ittan-momen (supportQuadLeash) : la barque, les equides (pas la
 /// kamoshika), le baku.
-pub(crate) fn quad(kind: u8) -> bool {
+pub(crate) fn quad(kind: shared::mobs::Espece) -> bool {
     mk::is_boat(kind) || (mk::equine(kind) && kind != mk::KAMOSHIKA) || kind == mk::BAKU
 }
 
@@ -663,13 +663,13 @@ mod tests {
         (srv, rx)
     }
 
-    fn spawn(srv: &mut Server, kind: u8, at: Vec3) -> u32 {
+    fn spawn(srv: &mut Server, kind: shared::mobs::Espece, at: Vec3) -> u32 {
         let id = srv.next_drop;
         srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
         id
     }
 
-    fn hold(srv: &mut Server, item: u16, n: u8) {
+    fn hold(srv: &mut Server, item: shared::items::Id, n: u8) {
         let c = srv.clients.get_mut(&1).unwrap();
         c.inv[c.sel] = Some(Stack { dur: items::max_dur(item), ..Stack::new(item, n) });
     }
@@ -712,7 +712,7 @@ mod tests {
     #[test]
     fn who_takes_a_leash() {
         let (mut srv, _rx) = meadow();
-        let ok = |srv: &mut Server, kind: u8| {
+        let ok = |srv: &mut Server, kind: shared::mobs::Espece| {
             let id = spawn(srv, kind, Vec3::new(3.5, 300.0, 0.5));
             leashable(mob(srv, id))
         };
@@ -864,7 +864,7 @@ mod tests {
             two.restore_mob(s);
         }
         two.tick_leashes();
-        let of = |srv: &Server, kind: u8| srv.mobs.iter().find(|m| m.kind == kind).map(|m| (m.id, m.leash.to)).unwrap();
+        let of = |srv: &Server, kind: shared::mobs::Espece| srv.mobs.iter().find(|m| m.kind == kind).map(|m| (m.id, m.leash.to)).unwrap();
         let (pig, _) = of(&two, mk::PIG);
         assert_eq!(of(&two, mk::COW).1, Some(Tether::Knot(fence)));
         assert_eq!(of(&two, mk::SHEEP).1, Some(Tether::Mob(pig)));

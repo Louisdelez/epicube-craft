@@ -16,10 +16,10 @@
 //!   ne bouge même pas sous les coups.
 
 /// Les numéros des créatures, après les entités techniques.
-pub const DAIDARABOTCHI: u8 = 211;
-pub const KITSUNE_TSUKI: u8 = 212;
-pub const NOROI_GURUMA: u8 = 213;
-pub const WARA_NINGYO: u8 = 214;
+pub const DAIDARABOTCHI: crate::mobs::Espece = 211;
+pub const KITSUNE_TSUKI: crate::mobs::Espece = 212;
+pub const NOROI_GURUMA: crate::mobs::Espece = 213;
+pub const WARA_NINGYO: crate::mobs::Espece = 214;
 
 /// Les poses d'un wara-ningyō (Mannequin.VALID_POSES), et leurs noms de Minecraft.
 pub const STANDING: u8 = 0;
@@ -47,7 +47,7 @@ pub const SHOWN_INVISIBLE: i16 = 1;
 pub const SHOWN_CASTING: i16 = 2;
 
 /// Ceux qui n'ont aucune IA : ils ne marchent, ne visent ni ne frappent.
-pub fn mindless(kind: u8) -> bool {
+pub fn mindless(kind: crate::mobs::Espece) -> bool {
     matches!(kind, DAIDARABOTCHI | WARA_NINGYO)
 }
 

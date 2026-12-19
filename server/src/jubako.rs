@@ -31,7 +31,7 @@ impl Server {
         if key != 0 {
             self.jubako.entry(key).or_insert(slots);
         }
-        (Stack { art: key, ..Stack::new(b as u16, 1) }, key != 0)
+        (Stack { art: key, ..Stack::new(b as shared::items::Id, 1) }, key != 0)
     }
 
     /// Un jūbako casse : il tombe avec son contenu (ShulkerBoxBlock.playerWillDestroy, sa table de butin) ; casse en
@@ -109,7 +109,7 @@ impl Server {
         }
         self.world.set(p, blocks::KAMA, crate::chaudron::kama_meta(crate::chaudron::KAMA_WATER, level - 1));
         if let Some(c) = self.clients.get_mut(&id) {
-            c.inv[c.sel] = Some(Stack { id: jubako::START as u16, ..st });
+            c.inv[c.sel] = Some(Stack { id: jubako::START as shared::items::Id, ..st });
             c.inv_dirty = true;
         }
         true
@@ -180,7 +180,7 @@ mod tests {
         let _rx = join(&mut srv, [0.5, y as f64, -2.5]);
         let red = jubako::block(Some(shared::dyes::RED));
         // Pose sur le sol : il regarde en haut.
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(red as u16, 1));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(red as shared::items::Id, 1));
         let floor = [0, y - 1, 0];
         srv.on_msg(1, ClientMsg::Use { target: Some((floor, [0, y, 0])), hit: [128; 3] });
         let at = [0, y, 0];
@@ -190,11 +190,11 @@ mod tests {
         assert_eq!(srv.clients[&1].window, Win::Chest(at));
         assert!(srv.world.get(at).is_some_and(|(_, m)| m & jubako::OPEN != 0), "le couvercle s'ouvre");
         srv.world.chests.get_mut(&at).unwrap()[4] = Some(Stack::new(items::DIAMOND, 12));
-        srv.clients.get_mut(&1).unwrap().cursor = Some(Stack::new(jubako::START as u16, 1));
+        srv.clients.get_mut(&1).unwrap().cursor = Some(Stack::new(jubako::START as shared::items::Id, 1));
         srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Cont(0), right: false, shift: false });
         assert!(srv.world.chests[&at][0].is_none(), "pas de jūbako dans un jūbako");
         srv.clients.get_mut(&1).unwrap().cursor = None;
-        assert!(!srv.insert_into(at, Stack::new(jubako::START as u16, 1), [0, -1, 0]), "ni par une tremie");
+        assert!(!srv.insert_into(at, Stack::new(jubako::START as shared::items::Id, 1), [0, -1, 0]), "ni par une tremie");
         srv.on_msg(1, ClientMsg::CloseWindow);
         assert!(srv.world.get(at).is_some_and(|(_, m)| m & jubako::OPEN == 0), "il se referme");
         // Casse : un seul objet, qui garde les diamants.
@@ -205,7 +205,7 @@ mod tests {
         let drops: Vec<Stack> = srv.drops.iter().map(|d| d.stack).collect();
         assert_eq!(drops.len(), 1);
         let st = drops[0];
-        assert!(st.id == red as u16 && st.art != 0);
+        assert!(st.id == red as shared::items::Id && st.art != 0);
         assert_eq!(srv.jubako[&st.art][4], Some(Stack::new(items::DIAMOND, 12)));
         // Repose : les diamants sont dedans.
         srv.drops.clear();
@@ -219,14 +219,14 @@ mod tests {
         // Une explosion le fait tomber entier.
         srv.blast = 1;
         srv.explode_with(Vec3::new(0.5, y as f64 + 0.5, 1.5), 4.0, false);
-        assert!(srv.drops.iter().any(|d| d.stack.id == red as u16 && d.stack.art == st.art), "{:?}", srv.drops.iter().map(|d| d.stack).collect::<Vec<_>>());
+        assert!(srv.drops.iter().any(|d| d.stack.id == red as shared::items::Id && d.stack.art == st.art), "{:?}", srv.drops.iter().map(|d| d.stack).collect::<Vec<_>>());
         // Le kama plein d'eau le rend nu, contenu compris.
         let kama = [3, y, 3];
         srv.world.set(kama, blocks::KAMA, crate::chaudron::kama_meta(crate::chaudron::KAMA_WATER, 3));
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(st);
         srv.clients.get_mut(&1).unwrap().sel = 0;
         srv.on_msg(1, ClientMsg::Use { target: Some((kama, [3, y + 1, 3])), hit: [128; 3] });
-        assert_eq!(srv.clients[&1].inv[0], Some(Stack { id: jubako::START as u16, ..st }));
+        assert_eq!(srv.clients[&1].inv[0], Some(Stack { id: jubako::START as shared::items::Id, ..st }));
         assert_eq!(srv.world.get(kama).map(|x| crate::chaudron::kama_level(x.1)), Some(2));
     }
 }

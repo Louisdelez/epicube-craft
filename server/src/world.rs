@@ -41,18 +41,13 @@ pub struct Prepared {
 /// accroches) : une table, quelle que soit la metadonnee (elle ne fait que restreindre).
 fn worth_a_look(b: blocks::B) -> bool {
     static TABLE: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
-    let t = TABLE.get_or_init(|| {
-        (0..=blocks::B::MAX)
-            .map(|b| {
-                b != blocks::AIR
-                    && ((shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b)
-                        || matches!(b, blocks::WATER | blocks::LAVA | blocks::CHEST | blocks::BED | blocks::YAKUEN | blocks::TARU | shared::haniwa::HANIWA)
-                        || blocks::is_signal(b)
-                        || poi_block(b))
-            })
-            .collect()
-    });
-    t[b as usize]
+    shared::registre::rangee(&TABLE, b, |b| {
+        b != blocks::AIR
+            && ((shared::tokonoma::TOKONOMA..=shared::kakejiku::KAKEJIKU).contains(&b)
+                || matches!(b, blocks::WATER | blocks::LAVA | blocks::CHEST | blocks::BED | blocks::YAKUEN | blocks::TARU | shared::haniwa::HANIWA)
+                || blocks::is_signal(b)
+                || poi_block(b))
+    })
 }
 
 /// Les cases d'un chunk a examiner en arrivant (voir `worth_a_look`), dans l'ordre ; les tranches uniformes d'un
@@ -70,8 +65,8 @@ pub fn marks_of(c: &Chunk) -> Vec<u32> {
 }
 
 /// Lit le chunk sauve (repare), ou le genere ; et le parcourt (voir `Prepared`).
-fn prepare(path: Option<PathBuf>, dim: u8, seed: gen::Seed, key: (i32, i32)) -> Prepared {
-    let shift = if dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
+fn prepare(path: Option<PathBuf>, dim: shared::terre::Terre, seed: gen::Seed, key: (i32, i32)) -> Prepared {
+    let shift = if dim == shared::terre::JAPON { shared::chunk::LEGACY_SHIFT } else { 0 };
     let saved = path.and_then(|p| disque::lire(&p, |d| Chunk::decode(d).or_else(|| Chunk::decode_legacy(d, shift))).ok());
     let (c, saved) = match saved {
         Some(mut c) => {
@@ -115,7 +110,8 @@ pub struct Furnace {
 /// Animal ou vehicule conserve d'une session a l'autre.
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct MobSave {
-    pub kind: u8,
+    #[serde(with = "shared::registre::court")]
+    pub kind: shared::mobs::Espece,
     pub pos: [f64; 3],
     pub hp: f64,
     pub age: f64,
@@ -147,7 +143,8 @@ pub struct MobSave {
 /// Une creature des mondes VX72 (avant les ragots des villageois).
 #[derive(Deserialize)]
 struct MobSaveV72 {
-    kind: u8,
+    #[serde(with = "shared::registre::court")]
+    kind: shared::mobs::Espece,
     pos: [f64; 3],
     hp: f64,
     age: f64,
@@ -179,7 +176,8 @@ impl From<MobSaveV72> for MobSave {
 /// Une creature des mondes VX71 (avant les metiers des villageois).
 #[derive(Deserialize)]
 struct MobSaveV71 {
-    kind: u8,
+    #[serde(with = "shared::registre::court")]
+    kind: shared::mobs::Espece,
     pos: [f64; 3],
     hp: f64,
     age: f64,
@@ -223,7 +221,8 @@ pub enum LeashSave {
 /// Une creature des mondes VX70 (avant la laisse).
 #[derive(Deserialize)]
 struct MobSaveV70 {
-    kind: u8,
+    #[serde(with = "shared::registre::court")]
+    kind: shared::mobs::Espece,
     pos: [f64; 3],
     hp: f64,
     age: f64,
@@ -273,7 +272,8 @@ impl From<MobSaveV70> for MobSave {
 /// Une creature des mondes d'avant VX70.
 #[derive(Deserialize)]
 struct MobSaveV1 {
-    kind: u8,
+    #[serde(with = "shared::registre::court")]
+    kind: shared::mobs::Espece,
     pos: [f64; 3],
     hp: f64,
     age: f64,
@@ -497,7 +497,8 @@ struct Furnace32 {
 
 #[derive(Deserialize)]
 struct MobSave32 {
-    kind: u8,
+    #[serde(with = "shared::registre::court")]
+    kind: shared::mobs::Espece,
     pos: [f32; 3],
     hp: f32,
     age: f32,
@@ -685,7 +686,7 @@ pub struct World {
     /// G20 : les attributs et le point de passage des creatures (rang, `zokusei::Traits` en JSON).
     pub mob_traits: Vec<(u32, String)>,
     /// 0 surface, 1 Abime, 2 Zenith.
-    pub dim: u8,
+    pub dim: shared::terre::Terre,
     /// Blocs de circuit charges, et drapeau "a recalculer".
     pub signal: HashSet<[i32; 3]>,
     pub signal_dirty: bool,
@@ -711,7 +712,7 @@ pub struct World {
     /// Bonsho des puits que la generation vient de poser : un Nio garde chaque village.
     pub new_bells: Vec<[i32; 3]>,
     /// Les gardes des bastions que la generation vient de poser (voir `onigashima`) : (position, creature).
-    pub new_guards: Vec<([f64; 3], u8)>,
+    pub new_guards: Vec<([f64; 3], shared::mobs::Espece)>,
     /// G105 : les anciens blocs de kakejiku et de tokonoma, a changer en entites (voir `kakeru`) : (case, bloc,
     /// meta, parure si le bloc est deja retire du chunk ; None : posee a l'instant, a lire sur place).
     pub old_hangings: Vec<([i32; 3], blocks::B, u8, Option<u64>)>,
@@ -751,7 +752,7 @@ fn key_of(p: [i32; 3]) -> (i32, i32) {
 
 impl World {
     /// Ouvre le monde du dossier s'il existe ; sinon en cree un avec `seed`.
-    pub fn open(seed: u32, dir: Option<PathBuf>, dim: u8) -> World {
+    pub fn open(seed: u32, dir: Option<PathBuf>, dim: shared::terre::Terre) -> World {
         let mut w = World {
             seed,
             full: seed as i64,
@@ -859,7 +860,7 @@ impl World {
                 w.furnace_xp = s.furnace_xp.into_iter().collect();
                 // Monde d'avant les 384 blocs de haut : tout ce qui est a la surface remonte de 64 blocs,
                 // comme les chunks eux-memes au moment ou ils sont relus.
-                if dim == 0 && !d.join(FORMAT_MARK).exists() {
+                if dim == shared::terre::JAPON && !d.join(FORMAT_MARK).exists() {
                     let up = shared::chunk::LEGACY_SHIFT as i32;
                     w.furnaces = w.furnaces.drain().map(|(p, f)| ([p[0], p[1] + up, p[2]], f)).collect();
                     w.chests = w.chests.drain().map(|(p, c)| ([p[0], p[1] + up, p[2]], c)).collect();
@@ -869,7 +870,7 @@ impl World {
                     w.lifted = true;
                 }
             }
-            if dim == 0 && w.dir.is_some() {
+            if dim == shared::terre::JAPON && w.dir.is_some() {
                 let _ = disque::ecrire(&d.join(FORMAT_MARK), b"384");
             }
             // La version de generation : celle qu'il a gardee ; un monde d'avant est de la premiere ; un neuf, de
@@ -897,11 +898,17 @@ impl World {
                 }
             }
         }
+        shared::terre::preparer(w.graine_du_japon(), dim);
         w
     }
 
-    /// La graine de la generation, avec sa version.
+    /// La graine de la generation de ce monde, avec sa version.
     pub fn graine(&self) -> shared::gen::Seed {
+        shared::terre::graine(self.graine_du_japon(), self.dim)
+    }
+
+    /// Celle de la partie, dont les autres mondes tirent la leur.
+    fn graine_du_japon(&self) -> shared::gen::Seed {
         if self.gen >= 3 {
             shared::gen::Seed::new64(self.full, self.gen).with_pays(self.pays)
         } else {
@@ -909,8 +916,8 @@ impl World {
         }
     }
 
-    fn meta_name(dim: u8) -> String {
-        if dim == 0 {
+    fn meta_name(dim: shared::terre::Terre) -> String {
+        if dim == shared::terre::JAPON {
             "monde.bin".to_string()
         } else {
             format!("monde_d{dim}.bin")
@@ -925,7 +932,7 @@ impl World {
     /// n° 46 : les chunks sauves sur le disque (lus du dossier la premiere fois).
     pub fn saved_chunks(&mut self) -> &HashSet<(i32, i32)> {
         if self.saved.is_none() {
-            let prefix = if self.dim == 0 { "c_".to_string() } else { format!("d{}_c_", self.dim) };
+            let prefix = format!("{}c_", shared::terre::prefixe(self.dim));
             let mut set = HashSet::new();
             if let Some(entries) = self.dir.as_ref().and_then(|d| std::fs::read_dir(d).ok()) {
                 for e in entries.flatten() {
@@ -952,7 +959,7 @@ impl World {
         if shared::chunk::is_wire(&data) {
             return Some(data);
         }
-        let shift = if self.dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
+        let shift = if self.dim == shared::terre::JAPON { shared::chunk::LEGACY_SHIFT } else { 0 };
         let c = Chunk::decode(&data).or_else(|| Chunk::decode_legacy(&data, shift))?;
         Some(shared::chunk::wire(&c.encode()))
     }
@@ -970,7 +977,7 @@ impl World {
     }
 
     fn chunk_path(&self, key: (i32, i32)) -> Option<PathBuf> {
-        let prefix = if self.dim == 0 { String::new() } else { format!("d{}_", self.dim) };
+        let prefix = shared::terre::prefixe(self.dim);
         self.dir.as_ref().map(|d| d.join(format!("{prefix}c_{}_{}.bin", key.0, key.1)))
     }
 
@@ -1068,7 +1075,7 @@ impl World {
                 Some(p) if p.saved => (p.c, false, Some(p.marks)),
                 ahead => {
                     // Sauvegarde d'avant le monde de 384 blocs : la surface est remontee de 64, pas les autres mondes.
-                    let shift = if self.dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
+                    let shift = if self.dim == shared::terre::JAPON { shared::chunk::LEGACY_SHIFT } else { 0 };
                     // Un chunk illisible est mis de cote (jamais ecrase) avant d'etre regenere.
                     let saved = self.chunk_path(key).and_then(|p| disque::lire(&p, |d| Chunk::decode(d).or_else(|| Chunk::decode_legacy(d, shift))).ok());
                     match (saved, ahead) {
@@ -1084,7 +1091,7 @@ impl World {
                     }
                 }
             };
-            if fresh && self.dim == 0 {
+            if fresh && self.dim == shared::terre::JAPON {
                 self.new_chunks.push(key);
             }
             let marks = marks.unwrap_or_else(|| marks_of(&c));
@@ -1193,11 +1200,11 @@ impl World {
                         });
                     }
                     // Un foyer par futon : on le compte a son chevet.
-                    blocks::BED if dim == 0 && c.m[i] & blocks::BED_HEAD != 0 => {
+                    blocks::BED if dim == shared::terre::JAPON && c.m[i] & blocks::BED_HEAD != 0 => {
                         self.new_homes.push(p);
                         settled = true;
                     }
-                    blocks::BONSHO if dim == 0 => {
+                    blocks::BONSHO if dim == shared::terre::JAPON => {
                         self.new_bells.push(p);
                         settled = true;
                     }
@@ -1212,19 +1219,19 @@ impl World {
                 }
             }
             // Les habitants des structures de la generation 2 : la yamauba et son neko, les captifs de la kamakura.
-            if fresh && dim == 0 {
+            if fresh && dim == shared::terre::JAPON {
                 let folk = shared::structures::residents(seed, key.0, key.1);
                 settled |= !folk.is_empty();
                 self.new_guards.extend(folk);
             }
             // Les gardes des bastions de Yomi.
-            if fresh && dim == 1 {
+            if fresh && dim == shared::terre::YOMI {
                 let guards = shared::onigashima::guards(seed, key.0, key.1);
                 settled |= !guards.is_empty();
                 self.new_guards.extend(guards);
             }
             // Les cristaux reiseki au sommet des aiguilles du Zenith.
-            if fresh && dim == 2 {
+            if fresh && dim == shared::terre::TAKAMA {
                 for s in shared::ryujin::spikes(seed).iter().filter(|s| s.x.div_euclid(16) == key.0 && s.z.div_euclid(16) == key.1) {
                     let [x, y, z] = s.crystal();
                     self.new_guards.push(([x as f64 + 0.5, y as f64, z as f64 + 0.5], shared::mobs::REISEKI));

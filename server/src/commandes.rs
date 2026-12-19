@@ -491,7 +491,7 @@ impl Server {
     /// se chevauchent qu'avec « force » ; « deplacer » laisse de l'air a la place de ce qui est copie.
     pub(crate) fn cmd_clone(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
         let usage = "/cloner [depuis <dimension>] x1 y1 z1 x2 y2 z2 [vers <dimension>] x y z [remplacer|masque|filtre <bloc>] [normal|force|deplacer]";
-        let dim_of = |w: &[&str]| -> Result<u8, String> {
+        let dim_of = |w: &[&str]| -> Result<shared::terre::Terre, String> {
             let word = w.get(1).ok_or("Il manque la dimension")?;
             ordres::dim_from(word).ok_or_else(|| format!("Dimension inconnue : {word}"))
         };
@@ -761,8 +761,8 @@ mod tests {
     fn block_states_filters_and_clone_modes() {
         let mut srv = lab();
         let _a = player(&mut srv, 1, [2.5, 301.0, 2.5], "Aiko");
-        let stairs = cmd::item_word(blocks::PLANK_STAIRS as u16);
-        let door = cmd::item_word(blocks::DOOR as u16);
+        let stairs = cmd::item_word(blocks::PLANK_STAIRS as shared::items::Id);
+        let door = cmd::item_word(blocks::DOOR as shared::items::Id);
         // Un escalier tourne au nord, a l'envers ; une porte ouverte au sud, charniere a droite, moitie haute.
         srv.cmd_setblock(1, &["3", "302", "3", &format!("{stairs}[sens=nord,moitie=haut]")]).unwrap();
         assert_eq!(srv.world.get([3, 302, 3]), Some((blocks::PLANK_STAIRS, 3 | 4)));

@@ -133,8 +133,25 @@ func (p Player) Take(item string, n int) bool { return first(call(epicube.OpTake
 // Held rend l'objet qu'il tient ("" : main vide).
 func (p Player) Held() string { return first(call(epicube.OpHeld, p.ID)).Text() }
 
-// Dimension rend son monde : 0 la surface, 1 Yomi, 2 Takamagahara.
+// Dimension rend le numéro de son monde : 0 la surface, 1 Yomi, 2 Takamagahara, plus loin ceux des pays et des mods.
 func (p Player) Dimension() int { return first(call(epicube.OpDimension, p.ID)).Int() }
+
+// World rend le nom de son monde : « surface », « yomi », « takama », « mod:monde ».
+func (p Player) World() string {
+	v := call(epicube.OpDimension, p.ID)
+	if len(v) < 2 {
+		return ""
+	}
+	return v[1].Text()
+}
+
+// Travel l'envoie dans un monde, à l'endroit qui répond au sien ; il garde tout ce qu'il porte.
+func (p Player) Travel(world string) bool { return first(call(epicube.OpTravel, p.ID, world)).Truth() }
+
+// TravelTo l'envoie à un endroit précis d'un monde.
+func (p Player) TravelTo(world string, x, y, z float64) bool {
+	return first(call(epicube.OpTravel, p.ID, world, x, y, z)).Truth()
+}
 
 // Sound lui fait entendre un bruitage : un son du jeu, ou « mod:fichier ».
 func (p Player) Sound(name string, volume float64) { call(epicube.OpSound, p.ID, name, volume) }

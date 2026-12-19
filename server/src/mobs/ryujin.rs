@@ -18,7 +18,7 @@ use super::*;
 use shared::ryujin as arena;
 
 /// La boule de souffle du Ryujin (DragonFireball).
-pub(crate) const RYU_FIREBALL: u8 = 14;
+pub(crate) const RYU_FIREBALL: shared::mobs::Espece = 14;
 /// Sa mort dure 200 ticks.
 pub(crate) const DEATH_TICKS: i32 = 200;
 /// Le quart de sa vie : encaisse pose, il s'envole.
@@ -139,7 +139,7 @@ impl Server {
     /// Le Ryujin est mort : l'autel s'emplit du voile du retour, la porte celeste suivante s'ouvre.
     pub(super) fn ryujin_slain(&mut self) {
         // L'emaki de chacun de ceux qui etaient la-haut (EndDragonFight : tous les joueurs du combat).
-        let there: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && c.dim == 2).map(|(id, _)| *id).collect();
+        let there: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && c.dim == shared::terre::TAKAMA).map(|(id, _)| *id).collect();
         for id in there {
             self.emaki_event(id, shared::emaki::ev::KILL_DRAGON);
         }
@@ -278,7 +278,7 @@ impl Server {
     /// Quatre cristaux poses au bord de l'autel vide, sur les quatre cotes, rappellent le Ryujin vaincu
     /// (EndDragonFight.tryRespawn) : chacun doit toucher la case a deux blocs du pilier, au-dessus du voile.
     pub(crate) fn try_recall(&mut self) {
-        if self.dim != 2 || !self.world.boss_dead || self.world.recall.is_some() || self.mobs.iter().any(|m| m.kind == mk::WYRM) {
+        if self.dim != shared::terre::TAKAMA || !self.world.boss_dead || self.world.recall.is_some() || self.mobs.iter().any(|m| m.kind == mk::WYRM) {
             return;
         }
         let pod = gen::podium(self.world.graine());
@@ -472,7 +472,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick du Ryujin. `crystals` : les cristaux de ce monde.
-    pub(super) fn wyrm_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], crystals: &[(u32, Vec3)], acts: &mut Vec<Act>) {
+    pub(super) fn wyrm_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], crystals: &[(u32, Vec3)], acts: &mut Vec<Act>) {
         let pod = gen::podium(self.srv.world.graine());
         let center = Vec3::new(0.5, pod[1] as f64, 0.5);
         m.ryu.clock += 1;
@@ -651,7 +651,7 @@ impl crate::tour::Tour<'_> {
             }
         }
         // Il brise ce qu'il traverse.
-        if self.srv.dim == 2 && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
+        if self.srv.dim == shared::terre::TAKAMA && self.srv.game.on(shared::gamerules::MOB_GRIEFING) {
             let c = cell(m.pos);
             for y in 0..=2 {
                 for z in -2..=2 {
@@ -691,7 +691,7 @@ impl crate::tour::Tour<'_> {
         }
         m.vel = Vec3::ZERO;
         let c = cell(m.pos);
-        if self.srv.dim == 2 && self.srv.world.get(c).is_some_and(|(b, _)| b == AIR) && self.srv.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, _)| b == BEDROCK) {
+        if self.srv.dim == shared::terre::TAKAMA && self.srv.world.get(c).is_some_and(|(b, _)| b == AIR) && self.srv.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, _)| b == BEDROCK) {
             self.poser(c, FIRE, 0);
         }
     }

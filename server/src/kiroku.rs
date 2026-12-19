@@ -37,7 +37,7 @@ impl Server {
     }
 
     /// Ajoute `n` a une colonne d'objet du joueur (voir `shared::kiroku::MINED`...).
-    pub(crate) fn stat_item(&mut self, id: u32, item: u16, col: usize, n: u32) {
+    pub(crate) fn stat_item(&mut self, id: u32, item: shared::items::Id, col: usize, n: u32) {
         if let Some(c) = self.clients.get_mut(&id) {
             c.kiroku.item(item, col, n);
         }
@@ -52,7 +52,7 @@ impl Server {
     }
 
     /// Un tick de chaque joueur de cette dimension : temps de jeu, dans le monde, depuis la mort, accroupi.
-    pub(crate) fn kiroku_tick(&mut self, dim: u8) {
+    pub(crate) fn kiroku_tick(&mut self, dim: shared::terre::Terre) {
         for c in self.clients.values_mut().filter(|c| c.ready && c.dim == dim) {
             c.kiroku.add(k::PLAY_TIME, 1);
             c.kiroku.add(k::TOTAL_WORLD_TIME, 1);

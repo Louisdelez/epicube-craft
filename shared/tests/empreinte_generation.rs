@@ -9,7 +9,7 @@ fn empreinte() -> u64 {
         h ^= v;
         h = h.wrapping_mul(0x0000_0100_0000_01B3);
     };
-    for (dim, seed, cx, cz) in [(0u8, Seed::current(424242), 0, 0), (0, Seed::current(424242), 3, -2), (0, Seed::current(7), -5, 9), (0, Seed::current(12345), 40, 41), (1, Seed::current(7), 2, 2), (2, Seed::current(7), -1, 3)] {
+    for (dim, seed, cx, cz) in [(0u32, Seed::current(424242), 0, 0), (0, Seed::current(424242), 3, -2), (0, Seed::current(7), -5, 9), (0, Seed::current(12345), 40, 41), (1, Seed::current(7), 2, 2), (2, Seed::current(7), -1, 3)] {
         let c = generate(dim, seed, cx, cz);
         let bytes = c.encode();
         mix(bytes.len() as u64);

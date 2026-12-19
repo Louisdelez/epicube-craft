@@ -110,7 +110,7 @@ pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
 
 impl Server {
     /// Ou se tient ce que charge le yagi, s'il est encore la et chargeable.
-    fn ram_target(&self, c: Cible, players: &[(u32, Vec3, Option<u16>, bool)], scene: &compagnons::Scene) -> Option<(Vec3, f64)> {
+    fn ram_target(&self, c: Cible, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], scene: &compagnons::Scene) -> Option<(Vec3, f64)> {
         match c {
             Cible::Player(p) => players.iter().find(|q| q.0 == p && !q.3).map(|q| (q.1, 0.3)),
             Cible::Mob(id) => scene.body(id).map(|b| (b.pos, b.hw)),
@@ -226,7 +226,7 @@ impl crate::tour::Tour<'_> {
     /// Un tick de yagi, avant la vie animale commune : la charge, le grand saut. Renvoie sa vitesse voulue et son
     /// regard quand l'un l'emporte.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn yagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn yagi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
         // En l'air, le grand saut l'emporte.
         if let Some(v) = m.yagi.leap {
             if m.on_ground && m.vel.y <= 0.0 {
@@ -258,7 +258,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// La charge (PrepareRamNearestTarget, RamTarget).
-    fn ram_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    fn ram_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         if m.yagi.ram.is_none() {
             if m.yagi.ram_cd > 0 || m.panic > 0.0 || m.love > 0.0 {
                 return None;

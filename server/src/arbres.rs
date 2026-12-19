@@ -1173,7 +1173,7 @@ mod tests {
             }
         }
         assert_eq!(count(&srv, |b, _| b == LEAVES), 0);
-        let saplings: u32 = srv.drops.iter().filter(|d| d.stack.id == SAPLING as u16).map(|d| d.stack.n as u32).sum();
+        let saplings: u32 = srv.drops.iter().filter(|d| d.stack.id == SAPLING as shared::items::Id).map(|d| d.stack.n as u32).sum();
         assert!((1..=leaves as u32 / 5).contains(&saplings), "{saplings} pousses pour {leaves} feuilles");
     }
 

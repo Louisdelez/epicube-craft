@@ -453,11 +453,11 @@ impl Server {
                 let seed = self.world.graine();
                 let want = crate::outils::snake(&cmd::plain(shared::selecteur::bare(w[4])));
                 let here = match src.dim {
-                    0 => {
+                    d if d != shared::terre::YOMI && !shared::terre::vide(d) => {
                         let p2 = shared::gen::pays_at(seed, p[0], p[2]);
                         return Ok((crate::outils::pays_from(w[4]).ok_or_else(|| format!("Pays inconnu : {}", w[4]))? == p2) as i64);
                     }
-                    1 => format!("{:?}", shared::gen::yomi_biome(seed, p[0], p[2])),
+                    shared::terre::YOMI => format!("{:?}", shared::gen::yomi_biome(seed, p[0], p[2])),
                     _ => format!("{:?}", shared::takama::biome(seed, p[0], p[2])),
                 };
                 Ok((crate::outils::snake(&here) == want) as i64)

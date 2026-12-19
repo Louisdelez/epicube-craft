@@ -5,7 +5,7 @@ use super::*;
 use shared::jingu;
 
 /// Le genre de projectile que voit le client : sa course est renvoyee tous les deux ticks.
-pub(crate) const KIND: u8 = 20;
+pub(crate) const KIND: shared::mobs::Espece = 20;
 
 /// Un oeil en vol.
 pub(crate) struct Eye {
@@ -24,7 +24,7 @@ impl Server {
     /// monde de la generation 1) : l'oeil reste en main.
     pub(crate) fn throw_eye(&mut self, id: u32) -> bool {
         let seed = self.world.graine();
-        if self.dim != 0 || !seed.deep() {
+        if self.dim != shared::terre::JAPON || !seed.deep() {
             return false;
         }
         let Some(c) = self.clients.get(&id).filter(|c| !c.dead && c.held() == Some(jingu::RYUJIN_ME)) else { return false };

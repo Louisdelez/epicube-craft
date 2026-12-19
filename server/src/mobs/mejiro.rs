@@ -49,11 +49,11 @@ pub(crate) struct Mejiro {
 }
 
 /// Les monstres dont il imite la voix (Parrot.MOB_SOUND_MAP) : pas le yurei (l'enderman) ni le gaki, mais le kusare-uma.
-pub(crate) fn imitates(kind: u8) -> bool {
+pub(crate) fn imitates(kind: shared::mobs::Espece) -> bool {
     (mk::hostile(kind) && !matches!(kind, mk::SHADE | mk::GAKI)) || kind == mk::KUSARE_UMA
 }
 
-const IMITATED: [u8; 27] = [mk::KAMAITACHI, mk::KODAMA_MOB, mk::TSUKIMONO, mk::MAKURA, mk::ISHI_MUSHI, mk::TAMA_MUSHI, mk::ZOMBIE, mk::SUNA_ONI, mk::FUNAYUREI, mk::SKELETON, mk::YUKI_BUSHI, mk::DORO_BUSHI, mk::KARE_BUSHI, mk::NUPPEPPO, mk::YAMAUBA, mk::SPIDER, mk::BOMBYX, mk::BRAISIER, mk::WYRM, mk::KUSARE_UMA, mk::OKUBI, mk::YOGAN_NUPPE, mk::GASHADOKURO, mk::YAMA_INOSHISHI, mk::TATARIGAMI, mk::INOSHISHI_BITO, mk::INOSHISHI_MUSHA];
+const IMITATED: [shared::mobs::Espece; 27] = [mk::KAMAITACHI, mk::KODAMA_MOB, mk::TSUKIMONO, mk::MAKURA, mk::ISHI_MUSHI, mk::TAMA_MUSHI, mk::ZOMBIE, mk::SUNA_ONI, mk::FUNAYUREI, mk::SKELETON, mk::YUKI_BUSHI, mk::DORO_BUSHI, mk::KARE_BUSHI, mk::NUPPEPPO, mk::YAMAUBA, mk::SPIDER, mk::BOMBYX, mk::BRAISIER, mk::WYRM, mk::KUSARE_UMA, mk::OKUBI, mk::YOGAN_NUPPE, mk::GASHADOKURO, mk::YAMA_INOSHISHI, mk::TATARIGAMI, mk::INOSHISHI_BITO, mk::INOSHISHI_MUSHA];
 
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
     if m.kind != mk::MEJIRO {
@@ -248,7 +248,7 @@ impl crate::tour::Tour<'_> {
             return;
         }
         let kind = if self.rng.range(0, 800) == 0 {
-            let near: Vec<u8> = scene.bodies.iter().filter(|b| imitates(b.kind) && b.pos.distance(m.pos) <= 20.0).map(|b| b.kind).collect();
+            let near: Vec<shared::mobs::Espece> = scene.bodies.iter().filter(|b| imitates(b.kind) && b.pos.distance(m.pos) <= 20.0).map(|b| b.kind).collect();
             (!near.is_empty()).then(|| near[self.rng.range(0, near.len() as i32) as usize])
         } else if self.rng.range(0, 100_000) == 0 {
             Some(IMITATED[self.rng.range(0, IMITATED.len() as i32) as usize])
@@ -256,7 +256,7 @@ impl crate::tour::Tour<'_> {
             None
         };
         if let Some(k) = kind {
-            self.sound(cell(m.pos), shared::proto::sound::MEJIRO, S_IMITATE + k);
+            self.sound(cell(m.pos), shared::proto::sound::MEJIRO, u8::try_from(k).map_or(0, |k| S_IMITATE + k));
         }
     }
 

@@ -293,8 +293,8 @@ thread_local! {
 }
 
 /// La tuile du haut de la case `slot` (celle du bas est une rangee plus loin).
-pub fn slot_tile(slot: usize) -> u16 {
-    t::DESIGNS + (slot / 32 * 64 + slot % 32) as u16
+pub fn slot_tile(slot: usize) -> shared::blocks::Tile {
+    t::DESIGNS + (slot / 32 * 64 + slot % 32) as shared::blocks::Tile
 }
 
 /// Le rectangle de l'atlas ou l'etoffe d'une banniere (sa couleur de fond, ses motifs) est peinte : u, v du coin
@@ -431,7 +431,7 @@ pub fn shield_icon() -> Option<[[f32; 2]; 4]> {
 /// Les motifs d'une banniere tenue ou tombee : son etoffe, posee sur le modele plat de l'objet (meme repere que
 /// `push_item` : `origin` le centre du modele, `size` sa largeur en blocs). Et ceux d'un bouclier pare d'une
 /// banniere : l'etoffe sur sa planche.
-pub fn push_item_cloth(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, id: u16, art: u64, light: [u8; 4]) {
+pub fn push_item_cloth(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, id: shared::blocks::Tile, art: u64, light: [u8; 4]) {
     if art == 0 {
         return;
     }

@@ -159,7 +159,7 @@ impl Server {
     /// Une contree ou le feu se consume plus vite (EnvironmentAttributes.INCREASED_FIRE_BURNOUT).
     pub(crate) fn humid(&self, p: [i32; 3]) -> bool {
         use shared::gen::Pays::*;
-        self.dim == 0 && matches!(shared::gen::pays_at(self.world.graine(), p[0], p[2]), Jungle | BambooJungle | MushroomFields | Swamp | MangroveSwamp | SnowySlopes | FrozenPeaks | JaggedPeaks)
+        shared::terre::jour(self.dim) && matches!(shared::gen::pays_at(self.world.graine(), p[0], p[2]), Jungle | BambooJungle | MushroomFields | Swamp | MangroveSwamp | SnowySlopes | FrozenPeaks | JaggedPeaks)
     }
 
     /// Le feu ronge le bloc `q` : il part en fumee, ou prend feu ; l'explosif s'amorce.
@@ -254,7 +254,7 @@ mod tests {
         };
         // Une bougie sur le sol, puis trois autres dans la meme case ; la cinquieme n'y entre pas, et ne tient pas
         // sur des bougies.
-        hold(&mut srv, Some(Stack::new(blue as u16, 8)));
+        hold(&mut srv, Some(Stack::new(blue as shared::items::Id, 8)));
         assert!(srv.place(1, c, up));
         assert_eq!(srv.world.get(up), Some((blue, 0)));
         for n in 1..4u8 {
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(srv.world.get(above), Some((AIR, 0)));
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(4));
         // Une bougie d'une autre cire ne se mele pas aux bleues.
-        hold(&mut srv, Some(Stack::new(ROSOKU as u16, 2)));
+        hold(&mut srv, Some(Stack::new(ROSOKU as shared::items::Id, 2)));
         srv.world.set(up, blue, 0);
         assert!(!srv.place(1, up, above));
         assert_eq!(srv.world.get(up), Some((blue, 0)));
@@ -281,7 +281,7 @@ mod tests {
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::CANDLE, pitch: 1, .. })));
         // Une de plus sur des bougies allumees : elles le restent.
         srv.world.set(up, blue, 1 | CANDLE_LIT);
-        hold(&mut srv, Some(Stack::new(blue as u16, 1)));
+        hold(&mut srv, Some(Stack::new(blue as shared::items::Id, 1)));
         assert!(srv.place(1, up, above));
         assert_eq!(srv.world.get(up), Some((blue, 2 | CANDLE_LIT)));
         // La main vide les mouche ; eteintes, elle n'y fait rien.
@@ -307,15 +307,15 @@ mod tests {
         // Cassees, elles rendent autant de bougies.
         srv.drops.clear();
         srv.break_block(up, true);
-        let got: u32 = srv.drops.iter().filter(|d| d.stack.id == blue as u16).map(|d| d.stack.n as u32).sum();
+        let got: u32 = srv.drops.iter().filter(|d| d.stack.id == blue as shared::items::Id).map(|d| d.stack.n as u32).sum();
         assert_eq!(got, 3);
         // Sans appui dessous, elles tombent ; on n'en pose pas en l'air.
-        hold(&mut srv, Some(Stack::new(ROSOKU as u16, 2)));
+        hold(&mut srv, Some(Stack::new(ROSOKU as shared::items::Id, 2)));
         assert!(srv.place(1, c, up));
         srv.drops.clear();
         srv.break_block(c, false);
         assert_eq!(srv.world.get(up), Some((AIR, 0)));
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == ROSOKU as u16).count(), 1);
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == ROSOKU as shared::items::Id).count(), 1);
         let side = [c[0] + 1, c[1], c[2]];
         assert!(!srv.place(1, side, [c[0], c[1], c[2]]), "pas d'appui sous la case");
     }

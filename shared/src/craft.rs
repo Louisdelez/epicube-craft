@@ -1,6 +1,7 @@
 //! Recettes d'artisanat, cuisson et combustibles.
 use crate::blocks::*;
 use crate::items::*;
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 pub struct Recipe {
@@ -15,7 +16,7 @@ pub struct Recipe {
     pub shapeless: bool,
     /// Les variantes d'une meme recette (teindre une fourrure de n'importe quelle couleur) partagent un groupe
     /// (0 : aucun) ; la liste des recettes n'en montre qu'une.
-    pub group: u16,
+    pub group: u32,
 }
 
 /// Les familles d'ingredients (les etiquettes d'objets de Minecraft) : dans une recette, le numero d'une famille
@@ -145,7 +146,7 @@ fn add_any(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8) {
 }
 
 /// Une variante sans forme d'une recette de groupe.
-fn add_variant(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8, group: u16) {
+fn add_variant(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8, group: u32) {
     v.push(Recipe { w: ingredients.len(), h: 1, cells: ingredients.to_vec(), out, n, shapeless: true, group });
 }
 
@@ -190,7 +191,7 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     for c in 0..dyes::COUNT {
         let first = if c == dyes::WHITE { dyes::LIGHT_GRAY } else { dyes::WHITE };
         for w in std::iter::once(first).chain((0..dyes::COUNT).filter(|w| *w != c && *w != first)) {
-            add_variant(v, &[dye(c), wool(w) as Id], wool(c) as Id, 1, 1 + c as u16);
+            add_variant(v, &[dye(c), wool(w) as Id], wool(c) as Id, 1, 1 + c as u32);
         }
     }
     // Le mosen (les tapis) : deux fourrures cote a cote en font trois ; une teinture et un mosen d'une autre couleur,
@@ -199,7 +200,7 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
         add(v, &["FF"], &[('F', wool(c) as Id)], dyes::carpet(c) as Id, 3);
         let first = if c == dyes::WHITE { dyes::LIGHT_GRAY } else { dyes::WHITE };
         for w in std::iter::once(first).chain((0..dyes::COUNT).filter(|w| *w != c && *w != first)) {
-            add_variant(v, &[dye(c), dyes::carpet(w) as Id], dyes::carpet(c) as Id, 1, 17 + c as u16);
+            add_variant(v, &[dye(c), dyes::carpet(w) as Id], dyes::carpet(c) as Id, 1, 17 + c as u32);
         }
     }
     // Les parois shoji teintes (le verre teinte) : huit parois autour d'une teinture. Les cloisons teintes (les
@@ -232,7 +233,7 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     for c in 0..dyes::COUNT {
         let target = crate::jubako::block(Some(c));
         for w in std::iter::once(None).chain((0..dyes::COUNT).filter(|w| *w != c).map(Some)) {
-            add_variant(v, &[dye(c), crate::jubako::block(w) as Id], target as Id, 1, 49 + c as u16);
+            add_variant(v, &[dye(c), crate::jubako::block(w) as Id], target as Id, 1, 49 + c as u32);
         }
     }
     // G7 : le kinchaku, une ficelle sur un cuir ; une teinture et une bourse d'une autre couleur (ou nue), une bourse
@@ -241,14 +242,14 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     for c in 0..dyes::COUNT {
         let target = crate::kinchaku::of_color(c);
         for w in std::iter::once(crate::kinchaku::KINCHAKU).chain((0..dyes::COUNT).filter(|w| *w != c).map(crate::kinchaku::of_color)) {
-            add_variant(v, &[dye(c), w], target, 1, 65 + c as u16);
+            add_variant(v, &[dye(c), w], target, 1, 65 + c as u32);
         }
     }
     // G7 : une teinture et un demi-bloc (ou des marches) de fourrure d'une autre couleur (dye_*_wool_slab).
     for c in 0..dyes::COUNT {
         for w in (0..dyes::COUNT).filter(|w| *w != c) {
-            add_variant(v, &[dye(c), dyes::wool_slab(w) as Id], dyes::wool_slab(c) as Id, 1, 82 + c as u16);
-            add_variant(v, &[dye(c), dyes::wool_stairs(w) as Id], dyes::wool_stairs(c) as Id, 1, 98 + c as u16);
+            add_variant(v, &[dye(c), dyes::wool_slab(w) as Id], dyes::wool_slab(c) as Id, 1, 82 + c as u32);
+            add_variant(v, &[dye(c), dyes::wool_stairs(w) as Id], dyes::wool_stairs(c) as Id, 1, 98 + c as u32);
         }
     }
     // G7 : le zabuton, trois demi-blocs de fourrure en ligne (cushion) ; une teinture et un zabuton d'une autre
@@ -256,7 +257,7 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     for c in 0..dyes::COUNT {
         add(v, &["FFF"], &[('F', dyes::wool_slab(c) as Id)], crate::zabuton::of_color(c), 1);
         for w in (0..dyes::COUNT).filter(|w| *w != c) {
-            add_variant(v, &[dye(c), crate::zabuton::of_color(w)], crate::zabuton::of_color(c), 1, 114 + c as u16);
+            add_variant(v, &[dye(c), crate::zabuton::of_color(w)], crate::zabuton::of_color(c), 1, 114 + c as u32);
         }
     }
     // G10 : le furoshiki, trois cuirs sur une fourrure entre deux parois shoji (*_harness) ; une teinture et un
@@ -265,7 +266,7 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     for c in 0..dyes::COUNT {
         add(v, &["LLL", "GWG"], &[('L', LEATHER), ('G', GLASS as Id), ('W', dyes::wool(c) as Id)], crate::momen::harness(c), 1);
         for w in (0..dyes::COUNT).filter(|w| *w != c) {
-            add_variant(v, &[dye(c), crate::momen::harness(w)], crate::momen::harness(c), 1, 130 + c as u16);
+            add_variant(v, &[dye(c), crate::momen::harness(w)], crate::momen::harness(c), 1, 130 + c as u32);
         }
     }
     add(v, &["TTT", "TST", "TTT"], &[('T', YUREI_TEAR), ('S', SOUL_SAND as Id)], crate::momen::HOSHI_MOMEN as Id, 1);
@@ -273,7 +274,7 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     for c in 0..dyes::COUNT {
         let first = if c == dyes::WHITE { dyes::LIGHT_GRAY } else { dyes::WHITE };
         for w in std::iter::once(first).chain((0..dyes::COUNT).filter(|w| *w != c && *w != first)) {
-            add_variant(v, &[dye(c), dyes::futon(w) as Id], dyes::futon(c) as Id, 1, 33 + c as u16);
+            add_variant(v, &[dye(c), dyes::futon(w) as Id], dyes::futon(c) as Id, 1, 33 + c as u32);
         }
     }
     // La natte goza (le lit de paille) : trois bottes de wara en ligne en font quatre.
@@ -759,6 +760,82 @@ fn builtin() -> &'static [Recipe] {
     })
 }
 
+/// Les index de la liste des recettes : une grille, un objet tenu ou voulu trouvent leurs recettes sans parcourir la
+/// liste, qu'elle en compte mille ou cent mille.
+struct Index {
+    /// Les recettes ou chaque objet (ou famille) est ingredient.
+    avec: HashMap<Id, Vec<u32>>,
+    /// Celles que chaque ingredient fait trouver : l'ingredient le plus rare de chacune.
+    par: HashMap<Id, Vec<u32>>,
+    /// Celles qui donnent chaque objet.
+    donne: HashMap<Id, Vec<u32>>,
+}
+
+impl Index {
+    fn new(all: &[Recipe]) -> Index {
+        let mut avec: HashMap<Id, Vec<u32>> = HashMap::new();
+        let mut donne: HashMap<Id, Vec<u32>> = HashMap::new();
+        for (i, r) in all.iter().enumerate() {
+            donne.entry(r.out).or_default().push(i as u32);
+            for &c in r.cells.iter().filter(|c| **c != 0) {
+                let v = avec.entry(c).or_default();
+                if v.last() != Some(&(i as u32)) {
+                    v.push(i as u32);
+                }
+            }
+        }
+        let mut par: HashMap<Id, Vec<u32>> = HashMap::new();
+        for (i, r) in all.iter().enumerate() {
+            if let Some(c) = r.cells.iter().filter(|c| **c != 0).min_by_key(|c| avec[*c].len()) {
+                par.entry(*c).or_default().push(i as u32);
+            }
+        }
+        Index { avec, par, donne }
+    }
+}
+
+/// L'index de la liste du moment, refait quand elle change (les mods, les pays).
+fn index() -> std::sync::Arc<Index> {
+    type Garde = Option<(usize, std::sync::Arc<Index>)>;
+    static INDEX: std::sync::RwLock<Garde> = std::sync::RwLock::new(None);
+    let all = recipes();
+    let of = all.as_ptr() as usize;
+    if let Some((_, i)) = INDEX.read().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|(o, _)| *o == of) {
+        return i.clone();
+    }
+    let i = std::sync::Arc::new(Index::new(all));
+    *INDEX.write().unwrap_or_else(|e| e.into_inner()) = Some((of, i.clone()));
+    i
+}
+
+/// Cet objet et les familles dont il est : tout ce qu'une recette peut nommer pour le prendre.
+fn noms_de(id: Id) -> impl Iterator<Item = Id> {
+    std::iter::once(id).chain(families().iter().copied().filter(move |f| *f != id && fits(*f, id)))
+}
+
+/// Les rangs des recettes que `table` range sous l'un de ces objets, dans l'ordre de la liste.
+fn rangs(table: &HashMap<Id, Vec<u32>>, ids: &[Id]) -> Vec<u32> {
+    let mut v: Vec<u32> = ids.iter().filter(|id| **id != 0).flat_map(|id| noms_de(*id)).filter_map(|n| table.get(&n)).flatten().copied().collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// Les recettes ou cet objet entre.
+pub fn avec(id: Id) -> Vec<usize> {
+    rangs(&index().avec, &[id]).into_iter().map(|i| i as usize).collect()
+}
+
+/// Les recettes que ces objets peuvent faire trouver : aucune autre n'est faisable avec eux seuls.
+pub fn possibles(ids: &[Id]) -> Vec<usize> {
+    rangs(&index().par, ids).into_iter().map(|i| i as usize).collect()
+}
+
+/// Les recettes qui donnent cet objet.
+pub fn pour(out: Id) -> Vec<usize> {
+    index().donne.get(&out).map_or(Vec::new(), |v| v.iter().map(|i| *i as usize).collect())
+}
+
 /// Cherche la recette posee dans une grille 3x3 (9 cases), a n'importe quelle position, miroir compris.
 pub fn match_grid(grid: &[Slot]) -> Option<&'static Recipe> {
     let id = |x: usize, y: usize| grid[y * 3 + x].map(|s| s.id).unwrap_or(0);
@@ -778,7 +855,8 @@ pub fn match_grid(grid: &[Slot]) -> Option<&'static Recipe> {
     }
     let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
     let laid: Vec<Id> = grid.iter().flatten().map(|s| s.id).collect();
-    recipes().iter().find(|r| {
+    let all = recipes();
+    possibles(&laid).into_iter().map(|i| &all[i]).find(|r| {
         if r.shapeless {
             return same_set(&r.cells, &laid);
         }
@@ -829,7 +907,7 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
         let max = max_dur(a.id);
         if a.id == b.id && max > 0 && a.n == 1 && b.n == 1 {
             let dur = (a.dur as u32 + b.dur as u32 + max as u32 / 20).min(max as u32) as u16;
-            return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 });
+            return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0, plus: 0 });
         }
     }
     // Une banniere a motifs et une banniere nue de la meme couleur : la copie.
@@ -1082,7 +1160,7 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
 }
 
 pub fn smelt(id: Id) -> Option<Id> {
-    if let Some(out) = crate::mods::content().smelts.iter().find(|d| d.input == id).map(|d| d.out) {
+    if let Some(out) = crate::mods::smelt_of(id) {
         return Some(out);
     }
     // Les outils, armes et armures de fer, d'or et d'akagane fondent en une pepite.
@@ -1289,10 +1367,10 @@ mod tests {
         // Deux pioches usees se fondent en une, avec 5 % de bonus ; jamais au-dela du neuf.
         let pick = tool_id(PICK, 2);
         let mut g: Vec<Slot> = vec![None; 9];
-        g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 });
-        g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 });
-        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 }));
-        g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0 });
+        g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0, plus: 0 });
+        g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0, plus: 0 });
+        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0, plus: 0 }));
+        g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE, art: 0, name: 0, rights: 0, plus: 0 });
         assert_eq!(result(&g).map(|s| s.dur), Some(250));
         // Le lingot de tamahagane : quatre eclats et quatre lingots d'or, sans forme.
         let g = grid([TAMA_SHARD, GOLD_INGOT, TAMA_SHARD, GOLD_INGOT, 0, GOLD_INGOT, TAMA_SHARD, GOLD_INGOT, TAMA_SHARD]);
@@ -1566,7 +1644,7 @@ mod tests {
             }
         }
         // Une recette par couleur dans le livre : les variantes partagent leur groupe.
-        let groups: std::collections::HashSet<u16> = recipes().iter().filter(|r| r.group != 0).map(|r| r.group).collect();
+        let groups: std::collections::HashSet<u32> = recipes().iter().filter(|r| r.group != 0).map(|r| r.group).collect();
         assert_eq!(groups.len(), 145, "seize fourrures, seize mosen, seize futons, seize jūbako, seize kinchaku, l'ayashii-jiru, seize demi-blocs et seize marches de fourrure, seize zabuton, seize furoshiki");
         // G10 : le furoshiki et le hoshi-momen.
         assert_eq!(out([LEATHER, LEATHER, LEATHER, GLASS as Id, wool(dyes::RED) as Id, GLASS as Id, 0, 0, 0]), Some((crate::momen::harness(dyes::RED), 1)));
@@ -1579,9 +1657,9 @@ mod tests {
         g[0] = Some(Stack { art: 77, ..Stack::new(jb, 1) });
         g[4] = Some(Stack::new(dye(dyes::RED), 1));
         assert_eq!(result(&g), Some(Stack { art: 77, ..Stack::new(crate::jubako::block(Some(dyes::RED)) as Id, 1) }));
-        assert!(recipes().iter().filter(|r| r.group == 33 + dyes::RED as u16).all(|r| r.out == dyes::futon(dyes::RED) as Id));
-        assert!(recipes().iter().filter(|r| r.group == 1 + dyes::RED as u16).all(|r| r.out == wool(dyes::RED) as Id));
-        assert!(recipes().iter().filter(|r| r.group == 17 + dyes::RED as u16).all(|r| r.out == dyes::carpet(dyes::RED) as Id));
+        assert!(recipes().iter().filter(|r| r.group == 33 + dyes::RED as u32).all(|r| r.out == dyes::futon(dyes::RED) as Id));
+        assert!(recipes().iter().filter(|r| r.group == 1 + dyes::RED as u32).all(|r| r.out == wool(dyes::RED) as Id));
+        assert!(recipes().iter().filter(|r| r.group == 17 + dyes::RED as u32).all(|r| r.out == dyes::carpet(dyes::RED) as Id));
         // D5e : le mosen (2 fourrures → 3, reteint un par un), les parois shoji teintes (8 autour d'une teinture → 8)
         // et les cloisons teintes (6 parois teintes → 16, ou 8 cloisons autour d'une teinture → 8).
         let (red, blue) = (dyes::RED, dyes::BLUE);

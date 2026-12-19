@@ -10,13 +10,13 @@ use super::art::noise2;
 use super::natif::Art;
 
 /// Les seize images du feu (rangee 26 de la quatrieme page, libre jusque-la).
-pub const FIRE0: u16 = 3904;
+pub const FIRE0: shared::blocks::Tile = 3904;
 /// Les seize images de l'onibi, a la suite.
-pub const ONIBI0: u16 = 3920;
+pub const ONIBI0: shared::blocks::Tile = 3920;
 /// Le nombre d'images, autant par seconde : une boucle par seconde.
-pub const FRAMES: u16 = 16;
+pub const FRAMES: shared::blocks::Tile = 16;
 /// Les dessins des particules (rangee 27).
-pub const SPRITE0: u16 = 3936;
+pub const SPRITE0: shared::blocks::Tile = 3936;
 
 /// Les tons du feu, du plus sombre (le bout des langues) au plus clair (le coeur, en bas).
 pub const FIRE_TONES: [u32; 5] = [0x9A2410, 0xD8461A, 0xF07A22, 0xF8B23A, 0xFFE58A];
@@ -94,26 +94,26 @@ fn clean(cls: &mut [u8], n: usize) {
 /// Les dessins des particules, dans l'ordre de leurs tuiles (a partir de `SPRITE0`).
 pub mod s {
     /// La fumee, de la plus petite (0) a la plus grande (7).
-    pub const PUFF: u16 = 0;
-    pub const FLAME: u16 = 8;
-    pub const SOUL: u16 = 9;
+    pub const PUFF: shared::blocks::Tile = 0;
+    pub const FLAME: shared::blocks::Tile = 8;
+    pub const SOUL: shared::blocks::Tile = 9;
     /// Une flamme grise que la couleur de la particule teinte.
-    pub const FLAME_GRAY: u16 = 10;
-    pub const LAVA: u16 = 11;
-    pub const DRIP: u16 = 12;
-    pub const SPLASH: u16 = 13;
-    pub const BUBBLE: u16 = 14;
-    pub const HEART: u16 = 15;
-    pub const DARK_HEART: u16 = 16;
-    pub const NOTE: u16 = 17;
-    pub const SPARK: u16 = 18;
-    pub const SWIRL: u16 = 19;
-    pub const LEAF: u16 = 20;
-    pub const PETAL: u16 = 21;
-    pub const GLYPH: u16 = 22;
-    pub const SNOW: u16 = 23;
-    pub const ASH: u16 = 24;
-    pub const COUNT: u16 = 25;
+    pub const FLAME_GRAY: shared::blocks::Tile = 10;
+    pub const LAVA: shared::blocks::Tile = 11;
+    pub const DRIP: shared::blocks::Tile = 12;
+    pub const SPLASH: shared::blocks::Tile = 13;
+    pub const BUBBLE: shared::blocks::Tile = 14;
+    pub const HEART: shared::blocks::Tile = 15;
+    pub const DARK_HEART: shared::blocks::Tile = 16;
+    pub const NOTE: shared::blocks::Tile = 17;
+    pub const SPARK: shared::blocks::Tile = 18;
+    pub const SWIRL: shared::blocks::Tile = 19;
+    pub const LEAF: shared::blocks::Tile = 20;
+    pub const PETAL: shared::blocks::Tile = 21;
+    pub const GLYPH: shared::blocks::Tile = 22;
+    pub const SNOW: shared::blocks::Tile = 23;
+    pub const ASH: shared::blocks::Tile = 24;
+    pub const COUNT: shared::blocks::Tile = 25;
 }
 
 const D: u32 = 0x8A8A8A;
@@ -164,7 +164,7 @@ fn grow(g: &Grid, res: usize) -> Art {
 
 /// Une bouffee de fumee de rayon `r` (en points) : bord ombre en bas a droite, eclat en haut a gauche, contour un peu
 /// irregulier.
-fn puff(k: u16) -> Grid {
+fn puff(k: shared::blocks::Tile) -> Grid {
     let r = [0.8, 1.6, 2.6, 3.0, 3.6, 4.2, 4.9, 5.6][k as usize];
     paint(|x, y| {
         let d = (x * x + y * y).sqrt();
@@ -264,7 +264,7 @@ const GLYPH_MAP: [&str; 16] = [
 ];
 
 /// Le dessin `k` des particules (voir `s`) a la resolution `res`.
-pub fn sprite(k: u16, res: usize) -> Art {
+pub fn sprite(k: shared::blocks::Tile, res: usize) -> Art {
     let gray = [('d', D), ('m', M), ('l', L), ('w', W)];
     let g = match k {
         0..=7 => puff(k),
@@ -467,7 +467,7 @@ mod tests {
             assert!((0..16).all(|x| a.px[x] == 0 || k == s::FLAME), "dessin {k} touche le haut");
         }
         // La fumee grossit d'une taille a la suivante.
-        let full = |k: u16| sprite(k, 16).px.iter().filter(|p| **p != 0).count();
+        let full = |k: shared::blocks::Tile| sprite(k, 16).px.iter().filter(|p| **p != 0).count();
         assert!((0..7).all(|k| full(k) < full(k + 1)));
     }
 
@@ -502,7 +502,7 @@ mod tests {
             put(&fire(ONIBI_TONES, 32, f as u32, 9), f, 2);
         }
         for k in 0..s::COUNT as usize {
-            put(&sprite(k as u16, 16), k % cols, 3 + k / cols);
+            put(&sprite(k as shared::blocks::Tile, 16), k % cols, 3 + k / cols);
         }
         for (i, c) in [&TORCH, &COPPER, &SOUL, &SIGNAL_ON, &SIGNAL_OFF].iter().enumerate() {
             put(&torch(c, 16), i * 2, 5);

@@ -41,7 +41,7 @@ fn the_web_holds_what_falls_in() {
     srv.spawn_mob(mk::COW, Vec3::new(4.5, 208.0, 4.5), 1.0, 10.0);
     srv.spawn_mob(mk::SPIDER, Vec3::new(10.5, 208.0, 10.5), 1.0, 16.0);
     ticks(&mut srv, 20);
-    let y = |k: u8, srv: &Server| srv.mobs.iter().find(|m| m.kind == k).unwrap().pos.y;
+    let y = |k: shared::mobs::Espece, srv: &Server| srv.mobs.iter().find(|m| m.kind == k).unwrap().pos.y;
     assert!(y(mk::COW, &srv) > 207.7, "la vache reste prise : {}", y(mk::COW, &srv));
     assert!(y(mk::SPIDER, &srv) < 205.0, "la tsuchigumo tombe : {}", y(mk::SPIDER, &srv));
 }
@@ -99,7 +99,7 @@ fn a_head_gives_the_drum_its_voice() {
         ServerMsg::Sound { kind, pitch, .. } => Some((kind, pitch)),
         _ => None,
     }).collect();
-    assert!(heard.contains(&(shared::proto::sound::HEAD_VOICE, mk::SKELETON)), "{heard:?}");
+    assert!(heard.contains(&(shared::proto::sound::HEAD_VOICE, mk::SKELETON as u8)), "{heard:?}");
     srv.world.set([4, 201, 4], STONE, 0);
     srv.drum([4, 200, 4], 3);
     assert!(!rx.try_iter().any(|m| matches!(m, ServerMsg::Sound { .. })));

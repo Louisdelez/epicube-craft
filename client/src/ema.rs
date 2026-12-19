@@ -63,7 +63,7 @@ pub fn set_colors(img: &Img, models: &[Model]) {
 }
 
 /// Les deux couleurs de l'ema d'une creature (0 a 1).
-pub fn colors(kind: u8) -> [[f32; 3]; 2] {
+pub fn colors(kind: shared::mobs::Espece) -> [[f32; 3]; 2] {
     let c = COLORS.read().ok().and_then(|c| c.get(kind as usize).copied()).unwrap_or([[200, 200, 200], [90, 90, 90]]);
     c.map(|v| v.map(|x| x as f32 / 255.0))
 }

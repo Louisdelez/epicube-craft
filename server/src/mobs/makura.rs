@@ -79,7 +79,7 @@ impl Server {
 
     /// La venue des makura-gaeshi (PhantomSpawner), a appeler a chaque tick du monde du dessus.
     pub(crate) fn makura_spawner(&mut self) {
-        if self.dim != 0 || !self.game.on(shared::gamerules::SPAWN_PHANTOMS) || self.rules.difficulty == shared::rules::PEACEFUL {
+        if self.dim != shared::terre::JAPON || !self.game.on(shared::gamerules::SPAWN_PHANTOMS) || self.rules.difficulty == shared::rules::PEACEFUL {
             return;
         }
         self.makura_tick -= 1;
@@ -93,7 +93,7 @@ impl Server {
         let tired: Vec<([i32; 3], u32)> = self
             .clients
             .values()
-            .filter(|c| c.ready && !c.dead && c.dim == 0 && c.mode != shared::rules::SPECTATOR)
+            .filter(|c| c.ready && !c.dead && c.dim == shared::terre::JAPON && c.mode != shared::rules::SPECTATOR)
             .map(|c| ([c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32], c.rest))
             .collect();
         for (p, rest) in tired {
@@ -121,7 +121,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick de makura-gaeshi.
-    pub(super) fn makura_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], day: bool, acts: &mut Vec<Act>) {
+    pub(super) fn makura_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], day: bool, acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         // La proie : gardee tant qu'elle peut etre attaquee ; sinon, une recherche tous les 60 ticks.
         let had = m.target;
@@ -132,7 +132,7 @@ impl crate::tour::Tour<'_> {
             } else {
                 m.makura.scan = SCAN;
                 let eye = m.pos + Vec3::Y * h * 0.5;
-                let mut near: Vec<&(u32, Vec3, Option<u16>, bool)> = players
+                let mut near: Vec<&(u32, Vec3, Option<shared::items::Id>, bool)> = players
                     .iter()
                     .filter(|p| !p.3 && (p.1.x - m.pos.x).abs() <= 16.0 + hw && (p.1.z - m.pos.z).abs() <= 16.0 + hw && (p.1.y - m.pos.y).abs() <= 64.0 + h)
                     .filter(|p| p.1.distance(m.pos) <= 64.0 && shared::path::sees(&self.srv.world, eye, p.1 + Vec3::Y * 1.62))

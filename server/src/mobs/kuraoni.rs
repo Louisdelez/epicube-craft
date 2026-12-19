@@ -45,7 +45,7 @@ const HEAR: f64 = 16.0;
 pub(crate) const MOB: u32 = 1 << 31;
 
 /// Les creatures qu'il peut prendre pour proie : toutes, sauf lui-meme, le yoroi-kake et le cristal.
-pub(crate) fn prey_kind(kind: u8) -> bool {
+pub(crate) fn prey_kind(kind: shared::mobs::Espece) -> bool {
     !matches!(kind, mk::KURAONI | mk::YOROI_KAKE | mk::REISEKI)
 }
 
@@ -258,7 +258,7 @@ impl Server {
 impl crate::tour::Tour<'_> {
     /// Un tick de Kuraoni, avant sa marche : sous terre, ses oreilles, son flair, sa colere, son rugissement, son cri,
     /// l'obscurite. Il choisit sa proie lui-meme (`m.target`).
-    pub(super) fn kuraoni_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], scene: &super::compagnons::Scene, acts: &mut Vec<Act>) {
+    pub(super) fn kuraoni_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], scene: &super::compagnons::Scene, acts: &mut Vec<Act>) {
         let tick = self.srv.tick;
         let at = cell(m.pos);
         m.unseen = 0;
@@ -627,7 +627,7 @@ mod tests {
         srv.spawn_mob(mk::KURAONI, Vec3::new(0.5, y, 0.5), 0.0, 500.0);
         srv.mobs.iter_mut().find(|m| m.id == id).unwrap().hp = 0.0;
         run(&mut srv, 1);
-        assert!(srv.drops.iter().any(|d| d.stack.id == shared::sasayaki::HAHA as u16));
+        assert!(srv.drops.iter().any(|d| d.stack.id == shared::sasayaki::HAHA as shared::items::Id));
     }
 
     /// D13j : le sakebi-goke de la profondeur, au quatrieme avertissement, l'appelle ; pas un second a 48 blocs.

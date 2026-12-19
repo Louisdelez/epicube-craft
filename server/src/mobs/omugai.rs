@@ -80,7 +80,7 @@ fn water(world: &World, p: Vec3) -> bool {
 }
 
 /// Ce qu'un poisson rend de vie a l'omugai : deux fois ce qu'il nourrit (un seau, comme son poisson).
-pub(crate) fn heal_of(id: u16) -> f64 {
+pub(crate) fn heal_of(id: shared::items::Id) -> f64 {
     let fish = items::fish_bucket(id).map_or(id, |k| match k {
         mk::FUGU => items::FUGU,
         mk::SAKE => items::RAW_SAKE,
@@ -310,7 +310,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// Un tick d'omugai ; `rider` : son cavalier, s'il en a un.
-    pub(super) fn omugai_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<&montures::Rider>, acts: &mut Vec<Act>) {
+    pub(super) fn omugai_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], rider: Option<&montures::Rider>, acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         let k = if m.age < 0.0 { 0.5 } else { 1.0 };
         let (hw, h) = (hw * k, h * k);
@@ -448,7 +448,7 @@ impl crate::tour::Tour<'_> {
         // Un poisson tenu a 10 blocs : il le suit.
         if goal.is_none() {
             // Le mort-vivant ne suit que le fugu.
-            let fishy = |h: Option<u16>| h.is_some_and(|h| if undead { matches!(h, items::FUGU | items::FUGU_BUCKET) } else { mk::food(mk::OMUGAI, h) });
+            let fishy = |h: Option<shared::items::Id>| h.is_some_and(|h| if undead { matches!(h, items::FUGU | items::FUGU_BUCKET) } else { mk::food(mk::OMUGAI, h) });
             if let Some(p) = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < 10.0 && scene.hands.get(&p.0).is_some_and(|h| fishy(h.0) || fishy(h.1))).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))) {
                 goal = Some((p.1 + Vec3::Y * 0.6, if p.1.distance(m.pos) > 2.5 { FOLLOW } else { 0.0 }));
             }
@@ -628,7 +628,7 @@ mod tests {
         srv.clients.insert(1, cl);
     }
 
-    fn hold(srv: &mut Server, id: u16, n: u8) {
+    fn hold(srv: &mut Server, id: shared::items::Id, n: u8) {
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(id, n));
     }
 

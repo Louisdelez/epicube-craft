@@ -120,7 +120,7 @@ pub const LEAVES_HOLLOW: u8 = 2;
 pub const GLASS_MARK: u8 = 16;
 
 /// Les tuiles qui peuvent tourner : leur dessin n'a ni haut ni bas.
-pub(crate) fn turnable(tile: u16) -> bool {
+pub(crate) fn turnable(tile: shared::blocks::Tile) -> bool {
     static SET: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
     let set = SET.get_or_init(|| {
         let mut tiles = vec![
@@ -201,7 +201,7 @@ fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3],
     ((s * 255 / 60) as u8, (b * 255 / 60) as u8, TERRAIN + occ * AO_STEP)
 }
 
-fn quad(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, color: [[u8; 4]; 4], light: [[u8; 4]; 4]) {
+fn quad(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: shared::blocks::Tile, color: [[u8; 4]; 4], light: [[u8; 4]; 4]) {
     quad_r(v, i, pos, tile, 0, color, light);
 }
 
@@ -252,7 +252,7 @@ fn coral(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], c: shared::sango::Cora
 /// de sa tuile (lignes 6 a 16), son dessus la flamme (lignes 6 et 7). Au sol, debout au milieu ; contre un mur
 /// (`attach` : la direction du mur), son pied a 3,5 seiziemes du bas contre le mur, penchee de 22,5 degres vers le
 /// dehors (comme la torche murale de Minecraft).
-fn torch(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], attach: [i32; 3], tl: u16, light: [u8; 4]) {
+fn torch(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], attach: [i32; 3], tl: shared::blocks::Tile, light: [u8; 4]) {
     let [wx, wy, wz] = w;
     let (base, out, up, side) = if attach[1] == 0 {
         let a = [attach[0] as f32, 0.0, attach[2] as f32];
@@ -308,7 +308,7 @@ const TURN: [usize; 4] = [0, 2, 1, 3];
 
 /// Comme `quad`, la texture tournee de `rot` quarts de tour.
 #[allow(clippy::too_many_arguments)]
-fn quad_r(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, rot: usize, color: [[u8; 4]; 4], light: [[u8; 4]; 4]) {
+fn quad_r(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: shared::blocks::Tile, rot: usize, color: [[u8; 4]; 4], light: [[u8; 4]; 4]) {
     let (u0, v0) = tile_uv(tile);
     let s = 1.0 / 32.0 - 2.0 * INSET;
     let base = v.len() as u32;
@@ -331,7 +331,7 @@ fn quad_r(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, rot
 
 /// Un plan qui ne montre qu'une partie de sa tuile : `part` = (gauche, haut, largeur, hauteur), en fraction de tuile.
 /// Sert aux petites pieces en croix (la meche et la flamme d'une bougie), dessinees a la meme echelle que les blocs.
-fn quad_part(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, part: [f32; 4], light: [u8; 4]) {
+fn quad_part(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: shared::blocks::Tile, part: [f32; 4], light: [u8; 4]) {
     let (u0, v0) = tile_uv(tile);
     let base = v.len() as u32;
     for k in 0..4 {
@@ -348,7 +348,7 @@ pub const CORNER: f32 = 1.0 / 32.0;
 #[allow(clippy::too_many_arguments)]
 /// G43 : les rectangles de l'atlas que `cuboid` donne aux six faces d'une boite (sans tour), pour la dessiner a
 /// part, tournee : le coin 3 de chaque face (en haut a gauche), puis le coin 1 (en bas a droite).
-pub fn face_rects(tiles: [u16; 6], mn: [f32; 3], mx: [f32; 3]) -> [[f32; 4]; 6] {
+pub fn face_rects(tiles: [shared::blocks::Tile; 6], mn: [f32; 3], mx: [f32; 3]) -> [[f32; 4]; 6] {
     let s = 1.0 / 32.0 - 2.0 * INSET;
     std::array::from_fn(|f| {
         let (u0, v0) = tile_uv(tiles[f]);
@@ -369,7 +369,7 @@ pub fn face_rects(tiles: [u16; 6], mn: [f32; 3], mx: [f32; 3]) -> [[f32; 4]; 6] 
     })
 }
 
-fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f32; 3], tiles: [u16; 6], rot: usize, light: [u8; 4]) {
+fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f32; 3], tiles: [shared::blocks::Tile; 6], rot: usize, light: [u8; 4]) {
     let s = 1.0 / 32.0 - 2.0 * INSET;
     for (f, (_, corners)) in FACES.iter().enumerate() {
         let (u0, v0) = tile_uv(tiles[f]);
@@ -685,7 +685,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                     }
                     Shape::Cube if b == KAMA => {
                         // Kama : quatre pieds, le fond, quatre parois, puis le contenu a (6 + 3 x niveau) / 16.
-                        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+                        let tiles: [shared::blocks::Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
                         let o = [wx, wy, wz];
                         for (mn, mx) in [
                             ([0.0, 0.0, 0.0], [0.25, 0.1875, 0.25]),
@@ -722,7 +722,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                     }
                     Shape::Cube if b == CACTUS => {
                         // Cactus : rentre d'un seizieme sur les cotes.
-                        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+                        let tiles: [shared::blocks::Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
                         cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [0.0625, 0.0, 0.0625], [0.9375, 1.0, 0.9375], tiles, 0, own);
                     }
                     Shape::Cube if b == PISTON_HEAD => {
@@ -800,7 +800,7 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                             let j = (i as isize + dx as isize + dz as isize * P as isize) as usize;
                             (bl[j], me[j])
                         };
-                        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+                        let tiles: [shared::blocks::Tile; 6] = std::array::from_fn(|f| tile(b, m, f));
                         let rot = if b == TATAMI { (m & 1) as usize } else { 0 };
                         // G39 : les cloisons shoji, translucides comme les parois.
                         let see = shared::dyes::is_pane(b);
@@ -861,14 +861,14 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                         // Les umi-hotaru dans leur eau : les memes petites colonies qu'a sec.
                         if let Some((n, true)) = shared::umihotaru::of(b, m) {
                             let pb = shared::umihotaru::UMIHOTARU;
-                            let tiles: [u16; 6] = std::array::from_fn(|f| tile(pb, n - 1, f));
+                            let tiles: [shared::blocks::Tile; 6] = std::array::from_fn(|f| tile(pb, n - 1, f));
                             for bx in boxes_in(pb, n - 1, false, |_, _| (AIR, 0)) {
                                 cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, 0, own);
                             }
                         }
                         // L'amamo ondule aussi : le petit, ou les deux moities du grand.
                         if is_amamo(b, m) {
-                            let tile = t::AMAMO + (m - AMAMO_SHORT) as u16;
+                            let tile = t::AMAMO + (m - AMAMO_SHORT) as shared::blocks::Tile;
                             for (p0, p1) in [((0.15, 0.15), (0.85, 0.85)), ((0.15, 0.85), (0.85, 0.15))] {
                                 let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + 1.0, wz + p1.1], [wx + p0.0, wy + 1.0, wz + p0.1]];
                                 let (s0, s1) = match m {

@@ -143,7 +143,7 @@ fn miner_ranger_poser_sauvegarder() {
         ServerMsg::BlockChange { pos, b, .. } if *pos == under && *b != 0 => Some(*b),
         _ => None,
     });
-    assert_eq!(placed as u16, got.id);
+    assert_eq!(placed as shared::items::Id, got.id);
 
     // Un second trou, laisse ouvert, pour verifier la sauvegarde.
     std::thread::sleep(Duration::from_millis(1600));
@@ -168,7 +168,7 @@ fn miner_ranger_poser_sauvegarder() {
     bot.wait_chunk((side[0] >> 4, side[2] >> 4));
     // La terre posee au milieu de l'herbe a pu verdir entre-temps (l'herbe gagne la terre voisine au hasard).
     let kept = bot.block(under);
-    assert!(kept == placed || (placed as u16 == shared::blocks::DIRT && kept as u16 == shared::blocks::GRASS), "le bloc pose est toujours la : {kept} pour {placed}");
+    assert!(kept == placed || (placed as shared::items::Id == shared::blocks::DIRT && kept as shared::items::Id == shared::blocks::GRASS), "le bloc pose est toujours la : {kept} pour {placed}");
     assert_eq!(bot.block(side), 0, "le trou est toujours la");
     drop(bot);
     srv.stop();

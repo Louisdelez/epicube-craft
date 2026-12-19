@@ -57,6 +57,7 @@ Le serveur vérifie ce qu'il reçoit : portée des actions, durée de minage, mo
 | `models`, `items3d`, `itemdefs` | modèles des créatures et des objets |
 | `assets` | export et relecture des ressources (PNG, Blockbench) |
 | `hud`, `ui`, `menu`, `chatbox` | interface |
+| `fond` | les longues listes (recherche du créatif, mots proposés au chat) calculées sur un fil à part : l'image ne les attend jamais plus de 4 ms |
 | `audio`, `sounds`, `mic` | sons, musique, voix, micro |
 | `net`, `settings`, `prof` | réseau, réglages, mesure du temps par étape |
 
@@ -80,17 +81,22 @@ Voir [Multijoueur et serveur](serveur.md#sauvegardes). Les fichiers portent un e
 
 ### Numéros des blocs et des objets
 
-Un bloc est désigné par un numéro sur 16 bits. Un bloc qui se pose a le même numéro comme objet.
+Blocs, objets, créatures, textures et mondes portent un numéro sur 32 bits. Un bloc qui se pose a le même numéro comme objet. Les numéros du jeu d'origine ne bougent plus : leur liste est `shared/src/registre_noms.txt` (« objet baton=256 »), et un essai refuse les doublons et les changements.
 
 | Numéros | Contenu |
 |---|---|
-| 0 à 159 | les blocs du jeu d'origine |
-| 160 à 255 | les blocs des mods (numérotés par monde dans `mods_blocs.txt`) |
-| 256 à 999 | les objets du jeu qui ne sont pas des blocs |
-| 1000 à 1999 | les objets des mods |
-| 2048 à 16383 | les blocs ajoutés au jeu ensuite |
+| 0 à 65 535 | le jeu d'origine (avec, pour les anciens mods, les blocs 160 à 255 et les objets 1000 à 1999) |
+| à partir de 65 536 (`registre::PAYS`) | les pays |
+| à partir de 2^29 (`registre::LIBRE`) | ce que numérote une partie : blocs, créatures et mondes de ses mods |
+| à partir de 2^30 (`registre::BLOCS_END`) | les objets des pays et des mods qui ne sont pas des blocs |
 
-Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits, puis métadonnées sur 8 bits. Les chunks écrits avant, avec un octet par bloc, se relisent tels quels.
+Chaque partie garde dans le fichier `registre` le numéro donné à chaque nom (« bloc rubis:minerai=160 ») : ajouter ou retirer un mod n'abîme pas le monde. Les mondes d'avant (`mods_blocs.txt`) y entrent à la première ouverture.
+
+Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits (sur 32 si l'un d'eux dépasse 65 535), puis métadonnées sur 8 bits. Les petits numéros s'écrivent comme avant : les mondes, les chunks et les inventaires d'avant se relisent sans conversion.
+
+### Mondes
+
+`shared/src/terre.rs` dit ce qu'est chaque monde (jour, météo, lits, chaleur, plafond, échelle). Le reste du code interroge ces propriétés, jamais un numéro. Un monde s'ouvre à la première visite et se ferme, enregistré, quand il est vide depuis 15 secondes ; seul le Japon, qui porte l'heure et la météo, reste ouvert.
 
 ## Atlas de textures
 
@@ -103,3 +109,5 @@ Trois pages de 2048 × 2048, empilées dans les coordonnées de texture (v de 0 
 | 3 (v de 2 à 3) | en haut à droite | la suite du jeu : tuiles 2048 à 2175 pour les nouveaux blocs, icônes des nouveaux objets (2176 à 2303), une rangée de huit cases de modèles de créatures, puis les cases des modèles des nouveaux objets |
 
 Le shader passe des coordonnées empilées à la place réelle dans la texture.
+
+Les textures des pays et des mods n'ont pas de place fixe (`client/src/pages.rs`) : chacune entre dans l'atlas la première fois qu'on la dessine, dans la page 2 puis dans les couches 8 à 31, et laisse sa case quand on change de monde. Il peut donc y en avoir autant qu'on veut ; seules 25 600 différentes peuvent être à l'écran en même temps. Les modèles de leurs créatures suivent la même règle.

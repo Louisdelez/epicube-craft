@@ -96,6 +96,17 @@ pub fn set_custom(seed: crate::gen::Seed, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Les couches d'un monde plat ajoute par un pays ou un mod (voir `terre`), pour cette graine.
+pub fn set_couches(seed: crate::gen::Seed, couches: &[(B, u16)]) {
+    let deja = CUSTOM.get_or_init(Default::default).read().unwrap_or_else(|e| e.into_inner()).get(&(seed.n, seed.kind())).is_some_and(|f| f.layers == couches);
+    if deja {
+        return;
+    }
+    let f: &'static Flat = Box::leak(Box::new(Flat { name: "", layers: Box::leak(couches.to_vec().into_boxed_slice()), pays: Pays::Plains, sets: &[], decor: false, lakes: false }));
+    CUSTOM.get_or_init(Default::default).write().unwrap_or_else(|e| e.into_inner()).insert((seed.n, seed.kind()), f);
+    CUSTOM_ANY.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Le mot d'un pays dans le texte des couches : son nom, en minuscules, sans accents ni espaces.
 fn pays_key(s: &str) -> String {
     crate::commands::plain(s).replace([' ', '\'', '-'], "_")

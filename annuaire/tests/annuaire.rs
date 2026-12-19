@@ -458,7 +458,8 @@ async fn publier(b: &Banc, jeton: Option<&str>, nom: &str, image: Vec<u8>) -> (u
         }
     })
     .await
-    .unwrap()
+    // Sur Mac, ureq panique quand le serveur a deja ferme : la meme coupure.
+    .unwrap_or((0, Value::Null))
 }
 
 #[tokio::test]

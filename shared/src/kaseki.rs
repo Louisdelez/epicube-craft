@@ -20,8 +20,8 @@ pub const DENSHO: Id = crate::meirei::ITEMS_END;
 pub const HONOO_BO: Id = DENSHO + 1;
 pub const HONOO_KONA: Id = DENSHO + 2;
 /// Leurs petites images : la derniere tuile G17, une tuile restee libre de la rangee 30 de la cinquieme page.
-const TILE_BO: u16 = crate::blocks::t::g17(15);
-const TILE_KONA: u16 = crate::blocks::t::ITEM_LATE7 + 30;
+const TILE_BO: crate::blocks::Tile = crate::blocks::t::g17(15);
+const TILE_KONA: crate::blocks::Tile = crate::blocks::t::ITEM_LATE7 + 30;
 /// Fin (exclue) des objets.
 pub const ITEMS_END: Id = DENSHO + 3;
 
@@ -41,7 +41,7 @@ pub fn name(id: Id) -> Option<&'static str> {
 }
 
 /// La petite image du densho : celle du livre, à couverture de jade (voir `client::pixels`).
-pub fn icon(id: Id) -> Option<u16> {
+pub fn icon(id: Id) -> Option<crate::blocks::Tile> {
     match id {
         DENSHO => Some(crate::blocks::t::g17(14)),
         HONOO_BO => Some(TILE_BO),

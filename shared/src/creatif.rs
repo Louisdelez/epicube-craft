@@ -121,6 +121,89 @@ pub fn fold(s: &str) -> String {
         .collect()
 }
 
+/// Un objet du catalogue.
+pub struct Objet {
+    pub id: Id,
+    pub onglet: u8,
+    pub operateur: bool,
+    /// Son mot des commandes.
+    pub mot: String,
+}
+
+/// Les objets de la partie, et leurs noms replies (sans accents ni majuscules) bout a bout, un par ligne : une recherche
+/// lit ce texte d'un trait au lieu d'aller chercher cent mille noms un par un dans la memoire.
+pub struct Catalogue {
+    objets: Vec<Objet>,
+    noms: String,
+    /// Ou commence le nom de chaque objet.
+    debuts: Vec<usize>,
+}
+
+impl std::ops::Deref for Catalogue {
+    type Target = [Objet];
+    fn deref(&self) -> &[Objet] {
+        &self.objets
+    }
+}
+
+impl Catalogue {
+    /// Le rang des objets dont le nom contient ce mot, dans l'ordre.
+    fn rangs(&self, mot: &str) -> Vec<usize> {
+        let (mut v, mut i) = (Vec::new(), 0);
+        for (at, _) in self.noms.match_indices(mot) {
+            while self.debuts.get(i + 1).is_some_and(|d| *d <= at) {
+                i += 1;
+            }
+            if v.last() != Some(&i) {
+                v.push(i);
+            }
+        }
+        v
+    }
+
+    /// Les objets dont le nom contient chaque mot de la recherche (`mots`), dans l'ordre du catalogue.
+    pub fn cherche(&self, mots: &[String]) -> Vec<&Objet> {
+        let Some((premier, reste)) = mots.split_first() else { return self.objets.iter().collect() };
+        let mut gardes = self.rangs(premier);
+        for m in reste {
+            let mut autres = self.rangs(m).into_iter().peekable();
+            gardes.retain(|i| {
+                while autres.next_if(|o| o < i).is_some() {}
+                autres.peek() == Some(i)
+            });
+        }
+        gardes.into_iter().map(|i| &self.objets[i]).collect()
+    }
+}
+
+/// Tous les objets de la partie (`commands::all_items`), une fois chacun, gardes tant que le contenu ne change pas :
+/// les onglets et la recherche ne relisent pas cent mille fiches a chaque lettre.
+pub fn catalogue() -> std::sync::Arc<Catalogue> {
+    type Garde = Option<(u32, std::sync::Arc<Catalogue>)>;
+    static TOUS: std::sync::RwLock<Garde> = std::sync::RwLock::new(None);
+    let edition = crate::mods::edition();
+    if let Some((_, v)) = TOUS.read().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|(e, _)| *e == edition) {
+        return v.clone();
+    }
+    let mut vus = std::collections::HashSet::new();
+    let mut c = Catalogue { objets: Vec::new(), noms: String::new(), debuts: Vec::new() };
+    for id in crate::commands::all_items().into_iter().filter(|id| vus.insert(*id)) {
+        let nom = items::name(id);
+        c.debuts.push(c.noms.len());
+        c.noms.push_str(&fold(&nom));
+        c.noms.push('\n');
+        c.objets.push(Objet { id, onglet: tab_of(id), operateur: operator(id), mot: crate::commands::mot(&nom) });
+    }
+    let v = std::sync::Arc::new(c);
+    *TOUS.write().unwrap_or_else(|e| e.into_inner()) = Some((edition, v.clone()));
+    v
+}
+
+/// Les mots d'une recherche, sans accents ni majuscules.
+pub fn mots(query: &str) -> Vec<String> {
+    fold(query).split_whitespace().map(str::to_string).collect()
+}
+
 /// L'objet repond-il a la recherche ? Chaque mot doit se trouver dans son nom.
 pub fn found(id: Id, query: &str) -> bool {
     let name = fold(&items::name(id));
@@ -146,5 +229,15 @@ mod tests {
         assert_eq!(tab_of(crate::ema::FIRST + 3), EMA);
         assert!(found(CRAFT as Id, &items::name(CRAFT as Id).to_uppercase()));
         assert!(fold("Épée Ōkami") == "epee okami");
+    }
+
+    /// La recherche du catalogue rend exactement ce que rend la question posee objet par objet.
+    #[test]
+    fn la_recherche_du_catalogue_n_oublie_rien() {
+        let c = catalogue();
+        for q in ["", "Épée", "de", "a a", "tronc sugi", "sugi tronc", "e de la", "introuvable", "pioche introuvable"] {
+            let attendu: Vec<Id> = c.iter().map(|o| o.id).filter(|id| found(*id, q)).collect();
+            assert_eq!(c.cherche(&mots(q)).iter().map(|o| o.id).collect::<Vec<_>>(), attendu, "« {q} »");
+        }
     }
 }

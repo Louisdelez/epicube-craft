@@ -112,7 +112,7 @@ impl Server {
             items::WATER_BUCKET | items::LAVA_BUCKET => {
                 let ok = self.world.get(front).is_some_and(|(b, fm)| items::replaceable(b) && !is_kelp(b, fm));
                 if ok {
-                    if !(st.id == items::WATER_BUCKET && self.dim == 1) {
+                    if !(st.id == items::WATER_BUCKET && shared::terre::chaud(self.dim)) {
                         self.world.set(front, if st.id == items::WATER_BUCKET { WATER } else { LAVA }, 0);
                     }
                     (true, Some(Stack::new(items::BUCKET, 1)))
@@ -192,7 +192,7 @@ impl Server {
                     (false, None)
                 }
             }
-            x if x == EXPLOSIVE as u16 => {
+            x if x == EXPLOSIVE as shared::items::Id => {
                 if self.world.get(front).is_some_and(|(b, _)| items::replaceable(b)) {
                     self.world.set(front, EXPLOSIVE, 0);
                     self.prime(front, 4.0);
@@ -273,7 +273,7 @@ impl Server {
             }
             // G36 : un crane de gashadokuro se pose devant s'il acheve le T d'Orochi, tourne comme le lanceur (vers le
             // haut ou le bas : de face) ; sinon il coiffe (DispenseItemBehavior, WITHER_SKELETON_SKULL).
-            x if x == shared::dokuro::GASHA as u16 && self.world.get(front).is_some_and(|(b, _)| b == AIR) && self.gasha_wakes(front, d) => (true, None),
+            x if x == shared::dokuro::GASHA as shared::items::Id && self.world.get(front).is_some_and(|(b, _)| b == AIR) && self.gasha_wakes(front, d) => (true, None),
             _ if items::armor_slot_of(st.id).is_some() && self.dress_in_front(front, st) => (true, None),
             // Un ema d'invocation : sa creature parait devant le lanceur.
             _ if shared::ema::kind_of(st.id).is_some_and(|k| self.ema_dispense(front, k, d[1] > 0)) => (true, None),
@@ -331,7 +331,7 @@ impl Server {
             }
         }
         if let Some((at, wool)) = cut {
-            self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(wool as u16, roll), 0.5);
+            self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(wool as shared::items::Id, roll), 0.5);
             return true;
         }
         // G9 : le yuki-daruma y perd sa kabocha sculptee, le doro-bushi ses champignons (Shearable : SnowGolem,
@@ -341,7 +341,7 @@ impl Server {
             m.daruma.bare = true;
             m.pet.variant = 1;
             let at = m.pos + Vec3::Y * 1.7;
-            self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(blocks::CARVED_KABOCHA as u16, 1), 0.5);
+            self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(blocks::CARVED_KABOCHA as shared::items::Id, 1), 0.5);
             self.sound(front, shared::proto::sound::YUKI_DARUMA, 1);
             return true;
         }
@@ -349,7 +349,7 @@ impl Server {
             let at = m.pos + Vec3::Y * 1.7;
             for _ in 0..2 {
                 let b = if self.rng.range(0, 2) == 0 { blocks::SHIITAKE } else { blocks::BENITENGU };
-                self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(b as u16, 1), 0.5);
+                self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(b as shared::items::Id, 1), 0.5);
             }
             return true;
         }
@@ -496,7 +496,7 @@ impl Server {
             return;
         };
         // Un artisan qui fait un artisan, sous les yeux des joueurs du cube de 17 blocs autour (CrafterBlock.dispenseFrom).
-        if out.id == ARTISAN as u16 {
+        if out.id == ARTISAN as shared::items::Id {
             let c = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5);
             let near: Vec<u32> = self.clients.iter().filter(|(_, p)| p.ready && p.dim == self.dim && (0..3).all(|a| (p.pos[a] - c[a]).abs() <= 8.5)).map(|(id, _)| *id).collect();
             for id in near {
@@ -580,13 +580,13 @@ mod tests {
         slots[0] = Some(Stack::new(items::DIAMOND, 3));
         srv.jubako.insert(77, slots);
         let b = shared::jubako::START;
-        fill(&mut srv, p, Stack { art: 77, ..Stack::new(b as u16, 1) });
+        fill(&mut srv, p, Stack { art: 77, ..Stack::new(b as shared::items::Id, 1) });
         srv.dispense(p, 0);
         assert_eq!(srv.world.get(front), Some((b, shared::jubako::meta(2, false))), "vers le haut, sur la dalle");
         assert_eq!(srv.world.chests[&front][0].map(|s| (s.id, s.n)), Some((items::DIAMOND, 3)));
         assert!(srv.world.chests[&p][4].is_none());
         // La case prise : il reste dans le lanceur.
-        fill(&mut srv, p, Stack::new(b as u16, 1));
+        fill(&mut srv, p, Stack::new(b as shared::items::Id, 1));
         srv.dispense(p, 0);
         assert!(srv.world.chests[&p][4].is_some());
         // Au-dessus du vide, tourne comme le lanceur (+X : face 0).
@@ -614,7 +614,7 @@ mod tests {
         let q = [9, y + 1, 8];
         srv.world.set(q, DISPENSER, 0);
         srv.world.chests.insert(q, vec![None; 9]);
-        let skull = Stack::new(shared::dokuro::GASHA as u16, 1);
+        let skull = Stack::new(shared::dokuro::GASHA as shared::items::Id, 1);
         srv.world.chests.get_mut(&q).unwrap()[4] = Some(skull);
         srv.dispense(q, 0);
         assert!(srv.mobs.iter().any(|m| m.kind == shared::mobs::OROCHI), "Orochi s'eveille");
@@ -707,14 +707,14 @@ mod tests {
         srv.spawn_mob(shared::mobs::SHEEP, Vec3::new(9.5, 301.0, 8.5), 0.0, 8.0);
         srv.dispense(p, 0);
         // La laine de la couleur du tanuki (le plus souvent blanche).
-        assert!(srv.drops.iter().any(|d| (0..16).any(|c| d.stack.id == shared::dyes::wool(c) as u16)));
+        assert!(srv.drops.iter().any(|d| (0..16).any(|c| d.stack.id == shared::dyes::wool(c) as shared::items::Id)));
         assert_eq!(srv.world.chests[&p][4].map(|s| s.dur), Some(items::max_dur(items::SHEARS) - 1));
 
         // Le reste tombe devant.
         let (mut srv, p) = lab(DISPENSER);
-        fill(&mut srv, p, Stack::new(DIRT as u16, 1));
+        fill(&mut srv, p, Stack::new(DIRT as shared::items::Id, 1));
         srv.dispense(p, 0);
-        assert!(srv.drops.iter().any(|d| d.stack.id == DIRT as u16));
+        assert!(srv.drops.iter().any(|d| d.stack.id == DIRT as shared::items::Id));
         assert_eq!(srv.world.chests[&p][4], None);
     }
 
@@ -730,9 +730,9 @@ mod tests {
         let (mut srv, p) = lab(DROPPER);
         let mut old = vec![None; 27];
         for k in 0..12 {
-            old[k] = Some(Stack::new(if k < 9 { STONE as u16 } else { DIRT as u16 }, 64));
+            old[k] = Some(Stack::new(if k < 9 { STONE as shared::items::Id } else { DIRT as shared::items::Id }, 64));
         }
-        old[20] = Some(Stack::new(STONE as u16, 10));
+        old[20] = Some(Stack::new(STONE as shared::items::Id, 10));
         srv.world.chests.insert(p, old);
         srv.fit_container(p, DROPPER);
         assert_eq!(srv.world.chests[&p].len(), 9);
@@ -740,7 +740,7 @@ mod tests {
         assert_eq!(fallen, 3 * 64 + 10, "les trois piles de terre et la pierre en trop tombent");
         // Le tirage au hasard est equitable entre les cases pleines.
         let (mut srv, p) = lab(DISPENSER);
-        srv.world.chests.insert(p, vec![Some(Stack::new(DIRT as u16, 1)), None, Some(Stack::new(DIRT as u16, 1)), None, None, None, None, None, Some(Stack::new(DIRT as u16, 1))]);
+        srv.world.chests.insert(p, vec![Some(Stack::new(DIRT as shared::items::Id, 1)), None, Some(Stack::new(DIRT as shared::items::Id, 1)), None, None, None, None, None, Some(Stack::new(DIRT as shared::items::Id, 1))]);
         let mut seen = [0; 9];
         for _ in 0..3000 {
             seen[srv.random_slot(p).unwrap()] += 1;
@@ -799,34 +799,34 @@ mod artisan_tests {
         // Tourne vers +X, un coffre devant.
         srv.world.set(p, ARTISAN, 0);
         srv.world.set([9, 301, 8], CHEST, 0);
-        let planks = Stack::new(PLANKS as u16, 4);
+        let planks = Stack::new(PLANKS as shared::items::Id, 4);
         let lock = Stack::new(items::LOCKED_SLOT, 1);
         // Quatre planches en carre en haut a gauche ; le reste condamne.
         srv.world.chests.insert(p, vec![Some(planks), Some(planks), Some(lock), Some(planks), Some(planks), Some(lock), Some(lock), Some(lock), Some(lock)]);
         srv.artisan_craft(p, 0);
         let chest = &srv.world.chests[&[9, 301, 8]];
-        assert_eq!(chest.iter().flatten().find(|s| s.id == CRAFT as u16).map(|s| s.n), Some(1), "un etabli dans le coffre");
-        assert!(srv.world.chests[&p].iter().flatten().filter(|s| s.id == PLANKS as u16).all(|s| s.n == 3));
+        assert_eq!(chest.iter().flatten().find(|s| s.id == CRAFT as shared::items::Id).map(|s| s.n), Some(1), "un etabli dans le coffre");
+        assert!(srv.world.chests[&p].iter().flatten().filter(|s| s.id == PLANKS as shared::items::Id).all(|s| s.n == 3));
         // Une tremie y range comme dans Minecraft : jamais dans un verrou, d'abord la case libre ou la moins
         // remplie du meme objet.
         let slots = srv.world.chests.get_mut(&p).unwrap();
-        slots[0] = Some(Stack::new(PLANKS as u16, 5));
-        assert!(artisan_insert(slots, Stack::new(PLANKS as u16, 1)));
+        slots[0] = Some(Stack::new(PLANKS as shared::items::Id, 5));
+        assert!(artisan_insert(slots, Stack::new(PLANKS as shared::items::Id, 1)));
         assert_eq!(slots[1].map(|s| s.n), Some(4), "la case de 3 passe avant celle de 5");
         let mut full: Vec<Slot> = vec![Some(lock); 9];
-        assert!(!artisan_insert(&mut full, Stack::new(PLANKS as u16, 1)), "tout est condamne");
+        assert!(!artisan_insert(&mut full, Stack::new(PLANKS as shared::items::Id, 1)), "tout est condamne");
         // La balance compte les cases pleines ou condamnees.
         let get = |srv: &Server| srv.world.chests[&p].iter().flatten().count();
         assert_eq!(get(&srv), 9);
         // Sans recette, rien ne sort.
         let (mut srv2, before) = (srv, 0);
         let _ = before;
-        srv2.world.chests.insert(p, vec![Some(Stack::new(DIRT as u16, 1)), None, None, None, None, None, None, None, None]);
+        srv2.world.chests.insert(p, vec![Some(Stack::new(DIRT as shared::items::Id, 1)), None, None, None, None, None, None, None, None]);
         srv2.artisan_craft(p, 0);
         assert_eq!(srv2.world.chests[&p][0].map(|s| s.n), Some(1));
         // Une banniere a motifs et une banniere nue : la copie sort, et la banniere a motifs avec elle
         // (CrafterBlock.dispenseFrom rend aussi ce que la recette laisse) ; les deux cases perdent une banniere.
-        let white = shared::dyes::banner(shared::dyes::WHITE) as u16;
+        let white = shared::dyes::banner(shared::dyes::WHITE) as shared::items::Id;
         let art = shared::nobori::pack(&[(shared::nobori::CIRCLE, shared::dyes::RED)]);
         srv2.world.chests.insert([9, 301, 8], vec![None; 27]);
         srv2.world.chests.insert(p, vec![Some(Stack { art, ..Stack::new(white, 1) }), Some(Stack::new(white, 2)), None, None, None, None, None, None, None]);

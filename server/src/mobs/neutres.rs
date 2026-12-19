@@ -13,7 +13,7 @@ use super::*;
 pub(crate) const ANGER_ALL: (u32, u32) = (400, 780);
 
 /// Les creatures neutres (NeutralMob) : mitsubachi, okami, higuma, nio, yurei, gaki.
-pub(crate) fn neutral(kind: u8) -> bool {
+pub(crate) fn neutral(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::BEE | mk::OKAMI | mk::HIGUMA | mk::HIGUMA_STANDING | mk::NIO | mk::SHADE | mk::GAKI)
 }
 
@@ -66,7 +66,7 @@ impl Server {
 
     /// Chaque tick, pour une neutre : la rancune qui reprend un joueur revenu, la colere contre tous qui prend le plus
     /// proche quand la cible manque.
-    pub(super) fn neutral_rules(&self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
+    pub(super) fn neutral_rules(&self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)]) {
         if !neutral(m.kind) || (m.kind == mk::OKAMI && m.pet.owner.is_some()) {
             return;
         }

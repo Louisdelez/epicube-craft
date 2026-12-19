@@ -96,7 +96,7 @@ impl Server {
         }
         // G19 : ce que fait naitre le noroi-guruma.
         if m.kind == shared::mobs::NOROI_GURUMA && m.pet.variant != 0 {
-            v["SpawnData"] = serde_json::json!({"entity": {"id": shared::commands::mob_word(m.pet.variant)}});
+            v["SpawnData"] = serde_json::json!({"entity": {"id": shared::commands::mob_word(m.pet.variant as shared::mobs::Espece)}});
         }
     }
 
@@ -104,6 +104,7 @@ impl Server {
     pub(crate) fn kazari_write(&mut self, mob: u32, v: &serde_json::Value) -> Result<(), String> {
         if let Some(w) = v.pointer("/SpawnData/entity/id").and_then(|x| x.as_str()) {
             let kind = shared::commands::mob_from(shared::selecteur::bare(w)).ok_or_else(|| format!("Créature inconnue : {w}"))?;
+            let kind = u8::try_from(kind).map_err(|_| format!("Un noroi-guruma ne peut pas faire naître {w}"))?;
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && m.kind == shared::mobs::NOROI_GURUMA) {
                 m.pet.variant = kind;
             }

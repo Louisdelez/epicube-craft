@@ -93,10 +93,10 @@ pub struct Stats {
     pub custom: BTreeMap<u16, u64>,
     /// Par objet (ou par bloc pour la colonne des mines, a son numero d'objet quand il en a un) : les six colonnes.
     #[serde(default)]
-    pub items: BTreeMap<u16, [u32; 6]>,
+    pub items: BTreeMap<crate::items::Id, [u32; 6]>,
     /// Par creature : tuees, et combien de fois elle nous a tues.
     #[serde(default)]
-    pub mobs: BTreeMap<u8, [u32; 2]>,
+    pub mobs: BTreeMap<crate::mobs::Espece, [u32; 2]>,
 }
 
 impl Stats {
@@ -114,14 +114,14 @@ impl Stats {
         self.custom.get(&k).copied().unwrap_or(0)
     }
 
-    pub fn item(&mut self, id: u16, col: usize, n: u32) {
+    pub fn item(&mut self, id: crate::items::Id, col: usize, n: u32) {
         if n > 0 && col < 6 {
             let e = self.items.entry(id).or_default();
             e[col] = e[col].saturating_add(n);
         }
     }
 
-    pub fn mob(&mut self, kind: u8, killed_by: bool) {
+    pub fn mob(&mut self, kind: crate::mobs::Espece, killed_by: bool) {
         let e = self.mobs.entry(kind).or_default();
         e[killed_by as usize] += 1;
     }

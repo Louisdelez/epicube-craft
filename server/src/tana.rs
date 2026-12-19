@@ -179,6 +179,7 @@ impl Server {
         for p in list {
             let ids = self.world.chests.get(&p).map_or([0; tana::SLOTS], |s| std::array::from_fn(|k| s.get(k).copied().flatten().map_or(0, |st| st.id)));
             self.world.set_art(p, tana::art(ids));
+            self.world.set_text(p, &tana::ecrit(ids));
         }
     }
 
@@ -197,15 +198,15 @@ impl Server {
                 }
             }
         }
-        let goods: [[u16; 3]; 10] = [
+        let goods: [[shared::items::Id; 3]; 10] = [
             [items::APPLE, items::BREAD, items::GOLD_INGOT],
-            [blocks::FLOWER as u16, 0, items::DIAMOND],
+            [blocks::FLOWER as shared::items::Id, 0, items::DIAMOND],
             [items::STICK, items::IRON_INGOT, 0],
             [items::BOOK, items::BOOK, items::BOOK],
             [0, items::GOLD_INGOT, 0],
             [items::CARROT_ITEM, items::EGG, items::FEATHER],
             [items::SHEARS, 0, items::BUCKET],
-            [blocks::SAPLING as u16, items::PEARL, blocks::TORCH as u16],
+            [blocks::SAPLING as shared::items::Id, items::PEARL, blocks::TORCH as shared::items::Id],
             [items::STRING, items::BONE, items::COAL],
             [items::KUNAI, items::YUMI, items::SHIELD],
         ];
@@ -266,7 +267,7 @@ mod tests {
         rx
     }
 
-    fn slots(srv: &Server, p: [i32; 3]) -> Vec<Option<u16>> {
+    fn slots(srv: &Server, p: [i32; 3]) -> Vec<Option<shared::items::Id>> {
         srv.world.chests.get(&p).map_or(vec![], |s| s.iter().map(|x| x.map(|st| st.id)).collect())
     }
 
@@ -310,14 +311,14 @@ mod tests {
         assert_eq!(srv.clients[&1].inv[0], Some(Stack::new(items::APPLE, 5)));
         // La parure suit le contenu.
         srv.flush();
-        assert_eq!(tana::ids(srv.world.art(up)), [items::STICK, 0, items::BREAD]);
+        assert_eq!(tana::ids(srv.world.art(up), None), [items::STICK, 0, items::BREAD]);
         // Le dessus ne s'utilise pas.
         let cl = srv.clients.get_mut(&1).unwrap();
         (cl.pos, cl.yaw, cl.pitch) = ([c[0] as f64 + 0.5, c[1] as f64 + 2.0, c[2] as f64 + 0.5], 0.0, -PI / 2.0 + 0.01);
         assert!(!srv.shelf_use(1, up, shelf, 3));
         // Cassee : le tana et ce qu'il portait.
         srv.break_block(up, true);
-        let mut got: Vec<u16> = srv.drops.iter().map(|d| d.stack.id).collect();
+        let mut got: Vec<shared::items::Id> = srv.drops.iter().map(|d| d.stack.id).collect();
         got.sort();
         let mut want = vec![shelf, items::STICK, items::BREAD];
         want.sort();

@@ -240,7 +240,7 @@ impl Canvas {
 
     /// Copie le dessin dans une tuile de l'atlas.
     /// G79 : ne pose que les pixels peints ; les autres gardent ce qui est dessous.
-    fn blit_over(&self, img: &mut Img, tile: u16, alpha: u8) {
+    fn blit_over(&self, img: &mut Img, tile: shared::blocks::Tile, alpha: u8) {
         let k = TILE / N;
         let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
         for y in 0..N {
@@ -257,7 +257,7 @@ impl Canvas {
         }
     }
 
-    fn blit(&self, img: &mut Img, tile: u16, alpha: u8) {
+    fn blit(&self, img: &mut Img, tile: shared::blocks::Tile, alpha: u8) {
         let k = TILE / N;
         let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
         for y in 0..N {
@@ -828,7 +828,7 @@ fn g10_tiles(img: &mut Img) {
             let n = hash(x as i32, fold, 0, 2401 + k as u32) % 9;
             0xFF00_0000 | c[if seam { 1 } else if (n as i32) < wrinkle { 1 } else if n == 8 { 3 } else { 2 }]
         });
-        side.blit(img, t::G10_TILES + k as u16, 255);
+        side.blit(img, t::G10_TILES + k as shared::blocks::Tile, 255);
         let top = drawn(true, |x, y| {
             let (u, v) = (x - 15.5, y - 15.5);
             let r = (u * u + v * v).sqrt();
@@ -837,7 +837,7 @@ fn g10_tiles(img: &mut Img) {
             let turn = ((r - a * 0.9).rem_euclid(3.6)) < 1.0;
             0xFF00_0000 | c[if turn { 1 } else if r > 13.5 { 2 } else { 3 }]
         });
-        top.blit(img, t::G10_TILES + 4 + k as u16, 255);
+        top.blit(img, t::G10_TILES + 4 + k as shared::blocks::Tile, 255);
         let face = drawn(true, |x, y| {
             let (xi, yi) = (x as i32, y as i32);
             // Le visage, dans la partie du flanc que montre le rouleau (x de 6 a 26, y de 12 a 32).
@@ -869,7 +869,7 @@ fn g10_tiles(img: &mut Img) {
             let fold = ((y + (x * 0.35).sin() * (1.0 + wrinkle as f32)) % (4.0 + k as f32)) < 1.0;
             0xFF00_0000 | c[if fold && !(13..=28).contains(&yi) { 1 } else { 2 }]
         });
-        face.blit(img, t::G10_TILES + 8 + k as u16, 255);
+        face.blit(img, t::G10_TILES + 8 + k as shared::blocks::Tile, 255);
     }
     Canvas::item(&FUROSHIKI, &item_pal(0xE8E4DA, 0xFAF8F2, 0xB4AEA2, 0x78482A)).blit(img, t::FUROSHIKI_ICON, 255);
 }
@@ -920,7 +920,7 @@ fn g17_tiles(img: &mut Img) {
             }
             0xFF00_0000 | grain(x, y)
         });
-        front.blit(img, t::g17(k as u16 * 4), 255);
+        front.blit(img, t::g17(k as shared::blocks::Tile * 4), 255);
         let back = drawn(true, move |x, y| {
             if frame(x, y) {
                 return 0xFF00_0000 | 0x4A4650;
@@ -931,8 +931,8 @@ fn g17_tiles(img: &mut Img) {
             }
             0xFF00_0000 | grain(x, y)
         });
-        back.blit(img, t::g17(k as u16 * 4 + 1), 255);
-        for cond in 0..2u16 {
+        back.blit(img, t::g17(k as shared::blocks::Tile * 4 + 1), 255);
+        for cond in 0..2u32 {
             let side = drawn(true, move |x, y| {
                 if frame(x, y) {
                     return 0xFF00_0000 | 0x4A4650;
@@ -947,7 +947,7 @@ fn g17_tiles(img: &mut Img) {
                 }
                 0xFF00_0000 | grain(x, y)
             });
-            side.blit(img, t::g17(k as u16 * 4 + 2 + cond), 255);
+            side.blit(img, t::g17(k as shared::blocks::Tile * 4 + 2 + cond), 255);
         }
     }
     Canvas::item(&SHIRABE_BO, &item_pal(0x9A6A3A, 0xC08A52, 0x6A4424, 0x5CC8A0)).blit(img, t::g17(12), 255);
@@ -1070,8 +1070,8 @@ fn g7_tiles(img: &mut Img) {
     // Les gama-tōrō : (clair, moyen, sombre) de chaque robe.
     let looks: [(u32, u32, u32); 3] = [(0xFFF4C8, 0xF2CE6E, 0xC8902E), (0xEEFFD8, 0xB6E6A0, 0x6EA866), (0xFFEEFA, 0xEAC2EE, 0xB07AC0)];
     for (k, look) in looks.into_iter().enumerate() {
-        native(img, t::G7_TILES + 3 + k as u16, move |r| plantes::gama_toro(true, look, r));
-        native(img, t::G7_TILES + 6 + k as u16, move |r| plantes::gama_toro(false, look, r));
+        native(img, t::G7_TILES + 3 + k as shared::blocks::Tile, move |r| plantes::gama_toro(true, look, r));
+        native(img, t::G7_TILES + 6 + k as shared::blocks::Tile, move |r| plantes::gama_toro(false, look, r));
     }
 }
 
@@ -1122,7 +1122,7 @@ fn tamashii_tiles(img: &mut Img) {
     });
     let slit = drawn(true, |x, y| if (14.0..18.0).contains(&x) && (8.0..24.0).contains(&y) { if (15.0..17.0).contains(&x) { 0xFFFF_C46A } else { 0xFF7A_2AC8 } } else { 0 });
     obsidian().over(&tears).over(&frame).over(&slit).blit(img, t::TAMASHII1 + 1, 255);
-    for c in 0..=4u16 {
+    for c in 0..=4u32 {
         let top = drawn(true, move |x, y| {
             let edge = x.min(y).min(32.0 - x).min(32.0 - y);
             // Quatre fenetres, une par charge : en haut a gauche, en haut a droite, en bas a droite, en bas a gauche.
@@ -2066,13 +2066,13 @@ fn copper_tiles(img: &mut Img) {
     for age in 0..4usize {
         let [a, b, c, d, s, g] = COPPER_AGES[age];
         let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d), ('s', s), ('g', g)];
-        let base = t::COPPER0 + age as u16 * 8;
+        let base = t::COPPER0 + age as shared::blocks::Tile * 8;
         for shape in 0..3u8 {
-            native(img, base + shape as u16, move |r| mineraux::akagane(shape, age, r));
+            native(img, base + shape as shared::blocks::Tile, move |r| mineraux::akagane(shape, age, r));
         }
         // La grille garde ses jours : pas de taches, qui les boucheraient.
         native(img, base + 3, move |r| meubles::ironwork(&COPPER_GRATE_MAP, true, a, b, c, d, r, 10));
-        for k in 0..4u16 {
+        for k in 0..4u32 {
             let (lit, powered) = (k & 1 == 1, k & 2 == 2);
             let glass = if lit { 0xFFD27A } else { 0x5C3B26 };
             let mut bp = pal.clone();
@@ -2189,7 +2189,7 @@ fn metalwork_tiles(img: &mut Img) {
     for age in 0..4usize {
         let [a, b, c, d, _, _] = COPPER_AGES[age];
         let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d)];
-        let base = t::COPPER1 + age as u16 * 5;
+        let base = t::COPPER1 + age as shared::blocks::Tile * 5;
         native(img, base, move |r| meubles::ironwork(&KOSHI, true, a, b, c, d, r, 9));
         native(img, base + 1, move |r| meubles::ironwork(&KUSARI_V, true, a, b, c, d, r, 11));
         native(img, base + 2, move |r| meubles::ironwork(&KUSARI_H, true, a, b, c, d, r, 11));
@@ -2923,13 +2923,13 @@ const PETAL_SPRITES: [(&Map, &Pal); 4] = [
 /// nombre de petales (`t::PETALS`).
 fn flower_tiles(img: &mut Img) {
     for (i, &(map, pal)) in FLOWER_SPRITES.iter().enumerate() {
-        plant(img, t::FLOWERS + i as u16, map, pal);
+        plant(img, t::FLOWERS + i as shared::blocks::Tile, map, pal);
     }
     for (i, &(map, pal)) in TALL_SPRITES.iter().enumerate() {
-        plant(img, t::TALL_FLOWERS + i as u16, map, pal);
+        plant(img, t::TALL_FLOWERS + i as shared::blocks::Tile, map, pal);
     }
     for (i, &(map, pal)) in PETAL_SPRITES.iter().enumerate() {
-        plant(img, t::PETALS + i as u16, map, pal);
+        plant(img, t::PETALS + i as shared::blocks::Tile, map, pal);
     }    flora_tiles(img);
 }
 
@@ -3182,16 +3182,16 @@ fn flora_tiles(img: &mut Img) {
         (&F_UTSUBO_TOP, F_UTSUBO_TOP_PAL),
     ];
     for (i, &(map, pal)) in sprites.iter().enumerate() {
-        plant(img, t::FLORA0 + i as u16, map, pal);
+        plant(img, t::FLORA0 + i as shared::blocks::Tile, map, pal);
     }
     for (i, &(map, _)) in PETAL_SPRITES.iter().enumerate() {
-        plant(img, t::FLORA0 + 6 + i as u16, map, NOBANA_PAL);
+        plant(img, t::FLORA0 + 6 + i as shared::blocks::Tile, map, NOBANA_PAL);
     }
     plant(img, t::FLORA0 + 10, &F_KUSUDAMA, F_KUSUDAMA_PAL);
     Canvas::tiled(&SPORE, &[('a', 0x9CCB62), ('b', 0xC8E89A)]).blit(img, t::FLORA0 + 11, 255);
     native(img, t::FLORA0 + 12, plantes::tsuta);
     for (k, map) in [&HZ_TIP, &HZ_TIP_LIT, &HZ_PLANT, &HZ_PLANT_LIT].into_iter().enumerate() {
-        plant(img, t::FLORA0 + 13 + k as u16, map, HOZUKI_PAL);
+        plant(img, t::FLORA0 + 13 + k as shared::blocks::Tile, map, HOZUKI_PAL);
     }
     native(img, t::FLORA0 + 21, |r| plantes::lichen(HOTARU_PAL, r));
     // Les herbes de `kusa` : FLORA0 + 22 a 31.
@@ -3223,7 +3223,7 @@ const ROOTS_PAL: &Pal = &[('r', 0xC9A878), ('R', 0x9E7E56)];
 /// Le satsuki (FLORA1) : le dessus et les cotes du buisson, simple puis en fleurs ; ses tiges ; ses feuillages ;
 /// la terre nebari, de la terre parcourue de racines ; les racines higene.
 fn satsuki_tiles(img: &mut Img) {
-    for (tile, k, bloom) in [(0u16, 0u8, false), (1, 1, false), (2, 0, true), (3, 1, true), (5, 2, false), (6, 2, true)] {
+    for (tile, k, bloom) in [(0u32, 0u8, false), (1, 1, false), (2, 0, true), (3, 1, true), (5, 2, false), (6, 2, true)] {
         native(img, t::FLORA1 + tile, move |r| plantes::satsuki(k, bloom, r));
     }
     native(img, t::FLORA1 + 4, plantes::satsuki_stems);
@@ -3235,27 +3235,27 @@ fn satsuki_tiles(img: &mut Img) {
     native(img, t::FLORA1 + 12, plantes::akitabuki_edge);
     native(img, t::FLORA1 + 13, plantes::akitabuki_stem);
     for k in 0..3u8 {
-        native(img, t::FLORA1 + 14 + k as u16, move |r| plantes::kakao_pod(k, r));
+        native(img, t::FLORA1 + 14 + k as shared::blocks::Tile, move |r| plantes::kakao_pod(k, r));
     }
     plant(img, t::FLORA1 + 17, &KAKAO_STEM, FUKI_PAL);
     // La litiere ochiba : une a quatre feuilles de momiji mortes, chacune dans son quart.
     for (n, map) in [&OCHIBA1, &OCHIBA2, &OCHIBA3, &OCHIBA4].into_iter().enumerate() {
-        plant(img, if n == 3 { t::OCHIBA4 } else { t::OCHIBA + n as u16 }, map, OCHIBA_PAL);
+        plant(img, if n == 3 { t::OCHIBA4 } else { t::OCHIBA + n as shared::blocks::Tile }, map, OCHIBA_PAL);
     }
     // La haigoke (FLORA2) : le bloc et le dessus du tapis, les pans bas, haut et du tapis du haut, la pendante et son
     // bout.
     native(img, t::FLORA2, |r| plantes::haigoke(false, r));
     native(img, t::FLORA2 + 1, |r| plantes::haigoke(true, r));
     for k in 0..5u8 {
-        native(img, t::FLORA2 + 2 + k as u16, move |r| plantes::haigoke_pan(k, r));
+        native(img, t::FLORA2 + 2 + k as shared::blocks::Tile, move |r| plantes::haigoke_pan(k, r));
     }
     // Le coeur de kodama : l'ecorce du yanagi et son visage, ses cernes et son coeur, deracine, endormi, eveille.
     let look = &WOOD_LOOKS[shared::woods::YANAGI as usize];
     let (map, pal, _) = look.bark;
     let bark = Canvas::tiled(map, pal).fibers(color(pal, 'a'), 30, 4, 10, true, 781).fibers(color(pal, 'd'), 22, 3, 8, true, 782);
     for (k, face) in [KODAMA_UPROOTED, KODAMA_DORMANT, KODAMA_AWAKE].into_iter().enumerate() {
-        bark.clone().over(&Canvas::cutout(&KODAMA_FACE, face)).blit(img, t::FLORA2 + 7 + k as u16, 255);
-        Canvas::tiled(&LOG_TOP, look.rings).over(&Canvas::cutout(&KODAMA_CORE, face)).blit(img, t::FLORA2 + 10 + k as u16, 255);
+        bark.clone().over(&Canvas::cutout(&KODAMA_FACE, face)).blit(img, t::FLORA2 + 7 + k as shared::blocks::Tile, 255);
+        Canvas::tiled(&LOG_TOP, look.rings).over(&Canvas::cutout(&KODAMA_CORE, face)).blit(img, t::FLORA2 + 10 + k as shared::blocks::Tile, 255);
     }
     // L'amas d'urushi : des gouttes de laque ; le bloc : la laque prise en masse.
     native(img, t::FLORA2 + 13, mineraux::urushi_drops);
@@ -3284,7 +3284,7 @@ fn satsuki_tiles(img: &mut Img) {
                     .collect()
             })
             .collect();
-        plant(img, t::FLORA2 + 21 + age as u16, rows, if age as u8 == shared::hirugi::RIPE { PROPAGULE_RIPE_PAL } else { PROPAGULE_PAL });
+        plant(img, t::FLORA2 + 21 + age as shared::blocks::Tile, rows, if age as u8 == shared::hirugi::RIPE { PROPAGULE_RIPE_PAL } else { PROPAGULE_PAL });
     }
     // Les autres terres : la terre aretsuchi semee de cailloux ; l'humus fuyodo (dessus d'aiguilles de sugi, cote
     // bordé d'humus) ; le kinshi (dessus de filaments, cote borde de blanc mauve).
@@ -3300,7 +3300,7 @@ fn satsuki_tiles(img: &mut Img) {
     native(img, t::FLORA2 + 30, |r| plantes::kinshi(true, r));
     // Le kabu (FLORA2 + 31 a 34) : des feuilles nervurees de rouge qui montent d'un age a l'autre ; mur, le haut de
     // sa racine rouge pointe hors de terre.
-    for age in 0..4u16 {
+    for age in 0..4u32 {
         let drop = (3 - age as usize) * 4;
         plant(img, t::FLORA2 + 31 + age, lowered(&KABU_PLANT, drop), if age == 3 { KABU_RIPE_PAL } else { KABU_LEAF });
     }
@@ -3310,7 +3310,7 @@ fn satsuki_tiles(img: &mut Img) {
     native(img, t::FLORA2 + 37, |r| plantes::suika(true, r));
     // Le buisson de kokemomo (FLORA2 + 38 a 41) : une pousse, un petit buisson, puis le buisson aux baies vertes et
     // aux baies rouges.
-    for age in 0..4u16 {
+    for age in 0..4u32 {
         let (sink, pal) = [(8, KOKEMOMO_YOUNG), (4, KOKEMOMO_YOUNG), (0, KOKEMOMO_GREEN), (0, KOKEMOMO_RED)][age as usize];
         plant(img, t::FLORA2 + 38 + age, lowered(&KOKEMOMO_BUSH, sink), pal);
     }
@@ -3318,7 +3318,7 @@ fn satsuki_tiles(img: &mut Img) {
     // d'utsubokazura (+ 44 a 47 pour son bas, d'age 0 a 3 ; + 48 pour son haut a l'age 3).
     plant(img, t::FLORA2 + 42, lowered(&KAGARI_SPROUT, 5), KAGARI_SPROUT_PAL);
     plant(img, t::FLORA2 + 43, &KAGARI_SPROUT, KAGARI_SPROUT_PAL);
-    for age in 0..4u16 {
+    for age in 0..4u32 {
         let sink = [9, 5, 1, 0][age as usize];
         plant(img, t::FLORA2 + 44 + age, lowered(&UTSUBO_SPROUT, sink), F_UTSUBO_LOW_PAL);
     }
@@ -3326,18 +3326,18 @@ fn satsuki_tiles(img: &mut Img) {
     // Le saru-no-koshikake (FLORA2 + 49 a 51) : son chapeau zone de roux, sa tranche brune sur sa chair creme, ses
     // pores dessous.
     for k in 0..3u8 {
-        native(img, t::FLORA2 + 49 + k as u16, move |r| plantes::saru(k, r));
+        native(img, t::FLORA2 + 49 + k as shared::blocks::Tile, move |r| plantes::saru(k, r));
     }
 }
 
 /// Les pierres des familles `ishi` (t::ISHI0 + k, dans l'ordre de `shared::ishi`).
 fn ishi_tiles(img: &mut Img) {
-    let at = |k: u16| t::ISHI0 + k;
+    let at = |k: shared::blocks::Tile| t::ISHI0 + k;
     let rock = |pal: &Pal, seed: u32| {
         Canvas::tiled(&STONE, pal).sprinkle(&["c"], pal, 26, seed).sprinkle(&["a"], pal, 20, seed + 1).sprinkle(&["cc", "c."], pal, 5, seed + 2).sprinkle(&["d"], pal, 10, seed + 3)
     };
     // Les briques, dessinees par formules (`art::bricks`) a chaque resolution.
-    let brick = |img: &mut Img, tile: u16, map: &'static Map, pal: &'static Pal, seed: u32| {
+    let brick = |img: &mut Img, tile: shared::blocks::Tile, map: &'static Map, pal: &'static Pal, seed: u32| {
         native(img, tile, move |r| art::bricks(map, pal, r, seed));
     };
     // La muraille moussue ; l'ishigaki, moussu, fendu, sculpte ; la pierre lisse.
@@ -3349,7 +3349,7 @@ fn ishi_tiles(img: &mut Img) {
     native(img, at(5), |r| pierres::smooth_stone(false, r));
     native(img, at(6), |r| pierres::smooth_stone(true, r));
     // Mikage-ishi, senryoku-gan, anzan-gan, et leurs polis.
-    for (k, pal, seed) in [(7u16, MIKAGE_PAL, 311u32), (9, SENRYOKU_PAL, 315), (11, ANZAN_PAL, 319)] {
+    for (k, pal, seed) in [(7u32, MIKAGE_PAL, 311u32), (9, SENRYOKU_PAL, 315), (11, ANZAN_PAL, 319)] {
         native(img, at(k), move |r| mineraux::speckled(pal, r, seed));
         native(img, at(k + 1), move |r| mineraux::speckled_polished(pal, r, seed + 2));
     }
@@ -3364,9 +3364,9 @@ fn ishi_tiles(img: &mut Img) {
     // Le hokai-seki, blanc et veine.
     native(img, at(20), mineraux::hokai);
     // Le sagan et l'akasagan : dessus, flanc en strates, dessous, flanc sculpte de vagues seigaiha, flanc taille.
-    for (k, pal, seed) in [(21u16, SAGAN_PAL, 341u32), (26, AKASAGAN_PAL, 351)] {
+    for (k, pal, seed) in [(21u32, SAGAN_PAL, 341u32), (26, AKASAGAN_PAL, 351)] {
         for j in 0..5u8 {
-            native(img, at(k + j as u16), move |r| pierres::sagan(pal, j, r, seed));
+            native(img, at(k + j as shared::blocks::Tile), move |r| pierres::sagan(pal, j, r, seed));
         }
     }
     native(img, at(31), pierres::red_sand);
@@ -3410,7 +3410,7 @@ fn ishi_tiles(img: &mut Img) {
     // La tama du Ryujin : une coquille noire et violette, piquetee de reflets d'ame magenta.
     rock(TAMA_PAL, 417).sprinkle(&["m"], TAMA_PAL, 18, 418).sprinkle(&["c", "c"], TAMA_PAL, 10, 419).blit(img, at(61), 255);
     // Les jūbako : une laque nacree (nue) ou de sa teinture, un lustre en biais, un cadre sombre, des ferrures d'or.
-    for k in 0..17u16 {
+    for k in 0..17u32 {
         let base = if k == 0 { 0x9868AC } else { shared::dyes::RGB[(k - 1) as usize] };
         native(img, at(62 + k), move |r| meubles::jubako(base, r));
     }
@@ -3419,7 +3419,7 @@ fn ishi_tiles(img: &mut Img) {
     skull(Some(8.0)).blit(img, at(80), 255);
     skull(None).blit(img, at(81), 255);
     // Les autres tetes (D16c), dans l'ordre de `dokuro::HONE` : leur visage au sol, adosse, puis le reste.
-    for k in 0..6u16 {
+    for k in 0..6u32 {
         head(k, Some(16.0)).blit(img, at(237 + 3 * k), 255);
         head(k, Some(8.0)).blit(img, at(238 + 3 * k), 255);
         head(k, None).blit(img, at(239 + 3 * k), 255);
@@ -3432,7 +3432,7 @@ fn ishi_tiles(img: &mut Img) {
     toro_shell().blit(img, at(85), 255);
     // La sasayaki-goke : sa mousse noire aux lueurs ; le mimi-goke (dessus, cote), ses vrilles au repos et
     // eveillees, le cristal de l'accorde ; le sakebi-goke (cote, machoires) ; la haha-goke (dessus, cote).
-    for (k, kind) in [(86u16, 0u8), (87, 1), (88, 2), (92, 3), (93, 4), (94, 5), (95, 6)] {
+    for (k, kind) in [(86u32, 0u8), (87, 1), (88, 2), (92, 3), (93, 4), (94, 5), (95, 6)] {
         native(img, at(k), move |r| plantes::goke(kind, r));
     }
     native(img, at(89), |r| plantes::tendrils(false, r));
@@ -3450,17 +3450,17 @@ fn ishi_tiles(img: &mut Img) {
     celestial(4).blit(img, at(103), 255);
     // La glycine celeste : sa tige, son bouton, son bouton fane.
     for k in 0..3u8 {
-        native(img, at(104 + k as u16), move |r| plantes::glycine(k, r));
+        native(img, at(104 + k as shared::blocks::Tile), move |r| plantes::glycine(k, r));
     }
     // La jishaku-ishi : son dessus, son flanc.
     native(img, at(107), |r| mineraux::jishaku(true, r));
     native(img, at(108), |r| mineraux::jishaku(false, r));
     // L'ezu-dai : son dessus, son flanc, sa facade.
     for k in 0..3u8 {
-        native(img, at(109 + k as u16), move |r| meubles::ezudai(k, r));
+        native(img, at(109 + k as shared::blocks::Tile), move |r| meubles::ezudai(k, r));
     }
     // Le palais de Ryugu : sa pierre, ses briques, sa pierre sombre, sa lanterne.
-    for k in 0..4u16 {
+    for k in 0..4u32 {
         native(img, at(112 + k), move |r| pierres::ryugu(k as u8, r));
     }
     // Le kanju, endormi et eveille.
@@ -3482,7 +3482,7 @@ fn ishi_tiles(img: &mut Img) {
     // Le kage-shoji : un shoji fume, son papier sombre.
     native(img, at(127), |r| art::shoji(0x2A1E18, (0x4A4252, 0x3C3646), 255, r, 92));
     for k in 0..4u8 {
-        bud_icon(k).blit(img, at(224 + k as u16), 255);
+        bud_icon(k).blit(img, at(224 + k as shared::blocks::Tile), 255);
     }
     // La sasayaki-suji, les veines de la mousse des murmures.
     native(img, at(228), plantes::suji);
@@ -3491,7 +3491,7 @@ fn ishi_tiles(img: &mut Img) {
     hachi(true).blit(img, at(233), 255);
     // L'ashiba : son plancher de lattes de bambou, son chant, ses croisillons noues de corde (ajoures).
     for k in 0..3u8 {
-        native(img, at(234 + k as u16), move |r| meubles::ashiba(k, r));
+        native(img, at(234 + k as shared::blocks::Tile), move |r| meubles::ashiba(k, r));
     }
     // Les kakejiku : le dos de papier fort et sa tranche ; puis chaque peinture, case par case (voir `kakejiku`).
     drawn(true, |x, y| {
@@ -3520,8 +3520,8 @@ fn ishi_tiles(img: &mut Img) {
     // La tokonoma : un fond de soie tissee et un cadre de laque ; la hotaru-tokonoma : un fond de nuit pique de
     // lueurs et un cadre d'un bleu-vert luisant.
     for (k, glow) in [false, true].into_iter().enumerate() {
-        native(img, t::TOKONOMA + 2 * k as u16, move |r| meubles::tokonoma(glow, true, r));
-        native(img, t::TOKONOMA + 2 * k as u16 + 1, move |r| meubles::tokonoma(glow, false, r));
+        native(img, t::TOKONOMA + 2 * k as shared::blocks::Tile, move |r| meubles::tokonoma(glow, true, r));
+        native(img, t::TOKONOMA + 2 * k as shared::blocks::Tile + 1, move |r| meubles::tokonoma(glow, false, r));
     }
     // La funki-ishi (flanc, dessus troue d'un event) ; l'iō-toge en main, dressee.
     native(img, at(229), |r| mineraux::funki(false, r));
@@ -3587,7 +3587,7 @@ fn ishi_tiles(img: &mut Img) {
     // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
     for k in 0..30u8 {
         let (form, color, dead) = (k / 10, k % 5, k % 10 >= 5);
-        native(img, at(192 + k as u16), move |r| if form == 0 { plantes::coral_block(color, dead, r) } else { plantes::coral(color, dead, form == 2, r) });
+        native(img, at(192 + k as shared::blocks::Tile), move |r| if form == 0 { plantes::coral_block(color, dead, r) } else { plantes::coral(color, dead, form == 2, r) });
     }
 }
 
@@ -3827,7 +3827,7 @@ fn skull(face: Option<f32>) -> Canvas {
 /// crocs), 2 le joueur (la peau claire, les cheveux noirs), 3 la chōchin-obake (le papier et ses cotes rouges, l'oeil
 /// unique, la langue), 4 Ryūjin (les ecailles de jade, les yeux d'or, les crocs), 5 l'inoshishi-bito (le poil brun,
 /// le groin rose, les defenses). Avec `face`, la rangee du haut du visage, comme `skull`.
-fn head(kind: u16, face: Option<f32>) -> Canvas {
+fn head(kind: shared::blocks::Tile, face: Option<f32>) -> Canvas {
     let base: u32 = [0xE2DAC6, 0xDC3E38, 0xE8B48A, 0xFFEEC2, 0x40B07E, 0x965C3E][kind as usize];
     drawn(true, move |x, y| {
         let grain = (shared::util::hash(x as i32, y as i32, kind as i32, 437) & 15) as f32;
@@ -4869,13 +4869,13 @@ fn plain(base: u32, spread: f32, specks: usize, seed: u32) -> Canvas {
 }
 
 fn dyed_tiles(img: &mut Img) {
-    for c in 0..16u16 {
+    for c in 0..16u32 {
         let base = shared::dyes::WOOL_RGB[c as usize];
         // La fourrure : le meme dessin pour toutes les teintes (voir `art::wool`).
         native(img, t::DYED_WOOL + c, move |r| art::wool(base, r, 99));
         // La paroi shoji teinte : le treillis de bois de la paroi nue, le papier washi a la couleur de la teinture
         // (eclaircie : la lumiere le traverse).
-        let paper = mix(shared::dyes::RGB[c as usize], 0xF2E9D8, if c == shared::dyes::WHITE as u16 { 0.0 } else { 0.38 });
+        let paper = mix(shared::dyes::RGB[c as usize], 0xF2E9D8, if c == shared::dyes::WHITE as shared::blocks::Tile { 0.0 } else { 0.38 });
         native(img, t::DYED_GLASS + c, move |r| art::shoji(0x5A3A28, (paper, tone(paper, 0.88)), 150, r, 91));
         // Le raku (la terre cuite teinte), le carreau d'Arita (l'emaillee), la poudre de shikkui (une poussiere
         // grenue) et le shikkui (un enduit lisse, a peine marque par la taloche).
@@ -5049,11 +5049,11 @@ fn wax_color(c: usize) -> u32 {
 fn bedding_tiles(img: &mut Img) {
     const IVORY: u32 = 0xEADFB8;
     let candle = |wax: u32| -> Vec<(char, u32)> { vec![('k', 0x1E1830), ('n', 0x2A2420), ('x', wax), ('X', tone(wax, 1.3)), ('d', tone(wax, 0.78))] };
-    for c in 0..16u16 {
+    for c in 0..16u32 {
         let k = c as usize;
         let base = shared::dyes::WOOL_RGB[k];
         // Le motif : un ton clair de la couleur ; sur le blanc, un indigo pale.
-        let motif = if c == shared::dyes::WHITE as u16 { 0x8FA3CC } else { mix(base, 0xFFFFFF, if c == shared::dyes::BLACK as u16 { 0.45 } else { 0.6 }) };
+        let motif = if c == shared::dyes::WHITE as shared::blocks::Tile { 0x8FA3CC } else { mix(base, 0xFFFFFF, if c == shared::dyes::BLACK as shared::blocks::Tile { 0.45 } else { 0.6 }) };
         native(img, t::FUTON_QUILT + c, move |r| meubles::kakebuton(base, motif, r));
         let mut icon = BEDDING_PAL.to_vec();
         icon.extend([('x', base), ('X', motif), ('d', tone(base, 0.72))]);
@@ -5192,7 +5192,7 @@ fn banner_pole() -> Canvas {
 
 /// Les bannieres nobori et le metier hataori : les icones des bannieres, leur bois, les faces du metier.
 fn banner_tiles(img: &mut Img) {
-    for c in 0..16u16 {
+    for c in 0..16u32 {
         banner_icon(shared::dyes::WOOL_RGB[c as usize]).blit(img, t::BANNER_ICONS + c, 255);
     }
     banner_pole().blit(img, t::BANNER_POLE, 255);
@@ -5204,7 +5204,7 @@ fn banner_tiles(img: &mut Img) {
 fn chest_and_kabocha_tiles(img: &mut Img) {
     // Les ferrures sombres, le fermoir clair, et les taches de patine comme sur les blocs d'akagane.
     for age in 0..4usize {
-        native(img, t::COPPER_CHEST0 + age as u16, move |r| meubles::copper_tansu(age, r));
+        native(img, t::COPPER_CHEST0 + age as shared::blocks::Tile, move |r| meubles::copper_tansu(age, r));
     }
     native(img, t::KABOCHA_FACE, |r| plantes::kabocha_face(false, r));
     native(img, t::KABOCHA_LIT, |r| plantes::kabocha_face(true, r));
@@ -5261,11 +5261,11 @@ fn door_tiles(img: &mut Img) {
     for age in 0..4usize {
         let [a, b, c, d, s, _] = COPPER_AGES[age];
         let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d), ('s', s)];
-        let base = t::COPPER_DOOR0 + age as u16 * 3;
+        let base = t::COPPER_DOOR0 + age as shared::blocks::Tile * 3;
         native(img, base, move |r| meubles::sheet(&AKAGANE_DOOR, a, b, c, d, s, r, 7));
         native(img, base + 1, move |r| meubles::sheet(&AKAGANE_DOOR_TOP, a, b, c, d, s, r, 7));
         native(img, base + 2, move |r| meubles::sheet(&AKAGANE_TRAP, a, b, c, d, s, r, 8));
-        Canvas::item(&door_icon(&AKAGANE_DOOR_TOP, &AKAGANE_DOOR), &pal).blit(img, t::DOOR_ICONS + 2 + age as u16, 255);
+        Canvas::item(&door_icon(&AKAGANE_DOOR_TOP, &AKAGANE_DOOR), &pal).blit(img, t::DOOR_ICONS + 2 + age as shared::blocks::Tile, 255);
     }
 }
 
@@ -5324,8 +5324,8 @@ fn sign_icons(img: &mut Img) {
             ('g', 0x6A7084),
             ('G', 0x3A3C4A),
         ];
-        Canvas::item(&KANBAN_ICON, &pal).blit(img, t::SIGN_ICONS + e as u16, 255);
-        Canvas::item(&EMA_ICON, &pal).blit(img, t::SIGN_ICONS + 16 + e as u16, 255);
+        Canvas::item(&KANBAN_ICON, &pal).blit(img, t::SIGN_ICONS + e as shared::blocks::Tile, 255);
+        Canvas::item(&EMA_ICON, &pal).blit(img, t::SIGN_ICONS + 16 + e as shared::blocks::Tile, 255);
     }
 }
 
@@ -6463,7 +6463,7 @@ fn fuin_tiles(img: &mut Img) {
 fn shiren_tiles(img: &mut Img) {
     let bronze = |x: f32, y: f32, s: i32| tone(0x5A4A36, 0.85 + (hash(x as i32, y as i32, s, 911) & 7) as f32 * 0.03);
     let lattice = |x: f32, y: f32| x < 2.0 || y < 2.0 || x > 30.0 || y > 30.0 || (x as i32 % 10 < 2) || (y as i32 % 10 < 2);
-    for (k, flame) in [(0u16, Some((0x8A3A18u32, 0.45f32))), (1, Some((0xF09030, 1.0))), (2, Some((0x8A5AE8, 1.0))), (3, None)] {
+    for (k, flame) in [(0u32, Some((0x8A3A18u32, 0.45f32))), (1, Some((0xF09030, 1.0))), (2, Some((0x8A5AE8, 1.0))), (3, None)] {
         drawn(true, move |x, y| {
             let paper = (13.0..19.0).contains(&x) && (3.0..11.0).contains(&y);
             let fire = flame.and_then(|(c, a)| {
@@ -6494,7 +6494,7 @@ fn shiren_tiles(img: &mut Img) {
     };
     let brass = |om: bool| if om { 0x8A6AC8 } else { 0xD4A838 };
     // Les faces : fermee, ouverte, maudite fermee, maudite ouverte.
-    for k in 0..4u16 {
+    for k in 0..4u32 {
         let (om, lit) = (k >= 2, k % 2 == 1);
         drawn(true, move |x, y| {
             let band = x < 2.0 || x > 30.0 || y < 2.0 || y > 30.0 || (14.5..17.5).contains(&y);
@@ -6513,7 +6513,7 @@ fn shiren_tiles(img: &mut Img) {
         })
         .blit(img, t::HOKO + k, 255);
     }
-    for (k, om) in [(4u16, false), (5, true)] {
+    for (k, om) in [(4u32, false), (5, true)] {
         drawn(true, move |x, y| {
             let band = x < 2.0 || x > 30.0 || y < 2.0 || y > 30.0 || (14.5..17.5).contains(&y);
             0xFF00_0000 | if band { brass(om) } else { lacquer(x, y, om) }
@@ -6532,7 +6532,7 @@ fn shiren_tiles(img: &mut Img) {
     })
     .blit(img, t::KAKU, 255);
     // Les clés : l'anneau, la tige, les dents, le gland.
-    for (k, metal, teeth, tassel) in [(0u16, 0xC89A3Cu32, 0xC89A3Cu32, 0xC8302Au32), (1, 0x2A2432, 0xD4A838, 0x7A3AA0)] {
+    for (k, metal, teeth, tassel) in [(0u32, 0xC89A3Cu32, 0xC89A3Cu32, 0xC8302Au32), (1, 0x2A2432, 0xD4A838, 0x7A3AA0)] {
         drawn(false, move |x, y| {
             let r = (x - 16.0).hypot(y - 8.0);
             let c = if (3.0..5.5).contains(&r) {
@@ -6588,7 +6588,7 @@ fn daiza_tiles(img: &mut Img) {
     })
     .blit(img, t::DAIZA, 255);
     // Le dessus, vide puis garni.
-    for k in 0..2u16 {
+    for k in 0..2u32 {
         drawn(true, move |x, y| {
             let r = (x - 16.0).hypot(y - 16.0);
             let c = if k == 1 && r < 7.5 {
@@ -7345,7 +7345,7 @@ const BUBBLE: [&str; 9] = [
 ];
 
 /// Peint une icone du HUD dans le coin haut-gauche de sa tuile, a HUD_PX pixels par point.
-fn hud_icon(img: &mut Img, tile: u16, rows: &[&str; 9], pal: &Pal) {
+fn hud_icon(img: &mut Img, tile: shared::blocks::Tile, rows: &[&str; 9], pal: &Pal) {
     let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
     for y in 0..TILE {
         for x in 0..TILE {
@@ -7835,15 +7835,15 @@ fn cracks(stage: u32) -> Canvas {
 /// Les dessins par formules, par tuile : de quoi les refaire a une autre resolution (`texres`), avec l'empreinte de
 /// leur dessin en 32 dans l'atlas (un pack qui recouvre la tuile en change l'empreinte : son dessin reste).
 pub type Recipe = std::sync::Arc<dyn Fn(usize) -> natif::Art + Send + Sync>;
-static NATIVE: std::sync::Mutex<Vec<(u16, u64, Recipe)>> = std::sync::Mutex::new(Vec::new());
+static NATIVE: std::sync::Mutex<Vec<(shared::blocks::Tile, u64, Recipe)>> = std::sync::Mutex::new(Vec::new());
 
 /// Les dessins par formules de l'atlas.
-pub fn natives() -> Vec<(u16, u64, Recipe)> {
+pub fn natives() -> Vec<(shared::blocks::Tile, u64, Recipe)> {
     NATIVE.lock().map(|v| v.clone()).unwrap_or_default()
 }
 
 /// L'empreinte d'une tuile de l'atlas.
-pub fn tile_sum(img: &[u8], tile: u16) -> u64 {
+pub fn tile_sum(img: &[u8], tile: shared::blocks::Tile) -> u64 {
     let (ox, oy) = ((tile as usize % 32) * TILE, (tile as usize / 32) * TILE);
     let mut h = 0xCBF2_9CE4_8422_2325u64;
     for y in 0..TILE {
@@ -7856,7 +7856,7 @@ pub fn tile_sum(img: &[u8], tile: u16) -> u64 {
 }
 
 /// Pose dans l'atlas le dessin par formule d'une tuile (en 32, chaque pixel garde son opacite) et le retient.
-fn native(img: &mut Img, tile: u16, recipe: impl Fn(usize) -> natif::Art + Send + Sync + 'static) -> natif::Art {
+fn native(img: &mut Img, tile: shared::blocks::Tile, recipe: impl Fn(usize) -> natif::Art + Send + Sync + 'static) -> natif::Art {
     let recipe: Recipe = std::sync::Arc::new(recipe);
     let art = recipe(N);
     let k = TILE / N;
@@ -7881,13 +7881,13 @@ fn native(img: &mut Img, tile: u16, recipe: impl Fn(usize) -> natif::Art + Send 
 }
 
 /// Une plante (un dessin de 16 sur fond transparent), dessinee a chaque resolution avec son modele (`art::sprite`).
-fn plant<S: AsRef<str> + Send + Sync + 'static>(img: &mut Img, tile: u16, map: impl Into<Vec<S>>, pal: &Pal) {
+fn plant<S: AsRef<str> + Send + Sync + 'static>(img: &mut Img, tile: shared::blocks::Tile, map: impl Into<Vec<S>>, pal: &Pal) {
     let (map, pal): (Vec<S>, Vec<(char, u32)>) = (map.into(), pal.to_vec());
     native(img, tile, move |r| art::sprite(&map, &pal, r));
 }
 
 /// Un minerai sur sa pierre (ou son ardoise), dessine par formules.
-fn ore_on(img: &mut Img, tile: u16, base: (&'static Pal, u32), pal: &'static Pal, shine: f32) {
+fn ore_on(img: &mut Img, tile: shared::blocks::Tile, base: (&'static Pal, u32), pal: &'static Pal, shine: f32) {
     native(img, tile, move |r| art::ore(&art::stone(base.0, r, base.1), pal, shine, tile as u32 * 7 + 3));
 }
 
@@ -7908,7 +7908,7 @@ pub fn paint(img: &mut Img) {
     native(img, t::SNOW_SIDE, move |r| dirt_art(r).over(&art::cap(CAP_SNOW, r, 18, false)));
 
     // ---- Roches : la meme pierre, recoloree.
-    let rock = |img: &mut Img, tile: u16, pal: &'static Pal, seed: u32| native(img, tile, move |r| art::stone(pal, r, seed)).canvas();
+    let rock = |img: &mut Img, tile: shared::blocks::Tile, pal: &'static Pal, seed: u32| native(img, tile, move |r| art::stone(pal, r, seed)).canvas();
     rock(img, t::STONE, STONE_PAL, 31);
     rock(img, t::BEDROCK, BEDROCK_PAL, 36);
     rock(img, t::OBSIDIAN, OBSIDIAN_PAL, 41);
@@ -7922,8 +7922,8 @@ pub fn paint(img: &mut Img) {
     native(img, t::GRAVEL, |r| art::gravel(GRAVEL_PAL, r, 63));
     // Le sable et le gravier a fouiller (D16i), a leurs quatre usures : des grains tasses plus sombres, un tesson
     // ocre a demi enfoui qui se degage, et les traits du hake qui s'y creusent.
-    for k in 0..2u16 {
-        for d in 0..4u16 {
+    for k in 0..2u32 {
+        for d in 0..4u32 {
             native(img, t::HORI + 4 * k + d, move |r| pierres::hori(k == 1, d as usize, r));
         }
     }
@@ -7946,7 +7946,7 @@ pub fn paint(img: &mut Img) {
     .blit(img, t::HANIWA + 1, 255);
     drawn(true, move |x, y| 0xFF00_0000 | tone(clay(x, y, 2), 0.85)).blit(img, t::HANIWA + 2, 255);
     for k in 0..shared::hakkutsu::MOTIFS.len() {
-        drawn(true, move |x, y| side(x, y, Some(k))).blit(img, t::HANIWA_FACES + k as u16, 255);
+        drawn(true, move |x, y| side(x, y, Some(k))).blit(img, t::HANIWA_FACES + k as shared::blocks::Tile, 255);
     }
     // L'icone de la jarre : le corps arrondi, le col, la levre, cernes d'encre.
     drawn(false, move |x, y| {
@@ -8090,7 +8090,7 @@ pub fn paint(img: &mut Img) {
             None if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| shape(x + dx, y + dy).is_some()) => 0xFF1E_1C28,
             None => 0,
         })
-        .blit(img, t::MAKIE_ICON + k as u16, 255);
+        .blit(img, t::MAKIE_ICON + k as shared::blocks::Tile, 255);
     }
     // L'icone du kekkai (D17a) : l'anneau vermillon barre du sceau qui interdit le passage, ses deux shide de papier.
     native(img, t::KEKKAI_ICON, mineraux::kekkai);
@@ -8131,7 +8131,7 @@ pub fn paint(img: &mut Img) {
     .blit(img, t::EMA_SPOTS, 255);
     // Le hinagata (D17c) : un bloc de laque indigo cerne d'or, son signe au milieu selon le mode : la fleche qui entre
     // (Garder), celle qui sort (Charger), l'equerre (Coin), les lignes d'ecriture (Donnee).
-    for mode in 0..4u16 {
+    for mode in 0..4u32 {
         drawn(false, move |x, y| {
             let edge = x < 2.0 || y < 2.0 || x >= 30.0 || y >= 30.0;
             let rim = x < 4.0 || y < 4.0 || x >= 28.0 || y >= 28.0;
@@ -8160,7 +8160,7 @@ pub fn paint(img: &mut Img) {
     native(img, t::KUHAKU_ICON, mineraux::kuhaku);
     // Le kumiki (D17d) : du hinoki clair veine ; son devant porte le tenon en queue d'aronde, ses flancs les traits des
     // assemblages, son dos la mortaise.
-    for face in 0..3u16 {
+    for face in 0..3u32 {
         drawn(false, move |x, y| {
             let edge = x < 1.5 || y < 1.5 || x >= 30.5 || y >= 30.5;
             let (u, v) = (x - 16.0, y - 16.0);
@@ -8185,7 +8185,7 @@ pub fn paint(img: &mut Img) {
     }
     // Le kensa (D17e) : une dalle d'ardoise cerclee de laque ; son sceau dit son mode : depart (une fleche verte), note
     // (trois traits de pinceau bleus), echec (une croix rouge), reussite (le maru dore).
-    for mode in 0..4u16 {
+    for mode in 0..4u32 {
         drawn(false, move |x, y| {
             let edge = x < 1.5 || y < 1.5 || x >= 30.5 || y >= 30.5;
             let rim = !edge && (x < 3.5 || y < 3.5 || x >= 28.5 || y >= 28.5);
@@ -8213,7 +8213,7 @@ pub fn paint(img: &mut Img) {
     }
     // Le shiken : un cadre de bois sombre autour d'une ardoise ; un rouleau en son milieu, sa couleur dit l'etat :
     // pret (gris), en cours (orange), reussi (vert), echoue (rouge).
-    for state in 0..4u16 {
+    for state in 0..4u32 {
         drawn(false, move |x, y| {
             let edge = x < 1.5 || y < 1.5 || x >= 30.5 || y >= 30.5;
             let frame = !edge && (x < 5.5 || y < 5.5 || x >= 26.5 || y >= 26.5);
@@ -8290,19 +8290,19 @@ pub fn paint(img: &mut Img) {
     let tansu_iron = (0x2A2C33, 0x5A5E68);
     native(img, t::CHEST, move |r| meubles::tansu(&TANSU, tansu_wood, tansu_iron, 0x8E96A4, r, 97));
     // Le rangement (`kura`) : face, moities de gauche et de droite, flanc ; pour le tansu, puis le tansu a clochette.
-    for (k, pull, seed) in [(0u16, 0x8E96A4u32, 97u32), (4, 0xC8382A, 167)] {
+    for (k, pull, seed) in [(0u32, 0x8E96A4u32, 97u32), (4, 0xC8382A, 167)] {
         for (j, map) in [&TANSU, &TANSU_L, &TANSU_R, &TANSU_SIDE].into_iter().enumerate() {
-            native(img, t::KURA0 + k + j as u16, move |r| meubles::tansu(map, tansu_wood, tansu_iron, pull, r, seed + j as u32));
+            native(img, t::KURA0 + k + j as shared::blocks::Tile, move |r| meubles::tansu(map, tansu_wood, tansu_iron, pull, r, seed + j as u32));
         }
     }
     // Le taru : couvercle ferme, ouvert, flanc, fond.
     let taru: &Pal = &[('a', 0x5A3C24), ('b', 0x8A6038), ('c', 0x9E7044), ('i', 0x3A3C44), ('s', 0x9EA6B4), ('j', 0x1A120C)];
     for (j, map) in [&TARU_TOP, &TARU_OPEN, &TARU_SIDE, &TARU_BOTTOM].into_iter().enumerate() {
-        Canvas::tiled(map, taru).lock(taru, "aisj").fibers(color(taru, 'c'), 10, 2, 6, j == 2, 401 + j as u32).blit(img, t::KURA0 + 8 + j as u16, 255);
+        Canvas::tiled(map, taru).lock(taru, "aisj").fibers(color(taru, 'c'), 10, 2, 6, j == 2, 401 + j as u32).blit(img, t::KURA0 + 8 + j as shared::blocks::Tile, 255);
     }
     // Le shodana : ses soixante-quatre facades (une par jeu de cases pleines), son dessus et ses flancs.
     for mask in 0..64u8 {
-        native(img, t::KURA0 + 64 + mask as u16, move |r| meubles::shodana(mask, r));
+        native(img, t::KURA0 + 64 + mask as shared::blocks::Tile, move |r| meubles::shodana(mask, r));
     }
     native(img, t::KURA0 + 28, |r| meubles::rimmed(411, 0x3E2A20, r));
     native(img, t::KURA0 + 29, |r| meubles::rimmed(412, 0x3E2A20, r));
@@ -8353,7 +8353,7 @@ pub fn paint(img: &mut Img) {
     native(img, t::CACTUS, plantes::cactus);
     seigaiha().blit(img, t::SEIGAIHA, 255);
     puff().blit(img, t::PUFF, 255);
-    for stage in 0..4u16 {
+    for stage in 0..4u32 {
         cracks(stage as u32).blit(img, t::CRACK0 + stage, 220);
     }
 
@@ -8362,9 +8362,9 @@ pub fn paint(img: &mut Img) {
         Canvas::icon(map, WIRE_PAL).blit(img, tile, 255);
     }
     Canvas::cutout(&mirrored(&LEVER), LEVER_LIT).blit(img, t::LEVER_ON, 255);
-    for on in 0..2u16 {
+    for on in 0..2u32 {
         let pal = if on == 1 { OFUDA_ON } else { OFUDA_OFF };
-        for delay in 0..4u16 {
+        for delay in 0..4u32 {
             // La perle glisse sur sa tringle : un cran par battement de retard.
             let mut c = Canvas::tiled(&OFUDA, pal);
             c.wrap = false;
@@ -8376,7 +8376,7 @@ pub fn paint(img: &mut Img) {
             }
             c.blit(img, t::REPEATER0 + on * 4 + delay, 255);
         }
-        for sub in 0..2u16 {
+        for sub in 0..2u32 {
             let (white, black) = if on == 1 { (0xFFF6E0, 0x7A4AD0) } else { (0xB8B0A0, 0x3A3050) };
             let lamp = if sub == 1 { 0xE8322A } else { 0x4A3A3A };
             let pal = [('s', 0x565C67), ('k', 0x2A2030), ('w', white), ('b', black), ('f', lamp)];
@@ -8433,7 +8433,7 @@ pub fn paint(img: &mut Img) {
     target_face().blit(img, t::TARGET, 255);
 
     // ---- Ferme et cuisine.
-    for stage in 0..4u16 {
+    for stage in 0..4u32 {
         let drop = (3 - stage as usize) * 4;
         plant(img, t::SOY0 + stage, lowered(&SOY_PLANT, drop), if stage == 3 { SOY_RIPE } else { SOY_GREEN });
         plant(img, t::STEM0 + stage, lowered(&VINE, (3 - stage as usize) * 2), if stage == 3 { SOY_RIPE } else { SOY_GREEN });
@@ -8473,7 +8473,7 @@ pub fn paint(img: &mut Img) {
     native(img, t::LOTUS, plantes::lotus);
     wall(WALL_PAL, 159).over(&Canvas::cutout(&CURSE, CURSE_PAL)).blit(img, t::SPAWNER, 255);
     for (k, (pal, shine)) in [(COAL_PAL, 0.15), (IRON_PAL, 0.6), (GOLD_PAL, 0.9), (DIAMOND_PAL, 1.0), (VOLT_PAL, 0.8)].into_iter().enumerate() {
-        ore_on(img, t::SLATE_ORE0 + k as u16, (SLATE_PAL, 149), pal, shine);
+        ore_on(img, t::SLATE_ORE0 + k as shared::blocks::Tile, (SLATE_PAL, 149), pal, shine);
     }
     // Minerai de reiseki touche : ses cristaux s'illuminent un moment.
     let volt_lit: &Pal = &[('o', 0xC8A8FF), ('h', 0xFFF4FF), ('k', 0x8A5AE8)];
@@ -8584,7 +8584,7 @@ pub fn paint(img: &mut Img) {
     Canvas::item(&MAKIMONO, &item_pal(0x8A4AC8, 0xC69AF0, 0x5E2E94, 0)).blit(img, items::icon(items::MAKIMONO), 255);
 
     // ---- Plantes et objets poses : fond transparent.
-    for stage in 0..4u16 {
+    for stage in 0..4u32 {
         let drop = (3 - stage as usize) * 4;
         let rice = if stage == 3 { RICE_RIPE } else { RICE_GREEN };
         plant(img, t::WHEAT0 + stage, lowered(&RICE, drop), rice);
@@ -8609,7 +8609,7 @@ pub fn paint(img: &mut Img) {
         Canvas::cutout(map, pal).blit(img, tile, 255);
     }
     for k in 0..3u8 {
-        native(img, t::UMIGAME_EGG + k as u16, move |r| plantes::umigame_egg(k, r));
+        native(img, t::UMIGAME_EGG + k as shared::blocks::Tile, move |r| plantes::umigame_egg(k, r));
     }
     native(img, t::GAMA_TAMAGO, plantes::frog_spawn);
     // Les plantes et les champignons poses, dessines a chaque resolution (`art::sprite`).
@@ -8648,12 +8648,12 @@ pub fn paint(img: &mut Img) {
     for (kind, map) in [&PICKAXE, &AXE, &SHOVEL, &KATANA, &HOE].into_iter().enumerate() {
         for (tier, (head, light)) in tiers.into_iter().enumerate() {
             let pal = [('k', 0x1E1830), ('h', head), ('l', light), ('s', 0x86583F), ('g', 0xE8B93A)];
-            Canvas::item(map, &pal).blit(img, t::ITEM_TOOLS + (kind * 4 + tier) as u16, 255);
+            Canvas::item(map, &pal).blit(img, t::ITEM_TOOLS + (kind * 4 + tier) as shared::blocks::Tile, 255);
         }
     }
 
     // ---- Autres objets : (objet, forme, teinte, reflet, ombre, contenu).
-    let list: [(u16, &Map, u32, u32, u32, u32); 32] = [
+    let list: [(shared::blocks::Tile, &Map, u32, u32, u32, u32); 32] = [
         (items::STICK, &STICK, 0x86583F, 0xB07A56, 0x5A3A28, 0),
         (items::COAL, &LUMP, 0x33363E, 0x5A5E6A, 0x1C1D22, 0),
         (items::IRON_INGOT, &INGOT, 0xC8CED8, 0xF2F4F8, 0x8E96A4, 0),
@@ -8695,7 +8695,7 @@ pub fn paint(img: &mut Img) {
 
     // ---- Cuisine et ferme : (objet, forme, teinte, reflet, ombre, contenu).
     let (wood, wood_l, wood_d) = (0x86583F, 0xB07A56, 0x5A3A28);
-    let more: [(u16, &Map, u32, u32, u32, u32); 25] = [
+    let more: [(shared::blocks::Tile, &Map, u32, u32, u32, u32); 25] = [
         (items::COOKED_RICE, &BOWL, wood, wood_l, wood_d, 0xF2EEE4),
         (items::MISO_SOUP, &BOWL, wood, wood_l, wood_d, 0xC9853A),
         (items::KINOKO_JIRU, &BOWL, wood, wood_l, wood_d, 0x8E5A34),
@@ -8730,7 +8730,7 @@ pub fn paint(img: &mut Img) {
     // ---- Outils de tamahagane (acier bleu nuit) et armes.
     let steel = [('k', 0x1E1830), ('h', 0x3A4A6A), ('l', 0x8FA3D8), ('s', 0x5A3A28), ('g', 0xE8B93A)];
     for (kind, map) in [&PICKAXE, &AXE, &SHOVEL, &KATANA, &HOE].into_iter().enumerate() {
-        Canvas::item(map, &steel).blit(img, t::ITEM_TOOLS + 20 + kind as u16, 255);
+        Canvas::item(map, &steel).blit(img, t::ITEM_TOOLS + 20 + kind as shared::blocks::Tile, 255);
     }
     let arms = [('k', 0x1E1830), ('h', 0xC8CED8), ('l', 0xF2F4F8), ('s', 0x86583F), ('g', 0xE8B93A), ('w', 0xF2EEE4), ('r', 0xC8382A)];
     let club = [('k', 0x1E1830), ('h', 0x565C67), ('l', 0x8A919C), ('s', 0x86583F), ('g', 0xC8CED8)];
@@ -8754,7 +8754,7 @@ pub fn paint(img: &mut Img) {
 /// visible.
 fn moon_phases(img: &mut Img) {
     use crate::atlas::{AT, TILE};
-    let at = |t: u16| ((t as usize % 32) * TILE, (t as usize / 32) * TILE);
+    let at = |t: shared::blocks::Tile| ((t as usize % 32) * TILE, (t as usize / 32) * TILE);
     let (sx, sy) = at(t::MOON);
     let src: Vec<[u8; 4]> = (0..TILE * TILE)
         .map(|i| {
@@ -8827,7 +8827,7 @@ mod tests {
         let _ = crate::models::build(&mut img);
         let _ = crate::items3d::build(&mut img);
         let (at, tl) = (crate::atlas::AT, crate::atlas::TILE);
-        let px = |tile: u16| {
+        let px = |tile: shared::blocks::Tile| {
             let (page, k) = (tile as usize / 1024, tile as usize % 1024);
             let (ox, oy) = ((k % 32) * tl, (k / 32) * tl);
             let i = ((page * at + oy + tl / 2) * at + ox + tl / 2) * 4;
@@ -8959,7 +8959,7 @@ fn yomi_tiles(img: &mut Img) {
     native(img, t::YOMI0 + 4, plantes::chochin_take);
     // Le reishi pose, a ses trois ages.
     for k in 0..3u8 {
-        native(img, t::REISHI0 + k as u16, move |r| plantes::reishi_plant(k, r));
+        native(img, t::REISHI0 + k as shared::blocks::Tile, move |r| plantes::reishi_plant(k, r));
     }
     plant(img, t::YOMI0 + 5, &YOMI_SPROUTS, &[('s', 0x1F8A7E)]);
     // Le minerai de sekiei : des eclats blancs dans la roche de Yomi.
@@ -8977,11 +8977,11 @@ fn yomi_tiles(img: &mut Img) {
         native(img, w::tile_of(e, w::T_GOLD), move |r| plantes::yomi_vine(false, rising, light, bud, r));
     }
     // Le sekiei : un blanc laiteux a peine veine ; sculpte, en pilier, en briques ; le basalte poli et lisse.
-    let at = |k: u16| t::ISHI0 + k;
-    for k in 0..8u16 {
+    let at = |k: shared::blocks::Tile| t::ISHI0 + k;
+    for k in 0..8u32 {
         native(img, at(439 + k), move |r| pierres::sekiei(k as u8, r));
     }
-    for k in 0..3u16 {
+    for k in 0..3u32 {
         native(img, at(447 + k), move |r| pierres::basalt_polished(k as u8, r));
     }
 }

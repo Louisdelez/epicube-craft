@@ -139,7 +139,7 @@ fn is_fall(kind: blessure::Dmg) -> bool {
 }
 
 /// Le nom d'une creature dans les messages de mort (voir `shared::mobs::label`).
-pub fn mob_label(kind: u8) -> String {
+pub fn mob_label(kind: shared::mobs::Espece) -> String {
     shared::mobs::label(kind)
 }
 
@@ -399,10 +399,11 @@ impl Server {
         }
         // Le futon devient le point de reapparition, de jour comme de nuit ; pas la natte goza.
         if b != blocks::GOZA {
+            let dim = self.dim;
             let Some(c) = self.clients.get_mut(&id) else { return };
-            let fresh = c.home != Some(bed_spot(head)) || c.home_dim != 0;
+            let fresh = c.home != Some(bed_spot(head)) || c.home_dim != dim;
             c.home = Some(bed_spot(head));
-            c.home_dim = 0;
+            c.home_dim = dim;
             let fresh = fresh || self.forced_spawn(id).is_some();
             self.forget_forced_spawn(id);
             if fresh {
@@ -420,8 +421,10 @@ impl Server {
         // Un villageois y dormait : il se leve (et cherchera un autre futon).
         self.evict_sleeper(head);
         self.set_occupied(head, true);
+        let dim = self.dim;
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.sleeping = Some((head, 0));
+        c.sleep_dim = dim;
         c.kiroku.add(shared::kiroku::SLEEP, 1);
         // Se coucher remet a zero le temps sans repos (le makura-gaeshi ne vient plus).
         c.rest = 0;
@@ -441,10 +444,11 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some((head, slept)) = c.sleeping.take() else { return };
         c.send(ServerMsg::Sleep { bed: None });
-        let (yaw, gone) = (c.yaw, c.dead || c.dim != 0);
+        let lit = c.sleep_dim;
+        let (yaw, gone) = (c.yaw, c.dead || c.dim != lit);
         self.act(id, act::WAKE);
         let back = self.dim;
-        self.enter(0);
+        self.enter(lit);
         if let Some((head, foot)) = self.bed_halves(head) {
             self.set_occupied(head, false);
             let goza = self.world.get(head).is_some_and(|(b, _)| b == blocks::GOZA);
@@ -539,8 +543,8 @@ impl Server {
             return;
         }
         for (id, bed) in &sleepers {
-            let gone = self.clients.get(id).is_none_or(|c| c.dead || c.dim != 0);
-            self.enter(0);
+            let (lit, gone) = self.clients.get(id).map_or((self.dim, true), |c| (c.sleep_dim, c.dead || c.dim != c.sleep_dim));
+            self.enter(lit);
             if gone || self.bed_halves(*bed).is_none() {
                 self.wake(*id);
             }
@@ -550,8 +554,8 @@ impl Server {
                 *t += 1;
             }
         }
-        // Qui compte : les joueurs de la surface qui ne sont pas spectateurs.
-        let players: Vec<&Client> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == 0 && c.mode != shared::rules::SPECTATOR).collect();
+        // Qui compte : les joueurs des mondes ou l'on dort qui ne sont pas spectateurs.
+        let players: Vec<&Client> = self.clients.values().filter(|c| c.ready && !c.dead && shared::terre::lits(c.dim) && c.mode != shared::rules::SPECTATOR).collect();
         let asleep = players.iter().filter(|c| c.sleeping.is_some_and(|(_, t)| t >= SLEEP_TICKS)).count();
         let lying = players.iter().filter(|c| c.sleeping.is_some()).count();
         let need = ((players.len() * self.game.get(shared::gamerules::SLEEPING_PERCENTAGE) as usize).div_ceil(100)).max(1);
@@ -563,8 +567,8 @@ impl Server {
             }
         }
         if asleep >= need && self.sleep_time() {
-            // L'aube du lendemain ; l'averse passe avec la nuit.
-            self.enter(0);
+            // L'aube du lendemain, sur tous les mondes ; l'averse passe avec la nuit.
+            self.enter(shared::terre::JAPON);
             self.time = 0.0;
             self.day += 1;
             let day = self.day;
@@ -578,23 +582,23 @@ impl Server {
     }
 
     /// Ou reapparaitre : a cote du futon s'il est encore la et qu'on peut s'y relever, sinon pres du point
-    /// d'apparition du monde.
-    pub(crate) fn respawn_point(&mut self, id: u32) -> [f64; 3] {
-        let (home, yaw) = self.clients.get(&id).map_or((None, 0.0), |c| (c.home.filter(|_| c.home_dim == 0), c.yaw));
-        if let Some(h) = home {
-            self.enter(0);
+    /// d'apparition du monde ; et dans quel monde.
+    pub(crate) fn respawn_point(&mut self, id: u32) -> ([f64; 3], shared::terre::Terre) {
+        let (home, yaw) = self.clients.get(&id).map_or((None, 0.0), |c| (c.home.filter(|_| shared::terre::lits(c.home_dim)).map(|h| (h, c.home_dim)), c.yaw));
+        if let Some((h, dim)) = home.filter(|(_, d)| shared::terre::existe(*d)) {
+            self.enter(dim);
             let bed = [h[0].floor() as i32, (h[1] - 0.6).round() as i32, h[2].floor() as i32];
             // La natte goza ne garde pas de point de reapparition.
             let halves = self.bed_halves(bed).filter(|(head, _)| self.world.get(*head).is_some_and(|(b, _)| b != blocks::GOZA));
             if let Some(at) = halves.and_then(|(head, foot)| self.stand_up_spot(head, foot, yaw)) {
-                return at;
+                return (at, dim);
             }
             if let Some(c) = self.clients.get_mut(&id) {
                 c.home = None;
             }
             self.info(id, "Votre futon a disparu, ou il est bloqué");
         }
-        self.spawn_spot()
+        (self.spawn_spot(), shared::terre::JAPON)
     }
 
     /// Un point sur pres du point d'apparition du monde, a `rayon_apparition` blocs au plus (10 par defaut) :
@@ -607,7 +611,7 @@ impl Server {
         if r == 0 {
             return base;
         }
-        self.enter(0);
+        self.enter(shared::terre::JAPON);
         if self.world.gen >= 4 {
             let wall = self.border.distance(base[0], base[2]).floor() as i32;
             let r = if wall <= 1 { 1 } else { r.min(wall) };
@@ -705,9 +709,9 @@ mod tests {
         let give = |srv: &mut Server| {
             let cl = srv.clients.get_mut(&1).unwrap();
             cl.sel = 0;
-            cl.inv[0] = Some(Stack::new(red as u16, 1));
+            cl.inv[0] = Some(Stack::new(red as shared::items::Id, 1));
         };
-        let dropped = |srv: &Server| srv.drops.iter().filter(|d| d.stack.id == red as u16).map(|d| d.stack.n as u32).sum::<u32>();
+        let dropped = |srv: &Server| srv.drops.iter().filter(|d| d.stack.id == red as shared::items::Id).map(|d| d.stack.n as u32).sum::<u32>();
         // Le joueur regarde vers +x.
         srv.clients.get_mut(&1).unwrap().yaw = std::f64::consts::FRAC_PI_2;
         let floor = [c[0] + 2, c[1] - 1, c[2]];

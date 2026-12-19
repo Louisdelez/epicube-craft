@@ -138,7 +138,7 @@ pub const IKADA: usize = 29;
 
 /// Le modele a dessiner pour une creature : celui de son etat (`mobs::model_of`), sauf la barque de bambou, qui est
 /// un radeau.
-pub fn model_index(kind: u8, state: i16) -> usize {
+pub fn model_index(kind: shared::mobs::Espece, state: i16) -> usize {
     if shared::mobs::is_boat(kind) && state == shared::woods::TAKE as i16 {
         IKADA
     } else {
@@ -152,7 +152,7 @@ pub const ONI_CLUB_PARTS: usize = 4;
 /// Le bloc que porte un chariot ou une barque derives, en boites (centre, demi-tailles) dans le repere du
 /// vehicule : aux trois quarts d'un bloc dans la caisse du daihachi, le coffre au fond de la fune. L'entonnoir
 /// a sa cuve en haut et son bec dessous.
-pub fn cargo_boxes(kind: u8) -> &'static [([f32; 3], [f32; 3])] {
+pub fn cargo_boxes(kind: shared::mobs::Espece) -> &'static [([f32; 3], [f32; 3])] {
     match kind {
         shared::mobs::CHEST_BOAT => &[([0.0, 0.71, -0.52], [0.3, 0.3, 0.3])],
         shared::mobs::CHEST_CART => &[([0.0, 0.65, 0.0], [0.31, 0.31, 0.31])],
@@ -1582,7 +1582,7 @@ fn shachihoko(v: &mut Vec<Raw>, s: f32, c: [Col; 4]) {
 
 /// Les epines sorties d'un shachihoko (son etat, `SPIKES`) : douze pointes d'or hors des flancs, du dos et du ventre,
 /// en boites (centre, demi-tailles, couleur) dans le repere de son modele.
-pub fn spike_boxes(kind: u8) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+pub fn spike_boxes(kind: shared::mobs::Espece) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     let s = if kind == O_SHACHIHOKO { 2.35 } else { 1.0 };
     let col = if kind == O_SHACHIHOKO { [236, 226, 198] } else { [246, 200, 84] };
     let mut out = Vec::new();
@@ -1672,7 +1672,7 @@ fn kusare_uma(v: &mut Vec<Raw>) {
 
 /// Le kabuto que porte une creature (le casque de fer des cavaliers du piege), en boites (centre, demi-tailles,
 /// couleur) dans le repere de son modele : la bombe, la visiere, le couvre-nuque.
-pub fn helmet_boxes(kind: u8, id: u16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+pub fn helmet_boxes(kind: shared::mobs::Espece, id: shared::items::Id) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     let col = match shared::items::armor(id).map(|a| a.1) {
         Some(0) => [150, 92, 52],
         Some(1) => [214, 128, 88],
@@ -1770,7 +1770,7 @@ pub fn furoshiki_boxes(dye: [u8; 3], goggles: bool) -> Vec<([f32; 3], [f32; 3], 
     v
 }
 
-pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool, dyed: Option<[u8; 3]>) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+pub fn gear_boxes(kind: shared::mobs::Espece, saddle: bool, armor: u8, chest: bool, dyed: Option<[u8; 3]>) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     let mut v = Vec::new();
     let k = match kind {
         ROBA => 0.87,
@@ -1869,7 +1869,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool, dyed: Option<[
 
 /// G9 : la teinte du climat d'un animal de ferme (1 chaud, 2 froid) : le cerf roux ou gris de neige, le sanglier
 /// fauve ou sombre a l'epais pelage, la grue doree ou bleutee.
-pub fn climate_tint(kind: u8, climate: u8) -> [u8; 3] {
+pub fn climate_tint(kind: shared::mobs::Espece, climate: u8) -> [u8; 3] {
     let warm = climate == 1;
     match kind {
         COW => if warm { [236, 168, 124] } else { [206, 214, 230] },
@@ -1881,7 +1881,7 @@ pub fn climate_tint(kind: u8, climate: u8) -> [u8; 3] {
 /// La robe d'un compagnon : la teinte qui multiplie son pelage. L'okami : gris des cedres, roux shiba des
 /// cerisiers et des erables, blanc des neiges ; le neko : tora (tigre brun), hachiware (noir et blanc), chatora
 /// (roux), shamu (siamois), hai (bleu), mike (trois couleurs), perse, ragdoll, shiro (blanc), gris, kuro (noir).
-pub fn pet_tint(kind: u8, variant: u8) -> [u8; 3] {
+pub fn pet_tint(kind: shared::mobs::Espece, variant: u8) -> [u8; 3] {
     match kind {
         // G9 : les neuf robes (voir `shared::mobs::okami_robe`) : pale, des bois, neigeuse, cendree, noire,
         // chataigne, rousse, tachetee, rayee.
@@ -1960,7 +1960,7 @@ pub fn yoroi_boxes(look: u8) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     v
 }
 
-pub fn collar_box(kind: u8) -> ([f32; 3], [f32; 3]) {
+pub fn collar_box(kind: shared::mobs::Espece) -> ([f32; 3], [f32; 3]) {
     match kind {
         NEKO => ([0.0, 0.43, 0.25], [0.125, 0.03, 0.04]),
         _ => ([0.0, 0.62, 0.32], [0.2, 0.035, 0.05]),
@@ -3667,7 +3667,7 @@ fn kitsune(v: &mut Vec<Raw>, pose: u8) {
 
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
-    match index as u8 {
+    match index as u32 {
         COW => deer(&mut v),
         PIG => boar(&mut v),
         SHEEP => tanuki(&mut v),

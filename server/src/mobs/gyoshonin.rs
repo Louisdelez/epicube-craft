@@ -99,7 +99,7 @@ impl Server {
     /// WanderingTraderSpawner : une fois par minute, le delai baisse de 1 200 ; a zero, il repart de 24 000 et l'on
     /// tente sa chance.
     pub(crate) fn trader_spawner(&mut self) {
-        if self.dim != 0 || !self.spawning || self.tick % 1200 != 0 || self.tick == 0 {
+        if self.dim != shared::terre::JAPON || !self.spawning || self.tick % 1200 != 0 || self.tick == 0 {
             return;
         }
         let delay = self.extra(1, 24_000) - 1200;
@@ -124,7 +124,7 @@ impl Server {
     /// Un joueur au hasard, une chance sur dix, le bonsho le plus proche a 48 blocs : dix essais pour le poser.
     /// Vrai s'il est venu, ou s'il n'y avait personne.
     fn spawn_trader(&mut self) -> bool {
-        let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == 0).map(|c| Vec3::from(c.pos)).collect();
+        let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == shared::terre::JAPON).map(|c| Vec3::from(c.pos)).collect();
         if players.is_empty() {
             return true;
         }
@@ -320,7 +320,7 @@ impl crate::tour::Tour<'_> {
             return Some((dir * speed * mk::pace(0.5), Some(dir)));
         }
         // AvoidEntityGoal : un oni a 8 blocs, un nobushi a 15, il s'en eloigne.
-        let dread = |k: u8| match k {
+        let dread = |k: shared::mobs::Espece| match k {
             _ if mk::oni_kind(k) => AVOID,
             mk::NOBUSHI => 15.0,
             mk::ONMYOJI => 12.0,

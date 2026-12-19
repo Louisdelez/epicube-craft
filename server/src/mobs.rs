@@ -82,9 +82,9 @@ pub struct Mob {
     /// l'experience et le butin en plus.
     pub slayer: Option<(u32, u8)>,
     pub id: u32,
-    pub kind: u8,
+    pub kind: shared::mobs::Espece,
     /// Creature de mod dont elle a l'apparence et les caracteristiques (0 : aucune).
-    pub skin: u8,
+    pub skin: u32,
     pub pos: Vec3,
     pub vel: Vec3,
     pub yaw: f64,
@@ -246,7 +246,7 @@ pub struct Mob {
     pub(crate) ryu: ryujin::Ryu,
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
-    shown_gear: (u16, u16, [u16; 3]),
+    shown_gear: (shared::items::Id, shared::items::Id, [shared::items::Id; 3]),
     /// Les garnitures maki-e annoncees de ce qu'elle porte (`makie::code`).
     shown_trims: [u16; 4],
     /// Les couleurs annoncees de son cuir teint, de son armure d'okami ou de son bajo (`somekawa::code`).
@@ -378,7 +378,7 @@ pub struct Proj {
     pub(crate) vel: Vec3,
     age: f64,
     /// 0 = fleche, 1 = boule de feu, 2 = lance, 3 = kunai.
-    kind: u8,
+    kind: shared::mobs::Espece,
     /// Degats ; pour une fleche, ses degats de base (2, plus la Puissance) : elle blesse de
     /// vitesse (en blocs par tick) x base, arrondi au-dessus, comme dans Minecraft.
     dmg: f64,
@@ -399,7 +399,7 @@ pub struct Proj {
     pub(crate) pierce: u8,
     pierced: Vec<u32>,
     /// Les creatures que ce trait a abattues (pour les exploits du dokyu).
-    slain: Vec<u8>,
+    slain: Vec<shared::mobs::Espece>,
     /// Un carreau de dokyu.
     pub(crate) bolt: bool,
     /// La course d'une balle de sazae-oni vers sa proie (voir `sazae`).
@@ -410,7 +410,7 @@ pub struct Proj {
 }
 
 /// Le bit d'une course de projectile qui le dit plante (le client le fige, ses fleches ne tombent plus).
-pub(crate) const PLANTED: u8 = 0x80;
+pub(crate) const PLANTED: shared::mobs::Espece = shared::proto::PLANTED;
 
 /// La « pointe » d'une hotaru-ya : ce qu'elle touche luit dix secondes.
 pub(crate) const HOTARU_TIP: u16 = u16::MAX;
@@ -423,11 +423,11 @@ enum Act {
     Explode(Vec3, f64),
     /// La prochaine explosion est celle d'un chōchin charge : la premiere creature qu'elle tue y laisse sa tete.
     Charged,
-    Shoot(Vec3, Vec3, u8),
+    Shoot(Vec3, Vec3, shared::mobs::Espece),
     /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`), tireur.
     Arrow(Vec3, Vec3, f64, Option<u16>, u32, shared::ench::Ench),
     /// Le nuppeppo qui meurt se divise (voir `nuppe`).
-    Split(u8, Vec3, u8, Option<u32>),
+    Split(shared::mobs::Espece, Vec3, u8, Option<u32>),
     /// Un gros io-mochi meurt : deux petits.
     Bud(Vec3),
     /// Une creature blessee sous Mushi-tsuki lache des ishi-mushi : (d'ou, son lacet).
@@ -482,7 +482,7 @@ enum Act {
     /// Un joueur a tue cette creature : les osanshouo qui la combattaient le soignent (voir `osanshouo`).
     Support(u32, u32),
     /// Le joueur a tue cette creature (ou, et si c'etait un chef de bande) : son emaki l'apprend.
-    Slain(u32, u8, Vec3, bool),
+    Slain(u32, shared::mobs::Espece, Vec3, bool),
     /// Le funayurei lance son yari : (d'ou, vitesse).
     Lance(Vec3, Vec3),
     /// Un ishi-mushi entre dans cette pierre (voir `mushi`).
@@ -671,8 +671,8 @@ fn tints_change(m: &mut Mob, bajo: Option<Stack>, acts: &mut Vec<Act>) {
     }
 }
 
-fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
-    let some = |id: u16, lo: i32, hi: i32, rng: &mut Rng| {
+fn loot(kind: shared::mobs::Espece, rng: &mut Rng) -> Vec<Stack> {
+    let some = |id: shared::items::Id, lo: i32, hi: i32, rng: &mut Rng| {
         let n = rng.range(lo, hi + 1);
         (n > 0).then(|| Stack::new(id, n as u8))
     };
@@ -686,7 +686,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::HONE_UMA => vec![some(items::BONE, 0, 2, rng)],
         mk::KUSARE_UMA | mk::MIIRA_RAKUDA => vec![some(items::ROTTEN, 2, 3, rng)],
         // Le tanuki : sa fourrure (une, a sa couleur : voir la mort des creatures), sa viande, et parfois sa patte.
-        mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MUTTON, 1, 2, rng)],
+        mk::SHEEP => vec![Some(Stack::new(WOOL as shared::items::Id, 1)), some(items::RAW_MUTTON, 1, 2, rng)],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::MEJIRO => vec![some(items::FEATHER, 1, 2, rng)],
         mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI | mk::TSUKIMONO => vec![some(items::ROTTEN, 0, 2, rng)],
@@ -888,7 +888,7 @@ impl Server {
 
     /// Fait naitre une creature du jeu. Une part d'entre elles prend la forme d'une creature de mod
     /// batie sur ce genre, selon la rarete que le mod a fixee.
-    pub(crate) fn spawn_mob(&mut self, kind: u8, pos: Vec3, age: f64, hp: f64) {
+    pub(crate) fn spawn_mob(&mut self, kind: shared::mobs::Espece, pos: Vec3, age: f64, hp: f64) {
         let content = shared::mods::content();
         for d in content.mobs.iter().filter(|d| d.base == kind && d.rarity > 0.0) {
             if self.rng.d() < d.rarity as f64 {
@@ -906,7 +906,7 @@ impl Server {
         true
     }
 
-    pub(crate) fn spawn_skin(&mut self, kind: u8, skin: u8, pos: Vec3, age: f64, hp: f64) {
+    pub(crate) fn spawn_skin(&mut self, kind: shared::mobs::Espece, skin: u32, pos: Vec3, age: f64, hp: f64) {
         // Paisible : aucune creature hostile ne nait (le Ryujin, lui, garde son ciel).
         if self.rules.difficulty == shared::rules::PEACEFUL && mk::hostile(kind) && kind != mk::WYRM {
             return;
@@ -1108,13 +1108,19 @@ impl Server {
         }
     }
 
-    pub(crate) fn restore_mob(&mut self, s: MobSave) {
+    pub(crate) fn restore_mob(&mut self, mut s: MobSave) {
         if !s.pos.iter().all(|v| v.is_finite()) {
             return;
         }
+        // Une creature d'un pays ou d'un mod : celle du jeu dont elle a le comportement, sous sa forme a elle.
+        let skin = if s.kind >= shared::registre::PAYS { s.kind } else { 0 };
+        if skin != 0 {
+            let Some(base) = shared::mods::with_mob(skin, |d| d.base) else { return };
+            s.kind = base;
+        }
         let id = self.next_drop;
         // Telle qu'elle etait : sans tirer a nouveau l'habit d'un mod.
-        self.spawn_skin(s.kind, 0, Vec3::from(s.pos), s.age, s.hp);
+        self.spawn_skin(s.kind, skin, Vec3::from(s.pos), s.age, s.hp);
         self.world.restored.push(id);
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
         // Un monstre : son equipement, ce qu'il a ramasse, s'il doit rester.
@@ -1343,7 +1349,7 @@ impl Server {
     /// Le butin de mort d'une creature (ses tables de butin : MobLootTables), sans ce qu'elle porte ; ce qui tombe a
     /// part s'ajoute a `acts`. Sert a sa mort et a `/butin ... tuer` (G12).
     #[allow(clippy::too_many_arguments)]
-    fn death_loot(&mut self, m: &mut Mob, looting: i32, drops: bool, mount: Option<u8>, acts: &mut Vec<Act>) -> Vec<Stack> {
+    fn death_loot(&mut self, m: &mut Mob, looting: i32, drops: bool, mount: Option<shared::mobs::Espece>, acts: &mut Vec<Act>) -> Vec<Stack> {
         death_loot(&mut self.rng, m, looting, drops, mount, acts)
     }
 
@@ -1364,8 +1370,8 @@ impl Server {
 
     /// Une creature qui se garde avec le monde (voir `mob_saves`).
     fn kept_on_save(m: &Mob) -> bool {
-        let reborn = |k: u8| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI);
-        (!mk::spectral(m.kind) || shared::kazari::is(m.kind)) && !reborn(m.kind) && m.raid.is_none() && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
+        let reborn = |k: shared::mobs::Espece| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI);
+        (!mk::spectral(m.kind) || shared::kazari::is(m.kind)) && !reborn(m.kind) && m.raid.is_none() && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey
     }
 
     /// G12 : les etiquettes et l'equipe des creatures gardees, par leur rang dans `mob_saves`.
@@ -1402,7 +1408,7 @@ impl Server {
     }
 
     pub(crate) fn mob_saves(&self) -> Vec<MobSave> {
-        // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
+        // Une creature d'un pays ou d'un mod se garde sous son numero a elle ; son mod parti, elle part avec lui.
         // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
         // Ne sont pas gardes non plus : le Ryujin et ses cristaux (son combat les fait renaitre), le kodama ne de son
         // coeur (le coeur le rappelle), le shikigami qui ne vit que quelques secondes, les assaillants d'un raid.
@@ -1415,7 +1421,7 @@ impl Server {
             .map(|m| MobSave {
                 leash: self.leash_save(m, &rank),
                 folk: matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO).then(|| m.folk.clone()).or_else(|| gyoshonin::keep(m)),
-                kind: m.kind,
+                kind: if m.skin != 0 { m.skin } else { m.kind },
                 pos: m.pos.to_array(),
                 hp: m.hp,
                 age: if m.age_lock { -mk::BABY_TIME - 1.0 } else { m.age },
@@ -1515,7 +1521,7 @@ impl Server {
         self.world.column_find(x, z, |b, m| blocks::foliage(b) || blocks::solid(b, m))
     }
 
-    pub(crate) fn fits(&self, kind: u8, pos: Vec3) -> bool {
+    pub(crate) fn fits(&self, kind: shared::mobs::Espece, pos: Vec3) -> bool {
         let (hw, h) = mk::size(kind);
         let c = cell(pos);
         self.world.get(c).is_some_and(|(b, _)| b == AIR) && !overlaps(&self.world, pos, hw, h)
@@ -1550,12 +1556,12 @@ impl Server {
         // n° 126 : les cases examinees par une recherche de chemin servent aux autres pendant ce tick.
         let _paths = shared::path::SharedTick::begin();
         // Le rappel du Ryujin en cours (voir `ryujin`).
-        if self.dim == 2 && self.world.recall.is_some() {
+        if self.dim == shared::terre::TAKAMA && self.world.recall.is_some() {
             self.recall_tick();
         }
         let day = self.is_day();
         // (id, position, objet tenu, vole)
-        let players: Vec<(u32, Vec3, Option<u16>, bool)> = self
+        let players: Vec<(u32, Vec3, Option<shared::items::Id>, bool)> = self
             .clients
             .iter()
             .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim)
@@ -1587,7 +1593,7 @@ impl Server {
         // Les cavaliers des montures vivantes.
         let riders = self.steed_riders();
         // Les creatures qui menent une monture (son premier passager) : (monture, son genre, sa vitesse).
-        let mounts: HashMap<u32, (u32, u8, Vec3)> = self
+        let mounts: HashMap<u32, (u32, shared::mobs::Espece, Vec3)> = self
             .mobs
             .iter()
             .filter(|v| (mk::equine(v.kind) || matches!(v.kind, mk::CHICKEN | mk::YOGAN_GANI) || mk::omugai_kind(v.kind)) && v.hp > 0.0)
@@ -1599,12 +1605,12 @@ impl Server {
         // Les joueurs en vie, hors spectateurs : le piege du hone-uma se declenche a 10 blocs de l'un d'eux.
         let watchers: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         // Ce que les joueurs tiennent dans l'autre main (un animal suit aussi celle-la).
-        let offhands: HashMap<u32, u16> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
+        let offhands: HashMap<u32, shared::items::Id> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
         // Les animaux prets a se reproduire : (id, genre, position).
         // Un compagnon ne s'accouple qu'apprivoise et debout.
-        let lovers: Vec<(u32, u8, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI) && m.can_mate()).map(|m| (m.id, m.kind, m.pos)).collect();
+        let lovers: Vec<(u32, shared::mobs::Espece, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI) && m.can_mate()).map(|m| (m.id, m.kind, m.pos)).collect();
         // Les adultes, pour les petits qui suivent leurs parents.
-        let adults: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI)).map(|m| (m.kind, m.pos)).collect();
+        let adults: Vec<(shared::mobs::Espece, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI)).map(|m| (m.kind, m.pos)).collect();
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
         // Coiffes d'un crane de gashadokuro : les gashadokuro les voient deux fois moins loin.
@@ -1628,7 +1634,7 @@ impl Server {
         // Les poissons les uns pour les autres (leurs bancs), et les corps qui font gonfler le fugu.
         let shoal = mer::shoal(&self.mobs);
         crate::chrono::mark("avant : shoal");
-        let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && !mk::spectral(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
+        let bodies: Vec<(shared::mobs::Espece, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && !mk::spectral(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
         // Ou se tiennent les creatures : la sazae-oni ne s'y teleporte pas.
         let spots: Vec<Vec3> = self.mobs.iter().filter(|m| m.hp > 0.0).map(|m| m.pos).collect();
         // Les postes des villageois, leurs bavardages, ce qu'ils ramassent, leurs petits (voir `village`, `nouka`).
@@ -2291,7 +2297,7 @@ impl Server {
                     None
                 };
                 let lured = near.filter(|((pid, _, held, _), d)| {
-                    let eats = |h: Option<u16>| h.is_some_and(|h| mk::tempts(m.kind, h));
+                    let eats = |h: Option<shared::items::Id>| h.is_some_and(|h| mk::tempts(m.kind, h));
                     // Seul le neko sauvage se laisse tenter, et a sa facon (voir `compagnons`).
                     tame_beast && *d < m.tempt_range() && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
                 });
@@ -2826,7 +2832,7 @@ impl Server {
                 let drops = ile.srv.game.on(shared::gamerules::MOB_DROPS);
                 if m.beheaded && drops {
                     if let Some(h) = shared::dokuro::head_of(m.kind) {
-                        lane.acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(h as u16, 1)));
+                        lane.acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(h as shared::items::Id, 1)));
                     }
                 }
                 // Une rekōdo : celle d'un chōchin tue d'une fleche, « Namida », « Yōgan-dori » (voir `chikuonki`).
@@ -2906,7 +2912,7 @@ impl Server {
                     }
                     // G22 : le lycoris de son antenne aussi (setGuaranteedDrop).
                     if std::mem::take(&mut m.karakuri.flower) {
-                        lane.acts.push(Act::Drop(m.pos + Vec3::Y * 0.9, Stack::new(blocks::FLOWER as u16, 1)));
+                        lane.acts.push(Act::Drop(m.pos + Vec3::Y * 0.9, Stack::new(blocks::FLOWER as shared::items::Id, 1)));
                     }
                 }
                 // Le bloc qu'emportait le yurei tombe toujours.
@@ -2967,7 +2973,7 @@ impl Server {
                 let looting = if mk::is_fish(m.kind) || matches!(m.kind, mk::USAGI | mk::UMIGAME | mk::PANDA | mk::KESARAN | mk::SAZAE_ONI) { 0 } else { looting };
                 let stacks: Vec<Stack> = stacks
                     .into_iter()
-                    .map(|st: Stack| if fleece && st.id == WOOL as u16 { Stack::new(m.fleece(), 1) } else { Stack { n: (st.n as i32 + ile.rng.range(0, looting + 1)).min(64) as u8, ..st } })
+                    .map(|st: Stack| if fleece && st.id == WOOL as shared::items::Id { Stack::new(m.fleece(), 1) } else { Stack { n: (st.n as i32 + ile.rng.range(0, looting + 1)).min(64) as u8, ..st } })
                     .collect();
                 for st in stacks.into_iter().filter(|_| drops) {
                     // Un animal tondu n'a plus de fourrure a donner.
@@ -3095,7 +3101,7 @@ impl Server {
                 acts.push(Act::Spill(m.id, m.pos));
             }
             if m.steed.chest && m.hp <= 0.0 && self.game.on(shared::gamerules::MOB_DROPS) {
-                acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(CHEST as u16, 1)));
+                acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(CHEST as shared::items::Id, 1)));
             }
         }
         mobs.retain(|m| !m.dead);
@@ -3410,7 +3416,7 @@ impl Server {
         // Les yoroi-kake qu'une fleche ou un yari brise (voir `yoroikake`).
         let mut stands: Vec<u32> = Vec::new();
         // Lancers qui retombent (boule de neige, oeuf, perle, fiole d'experience) : (genre, point, lanceur).
-        let mut landed: Vec<(u8, Vec3, Option<u32>, Option<u16>)> = Vec::new();
+        let mut landed: Vec<(shared::mobs::Espece, Vec3, Option<u32>, Option<shared::items::Id>)> = Vec::new();
         let mut gone = Vec::new();
         // Blocs touches par une fleche : (case, point d'impact).
         let mut struck: Vec<([i32; 3], Vec3, Option<u32>, bool)> = Vec::new();
@@ -3448,7 +3454,7 @@ impl Server {
         let mut courses: Vec<(u32, Vec3, Vec3)> = Vec::new();
         let mut pops: Vec<Vec3> = Vec::new();
         let mut bullet_hits: Vec<(u32, Vec3)> = Vec::new();
-        let mut replant: Vec<(u32, Vec3, Vec3, u8)> = Vec::new();
+        let mut replant: Vec<(u32, Vec3, Vec3, shared::mobs::Espece)> = Vec::new();
         // G105 : les boites des entites accrochees, et celles qu'un tir touche (voir `kakeru`).
         let hung: Vec<(u32, [f64; 6])> = self.mobs.iter().filter(|m| shared::kakeru::is(m.kind) && !m.dead).filter_map(|m| Some((m.id, shared::kakeru::bounds(m.kind, m.kazari.as_deref()?)))).collect();
         let mut hung_hits: Vec<u32> = Vec::new();
@@ -4197,12 +4203,12 @@ impl Server {
 
     /// Detruit les blocs fragiles dans le rayon et blesse ce qui s'y trouve.
     /// Lance un projectile. `owner` : le joueur qui tire ; `stack` : ce qui restera au sol.
-    pub(crate) fn spawn_shot(&mut self, pos: Vec3, vel: Vec3, kind: u8, dmg: f64, owner: Option<u32>, stack: Option<Stack>) {
+    pub(crate) fn spawn_shot(&mut self, pos: Vec3, vel: Vec3, kind: shared::mobs::Espece, dmg: f64, owner: Option<u32>, stack: Option<Stack>) {
         self.spawn_shot_crit(pos, vel, kind, dmg, false, owner, stack);
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn spawn_shot_crit(&mut self, pos: Vec3, vel: Vec3, kind: u8, dmg: f64, crit: bool, owner: Option<u32>, stack: Option<Stack>) {
+    pub(crate) fn spawn_shot_crit(&mut self, pos: Vec3, vel: Vec3, kind: shared::mobs::Espece, dmg: f64, crit: bool, owner: Option<u32>, stack: Option<Stack>) {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
@@ -4823,7 +4829,7 @@ impl Server {
         if st.id == items::SHEARS && m.kind == mk::SHEEP {
             let Some(wool) = m.shear_wool() else { return };
             let (at, n) = (m.pos + Vec3::Y * 0.6, self.rng.range(1, 4) as u8);
-            self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(wool as u16, n), 0.5);
+            self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(wool as shared::items::Id, n), 0.5);
             self.wear_held(id);
             return;
         }
@@ -4839,8 +4845,8 @@ impl Server {
         // G40 : la mitsubachi nourrie d'un kuro-higanbana se fane, d'un gekka bijin eclos s'empoisonne, au lieu de
         // s'eprendre (Bee.mobInteract, FlowerBlock.getBeeInteractionEffect).
         let bee_fx = match st.id {
-            x if m.kind == mk::BEE && x == shared::flowers::KURO_HIGANBANA as u16 => Some(shared::effects::Effect::new(shared::effects::WITHER, 0, 40)),
-            x if m.kind == mk::BEE && x == shared::flowers::GEKKA as u16 => Some(shared::effects::Effect::new(shared::effects::POISON, 0, 25)),
+            x if m.kind == mk::BEE && x == shared::flowers::KURO_HIGANBANA as shared::items::Id => Some(shared::effects::Effect::new(shared::effects::WITHER, 0, 40)),
+            x if m.kind == mk::BEE && x == shared::flowers::GEKKA as shared::items::Id => Some(shared::effects::Effect::new(shared::effects::POISON, 0, 25)),
             _ => None,
         };
         if let Some(e) = bee_fx {
@@ -4883,7 +4889,7 @@ impl Server {
     /// pouvoir resservir sur lui.
     fn golden_dandelion(&mut self, id: u32, mob_id: u32) -> bool {
         let Some(c) = self.clients.get_mut(&id) else { return false };
-        let Some(st) = c.inv[c.sel].filter(|s| s.id == shared::flowers::KIN_TANPOPO as u16) else { return false };
+        let Some(st) = c.inv[c.sel].filter(|s| s.id == shared::flowers::KIN_TANPOPO as shared::items::Id) else { return false };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return false };
         if c.dead || c.eye().distance(m.pos) > 6.0 || m.age >= 0.0 || m.lock_cd > 0.0 || !mk::age_lockable(m.kind) {
             return false;
@@ -5042,17 +5048,17 @@ impl Server {
     /// Steles maudites : tant qu'un joueur rode a moins de 16 blocs, des oni surgissent autour, quatre au plus. La
     /// meta d'une stele dit sa creature (celle du trone de la forteresse de Yomi : le wanyudo).
     fn spawn_from_steles(&mut self) {
-        let mut steles: Vec<([i32; 3], u8)> = self.world.signal.iter().filter_map(|p| self.world.get(*p).filter(|x| x.0 == SPAWNER).map(|x| (*p, x.1))).collect();
+        let mut steles: Vec<([i32; 3], shared::mobs::Espece)> = self.world.signal.iter().filter_map(|p| self.world.get(*p).filter(|x| x.0 == SPAWNER).map(|x| (*p, if x.1 != 0 { x.1 as shared::mobs::Espece } else { self.world.art(*p) as shared::mobs::Espece }))).collect();
         // G19 : la stele du noroi-guruma agit la ou le chariot se trouve.
-        steles.extend(self.mobs.iter().filter(|m| m.kind == mk::NOROI_GURUMA && !m.dead && m.hp > 0.0).map(|m| (cell(m.pos), m.pet.variant)));
+        steles.extend(self.mobs.iter().filter(|m| m.kind == mk::NOROI_GURUMA && !m.dead && m.hp > 0.0).map(|m| (cell(m.pos), m.pet.variant as shared::mobs::Espece)));
         for (p, meta) in steles {
             let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
             let watched = self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && Vec3::from(c.pos).distance(at) < 16.0);
             // Des oni a la surface, des samourais squelettes a Yomi, des yurei a Takamagahara.
             let kind = match (meta, self.dim) {
                 (k, _) if k != 0 && mk::hostile(k) => k,
-                (_, 1) => mk::SKELETON,
-                (_, 2) => mk::SHADE,
+                (_, shared::terre::YOMI) => mk::SKELETON,
+                (_, shared::terre::TAKAMA) => mk::SHADE,
                 _ => mk::ZOMBIE,
             };
             let crowd = self.mobs.iter().filter(|m| m.kind == kind && m.pos.distance(at) < 9.0).count();
@@ -5088,9 +5094,8 @@ impl Server {
             .collect();
         // Le monde d'en haut a ses naissances a chaque tick (voir `naissance`).
         // Yomi aussi (voir `naissance`).
-        match self.dim {
-            2 => self.spawn_zenith(&players),
-            _ => {}
+        if self.dim == shared::terre::TAKAMA {
+            self.spawn_zenith(&players);
         }
     }
 
@@ -5159,7 +5164,7 @@ fn shade_blink(world: &World, rng: &mut Rng, m: &mut Mob) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn death_loot(rng: &mut Rng, m: &mut Mob, looting: i32, drops: bool, mount: Option<u8>, acts: &mut Vec<Act>) -> Vec<Stack> {
+fn death_loot(rng: &mut Rng, m: &mut Mob, looting: i32, drops: bool, mount: Option<shared::mobs::Espece>, acts: &mut Vec<Act>) -> Vec<Stack> {
             // Une creature de mod laisse le butin que son mod a choisi.
             let own = shared::mods::with_mob(m.skin, |d| d.loot.clone());
             match own {
@@ -5193,7 +5198,7 @@ fn death_loot(rng: &mut Rng, m: &mut Mob, looting: i32, drops: bool, mount: Opti
                 None if m.kind == mk::OMUGAI => (m.slayer.is_some() && rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
                 // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
                 // L'io-mochi : son bloc, s'il n'a pas saute.
-                None if m.kind == mk::IO_MOCHI => m.io.block.filter(|_| drops && !m.io.blown).map(|b| Stack::new(b as u16, 1)).into_iter().collect(),
+                None if m.kind == mk::IO_MOCHI => m.io.block.filter(|_| drops && !m.io.blown).map(|b| Stack::new(b as shared::items::Id, 1)).into_iter().collect(),
                 // Le Nio : 3 a 5 lingots de fer, 0 a 2 lycoris (voir `nio`).
                 None if m.kind == mk::NIO => nio::loot(rng),
                 None if m.kind == mk::YUKI_DARUMA => yukidaruma::loot(rng),
@@ -5211,7 +5216,7 @@ fn death_loot(rng: &mut Rng, m: &mut Mob, looting: i32, drops: bool, mount: Opti
                 // Orochi : son etoile, toujours.
                 None if m.kind == mk::OROCHI => vec![Stack::new(items::OROCHI_HOSHI, 1)],
                 // Kuraoni : une haha-goke.
-                None if m.kind == mk::KURAONI => vec![Stack::new(shared::sasayaki::HAHA as u16, 1)],
+                None if m.kind == mk::KURAONI => vec![Stack::new(shared::sasayaki::HAHA as shared::items::Id, 1)],
                 None if m.kind == mk::BRAISIER => wanyudo::loot(m.slayer.is_some(), looting, rng),
                 None if m.kind == mk::GASHADOKURO => gashadokuro::loot(m.slayer.is_some(), looting, rng),
                 None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
@@ -5264,7 +5269,7 @@ fn death_loot(rng: &mut Rng, m: &mut Mob, looting: i32, drops: bool, mount: Opti
                     }
                     // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
                     if m.kind == mk::ZOMBIE && mount == Some(mk::KUSARE_UMA) && rng.range(0, 2) == 1 {
-                        list.push(Stack::new(BENITENGU as u16, 1));
+                        list.push(Stack::new(BENITENGU as shared::items::Id, 1));
                     }
                     list
                 }
@@ -5715,7 +5720,7 @@ mod especes_tests {
 }
 
 impl crate::tour::Tour<'_> {
-    fn death_loot(&mut self, m: &mut Mob, looting: i32, drops: bool, mount: Option<u8>, acts: &mut Vec<Act>) -> Vec<Stack> {
+    fn death_loot(&mut self, m: &mut Mob, looting: i32, drops: bool, mount: Option<shared::mobs::Espece>, acts: &mut Vec<Act>) -> Vec<Stack> {
         death_loot(&mut self.rng, m, looting, drops, mount, acts)
     }
 

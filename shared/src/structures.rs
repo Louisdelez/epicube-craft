@@ -518,7 +518,7 @@ pub fn kamakura_depth(p: &Placed) -> i32 {
 
 /// Les habitants qu'une structure de la generation 2 pose dans le chunk (cx, cz) quand il nait : la yamauba et son
 /// neko tout noir dans la cabane, le villageois et le tsukimono dans les geoles de la kamakura.
-pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], crate::mobs::Espece)> {
     let mut out = Vec::new();
     if !seed.deep() {
         return out;
@@ -530,11 +530,11 @@ pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)
 }
 
 /// G73 : les habitants que la structure `l` pose dans le chunk (cx, cz) (aussi pour `/batir structure`).
-pub fn layout_residents(seed: crate::gen::Seed, l: &Layout, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+pub fn layout_residents(seed: crate::gen::Seed, l: &Layout, cx: i32, cz: i32) -> Vec<([f64; 3], crate::mobs::Espece)> {
     let mut out = Vec::new();
     {
         for p in &l.pieces {
-            let mut put = |d: [i32; 3], kind: u8| {
+            let mut put = |d: [i32; 3], kind: crate::mobs::Espece| {
                 let w = p.world(d);
                 if w[0].div_euclid(16) == cx && w[2].div_euclid(16) == cz {
                     out.push(([w[0] as f64 + 0.5, w[1] as f64, w[2] as f64 + 0.5], kind));
@@ -2329,7 +2329,7 @@ pub fn lodge(style: Style, seed: u32) -> Lodge {
 
 /// Les betes de la generation : un tirage du pool « animals » d'un enclos (vache 7, cochon 7, cheval 5, mouton 2,
 /// rien 5), de celui du boucher (vache 3, cochon 3, mouton 2) et des chats (un chat 10 fois sur 13).
-fn pen_animal(r: u32) -> Option<u8> {
+fn pen_animal(r: u32) -> Option<crate::mobs::Espece> {
     use crate::mobs::*;
     match r % 26 {
         0..=6 => Some(COW),
@@ -2340,21 +2340,21 @@ fn pen_animal(r: u32) -> Option<u8> {
     }
 }
 
-fn butcher_animal(r: u32) -> u8 {
+fn butcher_animal(r: u32) -> crate::mobs::Espece {
     use crate::mobs::*;
     [COW, COW, COW, PIG, PIG, PIG, SHEEP, SHEEP][(r % 8) as usize]
 }
 
-fn village_cat(r: u32) -> Option<u8> {
+fn village_cat(r: u32) -> Option<crate::mobs::Espece> {
     (r % 13 < 10).then_some(crate::mobs::NEKO)
 }
 
 /// Les betes d'une parcelle de maison (en coordonnees de la piece) : celles des enclos, de l'ecurie, du boucher, du
 /// berger, et les chats des maisons.
-pub fn lodge_animals(style: Style, seed: u32) -> Vec<([i32; 3], u8)> {
+pub fn lodge_animals(style: Style, seed: u32) -> Vec<([i32; 3], crate::mobs::Espece)> {
     let r = |k: i32| hash(k, 77, 0, seed);
     let mut out = Vec::new();
-    let mut put = |at: [i32; 3], kind: Option<u8>| {
+    let mut put = |at: [i32; 3], kind: Option<crate::mobs::Espece>| {
         if let Some(k) = kind {
             out.push((at, k));
         }
@@ -3729,7 +3729,7 @@ mod tests {
         assert_eq!(shep.iter().map(|a| a.1).collect::<Vec<_>>(), vec![crate::mobs::SHEEP]);
         let farm = [crate::mobs::COW, crate::mobs::PIG, crate::mobs::UMA, crate::mobs::SHEEP];
         let pens: Vec<u32> = (0..200_000u32).filter(|s| lodge(Style::Plains, *s) == Lodge::Pen).take(300).collect();
-        let animals: Vec<u8> = pens.iter().flat_map(|s| lodge_animals(Style::Plains, *s)).map(|a| a.1).collect();
+        let animals: Vec<crate::mobs::Espece> = pens.iter().flat_map(|s| lodge_animals(Style::Plains, *s)).map(|a| a.1).collect();
         assert!(animals.iter().all(|k| farm.contains(k)));
         assert!(farm.iter().all(|k| animals.contains(k)), "chaque bete de l'enclos sort un jour");
         assert!(pens.iter().all(|s| lodge_animals(Style::Plains, *s).len() <= 3));

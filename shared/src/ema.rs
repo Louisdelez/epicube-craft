@@ -15,7 +15,7 @@ use mk::*;
 /// Les ema, apres les gabarits maki-e.
 pub const FIRST: Id = LATE_BASE + 143;
 /// Les creatures, dans l'ordre de leurs ema (celui de /invoquer).
-pub const KINDS: [u8; 87] = [
+pub const KINDS: [mk::Espece; 87] = [
     COW, PIG, SHEEP, CHICKEN, ZOMBIE, SKELETON, SPIDER, BOMBYX, SHADE, BRAISIER, WYRM, VILLAGER, BEE, OKAMI, NEKO,
     UMA, ROBA, RABA, KAMOSHIKA, RAKUDA, HONE_UMA, KUSARE_UMA, KARAKURI, IKA, HOTARU_IKA, SABA, SAKE, FUGU, NETTAIGYO,
     USAGI, YAGI, UMIGAME, PANDA, HIGUMA, GAMA, OTAMA, KOMORI, KOKE_SHIKA, BAKU, SENZANKO, KITSUNE, MEJIRO, YAMANEKO,
@@ -29,12 +29,12 @@ pub const KINDS: [u8; 87] = [
 pub const END: Id = FIRST + KINDS.len() as Id;
 
 /// Toutes les creatures qui ont un ema : celles de `KINDS`, puis l'ittan-momen (G10).
-pub fn all_kinds() -> impl Iterator<Item = u8> {
+pub fn all_kinds() -> impl Iterator<Item = mk::Espece> {
     KINDS.iter().copied().chain([ITTAN_MOMEN])
 }
 
 /// La creature d'un ema.
-pub fn kind_of(id: Id) -> Option<u8> {
+pub fn kind_of(id: Id) -> Option<mk::Espece> {
     // G10 : celui de l'ittan-momen vient apres les autres objets (`momen::EMA`).
     if id == crate::momen::EMA {
         return Some(ITTAN_MOMEN);
@@ -43,7 +43,7 @@ pub fn kind_of(id: Id) -> Option<u8> {
 }
 
 /// L'ema d'une creature, s'il en est un.
-pub fn ema(kind: u8) -> Option<Id> {
+pub fn ema(kind: crate::mobs::Espece) -> Option<Id> {
     if kind == ITTAN_MOMEN {
         return Some(crate::momen::EMA);
     }
@@ -58,7 +58,7 @@ pub fn name(id: Id) -> Option<String> {
 }
 
 /// Une creature qui peut etre petite (AgeableMob, et les morts-vivants et le peuple sanglier qui le peuvent aussi).
-pub fn can_be_baby(kind: u8) -> bool {
+pub fn can_be_baby(kind: crate::mobs::Espece) -> bool {
     mk::age_lockable(kind) || matches!(kind, ITTAN_MOMEN | VILLAGER | HONE_UMA | KUSARE_UMA | ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO | INOSHISHI_BITO | YAMA_INOSHISHI)
 }
 

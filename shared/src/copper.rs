@@ -179,21 +179,21 @@ pub fn scan_offsets() -> impl Iterator<Item = [i32; 3]> {
 /// Tuile d'une variante sur sa face `f` ; pour l'ampoule, `m` dit si elle est allumee (bit 0) et alimentee
 /// (bit 1) ; pour la chaine, son axe (`chain_tile`). Le hiraishin est fait de metal plein, la lanterne a une
 /// face avant et un dessus de metal.
-pub fn tile(b: B, m: u8, f: usize) -> u16 {
+pub fn tile(b: B, m: u8, f: usize) -> crate::blocks::Tile {
     let Some(c) = of(b) else { return 0 };
-    let base = t::COPPER0 + c.age as u16 * 8;
-    let more = t::COPPER1 + c.age as u16 * 5;
-    let doors = t::COPPER_DOOR0 + c.age as u16 * 3;
+    let base = t::COPPER0 + c.age as crate::blocks::Tile * 8;
+    let more = t::COPPER1 + c.age as crate::blocks::Tile * 5;
+    let doors = t::COPPER_DOOR0 + c.age as crate::blocks::Tile * 3;
     match c.form {
         DOOR if m & DOOR_UPPER != 0 => doors + 1,
         DOOR => doors,
         TRAPDOOR => doors + 2,
-        CHEST => t::COPPER_CHEST0 + c.age as u16,
+        CHEST => t::COPPER_CHEST0 + c.age as crate::blocks::Tile,
         BLOCK | ROD | STATUE => base,
         CUT | SLAB | STAIRS => base + 1,
         CHISELED => base + 2,
         GRATE => base + 3,
-        BULB => base + 4 + (m & 3) as u16,
+        BULB => base + 4 + (m & 3) as crate::blocks::Tile,
         BARS => more,
         CHAIN => chain_tile(m, f, more + 1, more + 2, base),
         _ if f == 2 || f == 3 => base,
@@ -202,11 +202,11 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
 }
 
 /// L'icone d'une variante : celle du hiraishin le montre debout, avec sa pointe ; celle de la porte, entiere.
-pub fn icon(b: B) -> Option<u16> {
+pub fn icon(b: B) -> Option<crate::blocks::Tile> {
     let c = of(b)?;
     match c.form {
-        ROD => Some(t::COPPER1 + c.age as u16 * 5 + 4),
-        DOOR => Some(t::DOOR_ICONS + 2 + c.age as u16),
+        ROD => Some(t::COPPER1 + c.age as crate::blocks::Tile * 5 + 4),
+        DOOR => Some(t::DOOR_ICONS + 2 + c.age as crate::blocks::Tile),
         _ => None,
     }
 }
@@ -214,7 +214,7 @@ pub fn icon(b: B) -> Option<u16> {
 /// La tuile d'une face de chaine (ou de ce qui s'etire le long d'un axe) : les maillons debout `v` si l'axe
 /// court le long de la hauteur de la tuile sur cette face, couches `h` s'il court sur sa largeur, et `end`
 /// pour les bouts. L'axe est dans `m` (0 y, 1 x, 2 z) ; les faces sont dans l'ordre +X, -X, +Y, -Y, +Z, -Z.
-pub fn chain_tile(m: u8, f: usize, v: u16, h: u16, end: u16) -> u16 {
+pub fn chain_tile(m: u8, f: usize, v: crate::blocks::Tile, h: crate::blocks::Tile, end: crate::blocks::Tile) -> crate::blocks::Tile {
     // Pour chaque face, l'axe de sa largeur et celui de sa hauteur (0 x, 1 y, 2 z) : voir client/src/mesh.rs.
     const UV: [(u8, u8); 6] = [(2, 1), (2, 1), (0, 2), (0, 2), (0, 1), (0, 1)];
     let axis = chain_axis(m);

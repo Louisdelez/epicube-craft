@@ -198,12 +198,7 @@ impl Server {
                 if dim == self.dim {
                     names.extend(self.mobs.iter().filter(|m| m.hp > 0.0 && m.attrs.value(zk::WAYPOINT_TRANSMIT_RANGE, 0.0) > 0.0).map(|m| self.ent_name(Ent::Mob(m.id))));
                 }
-                let world = match dim {
-                    0 => "la Surface",
-                    1 => "Yomi",
-                    2 => "Takamagahara",
-                    _ => "ce monde",
-                };
+                let world = shared::terre::nom(dim);
                 if names.is_empty() {
                     Ok(format!("Aucun point de passage dans {world}"))
                 } else {

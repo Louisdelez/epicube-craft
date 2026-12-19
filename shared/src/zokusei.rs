@@ -293,7 +293,7 @@ pub fn player_base(a: usize) -> f64 {
 }
 
 /// Les bases d'une créature : celles de sa fiche (vie, vitesse, coup, armure, suivi), les autres par défaut.
-pub fn mob_base(kind: u8, a: usize) -> f64 {
+pub fn mob_base(kind: crate::mobs::Espece, a: usize) -> f64 {
     let s = crate::mobs::sheet(kind);
     match a {
         MAX_HEALTH => s.hp,

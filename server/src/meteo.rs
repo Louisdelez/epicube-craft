@@ -101,7 +101,7 @@ impl Server {
 
     /// Le climat d'un point de la surface : froid (neige) ou sec (rien ne tombe).
     pub(crate) fn sky_kind(&self, x: i32, y: i32, z: i32) -> Precip {
-        if self.dim != 0 {
+        if !shared::terre::meteo(self.dim) {
             return Precip::None;
         }
         precip_of(shared::gen::precip_at(self.world.graine(), x, y, z))
@@ -109,7 +109,7 @@ impl Server {
 
     /// Ce qui tombe sur le point `p` en ce moment : rien hors de la pluie, sous un toit ou dans un climat sec.
     pub(crate) fn precip_at(&self, p: [i32; 3]) -> Precip {
-        if !self.weather.rain || self.dim != 0 {
+        if !self.weather.rain || !shared::terre::meteo(self.dim) {
             return Precip::None;
         }
         let open = self.top_solid_any(p[0], p[2]).is_none_or(|top| top < p[1]);
@@ -131,7 +131,7 @@ impl Server {
 
     /// Gel et foudre, sur les chunks proches des joueurs (avec les ticks au hasard).
     pub(crate) fn tick_sky(&mut self, keys: &[(i32, i32)]) {
-        if self.dim != 0 {
+        if !shared::terre::meteo(self.dim) {
             return;
         }
         for &key in keys {

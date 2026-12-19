@@ -58,7 +58,7 @@ pub(crate) fn stares(world: &World, eye: Vec3, look: Vec3, head: Vec3) -> bool {
 
 /// Le joueur porte-t-il une kabocha sculptee sur la tete (EnderMan.isLookingAtMe) ?
 pub(crate) fn masked(c: &crate::Client) -> bool {
-    c.armor[items::HEAD as usize].is_some_and(|st| st.id == CARVED_KABOCHA as u16)
+    c.armor[items::HEAD as usize].is_some_and(|st| st.id == CARVED_KABOCHA as shared::items::Id)
 }
 
 impl crate::tour::Tour<'_> {
@@ -83,7 +83,7 @@ impl crate::tour::Tour<'_> {
                 let to = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
                 if holdable(b) && !self.touche(p) && first_hit(&self.srv.world, from, to) == Some(p) {
                     self.poser(p, AIR, 0);
-                    m.hand = Some(Stack::new(b as u16, 1));
+                    m.hand = Some(Stack::new(b as shared::items::Id, 1));
                 }
             }
             Some(st) => {
@@ -211,7 +211,7 @@ mod tests {
                 m.pos = Vec3::new(0.5, y, 0.5);
             }
             srv.tick_mobs();
-            if srv.mobs.iter().any(|m| m.id == id && m.hand.is_some_and(|st| st.id == DIRT as u16)) {
+            if srv.mobs.iter().any(|m| m.id == id && m.hand.is_some_and(|st| st.id == DIRT as shared::items::Id)) {
                 taken = true;
                 break;
             }
@@ -245,8 +245,8 @@ mod tests {
         c.ready = true;
         // La kabocha sculptee sur la tete : son regard ne le fache pas.
         assert!(!masked(&c));
-        c.armor[items::HEAD as usize] = Some(Stack::new(CARVED_KABOCHA as u16, 1));
-        assert!(masked(&c) && items::armor_slot_of(CARVED_KABOCHA as u16) == Some(items::HEAD) && items::wear_slot(CARVED_KABOCHA as u16).is_none());
+        c.armor[items::HEAD as usize] = Some(Stack::new(CARVED_KABOCHA as shared::items::Id, 1));
+        assert!(masked(&c) && items::armor_slot_of(CARVED_KABOCHA) == Some(items::HEAD) && items::wear_slot(CARVED_KABOCHA).is_none());
         c.armor[items::HEAD as usize] = None;
         srv.clients.insert(1, c);
         (m.pos, m.target, m.hand) = (Vec3::new(-3.5, y, 0.5), Some(1), None);

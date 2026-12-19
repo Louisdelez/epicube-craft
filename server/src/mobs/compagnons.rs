@@ -106,7 +106,7 @@ pub(crate) struct Owner {
 /// Une creature vue par les autres pendant le tick.
 pub(crate) struct Body {
     pub id: u32,
-    pub kind: u8,
+    pub kind: shared::mobs::Espece,
     pub pos: Vec3,
     pub hw: f64,
     pub h: f64,
@@ -129,7 +129,7 @@ pub(crate) struct Scene {
     /// Ou se tient chaque joueur, et son regard (lacet, tangage).
     pub poses: HashMap<u32, (Vec3, f64, f64)>,
     /// Ce qu'il tient dans chaque main.
-    pub hands: HashMap<u32, (Option<u16>, Option<u16>)>,
+    pub hands: HashMap<u32, (Option<shared::items::Id>, Option<shared::items::Id>)>,
     pub bodies: Vec<Body>,
     /// Les tanuki bleus, que l'onmyoji fait rouges (voir `onmyoji`).
     pub blue: Vec<(u32, Vec3)>,
@@ -142,7 +142,7 @@ impl Scene {
 
     /// Le plus proche des `kind` a moins de `r` blocs : ce que fuient le samourai squelette (l'okami) et la
     /// lanterne hantee (le neko).
-    pub(crate) fn nearest(&self, kind: u8, at: Vec3, r: f64) -> Option<Vec3> {
+    pub(crate) fn nearest(&self, kind: shared::mobs::Espece, at: Vec3, r: f64) -> Option<Vec3> {
         self.bodies
             .iter()
             .filter(|b| b.kind == kind && b.pos.distance(at) < r)
@@ -268,7 +268,7 @@ fn turn(a: f64, b: f64) -> f64 {
 
 /// Une case ou l'on peut se tenir (PathType.WALKABLE) : vide, sur un bloc plein qui n'est pas du feuillage, et
 /// sans rien qui gene la boite de la creature.
-fn walkable(world: &World, kind: u8, pos: Vec3) -> bool {
+fn walkable(world: &World, kind: shared::mobs::Espece, pos: Vec3) -> bool {
     let c = cell(pos);
     let feet = world.get(c);
     let below = world.get([c[0], c[1] - 1, c[2]]);
@@ -332,11 +332,11 @@ impl Server {
     /// La robe d'un compagnon qui nait la : l'okami prend celle de son biome (gris des cedres, roux des
     /// cerisiers et des erables, blanc des neiges) ; le neko l'une de dix, ou de onze (le neko tout noir) sous la
     /// pleine lune.
-    pub(crate) fn pet_variant(&mut self, kind: u8, pos: Vec3) -> u8 {
+    pub(crate) fn pet_variant(&mut self, kind: shared::mobs::Espece, pos: Vec3) -> u8 {
         use shared::gen::Biome;
         match kind {
             // G9 : l'une des neuf robes, selon son pays (voir `climat`).
-            mk::OKAMI if self.dim == 0 => super::climat::okami_robe(self.pays_here(pos)),
+            mk::OKAMI if self.dim == shared::terre::JAPON => super::climat::okami_robe(self.pays_here(pos)),
             // Le tanuki : sa couleur, selon le climat (voir `shared::dyes::tanuki_color`).
             mk::SHEEP => {
                 let climate = match (self.dim, shared::gen::column(self.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1) {
@@ -348,7 +348,7 @@ impl Server {
                 shared::dyes::tanuki_color(climate, roll, pink)
             }
             // Le kitsune : blanc dans les neiges, roux ailleurs.
-            mk::KITSUNE if self.dim == 0 => (shared::gen::column(self.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1 == Biome::Snow) as u8,
+            mk::KITSUNE if self.dim == shared::terre::JAPON => (shared::gen::column(self.world.graine(), pos.x.floor() as i32, pos.z.floor() as i32).1 == Biome::Snow) as u8,
             // Le mejiro : l'une de ses cinq robes.
             mk::MEJIRO => self.rng.range(0, mk::mejiro::VARIANTS as i32) as u8,
             mk::OSANSHOUO => self.rng.range(0, mk::osanshouo::COMMON as i32) as u8,
@@ -758,10 +758,10 @@ impl Server {
     /// dans un village (quatre villageois au moins a 48 blocs, la ou Minecraft compte plus de quatre lits) et que
     /// moins de cinq neko rodent a 48 blocs (8 de haut), un neko errant y nait, sur le sol.
     pub(crate) fn cat_spawner(&mut self) {
-        if self.dim != 0 || self.tick % 1200 != 0 {
+        if self.dim != shared::terre::JAPON || self.tick % 1200 != 0 {
             return;
         }
-        let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == 0 && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
+        let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == shared::terre::JAPON && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         if players.is_empty() {
             return;
         }
@@ -795,7 +795,7 @@ impl crate::tour::Tour<'_> {
     /// Un tick de compagnon. Renvoie ce qu'il veut faire (vitesse voulue, regard) quand l'un de ses buts propres
     /// l'emporte ; sinon la vie animale commune suit (partenaire, flanerie), et le combat commun quand il a un
     /// joueur pour cible.
-    pub(super) fn pet_step(&mut self, m: &mut Mob, scene: &Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn pet_step(&mut self, m: &mut Mob, scene: &Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         let difficulty = self.srv.rules.difficulty;
         let okami = m.kind == mk::OKAMI;
         m.pet.lived = m.pet.lived.saturating_add(1);
@@ -1109,7 +1109,7 @@ mod tests {
         (srv, rx)
     }
 
-    fn spawn(srv: &mut Server, kind: u8, at: Vec3) -> u32 {
+    fn spawn(srv: &mut Server, kind: shared::mobs::Espece, at: Vec3) -> u32 {
         let id = srv.next_drop;
         srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
         id
@@ -1119,7 +1119,7 @@ mod tests {
         srv.mobs.iter().find(|m| m.id == id).expect("creature")
     }
 
-    fn hold(srv: &mut Server, id: u16, n: u8) {
+    fn hold(srv: &mut Server, id: shared::items::Id, n: u8) {
         let c = srv.clients.get_mut(&1).unwrap();
         c.inv[c.sel] = Some(Stack::new(id, n));
     }
@@ -1478,7 +1478,7 @@ mod tests {
         hold(&mut srv, items::SHEARS, 1);
         srv.interact(1, t);
         let wool: Vec<_> = srv.drops.iter().map(|d| d.stack).collect();
-        assert!(!wool.is_empty() && wool.iter().all(|s| s.id == dyes::wool(dyes::BLUE) as u16 && (1..=3).contains(&s.n)), "{wool:?}");
+        assert!(!wool.is_empty() && wool.iter().all(|s| s.id == dyes::wool(dyes::BLUE) as shared::items::Id && (1..=3).contains(&s.n)), "{wool:?}");
         srv.tick_mobs();
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == t && state == dyes::BLUE as i16 | 16)));
         hold(&mut srv, dyes::dye(dyes::YELLOW), 1);

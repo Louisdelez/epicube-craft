@@ -106,7 +106,7 @@ impl Baku {
 impl Server {
     /// Deux baku se sont accouples : l'un pond son oeuf, a terre (Sniffer.spawnChildFromBreeding).
     pub(super) fn baku_lays(&mut self, at: Vec3) {
-        self.spawn_drop(at + Vec3::Y * 0.5, Vec3::ZERO, Stack::new(BAKU_TAMAGO as u16, 1), 0.5);
+        self.spawn_drop(at + Vec3::Y * 0.5, Vec3::ZERO, Stack::new(BAKU_TAMAGO as shared::items::Id, 1), 0.5);
         self.sound(cell(at), shared::proto::sound::BAKU, S_LAY);
     }
 
@@ -361,7 +361,7 @@ mod tests {
             srv.tick_mobs();
             srv.breed_cycle();
         }
-        assert!(srv.drops.iter().any(|d| d.stack == Stack::new(BAKU_TAMAGO as u16, 1)), "un oeuf pondu");
+        assert!(srv.drops.iter().any(|d| d.stack == Stack::new(BAKU_TAMAGO as shared::items::Id, 1)), "un oeuf pondu");
         assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::BAKU).count(), 2, "pas de petit");
 
         let c = [8, 300, 8];
@@ -382,6 +382,6 @@ mod tests {
         let baby = srv.mobs.last().unwrap();
         assert!(baby.kind == mk::BAKU && (baby.age + BABY_TIME).abs() < 1e-9, "un petit qui grandit en 40 minutes");
         let mut rng = Rng::new(3);
-        assert_eq!(shared::items::drops(BAKU_TAMAGO, 2, &mut rng), vec![Stack::new(BAKU_TAMAGO as u16, 1)], "il se reprend");
+        assert_eq!(shared::items::drops(BAKU_TAMAGO, 2, &mut rng), vec![Stack::new(BAKU_TAMAGO as shared::items::Id, 1)], "il se reprend");
     }
 }

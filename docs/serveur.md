@@ -206,7 +206,8 @@ Chaque monde a son dossier dans `saves/` :
 |---|---|
 | `graine.txt` | la graine, telle qu'elle a été saisie |
 | `regles.txt` | les règles du monde (voir ci-dessous) |
-| `monde.bin`, `monde_d1.bin`, `monde_d2.bin` | état de chaque monde : heure, coffres, fours, créatures |
+| `monde.bin`, `monde_d1.bin`, `monde_d2.bin`, `monde_d<numéro>.bin` | état de chaque monde : heure, coffres, fours, créatures |
+| `registre` | le numéro donné à chaque bloc, objet, créature et monde des mods (« bloc rubis:minerai=160 ») ; ne pas l'effacer |
 | `c_X_Z.bin` | les chunks modifiés ; les autres sont régénérés depuis la graine |
 | `joueurs/<uuid>.bin` | position, vie, faim, inventaire, équipement, mode de jeu ; un fichier par compte (ou par pseudo, pour un joueur sans compte) |
 

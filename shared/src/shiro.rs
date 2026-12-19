@@ -167,7 +167,7 @@ fn fin(f: u8) -> Cell {
 fn thing(code: u8, a: u8) -> Cell {
     match code {
         T_CHEST => Some((CHEST, a)),
-        T_SPAWNER => Some((SPAWNER, mk::YOGAN_NUPPE)),
+        T_SPAWNER => Some((SPAWNER, mk::YOGAN_NUPPE as u8)),
         _ => None,
     }
 }
@@ -738,7 +738,7 @@ pub fn local(part: &Part, w: [i32; 3]) -> [i32; 3] {
 }
 
 /// La creature d'un garde.
-pub fn mob(m: u8) -> u8 {
+pub fn mob(m: u8) -> crate::mobs::Espece {
     match m {
         M_BRUTE => mk::INOSHISHI_MUSHA,
         M_HOGLIN => mk::YAMA_INOSHISHI,
@@ -747,7 +747,7 @@ pub fn mob(m: u8) -> u8 {
 }
 
 /// Les gardes de ces pieces : (case du monde ou ils ont pied, creature).
-pub fn guards(parts: &[Part]) -> Vec<([i32; 3], u8)> {
+pub fn guards(parts: &[Part]) -> Vec<([i32; 3], crate::mobs::Espece)> {
     let mut out = Vec::new();
     for p in parts {
         for (at, code, a) in TEMPLATES[p.id as usize].things {

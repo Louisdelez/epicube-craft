@@ -21,9 +21,9 @@ pub const SIZE: usize = 128;
 pub const MAX_SCALE: u8 = 4;
 /// Les ombres d'un point (MapColor.Brightness) : leur facteur sur 255.
 pub const SHADES: [u32; 4] = [180, 220, 255, 135];
-pub const LOW: u16 = 0;
-pub const NORMAL: u16 = 1;
-pub const HIGH: u16 = 2;
+pub const LOW: u32 = 0;
+pub const NORMAL: u32 = 1;
+pub const HIGH: u32 = 2;
 
 /// La parure d'un ezu dessine a agrandir (MapPostProcessing.SCALE) : le serveur lui donne une nouvelle carte.
 pub const GROW: u64 = 1 << 32;
@@ -178,15 +178,46 @@ pub const FRAME: u8 = 4;
 /// Une marque fixe se range parmi les bannieres, sa couleur a `FIXED` + son genre : la serveur ne l'efface pas.
 pub const FIXED: u8 = 64;
 
-/// Une carte : son centre, son echelle, son monde, si elle est figee, et ses points (bloc | ombre << 14, ligne par
+/// Un point de carte : le bloc, et son ombre dans les deux bits du haut.
+pub const OMBRE: u32 = 30;
+pub const BLOC: u32 = (1 << OMBRE) - 1;
+
+/// Les points d'une carte sur le disque : seize bits chacun (bloc sur 14, ombre sur 2), comme ils l'ont toujours ete,
+/// si tous les blocs y tiennent ; sinon deux fois plus de nombres, le bas puis le haut de chaque point.
+mod points {
+    use super::{BLOC, OMBRE, SIZE};
+    use serde::{Deserialize, Serialize};
+
+    pub fn serialize<S: serde::Serializer>(px: &[u32], s: S) -> Result<S::Ok, S::Error> {
+        let mots: Vec<u16> = if px.iter().all(|v| v & BLOC < 1 << 14) {
+            px.iter().map(|v| (v & BLOC | v >> OMBRE << 14) as u16).collect()
+        } else {
+            px.iter().flat_map(|v| [*v as u16, (v >> 16) as u16]).collect()
+        };
+        mots.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u32>, D::Error> {
+        let mots = Vec::<u16>::deserialize(d)?;
+        Ok(if mots.len() == 2 * SIZE * SIZE {
+            mots.chunks(2).map(|c| c[0] as u32 | (c[1] as u32) << 16).collect()
+        } else {
+            mots.iter().map(|v| (v & 0x3fff) as u32 | (*v as u32 >> 14) << OMBRE).collect()
+        })
+    }
+}
+
+/// Une carte : son centre, son echelle, son monde, si elle est figee, et ses points (bloc | ombre << 30, ligne par
 /// ligne du nord au sud ; 0 : pas encore vu).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MapData {
     pub center: [i32; 2],
     pub scale: u8,
-    pub dim: u8,
+    #[serde(with = "crate::registre::court")]
+    pub dim: crate::terre::Terre,
     pub locked: bool,
-    pub px: Vec<u16>,
+    #[serde(with = "points")]
+    pub px: Vec<u32>,
     /// Les bannieres marquees.
     pub banners: Vec<Banner>,
 }
@@ -199,7 +230,7 @@ pub fn center(x: i32, scale: u8) -> i32 {
 
 impl MapData {
     /// Une carte neuve autour de (`x`, `z`) (MapItemSavedData.createFresh).
-    pub fn fresh(x: i32, z: i32, scale: u8, dim: u8) -> MapData {
+    pub fn fresh(x: i32, z: i32, scale: u8, dim: crate::terre::Terre) -> MapData {
         let scale = scale.min(MAX_SCALE);
         MapData { center: [center(x, scale), center(z, scale)], scale, dim, locked: false, px: vec![0; SIZE * SIZE], banners: Vec::new() }
     }
@@ -256,7 +287,7 @@ impl MapData {
         for n in 1..127i32 {
             for o in 1..127i32 {
                 let p = (-1..2).flat_map(|q| (-1..2).map(move |r| (q, r))).filter(|&(q, r)| (q, r) != (0, 0) && at(n + q, o + r)).count();
-                let mut shade = 3u16;
+                let mut shade = 3u32;
                 let mut color = None;
                 if at(n, o) {
                     color = Some(orange);
@@ -278,7 +309,7 @@ impl MapData {
                     shade = if p > 3 { 1 } else { 3 };
                 }
                 if let Some(c) = color {
-                    self.px[n as usize * SIZE + o as usize] = c | shade << 14;
+                    self.px[n as usize * SIZE + o as usize] = c | shade << OMBRE;
                 }
             }
         }
@@ -424,7 +455,7 @@ pub fn explore(m: &mut MapData, x: f64, z: f64, step: u32, ceiling: bool, ground
             };
             d = e;
             if p >= 0 && q < n * n && (!edge || (o + p) & 1 != 0) {
-                let v = if b == blocks::AIR { 0 } else { b | shade << 14 };
+                let v = if b == blocks::AIR { 0 } else { b | shade << OMBRE };
                 let at = p as usize * SIZE + o as usize;
                 if m.px[at] != v {
                     m.px[at] = v;
@@ -478,39 +509,41 @@ pub fn mark(m: &MapData, x: f64, z: f64, yaw: f64, spin: Option<u64>) -> Option<
 
 /// Les points de quelques colonnes (`x0`, `w` de large, toutes les lignes), serres pour l'envoi : des paires
 /// (repetitions, valeur).
-pub fn pack(px: &[u16], x0: usize, w: usize) -> Vec<u8> {
+pub fn pack(px: &[u32], x0: usize, w: usize) -> Vec<u8> {
     let mut out = Vec::new();
-    let mut run: Option<(u16, u16)> = None;
+    let mut run: Option<(u16, u32)> = None;
+    let mut put = |(n, u): (u16, u32)| {
+        out.extend_from_slice(&n.to_le_bytes());
+        out.extend_from_slice(&u.to_le_bytes());
+    };
     for x in x0..x0 + w {
         for z in 0..SIZE {
             let v = px[z * SIZE + x];
             run = match run {
                 Some((n, u)) if u == v && n < u16::MAX => Some((n + 1, u)),
-                Some((n, u)) => {
-                    out.extend_from_slice(&n.to_le_bytes());
-                    out.extend_from_slice(&u.to_le_bytes());
+                Some(r) => {
+                    put(r);
                     Some((1, v))
                 }
                 None => Some((1, v)),
             };
         }
     }
-    if let Some((n, u)) = run {
-        out.extend_from_slice(&n.to_le_bytes());
-        out.extend_from_slice(&u.to_le_bytes());
+    if let Some(r) = run {
+        put(r);
     }
     out
 }
 
 /// L'inverse de `pack`, dans `px`. Faux si les donnees sont abimees.
-pub fn unpack(px: &mut [u16], x0: usize, w: usize, data: &[u8]) -> bool {
-    if x0 + w > SIZE || px.len() < SIZE * SIZE || data.len() % 4 != 0 {
+pub fn unpack(px: &mut [u32], x0: usize, w: usize, data: &[u8]) -> bool {
+    if x0 + w > SIZE || px.len() < SIZE * SIZE || data.len() % 6 != 0 {
         return false;
     }
     let mut k = 0;
-    for c in data.chunks(4) {
+    for c in data.chunks(6) {
         let n = u16::from_le_bytes([c[0], c[1]]) as usize;
-        let v = u16::from_le_bytes([c[2], c[3]]);
+        let v = u32::from_le_bytes([c[2], c[3], c[4], c[5]]);
         for _ in 0..n {
             if k >= w * SIZE {
                 return false;
@@ -603,17 +636,17 @@ mod tests {
             let (o, p) = m.pixel(x, z).unwrap();
             m.px[p * SIZE + o]
         };
-        assert_eq!(at(&m, 0, 0) & 0x3fff, blocks::GRASS);
-        assert_eq!(at(&m, 20, -20) & 0x3fff, blocks::STONE);
-        assert_eq!(at(&m, -20, 0) & 0x3fff, blocks::WATER);
+        assert_eq!(at(&m, 0, 0) & BLOC, blocks::GRASS);
+        assert_eq!(at(&m, 20, -20) & BLOC, blocks::STONE);
+        assert_eq!(at(&m, -20, 0) & BLOC, blocks::WATER);
         // Au pied sud de la colline, l'herbe descend : ombre basse ; au nord, la pierre monte : haute ; a plat,
         // normale.
-        assert_eq!(at(&m, 20, 0) >> 14, LOW);
-        assert_eq!(at(&m, 20, -30) >> 14, HIGH);
-        assert_eq!(at(&m, 20, -10) >> 14, NORMAL);
+        assert_eq!(at(&m, 20, 0) >> OMBRE, LOW);
+        assert_eq!(at(&m, 20, -30) >> OMBRE, HIGH);
+        assert_eq!(at(&m, 20, -10) >> OMBRE, NORMAL);
         // Trois de fond : 0,3, et 0,5 un point sur deux : claire, normale.
-        assert_eq!(at(&m, -20, 2) >> 14, HIGH);
-        assert_eq!(at(&m, -20, 3) >> 14, NORMAL);
+        assert_eq!(at(&m, -20, 2) >> OMBRE, HIGH);
+        assert_eq!(at(&m, -20, 3) >> OMBRE, NORMAL);
         // Hors du rayon (128 points) : rien, ici la carte entiere est dans le rayon.
         let far = MapData::fresh(1000, 1000, 0, 0);
         let mut far2 = far.clone();
@@ -624,7 +657,7 @@ mod tests {
         for step in 0..16 {
             explore(&mut y, 0.5, 0.5, step, true, &ground);
         }
-        let kinds: std::collections::HashSet<u16> = y.px.iter().filter(|v| **v != 0).map(|v| v & 0x3fff).collect();
+        let kinds: std::collections::HashSet<B> = y.px.iter().filter(|v| **v != 0).map(|v| v & BLOC).collect();
         assert!(kinds.contains(&blocks::DIRT) && kinds.contains(&blocks::STONE) && kinds.len() == 2);
         assert_eq!(at(&y, 60, 60), 0, "hors du demi-rayon");
         // Une carte figee ne change plus.
@@ -636,7 +669,7 @@ mod tests {
         for step in 0..16 {
             explore(&mut big, 0.5, 0.5, step, false, &ground);
         }
-        assert_eq!(at(&big, 0, 0) & 0x3fff, blocks::GRASS);
+        assert_eq!(at(&big, 0, 0) & BLOC, blocks::GRASS);
         // Les marques : le joueur, au bord quand il sort, plus rien au-dela de 320 points.
         assert_eq!(mark(&m, 10.0, -20.0, 0.0, None), Some([PLAYER, 20, (-39i8) as u8, 0]));
         assert_eq!(mark(&m, 0.0, 0.0, std::f64::consts::FRAC_PI_2, None).unwrap()[3], 4);

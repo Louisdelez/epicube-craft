@@ -616,10 +616,10 @@ mod tests {
         use crate::items::Stack;
         let mut slots = vec![None; 27];
         assert_eq!(fullness(&slots), 0);
-        slots[0] = Some(Stack::new(DIRT as u16, 1));
+        slots[0] = Some(Stack::new(DIRT as crate::items::Id, 1));
         assert_eq!(fullness(&slots), 1);
         for s in slots.iter_mut() {
-            *s = Some(Stack::new(DIRT as u16, 64));
+            *s = Some(Stack::new(DIRT as crate::items::Id, 64));
         }
         assert_eq!(fullness(&slots), 15);
     }

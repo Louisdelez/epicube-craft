@@ -8,7 +8,7 @@ use shared::proto::sound;
 use shared::tamashii::{self as tm, ANCHOR};
 
 /// Le monde ou le tōrō de rappel sert : Yomi.
-pub(crate) const ANCHOR_DIM: u8 = 1;
+pub(crate) const ANCHOR_DIM: shared::terre::Terre = shared::terre::YOMI;
 
 impl Server {
     /// Rallume un foyer irori eteint. Vrai s'il s'est allume.
@@ -107,7 +107,7 @@ impl Server {
         }
         if let Some(c) = self.clients.get_mut(&id) {
             c.home = None;
-            c.home_dim = 0;
+            c.home_dim = shared::terre::JAPON;
         }
         self.info(id, "Votre tōrō de rappel est vide, ou il a disparu");
         None
@@ -144,7 +144,7 @@ mod tests {
         }
     }
 
-    fn player(srv: &mut Server, pos: [f64; 3], dim: u8, held: Option<Stack>) {
+    fn player(srv: &mut Server, pos: [f64; 3], dim: shared::terre::Terre, held: Option<Stack>) {
         let (tx, _rx) = std::sync::mpsc::channel();
         let mut c = crate::Client::new(tx, pos);
         c.ready = true;

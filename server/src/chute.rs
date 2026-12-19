@@ -173,7 +173,7 @@ impl Server {
                     self.world.set_wet(cell, true);
                 }
             } else {
-                self.spawn_drop(pos + Vec3::Y * 0.4, Vec3::ZERO, Stack::new(b as u16, 1), 0.5);
+                self.spawn_drop(pos + Vec3::Y * 0.4, Vec3::ZERO, Stack::new(b as shared::items::Id, 1), 0.5);
             }
             // L'enclume ecrase : 2 points par bloc de chute au-dela du premier, 40 au plus ; la pointe d'une
             // concretion, sa longueur (six au moins) par bloc.

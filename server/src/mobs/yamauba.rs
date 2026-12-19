@@ -56,7 +56,7 @@ pub(crate) fn loot(looting: i32, rng: &mut Rng) -> Vec<Stack> {
     for _ in 0..rng.range(1, 4) {
         let pick = rng.range(0, 8);
         let id = match pick {
-            0 => shared::blocks::GLOW_MOSS as u16,
+            0 => shared::blocks::GLOW_MOSS as shared::items::Id,
             1 => items::KUROMITSU,
             2 => items::VOLT_DUST,
             3 => items::SPIDER_EYE,
@@ -232,7 +232,7 @@ mod tests {
             for st in loot(0, &mut rng) {
                 assert!(st.n <= 2);
                 sticks += (st.id == items::STICK) as u32;
-                moss += (st.id == shared::blocks::GLOW_MOSS as u16) as u32;
+                moss += (st.id == shared::blocks::GLOW_MOSS as shared::items::Id) as u32;
             }
         }
         assert!((sticks as f64 / moss as f64 - 2.0).abs() < 0.2, "{sticks} {moss}");

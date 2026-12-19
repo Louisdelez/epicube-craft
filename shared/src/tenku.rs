@@ -99,7 +99,7 @@ pub fn paint(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
 }
 
 /// Les sazae-oni des cites qui tombent dans ce chunk.
-pub fn guards(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+pub fn guards(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], crate::mobs::Espece)> {
     near(seed, cx, cz)
         .iter()
         .flat_map(|c| c.guards.clone())

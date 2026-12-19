@@ -69,7 +69,7 @@ pub(crate) const SADDLE_SLOT: usize = 0;
 pub(crate) const ARMOR_SLOT: usize = 1;
 pub(crate) const PACK_SLOTS: usize = 15;
 /// Le crachat de la kamoshika : son genre de projectile, sa vitesse (blocs par seconde), son jeu, sa portee.
-pub(crate) const SPIT: u8 = 10;
+pub(crate) const SPIT: shared::mobs::Espece = 10;
 const SPIT_SPEED: f64 = 30.0;
 const SPIT_SPREAD: f64 = 10.0;
 const SPIT_RANGE: f64 = 20.0;
@@ -161,7 +161,7 @@ pub(crate) enum Lead {
 
 /// Le nombre de cases du harnachement : une pour le sanglier et le rakuda (la selle), deux pour un equide, quinze de
 /// plus pour la malle (trois par point de force pour la kamoshika).
-pub(crate) fn gear_slots(kind: u8, chest: bool, strength: u8) -> usize {
+pub(crate) fn gear_slots(kind: shared::mobs::Espece, chest: bool, strength: u8) -> usize {
     match kind {
         mk::PIG | mk::YOGAN_GANI | mk::RAKUDA | mk::MIIRA_RAKUDA => 1,
         k if mk::omugai_kind(k) => 2,
@@ -217,7 +217,7 @@ pub(crate) const NO_MASTER: &str = "*";
 
 /// Ce qu'accepte une case du harnachement : la selle en 0 (sauf sur la kamoshika), un bajo en 1 (sur un uma), tout
 /// dans la malle.
-pub(crate) fn gear_accepts(kind: u8, slot: usize, id: u16) -> bool {
+pub(crate) fn gear_accepts(kind: shared::mobs::Espece, slot: usize, id: shared::items::Id) -> bool {
     match slot {
         SADDLE_SLOT => id == items::SADDLE && mk::saddleable(kind),
         ARMOR_SLOT => (mk::wears_bajo(kind) && items::bajo(id).is_some()) || (mk::omugai_kind(kind) && items::omugai_yoroi(id).is_some()),
@@ -244,12 +244,12 @@ pub(crate) fn offspring_stat(a: f64, b: f64, lo: f64, hi: f64, rolls: [f64; 3]) 
 }
 
 /// Ce que rapporte un aliment a un equide (handleEating) : (soin, secondes de croissance, confiance, amour).
-fn ration(kind: u8, id: u16) -> (f64, f64, i32, bool) {
-    let wara = id == WARA as u16;
+fn ration(kind: shared::mobs::Espece, id: shared::items::Id) -> (f64, f64, i32, bool) {
+    let wara = id == WARA as shared::items::Id;
     match kind {
         mk::KAMOSHIKA if id == items::WHEAT_ITEM => (2.0, 10.0, 3, false),
         mk::KAMOSHIKA if wara => (10.0, 90.0, 6, true),
-        mk::RAKUDA if id == CACTUS as u16 => (2.0, 10.0, 0, true),
+        mk::RAKUDA if id == CACTUS as shared::items::Id => (2.0, 10.0, 0, true),
         // La patte d'usagi soigne le miira-rakuda (il ne s'accouple pas).
         mk::MIIRA_RAKUDA if id == items::USAGI_FOOT => (2.0, 10.0, 0, false),
         mk::KAMOSHIKA | mk::RAKUDA | mk::MIIRA_RAKUDA => (0.0, 0.0, 0, false),
@@ -260,14 +260,14 @@ fn ration(kind: u8, id: u16) -> (f64, f64, i32, bool) {
             items::APPLE | items::CARROT_ITEM => (3.0, 60.0, 3, false),
             items::GOLDEN_DAIKON => (4.0, 60.0, 5, true),
             // Le beni-tengu-take du kusare-uma : 3 PV, +3 de confiance.
-            id if id == BENITENGU as u16 => (3.0, 0.0, 3, false),
+            id if id == BENITENGU as shared::items::Id => (3.0, 0.0, 3, false),
             _ => (0.0, 0.0, 0, false),
         },
     }
 }
 
 /// L'appat au bout d'un baton qui mene cette monture : le daikon pour le sanglier, le reishi pour le yōgan-gani.
-pub(crate) fn stick_of(kind: u8) -> u16 {
+pub(crate) fn stick_of(kind: shared::mobs::Espece) -> shared::items::Id {
     if kind == mk::YOGAN_GANI {
         items::REISHI_STICK
     } else {
@@ -454,7 +454,7 @@ pub(crate) fn fall_modifier(floor: B) -> f64 {
 
 /// Les degats d'une chute pour une monture : l'equide tombe sans mal jusqu'a 6 blocs et n'encaisse que la moitie
 /// au-dela (calculateFallDamage) ; le sanglier, des 3 blocs ; `k` : ce que laisse passer le sol.
-pub(crate) fn fall_damage(kind: u8, fall: f64, k: f64) -> f64 {
+pub(crate) fn fall_damage(kind: shared::mobs::Espece, fall: f64, k: f64) -> f64 {
     // Le gama amortit 5 blocs de plus (Frog.getMaxFallDistance).
     let (safe, half) = if mk::equine(kind) {
         (6.0, 0.5)
@@ -490,7 +490,7 @@ impl Server {
     }
 
     /// Les qualites, la force et la robe d'un equide qui nait (une harde partage sa robe : voir `naissance`).
-    pub(crate) fn steed_birth(&mut self, kind: u8) -> (Steed, u8) {
+    pub(crate) fn steed_birth(&mut self, kind: shared::mobs::Espece) -> (Steed, u8) {
         if !mk::equine(kind) {
             return (Steed::default(), 0);
         }
@@ -669,7 +669,7 @@ impl Server {
                 return true;
             }
             if !baby {
-                if mk::chested(kind) && h == CHEST as u16 && !chest {
+                if mk::chested(kind) && h == CHEST as shared::items::Id && !chest {
                     self.put_chest(id, mob_id);
                     return true;
                 }
@@ -775,7 +775,7 @@ impl Server {
     }
 
     /// Un aliment donne a un equide (handleEating) : soin, croissance, amour, confiance, chacun s'il sert.
-    fn feed_steed(&mut self, id: u32, v: u32, item: u16) {
+    fn feed_steed(&mut self, id: u32, v: u32, item: shared::items::Id) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == v) else { return };
         let (heal, grow, temper, love) = ration(m.kind, item);
         let tame = tamed(m);
@@ -915,7 +915,7 @@ impl Server {
     /// Le petit de deux equides : son espece, ses qualites, sa robe. Le rakuda nait avec celles de son espece
     /// (Camel.getBreedOffspring) ; la kamoshika tire sa force jusqu'a la plus forte de ses parents, plus un 3 fois sur
     /// 100, et prend la toison de l'un d'eux.
-    pub(crate) fn foal(&mut self, a: usize, b: usize) -> (u8, Steed, u8) {
+    pub(crate) fn foal(&mut self, a: usize, b: usize) -> (shared::mobs::Espece, Steed, u8) {
         let (ka, kb) = (self.mobs[a].kind, self.mobs[b].kind);
         let kind = mk::offspring(ka, kb);
         if mk::camel_kind(kind) {
@@ -1185,7 +1185,7 @@ mod tests {
         id
     }
 
-    fn hold(srv: &mut Server, item: u16, n: u8) {
+    fn hold(srv: &mut Server, item: shared::items::Id, n: u8) {
         let c = srv.clients.get_mut(&1).unwrap();
         c.inv[c.sel] = Some(Stack { dur: items::max_dur(item), ..Stack::new(item, n) });
     }
@@ -1374,7 +1374,7 @@ mod tests {
         let v = srv.next_drop;
         srv.spawn_mob(mk::ROBA, Vec3::new(2.5, 300.0, 0.5), 0.0, 20.0);
         srv.mobs.iter_mut().find(|m| m.id == v).unwrap().pet.owner = Some("cle".into());
-        hold(&mut srv, CHEST as u16, 1);
+        hold(&mut srv, CHEST as shared::items::Id, 1);
         srv.interact(1, v);
         assert!(mob(&srv, v).steed.chest);
         assert_eq!(srv.world.cargo[&v].len(), 2 + PACK_SLOTS);
@@ -1385,7 +1385,7 @@ mod tests {
         // Il meurt : la malle, la pomme et le cuir eventuel tombent.
         srv.mobs.iter_mut().find(|m| m.id == v).unwrap().hp = 0.0;
         run(&mut srv, 1);
-        assert!(srv.drops.iter().any(|d| d.stack.id == CHEST as u16));
+        assert!(srv.drops.iter().any(|d| d.stack.id == CHEST as shared::items::Id));
         assert!(srv.drops.iter().any(|d| d.stack.id == items::APPLE && d.stack.n == 7));
         // Sauvegardee, la roba garde sa malle et ses qualites.
         let mut back = Server::new(7, None);
@@ -1451,7 +1451,7 @@ mod tests {
         assert!(mob(&srv, v).pos.x - x2 > pace * 1.3, "emballe, il va plus vite");
     }
 
-    fn spawn(srv: &mut Server, kind: u8, at: Vec3) -> u32 {
+    fn spawn(srv: &mut Server, kind: shared::mobs::Espece, at: Vec3) -> u32 {
         let id = srv.next_drop;
         srv.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
         id
@@ -1529,7 +1529,7 @@ mod tests {
         srv.set_ride(1, None);
         srv.clients.get_mut(&1).unwrap().pos = [0.5, 300.0, 0.5];
         // La malle : trois cases par point de force.
-        hold(&mut srv, CHEST as u16, 1);
+        hold(&mut srv, CHEST as shared::items::Id, 1);
         srv.interact(1, v);
         assert!(mob(&srv, v).steed.chest);
         assert_eq!(srv.world.cargo[&v].len(), 2 + 9);
@@ -1559,7 +1559,7 @@ mod tests {
         hold(&mut srv, items::WHEAT_ITEM, 1);
         srv.interact(1, a);
         assert_eq!(mob(&srv, a).steed.temper, 3);
-        hold(&mut srv, WARA as u16, 9);
+        hold(&mut srv, WARA as shared::items::Id, 9);
         for _ in 0..6 {
             srv.interact(1, a);
         }
@@ -1572,7 +1572,7 @@ mod tests {
             m.steed.strength = strength;
             m.pet.variant = fleece;
         }
-        hold(&mut srv, WARA as u16, 2);
+        hold(&mut srv, WARA as shared::items::Id, 2);
         srv.interact(1, a);
         srv.interact(1, b);
         assert!(mob(&srv, a).love > 0.0 && mob(&srv, b).love > 0.0);
@@ -1694,7 +1694,7 @@ mod tests {
         srv.mobs.iter_mut().find(|m| m.id == v).unwrap().hp = 20.0;
         let at = mob(&srv, v).pos;
         srv.clients.get_mut(&1).unwrap().pos = (at + Vec3::X * 2.0).to_array();
-        hold(&mut srv, CACTUS as u16, 2);
+        hold(&mut srv, CACTUS as shared::items::Id, 2);
         srv.interact(1, v);
         assert_eq!(mob(&srv, v).hp, 22.0);
         assert!(mob(&srv, v).love > 0.0);
@@ -1709,11 +1709,11 @@ mod tests {
         srv.mobs.iter_mut().find(|m| m.id == v).unwrap().pet.owner = Some("cle".into());
         let max = mob(&srv, v).max_hp();
         srv.mobs.iter_mut().find(|m| m.id == v).unwrap().hp = 1.0;
-        hold(&mut srv, WARA as u16, 1);
+        hold(&mut srv, WARA as shared::items::Id, 1);
         srv.interact(1, v);
         assert_eq!(mob(&srv, v).hp, (1.0 + 20.0f64).min(max));
         assert_eq!(fall_modifier(WARA), 0.2);
-        assert_eq!(shared::craft::recipes().iter().filter(|r| r.out == WARA as u16).count(), 1);
+        assert_eq!(shared::craft::recipes().iter().filter(|r| r.out == WARA as shared::items::Id).count(), 1);
         // Elle se couche comme un tronc : ses bouts vers l'axe.
         use shared::blocks::{t, tile};
         let x = shared::woods::axis_meta([1, 0, 0]);
@@ -1732,7 +1732,7 @@ mod tests {
         }
         assert!(!mk::mates(mk::HONE_UMA, mk::HONE_UMA) && !mk::mates(mk::KUSARE_UMA, mk::KUSARE_UMA));
         assert!(crate::undead(mk::HONE_UMA) && crate::undead(mk::KUSARE_UMA));
-        assert!(mk::food(mk::KUSARE_UMA, BENITENGU as u16) && !mk::food(mk::KUSARE_UMA, items::WHEAT_ITEM));
+        assert!(mk::food(mk::KUSARE_UMA, BENITENGU as shared::items::Id) && !mk::food(mk::KUSARE_UMA, items::WHEAT_ITEM));
         assert!(gear_accepts(mk::KUSARE_UMA, ARMOR_SLOT, items::BAJO_IRON) && gear_accepts(mk::HONE_UMA, SADDLE_SLOT, items::SADDLE));
         assert_eq!(mk::charge_speed(mk::KUSARE_UMA), 1.4);
     }

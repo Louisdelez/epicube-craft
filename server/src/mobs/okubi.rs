@@ -16,7 +16,7 @@
 use super::*;
 
 /// Le genre de sa boule de feu (un projectile).
-pub(crate) const FIREBALL: u8 = 13;
+pub(crate) const FIREBALL: shared::mobs::Espece = 13;
 /// La puissance de l'explosion.
 pub(crate) const POWER: f64 = 1.0;
 /// Ce que blesse la boule de feu, de plein fouet.
@@ -145,7 +145,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick d'okubi : sa cible, son tir, sa flanerie.
-    pub(super) fn okubi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
+    pub(super) fn okubi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         let range = m.follow_range();
         let eye = m.pos + Vec3::Y * EYE;

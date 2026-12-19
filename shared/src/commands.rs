@@ -174,7 +174,7 @@ pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile
 /// Moments de la journee et l'heure correspondante.
 pub const TIMES: [(&str, f64); 6] = [("aube", 6.0), ("jour", 8.0), ("midi", 12.0), ("crepuscule", 18.0), ("nuit", 20.0), ("minuit", 0.0)];
 /// Creatures que l'on peut invoquer.
-pub const MOBS: [(&str, u8); 111] = [
+pub const MOBS: [(&str, crate::mobs::Espece); 111] = [
     ("cerf", mk::COW),
     ("sanglier", mk::PIG),
     ("tanuki", mk::SHEEP),
@@ -341,8 +341,13 @@ pub fn plain(s: &str) -> String {
 
 /// Nom d'un objet dans une commande : son nom affiche, en minuscules, les espaces en tirets bas.
 pub fn item_word(id: Id) -> String {
+    mot(&items::name(id))
+}
+
+/// Le mot d'un nom affiche : « Tronc de sugi » s'ecrit « tronc_de_sugi ».
+pub fn mot(nom: &str) -> String {
     let mut out = String::new();
-    for c in plain(&items::name(id)).chars() {
+    for c in plain(nom).chars() {
         if c.is_ascii_alphanumeric() {
             out.push(c);
         } else if !out.ends_with('_') && !out.is_empty() {
@@ -392,15 +397,14 @@ pub fn ench_from(word: &str) -> Option<u8> {
 pub fn item_from(word: &str) -> Option<Id> {
     let word = plain(word);
     if let Ok(n) = word.parse::<Id>() {
-        return all_items().contains(&n).then_some(n);
+        // Un bloc se tient s'il se pose ; un objet, s'il est de la liste.
+        let bloc = crate::blocks::is_block_item(n) && items::place_block(n) == Some(n);
+        return (bloc || crate::mods::with_item(n, |_| ()).is_some() || (n < crate::registre::PAYS && plain_items().any(|i| i == n))).then_some(n);
     }
     if let Some(id) = game_words().0.get(&word) {
         return Some(*id);
     }
-    // Les blocs et les objets des mods vont et viennent avec eux : on les relit a chaque fois.
-    let content = crate::mods::content();
-    let mut mods = (crate::mods::FIRST_BLOCK..=crate::mods::LAST_BLOCK).filter(|id| items::place_block(*id) == Some(*id)).chain(content.items.iter().map(|d| d.id));
-    mods.find(|id| item_word(*id) == word).or_else(|| old_word(&word))
+    crate::mods::item_by_word(&word).or_else(|| old_word(&word))
 }
 
 /// Le bloc du jeu designe par ce mot, posable ou non (l'eau, le feu) ; pas ceux des mods.
@@ -459,11 +463,11 @@ pub fn hour_from(word: &str) -> Option<f64> {
 }
 
 /// Le mot d'une creature (celui de `/invoquer`), ou « creature ».
-pub fn mob_word(kind: u8) -> &'static str {
+pub fn mob_word(kind: crate::mobs::Espece) -> &'static str {
     MOBS.iter().find(|m| m.1 == kind).map_or("creature", |m| m.0)
 }
 
-pub fn mob_from(word: &str) -> Option<u8> {
+pub fn mob_from(word: &str) -> Option<crate::mobs::Espece> {
     let word = plain(word);
     MOBS.iter().find(|m| m.0 == word).map(|m| m.1).or(match word.as_str() {
         // G17 : les entites techniques gardent aussi leur nom de Minecraft, que les cartes ecrivent partout.
@@ -494,7 +498,7 @@ fn options(arg: Arg, players: &[String]) -> Vec<String> {
         Arg::Time => TIMES.iter().map(|t| t.0.to_string()).collect(),
         // Les selecteurs de Minecraft : le plus proche, tous, un au hasard, soi-meme.
         Arg::Player => ["@p", "@a", "@r", "@s"].iter().map(|s| s.to_string()).chain(players.iter().cloned()).collect(),
-        Arg::Item => all_items().into_iter().map(item_word).collect(),
+        Arg::Item => crate::creatif::catalogue().iter().map(|o| o.mot.clone()).collect(),
         Arg::Block => crate::blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).map(item_word).collect(),
         Arg::Rule => crate::gamerules::DEFS.iter().map(|d| d.key.to_string()).collect(),
         Arg::Coord => vec!["~".to_string()],

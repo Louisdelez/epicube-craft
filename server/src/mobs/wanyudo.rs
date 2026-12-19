@@ -77,7 +77,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Chaque tick : son ecart de hauteur, et sa montee vers les yeux de sa cible (Blaze.customServerAiStep).
-    pub(super) fn wanyudo_rise(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
+    pub(super) fn wanyudo_rise(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)]) {
         m.wanyudo.offset_t -= 1;
         if m.wanyudo.offset_t <= 0 {
             m.wanyudo.offset_t = 100;

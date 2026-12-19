@@ -75,7 +75,7 @@ fn away_point(at: Vec3, from: Vec3, lo: f64, hi: f64, rng: &mut Rng) -> Vec3 {
 /// Un tick de SpearUseGoal pour la creature `m` qui vise `target` : renvoie la vitesse qu'elle veut (en selle, celle
 /// que prend sa monture, a sa vitesse de marche pres). `mount` : sa monture (id, genre, vitesse).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn spear_step(world: &World, m: &mut Mob, target: Vec3, speed: f64, mount: Option<(u32, u8, Vec3)>, difficulty: u8, rng: &mut Rng, paths: &mut u32) -> Vec3 {
+pub(super) fn spear_step(world: &World, m: &mut Mob, target: Vec3, speed: f64, mount: Option<(u32, shared::mobs::Espece, Vec3)>, difficulty: u8, rng: &mut Rng, paths: &mut u32) -> Vec3 {
     let tier = m.hand.and_then(|st| items::hoko(st.id)).unwrap_or(2);
     let k = items::hoko_stats(tier);
     // La charge dure le delai et la fenetre des degats, comptes en ticks de but (un sur deux).
@@ -369,7 +369,7 @@ impl Server {
     }
 
     /// L'Elan (Lunge, apres un estoc) : vers l'avant du regard, sans la hauteur.
-    pub(crate) fn lunge(&mut self, id: u32, held: Option<u16>, ench: Ench) {
+    pub(crate) fn lunge(&mut self, id: u32, held: Option<shared::items::Id>, ench: Ench) {
         let level = ench.level(shared::ench::LUNGE) as f64;
         let motion = self.motion_of(id);
         let Some(c) = self.clients.get_mut(&id) else { return };
@@ -612,7 +612,7 @@ mod tests {
         (srv, rx)
     }
 
-    fn armed(srv: &mut Server, id: u16) {
+    fn armed(srv: &mut Server, id: shared::items::Id) {
         let c = srv.clients.get_mut(&1).unwrap();
         c.inv[0] = Some(Stack { dur: items::max_dur(id), ..Stack::new(id, 1) });
         c.sel = 0;
@@ -640,7 +640,7 @@ mod tests {
         assert_eq!(items::weapon(Some(items::HOKO_TAMAHAGANE)).dmg, 5.0);
         assert!((items::weapon(Some(items::HOKO_IRON)).speed - 1.0 / 0.95).abs() < 1e-9);
         assert_eq!(items::max_dur(items::HOKO_DIAMOND), 1561);
-        assert_eq!(items::repair_item(items::HOKO_STONE), Some(blocks::COBBLE as u16));
+        assert_eq!(items::repair_item(items::HOKO_STONE), Some(blocks::COBBLE as shared::items::Id));
         assert!(shared::ench::fits(shared::ench::LUNGE, items::HOKO_IRON) && shared::ench::fits(shared::ench::SHARPNESS, items::HOKO_IRON));
         assert!(shared::ench::fits(shared::ench::KNOCKBACK, items::HOKO_IRON) && !shared::ench::fits(shared::ench::SWEEPING, items::HOKO_IRON));
         assert_eq!(shared::ench::enchantability(items::HOKO_STONE), 5);

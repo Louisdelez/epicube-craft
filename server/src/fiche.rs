@@ -327,7 +327,7 @@ impl Server {
 /// Une table de butin, par son nom (`/butin table`).
 pub enum Table {
     Vault,
-    Chest(u8, u8),
+    Chest(shared::terre::Terre, u8),
 }
 
 pub fn loot_table(name: &str) -> Option<Table> {
@@ -479,7 +479,7 @@ mod tests {
         assert!(srv.rights_of(&held(&srv)).is_none());
         // Le butin d'un coffre pose : une table connue, une graine qui fixe le tirage.
         assert!(modify(&mut srv, r#"{function:"set_loot_table",name:"nulle_part"}"#).is_err());
-        let chest = Stack::new(blocks::CHEST as u16, 1);
+        let chest = Stack::new(blocks::CHEST as shared::items::Id, 1);
         {
             let c = srv.clients.get_mut(&1).unwrap();
             let k = c.sel;

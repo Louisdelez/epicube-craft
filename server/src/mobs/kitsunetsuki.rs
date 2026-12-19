@@ -13,7 +13,7 @@ use shared::kyojin as kj;
 impl crate::tour::Tour<'_> {
     /// Le kitsune-tsuki : ce qu'il veut faire ce tick (son pas, son regard).
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn kitsune_tsuki_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn kitsune_tsuki_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         m.panic = 0.0;
         if let Some(p) = m.target.take() {
             m.nob.foe = Some(Foe::Player(p));

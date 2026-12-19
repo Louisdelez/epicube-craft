@@ -477,7 +477,7 @@ impl Server {
     }
 
     /// Fait naitre un vehicule (barque, chariot...), tourne vers `yaw`. Renvoie son numero.
-    pub(crate) fn spawn_vehicle(&mut self, kind: u8, pos: Vec3, yaw: f64) -> Option<u32> {
+    pub(crate) fn spawn_vehicle(&mut self, kind: shared::mobs::Espece, pos: Vec3, yaw: f64) -> Option<u32> {
         let id = self.next_drop;
         self.spawn_mob(kind, pos, 0.0, 1.0);
         let m = self.mobs.iter_mut().find(|m| m.id == id)?;

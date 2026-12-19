@@ -5,7 +5,7 @@
 use super::*;
 
 /// Ceux qui ouvrent les portes (setCanOpenDoors et InteractWithDoor).
-pub(crate) fn opener(kind: u8) -> bool {
+pub(crate) fn opener(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::VILLAGER | mk::KARAKURI) || mk::piglin_kind(kind)
 }
 

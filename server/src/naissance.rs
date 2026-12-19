@@ -37,7 +37,7 @@ use shared::mobs as mk;
 /// (2, par cinq). Les creatures de Yomi qui manquent encore viendront avec elles.
 fn yomi_monsters(seed: shared::gen::Seed, p: [i32; 3]) -> Vec<Entry> {
     use shared::gen::Yomi;
-    let e = |kind: u8, weight: u32, min: u32, max: u32| Entry { kind, weight, min, max };
+    let e = |kind: shared::mobs::Espece, weight: u32, min: u32, max: u32| Entry { kind, weight, min, max };
     if shared::gen::in_fortress(seed, p) {
         return vec![e(mk::BRAISIER, 10, 2, 3), e(mk::GAKI, 5, 4, 4), e(mk::GASHADOKURO, 8, 5, 5), e(mk::SKELETON, 2, 5, 5), e(mk::YOGAN_NUPPE, 3, 4, 4)];
     }
@@ -56,14 +56,14 @@ fn yomi_monsters(seed: shared::gen::Seed, p: [i32; 3]) -> Vec<Entry> {
 const SOUL_CHARGE: f64 = 0.7;
 const SOUL_BUDGET: f64 = 0.15;
 
-fn soul_charged(kind: u8) -> bool {
+fn soul_charged(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::SKELETON | mk::SHADE | mk::OKUBI)
 }
 
 /// Un genre dans la liste d'un biome : poids, taille de groupe.
 #[derive(Clone, Copy)]
 struct Entry {
-    kind: u8,
+    kind: shared::mobs::Espece,
     weight: u32,
     min: u32,
     max: u32,
@@ -176,7 +176,7 @@ fn creatures_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
 /// volcaniques, qui sont a nous).
 fn pays_creatures(p: shared::gen::Pays) -> Option<Vec<Entry>> {
     use shared::gen::Pays::*;
-    let e = |kind: u8, weight: u32, min: u32, max: u32| Entry { kind, weight, min, max };
+    let e = |kind: shared::mobs::Espece, weight: u32, min: u32, max: u32| Entry { kind, weight, min, max };
     let farm = |more: &[Entry]| CREATURES.iter().chain(more).copied().collect::<Vec<Entry>>();
     let taiga = [e(mk::OKAMI, 8, 4, 4), e(mk::USAGI, 4, 2, 3), e(mk::KITSUNE, 8, 2, 4)];
     let savanna = [e(mk::UMA, 1, 2, 6), e(mk::ROBA, 1, 1, 1), e(mk::SENZANKO, 10, 2, 3)];
@@ -218,7 +218,7 @@ fn pays_creatures(p: shared::gen::Pays) -> Option<Vec<Entry>> {
 /// Le sol ou nait un animal : l'herbe ; pour l'okami, aussi la neige ; pour la kamoshika, aussi la roche et la
 /// neige des Alpes (qui n'ont pas d'herbe) ; pour le rakuda, le sable seul ; pour l'usagi, l'herbe, la neige et le
 /// sable.
-fn animal_ground(kind: u8, b: B) -> bool {
+fn animal_ground(kind: shared::mobs::Espece, b: B) -> bool {
     match kind {
         mk::RAKUDA => b == SAND,
         mk::UMIGAME => matches!(b, SAND | AKASUNA),
@@ -430,34 +430,34 @@ fn water_life_of(seed: shared::gen::Seed, key: (i32, i32)) -> &'static [Entry] {
 const LIGHT_BUDGET: usize = 24;
 
 /// Les animaux ne disparaissent pas ; les monstres, si (sauf le Ryujin et la sazae-oni).
-pub(crate) fn despawns(kind: u8) -> bool {
+pub(crate) fn despawns(kind: shared::mobs::Espece) -> bool {
     // La sazae-oni reste, comme un golem (AbstractGolem.removeWhenFarAway).
     (mk::hostile(kind) && !matches!(kind, mk::WYRM | mk::SAZAE_ONI | mk::OROCHI | mk::KURAONI)) || mk::aquatic(kind) || matches!(kind, mk::KOMORI | mk::IO_MOCHI)
 }
 
 /// Categorie de naissance : monstre (le kusare-uma en est un), animal, ou aucune (villageois, chariots, abeilles des
 /// ruches...).
-fn is_monster(kind: u8) -> bool {
+fn is_monster(kind: shared::mobs::Espece) -> bool {
     (mk::hostile(kind) && kind != mk::WYRM) || matches!(kind, mk::KUSARE_UMA | mk::MIIRA_RAKUDA) || mk::kusare_omugai(kind)
 }
 
-fn is_creature(kind: u8) -> bool {
+fn is_creature(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO | mk::KITSUNE | mk::MEJIRO | mk::YAMANEKO | mk::KESARAN | mk::YOGAN_GANI)
 }
 
 impl Server {
     /// Un tick de naissances naturelles (monde d'en haut).
     pub(crate) fn natural_spawn(&mut self) {
-        if !self.spawning || self.dim > 1 || !self.game.on(shared::gamerules::SPAWN_MOBS) {
+        if !self.spawning || shared::terre::vide(self.dim) || !self.game.on(shared::gamerules::SPAWN_MOBS) {
             return;
         }
         // Les chunks neufs : un troupeau une fois sur dix.
         for key in std::mem::take(&mut self.world.new_chunks) {
-            if self.dim == 0 && self.rng.d() < 0.1 {
+            if self.dim == shared::terre::JAPON && self.rng.d() < 0.1 {
                 self.herd_for_chunk(key);
             }
         }
-        if self.dim == 0 {
+        if self.dim == shared::terre::JAPON {
             self.cat_spawner();
             self.makura_spawner();
         }
@@ -512,7 +512,7 @@ impl Server {
         }
         let mut budget = LIGHT_BUDGET;
         // Yomi : ses monstres (voir `yomi_monsters`), et les yōgan-gani avec les animaux (voir `mobs::yogangani`).
-        if self.dim == 1 {
+        if self.dim == shared::terre::YOMI {
             for key in chunks {
                 if hostile_on && monsters < monster_cap {
                     monsters += self.spawn_in_chunk(key, &[], true, &players, &mut budget);
@@ -648,26 +648,26 @@ impl Server {
             return 0;
         }
         // A Yomi, la liste est celle du point de depart : sa contree, ou la forteresse.
-        let yomi = if self.dim == 1 { yomi_monsters(self.world.graine(), [x, y, z]) } else { Vec::new() };
-        let list = if self.dim == 1 { &yomi[..] } else { list };
+        let yomi = if self.dim == shared::terre::YOMI { yomi_monsters(self.world.graine(), [x, y, z]) } else { Vec::new() };
+        let list = if self.dim == shared::terre::YOMI { &yomi[..] } else { list };
         // Sous terre, en generation 2 : la liste du paysage souterrain du point de depart.
         let seed = self.world.graine();
-        let cave = (self.dim == 0 && monster && seed.deep()).then(|| cave_monsters(seed, [x, y, z], top)).flatten();
+        let cave = (self.dim == shared::terre::JAPON && monster && seed.deep()).then(|| cave_monsters(seed, [x, y, z], top)).flatten();
         let list = cave.as_deref().unwrap_or(list);
         // Dans la cabane de la yamauba, seule la yamauba nait (spawn_overrides de la cabane de la sorciere).
         let witch = [Entry { kind: mk::YAMAUBA, weight: 1, min: 1, max: 1 }];
-        let list = if self.dim == 0 && monster && shared::structures::in_hut(seed, x, y, z) { &witch[..] } else { list };
+        let list = if self.dim == shared::terre::JAPON && monster && shared::structures::in_hut(seed, x, y, z) { &witch[..] } else { list };
         // Dans la boite d'une yagura des ronin, seul le nobushi nait, seul a la fois (spawn_overrides de l'avant-poste).
         let bandit = [Entry { kind: mk::NOBUSHI, weight: 1, min: 1, max: 1 }];
-        let outpost = self.dim == 0 && monster && shared::structures::in_outpost(seed, x, y, z);
+        let outpost = self.dim == shared::terre::JAPON && monster && shared::structures::in_outpost(seed, x, y, z);
         let list = if outpost { &bandit[..] } else { list };
         // Dans la boite d'un Ryūgū-jō, seul le shachihoko nait, par deux a quatre, dans l'eau (spawn_overrides du
         // monument).
         let guard = [Entry { kind: mk::SHACHIHOKO, weight: 1, min: 2, max: 4 }];
-        let monument = self.dim == 0 && monster && shared::structures::in_monument(seed, x, y, z);
+        let monument = self.dim == shared::terre::JAPON && monster && shared::structures::in_monument(seed, x, y, z);
         let list = if monument { &guard[..] } else { list };
         // Sous la voute d'une Cite de Kurayami, rien ne nait (le gouffre).
-        let list = if self.dim == 0 && monster && shared::structures::in_city(seed, x, y, z) { &[][..] } else { list };
+        let list = if self.dim == shared::terre::JAPON && monster && shared::structures::in_city(seed, x, y, z) { &[][..] } else { list };
         if list.is_empty() {
             return 0;
         }
@@ -759,7 +759,7 @@ impl Server {
                     let sky = !matches!(kind, mk::SUNA_ONI | mk::YUKI_BUSHI | mk::KARE_BUSHI) || self.top_solid(px, pz).is_none_or(|top| top < y);
                     if !ground || !sky {
                         false
-                    } else if self.dim == 1 {
+                    } else if self.dim == shared::terre::YOMI {
                         self.yomi_rule(kind, [px, y, pz], budget)
                     } else if *budget == 0 {
                         false
@@ -815,7 +815,7 @@ impl Server {
     /// Les regles de naissance de Yomi : la charge de la vallee des ames ; le gaki, le wanyudo et l'okubi (une fois
     /// sur vingt) naissent a toute lumiere (ZombifiedPiglin.checkZombifiedPiglinSpawnRules, Monster.checkAnyLightMonsterSpawnRules) ; les autres
     /// dans le noir de Yomi, 7 au plus de lumiere des blocs (le Nether n'a pas de ciel).
-    fn yomi_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
+    fn yomi_rule(&mut self, kind: shared::mobs::Espece, p: [i32; 3], budget: &mut usize) -> bool {
         let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
         if !self.soul_room(kind, pos) {
             return false;
@@ -835,10 +835,10 @@ impl Server {
     }
 
     /// La charge de la vallee des ames : vrai si `kind` peut naitre en `pos` (voir `SOUL_CHARGE`).
-    pub(crate) fn soul_room(&self, kind: u8, pos: Vec3) -> bool {
+    pub(crate) fn soul_room(&self, kind: shared::mobs::Espece, pos: Vec3) -> bool {
         let seed = self.world.graine();
         let souls = |p: Vec3| shared::gen::yomi_biome(seed, p.x.floor() as i32, p.z.floor() as i32) == shared::gen::Yomi::Souls;
-        if self.dim != 1 || !soul_charged(kind) || !souls(pos) {
+        if self.dim != shared::terre::YOMI || !soul_charged(kind) || !souls(pos) {
             return true;
         }
         let at = |p: Vec3| Vec3::new(p.x.floor(), p.y.floor(), p.z.floor());
@@ -856,7 +856,7 @@ impl Server {
     /// Une plage : du sable a trois blocs au plus au-dessus de la mer, la mer a huit blocs.
     fn beach(&self, floor: [i32; 3]) -> bool {
         let sea = self.world.graine().sea();
-        if self.dim != 0 || floor[1] > sea + 2 || floor[1] < sea - 1 || self.world.get(floor).is_none_or(|(b, _)| !matches!(b, SAND | AKASUNA)) {
+        if self.dim != shared::terre::JAPON || floor[1] > sea + 2 || floor[1] < sea - 1 || self.world.get(floor).is_none_or(|(b, _)| !matches!(b, SAND | AKASUNA)) {
             return false;
         }
         [(8, 0), (-8, 0), (0, 8), (0, -8), (4, 0), (-4, 0), (0, 4), (0, -4), (6, 6), (-6, 6), (6, -6), (-6, -6)].iter().any(|&(dx, dz)| self.world.get([floor[0] + dx, sea, floor[2] + dz]).is_some_and(|(b, _)| b == WATER))
@@ -927,7 +927,7 @@ impl Server {
     }
 
     /// De l'eau ou nager, rien de plein dessus, et la place pour le corps.
-    fn water_fits(&self, kind: u8, p: [i32; 3], pos: Vec3) -> bool {
+    fn water_fits(&self, kind: shared::mobs::Espece, p: [i32; 3], pos: Vec3) -> bool {
         let (hw, h) = mk::size(kind);
         self.world.get(p).is_some_and(|(b, _)| b == WATER)
             && self.world.get([p[0], p[1] + 1, p[2]]).is_some_and(|(b, _)| !opaque(b))
@@ -938,7 +938,7 @@ impl Server {
     /// l'eau dessous et dessus (WaterAnimal.checkSurfaceWaterAnimalSpawnRules : la mer de Minecraft monte a 62, son
     /// niveau est 63) ; la hotaru-ika 32 blocs au moins sous la mer, ou ne vient aucune lumiere
     /// (GlowSquid.checkGlowSquidSpawnRules).
-    fn water_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
+    fn water_rule(&mut self, kind: shared::mobs::Espece, p: [i32; 3], budget: &mut usize) -> bool {
         let sea = self.world.graine().sea();
         let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
         match kind {
@@ -1011,7 +1011,7 @@ mod tests {
         assert!(monsters_of(seed, isle).is_empty() && creatures_of(seed, isle).iter().all(|e| e.kind == mk::KOKE_SHIKA));
         assert!(creatures_of(seed, find(Pays::Badlands)).iter().any(|e| e.kind == mk::SENZANKO));
         // E2f : chaque pays a les animaux de son biome.
-        let kinds = |p: Pays| creatures_of(seed, find(p)).iter().map(|e| e.kind).collect::<Vec<u8>>();
+        let kinds = |p: Pays| creatures_of(seed, find(p)).iter().map(|e| e.kind).collect::<Vec<shared::mobs::Espece>>();
         assert_eq!(kinds(Pays::SnowySlopes), vec![mk::USAGI, mk::YAGI]);
         assert!(kinds(Pays::SavannaPlateau).contains(&mk::KAMOSHIKA) && kinds(Pays::Meadow) == vec![mk::ROBA, mk::USAGI, mk::SHEEP]);
         assert!(kinds(Pays::Desert) == vec![mk::USAGI, mk::RAKUDA] && kinds(Pays::StonyPeaks).is_empty() && kinds(Pays::PaleGarden).is_empty());
@@ -1120,7 +1120,7 @@ mod tests {
             srv.natural_spawn();
         }
         let inside = |m: &&mobs::Mob| st::in_city(seed, m.pos.x.floor() as i32, m.pos.y as i32, m.pos.z.floor() as i32);
-        let born: Vec<u8> = srv.mobs.iter().filter(|m| mk::hostile(m.kind)).filter(inside).map(|m| m.kind).collect();
+        let born: Vec<shared::mobs::Espece> = srv.mobs.iter().filter(|m| mk::hostile(m.kind)).filter(inside).map(|m| m.kind).collect();
         assert!(born.is_empty(), "{born:?}");
     }
 
@@ -1249,7 +1249,7 @@ mod tests {
     fn plains_breed_kusare_uma() {
         use shared::gen::Biome;
         let plains = monsters(Biome::Plains);
-        let weight = |l: &[Entry], k: u8| l.iter().filter(|e| e.kind == k).map(|e| e.weight).sum::<u32>();
+        let weight = |l: &[Entry], k: shared::mobs::Espece| l.iter().filter(|e| e.kind == k).map(|e| e.weight).sum::<u32>();
         assert_eq!((weight(&plains, mk::ZOMBIE), weight(&plains, mk::KUSARE_UMA)), (95, 5));
         assert_eq!(weight(&monsters(Biome::Snow), mk::KUSARE_UMA), 5);
         let forest = monsters(Biome::Forest);

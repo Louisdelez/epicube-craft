@@ -116,7 +116,7 @@ impl crate::tour::Tour<'_> {
     /// L'ushi-oni : choisir sa cible, y courir, frapper ; fige apres un coup, etourdi, ou rugissant.
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn ushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<Foe>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(super) fn ushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], rider: Option<Foe>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         m.panic = 0.0;
         if let Some(p) = m.target.take() {
             m.nob.foe = Some(Foe::Player(p));

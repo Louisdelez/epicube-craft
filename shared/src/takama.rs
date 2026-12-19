@@ -298,7 +298,7 @@ pub fn exit_target(seed: Seed, gate: [i32; 3]) -> ([i32; 2], Option<i32>) {
 }
 
 /// Les sazae-oni des cites celestes qui tombent dans ce chunk.
-pub fn city_guards(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+pub fn city_guards(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], crate::mobs::Espece)> {
     crate::tenku::guards(seed, cx, cz)
 }
 

@@ -40,7 +40,7 @@ impl Server {
             return false;
         }
         let r = self.perms.spawn_protection as i32;
-        let in_overworld = self.clients.get(&id).is_some_and(|c| c.dim == 0);
+        let in_overworld = self.clients.get(&id).is_some_and(|c| c.dim == shared::terre::JAPON);
         if r == 0 || !in_overworld || (self.ordres.ops.is_empty() && self.host_account.is_none()) {
             return true;
         }

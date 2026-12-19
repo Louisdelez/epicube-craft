@@ -370,7 +370,7 @@ mod tests {
         let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 2.5]);
         let wall = [c[0] + 2, c[1] + 2, c[2]];
         srv.world.set(wall, STONE, 0);
-        let give = |srv: &mut Server, item: B| srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(item as u16, 4));
+        let give = |srv: &mut Server, item: B| srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(item as shared::items::Id, 4));
         // Contre le flanc -X du bloc : la chaine couchee selon x, le hiraishin pointe vers -X.
         let side = [wall[0] - 1, wall[1], wall[2]];
         give(&mut srv, IRON_CHAIN);

@@ -294,7 +294,7 @@ impl Server {
     pub(crate) fn kodama_state(&mut self, p: [i32; 3], m: u8) {
         let get = |q: [i32; 3]| self.world.get(q).map_or(AIR, |x| x.0);
         let rooted = shared::kodama::rooted(&get, p, m);
-        let want = shared::kodama::wanted(rooted, self.dim == 0 && shared::kodama::night(self.time));
+        let want = shared::kodama::wanted(rooted, shared::terre::jour(self.dim) && shared::kodama::night(self.time));
         if want != shared::kodama::state(m) {
             self.world.set(p, KODAMA, shared::kodama::with_state(m, want));
         }
@@ -478,7 +478,7 @@ impl Server {
         if drops > 0 && self.game.on(shared::gamerules::BLOCK_DROPS) {
             let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
             for _ in 0..drops {
-                self.spawn_drop(at, Vec3::new(0.0, 1.0, 0.0), shared::items::Stack::new(KOMBU as u16, 1), 0.4);
+                self.spawn_drop(at, Vec3::new(0.0, 1.0, 0.0), shared::items::Stack::new(KOMBU as shared::items::Id, 1), 0.4);
             }
         }
     }
@@ -636,7 +636,7 @@ impl Server {
     pub(crate) fn tick_blossom(&mut self, p: [i32; 3], b: B, long: bool) {
         use shared::flowers::{GEKKA, GEKKA_TOJI};
         let open = b == GEKKA;
-        if self.dim != 0 || self.blossom_night() == open {
+        if !shared::terre::jour(self.dim) || self.blossom_night() == open {
             return;
         }
         self.world.set(p, if open { GEKKA_TOJI } else { GEKKA }, 0);
@@ -839,7 +839,7 @@ mod tests {
         srv.world.set([c[0] + 1, c[1] + 2, c[2]], PLANKS, 0);
         srv.run_updates(1);
         assert_ne!(get(&srv, [c[0], c[1] + 2, c[2]]).0, CACTUS);
-        assert!(srv.drops.iter().any(|d| d.stack.id == CACTUS as u16));
+        assert!(srv.drops.iter().any(|d| d.stack.id == CACTUS as shared::items::Id));
         // Il ne se pose ni hors du sable, ni contre un bloc.
         assert!(!srv.cactus_ok([c[0] - 3, c[1], c[2]]));
         // Il pique qui le touche : on entre d'un seizieme dans sa case.
@@ -1010,16 +1010,16 @@ mod tests {
         assert_eq!(get(&srv, [c[0], c[1] + 1, c[2]]), (WATER, 0));
         assert_eq!(get(&srv, [c[0], c[1] + 5, c[2]]), (WATER, 0));
         assert!(is_kelp(get(&srv, c).0, get(&srv, c).1));
-        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == KOMBU as u16).count(), 5);
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == KOMBU as shared::items::Id).count(), 5);
         // Le fond retire : le kombu se detache.
         srv.world.set([c[0], c[1] - 1, c[2]], WATER, 0);
         srv.run_updates(2);
         assert!(!is_kelp(get(&srv, c).0, get(&srv, c).1));
         // Le nori : le kombu cuit, un point vite mange, neuf en bloc combustible.
-        assert_eq!(shared::craft::smelt(KOMBU as u16), Some(shared::items::NORI));
+        assert_eq!(shared::craft::smelt(KOMBU as shared::items::Id), Some(shared::items::NORI));
         assert_eq!(shared::items::meal(shared::items::NORI), Some((1.0, 0.6)));
         assert_eq!(shared::items::eat_time(shared::items::NORI), 0.8);
-        assert!((shared::craft::fuel(NORI_BLOCK as u16) - 200.05).abs() < 1e-9);
+        assert!((shared::craft::fuel(NORI_BLOCK as shared::items::Id) - 200.05).abs() < 1e-9);
     }
 
     #[test]

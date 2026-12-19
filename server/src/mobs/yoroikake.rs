@@ -15,11 +15,11 @@ pub const S_EQUIP: u8 = 3;
 pub(crate) struct Stand {
     pub(crate) look: yk::Look,
     pub(crate) off: Option<Stack>,
-    pub(crate) shown: Option<(u8, [[i16; 3]; 6], u16)>,
+    pub(crate) shown: Option<(u8, [[i16; 3]; 6], shared::items::Id)>,
 }
 
 /// Son allure, telle que la voient les joueurs.
-fn shown(m: &Mob) -> (u8, [[i16; 3]; 6], u16) {
+fn shown(m: &Mob) -> (u8, [[i16; 3]; 6], shared::items::Id) {
     let s = m.stand.as_deref().cloned().unwrap_or_default();
     (s.look.flags, s.look.shown_pose(), s.off.map_or(0, |st| st.id))
 }

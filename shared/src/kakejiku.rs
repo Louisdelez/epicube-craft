@@ -113,9 +113,9 @@ pub fn tiles() -> u16 {
 
 /// La tuile d'une case de peinture et son quart (0 en haut a gauche, 1 en haut a droite, 2 en bas a gauche, 3 en
 /// bas a droite) : les cases se suivent, quatre par tuile.
-pub fn cell(variant: usize, col: u8, row: u8) -> (u16, u8) {
+pub fn cell(variant: usize, col: u8, row: u8) -> (crate::blocks::Tile, u8) {
     let i = first_tile(variant) + row as u16 * VARIANTS[variant].w as u16 + col as u16;
-    let q = i / 4;
+    let q = (i / 4) as crate::blocks::Tile;
     (if q < 64 { crate::blocks::t::PAINTINGS + q } else { crate::blocks::t::PAINTINGS2 + q - 64 }, (i % 4) as u8)
 }
 

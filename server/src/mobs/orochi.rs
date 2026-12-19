@@ -26,8 +26,8 @@ use super::*;
 use compagnons::Foe;
 
 /// Les genres de ses cranes (des projectiles) : le noir, le bleu.
-pub(crate) const SKULL: u8 = 16;
-pub(crate) const BLUE_SKULL: u8 = 17;
+pub(crate) const SKULL: shared::mobs::Espece = 16;
+pub(crate) const BLUE_SKULL: shared::mobs::Espece = 17;
 /// Sa vie.
 pub(crate) const HP: f64 = 300.0;
 /// La duree de son eveil.
@@ -43,7 +43,7 @@ const STRAY_BITE: f64 = 5.0;
 const EYE: f64 = 2.975;
 
 /// Un crane d'Orochi.
-pub(crate) fn is_skull(kind: u8) -> bool {
+pub(crate) fn is_skull(kind: shared::mobs::Espece) -> bool {
     matches!(kind, SKULL | BLUE_SKULL)
 }
 
@@ -299,13 +299,13 @@ impl Server {
         if self.game.on(shared::gamerules::MOB_GRIEFING) && self.world.get(c).is_some_and(|x| x.0 == AIR) && items::support_ok(rose, below) {
             self.world.set(c, rose, 0);
         } else {
-            self.spawn_drop(at + Vec3::Y * 0.3, Vec3::ZERO, Stack::new(rose as u16, 1), 0.5);
+            self.spawn_drop(at + Vec3::Y * 0.3, Vec3::ZERO, Stack::new(rose as shared::items::Id, 1), 0.5);
         }
     }
 
     /// La barre de vie d'Orochi, a 64 blocs (hors de Takamagahara tant que le Ryujin y vole).
     pub(crate) fn orochi_bar(&mut self) {
-        if self.dim == 2 && self.mobs.iter().any(|m| m.kind == mk::WYRM) {
+        if self.dim == shared::terre::TAKAMA && self.mobs.iter().any(|m| m.kind == mk::WYRM) {
             return;
         }
         let snakes: Vec<(Vec3, f64)> = self.mobs.iter().filter(|m| m.kind == mk::OROCHI && m.hp > 0.0).map(|m| (m.pos, m.hp)).collect();
@@ -360,7 +360,7 @@ impl Server {
 
 impl crate::tour::Tour<'_> {
     /// Un tick d'Orochi. `prey` : les creatures qu'il peut prendre pour cibles (id, pieds, hauteur).
-    pub(super) fn orochi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], prey: &[(u32, Vec3, f64)], acts: &mut Vec<Act>) {
+    pub(super) fn orochi_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<shared::items::Id>, bool)], prey: &[(u32, Vec3, f64)], acts: &mut Vec<Act>) {
         let (hw, h) = m.dims();
         // En paisible, il s'en va (WitherBoss.checkDespawn).
         if self.srv.rules.difficulty == shared::rules::PEACEFUL {
@@ -593,7 +593,7 @@ mod tests {
         srv.world.set([0, y, 0], AIR, 0);
         // Pose du dernier crane par un joueur.
         srv.world.set([2, y + 2, 0], AIR, 0);
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(shared::dokuro::GASHA as u16, 1));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(shared::dokuro::GASHA as shared::items::Id, 1));
         srv.clients.get_mut(&1).unwrap().yaw = std::f64::consts::PI;
         srv.on_msg(1, ClientMsg::Use { target: Some(([2, y + 1, 0], [2, y + 2, 0])), hit: [128; 3] });
         let m = srv.mobs.iter().find(|m| m.kind == mk::OROCHI).expect("Orochi s'eveille");
@@ -723,7 +723,7 @@ mod tests {
         }
         assert!(srv.mobs.iter().find(|m| m.id == cow).is_none_or(|m| m.hp <= 0.0));
         assert!(srv.mobs.iter().find(|m| m.id == snake).unwrap().hp >= 205.0);
-        assert!(srv.world.get([0, y as i32, 6]).is_some_and(|x| x.0 == shared::flowers::KURO_HIGANBANA) || srv.drops.iter().any(|d| d.stack.id == shared::flowers::KURO_HIGANBANA as u16));
+        assert!(srv.world.get([0, y as i32, 6]).is_some_and(|x| x.0 == shared::flowers::KURO_HIGANBANA) || srv.drops.iter().any(|d| d.stack.id == shared::flowers::KURO_HIGANBANA as shared::items::Id));
         // Le crane bleu brise l'obsidienne.
         let wall = [10, y as i32 + 1, 0];
         srv.world.set(wall, OBSIDIAN, 0);
@@ -741,7 +741,7 @@ mod tests {
         srv.blast_skull = 1;
         srv.explode_with(Vec3::new(-7.5, y + 0.2, -6.9), 1.0, false);
         assert!(srv.mobs.iter().find(|m| m.id == pig).is_none_or(|m| m.hp <= 0.0));
-        let bloom = |s: &Server| s.world.get([-8, y as i32, -8]).is_some_and(|x| x.0 == shared::flowers::KURO_HIGANBANA) || s.drops.iter().any(|d| d.stack.id == shared::flowers::KURO_HIGANBANA as u16 && d.pos.x < -4.0);
+        let bloom = |s: &Server| s.world.get([-8, y as i32, -8]).is_some_and(|x| x.0 == shared::flowers::KURO_HIGANBANA) || s.drops.iter().any(|d| d.stack.id == shared::flowers::KURO_HIGANBANA as shared::items::Id && d.pos.x < -4.0);
         assert!(bloom(&srv));
     }
 }

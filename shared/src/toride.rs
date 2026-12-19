@@ -933,7 +933,7 @@ impl Painter<'_> {
                 self.put(3, 8, 8, KURO_FENCE, 0);
                 self.put(4, 8, 8, KURO_FENCE, 0);
                 // La stele du wanyudo (le spawner de blazes).
-                self.put(3, 5, 5, SPAWNER, crate::mobs::BRAISIER);
+                self.put(3, 5, 5, SPAWNER, crate::mobs::BRAISIER as u8);
                 for x in 0..=6 {
                     for z in 0..=6 {
                         self.pile(x, -1, z);
@@ -1124,7 +1124,7 @@ impl Painter<'_> {
                 for x in 2..=4 {
                     self.step(x, 2, 2, 0, 1);
                 }
-                self.put(3, 3, 5, SPAWNER, crate::mobs::BRAISIER);
+                self.put(3, 3, 5, SPAWNER, crate::mobs::BRAISIER as u8);
                 for z in 0..=8 {
                     self.fence(0, 2, z);
                     self.fence(6, 2, z);
@@ -1357,7 +1357,7 @@ mod tests {
                 let Some(f) = fortress(SEED, rx, rz) else { continue };
                 for p in &f.pieces {
                     let want = match p.kind {
-                        Kind::Throne if !found.0 => (SPAWNER, crate::mobs::BRAISIER),
+                        Kind::Throne if !found.0 => (SPAWNER, crate::mobs::BRAISIER as u8),
                         Kind::StalkRoom if !found.1 => (REISHI, 255),
                         Kind::RightTurn | Kind::LeftTurn if p.chest && !found.2 => (CHEST, LOOT),
                         _ => continue,
@@ -1408,7 +1408,7 @@ mod tests {
                         continue;
                     }
                     let ok = match p.kind {
-                        Kind::Throne => at(p.world(3, 5, 5)) == (SPAWNER, crate::mobs::BRAISIER) && at(p.world(3, 4, 5)).0 == kuro(),
+                        Kind::Throne => at(p.world(3, 5, 5)) == (SPAWNER, crate::mobs::BRAISIER as u8) && at(p.world(3, 4, 5)).0 == kuro(),
                         Kind::StalkRoom => at(p.world(3, 5, 4)) == (REISHI, 0) && at(p.world(3, 4, 4)).0 == SOUL_SAND && at(p.world(6, 5, 4)).0 == stairs(),
                         Kind::CorridorStairs => at(p.world(2, 8, 0)).0 == stairs() && at(p.world(2, 2, 6)).0 == stairs() && at(p.world(2, 3, 6)).0 == AIR,
                         Kind::Entrance => at(p.world(6, 5, 6)).0 == LAVA && at(p.world(6, 0, 6)).0 == kuro(),

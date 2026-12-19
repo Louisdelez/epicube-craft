@@ -333,7 +333,7 @@ mod tests {
         srv.world.furnaces.entry(f).or_default();
         {
             let fu = srv.world.furnaces.get_mut(&f).unwrap();
-            fu.input = Some(Stack::new(shared::blocks::GOLD_ORE as u16, 3));
+            fu.input = Some(Stack::new(shared::blocks::GOLD_ORE as shared::items::Id, 3));
             fu.fuel = Some(Stack::new(items::COAL, 1));
         }
         for _ in 0..(3.0 * craft::COOK_TIME / DT) as usize + 20 {
