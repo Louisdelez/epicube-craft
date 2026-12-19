@@ -142,7 +142,7 @@ fn etat<R>(f: impl FnOnce(&mut Etat) -> R) -> R {
 }
 
 /// Une texture du jeu d'origine, a sa place pour toujours ?
-fn fixe(tile: Tile) -> bool {
+pub fn fixe(tile: Tile) -> bool {
     (tile as usize) < PAGES * 1024 && tile as usize / 1024 != PREMIERE
 }
 
@@ -190,12 +190,16 @@ fn a_la_demande(tile: Tile) -> u16 {
 }
 
 /// Les pixels d'une texture a la demande ; un damier rose et noir si elle manque.
-fn pixels(tile: Tile) -> Vec<u8> {
+pub fn pixels(tile: Tile) -> Vec<u8> {
     let source = SOURCES.read().ok().and_then(|s| s.as_ref().and_then(|s| s.get(&tile).cloned()));
     match source.map(|s| s.pixels()) {
         Some(Ok(px)) => return px,
         Some(Err(e)) => eprintln!("texture {tile} : {e}"),
         None => {}
+    }
+    // Une texture de pays du jeu : elle se dessine.
+    if let Some(px) = crate::pixel_pays::pixels(tile) {
+        return px;
     }
     (0..TILE * TILE).flat_map(|i| if (i % TILE / 8 + i / TILE / 8) % 2 == 0 { [255, 0, 220, 255] } else { [0, 0, 0, 255] }).collect()
 }
@@ -319,7 +323,8 @@ pub(crate) mod tests {
         // Aucune texture du jeu n'est sur la page ouverte aux autres.
         for b in shared::blocks::base_ids().filter(|b| !shared::mods::is_mod_block(*b)) {
             for f in 0..6 {
-                assert!(fixe(shared::blocks::tile(b, 0, f)), "bloc {b}");
+                let t = shared::blocks::tile(b, 0, f);
+                assert!(fixe(t) || crate::pixel_pays::pixels(t).is_some(), "bloc {b}");
             }
         }
     }

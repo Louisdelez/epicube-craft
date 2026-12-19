@@ -1576,10 +1576,8 @@ impl App {
         };
         let light = self.light_at(self.pos + glam::Vec3::Y * 0.5);
         let world = match self.dim {
-            shared::terre::JAPON => "Surface".to_string(),
-            shared::terre::YOMI => "Yomi, le pays des morts".into(),
-            shared::terre::TAKAMA => "Takamagahara, la plaine céleste".into(),
-            d => shared::terre::nom(d),
+            d if shared::terre::nation(d).is_some() => shared::terre::nom(d),
+            d => shared::terre::nom_long(d),
         };
         let mut left = vec![
             format!("Epicube Craft 0.12 - {:.0} images/s ({:.1} ms, pire {:.1} ms)", self.fps, last, worst),
@@ -1866,6 +1864,32 @@ impl App {
         ui.text(((w - Ui::text_width(help, s)) / 2.0).floor(), by + cell + 8.0 * s, s, help, [0.75, 0.75, 0.8, 1.0]);
     }
 
+    /// L'arrivee dans un autre pays : l'ecran, dans la couleur du pays, s'ouvre quand les abords sont la ; son nom en
+    /// grand reste un moment.
+    fn draw_arrivee(&self, ui: &mut Ui, s: f32) {
+        let Some(a) = &self.arrivee else { return };
+        let (w, h) = (ui.w, ui.h);
+        let rgb = |c: u32, k: f32| [(c >> 16 & 255) as f32 / 255.0 * k, (c >> 8 & 255) as f32 / 255.0 * k, (c & 255) as f32 / 255.0 * k];
+        let c = shared::terre::nation(a.terre).map_or(0x181420, |n| n.couleurs[0]);
+        let [r, g, b] = rgb(c, 0.22);
+        ui.rect(0.0, 0.0, w, h, [r, g, b, a.voile()]);
+        let k = a.nom();
+        if k <= 0.0 {
+            return;
+        }
+        let nom = shared::terre::nom(a.terre);
+        let gros = (s * 6.0).min(w * 0.8 / Ui::text_width(&nom, 1.0).max(1.0));
+        let (x, y) = (((w - Ui::text_width(&nom, gros)) / 2.0).floor(), (h * 0.36).floor());
+        ui.text(x + gros * 0.5, y + gros * 0.5, gros, &nom, [0.0, 0.0, 0.0, 0.6 * k]);
+        ui.text(x, y, gros, &nom, [1.0, 1.0, 1.0, k]);
+        if let Some(n) = shared::terre::nation(a.terre) {
+            // Un filet aux couleurs du pays, qui se deplie sous son nom.
+            let l = Ui::text_width(&nom, gros) * 0.6 * (a.t / 0.8).min(1.0);
+            let [r, g, b] = rgb(n.couleurs[1], 1.0);
+            ui.rect((w - l) / 2.0, y + gros * 9.5, l, (s * 1.5).max(1.0), [r, g, b, k]);
+        }
+    }
+
     fn draw_overlays(&self, ui: &mut Ui) {
         let (w, h) = (ui.w, ui.h);
         // G21 : le voile du torii (Gui.renderPortalOverlay) : son etoffe sur tout l'ecran, d'autant plus opaque que l'on
@@ -1880,7 +1904,7 @@ impl App {
             let d = (w * w + h * h).sqrt() * 1.1;
             for (speed, k) in [(0.35f32, 1.0f32), (-0.23, 0.45)] {
                 let mark = ui.v.len();
-                ui.sprite((w - d) / 2.0, (h - d) / 2.0, d, d, t::ABYSS_PORTAL, [1.0, 1.0, 1.0, a * k]);
+                ui.sprite((w - d) / 2.0, (h - d) / 2.0, d, d, self.portal_tile, [1.0, 1.0, 1.0, a * k]);
                 ui.transform_since(mark, w / 2.0, h / 2.0, self.clock * speed, 1.0 + 0.05 * (self.clock * 1.3 + k).sin());
             }
         }
@@ -2038,6 +2062,7 @@ impl App {
     pub fn draw_ui(&self, ui: &mut Ui, inp: &Input, grabbed: bool, backend: &str, meshes: usize, models: &[Model], s: f32) {
         let (w, h) = (ui.w, ui.h);
         self.draw_overlays(ui);
+        self.draw_arrivee(ui, s);
         // F1 : en jeu, plus rien par-dessus le monde (ni barre, ni viseur, ni pseudos, ni chat).
         let bare = self.hide_hud && (grabbed || self.relecture.is_some());
         if !bare && !self.ext_hides(crate::extensions::hide::EFFECTS) {
@@ -2753,7 +2778,10 @@ impl App {
         let cols = n.div_ceil(20).max(1);
         let rows = n.div_ceil(cols);
         let shown = |n: &String| self.decor.get(n).map(|d| d.0.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| n.clone());
-        let name_w = self.tab.iter().map(|p| Ui::text_width(&shown(&p.0), s)).fold(0.0f32, f32::max);
+        // Ou est chacun, des que quelqu'un est dans un autre monde que les autres.
+        let ailleurs = self.tab.iter().any(|p| p.4 != self.tab[0].4);
+        let lieu = |p: &crate::TabLigne| if ailleurs { shared::terre::nom(p.4) } else { String::new() };
+        let name_w = self.tab.iter().map(|p| Ui::text_width(&shown(&p.0), s) + if ailleurs { Ui::text_width(&lieu(p), s) + 8.0 * s } else { 0.0 }).fold(0.0f32, f32::max);
         let cw = (name_w + 32.0 * s).max(80.0 * s);
         let (tw, lh) = (cw * cols as f32 + (cols as f32 - 1.0) * 5.0 * s, 9.0 * s);
         let x0 = ((w - tw) / 2.0).floor();
@@ -2761,13 +2789,16 @@ impl App {
         let head = "Registre des présences";
         ui.rect(x0 - 2.0 * s, y0 - 12.0 * s, tw + 4.0 * s, rows as f32 * lh + 14.0 * s, [0.0, 0.0, 0.0, 0.5]);
         ui.text(((w - Ui::text_width(head, s)) / 2.0).floor(), y0 - 10.0 * s, s, head, [1.0, 0.86, 0.5, 1.0]);
-        for (i, (name, platform, ping, mode)) in self.tab.iter().enumerate() {
+        for (i, ligne) in self.tab.iter().enumerate() {
+            let (name, platform, ping, mode, _) = ligne;
             let (c, r) = (i / rows, i % rows);
             let (x, y) = (x0 + c as f32 * (cw + 5.0 * s), y0 + r as f32 * lh);
             ui.rect(x, y, cw, lh - s, [1.0, 1.0, 1.0, 0.12]);
             platform_logo(ui, x + s, y, s, *platform);
             let spectator = *mode == shared::rules::SPECTATOR;
             ui.text(x + 11.0 * s, y + 0.5 * s, s, &shown(name), if spectator { [0.6, 0.6, 0.62, 1.0] } else { WHITE });
+            let ou = lieu(ligne);
+            ui.text(x + cw - 14.0 * s - Ui::text_width(&ou, s), y + 0.5 * s, s, &ou, [1.0, 0.86, 0.5, 1.0]);
             // La latence : cinq barres sous 150 ms, quatre sous 300, trois sous 600, deux sous 1000, une au-dela ;
             // une croix rouge si on ne la connait pas.
             let bars = match *ping {

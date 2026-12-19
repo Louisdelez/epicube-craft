@@ -80,6 +80,17 @@ fn main() {
         (false, false) => "sans verification des comptes (aucune cle du service de comptes)",
     };
 
+    // Le pays de depart d'un monde neuf (a defaut, la ligne `pays=` de ses regles, sinon le hasard).
+    if let Some(mot) = arg("--pays") {
+        match server::demander_pays(&dir, &mot) {
+            Ok(dire) => dire.into_iter().for_each(|d| eprintln!("--pays : {d}.")),
+            Err(e) => {
+                eprintln!("--pays : {e}.");
+                std::process::exit(1);
+            }
+        }
+    }
+
     let listener = match TcpListener::bind(("0.0.0.0", port)) {
         Ok(l) => l,
         Err(e) => {

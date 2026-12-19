@@ -2536,6 +2536,10 @@ pub const JINGU_SET: usize = 100;
 
 /// Les departs des structures de l'ensemble `set` dans les chunks [a0, a1] x [b0, b1].
 fn starts(seed: crate::gen::Seed, set: usize, a0: i32, b0: i32, a1: i32, b1: i32) -> Vec<(i32, i32)> {
+    // Les ouvrages du Japon ne se dressent pas sur le sol d'un autre pays.
+    if crate::terre::sol(seed.terre).is_some() {
+        return Vec::new();
+    }
     if set != JINGU_SET {
         return haichi::starts_in(seed.n, set, a0, b0, a1, b1);
     }

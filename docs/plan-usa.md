@@ -2,11 +2,11 @@
 
 > Un monde par pays, dans la même partie, reliés par des portails. Le Japon existe. Voici les USA, puis la méthode pour tous les suivants.
 >
-> Plan écrit le 19 décembre 2026 en lisant le code au commit `871154d6`. **Rien n'est programmé.** Les nombres dits « estimés » ou « proposés » n'ont pas été mesurés. Les faits historiques viennent des sources citées dans les fiches.
+> Plan écrit le 19 décembre 2026 en lisant le code au commit `871154d6`. **Étapes 1 et 2 faites** : le jeu n'a plus de limite, et les portails mènent aux USA, dont la terre est encore nue. Le reste n'est pas programmé. Les nombres dits « estimés » ou « proposés » n'ont pas été mesurés. Les faits historiques viennent des sources citées dans les fiches.
 
 ## En bref
 
-- **Aucune limite.** Le jeu d'aujourd'hui en a : trois mondes écrits en dur, 256 créatures, 744 objets. Elles datent de l'époque où il n'y avait que le Japon. On les enlève d'abord, une fois pour toutes.
+- **Aucune limite.** Le jeu en avait : trois mondes écrits en dur, 256 créatures, 744 objets. Elles dataient de l'époque où il n'y avait que le Japon. L'étape 1 les a enlevées, une fois pour toutes.
 - **On voyage sans rien perdre.** On bâtit un portail au Japon, le même apparaît aux USA, et on le reprend pour rentrer. Sac, armure, cheval et bêtes en laisse passent avec le joueur.
 - **Les USA sont un pays entier** : 48 contrées, de l'Atlantique au Pacifique, 14 arbres, une quarantaine de bêtes, 19 créatures de légende, 12 sortes de villages, 8 fêtes, une quarantaine de plats.
 - **Les pays ont besoin l'un de l'autre, sans se bloquer.** 30 recettes demandent des matières des deux, et se font n'importe où. Chaque pays seul reste un jeu complet.
@@ -47,8 +47,8 @@
 
 | Étape | Ce qu'on peut jouer à la fin | Lots | Nombre |
 |---|---|---|---|
-| **1. Sans limite** | Rien de neuf à l'écran. Le jeu accepte autant de choses qu'on veut, et les vieux mondes s'ouvrent | L1 à L11 | 11 |
-| **2. Le portail** | On passe au pays voisin et on revient, avec son cheval. La terre d'en face est encore nue | P1 à P11 | 11 |
+| **1. Sans limite** (faite) | Rien de neuf à l'écran. Le jeu accepte autant de choses qu'on veut, et les vieux mondes s'ouvrent | L1 à L11 | 11 |
+| **2. Le portail** (faite) | On passe au pays voisin et on revient, avec son cheval. La terre d'en face est encore nue | P1 à P11 | 11 |
 | **3. Première Amérique** | Toutes les contrées, une ville de la prairie, des bisons, des champs, des nuits dangereuses, six recettes croisées | T1 à T5, T8, V1, V3, V8, V9, V15, H1, H2, H5, O1, O2, O6, O10 | 18 |
 | **4. La terre entière** | Séquoias, grottes, fleuves, tempêtes, toutes les bêtes et cultures | T6, T7, T9 à T14, V2, V4 à V7, V10 à V14 | 18 |
 | **5. Les gens** | Tous les villages, les nations, les trains, les fêtes, la cuisine, les quêtes | H3, H4, H6 à H9, H11 à H17, O3 à O5, O7, O8 | 18 |

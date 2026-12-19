@@ -213,7 +213,7 @@ impl Server {
                 "in" | "dans" => {
                     let w = word(i)?;
                     i += 1;
-                    let dim = crate::ordres::dim_from(w).ok_or_else(|| format!("Monde inconnu : {w} (surface, yomi, takama)"))?;
+                    let dim = crate::ordres::dim_from(w).ok_or_else(|| format!("Monde inconnu : {w} (surface, yomi, takama, {})", shared::terre::NATIONS.iter().map(|n| n.mot).collect::<Vec<_>>().join(", ")))?;
                     for (s, _) in ctxs.iter_mut() {
                         s.dim = dim;
                     }

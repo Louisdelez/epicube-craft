@@ -1093,6 +1093,10 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &[" I ", "IRI", " I "], &[('I', GOLD_INGOT), ('R', VOLT_DUST)], WADOKEI, 1);
     add(v, &["S", "C", "C"], &[('S', SUISHO), ('C', COPPER_INGOT)], TOMEGANE, 1);
     add(v, &["EEE", "ECE", "EEE"], &[('E', HIBIKI), ('C', HOIBAN)], TAMASHII_HOIBAN, 1);
+    // Les portails entre pays : la pierre de passage, et le sceau de chaque pays.
+    add(v, &["APA", "PRP", "APA"], &[('A', COPPER_INGOT), ('P', crate::ishi::block(crate::ishi::LISSE) as Id), ('R', VOLT_DUST)], crate::portail::PASSAGE as Id, 4);
+    add(v, &["FAF", "AHA", "FAF"], &[('F', FEATHER), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_USA, 1);
+    add(v, &["RAR", "AHA", "RAR"], &[('R', VOLT_DUST), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_JAPON, 1);
     add(v, &["SSS", "SIS", "SSS"], &[('S', crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE) as Id), ('I', IRON_INGOT)], crate::hoiban::JISHAKU as Id, 1);
     // Le palais de Ryugu (D15b) : quatre eclats en carre, neuf, huit autour d'une teinture noire ; la lanterne.
     square(v, RYUGU_KAKERA, b(RYUGU), 1);

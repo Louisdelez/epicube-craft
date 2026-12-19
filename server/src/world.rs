@@ -599,7 +599,9 @@ pub struct World {
     pub seed: u32,
     /// G14 : la graine entiere de 64 bits (`graine.txt`), dont `seed` est la reduction.
     pub full: i64,
-    /// G15 : le pays du monde d'un seul pays (`pays_unique`, rang dans `pays::ALL`).
+    /// Les voiles de portail qui viennent de tomber (voir `portail`).
+    pub voiles_tombes: Vec<[i32; 3]>,
+    /// G15 : la contree du monde d'un seul biome (`pays_unique`, rang dans `pays::ALL`).
     pub pays: u8,
     /// G71 : le texte du monde tatami personnalise (`couches_tatami`).
     pub flat: Option<String>,
@@ -795,6 +797,7 @@ impl World {
             weather: Default::default(),
             day: 0,
             saved_mobs: Vec::new(),
+            voiles_tombes: Vec::new(),
             restored: Vec::new(),
             mob_marks: Vec::new(),
             mob_traits: Vec::new(),
@@ -1352,6 +1355,9 @@ impl World {
         // De meme l'ecrit d'un panneau ; le kanban qui passe du pied au mur n'existe pas, tout autre bloc l'efface.
         if old != b && c.c.text.remove(&(i as u32)).is_some() {
             self.text_changes.push((p, String::new()));
+        }
+        if old != b && shared::portail::mene(old).is_some() {
+            self.voiles_tombes.push(p);
         }
         if is_poi(old, 255) || is_poi(b, m) {
             let list = self.pois.entry(key_of(p)).or_default();

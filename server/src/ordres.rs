@@ -178,7 +178,7 @@ impl Server {
         }
         match self.clients.get(&id) {
             Some(c) => Source { who: Some(Ent::Player(id)), pos: c.pos, rot: to_mc(c.yaw, c.pitch), dim: c.dim, eyes: false },
-            None => Source { who: None, pos: self.spawn, rot: [0.0; 2], dim: 0, eyes: false },
+            None => Source { who: None, pos: self.spawn, rot: [0.0; 2], dim: self.naissance, eyes: false },
         }
     }
 
@@ -796,8 +796,7 @@ impl Server {
         }
         self.time = (target as f64 / day_ticks).rem_euclid(1.0);
         self.world.time = self.time;
-        let day = self.day;
-        self.broadcast_all(ServerMsg::Time { time: self.time, day }, None);
+        self.dire_l_heure();
         let t = (self.time * day_ticks).round() as i64;
         self.ordres.value = Some(t as i32);
         let hour = (self.time * 24.0 + 6.0) % 24.0;

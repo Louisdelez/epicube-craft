@@ -200,6 +200,7 @@ pub fn ancienne_matiere(b: B) -> (&'static str, &'static str) {
         PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | TRAPDOOR | LEVER | TORCH | COPPER_TORCH | shared::tamashii::TORCH | shared::tamashii::IRORI | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
         | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | KAKAO | SARU | KODAMA => ("bois", "bois"),
         GLASS | ICE | shared::kori::ASSHUKU | shared::kori::AOGORI | LAMP | CRYSTAL | ONIBI | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY => ("pierre", "verre"),
+        _ if shared::portail::mene(b).is_some() => ("pierre", "verre"),
         IRON_BLOCK | VOLT_BLOCK | SATETSU | ANVIL | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | HOPPER | OBSERVER | RAIL | POWERED_RAIL | ACTIVATOR_RAIL
         | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | IRON_TRAPDOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK
         | IRON_BARS | IRON_CHAIN | LANTERN | shared::tamashii::TORO => ("pierre", "metal"),

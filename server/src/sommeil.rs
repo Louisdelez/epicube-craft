@@ -554,28 +554,40 @@ impl Server {
                 *t += 1;
             }
         }
-        // Qui compte : les joueurs des mondes ou l'on dort qui ne sont pas spectateurs.
-        let players: Vec<&Client> = self.clients.values().filter(|c| c.ready && !c.dead && shared::terre::lits(c.dim) && c.mode != shared::rules::SPECTATOR).collect();
+        // Chaque pays dort pour lui : la nuit d'ici est le jour des autres.
+        let mut pays: Vec<shared::terre::Terre> = self.clients.values().filter(|c| c.sleeping.is_some()).map(|c| c.dim).collect();
+        pays.sort_unstable();
+        pays.dedup();
+        for dim in pays {
+            self.enter(dim);
+            self.nuit_de(dim);
+        }
+    }
+
+    /// La nuit du monde actif `dim` passe si assez de ses joueurs dorment.
+    fn nuit_de(&mut self, dim: shared::terre::Terre) {
+        // Qui compte : ceux de ce monde qui ne sont pas spectateurs.
+        let players: Vec<&Client> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == dim && shared::terre::lits(c.dim) && c.mode != shared::rules::SPECTATOR).collect();
         let asleep = players.iter().filter(|c| c.sleeping.is_some_and(|(_, t)| t >= SLEEP_TICKS)).count();
         let lying = players.iter().filter(|c| c.sleeping.is_some()).count();
         let need = ((players.len() * self.game.get(shared::gamerules::SLEEPING_PERCENTAGE) as usize).div_ceil(100)).max(1);
         // Ou en est-on : « 1/2 joueurs dorment ».
         if self.tick % 20 == 0 && players.len() > 1 {
             let text = format!("{lying}/{need} joueurs dorment");
-            for c in self.clients.values().filter(|c| c.sleeping.is_some()) {
+            for c in self.clients.values().filter(|c| c.sleeping.is_some() && c.dim == dim) {
                 c.send(ServerMsg::Info { text: text.clone() });
             }
         }
         if asleep >= need && self.sleep_time() {
-            // L'aube du lendemain, sur tous les mondes ; l'averse passe avec la nuit.
-            self.enter(shared::terre::JAPON);
+            // L'aube du lendemain ici ; l'horloge est la meme pour tous les mondes, les autres pays avancent d'autant.
+            // L'averse d'ici passe avec la nuit.
             self.time = 0.0;
             self.day += 1;
-            let day = self.day;
-            self.broadcast_all(ServerMsg::Time { time: 0.0, day }, None);
+            self.dire_l_heure();
             (self.weather.rain, self.weather.thunder, self.weather.rain_t, self.weather.thunder_t) = (false, false, 0, 0);
             self.send_weather();
-            for (id, _) in sleepers {
+            let sleepers: Vec<u32> = self.clients.iter().filter(|(_, c)| c.sleeping.is_some() && c.dim == dim).map(|(id, _)| *id).collect();
+            for id in sleepers {
                 self.wake(id);
             }
         }
@@ -598,7 +610,7 @@ impl Server {
             }
             self.info(id, "Votre futon a disparu, ou il est bloqué");
         }
-        (self.spawn_spot(), shared::terre::JAPON)
+        (self.spawn_spot(), self.naissance)
     }
 
     /// Un point sur pres du point d'apparition du monde, a `rayon_apparition` blocs au plus (10 par defaut) :
@@ -611,7 +623,7 @@ impl Server {
         if r == 0 {
             return base;
         }
-        self.enter(shared::terre::JAPON);
+        self.enter(self.naissance);
         if self.world.gen >= 4 {
             let wall = self.border.distance(base[0], base[2]).floor() as i32;
             let r = if wall <= 1 { 1 } else { r.min(wall) };

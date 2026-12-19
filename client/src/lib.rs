@@ -14,6 +14,7 @@ mod lointain_disque;
 mod lumiere;
 mod atlas;
 mod pages;
+mod pixel_pays;
 mod audio;
 mod browser;
 mod demarrage;
@@ -172,6 +173,53 @@ fn demo_key(name: &str) -> Option<KeyCode> {
     ]
     .into_iter()
     .find(|k| format!("{k:?}") == name)
+}
+
+/// Une ligne de la liste des joueurs : nom, plateforme, latence (ms), mode, monde.
+type TabLigne = (String, u8, i32, u8, shared::terre::Terre);
+
+/// L'ecran d'arrivee dans un monde : ferme tant que ses abords ne sont pas la, il s'ouvre en un fondu, et le nom du
+/// monde reste encore un peu.
+struct Arrivee {
+    terre: shared::terre::Terre,
+    /// Depuis l'arrivee, puis depuis que l'ecran s'ouvre.
+    t: f32,
+    ouvert: Option<f32>,
+}
+
+impl Arrivee {
+    /// Au plus longtemps que l'ecran reste ferme : un reseau lent montre le monde qui se charge plutot que rien.
+    const PATIENCE: f32 = 8.0;
+    const FONDU: f32 = 0.7;
+    const NOM: f32 = 3.5;
+
+    /// `ferme` : venu d'un autre monde. Sinon (on rejoint la partie), l'ecran de chargement a deja fait l'attente.
+    fn new(terre: shared::terre::Terre, ferme: bool) -> Arrivee {
+        Arrivee { terre, t: 0.0, ouvert: (!ferme).then_some(Self::FONDU) }
+    }
+
+    fn avancer(&mut self, dt: f32, la: bool) {
+        self.t += dt;
+        match &mut self.ouvert {
+            Some(o) => *o += dt,
+            None if (la && self.t > 0.3) || self.t > Self::PATIENCE => self.ouvert = Some(0.0),
+            None => {}
+        }
+    }
+
+    /// L'opacite de l'ecran.
+    fn voile(&self) -> f32 {
+        self.ouvert.map_or(1.0, |o| (1.0 - o / Self::FONDU).clamp(0.0, 1.0))
+    }
+
+    /// L'opacite du nom.
+    fn nom(&self) -> f32 {
+        (self.t / 0.5).min(1.0) * self.ouvert.map_or(1.0, |o| ((Self::NOM - o) / 0.8).clamp(0.0, 1.0))
+    }
+
+    fn finie(&self) -> bool {
+        self.ouvert.is_some_and(|o| o >= Self::NOM)
+    }
 }
 
 /// Les durees d'un titre par defaut (10, 70 et 20 ticks).
@@ -650,8 +698,8 @@ fn push_hanging(ents: &mut impl Out, kind: shared::mobs::Espece, d: &shared::kaz
     }
     let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
     let (at, size) = if solid { (at + fwd * 0.13, 0.3) } else { (at + fwd * 0.02, 0.5) };
-    match shapes.get(&id) {
-        Some(parts) => push_item(ents, parts, at, [right, up, fwd], size, l),
+    match items3d::forme(shapes, id) {
+        Some(parts) => push_item(ents, &parts, at, [right, up, fwd], size, l),
         None => push_box(ents, at, [right, up, fwd], Vec3::ZERO, Vec3::new(0.2, 0.2, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
     }
 }
@@ -984,13 +1032,13 @@ fn push_yoroi(out: &mut impl Out, model: &Model, shapes: &items3d::Shapes, m: &M
     if arms {
         let pi = std::f32::consts::PI;
         for (side, limb, id) in [(-1.0f32, 3usize, m.gear.0), (1.0, 2, off)] {
-            let Some(parts) = shapes.get(&id).filter(|_| id != 0) else { continue };
+            let Some(parts) = items3d::forme(shapes, id).filter(|_| id != 0) else { continue };
             let pivot = Vec3::new(0.3125 * side, 1.375, 0.0);
             let q = quats[limb];
             let grip = q * Quat::from_rotation_x(0.9) * Quat::from_rotation_y(pi / 2.0);
             let hand = pivot + q * (Vec3::new(0.375 * side, 0.82, 0.12) - pivot);
             let center = (hand + grip * Vec3::Y * 0.6 * 0.25) * k;
-            push_item(out, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.6 * k, light);
+            push_item(out, &parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.6 * k, light);
         }
     }
     // Son armure, plaque a plaque, sur le membre qui la porte.
@@ -1470,7 +1518,7 @@ fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Sha
     }
     push_gear(out, feet, p.body_yaw, &st, p.gear, p.trims, p.tints, p.head_skin, light);
     // L'objet tenu, dans la main droite : un outil se tient par le manche, pointe en avant.
-    if let Some(parts) = shapes.get(&p.held).filter(|_| p.held != 0) {
+    if let Some(parts) = items3d::forme(shapes, p.held).filter(|_| p.held != 0) {
         let (hand, q) = st.hand();
         let tool = !blocks::is_block_item(p.held) && matches!(itemdefs::pose(p.held), items3d::Pose::Tool);
         // Le modele d'un outil est dresse, manche en bas : on le couche vers l'avant, tenu par le manche.
@@ -1499,11 +1547,11 @@ fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Sha
         let basis = yaw_basis(p.body_yaw);
         let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
         let axes = [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)];
-        push_item(out, parts, feet + world(center), axes, size, light);
+        push_item(out, &parts, feet + world(center), axes, size, light);
         nobori::push_item_cloth(out.verts(), feet + world(center), axes, size, p.held, p.art[0], light);
     }
     // Ce que tient la main gauche : le bouclier se leve quand on pare et que la droite n'en a pas.
-    if let Some(parts) = shapes.get(&p.off).filter(|_| p.off != 0) {
+    if let Some(parts) = items3d::forme(shapes, p.off).filter(|_| p.off != 0) {
         let (hand, q) = st.hand_left();
         let tool = !blocks::is_block_item(p.off) && matches!(itemdefs::pose(p.off), items3d::Pose::Tool);
         let (grip, size, center) = if p.off == items::SHIELD {
@@ -1519,7 +1567,7 @@ fn push_person_standing(out: &mut impl Out, model: &Model, shapes: &items3d::Sha
         let basis = yaw_basis(p.body_yaw);
         let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
         let axes = [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)];
-        push_item(out, parts, feet + world(center), axes, size, light);
+        push_item(out, &parts, feet + world(center), axes, size, light);
         nobori::push_item_cloth(out.verts(), feet + world(center), axes, size, p.off, p.art[1], light);
     }
 }
@@ -2090,7 +2138,7 @@ pub struct App {
     /// G23 : les objets des dōjō maudits qui attendent de tomber : ou, quoi, secondes restantes.
     omens: Vec<(Vec3, shared::items::Id, f32)>,
     /// Le point d'apparition du monde et le lieu de la derniere mort, pour les aiguilles (`ServerMsg::Bearings`).
-    bearings: ([i32; 3], Option<[i32; 4]>),
+    bearings: (([i32; 3], shared::terre::Terre), Option<[i32; 4]>),
     /// Le regard dans la tōmegane : de 0 (a l'oeil nu) a 1 (grossi dix fois).
     scope: f32,
     boosts: HashMap<u32, f32>,
@@ -2246,6 +2294,8 @@ pub struct App {
     teams: Vec<(String, String, Vec<String>)>,
     spec_speed: f32,
     portal_k: f32,
+    /// La texture du dernier voile traverse.
+    portal_tile: shared::blocks::Tile,
     credits: Option<f32>,
     panorama: Option<(usize, String, bool)>,
     pano_shot: Option<std::path::PathBuf>,
@@ -2309,8 +2359,10 @@ pub struct App {
     subtitle: Option<String>,
     title_times: [f32; 3],
     actionbar: Option<(String, f32)>,
-    /// La liste des joueurs (`Tab`) : nom, plateforme, latence (ms), mode.
-    tab: Vec<(String, u8, i32, u8)>,
+    /// La liste des joueurs (`Tab`) : nom, plateforme, latence (ms), mode, monde.
+    tab: Vec<TabLigne>,
+    /// L'arrivee dans un autre monde, tant que son ecran se voit.
+    arrivee: Option<Arrivee>,
     /// L'ecran de mort : la cause et le score, le temps depuis la mort, « Ecran titre » a confirmer.
     died: Option<(String, u32)>,
     death_t: f32,
@@ -2603,7 +2655,7 @@ impl App {
             projs: HashMap::new(),
             sparks: Vec::new(),
             omens: Vec::new(),
-            bearings: ([0, 64, 0], None),
+            bearings: (([0, 64, 0], shared::terre::JAPON), None),
             scope: 0.0,
             boosts: HashMap::new(),
             spark_seed: 0x9E37_79B9,
@@ -2695,6 +2747,8 @@ impl App {
             teams: Vec::new(),
             spec_speed: 0.05,
             portal_k: 0.0,
+            portal_tile: shared::blocks::t::ABYSS_PORTAL,
+            arrivee: None,
             credits: None,
             panorama: None,
             pano_shot: None,
@@ -3036,6 +3090,9 @@ impl App {
                     self.dim = dim;
                     self.time = time as f32;
                     self.joined = true;
+                    if shared::terre::nation(dim).is_some() {
+                        self.arrivee = Some(Arrivee::new(dim, false));
+                    }
                     demarrage::note("accueilli par le serveur");
                     // Les autres joueurs recoivent notre skin.
                     self.net.send(ClientMsg::Skin { data: skin::encode(&skin::load()) });
@@ -3307,7 +3364,7 @@ impl App {
                     self.time = time as f32;
                     self.day = day;
                 }
-                ServerMsg::Bearings { spawn, death } => self.bearings = (spawn, death),
+                ServerMsg::Bearings { spawn, terre, death } => self.bearings = ((spawn, terre), death),
                 ServerMsg::Border { b } => self.border = b,
                 ServerMsg::Weather { rain, thunder } => {
                     (self.rain_on, self.thunder_on) = (rain, thunder);
@@ -3836,17 +3893,15 @@ impl App {
                         r.target = Vec3::ZERO;
                         r.shown = Vec3::ZERO;
                     }
-                    let name = match dim {
-                        shared::terre::JAPON => "la surface".to_string(),
-                        shared::terre::YOMI => "Yomi, le pays des morts".into(),
-                        shared::terre::TAKAMA => "Takamagahara, la plaine celeste".into(),
-                        d => shared::terre::nom(d),
-                    };
                     // Un monde plat pose ses couches avant que l'on demande ses contrees.
                     shared::terre::preparer(self.world_seed, dim);
                     if arrived {
                         audio::play("gong", 0.9);
-                        self.info = Some((format!("Vous entrez dans {name}"), 4.0));
+                        audio::arrivee();
+                        self.arrivee = Some(Arrivee::new(dim, true));
+                        if shared::terre::nation(dim).is_none() {
+                            self.info = Some((format!("Vous entrez dans {}", shared::terre::nom_long(dim)), 4.0));
+                        }
                     }
                 }
                 ServerMsg::Boss { hp, kind } => self.boss = hp.map(|h| (h as f32, kind)),
@@ -7335,7 +7390,7 @@ impl App {
                     self.inbox.push_back(ServerMsg::Titles { kind: t::TIMES, text: String::new(), times: [10, 2000, 20] });
                     self.inbox.push_back(ServerMsg::Titles { kind: t::SUBTITLE, text: "Le pont des nuages".into(), times: [0; 3] });
                     self.inbox.push_back(ServerMsg::Titles { kind: t::TITLE, text: "Takamagahara".into(), times: [0; 3] });
-                    self.inbox.push_back(ServerMsg::Tab { players: vec![("Aiko".into(), 0, 42, 0), ("Ren".into(), 1, 230, 0), ("Kai".into(), 5, -1, 0), ("Hana".into(), 2, 1400, 3)] });
+                    self.inbox.push_back(ServerMsg::Tab { players: vec![("Aiko".into(), 0, 42, 0, 0), ("Ren".into(), 1, 230, 0, 4), ("Kai".into(), 5, -1, 0, 0), ("Hana".into(), 2, 1400, 3, 1)] });
                     self.show_tab = true;
                 }
                 Some("mort") => {
@@ -7788,11 +7843,13 @@ impl App {
             }
         }
         // G21 : le voile du torii monte de 0,0125 par tick dans un torii allume, retombe de 0,05 dehors.
-        let in_veil = [0.1, 1.2].into_iter().any(|dy| {
+        let in_veil = [0.1, 1.2].into_iter().find_map(|dy| {
             let p = (self.pos + Vec3::Y * dy).floor();
             let (b, m) = self.world.block(p.x as i32, p.y as i32, p.z as i32);
-            b == shared::blocks::ABYSS_PORTAL && m & 2 != 0
+            shared::portail::voile(b, m).then(|| shared::portail::tile(b).unwrap_or(shared::blocks::t::ABYSS_PORTAL))
         });
+        self.portal_tile = in_veil.unwrap_or(self.portal_tile);
+        let in_veil = in_veil.is_some();
         self.portal_k = (self.portal_k + (if in_veil { 0.0125 } else { -0.05 }) * dt * 20.0).clamp(0.0, 1.0);
         if let Some(t) = self.credits.as_mut() {
             *t += dt;
@@ -7912,6 +7969,13 @@ impl App {
             if *t > self.title_times.iter().sum::<f32>() {
                 (self.title, self.subtitle) = (None, None);
             }
+        }
+        if let Some(mut a) = self.arrivee.take() {
+            let (cx, cz) = (self.pos.x.floor() as i32 >> 4, self.pos.z.floor() as i32 >> 4);
+            // Un chunk maille a donne sa lumiere : les neuf d'ici se voient.
+            let la = (-1..=1).all(|z| (-1..=1).all(|x| self.light.contains_key(&(cx + x, cz + z))));
+            a.avancer(dt, la);
+            self.arrivee = (!a.finie()).then_some(a);
         }
         if let Some((_, t)) = self.actionbar.as_mut() {
             *t += dt;
@@ -8806,8 +8870,8 @@ impl App {
                         let at = corner + Vec3::from(shared::tana::slot_center(m, k).map(|v| v as f32));
                         let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
                         let (at, size) = if solid { (at + front * 0.04, 0.26) } else { (at, 0.38) };
-                        match shapes.get(&id) {
-                            Some(parts) => push_item(out, parts, at, yaw_basis(yaw), size, l),
+                        match items3d::forme(shapes, id) {
+                            Some(parts) => push_item(out, &parts, at, yaw_basis(yaw), size, l),
                             None => push_box(out, at, yaw_basis(yaw), Vec3::ZERO, Vec3::new(0.14, 0.14, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
                         }
                     }
@@ -8960,11 +9024,11 @@ impl App {
             }
             let bob = 0.2 + (d.age * 2.5).sin() * 0.06;
             let l = self.light_at(d.pos + Vec3::Y * 0.3);
-            match shapes.get(&d.item) {
+            match items3d::forme(shapes, d.item) {
                 // Objet : son modele en volume, qui tourne sur lui-meme.
                 Some(parts) => {
                     let (at, basis) = (d.pos + Vec3::Y * (bob + 0.05), yaw_basis(d.age * 1.5));
-                    push_item(&mut ents, parts, at, basis, 0.34, l);
+                    push_item(&mut ents, &parts, at, basis, 0.34, l);
                     nobori::push_item_cloth(&mut ents, at, basis, 0.34, d.item, d.art, l);
                 }
                 None => push_box(&mut ents, d.pos, yaw_basis(d.age * 1.5), Vec3::Y * bob, Vec3::splat(0.14), [255; 4], Tex::Tile(items::icon(d.item)), l),
@@ -8974,8 +9038,8 @@ impl App {
         for (pos, item, left) in &self.omens {
             let l = [0, 255, 0, 0];
             let spin = yaw_basis(self.clock * 2.0 + left);
-            match shapes.get(item) {
-                Some(parts) => push_item(&mut ents, parts, *pos, spin, 0.34, l),
+            match items3d::forme(shapes, *item) {
+                Some(parts) => push_item(&mut ents, &parts, *pos, spin, 0.34, l),
                 None => push_box(&mut ents, *pos, spin, Vec3::ZERO, Vec3::splat(0.14), [255; 4], Tex::Tile(items::icon(*item)), l),
             }
             for k in 0..4 {
@@ -9012,8 +9076,8 @@ impl App {
                 push_box(&mut ents, origin, basis, Vec3::splat(0.5), Vec3::splat(0.5), [255; 4], Tex::Faces(&faces), l);
             } else if m.kind == mk::KAZARI_MONO && d.item != 0 {
                 // L'objet, centre sur l'entite, large d'un bloc a l'echelle 1.
-                match shapes.get(&d.item) {
-                    Some(parts) => push_item(&mut ents, parts, origin, basis, 1.0, l),
+                match items3d::forme(shapes, d.item) {
+                    Some(parts) => push_item(&mut ents, &parts, origin, basis, 1.0, l),
                     None => push_box(&mut ents, origin, basis, Vec3::ZERO, Vec3::new(0.5, 0.5, 0.02), [255; 4], Tex::Tile(items::icon(d.item)), l),
                 }
             } else if m.kind == mk::KAZARI_MOJI && !d.text.is_empty() {
@@ -9520,16 +9584,16 @@ impl App {
             // Ce qu'elle tient : le hoko de l'oni cavalier, leve en avant, couche droit devant quand il charge.
             // Le karakuri porte ce qu'il range a deux mains, devant lui.
             // Le panda, sa tige de bambou a la gueule, ou dans ses pattes quand il s'assied pour la manger.
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::PANDA) {
+            if let Some(parts) = items3d::forme(shapes, m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::PANDA) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let sit = m.state.max(0.0) as i16 & shared::panda::SIT != 0;
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(if sit { 0.3 } else { 1.4 });
                 let hand = if sit { Vec3::new(0.0, 1.18, 0.42) } else { Vec3::new(0.0, 0.7, 1.1) };
-                push_item(&mut ents, parts, origin + world(hand * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.55 * k, l);
+                push_item(&mut ents, &parts, origin + world(hand * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.55 * k, l);
             }
             // Le kitsune, ce qu'il tient a la gueule.
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::KITSUNE) {
+            if let Some(parts) = items3d::forme(shapes, m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::KITSUNE) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let s = m.state.max(0.0) as i16;
@@ -9541,27 +9605,27 @@ impl App {
                     Vec3::new(0.0, 0.42, 0.58)
                 };
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(1.4);
-                push_item(&mut ents, parts, origin + world(mouth * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.4 * k, l);
+                push_item(&mut ents, &parts, origin + world(mouth * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.4 * k, l);
             }
             // Le yurei, le bloc qu'il emporte, tenu devant lui.
             if m.kind == mk::SHADE && m.gear.0 != 0 && own.is_none() {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let at = origin + world(Vec3::new(0.0, 1.5, 0.42) * k);
-                match shapes.get(&m.gear.0) {
-                    Some(parts) => push_item(&mut ents, parts, at, basis, 0.5 * k, l),
+                match items3d::forme(shapes, m.gear.0) {
+                    Some(parts) => push_item(&mut ents, &parts, at, basis, 0.5 * k, l),
                     None => push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::splat(0.25 * k), [255; 4], Tex::Tile(items::icon(m.gear.0)), l),
                 }
             }
             // Le kesaran-pasaran, ce qu'on lui a confie, serre dans ses pattes.
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::KESARAN) {
+            if let Some(parts) = items3d::forme(shapes, m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::KESARAN) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
-                push_item(&mut ents, parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
+                push_item(&mut ents, &parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
             }
             let bone_armed = mk::bone_kind(m.kind) && m.gear.0 != items::YUMI;
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || mk::piglin_kind(m.kind) || bone_armed || matches!(m.kind, mk::KARAKURI | mk::GAKI | mk::GASHADOKURO))) {
+            if let Some(parts) = items3d::forme(shapes, m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || mk::piglin_kind(m.kind) || bone_armed || matches!(m.kind, mk::KARAKURI | mk::GAKI | mk::GASHADOKURO))) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let pi = std::f32::consts::PI;
@@ -9584,7 +9648,7 @@ impl App {
                     Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14)
                 };
                 let center = (hand + grip * Vec3::Y * size * 0.25) * k;
-                push_item(&mut ents, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size * k, l);
+                push_item(&mut ents, &parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size * k, l);
             }
             // G22 : le lycoris que le Nio a pose sur l'antenne du karakuri.
             if m.kind == mk::KARAKURI && (m.state as i16) & mk::karakuri::FLOWER != 0 {
@@ -9592,8 +9656,8 @@ impl App {
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let id = shared::blocks::FLOWER as shared::items::Id;
                 let at = origin + world(Vec3::new(0.0, 1.06, 0.0) * k);
-                match shapes.get(&id) {
-                    Some(parts) => push_item(&mut ents, parts, at, [world(Vec3::X), world(Vec3::Y), world(Vec3::Z)], 0.24 * k, l),
+                match items3d::forme(shapes, id) {
+                    Some(parts) => push_item(&mut ents, &parts, at, [world(Vec3::X), world(Vec3::Y), world(Vec3::Z)], 0.24 * k, l),
                     None => push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::new(0.12 * k, 0.12 * k, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
                 }
             }
@@ -10328,7 +10392,7 @@ impl App {
                     // sort.
                     push_map_marks(&mut ents, mid, at, right, mn, md, half, l, false);
                 }
-                Some(id) => match shapes.get(&id) {
+                Some(id) => match items3d::forme(shapes, id) {
                     Some(parts) => {
                         // Un vrai modele se tient comme il se doit : l'outil dresse, l'objet pose dans la paume.
                         let pose = itemdefs::pose(id);
@@ -10345,7 +10409,7 @@ impl App {
                         let b = [r2, up, f2];
                         let turn = |v: Vec3| spin(b[0] * v.x + b[1] * v.y + b[2] * v.z);
                         let axes = [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)];
-                        push_item(&mut ents, parts, origin, axes, size, l);
+                        push_item(&mut ents, &parts, origin, axes, size, l);
                         // Le hōi-ban, la boussole des ames, le wadokei : leur aiguille, sur la face du boitier.
                         let held_st = self.inv.get(self.sel).copied().flatten().filter(|st| st.id == id);
                         if let Some(a) = held_st.and_then(|st| self.dials().needle(&st)) {
@@ -10399,7 +10463,7 @@ impl App {
                 let origin = eye + cam(offset);
                 let l = self.light_at(eye);
                 let (r2, f2) = ((right - dir * 0.45).normalize(), (dir + right * 0.45).normalize());
-                match shapes.get(&st.id) {
+                match items3d::forme(shapes, st.id) {
                     Some(parts) => {
                         let pose = itemdefs::pose(st.id);
                         let (hand, size, lift) = match pose {
@@ -10410,7 +10474,7 @@ impl App {
                         let b = [r2, up, f2];
                         let turn = |v: Vec3| b[0] * v.x + b[1] * v.y + b[2] * v.z;
                         let axes = [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)];
-                        push_item(&mut ents, parts, origin + up * lift, axes, size, l);
+                        push_item(&mut ents, &parts, origin + up * lift, axes, size, l);
                         nobori::push_item_cloth(&mut ents, origin + up * lift, axes, size, st.id, st.art, l);
                     }
                     None => push_box(&mut ents, origin, [r2, up, f2], Vec3::ZERO, Vec3::splat(0.1), [255; 4], Tex::Tile(items::icon(st.id)), l),
@@ -11008,6 +11072,12 @@ impl Shell {
             let n = shared::seed::parse(&set.seed).unwrap_or_else(shared::seed::random);
             let _ = std::fs::write(&note, n.to_string());
             set.apply(&dir);
+            // Le pays de depart choisi ; sans choix, le serveur le tire au sort sur la graine, et l'ecrit. Un mini-jeu reste
+            // au Japon, ou sont ses cartes.
+            let depart = if mode.keep_world { set.depart } else { Some(shared::terre::JAPON) };
+            if let Some(n) = depart.and_then(shared::terre::nation) {
+                let _ = std::fs::write(dir.join(shared::terre::PAYS_DEPART), n.mot);
+            }
             // Le type de monde choisi accompagne la version de generation (les quatre bits du haut).
             if mode.keep_world && set.kind != 0 {
                 let _ = std::fs::write(dir.join("generation"), shared::gen::Seed::current(0).with_kind(set.kind).v.to_string());

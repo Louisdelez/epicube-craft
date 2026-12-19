@@ -527,7 +527,7 @@ pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
 /// Fin (exclue) : apres le mouton et le charbon de bois (G8).
-pub const LATE_END: Id = crate::kaseki::ITEMS_END;
+pub const LATE_END: Id = crate::portail::ITEMS_END;
 pub use crate::kaseki::{HONOO_BO, HONOO_KONA};
 /// La hotaru-ya (la fleche spectrale) : une ya poudree de cristal de braise ; ce qu'elle touche luit dix secondes
 /// (SpectralArrow.doPostHurtEffects : 200 ticks de Lueur). Quatre cristaux et une ya en font deux.
@@ -1028,7 +1028,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | AO_TAMAGO | CHA_TAMAGO | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK | crate::yoroikake::YOROI_KAKE) || crate::zabuton::is(id) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | crate::kori::KONAYUKI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::kinchaku::is(id) || crate::chikuonki::disc(id).is_some() || crate::momen::is_harness(id) || crate::meirei::icon(id).is_some() || id == crate::kaseki::DENSHO || id == crate::haniwa::HANIWA as Id || id == crate::kagami::KAGAMI as Id {
+    } else if crate::portail::ouvre(id).is_some() || max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | AYASHI_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | crate::kori::KONAYUKI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::kinchaku::is(id) || crate::chikuonki::disc(id).is_some() || crate::momen::is_harness(id) || crate::meirei::icon(id).is_some() || id == crate::kaseki::DENSHO || id == crate::haniwa::HANIWA as Id || id == crate::kagami::KAGAMI as Id {
         1
     } else {
         64
@@ -1224,7 +1224,7 @@ pub fn icon(id: Id) -> Tile {
     if let Some(t) = crate::mods::with_item(id, |d| d.tile) {
         return t;
     }
-    if let Some(t) = crate::meirei::icon(id).or_else(|| crate::kaseki::icon(id)) {
+    if let Some(t) = crate::meirei::icon(id).or_else(|| crate::kaseki::icon(id)).or_else(|| crate::portail::icon(id)) {
         return t;
     }
     if let Some(t) = crate::copper::icon(id as B) {
@@ -1398,6 +1398,8 @@ pub fn place_block(id: Id) -> Option<B> {
         _ if crate::woods::sign_item(id as B).is_some_and(|item| item != id as B) => None,
         // La pousse de bambou non plus : on plante le bambou.
         _ if id == TAKENOKO as Id => None,
+        // Le voile d'un portail ne se tient pas : un sceau le leve.
+        _ if crate::portail::mene(id as B).is_some() => None,
         // De meme la liane hozuki : on pose son fruit.
         HOZUKI_MI => Some(HOZUKI),
         // La feve pose la cabosse ; la cabosse n'est pas un objet.
@@ -1921,6 +1923,7 @@ pub fn rarity(id: Id) -> u8 {
         return 1;
     }
     if (KUSARI_BASE..KUSARI_BASE + 4).contains(&id)
+        || crate::portail::ouvre(id).is_some()
         || matches!(id, TAMASHII_HOIBAN | XP_BOTTLE | RYUJIN_BREATH | OMAMORI | chikuonki::KAKERA | OMUGAI_KARA | UMI_KOKORO | HORAGAI | HIBIKI | TAMA_GABARIT | OMINOUS_BOTTLE)
     {
         return 1;
@@ -2140,7 +2143,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // Les parois et les cloisons shoji, teintes ou non, se dechirent : il faut le Toucher de soie (le verre et
         // les vitres de Minecraft).
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
-        ABYSS_PORTAL if m & 2 != 0 => vec![],
+        _ if crate::portail::voile(b, m) => vec![],
         CRIMSON_MOSS | crate::yomi::ASAGI_KOKE => one(ABYSS_ROCK as Id, 1),
         crate::yomi::SEKIEI_ORE => one(crate::yomi::SEKIEI, 1),
         // Les pousses de Yomi ne se prennent qu'a la cisaille ; les lianes, une fois sur trois (leur bout).
@@ -2351,7 +2354,7 @@ pub fn name(id: Id) -> String {
     if let Some(n) = crate::momen::name(id) {
         return n;
     }
-    if let Some(n) = crate::meirei::name(id).or_else(|| crate::kaseki::name(id)) {
+    if let Some(n) = crate::meirei::name(id).or_else(|| crate::kaseki::name(id)).or_else(|| crate::portail::name(id)) {
         return n.to_string();
     }
     if let Some(n) = crate::mushi::name(id as B) {

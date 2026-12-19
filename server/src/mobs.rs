@@ -325,6 +325,19 @@ pub struct Mob {
 }
 
 impl Mob {
+    /// Elle vient de passer dans un autre monde, en `pos`, avec le groupe `avec` : elle garde sa vie, sa charge, son
+    /// humeur, et oublie ce qu'elle visait et les lieux de l'autre monde.
+    pub(crate) fn arriver_ailleurs(&mut self, pos: Vec3, avec: &std::collections::HashSet<u32>) {
+        (self.pos, self.sent, self.home) = (pos, pos, pos);
+        self.path.clear();
+        (self.path_goal, self.path_cd, self.stuck) = (pos, 0, 0.0);
+        self.doors.clear();
+        (self.target, self.unseen, self.raid) = (None, 0, None);
+        self.hunt = self.hunt.filter(|h| avec.contains(h));
+        (self.pet.prey, self.pet.perch, self.pet.bait) = (None, None, None);
+        (self.bee.hive, self.bee.flower, self.bee.goal) = (None, None, None);
+    }
+
     /// G22 : la part du recul qu'elle encaisse, 1 - resistance au recul (l'attribut, sa base selon l'espece).
     /// G22 : jusqu'ou l'appat la tente (TEMPT_RANGE, 10 blocs).
     pub(crate) fn tempt_range(&self) -> f64 {
@@ -829,61 +842,61 @@ impl Server {
     /// Ce qu'un nouveau venu doit savoir des creatures : leur naissance, et l'etat visible des vehicules (le
     /// kikansha allume, la meche du daihachi a poudre).
     pub(crate) fn mob_msgs(&self) -> Vec<ServerMsg> {
-        self.mobs
-            .iter()
-            .flat_map(|m| {
-                let state = crate::wagons::shown_state(m)
-                    .or_else(|| compagnons::shown_state(m))
-                    .or_else(|| montures::shown_state(m, &self.world))
-                    .or_else(|| karakuri::shown_state(m))
-                    .or_else(|| kodama::shown_state(m))
-                    .or_else(|| kamaitachi::shown_state(m))
-                    .or_else(|| shachihoko::shown_state(m))
-                    .or_else(|| iomochi::shown_state(m))
-                    .or_else(|| crate::village::shown_state(m))
-                    .or_else(|| nio::shown_state(m).filter(|s| *s > 0))
-                    .or_else(|| yukidaruma::shown_state(m).filter(|s| *s > 0))
-                    .or_else(|| gyoshonin::shown_state(m).filter(|s| *s > 0))
-                    .or_else(|| nobushi::shown_state(m).filter(|s| *s > 0))
-                    .or_else(|| mer::shown_state(m))
-                    .or_else(|| yagi::shown_state(m))
-                    .or_else(|| umigame::shown_state(m))
-                    .or_else(|| panda::shown_state(m, self.panda_scared(m)))
-                    .or_else(|| higuma::shown_state(m))
-                    .or_else(|| gama::shown_state(m))
-                    .or_else(|| climat::shown_state(m))
-                    .or_else(|| ittan::shown_state(m))
-                    .or_else(|| kumo::shown_state(m))
-                    .or_else(|| komori::shown_state(m))
-                    .or_else(|| koke::shown_state(m))
-                    .or_else(|| baku::shown_state(m))
-                    .or_else(|| senzanko::shown_state(m))
-                    .or_else(|| kitsune::shown_state(m))
-                    .or_else(|| mejiro::shown_state(m))
-                    .or_else(|| osanshouo::shown_state(m))
-                    .or_else(|| (m.kind == mk::TSUKIMONO && m.tsuki.cure > 0).then_some(1))
-                    .or_else(|| chochin::shown_state(m))
-                    .or_else(|| sazae::shown_state(m))
-                    .or_else(|| orochi::shown_state(m))
-                    .or_else(|| kuraoni::shown_state(m))
-                    .or_else(|| (m.kind == mk::KITSUNE_TSUKI && m.nob.shown > 0).then_some(m.nob.shown))
-                    .or_else(|| m.fleece_state())
-                    .or_else(|| nuppe::shown_state(m))
-                    .or_else(|| m.shown_charge.then_some(1))
-                    .or_else(|| (mk::piglin_kind(m.kind) && m.hito.party > 0 && m.hito.dance).then_some(1))
-                    .filter(|s| *s > 0)
-                    .map(|state| ServerMsg::MobState { id: m.id, state });
-                let gear = (m.shown_gear != (0, 0, [0; 3])).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1, wear: m.shown_gear.2 });
-                let gear = gear.into_iter().chain((m.shown_trims != [0; 4]).then(|| ServerMsg::Trims { id: m.id, mob: true, trims: m.shown_trims })).chain((m.shown_tints != [0; 4]).then(|| ServerMsg::Tints { id: m.id, mob: true, tints: m.shown_tints }));
-                let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
-                let beam = shachihoko::shown_beam(m);
-                let name = m.name.clone().map(|n| ServerMsg::MobName { id: m.id, name: Some(n) });
-                let kazari = Self::kazari_msg(m);
-                let stand = yoroikake::stand_msg(m);
-                let health = Self::health_msg(m);
-                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name).chain(kazari).chain(stand).chain(health)
-            })
-            .collect()
+        self.mobs.iter().flat_map(|m| self.mob_msgs_de(m)).collect()
+    }
+
+    /// De meme, pour une seule creature.
+    pub(crate) fn mob_msgs_de(&self, m: &Mob) -> impl Iterator<Item = ServerMsg> + use<> {
+        let state = crate::wagons::shown_state(m)
+            .or_else(|| compagnons::shown_state(m))
+            .or_else(|| montures::shown_state(m, &self.world))
+            .or_else(|| karakuri::shown_state(m))
+            .or_else(|| kodama::shown_state(m))
+            .or_else(|| kamaitachi::shown_state(m))
+            .or_else(|| shachihoko::shown_state(m))
+            .or_else(|| iomochi::shown_state(m))
+            .or_else(|| crate::village::shown_state(m))
+            .or_else(|| nio::shown_state(m).filter(|s| *s > 0))
+            .or_else(|| yukidaruma::shown_state(m).filter(|s| *s > 0))
+            .or_else(|| gyoshonin::shown_state(m).filter(|s| *s > 0))
+            .or_else(|| nobushi::shown_state(m).filter(|s| *s > 0))
+            .or_else(|| mer::shown_state(m))
+            .or_else(|| yagi::shown_state(m))
+            .or_else(|| umigame::shown_state(m))
+            .or_else(|| panda::shown_state(m, self.panda_scared(m)))
+            .or_else(|| higuma::shown_state(m))
+            .or_else(|| gama::shown_state(m))
+            .or_else(|| climat::shown_state(m))
+            .or_else(|| ittan::shown_state(m))
+            .or_else(|| kumo::shown_state(m))
+            .or_else(|| komori::shown_state(m))
+            .or_else(|| koke::shown_state(m))
+            .or_else(|| baku::shown_state(m))
+            .or_else(|| senzanko::shown_state(m))
+            .or_else(|| kitsune::shown_state(m))
+            .or_else(|| mejiro::shown_state(m))
+            .or_else(|| osanshouo::shown_state(m))
+            .or_else(|| (m.kind == mk::TSUKIMONO && m.tsuki.cure > 0).then_some(1))
+            .or_else(|| chochin::shown_state(m))
+            .or_else(|| sazae::shown_state(m))
+            .or_else(|| orochi::shown_state(m))
+            .or_else(|| kuraoni::shown_state(m))
+            .or_else(|| (m.kind == mk::KITSUNE_TSUKI && m.nob.shown > 0).then_some(m.nob.shown))
+            .or_else(|| m.fleece_state())
+            .or_else(|| nuppe::shown_state(m))
+            .or_else(|| m.shown_charge.then_some(1))
+            .or_else(|| (mk::piglin_kind(m.kind) && m.hito.party > 0 && m.hito.dance).then_some(1))
+            .filter(|s| *s > 0)
+            .map(|state| ServerMsg::MobState { id: m.id, state });
+        let gear = (m.shown_gear != (0, 0, [0; 3])).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1, wear: m.shown_gear.2 });
+        let gear = gear.into_iter().chain((m.shown_trims != [0; 4]).then(|| ServerMsg::Trims { id: m.id, mob: true, trims: m.shown_trims })).chain((m.shown_tints != [0; 4]).then(|| ServerMsg::Tints { id: m.id, mob: true, tints: m.shown_tints }));
+        let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
+        let beam = shachihoko::shown_beam(m);
+        let name = m.name.clone().map(|n| ServerMsg::MobName { id: m.id, name: Some(n) });
+        let kazari = Self::kazari_msg(m);
+        let stand = yoroikake::stand_msg(m);
+        let health = Self::health_msg(m);
+        std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam).chain(name).chain(kazari).chain(stand).chain(health)
     }
 
     /// Fait naitre une creature du jeu. Une part d'entre elles prend la forme d'une creature de mod

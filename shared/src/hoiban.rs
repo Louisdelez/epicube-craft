@@ -67,13 +67,13 @@ pub fn clock(time: f64) -> f64 {
 }
 
 /// Ce que montre une aiguille : le point vise (et le monde ou il est), ou rien (elle s'affole).
-pub fn target(id: crate::items::Id, art: u64, plus: u32, spawn: [i32; 3], death: Option<[i32; 4]>) -> Option<([i32; 3], crate::terre::Terre)> {
+pub fn target(id: crate::items::Id, art: u64, plus: u32, (spawn, pays): ([i32; 3], crate::terre::Terre), death: Option<[i32; 4]>) -> Option<([i32; 3], crate::terre::Terre)> {
     use crate::items::{HOIBAN, TAMASHII_HOIBAN};
     match id {
         HOIBAN => match lodestone_of(art, plus) {
             Some((p, d, true)) => Some((p, d)),
             Some(_) => None,
-            None => Some((spawn, crate::terre::JAPON)),
+            None => Some((spawn, pays)),
         },
         TAMASHII_HOIBAN => death.map(|d| ([d[0], d[1], d[2]], d[3] as crate::terre::Terre)),
         _ => None,
@@ -83,7 +83,7 @@ pub fn target(id: crate::items::Id, art: u64, plus: u32, spawn: [i32; 3], death:
 /// L'angle de l'aiguille d'un hōi-ban, d'une boussole des ames ou d'un wadokei pour un joueur en `pos` dans le monde
 /// `dim`, qui regarde selon `yaw`, a l'heure `time` et au temps `t` (pour l'affolement). None pour un autre objet.
 #[allow(clippy::too_many_arguments)]
-pub fn needle(id: crate::items::Id, (art, plus): (u64, u32), pos: [f64; 3], yaw: f64, dim: crate::terre::Terre, spawn: [i32; 3], death: Option<[i32; 4]>, time: f64, t: f64) -> Option<f64> {
+pub fn needle(id: crate::items::Id, (art, plus): (u64, u32), pos: [f64; 3], yaw: f64, dim: crate::terre::Terre, spawn: ([i32; 3], crate::terre::Terre), death: Option<[i32; 4]>, time: f64, t: f64) -> Option<f64> {
     use crate::items::{HOIBAN, TAMASHII_HOIBAN, WADOKEI};
     match id {
         WADOKEI => Some(if crate::terre::jour(dim) { clock(time) } else { spin(t) }),
@@ -127,7 +127,9 @@ mod tests {
         assert!(clock(0.25).abs() < 1e-9 && (clock(0.75) - std::f64::consts::PI).abs() < 1e-9);
         // Le hōi-ban montre le point d'apparition a la surface, s'affole ailleurs ; aimante, sa pierre.
         let spawn = [0, 64, 10];
-        assert_eq!(target(HOIBAN, 0, 0, spawn, None), Some((spawn, 0)));
+        let spawn = (spawn, 0);
+        assert_eq!(target(HOIBAN, 0, 0, spawn, None), Some(spawn));
+        assert_eq!(target(HOIBAN, 0, 0, (spawn.0, 4), None), Some((spawn.0, 4)), "né aux USA, l'aiguille y mène");
         assert_eq!(target(HOIBAN, art, 0, spawn, None), Some(([-1234, 70, 98765], 1)));
         assert_eq!(target(HOIBAN, lost(art), 0, spawn, None), None);
         assert_eq!(target(TAMASHII_HOIBAN, 0, 0, spawn, None), None);

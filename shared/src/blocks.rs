@@ -17,7 +17,7 @@ pub const HIGH: std::ops::Range<B> = 2048..16384;
 pub const ORIGINE_END: B = crate::registre::PAYS;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::kaseki::END;
+pub const HIGH_END: B = crate::portail::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1883,7 +1883,7 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Pod if crate::tokonoma::is(b) || b == crate::kakejiku::KAKEJIKU => false,
         // Le voile d'un torii allume (bit 1) se traverse ; on s'enfonce dans la neige poudreuse (on ne tient sur son
         // dessus qu'avec des bottes de cuir : voir `physics`).
-        Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0) && b != crate::kori::KONAYUKI,
+        Shape::Cube => !crate::portail::voile(b, m) && b != crate::kori::KONAYUKI,
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
         Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Pod => true,
@@ -2723,6 +2723,7 @@ fn opaque_slow(b: B) -> bool {
         && crate::dyes::glass_color(b).is_none()
         && b != crate::suisho::KAGE_SHOJI
         && b != crate::kori::KONAYUKI
+        && crate::portail::mene(b).is_none()
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -2872,6 +2873,10 @@ pub fn tile(b: B, m: u8, f: usize) -> Tile {
     }
     // Les bois : troncs (debout ou couches), planches, feuillages et pousses de chaque essence.
     if let Some(tile) = crate::woods::tile(b, m, f) {
+        return tile;
+    }
+    // Les portails entre pays.
+    if let Some(tile) = crate::portail::tile(b) {
         return tile;
     }
     // Les blocs de Yomi.

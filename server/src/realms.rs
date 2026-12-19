@@ -147,8 +147,8 @@ impl Server {
 
     /// Allume le torii dont `inside` est une case interieure. Renvoie vrai si le voile s'est leve.
     pub(crate) fn light_torii(&mut self, inside: [i32; 3]) -> bool {
-        // Rien ne s'allume a Takamagahara.
-        if self.dim == shared::terre::TAKAMA || !self.is_block(inside, AIR) {
+        // Le torii relie le Japon et Yomi : ailleurs (Takamagahara, les autres pays), rien ne s'allume.
+        if shared::terre::jumeau(self.dim).is_none() || !self.is_block(inside, AIR) {
             return false;
         }
         for axis in 0..2u8 {
@@ -183,9 +183,10 @@ impl Server {
             self.enter(dim);
             // Ceux qui entrent dans un voile : il bruisse (block.portal.trigger).
             let mut entres: Vec<[i32; 3]> = Vec::new();
+            let mut attend: Vec<[f64; 3]> = Vec::new();
             for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready && !c.dead && c.dim == dim) {
                 let feet = [c.pos[0].floor() as i32, (c.pos[1] + 0.2).floor() as i32, c.pos[2].floor() as i32];
-                let inside = [feet, add(feet, [0, 1, 0])].iter().any(|q| matches!(self.world.get(*q), Some((ABYSS_PORTAL, m)) if m & VEIL != 0));
+                let inside = [feet, add(feet, [0, 1, 0])].iter().any(|q| self.world.get(*q).is_some_and(|(b, m)| shared::portail::voile(b, m)));
                 if !inside {
                     // Hors du voile, le compteur retombe ; apres un voyage, il faut d'abord en sortir.
                     c.veil_t = 0.0;
@@ -194,6 +195,7 @@ impl Server {
                         entres.push(feet);
                     }
                     c.veil_t += DT;
+                    attend.push(c.pos);
                     // Les regles delai_torii (80 ticks) et delai_torii_creatif (0).
                     let rule = if c.mode == shared::rules::CREATIVE { shared::gamerules::PORTAL_CREATIVE_DELAY } else { shared::gamerules::PORTAL_DEFAULT_DELAY };
                     let delay = (self.game.get(rule) as f64 / 20.0).max(DT);
@@ -202,14 +204,26 @@ impl Server {
                     }
                 }
             }
+            // Pendant que l'on attend dans un portail, l'autre cote se prepare.
+            if shared::terre::nation(dim).is_some() {
+                for p in attend {
+                    self.preparer_passage(p);
+                }
+            }
             for p in entres {
                 self.sound(p, shared::proto::sound::BLOC, shared::proto::sound::BLOC_TORII_ENTREE);
             }
         }
         for (id, from) in go {
-            // Le torii relie le Japon et son Yomi ; ailleurs, il n'a pas encore de jumeau.
-            let Some(to) = shared::terre::jumeau(from) else { continue };
             self.enter(from);
+            // Parti avec un compagnon de voyage ce meme tick : il est deja de l'autre cote.
+            let Some(c) = self.clients.get(&id).filter(|c| c.dim == from) else { continue };
+            if self.portail_sous(c.pos) {
+                self.franchir(id);
+                continue;
+            }
+            // Le torii relie le Japon et son Yomi.
+            let Some(to) = shared::terre::jumeau(from) else { continue };
             self.travel(id, to);
             if let Some(c) = self.clients.get_mut(&id) {
                 // Negatif : arrive dans un voile, on n'est pas remporte tant qu'on n'en est pas sorti.

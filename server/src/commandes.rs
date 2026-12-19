@@ -394,7 +394,7 @@ impl Server {
             }
         }
         if self.tick % 40 == 0 {
-            let mut players: Vec<(String, u8, i32, u8)> = self.clients.values().filter(|c| c.ready && !c.name.is_empty()).map(|c| (c.name.clone(), c.platform, c.ping_ms, c.mode)).collect();
+            let mut players: Vec<(String, u8, i32, u8, shared::terre::Terre)> = self.clients.values().filter(|c| c.ready && !c.name.is_empty()).map(|c| (c.name.clone(), c.platform, c.ping_ms, c.mode, c.dim)).collect();
             // Comme le tableau de Minecraft : les spectateurs a la fin, puis par nom.
             players.sort_by(|a, b| (a.3 == shared::rules::SPECTATOR).cmp(&(b.3 == shared::rules::SPECTATOR)).then(a.0.to_lowercase().cmp(&b.0.to_lowercase())));
             for c in self.clients.values().filter(|c| c.ready) {

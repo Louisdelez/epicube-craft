@@ -32,7 +32,7 @@ Le projet est un espace de travail Cargo, pour Windows, macOS et Linux. Les autr
 ## Le serveur
 
 - **20 ticks par seconde**. Chaque tick traite les messages reçus, puis fait avancer la simulation : fluides, chutes de blocs, pousse des plantes, fours, créatures, projectiles, circuits, survie des joueurs.
-- **Trois mondes** en mémoire ; à chaque tick, chacun avance à son tour tant qu'il a des joueurs ou des chunks chargés.
+- **Plusieurs mondes** : à chaque tick, chaque monde ouvert avance à son tour ; un monde vide se ferme.
 - **Double précision** partout : positions et physique restent exactes jusqu'à la bordure du monde.
 - **Génération en parallèle** : les chunks à envoyer sont générés sur plusieurs cœurs avant d'être chargés, pour ne pas ralentir le tick.
 - **Circuits** : un moteur à « battements » (deux ticks), avec événements programmés, verrouillage des relais et extinction des lanternes qui clignotent trop vite.
@@ -96,7 +96,11 @@ Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits (sur 3
 
 ### Mondes
 
-`shared/src/terre.rs` dit ce qu'est chaque monde (jour, météo, lits, chaleur, plafond, échelle). Le reste du code interroge ces propriétés, jamais un numéro. Un monde s'ouvre à la première visite et se ferme, enregistré, quand il est vide depuis 15 secondes ; seul le Japon, qui porte l'heure et la météo, reste ouvert.
+`shared/src/terre.rs` dit ce qu'est chaque monde (jour, météo, lits, chaleur, plafond, échelle). Le reste du code interroge ces propriétés, jamais un numéro. Un monde s'ouvre à la première visite et se ferme, enregistré, quand il est vide depuis 15 secondes ; seul le Japon, qui porte l'horloge commune, reste ouvert.
+
+Un **pays** est un monde relié aux autres par un portail. Sa fiche (`terre::Nation`, dans la liste `NATIONS`) dit son nom, son sceau, son voile, ses couleurs, son avance sur l'heure du Japon, son générateur, et s'il entre dans le tirage du pays de départ (fichier `pays_depart` de la partie). Attention aux mots : dans le code, `pays` désigne une contrée (un biome), `terre` un monde.
+
+Les portails entre pays (`shared/src/portail.rs`, `server/src/portail.rs`) vont par paires, gardées dans `portails.txt`. Un passage touche deux mondes et le sac du joueur : la sauvegarde qui suit écrit tout d'un seul tenant, à travers un journal (`disque::debut_ensemble`, fichiers `passage-<n>.journal`). Si le jeu se coupe au milieu, l'ouverture suivante reprend le journal : rien n'est perdu ni doublé.
 
 ## Atlas de textures
 

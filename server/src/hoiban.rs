@@ -12,7 +12,7 @@ impl Server {
             let now = (spawn, c.death);
             if c.bearings != Some(now) {
                 c.bearings = Some(now);
-                c.send(ServerMsg::Bearings { spawn, death: c.death });
+                c.send(ServerMsg::Bearings { spawn, terre: self.naissance, death: c.death });
             }
         }
     }

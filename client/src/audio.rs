@@ -422,6 +422,8 @@ struct Audio {
     mood: Mood,
     /// Lieu du morceau en cours, niveau du fondu, silence restant avant le prochain morceau.
     playing: Mood,
+    /// On vient d'arriver dans un autre monde : le morceau d'avant se tait, celui d'ici commence aussitot.
+    arrivee: bool,
     fade: f32,
     gap: f32,
     last_track: Option<PathBuf>,
@@ -604,6 +606,7 @@ pub fn init(dir: &Path, vol: Volumes, device: &str) -> Option<String> {
             music: None,
             mood: Mood::Silence,
             playing: Mood::Silence,
+            arrivee: false,
             fade: 0.0,
             gap: 0.0,
             last_track: None,
@@ -800,7 +803,7 @@ impl Audio {
                     s.stop();
                 }
                 self.playing = self.mood;
-                self.gap = if self.mood == Mood::Day { 4.0 } else { 0.5 };
+                self.gap = if self.mood == Mood::Day && !std::mem::take(&mut self.arrivee) { 4.0 } else { 0.5 };
                 self.last_track = None;
                 self.queued = None;
             }
@@ -957,6 +960,14 @@ pub fn music(mood: Mood) {
     // Sans morceau a lui (sous l'eau, en creatif), le lieu garde la musique de la surface sans la couper.
     with(|a| {
         a.mood = if mood.prefixes().iter().any(|p| a.tracks.contains_key(*p)) || mood.fallback() == mood.prefix() || crate::kyoku::for_mood(mood.prefix()).is_some() { mood } else { Mood::Day }
+    });
+}
+
+/// Arrive dans un autre pays : la musique de l'ancien s'efface, celle du nouveau commence.
+pub fn arrivee() {
+    with(|a| {
+        a.playing = Mood::Silence;
+        a.arrivee = true;
     });
 }
 

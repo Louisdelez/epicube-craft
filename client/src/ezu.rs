@@ -49,6 +49,9 @@ thread_local! {
 /// La couleur de chaque bloc sur les cartes : la moyenne du dessus de sa texture (les points opaques).
 pub fn set_palette(img: &Img) {
     let mean = |tile: shared::items::Id| -> Option<[u8; 3]> {
+        if !crate::pages::fixe(tile) {
+            return crate::pages::moyenne(tile);
+        }
         let (tx, ty) = ((tile % 32) as usize * TILE, (tile / 32) as usize * TILE);
         let (mut s, mut n) = ([0u64; 3], 0u64);
         for y in 0..TILE {

@@ -152,6 +152,7 @@ epicube-craft-server --nom "Le Dojo" --mode survie --etiquettes francais,calme -
 | `--port` | port d'écoute (TCP) | 25600 |
 | `--seed` | graine d'un monde neuf | 1337 |
 | `--world` | nom du monde, dans le dossier `saves` | `serveur` |
+| `--pays` | pays de départ d'un monde neuf : `japon`, `usa`… ou `hasard` ; on peut aussi l'écrire dans le `regles.txt` du monde (`pays=japon`). Le pays d'un monde déjà commencé ne change jamais | `hasard` |
 | `--comptes` | `obligatoires` ou `facultatifs` : exiger un compte vérifié | celui de `comptes.txt` |
 | `--nom` | nom du serveur dans la liste | `Serveur Epicube Craft` |
 | `--mode`, `--nom-du-mode` | mode de jeu : son identifiant, et son nom affiché | `survie` |
@@ -207,6 +208,8 @@ Chaque monde a son dossier dans `saves/` :
 | `graine.txt` | la graine, telle qu'elle a été saisie |
 | `regles.txt` | les règles du monde (voir ci-dessous) |
 | `monde.bin`, `monde_d1.bin`, `monde_d2.bin`, `monde_d<numéro>.bin` | état de chaque monde : heure, coffres, fours, créatures |
+| `pays_depart` | le pays où la partie a commencé (`japon`, `usa`…) |
+| `portails.txt` | les portails entre pays, par paires |
 | `registre` | le numéro donné à chaque bloc, objet, créature et monde des mods (« bloc rubis:minerai=160 ») ; ne pas l'effacer |
 | `c_X_Z.bin` | les chunks modifiés ; les autres sont régénérés depuis la graine |
 | `joueurs/<uuid>.bin` | position, vie, faim, inventaire, équipement, mode de jeu ; un fichier par compte (ou par pseudo, pour un joueur sans compte) |
@@ -214,6 +217,8 @@ Chaque monde a son dossier dans `saves/` :
 Le monde est enregistré toutes les trente secondes, et à l'arrêt. Pour sauvegarder un monde, copiez son dossier.
 
 Un fichier n'est jamais réécrit sur place : la nouvelle version est écrite à côté (`.tmp`), puis prend la place de l'ancienne d'un seul coup. Une coupure de courant ou un arrêt brutal laisse donc l'ancienne version ou la nouvelle, jamais un fichier à moitié écrit. Les fichiers du monde, des joueurs et des numéros de blocs de mods gardent aussi leur version précédente (`.prec`). Un fichier illisible n'est ni effacé ni écrasé : il est renommé en `.illisible`, et sa version précédente le remplace si elle existe ; le serveur l'écrit dans son journal.
+
+Quand quelque chose vient de changer de pays, la sauvegarde passe d'abord par un fichier `passage-<n>.journal` : coupée au milieu, elle se termine à l'ouverture suivante. Ne l'effacez pas.
 
 ## Règles d'un monde
 
@@ -228,6 +233,7 @@ triche=0
 
 | Ligne | Valeurs |
 |---|---|
+| `pays` | pays de départ d'un monde neuf (`japon`, `usa`…) ; absent : au hasard. Lu une seule fois, à la naissance du monde |
 | `mode` | mode donné aux nouveaux joueurs : 0 survie, 1 créatif, 2 aventure, 3 spectateur |
 | `difficulte` | 0 paisible, 1 facile, 2 normale, 3 difficile |
 | `extreme` | 1 : difficile imposé, une seule vie, pas de triche |

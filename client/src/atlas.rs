@@ -1260,7 +1260,8 @@ mod outils_atlas {
             for m in 0..16u8 {
                 for f in 0..6 {
                     let t = shared::blocks::tile(b, m, f);
-                    if center(&base, t) && !center(&img, t) {
+                    // Les textures des pays n'ont pas de case ici : `pixel_pays` les dessine a la demande.
+                    if crate::pages::fixe(t) && center(&base, t) && !center(&img, t) {
                         lost.insert((shared::items::name(b as shared::items::Id), t));
                     }
                 }

@@ -28,27 +28,34 @@ pub struct Seed {
     /// G14 : la graine entiere, sur 64 bits, dont se nourrissent les bruits de la generation 3 (les autres tirages
     /// prennent `n`, ses 32 bits brasses).
     pub full: u64,
-    /// G15 : le pays du monde d'un seul pays (rang dans `pays::ALL`).
+    /// G15 : la contree du monde d'un seul biome (rang dans `pays::ALL`).
     pub pays: u8,
+    /// Le monde dont c'est la graine, s'il n'est pas du Japon (voir `terre::graine`) : presque tout le generateur ne
+    /// recoit qu'une graine.
+    pub terre: crate::terre::Terre,
 }
 
 impl Seed {
     pub const fn new(n: u32, v: u8) -> Seed {
-        Seed { n, v, full: n as u64, pays: 0 }
+        Seed { n, v, full: n as u64, pays: 0, terre: crate::terre::JAPON }
     }
     /// G14 : une graine de 64 bits (celle que l'on a saisie), et sa version.
     pub fn new64(full: i64, v: u8) -> Seed {
-        Seed { n: crate::seed::fold(full), v, full: full as u64, pays: 0 }
+        Seed { n: crate::seed::fold(full), v, full: full as u64, pays: 0, terre: crate::terre::JAPON }
     }
     /// Une graine de la premiere generation.
     pub const fn v1(n: u32) -> Seed {
-        Seed { n, v: 1, full: n as u64, pays: 0 }
+        Seed { n, v: 1, full: n as u64, pays: 0, terre: crate::terre::JAPON }
     }
     /// Une graine de la generation des mondes neufs.
     pub const fn current(n: u32) -> Seed {
-        Seed { n, v: GEN, full: n as u64, pays: 0 }
+        Seed { n, v: GEN, full: n as u64, pays: 0, terre: crate::terre::JAPON }
     }
-    /// G15 : la meme graine, avec le pays du monde d'un seul pays.
+    /// La meme graine, pour ce monde-ci.
+    pub const fn de(self, terre: crate::terre::Terre) -> Seed {
+        Seed { terre, ..self }
+    }
+    /// G15 : la meme graine, avec la contree du monde d'un seul biome.
     pub const fn with_pays(self, pays: u8) -> Seed {
         Seed { pays, ..self }
     }
@@ -186,6 +193,10 @@ pub fn precipitation(biome: Biome, y: i32) -> u8 {
 
 /// Hauteur du sol et biome d'une colonne de la surface.
 pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
+    if let Some(s) = crate::terre::sol(seed.terre) {
+        let (h, p) = (s.colonne)(seed, x, z);
+        return (h, p.family());
+    }
     if let Some(f) = crate::sekai::flat_of(seed) {
         return (crate::sekai::flat_top(f), f.pays.family());
     }
@@ -246,6 +257,9 @@ pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
 
 /// Hauteur du sol et pays d'une colonne de la surface.
 pub fn column_pays(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
+    if let Some(s) = crate::terre::sol(seed.terre) {
+        return (s.colonne)(seed, x, z);
+    }
     if let Some(f) = crate::sekai::flat_of(seed) {
         return (crate::sekai::flat_top(f), f.pays);
     }
@@ -311,6 +325,9 @@ pub fn pays_at(seed: Seed, x: i32, z: i32) -> Pays {
 
 /// Le pays que la graine donne a une colonne.
 pub fn natural_pays(seed: Seed, x: i32, z: i32) -> Pays {
+    if let Some(s) = crate::terre::sol(seed.terre) {
+        return (s.colonne)(seed, x, z).1;
+    }
     if let Some(f) = crate::sekai::flat_of(seed) {
         return f.pays;
     }
@@ -530,6 +547,10 @@ impl Wood {
 /// Le bois d'une colonne : chaque biome boise se partage en bois, par grandes taches (deux bruits lents), comme
 /// les forets de Minecraft se partagent en biomes voisins.
 pub fn wood(seed: Seed, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
+    // Les bois du Japon ne poussent qu'au Japon.
+    if crate::terre::sol(seed.terre).is_some() {
+        return None;
+    }
     if seed.deep() {
         let p = natural_pays(seed, x, z);
         if seed.gen() >= 4 && p == Pays::BambooJungle {
@@ -2891,6 +2912,9 @@ fn cave_kind_mc(cl: &crate::chikei::Climate, depth: f32) -> Cavern {
 /// Le paysage souterrain de la case (`x`, `y`, `z`) sous un sol a `h` : en generation 2, selon le climat et la
 /// profondeur ; en generation 1, celui de la colonne.
 pub fn cavern_at(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> Cavern {
+    if crate::terre::sol(seed.terre).is_some() {
+        return Cavern::Plain;
+    }
     if !seed.deep() {
         return cavern(seed, x, z);
     }
@@ -4107,6 +4131,7 @@ pub fn generate(dim: crate::terre::Terre, seed: Seed, cx: i32, cz: i32) -> Chunk
     let mut c = match dim {
         ABYSS => abyss(seed, cx, cz),
         ZENITH => zenith(seed, cx, cz),
+        _ if crate::terre::sol(dim).is_some() => crate::terre::sol(dim).map_or_else(Chunk::new, |s| (s.chunk)(seed, cx, cz)),
         // G70 : un monde tatami a decor (generation 4) passe par la surface, ses couches au lieu du relief.
         _ if seed.flat() && seed.gen() >= 4 && crate::sekai::flat_of(seed).is_some_and(|f| f.decor && !f.layers.is_empty()) => surface(seed, cx, cz),
         _ if seed.flat() => {
@@ -4702,6 +4727,9 @@ fn hoodoo(seed: Seed, x: i32, z: i32, h: i32) -> i32 {
 /// la pierre). `steep` : la pente raide de Minecraft (voir `surface_upto`). Partagees avec le terrain lointain du
 /// client, qui dessine ainsi les memes blocs que les vrais chunks.
 pub fn ground_of(seed: Seed, x: i32, z: i32, h: i32, pays: Pays, steep: bool) -> (B, B, i32) {
+    if let Some(s) = crate::terre::sol(seed.terre) {
+        return (s.dessus)(seed, h);
+    }
     let biome = pays.family();
     let shore = h <= seed.sea() + 1;
     // La mangrove : de la boue jusqu'a quatre cases sous le sol, sous l'eau comme au sec.

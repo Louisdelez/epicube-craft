@@ -35,14 +35,16 @@ pub enum Precip {
 /// La clarte de la lune selon sa phase (MoonPhase) : pleine le premier soir, nouvelle le cinquieme.
 const MOON_BRIGHTNESS: [f64; 8] = [1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75];
 
-impl Server {
-    /// Le cycle de la meteo, a chaque tick.
-    pub(crate) fn tick_weather(&mut self) {
-        if !self.rules_weather_cycle() {
-            return;
-        }
-        let before = (self.weather.rain, self.weather.thunder);
-        let w = &mut self.weather;
+impl Weather {
+    /// Ce que les joueurs en voient.
+    pub(crate) fn msg(&self) -> ServerMsg {
+        ServerMsg::Weather { rain: self.rain, thunder: self.thunder && self.rain }
+    }
+
+    /// Un tick. Vrai si le ciel a change.
+    fn avancer(&mut self, rng: &mut Rng) -> bool {
+        let before = (self.rain, self.thunder);
+        let w = self;
         if w.clear_t > 0 {
             w.clear_t -= 1;
             w.thunder_t = if w.thunder { 0 } else { 1 };
@@ -56,7 +58,7 @@ impl Server {
                     w.thunder = !w.thunder;
                 }
             } else {
-                w.thunder_t = if w.thunder { self.rng.range(3600, 15601) } else { self.rng.range(12000, 180001) } as i64;
+                w.thunder_t = if w.thunder { rng.range(3600, 15601) } else { rng.range(12000, 180001) } as i64;
             }
             if w.rain_t > 0 {
                 w.rain_t -= 1;
@@ -64,11 +66,57 @@ impl Server {
                     w.rain = !w.rain;
                 }
             } else {
-                w.rain_t = if w.rain { self.rng.range(12000, 24001) } else { self.rng.range(12000, 180001) } as i64;
+                w.rain_t = if w.rain { rng.range(12000, 24001) } else { rng.range(12000, 180001) } as i64;
             }
         }
-        if before != (self.weather.rain, self.weather.thunder) {
+        before != (w.rain, w.thunder)
+    }
+}
+
+impl Server {
+    /// Le monde actif vient de changer : `time`, `day` et `weather` deviennent ceux de son ciel. L'horloge est une pour
+    /// toute la partie ; chaque pays la lit avec son avance (`terre::decalage`), et a sa meteo a lui.
+    pub(crate) fn changer_de_ciel(&mut self, avant: Terre) {
+        (self.time, self.day) = self.heure_en(self.dim, avant);
+        let (de, a) = (shared::terre::ciel(avant), shared::terre::ciel(self.dim));
+        if de != a {
+            let neuf = self.ciels.remove(&a).unwrap_or(self.world.weather);
+            self.ciels.insert(de, std::mem::replace(&mut self.weather, neuf));
+        }
+    }
+
+    /// L'heure et le jour de `dim`, quand `time` et `day` sont ceux de `ici`.
+    fn heure_en(&self, dim: Terre, ici: Terre) -> (f64, u64) {
+        let ecart = shared::terre::decalage(dim) - shared::terre::decalage(ici);
+        if ecart == 0.0 {
+            return (self.time, self.day);
+        }
+        let t = self.time + ecart;
+        (t.rem_euclid(1.0), self.day.saturating_add_signed(t.floor() as i64))
+    }
+
+    /// Dit a chaque joueur l'heure du monde ou il est.
+    pub(crate) fn dire_l_heure(&self) {
+        for c in self.clients.values().filter(|c| c.ready) {
+            let (time, day) = self.heure_en(c.dim, self.dim);
+            c.send(ServerMsg::Time { time, day });
+        }
+    }
+
+    /// Le cycle de la meteo, a chaque tick, dans chaque pays.
+    pub(crate) fn tick_weather(&mut self) {
+        if !self.rules_weather_cycle() {
+            return;
+        }
+        if self.weather.avancer(&mut self.rng) {
             self.send_weather();
+        }
+        for (pays, w) in &mut self.ciels {
+            if w.avancer(&mut self.rng) {
+                for c in self.clients.values().filter(|c| c.ready && shared::terre::ciel(c.dim) == *pays) {
+                    c.send(w.msg());
+                }
+            }
         }
     }
 
@@ -77,9 +125,12 @@ impl Server {
         self.weather_cycle && self.game.on(shared::gamerules::ADVANCE_WEATHER)
     }
 
+    /// Dit la meteo du monde actif a ceux qui sont sous son ciel.
     pub(crate) fn send_weather(&mut self) {
-        let msg = ServerMsg::Weather { rain: self.weather.rain, thunder: self.weather.thunder && self.weather.rain };
-        self.broadcast_all(msg, None);
+        let ciel = shared::terre::ciel(self.dim);
+        for c in self.clients.values().filter(|c| c.ready && shared::terre::ciel(c.dim) == ciel) {
+            c.send(self.weather.msg());
+        }
     }
 
     /// Fixe la meteo pour `ticks` ticks (commande `/meteo`, sommeil) : 0 = clair, 1 = pluie, 2 = orage.

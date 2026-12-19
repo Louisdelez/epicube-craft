@@ -89,6 +89,7 @@ mod mods;
 mod orbes;
 mod remedes;
 pub mod party;
+mod portail;
 mod rails;
 mod realms;
 mod tamashii;
@@ -1039,8 +1040,18 @@ struct Server {
     /// Jours ecoules (la phase de la lune), et la meteo (voir `meteo`).
     day: u64,
     weather: meteo::Weather,
+    /// La meteo des autres pays (celle du monde actif est `weather`, voir `enter`).
+    ciels: std::collections::BTreeMap<Terre, meteo::Weather>,
     /// La meteo change toute seule (regle de jeu).
     weather_cycle: bool,
+    /// Le pays ou la partie commence : le point d'apparition du monde y est.
+    naissance: Terre,
+    /// Les portails entre pays (voir `portail`) : leurs paires, ce qui est arrive dans un voile sans en etre
+    /// encore sorti, les mondes tout juste ouverts, et s'il faut sauver d'un bloc.
+    portails: portail::Paires,
+    arrives: HashSet<u32>,
+    ouverts: HashSet<Terre>,
+    traverse: bool,
     /// Dimension active : `world`, `drops`, `mobs`, `projs` et `cont_dirty` sont les siens.
     dim: shared::terre::Terre,
     /// Les autres dimensions, en attente de leur tour.
@@ -1179,6 +1190,49 @@ struct Server {
     pub(crate) reports: Vec<String>,
 }
 
+/// Le pays ou commence cette partie. Un monde neuf le tire au sort sur sa graine, ou prend celui qu'a demande son
+/// createur (le fichier `pays_depart`, ou la ligne `pays=` de `regles.txt`), et l'ecrit ; un monde d'avant les pays a commence au Japon, et y reste.
+fn pays_de_naissance(dir: Option<&std::path::Path>, graine: i64, vieux: bool) -> Terre {
+    let Some(d) = dir else { return JAPON };
+    let ecrit = std::fs::read_to_string(d.join(shared::terre::PAYS_DEPART)).ok();
+    let connu = ecrit.as_deref().and_then(shared::terre::depart);
+    let terre = match connu {
+        Some(t) => t,
+        None if vieux => JAPON,
+        None => {
+            let regles = std::fs::read_to_string(d.join("regles.txt")).unwrap_or_default();
+            let voulu = regles.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == "pays").and_then(|(_, v)| shared::terre::depart(v));
+            shared::terre::naissance(graine, voulu)
+        }
+    };
+    if connu.is_none() {
+        if let Some(n) = shared::terre::nation(terre) {
+            let _ = disque::ecrire(&d.join(shared::terre::PAYS_DEPART), n.mot.as_bytes());
+        }
+    }
+    terre
+}
+
+/// Demande un pays de depart pour la partie du dossier `dir` (option `--pays` du serveur) : « hasard », ou le mot d'un
+/// pays. Le pays d'une partie deja commencee ne change jamais. Renvoie ce qu'il faut dire a l'hote, s'il y a lieu.
+pub fn demander_pays(dir: &std::path::Path, mot: &str) -> Result<Option<String>, String> {
+    let fichier = dir.join(shared::terre::PAYS_DEPART);
+    let voulu = shared::terre::depart(mot);
+    if voulu.is_none() && !matches!(mot.trim().to_lowercase().as_str(), "hasard" | "aleatoire" | "aléatoire") {
+        let mots: Vec<&str> = shared::terre::NATIONS.iter().map(|n| n.mot).collect();
+        return Err(format!("pays inconnu : « {mot} ». Choix : hasard, {}", mots.join(", ")));
+    }
+    let ecrit = std::fs::read_to_string(&fichier).ok().and_then(|t| shared::terre::depart(&t));
+    if ecrit.is_some() || disque::existe(&dir.join("monde.bin")) {
+        let ici = ecrit.unwrap_or(JAPON);
+        return Ok(voulu.filter(|v| *v != ici).map(|_| format!("ce monde a déjà commencé ({}) : son pays de départ ne change pas", shared::terre::nom(ici))));
+    }
+    if let Some(n) = voulu.and_then(shared::terre::nation) {
+        std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&fichier, n.mot)).map_err(|e| format!("impossible d'écrire {} : {e}", fichier.display()))?;
+    }
+    Ok(None)
+}
+
 /// Tout ce qui appartient a une dimension.
 struct Realm {
     world: World,
@@ -1222,6 +1276,10 @@ impl Server {
     /// `contenu` : faux pour un serveur prepare d'avance (n° 140) : les blocs de ses mods ne deviennent ceux du
     /// programme qu'a son depart.
     fn build_with(seed: u32, dir: Option<PathBuf>, accounts: accounts::Accounts, packs: Option<Vec<shared::mods::Pack>>, contenu: bool) -> Server {
+        // Une sauvegarde coupee en route se termine avant toute lecture.
+        if let Some(d) = &dir {
+            disque::reprendre(d);
+        }
         // Les blocs des mods doivent etre connus avant que le monde ne soit lu.
         let mods = packs.map(|p| {
             let host = mods::Host::load(p, dir.as_deref());
@@ -1241,10 +1299,12 @@ impl Server {
         };
         let save_dir = dir.clone();
         let save_dir_for_rules = dir.clone();
+        let vieux = dir.as_ref().is_some_and(|d| disque::existe(&d.join("monde.bin")));
         let world = World::open(seed, dir.clone(), 0);
         if world.lifted {
             lift_players(&world);
         }
+        let naissance = pays_de_naissance(dir.as_deref(), world.full, vieux);
         // Les autres mondes s'ouvrent a la premiere visite (voir `enter`).
         let parked = Default::default();
         let mut srv = Server {
@@ -1252,7 +1312,13 @@ impl Server {
             time: world.time,
             day: world.day,
             weather: world.weather,
+            ciels: Default::default(),
             weather_cycle: true,
+            naissance,
+            portails: portail::Paires::lire(&save_dir),
+            arrives: HashSet::new(),
+            ouverts: HashSet::from([JAPON]),
+            traverse: false,
             dim: 0,
             parked,
             rules,
@@ -3304,7 +3370,7 @@ impl Server {
         let save: Option<PlayerSave> = self.world.player_file(&account).and_then(|p| disque::lire(&p, read_player).ok());
         // L'octet de dimension du fichier porte aussi le mode de jeu (quartet haut : mode + 1, 0 = jamais fixe).
         let saved_mode = save.as_ref().and_then(|s| lieu::mode(s.dim));
-        let dim = save.as_ref().map_or(JAPON, |s| lieu::monde(s.dim));
+        let dim = save.as_ref().map_or(self.naissance, |s| lieu::monde(s.dim));
         self.enter(dim);
         // Les joueurs deja la se presentent ; leur position suivra au prochain tick.
         for c in self.clients.values_mut() {
@@ -3568,7 +3634,7 @@ impl Server {
         c.send(ServerMsg::DebugInfo { reduced: self.game.on(shared::gamerules::REDUCED_DEBUG_INFO) });
         c.send(ServerMsg::ExtPolicy { actions: self.game.on(shared::gamerules::CLIENT_EXTENSION_ACTIONS) });
         c.send(ServerMsg::Time { time, day: self.day });
-        c.send(ServerMsg::Weather { rain: self.weather.rain, thunder: self.weather.thunder && self.weather.rain });
+        c.send(self.weather.msg());
         if !border.untouched() {
             c.send(ServerMsg::Border { b: border });
         }
@@ -3835,7 +3901,10 @@ impl Server {
         let mut r = match self.parked.remove(&dim) {
             Some(r) => r,
             // Premiere visite : le monde se lit sur le disque, ou nait.
-            None if shared::terre::existe(dim) => Realm::new(World::open(self.world.seed, self.save_dir.clone(), dim)),
+            None if shared::terre::existe(dim) => {
+                self.ouverts.insert(dim);
+                Realm::new(World::open(self.world.seed, self.save_dir.clone(), dim))
+            }
             None => return,
         };
         std::mem::swap(&mut self.world, &mut r.world);
@@ -3846,7 +3915,8 @@ impl Server {
         std::mem::swap(&mut self.eyes, &mut r.eyes);
         std::mem::swap(&mut self.cont_dirty, &mut r.cont_dirty);
         self.parked.insert(self.dim, r);
-        self.dim = dim;
+        let avant = std::mem::replace(&mut self.dim, dim);
+        self.changer_de_ciel(avant);
         self.wake_mobs();
     }
 
@@ -3870,7 +3940,7 @@ impl Server {
 
     /// Ecrit le monde actif sur le disque.
     fn save_realm(&mut self) {
-        if self.dim == JAPON {
+        if shared::terre::ciel(self.dim) == self.dim {
             self.world.time = self.time;
             (self.world.weather, self.world.day) = (self.weather, self.day);
         }
@@ -3887,6 +3957,10 @@ impl Server {
             return;
         }
         let idle: Vec<Terre> = self.parked.iter().filter(|(d, r)| **d != JAPON && self.empty.get(d).is_some_and(|n| *n >= EMPTY_TICKS) && r.idle()).map(|(d, _)| *d).collect();
+        // Une bete est passee d'un monde a l'autre depuis la derniere sauvegarde : les deux mondes s'ecrivent ensemble.
+        if self.traverse && !idle.is_empty() {
+            self.save_all();
+        }
         for dim in idle {
             let back = self.dim;
             self.enter(dim);
@@ -5089,7 +5163,9 @@ impl Server {
         let from = self.dim;
         self.close_window(id);
         let Some(c) = self.clients.get(&id) else { return };
-        let (p, home) = (c.pos, c.home.unwrap_or(self.spawn));
+        // Rentrer de Takamagahara : pres de son futon, ou du point d'apparition, s'ils sont dans ce monde-la.
+        let home = c.home.filter(|_| c.home_dim == to).or(Some(self.spawn).filter(|_| self.naissance == to)).unwrap_or_default();
+        let p = c.pos;
         self.enter(to);
         if self.dim != to {
             return;
@@ -5236,6 +5312,8 @@ impl Server {
         c.moved = true;
         c.stats_dirty = true;
         c.send(ServerMsg::Dimension { dim: to, pos });
+        c.send(ServerMsg::Time { time: self.time, day: self.day });
+        c.send(self.weather.msg());
         c.send(ServerMsg::Boss { hp: None, kind: 0 });
         for m in msgs {
             c.send(m);
@@ -5333,6 +5411,7 @@ impl Server {
                 self.world.set(cell, shared::kori::KONAYUKI, 0);
                 items::BUCKET
             }
+            _ if shared::portail::ouvre(st.id).is_some() => return self.sceller(id, pos, place),
             // Le seau vide reprend l'eau gardee dans un bloc (BucketPickup) ; le seau d'eau en gorge un bloc qui peut
             // la garder (LiquidBlockContainer), et y eteint l'irori ou les bougies ; a Yomi, elle s'evapore avant.
             items::BUCKET if self.world.wet(pos) => {
@@ -7392,6 +7471,8 @@ impl Server {
         }
         self.tick_veils();
         crate::chrono::mark("tick_veils");
+        self.tick_portails();
+        crate::chrono::mark("tick_portails");
         if self.mods.is_some() {
             for (dim, kind, skin, pos) in std::mem::take(&mut self.mod_deaths) {
                 self.enter(dim);
@@ -7407,7 +7488,7 @@ impl Server {
             crate::chrono::mark("close_realms");
         }
         if self.tick % TPS as u64 == 0 {
-            self.broadcast_all(ServerMsg::Time { time: self.time, day: self.day }, None);
+            self.dire_l_heure();
         }
         if self.tick % (30 * TPS as u64) == 0 && !self.ordres.autosave_off {
             self.save_all();
@@ -8051,7 +8132,7 @@ impl Server {
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
-            let dim = if c.home.is_some() { c.home_dim } else { JAPON };
+            let dim = if c.home.is_some() { c.home_dim } else { self.naissance };
             // Mort, il garde les bases de ses attributs, pas leurs modificateurs (ServerPlayer.restoreFrom).
             let traits = shared::zokusei::Traits { attrs: shared::zokusei::Attrs { base: c.attrs.base.clone(), mods: Default::default() }, icon: c.icon.clone() }.encode();
             PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, traits, credits: c.credits, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, lieu::de(dim, c.mode), 0) }
@@ -8090,6 +8171,11 @@ impl Server {
         for c in self.clients.values() {
             c.send(ServerMsg::Saving);
         }
+        // Ce qui a change de monde s'ecrit d'un bloc (voir `disque::fin_ensemble`).
+        let ensemble = self.save_dir.clone().filter(|_| std::mem::take(&mut self.traverse));
+        if ensemble.is_some() {
+            disque::debut_ensemble();
+        }
         // Rien ne doit rester dans une grille ou un curseur au moment d'ecrire.
         let ids: Vec<u32> = self.clients.keys().copied().collect();
         for id in &ids {
@@ -8101,6 +8187,10 @@ impl Server {
             self.save_realm();
         }
         self.enter(back);
+        self.save_portails();
+        if let Some(d) = ensemble {
+            disque::fin_ensemble(&d);
+        }
         self.save_books();
         self.save_jubako();
         self.save_names();
@@ -8114,18 +8204,19 @@ impl Server {
 
     /// Cherche un point d'apparition sur la terre ferme pres de l'origine.
     fn find_spawn(&mut self) -> [f64; 3] {
+        let terre = self.naissance;
+        let seed = shared::terre::graine(self.world.graine(), terre);
         // Un monde tatami : au milieu du premier chunk, sur ses couches (ou sur la plate-forme du vide).
-        if let Some(y) = shared::sekai::flat_spawn_of(self.world.graine()) {
+        if let Some(y) = shared::sekai::flat_spawn_of(seed).filter(|_| terre == JAPON) {
             return [8.5, y as f64 + 1.05, 8.5];
         }
         // G15 : le monde-grotte : sur un sol de pierre, sous trois blocs d'air, sous son toit.
-        let seed = self.world.graine();
-        if seed.kind() == shared::sekai::GROTTE {
+        if seed.kind() == shared::sekai::GROTTE && terre == JAPON {
             for i in 0..400 {
                 let (x, z) = (8 + i * 13, 8 + (i * 7) % 31);
                 let d = shared::chikei::column_density(seed, x, z);
                 if let Some(y) = (40..shared::sekai::ROOF - 12).rev().find(|&y| d[y as usize] > 0.0 && (1..=3).all(|k| d[(y + k) as usize] <= 0.0)) {
-                    let chunk = gen::generate(0, seed, x >> 4, z >> 4);
+                    let chunk = gen::generate(terre, seed, x >> 4, z >> 4);
                     let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
                     if chunk.get(lx, y as usize, lz) == blocks::STONE && (1..=3).all(|k| chunk.get(lx, y as usize + k, lz) == blocks::AIR) {
                         return [x as f64 + 0.5, y as f64 + 1.05, z as f64 + 0.5];
@@ -8143,7 +8234,7 @@ impl Server {
             let (mut j, mut k, mut l, mut i1) = (0i32, 0i32, 0i32, -1i32);
             for _ in 0..121 {
                 if (-5..=5).contains(&j) && (-5..=5).contains(&k) {
-                    let chunk = gen::generate(0, seed, ccx + j, ccz + k);
+                    let chunk = gen::generate(terre, seed, ccx + j, ccz + k);
                     for lx in 0..16usize {
                         for lz in 0..16usize {
                             if let Some(y) = gen::respawn_y(|y| (chunk.get(lx, y, lz), chunk.m[shared::chunk::idx(lx, y, lz)])) {
@@ -8161,10 +8252,10 @@ impl Server {
         }
         for i in 0..400 {
             let (x, z) = (8 + i * 13, 8 + (i * 7) % 31);
-            let (h, _) = gen::column(self.world.graine(), x, z);
-            if h > self.world.graine().sea() + 1 && (h < 160 || clouds) {
+            let (h, _) = gen::column(seed, x, z);
+            if h > seed.sea() + 1 && (h < 160 || clouds) {
                 // Sur le sol nu : ni au sommet d'un arbre, ni sur un toit, ni au bord d'une grotte.
-                let chunk = gen::generate(0, self.world.graine(), x >> 4, z >> 4);
+                let chunk = gen::generate(terre, seed, x >> 4, z >> 4);
                 let (lx, lz, y) = ((x & 15) as usize, (z & 15) as usize, h as usize);
                 let ground = matches!(chunk.get(lx, y, lz), blocks::GRASS | blocks::SAND | blocks::SNOW | blocks::DIRT | blocks::STONE);
                 if ground && chunk.top(lx, lz) == Some(y) && y + 3 < H {

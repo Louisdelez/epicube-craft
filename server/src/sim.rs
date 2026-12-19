@@ -228,6 +228,12 @@ impl Server {
                     self.world.set(p, AIR, 0);
                 }
             }
+            // Voile d'un portail entre pays : de meme.
+            _ if shared::portail::mene(b).is_some() => {
+                if !self.voile_tient(p, b, m) {
+                    self.world.set(p, AIR, 0);
+                }
+            }
             // Tete de poussoir sans son corps, ou corps deploye sans sa tete.
             PISTON_HEAD => {
                 let body = add(p, shared::signal::neg(shared::signal::facing6(m)));

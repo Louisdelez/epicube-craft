@@ -184,7 +184,7 @@ pub fn name(kind: u8) -> &'static str {
     match kind {
         ARCHIPEL => "Grand archipel",
         KAMI => "Monde des kami",
-        SEUL_PAYS => "Un seul pays",
+        SEUL_PAYS => "Un seul biome",
         GROTTE => "Monde-grotte",
         NUAGES => "Monde des nuages",
         DEBOGAGE => "Grille de débogage",

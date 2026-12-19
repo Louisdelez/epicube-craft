@@ -25,7 +25,9 @@ pub struct Reglages {
     pub seed: String,
     /// Le type d'un monde neuf (`shared::sekai`), pour les modes qui gardent leur monde.
     pub kind: u8,
-    /// G15 : le pays du monde d'un seul pays (rang dans `shared::pays::ALL`).
+    /// Le pays ou la partie commence ; None : tire au hasard parmi ceux ou l'on peut vivre.
+    pub depart: Option<shared::terre::Terre>,
+    /// G15 : la contree du monde d'un seul biome (rang dans `shared::pays::ALL`).
     pub pays: u8,
     /// G71 : le texte des couches d'un monde tatami personnalise (vide : le prereglage tel quel).
     pub flat: String,
@@ -135,6 +137,7 @@ pub struct Row {
 pub enum Key {
     Seed,
     Kind,
+    Depart,
     Pays,
     Flat,
     Border,
@@ -205,6 +208,7 @@ impl Reglages {
             name: String::new(),
             seed: String::new(),
             kind: 0,
+            depart: None,
             pays: 0,
             flat: String::new(),
             border: 0,
@@ -250,6 +254,7 @@ impl Reglages {
                     "nom" => r.name = v.to_string(),
                     "graine" => r.seed = v.to_string(),
                     "type" => r.kind = v.parse::<u8>().unwrap_or(0).min(shared::sekai::COUNT - 1),
+                    "depart" => r.depart = shared::terre::depart(v),
                     "pays" => r.pays = v.parse::<u8>().unwrap_or(0) % shared::pays::ALL.len() as u8,
                     "couches" => r.flat = v.to_string(),
                     "bordure" => r.border = v.parse::<u32>().unwrap_or(0).min(MAX_BORDER),
@@ -297,10 +302,11 @@ impl Reglages {
 
     fn party_text(&self) -> String {
         format!(
-            "nom={}\ngraine={}\ntype={}\npays={}\ncouches={}\nbordure={}\nplaces={}\ninactivite={}\nliste_blanche_active={}\nliste_blanche={}\noperateurs={}\n",
+            "nom={}\ngraine={}\ntype={}\ndepart={}\npays={}\ncouches={}\nbordure={}\nplaces={}\ninactivite={}\nliste_blanche_active={}\nliste_blanche={}\noperateurs={}\n",
             one_line(&self.name),
             one_line(&self.seed),
             self.kind,
+            self.depart.and_then(shared::terre::nation).map_or("hasard", |n| n.mot),
             self.pays,
             one_line(&self.flat),
             self.border,
@@ -378,11 +384,15 @@ impl Reglages {
         // Le monde.
         push(WORLD, Key::Seed, "Graine", "Le même texte ou nombre donne le même monde. Vide : au hasard.", text(&self.seed, "Au hasard", 32));
         if mode.keep_world {
+            // Chaque pays de la liste (`terre::NATIONS`) ; celui qui est encore en chantier le dit.
+            let pays = std::iter::once("Aléatoire".to_string()).chain(shared::terre::NATIONS.iter().map(|n| if n.pret { n.nom.to_string() } else { format!("{} (en chantier)", n.nom) })).collect();
+            let v = self.depart.and_then(|d| shared::terre::NATIONS.iter().position(|n| n.terre == d)).map_or(0, |k| k + 1);
+            push(WORLD, Key::Depart, "Pays de départ", "Là où tout le monde commence, et renaît sans futon. Les portails mènent aux autres.", Ctl::Choice { v, names: pays });
             let kinds: Vec<String> = (0..shared::sekai::COUNT).map(|k| shared::sekai::name(k).to_string()).collect();
-            push(WORLD, Key::Kind, "Type de monde", "Ordinaire, grand archipel, kami, tatami, un seul pays…", Ctl::Choice { v: self.kind as usize, names: kinds });
+            push(WORLD, Key::Kind, "Type de monde", "Ordinaire, grand archipel, kami, tatami, un seul biome…", Ctl::Choice { v: self.kind as usize, names: kinds });
             if self.kind == shared::sekai::SEUL_PAYS {
                 let all: Vec<String> = shared::pays::ALL.iter().map(|p| p.name().to_string()).collect();
-                push(WORLD, Key::Pays, "Pays", "Le seul pays de ce monde.", Ctl::Choice { v: self.pays as usize % all.len(), names: all });
+                push(WORLD, Key::Pays, "Biome", "La seule contrée de ce monde.", Ctl::Choice { v: self.pays as usize % all.len(), names: all });
             }
             if let Some(f) = shared::sekai::flat(self.kind) {
                 let hint = shared::sekai::flat_text(f);
@@ -472,6 +482,7 @@ impl Reglages {
                 self.kind = (num as u8).min(shared::sekai::COUNT - 1);
                 self.flat.clear();
             }
+            Key::Depart => self.depart = (num as usize).checked_sub(1).and_then(|k| shared::terre::NATIONS.get(k)).map(|n| n.terre),
             Key::Pays => self.pays = (num as usize % shared::pays::ALL.len()) as u8,
             Key::Flat => self.flat = txt,
             Key::Border => self.border = num as u32,
@@ -585,6 +596,11 @@ mod tests {
         assert!(rows.iter().any(|r| r.key == Key::Command("tp")));
     }
 
+    /// Les choix du reglage « Pays de départ ».
+    fn rows_depart(r: &Reglages, m: &Mode) -> Vec<String> {
+        r.rows(m, &[], 0).into_iter().find_map(|x| if let (Key::Depart, Ctl::Choice { names, .. }) = (x.key, x.ctl) { Some(names) } else { None }).unwrap_or_default()
+    }
+
     #[test]
     fn settings_change_and_survive_the_files() {
         let m = survie();
@@ -596,10 +612,13 @@ mod tests {
         r.set(&m, &[], &Key::Protection, &number(16, 0, 512, 1, ""));
         r.set(&m, &[], &Key::Ops, &text("Ren, Aki", "", 400));
         r.set(&m, &[], &Key::Kind, &Ctl::Choice { v: shared::sekai::SEUL_PAYS as usize, names: vec![] });
+        assert!(rows_depart(&r, &m).len() > shared::terre::NATIONS.len() && r.depart.is_none(), "au hasard, sauf si l'on choisit");
+        r.set(&m, &[], &Key::Depart, &Ctl::Choice { v: 2, names: vec![] });
+        assert_eq!(r.depart, Some(shared::terre::NATIONS[1].terre));
         r.set(&m, &[], &Key::Border, &number(2000, 0, 1_000_000, 0, ""));
         assert_eq!(r.set(&m, &[], &Key::Visibility, &Ctl::Choice { v: 1, names: vec![] }), Some(1));
         let rows = r.rows(&m, &[], 0);
-        assert!(rows.iter().any(|x| x.key == Key::Pays), "le pays se montre pour un monde d'un seul pays");
+        assert!(rows.iter().any(|x| x.key == Key::Pays), "la contree se montre pour un monde d'un seul biome");
         assert!(rows.iter().find(|x| x.key == Key::Fly).unwrap().changed);
         // Extreme : la triche s'eteint.
         let mut hard = r.clone();

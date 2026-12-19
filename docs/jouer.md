@@ -7,7 +7,7 @@
 - **Jouer** : la liste des modes de jeu ; pour chacun, les parties à rejoindre et un « + » pour créer aussitôt la sienne, publique ou privée (voir [Jouer et serveurs](serveur.md)).
 - **Paramètres** : affichage, son, micro, performances, [textures et packs de ressources](ressources.md#textures), et les [extensions](extensions.md) (boussole, mini-carte, images par seconde et ping, vision nocturne, équipement), chacune avec son interrupteur.
 
-À la création d'un monde, vous réglez aussi le [mode de jeu](#modes-de-jeu), la [difficulté](#difficultés) et la **triche** (le droit de changer de mode et d'utiliser les commandes qui modifient la partie).
+À la création d'un monde, vous réglez aussi le [mode de jeu](#modes-de-jeu), la [difficulté](#difficultés) le **pays de départ** (au hasard, sauf si vous en [choisissez un](monde.md#les-pays-et-leurs-portails)) et la **triche** (le droit de changer de mode et d'utiliser les commandes qui modifient la partie).
 
 ## Commandes
 
@@ -229,11 +229,11 @@ Ne vont pas ensemble : les quatre protections ; Tranchant, Châtiment, Fléau, E
 
 ### Futon, mort et réapparition
 
-Le **futon** (trois fourrures d'une même couleur sur trois planches) existe en seize couleurs ; une teinture reteint un futon d'une autre couleur. Il se déroule sur deux cases : le pied là où l'on vise, le chevet une case plus loin devant soi. Il devient votre point de réapparition dès qu'on s'y couche, de jour comme de nuit. On n'y dort que la nuit (du soir à l'aube) ou pendant l'orage, et jamais quand un monstre rôde à moins de 8 blocs ; il faut être à trois blocs au plus, que personne n'y dorme déjà et qu'aucun bloc plein ne le couvre. Couché, l'écran s'assombrit ; au bout de cinq secondes, si tous les joueurs de la surface dorment (la règle `pourcentage_dormeurs`, 100 % au départ), la nuit passe : c'est l'aube du lendemain, et l'averse est partie. `Maj` ou `Échap` font se relever ; un coup réveille. Hors de la surface, le futon explose.
+Le **futon** (trois fourrures d'une même couleur sur trois planches) existe en seize couleurs ; une teinture reteint un futon d'une autre couleur. Il se déroule sur deux cases : le pied là où l'on vise, le chevet une case plus loin devant soi. Il devient votre point de réapparition dès qu'on s'y couche, de jour comme de nuit. On n'y dort que la nuit (du soir à l'aube) ou pendant l'orage, et jamais quand un monstre rôde à moins de 8 blocs ; il faut être à trois blocs au plus, que personne n'y dorme déjà et qu'aucun bloc plein ne le couvre. Couché, l'écran s'assombrit ; au bout de cinq secondes, si tous les joueurs du même pays dorment (la règle `pourcentage_dormeurs`, 100 % au départ), la nuit passe : c'est l'aube du lendemain, et l'averse est partie. `Maj` ou `Échap` font se relever ; un coup réveille. On dort dans chaque [pays](monde.md#les-pays-et-leurs-portails) ; à Yomi et à Takamagahara, le futon explose.
 
 On rebondit sur un futon (sauf accroupi), et il amortit la chute de moitié. La **natte goza** (trois bottes de wara en ligne en donnent quatre) est le couchage du voyageur : elle fait passer la nuit sans devenir le point de réapparition, et se défait quand on la quitte.
 
-À la mort, le chat dit ce qui l'a causée (« un oni terrasse Aiko », « Aiko tombe de trop haut », « Aiko a voulu nager dans la lave »…). On réapparaît à son futon s'il est encore là ; sinon, près du point d'apparition du monde, à 10 blocs au plus, sur un sol sûr.
+À la mort, le chat dit ce qui l'a causée (« un oni terrasse Aiko », « Aiko tombe de trop haut », « Aiko a voulu nager dans la lave »…). On réapparaît à son futon s'il est encore là, dans le pays où il est ; sinon, près du point d'apparition, dans le pays de départ, à 10 blocs au plus, sur un sol sûr.
 
 ### Remèdes et alambic
 

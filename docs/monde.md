@@ -241,13 +241,33 @@ Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et 
 - chaque face d'un bloc de champignon montre la **peau** (brune craquelée, rouge à pois blancs, crème pour le pied), ou la **chair** quand un bloc pareil la touche ; posé à la main, il montre sa chair à ses pareils, et eux à lui ;
 - dureté 0,2 à la hache, son de bois ; un **chapeau** rend de 0 à 2 champignons (rien sept fois sur neuf), le **pied** rien ; le Toucher de soie les rend tels quels ; au compost, 85 % pour les chapeaux, 65 % pour le pied.
 
+## Les pays et leurs portails
+
+La surface est un **pays** : le Japon. D'autres pays existent dans la même partie, chacun dans son monde (le plan du premier : [les USA](plan-usa.md)). Tout ce que l'on porte passe de l'un à l'autre. La terre des USA est encore nue : un relief, de l'herbe, la mer, et rien qui y naisse.
+
+**Ouvrir un portail.** Un cadre de **pierre de passage**, dressé comme un torii (2 × 3 à l'intérieur au moins, 21 × 21 au plus, les coins libres), puis un clic droit sur lui avec le **sceau** d'un pays : un voile à ses couleurs se lève. Le sceau ne s'use pas ; celui d'un autre pays change la destination.
+
+| Objet | Recette |
+|---|---|
+| Pierre de passage (quatre) | une poudre de reiseki, quatre lingots d'akagane aux coins, quatre pierres lisses aux côtés |
+| Sceau américain | un hōi-ban, quatre lingots d'akagane aux côtés, quatre plumes aux coins |
+| Sceau japonais | un hōi-ban, quatre lingots d'akagane aux côtés, quatre poudres de reiseki aux coins |
+
+**Le voyage.** Quatre secondes dans le voile (aucune en créatif ; les règles `delai_torii` et `delai_torii_creatif`), et l'on sort de l'autre côté, au même endroit de la carte : un pas ici vaut un pas là-bas. Au premier passage, le portail **jumeau** se bâtit, de même taille et de même sens. Les deux se connaissent : on revient toujours par celui d'où l'on est parti. Dans la roche, une petite salle se creuse ; en mer, un ponton de bois le porte ; au-dessus du vide ou de la lave, une dalle. Il n'écrase jamais une construction : il se décale, jusqu'à 32 blocs. Un jumeau cassé se rebâtit au passage suivant ; si les deux sont cassés, la paire s'oublie.
+
+**Ce qui passe** : le joueur, son sac, son armure, son shinbitsu, son expérience et ses effets ; sa monture et ses passagers, ses bêtes en laisse, ses compagnons debout à moins de 8 blocs ; un chariot ou une barque avec sa charge ; un objet jeté dans le voile. **Ce qui ne passe pas** : les projectiles, les monstres sans laisse, l'eau, la lave, le feu, un bloc poussé.
+
+**La vie d'un pays à l'autre.** Chaque pays a son heure (une demi-journée d'écart avec les USA) et sa météo. On dort dans chacun : la nuit passe quand tous les joueurs du même pays dorment, et l'autre pays change d'heure aussi. On réapparaît à son dernier futon, dans le pays où il est ; sans futon, dans le pays de départ. Le butin reste où l'on est mort. Le chat est commun ; la liste des joueurs (`Tab`) dit où est chacun dès que quelqu'un est ailleurs. Yomi et Takamagahara restent liés au Japon : un torii d'obsidienne ne s'allume pas aux USA.
+
+**Le pays de départ.** À la création d'un monde, le réglage « Pays de départ » est sur *Aléatoire* : la graine tire l'un des pays où l'on peut vivre. On peut aussi en choisir un. Un pays en chantier n'est pas dans le tirage, mais se choisit. Le pays de départ ne change plus ensuite ; les mondes d'avant ont commencé au Japon.
+
 ## Les trois mondes
 
 ### La surface
 
 Le monde de départ, avec son cycle du jour et de la nuit. Les créatures hostiles sortent la nuit et dans l'obscurité des grottes.
 
-**Les types de monde.** À la création d'une partie d'un mode sans fin, le bouton « Type de monde » (`shared/src/sekai.rs`) choisit, comme les types de monde de Minecraft : **Ordinaire** ; le **Grand archipel**, aux pays quatre fois plus grands ; le **Monde des kami**, aux montagnes démultipliées ; et le **monde tatami**, plat, en neuf préréglages : tatami classique (roche-mère, deux de terre, l'herbe), rêve du mineur (230 de pierre), monde des eaux (90 d'eau sur le sable, l'ardoise et la pierre), tatami de la surface, royaume de neige, puits sans fond (sans roche-mère), dunes et prêt pour les shikake (de sagan), et le vide céleste, où l'on apparaît sur une plate-forme de pierre de 33 sur 33. Le type reste au monde ; le Yomi et Takamagahara n'en changent pas.
+**Les types de monde.** À la création d'une partie d'un mode sans fin, le bouton « Type de monde » (`shared/src/sekai.rs`) choisit, comme les types de monde de Minecraft : **Ordinaire** ; le **Grand archipel**, aux pays quatre fois plus grands ; le **Monde des kami**, aux montagnes démultipliées ; **Un seul biome**, d'une contrée au choix ; et le **monde tatami**, plat, en neuf préréglages : tatami classique (roche-mère, deux de terre, l'herbe), rêve du mineur (230 de pierre), monde des eaux (90 d'eau sur le sable, l'ardoise et la pierre), tatami de la surface, royaume de neige, puits sans fond (sans roche-mère), dunes et prêt pour les shikake (de sagan), et le vide céleste, où l'on apparaît sur une plate-forme de pierre de 33 sur 33. Le type reste au monde ; le Yomi et Takamagahara n'en changent pas.
 
 **Le kyōkai.** La bordure réglable du monde (`shared/src/kyokai.rs`), comme celle de Minecraft : `/bordure fixer 500` en fait un carré de 500 blocs autour de son centre (`/bordure centre x z`), `/bordure fixer 50 600` le resserre en dix minutes, `/bordure ajouter 100 60` l'élargit. Son mur est un voile de shimenawa, bleu au repos, rouge quand il se resserre, vert quand il s'élargit ; on ne le franchit pas de l'intérieur, et l'on ne creuse ni ne pose rien au-delà. Qui se trouve dehors, plus loin que la marge (5 blocs, `/bordure marge`), perd 0,2 point par bloc de trop (`/bordure degats`) ; le bord de l'écran rougit à 5 blocs du mur, ou 15 secondes avant que le mur qui se resserre n'arrive (`/bordure alerte distance|temps`). Au Yomi, elle est huit fois plus petite.
 
@@ -738,7 +758,7 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 ## L'orientation : hōi-ban, wadokei, tōmegane
 
-Le **hōi-ban** (quatre lingots de fer autour d'une poudre de volt) montre le point d'apparition du monde, à la surface ; à Yomi ou au Zénith, son aiguille s'affole. Frotté d'un clic droit contre une **jishaku-ishi** (huit pierres d'ishigaki sculptées autour d'un lingot de fer), il s'y aimante et montre cette pierre, dans le monde où elle est ; d'une pile, un seul s'aimante. Si la pierre disparaît, l'aiguille s'affole (le hōi-ban garde le souvenir de la place). La **boussole des âmes** (huit éclats de hibiki autour d'un hōi-ban) montre le lieu de sa dernière mort, dans le monde où l'on est mort.
+Le **hōi-ban** (quatre lingots de fer autour d'une poudre de volt) montre le point d'apparition, dans le pays de départ ; dans un autre pays, à Yomi ou à Takamagahara, son aiguille s'affole. Frotté d'un clic droit contre une **jishaku-ishi** (huit pierres d'ishigaki sculptées autour d'un lingot de fer), il s'y aimante et montre cette pierre, dans le monde où elle est ; d'une pile, un seul s'aimante. Si la pierre disparaît, l'aiguille s'affole (le hōi-ban garde le souvenir de la place). La **boussole des âmes** (huit éclats de hibiki autour d'un hōi-ban) montre le lieu de sa dernière mort, dans le monde où l'on est mort.
 
 Le **wadokei** (quatre lingots d'or autour d'une poudre de volt) a une seule aiguille sur un cadran aux douze heures, midi en haut et la nuit en bas ; il ne marche qu'à la surface.
 

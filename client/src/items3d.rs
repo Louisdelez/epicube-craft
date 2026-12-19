@@ -389,7 +389,8 @@ pub fn ids() -> Vec<shared::items::Id> {
         .chain(items::ARMOR_BASE..items::ARMOR_END)
         .chain(items::EXTRA_BASE..items::EXTRA_END)
         .chain(items::wood_funes())
-        .chain(items::LATE_BASE..items::LATE_END)
+        // Les sceaux des pays se montrent par leur dessin, comme les objets des mods : leur texture n'est pas dans l'atlas.
+        .chain((items::LATE_BASE..items::LATE_END).filter(|id| shared::portail::icon(*id).is_none()))
         .collect()
 }
 
@@ -575,8 +576,56 @@ fn rect(o: (usize, usize), x0: f32, y0: f32, x1: f32, y1: f32) -> [f32; 4] {
 pub fn extrude(img: &Img, id: shared::items::Id) -> Model {
     let o = tile_origin(id);
     let k = TILE / N;
+    epaissir(o, |x, y| img.0[((o.1 + y * k) * AT + o.0 + x * k) * 4 + 3] > 127)
+}
+
+/// Le modele d'un objet : celui du jeu, ou celui que l'on tire du dessin d'un objet de pays ou de mod.
+pub enum Forme<'a> {
+    Jeu(&'a Model),
+    Dessin(std::sync::Arc<Model>),
+}
+
+impl std::ops::Deref for Forme<'_> {
+    type Target = Model;
+    fn deref(&self) -> &Model {
+        match self {
+            Forme::Jeu(m) => m,
+            Forme::Dessin(m) => m,
+        }
+    }
+}
+
+/// Le modele de l'objet `id`. Un objet de pays ou de mod n'en a pas d'avance : son dessin prend de l'epaisseur la
+/// premiere fois qu'on le voit hors d'une case. None : un bloc plein, ou un objet sans modele.
+pub fn forme(shapes: &Shapes, id: shared::items::Id) -> Option<Forme<'_>> {
+    type Dessins = HashMap<(shared::blocks::Tile, u16, u32), std::sync::Arc<Model>>;
+    static DESSINS: std::sync::Mutex<Option<Dessins>> = std::sync::Mutex::new(None);
+    if let Some(m) = shapes.get(&id) {
+        return Some(Forme::Jeu(m));
+    }
+    let tile = items::icon(id);
+    if id == 0 || shared::blocks::is_block_item(id) || crate::pages::fixe(tile) {
+        return None;
+    }
+    // Sa case de l'atlas peut changer de place, et un autre mod prendre son numero : le modele suit.
+    let (place, edition) = (crate::pages::place(tile), shared::mods::edition());
+    let mut d = DESSINS.lock().unwrap_or_else(|e| e.into_inner());
+    let d = d.get_or_insert_with(HashMap::new);
+    if d.len() > 512 {
+        d.clear();
+    }
+    let m = d.entry((tile, place, edition)).or_insert_with(|| {
+        let px = crate::pages::pixels(tile);
+        let k = TILE / N;
+        let o = ((place as usize % 32) * TILE, (place as usize / 32) * TILE);
+        std::sync::Arc::new(epaissir(o, |x, y| px[(y * k * TILE + x * k) * 4 + 3] > 127))
+    });
+    Some(Forme::Dessin(m.clone()))
+}
+
+/// Un dessin de la case qui commence en `o` de l'atlas, en volume : ses pixels `solid`, en grands rectangles.
+fn epaissir(o: (usize, usize), solid: impl Fn(usize, usize) -> bool) -> Model {
     let n = N as f32;
-    let solid = |x: usize, y: usize| img.0[((o.1 + y * k) * AT + o.0 + x * k) * 4 + 3] > 127;
     let mut used = [[false; N]; N];
     let mut model = Model::default();
     for y in 0..N {

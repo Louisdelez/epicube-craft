@@ -12,7 +12,7 @@ use std::io::{self, Read, Write};
 /// Bit du genre d'un projectile (`ServerMsg::ProjSpawn`) deja fiche dans un bloc.
 pub const PLANTED: u32 = 1 << 31;
 
-pub const PROTOCOL_VERSION: u32 = 58;
+pub const PROTOCOL_VERSION: u32 = 59;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -809,7 +809,7 @@ pub enum ServerMsg {
     /// Une fusee hanabi eclate en `pos` : ses etoiles (`hanabi::Star::code`), une gerbe chacune.
     Hanabi { pos: [f64; 3], stars: Vec<u64> },
     /// Ce que montrent les aiguilles : le point d'apparition du monde, le lieu de la derniere mort (x, y, z, monde).
-    Bearings { spawn: [i32; 3], death: Option<[i32; 4]> },
+    Bearings { spawn: [i32; 3], terre: crate::terre::Terre, death: Option<[i32; 4]> },
     /// Une fusee attachee a la robe de `who` la pousse encore tant de ticks.
     HanabiBoost { who: u32, ticks: u16 },
     /// Des motifs de fusees (cle, etoiles), pour les decrire.
@@ -835,7 +835,7 @@ pub enum ServerMsg {
     /// Le pouls : le client repond `Pong` avec le meme numero, d'ou sa latence.
     Ping { n: u32 },
     /// La liste des joueurs (`Tab`) : nom, plateforme, latence en ms (-1 : inconnue), mode de jeu.
-    Tab { players: Vec<(String, u8, i32, u8)> },
+    Tab { players: Vec<(String, u8, i32, u8, crate::terre::Terre)> },
     /// Titres de /titre : genre (voir `titles`), texte, et pour `TIMES` les durees (apparition, maintien, depart)
     /// en ticks.
     Titles { kind: u8, text: String, times: [u16; 3] },

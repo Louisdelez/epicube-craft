@@ -344,7 +344,7 @@ impl Server {
     }
 
     fn world_source(&self) -> Source {
-        Source { who: None, pos: self.spawn, rot: [0.0; 2], dim: 0, eyes: false }
+        Source { who: None, pos: self.spawn, rot: [0.0; 2], dim: self.naissance, eyes: false }
     }
 
     fn run_tag_from_world(&mut self, tag: &str) {

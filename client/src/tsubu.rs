@@ -488,6 +488,15 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                 puff(pos, Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5) * 1.0, 0.6 + r() * 0.8, PORTAL, 0.0);
             }
         }
+        // Celui d'un portail entre pays : quatre bribes de son etoffe.
+        _ if shared::portail::mene(b).is_some() => {
+            if let Some(tile) = shared::portail::tile(b) {
+                for _ in 0..4 {
+                    let pos = p.as_vec3() + Vec3::new(r(), r(), r());
+                    puff(pos, Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5) * 1.0, 0.6 + r() * 0.8, tile, 0.0);
+                }
+            }
+        }
         // Le portail celeste (celui de l'End) : une fumee a sa surface.
         bk::ZENITH_PORTAL => {
             puff(p.as_vec3() + Vec3::new(r(), 0.8, r()), Vec3::ZERO, 0.8, SMOKE, -0.2);

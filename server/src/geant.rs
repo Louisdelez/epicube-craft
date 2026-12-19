@@ -76,7 +76,7 @@ fn seul() {
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(objet(99_999));
         srv.spawn_skin(shared::mobs::COW, CENT_MILLE, Vec3::new(8.5, 201.0, 8.5), 0.0, 25.0);
         // Mille mondes declares ; un seul visite, un seul de plus en memoire.
-        assert_eq!(shared::terre::toutes().len(), 3 + MONDES as usize);
+        assert_eq!(shared::terre::toutes().len(), shared::terre::NATIONS.len() + 2 + MONDES as usize, "les pays, Yomi, Takamagahara, et les mille");
         let avant = srv.opened().len();
         srv.travel(1, autre);
         assert_eq!((srv.clients[&1].dim, srv.opened().len()), (autre, avant + 1));

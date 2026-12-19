@@ -1278,7 +1278,7 @@ fn api(id: &str, state: &Rc<RefCell<State>>, scale: &Rc<Cell<f32>>, next: &Rc<Re
                 eop::PLAYERS => app
                     .tab
                     .iter()
-                    .flat_map(|(name, platform, ping, mode)| [Val::Str(name.clone()), Val::Num(*ping as f64), Val::Num(*mode as f64), Val::Num(*platform as f64)])
+                    .flat_map(|(name, platform, ping, mode, _)| [Val::Str(name.clone()), Val::Num(*ping as f64), Val::Num(*mode as f64), Val::Num(*platform as f64)])
                     .collect(),
                 eop::TARGET => app.target_vals(),
                 eop::LOAD => crate::ext_monde::store_get(&mut io.stores.borrow_mut(), &id, &app.place, a)?,

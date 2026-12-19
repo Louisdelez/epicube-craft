@@ -673,15 +673,15 @@ fn mesh_body(mut out: MeshData, bl: &[B], me: &[u8], sky: &[u8], blk: &[u8], wet
                 match sh {
                     // Une banniere se dessine a chaque image, avec son etoffe qui ondule (voir `nobori`).
                     Shape::None | Shape::Banner | Shape::Sign => {}
-                    Shape::Cube if b == ABYSS_PORTAL && m & 2 != 0 => {
-                        // Voile d'un torii allume : une lame translucide au milieu du cadre.
+                    Shape::Cube if shared::portail::voile(b, m) => {
+                        // Voile d'un torii allume, ou d'un portail entre pays : une lame translucide au milieu du cadre.
                         let corners = if m & 1 == 0 { FACES[4].1 } else { FACES[0].1 };
                         let mut pos = [[0f32; 3]; 4];
                         for (n, c) in corners.iter().enumerate() {
                             pos[n] = if m & 1 == 0 { [wx + c[0], wy + c[1], wz + 0.5] } else { [wx + 0.5, wy + c[1], wz + c[2]] };
                         }
                         let glow = [own[0], 200, 0, 0];
-                        quad(&mut out.tv, &mut out.ti, pos, t::VEIL, [[255, 255, 255, 200]; 4], [glow; 4]);
+                        quad(&mut out.tv, &mut out.ti, pos, shared::portail::tile(b).unwrap_or(t::VEIL), [[255, 255, 255, 200]; 4], [glow; 4]);
                     }
                     Shape::Cube if b == KAMA => {
                         // Kama : quatre pieds, le fond, quatre parois, puis le contenu a (6 + 3 x niveau) / 16.
@@ -1424,7 +1424,8 @@ mod tests {
         let (img, ..) = crate::build_assets();
         let at = crate::atlas::AT as f32;
         let mut holes = Vec::new();
-        for b in shared::blocks::base_ids().filter(|&b| b != AIR) {
+        // Les textures des pays n'ont pas de case dans cet atlas : leur essai est dans `pixel_pays`.
+        for b in shared::blocks::base_ids().filter(|&b| b != AIR && crate::pages::fixe(tile(b, 0, 0))) {
             let mut chunks = HashMap::new();
             for cz in -1..2 {
                 for cx in -1..2 {

@@ -107,7 +107,7 @@ impl Server {
         }
         if let Some(c) = self.clients.get_mut(&id) {
             c.home = None;
-            c.home_dim = shared::terre::JAPON;
+            c.home_dim = self.naissance;
         }
         self.info(id, "Votre tōrō de rappel est vide, ou il a disparu");
         None

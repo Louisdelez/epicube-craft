@@ -28,7 +28,8 @@ pub struct Dials {
     pub pos: [f64; 3],
     pub yaw: f64,
     pub dim: shared::terre::Terre,
-    pub spawn: [i32; 3],
+    /// Le point d'apparition, et son pays.
+    pub spawn: ([i32; 3], shared::terre::Terre),
     pub death: Option<[i32; 4]>,
     pub time: f64,
     pub t: f64,

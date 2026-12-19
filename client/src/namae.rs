@@ -286,6 +286,8 @@ const WORDS: &[(&str, &str, &str)] = &[
 
 /// Les adjectifs, qui suivent le nom en français : (français, anglais, japonais écrit devant le nom).
 const ADJS: &[(&str, &str, &str)] = &[
+    ("américain", "American", "アメリカの"),
+    ("japonais", "Japanese", "日本の"),
     ("blanc", "White", "白色の"),
     ("blanche", "White", "白色の"),
     ("bleu", "Blue", "青色の"),

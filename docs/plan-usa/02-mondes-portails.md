@@ -3,6 +3,8 @@
 > Un monde par pays, dans la même partie. On passe de l'un à l'autre par un portail, avec tout son sac, et on revient par le même.
 >
 > Un mot sur les noms : dans le code, `pays` désigne déjà les biomes. Ici, « pays » veut dire Japon ou USA. Le code dira `terre`, et les biomes s'appellent « contrées ».
+>
+> **Les lots P1 à P11 sont programmés.** Le joueur lit l'essentiel dans [Le monde](../monde.md#les-pays-et-leurs-portails). Les lignes de code citées plus bas sont celles d'avant les travaux.
 
 ## 1. Ce que le joueur vit
 
@@ -128,5 +130,13 @@ Le plan Astral du 17 décembre n'est pas commencé, et il touche les mêmes endr
 | **P9** | Cartes, boussoles, liste des joueurs, F3, extensions, relectures | P5 | aucune ne dit « Surface » aux USA |
 | **P10** | L'écran de voyage : fondu, nom du pays, musique d'arrivée | P5, L7 | pas d'image figée pendant le chargement |
 | **P11** | Le pays de naissance : tirage au hasard par défaut, réglage « Pays de départ » à la création, option du serveur, « Un seul pays » renommé « Un seul biome » (`client/src/reglages.rs`, `shared/src/rules.rs`, `find_spawn` et `spawn_spot` du serveur) | P7 | sur mille graines, chaque pays disponible sort à parts égales ; un pays choisi sort toujours ; un vieux monde reste au Japon ; on meurt sans lit et on renaît dans le bon pays |
+
+**Les choix faits en programmant :**
+
+- Le sceau japonais se fait d'un hōi-ban, de quatre lingots d'akagane et de quatre poudres de reiseki : rien que des matières communes à tous les pays.
+- Les USA n'entrent pas encore dans le tirage du pays de départ : ils y viendront à la fin de l'étape 3, quand on pourra y vivre. On peut déjà les choisir ; la liste les dit « en chantier ».
+- Aucune créature ne naît aux USA tant que l'étape 3 n'a pas apporté les siennes.
+- Si tout est bâti à 32 blocs à la ronde, le jumeau se pose au-dessus, sur sa dalle.
+- À l'arrivée, l'écran reste fermé, dans la couleur du pays, jusqu'à ce que les abords soient là (8 secondes au plus). Les USA jouent pour l'instant la musique du jour.
 
 **À la fin de P6, l'idée se juge en jeu**, avant de créer le moindre contenu américain.

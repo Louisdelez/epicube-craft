@@ -94,7 +94,7 @@ pub fn tab_of(id: Id) -> u8 {
 }
 
 /// Les blocs que l'on trouve tels quels dans la nature : terre, roches, minerais, bois, feuillages, plantes.
-fn natural(b: B) -> bool {
+pub fn natural(b: B) -> bool {
     use blocks::*;
     crate::woods::is_log(b)
         || crate::woods::is_leaves(b)

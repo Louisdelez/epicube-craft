@@ -448,7 +448,8 @@ fn is_creature(kind: shared::mobs::Espece) -> bool {
 impl Server {
     /// Un tick de naissances naturelles (monde d'en haut).
     pub(crate) fn natural_spawn(&mut self) {
-        if !self.spawning || shared::terre::vide(self.dim) || !self.game.on(shared::gamerules::SPAWN_MOBS) {
+        // Un pays encore en chantier n'a pas ses animaux.
+        if !self.spawning || shared::terre::sol(self.dim).is_some() || shared::terre::vide(self.dim) || !self.game.on(shared::gamerules::SPAWN_MOBS) {
             return;
         }
         // Les chunks neufs : un troupeau une fois sur dix.

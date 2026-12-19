@@ -48,6 +48,9 @@ enum Facon {
     Compresse,
     /// Tel quel, en gardant la version en place sous `.prec` (`ecrire_en_gardant`).
     EnGardant,
+    /// Le journal d'un ensemble de fichiers (`fin_ensemble`), puis sa fin : tout est ecrit, il s'efface.
+    Journal,
+    FinJournal,
 }
 
 /// Les fichiers a ecrire, dans l'ordre, et si une ecriture est en cours (une seule a la fois).
@@ -77,6 +80,8 @@ fn ecrire_la_file() {
         let ecrit = match z {
             Facon::Compresse => ecrire(&path, &shared::chunk::wire(&octets)),
             Facon::EnGardant => ecrire_en_gardant(&path, &octets),
+            Facon::Journal => ecrire_vraiment(&path, &octets),
+            Facon::FinJournal => fs::remove_file(path.with_extension(JOURNAL)),
         };
         if let Err(e) = ecrit {
             eprintln!("Echec de l'ecriture de {} : {e}", path.display());
@@ -108,7 +113,96 @@ pub fn ecrire_chunk_copie_plus_tard(path: PathBuf, c: shared::chunk::Chunk) {
 /// copie l'ancienne version et force la nouvelle (le monde et ses creatures : 200 ms d'un tick a chaque
 /// sauvegarde). A ne lire qu'avec `lire` ou `lire_seulement`, qui voient la version en attente.
 pub fn ecrire_en_gardant_plus_tard(path: PathBuf, data: Vec<u8>) {
+    let reste = ENSEMBLE.with_borrow_mut(|e| match e {
+        Some(v) => {
+            v.push((path.clone(), data));
+            None
+        }
+        None => Some(data),
+    });
+    let Some(data) = reste else { return };
     confier(path, Contenu::Octets(Arc::new(data)), Facon::EnGardant);
+}
+
+/// Ce que porte le nom du journal d'un ensemble.
+const JOURNAL: &str = "journal";
+
+thread_local! {
+    /// Entre `debut_ensemble` et `fin_ensemble` : les fichiers precieux confies par ce fil.
+    static ENSEMBLE: std::cell::RefCell<Option<Vec<(PathBuf, Vec<u8>)>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Ce que `ecrire_en_gardant_plus_tard` recevra jusqu'a `fin_ensemble` ira sur le disque d'un seul bloc : tout, ou
+/// rien. Une bete qui passe d'un monde a l'autre change deux fichiers : sans cela, un arret entre les deux la perdrait,
+/// ou la doublerait.
+pub fn debut_ensemble() {
+    ENSEMBLE.with_borrow_mut(|e| {
+        e.get_or_insert_default();
+    });
+}
+
+/// Confie l'ensemble au fil d'ecriture. Tout s'ecrit d'abord dans un journal, pose d'un seul geste dans `dir` ; puis
+/// chaque fichier a sa place ; puis le journal s'efface. Un arret en chemin, et `reprendre` finit le travail.
+pub fn fin_ensemble(dir: &Path) {
+    let fichiers = ENSEMBLE.with_borrow_mut(Option::take).unwrap_or_default();
+    static NUMERO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let contenu: Option<Vec<(Vec<String>, &[u8])>> = fichiers.iter().map(|(p, d)| Some((noms(p.strip_prefix(dir).ok()?)?, d.as_slice()))).collect();
+    let journal = contenu.filter(|c| c.len() > 1).and_then(|c| bincode::serialize(&c).ok());
+    // Deux ensembles ne se melangent pas : chacun a son journal, et le premier est efface avant que le second naisse.
+    let nom = dir.join(format!("passage-{}", NUMERO.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let pose = journal.is_some();
+    if let Some(j) = journal {
+        confier(nom.with_extension(JOURNAL), Contenu::Octets(Arc::new(j)), Facon::Journal);
+    }
+    for (p, d) in fichiers {
+        confier(p, Contenu::Octets(Arc::new(d)), Facon::EnGardant);
+    }
+    if pose {
+        confier(nom.with_extension("fin"), Contenu::Octets(Arc::default()), Facon::FinJournal);
+    }
+}
+
+/// Les dossiers et le nom d'un chemin ordinaire, sans racine ni retour en arriere.
+fn noms(p: &Path) -> Option<Vec<String>> {
+    p.components().map(|c| match c {
+        std::path::Component::Normal(n) => n.to_str().map(str::to_string),
+        _ => None,
+    }).collect()
+}
+
+/// A l'ouverture d'une partie, avant d'en lire quoi que ce soit : si l'ecriture d'un ensemble a ete coupee, la finir.
+pub fn reprendre(dir: &Path) {
+    // Une partie que l'on rouvre aussitot ecrit peut-etre encore : ses ecritures d'abord.
+    while en_attente().fichiers.lock().unwrap_or_else(|e| e.into_inner()).keys().any(|p| p.starts_with(dir)) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let Ok(liste) = fs::read_dir(dir) else { return };
+    let mut journaux: Vec<PathBuf> = liste.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == JOURNAL)).collect();
+    journaux.sort();
+    for j in journaux {
+        let lu = fs::read(&j).ok().and_then(|d| bincode::deserialize::<Vec<(Vec<String>, Vec<u8>)>>(&d).ok());
+        // Une partie peut venir d'ailleurs : son journal n'ecrit que dans son dossier.
+        let sains = lu.filter(|l| l.iter().all(|(n, _)| !n.is_empty() && noms(&n.iter().collect::<PathBuf>()).as_ref() == Some(n)));
+        let Some(fichiers) = sains else {
+            mettre_de_cote(&j);
+            continue;
+        };
+        let mut fini = true;
+        for (n, d) in fichiers {
+            let cible = n.iter().fold(dir.to_path_buf(), |p, n| p.join(n));
+            if let Some(parent) = cible.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if let Err(e) = ecrire_en_gardant(&cible, &d) {
+                eprintln!("Echec de la reprise de {} : {e}", cible.display());
+                fini = false;
+            }
+        }
+        if fini {
+            eprintln!("Sauvegarde interrompue : terminee avec {}", j.display());
+            let _ = fs::remove_file(&j);
+        }
+    }
 }
 
 fn confier(path: PathBuf, data: Contenu, z: Facon) {
@@ -320,6 +414,38 @@ mod tests {
         attendre();
         assert_eq!(fs::read(&f).unwrap(), b"ok recent");
         assert_eq!(fs::read(voisin(&f, "prec")).unwrap(), b"ok ancien");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Le journal d'un ensemble coupe en route remet chaque fichier a sa version, et s'efface ; celui qui vise hors de
+    /// la partie est mis de cote sans rien ecrire.
+    #[test]
+    fn un_ensemble_coupe_en_route_se_termine() {
+        let d = dossier("ensemble");
+        ecrire(&d.join("monde.bin"), b"ok vache ici").unwrap();
+        ecrire(&d.join("monde_d4.bin"), b"ok rien").unwrap();
+        debut_ensemble();
+        ecrire_en_gardant_plus_tard(d.join("monde.bin"), b"ok rien".to_vec());
+        ecrire_en_gardant_plus_tard(d.join("monde_d4.bin"), b"ok vache la-bas".to_vec());
+        assert_eq!(fs::read(d.join("monde.bin")).unwrap(), b"ok vache ici", "rien ne s'ecrit avant la fin de l'ensemble");
+        fin_ensemble(&d);
+        attendre();
+        assert_eq!(fs::read(d.join("monde.bin")).unwrap(), b"ok rien");
+        assert_eq!(fs::read(d.join("monde_d4.bin")).unwrap(), b"ok vache la-bas");
+        assert!(!fs::read_dir(&d).unwrap().flatten().any(|e| e.path().extension().is_some_and(|x| x == JOURNAL)), "le journal s'efface");
+        // Coupe apres le premier fichier.
+        let j = |l: &[(&[&str], &[u8])]| bincode::serialize(&l.iter().map(|(n, d)| (n.iter().map(|s| s.to_string()).collect::<Vec<_>>(), d.to_vec())).collect::<Vec<_>>()).unwrap();
+        fs::write(d.join("passage-7.journal"), j(&[(&["monde.bin"], b"ok vache ici"), (&["monde_d4.bin"], b"ok rien"), (&["joueurs", "a.bin"], b"ok a")])).unwrap();
+        fs::write(d.join("monde.bin"), b"ok vache ici").unwrap();
+        reprendre(&d);
+        assert_eq!(fs::read(d.join("monde.bin")).unwrap(), b"ok vache ici");
+        assert_eq!(fs::read(d.join("monde_d4.bin")).unwrap(), b"ok rien");
+        assert_eq!(fs::read(d.join("joueurs/a.bin")).unwrap(), b"ok a");
+        assert!(!d.join("passage-7.journal").exists());
+        fs::write(d.join("passage-8.journal"), j(&[(&["..", "dehors.bin"], b"ok"), (&["monde.bin"], b"ok faux")])).unwrap();
+        reprendre(&d);
+        assert_eq!(fs::read(d.join("monde.bin")).unwrap(), b"ok vache ici");
+        assert!(!d.parent().unwrap().join("dehors.bin").exists());
         let _ = fs::remove_dir_all(&d);
     }
 
