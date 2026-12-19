@@ -61,6 +61,7 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 | [Compiler et distribuer](docs/compiler.md) | compilation par système, empaquetage, tests, mesure des performances |
 | [Architecture](docs/architecture.md) | organisation du code, protocole, rendu, formats de sauvegarde |
 | [Parité avec Minecraft](docs/parite-minecraft.md) | inventaire complet face à Minecraft 26.3, et l'ordre des chantiers |
+| [Plan du monde des USA](docs/plan-usa.md) | un monde par pays relié par des portails, aucune limite de contenu, les USA en détail ; rien n'est encore programmé |
 
 ![Les objets du jeu](docs/images/objets.png)
 
