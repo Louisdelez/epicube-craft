@@ -74,6 +74,28 @@ Aujourd'hui **seuls les joueurs passent un portail** (`server/src/realms.rs:177`
 
 ★ : choix proposé, voir [les décisions](../plan-usa.md#les-décisions-à-prendre).
 
+### Où l'on naît
+
+**Par défaut, c'est le hasard.** Quand on crée un monde, le jeu tire au sort le pays où l'aventure commence : aujourd'hui le Japon ou les USA, plus tard n'importe lequel des pays disponibles, tous à chances égales.
+
+**Un réglage permet de choisir.** Dans les paramètres du monde, avant de créer la partie, la ligne « Pays de départ » propose : *Aléatoire* (déjà choisi), *Japon*, *USA*, puis chaque pays qui s'ajoutera. Elle se remplit toute seule depuis la liste des pays.
+
+| Cas | Règle |
+|---|---|
+| Plusieurs joueurs | un seul tirage par monde : tous naissent dans le même pays, donc ensemble |
+| Même graine | même pays tiré : partager une graine partage aussi le départ |
+| Après la création | le pays est écrit dans la sauvegarde et ne change plus, même quand de nouveaux pays sortent |
+| Mort sans lit | on réapparaît dans son pays de naissance |
+| Monde déjà existant | il reste né au Japon |
+| Pays encore en chantier | il n'entre pas dans le tirage. Les USA y entrent à la fin de l'étape 3, quand on peut vraiment y vivre |
+| Yomi, Takamagahara | jamais dans la liste : ce ne sont pas des pays |
+| Serveur dédié | la même option, au lancement et dans le fichier de règles |
+| Mini-jeux | rien ne change |
+
+À l'arrivée, le nom du pays s'affiche en grand. On rejoint les autres pays par un portail, quel que soit celui du départ : chaque sceau se fabrique avec des matières communes.
+
+**Un mot à changer dans les réglages.** Le type de monde « Un seul pays » désigne aujourd'hui un seul **biome**. À côté de « Pays de départ », il tromperait tout le monde : il devient « Un seul biome ».
+
 ## 3. Dans le code
 
 **Une fiche par pays.** `shared/src/terre.rs` porte la liste des mondes. Chaque ligne dit : son nom, son sceau, ses couleurs, son décalage d'heure, s'il a un ciel, une nuit, une météo et des lits, puis son générateur, ses naissances, ses villages, ses butins et ses musiques. **Ajouter un pays, c'est ajouter une ligne et son contenu**, sans toucher au reste.
@@ -105,6 +127,6 @@ Le plan Astral du 17 décembre n'est pas commencé, et il touche les mêmes endr
 | **P8** | Heure décalée et météo par pays | P5 | nuit d'un côté, jour de l'autre ; il pleut d'un seul côté |
 | **P9** | Cartes, boussoles, liste des joueurs, F3, extensions, relectures | P5 | aucune ne dit « Surface » aux USA |
 | **P10** | L'écran de voyage : fondu, nom du pays, musique d'arrivée | P5, L7 | pas d'image figée pendant le chargement |
-| **P11** | Choisir son pays de départ quand on crée une partie : le Japon par défaut, ou les USA | P7 | une partie commence aux USA ; le Japon s'y rejoint par un portail |
+| **P11** | Le pays de naissance : tirage au hasard par défaut, réglage « Pays de départ » à la création, option du serveur, « Un seul pays » renommé « Un seul biome » (`client/src/reglages.rs`, `shared/src/rules.rs`, `find_spawn` et `spawn_spot` du serveur) | P7 | sur mille graines, chaque pays disponible sort à parts égales ; un pays choisi sort toujours ; un vieux monde reste au Japon ; on meurt sans lit et on renaît dans le bon pays |
 
 **À la fin de P6, l'idée se juge en jeu**, avant de créer le moindre contenu américain.

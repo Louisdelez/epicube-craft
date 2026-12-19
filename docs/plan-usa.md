@@ -11,7 +11,8 @@
 - **Les USA sont un pays entier** : 48 contrées, de l'Atlantique au Pacifique, 14 arbres, une quarantaine de bêtes, 19 créatures de légende, 12 sortes de villages, 8 fêtes, une quarantaine de plats.
 - **Les pays ont besoin l'un de l'autre, sans se bloquer.** 30 recettes demandent des matières des deux, et se font n'importe où. Chaque pays seul reste un jeu complet.
 - **87 lots, en six étapes.** Dès la troisième, on joue dans une première Amérique.
-- **Douze décisions** à prendre, chacune avec un conseil. Sans réponse, le conseil s'applique.
+- **On naît n'importe où.** Le pays de départ est tiré au hasard, sauf si on le choisit en créant le monde.
+- **Douze décisions**, chacune avec un conseil ; la 12 est déjà prise. Sans réponse, le conseil s'applique.
 
 ## Ce qui est demandé, et ce que fait le plan
 
@@ -23,6 +24,7 @@
 | On garde équipement et objets | Tout passe, et tout objet marche dans tout pays | [02](plan-usa/02-mondes-portails.md), [06](plan-usa/06-objets.md) |
 | Un portail au Japon crée le même aux USA, et on rentre par lui | Deux portails jumeaux, de même taille et de même sens, qui se connaissent | [02](plan-usa/02-mondes-portails.md) |
 | Plus tard, un portail par pays | Un sceau par pays choisit la destination | [02](plan-usa/02-mondes-portails.md) |
+| On naît dans un pays au hasard, ou dans celui qu'on choisit à la création du monde | Le réglage « Pays de départ », sur *Aléatoire* par défaut ; la liste grandit avec les pays | [02](plan-usa/02-mondes-portails.md) |
 | Des blocs et objets parfois différents, parfois non | Une base commune, plus ce qui est propre au pays | [03](plan-usa/03-terre.md), [06](plan-usa/06-objets.md) |
 | Certains objets demandent des matières d'un autre pays, mais se font partout | 30 recettes croisées | [06](plan-usa/06-objets.md) |
 | Des animaux différents | Une quarantaine de bêtes ; on peut emmener celles qu'on élève | [04](plan-usa/04-vivant.md) |
@@ -91,7 +93,7 @@ On peut s'arrêter après chaque étape : le jeu reste entier.
 | 9 | Faire relire la partie sur les nations ? | Oui, avant toute publication | Ce sont des peuples vivants |
 | 10 | Quelle monnaie ? | Le dollar d'argent, changé un pour un contre le koban | Chaque pays a la sienne, sans perte |
 | 11 | Le kuzu envahit-il vraiment ? | Oui, avec une portée limitée | C'est drôle et vrai, sans ruiner une base |
-| 12 | Peut-on commencer une partie aux USA ? | Oui, le Japon restant le choix par défaut | Un pays qui ne se joue pas seul n'est pas fini |
+| 12 | Où commence une partie ? | **Décidé par Louis** : pays tiré au hasard, sauf si l'on en choisit un dans les paramètres du monde | Chaque nouvelle partie est une surprise, et on garde le choix |
 
 ## Ce qui revient à Louis
 

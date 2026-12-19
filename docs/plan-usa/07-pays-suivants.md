@@ -37,7 +37,7 @@ Un pays est prêt à programmer quand chaque ligne a sa réponse.
 
 ## Les règles qui valent pour tous
 
-1. **Un pays seul est un jeu complet.** On peut y commencer et y vivre sans en visiter d'autre.
+1. **Un pays seul est un jeu complet.** On peut y naître et y vivre sans en visiter d'autre. C'est la condition pour entrer dans le tirage du pays de départ.
 2. **Un pays neuf n'abîme pas les anciens.** Aucune recette existante ne change.
 3. **Chaque pays apporte au moins six recettes croisées** avec chacun de ceux qui existent.
 4. **Le grand chemin avant les détails** : une région, un village, une nuit, six recettes. On joue, on juge, puis on remplit.
