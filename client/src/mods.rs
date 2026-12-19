@@ -575,6 +575,8 @@ mod tests {
 
     #[test]
     fn a_screen_script_draws_and_talks_to_its_server() {
+        // Les textures de ses mods remplacent celles de l'atlas, commun a tous les essais.
+        let _seul = crate::pages::essai();
         // Le programme des essais (essais-go/essai), construit par scripts/construire-go.sh.
         let script = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../essais-go/essai/mod.wasm")).unwrap();
         // La police se prepare avec l'atlas : sans elle, aucun texte ne se dessine.
@@ -622,6 +624,8 @@ mod tests {
         }
         let _ = crate::atlas::build();
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        // Les textures de ses mods remplacent celles de l'atlas, commun a tous les essais.
+        let _seul = crate::pages::essai();
         // En partie, le serveur annonce les objets du mod avant que son script d'ecran ne tourne.
         let item = |k: shared::items::Id, name: &str| sm::ItemDef { id: sm::FIRST_ITEM + k, key: format!("rubis:{name}"), name: name.into(), tile: sm::FIRST_TILE, stack: 64, ..sm::ItemDef::default() };
         sm::set_content(sm::Content { items: vec![item(0, "gemme"), item(1, "tarte"), item(2, "fleur"), item(3, "pioche"), item(4, "lame")], ..sm::Content::default() });

@@ -155,11 +155,8 @@ fn fs_post(i: PO) -> @location(0) vec4<f32> {
         }
         col = acc / sum;
     }
-    // Les effets de l'ordinateur : les nuages en volume devant le ciel, les rayons du soleil, le halo des lumieres.
-    if (p.f.y > 0.0 && d0 <= 0.00001) {
-        let cl = textureSampleLevel(clouds, smooth_samp, i.uv, 0.0);
-        col = col * (1.0 - cl.a) + cl.rgb;
-    }
+    // Les effets de l'ordinateur : les rayons du soleil, le halo des lumieres (les nuages en volume sont deja dans la
+    // scene : voir `fs_sky_clouds`).
     if (p.d.z > 0.0) {
         col += textureSampleLevel(rays, smooth_samp, i.uv, 0.0).rgb * p.d.z * p.l.rgb;
     }
@@ -354,4 +351,11 @@ fn fs_clouds(i: PO) -> @location(0) vec4<f32> {
     let alpha = (1.0 - trans) * (1.0 - far);
     col = mix(col, p.n.rgb * (1.0 - trans), far);
     return vec4<f32>(col * (1.0 - far), alpha);
+}
+
+// Les nuages calcules, poses dans la scene au plan du ciel : la carte saute les pixels deja couverts par un bloc, et
+// les blocs translucides, dessines ensuite, passent devant eux.
+@fragment
+fn fs_sky_clouds(i: PO) -> @location(0) vec4<f32> {
+    return textureSampleLevel(clouds, smooth_samp, i.uv, 0.0);
 }

@@ -1196,6 +1196,8 @@ struct FxTargets {
     blur_h: wgpu::BindGroup,
     blur_v: wgpu::BindGroup,
     clouds_bind: wgpu::BindGroup,
+    /// Les nuages calcules, a poser dans la scene (sans l'image de la scene, qu'on est en train de dessiner).
+    sky_clouds: wgpu::BindGroup,
 }
 
 /// Ce que les cibles partagent d'une taille a l'autre.
@@ -1233,6 +1235,7 @@ struct MsPipes {
     boxes: wgpu::RenderPipeline,
     quad: wgpu::RenderPipeline,
     sky: wgpu::RenderPipeline,
+    sky_clouds: wgpu::RenderPipeline,
     trans_depth: wgpu::RenderPipeline,
     trans: wgpu::RenderPipeline,
     ttrans: wgpu::RenderPipeline,
@@ -1337,6 +1340,8 @@ pub struct Gfx {
     pipe_blur_h: wgpu::RenderPipeline,
     pipe_blur_v: wgpu::RenderPipeline,
     pipe_clouds: wgpu::RenderPipeline,
+    /// Les nuages en volume poses sur le ciel, dans la scene : avant les blocs translucides, qui passent devant eux.
+    pipe_sky_clouds: wgpu::RenderPipeline,
     /// Un ordinateur avec une vraie carte : relief profond, ombres, halo, rayons, nuages et eau profonde permis.
     pub rich: bool,
     pub meshes: HashMap<(i32, i32), ChunkMesh>,
@@ -2005,6 +2010,24 @@ fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], side: us
     }
 }
 
+/// Une passe d'effet : toute l'image `target`, par ce pipeline.
+fn fx_pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, bind: &wgpu::BindGroup) {
+    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("effet"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+    });
+    pass.set_pipeline(pipe);
+    pass.set_bind_group(0, bind, &[]);
+    pass.draw(0..3, 0..1);
+}
+
 /// Un groupe de la passe finale (ou d'une passe d'effet) : l'image lue, la profondeur, le halo, les rayons, les
 /// nuages.
 #[allow(clippy::too_many_arguments)]
@@ -2079,7 +2102,8 @@ fn make_targets(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, size
             rays_bind: post_group(device, c, "rayons", &a, &depth, d, d, d),
             blur_h: post_group(device, c, "flou", &a, &depth, d, d, d),
             blur_v: post_group(device, c, "flou", &b, &depth, d, d, d),
-            clouds_bind: post_group(device, c, "nuages", d, &depth, d, d, d),
+            clouds_bind: post_group(device, c, "nuages", d, d, d, d, d),
+            sky_clouds: post_group(device, c, "nuages devant le ciel", d, d, d, d, &clouds),
             a,
             b,
             rays,
@@ -2087,7 +2111,7 @@ fn make_targets(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, size
         }
     });
     let post_bind = match &fx {
-        Some(f) => post_group(device, c, "passe finale", &color, &depth, &f.a, &f.rays, &f.clouds),
+        Some(f) => post_group(device, c, "passe finale", &color, &depth, &f.a, &f.rays, d),
         None => post_group(device, c, "passe finale", &color, &depth, d, d, d),
     };
     // Scene plus petite que l'ecran : une image intermediaire recoit les contours, puis est agrandie.
@@ -2590,6 +2614,9 @@ impl Gfx {
         let pipe_trans_depth = make("transparent, profondeur ecrite", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None);
         // Le ciel, dessine apres le terrain au plan le plus lointain : la carte saute les pixels deja couverts (n° 23).
         let pipe_sky = make("ciel", &shader, &pl, "vs_sky", "fs_trans", world, alpha, Some(false), None);
+        // Les nuages en volume, au meme plan que le ciel : leur couleur est deja multipliee par leur opacite.
+        let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+        let pipe_sky_clouds = make("nuages devant le ciel", &post_shader, &post_pl, "vs_post", "fs_sky_clouds", &[], over, Some(false), None);
         let pipe_ui = make("interface", &shader, &ui_pl, "vs_ui", "fs_ui", &[ui_layout], alpha, None, None);
         // n° 72 : le terrain et le ciel a quatre echantillons (ordinateur seulement), et la recopie de la profondeur :
         // de chaque pixel, l'echantillon le plus proche (profondeur inversee : le plus grand).
@@ -2741,6 +2768,7 @@ impl Gfx {
                 opaque: make_n(4, "opaque, 4 echantillons", &shader, &pl, "vs_main", "fs_opaque", world, None, Some(true), None),
                 boxes: make_n(4, "boites, 4 echantillons", &shader, &pl, "vs_box", "fs_opaque", &box_layout, None, Some(true), None),
                 quad: make_n(4, "particules, 4 echantillons", &shader, &pl, "vs_quad", "fs_opaque", &quad_layout, None, Some(true), None),
+                sky_clouds: make_n(4, "nuages devant le ciel, 4 echantillons", &post_shader, &post_pl, "vs_post", "fs_sky_clouds", &[], over, Some(false), None),
                 sky: make_n(4, "ciel, 4 echantillons", &shader, &pl, "vs_sky", "fs_trans", world, alpha, Some(false), None),
                 trans_depth: make_n(4, "transparent, profondeur ecrite, 4 echantillons", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(true), None),
                 trans: make_n(4, "transparent, 4 echantillons", &shader, &pl, "vs_main", "fs_trans", world, alpha, Some(false), None),
@@ -2955,6 +2983,7 @@ impl Gfx {
             pipe_blur_h,
             pipe_blur_v,
             pipe_clouds,
+            pipe_sky_clouds,
             rich,
             meshes: HashMap::new(),
             splice_tmp: None,
@@ -4346,9 +4375,15 @@ impl Gfx {
     }
 
     /// Les blocs translucides du plus loin au plus proche, les particules, ce qui se voit a travers les murs, les lueurs.
+    /// `under` : la camera est sous les nuages. Les nuages en cubes sont alors derriere les voiles, les verres et l'eau,
+    /// et se dessinent avant eux ; vus d'au-dessus, ils passent devant la mer, et se dessinent apres.
     #[allow(clippy::too_many_arguments)]
-    fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], trans: std::ops::Range<usize>, over_n: u32, through_n: u32, glow_n: u32, planes: &[glam::Vec4; 6]) {
+    fn draw_translucent<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, cmds: &[wgpu::util::DrawIndexedIndirectArgs], trans: std::ops::Range<usize>, over_n: u32, through_n: u32, glow_n: u32, under: bool, planes: &[glam::Vec4; 6]) {
         let ms = self.ms();
+        if !self.improved && under {
+            pass.set_pipeline(ms.map_or(&self.pipe_trans, |m| &m.trans));
+            self.draw_kept(pass, Kept::Clouds, planes);
+        }
         pass.set_pipeline(ms.map_or(&self.tpipe_trans, |m| &m.ttrans));
         self.draw_kind_with(pass, cmds, trans, &self.trans_ib.buf);
         pass.set_pipeline(ms.map_or(&self.pipe_trans, |m| &m.trans));
@@ -4357,7 +4392,9 @@ impl Gfx {
                 pass.set_vertex_buffer(0, self.over_buf.buf.slice(..));
                 pass.draw(0..over_n, 0..1);
             }
-            self.draw_kept(pass, Kept::Clouds, planes);
+            if !under {
+                self.draw_kept(pass, Kept::Clouds, planes);
+            }
             self.draw_kept(pass, Kept::Weather, planes);
         }
         // G23 : le texte vu a travers les murs (Font.DisplayMode.SEE_THROUGH).
@@ -4803,6 +4840,10 @@ impl Gfx {
             self.shadow_ents_was = ents_now;
         }
         stamp(&mut enc, &self.timer, 1);
+        // Les nuages en volume, au quart de la scene, calcules d'avance : la scene les pose juste apres son ciel.
+        if let Some(fx) = self.targets.fx.as_ref().filter(|_| clouds_on) {
+            fx_pass(&mut enc, &fx.clouds, &self.pipe_clouds, &fx.clouds_bind);
+        }
         // L'eau profonde lit la profondeur des blocs deja dessines : la scene se fait alors en deux passes, avec une
         // copie de la profondeur entre les deux. Sinon (telephones surtout), une seule passe.
         let split = u.fx[3] > 1.5 && self.targets.depth_copy.is_some();
@@ -4868,6 +4909,15 @@ impl Gfx {
             // pixels encore vides sont colories (n° 23 ; avant, il etait dessine en entier puis recouvert).
             pass.set_pipeline(ms.map_or(&self.pipe_sky, |m| &m.sky));
             self.draw_kept(&mut pass, Kept::Sky, &planes);
+            // Les nuages en volume, sur le ciel seul, et avant tout ce qui est translucide : un voile, un verre teinte
+            // ou l'eau passent devant eux.
+            if let Some(fx) = self.targets.fx.as_ref().filter(|_| clouds_on) {
+                pass.set_pipeline(ms.map_or(&self.pipe_sky_clouds, |m| &m.sky_clouds));
+                pass.set_bind_group(0, &fx.sky_clouds, &[]);
+                pass.draw(0..3, 0..1);
+                pass.set_bind_group(0, &self.bind, &[]);
+                pass.set_bind_group(1, &self.targets.scene_bind, &[]);
+            }
 
             // G21 : transparence amelioree : particules et meteo avant les blocs translucides, en ecrivant la
             // profondeur : l'eau passe devant ce qui est derriere elle, et derriere ce qui est devant.
@@ -4881,7 +4931,7 @@ impl Gfx {
                 self.draw_kept(&mut pass, Kept::Weather, &planes);
             }
             if !split {
-                self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
+                self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, f.eye[1] < f.cloud_y, &planes);
             }
         }
         stamp(&mut enc, &self.timer, 5);
@@ -4896,28 +4946,13 @@ impl Gfx {
             }
             // La scene reprend (a quatre echantillons en MSAA), pour les blocs translucides.
             let mut pass = self.scene_pass(&mut enc, None);
-            self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, &planes);
+            self.draw_translucent(&mut pass, &cmds, kinds[Kind::Trans as usize].clone(), over_n, through_n, glow_n, f.eye[1] < f.cloud_y, &planes);
         }
         stamp(&mut enc, &self.timer, 6);
         // Les effets, au quart de la scene : les lumieres qui rayonnent (et le ciel autour du soleil), les rayons qui
-        // en partent, le flou du halo en deux temps, les nuages en volume.
+        // en partent, le flou du halo en deux temps. (Les nuages en volume : plus haut, avant la scene.)
         if let Some(fx) = &self.targets.fx {
-            let mut run = |target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, bind: &wgpu::BindGroup| {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("effet"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: target,
-                        resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                });
-                pass.set_pipeline(pipe);
-                pass.set_bind_group(0, bind, &[]);
-                pass.draw(0..3, 0..1);
-            };
+            let mut run = |target, pipe, bind| fx_pass(&mut enc, target, pipe, bind);
             if bloom_on || rays_on {
                 run(&fx.a, &self.pipe_bright, &fx.bright);
             }
@@ -4927,9 +4962,6 @@ impl Gfx {
             if bloom_on {
                 run(&fx.b, &self.pipe_blur_h, &fx.blur_h);
                 run(&fx.a, &self.pipe_blur_v, &fx.blur_v);
-            }
-            if clouds_on {
-                run(&fx.clouds, &self.pipe_clouds, &fx.clouds_bind);
             }
         }
         stamp(&mut enc, &self.timer, 7);
