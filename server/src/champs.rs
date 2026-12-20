@@ -42,6 +42,10 @@ impl Server {
     /// moins de huit blocs ?
     pub(crate) fn sous_serre(&self, p: [i32; 3]) -> bool {
         let Some(toit) = (1..=SERRE_TOIT).map(|k| haut(p, k)).find(|q| self.world.get(*q).is_some_and(|(b, _)| b != AIR && solid(b, 0) && !foliage(b))) else { return false };
+        // Le panneau de serre garde la chaleur tout seul.
+        if self.world.get(toit).is_some_and(|(b, _)| b == apport::PANNEAU_SERRE) {
+            return true;
+        }
         if !self.world.get(toit).is_some_and(|(b, _)| b == GLASS || shared::dyes::is_glass(b)) {
             return false;
         }

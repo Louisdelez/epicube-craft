@@ -18,6 +18,7 @@ struct U {
     horizon: vec4<f32>, // rgb = le ciel a l'horizon
     right: vec4<f32>,  // xyz = la droite de la camera, w = la portee des nuages
     up: vec4<f32>,     // xyz = le haut de la camera
+    lampes: array<vec4<f32>, 4>, // les lampes-tempete portees : xyz = leur place, w = leur force (0 : aucune)
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -641,6 +642,17 @@ fn fog_of(i: VO) -> f32 {
     return f * f * (3.0 - 2.0 * f);
 }
 
+// La lumiere des lampes portees en ce point : un cran de moins par bloc, comme celle d'une lampe posee.
+fn portee(p: vec3<f32>) -> f32 {
+    var l = 0.0;
+    for (var k = 0; k < 4; k += 1) {
+        if (u.lampes[k].w > 0.0) {
+            l = max(l, u.lampes[k].w - distance(p, u.lampes[k].xyz) / 15.0);
+        }
+    }
+    return l;
+}
+
 // light.x = lumiere du ciel, light.y = lumiere des blocs, light.z = 1 pour ignorer eclairage et brouillard.
 // `sunlit` : la part de la lumiere du ciel qui arrive ici (1 au soleil, moins a l'ombre d'un arbre ou d'une falaise).
 fn shade(i: VO, t: vec4<f32>, sunlit: f32) -> vec3<f32> {
@@ -652,7 +664,7 @@ fn shade(i: VO, t: vec4<f32>, sunlit: f32) -> vec3<f32> {
     var sky = gamma(pow(0.8, 15.0 * (1.0 - i.light.x * u.params.x))) * u.sun.rgb;
     // Les ombres du soleil n'otent que sa part directe : le ciel eclaire encore l'ombre.
     sky *= 1.0 - u.fx.z * 0.5 * (1.0 - sunlit);
-    let blk = gamma(pow(0.8, 15.0 * (1.0 - i.light.y))) * vec3<f32>(1.0, 0.85, 0.62);
+    let blk = gamma(pow(0.8, 15.0 * (1.0 - max(i.light.y, portee(i.wpos))))) * vec3<f32>(1.0, 0.85, 0.62);
     var lit = max(sky, blk);
     // Ombres en paliers, comme sur un celluloid.
     // Aplats de celluloid : on arrondit l'intensite, pas chaque couleur a part

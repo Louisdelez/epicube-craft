@@ -18,6 +18,8 @@ const LASSO_PORTEE: f64 = 14.0;
 pub(crate) const LASSO_CORDE: (f64, f64) = (5.0, 20.0);
 /// La corde du harpon.
 pub(super) const HARPON_CORDE: f64 = 30.0;
+/// Le plus gros arbre du monde, en troncs : la hache de Paul Bunyan ne s'arrete pas avant.
+const GEANT: usize = 24_000;
 /// Combien de ticks la batte reste levee.
 const BATTE_LEVEE: u64 = 7;
 
@@ -61,6 +63,13 @@ impl Server {
                 if pret {
                     self.lasso(id);
                 }
+                true
+            }
+            LASSO_PECOS => {
+                if pret && !self.dompter_la_tornade(id) {
+                    self.lasso(id);
+                }
+                self.repos(id, 8);
                 true
             }
             BATEE => target.is_some_and(|(p, _)| self.in_reach(id, p) && (!pret || self.batee(id, p))),
@@ -115,6 +124,7 @@ impl Server {
     pub(crate) fn lasso(&mut self, id: u32) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
         let (oeil, look, accroupi) = (c.eye(), regard(c), c.sneaking);
+        let portee = if c.held() == Some(LASSO_PECOS) { LASSO_PORTEE * 2.0 } else { LASSO_PORTEE };
         self.repos(id, 8);
         if let Some(i) = self.mobs.iter().position(|m| m.leash.lasso && m.leash.to == Some(Tether::Player(id))) {
             if accroupi {
@@ -134,7 +144,7 @@ impl Server {
             let (hw, h) = m.dims();
             let milieu = m.pos + Vec3::Y * h * 0.5;
             let t = (milieu - oeil).dot(look);
-            if !(0.0..LASSO_PORTEE).contains(&t) || (oeil + look * t).distance(milieu) > hw.max(h * 0.5) + 0.6 || vu.is_some_and(|v| v.1 <= t) {
+            if !(0.0..portee).contains(&t) || (oeil + look * t).distance(milieu) > hw.max(h * 0.5) + 0.6 || vu.is_some_and(|v| v.1 <= t) {
                 continue;
             }
             if mk::vehicle(m.kind) || !laisse::leashable(m) || m.leash.to.is_some() || !self.vue_libre(oeil, milieu) {
@@ -257,7 +267,8 @@ impl Server {
         c.exhaustion += 0.05;
         let (look, ench) = (regard(c), c.inv[c.sel].map_or(shared::ench::Ench::NONE, |s| s.ench));
         let de = c.eye() + look * 0.3 - Vec3::Y * 0.1;
-        self.spawn_shot(de, look * 32.0, HARPON, 7.0, Some(id), None);
+        let (elan, mal) = if c.held() == Some(FER_BALEINE) { (44.0, 9.0) } else { (32.0, 7.0) };
+        self.spawn_shot(de, look * elan, HARPON, mal, Some(id), None);
         self.enchant_last_proj(ench);
         let Some(p) = self.projs.last().map(|p| p.id) else { return };
         self.broadcast(ServerMsg::Corde { id: p, joueur: id }, None);
@@ -313,42 +324,43 @@ impl Server {
             if *t <= 0 || vers.length() < 2.2 {
                 return false;
             }
-            m.vel = (vers.normalize_or_zero() * (vers.length() * 2.0).min(18.0) + Vec3::Y * 3.0) * m.knock_k().min(1.0);
+            m.vel = (vers.normalize_or_zero() * (vers.length() * 2.0).min(18.0) + Vec3::Y * 3.0) * if c.held() == Some(FER_BALEINE) { m.knock_k().clamp(0.6, 1.0) } else { m.knock_k().min(1.0) };
             true
         });
         self.cordes.append(&mut cordes);
         for c in self.clients.values().filter(|c| c.dim == dim) {
             let Some(h) = c.gestes.harpon else { continue };
             let oeil = c.eye();
-            for p in self.projs.iter_mut().filter(|p| p.id == h && p.pos.distance(oeil) > HARPON_CORDE) {
+            let corde = if c.held() == Some(FER_BALEINE) { HARPON_CORDE * 1.6 } else { HARPON_CORDE };
+            for p in self.projs.iter_mut().filter(|p| p.id == h && p.pos.distance(oeil) > corde) {
                 p.age = f64::MAX;
             }
         }
         if self.tick % 10 == 4 {
             let perdus: Vec<usize> = (0..self.mobs.len())
-                .filter(|i| self.mobs[*i].leash.lasso && matches!(self.mobs[*i].leash.to, Some(Tether::Player(p)) if self.clients.get(&p).is_some_and(|c| !c.inv.iter().chain(std::iter::once(&c.offhand)).flatten().any(|s| s.id == LASSO))))
+                .filter(|i| self.mobs[*i].leash.lasso && matches!(self.mobs[*i].leash.to, Some(Tether::Player(p)) if self.clients.get(&p).is_some_and(|c| !c.inv.iter().chain(std::iter::once(&c.offhand)).flatten().any(|s| matches!(s.id, LASSO | LASSO_PECOS)))))
                 .collect();
             for i in perdus {
                 self.untie(i, true);
             }
         }
+        self.semer_en_marchant();
         self.atlas();
     }
 
     /// La hache de bucheron : le tronc `b` vient de tomber en `pos`, et avec lui tout ce qu'il portait. Un arbre se
     /// reconnait a ses feuilles sauvages : une charpente de troncs reste debout.
     pub(crate) fn abattre(&mut self, id: u32, pos: [i32; 3], b: shared::blocks::B) {
-        if woods::log_of(b).is_none_or(|e| e < woods::PREMIERE || b != woods::log(e)) {
-            return;
-        }
-        if self.clients.get(&id).is_none_or(|c| c.sneaking || c.held() != Some(HACHE_BUCHERON)) {
+        // La hache de Paul Bunyan abat aussi les arbres du Japon.
+        let outil = self.clients.get(&id).filter(|c| !c.sneaking).and_then(|c| c.held()).filter(|h| matches!(*h, HACHE_BUCHERON | HACHE_BUNYAN));
+        if outil.is_none() || woods::log_of(b).is_none_or(|e| e < woods::PREMIERE && outil != Some(HACHE_BUNYAN) || b != woods::log(e)) {
             return;
         }
         let mut vus: std::collections::HashSet<[i32; 3]> = std::collections::HashSet::from([pos]);
         let mut file = std::collections::VecDeque::from([pos]);
         let (mut troncs, mut feuilles) = (Vec::new(), 0);
         // L'outil decide de la taille : pas plus de troncs qu'il ne lui reste de crans.
-        let crans = self.clients.get(&id).and_then(|c| c.inv[c.sel]).map_or(0, |s| s.dur as usize) * 4;
+        let crans = if outil == Some(HACHE_BUNYAN) { GEANT } else { self.clients.get(&id).and_then(|c| c.inv[c.sel]).map_or(0, |s| s.dur as usize) * 4 };
         while let Some(p) = file.pop_front() {
             for d in 0..27 {
                 let q = [p[0] + d % 3 - 1, p[1] + d / 9 - 1, p[2] + d / 3 % 3 - 1];
@@ -374,7 +386,7 @@ impl Server {
         }
         let mut n = 0u32;
         for q in troncs {
-            if self.clients.get(&id).is_none_or(|c| c.held() != Some(HACHE_BUCHERON)) {
+            if self.clients.get(&id).is_none_or(|c| c.held() != outil) {
                 break;
             }
             if !self.may_build(id, q) || !self.mod_allows("break", id, q, b) {

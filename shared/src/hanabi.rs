@@ -48,6 +48,27 @@ pub struct Star {
     pub fades: u16,
     /// La palette de ses couleurs (0 : les masques suffisent).
     pub palette: u32,
+    /// Une figure du hanabi vert (lot X20), de 1 a 9 ; 0 : aucune, c'est la forme qui compte.
+    pub figure: u8,
+}
+
+/// Les neuf figures du hanabi vert : trois du Japon, trois d'Amerique, trois du ciel. Leurs traits, dans un carre de
+/// -1 a 1 ; un trait par suite de points.
+pub const FIGURES: [(&str, &[&[[f64; 2]]]); 9] = [
+    ("Torii", &[&[[-1.0, 0.8], [0.0, 0.72], [1.0, 0.8]], &[[-0.8, 0.45], [0.8, 0.45]], &[[-0.55, 0.75], [-0.62, -0.9]], &[[0.55, 0.75], [0.62, -0.9]]]),
+    ("Mont Fuji", &[&[[-1.0, -0.7], [-0.5, -0.1], [-0.2, 0.6], [0.2, 0.6], [0.5, -0.1], [1.0, -0.7], [-1.0, -0.7]], &[[-0.36, 0.2], [-0.15, 0.0], [0.0, 0.2], [0.15, 0.0], [0.36, 0.2]]]),
+    ("Grue", &[&[[-1.0, 0.1], [-0.4, 0.75], [0.0, 0.05], [0.4, 0.75], [1.0, 0.1]], &[[0.0, 0.05], [0.0, -0.35], [0.35, -0.85]], &[[0.0, -0.35], [-0.35, -0.85]]]),
+    ("Cactus", &[&[[-0.16, -1.0], [-0.16, 0.9], [0.16, 0.9], [0.16, -1.0]], &[[-0.16, -0.2], [-0.65, -0.2], [-0.65, 0.45]], &[[0.16, 0.0], [0.65, 0.0], [0.65, 0.6]]]),
+    ("Bison", &[&[[-0.9, -0.2], [-0.7, 0.35], [-0.2, 0.6], [0.2, 0.25], [0.9, 0.2], [0.95, -0.35], [0.8, -0.35], [0.75, -0.9]], &[[-0.9, -0.2], [-0.5, -0.4], [-0.45, -0.9]], &[[-0.5, -0.4], [0.8, -0.35]], &[[-0.85, 0.1], [-1.0, 0.4]]]),
+    ("Cloche", &[&[[-0.8, -0.6], [-0.55, 0.1], [-0.4, 0.7], [0.4, 0.7], [0.55, 0.1], [0.8, -0.6], [-0.8, -0.6]], &[[0.0, -0.6], [0.0, -0.95]], &[[0.1, -0.5], [0.0, -0.2], [0.15, 0.05]]]),
+    ("Lune", &[&[[0.3, 0.95], [-0.35, 0.75], [-0.7, 0.2], [-0.65, -0.35], [-0.25, -0.8], [0.4, -0.95], [0.0, -0.5], [-0.15, 0.0], [0.0, 0.5], [0.3, 0.95]]]),
+    ("Cœur", &[&[[0.0, -0.9], [-0.85, 0.05], [-0.8, 0.6], [-0.4, 0.8], [0.0, 0.4], [0.4, 0.8], [0.8, 0.6], [0.85, 0.05], [0.0, -0.9]]]),
+    ("Feuille d'érable", &[&[[0.0, -1.0], [0.0, -0.45], [-0.6, -0.5], [-0.5, -0.2], [-1.0, 0.15], [-0.7, 0.25], [-0.75, 0.6], [-0.35, 0.35], [-0.3, 0.75], [0.0, 1.0], [0.3, 0.75], [0.35, 0.35], [0.75, 0.6], [0.7, 0.25], [1.0, 0.15], [0.5, -0.2], [0.6, -0.5], [0.0, -0.45]]]),
+];
+
+/// L'etoile du hanabi vert qui trace la figure `k` (0 a 8).
+pub fn verte(k: u8) -> Star {
+    Star { shape: LARGE, colors: 1 << crate::dyes::GREEN | 1 << crate::dyes::LIME, fades: 1 << crate::dyes::WHITE, trail: false, twinkle: true, palette: 0, figure: k % 9 + 1 }
 }
 
 const PALETTE: u64 = 1 << 5;
@@ -59,7 +80,7 @@ impl Star {
         if self.palette != 0 {
             return base | PALETTE | (self.palette as u64) << 8;
         }
-        base | (self.colors as u64) << 8 | (self.fades as u64) << 24
+        base | (self.figure.min(9) as u64) << 40 | (self.colors as u64) << 8 | (self.fades as u64) << 24
     }
 
     pub fn from_code(c: u64) -> Star {
@@ -67,7 +88,7 @@ impl Star {
         if c & PALETTE != 0 {
             s.palette = (c >> 8) as u32;
         } else {
-            (s.colors, s.fades) = ((c >> 8) as u16, (c >> 24) as u16);
+            (s.colors, s.fades, s.figure) = ((c >> 8) as u16, (c >> 24) as u16, ((c >> 40 & 15) as u8).min(9));
         }
         s
     }
@@ -115,7 +136,7 @@ impl Star {
     pub fn lines(&self) -> Vec<String> {
         // Une couleur qui n'est pas celle d'une teinture se dit « personnalisée » (FireworkExplosion.getColorName).
         let names = |l: Vec<u32>| l.iter().map(|c| crate::dyes::RGB.iter().position(|r| r == c).map_or("personnalisée", |k| crate::dyes::FEM[k])).collect::<Vec<_>>().join(", ");
-        let mut v = vec![SHAPES[self.shape.min(4) as usize].to_string()];
+        let mut v = vec![if self.figure > 0 { FIGURES[self.figure as usize - 1].0 } else { SHAPES[self.shape.min(4) as usize] }.to_string()];
         let (colors, fades) = (self.color_list(), self.fade_list());
         if !colors.is_empty() {
             v.push(format!("  {}", names(colors)));
@@ -366,8 +387,40 @@ pub fn sparks(shape: u8, mut r: impl FnMut() -> f64) -> Vec<[f64; 3]> {
     v
 }
 
+/// Les eclats d'une etoile : sa figure, dressee face a un cote au hasard, ou sa forme.
+pub fn eclats(star: &Star, mut r: impl FnMut() -> f64) -> Vec<[f64; 3]> {
+    let Some((_, traits)) = (star.figure as usize).checked_sub(1).and_then(|k| FIGURES.get(k)) else { return sparks(star.shape, r) };
+    let (s, c) = (r() * std::f64::consts::TAU).sin_cos();
+    let mut v = Vec::new();
+    for t in traits.iter() {
+        for w in t.windows(2) {
+            let long = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+            let n = (long / 0.09).ceil().max(1.0) as i32;
+            for k in 0..n {
+                let f = k as f64 / n as f64;
+                let p = [w[0][0] + (w[1][0] - w[0][0]) * f, w[0][1] + (w[1][1] - w[0][1]) * f];
+                v.push([p[0] * c * 0.6, p[1] * 0.6, p[0] * s * 0.6]);
+            }
+        }
+    }
+    v
+}
+
 #[cfg(test)]
 mod tests {
+    /// X20 : neuf figures, chacune avec ses traits et son nom, que le code de l'etoile garde.
+    #[test]
+    fn les_neuf_figures_vertes() {
+        for k in 0..9 {
+            let s = super::verte(k);
+            assert_eq!(super::Star::from_code(s.code()), s);
+            let e = super::eclats(&s, || 0.25);
+            assert!((30..260).contains(&e.len()), "{} : {}", super::FIGURES[k as usize].0, e.len());
+            assert!(super::FIGURES[k as usize].1.iter().flat_map(|t| t.iter()).all(|p| p[0].abs() <= 1.0 && p[1].abs() <= 1.0));
+            assert_eq!(s.lines()[0], super::FIGURES[k as usize].0);
+        }
+    }
+
     use super::*;
 
     fn grid(items: &[Stack]) -> Vec<Slot> {

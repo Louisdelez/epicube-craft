@@ -14,12 +14,14 @@ mod lointain_disque;
 mod lumiere;
 mod atlas;
 mod betes_pays;
+mod betes_legende;
 mod betes_terre;
 mod vehicules_usa;
 mod pages;
 mod pixel_pays;
 mod pixel_usa;
 mod pixel_usa_gens;
+mod pixel_usa_legende;
 mod pixel_usa_terre;
 mod tempete;
 mod audio;
@@ -1921,6 +1923,21 @@ fn vetements(gear: [shared::items::Id; 4], bx: &mut dyn FnMut([f32; 3], [f32; 3]
             bx([s * 0.38, 1.18, 0.0], [0.145, 0.03, 0.145], sombre, 0);
         }
     }
+    if gear[1] == ap::MANTEAU_PLUIE {
+        // La paille de riz en pelerine sur la toile ciree bleue.
+        let (toile, pli, paille, ombre) = ([60, 100, 144], [40, 72, 104], [208, 176, 96], [160, 128, 56]);
+        bx([0.0, 1.0, 0.0], [0.28, 0.4, 0.17], toile, 0);
+        bx([0.0, 0.62, 0.0], [0.29, 0.03, 0.18], pli, 0);
+        for (y, w) in [(1.44, 0.26), (1.31, 0.31), (1.18, 0.35)] {
+            bx([0.0, y, 0.0], [w, 0.07, w * 0.66], paille, 0);
+            bx([0.0, y - 0.07, 0.0], [w + 0.01, 0.014, w * 0.66 + 0.01], ombre, 0);
+        }
+        bx([0.0, 1.46, 0.18], [0.03, 0.04, 0.02], [184, 52, 44], 0);
+        for s in [-1.0, 1.0] {
+            bx([s * 0.38, 1.36, 0.0], [0.14, 0.17, 0.14], paille, 0);
+            bx([s * 0.38, 1.18, 0.0], [0.145, 0.03, 0.145], ombre, 0);
+        }
+    }
     if gear[1] == ap::IMPERMEABLE {
         // Le cire jaune des marins : long, ses boutons, son capuchon dans le dos.
         let (cire, pli, bouton) = ([238, 190, 52], [206, 154, 34], [84, 62, 36]);
@@ -3550,6 +3567,7 @@ impl App {
                     self.rive = rive;
                 }
                 ServerMsg::Page { carte } => self.page_atlas = carte,
+                ServerMsg::TornadeDomptee { grain } => self.tempete.domptees.push(grain),
                 ServerMsg::Corde { id, joueur } => {
                     self.cordes.insert(id, joueur);
                 }
@@ -4762,7 +4780,7 @@ impl App {
         }
         let fades: Vec<[u8; 3]> = star.fade_list().into_iter().map(rgb).collect();
         let mut seed = self.spark_seed;
-        let dirs = shared::hanabi::sparks(star.shape, || {
+        let dirs = shared::hanabi::eclats(&star, || {
             seed ^= seed << 13;
             seed ^= seed >> 17;
             seed ^= seed << 5;
@@ -4963,6 +4981,20 @@ impl App {
     /// L'ambiance de la contree autour de `eye` (Parametres > Textures) : une teinte, la saturation et le contraste.
     /// Chaude et vive au desert, fraiche et douce dans la neige, verte et dense dans la jungle, terne dans les marais ;
     /// doree au crepuscule, bleutee la nuit ; sous terre, plus neutre.
+    /// Les lampes-tempete que portent les joueurs, la notre d'abord, puis les plus proches : quatre au plus a l'ecran.
+    /// Ni la pluie, ni le vent, ni l'eau ne les eteignent.
+    fn lampes_portees(&self, oeil: Vec3) -> [[f32; 4]; 4] {
+        let lampe = shared::apport::LAMPE_TEMPETE as shared::items::Id;
+        let mut v: Vec<Vec3> = Vec::new();
+        let tenue = |s: &Slot| s.is_some_and(|s| s.id == lampe);
+        if self.inv.get(self.sel).is_some_and(tenue) || tenue(&self.offhand) {
+            v.push(self.pos + Vec3::Y * 1.2);
+        }
+        v.extend(self.others.values().filter(|r| r.held == lampe || r.off == lampe).map(|r| r.shown + Vec3::Y * 1.2));
+        v.sort_by(|a, b| a.distance(oeil).total_cmp(&b.distance(oeil)));
+        std::array::from_fn(|k| v.get(k).map_or([0.0; 4], |p| [p.x, p.y, p.z, 1.0]))
+    }
+
     fn grade_target(&self, eye: Vec3, day: f32, dusk: f32) -> [f32; 5] {
         let mut tint = [1.0f32; 3];
         let (mut sat, mut con) = (1.0f32, 1.0f32);
@@ -5131,7 +5163,7 @@ impl App {
                         shared::gen::Cavern::Kurayami => Some("abime"),
                         shared::gen::Cavern::Plain => None,
                     }).flatten();
-                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| format!("{p:?}").to_lowercase(), str::to_string), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
+                    (Some(grotte.map_or_else(|| shared::usa::contrees::musique(p).map_or_else(|| format!("{p:?}").to_lowercase(), |m| format!("{}/{m}", shared::usa::contrees::theme(self.graine(), p, bx, bz))), str::to_string)), p.is_ocean() || format!("{p:?}").contains("River"))
                 }
                 shared::terre::YOMI => (Some(format!("{:?}", shared::gen::yomi_biome(self.graine(), bx, bz)).to_lowercase()), false),
                 _ => (None, false),
@@ -6595,7 +6627,7 @@ impl App {
                             (fwd, side) = (sy, sx);
                         }
                         let run = inp.down(k.key(controls::Act::Sprint)) || self.sprint_latch;
-                        for (on, bit) in [(fwd > 0.3, FORWARD), (fwd < -0.3, BACK), (side < -0.3, LEFT), (side > 0.3, RIGHT), (run && fwd > 0.3, SPRINT), (kind == mk::ITTAN_MOMEN && inp.down(k.key(controls::Act::Jump)), UP)] {
+                        for (on, bit) in [(fwd > 0.3, FORWARD), (fwd < -0.3, BACK), (side < -0.3, LEFT), (side > 0.3, RIGHT), (run && fwd > 0.3, SPRINT), (matches!(kind, mk::ITTAN_MOMEN | mk::MONTGOLFIERE) && inp.down(k.key(controls::Act::Jump)), UP)] {
                             if on {
                                 keys |= bit;
                             }
@@ -6962,7 +6994,7 @@ impl App {
             if powder && !in_fluid && !self.fly {
                 let pace = speed / 4.317 * if self.on_ground { 1.8 } else { 0.36 };
                 let flat = Vec3::new(wish.x, 0.0, wish.z) * pace;
-                let boots = shared::kori::boots_walk(self.armor.get(3).copied().flatten());
+                let boots = shared::kori::boots_walk(self.armor.get(3).copied().flatten()) || shared::usa::habits::pied_leger(&self.armor);
                 let vy = if boots && jump { 6.0 } else { -2.35 };
                 self.vel = Vec3::new(flat.x, vy, flat.z);
                 self.vel_end = self.vel;
@@ -6997,7 +7029,7 @@ impl App {
             // poudreuse.
             let r = if self.sneaking {
                 move_body(&shared::physics::Descending(&self.world), &mut self.pos, &mut self.vel, half_w, height, step, dt)
-            } else if shared::kori::boots_walk(self.armor.get(3).copied().flatten()) {
+            } else if shared::kori::boots_walk(self.armor.get(3).copied().flatten()) || shared::usa::habits::pied_leger(&self.armor) {
                 move_body(&shared::physics::PowderWalker(&self.world), &mut self.pos, &mut self.vel, half_w, height, step, dt)
             } else {
                 move_body(&self.world, &mut self.pos, &mut self.vel, half_w, height, step, dt)
@@ -8339,6 +8371,7 @@ impl App {
         for (id, m) in &self.mobs {
             let Some(bouches): Option<&[Vec3]> = (match m.kind {
                 mk::LOCOMOTIVE => Some(&[Vec3::new(0.0, 2.95, 2.3)][..]),
+                mk::LOCO_PACIFIQUE if m.state > 0.0 => Some(&[Vec3::new(0.0, 1.6, 0.58)][..]),
                 mk::VAPEUR => Some(&[Vec3::new(1.15, 6.5, 3.05), Vec3::new(-1.15, 6.5, 3.05)][..]),
                 _ => None,
             }) else { continue };
@@ -8892,6 +8925,7 @@ impl App {
             right: [right.x, right.y, right.z, ((fog_end.min(st.cloud_dist as f32 * 16.0) / CLOUD_CELL).ceil() + 1.5) * CLOUD_CELL],
             // w : le terrain lointain se dessine (les chunks qui apparaissent s'y fondent en trame, n° 50).
             up: [up.x, up.y, up.z, if far_on { 1.0 } else { 0.0 }],
+            lampes: self.lampes_portees(eye),
             ..Default::default()
         };
         // La passe finale : le soleil a l'ecran (ses rayons), le halo, l'ambiance de la contree, les nuages en volume.

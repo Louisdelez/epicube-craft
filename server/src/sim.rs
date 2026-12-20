@@ -23,6 +23,7 @@ pub(crate) fn ticks_randomly(b: B) -> bool {
         matches!(
             b,
             LAVA | ABYSS_PORTAL
+                | shared::apport::EMPREINTE
                 | blocks::UMIGAME_TAMAGO
                 | blocks::GAMA_TAMAGO
                 | blocks::BAKU_TAMAGO
@@ -821,6 +822,9 @@ impl Server {
         // sautee (test `ticks_randomly_names_every_block_that_reacts`).
         if b == LAVA {
             return self.lava_ignites(p);
+        }
+        if b == shared::apport::EMPREINTE {
+            return self.efface_empreinte(p);
         }
         // Un gaki sort parfois du voile d'un torii (voir `mobs::gaki`).
         if b == ABYSS_PORTAL && m & 2 != 0 {

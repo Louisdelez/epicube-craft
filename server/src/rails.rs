@@ -197,6 +197,12 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     speed *= roll.drag * if roll.wet { 0.95 } else { 1.0 };
     let Some(mut d) = dir.filter(|_| speed >= 0.02 || rise.is_some()) else {
         *vel = Vec3::ZERO;
+        // A l'arret aussi il est dans l'axe de la voie, le nez du cote ou on l'a tourne.
+        let axe = arms[1] - arms[0];
+        let axe = if Vec3::new(yaw.sin(), 0.0, yaw.cos()).dot(axe) < 0.0 { -axe } else { axe };
+        if axe.length_squared() > 0.0 {
+            *yaw = axe.x.atan2(axe.z);
+        }
         return moved;
     };
     let mut t = Vec3::new(pos.x - centre.x, 0.0, pos.z - centre.z).dot(d);
@@ -326,6 +332,20 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un chariot pose de travers s'aligne sur la voie, le nez du cote ou on l'a tourne.
+    #[test]
+    fn un_chariot_arrete_est_dans_l_axe() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        srv.world.set([5, 200, 5], blocks::STONE, 0);
+        srv.world.set([5, 201, 5], blocks::RAIL, 0);
+        for (avant, apres) in [(0.6, 1.0), (-0.6, -1.0)] {
+            let (mut pos, mut vel, mut yaw) = (Vec3::new(5.5, 201.0, 5.5), Vec3::ZERO, avant);
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
+            assert!((yaw - apres * std::f64::consts::FRAC_PI_2).abs() < 1e-9, "{avant} donne {yaw}");
+        }
+    }
 
     fn lab() -> (Server, [i32; 3]) {
         let mut srv = Server::new(7, None);

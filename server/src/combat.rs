@@ -233,7 +233,7 @@ impl Server {
                 }
                 (dir * if st.id == shared::apport::BALLE { 24.0 } else { 14.0 }, st.id, 0.0, (!creative).then(|| Stack::new(st.id, 1)))
             }
-            shared::apport::HARPON => return self.harpon(id),
+            shared::apport::HARPON | shared::apport::FER_BALEINE => return self.harpon(id),
             _ => return,
         };
         c.last_hit = now;
@@ -483,7 +483,7 @@ mod tests {
         // squelette qu'elle touche (5 + 2 par etoile, moins avec la distance) et use le dokyu de trois.
         srv.mobs.clear();
         let a = target(&mut srv, c, 0.0, 6.0, mk::SKELETON);
-        let star = shared::hanabi::Star { shape: shared::hanabi::SMALL, colors: 1, fades: 0, trail: false, twinkle: false, palette: 0 }.code();
+        let star = shared::hanabi::Star { shape: shared::hanabi::SMALL, colors: 1, fades: 0, trail: false, twinkle: false, palette: 0, figure: 0 }.code();
         let art = shared::hanabi::register(1, &[star]);
         {
             let cl = srv.clients.get_mut(&1).unwrap();

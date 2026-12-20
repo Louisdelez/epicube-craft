@@ -161,6 +161,7 @@ impl Server {
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..crate::rangement::all_slots(&self.world, p).len() as u8).map(SlotRef::Cont)),
             Win::Brewing(_) => v.extend((0..5).map(SlotRef::Cont)),
+            Win::Jumelle(..) => v.extend((0..croisees::MALLE as u8).map(SlotRef::Cont)),
             Win::Shinbitsu(_) => v.extend((0..shared::shinbitsu::SLOTS as u8).map(SlotRef::Cont)),
             Win::Cart(cart) | Win::Mount(cart) => v.extend((0..self.world.cargo.get(&cart).map_or(0, |ch| ch.len()) as u8).map(SlotRef::Cont)),
             _ => {}
@@ -188,6 +189,7 @@ impl Server {
             SlotRef::Craft(_) if matches!(c.window, Win::Toro(_)) => shared::toro::payment(st.id),
             SlotRef::Craft(k) if matches!(c.window, Win::Kajiba(_)) => shared::kajiba::accepts(k, st.id),
             SlotRef::Craft(k) if matches!(c.window, Win::Ezudai(_)) => shared::ezu::table_accepts(k, st.id),
+            SlotRef::Cont(_) if matches!(c.window, Win::Chest(p) if self.world.bloc_de(p) == shared::apport::BOITE_MUSIQUE) => shared::chikuonki::disc(st.id).is_some(),
             SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)) && !self.into_jubako(c.window, st),
             // On ne met pas un jūbako dans un jūbako (ShulkerBoxSlot.mayPlace).
             SlotRef::Cont(_) => !self.into_jubako(c.window, st),
@@ -208,12 +210,12 @@ impl Server {
 
     fn read_slot(&mut self, id: u32, slot: SlotRef) -> Option<Slot> {
         let c = self.clients.get_mut(&id)?;
-        slot_mut(c, &mut self.world, slot).map(|s| *s)
+        slot_mut(c, &mut self.world, &mut self.vie.malles, slot).map(|s| *s)
     }
 
     fn write_slot(&mut self, id: u32, slot: SlotRef, v: Slot) {
         if let Some(c) = self.clients.get_mut(&id) {
-            if let Some(s) = slot_mut(c, &mut self.world, slot) {
+            if let Some(s) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) {
                 *s = v;
             }
             c.inv_dirty = true;

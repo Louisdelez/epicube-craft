@@ -9,6 +9,7 @@ pub fn habit(id: Id) -> Option<(u8, f64)> {
         CHAPEAU => (HEAD, 1.0),
         MANTEAU_BISON => (BODY, 3.0),
         IMPERMEABLE => (BODY, 2.0),
+        MANTEAU_PLUIE => (BODY, 2.0),
         SALOPETTE => (LEGS, 2.0),
         SANTIAGS => (FEET, 1.0),
         _ => return None,
@@ -20,7 +21,7 @@ pub fn raccommode(id: Id) -> Option<Id> {
     Some(match id {
         CHAPEAU | SANTIAGS => LEATHER,
         MANTEAU_BISON => CUIR_BISON,
-        IMPERMEABLE => TOILE_CIREE,
+        IMPERMEABLE | MANTEAU_PLUIE => TOILE_CIREE,
         SALOPETTE => crate::dyes::wool(crate::dyes::BLUE) as Id,
         _ => return None,
     })
@@ -32,13 +33,18 @@ fn porte(tenue: &[Slot], id: Id) -> bool {
 
 /// Le manteau de bison tient chaud comme le cuir : qui le porte ne gele pas.
 pub fn chaud(tenue: &[Slot]) -> bool {
-    porte(tenue, MANTEAU_BISON)
+    porte(tenue, MANTEAU_BISON) || porte(tenue, MANTEAU_PLUIE)
+}
+
+/// Le manteau de pluie porte sur la neige poudreuse et n'y ralentit pas.
+pub fn pied_leger(tenue: &[Slot]) -> bool {
+    porte(tenue, MANTEAU_PLUIE)
 }
 
 /// La part de la fatigue qui reste, selon la tenue : le chapeau a large bord de moitie au grand soleil d'un pays chaud,
 /// l'impermeable de moitie sous la pluie ou dans l'eau.
 pub fn fatigue(tenue: &[Slot], soleil: bool, mouille: bool) -> f64 {
-    if (soleil && porte(tenue, CHAPEAU)) || (mouille && porte(tenue, IMPERMEABLE)) {
+    if (soleil && porte(tenue, CHAPEAU)) || (mouille && (porte(tenue, IMPERMEABLE) || porte(tenue, MANTEAU_PLUIE))) {
         0.5
     } else {
         1.0

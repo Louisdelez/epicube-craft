@@ -18,6 +18,8 @@ pub(crate) struct Tempete {
     geyser: Option<[i32; 3]>,
     prochain: f32,
     sirene: f32,
+    /// Les tornades prises au lasso de Pecos Bill.
+    pub(crate) domptees: Vec<u32>,
 }
 
 /// Une teinte, en octets.
@@ -84,6 +86,9 @@ impl App {
             let g = self.graine();
             let ici = self.abs(self.pos);
             for t in ciel::tornades(g, ici[0], ici[2], 420.0, jour, heure) {
+                if self.tempete.domptees.contains(&t.grain) {
+                    continue;
+                }
                 let l = self.loc([t.x, 0.0, t.z]);
                 let haut = self.world.column_top(l.x.floor() as i32, l.z.floor() as i32);
                 // Hors des chunks charges, le sol se lit dans la graine.

@@ -548,12 +548,12 @@ impl Server {
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let Some(at) = aim_water_or_block(&self.world, eye, dir, 5.0) else { return false };
         // On ne la pose pas sur soi ni sur un autre vehicule ou une creature qu'on a dans l'oeil.
-        let (hw, h) = if c.held().and_then(mk::vehicle_of_item) == Some(mk::CHARIOT) { mk::size(mk::CHARIOT) } else { (HW, H) };
+        let (hw, h) = c.held().and_then(mk::vehicle_of_item).filter(|k| !mk::is_boat(*k)).map_or((HW, H), mk::size);
         if overlaps(&self.world, at, hw - 0.1, h - 0.1) {
             return false;
         }
         let creative = c.mode == shared::rules::CREATIVE;
-        let kind = c.held().and_then(mk::vehicle_of_item).filter(|k| mk::is_boat(*k) || *k == mk::CHARIOT).unwrap_or(mk::BOAT);
+        let kind = c.held().and_then(mk::vehicle_of_item).filter(|k| mk::is_boat(*k) || matches!(*k, mk::CHARIOT | mk::MONTGOLFIERE)).unwrap_or(mk::BOAT);
         let wood = c.held().and_then(items::fune_of).map_or(shared::woods::HINOKI, |f| f.0);
         if let Some(v) = self.spawn_vehicle(kind, at, yaw) {
             self.set_boat_wood(v, wood);

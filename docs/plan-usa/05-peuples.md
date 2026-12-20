@@ -193,3 +193,11 @@ Le Japon a ses sanctuaires, ses kofun et ses yagura. Voici leurs équivalents.
 - **Les conteurs** lancent chacun un défi. Les objets de légende (O9) viendront à l'étape 6 ; le jeu retient qui a déjà gagné, et les leur donnera.
 - **Manzō**, au port baleinier, est inspiré de Nakahama Manjirō sans porter son nom. Il donne « Deux arbres » puis « Le cadeau ».
 - **Le carnet** tient environ trois cents lignes en trois langues. Un essai refuse tout objet, bloc, bête ou lieu d'Amérique qui n'aurait pas la sienne.
+
+**Les choix faits en programmant (H10) :**
+
+- Six donjons. La ville fantôme et sa banque, la mine d'or, le galion des noyés dans le Golfe et le tunnel de John Henry se tirent dans la grille des petits lieux, plus au large. Le métro abandonné est sous la grande ville ; la tour vide en est le plus haut immeuble.
+- On monte dans la tour par l'ascenseur : debout sur la plaque, un clic monte, un clic accroupi descend. Le coffre est au sommet.
+- Le tunnel ne se creuse que sous une vraie colline : sa grande salle reste couverte de terre.
+- Les gardiens tiennent dans des stèles maudites, comme celles du Japon.
+- Les coffres ont été réglés sur ceux du kofun, de la cité de Kurayami et de la mine du Japon.

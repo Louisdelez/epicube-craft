@@ -291,7 +291,7 @@ impl Server {
     pub(crate) fn fusee(&mut self, at: Vec3, couleurs: &[u8]) {
         let c = couleurs[self.rng.range(0, couleurs.len() as i32) as usize];
         let d = couleurs[self.rng.range(0, couleurs.len() as i32) as usize];
-        let star = shared::hanabi::Star { shape: self.rng.range(0, 5) as u8, trail: self.rng.d() < 0.5, twinkle: self.rng.d() < 0.3, colors: 1 << c, fades: 1 << d, palette: 0 };
+        let star = shared::hanabi::Star { shape: self.rng.range(0, 5) as u8, trail: self.rng.d() < 0.5, twinkle: self.rng.d() < 0.3, colors: 1 << c, fades: 1 << d, palette: 0, figure: 0 };
         let art = shared::hanabi::register(2, &[star.code()]);
         let v = Vec3::new((self.rng.d() - 0.5) * 0.004, 0.05, (self.rng.d() - 0.5) * 0.004);
         self.launch_rocket(at, v, art, None, None, false);

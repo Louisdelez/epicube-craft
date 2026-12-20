@@ -189,4 +189,6 @@ pub static ALL: &[Exploit] = &[
     x("husbandry/repair_wolf_armor", Some("husbandry/tame_an_animal"), i::OKAMI_YOROI, T, 0, Crit::Event(ev::REPAIR_WOLF_ARMOR), "Comme neuve", "Réparer l'armure d'un okami avec des écailles de senzankō"),
     x("husbandry/remove_wolf_armor", Some("husbandry/tame_an_animal"), i::SHEARS, T, 0, Crit::Event(ev::REMOVE_WOLF_ARMOR), "Bas l'armure", "Ôter aux cisailles l'armure d'un okami"),
     x("husbandry/whole_pack", Some("husbandry/tame_an_animal"), i::BONE, C, 50, Crit::Set(set::OKAMI), "Toute la meute", "Apprivoiser un okami de chaque robe"),
+    // L'Amerique.
+    x("adventure/spyglass_at_bigfoot", Some("adventure/spyglass_at_parrot"), i::TOMEGANE, C, 50, Crit::Event(ev::LONGUE_VUE_BIGFOOT), "Personne ne vous croira", "Observer le Bigfoot au tōmegane"),
 ];

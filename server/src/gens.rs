@@ -2,6 +2,9 @@
 use super::*;
 use shared::apport as ap;
 
+/// Jusqu'ou une cabine d'ascenseur cherche la suivante.
+const COURSE: i32 = 48;
+
 impl Server {
     /// Ouvre le four ou la machine posee en `pos` (la moitie haute d'un derrick ouvre la basse).
     pub(crate) fn open_oven(&mut self, id: u32, pos: [i32; 3]) {
@@ -24,8 +27,28 @@ impl Server {
             ap::BASE_BASEBALL => self.au_marbre(id, pos),
             ap::COUPE => self.concourir(id),
             ap::POMPE => self.remplir_a_la_pompe(id, pos),
-            _ => false,
+            _ => self.croise_use(id, pos, b),
         }
+    }
+
+    /// La cabine d'ascenseur : un clic droit monte a la prochaine cabine de la colonne, accroupi on descend a celle
+    /// d'en dessous. Il faut deux blocs libres au-dessus de la cabine d'arrivee.
+    pub(crate) fn prendre_l_ascenseur(&mut self, id: u32, pos: [i32; 3]) -> bool {
+        let Some(c) = self.clients.get(&id) else { return false };
+        let pas = if c.sneaking { -1 } else { 1 };
+        let libre = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, m)| !blocks::solid(b, m));
+        let arrivee = (1..=COURSE)
+            .map(|k| [pos[0], pos[1] + k * pas, pos[2]])
+            .find(|q| self.world.get(*q).is_some_and(|c| c.0 == ap::ASCENSEUR) && libre([q[0], q[1] + 1, q[2]]) && libre([q[0], q[1] + 2, q[2]]));
+        let Some(q) = arrivee else { return false };
+        let dim = self.dim;
+        self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
+        self.move_ent(crate::ordres::Ent::Player(id), [q[0] as f64 + 0.5, q[1] as f64 + 1.0, q[2] as f64 + 0.5], dim, None);
+        self.sound(q, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
+        if dim == shared::terre::USA {
+            self.decouvrir_mot(id, "gratte_ciel_vide");
+        }
+        true
     }
 
     /// Un seau vide sous la pompe se remplit.

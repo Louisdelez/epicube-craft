@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 pub const PLANTED: u32 = 1 << 31;
 
 /// 60 : les bisons, les cordes et l'atlas des USA (`ServerMsg::Corde`, `ServerMsg::Page`, `ServerMsg::Bearings`).
-pub const PROTOCOL_VERSION: u32 = 61;
+pub const PROTOCOL_VERSION: u32 = 62;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -335,6 +335,19 @@ pub mod sound {
     pub const BETE_COQUILLAGE: u8 = 16;
     pub const BETE_SOUFFLE: u8 = 17;
     pub const BETE_RONGE: u8 = 18;
+    /// Les creatures de legende : le squonk pleure, le Diable crie, le cheval du Cavalier galope, la machine crache sa
+    /// vapeur, un grand coup de marteau, la Baleine blanche crève la surface, l'automate s'eveille, un grand chat feule,
+    /// le bec de fer claque, un arbre se fend.
+    pub const BETE_PLEURE: u8 = 19;
+    pub const BETE_CRI: u8 = 20;
+    pub const BETE_GALOP: u8 = 21;
+    pub const BETE_VAPEUR: u8 = 22;
+    pub const BETE_MARTEAU: u8 = 23;
+    pub const BETE_GEANTE: u8 = 24;
+    pub const BETE_AUTOMATE: u8 = 25;
+    pub const BETE_MIAULE: u8 = 26;
+    pub const BETE_BEC: u8 = 27;
+    pub const BETE_FEND: u8 = 28;
 
     pub const BLOC_BALANCE: u8 = 0;
     pub const BLOC_SHIMENAWA_TENDUE: u8 = 1;
@@ -973,6 +986,8 @@ pub enum ServerMsg {
     ExtPolicy { actions: bool },
     /// Le carnet de route s'ouvre : les lignes deja ecrites (leur rang dans `usa::carnet::LIGNES`).
     Carnet { lignes: Vec<u16> },
+    /// Une tornade prise au lasso de Pecos Bill (`usa::ciel::Tornade::grain`) : elle n'existe plus.
+    TornadeDomptee { grain: u32 },
     /// Interne au serveur (n° 133 de l'audit Horizon) : un message deja encode, sa longueur devant, partage entre
     /// tous les joueurs qui le recoivent. Il part tel quel ; il ne passe jamais par serde. Toujours la derniere :
     /// serde ne la compte pas en lisant, mais la compte en ecrivant (une variante apres elle serait mal relue).

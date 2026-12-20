@@ -24,25 +24,29 @@ pub(crate) type Voisines = Vec<(u32, shared::mobs::Espece, Vec3, bool)>;
 pub(crate) struct Faune {
     /// Son geste (`shared::usa::faune::geste`), ce que les joueurs en ont vu, et ce qu'il en reste en ticks.
     pub(crate) geste: i16,
-    vu: i16,
-    reste: i32,
+    pub(super) vu: i16,
+    pub(super) reste: i32,
     /// Avant de recommencer ce qu'elle fait de particulier.
     pub(crate) repos: i32,
     /// Le joueur qu'elle charge, et pour combien de ticks.
     pub(crate) proie: Option<(u32, i32)>,
     /// La bete qu'elle chasse, et pour combien de ticks ; puis le temps d'avoir faim.
-    chasse: Option<(u32, i32)>,
-    repue: i32,
+    pub(super) chasse: Option<(u32, i32)>,
+    pub(super) repue: i32,
     /// Ou va celle qui nage ou qui vole, et pour combien de ticks.
-    but: Option<(Vec3, i32)>,
+    pub(super) but: Option<(Vec3, i32)>,
     /// Les PV du tour d'avant.
-    vie: f64,
-    coup: i32,
+    pub(super) vie: f64,
+    pub(super) coup: i32,
     /// Ce que le raton a pris, et depuis quand.
     pub(crate) vol: Option<Stack>,
-    garde: i32,
+    pub(super) garde: i32,
     /// Sa derniere place, pour savoir si elle est coincee.
-    bloquee: i32,
+    pub(super) bloquee: i32,
+    /// Les boss et l'automate (voir `boss_usa`) : ce qu'il fait, pour combien de ticks, et l'endroit qu'il garde.
+    pub(super) phase: u8,
+    pub(super) temps: i32,
+    pub(super) chez: Option<Vec3>,
 }
 
 /// L'etat montre aux joueurs.
@@ -169,12 +173,12 @@ impl crate::tour::Tour<'_> {
         }
     }
 
-    fn accroupi(&self, id: u32) -> bool {
+    pub(super) fn accroupi(&self, id: u32) -> bool {
         self.srv.clients.get(&id).is_some_and(|c| c.sneaking)
     }
 
     /// Ce joueur regarde-t-il par la ?
-    fn regarde(&self, id: u32, la: Vec3) -> bool {
+    pub(super) fn regarde(&self, id: u32, la: Vec3) -> bool {
         self.srv.clients.get(&id).is_some_and(|c| {
             let vers = plat(la - Vec3::from(c.pos)).normalize_or_zero();
             vers.dot(Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos())) > 0.85
@@ -182,7 +186,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// Le plus proche des joueurs qu'elle peut craindre : qui, ou, a quelle distance, et s'il tend ce qu'elle mange.
-    fn pres(&self, m: &Mob, players: &[Joueur]) -> Option<(u32, Vec3, f64, bool)> {
+    pub(super) fn pres(&self, m: &Mob, players: &[Joueur]) -> Option<(u32, Vec3, f64, bool)> {
         let p = players.iter().filter(|p| !p.3).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))?;
         Some((p.0, p.1, p.1.distance(m.pos), p.2.is_some_and(|h| mk::tempts(m.skin, h))))
     }
@@ -216,7 +220,7 @@ impl crate::tour::Tour<'_> {
     }
 
     /// Le coup qu'elle porte a un joueur qu'elle touche. Vrai : il a porte.
-    fn mord(&mut self, m: &mut Mob, id: u32, p: Vec3, acts: &mut Vec<Act>) -> bool {
+    pub(super) fn mord(&mut self, m: &mut Mob, id: u32, p: Vec3, acts: &mut Vec<Act>) -> bool {
         let (hw, h) = m.dims();
         let d = plat(p - m.pos);
         if m.am.faune.coup > 0 || d.length() > hw + 1.0 || p.y - m.pos.y > h + 0.8 || m.pos.y - p.y > 2.0 {
@@ -633,6 +637,9 @@ impl crate::tour::Tour<'_> {
 
     /// Celles qui volent : la luciole, le monarque, le colibri, le pygargue, le condor.
     pub(super) fn vol_step(&mut self, m: &mut Mob, players: &[Joueur], voisines: &Voisines, day: bool, acts: &mut Vec<Act>) {
+        if carac::legende(m.skin) {
+            return self.legende_vole(m, players, day, acts);
+        }
         let (hw, h) = m.dims();
         // A l'aube les lucioles s'eteignent, au soir les papillons se posent.
         if m.skin == LUCIOLE && day && !m.pet.kept && self.rng.range(0, 60) == 0 {
@@ -1052,15 +1059,20 @@ mod tests {
             assert!(p.is_ocean() || !sol.is_empty(), "{} est vide", p.name());
             let (n, f) = amerique::eaux_de(p);
             let ciel = [true, false].map(|j| amerique::volantes_de(p, j)).concat();
-            for e in sol.iter().chain(&n).chain(&f).map(|x| x.0).chain(ciel.iter().map(|x| x.0)) {
+            let nuit = amerique::monstres_de(p);
+            for e in sol.iter().chain(&nuit).chain(&n).chain(&f).map(|x| x.0).chain(ciel.iter().map(|x| x.0)) {
                 vues.insert(e);
-                if carac::sauvage(e) && carac::s_y_plait(e, p).is_err() {
+                if carac::sauvage(e) && !carac::legende(e) && carac::s_y_plait(e, p).is_err() {
                     tristes.push(format!("{} en {} ({} {})", mk::label(e), p.name(), p.temperature(), p.downfall()));
                 }
             }
         }
         assert!(tristes.is_empty(), "elles s'ennuient la ou elles naissent :\n{}", tristes.join("\n"));
         for e in shared::usa::betes::toutes().filter(|e| carac::propre(*e)) {
+            // Les rares paraissent d'eux-memes (voir `legendes`), les boss se meritent, les pirates gardent leur galion.
+            if (CAVALIER..=PIRATE).contains(&e) {
+                continue;
+            }
             assert!(vues.contains(&e), "{} ne nait nulle part", mk::label(e));
         }
     }

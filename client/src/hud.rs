@@ -374,11 +374,13 @@ impl App {
                 if self.window == WindowKind::Llama && self.cont.len() > 1 {
                     slots.push((SlotRef::Cont(1), x0, yt + cell));
                 }
-                if matches!(self.window, WindowKind::Pack | WindowKind::Llama) && self.cont.len() > 2 {
-                    let n = (self.cont.len() - 2).min(15);
-                    let cols = if self.window == WindowKind::Llama { n.div_ceil(3).max(1) } else { 5 };
+                // Les sacoches de la selle aux deux etriers : neuf cases de plus, a la suite de la malle.
+                if self.window != WindowKind::Camel && self.cont.len() > 2 {
+                    let n = (self.cont.len() - 2).min(24);
+                    let cols = if self.window == WindowKind::Llama || n > 15 { n.div_ceil(3).max(1) } else if self.window == WindowKind::Mount { 3 } else { 5 };
+                    let debut = if cols > 5 { 1.0 } else { 4.0 };
                     for i in 0..n as u8 {
-                        slots.push((SlotRef::Cont(2 + i), x0 + (4.0 + (i as usize % cols) as f32) * cell, yt + (i as usize / cols) as f32 * cell));
+                        slots.push((SlotRef::Cont(2 + i), x0 + (debut + (i as usize % cols) as f32) * cell, yt + (i as usize / cols) as f32 * cell));
                     }
                 }
             }
@@ -949,6 +951,13 @@ impl App {
                     }
                     tip.extend(crate::kinchaku::lines(&st, self.bag_sel.filter(|(b, _)| b == r).map(|(_, k)| k)));
                     tip.extend(crate::kinchaku::box_lines(&st));
+                    // Les jumeaux (telegraphe, malle) disent de quelle paire ils sont ; le bento, ce qu'il y reste.
+                    if matches!(st.id, shared::apport::TELEGRAPHE_PORTAILS | shared::apport::MALLE_JUMELLE) && st.art != 0 {
+                        tip.push(crate::redire(shared::usa::dits::dit("  Paire n° {}", &[&st.art.to_string()])));
+                    }
+                    if st.id == shared::apport::BENTO_VOYAGEUR {
+                        tip.push(crate::redire(shared::usa::dits::dit("  Repas restants : {}", &[&(3 - st.art.min(2)).to_string()])));
+                    }
                     // G99 : les composants libres de l'objet, et ceux qu'il cache de son info-bulle (tooltip_display).
                     let rights = crate::kinchaku::rights(&st).unwrap_or_default();
                     if !rights.hides("enchantments") {
@@ -2398,7 +2407,7 @@ impl App {
             let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
             let (x, y) = (((w - bw) / 2.0).floor(), 16.0 * s + self.ext_top(s));
             // Le Ryujin en mauve, Orochi en rouge sang.
-            let (title, ink, bar) = if kind == shared::mobs::OROCHI { ("Orochi, le serpent aux trois têtes", [1.0, 0.55, 0.5, 1.0], [0.75, 0.12, 0.2, 1.0]) } else { ("Ryûjin, dragon de Takamagahara", [0.9, 0.6, 1.0, 1.0], [0.72, 0.25, 0.9, 1.0]) };
+            let (title, ink, bar) = if kind == shared::usa::betes::BALEINE_BLANCHE { ("La Baleine blanche", [0.86, 0.95, 1.0, 1.0], [0.78, 0.88, 0.94, 1.0]) } else if kind == shared::usa::betes::MARTEAU_VAPEUR { ("Le Marteau à vapeur", [1.0, 0.78, 0.5, 1.0], [0.9, 0.46, 0.16, 1.0]) } else if kind == shared::mobs::OROCHI { ("Orochi, le serpent aux trois têtes", [1.0, 0.55, 0.5, 1.0], [0.75, 0.12, 0.2, 1.0]) } else { ("Ryûjin, dragon de Takamagahara", [0.9, 0.6, 1.0, 1.0], [0.72, 0.25, 0.9, 1.0]) };
             ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, ink);
             ui.bevel(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
             ui.rect(x, y, bw * hp.clamp(0.0, 1.0), bh, bar);

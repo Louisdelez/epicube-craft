@@ -62,7 +62,7 @@ pub(crate) struct Amerique {
 /// Les animaux d'une contree.
 pub(crate) fn betes_de(p: Pays) -> Vec<Naissance> {
     let ferme = |plus: &[Naissance]| [&[(MOUTON, 8, 4, 4), (COCHON, 10, 4, 4), (POULE, 10, 4, 4), (VACHE, 8, 4, 4)], plus].concat();
-    [du_troupeau(p, ferme), sauvages_de(p)].concat()
+    [du_troupeau(p, ferme), sauvages_de(p), legendes_de(p)].concat()
 }
 
 /// Les betes sauvages d'une contree (lots V10 a V13).
@@ -87,6 +87,18 @@ fn sauvages_de(p: Pays) -> Vec<Naissance> {
         COLLINES_DOREES | CHAPARRAL | VALLEE_CENTRALE => vec![(CERF_DE_VIRGINIE, 10, 2, 5), (COYOTE, 8, 1, 2), (PUMA, 3, 1, 1), (CROTALE, 4, 1, 1), (RATON, 5, 1, 2), (MOUFETTE, 5, 1, 2)],
         p if p.is_ocean() => vec![],
         _ => bois(&[]),
+    }
+}
+
+/// Les betes des bucherons (lot V16), rares parmi les autres.
+fn legendes_de(p: Pays) -> Vec<Naissance> {
+    match p {
+        HERBES_HAUTES | HERBES_COURTES | DUNES_HERBEUSES | BADLANDS => vec![(JACKALOPE, 3, 1, 2)],
+        BLANCHES | FUMANTES => vec![(SQUONK, 2, 1, 1), (SPLINTERCAT, 1, 1, 1)],
+        BOIS_DU_NORD | MANOOMIN | GRAND_LAC => vec![(HUGAG, 2, 1, 2), (SPLINTERCAT, 2, 1, 1)],
+        SAPINS_NOIRS | CASCADES | MAINE => vec![(SPLINTERCAT, 2, 1, 1)],
+        SONORA | MESA | PLATEAU_ROUGE | VALLEE_BRULANTE => vec![(CHAT_CACTUS, 3, 1, 2)],
+        _ => vec![],
     }
 }
 
@@ -165,6 +177,12 @@ pub(crate) fn monstres_de(p: Pays) -> Vec<Naissance> {
     });
     if matches!(p, BAYOU | EVERGLADES | MANGROVE | MARAIS_SALES | MANOOMIN) {
         v.push((FEU_DES_MARAIS, 70, 2, 3));
+    }
+    if matches!(p, BOIS_DU_NORD | MANOOMIN | MAINE | BLANCHES | SAPINS_NOIRS) {
+        v.push((HIDEBEHIND, 14, 1, 1));
+    }
+    if matches!(p, FUMANTES | CORNOUILLERS) {
+        v.push((WAMPUS, 18, 1, 1));
     }
     v
 }

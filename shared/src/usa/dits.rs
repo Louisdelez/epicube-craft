@@ -154,6 +154,19 @@ pub static DITS: &[Dit] = &[
     ["« Deux montures sauvages, à toi tout seul, et je te compte parmi les siens. »", "“Two wild mounts, all by yourself, and I will count you among his own.”", "「一人で野生の馬を二頭。できたら仲間と認めよう。」"],
     // Le carnet (H17).
     ["Votre carnet de route prend ses premières notes. Ouvrez un carnet, ou tapez /carnet.", "Your travel journal has its first notes. Open a journal, or type /carnet.", "旅の手帳に最初の記録がつきました。手帳を開くか /carnet と入力してください。"],
+    // Les legendes et les donjons (etape 6).
+    ["  Paire n° {}", "  Pair No. {}", "  対の番号：{}"],
+    ["  Repas restants : {}", "  Meals left: {}", "  残りの食事：{}"],
+    ["« Son marteau ? Il est resté dans le tunnel, avec la machine. On dit qu'elle tourne encore, dans les montagnes de l'est. »", "“His hammer? It stayed in the tunnel, with the machine. They say it still runs, in the eastern mountains.”", "「あの人のハンマーか？ 機械といっしょにトンネルに残った。東の山で、まだ動いているそうだ。」"],
+    ["Une petite voix, dans l'herbe : « {} »", "A small voice, in the grass: “{}”", "草の中の小さな声：「{}」"],
+    ["Au fond de la salle, un feu se rallume. La machine se met en marche.", "At the far end of the hall, a fire comes back to life. The machine starts up.", "広間の奥で火がもどる。機械が動き出した。"],
+    ["Deux yeux rouges vous regardent, là-haut. Un orage vient.", "Two red eyes watch you from above. A storm is coming.", "上から赤い目が二つ見ている。あらしが来る。"],
+    ["Le Diable vous a pris : {}", "The Devil took from you: {}", "悪魔に取られた：{}"],
+    ["Table de billes : {} points. Ton record : {}.", "Pinball: {} points. Your record: {}.", "コリントゲーム：{}点。自己記録：{}点。"],
+    ["La mer se tait. Une grande ombre blanche passe sous vous.", "The sea falls silent. A great white shadow passes beneath you.", "海がしずまる。大きな白い影が足の下を通る。"],
+    ["Objet de légende : {}", "Legendary item: {}", "伝説の品：{}"],
+    ["Le Cavalier ne passe pas le pont. Il n'en reste qu'une odeur de citrouille brûlée.", "The Horseman does not cross the bridge. Only a smell of burnt pumpkin remains.", "騎士は橋をわたらない。こげたカボチャのにおいだけが残った。"],
+    ["La tornade se défait, domptée", "The tornado comes undone, tamed", "竜巻がほどけた。てなずけた"],
 ];
 
 fn rang(fr: &str) -> Option<usize> {

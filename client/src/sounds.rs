@@ -461,6 +461,38 @@ pub fn voice(kind: shared::mobs::Espece, baby: bool) -> Option<(&'static str, f3
     Some((name, if baby { pitch * 1.45 } else { pitch }))
 }
 
+/// Le son d'un geste d'une bete d'Amerique, quand il est genere (`docs/sons-usa.md`) ; sinon, le plus proche du jeu.
+fn geste_usa(pitch: u8) -> Option<&'static str> {
+    use shared::proto::sound as kind;
+    let nom = match pitch {
+        kind::BETE_GRONDE => "usa_grondement",
+        kind::BETE_SONNETTE => "usa_sonnette",
+        kind::BETE_SIFFLE => "usa_sifflement",
+        kind::BETE_JET => "usa_jet",
+        kind::BETE_COQUILLAGE => "usa_coquillage",
+        kind::BETE_SOUFFLE => "usa_souffle",
+        kind::BETE_RONGE => "usa_ronge",
+        kind::BETE_PLEURE => "usa_pleure",
+        kind::BETE_CRI => "usa_cri_lointain",
+        kind::BETE_GALOP => "usa_galop",
+        kind::BETE_VAPEUR => "usa_vapeur",
+        kind::BETE_MARTEAU => "usa_marteau",
+        kind::BETE_GEANTE => "usa_geante",
+        kind::BETE_AUTOMATE => "usa_automate",
+        kind::BETE_MIAULE => "usa_miaule",
+        kind::BETE_BEC => "usa_bec",
+        kind::BETE_FEND => "usa_fend",
+        _ => return None,
+    };
+    Some(nom).filter(|n| audio::has(n))
+}
+
+/// La voix a elle d'une bete d'Amerique, si elle est generee : `usa_<mot>_<cri, blesse, mort>`.
+fn voix_usa(e: shared::mobs::Espece, quoi: &str) -> Option<String> {
+    let mot = shared::usa::betes::fiche(e)?.mot;
+    Some(format!("usa_{mot}_{quoi}")).filter(|n| audio::has(n))
+}
+
 /// La voix et les pas d'une espece : ceux de quelle creature du jeu, et a quelle hauteur (0 : elle se tait).
 fn comme(e: shared::mobs::Espece) -> (shared::mobs::Espece, f32) {
     use shared::usa::betes::*;
@@ -485,6 +517,22 @@ fn comme(e: shared::mobs::Espece) -> (shared::mobs::Espece, f32) {
         LOUTRE => (mk::KITSUNE, 1.6),
         PYGARGUE => (mk::MEJIRO, 0.6),
         OPOSSUM | MOUFETTE | TATOU => (mk::USAGI, 0.0),
+        // Les creatures de legende : le son le plus proche, en attendant les leurs (voir `docs/sons-usa.md`).
+        JACKALOPE => (mk::USAGI, 1.1),
+        SQUONK => (mk::PIG, 1.5),
+        SPLINTERCAT => (mk::YAMANEKO, 0.75),
+        CHAT_CACTUS => (mk::YAMANEKO, 1.2),
+        WAMPUS => (mk::YAMANEKO, 0.5),
+        HUGAG => (mk::COW, 0.5),
+        HIDEBEHIND => (mk::OKAMI, 0.5),
+        CAVALIER => (mk::UMA, 0.7),
+        DIABLE_JERSEY => (mk::YAGI, 0.6),
+        SNALLYGASTER => (mk::MEJIRO, 0.4),
+        BIGFOOT => (mk::HIGUMA, 0.75),
+        AUTOMATE | MARTEAU_VAPEUR => (mk::NIO, 0.7),
+        HOMME_PAPILLON => (mk::USAGI, 0.0),
+        BALEINE_BLANCHE => (mk::IRUKA, 0.25),
+        PIRATE => (mk::FUNAYUREI, 1.0),
         CROTALE | TORTUE_DU_DESERT | TORTUE_HAPPEUSE | CASTOR | HOMARD | CRABE_BLEU | CONDOR | LUCIOLE | MONARQUE | COLIBRI => (mk::USAGI, 0.0),
         e => (mk::base(e), 1.0),
     }
@@ -575,11 +623,15 @@ fn imite(kind: shared::mobs::Espece, at: Vec3) {
 /// Comme `speak`, en sachant si la creature est dans l'eau.
 pub fn speak_in(espece: shared::mobs::Espece, baby: bool, at: Vec3, stress: u8, wet: bool) {
     // Une bete de pays emprunte la voix d'une bete du jeu, a sa hauteur ; celles qui se taisent se taisent.
-    let (kind, haut) = comme(espece);
+    let (mut kind, mut haut) = comme(espece);
+    let sienne = voix_usa(espece, ["cri", "blesse", "mort"][stress.min(2) as usize]);
+    if sienne.is_some() {
+        (kind, haut) = (shared::mobs::base(espece), 1.0);
+    }
     if haut <= 0.0 {
         return;
     }
-    if let Some((name, pitch)) = cri(kind, baby, stress, wet).map(|(n, p)| (n, p * haut)) {
+    if let Some((name, pitch)) = sienne.as_deref().map(|n| (n, if baby { 1.35 } else { 1.0 })).or_else(|| cri(kind, baby, stress, wet).map(|(n, p)| (n, p * haut))) {
         let (vol, range) = match stress {
             0 => (0.7, 18.0),
             1 => (0.9, 24.0),
@@ -954,6 +1006,7 @@ fn neufs(kind: u8, pitch: u8) -> Vec<(&'static str, f32, f32)> {
         } else {
             m(["entity.leash_knot.place", "item.lead.untied", "item.lead.break", "item.lead.untied"][pitch.min(3) as usize])
         }), 0.8, r),
+        kind::BETE if geste_usa(pitch).is_some() => (un(geste_usa(pitch)), 0.9, r),
         kind::BETE => (un(m(match pitch {
             kind::BETE_DORO_TONDU => "entity.bogged.shear",
             kind::BETE_GRUE_POND => "entity.chicken.egg",
@@ -974,6 +1027,16 @@ fn neufs(kind: u8, pitch: u8) -> Vec<(&'static str, f32, f32)> {
             kind::BETE_COQUILLAGE => "entity.turtle.egg_crack",
             kind::BETE_SOUFFLE => "entity.dolphin.splash",
             kind::BETE_RONGE => "item.axe.strip",
+            kind::BETE_PLEURE => "entity.panda.sneeze",
+            kind::BETE_CRI => "entity.goat.screaming.ambient",
+            kind::BETE_GALOP => "entity.horse.gallop",
+            kind::BETE_VAPEUR => "block.fire.extinguish",
+            kind::BETE_MARTEAU => "block.anvil.land",
+            kind::BETE_GEANTE => "entity.dolphin.splash",
+            kind::BETE_AUTOMATE => "entity.iron_golem.repair",
+            kind::BETE_MIAULE => "entity.ocelot.ambient",
+            kind::BETE_BEC => "entity.phantom.swoop",
+            kind::BETE_FEND => "entity.zombie.break_wooden_door",
             _ => return Vec::new(),
         })), 0.8, r),
         kind::BLOC => (un(match pitch {

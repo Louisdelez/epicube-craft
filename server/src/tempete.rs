@@ -78,7 +78,7 @@ impl Server {
         let mut tornades: Vec<ciel::Tornade> = Vec::new();
         for (_, p) in ici {
             for t in ciel::tornades(graine, p.x, p.z, PORTEE, self.day, self.time) {
-                if !tornades.contains(&t) {
+                if !tornades.contains(&t) && !self.tornades_domptees.contains(&t.grain) {
                     tornades.push(t);
                 }
             }

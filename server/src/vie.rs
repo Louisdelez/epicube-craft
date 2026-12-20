@@ -40,6 +40,29 @@ pub(crate) struct Vie {
     pub quetes: BTreeMap<String, BTreeMap<u8, Quete>>,
     /// Ce que chacun a decouvert (H17) : les cles de `shared::usa::carnet`.
     pub carnets: BTreeMap<String, BTreeSet<String>>,
+    /// Les objets de legende deja donnes a chacun (O9), et le jour ou le Marteau de chaque tunnel est tombe (V19).
+    pub legendes: BTreeMap<String, BTreeSet<String>>,
+    pub tunnels: BTreeMap<String, u64>,
+    /// Les paires (O12) : le dernier numero donne, les paires a moitie posees, les bouts de chaque telegraphe, ce que
+    /// tiennent les malles jumelles.
+    pub paires: u64,
+    pub entames: BTreeMap<String, u64>,
+    pub telegraphes: BTreeMap<u64, Vec<Bout>>,
+    pub malles: BTreeMap<u64, Vec<Slot>>,
+    /// Le record de chacun a la table de billes (O11).
+    pub billes: BTreeMap<String, u32>,
+}
+
+/// Un bout de telegraphe : son monde, sa case, s'il emet ; la clef tenue, et le silence qui suit une reception.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub(crate) struct Bout {
+    pub dim: shared::terre::Terre,
+    pub pos: [i32; 3],
+    pub appuye: bool,
+    #[serde(skip)]
+    pub jusqu: u64,
+    #[serde(skip)]
+    pub sourd: u64,
 }
 
 /// Des blocs poses pour un temps : le jour, l'emprise, le sol, et chacun d'eux.

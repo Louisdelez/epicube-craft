@@ -743,14 +743,14 @@ pub fn throwable(id: Id) -> bool {
 
 /// Une lame : sabre, hache, lance ou couteau, que le necessaire de soudure repare.
 pub fn lame(id: Id) -> bool {
-    use crate::apport::{COUTEAU, HACHE_BUCHERON, HARPON, TOMAHAWK};
-    matches!(tool(id), Some((SWORD | AXE, t)) if t != 0) || hoko(id).is_some_and(|t| t != 0) || matches!(id, TANTO | NAGINATA | YARI | TOMAHAWK | COUTEAU | HARPON | HACHE_BUCHERON)
+    use crate::apport::{COUTEAU, FER_BALEINE, HACHE_BUCHERON, HARPON, TOMAHAWK};
+    matches!(tool(id), Some((SWORD | AXE, t)) if t != 0) || hoko(id).is_some_and(|t| t != 0) || matches!(id, TANTO | NAGINATA | YARI | TOMAHAWK | COUTEAU | HARPON | FER_BALEINE | HACHE_BUCHERON)
 }
 
 /// Les armes de jet que l'on tient : le yari, le kunai, et celles des autres pays (le genre de leur projectile est
 /// leur numero d'objet).
 pub fn jet(id: Id) -> bool {
-    matches!(id, YARI | KUNAI | crate::apport::TOMAHAWK | crate::apport::HARPON | crate::apport::BALLE | crate::apport::FER_LANCER)
+    matches!(id, YARI | KUNAI | crate::apport::TOMAHAWK | crate::apport::HARPON | crate::apport::FER_BALEINE | crate::apport::BALLE | crate::apport::FER_LANCER)
 }
 
 /// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
@@ -965,7 +965,7 @@ pub fn weapon(held: Option<Id>) -> Weapon {
     }
     if let Some(o) = crate::apport::objet_de(id).filter(|o| o.arme.0 > 0.0) {
         let knock = if matches!(id, crate::apport::BATTE | crate::apport::BATTE_LAQUEE) { 1.5 } else { 1.0 };
-        return w(o.arme.0 as f64, o.arme.1 as f64, if id == crate::apport::HARPON { 0.7 } else { 0.0 }, knock, 1 + o.outil.is_some() as u16);
+        return w(o.arme.0 as f64, o.arme.1 as f64, if matches!(id, crate::apport::HARPON | crate::apport::FER_BALEINE) { 0.7 } else { 0.0 }, knock, 1 + o.outil.is_some() as u16);
     }
     match tool(id) {
         Some((kind, tier)) => {
@@ -1052,6 +1052,10 @@ pub fn max_stack(id: Id) -> u8 {
     }
     if let Some(o) = crate::apport::objet_de(id) {
         return o.pile;
+    }
+    // Les jumeaux vont par deux : une pile, une paire.
+    if matches!(id as B, crate::apport::TELEGRAPHE_PORTAILS | crate::apport::MALLE_JUMELLE) {
+        return 2;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
     if matches!(id, KUNAI | EGG | AO_TAMAGO | CHA_TAMAGO | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK | crate::yoroikake::YOROI_KAKE) || crate::zabuton::is(id) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
@@ -1151,12 +1155,15 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
         // absorption IV 2 min, resistance et resistance au feu 5 min.
         KIN_RINGO => (vec![Effect::new(fx::REGENERATION, 1, 100), Effect::new(fx::ABSORPTION, 0, 2400)], 1.0),
         KIN_RINGO_KAMI => (vec![Effect::new(fx::REGENERATION, 1, 400), Effect::new(fx::ABSORPTION, 3, 2400), Effect::new(fx::RESISTANCE, 0, 6000), Effect::new(fx::FIRE_RESISTANCE, 0, 6000)], 1.0),
+        // Les plats des deux rives : le daifuku rend deux points de vie, les crepes font marcher plus vite deux minutes.
+        crate::apport::DAIFUKU => (vec![Effect::new(fx::REGENERATION, 0, 100)], 1.0),
+        crate::apport::CREPES_THE => (vec![Effect::new(fx::SPEED, 0, 2400)], 1.0),
         _ => (Vec::new(), 0.0),
     }
 }
 /// Ce qui se mange meme le ventre plein (le the, la peche celeste, comme le fruit de chorus de Minecraft).
 pub fn always_edible(id: Id) -> bool {
-    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET | KIN_RINGO | KIN_RINGO_KAMI | OMINOUS_BOTTLE | AYASHI_JIRU)
+    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET | KIN_RINGO | KIN_RINGO_KAMI | OMINOUS_BOTTLE | AYASHI_JIRU | crate::apport::LARMES_SQUONK)
 }
 /// Duree d'un repas, en secondes (32 ticks dans Minecraft).
 pub const EAT_TIME: f64 = 1.6;
@@ -1167,6 +1174,8 @@ pub fn eat_time(id: Id) -> f64 {
         NORI => 0.8,
         // Le miel se boit en 40 ticks.
         HACHIMITSU => 2.0,
+        // Les crepes au the vert se degustent.
+        crate::apport::CREPES_THE => 3.2,
         _ => EAT_TIME,
     }
 }

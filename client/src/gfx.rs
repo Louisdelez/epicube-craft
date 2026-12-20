@@ -391,6 +391,8 @@ pub struct Uniforms {
     /// La droite et le haut de la camera : les nuages tournes vers elle sont deployes par le shader (n° 42).
     pub right: [f32; 4],
     pub up: [f32; 4],
+    /// Les lampes-tempete portees les plus proches : leur place, leur force (0 a 1 ; 0 : aucune).
+    pub lampes: [[f32; 4]; 4],
 }
 
 impl Default for Uniforms {
@@ -413,6 +415,7 @@ impl Default for Uniforms {
             horizon: [0.0; 4],
             right: [1.0, 0.0, 0.0, 0.0],
             up: [0.0, 1.0, 0.0, 0.0],
+            lampes: [[0.0; 4]; 4],
         }
     }
 }

@@ -83,6 +83,10 @@ impl Server {
     /// hiraishin le plus proche a 128 blocs, s'il est le plus haut bloc de sa colonne ; sinon sur une creature ou
     /// un joueur a 3 blocs de la colonne, sous le ciel ; sinon au sol (ServerLevel.findLightningTargetAround).
     pub(crate) fn lightning_target(&mut self, center: [i32; 3]) -> [i32; 3] {
+        // Le cerf-volant d'orage l'attire de plus loin encore qu'un hiraishin.
+        if let Some(voile) = self.cerf_volant(center) {
+            return [voile[0], voile[1] + 1, voile[2]];
+        }
         if let Some(rod) = self.nearest_rod(center) {
             return [rod[0], rod[1] + 1, rod[2]];
         }
@@ -96,6 +100,31 @@ impl Server {
             return center;
         }
         found[self.rng.range(0, found.len() as i32) as usize]
+    }
+
+    /// Le cerf-volant d'orage le plus proche, a 192 blocs au plus, qui vole a ciel ouvert : la case de sa voile.
+    fn cerf_volant(&self, center: [i32; 3]) -> Option<[i32; 3]> {
+        const PORTEE: i64 = 192;
+        let mut mieux: Option<(i64, [i32; 3])> = None;
+        for (&(cx, cz), ch) in &self.world.chunks {
+            let (dx, dz) = ((cx * 16 + 8 - center[0]) as i64, (cz * 16 + 8 - center[2]) as i64);
+            if dx * dx + dz * dz > (PORTEE + 12) * (PORTEE + 12) {
+                continue;
+            }
+            for (i, _) in ch.c.b.iter().enumerate().filter(|(_, b)| **b == shared::apport::CERF_VOLANT) {
+                if ch.c.m[i] & blocks::DOOR_UPPER == 0 {
+                    continue;
+                }
+                let (x, z, y) = (i % 16, (i / 16) % 16, i / 256);
+                let p = [cx * 16 + x as i32, y as i32, cz * 16 + z as i32];
+                let d = ((p[0] - center[0]) as i64).pow(2) + ((p[2] - center[2]) as i64).pow(2);
+                let libre = (1..6).all(|k| self.world.get([p[0], p[1] + k, p[2]]).is_none_or(|(b, m)| !blocks::solid(b, m)));
+                if d <= PORTEE * PORTEE && libre && mieux.is_none_or(|(b, _)| d < b) {
+                    mieux = Some((d, p));
+                }
+            }
+        }
+        mieux.map(|x| x.1)
     }
 
     /// Le hiraishin le plus proche de `center`, a 128 blocs au plus, qui soit le plus haut bloc de sa colonne.

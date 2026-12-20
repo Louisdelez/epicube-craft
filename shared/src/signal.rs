@@ -97,7 +97,7 @@ pub fn links(get: Get, p: P3) -> [u8; 4] {
         let q = add(p, *d);
         let (b, m) = get(q);
         let side = match b {
-            WIRE | LEVER | SIGTORCH | VOLT_BLOCK | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL | TRAPPED_CHEST | KENDAI | crate::chikuonki::CHIKUONKI | crate::kensa::KENSA => true,
+            WIRE | LEVER | SIGTORCH | VOLT_BLOCK | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL | TRAPPED_CHEST | KENDAI | crate::apport::TELEGRAPHE_PORTAILS | crate::chikuonki::CHIKUONKI | crate::kensa::KENSA => true,
             _ if is_button(b) || is_plate(b) => true,
             REPEATER => facing4(m) == *d || facing4(m) == neg(*d),
             // Le daruma ne se relie que par son dos, d'ou sort le signal.
@@ -161,6 +161,8 @@ pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
         DETECTOR_RAIL if m & 8 != 0 => 15,
         // Le kendai bat quand on tourne sa page.
         KENDAI if m & crate::kendai::POWERED != 0 => 15,
+        // Le telegraphe des portails qui recoit : 15 tout autour.
+        crate::apport::TELEGRAPHE_PORTAILS if m & crate::usa::meubles::ALLUME != 0 => 15,
         // Le chikuonki qui joue : 15 tout autour.
         crate::chikuonki::CHIKUONKI => crate::chikuonki::signal(m),
         // Le kensa de depart bat au debut d'une epreuve (TestBlock).

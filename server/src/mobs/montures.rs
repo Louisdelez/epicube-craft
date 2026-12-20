@@ -176,9 +176,23 @@ pub(crate) fn gear_slots(kind: shared::mobs::Espece, chest: bool, strength: u8) 
     }
 }
 
+/// La selle aux deux etriers ajoute neuf cases au harnachement d'un cheval, d'une roba ou d'un raba.
+pub(crate) const SACOCHES: usize = 9;
+
+/// Prend-il la selle aux deux etriers ?
+fn a_sacoches(kind: shared::mobs::Espece) -> bool {
+    mk::equine(kind) && !mk::camel_kind(kind) && kind != mk::KAMOSHIKA && mk::saddleable(kind)
+}
+
+/// Le nombre de cases du harnachement de `m`, sacoches comprises.
+pub(crate) fn gear_total(m: &Mob, gear: &[Slot]) -> usize {
+    let sacoches = a_sacoches(m.kind) && gear.first().copied().flatten().is_some_and(|s| s.id == shared::apport::SELLE_ETRIERS);
+    gear_slots(m.kind, m.steed.chest, m.steed.strength) + if sacoches { SACOCHES } else { 0 }
+}
+
 /// La monture porte sa selle.
 pub(crate) fn saddled(world: &World, id: u32) -> bool {
-    world.cargo.get(&id).and_then(|s| s.get(SADDLE_SLOT)).is_some_and(|s| s.is_some_and(|st| st.id == items::SADDLE))
+    world.cargo.get(&id).and_then(|s| s.get(SADDLE_SLOT)).is_some_and(|s| s.is_some_and(|st| matches!(st.id, items::SADDLE | shared::apport::SELLE_ETRIERS)))
 }
 
 /// La matiere du bajo porte (0 : aucun).
@@ -223,7 +237,7 @@ pub(crate) const NO_MASTER: &str = "*";
 /// dans la malle.
 pub(crate) fn gear_accepts(kind: shared::mobs::Espece, slot: usize, id: shared::items::Id) -> bool {
     match slot {
-        SADDLE_SLOT => id == items::SADDLE && mk::saddleable(kind),
+        SADDLE_SLOT => id == items::SADDLE && mk::saddleable(kind) || id == shared::apport::SELLE_ETRIERS && a_sacoches(kind),
         ARMOR_SLOT => (mk::wears_bajo(kind) && items::bajo(id).is_some()) || (mk::omugai_kind(kind) && items::omugai_yoroi(id).is_some()),
         _ => mk::chested(kind),
     }
@@ -687,7 +701,7 @@ impl Server {
                     self.shear_gear(id, mob_id);
                     return true;
                 }
-                if h == items::SADDLE && !saddle && mk::saddleable(kind) {
+                if !saddle && gear_accepts(kind, SADDLE_SLOT, h) {
                     self.put_gear(id, mob_id, SADDLE_SLOT);
                     return true;
                 }
@@ -739,8 +753,9 @@ impl Server {
     /// Le harnachement d'une monture, a sa taille (la malle l'agrandit).
     fn gear_mut(&mut self, v: u32) -> Option<&mut Vec<Slot>> {
         let m = self.mobs.iter().find(|m| m.id == v)?;
-        let n = gear_slots(m.kind, m.steed.chest, m.steed.strength);
         let gear = self.world.cargo.entry(v).or_insert_with(Vec::new);
+        // Elle grandit ici ; ce qui deborde quand la selle s'en va tombe au battement suivant (voir `croisees`).
+        let n = gear_total(m, gear).max(gear.len());
         gear.resize(n, None);
         Some(gear)
     }

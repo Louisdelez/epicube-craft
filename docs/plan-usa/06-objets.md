@@ -148,3 +148,14 @@ Avec un troisième pays, une recette pourra demander des matières de trois mond
 - Les vêtements protègent peu et rendent un service : le chapeau au soleil, l'imperméable sous la pluie, le manteau de bison au froid, la salopette au travail, les santiags en selle. Aucun ne vaut une armure de fer.
 - Un essai compare tous les plats, ceux du Japon compris : aucun n'est le meilleur à la fois pour la faim et pour la durée.
 - Les palourdes se creusent dans le sable, au bord de la mer : une fois sur quatre à la pelle.
+
+**Les choix faits en programmant (O9 et O11 à O15) :**
+
+- Cinq objets de légende, un par quête, jamais doublés : le marteau de John Henry, la hache de Paul Bunyan, le lasso de Pecos Bill, la besace de Johnny Appleseed et le fer de la Baleine blanche. Ils ne s'usent pas.
+- Le télégraphe et la malle jumelle se fabriquent **par deux**. Chaque paire a son numéro, écrit sur l'objet. Une troisième pièce n'existe pas : la pile s'arrête à deux.
+- Le télégraphe envoie ce que fait un signal de reiseki à l'autre bout. La malle est la même caisse vue de deux endroits : un seul contenu, gardé par le serveur, donc rien ne se double. Les deux marchent quand un seul pays est chargé.
+- La locomotive du Pacifique tire huit wagons. La montgolfière monte avec la touche de saut et suit le vent. La selle aux deux étriers ajoute neuf cases.
+- La lampe-tempête éclaire dans la main, pour soi et pour les autres joueurs, jusqu'à quatre à la fois.
+- La boîte à musique enchaîne neuf disques. Seuls les 22 disques du Japon existent pour l'instant ; ceux des USA viendront avec les musiques.
+- **Les sons (O13).** La liste à générer est dans [sons-usa.md](../sons-usa.md). Il suffit de ranger un fichier sous le nom indiqué : le jeu le prend. Sinon, il joue le plus proche.
+- **L'équilibre (O15).** Un essai rassemble tout ce que donnent les USA (sol, bêtes, coffres, pêche, marchands), taille et cuit ce qui peut l'être, et vérifie qu'on arrive aussi loin qu'au Japon, Yomi mis à part. Il a montré des trous, comblés : l'argile est dans le sol des bas pays et des marais ; trois cotons font trois **papiers de chiffon**, pour les livres et les cartes ; pétrole et charbon font l'encre ; la figue de Barbarie, le tournesol et la noix de pécan font le rouge, le jaune et le brun ; le goudron colle une corde ou un poussoir. Les trente recettes croisées refusent le papier de chiffon : elles veulent du vrai washi. Vingt-deux des trente demandent bien le voyage. Les huit autres se font aussi, rarement, sans quitter les USA : le quartier japonais a son sugi et son hinoki, les trésors une perle ou un éclat de tamahagane, et l'atlas et le pop-corn au soja sortent parfois d'un coffre de donjon.

@@ -357,6 +357,12 @@ pub const CHARIOT: Espece = 231;
 pub const VAPEUR: Espece = 232;
 pub const LOCOMOTIVE: Espece = 233;
 pub const VOITURE: Espece = 234;
+/// Ceux des deux rives (lot O12) : la montgolfiere, qui monte et suit le vent ; le canoe laque, le plus vif ; le
+/// wagon-salon et ses quatre fauteuils ; la locomotive du Pacifique, qui tire huit wagons.
+pub const MONTGOLFIERE: Espece = 235;
+pub const CANOE_LAQUE: Espece = 236;
+pub const WAGON_SALON: Espece = 237;
+pub const LOCO_PACIFIQUE: Espece = 238;
 /// G17 : les entites techniques (voir `kazari`).
 pub const SHIRUSHI: Espece = crate::kazari::SHIRUSHI;
 pub const SAWARI: Espece = crate::kazari::SAWARI;
@@ -620,8 +626,10 @@ pub fn sheet(kind: Espece) -> Sheet {
         // Les entites techniques n'ont pas de corps (la boite du sawari est dans ses donnees).
         SHIRUSHI..=KAZARI_MOJI | KAKEJIKU_E..=HOTARU_E => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.0, 0.0)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
-        BOAT | CHEST_BOAT | CANOE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
+        BOAT | CHEST_BOAT | CANOE | CANOE_LAQUE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
         CHARIOT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.95, 1.4)),
+        MONTGOLFIERE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.8, 1.2)),
+        WAGON_SALON | LOCO_PACIFIQUE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 1.2)),
         VAPEUR => sh(1.0, 0.0, 0.0, 0.0, 0.0, (2.5, 4.0)),
         LOCOMOTIVE | VOITURE => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.9, 2.4)),
         _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
@@ -1184,12 +1192,17 @@ pub fn model_of(kind: Espece, state: i16) -> Espece {
 
 /// Un chariot : il roule sur les rails.
 pub fn is_cart(kind: Espece) -> bool {
-    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA | NOROI_GURUMA)
+    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | GURUMA | NOROI_GURUMA | WAGON_SALON | LOCO_PACIFIQUE)
 }
 
 /// Une barque : elle flotte.
 pub fn is_boat(kind: Espece) -> bool {
-    matches!(kind, BOAT | CHEST_BOAT | CANOE)
+    matches!(kind, BOAT | CHEST_BOAT | CANOE | CANOE_LAQUE)
+}
+
+/// Une locomotive que l'on charge de charbon.
+pub fn a_vapeur(kind: Espece) -> bool {
+    matches!(kind, FURNACE_CART | LOCO_PACIFIQUE)
 }
 
 /// Un vehicule qui suit sa ligne tout seul : le bateau a aubes, le train. Rien ne le casse, personne ne le conduit.
@@ -1199,7 +1212,7 @@ pub fn a_horaire(kind: Espece) -> bool {
 
 /// Un vehicule d'Amerique : il a son modele a lui.
 pub fn d_amerique(kind: Espece) -> bool {
-    (CANOE..=VOITURE).contains(&kind)
+    (CANOE..=LOCO_PACIFIQUE).contains(&kind)
 }
 
 /// A quelle distance on monte dans un vehicule : le bateau a aubes est grand.
@@ -1216,7 +1229,8 @@ pub fn vehicle(kind: Espece) -> bool {
 /// chariot qui porte un bloc.
 pub fn seats(kind: Espece) -> usize {
     match kind {
-        BOAT | CANOE | CHARIOT | LOCOMOTIVE => 2,
+        BOAT | CANOE | CANOE_LAQUE | MONTGOLFIERE | CHARIOT | LOCOMOTIVE => 2,
+        WAGON_SALON => 4,
         VAPEUR => 8,
         VOITURE => 6,
         RAKUDA | MIIRA_RAKUDA => 2,
@@ -1296,6 +1310,10 @@ pub fn vehicle_item(kind: Espece) -> Option<Id> {
         CHEST_BOAT => items::CHEST_FUNE,
         CANOE => crate::apport::CANOE_ECORCE,
         CHARIOT => crate::apport::CHARIOT_BACHE,
+        MONTGOLFIERE => crate::apport::MONTGOLFIERE,
+        CANOE_LAQUE => crate::apport::CANOE_LAQUE,
+        WAGON_SALON => crate::apport::WAGON_SALON,
+        LOCO_PACIFIQUE => crate::apport::LOCO_PACIFIQUE,
         _ => return None,
     })
 }
@@ -1306,7 +1324,7 @@ pub fn vehicle_of_item(id: Id) -> Option<Espece> {
     if let Some((_, chest)) = items::fune_of(id) {
         return Some(if chest { CHEST_BOAT } else { BOAT });
     }
-    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, GURUMA, BOAT, CHEST_BOAT, CANOE, CHARIOT].into_iter().find(|k| vehicle_item(*k) == Some(id))
+    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, GURUMA, BOAT, CHEST_BOAT, CANOE, CHARIOT, MONTGOLFIERE, CANOE_LAQUE, WAGON_SALON, LOCO_PACIFIQUE].into_iter().find(|k| vehicle_item(*k) == Some(id))
 }
 
 /// Ou s'assied le passager numero `k` (sur `n`) d'un vehicule tourne vers `yaw`, par rapport au vehicule (ses
@@ -1325,9 +1343,18 @@ pub fn seat_offset(kind: Espece, yaw: f64, k: usize, n: usize, player: bool, ani
             [yaw.sin() * f, lift, yaw.cos() * f]
         }
         // Le canoe : l'un devant, l'autre derriere.
-        CANOE => {
+        CANOE | CANOE_LAQUE => {
             let f = if n > 1 { if k == 0 { 0.45 } else { -0.75 } } else { -0.15 };
             [yaw.sin() * f, if player { -0.35 } else { 0.1875 }, yaw.cos() * f]
+        }
+        // La nacelle : cote a cote, debout presque ; le wagon-salon : deux rangs de deux fauteuils, face a la voie.
+        MONTGOLFIERE => {
+            let c = if n > 1 { if k == 0 { 0.32 } else { -0.32 } } else { 0.0 };
+            [yaw.cos() * c, if player { -0.1 } else { 0.2 }, -yaw.sin() * c]
+        }
+        WAGON_SALON => {
+            let (c, f) = (if k % 2 == 0 { 0.34 } else { -0.34 }, if k < 2 { 0.42 } else { -0.48 });
+            [yaw.sin() * f + yaw.cos() * c, if player { -0.05 } else { 0.4 }, yaw.cos() * f - yaw.sin() * c]
         }
         // Le banc du chariot, les bancs du pont du bateau, la cabine et les banquettes du train : (cote, hauteur,
         // avant), le joueur assis s'enfonce de 0,6.

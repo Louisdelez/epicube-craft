@@ -161,6 +161,8 @@ pub static LIGNES: &[Ligne] = &[
     l("grille_de_fonte", "Les balcons de dentelle du quartier créole.", "The lace balconies of the Creole quarter.", "クレオールの町の、レースのようなバルコニー。"),
     l("vitrail_dore", "Tiffany colore le verre dans la masse, pas en surface.", "Tiffany colored the glass itself, not its surface.", "ティファニーは表面でなく、ガラスそのものに色をつけた。"),
     l("reverbere", "L'allumeur passait à la tombée du jour, une échelle sur l'épaule.", "The lamplighter came at dusk, a ladder on his shoulder.", "夕ぐれに点灯夫がはしごをかついで来た。"),
+    l("ascenseur", "En 1853, à New York, Elisha Otis fit couper la corde de son ascenseur sous les yeux de la foule. Le frein tint bon, et les villes montèrent.", "In New York in 1853, Elisha Otis had the rope of his lift cut before a crowd. The brake held, and cities grew upward.", "1853年、オーティスは人々の前でエレベーターのつなを切らせた。ブレーキが止め、街は高くなった。"),
+    l("empreinte", "Un pied de quarante centimètres. En 1958, un journal de Californie en fit un nom : Bigfoot.", "A foot sixteen inches long. In 1958 a California newspaper turned it into a name: Bigfoot.", "40センチの足あと。1958年、カリフォルニアの新聞がビッグフットと名づけた。"),
     l("plafonnier", "Un soleil de laiton au plafond des halls.", "A brass sun on the ceiling of lobbies.", "ホールの天じょうの、しんちゅうの太陽。"),
     l("bouche_d_incendie", "L'été, les enfants la préfèrent aux pompiers.", "In summer, children like it better than firemen do.", "夏は消防士より子どもに人気。"),
     l("poste_pecheur", "Le homard entre, et ne trouve plus la porte.", "The lobster walks in and cannot find the door.", "ロブスターは入ったら、出口がわからない。"),
@@ -428,6 +430,61 @@ pub static LIGNES: &[Ligne] = &[
     r("page_larmes", "1838 : l'armée chasse les Cherokees de leurs maisons. Un sur quatre meurt en route. On appelle ce chemin la piste des Larmes.", "1838: the army drove the Cherokee from their homes. One in four died on the way. It is called the Trail of Tears.", "1838年、軍がチェロキーを家から追い出した。四人に一人が道で死んだ。「涙の道」とよばれる。"),
     r("page_camps", "1942 : cent vingt mille Américains d'origine japonaise sont enfermés dans des camps, parce qu'ils l'étaient. Excuses officielles en 1988.", "1942: one hundred and twenty thousand Japanese Americans were locked in camps for being so. Official apology in 1988.", "1942年、十二万人の日系アメリカ人が、それだけの理由で収容所に入れられた。公式の謝罪は1988年。"),
     r("page_exclusion", "1882 : une loi ferme le pays aux ouvriers chinois, ceux-là mêmes qui avaient posé ses rails.", "1882: a law closed the country to Chinese laborers, the very people who had laid its rails.", "1882年、線路をしいた中国人の労働者に、法りつが国をとざした。"),
+    // ---------------------------------------------------------------- les legendes, les donjons, d'une rive a l'autre (etape 6)
+    l("jackalope", "Un lièvre à cornes. Douglas, dans le Wyoming, vend des permis de chasse : un jour par an, de minuit à deux heures.", "A hare with horns. Douglas, Wyoming, sells hunting licenses: one day a year, from midnight to two.", "角のある野うさぎ。ワイオミングのダグラスでは狩りの許可しょうを売る。年に一日、夜中の二時間だけ。"),
+    l("squonk", "Si laid qu'il pleure tout le temps. Un homme en attrapa un dans un sac : il n'y resta que des larmes.", "So ugly that it weeps all the time. A man caught one in a sack: only tears were left.", "みにくいので、いつも泣いている。袋でつかまえたら、なみだだけが残った。"),
+    l("hidebehind", "Il est toujours derrière l'arbre. Se retourner ne sert à rien, sauf à avancer.", "It is always behind the tree. Turning around is no use, except to keep going.", "いつも木のうしろにいる。ふり返ってもむだだが、足は進めなさい。"),
+    l("splintercat", "Les arbres fendus par l'orage ? C'est lui, tête la première. Il cherche du miel.", "Trees split by a storm? That was it, head first. It is looking for honey.", "あらしで裂けた木？ あれは頭から飛びこむこいつだ。はちみつを探している。"),
+    l("chat_cactus", "Il entaille les cactus, revient plus tard boire le jus fermenté, et chante toute la nuit.", "It slashes the cacti, comes back later for the fermented juice, and sings all night.", "サボテンに切れ目を入れ、あとで発こうした汁を飲み、一晩中歌う。"),
+    l("hugag", "Ses genoux ne plient pas : il dort appuyé à un arbre. D'où les arbres penchés.", "Its knees do not bend: it sleeps leaning on a tree. Hence the leaning trees.", "ひざが曲がらず、木によりかかって眠る。だから木がかたむく。"),
+    l("wampus", "Le grand chat des Appalaches. Les équipes de sport lui ont pris son nom.", "The great cat of Appalachia. Sports teams have borrowed its name.", "アパラチアの大きな猫。スポーツのチームが名前をもらった。"),
+    l("cavalier_sans_tete", "Washington Irving l'a mis à Sleepy Hollow en 1820. Passez le pont : il ne suit pas.", "Washington Irving put him in Sleepy Hollow in 1820. Cross the bridge: he does not follow.", "1820年、アーヴィングが眠り谷に書いた。橋をわたれば追ってこない。"),
+    l("diable_du_new_jersey", "Le treizième enfant de Mme Leeds, dit-on. En janvier 1909, on ferma des écoles à cause de lui.", "Mother Leeds's thirteenth child, they say. In January 1909, schools closed because of it.", "リーズ夫人の十三番目の子だという。1909年一月、こいつのせいで学校が休みになった。"),
+    l("bigfoot", "On n'a jamais que ses pieds. De près, il n'est plus là ; de loin, il est toujours flou.", "All anyone ever gets is his feet. Up close he is gone; from afar he is always blurry.", "見つかるのは足あとだけ。近づけばいないし、遠くではいつもぼやけている。"),
+    l("snallygaster", "Bec de fer, un seul œil. Les étoiles à sept branches peintes sur les granges du Maryland le tiennent à l'écart.", "A metal beak, a single eye. Seven-pointed stars painted on Maryland barns keep it away.", "鉄のくちばし、一つ目。メリーランドの納屋の七つ角の星が追いはらう。"),
+    l("automate_d_acier", "L'homme à vapeur des prairies, roman de 1868 : la première machine à marcher dans un livre d'ici.", "The Steam Man of the Prairies, a novel of 1868: the first walking machine in a book from here.", "1868年の小説「大平原の蒸気人間」。この国の本で初めて歩いた機械。"),
+    l("homme_papillon", "Deux yeux rouges au-dessus des lignes. Il ne fait rien : il prévient.", "Two red eyes above the lines. It does nothing: it warns.", "電線の上の赤い二つの目。何もしない。ただ知らせに来る。"),
+    l("baleine_blanche", "Mocha Dick, au large du Chili, survécut à cent attaques. Melville changea son prénom.", "Mocha Dick, off Chile, survived a hundred attacks. Melville changed his first name.", "チリ沖のモカ・ディックは百度のおそわれに耐えた。メルヴィルは名前を変えた。"),
+    l("marteau_a_vapeur", "Elle frappe plus vite qu'un homme. Elle n'a pas de chanson.", "It strikes faster than a man. It has no song.", "人より速く打つ。だが歌はない。"),
+    l("pirate_noye", "Jean Lafitte tenait Barataria. Son trésor est toujours au prochain coup de pelle.", "Jean Lafitte held Barataria. His treasure is always one more shovelful away.", "ジャン・ラフィットはバラタリアの主。宝はいつも、あとひと掘り先にある。"),
+    l("cabine_d_ascenseur", "Elisha Otis coupa sa propre corde devant la foule, en 1854. La cabine ne tomba pas : les villes purent monter.", "Elisha Otis cut his own rope before a crowd in 1854. The car did not fall: cities could rise.", "1854年、オーティスは人前で自分の綱を切った。かごは落ちず、都市は高くなれた。"),
+    l("empreinte_geante", "Quarante centimètres, cinq orteils. Ou une très bonne planche sculptée.", "Sixteen inches, five toes. Or a very good carved board.", "四十センチ、指が五本。または、とてもよくできた木の型。"),
+    l("telegraphe_des_portails", "Morse envoya « Ce que Dieu a forgé » en 1844. Celui-ci passe aussi les océans.", "Morse sent “What hath God wrought” in 1844. This one crosses oceans too.", "1844年、モールスは最初の電文を送った。これは海もこえる。"),
+    l("malle_jumelle", "Deux malles, un seul dedans.", "Two trunks, a single inside.", "長持は二つ、中は一つ。"),
+    l("email_blanc", "Le shippō de Nagoya fit courir l'Amérique à Philadelphie, en 1876. Le borax, lui, est d'ici.", "Nagoya shippō drew all America to Philadelphia in 1876. The borax is from here.", "名古屋の七宝は1876年、フィラデルフィアで人を集めた。ほう砂はこちらのもの。"),
+    l("shoji_de_verre", "Le papier laissait passer la lumière. Le verre laisse aussi passer le jardin.", "Paper let the light through. Glass lets the garden through too.", "紙は光を通した。ガラスは庭まで通す。"),
+    l("panneau_de_serre", "L'été, gardé sous une vitre.", "Summer, kept under a pane.", "ガラスの下にとっておいた夏。"),
+    l("vase_a_la_turquoise", "Le kintsugi avec la pierre du ciel. La fêlure est devenue la plus belle partie.", "Kintsugi with the stone of the sky. The crack became the best part.", "空の石で金つぎを。ひびが一番美しいところになった。"),
+    l("bain_de_bois", "Les tonneliers de Californie firent des cuves à vin, puis des bains. On s'y lave avant d'entrer.", "California coopers made wine vats, then tubs. Wash before you get in.", "カリフォルニアのたる職人はワインのたるを、次に風呂を作った。洗ってから入ること。"),
+    l("lampe_tempete", "Elle éclaire sans être posée. Le vent a essayé.", "It gives light without being set down. The wind has tried.", "置かなくても照らす。風もためしてみた。"),
+    l("courtepointe_asanoha", "La feuille de chanvre pousse droit : on la cousait aux enfants. Ici, on la coud à plusieurs.", "Hemp grows straight, so it was sewn on children's clothes. Here, it is sewn in company.", "麻はまっすぐ育つ。子の着物にぬった。ここではみんなでぬう。"),
+    l("boite_a_musique", "Neuf disques, deux pays, pas une pause.", "Nine discs, two countries, no pause.", "九枚のレコード、二つの国、休みなし。"),
+    l("table_de_billes", "En 1931, le Ballyhoo coûtait un sou la partie. Au Japon, les clous devinrent le pachinko.", "In 1931, Ballyhoo cost a penny a play. In Japan, the pins became pachinko.", "1931年のバリフーは一回一セント。日本ではくぎがパチンコになった。"),
+    l("cerf_volant_d_orage", "Franklin, 1752, une clé au bout du fil. Ne restez pas dessous.", "Franklin, 1752, a key on the string. Do not stand under it.", "1752年、フランクリンは糸にかぎをつけた。下に立たないこと。"),
+    l("larmes_de_squonk", "Elles sèchent mal. Elles soignent bien.", "They dry poorly. They heal well.", "かわきにくい。でもよく効く。"),
+    l("marteau_de_john_henry", "« Un homme n'est qu'un homme. » Il a battu la machine, puis il a posé son marteau.", "“A man ain't nothing but a man.” He beat the machine, then laid down his hammer.", "「人は、ただの人だ」。機械に勝ち、それからハンマーを置いた。"),
+    l("hache_de_paul_bunyan", "Il l'a laissée traîner un jour : cela fit le Grand Canyon.", "He let it drag one day: that made the Grand Canyon.", "ある日、引きずって歩いたら、グランドキャニオンになった。"),
+    l("lasso_de_pecos_bill", "Long d'un comté. Il a servi une fois sur une tornade.", "One county long. It was used once on a tornado.", "長さは郡ひとつ分。竜巻に一度使われた。"),
+    l("besace_de_johnny_appleseed", "John Chapman, 1774-1845, marchait pieds nus et plantait des pépinières. Le sac n'est jamais vide.", "John Chapman, 1774-1845, walked barefoot and planted nurseries. The sack is never empty.", "ジョン・チャップマンははだしで歩き、なえ畑を作った。袋は空にならない。"),
+    l("fer_de_la_baleine_blanche", "Il était planté dans son flanc depuis trente ans. Elle l'a rendu.", "It had been in her side for thirty years. She gave it back.", "三十年わき腹にささっていた。くじらが返してくれた。"),
+    l("montgolfiere", "On choisit quand on monte. Le vent choisit où.", "You choose when to rise. The wind chooses where.", "いつ上がるかは自分で。どこへ行くかは風が決める。"),
+    l("canoe_laque", "L'écorce est légère, la laque glisse : l'eau s'en aperçoit à peine.", "Bark is light, lacquer is slick: the water barely notices.", "樹皮は軽く、うるしはすべる。水は気づかないほど。"),
+    l("wagon_salon", "Du velours, du bois verni, et le paysage comme tableau.", "Velvet, varnished wood, and the landscape for a painting.", "ビロードと、みがいた木と、絵のかわりの景色。"),
+    l("locomotive_du_pacifique", "Promontory, 1869 : deux machines nez à nez, un clou d'or. Celle-ci a un toit de sanctuaire.", "Promontory, 1869: two engines nose to nose, a golden spike. This one has a shrine's roof.", "1869年、プロモントリーで二台が向きあい、金のくぎが打たれた。これには社の屋根がある。"),
+    l("selle_aux_deux_etriers", "Un étrier d'ici, un abumi de là-bas. Le cheval n'a pas d'avis.", "One stirrup from here, one abumi from there. The horse has no opinion.", "片方はこちらのあぶみ、片方はあちらの。馬に意見はない。"),
+    l("manteau_de_pluie", "La paille du mino sur la toile cirée des marins : la neige glisse, le froid aussi.", "A mino's straw over a sailor's oilcloth: snow slides off, and so does the cold.", "みののわらに、船乗りの油布。雪も寒さもすべり落ちる。"),
+    l("hanabi_vert", "Le borax brûle en vert. Neuf figures, jamais celle qu'on attend.", "Borax burns green. Nine figures, never the one you expect.", "ほう砂は緑にもえる。九つの形、待っている形は出ない。"),
+    l("compost_des_deux_terres", "Un peu de là-bas, un peu d'ici, et beaucoup de patience, déjà faite.", "A bit from there, a bit from here, and much patience, already spent.", "あちらを少し、こちらを少し。がまんはもうすませてある。"),
+    l("bento_du_voyageur", "Trois repas, trois étages. On commence toujours par le dernier.", "Three meals, three tiers. You always start with the last one.", "三食、三段。いつも最後の段から食べてしまう。"),
+    l("rouleau_a_l_avocat", "Inventé à Los Angeles ou à Vancouver. Le riz est passé dehors pour cacher l'algue.", "Invented in Los Angeles or Vancouver. The rice went outside to hide the seaweed.", "ロサンゼルスかバンクーバーで生まれた。のりをかくすため、米が外に出た。"),
+    l("daifuku_a_la_canneberge", "L'acide de la tourbière dans le mochi. On en reprend.", "The bog's tartness inside the mochi. You take another.", "しっ地のすっぱさを、もちの中に。もう一つほしくなる。"),
+    l("papier_de_chiffon", "Du vieux coton battu dans l'eau. Dès 1690, un moulin de Pennsylvanie en faisait du papier.", "Old cotton beaten in water. By 1690 a Pennsylvania mill was making paper from it.", "古い綿を水の中でたたいた紙。1690年にはペンシルベニアの水車で作られていた。"),
+    l("crepes_au_the_vert", "Trois étages de vert, un fleuve d'érable.", "Three storeys of green, a river of maple.", "緑の三段重ねに、かえでの川。"),
+    l("ville_fantome", "Le filon s'est tu, tout le monde est parti le même mois. Les assiettes sont encore mises.", "The vein went quiet, and everyone left the same month. The table is still set.", "金脈がつき、みな同じ月に去った。皿はまだならんでいる。"),
+    l("gratte_ciel_vide", "1929 : les étages du haut n'ont jamais trouvé de locataire.", "1929: the top floors never found a tenant.", "1929年、上の階には借り手がつかなかった。"),
+    l("tunnel_de_john_henry", "Big Bend, Virginie-Occidentale, vers 1870. Des centaines d'hommes y ont laissé leurs poumons.", "Big Bend, West Virginia, around 1870. Hundreds of men left their lungs there.", "1870年ごろ、ウェストバージニアのビッグベンド。何百人もの肺がここでやられた。"),
+    l("metro_abandonne", "La station City Hall a fermé en 1945. Ses vitraux attendent toujours un train.", "City Hall station closed in 1945. Its stained glass still waits for a train.", "シティホール駅は1945年にしまった。ガラスは今も電車を待つ。"),
+    l("galion_des_noyes", "La mer rend tout, sauf la date.", "The sea gives everything back, except the date.", "海はすべて返す。日付のほかは。"),
 ];
 
 /// Les choses qui partagent la ligne d'une autre : (le mot, la cle de la ligne).
@@ -449,6 +506,7 @@ const PAREILS: &[(&str, &str)] = &[
     ("gibier_cru", "gibier_grille"), ("alligator_cru", "alligator_grille"), ("homard_cru", "homard_cuit"), ("crabe_cru", "crabe_cuit"),
     ("mikans_au_verger", "mikan"), ("racine_de_kuzu", "kuzu"), ("graines_de_kuzu", "kuzu"),
     ("poisson_chat_grille", "poisson_chat"), ("achigan_grille", "achigan"),
+    ("email_orange", "email_blanc"), ("email_magenta", "email_blanc"), ("email_bleu_clair", "email_blanc"), ("email_jaune", "email_blanc"), ("email_vert_clair", "email_blanc"), ("email_rose", "email_blanc"), ("email_gris", "email_blanc"), ("email_gris_clair", "email_blanc"), ("email_cyan", "email_blanc"), ("email_violet", "email_blanc"), ("email_bleu", "email_blanc"), ("email_brun", "email_blanc"), ("email_vert", "email_blanc"), ("email_rouge", "email_blanc"), ("email_noir", "email_blanc"),
 ];
 
 /// Le rang d'une ligne par sa cle.
@@ -507,8 +565,14 @@ pub fn ligne_du_lieu(mot: &str) -> Option<usize> {
 /// Les mots des lieux ou l'on se tient : la contree, la ville, le petit lieu, la merveille, la grotte.
 pub fn lieux_ici(seed: Seed, x: i32, y: i32, z: i32) -> Vec<String> {
     let mut v = vec![crate::gen::pays_at(seed, x, z).fiche().map_or("", |f| f.mot).to_string()];
-    v.extend(super::villages::villes(seed, x - 40, z - 40, x + 40, z + 40).iter().map(|w| w.sorte.mot()));
+    let villes = super::villages::villes(seed, x - 40, z - 40, x + 40, z + 40);
+    v.extend(villes.iter().map(|w| w.sorte.mot()));
+    // Sous le metro de la grande ville, la ligne abandonnee.
+    if villes.iter().any(|w| w.sorte.plat() && y < w.site[1] - super::donjons::CREUX_ABANDON + 9) {
+        v.push("metro_abandonne".to_string());
+    }
     v.extend(super::haltes::autour(seed, x - 8, z - 8, x + 8, z + 8).iter().map(|w| w.sorte.mot()));
+    v.extend(super::donjons::autour(seed, x - 8, z - 8, x + 8, z + 8).iter().map(|w| w.sorte.mot()));
     v.extend(super::merveilles::autour(seed, x - 20, z - 20, x + 20, z + 20).iter().map(|w| w.sorte.mot().to_string()));
     if y < seed.sea() - 4 {
         v.extend(super::grottes::autour(seed, x, z, x, z).iter().map(|w| w.sorte.mot().to_string()));
@@ -533,6 +597,7 @@ mod tests {
         sans.extend(super::super::contrees::CONTREES.iter().map(|c| c.mot).filter(|m| rang(m).is_none()).map(str::to_string));
         sans.extend(super::super::villages::SORTES.iter().map(|s| s.mot()).filter(|m| rang(m).is_none()));
         sans.extend(super::super::haltes::HALTES.iter().map(|h| h.sorte.mot()).filter(|m| rang(m).is_none()));
+        sans.extend(super::super::donjons::DONJONS.iter().map(|d| d.sorte.mot()).filter(|m| rang(m).is_none()));
         assert!(sans.is_empty(), "sans ligne : {}", sans.join(", "));
     }
 

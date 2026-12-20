@@ -220,7 +220,7 @@ impl Server {
         ];
         for k in 0..24u32 {
             let (shape, colors, fades, trail, twinkle) = designs[k as usize % designs.len()];
-            let star = hanabi::Star { shape, colors, fades, trail, twinkle, palette: 0 }.code();
+            let star = hanabi::Star { shape, colors, fades, trail, twinkle, palette: 0, figure: 0 }.code();
             let art = hanabi::register(1, &[star]);
             let x = ((k * 7) % 5) as f64 * 7.0 - 14.0;
             let at = o + Vec3::new(x, 18.0 + (k % 3) as f64 * 5.0, 12.0 + (k % 2) as f64 * 5.0);
@@ -238,9 +238,16 @@ impl Server {
         let Some(st) = c.inv[c.sel] else { return false };
         let creative = c.mode == shared::rules::CREATIVE;
         let (gliding, look, pos) = (c.gliding, Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()), Vec3::from(c.pos));
+        // Le hanabi vert tire au sort l'une de ses neuf figures.
+        let st = if st.id == shared::apport::HANABI_VERT {
+            Stack { art: hanabi::register(2, &[hanabi::verte(self.rng.range(0, 9) as u8).code()]), ..st }
+        } else {
+            st
+        };
+        let fusee = matches!(st.id, items::HANABI | shared::apport::HANABI_VERT);
         let used = match (st.id, target) {
             // Sur un bloc : elle part de la face visee, droit vers le ciel.
-            (items::HANABI, Some((at, place))) if self.in_reach(id, at) => {
+            (_, Some((at, place))) if fusee && self.in_reach(id, at) => {
                 let face = Vec3::new((at[0] + place[0]) as f64 * 0.5 + 0.5, (at[1] + place[1]) as f64 * 0.5 + 0.5, (at[2] + place[2]) as f64 * 0.5 + 0.5);
                 let start = face + Vec3::new(place[0] as f64 - at[0] as f64, place[1] as f64 - at[1] as f64, place[2] as f64 - at[2] as f64) * 0.15;
                 let jitter = Vec3::new((self.rng.d() - 0.5) * 0.002, 0.05, (self.rng.d() - 0.5) * 0.002);
@@ -248,7 +255,7 @@ impl Server {
                 true
             }
             // En vol : elle s'attache a la robe et la pousse.
-            (items::HANABI, None) if gliding => {
+            (_, None) if fusee && gliding => {
                 self.launch_rocket(pos, look, st.art, Some(id), Some(id), false);
                 true
             }
@@ -272,7 +279,8 @@ impl Server {
         };
         if used && !creative {
             if let Some(c) = self.clients.get_mut(&id) {
-                c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+                let art = if st.id == shared::apport::HANABI_VERT { 0 } else { st.art };
+                c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, art, ..st });
                 c.inv_dirty = true;
             }
         }

@@ -34,6 +34,7 @@ pub mod bourgs;
 pub mod cite;
 pub mod habits;
 pub mod haltes;
+pub mod donjons;
 pub mod voies;
 pub mod nations;
 pub mod villages;
@@ -198,6 +199,8 @@ pub fn chunk(seed: Seed, cx: i32, cz: i32) -> Chunk {
             if !matches!(p, contrees::BAYOU | contrees::EVERGLADES | contrees::MANGROVE | contrees::MARAIS_SALES) {
                 c.set(lx, h as usize, lz, if or { crate::apport::GRAVIER_OR } else { GRAVEL });
                 c.set(lx, h as usize - 1, lz, GRAVEL);
+            } else if hash(x >> 2, 0x3B3, z >> 2, seed.n) % 3 == 0 {
+                c.set(lx, h as usize, lz, NENDO);
             }
         }
     }

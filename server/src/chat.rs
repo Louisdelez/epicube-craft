@@ -155,6 +155,7 @@ impl Server {
             }
             None => self.announce(&line, chat::SAY),
         }
+        self.ecouter(id, text);
     }
 
     /// Une ligne tapee dans le chat.

@@ -11,15 +11,42 @@ use crate::woods;
 /// Les roches d'Amerique qui valent la pierre de muraille pour les outils et le four.
 pub const ROCHES: [usize; 5] = [GRANITE_GRIS, GRES_ROUGE, GRES_CREME, CALCAIRE, ARDOISE_BLEUE];
 
-/// Les six recettes croisees de l'etape : l'objet, sa matiere du Japon, sa matiere des USA.
-pub const CROISEES: [(Id, Id, Id); 6] = [
-    (BOUSSOLE_RIVES, items::PEARL, TURQUOISE),
-    (ATLAS, items::WASHI, CUIR_BISON),
-    (SAC_COUCHAGE, GOZA as Id, COTON_FIL),
-    (BATTE_LAQUEE, URUSHI_KAI as Id, BATTE),
-    (SOUDURE, items::TAMAHAGANE, BORAX),
-    (POP_CORN, items::SOY_BEANS, GRAINS_MAIS),
-];
+/// Les trente recettes croisees (lots O10 a O12) : l'objet, sa matiere du Japon, sa matiere des USA. L'email est la
+/// pour ses seize couleurs.
+pub fn liste_croisee() -> [(Id, Id, Id); 30] {
+    [
+        (BOUSSOLE_RIVES, items::PEARL, TURQUOISE),
+        (ATLAS, items::WASHI, CUIR_BISON),
+        (SAC_COUCHAGE, GOZA as Id, COTON_FIL),
+        (BATTE_LAQUEE, URUSHI_KAI as Id, BATTE),
+        (SOUDURE, items::TAMAHAGANE, BORAX),
+        (POP_CORN, items::SOY_BEANS, GRAINS_MAIS),
+        (TELEGRAPHE_PORTAILS as Id, BAMBOO as Id, PETROLE),
+        (MALLE_JUMELLE as Id, URUSHI_KAI as Id, woods::log(woods::HICKORY) as Id),
+        (MONTGOLFIERE, items::WASHI, COTON_FIL),
+        (CANOE_LAQUE, URUSHI_KAI as Id, ECORCE_BOULEAU),
+        (WAGON_SALON, woods::planks(woods::SUGI) as Id, TOILE_CIREE),
+        (LOCO_PACIFIQUE, items::TAMAHAGANE, PETROLE),
+        (SELLE_ETRIERS, URUSHI_KAI as Id, CUIR_BISON),
+        (MANTEAU_PLUIE, WARA as Id, TOILE_CIREE),
+        (EMAIL as Id, ishi::block(ishi::SEKIEI) as Id, BORAX),
+        (SHOJI_VERRE as Id, woods::planks(woods::SUGI) as Id, BORAX),
+        (PANNEAU_SERRE as Id, BAMBOO as Id, BORAX),
+        (VASE_TURQUOISE as Id, URUSHI_KAI as Id, TURQUOISE),
+        (BAIN_BOIS as Id, woods::planks(woods::HINOKI) as Id, woods::planks(woods::SEQUOIA_COTIER) as Id),
+        (LAMPE_TEMPETE as Id, items::WASHI, PETROLE),
+        (HANABI_VERT, items::IO, BORAX),
+        (CERF_VOLANT as Id, BAMBOO as Id, COTON_FIL),
+        (COURTEPOINTE as Id, SATSUKI as Id, COTON_FIL),
+        (COMPOST, HAIGOKE as Id, GYPSE as Id),
+        (BOITE_MUSIQUE as Id, BAMBOO as Id, woods::planks(woods::ERABLE) as Id),
+        (TABLE_BILLES as Id, BAMBOO as Id, woods::planks(woods::ERABLE) as Id),
+        (BENTO_VOYAGEUR, items::COOKED_RICE, DINDE_ROTIE),
+        (ROULEAU_AVOCAT, items::NORI, AVOCAT),
+        (DAIFUKU, items::MOCHI, BAIES_CANNEBERGE),
+        (CREPES_THE, items::DRIED_TEA, SIROP_ERABLE),
+    ]
+}
 
 pub fn toutes(v: &mut Vec<Recipe>) {
     maconnerie(v);
@@ -166,7 +193,22 @@ fn ville(v: &mut Vec<Recipe>) {
     add(v, &["GKG", "KGK", "GKG"], &[('G', pierre(GRANITE_GRIS)), ('K', COAL)], b(GRANITE_NOIR), 5);
     add_any(v, &[b(PLATRE), GLASS as Id], b(CARREAUX_METRO), 2);
     add(v, &["SSS", "SBS", "SSS"], &[('S', SUYAKI as Id), ('B', BORAX)], b(TERRE_CUITE), 8);
+    // O15 : ce qu'il faut pour aller loin sans quitter les USA. Le papier de chiffon fait des livres et des cartes, pas
+    // les objets des deux rives : ceux-la veulent du vrai washi.
+    add(v, &["CCC"], &[('C', COTON_FIL)], PAPIER_CHIFFON, 3);
+    add_any(v, &[PAPIER_CHIFFON, PAPIER_CHIFFON, PAPIER_CHIFFON, LEATHER], BOOK, 1);
+    add(v, &["PPP", "PCP", "PPP"], &[('P', PAPIER_CHIFFON), ('C', HOIBAN)], EZU_SHIRO, 1);
+    // Le noir de fumee fait l'encre ; la cochenille des figuiers, le rouge ; le brou des noix de pecan, le brun.
+    add_any(v, &[crate::craft::ANY_COAL, PETROLE], INK_SAC, 2);
+    add_any(v, &[FIGUE_BARBARIE], crate::dyes::dye(crate::dyes::RED), 1);
+    add_any(v, &[GRAINES_TOURNESOL], crate::dyes::dye(crate::dyes::YELLOW), 1);
+    add_any(v, &[NOIX_PECAN], crate::dyes::dye(crate::dyes::BROWN), 1);
+    // Le goudron colle : une corde de marin, un poussoir.
+    add(v, &["TT ", "TG ", "  T"], &[('T', COTON_FIL), ('G', PETROLE)], TSUNA, 2);
+    add(v, &["O", "K"], &[('O', PETROLE), ('K', PISTON as Id)], STICKY_PISTON as Id, 1);
     add_any(v, &[IRON_INGOT, IRON_INGOT, BORAX], CHROME as Id, 4);
+    // Les cabines se posent l'une au-dessus de l'autre, a quarante-huit blocs au plus.
+    add(v, &["CCC", "CVC", "CCC"], &[('C', CHROME as Id), ('V', VOLT_DUST)], ASCENSEUR as Id, 2);
     add(v, &["INI", "N N", "INI"], &[('I', IRON_INGOT), ('N', COAL)], FONTE_OUVRAGEE as Id, 8);
     add(v, &["OOO", "GGG"], &[('O', GOLD_NUGGET), ('G', b(GRANITE_NOIR))], FRISE_DECO as Id, 3);
     add_any(v, &[PETROLE, GRAVEL as Id, SAND as Id], BITUME as Id, 8);
@@ -205,6 +247,7 @@ fn plats(v: &mut Vec<Recipe>) {
     add_any(v, &[FARINE, FARINE, SAUCISSE, MILK_BUCKET], BISCUITS, 3);
     add_any(v, &[HARICOTS, HARICOTS, SAUCISSE, BOWL], YEUX_NOIRS, 1);
     add_any(v, &[COOKED_RICE, SAUCISSE, CRABE_CUIT, TOMATE, PIMENT, BOWL], JAMBALAYA, 1);
+    add_any(v, &[BOL_MANOOMIN, SAUCISSE, CRABE_CUIT, TOMATE, PIMENT], JAMBALAYA, 1);
     add_any(v, &[BOEUF_GRILLE, HARICOTS, TOMATE, PIMENT, BOWL], CHILI, 1);
     add_any(v, &[BISON_GRILLE, HARICOTS, TOMATE, PIMENT, BOWL], CHILI, 1);
     add_any(v, &[HARICOTS, HARICOTS, BOEUF_SECHE, SIROP_ERABLE, BOWL], HARICOTS_COWBOY, 1);
@@ -259,6 +302,38 @@ fn croisees(v: &mut Vec<Recipe>) {
     add_any(v, &[BATTE, URUSHI_KAI as Id], BATTE_LAQUEE, 1);
     add_any(v, &[TAMAHAGANE, BORAX, BORAX], SOUDURE, 2);
     add_any(v, &[SOY_BEANS, GRAINS_MAIS, GRAINS_MAIS], POP_CORN, 2);
+    let (bambou, urushi) = (BAMBOO as Id, URUSHI_KAI as Id);
+    let (sugi, hinoki, erable) = (woods::planks(woods::SUGI) as Id, woods::planks(woods::HINOKI) as Id, woods::planks(woods::ERABLE) as Id);
+    let (hickory, sequoia) = (woods::log(woods::HICKORY) as Id, woods::planks(woods::SEQUOIA_COTIER) as Id);
+    // Le voyage et le lien (O12). Le telegraphe et la malle naissent par paires.
+    add(v, &["BCB", "VPV", "BCB"], &[('B', bambou), ('C', COPPER_INGOT), ('V', VOLT_DUST), ('P', PETROLE)], TELEGRAPHE_PORTAILS as Id, 2);
+    add(v, &["UHU", "HEH", "UHU"], &[('U', urushi), ('H', hickory), ('E', PEARL)], MALLE_JUMELLE as Id, 2);
+    add(v, &["WCW", "CSC", "BFB"], &[('W', WASHI), ('C', COTON_FIL), ('S', STRING), ('B', bambou), ('F', IRORI as Id)], MONTGOLFIERE, 1);
+    add(v, &["EUE", "EEE"], &[('E', ECORCE_BOULEAU), ('U', urushi)], CANOE_LAQUE, 1);
+    add(v, &["TTT", "SSS", " C "], &[('T', TOILE_CIREE), ('S', sugi), ('C', CART)], WAGON_SALON, 1);
+    add(v, &["TPT", "HKH"], &[('T', TAMAHAGANE), ('P', PETROLE), ('H', hickory), ('K', items::FURNACE_CART)], LOCO_PACIFIQUE, 1);
+    add(v, &["BBB", "USU", "I I"], &[('B', CUIR_BISON), ('U', urushi), ('S', SADDLE), ('I', IRON_INGOT)], SELLE_ETRIERS, 1);
+    add_any(v, &[items::IO, BORAX, SPORE, WASHI], HANABI_VERT, 3);
+    add(v, &["WBW", "CBC", " C "], &[('W', WASHI), ('B', bambou), ('C', COTON_FIL)], CERF_VOLANT as Id, 1);
+    // Le decor et la maison (O11).
+    add(v, &["P P", "PTP", "PTP"], &[('P', WARA as Id), ('T', TOILE_CIREE)], MANTEAU_PLUIE, 1);
+    for c in 0..16u8 {
+        add(v, &["SBS", "SDS", "SBS"], &[('S', ishi::block(ishi::SEKIEI) as Id), ('B', BORAX), ('D', crate::dyes::dye(c))], (EMAIL + c as B) as Id, 8);
+    }
+    add(v, &["SBS", "SGS", "SGS"], &[('S', sugi), ('B', BORAX), ('G', GLASS as Id)], SHOJI_VERRE as Id, 2);
+    add(v, &["GGG", "BXB", "GGG"], &[('G', GLASS as Id), ('B', bambou), ('X', BORAX)], PANNEAU_SERRE as Id, 8);
+    add_any(v, &[crate::haniwa::HANIWA as Id, urushi, TURQUOISE], VASE_TURQUOISE as Id, 1);
+    add(v, &["H H", "S S", "HSH"], &[('H', hinoki), ('S', sequoia)], BAIN_BOIS as Id, 1);
+    add(v, &[" I ", "WOW", " I "], &[('I', IRON_NUGGET), ('W', WASHI), ('O', PETROLE)], LAMPE_TEMPETE as Id, 2);
+    add(v, &["CSC", "SCS", "CSC"], &[('C', COTON_FIL), ('S', SATSUKI as Id)], COURTEPOINTE as Id, 2);
+    add_any(v, &[HAIGOKE as Id, GYPSE as Id, FERTILIZER], COMPOST, 4);
+    add(v, &["EBE", "EGE", "EEE"], &[('E', erable), ('B', bambou), ('G', GOLD_INGOT)], BOITE_MUSIQUE as Id, 1);
+    add(v, &["BNB", "EEE", "S S"], &[('B', bambou), ('N', IRON_NUGGET), ('E', erable), ('S', STICK)], TABLE_BILLES as Id, 1);
+    // La cuisine.
+    add_any(v, &[COOKED_RICE, COOKED_RICE, DINDE_ROTIE, NOIX_PECAN, bambou], BENTO_VOYAGEUR, 1);
+    add_any(v, &[COOKED_RICE, NORI, AVOCAT], ROULEAU_AVOCAT, 2);
+    add_any(v, &[MOCHI, BAIES_CANNEBERGE, BAIES_CANNEBERGE], DAIFUKU, 2);
+    add_any(v, &[DRIED_TEA, GERBE_BLE, GERBE_BLE, SIROP_ERABLE], CREPES_THE, 2);
 }
 
 /// Ce que donne le four.
@@ -294,11 +369,11 @@ mod tests {
     use super::*;
     use crate::craft::{fits, recipes, smelt};
 
-    /// O10 : chacune des six demande au moins une matiere de chaque pays, et aucune autre recette ne s'en passe.
+    /// O10 a O12 : chacune des trente demande au moins une matiere de chaque pays, et aucune autre recette ne s'en passe.
     #[test]
     fn les_recettes_croisees_demandent_les_deux_pays() {
         let du_japon = |id: Id| id < crate::registre::PAYS;
-        for (sortie, japon, usa) in CROISEES {
+        for (sortie, japon, usa) in liste_croisee() {
             let l: Vec<&Recipe> = recipes().iter().filter(|r| r.out == sortie).collect();
             assert_eq!(l.len(), 1, "{}", items::name(sortie));
             assert!(l[0].cells.contains(&japon) && l[0].cells.contains(&usa), "{}", items::name(sortie));
@@ -334,12 +409,12 @@ mod tests {
         // Ce que rendent les champs et les roches, et la monnaie des marchands.
         let sol = [TURQUOISE, BORAX, SEL, PETROLE, DOLLAR, GRAINS_MAIS, EPI_MAIS, HARICOTS, GRAINES_COURGE, COURGE_FRUIT, GRAINS_BLE, GERBE_BLE, GRAINES_COTON, COTON_FIL, GRAINES_TOURNESOL, TOPINAMBOUR_TUBERCULE, BAIES_CANNEBERGE];
         // Ce qu'on cueille, ce qu'on entaille, ce que donnent la chasse et la peche (lots V4 a V7, V10 a V12).
-        let cueilli = [PALOURDES, ECORCE_BOULEAU, PLAN_TELEGRAPHE, BILLET, FIGUE_BARBARIE, COEUR_AGAVE, NOIX_PECAN, AVOCAT, MYRTILLES, TOMATE, PIMENT, GOMBO, ARACHIDES, PATATE_DOUCE, MANOOMIN, SEAU_SEVE, MIKAN, GRAINES_KUZU];
+        let cueilli = [MARTEAU_HENRY, HACHE_BUNYAN, LASSO_PECOS, BESACE_JOHNNY, FER_BALEINE, PALOURDES, ECORCE_BOULEAU, PLAN_TELEGRAPHE, BILLET, FIGUE_BARBARIE, COEUR_AGAVE, NOIX_PECAN, AVOCAT, MYRTILLES, TOMATE, PIMENT, GOMBO, ARACHIDES, PATATE_DOUCE, MANOOMIN, SEAU_SEVE, MIKAN, GRAINES_KUZU];
         let machine: std::collections::HashSet<Id> = crate::usa::machines::RECETTES.iter().map(|r| r.sort).collect();
         for id in OBJETS..OBJETS_END {
             assert!(machine.contains(&id) || fait(id) || four.contains(&id) || betes.contains(&id) || sol.contains(&id) || cueilli.contains(&id), "{} est introuvable", items::name(id));
         }
-        for b in FAUTEUIL_BASCULE..BLOCS_END {
+        for b in (FAUTEUIL_BASCULE..BLOCS_END).filter(|b| *b != EMPREINTE) {
             assert!(fait(b as Id), "{}", items::name(b as Id));
         }
         for k in GRANITE_GRIS_TAILLE..=TERRE_CUITE {

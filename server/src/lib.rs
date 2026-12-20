@@ -2,6 +2,10 @@
 pub mod accounts;
 mod lieu;
 mod gens;
+mod heros;
+mod croisees;
+#[cfg(test)]
+mod equilibre;
 mod chrono;
 mod akagane;
 mod arbres;
@@ -203,6 +207,8 @@ enum Win {
     Ezudai([i32; 3]),
     /// Shinbitsu pose a cet endroit : ses cases sont celles du joueur (`Client::ender`).
     Shinbitsu([i32; 3]),
+    /// Malle jumelle posee a cet endroit : ses cases sont celles de sa paire (`vie.malles`).
+    Jumelle([i32; 3], u64),
 }
 
 impl Win {
@@ -225,7 +231,7 @@ impl Win {
             Win::Kajiba(_) => WindowKind::Smithing,
             Win::Toro(_) => WindowKind::Beacon,
             Win::Ezudai(_) => WindowKind::Cartography,
-            Win::Shinbitsu(_) => WindowKind::Chest,
+            Win::Shinbitsu(_) | Win::Jumelle(..) => WindowKind::Chest,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
@@ -238,9 +244,15 @@ impl Win {
     fn dirty_key(self) -> Option<[i32; 3]> {
         match self {
             Win::Cart(v) | Win::Mount(v) => Some(wagons::cargo_key(v)),
+            Win::Jumelle(_, k) => Some(cle_jumelle(k)),
             _ => self.pos(),
         }
     }
+}
+
+/// La cle d'une paire de malles parmi les conteneurs a renvoyer : hors de toute case du monde.
+fn cle_jumelle(k: u64) -> [i32; 3] {
+    [i32::MIN, k as i32, i32::MIN + 1]
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1070,6 +1082,11 @@ struct Server {
     pub(crate) airs: Vec<fetes::EnCours>,
     pub(crate) portes: Vec<(String, u32, u64)>,
     pub(crate) conteurs: HashMap<String, (u32, Vec3)>,
+    /// Les tornades prises au lasso de Pecos Bill (lot O9).
+    pub(crate) tornades_domptees: HashSet<u32>,
+    /// Les boites a musique qui jouent : la case du rouleau en cours, quand elle finit ; les parties de billes.
+    pub(crate) musiques: HashMap<(Terre, [i32; 3]), (usize, u64)>,
+    pub(crate) parties_de_billes: HashMap<u32, croisees::Partie>,
     pub(crate) recits: Vec<contes::Recit>,
     pub(crate) parties: Vec<jeux::Partie>,
     pub(crate) fers: Vec<(u32, u32, Vec3)>,
@@ -1200,6 +1217,8 @@ struct Server {
     blast_skull: u8,
     /// La barre de vie d'Orochi est montree.
     orochi_shown: bool,
+    /// Les creatures de legende des USA (voir `mobs::legendes`).
+    legendes: mobs::legendes::Legendes,
     /// Les vibrations du tick, celles en route vers un mimi-goke, les hurlements en cours (voir `sasayaki`).
     vibes: Vec<sasayaki::Vibe>,
     heard: HashMap<[i32; 3], sasayaki::Heard>,
@@ -1353,6 +1372,9 @@ impl Server {
             airs: Vec::new(),
             portes: Vec::new(),
             conteurs: HashMap::new(),
+            tornades_domptees: HashSet::new(),
+            musiques: HashMap::new(),
+            parties_de_billes: HashMap::new(),
             recits: Vec::new(),
             parties: Vec::new(),
             fers: Vec::new(),
@@ -1411,6 +1433,7 @@ impl Server {
             charged: false,
             blast_skull: 0,
             orochi_shown: false,
+            legendes: Default::default(),
             vibes: Vec::new(),
             heard: HashMap::new(),
             shrieks: HashMap::new(),
@@ -2459,7 +2482,7 @@ fn slot_click(t: &mut Slot, cur: &mut Slot, right: bool, take_only: bool) {
 }
 
 /// Case designee par `slot` pour ce joueur, si elle est accessible dans sa fenetre.
-fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Option<&'a mut Slot> {
+fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, malles: &'a mut std::collections::BTreeMap<u64, Vec<Slot>>, slot: SlotRef) -> Option<&'a mut Slot> {
     let win = c.window;
     match slot {
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
@@ -2483,6 +2506,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
             Win::Brewing(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)).filter(|_| i < 5),
             Win::Cart(v) | Win::Mount(v) => world.cargo.get_mut(&v).and_then(|s| s.get_mut(i as usize)),
             Win::Shinbitsu(_) => c.ender.get_mut(i as usize),
+            Win::Jumelle(_, k) => malles.get_mut(&k).and_then(|v| v.get_mut(i as usize)),
             _ => None,
         },
         SlotRef::CraftOut => None,
@@ -4612,6 +4636,7 @@ impl Server {
         self.stat_item(id, b, shared::kiroku::MINED, 1);
         self.abattre(id, pos, b);
         self.casse_pour_quete(id, b);
+        self.percer(id, pos, b, m);
         self.creuser_le_rivage(id, pos, b);
         self.dig_ench = shared::ench::Ench::NONE;
         self.dig_tool = None;
@@ -4666,6 +4691,9 @@ impl Server {
         // Le chikuonki casse se tait ; sa rekōdo tombe avec le reste.
         if b == shared::chikuonki::CHIKUONKI {
             self.chikuonki_stop(pos);
+        }
+        if b == shared::apport::BOITE_MUSIQUE && m & shared::usa::meubles::ALLUME != 0 {
+            self.musique_tait(pos);
         }
         let mut loot: Vec<Stack> = Vec::new();
         // Un four casse rend l'experience de ce qu'il a cuit.
@@ -4761,7 +4789,7 @@ impl Server {
                 st.art = hive_art;
             }
             // G49 : la tete de joueur garde son profil.
-            for st in won.iter_mut().filter(|st| b == shared::dokuro::HITO && st.id == b as shared::items::Id) {
+            for st in won.iter_mut().filter(|st| (b == shared::dokuro::HITO || croisees::jumeau(b)) && st.id == b as shared::items::Id) {
                 st.art = art;
             }
             // La jarre haniwa eclate sous ce qui la brise, ou tombe entiere avec ses ornements.
@@ -4893,7 +4921,7 @@ impl Server {
         }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
-        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CHARIOT)))) {
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some() || matches!(shared::mobs::vehicle_of_item(h), Some(shared::mobs::CANOE | shared::mobs::CANOE_LAQUE | shared::mobs::MONTGOLFIERE | shared::mobs::CHARIOT)))) {
             self.place_boat(id);
             return true;
         }
@@ -4913,7 +4941,7 @@ impl Server {
         if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::EZU_SHIRO)) && self.ezu_use(id) {
             return true;
         }
-        if !busy && self.clients.get(&id).is_some_and(|c| matches!(c.held(), Some(items::HANABI | items::HIDAMA))) && self.hanabi_use(id, target) {
+        if !busy && self.clients.get(&id).is_some_and(|c| matches!(c.held(), Some(items::HANABI | items::HIDAMA | shared::apport::HANABI_VERT))) && self.hanabi_use(id, target) {
             return true;
         }
         // Le horagai sonne.
@@ -5139,6 +5167,7 @@ impl Server {
                     self.open_oven(id, pos);
                     return true;
                 }
+                shared::apport::ASCENSEUR if self.prendre_l_ascenseur(id, pos) => return true,
                 _ if shared::apport::meuble_de(b) && self.meuble_use(id, pos, b) => return true,
                 _ if blocks::is_bed(b) => {
                     self.sleep(id, pos);
@@ -6114,6 +6143,14 @@ impl Server {
         if banner.is_some() {
             self.world.set_art(cell, st.art);
         }
+        // Les jumeaux gardent le numero de leur paire.
+        if croisees::jumeau(nb) {
+            let paire = self.paire_posee(id, nb, st.art);
+            self.world.set_art(cell, paire);
+            if nb == shared::apport::TELEGRAPHE_PORTAILS {
+                self.telegraphe_pose(cell, paire);
+            }
+        }
         if shared::jubako::is(nb) {
             self.jubako_placed(cell, st.art);
         }
@@ -6226,7 +6263,7 @@ impl Server {
         // Distributeurs et tremie ont leurs propres fenetres (neuf et cinq cases), le daihachi-entonnoir aussi.
         let kind = match win {
             Win::Chest(p) => match self.world.get(p).map(|x| x.0) {
-                Some(blocks::DROPPER | blocks::DISPENSER) => WindowKind::Dispenser,
+                Some(blocks::DROPPER | blocks::DISPENSER | shared::apport::BOITE_MUSIQUE) => WindowKind::Dispenser,
                 Some(blocks::HOPPER) => WindowKind::Hopper,
                 Some(blocks::ARTISAN) => WindowKind::Crafter,
                 _ if rangement::chest_parts(&self.world, p).len() == 2 => WindowKind::BigChest,
@@ -6256,7 +6293,7 @@ impl Server {
         if let Some(p) = win.pos() {
             self.trapped_viewers(p);
         }
-        if let Win::Chest(p) | Win::Shinbitsu(p) = win {
+        if let Win::Chest(p) | Win::Shinbitsu(p) | Win::Jumelle(p, _) = win {
             self.vibrate_at(p, shared::sasayaki::OPEN, Some(sasayaki::Who::Player(id)));
         }
         if let Some(p) = self.chest_sound_at(win) {
@@ -6282,7 +6319,7 @@ impl Server {
     /// Ou s'entend le coffre de cette fenetre qui s'ouvre ou se ferme : un coffre pose, ou le vehicule qui le porte.
     fn chest_sound_at(&self, win: Win) -> Option<[i32; 3]> {
         match win {
-            Win::Chest(p) | Win::Shinbitsu(p) => Some(p),
+            Win::Chest(p) | Win::Shinbitsu(p) | Win::Jumelle(p, _) => Some(p),
             Win::Cart(v) => self.mobs.iter().find(|m| m.id == v).map(|m| [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32]),
             _ => None,
         }
@@ -6335,7 +6372,7 @@ impl Server {
         if let Some(p) = chest.filter(|_| !ghost) {
             self.trapped_viewers(p);
         }
-        if let Win::Chest(p) | Win::Shinbitsu(p) = win {
+        if let Win::Chest(p) | Win::Shinbitsu(p) | Win::Jumelle(p, _) = win {
             if !ghost {
                 self.vibrate_at(p, shared::sasayaki::CLOSE, Some(sasayaki::Who::Player(id)));
             }
@@ -6351,6 +6388,9 @@ impl Server {
             let tone = self.chest_tone(p);
             self.sound(p, shared::proto::sound::CHEST_CLOSE, tone);
         }
+        if let Some(p) = chest {
+            self.musique_fermee(p);
+        }
     }
 
     fn click(&mut self, id: u32, slot: SlotRef, right: bool, shift: bool) {
@@ -6362,6 +6402,10 @@ impl Server {
                 _ => None,
             };
             if moved.is_some_and(|st| self.into_jubako(c.window, &st)) {
+                return;
+            }
+            let boite = matches!(c.window, Win::Chest(p) if self.world.bloc_de(p) == shared::apport::BOITE_MUSIQUE);
+            if boite && moved.is_some_and(|st| shared::chikuonki::disc(st.id).is_none()) {
                 return;
             }
         }
@@ -6648,7 +6692,7 @@ impl Server {
                     return;
                 }
                 if k < 3 {
-                    let Some(t) = slot_mut(c, &mut self.world, slot) else { return };
+                    let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) else { return };
                     match *t {
                         None => {
                             *t = Some(Stack { n: 1, ..cur });
@@ -6671,7 +6715,7 @@ impl Server {
                     return;
                 }
                 if k == 0 {
-                    let Some(t) = slot_mut(c, &mut self.world, slot) else { return };
+                    let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) else { return };
                     match *t {
                         None => {
                             *t = Some(Stack { n: 1, ..cur });
@@ -6693,7 +6737,7 @@ impl Server {
                 if !shared::toro::payment(cur.id) {
                     return;
                 }
-                let Some(t) = slot_mut(c, &mut self.world, slot) else { return };
+                let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) else { return };
                 match *t {
                     None => {
                         *t = Some(Stack { n: 1, ..cur });
@@ -6742,11 +6786,17 @@ impl Server {
         let take_only = matches!((slot, win), (SlotRef::Cont(2), Win::Furnace(_)));
         if shift {
             // Deplacement rapide vers l'autre zone.
-            let Some(st) = slot_mut(c, &mut self.world, slot).and_then(|s| s.take()) else { return };
+            let Some(st) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot).and_then(|s| s.take()) else { return };
             let left = match (slot, win) {
+                // La boite a musique ne prend que des rekōdo.
+                (SlotRef::Inv(_), Win::Chest(p)) if self.world.bloc_de(p) == shared::apport::BOITE_MUSIQUE && shared::chikuonki::disc(st.id).is_none() => Some(st),
                 (SlotRef::Inv(_), Win::Chest(p)) if self.world.chests.contains_key(&p) => rangement::add_parts(&mut self.world, p, st),
                 (SlotRef::Inv(_), Win::Chest(_)) => Some(st),
                 (SlotRef::Inv(_), Win::Shinbitsu(_)) => add_to(&mut c.ender, st),
+                (SlotRef::Inv(_), Win::Jumelle(_, k)) => match self.vie.malles.get_mut(&k) {
+                    Some(v) => add_to(v, st),
+                    None => Some(st),
+                },
                 (SlotRef::Inv(_), Win::Cart(v)) => match self.world.cargo.get_mut(&v) {
                     Some(ch) => add_to(ch, st),
                     None => Some(st),
@@ -6831,14 +6881,14 @@ impl Server {
                 (SlotRef::Inv(_), _) => add_to(&mut c.inv[..9], st),
                 _ => add_to(&mut c.inv, st),
             };
-            if let Some(s) = slot_mut(c, &mut self.world, slot) {
+            if let Some(s) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) {
                 *s = left;
             }
         } else {
             let mut cur = c.cursor.take();
             let pick = c.bag_pick.filter(|(s, _)| *s == slot).map(|(_, k)| k);
             let mut heard = None;
-            if let Some(t) = slot_mut(c, &mut self.world, slot) {
+            if let Some(t) = slot_mut(c, &mut self.world, &mut self.vie.malles, slot) {
                 match kinchaku::click(&mut self.bags, t, &mut cur, right, take_only, pick) {
                     Some(s) => heard = Some(s),
                     None => slot_click(t, &mut cur, right, take_only),
@@ -7667,11 +7717,14 @@ impl Server {
         crate::chrono::mark("tick_horaires");
         self.tick_commune();
         self.tick_contes();
+        self.tick_legendes();
         self.tick_jeux();
         crate::chrono::mark("tick_commune");
         self.cram();
         crate::chrono::mark("cram");
         self.cart_push();
+        self.tirer_les_wagons();
+        self.tick_croisees();
         crate::chrono::mark("cart_push");
         self.orochi_bar();
         crate::chrono::mark("orochi_bar");
@@ -7805,6 +7858,7 @@ impl Server {
                         Win::Ishikiri(p) => (p, blocks::ISHIKIRI),
                         Win::Toro(p) => (p, shared::toro::TORO),
                         Win::Shinbitsu(p) => (p, shared::shinbitsu::SHINBITSU),
+                        Win::Jumelle(p, _) => (p, shared::apport::MALLE_JUMELLE),
                         Win::Kajiba(p) => (p, blocks::KAJIBA),
                         Win::Ezudai(p) => (p, shared::ezu::EZUDAI),
                         _ => return false,
@@ -8113,6 +8167,7 @@ impl Server {
         // Ce qui change dans les sacs : les exploits « avoir » (inventory_changed).
         let changed: Vec<u32> = self.clients.iter().filter(|(_, c)| c.inv_dirty && c.ready).map(|(id, _)| *id).collect();
         for id in changed {
+            self.numeroter(id);
             self.emaki_inventory(id);
         }
         let mut looks: Vec<(u32, u8, u8)> = Vec::new();
@@ -8186,6 +8241,15 @@ impl Server {
                 if look != c.look {
                     looks.push((*id, look ^ c.look, look));
                     c.look = look;
+                }
+            }
+            // La malle jumelle ouverte, quel que soit le monde d'ou l'on y touche.
+            if let Win::Jumelle(_, k) = c.window {
+                if dirty.contains(&cle_jumelle(k)) {
+                    if let Some(v) = self.vie.malles.get(&k) {
+                        nafuda::tell((&self.books, &self.names, &self.bags, &self.jubako), c, v.iter());
+                        c.send(ServerMsg::Container { slots: v.clone(), progress: [0.0; 2] });
+                    }
                 }
             }
             if c.dim != self.dim {

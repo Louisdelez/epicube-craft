@@ -53,6 +53,8 @@ pub(crate) mod yukidaruma;
 pub(crate) mod gyoshonin;
 pub(crate) mod amerique;
 pub(crate) mod faune;
+pub(crate) mod legendes;
+pub(crate) mod boss_usa;
 pub(crate) mod gestes;
 pub(crate) mod nobushi;
 pub(crate) mod onmyoji;
@@ -1366,7 +1368,9 @@ impl Server {
                     m.steed.sit = true;
                     m.steed.pose = mk::SIT_DOWN;
                 }
-                m.steed.chest = mk::chested(s.kind) && !s.cargo.is_empty();
+                // Les sacoches de la selle aux deux etriers sont au bout ; le reste, c'est la malle.
+                let sacoches = if s.gear.first().copied().flatten().is_some_and(|g| g.id == shared::apport::SELLE_ETRIERS) { montures::SACOCHES } else { 0 };
+                m.steed.chest = mk::chested(s.kind) && s.cargo.len() > sacoches;
                 m.hp = s.hp.min(m.max_hp());
                 // Une monture enregistree reste (le kusare-uma ne s'en va plus).
                 m.pet.kept = true;
@@ -1375,8 +1379,9 @@ impl Server {
             let slots = montures::gear_slots(s.kind, chest, m.steed.strength);
             let mut gear = s.gear;
             gear.resize(2, None);
-            if chest {
-                gear.extend(s.cargo.into_iter().take(slots.saturating_sub(2)));
+            let slots = if slots >= 2 { montures::gear_total(&m, &gear) } else { slots };
+            if slots > 2 {
+                gear.extend(s.cargo.into_iter().take(slots - 2));
             }
             gear.resize(slots, None);
             if gear.iter().any(|g| g.is_some()) {
@@ -1855,7 +1860,7 @@ impl Server {
                 return;
             }
             // Le chariot bache, les betes qui le tirent, le train et le bateau a aubes (voir `attelage`, `horaires`).
-            if mk::d_amerique(m.kind) && m.kind != mk::CANOE || m.leash.attele.is_some() && m.hp > 0.0 {
+            if mk::d_amerique(m.kind) && !mk::is_boat(m.kind) || m.leash.attele.is_some() && m.hp > 0.0 {
                 if m.kind == mk::CHARIOT {
                     if m.hp <= 0.0 || m.pos.y < -10.0 {
                         m.dead = true;
@@ -1863,6 +1868,21 @@ impl Server {
                     }
                     m.ride.damage = (m.ride.damage - 1.0).max(0.0);
                     crate::attelage::pas(&ile.srv.world, m, drivers.get(&m.id).map(|d| d.1));
+                }
+                // La montgolfiere monte quand on chauffe, et derive.
+                if m.kind == mk::MONTGOLFIERE {
+                    if m.hp <= 0.0 || m.pos.y < -10.0 {
+                        m.dead = true;
+                        return;
+                    }
+                    m.ride.damage = (m.ride.damage - 1.0).max(0.0);
+                    let keys = drivers.get(&m.id).map(|d| d.1);
+                    crate::croisees::ballon(&ile.srv.world, m, keys, shared::usa::ciel::rose(ile.srv.day, ile.srv.time));
+                    let feu = keys.is_some_and(|k| k & shared::proto::steer::UP != 0) as i16;
+                    if feu != m.ride.shown {
+                        m.ride.shown = feu;
+                        lane.acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: feu, metier: 0 }));
+                    }
                 }
                 if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.01 {
                     m.sent = m.pos;
@@ -1880,7 +1900,11 @@ impl Server {
                 m.ride.damage = (m.ride.damage - 1.0).max(0.0);
                 let keys = drivers.get(&m.id).map(|d| d.1);
                 // Le canoe d'ecorce est plus leger que la fune.
-                let elan = if m.kind == mk::CANOE { 0.056 } else { 0.04 };
+                let elan = match m.kind {
+                    mk::CANOE => 0.056,
+                    mk::CANOE_LAQUE => 0.066,
+                    _ => 0.04,
+                };
                 let (fall, eject) = crate::bateau::boat_step(&ile.srv.world, &mut m.pos, &mut m.vel, &mut m.yaw, &mut m.ride, keys, elan);
                 if eject {
                     lane.acts.push(Act::Eject(m.id));
@@ -1968,6 +1992,8 @@ impl Server {
             ile.faune_tour(m, &mut lane.acts);
             if shared::usa::faune::volante(m.skin) {
                 ile.vol_step(m, &players, &voisines, day, &mut lane.acts);
+            } else if m.skin == shared::usa::betes::BALEINE_BLANCHE {
+                ile.baleine_blanche_step(m, &players, day, &mut lane.acts);
             } else if shared::usa::faune::nageuse(m.skin) {
                 ile.nage_step(m, &players, &voisines, &lovers, day, &mut lane.acts);
                 ile.aquatic_growth(m, &mut lane.acts);
@@ -2158,7 +2184,12 @@ impl Server {
             // Kuraoni calme va voir d'ou vient le bruit (voir `kuraoni`).
             let pet = if m.kind == mk::KURAONI && m.seat.is_none() { ile.kuraoni_walk(m, speed, &mut lane.paths).or(pet) } else { pet };
             let pet = if m.skin == shared::usa::betes::BISON { ile.bison_step(m, &players, &herds, speed, day, &mut lane.acts) } else { pet };
-            let pet = if shared::usa::faune::sauvage(m.skin) { ile.faune_step(m, &players, &voisines, speed, day, &mut lane.paths, &mut lane.acts) } else { pet };
+            // Les creatures de legende ont leurs facons a elles (voir `legendes`, `boss_usa`).
+            let legende = ile.legende_step(m, &players, speed, day, difficulty, &mut lane.paths, &mut lane.acts);
+            if m.dead {
+                return;
+            }
+            let pet = if legende.is_some() { None } else if shared::usa::faune::sauvage(m.skin) { ile.faune_step(m, &players, &voisines, speed, day, &mut lane.paths, &mut lane.acts) } else { pet };
             // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
             let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { ile.boar_step(m, &scene, &players, speed, &mut lane.paths, &mut lane.acts) } else { pet };
             // La tama-mushi s'en va passe sa vie (voir `tamamushi`).
@@ -2234,7 +2265,9 @@ impl Server {
             if target.is_none() || fear.is_some() || !lancer {
                 m.spear = None;
             }
-            if let Some(from) = fear {
+            if let Some((w, f)) = legende {
+                (want, face) = (w, f);
+            } else if let Some(from) = fear {
                 let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
                 // AvoidEntityGoal : 1,0, et 1,2 a moins de 7 blocs.
                 want = away * speed * if from.distance(m.pos) < 7.0 { mk::pace(1.2) } else { 1.0 };
@@ -2933,6 +2966,10 @@ impl Server {
                     lane.acts.push(Act::Bud(m.pos));
                 }
                 let dead = (ile.srv.dim, m.kind, m.skin, m.pos);
+                if shared::usa::faune::boss(m.skin) {
+                    let (e, at) = (m.skin, m.pos);
+                    ile.plus(move |s| s.boss_vaincu(e, at));
+                }
                 ile.plus(move |s| s.mod_deaths.push(dead));
                 // Le couteau de chasse depece : deux rangs de butin de plus sur une bete.
                 let depece = !mk::hostile(m.espece()) && m.slayer.is_some_and(|s| ile.srv.clients.get(&s.0).is_some_and(|c| c.held() == Some(shared::apport::COUTEAU)));
@@ -5212,6 +5249,8 @@ impl Server {
             let watched = self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && Vec3::from(c.pos).distance(at) < 16.0);
             // Des oni a la surface, des samourais squelettes a Yomi, des yurei a Takamagahara.
             let kind = match (meta, self.dim) {
+                // En Amerique, la stele dit le rang de sa creature (voir `usa::donjons`).
+                (k, shared::terre::USA) if shared::usa::donjons::gardien(k as u8).is_some_and(mk::hostile) => shared::usa::donjons::gardien(k as u8).unwrap(),
                 (k, _) if k != 0 && mk::hostile(k) => k,
                 (_, shared::terre::YOMI) => mk::SKELETON,
                 (_, shared::terre::TAKAMA) => mk::SHADE,

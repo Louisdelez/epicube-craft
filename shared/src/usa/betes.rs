@@ -57,6 +57,23 @@ pub const OTARIE: Espece = PAYS + 42;
 pub const LUCIOLE: Espece = PAYS + 43;
 pub const MONARQUE: Espece = PAYS + 44;
 pub const COLIBRI: Espece = PAYS + 45;
+// Les creatures de legende (V16 a V19) : leur conduite est dans `server::mobs::legendes` et ses voisins.
+pub const JACKALOPE: Espece = PAYS + 46;
+pub const SQUONK: Espece = PAYS + 47;
+pub const HIDEBEHIND: Espece = PAYS + 48;
+pub const SPLINTERCAT: Espece = PAYS + 49;
+pub const CHAT_CACTUS: Espece = PAYS + 50;
+pub const HUGAG: Espece = PAYS + 51;
+pub const WAMPUS: Espece = PAYS + 52;
+pub const CAVALIER: Espece = PAYS + 53;
+pub const DIABLE_JERSEY: Espece = PAYS + 54;
+pub const BIGFOOT: Espece = PAYS + 55;
+pub const SNALLYGASTER: Espece = PAYS + 56;
+pub const AUTOMATE: Espece = PAYS + 57;
+pub const HOMME_PAPILLON: Espece = PAYS + 58;
+pub const BALEINE_BLANCHE: Espece = PAYS + 59;
+pub const MARTEAU_VAPEUR: Espece = PAYS + 60;
+pub const PIRATE: Espece = PAYS + 61;
 
 /// Une creature de pays. La table ne fait que s'allonger : son rang est son numero.
 pub struct Bete {
@@ -127,6 +144,25 @@ pub static BETES: &[Bete] = &[
     Bete { mot: "luciole", nom: "une luciole", base: mk::KOMORI, hp: 1.0, degats: 0.0, pas: 1.0, taille: (0.08, 0.12), butin: &[], mange: &[] },
     Bete { mot: "monarque", nom: "un papillon monarque", base: mk::KOMORI, hp: 1.0, degats: 0.0, pas: 1.0, taille: (0.12, 0.25), butin: &[], mange: &[] },
     Bete { mot: "colibri", nom: "un colibri", base: mk::KOMORI, hp: 2.0, degats: 0.0, pas: 1.0, taille: (0.1, 0.22), butin: &[], mange: &[items::KUROMITSU] },
+    // Les betes des bucherons (V16).
+    Bete { mot: "jackalope", nom: "un jackalope", base: mk::COW, hp: 6.0, degats: 2.0, pas: 1.6, taille: (0.25, 0.6), butin: &[(GIBIER_CRU, 0, 1)], mange: &[items::APPLE, GRAINES_TOURNESOL] },
+    Bete { mot: "squonk", nom: "un squonk", base: mk::COW, hp: 8.0, degats: 0.0, pas: 0.7, taille: (0.35, 0.7), butin: &[(LARMES_SQUONK, 1, 1)], mange: &[items::BREAD] },
+    Bete { mot: "hidebehind", nom: "un hidebehind", base: mk::ZOMBIE, hp: 26.0, degats: 5.0, pas: 1.5, taille: (0.35, 2.3), butin: &[(FOURRURE, 1, 2)], mange: &[] },
+    Bete { mot: "splintercat", nom: "un splintercat", base: mk::COW, hp: 18.0, degats: 4.0, pas: 1.3, taille: (0.4, 0.9), butin: &[(items::STICK, 1, 4), (FOURRURE, 0, 1)], mange: &[items::MITSURO] },
+    Bete { mot: "chat_cactus", nom: "un chat-cactus", base: mk::COW, hp: 14.0, degats: 3.0, pas: 1.2, taille: (0.32, 0.75), butin: &[(FIGUE_BARBARIE, 0, 2)], mange: &[COEUR_AGAVE, FIGUE_BARBARIE] },
+    Bete { mot: "hugag", nom: "un hugag", base: mk::COW, hp: 44.0, degats: 0.0, pas: 0.9, taille: (0.8, 2.2), butin: &[(items::LEATHER, 2, 4)], mange: &[ECORCE_BOULEAU, items::APPLE] },
+    Bete { mot: "wampus", nom: "un wampus", base: mk::ZOMBIE, hp: 30.0, degats: 5.0, pas: 1.4, taille: (0.45, 1.05), butin: &[(FOURRURE, 1, 2)], mange: &[] },
+    // Les rares (V17).
+    Bete { mot: "cavalier_sans_tete", nom: "le Cavalier sans tête", base: mk::ZOMBIE, hp: 70.0, degats: 7.0, pas: 1.8, taille: (0.7, 2.6), butin: &[(crate::blocks::KABOCHA_LANTERN as Id, 1, 1), (items::GOLD_INGOT, 1, 4)], mange: &[] },
+    Bete { mot: "diable_du_new_jersey", nom: "le Diable du New Jersey", base: mk::KOMORI, hp: 26.0, degats: 3.0, pas: 1.0, taille: (0.4, 1.4), butin: &[(items::LEATHER, 1, 2), (items::FEATHER, 0, 2)], mange: &[] },
+    Bete { mot: "bigfoot", nom: "le Bigfoot", base: mk::COW, hp: 80.0, degats: 6.0, pas: 1.9, taille: (0.5, 2.4), butin: &[(FOURRURE, 2, 4)], mange: &[MYRTILLES] },
+    Bete { mot: "snallygaster", nom: "un snallygaster", base: mk::KOMORI, hp: 46.0, degats: 6.0, pas: 1.0, taille: (0.7, 1.3), butin: &[(items::IRON_INGOT, 1, 3), (items::FEATHER, 1, 3)], mange: &[] },
+    Bete { mot: "automate_d_acier", nom: "un automate d'acier", base: mk::ZOMBIE, hp: 60.0, degats: 8.0, pas: 0.85, taille: (0.45, 2.3), butin: &[(items::IRON_INGOT, 2, 4), (items::VOLT_DUST, 1, 3)], mange: &[] },
+    Bete { mot: "homme_papillon", nom: "l'homme-papillon", base: mk::KOMORI, hp: 40.0, degats: 0.0, pas: 1.0, taille: (0.4, 2.0), butin: &[], mange: &[] },
+    // Les boss (V18, V19), et les gardiens de l'epave (H10).
+    Bete { mot: "baleine_blanche", nom: "la Baleine blanche", base: mk::IRUKA, hp: 320.0, degats: 10.0, pas: 1.0, taille: (1.9, 3.0), butin: &[], mange: &[] },
+    Bete { mot: "marteau_a_vapeur", nom: "le Marteau à vapeur", base: mk::ZOMBIE, hp: 300.0, degats: 9.0, pas: 1.0, taille: (1.1, 3.0), butin: &[(items::IRON_INGOT, 8, 16), (items::COAL, 4, 12)], mange: &[] },
+    Bete { mot: "pirate_noye", nom: "un pirate noyé", base: mk::FUNAYUREI, hp: 24.0, degats: 4.0, pas: 1.05, taille: (0.3, 1.95), butin: &[(items::GOLD_NUGGET, 0, 4), (items::ROTTEN, 0, 1)], mange: &[] },
 ];
 
 /// La fiche d'une creature de pays.

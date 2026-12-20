@@ -110,6 +110,8 @@ pub mod ev {
     pub const SPYGLASS_PARROT: u16 = 48;
     pub const SPYGLASS_GHAST: u16 = 49;
     pub const SPYGLASS_DRAGON: u16 = 50;
+    /// En Amerique (lot V17) : le Bigfoot dans la longue-vue.
+    pub const LONGUE_VUE_BIGFOOT: u16 = 900;
     pub const FORM_OBSIDIAN: u16 = 51;
     pub const DISTRACT_PIGLIN: u16 = 52;
     pub const LOOT_BASTION: u16 = 53;

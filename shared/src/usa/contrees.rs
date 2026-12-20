@@ -456,6 +456,32 @@ pub fn musique(p: Pays) -> Option<&'static str> {
     })
 }
 
+/// Le theme a elle d'une contree (lot O13, `docs/sons-usa.md`) ; en ville, celui de la ville.
+pub fn theme(seed: crate::gen::Seed, p: Pays, x: i32, z: i32) -> &'static str {
+    if let Some(v) = super::villages::villes(seed, x - 24, z - 24, x + 24, z + 24).iter().find(|v| !v.sorte.nation()) {
+        return if v.sorte.mot() == "ville_art_deco" { "usa_ville" } else { "usa_bourg" };
+    }
+    match p {
+        MAINE | CAP_DE_SABLE | MER_ATLANTIQUE => "usa_cote",
+        NOUVELLE_ANGLETERRE | BLANCHES => "usa_automne",
+        FUMANTES | CORNOUILLERS => "usa_appalaches",
+        BOIS_DU_NORD | MANOOMIN | GRAND_LAC => "usa_nord",
+        CHENES | SAVANE => "usa_midwest",
+        PINEDE | MARAIS_SALES => "usa_sud",
+        BAYOU | EVERGLADES | MANGROVE | COTE_DU_GOLFE | GOLFE => "usa_bayou",
+        HERBES_HAUTES | HERBES_COURTES | DUNES_HERBEUSES => "usa_plaines",
+        BADLANDS | SAPINS_NOIRS => "usa_badlands",
+        TEXAS | SONORA | GYPSE_BLANC => "usa_texas",
+        TREMBLES | PINS_TORDUS | ALPINE | SOMMETS | GRANITE => "usa_rocheuses",
+        GEYSERS | CASCADES => "usa_geysers",
+        GRAND_BASSIN | DESERT_DE_SEL | VALLEE_BRULANTE => "usa_desert",
+        PLATEAU_ROUGE | GRAND_CANYON | MESA => "usa_canyon",
+        SEQUOIAS | FORET_PLUVIALE | COTE_DES_SEQUOIAS => "usa_geants",
+        COLLINES_DOREES | CHAPARRAL | VALLEE_CENTRALE => "usa_californie",
+        _ => "usa_large",
+    }
+}
+
 /// Une plante seule tient-elle sur ce bloc ? Les plantes seches tiennent aussi sur le sable et les croutes.
 pub fn tient(b: B, g: Genre, dessous: B) -> bool {
     let terre = is_dirt(dessous) || matches!(dessous, GRASS | MOSS | FARMLAND);

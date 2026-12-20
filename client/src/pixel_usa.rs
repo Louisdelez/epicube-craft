@@ -405,7 +405,7 @@ fn bloc(b: u32, f: Tile) -> Option<Art> {
     if f >= n.textures as Tile {
         return None;
     }
-    if let Some(a) = crate::pixel_usa_terre::bloc(b, f).or_else(|| crate::pixel_usa_gens::bloc(b, f)) {
+    if let Some(a) = crate::pixel_usa_terre::bloc(b, f).or_else(|| crate::pixel_usa_gens::bloc(b, f)).or_else(|| crate::pixel_usa_legende::bloc(b, f)) {
         return Some(a);
     }
     let roche = || art::stone(&vec![('d', 0x6E6E70), ('a', 0x7A7A7C), ('b', 0x868688), ('c', 0x949496)], N, 300);
@@ -877,7 +877,7 @@ pub(crate) fn pelure(t: [u32; 3]) -> Art {
 }
 
 fn objet(id: u32) -> Art {
-    if let Some(a) = crate::pixel_usa_terre::objet(id).or_else(|| crate::pixel_usa_gens::objet(id)) {
+    if let Some(a) = crate::pixel_usa_terre::objet(id).or_else(|| crate::pixel_usa_gens::objet(id)).or_else(|| crate::pixel_usa_legende::objet(id)) {
         return a;
     }
     use ap::*;

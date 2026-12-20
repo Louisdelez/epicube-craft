@@ -763,8 +763,12 @@ impl Audio {
         // compose pour elle (comme les musiques des biomes), et ceux du lieu le reste du temps. Sous l'eau, en creatif
         // et au generique, les morceaux composes pour eux.
         let region = self.region.as_ref().filter(|_| matches!(self.mood, Mood::Day | Mood::Yomi | Mood::Sky));
-        let files = region.and_then(|r| self.tracks.get(region_music(r)).or_else(|| self.tracks.get(r)));
-        let made = region.and_then(|r| crate::kyoku::for_region(r)).or_else(|| crate::kyoku::for_mood(self.mood.prefix()));
+        // Un lieu d'Amerique donne deux noms, « usa_bayou/marais » : sa musique a lui, puis la plus proche.
+        let files = region.and_then(|r| r.split('/').find_map(|r| self.tracks.get(region_music(r)).or_else(|| self.tracks.get(r))));
+        // Un boss d'Amerique a son combat a lui.
+        let duel = self.region.as_ref().filter(|r| self.mood == Mood::Boss && r.starts_with("usa_")).and_then(|_| self.tracks.get("usa_boss"));
+        let files = duel.or(files);
+        let made = region.and_then(|r| crate::kyoku::for_region(r.rsplit('/').next().unwrap_or(r))).or_else(|| crate::kyoku::for_mood(self.mood.prefix()));
         let own = self.mood.prefixes().iter().find_map(|p| self.tracks.get(*p)).or_else(|| self.tracks.get(self.mood.fallback()));
         let gen;
         let list: &Vec<PathBuf> = match (files, made) {

@@ -785,8 +785,25 @@ fn halle() -> Rc<Maquette> {
 /// la banque, l'ecurie, le chateau d'eau, les saguaros.
 pub(super) fn far_west(c: &mut Chantier) {
     let g = c.graine;
-    let s = Style { mur: w::planks(w::MESQUITE), coin: w::planks(w::PONDEROSA), sol: w::planks(w::PONDEROSA), toit: BARDEAUX, bois: w::PONDEROSA, vitre: GLASS, cheminee: b(ADOBE) };
-    let p = place([crate::tsuika::MICHI, SAND], g, |q| {
+    let s = style_du_far_west();
+    let adobe = |k: usize| masure(s, g, k);
+    let (p, lots) = (place_du_far_west(g), lots_du_far_west(g));
+    let croix = [
+        vec![ecurie(s), Rc::new(eolienne())],
+        vec![Rc::new(chateau_d_eau()), Rc::new(ecole())],
+        vec![grange_de(w::planks(w::PONDEROSA))],
+        vec![eglise(Style { mur: w::planks(w::TREMBLE), ..s }, 8, GLASS), adobe(6)],
+    ];
+    deux_rues(c, p, lots, croix);
+}
+
+fn style_du_far_west() -> Style {
+    Style { mur: w::planks(w::MESQUITE), coin: w::planks(w::PONDEROSA), sol: w::planks(w::PONDEROSA), toit: BARDEAUX, bois: w::PONDEROSA, vitre: GLASS, cheminee: b(ADOBE) }
+}
+
+/// Sa place : la cloche, le puits, l'abreuvoir, deux saguaros.
+pub(super) fn place_du_far_west(g: u32) -> Rc<Maquette> {
+    place([crate::tsuika::MICHI, SAND], g, |q| {
         cloche(q, 8, 8, w::PONDEROSA);
         puits(q, 3, 12);
         q.met(13, 1, 4, ABREUVOIR, MZ);
@@ -802,20 +819,24 @@ pub(super) fn far_west(c: &mut Chantier) {
         }
         q.met(11, 1, 12, ROUE_CHARIOT, Z);
         q.mets(5, 1, 4, TARU);
-    });
+    })
+}
+
+/// Une masure d'adobe.
+fn masure(s: Style, g: u32, k: usize) -> Rc<Maquette> {
+    Patron { l: 9, p: 8, toit: Toit::Plat, avant: Avant::Rien, ..patron(Style { mur: b(ADOBE), coin: b(ADOBE), sol: crate::tsuika::MICHI, toit: ADOBE, ..s }, g >> k) }.batir()
+}
+
+/// Les maisons de sa grand-rue : le saloon d'abord.
+pub(super) fn lots_du_far_west(g: u32) -> Vec<Rc<Maquette>> {
+    let s = style_du_far_west();
     let murs = [w::planks(w::MESQUITE), w::planks(w::PONDEROSA), w::planks(w::TREMBLE), clin(12), w::planks(w::HICKORY)];
     let boite = |k: usize| Patron { l: 9, p: 10, etages: 1 + (k % 4 == 3) as i32, avant: Avant::Facade, toit: Toit::Plat, ..patron(Style { mur: murs[(k + g as usize) % 5], ..s }, g >> k) };
     let mut lots = vec![Rc::new(saloon(g)), prison(s), banque(s)];
     lots.extend([POSTE_MARCHAND, POSTE_FORGERON, POSTE_ORPAILLEUR, POSTE_TELEGRAPHISTE, POSTE_DOCTEUR, SIGNAL, POSTE_MENUISIER].iter().enumerate().map(|(k, m)| boite(k).metier(*m).batir()));
-    let adobe = |k: usize| Patron { l: 9, p: 8, toit: Toit::Plat, avant: Avant::Rien, ..patron(Style { mur: b(ADOBE), coin: b(ADOBE), sol: crate::tsuika::MICHI, toit: ADOBE, ..s }, g >> k) }.batir();
+    let adobe = |k: usize| masure(s, g, k);
     lots.extend((0..5).map(|k| if k % 2 == 0 { adobe(k) } else { Patron { metier: None, ..boite(k) }.batir() }));
-    let croix = [
-        vec![ecurie(s), Rc::new(eolienne())],
-        vec![Rc::new(chateau_d_eau()), Rc::new(ecole())],
-        vec![grange_de(w::planks(w::PONDEROSA))],
-        vec![eglise(Style { mur: w::planks(w::TREMBLE), ..s }, 8, GLASS), adobe(6)],
-    ];
-    deux_rues(c, p, lots, croix);
+    lots
 }
 
 /// Le bureau du sherif : son comptoir, et une cellule vide a barreaux.

@@ -202,6 +202,68 @@ fn tour(t: &Tour, g: u32) -> Rc<Maquette> {
     Rc::new(q)
 }
 
+/// La tour fermee depuis la crise (lot H10) : ses vitres cassees, ses etages sans lumiere. On n'y monte qu'en ascenseur :
+/// chaque plateau mene a celui du dessus, et la cage change de cote a mi-chemin. Le coffre est tout en haut.
+fn tour_vide(t: &Tour, g: u32) -> Rc<Maquette> {
+    use super::betes::{AUTOMATE, HORS_LA_LOI};
+    use super::donjons::{stele, COFFRE_TOUR};
+    let mut q = Rc::try_unwrap(tour(t, g)).ok().unwrap();
+    let mi = PAVE / 2;
+    let etages = *t.gradins.last().unwrap();
+    let [l, h, p] = q.dim;
+    for y in 0..h {
+        for z in 0..p {
+            for x in 0..l {
+                let Some((c, m)) = q.case([x, y, z]) else { continue };
+                let r = hash(x + l * y, 0x7D7, z, g) % 100;
+                match c {
+                    LIT | CHEST | BANC | CHAISE | LAMPE_PETROLE => q.mets(x, y, z, AIR),
+                    c if profession_of_site(c).is_some() => q.mets(x, y, z, AIR),
+                    PLAFONNIER if r < 80 && y > 4 => q.mets(x, y, z, COBWEB),
+                    GLASS if r < 14 && y > 8 => q.mets(x, y, z, AIR),
+                    c if c == crate::dyes::glass(4) => q.mets(x, y, z, GLASS),
+                    // L'echelle a disparu, et sa cage est muree a chaque etage.
+                    ROPE_LADDER => q.mets(x, y, z, if y % 4 == 0 { b(BETON) } else { AIR }),
+                    _ => q.met(x, y, z, c, m),
+                }
+            }
+        }
+    }
+    q.metier = None;
+    for t in &mut q.textes {
+        t.1 = "CLOSED SINCE 1929";
+    }
+    // Les deux cages : celle de gauche jusqu'a mi-hauteur, celle de droite ensuite ; un etage les relie.
+    let relais = etages / 2;
+    for (x, etage) in (0..=relais).map(|e| (mi - 3, e)).chain((relais..etages).map(|e| (mi + 3, e))) {
+        q.mets(x, etage * 4, mi - 1, ASCENSEUR);
+        q.plein([x, etage * 4 + 1, mi - 1], [x, etage * 4 + 2, mi - 1], AIR);
+        // La cage se voit : deux montants de fonte.
+        for z in [mi - 2, mi] {
+            q.plein([x, etage * 4 + 1, z], [x, etage * 4 + 2, z], if z == mi { GRILLE_FONTE } else { AIR });
+        }
+    }
+    // Les gardiens : des bandits en bas, puis les automates qu'on a oublie d'arreter.
+    for e in (2..etages - 1).step_by(3) {
+        let x = if e <= relais { mi + 2 } else { mi - 2 };
+        q.met(x, e * 4 + 1, mi - 3, SPAWNER, stele(if e < etages / 3 { HORS_LA_LOI } else { AUTOMATE }));
+        q.mets(x, e * 4 + 3, mi - 3, COBWEB);
+        if e % 2 == 0 {
+            q.met(x + if x > mi { 1 } else { -1 }, e * 4 + 1, mi - 3, CHEST, COFFRE);
+        }
+    }
+    // Le dernier etage : le bureau du patron.
+    let y = (etages - 1) * 4 + 1;
+    q.plein([mi - 3, y, mi - 3], [mi + 3, y + 2, mi - 2], AIR);
+    q.plein([mi - 3, y - 1, mi - 3], [mi + 3, y - 1, mi - 2], crate::dyes::wool(14));
+    q.met(mi, y, mi - 3, CHEST, COFFRE_TOUR);
+    q.mets(mi - 1, y, mi - 3, GOLD_BLOCK);
+    q.mets(mi + 1, y, mi - 3, GOLD_BLOCK);
+    q.met(mi - 3, y, mi + 1, SPAWNER, stele(AUTOMATE));
+    q.mets(mi, y + 2, mi - 2, PLAFONNIER);
+    Rc::new(q)
+}
+
 /// Un immeuble de 13 sur 13, en rangs de quatre par pave : la boutique en bas, des logements au-dessus.
 fn immeuble(g: u32, poste: Option<B>, nom: Option<&'static str>) -> Rc<Maquette> {
     let style = |mur: usize, coin: B| Style { mur: b(mur), coin, sol: b(BETON), toit: BETON, bois: CHENE, vitre: GLASS, cheminee: b(BRIQUE_BRUNE) };
@@ -477,7 +539,9 @@ pub(super) fn batir(c: &mut Chantier) {
             match (ku, kv) {
                 (0, 0) => poser(c, parc(g), u, v, 0),
                 (-1, -1) | (0, -1) | (-1, 0) | (1, 0) => {
-                    let q = tour(&TOURS[(tours + g as usize) % TOURS.len()], r);
+                    let t = &TOURS[(tours + g as usize) % TOURS.len()];
+                    // Une des quatre est vide : le donjon qui monte.
+                    let q = if (ku, kv) == (1, 0) { tour_vide(t, r) } else { tour(t, r) };
                     tours += 1;
                     poser(c, q, u, v, (r % 4) as u8);
                 }
@@ -503,12 +567,50 @@ pub(super) fn batir(c: &mut Chantier) {
     let m = metro();
     let l = m.dim[0];
     poser(c, m, -(l / 2), -5, 0);
+    // Plus bas encore, la ligne abandonnee ; elle passe sous le metro, sous l'avenue d'a cote.
+    c.dessous(&super::donjons::metro_abandonne(g), [PAS - 7, -super::donjons::DEMI_ABANDON]);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::gen::Seed;
+
+    /// H10 : la tour vide se monte en ascenseur jusqu'au coffre, jamais par une echelle ; chaque plateau a de l'air.
+    #[test]
+    fn la_tour_vide_se_monte_en_ascenseur() {
+        for t in TOURS {
+            let q = tour_vide(t, 9);
+            let etages = *t.gradins.last().unwrap();
+            let mi = PAVE / 2;
+            let cage = |x: i32| (0..etages).filter(|e| q.case([x, e * 4, mi - 1]).is_some_and(|c| c.0 == ASCENSEUR)).collect::<Vec<_>>();
+            let (a, z) = (cage(mi - 3), cage(mi + 3));
+            assert!(a[0] == 0 && a.last() == z.first() && *z.last().unwrap() == etages - 1, "{a:?} {z:?}");
+            assert!(!q.cases.iter().flatten().any(|c| c.0 == ROPE_LADDER || c.0 == LIT));
+            for (x, e) in a.iter().map(|e| (mi - 3, e)).chain(z.iter().map(|e| (mi + 3, e))) {
+                assert!((1..=2).all(|d| q.case([x, e * 4 + d, mi - 1]).is_some_and(|c| c.0 == AIR)));
+            }
+            assert_eq!(q.cases.iter().flatten().filter(|c| c.0 == CHEST && c.1 == super::super::donjons::COFFRE_TOUR).count(), 1);
+        }
+    }
+
+    /// Le metro abandonne : on y descend par une trappe du tunnel en service, l'echelle touche les deux.
+    #[test]
+    fn le_metro_abandonne_a_son_echelle() {
+        let seed = crate::terre::graine(Seed::current(2026), crate::terre::USA);
+        let s = chercher_sorte(seed, -3000, 0, 12_000, |s| s.plat()).expect("une grande ville");
+        let a = |x: i32, y: i32, z: i32| {
+            let c = crate::usa::chunk(seed, x.div_euclid(16), z.div_euclid(16));
+            c.get(x.rem_euclid(16) as usize, y as usize, z.rem_euclid(16) as usize)
+        };
+        let (x, z) = (s[0] + PAS + 5, s[2] + 2);
+        assert_eq!(a(x, s[1] - CREUX, z), w::trapdoor(CHENE));
+        assert_eq!(a(x, s[1] - CREUX + 1, z), AIR);
+        for y in s[1] - super::super::donjons::CREUX_ABANDON + 2..s[1] - CREUX {
+            assert_eq!(a(x, y, z), ROPE_LADDER, "{y}");
+        }
+        assert_eq!(a(x, s[1] - super::super::donjons::CREUX_ABANDON + 2, z - 1), AIR);
+    }
 
     /// H8 : la ville a ses seize paves, ses tours, son metro, de quoi loger ses gens ; son sol est plat ; et un chunk de
     /// ville ne coute guere plus qu'un chunk de campagne.

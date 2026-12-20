@@ -238,7 +238,7 @@ impl Server {
         (0..self.mobs.len()).filter(|&j| self.mobs[j].leash.to == Some(t) && in_area(body(&self.mobs[j]).center(), center)).collect()
     }
 
-    pub(super) fn leash_sound(&self, at: Vec3, what: u8) {
+    pub(crate) fn leash_sound(&self, at: Vec3, what: u8) {
         self.sound([at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32], shared::proto::sound::LEASH, what);
     }
 

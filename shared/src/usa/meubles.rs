@@ -26,6 +26,9 @@ pub enum Mat {
 
 use Mat::*;
 
+/// Les planches de bambou.
+const BAMBOU: Mat = Bois(w::TAKE);
+
 const CLAIR: Mat = Bois(w::CHENE_BLANC);
 const SOMBRE: Mat = Bois(w::HICKORY);
 const FER: Mat = Bloc(blocks::IRON_BLOCK);
@@ -152,6 +155,76 @@ fn boites_de(b: B, haut: bool, etat: u8) -> Vec<Morceau> {
             }
             v.extend([([2.5, 6.0, 2.5, 13.5, 7.0, 3.5], SOMBRE), ([2.5, 6.0, 12.5, 13.5, 7.0, 13.5], SOMBRE), ([2.5, 6.0, 3.5, 3.5, 7.0, 12.5], SOMBRE), ([12.5, 6.0, 3.5, 13.5, 7.0, 12.5], SOMBRE), ([4.5, 13.0, 4.5, 11.5, 14.0, 11.5], SOMBRE), ([7.0, 0.0, 7.0, 9.0, 13.0, 9.0], FER), ([6.0, 14.0, 7.0, 10.0, 16.0, 9.0], CUIVRE)]);
         }
+        // Les donjons et les rares : l'empreinte d'un pied de geant, a plat.
+        EMPREINTE => v.extend([([2.0, 0.0, 0.0, 14.0, 0.3, 16.0], Soi(0)), ([5.0, 0.3, 4.0, 11.0, 0.4, 14.0], Soi(0))]),
+        // Les meubles croises (O11, O12). Le telegraphe : son socle, sa clef de laiton, ses bobines de cuivre, la lampe de
+        // bambou qui s'allume quand l'autre rive appelle.
+        TELEGRAPHE_PORTAILS => {
+            let bambou = BAMBOU;
+            v.extend([([1.0, 0.0, 2.0, 15.0, 2.0, 14.0], SOMBRE), ([1.5, 2.0, 2.5, 14.5, 3.0, 13.5], bambou)]);
+            v.extend([([3.0, 3.0, 8.5, 4.0, 5.0, 11.5], LAITON), ([6.0, 3.0, 8.5, 7.0, 5.0, 11.5], LAITON), ([4.5, if etat & 2 != 0 { 3.5 } else { 4.5 }, 6.0, 5.5, if etat & 2 != 0 { 4.5 } else { 5.5 }, 13.0], LAITON), ([4.0, 3.0, 12.0, 6.0, 3.5, 14.0], FONTE)]);
+            v.extend([([9.0, 3.0, 8.0, 11.0, 7.0, 10.0], CUIVRE), ([12.0, 3.0, 8.0, 14.0, 7.0, 10.0], CUIVRE), ([8.5, 7.0, 7.5, 14.5, 7.75, 10.5], FER)]);
+            v.extend([([7.25, 3.0, 4.0, 8.75, 12.0, 5.5], bambou), ([6.0, 12.0, 2.75, 10.0, 16.0, 6.75], Soi(etat & 1)), ([5.5, 11.5, 2.25, 10.5, 12.0, 7.25], SOMBRE)]);
+        }
+        // La malle jumelle : le laque rouge, les ferrures et les coins de hickory ; ouverte, son couvercle se leve.
+        MALLE_JUMELLE => {
+            v.extend([([1.0, 0.0, 2.0, 15.0, 9.0, 14.0], Soi(0)), ([1.0, 9.0, 2.0, 15.0, 13.0, 14.0], Soi(1))]);
+            for x in [0.75f32, 13.75] {
+                v.extend([([x, 0.0, 1.75, x + 1.5, 13.25, 3.25], SOMBRE), ([x, 0.0, 12.75, x + 1.5, 13.25, 14.25], SOMBRE)]);
+            }
+            v.extend([([3.5, 0.0, 1.8, 5.0, 13.2, 14.2], LAITON), ([11.0, 0.0, 1.8, 12.5, 13.2, 14.2], LAITON), ([7.0, 7.0, 14.0, 9.0, 10.5, 14.8], LAITON)]);
+        }
+        // Le shoji de verre : son cadre de sugi, ses carreaux ; ouvert, le panneau glisse contre le bord.
+        SHOJI_VERRE => {
+            let (s, verre) = (Bois(w::SUGI), Bloc(blocks::GLASS));
+            let (x0, x1, z) = if etat & 1 != 0 { (0.0f32, 3.0f32, 9.0f32) } else { (0.0, 16.0, 7.25) };
+            v.extend([([x0, 0.0, z, x0 + 1.0, 16.0, z + 1.5], s), ([x1 - 1.0, 0.0, z, x1, 16.0, z + 1.5], s)]);
+            v.push(if haut { ([x0 + 1.0, 14.5, z, x1 - 1.0, 16.0, z + 1.5], s) } else { ([x0 + 1.0, 0.0, z, x1 - 1.0, 3.0, z + 1.5], s) });
+            if etat & 1 == 0 {
+                let (y0, y1) = if haut { (0.0, 14.5) } else { (3.0, 16.0) };
+                v.extend([([1.0, y0, 8.0, 15.0, y1, 8.0], verre), ([7.5, y0, 7.5, 8.5, y1, 8.5], s)]);
+                v.extend([4.0f32, 9.0].map(|k| ([1.0, y0 + k, 7.5, 15.0, y0 + k + 1.0, 8.5], s)));
+            }
+        }
+        // Le panneau de serre : un cadre de bambou, sa vitre a plat.
+        PANNEAU_SERRE => {
+            let bambou = BAMBOU;
+            v.extend([([0.0, 13.0, 0.0, 16.0, 16.0, 1.5], bambou), ([0.0, 13.0, 14.5, 16.0, 16.0, 16.0], bambou), ([0.0, 13.0, 1.5, 1.5, 16.0, 14.5], bambou), ([14.5, 13.0, 1.5, 16.0, 16.0, 14.5], bambou)]);
+            v.extend([([7.25, 13.5, 1.5, 8.75, 15.5, 14.5], bambou), ([1.5, 14.0, 1.5, 14.5, 15.0, 14.5], Bloc(blocks::GLASS))]);
+        }
+        // Le vase : ses fentes comblees de turquoise.
+        VASE_TURQUOISE => v.extend([([5.0, 0.0, 5.0, 11.0, 1.5, 11.0], Soi(1)), ([3.5, 1.5, 3.5, 12.5, 9.0, 12.5], Soi(0)), ([5.0, 9.0, 5.0, 11.0, 11.0, 11.0], Soi(0)), ([6.0, 11.0, 6.0, 10.0, 13.5, 10.0], Soi(1)), ([4.75, 13.5, 4.75, 11.25, 15.0, 11.25], Soi(0))]),
+        // Le bain de bois : des douves de hinoki cerclees, une eau qui fume, un banc de sequoia.
+        BAIN_BOIS => {
+            let (h, r) = (Bois(w::HINOKI), Bois(w::SEQUOIA_COTIER));
+            v.extend([([0.0, 0.0, 0.0, 16.0, 2.0, 16.0], r), ([0.0, 2.0, 0.0, 16.0, 14.0, 1.5], h), ([0.0, 2.0, 14.5, 16.0, 14.0, 16.0], h), ([0.0, 2.0, 1.5, 1.5, 14.0, 14.5], h), ([14.5, 2.0, 1.5, 16.0, 14.0, 14.5], h)]);
+            v.extend([([1.5, 2.0, 1.5, 14.5, 5.0, 5.0], r), ([1.5, 10.5, 1.5, 14.5, 11.0, 14.5], Soi(0)), ([0.0, 14.0, 0.0, 16.0, 15.0, 2.0], r), ([0.0, 14.0, 14.0, 16.0, 15.0, 16.0], r), ([0.0, 14.0, 2.0, 2.0, 15.0, 14.0], r), ([14.0, 14.0, 2.0, 16.0, 15.0, 14.0], r)]);
+        }
+        // La lampe-tempete : la cage de fer, le papier huile, l'anse.
+        LAMPE_TEMPETE => {
+            v.extend([([4.5, 0.0, 4.5, 11.5, 2.0, 11.5], FONTE), ([5.5, 2.0, 5.5, 10.5, 9.0, 10.5], Soi(0)), ([4.5, 9.0, 4.5, 11.5, 10.5, 11.5], FONTE), ([6.5, 10.5, 6.5, 9.5, 12.0, 9.5], FONTE)]);
+            v.extend(pieds(4.5, 4.5, 11.5, 11.5, 9.0, 0.75, FONTE));
+            v.extend([([4.0, 8.0, 7.6, 4.6, 14.0, 8.4], FER), ([11.4, 8.0, 7.6, 12.0, 14.0, 8.4], FER), ([4.0, 14.0, 7.6, 12.0, 14.6, 8.4], FER)]);
+        }
+        // La courtepointe asanoha : contre le mur, sur sa tringle ; seize dessins.
+        COURTEPOINTE => v.extend([([0.0, 0.5, 0.0, 16.0, 15.0, 0.75], Soi(etat & 15)), ([0.0, 15.0, 0.0, 16.0, 16.0, 1.0], SOMBRE)]),
+        // La boite a musique : le cylindre a picots sous sa vitre, le pavillon, la manivelle.
+        BOITE_MUSIQUE => {
+            v.extend([([1.0, 0.0, 1.0, 15.0, 2.0, 15.0], BAMBOU), ([2.0, 2.0, 2.0, 14.0, 9.0, 14.0], Soi(0)), ([1.0, 9.0, 1.0, 15.0, 10.5, 15.0], Bois(w::ERABLE))]);
+            v.extend([([3.5, 10.5, 4.0, 12.5, 11.5, 12.0], FONTE), ([4.0, 11.5, 6.0, 12.0, 14.5, 10.0], Soi(1)), ([14.0, 5.0, 7.0, 15.0, 6.0, 9.0], LAITON), ([15.0, 5.0, 8.0, 16.0, 9.0, 9.0], LAITON)]);
+        }
+        // La table de billes : le plateau en pente sous ses clous, les gouttieres, le lanceur.
+        TABLE_BILLES => {
+            v.extend(pieds(1.0, 1.0, 15.0, 15.0, 10.0, 1.5, Bois(w::ERABLE)));
+            v.extend([([0.0, 10.0, 0.0, 16.0, 12.0, 16.0], Bois(w::ERABLE)), ([1.0, 12.0, 1.0, 15.0, 12.5, 15.0], Soi(0))]);
+            v.extend([([0.0, 12.0, 0.0, 16.0, 14.5, 1.0], Soi(1)), ([0.0, 12.0, 1.0, 1.0, 13.5, 16.0], BAMBOU), ([15.0, 12.0, 1.0, 16.0, 13.5, 16.0], BAMBOU), ([1.0, 12.0, 15.0, 13.0, 13.0, 16.0], BAMBOU)]);
+            for (x, z) in [(4.0f32, 4.0f32), (8.0, 4.0), (6.0, 6.5), (10.0, 6.5), (4.0, 9.0), (8.0, 9.0)] {
+                v.push(([x, 12.5, z, x + 0.6, 13.5, z + 0.6], LAITON));
+            }
+        }
+        // Le cerf-volant d'orage : sa bobine plantee dans le sol, le fil, la voile losange qui tire dessus.
+        CERF_VOLANT if !haut => v.extend([([6.0, 0.0, 6.0, 10.0, 1.0, 10.0], SOMBRE), ([7.25, 1.0, 7.25, 8.75, 8.0, 8.75], BAMBOU), ([5.5, 4.0, 6.5, 10.5, 7.0, 9.5], Laine(0)), ([7.8, 8.0, 7.8, 8.2, 16.0, 8.2], Laine(0))]),
+        CERF_VOLANT => v.extend([([7.8, 0.0, 7.8, 8.2, 5.0, 8.2], Laine(0)), ([0.0, 2.0, 8.0, 16.0, 16.0, 8.0], Soi(0)), ([7.6, 2.5, 8.0, 8.4, 16.0, 8.6], BAMBOU), ([1.0, 10.0, 8.0, 15.0, 10.6, 8.6], BAMBOU)]),
         _ => v.push(([0.0, 0.0, 0.0, 16.0, 16.0, 16.0], Soi(0))),
     }
     v
@@ -159,8 +232,13 @@ fn boites_de(b: B, haut: bool, etat: u8) -> Vec<Morceau> {
 
 /// Un meuble de deux blocs de haut : sa moitie haute porte `DOOR_UPPER`.
 pub fn double(b: B) -> bool {
-    matches!(b, HORLOGE_HAUTE | EPOUVANTAIL | REVERBERE | SIGNAL | DERRICK)
+    matches!(b, HORLOGE_HAUTE | EPOUVANTAIL | REVERBERE | SIGNAL | DERRICK | SHOJI_VERRE | CERF_VOLANT)
 }
+
+/// Le shoji de verre ouvert ; le telegraphe qui recoit, celui dont la clef est baissee ; la boite a musique qui joue.
+pub const OUVERT: u8 = 4;
+pub const ALLUME: u8 = 4;
+pub const BAISSE: u8 = 8;
 
 /// Un siege, et la hauteur de son assise (en blocs).
 pub fn siege(b: B) -> Option<f64> {
@@ -170,6 +248,7 @@ pub fn siege(b: B) -> Option<f64> {
         CHAISE => 9.0 / 16.0,
         BANC => 8.0 / 16.0,
         BAIGNOIRE => 5.0 / 16.0,
+        BAIN_BOIS => 5.0 / 16.0,
         _ => return None,
     })
 }
@@ -185,7 +264,14 @@ pub fn haut(b: B, m: u8) -> bool {
 }
 
 fn etat(b: B, m: u8) -> u8 {
-    if machine_de(b) { m & crate::ro::LIT } else if b == FESTIN { m >> 2 & 7 } else { 0 }
+    match b {
+        _ if machine_de(b) => m & crate::ro::LIT,
+        FESTIN => m >> 2 & 7,
+        SHOJI_VERRE => m >> 2 & 1,
+        TELEGRAPHE_PORTAILS | BOITE_MUSIQUE => m >> 2 & 3,
+        COURTEPOINTE => m >> 2 & 15,
+        _ => 0,
+    }
 }
 
 fn tourne(x: &[f32; 6], d: u8) -> Box6 {
@@ -238,7 +324,7 @@ pub fn en_main(b: B) -> Vec<Piece> {
 /// Ce qui arrete les corps, et ce qu'on vise : le pave qui enferme le meuble, ou l'assise et le dossier d'un siege.
 pub fn boites(b: B, m: u8, collide: bool) -> Vec<Box6> {
     let d = sens(b, m);
-    if collide && matches!(b, BASE_BASEBALL | ROUE_CHARIOT | GIROUETTE) {
+    if collide && matches!(b, BASE_BASEBALL | ROUE_CHARIOT | GIROUETTE | EMPREINTE | COURTEPOINTE | CERF_VOLANT) {
         return vec![];
     }
     let v: Vec<[f32; 6]> = match b {
@@ -247,6 +333,9 @@ pub fn boites(b: B, m: u8, collide: bool) -> Vec<Box6> {
         BANC => vec![[0.0, 0.0, 4.0, 16.0, 8.0, 12.0], [0.0, 8.0, 3.0, 16.0, 15.0, 5.0]],
         BAIGNOIRE if collide => vec![[1.0, 0.0, 0.5, 15.0, 4.5, 15.5], [1.0, 4.5, 0.5, 2.5, 12.0, 15.5], [13.5, 4.5, 0.5, 15.0, 12.0, 15.5], [2.5, 4.5, 0.5, 13.5, 12.0, 2.0], [2.5, 4.5, 14.0, 13.5, 12.0, 15.5]],
         PIANO => vec![[0.0, 0.0, 2.0, 16.0, 16.0, 10.0], [0.0, 0.0, 10.0, 16.0, 9.75, 16.0]],
+        BAIN_BOIS if collide => vec![[0.0, 0.0, 0.0, 16.0, 5.0, 16.0], [0.0, 5.0, 0.0, 16.0, 15.0, 2.0], [0.0, 5.0, 14.0, 16.0, 15.0, 16.0], [0.0, 5.0, 2.0, 2.0, 15.0, 14.0], [14.0, 5.0, 2.0, 16.0, 15.0, 14.0]],
+        PANNEAU_SERRE => vec![[0.0, 13.0, 0.0, 16.0, 16.0, 16.0]],
+        COURTEPOINTE => vec![[0.0, 0.0, 0.0, 16.0, 16.0, 1.0]],
         ROUE_CHARIOT => vec![[0.0, 0.0, 7.0, 16.0, 16.0, 9.0]],
         DERRICK | SECHOIR => vec![[0.0, 0.0, 0.0, 16.0, 16.0, 16.0]],
         _ => {

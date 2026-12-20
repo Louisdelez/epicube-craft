@@ -23,6 +23,8 @@ const GISEMENTS: &[Gisement] = &[
     Gisement { bloc: GYPSE, ou_: &[c::DESERT_DE_SEL, c::GYPSE_BLANC, c::VALLEE_BRULANTE, c::GEYSERS], pour_cent: 300, taille: 24, fond: (4, 30) },
     Gisement { bloc: CUIVRE_NATIF, ou_: &[c::GRAND_LAC, c::BOIS_DU_NORD, c::MANOOMIN], pour_cent: 300, taille: 8, fond: (1, 18) },
     Gisement { bloc: SUINTEMENT, ou_: &[c::HERBES_COURTES, c::TEXAS, c::COTE_DU_GOLFE, c::VALLEE_CENTRALE, c::CHAPARRAL], pour_cent: 130, taille: 20, fond: (12, 60) },
+    // O15 : l'argile des briques, de l'adobe et du beton, sous les bas pays et les vallees.
+    Gisement { bloc: NENDO, ou_: &[c::PINEDE, c::MARAIS_SALES, c::CORNOUILLERS, c::MANOOMIN, c::CHENES, c::SAVANE, c::BAYOU, c::EVERGLADES, c::MANGROVE, c::COTE_DU_GOLFE, c::HERBES_HAUTES, c::BADLANDS, c::TEXAS, c::SONORA, c::MESA, c::VALLEE_CENTRALE, c::COLLINES_DOREES], pour_cent: 160, taille: 26, fond: (3, 14) },
 ];
 
 /// Pose les gisements d'un chunk. Chacun tient dans son chunk : deux voisins n'ont rien a se dire.
@@ -154,6 +156,7 @@ mod tests {
         attendu(CUIVRE_NATIF, GISEMENTS[3].ou_, 3.0, 30.0);
         attendu(SUINTEMENT, GISEMENTS[4].ou_, 4.0, 40.0);
         attendu(GYPSE, GISEMENTS[2].ou_, 20.0, 4000.0);
+        attendu(NENDO, GISEMENTS[5].ou_, 8.0, 200.0);
         attendu(GRAVIER_OR, &[c::SEQUOIAS, c::GRANITE, c::COLLINES_DOREES, c::VALLEE_CENTRALE], 0.2, 40.0);
         // La base est la meme qu'au Japon.
         attendu(IRON_ORE, &[c::HERBES_HAUTES, c::CHENES], 30.0, 400.0);

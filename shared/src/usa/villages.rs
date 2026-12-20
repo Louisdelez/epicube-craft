@@ -81,6 +81,11 @@ const fn sorte(nom: &'static str, contrees: &'static [Pays], part: u32, rue: [B;
     Sorte { nom, contrees, part, rue, lampe, plat: false, nation: false, batir }
 }
 
+/// La sorte d'un donjon qui est une ville (voir `donjons`).
+pub(super) const fn ville_de(nom: &'static str, contrees: &'static [Pays], batir: fn(&mut Chantier)) -> Sorte {
+    sorte(nom, contrees, 1, TERRE, Lampe::Aucune, batir)
+}
+
 /// La sorte d'un petit lieu isole (voir `haltes`).
 pub(super) const fn lieu(nom: &'static str, contrees: &'static [Pays]) -> Sorte {
     sorte(nom, contrees, 1, TERRE, Lampe::Aucune, |_| {})
@@ -165,6 +170,11 @@ pub(super) const CHENE: w::Essence = w::CHENE_BLANC;
 impl Maquette {
     pub(super) fn new(l: i32, h: i32, p: i32) -> Maquette {
         Maquette { dim: [l, h, p], cases: vec![None; (l * h * p) as usize], textes: vec![], betes: vec![], metier: None, toit: BARDEAUX, creux: 0, leger: false }
+    }
+
+    /// Le milieu de sa facade, la ou l'on entre (x, z).
+    pub(super) fn facade(&self) -> [i32; 2] {
+        [self.dim[0] / 2, 0]
     }
 
     pub(super) fn rang(&self, p: [i32; 3]) -> Option<usize> {
@@ -920,6 +930,20 @@ impl Chantier<'_> {
         true
     }
 
+    /// Pose `q` sous ce qui est deja bati, a la profondeur qu'il veut (la ligne abandonnee de la grande ville).
+    pub(super) fn dessous(&mut self, q: &Rc<Maquette>, coin: [i32; 2]) {
+        let hi = [q.dim[0] - 1, q.dim[1] - 1, q.dim[2] - 1];
+        let c = self.cadre(coin, [coin[0] + hi[0], coin[1] + hi[2]]);
+        let t = transform(hi, 0, self.axe);
+        let y = self.v.site[1] - q.creux;
+        if y < 3 {
+            return;
+        }
+        let origin = [c[0] - t[0].min(0), y, c[1] - t[2].min(0)];
+        let pose = Placed { t: 0, origin, rot: self.axe, lo: [c[0], y, c[1]], hi: [c[2], y + hi[1], c[3]], depth: 0, seed: self.graine };
+        self.v.batis.push(Bati { pose, gabarit: Template { lo: [0; 3], hi, conns: &[], rigid: true, beard: false }, maquette: q.clone() });
+    }
+
     /// Une rangee de lots le long d'une rue : `grande` (la grand-rue) ou la rue en croix ; `sens` : vers quel bout ;
     /// `cote` : de quel cote. Part a `debut` et rend ou elle s'arrete, et les maquettes qui n'ont pas trouve de place.
     pub(super) fn rangee(&mut self, grande: bool, sens: i32, cote: i32, debut: i32, recul: i32, lots: Vec<Rc<Maquette>>) -> (i32, Vec<Rc<Maquette>>) {
@@ -1122,6 +1146,14 @@ pub(super) fn de_la_case(seed: Seed, gx: i32, gz: i32) -> Option<Rc<Village>> {
 
 /// Les villages et les petits lieux qui touchent ce rectangle de colonnes.
 pub fn autour(seed: Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Rc<Village>> {
+    let mut v = sans_donjons(seed, x0, z0, x1, z1);
+    v.extend(super::donjons::autour(seed, x0, z0, x1, z1));
+    v
+}
+
+/// Les memes, sans les donjons : ce que regarde une merveille (c'est le donjon qui s'ecarte d'elle ; l'inverse
+/// tournerait en rond).
+pub(super) fn sans_donjons(seed: Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Rc<Village>> {
     let mut v = villes(seed, x0, z0, x1, z1);
     v.extend(haltes::autour(seed, x0, z0, x1, z1));
     v.extend(super::voies::autour(seed, x0, z0, x1, z1).iter().flat_map(|v| v.gares.clone()).filter(|g| {
@@ -1218,7 +1250,9 @@ impl Village {
 /// partout, et le terrain la rejoint en pente douce.
 fn vise(v: &Village, x: i32, z: i32) -> Option<(i32, f32)> {
     if !v.sorte.plat {
-        return beard_target(v.batis.iter().map(|b| (&b.pose, &b.gabarit)), x, z);
+        // Ce qui s'enterre (un puits de mine) donne au terrain la hauteur de son entree, pas celle de son fond.
+        let creux: Vec<Placed> = v.batis.iter().map(|b| Placed { origin: [b.pose.origin[0], b.pose.origin[1] + b.maquette.creux, b.pose.origin[2]], ..b.pose.clone() }).collect();
+        return beard_target(creux.iter().zip(&v.batis).map(|(p, b)| (p, &b.gabarit)), x, z);
     }
     let d = ((x - v.site[0]).abs().max((z - v.site[2]).abs()) - cite::DEMI).max(0) as f32 / cite::PENTE as f32;
     (d < 1.0).then(|| (v.site[1], (1.0 - d) * (1.0 - d) * (1.0 + 2.0 * d)))

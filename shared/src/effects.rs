@@ -121,6 +121,11 @@ pub fn def_of(kind: Kind) -> Option<&'static Def> {
     DEFS.get(kind as usize)
 }
 
+/// Un effet qui fait du mal.
+pub fn harmful(kind: Kind) -> bool {
+    def_of(kind).is_some_and(|d| d.category == Category::Bad)
+}
+
 /// L'effet qui porte ce nom stable.
 pub fn by_key(key: &str) -> Option<Kind> {
     let mc = key.strip_prefix("minecraft:").unwrap_or(key);

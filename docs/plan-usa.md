@@ -2,7 +2,7 @@
 
 > Un monde par pays, dans la même partie, reliés par des portails. Le Japon existe. Voici les USA, puis la méthode pour tous les suivants.
 >
-> Plan écrit le 19 décembre 2026 en lisant le code au commit `871154d6`. **Étapes 1 à 5 faites** : le jeu n'a plus de limite, les portails mènent aux USA, la terre est entière, et des gens y vivent : onze autres sortes de villes et de villages, quinze petits lieux, des trains, huit fêtes, des jeux, des conteurs, la cuisine et le carnet de route. Les villages des nations sont bâtis mais **éteints** : ils attendent leurs lecteurs (lots H3 et H4). L'étape 6 n'est pas programmée. Les nombres dits « estimés » ou « proposés » n'ont pas été mesurés. Les faits historiques viennent des sources citées dans les fiches.
+> Plan écrit le 19 décembre 2026 en lisant le code au commit `871154d6`. **Les six étapes sont faites** : le jeu n'a plus de limite, les portails mènent aux USA, la terre est entière, et des gens y vivent : onze autres sortes de villes et de villages, quinze petits lieux, des trains, huit fêtes, des jeux, des conteurs, la cuisine et le carnet de route ; des créatures de légende, deux boss, six donjons et trente recettes croisées. Les villages des nations sont bâtis mais **éteints** : ils attendent leurs lecteurs (lots H3 et H4). Les sons et les musiques propres aux USA restent à générer : la liste est dans [sons-usa.md](sons-usa.md), et le jeu joue les plus proches en attendant. Les nombres dits « estimés » ou « proposés » n'ont pas été mesurés. Les faits historiques viennent des sources citées dans les fiches.
 
 ## En bref
 
@@ -52,7 +52,7 @@
 | **3. Première Amérique** (faite) | Toutes les contrées, une ville de la prairie, des bisons, des champs, des nuits dangereuses, six recettes croisées | T1 à T5, T8, V1, V3, V8, V9, V15, H1, H2, H5, O1, O2, O6, O10 | 18 |
 | **4. La terre entière** (faite) | Séquoias, grottes, fleuves, tempêtes, toutes les bêtes et cultures | T6, T7, T9 à T14, V2, V4 à V7, V10 à V14 | 18 |
 | **5. Les gens** (faite) | Tous les villages, les nations, les trains, les fêtes, la cuisine, les quêtes | H3, H4, H6 à H9, H11 à H17, O3 à O5, O7, O8 | 18 |
-| **6. Légendes et liens** | Créatures rares, deux boss, donjons, les 24 autres recettes, sons, équilibre | V16 à V19, H10, O9, O11 à O15 | 11 |
+| **6. Légendes et liens** (faite) | Créatures rares, deux boss, donjons, les 24 autres recettes, sons, équilibre | V16 à V19, H10, O9, O11 à O15 | 11 |
 | | | **Total** | **87** |
 
 **Après** : Alaska et Hawaï, un « autre monde » américain, puis le pays suivant.

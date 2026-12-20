@@ -1,16 +1,19 @@
-//! Les vehicules d'Amerique : le canoe d'ecorce, le chariot bache, le bateau a aubes, la locomotive et sa voiture.
-//! Decrits comme les creatures (`models::Raw`) ; une piece dont `leg` vaut 2, 3 ou 4 est une roue, qui tourne autour de
+//! Les vehicules d'Amerique : le canoe d'ecorce, le chariot bache, le bateau a aubes, la locomotive et sa voiture ;
+//! et ceux des deux rives : le canoe laque, la montgolfiere, la locomotive du Pacifique et son wagon-salon.
+//! Decrits comme les creatures (`models::Raw`) ; une piece dont `leg` vaut 2 a 5 est une roue, qui tourne autour de
 //! son `pivot` a la vitesse du vehicule.
 use crate::models::{b, pair, pair_r, r, Col, Raw};
 use glam::Vec3;
-use shared::mobs::{Espece, CANOE, CHARIOT, LOCOMOTIVE, VAPEUR, VOITURE};
+use shared::mobs::{Espece, CANOE, CANOE_LAQUE, CHARIOT, LOCOMOTIVE, LOCO_PACIFIQUE, MONTGOLFIERE, VAPEUR, VOITURE, WAGON_SALON};
 
-/// Le rayon de chaque sorte de roue : celle du chariot, celle des aubes, celle du train.
+/// Le rayon de chaque sorte de roue : celle du chariot, celle des aubes, celle du train, celle des
+/// wagons.
 pub fn rayon(leg: i8) -> Option<f32> {
     match leg {
         2 => Some(0.62),
         3 => Some(1.45),
         4 => Some(0.42),
+        5 => Some(0.2),
         _ => None,
     }
 }
@@ -18,7 +21,15 @@ pub fn rayon(leg: i8) -> Option<f32> {
 pub fn brut(e: Espece) -> Option<Vec<Raw>> {
     let mut v = Vec::new();
     match e {
-        CANOE => canoe(&mut v),
+        CANOE => canoe(&mut v, [[214, 172, 118], [62, 46, 40], [176, 116, 70], [236, 208, 160]]),
+        // La laque noire au-dehors, rouge au bord, l'or des coutures.
+        CANOE_LAQUE => {
+            canoe(&mut v, [[150, 34, 32], [232, 192, 96], [34, 28, 36], [196, 60, 48]]);
+            laques(&mut v);
+        }
+        MONTGOLFIERE => montgolfiere(&mut v),
+        WAGON_SALON => wagon_salon(&mut v),
+        LOCO_PACIFIQUE => loco_pacifique(&mut v),
         CHARIOT => chariot(&mut v),
         VAPEUR => vapeur(&mut v),
         LOCOMOTIVE => locomotive(&mut v),
@@ -43,9 +54,8 @@ fn roue(v: &mut Vec<Raw>, [x, y, z]: [f32; 3], rr: f32, ep: f32, leg: i8, jante:
     }
 }
 
-fn canoe(v: &mut Vec<Raw>) {
-    // L'ecorce de bouleau, l'envers brun dehors, les coutures noires de resine, les membrures de cedre.
-    let (ecorce, couture, cedre, clair) = ([214, 172, 118], [62, 46, 40], [176, 116, 70], [236, 208, 160]);
+/// Un canoe : l'ecorce de bouleau, l'envers brun dehors, les coutures noires de resine, les membrures de cedre.
+fn canoe(v: &mut Vec<Raw>, [ecorce, couture, cedre, clair]: [Col; 4]) {
     b(v, [0.0, 0.05, 0.0], [0.34, 0.04, 0.95], ecorce);
     pair_r(v, [0.42, 0.28, 0.0], [0.035, 0.24, 0.86], ecorce, [0.0, 0.0, -10.0]);
     for s in [1.0, -1.0] {
@@ -239,4 +249,127 @@ fn voiture(v: &mut Vec<Raw>) {
         }
     }
     b(v, [0.0, 2.3, 0.0], [0.08, 0.12, 0.08], [255, 226, 140]);
+}
+
+/// L'or sur la coque laquee : un filet, une vague a la proue et a la poupe.
+fn laques(v: &mut Vec<Raw>) {
+    let or = [240, 204, 108];
+    pair_r(v, [0.448, 0.46, 0.0], [0.006, 0.012, 0.84], or, [0.0, 0.0, -10.0]);
+    for s in [1.0, -1.0] {
+        b(v, [0.0, 0.82, 1.39 * s], [0.045, 0.03, 0.07], or);
+        for (y, l) in [(0.34, 0.14), (0.24, 0.1)] {
+            pair_r(v, [0.285, y, 1.1 * s], [0.006, 0.014, l], or, [0.0, -42.0 * s, 0.0]);
+        }
+    }
+}
+
+fn montgolfiere(v: &mut Vec<Raw>) {
+    let (osier, sombre, corde, rouge, washi, or, feu, laiton) = ([178, 132, 78], [132, 92, 52], [108, 88, 62], [212, 62, 56], [248, 240, 222], [236, 190, 72], [255, 214, 110], [214, 168, 76]);
+    // La nacelle d'osier, ses tresses, son bord de cuir.
+    b(v, [0.0, 0.1, 0.0], [0.62, 0.06, 0.5], sombre);
+    pair(v, [0.62, 0.5, 0.0], [0.04, 0.38, 0.54], osier);
+    for z in [0.5, -0.5] {
+        b(v, [0.0, 0.5, z], [0.6, 0.38, 0.04], osier);
+    }
+    for y in [0.3, 0.6] {
+        pair(v, [0.665, y, 0.0], [0.008, 0.035, 0.54], sombre);
+        for z in [0.545, -0.545] {
+            b(v, [0.0, y, z], [0.66, 0.035, 0.008], sombre);
+        }
+    }
+    pair(v, [0.62, 0.9, 0.0], [0.065, 0.045, 0.58], [112, 62, 40]);
+    for z in [0.5, -0.5] {
+        b(v, [0.0, 0.9, z], [0.6, 0.045, 0.065], [112, 62, 40]);
+    }
+    // Les sacs de lest, les cordages, le bruleur et sa flamme.
+    for z in [0.28, -0.28] {
+        pair(v, [0.73, 0.62, z], [0.06, 0.13, 0.09], [206, 190, 150]);
+    }
+    for z in [0.46, -0.46] {
+        pair_r(v, [0.66, 1.85, z], [0.018, 0.98, 0.018], corde, [0.0, 0.0, -5.0]);
+    }
+    b(v, [0.0, 2.02, 0.0], [0.2, 0.1, 0.2], laiton);
+    b(v, [0.0, 1.86, 0.0], [0.62, 0.02, 0.02], laiton);
+    b(v, [0.0, 2.3, 0.0], [0.08, 0.2, 0.08], feu);
+    // L'enveloppe de washi : des anneaux de huit pans, rouge et blanc, la ceinture d'or.
+    for (y, h, rr, k) in [(2.95, 0.2, 0.75, 0), (3.35, 0.24, 1.15, 1), (3.85, 0.3, 1.55, 0), (4.45, 0.34, 1.85, 1), (5.1, 0.34, 1.95, 2), (5.75, 0.34, 1.8, 1), (6.32, 0.26, 1.42, 0), (6.74, 0.18, 0.95, 1)] {
+        let col = [rouge, washi, or][k];
+        for a in 0..8 {
+            let t = a as f32 * 45.0;
+            let (s, c) = t.to_radians().sin_cos();
+            let autre = if k == 2 { col } else if a % 2 == 0 { col } else { [washi, rouge][k] };
+            r(v, [s * rr * 0.96, y, c * rr * 0.96], [rr * 0.41, h + 0.02, 0.05], autre, [0.0, t, 0.0]);
+        }
+    }
+    b(v, [0.0, 6.94, 0.0], [0.62, 0.05, 0.62], rouge);
+    b(v, [0.0, 7.02, 0.0], [0.24, 0.05, 0.24], or);
+}
+
+/// Le chassis d'un wagon des mines, ses quatre petites roues.
+fn chassis(v: &mut Vec<Raw>, long: f32) {
+    b(v, [0.0, 0.24, 0.0], [0.4, 0.06, long], [50, 48, 56]);
+    for s in [1.0, -1.0] {
+        b(v, [0.0, 0.24, (long + 0.07) * s], [0.05, 0.04, 0.08], [96, 94, 104]);
+        roue(v, [0.42, 0.2, (long - 0.22) * s], 0.2, 0.035, 5, [60, 58, 66], [150, 148, 158]);
+    }
+}
+
+fn wagon_salon(v: &mut Vec<Raw>) {
+    let (vert, clair, or, bois, velours) = ([38, 92, 74], [72, 146, 118], [230, 186, 88], [140, 92, 56], [176, 48, 52]);
+    chassis(v, 0.68);
+    b(v, [0.0, 0.34, 0.0], [0.58, 0.04, 0.72], bois);
+    // Les flancs bas, leur filet d'or, les colonnes tournees et le toit a lanterneau.
+    pair(v, [0.57, 0.56, 0.0], [0.025, 0.18, 0.7], vert);
+    pair(v, [0.598, 0.6, 0.0], [0.006, 0.02, 0.66], or);
+    pair(v, [0.57, 0.75, 0.0], [0.035, 0.02, 0.72], or);
+    for z in [0.68, -0.68] {
+        pair(v, [0.55, 1.25, z], [0.03, 0.5, 0.03], or);
+    }
+    b(v, [0.0, 1.8, 0.0], [0.66, 0.05, 0.78], vert);
+    b(v, [0.0, 1.9, 0.0], [0.34, 0.07, 0.62], clair);
+    b(v, [0.0, 1.62, 0.0], [0.07, 0.1, 0.07], [255, 226, 150]);
+    // Quatre fauteuils de velours, deux a deux, une lanterne de papier entre eux.
+    for z in [0.38, -0.32] {
+        pair(v, [0.32, 0.5, z], [0.18, 0.1, 0.16], velours);
+        pair(v, [0.32, 0.76, z - 0.17], [0.18, 0.22, 0.04], velours);
+        pair(v, [0.32, 1.0, z - 0.17], [0.18, 0.02, 0.05], or);
+    }
+}
+
+fn loco_pacifique(v: &mut Vec<Raw>) {
+    let (noir, vert, rouge, or, verre) = ([44, 44, 54], [34, 84, 68], [186, 54, 46], [230, 186, 88], [124, 166, 190]);
+    chassis(v, 0.7);
+    // Le chasse-pierres, la chaudiere cerclee de laiton.
+    for k in 0..3 {
+        b(v, [0.0, 0.1 + k as f32 * 0.09, 0.9 - k as f32 * 0.05], [0.42 - k as f32 * 0.07, 0.035, 0.07], rouge);
+    }
+    let (y, z) = (0.72, 0.28);
+    for (w, h) in [(0.22, 0.36), (0.35, 0.22), (0.3, 0.3)] {
+        b(v, [0.0, y, z], [w, h, 0.5], vert);
+        for dz in [-0.28, 0.1, 0.44] {
+            b(v, [0.0, y, z + dz], [w + 0.01, h + 0.01, 0.02], or);
+        }
+    }
+    b(v, [0.0, y, 0.8], [0.26, 0.26, 0.03], noir);
+    b(v, [0.0, y, 0.84], [0.06, 0.06, 0.02], or);
+    // La cheminee evasee, la lanterne, le dome, la cloche de temple.
+    b(v, [0.0, 1.2, 0.58], [0.08, 0.16, 0.08], noir);
+    b(v, [0.0, 1.42, 0.58], [0.15, 0.08, 0.15], noir);
+    b(v, [0.0, 1.52, 0.58], [0.19, 0.03, 0.19], rouge);
+    b(v, [0.0, 1.16, 0.8], [0.09, 0.09, 0.06], or);
+    b(v, [0.0, 1.16, 0.865], [0.06, 0.06, 0.01], [255, 246, 196]);
+    b(v, [0.0, 1.12, 0.2], [0.12, 0.1, 0.12], or);
+    // La cabine rouge au toit releve, comme celui d'un sanctuaire.
+    pair(v, [0.46, 0.72, -0.5], [0.025, 0.4, 0.26], rouge);
+    b(v, [0.0, 0.72, -0.25], [0.46, 0.4, 0.025], rouge);
+    pair(v, [0.28, 1.32, -0.25], [0.14, 0.16, 0.015], verre);
+    for z in [-0.25, -0.75] {
+        pair(v, [0.45, 1.32, z], [0.025, 0.22, 0.025], rouge);
+    }
+    b(v, [0.0, 1.57, -0.5], [0.56, 0.035, 0.38], noir);
+    pair_r(v, [0.58, 1.6, -0.5], [0.09, 0.025, 0.38], noir, [0.0, 0.0, 24.0]);
+    b(v, [0.0, 1.64, -0.5], [0.34, 0.04, 0.34], noir);
+    b(v, [0.0, 1.69, -0.5], [0.05, 0.02, 0.36], or);
+    pair(v, [0.49, 0.72, -0.5], [0.006, 0.14, 0.14], or);
+    b(v, [0.0, 0.42, -0.62], [0.4, 0.12, 0.1], [36, 32, 34]);
 }

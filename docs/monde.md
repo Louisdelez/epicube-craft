@@ -379,6 +379,34 @@ La règle `tempetes_destructrices` laisse les tornades casser ce que les joueurs
 | Batte laquée | urushi | batte de hickory | renvoie plus loin et plus fort |
 | Nécessaire de soudure (deux) | tamahagane | deux borax | répare une pièce de métal |
 | Pop-corn au soja (deux) | soja | deux grains de maïs | se mange en marchant |
+| Télégraphe des portails (deux) | bambou | pétrole | un signal de reiseki passe d'un pays à l'autre |
+| Malle jumelle (deux) | urushi | hickory | une seule malle, ouverte de deux endroits |
+| Montgolfière | washi | coton | monte et suit le vent, à deux |
+| Canoë laqué | urushi | écorce de bouleau | le canoë le plus rapide |
+| Wagon-salon | sugi | toile cirée | quatre places assises |
+| Locomotive du Pacifique | tamahagane | hickory, pétrole | tire huit wagons |
+| Selle aux deux étriers | urushi | cuir de bison | neuf cases de plus |
+| Manteau de pluie | paille de riz | toile cirée | ni froid, ni ralentissement dans la neige |
+| Émail shippō | sekiei | borax | un bloc, seize couleurs |
+| Shōji de verre | sugi | verre au borax | une cloison qui coulisse |
+| Panneau de serre | bambou | verre au borax | une serre sans foyer |
+| Vase réparé à la turquoise | urushi | turquoise | un décor |
+| Bain de bois | hinoki | séquoia | on s'y repose |
+| Lampe-tempête | washi | pétrole | éclaire dans la main |
+| Hanabi vert | soufre | borax | neuf figures vertes |
+| Cerf-volant d'orage | washi, bambou | coton | attire la foudre |
+| Courtepointe asanoha | teinture | coton | un décor mural, seize couleurs |
+| Compost des deux terres | haigoke | gypse | un engrais sur 3 × 3 |
+| Boîte à musique | bambou | érable | enchaîne neuf disques |
+| Table de billes | bambou | érable | un jeu d'adresse, avec son record |
+| Bento du voyageur | riz | dinde, pacanes | trois repas en un |
+| Rouleau à l'avocat | riz, nori | avocat | un repas froid |
+| Daifuku à la canneberge | riz | canneberge | rend un peu de vie |
+| Crêpes au thé vert | thé | blé, sirop d'érable | un long repas, et l'on marche plus vite |
+
+**Les légendes.** Seize créatures des contes américains sortent dans leurs contrées, surtout la nuit. Deux boss attendent : la **Baleine blanche**, en haute mer, et le **Marteau à vapeur**, au fond du tunnel de John Henry. Cinq objets de légende se gagnent, un par quête et par joueur ; aucun ne s'use.
+
+**Les donjons.** La ville fantôme, la mine d'or, le galion des noyés, le tunnel de John Henry, le métro abandonné et la tour vide. `/sagasu structure <mot>` les trouve (`ville_fantome`, `mine_d_or`, `galion_des_noyes`, `tunnel_de_john_henry`).
 
 ## Les trois mondes
 

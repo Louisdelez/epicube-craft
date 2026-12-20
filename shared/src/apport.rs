@@ -271,6 +271,37 @@ pub static NEUFS: &[Neuf] = &[
     meuble("festin", "Dinde de fête", 1),
     meuble("base_de_baseball", "Base de baseball", 0),
     fer("coupe", "Coupe du comté", 0),
+    // Les donjons et les rares (H10, V17).
+    Neuf { textures: 3, ..roche("ascenseur", "Cabine d'ascenseur", 3.0, 6.0, 1) },
+    Neuf { durete: 0.0, resistance: 0.0, outil: T_AUCUN, ..meuble("empreinte", "Empreinte géante", 1) },
+    // Les recettes croisees (O11, O12).
+    meuble("telegraphe_des_portails", "Télégraphe des portails", 2),
+    meuble("malle_jumelle", "Malle jumelle", 2),
+    Neuf { textures: 1, ..roche("email_blanc", "Émail shippō blanc", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_orange", "Émail shippō orange", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_magenta", "Émail shippō magenta", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_bleu_clair", "Émail shippō bleu clair", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_jaune", "Émail shippō jaune", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_vert_clair", "Émail shippō vert clair", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_rose", "Émail shippō rose", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_gris", "Émail shippō gris", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_gris_clair", "Émail shippō gris clair", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_cyan", "Émail shippō cyan", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_violet", "Émail shippō violet", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_bleu", "Émail shippō bleu", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_brun", "Émail shippō brun", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_vert", "Émail shippō vert", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_rouge", "Émail shippō rouge", 2.0, 6.0, 0) },
+    Neuf { textures: 1, ..roche("email_noir", "Émail shippō noir", 2.0, 6.0, 0) },
+    meuble("shoji_de_verre", "Shōji de verre", 1),
+    meuble("panneau_de_serre", "Panneau de serre", 1),
+    meuble("vase_a_la_turquoise", "Vase réparé à la turquoise", 2),
+    meuble("bain_de_bois", "Bain de bois", 2),
+    Neuf { lumiere: 15, ..fer("lampe_tempete", "Lampe-tempête", 1) },
+    Neuf { feu: (30, 60), durete: 0.4, outil: T_AUCUN, ..meuble("courtepointe_asanoha", "Courtepointe asanoha", 16) },
+    meuble("boite_a_musique", "Boîte à musique", 2),
+    meuble("table_de_billes", "Table de billes", 2),
+    meuble("cerf_volant_d_orage", "Cerf-volant d'orage", 1),
 ];
 
 macro_rules! suite {
@@ -293,7 +324,10 @@ suite! { BLOCS; SABLE_GYPSE GYPSE CROUTE_SEL TOURBE TERRE_ROUGE GRAVIER_OR MINER
     CHROME FONTE_OUVRAGEE FRISE_DECO BITUME ENSEIGNE_ROUGE ENSEIGNE_BLEUE ENSEIGNE_DOREE GRILLE_FONTE VITRAIL_ROSE VITRAIL_BLEU VITRAIL_DORE REVERBERE PLAFONNIER BOUCHE_INCENDIE
     CASIER_HOMARDS PIANO SIGNAL
     PRESSE_POMMES EVAPORATEUR MOULIN_MAIS FUMOIR FRITEUSE SECHOIR MACHINE_COUDRE DERRICK
-    FESTIN BASE_BASEBALL COUPE }
+    FESTIN BASE_BASEBALL COUPE
+    ASCENSEUR EMPREINTE TELEGRAPHE_PORTAILS MALLE_JUMELLE
+    EMAIL EMAIL_1 EMAIL_2 EMAIL_3 EMAIL_4 EMAIL_5 EMAIL_6 EMAIL_7 EMAIL_8 EMAIL_9 EMAIL_10 EMAIL_11 EMAIL_12 EMAIL_13 EMAIL_14 EMAIL_15
+    SHOJI_VERRE PANNEAU_SERRE VASE_TURQUOISE BAIN_BOIS LAMPE_TEMPETE COURTEPOINTE BOITE_MUSIQUE TABLE_BILLES CERF_VOLANT }
 
 pub const BLOCS_END: B = BLOCS + NEUFS.len() as B;
 
@@ -483,6 +517,28 @@ pub static OBJETS_NEUFS: &[Objet] = &[
     Objet { pile: 1, ..objet("carnet_de_route", "Carnet de route") },
     Objet { pile: 1, ..objet("plan_du_telegraphe", "Plan du télégraphe") },
     Objet { pile: 16, ..objet("ticket_de_bateau", "Billet de bateau") },
+    // Les objets de legende (O9), et ce que donnent les betes de legende.
+    Objet { pile: 16, ..mets("larmes_de_squonk", "Larmes de squonk", 1.0, 0.0) },
+    Objet { pile: 1, outil: Some((crate::items::PICK, 4)), arme: (8.0, 0.8), ..objet("marteau_de_john_henry", "Marteau de John Henry") },
+    Objet { pile: 1, outil: Some((crate::items::AXE, 4)), arme: (9.0, 0.9), ..objet("hache_de_paul_bunyan", "Hache de Paul Bunyan") },
+    Objet { pile: 1, ..objet("lasso_de_pecos_bill", "Lasso de Pecos Bill") },
+    Objet { pile: 1, ..objet("besace_de_johnny_appleseed", "Besace de Johnny Appleseed") },
+    arme("fer_de_la_baleine_blanche", "Fer de la Baleine blanche", 0, 8.0, 1.1),
+    // Les recettes croisees (O11, O12).
+    Objet { pile: 1, ..objet("montgolfiere", "Montgolfière") },
+    Objet { pile: 1, ..objet("canoe_laque", "Canoë laqué") },
+    Objet { pile: 1, ..objet("wagon_salon", "Wagon-salon") },
+    Objet { pile: 1, ..objet("locomotive_du_pacifique", "Locomotive du Pacifique") },
+    Objet { pile: 1, ..objet("selle_aux_deux_etriers", "Selle aux deux étriers") },
+    Objet { pile: 1, usure: 360, ..objet("manteau_de_pluie", "Manteau de pluie") },
+    objet("hanabi_vert", "Hanabi vert"),
+    objet("compost_des_deux_terres", "Compost des deux terres"),
+    Objet { pile: 1, ..mets("bento_du_voyageur", "Bento du voyageur", 10.0, 11.0) },
+    mets("rouleau_a_l_avocat", "Rouleau à l'avocat", 6.0, 6.0),
+    mets("daifuku_a_la_canneberge", "Daifuku à la canneberge", 4.0, 2.4),
+    mets("crepes_au_the_vert", "Crêpes au thé vert", 7.0, 8.0),
+    // L'equilibre (O15) : de quoi ecrire sans papier du Japon.
+    objet("papier_de_chiffon", "Papier de chiffon"),
 ];
 
 suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOTS GRAINES_COURGE COURGE_FRUIT GRAINS_BLE GERBE_BLE GRAINES_COTON COTON_FIL GRAINES_TOURNESOL TOPINAMBOUR_TUBERCULE
@@ -499,7 +555,10 @@ suite! { OBJETS; TURQUOISE BORAX SEL PETROLE DOLLAR GRAINS_MAIS EPI_MAIS HARICOT
     CHAUDREE HOMARD_BEURRE TARTE_POMMES TARTE_COURGE SAUCE_CANNEBERGES BISCUITS YEUX_NOIRS JAMBALAYA CHILI HARICOTS_COWBOY GALETTE TAMALES RAGOUT_PIMENT MANOOMIN_BAIES SAUMON_PLANCHE
     HAMBURGER HOT_DOG BAGEL PIZZA LEVAIN SALADE_AGRUMES MILK_SHAKE SODA POMME_AMOUR BONBONS
     CHAPEAU MANTEAU_BISON SALOPETTE SANTIAGS IMPERMEABLE TOILE_CIREE ECORCE_BOULEAU CANOE_ECORCE CHARIOT_BACHE
-    BALLE BANJO COLLIER_PERLES FER_LANCER CARNET PLAN_TELEGRAPHE BILLET }
+    BALLE BANJO COLLIER_PERLES FER_LANCER CARNET PLAN_TELEGRAPHE BILLET
+    LARMES_SQUONK MARTEAU_HENRY HACHE_BUNYAN LASSO_PECOS BESACE_JOHNNY FER_BALEINE
+    MONTGOLFIERE CANOE_LAQUE WAGON_SALON LOCO_PACIFIQUE SELLE_ETRIERS MANTEAU_PLUIE HANABI_VERT COMPOST BENTO_VOYAGEUR ROULEAU_AVOCAT DAIFUKU CREPES_THE
+    PAPIER_CHIFFON }
 
 pub const OBJETS_END: Id = OBJETS + OBJETS_NEUFS.len() as Id;
 
@@ -788,8 +847,8 @@ mod tests {
     /// Les constantes suivent les tables, et rien ne se recouvre.
     #[test]
     fn les_tables_et_les_numeros_s_accordent() {
-        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(COUPE).unwrap().mot, COUPE + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "coupe", BLOCS_END));
-        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(BILLET).unwrap().mot, BILLET + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "ticket_de_bateau", OBJETS_END));
+        assert_eq!((neuf(CLOCHE).unwrap().mot, neuf(PLANT_MANOOMIN).unwrap().mot, neuf(BARRAGE).unwrap().mot, neuf(DERRICK).unwrap().mot, neuf(CERF_VOLANT).unwrap().mot, CERF_VOLANT + 1), ("cloche", "plant_de_manoomin", "barrage_de_castor", "derrick", "cerf_volant_d_orage", BLOCS_END));
+        assert_eq!((objet_de(BAIES_CANNEBERGE).unwrap().mot, objet_de(GUMBO).unwrap().mot, objet_de(SONNETTE).unwrap().mot, objet_de(IMPERMEABLE).unwrap().mot, objet_de(PAPIER_CHIFFON).unwrap().mot, PAPIER_CHIFFON + 1), ("baies_de_canneberge", "gumbo", "sonnette_de_crotale", "impermeable", "papier_de_chiffon", OBJETS_END));
         assert!(places().enumerate().all(|(k, b)| place(b) == Some(k)));
         assert!(place(PAYS).is_none() && place(BLOCS_END).is_none() && place(crate::woods::NEUVES_END).is_none());
         let mots: std::collections::HashSet<_> = blocs().map(|b| props(b).unwrap().key).collect();

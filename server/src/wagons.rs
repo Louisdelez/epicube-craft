@@ -28,6 +28,8 @@ pub(crate) const FUEL_MAX: i32 = 32_000;
 pub(crate) const FUSE: i32 = 80;
 /// Vitesse de pointe du kikansha, en blocs par seconde.
 const ENGINE_TOP: f64 = 4.0;
+/// Celle de la locomotive du Pacifique.
+const PACIFIQUE_TOP: f64 = 7.0;
 
 /// La cle d'un vehicule a coffre parmi les conteneurs a renvoyer (`cont_dirty`) : hors de toute case du monde.
 pub(crate) fn cargo_key(v: u32) -> [i32; 3] {
@@ -59,6 +61,10 @@ fn roll_of(world: &World, m: &crate::mobs::Mob, ridden: bool, top: f64) -> crate
         mk::CHEST_CART | mk::HOPPER_CART => {
             let full = world.cargo.get(&m.id).map_or(0, |s| shared::signal::fullness(s)).min(15);
             Roll { drag: 0.98 + (15 - full) as f64 * 0.001, top, engine: false, wet }
+        }
+        mk::LOCO_PACIFIQUE => {
+            let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
+            Roll { drag: if engine { 1.0 } else { 0.98 * 0.96 }, top: if wet { PACIFIQUE_TOP * 0.5 } else { PACIFIQUE_TOP.min(top) }, engine, wet }
         }
         mk::FURNACE_CART => {
             let engine = m.ride.fuel > 0 && m.ride.push.length_squared() > 1e-7;
@@ -143,7 +149,7 @@ impl Server {
                 }
                 let (vb, va) = (self.mobs[b].vel * DT, self.mobs[a].vel * DT);
                 let flat = |v: Vec3| Vec3::new(v.x, 0.0, v.z);
-                let (fa, fb) = (self.mobs[a].kind == mk::FURNACE_CART, self.mobs[b].kind == mk::FURNACE_CART);
+                let (fa, fb) = (mk::a_vapeur(self.mobs[a].kind), mk::a_vapeur(self.mobs[b].kind));
                 let (nb, na) = if fa && !fb {
                     (Vec3::new(vb.x * 0.2, vb.y, vb.z * 0.2) + flat(va) - x, Vec3::new(va.x * 0.95, va.y, va.z * 0.95))
                 } else if fb && !fa {
@@ -177,7 +183,7 @@ pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Ve
     m.ride.loose = loose;
     let flat = Vec3::new(m.vel.x, 0.0, m.vel.z);
     // Le kikansha suit la voie : sa poussee prend le sens ou il roule.
-    if m.kind == mk::FURNACE_CART && m.ride.push.length_squared() > 1e-4 && (flat * DT).length_squared() > 0.001 {
+    if mk::a_vapeur(m.kind) && m.ride.push.length_squared() > 1e-4 && (flat * DT).length_squared() > 0.001 {
         m.ride.push = flat.normalize() * m.ride.push.length();
     }
     // Le rail d'eveil : alimente, il fait descendre le passager, arrete l'entonnoir, amorce la poudre ; eteint, il
@@ -212,7 +218,7 @@ pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Ve
             }
         }
     }
-    if m.kind == mk::FURNACE_CART {
+    if mk::a_vapeur(m.kind) {
         if m.ride.fuel > 0 {
             m.ride.fuel -= 1;
         }
@@ -226,7 +232,7 @@ pub(crate) fn cart_tick(world: &World, m: &mut crate::mobs::Mob, look: Option<Ve
 /// L'etat visible d'un vehicule : le kikansha allume (1) ou non (0), la meche du daihachi a poudre (-1 : eteinte).
 pub(crate) fn shown_state(m: &crate::mobs::Mob) -> Option<i16> {
     match m.kind {
-        mk::FURNACE_CART => Some((m.ride.fuel > 0) as i16),
+        mk::FURNACE_CART | mk::LOCO_PACIFIQUE => Some((m.ride.fuel > 0) as i16),
         mk::TNT_CART => Some(m.ride.fuse.map_or(-1, |f| f.min(i16::MAX as i32) as i16)),
         _ => None,
     }
@@ -235,7 +241,7 @@ pub(crate) fn shown_state(m: &crate::mobs::Mob) -> Option<i16> {
 /// L'etat visible, s'il vient de changer (le kikansha s'allume ou s'eteint, la meche s'allume).
 pub(crate) fn state_change(m: &mut crate::mobs::Mob) -> Option<i16> {
     let key = match m.kind {
-        mk::FURNACE_CART => (m.ride.fuel > 0) as i16,
+        mk::FURNACE_CART | mk::LOCO_PACIFIQUE => (m.ride.fuel > 0) as i16,
         mk::TNT_CART => m.ride.fuse.is_some() as i16,
         _ => return None,
     };
@@ -266,7 +272,7 @@ impl Server {
         }
         match m.kind {
             mk::CHEST_CART | mk::HOPPER_CART => self.open_cargo(id, v),
-            mk::FURNACE_CART => self.feed_engine(id, v),
+            mk::FURNACE_CART | mk::LOCO_PACIFIQUE => self.feed_engine(id, v),
             mk::TNT_CART | mk::NOROI_GURUMA => {}
             // G17 : le meirei-guruma ouvre son ecran au createur.
             mk::GURUMA => {

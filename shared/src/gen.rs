@@ -4095,6 +4095,106 @@ pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) 
             (items::GOLDEN_DAIKON, 1, 2, 0.4),
         ]
     };
+    // Les donjons d'Amerique (H10), a la mesure du kofun, de la cite de Kurayami et de la mine du Japon.
+    let banque = {
+        use crate::apport as a;
+        [
+            (a::DOLLAR, 8, 24, 1.0),
+            (items::GOLD_INGOT, 3, 9, 0.9),
+            (GOLD_BLOCK as crate::items::Id, 1, 2, 0.4),
+            (a::TURQUOISE, 2, 6, 0.6),
+            (items::DIAMOND, 1, 4, 0.5),
+            (items::MAKIMONO, 1, 1, 0.45),
+            (items::KIN_RINGO, 1, 1, 0.3),
+            (items::SADDLE, 1, 1, 0.3),
+            (items::BAJO_GOLD, 1, 1, 0.2),
+            (a::CHAPEAU, 1, 1, 0.3),
+            (a::LASSO, 1, 1, 0.3),
+            (items::TAMA_SHARD, 1, 1, 0.08),
+        ]
+    };
+    let filon = {
+        use crate::apport as a;
+        [
+            (items::GOLD_INGOT, 5, 14, 1.0),
+            (items::GOLD_NUGGET, 6, 20, 0.8),
+            (GOLD_BLOCK as crate::items::Id, 1, 3, 0.5),
+            (items::DIAMOND, 2, 5, 0.55),
+            (items::MAKIMONO, 1, 1, 0.5),
+            (items::tool_id(items::PICK, 3), 1, 1, 0.3),
+            (EXPLOSIVE as crate::items::Id, 1, 4, 0.5),
+            (a::BATEE, 1, 1, 0.4),
+            (a::SALOPETTE, 1, 1, 0.4),
+            (POWERED_RAIL as crate::items::Id, 4, 10, 0.5),
+            (items::TAMA_SHARD, 1, 2, 0.15),
+            (items::KIN_RINGO_KAMI, 1, 1, 0.04),
+        ]
+    };
+    let station = {
+        use crate::apport as a;
+        [
+            (a::DOLLAR, 4, 14, 0.9),
+            (items::VOLT_DUST, 4, 12, 0.7),
+            (items::IRON_INGOT, 3, 9, 0.7),
+            (a::PETROLE, 2, 6, 0.5),
+            (a::PLAFONNIER as crate::items::Id, 2, 6, 0.5),
+            (a::CHROME as crate::items::Id, 4, 12, 0.4),
+            (items::DIAMOND, 1, 3, 0.35),
+            (items::MAKIMONO, 1, 1, 0.35),
+            (items::OMINOUS_BOTTLE, 1, 1, 0.15),
+            (a::POP_CORN, 2, 6, 0.4),
+            (items::KIN_RINGO, 1, 1, 0.15),
+        ]
+    };
+    let sommet = {
+        use crate::apport as a;
+        [
+            (items::DIAMOND, 3, 7, 0.9),
+            (a::DOLLAR, 10, 30, 0.9),
+            (items::MAKIMONO, 1, 1, 0.8),
+            (items::TAMA_SHARD, 1, 2, 0.35),
+            (items::armor_id(1, 3), 1, 1, 0.3),
+            (items::tool_id(items::SWORD, 3), 1, 1, 0.3),
+            (a::FRISE_DECO as crate::items::Id, 8, 20, 0.6),
+            (a::VITRAIL_DORE as crate::items::Id, 6, 16, 0.5),
+            (a::CHROME as crate::items::Id, 8, 20, 0.5),
+            (items::KIN_RINGO, 1, 2, 0.4),
+            (items::KIN_RINGO_KAMI, 1, 1, 0.06),
+            (a::ATLAS, 1, 1, 0.3),
+        ]
+    };
+    let pirate = {
+        use crate::apport as a;
+        [
+            (items::GOLD_INGOT, 6, 14, 1.0),
+            (GOLD_BLOCK as crate::items::Id, 1, 2, 0.5),
+            (items::DIAMOND, 2, 5, 0.6),
+            (a::TURQUOISE, 2, 8, 0.5),
+            (items::GUNJO, 4, 12, 0.5),
+            (a::HARPON, 1, 1, 0.5),
+            (items::HOIBAN, 1, 1, 0.5),
+            (items::MAKIMONO, 1, 1, 0.45),
+            (items::PEARL, 1, 3, 0.4),
+            (items::KIN_RINGO, 1, 1, 0.25),
+            (items::TAMA_SHARD, 1, 1, 0.1),
+        ]
+    };
+    let equipe = {
+        use crate::apport as a;
+        [
+            (items::IRON_INGOT, 4, 12, 0.9),
+            (items::COAL, 6, 18, 0.8),
+            (RAIL as crate::items::Id, 12, 32, 0.8),
+            (POWERED_RAIL as crate::items::Id, 4, 12, 0.5),
+            (EXPLOSIVE as crate::items::Id, 1, 4, 0.5),
+            (a::BANJO, 1, 1, 0.3),
+            (a::PAIN_MAIS, 1, 3, 0.4),
+            (items::DIAMOND, 1, 4, 0.45),
+            (items::MAKIMONO, 1, 1, 0.4),
+            (items::tool_id(items::PICK, 3), 1, 1, 0.2),
+            (items::KIN_RINGO, 1, 1, 0.2),
+        ]
+    };
     let ancient = table == crate::kurayami::LOOT_CITY;
     let camp_chest = table == st::LOOT_CAMP && dim == SURFACE;
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
@@ -4106,6 +4206,12 @@ pub fn chest_loot(dim: crate::terre::Terre, seed: Seed, p: [i32; 3], table: u8) 
         (_, crate::usa::villages::COFFRE_BALEINIER) => Some(&baleinier),
         (_, crate::usa::villages::COFFRE_TRAPPEUR) => Some(&trappeur),
         (_, crate::usa::villages::COFFRE_LABYRINTHE) => Some(&labyrinthe),
+        (_, crate::usa::donjons::COFFRE_BANQUE) => Some(&banque),
+        (_, crate::usa::donjons::COFFRE_OR) => Some(&filon),
+        (_, crate::usa::donjons::COFFRE_METRO) => Some(&station),
+        (_, crate::usa::donjons::COFFRE_TOUR) => Some(&sommet),
+        (_, crate::usa::donjons::COFFRE_PIRATE) => Some(&pirate),
+        (_, crate::usa::donjons::COFFRE_TUNNEL) => Some(&equipe),
         (_, st::LOOT_HOUSE) => Some(&house),
         (_, st::LOOT_SHRINE) => Some(&shrine),
         (_, st::LOOT_TOMB) => Some(&tomb),

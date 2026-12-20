@@ -22,6 +22,17 @@ pub mod geste {
     pub const SOUFFLE: i16 = 7;
     /// Ailes tendues, sans battre (le pygargue, le condor).
     pub const PLANE: i16 = 8;
+    /// Appuye contre un arbre, il dort (le hugag).
+    pub const ADOSSE: i16 = 9;
+    /// Elle danse en tournant (le chat-cactus).
+    pub const DANSE: i16 = 10;
+    /// Il leve ce qui frappe (le Marteau a vapeur, l'automate), puis l'abat.
+    pub const LEVE: i16 = 11;
+    pub const ABAT: i16 = 12;
+    /// A bout de souffle : c'est le moment de frapper (les boss).
+    pub const EPUISE: i16 = 13;
+    /// Il pleure (le squonk), il crie (le Diable).
+    pub const PLEURE: i16 = 14;
 }
 
 /// Ou elle nage.
@@ -88,6 +99,16 @@ pub fn de(e: Espece) -> Caractere {
         OTARIE => Caractere { allure: (4.5, 1.4), rive: 0.45, niveau: Niveau::Entre, loin: 16, ..CALME },
         LAMANTIN => Caractere { allure: (1.2, 0.0), rive: 0.0, loin: 14, ..CALME },
         BALEINE => Caractere { allure: (2.6, 0.0), rive: 0.0, loin: 30, ..CALME },
+        BALEINE_BLANCHE => Caractere { recul: 16.0, allure: (5.0, 0.0), rive: 0.0, loin: 30, ..CALME },
+        JACKALOPE => fuit(9.0),
+        SQUONK => Caractere { charge: 1.3, ..fuit(7.0) },
+        SPLINTERCAT => Caractere { riposte: true, une_fois: true, recul: 9.0, charge: 1.9, ..CALME },
+        CHAT_CACTUS => Caractere { riposte: true, une_fois: true, recul: 3.0, ..fuit(4.0) },
+        BIGFOOT => fuit(30.0),
+        WAMPUS => Caractere { recul: 6.0, ..CALME },
+        CAVALIER => Caractere { recul: 12.0, ..CALME },
+        AUTOMATE => Caractere { recul: 11.0, ..CALME },
+        MARTEAU_VAPEUR => Caractere { recul: 13.0, ..CALME },
         PYGARGUE => Caractere { chasse: &[SILURE, PERCHE_NOIRE, SAUMON_DES_LACS], ..CALME },
         _ => CALME,
     }
@@ -95,11 +116,21 @@ pub fn de(e: Espece) -> Caractere {
 
 /// Celles que le serveur mene a sa facon : qui nagent, qui volent.
 pub fn nageuse(e: Espece) -> bool {
-    matches!(e, CASTOR | ALLIGATOR | TORTUE_HAPPEUSE | HOMARD | CRABE_BLEU | LOUTRE | OTARIE | LAMANTIN | BALEINE)
+    matches!(e, CASTOR | ALLIGATOR | TORTUE_HAPPEUSE | HOMARD | CRABE_BLEU | LOUTRE | OTARIE | LAMANTIN | BALEINE | BALEINE_BLANCHE)
 }
 
 pub fn volante(e: Espece) -> bool {
-    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI)
+    matches!(e, PYGARGUE | CONDOR | LUCIOLE | MONARQUE | COLIBRI | DIABLE_JERSEY | SNALLYGASTER | HOMME_PAPILLON)
+}
+
+/// Une creature de legende (V16 a V19) : sa conduite est dans `server::mobs::legendes`.
+pub fn legende(e: Espece) -> bool {
+    (JACKALOPE..=MARTEAU_VAPEUR).contains(&e)
+}
+
+/// Un boss, dont la barre de vie se montre.
+pub fn boss(e: Espece) -> bool {
+    matches!(e, BALEINE_BLANCHE | MARTEAU_VAPEUR)
 }
 
 /// Les poissons : ils vont comme le saba ou le sake.
@@ -109,7 +140,7 @@ pub fn poisson(e: Espece) -> bool {
 
 /// Une bete sauvage : elle ne mange que ce que dit sa fiche, et a ses gestes a elle.
 pub fn sauvage(e: Espece) -> bool {
-    e > HABITANT && fiche(e).is_some() && !poisson(e)
+    e > HABITANT && fiche(e).is_some() && !poisson(e) && e != PIRATE
 }
 
 /// Elle ne mange que ce que dit sa fiche, pas ce que mange sa base.

@@ -180,6 +180,7 @@ impl Server {
                 self.fertilizer_puffs(pos);
                 true
             }
+            Some(shared::apport::COMPOST) => self.composter(id, pos),
             Some(items::FERTILIZER) => {
                 // Sur un amamo, il grandit ; sous l'eau, l'engrais fait pousser l'amamo alentour.
                 let done = if blocks::is_amamo(b, m) {
@@ -609,6 +610,10 @@ impl Server {
             } else {
                 items::leftover(st.id).map(|id| Stack::new(id, 1))
             };
+            // Le bento du voyageur tient trois repas : sa parure compte ceux qui sont pris.
+            if st.id == shared::apport::BENTO_VOYAGEUR && st.art < 2 {
+                c.inv[c.sel] = Some(Stack { art: st.art + 1, ..st });
+            }
             // Le miel en pile laisse son tokkuri dans le sac.
             if st.n > 1 && st.id == items::HACHIMITSU {
                 let _ = items::add_to(&mut c.inv, Stack::new(items::TOKKURI, 1));
@@ -638,6 +643,13 @@ impl Server {
         // Le lait chasse tous les effets.
         if st.id == items::MILK_BUCKET {
             self.clear_effects(id, None);
+        }
+        // Les larmes du squonk lavent de tout ce qui pese, et de cela seulement (lot V16).
+        if st.id == shared::apport::LARMES_SQUONK {
+            let pesent: Vec<u8> = self.clients.get(&id).map_or(vec![], |c| c.effects.list.iter().map(|e| e.kind).filter(|k| shared::effects::harmful(*k)).collect());
+            for k in pesent {
+                self.clear_effects(id, Some(k));
+            }
         }
         // La fiole du mauvais presage : le Mauvais presage de sa force, pour 100 minutes (OminousBottleItem).
         if st.id == items::OMINOUS_BOTTLE {

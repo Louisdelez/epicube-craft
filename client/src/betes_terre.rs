@@ -10,16 +10,18 @@ use shared::usa::faune::geste;
 /// Ce qui bat (une aile, une nageoire) et ce qui va d'un bord a l'autre (une queue), au lieu de marcher.
 const AILE: i8 = 2;
 const QUEUE: i8 = 3;
+/// Un bras qui balance, se leve et s'abat autour de son epaule (voir `betes_legende`).
+pub const BRAS: i8 = 5;
 
 /// Une aile de chaque cote, qui bat autour de son epaule.
-fn aile(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, rot: [f32; 3], epaule: [f32; 2]) {
+pub fn aile(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, rot: [f32; 3], epaule: [f32; 2]) {
     for s in [1.0f32, -1.0] {
         v.push(Raw { c: Vec3::new(c[0] * s, c[1], c[2]), h: Vec3::from(h), color, rot: Vec3::new(rot[0], rot[1] * s, rot[2] * s), pivot: Vec3::new(epaule[0] * s, epaule[1], c[2]), leg: AILE * s as i8 });
     }
 }
 
 /// Un bout de queue, qui bat autour de sa racine. Il n'est pas incline : son pivot n'est pas son centre.
-fn queue(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, racine: [f32; 2]) {
+pub fn queue(v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: Col, racine: [f32; 2]) {
     v.push(Raw { c: Vec3::from(c), h: Vec3::from(h), color, rot: Vec3::ZERO, pivot: Vec3::new(0.0, racine[0], racine[1]), leg: QUEUE });
 }
 
@@ -141,7 +143,7 @@ pub fn brut(e: Espece, v: &mut Vec<Raw>) -> bool {
             pair(v, [0.012, 0.05, 0.016], [0.004, 0.012, 0.004], BLACK);
             aile(v, [0.1, 0.15, -0.01], [0.075, 0.003, 0.024], [96, 112, 116], [0.0, 8.0, 0.0], [0.028, 0.15]);
         }
-        _ => return false,
+        _ => return crate::betes_legende::brut(e, v),
     }
     true
 }
@@ -684,6 +686,9 @@ pub fn luit(e: Espece) -> bool {
 
 /// Combien de battements d'ailes par seconde, et leur ampleur en radians.
 fn battement(e: Espece) -> (f32, f32) {
+    if let Some(b) = crate::betes_legende::battement(e) {
+        return b;
+    }
     match e {
         COLIBRI => (22.0, 0.9),
         LUCIOLE => (14.0, 0.5),
@@ -721,6 +726,14 @@ impl Pose {
             geste::DRESSE => (corps, appui) = (Quat::from_rotation_x(-1.15), Vec3::new(0.0, h * 0.2, -hw * 0.8)),
             geste::NUAGE => (corps, appui) = (Quat::from_rotation_x(0.35), Vec3::new(0.0, 0.0, hw)),
             geste::SOUFFLE if e == BALEINE => corps = Quat::from_rotation_x(-0.12),
+            geste::SOUFFLE if e == BALEINE_BLANCHE => (corps, appui) = (Quat::from_rotation_x(-0.9), Vec3::new(0.0, h * 0.4, -1.0)),
+            geste::SOUFFLE => corps = Quat::from_rotation_x(-0.07) * Quat::from_rotation_z((t * 44.0).sin() * 0.02),
+            geste::LEVE if e == BALEINE_BLANCHE => (corps, appui) = (Quat::from_rotation_x(0.42), Vec3::new(0.0, h * 0.5, 2.0)),
+            geste::EPUISE if e == BALEINE_BLANCHE => (corps, appui) = (Quat::from_rotation_z((t * 0.9).sin() * 0.1), Vec3::new(0.0, h * 0.5, 0.0)),
+            geste::EPUISE => corps = Quat::from_rotation_x(0.16) * Quat::from_rotation_z((t * 9.0).sin() * 0.03),
+            geste::ADOSSE => (corps, appui) = (Quat::from_rotation_z(-0.26), Vec3::new(-hw * 0.6, 0.0, 0.0)),
+            geste::DANSE => (corps, appui, monte) = (Quat::from_rotation_z((t * 8.0).sin() * 0.16) * Quat::from_rotation_x(-0.95), Vec3::new(0.0, h * 0.2, -hw * 0.8), (t * 8.0).cos().abs() * 0.08),
+            geste::PLEURE => corps = Quat::from_rotation_x(0.14 + (t * 16.0).sin() * 0.03),
             _ => {}
         }
         Pose { e, geste: etat, walk, t, corps, appui, monte }
@@ -738,6 +751,15 @@ impl Pose {
                 let pas = if matches!(self.geste, geste::COUCHE | geste::DRESSE | geste::DOS) { 0.5 } else { self.walk.sin() * 0.6 * p.leg as f32 };
                 q = Quat::from_rotation_x(pas) * q;
             }
+            5 | -5 => {
+                let pas = match self.geste {
+                    geste::LEVE => -2.5 + (self.t * 30.0).sin() * 0.03,
+                    geste::ABAT => -0.35,
+                    geste::EPUISE => 0.25,
+                    _ => -self.walk.sin() * 0.5 * p.leg.signum() as f32,
+                };
+                q = Quat::from_rotation_x(pas) * q;
+            }
             2 | -2 => {
                 let (freq, ample) = battement(self.e);
                 let bat = if self.geste == geste::PLANE { 0.08 + (self.t * 0.7).sin() * 0.03 } else { (self.t * freq * std::f32::consts::TAU).sin() * ample };
@@ -749,9 +771,9 @@ impl Pose {
                 let a = if self.geste == geste::QUEUE || self.geste == geste::NUAGE {
                     let tremble = if self.e == CROTALE { (self.t * 70.0).sin() * 0.2 } else { (self.t * 18.0).sin() * 0.06 };
                     Quat::from_rotation_y(tremble) * Quat::from_rotation_x(if self.e == CROTALE { 0.0 } else { 1.45 })
-                } else if self.e == BALEINE || self.e == LAMANTIN || self.e == OTARIE {
+                } else if matches!(self.e, BALEINE | BALEINE_BLANCHE | LAMANTIN | OTARIE) {
                     // Les betes a sang chaud battent de haut en bas.
-                    Quat::from_rotation_x((self.t * if self.e == BALEINE { 1.1 } else { 2.0 }).sin() * 0.22)
+                    Quat::from_rotation_x((self.t * if matches!(self.e, BALEINE | BALEINE_BLANCHE) { 1.1 } else { 2.0 }).sin() * 0.22)
                 } else {
                     let lent = if shared::usa::faune::poisson(self.e) { 9.0 } else { 2.2 };
                     Quat::from_rotation_y(((self.t * lent).sin() * 0.16) + self.walk.sin() * 0.12)
@@ -784,7 +806,7 @@ mod tests {
             let mut v = Vec::new();
             assert!(brut(e, &mut v), "{}", fiche(e).unwrap().mot);
             let loin = v.iter().map(|p| p.c.length() + p.h.length()).fold(0.0, f32::max);
-            for g in 0..=8 {
+            for g in 0..=14 {
                 let pose = Pose::de(e, g, 0.8, 3.0, 1.0);
                 for p in &v {
                     let part = Part { c: p.c, h: p.h, rot: p.rot, pivot: p.pivot, leg: p.leg, uv: [[0.0; 4]; 6], role: Default::default() };

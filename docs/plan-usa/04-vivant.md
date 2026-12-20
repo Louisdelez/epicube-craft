@@ -162,3 +162,12 @@ Les bêtes des bûcherons viennent du livre de William T. Cox (1910), dans le do
 - Hors de son climat, une bête mange et vit, mais ne fait pas de petits. Un message dit pourquoi.
 - Le mustang est l'uma du jeu, avec d'autres robes. Aucune bête américaine ne naît seule au Japon.
 - Aux USA, une bête naît aussi dans les herbes que l'on traverse, et un morceau de terre neuf sur dix reçoit un troupeau, comme au Japon. Avant cette étape, la prairie restait presque vide : les deux règles manquaient. Un essai peuple cinq contrées et compte.
+
+**Les choix faits en programmant (V16 à V19) :**
+
+- Seize créatures de légende et deux boss. Chacune suit son conte : le jackalope répète ce qu'on dit, le squonk fond en larmes, le hidebehind ne se montre jamais de face, le hugag tombe si l'on coupe l'arbre où il dort.
+- Aucun monstre n'est inventé à partir d'une croyance des nations : ni skinwalker, ni wendigo, ni katsina, ni oiseau-tonnerre. Le Hodag reste dehors : il est la marque d'une ville.
+- Le Cavalier sans tête ne passe pas un pont couvert. Le Bigfoot fuit toujours. L'homme-papillon ne frappe jamais : il paraît la veille d'un orage.
+- La Baleine blanche monte certaines nuits sous les bateaux, en haute mer. Après chaque coup elle reste à la surface : c'est là qu'elle est fragile.
+- Le Marteau à vapeur attend au fond du tunnel de John Henry. On saute par-dessus son coup, on tourne autour de sa vapeur, on le laisse foncer dans un mur.
+- La cuirasse des deux boss s'épaissit de moitié par joueur de plus. Chaque joueur qui s'est battu reçoit l'objet de légende, une seule fois.

@@ -299,14 +299,15 @@ impl Server {
                     let (w, h) = shared::mobs::size(m.kind);
                     let to = glam::DVec3::new(m.pos[0], m.pos[1] + h / 2.0, m.pos[2]) - eye;
                     let along = to.dot(look);
-                    (along > 0.0 && along < 256.0 && (to - look * along).length() < w.max(h) / 2.0 + 0.3).then_some((along, m.kind))
+                    (along > 0.0 && along < 256.0 && (to - look * along).length() < w.max(h) / 2.0 + 0.3).then_some((along, m.kind, m.skin))
                 });
-                if let Some((_, kind)) = seen.min_by(|a, b| a.0.total_cmp(&b.0)) {
+                if let Some((_, kind, peau)) = seen.min_by(|a, b| a.0.total_cmp(&b.0)) {
                     use shared::mobs as k;
                     match kind {
                         k::MEJIRO | k::MEJIRO_FLYING => evs.push(em::ev::SPYGLASS_PARROT),
                         k::OKUBI | k::OKUBI_FIRE => evs.push(em::ev::SPYGLASS_GHAST),
                         k::WYRM => evs.push(em::ev::SPYGLASS_DRAGON),
+                        _ if peau == shared::usa::betes::BIGFOOT => evs.push(em::ev::LONGUE_VUE_BIGFOOT),
                         _ => {}
                     }
                 }

@@ -6,7 +6,7 @@
 //!   finit par un defi.
 //! - Au port baleinier vit Manzo, inspire de Nakahama Manjiro, le naufrage qui vecut entre deux pays. Il donne les
 //!   deux quetes du pont : « Deux arbres » et « Le cadeau ».
-//! - Les objets de legende de ces quetes viendront avec les betes de legende (etape 6) : la memoire garde qui a fini quoi.
+//! - Chaque conte fini donne son objet de legende (voir `heros`) ; celui de John Henry dit ou l'attend son marteau.
 use super::*;
 use crate::commune::{cle, Ambiance, BOURG};
 use crate::vie::{Pose, Quete};
@@ -112,6 +112,7 @@ impl Server {
             }
             self.manzo();
             self.delais();
+            self.legendes_dues();
         }
         self.raconter();
         if self.tick % 40 == 17 {
@@ -279,6 +280,11 @@ impl Server {
             self.give(id, st);
         }
         self.give_xp(id, 60);
+        self.legendes_dues();
+        // John Henry n'a pas legue son marteau : la machine l'a garde, au fond d'un tunnel.
+        if k == 0 {
+            self.tell(id, &dit("« Son marteau ? Il est resté dans le tunnel, avec la machine. On dit qu'elle tourne encore, dans les montagnes de l'est. »", &[]), shared::proto::chat::INFO);
+        }
         if let Some(p) = self.clients.get(&id).map(|c| Vec3::from(c.pos)) {
             self.fusee(p + Vec3::Y * 2.0, &[4, 1, 11]);
         }
