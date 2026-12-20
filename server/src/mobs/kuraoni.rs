@@ -193,7 +193,7 @@ impl Server {
             }
             return;
         }
-        self.blame = Some(crate::sommeil::mob_label(mk::KURAONI));
+        self.blame = Some(crate::sommeil::Auteur::espece(mk::KURAONI));
         let dmg = shared::rules::scale_damage(SONIC_DAMAGE, self.rules.difficulty);
         if dmg > 0.0 {
             self.hurt(id, dmg, crate::blessure::Dmg::Sonic, knock, false, shared::proto::blow::PLAIN);

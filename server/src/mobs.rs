@@ -420,6 +420,9 @@ pub struct Proj {
     tip: Option<u16>,
     /// La creature qui a tire (le crachat d'une kamoshika) : il ne la touche pas, mais touche les autres.
     pub(crate) by: Option<u32>,
+    /// Le nom de la creature qui a tire, pris au depart du coup : elle peut mourir avant qu'il n'arrive. Aucun pour un
+    /// joueur (`owner`) ni pour un lanceur.
+    tireur: Option<crate::sommeil::Auteur>,
     /// Perforation : combien de corps la fleche traverse encore, et ceux deja touches (les joueurs marques du bit
     /// fort).
     pub(crate) pierce: u8,
@@ -449,7 +452,8 @@ enum Act {
     Explode(Vec3, f64),
     /// La prochaine explosion est celle d'un chōchin charge : la premiere creature qu'elle tue y laisse sa tete.
     Charged,
-    Shoot(Vec3, Vec3, shared::mobs::Espece),
+    /// Un tir : depart, vitesse, genre, qui tire.
+    Shoot(Vec3, Vec3, shared::mobs::Espece, u32),
     /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`), tireur.
     Arrow(Vec3, Vec3, f64, Option<u16>, u32, shared::ench::Ench),
     /// Le nuppeppo qui meurt se divise (voir `nuppe`).
@@ -509,8 +513,8 @@ enum Act {
     Support(u32, u32),
     /// Le joueur a tue cette creature (ou, et si c'etait un chef de bande) : son emaki l'apprend.
     Slain(u32, shared::mobs::Espece, Vec3, bool),
-    /// Le funayurei lance son yari : (d'ou, vitesse).
-    Lance(Vec3, Vec3),
+    /// Le funayurei lance son yari : (d'ou, vitesse, qui).
+    Lance(Vec3, Vec3, u32),
     /// Un ishi-mushi entre dans cette pierre (voir `mushi`).
     Infest([i32; 3]),
     /// Un ishi-mushi frappe reveille ses freres autour de cette case.
@@ -3270,7 +3274,7 @@ impl Server {
             match act {
                 Act::Hurt(id, dmg, knock, mob) => {
                     // Une creature nommee se nomme ; son arme nommee aussi (death.attack.mob.item).
-                    self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| m.name.clone().unwrap_or_else(|| crate::sommeil::mob_label(m.kind)));
+                    self.blame = self.auteur(mob);
                     self.blame_with = self.mobs.iter().find(|m| m.id == mob).and_then(|m| m.hand).and_then(|st| self.names.get(&st.name).cloned());
                     // Une hache tenue abat le bouclier qui la pare (Mob.doHurtTarget, canDisableShield).
                     // Kuraoni aussi (Warden.canDisableShield).
@@ -3311,7 +3315,7 @@ impl Server {
                             self.broadcast(ServerMsg::MobHurt { id }, None);
                         }
                     } else {
-                        self.blame = self.mobs.iter().find(|m| m.id == by).map(|m| m.name.clone().unwrap_or_else(|| crate::sommeil::mob_label(m.kind)));
+                        self.blame = self.auteur(by);
                         let dmg = shared::rules::scale_damage(1.0, self.rules.difficulty);
                         if dmg > 0.0 {
                             self.blame_msg = Some("sulfurCubeHot");
@@ -3353,15 +3357,14 @@ impl Server {
                 }
                 Act::Bolt(from, vel, by) => {
                     self.spawn_shot(from, vel, 0, 2.0, None, None);
-                    if let Some(p) = self.projs.last_mut() {
-                        p.by = Some(by);
-                    }
+                    self.signe_le_tir(by);
                 }
                 Act::Snowball(pos, vel, by) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 6 }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+                    let tireur = self.auteur(by);
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by), tireur });
                 }
                 Act::Explode(at, r) => {
                     self.blast = 2;
@@ -3371,7 +3374,7 @@ impl Server {
                 Act::Charged => self.charged = true,
                 Act::Breath(at, radius, grow, life) => self.breath_cloud(at, radius, grow, life),
                 Act::EffectCloud(at, list) => self.effect_cloud(at, list),
-                Act::Shoot(pos, vel, kind) => {
+                Act::Shoot(pos, vel, kind, qui) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
@@ -3379,14 +3382,21 @@ impl Server {
                     // aussi les creatures (autres que lui).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
                     let by = (kind == ryujin::RYU_FIREBALL).then(|| self.mobs.iter().find(|m| m.kind == mk::WYRM).map(|m| m.id)).flatten();
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by });
+                    let tireur = self.auteur(qui);
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by, tireur });
                 }
                 Act::Startle(at) => self.panda_startle(at),
                 Act::Pod(at, who) => self.iruka_pod(at, who),
                 Act::Support(victim, who) => self.osanshouo_support(victim, who),
                 Act::Slain(who, kind, at, captain) => self.emaki_slain(who, kind, at, captain),
                 // Le yari d'un funayurei : 8 de degats, il ne se ramasse pas.
-                Act::Lance(from, vel) => self.spawn_shot(from, vel, 2, 8.0, None, None),
+                Act::Lance(from, vel, qui) => {
+                    self.spawn_shot(from, vel, 2, 8.0, None, None);
+                    let tireur = self.auteur(qui);
+                    if let Some(p) = self.projs.last_mut() {
+                        p.tireur = tireur;
+                    }
+                }
                 Act::Infest(p) => self.mushi_merge(p),
                 Act::Wake(p) => self.mushi_wake(p),
                 Act::Strike(victim, dmg, dir, by) => self.oni_strike(victim, dmg, dir, by),
@@ -3398,21 +3408,17 @@ impl Server {
                 Act::DeathFx(d) => self.death_fx(*d),
                 Act::Gust(from, vel, by) => {
                     self.spawn_shot(from, vel, kamaitachi::GUST, 1.0, None, None);
-                    if let Some(p) = self.projs.last_mut() {
-                        p.by = Some(by);
-                    }
+                    self.signe_le_tir(by);
                 }
                 Act::Brew(from, vel, potion, by) => {
                     self.spawn_shot(from, vel, 5, 0.0, None, Some(shared::potion::stack(items::SPLASH_POTION, potion)));
-                    if let Some(p) = self.projs.last_mut() {
-                        p.by = Some(by);
-                    }
+                    self.signe_le_tir(by);
                 }
                 Act::Arrow(from, vel, base, tip, by, ench) => {
                     self.spawn_shot(from, vel, 0, base, None, None);
                     // Elle touche aussi les creatures, sauf son tireur (un chōchin qu'elle tue laisse une rekōdo).
+                    self.signe_le_tir(by);
                     if let Some(p) = self.projs.last_mut() {
-                        p.by = Some(by);
                         p.ench = ench;
                     }
                     if let Some(t) = tip {
@@ -3424,7 +3430,8 @@ impl Server {
                     self.next_drop += 1;
                     let kind = montures::SPIT;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+                    let tireur = self.auteur(by);
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by), tireur });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -3490,7 +3497,7 @@ impl Server {
                 }
                 // La piqure du fugu : ses degats, et le poison s'ils portent (pas en paisible).
                 Act::Puff(id, dmg, ticks) => {
-                    self.blame = Some(crate::sommeil::mob_label(mk::FUGU));
+                    self.blame = Some(crate::sommeil::Auteur::espece(mk::FUGU));
                     let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
                     if dmg > 0.0 && matches!(self.hurt(id, dmg, crate::blessure::Dmg::Attack, Vec3::ZERO, false, shared::proto::blow::PLAIN), Struck::Hurt) {
                         self.give_effect(id, shared::effects::Effect::new(shared::effects::POISON, 0, ticks));
@@ -3516,9 +3523,8 @@ impl Server {
                 }
                 // La piqure : 2 points, et le poison 10 s en normal, 18 s en difficile.
                 Act::Sting(id, mob) => {
-                    self.blame = Some(crate::sommeil::mob_label(mk::BEE));
+                    self.blame = self.auteur(mob).or_else(|| Some(crate::sommeil::Auteur::espece(mk::BEE)));
                     self.blame_msg = Some("sting");
-                    let _ = mob;
                     self.hurt_player(id, 2.0, Vec3::ZERO);
                     let secs = match self.rules.difficulty {
                         shared::rules::NORMAL => 10,
@@ -3774,7 +3780,7 @@ impl Server {
                         }
                         // La rafale blesse d'un point et eclate.
                         if matches!(p.kind, kamaitachi::KAZEDAMA | kamaitachi::GUST) {
-                            hits.push((*id, 1.0, Vec3::ZERO, p.owner.is_none(), p.kind, p.owner));
+                            hits.push((*id, 1.0, Vec3::ZERO, p.tireur.clone(), p.kind, p.owner));
                             bursts.push((p.pos, p.kind == kamaitachi::GUST));
                             done = true;
                             break;
@@ -3783,12 +3789,12 @@ impl Server {
                         if (6..=9).contains(&p.kind) {
                             landed.push((p.kind, p.pos, p.owner, p.stack.map(|st| st.id)));
                             if p.kind != 9 {
-                                hits.push((*id, 0.0, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0, p.owner.is_none(), p.kind, p.owner));
+                                hits.push((*id, 0.0, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0, p.tireur.clone(), p.kind, p.owner));
                             }
                             done = true;
                             break;
                         }
-                        hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0 + punch, p.owner.is_none(), p.kind, p.owner));
+                        hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0 + punch, p.tireur.clone(), p.kind, p.owner));
                         if p.kind == okubi::FIREBALL {
                             blasts.push(p.pos);
                         }
@@ -4111,22 +4117,17 @@ impl Server {
             self.bullet_hits_player(id, knock);
         }
         // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
-        for (id, dmg, knock, by_mob, kind, owner) in hits {
+        for (id, dmg, knock, tireur, kind, owner) in hits {
             // Le tir d'un coequipier, sans tir ami, ne blesse pas (G12).
             if owner.is_some_and(|o| self.friendly_spared(o, id)) {
                 continue;
             }
-            // Qui a tire : un joueur, un samourai squelette (fleche), un wanyudo (boule de feu).
+            // Qui a tire : un joueur, une creature, ou personne (un lanceur).
             // L'arc ou le dokyu nomme du tireur (death.attack.arrow.item).
             self.blame_with = owner.and_then(|o| self.clients.get(&o)).and_then(|c| c.inv[c.sel]).and_then(|st| self.names.get(&st.name).cloned());
             self.blame = match owner {
-                Some(o) => self.clients.get(&o).map(|c| c.name.clone()),
-                None if kind == 1 => Some(crate::sommeil::mob_label(mk::BRAISIER)),
-                None if kind == okubi::FIREBALL => Some(crate::sommeil::mob_label(mk::OKUBI)),
-                None if kind == montures::SPIT => Some(crate::sommeil::mob_label(mk::KAMOSHIKA)),
-                None if kind == kamaitachi::GUST => Some(crate::sommeil::mob_label(mk::KAMAITACHI)),
-                None if kind == 2 => Some(crate::sommeil::mob_label(mk::FUNAYUREI)),
-                None => Some(crate::sommeil::mob_label(mk::SKELETON)),
+                Some(o) => self.clients.get(&o).map(|c| crate::sommeil::Auteur::joueur(&c.name)),
+                None => tireur,
             };
             // G24 : le message du projectile (arrow, fireball, trident ; le crachat et la rafale sont des coups).
             self.blame_msg = match kind {
@@ -4142,7 +4143,7 @@ impl Server {
                     c.set_fire(100);
                 }
             }
-            if by_mob {
+            if owner.is_none() {
                 self.hurt_player_as(id, dmg, knock, crate::blessure::Dmg::Projectile);
             } else {
                 self.hurt(id, dmg, crate::blessure::Dmg::Projectile, knock, false, shared::proto::blow::PLAIN);
@@ -4332,7 +4333,7 @@ impl Server {
             self.next_drop += 1;
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: [0.0; 3], kind: 4 }, None);
             let ench = st.ench;
-            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
+            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None, tireur: None });
         }
         // Les lances qui reviennent : leur cap change, les joueurs le suivent.
         if self.tick % 4 == 0 {
@@ -4379,7 +4380,21 @@ impl Server {
         if !owner.is_some_and(|o| self.clients.get(&o).is_some_and(|c| c.sneaking)) {
             self.vibrate(pos, shared::sasayaki::SHOOT, owner.map(crate::sasayaki::Who::Player));
         }
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None, tireur: None });
+    }
+
+    /// Qui est cette creature, pour le message de mort et le carnet.
+    pub(crate) fn auteur(&self, id: u32) -> Option<crate::sommeil::Auteur> {
+        self.mobs.iter().find(|m| m.id == id).map(crate::sommeil::Auteur::creature)
+    }
+
+    /// Le dernier projectile lance l'est par cette creature : il ne la touche pas, et porte son nom.
+    fn signe_le_tir(&mut self, by: u32) {
+        let tireur = self.auteur(by);
+        if let Some(p) = self.projs.last_mut() {
+            p.by = Some(by);
+            p.tireur = tireur;
+        }
     }
 
     /// Le dernier projectile lance est une ya enduite de ce remede.

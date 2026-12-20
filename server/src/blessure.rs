@@ -120,7 +120,7 @@ impl Server {
         let msg = self.blame_msg.take();
         // G24 : ce que retiendra le suivi des combats : qui (un joueur ?), et dans l'eau ou non.
         let now = self.tick;
-        let by_player = blame.as_ref().is_some_and(|w| self.clients.values().any(|o| &o.name == w));
+        let by_player = blame.as_ref().is_some_and(|a| a.espece.is_none());
         let wet = self.clients.get(&id).and_then(|c| self.world.get([c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32])).is_some_and(|(b, _)| b == WATER);
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
         if c.dead || !(amount > 0.0) || (shared::rules::invulnerable(c.mode) && !kind.bypasses_invulnerability()) {
@@ -208,7 +208,7 @@ impl Server {
         // G24 : le suivi des combats la retient, avec la hauteur de chute d'alors et la prise d'ou l'on tombait.
         let place = c.combat.climb.or(wet.then_some(crate::sommeil::fell::WATER));
         let fall = if kind == Dmg::Fall { amount + 3.0 } else if c.on_ground { 0.0 } else { (c.fall_peak - c.pos[1]).max(0.0) };
-        let cause = crate::sommeil::Cause { kind, who: blame, with, fall, msg, place, dmg: d };
+        let cause = crate::sommeil::Cause { kind, espece: blame.as_ref().and_then(|a| a.espece), who: blame.map(|a| a.nom), with, fall, msg, place, dmg: d };
         c.combat.record(cause.clone(), by_player, now);
         c.cause = Some(cause);
         let woke = c.sleeping.is_some();

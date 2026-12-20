@@ -89,7 +89,8 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: FIREBALL }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+        let tireur = self.auteur(by);
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by), tireur });
     }
 
     /// Un coup dans le vide : la boule de feu d'un okubi (ou la rafale d'un kamaitachi) a portee du bras, sous le
@@ -308,7 +309,7 @@ mod tests {
         assert!(ball.vel.z > 15.0 && ball.vel.x.abs() < 1.0, "{}", ball.vel);
         assert!(!srv.projs.iter().any(|p| p.kind == 0), "la fleche s'y perd");
         srv.projs.clear();
-        srv.projs.push(Proj { id: 90, pos: Vec3::new(0.5, y, 0.5), vel: Vec3::ZERO, age: 0.0, kind: super::super::sazae::BULLET, dmg: 4.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(4243) });
+        srv.projs.push(Proj { id: 90, pos: Vec3::new(0.5, y, 0.5), vel: Vec3::ZERO, age: 0.0, kind: super::super::sazae::BULLET, dmg: 4.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(4243), tireur: None });
         srv.spawn_shot(Vec3::new(0.5, y, -6.0), Vec3::new(0.0, 0.0, 60.0), 0, 2.0, Some(7), None);
         for _ in 0..4 {
             srv.tick_projs();

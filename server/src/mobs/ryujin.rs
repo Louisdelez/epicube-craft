@@ -542,7 +542,7 @@ impl crate::tour::Tour<'_> {
                         m.ryu.seen -= 1;
                     }
                     if m.ryu.seen >= 5 {
-                        acts.push(Act::Shoot(head, to.normalize_or_zero() * 2.0, RYU_FIREBALL));
+                        acts.push(Act::Shoot(head, to.normalize_or_zero() * 2.0, RYU_FIREBALL, m.id));
                         acts.push(Act::Send(ServerMsg::Sound { pos: cell(head), kind: shared::proto::sound::RYU, pitch: 0 }));
                         set(m, Phase::Holding);
                     }

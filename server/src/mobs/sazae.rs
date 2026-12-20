@@ -137,7 +137,8 @@ impl Server {
         turn(&self.world, &mut self.rng, from, &mut aim, goal, Some(1));
         let vel = Vec3::ZERO;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: from.to_array(), vel: vel.to_array(), kind: BULLET }, None);
-        self.projs.push(Proj { id, pos: from, vel, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: Some(aim), by: Some(by) });
+        let tireur = self.auteur(by);
+        self.projs.push(Proj { id, pos: from, vel, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: Some(aim), by: Some(by), tireur });
         self.sound(cell(from), shared::proto::sound::SAZAE, 2);
     }
 
@@ -276,7 +277,7 @@ fn turn(world: &World, rng: &mut Rng, pos: Vec3, aim: &mut Homing, goal: Option<
 /// Ce que fait une balle qui touche un joueur : 4 de degats (selon la difficulte), et la Levitation s'il est blesse.
 impl Server {
     pub(super) fn bullet_hits_player(&mut self, id: u32, knock: Vec3) {
-        self.blame = Some(crate::sommeil::mob_label(mk::SAZAE_ONI));
+        self.blame = Some(crate::sommeil::Auteur::espece(mk::SAZAE_ONI));
         let dmg = shared::rules::scale_damage(HIT, self.rules.difficulty);
         if dmg > 0.0 && self.hurt(id, dmg, crate::blessure::Dmg::Projectile, knock, false, shared::proto::blow::PLAIN) == crate::Struck::Hurt {
             self.give_effect(id, shared::effects::Effect::new(shared::effects::LEVITATION, 0, LEVITATE));
@@ -525,7 +526,7 @@ mod tests {
         let at = Vec3::new(0.5, y, 0.5);
         srv.spawn_mob(mk::COW, at, 0.0, 10.0);
         let cow = srv.mobs.last().unwrap().id;
-        srv.projs.push(Proj { id: 77, pos: at + Vec3::new(-1.5, 0.7, 0.0), vel: Vec3::X * 10.0, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(999) });
+        srv.projs.push(Proj { id: 77, pos: at + Vec3::new(-1.5, 0.7, 0.0), vel: Vec3::X * 10.0, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(999), tireur: None });
         for _ in 0..4 {
             srv.tick_projs();
         }
@@ -544,7 +545,7 @@ mod tests {
         srv.tick += 1;
         srv.tick_mobs();
         // Fermee : la fleche rebondit.
-        srv.projs.push(Proj { id: 77, pos: at + Vec3::new(-2.0, 0.5, 0.0), vel: Vec3::X * 40.0, age: 0.0, kind: 0, dmg: 2.0, crit: false, owner: Some(4242), stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
+        srv.projs.push(Proj { id: 77, pos: at + Vec3::new(-2.0, 0.5, 0.0), vel: Vec3::X * 40.0, age: 0.0, kind: 0, dmg: 2.0, crit: false, owner: Some(4242), stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None, tireur: None });
         for _ in 0..3 {
             srv.tick_projs();
         }
@@ -557,7 +558,7 @@ mod tests {
             }
             srv.mobs.retain(|m| m.id == id);
             srv.projs.clear();
-            srv.projs.push(Proj { id: 78 + k, pos: at + Vec3::new(-1.5, 0.5, 0.0), vel: Vec3::X * 10.0, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(999) });
+            srv.projs.push(Proj { id: 78 + k, pos: at + Vec3::new(-1.5, 0.5, 0.0), vel: Vec3::X * 10.0, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(999), tireur: None });
             for _ in 0..4 {
                 srv.tick_projs();
             }

@@ -71,7 +71,8 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 1 }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 1, dmg: 5.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+        let tireur = self.auteur(by);
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 1, dmg: 5.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by), tireur });
     }
 }
 

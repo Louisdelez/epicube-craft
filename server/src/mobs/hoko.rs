@@ -334,7 +334,7 @@ impl Server {
                 let lift = if v.on_ground { 4.5 } else { 1.2 };
                 let kick = if knock { away * push + Vec3::Y * lift } else { Vec3::ZERO };
                 if hurt {
-                    self.blame = self.clients.get(&id).map(|c| c.name.clone());
+                    self.blame = self.clients.get(&id).map(|c| crate::sommeil::Auteur::joueur(&c.name));
                     self.breach = ench.level(shared::ench::BREACH);
                     let struck = self.strike(p, amount + crate::sharp(ench), kick, false, shared::proto::blow::PLAIN);
                     self.breach = 0;
@@ -524,14 +524,14 @@ impl Server {
     /// Un coup de hoko porte par une creature (LivingEntity.stabAttack) : blesse, repousse, desarconne.
     fn mob_stab_one(&mut self, id: u32, t: Cible, amount: f64, hurt: bool, knock: bool, dismount: bool) {
         let Some(a) = self.mobs.iter().find(|m| m.id == id) else { return };
-        let (from, kind) = (a.pos, a.kind);
+        let (from, auteur) = (a.pos, crate::sommeil::Auteur::creature(a));
         match t {
             Cible::Joueur(p) => {
                 let Some(c) = self.clients.get(&p) else { return };
                 let away = Vec3::new(c.pos[0] - from.x, 0.0, c.pos[2] - from.z).normalize_or_zero();
                 let kick = if knock { away * 7.0 + Vec3::Y * 4.5 } else { Vec3::ZERO };
                 if hurt {
-                    self.blame = Some(crate::sommeil::mob_label(kind));
+                    self.blame = Some(auteur);
                     self.hurt_player(p, amount, kick);
                 } else if knock {
                     if let Some(c) = self.clients.get_mut(&p) {

@@ -19,6 +19,30 @@ use super::*;
 /// Cinq secondes couche avant que la nuit puisse passer.
 pub const SLEEP_TICKS: u32 = 100;
 
+/// Qui porte un coup : son nom, et son espece si c'est une creature (celle du pays : un hors-la-loi fantome n'est pas
+/// le nobushi dont il a le comportement).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Auteur {
+    pub nom: String,
+    pub espece: Option<shared::mobs::Espece>,
+}
+
+impl Auteur {
+    pub fn joueur(nom: &str) -> Auteur {
+        Auteur { nom: nom.to_string(), espece: None }
+    }
+
+    /// Une creature de cette espece, sans nom a elle.
+    pub fn espece(e: shared::mobs::Espece) -> Auteur {
+        Auteur { nom: mob_label(e), espece: Some(e) }
+    }
+
+    /// Cette creature-la : une creature nommee se nomme.
+    pub(crate) fn creature(m: &crate::mobs::Mob) -> Auteur {
+        Auteur { nom: m.name.clone().unwrap_or_else(|| mob_label(m.espece())), espece: Some(m.espece()) }
+    }
+}
+
 /// Une blessure, telle que la retient le suivi des combats (CombatEntry) : le genre du degat, qui (creature ou
 /// joueur) s'il y a quelqu'un, son arme nommee, la hauteur de chute d'alors, d'ou l'on tombait, les points, et le
 /// nom de Minecraft du message s'il n'est pas celui du genre (`msg` : trident, fireball, sting, mace_smash...).
@@ -26,6 +50,8 @@ pub const SLEEP_TICKS: u32 = 100;
 pub struct Cause {
     pub kind: blessure::Dmg,
     pub who: Option<String>,
+    /// Son espece, si c'est une creature.
+    pub espece: Option<shared::mobs::Espece>,
     /// L'arme nommee de qui a porte le coup.
     pub with: Option<String>,
     pub fall: f64,
@@ -184,13 +210,17 @@ fn msg_id(c: &Cause) -> &'static str {
 
 /// Les messages de mort de Minecraft (`death.attack.*`), dits a notre facon. `form` : 0 le message seul (`n`,
 /// et `w` pour qui a porte le coup), 1 la variante `.player` (`w` : qui a droit a la mort, la cause n'ayant pas
-/// d'auteur), 2 la variante `.item` (`i` : l'arme nommee de `w`). None : ce message n'a pas cette variante.
+/// d'auteur), 2 la variante `.item` (`i` : l'arme nommee de `w`), 3 le tir que personne n'a tire (un lanceur, une salle
+/// d'epreuve). None : ce message n'a pas cette variante.
 fn say(id: &str, form: u8, n: &str, w: &str, i: &str) -> Option<String> {
     Some(match (id, form) {
         ("mob" | "player", 0) => format!("{w} terrasse {n}"),
         ("mob" | "player", 2) => format!("{w} terrasse {n} avec [{i}]"),
         ("arrow", 0) => format!("{w} abat {n} d'un tir"),
         ("arrow", 2) => format!("{w} abat {n} d'un tir de [{i}]"),
+        ("arrow", 3) => format!("Un tir abat {n}"),
+        ("trident", 3) => format!("Un yari perdu empale {n}"),
+        ("fireball", 3) => format!("Une boule de feu grille {n}"),
         ("trident", 0) => format!("{w} empale {n}"),
         ("trident", 2) => format!("{w} empale {n} avec [{i}]"),
         ("thrown", 0) => format!("{w} roue {n} de coups"),
@@ -317,7 +347,8 @@ pub fn death_line(n: &str, combat: &Combat, now: u64) -> String {
         }
     }
     let id = msg_id(last);
-    let base = || say(id, 0, n, last.who.as_deref().unwrap_or(""), "").unwrap_or_else(|| format!("{n} meurt"));
+    let seul = last.who.is_none().then(|| say(id, 3, n, "", "")).flatten();
+    let base = || seul.clone().or_else(|| say(id, 0, n, last.who.as_deref().unwrap_or(""), "")).unwrap_or_else(|| format!("{n} meurt"));
     match last.who.as_deref() {
         // L'explosion d'un auteur a son propre message (explosion.player).
         Some(w) if id == "explosion" => say(id, if last.with.is_some() { 2 } else { 1 }, n, w, last.with.as_deref().unwrap_or("")).unwrap_or_else(base),
@@ -947,7 +978,7 @@ mod tests {
         // Un oni le frappe, puis il tombe de 12 blocs : l'oni l'a condamne a la chute.
         srv.tick = 2000;
         srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
-        srv.blame = Some(oni.clone());
+        srv.blame = Some(Auteur::espece(shared::mobs::ZOMBIE));
         srv.hurt(1, 1.0, blessure::Dmg::Attack, Vec3::ZERO, false, 0);
         srv.tick = 2030;
         srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
@@ -959,7 +990,7 @@ mod tests {
         // Dans la lave, peu apres le coup d'un oni : il fuyait l'oni ; bien plus tard, il nageait seul.
         srv.tick = 3000;
         srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
-        srv.blame = Some(oni.clone());
+        srv.blame = Some(Auteur::espece(shared::mobs::ZOMBIE));
         srv.hurt(1, 1.0, blessure::Dmg::Attack, Vec3::ZERO, false, 0);
         srv.tick = 3050;
         srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
@@ -969,7 +1000,7 @@ mod tests {
         srv.respawn(1);
         srv.tick = 4000;
         srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
-        srv.blame = Some(oni.clone());
+        srv.blame = Some(Auteur::espece(shared::mobs::ZOMBIE));
         srv.hurt(1, 1.0, blessure::Dmg::Attack, Vec3::ZERO, false, 0);
         srv.tick = 4400;
         srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
@@ -996,7 +1027,7 @@ mod tests {
     fn death_messages_and_respawn() {
         let (mut srv, c) = lab();
         let rx = player(&mut srv, 1, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5]);
-        srv.blame = Some(mob_label(shared::mobs::ZOMBIE));
+        srv.blame = Some(Auteur::espece(shared::mobs::ZOMBIE));
         srv.hurt(1, 30.0, blessure::Dmg::Attack, Vec3::ZERO, false, 0);
         srv.kill(1);
         let said: Vec<String> = rx.try_iter().filter_map(|m| if let ServerMsg::Chat { text, .. } = m { Some(text) } else { None }).collect();

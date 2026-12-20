@@ -592,7 +592,7 @@ impl crate::tour::Tour<'_> {
                 20 => self.voix(m, son::BETE_GALOP),
                 70 => {
                     let d_ou = m.pos + Vec3::Y * 2.6;
-                    acts.push(Act::Shoot(d_ou, (p + Vec3::Y - d_ou).normalize_or_zero() * 20.0, 1));
+                    acts.push(Act::Shoot(d_ou, (p + Vec3::Y - d_ou).normalize_or_zero() * 20.0, 1, m.id));
                 }
                 90.. => {
                     acts.push(Act::Send(ServerMsg::Particles { kind: 1, pos: (m.pos + Vec3::Y * 1.3).to_array(), delta: [0.7, 1.0, 0.7], speed: 0.02, count: 40 }));

@@ -66,7 +66,7 @@ impl Server {
         let hit: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && inside(Vec3::from(c.pos), 0.3, 1.8)).map(|(id, _)| *id).collect();
         for id in hit {
             let pos = Vec3::from(self.clients[&id].pos);
-            self.blame = Some(crate::sommeil::mob_label(mk::USHI_ONI));
+            self.blame = Some(crate::sommeil::Auteur::espece(mk::USHI_ONI));
             self.hurt_player(id, ROAR_DAMAGE, strong_knock(at, pos));
         }
         let mut hurt = Vec::new();

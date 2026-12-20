@@ -121,7 +121,7 @@ impl Server {
         let from = m.pos;
         let Some(c) = self.clients.get(&player) else { return };
         let away = Vec3::new(c.pos[0] - from.x, 0.0, c.pos[2] - from.z).normalize_or_zero();
-        self.blame = Some(crate::sommeil::mob_label(mk::SHACHIHOKO));
+        self.blame = Some(crate::sommeil::Auteur::espece(mk::SHACHIHOKO));
         self.hurt_player_as(player, 2.0, away * 4.0, crate::blessure::Dmg::Thorns);
         self.sound(cell(from), shared::proto::sound::SHACHI, 1);
     }
@@ -230,9 +230,9 @@ impl crate::tour::Tour<'_> {
                 let attack = m.melee();
                 match t {
                     Tether::Player(p) => {
-                        let kind = m.kind;
+                        let auteur = crate::sommeil::Auteur::creature(m);
                         self.plus(move |s| {
-                            s.blame = Some(crate::sommeil::mob_label(kind));
+                            s.blame = Some(auteur);
                             s.hurt(p, magic, crate::blessure::Dmg::Magic, Vec3::ZERO, false, shared::proto::blow::PLAIN);
                         });
                         acts.push(Act::Hurt(p, attack, Vec3::ZERO, m.id));

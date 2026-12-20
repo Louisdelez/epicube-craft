@@ -188,7 +188,8 @@ impl Server {
         let kind = if blue { BLUE_SKULL } else { SKULL };
         let vel = (to - from).normalize_or_zero() * ACCEL;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: from.to_array(), vel: vel.to_array(), kind }, None);
-        self.projs.push(Proj { id, pos: from, vel, age: 0.0, kind, dmg: BITE, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+        let tireur = self.auteur(by);
+        self.projs.push(Proj { id, pos: from, vel, age: 0.0, kind, dmg: BITE, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by), tireur });
         self.sound(cell(from), shared::proto::sound::OROCHI, 3);
     }
 
@@ -255,7 +256,7 @@ impl Server {
             let bite = if owner.is_some() { BITE } else { STRAY_BITE };
             let mut slain = None;
             if let Some(id) = who {
-                self.blame = Some(crate::sommeil::mob_label(mk::OROCHI));
+                self.blame = Some(crate::sommeil::Auteur::espece(mk::OROCHI));
                 self.hurt_player_as(id, bite, Vec3::ZERO, crate::blessure::Dmg::Projectile);
                 match self.clients.get(&id) {
                     Some(c) if c.dead => slain = Some(Vec3::from(c.pos)),

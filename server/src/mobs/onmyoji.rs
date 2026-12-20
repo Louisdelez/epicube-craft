@@ -98,7 +98,7 @@ impl Server {
         let caster = self.mobs.iter().find(|m| m.id == owner && m.hp > 0.0).map(|m| m.pos);
         match foe {
             Foe::Player(p) => {
-                self.blame = Some(crate::sommeil::mob_label(mk::KIBA));
+                self.blame = Some(crate::sommeil::Auteur::espece(mk::KIBA));
                 self.hurt_player_as(p, KIBA_DAMAGE, Vec3::ZERO, crate::blessure::Dmg::Magic);
             }
             Foe::Mob(v) => {

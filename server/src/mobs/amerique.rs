@@ -651,6 +651,63 @@ mod tests {
         }
     }
 
+    /// Le message de mort et le carnet nomment la creature du pays, pas celle dont elle a le comportement, meme si elle
+    /// est partie avant que son trait n'arrive ; un nobushi reste un nobushi, et un lanceur n'est personne.
+    #[test]
+    fn le_message_de_mort_nomme_le_vrai_tueur() {
+        let morts = |rx: &std::sync::mpsc::Receiver<shared::proto::ServerMsg>| rx.try_iter().filter_map(|m| if let shared::proto::ServerMsg::Died { message, .. } = m { Some(message) } else { None }).collect::<Vec<_>>();
+        let pret = |srv: &mut Server| {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            (cl.hp, cl.inv_t) = (0.5, 0.0);
+            cl.name.clone()
+        };
+        // D'un tir, de bout en bout : la creature vise, tire, et n'est plus la quand le trait touche.
+        for (e, qui) in [(HORS_LA_LOI, "un hors-la-loi fantôme"), (mk::NOBUSHI, "un nobushi")] {
+            let (mut srv, c) = prairie();
+            let rx = joueur(&mut srv, c, None);
+            let nom = pret(&mut srv);
+            let t = nait(&mut srv, e, c + Vec3::X * 7.0);
+            for _ in 0..400 {
+                srv.tick_mobs();
+                if !srv.projs.is_empty() {
+                    srv.mobs.retain(|m| m.id != t);
+                }
+                srv.tick_projs();
+                if srv.clients[&1].hp <= 0.0 {
+                    srv.kill(1);
+                    break;
+                }
+            }
+            assert_eq!(morts(&rx), [format!("{qui} abat {nom} d'un tir")]);
+            assert_eq!(srv.clients[&1].kiroku.mobs.get(&e), Some(&[0, 1]), "le carnet, {qui}");
+        }
+        // Au corps a corps, la nuit (le jour, l'epouvantail ne bouge pas).
+        let (mut srv, c) = prairie();
+        srv.time = 0.75;
+        let rx = joueur(&mut srv, c, None);
+        let nom = pret(&mut srv);
+        nait(&mut srv, EPOUVANTAIL, c + Vec3::X * 1.5);
+        for _ in 0..200 {
+            srv.tick_mobs();
+            if srv.clients[&1].hp <= 0.0 {
+                srv.kill(1);
+                break;
+            }
+        }
+        assert_eq!(morts(&rx), [format!("un épouvantail terrasse {nom}")]);
+        assert_eq!(srv.clients[&1].kiroku.mobs.get(&EPOUVANTAIL), Some(&[0, 1]));
+        // Un lanceur : personne n'a tire.
+        let (mut srv, c) = prairie();
+        let rx = joueur(&mut srv, c, None);
+        let nom = pret(&mut srv);
+        srv.spawn_shot(c + Vec3::new(-2.0, 1.0, 0.0), Vec3::X * 30.0, 0, 2.0, None, None);
+        for _ in 0..20 {
+            srv.tick_projs();
+        }
+        srv.kill(1);
+        assert_eq!(morts(&rx), [format!("Un tir abat {nom}")]);
+    }
+
     /// V9 : un troupeau reste ensemble et marche vers le sud, puis, quatre jours plus tard, vers le nord.
     #[test]
     fn le_troupeau_migre() {

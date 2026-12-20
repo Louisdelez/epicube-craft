@@ -120,7 +120,7 @@ impl crate::tour::Tour<'_> {
                 aim.y += Vec3::new(aim.x, 0.0, aim.z).length() * 0.2;
                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
-                acts.push(Act::Lance(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0));
+                acts.push(Act::Lance(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, m.id));
                 acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::BETE, pitch: shared::proto::sound::BETE_FUNAYUREI_LANCE }));
                 THROW_TICKS
             } else {
@@ -303,7 +303,7 @@ mod tests {
             }
         }
         assert_eq!(throws, vec![40, 80, 120, 160], "toutes les 40 ticks");
-        assert!(matches!(acts[0], Act::Lance(_, v) if v.z > 25.0));
+        assert!(matches!(acts[0], Act::Lance(_, v, _) if v.z > 25.0));
         srv.mobs.push(m);
         // L'oni noye devient funayurei : 600 + 300 ticks les yeux sous l'eau (au 901e, son compte partant de 0).
         srv.mobs.clear();

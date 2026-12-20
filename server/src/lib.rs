@@ -1189,7 +1189,7 @@ struct Server {
     /// Breche du coup en cours (voir `blessure`).
     breach: u8,
     /// Qui porte le coup en cours (pour le message de mort).
-    blame: Option<String>,
+    blame: Option<sommeil::Auteur>,
     /// L'arme nommee du coup en cours (une nafuda ou l'enclume lui ont donne un nom) : le message de mort la cite.
     blame_with: Option<String>,
     /// G24 : le message de mort du coup en cours, s'il n'est pas celui de son genre (trident, boule de feu...).
@@ -2744,7 +2744,7 @@ impl Server {
         let kb = ench.level(shared::ench::KNOCKBACK) as f64 + self.clients.get(&id).map_or(0.0, |c| c.attrs.value(shared::zokusei::ATTACK_KNOCKBACK, 0.0));
         let knock = (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * kb) + Vec3::Y * lift) * w.knock;
         let kind = if crit { blow::CRIT } else if sprint { blow::SPRINT } else { blow::PLAIN };
-        self.blame = self.clients.get(&id).map(|c| c.name.clone());
+        self.blame = self.clients.get(&id).map(|c| sommeil::Auteur::joueur(&c.name));
         self.blame_with = self.clients.get(&id).and_then(|c| c.inv[c.sel]).and_then(|st| self.names.get(&st.name).cloned());
         // G24 : le coup ecrasant du tetsubo a son message (mace_smash).
         self.blame_msg = (smash > 0.0).then_some("mace_smash");
@@ -7469,7 +7469,7 @@ impl Server {
         let killer = killer_id.and_then(|k| self.clients.get(&k)).map(|k| k.name.clone()).unwrap_or_default();
         // Le carnet : une mort de plus, le temps depuis la mort repart, et la creature qui l'a emporte ; le joueur qui
         // a frappe compte un joueur tue.
-        let by_mob = self.clients.get(&id).and_then(|c| c.cause.as_ref()).and_then(|c| c.who.clone()).and_then(|who| shared::commands::MOBS.iter().map(|m| m.1).chain(0..=255).find(|k| sommeil::mob_label(*k) == who));
+        let by_mob = self.clients.get(&id).and_then(|c| c.cause.as_ref()).and_then(|c| c.espece);
         if let Some(c) = self.clients.get_mut(&id) {
             c.kiroku.add(shared::kiroku::DEATHS, 1);
             c.kiroku.set(shared::kiroku::TIME_SINCE_DEATH, 0);
