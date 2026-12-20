@@ -13,7 +13,7 @@ use crate::vie::{Pose, Quete};
 use glam::DVec3 as Vec3;
 use shared::apport as ap;
 use shared::mobs as mk;
-use shared::usa::carnet;
+use shared::carnet;
 use shared::usa::dits::dit;
 use shared::woods as w;
 
@@ -107,8 +107,10 @@ impl Server {
 
     pub(crate) fn tick_contes(&mut self) {
         if self.tick % 20 == 13 {
-            for a in self.ambiances.clone() {
-                self.veillee(&a);
+            if self.commune().is_some_and(|c| c.veillees) {
+                for a in self.ambiances.clone() {
+                    self.veillee(&a);
+                }
             }
             self.manzo();
             self.delais();
@@ -323,9 +325,10 @@ impl Server {
         if e == w::POMMIER {
             self.compter(id, POMMIER, 1);
         }
-        let part = match (e, self.dim) {
-            (w::CORNOUILLER, shared::terre::JAPON) => AU_JAPON,
-            (w::SAKURA, shared::terre::USA) => EN_AMERIQUE,
+        let pont = shared::terre::nation(self.dim).and_then(|n| n.pont);
+        let part = match e {
+            w::CORNOUILLER if self.dim == shared::terre::JAPON => AU_JAPON,
+            _ if pont.is_some_and(|p| p.0 == e) => EN_AMERIQUE,
             _ => return,
         };
         let Some(q) = self.compte_de(id).and_then(|c| self.vie.quetes.get_mut(&c)?.get_mut(&DEUX_ARBRES)).filter(|q| !q.fini && q.fait & part == 0) else { return };
@@ -341,13 +344,14 @@ impl Server {
 
     /// Manzo vit au port : il y est des qu'un joueur s'en approche, une fois pour toutes.
     fn manzo(&mut self) {
-        let Some(seed) = (self.dim == shared::terre::USA).then(|| self.world.graine()) else { return };
+        let Some((_, sorte)) = shared::terre::nation(self.dim).and_then(|n| n.pont) else { return };
+        let seed = self.world.graine();
         for a in self.ambiances.clone() {
             if self.vie.manzos.contains(&a.cle) {
                 continue;
             }
             let (x, z) = (a.place.x as i32, a.place.z as i32);
-            let port = shared::usa::villages::villes(seed, x, z, x, z).into_iter().any(|v| cle(&v) == a.cle && v.sorte.mot() == "port_baleinier");
+            let port = shared::villages::villes(seed, x, z, x, z).into_iter().any(|v| cle(self.dim, &v) == a.cle && v.sorte.mot() == sorte);
             if !port {
                 continue;
             }
@@ -423,46 +427,50 @@ impl Server {
 
     // ------------------------------------------------------------------------------------- le carnet de route
 
-    /// Ce que chaque joueur porte, voit et traverse entre dans son carnet.
+    /// Ce que chaque joueur porte, voit et traverse entre dans le carnet du pays d'ou cela vient.
     fn remplir_les_carnets(&mut self) {
-        let usa = self.dim == shared::terre::USA;
         for (id, p) in self.presents() {
-            let Some(c) = self.clients.get(&id).filter(|c| c.mode != shared::rules::SPECTATOR) else { continue };
-            let mut trouve: Vec<usize> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand]).flatten().filter_map(|s| carnet::ligne_de(s.id)).collect();
-            if usa {
-                trouve.extend(self.mobs.iter().filter(|m| m.pos.distance(p) < 12.0).filter_map(|m| carnet::ligne_de_bete(m.skin)));
-                let seed = self.world.graine();
-                let (x, y, z) = (p.x as i32, p.y as i32, p.z as i32);
-                trouve.extend(carnet::lieux_ici(seed, x, y, z).into_iter().filter_map(|n| carnet::ligne_du_lieu(&n)));
+            for (n, carnet) in carnet::tous(self.dim) {
+                let Some(c) = self.clients.get(&id).filter(|c| c.mode != shared::rules::SPECTATOR) else { continue };
+                let mut trouve: Vec<usize> = c.inv.iter().chain(c.armor.iter()).chain([&c.offhand]).flatten().filter_map(|s| (carnet.de_la_chose)(s.id)).collect();
+                // Les betes et les lieux se notent chez eux.
+                if n.terre == self.dim {
+                    trouve.extend(self.mobs.iter().filter(|m| m.pos.distance(p) < 12.0).filter_map(|m| (carnet.de_la_bete)(m.skin)));
+                    let lieux = (carnet.lieux)(self.world.graine(), p.x as i32, p.y as i32, p.z as i32);
+                    trouve.extend(lieux.into_iter().filter_map(|l| (carnet.rang)(&l)));
+                }
+                self.decouvrir(id, n, carnet, trouve);
             }
-            self.decouvrir(id, trouve);
         }
     }
 
+    /// Un mot du carnet du pays ou l'on est ou, a defaut, du premier qui le connait.
     pub(crate) fn decouvrir_mot(&mut self, id: u32, mot: &str) {
-        let l = carnet::ligne_du_lieu(mot).into_iter().collect();
-        self.decouvrir(id, l);
+        if let Some((n, carnet, k)) = carnet::tous(self.dim).find_map(|(n, c)| Some((n, c, (c.rang)(mot)?))) {
+            self.decouvrir(id, n, carnet, vec![k]);
+        }
     }
 
-    fn decouvrir(&mut self, id: u32, lignes: Vec<usize>) {
+    fn decouvrir(&mut self, id: u32, n: &shared::terre::Nation, carnet: &carnet::Carnet, lignes: Vec<usize>) {
         if lignes.is_empty() {
             return;
         }
         let Some(qui) = self.compte_de(id) else { return };
         let mien = self.vie.carnets.entry(qui).or_default();
         let avant = mien.len();
-        let neuves: Vec<usize> = lignes.into_iter().filter(|k| carnet::visible(*k) && mien.insert(carnet::LIGNES[*k].cle.to_string())).collect();
+        let neuves = lignes.into_iter().filter(|k| carnet.visible(*k) && mien.insert(carnet::cle(n, carnet, *k))).count();
         // Le premier mot du carnet se signale ; ensuite, il se remplit sans rien dire.
-        if avant == 0 && !neuves.is_empty() {
+        if avant == 0 && neuves > 0 {
             self.tell(id, &dit("Votre carnet de route prend ses premières notes. Ouvrez un carnet, ou tapez /carnet.", &[]), shared::proto::chat::INFO);
         }
     }
 
-    /// Ouvre le carnet de route : le client l'ecrit dans sa langue.
+    /// Ouvre le carnet de route du pays (voir `carnet::ouvert`) : le client l'ecrit dans sa langue.
     pub(crate) fn ouvrir_le_carnet(&mut self, id: u32) {
         let Some(qui) = self.compte_de(id) else { return };
+        let Some((n, carnet)) = carnet::ouvert(self.dim) else { return };
         let mien = self.vie.carnets.get(&qui).cloned().unwrap_or_default();
-        let lignes: Vec<u16> = (0..carnet::LIGNES.len()).filter(|k| carnet::visible(*k) && mien.contains(carnet::LIGNES[*k].cle)).map(|k| k as u16).collect();
+        let lignes: Vec<u16> = (0..carnet.lignes.len()).filter(|k| carnet.visible(*k) && mien.contains(&carnet::cle(n, carnet, *k))).map(|k| k as u16).collect();
         if let Some(c) = self.clients.get(&id) {
             c.send(ServerMsg::Carnet { lignes });
         }

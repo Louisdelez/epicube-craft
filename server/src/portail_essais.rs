@@ -1,6 +1,6 @@
 //! Les essais des portails entre pays : chaque cas de « La paire », et tout ce qui passe.
 use super::*;
-use shared::terre::USA;
+use shared::terre::{SUISSE, USA};
 use std::sync::mpsc::{channel, Receiver};
 
 /// Le Japon, et une dalle de pierre dans le ciel ou dresser des portails.
@@ -695,4 +695,61 @@ fn le_chariot_bache_et_le_canoe_passent_charges() {
             assert_eq!(srv.world.cargo.get(&v), Some(&caisse));
         }
     }
+}
+
+/// F6 : un troisieme pays. On y va du Japon et des USA par deux portails, et de chacun l'on revient au sien ; du Japon,
+/// changer de sceau mene ailleurs sans rien casser.
+#[test]
+fn en_suisse_depuis_le_japon_et_depuis_les_usa() {
+    let mut srv = lab();
+    let b = ici();
+    let passer = |srv: &mut Server, de: &Bout, vers: Terre| {
+        srv.enter(de.terre);
+        srv.move_to_dim(1, de.terre, dedans(de));
+        srv.franchir(1);
+        assert_eq!(srv.clients[&1].dim, vers, "{} -> {}", terre::nom(de.terre), terre::nom(vers));
+    };
+    let _rx = joueur(&mut srv, 1, dedans(&b));
+    cadre(&mut srv, &b);
+    assert!(sceau(&mut srv, 1, pt::SCEAU_SUISSE, &b));
+    assert_eq!(voiles(&srv, &b), vec![Some(SUISSE); 6]);
+    passer(&mut srv, &b, SUISSE);
+    let du_japon = srv.jumeau(&b, SUISSE).unwrap();
+
+    // Aux USA, plus loin, un autre cadre.
+    let a = Bout { terre: USA, o: [2000, 302, 2000], ..b };
+    srv.enter(USA);
+    for k in a.chunks(3) {
+        srv.world.ensure(k);
+    }
+    cadre(&mut srv, &a);
+    srv.move_to_dim(1, USA, dedans(&a));
+    assert!(sceau(&mut srv, 1, pt::SCEAU_SUISSE, &a));
+    passer(&mut srv, &a, SUISSE);
+    let des_usa = srv.jumeau(&a, SUISSE).unwrap();
+    assert!(du_japon != des_usa && srv.portails.len() == 2);
+    srv.enter(SUISSE);
+    assert!(srv.debout(&du_japon, JAPON) && srv.debout(&des_usa, USA));
+
+    // Chacun ramene chez lui, a son portail.
+    for (j, chez) in [(du_japon, &b), (des_usa, &a), (du_japon, &b)] {
+        passer(&mut srv, &j, chez.terre);
+        let p = srv.clients[&1].pos;
+        assert!((p[0] - chez.o[0] as f64).abs() < 4.0 && (p[2] - chez.o[2] as f64).abs() < 4.0, "{p:?} pour {:?}", chez.o);
+    }
+    // Elle a son heure, et rien n'y nait tant qu'elle est en chantier.
+    srv.enter(JAPON);
+    let ici = srv.time;
+    srv.enter(SUISSE);
+    assert!((srv.time - (ici + 16.0 / 24.0).rem_euclid(1.0)).abs() < 1e-9);
+    assert!(crate::pays::vivant(SUISSE).is_none() && srv.commune().is_none());
+
+    // Un sceau des USA sur le portail du Japon : la paire change, celle des USA avec la Suisse reste.
+    srv.enter(JAPON);
+    srv.move_to_dim(1, JAPON, dedans(&b));
+    assert!(sceau(&mut srv, 1, pt::SCEAU_USA, &b));
+    assert_eq!(voiles(&srv, &b), vec![Some(USA); 6]);
+    srv.enter(SUISSE);
+    assert_eq!(voiles(&srv, &du_japon), vec![None; 6], "l'ancien jumeau s'eteint");
+    assert!(srv.debout(&des_usa, USA));
 }

@@ -12,6 +12,7 @@
 | La règle des climats : les cultures des anciens pays y poussent, ou non, sans rien écrire | [04](04-vivant.md) |
 | Les villages, les métiers, les fêtes et le carnet, à remplir | [05](05-peuples.md) |
 | Les recettes croisées, à deux pays ou plus | [06](06-objets.md) |
+| La fiche du pays, que le code commun interroge sans jamais le nommer (fait avec [la Suisse](../plan-suisse/01-socle.md)) | [architecture](../architecture.md#mondes) |
 
 ## La fiche à remplir
 

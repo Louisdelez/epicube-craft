@@ -4,7 +4,6 @@
 //!
 //! Ce qui les garde tient dans des steles maudites : leur meta est le rang de la creature (`gardien`).
 use super::betes;
-use crate::registre::PAYS;
 use super::bourgs::{echelle, meuble};
 use super::contrees::*;
 use super::villages::*;
@@ -30,16 +29,7 @@ pub const COFFRE_TOUR: u8 = 34;
 pub const COFFRE_PIRATE: u8 = 35;
 pub const COFFRE_TUNNEL: u8 = 36;
 
-/// Le meta d'une stele maudite d'Amerique : le rang de la creature, un de plus (0 : une stele ordinaire).
-pub fn stele(e: Espece) -> u8 {
-    (e - PAYS + 1) as u8
-}
-
-/// La creature que garde une stele d'Amerique.
-pub fn gardien(meta: u8) -> Option<Espece> {
-    let e = PAYS + (meta as u32).checked_sub(1)?;
-    betes::fiche(e).map(|_| e)
-}
+pub use crate::betes::stele;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Pose {
@@ -810,6 +800,8 @@ pub(super) fn metro_abandonne(g: u32) -> Rc<Maquette> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::betes::gardien;
+    use crate::terre::USA;
 
     fn graine() -> Seed {
         crate::terre::graine(Seed::current(2026), crate::terre::USA)
@@ -820,12 +812,12 @@ mod tests {
     fn chaque_donjon_a_son_tresor_et_ses_gardiens() {
         for (mot, q) in maquettes(0x5A17_2B3D) {
             let coffre = q.cases.iter().flatten().filter(|c| c.0 == CHEST && (COFFRE_BANQUE..=COFFRE_TUNNEL).contains(&c.1)).count();
-            let steles: Vec<_> = q.cases.iter().flatten().filter(|c| c.0 == SPAWNER).map(|c| gardien(c.1).expect("un gardien")).collect();
+            let steles: Vec<_> = q.cases.iter().flatten().filter(|c| c.0 == SPAWNER).map(|c| gardien(USA, c.1).expect("un gardien")).collect();
             assert!(coffre >= 1 && steles.len() >= 2 && steles.iter().all(|e| crate::mobs::hostile(*e)), "{mot} : {coffre} coffres, {} steles", steles.len());
         }
         let l = crate::registre::PAYS + 40;
-        assert_eq!(gardien(stele(l)), Some(l));
-        assert_eq!(gardien(0), None);
+        assert_eq!(gardien(USA, stele(l)), Some(l));
+        assert_eq!(gardien(USA, 0), None);
     }
 
     /// On les trouve, dans leur contree, sans qu'ils se marchent dessus ; ceux qui s'enterrent le sont vraiment.

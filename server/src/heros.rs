@@ -63,7 +63,7 @@ impl Server {
             return false;
         }
         let (oeil, yaw) = (c.eye(), c.yaw);
-        let prise = shared::usa::ciel::tornades(self.world.graine(), oeil.x, oeil.z, TORNADE_PORTEE, self.day, self.time)
+        let prise = shared::ciel::tornades(self.dim, self.world.graine(), oeil.x, oeil.z, TORNADE_PORTEE, self.day, self.time)
             .into_iter()
             .filter(|t| !self.tornades_domptees.contains(&t.grain))
             .find(|t| {
@@ -71,7 +71,7 @@ impl Server {
                 // Le regard passe dans l'entonnoir, ou l'on est dedans.
                 let devant = dx * yaw.sin() + dz * yaw.cos();
                 let cote = (dx * yaw.cos() - dz * yaw.sin()).abs();
-                dx.hypot(dz) < shared::usa::ciel::PRISE || devant > 0.0 && cote < t.rayon(12.0) + 4.0
+                dx.hypot(dz) < shared::ciel::PRISE || devant > 0.0 && cote < t.rayon(12.0) + 4.0
             });
         let Some(t) = prise else { return false };
         self.tornades_domptees.insert(t.grain);
@@ -253,7 +253,7 @@ mod tests {
         let graine = srv.world.graine();
         let (jour, heure, t) = (0..12u64)
             .flat_map(|j| (48..140).map(move |k| (j, k as f64 / 240.0)))
-            .find_map(|(j, h)| shared::usa::ciel::tornades(graine, -4600.0, 0.0, 1600.0, j, h).into_iter().find(|t| t.force > 0.8).map(|t| (j, h, t)))
+            .find_map(|(j, h)| shared::ciel::tornades(USA, graine, -4600.0, 0.0, 1600.0, j, h).into_iter().find(|t| t.force > 0.8).map(|t| (j, h, t)))
             .expect("une tornade dans les plaines");
         (srv.day, srv.time) = (jour, heure);
         let c = srv.clients.get_mut(&1).unwrap();

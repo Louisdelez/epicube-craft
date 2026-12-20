@@ -19,6 +19,8 @@ pub const TAKAMA: Terre = 2;
 pub const ASTRAL: Terre = 3;
 /// Les USA : le premier pays d'apres le Japon.
 pub const USA: Terre = 4;
+/// La Suisse, encore en chantier.
+pub const SUISSE: Terre = 5;
 /// Les mondes que numerote la partie elle-meme (mods, paquets) : a partir d'ici.
 pub const LIBRES: Terre = crate::registre::LIBRE;
 
@@ -59,6 +61,11 @@ pub struct Sol {
     pub arbres: fn(crate::pays::Pays) -> (u32, &'static [(crate::trees::Forme, u32)]),
     /// Qui habite ses villages.
     pub habitant: crate::mobs::Espece,
+    /// Comment il batit ses villages (voir `villages`) ; None : personne n'y batit encore.
+    pub villages: Option<&'static crate::villages::Urbanisme>,
+    /// Les mots des lieux que `/localiser` y cherche ; le nom du lieu qu'un mot designe, et le plus proche de (x, z).
+    pub lieux: fn() -> Vec<String>,
+    pub chercher: fn(crate::gen::Seed, &str, i32, i32) -> Option<(&'static str, Option<[i32; 3]>)>,
     /// Le village le plus proche de (x, z), a `r` blocs au plus.
     pub village: fn(crate::gen::Seed, i32, i32, i32) -> Option<[i32; 3]>,
     /// Les boites des batiments qui touchent un rectangle (x0, z0, x1, z1).
@@ -67,7 +74,56 @@ pub struct Sol {
     pub betes: fn(crate::gen::Seed, i32, i32) -> Vec<([f64; 3], crate::mobs::Espece)>,
 }
 
-/// La fiche d'un pays (le Japon, les USA...). Ajouter un pays, c'est ajouter une ligne a `NATIONS` et son contenu.
+/// Les lignes d'une table, par tranches de numeros : (le premier numero, les lignes). Un pays a qui la place manque en
+/// ouvre une autre plus loin ; une tranche ne fait que s'allonger, et ne rejoint jamais la suivante.
+pub type Tranches<T> = &'static [(u32, &'static [T])];
+
+/// Une ligne du contenu d'un coffre : l'objet, combien au moins, combien au plus, sa chance.
+pub type Butin = (crate::items::Id, i32, i32, f32);
+
+/// Les tables d'une sorte (les creatures, les metiers) de tous les pays, rangees par numero : la lecture ne coute qu'une
+/// case, si nombreux que soient les pays.
+pub struct Table<T: 'static>(Vec<Option<(&'static T, &'static Nation)>>);
+
+impl<T> Table<T> {
+    pub fn de(tranches: fn(&'static Nation) -> Tranches<T>) -> Table<T> {
+        let mut v: Vec<Option<(&'static T, &'static Nation)>> = Vec::new();
+        for n in NATIONS {
+            for (debut, lignes) in tranches(n) {
+                let debut = (*debut - crate::registre::PAYS) as usize;
+                v.resize_with(v.len().max(debut + lignes.len()), || None);
+                for (k, l) in lignes.iter().enumerate() {
+                    assert!(v[debut + k].is_none(), "deux pays au numero {}", crate::registre::PAYS as usize + debut + k);
+                    v[debut + k] = Some((l, n));
+                }
+            }
+        }
+        Table(v)
+    }
+
+    #[inline]
+    fn case(&self, n: u32) -> Option<(&'static T, &'static Nation)> {
+        *self.0.get(n.checked_sub(crate::registre::PAYS)? as usize)?
+    }
+
+    #[inline]
+    pub fn ligne(&self, n: u32) -> Option<&'static T> {
+        self.case(n).map(|c| c.0)
+    }
+
+    /// Le pays de cette ligne.
+    pub fn nation(&self, n: u32) -> Option<&'static Nation> {
+        self.case(n).map(|c| c.1)
+    }
+
+    /// Tous les numeros pris, du plus petit au plus grand.
+    pub fn numeros(&self) -> impl Iterator<Item = u32> + '_ {
+        self.0.iter().enumerate().filter(|c| c.1.is_some()).map(|c| crate::registre::PAYS + c.0 as u32)
+    }
+}
+
+/// La fiche d'un pays (le Japon, les USA...). Ajouter un pays, c'est ajouter une ligne a `NATIONS` et son contenu ; ce
+/// qu'il ne dit pas est celui de `VIERGE`.
 pub struct Nation {
     pub terre: Terre,
     /// Le mot des fichiers et des commandes.
@@ -88,7 +144,76 @@ pub struct Nation {
     pub sol: Option<Sol>,
     /// Ses contrees (celles du Japon sont `pays::ALL`).
     pub contrees: &'static [crate::pays::Contree],
+    /// Ses creatures et ses metiers (ceux du Japon sont dans `mobs` et dans `trade`).
+    pub betes: Tranches<crate::betes::Bete>,
+    pub metiers: Tranches<crate::metiers::Fiche>,
+    /// Sa monnaie, et le nom des cinq niveaux de ses metiers.
+    pub monnaie: crate::items::Id,
+    pub niveaux: [&'static str; 5],
+    /// Ce que tient un coffre, selon la meta que sa generation lui a donnee ; None : un coffre de tous les mondes.
+    pub coffres: fn(u8) -> Option<&'static [Butin]>,
+    /// Ses recettes, ce que le four fait de ses matieres, et ses roches qui valent la pierre de muraille (familles).
+    pub recettes: fn(&mut Vec<crate::craft::Recipe>),
+    pub cuit: fn(crate::items::Id) -> Option<crate::items::Id>,
+    pub roches: &'static [usize],
+    /// Son carnet de route.
+    pub carnet: Option<&'static crate::carnet::Carnet>,
+    /// Ce que vivent ses villages : la reunion, les fetes, le cirque.
+    pub commune: Option<&'static crate::fetes::Commune>,
+    /// Son ciel : ses tempetes et leurs couleurs.
+    pub ciel: Option<&'static crate::ciel::Ciel>,
+    /// Ce qu'on y prend : ce qui sort d'un oeuf, les poissons de ses rivieres, ce que cache le sable mouille.
+    pub nature: Nature,
+    /// Les trains et les bateaux a aubes y suivent seuls leur ligne (voir `server::horaires`).
+    pub lignes: bool,
+    /// Le pont avec le Japon (H16) : l'arbre du Japon qu'on y plante, et la sorte de village ou vit Manzo.
+    pub pont: Option<(crate::woods::Essence, &'static str)>,
 }
+
+impl Nation {
+    /// Le nom, dans la memoire d'une partie, de ce qui est a ce pays : son mot devant. Les USA, les premiers, n'en ont
+    /// pas : les parties enregistrees les connaissent ainsi.
+    pub fn retenu(&self, quoi: &str) -> String {
+        if self.terre == USA { quoi.to_string() } else { format!("{}:{quoi}", self.mot) }
+    }
+}
+
+/// Ce qu'un pays donne a qui le parcourt.
+#[derive(Clone, Copy)]
+pub struct Nature {
+    pub oeuf: crate::mobs::Espece,
+    pub poissons: &'static [crate::items::Id],
+    pub rivage: Option<crate::items::Id>,
+}
+
+/// Un pays dont on ne dit encore rien : ce que chaque fiche complete.
+pub const VIERGE: Nation = Nation {
+    terre: JAPON,
+    mot: "",
+    nom: "",
+    avec_article: "",
+    sceau: 0,
+    voile: 0,
+    couleurs: [0; 3],
+    decalage: 0.0,
+    pret: false,
+    sol: None,
+    contrees: &[],
+    betes: &[],
+    metiers: &[],
+    monnaie: crate::items::KOBAN,
+    niveaux: ["Novice", "Apprenti", "Compagnon", "Expert", "Maître"],
+    coffres: |_| None,
+    recettes: |_| {},
+    cuit: |_| None,
+    roches: &[],
+    carnet: None,
+    commune: None,
+    ciel: None,
+    nature: Nature { oeuf: crate::mobs::CHICKEN, poissons: &[], rivage: None },
+    lignes: false,
+    pont: None,
+};
 
 /// Les pays du jeu.
 pub static NATIONS: &[Nation] = &[
@@ -100,24 +225,11 @@ pub static NATIONS: &[Nation] = &[
         sceau: crate::portail::SCEAU_JAPON,
         voile: crate::portail::VOILE_JAPON,
         couleurs: [0xB8202A, 0xE8505A, 0xFFF4EC],
-        decalage: 0.0,
         pret: true,
-        sol: None,
-        contrees: &[],
+        ..VIERGE
     },
-    Nation {
-        terre: USA,
-        mot: "usa",
-        nom: "USA",
-        avec_article: "les USA",
-        sceau: crate::portail::SCEAU_USA,
-        voile: crate::portail::VOILE_USA,
-        couleurs: [0x22408E, 0x4A78D0, 0xF4F6FF],
-        decalage: 0.5,
-        pret: true,
-        sol: Some(Sol { chunk: crate::usa::chunk, colonne: crate::usa::colonne, dessus: crate::usa::dessus, arbres: |p| crate::usa::contrees::terrain(p).arbres, habitant: crate::usa::betes::HABITANT, village: crate::usa::villages::chercher, boites: crate::usa::villages::boites, betes: crate::usa::villages::habitants }),
-        contrees: crate::usa::contrees::CONTREES,
-    },
+    crate::usa::NATION,
+    crate::suisse::NATION,
 ];
 
 /// La fiche de ce pays ; None pour un monde qui n'en est pas un (Yomi, Takamagahara, le monde d'un mod).
@@ -360,7 +472,7 @@ mod tests {
         let (base, usa) = (crate::gen::Seed::current(7), graine(crate::gen::Seed::current(7), USA));
         assert_eq!((graine(base, JAPON), usa.terre), (base, USA));
         assert!(usa.n != base.n && usa.full != base.full);
-        assert_eq!([JAPON, YOMI, TAKAMA, USA, 1000].map(ciel), [JAPON, JAPON, JAPON, USA, JAPON]);
+        assert_eq!([JAPON, YOMI, TAKAMA, USA, SUISSE, 1000].map(ciel), [JAPON, JAPON, JAPON, USA, SUISSE, JAPON]);
         assert!(!existe(ASTRAL) && !existe(1000) && sel(1000) != 0 && sel(1000) != sel(1001));
     }
 
@@ -400,6 +512,25 @@ mod tests {
             "d317a2330b58945a679cf993b5c9fb1a",
             "3fcd42bf4bc181b0624531036ece0ed2",
         ]);
+    }
+
+    /// Les tables des pays : leurs numeros ne bougent pas, ne se croisent pas, et chaque ligne sait son pays.
+    #[test]
+    fn les_tables_des_pays_ne_se_croisent_pas() {
+        use crate::registre::PAYS;
+        // Celles des USA commencent a `PAYS` : c'est la qu'elles sont dans les mondes enregistres.
+        let usa = nation(USA).unwrap();
+        assert_eq!((usa.betes[0].0, usa.metiers[0].0), (PAYS, PAYS));
+        assert!(usa.betes[0].1.len() >= 62 && usa.metiers[0].1.len() >= 16);
+        let (betes, metiers) = (Table::de(|n| n.betes), Table::de(|n| n.metiers));
+        for n in NATIONS {
+            let lignes = n.betes.iter().flat_map(|(d, l)| l.iter().enumerate().map(move |(k, b)| (d + k as u32, b)));
+            assert!(lignes.into_iter().all(|(e, b)| betes.ligne(e).is_some_and(|x| std::ptr::eq(x, b)) && betes.nation(e).is_some_and(|m| m.terre == n.terre)));
+            let lignes = n.metiers.iter().flat_map(|(d, l)| l.iter().enumerate().map(move |(k, b)| (d + k as u32, b)));
+            assert!(lignes.into_iter().all(|(e, b)| metiers.ligne(e).is_some_and(|x| std::ptr::eq(x, b))));
+        }
+        assert_eq!(betes.numeros().count(), NATIONS.iter().flat_map(|n| n.betes).map(|t| t.1.len()).sum::<usize>());
+        assert!(betes.ligne(0).is_none() && betes.ligne(PAYS - 1).is_none() && betes.ligne(PAYS + 0x8000).is_none());
     }
 
     /// Chaque pays disponible sort a parts egales, la meme graine donne le meme, et un pays choisi sort toujours.

@@ -100,7 +100,24 @@ Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits (sur 3
 
 Un **pays** est un monde relié aux autres par un portail. Sa fiche (`terre::Nation`, dans la liste `NATIONS`) dit son nom, son sceau, son voile, ses couleurs, son avance sur l'heure du Japon, son générateur, et s'il entre dans le tirage du pays de départ (fichier `pays_depart` de la partie). Attention aux mots : dans le code, `pays` désigne une contrée (un biome), `terre` un monde.
 
-Le contenu d'un pays tient dans son dossier (`shared/src/usa/` : régions, relief, contrées, arbres, mines, cultures, bêtes, recettes, métiers, villages). Sa fiche y mène par `Sol` : le générateur de chunk, la colonne, l'habitant, le village le plus proche, les boîtes bâties et leurs bêtes. Ses blocs et objets sont des lignes de `shared/src/apport.rs`, ajoutées à la fin ; ses noms écrits, dans `registre_noms.txt`. Une créature d'un pays reprend la conduite d'un genre du Japon (`kind`) et garde son propre numéro (`skin`). Un métier est un numéro de 32 bits : ceux du Japon d'abord, ceux d'un pays à partir de `PAYS`. Les textures sont peintes dans `client/src/pixel_usa.rs`, à la demande.
+Le contenu d'un pays tient dans son dossier (`shared/src/suisse/`, en chantier, et `shared/src/usa/` : régions, relief, contrées, arbres, mines, cultures, bêtes, recettes, métiers, villages). Sa fiche y mène par `Sol` : le générateur de chunk, la colonne, l'habitant, le village le plus proche, les boîtes bâties et leurs bêtes. Ses blocs et objets sont des lignes de `shared/src/apport.rs`, ajoutées à la fin ; ses noms écrits, dans `registre_noms.txt`. Une créature d'un pays reprend la conduite d'un genre du Japon (`kind`) et garde son propre numéro (`skin`). Un métier est un numéro de 32 bits : ceux du Japon d'abord, ceux d'un pays à partir de `PAYS`. Les textures sont peintes dans `client/src/pixel_usa.rs`, à la demande.
+
+**Le code commun ne nomme aucun pays** : il interroge la fiche. Ce qu'un pays ne dit pas prend la valeur de `terre::VIERGE`.
+
+| Ce que dit la fiche | Le code commun qui s'en sert |
+|---|---|
+| `betes`, `metiers` : des tranches de numéros, qui ne se croisent jamais | `shared/src/betes.rs`, `metiers.rs` |
+| `monnaie`, `niveaux` : un métier est payé dans la monnaie de son pays, changée un pour un | `shared/src/trade.rs` |
+| `sol.villages` : les sortes de villages et la façon de les poser | `shared/src/villages.rs` |
+| `coffres`, `recettes`, `cuit`, `roches` | `shared/src/gen.rs`, `craft.rs` |
+| `carnet`, `commune` (réunion, fêtes, cirque), `ciel` (tempêtes, couleurs) | `shared/src/carnet.rs`, `fetes.rs`, `ciel.rs` |
+| `nature`, `lignes`, `pont` : l'œuf, les poissons, les trains, l'arbre planté au loin | le serveur |
+
+Ce qui a besoin du serveur (naissances, légendes) est une ligne de `VIVANTS`, dans `server/src/pays.rs`. Trois essais gardent ces règles :
+
+- `aucun_pays_en_dur` refuse un nom de pays écrit dans le code commun du serveur ;
+- `les_usa_n_ont_pas_bouge` compare mille chunks, tous les villages et tous les lieux des USA à leur empreinte : un seul bloc changé, et il échoue ;
+- `aucun_echange_en_boucle_si_nombreux_que_soient_les_pays` cherche un commerce qui rapporterait sans fin, avec trois monnaies.
 
 Les portails entre pays (`shared/src/portail.rs`, `server/src/portail.rs`) vont par paires, gardées dans `portails.txt`. Un passage touche deux mondes et le sac du joueur : la sauvegarde qui suit écrit tout d'un seul tenant, à travers un journal (`disque::debut_ensemble`, fichiers `passage-<n>.journal`). Si le jeu se coupe au milieu, l'ouverture suivante reprend le journal : rien n'est perdu ni doublé.
 

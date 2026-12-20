@@ -4,18 +4,11 @@
 //!
 //! Ce qui touche aux nations et aux pages noires porte `relire: true` : ces lignes ne s'ecrivent dans aucun carnet tant que
 //! des lecteurs des nations ne les ont pas relues (voir `nations::OUVERTES`).
+use crate::carnet::{Carnet, Ligne};
 use crate::gen::Seed;
 use crate::items::Id;
 use std::collections::HashMap;
 use std::sync::OnceLock;
-
-pub struct Ligne {
-    /// Le mot de la chose (celui du registre), ou celui du lieu.
-    pub cle: &'static str,
-    /// En francais, en anglais, en japonais.
-    pub texte: [&'static str; 3],
-    pub relire: bool,
-}
 
 const fn l(cle: &'static str, fr: &'static str, en: &'static str, ja: &'static str) -> Ligne {
     Ligne { cle, texte: [fr, en, ja], relire: false }
@@ -515,10 +508,16 @@ pub fn rang(cle: &str) -> Option<usize> {
     R.get_or_init(|| LIGNES.iter().enumerate().map(|(k, l)| (l.cle, k)).collect()).get(cle).copied()
 }
 
-/// Une ligne qui peut s'ecrire aujourd'hui.
-pub fn visible(k: usize) -> bool {
-    LIGNES.get(k).is_some_and(|l| !l.relire || super::nations::ouvertes())
-}
+/// Le carnet d'Amerique, tel que le reste du jeu le lit.
+pub static CARNET: Carnet = Carnet {
+    lignes: LIGNES,
+    relues: super::nations::ouvertes,
+    rang,
+    de_la_chose: ligne_de,
+    de_la_bete: ligne_de_bete,
+    lieux: lieux_ici,
+    ascenseur: Some("gratte_ciel_vide"),
+};
 
 fn du_mot(mot: &str) -> Option<usize> {
     let mot = PAREILS.iter().find(|p| p.0 == mot).map_or(mot, |p| p.1);
@@ -552,14 +551,9 @@ pub fn ligne_de(id: Id) -> Option<usize> {
 
 /// La ligne d'une creature d'Amerique.
 pub fn ligne_de_bete(e: crate::mobs::Espece) -> Option<usize> {
-    let mot = super::betes::fiche(e)?.mot;
+    let mot = crate::betes::fiche(e)?.mot;
     // L'epouvantail du champ et celui qui marche : deux lignes.
     rang(if mot == "epouvantail" { "epouvantail_bete" } else { mot })
-}
-
-/// La ligne d'un lieu, par son mot.
-pub fn ligne_du_lieu(mot: &str) -> Option<usize> {
-    rang(mot)
 }
 
 /// Les mots des lieux ou l'on se tient : la contree, la ville, le petit lieu, la merveille, la grotte.
@@ -593,7 +587,7 @@ mod tests {
                 sans.push(format!("{id} {}", crate::items::name(id)));
             }
         }
-        sans.extend(super::super::betes::toutes().filter(|e| ligne_de_bete(*e).is_none()).map(|e| super::super::betes::fiche(e).unwrap().mot.to_string()));
+        sans.extend(crate::betes::de(crate::terre::USA).filter(|e| ligne_de_bete(*e).is_none()).map(|e| crate::betes::fiche(e).unwrap().mot.to_string()));
         sans.extend(super::super::contrees::CONTREES.iter().map(|c| c.mot).filter(|m| rang(m).is_none()).map(str::to_string));
         sans.extend(super::super::villages::SORTES.iter().map(|s| s.mot()).filter(|m| rang(m).is_none()));
         sans.extend(super::super::haltes::HALTES.iter().map(|h| h.sorte.mot()).filter(|m| rang(m).is_none()));
@@ -612,6 +606,6 @@ mod tests {
             assert!(rang(b).is_some() && rang(a).is_none(), "{a} -> {b}");
         }
         assert!(LIGNES.len() > 250);
-        assert!(super::super::nations::ouvertes() || !visible(rang("village_lakota").or(rang("campement_lakota")).unwrap()));
+        assert!(super::super::nations::ouvertes() || !CARNET.visible(rang("village_lakota").or(rang("campement_lakota")).unwrap()));
     }
 }

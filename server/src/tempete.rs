@@ -1,9 +1,10 @@
 //! Les tempetes d'Amerique cote serveur (lots T12 et T13) : la grele, le blizzard, l'orage geant, l'ouragan, les tornades
-//! et le grand geyser. Ce qu'il fait, et ou, se lit dans `shared::usa::ciel` : les joueurs le calculent aussi, et portent
+//! et le grand geyser. Ce qu'il fait, et ou, se lit dans `shared::ciel` : les joueurs le calculent aussi, et portent
 //! eux-memes leur corps ; ici, on porte les betes et les objets, on blesse, et l'on casse ce qui est sauvage.
 use super::*;
 use shared::blocks::*;
-use shared::usa::{ciel, merveilles};
+use shared::ciel;
+use shared::usa::merveilles;
 
 /// Au-dela, une tornade n'agite plus rien : personne ne la voit travailler.
 const PORTEE: f64 = 160.0;
@@ -15,7 +16,7 @@ impl Server {
             return ciel::Temps::default();
         }
         let p = shared::gen::pays_at(self.world.graine(), x, z);
-        ciel::temps(p, self.sky_kind(x, y, z) == meteo::Precip::Snow, self.weather.rain, self.weather.thunder && self.weather.rain, self.time, self.day)
+        ciel::temps(self.dim, p, self.sky_kind(x, y, z) == meteo::Precip::Snow, self.weather.rain, self.weather.thunder && self.weather.rain, self.time, self.day)
     }
 
     /// Ce point est-il dehors, sans rien au-dessus de lui ?
@@ -77,7 +78,7 @@ impl Server {
         let graine = self.world.graine();
         let mut tornades: Vec<ciel::Tornade> = Vec::new();
         for (_, p) in ici {
-            for t in ciel::tornades(graine, p.x, p.z, PORTEE, self.day, self.time) {
+            for t in ciel::tornades(self.dim, graine, p.x, p.z, PORTEE, self.day, self.time) {
                 if !tornades.contains(&t) && !self.tornades_domptees.contains(&t.grain) {
                     tornades.push(t);
                 }
@@ -154,7 +155,7 @@ impl Server {
         let graine = self.world.graine();
         let mut vus: Vec<[i32; 3]> = Vec::new();
         for (_, p) in ici {
-            vus.extend(merveilles::geyser_proche(graine, p.x as i32, p.z as i32, 128));
+            vus.extend(ciel::geyser(self.dim, graine, p.x as i32, p.z as i32, 128));
         }
         vus.sort_unstable();
         vus.dedup();

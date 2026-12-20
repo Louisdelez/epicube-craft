@@ -1,23 +1,15 @@
 //! Les airs que l'on joue au banjo, dans les fetes et sur la piste du cirque : des chansons d'Amerique tombees dans le
 //! domaine public. Une note : sa hauteur (0 a 24 demi-tons, comme un tambour de la maison), sa duree en croches.
 
-pub struct Air {
-    pub nom: &'static str,
-    /// Le nombre de ticks d'une croche.
-    pub pas: u64,
-    pub notes: &'static [(u8, u8)],
-}
+pub use crate::fetes::{Air, TU};
 
-/// Un silence.
-pub const TU: u8 = 99;
-
-pub const SAINTS: usize = 0;
-pub const YANKEE: usize = 1;
-pub const GRACE: usize = 2;
-pub const CLOCHES: usize = 3;
-pub const MATCH: usize = 4;
-pub const CLEMENTINE: usize = 5;
-pub const SIMPLE: usize = 6;
+pub static SAINTS: &Air = &AIRS[0];
+pub static YANKEE: &Air = &AIRS[1];
+pub static GRACE: &Air = &AIRS[2];
+pub static CLOCHES: &Air = &AIRS[3];
+pub static MATCH: &Air = &AIRS[4];
+pub static CLEMENTINE: &Air = &AIRS[5];
+pub static SIMPLE: &Air = &AIRS[6];
 
 pub static AIRS: [Air; 7] = [
     Air { nom: "When the Saints Go Marching In", pas: 5, notes: &[(13, 1), (17, 1), (18, 1), (20, 5), (13, 1), (17, 1), (18, 1), (20, 5), (13, 1), (17, 1), (18, 1), (20, 2), (17, 2), (13, 2), (17, 2), (15, 6), (17, 1), (15, 1), (13, 3), (13, 1), (17, 2), (20, 2), (20, 1), (18, 5), (17, 1), (18, 1), (20, 2), (17, 2), (13, 2), (15, 2), (13, 6)] },

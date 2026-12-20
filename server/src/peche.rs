@@ -64,9 +64,10 @@ impl Server {
         let wear = match h.state {
             HookState::Water if h.nibble > 0 => {
                 let mut catch = crate::farm::fishing_loot(&mut self.rng, luck);
-                // Dans les rivieres et les lacs d'Amerique, la moitie des prises sont du pays.
-                if matches!(catch.id, items::RAW_FISH | items::FUGU | items::NETTAIGYO) && self.dim == shared::terre::USA && !shared::gen::pays_at(self.world.graine(), h.pos.x.floor() as i32, h.pos.z.floor() as i32).is_ocean() {
-                    catch = Stack::new(if self.rng.range(0, 2) == 0 { shared::apport::POISSON_CHAT } else { shared::apport::ACHIGAN }, 1);
+                // Les rivieres et les lacs d'un pays ont leurs poissons.
+                let du_pays = shared::terre::nation(self.dim).map_or(&[][..], |n| n.nature.poissons);
+                if !du_pays.is_empty() && matches!(catch.id, items::RAW_FISH | items::FUGU | items::NETTAIGYO) && !shared::gen::pays_at(self.world.graine(), h.pos.x.floor() as i32, h.pos.z.floor() as i32).is_ocean() {
+                    catch = Stack::new(du_pays[self.rng.range(0, du_pays.len() as i32) as usize], 1);
                 }
                 self.peser_la_prise(id, &catch);
                 // La prise vole vers le pecheur (0,1 de l'ecart par tick, un peu vers le haut).

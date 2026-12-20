@@ -198,7 +198,7 @@ impl Server {
                     // Un chunk qu'on ne voit pas : dans le doute, elle vit.
                     None => return Some(r),
                     Some((KUZU_RACINE, _)) => return Some(r),
-                    Some((KUZU, _)) if (0..3).all(|k| (r[k] - p[k]).abs() <= 2 * plantes::portee_du_kuzu(shared::terre::USA)) && vus.insert(r) => file.push_back(r),
+                    Some((KUZU, _)) if (0..3).all(|k| (r[k] - p[k]).abs() <= 2 * plantes::KUZU_AU_LOIN) && vus.insert(r) => file.push_back(r),
                     _ => {}
                 }
             }

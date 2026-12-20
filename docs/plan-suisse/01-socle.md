@@ -2,6 +2,8 @@
 
 > Les USA ont payé les grandes fondations. Mais beaucoup de code dit encore « les USA » là où il devrait dire « un pays ». Le troisième pays est le bon moment pour le corriger : le quatrième en profitera aussi.
 
+> **Les lots F1 à F6 sont programmés** (20 décembre 2026). Les constats de la partie 2 sont ceux d'avant les travaux ; le code d'aujourd'hui est décrit dans [architecture.md](../architecture.md#mondes).
+
 ## 1. Ce qui est déjà prêt
 
 | Déjà fait | Où |
@@ -57,3 +59,13 @@ Relevé dans le code, essais mis à part :
 | **F6** | La Suisse provisoire : monde 5, sceau, voile, décalage d'heure, un relief nu, en chantier | F2, F5 | on y va depuis le Japon **et** depuis les USA, et on revient au bon portail ; elle ne sort pas au tirage |
 
 **À la fin de F6**, les essais existants passent tous, et le joueur du Japon ou des USA ne voit aucune différence.
+
+**Les choix faits en programmant :**
+
+- Les créatures et les métiers d'un pays sont des **tranches** de numéros. Celles des USA partent de 65 536, comme avant ; un pays peut en ouvrir une autre plus loin, et le jeu refuse de démarrer si deux se croisent.
+- Ce qui n'a pas d'état est dans `terre::Nation` ; ce qui fait agir le serveur est dans `server/src/pays.rs`.
+- Dans la mémoire des pays (`gens_usa.json`), les villages et les pages de carnet des USA gardent leur nom. Ceux des autres pays portent le mot du pays devant (`Nation::retenu`).
+- Le carnet s'ouvre à la page du pays où l'on est. S'il n'en a pas, il montre celui du premier pays qui en a un.
+- Le sceau suisse se fait d'un hōi-ban, de quatre lingots d'akagane et de quatre fils.
+- La Suisse provisoire n'a qu'une contrée, les collines cultivées : la première des 38, au numéro qu'elle gardera.
+- Les donjons n'ont pas de table commune : seuls les villages savent les poser. Elle viendra avec ceux de la Suisse (étape 5).

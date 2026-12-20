@@ -841,7 +841,7 @@ mod tests {
     }
 
     fn betes_mange(e: shared::mobs::Espece) -> items::Id {
-        shared::usa::betes::fiche(e).unwrap().mange[0]
+        shared::betes::fiche(e).unwrap().mange[0]
     }
 
     /// V10, V11 : chacune a son geste quand on l'approche.
@@ -1068,7 +1068,7 @@ mod tests {
             }
         }
         assert!(tristes.is_empty(), "elles s'ennuient la ou elles naissent :\n{}", tristes.join("\n"));
-        for e in shared::usa::betes::toutes().filter(|e| carac::propre(*e)) {
+        for e in shared::betes::toutes().filter(|e| carac::propre(*e)) {
             // Les rares paraissent d'eux-memes (voir `legendes`), les boss se meritent, les pirates gardent leur galion.
             if (CAVALIER..=PIRATE).contains(&e) {
                 continue;

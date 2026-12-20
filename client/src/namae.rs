@@ -341,6 +341,7 @@ const WORDS: &[(&str, &str, &str)] = &[
 /// Les adjectifs, qui suivent le nom en français : (français, anglais, japonais écrit devant le nom).
 const ADJS: &[(&str, &str, &str)] = &[
     ("américain", "American", "アメリカの"),
+    ("suisse", "Swiss", "スイスの"),
     ("japonais", "Japanese", "日本の"),
     ("blanc", "White", "白色の"),
     ("blanche", "White", "白色の"),
@@ -1586,7 +1587,7 @@ fn known() -> &'static HashSet<String> {
         for k in 0..=255u8 {
             set.insert(shared::ezu::explorer_name(k).to_string());
         }
-        for k in (0..=255).chain(shared::usa::betes::toutes()) {
+        for k in (0..=255).chain(shared::betes::toutes()) {
             let label = shared::mobs::label(k);
             let bare = ["un ", "une ", "des ", "le ", "la ", "l'"].iter().find_map(|a| label.strip_prefix(a)).unwrap_or(&label).to_string();
             set.insert(cap(&bare));

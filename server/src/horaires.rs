@@ -46,8 +46,9 @@ const VU: f64 = 320.0;
 pub(crate) const LUNE: u64 = 8;
 
 impl Server {
-    pub(crate) fn graine_usa(&self) -> Option<Seed> {
-        (self.dim == shared::terre::USA).then(|| self.world.graine())
+    /// La graine de ce pays, si des trains et des bateaux y suivent leur ligne.
+    fn graine_des_lignes(&self) -> Option<Seed> {
+        shared::terre::nation(self.dim).filter(|n| n.lignes).map(|_| self.world.graine())
     }
 
     /// Est-ce une nuit de pleine lune ?
@@ -62,7 +63,7 @@ impl Server {
 
     /// A chaque tick, apres les creatures.
     pub(crate) fn tick_horaires(&mut self) {
-        let Some(seed) = self.graine_usa() else { return };
+        let Some(seed) = self.graine_des_lignes() else { return };
         if self.tick % 40 == 7 {
             self.appeler_les_trains(seed);
         }
@@ -77,7 +78,7 @@ impl Server {
 
     /// Un rail vient d'etre pose en `p` : comble-t-il le trou d'une voie ?
     pub(crate) fn rail_pose(&mut self, id: u32, p: [i32; 3]) {
-        let Some(seed) = self.graine_usa() else { return };
+        let Some(seed) = self.graine_des_lignes() else { return };
         for v in voies::autour(seed, p[0], p[2], p[0], p[2]) {
             let Some(t) = v.rail(p).and_then(|i| v.trou(i)) else { continue };
             let [a, b] = v.manques[t];
@@ -99,7 +100,7 @@ impl Server {
                 continue;
             }
             self.vie.lignes.insert(v.nom);
-            let mots = v.villes.map(|s| shared::usa::villages::villes(seed, s[0], s[2], s[0], s[2]).first().map_or("une ville", |v| v.sorte.nom));
+            let mots = v.villes.map(|s| shared::villages::villes(seed, s[0], s[2], s[0], s[2]).first().map_or("une ville", |v| v.sorte.nom));
             for (p, pos) in self.presents() {
                 if pos.distance(Vec3::new(v.pts[a][0] as f64, v.pts[a][1] as f64, v.pts[a][2] as f64)) < VU {
                     self.info(p, &format!("La voie est réparée : le train relie de nouveau {} et {}.", mots[0], mots[1]));
@@ -363,7 +364,7 @@ mod tests {
         let mut srv = Server::new(7, None);
         srv.spawning = false;
         srv.enter(shared::terre::USA);
-        let seed = srv.graine_usa().expect("les USA");
+        let seed = srv.graine_des_lignes().expect("les USA");
         (srv, seed)
     }
 

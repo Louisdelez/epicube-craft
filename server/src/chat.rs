@@ -155,7 +155,9 @@ impl Server {
             }
             None => self.announce(&line, chat::SAY),
         }
-        self.ecouter(id, text);
+        if let Some(v) = self.clients.get(&id).and_then(|c| crate::pays::vivant(c.dim)) {
+            (v.ecouter)(self, id, text);
+        }
     }
 
     /// Une ligne tapee dans le chat.

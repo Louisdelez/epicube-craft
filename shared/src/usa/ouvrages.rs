@@ -1,45 +1,15 @@
 //! Ce que les gens d'Amerique batissent sous les yeux du joueur (lots H12 a H14) : le chapiteau du cirque, les batiments
 //! que la reunion du village vote, le decor des huit fetes. Le serveur pose ces blocs un par un, dans l'air seulement, et
 //! ne reprend que les siens (voir `server/src/commune.rs` et `server/src/fetes.rs`).
-use super::haltes;
-use super::villages::{self, Maquette, Village, MZ, X, Z};
+use super::airs;
+use super::villages::{self, Maquette, MZ, X, Z};
 use crate::apport::*;
 use crate::blocks::*;
-use crate::gen::Seed;
+use crate::fetes::{Commune, Fete, Jeu, Montage, BANJO_VOIX, CLOCHETTES, CUIVRE};
 use crate::util::hash;
 use crate::woods as w;
 
-/// Un bloc a poser : sa case dans le monde, lui, son etat.
-pub type Bloc = ([i32; 3], B, u8);
-
 const ROUGE: usize = 14;
-
-/// Les blocs d'une maquette posee la : `coin` est le plus petit coin de son emprise, `y` son sol. Du bas vers le haut, les
-/// blocs pleins avant ceux qui s'accrochent : on peut les poser dans cet ordre.
-pub fn blocs(q: &Maquette, coin: [i32; 2], y: i32, rot: u8) -> Vec<Bloc> {
-    let hi = [q.dim[0] - 1, q.dim[1] - 1, q.dim[2] - 1];
-    let t = crate::hinagata::transform(hi, 0, rot);
-    let o = [coin[0] - t[0].min(0), y, coin[1] - t[2].min(0)];
-    let mut v = Vec::new();
-    for y in 0..q.dim[1] {
-        for z in 0..q.dim[2] {
-            for x in 0..q.dim[0] {
-                let Some((b, m)) = q.case([x, y, z]).filter(|c| c.0 != AIR) else { continue };
-                let t = crate::hinagata::transform([x, y, z], 0, rot);
-                // Pas de butin dans ce qui se batit a la demande : un coffre y serait vide, on met un tonneau.
-                let b = if b == CHEST { TARU } else { b };
-                v.push(([o[0] + t[0], o[1] + t[1], o[2] + t[2]], b, crate::hinagata::turn_meta(b, m, 0, rot)));
-            }
-        }
-    }
-    v.sort_by_key(|(p, b, _)| (p[1], !opaque(*b), p[2], p[0]));
-    v
-}
-
-/// L'emprise au sol d'une maquette tournee.
-pub fn emprise(q: &Maquette, rot: u8) -> [i32; 2] {
-    if rot % 2 == 0 { [q.dim[0], q.dim[2]] } else { [q.dim[2], q.dim[0]] }
-}
 
 // ---------------------------------------------------------------------------------------------- le cirque
 
@@ -153,42 +123,6 @@ pub fn projet(k: usize, g: u32) -> Maquette {
     }
 }
 
-// --------------------------------------------------------------------------------------- ou le poser
-
-/// Un terrain libre au bord de ce village pour une emprise de `l` sur `p` : son plus petit coin et son sol. `sauf` : les
-/// rectangles deja pris. Le sol y est presque plat et sec ; rien du village, d'un lieu ou d'une voie ne s'y trouve.
-pub fn terrain_libre(seed: Seed, v: &Village, dim: [i32; 2], g: u32, sauf: &[[i32; 4]]) -> Option<([i32; 2], i32)> {
-    terrains_libres(seed, v, dim, g, sauf, 1).pop()
-}
-
-/// Les `n` meilleurs terrains libres, du meilleur au moins bon.
-pub fn terrains_libres(seed: Seed, v: &Village, [l, p]: [i32; 2], g: u32, sauf: &[[i32; 4]], n: usize) -> Vec<([i32; 2], i32)> {
-    let mut choix: Vec<([i32; 2], i32, i32)> = Vec::new();
-    for rayon in (24..=140).step_by(12) {
-        let pas = (rayon / 6).max(8);
-        for k in 0..pas {
-            let a = (k as f64 + (g % 16) as f64 / 16.0) / pas as f64 * std::f64::consts::TAU;
-            let c = [v.site[0] + (a.cos() * rayon as f64) as i32 - l / 2, v.site[2] + (a.sin() * rayon as f64) as i32 - p / 2];
-            let r = [c[0] - 2, c[1] - 2, c[0] + l + 1, c[1] + p + 1];
-            if sauf.iter().any(|s| s[0] <= r[2] && s[2] >= r[0] && s[1] <= r[3] && s[3] >= r[1]) {
-                continue;
-            }
-            let bord = (0..=4).flat_map(|i| (0..=4).map(move |j| (i, j))).map(|(i, j)| [r[0] + (r[2] - r[0]) * i / 4, r[1] + (r[3] - r[1]) * j / 4]);
-            if bord.clone().any(|[x, z]| v.tient(x, z, 1)) || super::voies::pres(seed, r) {
-                continue;
-            }
-            let hs: Vec<i32> = bord.map(|[x, z]| villages::sol_dresse(seed, v, x, z)).collect();
-            let (bas, haut) = (*hs.iter().min().unwrap(), *hs.iter().max().unwrap());
-            if bas <= seed.sea() || haut - bas > 4 {
-                continue;
-            }
-            choix.push((c, haut, (haut - bas) * 30 + rayon));
-        }
-    }
-    choix.sort_by_key(|c| (c.2, c.0));
-    choix.into_iter().filter(|(c, ..)| haltes::autour(seed, c[0] - 4, c[1] - 4, c[0] + l + 4, c[1] + p + 4).is_empty()).map(|(c, y, _)| (c, y)).take(n).collect()
-}
-
 // ------------------------------------------------------------------------------------------- les huit fetes
 
 pub const MARDI_GRAS: usize = 0;
@@ -200,21 +134,34 @@ pub const HALLOWEEN: usize = 5;
 pub const THANKSGIVING: usize = 6;
 pub const NOEL: usize = 7;
 
-/// Leur nom, dans l'ordre ou elles reviennent.
-pub const FETES: [&str; 8] = ["Mardi gras", "Foire du comté", "Juneteenth", "4 Juillet", "Fête des moissons", "Halloween", "Thanksgiving", "Noël"];
+/// Les huit, dans l'ordre ou elles reviennent : une pleine lune tous les huit jours.
+pub static FETES: [Fete; 8] = [
+    Fete { nom: "Mardi gras", mot: "Le défilé passe ! Des colliers pleuvent des balcons : attrapez-les.", dons: &[(COLLIER_PERLES, 1), (BEIGNETS, 2)], air: Some((airs::SAINTS, CUIVRE)), jeu: Jeu::Defile(COLLIER_PERLES), decor: |g| decor(MARDI_GRAS, g), memoire: None },
+    Fete { nom: "Foire du comté", mot: "Trois concours à la coupe : la plus grosse courge, la meilleure tarte, la plus belle vache.", dons: &[(POMME_AMOUR, 1)], air: Some((airs::MATCH, BANJO_VOIX)), jeu: Jeu::Foire, decor: |g| decor(FOIRE, g), memoire: None },
+    Fete { nom: "Juneteenth", mot: "On fête la liberté, dite au Texas le 19 juin 1865. La table est mise pour tous.", dons: &[(TRAVERS, 2), (SODA, 1)], air: Some((airs::SAINTS, CUIVRE)), jeu: Jeu::Repas, decor: |g| decor(JUNETEENTH, g), memoire: None },
+    Fete { nom: "4 Juillet", mot: "Fanfare et barbecue ; à la tombée du soir, levez les yeux.", dons: &[(HOT_DOG, 2)], air: Some((airs::YANKEE, CUIVRE)), jeu: Jeu::Artifice(&[14, 0, 11]), decor: |g| decor(QUATRE_JUILLET, g), memoire: None },
+    Fete { nom: "Fête des moissons", mot: "Maïs, haricot et courge ont poussé ensemble. Ce soir, on danse.", dons: &[(SOUPE_TROIS_SOEURS, 1)], air: Some((airs::CLEMENTINE, BANJO_VOIX)), jeu: Jeu::Repas, decor: |g| decor(MOISSONS, g), memoire: None },
+    // Halloween : le vent et les rires suffisent.
+    Fete { nom: "Halloween", mot: "Frappez aux portes : les habitants ont des bonbons. Gare aux monstres, ils se déguisent aussi.", dons: &[(BONBONS, 3)], air: None, jeu: Jeu::Masques, decor: |g| decor(HALLOWEEN, g), memoire: None },
+    Fete {
+        nom: "Thanksgiving",
+        mot: "La table est longue : asseyez-vous et partagez la dinde.",
+        dons: &[(DINDE_ROTIE, 1), (TARTE_COURGE, 1)],
+        air: Some((airs::SIMPLE, BANJO_VOIX)),
+        jeu: Jeu::Repas,
+        decor: |g| decor(THANKSGIVING, g),
+        // Ce que ce jour a de triste pour les Wampanoag : leur voix ne parle qu'une fois relue par eux (voir `nations`).
+        memoire: Some((super::nations::ouvertes, "Un voisin wampanoag vous dit : « Pour beaucoup des miens, ce jour est un jour de deuil. Nous étions là avant ce repas, et nous sommes encore là. »")),
+    },
+    Fete { nom: "Noël", mot: "Joyeux Noël ! Un paquet vous attend sous le sapin.", dons: &[(BONBONS, 4), (DOLLAR, 4)], air: Some((airs::CLOCHES, CLOCHETTES)), jeu: Jeu::Repas, decor: |g| decor(NOEL, g), memoire: None },
+];
 
-/// Une pleine lune, tous les huit jours ; huit fetes a tour de role.
-pub const ENTRE_FETES: u64 = 8;
+/// Ce que vivent les villes d'Amerique.
+pub static COMMUNE: Commune = Commune { projets: &PROJETS, projet, cirque: true, veillees: true, fetes: &FETES, entre_fetes: 8 };
 
-/// La fete de ce jour, s'il y en a une.
+/// Le rang de la fete de ce jour, s'il y en a une.
 pub fn fete(jour: u64) -> Option<usize> {
-    (jour > 0 && jour % ENTRE_FETES == 0).then(|| (jour / ENTRE_FETES % 8) as usize)
-}
-
-/// Un petit montage du decor : ou le poser autour du milieu de la place, et ses blocs, depuis le sol.
-pub struct Montage {
-    pub a: [i32; 2],
-    pub blocs: Vec<Bloc>,
+    COMMUNE.rang_de_la_fete(jour)
 }
 
 /// Un mat et son fanion de deux couleurs.
@@ -289,6 +236,8 @@ pub fn decor(f: usize, g: u32) -> Vec<Montage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gen::Seed;
+    use crate::villages::{blocs, emprise, terrain_libre};
 
     #[test]
     fn les_ouvrages_se_posent_de_bas_en_haut() {
@@ -317,11 +266,11 @@ mod tests {
         assert_eq!(vues, vec![1, 2, 3, 4, 5, 6, 7, 0]);
         for f in 0..8 {
             let d = decor(f, 9);
-            assert!(d.len() >= 7, "{}", FETES[f]);
+            assert!(d.len() >= 7, "{}", FETES[f].nom);
             // Rien sur la cloche du milieu.
             for m in &d {
                 for (p, ..) in m.blocs.iter().filter(|b| b.1 != SNOW_LAYER) {
-                    assert!((m.a[0] + p[0]).abs().max((m.a[1] + p[2]).abs()) >= 2, "{} {p:?}", FETES[f]);
+                    assert!((m.a[0] + p[0]).abs().max((m.a[1] + p[2]).abs()) >= 2, "{} {p:?}", FETES[f].nom);
                 }
             }
         }

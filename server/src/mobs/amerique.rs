@@ -14,7 +14,7 @@
 use super::*;
 use shared::apport::{CUIVRE_NATIF, MINERAI_TURQUOISE};
 use shared::gen::Pays;
-use shared::usa::betes::{self as betes, *};
+use shared::usa::betes::*;
 use shared::usa::contrees::*;
 
 /// (espece, poids, plus petit groupe, plus grand).
@@ -510,7 +510,7 @@ impl crate::tour::Tour<'_> {
 /// Ce que laisse une creature des USA : la table de sa fiche, plus Butin ; cuit si elle brulait ; un petit, rien ; un
 /// mouton, sa laine s'il l'a.
 pub(super) fn butin(m: &Mob, looting: i32, rng: &mut Rng) -> Option<Vec<Stack>> {
-    let f = betes::fiche(m.skin)?;
+    let f = shared::betes::fiche(m.skin)?;
     if m.age < 0.0 {
         return Some(Vec::new());
     }
@@ -532,12 +532,12 @@ pub(super) fn butin(m: &Mob, looting: i32, rng: &mut Rng) -> Option<Vec<Stack>> 
 impl Mob {
     /// L'espece qu'elle est : la sienne si c'est une creature de pays, sinon son genre.
     pub(crate) fn espece(&self) -> shared::mobs::Espece {
-        betes::espece(self.kind, self.skin)
+        shared::betes::espece(self.kind, self.skin)
     }
 
     /// Une creature de pays : elle ne s'arme pas, ne brule pas au soleil, ne chasse pas les villageois.
     pub(crate) fn de_pays(&self) -> bool {
-        betes::fiche(self.skin).is_some()
+        shared::betes::fiche(self.skin).is_some()
     }
 }
 
@@ -599,7 +599,7 @@ mod tests {
     fn les_cinq_betes_de_ferme() {
         for e in [VACHE, COCHON, MOUTON, POULE, DINDON] {
             let (mut srv, c) = prairie();
-            let mange = betes::fiche(e).unwrap().mange[0];
+            let mange = shared::betes::fiche(e).unwrap().mange[0];
             let _rx = joueur(&mut srv, c, Some(mange));
             let (a, b) = (nait(&mut srv, e, c + Vec3::X * 2.0), nait(&mut srv, e, c - Vec3::X * 2.0));
             assert_eq!((mob(&mut srv, a).espece(), mob(&mut srv, a).max_hp()), (e, mk::max_hp(e)));

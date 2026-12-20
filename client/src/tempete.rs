@@ -1,8 +1,9 @@
 //! Les tempetes d'Amerique a l'ecran (lots T12 et T13) : l'entonnoir d'une tornade, le jet du grand geyser, l'aurore, les
 //! grelons, la poussiere et la neige qui filent, et le vent sur le joueur. Tout se calcule de la graine, du jour et de
-//! l'heure (`shared::usa::ciel`) : le serveur n'envoie rien.
+//! l'heure (`shared::ciel`) : le serveur n'envoie rien.
 use super::*;
-use shared::usa::{ciel, merveilles};
+use shared::ciel;
+use shared::usa::merveilles;
 
 /// Ce que le client garde du temps qu'il fait autour de lui.
 #[derive(Default)]
@@ -73,8 +74,8 @@ impl App {
             let (x, z) = (ici[0].floor() as i32, ici[2].floor() as i32);
             let p = shared::gen::pays_at(g, x, z);
             let neige = shared::gen::precip_at(g, x, ici[1].floor() as i32, z) == 2;
-            self.tempete.cible = ciel::temps(p, neige, self.rain_on, self.thunder_on && self.rain_on, heure, jour);
-            self.tempete.geyser = merveilles::geyser_proche(g, x, z, 160);
+            self.tempete.cible = ciel::temps(self.dim, p, neige, self.rain_on, self.thunder_on && self.rain_on, heure, jour);
+            self.tempete.geyser = ciel::geyser(self.dim, g, x, z, 160);
         }
         let k = 1.0 - (-dt * 0.45).exp();
         self.tempete.temps = self.tempete.temps.vers(self.tempete.cible, k);
@@ -85,7 +86,7 @@ impl App {
         if self.thunder > 0.2 && self.thunder_on {
             let g = self.graine();
             let ici = self.abs(self.pos);
-            for t in ciel::tornades(g, ici[0], ici[2], 420.0, jour, heure) {
+            for t in ciel::tornades(self.dim, g, ici[0], ici[2], 420.0, jour, heure) {
                 if self.tempete.domptees.contains(&t.grain) {
                     continue;
                 }
@@ -164,8 +165,8 @@ impl App {
                 g.particles.push(Particle { pos: at, vel: vent * vite * k - Vec3::Y * tombe, life: vie, tile, grav: 0.0, tint: couleur(c, vie), var: 0, start: 0.0 });
             }
         };
-        if t.poussiere > 0.05 {
-            pose(self, 9.0 * t.poussiere, [176, 116, 62, 255], 11.0, 0.3, 0.9, tsubu::ASH);
+        if let Some(g) = ciel::ciel(self.dim).map(|c| c.teintes.grain).filter(|_| t.poussiere > 0.05) {
+            pose(self, 9.0 * t.poussiere, [g[0], g[1], g[2], 255], 11.0, 0.3, 0.9, tsubu::ASH);
         }
         if t.blizzard > 0.05 {
             pose(self, 16.0 * t.blizzard * self.rain, [255, 255, 255, 255], 13.0, 2.2, 0.8, tsubu::WHITE_ASH);
@@ -252,9 +253,7 @@ impl App {
     /// L'aurore : trois draperies vertes et roses, au nord, qui ondulent sans bruit.
     pub(crate) fn push_aurore(&self, out: &mut Vec<Vtx>, eye: Vec3) {
         let force = self.tempete.temps.aurore * (1.0 - self.rain);
-        if force < 0.02 {
-            return;
-        }
+        let Some(teintes) = ciel::ciel(self.dim).map(|c| c.teintes).filter(|_| force >= 0.02) else { return };
         let onde = |x: f32, k: f32| (x * 0.021 + self.clock * 0.05 + k * 2.0).sin() * 26.0 + (x * 0.057 - self.clock * 0.08 + k).sin() * 9.0;
         for k in 0..3 {
             let kf = k as f32;
@@ -269,7 +268,7 @@ impl App {
                 let (z0, z1) = (onde(x, kf), onde(x + pas, kf));
                 let a = (z1 - z0).atan2(pas);
                 let bas = Vec3::new(eye.x + x + pas / 2.0, eye.y + 104.0 + kf * 14.0, eye.z - 120.0 - kf * 46.0 + (z0 + z1) / 2.0);
-                for (h, haut, c, f) in [(0.0, 7.0, [0.30, 1.0, 0.55], 0.62), (14.0, 8.0, [0.22, 0.88, 0.62], 0.40), (30.0, 9.0, [0.40, 0.50, 0.92], 0.22), (48.0, 10.0, [0.76, 0.32, 0.80], 0.10)] {
+                for (h, haut, c, f) in [(0.0, 7.0, teintes.aurore[0], 0.62), (14.0, 8.0, teintes.aurore[1], 0.40), (30.0, 9.0, teintes.aurore[2], 0.22), (48.0, 10.0, teintes.aurore[3], 0.10)] {
                     push_box(out, bas + Vec3::Y * h, yaw_basis(-a), Vec3::ZERO, Vec3::new(pas * 0.52, haut, 0.2), teinte(c, f * eclat * force), Tex::Flat, [0, 0, 255, 0]);
                 }
             }

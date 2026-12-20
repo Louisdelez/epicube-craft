@@ -26,6 +26,7 @@
 //! - un monstre a plus de 128 blocs de tout joueur disparait ; au-dela de 32, une fois reste 600 ticks sans
 //!   joueur proche, une chance sur 800 par tick ; les animaux restent. En paisible, les monstres s'en vont.
 use super::*;
+use crate::pays::vivant;
 use shared::blocks::*;
 use shared::mobs as mk;
 
@@ -60,7 +61,7 @@ fn soul_charged(kind: shared::mobs::Espece) -> bool {
     matches!(kind, mk::SKELETON | mk::SHADE | mk::OKUBI)
 }
 
-/// Les listes des pays (voir `mobs::amerique`).
+/// Les listes des pays (voir `pays::Vivant`).
 fn entrees(v: Vec<crate::mobs::amerique::Naissance>) -> Vec<Entry> {
     v.into_iter().map(|(kind, weight, min, max)| Entry { kind, weight, min, max }).collect()
 }
@@ -169,7 +170,7 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
 fn creatures_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     let pays = shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8);
     if pays.fiche().is_some() {
-        return entrees(crate::mobs::amerique::betes_de(pays));
+        return vivant(seed.terre).map_or(vec![], |v| entrees((v.betes)(pays)));
     }
     // Generation 2 : les animaux de chaque pays, comme ceux de son biome dans Minecraft.
     if seed.deep() {
@@ -357,7 +358,7 @@ fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     // L'ile des shiitake : aucun monstre (MushroomFields n'en a pas).
     let pays = shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8);
     if pays.fiche().is_some() {
-        return entrees(crate::mobs::amerique::monstres_de(pays));
+        return vivant(seed.terre).map_or(vec![], |v| entrees((v.monstres)(pays)));
     }
     if seed.deep() && pays == shared::gen::Pays::MushroomFields {
         return vec![];
@@ -477,8 +478,8 @@ impl Server {
             self.cat_spawner();
             self.makura_spawner();
         }
-        if self.dim == shared::terre::USA {
-            self.suivi_des_bisons();
+        if let Some(v) = vivant(self.dim) {
+            (v.suivi)(self);
         }
         let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         if players.is_empty() {
@@ -543,7 +544,7 @@ impl Server {
             }
             return;
         }
-        // Les USA : leurs betes et leurs creatures a eux (voir `mobs::amerique`).
+        // Un pays a ses betes et ses creatures a lui (voir `pays`).
         if shared::terre::sol(self.dim).is_some() {
             for key in chunks {
                 if hostile_on && monsters < monster_cap {
@@ -556,8 +557,8 @@ impl Server {
                 }
                 // Ses eaux, puis ses airs.
                 let pays = shared::gen::pays_at(self.world.graine(), key.0 * 16 + 8, key.1 * 16 + 8);
-                if swimmers < water_cap || fish < fish_cap {
-                    let (nageuses, poissons) = crate::mobs::amerique::eaux_de(pays);
+                if let Some(v) = vivant(self.dim).filter(|_| swimmers < water_cap || fish < fish_cap) {
+                    let (nageuses, poissons) = (v.eaux)(pays);
                     if swimmers < water_cap {
                         swimmers += self.spawn_in_water(key, &entrees(nageuses), &players, &mut budget);
                     }
@@ -605,7 +606,7 @@ impl Server {
         if self.weather.rain {
             return 0;
         }
-        let list = crate::mobs::amerique::volantes_de(pays, self.is_day());
+        let list = vivant(self.dim).map_or(vec![], |v| (v.volantes)(pays, self.is_day()));
         let mut born = 0;
         for (espece, part, groupe, haut) in list {
             if !self.rng.chance(part) {
@@ -729,8 +730,8 @@ impl Server {
         let seed = self.world.graine();
         let cave = (self.dim == shared::terre::JAPON && monster && seed.deep()).then(|| cave_monsters(seed, [x, y, z], top)).flatten();
         let list = cave.as_deref().unwrap_or(list);
-        // Sous terre aux USA : ceux du fond.
-        let fond = (self.dim == shared::terre::USA && monster && y < top - 8).then(|| entrees(crate::mobs::amerique::monstres_du_fond()));
+        // Sous terre, ailleurs : ceux du fond de ce pays.
+        let fond = vivant(self.dim).filter(|_| monster && y < top - 8).map(|v| entrees((v.fond)()));
         let list = fond.as_deref().unwrap_or(list);
         // Dans la cabane de la yamauba, seule la yamauba nait (spawn_overrides de la cabane de la sorciere).
         let witch = [Entry { kind: mk::YAMAUBA, weight: 1, min: 1, max: 1 }];
@@ -1061,11 +1062,12 @@ impl Server {
         self.world.get([pos.x.floor() as i32, pos.y.floor() as i32, pos.z.floor() as i32]).is_some_and(|(b, m)| herbe(b, m)) && !shared::physics::d::overlaps(&self.world, pos, hw, h)
     }
 
-    /// Les animaux d'un chunk : sans les bisons, la ou on les a trop chasses.
+    /// Les animaux d'un chunk : sans ceux qu'on y a trop chasses.
     fn betes_du_chunk(&self, key: (i32, i32)) -> Vec<Entry> {
         let mut list = creatures_of(self.world.graine(), key);
-        if list.iter().any(|e| e.kind == shared::usa::betes::BISON) && self.sans_bisons(Vec3::new(key.0 as f64 * 16.0 + 8.0, 0.0, key.1 as f64 * 16.0 + 8.0)) {
-            list.retain(|e| e.kind != shared::usa::betes::BISON);
+        if let Some(v) = vivant(self.dim) {
+            let ici = Vec3::new(key.0 as f64 * 16.0 + 8.0, 0.0, key.1 as f64 * 16.0 + 8.0);
+            list.retain(|e| !(v.partie)(self, e.kind, ici));
         }
         list
     }

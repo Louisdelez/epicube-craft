@@ -4,11 +4,10 @@
 //! dont le serveur lui prete les gestes ; ce qui lui est propre est dans `server::mobs::amerique`. C'est le meme
 //! mecanisme que les creatures des mods (`mods::MobDef`) : elles passent d'un monde a l'autre comme les autres.
 use crate::apport::*;
+use crate::betes::Bete;
 use crate::items::{self, Id};
 use crate::mobs::{self as mk, Espece};
-use crate::mods::MobDef;
 use crate::registre::PAYS;
-use std::sync::OnceLock;
 
 pub const VACHE: Espece = PAYS;
 pub const COCHON: Espece = PAYS + 1;
@@ -75,26 +74,7 @@ pub const BALEINE_BLANCHE: Espece = PAYS + 59;
 pub const MARTEAU_VAPEUR: Espece = PAYS + 60;
 pub const PIRATE: Espece = PAYS + 61;
 
-/// Une creature de pays. La table ne fait que s'allonger : son rang est son numero.
-pub struct Bete {
-    /// Le mot de `/invoquer`.
-    pub mot: &'static str,
-    /// Son nom, avec son article.
-    pub nom: &'static str,
-    pub base: Espece,
-    pub hp: f64,
-    /// Son coup (0 : celui de sa base).
-    pub degats: f64,
-    /// Son pas par rapport a celui de sa base.
-    pub pas: f64,
-    /// Demi-largeur et hauteur de son corps.
-    pub taille: (f64, f64),
-    /// Ce qu'elle laisse : (objet, minimum, maximum).
-    pub butin: &'static [(Id, u8, u8)],
-    /// Ce qu'elle mange en plus de ce que mange sa base.
-    pub mange: &'static [Id],
-}
-
+/// La table ne fait que s'allonger : le rang d'une ligne est son numero, a partir de `PAYS`.
 pub static BETES: &[Bete] = &[
     Bete { mot: "vache_longhorn", nom: "une vache longhorn", base: mk::COW, hp: 10.0, degats: 0.0, pas: 0.95, taille: (0.45, 1.4), butin: &[(BOEUF_CRU, 1, 3), (items::LEATHER, 0, 2)], mange: &[GERBE_BLE, EPI_MAIS] },
     Bete { mot: "cochon", nom: "un cochon", base: mk::PIG, hp: 10.0, degats: 0.0, pas: 1.0, taille: (0.45, 0.9), butin: &[(PORC_CRU, 1, 3)], mange: &[TOPINAMBOUR_TUBERCULE, COURGE_FRUIT, EPI_MAIS] },
@@ -164,72 +144,3 @@ pub static BETES: &[Bete] = &[
     Bete { mot: "marteau_a_vapeur", nom: "le Marteau à vapeur", base: mk::ZOMBIE, hp: 300.0, degats: 9.0, pas: 1.0, taille: (1.1, 3.0), butin: &[(items::IRON_INGOT, 8, 16), (items::COAL, 4, 12)], mange: &[] },
     Bete { mot: "pirate_noye", nom: "un pirate noyé", base: mk::FUNAYUREI, hp: 24.0, degats: 4.0, pas: 1.05, taille: (0.3, 1.95), butin: &[(items::GOLD_NUGGET, 0, 4), (items::ROTTEN, 0, 1)], mange: &[] },
 ];
-
-/// La fiche d'une creature de pays.
-pub fn fiche(e: Espece) -> Option<&'static Bete> {
-    BETES.get(e.checked_sub(PAYS)? as usize)
-}
-
-/// Les numeros des creatures de pays.
-pub fn toutes() -> impl Iterator<Item = Espece> {
-    (0..BETES.len() as u32).map(|k| PAYS + k)
-}
-
-/// La meme, comme une creature de mod : ce que le serveur et l'ecran savent deja faire vivre.
-pub fn def(e: Espece) -> Option<&'static MobDef> {
-    static DEFS: OnceLock<Vec<MobDef>> = OnceLock::new();
-    DEFS.get_or_init(|| {
-        toutes()
-            .zip(BETES)
-            .map(|(id, b)| MobDef {
-                id,
-                key: b.mot.to_string(),
-                name: b.nom.to_string(),
-                base: b.base,
-                hp: b.hp as f32,
-                damage: b.degats as f32,
-                scale: 1.0,
-                color: [255; 3],
-                rarity: 0.0,
-                loot: b.butin.to_vec(),
-                model: String::new(),
-            })
-            .collect()
-    })
-    .get(e.checked_sub(PAYS)? as usize)
-}
-
-/// L'espece qu'est une creature : la sienne si c'est une creature de pays, sinon son genre.
-pub fn espece(kind: Espece, skin: u32) -> Espece {
-    if fiche(skin).is_some() {
-        skin
-    } else {
-        kind
-    }
-}
-
-/// Ce qu'elle mange (et qui l'attire) en plus de ce que mange sa base.
-pub fn mange(e: Espece, id: Id) -> bool {
-    fiche(e).is_some_and(|b| b.mange.contains(&id))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn chaque_bete_a_sa_fiche() {
-        let mut mots = std::collections::HashSet::new();
-        for e in toutes() {
-            let (b, d) = (fiche(e).unwrap(), def(e).unwrap());
-            assert!(mots.insert(b.mot) && !b.mot.contains(' '));
-            assert_eq!((d.id, d.base), (e, b.base));
-            assert_eq!((mk::max_hp(e), mk::size(e), mk::label(e).as_str()), (b.hp, b.taille, b.nom));
-            assert_eq!(mk::hostile(e), mk::hostile(b.base));
-            assert_eq!(crate::commands::mob_from(b.mot), Some(e));
-            assert_eq!(crate::commands::mob_word(e), b.mot);
-            assert_eq!(crate::mods::with_mob(e, |d| d.base), Some(b.base));
-        }
-        assert!(fiche(0).is_none() && fiche(PAYS + BETES.len() as u32).is_none() && espece(mk::COW, 0) == mk::COW);
-    }
-}

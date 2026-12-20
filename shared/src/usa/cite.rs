@@ -15,6 +15,8 @@ use std::rc::Rc;
 /// La ville s'etend a `DEMI` blocs de son centre ; le terrain la rejoint en `PENTE` blocs.
 pub const DEMI: i32 = 79;
 pub const PENTE: i32 = 26;
+/// Son plan, pour le moteur des villages.
+pub(super) static PLAN: Quadrillage = Quadrillage { demi: DEMI, pente: PENTE, rue };
 /// D'une avenue a la suivante, et la largeur d'un pave.
 const PAS: i32 = 38;
 const PAVE: i32 = 27;

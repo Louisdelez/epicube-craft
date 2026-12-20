@@ -237,7 +237,7 @@ mod tests {
         for (mot, kind) in crate::commands::MOBS {
             v.push((Sorte::Creature, kind, mot.to_string()));
         }
-        for (e, b) in crate::usa::betes::toutes().zip(crate::usa::betes::BETES) {
+        for (e, b) in crate::betes::toutes().filter_map(|e| Some((e, crate::betes::fiche(e)?))) {
             v.push((Sorte::Creature, e, b.mot.to_string()));
         }
         // Ce qui s'accroche aux murs n'a pas de nom de commande ; il se garde dans les mondes comme une creature.

@@ -489,7 +489,7 @@ fn geste_usa(pitch: u8) -> Option<&'static str> {
 
 /// La voix a elle d'une bete d'Amerique, si elle est generee : `usa_<mot>_<cri, blesse, mort>`.
 fn voix_usa(e: shared::mobs::Espece, quoi: &str) -> Option<String> {
-    let mot = shared::usa::betes::fiche(e)?.mot;
+    let mot = shared::betes::fiche(e)?.mot;
     Some(format!("usa_{mot}_{quoi}")).filter(|n| audio::has(n))
 }
 

@@ -60,7 +60,7 @@ const FAMILIES: [Id; 18] = {
 /// Les membres de `ANY_STONE`.
 fn stones() -> Vec<Id> {
     use crate::ishi;
-    [COBBLE as Id, ishi::block(ishi::ARDOISE_MURAILLE) as Id, ishi::block(ishi::SUMI) as Id].into_iter().chain(crate::usa::recettes::ROCHES.iter().map(|k| ishi::block(*k) as Id)).collect()
+    [COBBLE as Id, ishi::block(ishi::ARDOISE_MURAILLE) as Id, ishi::block(ishi::SUMI) as Id].into_iter().chain(crate::terre::NATIONS.iter().flat_map(|n| n.roches).map(|k| ishi::block(*k) as Id)).collect()
 }
 
 /// L'essence d'une famille `LOGS_OF`.
@@ -700,7 +700,9 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["H", "H"], &[('H', slab as Id)], mat as Id, 1);
         }
         stone_recipes(&mut v);
-        crate::usa::recettes::toutes(&mut v);
+        for n in crate::terre::NATIONS {
+            (n.recettes)(&mut v);
+        }
         // La menuiserie de chaque essence, taillee dans ses seules planches : le demi-plancher et les marches ; le
         // kakine (quatre planches autour de deux batons en donnent trois) ; le kido (quatre batons autour de deux
         // planches).
@@ -1109,6 +1111,7 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["APA", "PRP", "APA"], &[('A', COPPER_INGOT), ('P', crate::ishi::block(crate::ishi::LISSE) as Id), ('R', VOLT_DUST)], crate::portail::PASSAGE as Id, 4);
     add(v, &["FAF", "AHA", "FAF"], &[('F', FEATHER), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_USA, 1);
     add(v, &["RAR", "AHA", "RAR"], &[('R', VOLT_DUST), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_JAPON, 1);
+    add(v, &["SAS", "AHA", "SAS"], &[('S', STRING), ('A', COPPER_INGOT), ('H', HOIBAN)], crate::portail::SCEAU_SUISSE, 1);
     add(v, &["SSS", "SIS", "SSS"], &[('S', crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE) as Id), ('I', IRON_INGOT)], crate::hoiban::JISHAKU as Id, 1);
     // Le palais de Ryugu (D15b) : quatre eclats en carre, neuf, huit autour d'une teinture noire ; la lanterne.
     square(v, RYUGU_KAKERA, b(RYUGU), 1);
@@ -1183,7 +1186,7 @@ pub fn smelt(id: Id) -> Option<Id> {
     if let Some(n) = nugget_of(id) {
         return Some(n);
     }
-    if let Some(r) = crate::usa::recettes::cuit(id) {
+    if let Some(r) = crate::terre::NATIONS.iter().find_map(|n| (n.cuit)(id)) {
         return Some(r);
     }
     Some(match id {

@@ -106,10 +106,13 @@ pub fn chance(b: B) -> f64 {
     }
 }
 
+/// Jusqu'ou il court hors du Japon, ou rien ne le mange.
+pub const KUZU_AU_LOIN: i32 = 32;
+
 /// La distance ou le kuzu s'arrete, en blocs depuis sa racine : sage au Japon, chez lui ; envahissant dans le Sud des
 /// USA, ou on l'a seme en 1876 et ou rien ne l'arretait.
 pub fn portee_du_kuzu(dim: crate::terre::Terre) -> i32 {
-    if dim == crate::terre::JAPON { 3 } else { 32 }
+    if dim == crate::terre::JAPON { 3 } else { KUZU_AU_LOIN }
 }
 
 /// Ce que le kuzu laisse libre : les coffres, les fours, les portes et les panneaux.

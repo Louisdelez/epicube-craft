@@ -3,6 +3,7 @@
 use crate::atlas::{Img, AT};
 use crate::models::{b, eyes, feet, legs, pair, pair_r, r, Col, Model, Raw, BLACK, CELL, WHITE};
 use shared::mobs::Espece;
+use shared::betes::fiche;
 use shared::usa::betes::*;
 use std::collections::HashMap;
 
@@ -322,7 +323,7 @@ fn habitant(v: &mut Vec<Raw>) {
 /// Ce que porte l'habitant de son metier : le tablier ou le gilet, le ruban de son chapeau, son insigne de niveau, dans
 /// le repere de son modele. `kasa` : il est du Japon, son chapeau est plus haut.
 pub fn atours(metier: shared::trade::Metier, niveau: u8, kasa: bool) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
-    let Some(f) = shared::usa::metiers::fiche(metier) else { return vec![] };
+    let Some(f) = shared::metiers::fiche(metier) else { return vec![] };
     let insigne = [[140, 140, 140], [220, 220, 224], [240, 200, 60], [60, 200, 110], [100, 230, 230]][(niveau.clamp(1, 5) - 1) as usize];
     let ruban = if kasa { ([0.0, 2.02, 0.0], [0.245, 0.02, 0.245]) } else { ([0.0, 1.905, 0.0], [0.206, 0.022, 0.196]) };
     vec![([0.0, 0.98, 0.16], [0.2, 0.28, 0.008], f.tenue[0]), ([0.0, 1.27, 0.162], [0.11, 0.03, 0.008], f.tenue[0]), (ruban.0, ruban.1, f.tenue[1]), ([0.17, 1.3, 0.164], [0.035, 0.035, 0.008], insigne)]
@@ -377,6 +378,7 @@ pub fn fantome(e: Espece) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::betes::toutes;
     use glam::Vec3;
 
     /// Chaque creature de pays a son modele, qui tient dans sa case et dans la hauteur de son corps.

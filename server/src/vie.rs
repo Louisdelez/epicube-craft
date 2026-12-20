@@ -1,5 +1,6 @@
-//! La memoire du pays des USA : ce que les joueurs y ont fait et que le plan du monde ne sait pas. Un seul fichier,
-//! `gens_usa.json`, a cote du monde ; un champ nouveau s'ajoute sans rien casser.
+//! La memoire des pays : ce que les joueurs y ont fait et que le plan du monde ne sait pas. Un seul fichier, a cote du
+//! monde, qui garde son nom du temps ou les USA etaient seuls ; un champ nouveau s'ajoute sans rien casser. Un village
+//! s'y trouve sous le nom que lui donne `commune::cle`.
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,7 +39,7 @@ pub(crate) struct Vie {
     pub contes: BTreeMap<String, u64>,
     pub manzos: BTreeSet<String>,
     pub quetes: BTreeMap<String, BTreeMap<u8, Quete>>,
-    /// Ce que chacun a decouvert (H17) : les cles de `shared::usa::carnet`.
+    /// Ce que chacun a decouvert (H17) : les cles de `shared::carnet`.
     pub carnets: BTreeMap<String, BTreeSet<String>>,
     /// Les objets de legende deja donnes a chacun (O9), et le jour ou le Marteau de chaque tunnel est tombe (V19).
     pub legendes: BTreeMap<String, BTreeSet<String>>,
@@ -71,7 +72,7 @@ pub(crate) struct Pose {
     pub jour: u64,
     pub rect: [i32; 4],
     pub y: i32,
-    pub blocs: Vec<shared::usa::ouvrages::Bloc>,
+    pub blocs: Vec<shared::villages::Bloc>,
 }
 
 /// Le vote d'un village : les trois projets, la voix de chaque joueur (le projet).

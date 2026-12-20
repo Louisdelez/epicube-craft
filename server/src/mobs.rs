@@ -919,7 +919,7 @@ impl Server {
     /// batie sur ce genre, selon la rarete que le mod a fixee.
     pub(crate) fn spawn_mob(&mut self, kind: shared::mobs::Espece, pos: Vec3, age: f64, hp: f64) {
         // Une creature de pays : son genre, sous sa forme a elle.
-        if let Some(b) = shared::usa::betes::fiche(kind) {
+        if let Some(b) = shared::betes::fiche(kind) {
             let id = self.next_drop;
             self.spawn_skin(b.base, kind, pos, age, hp);
             // L'habitant d'un pays sait d'ou il vient : ses metiers et ses offres en dependent.
@@ -1877,7 +1877,7 @@ impl Server {
                     }
                     m.ride.damage = (m.ride.damage - 1.0).max(0.0);
                     let keys = drivers.get(&m.id).map(|d| d.1);
-                    crate::croisees::ballon(&ile.srv.world, m, keys, shared::usa::ciel::rose(ile.srv.day, ile.srv.time));
+                    crate::croisees::ballon(&ile.srv.world, m, keys, shared::ciel::rose(ile.srv.day, ile.srv.time));
                     let feu = keys.is_some_and(|k| k & shared::proto::steer::UP != 0) as i16;
                     if feu != m.ride.shown {
                         m.ride.shown = feu;
@@ -5247,10 +5247,11 @@ impl Server {
         for (p, meta) in steles {
             let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
             let watched = self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && Vec3::from(c.pos).distance(at) < 16.0);
+            let gardien = |d, k| shared::betes::gardien(d, u8::try_from(k).ok()?).filter(|e| mk::hostile(*e));
             // Des oni a la surface, des samourais squelettes a Yomi, des yurei a Takamagahara.
             let kind = match (meta, self.dim) {
-                // En Amerique, la stele dit le rang de sa creature (voir `usa::donjons`).
-                (k, shared::terre::USA) if shared::usa::donjons::gardien(k as u8).is_some_and(mk::hostile) => shared::usa::donjons::gardien(k as u8).unwrap(),
+                // Dans un pays, la stele dit le rang de sa creature dans la table du pays (voir `betes::stele`).
+                (k, d) if gardien(d, k).is_some() => gardien(d, k).unwrap_or(mk::ZOMBIE),
                 (k, _) if k != 0 && mk::hostile(k) => k,
                 (_, shared::terre::YOMI) => mk::SKELETON,
                 (_, shared::terre::TAKAMA) => mk::SHADE,

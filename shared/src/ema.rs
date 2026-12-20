@@ -30,7 +30,7 @@ pub const END: Id = FIRST + KINDS.len() as Id;
 
 /// Toutes les creatures qui ont un ema : celles de `KINDS`, puis l'ittan-momen (G10).
 pub fn all_kinds() -> impl Iterator<Item = mk::Espece> {
-    KINDS.iter().copied().chain([ITTAN_MOMEN]).chain(crate::usa::betes::toutes())
+    KINDS.iter().copied().chain([ITTAN_MOMEN]).chain(crate::betes::toutes())
 }
 
 /// La creature d'un ema.
@@ -50,7 +50,7 @@ pub fn ema(kind: crate::mobs::Espece) -> Option<Id> {
     if kind == ITTAN_MOMEN {
         return Some(crate::momen::EMA);
     }
-    if crate::usa::betes::fiche(kind).is_some() {
+    if crate::betes::fiche(kind).is_some() {
         return Some(crate::apport::EMAS + kind - crate::registre::PAYS);
     }
     KINDS.iter().position(|k| *k == kind).map(|i| FIRST + i as Id)

@@ -87,6 +87,7 @@ mod bonsho;
 mod shinbitsu;
 mod meteo;
 mod naissance;
+mod pays;
 mod peche;
 mod mobs;
 mod tour;
@@ -7717,7 +7718,7 @@ impl Server {
         crate::chrono::mark("tick_horaires");
         self.tick_commune();
         self.tick_contes();
-        self.tick_legendes();
+        self.tick_du_pays();
         self.tick_jeux();
         crate::chrono::mark("tick_commune");
         self.cram();

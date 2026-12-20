@@ -478,12 +478,12 @@ pub fn hour_from(word: &str) -> Option<f64> {
 
 /// Le mot d'une creature (celui de `/invoquer`), ou « creature ».
 pub fn mob_word(kind: crate::mobs::Espece) -> &'static str {
-    MOBS.iter().find(|m| m.1 == kind).map(|m| m.0).or_else(|| crate::usa::betes::fiche(kind).map(|b| b.mot)).unwrap_or("creature")
+    MOBS.iter().find(|m| m.1 == kind).map(|m| m.0).or_else(|| crate::betes::fiche(kind).map(|b| b.mot)).unwrap_or("creature")
 }
 
 pub fn mob_from(word: &str) -> Option<crate::mobs::Espece> {
     let word = plain(word);
-    MOBS.iter().find(|m| m.0 == word).map(|m| m.1).or_else(|| crate::usa::betes::toutes().find(|e| crate::usa::betes::fiche(*e).is_some_and(|b| b.mot == word))).or(match word.as_str() {
+    MOBS.iter().find(|m| m.0 == word).map(|m| m.1).or_else(|| crate::betes::toutes().find(|e| crate::betes::fiche(*e).is_some_and(|b| b.mot == word))).or(match word.as_str() {
         // G17 : les entites techniques gardent aussi leur nom de Minecraft, que les cartes ecrivent partout.
         "marker" => Some(mk::SHIRUSHI),
         "interaction" => Some(mk::SAWARI),
@@ -516,7 +516,7 @@ fn options(arg: Arg, players: &[String]) -> Vec<String> {
         Arg::Block => crate::blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).map(item_word).collect(),
         Arg::Rule => crate::gamerules::DEFS.iter().map(|d| d.key.to_string()).collect(),
         Arg::Coord => vec!["~".to_string()],
-        Arg::Mob => MOBS.iter().map(|m| m.0.to_string()).chain(crate::usa::betes::BETES.iter().map(|b| b.mot.to_string())).collect(),
+        Arg::Mob => MOBS.iter().map(|m| m.0.to_string()).chain(crate::betes::toutes().filter_map(crate::betes::fiche).map(|b| b.mot.to_string())).collect(),
         Arg::Weather => own(&WEATHERS),
         Arg::Effect => std::iter::once("retirer".to_string()).chain(crate::effects::DEFS.iter().map(|d| d.key.to_string())).collect(),
         Arg::Place => players.to_vec(),

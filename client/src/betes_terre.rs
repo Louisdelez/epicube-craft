@@ -798,6 +798,7 @@ impl Pose {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::betes::{fiche, toutes};
 
     /// Toutes ont un modele ; aucune posture n'envoie une piece loin du corps.
     #[test]

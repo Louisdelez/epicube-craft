@@ -45,8 +45,8 @@ impl Server {
         self.sound(pos, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
         self.move_ent(crate::ordres::Ent::Player(id), [q[0] as f64 + 0.5, q[1] as f64 + 1.0, q[2] as f64 + 0.5], dim, None);
         self.sound(q, shared::proto::sound::BLOC, shared::proto::sound::BLOC_COMPOST_VIDE);
-        if dim == shared::terre::USA {
-            self.decouvrir_mot(id, "gratte_ciel_vide");
+        if let Some(mot) = shared::terre::nation(dim).and_then(|n| n.carnet?.ascenseur) {
+            self.decouvrir_mot(id, mot);
         }
         true
     }
@@ -62,16 +62,17 @@ impl Server {
         true
     }
 
-    /// Le sable mouille au bord de la mer cache des palourdes : une fois sur quatre a la pelle, une sur douze sans.
+    /// Le sable mouille au bord de la mer cache ce que dit le pays (des palourdes en Amerique) : une fois sur quatre a la pelle, une sur douze sans.
     pub(crate) fn creuser_le_rivage(&mut self, id: u32, p: [i32; 3], b: blocks::B) {
-        if b != blocks::SAND || self.dim != shared::terre::USA || (p[1] - self.world.graine().sea()).abs() > 2 {
+        let Some(cache) = shared::terre::nation(self.dim).and_then(|n| n.nature.rivage) else { return };
+        if b != blocks::SAND || (p[1] - self.world.graine().sea()).abs() > 2 {
             return;
         }
         let mer = (-3..=3).any(|x| (-3..=3).any(|z| shared::gen::pays_at(self.world.graine(), p[0] + x * 8, p[2] + z * 8).is_ocean()));
         let eau = (-3..=3).any(|x| (-2..=1).any(|y| (-3..=3).any(|z| self.world.water([p[0] + x, p[1] + y, p[2] + z]))));
         let pelle = self.clients.get(&id).and_then(|c| c.held()).is_some_and(|h| items::tool(h).is_some_and(|t| t.0 == items::SHOVEL));
         if mer && eau && self.rng.range(0, if pelle { 4 } else { 12 }) == 0 {
-            self.drop_at_block(p, Stack::new(ap::PALOURDES, 1));
+            self.drop_at_block(p, Stack::new(cache, 1));
         }
     }
 

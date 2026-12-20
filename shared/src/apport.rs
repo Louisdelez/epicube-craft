@@ -19,7 +19,7 @@ pub const PIERRES: B = PAYS + 0x10_0000;
 pub const BLOCS: B = PAYS + 0x20_0000;
 pub const OBJETS: Id = PAYS + 0x30_0000;
 pub const BARQUES: Id = PAYS + 0x40_0000;
-/// Les ema d'invocation des creatures de pays, dans l'ordre de `usa::betes`.
+/// Les ema d'invocation des creatures de pays, dans l'ordre de `betes`.
 pub const EMAS: Id = PAYS + 0x50_0000;
 
 /// Les textures : seize par essence, quatre par famille de pierre, seize par bloc, une par objet.
@@ -614,7 +614,7 @@ pub fn est_objet(id: Id) -> bool {
 #[inline]
 pub fn ema(id: Id) -> Option<crate::mobs::Espece> {
     let e = PAYS + id.checked_sub(EMAS)?;
-    crate::usa::betes::fiche(e).map(|_| e)
+    crate::betes::fiche(e).map(|_| e)
 }
 
 #[inline]
@@ -624,7 +624,7 @@ pub fn objet_de(id: Id) -> Option<&'static Objet> {
 
 /// Tous les objets de pays qui ne sont pas des blocs, barques comprises.
 pub fn objets() -> impl Iterator<Item = Id> {
-    (OBJETS..OBJETS_END).chain(crate::woods::neuves().flat_map(|e| [barque_de(e, false), barque_de(e, true)])).chain(crate::usa::betes::toutes().map(|e| EMAS + e - PAYS))
+    (OBJETS..OBJETS_END).chain(crate::woods::neuves().flat_map(|e| [barque_de(e, false), barque_de(e, true)])).chain(crate::betes::toutes().map(|e| EMAS + e - PAYS))
 }
 
 /// La barque d'une essence d'un autre pays, et sa barque a malle.

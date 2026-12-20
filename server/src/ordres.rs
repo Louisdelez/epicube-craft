@@ -747,7 +747,7 @@ impl Server {
             let v = shared::snbt::parse(&raw)?;
             self.ent_write_pub(Ent::Mob(mob), &v)?;
         }
-        Ok(match shared::usa::betes::fiche(kind) {
+        Ok(match shared::betes::fiche(kind) {
             Some(f) => format!("{}{} apparaît", f.nom[..1].to_uppercase(), &f.nom[1..]),
             None => format!("Un(e) {} apparaît", cmd::mob_word(kind)),
         })

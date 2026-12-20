@@ -252,12 +252,15 @@ La surface est un **pays** : le Japon. D'autres pays existent dans la même part
 | Pierre de passage (quatre) | une poudre de reiseki, quatre lingots d'akagane aux coins, quatre pierres lisses aux côtés |
 | Sceau américain | un hōi-ban, quatre lingots d'akagane aux côtés, quatre plumes aux coins |
 | Sceau japonais | un hōi-ban, quatre lingots d'akagane aux côtés, quatre poudres de reiseki aux coins |
+| Sceau suisse | un hōi-ban, quatre lingots d'akagane aux côtés, quatre fils aux coins |
+
+**La Suisse est en chantier** ([son plan](plan-suisse.md)) : on y trouve des collines nues et des lacs, ni arbre, ni bête, ni village. Elle ne sort pas dans le tirage du pays de départ.
 
 **Le voyage.** Quatre secondes dans le voile (aucune en créatif ; les règles `delai_torii` et `delai_torii_creatif`), et l'on sort de l'autre côté, au même endroit de la carte : un pas ici vaut un pas là-bas. Au premier passage, le portail **jumeau** se bâtit, de même taille et de même sens. Les deux se connaissent : on revient toujours par celui d'où l'on est parti. Dans la roche, une petite salle se creuse ; en mer, un ponton de bois le porte ; au-dessus du vide ou de la lave, une dalle. Il n'écrase jamais une construction : il se décale, jusqu'à 32 blocs. Un jumeau cassé se rebâtit au passage suivant ; si les deux sont cassés, la paire s'oublie.
 
 **Ce qui passe** : le joueur, son sac, son armure, son shinbitsu, son expérience et ses effets ; sa monture et ses passagers, ses bêtes en laisse, ses compagnons debout à moins de 8 blocs ; un chariot ou une barque avec sa charge ; un objet jeté dans le voile. **Ce qui ne passe pas** : les projectiles, les monstres sans laisse, l'eau, la lave, le feu, un bloc poussé.
 
-**La vie d'un pays à l'autre.** Chaque pays a son heure (une demi-journée d'écart avec les USA) et sa météo. On dort dans chacun : la nuit passe quand tous les joueurs du même pays dorment, et l'autre pays change d'heure aussi. On réapparaît à son dernier futon, dans le pays où il est ; sans futon, dans le pays de départ. Le butin reste où l'on est mort. Le chat est commun ; la liste des joueurs (`Tab`) dit où est chacun dès que quelqu'un est ailleurs. Yomi et Takamagahara restent liés au Japon : un torii d'obsidienne ne s'allume pas aux USA.
+**La vie d'un pays à l'autre.** Chaque pays a son heure (une demi-journée d'écart entre le Japon et les USA, seize heures d'avance pour la Suisse) et sa météo. On dort dans chacun : la nuit passe quand tous les joueurs du même pays dorment, et l'autre pays change d'heure aussi. On réapparaît à son dernier futon, dans le pays où il est ; sans futon, dans le pays de départ. Le butin reste où l'on est mort. Le chat est commun ; la liste des joueurs (`Tab`) dit où est chacun dès que quelqu'un est ailleurs. Yomi et Takamagahara restent liés au Japon : un torii d'obsidienne ne s'allume pas aux USA.
 
 **Le pays de départ.** À la création d'un monde, le réglage « Pays de départ » est sur *Aléatoire* : la graine tire l'un des pays où l'on peut vivre. On peut aussi en choisir un. Un pays en chantier n'est pas dans le tirage, mais se choisit. Le pays de départ ne change plus ensuite ; les mondes d'avant ont commencé au Japon.
 

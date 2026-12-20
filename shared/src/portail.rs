@@ -2,8 +2,8 @@
 //! le sceau qui l'ouvre. Un cadre fait comme celui d'un torii, touche du sceau d'un pays, se remplit du voile de ce
 //! pays ; quatre secondes dedans, et l'on y est. La paire de chaque portail vit au serveur (`server::portail`).
 //!
-//! Chaque sceau ne demande que des matieres de tous les pays (une boussole, de l'akagane, et une poignee de plumes ou
-//! de poudre) : sans quoi on ne pourrait ni y aller la premiere fois, ni en revenir.
+//! Chaque sceau ne demande que des matieres de tous les pays (une boussole, de l'akagane, et une poignee de plumes, de
+//! poudre ou de fil) : sans quoi on ne pourrait ni y aller la premiere fois, ni en revenir.
 use crate::blocks::{Tile, B};
 use crate::items::Id;
 use crate::terre::{Terre, NATIONS};
@@ -14,21 +14,24 @@ pub const PASSAGE: B = crate::kaseki::END;
 /// toujours mis, comme le voile d'un torii.
 pub const VOILE_JAPON: B = PASSAGE + 1;
 pub const VOILE_USA: B = PASSAGE + 2;
+pub const VOILE_SUISSE: B = PASSAGE + 3;
 /// Fin (exclue) des blocs.
-pub const END: B = PASSAGE + 3;
+pub const END: B = PASSAGE + 4;
 
 /// Le sceau de chaque pays, apres la poudre de braise.
 pub const SCEAU_JAPON: Id = crate::kaseki::ITEMS_END;
 pub const SCEAU_USA: Id = SCEAU_JAPON + 1;
+pub const SCEAU_SUISSE: Id = SCEAU_JAPON + 2;
 /// Fin (exclue) des objets.
-pub const ITEMS_END: Id = SCEAU_JAPON + 2;
+pub const ITEMS_END: Id = SCEAU_JAPON + 3;
 
-/// Les textures des pays, chargees a la demande (voir `client::pages`) : la pierre, puis les voiles et les sceaux.
+/// Les textures des pays, chargees a la demande (voir `client::pages`) : la pierre, puis les voiles et les sceaux. Un
+/// pays de plus les decale : aucun monde ne les enregistre.
 pub const TUILE_PASSAGE: Tile = crate::registre::PAYS;
 pub const TUILE_VOILES: Tile = TUILE_PASSAGE + 1;
-pub const TUILE_SCEAUX: Tile = TUILE_VOILES + 2;
+pub const TUILE_SCEAUX: Tile = TUILE_VOILES + (END - VOILE_JAPON);
 /// Fin (exclue) des textures.
-pub const TUILES_END: Tile = TUILE_SCEAUX + 2;
+pub const TUILES_END: Tile = TUILE_SCEAUX + (ITEMS_END - SCEAU_JAPON);
 
 /// Le bit de metadonnee d'un voile leve.
 pub const LEVE: u8 = 2;
@@ -68,8 +71,10 @@ pub fn name(id: Id) -> Option<&'static str> {
         x if x == PASSAGE as Id => "Pierre de passage",
         x if x == VOILE_JAPON as Id => "Voile du Japon",
         x if x == VOILE_USA as Id => "Voile des USA",
+        x if x == VOILE_SUISSE as Id => "Voile de la Suisse",
         SCEAU_JAPON => "Sceau japonais",
         SCEAU_USA => "Sceau américain",
+        SCEAU_SUISSE => "Sceau suisse",
         _ => return None,
     })
 }
@@ -105,5 +110,7 @@ mod tests {
         let (b, f) = (it::HOIBAN, it::FEATHER);
         assert_eq!(g([f, a, f, a, b, a, f, a, f]), Some((SCEAU_USA, 1)));
         assert_eq!(g([r, a, r, a, b, a, r, a, r]), Some((SCEAU_JAPON, 1)));
+        let s = it::STRING;
+        assert_eq!(g([s, a, s, a, b, a, s, a, s]), Some((SCEAU_SUISSE, 1)));
     }
 }

@@ -748,7 +748,7 @@ pub fn with_mob<R>(skin: u32, f: impl FnOnce(&MobDef) -> R) -> Option<R> {
     if skin == 0 {
         return None;
     }
-    if let Some(d) = crate::usa::betes::def(skin) {
+    if let Some(d) = crate::betes::def(skin) {
         return Some(f(d));
     }
     catalogue(|c| c.content.mobs.get(*c.creatures.get(&skin)? as usize).map(f))

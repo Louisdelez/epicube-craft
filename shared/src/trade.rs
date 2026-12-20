@@ -14,7 +14,7 @@ use crate::items::*;
 use serde::{Deserialize, Serialize};
 
 /// Le numero d'un metier : ceux du Japon d'abord, puis, a partir de `registre::PAYS`, ceux des autres pays, autant
-/// qu'on veut (voir `usa::metiers`).
+/// qu'on veut (voir `metiers`).
 pub type Metier = u32;
 
 pub const NONE: Metier = 0;
@@ -51,7 +51,7 @@ pub fn profession_name(p: Metier) -> &'static str {
         TOOLSMITH => "Kajiya",
         WEAPONSMITH => "Tosho",
         NITWIT => "Bonkura",
-        _ => crate::usa::metiers::fiche(p).map_or("Mushoku", |f| f.nom),
+        _ => crate::metiers::fiche(p).map_or("Mushoku", |f| f.nom),
     }
 }
 
@@ -64,7 +64,7 @@ pub fn look(p: Metier) -> u8 {
         FISHERMAN | LEATHERWORKER => 1,
         ARMORER | TOOLSMITH | WEAPONSMITH | MASON => 2,
         CLERIC | LIBRARIAN | CARTOGRAPHER => 3,
-        _ => crate::usa::metiers::fiche(p).map_or(4, |f| f.allure),
+        _ => crate::metiers::fiche(p).map_or(4, |f| f.allure),
     }
 }
 
@@ -84,14 +84,14 @@ pub fn job_site(p: Metier) -> Option<B> {
         TOOLSMITH => KAJIBA,
         WEAPONSMITH => TOISHI,
         CARTOGRAPHER => crate::ezu::EZUDAI,
-        _ => return crate::usa::metiers::fiche(p).map(|f| f.poste),
+        _ => return crate::metiers::fiche(p).map(|f| f.poste),
     })
 }
 
 /// Le metier qu'un bloc donne a qui le prend pour poste.
 pub fn profession_of_site(b: B) -> Option<Metier> {
     if b >= crate::registre::PAYS {
-        return crate::usa::metiers::du_poste(b);
+        return crate::metiers::du_poste(b);
     }
     (ARMORER..=WEAPONSMITH).find(|p| job_site(*p) == Some(b))
 }
@@ -107,20 +107,17 @@ pub fn level_name(level: u8) -> &'static str {
 
 /// Le nom d'un niveau chez ce metier : les metiers d'un autre pays ont les leurs.
 pub fn niveau(p: Metier, level: u8) -> &'static str {
-    if crate::usa::metiers::fiche(p).is_some() {
-        return ["Novice", "Apprenti", "Compagnon", "Expert", "Maître"][(level.clamp(1, 5) - 1) as usize];
-    }
-    level_name(level)
+    crate::metiers::nation(p).map_or(level_name(level), |n| n.niveaux[(level.clamp(1, 5) - 1) as usize])
 }
 
 /// Un metier qui commerce : ni le sans-metier, ni le bon-a-rien.
 pub fn commerce(p: Metier) -> bool {
-    (ARMORER..=WEAPONSMITH).contains(&p) || crate::usa::metiers::fiche(p).is_some()
+    (ARMORER..=WEAPONSMITH).contains(&p) || crate::metiers::fiche(p).is_some()
 }
 
-/// La monnaie de ce metier : le koban au Japon, le dollar d'argent aux USA.
+/// La monnaie de ce metier : celle de son pays.
 pub fn monnaie(p: Metier) -> Id {
-    if crate::usa::metiers::fiche(p).is_some() { crate::apport::DOLLAR } else { KOBAN }
+    crate::metiers::nation(p).map_or(KOBAN, |n| n.monnaie)
 }
 
 /// Le niveau atteint avec `xp` points.
@@ -363,7 +360,7 @@ const fn kusari(slot: u8) -> Id {
 /// laisses de cote : voir docs/monde.md.
 pub fn deals(p: Metier, level: u8) -> Vec<Deal> {
     use Gen::*;
-    if let Some(f) = crate::usa::metiers::fiche(p) {
+    if let Some(f) = crate::metiers::fiche(p) {
         return (f.offres)(level);
     }
     match (p, level) {

@@ -510,7 +510,7 @@ struct MobView {
 impl MobView {
     /// L'espece qui fait sa taille et son nom : la sienne si c'est une bete d'un pays, sinon celle du jeu.
     pub(crate) fn espece(&self) -> shared::mobs::Espece {
-        shared::usa::betes::espece(self.kind, self.skin)
+        shared::betes::espece(self.kind, self.skin)
     }
 }
 
@@ -3479,7 +3479,7 @@ impl App {
                 // Le carnet de route (H17) : les lignes que le serveur y a vues, dans la langue du joueur.
                 ServerMsg::Carnet { lignes } => {
                     if self.window == WindowKind::None && !self.dead() {
-                        self.book = Some(livre::BookScreen::open(livre::carnet(&lignes, langue::get()), true, None, 0));
+                        self.book = Some(livre::BookScreen::open(livre::carnet(self.dim, &lignes, langue::get()), true, None, 0));
                         self.sign_edit = None;
                         self.chat.open = false;
                     }
@@ -8753,19 +8753,19 @@ impl App {
             }
         }
         // Les tempetes d'Amerique : leur voile prend l'horizon, puis le ciel ; l'orage geant assombrit tout.
-        let ciel_usa = self.tempete.temps;
-        let (voile, part) = ciel_usa.voile();
+        let temps_ici = self.tempete.temps;
+        let (voile, part) = shared::ciel::ciel(self.dim).map_or(([0.0; 3], 0.0), |c| temps_ici.voile(c.teintes));
         if part > 0.01 {
-            let lueur = (0.12 + 0.88 * day) * (1.0 - 0.25 * ciel_usa.geant.max(ciel_usa.ouragan));
+            let lueur = (0.12 + 0.88 * day) * (1.0 - 0.25 * temps_ici.geant.max(temps_ici.ouragan));
             let v = voile.map(|x| x * lueur);
             horizon = mix3(horizon, v, part * 0.95);
-            zenith = mix3(zenith, v, part * if ciel_usa.geant >= part { 0.55 } else { 0.85 });
+            zenith = mix3(zenith, v, part * if temps_ici.geant >= part { 0.55 } else { 0.85 });
             // Sous l'orage geant, un jour vert et bas, mais on voit venir la tornade.
-            daylight = daylight.max((0.3 + 0.7 * day) * 0.62 * ciel_usa.geant.max(ciel_usa.ouragan));
+            daylight = daylight.max((0.3 + 0.7 * day) * 0.62 * temps_ici.geant.max(temps_ici.ouragan));
             // La neige et la poussiere dans l'air repandent la lumiere : il fait pale, pas noir.
-            daylight += ((0.3 + 0.7 * day) - daylight).max(0.0) * ciel_usa.blizzard.max(ciel_usa.poussiere * 0.8);
-            if ciel_usa.poussiere > 0.0 {
-                sun_tint = mix3(sun_tint, [1.0, 0.62, 0.30], ciel_usa.poussiere * 0.8);
+            daylight += ((0.3 + 0.7 * day) - daylight).max(0.0) * temps_ici.blizzard.max(temps_ici.poussiere * 0.8);
+            if temps_ici.poussiere > 0.0 {
+                sun_tint = mix3(sun_tint, [1.0, 0.62, 0.30], temps_ici.poussiere * 0.8);
             }
         }
         // Vision nocturne : tout s'eclaire, et la lumiere vacille dans les dix dernieres secondes.
@@ -8796,7 +8796,7 @@ impl App {
             (fog[3], fog_end) = (fog[3].max(far * 0.45), far - 16.0);
         }
         // Les tempetes d'Amerique ferment la vue ; sous un toit, on y voit plus clair.
-        if let Some(v) = ciel_usa.vue() {
+        if let Some(v) = temps_ici.vue() {
             let v = v * (1.0 + 3.0 * self.tempete.abri);
             fog_end = fog_end.min(v * 2.0);
             fog[3] = fog[3].min(v * 0.25);

@@ -3,7 +3,10 @@
 //! que par la fiche du pays (`terre::Sol`).
 use crate::blocks::*;
 use crate::chunk::{Chunk, H};
+use crate::ciel::Ciel;
 use crate::gen::{Pays, Seed};
+use crate::registre::PAYS;
+use crate::terre::{Nation, Nature, Sol, USA, VIERGE};
 use crate::trees::{self as tr, Cell};
 use crate::util::{hash, Rng};
 use crate::woods::LEAF_WILD;
@@ -12,6 +15,7 @@ use std::collections::HashMap;
 pub mod arbres;
 pub mod betes;
 pub mod ciel;
+pub mod coffres;
 pub mod contrees;
 pub mod cultures;
 pub mod eaux;
@@ -38,6 +42,73 @@ pub mod donjons;
 pub mod voies;
 pub mod nations;
 pub mod villages;
+#[cfg(test)]
+mod empreinte;
+
+/// La fiche des USA.
+pub const NATION: Nation = Nation {
+    terre: USA,
+    mot: "usa",
+    nom: "USA",
+    avec_article: "les USA",
+    sceau: crate::portail::SCEAU_USA,
+    voile: crate::portail::VOILE_USA,
+    couleurs: [0x22408E, 0x4A78D0, 0xF4F6FF],
+    decalage: 0.5,
+    pret: true,
+    sol: Some(Sol {
+        chunk,
+        colonne,
+        dessus,
+        arbres: |p| contrees::terrain(p).arbres,
+        habitant: betes::HABITANT,
+        villages: Some(&villages::URBANISME),
+        lieux: mots_des_lieux,
+        chercher,
+        village: villages::chercher,
+        boites: villages::boites,
+        betes: villages::habitants,
+    }),
+    contrees: contrees::CONTREES,
+    betes: &[(PAYS, betes::BETES)],
+    metiers: &[(PAYS, metiers::METIERS)],
+    monnaie: crate::apport::DOLLAR,
+    coffres: coffres::table,
+    recettes: recettes::toutes,
+    cuit: recettes::cuit,
+    roches: &recettes::ROCHES,
+    carnet: Some(&carnet::CARNET),
+    commune: Some(&ouvrages::COMMUNE),
+    ciel: Some(&Ciel { temps: ciel::temps, tornades: ciel::tornades, geyser: merveilles::geyser_proche, teintes: &ciel::TEINTES }),
+    nature: Nature { oeuf: betes::POULE, poissons: &[crate::apport::POISSON_CHAT, crate::apport::ACHIGAN], rivage: Some(crate::apport::PALOURDES) },
+    lignes: true,
+    pont: Some((crate::woods::SAKURA, "port_baleinier")),
+    ..VIERGE
+};
+
+/// Les lieux que `/localiser` trouve ici : les villages, les petits lieux, les donjons, les merveilles, les grottes.
+fn mots_des_lieux() -> Vec<String> {
+    let s = |m: &str| m.to_string();
+    let villes = villages::SORTES.iter().filter(|v| (villages::URBANISME.ouverte)(v)).map(|v| v.mot());
+    villes.chain(haltes::HALTES.iter().map(|h| s(h.mot))).chain(donjons::DONJONS.iter().map(|d| s(d.mot))).chain(merveilles::SORTES.iter().map(|v| s(v.mot()))).chain(grottes::SORTES.iter().map(|g| s(g.mot()))).collect()
+}
+
+fn chercher(seed: Seed, mot: &str, x: i32, z: i32) -> Option<(&'static str, Option<[i32; 3]>)> {
+    if let Some(s) = merveilles::SORTES.into_iter().find(|s| s.mot() == mot) {
+        return Some((s.nom(), merveilles::chercher(seed, s, x, z)));
+    }
+    if let Some(s) = grottes::SORTES.into_iter().find(|s| s.mot() == mot) {
+        return Some((s.nom(), grottes::chercher(seed, s, x, z, 6400)));
+    }
+    if let Some(h) = haltes::HALTES.iter().find(|h| h.mot == mot) {
+        return Some((h.sorte.nom, haltes::chercher(seed, mot, x, z, 6400)));
+    }
+    if let Some(d) = donjons::DONJONS.iter().find(|d| d.mot == mot) {
+        return Some((d.sorte.nom, donjons::chercher(seed, mot, x, z, 12_800)));
+    }
+    let s = villages::SORTES.iter().find(|s| s.mot() == mot && (villages::URBANISME.ouverte)(s))?;
+    Some((s.nom, villages::chercher_sorte(seed, x, z, 12_800, |v| std::ptr::eq(v, s))))
+}
 
 /// Le sol d'une colonne et sa contree.
 pub fn colonne(seed: Seed, x: i32, z: i32) -> (i32, Pays) {

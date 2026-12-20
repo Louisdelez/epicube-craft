@@ -54,7 +54,7 @@ fn ce_que_donnent_les_usa() -> HashSet<Id> {
             }
         }
     }
-    for p in shared::usa::metiers::tous() {
+    for p in shared::metiers::tous() {
         for x in (1..=5).flat_map(|n| shared::trade::deals(p, n)) {
             tout.extend((0..80u64).map(|g| shared::trade::roll_en(&x, g * 104_729, shared::trade::monnaie(p)).out.id));
         }

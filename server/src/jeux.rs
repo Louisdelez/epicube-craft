@@ -375,7 +375,7 @@ impl Server {
             self.give(id, Stack::new(if gagnant { ap::HOT_DOG } else { ap::SODA }, 2));
             self.decouvrir_mot(id, "baseball");
         }
-        self.jouer_l_air(shared::usa::airs::MATCH, p.centre(), crate::fetes::BANJO);
+        self.jouer_l_air(shared::usa::airs::MATCH, p.centre(), shared::fetes::BANJO_VOIX);
     }
 
     // ------------------------------------------------------------------------------------- les fers a cheval

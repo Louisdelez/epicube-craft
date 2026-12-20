@@ -984,7 +984,7 @@ pub enum ServerMsg {
     /// Vague 5 des extensions : le serveur permet-il aux extensions de ses joueurs d'agir (trier, poser, pecher) et
     /// celles marquees « triche » ? La regle `extensions_agissantes`.
     ExtPolicy { actions: bool },
-    /// Le carnet de route s'ouvre : les lignes deja ecrites (leur rang dans `usa::carnet::LIGNES`).
+    /// Le carnet de route s'ouvre : les lignes deja ecrites (leur rang dans le carnet du pays, voir `carnet::ouvert`).
     Carnet { lignes: Vec<u16> },
     /// Une tornade prise au lasso de Pecos Bill (`usa::ciel::Tornade::grain`) : elle n'existe plus.
     TornadeDomptee { grain: u32 },

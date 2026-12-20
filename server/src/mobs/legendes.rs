@@ -33,7 +33,7 @@ pub(crate) struct Legendes {
     /// L'homme-papillon a deja annonce l'orage qui vient.
     annonce: bool,
     /// La barre de vie montree.
-    pub(super) barre: Option<shared::mobs::Espece>,
+    pub(super) barre: Option<(shared::terre::Terre, shared::mobs::Espece)>,
     /// Le dernier soir ou l'on a cherche la Baleine blanche.
     pub(super) soir: Option<u64>,
 }
@@ -101,7 +101,7 @@ impl Server {
     /// Une ligne dite tout haut : les jackalopes alentour la repeteront.
     pub(crate) fn ecouter(&mut self, id: u32, text: &str) {
         let Some((dim, p)) = self.clients.get(&id).map(|c| (c.dim, Vec3::from(c.pos))) else { return };
-        if dim != shared::terre::USA || dim != self.dim {
+        if dim != self.dim {
             return;
         }
         let Some(la) = self.mobs.iter().filter(|m| m.skin == JACKALOPE && m.hp > 0.0 && m.pos.distance(p) < 24.0).map(|m| m.pos).min_by(|a, b| a.distance(p).total_cmp(&b.distance(p))) else { return };
@@ -113,10 +113,6 @@ impl Server {
 
     /// Chaque tick du pays : les voix des jackalopes, l'homme-papillon, les rares, la Baleine blanche, les barres de vie.
     pub(crate) fn tick_legendes(&mut self) {
-        self.barre_des_boss();
-        if self.dim != shared::terre::USA {
-            return;
-        }
         for (_, la, dit) in self.legendes.echos.extract_if(.., |e| e.0 <= self.tick).collect::<Vec<_>>() {
             let texte = shared::usa::dits::dit("Une petite voix, dans l'herbe : « {} »", &[&dit]);
             for (id, _) in self.presents().into_iter().filter(|x| x.1.distance(la) < 32.0) {
@@ -252,10 +248,10 @@ impl Server {
     }
 
     /// Ce qu'un joueur voit au bout de sa longue-vue.
-    fn barre_des_boss(&mut self) {
+    pub(crate) fn barre_des_boss(&mut self) {
         let boss: Vec<(shared::mobs::Espece, Vec3, f64)> = self.mobs.iter().filter(|m| carac::boss(m.skin) && m.hp > 0.0).map(|m| (m.skin, m.pos, m.hp / m.max_hp())).collect();
         if boss.is_empty() {
-            if let Some(e) = self.legendes.barre.filter(|_| self.dim == shared::terre::USA) {
+            if let Some((_, e)) = self.legendes.barre.filter(|b| b.0 == self.dim) {
                 self.legendes.barre = None;
                 self.broadcast(ServerMsg::Boss { hp: None, kind: e }, None);
             }
@@ -269,7 +265,7 @@ impl Server {
             let pres = boss.iter().filter(|b| b.1.distance(me) <= 64.0).min_by(|a, b| a.1.distance(me).total_cmp(&b.1.distance(me)));
             c.send(ServerMsg::Boss { hp: pres.map(|b| b.2.clamp(0.0, 1.0)), kind: pres.map_or(boss[0].0, |b| b.0) });
         }
-        self.legendes.barre = Some(boss[0].0);
+        self.legendes.barre = Some((self.dim, boss[0].0));
     }
 }
 
@@ -1105,7 +1101,7 @@ mod tests {
         avance(&mut srv, 1);
         assert!((avant - mob(&mut srv, id).hp - 7.0).abs() < 0.01);
         srv.tick = srv.tick / 10 * 10;
-        srv.tick_legendes();
+        srv.tick_du_pays();
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Boss { hp: Some(_), kind: MARTEAU_VAPEUR })));
         srv.boss_vaincu(MARTEAU_VAPEUR, o);
         srv.boss_vaincu(MARTEAU_VAPEUR, o);

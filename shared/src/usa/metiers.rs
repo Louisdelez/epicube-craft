@@ -8,22 +8,12 @@ use crate::apport::*;
 use crate::blocks::*;
 use crate::ishi::{self, *};
 use crate::items::*;
+pub use crate::metiers::fiche;
+use crate::metiers::{change, Fiche};
 use crate::potion as po;
 use crate::registre::PAYS;
 use crate::trade::{d, g, tool, worn, Deal, Gen::*, Metier, ANY_BANNER, ANY_WOOL, DYES_A, DYES_E, DYES_J};
 use crate::woods as w;
-
-pub struct Fiche {
-    pub nom: &'static str,
-    pub poste: B,
-    /// L'allure du tsukimono qu'il devient (voir `trade::look`).
-    pub allure: u8,
-    /// Ce qu'il offre au heros du village.
-    pub cadeaux: &'static [Id],
-    /// Son tablier ou son gilet, et le ruban de son chapeau.
-    pub tenue: [[u8; 3]; 2],
-    pub offres: fn(u8) -> Vec<Deal>,
-}
 
 const fn m(nom: &'static str, poste: B, allure: u8, cadeaux: &'static [Id], tenue: [[u8; 3]; 2], offres: fn(u8) -> Vec<Deal>) -> Fiche {
     Fiche { nom, poste, allure, cadeaux, tenue, offres }
@@ -53,16 +43,9 @@ pub static METIERS: &[Fiche] = &[
 /// Ceux de la ville de la prairie : les treize premiers.
 pub const PRAIRIE: usize = 13;
 
-pub fn fiche(p: Metier) -> Option<&'static Fiche> {
-    METIERS.get(p.checked_sub(PAYS)? as usize)
-}
-
+/// Les seize, dans l'ordre de la table.
 pub fn tous() -> impl Iterator<Item = Metier> {
     (0..METIERS.len() as u32).map(|k| PAYS + k)
-}
-
-pub fn du_poste(b: B) -> Option<Metier> {
-    tous().zip(METIERS).find(|(_, f)| f.poste == b).map(|(p, _)| p)
 }
 
 fn fermier(n: u8) -> Vec<Deal> {
@@ -87,9 +70,8 @@ fn forgeron(n: u8) -> Vec<Deal> {
 
 /// Le marchand tient le change : un koban pour un dollar, dans les deux sens, au meme prix pour tout le monde.
 fn marchand(n: u8) -> Vec<Deal> {
-    let change = |gen| Deal { gen, uses: 64, xp: 1, mult: 0.0 };
     match n {
-        1 => vec![change(Pay(KOBAN, 1, 1)), change(Sell(1, KOBAN, 1))],
+        1 => change(KOBAN).to_vec(),
         2 => vec![d(Sell(1, SEL, 8), 12, 5), d(Buy(COTON_FIL, 20), 16, 10), d(Sell(1, LANTERN as Id, 1), 12, 5), d(Sell(1, BILLET, 2), 16, 5)],
         3 => vec![d(Sell(4, HOIBAN, 1), 12, 10), d(Buy(TURQUOISE, 6), 12, 20)],
         4 => vec![d(Sell(5, WADOKEI, 1), 12, 15), d(Buy(CUIR_BISON, 5), 12, 30), d(Sell(2, PETROLE, 5), 12, 15)],
@@ -231,8 +213,7 @@ fn cheminot(n: u8) -> Vec<Deal> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trade::{self as t, new_offers_of, Offer};
-    use std::collections::HashMap;
+    use crate::trade::{self as t, new_offers_of};
 
     /// H5, H6, H11 : seize metiers, un poste chacun, cinq niveaux qui ont toujours deux offres, payees en dollars.
     #[test]
@@ -261,80 +242,5 @@ mod tests {
             x.demand = 500;
             assert_eq!((x.price(0, 0), x.price(-100, 0), x.price(100, 0), x.out.n), (1, 1, 1, 1));
         }
-    }
-
-    /// Toutes les offres d'un pays, a leur meilleur prix.
-    fn offres(metiers: impl Iterator<Item = Metier>) -> Vec<Offer> {
-        let mut v = Vec::new();
-        for p in metiers {
-            for n in 1..=5 {
-                for x in t::deals(p, n) {
-                    v.extend((0..80u64).map(|g| t::roll_en(&x, g * 104_729, t::monnaie(p))));
-                }
-            }
-        }
-        v
-    }
-
-    /// Le cout le plus bas de chaque chose, achetee, taillee ou cuite ; puis ce que gagne la meilleure revente.
-    fn gains(offres: &[Offer]) -> HashMap<Id, f64> {
-        let argent = |id: Id| id == KOBAN || id == DOLLAR;
-        let mut cout: HashMap<Id, f64> = HashMap::from([(KOBAN, 1.0), (DOLLAR, 1.0)]);
-        loop {
-            let mut change = false;
-            let mut mettre = |c: &mut HashMap<Id, f64>, id: Id, v: f64| {
-                if !argent(id) && c.get(&id).is_none_or(|x| v < x - 1e-9) {
-                    c.insert(id, v);
-                    change = true;
-                }
-            };
-            for o in offres {
-                let prix = cout.get(&o.cost.id).map(|x| x * o.cost.n as f64).zip(o.cost2.map_or(Some(0.0), |c| cout.get(&c.id).map(|x| x * c.n as f64)));
-                if let Some((a, b)) = prix {
-                    mettre(&mut cout, o.out.id, (a + b) / o.out.n as f64);
-                }
-            }
-            for r in crate::craft::recipes() {
-                let total: Option<f64> = r.cells.iter().filter(|c| **c != 0).map(|c| crate::craft::members(*c).iter().chain([c]).filter_map(|m| cout.get(m)).copied().reduce(f64::min)).sum();
-                if let Some(total) = total {
-                    mettre(&mut cout, r.out, total / r.n as f64);
-                }
-            }
-            for (id, v) in cout.clone() {
-                if let Some(x) = crate::craft::smelt(id) {
-                    mettre(&mut cout, x, v);
-                }
-            }
-            if !change {
-                break;
-            }
-        }
-        let mut g: HashMap<Id, f64> = HashMap::new();
-        for o in offres.iter().filter(|o| argent(o.out.id) && !argent(o.cost.id)) {
-            if let Some(c) = cout.get(&o.cost.id) {
-                let gain = o.out.n as f64 - c * o.cost.n as f64;
-                if gain > 1e-9 {
-                    let x = g.entry(o.cost.id).or_default();
-                    *x = x.max(gain);
-                }
-            }
-        }
-        g
-    }
-
-    /// H5 : acheter, tailler, cuire, changer et revendre ne rapporte jamais : ni en Amerique, ni d'une rive a l'autre
-    /// (on compare au Japon seul, dont les prix sont ceux de Minecraft).
-    #[test]
-    fn aucun_echange_en_boucle() {
-        let (japon, usa) = (offres(t::ARMORER..=t::WEAPONSMITH), offres(tous()));
-        let deja = gains(&japon);
-        assert!(gains(&usa).is_empty(), "{:?}", gains(&usa).iter().map(|(k, v)| (crate::items::name(*k), v)).collect::<Vec<_>>());
-        let ensemble: Vec<Offer> = japon.into_iter().chain(usa).collect();
-        let neufs: Vec<_> = gains(&ensemble).into_iter().filter(|(k, v)| deja.get(k).is_none_or(|d| *v > d + 1e-9)).map(|(k, v)| (crate::items::name(k), v)).collect();
-        assert!(neufs.is_empty(), "{neufs:?}");
-        // Et l'essai voit bien une boucle : du pain moitie moins cher que ce qu'un autre en donnerait.
-        let mut faux = ensemble;
-        faux.push(t::roll_en(&d(Buy(PAIN, 3), 12, 1), 1, DOLLAR));
-        assert!(gains(&faux).contains_key(&PAIN));
     }
 }

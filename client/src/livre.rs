@@ -92,14 +92,14 @@ pub fn fits(text: &str) -> bool {
     text.chars().count() <= PAGE_CHARS && wrap(text).len() <= PAGE_LINES
 }
 
-/// Le carnet de route d'Amerique, mis en pages : un feuillet de garde, puis les lignes, qui ne se coupent jamais.
-pub fn carnet(lignes: &[u16], lang: u8) -> Book {
-    use shared::usa::carnet::LIGNES;
+/// Le carnet de route du monde `dim`, mis en pages : un feuillet de garde, puis les lignes, qui ne se coupent jamais.
+pub fn carnet(dim: shared::terre::Terre, lignes: &[u16], lang: u8) -> Book {
+    let toutes = shared::carnet::ouvert(dim).map_or(&[][..], |c| c.1.lignes);
     let l = (lang as usize).min(2);
     let garde = ["Carnet de route", "Road journal", "旅の手帳"][l];
-    let mut pages = vec![format!("{garde}\n\n{} / {}", lignes.len(), LIGNES.iter().filter(|x| !x.relire).count())];
+    let mut pages = vec![format!("{garde}\n\n{} / {}", lignes.len(), toutes.iter().filter(|x| !x.relire).count())];
     let mut page = String::new();
-    for t in lignes.iter().filter_map(|k| LIGNES.get(*k as usize)).map(|x| x.texte[l]) {
+    for t in lignes.iter().filter_map(|k| toutes.get(*k as usize)).map(|x| x.texte[l]) {
         let suite = if page.is_empty() { t.to_string() } else { format!("{page}\n\n{t}") };
         if page.is_empty() || fits(&suite) {
             page = suite;
@@ -362,7 +362,7 @@ mod tests {
         use shared::usa::{carnet::LIGNES, dits::DITS};
         let toutes: Vec<u16> = (0..LIGNES.len() as u16).collect();
         for lang in 0..3 {
-            let b = carnet(&toutes, lang);
+            let b = carnet(shared::terre::USA, &toutes, lang);
             for (k, p) in b.pages.iter().enumerate() {
                 assert!(fits(p), "langue {lang}, page {k} : {p}");
             }

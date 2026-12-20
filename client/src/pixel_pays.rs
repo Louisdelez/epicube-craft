@@ -8,7 +8,7 @@ use crate::pixels::natif::Art;
 use crate::pixels::objets::{px, pxh, shape, P, G};
 use shared::blocks::Tile;
 use shared::portail as pt;
-use shared::terre::{Nation, JAPON, NATIONS, USA};
+use shared::terre::{Nation, JAPON, NATIONS, SUISSE, USA};
 
 /// Le cote du dessin, comme les blocs du jeu.
 const N: usize = 32;
@@ -112,11 +112,20 @@ fn sceau(n: &Nation) -> Art {
         if r > 8.2 {
             return pxh(0x5A2E16, G::Flat, 0.35, 0.0);
         }
+        if let Some(c) = coeur(n.terre).filter(|_| r < 2.4) {
+            return px(c, G::Fine).map(|p: P| P { h: 0.5, s: 0.3, ..p });
+        }
         embleme(n.terre, dx, dy, r).then(|| px(eclat, G::Flat)).unwrap_or_else(|| px(fond, G::Fine)).map(|p: P| P { h: 0.5, s: 0.3, ..p })
     })
 }
 
-/// Le signe d'un pays, en blanc sur son email : le disque du soleil, une etoile a cinq branches.
+/// La couleur du milieu de l'embleme, s'il n'est pas tout blanc : les fleurons de l'edelweiss sont jaunes.
+fn coeur(terre: u32) -> Option<u32> {
+    (terre == SUISSE).then_some(0xE8B83A)
+}
+
+/// Le signe d'un pays, en blanc sur son email : le disque du soleil, une etoile a cinq branches, un
+/// edelweiss.
 fn embleme(terre: u32, dx: f32, dy: f32, r: f32) -> bool {
     match terre {
         JAPON => r < 4.6,
@@ -130,6 +139,12 @@ fn embleme(terre: u32, dx: f32, dy: f32, r: f32) -> bool {
             // La droite de la pointe (angle 0) au creux (angle 36 degres).
             let d = pointe * by / ((pointe - bx) * t.sin() + by * t.cos());
             r < d
+        }
+        SUISSE => {
+            // Sept petales pointus autour du coeur (voir `coeur`) ; sept, pour que rien n'y fasse une croix.
+            let tour = dx.atan2(-dy) / std::f32::consts::TAU * 7.0;
+            let ecart = ((tour - tour.round()) * std::f32::consts::TAU / 7.0 * r).abs();
+            r < 2.8 || r < 8.0 && ecart < (1.75 * (1.0 - ((r - 4.6) / 3.4).powi(2)).max(0.0).sqrt()).max(0.1)
         }
         // Un pays dont l'embleme n'est pas encore dessine : un losange.
         _ => dx.abs() + dy.abs() < 5.5,

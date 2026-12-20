@@ -1,4 +1,4 @@
-//! La vie des villages d'Amerique (lots H12 et H13) : le porche du soir, le salut de la main, la reunion ou l'on vote le
+//! La vie des villages d'un pays (lots H12 et H13 ; ce qu'on y vit est dans `shared::fetes::Commune`) : le porche du soir, le salut de la main, la reunion ou l'on vote le
 //! prochain batiment, le chantier que tout le monde monte ensemble, le cirque qui passe trois jours.
 //!
 //! - Rien ne se pose ailleurs que dans l'air (ou l'herbe), et l'on ne reprend que ses propres blocs : ce qu'un joueur a
@@ -11,8 +11,8 @@ use shared::apport as ap;
 use shared::gen::Seed;
 use shared::mobs as mk;
 use shared::usa::dits::dit;
-use shared::usa::ouvrages::{self, Bloc};
-use shared::usa::villages::{self, Village};
+use shared::usa::ouvrages;
+use shared::villages::{self, Bloc, Village};
 use std::rc::Rc;
 
 /// A cette distance de la place, on est du village.
@@ -35,20 +35,21 @@ pub(crate) const SALUE: i16 = 1 << 11;
 pub(crate) const ASSIS: i16 = 1 << 12;
 
 /// Ce qui se passe dans un village pres d'un joueur : les habitants le lisent pour savoir ou aller.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct Ambiance {
     pub cle: String,
     pub place: Vec3,
-    pub fete: Option<usize>,
+    pub fete: Option<&'static shared::fetes::Fete>,
     /// Le chantier en cours : son emprise.
     pub chantier: Option<[i32; 4]>,
     /// Le milieu du chapiteau.
     pub cirque: Option<Vec3>,
 }
 
-/// Le nom d'un village dans la memoire du pays.
-pub(crate) fn cle(v: &Village) -> String {
-    format!("{},{}", v.site[0], v.site[2])
+/// Le nom d'un village dans la memoire des pays (voir `Nation::retenu`).
+pub(crate) fn cle(dim: shared::terre::Terre, v: &Village) -> String {
+    let ici = format!("{},{}", v.site[0], v.site[2]);
+    shared::terre::nation(dim).map_or(ici.clone(), |n| n.retenu(&ici))
 }
 
 /// Le cirque est-il chez eux ce jour-la ?
@@ -63,14 +64,30 @@ impl Server {
         (self.time * 24000.0).rem_euclid(24000.0)
     }
 
+    /// Ce que vivent les villages d'ici, et la graine de ce pays s'il y en a.
+    pub(crate) fn commune(&self) -> Option<&'static shared::fetes::Commune> {
+        shared::fetes::commune(self.dim)
+    }
+
+    pub(crate) fn graine_du_pays(&self) -> Option<Seed> {
+        self.commune().map(|_| self.world.graine())
+    }
+
+    /// Le nom d'un projet de la reunion.
+    fn projet(&self, k: usize) -> &'static str {
+        self.commune().and_then(|c| c.projets.get(k)).copied().unwrap_or("")
+    }
+
     pub(crate) fn tick_commune(&mut self) {
-        let Some(seed) = self.graine_usa() else { return };
+        let Some((seed, commune)) = self.graine_du_pays().zip(self.commune()) else { return };
         self.tour_de_piste();
         if self.tick % 10 == 3 {
             let bourgs = self.bourgs(seed);
             self.ambiances = bourgs.iter().map(|v| self.ambiance(v)).collect();
             for v in &bourgs {
-                self.cirque(seed, v);
+                if commune.cirque {
+                    self.cirque(seed, v);
+                }
                 self.reunion(seed, v);
                 self.fete_du_bourg(v);
             }
@@ -98,10 +115,10 @@ impl Server {
     }
 
     fn ambiance(&self, v: &Village) -> Ambiance {
-        let cle = cle(v);
+        let cle = cle(self.dim, v);
         let cirque = self.vie.cirques.get(&cle).map(|p| Vec3::new((p.rect[0] + p.rect[2]) as f64 / 2.0 + 0.5, p.y as f64 + 1.0, (p.rect[1] + p.rect[3]) as f64 / 2.0 + 0.5));
         let chantier = self.vie.chantiers.get(&cle).map(|c| c.rect);
-        Ambiance { place: Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5), fete: ouvrages::fete(self.day), chantier, cirque, cle }
+        Ambiance { place: Vec3::new(v.site[0] as f64 + 0.5, v.site[1] as f64 + 1.0, v.site[2] as f64 + 0.5), fete: self.fete(self.day), chantier, cirque, cle }
     }
 
     /// Dit une phrase a ceux qui sont dans ce village.
@@ -134,7 +151,7 @@ impl Server {
     /// Le meilleur terrain du village pour une emprise de `dim` et de `haut` blocs de haut : jamais sur ce qu'un joueur
     /// a bati. `net` : celui qui a le moins d'arbres (ce qu'on y pose doit s'en aller sans rien abimer).
     fn lieu_du_village(&mut self, seed: Seed, v: &Village, dim: [i32; 2], haut: i32, g: u32, net: bool) -> Option<([i32; 2], i32)> {
-        let choix = ouvrages::terrains_libres(seed, v, dim, g, &self.pris(&cle(v)), 16);
+        let choix = villages::terrains_libres(seed, v, dim, g, &self.pris(&cle(self.dim, v)), 16);
         let mut meilleur: Option<(usize, ([i32; 2], i32))> = None;
         'lieux: for (c, y) in choix {
             let mut arbres = 0;
@@ -197,7 +214,7 @@ impl Server {
     // ------------------------------------------------------------------------------------------------ le cirque
 
     fn cirque(&mut self, seed: Seed, v: &Village) {
-        let cle = cle(v);
+        let cle = cle(self.dim, v);
         let (la, voulu) = (self.vie.cirques.contains_key(&cle), cirque_le(v, self.day));
         if la && !voulu {
             let Some(pose) = self.vie.cirques.remove(&cle) else { return };
@@ -214,12 +231,12 @@ impl Server {
             self.dire_au_bourg(Vec3::new(v.site[0] as f64, v.site[1] as f64, v.site[2] as f64), &dit("Le cirque a plié sa toile : il repart vers une autre ville.", &[]));
         } else if voulu && !la && !self.vie.cirques_rates.contains(&cle) {
             let q = ouvrages::chapiteau();
-            let dim = ouvrages::emprise(&q, 0);
+            let dim = villages::emprise(&q, 0);
             let Some((coin, y)) = self.lieu_du_village(seed, v, dim, q.dim[1], 5, true) else {
                 self.vie.cirques_rates.insert(cle);
                 return;
             };
-            let mut blocs = ouvrages::blocs(&q, coin, y, 0);
+            let mut blocs = villages::blocs(&q, coin, y, 0);
             blocs.retain(|b| self.poser_libre(*b));
             let rect = [coin[0], coin[1], coin[0] + dim[0] - 1, coin[1] + dim[1] - 1];
             self.vie.cirques.insert(cle, Pose { jour: self.day, rect, y, blocs });
@@ -300,7 +317,7 @@ impl Server {
     // ----------------------------------------------------------------------------------------------- la reunion
 
     fn reunion(&mut self, seed: Seed, v: &Village) {
-        let (cle, t) = (cle(v), self.heure_du_jour());
+        let (cle, t) = (cle(self.dim, v), self.heure_du_jour());
         let place = Vec3::new(v.site[0] as f64, v.site[1] as f64, v.site[2] as f64);
         let jour = self.day;
         if let Some(s) = self.vie.scrutins.get(&cle).cloned() {
@@ -315,7 +332,10 @@ impl Server {
             return;
         }
         self.vie.reunions.insert(cle.clone(), jour);
-        let n = ouvrages::PROJETS.len();
+        let n = self.commune().map_or(0, |c| c.projets.len());
+        if n < 3 {
+            return;
+        }
         let k = shared::util::hash(v.site[0], jour as i32, v.site[2], 0x507E) as usize;
         let choix = [k % n, (k + 1 + k / n % (n - 1)) % n];
         let troisieme = (0..n).map(|i| (k / 7 + i) % n).find(|i| !choix.contains(i)).unwrap_or(0);
@@ -324,7 +344,7 @@ impl Server {
         self.sound([v.site[0], v.site[1] + 1, v.site[2]], shared::proto::sound::BONSHO, 0);
         self.dire_au_bourg(place, &dit("La cloche sonne la réunion du village : que bâtir ensuite ? Cliquez pour voter.", &[]));
         for (i, k) in choix.iter().enumerate() {
-            let ligne = shared::texte::event(shared::texte::EV_RUN, &format!("/voter {}", i + 1), &dit("[ {} ]", &[ouvrages::PROJETS[*k]]));
+            let ligne = shared::texte::event(shared::texte::EV_RUN, &format!("/voter {}", i + 1), &dit("[ {} ]", &[self.projet(*k)]));
             self.dire_au_bourg(place, &ligne);
         }
     }
@@ -334,11 +354,11 @@ impl Server {
         let p = self.clients.get(&id).map(|c| Vec3::from(c.pos)).ok_or("")?;
         let qui = self.compte_de(id).unwrap_or_default();
         let rien = || dit("Aucune réunion ne se tient ici en ce moment.", &[]);
-        let cle = self.ambiances.iter().find(|a| a.place.distance(p) <= BOURG && self.vie.scrutins.contains_key(&a.cle)).map(|a| a.cle.clone()).filter(|_| self.dim == shared::terre::USA).ok_or_else(rien)?;
+        let cle = self.commune().into_iter().flat_map(|_| &self.ambiances).find(|a| a.place.distance(p) <= BOURG && self.vie.scrutins.contains_key(&a.cle)).map(|a| a.cle.clone()).ok_or_else(rien)?;
         let s = self.vie.scrutins.get_mut(&cle).ok_or_else(rien)?;
         let Some(k) = n.checked_sub(1).and_then(|i| s.choix.get(i)).copied() else { return Err(dit("Votez 1, 2 ou 3.", &[])) };
         s.voix.insert(qui, k);
-        Ok(dit("Vous votez pour {}.", &[ouvrages::PROJETS[k]]))
+        Ok(dit("Vous votez pour {}.", &[self.projet(k)]))
     }
 
     /// On compte les voix : celles des joueurs, et une par habitant present.
@@ -358,29 +378,29 @@ impl Server {
         // A egalite, le premier propose.
         let gagne = (0..3).max_by_key(|i| (compte[*i], 3 - i)).unwrap_or(0);
         let k = s.choix[gagne];
-        let cle = cle(v);
+        let cle = cle(self.dim, v);
         let g = shared::util::hash(v.site[0], s.jour as i32, v.site[2], 0x60);
-        let q = ouvrages::projet(k, g);
+        let Some(q) = self.commune().map(|c| (c.projet)(k, g)) else { return };
         let place_libre = (0..4u8).find_map(|r| {
             let rot = (r + g as u8) & 3;
-            self.lieu_du_village(seed, v, ouvrages::emprise(&q, rot), q.dim[1], g, false).map(|(c, y)| (c, y, rot))
+            self.lieu_du_village(seed, v, villages::emprise(&q, rot), q.dim[1], g, false).map(|(c, y)| (c, y, rot))
         });
         let Some((coin, y, rot)) = place_libre else {
-            return self.dire_au_bourg(place, &dit("Le village a voté {}, mais il ne reste plus de terrain plat.", &[ouvrages::PROJETS[k]]));
+            return self.dire_au_bourg(place, &dit("Le village a voté {}, mais il ne reste plus de terrain plat.", &[self.projet(k)]));
         };
-        let [l, p] = ouvrages::emprise(&q, rot);
+        let [l, p] = villages::emprise(&q, rot);
         self.defricher([coin[0], coin[1], coin[0] + l - 1, coin[1] + p - 1], y);
         self.vie.chantiers.insert(cle, Chantier { quoi: k, graine: g, coin, y, rot, rect: [coin[0], coin[1], coin[0] + l - 1, coin[1] + p - 1], pose: 0, aide: Default::default() });
         let (dx, dz) = (coin[0] + l / 2 - v.site[0], coin[1] + p / 2 - v.site[2]);
         let cote = if dx.abs() > dz.abs() { if dx > 0 { "à l'est" } else { "à l'ouest" } } else if dz > 0 { "au sud" } else { "au nord" };
-        self.dire_au_bourg(place, &dit("Le village a voté {}. Le chantier s'ouvre {} : apportez un bloc, il servira.", &[ouvrages::PROJETS[k], cote]));
+        self.dire_au_bourg(place, &dit("Le village a voté {}. Le chantier s'ouvre {} : apportez un bloc, il servira.", &[self.projet(k), cote]));
     }
 
     // ---------------------------------------------------------------------------------------------- le chantier
 
     /// Les blocs du batiment en chantier.
-    fn plans(c: &Chantier) -> Vec<Bloc> {
-        ouvrages::blocs(&ouvrages::projet(c.quoi, c.graine), c.coin, c.y, c.rot)
+    fn plans(&self, c: &Chantier) -> Vec<Bloc> {
+        self.commune().map_or(Vec::new(), |p| villages::blocs(&(p.projet)(c.quoi, c.graine), c.coin, c.y, c.rot))
     }
 
     /// Les habitants batissent de jour, sous les yeux d'un joueur : un bloc, puis un autre.
@@ -402,7 +422,7 @@ impl Server {
     /// Pose les `n` prochains blocs du chantier ; a la fin, le village fait la fete.
     pub(crate) fn batir(&mut self, cle: &str, place: Vec3, n: usize) {
         let Some(mut c) = self.vie.chantiers.get(cle).cloned() else { return };
-        let plans = Self::plans(&c);
+        let plans = self.plans(&c);
         let mut reste = n;
         while reste > 0 && c.pose < plans.len() {
             let b = plans[c.pose];
@@ -436,7 +456,7 @@ impl Server {
         self.vie.chantiers.remove(cle);
         self.vie.batis.entry(cle.to_string()).or_default().push((c.quoi, c.rect));
         self.sound([place.x as i32, place.y as i32, place.z as i32], shared::proto::sound::BONSHO, 0);
-        self.dire_au_bourg(place, &dit("C'est fini : le village a bâti {} ensemble. Merci à tous !", &[ouvrages::PROJETS[c.quoi]]));
+        self.dire_au_bourg(place, &dit("C'est fini : le village a bâti {} ensemble. Merci à tous !", &[self.projet(c.quoi)]));
         // Ceux qui ont aide : le village leur en sait gre.
         let aides: Vec<(u32, u32)> = self.clients.keys().copied().collect::<Vec<_>>().into_iter().filter_map(|id| c.aide.get(&self.compte_de(id)?).map(|n| (id, *n))).collect();
         for (id, n) in aides {
@@ -453,7 +473,7 @@ impl Server {
     /// Un joueur tend un bloc au chantier ou il se trouve : il sert, et les voisins en posent quelques autres. Vrai si le
     /// geste le concernait ; accroupi, on pose ses blocs comme d'habitude.
     pub(crate) fn aider_le_chantier(&mut self, id: u32, vise: [i32; 3]) -> bool {
-        if self.ambiances.iter().all(|a| a.chantier.is_none()) || self.dim != shared::terre::USA {
+        if self.ambiances.iter().all(|a| a.chantier.is_none()) || self.commune().is_none() {
             return false;
         }
         let Some(c) = self.clients.get(&id).filter(|c| !c.sneaking && shared::rules::builds(c.mode)) else { return false };
@@ -475,7 +495,7 @@ impl Server {
         }
         self.batir(&cle, place, COUP_DE_MAIN);
         if let Some(c) = self.vie.chantiers.get(&cle) {
-            let (fait, tout) = (c.pose, Self::plans(c).len().max(1));
+            let (fait, tout) = (c.pose, self.plans(c).len().max(1));
             self.info(id, &dit("Chantier : {} %", &[&(fait * 100 / tout).to_string()]));
         }
         true
@@ -486,7 +506,7 @@ impl crate::tour::Tour<'_> {
     /// Ce qui tire un habitant d'Amerique hors de son emploi du temps : la fete, le chantier, le cirque, le porche.
     /// Some(None) : il reste la ou il est.
     pub(crate) fn sortie(&mut self, m: &mut mobs::Mob, t: f64, speed: f64, paths: &mut u32, held: &mut crate::village::Held) -> Option<(Vec3, Option<Vec3>)> {
-        if self.srv.dim != shared::terre::USA || m.age < 0.0 || m.tags.iter().any(|t| t == CIRQUE) {
+        if self.srv.commune().is_none() || m.age < 0.0 || m.tags.iter().any(|t| t == CIRQUE) {
             return None;
         }
         let a = self.srv.ambiances.iter().find(|a| a.place.distance(m.pos) <= BOURG);
@@ -559,7 +579,7 @@ impl crate::tour::Tour<'_> {
 
     /// Un joueur passe tout pres : on le salue de la main, une fois par minute au plus.
     pub(crate) fn saluer(&mut self, m: &mut mobs::Mob) {
-        if self.srv.dim != shared::terre::USA || m.folk.asleep || self.srv.tick < m.folk.salut + 1200 && m.folk.salut > 0 || (self.srv.tick + m.id as u64) % 10 != 0 {
+        if self.srv.commune().is_none() || m.folk.asleep || self.srv.tick < m.folk.salut + 1200 && m.folk.salut > 0 || (self.srv.tick + m.id as u64) % 10 != 0 {
             return;
         }
         let pres = self.srv.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.srv.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).find(|p| p.distance(m.pos) < 6.0);

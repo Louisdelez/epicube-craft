@@ -7,7 +7,7 @@ fn pays() -> (Server, Seed) {
     let mut srv = Server::new(7, None);
     srv.spawning = false;
     srv.enter(shared::terre::USA);
-    let seed = srv.graine_usa().expect("les USA");
+    let seed = srv.graine_du_pays().expect("les USA");
     (srv, seed)
 }
 
@@ -100,7 +100,7 @@ fn le_cirque_passe_et_ne_prend_rien() {
     srv.day = jour;
     heure(&mut srv, 5000.0);
     tours(&mut srv, 20);
-    let c = cle(&v);
+    let c = cle(srv.dim, &v);
     let pose = srv.vie.cirques.get(&c).expect("le cirque est la").clone();
     assert!(pose.blocs.len() > 300, "{} blocs", pose.blocs.len());
     assert!(textes(&rx).iter().any(|t| t.contains("cirque")));
@@ -155,7 +155,7 @@ fn le_village_vote_et_batit_ensemble() {
     assert!(srv.voter(1, 1).is_err(), "pas de reunion le matin");
     heure(&mut srv, 9000.0);
     tours(&mut srv, 20);
-    let c = cle(&v);
+    let c = cle(srv.dim, &v);
     let s = srv.vie.scrutins.get(&c).expect("la reunion").clone();
     assert!(s.choix[0] != s.choix[1] && s.choix[1] != s.choix[2] && s.choix[0] != s.choix[2]);
     let dits = textes(&rx);
@@ -198,7 +198,7 @@ fn le_village_vote_et_batit_ensemble() {
         n += 1;
         assert!(n < 1000, "le chantier n'avance plus : {:?}", srv.vie.chantiers.get(&c));
     }
-    let plans = Server::plans(&ch);
+    let plans = srv.plans(&ch);
     let poses = plans.iter().filter(|b| srv.world.get(b.0).is_some_and(|x| x.0 == b.1)).count();
     let manque: BTreeMap<_, usize> = plans.iter().filter(|b| srv.world.get(b.0).is_none_or(|x| x.0 != b.1)).fold(BTreeMap::new(), |mut m, b| {
         *m.entry((b.0[1] - ch.y, items::name(b.1 as shared::items::Id), srv.world.get(b.0).map(|x| items::name(x.0 as shared::items::Id)))).or_default() += 1;
@@ -221,7 +221,7 @@ fn les_huit_fetes_passent_et_rendent_la_place() {
     let rx = joueur(&mut srv, 1, place(&v));
     gens(&mut srv, place(&v), 3);
     let avant = photo(&srv, &v, 16);
-    let c = cle(&v);
+    let c = cle(srv.dim, &v);
     let mut vues = std::collections::BTreeSet::new();
     for jour in 0..66 {
         srv.day = jour;
@@ -237,14 +237,14 @@ fn les_huit_fetes_passent_et_rendent_la_place() {
         };
         vues.insert(f);
         let pose = &srv.vie.fetes[&c];
-        assert!(pose.blocs.len() >= 3, "{} : {} blocs de decor", ouvrages::FETES[f], pose.blocs.len());
-        assert!(textes(&rx).iter().any(|t| t.contains(ouvrages::FETES[f])), "{} s'annonce", ouvrages::FETES[f]);
+        assert!(pose.blocs.len() >= 3, "{} : {} blocs de decor", ouvrages::FETES[f].nom, pose.blocs.len());
+        assert!(textes(&rx).iter().any(|t| t.contains(ouvrages::FETES[f].nom)), "{} s'annonce", ouvrages::FETES[f].nom);
         let recu: Vec<_> = srv.clients[&1].inv.iter().flatten().map(|s| s.id).collect();
-        assert!(!recu.is_empty(), "{} donne quelque chose", ouvrages::FETES[f]);
+        assert!(!recu.is_empty(), "{} donne quelque chose", ouvrages::FETES[f].nom);
         srv.clients.get_mut(&1).unwrap().inv.fill(None);
         // Une seule fois par joueur, sans compter ce qui tombe du ciel.
         tours(&mut srv, 30);
-        assert!(srv.clients[&1].inv.iter().all(|s| s.is_none()), "{} : un cadeau chacun", ouvrages::FETES[f]);
+        assert!(srv.clients[&1].inv.iter().all(|s| s.is_none()), "{} : un cadeau chacun", ouvrages::FETES[f].nom);
         if f == ouvrages::FOIRE {
             let c = srv.clients.get_mut(&1).unwrap();
             c.inv[c.sel] = Some(Stack::new(ap::TARTE_POMMES, 1));
@@ -346,7 +346,7 @@ fn le_conteur_raconte_et_le_defi_se_gagne() {
     srv.day = 1;
     heure(&mut srv, 13_000.0);
     tours(&mut srv, 25);
-    let c = cle(&v);
+    let c = cle(srv.dim, &v);
     let (qui, feu) = srv.conteurs.get(&c).copied().expect("un conteur");
     assert_eq!(srv.world.get([feu.x.floor() as i32, feu.y as i32, feu.z.floor() as i32]).unwrap().0, blocks::IRORI);
     srv.mobs.iter_mut().find(|m| m.id == qui).unwrap().pos = feu + Vec3::new(1.5, 0.0, 0.0);
@@ -460,7 +460,7 @@ fn chaque_phrase_a_sa_traduction() {
             }
         }
     }
-    for t in ouvrages::PROJETS.iter().chain(ouvrages::FETES.iter()) {
+    for t in ouvrages::PROJETS.iter().copied().chain(ouvrages::FETES.iter().map(|f| f.nom)) {
         if !connues.contains(t) {
             sans.push(t.to_string());
         }
@@ -507,13 +507,13 @@ fn chaque_machine_tourne_entre_deux_tremies() {
 #[test]
 fn chaque_ville_a_son_feu_et_ses_decors() {
     let mut manque = Vec::new();
-    for s in villages::SORTES.iter().filter(|s| !s.nation()) {
+    for s in shared::usa::villages::SORTES.iter().filter(|s| !s.nation()) {
         let (mut srv, seed) = pays();
         let v = ville(seed, &s.mot());
         charge(&mut srv, &v);
         let rx = joueur(&mut srv, 1, place(&v));
         gens(&mut srv, place(&v), 2);
-        let c = cle(&v);
+        let c = cle(srv.dim, &v);
         srv.day = 1;
         heure(&mut srv, 13_000.0);
         tours(&mut srv, 25);
@@ -526,7 +526,7 @@ fn chaque_ville_a_son_feu_et_ses_decors() {
             tours(&mut srv, 12);
             let n = srv.vie.fetes.get(&c).map_or(0, |p| p.blocs.len());
             if n < 6 {
-                manque.push(format!("{} : {} n'a que {n} blocs", s.mot(), ouvrages::FETES[f as usize % 8]));
+                manque.push(format!("{} : {} n'a que {n} blocs", s.mot(), ouvrages::FETES[f as usize % 8].nom));
             }
         }
         srv.day = 68;
@@ -560,7 +560,7 @@ fn trois_jours_de_vie_au_port() {
             srv.tick();
         }
     }
-    let c = cle(&v);
+    let c = cle(srv.dim, &v);
     assert!(srv.mobs.iter().filter(|m| m.kind == mk::VILLAGER).count() > 8);
     assert!(srv.vie.reunions.contains_key(&c) && srv.vie.fetes.contains_key(&c));
 }

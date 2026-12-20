@@ -654,7 +654,7 @@ pub(crate) fn hero_gift(prof: shared::trade::Metier, baby: bool, rng: &mut Rng) 
         t::SHEPHERD => shared::dyes::wool(rng.range(0, 16) as u8) as shared::items::Id,
         t::TOOLSMITH => items::tool_id([items::PICK, items::AXE, items::HOE, items::SHOVEL][rng.range(0, 4) as usize], 1),
         t::WEAPONSMITH => items::tool_id(items::AXE, [1, 6, 2][rng.range(0, 3) as usize]),
-        _ => shared::usa::metiers::fiche(prof).map_or(items::SEEDS, |f| pick(f.cadeaux, rng)),
+        _ => shared::metiers::fiche(prof).map_or(items::SEEDS, |f| pick(f.cadeaux, rng)),
     };
     Stack::new(id, 1)
 }
